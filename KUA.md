@@ -40,7 +40,9 @@ Ajouté :
   `server-manager.ts`), vérifie que les essais de Kua ont tous tourné, puis le typage du paquet
   (`bun run check-types`). Job `essais`, lancement à la main.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
-  moteur annonce son port (horloge injectable) ; ses essais :
+  moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
+  le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
+  à 5 minutes (dernier recours, message `server.startupTimeout` de Kilo). Ses essais :
   `packages/kilo-vscode/tests/unit/kua/demarrage.test.ts`.
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.1`.

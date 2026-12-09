@@ -1,8 +1,11 @@
 // kua_change: fichier de Kua. Combien de temps l'extension attend que le moteur annonce son port.
 // Appelé par services/cli-backend/server-manager.ts à la place du délai fixe de Kilo ; ne dépend pas de vscode.
 
-/** Délai au-delà duquel l'extension abandonne le démarrage du moteur. */
-export const DELAI_DERNIER_RECOURS_MS = 30_000 // comportement de Kilo 7.8.40, repris tel quel
+/**
+ * Dernier recours : un moteur vivant mais muet depuis 5 minutes est arrêté. Avant, on l'attend :
+ * sur un Mac lent dont la mémoire d'échange est pleine, il a mis plus de 30 s (09/12/2026).
+ */
+export const DELAI_DERNIER_RECOURS_MS = 5 * 60_000
 
 /** Période de la vérification. */
 export const INTERVALLE_VERIFICATION_MS = 1_000
@@ -23,8 +26,11 @@ const horlogeSysteme: Horloge = {
 
 type Decision = "attendre" | "abandonner" | "mort"
 
+// "mort" : le processus est sorti ; server-manager.ts a déjà signalé l'échec à sa sortie.
 function decisionDemarrage(etat: { ecouleMs: number; vivant: boolean }): Decision {
-  return etat.ecouleMs >= DELAI_DERNIER_RECOURS_MS ? "abandonner" : "attendre"
+  if (!etat.vivant) return "mort"
+  if (etat.ecouleMs >= DELAI_DERNIER_RECOURS_MS) return "abandonner"
+  return "attendre"
 }
 
 export interface Demarrage {
