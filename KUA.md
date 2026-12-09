@@ -8,8 +8,11 @@ compris, et n'y ajoute que ce qui suit. Aucun fichier de Kilo n'est modifié.
 
 - `kua` (par défaut) : notre travail.
 - `kilo-main` : copie de la branche `main` de Kilo, jamais modifiée ; elle ne sert qu'à recevoir
-  l'amont. Ce nom plutôt que `main` : toutes les automatisations de Kilo sont filtrées sur `main`
-  ou `dev`, aucune ne s'y déclenche.
+  l'amont. Ce nom plutôt que `main` : les automatisations de Kilo qui partent sur un push sont
+  toutes filtrées sur `main` ou `dev` (relevé à v7.8.40), aucune ne part sur `kilo-main`. Celles
+  qui partent sur une pull request, elles, n'ont souvent aucun filtre : **jamais de pull request
+  vers `kilo-main`**, et une reprise de Kilo dans `kua` doit garder les automatisations de Kilo
+  hors de `kua` (chantier 1.11).
 
 ## Ce qui diffère de Kilo 7.8.40
 
