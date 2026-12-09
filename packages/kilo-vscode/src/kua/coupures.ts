@@ -1,9 +1,10 @@
 // kua_change: module de Kua (chantier 1.4) : services de Kilo coupés au lancement du moteur.
 //
 // Promesse : rien ne part chez Kilo ni vers une télémétrie. Relevé et décisions par domaine :
-// notes/reseau-kua.md du projet. Appelé une fois, par server-manager.ts, APRÈS l'environnement de
-// l'utilisateur (process.env, extraEnv) : une variable de l'utilisateur ne peut pas annuler une
-// coupure.
+// notes/reseau-kua.md du projet. Deux appelants : server-manager.ts (appliquerCoupures), APRÈS
+// l'environnement de l'utilisateur (process.env, extraEnv), pour qu'une variable de l'utilisateur
+// ne puisse pas annuler une coupure ; coupures-hote.ts (couperAdressesDuProcessus), premier module
+// chargé par extension.ts, pour les adresses lues par l'hôte d'extensions lui-même.
 //
 // Variables (lues dans le code de Kilo 7.8.40) :
 // - KILO_TELEMETRY_LEVEL=off : télémétrie PostHog du moteur (us.i.posthog.com). « off » n'est pas
