@@ -1,6 +1,7 @@
 name: Kua - essais
 
-# Joue les essais des fichiers que Kua touche dans l'extension, puis le typage du paquet.
+# Joue les essais des fichiers que Kua touche dans l'extension puis dans le moteur, et le typage
+# de chacun des deux paquets.
 # Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
 # dans les check-runs du dernier commit de kua.
 on:
@@ -15,19 +16,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Essais de Kua et essais de Kilo du fichier modifie (server-manager.ts).
+      # Extension : essais de Kua et essais de Kilo des fichiers modifies (server-manager.ts,
+      # avatar.ts).
       ESSAIS: >-
         ./tests/unit/kua/demarrage.test.ts
         ./tests/unit/kua/coupures.test.ts
         ./tests/unit/kua/coupures-hote.test.ts
+        ./tests/unit/kua/avatar.test.ts
         ./tests/unit/server-manager-utils.test.ts
         ./tests/unit/server-manager-proxy-env.test.ts
-      FICHIERS_ATTENDUS: "5"
+        ./tests/unit/project-avatar.test.ts
+      FICHIERS_ATTENDUS: "7"
       # Nombre d'essais de chaque fichier de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
-        kua/coupures : services de Kilo coupés au lancement du moteur >=14
+        kua/coupures : services de Kilo coupés au lancement du moteur >=15
         kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
+        kua/avatar : aucun téléchargement >=3
+      # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
+      # plugin/shared.ts, session/network.ts).
+      ESSAIS_MOTEUR: >-
+        ./test/kua/sans-npm.test.ts
+        ./test/kua/sonde-reseau.test.ts
+        ./test/provider/provider.test.ts
+        ./test/plugin/loader-shared.test.ts
+        ./test/session/network.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "5"
+      ESSAIS_KUA_MOTEUR_ATTENDUS: |
+        kua/sans-npm : installation refusée sans accès réseau >=9
+        kua/sonde-reseau : présence d'une interface active >=8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -38,7 +55,7 @@ jobs:
         with:
           cache: false
 
-      - name: Essais des fichiers touches
+      - name: Essais des fichiers touches (extension)
         working-directory: ./packages/kilo-vscode
         shell: bash
         run: |
@@ -49,21 +66,8 @@ jobs:
           set -e
           cat "${RUNNER_TEMP}/essais.txt"
           # Les essais de Kua doivent avoir tourne, en entier : sinon le vert ne prouve rien.
-          while IFS= read -r LIGNE; do
-            [[ -n "${LIGNE}" ]] || continue
-            MOTIF="${LIGNE%=*}"
-            ATTENDUS="${LIGNE##*=}"
-            LUS="$( grep -cF -- "${MOTIF}" "${RUNNER_TEMP}/essais.txt" || true )"
-            echo "Essais « ${MOTIF} » lus : ${LUS} (attendus : ${ATTENDUS})"
-            if [[ "${LUS}" != "${ATTENDUS}" ]]; then
-              echo "::error::Les essais « ${MOTIF} » n'ont pas tous tourne"
-              exit 1
-            fi
-          done <<< "${ESSAIS_KUA_ATTENDUS}"
-          if ! grep -Eq "across ${FICHIERS_ATTENDUS} files" "${RUNNER_TEMP}/essais.txt"; then
-            echo "::error::bun test n'a pas lu les ${FICHIERS_ATTENDUS} fichiers d'essais attendus"
-            exit 1
-          fi
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais.txt" "${FICHIERS_ATTENDUS}" \
+            <<< "${ESSAIS_KUA_ATTENDUS}"
           exit "${CODE}"
 
       # Joue meme si les essais sont rouges : un run dit les deux resultats.
@@ -71,3 +75,23 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ./packages/kilo-vscode
         run: bun run check-types
+
+      - name: Essais des fichiers touches (moteur)
+        if: ${{ !cancelled() }}
+        working-directory: ./packages/opencode
+        shell: bash
+        run: |
+          set +e
+          # shellcheck disable=SC2086 # ESSAIS_MOTEUR est une liste de chemins sans espace
+          bun test ${ESSAIS_MOTEUR} > "${RUNNER_TEMP}/essais-moteur.txt" 2>&1
+          CODE=$?
+          set -e
+          cat "${RUNNER_TEMP}/essais-moteur.txt"
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-moteur.txt" "${FICHIERS_MOTEUR_ATTENDUS}" \
+            <<< "${ESSAIS_KUA_MOTEUR_ATTENDUS}"
+          exit "${CODE}"
+
+      - name: Typage du moteur
+        if: ${{ !cancelled() }}
+        working-directory: ./packages/opencode
+        run: bun run typecheck
