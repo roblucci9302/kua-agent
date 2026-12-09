@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-AGENT_VERSION="7.8.40-kua.1"
+AGENT_VERSION="7.8.40-kua.2"
 AGENT_ID="kilocode.kilo-code"
 
 APP="${1:?chemin de Kua.app attendu}"

@@ -125,6 +125,13 @@ preparer() {
   ifconfig > "${RES}/interfaces.txt"
   scutil --dns > "${RES}/resolveurs-dns.txt" || true
 
+  # Version de l'agent observé : le contrôle outils/domaines-couverts.sh --permis-seulement la lit.
+  local agent="${APP}/Contents/Resources/app/extensions/kilocode.kilo-code/package.json" version
+  version="$( jq -r '.version // empty' "${agent}" 2>/dev/null || true )"
+  [[ -n "${version}" ]] || echec "version de l'agent illisible : ${agent}"
+  printf '%s\n' "${version}" > "${RES}/version-agent.txt"
+  noter "agent observe : ${version}"
+
   # Dossier ouvert : un petit projet git. bonjour.txt et commande-lancee.txt n'existent pas.
   (
     cd "${DOSSIER}"

@@ -1,0 +1,120 @@
+// kua_change: module de Kua (chantier 1.4) : services de Kilo coupés au lancement du moteur.
+//
+// Promesse : rien ne part chez Kilo ni vers une télémétrie. Relevé et décisions par domaine :
+// notes/reseau-kua.md du projet. Appelé une fois, par server-manager.ts, APRÈS l'environnement de
+// l'utilisateur (process.env, extraEnv) : une variable de l'utilisateur ne peut pas annuler une
+// coupure.
+//
+// Variables (lues dans le code de Kilo 7.8.40) :
+// - KILO_TELEMETRY_LEVEL=off : télémétrie PostHog du moteur (us.i.posthog.com). « off » n'est pas
+//   une valeur permise par Telemetry.level (kilo-telemetry/src/telemetry.ts) : coupée, et
+//   l'éditeur ne peut pas la rallumer (setHostEnabled garde ce refus).
+// - KILO_DISABLE_PRESENCE=1 : présence par le service d'événements (events.kiloapps.io).
+// - KILO_DISABLE_SESSION_INGEST=1, KILO_DISABLE_SHARE=1 : ingestion et partage des sessions
+//   (ingest.kilosessions.ai).
+// - KILO_DISABLE_MODELS_FETCH=1 : catalogue models.dev en ligne ; décision du porteur (09/12) :
+//   catalogue embarqué (core/src/models-dev.ts lit alors celui de la construction).
+// - KILO_DISABLE_AUTOUPDATE=1 : mise à jour du moteur par lui-même (cli/upgrade.ts).
+// - KILO_DISABLE_LSP_DOWNLOAD=1 : téléchargement de serveurs de langage (github.com, npm).
+// - KILO_DISABLE_DEFAULT_PLUGINS=1 : extensions du moteur installées d'office depuis npm.
+// Adresses : une valeur vide ne coupe pas (`||` dans kilo-gateway/src/api/constants.ts), une
+// adresse locale fermée (port 9, « discard ») coupe : la connexion est refusée sur la machine.
+// - KILO_API_URL : api.kilo.ai et app.kilo.ai (catalogue de la place de marché, comptes).
+// - KILO_AI_GATEWAY_URL : ai-gateway.kilo.ai (passerelle de modèles de Kilo).
+// - KILO_AUTO_ROUTING_URL : auto-routing.kiloapps.io (routage automatique).
+// - KILO_SESSION_INGEST_URL : ingest.kilosessions.ai.
+// - EVENT_SERVICE_URL : events.kiloapps.io (WebSocket ; le nom est sans KILO_, constants.ts).
+// - KILO_MARKETPLACE_BASE_URL : api.kilo.ai/api/marketplace.
+// Configuration (KILO_CONFIG_CONTENT, fusionnée par le moteur après les fichiers de l'utilisateur
+// et du projet, config/config.ts) :
+// - disabled_providers += "kilo" : la passerelle de Kilo n'est plus proposée ni interrogée
+//   (provider/models.ts). Apertis reste : sans clé de l'utilisateur, rien n'est demandé
+//   (provider/model-cache.ts), et c'est un fournisseur choisi par l'utilisateur.
+// - share: "disabled", autoupdate: false, experimental.openTelemetry: false : les mêmes coupures
+//   côté configuration, que le panneau de réglages ne peut pas rallumer.
+// PATH : le dossier du moteur (bin/, où `rg` est embarqué) est ajouté EN FIN : le moteur trouve
+// `rg` par le PATH (core/src/ripgrep/binary.ts) au lieu de le télécharger depuis github.com, et un
+// `rg` de l'utilisateur garde la priorité.
+
+import * as path from "path"
+import { parseJsonc } from "../agent-manager/user-keybindings"
+
+/** Adresse locale fermée : toute connexion y est refusée sans quitter la machine. */
+export const ADRESSE_COUPEE = "http://127.0.0.1:9"
+const ADRESSE_COUPEE_WS = "ws://127.0.0.1:9"
+
+const FOURNISSEUR_KILO = "kilo"
+
+const DRAPEAUX: Readonly<Record<string, string>> = {
+  KILO_TELEMETRY_LEVEL: "off",
+  KILO_DISABLE_PRESENCE: "1",
+  KILO_DISABLE_SESSION_INGEST: "1",
+  KILO_DISABLE_SHARE: "1",
+  KILO_DISABLE_MODELS_FETCH: "1",
+  KILO_DISABLE_AUTOUPDATE: "1",
+  KILO_DISABLE_LSP_DOWNLOAD: "1",
+  KILO_DISABLE_DEFAULT_PLUGINS: "1",
+}
+
+const ADRESSES: Readonly<Record<string, string>> = {
+  KILO_API_URL: ADRESSE_COUPEE,
+  KILO_AI_GATEWAY_URL: ADRESSE_COUPEE,
+  KILO_AUTO_ROUTING_URL: ADRESSE_COUPEE,
+  KILO_SESSION_INGEST_URL: ADRESSE_COUPEE,
+  EVENT_SERVICE_URL: ADRESSE_COUPEE_WS,
+  KILO_MARKETPLACE_BASE_URL: ADRESSE_COUPEE,
+}
+
+type Env = Record<string, string | undefined>
+type Objet = Record<string, unknown>
+
+function estObjet(valeur: unknown): valeur is Objet {
+  return typeof valeur === "object" && valeur !== null && !Array.isArray(valeur)
+}
+
+/**
+ * Configuration de l'utilisateur passée par KILO_CONFIG_CONTENT, fusionnée avec la nôtre qui
+ * l'emporte. Illisible (ou autre chose qu'un objet) : le moteur l'ignorerait avec un avertissement
+ * (config/config.ts) ; on n'en garde rien et on pose la nôtre seule.
+ */
+function configuration(texte: string | undefined): string {
+  const lue = texte ? parseJsonc(texte) : undefined
+  const utilisateur: Objet = estObjet(lue) ? lue : {}
+  const desactives = Array.isArray(utilisateur.disabled_providers)
+    ? utilisateur.disabled_providers.filter((id): id is string => typeof id === "string")
+    : []
+  const experimental = estObjet(utilisateur.experimental) ? utilisateur.experimental : {}
+  return JSON.stringify({
+    ...utilisateur,
+    disabled_providers: desactives.includes(FOURNISSEUR_KILO) ? desactives : [...desactives, FOURNISSEUR_KILO],
+    share: "disabled",
+    autoupdate: false,
+    experimental: { ...experimental, openTelemetry: false },
+  })
+}
+
+/** Nom de la variable PATH telle qu'écrite dans l'environnement (« Path » sous Windows). */
+function nomPath(env: Env): string {
+  return Object.keys(env).find((nom) => nom.toUpperCase() === "PATH") ?? "PATH"
+}
+
+function ajouterEnFin(valeur: string | undefined, dossier: string): string {
+  if (!valeur) return dossier
+  if (valeur.split(path.delimiter).includes(dossier)) return valeur
+  return `${valeur}${path.delimiter}${dossier}`
+}
+
+/**
+ * Environnement du moteur avec les coupures de Kua. `env` n'est pas modifié.
+ * @param dossierBinaire dossier de `bin/kilo` dans l'extension, où `rg` est embarqué
+ */
+export function appliquerCoupures(dossierBinaire: string, env: Readonly<Env>): Env {
+  const nom = nomPath(env)
+  return {
+    ...env,
+    ...DRAPEAUX,
+    ...ADRESSES,
+    KILO_CONFIG_CONTENT: configuration(env.KILO_CONFIG_CONTENT),
+    [nom]: ajouterEnFin(env[nom], dossierBinaire),
+  }
+}

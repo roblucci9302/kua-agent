@@ -8,6 +8,7 @@ import { resolveLocalBwrapEnv, resolveTreeSitterEnv } from "./cli-resources"
 import { t } from "./i18n"
 import { ensureServerCwd, scanServerPort } from "./server-utils"
 import { DELAI_DERNIER_RECOURS_MS, surveillerDemarrage } from "../../kua/demarrage" // kua_change
+import { appliquerCoupures } from "../../kua/coupures" // kua_change
 
 export interface ServerInstance {
   port: number
@@ -129,7 +130,8 @@ export class ServerManager {
       const proxyStrictSSL = vscode.workspace.getConfiguration("http").get<boolean>("proxyStrictSSL", true)
       const serverProcess = spawn(cliPath, ["serve", "--port", "0"], {
         cwd: spawnCwd,
-        env: {
+        // kua_change start - coupures de Kua posées en dernier, après l'environnement de l'utilisateur (src/kua/coupures.ts)
+        env: appliquerCoupures(path.dirname(cliPath), {
           NODE_USE_SYSTEM_CA: "1",
           ...(extraCaCerts && { NODE_EXTRA_CA_CERTS: extraCaCerts }),
           ...(!proxyStrictSSL && { NODE_TLS_REJECT_UNAUTHORIZED: "0" }),
@@ -169,7 +171,8 @@ export class ServerManager {
           ...extraEnv,
           KILO_TELEMETRY_HOST_DISABLED: vscode.env.isTelemetryEnabled ? "0" : "1",
           KILO_EXPERIMENTAL_CLAUDE_MIGRATION: claudeMigration,
-        },
+        }),
+        // kua_change end
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
       })

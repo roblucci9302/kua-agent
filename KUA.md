@@ -22,9 +22,11 @@ Ajouté :
 - `.github/workflows/kua-extension.yml` : construit le moteur (toutes les cibles) puis
   l'extension sur Linux, comme les jobs `build-cli` et `build-vscode` du `publish.yml` de Kilo,
   sans publication, sans signature Windows, sans changeset ni version GitHub. Version
-  `7.8.40-kua.1`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
-  pré-version. Dépose `kilo-vscode-darwin-x64.vsix` et sa somme SHA-256 (artefact
-  `kua-agent-darwin-x64`, gardé 7 jours).
+  `7.8.40-kua.2`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
+  pré-version. Ajoute à la VSIX darwin-x64 `extension/bin/rg` (ripgrep 15.1.0 pour Mac Intel,
+  archive vérifiée par son SHA-256 écrit dans le workflow, mode 755) et sa licence
+  `extension/bin/ripgrep-LICENSE-MIT`, puis dépose `kilo-vscode-darwin-x64.vsix` et sa somme
+  SHA-256 calculée après cet ajout (artefact `kua-agent-darwin-x64`, gardé 7 jours).
 - `.github/workflows/kua-assembler.yml` : prend l'application sans agent construite par le dépôt
   public `roblucci9302/kua` (`kua-macos.yml`) et notre extension, vérifie la somme, intègre
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
@@ -37,31 +39,43 @@ Ajouté :
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
 - `.github/workflows/kua-essais.yml` : joue les essais des fichiers que Kua touche dans
   l'extension (`bun test` de `tests/unit/kua/demarrage.test.ts` et des essais de Kilo sur
-  `server-manager.ts`), vérifie que les essais de Kua ont tous tourné, puis le typage du paquet
+  `server-manager.ts`, et `tests/unit/kua/coupures.test.ts`), vérifie que les essais de Kua ont
+  tous tourné (nombre attendu par fichier), puis le typage du paquet
   (`bun run check-types`). Job `essais`, lancement à la main.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
   à 5 minutes (dernier recours, message `server.startupTimeout` de Kilo). Ses essais :
   `packages/kilo-vscode/tests/unit/kua/demarrage.test.ts`.
+- `packages/kilo-vscode/src/kua/coupures.ts` : l'environnement du moteur avec les services de
+  Kilo coupés (télémétrie, présence, partage et ingestion des sessions, catalogue en ligne,
+  mise à jour du moteur, téléchargements de serveurs de langage et d'extensions du moteur ;
+  adresses de Kilo envoyées vers `127.0.0.1:9`), `KILO_CONFIG_CONTENT` fusionné avec celui de
+  l'utilisateur (`disabled_providers` + `kilo`, `share: "disabled"`, `autoupdate: false`,
+  `experimental.openTelemetry: false`), et le dossier `bin/` de l'extension (où est `rg`) en fin
+  de PATH. Raison de chaque coupure : en-tête du fichier. Ses essais :
+  `packages/kilo-vscode/tests/unit/kua/coupures.test.ts`.
 - `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, la
   séance type de Kua (application d'un run de `kua-assembler.yml`, profil et dossier jetables,
   faux modèle local `faux_modele.py`, extension d'essai `extension-pilote/` qui pose la question
   par la commande « Explain » de l'agent) relevée par `tcpdump` sur les interfaces non-boucle,
   plus `lsof` sur l'arbre de processus de Kua (`echantillonneur.py`) ; un témoin de même durée
   sans Kua est retiré par `analyser.py` (noms DNS, SNI TLS, SYN sans nom). Dépose
-  `domaines-kua.txt` et les captures brutes (artefact `observation-reseau`, gardé 30 jours).
+  `domaines-kua.txt`, `domaines-seance-bruts.txt`, `version-agent.txt` (version de l'agent de
+  l'application observée) et les captures brutes (artefact `observation-reseau`, gardé
+  30 jours).
   Essais sans réseau : `kua/observer/essais/test_*.py`.
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
-  refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.1`.
+  refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.2`.
 - `KUA.md` : ce fichier.
 
 Modifié :
 
-- `packages/kilo-vscode/src/services/cli-backend/server-manager.ts` : l'import de notre module,
-  la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout` fixe
-  remplacé par `surveillerDemarrage` (même message `server.startupTimeout`, même arrêt du
-  processus).
+- `packages/kilo-vscode/src/services/cli-backend/server-manager.ts` : l'import de nos deux
+  modules, la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout`
+  fixe remplacé par `surveillerDemarrage` (même message `server.startupTimeout`, même arrêt du
+  processus) ; l'environnement du moteur passé par `appliquerCoupures(path.dirname(cliPath), …)`,
+  en dernier, sans rien changer à l'intérieur de l'objet de Kilo.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
@@ -110,5 +124,7 @@ ditto -x -k Kua-darwin-x64.zip . && codesign --verify --deep Kua.app
 Mettre à jour `kilo-main` depuis `main` de Kilo, fusionner le tag retenu dans `kua`, retirer tout
 nouveau fichier de `.github/workflows/` autre que `kua-*.yml` (et `.github/dependabot.yml` s'il
 revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Kilo avec
-`kua-extension.yml`, changer la version dans `kua-extension.yml` (chaque `7.8.40-kua.1`) et dans
-`kua/integrer_agent.sh`, puis reconstruire et réassembler.
+`kua-extension.yml`, changer la version dans `kua-extension.yml` (chaque `7.8.40-kua.2`), dans
+`kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
+`core/src/ripgrep/binary.ts` est celle de `RG_VERSION` (sinon changer version et empreinte), puis
+reconstruire et réassembler.

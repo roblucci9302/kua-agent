@@ -18,11 +18,14 @@ jobs:
       # Essais de Kua et essais de Kilo du fichier modifie (server-manager.ts).
       ESSAIS: >-
         ./tests/unit/kua/demarrage.test.ts
+        ./tests/unit/kua/coupures.test.ts
         ./tests/unit/server-manager-utils.test.ts
         ./tests/unit/server-manager-proxy-env.test.ts
-      FICHIERS_ATTENDUS: "3"
-      # Nombre d'essais de tests/unit/kua/demarrage.test.ts.
-      ESSAIS_KUA_ATTENDUS: "5"
+      FICHIERS_ATTENDUS: "4"
+      # Nombre d'essais de chaque fichier de Kua : "<motif du describe>=<nombre>", un par ligne.
+      ESSAIS_KUA_ATTENDUS: |
+        kua/demarrage : attente du port du moteur >=5
+        kua/coupures : services de Kilo coupés au lancement du moteur >=14
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -43,13 +46,18 @@ jobs:
           CODE=$?
           set -e
           cat "${RUNNER_TEMP}/essais.txt"
-          # L'essai neuf doit avoir tourne, en entier : sinon le vert ne prouve rien.
-          LUS="$( grep -c 'kua/demarrage : attente du port du moteur >' "${RUNNER_TEMP}/essais.txt" || true )"
-          echo "Essais de kua/demarrage lus : ${LUS} (attendus : ${ESSAIS_KUA_ATTENDUS})"
-          if [[ "${LUS}" != "${ESSAIS_KUA_ATTENDUS}" ]]; then
-            echo "::error::Les essais de tests/unit/kua/demarrage.test.ts n'ont pas tous tourne"
-            exit 1
-          fi
+          # Les essais de Kua doivent avoir tourne, en entier : sinon le vert ne prouve rien.
+          while IFS= read -r LIGNE; do
+            [[ -n "${LIGNE}" ]] || continue
+            MOTIF="${LIGNE%=*}"
+            ATTENDUS="${LIGNE##*=}"
+            LUS="$( grep -cF -- "${MOTIF}" "${RUNNER_TEMP}/essais.txt" || true )"
+            echo "Essais « ${MOTIF} » lus : ${LUS} (attendus : ${ATTENDUS})"
+            if [[ "${LUS}" != "${ATTENDUS}" ]]; then
+              echo "::error::Les essais « ${MOTIF} » n'ont pas tous tourne"
+              exit 1
+            fi
+          done <<< "${ESSAIS_KUA_ATTENDUS}"
           if ! grep -Eq "across ${FICHIERS_ATTENDUS} files" "${RUNNER_TEMP}/essais.txt"; then
             echo "::error::bun test n'a pas lu les ${FICHIERS_ATTENDUS} fichiers d'essais attendus"
             exit 1
