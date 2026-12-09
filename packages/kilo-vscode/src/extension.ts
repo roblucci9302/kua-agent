@@ -1,3 +1,4 @@
+import "./kua/coupures-hote" // kua_change - en premier : coupe les adresses de Kilo avant le chargement de son code
 import * as vscode from "vscode"
 import { basename } from "node:path"
 import { realpathSync } from "node:fs"

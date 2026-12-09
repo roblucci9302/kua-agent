@@ -118,3 +118,13 @@ export function appliquerCoupures(dossierBinaire: string, env: Readonly<Env>): E
     [nom]: ajouterEnFin(env[nom], dossierBinaire),
   }
 }
+
+/**
+ * Coupe les adresses de Kilo dans l'environnement du processus courant (l'hôte d'extensions).
+ * `@kilocode/kilo-gateway` fige ses adresses au chargement (KILO_AI_GATEWAY_BASE) : le panneau
+ * joignait ai-gateway.kilo.ai (catalogue des modèles d'indexation) sans passer par le moteur.
+ * Appelée par `coupures-hote.ts`, premier module chargé par `extension.ts`.
+ */
+export function couperAdressesDuProcessus(env: Env): void {
+  Object.assign(env, ADRESSES)
+}

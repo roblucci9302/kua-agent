@@ -128,3 +128,4 @@ revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Ki
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
 `core/src/ripgrep/binary.ts` est celle de `RG_VERSION` (sinon changer version et empreinte), puis
 reconstruire et réassembler.
+- `packages/kilo-vscode/src/extension.ts` : un import en tête (`./kua/coupures-hote`, `kua_change`) coupe les adresses de Kilo dans l'hôte d'extensions avant le chargement de `@kilocode/kilo-gateway` (le panneau joignait `ai-gateway.kilo.ai`).
