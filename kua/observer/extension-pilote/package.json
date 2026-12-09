@@ -1,0 +1,15 @@
+{
+  "name": "kua-observer-pilote",
+  "displayName": "Kua - pilote de la seance observee",
+  "description": "Extension d'essai de kua-observer-reseau.yml : pose une question a l'agent sans clic humain. Jamais distribuee.",
+  "publisher": "kua",
+  "version": "0.0.1",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js"
+}

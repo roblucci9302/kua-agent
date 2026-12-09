@@ -44,6 +44,14 @@ Ajouté :
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
   à 5 minutes (dernier recours, message `server.startupTimeout` de Kilo). Ses essais :
   `packages/kilo-vscode/tests/unit/kua/demarrage.test.ts`.
+- `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, la
+  séance type de Kua (application d'un run de `kua-assembler.yml`, profil et dossier jetables,
+  faux modèle local `faux_modele.py`, extension d'essai `extension-pilote/` qui pose la question
+  par la commande « Explain » de l'agent) relevée par `tcpdump` sur les interfaces non-boucle,
+  plus `lsof` sur l'arbre de processus de Kua (`echantillonneur.py`) ; un témoin de même durée
+  sans Kua est retiré par `analyser.py` (noms DNS, SNI TLS, SYN sans nom). Dépose
+  `domaines-kua.txt` et les captures brutes (artefact `observation-reseau`, gardé 30 jours).
+  Essais sans réseau : `kua/observer/essais/test_*.py`.
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.1`.
 - `KUA.md` : ce fichier.
@@ -74,6 +82,12 @@ gh run list -R roblucci9302/kua-agent --workflow kua-extension.yml --limit 3
 # <editeur> : run réussi de kua-macos.yml du dépôt public ; <extension> : run réussi ci-dessus
 gh workflow run kua-assembler.yml -R roblucci9302/kua-agent --ref kua \
   -f editeur_run=<editeur> -f extension_run=<extension>
+```
+
+Observer ce que Kua joint (`<assembler>` : run réussi de `kua-assembler.yml`, artefact gardé 2 jours) :
+
+```bash
+gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :

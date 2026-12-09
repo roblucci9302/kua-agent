@@ -1,0 +1,119 @@
+name: Kua - observer le reseau (macOS x64)
+
+# Seance type de Kua sur un Mac de GitHub, relevee au niveau du systeme : noms DNS demandes,
+# noms TLS (SNI) et connexions, captures par tcpdump ; un temoin de meme duree sans Kua est
+# retire. Kua (application assemblee par kua-assembler.yml) s'ouvre sur un dossier jetable avec
+# un profil jetable ; un faux modele local fait ecrire un fichier et lancer une commande par
+# l'agent ; Kua est ensuite quitte. Aucun vrai modele, aucune cle. Code : kua/observer/.
+# Lancement a la main uniquement.
+on:
+  workflow_dispatch:
+    inputs:
+      assembler_run:
+        description: "Identifiant d'un run reussi de kua-assembler.yml dans ce depot"
+        required: true
+        default: "48301832523"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  observer:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Le contexte runner n'est pas lisible dans l'env du job : chemins poses ici.
+      - name: Chemins de travail
+        run: |
+          {
+            echo "OBS=${RUNNER_TEMP}/observation"
+            echo "APP=${RUNNER_TEMP}/observation/app/Kua.app"
+          } >> "${GITHUB_ENV}"
+
+      - name: Essais des outils d'observation
+        run: |
+          bash -n kua/observer/observer.sh
+          for f in kua/observer/*.py kua/observer/essais/*.py; do
+            python3 -I -m py_compile "${f}"
+          done
+          for f in kua/observer/essais/test_*.py; do
+            python3 -I "${f}"
+          done
+
+      - name: Verifier le run d'assemblage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "${ASSEMBLER_RUN}" =~ ^[0-9]+$ ]]; then
+            echo "::error::assembler_run n'est pas un identifiant de run : ${ASSEMBLER_RUN}"
+            exit 1
+          fi
+          if ! info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}" --jq '[.conclusion, .path, .head_branch, .head_sha] | @tsv' )"; then
+            echo "::error::L'API refuse de lire le run ${ASSEMBLER_RUN}"
+            exit 1
+          fi
+          echo "run ${ASSEMBLER_RUN} : ${info}"
+          IFS=$'\t' read -r conclusion path _ _ <<< "${info}"
+          if [[ "${conclusion}" != "success" || "${path}" != ".github/workflows/kua-assembler.yml" ]]; then
+            echo "::error::Le run ${ASSEMBLER_RUN} doit etre un run reussi de kua-assembler.yml (lu : ${conclusion} ${path})"
+            exit 1
+          fi
+
+      # Archive brute par l'API, decompressee par ditto : rien ne perd les liens symboliques.
+      - name: Telecharger l'application assemblee
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "${OBS}/app"
+          if ! ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}/artifacts" \
+            --jq '[.artifacts[] | select((.name | startswith("Kua-darwin-x64-assemble")) and .expired == false)] | if length == 1 then .[0].id else empty end' )"; then
+            echo "::error::L'API refuse de lister les artefacts du run ${ASSEMBLER_RUN}"
+            exit 1
+          fi
+          if [[ -z "${ID}" ]]; then
+            echo "::error::Artefact Kua-darwin-x64-assemble absent, expire ou en double dans le run ${ASSEMBLER_RUN}"
+            exit 1
+          fi
+          if ! gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${OBS}/kua.zip"; then
+            echo "::error::L'API refuse le telechargement de l'artefact ${ID}"
+            exit 1
+          fi
+          ditto -x -k "${OBS}/kua.zip" "${OBS}/app"
+          rm "${OBS}/kua.zip"
+          test -d "${APP}"
+          codesign --verify --deep --verbose=2 "${APP}"
+
+      - name: Preparer le profil jetable et le dossier ouvert
+        run: kua/observer/observer.sh preparer
+
+      - name: Temoin sans Kua
+        run: kua/observer/observer.sh temoin
+
+      - name: Seance de Kua
+        run: kua/observer/observer.sh seance
+
+      - name: Analyser les captures
+        if: ${{ !cancelled() }}
+        run: kua/observer/observer.sh analyser
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: observation-reseau
+          path: ${{ runner.temp }}/observation/resultats
+          retention-days: 30
+          if-no-files-found: error
+
+      # Apres le depot de l'artefact : un run rouge garde ses preuves.
+      - name: Verifications
+        if: ${{ !cancelled() }}
+        run: kua/observer/observer.sh verifier

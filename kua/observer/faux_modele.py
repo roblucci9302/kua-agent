@@ -1,0 +1,221 @@
+"""Faux modèle local pour kua-observer-reseau.yml (python3 standard) : aucun vrai modèle, aucune clé.
+
+Parle « chat completions » compatible OpenAI (flux SSE ou réponse JSON), comme le consomme
+@ai-sdk/openai-compatible. Sans état : la réponse dépend du nombre de résultats d'outils déjà
+présents dans la conversation, donc une question reposée ou une seconde session rejoue la même
+séance.
+  0 résultat  -> appel de l'outil `write` : crée bonjour.txt (marqueur) dans le dossier ouvert
+  1 résultat  -> appel de l'outil `bash` : crée commande-lancee.txt
+  2 et plus   -> texte final
+  sans outils -> texte (titre de session, résumé)
+Chaque requête est journalisée (JSON par ligne) ; GET /etat rend les compteurs.
+
+Usage : faux_modele.py --dossier <dossier ouvert> --journal <fichier> --fichier-port <fichier> [--port N]
+"""
+
+import argparse
+import json
+import os
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MARQUEUR = "kua-observation : fichier ecrit par l'agent"
+COMMANDE = "printf 'kua-observation : commande lancee par l agent\\n' > commande-lancee.txt"
+MODELE = "faux-modele"
+
+
+def _outils_proposes(corps):
+    noms = []
+    for outil in corps.get("tools") or []:
+        nom = (outil.get("function") or {}).get("name")
+        if nom:
+            noms.append(nom)
+    return noms
+
+
+def decider(corps, dossier):
+    """Rend {"type": "outil", "nom", "arguments"} ou {"type": "texte", "texte", "fin", "absent"}."""
+    outils = _outils_proposes(corps)
+    if not outils:
+        return {"type": "texte", "texte": "Observation du reseau", "fin": False, "absent": []}
+    resultats = sum(1 for m in corps.get("messages") or [] if m.get("role") == "tool")
+    if resultats == 0:
+        appel = {"type": "outil", "nom": "write", "arguments": {
+            "filePath": os.path.join(dossier, "bonjour.txt"),
+            "content": MARQUEUR + "\n",
+        }}
+    elif resultats == 1:
+        appel = {"type": "outil", "nom": "bash", "arguments": {
+            "command": COMMANDE,
+            "workdir": dossier,
+            "description": "Cree le fichier de preuve de la commande",
+        }}
+    else:
+        return {"type": "texte", "texte": "C'est fait : fichier ecrit et commande lancee.", "fin": True, "absent": []}
+    if appel["nom"] not in outils:
+        return {"type": "texte", "texte": "Outil absent : " + appel["nom"], "fin": False, "absent": [appel["nom"]]}
+    return appel
+
+
+def _morceau(ident, choix, usage=None):
+    m = {"id": ident, "object": "chat.completion.chunk", "created": int(time.time()), "model": MODELE,
+         "choices": choix}
+    if usage:
+        m["usage"] = usage
+    return "data: " + json.dumps(m) + "\n\n"
+
+
+USAGE = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+
+
+def flux_sse(decision, ident):
+    """Rend le texte SSE complet d'une réponse."""
+    sortie = [_morceau(ident, [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}])]
+    if decision["type"] == "outil":
+        appel = {"index": 0, "id": "call_" + ident, "type": "function",
+                 "function": {"name": decision["nom"], "arguments": json.dumps(decision["arguments"])}}
+        sortie.append(_morceau(ident, [{"index": 0, "delta": {"tool_calls": [appel]}, "finish_reason": None}]))
+        fin = "tool_calls"
+    else:
+        for mot in decision["texte"].split(" "):
+            sortie.append(_morceau(ident, [{"index": 0, "delta": {"content": mot + " "}, "finish_reason": None}]))
+        fin = "stop"
+    sortie.append(_morceau(ident, [{"index": 0, "delta": {}, "finish_reason": fin}]))
+    sortie.append(_morceau(ident, [], usage=USAGE))
+    sortie.append("data: [DONE]\n\n")
+    return "".join(sortie)
+
+
+def reponse_json(decision, ident):
+    message = {"role": "assistant", "content": None}
+    if decision["type"] == "outil":
+        message["tool_calls"] = [{"id": "call_" + ident, "type": "function", "function": {
+            "name": decision["nom"], "arguments": json.dumps(decision["arguments"])}}]
+        fin = "tool_calls"
+    else:
+        message["content"] = decision["texte"]
+        fin = "stop"
+    return {"id": ident, "object": "chat.completion", "created": int(time.time()), "model": MODELE,
+            "choices": [{"index": 0, "message": message, "finish_reason": fin}], "usage": USAGE}
+
+
+class Etat:
+    def __init__(self, dossier, journal):
+        self.dossier = dossier
+        self.journal = journal
+        self.verrou = threading.Lock()
+        self.requetes = 0
+        self.requetes_outils = 0
+        self.fin = False
+
+    def noter(self, entree):
+        with self.verrou:
+            self.requetes += 1
+            entree["n"] = self.requetes
+            if entree.get("outils"):
+                self.requetes_outils += 1
+            if entree.get("fin"):
+                self.fin = True
+            with open(self.journal, "a") as f:
+                f.write(json.dumps(entree, ensure_ascii=False) + "\n")
+            return self.requetes
+
+    def vue(self):
+        with self.verrou:
+            return {"requetes": self.requetes, "requetes_outils": self.requetes_outils, "fin": self.fin}
+
+
+def _gestionnaire(etat):
+    class Gestionnaire(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _envoyer(self, code, corps, type_contenu="application/json"):
+            donnees = corps.encode() if isinstance(corps, str) else corps
+            self.send_response(code)
+            self.send_header("Content-Type", type_contenu)
+            self.send_header("Content-Length", str(len(donnees)))
+            self.end_headers()
+            self.wfile.write(donnees)
+
+        def do_GET(self):
+            if self.path == "/etat":
+                self._envoyer(200, json.dumps(etat.vue()))
+            elif self.path.rstrip("/").endswith("/models"):
+                self._envoyer(200, json.dumps({"object": "list", "data": [{"id": MODELE, "object": "model"}]}))
+            else:
+                self._envoyer(404, json.dumps({"error": "inconnu"}))
+
+        def do_POST(self):
+            longueur = int(self.headers.get("Content-Length") or 0)
+            brut = self.rfile.read(longueur) if longueur else b""
+            if not self.path.rstrip("/").endswith("/chat/completions"):
+                self._envoyer(404, json.dumps({"error": "inconnu"}))
+                return
+            entree = {"horodatage": time.time(), "chemin": self.path}
+            try:
+                corps = json.loads(brut)
+                if not isinstance(corps, dict):
+                    raise ValueError("objet attendu")
+            except ValueError:
+                entree["erreur"] = "corps illisible"
+                etat.noter(entree)
+                self._envoyer(400, json.dumps({"error": {"message": "corps illisible"}}))
+                return
+            decision = decider(corps, etat.dossier)
+            messages = corps.get("messages") or []
+            derniere = next((m for m in reversed(messages) if m.get("role") == "user"), {})
+            contenu = derniere.get("content")
+            entree.update({
+                "modele": corps.get("model"),
+                "flux": bool(corps.get("stream")),
+                "messages": len(messages),
+                "outils": _outils_proposes(corps),
+                "resultats_outils": sum(1 for m in messages if m.get("role") == "tool"),
+                "question": (contenu if isinstance(contenu, str) else json.dumps(contenu))[:300],
+                "reponse": decision.get("nom") or "texte",
+                "fin": decision.get("fin", False),
+                "absent": decision.get("absent", []),
+            })
+            ident = "faux-" + str(etat.noter(entree))
+            if corps.get("stream"):
+                donnees = flux_sse(decision, ident).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(donnees)))
+                self.end_headers()
+                self.wfile.write(donnees)
+            else:
+                self._envoyer(200, json.dumps(reponse_json(decision, ident)))
+
+    return Gestionnaire
+
+
+def creer_serveur(port, dossier, journal):
+    etat = Etat(dossier, journal)
+    serveur = ThreadingHTTPServer(("127.0.0.1", port), _gestionnaire(etat))
+    serveur.daemon_threads = True
+    serveur.etat = etat
+    return serveur
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--dossier", required=True)
+    p.add_argument("--journal", required=True)
+    p.add_argument("--fichier-port", required=True)
+    p.add_argument("--port", type=int, default=0)
+    a = p.parse_args(argv)
+    serveur = creer_serveur(a.port, a.dossier, a.journal)
+    with open(a.fichier_port, "w") as f:
+        f.write(str(serveur.server_address[1]))
+    print(f"faux modele sur 127.0.0.1:{serveur.server_address[1]}", flush=True)
+    serveur.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
