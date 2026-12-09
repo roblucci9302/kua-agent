@@ -37,6 +37,7 @@ jobs:
           {
             echo "OBS=${RUNNER_TEMP}/observation"
             echo "APP=${RUNNER_TEMP}/observation/app/Kua.app"
+          echo "ASSEMBLAGE=${RUNNER_TEMP}/observation/app/assemblage.json"
           } >> "${GITHUB_ENV}"
 
       - name: Essais des outils d'observation

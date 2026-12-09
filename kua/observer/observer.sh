@@ -6,7 +6,8 @@
 #   analyser  analyser.py sur les captures : domaines-kua.txt et compagnie
 #   verifier  sort 1 si une vérification manque ou a échoué
 #
-# Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée).
+# Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée), ASSEMBLAGE
+# (facultatif : assemblage.json de l'assemblage, recopié dans les résultats).
 # Résultats : ${OBS}/resultats (l'artefact observation-reseau).
 # Capture : `sudo tcpdump` sur chaque interface active non-boucle qui porte une adresse IPv4,
 # en pcap classique ; la boucle locale (faux modèle, moteur) n'est pas capturée.
@@ -131,6 +132,15 @@ preparer() {
   [[ -n "${version}" ]] || echec "version de l'agent illisible : ${agent}"
   printf '%s\n' "${version}" > "${RES}/version-agent.txt"
   noter "agent observe : ${version}"
+
+  # Runs assemblés (kua-assembler.yml) : outils/domaines-couverts.sh --editeur lit editeur_run.
+  # Absent d'un assemblage ancien : la séance est observée quand même, ce contrôle échouera.
+  if [[ -n "${ASSEMBLAGE:-}" && -f "${ASSEMBLAGE}" ]]; then
+    cp "${ASSEMBLAGE}" "${RES}/assemblage.json"
+    noter "assemblage : $( tr -d '\n' < "${RES}/assemblage.json" )"
+  else
+    noter "assemblage.json absent (${ASSEMBLAGE:-ASSEMBLAGE non fourni})"
+  fi
 
   # Dossier ouvert : un petit projet git. bonjour.txt et commande-lancee.txt n'existent pas.
   (

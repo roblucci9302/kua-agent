@@ -118,10 +118,18 @@ jobs:
           diff -rq --no-dereference assemblage/reference/extension \
             "${APP_PATH}/Contents/Resources/app/extensions/kilocode.kilo-code"
 
+      # A cote de Kua.app dans l'archive : les runs assembles. L'observation le recopie et
+      # outils/domaines-couverts.sh --editeur du projet en lit editeur_run.
       - name: Empaqueter
         run: |
           mkdir -p assets
-          ditto -c -k --sequesterRsrc --keepParent "${APP_PATH}" "assets/${ZIP_NAME}"
+          jq -n --argjson editeur "${EDITEUR_RUN}" --argjson extension "${EXTENSION_RUN}" \
+            '{editeur_run: $editeur, extension_run: $extension}' > "$( dirname "${APP_PATH}" )/assemblage.json"
+          cat "$( dirname "${APP_PATH}" )/assemblage.json"
+          ditto -c -k --sequesterRsrc "$( dirname "${APP_PATH}" )" "assets/${ZIP_NAME}"
+          CONTENU="$( unzip -l "assets/${ZIP_NAME}" )"
+          grep -E ' assemblage\.json$' <<< "${CONTENU}"
+          grep -E ' Kua\.app/Contents/Info\.plist$' <<< "${CONTENU}"
           ls -l assets
           shasum -a 256 "assets/${ZIP_NAME}"
 

@@ -30,7 +30,8 @@ Ajouté :
 - `.github/workflows/kua-assembler.yml` : prend l'application sans agent construite par le dépôt
   public `roblucci9302/kua` (`kua-macos.yml`) et notre extension, vérifie la somme, intègre
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
-  l'application (artefact `Kua-darwin-x64-assemble.zip`, gardé 2 jours).
+  l'application (artefact `Kua-darwin-x64-assemble.zip`, gardé 2 jours), avec à côté de
+  `Kua.app` un `assemblage.json` qui nomme les runs assemblés (`editeur_run`, `extension_run`).
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `kilo serve --port 0` et l'annonce du port, pour notre moteur (artefact
   d'un run de `kua-extension.yml`) et pour l'officiel 7.8.40 d'Open VSX (somme vérifiée), lancés
@@ -68,7 +69,7 @@ Ajouté :
   plus `lsof` sur l'arbre de processus de Kua (`echantillonneur.py`) ; un témoin de même durée
   sans Kua est retiré par `analyser.py` (noms DNS, SNI TLS, SYN sans nom). Dépose
   `domaines-kua.txt`, `domaines-seance-bruts.txt`, `version-agent.txt` (version de l'agent de
-  l'application observée) et les captures brutes (artefact `observation-reseau`, gardé
+  l'application observée), `assemblage.json` (repris de l'assemblage) et les captures brutes (artefact `observation-reseau`, gardé
   30 jours).
   Essais sans réseau : `kua/observer/essais/test_*.py`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
