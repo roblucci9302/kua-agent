@@ -7,6 +7,7 @@ import * as vscode from "vscode"
 import { resolveLocalBwrapEnv, resolveTreeSitterEnv } from "./cli-resources"
 import { t } from "./i18n"
 import { ensureServerCwd, scanServerPort } from "./server-utils"
+import { DELAI_DERNIER_RECOURS_MS, surveillerDemarrage } from "../../kua/demarrage" // kua_change
 
 export interface ServerInstance {
   port: number
@@ -14,7 +15,7 @@ export interface ServerInstance {
   process: ChildProcess
 }
 
-const STARTUP_TIMEOUT_SECONDS = 30
+// kua_change: STARTUP_TIMEOUT_SECONDS (30 s) retiré, l'attente du port est dans src/kua/demarrage.ts
 const STARTUP_OUTPUT_LIMIT = 1024
 
 type WorkspaceFolderLike = { uri: { fsPath: string } }
@@ -232,18 +233,24 @@ export class ServerManager {
         }
       })
 
-      setTimeout(() => {
-        if (!resolved) {
-          console.error(`[Kilo New] ServerManager: ⏰ Server startup timeout (${STARTUP_TIMEOUT_SECONDS}s)`)
+      // kua_change start - délai fixe remplacé : on attend tant que le moteur vit (src/kua/demarrage.ts)
+      surveillerDemarrage({
+        pret: () => resolved,
+        vivant: () =>
+          serverProcess.pid !== undefined && serverProcess.exitCode === null && serverProcess.signalCode === null,
+        abandonner: () => {
+          const seconds = Math.round(DELAI_DERNIER_RECOURS_MS / 1000)
+          console.error(`[Kilo New] ServerManager: ⏰ Server startup timeout (${seconds}s)`)
           ServerManager.killProcess(serverProcess)
           const { userMessage, userDetails } = toErrorMessage(
-            t("server.startupTimeout", { seconds: STARTUP_TIMEOUT_SECONDS }),
+            t("server.startupTimeout", { seconds }),
             stderrLines,
             cliPath,
           )
           reject(new ServerStartupError(userMessage, userDetails))
-        }
-      }, STARTUP_TIMEOUT_SECONDS * 1000)
+        },
+      })
+      // kua_change end
     })
   }
 

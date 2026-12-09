@@ -1,0 +1,63 @@
+name: Kua - essais
+
+# Joue les essais des fichiers que Kua touche dans l'extension, puis le typage du paquet.
+# Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
+# dans les check-runs du dernier commit de kua.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    name: essais
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Essais de Kua et essais de Kilo du fichier modifie (server-manager.ts).
+      ESSAIS: >-
+        ./tests/unit/kua/demarrage.test.ts
+        ./tests/unit/server-manager-utils.test.ts
+        ./tests/unit/server-manager-proxy-env.test.ts
+      FICHIERS_ATTENDUS: "3"
+      # Nombre d'essais de tests/unit/kua/demarrage.test.ts.
+      ESSAIS_KUA_ATTENDUS: "5"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Action locale de Kilo, inchangee ; installe les dependances du depot.
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+
+      - name: Essais des fichiers touches
+        working-directory: ./packages/kilo-vscode
+        shell: bash
+        run: |
+          set +e
+          # shellcheck disable=SC2086 # ESSAIS est une liste de chemins sans espace
+          bun test ${ESSAIS} > "${RUNNER_TEMP}/essais.txt" 2>&1
+          CODE=$?
+          set -e
+          cat "${RUNNER_TEMP}/essais.txt"
+          # L'essai neuf doit avoir tourne, en entier : sinon le vert ne prouve rien.
+          LUS="$( grep -c 'kua/demarrage : attente du port du moteur >' "${RUNNER_TEMP}/essais.txt" || true )"
+          echo "Essais de kua/demarrage lus : ${LUS} (attendus : ${ESSAIS_KUA_ATTENDUS})"
+          if [[ "${LUS}" != "${ESSAIS_KUA_ATTENDUS}" ]]; then
+            echo "::error::Les essais de tests/unit/kua/demarrage.test.ts n'ont pas tous tourne"
+            exit 1
+          fi
+          if ! grep -Eq "across ${FICHIERS_ATTENDUS} files" "${RUNNER_TEMP}/essais.txt"; then
+            echo "::error::bun test n'a pas lu les ${FICHIERS_ATTENDUS} fichiers d'essais attendus"
+            exit 1
+          fi
+          exit "${CODE}"
+
+      # Joue meme si les essais sont rouges : un run dit les deux resultats.
+      - name: Typage de l'extension
+        if: ${{ !cancelled() }}
+        working-directory: ./packages/kilo-vscode
+        run: bun run check-types

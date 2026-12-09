@@ -2,7 +2,8 @@
 
 Ce dépôt privé porte notre version de l'agent de Kua : [Kilo Code](https://github.com/Kilo-Org/kilocode)
 (licence MIT). La branche `kua` part du tag `v7.8.40` de Kilo (commit `c0b44ac`), historique
-compris, et n'y ajoute que ce qui suit. Aucun fichier de Kilo n'est modifié.
+compris, et n'y ajoute que ce qui suit. Un seul fichier de Kilo est modifié (voir « Modifié »),
+chaque endroit marqué `kua_change`.
 
 ## Branches
 
@@ -34,9 +35,23 @@ Ajouté :
   avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
+- `.github/workflows/kua-essais.yml` : joue les essais des fichiers que Kua touche dans
+  l'extension (`bun test` de `tests/unit/kua/demarrage.test.ts` et des essais de Kilo sur
+  `server-manager.ts`), vérifie que les essais de Kua ont tous tourné, puis le typage du paquet
+  (`bun run check-types`). Job `essais`, lancement à la main.
+- `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
+  moteur annonce son port (horloge injectable) ; ses essais :
+  `packages/kilo-vscode/tests/unit/kua/demarrage.test.ts`.
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.1`.
 - `KUA.md` : ce fichier.
+
+Modifié :
+
+- `packages/kilo-vscode/src/services/cli-backend/server-manager.ts` : l'import de notre module,
+  la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout` fixe
+  remplacé par `surveillerDemarrage` (même message `server.startupTimeout`, même arrêt du
+  processus).
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
