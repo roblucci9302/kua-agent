@@ -16,6 +16,7 @@ Usage : faux_modele.py --dossier <dossier ouvert> --journal <fichier> --fichier-
 import argparse
 import json
 import os
+import socketserver
 import sys
 import threading
 import time
@@ -194,9 +195,19 @@ def _gestionnaire(etat):
     return Gestionnaire
 
 
+class _Serveur(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer.server_bind appelle socket.getfqdn (resolution inverse par le DNS) :
+        # plus de 10 s sur un Mac de GitHub au cache DNS vide. Inutile en local.
+        socketserver.TCPServer.server_bind(self)
+        hote, port = self.server_address[:2]
+        self.server_name = hote
+        self.server_port = port
+
+
 def creer_serveur(port, dossier, journal):
     etat = Etat(dossier, journal)
-    serveur = ThreadingHTTPServer(("127.0.0.1", port), _gestionnaire(etat))
+    serveur = _Serveur(("127.0.0.1", port), _gestionnaire(etat))
     serveur.daemon_threads = True
     serveur.etat = etat
     return serveur

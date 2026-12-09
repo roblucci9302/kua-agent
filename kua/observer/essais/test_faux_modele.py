@@ -141,5 +141,22 @@ class Serveur(unittest.TestCase):
         self.assertEqual(r.status, 404)
 
 
+class Demarrage(unittest.TestCase):
+    def test_ne_resout_pas_le_nom_de_l_adresse_locale(self):
+        # Sur un Mac de GitHub au cache DNS vide, la resolution inverse de 127.0.0.1
+        # a depasse 10 s : le serveur ne doit pas la faire.
+        import socket
+        appels = []
+        origine = socket.getfqdn
+        socket.getfqdn = lambda *a, **k: appels.append(a) or origine(*a, **k)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                serveur = faux_modele.creer_serveur(0, d, os.path.join(d, "j.jsonl"))
+                serveur.server_close()
+        finally:
+            socket.getfqdn = origine
+        self.assertEqual(appels, [])
+
+
 if __name__ == "__main__":
     unittest.main()

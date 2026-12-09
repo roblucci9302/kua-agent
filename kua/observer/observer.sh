@@ -198,7 +198,11 @@ seance() {
   echo $! > "${OBS}/faux-modele.pid"
   attente=0
   until [[ -s "${OBS}/faux-modele.port" ]]; do
-    [[ "${attente}" -lt "${ATTENTE_PORT_S}" ]] || echec "le faux modele n'a pas annonce son port"
+    if [[ "${attente}" -ge "${ATTENTE_PORT_S}" ]]; then
+      ps -o pid,stat,etime,command -p "$( cat "${OBS}/faux-modele.pid" )" > "${JOURNAUX}/faux-modele-bloque.txt" 2>&1 || true
+      sample "$( cat "${OBS}/faux-modele.pid" )" 1 -file "${JOURNAUX}/faux-modele-pile.txt" > /dev/null 2>&1 || true
+      echec "le faux modele n'a pas annonce son port"
+    fi
     sleep 1
     attente=$(( attente + 1 ))
   done
