@@ -71,6 +71,19 @@ Ajouté :
   `domaines-kua.txt`, `domaines-seance-bruts.txt`, `version-agent.txt` (version de l'agent de
   l'application observée), `assemblage.json` (repris de l'assemblage) et les captures brutes (artefact `observation-reseau`, gardé
   30 jours).
+  Entrée `modele` : `faux` (défaut, ci-dessus) ou `anthropic` (vrai modèle `claude-haiku-5-5`,
+  payant, pour les essais avec la clé du porteur seulement). En `anthropic` : le secret
+  `ANTHROPIC_API_KEY` n'est donné qu'à l'étape de séance et au garde-fou ; `observer.sh` le retire
+  de son environnement dès le départ et ne le donne qu'à Kua, lancé par son exécutable (l'outil
+  en ligne de commande le passerait à `open` en argument `--env`) ; le profil du moteur refuse
+  modifications, commandes et pages web ; le dossier ouvert ne porte qu'un code tiré au hasard
+  (`KUA` + 16 chiffres hexadécimaux) écrit à l'envers, avec la consigne de le rendre à l'endroit ;
+  le pilote pose UNE question, après la connexion de l'extension au moteur (journal du moteur) ;
+  `extraire_reponse.py` lit ensuite dans `kilo.db` (lecture seule) les messages de l'assistant
+  (fournisseur, modèle, parties texte) vers `reponse-modele.json`, et `code-attendu.txt` (le code
+  à l'endroit) n'est écrit qu'après la séance. Vérifications : `kua_lance`, `reponse_modele`,
+  `kua_quitte`, `domaines_produits`. Garde-fou : si la valeur de la clé se trouve dans les
+  résultats, ils sont détruits avant le dépôt et le run échoue.
   Essais sans réseau : `kua/observer/essais/test_*.py`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
@@ -145,6 +158,8 @@ Observer ce que Kua joint (`<assembler>` : run réussi de `kua-assembler.yml`, a
 
 ```bash
 gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>
+# vrai modèle (payant, accord du porteur) : la réponse rend-elle le code ? (outils/agent-a-repondu.sh du projet)
+gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=anthropic
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :

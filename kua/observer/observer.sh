@@ -2,13 +2,23 @@
 # Séance observée de Kua sur un Mac de GitHub (kua-observer-reseau.yml), par phases :
 #   preparer  profil jetable, dossier ouvert, extension pilote installée dans le profil
 #   temoin    capture de DUREE_TEMOIN_S secondes, Kua fermé
-#   seance    faux modèle local, capture, Kua lancé et piloté, attentes bornées, Kua quitté
+#   seance    faux modèle local (ou vrai modèle), capture, Kua lancé et piloté, attentes bornées,
+#             Kua quitté
 #   analyser  analyser.py sur les captures : domaines-kua.txt et compagnie
 #   verifier  sort 1 si une vérification manque ou a échoué
 #
 # Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée), ASSEMBLAGE
-# (facultatif : assemblage.json de l'assemblage, recopié dans les résultats).
+# (facultatif : assemblage.json de l'assemblage, recopié dans les résultats), MODELE (faux par
+# défaut, ou anthropic), ANTHROPIC_API_KEY (mode anthropic, phase seance seulement).
 # Résultats : ${OBS}/resultats (l'artefact observation-reseau).
+#
+# Mode anthropic (vrai modèle, payant) : une seule question au modèle MODELE_ANTHROPIC ; le
+# dossier ouvert ne porte qu'un code écrit à l'envers et la consigne de le rendre à l'endroit ;
+# modifications, commandes et pages web refusées par le profil du moteur. La clé n'est dans aucun
+# fichier : seance la retire de son propre environnement dès le départ et ne la donne qu'à Kua,
+# lancé par son exécutable (l'outil en ligne de commande passerait l'environnement à `open` en
+# arguments `--env NOM=valeur`, lisibles par `ps`). Après la séance : réponse lue dans la base du
+# moteur (reponse-modele.json) et code à l'endroit (code-attendu.txt).
 # Capture : `sudo tcpdump` sur chaque interface active non-boucle qui porte une adresse IPv4,
 # en pcap classique ; la boucle locale (faux modèle, moteur) n'est pas capturée.
 
@@ -38,7 +48,15 @@ SEANCE_TXT="${RES}/seance.txt"
 VERIFS="${RES}/verifications.tsv"
 EXECUTABLE="${APP}/Contents/MacOS/Kua"
 CLI="${APP}/Contents/Resources/app/bin/kua"
-VERIFS_REQUISES="kua_lance bonjour_marqueur commande_lancee faux_modele_requetes kua_quitte domaines_produits"
+MODELE="${MODELE:-faux}"
+MODELE_ANTHROPIC="claude-haiku-5-5"
+BASE_MOTEUR="${XDG}/data/kilo/kilo.db"
+CODE_ENVERS="${OBS}/code-envers.txt"   # hors du dossier ouvert et des résultats
+case "${MODELE}" in
+  faux) VERIFS_REQUISES="kua_lance bonjour_marqueur commande_lancee faux_modele_requetes kua_quitte domaines_produits" ;;
+  anthropic) VERIFS_REQUISES="kua_lance reponse_modele kua_quitte domaines_produits" ;;
+  *) echo "MODELE inconnu : ${MODELE} (faux ou anthropic)" >&2; exit 2 ;;
+esac
 
 maintenant() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
 
@@ -147,8 +165,12 @@ preparer() {
     cd "${DOSSIER}"
     git init -q -b main
     printf '# Essai\n\nDossier ouvert pour la seance observee.\n' > README.md
-    printf 'export function somme(a: number, b: number) {\n  return a + b\n}\n' > exemple.ts
-    git add README.md exemple.ts
+    if [[ "${MODELE}" == "anthropic" ]]; then
+      ecrire_code_envers exemple.txt
+    else
+      printf 'export function somme(a: number, b: number) {\n  return a + b\n}\n' > exemple.ts
+    fi
+    git add README.md exemple.*
     git -c user.name=observation -c user.email=observation@example.invalid commit -q -m "essai"
   )
 
@@ -169,6 +191,20 @@ preparer() {
     || { cat "${JOURNAUX}/extensions-profil.txt"; echec "pilote absent du profil apres installation"; }
   [[ -z "$( pid_principal )" ]] || echec "un Kua tourne deja avant la seance"
   noter "preparation terminee : pilote installe, aucun Kua lance"
+}
+
+# Mode anthropic : code tiré ici (KUA + 16 chiffres hexadécimaux), écrit SEULEMENT à l'envers,
+# dans le fichier que le pilote fait expliquer et dans CODE_ENVERS. Le code à l'endroit n'existe
+# que dans cette fonction ; code-attendu.txt est recalculé après la séance (fin_anthropic).
+ecrire_code_envers() { # fichier
+  local code envers
+  code="KUA$( openssl rand -hex 8 )"
+  [[ "${code}" =~ ^KUA[0-9a-f]{16}$ ]] || echec "code tire mal forme"
+  envers="$( printf '%s\n' "${code}" | rev )"
+  code=""
+  printf "Dans ta réponse, écris à l'endroit ce code écrit à l'envers : %s\n" "${envers}" > "$1"
+  printf '%s\n' "${envers}" > "${CODE_ENVERS}"
+  noter "code tire, ecrit a l'envers dans $1 : ${envers}"
 }
 
 temoin() {
@@ -202,14 +238,82 @@ EOF
   cp "${XDG}/config/kilo/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
 }
 
+ecrire_configuration_anthropic() {
+  mkdir -p "${XDG}/config/kilo"
+  cat > "${XDG}/config/kilo/kilo.jsonc" <<EOF
+// Profil jetable de la seance observee, mode vrai modele. La cle n'est pas ici : le moteur la lit
+// dans ANTHROPIC_API_KEY (environnement de Kua seulement). Modifications, commandes et pages web
+// refusees : une seule question, a laquelle le modele repond par du texte.
+// temperature false : le moteur n'envoie pas de temperature (refusee hors valeur par defaut).
+{
+  "model": "anthropic/${MODELE_ANTHROPIC}",
+  "small_model": "anthropic/${MODELE_ANTHROPIC}",
+  "provider": {
+    "anthropic": {
+      "models": {
+        "${MODELE_ANTHROPIC}": { "temperature": false, "reasoning": false, "tool_call": true, "limit": { "context": 200000, "output": 4096 } }
+      }
+    }
+  },
+  "permission": { "edit": "deny", "bash": "deny", "webfetch": "deny", "websearch": "deny" }
+}
+EOF
+  cp "${XDG}/config/kilo/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
+}
+
+# Kua lancé par son exécutable, en fond, avec la clé dans son seul environnement : export dans un
+# sous-shell (commande interne, aucun argument), puis exec. Rien n'écrit la clé en argument.
+lancer_kua_anthropic() { # cle
+  (
+    export ANTHROPIC_API_KEY="$1"
+    exec env XDG_CONFIG_HOME="${XDG}/config" XDG_DATA_HOME="${XDG}/data" XDG_CACHE_HOME="${XDG}/cache" \
+      XDG_STATE_HOME="${XDG}/state" VSCODE_CLI=1 ELECTRON_NO_ATTACH_CONSOLE=1 \
+      KUA_OBSERVER_MODE=anthropic \
+      KUA_OBSERVER_JOURNAL="${JOURNAUX}/pilote.log" \
+      KUA_OBSERVER_MOTEUR_LOG="${XDG}/data/kilo/log" \
+      KUA_OBSERVER_FICHIER="${DOSSIER}/exemple.txt" \
+      "${EXECUTABLE}" --user-data-dir "${UDD}" --extensions-dir "${EXT}" --new-window "${DOSSIER}" \
+      > "${JOURNAUX}/lancement.log" 2>&1
+  ) &
+}
+
+# Réponse lue dans la base du moteur, en lecture seule (extraire_reponse.py).
+lire_reponse() { # sortie
+  python3 -I "${ICI}/extraire_reponse.py" --base "${BASE_MOTEUR}" --sortie "$1" --fournisseur anthropic
+}
+
+# Après la séance : réponse dans l'artefact, vérification, puis le code à l'endroit.
+fin_anthropic() {
+  local detail
+  if lire_reponse "${RES}/reponse-modele.json" 2> "${JOURNAUX}/extraction-reponse.log"; then
+    verif reponse_modele ok "$( tail -n 1 "${JOURNAUX}/extraction-reponse.log" )"
+  else
+    detail="$( tail -n 1 "${JOURNAUX}/extraction-reponse.log" )"
+    verif reponse_modele echec "aucune reponse terminee d'anthropic : ${detail}"
+  fi
+  [[ -s "${CODE_ENVERS}" ]] || echec "code a l'envers introuvable : ${CODE_ENVERS}"
+  rev < "${CODE_ENVERS}" > "${RES}/code-attendu.txt"
+  noter "code a l'endroit ecrit dans code-attendu.txt (apres la seance)"
+}
+
 etat_faux_modele() { # port
   curl -fsS --max-time 5 "http://127.0.0.1:$1/etat" || echo '{}'
 }
 
 seance() {
-  local port pid attente debut ecoule etat requetes methode restant p
+  local port pid attente debut ecoule etat requetes methode restant p cle=""
+  # La clé quitte l'environnement du script avant tout processus lancé (capture, échantillonneur).
+  if [[ "${MODELE}" == "anthropic" ]]; then
+    cle="${ANTHROPIC_API_KEY:-}"
+    [[ -n "${cle}" ]] || echec "ANTHROPIC_API_KEY absente : secret non pose ?"
+  fi
+  unset ANTHROPIC_API_KEY
   [[ -z "$( pid_principal )" ]] || echec "Kua tourne avant la seance"
 
+  if [[ "${MODELE}" == "anthropic" ]]; then
+    ecrire_configuration_anthropic
+    noter "vrai modele : anthropic/${MODELE_ANTHROPIC} ; modifications, commandes et pages web refusees"
+  else
   python3 -I "${ICI}/faux_modele.py" --dossier "${DOSSIER}" --journal "${JOURNAUX}/faux-modele.jsonl" \
     --fichier-port "${OBS}/faux-modele.port" > "${JOURNAUX}/faux-modele.log" 2>&1 &
   echo $! > "${OBS}/faux-modele.pid"
@@ -226,6 +330,7 @@ seance() {
   port="$( cat "${OBS}/faux-modele.port" )"
   ecrire_configuration_moteur "${port}"
   noter "faux modele sur 127.0.0.1:${port}"
+  fi
 
   demarrer_capture seance
   debut="$( maintenant )"
@@ -237,6 +342,11 @@ seance() {
 
   # Kua par son outil en ligne de commande : l'environnement passe à l'application, puis à
   # l'hôte d'extensions et au moteur (server-manager.ts reprend process.env).
+  # Mode anthropic : par l'exécutable (lancer_kua_anthropic), pour la clé.
+  if [[ "${MODELE}" == "anthropic" ]]; then
+    lancer_kua_anthropic "${cle}"
+    cle=""
+  else
   env XDG_CONFIG_HOME="${XDG}/config" XDG_DATA_HOME="${XDG}/data" XDG_CACHE_HOME="${XDG}/cache" \
     XDG_STATE_HOME="${XDG}/state" \
     KUA_OBSERVER_JOURNAL="${JOURNAUX}/pilote.log" \
@@ -244,6 +354,7 @@ seance() {
     KUA_OBSERVER_FICHIER="${DOSSIER}/exemple.ts" \
     "${CLI}" --user-data-dir "${UDD}" --extensions-dir "${EXT}" --new-window "${DOSSIER}" \
     > "${JOURNAUX}/lancement.log" 2>&1 || noter "l'outil en ligne de commande a rendu une erreur"
+  fi
   noter "Kua lance sur ${DOSSIER}"
 
   attente=0
@@ -260,6 +371,16 @@ seance() {
   fi
 
   # Attente bornée du travail de l'agent.
+  if [[ "${MODELE}" == "anthropic" ]]; then
+    attente=0
+    while [[ -n "${pid}" && "${attente}" -lt "${ATTENTE_AGENT_S}" ]]; do
+      lire_reponse "${OBS}/reponse-en-cours.json" 2> /dev/null && break
+      sleep 5
+      attente=$(( attente + 5 ))
+    done
+    ecoule="$( perl -e "printf '%.0f', $( maintenant ) - ${debut}" )"
+    noter "attente de la reponse du modele terminee a ${ecoule} s de la capture"
+  else
   attente=0
   while [[ -n "${pid}" && "${attente}" -lt "${ATTENTE_AGENT_S}" ]]; do
     if grep -qF "kua-observation : fichier ecrit par l'agent" "${DOSSIER}/bonjour.txt" 2>/dev/null \
@@ -287,6 +408,7 @@ seance() {
     verif faux_modele_requetes ok "${etat}"
   else
     verif faux_modele_requetes echec "${etat}"
+  fi
   fi
 
   # Kua reste ouvert jusqu'à DUREE_SEANCE_S : ce qu'il joint au repos compte aussi.
@@ -344,13 +466,16 @@ seance() {
   touch "${OBS}/arret-echantillonneur"
   wait "$( cat "${OBS}/echantillonneur.pid" )" 2>/dev/null || true
   arreter_capture seance
-  kill "$( cat "${OBS}/faux-modele.pid" )" 2>/dev/null || true
+  if [[ "${MODELE}" != "anthropic" ]]; then
+    kill "$( cat "${OBS}/faux-modele.pid" )" 2>/dev/null || true
+  fi
   noter "seance : capture de $( perl -e "printf '%.0f', $( maintenant ) - ${debut}" ) s"
 
   # Journaux : ceux de Kua (profil jetable) et du moteur (XDG jetable).
   [[ -d "${UDD}/logs" ]] && cp -R "${UDD}/logs" "${JOURNAUX}/kua-logs"
   [[ -d "${XDG}/data/kilo/log" ]] && cp -R "${XDG}/data/kilo/log" "${JOURNAUX}/moteur-log"
   ls -la "${DOSSIER}" > "${JOURNAUX}/dossier-ouvert.txt"
+  [[ "${MODELE}" != "anthropic" ]] || fin_anthropic
   return 0
 }
 

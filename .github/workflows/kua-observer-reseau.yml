@@ -4,7 +4,11 @@ name: Kua - observer le reseau (macOS x64)
 # noms TLS (SNI) et connexions, captures par tcpdump ; un temoin de meme duree sans Kua est
 # retire. Kua (application assemblee par kua-assembler.yml) s'ouvre sur un dossier jetable avec
 # un profil jetable ; un faux modele local fait ecrire un fichier et lancer une commande par
-# l'agent ; Kua est ensuite quitte. Aucun vrai modele, aucune cle. Code : kua/observer/.
+# l'agent ; Kua est ensuite quitte. Code : kua/observer/.
+# modele=anthropic (vrai modele, payant) : une seule question a claude-haiku-5-5 avec le secret
+# ANTHROPIC_API_KEY, donne a la seule etape de seance (et au garde-fou de fuite) ; modifications,
+# commandes et pages web refusees ; la reponse est lue dans la base du moteur. Le run echoue et
+# l'artefact est detruit si la cle se trouve dans les resultats.
 # Lancement a la main uniquement.
 on:
   workflow_dispatch:
@@ -14,6 +18,14 @@ on:
         required: true
         default: "48301832523"
         type: string
+      modele:
+        description: "faux (modele local, sans cle) ou anthropic (vrai modele, secret ANTHROPIC_API_KEY, payant)"
+        required: true
+        default: faux
+        type: choice
+        options:
+          - faux
+          - anthropic
 
 permissions:
   contents: read
@@ -25,6 +37,7 @@ jobs:
     timeout-minutes: 30
     env:
       ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+      MODELE: ${{ inputs.modele }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -99,15 +112,43 @@ jobs:
       - name: Temoin sans Kua
         run: kua/observer/observer.sh temoin
 
+      # La cle n'existe qu'en mode anthropic, et seulement dans cette etape et le garde-fou.
       - name: Seance de Kua
+        env:
+          ANTHROPIC_API_KEY: ${{ inputs.modele == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
         run: kua/observer/observer.sh seance
 
       - name: Analyser les captures
         if: ${{ !cancelled() }}
         run: kua/observer/observer.sh analyser
 
+      # Garde-fou : si la valeur de la cle se trouve dans les resultats (journaux, captures, base
+      # recopiee...), ils sont detruits avant tout depot et le run finit en echec. La cle est lue
+      # par grep depuis un descripteur (-f), jamais passee en argument ni affichee.
+      - name: Garde-fou - la cle absente des resultats
+        id: garde
+        if: ${{ always() }}
+        env:
+          CLE: ${{ inputs.modele == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          set +x
+          if [[ -z "${CLE}" ]]; then
+            echo "mode ${MODELE} : aucune cle fournie, rien a chercher"
+            exit 0
+          fi
+          if [[ ! -d "${OBS}/resultats" ]]; then
+            echo "aucun resultat a controler"
+            exit 0
+          fi
+          if grep -rqaF -f <( printf '%s\n' "${CLE}" ) "${OBS}/resultats"; then
+            rm -rf "${OBS}/resultats"
+            echo "::error::La cle se trouve dans les resultats : resultats detruits, aucun artefact depose"
+            exit 1
+          fi
+          echo "cle absente des resultats"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.garde.outcome == 'success' }}
         with:
           name: observation-reseau
           path: ${{ runner.temp }}/observation/resultats
