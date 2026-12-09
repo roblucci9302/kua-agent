@@ -39,6 +39,12 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
     for (const [nom, valeur] of Object.entries(DRAPEAUX)) expect(env[nom]).toBe(valeur)
   })
 
+  it("coupe npm pour les fournisseurs et les extensions, et la sonde réseau vers des sites extérieurs", () => {
+    const env = appliquerCoupures(BIN, { KUA_SANS_NPM: "0", KUA_SONDE_LOCALE: "" })
+    expect(env.KUA_SANS_NPM).toBe("1")
+    expect(env.KUA_SONDE_LOCALE).toBe("1")
+  })
+
   it("envoie chaque adresse de Kilo vers une adresse locale fermée", () => {
     expect(ADRESSE_COUPEE).toBe("http://127.0.0.1:9")
     const env = appliquerCoupures(BIN, {})
