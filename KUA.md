@@ -39,7 +39,7 @@ Ajouté :
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
 - `.github/workflows/kua-essais.yml` : joue les essais des fichiers que Kua touche dans
   l'extension (`bun test` de `tests/unit/kua/demarrage.test.ts` et des essais de Kilo sur
-  `server-manager.ts`, et `tests/unit/kua/coupures.test.ts`), vérifie que les essais de Kua ont
+  `server-manager.ts`, `tests/unit/kua/coupures.test.ts` et `tests/unit/kua/coupures-hote.test.ts`), vérifie que les essais de Kua ont
   tous tourné (nombre attendu par fichier), puis le typage du paquet
   (`bun run check-types`). Job `essais`, lancement à la main.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
@@ -47,6 +47,9 @@ Ajouté :
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
   à 5 minutes (dernier recours, message `server.startupTimeout` de Kilo). Ses essais :
   `packages/kilo-vscode/tests/unit/kua/demarrage.test.ts`.
+- `packages/kilo-vscode/src/kua/coupures-hote.ts` : premier module chargé par `extension.ts` ;
+  coupe les adresses de Kilo dans l'hôte d'extensions (`couperAdressesDuProcessus`) avant que
+  `@kilocode/kilo-gateway` ne les fige (le panneau joignait `ai-gateway.kilo.ai`).
 - `packages/kilo-vscode/src/kua/coupures.ts` : l'environnement du moteur avec les services de
   Kilo coupés (télémétrie, présence, partage et ingestion des sessions, catalogue en ligne,
   mise à jour du moteur, téléchargements de serveurs de langage et d'extensions du moteur ;
@@ -70,6 +73,9 @@ Ajouté :
 - `KUA.md` : ce fichier.
 
 Modifié :
+
+- `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
+  (`kua_change`), avant tout module de Kilo.
 
 - `packages/kilo-vscode/src/services/cli-backend/server-manager.ts` : l'import de nos deux
   modules, la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout`
@@ -128,4 +134,3 @@ revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Ki
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
 `core/src/ripgrep/binary.ts` est celle de `RG_VERSION` (sinon changer version et empreinte), puis
 reconstruire et réassembler.
-- `packages/kilo-vscode/src/extension.ts` : un import en tête (`./kua/coupures-hote`, `kua_change`) coupe les adresses de Kilo dans l'hôte d'extensions avant le chargement de `@kilocode/kilo-gateway` (le panneau joignait `ai-gateway.kilo.ai`).
