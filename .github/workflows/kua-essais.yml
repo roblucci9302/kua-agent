@@ -19,13 +19,15 @@ jobs:
       ESSAIS: >-
         ./tests/unit/kua/demarrage.test.ts
         ./tests/unit/kua/coupures.test.ts
+        ./tests/unit/kua/coupures-hote.test.ts
         ./tests/unit/server-manager-utils.test.ts
         ./tests/unit/server-manager-proxy-env.test.ts
-      FICHIERS_ATTENDUS: "4"
+      FICHIERS_ATTENDUS: "5"
       # Nombre d'essais de chaque fichier de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
         kua/coupures : services de Kilo coupés au lancement du moteur >=14
+        kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
