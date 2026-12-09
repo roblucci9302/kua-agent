@@ -2,8 +2,8 @@
 
 Ce dépôt privé porte notre version de l'agent de Kua : [Kilo Code](https://github.com/Kilo-Org/kilocode)
 (licence MIT). La branche `kua` part du tag `v7.8.40` de Kilo (commit `c0b44ac`), historique
-compris, et n'y ajoute que ce qui suit. Un seul fichier de Kilo est modifié (voir « Modifié »),
-chaque endroit marqué `kua_change`.
+compris, et n'y ajoute que ce qui suit. Les fichiers de Kilo modifiés sont listés sous
+« Modifié », chaque endroit marqué `kua_change`.
 
 ## Branches
 
@@ -22,7 +22,7 @@ Ajouté :
 - `.github/workflows/kua-extension.yml` : construit le moteur (toutes les cibles) puis
   l'extension sur Linux, comme les jobs `build-cli` et `build-vscode` du `publish.yml` de Kilo,
   sans publication, sans signature Windows, sans changeset ni version GitHub. Version
-  `7.8.40-kua.2`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
+  `7.8.40-kua.3`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
   pré-version. Ajoute à la VSIX darwin-x64 `extension/bin/rg` (ripgrep 15.1.0 pour Mac Intel,
   archive vérifiée par son SHA-256 écrit dans le workflow, mode 755) et sa licence
   `extension/bin/ripgrep-LICENSE-MIT`, puis dépose `kilo-vscode-darwin-x64.vsix` et sa somme
@@ -38,10 +38,12 @@ Ajouté :
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
 - `.github/workflows/kua-essais.yml` : joue les essais des fichiers que Kua touche dans
-  l'extension (`bun test` de `tests/unit/kua/demarrage.test.ts` et des essais de Kilo sur
-  `server-manager.ts`, `tests/unit/kua/coupures.test.ts` et `tests/unit/kua/coupures-hote.test.ts`), vérifie que les essais de Kua ont
-  tous tourné (nombre attendu par fichier), puis le typage du paquet
-  (`bun run check-types`). Job `essais`, lancement à la main.
+  l'extension (`bun test` de `tests/unit/kua/*.test.ts` et des essais de Kilo sur
+  `server-manager.ts` et `avatar.ts`) puis le typage du paquet (`bun run check-types`), et de
+  même dans le moteur (`bun test` de `test/kua/*.test.ts` et des essais de Kilo sur
+  `provider.ts`, `plugin/shared.ts` et `session/network.ts`, puis `bun run typecheck`). Vérifie
+  que les essais de Kua ont tous tourné (nombre attendu par motif, nombre de fichiers lus) par
+  `kua/compter-essais.sh`. Job `essais`, lancement à la main.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -56,7 +58,8 @@ Ajouté :
   adresses de Kilo envoyées vers `127.0.0.1:9`), `KILO_CONFIG_CONTENT` fusionné avec celui de
   l'utilisateur (`disabled_providers` + `kilo`, `share: "disabled"`, `autoupdate: false`,
   `experimental.openTelemetry: false`), et le dossier `bin/` de l'extension (où est `rg`) en fin
-  de PATH. Raison de chaque coupure : en-tête du fichier. Ses essais :
+  de PATH, plus `KUA_SANS_NPM=1` et `KUA_SONDE_LOCALE=1` pour nos modules du moteur. Raison de
+  chaque coupure : en-tête du fichier. Ses essais :
   `packages/kilo-vscode/tests/unit/kua/coupures.test.ts`.
 - `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, la
   séance type de Kua (application d'un run de `kua-assembler.yml`, profil et dossier jetables,
@@ -68,14 +71,47 @@ Ajouté :
   l'application observée) et les captures brutes (artefact `observation-reseau`, gardé
   30 jours).
   Essais sans réseau : `kua/observer/essais/test_*.py`.
+- `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
+  `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
+  (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
+  refus a lieu avant tout accès réseau : erreur `RefusNpm`, message « Kua n'installe pas de
+  paquets depuis npm : le fournisseur <id> (<paquet>) n'est pas embarqué. » (ou « l'extension
+  <nom> n'est pas embarquée. »). Ses essais : `packages/opencode/test/kua/sans-npm.test.ts`.
+- `packages/opencode/src/kua/sonde-reseau.ts` : après une coupure, le retour du réseau se lit sur
+  les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
+  kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.
+- `packages/kilo-vscode/tests/unit/kua/avatar.test.ts` : essais de la coupure de l'avatar.
+- `kua/compter-essais.sh <journal> <fichiers>` : lit sur l'entrée des lignes `<motif>=<nombre>`
+  et échoue si le journal de `bun test` n'a pas exactement ce nombre de lignes par motif ou n'a
+  pas lu le nombre de fichiers attendu (utilisé par `kua-essais.yml`).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
-  refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.2`.
+  refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.3`.
 - `KUA.md` : ce fichier.
 
 Modifié :
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo.
+
+- `packages/kilo-vscode/src/agent-manager/project/avatar.ts` : `download` ne télécharge plus
+  l'avatar depuis github.com (constante `TELECHARGER = false`) ; il note un échec comme Kilo le
+  fait quand le téléchargement rate : la barre latérale garde sa tuile à lettre, un avatar déjà
+  en cache disque reste lu.
+
+- `packages/opencode/src/provider/provider.ts` : l'import de `sans-npm` ; `KuaSansNpm.verifier`
+  juste avant `Npm.add` du SDK d'un fournisseur non embarqué ; dans le `catch`, `RefusNpm`
+  relancé tel quel (comme `EndpointConfigError` de Kilo) pour que son message soit affiché.
+
+- `packages/opencode/src/plugin/shared.ts` : l'import de `sans-npm` ; `KuaSansNpm.verifier`
+  juste avant `Npm.add` dans `resolvePluginTarget` (échec remonté comme « Failed to install
+  plugin … : <message> »).
+
+- `packages/opencode/src/kilocode/config/plugin-deps.ts` : l'import de `sans-npm` ;
+  `installLocalPluginDependency` passe par `KuaSansNpm.installation(npm, "extension")` (échec
+  journalisé comme un échec d'installation de Kilo).
+
+- `packages/opencode/src/session/network.ts` : l'import de `sonde-reseau` ; en tête de `probe()`,
+  la réponse locale quand `KUA_SONDE_LOCALE=1`.
 
 - `packages/kilo-vscode/src/services/cli-backend/server-manager.ts` : l'import de nos deux
   modules, la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout`
@@ -130,7 +166,7 @@ ditto -x -k Kua-darwin-x64.zip . && codesign --verify --deep Kua.app
 Mettre à jour `kilo-main` depuis `main` de Kilo, fusionner le tag retenu dans `kua`, retirer tout
 nouveau fichier de `.github/workflows/` autre que `kua-*.yml` (et `.github/dependabot.yml` s'il
 revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Kilo avec
-`kua-extension.yml`, changer la version dans `kua-extension.yml` (chaque `7.8.40-kua.2`), dans
+`kua-extension.yml`, changer la version dans `kua-extension.yml` (chaque `7.8.40-kua.3`), dans
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
 `core/src/ripgrep/binary.ts` est celle de `RG_VERSION` (sinon changer version et empreinte), puis
 reconstruire et réassembler.

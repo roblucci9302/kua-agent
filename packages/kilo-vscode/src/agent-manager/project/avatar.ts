@@ -17,6 +17,8 @@ const owners = new Map<string, string | undefined>()
 const images = new Map<string, string>()
 const pending = new Set<string>()
 const failed = new Map<string, number>()
+/** kua_change - Kua ne joint pas github.com pour un avatar (chantier 1.4). */
+const TELECHARGER = false
 
 function config(root: string): string | undefined {
   const dot = path.join(root, ".git")
@@ -59,6 +61,13 @@ function file(name: string) {
 }
 
 async function download(name: string, done: () => void, log: (msg: string) => void) {
+  // kua_change start - aucun téléchargement : même issue qu'un échec (tuile à lettre, nouvel essai
+  // après RETRY, qui refuse de même) ; un avatar déjà dans le cache disque reste lu par avatar().
+  if (!TELECHARGER) {
+    failed.set(name, Date.now())
+    return
+  }
+  // kua_change end
   if (pending.has(name)) return
   pending.add(name)
   try {

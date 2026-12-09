@@ -52,7 +52,7 @@ jobs:
       - name: Construire le moteur
         run: ./packages/opencode/script/build.ts
         env:
-          KILO_VERSION: 7.8.40-kua.2
+          KILO_VERSION: 7.8.40-kua.3
           KILO_RELEASE: "true"
           KILO_PRE_RELEASE: "false"
 
@@ -60,7 +60,7 @@ jobs:
         run: |
           VERSION="$( packages/opencode/dist/@kilocode/cli-linux-x64/bin/kilo --version )"
           echo "kilo --version : ${VERSION}"
-          grep -Fq "7.8.40-kua.2" <<< "${VERSION}"
+          grep -Fq "7.8.40-kua.3" <<< "${VERSION}"
           du -sh packages/opencode/dist
           df -h /
 
@@ -77,7 +77,7 @@ jobs:
         working-directory: ./packages/kilo-vscode
         env:
           CLI_DIST_DIR: ../../packages/opencode/dist
-          KILO_VERSION: 7.8.40-kua.2
+          KILO_VERSION: 7.8.40-kua.3
           KILO_RELEASE: "true"
           KILO_PRE_RELEASE: "false"
           GH_REPO: ${{ github.repository }}
@@ -91,7 +91,7 @@ jobs:
           VSIX="packages/kilo-vscode/out/kilo-vscode-darwin-x64.vsix"
           IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "." + .name + "@" + .version' )"
           echo "Identite : ${IDENTITE}"
-          test "${IDENTITE}" = "kilocode.kilo-code@7.8.40-kua.2"
+          test "${IDENTITE}" = "kilocode.kilo-code@7.8.40-kua.3"
           unzip -p "${VSIX}" extension.vsixmanifest | grep -q 'TargetPlatform="darwin-x64"'
           unzip -l "${VSIX}" | grep -q ' extension/bin/kilo$'
 

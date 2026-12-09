@@ -18,6 +18,11 @@
 // - KILO_DISABLE_AUTOUPDATE=1 : mise à jour du moteur par lui-même (cli/upgrade.ts).
 // - KILO_DISABLE_LSP_DOWNLOAD=1 : téléchargement de serveurs de langage (github.com, npm).
 // - KILO_DISABLE_DEFAULT_PLUGINS=1 : extensions du moteur installées d'office depuis npm.
+// Variables de Kua (lues par nos modules du moteur, opencode/src/kua/) :
+// - KUA_SANS_NPM=1 : ni SDK de fournisseur non embarqué ni extension de l'agent depuis npm
+//   (décision 13 : npm reste permis pour les formateurs et les serveurs de langage).
+// - KUA_SONDE_LOCALE=1 : après une coupure, le retour du réseau se lit sur les interfaces de la
+//   machine, au lieu de joindre kilo.ai, example.com et cloudflare.com.
 // Adresses : une valeur vide ne coupe pas (`||` dans kilo-gateway/src/api/constants.ts), une
 // adresse locale fermée (port 9, « discard ») coupe : la connexion est refusée sur la machine.
 // - KILO_API_URL : api.kilo.ai et app.kilo.ai (catalogue de la place de marché, comptes).
@@ -55,6 +60,8 @@ const DRAPEAUX: Readonly<Record<string, string>> = {
   KILO_DISABLE_AUTOUPDATE: "1",
   KILO_DISABLE_LSP_DOWNLOAD: "1",
   KILO_DISABLE_DEFAULT_PLUGINS: "1",
+  KUA_SANS_NPM: "1",
+  KUA_SONDE_LOCALE: "1",
 }
 
 const ADRESSES: Readonly<Record<string, string>> = {

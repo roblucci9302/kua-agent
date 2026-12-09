@@ -60,6 +60,7 @@ import {
 } from "@opencode-ai/core/kilocode/provider-endpoint" // kilocode_change
 // kilocode_change end
 import { ProviderError } from "./error"
+import { KuaSansNpm } from "@/kua/sans-npm" // kua_change - npm coupé pour les fournisseurs non embarqués
 
 const OPENAI_HEADER_TIMEOUT_DEFAULT = 300_000
 
@@ -1964,6 +1965,7 @@ const layer = Layer.effect(
           if (model.api.npm.startsWith("file://")) {
             return model.api.npm
           }
+          KuaSansNpm.verifier("fournisseur", `${model.providerID} (${model.api.npm})`) // kua_change - refus avant npm
           const item = await Npm.add(model.api.npm)
           if (!item.entrypoint) throw new Error(`Package ${model.api.npm} has no import entrypoint`)
           return item.entrypoint
@@ -1983,6 +1985,7 @@ const layer = Layer.effect(
         return loaded as SDK
       } catch (e) {
         if (e instanceof EndpointConfigError) throw e // kilocode_change - show the endpoint error itself
+        if (e instanceof KuaSansNpm.RefusNpm) throw e // kua_change - montrer le refus lui-même
         throw new InitError({ providerID: model.providerID, cause: e })
       }
     }

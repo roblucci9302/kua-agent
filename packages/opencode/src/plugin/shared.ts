@@ -6,6 +6,7 @@ import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { Npm } from "@opencode-ai/core/npm"
 import { isGitPluginSpec, resolveGitPluginTarget } from "@/kilocode/plugin/git-source" // kilocode_change
+import { KuaSansNpm } from "@/kua/sans-npm" // kua_change - npm coupé pour les extensions
 
 // Old npm package names for plugins that are now built-in
 export const DEPRECATED_PLUGIN_PACKAGES = ["opencode-openai-codex-auth", "opencode-copilot-auth"]
@@ -219,6 +220,7 @@ export async function resolvePluginTarget(spec: string) {
   // kilocode_change end
   const hit = parse(spec)
   const pkg = hit?.name && hit.raw === hit.name ? `${hit.name}@latest` : spec
+  KuaSansNpm.verifier("extension", spec) // kua_change - refus avant npm
   const result = await Npm.add(pkg)
   return result.directory
 }
