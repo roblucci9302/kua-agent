@@ -52,7 +52,9 @@ export function garder<A, E, R>(
   effet: () => Effect.Effect<A, E, R>,
   env: Env = process.env,
 ): Effect.Effect<A, E | RefusNpm, R> {
-  return Effect.suspend(() => (coupe(env) ? Effect.fail(new RefusNpm(sorte, nom)) : effet()))
+  return Effect.suspend((): Effect.Effect<A, E | RefusNpm, R> =>
+    coupe(env) ? Effect.fail(new RefusNpm(sorte, nom)) : effet(),
+  )
 }
 
 type Installer = Npm.Interface["install"]
