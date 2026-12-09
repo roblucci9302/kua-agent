@@ -28,6 +28,12 @@ Ajouté :
   public `roblucci9302/kua` (`kua-macos.yml`) et notre extension, vérifie la somme, intègre
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
   l'application (artefact `Kua-darwin-x64-assemble.zip`, gardé 2 jours).
+- `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
+  entre le lancement de `kilo serve --port 0` et l'annonce du port, pour notre moteur (artefact
+  d'un run de `kua-extension.yml`) et pour l'officiel 7.8.40 d'Open VSX (somme vérifiée), lancés
+  avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
+  quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
+  Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.1`.
 - `KUA.md` : ce fichier.
@@ -43,7 +49,7 @@ utilise `setup-bun` et `setup-sbom`.
 
 ## Construire puis assembler
 
-Les deux workflows ne se lancent qu'à la main, depuis la branche par défaut `kua`.
+Les workflows `kua-*.yml` ne se lancent qu'à la main, depuis la branche par défaut `kua`.
 
 ```bash
 gh workflow run kua-extension.yml -R roblucci9302/kua-agent --ref kua
@@ -51,6 +57,12 @@ gh run list -R roblucci9302/kua-agent --workflow kua-extension.yml --limit 3
 # <editeur> : run réussi de kua-macos.yml du dépôt public ; <extension> : run réussi ci-dessus
 gh workflow run kua-assembler.yml -R roblucci9302/kua-agent --ref kua \
   -f editeur_run=<editeur> -f extension_run=<extension>
+```
+
+Mesurer le démarrage du moteur (même `<extension>`) :
+
+```bash
+gh workflow run kua-mesure-moteur.yml -R roblucci9302/kua-agent --ref kua -f extension_run=<extension>
 ```
 
 Récupérer l'application assemblée : **jamais `gh run download`**, qui perd les liens symboliques
