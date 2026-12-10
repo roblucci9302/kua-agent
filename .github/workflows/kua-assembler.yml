@@ -1,7 +1,9 @@
-name: Kua - assembler (macOS x64)
+name: Kua - assembler (application macOS x64, sur Linux)
 
 # Ajoute notre extension de l'agent a l'application construite sans agent par le depot public,
 # signe ad hoc et depose l'application assemblee. Lancement a la main uniquement.
+# Sur Linux (une minute macOS coute dix fois plus) : zip/unzip au lieu de ditto, rcodesign au
+# lieu de codesign ; la signature est verifiee sur Mac (application telechargee, observation).
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +22,7 @@ permissions:
 
 jobs:
   assembler:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
@@ -30,6 +32,8 @@ jobs:
       APP_PATH: assemblage/app/Kua.app
       VSIX_NOM: kilo-vscode-darwin-x64.vsix
       ZIP_NAME: Kua-darwin-x64-assemble.zip
+      RCODESIGN_VERSION: 0.29.0
+      RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -60,7 +64,7 @@ jobs:
           verifier "${EDITEUR_DEPOT}" "${EDITEUR_RUN}" .github/workflows/kua-macos.yml
           verifier "${GITHUB_REPOSITORY}" "${EXTENSION_RUN}" .github/workflows/kua-extension.yml
 
-      # Archive brute par l'API, decompressee par ditto : rien ne perd les liens symboliques.
+      # Archive brute par l'API, decompressee par unzip : les liens symboliques sont comptes.
       - name: Telecharger l'application sans agent
         run: |
           mkdir -p assemblage/app
@@ -77,7 +81,15 @@ jobs:
             echo "::error::L'API refuse le telechargement de l'artefact ${ID} de ${EDITEUR_DEPOT}"
             exit 1
           fi
-          ditto -x -k assemblage/editeur.zip assemblage/app
+          # __MACOSX : attributs etendus mis a part par ditto, sans usage ici.
+          unzip -q assemblage/editeur.zip -x '__MACOSX/*' -d assemblage/app
+          ATTENDUS="$( zipinfo assemblage/editeur.zip | grep -v ' __MACOSX/' | grep -c '^l' || true )"
+          TROUVES="$( find assemblage/app -type l | wc -l )"
+          if [[ "${ATTENDUS}" -ne "${TROUVES}" ]]; then
+            echo "::error::Liens symboliques : ${ATTENDUS} dans l'archive, ${TROUVES} apres decompression"
+            exit 1
+          fi
+          echo "Liens symboliques gardes : ${TROUVES}"
           rm assemblage/editeur.zip
           test -d "${APP_PATH}"
 
@@ -97,19 +109,33 @@ jobs:
             echo "::error::L'API refuse le telechargement de l'artefact ${ID}"
             exit 1
           fi
-          ditto -x -k assemblage/extension.zip assemblage/extension
+          unzip -q assemblage/extension.zip -d assemblage/extension
           rm assemblage/extension.zip
           cd assemblage/extension
-          shasum -a 256 -c "${VSIX_NOM}.sha256"
+          sha256sum -c "${VSIX_NOM}.sha256"
 
       - name: Integrer l'agent
         run: ./kua/integrer_agent.sh "${APP_PATH}" "assemblage/extension/${VSIX_NOM}"
 
-      # Signature ad hoc : aucun certificat, aucune notarisation.
+      - name: Installer rcodesign
+        run: |
+          NOM="apple-codesign-${RCODESIGN_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL -o "${RUNNER_TEMP}/${NOM}.tar.gz" \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F${RCODESIGN_VERSION}/${NOM}.tar.gz"
+          echo "${RCODESIGN_SHA256}  ${RUNNER_TEMP}/${NOM}.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${NOM}.tar.gz" -C "${RUNNER_TEMP}"
+          RCODESIGN="$( find "${RUNNER_TEMP}" -type f -name rcodesign -perm -u+x | head -n 1 )"
+          test -n "${RCODESIGN}"
+          "${RCODESIGN}" --version
+          echo "RCODESIGN=${RCODESIGN}" >> "${GITHUB_ENV}"
+
+      # Signature ad hoc : aucun certificat, aucune notarisation. Comme codesign --deep : les
+      # sous-paquets sont signes, les binaires de Contents/Resources (agent compris) restent
+      # des ressources scellees, non modifiees (rcodesign les signerait sinon).
       - name: Signer ad hoc
         run: |
-          codesign --force --deep --sign - "${APP_PATH}"
-          codesign --verify --deep --verbose=2 "${APP_PATH}"
+          "${RCODESIGN}" sign --exclude 'Contents/Resources/**' "${APP_PATH}"
+          "${RCODESIGN}" print-signature-info "${APP_PATH}/Contents/MacOS/Kua" | head -n 40 || true
 
       - name: Verifier que la signature n'a pas change l'agent
         run: |
@@ -124,17 +150,19 @@ jobs:
         run: |
           mkdir -p assets
           jq -n --argjson editeur "${EDITEUR_RUN}" --argjson extension "${EXTENSION_RUN}" \
-            '{editeur_run: $editeur, extension_run: $extension}' > "$( dirname "${APP_PATH}" )/assemblage.json"
+            --argjson assembleur "${GITHUB_RUN_ID}" \
+            '{editeur_run: $editeur, extension_run: $extension, assembler_run: $assembleur}' > "$( dirname "${APP_PATH}" )/assemblage.json"
           cat "$( dirname "${APP_PATH}" )/assemblage.json"
-          ditto -c -k --sequesterRsrc "$( dirname "${APP_PATH}" )" "assets/${ZIP_NAME}"
+          # -y : les liens symboliques restent des liens (sinon la signature casse).
+          ( cd "$( dirname "${APP_PATH}" )" && zip -q -r -y -X "${GITHUB_WORKSPACE}/assets/${ZIP_NAME}" Kua.app assemblage.json )
           CONTENU="$( unzip -l "assets/${ZIP_NAME}" )"
           grep -E ' assemblage\.json$' <<< "${CONTENU}"
           grep -E ' Kua\.app/Contents/Info\.plist$' <<< "${CONTENU}"
           ls -l assets
-          shasum -a 256 "assets/${ZIP_NAME}"
+          sha256sum "assets/${ZIP_NAME}"
 
       # archive: false : l'artefact porte le nom du fichier (Kua-darwin-x64-assemble.zip) et
-      # l'API le rend tel quel, a decompresser par ditto -x -k.
+      # l'API le rend tel quel, a decompresser par ditto -x -k sur Mac.
       - name: Deposer l'artefact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
