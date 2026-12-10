@@ -90,10 +90,10 @@
       }
     },
     "viewsContainers": {
-      "activitybar": [
+      "secondarySidebar": [
         {
           "id": "kilo-code-ActivityBar",
-          "title": "Kilo Code",
+          "title": "Agent",
           "icon": "assets/icons/kilo-light.png",
           "darkIcon": "assets/icons/kilo-dark.png"
         }
@@ -104,7 +104,7 @@
         {
           "type": "webview",
           "id": "kilo-code.SidebarProvider",
-          "name": "Kilo Code"
+          "name": "Agent"
         }
       ]
     },

@@ -113,6 +113,14 @@ Ajouté :
 
 Modifié :
 
+- `packages/kilo-vscode/package.json` (JSON, sans marqueur possible) : le conteneur
+  `kilo-code-ActivityBar` passe de `contributes.viewsContainers.activitybar` à
+  `contributes.viewsContainers.secondarySidebar` (même id, même icône), titre « Agent » au lieu
+  de « Kilo Code » ; la vue `kilo-code.SidebarProvider` est nommée « Agent » (sinon le titre
+  affiché serait « Agent: Kilo Code »). L'éditeur de Kua ouvre ce conteneur à droite au premier
+  lancement (`contrib/kua` du dépôt public, qui l'appelle
+  `workbench.view.extension.kilo-code-ActivityBar`) : garder l'id.
+
 - `packages/kilo-ui/src/styles/index.css` : en dernier, l'import de `./kua/index.css`
   (`kua_change`), après le pont `vscode-bridge.css`.
 
