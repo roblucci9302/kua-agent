@@ -1,0 +1,229 @@
+/*
+ * Kua : jetons du design system (Graphite, logo Fleuve).
+ * Source de vérité des valeurs. Décision du porteur du 10/12/2026 ; règles d'usage dans design/design-system.md.
+ * Aucun composant n'écrit de couleur, de rayon ni d'ombre en dur : il lit ces variables.
+ * Thème clair par défaut. Le thème sombre s'active avec [data-kua-theme="sombre"], ou avec les classes
+ * que l'éditeur pose sur <body> : vscode-dark, ou vscode-high-contrast sans vscode-high-contrast-light.
+ */
+
+:root {
+  /* Neutres */
+  --kua-fond: #f9fafc; /* fond principal, zone de code */
+  --kua-cote: #f3f4f6; /* barres latérales, barre de titre, barre d'état, panneau de l'agent */
+  --kua-surface: #fdfeff; /* surface posée : cartes, composeur, menus, champs */
+  --kua-relief: #e7e8ea; /* pilules, contrôle segmenté, bulle utilisateur, option de menu active, piste */
+  --kua-filet: #dddee0; /* séparateurs d'1 px, contours */
+  --kua-planche: #eeeff1; /* fond derrière une fenêtre (site, captures) */
+  --kua-pale: #b0b1b3; /* décor seulement, jamais du texte à lire */
+
+  /* Encre et texte */
+  --kua-encre: #18191c; /* texte principal, boutons pleins, liens */
+  --kua-texte-2: #494a4d; /* texte secondaire */
+  --kua-attenue: #66676a; /* libellés, aides, métadonnées utiles */
+  --kua-sur-encre: #f9fafc; /* texte posé sur un fond encre */
+
+  /* Interaction */
+  --kua-survol: rgba(24, 25, 28, 0.05);
+  --kua-presse: rgba(24, 25, 28, 0.08); /* ligne de liste pendant l'appui */
+  --kua-selection: rgba(
+    24,
+    25,
+    28,
+    0.1
+  ); /* ligne active d'une liste, texte sélectionné */
+  --kua-encre-survol: #2a2b2f; /* bouton plein survolé */
+  --kua-anneau: #18191c; /* anneau de focus et champ actif */
+
+  /* États : pictogrammes seulement (le libellé reste en encre ou texte 2) */
+  --kua-prouve: #277539;
+  --kua-refuse: #a83630;
+  --kua-attend: #b37a00; /* pictogramme : 3,5:1, suffisant pour un graphisme, pas pour du texte */
+  --kua-en-cours: #18191c;
+  --kua-a-venir: #66676a; /* cercle en pointillé */
+
+  /* Textes colorés (rares : erreur d'un champ, avertissement de l'éditeur) */
+  --kua-erreur-texte: #a83630;
+  --kua-attend-texte: #835a01;
+
+  /* Différences de code */
+  --kua-diff-ajout: rgba(39, 117, 57, 0.13);
+  --kua-diff-retrait: rgba(168, 54, 48, 0.1);
+  --kua-diff-signe-ajout: #277539;
+  --kua-diff-signe-retrait: #a83630;
+
+  /* Coloration du code (celle de la maquette de l'éditeur) */
+  --kua-code-mot-cle: #18191c;
+  --kua-code-chaine: #367341;
+  --kua-code-fonction: #2f62ac;
+  --kua-code-nombre: #865900;
+  --kua-code-type: #157171;
+  --kua-code-commentaire: #6e6f72; /* en italique */
+  --kua-code-texte: #18191c;
+  --kua-terminal-magenta: #6c5594; /* couleur ANSI magenta du terminal (§ 7.3), seul usage */
+
+  /* Logo (le seul endroit en couleur de marque) */
+  --kua-logo-soleil: #d9a00f;
+  --kua-logo-fleuve: #07657d;
+  --kua-icone-fond: #07657d; /* icône inversée */
+  --kua-icone-soleil: #e7b643;
+  --kua-icone-fleuve: #f9fafc;
+
+  /* Ombres */
+  --kua-ombre-filet: rgba(0, 0, 0, 0.1) 0 0 0 1px inset;
+  --kua-ombre-carte:
+    rgba(0, 0, 0, 0.4) 0 0 1px, rgba(0, 0, 0, 0.04) 0 1px 1px,
+    rgba(0, 0, 0, 0.04) 0 2px 4px;
+  --kua-ombre-flottante:
+    rgba(0, 0, 0, 0.4) 0 0 1px, rgba(0, 0, 0, 0.04) 0 1px 1px,
+    rgba(0, 0, 0, 0.04) 0 2px 4px, rgba(0, 0, 0, 0.08) 0 18px 36px -12px;
+  --kua-voile: rgba(0, 0, 0, 0.25); /* derrière une fenêtre de dialogue */
+
+  /* Rayons */
+  --kua-rayon-net: 0; /* coque : barres, listes, onglets de fichiers, code, terminal */
+  --kua-rayon-ligne: 4px; /* ligne sélectionnée d'une liste ou d'un arbre, étape du premier lancement */
+  --kua-rayon-code: 5px; /* code en ligne, touche de raccourci */
+  --kua-rayon-compact: 8px; /* recherche de la barre de titre, infobulle */
+  --kua-rayon-champ: 10px; /* champs, bloc de commande dans une carte */
+  --kua-rayon-bloc: 14px; /* modification et preuves dans le panneau, option de menu */
+  --kua-rayon-carte: 16px; /* cartes de mission, autorisation, erreur, attente, bulle, toast */
+  --kua-rayon-choix: 18px; /* carte de choix, carte « Attend ta réponse » de l'accueil */
+  --kua-rayon-menu: 20px; /* menus, composeur du panneau et de la mission, fenêtres de dialogue */
+  --kua-rayon-grand: 24px; /* composeur de l'accueil */
+  --kua-rayon-pilule: 9999px; /* boutons, sélecteurs, contrôle segmenté, bouton rond */
+  --kua-rayon-fenetre: 10px; /* coins extérieurs de la fenêtre seulement */
+
+  /* Hauteurs */
+  --kua-h-bouton-panneau: 30px;
+  --kua-h-bouton: 32px;
+  --kua-h-bouton-page: 34px; /* action principale d'un en-tête de page */
+  --kua-h-bouton-grand: 40px; /* accueil, site */
+  --kua-h-bouton-entree: 44px; /* connexion, premier lancement */
+  --kua-h-champ-compact: 26px;
+  --kua-h-champ: 40px;
+  --kua-h-champ-entree: 44px;
+
+  /* Espacement (base 4 px) */
+  --kua-esp-1: 2px;
+  --kua-esp-2: 4px;
+  --kua-esp-3: 6px;
+  --kua-esp-4: 8px;
+  --kua-esp-5: 10px;
+  --kua-esp-6: 12px;
+  --kua-esp-7: 14px;
+  --kua-esp-8: 16px;
+  --kua-esp-9: 20px;
+  --kua-esp-10: 24px;
+  --kua-esp-11: 32px;
+  --kua-esp-12: 40px;
+  --kua-esp-13: 48px;
+  --kua-esp-14: 64px;
+
+  /* Typographie */
+  --kua-police: "Geist", -apple-system, "Segoe UI", sans-serif;
+  --kua-police-lecture: "Newsreader", Georgia, serif;
+  --kua-police-code: "Geist Mono", ui-monospace, "SF Mono", monospace;
+  --kua-texte-xs: 11px;
+  --kua-interligne-xs: 16px;
+  --kua-texte-sm: 12px;
+  --kua-interligne-sm: 16px;
+  --kua-texte-etat: 12.5px;
+  --kua-interligne-etat: 16px; /* libellés d'état, métadonnées de carte */
+  --kua-texte-base: 13px;
+  --kua-interligne-base: 18px; /* taille par défaut de l'interface */
+  --kua-texte-corps: 13.5px;
+  --kua-interligne-corps: 20px; /* texte des cartes, du panneau, des listes */
+  --kua-texte-md: 14px;
+  --kua-interligne-md: 20px;
+  --kua-texte-lecture: 16px;
+  --kua-interligne-lecture: 24px; /* Newsreader */
+  --kua-texte-lg: 17px;
+  --kua-interligne-lg: 24px;
+  --kua-texte-page: 22px;
+  --kua-interligne-page: 28px; /* titre de page dans l'application */
+  --kua-texte-2xl: 28px;
+  --kua-interligne-2xl: 32px;
+  --kua-texte-3xl: 48px;
+  --kua-interligne-3xl: 52px; /* site seulement */
+  --kua-texte-code: 12.5px;
+  --kua-interligne-code: 20px;
+  --kua-serrage-titre: -0.025em;
+  --kua-serrage-logo: -0.055em;
+
+  /* Mouvement */
+  --kua-sortie: cubic-bezier(0.23, 1, 0.32, 1); /* entrées, ouvertures */
+  --kua-deplacement: cubic-bezier(
+    0.77,
+    0,
+    0.175,
+    1
+  ); /* élément qui se déplace à l'écran (segment actif) */
+  --kua-duree-presse: 120ms;
+  --kua-duree-court: 160ms; /* infobulle, survol, segment actif */
+  --kua-duree-menu: 200ms; /* menu, sélecteur */
+  --kua-duree-panneau: 260ms; /* panneau, fenêtre de dialogue */
+}
+
+[data-kua-theme="sombre"],
+body.vscode-dark,
+body.vscode-high-contrast:not(.vscode-high-contrast-light) {
+  --kua-fond: #141516;
+  --kua-cote: #17181a;
+  --kua-surface: #1d1e1f;
+  --kua-relief: #272829;
+  --kua-filet: #2d2e2f;
+  --kua-planche: #0e0e10;
+  --kua-pale: #545557;
+
+  --kua-encre: #ecedee;
+  --kua-texte-2: #c6c7c9;
+  --kua-attenue: #949597;
+  --kua-sur-encre: #141516;
+
+  --kua-survol: rgba(236, 237, 239, 0.05);
+  --kua-presse: rgba(236, 237, 239, 0.08);
+  --kua-selection: rgba(236, 237, 239, 0.15);
+  --kua-encre-survol: #d6d7d9;
+  --kua-anneau: #ecedee;
+
+  --kua-prouve: #8aca92;
+  --kua-refuse: #ff968b;
+  --kua-attend: #dbaf69;
+  --kua-en-cours: #ecedee;
+  --kua-a-venir: #949597;
+  --kua-erreur-texte: #ff968b;
+  --kua-attend-texte: #dbaf69;
+
+  --kua-diff-ajout: rgba(138, 202, 146, 0.15);
+  --kua-diff-retrait: rgba(255, 150, 139, 0.14);
+  --kua-diff-signe-ajout: #8aca92;
+  --kua-diff-signe-retrait: #ff968b;
+
+  --kua-code-mot-cle: #94b9f0;
+  --kua-code-chaine: #95c69b;
+  --kua-code-fonction: #bface4;
+  --kua-code-nombre: #d9b077;
+  --kua-code-type: #86c5c4;
+  --kua-code-commentaire: #8b8c8e;
+  --kua-code-texte: #ecedee;
+  --kua-terminal-magenta: #bface4;
+
+  --kua-logo-soleil: #e7b643;
+  --kua-logo-fleuve: #73c6d9;
+
+  --kua-ombre-filet: rgba(255, 255, 255, 0.09) 0 0 0 1px inset;
+  --kua-ombre-carte:
+    rgba(0, 0, 0, 0.6) 0 0 0 1px, rgba(0, 0, 0, 0.25) 0 2px 6px;
+  --kua-ombre-flottante:
+    rgba(0, 0, 0, 0.6) 0 0 0 1px, rgba(0, 0, 0, 0.25) 0 2px 6px,
+    rgba(0, 0, 0, 0.4) 0 18px 36px -12px;
+  --kua-voile: rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --kua-duree-presse: 0ms;
+    --kua-duree-court: 0ms;
+    --kua-duree-menu: 120ms; /* fondu seul, sans déplacement */
+    --kua-duree-panneau: 120ms;
+  }
+}

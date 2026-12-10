@@ -1,0 +1,327 @@
+/*
+ * Kua : donne aux jetons de kilo-ui les valeurs du design system de Kua (design-system.md § 7.3).
+ * Posé sur body : le sombre de Kua (body.vscode-dark, kua-tokens.css) ne s'applique qu'à partir
+ * de body ; posés sur html comme le pont de kilo-ui (vscode-bridge.css), les var(--kua-*)
+ * garderaient les valeurs claires. Tout jeton non redéfini ici passe par les --vscode-*, que le
+ * thème Kua remplit lui aussi depuis kua-tokens.css.
+ * Aucune valeur en dur : seulement des var(--kua-*).
+ */
+
+body {
+  /* Fonds : le panneau de l'agent est sur la couleur des côtés (§ 3), ce qui est posé sur la surface */
+  --background-base: var(--kua-cote);
+  --background-weak: var(--kua-cote);
+  --background-strong: var(--kua-cote);
+  --background-stronger: var(--kua-fond);
+  --surface-base: var(--kua-cote);
+  --surface-base-hover: var(--kua-survol);
+  --surface-base-active: var(--kua-presse);
+  --surface-inset-base: var(--kua-fond);
+  --surface-inset-base-hover: var(--kua-fond);
+  --surface-inset-strong: var(--kua-relief);
+  --surface-inset-strong-hover: var(--kua-relief);
+  --surface-raised-base: var(--kua-surface);
+  --surface-raised-base-hover: var(--kua-surface);
+  --surface-raised-base-active: var(--kua-surface);
+  --surface-raised-strong: var(--kua-surface);
+  --surface-raised-strong-hover: var(--kua-surface);
+  --surface-raised-stronger: var(--kua-surface);
+  --surface-raised-stronger-hover: var(--kua-surface);
+  --surface-raised-stronger-non-alpha: var(--kua-surface);
+  --surface-float-base: var(--kua-surface);
+  --surface-float-base-hover: var(--kua-relief);
+  --surface-weak: var(--kua-cote);
+  --surface-weaker: var(--kua-cote);
+  --surface-strong: var(--kua-relief);
+  --surface-tool-output-base: var(--kua-fond);
+  --surface-brand-base: var(--kua-encre);
+  --surface-brand-hover: var(--kua-encre-survol);
+  --surface-interactive-base: var(--kua-selection);
+  --surface-interactive-hover: var(--kua-survol);
+  --surface-interactive-active: var(--kua-presse);
+  --surface-interactive-weak: var(--kua-survol);
+  --surface-interactive-weak-hover: var(--kua-presse);
+  --surface-interactive-strong: var(--kua-encre);
+  --button-secondary-base: var(--kua-fond);
+  --button-secondary-hover: var(--kua-survol);
+  --button-ghost-hover: var(--kua-survol);
+  --button-ghost-hover2: var(--kua-presse);
+
+  /* États : jamais de fond teinté (§ 2.1) ; la couleur reste aux pictogrammes */
+  --surface-success-base: var(--kua-surface);
+  --surface-success-weak: var(--kua-surface);
+  --surface-success-strong: var(--kua-relief);
+  --surface-warning-base: var(--kua-surface);
+  --surface-warning-weak: var(--kua-surface);
+  --surface-warning-strong: var(--kua-relief);
+  --surface-critical-base: var(--kua-surface);
+  --surface-critical-weak: var(--kua-surface);
+  --surface-critical-strong: var(--kua-relief);
+  --surface-info-base: var(--kua-surface);
+  --surface-info-weak: var(--kua-surface);
+  --surface-info-strong: var(--kua-relief);
+  --text-on-success-base: var(--kua-texte-2);
+  --text-on-success-weak: var(--kua-texte-2);
+  --text-on-success-strong: var(--kua-encre);
+  --text-on-warning-base: var(--kua-encre);
+  --text-on-warning-weak: var(--kua-encre);
+  --text-on-warning-strong: var(--kua-encre);
+  --text-on-critical-base: var(--kua-erreur-texte);
+  --text-on-critical-weak: var(--kua-erreur-texte);
+  --text-on-critical-strong: var(--kua-encre);
+  --text-on-info-base: var(--kua-texte-2);
+  --text-on-info-weak: var(--kua-texte-2);
+  --text-on-info-strong: var(--kua-encre);
+  --icon-success-base: var(--kua-prouve);
+  --icon-success-hover: var(--kua-prouve);
+  --icon-success-active: var(--kua-prouve);
+  --icon-warning-base: var(--kua-attend);
+  --icon-warning-hover: var(--kua-attend);
+  --icon-warning-active: var(--kua-attend);
+  --icon-critical-base: var(--kua-refuse);
+  --icon-critical-hover: var(--kua-refuse);
+  --icon-critical-active: var(--kua-refuse);
+  --icon-info-base: var(--kua-attenue);
+  --icon-info-hover: var(--kua-attenue);
+  --icon-info-active: var(--kua-attenue);
+  --icon-on-success-base: var(--kua-sur-encre);
+  --icon-on-success-hover: var(--kua-sur-encre);
+  --icon-on-success-selected: var(--kua-sur-encre);
+  --icon-on-warning-base: var(--kua-encre);
+  --icon-on-warning-hover: var(--kua-encre);
+  --icon-on-warning-selected: var(--kua-encre);
+  --icon-on-critical-base: var(--kua-encre);
+  --icon-on-critical-hover: var(--kua-encre);
+  --icon-on-critical-selected: var(--kua-encre);
+  --icon-on-info-base: var(--kua-encre);
+  --icon-on-info-hover: var(--kua-encre);
+  --icon-on-info-selected: var(--kua-encre);
+  --border-success-base: var(--kua-filet);
+  --border-success-hover: var(--kua-filet);
+  --border-success-selected: var(--kua-filet);
+  --border-warning-base: var(--kua-filet);
+  --border-warning-hover: var(--kua-filet);
+  --border-warning-selected: var(--kua-filet);
+  --border-critical-base: var(--kua-filet);
+  --border-critical-hover: var(--kua-filet);
+  --border-critical-selected: var(--kua-filet);
+  --border-info-base: var(--kua-filet);
+  --border-info-hover: var(--kua-filet);
+  --border-info-selected: var(--kua-filet);
+
+  /* Champs */
+  --input-base: var(--kua-surface);
+  --input-hover: var(--kua-surface);
+  --input-active: var(--kua-surface);
+  --input-selected: var(--kua-selection);
+  --input-focus: var(--kua-surface);
+  --input-disabled: var(--kua-cote);
+
+  /* Textes : la réponse de l'agent en texte 2, les libellés atténués (§ 4.8) */
+  --text-base: var(--kua-encre);
+  --text-strong: var(--kua-encre);
+  --text-weak: var(--kua-texte-2);
+  --text-weak-base: var(--kua-texte-2);
+  --text-weaker: var(--kua-attenue);
+  --text-invert-base: var(--kua-sur-encre);
+  --text-invert-weak: var(--kua-sur-encre);
+  --text-invert-weaker: var(--kua-sur-encre);
+  --text-invert-strong: var(--kua-sur-encre);
+  --text-interactive-base: var(--kua-encre);
+  --text-on-brand-base: var(--kua-sur-encre);
+  --text-on-brand-weak: var(--kua-sur-encre);
+  --text-on-brand-weaker: var(--kua-sur-encre);
+  --text-on-brand-strong: var(--kua-sur-encre);
+  --text-on-interactive-base: var(--kua-encre);
+  --text-on-interactive-weak: var(--kua-texte-2);
+  --text-diff-add-base: var(--kua-diff-signe-ajout);
+  --text-diff-add-strong: var(--kua-diff-signe-ajout);
+  --text-diff-delete-base: var(--kua-diff-signe-retrait);
+  --text-diff-delete-strong: var(--kua-diff-signe-retrait);
+
+  /* Filets et focus */
+  --border-base: var(--kua-filet);
+  --border-hover: var(--kua-filet);
+  --border-active: var(--kua-filet);
+  --border-selected: var(--kua-anneau);
+  --border-disabled: var(--kua-filet);
+  --border-focus: var(--kua-anneau);
+  --border-weak-base: var(--kua-filet);
+  --border-weak-hover: var(--kua-filet);
+  --border-weak-active: var(--kua-filet);
+  --border-weak-selected: var(--kua-anneau);
+  --border-weak-disabled: var(--kua-filet);
+  --border-weak-focus: var(--kua-anneau);
+  --border-weaker-base: var(--kua-filet);
+  --border-weaker-hover: var(--kua-filet);
+  --border-weaker-active: var(--kua-filet);
+  --border-weaker-selected: var(--kua-anneau);
+  --border-weaker-disabled: var(--kua-filet);
+  --border-weaker-focus: var(--kua-anneau);
+  --border-strong-base: var(--kua-filet);
+  --border-strong-hover: var(--kua-pale);
+  --border-strong-active: var(--kua-pale);
+  --border-strong-selected: var(--kua-anneau);
+  --border-strong-disabled: var(--kua-filet);
+  --border-strong-focus: var(--kua-anneau);
+  --border-interactive-base: var(--kua-anneau);
+  --border-interactive-hover: var(--kua-anneau);
+  --border-interactive-active: var(--kua-anneau);
+  --border-interactive-selected: var(--kua-anneau);
+  --border-interactive-disabled: var(--kua-filet);
+  --border-interactive-focus: var(--kua-anneau);
+  --border-contrast: var(--kua-filet);
+  --border-contrast-active: var(--kua-anneau);
+
+  /* Icônes : atténuées au repos, encre au survol (§ 2.6) ; pas de couleur par mode de l'agent */
+  --icon-base: var(--kua-attenue);
+  --icon-hover: var(--kua-encre);
+  --icon-active: var(--kua-encre);
+  --icon-selected: var(--kua-encre);
+  --icon-disabled: var(--kua-pale);
+  --icon-focus: var(--kua-encre);
+  --icon-invert-base: var(--kua-sur-encre);
+  --icon-weak-base: var(--kua-attenue);
+  --icon-weak-hover: var(--kua-encre);
+  --icon-weak-active: var(--kua-encre);
+  --icon-weak-selected: var(--kua-encre);
+  --icon-weak-disabled: var(--kua-pale);
+  --icon-weak-focus: var(--kua-encre);
+  --icon-weaker: var(--kua-attenue);
+  --icon-strong-base: var(--kua-encre);
+  --icon-strong-hover: var(--kua-encre);
+  --icon-strong-active: var(--kua-encre);
+  --icon-strong-selected: var(--kua-encre);
+  --icon-strong-disabled: var(--kua-pale);
+  --icon-strong-focus: var(--kua-encre);
+  --icon-brand-base: var(--kua-encre);
+  --icon-interactive-base: var(--kua-encre);
+  --icon-on-brand-base: var(--kua-sur-encre);
+  --icon-on-brand-hover: var(--kua-sur-encre);
+  --icon-on-brand-selected: var(--kua-sur-encre);
+  --icon-on-interactive-base: var(--kua-encre);
+  --icon-diff-add-base: var(--kua-diff-signe-ajout);
+  --icon-diff-add-hover: var(--kua-diff-signe-ajout);
+  --icon-diff-add-active: var(--kua-diff-signe-ajout);
+  --icon-diff-delete-base: var(--kua-diff-signe-retrait);
+  --icon-diff-delete-hover: var(--kua-diff-signe-retrait);
+  --icon-diff-modified-base: var(--kua-attenue);
+  --icon-agent-plan-base: var(--kua-attenue);
+  --icon-agent-docs-base: var(--kua-attenue);
+  --icon-agent-ask-base: var(--kua-attenue);
+  --icon-agent-build-base: var(--kua-attenue);
+  --avatar-background-pink: var(--kua-relief);
+  --avatar-background-mint: var(--kua-relief);
+  --avatar-background-orange: var(--kua-relief);
+  --avatar-background-purple: var(--kua-relief);
+  --avatar-background-cyan: var(--kua-relief);
+  --avatar-background-lime: var(--kua-relief);
+  --avatar-text-pink: var(--kua-encre);
+  --avatar-text-mint: var(--kua-encre);
+  --avatar-text-orange: var(--kua-encre);
+  --avatar-text-purple: var(--kua-encre);
+  --avatar-text-cyan: var(--kua-encre);
+  --avatar-text-lime: var(--kua-encre);
+
+  /* Code (§ 2.1.1) et texte mis en forme */
+  --syntax-comment: var(--kua-code-commentaire);
+  --syntax-regexp: var(--kua-code-chaine);
+  --syntax-string: var(--kua-code-chaine);
+  --syntax-keyword: var(--kua-code-mot-cle);
+  --syntax-primitive: var(--kua-code-type);
+  --syntax-type: var(--kua-code-type);
+  --syntax-constant: var(--kua-code-nombre);
+  --syntax-operator: var(--kua-code-texte);
+  --syntax-variable: var(--kua-code-texte);
+  --syntax-property: var(--kua-code-texte);
+  --syntax-punctuation: var(--kua-code-texte);
+  --syntax-object: var(--kua-code-texte);
+  --syntax-success: var(--kua-prouve);
+  --syntax-warning: var(--kua-attend);
+  --syntax-critical: var(--kua-refuse);
+  --syntax-info: var(--kua-attenue);
+  --syntax-diff-add: var(--kua-diff-signe-ajout);
+  --syntax-diff-delete: var(--kua-diff-signe-retrait);
+  --syntax-diff-unknown: var(--kua-attenue);
+  --surface-diff-unchanged-base: var(--kua-fond);
+  --surface-diff-skip-base: var(--kua-cote);
+  --surface-diff-add-base: var(--kua-diff-ajout);
+  --surface-diff-add-weak: var(--kua-diff-ajout);
+  --surface-diff-add-weaker: var(--kua-diff-ajout);
+  --surface-diff-delete-base: var(--kua-diff-retrait);
+  --surface-diff-delete-weak: var(--kua-diff-retrait);
+  --surface-diff-delete-weaker: var(--kua-diff-retrait);
+  --markdown-heading: var(--kua-encre);
+  --markdown-text: var(--kua-texte-2);
+  --markdown-link: var(--kua-encre);
+  --markdown-link-text: var(--kua-encre);
+  --markdown-code: var(--kua-encre);
+  --markdown-block-quote: var(--kua-attenue);
+  --markdown-emph: var(--kua-texte-2);
+  --markdown-strong: var(--kua-encre);
+  --markdown-horizontal-rule: var(--kua-filet);
+  --markdown-list-item: var(--kua-attenue);
+  --markdown-list-enumeration: var(--kua-attenue);
+  --markdown-image: var(--kua-encre);
+  --markdown-image-text: var(--kua-texte-2);
+  --markdown-code-block: var(--kua-fond);
+
+  /* Formes : ce qu'on touche s'arrondit (§ 2.4) ; ombres de Kua (§ 2.5) */
+  --radius-xs: var(--kua-rayon-ligne);
+  --radius-sm: var(--kua-rayon-ligne);
+  --radius-md: var(--kua-rayon-champ);
+  --radius-lg: var(--kua-rayon-bloc);
+  --radius-xl: var(--kua-rayon-carte);
+  --radius-full: var(--kua-rayon-pilule);
+  --shadow-md: var(--kua-ombre-carte);
+  --shadow-lg: var(--kua-ombre-flottante);
+
+  /* Polices (§ 2.2) */
+  --font-family-sans: var(--kua-police);
+  --font-family-mono: var(--kua-police-code);
+  --font-mono: var(--kua-police-code);
+}
+
+/* Encadrés colorés et fonds teintés de Kilo, neutralisés (§ 2.1 : aucun encadré coloré pour une
+   alerte). « body » en tête l'emporte sur les règles de Kilo quel que soit l'ordre des feuilles. */
+body .startup-error-banner,
+body .diff-viewer-notice {
+  border-color: var(--kua-filet);
+  background: var(--kua-surface);
+  color: var(--kua-encre);
+}
+
+body .revert-banner-notice {
+  border-left: 0;
+  border-radius: var(--kua-rayon-champ);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-filet);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] {
+  border-color: var(--kua-filet);
+}
+
+body [data-component="question-dock"][data-tone="warning"] {
+  background-color: var(--kua-surface);
+  box-shadow: var(--kua-ombre-filet);
+  color: var(--kua-encre);
+}
+
+body [data-component="question-dock"][data-tone="warning"] [data-slot="question-header-title"],
+body [data-component="question-dock"][data-tone="warning"] [data-slot="question-text"] {
+  color: var(--kua-encre);
+}
+
+body [data-component="question-dock"][data-tone="warning"] [data-slot="question-option"]:hover:not([data-picked="true"]) {
+  background-color: var(--kua-survol);
+}
+
+body [data-component="card"][data-variant="error"] {
+  background-color: var(--kua-surface);
+  border-color: var(--kua-filet);
+}
+
+body .session-move-dot {
+  background: var(--kua-encre);
+}

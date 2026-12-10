@@ -102,7 +102,19 @@ Ajouté :
   refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.3`.
 - `KUA.md` : ce fichier.
 
+- `packages/kilo-ui/src/styles/kua/` : l'apparence de Kua dans le panneau de l'agent.
+  `kua-tokens.css` est la copie conforme des jetons du design system de Kua (produite par
+  `design/tokens/generer.mjs` du projet, ne pas la modifier ici) ; `kua-kilo-ui.css` donne aux
+  jetons de kilo-ui (`--text-*`, `--surface-*`, `--border-*`, `--icon-*`, rayons, ombres,
+  polices) les valeurs `--kua-*`, sur `body` (le sombre de Kua s'applique à partir de `body`),
+  et neutralise les encadrés colorés et fonds teintés de Kilo (bandeaux, dock d'autorisation,
+  question « warning », carte d'erreur) par des règles préfixées de `body`, sans toucher aux
+  feuilles de Kilo ; `index.css` importe les deux.
+
 Modifié :
+
+- `packages/kilo-ui/src/styles/index.css` : en dernier, l'import de `./kua/index.css`
+  (`kua_change`), après le pont `vscode-bridge.css`.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo.

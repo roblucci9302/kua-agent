@@ -50,3 +50,4 @@
 
 /* VS Code variable bridge */
 @import "./vscode-bridge.css";
+@import "./kua/index.css"; /* kua_change: jetons et couleurs de Kua, après le pont de VS Code */
