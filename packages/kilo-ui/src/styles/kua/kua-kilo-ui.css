@@ -276,10 +276,15 @@ body {
   --shadow-md: var(--kua-ombre-carte);
   --shadow-lg: var(--kua-ombre-flottante);
 
-  /* Polices (§ 2.2) */
+  /* Polices (§ 2.2, déclarées dans kua-polices.css). kilo-ui pose font-family:
+     var(--vscode-font-family) sur html (globals.css) et une quinzaine de ses feuilles lisent
+     --vscode-font-family ou --vscode-editor-font-family : redirigés ici vers Geist. */
   --font-family-sans: var(--kua-police);
   --font-family-mono: var(--kua-police-code);
   --font-mono: var(--kua-police-code);
+  --vscode-font-family: var(--kua-police);
+  --vscode-editor-font-family: var(--kua-police-code);
+  font-family: var(--kua-police);
 }
 
 /* Encadrés colorés et fonds teintés de Kilo, neutralisés (§ 2.1 : aucun encadré coloré pour une

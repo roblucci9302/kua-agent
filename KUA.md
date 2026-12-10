@@ -109,7 +109,15 @@ Ajouté :
   polices) les valeurs `--kua-*`, sur `body` (le sombre de Kua s'applique à partir de `body`),
   et neutralise les encadrés colorés et fonds teintés de Kilo (bandeaux, dock d'autorisation,
   question « warning », carte d'erreur) par des règles préfixées de `body`, sans toucher aux
-  feuilles de Kilo ; `index.css` importe les deux.
+  feuilles de Kilo. Sur `body` aussi : `font-family`, `--vscode-font-family` (Geist) et
+  `--vscode-editor-font-family` (Geist Mono), que `globals.css` et une quinzaine de feuilles de
+  kilo-ui lisent. `kua-polices.css` déclare Geist et Geist Mono (`@font-face`, graisses 100 à
+  900) depuis `polices/` (WOFF2 variables du paquet npm `geist` 1.9.2, licence SIL OFL 1.1 dans
+  `polices/LICENSE.txt`) ; l'esbuild de l'extension copie les `.woff2` dans `dist/` (chargeur
+  `file`), la webview les charge sous sa CSP `font-src`. `index.css` importe les trois.
+- `packages/kilo-vscode/THIRD_PARTY_LICENSES/geist.txt` : la licence OFL des polices Geist
+  (copie de `kilo-ui/src/styles/kua/polices/LICENSE.txt`), livrée dans la VSIX comme
+  `continue.txt` de Kilo.
 
 Modifié :
 
