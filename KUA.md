@@ -36,7 +36,9 @@ Ajouté :
   dans `kua/assembler.sh`, jouable aussi dans un codespace (`assemblage.json` porte alors
   `codespace`) : `unzip`/`zip -y` au lieu de `ditto` (liens comptés), signature ad hoc par
   `rcodesign` 0.29.0 (empreintes x86_64 et aarch64 épinglées), binaires de `Contents/Resources`
-  exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac.
+  exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac. Seul écart avec
+  l'assemblage macOS : `CFBundleExecutable` est écrit dans l'`Info.plist` des quatre applications
+  d'aide d'Electron (modèle d'Electron sans la clé ; `codesign` la déduit du nom, `rcodesign` non).
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `kilo serve --port 0` et l'annonce du port, pour notre moteur (artefact
   d'un run de `kua-extension.yml`) et pour l'officiel 7.8.40 d'Open VSX (somme vérifiée), lancés
