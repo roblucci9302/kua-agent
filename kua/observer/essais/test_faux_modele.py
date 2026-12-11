@@ -60,6 +60,34 @@ class Decision(unittest.TestCase):
         self.assertEqual(r["type"], "texte")
         self.assertIn("write", r["absent"])
 
+    def test_scenario_texte_seul(self):
+        mot = "kua-scenario:texte Bonjour"
+        en_morceaux = [{"type": "text", "text": "<contexte>"}, {"type": "text", "text": mot}]
+        for contenu in (mot, en_morceaux):
+            for resultats in (0, 1, 2, 3):
+                messages = [{"role": "system", "content": "..."}, {"role": "user", "content": contenu}]
+                messages += [RESULTAT_OUTIL] * resultats
+                for outils in (True, False):
+                    with self.subTest(contenu=type(contenu).__name__, resultats=resultats, outils=outils):
+                        r = faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+                        self.assertEqual(r["type"], "texte")
+                        self.assertEqual(r["texte"], faux_modele.TEXTE_SCENARIO)
+                        self.assertEqual(faux_modele.TEXTE_SCENARIO, "Réponse du banc d'essai de Kua.")
+
+    def test_scenario_ignore_hors_dernier_message(self):
+        mot = "kua-scenario:texte"
+        cas = {
+            "invite systeme": [{"role": "system", "content": mot}, {"role": "user", "content": "Explique ce code"}],
+            "message plus ancien": [{"role": "user", "content": mot}, {"role": "assistant", "content": "ok"},
+                                    {"role": "user", "content": [{"type": "text", "text": "Explique ce code"}]}],
+            "reponse de l'assistant": [{"role": "user", "content": "Explique ce code"}, {"role": "assistant", "content": mot}],
+        }
+        for nom, messages in cas.items():
+            with self.subTest(nom):
+                r = faux_modele.decider(requete(messages), DOSSIER)
+                self.assertEqual(r["type"], "outil")
+                self.assertEqual(r["nom"], "write")
+
 
 def lire_flux(reponse):
     """Rend la liste des objets JSON du flux SSE et vérifie qu'il finit par [DONE]."""
@@ -135,6 +163,23 @@ class Serveur(unittest.TestCase):
         with open(self.journal) as f:
             lignes = [json.loads(l) for l in f]
         self.assertEqual(lignes[-1]["erreur"], "corps illisible")
+
+    def test_flux_scenario_texte_seul_texte_exact(self):
+        messages = UTILISATEUR[:1] + [{"role": "user", "content": [{"type": "text", "text": "kua-scenario:texte Bonjour"}]}]
+        morceaux = lire_flux(self.poster(requete(messages)))
+        texte = "".join(ch["delta"].get("content") or "" for m in morceaux for ch in m["choices"])
+        self.assertEqual(texte, "Réponse du banc d'essai de Kua.")
+        appels = [tc for m in morceaux for ch in m["choices"] for tc in ch["delta"].get("tool_calls", [])]
+        self.assertEqual(appels, [])
+        r = self.poster(requete(messages, flux=False))
+        self.assertEqual(json.loads(r.read())["choices"][0]["message"]["content"], "Réponse du banc d'essai de Kua.")
+
+    def test_journal_garde_le_corps_entier(self):
+        corps = requete([{"role": "system", "content": "invite " + "x" * 1000}, {"role": "user", "content": "Explique"}])
+        self.poster(corps).read()
+        with open(self.journal, encoding="utf-8") as f:
+            lignes = [json.loads(l) for l in f]
+        self.assertEqual(lignes[-1]["corps"], corps)
 
     def test_chemin_inconnu_404(self):
         r = self.poster(requete(UTILISATEUR), chemin="/ailleurs")

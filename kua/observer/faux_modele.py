@@ -8,7 +8,9 @@ séance.
   1 résultat  -> appel de l'outil `bash` : crée commande-lancee.txt
   2 et plus   -> texte final
   sans outils -> texte (titre de session, résumé)
-Chaque requête est journalisée (JSON par ligne) ; GET /etat rend les compteurs.
+Scénario « texte seul » (banc d'essai du panneau) : si le dernier message de l'utilisateur contient
+MOT_SCENARIO_TEXTE, la réponse est TEXTE_SCENARIO, sans outil, quel que soit le nombre de résultats.
+Chaque requête est journalisée (JSON par ligne, corps compris) ; GET /etat rend les compteurs.
 
 Usage : faux_modele.py --dossier <dossier ouvert> --journal <fichier> --fichier-port <fichier> [--port N]
 """
@@ -25,6 +27,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MARQUEUR = "kua-observation : fichier ecrit par l'agent"
 COMMANDE = "printf 'kua-observation : commande lancee par l agent\\n' > commande-lancee.txt"
 MODELE = "faux-modele"
+MOT_SCENARIO_TEXTE = "kua-scenario:texte"
+TEXTE_SCENARIO = "Réponse du banc d'essai de Kua."
 
 
 def _outils_proposes(corps):
@@ -36,8 +40,21 @@ def _outils_proposes(corps):
     return noms
 
 
+def _texte_du_dernier_message_utilisateur(corps):
+    messages = corps.get("messages") or []
+    dernier = next((m for m in reversed(messages) if isinstance(m, dict) and m.get("role") == "user"), {})
+    contenu = dernier.get("content")
+    if isinstance(contenu, str):
+        return contenu
+    if isinstance(contenu, list):
+        return "\n".join(p.get("text") or "" for p in contenu if isinstance(p, dict) and p.get("type") == "text")
+    return ""
+
+
 def decider(corps, dossier):
     """Rend {"type": "outil", "nom", "arguments"} ou {"type": "texte", "texte", "fin", "absent"}."""
+    if MOT_SCENARIO_TEXTE in _texte_du_dernier_message_utilisateur(corps):
+        return {"type": "texte", "texte": TEXTE_SCENARIO, "fin": False, "absent": []}
     outils = _outils_proposes(corps)
     if not outils:
         return {"type": "texte", "texte": "Observation du reseau", "fin": False, "absent": []}
@@ -80,8 +97,9 @@ def flux_sse(decision, ident):
         sortie.append(_morceau(ident, [{"index": 0, "delta": {"tool_calls": [appel]}, "finish_reason": None}]))
         fin = "tool_calls"
     else:
-        for mot in decision["texte"].split(" "):
-            sortie.append(_morceau(ident, [{"index": 0, "delta": {"content": mot + " "}, "finish_reason": None}]))
+        for i, mot in enumerate(decision["texte"].split(" ")):
+            morceau = mot if i == 0 else " " + mot
+            sortie.append(_morceau(ident, [{"index": 0, "delta": {"content": morceau}, "finish_reason": None}]))
         fin = "stop"
     sortie.append(_morceau(ident, [{"index": 0, "delta": {}, "finish_reason": fin}]))
     sortie.append(_morceau(ident, [], usage=USAGE))
@@ -119,7 +137,7 @@ class Etat:
                 self.requetes_outils += 1
             if entree.get("fin"):
                 self.fin = True
-            with open(self.journal, "a") as f:
+            with open(self.journal, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entree, ensure_ascii=False) + "\n")
             return self.requetes
 
@@ -179,6 +197,8 @@ def _gestionnaire(etat):
                 "reponse": decision.get("nom") or "texte",
                 "fin": decision.get("fin", False),
                 "absent": decision.get("absent", []),
+                # Corps entier : le banc d'essai y cherche ce qui ne doit pas parvenir au modèle.
+                "corps": corps,
             })
             ident = "faux-" + str(etat.noter(entree))
             if corps.get("stream"):
