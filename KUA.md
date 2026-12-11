@@ -32,9 +32,11 @@ Ajouté :
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
   l'application (artefact `Kua-darwin-x64-assemble.zip`, gardé 2 jours), avec à côté de
   `Kua.app` un `assemblage.json` qui nomme les runs assemblés (`editeur_run`, `extension_run`,
-  `assembler_run`). Tourne sur Linux (minute dix fois moins chère que macOS) : `unzip`/`zip -y`
-  au lieu de `ditto`, signature ad hoc par `rcodesign` 0.29.0 (empreinte épinglée), binaires de
-  `Contents/Resources` exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac.
+  `assembler_run`). Tourne sur Linux (minute dix fois moins chère que macOS). Le travail est
+  dans `kua/assembler.sh`, jouable aussi dans un codespace (`assemblage.json` porte alors
+  `codespace`) : `unzip`/`zip -y` au lieu de `ditto` (liens comptés), signature ad hoc par
+  `rcodesign` 0.29.0 (empreintes x86_64 et aarch64 épinglées), binaires de `Contents/Resources`
+  exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `kilo serve --port 0` et l'annonce du port, pour notre moteur (artefact
   d'un run de `kua-extension.yml`) et pour l'officiel 7.8.40 d'Open VSX (somme vérifiée), lancés
