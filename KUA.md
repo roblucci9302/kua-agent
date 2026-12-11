@@ -24,7 +24,7 @@ Ajouté :
   sans publication, sans signature Windows, sans changeset ni version GitHub. Version
   `7.8.40-kua.3`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
   pré-version. Ajoute à la VSIX darwin-x64 `extension/bin/rg` (ripgrep 15.1.0 pour Mac Intel,
-  archive vérifiée par son SHA-256 écrit dans le workflow, mode 755) et sa licence
+  archive vérifiée par son SHA-256 écrit dans `kua/construire-extension.sh` (`RG_SHA256`), mode 755) et sa licence
   `extension/bin/ripgrep-LICENSE-MIT`, puis dépose `kilo-vscode-darwin-x64.vsix` et sa somme
   SHA-256 calculée après cet ajout (artefact `kua-agent-darwin-x64`, gardé 7 jours). Le travail
   est dans `kua/construire-extension.sh` (Zig 0.14.0, Syft 1.52.0 et ripgrep vérifiés par leur
