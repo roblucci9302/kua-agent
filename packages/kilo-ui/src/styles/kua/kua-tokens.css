@@ -1,5 +1,5 @@
 /*
- * Kua : jetons du design system (Graphite, logo Fleuve).
+ * Kua : jetons du design system (Graphite, logo Relais).
  * Source de vérité des valeurs. Décision du porteur du 10/12/2026 ; règles d'usage dans design/design-system.md.
  * Aucun composant n'écrit de couleur, de rayon ni d'ombre en dur : il lit ces variables.
  * Thème clair par défaut. Le thème sombre s'active avec [data-kua-theme="sombre"], ou avec les classes
@@ -61,12 +61,16 @@
   --kua-code-texte: #18191c;
   --kua-terminal-magenta: #6c5594; /* couleur ANSI magenta du terminal (§ 7.3), seul usage */
 
-  /* Logo (le seul endroit en couleur de marque) */
-  --kua-logo-soleil: #d9a00f;
-  --kua-logo-fleuve: #07657d;
-  --kua-icone-fond: #07657d; /* icône inversée */
-  --kua-icone-soleil: #e7b643;
-  --kua-icone-fleuve: #f9fafc;
+  /* Logo Relais, version Verre (décision du 11/12/2026) : dégradés de gris, sans couleur */
+  --kua-logo-toi-haut: #3e3f44; /* tuile de l'utilisateur, en haut à gauche */
+  --kua-logo-toi-bas: #0c0d0f;
+  --kua-logo-kua-haut: #b5b7bc; /* tuile de Kua, en bas à droite */
+  --kua-logo-kua-bas: #7a7c82;
+  --kua-logo-commun-haut: #ffffff; /* zone commune, allumée */
+  --kua-logo-commun-bas: #e3e4e7;
+  --kua-logo-lisere: rgba(255, 255, 255, 0.55);
+  --kua-logo-ombre: rgba(0, 0, 0, 0.35);
+  --kua-icone-fond: linear-gradient(180deg, #2a2b2f, #0f1012); /* icône d'application ; logo en version sombre dessus */
 
   /* Ombres */
   --kua-ombre-filet: rgba(0, 0, 0, 0.1) 0 0 0 1px inset;
@@ -207,8 +211,14 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) {
   --kua-code-texte: #ecedee;
   --kua-terminal-magenta: #bface4;
 
-  --kua-logo-soleil: #e7b643;
-  --kua-logo-fleuve: #73c6d9;
+  --kua-logo-toi-haut: #ffffff;
+  --kua-logo-toi-bas: #bfc1c6;
+  --kua-logo-kua-haut: #6e7076;
+  --kua-logo-kua-bas: #3a3c41;
+  --kua-logo-commun-haut: #2e2f33;
+  --kua-logo-commun-bas: #0c0d0f;
+  --kua-logo-lisere: rgba(255, 255, 255, 0.22);
+  --kua-logo-ombre: rgba(0, 0, 0, 0.5);
 
   --kua-ombre-filet: rgba(255, 255, 255, 0.09) 0 0 0 1px inset;
   --kua-ombre-carte:
