@@ -128,9 +128,13 @@ VSIX="packages/kilo-vscode/out/${VSIX_NOM}"
 IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "." + .name + "@" + .version' )"
 echo "Identite : ${IDENTITE}"
 test "${IDENTITE}" = "kilocode.kilo-code@${KILO_VERSION_KUA}" || erreur "Identite de la VSIX inattendue : ${IDENTITE}"
-unzip -p "${VSIX}" extension.vsixmanifest | grep -q 'TargetPlatform="darwin-x64"' \
+# Sorties lues en entier avant grep -q : avec pipefail, grep -q qui s'arrete tot ferait
+# echouer l'ecrivain du tube (SIGPIPE, sortie 141) ; les pas du workflow tournaient sans pipefail.
+MANIFESTE="$( unzip -p "${VSIX}" extension.vsixmanifest )"
+LISTE="$( unzip -l "${VSIX}" )"
+grep -q 'TargetPlatform="darwin-x64"' <<< "${MANIFESTE}" \
   || erreur "La VSIX ne vise pas darwin-x64"
-unzip -l "${VSIX}" | grep -q ' extension/bin/kilo$' || erreur "La VSIX n'a pas extension/bin/kilo"
+grep -q ' extension/bin/kilo$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/bin/kilo"
 
 # rg embarque : le moteur le trouve par le PATH (src/kua/coupures.ts) au lieu de le
 # telecharger depuis github.com au premier usage. Meme version que celle que le moteur
@@ -143,7 +147,7 @@ curl --fail --location --retry 3 \
   --output "${RG_TRAVAIL}/rg.tar.gz"
 echo "${RG_SHA256}  ${RG_TRAVAIL}/rg.tar.gz" | sha256sum --check --status
 tar -xzf "${RG_TRAVAIL}/rg.tar.gz" -C "${RG_TRAVAIL}"
-if unzip -l "${VSIX}" | grep -Eq ' extension/bin/(rg|ripgrep-LICENSE-MIT)$'; then
+if grep -Eq ' extension/bin/(rg|ripgrep-LICENSE-MIT)$' <<< "${LISTE}"; then
   erreur "La VSIX contient deja extension/bin/rg : rien a ajouter, revoir ce pas"
 fi
 install -m 755 "${RG_TRAVAIL}/${RG_ARCHIVE}/rg" "${RG_TRAVAIL}/vsix/extension/bin/rg"
@@ -151,14 +155,15 @@ install -m 755 "${RG_TRAVAIL}/${RG_ARCHIVE}/rg" "${RG_TRAVAIL}/vsix/extension/bi
 install -m 644 "${RG_TRAVAIL}/${RG_ARCHIVE}/LICENSE-MIT" "${RG_TRAVAIL}/vsix/extension/bin/ripgrep-LICENSE-MIT"
 VSIX_ABS="${PWD}/${VSIX}"
 ( cd "${RG_TRAVAIL}/vsix" && zip -X "${VSIX_ABS}" extension/bin/rg extension/bin/ripgrep-LICENSE-MIT )
-unzip -l "${VSIX}" | grep -q ' extension/bin/rg$'
-unzip -l "${VSIX}" | grep -q ' extension/bin/ripgrep-LICENSE-MIT$'
+LISTE="$( unzip -l "${VSIX}" )"
+grep -q ' extension/bin/rg$' <<< "${LISTE}"
+grep -q ' extension/bin/ripgrep-LICENSE-MIT$' <<< "${LISTE}"
 # Droits d'execution gardes dans l'archive (unzip les rend a l'integration).
-zipinfo "${VSIX}" extension/bin/rg | grep -Eq '^-rwxr-xr-x'
+grep -Eq '^-rwxr-xr-x' <<< "$( zipinfo "${VSIX}" extension/bin/rg )"
 mkdir -p "${RG_TRAVAIL}/controle"
 unzip -q "${VSIX}" extension/bin/rg -d "${RG_TRAVAIL}/controle"
 test -x "${RG_TRAVAIL}/controle/extension/bin/rg"
-file "${RG_TRAVAIL}/controle/extension/bin/rg" | grep -q 'Mach-O 64-bit.*x86_64'
+grep -q 'Mach-O 64-bit.*x86_64' <<< "$( file "${RG_TRAVAIL}/controle/extension/bin/rg" )"
 
 # La somme est faite APRES l'ajout de rg : c'est elle que verifient l'assemblage et
 # outils/verifier-agent-embarque.sh.
