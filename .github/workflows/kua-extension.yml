@@ -31,107 +31,15 @@ jobs:
         with:
           cache: false
 
-      - uses: ./.github/actions/setup-sbom
-
-      - name: Verify Bun certificate revocation
-        run: bun script/kilocode/bun-probe.ts --allow-unavailable
-
-      - name: Setup Zig for Linux sandbox helpers
-        run: |
-          curl --fail --location --retry 3 \
-            https://ziglang.org/download/0.14.0/zig-linux-x86_64-0.14.0.tar.xz \
-            --output "$RUNNER_TEMP/zig.tar.xz"
-          echo "473ec26806133cf4d1918caf1a410f8403a13d979726a9045b421b685031a982  $RUNNER_TEMP/zig.tar.xz" | sha256sum --check --status
-          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/zig-linux-x86_64-0.14.0" >> "$GITHUB_PATH"
-
-      # KILO_RELEASE : Kilo y passe l'identifiant du brouillon de version (script/version.ts) ;
-      # le code ne lit que sa presence (packages/script/src/index.ts, Script.release = !!KILO_RELEASE).
-      # Une valeur non vide donne le meme mode : pas de cartes de source, KILO_BUILD_KIND 'release'.
-      # KILO_VERSION hors 0.0.0-* et sans KILO_CHANNEL : canal "latest", base kilo.db.
-      - name: Construire le moteur
-        run: ./packages/opencode/script/build.ts
-        env:
-          KILO_VERSION: 7.8.40-kua.3
-          KILO_RELEASE: "true"
-          KILO_PRE_RELEASE: "false"
-
-      - name: Verifier la version du moteur
-        run: |
-          VERSION="$( packages/opencode/dist/@kilocode/cli-linux-x64/bin/kilo --version )"
-          echo "kilo --version : ${VERSION}"
-          grep -Fq "7.8.40-kua.3" <<< "${VERSION}"
-          du -sh packages/opencode/dist
-          df -h /
-
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
           package-manager-cache: false
 
-      - name: Install @vscode/vsce
-        run: bun install -g @vscode/vsce@4.1.1
-
-      - name: Construire l'extension
-        run: bun script/build.ts
-        working-directory: ./packages/kilo-vscode
-        env:
-          CLI_DIST_DIR: ../../packages/opencode/dist
-          KILO_VERSION: 7.8.40-kua.3
-          KILO_RELEASE: "true"
-          KILO_PRE_RELEASE: "false"
-          GH_REPO: ${{ github.repository }}
-
-      - name: Verifier, completer et preparer la VSIX darwin-x64
-        env:
-          RG_VERSION: 15.1.0
-          # sha256 de ripgrep-15.1.0-x86_64-apple-darwin.tar.gz, egal au .sha256 publie avec la version.
-          RG_SHA256: 64811cb24e77cac3057d6c40b63ac9becf9082eedd54ca411b475b755d334882
-        run: |
-          VSIX="packages/kilo-vscode/out/kilo-vscode-darwin-x64.vsix"
-          IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "." + .name + "@" + .version' )"
-          echo "Identite : ${IDENTITE}"
-          test "${IDENTITE}" = "kilocode.kilo-code@7.8.40-kua.3"
-          unzip -p "${VSIX}" extension.vsixmanifest | grep -q 'TargetPlatform="darwin-x64"'
-          unzip -l "${VSIX}" | grep -q ' extension/bin/kilo$'
-
-          # rg embarque : le moteur le trouve par le PATH (src/kua/coupures.ts) au lieu de le
-          # telecharger depuis github.com au premier usage. Meme version que celle que le moteur
-          # telechargerait (core/src/ripgrep/binary.ts), empreinte verifiee.
-          RG_ARCHIVE="ripgrep-${RG_VERSION}-x86_64-apple-darwin"
-          RG_TRAVAIL="${RUNNER_TEMP}/ripgrep"
-          mkdir -p "${RG_TRAVAIL}/vsix/extension/bin"
-          curl --fail --location --retry 3 \
-            "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/${RG_ARCHIVE}.tar.gz" \
-            --output "${RG_TRAVAIL}/rg.tar.gz"
-          echo "${RG_SHA256}  ${RG_TRAVAIL}/rg.tar.gz" | sha256sum --check --status
-          tar -xzf "${RG_TRAVAIL}/rg.tar.gz" -C "${RG_TRAVAIL}"
-          if unzip -l "${VSIX}" | grep -Eq ' extension/bin/(rg|ripgrep-LICENSE-MIT)$'; then
-            echo "::error::La VSIX contient deja extension/bin/rg : rien a ajouter, revoir ce pas"
-            exit 1
-          fi
-          install -m 755 "${RG_TRAVAIL}/${RG_ARCHIVE}/rg" "${RG_TRAVAIL}/vsix/extension/bin/rg"
-          # Licence MIT de ripgrep, gardee avec le binaire.
-          install -m 644 "${RG_TRAVAIL}/${RG_ARCHIVE}/LICENSE-MIT" "${RG_TRAVAIL}/vsix/extension/bin/ripgrep-LICENSE-MIT"
-          VSIX_ABS="${PWD}/${VSIX}"
-          ( cd "${RG_TRAVAIL}/vsix" && zip -X "${VSIX_ABS}" extension/bin/rg extension/bin/ripgrep-LICENSE-MIT )
-          unzip -l "${VSIX}" | grep -q ' extension/bin/rg$'
-          unzip -l "${VSIX}" | grep -q ' extension/bin/ripgrep-LICENSE-MIT$'
-          # Droits d'execution gardes dans l'archive (unzip les rend a l'integration).
-          zipinfo "${VSIX}" extension/bin/rg | grep -Eq '^-rwxr-xr-x'
-          mkdir -p "${RG_TRAVAIL}/controle"
-          unzip -q "${VSIX}" extension/bin/rg -d "${RG_TRAVAIL}/controle"
-          test -x "${RG_TRAVAIL}/controle/extension/bin/rg"
-          file "${RG_TRAVAIL}/controle/extension/bin/rg" | grep -q 'Mach-O 64-bit.*x86_64'
-
-          # La somme est faite APRES l'ajout de rg : c'est elle que verifient l'assemblage et
-          # outils/verifier-agent-embarque.sh.
-          mkdir -p "${RUNNER_TEMP}/livrable"
-          cp "${VSIX}" "${RUNNER_TEMP}/livrable/"
-          cd "${RUNNER_TEMP}/livrable"
-          sha256sum kilo-vscode-darwin-x64.vsix > kilo-vscode-darwin-x64.vsix.sha256
-          cat kilo-vscode-darwin-x64.vsix.sha256
-          ls -l
+      # Le travail (Zig, Syft, moteur, vsce, extension, controles, rg, somme) est dans
+      # kua/construire-extension.sh, jouable aussi dans un codespace.
+      - name: Construire le moteur et l'extension
+        run: kua/construire-extension.sh "$RUNNER_TEMP/livrable"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
