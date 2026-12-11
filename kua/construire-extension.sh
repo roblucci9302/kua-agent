@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# Construit le moteur (toutes les cibles) puis l'extension darwin-x64 de l'agent, comme les jobs
+# build-cli et build-vscode du publish.yml de Kilo v7.8.40, sans rien publier ni signer.
+# Appele par .github/workflows/kua-extension.yml et, hors Actions, dans un codespace
+# (outils/construire-kua.sh du projet).
+#
+# Usage : kua/construire-extension.sh <dossier livrable>
+# Depose dans <dossier livrable> : kilo-vscode-darwin-x64.vsix (rg ajoute) et sa somme
+# kilo-vscode-darwin-x64.vsix.sha256, faite apres l'ajout de rg.
+#
+# Attendu deja installe (dans Actions : l'action locale setup-bun ; dans un codespace : a la main) :
+# - Linux x86_64 avec curl, jq, unzip, zip, file, sha256sum, tar (xz) ;
+# - Bun a la version de `packageManager` du package.json racine, dans le PATH
+#   (`node script/kilocode/bun.ts --install`, comme setup-bun) ;
+# - Node 24 dans le PATH ;
+# - les dependances du depot (`bun install --frozen-lockfile` a la racine).
+# Installe lui-meme, versions et empreintes epinglees : Zig 0.14.0, Syft 1.52.0 (version et
+# empreinte linux_amd64 de .github/actions/setup-sbom), @vscode/vsce 4.1.1, ripgrep 15.1.0.
+
+set -euo pipefail
+
+KILO_VERSION_KUA="7.8.40-kua.3"
+ZIG_VERSION="0.14.0"
+ZIG_SHA256="473ec26806133cf4d1918caf1a410f8403a13d979726a9045b421b685031a982"
+SYFT_VERSION="1.52.0"
+SYFT_SHA256="caeedb81fb0491615f1ebd1761e4145d41ee86dd2cc7bf80669f9f5ad9d6133d"
+VSCE_VERSION="4.1.1"
+RG_VERSION="15.1.0"
+# sha256 de ripgrep-15.1.0-x86_64-apple-darwin.tar.gz, egal au .sha256 publie avec la version.
+RG_SHA256="64811cb24e77cac3057d6c40b63ac9becf9082eedd54ca411b475b755d334882"
+VSIX_NOM="kilo-vscode-darwin-x64.vsix"
+
+LIVRABLE="${1:?dossier livrable attendu}"
+LIVRABLE="$( realpath -m "${LIVRABLE}" )"
+
+# Hors Actions : message d'erreur simple au lieu de l'annotation ::error::.
+erreur() {
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "::error::$*"
+  else
+    echo "Erreur : $*" >&2
+  fi
+  exit 1
+}
+
+if [[ "$( uname -sm )" != "Linux x86_64" ]]; then
+  erreur "Linux x86_64 attendu (Zig et Syft epingles pour cette cible), lu : $( uname -sm )"
+fi
+if [[ -e "${LIVRABLE}/${VSIX_NOM}" ]]; then
+  erreur "La VSIX existe deja dans le livrable : ${LIVRABLE}/${VSIX_NOM}"
+fi
+
+RACINE="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+cd "${RACINE}"
+
+BUN_ATTENDU="$( jq -r '.packageManager' package.json )"
+BUN_LU="bun@$( bun --version )"
+if [[ "${BUN_LU}" != "${BUN_ATTENDU}" ]]; then
+  erreur "Bun ${BUN_ATTENDU} attendu (packageManager), lu : ${BUN_LU}"
+fi
+NODE_LU="$( node --version )"
+if [[ "${NODE_LU}" != v24.* ]]; then
+  erreur "Node 24 attendu, lu : ${NODE_LU}"
+fi
+
+# Dossier de travail : remplace $RUNNER_TEMP hors Actions ; efface a la fin.
+TRAVAIL="$( mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/construire-extension.XXXXXX" )"
+trap 'rm -rf "${TRAVAIL}"' EXIT
+
+df -h / "${TRAVAIL}"
+
+echo "== Verify Bun certificate revocation"
+bun script/kilocode/bun-probe.ts --allow-unavailable
+
+echo "== Zig ${ZIG_VERSION} (aides du bac a sable Linux)"
+curl --fail --location --retry 3 \
+  "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" \
+  --output "${TRAVAIL}/zig.tar.xz"
+echo "${ZIG_SHA256}  ${TRAVAIL}/zig.tar.xz" | sha256sum --check --status
+tar -xJf "${TRAVAIL}/zig.tar.xz" -C "${TRAVAIL}"
+rm "${TRAVAIL}/zig.tar.xz"
+# Remplace $GITHUB_PATH : le PATH ne vaut que pour ce script.
+export PATH="${TRAVAIL}/zig-linux-x86_64-${ZIG_VERSION}:${PATH}"
+
+echo "== Syft ${SYFT_VERSION} (preuves SBOM)"
+curl --fail --location --retry 3 \
+  "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz" \
+  --output "${TRAVAIL}/syft.tar.gz"
+echo "${SYFT_SHA256}  ${TRAVAIL}/syft.tar.gz" | sha256sum --check --status
+install -d "${TRAVAIL}/sbom-bin"
+tar -xzf "${TRAVAIL}/syft.tar.gz" -C "${TRAVAIL}/sbom-bin" syft
+rm "${TRAVAIL}/syft.tar.gz"
+export PATH="${TRAVAIL}/sbom-bin:${PATH}"
+syft version
+
+# KILO_RELEASE : Kilo y passe l'identifiant du brouillon de version (script/version.ts) ;
+# le code ne lit que sa presence (packages/script/src/index.ts, Script.release = !!KILO_RELEASE).
+# Une valeur non vide donne le meme mode : pas de cartes de source, KILO_BUILD_KIND 'release'.
+# KILO_VERSION hors 0.0.0-* et sans KILO_CHANNEL : canal "latest", base kilo.db.
+export KILO_VERSION="${KILO_VERSION_KUA}"
+export KILO_RELEASE="true"
+export KILO_PRE_RELEASE="false"
+
+echo "== Construire le moteur"
+./packages/opencode/script/build.ts
+
+echo "== Verifier la version du moteur"
+VERSION="$( packages/opencode/dist/@kilocode/cli-linux-x64/bin/kilo --version )"
+echo "kilo --version : ${VERSION}"
+grep -Fq "${KILO_VERSION_KUA}" <<< "${VERSION}" || erreur "Version du moteur inattendue : ${VERSION}"
+du -sh packages/opencode/dist
+df -h /
+
+echo "== @vscode/vsce ${VSCE_VERSION}"
+bun install -g "@vscode/vsce@${VSCE_VERSION}"
+
+echo "== Construire l'extension"
+# GH_REPO (pas de l'extension seulement, comme dans le workflow) entre dans l'empreinte des
+# sources du moteur (packages/kilo-vscode/script/local-bin.ts) ; hors Actions, ce depot.
+(
+  cd packages/kilo-vscode
+  CLI_DIST_DIR=../../packages/opencode/dist GH_REPO="${GITHUB_REPOSITORY:-roblucci9302/kua-agent}" \
+    bun script/build.ts
+)
+
+echo "== Verifier, completer et preparer la VSIX darwin-x64"
+VSIX="packages/kilo-vscode/out/${VSIX_NOM}"
+IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "." + .name + "@" + .version' )"
+echo "Identite : ${IDENTITE}"
+test "${IDENTITE}" = "kilocode.kilo-code@${KILO_VERSION_KUA}" || erreur "Identite de la VSIX inattendue : ${IDENTITE}"
+unzip -p "${VSIX}" extension.vsixmanifest | grep -q 'TargetPlatform="darwin-x64"' \
+  || erreur "La VSIX ne vise pas darwin-x64"
+unzip -l "${VSIX}" | grep -q ' extension/bin/kilo$' || erreur "La VSIX n'a pas extension/bin/kilo"
+
+# rg embarque : le moteur le trouve par le PATH (src/kua/coupures.ts) au lieu de le
+# telecharger depuis github.com au premier usage. Meme version que celle que le moteur
+# telechargerait (core/src/ripgrep/binary.ts), empreinte verifiee.
+RG_ARCHIVE="ripgrep-${RG_VERSION}-x86_64-apple-darwin"
+RG_TRAVAIL="${TRAVAIL}/ripgrep"
+mkdir -p "${RG_TRAVAIL}/vsix/extension/bin"
+curl --fail --location --retry 3 \
+  "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/${RG_ARCHIVE}.tar.gz" \
+  --output "${RG_TRAVAIL}/rg.tar.gz"
+echo "${RG_SHA256}  ${RG_TRAVAIL}/rg.tar.gz" | sha256sum --check --status
+tar -xzf "${RG_TRAVAIL}/rg.tar.gz" -C "${RG_TRAVAIL}"
+if unzip -l "${VSIX}" | grep -Eq ' extension/bin/(rg|ripgrep-LICENSE-MIT)$'; then
+  erreur "La VSIX contient deja extension/bin/rg : rien a ajouter, revoir ce pas"
+fi
+install -m 755 "${RG_TRAVAIL}/${RG_ARCHIVE}/rg" "${RG_TRAVAIL}/vsix/extension/bin/rg"
+# Licence MIT de ripgrep, gardee avec le binaire.
+install -m 644 "${RG_TRAVAIL}/${RG_ARCHIVE}/LICENSE-MIT" "${RG_TRAVAIL}/vsix/extension/bin/ripgrep-LICENSE-MIT"
+VSIX_ABS="${PWD}/${VSIX}"
+( cd "${RG_TRAVAIL}/vsix" && zip -X "${VSIX_ABS}" extension/bin/rg extension/bin/ripgrep-LICENSE-MIT )
+unzip -l "${VSIX}" | grep -q ' extension/bin/rg$'
+unzip -l "${VSIX}" | grep -q ' extension/bin/ripgrep-LICENSE-MIT$'
+# Droits d'execution gardes dans l'archive (unzip les rend a l'integration).
+zipinfo "${VSIX}" extension/bin/rg | grep -Eq '^-rwxr-xr-x'
+mkdir -p "${RG_TRAVAIL}/controle"
+unzip -q "${VSIX}" extension/bin/rg -d "${RG_TRAVAIL}/controle"
+test -x "${RG_TRAVAIL}/controle/extension/bin/rg"
+file "${RG_TRAVAIL}/controle/extension/bin/rg" | grep -q 'Mach-O 64-bit.*x86_64'
+
+# La somme est faite APRES l'ajout de rg : c'est elle que verifient l'assemblage et
+# outils/verifier-agent-embarque.sh.
+mkdir -p "${LIVRABLE}"
+cp "${VSIX}" "${LIVRABLE}/"
+(
+  cd "${LIVRABLE}"
+  sha256sum "${VSIX_NOM}" > "${VSIX_NOM}.sha256"
+  cat "${VSIX_NOM}.sha256"
+  ls -l
+)
+df -h /

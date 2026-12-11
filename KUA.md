@@ -26,7 +26,10 @@ Ajouté :
   pré-version. Ajoute à la VSIX darwin-x64 `extension/bin/rg` (ripgrep 15.1.0 pour Mac Intel,
   archive vérifiée par son SHA-256 écrit dans le workflow, mode 755) et sa licence
   `extension/bin/ripgrep-LICENSE-MIT`, puis dépose `kilo-vscode-darwin-x64.vsix` et sa somme
-  SHA-256 calculée après cet ajout (artefact `kua-agent-darwin-x64`, gardé 7 jours).
+  SHA-256 calculée après cet ajout (artefact `kua-agent-darwin-x64`, gardé 7 jours). Le travail
+  est dans `kua/construire-extension.sh` (Zig 0.14.0, Syft 1.52.0 et ripgrep vérifiés par leur
+  empreinte, `@vscode/vsce@4.1.1`), jouable aussi dans un codespace ; le workflow n'installe
+  que Bun et ses dépendances (`setup-bun`) et Node 24, puis l'appelle.
 - `.github/workflows/kua-assembler.yml` : prend l'application sans agent construite par le dépôt
   public `roblucci9302/kua` (`kua-macos.yml`) et notre extension, vérifie la somme, intègre
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
@@ -175,7 +178,8 @@ Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 - `.github/dependabot.yml`.
 
 Les actions locales de Kilo (`.github/actions/*`) restent, inchangées ; `kua-extension.yml`
-utilise `setup-bun` et `setup-sbom`.
+utilise `setup-bun` ; `kua/construire-extension.sh` installe Syft à la version et à l'empreinte
+de `setup-sbom` (à garder égales à chaque reprise de Kilo).
 
 ## Construire puis assembler
 
@@ -217,7 +221,8 @@ ditto -x -k Kua-darwin-x64.zip . && codesign --verify --deep Kua.app
 Mettre à jour `kilo-main` depuis `main` de Kilo, fusionner le tag retenu dans `kua`, retirer tout
 nouveau fichier de `.github/workflows/` autre que `kua-*.yml` (et `.github/dependabot.yml` s'il
 revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Kilo avec
-`kua-extension.yml`, changer la version dans `kua-extension.yml` (chaque `7.8.40-kua.3`), dans
+`kua/construire-extension.sh`, changer la version dans `kua/construire-extension.sh`
+(`KILO_VERSION_KUA`), dans
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
-`core/src/ripgrep/binary.ts` est celle de `RG_VERSION` (sinon changer version et empreinte), puis
+`core/src/ripgrep/binary.ts` est celle de `RG_VERSION` de `kua/construire-extension.sh` (sinon changer version et empreinte), puis
 reconstruire et réassembler.
