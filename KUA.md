@@ -37,7 +37,8 @@ Ajouté :
   `Kua.app` un `assemblage.json` qui nomme les runs assemblés (`editeur_run`, `extension_run`,
   `assembler_run`). Tourne sur Linux (minute dix fois moins chère que macOS). Le travail est
   dans `kua/assembler.sh`, jouable aussi dans un codespace (`assemblage.json` porte alors
-  `codespace`) : `unzip`/`zip -y` au lieu de `ditto` (liens comptés), signature ad hoc par
+  `codespace`, et `extension_commit`, l'empreinte git de la version construite, quand
+  `EXTENSION_COMMIT` remplace `EXTENSION_RUN` : exactement un des deux) : `unzip`/`zip -y` au lieu de `ditto` (liens comptés), signature ad hoc par
   `rcodesign` 0.29.0 (empreintes x86_64 et aarch64 épinglées), binaires de `Contents/Resources`
   exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac. Seul écart avec
   l'assemblage macOS : `CFBundleExecutable` est écrit dans l'`Info.plist` des quatre applications
@@ -192,6 +193,11 @@ gh run list -R roblucci9302/kua-agent --workflow kua-extension.yml --limit 3
 gh workflow run kua-assembler.yml -R roblucci9302/kua-agent --ref kua \
   -f editeur_run=<editeur> -f extension_run=<extension>
 ```
+
+Sans GitHub Actions (décision 21 du projet : codespace `kua-construction` de ce dépôt) :
+`outils/construire-kua.sh <branche>` du projet réveille le codespace, y place la branche, joue
+`kua/construire-extension.sh` puis `kua/assembler.sh` (`EXTENSION_COMMIT` = tête de la branche),
+rapatrie l'application, la VSIX et sa somme dans `app/` et arrête le codespace.
 
 Observer ce que Kua joint (`<assembler>` : run réussi de `kua-assembler.yml`, artefact gardé 2 jours) :
 

@@ -4,8 +4,11 @@
 # Appele par .github/workflows/kua-assembler.yml et, hors Actions, dans un codespace.
 #
 # Usage : kua/assembler.sh <archive de l'editeur> <archive de l'extension> <archive produite>
-# Environnement : EDITEUR_RUN et EXTENSION_RUN (runs d'origine, notes dans assemblage.json) ;
-# GITHUB_RUN_ID (Actions) ou CODESPACE_NAME (codespace) dit ou l'assemblage a tourne.
+# Environnement : EDITEUR_RUN (run de kua-macos.yml) et, pour l'extension, exactement un de
+# EXTENSION_RUN (run de kua-extension.yml) ou EXTENSION_COMMIT (empreinte git de 40 caracteres
+# de la version construite par kua/construire-extension.sh, dans un codespace) ; tous notes
+# dans assemblage.json. GITHUB_RUN_ID (Actions) ou CODESPACE_NAME (codespace) dit ou
+# l'assemblage a tourne.
 # Aucune verification de signature ici : elle se fait sur Mac (codesign --verify).
 
 set -euo pipefail
@@ -22,8 +25,21 @@ EDITEUR_ZIP="$( realpath "${1:?archive editeur attendue}" )"
 EXTENSION_ZIP="$( realpath "${2:?archive extension attendue}" )"
 SORTIE="${3:?archive produite attendue}"
 SORTIE="$( realpath -m "${SORTIE}" )"
-: "${EDITEUR_RUN:?EDITEUR_RUN attendu}" "${EXTENSION_RUN:?EXTENSION_RUN attendu}"
-for NOM in EDITEUR_RUN EXTENSION_RUN; do
+: "${EDITEUR_RUN:?EDITEUR_RUN attendu}"
+EXTENSION_RUN="${EXTENSION_RUN:-}"
+EXTENSION_COMMIT="${EXTENSION_COMMIT:-}"
+if [[ -n "${EXTENSION_RUN}" && -n "${EXTENSION_COMMIT}" ]] || [[ -z "${EXTENSION_RUN}${EXTENSION_COMMIT}" ]]; then
+  echo "Exactement un de EXTENSION_RUN ou EXTENSION_COMMIT attendu" >&2
+  exit 1
+fi
+RUNS=(EDITEUR_RUN)
+if [[ -n "${EXTENSION_RUN}" ]]; then
+  RUNS+=(EXTENSION_RUN)
+elif [[ ! "${EXTENSION_COMMIT}" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "EXTENSION_COMMIT n'est pas une empreinte git de 40 caracteres : ${EXTENSION_COMMIT}" >&2
+  exit 1
+fi
+for NOM in "${RUNS[@]}"; do
   if [[ ! "${!NOM}" =~ ^[0-9]+$ ]]; then
     echo "${NOM} n'est pas un identifiant de run : ${!NOM}" >&2
     exit 1
@@ -101,9 +117,11 @@ diff -rq --no-dereference "${TRAVAIL}/reference/extension" "${APP}/${AGENT_DOSSI
 
 # A cote de Kua.app : les runs assembles et le lieu de l'assemblage. L'observation le recopie
 # et outils/domaines-couverts.sh --editeur du projet en lit editeur_run.
-jq -n --argjson editeur "${EDITEUR_RUN}" --argjson extension "${EXTENSION_RUN}" \
+jq -n --argjson editeur "${EDITEUR_RUN}" --arg extension "${EXTENSION_RUN}" \
+  --arg commit "${EXTENSION_COMMIT}" \
   --arg run "${GITHUB_RUN_ID:-}" --arg codespace "${CODESPACE_NAME:-}" \
-  '{editeur_run: $editeur, extension_run: $extension}
+  '{editeur_run: $editeur}
+   + (if $extension != "" then {extension_run: ($extension | tonumber)} else {extension_commit: $commit} end)
    + (if $run != "" then {assembler_run: ($run | tonumber)} else {} end)
    + (if $codespace != "" then {codespace: $codespace} else {} end)' \
   > "${TRAVAIL}/app/assemblage.json"
