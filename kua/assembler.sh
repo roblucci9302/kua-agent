@@ -18,8 +18,8 @@ declare -A RCODESIGN_SHA256=(
 VSIX_NOM="kilo-vscode-darwin-x64.vsix"
 AGENT_DOSSIER="Contents/Resources/app/extensions/kilocode.kilo-code"
 
-EDITEUR_ZIP="$( realpath "${1:?archive de l'editeur attendue}" )"
-EXTENSION_ZIP="$( realpath "${2:?archive de l'extension attendue}" )"
+EDITEUR_ZIP="$( realpath "${1:?archive editeur attendue}" )"
+EXTENSION_ZIP="$( realpath "${2:?archive extension attendue}" )"
 SORTIE="${3:?archive produite attendue}"
 SORTIE="$( realpath -m "${SORTIE}" )"
 : "${EDITEUR_RUN:?EDITEUR_RUN attendu}" "${EXTENSION_RUN:?EXTENSION_RUN attendu}"
