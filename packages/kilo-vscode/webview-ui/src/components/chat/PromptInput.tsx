@@ -1886,9 +1886,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
     // Server-side slash command (cmdMatch/matched already computed above)
     // kua_change start: one send function, so a send made before the provider list arrives can wait for it (N1)
-    const command = matched && !hasStructuredInput(data, browserData) ? matched : undefined
+    const serverCommand = matched && !hasStructuredInput(data, browserData) ? matched : undefined
     const send = (): boolean => {
-      if (!command)
+      if (!serverCommand)
         return session.sendMessage(
           message,
           sel?.providerID,
@@ -1902,7 +1902,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         )
       const args = draft.slice(cmdMatch![0].length).trim()
       return session.sendCommand(
-        command.name,
+        serverCommand.name,
         args,
         sel?.providerID,
         sel?.modelID,
@@ -1911,9 +1911,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         context,
         origin ?? null,
         {
-          agent: command.agent,
-          model: command.model,
-          variant: command.variant,
+          agent: serverCommand.agent,
+          model: serverCommand.model,
+          variant: serverCommand.variant,
         },
       )
     }
