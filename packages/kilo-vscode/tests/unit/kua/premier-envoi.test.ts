@@ -1,4 +1,4 @@
-// kua_change: fichier propre à Kua (N1). Construit la fixture tests/fixtures/premier-envoi.tsx comme
+// kua_change: fichier propre à Kua (N1). Construit la fixture tests/fixtures/kua/premier-envoi.tsx comme
 // session-provider-activity.test.ts construit la sienne, puis la joue dans un processus Bun à part.
 import { describe, expect, it } from "bun:test"
 import { unlinkSync } from "node:fs"
@@ -6,9 +6,9 @@ import path from "node:path"
 import { build } from "esbuild"
 import { solidPlugin } from "esbuild-plugin-solid"
 
-const root = path.resolve(import.meta.dir, "../..")
+const root = path.resolve(import.meta.dir, "../../..")
 const webview = path.join(root, "webview-ui")
-const fixture = path.join(root, "tests/fixtures/premier-envoi.tsx")
+const fixture = path.join(root, "tests/fixtures/kua/premier-envoi.tsx")
 
 describe("premier envoi", () => {
   it("un envoi fait avant la liste des modèles part seul quand elle arrive", async () => {

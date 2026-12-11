@@ -21,6 +21,8 @@ interface ProviderContextValue {
   defaults: Accessor<Record<string, string>>
   organizationId: Accessor<string | null | undefined>
   ready: Accessor<boolean>
+  /** kua_change: a provider list arrived since the last loading or reset, whatever its content (N1). */
+  loaded: Accessor<boolean>
   defaultSelection: Accessor<ModelSelection>
   models: Accessor<EnrichedModel[]>
   findModel: (selection: ModelSelection | null) => EnrichedModel | undefined
@@ -48,6 +50,7 @@ export const ProviderProvider: ParentComponent = (props) => {
   const [defaults, setDefaults] = createSignal<Record<string, string>>({})
   const [organizationId, setOrganizationId] = createSignal<string | null>()
   const [ready, setReady] = createSignal(false)
+  const [loaded, setLoaded] = createSignal(false) // kua_change: provider list arrived (N1)
   const [defaultSelection, setDefaultSelection] = createSignal<ModelSelection>(KILO_AUTO)
   const [authMethods, setAuthMethods] = createSignal<Record<string, ProviderAuthMethod[]>>({})
   const [authStates, setAuthStates] = createSignal<Record<string, ProviderAuthState>>({})
@@ -85,6 +88,7 @@ export const ProviderProvider: ParentComponent = (props) => {
       // A different project is shown now, so no row from the previous read may survive.
       batch(() => {
         setReady(false)
+        setLoaded(false) // kua_change: provider list arrived (N1)
         setOrganizationId(undefined)
         setProviders({})
         setDefaults({})
@@ -104,6 +108,7 @@ export const ProviderProvider: ParentComponent = (props) => {
     if (message.type === "providersLoading") {
       batch(() => {
         setReady(false)
+        setLoaded(false) // kua_change: provider list arrived (N1)
         setOrganizationId(undefined)
         setProviders((prev) => {
           const next = { ...prev }
@@ -135,6 +140,7 @@ export const ProviderProvider: ParentComponent = (props) => {
       setKiloUnavailable(message.kiloUnavailable ?? false)
       setFailures(message.failures ?? [])
       setLoadFailed(message.loadFailed === true)
+      setLoaded(true) // kua_change: provider list arrived (N1)
     })
   })
 
@@ -170,6 +176,7 @@ export const ProviderProvider: ParentComponent = (props) => {
     defaults,
     organizationId,
     ready,
+    loaded, // kua_change: provider list arrived (N1)
     defaultSelection,
     models,
     findModel,

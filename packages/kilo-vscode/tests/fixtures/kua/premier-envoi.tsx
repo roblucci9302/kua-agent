@@ -6,7 +6,7 @@
 // brouillon reste dans le composeur.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
-import type { WebviewMessage } from "../../webview-ui/src/types/messages"
+import type { WebviewMessage } from "../../../webview-ui/src/types/messages"
 
 const window = new Window({ url: "http://localhost" })
 Object.defineProperty(window, "origin", { value: window.location.origin })
@@ -47,19 +47,19 @@ Object.assign(globalThis, {
 
 const { render } = await import("solid-js/web")
 const { createSignal, Show } = await import("solid-js")
-const { VSCodeProvider } = await import("../../webview-ui/src/context/vscode")
-const { ServerProvider } = await import("../../webview-ui/src/context/server")
-const { ConfigContext } = await import("../../webview-ui/src/context/config")
-const { LanguageContext } = await import("../../webview-ui/src/context/language")
-const { NotificationsProvider } = await import("../../webview-ui/src/context/notifications")
-const { ProviderProvider } = await import("../../webview-ui/src/context/provider")
+const { VSCodeProvider } = await import("../../../webview-ui/src/context/vscode")
+const { ServerProvider } = await import("../../../webview-ui/src/context/server")
+const { ConfigContext } = await import("../../../webview-ui/src/context/config")
+const { LanguageContext } = await import("../../../webview-ui/src/context/language")
+const { NotificationsProvider } = await import("../../../webview-ui/src/context/notifications")
+const { ProviderProvider } = await import("../../../webview-ui/src/context/provider")
 const { DialogProvider } = await import("@kilocode/kilo-ui/context/dialog")
-const { SessionProvider } = await import("../../webview-ui/src/context/session")
-const { PromptInput } = await import("../../webview-ui/src/components/chat/PromptInput")
-const { IndexingProvider } = await import("../../webview-ui/src/context/indexing")
-const { MemoryProvider } = await import("../../webview-ui/src/context/memory")
-const { SpeechToTextModelsProvider } = await import("../../webview-ui/src/context/speech-to-text-models")
-const { post } = await import("../../webview-ui/src/utils/webview-message")
+const { SessionProvider } = await import("../../../webview-ui/src/context/session")
+const { PromptInput } = await import("../../../webview-ui/src/components/chat/PromptInput")
+const { IndexingProvider } = await import("../../../webview-ui/src/context/indexing")
+const { MemoryProvider } = await import("../../../webview-ui/src/context/memory")
+const { SpeechToTextModelsProvider } = await import("../../../webview-ui/src/context/speech-to-text-models")
+const { post } = await import("../../../webview-ui/src/utils/webview-message")
 
 const config = {
   config: () => ({}),

@@ -1727,6 +1727,23 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     return { match, entry }
   }
 
+  // kua_change start: sends made before the provider list arrives depart on their own once it arrives, in order;
+  // one refused then (no usable model, server gone) puts its draft back into an empty composer (N1)
+  const held: { send: () => boolean; key: string; draft: string }[] = []
+  createEffect(() => {
+    if (!provider.loaded() || held.length === 0) return
+    const sends = held.splice(0)
+    untrack(() => {
+      for (const { send, key, draft } of sends) {
+        if (send() || draftKey() !== key || text().trim()) continue
+        setText(draft)
+        if (textareaRef) textareaRef.value = draft
+        adjustHeight()
+      }
+    })
+  })
+  // kua_change end
+
   const handleSend = async () => {
     // Collapsed pastes are expanded to their full content before anything reads
     // the draft: sending, attachments, slash detection, and history all see the
@@ -1868,10 +1885,24 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     }
 
     // Server-side slash command (cmdMatch/matched already computed above)
-    if (matched && !hasStructuredInput(data, browserData)) {
+    // kua_change start: one send function, so a send made before the provider list arrives can wait for it (N1)
+    const command = matched && !hasStructuredInput(data, browserData) ? matched : undefined
+    const send = (): boolean => {
+      if (!command)
+        return session.sendMessage(
+          message,
+          sel?.providerID,
+          sel?.modelID,
+          attachments,
+          pendingId,
+          context,
+          data,
+          origin ?? null,
+          browserData,
+        )
       const args = draft.slice(cmdMatch![0].length).trim()
-      const accepted = session.sendCommand(
-        matched.name,
+      return session.sendCommand(
+        command.name,
         args,
         sel?.providerID,
         sel?.modelID,
@@ -1880,26 +1911,19 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         context,
         origin ?? null,
         {
-          agent: matched.agent,
-          model: matched.model,
-          variant: matched.variant,
+          agent: command.agent,
+          model: command.model,
+          variant: command.variant,
         },
       )
-      if (!accepted) return
-    } else {
-      const accepted = session.sendMessage(
-        message,
-        sel?.providerID,
-        sel?.modelID,
-        attachments,
-        pendingId,
-        context,
-        data,
-        origin ?? null,
-        browserData,
-      )
-      if (!accepted) return
     }
+    if (!provider.loaded()) {
+      held.push({ send, key, draft })
+      clearDraft(key, draft, id)
+      return
+    }
+    if (!send()) return
+    // kua_change end
 
     // `id` was captured before the terminal/git attachment awaits above, so it still
     // names the conversation this message was actually sent to even if the user has

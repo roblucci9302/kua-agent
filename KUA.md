@@ -106,6 +106,10 @@ Ajouté :
   les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
   kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.
 - `packages/kilo-vscode/tests/unit/kua/avatar.test.ts` : essais de la coupure de l'avatar.
+- `packages/kilo-vscode/tests/unit/kua/premier-envoi.test.ts` et sa fixture
+  `tests/fixtures/kua/premier-envoi.tsx` (vrai composeur dans les vrais contextes, sous
+  happy-dom) : un message ou une commande envoyé avant la liste des modèles part seul, une fois,
+  quand elle arrive ; liste sans modèle utilisable : rien ne part, le brouillon reste.
 - `kua/compter-essais.sh <journal> <fichiers>` : lit sur l'entrée des lignes `<motif>=<nombre>`
   et échoue si le journal de `bun test` n'a pas exactement ce nombre de lignes par motif ou n'a
   pas lu le nombre de fichiers attendu (utilisé par `kua-essais.yml`).
@@ -142,6 +146,19 @@ Modifié :
 
 - `packages/kilo-ui/src/styles/index.css` : en dernier, l'import de `./kua/index.css`
   (`kua_change`), après le pont `vscode-bridge.css`.
+
+- Le premier envoi (N1) : un envoi fait avant la liste des modèles était refusé (toast « Select
+  model ») et restait dans le composeur ; il est retenu puis part seul quand la liste arrive.
+  `packages/kilo-vscode/webview-ui/src/context/provider.tsx` : accesseur `loaded` (une liste est
+  arrivée depuis le dernier `providersLoading` ou `providersReset`, quel que soit son contenu).
+  `webview-ui/src/components/chat/PromptInput.tsx` : dans `handleSend`, l'envoi (commande ou
+  message) devient une fonction `send` ; sans liste, elle est mise en attente et le composeur
+  vidé ; un effet la joue à l'arrivée de la liste, et remet le brouillon dans un composeur vide
+  si elle est refusée (aucun modèle utilisable, serveur perdu). `webview-ui/src/stories/StoryProviders.tsx` :
+  `loaded` dans le faux contexte. `tests/fixtures/session-provider-activity.tsx` : les deux cas
+  où un envoi du composeur pendant le chargement de la liste devait rester dans le composeur
+  attendent maintenant son départ seul à l'arrivée de la liste (`held`, `departed`) ; les
+  refus de `sendMessage`/`sendCommand` pendant le chargement, au niveau de la session, ne changent pas.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo.

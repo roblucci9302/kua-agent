@@ -1127,6 +1127,16 @@ try {
     assert.deepEqual(imageDrafts.get(key), [image])
     assert(host.querySelector('img[src="data:image/png;base64,cGl4ZWw="]'))
   }
+  // kua_change start: held while the provider list loads (composer cleared, nothing posted), then posted once (N1)
+  const held = (count: number) => {
+    assert.equal(requests().length, count)
+    assert.equal(input().value, "")
+  }
+  const departed = (text: string, count: number) => {
+    assert.equal(requests().length, count + 1)
+    assert.equal(requests().at(-1)?.type, text.startsWith("/") ? "sendCommand" : "sendMessage")
+  }
+  // kua_change end
   for (const text of ["preserve this draft", "/review-test preserve this draft"]) {
     for (const empty of [false, true]) {
       await seed(text)
@@ -1135,6 +1145,14 @@ try {
       const count = requests().length
       submit(empty)
       await settle()
+      // kua_change start: a send made while the provider list loads is held, then departs on its own (N1)
+      if (!empty) {
+        held(count)
+        await catalog("org-a", [recommended.modelID], recommended.modelID)
+        departed(text, count)
+        continue
+      }
+      // kua_change end
       retained(text, count)
     }
     await catalog("org-a", [recommended.modelID], recommended.modelID)
@@ -1166,7 +1184,11 @@ try {
     assert(request?.type === "requestTerminalContext")
     await emit({ type: "providersLoading" })
     await emit({ type: "terminalContextResult", requestId: request.requestId, content: "terminal output" })
-    retained(text, count)
+    // kua_change start: a send whose provider list reloads during its terminal read is held, then departs (N1)
+    held(count)
+    await catalog("org-a", [recommended.modelID], recommended.modelID)
+    departed(text, count)
+    // kua_change end
   }
   await catalog("org-a", [recommended.modelID], recommended.modelID)
   for (const sid of ["composer", "cloud:preview"]) {
