@@ -2,12 +2,12 @@
  * Kua : le fil de conversation du panneau de l'agent (maquette Page-Agent-Etats, 2e colonne ;
  * design-system § 4.8, § 4.12 et § 2.7). « body » en tête l'emporte sur les règles de Kilo et de
  * l'amont quel que soit l'ordre des feuilles. Valeurs sans jeton, prises à la maquette : interlignes
- * 1,45 (bulle) et 1,5 (réponse), coin de 6 px et largeur de 272 px de la bulle, 14 px entre blocs.
+ * 1,45 (bulle) et 1,5 (réponse), coin de 6 px de la bulle, texte de la bulle sur 272 px au plus (298 px marges comprises : la maquette compte la largeur sans les marges), 14 px entre blocs.
  */
 
 /* Bulle de l'utilisateur, à droite, sans bord */
 body [data-component="user-message"] [data-slot="user-message-body"] {
-  max-width: min(272px, 100%);
+  max-width: min(298px, 100%);
 }
 
 body [data-component="user-message"] [data-slot="user-message-text"] {
