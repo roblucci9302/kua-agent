@@ -71,6 +71,26 @@ RCODESIGN="$( find "${TRAVAIL}/rcodesign" -type f -name rcodesign -perm -u+x | h
 test -n "${RCODESIGN}"
 "${RCODESIGN}" --version
 
+# Les applications d'aide d'Electron n'ont pas CFBundleExecutable : codesign le deduit du nom
+# du paquet, rcodesign non (il signerait leur programme comme un simple fichier et
+# laisserait leurs ressources sans sceau). On ecrit la cle avec le nom que macOS deduit.
+for AIDE in "${APP}/Contents/Frameworks/"*.app; do
+  PROGRAMME="$( basename "${AIDE}" .app )"
+  if [[ -f "${AIDE}/Contents/MacOS/${PROGRAMME}" ]]; then
+    python3 -I - "${AIDE}/Contents/Info.plist" "${PROGRAMME}" <<'PY'
+import plistlib, sys
+chemin, programme = sys.argv[1], sys.argv[2]
+with open(chemin, "rb") as f:
+    infos = plistlib.load(f)
+if "CFBundleExecutable" not in infos:
+    infos["CFBundleExecutable"] = programme
+    with open(chemin, "wb") as f:
+        plistlib.dump(infos, f, fmt=plistlib.FMT_XML)
+    print(f"CFBundleExecutable ajoute : {programme}")
+PY
+  fi
+done
+
 # Signature ad hoc. Comme codesign --deep : les sous-paquets sont signes, les binaires de
 # Contents/Resources (agent compris) restent des ressources scellees, non modifiees.
 "${RCODESIGN}" sign --exclude 'Contents/Resources/**' "${APP}"
