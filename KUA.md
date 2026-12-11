@@ -129,7 +129,15 @@ Ajouté :
   kilo-ui lisent. `kua-polices.css` déclare Geist et Geist Mono (`@font-face`, graisses 100 à
   900) depuis `polices/` (WOFF2 variables du paquet npm `geist` 1.9.2, licence SIL OFL 1.1 dans
   `polices/LICENSE.txt`) ; l'esbuild de l'extension copie les `.woff2` dans `dist/` (chargeur
-  `file`), la webview les charge sous sa CSP `font-src`. `index.css` importe les trois.
+  `file`), la webview les charge sous sa CSP `font-src`. `kua-fil.css` donne au fil de conversation
+  la forme de la maquette `Page-Agent-Etats` (2e colonne) : bulle de l'utilisateur (`--kua-relief`,
+  rayon 16 16 6 16, 10 × 13, 272 px au plus, 13 px, interligne 1,45, sans bord), réponse
+  (`--kua-texte-2`, 13 px, interligne 1,5, 14 px entre paragraphes), code en ligne (Geist Mono
+  12 px sur `--kua-selection`, rayon 5), ligne d'activité (libellé fixe en 12,5 px sans reflet
+  animé, 6 px d'écart, chrono masqué ; elle garde sa place), et les couleurs et la rotation du
+  signe « en cours » (1 tour par seconde, fixe en mouvement réduit). `index.css` importe les quatre.
+- `packages/kilo-ui/src/kua/en-cours.tsx` : le signe « en cours » de Kua (design-system § 4.12),
+  SVG 12 × 12 marqué `data-kua="en-cours"`, mêmes propriétés que le `Spinner` de l'amont.
 - `packages/kilo-vscode/THIRD_PARTY_LICENSES/geist.txt` : la licence OFL des polices Geist
   (copie de `kilo-ui/src/styles/kua/polices/LICENSE.txt`), livrée dans la VSIX comme
   `continue.txt` de Kilo.
@@ -146,6 +154,11 @@ Modifié :
 
 - `packages/kilo-ui/src/styles/index.css` : en dernier, l'import de `./kua/index.css`
   (`kua_change`), après le pont `vscode-bridge.css`.
+
+- `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
+  au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de
+  `@kilocode/kilo-ui/spinner` deviennent le signe « en cours » de Kua. Le tourniquet de l'amont
+  reste dans `packages/ui`, pour les composants de l'amont qui l'importent directement.
 
 - Le premier envoi (N1) : un envoi fait avant la liste des modèles était refusé (toast « Select
   model ») et restait dans le composeur ; il est retenu puis part seul quand la liste arrive.

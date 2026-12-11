@@ -1,0 +1,103 @@
+/*
+ * Kua : le fil de conversation du panneau de l'agent (maquette Page-Agent-Etats, 2e colonne ;
+ * design-system § 4.8, § 4.12 et § 2.7). « body » en tête l'emporte sur les règles de Kilo et de
+ * l'amont quel que soit l'ordre des feuilles. Valeurs sans jeton, prises à la maquette : interlignes
+ * 1,45 (bulle) et 1,5 (réponse), coin de 6 px et largeur de 272 px de la bulle, 14 px entre blocs.
+ */
+
+/* Bulle de l'utilisateur, à droite, sans bord */
+body [data-component="user-message"] [data-slot="user-message-body"] {
+  max-width: min(272px, 100%);
+}
+
+body [data-component="user-message"] [data-slot="user-message-text"] {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: var(--kua-rayon-carte) var(--kua-rayon-carte) 6px var(--kua-rayon-carte);
+  background: var(--kua-relief);
+  color: var(--kua-encre);
+  font-size: var(--kua-texte-base);
+  line-height: 1.45;
+}
+
+/* Réponse de l'agent : texte simple, sans cadre */
+body [data-component="text-part"] [data-component="markdown"] {
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-base);
+  line-height: 1.5;
+}
+
+body [data-component="text-part"] [data-component="markdown"] p {
+  margin: 0 0 14px;
+}
+
+body [data-component="text-part"] [data-component="markdown"] > :last-child,
+body [data-component="text-part"] [data-component="markdown"] > [data-markdown-block]:last-child > :last-child {
+  margin-bottom: 0;
+}
+
+/* Code en ligne */
+body [data-component="markdown"] :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: var(--kua-rayon-code);
+  background: var(--kua-selection);
+  color: var(--kua-encre);
+  font-family: var(--kua-police-code);
+  font-size: var(--kua-texte-sm);
+  font-weight: 400;
+}
+
+/* Ligne d'activité : signe, libellé fixe en 12,5 px, sans chrono. Elle garde sa place. */
+body .working-indicator {
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-etat);
+}
+
+body .working-indicator-scroll[data-component="button"] {
+  gap: 6px;
+}
+
+body .working-indicator .working-elapsed {
+  display: none;
+}
+
+/* Seule l'arc du signe bouge (§ 2.7) : pas de reflet animé sur le libellé */
+body .working-indicator [data-component="text-shimmer"] [data-slot="text-shimmer-char-shimmer"] {
+  display: none;
+}
+
+body .working-indicator [data-component="text-shimmer"] [data-slot="text-shimmer-char-base"] {
+  opacity: 1;
+}
+
+/* Signe « en cours » (../../kua/en-cours.tsx) : piste en filet, arc qui fait un tour par seconde */
+[data-component="spinner"][data-kua="en-cours"] {
+  width: 12px;
+  height: 12px;
+}
+
+[data-kua="en-cours"] [data-slot="kua-en-cours-piste"] {
+  stroke: var(--kua-filet);
+}
+
+[data-kua="en-cours"] [data-slot="kua-en-cours-arc"] {
+  stroke: var(--kua-en-cours);
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: kua-en-cours-tour 1s linear infinite;
+}
+
+@keyframes kua-en-cours-tour {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Mouvement réduit : l'arc reste fixe */
+@media (prefers-reduced-motion: reduce) {
+  [data-kua="en-cours"] [data-slot="kua-en-cours-arc"] {
+    animation: none;
+  }
+}
