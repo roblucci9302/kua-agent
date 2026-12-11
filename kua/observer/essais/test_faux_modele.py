@@ -6,9 +6,11 @@ Lancement : python3 -I kua/observer/essais/test_faux_modele.py
 import http.client
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -184,6 +186,91 @@ class Serveur(unittest.TestCase):
     def test_chemin_inconnu_404(self):
         r = self.poster(requete(UTILISATEUR), chemin="/ailleurs")
         self.assertEqual(r.status, 404)
+
+
+MOT_LENT = "kua-scenario:lent"
+CODE_EN_LIGNE = re.compile(r"`[^`\n]+`")
+
+
+class TestScenarioLent(unittest.TestCase):
+    """Scénario « réponse lente » du banc d'essai (fiche N2) : quatre morceaux espacés de 1,5 s,
+    dont un code en ligne, choisi par un mot du dernier message de l'utilisateur seulement."""
+
+    def test_decision_quatre_morceaux_dont_un_code_en_ligne(self):
+        mot = MOT_LENT + " Ajoute une pagination"
+        en_morceaux = [{"type": "text", "text": "<contexte>"}, {"type": "text", "text": mot}]
+        for contenu in (mot, en_morceaux):
+            for resultats in (0, 2):
+                messages = [{"role": "system", "content": "..."}, {"role": "user", "content": contenu}]
+                messages += [RESULTAT_OUTIL] * resultats
+                for outils in (True, False):
+                    with self.subTest(contenu=type(contenu).__name__, resultats=resultats, outils=outils):
+                        r = faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+                        self.assertEqual(r["type"], "texte")
+                        self.assertEqual(len(r["morceaux"]), 4)
+                        self.assertEqual(r["texte"], "".join(r["morceaux"]))
+                        self.assertEqual(r["pause"], 1.5)
+                        self.assertEqual(sum(1 for m in r["morceaux"] if CODE_EN_LIGNE.search(m)), 1)
+
+    def test_mot_ignore_hors_dernier_message(self):
+        cas = {
+            "invite systeme": [{"role": "system", "content": MOT_LENT}, {"role": "user", "content": "Explique ce code"}],
+            "message plus ancien": [{"role": "user", "content": MOT_LENT}, {"role": "assistant", "content": "ok"},
+                                    {"role": "user", "content": "Explique ce code"}],
+            "reponse de l'assistant": [{"role": "user", "content": "Explique ce code"}, {"role": "assistant", "content": MOT_LENT}],
+        }
+        for nom, messages in cas.items():
+            with self.subTest(nom):
+                r = faux_modele.decider(requete(messages), DOSSIER)
+                self.assertEqual(r["type"], "outil")
+                self.assertEqual(r["nom"], "write")
+
+    def test_scenario_texte_reste_sans_pause(self):
+        messages = [{"role": "user", "content": "kua-scenario:texte Bonjour"}]
+        r = faux_modele.decider(requete(messages), DOSSIER)
+        self.assertEqual(r["texte"], faux_modele.TEXTE_SCENARIO)
+        self.assertFalse(r.get("pause"))
+
+    def test_flux_quatre_morceaux_espaces_de_1_5_s(self):
+        dossier = tempfile.mkdtemp()
+        serveur = faux_modele.creer_serveur(0, DOSSIER, os.path.join(dossier, "journal.jsonl"))
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=20)
+            corps = requete([{"role": "user", "content": MOT_LENT + " Ajoute une pagination"}])
+            c.request("POST", "/v1/chat/completions", body=json.dumps(corps).encode(),
+                      headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            self.assertIn("text/event-stream", r.getheader("Content-Type"))
+            arrivees, morceaux, fins, fin_du_flux = [], [], [], False
+            while True:
+                ligne = r.readline()
+                if not ligne:
+                    break
+                ligne = ligne.decode().strip()
+                if not ligne.startswith("data: "):
+                    continue
+                if ligne == "data: [DONE]":
+                    fin_du_flux = True
+                    continue
+                for choix in json.loads(ligne[len("data: "):])["choices"]:
+                    if choix["delta"].get("content"):
+                        arrivees.append(time.monotonic())
+                        morceaux.append(choix["delta"]["content"])
+                    if choix.get("finish_reason"):
+                        fins.append(choix["finish_reason"])
+        finally:
+            serveur.shutdown()
+            serveur.server_close()
+        self.assertTrue(fin_du_flux)
+        self.assertEqual(fins, ["stop"])
+        self.assertEqual(len(morceaux), 4)
+        self.assertEqual(sum(1 for m in morceaux if CODE_EN_LIGNE.search(m)), 1)
+        ecarts = [b - a for a, b in zip(arrivees, arrivees[1:])]
+        for ecart in ecarts:
+            self.assertGreaterEqual(ecart, 1.4)
+            self.assertLess(ecart, 2.5)
 
 
 class Demarrage(unittest.TestCase):

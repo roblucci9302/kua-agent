@@ -10,6 +10,9 @@ séance.
   sans outils -> texte (titre de session, résumé)
 Scénario « texte seul » (banc d'essai du panneau) : si le dernier message de l'utilisateur contient
 MOT_SCENARIO_TEXTE, la réponse est TEXTE_SCENARIO, sans outil, quel que soit le nombre de résultats.
+Scénario « réponse lente » (fiche N2), choisi de même par MOT_SCENARIO_LENT : MORCEAUX_LENTS, chacun
+envoyé après PAUSE_LENTE secondes (flux seulement), dont un code en ligne ; de quoi voir le signe
+« en cours » pendant la réponse.
 Chaque requête est journalisée (JSON par ligne, corps compris) ; GET /etat rend les compteurs.
 
 Usage : faux_modele.py --dossier <dossier ouvert> --journal <fichier> --fichier-port <fichier> [--port N]
@@ -29,6 +32,15 @@ COMMANDE = "printf 'kua-observation : commande lancee par l agent\\n' > commande
 MODELE = "faux-modele"
 MOT_SCENARIO_TEXTE = "kua-scenario:texte"
 TEXTE_SCENARIO = "Réponse du banc d'essai de Kua."
+MOT_SCENARIO_LENT = "kua-scenario:lent"
+# Deux paragraphes (l'écart entre blocs se mesure), un seul code en ligne.
+MORCEAUX_LENTS = [
+    "La route des factures renvoie tout d'un bloc. ",
+    "Je propose d'ajouter `parPage` à la requête, 20 par défaut.",
+    "\n\nCompris : je garde le tri actuel, ",
+    "par date, les plus récentes d'abord.",
+]
+PAUSE_LENTE = 1.5
 
 
 def _outils_proposes(corps):
@@ -53,7 +65,11 @@ def _texte_du_dernier_message_utilisateur(corps):
 
 def decider(corps, dossier):
     """Rend {"type": "outil", "nom", "arguments"} ou {"type": "texte", "texte", "fin", "absent"}."""
-    if MOT_SCENARIO_TEXTE in _texte_du_dernier_message_utilisateur(corps):
+    question = _texte_du_dernier_message_utilisateur(corps)
+    if MOT_SCENARIO_LENT in question:
+        return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
+                "pause": PAUSE_LENTE, "fin": False, "absent": []}
+    if MOT_SCENARIO_TEXTE in question:
         return {"type": "texte", "texte": TEXTE_SCENARIO, "fin": False, "absent": []}
     outils = _outils_proposes(corps)
     if not outils:
@@ -88,23 +104,31 @@ def _morceau(ident, choix, usage=None):
 USAGE = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
 
 
-def flux_sse(decision, ident):
-    """Rend le texte SSE complet d'une réponse."""
-    sortie = [_morceau(ident, [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}])]
+def evenements_sse(decision, ident):
+    """Rend la réponse en flux : liste de (pause en secondes avant l'envoi, texte SSE)."""
+    sortie = [(0, _morceau(ident, [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]))]
     if decision["type"] == "outil":
         appel = {"index": 0, "id": "call_" + ident, "type": "function",
                  "function": {"name": decision["nom"], "arguments": json.dumps(decision["arguments"])}}
-        sortie.append(_morceau(ident, [{"index": 0, "delta": {"tool_calls": [appel]}, "finish_reason": None}]))
+        sortie.append((0, _morceau(ident, [{"index": 0, "delta": {"tool_calls": [appel]}, "finish_reason": None}])))
         fin = "tool_calls"
     else:
-        for i, mot in enumerate(decision["texte"].split(" ")):
-            morceau = mot if i == 0 else " " + mot
-            sortie.append(_morceau(ident, [{"index": 0, "delta": {"content": morceau}, "finish_reason": None}]))
+        morceaux = decision.get("morceaux")
+        if not morceaux:
+            morceaux = [mot if i == 0 else " " + mot for i, mot in enumerate(decision["texte"].split(" "))]
+        pause = decision.get("pause") or 0
+        for morceau in morceaux:
+            sortie.append((pause, _morceau(ident, [{"index": 0, "delta": {"content": morceau}, "finish_reason": None}])))
         fin = "stop"
-    sortie.append(_morceau(ident, [{"index": 0, "delta": {}, "finish_reason": fin}]))
-    sortie.append(_morceau(ident, [], usage=USAGE))
-    sortie.append("data: [DONE]\n\n")
-    return "".join(sortie)
+    sortie.append((0, _morceau(ident, [{"index": 0, "delta": {}, "finish_reason": fin}])))
+    sortie.append((0, _morceau(ident, [], usage=USAGE)))
+    sortie.append((0, "data: [DONE]\n\n"))
+    return sortie
+
+
+def flux_sse(decision, ident):
+    """Rend le texte SSE complet d'une réponse, sans les pauses."""
+    return "".join(texte for _, texte in evenements_sse(decision, ident))
 
 
 def reponse_json(decision, ident):
@@ -201,7 +225,20 @@ def _gestionnaire(etat):
                 "corps": corps,
             })
             ident = "faux-" + str(etat.noter(entree))
-            if corps.get("stream"):
+            if corps.get("stream") and decision.get("pause"):
+                # Réponse lente : envoyée morceau par morceau, sans longueur annoncée (HTTP/1.0 :
+                # la fermeture de la connexion termine le flux).
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.close_connection = True
+                for pause, texte in evenements_sse(decision, ident):
+                    if pause:
+                        time.sleep(pause)
+                    self.wfile.write(texte.encode())
+                    self.wfile.flush()
+            elif corps.get("stream"):
                 donnees = flux_sse(decision, ident).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
