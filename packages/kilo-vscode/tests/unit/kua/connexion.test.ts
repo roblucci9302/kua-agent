@@ -12,6 +12,7 @@ import { build } from "esbuild"
 import { solidPlugin } from "esbuild-plugin-solid"
 import type { KiloClient } from "@kilocode/sdk/v2/client"
 import { reessayerConnexion } from "../../../src/kua/connexion"
+import { routeEarlyMessage } from "../../../src/kilo-provider/early-message"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 
 const root = path.resolve(import.meta.dir, "../../..")
@@ -77,6 +78,17 @@ describe("kua connexion panneau", () => {
     const erreur = client(undefined)
     expect(await reessayerConnexion(erreur.client, "ses_a", "/dossier")).toBe(0)
     expect(erreur.reponses).toEqual([])
+  })
+
+  it("le message de Réessayer est routé vers la réponse aux attentes de sa session, et seulement lui", async () => {
+    const appels: string[] = []
+    // as : seul le rappel de Kua sert ; un autre champ lu ferait échouer l'essai.
+    const ctx = { kuaReessayerConnexion: (id: string) => appels.push(id) } as unknown as Parameters<typeof routeEarlyMessage>[1]
+    expect(await routeEarlyMessage({ type: "kuaReessayerConnexion", sessionID: "ses_a" } as { type: string }, ctx)).toBe(true)
+    expect(appels).toEqual(["ses_a"])
+    expect(await routeEarlyMessage({ type: "kuaReessayerConnexion" }, ctx)).toBe(true)
+    expect(await routeEarlyMessage({ type: "kuaReessayerConnexion", sessionID: 42 } as { type: string }, ctx)).toBe(true)
+    expect(appels).toEqual(["ses_a"])
   })
 
   it("carte réelle de la panne A pendant l'attente, sans texte brut ; Réessayer envoie la réponse à l'attente", async () => {
