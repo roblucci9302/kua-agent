@@ -44,7 +44,7 @@ const log = Log.create({ service: "test" })
 const msg = "x".repeat(1024 * 1024)
 const first = mode === "missing" ? 10 : 55
 
-await fs.mkdir(path.join(dir, "share", "kilo", "log"), { recursive: true })
+await fs.mkdir(path.join(dir, "share", "kua", "log"), { recursive: true }) // kua_change: dossier « kua » (M1)
 for (const _ of Array.from({ length: first })) {
   log.info(msg)
 }

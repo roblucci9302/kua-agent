@@ -6,7 +6,7 @@ import { Global } from "@opencode-ai/core/global"
 
 describe("global paths", () => {
   test("tmp path is under the system temp directory", () => {
-    expect(Global.Path.tmp).toBe(path.join(os.tmpdir(), "kilo")) // kilocode_change
+    expect(Global.Path.tmp).toBe(path.join(os.tmpdir(), "kua")) // kilocode_change // kua_change: dossier « kua » (M1)
     expect(Global.make().tmp).toBe(Global.Path.tmp)
   })
 

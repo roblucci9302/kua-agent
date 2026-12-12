@@ -57,10 +57,10 @@ export function path() {
     process.env.KILO_DISABLE_CHANNEL_DB === "1" ||
     process.env.KILO_DISABLE_CHANNEL_DB === "true"
   )
-    return join(Global.Path.data, "kilo.db")
+    return join(Global.Path.data, "kua.db") // kua_change: base « kua » (M1)
   // kilocode_change start - kilo-branded dev-channel db name, falling back to a pre-existing opencode-named db
   const safe = InstallationChannel.replace(/[^a-zA-Z0-9._-]/g, "-")
-  const next = join(Global.Path.data, `kilo-${safe}.db`)
+  const next = join(Global.Path.data, `kua-${safe}.db`) // kua_change: base « kua » (M1)
   const prev = join(Global.Path.data, `opencode-${safe}.db`)
   if (!existsSync(next) && existsSync(prev)) return prev
   return next

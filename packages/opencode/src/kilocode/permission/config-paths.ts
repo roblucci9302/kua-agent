@@ -72,7 +72,7 @@ export namespace ConfigProtection {
 
   function configs(): string[] {
     return Array.from(
-      new Set([Global.Path.config, process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "kilo") : ""]),
+      new Set([Global.Path.config, process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFIG_HOME, "kua") : ""]), // kua_change: réglages sous « kua » (M1)
     ).filter(Boolean)
   }
 
@@ -116,10 +116,11 @@ export namespace ConfigProtection {
     if (process.platform !== "win32") return false
     return keys(p).some(
       (key) =>
-        key.endsWith("/config/kilo") ||
-        key.includes("/config/kilo/") ||
-        key.endsWith("/.config/kilo") ||
-        key.includes("/.config/kilo/"),
+        // kua_change: réglages sous « kua » (M1)
+        key.endsWith("/config/kua") ||
+        key.includes("/config/kua/") ||
+        key.endsWith("/.config/kua") ||
+        key.includes("/.config/kua/"),
     )
   }
 

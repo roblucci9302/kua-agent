@@ -44,7 +44,8 @@ Ajouté :
   l'assemblage macOS : `CFBundleExecutable` est écrit dans l'`Info.plist` des quatre applications
   d'aide d'Electron (modèle d'Electron sans la clé ; `codesign` la déduit du nom, `rcodesign` non).
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
-  entre le lancement de `kilo serve --port 0` et l'annonce du port, pour notre moteur (artefact
+  entre le lancement de `<moteur> serve --port 0` (`bin/kua` pour le nôtre depuis M1, `bin/kilo` pour
+  l'officiel) et l'annonce du port, pour notre moteur (artefact
   d'un run de `kua-extension.yml`) et pour l'officiel 7.8.40 d'Open VSX (somme vérifiée), lancés
   avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
@@ -337,6 +338,51 @@ Modifié :
   fixe remplacé par `surveillerDemarrage` (même message `server.startupTimeout`, même arrêt du
   processus) ; l'environnement du moteur passé par `appliquerCoupures(path.dirname(cliPath), …)`,
   en dernier, sans rien changer à l'intérieur de l'objet de Kilo.
+
+Les noms du moteur (M1) : le moteur s'appelle « kua » et range tout sous « kua » ; les anciens
+dossiers `kilo` de l'utilisateur ne sont ni lus, ni déplacés, ni effacés (aucune migration).
+Marqués `kua_change` :
+
+- `packages/core/src/global.ts` : `app = "kua"`, d'où `Global.Path.data`, `.config`, `.cache`,
+  `.state` (`~/.local/share/kua`, `~/.config/kua`, `~/.cache/kua`, `~/.local/state/kua`), le journal
+  (`…/share/kua/log`) et le dossier temporaire (`$TMPDIR/kua`).
+- Les deux résolveurs de base : `packages/opencode/src/storage/db.ts` (`getChannelPath`) et
+  `packages/core/src/database/database.ts` (`path`, lu par le Database du cœur, `json-migration.ts`
+  et la commande `db`) : `kua.db` (canaux `latest`, `beta`, `prod`, ou `KILO_DISABLE_CHANNEL_DB`),
+  sinon `kua-<canal>.db`.
+- `packages/core/src/project.ts` : fichier `kua` (identifiant du projet) dans le `.git` du dépôt ;
+  l'ancien fichier `kilo` n'est pas lu.
+- `packages/core/src/shell.ts` : `$0` des commandes de l'agent (zsh, bash) : `kua` ;
+  `packages/core/src/kilocode/pty-self-command.ts` : `kua` reconnu comme l'exécutable lui-même.
+- `packages/opencode/src/kilocode/permission/config-paths.ts` : la protection des réglages couvre
+  `…/config/kua`.
+- `packages/opencode/src/config/managed.ts` : réglages gérés sous `/Library/Application Support/kua`,
+  `/etc/kua`, `%ProgramData%\kua`.
+- Commande `kua` : `packages/opencode/src/index.ts` (`scriptName`), `src/kilocode/help.ts`,
+  `bin/kilo` renommé `bin/kua` (clé `bin` du `package.json`, `script/postinstall.mjs`,
+  `script/publish.ts`, `Dockerfile`), exécutable produit `dist/<cible>/bin/kua`
+  (`script/build.ts`).
+- `packages/kilo-memory/src/effect/paths.ts` : défaut `…/share/kua` (le moteur le remplace par
+  `Global.Path.data`).
+- Extension : `src/kua/noms.ts` (à nous) donne le nom ; lu par `agent-manager/project/avatar.ts`,
+  `agent-manager/pool/home.ts`, `documents/document-reader.ts`, `kilo-provider/config-file.ts`
+  (dossier `kua` sous les XDG) et `services/cli-backend/server-manager.ts` (`bin/kua`) ;
+  `script/build.ts`, `script/local-bin.ts`, `script/watch-cli.ts` copient `bin/kua` ;
+  `webview-ui/src/components/marketplace/InstallModal.tsx` affiche `~/.config/kua`.
+- Essais de Kilo adaptés au nom (`kua_change` sur chaque ligne) : `opencode/test/storage/db.test.ts`,
+  `test/preload.ts`, `test/kilocode/help.test.ts`, `startup-speed.test.ts`,
+  `bin-tree-sitter-env.test.ts`, `codex-auth-refresh.test.ts`, `test/fixture/log-init-worker.ts`,
+  `test/server/httpapi-exercise/environment.ts` ; `core/test/global.test.ts`, `project.test.ts` ;
+  `kilo-vscode/tests/unit/document-reader.test.ts`, `worktree-pool-home.test.ts`,
+  `project-avatar.test.ts`. Nos essais : `opencode/test/kua/noms.test.ts`,
+  `kilo-vscode/tests/unit/kua/noms.test.ts`.
+- Gardés exprès : le fichier `kilo.jsonc`, le dossier de projet `.kilo/` et `~/.kilo`,
+  `~/.kilocode` (décision n° 8, sources d'import comme `claude-migration.ts`) ; les variables
+  `KILO_*` ; les noms internes invisibles (identifiant de fournisseur `kilo`, `refs/kilo/…` dans le
+  `.git`, utilisateur `kilo` du serveur local, ligne « kilo server listening » lue par l'extension,
+  nom mDNS) ; l'identifiant de l'extension `kilocode.kilo-code` et son cache Linux
+  `kilo-vscode/bwrap` (M2) ; les textes d'aide intégrés au modèle (`kilocode/skills/*.md`) ; les
+  scripts de publication de Kilo (AUR, Homebrew, conda), jamais lancés ici.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

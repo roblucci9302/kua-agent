@@ -16,7 +16,7 @@ export namespace SandboxStore {
     version: number
   }
 
-  export const root = path.join(realpathSync.native(path.dirname(Global.Path.state)), "kilo-sandbox-policy")
+  export const root = path.join(realpathSync.native(path.dirname(Global.Path.state)), "kua-sandbox-policy") // kua_change: nom « kua » (M1)
 
   function hash(value: string) {
     return createHash("sha256").update(value).digest("hex")

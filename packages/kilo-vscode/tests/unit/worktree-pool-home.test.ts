@@ -22,9 +22,9 @@ afterEach(async () => {
 describe("worktree pool home", () => {
   it("lives next to the Kilo CLI data and honors XDG_DATA_HOME", () => {
     process.env.XDG_DATA_HOME = path.join(os.tmpdir(), "data")
-    expect(poolHome()).toBe(path.join(os.tmpdir(), "data", "kilo", "worktree-pool"))
+    expect(poolHome()).toBe(path.join(os.tmpdir(), "data", "kua", "worktree-pool")) // kua_change: dossier « kua » (M1)
     delete process.env.XDG_DATA_HOME
-    expect(poolHome()).toBe(path.join(os.homedir(), ".local", "share", "kilo", "worktree-pool"))
+    expect(poolHome()).toBe(path.join(os.homedir(), ".local", "share", "kua", "worktree-pool")) // kua_change: dossier « kua » (M1)
   })
 
   it("gives every repository a stable, readable directory", async () => {

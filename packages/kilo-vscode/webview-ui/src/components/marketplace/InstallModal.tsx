@@ -52,7 +52,7 @@ export const InstallModal = (props: Props) => {
   const [pending, setPending] = createSignal<{ scope: "project" | "global" } | null>(null)
 
   const destination = (target = scope().value) => {
-    const base = target === "project" ? ".kilo" : "~/.config/kilo"
+    const base = target === "project" ? ".kilo" : "~/.config/kua" // kua_change: réglages globaux sous « kua » (M1)
     if (props.item.type === "mcp") return `${base}/kilo.json`
     if (props.item.type === "agent") return `${base}/agents/${props.item.id}.md`
     if (props.item.type === "plugin") return `${base}/`

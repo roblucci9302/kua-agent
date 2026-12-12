@@ -30,15 +30,16 @@ if (!existsSync(cliDistDir)) {
   throw new Error(`CLI dist directory not found: ${cliDistDir}`)
 }
 
+// kua_change: l'exécutable s'appelle « kua » (M1)
 const targets = [
-  { target: "linux-x64", cliDir: "@kilocode/cli-linux-x64", binary: "kilo" },
-  { target: "linux-arm64", cliDir: "@kilocode/cli-linux-arm64", binary: "kilo" },
-  { target: "alpine-x64", cliDir: "@kilocode/cli-linux-x64-musl", binary: "kilo" },
-  { target: "alpine-arm64", cliDir: "@kilocode/cli-linux-arm64-musl", binary: "kilo" },
-  { target: "darwin-x64", cliDir: "@kilocode/cli-darwin-x64", binary: "kilo" },
-  { target: "darwin-arm64", cliDir: "@kilocode/cli-darwin-arm64", binary: "kilo" },
-  { target: "win32-x64", cliDir: "@kilocode/cli-windows-x64", binary: "kilo.exe" },
-  { target: "win32-arm64", cliDir: "@kilocode/cli-windows-arm64", binary: "kilo.exe" },
+  { target: "linux-x64", cliDir: "@kilocode/cli-linux-x64", binary: "kua" },
+  { target: "linux-arm64", cliDir: "@kilocode/cli-linux-arm64", binary: "kua" },
+  { target: "alpine-x64", cliDir: "@kilocode/cli-linux-x64-musl", binary: "kua" },
+  { target: "alpine-arm64", cliDir: "@kilocode/cli-linux-arm64-musl", binary: "kua" },
+  { target: "darwin-x64", cliDir: "@kilocode/cli-darwin-x64", binary: "kua" },
+  { target: "darwin-arm64", cliDir: "@kilocode/cli-darwin-arm64", binary: "kua" },
+  { target: "win32-x64", cliDir: "@kilocode/cli-windows-x64", binary: "kua.exe" },
+  { target: "win32-arm64", cliDir: "@kilocode/cli-windows-arm64", binary: "kua.exe" },
 ]
 
 const binDir = join(import.meta.dir, "..", "bin")
@@ -85,7 +86,7 @@ for (const config of targets) {
   await copySandboxResources(sourceBinary, targetBinary)
   await copyKiloSandboxWorker(sourceBinary, targetBinary)
 
-  if (config.binary !== "kilo.exe") {
+  if (config.binary !== "kua.exe") { // kua_change: l'exécutable s'appelle « kua » (M1)
     chmodSync(targetBinary, 0o755)
   }
 

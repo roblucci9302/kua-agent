@@ -32,9 +32,9 @@ const readRuntimeFlags = () =>
 
 export function getChannelPath(flags: Pick<DatabaseFlags, "disableChannelDb"> = readRuntimeFlags()) {
   if (["latest", "beta", "prod"].includes(InstallationChannel) || flags.disableChannelDb)
-    return path.join(Global.Path.data, "kilo.db") // kilocode_change
+    return path.join(Global.Path.data, "kua.db") // kilocode_change // kua_change: base « kua » (M1)
   const safe = InstallationChannel.replace(/[^a-zA-Z0-9._-]/g, "-")
-  const next = path.join(Global.Path.data, `kilo-${safe}.db`) // kilocode_change
+  const next = path.join(Global.Path.data, `kua-${safe}.db`) // kilocode_change // kua_change: base « kua » (M1)
   const prev = path.join(Global.Path.data, `opencode-${safe}.db`) // kilocode_change
   if (!existsSync(next) && existsSync(prev)) return prev // kilocode_change
   return next // kilocode_change

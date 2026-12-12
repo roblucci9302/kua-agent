@@ -10,25 +10,29 @@ RUN apk add libgcc libstdc++ ripgrep
 
 FROM base AS build-amd64
 # kilocode_change start
-COPY dist/@kilocode/cli-linux-x64-baseline-musl/bin/kilo dist/@kilocode/cli-linux-x64-baseline-musl/bin/bwrap /usr/local/bin/
+# kua_change: l'exécutable s'appelle « kua » (M1)
+COPY dist/@kilocode/cli-linux-x64-baseline-musl/bin/kua dist/@kilocode/cli-linux-x64-baseline-musl/bin/bwrap /usr/local/bin/
 COPY dist/@kilocode/cli-linux-x64-baseline-musl/bin/licenses /usr/local/share/licenses/kilo
 # kilocode_change end
 
 FROM base AS build-arm64
 # kilocode_change start
-COPY dist/@kilocode/cli-linux-arm64-musl/bin/kilo dist/@kilocode/cli-linux-arm64-musl/bin/bwrap /usr/local/bin/
+# kua_change: l'exécutable s'appelle « kua » (M1)
+COPY dist/@kilocode/cli-linux-arm64-musl/bin/kua dist/@kilocode/cli-linux-arm64-musl/bin/bwrap /usr/local/bin/
 COPY dist/@kilocode/cli-linux-arm64-musl/bin/licenses /usr/local/share/licenses/kilo
 # kilocode_change end
 
 ARG TARGETARCH
 # kilocode_change start
 FROM build-${TARGETARCH} AS openshell
-RUN kilo --version
-ENTRYPOINT ["kilo"]
-COPY script/kilocode/openshell/kilo.json /etc/kilo/kilo.json
+# kua_change: exécutable « kua », réglages gérés sous /etc/kua (M1)
+RUN kua --version
+ENTRYPOINT ["kua"]
+COPY script/kilocode/openshell/kilo.json /etc/kua/kilo.json
 ENV KILO_DISABLE_MODELS_FETCH=1 KILO_DISABLE_SESSION_INGEST=1 KILO_DISABLE_PRESENCE=1
 # kilocode_change end
 
 FROM build-${TARGETARCH}
-RUN kilo --version
-ENTRYPOINT ["kilo"]
+# kua_change: l'exécutable s'appelle « kua » (M1)
+RUN kua --version
+ENTRYPOINT ["kua"]

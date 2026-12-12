@@ -130,7 +130,7 @@ posix("canonicalizes a symlinked policy state root", async () => {
     })
     expect(result.exitCode, result.stderr.toString()).toBe(0)
     expect(result.stdout.toString().trim().split("\n").at(-1)).toBe(
-      path.join(await fs.realpath(target), "kilo-sandbox-policy"),
+      path.join(await fs.realpath(target), "kua-sandbox-policy"), // kua_change: nom « kua » (M1)
     )
   } finally {
     await fs.rm(root, { recursive: true, force: true })

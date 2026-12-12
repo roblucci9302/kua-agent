@@ -9,6 +9,7 @@ import { t } from "./i18n"
 import { ensureServerCwd, scanServerPort } from "./server-utils"
 import { DELAI_DERNIER_RECOURS_MS, surveillerDemarrage } from "../../kua/demarrage" // kua_change
 import { appliquerCoupures } from "../../kua/coupures" // kua_change
+import { binaireMoteur } from "../../kua/noms" // kua_change
 
 export interface ServerInstance {
   port: number
@@ -259,7 +260,7 @@ export class ServerManager {
 
   private getCliPath(): string {
     // Always use the bundled binary from the extension directory
-    const binName = process.platform === "win32" ? "kilo.exe" : "kilo"
+    const binName = binaireMoteur() // kua_change: l'exécutable s'appelle « kua » (M1)
     const cliPath = path.join(this.context.extensionPath, "bin", binName)
     console.log("[Kilo New] ServerManager: 📦 Using CLI path:", cliPath)
     return cliPath

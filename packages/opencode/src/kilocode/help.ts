@@ -4,6 +4,8 @@ import * as Log from "@opencode-ai/core/util/log"
 
 type Cmd = CommandModule<any, any>
 
+const COMMANDE = "kua" // kua_change: la commande s'appelle « kua » (M1)
+
 const ANSI_REGEX = /\x1b\[[0-9;]*m/g
 
 function strip(text: string): string {
@@ -19,7 +21,7 @@ function extractCommandName(cmd: Cmd): string | undefined {
 
 async function getHelpText(name: string, cmd: Cmd): Promise<string> {
   const inst = yargs([])
-    .scriptName(name ? `kilo ${name}` : "kilo")
+    .scriptName(name ? `${COMMANDE} ${name}` : COMMANDE) // kua_change
     .wrap(null)
   if (cmd.builder) {
     if (typeof cmd.builder === "function") {
@@ -43,7 +45,7 @@ async function getSubcommands(
   if (!builder || typeof builder !== "function") return []
   if (depth > 4) return [] // guard against infinite recursion
 
-  const inst = yargs([]).scriptName(`kilo ${name}`).wrap(null)
+  const inst = yargs([]).scriptName(`${COMMANDE} ${name}`).wrap(null) // kua_change
   builder(inst)
 
   const result: Array<{ name: string; hidden: boolean; help: string }> = []
@@ -60,7 +62,7 @@ async function getSubcommands(
       if (sub === "$0") continue
 
       const full = `${name} ${sub}`
-      const subInst = yargs([]).scriptName(`kilo ${full}`).wrap(null)
+      const subInst = yargs([]).scriptName(`${COMMANDE} ${full}`).wrap(null) // kua_change
 
       if (handler.builder && typeof handler.builder === "function") {
         handler.builder(subInst)
@@ -105,7 +107,7 @@ function formatMarkdown(
   const parts: string[] = []
 
   for (const section of sections) {
-    parts.push(`## ${section.name ? `kilo ${section.name}` : "kilo"}`)
+    parts.push(`## ${section.name ? `${COMMANDE} ${section.name}` : COMMANDE}`) // kua_change
     parts.push("")
     if (section.hidden) {
       parts.push("> **Internal command** — not intended for direct use.")
@@ -117,7 +119,7 @@ function formatMarkdown(
     parts.push("")
 
     for (const sub of section.subs) {
-      parts.push(`### kilo ${sub.name}`)
+      parts.push(`### ${COMMANDE} ${sub.name}`) // kua_change
       parts.push("")
       if (sub.hidden) {
         parts.push("> **Internal command** — not intended for direct use.")
@@ -146,7 +148,7 @@ function formatText(
 
   for (const section of sections) {
     parts.push(rule)
-    const display = section.name ? `kilo ${section.name}` : "kilo"
+    const display = section.name ? `${COMMANDE} ${section.name}` : COMMANDE // kua_change
     const label = section.hidden ? `${display} [internal]` : display
     parts.push(label)
     parts.push(rule)
@@ -155,7 +157,7 @@ function formatText(
     parts.push("")
 
     for (const sub of section.subs) {
-      const sublabel = sub.hidden ? `--- kilo ${sub.name} [internal] ---` : `--- kilo ${sub.name} ---`
+      const sublabel = sub.hidden ? `--- ${COMMANDE} ${sub.name} [internal] ---` : `--- ${COMMANDE} ${sub.name} ---` // kua_change
       parts.push(sublabel)
       parts.push("")
       parts.push(sub.help)
@@ -219,7 +221,7 @@ export async function generateCommandTable(options?: { commands?: Cmd[] }) {
     if (!raw) continue
     if (!cmd.describe) continue
 
-    const display = raw.startsWith("$0") ? "kilo" + raw.slice(2) : "kilo " + raw
+    const display = raw.startsWith("$0") ? COMMANDE + raw.slice(2) : COMMANDE + " " + raw // kua_change
 
     rows.push({
       display: display.trim(),

@@ -177,7 +177,7 @@ export function args(file: string, command: string, cwd: string) {
         cd -- "$1"
         eval ${JSON.stringify(command)}
       `,
-      "kilo", // kilocode_change
+      "kua", // kilocode_change // kua_change: $0 des commandes de l'agent (M1)
       cwd,
     ]
   }
@@ -191,7 +191,7 @@ export function args(file: string, command: string, cwd: string) {
         cd -- "$1"
         eval ${JSON.stringify(command)}
       `,
-      "kilo", // kilocode_change
+      "kua", // kilocode_change // kua_change: $0 des commandes de l'agent (M1)
       cwd,
     ]
   }

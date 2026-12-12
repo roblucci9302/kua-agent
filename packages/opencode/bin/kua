@@ -109,7 +109,7 @@ if (!arch) {
   arch = os.arch()
 }
 const base = "@kilocode/cli-" + platform + "-" + arch
-const binary = platform === "windows" ? "kilo.exe" : "kilo"
+const binary = platform === "windows" ? "kua.exe" : "kua" // kua_change: l'exécutable s'appelle « kua » (M1)
 
 function supportsAvx2() {
   if (arch !== "x64") return false

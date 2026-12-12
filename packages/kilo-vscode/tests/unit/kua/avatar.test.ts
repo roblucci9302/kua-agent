@@ -60,7 +60,7 @@ describe("kua/avatar : aucun téléchargement", () => {
   })
 
   it("avatar en cache périmé (plus de 7 jours) : servi depuis le disque, pas rafraîchi", async () => {
-    const dossier = path.join(process.env.XDG_CACHE_HOME as string, "kilo", "project-avatars") // as : posé par beforeEach
+    const dossier = path.join(process.env.XDG_CACHE_HOME as string, "kua", "project-avatars") // as : posé par beforeEach ; dossier « kua » (M1)
     fs.mkdirSync(dossier, { recursive: true })
     const fichier = path.join(dossier, "kua-essai-perime.png")
     fs.writeFileSync(fichier, "png")

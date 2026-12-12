@@ -6,7 +6,7 @@ import type { Snapshot } from "@/snapshot"
 
 export namespace KiloSnapshotPrepare {
   /** Marks a repository whose seed finished before any snapshot was tracked. */
-  export const MARKER = "kilo-prepared"
+  export const MARKER = "kua-prepared" // kua_change: nom « kua » (M1)
 
   // Snapshot repositories hash worktree bytes as-is and never run a filesystem monitor.
   // The index and untracked-cache settings keep per-step scans cheap in large worktrees.

@@ -114,7 +114,7 @@ function ajouterEnFin(valeur: string | undefined, dossier: string): string {
 
 /**
  * Environnement du moteur avec les coupures de Kua. `env` n'est pas modifié.
- * @param dossierBinaire dossier de `bin/kilo` dans l'extension, où `rg` est embarqué
+ * @param dossierBinaire dossier de `bin/kua` dans l'extension, où `rg` est embarqué
  */
 export function appliquerCoupures(dossierBinaire: string, env: Readonly<Env>): Env {
   const nom = nomPath(env)

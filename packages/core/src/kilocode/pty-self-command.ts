@@ -12,7 +12,7 @@ type Command = {
   cwd?: string
 }
 
-const names = new Set(["kilo", "kilocode"])
+const names = new Set(["kilo", "kilocode", "kua"]) // kua_change: l'exécutable s'appelle « kua » (M1)
 const self = command()
 
 function clean(input: string[]) {
