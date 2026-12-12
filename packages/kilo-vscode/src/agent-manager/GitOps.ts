@@ -418,7 +418,7 @@ export class GitOps {
    * merge-base with `baseBranch`. Optionally scoped to `selectedFiles`.
    */
   async buildWorktreePatch(sourcePath: string, baseBranch: string, selectedFiles?: string[]): Promise<string> {
-    const tmp = await fs.mkdtemp(nodePath.join(os.tmpdir(), "kilo-apply-"))
+    const tmp = await fs.mkdtemp(nodePath.join(os.tmpdir(), "kua-apply-")) // kua_change: dossier temporaire sous « kua » (M1)
     const index = nodePath.join(tmp, "index")
     const env = { ...process.env, GIT_INDEX_FILE: index }
     const files = (selectedFiles ?? [])

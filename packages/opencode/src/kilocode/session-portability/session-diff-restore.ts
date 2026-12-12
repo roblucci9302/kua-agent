@@ -52,7 +52,7 @@ function safe(root: string, file: string) {
 
 function apply(dir: string, diff: Diff) {
   if (!diff.patch) return false
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kilo-session-diff-"))
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kua-session-diff-")) // kua_change: dossier temporaire sous « kua » (M1)
   const file = path.join(tmp, "change.patch")
   try {
     const text = diff.patch.endsWith("\n") ? diff.patch : diff.patch + "\n"

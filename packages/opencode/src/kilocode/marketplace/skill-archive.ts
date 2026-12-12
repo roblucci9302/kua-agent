@@ -34,7 +34,7 @@ export async function findEscapedPaths(dir: string): Promise<string[]> {
 }
 
 export async function stageSkill(item: { id: string; content: string }, dir: string, strict = false) {
-  const cache = await mkdtemp(path.join(os.tmpdir(), "kilo-skill-"))
+  const cache = await mkdtemp(path.join(os.tmpdir(), "kua-skill-")) // kua_change: dossier temporaire sous « kua » (M1)
   const archive = "skill.tar.gz"
   const file = path.join(cache, archive)
   // Do not inherit tar options that can change listing or extraction behavior.

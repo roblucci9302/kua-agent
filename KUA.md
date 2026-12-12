@@ -378,6 +378,14 @@ Marqués `kua_change` :
   `kilo-vscode/tests/unit/document-reader.test.ts`, `worktree-pool-home.test.ts`,
   `project-avatar.test.ts`. Nos essais : `opencode/test/kua/noms.test.ts`,
   `kilo-vscode/tests/unit/kua/noms.test.ts`.
+- Dossiers et fichiers temporaires sous `$TMPDIR` : aucun ne commence par `kilo`. Préfixes `kua-…`
+  (`kua_change` sur chaque ligne) : moteur `kilocode/marketplace/skill-archive.ts` (`kua-skill-`),
+  `kilocode/session-portability/session-diff-restore.ts` (`kua-session-diff-`),
+  `kilocode/auto-routing/eval.ts` (`kua-auto-eval-`, `kua-auto-eval-env-`),
+  `kilocode/cli/cmd/pty-smoke.ts` (`kua-pty-render-`) ; extension `agent-manager/GitOps.ts`
+  (`kua-apply-`), `agent-manager/pr/PRActions.ts` (`kua-gh-`), `speech-to-text/capture.ts`
+  (`kua-stt-…`), `services/browser-automation/settings.ts` (`kua-playwright-mcp`). Le nom du serveur
+  MCP « kilo-playwright » n'est pas un dossier : gardé.
 - Gardés exprès : le fichier `kilo.jsonc`, le dossier de projet `.kilo/` et `~/.kilo`,
   `~/.kilocode` (décision n° 8, sources d'import comme `claude-migration.ts`) ; les variables
   `KILO_*` ; les noms internes invisibles (identifiant de fournisseur `kilo`, `refs/kilo/…` dans le

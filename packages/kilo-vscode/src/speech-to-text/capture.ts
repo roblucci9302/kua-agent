@@ -69,7 +69,7 @@ export async function startSpeechCapture(input: Input): Promise<boolean> {
 
   starting = input.requestId
   try {
-    const file = path.join(os.tmpdir(), `kilo-stt-${process.pid}-${Date.now()}.m4a`)
+    const file = path.join(os.tmpdir(), `kua-stt-${process.pid}-${Date.now()}.m4a`) // kua_change: dossier temporaire sous « kua » (M1)
     if (useMacCapture(process.platform, process.env)) {
       const result = await startMac(file, input).catch((err: unknown) => {
         console.warn("[Kilo New] Native macOS speech capture failed, falling back to FFmpeg", err)

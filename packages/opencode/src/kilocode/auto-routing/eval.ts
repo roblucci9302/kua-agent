@@ -176,7 +176,7 @@ async function docker(...args: string[]): Promise<boolean> {
 }
 
 async function buildImage(image: string, version: string): Promise<void> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kilo-auto-eval-"))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kua-auto-eval-")) // kua_change: dossier temporaire sous « kua » (M1)
   try {
     await fs.writeFile(path.join(dir, "Dockerfile"), evalDockerfile(version))
     await fs.writeFile(path.join(dir, EVAL_ENTRYPOINT_FILE), EVAL_ENTRYPOINT)
@@ -285,7 +285,7 @@ function label(entry: CustomRouterEntryRef): string {
 }
 
 async function writeEnvFile(values: Record<string, string>): Promise<{ dir: string; file: string }> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kilo-auto-eval-env-"))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kua-auto-eval-env-")) // kua_change: dossier temporaire sous « kua » (M1)
   const file = path.join(dir, "eval.env")
   const body = Object.entries(values)
     .map(([key, value]) => `${key}=${value}`)
