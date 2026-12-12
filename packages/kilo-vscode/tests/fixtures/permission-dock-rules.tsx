@@ -204,8 +204,9 @@ for (const item of cases) {
   assert(dock)
   // Happy DOM has no layout; make the mounted dock visible to its shortcut listener.
   Object.defineProperty(dock, "getClientRects", { value: () => [{ width: 800, height: 400 }] })
-  const enter = () =>
-    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+  // kua_change: Entrée tapée hors de la carte n'autorise plus (la carte vit dans le fil, peut-être hors de vue) ;
+  // les cas répondent par le bouton « Allow once ».
+  const enter = () => click('[data-slot="permission-actions"] button')
   const click = (selector: string) => {
     const button = root.querySelector<HTMLButtonElement>(selector)
     assert(button, `Missing button: ${selector}`)
@@ -367,7 +368,7 @@ for (const item of cases) {
       "settings.autoApprove.level.allow \u2014 ui.permission.rule.fromConfig",
     )
     // Answering a row the config now supplies sends no removal request.
-    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    root.querySelector<HTMLButtonElement>('[data-slot="permission-actions"] button')?.click() // kua_change: bouton, plus Entrée
     assert.deepEqual(calls, [{ response: "once", approved: [], denied: [], removed: [], feedback: undefined }])
   } finally {
     dispose()

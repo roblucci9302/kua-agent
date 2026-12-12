@@ -1,7 +1,8 @@
 // kua_change: fichier propre à Kua (N4, « la carte d'accord »). Les textes de la carte dans le dictionnaire de
 // Kua, le bouclier d'auto-approbation masqué dans le composeur, puis la carte réelle rendue par la fixture
 // tests/fixtures/kua/carte-accord.tsx (construite comme celle de composeur.test.ts et jouée dans un processus Bun
-// à part) : « Refuser » et Échap refusent au premier geste, sans raison ; Entrée autorise une fois.
+// à part) : « Refuser » et Échap refusent au premier geste, sans raison ; « Autoriser une fois » ne se donne que
+// par le bouton (clic, ou Entrée quand il a le focus), jamais par une Entrée tapée hors de la carte.
 import { describe, expect, it } from "bun:test"
 import { unlinkSync } from "node:fs"
 import path from "node:path"
@@ -33,7 +34,7 @@ describe("kua refus en un clic", () => {
     expect(montre("approbation")).toBe(false)
   })
 
-  it("carte réelle : Refuser et Échap refusent au premier geste, sans raison ; Entrée autorise une fois", async () => {
+  it("carte réelle : Refuser et Échap refusent au premier geste, sans raison ; seul le bouton autorise une fois", async () => {
     const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
     const aliases: Record<string, string> = {
       "solid-js": path.join(solid, "dist/solid.js"),

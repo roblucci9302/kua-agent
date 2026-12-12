@@ -1,8 +1,10 @@
 // kua_change: fichier propre à Kua (N4, « la carte d'accord »).
 // La carte d'accord réelle (PermissionDock) telle que ChatView la rend chez Kua (règles d'auto-approbation non
 // rendues), sous happy-dom, avec les textes de Kua (texteKua). Règles (décision 23) : « Refuser » et Échap
-// envoient `reject` sans raison au premier geste, sans champ de raison ; Entrée garde « Autoriser une fois » ;
-// une carte qui attend déjà la réponse du moteur n'envoie rien ; Échap dans une fenêtre de dialogue ne refuse pas.
+// envoient `reject` sans raison au premier geste, sans champ de raison ; « Autoriser une fois » ne se donne que
+// par le bouton (clic, ou Entrée quand il a le focus) : la carte vit dans le fil défilant et peut être hors de
+// vue, une Entrée tapée ailleurs n'autorise rien ; une carte qui attend déjà la réponse du moteur n'envoie
+// rien ; Échap dans une fenêtre de dialogue ne refuse pas.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { PermissionRequest } from "../../../webview-ui/src/types/messages"
@@ -127,13 +129,66 @@ const touche = (cle: string, cible: EventTarget = document.body) =>
   }
 }
 
-// Nominal : Entrée garde « Autoriser une fois ».
+// Entrée sur un bouton qui a le focus : le navigateur l'active (clic natif) si keydown n'est pas annulé.
+// happy-dom ne le fait pas toujours ; on rejoue ce clic natif une seule fois, sans le doubler.
+function entreeSurBouton(bouton: HTMLButtonElement) {
+  let clics = 0
+  const compter = () => clics++
+  bouton.addEventListener("click", compter)
+  bouton.focus()
+  const nonAnnule = touche("Enter", bouton)
+  if (nonAnnule && clics === 0) bouton.click()
+  bouton.removeEventListener("click", compter)
+}
+
+// Nominal : un clic sur « Autoriser une fois » autorise une fois.
+{
+  const carte = monter("fr")
+  try {
+    carte.boutons()[0]?.click()
+    assert.deepEqual(carte.appels, [UNE_FOIS], "un clic sur Autoriser une fois doit autoriser une fois")
+  } finally {
+    carte.fin()
+  }
+}
+
+// Nominal : Entrée avec le focus sur « Autoriser une fois » autorise une fois, une seule.
+{
+  const carte = monter("fr")
+  try {
+    const autoriser = carte.boutons()[0]
+    assert(autoriser, "bouton Autoriser une fois absent")
+    entreeSurBouton(autoriser)
+    assert.deepEqual(carte.appels, [UNE_FOIS], "Entrée sur le bouton doit autoriser une fois")
+  } finally {
+    carte.fin()
+  }
+}
+
+// Échec : Entrée envoyée au document, focus hors de la carte (corps de page) : la carte peut être hors de vue
+// dans le fil, rien n'est autorisé.
 {
   const carte = monter("fr")
   try {
     touche("Enter")
-    assert.deepEqual(carte.appels, [UNE_FOIS], "Entrée doit autoriser une fois")
+    assert.deepEqual(carte.appels, [], "Entrée hors de la carte ne doit rien autoriser")
   } finally {
+    carte.fin()
+  }
+}
+
+// Échec : Entrée dans le composeur vide, focus hors de la carte : rien n'est autorisé.
+{
+  const carte = monter("fr")
+  const composeur = document.createElement("textarea")
+  composeur.className = "prompt-input"
+  document.body.append(composeur)
+  try {
+    composeur.focus()
+    touche("Enter", composeur)
+    assert.deepEqual(carte.appels, [], "Entrée dans le composeur vide ne doit rien autoriser")
+  } finally {
+    composeur.remove()
     carte.fin()
   }
 }
