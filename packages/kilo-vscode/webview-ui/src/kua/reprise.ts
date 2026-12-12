@@ -16,3 +16,9 @@ export function repriseApresPanne(error: Message["error"], parts: Part[]) {
   if (error.data?.isRetryable !== true && !serveur) return false
   return parts.some((part) => part.type === "text" && !part.synthetic)
 }
+
+/** Abandon (règle de Kilo, inchangée) ou panne épuisée : le tour fini sur `error` se reprend. Un seul appel dans
+ * continuation(), dont la complexité reste celle de Kilo. */
+export function repriseApresErreur(error: Message["error"], parts: Part[]) {
+  return error?.name === "MessageAbortedError" || repriseApresPanne(error, parts)
+}
