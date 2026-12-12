@@ -184,12 +184,14 @@ export namespace KiloSessionProcessor {
   }): Effect.Effect<"retry" | "blocked" | "aborted"> {
     return Effect.gen(function* () {
       const msg = SessionNetwork.message(input.error)
+      let adresse: Promise<string | undefined> | undefined // kua_change: lue une fois par attente (N6)
 
       const { id, promise } = yield* EffectBridge.fromPromise(() =>
         SessionNetwork.ask({
           sessionID: input.sessionID,
           message: msg,
           abort: input.abort,
+          adresse: () => (adresse ??= providerBaseURL(input.providerID, input.apiUrl)), // kua_change
         }),
       )
 
@@ -355,6 +357,8 @@ export namespace KiloSessionProcessor {
           sessionID: input.sessionID,
           abort: input.abort,
           set: input.set,
+          providerID: input.providerID, // kua_change
+          apiUrl: input.apiUrl, // kua_change
         }),
     }
   }

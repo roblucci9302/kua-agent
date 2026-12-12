@@ -27,7 +27,7 @@ const ACCORD: Record<Langue, Record<string, string>> = {
 }
 
 // Carte d'erreur : le bouton qui relance le tour sur la même demande (N5a), puis le titre et la phrase de chaque cas
-// (N5b, kua/erreur.ts) et le bouton des réglages. Les clés « kua.erreur. » sont propres à Kua : la carte les lit par
+// (N5b, kua/erreur.ts) et le bouton des réglages, puis la carte de la panne A, connexion perdue (N6, kua/carte-connexion.tsx). Les clés « kua.erreur. » sont propres à Kua : la carte les lit par
 // texteKua, jamais par le `t` de Kilo.
 const ERREUR: Record<Langue, Record<string, string>> = {
   fr: {
@@ -39,6 +39,8 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "kua.erreur.autre.titre": "Le modèle a renvoyé une erreur",
     "kua.erreur.autre.phrase": "Kua n'a pas pu finir cette réponse. Reformule ta demande ou choisis un autre modèle.",
     "kua.erreur.reglages": "Ouvrir les réglages",
+    "kua.erreur.connexion.titre": "Kua ne joint pas ses modèles",
+    "kua.erreur.connexion.phrase": "Vérifie ta connexion. Ta demande est gardée.",
   },
   en: {
     "common.retry": "Retry",
@@ -49,6 +51,8 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "kua.erreur.autre.titre": "The model returned an error",
     "kua.erreur.autre.phrase": "Kua couldn't finish this answer. Rephrase your request or pick another model.",
     "kua.erreur.reglages": "Open Settings",
+    "kua.erreur.connexion.titre": "Kua can't reach its models",
+    "kua.erreur.connexion.phrase": "Check your connection. Your request is kept.",
   },
 }
 
@@ -65,7 +69,8 @@ export function texteKua(langue: string, cle: string): string | undefined {
 
 // Clés de Kilo que Kua n'emploie plus : la carte d'accord depuis le refus en un clic (N4) (le bouton Reject de
 // confirmation, l'invite et l'aide du champ de raison) ; la carte d'erreur et la ligne d'activité de Kua (N5b) (le
-// repli « Détails » du texte brut, le bouton rouge d'annulation d'une nouvelle tentative). Elles restent dans les dictionnaires de Kilo (suivre
+// repli « Détails » du texte brut, le bouton rouge d'annulation d'une nouvelle tentative) ; la ligne d'activité hors ligne,
+// dite par la carte de la panne A (N6). Elles restent dans les dictionnaires de Kilo (suivre
 // l'amont : aucun des vingt fichiers de langue n'est réécrit) ; les nommer ici dit à l'essai des clés sans usage de
 // Kilo (tests/unit/i18n-unused-keys.test.ts) qu'elles sont gardées exprès.
 export const CLES_KILO_GARDEES = [
@@ -74,4 +79,5 @@ export const CLES_KILO_GARDEES = [
   "ui.permission.feedbackHint",
   "error.details.show",
   "ui.sessionTurn.cancel",
+  "session.status.offline",
 ] as const

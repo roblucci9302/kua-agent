@@ -1062,6 +1062,8 @@ const layer = Layer.effect(
                     abort: ac.signal,
                     set: status.set,
                     used: retries.provider,
+                    providerID: input.model.providerID, // kua_change: la sonde du retour vise le fournisseur (N6)
+                    apiUrl: input.model.api.url, // kua_change
                   }),
                   set: (info) => {
                     if (info.attempt > 0) retries.provider += 1

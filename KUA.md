@@ -195,6 +195,21 @@ Ajouté :
   et `ui.sessionTurn.cancel`. Essais : `tests/unit/kua/carte-erreur.test.ts` (`kua carte erreur`) et sa
   fixture `tests/fixtures/kua/carte-erreur.tsx` (vraie carte, vrai `SessionProvider` et vraie ligne
   d'activité sous happy-dom, en français et en anglais).
+- Connexion perdue (N6, voie stricte) : `packages/opencode/src/kua/sonde-fournisseur.ts` : pendant l'attente
+  du retour de la connexion (`SessionNetwork.ask`), la sonde de `watch` (toutes les 3 s) est, dans Kua
+  (`KUA_SONDE_LOCALE=1`), une connexion TCP vers l'hôte du point d'accès du fournisseur de la session (le `dial`
+  de `network.ts` : ni fetch, ni TLS, ni HTTP), sans repli sur la machine ; sans adresse connue, repli sur la
+  sonde d'aujourd'hui (`sonde-reseau.ts`). Aucun autre hôte n'est joint. Plus de relance vouée à l'échec toutes
+  les 3 s quand une interface est active mais le modèle injoignable. `packages/kilo-vscode/webview-ui/src/kua/carte-connexion.tsx` :
+  la carte de la panne A (`data-kua="carte-erreur"`, `data-cas="connexion"`, forme de `kua-carte-erreur.css`),
+  rendue dans le fil tant que la session courante est « offline » : « Kua ne joint pas ses modèles » / « Vérifie
+  ta connexion. Ta demande est gardée. » (« Kua can't reach its models » / « Check your connection. Your request
+  is kept. »), Réessayer (message `kuaReessayerConnexion`). `packages/kilo-vscode/src/kua/connexion.ts` :
+  `reessayerConnexion` lit les attentes du moteur (`network.list`) et répond à celles de la session
+  (`network.reply`) ; la reprise seule reste celle de `kilo-provider/network.ts` (réponse à `restored`).
+  `CLES_KILO_GARDEES` nomme aussi `session.status.offline`. Essais : `packages/opencode/test/kua/connexion.test.ts`
+  (`kua connexion moteur`, `kua connexion isolement`) et `packages/kilo-vscode/tests/unit/kua/connexion.test.ts`
+  (`kua connexion panneau`) avec sa fixture `tests/fixtures/kua/connexion.tsx`.
 - `packages/kilo-ui/src/kua/en-cours.tsx` : le signe « en cours » de Kua (design-system § 4.12),
   SVG 12 × 12 marqué `data-kua="en-cours"`, mêmes propriétés que le `Spinner` de l'amont.
 - `packages/kilo-vscode/THIRD_PARTY_LICENSES/geist.txt` : la licence OFL des polices Geist
@@ -260,7 +275,18 @@ Modifié :
   `webview-ui/src/components/shared/WorkingIndicator.tsx` : pendant une nouvelle tentative, le libellé est
   `session.status.retry` (« Nouvelle tentative… », « Retrying… »), jamais le texte brut du fournisseur ; le
   compte à rebours et le bouton rouge d'annulation sont retirés (le composeur garde « Arrêter »), et
-  `useVSCode` avec eux (`kua_change`). La ligne « hors ligne » ne change pas.
+  `useVSCode` avec eux (`kua_change`).
+
+- Connexion perdue (N6, voie stricte) : `packages/opencode/src/session/network.ts` : `ask` et `watch` prennent
+  `adresse` (le point d'accès du fournisseur, lu à la demande), et `watch` sonde par
+  `KuaSondeFournisseur.sonder` au lieu de `probe()` (`kua_change`). `packages/opencode/src/kilocode/session/processor.ts` :
+  `handleOffline` et `retryOpts` prennent `providerID` et `apiUrl` et passent à `ask` l'adresse résolue comme
+  pour `offlineGuard` (`providerBaseURL`, une fois par attente) ; `packages/opencode/src/session/processor.ts`
+  les donne à `retryOpts` (`kua_change`). `webview-ui/src/components/shared/WorkingIndicator.tsx` : hors ligne,
+  la ligne d'activité n'a plus de texte (ni le message brut du moteur ni `session.status.offline`), le signe
+  « en cours » seul ; `MessageList.tsx` rend `CarteConnexionKua` à la suite du fil, après la carte d'accord ;
+  `webview-ui/src/types/messages/webview-messages.ts` : le message `kuaReessayerConnexion` ;
+  `src/KiloProvider.ts` : son traitement, qui appelle `reessayerConnexion` (`kua_change`).
 
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de
@@ -301,7 +327,7 @@ Modifié :
   journalisé comme un échec d'installation de Kilo).
 
 - `packages/opencode/src/session/network.ts` : l'import de `sonde-reseau` ; en tête de `probe()`,
-  la réponse locale quand `KUA_SONDE_LOCALE=1`.
+  la réponse locale quand `KUA_SONDE_LOCALE=1` (et, depuis N6, la sonde du fournisseur dans `watch`, ci-dessus).
 
 - `packages/kilo-vscode/src/services/cli-backend/server-manager.ts` : l'import de nos deux
   modules, la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout`

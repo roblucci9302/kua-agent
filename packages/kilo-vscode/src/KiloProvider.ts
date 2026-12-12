@@ -88,6 +88,7 @@ import {
 import { childID } from "./kilo-provider/task-session"
 import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
+import { reessayerConnexion } from "./kua/connexion" // kua_change: Réessayer de la carte de la panne A (N6)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
   buildAutocompleteSettingsMessage,
@@ -1526,6 +1527,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             console.error("[Kilo New] KiloProvider: ❌ Retry connection failed:", e),
           )
           break
+        // kua_change: start — Réessayer de la carte de la panne A : réponse immédiate aux attentes réseau (N6)
+        case "kuaReessayerConnexion":
+          reessayerConnexion(this.client, message.sessionID, this.getWorkspaceDirectory(message.sessionID)).catch((e) =>
+            console.error("[Kua] connexion : Réessayer a échoué :", e),
+          )
+          break
+        // kua_change: end
         case "reload":
           this.handleReload().catch((e) => console.error("[Kilo New] KiloProvider: Reload failed:", e))
           break

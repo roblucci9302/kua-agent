@@ -57,7 +57,7 @@ export const WorkingIndicator: Component<WorkingIndicatorProps> = (props) => {
   const statusText = createMemo(() => {
     const info = session.statusInfo()
     if (info.type === "retry") return language.t("session.status.retry") // kua_change: « Nouvelle tentative… », jamais le texte brut du fournisseur (N5b)
-    if (info.type === "offline") return info.message || language.t("session.status.offline")
+    if (info.type === "offline") return "" // kua_change: la carte de la panne A le dit dans le fil ; ici, le signe « en cours » seul (N6)
     return session.statusText() ?? language.t("ui.sessionTurn.status.thinking")
   })
 

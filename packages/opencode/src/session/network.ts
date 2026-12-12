@@ -18,6 +18,7 @@ import { zod } from "@opencode-ai/core/effect-zod"
 import { withStatics } from "@opencode-ai/core/schema"
 import z from "zod"
 import { KuaSondeReseau } from "@/kua/sonde-reseau" // kua_change
+import { KuaSondeFournisseur } from "@/kua/sonde-fournisseur" // kua_change
 
 export namespace SessionNetwork {
   const log = Log.create({ service: "session.network" })
@@ -307,14 +308,19 @@ export namespace SessionNetwork {
     await reply({ requestID: input.requestID })
   }
 
-  async function watch(input: { requestID: QuestionID; abort: AbortSignal }) {
+  async function watch(input: {
+    requestID: QuestionID
+    abort: AbortSignal
+    adresse?: () => Promise<string | undefined> // kua_change
+  }) {
     while (!input.abort.aborted) {
       await Bun.sleep(POLL_MS)
       if (input.abort.aborted) return
       const s = await state()
       const req = s.pending.get(input.requestID)
       if (!req || req.info.restored) return
-      const ok = await probe().catch(() => false)
+      // kua_change: dans Kua, le point d'accès du fournisseur, sans repli sur la machine (N6)
+      const ok = await KuaSondeFournisseur.sonder({ adresse: input.adresse, joindre: dial, repli: probe }).catch(() => false)
       if (!ok) continue
       await restore({ requestID: input.requestID })
       return
@@ -369,7 +375,7 @@ export namespace SessionNetwork {
       }
       log.warn("waiting for network", { sessionID: input.sessionID, requestID: id, message: input.message })
       void Bus.publish(s.context, Event.Asked, info)
-      void watch({ requestID: id, abort: input.abort }).catch((err) => {
+      void watch({ requestID: id, abort: input.abort, adresse: input.adresse }).catch((err) => { // kua_change
         log.error("restore watch failed", { err, requestID: id })
       })
     })
