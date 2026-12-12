@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "fs/promises"
 import { tmpdir } from "os"
 import { join } from "path"
 
-const script = join(import.meta.dir, "..", "..", "bin", "kua") // kua_change: l'exécutable s'appelle « kua » (M1)
+const script = join(import.meta.dir, "..", "..", "bin", "kilo")
 const helper = join(import.meta.dir, "..", "..", "bin", "kilocode", "windows-avx2.cjs")
 const platform = process.platform === "win32" ? "windows" : process.platform
 const binary = platform === "windows" ? "kua.exe" : "kua" // kua_change: l'exécutable s'appelle « kua » (M1)
@@ -25,7 +25,7 @@ describe("bin/kilo tree-sitter resources", () => {
     await writeFile(bin, "binary")
     await Bun.write(helperTarget, Bun.file(helper))
 
-    return { bin, log, wasm, wrapper: join(dir, "kua") } // kua_change: l'exécutable s'appelle « kua » (M1)
+    return { bin, log, wasm, wrapper: join(dir, "kilo") }
   }
 
   async function run(root: string, bin: string | undefined, log: string, wrapper?: string, failCached?: boolean) {

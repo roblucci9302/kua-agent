@@ -359,9 +359,11 @@ Marqués `kua_change` :
 - `packages/opencode/src/config/managed.ts` : réglages gérés sous `/Library/Application Support/kua`,
   `/etc/kua`, `%ProgramData%\kua`.
 - Commande `kua` : `packages/opencode/src/index.ts` (`scriptName`), `src/kilocode/help.ts`,
-  `bin/kilo` renommé `bin/kua` (clé `bin` du `package.json`, `script/postinstall.mjs`,
-  `script/publish.ts`, `Dockerfile`), exécutable produit `dist/<cible>/bin/kua`
-  (`script/build.ts`).
+  exécutable produit `dist/<cible>/bin/kua` (`script/build.ts`), cherché sous ce nom par le
+  lanceur npm `bin/kilo` et `script/postinstall.mjs`, lancé par le `Dockerfile`. Le lanceur npm
+  garde son nom `bin/kilo` et la clé `bin` du `package.json` : la changer réécrirait `bun.lock`
+  (fichier généré, jamais modifié à la main) ; Kua ne l'utilise pas (l'extension lance
+  `dist/<cible>/bin/kua` copié dans `bin/kua`).
 - `packages/kilo-memory/src/effect/paths.ts` : défaut `…/share/kua` (le moteur le remplace par
   `Global.Path.data`).
 - Extension : `src/kua/noms.ts` (à nous) donne le nom ; lu par `agent-manager/project/avatar.ts`,

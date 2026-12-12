@@ -17,7 +17,8 @@
     "test:ci": "bun run script/test-runner.ts --ci"
   },
   "bin": {
-    "kua": "./bin/kua"
+    "kilo": "./bin/kilo",
+    "kilocode": "./bin/kilo"
   },
   "exports": {
     "./*": "./src/*.ts"

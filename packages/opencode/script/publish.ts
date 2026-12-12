@@ -131,7 +131,8 @@ await Bun.file(`./dist/${pkg.name}/package.json`).write(
       name: pkg.name, // kilocode_change
       bin: {
         // kilocode_change start
-        kua: `./bin/kua`, // kua_change: l'exécutable s'appelle « kua » (M1)
+        kilo: `./bin/kilo`,
+        kilocode: `./bin/kilo`,
         // kilocode_change end
       },
       scripts: {
