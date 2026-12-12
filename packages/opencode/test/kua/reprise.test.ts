@@ -135,9 +135,8 @@ function config(url: string) {
 describe("kua reprise moteur", () => {
   for (const ligne of TABLE) {
     test(`target() : ${ligne.cas} → ${ligne.reprise ? "reprise" : "refus"}`, () => {
-      expect(KiloSessionContinuation.target(tour(ligne.erreur, ligne.ecrite))).toBe(
-        ligne.reprise ? "msg_assistant" : undefined,
-      )
+      const cible: string | undefined = KiloSessionContinuation.target(tour(ligne.erreur, ligne.ecrite))
+      expect(cible).toBe(ligne.reprise ? "msg_assistant" : undefined)
     })
   }
 
