@@ -133,6 +133,7 @@ body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permissi
 }
 
 body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"][data-variant="primary"] {
+  border: 0; /* la règle de Kilo pour le bouton principal pose un bord de 1 px, plus précise que la règle commune */
   background: var(--kua-encre);
   color: var(--kua-sur-encre);
 }
