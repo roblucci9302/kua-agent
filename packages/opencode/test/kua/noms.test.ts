@@ -4,7 +4,7 @@
 // fichier du projet dans le `.git` du dépôt, protection des réglages, nom de la commande. Les anciens
 // noms `kilo` ne sont ni lus ni écrits.
 // Coutures : Global.Path (XDG jetables posés par test/preload.ts), Database.getChannelPath (moteur)
-// et Database.path (cœur), ProjectV2 (vrai dépôt git jetable), ConfigProtection.isAbsolute,
+// et Database.path (cœur, lu dans un processus à part sans KILO_DB), ProjectV2 (vrai dépôt git jetable), ConfigProtection.isAbsolute,
 // Shell.args, et la vraie commande `bun run src/index.ts --help` lancée comme processus.
 import { afterEach, describe, expect, test } from "bun:test"
 import { $ } from "bun"
@@ -42,6 +42,42 @@ async function depot(): Promise<string> {
   return fs.realpath(dossier)
 }
 
+const RESOLVEUR_COEUR = path.resolve(RACINE_MOTEUR, "..", "core", "src", "database", "database.ts")
+
+/** Profil jetable d'un processus lancé : dossier personnel et XDG à lui, sans KILO_DB, sans travail de fond. */
+async function profil() {
+  const racine = await fs.mkdtemp(path.join(os.tmpdir(), "kua-noms-profil-"))
+  jetables.push(racine)
+  const data = path.join(racine, "share")
+  const env: Record<string, string> = {}
+  for (const [cle, valeur] of Object.entries(process.env))
+    if (valeur !== undefined && cle !== "KILO_DB" && cle !== "KILO_DISABLE_CHANNEL_DB") env[cle] = valeur
+  Object.assign(env, {
+    HOME: path.join(racine, "home"),
+    KILO_TEST_HOME: path.join(racine, "home"),
+    XDG_DATA_HOME: data,
+    XDG_CONFIG_HOME: path.join(racine, "config"),
+    XDG_CACHE_HOME: path.join(racine, "cache"),
+    XDG_STATE_HOME: path.join(racine, "state"),
+    KILO_PURE: "1",
+    KILO_DISABLE_AUTOUPDATE: "1",
+    KILO_DISABLE_MODELS_FETCH: "1",
+    KILO_DISABLE_PROJECT_CONFIG: "1",
+  })
+  return { data, env }
+}
+
+/** Lance `bun <args>` depuis le paquet du moteur ; rend la sortie (standard et erreurs) et le code. */
+async function lancer(args: string[], env: Record<string, string>) {
+  const proc = Bun.spawn([process.execPath, ...args], { cwd: RACINE_MOTEUR, env, stdout: "pipe", stderr: "pipe" })
+  const [sortie, erreurs, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  return { sortie: sortie + erreurs, code }
+}
+
 const projet = <A>(f: (p: ProjectV2.Interface) => Effect.Effect<A>) =>
   Effect.runPromise(ProjectV2.Service.use(f).pipe(Effect.provide(AppNodeBuilder.build(ProjectV2.node))))
 
@@ -63,14 +99,19 @@ describe("kua noms moteur", () => {
     expect(Database.getChannelPath({ disableChannelDb: true })).toBe(path.join(Global.Path.data, "kua.db"))
   })
 
-  test("base du cœur : même nom que celle du moteur, jamais kilo.db", () => {
-    delete process.env.KILO_DISABLE_CHANNEL_DB
-    expect(CoeurDatabase.path()).toBe(path.join(Global.Path.data, `kua-${canal}.db`))
-    process.env.KILO_DISABLE_CHANNEL_DB = "1"
-    expect(CoeurDatabase.path()).toBe(path.join(Global.Path.data, "kua.db"))
-    process.env.KILO_DISABLE_CHANNEL_DB = "true"
-    expect(CoeurDatabase.path()).toBe(path.join(Global.Path.data, "kua.db"))
-  })
+  test("base du cœur : même nom que celle du moteur, jamais kilo.db", async () => {
+    // KILO_DB est figé à « :memory: » par test/preload.ts à l'import : le résolveur du cœur est lu
+    // dans un processus à part, sans KILO_DB, sous des XDG jetables.
+    const xdg = await profil()
+    const script = `const { Database } = await import(${JSON.stringify(RESOLVEUR_COEUR)}); console.log(Database.path())`
+    const canalLocal = await lancer(["--eval", script], xdg.env)
+    expect(canalLocal.code).toBe(0)
+    expect(canalLocal.sortie.trim()).toBe(path.join(xdg.data, "kua", `kua-${canal}.db`))
+    for (const valeur of ["1", "true"]) {
+      const partagee = await lancer(["--eval", script], { ...xdg.env, KILO_DISABLE_CHANNEL_DB: valeur })
+      expect(partagee.sortie.trim()).toBe(path.join(xdg.data, "kua", "kua.db"))
+    }
+  }, 60_000)
 
   test("le fichier du projet dans .git s'appelle kua ; l'ancien fichier kilo n'est ni lu ni écrit", async () => {
     const dossier = await depot()
@@ -111,26 +152,14 @@ describe("kua noms moteur", () => {
   test(
     "--help affiche la commande kua",
     async () => {
-      const proc = Bun.spawn(
-        [
-          process.execPath,
-          "run",
-          "--conditions=browser",
-          "--preload=@opentui/solid/preload",
-          path.join(RACINE_MOTEUR, "src", "index.ts"),
-          "--help",
-        ],
-        { cwd: RACINE_MOTEUR, env: { ...process.env }, stdout: "pipe", stderr: "pipe" },
+      const xdg = await profil()
+      const aide = await lancer(
+        ["--conditions=browser", "--preload=@opentui/solid/preload", path.join(RACINE_MOTEUR, "src", "index.ts"), "--help"],
+        xdg.env,
       )
-      const [sortie, erreurs, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ])
-      const texte = sortie + erreurs
-      expect(code).toBe(0)
-      expect(texte).toMatch(/^\s*kua serve\b/m)
-      expect(texte).not.toMatch(/^\s*kilo\s/m)
+      expect(aide.code).toBe(0)
+      expect(aide.sortie).toMatch(/^\s*kua serve\b/m)
+      expect(aide.sortie).not.toMatch(/^\s*kilo\s/m)
     },
     60_000,
   )
