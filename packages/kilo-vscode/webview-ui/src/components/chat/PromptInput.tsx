@@ -2040,15 +2040,16 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         busy: enhancing(),
         run: handleEnhance,
       })
-    list.push({
-      key: "approve",
-      icon: "shield",
-      label: language.t(autoApprove() ? "prompt.action.autoApprove.disable" : "prompt.action.autoApprove.enable"),
-      description: language.t("prompt.action.autoApprove.sandboxExcluded"),
-      tone: autoApprove() ? "success" : undefined,
-      dot: autoApprove() ? "success" : undefined,
-      run: () => vscode.postMessage({ type: "toggleAutoApprove" }),
-    })
+    if (montre("approbation")) // kua_change: bouclier d'auto-approbation masqué (N4)
+      list.push({
+        key: "approve",
+        icon: "shield",
+        label: language.t(autoApprove() ? "prompt.action.autoApprove.disable" : "prompt.action.autoApprove.enable"),
+        description: language.t("prompt.action.autoApprove.sandboxExcluded"),
+        tone: autoApprove() ? "success" : undefined,
+        dot: autoApprove() ? "success" : undefined,
+        run: () => vscode.postMessage({ type: "toggleAutoApprove" }),
+      })
     return list
   })
   const shown = createMemo(() => fold({ ...metrics(), count: foldable().length }))
@@ -2462,29 +2463,32 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
               </Tooltip>
             </div>
           </Show>
-          <div class="prompt-action" data-folded={folded("approve") ? "" : undefined}>
-            <Tooltip
-              value={`${language.t(
-                autoApprove() ? "prompt.action.autoApprove.enabled" : "prompt.action.autoApprove.disabled",
-              )} ${language.t("prompt.action.autoApprove.sandboxExcluded")}`}
-              placement="top"
-              openDelay={0}
-            >
-              <IconButton
-                icon="shield"
-                variant="ghost"
-                size="small"
-                onClick={() => vscode.postMessage({ type: "toggleAutoApprove" })}
-                aria-label={
-                  autoApprove()
-                    ? language.t("prompt.action.autoApprove.disable")
-                    : language.t("prompt.action.autoApprove.enable")
-                }
-                aria-pressed={autoApprove()}
-                class={`prompt-status-button ${autoApprove() ? "prompt-status-button--active" : ""}`}
-              />
-            </Tooltip>
-          </div>
+          <Show when={montre("approbation")}>
+            {/* kua_change: bouclier d'auto-approbation masqué (N4) */}
+            <div class="prompt-action" data-folded={folded("approve") ? "" : undefined}>
+              <Tooltip
+                value={`${language.t(
+                  autoApprove() ? "prompt.action.autoApprove.enabled" : "prompt.action.autoApprove.disabled",
+                )} ${language.t("prompt.action.autoApprove.sandboxExcluded")}`}
+                placement="top"
+                openDelay={0}
+              >
+                <IconButton
+                  icon="shield"
+                  variant="ghost"
+                  size="small"
+                  onClick={() => vscode.postMessage({ type: "toggleAutoApprove" })}
+                  aria-label={
+                    autoApprove()
+                      ? language.t("prompt.action.autoApprove.disable")
+                      : language.t("prompt.action.autoApprove.enable")
+                  }
+                  aria-pressed={autoApprove()}
+                  class={`prompt-status-button ${autoApprove() ? "prompt-status-button--active" : ""}`}
+                />
+              </Tooltip>
+            </div>
+          </Show>
           <div class="prompt-input-hint-pinned" ref={pinnedRef}>
             <Show when={canUseSpeech()}>
               <SpeechToTextButton speech={speech} disabled={isDisabled()} start={startSpeech} label={language.t} />

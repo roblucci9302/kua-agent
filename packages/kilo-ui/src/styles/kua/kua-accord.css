@@ -1,0 +1,151 @@
+/*
+ * Kua : la carte d'accord (N4 ; maquette Page-Agent-Etats, 4e colonne ; design-system § 4.7 et § 4.12), rendue
+ * dans le fil par ChatView. Les règles commencent par « body » et sont assez précises pour l'emporter sur celles de
+ * Kilo (webview-ui/src/styles/permission-dock.css) et de l'amont (packages/ui : message-part.css,
+ * dock-surface.css, button.css) quel que soit l'ordre des feuilles, sans toucher à ces feuilles. Valeurs sans
+ * jeton, prises à la maquette : 6 px entre le pictogramme et le titre et entre les deux boutons, 9 × 12 dans le
+ * bloc de commande, et la graisse 500 du titre.
+ */
+
+/* Carte : surface posée, sans bord, rayon 16, 14 px autour, 12 px entre ses blocs. */
+body [data-component="dock-prompt"][data-kind="permission"] {
+  box-sizing: border-box;
+  min-height: 0;
+  margin: 0 4px;
+  padding: var(--kua-esp-7);
+  border: 0;
+  border-radius: var(--kua-rayon-carte);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-carte);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+}
+
+/* La coquille et le bac de l'amont ne dessinent rien : la carte est la seule surface. Le bac (règles
+   d'auto-approbation) est vide chez Kua. */
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-body"] {
+  gap: var(--kua-esp-6);
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-footer"]:empty {
+  display: none;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-content"],
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-scroll-content"] {
+  gap: var(--kua-esp-6);
+}
+
+/* Titre : pictogramme « Attend » puis « Attend ton accord ». */
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-row"][data-variant="header"] {
+  display: flex;
+  align-items: center;
+  gap: var(--kua-esp-3);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-icon"] {
+  display: inline-flex;
+  flex: none;
+  color: var(--kua-attend);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-header-title"] {
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+  font-weight: 500;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-hint"] {
+  color: var(--kua-texte-2);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+}
+
+/* Bloc de commande : Geist Mono 12,5 sur le fond, rayon 10, filet ; « $ » atténué devant la commande. */
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command"] {
+  margin: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--kua-rayon-champ);
+  background: var(--kua-fond);
+  box-shadow: var(--kua-ombre-filet);
+  color: var(--kua-encre);
+  font-family: var(--kua-police-code);
+  font-size: var(--kua-texte-code);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command-code"] {
+  display: flex;
+  align-items: baseline;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command-code"]::before {
+  content: "$\00a0";
+  flex: none;
+  color: var(--kua-attenue);
+  white-space: pre;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command-code"] pre {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* La commande en encre, sans la coloration syntaxique (styles en ligne du surligneur : !important). */
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command-code"] code,
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command-code"] code * {
+  color: var(--kua-encre) !important;
+  font-family: var(--kua-police-code);
+  font-size: var(--kua-texte-code);
+}
+
+/* Boutons : empilés, pleine largeur, 32 px, ronds, sans bord. */
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--kua-esp-3);
+  padding: 0;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"] {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 100%;
+  height: var(--kua-h-bouton);
+  padding: 0 var(--kua-esp-6);
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  box-shadow: none;
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"]:focus-visible {
+  outline: 2px solid var(--kua-anneau);
+  outline-offset: 2px;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"][data-variant="primary"] {
+  background: var(--kua-encre);
+  color: var(--kua-sur-encre);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"][data-variant="primary"]:hover:not(:disabled) {
+  background: var(--kua-encre-survol);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"][data-variant="ghost"] {
+  background: transparent;
+  color: var(--kua-texte-2);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] > [data-component="button"][data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--kua-survol);
+}

@@ -143,7 +143,14 @@ Ajouté :
   `--kua-relief` avec le chevron de Kua, modèle en texte discret (`--kua-attenue`, 12,5 px, sans
   chevron), sans séparateur ; envoi et « Arrêter » ronds de 32 px en `--kua-encre`, envoi à vide en
   `--kua-relief` sans opacité réduite. La taille du texte de la rangée (11 px de Kilo) ne change
-  pas : le menu replié de Kilo en tire sa réserve. `index.css` importe les cinq.
+  pas : le menu replié de Kilo en tire sa réserve. `kua-accord.css` donne à la carte d'accord (N4) la forme
+  de la maquette `Page-Agent-Etats` (4e colonne) : carte `--kua-surface`, rayon 16, 14 px autour, 12 px entre
+  ses blocs, `--kua-ombre-carte`, sans bord ; titre 12,5 px graisse 500 en `--kua-encre` après le
+  pictogramme « Attend » (`--kua-attend`), 6 px d'écart ; bloc de commande en Geist Mono 12,5 sur
+  `--kua-fond`, rayon 10, 9 × 12, `--kua-ombre-filet`, « $ » en `--kua-attenue` devant la commande en
+  encre (coloration syntaxique neutralisée) ; deux boutons empilés pleine largeur de 32 px, ronds, 6 px
+  d'écart, « Autoriser une fois » en `--kua-encre` et « Refuser » transparent en `--kua-texte-2`.
+  `index.css` importe les six.
 - `packages/kilo-vscode/webview-ui/src/kua/` : le code de Kua dans la vue de l'agent. `textes.ts`,
   le dictionnaire de Kua, lu avant celui de Kilo par `t` (`context/language.tsx`) : français pour
   « fr », anglais pour toute autre langue ; aujourd'hui l'invite du composeur (« Demande à Kua, @
@@ -151,7 +158,13 @@ Ajouté :
   de raccourci, pour `prompt.placeholder.default` et `.hint`. `modes.ts`, les noms des modes chez
   Kua (`code` → « Agent ») ; un mode absent garde le nom de Kilo. `composeur.ts`, les boutons de
   Kilo masqués dans le composeur (variante de raisonnement, indexation, « améliorer la demande »,
-  décision 23). Leurs essais : `packages/kilo-vscode/tests/unit/kua/composeur.test.ts` et sa
+  décision 23 ; le bouclier d'auto-approbation depuis N4). `textes.ts` porte aussi les textes de la carte
+  d'accord (« Attend ton accord », « Autoriser une fois », « Refuser » ; « Waiting for your approval »,
+  « Allow once », « Deny ») et `CLES_KILO_GARDEES`, les trois clés de Kilo que le refus en un clic n'emploie
+  plus (gardées dans ses dictionnaires, nommées pour son essai des clés sans usage). `attend.tsx`, le
+  pictogramme « Attend » (12 × 12) du titre de la carte. Essais de la carte :
+  `tests/unit/kua/carte-accord.test.ts` (`kua refus en un clic`) et sa fixture
+  `tests/fixtures/kua/carte-accord.tsx` (vraie carte sous happy-dom). Leurs essais : `packages/kilo-vscode/tests/unit/kua/composeur.test.ts` et sa
   fixture `tests/fixtures/kua/composeur.tsx` (vrai composeur et vrai `LanguageProvider` sous
   happy-dom, en français, en anglais et en allemand).
 - `packages/kilo-ui/src/kua/en-cours.tsx` : le signe « en cours » de Kua (design-system § 4.12),
@@ -183,6 +196,23 @@ Modifié :
   n'a pas de place pour une touche ; envoi et « Arrêter » prennent les icônes `kua-envoi` et
   `kua-arreter` (`kua_change`). `packages/kilo-ui/src/components/icon.tsx` : ces deux icônes en
   tête de la table (`kua_change`). Les boutons masqués restent dans le code de Kilo.
+
+- La carte d'accord (N4, voie stricte) : `webview-ui/src/components/chat/PermissionDock.tsx` refuse en un
+  clic (décision 23) : « Deny » et Échap envoient `reject` sans raison au premier geste ; le champ de raison,
+  le bouton « Reject » de confirmation et leur état sont retirés ; Entrée garde « Autoriser une fois » ;
+  propriété `showRules` (règles d'auto-approbation non rendues quand elle vaut `false`) ; pictogramme
+  « Attend » au lieu de l'avertissement (`kua_change`). `webview-ui/src/components/chat/ChatView.tsx` :
+  la carte quitte `.chat-input` et passe à `MessageList` (propriété `permission`) avec `showRules={false}`
+  (décision 17) ; `MessageList.tsx` la rend à la suite du fil, avant les questions, sous la même condition
+  `interactivePrompts` (`kua_change`). `webview-ui/src/components/chat/PromptInput.tsx` : le bouclier et
+  l'entrée « approve » du menu replié passent par `montre("approbation")` (`kua_change`).
+  `webview-ui/src/styles/chat-layout.css` : les règles qui plaçaient la carte au-dessus du composeur et lui
+  réservaient sa hauteur sont retirées ; `webview-ui/src/styles/permission-dock.css` : celles du champ de
+  raison et du bouton « Reject » aussi (`kua_change`). `tests/fixtures/permission-dock-rules.tsx` (essai
+  de Kilo) : les cas qui refusaient en deux temps avec une raison refusent en un clic, sans raison (Échap
+  pour le cas clavier) ; les cas des règles ne changent pas (la carte seule les rend encore, `showRules`
+  vaut vrai par défaut). Les captures de Kilo `tests/permission-dock-dropdown.spec.ts` (Storybook, règles
+  dépliées) ne sont pas touchées.
 
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de

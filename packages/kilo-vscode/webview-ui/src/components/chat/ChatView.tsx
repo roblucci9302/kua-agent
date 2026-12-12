@@ -438,6 +438,20 @@ export const ChatView: Component<ChatViewProps> = (props) => {
                 suggestions={standaloneSuggestions}
                 readonly={props.readonly}
                 interactivePrompts={ownsPrompts()}
+                // kua_change: start — la carte d'accord dans le fil (décision 17), sans règles d'auto-approbation
+                permission={
+                  <Show when={permissionRequest()} keyed>
+                    {(perm) => (
+                      <PermissionDock
+                        request={perm}
+                        responding={session.respondingPermissions().has(perm.id)}
+                        onDecide={decide}
+                        showRules={false}
+                      />
+                    )}
+                  </Show>
+                }
+                // kua_change: end
                 emptyState={props.emptyState}
                 introduction={props.introduction}
                 announce={isSidebar()}
@@ -451,15 +465,7 @@ export const ChatView: Component<ChatViewProps> = (props) => {
               <Show when={server.connectionState() === "error" && server.errorMessage()}>
                 <StartupErrorBanner errorMessage={server.errorMessage()!} errorDetails={server.errorDetails()!} />
               </Show>
-              <Show when={permissionRequest()} keyed>
-                {(perm) => (
-                  <PermissionDock
-                    request={perm}
-                    responding={session.respondingPermissions().has(perm.id)}
-                    onDecide={decide}
-                  />
-                )}
-              </Show>
+              {/* kua_change: la carte d'accord quitte le dock au-dessus du composeur pour le fil (MessageList) */}
               <SessionDock
                 blocked={dockBlocked()}
                 hasActions={() => !props.readonly && (hasActions(hasMessages()) || !!goal())}

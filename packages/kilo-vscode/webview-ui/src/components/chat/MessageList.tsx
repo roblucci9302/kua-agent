@@ -82,6 +82,8 @@ interface MessageListProps {
   readonly?: boolean
   /** Whether inline questions and suggestions are actionable on this surface. */
   interactivePrompts?: boolean
+  /** kua_change: la carte d'accord, rendue à la suite du fil comme les questions (Kua, N4, décision 17). */
+  permission?: JSX.Element
   queuedDisabled?: boolean
   editDisabled?: boolean
   /** Optionally replace the standard welcome content while the conversation is empty. */
@@ -989,6 +991,7 @@ export const MessageList: Component<MessageListProps> = (props) => {
             </For>
             <TurnOutcome />
             <Show when={props.interactivePrompts !== false}>
+              {props.permission /* kua_change: carte d'accord dans le fil */}
               <For each={props.questions?.()}>{(req) => <QuestionDock request={req} />}</For>
               <For each={props.suggestions?.()}>{(req) => <SuggestBar request={req} />}</For>
             </Show>

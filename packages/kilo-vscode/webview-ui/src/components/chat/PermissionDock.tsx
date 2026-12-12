@@ -7,6 +7,9 @@
  * For bash, the hierarchical rules from metadata.rules are shown.
  * For other tools, the always array is shown so users can configure per-tool permissions.
  * The command buttons (Deny / Run) control the current command.
+ *
+ * kua_change: Kua (N4, décision 23) refuse en un clic, sans champ de raison : Deny et Échap envoient le refus au
+ * premier geste. ChatView rend cette carte dans le fil, sans les règles d'auto-approbation (`showRules`).
  */
 
 import { Component, For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
@@ -33,6 +36,7 @@ import { permissionDiffs } from "./permission-diff-utils"
 import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
 import { isEnterKeyCommitNotIme } from "../../utils/ime-enter"
+import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
 
 let rulesExpandedPreference = false
 
@@ -47,6 +51,7 @@ export const PermissionDock: Component<{
     removedAlways: string[],
     feedback?: string,
   ) => void
+  showRules?: boolean // kua_change: false chez Kua (ChatView) : règles d'auto-approbation non rendues
 }> = (props) => {
   const session = useSession()
   const language = useLanguage()
@@ -118,20 +123,11 @@ export const PermissionDock: Component<{
   )
   const [decisions, setDecisions] = createSignal<Record<number, RuleDecision>>({})
   const [expanded, setExpanded] = createSignal(rulesExpandedPreference)
-  // Rejecting is a two-step flow: Deny reveals an optional feedback field, then Reject confirms.
-  const [rejecting, setRejecting] = createSignal(false)
-  const [feedback, setFeedback] = createSignal("")
+  // kua_change: le refus en deux temps (Deny, champ de raison, puis Reject) est retiré : refus en un clic.
 
   let root!: HTMLDivElement
-  let feedbackRef: HTMLTextAreaElement | undefined
 
-  createEffect(() => {
-    void props.request.id
-    setRejecting(false)
-    setFeedback("")
-  })
-
-  const hasRules = () => rules().length > 0 && !skillShell()
+  const hasRules = () => rules().length > 0 && !skillShell() && props.showRules !== false // kua_change
 
   const toggleExpanded = () => {
     const next = !expanded()
@@ -210,28 +206,7 @@ export const PermissionDock: Component<{
   const submit = (response: "once" | "reject") => {
     if (props.responding) return
     const { approved, denied, removed } = collectRules()
-    props.onDecide(
-      props.request.id,
-      response,
-      approved,
-      denied,
-      removed,
-      response === "reject" ? feedback() : undefined,
-    )
-    setRejecting(false)
-    setFeedback("")
-    focusPrompt()
-  }
-
-  const startReject = () => {
-    if (props.responding) return
-    setRejecting(true)
-    requestAnimationFrame(() => feedbackRef?.focus())
-  }
-
-  const cancelReject = () => {
-    setRejecting(false)
-    setFeedback("")
+    props.onDecide(props.request.id, response, approved, denied, removed) // kua_change: refus sans raison
     focusPrompt()
   }
 
@@ -260,15 +235,8 @@ export const PermissionDock: Component<{
     submit(response)
   }
 
-  const escape = (e: KeyboardEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (rejecting()) {
-      cancelReject()
-      return
-    }
-    startReject()
-  }
+  // kua_change: Échap refuse au premier appui, sans raison.
+  const escape = (e: KeyboardEvent) => handle(e, "reject")
 
   const onRoot = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -293,7 +261,8 @@ export const PermissionDock: Component<{
       return
     }
 
-    if (plain(e) && !rejecting()) {
+    if (plain(e)) {
+      // kua_change: plus de champ de raison à protéger
       handle(e, "once")
       return
     }
@@ -314,7 +283,8 @@ export const PermissionDock: Component<{
         header={
           <div data-slot="permission-row" data-variant="header">
             <span data-slot="permission-icon">
-              <Icon name="warning" size="small" />
+              {/* kua_change: pictogramme « Attend » au lieu de l'avertissement */}
+              <IconeAttend />
             </span>
             <div data-slot="permission-header-title">{title()}</div>
           </div>
@@ -499,61 +469,16 @@ export const PermissionDock: Component<{
           </div>
         </div>
 
-        <Show when={rejecting()}>
-          <div data-slot="permission-feedback">
-            <textarea
-              ref={(el) => (feedbackRef = el)}
-              data-slot="permission-feedback-input"
-              value={feedback()}
-              placeholder={language.t("ui.permission.feedbackPlaceholder")}
-              onInput={(e) => setFeedback(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  cancelReject()
-                  return
-                }
-                // Enter confirms; Shift+Enter keeps the newline for multi-line feedback.
-                if (isEnterKeyCommitNotIme(e) && !e.shiftKey) {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  submit("reject")
-                }
-              }}
-            />
-            <div data-slot="permission-feedback-hint">{language.t("ui.permission.feedbackHint")}</div>
-          </div>
-        </Show>
-
+        {/* kua_change: start — refus en un clic : plus de champ de raison ni de bouton Reject de confirmation */}
         <div data-slot="permission-actions">
-          <Show
-            when={rejecting()}
-            fallback={
-              <>
-                <Button variant="primary" size="small" onClick={() => submit("once")} disabled={props.responding}>
-                  {language.t("ui.permission.allowOnce")}
-                </Button>
-                <Button variant="ghost" size="small" onClick={startReject} disabled={props.responding}>
-                  {language.t("ui.permission.deny")}
-                </Button>
-              </>
-            }
-          >
-            <Button
-              variant="primary"
-              size="small"
-              data-slot="permission-reject-confirm"
-              onClick={() => submit("reject")}
-              disabled={props.responding}
-            >
-              {language.t("ui.permission.reject")}
-            </Button>
-            <Button variant="ghost" size="small" onClick={cancelReject} disabled={props.responding}>
-              {language.t("ui.common.cancel")}
-            </Button>
-          </Show>
+          <Button variant="primary" size="small" onClick={() => submit("once")} disabled={props.responding}>
+            {language.t("ui.permission.allowOnce")}
+          </Button>
+          <Button variant="ghost" size="small" onClick={() => submit("reject")} disabled={props.responding}>
+            {language.t("ui.permission.deny")}
+          </Button>
         </div>
+        {/* kua_change: end */}
       </DockPrompt>
     </div>
   )

@@ -1,7 +1,7 @@
 // kua_change: fichier propre à Kua (N3, « le composeur »). La table des noms des modes, puis le composeur réel
 // rendu par la fixture tests/fixtures/kua/composeur.tsx (construite comme celle de premier-envoi.test.ts et
 // jouée dans un processus Bun à part) : invite de Kua en français et en anglais, sans touche, mode « Agent »,
-// variante, indexation et « améliorer la demande » absents.
+// variante, indexation, « améliorer la demande » et bouclier d'auto-approbation (N4) absents.
 import { describe, expect, it } from "bun:test"
 import { unlinkSync } from "node:fs"
 import path from "node:path"
@@ -28,7 +28,7 @@ describe("kua composeur", () => {
     expect(libelleMode("toString")).toBeUndefined()
   })
 
-  it("composeur réel : invite de Kua en français et en anglais, sans touche, mode Agent, trois boutons masqués", async () => {
+  it("composeur réel : invite de Kua en français et en anglais, sans touche, mode Agent, quatre boutons masqués (bouclier compris)", async () => {
     const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
     const aliases: Record<string, string> = {
       "solid-js": path.join(solid, "dist/solid.js"),
