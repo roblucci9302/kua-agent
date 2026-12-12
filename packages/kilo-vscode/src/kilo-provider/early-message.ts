@@ -29,6 +29,7 @@ type Ctx = {
   cancelBackgroundJob: (jobID: string, sessionID: string, requestID: string) => Promise<void>
   promoteBackgroundJob: (jobID: string, sessionID: string) => Promise<void>
   caffeination: () => void
+  kuaReessayerConnexion?: (sessionID: string) => void // kua_change: Réessayer de la carte de la panne A (N6)
 }
 
 async function routeBackgroundMessage(
@@ -79,6 +80,13 @@ export async function routeEarlyMessage(
   message: { type: string; id?: unknown; text?: unknown; state?: unknown },
   ctx: Ctx,
 ): Promise<boolean> {
+  // kua_change: start — Réessayer de la carte de la panne A : réponse immédiate aux attentes réseau (N6)
+  if (message.type === "kuaReessayerConnexion") {
+    const input = message as { sessionID?: unknown }
+    if (typeof input.sessionID === "string") ctx.kuaReessayerConnexion?.(input.sessionID)
+    return true
+  }
+  // kua_change: end
   if (message.type === "resumeSession") {
     const input = message as { sessionID?: unknown; messageID?: unknown; requestID?: unknown }
     if (isResume(input)) {

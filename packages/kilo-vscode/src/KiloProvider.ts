@@ -1335,6 +1335,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           cancelBackgroundJob: (jobID, sessionID, requestID) => this.cancelBackgroundJob(jobID, sessionID, requestID),
           promoteBackgroundJob: (jobID, sessionID) => this.promoteBackgroundJob(jobID, sessionID),
           caffeination: () => void vscode.commands.executeCommand("kilo-code.new.toggleCaffeination"),
+          // kua_change: Réessayer de la carte de la panne A : réponse immédiate aux attentes réseau (N6)
+          kuaReessayerConnexion: (sessionID) =>
+            void reessayerConnexion(this.client, sessionID, this.getWorkspaceDirectory(sessionID)).catch((e) =>
+              console.error("[Kua] connexion : Réessayer a échoué :", e),
+            ),
         })
       ) {
         return
@@ -1527,13 +1532,6 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             console.error("[Kilo New] KiloProvider: ❌ Retry connection failed:", e),
           )
           break
-        // kua_change: start — Réessayer de la carte de la panne A : réponse immédiate aux attentes réseau (N6)
-        case "kuaReessayerConnexion":
-          reessayerConnexion(this.client, message.sessionID, this.getWorkspaceDirectory(message.sessionID)).catch((e) =>
-            console.error("[Kua] connexion : Réessayer a échoué :", e),
-          )
-          break
-        // kua_change: end
         case "reload":
           this.handleReload().catch((e) => console.error("[Kilo New] KiloProvider: Reload failed:", e))
           break
