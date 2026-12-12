@@ -321,7 +321,12 @@ export namespace SessionNetwork {
     }
   }
 
-  export async function ask(input: { sessionID: SessionID; message: string; abort: AbortSignal }) {
+  export async function ask(input: {
+    sessionID: SessionID
+    message: string
+    abort: AbortSignal
+    adresse?: () => Promise<string | undefined> // kua_change: point d'accès du fournisseur, que sonde watch (N6)
+  }) {
     const s = await state()
     const id = QuestionID.ascending()
     const info: Wait = {

@@ -179,6 +179,8 @@ export namespace KiloSessionProcessor {
     sessionID: SessionID
     abort: AbortSignal
     set: (sessionID: SessionID, status: SessionStatus.Info) => Effect.Effect<void>
+    providerID?: ProviderV2.ID // kua_change: fournisseur de la session, que sonde l'attente (N6)
+    apiUrl?: string // kua_change
   }): Effect.Effect<"retry" | "blocked" | "aborted"> {
     return Effect.gen(function* () {
       const msg = SessionNetwork.message(input.error)
@@ -341,6 +343,8 @@ export namespace KiloSessionProcessor {
     abort: AbortSignal
     set: (sessionID: SessionID, status: SessionStatus.Info) => Effect.Effect<void>
     used?: number
+    providerID?: ProviderV2.ID // kua_change: fournisseur de la session, que sonde l'attente (N6)
+    apiUrl?: string // kua_change
   }) {
     const limit = Flag.KILO_SESSION_RETRY_LIMIT
     return {

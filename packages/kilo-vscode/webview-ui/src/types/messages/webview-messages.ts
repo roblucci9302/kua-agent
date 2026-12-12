@@ -1399,6 +1399,12 @@ export interface RetryConnectionRequest {
   type: "retryConnection"
 }
 
+// kua_change: Réessayer de la carte de la panne A : répondre tout de suite aux attentes réseau de la session (N6)
+export interface KuaReessayerConnexionRequest {
+  type: "kuaReessayerConnexion"
+  sessionID: string
+}
+
 export interface ReloadRequest {
   type: "reload"
 }
@@ -1986,6 +1992,7 @@ export type WebviewMessage =
   | DiffVirtualSetMarkdownRenderRequest
   | DiffVirtualSetDiffStyleRequest
   | RetryConnectionRequest
+  | KuaReessayerConnexionRequest // kua_change
   | ReloadRequest
   | OpenSubAgentViewerRequest
   | PreviewImageRequest
