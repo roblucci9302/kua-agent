@@ -20,6 +20,11 @@ Scénario « panne » (fiche N5a, MOT_SCENARIO_PANNE) : tant que le fichier tém
 (--temoin-panne), toute requête reçoit une erreur 500 avec l'en-tête `retry-after-ms: 100` (le moteur
 réessaie alors vite, puis abandonne) ; le témoin retiré, la réponse est TEXTE_APRES_PANNE. Sans
 --temoin-panne, jamais de panne.
+Scénario « une panne » (fiche N5b, MOT_SCENARIO_UNE_PANNE) : si le témoin de panne existe, la première requête
+à outils reçoit une erreur 500 SANS en-tête d'attente (le moteur attend alors son délai de base, environ 2 s,
+puis réessaie) et le faux modèle retire aussitôt le témoin : la panne ne sert qu'une fois. L'état tient donc
+dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (titre) et les suivantes reçoivent
+TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu) ; GET /etat rend
 les compteurs.
 
@@ -54,6 +59,8 @@ MOT_SCENARIO = "kua-scenario:"
 MOT_SCENARIO_PANNE = "kua-scenario:panne"
 TEXTE_APRES_PANNE = "Réponse du faux modèle après la panne."
 ATTENTE_PANNE_MS = "100"
+MOT_SCENARIO_UNE_PANNE = "kua-scenario:une-panne"
+TEXTE_APRES_UNE_PANNE = "Réponse du faux modèle après une seule panne."
 
 
 def _outils_proposes(corps):
@@ -87,11 +94,16 @@ def _texte_du_scenario(corps):
 
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
-    {"type": "panne"}."""
+    {"type": "panne", "attente": <retry-after-ms ou None>, "lever": <retirer le témoin après l'envoi>}."""
     question = _texte_du_scenario(corps)
+    temoin = bool(temoin_panne) and os.path.exists(temoin_panne)
+    if MOT_SCENARIO_UNE_PANNE in question:
+        if temoin and _outils_proposes(corps):
+            return {"type": "panne", "attente": None, "lever": True, "fin": False, "absent": []}
+        return {"type": "texte", "texte": TEXTE_APRES_UNE_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_PANNE in question:
-        if temoin_panne and os.path.exists(temoin_panne):
-            return {"type": "panne", "fin": False, "absent": []}
+        if temoin:
+            return {"type": "panne", "attente": ATTENTE_PANNE_MS, "lever": False, "fin": False, "absent": []}
         return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
@@ -258,10 +270,18 @@ def _gestionnaire(etat):
                 donnees = json.dumps({"error": {"message": "Panne simulée du faux modèle", "type": "server_error"}}).encode()
                 self.send_response(500)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("retry-after-ms", ATTENTE_PANNE_MS)
+                if decision.get("attente"):
+                    self.send_header("retry-after-ms", decision["attente"])
                 self.send_header("Content-Length", str(len(donnees)))
                 self.end_headers()
                 self.wfile.write(donnees)
+                self.wfile.flush()
+                # Une seule panne : le témoin part dès la 500 envoyée.
+                if decision.get("lever") and etat.temoin_panne:
+                    try:
+                        os.remove(etat.temoin_panne)
+                    except FileNotFoundError:
+                        pass
             elif corps.get("stream") and decision.get("pause"):
                 # Réponse lente : envoyée morceau par morceau, sans longueur annoncée (HTTP/1.0 :
                 # la fermeture de la connexion termine le flux).

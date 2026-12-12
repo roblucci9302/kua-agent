@@ -364,6 +364,83 @@ class TestScenarioPanne(unittest.TestCase):
         self.assertEqual([e.get("statut") for e in entrees], [500, 200])
 
 
+MOT_UNE_PANNE = "kua-scenario:une-panne"
+
+
+class TestScenarioUnePanne(unittest.TestCase):
+    """Scénario « une panne » (fiche N5b) : la première requête à outils reçoit 500 sans en-tête d'attente
+    imposée, et le faux modèle retire alors le témoin de panne ; les requêtes suivantes (nouvelle tentative du
+    moteur) et les requêtes sans outils (titre) reçoivent un texte."""
+
+    def setUp(self):
+        self.dossier = tempfile.mkdtemp()
+        self.temoin = os.path.join(self.dossier, "panne")
+        with open(self.temoin, "w") as f:
+            f.write("")
+
+    def decider(self, messages, temoin=True, outils=True):
+        return faux_modele.decider(requete(messages, outils=outils), DOSSIER, self.temoin if temoin else None)
+
+    def test_panne_unique_a_la_requete_a_outils_tant_que_le_temoin_existe(self):
+        r = self.decider([{"role": "user", "content": MOT_UNE_PANNE + " Explique"}])
+        self.assertEqual(r["type"], "panne")
+        self.assertIsNone(r.get("attente"))
+        self.assertTrue(r.get("lever"))
+
+    def test_requete_sans_outils_repond_meme_avec_le_temoin(self):
+        r = self.decider([{"role": "user", "content": MOT_UNE_PANNE + " Explique"}], outils=False)
+        self.assertEqual(r["type"], "texte")
+        self.assertTrue(os.path.exists(self.temoin))
+
+    def test_texte_sans_temoin_ou_sans_chemin(self):
+        for temoin in (True, False):
+            with self.subTest(temoin=temoin):
+                if temoin and os.path.exists(self.temoin):
+                    os.remove(self.temoin)
+                r = self.decider([{"role": "user", "content": MOT_UNE_PANNE + " Explique"}], temoin=temoin)
+                self.assertEqual(r["type"], "texte")
+                self.assertEqual(r["texte"], faux_modele.TEXTE_APRES_UNE_PANNE)
+
+    def test_scenario_panne_garde_son_attente(self):
+        r = self.decider([{"role": "user", "content": MOT_PANNE + " Explique"}])
+        self.assertEqual(r["type"], "panne")
+        self.assertEqual(r.get("attente"), faux_modele.ATTENTE_PANNE_MS)
+        self.assertFalse(r.get("lever"))
+
+    def test_serveur_une_500_sans_attente_puis_texte_et_temoin_retire(self):
+        journal = os.path.join(self.dossier, "journal.jsonl")
+        serveur = faux_modele.creer_serveur(0, DOSSIER, journal, self.temoin)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+
+        def poster(outils):
+            corps = json.dumps(requete([{"role": "user", "content": MOT_UNE_PANNE + " Explique"}], outils=outils)).encode()
+            c = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=10)
+            c.request("POST", "/v1/chat/completions", body=corps, headers={"Content-Type": "application/json"})
+            return c.getresponse()
+
+        try:
+            titre = poster(False)
+            self.assertEqual(titre.status, 200)
+            titre.read()
+            r = poster(True)
+            self.assertEqual(r.status, 500)
+            self.assertIsNone(r.getheader("retry-after-ms"))
+            self.assertIsNone(r.getheader("retry-after"))
+            self.assertIn("error", json.loads(r.read()))
+            self.assertFalse(os.path.exists(self.temoin), "le témoin doit être retiré après la première 500")
+            r = poster(True)
+            self.assertEqual(r.status, 200)
+            textes = [c["delta"].get("content") or "" for m in lire_flux(r) for c in m["choices"]]
+            self.assertEqual("".join(textes), faux_modele.TEXTE_APRES_UNE_PANNE)
+        finally:
+            serveur.shutdown()
+            serveur.server_close()
+        with open(journal) as f:
+            entrees = [json.loads(l) for l in f]
+        self.assertEqual([e.get("statut") for e in entrees], [200, 500, 200])
+        self.assertEqual([e["reponse"] for e in entrees], ["texte", "panne", "texte"])
+
+
 class Demarrage(unittest.TestCase):
     def test_ne_resout_pas_le_nom_de_l_adresse_locale(self):
         # Sur un Mac de GitHub au cache DNS vide, la resolution inverse de 127.0.0.1
