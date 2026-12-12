@@ -76,12 +76,10 @@ class Decision(unittest.TestCase):
                         self.assertEqual(r["texte"], faux_modele.TEXTE_SCENARIO)
                         self.assertEqual(faux_modele.TEXTE_SCENARIO, "Réponse du banc d'essai de Kua.")
 
-    def test_scenario_ignore_hors_dernier_message(self):
+    def test_scenario_ignore_hors_des_messages_utilisateur(self):
         mot = "kua-scenario:texte"
         cas = {
             "invite systeme": [{"role": "system", "content": mot}, {"role": "user", "content": "Explique ce code"}],
-            "message plus ancien": [{"role": "user", "content": mot}, {"role": "assistant", "content": "ok"},
-                                    {"role": "user", "content": [{"type": "text", "text": "Explique ce code"}]}],
             "reponse de l'assistant": [{"role": "user", "content": "Explique ce code"}, {"role": "assistant", "content": mot}],
         }
         for nom, messages in cas.items():
@@ -89,6 +87,21 @@ class Decision(unittest.TestCase):
                 r = faux_modele.decider(requete(messages), DOSSIER)
                 self.assertEqual(r["type"], "outil")
                 self.assertEqual(r["nom"], "write")
+
+
+    def test_scenario_d_un_message_utilisateur_plus_ancien(self):
+        # Une reprise ajoute « [TASK RESUMPTION] » après la demande : le scénario de la demande vaut encore.
+        messages = [{"role": "user", "content": "kua-scenario:texte Bonjour"}, {"role": "assistant", "content": "ok"},
+                    {"role": "user", "content": [{"type": "text", "text": "[TASK RESUMPTION] Resume the task."}]}]
+        r = faux_modele.decider(requete(messages), DOSSIER)
+        self.assertEqual(r["texte"], faux_modele.TEXTE_SCENARIO)
+
+    def test_le_scenario_le_plus_recent_l_emporte(self):
+        messages = [{"role": "user", "content": MOT_LENT + " Ajoute une pagination"}, {"role": "assistant", "content": "ok"},
+                    {"role": "user", "content": "kua-scenario:texte Bonjour"}]
+        r = faux_modele.decider(requete(messages), DOSSIER)
+        self.assertEqual(r["texte"], faux_modele.TEXTE_SCENARIO)
+        self.assertFalse(r.get("pause"))
 
 
 def lire_flux(reponse):
@@ -189,6 +202,7 @@ class Serveur(unittest.TestCase):
 
 
 MOT_LENT = "kua-scenario:lent"
+MOT_PANNE = "kua-scenario:panne"
 CODE_EN_LIGNE = re.compile(r"`[^`\n]+`")
 
 
@@ -212,11 +226,9 @@ class TestScenarioLent(unittest.TestCase):
                         self.assertEqual(r["pause"], 1.5)
                         self.assertEqual(sum(1 for m in r["morceaux"] if CODE_EN_LIGNE.search(m)), 1)
 
-    def test_mot_ignore_hors_dernier_message(self):
+    def test_mot_ignore_hors_des_messages_utilisateur(self):
         cas = {
             "invite systeme": [{"role": "system", "content": MOT_LENT}, {"role": "user", "content": "Explique ce code"}],
-            "message plus ancien": [{"role": "user", "content": MOT_LENT}, {"role": "assistant", "content": "ok"},
-                                    {"role": "user", "content": "Explique ce code"}],
             "reponse de l'assistant": [{"role": "user", "content": "Explique ce code"}, {"role": "assistant", "content": MOT_LENT}],
         }
         for nom, messages in cas.items():
@@ -271,6 +283,85 @@ class TestScenarioLent(unittest.TestCase):
         for ecart in ecarts:
             self.assertGreaterEqual(ecart, 1.4)
             self.assertLess(ecart, 2.5)
+
+
+class TestScenarioPanne(unittest.TestCase):
+    """Scénario « panne » (fiche N5a) : tant que le fichier témoin existe, toute requête dont un message de
+    l'utilisateur porte le mot reçoit 500 avec `retry-after-ms: 100` ; sans témoin, un texte simple."""
+
+    def setUp(self):
+        self.dossier = tempfile.mkdtemp()
+        self.temoin = os.path.join(self.dossier, "panne")
+        with open(self.temoin, "w") as f:
+            f.write("")
+
+    def decider(self, messages, temoin=True, outils=True):
+        return faux_modele.decider(requete(messages, outils=outils), DOSSIER, self.temoin if temoin else None)
+
+    def test_panne_tant_que_le_temoin_existe(self):
+        en_morceaux = [{"type": "text", "text": "<contexte>"}, {"type": "text", "text": MOT_PANNE + " Explique"}]
+        for contenu in (MOT_PANNE + " Explique", en_morceaux):
+            for outils in (True, False):
+                with self.subTest(contenu=type(contenu).__name__, outils=outils):
+                    r = self.decider([{"role": "user", "content": contenu}], outils=outils)
+                    self.assertEqual(r["type"], "panne")
+
+    def test_texte_simple_sans_temoin(self):
+        os.remove(self.temoin)
+        r = self.decider([{"role": "user", "content": MOT_PANNE + " Explique"}])
+        self.assertEqual(r["type"], "texte")
+        self.assertEqual(r["texte"], faux_modele.TEXTE_APRES_PANNE)
+
+    def test_texte_simple_sans_chemin_de_temoin(self):
+        r = self.decider([{"role": "user", "content": MOT_PANNE + " Explique"}], temoin=False)
+        self.assertEqual(r["texte"], faux_modele.TEXTE_APRES_PANNE)
+
+    def test_reprise_apres_la_demande_garde_la_panne(self):
+        messages = [{"role": "user", "content": MOT_PANNE + " Explique"},
+                    {"role": "user", "content": "[TASK RESUMPTION] Resume the interrupted task."}]
+        self.assertEqual(self.decider(messages)["type"], "panne")
+        os.remove(self.temoin)
+        self.assertEqual(self.decider(messages)["texte"], faux_modele.TEXTE_APRES_PANNE)
+
+    def test_sans_le_mot_aucune_panne(self):
+        cas = {
+            "sans mot": [{"role": "user", "content": "Explique ce code"}],
+            "invite systeme": [{"role": "system", "content": MOT_PANNE}, {"role": "user", "content": "Explique ce code"}],
+            "reponse de l'assistant": [{"role": "user", "content": "Explique"}, {"role": "assistant", "content": MOT_PANNE}],
+        }
+        for nom, messages in cas.items():
+            with self.subTest(nom):
+                r = self.decider(messages)
+                self.assertEqual(r["type"], "outil")
+
+    def test_serveur_500_puis_reponse_quand_la_panne_est_levee(self):
+        journal = os.path.join(self.dossier, "journal.jsonl")
+        serveur = faux_modele.creer_serveur(0, DOSSIER, journal, self.temoin)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        corps = json.dumps(requete([{"role": "user", "content": MOT_PANNE + " Explique"}])).encode()
+
+        def poster():
+            c = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=10)
+            c.request("POST", "/v1/chat/completions", body=corps, headers={"Content-Type": "application/json"})
+            return c.getresponse()
+
+        try:
+            r = poster()
+            self.assertEqual(r.status, 500)
+            self.assertEqual(r.getheader("retry-after-ms"), "100")
+            self.assertIn("error", json.loads(r.read()))
+            os.remove(self.temoin)
+            r = poster()
+            self.assertEqual(r.status, 200)
+            textes = [c["delta"].get("content") or "" for m in lire_flux(r) for c in m["choices"]]
+            self.assertEqual("".join(textes), faux_modele.TEXTE_APRES_PANNE)
+        finally:
+            serveur.shutdown()
+            serveur.server_close()
+        with open(journal) as f:
+            entrees = [json.loads(l) for l in f]
+        self.assertEqual([e["reponse"] for e in entrees], ["panne", "texte"])
+        self.assertEqual([e.get("statut") for e in entrees], [500, 200])
 
 
 class Demarrage(unittest.TestCase):

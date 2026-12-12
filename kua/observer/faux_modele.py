@@ -8,14 +8,23 @@ séance.
   1 résultat  -> appel de l'outil `bash` : crée commande-lancee.txt
   2 et plus   -> texte final
   sans outils -> texte (titre de session, résumé)
-Scénario « texte seul » (banc d'essai du panneau) : si le dernier message de l'utilisateur contient
-MOT_SCENARIO_TEXTE, la réponse est TEXTE_SCENARIO, sans outil, quel que soit le nombre de résultats.
-Scénario « réponse lente » (fiche N2), choisi de même par MOT_SCENARIO_LENT : MORCEAUX_LENTS, chacun
-envoyé après PAUSE_LENTE secondes (flux seulement), dont un code en ligne ; de quoi voir le signe
-« en cours » pendant la réponse.
-Chaque requête est journalisée (JSON par ligne, corps compris) ; GET /etat rend les compteurs.
+Scénarios du banc d'essai du panneau, choisis par un mot `kua-scenario:<nom>` cherché dans les messages
+de l'utilisateur, du plus récent au plus ancien : le plus récent qui en porte un décide (une reprise
+ajoute « [TASK RESUMPTION] » après la demande, sans mot ; le scénario de la demande vaut encore).
+Scénario « texte seul » (MOT_SCENARIO_TEXTE) : la réponse est TEXTE_SCENARIO, sans outil, quel que
+soit le nombre de résultats.
+Scénario « réponse lente » (fiche N2, MOT_SCENARIO_LENT) : MORCEAUX_LENTS, chacun envoyé après
+PAUSE_LENTE secondes (flux seulement), dont un code en ligne ; de quoi voir le signe « en cours »
+pendant la réponse.
+Scénario « panne » (fiche N5a, MOT_SCENARIO_PANNE) : tant que le fichier témoin de panne existe
+(--temoin-panne), toute requête reçoit une erreur 500 avec l'en-tête `retry-after-ms: 100` (le moteur
+réessaie alors vite, puis abandonne) ; le témoin retiré, la réponse est TEXTE_APRES_PANNE. Sans
+--temoin-panne, jamais de panne.
+Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu) ; GET /etat rend
+les compteurs.
 
 Usage : faux_modele.py --dossier <dossier ouvert> --journal <fichier> --fichier-port <fichier> [--port N]
+                       [--temoin-panne <fichier>]
 """
 
 import argparse
@@ -41,6 +50,10 @@ MORCEAUX_LENTS = [
     "par date, les plus récentes d'abord.",
 ]
 PAUSE_LENTE = 1.5
+MOT_SCENARIO = "kua-scenario:"
+MOT_SCENARIO_PANNE = "kua-scenario:panne"
+TEXTE_APRES_PANNE = "Réponse du faux modèle après la panne."
+ATTENTE_PANNE_MS = "100"
 
 
 def _outils_proposes(corps):
@@ -52,10 +65,8 @@ def _outils_proposes(corps):
     return noms
 
 
-def _texte_du_dernier_message_utilisateur(corps):
-    messages = corps.get("messages") or []
-    dernier = next((m for m in reversed(messages) if isinstance(m, dict) and m.get("role") == "user"), {})
-    contenu = dernier.get("content")
+def _texte(message):
+    contenu = message.get("content")
     if isinstance(contenu, str):
         return contenu
     if isinstance(contenu, list):
@@ -63,9 +74,25 @@ def _texte_du_dernier_message_utilisateur(corps):
     return ""
 
 
-def decider(corps, dossier):
-    """Rend {"type": "outil", "nom", "arguments"} ou {"type": "texte", "texte", "fin", "absent"}."""
-    question = _texte_du_dernier_message_utilisateur(corps)
+def _texte_du_scenario(corps):
+    """Texte du plus récent message de l'utilisateur qui porte un mot de scénario, sinon ""."""
+    messages = corps.get("messages") or []
+    for message in reversed(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            texte = _texte(message)
+            if MOT_SCENARIO in texte:
+                return texte
+    return ""
+
+
+def decider(corps, dossier, temoin_panne=None):
+    """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
+    {"type": "panne"}."""
+    question = _texte_du_scenario(corps)
+    if MOT_SCENARIO_PANNE in question:
+        if temoin_panne and os.path.exists(temoin_panne):
+            return {"type": "panne", "fin": False, "absent": []}
+        return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
                 "pause": PAUSE_LENTE, "fin": False, "absent": []}
@@ -145,9 +172,10 @@ def reponse_json(decision, ident):
 
 
 class Etat:
-    def __init__(self, dossier, journal):
+    def __init__(self, dossier, journal, temoin_panne=None):
         self.dossier = dossier
         self.journal = journal
+        self.temoin_panne = temoin_panne
         self.verrou = threading.Lock()
         self.requetes = 0
         self.requetes_outils = 0
@@ -207,7 +235,7 @@ def _gestionnaire(etat):
                 etat.noter(entree)
                 self._envoyer(400, json.dumps({"error": {"message": "corps illisible"}}))
                 return
-            decision = decider(corps, etat.dossier)
+            decision = decider(corps, etat.dossier, etat.temoin_panne)
             messages = corps.get("messages") or []
             derniere = next((m for m in reversed(messages) if m.get("role") == "user"), {})
             contenu = derniere.get("content")
@@ -218,14 +246,23 @@ def _gestionnaire(etat):
                 "outils": _outils_proposes(corps),
                 "resultats_outils": sum(1 for m in messages if m.get("role") == "tool"),
                 "question": (contenu if isinstance(contenu, str) else json.dumps(contenu))[:300],
-                "reponse": decision.get("nom") or "texte",
+                "reponse": decision.get("nom") or ("panne" if decision["type"] == "panne" else "texte"),
+                "statut": 500 if decision["type"] == "panne" else 200,
                 "fin": decision.get("fin", False),
                 "absent": decision.get("absent", []),
                 # Corps entier : le banc d'essai y cherche ce qui ne doit pas parvenir au modèle.
                 "corps": corps,
             })
             ident = "faux-" + str(etat.noter(entree))
-            if corps.get("stream") and decision.get("pause"):
+            if decision["type"] == "panne":
+                donnees = json.dumps({"error": {"message": "Panne simulée du faux modèle", "type": "server_error"}}).encode()
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("retry-after-ms", ATTENTE_PANNE_MS)
+                self.send_header("Content-Length", str(len(donnees)))
+                self.end_headers()
+                self.wfile.write(donnees)
+            elif corps.get("stream") and decision.get("pause"):
                 # Réponse lente : envoyée morceau par morceau, sans longueur annoncée (HTTP/1.0 :
                 # la fermeture de la connexion termine le flux).
                 self.send_response(200)
@@ -262,8 +299,8 @@ class _Serveur(ThreadingHTTPServer):
         self.server_port = port
 
 
-def creer_serveur(port, dossier, journal):
-    etat = Etat(dossier, journal)
+def creer_serveur(port, dossier, journal, temoin_panne=None):
+    etat = Etat(dossier, journal, temoin_panne)
     serveur = _Serveur(("127.0.0.1", port), _gestionnaire(etat))
     serveur.daemon_threads = True
     serveur.etat = etat
@@ -276,8 +313,9 @@ def main(argv=None):
     p.add_argument("--journal", required=True)
     p.add_argument("--fichier-port", required=True)
     p.add_argument("--port", type=int, default=0)
+    p.add_argument("--temoin-panne", default=None)
     a = p.parse_args(argv)
-    serveur = creer_serveur(a.port, a.dossier, a.journal)
+    serveur = creer_serveur(a.port, a.dossier, a.journal, a.temoin_panne)
     with open(a.fichier_port, "w") as f:
         f.write(str(serveur.server_address[1]))
     print(f"faux modele sur 127.0.0.1:{serveur.server_address[1]}", flush=True)
