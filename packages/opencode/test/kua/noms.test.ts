@@ -21,6 +21,9 @@ import { AbsolutePath } from "@opencode-ai/core/schema"
 import { Shell } from "@opencode-ai/core/shell"
 import { Database } from "@/storage/db"
 import { ConfigProtection } from "@/kilocode/permission/config-paths"
+import { SandboxStore } from "@/kilocode/sandbox/store"
+import { SandboxPreference } from "@/kilocode/sandbox/preference"
+import { KiloSnapshotPrepare } from "@/kilocode/snapshot/prepare"
 
 const RACINE_MOTEUR = path.resolve(import.meta.dir, "..", "..")
 const canal = InstallationChannel.replace(/[^a-zA-Z0-9._-]/g, "-")
@@ -91,6 +94,13 @@ describe("kua noms moteur", () => {
     expect(Global.Path.tmp).toBe(path.join(os.tmpdir(), "kua"))
     for (const chemin of [Global.Path.data, Global.Path.config, Global.Path.cache, Global.Path.state, Global.Path.tmp])
       expect(chemin).not.toMatch(/[\\/]kilo([\\/]|$)/)
+  })
+
+  test("les dossiers d'état du bac à sable et la marque des instantanés portent le nom kua", async () => {
+    const etat = await fs.realpath(path.dirname(Global.Path.state))
+    expect(SandboxStore.root).toBe(path.join(etat, "kua-sandbox-policy"))
+    expect(SandboxPreference.root).toBe(path.join(etat, "kua-sandbox-preference"))
+    expect(KiloSnapshotPrepare.MARKER).toBe("kua-prepared")
   })
 
   test("base du moteur : kua-<canal>.db sur le canal des essais, kua.db avec disableChannelDb", () => {
