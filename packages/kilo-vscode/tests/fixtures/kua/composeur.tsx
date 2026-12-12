@@ -3,7 +3,7 @@
 // de Kua compris), sous happy-dom. Les messages de l'extension sont simulés par `post`.
 // Règles : l'invite est celle de Kua, en français pour « fr » et en anglais sinon, sans touche de raccourci
 // même quand Kilo en suggérerait une ; le mode Code s'appelle « Agent » ; la variante de raisonnement,
-// l'indexation et « améliorer la demande » ne sont pas dans la barre.
+// l'indexation, « améliorer la demande » et le bouclier d'auto-approbation (N4) ne sont pas dans la barre.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { WebviewMessage } from "../../../webview-ui/src/types/messages"
@@ -201,6 +201,7 @@ const verifier = (locale: string, invite: string) => {
   assert.equal(visibles('.prompt-selector[data-part="variant"] [data-slot="popover-trigger"]').length, 0, "variante")
   assert.equal(visibles('[data-icon="database"], .prompt-indexing-button').length, 0, "indexation")
   assert.equal(visibles('[data-icon="wand-sparkles"]').length, 0, "améliorer la demande")
+  assert.equal(visibles('[data-icon="shield"]').length, 0, "bouclier d'auto-approbation (N4)")
 }
 
 try {

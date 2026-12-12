@@ -284,20 +284,15 @@ for (const item of cases) {
     }
     if (mode === "once") enter()
 
+    // kua_change: start — refus en un clic (décision 23 de Kua) : Deny, ou Échap pour le cas clavier, envoie
+    // le refus sans raison au premier geste ; plus de champ de raison ni de bouton Reject de confirmation.
     if (!plain) {
-      click('[data-slot="permission-actions"] button:last-child')
-      assert.equal(calls.length, 0, "Opening feedback must not submit a response")
-      const input = root.querySelector<HTMLTextAreaElement>('[data-slot="permission-feedback-input"]')
-      assert(input)
-      input.value = "Use spaces, not tabs"
-      input.dispatchEvent(new window.Event("input", { bubbles: true }))
-      if (mode === "keyboard") {
-        input.blur()
-        enter()
-        assert.equal(calls.length, 0, "Global Enter must not approve while rejection feedback is open")
-        assert(root.querySelector('[data-slot="permission-feedback-input"]'))
-      }
-      click('[data-slot="permission-reject-confirm"]')
+      if (mode === "keyboard")
+        document.body.dispatchEvent(
+          new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        )
+      else click('[data-slot="permission-actions"] button:last-child')
+      assert.equal(root.querySelector('[data-slot="permission-feedback-input"]'), null, "No feedback field")
     }
 
     assert.deepEqual(calls, [
@@ -306,9 +301,10 @@ for (const item of cases) {
         approved: mode === "approve" ? ["*"] : [],
         denied: mode === "deny" ? ["*"] : [],
         removed: mode === "namedOtherFile" ? ["edit *"] : mode === "remove" || mode === "removeDenied" ? ["*"] : [],
-        feedback: plain ? undefined : "Use spaces, not tabs",
+        feedback: undefined,
       },
     ])
+    // kua_change: end
   } finally {
     dispose()
     root.remove()
