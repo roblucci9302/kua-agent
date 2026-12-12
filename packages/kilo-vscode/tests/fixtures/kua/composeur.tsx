@@ -179,6 +179,9 @@ const open = async (locale: string) => {
   await emit({ type: "recentsLoaded", recents: [model] })
   await emit(providers)
   assert.equal(input().disabled, false, "le composeur doit être actif, serveur connecté")
+  // Le composeur prend le focus à l'ouverture ; sans focus, Kilo suggère le raccourci qui y ramène.
+  input().blur()
+  await settle()
   assert.notEqual(document.activeElement, input(), "le composeur ne doit pas avoir le focus (raccourci suggéré)")
 }
 
