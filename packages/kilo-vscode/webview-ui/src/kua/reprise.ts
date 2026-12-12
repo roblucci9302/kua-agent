@@ -8,12 +8,18 @@ import type { Message, Part } from "../types/messages"
 
 const PREMIER_STATUT_SERVEUR = 500
 
-/** Vrai si le tour fini sur `error`, en réponse à la demande faite de `parts`, peut être repris. */
-export function repriseApresPanne(error: Message["error"], parts: Part[]) {
+/** Vrai si `error` est une panne que le moteur sait réessayer : APIError marquée réessayable, ou de statut 5xx.
+ * Lue aussi par la carte d'erreur de Kua (kua/erreur.ts) pour dire « Le modèle ne répond pas ». */
+export function panneDuModele(error: Message["error"]) {
   if (error?.name !== "APIError") return false
   const status = error.data?.statusCode
   const serveur = typeof status === "number" && status >= PREMIER_STATUT_SERVEUR
-  if (error.data?.isRetryable !== true && !serveur) return false
+  return error.data?.isRetryable === true || serveur
+}
+
+/** Vrai si le tour fini sur `error`, en réponse à la demande faite de `parts`, peut être repris. */
+export function repriseApresPanne(error: Message["error"], parts: Part[]) {
+  if (!panneDuModele(error)) return false
   return parts.some((part) => part.type === "text" && !part.synthetic)
 }
 

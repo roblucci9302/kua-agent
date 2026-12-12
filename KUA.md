@@ -150,7 +150,13 @@ Ajouté :
   `--kua-fond`, rayon 10, 9 × 12, `--kua-ombre-filet`, « $ » en `--kua-attenue` devant la commande en
   encre (coloration syntaxique neutralisée) ; deux boutons empilés pleine largeur de 32 px, ronds, 6 px
   d'écart, « Autoriser une fois » en `--kua-encre` et « Refuser » transparent en `--kua-texte-2`.
-  `index.css` importe les six.
+  `kua-carte-erreur.css` donne à la carte d'erreur de Kua (N5b) la forme des maquettes `Page-Pannes` (panneau
+  A) et `Page-Agent-Etats` (5e colonne) : carte `--kua-surface`, rayon 16, 14 px autour, colonne à 10 px
+  d'écart, `--kua-ombre-carte`, sans bord ; titre en ligne (inline-flex, 6 px d'écart) 13,5 px graisse 500,
+  -0.01em, interligne 1,5, en `--kua-encre`, après le pictogramme « Refusé » (`--kua-refuse`) ; phrase en
+  12,5 px, interligne 1,5, `--kua-texte-2`, sans marge ; rangée de boutons à 6 px d'écart, 2 px au-dessus,
+  pilules de 32 px, 0 14, 12,5 px : principal en `--kua-encre` sur `--kua-sur-encre`, secondaire
+  `--kua-surface` en `--kua-encre` avec `--kua-ombre-filet`. `index.css` importe les sept.
 - `packages/kilo-vscode/webview-ui/src/kua/` : le code de Kua dans la vue de l'agent. `textes.ts`,
   le dictionnaire de Kua, lu avant celui de Kilo par `t` (`context/language.tsx`) : français pour
   « fr », anglais pour toute autre langue ; aujourd'hui l'invite du composeur (« Demande à Kua, @
@@ -178,6 +184,17 @@ Ajouté :
   (`kua reprise panneau`, avec la fixture `tests/fixtures/kua/reprise.tsx` : vraie carte et vrai
   `SessionProvider` sous happy-dom) et `packages/opencode/test/kua/reprise.test.ts`
   (`kua reprise moteur`, dont la vraie boucle du moteur reprise face au faux fournisseur).
+- Carte d'erreur (N5b) : `packages/kilo-vscode/webview-ui/src/kua/erreur.ts` classe l'erreur d'un tour
+  (clé refusée : `APIError` 401 ou 403 ; panne : `panneDuModele` de `reprise.ts`, la règle de N5a ; sinon
+  autre erreur). `kua/carte-erreur.tsx`, la carte rendue par `ErrorDisplay` hors des cas propres à Kilo :
+  `role="alert"`, pictogramme « Refusé », titre et phrase du cas (clés `kua.erreur.*` de `textes.ts`, en
+  français et en anglais, lues par `texteKua`), puis Réessayer en bouton principal (panne dont la reprise
+  est possible, `reessayerPossible`), « Ouvrir les réglages »/« Open Settings » en secondaire (clé refusée :
+  message `openSettingsPanel` de Kilo vers l'onglet `providers`) ou rien. Le texte brut de l'erreur part au
+  journal de la vue (`console.warn`), jamais à l'écran. `CLES_KILO_GARDEES` nomme aussi `error.details.show`
+  et `ui.sessionTurn.cancel`. Essais : `tests/unit/kua/carte-erreur.test.ts` (`kua carte erreur`) et sa
+  fixture `tests/fixtures/kua/carte-erreur.tsx` (vraie carte, vrai `SessionProvider` et vraie ligne
+  d'activité sous happy-dom, en français et en anglais).
 - `packages/kilo-ui/src/kua/en-cours.tsx` : le signe « en cours » de Kua (design-system § 4.12),
   SVG 12 × 12 marqué `data-kua="en-cours"`, mêmes propriétés que le `Spinner` de l'amont.
 - `packages/kilo-vscode/THIRD_PARTY_LICENSES/geist.txt` : la licence OFL des polices Geist
@@ -235,6 +252,15 @@ Modifié :
   propriété `messageID` et `ReessayerErreur` dans la carte ; `TranscriptRow.tsx` lui passe le message
   (`kua_change`). La reprise passe donc aussi par le bouton « Continuer » et Entrée à vide, comme après
   un abandon. Les fichiers de `/goal` ne sont pas touchés.
+
+- Carte d'erreur (N5b) : `webview-ui/src/components/chat/ErrorDisplay.tsx` rend `CarteErreurKua` comme carte
+  de repli, à la place de la carte de Kilo (texte brut, repli « Détails ») ; les cas propres à Kilo (`Match`,
+  dont `ProviderAuthError` avec `canAuth()`) ne changent pas. Ses imports devenus inutiles (`Card`,
+  `Collapsible`, `ErrorDetails`, `Icon`, `unwrapError`) et `errorText` restent, pour garder l'écart petit.
+  `webview-ui/src/components/shared/WorkingIndicator.tsx` : pendant une nouvelle tentative, le libellé est
+  `session.status.retry` (« Nouvelle tentative… », « Retrying… »), jamais le texte brut du fournisseur ; le
+  compte à rebours et le bouton rouge d'annulation sont retirés (le composeur garde « Arrêter »), et
+  `useVSCode` avec eux (`kua_change`). La ligne « hors ligne » ne change pas.
 
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de

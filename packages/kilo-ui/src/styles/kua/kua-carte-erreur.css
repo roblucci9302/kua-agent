@@ -1,0 +1,96 @@
+/*
+ * Kua : la carte d'erreur (N5b ; maquettes Page-Pannes, panneau A, et Page-Agent-Etats, 5e colonne ;
+ * design-system § 4.7 et § 4.12), rendue dans le fil par ErrorDisplay (kilo-vscode/webview-ui/src/kua/carte-erreur.tsx).
+ * Les règles commencent par « body » et visent les attributs de Kua : elles ne touchent à aucune règle de Kilo.
+ * Valeurs sans jeton, prises à la maquette : 10 px entre les blocs, titre en 13,5 px de graisse 500 serré à
+ * -0.01em, interligne 1,5, 2 px au-dessus de la rangée de boutons.
+ */
+
+/* Carte : surface posée, sans bord, rayon 16, 14 px autour, colonne à 10 px d'écart. */
+body [data-kua="carte-erreur"] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kua-esp-5);
+  margin: 0;
+  padding: var(--kua-esp-7);
+  border: 0;
+  border-radius: var(--kua-rayon-carte);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-carte);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+}
+
+/* Titre : pictogramme Refusé puis le titre du cas. */
+body [data-kua="carte-erreur"] [data-slot="kua-erreur-titre"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kua-esp-3);
+  color: var(--kua-encre);
+  font-size: var(--kua-texte-corps);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+
+body [data-kua="carte-erreur"] [data-kua="refuse"] {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--kua-refuse);
+}
+
+/* Phrase : ce qui s'est passé et quoi faire. */
+body [data-kua="carte-erreur"] [data-slot="kua-erreur-phrase"] {
+  margin: 0;
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-etat);
+  line-height: 1.5;
+}
+
+/* Boutons : rangée, pilules de 32 px. */
+body [data-kua="carte-erreur"] [data-slot="kua-erreur-actions"] {
+  display: flex;
+  gap: var(--kua-esp-3);
+  padding-top: var(--kua-esp-1);
+}
+
+body [data-kua="carte-erreur"] [data-slot="kua-erreur-actions"] button {
+  box-sizing: border-box;
+  height: var(--kua-h-bouton);
+  margin: 0;
+  padding: 0 var(--kua-esp-7);
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+
+body [data-kua="carte-erreur"] button[data-variante="principal"] {
+  background: var(--kua-encre);
+  color: var(--kua-sur-encre);
+  box-shadow: none;
+}
+
+body [data-kua="carte-erreur"] button[data-variante="principal"]:hover {
+  background: var(--kua-encre-survol);
+}
+
+body [data-kua="carte-erreur"] button[data-variante="secondaire"] {
+  background: var(--kua-surface);
+  color: var(--kua-encre);
+  box-shadow: var(--kua-ombre-filet);
+}
+
+body [data-kua="carte-erreur"] button[data-variante="secondaire"]:hover {
+  background: var(--kua-survol);
+}
+
+body [data-kua="carte-erreur"] [data-slot="kua-erreur-actions"] button:focus-visible {
+  outline: 2px solid var(--kua-anneau);
+  outline-offset: 2px;
+}

@@ -26,10 +26,30 @@ const ACCORD: Record<Langue, Record<string, string>> = {
   },
 }
 
-// Carte d'erreur (N5a) : le bouton qui relance le tour sur la même demande.
+// Carte d'erreur : le bouton qui relance le tour sur la même demande (N5a), puis le titre et la phrase de chaque cas
+// (N5b, kua/erreur.ts) et le bouton des réglages. Les clés « kua.erreur. » sont propres à Kua : la carte les lit par
+// texteKua, jamais par le `t` de Kilo.
 const ERREUR: Record<Langue, Record<string, string>> = {
-  fr: { "common.retry": "Réessayer" },
-  en: { "common.retry": "Retry" },
+  fr: {
+    "common.retry": "Réessayer",
+    "kua.erreur.panne.titre": "Le modèle ne répond pas",
+    "kua.erreur.panne.phrase": "Kua a réessayé plusieurs fois, sans succès. Ta demande est gardée : réessaie dans un moment.",
+    "kua.erreur.cle.titre": "Le fournisseur refuse la clé",
+    "kua.erreur.cle.phrase": "Vérifie la clé de ce modèle dans les réglages, puis renvoie ta demande.",
+    "kua.erreur.autre.titre": "Le modèle a renvoyé une erreur",
+    "kua.erreur.autre.phrase": "Kua n'a pas pu finir cette réponse. Reformule ta demande ou choisis un autre modèle.",
+    "kua.erreur.reglages": "Ouvrir les réglages",
+  },
+  en: {
+    "common.retry": "Retry",
+    "kua.erreur.panne.titre": "The model isn't responding",
+    "kua.erreur.panne.phrase": "Kua tried several times without success. Your request is kept: try again in a moment.",
+    "kua.erreur.cle.titre": "The provider rejected the key",
+    "kua.erreur.cle.phrase": "Check this model's key in Settings, then send your request again.",
+    "kua.erreur.autre.titre": "The model returned an error",
+    "kua.erreur.autre.phrase": "Kua couldn't finish this answer. Rephrase your request or pick another model.",
+    "kua.erreur.reglages": "Open Settings",
+  },
 }
 
 const TEXTES: Record<Langue, Record<string, string>> = {
@@ -43,12 +63,15 @@ export function texteKua(langue: string, cle: string): string | undefined {
   return Object.hasOwn(textes, cle) ? textes[cle] : undefined
 }
 
-// Clés de Kilo que la carte d'accord de Kua n'emploie plus depuis le refus en un clic (N4) : le bouton Reject de
-// confirmation, l'invite et l'aide du champ de raison. Elles restent dans les dictionnaires de Kilo (suivre
+// Clés de Kilo que Kua n'emploie plus : la carte d'accord depuis le refus en un clic (N4) (le bouton Reject de
+// confirmation, l'invite et l'aide du champ de raison) ; la carte d'erreur et la ligne d'activité de Kua (N5b) (le
+// repli « Détails » du texte brut, le bouton rouge d'annulation d'une nouvelle tentative). Elles restent dans les dictionnaires de Kilo (suivre
 // l'amont : aucun des vingt fichiers de langue n'est réécrit) ; les nommer ici dit à l'essai des clés sans usage de
 // Kilo (tests/unit/i18n-unused-keys.test.ts) qu'elles sont gardées exprès.
 export const CLES_KILO_GARDEES = [
   "ui.permission.reject",
   "ui.permission.feedbackPlaceholder",
   "ui.permission.feedbackHint",
+  "error.details.show",
+  "ui.sessionTurn.cancel",
 ] as const

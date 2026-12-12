@@ -13,7 +13,6 @@ import { Spinner } from "@kilocode/kilo-ui/spinner"
 import { Button } from "@kilocode/kilo-ui/button"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
-import { useVSCode } from "../../context/vscode"
 import { StatusText } from "./StatusText"
 import { tracksElapsed } from "./working-indicator-utils"
 import { active as activeTiming, running } from "../../context/session-timing"
@@ -25,10 +24,9 @@ interface WorkingIndicatorProps {
 export const WorkingIndicator: Component<WorkingIndicatorProps> = (props) => {
   const session = useSession()
   const language = useLanguage()
-  const vscode = useVSCode()
+  // kua_change: compte à rebours et bouton rouge d'une nouvelle tentative retirés (N5b), et useVSCode avec eux
 
   const [elapsed, setElapsed] = createSignal(0)
-  const [retryCountdown, setRetryCountdown] = createSignal(0)
   const goal = () => running(session.currentSession()?.goal, session.status(), session.closeReason())
 
   createEffect(() => {
@@ -53,31 +51,12 @@ export const WorkingIndicator: Component<WorkingIndicatorProps> = (props) => {
     onCleanup(() => clearInterval(id))
   })
 
-  createEffect(() => {
-    const info = session.statusInfo()
-    if (info.type !== "retry") {
-      setRetryCountdown(0)
-      return
-    }
-
-    const target = info.next
-    setRetryCountdown(Math.max(0, Math.ceil((target - Date.now()) / 1000)))
-
-    const id = setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((target - Date.now()) / 1000))
-      setRetryCountdown(remaining)
-      if (remaining <= 0) clearInterval(id)
-    }, 1000)
-
-    onCleanup(() => clearInterval(id))
-  })
-
   // Memoized so an unchanged label never reaches `StatusText`: the status is
   // recomputed on every streamed part, and each pass through would otherwise
   // replay the swap animation.
   const statusText = createMemo(() => {
     const info = session.statusInfo()
-    if (info.type === "retry") return info.message || language.t("session.status.retry")
+    if (info.type === "retry") return language.t("session.status.retry") // kua_change: « Nouvelle tentative… », jamais le texte brut du fournisseur (N5b)
     if (info.type === "offline") return info.message || language.t("session.status.offline")
     return session.statusText() ?? language.t("ui.sessionTurn.status.thinking")
   })
@@ -90,29 +69,16 @@ export const WorkingIndicator: Component<WorkingIndicatorProps> = (props) => {
     return `${m}m ${rem}s`
   }
 
-  const isRetrying = () => session.statusInfo().type === "retry"
-
   // The counter's slot is reserved for exactly as long as the turn is timed, so a
   // state that never counts (a retry with no start time) keeps the row compact.
   const timing = () => tracksElapsed(session.status(), session.submitting(), session.busyTiming(), goal())
-
-  const handleCancelRetry = () => {
-    const sid = session.currentSessionID()
-    if (sid) {
-      vscode.postMessage({ type: "abort", sessionID: sid, scope: "session" })
-    }
-  }
 
   return (
     <div class="working-indicator">
       <Button variant="ghost" size="small" class="working-indicator-scroll" onClick={() => props.onScrollToBottom?.()}>
         <Spinner />
         <StatusText text={statusText()} />
-        {/* Kept out of the label: a countdown inside the morphing text would swap it
-            once a second, and every tick would read as a new status. */}
-        <Show when={isRetrying() && retryCountdown() > 0}>
-          <span class="working-count">({retryCountdown()}s)</span>
-        </Show>
+        {/* kua_change: compte à rebours d'une nouvelle tentative retiré (N5b) */}
         {/* Laid out for the whole turn and only faded until the first tick: mounting
             the counter a second in shifted the whole cluster sideways. */}
         <Show when={timing()}>
@@ -122,17 +88,7 @@ export const WorkingIndicator: Component<WorkingIndicatorProps> = (props) => {
         </Show>
         <span class="sr-only">{language.t("session.messages.scrollToBottom")}</span>
       </Button>
-      <Show when={isRetrying()}>
-        <Button
-          variant="secondary"
-          size="small"
-          onClick={handleCancelRetry}
-          class="working-cancel"
-          style={{ "font-weight": "600", color: "var(--vscode-errorForeground, #f85149)" }}
-        >
-          {language.t("ui.sessionTurn.cancel") || "Cancel"}
-        </Button>
-      </Show>
+      {/* kua_change: bouton rouge d'annulation d'une nouvelle tentative retiré ; le composeur garde « Arrêter » (N5b) */}
     </div>
   )
 }

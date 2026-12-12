@@ -18,7 +18,7 @@ import {
   isSignedOutError,
 } from "../../utils/errorUtils"
 import ProviderConnectDialog from "../settings/ProviderConnectDialog"
-import { ReessayerErreur } from "../../kua/reessayer" // kua_change: Réessayer dans la carte d'erreur (N5a)
+import { CarteErreurKua } from "../../kua/carte-erreur" // kua_change: carte d'erreur de Kua (N5b)
 
 export interface ErrorDisplayProps {
   error: NonNullable<AssistantMessage["error"]>
@@ -70,23 +70,9 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
   return (
     <Switch
       fallback={
-        <Card variant="error" class="error-card" role="alert">
-          <div class="error-card-body">
-            <Icon name="warning" size="small" />
-            <div class="error-card-message">{errorText()}</div>
-          </div>
-          <Collapsible variant="ghost">
-            <Collapsible.Trigger class="error-details-trigger">
-              <span>{t("error.details.show")}</span>
-              <Collapsible.Arrow />
-            </Collapsible.Trigger>
-            <Collapsible.Content>
-              <ErrorDetails error={props.error} />
-            </Collapsible.Content>
-          </Collapsible>
-          {/* kua_change: Réessayer relance le tour sur la même demande (N5a) */}
-          {props.messageID && <ReessayerErreur messageID={props.messageID} />}
-        </Card>
+        // kua_change: hors des cas propres à Kilo, la carte de Kua (phrase par cas, geste qui répare) remplace la
+        // carte de repli de Kilo (texte brut et « Détails ») ; le détail technique part au journal (N5b).
+        <CarteErreurKua error={props.error} messageID={props.messageID} />
       }
     >
       <Match when={isUnauthorizedPaidModelError(parsed())}>
