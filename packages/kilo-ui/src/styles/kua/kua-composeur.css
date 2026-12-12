@@ -139,6 +139,11 @@ body .prompt-input-hint .prompt-input-hint-pinned [data-component="icon-button"]
   cursor: default;
 }
 
+/* L'icône de l'amont prend sa couleur de --icon-base, pas du bouton : ici, la couleur du bouton. */
+body .prompt-input-hint .prompt-input-hint-pinned :is([data-icon="kua-envoi"], [data-icon="kua-arreter"]) [data-component="icon"] {
+  color: inherit;
+}
+
 body .prompt-input-hint .prompt-input-hint-pinned [data-icon="kua-envoi"] :is([data-component="icon"], [data-slot="icon-svg"]) {
   width: 13px;
   height: 13px;
