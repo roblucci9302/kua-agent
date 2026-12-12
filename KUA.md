@@ -199,7 +199,9 @@ Modifié :
 
 - La carte d'accord (N4, voie stricte) : `webview-ui/src/components/chat/PermissionDock.tsx` refuse en un
   clic (décision 23) : « Deny » et Échap envoient `reject` sans raison au premier geste ; le champ de raison,
-  le bouton « Reject » de confirmation et leur état sont retirés ; Entrée garde « Autoriser une fois » ;
+  le bouton « Reject » de confirmation et leur état sont retirés ; Entrée n'autorise plus depuis le document
+  (la carte vit dans le fil défilant, peut-être hors de vue) : « Autoriser une fois » se donne au clic, ou par
+  Entrée/Espace quand ce bouton a le focus ;
   propriété `showRules` (règles d'auto-approbation non rendues quand elle vaut `false`) ; pictogramme
   « Attend » au lieu de l'avertissement (`kua_change`). `webview-ui/src/components/chat/ChatView.tsx` :
   la carte quitte `.chat-input` et passe à `MessageList` (propriété `permission`) avec `showRules={false}`
@@ -210,7 +212,8 @@ Modifié :
   réservaient sa hauteur sont retirées ; `webview-ui/src/styles/permission-dock.css` : celles du champ de
   raison et du bouton « Reject » aussi (`kua_change`). `tests/fixtures/permission-dock-rules.tsx` (essai
   de Kilo) : les cas qui refusaient en deux temps avec une raison refusent en un clic, sans raison (Échap
-  pour le cas clavier) ; les cas des règles ne changent pas (la carte seule les rend encore, `showRules`
+  pour le cas clavier) ; les cas qui autorisaient par une Entrée tapée sur la page cliquent « Allow once » ;
+  les cas des règles ne changent pas (la carte seule les rend encore, `showRules`
   vaut vrai par défaut). Les captures de Kilo `tests/permission-dock-dropdown.spec.ts` (Storybook, règles
   dépliées) ne sont pas touchées.
 

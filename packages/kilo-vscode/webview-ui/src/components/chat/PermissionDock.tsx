@@ -35,7 +35,6 @@ import { PermissionDiff } from "./PermissionDiff"
 import { permissionDiffs } from "./permission-diff-utils"
 import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
-import { isEnterKeyCommitNotIme } from "../../utils/ime-enter"
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
 
 let rulesExpandedPreference = false
@@ -217,8 +216,6 @@ export const PermissionDock: Component<{
       "button, input, select, textarea, a[href], [contenteditable='true'], [role='button'], [role='menu'], [role='menuitem'], [role='listbox'], [role='option'], [role='combobox'], [role='textbox']",
     )
 
-  const plain = (e: KeyboardEvent) => isEnterKeyCommitNotIme(e) && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
-
   const skip = (e: KeyboardEvent, target: Element | undefined) => {
     const local = !!target?.closest("[data-component='permission-shortcuts']")
     const prompt = !!target?.closest("textarea.prompt-input")
@@ -260,12 +257,9 @@ export const PermissionDock: Component<{
       escape(e)
       return
     }
-
-    if (plain(e)) {
-      // kua_change: plus de champ de raison à protéger
-      handle(e, "once")
-      return
-    }
+    // kua_change: Entrée n'autorise plus depuis le document (raccourci `plain` et import `isEnterKeyCommitNotIme`
+    // retirés) : la carte vit dans le fil défilant et peut être hors de vue. « Autoriser une fois » se donne au
+    // clic, ou par Entrée/Espace quand le bouton a le focus (comportement natif, `skip` laisse passer).
   }
 
   // Listen only while this permission is rendered. This keeps shortcuts working
