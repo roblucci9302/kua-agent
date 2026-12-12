@@ -1,7 +1,8 @@
 /* Kua : jetons du design system (copie produite par design/tokens/generer.mjs), polices Geist,
-   application des jetons aux jetons de kilo-ui, puis le fil de conversation. Importé en dernier
+   application des jetons aux jetons de kilo-ui, puis le fil de conversation et le composeur. Importé en dernier
    par ../index.css. */
 @import "./kua-tokens.css";
 @import "./kua-polices.css";
 @import "./kua-kilo-ui.css";
 @import "./kua-fil.css";
+@import "./kua-composeur.css";

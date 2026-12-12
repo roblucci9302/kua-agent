@@ -1,0 +1,150 @@
+/*
+ * Kua : le composeur du panneau de l'agent (maquettes Page-Agent-Etats et Page-Composeur-Menus ; design-system
+ * § 4.3). Les règles commencent par « body » et sont assez précises pour l'emporter sur celles de Kilo
+ * (webview-ui/src/styles/prompt-input.css, kilo-ui/src/components/prompt-input.css et icon-button.css) quel que
+ * soit l'ordre des feuilles, sans toucher à ces feuilles. Valeurs sans jeton, prises à la maquette : écart de
+ * 10 px entre la zone d'écriture et la rangée du bas, interligne 1,5, zone de 40 px au moins, écart de 6 px dans
+ * la rangée, 5 px entre le nom du mode et son chevron. La taille du texte de la rangée (11 px de Kilo) ne change
+ * pas : le menu replié de Kilo (prompt-fold.ts) en tire la place qu'il garde aux sélecteurs.
+ */
+
+/* Carte */
+body .prompt-input-container,
+body .prompt-input-container:focus-within {
+  box-sizing: border-box;
+  padding: 14px 10px 10px 16px;
+  border: 0;
+  border-radius: var(--kua-rayon-menu);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-carte);
+}
+
+/* Focus clavier dans la zone d'écriture : anneau de 2 px à l'intérieur, puis l'ombre de la carte. */
+body .prompt-input-container:has(textarea.prompt-input:focus-visible) {
+  box-shadow:
+    var(--kua-anneau) 0 0 0 2px inset,
+    var(--kua-ombre-carte);
+}
+
+/* Zone d'écriture : la zone, son calque de texte et la copie de l'invite gardent la même boîte. */
+body .prompt-input-ghost-wrapper .prompt-input,
+body .prompt-input-ghost-wrapper .prompt-input-highlight-overlay,
+body .prompt-input-ghost-wrapper .prompt-input-placeholder {
+  padding: 0;
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-corps);
+  line-height: 1.5;
+}
+
+body .prompt-input-ghost-wrapper .prompt-input {
+  min-height: 40px;
+  border: 0;
+  caret-color: var(--kua-encre);
+}
+
+body .prompt-input-ghost-wrapper .prompt-input:not(.prompt-input--keycaps)::placeholder {
+  color: var(--kua-attenue);
+}
+
+body .prompt-input-ghost-wrapper .prompt-input-highlight-overlay {
+  color: var(--kua-encre);
+}
+
+/* Rangée du bas : mode, modèle, puis l'envoi à droite. */
+body .prompt-input-container > .prompt-input-hint {
+  margin-top: 10px;
+  padding: 0;
+  gap: 6px;
+  align-items: center;
+}
+
+body .prompt-input-hint .prompt-selectors {
+  height: auto;
+  gap: 6px;
+  align-items: center;
+  border-radius: 0;
+}
+
+/* Ni séparateur ni contrôle d'un seul tenant : deux boutons distincts. */
+body .prompt-input-hint .prompt-selectors .prompt-selector[data-part][data-part]::before {
+  display: none;
+}
+
+/* Mode : pilule grise */
+body .prompt-input-hint .prompt-selectors .prompt-selector[data-part="agent"] [data-slot="popover-trigger"] {
+  box-sizing: border-box;
+  height: var(--kua-h-bouton-panneau);
+  min-height: var(--kua-h-bouton-panneau);
+  padding: 0 11px 0 12px;
+  gap: 5px;
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  background: var(--kua-relief);
+  box-shadow: none;
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+}
+
+body .prompt-input-hint .prompt-selectors .prompt-selector[data-part="agent"] .kua-chevron {
+  display: block;
+  color: var(--kua-attenue);
+}
+
+/* Modèle : texte discret, sans chevron */
+body .prompt-input-hint .prompt-selectors .prompt-selector[data-part="model"] [data-slot="popover-trigger"] {
+  box-sizing: border-box;
+  height: var(--kua-h-bouton-panneau);
+  min-height: var(--kua-h-bouton-panneau);
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  background: transparent;
+  box-shadow: none;
+  color: var(--kua-attenue);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+}
+
+body .prompt-input-hint .prompt-selectors .prompt-selector[data-part="model"] .model-selector-trigger-chevron {
+  display: none;
+}
+
+/* Envoi et « Arrêter » : rond de 32 px, plein d'encre ; envoi à vide en relief, sans opacité réduite. */
+body .prompt-input-hint .prompt-input-hint-pinned [data-component="icon-button"]:is([data-icon="kua-envoi"], [data-icon="kua-arreter"]) {
+  width: var(--kua-h-bouton);
+  height: var(--kua-h-bouton);
+  min-width: var(--kua-h-bouton);
+  padding: 0;
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  background: var(--kua-encre);
+  color: var(--kua-sur-encre);
+  opacity: 1;
+}
+
+body
+  .prompt-input-hint
+  .prompt-input-hint-pinned
+  [data-component="icon-button"]:is([data-icon="kua-envoi"], [data-icon="kua-arreter"]):is(:hover, :focus-visible):not(
+    :disabled
+  ):not([aria-disabled="true"]) {
+  background: var(--kua-encre-survol);
+}
+
+body .prompt-input-hint .prompt-input-hint-pinned [data-component="icon-button"][data-icon="kua-envoi"]:is(:disabled, [aria-disabled="true"]) {
+  background: var(--kua-relief);
+  color: var(--kua-attenue);
+  opacity: 1;
+  cursor: default;
+}
+
+body .prompt-input-hint .prompt-input-hint-pinned [data-icon="kua-envoi"] :is([data-component="icon"], [data-slot="icon-svg"]) {
+  width: 13px;
+  height: 13px;
+}
+
+body .prompt-input-hint .prompt-input-hint-pinned [data-icon="kua-arreter"] :is([data-component="icon"], [data-slot="icon-svg"]) {
+  width: 10px;
+  height: 10px;
+}

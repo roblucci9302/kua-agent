@@ -2,6 +2,16 @@ import { Icon as Upstream, type IconProps as Props } from "@opencode-ai/ui/icon"
 import { Show, splitProps } from "solid-js"
 
 const icons: Record<string, { path: string; viewBox: string }> = {
+  // kua_change start: envoi et « Arrêter » du composeur de Kua (maquette Page-Agent-Etats)
+  "kua-envoi": {
+    viewBox: "0 0 12 12",
+    path: `<path d="M6 10V2M2.5 5.5L6 2l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+  },
+  "kua-arreter": {
+    viewBox: "0 0 10 10",
+    path: `<rect width="10" height="10" rx="2" fill="currentColor"/>`,
+  },
+  // kua_change end
   "circle-x-outline": {
     viewBox: "0 0 20 20",
     path: `<path d="M7.5 7.5L12.5 12.5M12.5 7.5L7.5 12.5M18.3333 10C18.3333 14.6024 14.6024 18.3333 10 18.3333C5.39763 18.3333 1.66667 14.6024 1.66667 10C1.66667 5.39763 5.39763 1.66667 10 1.66667C14.6024 1.66667 18.3333 5.39763 18.3333 10Z" stroke="currentColor" stroke-linecap="square"/>`,

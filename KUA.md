@@ -135,7 +135,25 @@ Ajouté :
   (`--kua-texte-2`, 13 px, interligne 1,5, 14 px entre paragraphes), code en ligne (Geist Mono
   12 px sur `--kua-selection`, rayon 5), ligne d'activité (libellé fixe en 12,5 px sans reflet
   animé, 6 px d'écart, chrono masqué ; elle garde sa place), et les couleurs et la rotation du
-  signe « en cours » (1 tour par seconde, fixe en mouvement réduit). `index.css` importe les quatre.
+  signe « en cours » (1 tour par seconde, fixe en mouvement réduit). `kua-composeur.css` donne au
+  composeur la forme des maquettes `Page-Agent-Etats` et `Page-Composeur-Menus` : carte
+  `--kua-surface`, rayon 20, 14 10 10 16, `--kua-ombre-carte`, anneau `--kua-anneau` de 2 px à
+  l'intérieur quand la zone d'écriture a le focus ; zone en 13,5 px, interligne 1,5, 40 px au moins,
+  invite `--kua-attenue` ; rangée du bas à 10 px de la zone, écart 6 ; mode en pilule de 30 px
+  `--kua-relief` avec le chevron de Kua, modèle en texte discret (`--kua-attenue`, 12,5 px, sans
+  chevron), sans séparateur ; envoi et « Arrêter » ronds de 32 px en `--kua-encre`, envoi à vide en
+  `--kua-relief` sans opacité réduite. La taille du texte de la rangée (11 px de Kilo) ne change
+  pas : le menu replié de Kilo en tire sa réserve. `index.css` importe les cinq.
+- `packages/kilo-vscode/webview-ui/src/kua/` : le code de Kua dans la vue de l'agent. `textes.ts`,
+  le dictionnaire de Kua, lu avant celui de Kilo par `t` (`context/language.tsx`) : français pour
+  « fr », anglais pour toute autre langue ; aujourd'hui l'invite du composeur (« Demande à Kua, @
+  pour un fichier, / pour une commande », « Ask Kua, @ for a file, / for a command »), sans touche
+  de raccourci, pour `prompt.placeholder.default` et `.hint`. `modes.ts`, les noms des modes chez
+  Kua (`code` → « Agent ») ; un mode absent garde le nom de Kilo. `composeur.ts`, les boutons de
+  Kilo masqués dans le composeur (variante de raisonnement, indexation, « améliorer la demande »,
+  décision 23). Leurs essais : `packages/kilo-vscode/tests/unit/kua/composeur.test.ts` et sa
+  fixture `tests/fixtures/kua/composeur.tsx` (vrai composeur et vrai `LanguageProvider` sous
+  happy-dom, en français, en anglais et en allemand).
 - `packages/kilo-ui/src/kua/en-cours.tsx` : le signe « en cours » de Kua (design-system § 4.12),
   SVG 12 × 12 marqué `data-kua="en-cours"`, mêmes propriétés que le `Spinner` de l'amont.
 - `packages/kilo-vscode/THIRD_PARTY_LICENSES/geist.txt` : la licence OFL des polices Geist
@@ -154,6 +172,17 @@ Modifié :
 
 - `packages/kilo-ui/src/styles/index.css` : en dernier, l'import de `./kua/index.css`
   (`kua_change`), après le pont `vscode-bridge.css`.
+
+- Le composeur (N3) : `packages/kilo-vscode/webview-ui/src/context/language.tsx`, l'import de
+  `../kua/textes` et `texteKua` lu en premier dans `t` (`kua_change`).
+  `webview-ui/src/components/shared/ModeSwitcher.tsx` : `formatAgentLabel` et le repli « Code » du
+  bouton passent par `libelleMode` ; chevron de Kua (trait de 1,4, vers le bas) au lieu du
+  triangle (`kua_change`). `webview-ui/src/components/chat/PromptInput.tsx` : `showIndexing`,
+  l'entrée « enhance » du menu replié, le bouton « améliorer la demande » et le sélecteur de
+  variante passent par `montre` de `kua/composeur.ts` ; `keycaps` ne dessine rien quand l'invite
+  n'a pas de place pour une touche ; envoi et « Arrêter » prennent les icônes `kua-envoi` et
+  `kua-arreter` (`kua_change`). `packages/kilo-ui/src/components/icon.tsx` : ces deux icônes en
+  tête de la table (`kua_change`). Les boutons masqués restent dans le code de Kilo.
 
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de

@@ -53,6 +53,7 @@ import { canUseSpeechToText, selectedSpeechToTextModel } from "../speech-to-text
 import { PromptSelectors } from "./PromptSelectors"
 import { PromptOverflow, type OverflowItem } from "./PromptOverflow"
 import { fold, reserve } from "./prompt-fold"
+import { montre } from "../../kua/composeur" // kua_change: boutons masqués par Kua
 import { useFileMention } from "../../hooks/useFileMention"
 import { usePasteCollapse } from "../../hooks/usePasteCollapse"
 import type { MentionResult, WorktreeReference } from "../../hooks/file-mention-utils"
@@ -827,6 +828,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const isBusy = () =>
     isPromptBusy(session.status(), !!props.suggesting?.(), !!props.questioning?.(), session.submitting())
   const showIndexing = () =>
+    montre("indexation") && // kua_change: indexation masquée (barre et menu replié)
     indexingButtonVisible(
       features().indexing,
       Boolean(settings()["indexing.showButtonWhenDisabled"] ?? true),
@@ -911,6 +913,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       const parts = language
         .t("prompt.placeholder.hint", { key: mark, action: language.t(`prompt.shortcutHint.${next.label}`) })
         .split(mark)
+      if (parts.length < 2) return undefined // kua_change: une invite sans touche (Kua) n'en dessine aucune
       return { before: parts.at(0) ?? "", after: parts.at(1) ?? "", binding: next.binding }
     },
     undefined,
@@ -2028,14 +2031,15 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         dot: sandboxEnabled() ? "success" : undefined,
         run: toggleSandbox,
       })
-    list.push({
-      key: "enhance",
-      icon: "wand-sparkles",
-      label: language.t("prompt.action.enhance"),
-      disabled: !canEnhance(),
-      busy: enhancing(),
-      run: handleEnhance,
-    })
+    if (montre("ameliorer")) // kua_change: « améliorer la demande » masqué
+      list.push({
+        key: "enhance",
+        icon: "wand-sparkles",
+        label: language.t("prompt.action.enhance"),
+        disabled: !canEnhance(),
+        busy: enhancing(),
+        run: handleEnhance,
+      })
     list.push({
       key: "approve",
       icon: "shield",
@@ -2405,7 +2409,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         <PromptSelectors
           agent={<ModeSwitcher sessionID={sid} blocked={props.blocked?.() ?? false} hint={modeHint()} />}
           model={<ModelSelector sessionID={sid} blocked={props.blocked?.() ?? false} />}
-          variant={<ThinkingSelector sessionID={sid} blocked={props.blocked?.() ?? false} />}
+          variant={
+            montre("variante") ? ( // kua_change: variante de raisonnement masquée
+              <ThinkingSelector sessionID={sid} blocked={props.blocked?.() ?? false} />
+            ) : undefined
+          }
         />
         <div class="prompt-input-hint-actions">
           <div class="prompt-action" data-folded={hidden().length === 0 ? "" : undefined}>
@@ -2438,19 +2446,22 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
               />
             </div>
           </Show>
-          <div class="prompt-action" data-folded={folded("enhance") ? "" : undefined}>
-            <Tooltip value={language.t("prompt.action.enhance")} placement="top" openDelay={0}>
-              <IconButton
-                icon="wand-sparkles"
-                variant="ghost"
-                size="small"
-                onClick={handleEnhance}
-                disabled={!canEnhance()}
-                loading={enhancing()}
-                aria-label={language.t("prompt.action.enhance")}
-              />
-            </Tooltip>
-          </div>
+          <Show when={montre("ameliorer")}>
+            {/* kua_change: « améliorer la demande » masqué */}
+            <div class="prompt-action" data-folded={folded("enhance") ? "" : undefined}>
+              <Tooltip value={language.t("prompt.action.enhance")} placement="top" openDelay={0}>
+                <IconButton
+                  icon="wand-sparkles"
+                  variant="ghost"
+                  size="small"
+                  onClick={handleEnhance}
+                  disabled={!canEnhance()}
+                  loading={enhancing()}
+                  aria-label={language.t("prompt.action.enhance")}
+                />
+              </Tooltip>
+            </div>
+          </Show>
           <div class="prompt-action" data-folded={folded("approve") ? "" : undefined}>
             <Tooltip
               value={`${language.t(
@@ -2486,7 +2497,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                     when={goal.active()}
                     fallback={
                       <IconButton
-                        icon="send"
+                        icon="kua-envoi" // kua_change: flèche de Kua
                         variant="ghost"
                         size="small"
                         onClick={handleSendClick}
@@ -2496,7 +2507,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                     }
                   >
                     <IconButton
-                      icon="send"
+                      icon="kua-envoi" // kua_change: flèche de Kua
                       variant="ghost"
                       size="small"
                       onClick={handleSendClick}
@@ -2511,7 +2522,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
             >
               <Tooltip value={stopLabel()} placement="top" openDelay={0}>
                 <IconButton
-                  icon="stop"
+                  icon="kua-arreter" // kua_change: carré « Arrêter » de Kua
                   variant="ghost"
                   size="small"
                   onClick={() => session.abort()}

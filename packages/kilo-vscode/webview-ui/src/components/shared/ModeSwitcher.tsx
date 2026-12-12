@@ -16,9 +16,12 @@ import { useLanguage } from "../../context/language"
 import type { AgentInfo } from "../../types/messages"
 import { isEnterKeyCommitNotIme } from "../../utils/ime-enter"
 import { createTypeahead, isTypeaheadChar } from "../../utils/typeahead"
+import { libelleMode } from "../../kua/modes" // kua_change: noms des modes chez Kua
 
 /** Format an agent for display. Uses displayName if available, otherwise title-cases the slug. */
 function formatAgentLabel(agent: AgentInfo): string {
+  const kua = libelleMode(agent.name) // kua_change: le nom chez Kua d'abord (« Agent » pour Code)
+  if (kua) return kua // kua_change
   if (agent.displayName) return agent.displayName
   return agent.name
     .split(/[-_]/)
@@ -147,7 +150,7 @@ export const ModeSwitcherBase: Component<ModeSwitcherBaseProps> = (props) => {
   const triggerLabel = () => {
     const agent = props.agents.find((a) => a.name === props.value)
     if (agent) return formatAgentLabel(agent)
-    return props.value || "Code"
+    return libelleMode(props.value || "code") ?? props.value // kua_change: le repli « Code » passe par la table de Kua
   }
 
   return (
@@ -168,16 +171,22 @@ export const ModeSwitcherBase: Component<ModeSwitcherBaseProps> = (props) => {
             <Show when={triggerLabel()} keyed>
               {(label) => <span class="mode-switcher-trigger-label">{label}</span>}
             </Show>
+            {/* kua_change start: chevron de Kua (maquette Page-Agent-Etats), trait de 1,4 vers le bas */}
             <svg
-              class="selector-trigger-chevron"
+              class="selector-trigger-chevron kua-chevron"
               width="10"
               height="10"
-              viewBox="0 0 16 16"
-              fill="currentColor"
+              viewBox="0 0 10 10"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              aria-hidden="true"
               style={{ "flex-shrink": "0" }}
             >
-              <path d="M8 4l4 5H4l4-5z" />
+              <path d="M2.5 4l2.5 2.5L7.5 4" />
             </svg>
+            {/* kua_change end */}
           </>
         }
       >
