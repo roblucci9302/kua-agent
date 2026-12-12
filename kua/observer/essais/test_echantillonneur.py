@@ -20,7 +20,7 @@ class Arbre(unittest.TestCase):
             1: (0, "/sbin/launchd"),
             100: (1, EXE + " --user-data-dir /tmp/u"),
             101: (100, "/tmp/obs/Kua.app/Contents/Frameworks/Kua Helper (Plugin).app/x"),
-            102: (101, "/tmp/obs/Kua.app/Contents/Resources/app/extensions/kilocode.kilo-code/bin/kilo serve --port 0"),
+            102: (101, "/tmp/obs/Kua.app/Contents/Resources/app/extensions/kilocode.kilo-code/bin/kua serve --port 0"),
             103: (102, "/bin/bash -c printf"),
             200: (1, EXE + "-autre"),  # préfixe sans séparateur : pas Kua
             201: (1, "/usr/bin/python3 faux_modele.py"),

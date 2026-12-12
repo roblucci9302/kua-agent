@@ -1,6 +1,7 @@
 name: Kua - mesure du demarrage du moteur (macOS x64)
 
-# Mesure, sur un Mac de GitHub, le temps entre le lancement de `kilo serve --port 0` et
+# Mesure, sur un Mac de GitHub, le temps entre le lancement de `<moteur> serve --port 0` et
+# (moteur : bin/kua pour le notre depuis M1, bin/kilo pour l'officiel)
 # l'annonce « listening on http », pour notre moteur et pour l'officiel 7.8.40, lances avec
 # l'environnement que leur donne server-manager.ts (dossier ouvert : un petit depot git).
 # Situations : premier lancement en quarantaine, a chaud, reseau muet, memoire saturee.
@@ -95,9 +96,10 @@ jobs:
             identite="$( jq -r '.publisher + "." + .name + "@" + .version' "${MESURE}/${nom}/extension/package.json" )"
             echo "${nom} : ${identite}"
             test "${identite}" = "${attendu}"
-            test -x "${MESURE}/${nom}/extension/bin/kilo"
+            moteur="kilo"; [[ "${nom}" != kua ]] || moteur="kua" # kua_change: notre moteur s'appelle « kua » (M1)
+            test -x "${MESURE}/${nom}/extension/bin/${moteur}"
             ls -l "${MESURE}/${nom}/extension/bin"
-            codesign -dv "${MESURE}/${nom}/extension/bin/kilo" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier|Authority)' || true
+            codesign -dv "${MESURE}/${nom}/extension/bin/${moteur}" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier|Authority)' || true
           }
           extraire kua "${MESURE}/telechargement/kua/${VSIX_NOM}" kilocode.kilo-code@7.8.40-kua.3
           extraire officiel "${MESURE}/telechargement/officiel.vsix" kilocode.kilo-code@7.8.40
@@ -124,7 +126,7 @@ jobs:
 
           LIMITE_S = 120
           nom, extension, situation, nombre, dossier, tsv = sys.argv[1:7]
-          kilo = os.path.join(extension, "bin", "kilo")
+          kilo = os.path.join(extension, "bin", "kua" if nom == "kua" else "kilo")  # M1 : notre moteur s'appelle « kua »
           version = subprocess.check_output(
               ["jq", "-r", ".version", os.path.join(extension, "package.json")], text=True
           ).strip()
@@ -279,7 +281,7 @@ jobs:
       - name: "Situation a : premier lancement en quarantaine"
         run: |
           for NOM in kua officiel; do
-            BIN="${MESURE}/${NOM}/extension/bin/kilo"
+            BIN="${MESURE}/${NOM}/extension/bin/kilo"; [[ "${NOM}" != kua ]] || BIN="${MESURE}/${NOM}/extension/bin/kua" # M1
             xattr -w com.apple.quarantine "0081;$( printf '%x' "$( date +%s )" );Chrome;" "${BIN}"
             xattr -l "${BIN}"
             python3 -I "${OUTILS}/lancer.py" "${NOM}" "${MESURE}/${NOM}/extension" quarantaine 1 "${MESURE}/dossier" "${TSV}"

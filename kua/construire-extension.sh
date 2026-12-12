@@ -105,8 +105,8 @@ echo "== Construire le moteur"
 ./packages/opencode/script/build.ts
 
 echo "== Verifier la version du moteur"
-VERSION="$( packages/opencode/dist/@kilocode/cli-linux-x64/bin/kilo --version )"
-echo "kilo --version : ${VERSION}"
+VERSION="$( packages/opencode/dist/@kilocode/cli-linux-x64/bin/kua --version )"
+echo "kua --version : ${VERSION}"
 grep -Fq "${KILO_VERSION_KUA}" <<< "${VERSION}" || erreur "Version du moteur inattendue : ${VERSION}"
 du -sh packages/opencode/dist
 df -h /
@@ -134,7 +134,8 @@ MANIFESTE="$( unzip -p "${VSIX}" extension.vsixmanifest )"
 LISTE="$( unzip -l "${VSIX}" )"
 grep -q 'TargetPlatform="darwin-x64"' <<< "${MANIFESTE}" \
   || erreur "La VSIX ne vise pas darwin-x64"
-grep -q ' extension/bin/kilo$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/bin/kilo"
+grep -q ' extension/bin/kua$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/bin/kua"
+! grep -q ' extension/bin/kilo$' <<< "${LISTE}" || erreur "La VSIX a encore extension/bin/kilo"
 
 # rg embarque : le moteur le trouve par le PATH (src/kua/coupures.ts) au lieu de le
 # telecharger depuis github.com au premier usage. Meme version que celle que le moteur

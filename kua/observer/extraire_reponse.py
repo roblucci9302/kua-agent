@@ -1,4 +1,4 @@
-"""Réponse du modèle lue dans la base du moteur (kilo.db), en lecture seule.
+"""Réponse du modèle lue dans la base du moteur (kua.db), en lecture seule.
 
 Séance observée en mode « vrai modèle » (kua-observer-reseau.yml, modele=anthropic) : après la
 séance, les messages de l'assistant (fournisseur, modèle, fin, erreur, parties texte) sont écrits
@@ -12,7 +12,7 @@ Schéma lu (Kilo 7.8.40, core/src/session/sql.ts et packages/schema/src/v1/sessi
       text, synthetic, ignored
 La base est en WAL : l'ouverture `mode=ro` lit aussi ce qui n'est pas encore reporté.
 
-Usage : python3 -I extraire_reponse.py --base <kilo.db> --sortie <json> [--fournisseur <id>]
+Usage : python3 -I extraire_reponse.py --base <kua.db> --sortie <json> [--fournisseur <id>]
 Sort 0 s'il existe un message de l'assistant terminé, au texte non vide (et du fournisseur
 demandé) ; 1 sinon ; 2 si la base ou ses tables sont illisibles (la sortie est écrite dans les
 trois cas, avec le champ « erreur »).

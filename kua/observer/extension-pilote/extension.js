@@ -107,7 +107,7 @@ async function piloter(journal, url, fichier) {
   noter(journal, etat ? `termine : ${JSON.stringify(etat)}` : "ECHEC le faux modele n'a pas servi sa reponse finale")
 }
 
-// Le journal du moteur (dossier ${XDG_DATA_HOME}/kilo/log) porte-t-il la connexion de l'extension ?
+// Le journal du moteur (dossier ${XDG_DATA_HOME}/kua/log) porte-t-il la connexion de l'extension ?
 function moteurConnecte(dossier) {
   let noms
   try {

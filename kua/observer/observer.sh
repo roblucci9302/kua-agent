@@ -50,7 +50,7 @@ EXECUTABLE="${APP}/Contents/MacOS/Kua"
 CLI="${APP}/Contents/Resources/app/bin/kua"
 MODELE="${MODELE:-faux}"
 MODELE_ANTHROPIC="claude-haiku-5-5"
-BASE_MOTEUR="${XDG}/data/kilo/kilo.db"
+BASE_MOTEUR="${XDG}/data/kua/kua.db" # le moteur range tout sous « kua » (M1)
 CODE_ENVERS="${OBS}/code-envers.txt"   # hors du dossier ouvert et des résultats
 case "${MODELE}" in
   faux) VERIFS_REQUISES="kua_lance bonjour_marqueur commande_lancee faux_modele_requetes kua_quitte domaines_produits" ;;
@@ -216,8 +216,8 @@ temoin() {
 }
 
 ecrire_configuration_moteur() { # port
-  mkdir -p "${XDG}/config/kilo"
-  cat > "${XDG}/config/kilo/kilo.jsonc" <<EOF
+  mkdir -p "${XDG}/config/kua"
+  cat > "${XDG}/config/kua/kilo.jsonc" <<EOF
 // Profil jetable de la seance observee : un faux modele local, aucune cle, aucun vrai modele.
 {
   "model": "faux/faux-modele",
@@ -235,12 +235,12 @@ ecrire_configuration_moteur() { # port
   "permission": { "edit": "allow", "bash": "allow" }
 }
 EOF
-  cp "${XDG}/config/kilo/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
+  cp "${XDG}/config/kua/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
 }
 
 ecrire_configuration_anthropic() {
-  mkdir -p "${XDG}/config/kilo"
-  cat > "${XDG}/config/kilo/kilo.jsonc" <<EOF
+  mkdir -p "${XDG}/config/kua"
+  cat > "${XDG}/config/kua/kilo.jsonc" <<EOF
 // Profil jetable de la seance observee, mode vrai modele. La cle n'est pas ici : le moteur la lit
 // dans ANTHROPIC_API_KEY (environnement de Kua seulement). Modifications, commandes et pages web
 // refusees : une seule question, a laquelle le modele repond par du texte.
@@ -258,7 +258,7 @@ ecrire_configuration_anthropic() {
   "permission": { "edit": "deny", "bash": "deny", "webfetch": "deny", "websearch": "deny" }
 }
 EOF
-  cp "${XDG}/config/kilo/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
+  cp "${XDG}/config/kua/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
 }
 
 # Kua lancé par son exécutable, en fond, avec la clé dans son seul environnement : export dans un
@@ -270,7 +270,7 @@ lancer_kua_anthropic() { # cle
       XDG_STATE_HOME="${XDG}/state" VSCODE_CLI=1 ELECTRON_NO_ATTACH_CONSOLE=1 \
       KUA_OBSERVER_MODE=anthropic \
       KUA_OBSERVER_JOURNAL="${JOURNAUX}/pilote.log" \
-      KUA_OBSERVER_MOTEUR_LOG="${XDG}/data/kilo/log" \
+      KUA_OBSERVER_MOTEUR_LOG="${XDG}/data/kua/log" \
       KUA_OBSERVER_FICHIER="${DOSSIER}/exemple.txt" \
       "${EXECUTABLE}" --user-data-dir "${UDD}" --extensions-dir "${EXT}" --new-window "${DOSSIER}" \
       > "${JOURNAUX}/lancement.log" 2>&1
@@ -473,7 +473,7 @@ seance() {
 
   # Journaux : ceux de Kua (profil jetable) et du moteur (XDG jetable).
   [[ -d "${UDD}/logs" ]] && cp -R "${UDD}/logs" "${JOURNAUX}/kua-logs"
-  [[ -d "${XDG}/data/kilo/log" ]] && cp -R "${XDG}/data/kilo/log" "${JOURNAUX}/moteur-log"
+  [[ -d "${XDG}/data/kua/log" ]] && cp -R "${XDG}/data/kua/log" "${JOURNAUX}/moteur-log"
   ls -la "${DOSSIER}" > "${JOURNAUX}/dossier-ouvert.txt"
   [[ "${MODELE}" != "anthropic" ]] || fin_anthropic
   return 0

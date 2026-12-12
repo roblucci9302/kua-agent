@@ -1,7 +1,7 @@
 """Relève chaque seconde les connexions réseau de l'arbre de processus de Kua (python3 standard).
 
 Arbre : le processus principal (chemin exact de l'exécutable) et tous ses descendants (hôte
-d'extensions, moteur `kilo serve`, assistants Electron, commandes lancées par l'agent).
+d'extensions, moteur `kua serve`, assistants Electron, commandes lancées par l'agent).
 Sorties :
   <sortie>            horodatage, pid, commande, proto, nom lsof (a:1->b:2), une ligne par connexion
   <processus>         pid, ppid, première vue, commande : chaque processus de l'arbre vu une fois
