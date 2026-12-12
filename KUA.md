@@ -286,9 +286,10 @@ Modifié :
   la ligne d'activité n'a plus de texte (ni le message brut du moteur ni `session.status.offline`), le signe
   « en cours » seul ; `MessageList.tsx` rend `CarteConnexionKua` à la suite du fil, après la carte d'accord ;
   `webview-ui/src/types/messages/webview-messages.ts` : le message `kuaReessayerConnexion` ;
-  `src/kilo-provider/early-message.ts` le route (rappel `kuaReessayerConnexion` du contexte, hors du grand
-  aiguillage de `KiloProvider`, déjà à la complexité maximale du lint) et `src/KiloProvider.ts` donne ce rappel,
-  qui appelle `reessayerConnexion` (`kua_change`).
+  `src/kilo-provider/early-message.ts` le route dans `routeBackgroundMessage` (une ligne vers
+  `routerReessayerConnexion` de `src/kua/connexion.ts`, rappel `kuaReessayerConnexion` du contexte ; ni le grand
+  aiguillage de `KiloProvider` ni `routeEarlyMessage`, déjà à la complexité maximale du lint) et
+  `src/KiloProvider.ts` donne ce rappel, qui appelle `reessayerConnexion` (`kua_change`).
 
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de

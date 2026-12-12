@@ -8,6 +8,7 @@ import { buildChatSettingsMessage } from "./chat-settings"
 import { buildThroughputSettingMessage } from "./throughput-settings"
 import { buildAutoApprovalReasonSettingMessage } from "./auto-approval-reason-settings"
 import type { ModelUsageMessage } from "./model-usage"
+import { routerReessayerConnexion } from "../kua/connexion" // kua_change
 
 type Ctx = {
   question: SuggestionContext
@@ -40,6 +41,9 @@ async function routeBackgroundMessage(
     ctx.caffeination()
     return true
   }
+  // kua_change: Réessayer de la carte de la panne A, réponse immédiate aux attentes réseau (N6) ; ici, pas dans
+  // routeEarlyMessage ni KiloProvider, déjà à la complexité maximale du lint
+  if (message.type === "kuaReessayerConnexion") return routerReessayerConnexion(message, ctx.kuaReessayerConnexion)
   if (message.type === "requestSessionBoard" || message.type === "resetSessionBoard") return ctx.board(message)
   if (message.type === "requestBackgroundJobs") {
     if (typeof message.sessionID === "string" && typeof message.requestID === "string") {
@@ -80,13 +84,6 @@ export async function routeEarlyMessage(
   message: { type: string; id?: unknown; text?: unknown; state?: unknown },
   ctx: Ctx,
 ): Promise<boolean> {
-  // kua_change: start — Réessayer de la carte de la panne A : réponse immédiate aux attentes réseau (N6)
-  if (message.type === "kuaReessayerConnexion") {
-    const input = message as { sessionID?: unknown }
-    if (typeof input.sessionID === "string") ctx.kuaReessayerConnexion?.(input.sessionID)
-    return true
-  }
-  // kua_change: end
   if (message.type === "resumeSession") {
     const input = message as { sessionID?: unknown; messageID?: unknown; requestID?: unknown }
     if (isResume(input)) {

@@ -16,3 +16,9 @@ export async function reessayerConnexion(client: KiloClient | null, sessionID: s
   }
   return attentes.length
 }
+
+/** Le message Réessayer de la vue : la réponse aux attentes de sa session, par le rappel donné par KiloProvider. */
+export function routerReessayerConnexion(message: { sessionID?: unknown }, repondre?: (sessionID: string) => void): true {
+  if (typeof message.sessionID === "string") repondre?.(message.sessionID)
+  return true
+}
