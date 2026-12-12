@@ -2427,6 +2427,7 @@ export const SessionProvider: ParentComponent = (props) => {
     if (!server.isConnected() || !sessionID || !messageID) return
     const requestID = crypto.randomUUID()
     clearClose(sessionID)
+    hideErrors(sessionID) // kua_change: la carte d'erreur du tour repris disparaît (N5a, Réessayer)
     startSubmission(sessionID, requestID)
     vscode.postMessage({ type: "resumeSession", sessionID, messageID, requestID })
     queueMicrotask(() => window.dispatchEvent(new CustomEvent("resumeAutoScroll")))

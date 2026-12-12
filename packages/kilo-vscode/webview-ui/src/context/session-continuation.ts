@@ -1,4 +1,5 @@
 import type { Message, Part } from "../types/messages"
+import { repriseApresPanne } from "../kua/reprise" // kua_change: reprise après une panne du modèle (N5a)
 
 export function continuation(input: {
   id?: string
@@ -39,6 +40,7 @@ export function continuation(input: {
   )
     return
   if (assistant.error?.name === "MessageAbortedError") return assistant.id
+  if (repriseApresPanne(assistant.error, input.parts(user.id))) return assistant.id // kua_change: panne épuisée (N5a)
   if (assistant.error) return
   if (!assistant.finish || assistant.finish === "tool-calls") return assistant.id
 }

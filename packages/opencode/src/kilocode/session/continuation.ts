@@ -2,6 +2,7 @@ import type { ModelMessage } from "ai"
 import { MessageV2 } from "@/session/message-v2"
 import { KiloSessionMessageOrder } from "./message-order"
 import { KiloSessionControl } from "./control"
+import { KuaReprise } from "@/kua/reprise" // kua_change: reprise après une panne du modèle (N5a)
 
 export namespace KiloSessionContinuation {
   export function target(messages: MessageV2.WithParts[]) {
@@ -34,6 +35,7 @@ export namespace KiloSessionContinuation {
     )
       return undefined
     if (MessageV2.AbortedError.isInstance(assistant.info.error)) return assistant.info.id
+    if (KuaReprise.apresPanne(assistant.info.error, user.parts)) return assistant.info.id // kua_change: panne épuisée (N5a)
     if (assistant.info.error) return undefined
     return !assistant.info.finish || assistant.info.finish === "tool-calls" ? assistant.info.id : undefined
   }

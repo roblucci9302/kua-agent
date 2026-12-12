@@ -1,0 +1,18 @@
+// kua_change: fichier propre à Kua (N5a, « Réessayer qui marche »).
+// Quand le panneau reprend-il un tour fini sur une erreur du modèle ? Miroir exact de la règle du moteur
+// (packages/opencode/src/kua/reprise.ts), que le moteur vérifie à nouveau avant de reprendre : APIError marquée
+// réessayable, ou de statut 5xx, que le moteur a réessayée jusqu'à épuisement ; jamais une erreur de clé ni une 4xx
+// non réessayable ; jamais un tour de mission (/goal), dont la demande n'a aucun texte écrit par l'utilisateur.
+// Les deux côtés jouent la même table d'essais (tests/unit/kua/reprise.test.ts et test/kua/reprise.test.ts).
+import type { Message, Part } from "../types/messages"
+
+const PREMIER_STATUT_SERVEUR = 500
+
+/** Vrai si le tour fini sur `error`, en réponse à la demande faite de `parts`, peut être repris. */
+export function repriseApresPanne(error: Message["error"], parts: Part[]) {
+  if (error?.name !== "APIError") return false
+  const status = error.data?.statusCode
+  const serveur = typeof status === "number" && status >= PREMIER_STATUT_SERVEUR
+  if (error.data?.isRetryable !== true && !serveur) return false
+  return parts.some((part) => part.type === "text" && !part.synthetic)
+}

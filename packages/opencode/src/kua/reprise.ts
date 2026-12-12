@@ -1,0 +1,23 @@
+// kua : quand le moteur reprend-il un tour fini sur une erreur du modèle (fiche N5a, « Réessayer qui marche ») ?
+// Kilo ne reprend qu'un tour abandonné. Kua reprend aussi un tour que le modèle a fait échouer par une erreur que
+// le moteur sait réessayer (session/retry.ts), une fois ses nouvelles tentatives épuisées : APIError marquée
+// réessayable, ou de statut 5xx (retry.ts les réessaie toujours). Jamais une erreur de clé ni une 4xx non
+// réessayable, que la même demande referait échouer ; jamais un tour de mission (/goal), dont la demande n'a
+// aucun texte écrit par l'utilisateur : la mission garde ses propres règles de pause et de reprise.
+// Règle tenue identique dans le panneau : packages/kilo-vscode/webview-ui/src/kua/reprise.ts (même table d'essais).
+import { MessageV2 } from "@/session/message-v2"
+
+const PREMIER_STATUT_SERVEUR = 500
+
+export namespace KuaReprise {
+  /** Vrai si le tour fini sur `error`, en réponse à la demande faite de `parts`, peut être repris. */
+  export function apresPanne(
+    error: unknown,
+    parts: ReadonlyArray<{ type: string; synthetic?: boolean }>,
+  ) {
+    if (!MessageV2.APIError.isInstance(error)) return false
+    const status = error.data.statusCode
+    if (error.data.isRetryable !== true && !(status !== undefined && status >= PREMIER_STATUT_SERVEUR)) return false
+    return parts.some((part) => part.type === "text" && !part.synthetic)
+  }
+}

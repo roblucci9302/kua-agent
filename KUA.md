@@ -167,6 +167,17 @@ Ajouté :
   `tests/fixtures/kua/carte-accord.tsx` (vraie carte sous happy-dom). Leurs essais : `packages/kilo-vscode/tests/unit/kua/composeur.test.ts` et sa
   fixture `tests/fixtures/kua/composeur.tsx` (vrai composeur et vrai `LanguageProvider` sous
   happy-dom, en français, en anglais et en allemand).
+- Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
+  `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
+  `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses
+  tentatives épuisées, se reprend comme un tour abandonné ; jamais une erreur de clé, une 4xx non
+  réessayable, ni un tour de mission (demande sans texte écrit par l'utilisateur, comme ceux de
+  `/goal`). `webview-ui/src/kua/reessayer.tsx`, le bouton « Réessayer »/« Retry » (`common.retry` dans
+  `textes.ts`) de la carte d'erreur, montré pour l'erreur du dernier message quand la reprise est
+  possible. Essais (même table) : `packages/kilo-vscode/tests/unit/kua/reprise.test.ts`
+  (`kua reprise panneau`, avec la fixture `tests/fixtures/kua/reprise.tsx` : vraie carte et vrai
+  `SessionProvider` sous happy-dom) et `packages/opencode/test/kua/reprise.test.ts`
+  (`kua reprise moteur`, dont la vraie boucle du moteur reprise face au faux fournisseur).
 - `packages/kilo-ui/src/kua/en-cours.tsx` : le signe « en cours » de Kua (design-system § 4.12),
   SVG 12 × 12 marqué `data-kua="en-cours"`, mêmes propriétés que le `Spinner` de l'amont.
 - `packages/kilo-vscode/THIRD_PARTY_LICENSES/geist.txt` : la licence OFL des polices Geist
@@ -216,6 +227,14 @@ Modifié :
   les cas des règles ne changent pas (la carte seule les rend encore, `showRules`
   vaut vrai par défaut). Les captures de Kilo `tests/permission-dock-dropdown.spec.ts` (Storybook, règles
   dépliées) ne sont pas touchées.
+
+- Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/context/session-continuation.ts` et
+  `packages/opencode/src/kilocode/session/continuation.ts` acceptent aussi la panne épuisée
+  (`repriseApresPanne`, `KuaReprise.apresPanne`) après l'abandon ; `webview-ui/src/context/session.tsx` :
+  `resume()` cache les erreurs de la session (`hideErrors`) ; `webview-ui/src/components/chat/ErrorDisplay.tsx` :
+  propriété `messageID` et `ReessayerErreur` dans la carte ; `TranscriptRow.tsx` lui passe le message
+  (`kua_change`). La reprise passe donc aussi par le bouton « Continuer » et Entrée à vide, comme après
+  un abandon. Les fichiers de `/goal` ne sont pas touchés.
 
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de

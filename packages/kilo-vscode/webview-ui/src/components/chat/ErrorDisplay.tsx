@@ -18,10 +18,12 @@ import {
   isSignedOutError,
 } from "../../utils/errorUtils"
 import ProviderConnectDialog from "../settings/ProviderConnectDialog"
+import { ReessayerErreur } from "../../kua/reessayer" // kua_change: Réessayer dans la carte d'erreur (N5a)
 
 export interface ErrorDisplayProps {
   error: NonNullable<AssistantMessage["error"]>
   onLogin?: () => void
+  messageID?: string // kua_change: message en erreur, que Réessayer reprend (N5a)
 }
 
 export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
@@ -82,6 +84,8 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
               <ErrorDetails error={props.error} />
             </Collapsible.Content>
           </Collapsible>
+          {/* kua_change: Réessayer relance le tour sur la même demande (N5a) */}
+          {props.messageID && <ReessayerErreur messageID={props.messageID} />}
         </Card>
       }
     >

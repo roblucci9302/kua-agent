@@ -26,9 +26,15 @@ const ACCORD: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Carte d'erreur (N5a) : le bouton qui relance le tour sur la même demande.
+const ERREUR: Record<Langue, Record<string, string>> = {
+  fr: { "common.retry": "Réessayer" },
+  en: { "common.retry": "Retry" },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
-  fr: { "prompt.placeholder.default": INVITE.fr, "prompt.placeholder.hint": INVITE.fr, ...ACCORD.fr },
-  en: { "prompt.placeholder.default": INVITE.en, "prompt.placeholder.hint": INVITE.en, ...ACCORD.en },
+  fr: { "prompt.placeholder.default": INVITE.fr, "prompt.placeholder.hint": INVITE.fr, ...ACCORD.fr, ...ERREUR.fr },
+  en: { "prompt.placeholder.default": INVITE.en, "prompt.placeholder.hint": INVITE.en, ...ACCORD.en, ...ERREUR.en },
 }
 
 /** Le texte de Kua pour cette clé dans cette langue, ou undefined pour garder celui de Kilo. */
