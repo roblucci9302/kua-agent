@@ -91,4 +91,29 @@ describe("kua noms extension", () => {
     const attendu = process.platform === "win32" ? "kua.exe" : "kua"
     expect(gestionnaire.getCliPath()).toBe(path.join(racine, "extension", "bin", attendu))
   })
+
+  it("aucun dossier ou fichier temporaire de l'extension ne commence par « kilo »", () => {
+    // Couture : les sources de l'extension, lues telles quelles (hors essais et doubles d'essai).
+    const src = path.resolve(import.meta.dir, "..", "..", "..", "src")
+    const fichiers: string[] = []
+    const parcourir = (dir: string): void => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const chemin = path.join(dir, e.name)
+        if (e.isDirectory()) {
+          if (e.name !== "__tests__" && e.name !== "test") parcourir(chemin)
+        } else if (/\.(ts|tsx)$/.test(e.name) && !/\.(test|spec)\./.test(e.name)) fichiers.push(chemin)
+      }
+    }
+    parcourir(src)
+    for (const a of ["agent-manager/GitOps.ts", "agent-manager/pr/PRActions.ts", "speech-to-text/capture.ts", "services/browser-automation/settings.ts"])
+      expect(fichiers.some((f) => f.endsWith(a))).toBe(true)
+    const fautifs: string[] = []
+    for (const f of fichiers)
+      fs.readFileSync(f, "utf8")
+        .split("\n")
+        .forEach((l, i) => {
+          if (/tmpdir\(\)\s*,\s*["'`]kilo/.test(l)) fautifs.push(`${path.relative(src, f)}:${i + 1}`)
+        })
+    expect(fautifs).toEqual([])
+  })
 })

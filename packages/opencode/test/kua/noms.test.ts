@@ -173,4 +173,33 @@ describe("kua noms moteur", () => {
     },
     60_000,
   )
+
+  test("aucun dossier ou fichier temporaire du moteur ne commence par « kilo »", async () => {
+    // Couture : les sources du moteur et du cœur, lues telles quelles (hors essais).
+    const racines = [path.join(RACINE_MOTEUR, "src"), path.join(RACINE_MOTEUR, "..", "core", "src")]
+    const fichiers: string[] = []
+    const parcourir = async (dir: string): Promise<void> => {
+      for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+        const chemin = path.join(dir, e.name)
+        if (e.isDirectory()) await parcourir(chemin)
+        else if (/\.(ts|tsx)$/.test(e.name) && !/\.(test|spec)\./.test(e.name)) fichiers.push(chemin)
+      }
+    }
+    for (const r of racines) await parcourir(r)
+    const attendus = [
+      "kilocode/marketplace/skill-archive.ts",
+      "kilocode/session-portability/session-diff-restore.ts",
+      "kilocode/auto-routing/eval.ts",
+      "kilocode/cli/cmd/pty-smoke.ts",
+    ]
+    for (const a of attendus) expect(fichiers.some((f) => f.endsWith(a))).toBe(true)
+    const fautifs: string[] = []
+    for (const f of fichiers) {
+      const lignes = (await fs.readFile(f, "utf8")).split("\n")
+      lignes.forEach((l, i) => {
+        if (/tmpdir\(\)\s*,\s*["'`]kilo/.test(l)) fautifs.push(`${path.relative(RACINE_MOTEUR, f)}:${i + 1}`)
+      })
+    }
+    expect(fautifs).toEqual([])
+  })
 })
