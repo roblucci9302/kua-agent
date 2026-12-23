@@ -15,6 +15,7 @@ import { useDialog } from "@kilocode/kilo-ui/context/dialog"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
 import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
+import { chercherParTitre } from "../../kua/recherche" // kua_change: recherche sur le titre affiché
 import { formatRelativeDate } from "../../utils/date"
 import type { SessionInfo } from "../../types/messages"
 import { SessionRenameEditor } from "../shared/SessionRenameEditor"
@@ -200,9 +201,10 @@ const SessionList: Component<SessionListProps> = (props) => {
   return (
     <div class="session-list">
       <List<SessionInfo>
-        items={items()}
+        // kua_change: la recherche porte sur le titre affiché, la liste filtre donc elle-même
+        items={(query) => chercherParTitre(items(), query, name)}
+        skipFilter={() => true}
         key={(s) => s.id}
-        filterKeys={["title"]}
         current={currentSession()}
         onMove={announce}
         onSelect={(s) => {

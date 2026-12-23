@@ -289,7 +289,17 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   }
   const hasGit = () => server.gitInstalled()
   const modelKeys = createMemo(() => new Set(provider.models().map((model) => `${model.providerID}/${model.id}`)))
-  const mention = useFileMention(vscode, () => server.workspaceDirectory(), sid, hasGit, props.worktrees, modelKeys)
+  // kua_change: les conversations se cherchent sous leur titre affiché
+  const nouvelle = () => language.t("command.session.new")
+  const mention = useFileMention(
+    vscode,
+    () => server.workspaceDirectory(),
+    sid,
+    hasGit,
+    props.worktrees,
+    modelKeys,
+    nouvelle,
+  )
   // Picking the `@` model entry reuses the shared model selector: it is
   // mounted hidden and opened through its programmatic-open event. The mention
   // latch resets immediately because the selector owns its own open state, so

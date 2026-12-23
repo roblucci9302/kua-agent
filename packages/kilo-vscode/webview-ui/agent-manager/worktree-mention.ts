@@ -106,7 +106,11 @@ export interface WorktreeMention {
  * worktrees, and builds only attachments that are safe before the new worktree
  * exists. The shared file/terminal/git entries are intentionally not offered.
  */
-export function useWorktreeMention(vscode: VSCodeContext, worktrees: Accessor<WorktreeReference[]>): WorktreeMention {
+export function useWorktreeMention(
+  vscode: VSCodeContext,
+  worktrees: Accessor<WorktreeReference[]>,
+  nouvelle?: Accessor<string>, // kua_change: titre par défaut traduit, pour la recherche
+): WorktreeMention {
   const [query, setQuery] = createSignal<string | null>(null)
   const [results, setResults] = createSignal<MentionResult[]>([])
   const [index, setIndex] = createSignal(0)
@@ -149,7 +153,7 @@ export function useWorktreeMention(vscode: VSCodeContext, worktrees: Accessor<Wo
 
   const sessionResults = (value: string): MentionResult[] => {
     if (!value) return []
-    return filterSessions(candidates(), value)
+    return filterSessions(candidates(), value, nouvelle?.())
       .slice(0, SESSION_RESULT_LIMIT)
       .map((session) => ({ type: "session", value: sessionMentionToken(session, mentioned()), session }))
   }

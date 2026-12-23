@@ -44,7 +44,7 @@ export function SessionMentionPicker(props: Props) {
       }}
     >
       <List<SessionSearchItem>
-        items={(query) => filterSessions(props.sessions, query)}
+        items={(query) => filterSessions(props.sessions, query, language.t("command.session.new"))} // kua_change
         key={(item) => item.id}
         skipFilter={() => true}
         search={{ placeholder: "Search sessions", autofocus: true }}

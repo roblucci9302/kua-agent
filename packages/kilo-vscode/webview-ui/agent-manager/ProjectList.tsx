@@ -164,7 +164,16 @@ export const ProjectList: Component<Props> = (props) => {
           title:
             titreSession(session.title, props.t("command.session.new")) || props.t("agentManager.session.untitled"),
           meta: [project.label, where],
-          search: [project.label, where, wt?.branch, session.title, session.id].filter(Boolean).join(" "),
+          // kua_change: recherche sur le titre affiché
+          search: [
+            project.label,
+            where,
+            wt?.branch,
+            titreSession(session.title, props.t("command.session.new")),
+            session.id,
+          ]
+            .filter(Boolean)
+            .join(" "),
           updatedAt: session.updatedAt,
           state: props.sessionActivity(session.id),
           visible: project.expanded,

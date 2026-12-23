@@ -417,7 +417,8 @@ export const NewWorktreeDialog: Component<{
   window.addEventListener("focusPrompt", onFocusPrompt)
   onCleanup(() => window.removeEventListener("focusPrompt", onFocusPrompt))
 
-  const mention = useWorktreeMention(vscode, () => props.worktrees?.() ?? [])
+  const nouvelle = () => t("command.session.new") // kua_change: titre affiché, pour la recherche
+  const mention = useWorktreeMention(vscode, () => props.worktrees?.() ?? [], nouvelle)
   let highlightRef: HTMLDivElement | undefined
   const mentionSegments = createMemo(() => segmentMentionText(prompt(), mention.highlightTokens()))
   const syncHighlight = () => {

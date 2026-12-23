@@ -3,6 +3,7 @@ import type { FileAttachment, FileSearchItem, SessionSearchItem } from "../types
 import { GIT_CHANGES_MENTION } from "./git-changes-context-utils"
 import { TERMINAL_MENTION } from "./terminal-context-utils"
 import { escapeRegExp } from "../utils/escape-regexp"
+import { titreSession } from "../kua/titre" // kua_change: titre par défaut traduit
 
 /**
  * The in-progress `@mention` query ending at the cursor.
@@ -253,10 +254,12 @@ export function buildMentionResults(
   return rankMentionResults(query, [...references, ...sessions, ...results])
 }
 
-export function filterSessions(sessions: SessionSearchItem[], query: string) {
+export function filterSessions(sessions: SessionSearchItem[], query: string, nouvelle?: string) {
   if (!query) return sessions.slice(0, 50)
+  // kua_change: la recherche porte sur le titre affiché
+  const titre = (item: SessionSearchItem) => (nouvelle ? titreSession(item.title, nouvelle) : item.title)
   return fuzzysort
-    .go(query.toLowerCase(), sessions, { keys: ["title", "worktreeName"], limit: 50 })
+    .go(query.toLowerCase(), sessions, { keys: [titre, "worktreeName"], limit: 50 }) // kua_change
     .map((item) => item.obj)
 }
 

@@ -10,6 +10,7 @@ import { useConfig } from "../../context/config"
 import { formatIndexingLabel, useIndexing } from "../../context/indexing"
 import { useKiloEmbeddingModels } from "../../context/kilo-embedding-models"
 import { useLanguage } from "../../context/language"
+import { texteKua } from "../../kua/textes" // kua_change: textes traduits
 import { useProvider } from "../../context/provider"
 import { useServer } from "../../context/server"
 import { useVSCode } from "../../context/vscode"
@@ -33,7 +34,7 @@ type Project = { id: string; root: string; label: string }
 type TuningKey = "searchMinScore" | "searchMaxResults" | "embeddingBatchSize" | "scannerMaxBatchRetries"
 
 const allProviders: { value: ProviderId; label: string }[] = [
-  { value: "kilo", label: "Kilo" },
+  { value: "kilo", label: "Gateway" }, // kua_change: le service perd la marque
   { value: "openai", label: "OpenAI" },
   { value: "ollama", label: "Ollama (local)" },
   { value: "openai-compatible", label: "OpenAI-Compatible" },
@@ -472,7 +473,9 @@ const IndexingTab: Component = () => {
                 : String(cfg().dimension)
             }
             placeholder={
-              selectedProvider() === "kilo" ? "Provided by Kilo" : language.t("settings.indexing.dimension.placeholder")
+              selectedProvider() === "kilo"
+                ? texteKua(language.locale(), "kua.indexation.fournie") // kua_change
+                : language.t("settings.indexing.dimension.placeholder")
             }
             disabled={selectedProvider() === "kilo"}
             onChange={(value) => saveNumber("dimension", value, { integer: true, min: 1 })}

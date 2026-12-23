@@ -184,7 +184,7 @@ export class NotebookBridge {
     if (!root) {
       const accepted = await this.reject(request.id, directory, {
         code: "invalid_path",
-        message: "Notebook request directory is not an active VS Code workspace",
+        message: "Notebook request directory is not an active Kua workspace", // kua_change: nom affiché
       })
       if (accepted) this.remember(this.settled, request.id)
       return

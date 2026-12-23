@@ -40,7 +40,7 @@ export function createGitExecutable(options: GitExecutableOptions = {}): GitExec
               options.preferred?.(),
               new Promise<never>((_, reject) => {
                 timer = setTimeout(() => {
-                  reject(new Error(`VS Code Git activation timed out after ${timeout}ms`))
+                  reject(new Error(`Kua Git activation timed out after ${timeout}ms`)) // kua_change: nom affiché
                 }, timeout)
               }),
             ])) ?? "git"

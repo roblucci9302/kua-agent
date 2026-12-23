@@ -1043,22 +1043,23 @@ export class WorktreeManager {
   // ---------------------------------------------------------------------------
 
   async ensureGitExclude(): Promise<void> {
+    // kua_change: les commentaires écrits dans .git/info/exclude disent Kua
     const target = await this.excludeTarget()
     const items = [
-      [".kilo/worktrees/", "Kilo Code agent worktrees"],
-      [".kilo/agent-manager.json", "Kilo Agent Manager state"],
-      [".kilo/setup-script", "Kilo Code worktree setup script"],
-      [".kilo/setup-script.sh", "Kilo Code worktree setup script"],
-      [".kilo/setup-script.ps1", "Kilo Code worktree setup script"],
-      [".kilo/setup-script.cmd", "Kilo Code worktree setup script"],
-      [".kilo/setup-script.bat", "Kilo Code worktree setup script"],
-      [".kilocode/worktrees/", "Kilo Code legacy agent worktrees"],
-      [".kilocode/agent-manager.json", "Kilo Agent Manager legacy state"],
-      [".kilocode/setup-script", "Kilo Code legacy worktree setup script"],
-      [".kilocode/setup-script.sh", "Kilo Code legacy worktree setup script"],
-      [".kilocode/setup-script.ps1", "Kilo Code legacy worktree setup script"],
-      [".kilocode/setup-script.cmd", "Kilo Code legacy worktree setup script"],
-      [".kilocode/setup-script.bat", "Kilo Code legacy worktree setup script"],
+      [".kilo/worktrees/", "Kua agent worktrees"],
+      [".kilo/agent-manager.json", "Kua Agent Manager state"],
+      [".kilo/setup-script", "Kua worktree setup script"],
+      [".kilo/setup-script.sh", "Kua worktree setup script"],
+      [".kilo/setup-script.ps1", "Kua worktree setup script"],
+      [".kilo/setup-script.cmd", "Kua worktree setup script"],
+      [".kilo/setup-script.bat", "Kua worktree setup script"],
+      [".kilocode/worktrees/", "Kua legacy agent worktrees"],
+      [".kilocode/agent-manager.json", "Kua Agent Manager legacy state"],
+      [".kilocode/setup-script", "Kua legacy worktree setup script"],
+      [".kilocode/setup-script.sh", "Kua legacy worktree setup script"],
+      [".kilocode/setup-script.ps1", "Kua legacy worktree setup script"],
+      [".kilocode/setup-script.cmd", "Kua legacy worktree setup script"],
+      [".kilocode/setup-script.bat", "Kua legacy worktree setup script"],
     ] as const
 
     for (const [entry, comment] of items) {

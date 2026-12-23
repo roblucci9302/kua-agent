@@ -18,7 +18,8 @@ const SERVICES = new RegExp(AVANT + String.raw`Kilo(?:['’]s)?[ -](?=(?:Gateway
 const NOMS = new RegExp(
   AVANT +
     String.raw`(?:Kilo Code|Kilo|OpenCode|(?:Microsoft )?Visual Studio Code|(?:Microsoft )?VS ?Code)` +
-    String.raw`(?![A-Za-z0-9_]|\.[A-Za-z0-9]|-Org)`,
+    // Le génitif danois et norvégien, « VS Codes », laisse son « s » au nom de Kua.
+    String.raw`(?:(?<=VS ?Code)(?=s(?![A-Za-z0-9_]))|(?![A-Za-z0-9_]|\.[A-Za-z0-9]|-Org))`,
   "g",
 )
 

@@ -325,7 +325,8 @@ export class VscodeHost implements Host {
     const version = /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(vscode.version)
     if (!version || !(Number(version.at(1)) > 1 || (Number(version.at(1)) === 1 && Number(version.at(2)) >= 111))) {
       throw new Error(
-        vscode.l10n.t("Update VS Code to 1.111 or later to clone here. You can still use Open local folder."),
+        // kua_change: la version 1.111 est celle de la base, pas un numéro de Kua
+        vscode.l10n.t("Update Kua to clone here. You can still use Open local folder."),
       )
     }
     const extension = vscode.extensions.getExtension<{

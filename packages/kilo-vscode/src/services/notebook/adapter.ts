@@ -226,7 +226,7 @@ export class NotebookAdapter {
       })()
       this.revision(this.remember(loaded.document, loaded.target), expectedRevision, loaded.path, request.index)
       if (!(await this.deps.apply(this.deps.edit(loaded.document.uri, edits)))) {
-        throw new NotebookError("unsupported", "VS Code rejected the notebook edit", {
+        throw new NotebookError("unsupported", "Kua rejected the notebook edit", { // kua_change: nom affiché
           path: loaded.path,
           index: request.index,
         })
@@ -434,7 +434,7 @@ export class NotebookAdapter {
         reject(
           new NotebookError(
             "execution_failed",
-            "The execution command was dispatched, but VS Code reported no execution activity before the startup timeout. Ensure a kernel is selected and try again",
+            "The execution command was dispatched, but Kua reported no execution activity before the startup timeout. Ensure a kernel is selected and try again", // kua_change: nom affiché
             { path, index: request.index },
           ),
         )

@@ -166,6 +166,7 @@ export function useFileMention(
   git?: Accessor<boolean>,
   worktrees?: Accessor<WorktreeReference[]>,
   modelKeys?: Accessor<Set<string>>,
+  nouvelle?: Accessor<string>, // kua_change: titre par défaut traduit, pour la recherche
 ): FileMention {
   const [mentionedPaths, setMentionedPaths] = createSignal<Set<string>>(new Set())
   const [mentionedSessions, setMentionedSessions] = createSignal<Map<string, SessionSearchItem>>(new Map())
@@ -203,7 +204,7 @@ export function useFileMention(
   // burying the file list under every recent session.
   const sessionResults = (query: string): MentionResult[] => {
     if (!query) return []
-    return filterSessions(sessionCandidates(), query)
+    return filterSessions(sessionCandidates(), query, nouvelle?.()) // kua_change
       .slice(0, SESSION_RESULT_LIMIT)
       .map((session) => ({ type: "session", value: sessionMentionToken(session, knownSessions), session }))
   }

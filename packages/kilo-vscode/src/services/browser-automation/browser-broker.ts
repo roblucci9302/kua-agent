@@ -132,12 +132,13 @@ export class BrowserLaunchError extends Error {
     readonly missing: "chrome" | "chromium" | undefined,
     cause: unknown,
   ) {
+    // kua_change: noms affichés dans les messages de ce fichier
     const detail = cause instanceof Error ? cause.message : String(cause)
     super(
       missing === "chrome"
-        ? "Google Chrome was not found. Install Chrome or disable Use System Chrome in Kilo Settings > Experimental for the Integrated Browser to use an installed Playwright Chromium browser."
+        ? "Google Chrome was not found. Install Chrome or disable Use System Chrome in Kua Settings > Experimental for the Integrated Browser to use an installed Playwright Chromium browser."
         : missing === "chromium"
-          ? "A compatible Playwright Chromium browser was not found. Install one or enable Use System Chrome in Kilo Settings > Experimental for the Integrated Browser."
+          ? "A compatible Playwright Chromium browser was not found. Install one or enable Use System Chrome in Kua Settings > Experimental for the Integrated Browser."
           : `The browser could not start. ${detail}`,
       { cause },
     )
@@ -177,7 +178,7 @@ function reason(entry: Entry, error: unknown, url: URL): unknown {
   if (entry.unreachable) return new BrowserNavigationError(unreachable(url.href), entry.response)
   if (entry.waiting.size === 0 || !TIMEOUT.test(error instanceof Error ? error.message : String(error))) return error
   return new BrowserNavigationError(
-    "Browser navigation stopped while waiting for approval in VS Code. Dismiss the approval prompt and retry.",
+    "Browser navigation stopped while waiting for approval in Kua. Dismiss the approval prompt and retry.",
   )
 }
 
@@ -1105,7 +1106,7 @@ export class BrowserBroker {
     if (this.closed) throw new Error("Browser broker is closed")
     if (this.opts.trusted && !this.opts.trusted()) throw new Error("Browser preview requires a trusted workspace.")
     if (this.opts.enabled && !this.opts.enabled()) {
-      throw new Error("Browser automation is disabled. Enable it in Kilo Settings > Experimental.")
+      throw new Error("Browser automation is disabled. Enable it in Kua Settings > Experimental.")
     }
   }
 

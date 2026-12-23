@@ -203,7 +203,14 @@ Ajouté :
   donnée ne changent pas. Appelé, sous `kua_change`, par l'en-tête, l'historique, l'accueil, les onglets, l'éditeur
   de nom, les mentions, le gestionnaire d'agents (`tab-order.ts` : jamais la date en nom de copie isolée) et la
   notification (`extension.ts`). `i18n/fr.ts` : « Nouvelle session » sans majuscule. Essais :
-  `tests/unit/kua/noms.test.ts` (`kua textes titres de session`).
+  `tests/unit/kua/noms.test.ts` (`kua textes titres de session`). La recherche (historique, mentions, gestionnaire
+  d'agents) porte sur le titre affiché (`kua/recherche.ts`, `filterSessions`).
+- Textes écrits en dur : `noms.test.ts` lit toutes les chaînes de `src/`, `webview-ui/` et `packages/kilo-ui/src`
+  avec l'analyseur de TypeScript ; chaque exception est écrite et motivée dans `MARQUES_ECRITES`. `marque.ts` filtre
+  aussi le génitif « VS Codes ». Les robots GitHub de Kilo n'ont plus de logo (`PRAvatar.tsx`). Essais de Kilo
+  adaptés : `kilo-provider-memory`, `browser-broker`, `injected-prompt`, `git-executable`, `notebook-bridge`,
+  `agent-project-clone`, `worktree-diagnostics`, et les fixtures `pr-comments-render`, `profile-status`,
+  `browser-network`.
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses

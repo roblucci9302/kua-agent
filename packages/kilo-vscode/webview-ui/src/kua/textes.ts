@@ -63,10 +63,12 @@ const DURS: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.veille.commande": "Garder l'ordinateur éveillé pendant que les agents de Kua travaillent",
     "kua.message.autreSession": "Envoyé par Kua depuis une autre session",
+    "kua.indexation.fournie": "Fournie par la passerelle",
   },
   en: {
     "kua.veille.commande": "Keep the computer awake while Kua agents work",
     "kua.message.autreSession": "Sent by Kua from another session",
+    "kua.indexation.fournie": "Provided by the gateway",
   },
 }
 
@@ -126,7 +128,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
     "dialog.usageExceeded.freeTier.description":
       "Tu as atteint la limite gratuite de ce modèle. Choisis un autre modèle ou ajoute la clé de ton fournisseur dans les réglages.",
     "settings.models.speechToText.disabledDescription":
-      "Pour choisir un modèle de transcription, indique ci-dessous l'adresse d'un serveur de transcription.",
+      "Pour choisir un modèle de transcription, indique ci-dessus l'adresse d'un serveur de transcription.",
     "settings.models.speechToTextModel.description":
       "Aucun serveur de transcription n'est réglé : indique son adresse pour utiliser la saisie vocale.",
     "settings.models.speechToTextBaseUrl.description":
@@ -165,7 +167,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
     "dialog.usageExceeded.freeTier.description":
       "You've reached this model's free limit. Pick another model or add your provider's key in Settings.",
     "settings.models.speechToText.disabledDescription":
-      "To choose a transcription model, enter a transcription server address below.",
+      "To choose a transcription model, enter a transcription server address above.",
     "settings.models.speechToTextModel.description":
       "No transcription server is set: enter its address to use voice input.",
     "settings.models.speechToTextBaseUrl.description":
