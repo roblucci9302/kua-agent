@@ -8,6 +8,7 @@
 # - ImportDefinitionsService.test.ts, RootPathContextService.test.ts : aucun analyseur de syntaxe charge (AST absent).
 # - commit-message/index.spec.ts : ecrit pour vitest (`vi.mocked`), et double de vscode sans ProgressLocation.
 # - test/extension.test.ts : essai du lanceur de VS Code (`suite`), pas de bun.
+# Les lignes "(bilan)" viennent du run 51457784362, sur la meme base ; 103 echecs en tout, dont des homonymes.
 src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > disposes orphaned terminals when a freshly mounted webview requests state
 src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > does not arm automatic naming for a custom branch
 src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > pushes worktree state before registering the session
@@ -101,3 +102,11 @@ src/services/commit-message/__tests__/index.spec.ts > commit-message service > c
 src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > shows cancellable progress in SourceControl location
 src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > uses the matching repository when SourceControl arg is provided
 src/test/extension.test.ts > (ne se charge pas)
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > (bilan) sortie 1, 1 pass, 10 fail, Ran 11 tests
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > (bilan) sortie 1, 0 pass, 8 fail, Ran 8 tests
+src/services/autocomplete/__tests__/MockWorkspace.spec.ts > (bilan) sortie 1, 0 pass, 1 fail, 1 error, Ran 1 test
+src/services/autocomplete/context/__tests__/VisibleCodeTracker.spec.ts > (bilan) sortie 1, 4 pass, 2 fail, Ran 6 tests
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > (bilan) sortie 1, 3 pass, 32 fail, Ran 35 tests
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > (bilan) sortie 1, 0 pass, 43 fail, Ran 43 tests
+src/services/commit-message/__tests__/index.spec.ts > (bilan) sortie 1, 6 pass, 6 fail, Ran 12 tests
+src/test/extension.test.ts > (bilan) sortie 1, 0 pass, 1 fail, 1 error, Ran 1 test
