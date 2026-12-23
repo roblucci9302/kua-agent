@@ -120,7 +120,7 @@ async function appelerAmont(
   throw refusDeLAmont(engagement.fournisseur, reponse.status, texte, reponse.headers.get("retry-after"))
 }
 
-/** Examine chaque événement : l'usage est compté, une erreur ou un événement illisible est remplacé. */
+/** Examine chaque événement d'un flux : l'usage est compté, une erreur ou un événement illisible est remplacé. */
 function creerExamen(fournisseur: NomFournisseur, compteur: Compteur, { connu }: Suivi): SurEvenement {
   let vus = 0
   return (evenement) => {
@@ -142,11 +142,11 @@ function relayerReponse(
   coupure: AbortController,
 ): Response {
   const type = reponse.headers.get("content-type") ?? "application/json"
-  const compteur = creerCompteur(FOURNISSEURS[engagement.fournisseur].format)
-  const examen = creerExamen(engagement.fournisseur, compteur, suivi)
+  const compteur = creerCompteur(FOURNISSEURS[engagement.fournisseur].format, engagement.prete.cacheLong)
+  const enFlux = type.startsWith("text/event-stream")
   const corps = relayer({
     corps: reponse.body ?? new Blob([]).stream(),
-    filtre: type.startsWith("text/event-stream") ? creerFiltreSse(examen) : creerFiltreJson(examen),
+    filtre: enFlux ? creerFiltreSse(creerExamen(engagement.fournisseur, compteur, suivi)) : creerFiltreJson(compteur.lire),
     clore: () => regler(outils, engagement, suivi, compteur.final(), { statut: reponse.status }),
     couper: () => coupure.abort(),
   })

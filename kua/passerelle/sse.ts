@@ -105,8 +105,8 @@ export function creerFiltreSse(surEvenement: SurEvenement): Filtre {
   }
 }
 
-/** Réponse JSON d'un seul tenant : elle passe telle quelle, et n'est montrée qu'à la fin. */
-export function creerFiltreJson(surEvenement: SurEvenement): Filtre {
+/** Réponse JSON d'un seul tenant : elle passe telle quelle, et n'est montrée qu'à la fin, si elle se lit. */
+export function creerFiltreJson(surReponse: (reponse: Objet) => void): Filtre {
   let vus: Uint8Array[] = []
   let taille = 0
   return {
@@ -117,7 +117,8 @@ export function creerFiltreJson(surEvenement: SurEvenement): Filtre {
       return octets
     },
     finir: () => {
-      if (taille <= EVENEMENT_MAX_OCTETS) surEvenement(lireObjet(new TextDecoder().decode(assembler(vus))))
+      const reponse = taille <= EVENEMENT_MAX_OCTETS ? lireObjet(new TextDecoder().decode(assembler(vus))) : ILLISIBLE
+      if (reponse !== ILLISIBLE) surReponse(reponse)
       return RIEN
     },
   }

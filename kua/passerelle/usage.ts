@@ -17,7 +17,7 @@ const verifier = (usage: Usage): Usage | undefined =>
   Object.values(usage).every((nombre) => Number.isSafeInteger(nombre) && nombre >= 0) ? usage : undefined
 
 /** L'entrée arrive au début (`message_start`), la sortie et la raison d'arrêt à la fin (`message_delta`). */
-function lecteurAnthropic(): Lecteur {
+function lecteurAnthropic(cacheLong: boolean): Lecteur {
   let cumul: Objet = {}
   return (evenement) => {
     const debut = evenement.type === "message_start"
@@ -29,8 +29,9 @@ function lecteurAnthropic(): Lecteur {
     if (debut || typeof arret !== "string") return undefined
     if (typeof cumul.input_tokens !== "number" || typeof cumul.output_tokens !== "number") return undefined
     const ecrits = jetons(cumul.cache_creation_input_tokens)
-    // Sans détail de durée, tout est compté au prix du cache le plus long.
-    const courts = jetons(objetOuVide(cumul.cache_creation).ephemeral_5m_input_tokens)
+    // Sans détail de durée : le prix long, si la demande a pu l'employer.
+    const detail = objetOuVide(cumul.cache_creation)
+    const courts = cacheLong || estObjet(cumul.cache_creation) ? jetons(detail.ephemeral_5m_input_tokens) : ecrits
     return verifier({
       entree: cumul.input_tokens,
       cacheLecture: jetons(cumul.cache_read_input_tokens),
@@ -91,16 +92,17 @@ function lireChat(evenement: Objet): Usage | undefined {
   return verifier({ entree, cacheLecture, cacheEcriture, cacheEcritureLongue: 0, sortie: usage.completion_tokens })
 }
 
-function creerLecteur(format: NomFormat): Lecteur {
-  if (format === "anthropic") return lecteurAnthropic()
+function creerLecteur(format: NomFormat, cacheLong: boolean): Lecteur {
+  if (format === "anthropic") return lecteurAnthropic(cacheLong)
   if (format === "google") return lecteurGoogle()
   return format === "openai" ? lireOpenai : lireChat
 }
 
 export type Compteur = { lire(evenement: Objet): void; final(): Usage | undefined }
 
-export function creerCompteur(format: NomFormat): Compteur {
-  const lire = creerLecteur(format)
+/** `cacheLong` : la demande écrit un cache d'une heure (Anthropic). */
+export function creerCompteur(format: NomFormat, cacheLong: boolean): Compteur {
+  const lire = creerLecteur(format, cacheLong)
   let final: Usage | undefined
   return {
     lire: (evenement) => {

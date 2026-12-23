@@ -2,12 +2,14 @@
 import type { Objet } from "../types.ts"
 import {
   booleen,
+  enregistrement,
   entierPositif,
   imageEnLigne,
   libre,
   liste,
   nombre,
   objet,
+  parametresEcrits,
   parmi,
   selonType,
   texte,
@@ -18,10 +20,15 @@ import type { Regle } from "./regles.ts"
 const REFLEXION_CHIFFREE = "reasoning.encrypted_content"
 
 const partieTexte = objet({ type: texte, text: texte }, { requis: ["text"] })
-const partieImage = objet(
+const champsImage = objet(
   { type: texte, image_url: imageEnLigne, detail: parmi("low", "high", "auto") },
   { requis: ["image_url"], interdits: { file_id: "piece" } },
 )
+/** « auto » laisse une image monter à 36 000 jetons ; « high » s'arrête à 3 000. */
+const partieImage: Regle = (valeur, contexte) => {
+  const propre = enregistrement(champsImage(valeur, contexte))
+  return { ...propre, detail: propre.detail === "low" ? "low" : "high" }
+}
 const parties = liste(
   selonType(
     {
@@ -51,7 +58,7 @@ const element = selonType(
       { type: texte, encrypted_content: texte, summary: liste(objet({ type: parmi("summary_text"), text: texte })) },
       { requis: ["encrypted_content"] },
     ),
-    function_call: objet({ type: texte, call_id: texte, name: texte, arguments: texte }),
+    function_call: objet({ type: texte, call_id: texte, name: texte, arguments: parametresEcrits }),
     function_call_output: objet({ type: texte, call_id: texte, output: texteOu(parties) }),
   },
   "piece",

@@ -1,5 +1,5 @@
 // Petites règles qui reconstruisent un corps de demande : ce qui n'est pas permis n'est pas recopié.
-import { majorerJetons } from "../jetons.ts"
+import { estObjet } from "../types.ts"
 import type { Objet } from "../types.ts"
 
 export type Raison = "corps" | "champ" | "outil" | "piece"
@@ -15,14 +15,24 @@ export class RefusDemande extends Error {
 /** Ce que la relecture apprend de la demande, sans jamais en garder de texte. */
 export type Contexte = {
   champsRetires: number
-  images: number
-  /** Ce que le base64 des images pèserait comme texte : retiré de l'estimation, où elles ont leur forfait. */
-  jetonsImages: number
+  /** Le base64 des images : il ne compte pas comme du texte, elles ont leur forfait. */
   octetsImages: number
+  /** Jetons que le fournisseur peut compter en plus d'un par octet de texte. */
+  jetonsAjoutes: number
   /** Un cache d'une heure est demandé (Anthropic) : son écriture coûte plus cher. */
   cacheLong: boolean
 }
-export const contexteNeuf = (): Contexte => ({ champsRetires: 0, images: 0, jetonsImages: 0, octetsImages: 0, cacheLong: false })
+export const contexteNeuf = (): Contexte => ({ champsRetires: 0, octetsImages: 0, jetonsAjoutes: 0, cacheLong: false })
+
+/** Le maximum des dix modèles : 16 384 carreaux et 2 balises, chez Qwen. */
+const JETONS_PAR_IMAGE = 16_386
+/**
+ * Balises posées autour d'un message, d'une pièce, d'un outil ou d'un paramètre d'appel. La forme la plus longue
+ * connue, `<｜DSML｜parameter name="…" string="false">…</｜DSML｜parameter>` de DeepSeek, en prend 15.
+ */
+const JETONS_PAR_ELEMENT = 16
+/** Espaces et séparateurs ajoutés autour d'un champ quand le fournisseur réécrit un schéma ou des arguments. */
+const JETONS_PAR_CHAMP = 4
 
 /** Rend la valeur à envoyer, ou refuse la demande. */
 export type Regle = (valeur: unknown, contexte: Contexte) => unknown
@@ -46,8 +56,42 @@ export const booleen = siVrai((valeur) => typeof valeur === "boolean")
 export const nombre = siVrai((valeur) => typeof valeur === "number" && Number.isFinite(valeur))
 export const entierPositif = siVrai((valeur) => Number.isSafeInteger(valeur) && Number(valeur) > 0)
 export const parmi = (...permis: string[]) => siVrai((valeur) => typeof valeur === "string" && permis.includes(valeur))
-/** Contenu sans effet chez le fournisseur : schéma d'un outil de fonction, arguments d'un appel. */
-export const libre: Regle = (valeur) => valeur
+
+function compterChamps(valeur: unknown): number {
+  if (typeof valeur !== "object" || valeur === null) return 0
+  return Object.values(valeur).reduce((total: number, contenu) => total + 1 + compterChamps(contenu), 0)
+}
+
+/** Contenu sans effet chez le fournisseur : le schéma d'un outil de fonction, son résultat. */
+export const libre: Regle = (valeur, contexte) => {
+  contexte.jetonsAjoutes += compterChamps(valeur) * JETONS_PAR_CHAMP
+  return valeur
+}
+
+/** Les arguments d'un appel : chacun est réécrit entre ses propres balises. */
+export const parametres: Regle = (valeur, contexte) => {
+  if (estObjet(valeur)) contexte.jetonsAjoutes += Object.keys(valeur).length * JETONS_PAR_ELEMENT
+  return libre(valeur, contexte)
+}
+
+/** Les mêmes, écrits en JSON dans un texte. */
+export const parametresEcrits: Regle = (valeur, contexte) => {
+  if (typeof valeur !== "string") return refuser("champ")
+  const lus = lireJson(valeur)
+  if (lus === undefined) return valeur
+  parametres(lus, contexte)
+  // Un nombre écrit `1e15` s'allonge quand il est réécrit.
+  contexte.jetonsAjoutes += Math.max(0, JSON.stringify(lus).length - valeur.length)
+  return valeur
+}
+
+function lireJson(ecrit: string): unknown {
+  try {
+    return JSON.parse(ecrit)
+  } catch {
+    return undefined // appel mal écrit par le modèle : le fournisseur n'a rien à réécrire
+  }
+}
 
 export const ouNul =
   (regle: Regle): Regle =>
@@ -61,8 +105,11 @@ export const texteOu =
 
 export const liste =
   (regle: Regle): Regle =>
-  (valeur, contexte) =>
-    Array.isArray(valeur) ? valeur.map((element) => regle(element, contexte)) : refuser("champ")
+  (valeur, contexte) => {
+    if (!Array.isArray(valeur)) return refuser("champ")
+    contexte.jetonsAjoutes += valeur.length * JETONS_PAR_ELEMENT
+    return valeur.map((element) => regle(element, contexte))
+  }
 
 /** Ne garde que les champs connus. `interdits` : champs dont la présence refuse toute la demande. */
 export function objet(
@@ -98,8 +145,7 @@ const ADRESSE_DONNEES = /^data:([a-z]+\/[a-z]+);base64,/
 
 function compterImage(donnees: string, contexte: Contexte): void {
   if (!BASE64.test(donnees)) refuser("piece")
-  contexte.images += 1
-  contexte.jetonsImages += majorerJetons(donnees)
+  contexte.jetonsAjoutes += JETONS_PAR_IMAGE
   contexte.octetsImages += donnees.length
 }
 

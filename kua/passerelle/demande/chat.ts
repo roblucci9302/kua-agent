@@ -9,6 +9,7 @@ import {
   nombre,
   objet,
   ouNul,
+  parametresEcrits,
   parmi,
   selonType,
   texte,
@@ -31,7 +32,7 @@ const contenu = texteOu(liste(selonType({ text: partieTexte, image_url: partieIm
 const appelOutil = selonType(
   {
     function: objet(
-      { type: texte, id: texte, function: objet({ name: texte, arguments: texte }), cache_control: cache },
+      { type: texte, id: texte, function: objet({ name: texte, arguments: parametresEcrits }), cache_control: cache },
       { requis: ["function"] },
     ),
   },

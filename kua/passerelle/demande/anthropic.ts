@@ -9,6 +9,7 @@ import {
   liste,
   nombre,
   objet,
+  parametres,
   parmi,
   selonType,
   texte,
@@ -39,7 +40,7 @@ const blocs = liste(
       image: blocImage,
       thinking: objet({ type: texte, thinking: texte, signature: texte }),
       redacted_thinking: objet({ type: texte, data: texte }),
-      tool_use: objet({ type: texte, id: texte, name: texte, input: libre, cache_control: cache }),
+      tool_use: objet({ type: texte, id: texte, name: texte, input: parametres, cache_control: cache }),
       tool_result: objet({
         type: texte,
         tool_use_id: texte,

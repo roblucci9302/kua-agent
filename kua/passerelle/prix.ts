@@ -57,24 +57,15 @@ export function coutReel(modele: Modele, usage: Usage): number {
 
 /** Ce que la sortie permise coûte à elle seule, une fois l'entrée raccourcie au plus : le premier palier. */
 export function coutSortieSeule(modele: Modele, sortie: number): number {
-  return coutMajore(modele, { entree: 0, entreeMax: 0, sortie, cacheLong: false })
+  return coutMajore(modele, { entree: 0, sortie, cacheLong: false })
 }
 
-export type DemandeMajoree = {
-  /** Jetons d'entrée estimés : ils font le montant. */
-  entree: number
-  /** Jetons d'entrée qu'on ne peut pas dépasser : ils font le palier, car un palier multiplie tout le prix. */
-  entreeMax: number
-  sortie: number
-  cacheLong: boolean
-}
+/** `entree` : les jetons d'entrée qu'on ne peut pas dépasser. Ils font le montant et le palier. */
+export type DemandeMajoree = { entree: number; sortie: number; cacheLong: boolean }
 
-/** Toute l'entrée au prix d'écriture du cache, toute la sortie permise, au palier le plus cher atteignable. */
-export function coutMajore(modele: Modele, { entree, entreeMax, sortie, cacheLong }: DemandeMajoree): number {
-  const atteignables = modele.paliers.filter((_, rang) => entreeMax > (modele.paliers[rang - 1]?.jusqua ?? -1))
-  const couts = atteignables.map((palier) => {
-    const prixEntree = Math.max(palier.entree, palier.cacheEcriture, cacheLong ? palier.cacheEcritureLongue : 0)
-    return entree * prixEntree + sortie * palier.sortie
-  })
-  return Math.ceil(Math.max(...couts) * NANODOLLARS_PAR_JETON)
+/** Toute l'entrée au prix d'écriture du cache, toute la sortie permise. Aucun prix ne baisse d'un palier à l'autre. */
+export function coutMajore(modele: Modele, { entree, sortie, cacheLong }: DemandeMajoree): number {
+  const palier = palierPour(modele, entree)
+  const prixEntree = Math.max(palier.entree, palier.cacheEcriture, cacheLong ? palier.cacheEcritureLongue : 0)
+  return Math.ceil((entree * prixEntree + sortie * palier.sortie) * NANODOLLARS_PAR_JETON)
 }

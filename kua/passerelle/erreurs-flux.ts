@@ -9,21 +9,25 @@ import { objetOuVide } from "./usage.ts"
 /** Définitif : réessayer sans comprendre garderait une réservation à chaque fois. */
 export const REFUS_ILLISIBLE = new RefusKua(424, "kua_fournisseur", { motif: "illisible" })
 
+const CHAMPS_GOOGLE = ["candidates", "usageMetadata", "promptFeedback"]
+
 /** Dit si l'objet a la forme d'un événement de réponse. Les types nouveaux d'Anthropic et d'OpenAI en sont. */
 function estReponse(format: NomFormat, evenement: Objet): boolean {
   if (format === "chat") return Array.isArray(evenement.choices)
-  if (format === "google") return evenement.candidates !== undefined || evenement.code === undefined
+  if (format === "google") return CHAMPS_GOOGLE.some((champ) => evenement[champ] !== undefined)
   return typeof evenement.type === "string"
 }
+
+const present = (valeur: unknown) => valeur !== undefined && valeur !== null
 
 /** Rend l'erreur que porte l'événement, dans la forme de son fournisseur. */
 function trouverErreur(format: NomFormat, evenement: Objet): unknown {
   // `response.incomplete` n'est pas une erreur : la réponse s'arrête à sa borne ou à un filtre.
   if (evenement.type === "response.failed") return objetOuVide(evenement.response).error ?? {}
-  if (evenement.type === "error") return evenement.error ?? evenement
-  if (evenement.type === undefined && evenement.error) return evenement.error
-  // Le code et le message peuvent aussi être posés à la racine (Alibaba).
-  return estReponse(format, evenement) ? undefined : evenement
+  if (present(evenement.error)) return evenement.error
+  // Le code et le message peuvent aussi être posés à la racine (Alibaba), sous n'importe quel type.
+  const posee = present(evenement.message) && (present(evenement.code) || present(evenement.status))
+  return posee || evenement.type === "error" || !estReponse(format, evenement) ? evenement : undefined
 }
 
 // Une erreur de flux n'a pas de statut : celui que le même code aurait eu en réponse directe. Premier trouvé.
