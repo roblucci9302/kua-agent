@@ -1,7 +1,7 @@
 name: Kua - essais
 
-# Joue les essais des fichiers que Kua touche dans l'extension, le moteur, le coeur et le bac a
-# sable, et le typage de chacun des quatre paquets ; puis ceux de la passerelle de modeles
+# Joue toute la suite de l'extension, les essais des fichiers que Kua touche dans le moteur, le coeur
+# et le bac a sable, et le typage de chacun des quatre paquets et du panneau ; puis ceux de la passerelle de modeles
 # (kua/passerelle/, M3), avec son typage.
 # Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
 # dans les check-runs du dernier commit de kua.
@@ -12,31 +12,14 @@ permissions:
   contents: read
 
 jobs:
-  essais:
-    name: essais
+  # Toute la suite de l'extension, celle que Kilo joue chez lui : une liste de fichiers a tenir
+  # laisserait passer un essai casse par un texte ou un nom change ailleurs.
+  extension:
+    name: extension
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Extension : essais de Kua et essais de Kilo des fichiers modifies (server-manager.ts,
-      # avatar.ts), puis essais des noms du moteur (M1 : dossiers et executable « kua ») et de
-      # l'identifiant de l'extension (M2 : kua.agent, cache bwrap de cli-resources.ts).
-      ESSAIS: >-
-        ./tests/unit/kua/demarrage.test.ts
-        ./tests/unit/kua/coupures.test.ts
-        ./tests/unit/kua/coupures-hote.test.ts
-        ./tests/unit/kua/avatar.test.ts
-        ./tests/unit/server-manager-utils.test.ts
-        ./tests/unit/server-manager-proxy-env.test.ts
-        ./tests/unit/project-avatar.test.ts
-        ./tests/unit/kua/noms.test.ts
-        ./tests/unit/document-reader.test.ts
-        ./tests/unit/worktree-pool-home.test.ts
-        ./tests/unit/open-config.test.ts
-        ./tests/unit/marketplace-install-modal.test.ts
-        ./tests/unit/kua/identifiant.test.ts
-        ./tests/unit/bwrap-helper.test.ts
-      FICHIERS_ATTENDUS: "14"
-      # Nombre d'essais de chaque fichier de Kua : "<motif du describe>=<nombre>", un par ligne.
+      # Nombre d'essais de chaque groupe de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
         kua/coupures : services de Kilo coupés au lancement du moteur >=15
@@ -44,6 +27,60 @@ jobs:
         kua/avatar : aucun téléchargement >=3
         kua noms extension >=6
         kua identifiant agent >=6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Action locale de Kilo, inchangee ; installe les dependances du depot.
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+
+      - name: Toute la suite de l'extension
+        working-directory: ./packages/kilo-vscode
+        shell: bash
+        run: |
+          set +e
+          bun test ./tests/unit/ > "${RUNNER_TEMP}/essais.txt" 2>&1
+          CODE=$?
+          set -e
+          cat "${RUNNER_TEMP}/essais.txt"
+          # Le nombre de fichiers vient du disque, avec les noms que bun reconnait : aucun essai
+          # n'est oublie en silence.
+          FICHIERS="$( find ./tests/unit -type f | grep -cE '[._](test|spec)\.(js|jsx|ts|tsx|mjs|cjs|mts|cts)$' )"
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais.txt" "${FICHIERS}" \
+            <<< "${ESSAIS_KUA_ATTENDUS}"
+          exit "${CODE}"
+
+      # Joue meme si les essais sont rouges : un run dit tous les resultats.
+      - name: Typage de l'extension
+        if: ${{ !cancelled() }}
+        working-directory: ./packages/kilo-vscode
+        run: bun run check-types
+
+      - name: Typage du panneau
+        if: ${{ !cancelled() }}
+        working-directory: ./packages/kilo-vscode
+        run: bun run check-types:webview
+
+      # Sonde : essais ranges sous src/, hors de la suite de Kilo.
+      - name: Essais sous src (sonde)
+        if: ${{ !cancelled() }}
+        working-directory: ./packages/kilo-vscode
+        shell: bash
+        run: |
+          CODE=0
+          while IFS= read -r FICHIER; do
+            if timeout 60 bun test "./${FICHIER#./}" > "${RUNNER_TEMP}/src.txt" 2>&1; then echo "SRC ok ${FICHIER}"; else echo "SRC rouge ${FICHIER}"; grep -E "\(fail\)|error:" "${RUNNER_TEMP}/src.txt" | head -3 || true; CODE=1; fi
+          done < <( find ./src -type f | grep -E '[._](test|spec)\.(ts|tsx)$' | sort )
+          exit "${CODE}"
+
+  essais:
+    name: essais
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
       # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
       # plugin/shared.ts, session/network.ts), puis essais des noms du moteur (M1).
       # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
@@ -107,27 +144,6 @@ jobs:
       - uses: ./.github/actions/setup-bun
         with:
           cache: false
-
-      - name: Essais des fichiers touches (extension)
-        working-directory: ./packages/kilo-vscode
-        shell: bash
-        run: |
-          set +e
-          # shellcheck disable=SC2086 # ESSAIS est une liste de chemins sans espace
-          bun test ${ESSAIS} > "${RUNNER_TEMP}/essais.txt" 2>&1
-          CODE=$?
-          set -e
-          cat "${RUNNER_TEMP}/essais.txt"
-          # Les essais de Kua doivent avoir tourne, en entier : sinon le vert ne prouve rien.
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais.txt" "${FICHIERS_ATTENDUS}" \
-            <<< "${ESSAIS_KUA_ATTENDUS}"
-          exit "${CODE}"
-
-      # Joue meme si les essais sont rouges : un run dit les deux resultats.
-      - name: Typage de l'extension
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/kilo-vscode
-        run: bun run check-types
 
       - name: Essais des fichiers touches (moteur)
         if: ${{ !cancelled() }}
