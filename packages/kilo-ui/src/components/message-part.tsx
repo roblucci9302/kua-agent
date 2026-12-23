@@ -38,6 +38,7 @@ import { useFileComponent } from "../context/file"
 import { useDialog } from "../context/dialog"
 import { useClipboard } from "../context/clipboard"
 import { type UiI18n, useI18n } from "../context/i18n"
+import { traduireRefus } from "../kua/refus" // kua_change
 import { BasicTool, useToolApprovalLine } from "./basic-tool"
 import { BoardMessage, BoardParticipantStack, BoardRoute } from "./board-message"
 import { preview } from "./board-route"
@@ -1467,6 +1468,7 @@ PART_MAPPING["tool"] = function ToolPartDisplay(props) {
                   </div>
                 )
               }
+              const refus = traduireRefus(cleaned, i18n.t) // kua_change: refus dans la langue de l'utilisateur
               const [title, ...rest] = cleaned.split(": ")
               const message = rest.join(": ")
               const status = message.match(/^(\d{3})(?:\s+|$)/)
@@ -1477,7 +1479,7 @@ PART_MAPPING["tool"] = function ToolPartDisplay(props) {
                   <div data-component="tool-error">
                     <Icon name="circle-ban-sign" size="small" />
                     <Switch>
-                      <Match when={title && title.length < 30}>
+                      <Match when={!refus && title && title.length < 30 /* kua_change */}>
                         <div data-slot="message-part-tool-error-content">
                           <div data-slot="message-part-tool-error-heading">
                             <div data-slot="message-part-tool-error-title">{title}</div>
@@ -1491,7 +1493,7 @@ PART_MAPPING["tool"] = function ToolPartDisplay(props) {
                         </div>
                       </Match>
                       <Match when={true}>
-                        <span data-slot="message-part-tool-error-message">{cleaned}</span>
+                        <span data-slot="message-part-tool-error-message">{refus ?? cleaned /* kua_change */}</span>
                       </Match>
                     </Switch>
                   </div>

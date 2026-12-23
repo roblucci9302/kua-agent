@@ -70,6 +70,18 @@ const DURS: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Carte d'un outil refusé (kilo-ui/src/kua/refus.ts) : le moteur écrit son refus en anglais, pour le modèle aussi.
+const REFUS: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.refus.seul": "Tu as refusé cette action.",
+    "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
+  },
+  en: {
+    "kua.refus.seul": "You denied this action.",
+    "kua.refus.message": "You denied this action with this message: {{message}}",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     "prompt.placeholder.default": INVITE.fr,
@@ -77,6 +89,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...ACCORD.fr,
     ...ERREUR.fr,
     ...DURS.fr,
+    ...REFUS.fr,
   },
   en: {
     "prompt.placeholder.default": INVITE.en,
@@ -84,6 +97,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...ACCORD.en,
     ...ERREUR.en,
     ...DURS.en,
+    ...REFUS.en,
   },
 }
 

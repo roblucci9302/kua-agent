@@ -94,3 +94,12 @@ body [data-kua="carte-erreur"] [data-slot="kua-erreur-actions"] button:focus-vis
   outline: 2px solid var(--kua-anneau);
   outline-offset: 2px;
 }
+
+/*
+ * Carte d'un outil en erreur, sans titre court (un refus, par exemple) : le message est un enfant direct de la rangée,
+ * et Kilo lui interdit de rétrécir (`flex: 1 0 auto`, message-part.css). Avec `max-width: 100%` à côté du
+ * pictogramme, il dépassait la carte et se coupait à droite. Il prend la place restante et se replie.
+ */
+body [data-component="tool-error"] > [data-slot="message-part-tool-error-message"] {
+  flex: 1 1 0;
+}
