@@ -6,8 +6,10 @@ import {
   FORMATS,
   FOURNISSEURS,
   JOUR,
+  USAGE_ATTENDU,
   amontNormal,
   corpsCourt,
+  coutDe,
   creerBanc,
   demande,
   fluxOctets,
@@ -25,6 +27,7 @@ const TEXTE_AMONT = "texte-de-l-amont-org-1234"
 const evenementOpenai = (error: Objet) =>
   `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", sequence_number: 3, response: { error, usage: null } })}`
 const evenementChat = (error: unknown) => `data: ${JSON.stringify({ error })}`
+const evenementNu = (racine: Objet) => `data: ${JSON.stringify(racine)}`
 const evenementAnthropic = (type: string, message = TEXTE_AMONT) =>
   `event: error\ndata: ${JSON.stringify({ type: "error", error: { type, message }, request_id: TEXTE_AMONT })}`
 const evenementGoogle = (code: number, status: string, message = TEXTE_AMONT) =>
@@ -73,6 +76,28 @@ const ERREURS_DE_FLUX: { fournisseur: NomFournisseur; evenement: string; code: s
   { fournisseur: "deepseek", evenement: evenementChat(TEXTE_AMONT), code: "kua_fournisseur" },
   { fournisseur: "qwen", evenement: evenementChat({ message: TEXTE_AMONT, code: "insufficient_quota" }), code: "kua_passager" },
   { fournisseur: "qwen", evenement: evenementChat({ message: TEXTE_AMONT, code: "Arrearage" }), code: "kua_fournisseur" },
+  { fournisseur: "qwen", evenement: evenementChat({ message: TEXTE_AMONT, code: "limit_requests" }), code: "kua_passager" },
+  { fournisseur: "qwen", evenement: evenementChat({ message: TEXTE_AMONT, code: "limit_burst_rate" }), code: "kua_passager" },
+  {
+    fournisseur: "qwen",
+    evenement: evenementChat({ message: TEXTE_AMONT, code: "throttling.data_inspection" }),
+    code: "kua_passager",
+  },
+  { fournisseur: "qwen", evenement: evenementNu({ code: 429, message: TEXTE_AMONT }), code: "kua_passager" },
+  { fournisseur: "qwen", evenement: evenementNu({ code: "429", message: TEXTE_AMONT }), code: "kua_passager" },
+  { fournisseur: "deepseek", evenement: evenementNu({ code: 503, message: TEXTE_AMONT }), code: "kua_passager" },
+  { fournisseur: "deepseek", evenement: evenementNu({ code: 401, message: TEXTE_AMONT }), code: "kua_fournisseur" },
+  { fournisseur: "deepseek", evenement: evenementNu({ code: 30_001, message: TEXTE_AMONT }), code: "kua_fournisseur" },
+  // Ni une réponse, ni une erreur connue : illisibles, donc définitives.
+  { fournisseur: "deepseek", evenement: evenementNu({ message: TEXTE_AMONT }), code: "kua_fournisseur" },
+  { fournisseur: "anthropic", evenement: evenementNu({ message: TEXTE_AMONT }), code: "kua_fournisseur" },
+  { fournisseur: "openai", evenement: evenementNu({ message: TEXTE_AMONT }), code: "kua_fournisseur" },
+  { fournisseur: "google", evenement: evenementNu({ code: 503, message: TEXTE_AMONT }), code: "kua_passager" },
+  ...FORMATS.flatMap((fournisseur) =>
+    [`data: ${TEXTE_AMONT}`, `data: "${TEXTE_AMONT}"`, `data: ["${TEXTE_AMONT}"]`, "data: null", `<html>${TEXTE_AMONT}`].map(
+      (evenement) => ({ fournisseur, evenement, code: "kua_fournisseur" }),
+    ),
+  ),
   {
     fournisseur: "qwen",
     evenement: `data: ${JSON.stringify({ code: "DataInspectionFailed", message: TEXTE_AMONT, request_id: "r" })}`,
@@ -130,6 +155,8 @@ describe("passerelle erreurs", () => {
   })
 
   test("insufficient_quota en 429 : solde vide chez OpenAI, débit dépassé chez Qwen", async () => {
+    for (const code of ["PrepaidBillOverdue", "PostpaidBillOverdue", "BudgetLimitExceeded", "CommodityNotPurchased"])
+      await verifier("qwen", () => reponseJson(429, { error: { code, message: TEXTE_AMONT } }), 424, "kua_fournisseur")
     const amont = () =>
       reponseJson(429, { error: { code: "insufficient_quota", message: TEXTE_AMONT } }, { "retry-after": "7" })
     await verifier("openai", amont, 424, "kua_fournisseur")
@@ -290,6 +317,29 @@ describe("passerelle erreurs", () => {
     while (total < NOMBRE_MORCEAUX * morceau.length) total += (await lecteur.read()).value?.length ?? 0
     expect(total).toBe("data: ".length + NOMBRE_MORCEAUX * morceau.length)
     await lecteur.cancel()
+  })
+
+  test("dernier événement tronqué par une fermeture propre : remplacé, le reste intact", async () => {
+    for (const fournisseur of FOURNISSEURS) {
+      const debut = FLUX[formatDe(fournisseur)][0]!
+      const tronque = `data: {"error":{"message":"${TEXTE_AMONT}`
+      const { texte, journal } = await obtenir(fournisseur, () => reponseFlux(fluxOctets([debut, tronque])))
+      expect(texte.startsWith(debut)).toBe(true)
+      expect(texte).toContain("Choisis un autre modèle")
+      expect(texte).not.toContain(TEXTE_AMONT)
+      expect(journal.at(-1)?.code).toBe("kua_fournisseur")
+    }
+  })
+
+  test("après une erreur remplacée, la suite passe et son usage compte", async () => {
+    for (const fournisseur of FORMATS) {
+      const suite = FLUX[formatDe(fournisseur)].join("")
+      const { texte, magasin } = await obtenir(fournisseur, () =>
+        reponseFlux(fluxOctets([`data: ${TEXTE_AMONT}\n\n${suite}`])),
+      )
+      expect(texte.endsWith(suite)).toBe(true)
+      expect(await magasin.depense(JOUR)).toBe(coutDe(USAGE_ATTENDU[formatDe(fournisseur)]))
+    }
   })
 
   test("coupure au milieu d'une erreur : le début n'en ressort pas", async () => {

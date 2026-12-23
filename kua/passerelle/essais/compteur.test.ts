@@ -244,6 +244,12 @@ describe("passerelle compteur", () => {
       for (const modele of modeles) {
         expect(Number.isInteger(modele.sortieMax) && modele.sortieMax > 0).toBe(true)
         expect(modele.paliers.at(-1)?.jusqua).toBe(null)
+        for (const [rang, palier] of modele.paliers.entries()) {
+          const precedent = modele.paliers[rang - 1]
+          if (!precedent) continue
+          for (const prix of ["entree", "cacheLecture", "cacheEcriture", "cacheEcritureLongue", "sortie"] as const)
+            expect(palier[prix]).toBeGreaterThanOrEqual(precedent[prix])
+        }
         for (const { jusqua: _, ...prix } of modele.paliers) {
           for (const valeur of Object.values(prix)) expect(valeur).toBeGreaterThan(0)
           expect((modele.sortieMax * prix.sortie) / 1_000_000).toBeLessThanOrEqual(0.25)

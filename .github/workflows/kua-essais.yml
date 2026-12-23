@@ -94,10 +94,10 @@ jobs:
         passerelle bout en bout >=4
         passerelle compteur >=14
         passerelle demande >=18
-        passerelle erreurs >=14
+        passerelle erreurs >=16
         passerelle fuites >=5
-        passerelle plafond >=12
-        passerelle simultane >=5
+        passerelle plafond >=14
+        passerelle simultane >=6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

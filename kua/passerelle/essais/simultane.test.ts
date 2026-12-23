@@ -9,10 +9,14 @@ import {
   coutDe,
   creerBanc,
   demande,
+  fluxOctets,
   montantReserve,
+  reponseFlux,
   reponseJson,
   recu,
 } from "./outils.ts"
+import { TABLE, coutReel } from "../prix.ts"
+import { USAGE_NUL } from "../types.ts"
 import type { Amont, OptionsBanc } from "./outils.ts"
 import type { Magasin } from "../magasin.ts"
 
@@ -114,5 +118,33 @@ describe("passerelle simultane", () => {
     await magasin.rendre(reservation.id)
     expect(await magasin.depense(JOUR)).toBe(200)
     expect((await magasin.releve())[0]?.demandes).toBe(1)
+  })
+
+  test("texte dense compté au-dessus du palier : le plafond n'est dépassé que de la marge annoncée", async () => {
+    const lettres = 180_000
+    const compte = DOLLAR
+    const modele = TABLE.find(({ id }) => id === "claude-haiku-5-5")!
+    // Marge annoncée : l'entrée réelle vaut au plus le double de l'entrée estimée (un jeton pour deux lettres).
+    const marge = coutReel(modele, { ...USAGE_NUL, cacheEcriture: lettres }) / 2
+    // Le pire : un jeton par lettre, tout écrit dans le cache, et la sortie entière.
+    const usage = { input_tokens: 0, cache_creation_input_tokens: lettres, output_tokens: modele.sortieMax }
+    const detail = { cache_creation: { ephemeral_5m_input_tokens: lettres } }
+    const flux = [
+      { type: "message_start", message: { usage: { ...usage, ...detail, output_tokens: 1 } } },
+      { type: "message_delta", delta: { stop_reason: "max_tokens" }, usage: { output_tokens: modele.sortieMax } },
+    ]
+    const amont = () => reponseFlux(fluxOctets(flux.map((evenement) => `data: ${JSON.stringify(evenement)}\n\n`)))
+    const corps = { model: modele.id, stream: true, messages: [{ role: "user", content: "q".repeat(lettres) }] }
+    for (const nombre of [1, 30]) {
+      const banc = await creerBanc(amont, { table: TABLE, plafonds: { global: GRAND, compte }, magasin: lent })
+      const envois = Array.from({ length: nombre }, () => banc.passerelle(demande("anthropic", { corps })))
+      const reponses = await Promise.all(envois)
+      const passees = reponses.filter(({ status }) => status === 200).length
+      expect(passees).toBeGreaterThan(0)
+      const reserve = await banc.magasin.depense(JOUR)
+      expect(reserve).toBeLessThanOrEqual(compte)
+      await Promise.all(reponses.map((reponse) => reponse.text()))
+      expect(await banc.magasin.depense(JOUR)).toBeLessThanOrEqual(reserve + passees * marge)
+    }
   })
 })

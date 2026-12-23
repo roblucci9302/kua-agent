@@ -248,6 +248,9 @@ describe("passerelle moteur", () => {
         const definitive = await erreurDansLeFlux(nom, [...debut, permanente])
         expect(definitive.reessai).toBeUndefined()
         expect(definitive.donnees).toContain("Choisis un autre modèle")
+        const illisible = await erreurDansLeFlux(nom, [...debut, "data: page illisible\n\n"])
+        expect(illisible.reessai).toBeUndefined()
+        expect(illisible.donnees).toContain("Choisis un autre modèle")
         const longue = await erreurDansLeFlux(nom, [...debut, contexte])
         expect(longue.reessai).toBeUndefined()
         // Le SDK de Google ne laisse passer aucun code : la conversation trop longue y reste une erreur simple.

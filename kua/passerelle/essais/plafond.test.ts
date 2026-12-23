@@ -7,6 +7,7 @@ import {
   JOUR,
   PIXEL,
   SORTIE_MAX,
+  TABLE_ESSAI,
   USAGE_ATTENDU,
   amontNormal,
   corpsCourt,
@@ -15,6 +16,7 @@ import {
   demande,
   fluxOctets,
   formatDe,
+  jetonsMajores,
   montantReserve,
   reponseFlux,
   reponseJson,
@@ -94,6 +96,27 @@ describe("passerelle plafond", () => {
       ["a\nb", 3],
     ]
     for (const [texte, jetons] of cas) expect((await reservation("anthropic", corps(texte))) - vide).toBe(jetons * 2000)
+  })
+
+  test("palier choisi sur les octets envoyés, montant sur l'estimation", async () => {
+    // 12 000 lettres : 6 000 jetons estimés, sous le palier de 10 000 ; mais elles peuvent en coûter 12 000.
+    const corps = { ...corpsCourt("anthropic"), messages: [{ role: "user", content: "a".repeat(12_000) }] }
+    const { passerelle, magasin, appels } = await creerBanc(muet)
+    await (await passerelle(demande("anthropic", { corps }))).text()
+    const attendu = jetonsMajores(recu(appels).brut) * 20_000 + SORTIE_MAX * 100_000
+    expect(await magasin.depense(JOUR)).toBe(attendu)
+  })
+
+  test("si un palier baisse les prix, c'est le plus cher atteignable qui est réservé", async () => {
+    const baisse = TABLE_ESSAI.map((modele) => {
+      const [bas, haut] = modele.paliers
+      return { ...modele, paliers: [{ ...haut!, jusqua: 10_000 }, { ...bas!, jusqua: null }] }
+    })
+    const corps = { ...corpsCourt("anthropic"), messages: [{ role: "user", content: "a".repeat(12_000) }] }
+    const { passerelle, magasin, appels } = await creerBanc(muet, { table: baisse })
+    await (await passerelle(demande("anthropic", { corps }))).text()
+    const estimes = jetonsMajores(recu(appels).brut)
+    expect(await magasin.depense(JOUR)).toBe(estimes * 20_000 + SORTIE_MAX * 100_000)
   })
 
   test("le montant réservé est exact : juste assez passe, un nanodollar de moins refuse", async () => {

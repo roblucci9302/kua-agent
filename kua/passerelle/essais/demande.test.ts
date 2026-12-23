@@ -405,11 +405,12 @@ describe("passerelle demande", () => {
     }
   })
 
-  test("un flux que le compteur ne sait pas lire revient inchangé", async () => {
-    const etrange = ["data: {pas du json\n\n", "\r\r\n: commentaire\n", "data: 3\n\ndata: null\n\n", new Uint8Array([0xff, 0xc3, 0x28])]
-    const { passerelle } = await creerBanc(() => reponseFlux(fluxOctets(etrange)))
-    const recu = new Uint8Array(await (await passerelle(demande("openai"))).arrayBuffer())
-    const attendu = etrange.flatMap((morceau) => [...(typeof morceau === "string" ? octets(morceau) : morceau)])
-    expect([...recu]).toEqual(attendu)
+  test("commentaires, battements et fin annoncée ne sont pas des erreurs : le flux revient inchangé", async () => {
+    const permis = [": keep-alive\n\n", "\r\n\r\n", "event: ping\n\n", "id: 1\nretry: 3\n\n", "data:\n\n", "data: [DONE]\r\n\r\n"]
+    for (const fournisseur of FORMATS) {
+      const flux = [...permis, FLUX[formatDe(fournisseur)][0]!, ...permis, "data: [DONE]"]
+      const { passerelle } = await creerBanc(() => reponseFlux(fluxOctets(flux)))
+      expect(await (await passerelle(demande(fournisseur))).text()).toBe(flux.join(""))
+    }
   })
 })

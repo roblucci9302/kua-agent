@@ -88,9 +88,9 @@ describe("passerelle fuites", () => {
       server: "amont",
     }
     const permis = ["content-type", "retry-after", "x-kua-erreur"]
-    const reussie = await tracesApres("openai", () => reponseFlux(fluxOctets(["abc"]), entetes))
+    const reussie = await tracesApres("openai", () => reponseFlux(fluxOctets([": abc\n\n"]), entetes))
     const refusee = await tracesApres("openai", () => reponseJson(429, {}, entetes))
-    expect(reussie.texte).toBe("abc")
+    expect(reussie.texte).toBe(": abc\n\n")
     expect(refusee.reponse.status).toBe(429)
     for (const { reponse } of [reussie, refusee])
       for (const nom of reponse.headers.keys()) expect(permis).toContain(nom)
