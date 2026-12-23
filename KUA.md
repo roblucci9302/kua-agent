@@ -96,6 +96,14 @@ Ajouté :
   `kua_quitte`, `domaines_produits`. Garde-fou : si la valeur de la clé se trouve dans les
   résultats, ils sont détruits avant le dépôt et le run échoue.
   Essais sans réseau : `kua/observer/essais/test_*.py`.
+- `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
+  `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
+  `mesurer-coque.mjs` (faux modèle de `kua/observer/`) et dépose un compte rendu avec images, même
+  rouge (artefact `ecran-kua`, 14 jours). Le run échoue sur ROUGE et sur INDÉTERMINÉ. L'étape qui
+  ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
+  (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
+  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas). Essais sans
+  réseau ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
@@ -371,6 +379,17 @@ Observer ce que Kua joint (`<assembler>` : run réussi de `kua-assembler.yml`, a
 gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>
 # vrai modèle (payant, accord du porteur) : la réponse rend-elle le code ? (outils/agent-a-repondu.sh du projet)
 gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=anthropic
+```
+
+Vérifier un changement à l'écran, sur un Mac de GitHub (construit et assemble ce qui manque, puis
+rapporte images et verdict ; sortie 0 VERT, 1 ROUGE, 2 refus, 3 INDÉTERMINÉ). **Scénario, images et
+journaux sont publics : rien de personnel dedans.** La branche doit porter les noms « kua » du
+moteur. Une étape rouge n'est pas rejouée d'office (« vue de l'agent introuvable » arrive parfois) :
+lire le compte rendu, puis relancer si besoin.
+
+```bash
+kua/ecran/verifier-sur-github.sh <branche> kua/ecran/scenarios/question-et-refus.json --sortie <dossier>
+kua/ecran/verifier-sur-github.sh --dernier <branche>   # 0 si la tête de la branche a déjà un compte rendu vert
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :

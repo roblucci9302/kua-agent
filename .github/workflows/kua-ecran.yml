@@ -1,0 +1,147 @@
+name: Kua - verifier a l'ecran (macOS x64)
+
+# Ouvre l'application assemblee par kua-assembler.yml sur un Mac de GitHub, joue un scenario
+# (faux modele local, aucune cle, aucune depense) et depose un compte rendu avec images, meme si
+# la verification est rouge. Le run echoue sur ROUGE et sur INDETERMINE. Outil : kua/ecran/.
+# Lance par kua/ecran/verifier-sur-github.sh, qui construit et assemble d'abord.
+# TOUT EST PUBLIC : scenario, images et journaux. Rien de personnel dedans.
+# L'etape qui ouvre Kua ne recoit ni cle ni jeton ; les entrees du lancement ne passent que par
+# l'environnement et le scenario est lu comme du JSON, jamais execute. Regles tenues par
+# kua/ecran/essais/workflow.test.mjs.
+# Pas de reprise automatique d'une etape rouge : le lecteur du compte rendu decide de relancer.
+# Lancement a la main uniquement.
+run-name: Kua - ecran ${{ inputs.agent_commit }} ${{ inputs.jeton }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      assembler_run:
+        description: "Identifiant d'un run reussi de kua-assembler.yml dans ce depot"
+        required: true
+        type: string
+      agent_commit:
+        description: "Commit attendu de l'agent (40 caracteres)"
+        required: true
+        type: string
+      editeur_commit:
+        description: "Commit attendu de l'editeur, dans roblucci9302/kua (40 caracteres)"
+        required: true
+        type: string
+      scenario:
+        description: "Scenario en JSON (public ; exemple : kua/ecran/scenarios/)"
+        required: true
+        type: string
+      jeton:
+        description: "Identifiant de ce lancement (8 a 64 lettres, chiffres ou tirets)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ecran:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+      AGENT_COMMIT: ${{ inputs.agent_commit }}
+      EDITEUR_COMMIT: ${{ inputs.editeur_commit }}
+      SCENARIO: ${{ inputs.scenario }}
+      JETON: ${{ inputs.jeton }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Essais de l'outil
+        run: |
+          bash -n kua/ecran/verifier-sur-github.sh
+          node --test kua/ecran/essais/*.test.mjs
+
+      # Le contexte runner n'est pas lisible dans l'env du job : chemins poses ici.
+      - name: Controler les entrees
+        run: |
+          [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::ASSEMBLER_RUN n'est pas un identifiant de run"; exit 1; }
+          for NOM in AGENT_COMMIT EDITEUR_COMMIT; do
+            [[ "${!NOM}" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::${NOM} n'est pas un commit de 40 caracteres"; exit 1; }
+          done
+          [[ "${JETON}" =~ ^[A-Za-z0-9-]{8,64}$ ]] || { echo "::error::JETON mal forme"; exit 1; }
+          mkdir -p "${RUNNER_TEMP}/ecran/app"
+          printf '%s' "${SCENARIO}" > "${RUNNER_TEMP}/ecran/scenario.json"
+          node kua/ecran/verifier-ecran.mjs --controler "${RUNNER_TEMP}/ecran/scenario.json"
+          echo "TRAVAIL=${RUNNER_TEMP}/ecran" >> "${GITHUB_ENV}"
+
+      - name: Controler le run d'assemblage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          INFO="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}" --jq '[.conclusion, .path, .head_branch, .event] | join(" ")' )"
+          if [[ "${INFO}" != "success .github/workflows/kua-assembler.yml kua workflow_dispatch" ]]; then
+            echo "::error::Le run ${ASSEMBLER_RUN} doit etre un run reussi de kua-assembler.yml sur kua (lu : ${INFO})"
+            exit 1
+          fi
+
+      # Archive brute par l'API, decompressee par ditto : rien ne perd les liens symboliques.
+      - name: Telecharger l'application assemblee
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}/artifacts" \
+            --jq '[.artifacts[] | select((.name | startswith("Kua-darwin-x64-assemble")) and .expired == false)] | if length == 1 then .[0].id else empty end' )"
+          if [[ -z "${ID}" ]]; then
+            echo "::error::Artefact Kua-darwin-x64-assemble absent, expire ou en double dans le run ${ASSEMBLER_RUN}"
+            exit 1
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${TRAVAIL}/kua.zip"
+
+      - name: Decompresser et controler la signature
+        run: |
+          ditto -x -k "${TRAVAIL}/kua.zip" "${TRAVAIL}/app"
+          rm "${TRAVAIL}/kua.zip"
+          codesign --verify --deep --verbose=2 "${TRAVAIL}/app/Kua.app"
+          cat "${TRAVAIL}/app/assemblage.json"
+
+      # L'etape qui ouvre Kua n'a pas de jeton : les commits des runs sont lus ici.
+      - name: Resoudre les versions de l'application
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node kua/ecran/resoudre-versions.mjs "${TRAVAIL}/app/assemblage.json" "${TRAVAIL}/versions.json"
+
+      # Texte invente, dans le vrai dossier personnel de ce Mac jetable : le banc verifie qu'il
+      # n'arrive jamais jusqu'au modele. Sans lui, ce controle serait sans objet.
+      - name: Poser le temoin factice et relever l'ecran
+        run: |
+          mkdir -p "${HOME}/.claude"
+          test ! -e "${HOME}/.claude/CLAUDE.md"
+          echo "Temoin factice de Kua : cette ligne ne doit jamais atteindre le modele." > "${HOME}/.claude/CLAUDE.md"
+          system_profiler SPDisplaysDataType
+
+      # Cinq etapes au plus, chacune sous le delai de garde de l'outil (6 min).
+      - name: Ouvrir Kua et verifier le scenario
+        id: verification
+        timeout-minutes: 40
+        run: |
+          node kua/ecran/verifier-ecran.mjs "${TRAVAIL}/app/Kua.app" "${TRAVAIL}/scenario.json" \
+            --sortie "${TRAVAIL}/rapport" --versions "${TRAVAIL}/versions.json" \
+            --agent-attendu "${AGENT_COMMIT}" --editeur-attendu "${EDITEUR_COMMIT}" \
+            --run "${GITHUB_RUN_ID}" --lancement "${JETON}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.verification.outcome != 'skipped' }}
+        with:
+          name: ecran-kua
+          path: ${{ runner.temp }}/ecran/rapport
+          retention-days: 14
+          if-no-files-found: error
