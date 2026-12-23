@@ -423,7 +423,8 @@ describe("PromptInput send origin contract", () => {
   it("passes the captured origin to message and command sends", () => {
     expect(source).toMatch(/session\.sendMessage\([\s\S]*origin \?\? null[\s\S]*browserData[\s\S]*\)/)
     const command = source.slice(source.indexOf("session.sendCommand("))
-    expect(command).toMatch(/origin \?\? null[\s\S]*\{[\s\S]*agent: matched\.agent/)
+    // kua_change: one send function for both (N1); the matched command goes through `serverCommand`
+    expect(command).toMatch(/origin \?\? null[\s\S]*\{[\s\S]*agent: serverCommand\.agent/)
   })
 
   it("records sent prompts before a pending session key change can return", () => {
@@ -793,7 +794,10 @@ describe("code context pill contract", () => {
     expect(source).not.toContain("setText(formatCodeContexts")
     // A context-only prompt must not take the server slash-command branch, which
     // sends the raw args and drops the composed message.
-    expect(source).toContain("if (matched && !hasStructuredInput(data, browserData))")
+    // kua_change start: same condition, kept in a name (N1); a message goes out when it does not hold
+    expect(source).toContain("const serverCommand = matched && !hasStructuredInput(data, browserData) ? matched : undefined")
+    expect(source).toMatch(/if \(!serverCommand\)\s+return session\.sendMessage\(/)
+    // kua_change end
     expect(source).toContain("data != null || browser != null || contexts().length > 0")
   })
 

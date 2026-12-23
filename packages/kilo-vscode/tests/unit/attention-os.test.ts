@@ -166,7 +166,7 @@ describe("testOSNotification", () => {
     expect(result).toEqual({
       ok: false,
       error:
-        "Could not determine this editor's notification identity, so native notifications are unavailable. VS Code notifications still work.",
+        "Could not determine this editor's notification identity, so native notifications are unavailable. Kua notifications still work.", // kua_change: nom affiché
     })
   })
 })

@@ -45,7 +45,9 @@ jobs:
           bun test ./tests/unit/ > "${RUNNER_TEMP}/essais.txt" 2>&1
           CODE=$?
           set -e
-          cat "${RUNNER_TEMP}/essais.txt"
+          # Sans les octets nuls qu'ecrivent des essais : `gh run view --log`, que lisent les preuves,
+          # perdait la suite du journal.
+          tr -d '\000' < "${RUNNER_TEMP}/essais.txt"
           # Le nombre de fichiers vient du disque, avec les noms que bun reconnait : aucun essai
           # n'est oublie en silence.
           FICHIERS="$( find ./tests/unit -type f | grep -cE '[._](test|spec)\.(js|jsx|ts|tsx|mjs|cjs|mts|cts)$' )"

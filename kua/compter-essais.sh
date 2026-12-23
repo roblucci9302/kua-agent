@@ -10,11 +10,12 @@ JOURNAL="${1:?journal de bun test manquant}"
 FICHIERS="${2:?nombre de fichiers attendu manquant}"
 [[ -f "${JOURNAL}" ]] || { echo "::error::Journal absent : ${JOURNAL}"; exit 1; }
 
+# -a : un essai peut ecrire un octet nul, et grep lirait alors le journal comme un binaire.
 while IFS= read -r LIGNE; do
   [[ -n "${LIGNE}" ]] || continue
   MOTIF="${LIGNE%=*}"
   ATTENDUS="${LIGNE##*=}"
-  LUS="$( grep -cF -- "${MOTIF}" "${JOURNAL}" || true )"
+  LUS="$( grep -acF -- "${MOTIF}" "${JOURNAL}" || true )"
   echo "Essais « ${MOTIF} » lus : ${LUS} (attendus : ${ATTENDUS})"
   if [[ "${LUS}" != "${ATTENDUS}" ]]; then
     echo "::error::Les essais « ${MOTIF} » n'ont pas tous tourne"
@@ -23,7 +24,7 @@ while IFS= read -r LIGNE; do
 done
 
 # Le journal peut réunir plusieurs lancements de bun test (un par fichier) : leurs nombres s'ajoutent.
-FICHIERS_LUS="$( { grep -Eo 'across [0-9]+ files?' "${JOURNAL}" || true; } | awk '{ n += $2 } END { print n + 0 }' )"
+FICHIERS_LUS="$( { grep -aEo 'across [0-9]+ files?' "${JOURNAL}" || true; } | awk '{ n += $2 } END { print n + 0 }' )"
 if [[ "${FICHIERS_LUS}" != "${FICHIERS}" ]]; then
   echo "::error::bun test a lu ${FICHIERS_LUS} fichiers d'essais au lieu de ${FICHIERS}"
   exit 1
