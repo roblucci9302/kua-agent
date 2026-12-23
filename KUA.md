@@ -129,7 +129,7 @@ Ajouté :
   pas lu le nombre de fichiers attendu, additionné quand le journal réunit plusieurs lancements
   (utilisé par `kua-essais.yml`).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
-  refuse si l'application a déjà un agent, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
+  refuse si `kua.agent` y est déjà, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
   en version `7.8.40-kua.<nombre>`.
 - `kua/identite.json` : l'identité de l'extension (`kua.agent`, « Kua Agent »). `construire-extension.sh`
   l'écrit dans `packages/kilo-vscode/package.json` le temps de la construction, après l'installation gelée :

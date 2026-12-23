@@ -55,7 +55,7 @@
 // agent-extension (M2) : la vue Extensions (Cmd+Maj+X), recherche « @builtin agent » (nos intégrées dont le nom porte
 // « agent », avant comme après M2) ; sur la ligne de l'agent, le nom affiché est « Kua Agent » et l'identifiant
 // `kua.agent`. La liste reste ouverte pour la capture.
-// Identité de l'agent (M2) : lue dans l'application (extensions/<éditeur>.<nom>/package.json), jamais supposée. Une
+// Identité de l'agent (M2) : le banc attend `kua.agent` et le confirme dans extensions/kua.agent/package.json. Une
 // identité ou une version inconnue, ou aucun agent pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
 // de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
@@ -82,7 +82,7 @@ const TOLERANCE_LARGEUR = 2;
 const ONGLETS_LATERAUX = ["Fichiers", "Recherche", "Versions"];
 // La vue de l'agent (`kilo-code.SidebarProvider`) est une webview : VS Code ne met pas l'id de la vue dans
 // le DOM, il dessine une iframe en surimpression au-dessus du corps de la vue. On la reconnaît à son src.
-// L'identité est lue dans l'application avant le lancement (lireIdentiteAgent).
+// L'identifiant attendu ; confirmé dans l'application avant le lancement (lireIdentiteAgent).
 const ID_AGENT = "kua.agent";
 const NOM_AGENT_ATTENDU = "Kua Agent";
 const MOTIF_VERSION_AGENT = /^7\.8\.40-kua\.[0-9]+$/;
@@ -2329,7 +2329,7 @@ async function mesurerAgentExtension(client) {
   const resultats = [ligne("vue Extensions", "ouverte", recherche.ouverte ? "ouverte" : "fermée", recherche.ouverte)];
   if (!recherche.ouverte) return resultats;
   resultats.push(ligne("recherche", `« ${RECHERCHE_EXTENSIONS} »`, `« ${recherche.saisie} »`, recherche.saisie === RECHERCHE_EXTENSIONS));
-  // La ligne de l'agent est celle de l'identité lue dans l'application ; VS Code y pose l'identifiant (data-extension-id).
+  // La ligne de l'agent est celle de l'identifiant attendu ; VS Code y pose l'identifiant (data-extension-id).
   const rangee = `[...document.querySelectorAll('.extensions-viewlet .monaco-list-row[data-extension-id]')].filter(visible)
     .find((r) => r.dataset.extensionId.toLowerCase() === ${JSON.stringify(ID_AGENT)})`;
   await attendreCondition(client, `(() => { ${OUTILS_PAGE} return visible(${rangee}?.querySelector('.name')); })()`, DELAI_LISTE_MS);

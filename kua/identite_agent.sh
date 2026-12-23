@@ -1,5 +1,5 @@
-# À charger par « source » : l'identité de l'agent, lue dans la VSIX ou dans l'application, jamais
-# supposée, et son écriture à la construction. Utilisé par construire-extension.sh, integrer_agent.sh,
+# À charger par « source » : l'identité attendue de l'agent, son contrôle dans la VSIX ou dans
+# l'application, et son écriture à la construction. Utilisé par construire-extension.sh, integrer_agent.sh,
 # assembler.sh et observer/observer.sh.
 # Écrit pour le bash 3.2 de macOS ; demande jq.
 
