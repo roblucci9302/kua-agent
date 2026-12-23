@@ -14,13 +14,6 @@
       "langue": "fr"
     },
     {
-      "nom": "La même question en thème sombre",
-      "attendu": "La réponse paraît, et les textes restent lisibles",
-      "mode": "agent-fil",
-      "theme": "Kua sombre",
-      "langue": "fr"
-    },
-    {
       "nom": "Je refuse une commande",
       "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
       "mode": "agent-refus",

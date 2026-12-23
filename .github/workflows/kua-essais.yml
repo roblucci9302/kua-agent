@@ -218,6 +218,11 @@ jobs:
           node-version: "22.21.1"
           package-manager-cache: false
 
+      # Les outils qui jugent l'ecran, et les scenarios ranges a cote ; Kua n'est jamais ouvert.
+      - name: Essais du banc d'ecran
+        if: ${{ !cancelled() }}
+        run: node --test kua/ecran/essais/*.test.mjs
+
       - name: Essais de la passerelle
         if: ${{ !cancelled() }}
         working-directory: ./kua/passerelle

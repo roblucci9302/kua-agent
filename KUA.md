@@ -57,7 +57,7 @@ Ajouté :
   touche, un processus par fichier comme `script/test-runner.ts` de Kilo ; les essais touchés par
   les noms du moteur (M1) dans le cœur (`packages/core`) et le bac à sable
   (`packages/kilo-sandbox`) ; le typage de chacun ; puis, sous Node 22, les essais et le typage de
-  la passerelle (`kua/passerelle/`) et ceux du faux modèle.
+  la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus).
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le

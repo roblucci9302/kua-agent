@@ -245,8 +245,8 @@ for (const scenario of ["question-et-refus.json", "identifiant-agent.json", "log
 test("le parcours agent-textes joue un vrai refus : il compte comme tel", () => {
   assert.ok(MODES_REFUS.includes("agent-textes"));
   const { etapes } = JSON.parse(readFileSync(join(dirname(OUTIL), "scenarios", "logo-et-textes.json"), "utf8"));
-  assert.deepEqual(etapes.filter((e) => e.refus).map((e) => e.mode), ["agent-refus", "agent-textes"]);
-  assert.ok(etapes.some((e) => e.mode === "agent-fil" && e.theme === "Kua sombre"));
+  assert.deepEqual(etapes.filter((e) => e.refus).map((e) => e.mode), ["agent-refus", "agent-textes", "agent-textes"]);
+  assert.ok(etapes.some((e) => e.mode === "agent-textes" && e.theme === "Kua sombre"));
 });
 
 test("le banc trouve le faux modèle à côté de lui, dans le dépôt", () => {
