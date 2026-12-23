@@ -272,10 +272,12 @@ Modifié :
   Code disent Kua (actions de code, titres de panneaux et d'onglet, canaux de sortie, messages, notifications,
   modèle de script d'installation) ; les plus visibles sont traduites (clés `kua.*` de `textes-hote.ts` et
   `textes.ts`). L'onglet « À propos » n'affiche plus les liens de Kilo (GitHub, Reddit, Discord, support).
+  Le panneau non plus (`kua_change`, `<Show when={false}>`) : bouton d'avis, liens de documentation et de blog
+  (place de marché, fournisseurs, Agent Manager), renvois au catalogue de Kilo, commande `/help` ; restent les
+  liens de compte et de crédits.
   Essais de Kilo adaptés : `code-action-provider`, `native-tab-title`, `attention-os`, `auto-approve`,
   `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`. Restent : ce qui est envoyé au modèle,
-  les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », les liens du dialogue
-  d'avis, les logos, et les textes venus du moteur.
+  les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », les logos, et les textes venus du moteur.
 - Le composeur (N3) : `packages/kilo-vscode/webview-ui/src/context/language.tsx`, l'import de
   `../kua/textes`, lu en premier par `t` (`modeleKua`, `kua_change`).
   `webview-ui/src/components/shared/ModeSwitcher.tsx` : `formatAgentLabel` et le repli « Code » du

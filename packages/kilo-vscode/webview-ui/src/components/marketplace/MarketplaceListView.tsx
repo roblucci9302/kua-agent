@@ -141,15 +141,19 @@ export const MarketplaceListView = (props: Props) => {
     <div class="marketplace-list">
       <div class="marketplace-intro">
         <span>{t("marketplace.intro")}</span>
-        <button
-          type="button"
-          class="link"
-          onClick={() =>
-            vscode.postMessage({ type: "openExternal", url: "https://kilo.ai/docs/customize/marketplace" })
-          }
-        >
-          {t("marketplace.intro.learnMore")}
-        </button>
+        {/* kua_change: start - Kua n'a pas de documentation ; le lien de Kilo est masqué */}
+        <Show when={false}>
+          <button
+            type="button"
+            class="link"
+            onClick={() =>
+              vscode.postMessage({ type: "openExternal", url: "https://kilo.ai/docs/customize/marketplace" })
+            }
+          >
+            {t("marketplace.intro.learnMore")}
+          </button>
+        </Show>
+        {/* kua_change: end */}
       </div>
       <div class="marketplace-filters">
         <div class="marketplace-search-field">
@@ -217,7 +221,11 @@ export const MarketplaceListView = (props: Props) => {
                   ? props.relevantEmptyMessage
                   : props.emptyMessage}
               </span>
-              <MarketplaceContribute />
+              {/* kua_change: start - pas de renvoi vers le catalogue de Kilo sur GitHub */}
+              <Show when={false}>
+                <MarketplaceContribute />
+              </Show>
+              {/* kua_change: end */}
             </div>
           }
         >
@@ -241,7 +249,11 @@ export const MarketplaceListView = (props: Props) => {
               }}
             </For>
           </div>
-          <MarketplaceContribute />
+          {/* kua_change: start - pas de renvoi vers le catalogue de Kilo sur GitHub */}
+          <Show when={false}>
+            <MarketplaceContribute />
+          </Show>
+          {/* kua_change: end */}
         </Show>
       </Show>
     </div>

@@ -585,19 +585,23 @@ const ProviderConnectDialog: Component<ProviderConnectDialogProps> = (props) => 
         />
         <div class="dialog-confirm-actions provider-connect-actions">
           <div class="provider-connect-byok">
-            {language.t("provider.connect.kiloGateway.byok.prefix")}
-            <a
-              href="https://blog.kilo.ai/p/kilo-gateway-now-supports-byok-20-providers"
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                openExternal("https://blog.kilo.ai/p/kilo-gateway-now-supports-byok-20-providers")
-              }}
-              class="provider-connect-byok-link"
-            >
-              {language.t("provider.connect.kiloGateway.byok.link")}
-            </a>
-            {language.t("provider.connect.kiloGateway.byok.suffix")}
+            {/* kua_change: start - renvoi au blog de Kilo masqué ; le bloc vide garde les boutons à droite */}
+            <Show when={false}>
+              {language.t("provider.connect.kiloGateway.byok.prefix")}
+              <a
+                href="https://blog.kilo.ai/p/kilo-gateway-now-supports-byok-20-providers"
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  openExternal("https://blog.kilo.ai/p/kilo-gateway-now-supports-byok-20-providers")
+                }}
+                class="provider-connect-byok-link"
+              >
+                {language.t("provider.connect.kiloGateway.byok.link")}
+              </a>
+              {language.t("provider.connect.kiloGateway.byok.suffix")}
+            </Show>
+            {/* kua_change: end */}
           </div>
           <Button variant="ghost" size="large" type="button" onClick={back}>
             {language.t("common.goBack")}

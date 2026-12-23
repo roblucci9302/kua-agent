@@ -184,16 +184,23 @@ function Introduction(props: IntroProps) {
             <p>{t("agentManager.intro.updateText")}</p>
           </div>
         </Popover>
-        <Button
-          variant="ghost"
-          size="small"
-          icon="link"
-          onClick={() => {
-            vscode.postMessage({ type: "openExternal", url: "https://kilo.ai/docs/automate/agent-manager-workflows" })
-          }}
-        >
-          {t("agentManager.intro.guide")}
-        </Button>
+        {/* kua_change: start - Kua n'a pas de documentation ; le lien de Kilo est masqué */}
+        <Show when={false}>
+          <Button
+            variant="ghost"
+            size="small"
+            icon="link"
+            onClick={() => {
+              vscode.postMessage({
+                type: "openExternal",
+                url: "https://kilo.ai/docs/automate/agent-manager-workflows",
+              })
+            }}
+          >
+            {t("agentManager.intro.guide")}
+          </Button>
+        </Show>
+        {/* kua_change: end */}
       </div>
     </section>
   )

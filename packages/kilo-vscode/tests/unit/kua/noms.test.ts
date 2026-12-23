@@ -326,7 +326,7 @@ const LIENS_PERMIS: Record<string, { raison: string; liens: string[] }> = {
 
 // Le code sans ses commentaires ni ses parties masquées : `<Show when={false}>` et `...(false ? [ … ] : [])`.
 function visible(source: string): string {
-  const code = source.replace(/^\s*(?:\/\/|\/\*|\*|\{\/\*).*$/gm, "").replace(/\.\.\.\(false \? \[[\s\S]*?\] : \[\]\)/g, "")
+  const code = source.replace(/^\s*(?:\/\/|\/\*|\*|\{\/\*).*$/gm, "").replace(/\.\.\.\(\s*false\s*\?\s*\[[\s\S]*?\]\s*:\s*\[\]\s*\)/g, "")
   const debut = code.indexOf("<Show when={false}>")
   if (debut < 0) return code
   const balises = /<Show\b|<\/Show>/g

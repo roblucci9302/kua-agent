@@ -88,10 +88,14 @@ export const WelcomeEmptyState: Component<WelcomeEmptyStateProps> = (props) => {
           </Show>
         </div>
       </Show>
-      <button class="feedback-button" onClick={() => dialog.show(() => <FeedbackDialog />)}>
-        <Icon name="bubble-5" size="small" />
-        {language.t("feedback.button")}
-      </button>
+      {/* kua_change: start - le bouton d'avis ne mène qu'à Kilo, et Kua n'a pas de canal d'avis */}
+      <Show when={false}>
+        <button class="feedback-button" onClick={() => dialog.show(() => <FeedbackDialog />)}>
+          <Icon name="bubble-5" size="small" />
+          {language.t("feedback.button")}
+        </button>
+      </Show>
+      {/* kua_change: end */}
       {props.footer}
     </div>
   )

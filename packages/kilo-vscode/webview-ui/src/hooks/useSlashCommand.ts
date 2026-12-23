@@ -130,14 +130,20 @@ export function useSlashCommand(
         open("openVariantPicker")
       },
     },
-    {
-      name: "help",
-      description: "Open help documentation",
-      hints: [],
-      action: () => {
-        vscode.postMessage({ type: "openExternal", url: "https://kilo.ai/docs" })
-      },
-    },
+    // kua_change: start - /help n'ouvrait que la documentation de Kilo : la commande n'est plus proposée
+    ...(false
+      ? [
+          {
+            name: "help",
+            description: "Open help documentation",
+            hints: [],
+            action: () => {
+              vscode.postMessage({ type: "openExternal", url: "https://kilo.ai/docs" })
+            },
+          },
+        ]
+      : []),
+    // kua_change: end
     {
       name: "compact",
       description: "Summarize and compact the session",

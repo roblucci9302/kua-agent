@@ -251,16 +251,20 @@ export const InstallModal = (props: Props) => {
         <div class="install-modal-body">
           <div class="install-modal-about">
             <p>{about()}</p>
-            <div class="install-modal-links">
-              <button type="button" class="link" onClick={() => openDocs(MARKETPLACE_DOCS)}>
-                {t("marketplace.install.learnMore")}
-              </button>
-              <Show when={props.item.type === "mcp"}>
-                <button type="button" class="link" onClick={() => openDocs(MCP_DOCS)}>
-                  {t("marketplace.install.learnMcp")}
+            {/* kua_change: start - Kua n'a pas de documentation ; le lien de Kilo est masqué */}
+            <Show when={false}>
+              <div class="install-modal-links">
+                <button type="button" class="link" onClick={() => openDocs(MARKETPLACE_DOCS)}>
+                  {t("marketplace.install.learnMore")}
                 </button>
-              </Show>
-            </div>
+                <Show when={props.item.type === "mcp"}>
+                  <button type="button" class="link" onClick={() => openDocs(MCP_DOCS)}>
+                    {t("marketplace.install.learnMcp")}
+                  </button>
+                </Show>
+              </div>
+            </Show>
+            {/* kua_change: end */}
           </div>
 
           <div class="install-modal-section">
