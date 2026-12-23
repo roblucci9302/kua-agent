@@ -194,6 +194,30 @@ describe("passerelle compteur", () => {
     expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
   })
 
+  test("client déjà parti avant l'appel : rien n'est réservé ni envoyé", async () => {
+    const parti = AbortSignal.abort()
+    const avant = await creerBanc(amontNormal("openai"))
+    await avant.passerelle(demande("openai", { corps: corpsCourt("openai"), signal: parti }))
+    const depart = new AbortController()
+    const pendant = await creerBanc(amontNormal("openai"), {
+      magasin: (magasin) => ({
+        ...magasin,
+        reserver: async (reservation) => {
+          const accord = await magasin.reserver(reservation)
+          depart.abort()
+          return accord
+        },
+      }),
+    })
+    await pendant.passerelle(demande("openai", { corps: corpsCourt("openai"), signal: depart.signal }))
+    for (const { appels, magasin, journal } of [avant, pendant]) {
+      expect(appels.length).toBe(0)
+      expect(await magasin.depense(JOUR)).toBe(0)
+      expect(await magasin.releve()).toEqual([])
+      expect(journal.length).toBe(1)
+    }
+  })
+
   test("le coût va au jour UTC de la réservation, même si la réponse finit le lendemain", async () => {
     let instant = new Date("2026-12-31T23:59:59Z")
     const amont: Amont = () => {

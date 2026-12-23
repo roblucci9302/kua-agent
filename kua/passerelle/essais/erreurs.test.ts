@@ -1,15 +1,19 @@
 // Couture : la passerelle ; l'amont factice répond une erreur, on lit ce que l'agent reçoit.
 import { describe, expect, test } from "bun:test"
-import type { NomFournisseur, Objet } from "../types.ts"
+import type { CodeErreur, NomFournisseur, Objet } from "../types.ts"
 import {
+  FLUX,
   FORMATS,
+  FOURNISSEURS,
   JOUR,
   amontNormal,
   corpsCourt,
   creerBanc,
   demande,
   fluxOctets,
+  formatDe,
   montantReserve,
+  octets,
   reponseFlux,
   reponseJson,
   recu,
@@ -17,6 +21,64 @@ import {
 import type { Amont } from "./outils.ts"
 
 const TEXTE_AMONT = "texte-de-l-amont-org-1234"
+
+const evenementOpenai = (error: Objet) =>
+  `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", sequence_number: 3, response: { error, usage: null } })}`
+const evenementChat = (error: unknown) => `data: ${JSON.stringify({ error })}`
+const evenementAnthropic = (type: string, message = TEXTE_AMONT) =>
+  `event: error\ndata: ${JSON.stringify({ type: "error", error: { type, message }, request_id: TEXTE_AMONT })}`
+const evenementGoogle = (code: number, status: string, message = TEXTE_AMONT) =>
+  `data: ${JSON.stringify({ error: { code, status, message } })}`
+
+const ERREURS_DE_FLUX: { fournisseur: NomFournisseur; evenement: string; code: string }[] = [
+  { fournisseur: "anthropic", evenement: evenementAnthropic("overloaded_error"), code: "kua_passager" },
+  { fournisseur: "anthropic", evenement: evenementAnthropic("api_error"), code: "kua_passager" },
+  { fournisseur: "anthropic", evenement: evenementAnthropic("rate_limit_error"), code: "kua_passager" },
+  { fournisseur: "anthropic", evenement: evenementAnthropic("authentication_error"), code: "kua_fournisseur" },
+  { fournisseur: "anthropic", evenement: evenementAnthropic("billing_error"), code: "kua_fournisseur" },
+  { fournisseur: "anthropic", evenement: evenementAnthropic("invalid_request_error"), code: "kua_demande" },
+  {
+    fournisseur: "anthropic",
+    evenement: evenementAnthropic("invalid_request_error", `prompt is too long ${TEXTE_AMONT}`),
+    code: "kua_contexte",
+  },
+  { fournisseur: "openai", evenement: evenementOpenai({ code: "server_error", message: TEXTE_AMONT }), code: "kua_passager" },
+  {
+    fournisseur: "openai",
+    evenement: evenementOpenai({ code: "rate_limit_exceeded", message: TEXTE_AMONT }),
+    code: "kua_passager",
+  },
+  {
+    fournisseur: "openai",
+    evenement: `data: ${JSON.stringify({ type: "error", code: "insufficient_quota", message: TEXTE_AMONT })}`,
+    code: "kua_fournisseur",
+  },
+  {
+    fournisseur: "openai",
+    evenement: `data: ${JSON.stringify({ type: "error", error: { type: "a", code: "context_length_exceeded", message: TEXTE_AMONT } })}`,
+    code: "kua_contexte",
+  },
+  { fournisseur: "openai", evenement: evenementOpenai({ code: "invalid_prompt", message: TEXTE_AMONT }), code: "kua_demande" },
+  { fournisseur: "openai", evenement: evenementOpenai({ code: "inconnu", message: TEXTE_AMONT }), code: "kua_fournisseur" },
+  { fournisseur: "google", evenement: evenementGoogle(503, "UNAVAILABLE"), code: "kua_passager" },
+  { fournisseur: "google", evenement: evenementGoogle(429, "RESOURCE_EXHAUSTED"), code: "kua_passager" },
+  { fournisseur: "google", evenement: evenementGoogle(403, "PERMISSION_DENIED"), code: "kua_fournisseur" },
+  { fournisseur: "google", evenement: evenementGoogle(400, "INVALID_ARGUMENT"), code: "kua_demande" },
+  { fournisseur: "deepseek", evenement: evenementChat({ message: TEXTE_AMONT, type: "server_error" }), code: "kua_passager" },
+  {
+    fournisseur: "deepseek",
+    evenement: evenementChat({ message: TEXTE_AMONT, code: "invalid_api_key" }),
+    code: "kua_fournisseur",
+  },
+  { fournisseur: "deepseek", evenement: evenementChat(TEXTE_AMONT), code: "kua_fournisseur" },
+  { fournisseur: "qwen", evenement: evenementChat({ message: TEXTE_AMONT, code: "insufficient_quota" }), code: "kua_passager" },
+  { fournisseur: "qwen", evenement: evenementChat({ message: TEXTE_AMONT, code: "Arrearage" }), code: "kua_fournisseur" },
+  {
+    fournisseur: "qwen",
+    evenement: `data: ${JSON.stringify({ code: "DataInspectionFailed", message: TEXTE_AMONT, request_id: "r" })}`,
+    code: "kua_demande",
+  },
+]
 
 async function obtenir(fournisseur: NomFournisseur, amont: Amont) {
   const banc = await creerBanc(amont)
@@ -60,12 +122,19 @@ describe("passerelle erreurs", () => {
       () => reponseJson(400, { error: { code: 400, message: TEXTE_AMONT, details: [{ reason: "API_KEY_INVALID" }] } }),
       () => reponseJson(400, { error: { message: `Your credit balance is too low ${TEXTE_AMONT}` } }),
       () => reponseJson(400, { error: { code: "Arrearage", message: TEXTE_AMONT } }),
-      () => reponseJson(429, { error: { code: "insufficient_quota", message: TEXTE_AMONT } }),
       () => new Response(null, { status: 302, headers: { location: "https://ailleurs.invalid/" } }),
       () => new Response(TEXTE_AMONT, { status: 307, headers: { location: "https://ailleurs.invalid/" } }),
     ]
-    for (const fournisseur of FORMATS)
+    for (const fournisseur of FOURNISSEURS)
       for (const amont of pannes) await verifier(fournisseur, amont, 424, "kua_fournisseur")
+  })
+
+  test("insufficient_quota en 429 : solde vide chez OpenAI, débit dépassé chez Qwen", async () => {
+    const amont = () =>
+      reponseJson(429, { error: { code: "insufficient_quota", message: TEXTE_AMONT } }, { "retry-after": "7" })
+    await verifier("openai", amont, 424, "kua_fournisseur")
+    await verifier("qwen", amont, 429, "kua_passager")
+    expect((await obtenir("qwen", amont)).reponse.headers.get("retry-after")).toBe("7")
   })
 
   test("une redirection n'est jamais suivie", async () => {
@@ -142,21 +211,103 @@ describe("passerelle erreurs", () => {
     }
   })
 
-  test("réponse 200 qui porte une erreur dans le flux : relayée telle quelle, réservation gardée", async () => {
-    const erreurs: Record<string, string> = {
-      anthropic: 'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
-      openai: 'data: {"type":"response.failed","response":{"id":"r","error":{"code":"server_error"},"usage":null}}\n\n',
-      google: 'data: {"error":{"code":503,"message":"a","status":"UNAVAILABLE"}}\n\n',
-      deepseek: 'data: {"error":{"message":"a","code":"x"}}\n\n',
+  test("erreur dans un flux 200 : remplacée par la nôtre, réservation gardée, code au journal", async () => {
+    for (const { fournisseur, evenement, code } of ERREURS_DE_FLUX) {
+      const flux = `${evenement}\n\n`
+      for (const morceaux of [[flux], [...flux], [flux.replaceAll("\n", "\r\n")], [flux.trimEnd()]]) {
+        const { reponse, texte, magasin, appels, journal } = await obtenir(fournisseur, () =>
+          reponseFlux(fluxOctets(morceaux)),
+        )
+        expect(reponse.status).toBe(200)
+        expect(texte).not.toContain(TEXTE_AMONT)
+        expect(texte).toContain(code)
+        expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
+        expect(journal.at(-1)?.code).toBe(code as CodeErreur)
+        expect(journal.at(-1)?.interrompue).toBe(true)
+      }
     }
-    for (const fournisseur of FORMATS) {
-      const { reponse, texte, magasin, appels, journal } = await obtenir(fournisseur, () =>
-        reponseFlux(fluxOctets([erreurs[fournisseur]!])),
-      )
-      expect(reponse.status).toBe(200)
-      expect(texte).toBe(erreurs[fournisseur]!)
-      expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
-      expect(journal.at(-1)?.interrompue).toBe(true)
+  })
+
+  test("autour de l'erreur, tout passe à l'octet près ; l'usage déjà lu compte", async () => {
+    for (const { fournisseur, evenement } of ERREURS_DE_FLUX) {
+      const flux = FLUX[formatDe(fournisseur)]
+      const debut = `: patience\n\n${flux[0]!}`
+      const { texte } = await obtenir(fournisseur, () => reponseFlux(fluxOctets([`${debut}${evenement}\n\n: fin\n\n`])))
+      expect(texte.startsWith(debut)).toBe(true)
+      expect(texte.endsWith("\n\n: fin\n\n")).toBe(true)
+      expect(texte).not.toContain(TEXTE_AMONT)
+    }
+    const usage = { input_tokens: 100, output_tokens: 30 }
+    const echec = { type: "response.failed", response: { error: { code: "server_error", message: TEXTE_AMONT }, usage } }
+    const { magasin } = await obtenir("openai", () => reponseFlux(fluxOctets([`data: ${JSON.stringify(echec)}\n\n`])))
+    expect(await magasin.depense(JOUR)).toBe(100 * 1000 + 30 * 10_000)
+  })
+
+  test("une réponse qui parle d'erreur, ou s'arrête à sa borne, n'est pas une erreur : intacte", async () => {
+    const texte = 'error {"type":"error","error":{"code":"server_error","message":"x"}} response.failed overloaded'
+    const intacts: [NomFournisseur, unknown[]][] = [
+      [
+        "anthropic",
+        [
+          { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: texte } },
+          { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: texte } },
+        ],
+      ],
+      [
+        "openai",
+        [
+          { type: "response.output_text.delta", item_id: "i", delta: texte },
+          { type: "response.output_item.done", item: { type: "function_call", arguments: texte, error: null } },
+          { type: "response.incomplete", response: { error: null, incomplete_details: { reason: "max_output_tokens" } } },
+          { type: "response.completed", response: { error: null, output: [{ error: { message: texte } }] } },
+        ],
+      ],
+      ["google", [{ candidates: [{ content: { parts: [{ text: texte }] }, finishReason: "SAFETY" }] }]],
+      ["deepseek", [{ choices: [{ delta: { content: texte } }], error: null }]],
+      ["qwen", [{ choices: [{ delta: { reasoning_content: texte } }], code: "a", message: "b" }]],
+    ]
+    for (const [fournisseur, evenements] of intacts) {
+      const flux = evenements.map((evenement) => `event: error\ndata: ${JSON.stringify(evenement)}\n\n`).join("")
+      expect((await obtenir(fournisseur, () => reponseFlux(fluxOctets([flux])))).texte).toBe(flux)
+    }
+  })
+
+  test("événement démesuré et sans fin : il passe quand même, sans attendre", async () => {
+    const morceau = octets("a".repeat(1024 * 1024))
+    const NOMBRE_MORCEAUX = 20
+    let rang = 0
+    const sansFin = new ReadableStream<Uint8Array>({
+      pull(controleur) {
+        rang += 1
+        if (rang === 1) return controleur.enqueue(octets("data: "))
+        if (rang <= NOMBRE_MORCEAUX + 1) return controleur.enqueue(morceau.slice())
+        return new Promise<void>(() => {}) // l'événement ne se termine jamais
+      },
+    })
+    const { passerelle } = await creerBanc(() => reponseFlux(sansFin))
+    const lecteur = (await passerelle(demande("openai"))).body!.getReader()
+    let total = 0
+    while (total < NOMBRE_MORCEAUX * morceau.length) total += (await lecteur.read()).value?.length ?? 0
+    expect(total).toBe("data: ".length + NOMBRE_MORCEAUX * morceau.length)
+    await lecteur.cancel()
+  })
+
+  test("coupure au milieu d'une erreur : le début n'en ressort pas", async () => {
+    for (const { fournisseur, evenement } of ERREURS_DE_FLUX) {
+      const debut = FLUX[formatDe(fournisseur)][0]!
+      const { passerelle } = await creerBanc(() => reponseFlux(fluxOctets([debut, evenement.slice(0, -3)], true)))
+      const lecteur = (await passerelle(demande(fournisseur))).body!.getReader()
+      const decodeur = new TextDecoder()
+      let texte = ""
+      let coupee = false
+      while (!coupee) {
+        const lu = await lecteur.read().catch(() => undefined)
+        coupee = lu === undefined
+        if (lu?.done) break
+        texte += decodeur.decode(lu?.value, { stream: true })
+      }
+      expect(coupee).toBe(true)
+      expect(texte).toBe(debut)
     }
   })
 })

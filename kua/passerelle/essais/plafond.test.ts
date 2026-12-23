@@ -6,6 +6,7 @@ import {
   FOURNISSEURS,
   JOUR,
   PIXEL,
+  SORTIE_MAX,
   USAGE_ATTENDU,
   amontNormal,
   corpsCourt,
@@ -49,6 +50,52 @@ describe("passerelle plafond", () => {
       }
   })
 
+  test("demande plus chère à elle seule que le plafond : 413 kua_contexte, sans appel ni réservation", async () => {
+    for (const fournisseur of FOURNISSEURS) {
+      const corps = corpsCourt(fournisseur)
+      const trop = (await reservation(fournisseur, corps)) - 1
+      for (const plafonds of [
+        { global: GRAND, compte: trop },
+        { global: trop, compte: GRAND },
+      ]) {
+        const { passerelle, appels, magasin } = await creerBanc(muet, { plafonds })
+        const reponse = await passerelle(demande(fournisseur, { corps }))
+        expect(reponse.status).toBe(413)
+        expect(reponse.headers.get("x-kua-erreur")).toBe("kua_contexte")
+        expect(appels.length).toBe(0)
+        expect(await magasin.depense(JOUR)).toBe(0)
+      }
+    }
+  })
+
+  test("sortie permise plus chère à elle seule que le plafond : 402, raccourcir n'y changerait rien", async () => {
+    const sortieSeule = SORTIE_MAX * 10_000
+    for (const [compte, statut] of [[sortieSeule - 1, 402], [sortieSeule, 413]] as const) {
+      const { passerelle, appels } = await creerBanc(muet, { plafonds: { global: GRAND, compte } })
+      expect((await passerelle(demande("openai", { corps: corpsCourt("openai") }))).status).toBe(statut)
+      expect(appels.length).toBe(0)
+    }
+  })
+
+  test("l'entrée est majorée : lettres par deux, chiffres, symboles et octets hors ASCII un par un", async () => {
+    const corps = (content: string) => ({ ...corpsCourt("anthropic"), messages: [{ role: "user", content }] })
+    const vide = await reservation("anthropic", corps(""))
+    const cas: [string, number][] = [
+      ["abcd", 2],
+      ["abc", 2],
+      ["a b", 3],
+      ["    ", 4],
+      ["{}[];", 5],
+      ["12345", 5],
+      ["ab1cd", 3],
+      ["é", 2],
+      ["漢字", 6],
+      ["🙂", 4],
+      ["a\nb", 3],
+    ]
+    for (const [texte, jetons] of cas) expect((await reservation("anthropic", corps(texte))) - vide).toBe(jetons * 2000)
+  })
+
   test("le montant réservé est exact : juste assez passe, un nanodollar de moins refuse", async () => {
     for (const fournisseur of FORMATS) {
       const corps = corpsCourt(fournisseur)
@@ -56,7 +103,7 @@ describe("passerelle plafond", () => {
       const large = await creerBanc(amontNormal(fournisseur))
       await (await large.passerelle(demande(fournisseur, { corps }))).text()
       expect(juste).toBe(montantReserve(recu(large.appels)))
-      for (const [compte, statut] of [[juste, 200], [juste - 1, 402]] as const) {
+      for (const [compte, statut] of [[juste, 200], [juste - 1, 413]] as const) {
         const banc = await creerBanc(amontNormal(fournisseur), { plafonds: { global: GRAND, compte } })
         expect((await banc.passerelle(demande(fournisseur, { corps }))).status).toBe(statut)
       }

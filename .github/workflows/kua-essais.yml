@@ -78,7 +78,7 @@ jobs:
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
         kua noms moteur >=11
-        passerelle moteur >=4
+        passerelle moteur >=5
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
@@ -92,11 +92,11 @@ jobs:
       ESSAIS_PASSERELLE_ATTENDUS: |
         passerelle acces >=9
         passerelle bout en bout >=4
-        passerelle compteur >=13
+        passerelle compteur >=14
         passerelle demande >=18
-        passerelle erreurs >=9
+        passerelle erreurs >=14
         passerelle fuites >=5
-        passerelle plafond >=9
+        passerelle plafond >=12
         passerelle simultane >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

@@ -1,6 +1,6 @@
 // kua_change: fichier propre à Kua (M3, la passerelle de modèles, kua/passerelle/).
 // Le moteur face à la passerelle : les vrais SDK embarqués envoient leur demande à la vraie passerelle
-// (amont factice), puis ses vraies erreurs passent par l'analyse et la décision de réessai du moteur.
+// (amont factice), puis ses vraies erreurs, de statut ou de flux, passent par l'analyse et la décision de réessai du moteur.
 // Coutures : doStream de chaque SDK, ProviderError.parseAPICallError, MessageV2.fromError,
 // SessionRetry.retryable. Aucun réseau.
 import { describe, expect, test } from "bun:test"
@@ -16,14 +16,18 @@ import { MessageV2 } from "@/session/message-v2"
 import { SessionRetry } from "@/session/retry"
 import {
   DOLLAR,
+  FLUX,
   FOURNISSEURS,
   JETON,
   PIXEL,
   TEMOIN_REPONSE,
   amontNormal,
   creerBanc,
+  fluxOctets,
+  formatDe,
   modeleFort,
   recu,
+  reponseFlux,
   reponseJson,
 } from "../../../../kua/passerelle/essais/outils.ts"
 import type { Amont, OptionsBanc } from "../../../../kua/passerelle/essais/outils.ts"
@@ -119,6 +123,56 @@ async function erreurDuSdk(nom: Nom, amont: Amont, banc: OptionsBanc = {}, optio
   }
 }
 
+const donnees = (evenement: unknown) => `data: ${JSON.stringify(evenement)}\n\n`
+const erreurAnthropic = (type: string, message = "a") => donnees({ type: "error", error: { type, message } })
+const erreurOpenai = (code: string) =>
+  donnees({ type: "response.failed", sequence_number: 1, response: { error: { code, message: "a" }, usage: null } })
+const erreurGoogle = (code: number, message = "a") => donnees({ error: { code, message, status: "A" } })
+const erreurChat = (code: string) => donnees({ error: { code, message: "a", type: "a" } })
+const chat = {
+  passagere: erreurChat("server_error"),
+  permanente: erreurChat("invalid_api_key"),
+  contexte: erreurChat("context_length_exceeded"),
+}
+/** Ce que chaque fournisseur écrit dans un flux 200, par nature de panne. */
+const ERREURS_DE_FLUX = {
+  anthropic: {
+    passagere: erreurAnthropic("overloaded_error"),
+    permanente: erreurAnthropic("authentication_error"),
+    contexte: erreurAnthropic("invalid_request_error", "prompt is too long"),
+  },
+  openai: {
+    passagere: erreurOpenai("server_error"),
+    permanente: erreurOpenai("insufficient_quota"),
+    contexte: erreurOpenai("context_length_exceeded"),
+  },
+  google: {
+    passagere: erreurGoogle(503),
+    permanente: erreurGoogle(403),
+    contexte: erreurGoogle(400, "input token count (9) exceeds the maximum"),
+  },
+  deepseek: chat,
+  qwen: chat,
+}
+
+/** L'erreur telle que le moteur la reçoit : refus de doStream, ou élément `error` du flux. */
+async function erreurDansLeFlux(nom: Nom, evenements: string[]) {
+  const { passerelle } = await creerBanc(() => reponseFlux(fluxOctets(evenements)))
+  const lire = async () => {
+    const lecteur = (await modele(nom, passerelle).doStream(TOUR)).stream.getReader()
+    for (let lu = await lecteur.read(); !lu.done; lu = await lecteur.read())
+      if (lu.value.type === "error") throw lu.value.error
+  }
+  const lue = await lire().then(
+    () => {
+      throw new Error(`${nom} : le SDK n'a vu aucune erreur`)
+    },
+    (rejet: unknown) => rejet,
+  )
+  const erreur = MessageV2.fromError(lue, { providerID: ProviderV2.ID.make(nom) })
+  return { nom: erreur.name, donnees: JSON.stringify(erreur.data), reessai: SessionRetry.retryable(erreur) }
+}
+
 describe("passerelle moteur", () => {
   test("la demande de chaque SDK embarqué passe entière et la réponse arrive", async () => {
     for (const nom of FOURNISSEURS) {
@@ -181,6 +235,23 @@ describe("passerelle moteur", () => {
         expect(erreur.statusCode).toBe(statut)
         expect(erreur.responseHeaders?.["retry-after"]).toBe("7")
         expect(typeof reessai?.message).toBe("string")
+      }
+  })
+
+  test("erreur dans un flux 200, dès le début ou en cours : passagère réessayée, permanente et contexte non", async () => {
+    for (const nom of FOURNISSEURS)
+      for (const debut of [[], [FLUX[formatDe(nom)][0]!]]) {
+        const { passagere, permanente, contexte } = ERREURS_DE_FLUX[nom]
+        const rejouable = await erreurDansLeFlux(nom, [...debut, passagere])
+        expect(typeof rejouable.reessai?.message).toBe("string")
+        expect(rejouable.donnees).toContain("ne répond pas pour le moment")
+        const definitive = await erreurDansLeFlux(nom, [...debut, permanente])
+        expect(definitive.reessai).toBeUndefined()
+        expect(definitive.donnees).toContain("Choisis un autre modèle")
+        const longue = await erreurDansLeFlux(nom, [...debut, contexte])
+        expect(longue.reessai).toBeUndefined()
+        // Le SDK de Google ne laisse passer aucun code : la conversation trop longue y reste une erreur simple.
+        if (nom !== "google") expect(longue.nom).toBe("ContextOverflowError")
       }
   })
 })

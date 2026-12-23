@@ -412,10 +412,18 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
 
 export const JOUR = "2026-12-23"
 
+/** L'estimation attendue, écrite autrement que dans le code : morceau par morceau. */
+export function jetonsMajores(texte: string): number {
+  const morceaux = texte.match(/[A-Za-z]+|[^A-Za-z]/gu) ?? []
+  return morceaux.reduce((total, morceau) => {
+    if (/[A-Za-z]/.test(morceau)) return total + Math.ceil(morceau.length / 2)
+    return total + octets(morceau).length
+  }, 0)
+}
+
 /** Montant réservé pour une demande envoyée à l'amont, sans image, au premier palier. */
 export function montantReserve(appel: Appel, sortie = SORTIE_MAX): number {
-  const jetons = Math.ceil(octets(appel.brut).length / 2)
-  return jetons * 2000 + sortie * 10_000
+  return jetonsMajores(appel.brut) * 2000 + sortie * 10_000
 }
 
 /** Coût, au premier palier de TABLE_ESSAI. */
