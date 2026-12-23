@@ -115,6 +115,14 @@ describe("passerelle compteur", () => {
     }
   })
 
+  test("Anthropic : un compte nul dans le dernier événement laisse celui du début", async () => {
+    const debut = FLUX.anthropic.slice(0, RANG_USAGE_FINAL.anthropic)
+    const usage = { input_tokens: null, cache_read_input_tokens: null, output_tokens: 30 }
+    const fin = `data: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage })}\n\n`
+    const { magasin } = await passer("anthropic", () => reponseFlux(fluxOctets([...debut, fin])))
+    expect((await magasin.releve())[0]?.usage).toEqual(USAGE_ATTENDU.anthropic)
+  })
+
   test("coupure de l'amont avant l'usage final : le montant réservé devient le coût, dans chaque format", async () => {
     for (const fournisseur of FORMATS) {
       const format = formatDe(fournisseur)

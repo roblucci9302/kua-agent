@@ -1,7 +1,10 @@
-// Squelette : la table et le calcul viennent avec le code.
+// Modèles permis, prix, et calcul de la dépense en nanodollars (entiers : réserver puis rendre tombe juste).
+import table from "./prix.json" with { type: "json" }
 import type { NomFournisseur, Usage } from "./types.ts"
 
+/** Dollars par million de jetons. Le palier vaut pour toute la demande, selon son entrée entière. */
 export type Palier = {
+  /** Dernier nombre de jetons d'entrée du palier, cache compris ; `null` : sans limite. */
   jusqua: number | null
   entree: number
   cacheLecture: number
@@ -18,8 +21,47 @@ export type Modele = {
 }
 
 export const NANODOLLARS = 1_000_000_000
-export const TABLE: readonly Modele[] = []
+/** Un jeton à 1 $ le million coûte 1 000 nanodollars. */
+const NANODOLLARS_PAR_JETON = NANODOLLARS / 1_000_000
 
-export function coutReel(_modele: Modele, _usage: Usage): number {
-  return Number.NaN
+// Le JSON n'a que des chaînes là où le type attend des noms précis ; un essai vérifie la table.
+export const TABLE = table.modeles as readonly Modele[]
+
+export function trouverModele(
+  modeles: readonly Modele[],
+  fournisseur: NomFournisseur,
+  id: string,
+): Modele | undefined {
+  return modeles.find(
+    (modele) => modele.fournisseur === fournisseur && modele.id === id && modele.paliers.at(-1)?.jusqua === null,
+  )
+}
+
+function palierPour(modele: Modele, entree: number): Palier {
+  const palier = modele.paliers.find(({ jusqua }) => jusqua === null || entree <= jusqua)
+  if (!palier) throw new Error("modèle sans prix")
+  return palier
+}
+
+export function coutReel(modele: Modele, usage: Usage): number {
+  const entree = usage.entree + usage.cacheLecture + usage.cacheEcriture + usage.cacheEcritureLongue
+  const palier = palierPour(modele, entree)
+  const total =
+    usage.entree * palier.entree +
+    usage.cacheLecture * palier.cacheLecture +
+    usage.cacheEcriture * palier.cacheEcriture +
+    usage.cacheEcritureLongue * palier.cacheEcritureLongue +
+    usage.sortie * palier.sortie
+  return Math.round(total * NANODOLLARS_PAR_JETON)
+}
+
+/** Le plus que la demande puisse coûter : toute l'entrée au prix d'écriture du cache, toute la sortie permise. */
+export function coutMajore(modele: Modele, demande: { entree: number; sortie: number; cacheLong: boolean }): number {
+  const palier = palierPour(modele, demande.entree)
+  const prixEntree = Math.max(
+    palier.entree,
+    palier.cacheEcriture,
+    demande.cacheLong ? palier.cacheEcritureLongue : 0,
+  )
+  return Math.ceil((demande.entree * prixEntree + demande.sortie * palier.sortie) * NANODOLLARS_PAR_JETON)
 }

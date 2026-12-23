@@ -75,7 +75,7 @@ describe("passerelle plafond", () => {
       messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: donnees } }] }],
     })
     const petite = await reservation("anthropic", image(PIXEL))
-    expect(await reservation("anthropic", image(PIXEL.repeat(1000)))).toBe(petite)
+    expect(await reservation("anthropic", image("A".repeat(100_000)))).toBe(petite)
     // Le forfait dépasse à lui seul le premier palier de la table d'essai : prix du second.
     expect(petite).toBeGreaterThan(16_000 * 20_000)
   })

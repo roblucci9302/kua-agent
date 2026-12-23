@@ -20,6 +20,7 @@ const MORCEAUX_LENTS = 4
 const CLE = "cle-de-demonstration-du-serveur"
 const DELAI_ESSAI_MS = 60_000
 const ATTENTE_DEPART_MS = 20_000
+const GROS_CORPS_OCTETS = 30 * 1024 * 1024
 
 const processus: ChildProcess[] = []
 const dossiers: string[] = []
@@ -75,8 +76,15 @@ async function lancerEnsemble() {
 
 type Envoi = { statut: number; entetes: http.IncomingHttpHeaders; texte: string; arrivees: number[] }
 
-/** POST par node:http : on note l'instant d'arrivée de chaque morceau. `quitterApres` : le client part. */
-function envoyer(port: number, jeton: string, texte: string, quitterApres?: number): Promise<Envoi> {
+type Maniere = {
+  /** Le client part après ce nombre de contenus. */
+  quitterApres?: number
+  /** Corps envoyé sans annoncer sa taille. */
+  morcele?: boolean
+}
+
+/** POST par node:http : on note l'instant d'arrivée de chaque morceau. */
+function envoyer(port: number, jeton: string, texte: string, { quitterApres, morcele }: Maniere = {}): Promise<Envoi> {
   const modele = TABLE.find((candidat) => candidat.fournisseur === "deepseek")?.id ?? "modele-absent"
   const corps = JSON.stringify({ model: modele, stream: true, messages: [{ role: "user", content: texte }] })
   return new Promise((resoudre, rejeter) => {
@@ -86,7 +94,11 @@ function envoyer(port: number, jeton: string, texte: string, quitterApres?: numb
         port,
         method: "POST",
         path: "/v1/deepseek/chat/completions",
-        headers: { authorization: `Bearer ${jeton}`, "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${jeton}`,
+          "content-type": "application/json",
+          ...(morcele ? { "transfer-encoding": "chunked" } : {}),
+        },
       },
       (reponse) => {
         const envoi: Envoi = { statut: reponse.statusCode ?? 0, entetes: reponse.headers, texte: "", arrivees: [] }
@@ -98,7 +110,8 @@ function envoyer(port: number, jeton: string, texte: string, quitterApres?: numb
             resoudre(envoi)
           }
         })
-        reponse.on("end", () => resoudre(envoi))
+        // Un refus peut arriver avant la fin de l'envoi : on laisse partir le reste avant de rendre la main.
+        reponse.on("end", () => (requete.writableFinished ? resoudre(envoi) : requete.on("finish", () => resoudre(envoi))))
         reponse.on("error", rejeter)
       },
     )
@@ -148,10 +161,23 @@ describe("passerelle bout en bout", () => {
       expect(refus.statut).toBe(401)
       expect(refus.entetes["x-kua-erreur"]).toBe("kua_session")
       expect(await lireJournal()).toEqual([])
-      await envoyer(port, JETON, "kua-scenario:lent", 2)
+      await envoyer(port, JETON, "kua-scenario:lent", { quitterApres: 2 })
       await attendre(() => sortie.texte.includes('"interrompue":true'))
       expect(sortie.texte).toContain('"interrompue":true')
       expect((await envoyer(port, JETON, "kua-scenario:texte")).statut).toBe(200)
+    },
+    DELAI_ESSAI_MS,
+  )
+
+  test(
+    "demande trop grosse ou jeton inconnu avec un gros corps : le client lit le refus, pas une coupure",
+    async () => {
+      const { port } = await lancerEnsemble()
+      const gros = "a".repeat(GROS_CORPS_OCTETS)
+      for (const morcele of [false, true]) {
+        expect((await envoyer(port, JETON, gros, { morcele })).statut).toBe(413)
+        expect((await envoyer(port, "jeton-inconnu", gros, { morcele })).statut).toBe(401)
+      }
     },
     DELAI_ESSAI_MS,
   )

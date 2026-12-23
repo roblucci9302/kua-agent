@@ -59,7 +59,8 @@ Ajouté :
   (`packages/core`) et dans le bac à sable (`packages/kilo-sandbox`), avec le typage de chacun.
   Dans le moteur, un processus par fichier, comme `script/test-runner.ts` de Kilo. Vérifie
   que les essais de Kua ont tous tourné (nombre attendu par motif, nombre de fichiers lus) par
-  `kua/compter-essais.sh`. Job `essais`, lancement à la main.
+  `kua/compter-essais.sh`. En dernier, sous Node 22 : les essais et le typage de la passerelle
+  (`kua/passerelle/`) et ceux du faux modèle. Job `essais`, lancement à la main.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -99,6 +100,8 @@ Ajouté :
   à l'endroit) n'est écrit qu'après la séance. Vérifications : `kua_lance`, `reponse_modele`,
   `kua_quitte`, `domaines_produits`. Garde-fou : si la valeur de la clé se trouve dans les
   résultats, ils sont détruits avant le dépôt et le run échoue.
+  `faux_modele.py` note l'empreinte de l'autorisation reçue ; `--usage-sur-demande` (essais de la
+  passerelle) ne rend l'usage d'un flux que s'il est demandé.
   Essais sans réseau : `kua/observer/essais/test_*.py`.
 - `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
   `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
@@ -128,6 +131,11 @@ Ajouté :
   et échoue si le journal de `bun test` n'a pas exactement ce nombre de lignes par motif ou n'a
   pas lu le nombre de fichiers attendu, additionné quand le journal réunit plusieurs lancements
   (utilisé par `kua-essais.yml`).
+- `kua/passerelle/` : la passerelle de modèles (M3, voie stricte), notre petit serveur entre l'agent et
+  cinq fournisseurs : clé du serveur jamais donnée à l'agent, corps reconstruit par liste permise,
+  dépense réservée avant l'appel et plafonnée par compte et en tout. TypeScript sans dépendance, lancé
+  par Node 22 (`lancer.ts`). Mode d'emploi : son `README.md`. Essais : `kua/passerelle/essais/` et
+  `packages/opencode/test/kua/passerelle.test.ts` (les vrais SDK et la vraie décision de réessai du moteur).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si `kua.agent` y est déjà, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
   en version `7.8.40-kua.<nombre>`.

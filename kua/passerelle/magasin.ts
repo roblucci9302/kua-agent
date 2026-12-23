@@ -1,4 +1,5 @@
-// Squelette : interface seule, rien n'est compté.
+// Où vivent les comptes et la dépense. Ici en mémoire ; la base de l'hébergeur (M13) suivra la même interface.
+import { USAGE_NUL } from "./types.ts"
 import type { NomFournisseur, Plafonds, Usage } from "./types.ts"
 
 export type Compte = { id: string; revoque: boolean }
@@ -39,13 +40,71 @@ export interface Magasin {
   releve(): Promise<Ligne[]>
 }
 
-export function creerMagasinMemoire(_jetons: Iterable<[empreinte: string, compte: Compte]>): Magasin {
+const LONGUEUR_MOIS = "AAAA-MM".length
+
+function ligneVide({ compte, jour, fournisseur, modele }: DemandeReservation): Ligne {
+  const mois = jour.slice(0, LONGUEUR_MOIS)
+  return { compte, mois, jour, fournisseur, modele, demandes: 0, interrompues: 0, usage: { ...USAGE_NUL }, cout: 0 }
+}
+
+function ajouter(ligne: Ligne, { usage, cout, interrompue }: Reglement): void {
+  ligne.demandes += 1
+  ligne.interrompues += interrompue ? 1 : 0
+  ligne.cout += cout
+  ligne.usage.entree += usage.entree
+  ligne.usage.cacheLecture += usage.cacheLecture
+  ligne.usage.cacheEcriture += usage.cacheEcriture
+  ligne.usage.cacheEcritureLongue += usage.cacheEcritureLongue
+  ligne.usage.sortie += usage.sortie
+}
+
+/** Atomique parce que rien n'attend entre la lecture des totaux et leur écriture. */
+export function creerMagasinMemoire(jetons: Iterable<[empreinte: string, compte: Compte]>): Magasin {
+  const comptes = new Map(jetons)
+  const reservations = new Map<string, DemandeReservation>()
+  const depenses = new Map<string, number>()
+  const lignes = new Map<string, Ligne>()
+
+  const cle = (jour: string, compte?: string) => JSON.stringify(compte === undefined ? [jour] : [jour, compte])
+  const lire = (jour: string, compte?: string) => depenses.get(cle(jour, compte)) ?? 0
+  const engager = (jour: string, compte: string, montant: number) => {
+    depenses.set(cle(jour), lire(jour) + montant)
+    depenses.set(cle(jour, compte), lire(jour, compte) + montant)
+  }
+
+  /** Retire la réservation et corrige la dépense ; `undefined` si elle est déjà close. */
+  const clore = (id: string, cout: number): DemandeReservation | undefined => {
+    const reservation = reservations.get(id)
+    if (!reservation) return undefined
+    reservations.delete(id)
+    engager(reservation.jour, reservation.compte, cout - reservation.montant)
+    return reservation
+  }
+
   return {
-    compteDuJeton: async () => undefined,
-    reserver: async () => ({ accordee: false, plafond: "global" }),
-    regler: async () => {},
-    rendre: async () => {},
-    depense: async () => Number.NaN,
-    releve: async () => [],
+    compteDuJeton: async (empreinte) => comptes.get(empreinte),
+    reserver: async (demande) => {
+      const { compte, jour, montant, plafonds } = demande
+      if (lire(jour, compte) + montant > plafonds.compte) return { accordee: false, plafond: "compte" }
+      if (lire(jour) + montant > plafonds.global) return { accordee: false, plafond: "global" }
+      const id = crypto.randomUUID()
+      reservations.set(id, demande)
+      engager(jour, compte, montant)
+      return { accordee: true, id }
+    },
+    regler: async (id, reglement) => {
+      const reservation = clore(id, reglement.cout)
+      if (!reservation) return
+      const { compte, jour, fournisseur, modele } = reservation
+      const rang = JSON.stringify([compte, jour, fournisseur, modele])
+      const ligne = lignes.get(rang) ?? ligneVide(reservation)
+      ajouter(ligne, reglement)
+      lignes.set(rang, ligne)
+    },
+    rendre: async (id) => {
+      clore(id, 0)
+    },
+    depense: async (jour, compte) => lire(jour, compte),
+    releve: async () => structuredClone([...lignes.values()]),
   }
 }
