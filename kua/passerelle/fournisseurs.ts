@@ -1,13 +1,18 @@
 // Les cinq fournisseurs : format de leur API, en-tête de clé, et les seuls chemins relayés.
 import type { NomFormat, NomFournisseur } from "./types.ts"
 
+/** Le champ qui borne toute la sortie facturée, réflexion comprise. */
+export type ChampSortie = "max_tokens" | "max_completion_tokens"
+
 type Fournisseur = {
-  format: NomFormat
   enteteCle: "authorization" | "x-api-key" | "x-goog-api-key"
   adresse: string
+  /** `insufficient_quota` y veut dire « trop de demandes à la minute » ; ailleurs, un solde vide. */
+  quotaEpuiseEstPassager?: true
   /** Présent : aucune demande ne part, et voici pourquoi. Se lève ici, par un changement relu. */
   ferme?: string
-}
+  // Plusieurs fournisseurs partagent `chat` sans borner la sortie par le même champ : chacun doit dire le sien.
+} & ({ format: "chat"; champSortie: ChampSortie } | { format: Exclude<NomFormat, "chat"> })
 
 /** Sans cette borne, une demande peut coûter plus que sa réservation. */
 const REFLEXION_SANS_BORNE =
@@ -26,12 +31,16 @@ export const FOURNISSEURS: Record<NomFournisseur, Fournisseur> = {
     format: "chat",
     enteteCle: "authorization",
     adresse: "https://api.deepseek.com",
+    champSortie: "max_tokens",
     ferme: REFLEXION_SANS_BORNE,
   },
   qwen: {
     format: "chat",
     enteteCle: "authorization",
     adresse: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    // `max_tokens` n'y borne pas la réflexion, pourtant facturée.
+    champSortie: "max_completion_tokens",
+    quotaEpuiseEstPassager: true,
   },
 }
 

@@ -9,13 +9,17 @@ import { RefusKua } from "./erreurs.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
 import type { Appel } from "./fournisseurs.ts"
 import { allongementNfc, lireAuPlus, peser } from "./octets.ts"
-import { coutMajore, trouverModele } from "./prix.ts"
+import { coutMajore, entreePayable, plafondParDemande, trouverModele } from "./prix.ts"
 import type { Modele } from "./prix.ts"
-import type { NomFormat, NomFournisseur, Objet } from "./types.ts"
+import type { NomFormat, NomFournisseur, Objet, Plafonds } from "./types.ts"
 
 const CORPS_MAX_OCTETS = 10 * 1024 * 1024
 /** Consignes que le fournisseur ajoute une fois par demande, pour les outils ou un format imposé : 1 500 octets au plus. */
 const JETONS_FIXES = 2_000
+/** Balises, champs et nombres d'une longue session : moins de 8 000 pour 25 outils et 40 appels. */
+const JETONS_DE_STRUCTURE = 10_000
+/** Le code en fait plutôt trois ou quatre : l'agent résume donc avant d'être refusé. À mesurer. */
+const OCTETS_PAR_JETON = 5
 
 const REGLES: Record<NomFormat, Regle> = {
   anthropic: corpsAnthropic,
@@ -25,11 +29,11 @@ const REGLES: Record<NomFormat, Regle> = {
 }
 
 function finaliser(fournisseur: NomFournisseur, corps: Objet, sortieMax: number): { corps: Objet; sortie: number } {
-  const { format } = FOURNISSEURS[fournisseur]
-  if (format === "anthropic") return finaliserAnthropic(corps, sortieMax)
-  if (format === "openai") return finaliserOpenai(corps, sortieMax)
-  if (format === "google") return finaliserGoogle(corps, sortieMax)
-  return finaliserChat(corps, sortieMax, fournisseur)
+  const reglages = FOURNISSEURS[fournisseur]
+  if (reglages.format === "anthropic") return finaliserAnthropic(corps, sortieMax)
+  if (reglages.format === "openai") return finaliserOpenai(corps, sortieMax)
+  if (reglages.format === "google") return finaliserGoogle(corps, sortieMax)
+  return finaliserChat(corps, sortieMax, reglages.champSortie)
 }
 
 async function lireTexte(requete: Request): Promise<string> {
@@ -47,8 +51,19 @@ export type DemandePrete = { modele: Modele; corps: string; sortie: number; mont
 /** Le plus que la demande puisse coûter. Un jeton de texte couvre au moins un octet. */
 function majorer(modele: Modele, corps: Objet, texte: string, sortie: number, contexte: Contexte): number {
   const octets = peser(texte) - contexte.octetsImages + allongementNfc(corps)
-  const entree = octets + contexte.jetonsAjoutes + JETONS_FIXES
+  const images = contexte.images * modele.jetonsParImage
+  const entree = octets + images + contexte.jetonsAjoutes + JETONS_FIXES
   return coutMajore(modele, { entree, sortie, cacheLong: contexte.cacheLong })
+}
+
+/**
+ * Le contexte, sortie comprise, qu'un compte neuf peut vraiment employer : la réservation compte un jeton par octet,
+ * elle refuse donc bien avant la fenêtre du fabricant. Cache de cinq minutes, le seul que l'agent demande.
+ */
+export function contexteAccepte(modele: Modele, plafonds: Plafonds): number {
+  const payable = entreePayable(modele, modele.sortieMax, plafondParDemande(plafonds), CORPS_MAX_OCTETS)
+  const octets = Math.max(0, payable - JETONS_FIXES - JETONS_DE_STRUCTURE)
+  return modele.sortieMax + Math.floor(octets / OCTETS_PAR_JETON)
 }
 
 export async function preparer(

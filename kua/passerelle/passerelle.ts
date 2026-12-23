@@ -5,9 +5,10 @@ import type { DemandePrete } from "./demande.ts"
 import { REFUS_ILLISIBLE, ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
 import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, refusSimultanees, reponseErreur } from "./erreurs.ts"
 import { FOURNISSEURS, OUVERTS, decouper, estListeModeles, trouverAppel } from "./fournisseurs.ts"
+import { annoncerModeles } from "./liste.ts"
 import type { Compte, Magasin } from "./magasin.ts"
 import { lireAuPlus } from "./octets.ts"
-import { TABLE, coutReel, coutSortieSeule } from "./prix.ts"
+import { TABLE, coutReel, coutSortieSeule, plafondParDemande } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import { relayer } from "./relais.ts"
 import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
@@ -49,16 +50,9 @@ async function identifier(requete: Request, fournisseur: NomFournisseur | undefi
   return compte
 }
 
-function listerModeles({ table, ouverts }: Outils): Response {
-  const modeles = table
-    .filter(({ fournisseur }) => ouverts.includes(fournisseur))
-    .map(({ fournisseur, id, role, sortieMax }) => ({ fournisseur, modele: id, role, sortieMax }))
-  return Response.json({ modeles })
-}
-
 /** Une demande que même un compte neuf ne pourrait pas payer : trop longue, ou plafond réglé trop bas. */
 function verifierTaille({ reglages }: Outils, { modele, montant, sortie }: DemandePrete): void {
-  const plafond = Math.min(reglages.plafonds.compte, reglages.plafonds.global)
+  const plafond = plafondParDemande(reglages.plafonds)
   if (montant <= plafond) return
   if (coutSortieSeule(modele, sortie) > plafond) throw new RefusKua(402, "kua_plafond", { motif: "sortie" })
   throw new RefusKua(413, "kua_contexte", { motif: "plafond" })
@@ -197,8 +191,9 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const compte = await identifier(requete, cible?.fournisseur, outils.magasin)
   suivi.connu.compte = compte.id
   if (estListeModeles(requete.method, adresse)) {
+    const modeles = annoncerModeles(outils.table, outils.ouverts, outils.reglages.plafonds)
     suivi.noter({ ...suivi.connu, evenement: "fin", statut: 200 })
-    return listerModeles(outils)
+    return Response.json({ modeles })
   }
   const appel = cible && trouverAppel(cible.fournisseur, cible.reste, adresse.search)
   if (!cible || !appel || requete.method !== "POST") throw new RefusKua(400, "kua_route", { motif: "chemin" })
@@ -211,6 +206,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const prete = await preparer(requete, fournisseur, appel, outils.table)
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
+  if (prete.modele.ferme !== undefined) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
 
   verifierTaille(outils, prete)
   const coupure = lierCoupure(requete.signal)

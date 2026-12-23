@@ -1,6 +1,6 @@
 // Modèles permis, prix, et calcul de la dépense en nanodollars (entiers : réserver puis rendre tombe juste).
-import table from "./prix.json" with { type: "json" }
-import type { NomFournisseur, Usage } from "./types.ts"
+import table from "./modeles.json" with { type: "json" }
+import type { NomFournisseur, Plafonds, Usage } from "./types.ts"
 
 /** Dollars par million de jetons. Le palier vaut pour toute la demande, selon son entrée entière. */
 export type Palier = {
@@ -15,8 +15,27 @@ export type Palier = {
 export type Modele = {
   fournisseur: NomFournisseur
   id: string
+  /** Affiché à l'utilisateur. */
+  nom: string
   role: "fort" | "economique"
+  /** Fenêtre du fabricant, et son entrée la plus longue quand il en fixe une ; la liste en annonce une plus courte. */
+  contexte: number
+  entreeMax?: number
   sortieMax: number
+  /** Annonces, reprises dans la liste : la passerelle ne refuse rien de plus à cause d'elles. */
+  outils: boolean
+  images: boolean
+  pdf: boolean
+  temperature: boolean
+  poidsOuverts: boolean
+  /** Champ où le modèle rend sa réflexion, s'il a le sien. */
+  champReflexion?: string
+  /** Absent : il ne réfléchit pas. Les niveaux portent les noms du fabricant ; `interrupteur` : elle se coupe. */
+  reflexion?: { niveaux: string[]; interrupteur: boolean }
+  /** Le plus de jetons qu'une image puisse coûter : c'est ce qui est réservé pour chacune. */
+  jetonsParImage: number
+  /** Présent : ce modèle n'est pas servi, et voici pourquoi. Même effet que chez un fournisseur. */
+  ferme?: string
   paliers: Palier[]
 }
 
@@ -27,14 +46,18 @@ const NANODOLLARS_PAR_JETON = NANODOLLARS / 1_000_000
 // Le JSON n'a que des chaînes là où le type attend des noms précis ; un essai vérifie la table.
 export const TABLE = table.modeles as readonly Modele[]
 
+const PRIX = ["entree", "cacheLecture", "cacheEcriture", "cacheEcritureLongue", "sortie"] as const
+
+/** Un prix oublié rendrait la dépense incalculable, donc le plafond sans effet : ce modèle n'est ni servi ni annoncé. */
+export const aPrixComplet = ({ paliers }: Modele): boolean =>
+  paliers.at(-1)?.jusqua === null && paliers.every((palier) => PRIX.every((prix) => palier[prix] > 0))
+
 export function trouverModele(
   modeles: readonly Modele[],
   fournisseur: NomFournisseur,
   id: string,
 ): Modele | undefined {
-  return modeles.find(
-    (modele) => modele.fournisseur === fournisseur && modele.id === id && modele.paliers.at(-1)?.jusqua === null,
-  )
+  return modeles.find((modele) => modele.fournisseur === fournisseur && modele.id === id && aPrixComplet(modele))
 }
 
 function palierPour(modele: Modele, entree: number): Palier {
@@ -68,4 +91,19 @@ export function coutMajore(modele: Modele, { entree, sortie, cacheLong }: Demand
   const palier = palierPour(modele, entree)
   const prixEntree = Math.max(palier.entree, palier.cacheEcriture, cacheLong ? palier.cacheEcritureLongue : 0)
   return Math.ceil((entree * prixEntree + sortie * palier.sortie) * NANODOLLARS_PAR_JETON)
+}
+
+/** Le plus qu'une demande puisse réserver, même pour un compte neuf. */
+export const plafondParDemande = ({ compte, global }: Plafonds): number => Math.min(compte, global)
+
+/** La plus longue entrée, `max` au plus, que ce montant paie avec cette sortie. Le coût ne baisse jamais quand elle grandit. */
+export function entreePayable(modele: Modele, sortie: number, montant: number, max: number): number {
+  let payable = 0
+  let refusee = max + 1
+  while (refusee - payable > 1) {
+    const milieu = Math.floor((payable + refusee) / 2)
+    if (coutMajore(modele, { entree: milieu, sortie, cacheLong: false }) <= montant) payable = milieu
+    else refusee = milieu
+  }
+  return payable
 }

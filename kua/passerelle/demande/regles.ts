@@ -16,17 +16,23 @@ export class RefusDemande extends Error {
 /** Ce que la relecture apprend de la demande, sans jamais en garder de texte. */
 export type Contexte = {
   champsRetires: number
-  /** Le base64 des images : il ne compte pas comme du texte, elles ont leur forfait. */
+  /** Leur nombre : chacune vaut le forfait du modèle, qui n'est pas encore connu ici. */
+  images: number
+  /** Leur base64, qui ne compte pas comme du texte. */
   octetsImages: number
   /** Jetons que le fournisseur peut compter en plus d'un par octet de texte. */
   jetonsAjoutes: number
   /** Un cache d'une heure est demandé (Anthropic) : son écriture coûte plus cher. */
   cacheLong: boolean
 }
-export const contexteNeuf = (): Contexte => ({ champsRetires: 0, octetsImages: 0, jetonsAjoutes: 0, cacheLong: false })
+export const contexteNeuf = (): Contexte => ({
+  champsRetires: 0,
+  images: 0,
+  octetsImages: 0,
+  jetonsAjoutes: 0,
+  cacheLong: false,
+})
 
-/** Le maximum des dix modèles : 16 384 carreaux et 2 balises, chez Qwen. */
-const JETONS_PAR_IMAGE = 16_386
 /**
  * Balises posées autour d'un message, d'une pièce, d'un outil ou d'un paramètre d'appel. La forme la plus longue
  * connue, `<｜DSML｜parameter name="…" string="false">…</｜DSML｜parameter>` de DeepSeek, en prend 15.
@@ -150,7 +156,7 @@ const ADRESSE_DONNEES = /^data:([a-z]+\/[a-z]+);base64,/
 
 function compterImage(donnees: string, contexte: Contexte): void {
   if (!BASE64.test(donnees)) refuser("piece")
-  contexte.jetonsAjoutes += JETONS_PAR_IMAGE
+  contexte.images += 1
   contexte.octetsImages += donnees.length
 }
 

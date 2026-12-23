@@ -1,5 +1,6 @@
 {
   "releve": "2026-12-23",
+  "releveCapacites": "2026-12-24, catalogue seul",
   "unite": "dollars par million de jetons",
   "sources": {
     "catalogue": "https://models.dev/api.json",
@@ -10,12 +11,22 @@
     "qwen": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
   },
   "regle": "En cas de doute ou d'écart entre deux sources, le prix le plus haut. sortieMax : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher.",
+  "capacites": "contexte, entreeMax, niveaux : ceux du fabricant. pdf : false, la passerelle refuse les documents. jetonsParImage : le plus qu'une image puisse coûter ; 16 386 est le maximum de Qwen, gardé pour tous.",
   "modeles": [
     {
       "fournisseur": "anthropic",
       "id": "claude-sonnet-5-6",
+      "nom": "Claude Sonnet 5.6",
       "role": "fort",
+      "contexte": 1000000,
       "sortieMax": 25000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "jetonsParImage": 16386,
       "note": "Recoupé avec la page du fournisseur.",
       "paliers": [
         { "jusqua": null, "entree": 2, "cacheLecture": 0.1, "cacheEcriture": 2.5, "cacheEcritureLongue": 4, "sortie": 10 }
@@ -24,8 +35,17 @@
     {
       "fournisseur": "anthropic",
       "id": "claude-haiku-5-5",
+      "nom": "Claude Haiku 5.5",
       "role": "economique",
+      "contexte": 1000000,
       "sortieMax": 64000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": true },
+      "jetonsParImage": 16386,
       "note": "Recoupé avec la page du fournisseur.",
       "paliers": [
         { "jusqua": 100000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.2, "sortie": 0.5 },
@@ -35,8 +55,18 @@
     {
       "fournisseur": "openai",
       "id": "gpt-6.2-sol",
+      "nom": "GPT-6.2 Sol",
       "role": "fort",
+      "contexte": 1050000,
+      "entreeMax": 922000,
       "sortieMax": 16000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "jetonsParImage": 16386,
       "note": "Recoupé avec la page du fournisseur. Cache long (12 h) jamais demandé par la passerelle.",
       "paliers": [
         { "jusqua": 272000, "entree": 2, "cacheLecture": 0.1, "cacheEcriture": 2.5, "cacheEcritureLongue": 5, "sortie": 10 },
@@ -46,8 +76,18 @@
     {
       "fournisseur": "openai",
       "id": "gpt-6-luna",
+      "nom": "GPT-6 Luna",
       "role": "economique",
+      "contexte": 1050000,
+      "entreeMax": 922000,
       "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["none", "low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "jetonsParImage": 16386,
       "note": "Recoupé avec la page du fournisseur. Cache long (12 h) jamais demandé par la passerelle.",
       "paliers": [
         { "jusqua": 272000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.25, "sortie": 0.5 },
@@ -57,8 +97,17 @@
     {
       "fournisseur": "google",
       "id": "gemini-4-neon",
+      "nom": "Gemini 4 Neon",
       "role": "fort",
+      "contexte": 1048576,
       "sortieMax": 16000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh"], "interrupteur": false },
+      "jetonsParImage": 16386,
       "note": "Recoupé avec la page du fournisseur : entrée 3 $. Comptée 3,75 $ : l'écriture du cache coûtera 1,25 fois l'entrée dès le 12/01/2027, et la réponse ne dit pas quels jetons y sont écrits.",
       "paliers": [
         { "jusqua": null, "entree": 3.75, "cacheLecture": 0.15, "cacheEcriture": 3.75, "cacheEcritureLongue": 3.75, "sortie": 15 }
@@ -67,8 +116,17 @@
     {
       "fournisseur": "google",
       "id": "gemini-3.5-flash-lite",
+      "nom": "Gemini 3.5 Flash Lite",
       "role": "economique",
+      "contexte": 1048576,
       "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["minimal", "low", "medium", "high"], "interrupteur": false },
+      "jetonsParImage": 16386,
       "note": "Recoupé avec la page du fournisseur. Cache implicite seulement : l'écriture est au prix de l'entrée.",
       "paliers": [
         { "jusqua": null, "entree": 0.3, "cacheLecture": 0.03, "cacheEcriture": 0.3, "cacheEcritureLongue": 0.3, "sortie": 2.5 }
@@ -77,8 +135,18 @@
     {
       "fournisseur": "deepseek",
       "id": "deepseek-v4-pro",
+      "nom": "DeepSeek V4 Pro",
       "role": "fort",
+      "contexte": 1048576,
       "sortieMax": 32000,
+      "outils": true,
+      "images": false,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": true,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["low", "high", "max"], "interrupteur": true },
+      "jetonsParImage": 16386,
       "note": "Tarif de pointe du fournisseur (jours ouvrés, 1 h à 4 h et 6 h à 10 h UTC), appliqué à toute heure. Le catalogue ne donne que le tarif creux, moitié moindre.",
       "paliers": [
         { "jusqua": null, "entree": 1.32, "cacheLecture": 0.044, "cacheEcriture": 1.32, "cacheEcritureLongue": 1.32, "sortie": 3.96 }
@@ -87,8 +155,18 @@
     {
       "fournisseur": "deepseek",
       "id": "deepseek-flash",
+      "nom": "DeepSeek V4.1 Flash",
       "role": "economique",
+      "contexte": 1048576,
       "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": true,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["low", "high", "max"], "interrupteur": true },
+      "jetonsParImage": 16386,
       "note": "Tarif de pointe du fournisseur, appliqué à toute heure (voir deepseek-v4-pro).",
       "paliers": [
         { "jusqua": null, "entree": 0.3, "cacheLecture": 0.006, "cacheEcriture": 0.3, "cacheEcritureLongue": 0.3, "sortie": 1.2 }
@@ -97,8 +175,18 @@
     {
       "fournisseur": "qwen",
       "id": "qwen4-max",
+      "nom": "Qwen4 Max",
       "role": "fort",
+      "contexte": 1000000,
       "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": false,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["none", "low", "high", "xhigh"], "interrupteur": false },
+      "jetonsParImage": 16386,
       "note": "Entrée et sortie de la page du fournisseur (région internationale), plus hautes que le catalogue. Cache non recoupé : la page renvoie à la console ; lecture à 20 % et écriture à 125 % de l'entrée, ses règles générales.",
       "paliers": [
         { "jusqua": null, "entree": 1.5, "cacheLecture": 0.3, "cacheEcriture": 1.875, "cacheEcritureLongue": 3, "sortie": 4.5 }
@@ -107,8 +195,18 @@
     {
       "fournisseur": "qwen",
       "id": "qwen3.8-flash",
+      "nom": "Qwen3.8 Flash",
       "role": "economique",
+      "contexte": 1000000,
       "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": true,
+      "poidsOuverts": false,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["low", "medium", "xhigh"], "interrupteur": true },
+      "jetonsParImage": 16386,
       "note": "Entrée et sortie de la page du fournisseur (région internationale). Cache non recoupé : lecture à 20 % ; écriture dans la proportion du catalogue (1,57 fois l'entrée).",
       "paliers": [
         { "jusqua": null, "entree": 0.15, "cacheLecture": 0.03, "cacheEcriture": 0.24, "cacheEcritureLongue": 0.3, "sortie": 0.47 }

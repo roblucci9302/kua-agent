@@ -1,5 +1,6 @@
 // chat/completions (DeepSeek, Qwen), tel que l'écrivent @ai-sdk/openai-compatible et @ai-sdk/alibaba.
-import type { NomFournisseur, Objet } from "../types.ts"
+import type { ChampSortie } from "../fournisseurs.ts"
+import type { Objet } from "../types.ts"
 import {
   booleen,
   entierPositif,
@@ -94,13 +95,11 @@ export const corpsChat = objet(
 export function finaliserChat(
   corps: Objet,
   sortieMax: number,
-  fournisseur: NomFournisseur,
+  champSortie: ChampSortie,
 ): { corps: Objet; sortie: number } {
   const { max_tokens, max_completion_tokens, stream_options: _, ...reste } = corps
   const sortie = Math.min(Number(max_tokens ?? sortieMax), Number(max_completion_tokens ?? sortieMax), sortieMax)
-  // Chez Qwen, `max_tokens` ne borne pas la réflexion, pourtant facturée ; `max_completion_tokens` borne tout.
-  const borne = fournisseur === "qwen" ? { max_completion_tokens: sortie } : { max_tokens: sortie }
   // DeepSeek refuse `stream_options` hors d'un flux.
   const usage = corps.stream === true ? { stream_options: { include_usage: true } } : {}
-  return { corps: { ...reste, ...borne, ...usage }, sortie }
+  return { corps: { ...reste, [champSortie]: sortie, ...usage }, sortie }
 }

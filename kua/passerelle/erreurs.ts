@@ -1,5 +1,6 @@
 // Les refus de la passerelle, dans la forme que le SDK de chaque fournisseur sait lire. Le texte de l'amont
 // sert à choisir le code et n'est jamais recopié.
+import { FOURNISSEURS } from "./fournisseurs.ts"
 import type { CodeErreur, NomFormat, NomFournisseur } from "./types.ts"
 
 // Le moteur réessaie dès qu'un message contient un nombre comme 429 ou des mots comme « timeout »
@@ -71,9 +72,8 @@ export const SIGNES_CONTEXTE =
 const STATUTS_PANNE = [401, 402, 403, 404]
 const STATUTS_PASSAGERS = [408, 429]
 
-/** Chez Qwen, `insufficient_quota` veut dire « trop de demandes à la minute » ; ailleurs, un solde vide. */
 const soldeVide = (fournisseur: NomFournisseur, texte: string) =>
-  SIGNES_PANNE.test(texte) || (fournisseur !== "qwen" && QUOTA_EPUISE.test(texte))
+  SIGNES_PANNE.test(texte) || (!FOURNISSEURS[fournisseur].quotaEpuiseEstPassager && QUOTA_EPUISE.test(texte))
 
 /** Traduit une réponse d'erreur de l'amont. */
 export function refusDeLAmont(

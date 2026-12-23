@@ -10,9 +10,12 @@ que l'API `fetch` standard et l'interface `Magasin` ; il est fait pour tourner a
 | Fichier | Rôle |
 |---|---|
 | `passerelle.ts` | Le chemin d'une demande, du jeton au règlement |
-| `acces.ts`, `fournisseurs.ts` | Jeton, en-têtes, chemins permis |
+| `acces.ts` | Jeton et en-têtes |
+| `fournisseurs.ts` | Chemins permis et tout ce qui est propre à un fournisseur ; aucun autre fichier de code ne nomme un fabricant |
 | `demande.ts`, `demande/` | Corps reconstruit par liste permise, un fichier par format |
-| `prix.json`, `prix.ts` | Modèles proposés, prix relevés, calcul en nanodollars |
+| `modeles.json` | La seule table des modèles : prix relevés, capacités, limites |
+| `prix.ts` | Lecture de la table, calcul en nanodollars |
+| `liste.ts` | Ce que `GET /v1/modeles` annonce : capacités, contexte, vitesse |
 | `magasin.ts` | Comptes, réservations, dépense (en mémoire) |
 | `relais.ts`, `sse.ts`, `usage.ts` | Flux relayé événement par événement, et l'usage lu au passage |
 | `erreurs.ts`, `erreurs-flux.ts` | Refus et erreurs de flux, dans la forme lue par chaque SDK |
@@ -33,11 +36,37 @@ si une variable est fautive.
 | `KUA_DEMANDES_SIMULTANEES` | Demandes en cours au plus par compte ; 4 par défaut, de 1 à 99 |
 
 Adresse de base à donner au SDK : `http://127.0.0.1:<port>/v1/<fournisseur>`, avec le jeton comme clé.
-`GET /v1/modeles` (jeton en `Authorization: Bearer`) rend les modèles proposés.
+`GET /v1/modeles` (jeton en `Authorization: Bearer`) rend les modèles servis (voir « La liste des modèles »).
 
 **DeepSeek et Google sont fermés** (`ferme`, dans `fournisseurs.ts`, avec la raison) : leur documentation ne dit pas que la
 sortie demandée borne la réflexion facturée. Google l'écrit pour une autre de ses API seulement. Ils répondent 424 et
 manquent à la liste. Aucune variable ne les ouvre : c'est un changement de code relu, après un essai réel.
+Un modèle seul se ferme de la même façon, par `ferme` dans `modeles.json`.
+
+## La liste des modèles
+
+Par modèle servi : `fournisseur`, `format`, `modele`, `nom`, `role`, `sortieMax`, `contexte`, `outils`, `images`, `pdf`,
+`temperature`, `vitesse` et, s'ils existent, `reflexion` et `champReflexion`. Ni prix, ni note, ni fermeture.
+
+- `contexte` n'est pas la fenêtre du fabricant : la réservation refuserait une conversation bien avant elle, et l'agent ne
+  la résumerait jamais. C'est la sortie permise, plus ce qu'un compte neuf peut envoyer sous le plafond, à cinq octets par
+  jeton ; il suit donc les plafonds réglés. Le code fait plutôt trois ou quatre octets par jeton : l'agent résume avant.
+- `vitesse` dit combien de fois plus vite que le modèle servi le moins cher un modèle consomme la limite, sur trois demandes
+  types au coût réel (`USAGE_TYPE`, dans `liste.ts`). C'est une indication : la limite se décompte au coût réel.
+- `images`, `temperature` et `reflexion` sont des annonces : la passerelle ne refuse rien à cause d'elles.
+
+Les cinq octets par jeton et l'usage type sont des estimations, à remplacer par des mesures.
+
+## Ajouter un modèle
+
+Chez un fournisseur déjà branché, une entrée dans `modeles.json` suffit. Avant de l'écrire :
+
+1. **Prix** : recoupés avec la page du fournisseur ; en cas de doute, le plus haut. S'il en manque un, le modèle n'est pas servi.
+2. **`sortieMax`** : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher.
+3. **`jetonsParImage`** : le plus qu'une image puisse coûter chez lui, au détail que nous envoyons.
+4. **Balises** : vérifier que `JETONS_PAR_ELEMENT` et `JETONS_FIXES` suffisent à la façon dont il réécrit messages et outils.
+5. **`ferme`**, avec la raison, tant qu'un essai réel n'a pas montré que la sortie demandée borne sa réflexion. Un
+   fournisseur ouvert n'a été vérifié que pour les modèles déjà servis.
 
 ## Refus
 
@@ -80,14 +109,14 @@ Ce que ce filtre ne fait pas :
 Avant l'appel, le plus que la demande puisse coûter est réservé, d'un seul geste avec une place, sur le compte et sur
 l'ensemble. À la fin, le coût réel remplace la réservation. Si l'usage final manque (coupure, départ du client), le montant
 réservé reste compté, ou l'entrée annoncée au début par Anthropic si elle coûte plus.
-Un modèle sans prix est refusé ; ajouter un modèle, c'est ajouter sa ligne sourcée à `prix.json`.
+Un modèle à qui il manque un prix est refusé.
 
 Une seule grandeur d'entrée fait le montant et le palier de prix :
 
 | Compté | Jetons | Pourquoi c'est un maximum |
 |---|---|---|
 | Texte envoyé | 1 par octet, plus ce que la normalisation NFC de Qwen ajoute | Un jeton couvre au moins un octet |
-| Image | 16 386 | Qwen 16 386, Anthropic 4 784, OpenAI 3 000, Google 1 120, DeepSeek 1 024 |
+| Image | `jetonsParImage` du modèle, 16 386 pour les dix | Qwen 16 386, Anthropic 4 784, OpenAI 3 000, Google 1 120, DeepSeek 1 024 |
 | Demande | 2 000 | Consigne d'outils : 406 jetons chez Anthropic, moins de 1 500 octets chez Qwen et DeepSeek |
 | Message, pièce, outil, paramètre d'appel | 16 chacun | DeepSeek écrit 15 jetons de balises par paramètre |
 | Champ d'un schéma ou d'un argument | 4 chacun | Le JSON est réécrit avec des espaces |
