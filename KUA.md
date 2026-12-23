@@ -131,7 +131,13 @@ Ajouté :
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si l'application a déjà un agent, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
   (ou `kilocode.kilo-code`, l'agent d'avant M2) en version `7.8.40-kua.<nombre>`.
-- `kua/identite_agent.sh` : cette lecture, chargée par `integrer_agent.sh`, `assembler.sh` et
+- `kua/identite.json` : l'identité de l'extension (`kua.agent`, « Kua Agent »). `construire-extension.sh`
+  l'écrit dans `packages/kilo-vscode/package.json` le temps de la construction, après l'installation gelée :
+  les sources et `bun.lock` gardent le nom de Kilo. Le code la lit par `ID_EXTENSION`
+  (`packages/kilo-vscode/src/kua/noms.ts`), égale au fichier (essai « kua identifiant agent ») ; écarts
+  `kua_change` dans `KiloProvider.ts`, `MarketplacePanelProvider.ts`, `kilo-provider/shortcut-context.ts`,
+  et `cli-resources.ts` (cache Linux du bac à sable sous `kua/bwrap`).
+- `kua/identite_agent.sh` : écriture de cette identité, et sa lecture par `integrer_agent.sh`, `assembler.sh` et
   `observer/observer.sh`. Le banc `kua/ecran/mesurer-coque.mjs` fait la même dans l'application.
 - `KUA.md` : ce fichier.
 
@@ -424,8 +430,8 @@ Marqués `kua_change` :
   `~/.kilocode` (décision n° 8, sources d'import comme `claude-migration.ts`) ; les variables
   `KILO_*` ; les noms internes invisibles (identifiant de fournisseur `kilo`, `refs/kilo/…` dans le
   `.git`, utilisateur `kilo` du serveur local, ligne « kilo server listening » lue par l'extension,
-  nom mDNS) ; l'identifiant de l'extension `kilocode.kilo-code` et son cache Linux
-  `kilo-vscode/bwrap` (M2) ; le lanceur npm `bin/kilo`, son cache
+  nom mDNS) ; les commandes et réglages `kilo-code.new.*` et le conteneur `kilo-code-ActivityBar` ;
+  le lanceur npm `bin/kilo`, son cache
   `~/.cache/kilo/bin/windows-avx2.json` et son essai `test/kilocode/bin-startup.test.ts` ; les
   scripts de publication de Kilo (AUR, Homebrew, conda), jamais lancés ici.
 

@@ -2,6 +2,7 @@ import * as fs from "fs"
 import * as crypto from "crypto"
 import * as os from "os"
 import * as path from "path"
+import { dossierMoteur } from "../../kua/noms" // kua_change: cache sous « kua » (M2)
 
 const dir = "tree-sitter"
 const runtime = "tree-sitter.wasm"
@@ -96,7 +97,7 @@ export async function copyKiloSandboxWorker(source: string, target: string): Pro
 
 function cacheRoot() {
   const root = process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache")
-  return path.join(root, "kilo-vscode", "bwrap")
+  return path.join(dossierMoteur(root), "bwrap") // kua_change: cache sous « kua », pas « kilo-vscode » (M2)
 }
 
 function bwrapLicenseDir(bin: string) {

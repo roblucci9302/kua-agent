@@ -101,7 +101,7 @@ jobs:
             ls -l "${MESURE}/${nom}/extension/bin"
             codesign -dv "${MESURE}/${nom}/extension/bin/${moteur}" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier|Authority)' || true
           }
-          extraire kua "${MESURE}/telechargement/kua/${VSIX_NOM}" kilocode.kilo-code@7.8.40-kua.3
+          extraire kua "${MESURE}/telechargement/kua/${VSIX_NOM}" kua.agent@7.8.40-kua.4
           extraire officiel "${MESURE}/telechargement/officiel.vsix" kilocode.kilo-code@7.8.40
           rm -rf "${MESURE}/telechargement"
           spctl --status || true

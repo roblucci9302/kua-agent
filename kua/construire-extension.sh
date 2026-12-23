@@ -19,7 +19,7 @@
 
 set -euo pipefail
 
-KILO_VERSION_KUA="7.8.40-kua.3"
+KILO_VERSION_KUA="7.8.40-kua.4"
 ZIG_VERSION="0.14.0"
 ZIG_SHA256="473ec26806133cf4d1918caf1a410f8403a13d979726a9045b421b685031a982"
 SYFT_VERSION="1.52.0"
@@ -52,6 +52,8 @@ fi
 
 RACINE="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 cd "${RACINE}"
+# shellcheck source=kua/identite_agent.sh
+source kua/identite_agent.sh
 
 BUN_ATTENDU="$( jq -r '.packageManager' package.json )"
 BUN_LU="bun@$( bun --version )"
@@ -115,6 +117,13 @@ echo "== @vscode/vsce ${VSCE_VERSION}"
 bun install -g "@vscode/vsce@${VSCE_VERSION}"
 
 echo "== Construire l'extension"
+# L'identite de Kua (kua/identite.json) est ecrite ici, apres l'installation gelee (bun.lock porte le
+# nom de Kilo) et avant script/build.ts, qui ecrit la version au meme endroit. Le package.json de
+# Kilo est remis a la fin.
+MANIFESTE_KILO="${TRAVAIL}/package.json"
+cp packages/kilo-vscode/package.json "${MANIFESTE_KILO}"
+trap 'cp "${MANIFESTE_KILO}" "${RACINE}/packages/kilo-vscode/package.json"; rm -rf "${TRAVAIL}"' EXIT
+ecrire_identite_agent packages/kilo-vscode/package.json
 # GH_REPO (pas de l'extension seulement, comme dans le workflow) entre dans l'empreinte des
 # sources du moteur (packages/kilo-vscode/script/local-bin.ts) ; hors Actions, ce depot.
 (
@@ -125,9 +134,10 @@ echo "== Construire l'extension"
 
 echo "== Verifier, completer et preparer la VSIX darwin-x64"
 VSIX="packages/kilo-vscode/out/${VSIX_NOM}"
-IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "." + .name + "@" + .version' )"
+IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "." + .name + "@" + .version + " " + .displayName' )"
+ATTENDUE="$( jq -r --arg version "${KILO_VERSION_KUA}" '.publisher + "." + .name + "@" + $version + " " + .displayName' "${IDENTITE_AGENT}" )"
 echo "Identite : ${IDENTITE}"
-test "${IDENTITE}" = "kilocode.kilo-code@${KILO_VERSION_KUA}" || erreur "Identite de la VSIX inattendue : ${IDENTITE}"
+test "${IDENTITE}" = "${ATTENDUE}" || erreur "Identite de la VSIX inattendue : ${IDENTITE}"
 # Sorties lues en entier avant grep -q : avec pipefail, grep -q qui s'arrete tot ferait
 # echouer l'ecrivain du tube (SIGPIPE, sortie 141) ; les pas du workflow tournaient sans pipefail.
 MANIFESTE="$( unzip -p "${VSIX}" extension.vsixmanifest )"

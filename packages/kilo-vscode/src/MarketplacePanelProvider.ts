@@ -20,6 +20,7 @@ import { TelemetryEventName } from "./services/telemetry/types"
 import { mcpAuth } from "./services/mcp-auth"
 import { mcpRemoval } from "./services/mcp-removal"
 import { notifySignInResult } from "./kilo-provider/mcp-oauth"
+import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 
 interface MarketplaceMessage {
   type?: string
@@ -47,7 +48,7 @@ export class MarketplacePanelProvider implements vscode.Disposable {
   private subscriptions: Array<() => void> = []
   private readonly marketplace = new MarketplaceService()
   private readonly extensionVersion =
-    vscode.extensions.getExtension("kilocode.kilo-code")?.packageJSON?.version ?? "unknown"
+    vscode.extensions.getExtension(ID_EXTENSION)?.packageJSON?.version ?? "unknown" // kua_change: kua.agent (M2)
 
   constructor(
     private readonly extensionUri: vscode.Uri,

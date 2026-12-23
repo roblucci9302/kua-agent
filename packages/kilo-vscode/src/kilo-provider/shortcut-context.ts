@@ -3,6 +3,7 @@ import * as path from "node:path"
 import { readFileSync } from "node:fs"
 import { buildKeybindingMap } from "../agent-manager/format-keybinding"
 import { mergeUserKeybindings, parseJsonc, userKeybindingFiles } from "../agent-manager/user-keybindings"
+import { ID_EXTENSION } from "../kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 
 type Post = (msg: unknown) => void
 
@@ -20,7 +21,7 @@ function readKeybindings(file: string): unknown {
 
 /** Extension keybindings with the user's keybindings.json applied, for the current platform. */
 export function keybindings(ctx?: vscode.ExtensionContext) {
-  const ext = vscode.extensions.getExtension("kilocode.kilo-code")
+  const ext = vscode.extensions.getExtension(ID_EXTENSION) // kua_change: kua.agent (M2)
   const defaults = ext?.packageJSON?.contributes?.keybindings ?? []
   const user = files(ctx)
     .map(readKeybindings)
