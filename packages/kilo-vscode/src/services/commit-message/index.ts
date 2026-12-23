@@ -60,7 +60,7 @@ export function registerCommitMessageService(
         client = await connectionService.getClientAsync(path)
       } catch (err) {
         console.error("[Kilo New] Failed to connect to Kilo backend:", err)
-        vscode.window.showErrorMessage("Failed to connect to Kilo backend. Please try again.")
+        vscode.window.showErrorMessage("Failed to connect to Kua backend. Please try again.") // kua_change: nom affiché
         return
       }
 

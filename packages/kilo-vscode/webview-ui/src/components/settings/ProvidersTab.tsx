@@ -198,7 +198,8 @@ const ProvidersTab: Component = () => {
                   color: "var(--vscode-foreground)",
                 }}
               >
-                Kilo Gateway
+                {/* kua_change: nom affiché */}
+                Gateway
               </span>
               <Show when={!loadFailed()}>
                 <Show

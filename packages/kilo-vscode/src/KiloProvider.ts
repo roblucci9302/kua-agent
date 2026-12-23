@@ -2,6 +2,7 @@ import * as path from "path"
 import { homedir } from "node:os"
 import { existsSync, readFileSync } from "fs"
 import * as vscode from "vscode"
+import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { TRANSIENT as MEMORY_TRANSIENT } from "@kilocode/kilo-memory/schema"
 import type {
   KiloClient,
@@ -3790,7 +3791,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           const base = `${w.path}\n  ${w.message}`
           return w.detail ? `${base}\n  ${w.detail}` : base
         })
-        const channel = vscode.window.createOutputChannel("Kilo Config Warnings")
+        const channel = vscode.window.createOutputChannel("Kua Config Warnings") // kua_change: nom affiché
         channel.clear()
         channel.appendLine(lines.join("\n\n"))
         channel.show()
@@ -5422,12 +5423,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
    * extension ID and "kilo-code.*" namespace.
    */
   private async handleResetAllSettings(): Promise<void> {
-    const confirmed = await vscode.window.showWarningMessage(
-      "Reset all Kilo Code extension settings to defaults?",
-      { modal: true },
-      "Reset",
-    )
-    if (confirmed !== "Reset") return
+    // kua_change: start - question et bouton traduits
+    const reset = phrase("kua.reinit.bouton")
+    const confirmed = await vscode.window.showWarningMessage(phrase("kua.reinit.question"), { modal: true }, reset)
+    if (confirmed !== reset) return
+    // kua_change: end
 
     const prefix = "kilo-code.new."
     const ext = vscode.extensions.getExtension(ID_EXTENSION) // kua_change: kua.agent (M2)
@@ -5472,7 +5472,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     // Re-fetch notifications to reflect cleared dismissed IDs
     await this.fetchAndSendNotifications()
 
-    vscode.window.showInformationMessage("Kilo Code settings have been reset to defaults.")
+    vscode.window.showInformationMessage(phrase("kua.reinit.fait")) // kua_change: nom affiché
   }
 
   /**
@@ -6504,7 +6504,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       styleUri: webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", `${bundle}.css`)),
       iconsBaseUri: webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "assets", "icons")),
       workerUri: webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "shiki-worker.js")),
-      title: "Kilo Code",
+      title: "Kua", // kua_change: nom affiché
       port: this.connectionService.getServerInfo()?.port,
       extraStyles: `.container { height: 100vh; }`,
       // Dedicated single-purpose panels (Settings, Profile, Sub-Agent Viewer)

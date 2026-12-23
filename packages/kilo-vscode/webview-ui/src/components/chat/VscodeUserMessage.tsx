@@ -9,6 +9,7 @@ import type { Message, Part, TextPart } from "../../types/messages"
 import { BrowserReferences } from "./BrowserReferences"
 import { ReviewComments } from "./ReviewComments"
 import { useLanguage } from "../../context/language"
+import { texteKua } from "../../kua/textes" // kua_change: textes traduits
 import { useVSCode } from "../../context/vscode"
 
 interface VscodeUserMessageProps {
@@ -50,8 +51,11 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
   const view = createMemo(() => {
     const value = full()
     if (value == null) return undefined
-    if (attribution()) return { label: "Sent by Kilo from another session" }
-    return injectedView(text()?.metadata, value)
+    if (attribution()) return { label: texteKua(language.locale(), "kua.message.autreSession") ?? "" } // kua_change: nom affiché
+    // kua_change: start - seul le début de l'étiquette est à nous ; le titre qui suit reste tel quel
+    const injected = injectedView(text()?.metadata, value)
+    return injected && { ...injected, label: injected.label.replace(/^(Sent by )?Kilo /, "$1Kua ") }
+    // kua_change: end
   })
   const [open, setOpen] = createSignal(false)
   const collapsed = createMemo(() => !!view()?.preview && !open())

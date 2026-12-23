@@ -58,9 +58,33 @@ const ERREUR: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Textes que Kilo écrivait en dur en anglais (chantier 1.6), lus par texteKua.
+const DURS: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.veille.commande": "Garder l'ordinateur éveillé pendant que les agents de Kua travaillent",
+    "kua.message.autreSession": "Envoyé par Kua depuis une autre session",
+  },
+  en: {
+    "kua.veille.commande": "Keep the computer awake while Kua agents work",
+    "kua.message.autreSession": "Sent by Kua from another session",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
-  fr: { "prompt.placeholder.default": INVITE.fr, "prompt.placeholder.hint": INVITE.fr, ...ACCORD.fr, ...ERREUR.fr },
-  en: { "prompt.placeholder.default": INVITE.en, "prompt.placeholder.hint": INVITE.en, ...ACCORD.en, ...ERREUR.en },
+  fr: {
+    "prompt.placeholder.default": INVITE.fr,
+    "prompt.placeholder.hint": INVITE.fr,
+    ...ACCORD.fr,
+    ...ERREUR.fr,
+    ...DURS.fr,
+  },
+  en: {
+    "prompt.placeholder.default": INVITE.en,
+    "prompt.placeholder.hint": INVITE.en,
+    ...ACCORD.en,
+    ...ERREUR.en,
+    ...DURS.en,
+  },
 }
 
 // Phrases de Kilo que le filtre des noms (src/kua/marque.ts) rendrait fausses : services que Kua n'a pas

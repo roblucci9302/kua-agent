@@ -313,7 +313,7 @@ export class BrowserTabProvider {
       controlBrowserFailure(
         control,
         this.surface(entry),
-        "Browser automation is disabled. Enable it in Kilo Settings > Experimental.",
+        "Browser automation is disabled. Enable it in Kua Settings > Experimental.", // kua_change: nom affiché
       )
       return
     }

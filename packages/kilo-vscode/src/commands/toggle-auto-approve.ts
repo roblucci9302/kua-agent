@@ -86,8 +86,8 @@ export function registerToggleAutoApprove(
       console.error("[Kilo New] toggleAutoApprove: failed to save the setting:", error)
       vscode.window.showErrorMessage(
         next
-          ? "Kilo Code could not save the auto-approve setting, so auto-approve stays off."
-          : "Kilo Code could not save the auto-approve setting. Auto-approve is off now and turns on again after a restart until that setting is saved.",
+          ? "Kua could not save the auto-approve setting, so auto-approve stays off." // kua_change: nom affiché
+          : "Kua could not save the auto-approve setting. Auto-approve is off now and turns on again after a restart until that setting is saved.", // kua_change: nom affiché
       )
       return false
     }

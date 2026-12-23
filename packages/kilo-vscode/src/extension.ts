@@ -16,6 +16,7 @@ import { SubAgentViewerProvider } from "./SubAgentViewerProvider"
 import { BrowserTabProvider } from "./browser-tab/BrowserTabProvider"
 import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
+import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
 import { registerAutocompleteProvider } from "./services/autocomplete"
@@ -306,7 +307,7 @@ export async function activate(context: vscode.ExtensionContext) {
   ensureCommandsSkipShell(skip)
 
   // Create Agent Manager provider for editor panel
-  const reason = vscode.env.remoteName ? "Keep Awake is only available in a local VS Code window." : undefined
+  const reason = vscode.env.remoteName ? "Keep Awake is only available in a local Kua window." : undefined // kua_change: nom affiché
   const awake = new CaffeinationService(connectionService, createCaffeinationDriver({ reason }))
   caffeination = awake
   let previous = awake.getState()
@@ -319,29 +320,28 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     if (state.enabled === prior.enabled) return
     void vscode.window.showInformationMessage(
-      state.enabled ? "Keep Awake enabled. Kilo will prevent system sleep while agents work." : "Keep Awake disabled.",
+      phrase(state.enabled ? "kua.veille.active" : "kua.veille.inactive"), // kua_change: nom affiché
     )
   })
   context.subscriptions.push({ dispose: unsubscribeCaffeination })
   const toggle = confirmCaffeination(awake, async () => {
     if (!vscode.workspace.isTrusted) {
-      await vscode.window.showWarningMessage("Trust this workspace before enabling Keep Awake.")
+      await vscode.window.showWarningMessage(phrase("kua.veille.confiance")) // kua_change: nom affiché
       return false
     }
     if (context.globalState.get<boolean>("caffeination.confirmed") === true) return true
     const detail = [
-      "Keep Awake prevents system sleep while Kilo sessions are in progress, including some waits for approval. It does not keep the display on or disable screen locking. It turns off when this VS Code window reloads.",
-      "Agents may continue to access files, network services, and available credentials while the computer is locked. Enable only if your organization's device policy permits it.",
+      phrase("kua.veille.detail"), // kua_change: nom affiché
+      phrase("kua.veille.risque"), // kua_change: nom affiché
       ...(process.platform === "linux"
         ? ["On Linux, this can also block manual suspend. Turn Keep Awake off before suspending."]
         : []),
     ].join("\n\n")
-    const answer = await vscode.window.showWarningMessage(
-      "Keep this computer awake while Kilo agents work?",
-      { modal: true, detail },
-      "Enable Keep Awake",
-    )
-    if (answer !== "Enable Keep Awake") return false
+    // kua_change: start - question et bouton traduits
+    const enable = phrase("kua.veille.bouton")
+    const answer = await vscode.window.showWarningMessage(phrase("kua.veille.question"), { modal: true, detail }, enable)
+    if (answer !== enable) return false
+    // kua_change: end
     await context.globalState.update("caffeination.confirmed", true).then(undefined, (error: unknown) => {
       console.warn("[Kilo New] Could not save Keep Awake confirmation:", error)
     })

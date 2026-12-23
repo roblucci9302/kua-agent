@@ -1,4 +1,4 @@
-import { Component, createSignal, onCleanup } from "solid-js"
+import { Component, createSignal, onCleanup, Show } from "solid-js" // kua_change: Show, pour masquer les liens de Kilo
 import { Button } from "@kilocode/kilo-ui/button"
 import { Icon } from "@kilocode/kilo-ui/icon"
 import { Switch } from "@kilocode/kilo-ui/switch"
@@ -224,46 +224,50 @@ const AboutKiloCodeTab: Component<AboutKiloCodeTabProps> = (props) => {
         </div>
       </div>
 
-      {/* Community & Support */}
-      <div style={sectionStyle}>
-        <h4 style={headingStyle}>{language.t("settings.aboutKiloCode.community")}</h4>
-        <p
-          style={{
-            "font-size": "var(--kilo-font-size-12)",
-            color: "var(--vscode-descriptionForeground)",
-            margin: "0 0 12px 0",
-            "line-height": "1.5",
-          }}
-        >
-          {language.t("settings.aboutKiloCode.feedback.prefix")}{" "}
-          <span style={linkStyle} onClick={() => open("https://github.com/Kilo-Org/kilocode")}>
-            GitHub
-          </span>
-          ,{" "}
-          <span style={linkStyle} onClick={() => open("https://reddit.com/r/kilocode")}>
-            Reddit
-          </span>
-          , {language.t("settings.aboutKiloCode.feedback.or")}{" "}
-          <span style={linkStyle} onClick={() => open("https://kilo.ai/discord")}>
-            Discord
-          </span>
-          .
-        </p>
-        <p
-          style={{
-            "font-size": "var(--kilo-font-size-12)",
-            color: "var(--vscode-descriptionForeground)",
-            margin: 0,
-            "line-height": "1.5",
-          }}
-        >
-          {language.t("settings.aboutKiloCode.support.prefix")}{" "}
-          <span style={linkStyle} onClick={() => open("https://kilo.ai/support")}>
-            kilo.ai/support
-          </span>
-          .
-        </p>
-      </div>
+      {/* kua_change: start - liens de Kilo (GitHub, Reddit, Discord, support) non affichés */}
+      <Show when={false}>
+        {/* Community & Support */}
+        <div style={sectionStyle}>
+          <h4 style={headingStyle}>{language.t("settings.aboutKiloCode.community")}</h4>
+          <p
+            style={{
+              "font-size": "var(--kilo-font-size-12)",
+              color: "var(--vscode-descriptionForeground)",
+              margin: "0 0 12px 0",
+              "line-height": "1.5",
+            }}
+          >
+            {language.t("settings.aboutKiloCode.feedback.prefix")}{" "}
+            <span style={linkStyle} onClick={() => open("https://github.com/Kilo-Org/kilocode")}>
+              GitHub
+            </span>
+            ,{" "}
+            <span style={linkStyle} onClick={() => open("https://reddit.com/r/kilocode")}>
+              Reddit
+            </span>
+            , {language.t("settings.aboutKiloCode.feedback.or")}{" "}
+            <span style={linkStyle} onClick={() => open("https://kilo.ai/discord")}>
+              Discord
+            </span>
+            .
+          </p>
+          <p
+            style={{
+              "font-size": "var(--kilo-font-size-12)",
+              color: "var(--vscode-descriptionForeground)",
+              margin: 0,
+              "line-height": "1.5",
+            }}
+          >
+            {language.t("settings.aboutKiloCode.support.prefix")}{" "}
+            <span style={linkStyle} onClick={() => open("https://kilo.ai/support")}>
+              kilo.ai/support
+            </span>
+            .
+          </p>
+        </div>
+      </Show>
+      {/* kua_change: end */}
 
       {/* Telemetry */}
       <div style={sectionStyle}>

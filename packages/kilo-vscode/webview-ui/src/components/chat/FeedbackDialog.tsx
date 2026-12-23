@@ -18,7 +18,8 @@ const KiloLogo = (): JSX.Element => {
 
   return (
     <div class="feedback-dialog-logo">
-      <img src={`${iconsBaseUri}/${iconFile}`} alt="Kilo Code" />
+      {/* kua_change: nom affiché */}
+      <img src={`${iconsBaseUri}/${iconFile}`} alt="Kua" />
     </div>
   )
 }

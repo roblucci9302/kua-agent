@@ -34,7 +34,8 @@ const KiloLogo = (): JSX.Element => {
   const icon = isLight ? "kilo-light.svg" : "kilo-dark.svg"
   return (
     <div class="migration-wizard__logo">
-      <img src={`${iconsBaseUri}/${icon}`} alt="Kilo Code" />
+      {/* kua_change: nom affiché */}
+      <img src={`${iconsBaseUri}/${icon}`} alt="Kua" />
     </div>
   )
 }

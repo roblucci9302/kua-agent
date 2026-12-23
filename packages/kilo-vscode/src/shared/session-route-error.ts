@@ -6,4 +6,4 @@
  * refusal reads the same and never carries the raw session id.
  */
 export const SESSION_ROUTE_UNRESOLVED =
-  "Kilo could not tell which project this session belongs to. Open the session from its own project and try again."
+  "Kua could not tell which project this session belongs to. Open the session from its own project and try again." // kua_change: nom affiché

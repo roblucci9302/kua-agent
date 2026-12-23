@@ -264,8 +264,18 @@ Modifié :
   lecture (`kua_change`) : `webview-ui/src/context/language.tsx`, `src/services/i18n/index.ts`,
   `src/services/cli-backend/i18n/index.ts`. Essais : `kua textes` dans
   `tests/unit/kua/noms.test.ts` ; essais de Kilo adaptés : `tests/unit/attention.test.ts`,
-  `tests/unit/language-cache.test.ts`. Restent hors du filtre : les textes écrits en dur dans le code,
-  `package.json` et les textes venus du moteur.
+  `tests/unit/language-cache.test.ts`.
+- Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
+  pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
+  filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de
+  vues) et aucun identifiant ni valeur. Dans `src/` et `webview-ui/`, les phrases qui nommaient Kilo ou VS
+  Code disent Kua (actions de code, titres de panneaux et d'onglet, canaux de sortie, messages, notifications,
+  modèle de script d'installation) ; les plus visibles sont traduites (clés `kua.*` de `textes-hote.ts` et
+  `textes.ts`). L'onglet « À propos » n'affiche plus les liens de Kilo (GitHub, Reddit, Discord, support).
+  Essais de Kilo adaptés : `code-action-provider`, `native-tab-title`, `attention-os`, `auto-approve`,
+  `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`. Restent : ce qui est envoyé au modèle,
+  les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », les liens du dialogue
+  d'avis, les logos, et les textes venus du moteur.
 - Le composeur (N3) : `packages/kilo-vscode/webview-ui/src/context/language.tsx`, l'import de
   `../kua/textes`, lu en premier par `t` (`modeleKua`, `kua_change`).
   `webview-ui/src/components/shared/ModeSwitcher.tsx` : `formatAgentLabel` et le repli « Code » du

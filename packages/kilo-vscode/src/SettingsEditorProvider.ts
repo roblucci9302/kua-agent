@@ -1,4 +1,5 @@
 import * as vscode from "vscode"
+import { t } from "./services/i18n" // kua_change: textes traduits
 import { KiloProvider } from "./KiloProvider"
 import { resolvePanelProjectDirectory } from "./project-directory"
 import type { KiloConnectionService } from "./services/cli-backend"
@@ -8,8 +9,14 @@ import type { AgentManagerSettingsHandler } from "./kilo-provider/options"
 type PanelView = "settings" | "profile" | "indexing"
 
 const PANEL_TITLES: Record<PanelView, string> = {
-  settings: "Kilo Settings",
-  profile: "Kilo Profile",
+  // kua_change: start - titres traduits, lus à l'ouverture du panneau
+  get settings() {
+    return t("kua.panneau.reglages")
+  },
+  get profile() {
+    return t("kua.panneau.profil")
+  },
+  // kua_change: end
   indexing: "Codebase Indexing",
 }
 

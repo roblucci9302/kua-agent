@@ -338,7 +338,7 @@ export class VscodeHost implements Host {
     const git = extension.isActive ? extension.exports : await extension.activate()
     if (!extension.isActive || !git.enabled || !(await vscode.commands.getCommands(true)).includes("git.clone")) {
       throw new Error(
-        vscode.l10n.t("The Git clone command is unavailable. Enable the built-in Git extension and reload VS Code."),
+        vscode.l10n.t("The Git clone command is unavailable. Enable the built-in Git extension and reload Kua."), // kua_change: nom affiché
       )
     }
     return git.getAPI(1)

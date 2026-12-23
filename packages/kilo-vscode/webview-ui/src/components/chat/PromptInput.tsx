@@ -39,6 +39,7 @@ import { indexingButtonVisible } from "../../context/indexing-utils"
 import { mcpAuthIssues } from "./session-issues"
 import { SessionIssues } from "./SessionIssues"
 import { useLanguage } from "../../context/language"
+import { texteKua } from "../../kua/textes" // kua_change: textes traduits
 import { useVSCode } from "../../context/vscode"
 import { useConfig } from "../../context/config"
 import { recommend, type ManagerContext } from "../../utils/shortcut-hint"
@@ -525,7 +526,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       },
       {
         name: "caffeinate",
-        description: "Keep the computer awake while Kilo agents work",
+        get description() { return texteKua(language.locale(), "kua.veille.commande") ?? "" }, // kua_change: nom affiché
         hints: ["caffenate", "keep-awake"],
         action: () => vscode.postMessage({ type: "toggleCaffeination" }),
       },

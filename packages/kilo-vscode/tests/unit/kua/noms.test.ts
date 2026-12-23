@@ -355,4 +355,6 @@ const PHRASES_RETIREES: Record<string, readonly string[]> = {
   "webview-ui/src/components/chat/WelcomeEmptyState.tsx": ['alt="Kilo Code"'],
   "webview-ui/src/components/chat/FeedbackDialog.tsx": ['alt="Kilo Code"'],
   "webview-ui/src/components/migration/MigrationWizard.tsx": ['alt="Kilo Code"'],
+  "webview-ui/src/components/settings/ProvidersTab.tsx": ["  Kilo Gateway\n"],
+  "webview-ui/agent-manager/splash/examples.ts": ["· Kilo Auto"],
 }
