@@ -137,7 +137,7 @@ export namespace ConfigProtection {
     if (fallback(filepath)) return true
     const target = physical(filepath)
 
-    // ~/.config/kilo/ (XDG config)
+    // ~/.config/kua/ (XDG config) // kua_change: réglages sous « kua » (M1)
     for (const dir of configs()) {
       const root = physical(dir)
       if (within(filepath, dir) || (target && root && within(target, root))) return true

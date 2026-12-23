@@ -96,7 +96,7 @@ syft version
 # KILO_RELEASE : Kilo y passe l'identifiant du brouillon de version (script/version.ts) ;
 # le code ne lit que sa presence (packages/script/src/index.ts, Script.release = !!KILO_RELEASE).
 # Une valeur non vide donne le meme mode : pas de cartes de source, KILO_BUILD_KIND 'release'.
-# KILO_VERSION hors 0.0.0-* et sans KILO_CHANNEL : canal "latest", base kilo.db.
+# KILO_VERSION hors 0.0.0-* et sans KILO_CHANNEL : canal "latest", base kua.db.
 export KILO_VERSION="${KILO_VERSION_KUA}"
 export KILO_RELEASE="true"
 export KILO_PRE_RELEASE="false"

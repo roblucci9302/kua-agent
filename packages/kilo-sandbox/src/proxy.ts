@@ -236,7 +236,7 @@ export async function startProxy(
   const port = typeof address === "object" && address ? address.port : undefined
   if (!port) throw new Error("Sandbox proxy did not bind a TCP port")
 
-  const dir = platform === "linux" ? await mkdtemp(path.join(os.tmpdir(), "kilo-sandbox-proxy-")) : undefined
+  const dir = platform === "linux" ? await mkdtemp(path.join(os.tmpdir(), "kua-sandbox-proxy-")) : undefined // kua_change: dossier temporaire sous « kua » (M1)
   const socket = dir ? path.join(dir, "proxy.sock") : undefined
   const bridgeSockets = new Set<Socket>()
   const bridge = socket

@@ -17,7 +17,7 @@ const DIAGNOSTIC =
  * instead of guessing, and skip nested directories like background-process.
  */
 async function logs(dataHome: string) {
-  const dir = path.join(dataHome, "kilo", "log")
+  const dir = path.join(dataHome, "kua", "log") // kua_change: journal du moteur sous « kua » (M1)
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
   const files = entries.filter((entry) => entry.isFile())
   if (files.length === 0) return `no CLI logs under ${dir}`

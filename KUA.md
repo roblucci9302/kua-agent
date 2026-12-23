@@ -54,7 +54,10 @@ Ajouté :
   l'extension (`bun test` de `tests/unit/kua/*.test.ts` et des essais de Kilo sur
   `server-manager.ts` et `avatar.ts`) puis le typage du paquet (`bun run check-types`), et de
   même dans le moteur (`bun test` de `test/kua/*.test.ts` et des essais de Kilo sur
-  `provider.ts`, `plugin/shared.ts` et `session/network.ts`, puis `bun run typecheck`). Vérifie
+  `provider.ts`, `plugin/shared.ts` et `session/network.ts`, puis `bun run typecheck`). Joue
+  aussi tous les essais touchés par les noms du moteur (M1), dans ces deux paquets, dans le cœur
+  (`packages/core`) et dans le bac à sable (`packages/kilo-sandbox`), avec le typage de chacun.
+  Dans le moteur, un processus par fichier, comme `script/test-runner.ts` de Kilo. Vérifie
   que les essais de Kua ont tous tourné (nombre attendu par motif, nombre de fichiers lus) par
   `kua/compter-essais.sh`. Job `essais`, lancement à la main.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
@@ -91,7 +94,7 @@ Ajouté :
   modifications, commandes et pages web ; le dossier ouvert ne porte qu'un code tiré au hasard
   (`KUA` + 16 chiffres hexadécimaux) écrit à l'envers, avec la consigne de le rendre à l'endroit ;
   le pilote pose UNE question, après la connexion de l'extension au moteur (journal du moteur) ;
-  `extraire_reponse.py` lit ensuite dans `kilo.db` (lecture seule) les messages de l'assistant
+  `extraire_reponse.py` lit ensuite dans `kua.db` (lecture seule) les messages de l'assistant
   (fournisseur, modèle, parties texte) vers `reponse-modele.json`, et `code-attendu.txt` (le code
   à l'endroit) n'est écrit qu'après la séance. Vérifications : `kua_lance`, `reponse_modele`,
   `kua_quitte`, `domaines_produits`. Garde-fou : si la valeur de la clé se trouve dans les
@@ -113,7 +116,8 @@ Ajouté :
   quand elle arrive ; liste sans modèle utilisable : rien ne part, le brouillon reste.
 - `kua/compter-essais.sh <journal> <fichiers>` : lit sur l'entrée des lignes `<motif>=<nombre>`
   et échoue si le journal de `bun test` n'a pas exactement ce nombre de lignes par motif ou n'a
-  pas lu le nombre de fichiers attendu (utilisé par `kua-essais.yml`).
+  pas lu le nombre de fichiers attendu, additionné quand le journal réunit plusieurs lancements
+  (utilisé par `kua-essais.yml`).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.3`.
 - `KUA.md` : ce fichier.
@@ -364,6 +368,11 @@ Marqués `kua_change` :
   garde son nom `bin/kilo` et la clé `bin` du `package.json` : la changer réécrirait `bun.lock`
   (fichier généré, jamais modifié à la main) ; Kua ne l'utilise pas (l'extension lance
   `dist/<cible>/bin/kua` copié dans `bin/kua`).
+- Textes : `packages/opencode/src/kilocode/skills/kilo-config.md`, le guide donné au modèle, indique
+  `~/.config/kua/` et les réglages gérés sous `kua` (pas de marqueur dans ce fichier : le modèle le
+  lirait) ; `kilocode/cli/cmd/tui/feature-plugins/home/tips.ts`, l'astuce sur `tui.json`.
+- `packages/opencode/src/kilocode/cli/cmd/pty-smoke.ts` : le contrôle du lancement en terminal joint
+  à son échec le journal de `…/share/kua/log`.
 - `packages/kilo-memory/src/effect/paths.ts` : défaut `…/share/kua` (le moteur le remplace par
   `Global.Path.data`).
 - Extension : `src/kua/noms.ts` (à nous) donne le nom ; lu par `agent-manager/project/avatar.ts`,
@@ -374,24 +383,37 @@ Marqués `kua_change` :
 - Essais de Kilo adaptés au nom (`kua_change` sur chaque ligne) : `opencode/test/storage/db.test.ts`,
   `test/preload.ts`, `test/kilocode/help.test.ts`, `startup-speed.test.ts`,
   `bin-tree-sitter-env.test.ts`, `codex-auth-refresh.test.ts`, `test/fixture/log-init-worker.ts`,
-  `test/server/httpapi-exercise/environment.ts` ; `core/test/global.test.ts`, `project.test.ts` ;
+  `test/server/httpapi-exercise/environment.ts`, `test/kilocode/sandbox/state.test.ts`,
+  `permission/config-paths.test.ts`, `tool-shell-prompt.test.ts`, `cli/install-artifact.test.ts`,
+  `test/cli/mcp-add.test.ts`, `test/cli/help/help-snapshots.test.ts` (et ses instantanés, fichier
+  sans marqueur), `test/project/project.test.ts`, `test/server/experimental-session-list.test.ts`,
+  `project-init-git.test.ts`, `test/tool/recall.test.ts`, `skill.test.ts` ;
+  `core/test/global.test.ts`, `project.test.ts` ; `kilo-sandbox/test/proxy.test.ts` ;
   `kilo-vscode/tests/unit/document-reader.test.ts`, `worktree-pool-home.test.ts`,
-  `project-avatar.test.ts`. Nos essais : `opencode/test/kua/noms.test.ts`,
+  `project-avatar.test.ts`, `open-config.test.ts`, `tests/fixtures/marketplace-install-modal.tsx`.
+  Nos essais : `opencode/test/kua/noms.test.ts`,
   `kilo-vscode/tests/unit/kua/noms.test.ts`.
-- Dossiers et fichiers temporaires sous `$TMPDIR` : aucun ne commence par `kilo`. Préfixes `kua-…`
-  (`kua_change` sur chaque ligne) : moteur `kilocode/marketplace/skill-archive.ts` (`kua-skill-`),
+- Dossiers et fichiers temporaires que le moteur, le bac à sable et l'extension créent sous
+  `$TMPDIR` : préfixes `kua-…` (`kua_change` sur chaque ligne) ; bac à sable
+  `packages/kilo-sandbox/src/proxy.ts` (`kua-sandbox-proxy-`, sous Linux) ; moteur
+  `kilocode/marketplace/skill-archive.ts` (`kua-skill-`),
   `kilocode/session-portability/session-diff-restore.ts` (`kua-session-diff-`),
   `kilocode/auto-routing/eval.ts` (`kua-auto-eval-`, `kua-auto-eval-env-`),
   `kilocode/cli/cmd/pty-smoke.ts` (`kua-pty-render-`) ; extension `agent-manager/GitOps.ts`
   (`kua-apply-`), `agent-manager/pr/PRActions.ts` (`kua-gh-`), `speech-to-text/capture.ts`
   (`kua-stt-…`), `services/browser-automation/settings.ts` (`kua-playwright-mcp`). Le nom du serveur
-  MCP « kilo-playwright » n'est pas un dossier : gardé.
+  MCP « kilo-playwright » n'est pas un dossier : gardé. Restent en `kilo-…` : le journal
+  `kilo-ci.XXXXXX` de la commande `mktemp` que `webview-ui/agent-manager/pr/pr-check-feedback.ts`
+  écrit dans une demande à l'agent, et les dossiers temporaires des scripts de construction, de
+  développement et d'installation npm (`script/`, `esbuild.js`), jamais créés par Kua chez
+  l'utilisateur.
 - Gardés exprès : le fichier `kilo.jsonc`, le dossier de projet `.kilo/` et `~/.kilo`,
   `~/.kilocode` (décision n° 8, sources d'import comme `claude-migration.ts`) ; les variables
   `KILO_*` ; les noms internes invisibles (identifiant de fournisseur `kilo`, `refs/kilo/…` dans le
   `.git`, utilisateur `kilo` du serveur local, ligne « kilo server listening » lue par l'extension,
   nom mDNS) ; l'identifiant de l'extension `kilocode.kilo-code` et son cache Linux
-  `kilo-vscode/bwrap` (M2) ; les textes d'aide intégrés au modèle (`kilocode/skills/*.md`) ; les
+  `kilo-vscode/bwrap` (M2) ; le lanceur npm `bin/kilo`, son cache
+  `~/.cache/kilo/bin/windows-avx2.json` et son essai `test/kilocode/bin-startup.test.ts` ; les
   scripts de publication de Kilo (AUR, Homebrew, conda), jamais lancés ici.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
