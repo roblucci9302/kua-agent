@@ -268,8 +268,10 @@ describe("kua textes", () => {
     const lancement = Bun.spawnSync([process.execPath, path.join(depot, "kua/filtrer-manifeste.ts"), copie])
     expect(lancement.exitCode).toBe(0)
 
-    const avant = feuilles(origine)
-    const apres = feuilles(JSON.parse(fs.readFileSync(copie, "utf8")))
+    // Les mots-clés ont leur règle : ceux d'un autre produit tombent (« kua textes manifeste livré »).
+    const horsMotsCles = (lues: ReturnType<typeof feuilles>) => lues.filter((f) => !f.cle.startsWith("keywords."))
+    const avant = horsMotsCles(feuilles(origine))
+    const apres = horsMotsCles(feuilles(JSON.parse(fs.readFileSync(copie, "utf8"))))
     expect(apres.map((f) => f.cle)).toEqual(avant.map((f) => f.cle))
     expect(apres.filter((f) => !f.affiche)).toEqual(avant.filter((f) => !f.affiche))
     const affiches = apres.filter((f) => f.affiche)
@@ -679,5 +681,130 @@ describe("kua textes après relecture", () => {
     )
     expect(source).not.toContain("kilo-light")
     expect(source).toContain("fallback={props.author}")
+  })
+})
+
+// Le package.json relu dans la VSIX (kua/construire-extension.sh). Couture : kua/filtrer-manifeste.ts --verifier, lancé
+// comme à la construction. Il ne se fie pas à ce que le filtre sait remplacer : tout « kilo », « opencode » ou
+// « vs code » d'un texte affiché est refusé, sauf la liste d'exceptions.
+describe("kua textes manifeste livré", () => {
+  const depot = path.resolve(import.meta.dir, "../../../../..")
+  const lancer = (...args: string[]) => {
+    const fin = Bun.spawnSync([process.execPath, path.join(depot, "kua/filtrer-manifeste.ts"), ...args])
+    return { code: fin.exitCode, erreurs: fin.stderr.toString() }
+  }
+  const ecrire = (manifeste: unknown) => {
+    const chemin = path.join(fs.mkdtempSync(path.join(racine, "manifeste-")), "package.json")
+    fs.writeFileSync(chemin, JSON.stringify(manifeste, null, 2))
+    return chemin
+  }
+  const lire = (chemin: string): Record<string, unknown> => JSON.parse(fs.readFileSync(chemin, "utf8"))
+  const kilo = () => lire(path.join(depot, "packages/kilo-vscode/package.json"))
+  // Comme à la construction : l'identité de Kua, puis le filtre.
+  const construit = () => {
+    const chemin = ecrire({ ...kilo(), ...lire(path.join(depot, "kua/identite.json")) })
+    expect(lancer(chemin).code).toBe(0)
+    return chemin
+  }
+  const PETIT = {
+    name: "agent",
+    displayName: "Kua Agent",
+    description: "Un agent",
+    keywords: ["ai", "agent"],
+    repository: { type: "git", url: "https://github.com/roblucci9302/kua-agent.git" },
+    contributes: {
+      commands: [{ command: "kilo-code.new.ouvrir", title: "Ouvrir" }],
+      configuration: {
+        title: "Kua",
+        properties: {
+          "kilo-code.new.moteur": {
+            type: "string",
+            default: "kilo",
+            enum: ["opencode"],
+            enumDescriptions: ["Le moteur"],
+            description: "Lu dans kilo.jsonc et dans le dossier .kilo",
+          },
+        },
+      },
+      views: { "kilo-code-ActivityBar": [{ id: "kilo-code.SidebarProvider", name: "Agent" }] },
+    },
+  }
+
+  it("accepte le manifeste de la construction, sans le modifier", () => {
+    const chemin = construit()
+    const avant = fs.readFileSync(chemin, "utf8")
+    expect(lancer("--verifier", chemin)).toEqual({ code: 0, erreurs: "" })
+    expect(fs.readFileSync(chemin, "utf8")).toBe(avant)
+  })
+
+  it("refuse le manifeste de Kilo et nomme chaque texte fautif, pas seulement le premier", () => {
+    const { code, erreurs } = lancer("--verifier", ecrire(kilo()))
+    expect(code).toBe(1)
+    expect(erreurs).toContain("displayName : Kilo Code: AI Coding Agent")
+    expect(erreurs).toContain("keywords : kilocode")
+    expect(erreurs).toContain("repository.url : https://github.com/Kilo-Org/kilocode.git")
+    expect(erreurs).toMatch(/contributes\.commands\.title : .*Kilo/)
+    expect(erreurs).toMatch(/contributes\.configuration\.properties\..*description : .*Kilo/)
+  })
+
+  it("ignore les identifiants, les commandes, les clés, les valeurs et les noms techniques gardés", () => {
+    expect(lancer("--verifier", ecrire(PETIT))).toEqual({ code: 0, erreurs: "" })
+  })
+
+  it("refuse un nom d'autre produit dans chaque champ affiché", () => {
+    const commandes = (title: string) => ({ ...PETIT.contributes, commands: [{ command: "a", title }] })
+    const reglage = (champs: Record<string, unknown>) => ({
+      ...PETIT.contributes,
+      configuration: { properties: { cle: { type: "string", ...champs } } },
+    })
+    const cas: Array<[string, Record<string, unknown>]> = [
+      ["displayName : Kilo Agent", { displayName: "Kilo Agent" }],
+      ["description : Fait par Kilo", { description: "Fait par Kilo" }],
+      ["keywords : Kilo Code", { keywords: ["ai", "Kilo Code"] }],
+      ["keywords : open code", { keywords: ["open code"] }],
+      ["repository : github:Kilo-Org/kilocode", { repository: "github:Kilo-Org/kilocode" }],
+      ["contributes.commands.title : Ouvrir Kilo", { contributes: commandes("Ouvrir Kilo") }],
+      ["contributes.views.v.name : Kilo", { contributes: { views: { v: [{ id: "a", name: "Kilo" }] } } }],
+      ["cle.description : Réglage de Kilo", { contributes: reglage({ description: "Réglage de Kilo" }) }],
+      ["cle.enumDescriptions : Avec VS Code", { contributes: reglage({ enumDescriptions: ["Avec VS Code"] }) }],
+    ]
+    for (const [attendu, change] of cas) {
+      const { code, erreurs } = lancer("--verifier", ecrire({ ...PETIT, ...change }))
+      expect([attendu, code]).toEqual([attendu, 1])
+      expect(erreurs).toContain(attendu)
+    }
+  })
+
+  it("refuse aussi ce que le filtre ne sait pas remplacer : minuscules et formes collées", () => {
+    for (const texte of ["Propulsé par kilo", "Compatible opencode", "Ouvrir dans vscode", "VS CODE", "KiloCode"]) {
+      const chemin = ecrire({ ...PETIT, description: texte })
+      const { code, erreurs } = lancer("--verifier", chemin)
+      expect([texte, code]).toEqual([texte, 1])
+      expect(erreurs).toContain(`description : ${texte}`)
+    }
+  })
+
+  it("construction : les mots-clés d'un autre produit tombent, les autres restent, et le dépôt est celui de Kua", () => {
+    const { keywords, repository } = lire(construit())
+    const origine = kilo().keywords as string[] // as : une liste de textes, contrôlée juste après
+    expect(origine).toContain("kilocode")
+    const tombes = ["kilo", "Kilo Code", "kilocode", "opencode", "open code"]
+    expect(keywords).toEqual(origine.filter((mot) => !tombes.includes(mot)))
+    expect(repository).toEqual({ type: "git", url: "https://github.com/roblucci9302/kua-agent.git" })
+  })
+
+  it("échoue sur un fichier absent, illisible ou qui n'est pas un manifeste, et sans fichier", () => {
+    const casse = path.join(racine, "casse.json")
+    fs.writeFileSync(casse, "{")
+    expect(lancer("--verifier", path.join(racine, "absent.json")).code).not.toBe(0)
+    expect(lancer("--verifier", casse).code).not.toBe(0)
+    expect(lancer("--verifier", ecrire({ name: "agent" })).erreurs).toContain("Ce n'est pas le manifeste d'une extension")
+    expect(lancer("--verifier").erreurs).toContain("Usage")
+  })
+
+  it("la construction relit le manifeste dans la VSIX, après l'avoir empaquetée", () => {
+    const script = fs.readFileSync(path.join(depot, "kua/construire-extension.sh"), "utf8")
+    const relu = script.search(/unzip -p "\$\{VSIX\}" extension\/package\.json > "(\$\{TRAVAIL\}\/[\w.-]+)"\nbun kua\/filtrer-manifeste\.ts --verifier "\1"/)
+    expect(relu).toBeGreaterThan(script.indexOf("bun script/build.ts"))
   })
 })

@@ -39,8 +39,13 @@ afterEach(() => {
 })
 
 describe("kua identifiant agent", () => {
-  it("kua/identite.json : kua.agent, « Kua Agent », rien d'autre", () => {
-    expect(identite()).toEqual({ publisher: "kua", name: "agent", displayName: "Kua Agent" })
+  it("kua/identite.json : kua.agent, « Kua Agent », notre dépôt, rien d'autre", () => {
+    expect<unknown>(identite()).toEqual({
+      publisher: "kua",
+      name: "agent",
+      displayName: "Kua Agent",
+      repository: { type: "git", url: "https://github.com/roblucci9302/kua-agent.git" },
+    })
   })
 
   it("la constante de l'extension est l'identité écrite à la construction", () => {
