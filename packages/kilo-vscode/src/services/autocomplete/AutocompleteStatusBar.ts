@@ -1,5 +1,6 @@
 import * as vscode from "vscode"
 import { t } from "../i18n"
+import { nomsKua } from "../../kua/marque" // kua_change
 import type { AutocompleteStatusBarStateProps } from "./types"
 import { humanFormatSessionCost, formatTime } from "./statusbar-utils"
 
@@ -76,7 +77,7 @@ export class AutocompleteStatusBar {
         this.props.model && this.props.provider
           ? t("kilocode:autocomplete.statusBar.tooltip.providerInfo", {
               model: this.props.model,
-              provider: this.props.provider,
+              provider: nomsKua(this.props.provider), // kua_change: nom affiché (« Kilo Gateway »)
             })
           : undefined,
       ]
