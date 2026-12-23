@@ -26,6 +26,9 @@ import { dict as gestionnaireEn } from "../../../webview-ui/agent-manager/i18n/e
 import dictionnaireFr from "../../../webview-ui/src/context/language-dictionaries/fr"
 import { resolveTemplate } from "../../../webview-ui/src/context/language-utils"
 import { modeleKua } from "../../../webview-ui/src/kua/textes"
+import { titreSaisi, titreSession } from "../../../webview-ui/src/kua/titre"
+import { firstOrderedTitle } from "../../../webview-ui/agent-manager/tab-order"
+import { dict as appFr } from "../../../webview-ui/src/i18n/fr"
 import { dict as uiEn } from "@kilocode/kilo-ui/i18n/en"
 import { dict as kiloEn } from "../../../../kilo-i18n/src/en"
 
@@ -526,3 +529,53 @@ const PHRASES_RETIREES: Record<string, readonly string[]> = {
   "webview-ui/src/components/settings/ProvidersTab.tsx": ["  Kilo Gateway\n"],
   "webview-ui/agent-manager/splash/examples.ts": ["· Kilo Auto"],
 }
+
+// Tant que le modèle n'a pas donné de titre, le moteur écrit « New session - <date ISO> » (session.ts,
+// isDefaultTitle) : la donnée ne change pas, seul l'affichage la traduit.
+describe("kua textes titres de session", () => {
+  const principal = "New session - 2026-12-23T10:11:12.345Z"
+  const enfant = "Child session - 2026-12-23T10:11:12.345Z"
+
+  it("le titre par défaut s'affiche traduit, sans date, pour les deux préfixes", () => {
+    expect(titreSession(principal, "Nouvelle session")).toBe("Nouvelle session")
+    expect(titreSession(enfant, "Nouvelle session")).toBe("Nouvelle session")
+  })
+
+  it("tout autre titre ressort inchangé, même s'il commence comme le titre par défaut", () => {
+    for (const titre of [
+      "New session",
+      "New session - mon projet",
+      "New session - 2026-12-23",
+      "New session - 2026-12-23T10:11:12Z",
+      `${principal} (fork #1)`,
+      ` ${principal}`,
+      "Corriger le bouton",
+      "",
+    ]) {
+      expect(titreSession(titre, "Nouvelle session")).toBe(titre)
+    }
+    expect(titreSession(undefined, "Nouvelle session")).toBeUndefined()
+  })
+
+  it("renommer sans rien changer rend le titre d'origine, jamais le texte traduit", () => {
+    expect(titreSaisi("Nouvelle session", principal, "Nouvelle session")).toBe(principal)
+    expect(titreSaisi("Mon titre", principal, "Nouvelle session")).toBe("Mon titre")
+    expect(titreSaisi("Nouvelle session", "Ancien titre", "Nouvelle session")).toBe("Nouvelle session")
+  })
+
+  it("une copie isolée sans titre donné ne prend pas le titre par défaut pour nom", () => {
+    const sessions = [
+      { id: "a", title: principal },
+      { id: "b", title: "Corriger le bouton" },
+    ]
+    expect(firstOrderedTitle(sessions, ["a", "b"], "ma-branche")).toBe("Corriger le bouton")
+    expect(firstOrderedTitle(sessions.slice(0, 1), ["a"], "ma-branche")).toBe("ma-branche")
+    expect(firstOrderedTitle(sessions.slice(0, 1), undefined, "ma-branche")).toBe("ma-branche")
+  })
+
+  it("la notification de l'hôte a son texte, et le panneau écrit « Nouvelle session »", () => {
+    expect(translate("fr", "kua.session.nouvelle")).toBe("Nouvelle session")
+    expect(translate("de", "kua.session.nouvelle")).toBe("New session")
+    expect(appFr["sidebar.session.newSession"]).toBe("Nouvelle session")
+  })
+})
