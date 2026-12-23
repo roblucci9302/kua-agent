@@ -38,8 +38,9 @@ function validIcon(id: string | undefined): IconName | undefined {
 export function providerIcon(provider: Provider | string): IconName {
   const providerID = typeof provider === "string" ? provider : provider.id
   const icon = typeof provider === "string" ? undefined : validIcon(provider.metadata?.icon)
+  // kua_change: le pictogramme « kilo » est le logo de Kilo ; il passe avant celui que le fournisseur annonce
+  if (providerID === KILO_PROVIDER_ID) return "synthetic"
   if (icon) return icon
-  if (providerID === KILO_PROVIDER_ID) return validIcon("kilo") ?? "synthetic"
   const fallback = validIcon(providerID)
   if (fallback) return fallback
   return "synthetic"

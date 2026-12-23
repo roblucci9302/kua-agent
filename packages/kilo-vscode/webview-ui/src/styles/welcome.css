@@ -12,7 +12,7 @@
 }
 
 .kilo-logo-hover {
-  transform: rotate(90deg);
+  transform: none; /* kua_change: le logo de Kua ne tourne pas, ses deux tuiles ont un sens */
 }
 
 .kilo-logo-layer {

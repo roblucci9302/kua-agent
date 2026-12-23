@@ -43,11 +43,15 @@ export const KiloLogo = () => {
       }}
       onMouseLeave={() => setHover(false)}
     >
-      <Show when={mounted()}>
-        <div class="kilo-logo-layer kilo-logo-animated">
-          <AnimatedKiloLogo playing={hover() && ready()} onReady={setReady} />
-        </div>
+      {/* kua_change: start - l'animation est la marque de Kilo : le logo de Kua reste fixe */}
+      <Show when={false}>
+        <Show when={mounted()}>
+          <div class="kilo-logo-layer kilo-logo-animated">
+            <AnimatedKiloLogo playing={hover() && ready()} onReady={setReady} />
+          </div>
+        </Show>
       </Show>
+      {/* kua_change: end */}
       <div class="kilo-logo-layer kilo-logo-static">
         {/* kua_change: nom affiché */}
         <img src={`${icons}/${file}`} alt="Kua" />

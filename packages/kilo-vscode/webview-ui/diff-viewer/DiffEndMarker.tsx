@@ -1,4 +1,4 @@
-import type { Component } from "solid-js"
+import { Show, type Component } from "solid-js" // kua_change
 import { useLanguage } from "../src/context/language"
 
 export const DiffEndMarker: Component = () => {
@@ -6,6 +6,8 @@ export const DiffEndMarker: Component = () => {
 
   return (
     <div class="am-diff-end-marker">
+      {/* kua_change: start - la mascotte est celle de Kilo ; seul le texte de fin reste */}
+      <Show when={false}>
       <div class="am-diff-end-mascot-wrap">
         <svg
           class="am-diff-end-mascot"
@@ -28,6 +30,8 @@ export const DiffEndMarker: Component = () => {
           </g>
         </svg>
       </div>
+      </Show>
+      {/* kua_change: end */}
       <p class="am-diff-end-text">{t("agentManager.review.endOfLongDiff")}</p>
     </div>
   )

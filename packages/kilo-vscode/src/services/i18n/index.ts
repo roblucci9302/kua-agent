@@ -86,6 +86,8 @@ export function translate(
   // kua_change: start - phrase de Kua d'abord, noms filtrés avant l'insertion des paramètres
   const brut = texteHoteKua(resolveLocale(locale), key) ?? translations[key]
   let text = brut === undefined ? key : nomsKua(brut)
+  // L'icône de police « kilo-logo » (barre d'état) est le logo de Kilo et ne se redessine pas ici : le nom à sa place.
+  text = text.replace(/\$\(kilo-logo\)/g, "Kua ·")
   // kua_change: end
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {

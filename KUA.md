@@ -277,7 +277,21 @@ Modifié :
   liens de compte et de crédits.
   Essais de Kilo adaptés : `code-action-provider`, `native-tab-title`, `attention-os`, `auto-approve`,
   `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`. Restent : ce qui est envoyé au modèle,
-  les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », les logos, et les textes venus du moteur.
+  les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », et les textes venus du moteur (le refus excepté, ci-dessous).
+- Les logos (chantier 1.6). Logo « Relais, version Verre » (design-system § 4.17), dans des fichiers à nous :
+  `packages/kilo-vscode/assets/icons/kua-light|dark.svg|png` et `kua-icone.png` (icône de l'extension, grille de 128).
+  Leur contenu est recopié tel quel sous les noms que Kilo charge (`kilo-light|dark.svg|png`,
+  `logo-outline-black.png`) : manifeste, onglets et panneaux changent sans qu'une ligne de Kilo soit touchée.
+  Après une reprise de Kilo, recopier les fichiers de Kua (l'essai compare les octets). Modifiés (`kua_change`) :
+  `WelcomeEmptyState.tsx` (animation Lottie plus montée) et `welcome.css` (plus de rotation au survol),
+  `diff-viewer/DiffEndMarker.tsx` (mascotte masquée), `settings/provider-catalog.ts` (pictogramme générique pour le
+  fournisseur de Kilo), `src/services/i18n/index.ts` (`$(kilo-logo)` devient « Kua · » dans la barre d'état). Restent,
+  livrés mais jamais affichés : `kilo-icon-font.woff2` (encore déclarée par `contributes.icons`),
+  `kilo-yellow.lottie` et `AnimatedKiloLogo.tsx`.
+- Le refus d'une action (chantier 1.6). La carte d'un outil traduit à l'affichage les deux phrases de refus du moteur
+  (`core/src/v1/permission.ts`, non modifié) : `packages/kilo-ui/src/kua/refus.ts`, textes `kua.refus.*` de
+  `webview-ui/src/kua/textes.ts`, appel dans `kilo-ui/src/components/message-part.tsx` (`kua_change`).
+  `kilo-ui/src/styles/kua/kua-carte-erreur.css` : le message d'une carte sans titre se replie au lieu d'être coupé.
 - Le composeur (N3) : `packages/kilo-vscode/webview-ui/src/context/language.tsx`, l'import de
   `../kua/textes`, lu en premier par `t` (`modeleKua`, `kua_change`).
   `webview-ui/src/components/shared/ModeSwitcher.tsx` : `formatAgentLabel` et le repli « Code » du

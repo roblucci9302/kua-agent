@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="toi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3e3f44"/><stop offset="1" stop-color="#0c0d0f"/></linearGradient>
+    <linearGradient id="kua" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b5b7bc"/><stop offset="1" stop-color="#7a7c82"/></linearGradient>
+    <linearGradient id="commun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e4e7"/></linearGradient>
+    <clipPath id="tienne"><rect x="4" y="4" width="27" height="27" rx="8.5"/></clipPath>
+    <filter id="flou" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  </defs>
+  <rect x="4" y="4" width="27" height="27" rx="8.5" fill="url(#toi)"/>
+  <g clip-path="url(#tienne)"><rect x="18" y="18.6" width="27" height="27" rx="8.5" fill="#000000" fill-opacity="0.35" filter="url(#flou)"/></g>
+  <rect x="17" y="17" width="27" height="27" rx="8.5" fill="url(#kua)"/>
+  <g clip-path="url(#tienne)"><rect x="17" y="17" width="27" height="27" rx="8.5" fill="url(#commun)"/></g>
+  <rect x="17.5" y="17.5" width="26" height="26" rx="8" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1"/>
+</svg>
