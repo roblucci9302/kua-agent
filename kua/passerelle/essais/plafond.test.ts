@@ -7,7 +7,6 @@ import {
   JOUR,
   PIXEL,
   SORTIE_MAX,
-  TABLE_ESSAI,
   USAGE_ATTENDU,
   amontNormal,
   corpsCourt,
@@ -16,13 +15,15 @@ import {
   demande,
   fluxOctets,
   formatDe,
-  jetonsMajores,
+  jetonsReserves,
   montantReserve,
   reponseFlux,
   reponseJson,
   recu,
 } from "./outils.ts"
 import type { Amont } from "./outils.ts"
+import { creerHasard, reponseFacturee, tirerDemande } from "./facture.ts"
+import { TABLE } from "../prix.ts"
 import type { NomFournisseur } from "../types.ts"
 
 const GRAND = 1000 * DOLLAR
@@ -79,44 +80,33 @@ describe("passerelle plafond", () => {
     }
   })
 
-  test("l'entrée est majorée : lettres par deux, chiffres, symboles et octets hors ASCII un par un", async () => {
+  test("aucune facture ne dépasse la réservation, pour les dix modèles et des demandes au hasard", async () => {
+    const hasard = creerHasard(20_261_223)
+    for (const modele of TABLE)
+      for (let tour = 0; tour < 12; tour += 1) {
+        const { fournisseur } = modele
+        const sortie = [1, 1 + hasard(modele.sortieMax), modele.sortieMax][hasard(3)]!
+        let reserve = 0
+        const amont: Amont = async (appel) => {
+          reserve = await banc.magasin.depense(JOUR)
+          return reponseFacturee(fournisseur, appel, sortie)
+        }
+        const banc = await creerBanc(amont, { table: TABLE })
+        const reponse = await banc.passerelle(demande(fournisseur, tirerDemande(hasard, modele, sortie)))
+        expect(reponse.status).toBe(200)
+        await reponse.text()
+        expect(banc.journal.at(-1)?.interrompue).toBe(false)
+        expect(await banc.magasin.depense(JOUR)).toBeLessThanOrEqual(reserve)
+      }
+  })
+
+  test("palier et montant suivent la même grandeur, au jeton près", async () => {
     const corps = (content: string) => ({ ...corpsCourt("anthropic"), messages: [{ role: "user", content }] })
-    const vide = await reservation("anthropic", corps(""))
-    const cas: [string, number][] = [
-      ["abcd", 2],
-      ["abc", 2],
-      ["a b", 3],
-      ["    ", 4],
-      ["{}[];", 5],
-      ["12345", 5],
-      ["ab1cd", 3],
-      ["é", 2],
-      ["漢字", 6],
-      ["🙂", 4],
-      ["a\nb", 3],
-    ]
-    for (const [texte, jetons] of cas) expect((await reservation("anthropic", corps(texte))) - vide).toBe(jetons * 2000)
-  })
-
-  test("palier choisi sur les octets envoyés, montant sur l'estimation", async () => {
-    // 12 000 lettres : 6 000 jetons estimés, sous le palier de 10 000 ; mais elles peuvent en coûter 12 000.
-    const corps = { ...corpsCourt("anthropic"), messages: [{ role: "user", content: "a".repeat(12_000) }] }
-    const { passerelle, magasin, appels } = await creerBanc(muet)
-    await (await passerelle(demande("anthropic", { corps }))).text()
-    const attendu = jetonsMajores(recu(appels).brut) * 20_000 + SORTIE_MAX * 100_000
-    expect(await magasin.depense(JOUR)).toBe(attendu)
-  })
-
-  test("si un palier baisse les prix, c'est le plus cher atteignable qui est réservé", async () => {
-    const baisse = TABLE_ESSAI.map((modele) => {
-      const [bas, haut] = modele.paliers
-      return { ...modele, paliers: [{ ...haut!, jusqua: 10_000 }, { ...bas!, jusqua: null }] }
-    })
-    const corps = { ...corpsCourt("anthropic"), messages: [{ role: "user", content: "a".repeat(12_000) }] }
-    const { passerelle, magasin, appels } = await creerBanc(muet, { table: baisse })
-    await (await passerelle(demande("anthropic", { corps }))).text()
-    const estimes = jetonsMajores(recu(appels).brut)
-    expect(await magasin.depense(JOUR)).toBe(estimes * 20_000 + SORTIE_MAX * 100_000)
+    const banc = await creerBanc(muet)
+    await (await banc.passerelle(demande("anthropic", { corps: corps("") }))).text()
+    const juste = 10_000 - jetonsReserves(recu(banc.appels))
+    expect(await reservation("anthropic", corps("a".repeat(juste)))).toBe(10_000 * 2000 + SORTIE_MAX * 10_000)
+    expect(await reservation("anthropic", corps("a".repeat(juste + 1)))).toBe(10_001 * 20_000 + SORTIE_MAX * 100_000)
   })
 
   test("le montant réservé est exact : juste assez passe, un nanodollar de moins refuse", async () => {

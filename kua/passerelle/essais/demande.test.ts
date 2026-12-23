@@ -59,6 +59,18 @@ const entree = (contenu: unknown) => ({ input: [{ role: "user", content: contenu
 const parties = (...parts: unknown[]) => ({ contents: [{ role: "user", parts }] })
 
 describe("passerelle demande", () => {
+  test("OpenAI : une image part en détail borné, sauf si « low » est demandé", async () => {
+    const image = `data:image/png;base64,${PIXEL}`
+    const contenu = [undefined, "auto", "high", "low"].map((detail) => ({
+      type: "input_image",
+      image_url: image,
+      ...(detail ? { detail } : {}),
+    }))
+    const corps = await recuParAmont("openai", avec("openai", entree(contenu)))
+    const [message] = corps.input as { content: Objet[] }[]
+    expect(message?.content.map(({ detail }) => detail)).toEqual(["high", "high", "high", "low"])
+  })
+
   test("la demande de l'agent passe entière : outils, réflexion, cache, image, résultats, effort", async () => {
     for (const fournisseur of FOURNISSEURS) {
       const { passerelle, appels, journal } = await creerBanc(amontNormal(fournisseur))

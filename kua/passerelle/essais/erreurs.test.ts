@@ -93,6 +93,17 @@ const ERREURS_DE_FLUX: { fournisseur: NomFournisseur; evenement: string; code: s
   { fournisseur: "anthropic", evenement: evenementNu({ message: TEXTE_AMONT }), code: "kua_fournisseur" },
   { fournisseur: "openai", evenement: evenementNu({ message: TEXTE_AMONT }), code: "kua_fournisseur" },
   { fournisseur: "google", evenement: evenementNu({ code: 503, message: TEXTE_AMONT }), code: "kua_passager" },
+  // À la racine, dans chaque format, même sous un type inconnu ou au milieu d'une réponse.
+  ...FOURNISSEURS.flatMap((fournisseur) => {
+    const reponse = { type: "nouveau", choices: [], candidates: [] }
+    return [
+      { ...reponse, error: { code: "server_error", message: TEXTE_AMONT } },
+      { ...reponse, code: "server_error", message: TEXTE_AMONT },
+      { ...reponse, status: "UNAVAILABLE", message: TEXTE_AMONT },
+    ].map((racine) => ({ fournisseur, evenement: evenementNu(racine), code: "kua_passager" }))
+  }),
+  // Google : aucun des trois champs d'une réponse.
+  { fournisseur: "google", evenement: evenementNu({ detail: TEXTE_AMONT }), code: "kua_fournisseur" },
   ...FORMATS.flatMap((fournisseur) =>
     [`data: ${TEXTE_AMONT}`, `data: "${TEXTE_AMONT}"`, `data: ["${TEXTE_AMONT}"]`, "data: null", `<html>${TEXTE_AMONT}`].map(
       (evenement) => ({ fournisseur, evenement, code: "kua_fournisseur" }),
@@ -289,9 +300,19 @@ describe("passerelle erreurs", () => {
           { type: "response.completed", response: { error: null, output: [{ error: { message: texte } }] } },
         ],
       ],
-      ["google", [{ candidates: [{ content: { parts: [{ text: texte }] }, finishReason: "SAFETY" }] }]],
+      [
+        "google",
+        [
+          { candidates: [{ content: { parts: [{ text: texte }] }, finishReason: "SAFETY" }] },
+          { usageMetadata: { promptTokenCount: 1 }, modelVersion: "m", responseId: "r" },
+          { promptFeedback: { blockReason: "SAFETY" } },
+        ],
+      ],
       ["deepseek", [{ choices: [{ delta: { content: texte } }], error: null }]],
-      ["qwen", [{ choices: [{ delta: { reasoning_content: texte } }], code: "a", message: "b" }]],
+      ["qwen", [{ choices: [{ delta: { reasoning_content: texte } }], error: null, code: null, message: null }]],
+      // Types nouveaux, sans marque d'erreur ; un `code` ou un `message` seul n'en est pas une.
+      ["anthropic", [{ type: "nouveau", texte }, { type: "nouveau", message: { role: "assistant" } }]],
+      ["openai", [{ type: "nouveau", texte }, { type: "nouveau", code: texte }, { type: "nouveau", status: texte }]],
     ]
     for (const [fournisseur, evenements] of intacts) {
       const flux = evenements.map((evenement) => `event: error\ndata: ${JSON.stringify(evenement)}\n\n`).join("")

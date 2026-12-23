@@ -76,13 +76,38 @@ describe("passerelle compteur", () => {
   test("le même usage se lit dans une réponse sans flux", async () => {
     for (const fournisseur of FORMATS) {
       const format = formatDe(fournisseur)
-      const { passerelle, magasin } = await creerBanc(() => reponseJson(200, JSON_COMPLET[format]))
+      const { passerelle, magasin, journal } = await creerBanc(() => reponseJson(200, JSON_COMPLET[format]))
       const corps = { ...corpsCourt(fournisseur), ...(fournisseur === "google" ? {} : { stream: false }) }
       const chemin = `/v1/google/models/${modeleFort("google")}:generateContent`
       await (await passerelle(demande(fournisseur, { corps, ...(fournisseur === "google" ? { chemin } : {}) }))).text()
       const [ligne] = await magasin.releve()
       expect(ligne?.usage).toEqual(USAGE_ATTENDU[format])
       expect(ligne?.interrompues).toBe(0)
+      expect(journal.at(-1)?.code).toBeUndefined()
+      expect(journal.at(-1)?.cause).toBeUndefined()
+    }
+  })
+
+  test("une réponse sans flux n'est jamais jugée : telle quelle, sans code au journal, réservation gardée", async () => {
+    for (const fournisseur of FORMATS)
+      for (const brut of ["<html>", "[]", '{"error":{"code":"server_error","message":"m"}}']) {
+        const entetes = { "content-type": "application/json" }
+        const { passerelle, magasin, journal, appels } = await creerBanc(() => new Response(brut, { headers: entetes }))
+        const reponse = await passerelle(demande(fournisseur, { corps: corpsCourt(fournisseur) }))
+        expect(await reponse.text()).toBe(brut)
+        expect(journal.at(-1)?.code).toBeUndefined()
+        expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
+      }
+  })
+
+  test("Anthropic, écriture de cache sans détail : au prix long seulement si une heure a été demandée", async () => {
+    const usage = { input_tokens: 0, cache_creation_input_tokens: 10, output_tokens: 1 }
+    for (const [ttl, prix] of [["5m", 2000], ["1h", 4000]] as const) {
+      const reponse = { type: "message", stop_reason: "end_turn", usage }
+      const { passerelle, magasin } = await creerBanc(() => reponseJson(200, reponse))
+      const corps = { ...corpsCourt("anthropic"), cache_control: { type: "ephemeral", ttl } }
+      await (await passerelle(demande("anthropic", { corps }))).text()
+      expect(await magasin.depense(JOUR)).toBe(10 * prix + 10_000)
     }
   })
 

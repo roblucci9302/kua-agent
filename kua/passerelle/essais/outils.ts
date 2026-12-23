@@ -101,7 +101,7 @@ export const CORPS_AGENT: Record<NomFormatEssai, () => Objet> = {
         role: "user",
         content: [
           { type: "input_text", text: TEMOIN },
-          { type: "input_image", image_url: `data:image/png;base64,${PIXEL}` },
+          { type: "input_image", image_url: `data:image/png;base64,${PIXEL}`, detail: "high" },
         ],
       },
       { type: "reasoning", encrypted_content: "Y2hpZmZyZQ==", summary: [{ type: "summary_text", text: "je lis" }] },
@@ -412,18 +412,16 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
 
 export const JOUR = "2026-12-23"
 
-/** L'estimation attendue, écrite autrement que dans le code : morceau par morceau. */
-export function jetonsMajores(texte: string): number {
-  const morceaux = texte.match(/[A-Za-z]+|[^A-Za-z]/gu) ?? []
-  return morceaux.reduce((total, morceau) => {
-    if (/[A-Za-z]/.test(morceau)) return total + Math.ceil(morceau.length / 2)
-    return total + octets(morceau).length
-  }, 0)
+/** Jetons réservés pour une demande courte, sans image ni outil : ses octets, 2 000 jetons, 16 par message et pièce. */
+export function jetonsReserves({ brut, corps }: Appel): number {
+  const messages = (corps.messages ?? corps.input ?? corps.contents) as Objet[]
+  const pieces = messages.flatMap(({ content, parts }) => parts ?? (Array.isArray(content) ? content : []))
+  return octets(brut).length + 2000 + 16 * (messages.length + pieces.length)
 }
 
-/** Montant réservé pour une demande envoyée à l'amont, sans image, au premier palier. */
+/** Montant réservé pour cette demande, au premier palier. */
 export function montantReserve(appel: Appel, sortie = SORTIE_MAX): number {
-  return jetonsMajores(appel.brut) * 2000 + sortie * 10_000
+  return jetonsReserves(appel) * 2000 + sortie * 10_000
 }
 
 /** Coût, au premier palier de TABLE_ESSAI. */
