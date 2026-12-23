@@ -277,15 +277,77 @@ describe("kua textes", () => {
     expect(restes).toEqual([])
   })
 
-  it("onglet À propos : les liens de Kilo ne sont plus affichés", () => {
-    const fichier = path.resolve(import.meta.dir, "../../../webview-ui/src/components/settings/AboutKiloCodeTab.tsx")
-    const source = fs.readFileSync(fichier, "utf8")
-    const masque = /<Show when=\{false\}>[\s\S]*?<\/Show>/.exec(source)?.[0] ?? ""
-    const liens = source.match(/https:\/\/(?:github\.com\/Kilo-Org|reddit\.com\/r\/kilocode|kilo\.ai)[^"]*/g) ?? []
-    expect(liens.length).toBeGreaterThan(0)
-    for (const lien of liens) expect(masque).toContain(lien)
+  it("panneau et extension : tout lien vers Kilo est masqué, sauf les exceptions écrites", () => {
+    const paquet = path.resolve(import.meta.dir, "../../..")
+    const fichiers = ["src", "webview-ui"].flatMap((dossier) =>
+      fs
+        .readdirSync(path.join(paquet, dossier), { recursive: true, encoding: "utf8" })
+        .map((nom) => `${dossier}/${nom.split(path.sep).join("/")}`)
+        .filter((nom) => /\.tsx?$/.test(nom) && !/i18n|stories|node_modules|dist\/|\.test\./.test(nom)),
+    )
+    const vus = new Map(fichiers.map((nom) => [nom, visible(fs.readFileSync(path.join(paquet, nom), "utf8"))]))
+    expect(vus.size).toBeGreaterThan(300)
+
+    // Un composant masqué en entier garde ses liens : personne ne doit plus l'afficher.
+    for (const nom of COMPOSANTS_MASQUES) {
+      expect([...vus].filter(([, source]) => source.includes(`<${nom}`)).map(([fichier]) => fichier)).toEqual([])
+    }
+
+    const restes = [...vus].flatMap(([fichier, source]) => {
+      if (COMPOSANTS_MASQUES.some((nom) => fichier.endsWith(`/${nom}.tsx`))) return []
+      const liens = liensAffiches(source)
+      return liens.length ? [[fichier, liens] as const] : []
+    })
+    expect(Object.fromEntries(restes)).toEqual(
+      Object.fromEntries(Object.entries(LIENS_PERMIS).map(([fichier, permis]) => [fichier, permis.liens])),
+    )
   })
 })
+
+const LIEN_KILO = /https?:\/\/(?:(?:[\w-]+\.)*(?:kilo|kilocode)\.ai|(?:www\.)?(?:github\.com\/Kilo-Org|reddit\.com\/r\/kilocode))[^"'`\s)<]*/g
+
+// Ouverts seulement par un bouton masqué.
+const COMPOSANTS_MASQUES = ["FeedbackDialog", "MarketplaceContribute"]
+
+const LIENS_PERMIS: Record<string, { raison: string; liens: string[] }> = {
+  "src/kilo-provider/config-file.ts": {
+    raison: "identifiant du schéma de configuration, pas un lien montré",
+    liens: ["https://app.kilo.ai/config.json"],
+  },
+  "src/services/autocomplete/AutocompleteServiceManager.ts": {
+    raison: "crédits du compte (argent) : se traite avec les comptes",
+    liens: ["https://app.kilo.ai/credits"],
+  },
+  "webview-ui/src/components/profile/ProfileView.tsx": {
+    raison: "compte, crédits et abonnement (argent) : se traite avec les comptes",
+    liens: ["https://app.kilo.ai/profile", "https://app.kilo.ai/credits", "https://kilo.ai/pricing/kilo-pass"],
+  },
+}
+
+// Le code sans ses commentaires ni ses parties masquées : `<Show when={false}>` et `...(false ? [ … ] : [])`.
+function visible(source: string): string {
+  const code = source.replace(/^\s*(?:\/\/|\/\*|\*|\{\/\*).*$/gm, "").replace(/\.\.\.\(false \? \[[\s\S]*?\] : \[\]\)/g, "")
+  const debut = code.indexOf("<Show when={false}>")
+  if (debut < 0) return code
+  const balises = /<Show\b|<\/Show>/g
+  balises.lastIndex = debut
+  let ouverts = 0
+  for (let balise = balises.exec(code); balise; balise = balises.exec(code)) {
+    ouverts += balise[0] === "</Show>" ? -1 : 1
+    if (ouverts === 0) return visible(code.slice(0, debut) + code.slice(balises.lastIndex))
+  }
+  return code
+}
+
+// Un lien rangé dans une constante n'est affiché que si la constante sert hors des parties masquées.
+function liensAffiches(source: string): string[] {
+  return [...source.matchAll(LIEN_KILO)].flatMap((trouve) => {
+    const avant = source.slice(0, trouve.index)
+    const constante = /\bconst (\w+) = ["'`]$/.exec(avant)?.[1]
+    if (constante && source.match(new RegExp(`\\b${constante}\\b`, "g"))?.length === 1) return []
+    return [trouve[0]]
+  })
+}
 
 // Champs du manifeste que VS Code montre à l'utilisateur ; tout le reste est lu par du code.
 const CHAMPS_AFFICHES = new Set([
