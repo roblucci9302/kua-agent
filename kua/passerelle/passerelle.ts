@@ -36,7 +36,7 @@ type Outils = Required<Dependances>
 type Suivi = { connu: Partial<EntreeJournal>; noter: (fin: EntreeJournal) => void }
 type Engagement = { id: string; prete: DemandePrete; fournisseur: NomFournisseur }
 
-/** Au-delà, l'appel est coupé et sa place se rouvre. 32 000 jetons de sortie prennent moitié moins à 35 par seconde. */
+/** Au-delà, l'appel est coupé et sa place se rouvre. La plus longue sortie permise, 64 000 jetons, y tient à 36 par seconde. */
 const DUREE_MAX_MS = 30 * 60 * 1000
 const LONGUEUR_JOUR = "AAAA-MM-JJ".length
 /** Assez pour reconnaître une erreur ; le reste n'est pas lu. */

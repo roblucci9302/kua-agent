@@ -128,10 +128,14 @@ Pour Anthropic et OpenAI, la même chose est vraie sauf dans les cas suivants, *
 | `qwen4-max` | sa réservation | 1 $ |
 
 Ensuite le coût réel ferme le compte jusqu'au lendemain. Sauf si le client coupe chaque réponse : l'usage réel n'arrive
-alors jamais et seule la réservation compte. Anthropic annonce l'entrée dès le premier événement, ce qui ferme cette voie une
-fois qu'il est reçu ; OpenAI non. Avec des blocs chiffrés de 200 octets, une vingtaine de demandes coupées passeraient dans
-la journée, soit environ 92 $ pour un compte, et 3,5 fois plus tous comptes réunis. Il faut pour cela que la réflexion soit
-compressée et écrite exprès ; seule la limite réglée chez OpenAI borne ce cas.
+alors jamais et seule la réservation compte. Avec des blocs chiffrés de 200 octets, une vingtaine de demandes coupées
+passeraient dans la journée, et 3,5 fois plus tous comptes réunis :
+
+- chez OpenAI, environ 92 $ pour un compte ;
+- chez Anthropic, l'entrée annoncée au premier événement ferme cette voie, sauf si le client demande une réponse sans flux ou
+  coupe avant cet événement : de l'ordre de 70 $ pour un compte, si l'entrée d'une demande coupée est facturée.
+
+Il faut pour cela que la réflexion soit compressée et écrite exprès ; seule la limite réglée chez chacun des deux borne ce cas.
 
 Un forfait par bloc de réflexion ne convient pas : pour être sûr, il vaudrait 16 000 à 25 000 jetons, et une session
 ordinaire de 40 appels réserverait plus de 1,60 $. À la place, mesurer pendant l'essai réel les octets chiffrés par jeton de
