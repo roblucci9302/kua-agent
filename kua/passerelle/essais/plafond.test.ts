@@ -13,6 +13,7 @@ import {
   coutDe,
   creerBanc,
   demande,
+  demandeImagee,
   fluxOctets,
   formatDe,
   jetonsReserves,
@@ -170,6 +171,17 @@ describe("passerelle plafond", () => {
     expect(await reservation("anthropic", image("A".repeat(100_000)))).toBe(petite)
     // Le forfait dépasse à lui seul le premier palier de la table d'essai : prix du second.
     expect(petite).toBeGreaterThan(16_000 * 20_000)
+  })
+
+  test("les dix modèles réservent toujours 16 386 jetons par image, au jeton près", async () => {
+    const IMAGES = 2
+    for (const { fournisseur, id, sortieMax, paliers } of TABLE) {
+      const { passerelle, magasin, appels } = await creerBanc(muet, { table: TABLE })
+      await (await passerelle(demande(fournisseur, demandeImagee(fournisseur, id, IMAGES)))).text()
+      const entree = jetonsReserves(recu(appels)) + IMAGES * (16_386 - PIXEL.length)
+      const { cacheEcriture, sortie } = paliers[0]!
+      expect(await magasin.depense(JOUR)).toBe(Math.ceil((entree * cacheEcriture + sortieMax * sortie) * 1000))
+    }
   })
 
   test("au-delà du palier, la réservation prend le prix du palier supérieur, cache d'une heure compris", async () => {

@@ -1,5 +1,6 @@
 // Décor des essais : faux amont dans les quatre formats, demandes telles que l'agent les envoie, banc.
 import { expect } from "bun:test"
+import type { ModeleAnnonce } from "../liste.ts"
 import { creerMagasinMemoire } from "../magasin.ts"
 import type { Magasin } from "../magasin.ts"
 import { creerPasserelle } from "../passerelle.ts"
@@ -26,8 +27,16 @@ export const modeleFort = (fournisseur: NomFournisseur) => `fort-${fournisseur}`
 export const TABLE_ESSAI: Modele[] = FOURNISSEURS.map((fournisseur) => ({
   fournisseur,
   id: modeleFort(fournisseur),
+  nom: `Fort ${fournisseur}`,
   role: "fort",
+  contexte: 1_000_000,
   sortieMax: SORTIE_MAX,
+  outils: true,
+  images: true,
+  pdf: false,
+  temperature: true,
+  poidsOuverts: false,
+  jetonsParImage: 16_386,
   paliers: [
     { jusqua: 10_000, entree: 1, cacheLecture: 0.1, cacheEcriture: 2, cacheEcritureLongue: 4, sortie: 10 },
     { jusqua: null, entree: 10, cacheLecture: 1, cacheEcriture: 20, cacheEcritureLongue: 40, sortie: 100 },
@@ -188,6 +197,26 @@ export function corpsCourt(fournisseur: NomFournisseur): Objet {
   if (fournisseur === "google") return { contents: [{ role: "user", parts: [{ text: TEMOIN }] }] }
   if (fournisseur === "openai") return { model: modeleFort("openai"), input: messages, stream: true }
   return { model: modeleFort(fournisseur), messages, stream: true }
+}
+
+/** Un seul message, fait d'images ; chez Google, le modèle est dans le chemin. */
+export function demandeImagee(fournisseur: NomFournisseur, modele: string, images: number): OptionsDemande {
+  const format = formatDe(fournisseur)
+  const adresse = `data:image/png;base64,${PIXEL}`
+  const piece = {
+    anthropic: { type: "image", source: { type: "base64", media_type: "image/png", data: PIXEL } },
+    openai: { type: "input_image", image_url: adresse },
+    google: { inlineData: { mimeType: "image/png", data: PIXEL } },
+    chat: { type: "image_url", image_url: { url: adresse } },
+  }[format]
+  const pieces = Array.from({ length: images }, () => piece)
+  if (format === "google")
+    return {
+      corps: { contents: [{ role: "user", parts: pieces }] },
+      chemin: `/v1/google/models/${modele}:streamGenerateContent?alt=sse`,
+    }
+  const messages = [{ role: "user", content: pieces }]
+  return { corps: { model: modele, stream: true, ...(format === "openai" ? { input: messages } : { messages }) } }
 }
 
 export const CHEMINS: Record<NomFournisseur, string> = {
@@ -419,6 +448,13 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
 }
 
 export const JOUR = "2026-12-23"
+
+/** Ce que rend `GET /v1/modeles`. */
+export async function lireListe(passerelle: (requete: Request) => Promise<Response>): Promise<ModeleAnnonce[]> {
+  const reponse = await passerelle(demande("openai", { methode: "GET", chemin: "/v1/modeles" }))
+  expect(reponse.status).toBe(200)
+  return ((await reponse.json()) as { modeles: ModeleAnnonce[] }).modeles
+}
 
 /** Jetons réservés pour une demande courte, sans image ni outil : ses octets, 2 000 jetons, 16 par message et pièce. */
 export function jetonsReserves({ brut, corps }: Appel): number {

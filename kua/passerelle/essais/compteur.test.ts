@@ -277,23 +277,41 @@ describe("passerelle compteur", () => {
     expect(coutReel(modele, usageDe({ cacheEcritureLongue: 10, sortie: 1 }))).toBe(40_000 + 10_000)
   })
 
-  test("table des prix : complète, deux modèles au plus par fournisseur, sortie pleine à 0,25 $ au plus", () => {
-    for (const fournisseur of FOURNISSEURS) {
-      const modeles = TABLE.filter((modele) => modele.fournisseur === fournisseur)
-      expect(modeles.map((modele) => modele.role).sort()).toEqual(["economique", "fort"])
-      for (const modele of modeles) {
-        expect(Number.isInteger(modele.sortieMax) && modele.sortieMax > 0).toBe(true)
-        expect(modele.paliers.at(-1)?.jusqua).toBe(null)
-        for (const [rang, palier] of modele.paliers.entries()) {
-          const precedent = modele.paliers[rang - 1]
-          if (!precedent) continue
-          for (const prix of ["entree", "cacheLecture", "cacheEcriture", "cacheEcritureLongue", "sortie"] as const)
-            expect(palier[prix]).toBeGreaterThanOrEqual(precedent[prix])
+  test("table des modèles : complète, un modèle au moins par fournisseur, sortie pleine à 0,25 $ au plus", () => {
+    const entierPositif = (valeur: unknown) => Number.isInteger(valeur) && Number(valeur) > 0
+    for (const fournisseur of FOURNISSEURS) expect(TABLE.some((modele) => modele.fournisseur === fournisseur)).toBe(true)
+    expect(new Set(TABLE.map(({ fournisseur, id }) => `${fournisseur}/${id}`)).size).toBe(TABLE.length)
+    for (const modele of TABLE) {
+      expect(FOURNISSEURS).toContain(modele.fournisseur)
+      expect(["economique", "fort"]).toContain(modele.role)
+      expect(modele.nom).toBeString()
+      expect(modele.nom.trim().length).toBeGreaterThan(0)
+      for (const valeur of [modele.sortieMax, modele.jetonsParImage, modele.contexte, modele.entreeMax ?? modele.contexte])
+        expect(entierPositif(valeur)).toBe(true)
+      expect(modele.sortieMax).toBeLessThan(modele.contexte)
+      expect(modele.entreeMax ?? modele.contexte).toBeLessThanOrEqual(modele.contexte)
+      for (const drapeau of [modele.outils, modele.images, modele.temperature, modele.poidsOuverts])
+        expect(drapeau).toBeBoolean()
+      expect(modele.pdf).toBe(false) // la passerelle refuse tout document
+      for (const facultatif of [modele.champReflexion, modele.ferme])
+        if (facultatif !== undefined) expect(facultatif.length).toBeGreaterThan(0)
+      if (modele.reflexion) {
+        const { niveaux, interrupteur } = modele.reflexion
+        expect(interrupteur).toBeBoolean()
+        expect(niveaux.every((niveau) => typeof niveau === "string" && niveau.length > 0)).toBe(true)
+        expect(new Set(niveaux).size).toBe(niveaux.length)
+        expect(niveaux.length > 0 || interrupteur).toBe(true)
+      }
+      expect(modele.paliers.at(-1)?.jusqua).toBe(null)
+      for (const [rang, palier] of modele.paliers.entries()) {
+        const precedent = modele.paliers[rang - 1]
+        // Par leur nom : un prix oublié doit rougir, pas passer inaperçu.
+        for (const prix of ["entree", "cacheLecture", "cacheEcriture", "cacheEcritureLongue", "sortie"] as const) {
+          expect(palier[prix]).toBeGreaterThan(0)
+          if (precedent) expect(palier[prix]).toBeGreaterThanOrEqual(precedent[prix])
         }
-        for (const { jusqua: _, ...prix } of modele.paliers) {
-          for (const valeur of Object.values(prix)) expect(valeur).toBeGreaterThan(0)
-          expect((modele.sortieMax * prix.sortie) / 1_000_000).toBeLessThanOrEqual(0.25)
-        }
+        if (precedent) expect(palier.jusqua ?? Infinity).toBeGreaterThan(precedent.jusqua ?? Infinity)
+        expect((modele.sortieMax * palier.sortie) / 1_000_000).toBeLessThanOrEqual(0.25)
       }
     }
     const sortie = TABLE.find((modele) => modele.fournisseur === "anthropic" && modele.role === "fort")!
