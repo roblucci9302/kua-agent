@@ -1,0 +1,38 @@
+{
+  "titre": "Le logo et les textes de Kua",
+  "etapes": [
+    {
+      "nom": "L’accueil de l’agent",
+      "attendu": "L’agent est à droite, sous le nom « Agent »",
+      "mode": "agent",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "La même question en thème sombre",
+      "attendu": "La réponse paraît, et les textes restent lisibles",
+      "mode": "agent-fil",
+      "theme": "Kua sombre",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Tous les textes sont lus, de l’accueil au refus",
+      "attendu": "Aucun ne nomme un autre produit, le logo est celui de Kua et le refus est en français",
+      "mode": "agent-textes",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

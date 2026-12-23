@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -55,6 +55,12 @@
 // agent-extension (M2) : la vue Extensions (Cmd+Maj+X), recherche « @builtin agent » (nos intégrées dont le nom porte
 // « agent », avant comme après M2) ; sur la ligne de l'agent, le nom affiché est « Kua Agent » et l'identifiant
 // `kua.agent`. La liste reste ouverte pour la capture.
+// agent-textes (1.6) : à l'accueil, après une réponse puis après un refus (même session), tous les textes affichés du
+// panneau et de la barre d'état, avec title, aria-label, alt et placeholder : échec nommant chaque « kilo » ou
+// « opencode ». Ce que l'utilisateur ou le modèle a écrit (TEXTES_ECRITS) n'est pas lu ; un écran vide, illisible ou
+// sans l'invite du composeur échoue. Le logo de l'accueil est jugé sur le contenu du fichier qu'il charge (son nom,
+// kilo-light.svg, est resté celui de Kilo) ; le refus est la phrase de Kua, dans la langue. Hors de ce parcours : les
+// écrans de compte et de crédits, les menus et infobulles fermés, les pseudo-éléments CSS.
 // Identité de l'agent (M2) : le banc attend `kua.agent` et le confirme dans extensions/kua.agent/package.json. Une
 // identité ou une version inconnue, ou aucun agent pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
@@ -132,6 +138,8 @@ const DELAI_GLOBAL_MS = 120_000;
 const DELAI_GLOBAL_AGENT_MS = 180_000;
 // Connexion perdue (N6) : coupure de 30 s, puis reprise.
 const DELAI_GLOBAL_CONNEXION_MS = 240_000;
+// agent-textes : deux demandes dans la même séance.
+const DELAI_GLOBAL_TEXTES_MS = 240_000;
 const DELAI_FAUX_MODELE_MS = 10_000;
 // Un seul envoi (Entrée) : le composeur doit se vider dans ce délai, sans second geste.
 const DELAI_ENVOI_MS = 5_000;
@@ -226,6 +234,16 @@ const MODES_AGENT = {
     delaiMs: DELAI_GLOBAL_AGENT_MS,
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Textes, logo et refus (1.6) : une réponse, puis un refus. Le faux modèle suit le dernier message qui porte un mot
+  // de scénario ; « kua-scenario:outils », qu'il ne connaît pas, le ramène à son scénario par défaut (write, puis bash).
+  "agent-textes": {
+    delaiMs: DELAI_GLOBAL_TEXTES_MS,
+    scenario: {
+      question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua.",
+      questionOutils: "kua-scenario:outils Écris le fichier de bonjour, puis lance la commande de preuve.",
+    },
+    moteur: { permission: { edit: "allow", bash: "ask" } },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -268,7 +286,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension"];
+const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -1116,7 +1134,7 @@ const MAQUETTE_COMPOSEUR = {
 };
 const CARTE = { rayon: 20, marges: [14, 10, 10, 16], ecartColonne: 10, anneau: 2 };
 const ZONE = { texte: 13.5, interligne: 13.5 * 1.5, hauteurMin: 40 };
-const INVITE = { fr: "Demande à Kua, @ pour un fichier, / pour une commande", en: "Ask Kua, @ for a file, / for a command" };
+export const INVITE = { fr: "Demande à Kua, @ pour un fichier, / pour une commande", en: "Ask Kua, @ for a file, / for a command" };
 const RANGEE = { ecart: 6 };
 const PILULE = { hauteur: 30, marges: [0, 11, 0, 12], texte: 12.5, libelle: "Agent",
   chevron: { taille: 10, viewBox: "0 0 10 10", d: "M2.5 4l2.5 2.5L7.5 4", trait: 1.4 } };
@@ -2340,6 +2358,145 @@ async function mesurerAgentExtension(client) {
   return resultats;
 }
 
+// --- Textes affichés, logo et refus (agent-textes), 1.6 --------------------------------------------------------
+
+const MOTIF_AUTRE_PRODUIT = /kilo|opencode/i;
+const LONGUEUR_CITATION = 80;
+// Ce que l'utilisateur ou le modèle a écrit, dans le panneau (webview-ui/src/components/chat/, kilo-ui/src/components/
+// message-part.tsx) : demande, réponse, titre de session, commande, fichier. Kua n'en répond pas.
+export const TEXTES_ECRITS = [
+  '[data-slot="user-message-text"]', '[data-slot="user-message-attachments"]', '[data-slot="text-part-body"]',
+  '[data-slot="reasoning-title"]', '[data-slot="reasoning-body"]',
+  '[data-slot="task-header-title-label"]', ".recent-session-title", ".am-tab-label", ".prompt-rail-tick", ".prompt-rail-row",
+  ".prompt-input-highlight-overlay", '[data-slot="permission-command-code"]',
+  '[data-slot="basic-tool-tool-subtitle"]', '[data-slot="message-part-meta-line"]', '[data-slot="apply-patch-file-name-container"]',
+  '[data-slot="bash-section-code"]', '[data-component="tool-output"]', '[data-component="write-content"]', '[data-component="edit-content"]',
+];
+export const PHRASES_REFUS = { fr: "Tu as refusé cette action.", en: "You denied this action." };
+// Logo « Relais » (design-system § 4.17) : deux tuiles sur une grille de 48, la première aux jetons du thème.
+const LOGO_KUA = {
+  communs: ['viewBox="0 0 48 48"', 'x="4" y="4" width="27" height="27" rx="8.5"', 'x="17" y="17" width="27" height="27" rx="8.5"'],
+  premiereTuile: /id="toi"[^>]*><stop offset="0" stop-color="(#[0-9a-f]{6})"/,
+  clair: "#3e3f44", sombre: "#ffffff",
+};
+const DELAI_ACCUEIL_MS = 15_000;
+
+// Les textes et les images affichés sous une racine de la page, racines fantômes comprises : { textes: [{ source,
+// texte }], images: [{ src, chargee, logo, accueil }] }, ou null si la racine manque.
+const exprAffiches = (racine) => `(() => {
+  const racine = ${racine}; if (!racine) return null;
+  const page = racine.ownerDocument; const textes = []; const images = [];
+  const aUneBoite = (noeud) => { const zone = page.createRange(); zone.selectNodeContents(noeud); return [...zone.getClientRects()].some((b) => b.width > 0 && b.height > 0); };
+  const montre = (el) => { const s = page.defaultView.getComputedStyle(el); const b = el.getBoundingClientRect();
+    return s.visibility === 'visible' && ((b.width > 0 && b.height > 0) || (s.display === 'contents' && aUneBoite(el))); };
+  const garder = (source, valeur) => { const texte = (valeur ?? '').replace(/\\s+/g, ' ').trim(); if (texte) textes.push({ source, texte }); };
+  const lire = (noeud, parent) => {
+    if (noeud.nodeType === 3) { if (page.defaultView.getComputedStyle(parent).visibility === 'visible' && aUneBoite(noeud)) garder('texte', noeud.textContent); return; }
+    if (noeud.nodeType !== 1 || noeud.matches(${JSON.stringify(TEXTES_ECRITS.join(", "))})) return;
+    if (montre(noeud)) {
+      for (const nom of ['title', 'aria-label', 'alt', 'placeholder']) garder(nom, noeud.getAttribute(nom));
+      if (noeud.localName === 'img') images.push({ src: noeud.currentSrc || noeud.src, chargee: noeud.complete && noeud.naturalWidth > 0,
+        logo: !!noeud.closest('.kilo-logo'), accueil: !!noeud.closest('.message-list-empty') });
+    }
+    for (const enfant of [...noeud.childNodes, ...(noeud.shadowRoot?.childNodes ?? [])]) lire(enfant, noeud);
+  };
+  lire(racine, racine);
+  return { textes, images };
+})()`;
+export const EXPR_PANNEAU = exprAffiches(`${DOC_AGENT}?.body`);
+export const EXPR_BARRE_ETAT = exprAffiches("document.querySelector('.part.statusbar')");
+export const EXPR_REFUS = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
+  return [...fil.querySelectorAll('[data-component="tool-error"] [data-slot="message-part-tool-error-message"]')].filter(visible).map((m) => m.textContent.trim()); })()`;
+const EXPR_LOGO_ACCUEIL = `(() => { ${OUTILS_PAGE} const i = ${DOC_AGENT}?.querySelector('.message-list-empty .kilo-logo img'); return visible(i) && i.complete; })()`;
+
+// `temoin`, s'il est donné : un texte qui doit être parmi ceux qu'on a lus, sans quoi la lecture ne prouve rien.
+export function lignesTextes(lu, etape, temoin) {
+  const textes = lu?.textes ?? [];
+  const vu = textes.length > 0 && (!temoin || textes.some((t) => t.texte === temoin));
+  const citer = ({ source, texte }) => {
+    const debut = Math.max(0, texte.search(MOTIF_AUTRE_PRODUIT) - LONGUEUR_CITATION / 2);
+    return `${source} « ${texte.slice(debut, debut + LONGUEUR_CITATION)} »`;
+  };
+  const fautifs = [...new Set(textes.filter((t) => MOTIF_AUTRE_PRODUIT.test(t.texte)).map(citer))];
+  return [
+    ligne(`${etape} : textes affichés`, temoin ? `lus, dont « ${temoin} »` : "lus",
+      !lu ? "illisible" : `${textes.length} lu(s)${vu || textes.length === 0 ? "" : ", sans lui"}`, vu),
+    ligne(`${etape} : nom d'un autre produit`, "aucun « kilo » ni « opencode »", !vu ? "lecture non probante" : fautifs.join(", ") || "aucun", vu && fautifs.length === 0),
+  ];
+}
+
+// Ce que montre une image : le contenu du fichier de l'agent qu'elle charge, ou la raison de ne pas la reconnaître.
+function reconnaitreLogo(image, dossier, sombre) {
+  if (!image.chargee) return "image non chargée";
+  let chemin = "";
+  try { chemin = decodeURIComponent(new URL(image.src).pathname); } catch { /* adresse illisible : refusée ci-dessous */ }
+  const nom = chemin.split(`/extensions/${ID_AGENT}/assets/icons/`)[1] ?? "";
+  if (!/^[\w-]+\.svg$/.test(nom)) return `image étrangère à l'agent (${image.src.slice(0, LONGUEUR_CITATION)})`;
+  let svg = "";
+  try { svg = readFileSync(join(dossier, nom), "utf8"); } catch { return `${nom} absent de l'application`; }
+  const tuile = LOGO_KUA.premiereTuile.exec(svg)?.[1];
+  if (!LOGO_KUA.communs.every((trait) => svg.includes(trait)) || !tuile) return `${nom} n'est pas le logo de Kua`;
+  return tuile === (sombre ? LOGO_KUA.sombre : LOGO_KUA.clair) ? null : `${nom} est le logo de Kua d'un autre thème`;
+}
+
+export function lignesLogo(lu, etape, { dossier, sombre, exige }) {
+  if (!lu) return [ligne(`${etape} : logo`, "celui de Kua", "panneau illisible", false)];
+  const logos = lu.images.filter((i) => i.logo || i.src.includes("/assets/icons/"));
+  if (exige && !logos.some((i) => i.logo && i.accueil)) return [ligne(`${etape} : logo`, "celui de Kua", "aucun logo affiché", false)];
+  const refus = logos.map((i) => reconnaitreLogo(i, dossier, sombre)).filter(Boolean);
+  return [ligne(`${etape} : logo`, exige ? "celui de Kua" : "celui de Kua, ou aucun", refus.join(", ") || (logos.length ? "celui de Kua" : "aucun"), refus.length === 0)];
+}
+
+export function lignesRefus(lus, langue) {
+  return [ligne("refus : message de la carte", `« ${PHRASES_REFUS[langue]} »`, !lus ? "fil illisible" : lus.map((m) => `« ${m} »`).join(", ") || "aucun message",
+    lus?.length === 1 && lus[0] === PHRASES_REFUS[langue])];
+}
+
+async function mesurerAgentTextes(workbench, { port, etat, espace, modeAgent, options }) {
+  const langue = options.langue ?? "fr";
+  const { question, reponse, questionOutils } = modeAgent.scenario;
+  const icones = { dossier: join(resolve(options.cheminApp), "Contents", "Resources", "app", "extensions", ID_AGENT, "assets", "icons"), sombre: options.theme === THEME_SOMBRE };
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const lireEcran = async (etape, exige) => {
+    const panneau = await client.evaluer(EXPR_PANNEAU);
+    resultats.push(...lignesTextes(panneau, etape, INVITE[langue]), ...lignesLogo(panneau, etape, { ...icones, exige }),
+      ...lignesTextes(await workbench.evaluer(EXPR_BARRE_ETAT), `${etape}, barre d'état`));
+  };
+  const envoyer = async (texte) => {
+    const envoi = await envoyerQuestion(client, texte);
+    resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+    return envoi === ENVOYEE;
+  };
+
+  // L'accueil n'a son logo qu'une fois l'historique lu ; s'il ne vient pas, lireEcran le dit.
+  await attendreCondition(client, EXPR_LOGO_ACCUEIL, DELAI_ACCUEIL_MS);
+  await lireEcran("accueil", true);
+
+  if (!(await envoyer(question))) return resultats;
+  const lue = await reponseDansLeFil(client, reponse, DELAI_REPONSE_MS, "réponse");
+  resultats.push(...lue.resultats);
+  if (!lue.arrivee) return resultats;
+  await attendre(REPOS_FIN_REPONSE_MS);
+  await lireEcran("après une réponse", false);
+
+  if (!(await envoyer(questionOutils))) return resultats;
+  const carte = await attendreCondition(client, EXPR_CARTE_LA, DELAI_CARTE_MS);
+  resultats.push(ligne("carte d'accord", "visible", carte ? "visible" : `absente après ${DELAI_CARTE_MS / 1000} s`, carte));
+  if (!carte) return resultats;
+  await attendre(REPOS_APRES_CLIC_MS);
+  const clique = await cliquerBoutonCarte(client, 1);
+  resultats.push(ligne("clic sur Refuser", BOUTONS_ACCORD[langue][1], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][1]));
+  await attendreCondition(client, `(${EXPR_REFUS})?.length > 0 && ${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, DELAI_REPOS_MS);
+  resultats.push(...lignesRefus(await client.evaluer(EXPR_REFUS), langue));
+  const temoin = existsSync(join(espace.dossier, COMMANDE_ACCORD.temoin));
+  resultats.push(ligne(`refus : ${COMMANDE_ACCORD.temoin}`, "absent", temoin ? "présent" : "absent", !temoin));
+  await lireEcran("après un refus", false);
+  return resultats;
+}
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -2348,6 +2505,7 @@ const MESURES = {
   "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
+  "agent-textes": mesurerAgentTextes,
 };
 
 async function capturer(client, fichier) {
@@ -2411,4 +2569,5 @@ async function principal() {
   }
 }
 
-process.exit(await principal());
+// Importé par ses essais, le banc n'ouvre rien.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await principal());

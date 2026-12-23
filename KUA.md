@@ -111,7 +111,11 @@ Ajouté :
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
   Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas). Parcours
   `agent-extension` (M2) : dans la liste des extensions intégrées, l'agent s'appelle « Kua Agent »,
-  identifiant `kua.agent` ; scénario `kua/ecran/scenarios/identifiant-agent.json`. Essais sans
+  identifiant `kua.agent` ; scénario `kua/ecran/scenarios/identifiant-agent.json`. Parcours
+  `agent-textes` (1.6) : à l'accueil, après une réponse et après un refus, tous les textes affichés du panneau et de
+  la barre d'état sont lus (avec `title`, `aria-label`, `alt`, `placeholder`) ; un « kilo » ou « opencode » échoue, sauf
+  dans ce que l'utilisateur ou le modèle a écrit (`TEXTES_ECRITS`, à revoir si Kilo renomme ces repères) ; le logo est
+  jugé sur le contenu du fichier, le refus sur sa phrase ; scénario `kua/ecran/scenarios/logo-et-textes.json`. Essais sans
   réseau ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
