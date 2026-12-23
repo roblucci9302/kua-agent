@@ -14,6 +14,7 @@ import { avatar } from "../../../src/agent-manager/project/avatar"
 import { globalFiles } from "../../../src/kilo-provider/config-file"
 import { ServerManager } from "../../../src/services/cli-backend/server-manager"
 import { nomsKua } from "../../../src/kua/marque"
+import { providerIcon } from "../../../webview-ui/src/components/settings/provider-catalog"
 import { nativeTitle } from "../../../src/kilo-provider/native-tab-title"
 import { translate } from "../../../src/services/i18n"
 import { t as texteServeur } from "../../../src/services/cli-backend/i18n"
@@ -302,9 +303,114 @@ describe("kua textes", () => {
       Object.fromEntries(Object.entries(LIENS_PERMIS).map(([fichier, permis]) => [fichier, permis.liens])),
     )
   })
+
+  it("logo : chaque fichier de logo chargé par l'extension porte le logo de Kua", () => {
+    const icones = path.resolve(import.meta.dir, "../../../assets/icons")
+    const lire = (nom: string) => fs.readFileSync(path.join(icones, nom))
+    for (const [charge, kua] of LOGOS) expect([charge, lire(charge).equals(lire(kua))]).toEqual([charge, true])
+    // Les deux tuiles de « Relais » (design-system § 4.17), aux jetons clair puis sombre, sans le jaune de Kilo.
+    for (const [nom, haut] of [["kua-light.svg", "#3e3f44"], ["kua-dark.svg", "#ffffff"]] as const) {
+      const svg = lire(nom).toString("utf8")
+      expect(svg).toContain('viewBox="0 0 48 48"')
+      expect(svg).toContain('x="4" y="4" width="27" height="27" rx="8.5"')
+      expect(svg).toContain('x="17" y="17" width="27" height="27" rx="8.5"')
+      expect(svg).toContain(`stop-color="${haut}"`)
+      expect(svg.toLowerCase()).not.toContain("#ffdd00")
+    }
+  })
+
+  it("logo : aucune source affichée ne dessine ni n'anime la marque de Kilo, sauf les exceptions écrites", () => {
+    const paquet = path.resolve(import.meta.dir, "../../..")
+    const vus = ["src", "webview-ui"].flatMap((dossier) =>
+      fs
+        .readdirSync(path.join(paquet, dossier), { recursive: true, encoding: "utf8" })
+        .map((nom) => `${dossier}/${nom.split(path.sep).join("/")}`)
+        .filter((nom) => /\.tsx?$/.test(nom) && !/i18n|stories|node_modules|dist\/|\.test\./.test(nom))
+        .map((nom) => [nom, visible(fs.readFileSync(path.join(paquet, nom), "utf8"))] as const),
+    )
+    expect(vus.length).toBeGreaterThan(300)
+    const marque = /kilo-yellow\.lottie|var\(--kilo-yellow|kilo-icon-font|<AnimatedKiloLogo\b|\$\(kilo-logo\)/
+    const restes = vus.filter(([, source]) => marque.test(source)).map(([nom]) => nom)
+    expect(restes).toEqual(Object.keys(MARQUES_PERMISES))
+  })
+
+  it("logo : le fournisseur de Kilo prend le pictogramme générique, et le logo ne tourne plus au survol", () => {
+    expect(providerIcon("kilo")).toBe("synthetic")
+    const css = fs.readFileSync(path.resolve(import.meta.dir, "../../../webview-ui/src/styles/welcome.css"), "utf8")
+    expect(css).not.toContain("rotate(90deg)")
+  })
+
+  it("barre d'état : le nom « Kua » à la place de l'icône de police, dans toutes les langues", () => {
+    const cle = "kilocode:autocomplete.statusBar.enabled"
+    expect(translate("en", cle)).toBe("Kua · Autocomplete")
+    expect(translate("fr", cle)).toBe("Kua · Saisie automatique")
+    for (const langue of ["ar", "de", "ja", "zh", "zht"]) {
+      expect(translate(langue, cle)).toStartWith("Kua · ")
+      expect(translate(langue, cle)).not.toContain("$(")
+    }
+  })
+
+  it("refus : les deux formes du moteur sont traduites, tout autre message reste intact", async () => {
+    const moteur = fs.readFileSync(
+      path.resolve(import.meta.dir, "../../../../core/src/v1/permission.ts"),
+      "utf8",
+    )
+    // Si l'amont change sa phrase, la traduction ne prend plus : l'essai le dit.
+    expect(moteur).toContain(`"${REFUS}."`)
+    expect(moteur).toContain(`\`${REFUS} with the following feedback: \${this.feedback}\``)
+
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const t = (langue: "en" | "fr") => (cle: string, params?: Record<string, string | number | boolean>) =>
+      resolveTemplate(modeleKua(langue, cle, panneau[langue], anglais) ?? cle, params)
+    const message = "lance plutôt les essais : Kilo {{x}}\nsur deux lignes"
+    expect(traduireRefus(`${REFUS}.`, t("fr"))).toBe("Tu as refusé cette action.")
+    expect(traduireRefus(`${REFUS}.`, t("en"))).toBe("You denied this action.")
+    expect(traduireRefus(`${REFUS} with the following feedback: ${message}`, t("fr"))).toBe(
+      `Tu as refusé cette action, avec ce message : ${message}`,
+    )
+    expect(traduireRefus(`${REFUS} with the following feedback: ${message}`, t("en"))).toBe(
+      `You denied this action with this message: ${message}`,
+    )
+    expect(traduireRefus("ENOENT: no such file or directory", t("fr"))).toBeUndefined()
+    expect(traduireRefus(`bash: ${REFUS}.`, t("fr"))).toBeUndefined()
+    // Sans dictionnaire de Kua (autre hôte que le panneau), le texte du moteur reste.
+    expect(traduireRefus(`${REFUS}.`, (cle: string) => cle)).toBeUndefined()
+
+    const carte = fs.readFileSync(
+      path.resolve(import.meta.dir, "../../../../kilo-ui/src/components/message-part.tsx"),
+      "utf8",
+    )
+    expect(carte).toContain("traduireRefus(cleaned, i18n.t)")
+  })
+
+  it("refus : le message d'une carte d'erreur sans titre se replie au lieu d'être coupé à droite", () => {
+    const styles = fs.readFileSync(
+      path.resolve(import.meta.dir, "../../../../kilo-ui/src/styles/kua/kua-carte-erreur.css"),
+      "utf8",
+    )
+    expect(styles).toMatch(
+      /\[data-component="tool-error"\] > \[data-slot="message-part-tool-error-message"\] \{[^}]*flex: 1 1 0;/,
+    )
+  })
 })
 
 const LIEN_KILO = /https?:\/\/(?:(?:[\w-]+\.)*(?:kilo|kilocode)\.ai|(?:www\.)?(?:github\.com\/Kilo-Org|reddit\.com\/r\/kilocode))[^"'`\s)<]*/g
+
+const REFUS = "The user rejected permission to use this specific tool call"
+
+// Fichier chargé par l'extension ou son manifeste (nom de Kilo, gardé) → fichier de Kua dont il porte le contenu.
+const LOGOS = [
+  ["kilo-light.svg", "kua-light.svg"],
+  ["kilo-dark.svg", "kua-dark.svg"],
+  ["kilo-light.png", "kua-light.png"],
+  ["kilo-dark.png", "kua-dark.png"],
+  ["logo-outline-black.png", "kua-icone.png"],
+] as const
+
+const MARQUES_PERMISES: Record<string, string> = {
+  "webview-ui/src/components/brand/AnimatedKiloLogo.tsx":
+    "composant de Kilo gardé pour suivre l'amont ; plus monté nulle part (essai ci-dessus)",
+}
 
 // Ouverts seulement par un bouton masqué.
 const COMPOSANTS_MASQUES = ["FeedbackDialog", "MarketplaceContribute"]
