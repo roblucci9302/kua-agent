@@ -22,7 +22,7 @@ Ajouté :
 - `.github/workflows/kua-extension.yml` : construit le moteur (toutes les cibles) puis
   l'extension sur Linux, comme les jobs `build-cli` et `build-vscode` du `publish.yml` de Kilo,
   sans publication, sans signature Windows, sans changeset ni version GitHub. Version
-  `7.8.40-kua.3`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
+  `7.8.40-kua.4`, mode « release » (`KILO_RELEASE` non vide), canal `latest`, pas de
   pré-version. Ajoute à la VSIX darwin-x64 `extension/bin/rg` (ripgrep 15.1.0 pour Mac Intel,
   archive vérifiée par son SHA-256 écrit dans `kua/construire-extension.sh` (`RG_SHA256`), mode 755) et sa licence
   `extension/bin/ripgrep-LICENSE-MIT`, puis dépose `kilo-vscode-darwin-x64.vsix` et sa somme
@@ -130,7 +130,7 @@ Ajouté :
   (utilisé par `kua-essais.yml`).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si l'application a déjà un agent, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
-  (ou `kilocode.kilo-code`, l'agent d'avant M2) en version `7.8.40-kua.<nombre>`.
+  en version `7.8.40-kua.<nombre>`.
 - `kua/identite.json` : l'identité de l'extension (`kua.agent`, « Kua Agent »). `construire-extension.sh`
   l'écrit dans `packages/kilo-vscode/package.json` le temps de la construction, après l'installation gelée :
   les sources et `bun.lock` gardent le nom de Kilo. Le code la lit par `ID_EXTENSION`

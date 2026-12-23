@@ -1,5 +1,5 @@
 // Identité de l'agent (M2) : le banc et integrer_agent.sh la lisent dans l'application et dans la VSIX, n'admettent
-// que nos identifiants et nos versions, et un seul agent par application. Kua n'est jamais lancé : la fausse
+// que notre identifiant et nos versions. Kua n'est jamais lancé : la fausse
 // application n'a pas d'exécutable, et le banc le dit seulement une fois l'agent admis.
 // Usage : node --test kua/ecran/essais/identite-agent.test.mjs
 import assert from "node:assert/strict";
@@ -43,8 +43,8 @@ const vsix = (identite) => {
 const banc = (app, mode) => spawnSync(process.execPath, [BANC, app, mode], { encoding: "utf8", timeout: 30_000 });
 const integrer = (app, archive) => spawnSync("bash", [INTEGRER, app, archive], { encoding: "utf8" });
 
-const ADMISES = ["kua.agent@7.8.40-kua.4", "kilocode.kilo-code@7.8.40-kua.3"];
-const REFUSEES = ["kilocode.kilo-code@7.8.40", "kua.agent@7.8.41-kua.1", "kua.agent@7.8.40-kua.4b", "kua.autre@7.8.40-kua.4"];
+const ADMISES = ["kua.agent@7.8.40-kua.4"];
+const REFUSEES = ["kilocode.kilo-code@7.8.40-kua.3", "kilocode.kilo-code@7.8.40", "kua.agent@7.8.41-kua.1", "kua.agent@7.8.40-kua.4b", "kua.autre@7.8.40-kua.4"];
 const dossierDe = (identite) => identite.split("@")[0];
 
 for (const identite of ADMISES) {
@@ -78,11 +78,8 @@ test("un dossier dont le manifeste dit autre chose est refusé", () => {
   assert.match(lu.stderr, /agent inattendu/);
 });
 
-test("deux agents dans l'application : refusés par le banc, et integrer_agent.sh n'en pose pas un second", () => {
-  const lu = banc(application(Object.fromEntries(ADMISES.map((i) => [dossierDe(i), i]))), "agent");
-  assert.equal(lu.status, 2);
-  assert.match(lu.stderr, /plusieurs agents/);
-  const pose = integrer(application({ [dossierDe(ADMISES[1])]: ADMISES[1] }), vsix(ADMISES[0]));
+test("integrer_agent.sh ne pose pas un second agent", () => {
+  const pose = integrer(application({ [dossierDe(ADMISES[0])]: ADMISES[0] }), vsix(ADMISES[0]));
   assert.equal(pose.status, 1);
   assert.match(pose.stderr, /deja present/);
 });

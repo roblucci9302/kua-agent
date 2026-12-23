@@ -147,11 +147,8 @@ preparer() {
   scutil --dns > "${RES}/resolveurs-dns.txt" || true
 
   # Version de l'agent observé : le contrôle outils/domaines-couverts.sh --permis-seulement la lit.
-  local extensions="${APP}/Contents/Resources/app/extensions" agent identite
-  agent="$( agents_presents "${extensions}" )"
-  [[ -n "${agent}" && "${agent}" != *$'\n'* ]] || echec "un seul agent attendu dans ${extensions}, lu : ${agent:-aucun}"
-  identite="$( lire_identite_agent "${extensions}/${agent}/package.json" )" || echec "agent inattendu : ${extensions}/${agent}"
-  [[ "${identite%% *}" == "${agent}" ]] || echec "l'agent de ${extensions}/${agent} dit s'appeler ${identite%% *}"
+  local agent="${APP}/Contents/Resources/app/extensions/${ID_AGENT}" identite
+  identite="$( lire_identite_agent "${agent}/package.json" )" || echec "agent absent ou inattendu : ${agent}"
   printf '%s\n' "${identite#* }" > "${RES}/version-agent.txt"
   noter "agent observe : ${identite/ /@}"
 

@@ -19,10 +19,8 @@ if [[ ! -d "${EXTENSIONS}" ]]; then
   exit 1
 fi
 
-# Un seul agent dans l'application, quel que soit son identifiant.
-PRESENTS="$( agents_presents "${EXTENSIONS}" )"
-if [[ -n "${PRESENTS}" ]]; then
-  echo "Agent deja present dans l'application : ${PRESENTS//$'\n'/ }" >&2
+if [[ -e "${EXTENSIONS}/${ID_AGENT}" ]]; then
+  echo "Agent deja present dans l'application : ${ID_AGENT}" >&2
   exit 1
 fi
 

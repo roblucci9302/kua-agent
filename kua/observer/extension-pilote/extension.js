@@ -21,8 +21,7 @@ const http = require("http")
 const path = require("path")
 const vscode = require("vscode")
 
-// kilocode.kilo-code : l'agent d'avant M2.
-const EXTENSIONS_AGENT = ["kua.agent", "kilocode.kilo-code"]
+const EXTENSION_AGENT = "kua.agent"
 const COMMANDE = "kilo-code.new.explainCode"
 const FOCUS_PANNEAU = "kilo-code.SidebarProvider.focus"
 const ESSAIS_MAX = 8
@@ -33,10 +32,6 @@ const SONDAGE_MS = 2000
 const ATTENTE_MOTEUR_MS = 180000
 const MARGE_CONNEXION_MS = 10000
 const CONNEXION_MOTEUR = "global event connected"
-
-function trouverAgent() {
-  return EXTENSIONS_AGENT.map((id) => vscode.extensions.getExtension(id)).find(Boolean)
-}
 
 function noter(journal, texte) {
   fs.appendFileSync(journal, `${new Date().toISOString()} ${texte}\n`)
@@ -87,9 +82,9 @@ async function selectionner(fichier) {
 
 async function piloter(journal, url, fichier) {
   noter(journal, "pilote actif")
-  const agent = trouverAgent()
+  const agent = vscode.extensions.getExtension(EXTENSION_AGENT)
   if (!agent) {
-    noter(journal, `ECHEC extension ${EXTENSIONS_AGENT.join(" ou ")} absente`)
+    noter(journal, `ECHEC extension ${EXTENSION_AGENT} absente`)
     return
   }
   if (!agent.isActive) await agent.activate()
@@ -131,9 +126,9 @@ function moteurConnecte(dossier) {
 
 async function piloterVraiModele(journal, dossierLog, fichier) {
   noter(journal, "pilote actif (vrai modele : une seule question)")
-  const agent = trouverAgent()
+  const agent = vscode.extensions.getExtension(EXTENSION_AGENT)
   if (!agent) {
-    noter(journal, `ECHEC extension ${EXTENSIONS_AGENT.join(" ou ")} absente`)
+    noter(journal, `ECHEC extension ${EXTENSION_AGENT} absente`)
     return
   }
   if (!agent.isActive) await agent.activate()
