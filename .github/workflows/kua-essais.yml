@@ -17,7 +17,8 @@ jobs:
     timeout-minutes: 30
     env:
       # Extension : essais de Kua et essais de Kilo des fichiers modifies (server-manager.ts,
-      # avatar.ts), puis essais des noms du moteur (M1 : dossiers et executable « kua »).
+      # avatar.ts), puis essais des noms du moteur (M1 : dossiers et executable « kua ») et de
+      # l'identifiant de l'extension (M2 : kua.agent, cache bwrap de cli-resources.ts).
       ESSAIS: >-
         ./tests/unit/kua/demarrage.test.ts
         ./tests/unit/kua/coupures.test.ts
@@ -31,7 +32,9 @@ jobs:
         ./tests/unit/worktree-pool-home.test.ts
         ./tests/unit/open-config.test.ts
         ./tests/unit/marketplace-install-modal.test.ts
-      FICHIERS_ATTENDUS: "12"
+        ./tests/unit/kua/identifiant.test.ts
+        ./tests/unit/bwrap-helper.test.ts
+      FICHIERS_ATTENDUS: "14"
       # Nombre d'essais de chaque fichier de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
@@ -39,6 +42,7 @@ jobs:
         kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
         kua/avatar : aucun téléchargement >=3
         kua noms extension >=6
+        kua identifiant agent >=6
       # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
       # plugin/shared.ts, session/network.ts), puis essais des noms du moteur (M1).
       # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
