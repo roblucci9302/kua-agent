@@ -30,10 +30,10 @@ const REGLES: Record<NomFormat, Regle> = {
 
 function finaliser(fournisseur: NomFournisseur, corps: Objet, sortieMax: number): { corps: Objet; sortie: number } {
   const reglages = FOURNISSEURS[fournisseur]
+  if (reglages.format === "chat") return finaliserChat(corps, sortieMax, reglages.champSortie)
   if (reglages.format === "anthropic") return finaliserAnthropic(corps, sortieMax)
   if (reglages.format === "openai") return finaliserOpenai(corps, sortieMax)
-  if (reglages.format === "google") return finaliserGoogle(corps, sortieMax)
-  return finaliserChat(corps, sortieMax, reglages.champSortie)
+  return finaliserGoogle(corps, sortieMax)
 }
 
 async function lireTexte(requete: Request): Promise<string> {
