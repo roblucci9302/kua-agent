@@ -1,0 +1,118 @@
+{
+  "releve": "2026-12-23",
+  "unite": "dollars par million de jetons",
+  "sources": {
+    "catalogue": "https://models.dev/api.json",
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "openai": "https://developers.openai.com/api/docs/pricing",
+    "google": "https://aistudio.google.com/docs/pricing",
+    "deepseek": "https://api-docs.deepseek.com/quick_start/pricing",
+    "qwen": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+  },
+  "regle": "En cas de doute ou d'écart entre deux sources, le prix le plus haut. sortieMax : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher.",
+  "modeles": [
+    {
+      "fournisseur": "anthropic",
+      "id": "claude-sonnet-5-6",
+      "role": "fort",
+      "sortieMax": 25000,
+      "note": "Recoupé avec la page du fournisseur.",
+      "paliers": [
+        { "jusqua": null, "entree": 2, "cacheLecture": 0.1, "cacheEcriture": 2.5, "cacheEcritureLongue": 4, "sortie": 10 }
+      ]
+    },
+    {
+      "fournisseur": "anthropic",
+      "id": "claude-haiku-5-5",
+      "role": "economique",
+      "sortieMax": 64000,
+      "note": "Recoupé avec la page du fournisseur.",
+      "paliers": [
+        { "jusqua": 100000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.2, "sortie": 0.5 },
+        { "jusqua": null, "entree": 0.5, "cacheLecture": 0.05, "cacheEcriture": 0.625, "cacheEcritureLongue": 1, "sortie": 2.5 }
+      ]
+    },
+    {
+      "fournisseur": "openai",
+      "id": "gpt-6.2-sol",
+      "role": "fort",
+      "sortieMax": 16000,
+      "note": "Recoupé avec la page du fournisseur. Cache long (12 h) jamais demandé par la passerelle.",
+      "paliers": [
+        { "jusqua": 272000, "entree": 2, "cacheLecture": 0.1, "cacheEcriture": 2.5, "cacheEcritureLongue": 5, "sortie": 10 },
+        { "jusqua": null, "entree": 4, "cacheLecture": 0.2, "cacheEcriture": 5, "cacheEcritureLongue": 10, "sortie": 15 }
+      ]
+    },
+    {
+      "fournisseur": "openai",
+      "id": "gpt-6-luna",
+      "role": "economique",
+      "sortieMax": 32000,
+      "note": "Recoupé avec la page du fournisseur. Cache long (12 h) jamais demandé par la passerelle.",
+      "paliers": [
+        { "jusqua": 272000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.25, "sortie": 0.5 },
+        { "jusqua": null, "entree": 0.2, "cacheLecture": 0.02, "cacheEcriture": 0.25, "cacheEcritureLongue": 0.5, "sortie": 0.75 }
+      ]
+    },
+    {
+      "fournisseur": "google",
+      "id": "gemini-4-neon",
+      "role": "fort",
+      "sortieMax": 16000,
+      "note": "Recoupé avec la page du fournisseur : entrée 3 $. Comptée 3,75 $ : l'écriture du cache coûtera 1,25 fois l'entrée dès le 12/01/2027, et la réponse ne dit pas quels jetons y sont écrits.",
+      "paliers": [
+        { "jusqua": null, "entree": 3.75, "cacheLecture": 0.15, "cacheEcriture": 3.75, "cacheEcritureLongue": 3.75, "sortie": 15 }
+      ]
+    },
+    {
+      "fournisseur": "google",
+      "id": "gemini-3.5-flash-lite",
+      "role": "economique",
+      "sortieMax": 32000,
+      "note": "Recoupé avec la page du fournisseur. Cache implicite seulement : l'écriture est au prix de l'entrée.",
+      "paliers": [
+        { "jusqua": null, "entree": 0.3, "cacheLecture": 0.03, "cacheEcriture": 0.3, "cacheEcritureLongue": 0.3, "sortie": 2.5 }
+      ]
+    },
+    {
+      "fournisseur": "deepseek",
+      "id": "deepseek-v4-pro",
+      "role": "fort",
+      "sortieMax": 32000,
+      "note": "Tarif de pointe du fournisseur (jours ouvrés, 1 h à 4 h et 6 h à 10 h UTC), appliqué à toute heure. Le catalogue ne donne que le tarif creux, moitié moindre.",
+      "paliers": [
+        { "jusqua": null, "entree": 1.32, "cacheLecture": 0.044, "cacheEcriture": 1.32, "cacheEcritureLongue": 1.32, "sortie": 3.96 }
+      ]
+    },
+    {
+      "fournisseur": "deepseek",
+      "id": "deepseek-flash",
+      "role": "economique",
+      "sortieMax": 32000,
+      "note": "Tarif de pointe du fournisseur, appliqué à toute heure (voir deepseek-v4-pro).",
+      "paliers": [
+        { "jusqua": null, "entree": 0.3, "cacheLecture": 0.006, "cacheEcriture": 0.3, "cacheEcritureLongue": 0.3, "sortie": 1.2 }
+      ]
+    },
+    {
+      "fournisseur": "qwen",
+      "id": "qwen4-max",
+      "role": "fort",
+      "sortieMax": 32000,
+      "note": "Entrée et sortie de la page du fournisseur (région internationale), plus hautes que le catalogue. Cache non recoupé : la page renvoie à la console ; lecture à 20 % et écriture à 125 % de l'entrée, ses règles générales.",
+      "paliers": [
+        { "jusqua": null, "entree": 1.5, "cacheLecture": 0.3, "cacheEcriture": 1.875, "cacheEcritureLongue": 3, "sortie": 4.5 }
+      ]
+    },
+    {
+      "fournisseur": "qwen",
+      "id": "qwen3.8-flash",
+      "role": "economique",
+      "sortieMax": 32000,
+      "note": "Entrée et sortie de la page du fournisseur (région internationale). Cache non recoupé : lecture à 20 % ; écriture dans la proportion du catalogue (1,57 fois l'entrée).",
+      "paliers": [
+        { "jusqua": null, "entree": 0.15, "cacheLecture": 0.03, "cacheEcriture": 0.24, "cacheEcritureLongue": 0.3, "sortie": 0.47 }
+      ]
+    }
+  ]
+}

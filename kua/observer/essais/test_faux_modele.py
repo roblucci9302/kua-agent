@@ -3,6 +3,7 @@
 Lancement : python3 -I kua/observer/essais/test_faux_modele.py
 """
 
+import hashlib
 import http.client
 import json
 import os
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -439,6 +441,51 @@ class TestScenarioUnePanne(unittest.TestCase):
             entrees = [json.loads(l) for l in f]
         self.assertEqual([e.get("statut") for e in entrees], [200, 500, 200])
         self.assertEqual([e["reponse"] for e in entrees], ["texte", "panne", "texte"])
+
+
+class PourLaPasserelle(unittest.TestCase):
+    """Ce que la passerelle de Kua (M3) doit pouvoir vérifier."""
+
+    setUp = Serveur.setUp
+    tearDown = Serveur.tearDown
+
+    def poster_avec(self, corps, autorisation=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        entetes = {"Content-Type": "application/json"}
+        if autorisation:
+            entetes["Authorization"] = autorisation
+        c.request("POST", "/v1/chat/completions", body=json.dumps(corps).encode(), headers=entetes)
+        return c.getresponse()
+
+    def dernier(self):
+        with open(self.journal, encoding="utf-8") as f:
+            return json.loads(f.read().splitlines()[-1])
+
+    def test_l_autorisation_est_journalisee_par_son_empreinte(self):
+        self.poster_avec(requete(UTILISATEUR), "Bearer cle-de-demonstration").read()
+        attendu = hashlib.sha256(b"Bearer cle-de-demonstration").hexdigest()
+        self.assertEqual(self.dernier()["autorisation"], attendu)
+        with open(self.journal, encoding="utf-8") as f:
+            self.assertNotIn("cle-de-demonstration", f.read())
+
+    def test_sans_autorisation_rien(self):
+        self.poster_avec(requete(UTILISATEUR)).read()
+        self.assertIsNone(self.dernier()["autorisation"])
+
+    def test_usage_rendu_d_office_ou_sur_demande(self):
+        demande = dict(requete(UTILISATEUR, outils=False), stream_options={"include_usage": True})
+        lent = requete([{"role": "user", "content": "kua-scenario:lent"}])
+        self.assertTrue(any(m.get("usage") for m in lire_flux(self.poster_avec(requete(UTILISATEUR)))))
+        self.serveur.etat.usage_sur_demande = True
+        with unittest.mock.patch.object(faux_modele, "PAUSE_LENTE", 0.01):
+            for corps in (requete(UTILISATEUR), lent):
+                self.assertFalse(any(m.get("usage") for m in lire_flux(self.poster_avec(corps))))
+            for corps in (demande, dict(lent, stream_options={"include_usage": True})):
+                self.assertTrue(any(m.get("usage") for m in lire_flux(self.poster_avec(corps))))
+
+    def test_option_du_lancement(self):
+        self.assertTrue(faux_modele.creer_serveur(0, DOSSIER, self.journal, usage_sur_demande=True).etat.usage_sur_demande)
+        self.assertFalse(self.serveur.etat.usage_sur_demande)
 
 
 class Demarrage(unittest.TestCase):

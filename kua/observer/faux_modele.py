@@ -25,14 +25,17 @@ Scénario « une panne » (fiche N5b, MOT_SCENARIO_UNE_PANNE) : si le témoin de
 puis réessaie) et le faux modèle retire aussitôt le témoin : la panne ne sert qu'une fois. L'état tient donc
 dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (titre) et les suivantes reçoivent
 TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
-Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu) ; GET /etat rend
-les compteurs.
+Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
+l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
+Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
+demande par stream_options.include_usage, comme un vrai fournisseur ; sans l'option, toujours.
 
 Usage : faux_modele.py --dossier <dossier ouvert> --journal <fichier> --fichier-port <fichier> [--port N]
-                       [--temoin-panne <fichier>]
+                       [--temoin-panne <fichier>] [--usage-sur-demande]
 """
 
 import argparse
+import hashlib
 import json
 import os
 import socketserver
@@ -143,7 +146,7 @@ def _morceau(ident, choix, usage=None):
 USAGE = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
 
 
-def evenements_sse(decision, ident):
+def evenements_sse(decision, ident, usage=True):
     """Rend la réponse en flux : liste de (pause en secondes avant l'envoi, texte SSE)."""
     sortie = [(0, _morceau(ident, [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]))]
     if decision["type"] == "outil":
@@ -160,14 +163,24 @@ def evenements_sse(decision, ident):
             sortie.append((pause, _morceau(ident, [{"index": 0, "delta": {"content": morceau}, "finish_reason": None}])))
         fin = "stop"
     sortie.append((0, _morceau(ident, [{"index": 0, "delta": {}, "finish_reason": fin}])))
-    sortie.append((0, _morceau(ident, [], usage=USAGE)))
+    if usage:
+        sortie.append((0, _morceau(ident, [], usage=USAGE)))
     sortie.append((0, "data: [DONE]\n\n"))
     return sortie
 
 
-def flux_sse(decision, ident):
+def flux_sse(decision, ident, usage=True):
     """Rend le texte SSE complet d'une réponse, sans les pauses."""
-    return "".join(texte for _, texte in evenements_sse(decision, ident))
+    return "".join(texte for _, texte in evenements_sse(decision, ident, usage))
+
+
+def _empreinte(valeur):
+    return hashlib.sha256(valeur.encode()).hexdigest() if valeur else None
+
+
+def _usage_demande(corps):
+    options = corps.get("stream_options")
+    return isinstance(options, dict) and options.get("include_usage") is True
 
 
 def reponse_json(decision, ident):
@@ -184,7 +197,8 @@ def reponse_json(decision, ident):
 
 
 class Etat:
-    def __init__(self, dossier, journal, temoin_panne=None):
+    def __init__(self, dossier, journal, temoin_panne=None, usage_sur_demande=False):
+        self.usage_sur_demande = usage_sur_demande
         self.dossier = dossier
         self.journal = journal
         self.temoin_panne = temoin_panne
@@ -237,7 +251,8 @@ def _gestionnaire(etat):
             if not self.path.rstrip("/").endswith("/chat/completions"):
                 self._envoyer(404, json.dumps({"error": "inconnu"}))
                 return
-            entree = {"horodatage": time.time(), "chemin": self.path}
+            entree = {"horodatage": time.time(), "chemin": self.path,
+                      "autorisation": _empreinte(self.headers.get("Authorization"))}
             try:
                 corps = json.loads(brut)
                 if not isinstance(corps, dict):
@@ -266,6 +281,7 @@ def _gestionnaire(etat):
                 "corps": corps,
             })
             ident = "faux-" + str(etat.noter(entree))
+            usage = _usage_demande(corps) or not etat.usage_sur_demande
             if decision["type"] == "panne":
                 donnees = json.dumps({"error": {"message": "Panne simulée du faux modèle", "type": "server_error"}}).encode()
                 self.send_response(500)
@@ -290,13 +306,13 @@ def _gestionnaire(etat):
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
                 self.close_connection = True
-                for pause, texte in evenements_sse(decision, ident):
+                for pause, texte in evenements_sse(decision, ident, usage):
                     if pause:
                         time.sleep(pause)
                     self.wfile.write(texte.encode())
                     self.wfile.flush()
             elif corps.get("stream"):
-                donnees = flux_sse(decision, ident).encode()
+                donnees = flux_sse(decision, ident, usage).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
@@ -319,8 +335,8 @@ class _Serveur(ThreadingHTTPServer):
         self.server_port = port
 
 
-def creer_serveur(port, dossier, journal, temoin_panne=None):
-    etat = Etat(dossier, journal, temoin_panne)
+def creer_serveur(port, dossier, journal, temoin_panne=None, usage_sur_demande=False):
+    etat = Etat(dossier, journal, temoin_panne, usage_sur_demande)
     serveur = _Serveur(("127.0.0.1", port), _gestionnaire(etat))
     serveur.daemon_threads = True
     serveur.etat = etat
@@ -334,8 +350,9 @@ def main(argv=None):
     p.add_argument("--fichier-port", required=True)
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--temoin-panne", default=None)
+    p.add_argument("--usage-sur-demande", action="store_true")
     a = p.parse_args(argv)
-    serveur = creer_serveur(a.port, a.dossier, a.journal, a.temoin_panne)
+    serveur = creer_serveur(a.port, a.dossier, a.journal, a.temoin_panne, a.usage_sur_demande)
     with open(a.fichier_port, "w") as f:
         f.write(str(serveur.server_address[1]))
     print(f"faux modele sur 127.0.0.1:{serveur.server_address[1]}", flush=True)
