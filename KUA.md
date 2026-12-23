@@ -131,7 +131,8 @@ Ajouté :
   happy-dom) : un message ou une commande envoyé avant la liste des modèles part seul, une fois,
   quand elle arrive ; liste sans modèle utilisable : rien ne part, le brouillon reste.
 - `kua/essais-src.sh <dossier>` : joue les essais que Kilo garde sous `src/`, hors de sa suite ; huit étaient déjà rouges
-  chez lui sur notre base commune, et doivent garder exactement leur nombre d'échecs. Liste à relever de nouveau
+  chez lui sur notre base commune, et doivent garder exactement les mêmes échecs, nommés dans
+  `kua/essais-src-rouges.txt`. Liste à relever de nouveau
   à chaque mise à jour de Kilo.
 - `kua/compter-essais.sh <journal> <fichiers>` : lit sur l'entrée des lignes `<motif>=<nombre>`
   et échoue si le journal de `bun test` n'a pas exactement ce nombre de lignes par motif ou n'a
@@ -307,7 +308,10 @@ Modifié :
   (place de marché, fournisseurs, Agent Manager), renvois au catalogue de Kilo, commande `/help` ; restent les
   liens de compte et de crédits.
   Essais de Kilo adaptés : `code-action-provider`, `native-tab-title`, `attention-os`, `auto-approve`,
-  `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`. Restent : ce qui est envoyé au modèle,
+  `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`, `browser-broker`, `git-executable`,
+  `injected-prompt`, `kilo-provider-memory`, `notebook-bridge`, `worktree-diagnostics`, `agent-project-clone`,
+  `language-cache`, `prompt-send-contract` (envoi réuni, N1) et les décors `browser-network`, `diff-comment-form`,
+  `pr-comments-render`, `profile-status`. Restent : ce qui est envoyé au modèle,
   les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », et les textes venus du moteur (le refus excepté, ci-dessous).
 - Les logos (chantier 1.6). Logo « Relais, version Verre » (design-system § 4.17), dans des fichiers à nous :
   `packages/kilo-vscode/assets/icons/kua-light|dark.svg|png` et `kua-icone.png` (icône de l'extension, grille de 128).

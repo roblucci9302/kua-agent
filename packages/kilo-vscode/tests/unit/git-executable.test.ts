@@ -51,7 +51,7 @@ describe("createGitExecutable", () => {
     expect(await git()).toBe("git")
     expect(calls).toBe(1)
     expect(messages).toEqual([
-      "Unable to resolve the preferred Git executable, using PATH: Error: Kua Git activation timed out after 10ms",
+      "Unable to resolve the preferred Git executable, using PATH: Error: Kua Git activation timed out after 10ms", // kua_change: nom affiché
     ])
   }, 1_000)
 

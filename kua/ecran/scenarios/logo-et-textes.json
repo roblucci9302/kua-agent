@@ -33,6 +33,14 @@
       "mode": "agent-textes",
       "langue": "fr",
       "refus": true
+    },
+    {
+      "nom": "La même lecture en thème sombre",
+      "attendu": "Mêmes textes, et le logo est celui du thème sombre",
+      "mode": "agent-textes",
+      "theme": "Kua sombre",
+      "langue": "fr",
+      "refus": true
     }
   ]
 }

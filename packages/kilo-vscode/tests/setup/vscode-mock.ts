@@ -196,6 +196,11 @@ const mockVscode = {
     fire = noop
     dispose = noop
   },
+  // kua_change: lu par la barre d'état de l'autocomplétion (kua textes)
+  MarkdownString: class {
+    isTrusted = false
+    constructor(public value: string) {}
+  },
   TreeItem: class {
     constructor(public label: string) {}
   },

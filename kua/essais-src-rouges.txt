@@ -1,0 +1,103 @@
+# Essais sous packages/kilo-vscode/src/ deja rouges chez Kilo sur notre base commune (c0b44ac0b6, run 51448231660),
+# joues avec bun. Kilo ne les joue pas dans sa suite. Lu par kua/essais-src.sh ; a relever a chaque mise a jour de Kilo.
+# Raisons, relevees dans le journal :
+# - AgentManagerProvider.spec.ts : l'essai construit un objet sans son champ `contexts`, lu depuis par le code.
+# - AutocompleteServiceManager.spec.ts : ecrit pour vitest (`vi.mocked` absent de bun).
+# - MockWorkspace.spec.ts : importe un module absent du depot (mocking/MockTextDocument).
+# - VisibleCodeTracker.spec.ts : ses doubles ecrits pour vitest ne remplacent pas ceux de bun.
+# - ImportDefinitionsService.test.ts, RootPathContextService.test.ts : aucun analyseur de syntaxe charge (AST absent).
+# - commit-message/index.spec.ts : ecrit pour vitest (`vi.mocked`), et double de vscode sans ProgressLocation.
+# - test/extension.test.ts : essai du lanceur de VS Code (`suite`), pas de bun.
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > disposes orphaned terminals when a freshly mounted webview requests state
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > does not arm automatic naming for a custom branch
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > pushes worktree state before registering the session
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > registers the first worktree session with session provider
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > resolves new sandbox toggles to the selected worktree directory
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > resolves new sends to the selected worktree directory
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > retries branch naming when the user answers a clarification
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > routes requestSandboxDefault to the selected worktree directory
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > routes setSandboxDefault to the selected worktree directory
+src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > waits for state initialization before creating a worktree
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > codeSuggestion() > calls the provider and inserts the first completion into the editor
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > codeSuggestion() > does nothing when there is no active editor
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > ensureInlineCompletionProviderRegistration() > disposes an existing registration before applying the new registration decision
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > ensureInlineCompletionProviderRegistration() > does not register the provider when snoozed
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > ensureInlineCompletionProviderRegistration() > registers the provider when enableAutoTrigger is true and not snoozed
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > snooze state helpers > isSnoozed() returns false when snoozeUntil is in the past
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > snooze state helpers > isSnoozed() returns false when snoozeUntil is not set
+src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts > AutocompleteServiceManager (less mocked logic) > snooze state helpers > isSnoozed() returns true when snoozeUntil is in the future
+src/services/autocomplete/__tests__/MockWorkspace.spec.ts > (ne se charge pas)
+src/services/autocomplete/context/__tests__/VisibleCodeTracker.spec.ts > VisibleCodeTracker > .kilocodeignore integration > should filter files matching .kilocodeignore patterns
+src/services/autocomplete/context/__tests__/VisibleCodeTracker.spec.ts > VisibleCodeTracker > captureVisibleCode > should capture visible editors with file scheme
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > C++ Include Queries > should distinguish system vs local includes
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > C++ Include Queries > should find C++ include directives
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Java Import Queries > should find Java import declarations
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Java Import Queries > should find scoped identifiers in Java imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Java Import Queries > should handle wildcard Java imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Python Import Queries > should distinguish import names from module paths
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Python Import Queries > should find dotted_name nodes in from imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Python Import Queries > should find wildcard imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Python Import Queries > should handle aliased imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Python Import Queries > should handle relative imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Query Edge Cases > should handle empty files
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Query Edge Cases > should handle files with only comments
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Query Edge Cases > should handle multiline imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Query Edge Cases > should handle syntax errors in imports gracefully
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > Query Edge Cases > should handle very long import statements
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > TypeScript Import Queries > should find named imports in import specifiers
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > TypeScript Import Queries > should handle default imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > TypeScript Import Queries > should handle import aliases
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > TypeScript Import Queries > should handle mixed imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > TypeScript Import Queries > should handle namespace imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Direct Tree-sitter Query Tests > TypeScript Import Queries > should handle side-effect imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Edge Cases with Real Parsing > should handle files with no imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Edge Cases with Real Parsing > should handle nested imports in code blocks
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Edge Cases with Real Parsing > should handle syntax errors gracefully
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Python Imports - Real Tree-sitter Parsing > should NOT match imports in strings/comments (proves tree-sitter is used)
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Python Imports - Real Tree-sitter Parsing > should extract named imports from 'from module import' statements
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Python Imports - Real Tree-sitter Parsing > should handle real Python AST structure for imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > TypeScript Imports - Real Tree-sitter Parsing > should NOT match import-like strings (proves tree-sitter works)
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > TypeScript Imports - Real Tree-sitter Parsing > should extract named imports from ES6 import statements
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > TypeScript Imports - Real Tree-sitter Parsing > should handle real TypeScript AST for complex imports
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Verify Tree-sitter Dependency > should use real tree-sitter parser for Python
+src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > ImportDefinitionsService > Verify Tree-sitter Dependency > should use real tree-sitter parser for TypeScript
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > Go: function_declaration
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > PHP: function_definition
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > PHP: method_declaration
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > Python: class_definition with generic superclasses
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > Python: class_definition with generic superclasses (built in types)
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > Python: class_definition with multiple superclasses
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function with a param and a return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function with array params and array return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function with generic params and generic return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function with two arguments
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function with union type params and union return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function without params
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: arrow_function without return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: class_declaration with base class
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: class_declaration with base class and multiple interfaces
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: class_declaration with generic base class and generic interface
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: class_declaration with interface
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration with a param and a return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration with array param
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration with array params and array return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration with generic params and generic return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration with two arguments
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration with union type params and union return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration without params
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: function_declaration without return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with a param and a return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with array type arguments
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with array type arguments and array type return
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with two arguments
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with union type params and union return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with with generic params and generic return type
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration without arguments
+src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration without return type
+src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > auto-connects backend and generates message when client not yet ready
+src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > calls commitMessage.generate on the SDK client with repository root path
+src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > falls back to first repository when SourceControl arg has no match
+src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > sets the generated message on the repository inputBox
+src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > shows cancellable progress in SourceControl location
+src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > uses the matching repository when SourceControl arg is provided
+src/test/extension.test.ts > (ne se charge pas)

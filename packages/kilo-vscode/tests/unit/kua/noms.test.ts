@@ -14,6 +14,8 @@ import { poolHome } from "../../../src/agent-manager/pool/home"
 import { avatar } from "../../../src/agent-manager/project/avatar"
 import { globalFiles } from "../../../src/kilo-provider/config-file"
 import { ServerManager } from "../../../src/services/cli-backend/server-manager"
+import { AutocompleteStatusBar } from "../../../src/services/autocomplete/AutocompleteStatusBar"
+import { getAutocompleteModel } from "../../../src/shared/autocomplete-models"
 import { nomsKua } from "../../../src/kua/marque"
 import { providerIcon } from "../../../webview-ui/src/components/settings/provider-catalog"
 import { nativeTitle } from "../../../src/kilo-provider/native-tab-title"
@@ -631,6 +633,19 @@ describe("kua textes titres de session", () => {
 })
 
 describe("kua textes après relecture", () => {
+  it("l'infobulle de l'autocomplétion ne nomme pas Kilo, même par le nom du fournisseur", () => {
+    const { provider, label } = getAutocompleteModel(null, null)
+    expect(nommeAutreProduit(provider)).toBe(true)
+    const compteurs = { totalSessionCost: 0, completionCount: 0, sessionStartTime: 0 }
+    const barre = new AutocompleteStatusBar({ enabled: true, model: label, provider, ...compteurs })
+    barre.render()
+    const { tooltip } = barre.statusBar
+    const texte = typeof tooltip === "object" ? tooltip.value : tooltip
+    expect(texte).toContain(label)
+    expect(texte).toContain("Gateway")
+    expect(nommeAutreProduit(texte ?? "")).toBe(false)
+  })
+
   const defaut = "New session - 2026-12-23T10:11:12.345Z"
 
   it("le génitif danois et norvégien de VS Code est filtré", () => {
