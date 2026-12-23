@@ -743,7 +743,7 @@ describe("kua textes manifeste livré", () => {
     expect(erreurs).toContain("displayName : Kilo Code: AI Coding Agent")
     expect(erreurs).toContain("keywords : kilocode")
     expect(erreurs).toContain("repository.url : https://github.com/Kilo-Org/kilocode.git")
-    expect(erreurs).toMatch(/contributes\.commands\.title : .*Kilo/)
+    expect(erreurs).toContain("contributes.commands.category : Kilo Code")
     expect(erreurs).toMatch(/contributes\.configuration\.properties\..*description : .*Kilo/)
   })
 
