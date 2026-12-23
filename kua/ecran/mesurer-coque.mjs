@@ -1037,15 +1037,26 @@ async function mesurerAgentConversation(workbench, { port, etat, espace, modeAge
   const vu = enCours ? "visible" : `absente après ${DELAI_SIGNE_MS / 1000} s (vu : ${[...etatsVus].join(" | ")})`;
   resultats.push(ligne("ligne d'activité pendant la réponse", "visible", vu, enCours));
   if (enCours) {
-    const lu = await client.evaluer(EXPR_SIGNE);
-    resultats.push(...lignesSigne(lu, attendu, "pendant la réponse"), ligneArcTourne(lu));
-    // Mouvement réduit émulé sur la cible de la vue ; si elle refuse, sur la page du workbench.
-    const reduire = { features: [{ name: "prefers-reduced-motion", value: "reduce" }] };
-    const cibleEmulee = await client.envoyer("Emulation.setEmulatedMedia", reduire).then(() => client)
-      .catch(() => workbench.envoyer("Emulation.setEmulatedMedia", reduire).then(() => workbench).catch(() => null));
-    const reduit = cibleEmulee ? (await attendre(PAS_SONDAGE_MS), await client.evaluer(EXPR_SIGNE)) : null;
+    // Le réglage « réduire les animations » de la machine ne décide pas de la mesure (un Mac de GitHub peut le porter) :
+    // chaque état est imposé, sur la cible de la vue ; si elle refuse, sur la page du workbench.
+    const machine = await client.evaluer("matchMedia('(prefers-reduced-motion: reduce)').matches").catch(() => null);
+    console.log(`mouvement réduit demandé par la machine : ${machine === null ? "illisible" : machine ? "oui" : "non"}`);
+    let cibleEmulee = null;
+    const lireSigneAvec = async (valeur) => {
+      const media = { features: [{ name: "prefers-reduced-motion", value: valeur }] };
+      cibleEmulee = await client.envoyer("Emulation.setEmulatedMedia", media).then(() => client)
+        .catch(() => workbench.envoyer("Emulation.setEmulatedMedia", media).then(() => workbench).catch(() => null));
+      if (!cibleEmulee) return null;
+      await attendre(PAS_SONDAGE_MS);
+      return client.evaluer(EXPR_SIGNE);
+    };
+    const refusee = "émulation refusée par le débogueur";
+    const lu = await lireSigneAvec("no-preference");
+    if (lu) resultats.push(...lignesSigne(lu, attendu, "pendant la réponse"), ligneArcTourne(lu));
+    else resultats.push(ligne("signe : animations normales", "imposées", refusee, false));
+    const reduit = await lireSigneAvec("reduce");
     const fixe = !!reduit?.arc && reduit.arc.animation === "none";
-    const luReduit = !cibleEmulee ? "émulation refusée par le débogueur" : reduit?.arc ? `animation ${reduit.arc.animation}` : "arc absent (réponse finie trop tôt ?)";
+    const luReduit = !cibleEmulee ? refusee : reduit?.arc ? `animation ${reduit.arc.animation}` : "arc absent (réponse finie trop tôt ?)";
     resultats.push(ligne("signe : arc en mouvement réduit", "fixe (aucune animation)", luReduit, fixe));
     await cibleEmulee?.envoyer("Emulation.setEmulatedMedia", { features: [] }).catch(() => {});
   }
