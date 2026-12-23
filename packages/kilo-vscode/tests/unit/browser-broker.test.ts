@@ -153,7 +153,7 @@ describe("BrowserBroker", () => {
     })
     const message =
       mode === "pending"
-        ? "Browser navigation stopped while waiting for approval in VS Code. Dismiss the approval prompt and retry."
+        ? "Browser navigation stopped while waiting for approval in Kua. Dismiss the approval prompt and retry."
         : "The website did not respond in time. Check the URL and network connection, then try again."
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ error: message })
@@ -660,7 +660,7 @@ describe("BrowserBroker", () => {
       missing,
       cause,
       message: expect.stringContaining(
-        `${system ? "disable" : "enable"} Use System Chrome in Kilo Settings > Experimental for the Integrated Browser`,
+        `${system ? "disable" : "enable"} Use System Chrome in Kua Settings > Experimental for the Integrated Browser`,
       ),
     })
     await expect(open()).rejects.toThrow(system ? "Install Chrome" : "enable Use System Chrome")

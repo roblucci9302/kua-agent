@@ -96,19 +96,19 @@ try {
   // Nobody signed in: the plain signed-out copy with the login button.
   await push({ type: "profileData", data: null })
   assert.equal(text().includes("Not logged in"), true, "a missing profile reads as signed out")
-  assert(button("Login with Kilo Code"), "signed out offers the login")
+  assert(button("Accounts unavailable"), "signed out offers the login")
 
   // Kilo rejected the stored login: say so, and still offer the login.
   await push({ type: "profileStatus", status: "expired" })
-  assert.equal(text().includes("Your Kilo login has expired or was revoked."), true, "a rejected login is explained")
+  assert.equal(text().includes("Kua has no account sign-in"), true, "a rejected login is explained")
   assert.equal(text().includes("Not logged in"), false, "a rejected login replaces the signed-out copy")
-  assert(button("Login with Kilo Code"), "a rejected login offers the login")
+  assert(button("Accounts unavailable"), "a rejected login offers the login")
 
   // A read that could not complete without a known account: offer a retry, not a login.
   await push({ type: "profileData", data: null })
   await push({ type: "profileStatus", status: "unavailable" })
-  assert.equal(text().includes("Couldn't load your Kilo profile."), true, "an outage is not reported as signed out")
-  assert.equal(button("Login with Kilo Code"), undefined, "an outage does not ask the user to sign in")
+  assert.equal(text().includes("Kua has no account profile to load."), true, "an outage is not reported as signed out")
+  assert.equal(button("Accounts unavailable"), undefined, "an outage does not ask the user to sign in")
   const retry = button("Retry")
   assert(retry, "an outage offers a retry")
   retry.click()

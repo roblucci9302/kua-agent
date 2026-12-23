@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import * as fs from "fs"
 import * as os from "os"
 import * as path from "path"
+import ts from "typescript"
 import type * as vscode from "vscode"
 import { plansDir } from "../../../src/documents/document-reader"
 import { poolHome } from "../../../src/agent-manager/pool/home"
@@ -27,6 +28,10 @@ import dictionnaireFr from "../../../webview-ui/src/context/language-dictionarie
 import { resolveTemplate } from "../../../webview-ui/src/context/language-utils"
 import { modeleKua } from "../../../webview-ui/src/kua/textes"
 import { titreSaisi, titreSession } from "../../../webview-ui/src/kua/titre"
+import { chercherParTitre } from "../../../webview-ui/src/kua/recherche"
+import { filterSessions } from "../../../webview-ui/src/hooks/file-mention-utils"
+import { dict as appDa } from "../../../webview-ui/src/i18n/da"
+import { dict as appNo } from "../../../webview-ui/src/i18n/no"
 import { firstOrderedTitle } from "../../../webview-ui/agent-manager/tab-order"
 import { dict as appFr } from "../../../webview-ui/src/i18n/fr"
 import { dict as uiEn } from "@kilocode/kilo-ui/i18n/en"
@@ -272,13 +277,14 @@ describe("kua textes", () => {
     expect(fautes(Object.fromEntries(affiches.map((f) => [f.cle, String(f.valeur)])))).toEqual([])
   })
 
-  it("sources : les textes écrits en dur corrigés ne nomment plus Kilo ni VS Code", () => {
-    const paquet = path.resolve(import.meta.dir, "../../..")
-    const restes = Object.entries(PHRASES_RETIREES).flatMap(([fichier, phrases]) => {
-      const source = fs.readFileSync(path.join(paquet, fichier), "utf8")
-      return phrases.filter((phrase) => source.includes(phrase)).map((phrase) => `${fichier} : ${phrase}`)
-    })
-    expect(restes).toEqual([])
+  it("sources : aucune chaîne écrite en dur ne nomme Kilo ni VS Code, sauf les exceptions écrites", () => {
+    const trouvees = marquesDansLesSources()
+    expect(trouvees.fichiers).toBeGreaterThan(500)
+    const permises = Object.entries(MARQUES_ECRITES).flatMap(([fichier, { textes }]) =>
+      textes.map((texte) => `${fichier} :: ${texte}`),
+    )
+    // Dans les deux sens : un oubli ou une reprise de Kilo rougit, une exception devenue inutile aussi.
+    expect([...new Set(trouvees.textes)].sort()).toEqual(permises.sort())
   })
 
   it("panneau et extension : tout lien vers Kilo est masqué, sauf les exceptions écrites", () => {
@@ -489,45 +495,99 @@ function feuilles(noeud: unknown, chemin: string[] = []): Array<{ cle: string; v
   return [{ cle: chemin.join("."), valeur: noeud, affiche }]
 }
 
-// Les phrases écrites en dur dans les fichiers de Kilo, telles qu'elles y étaient.
-const PHRASES_RETIREES: Record<string, readonly string[]> = {
-  "src/constants.ts": ['"Kilo Code"'],
-  "src/services/code-actions/code-action-provider.ts": ['with Kilo Code"', '"Add to Kilo Code"'],
-  "src/SettingsEditorProvider.ts": ['"Kilo Settings"', '"Kilo Profile"'],
-  "src/MarketplacePanelProvider.ts": ['"Kilo Marketplace"'],
-  "src/KiloProvider.ts": ["Reset all Kilo Code", "Kilo Code settings have been reset", 'title: "Kilo Code"', '"Kilo Config Warnings"'],
-  "src/extension.ts": ["Kilo will prevent system sleep", "Kilo sessions are in progress", "Kilo agents work", "local VS Code window"],
-  "src/commands/toggle-auto-approve.ts": ["Kilo Code could not save"],
-  "src/services/commit-message/index.ts": ['showErrorMessage("Failed to connect to Kilo backend'],
-  "src/services/attention/os.ts": ['"Kilo Code"', 'with title "Kilo Code"', "--app-name=Kilo Code"],
-  "src/services/RemoteStatusService.ts": ["Kilo Remote"],
-  "src/services/marketplace/notify.ts": ["Kilo found"],
-  "src/services/autocomplete/AutocompleteStatusBar.ts": ['= "Kilo Gateway"'],
-  "src/speech-to-text/capture.ts": ["reinstall Kilo Code"],
-  "src/speech-to-text/catalog.ts": ["to the Kilo backend", '|| "Kilo Gateway"'],
-  "src/speech-to-text/transcribe.ts": ["to the Kilo backend"],
-  "src/image-generation/models.ts": ["to the Kilo backend"],
-  "src/kilo-provider/memory.ts": ["after you use Kilo."],
-  "src/shared/session-route-error.ts": ["Kilo could not tell"],
-  "src/agent-manager/browser-message.ts": ["Kilo Settings"],
-  "src/browser-tab/BrowserTabProvider.ts": ["Kilo Settings"],
-  "src/agent-manager/vscode-host.ts": ["reload VS Code"],
-  "src/agent-manager/project/onboarding.ts": ["Trust this VS Code window"],
-  "src/agent-manager/AgentManagerProvider.ts": ['"Kilo Agent Manager"'],
-  "src/DiffVirtualProvider.ts": ['"Kilo Diff Virtual"'],
-  "src/diff/DiffViewerProvider.ts": ['"Kilo Diff Panel"'],
-  "src/diff/sources/catalog.ts": ['"Kilo Diff: '],
-  "src/diff/sources/staged.ts": ['"Kilo Diff: '],
-  "src/diff/sources/unstaged.ts": ['"Kilo Diff: '],
-  "src/diff/sources/worktree.ts": ['"Kilo Diff: '],
-  "webview-ui/src/components/chat/PromptInput.tsx": ["while Kilo agents work"],
-  "webview-ui/src/components/chat/VscodeUserMessage.tsx": ['"Sent by Kilo from another session"'],
-  "webview-ui/src/components/chat/ErrorDisplay.tsx": ['?? "Kilo Gateway"'],
-  "webview-ui/src/components/chat/WelcomeEmptyState.tsx": ['alt="Kilo Code"'],
-  "webview-ui/src/components/chat/FeedbackDialog.tsx": ['alt="Kilo Code"'],
-  "webview-ui/src/components/migration/MigrationWizard.tsx": ['alt="Kilo Code"'],
-  "webview-ui/src/components/settings/ProvidersTab.tsx": ["  Kilo Gateway\n"],
-  "webview-ui/agent-manager/splash/examples.ts": ["· Kilo Auto"],
+// Les chaînes des sources, lues par l'analyseur de TypeScript : littéraux, morceaux de gabarits et textes JSX. Les
+// commentaires, les imports et les arguments des journaux n'en sont pas ; les dictionnaires (i18n) sont filtrés à
+// la lecture et ont leurs propres essais.
+const JOURNAL = /^(console\.\w+|(this\.|deps\.|opts\.|ctx\.|host\.)?(log|logger|trace|warn|debug)(\.\w+)?|.*\.(appendLine|log))$/
+const AUTRE_MARQUE = /(?<![A-Za-z0-9_./\\$-])(Kilo ?[Cc]ode(?![A-Za-z0-9_.-])|VSCodium)/
+
+function marquesDansLesSources(): { fichiers: number; textes: string[] } {
+  const paquets = path.resolve(import.meta.dir, "../../../..")
+  const noms = ["kilo-vscode/src", "kilo-vscode/webview-ui", "kilo-ui/src"].flatMap((dossier) =>
+    fs
+      .readdirSync(path.join(paquets, dossier), { recursive: true, encoding: "utf8" })
+      .map((nom) => `${dossier}/${nom.split(path.sep).join("/")}`)
+      .filter((nom) => /\.tsx?$/.test(nom))
+      .filter((nom) => !/i18n|stories|node_modules|dist\/|\.test\.|\.spec\.|__tests__|src\/test\//.test(nom)),
+  )
+  const textes = noms.flatMap((nom) => {
+    const code = fs.readFileSync(path.join(paquets, nom), "utf8")
+    const source = ts.createSourceFile(nom, code, ts.ScriptTarget.Latest, true)
+    const trouves: string[] = []
+    const lire = (noeud: ts.Node) => {
+      if (ts.isImportDeclaration(noeud) || ts.isExportDeclaration(noeud)) return
+      if (ts.isCallExpression(noeud) && JOURNAL.test(noeud.expression.getText(source))) return
+      const texte = ts.isStringLiteralLike(noeud) || ts.isJsxText(noeud)
+        ? noeud.text
+        : ts.isTemplateExpression(noeud)
+          ? [noeud.head.text, ...noeud.templateSpans.map((morceau) => morceau.literal.text)].join("{{x}}")
+          : undefined
+      if (texte !== undefined && (nomsKua(texte) !== texte || AUTRE_MARQUE.test(texte))) {
+        trouves.push(`${nom} :: ${texte.trim().replace(/\s+/g, " ").slice(0, 60)}`)
+      }
+      ts.forEachChild(noeud, lire)
+    }
+    lire(source)
+    return trouves
+  })
+  return { fichiers: noms.length, textes }
+}
+
+const MARQUES_ECRITES: Record<string, { raison: string; textes: string[] }> = {
+  "kilo-ui/src/components/message-part.tsx": {
+    raison: "nom du thème de coloration, jamais affiché",
+    textes: [
+      "Kilo",
+    ],
+  },
+  "kilo-vscode/src/kua/marque.ts": {
+    raison: "motifs du filtre lui-même",
+    textes: [
+      "(?:Kilo Code|Kilo|OpenCode|(?:Microsoft )?Visual Studio Code",
+      "Kilo(?:['’]s)?[ -](?=(?:Gateway|Pass|Cloud|Remote|Go|Swarm|A",
+    ],
+  },
+  "kilo-vscode/src/review-utils.ts": {
+    raison: "préfixe d'un message de journal",
+    textes: [
+      "Kilo",
+    ],
+  },
+  "kilo-vscode/src/agent-manager/setup-script-template.ts": {
+    raison: "filtré à la lecture (nomsKua, SetupScriptService.ts)",
+    textes: [
+      "# Kilo Code Worktree Setup Script # This script runs before ",
+      "#!/bin/sh # Kilo Code Worktree Setup Script # This script ru",
+    ],
+  },
+  "kilo-vscode/src/agent-manager/continue-cloud.ts": {
+    raison: "nuage de Kilo, qui demande un compte que Kua n'a pas (KUA.md)",
+    textes: [
+      "Kilo Cloud created part of the workspace. Retry to finish.",
+      "Kilo Cloud is still completing the workspace. Retry shortly.",
+      "Kilo Cloud is temporarily unavailable. Retry.",
+      "Kilo Cloud needs balance for this worktree. Add balance, the",
+      "Kilo Cloud rejected the request.",
+      "Kilo Cloud returned an invalid response. Retry with the same",
+      "Kilo credentials are unavailable. Retry.",
+      "Sign in to Kilo with session sync enabled, then retry.",
+      "Sign in to Kilo, then retry.",
+    ],
+  },
+  "kilo-vscode/webview-ui/src/components/profile/ProviderUsageCards.tsx": {
+    raison: "compte et abonnement de Kilo (KUA.md)",
+    textes: [
+      "Kilo",
+      "Kilo Gateway",
+      "Kilo Pass",
+    ],
+  },
+  "kilo-vscode/src/shared/provider-model.ts": {
+    raison: "fournisseur « Kilo Gateway » (KUA.md)",
+    textes: [
+      "Kilo Gateway",
+    ],
+  },
 }
 
 // Tant que le modèle n'a pas donné de titre, le moteur écrit « New session - <date ISO> » (session.ts,
@@ -577,5 +637,47 @@ describe("kua textes titres de session", () => {
     expect(translate("fr", "kua.session.nouvelle")).toBe("Nouvelle session")
     expect(translate("de", "kua.session.nouvelle")).toBe("New session")
     expect(appFr["sidebar.session.newSession"]).toBe("Nouvelle session")
+  })
+})
+
+describe("kua textes après relecture", () => {
+  const defaut = "New session - 2026-12-23T10:11:12.345Z"
+
+  it("le génitif danois et norvégien de VS Code est filtré", () => {
+    expect(nomsKua("VS Codes visningssprog")).toBe("Kuas visningssprog")
+    expect(nomsKua("VS Codeserver")).toBe("VS Codeserver")
+    for (const dictionnaire of [appDa, appNo]) {
+      const texte = nomsKua(dictionnaire["settings.language.description"])
+      expect(texte).toContain("Kuas ")
+      expect(texte).not.toContain("VS Code")
+    }
+  })
+
+  it("l'adresse du serveur de transcription est annoncée au-dessus, là où est le champ", () => {
+    const cle = "settings.models.speechToText.disabledDescription"
+    expect(modeleKua("fr", cle, {}, {})).toContain("ci-dessus")
+    expect(modeleKua("en", cle, {}, {})).toContain("above")
+  })
+
+  it("la recherche porte sur le titre affiché", () => {
+    const sessions = [
+      { id: "a", title: defaut, updated: 2 },
+      { id: "b", title: "Corriger le bouton", updated: 1 },
+    ]
+    const affiche = (session: { title: string }) => titreSession(session.title, "Nouvelle session")
+    expect(chercherParTitre(sessions, "Nouvelle", affiche)).toEqual([sessions[0]])
+    expect(chercherParTitre(sessions, "2026", affiche)).toEqual([])
+    expect(chercherParTitre(sessions, "", affiche)).toEqual(sessions)
+    expect(filterSessions(sessions, "Nouvelle", "Nouvelle session")).toEqual([sessions[0]])
+    expect(filterSessions(sessions, "bouton", "Nouvelle session")).toEqual([sessions[1]])
+  })
+
+  it("les robots GitHub de Kilo ne prennent pas le logo de Kua", () => {
+    const source = fs.readFileSync(
+      path.resolve(import.meta.dir, "../../../webview-ui/agent-manager/pr/PRAvatar.tsx"),
+      "utf8",
+    )
+    expect(source).not.toContain("kilo-light")
+    expect(source).toContain("fallback={props.author}")
   })
 })

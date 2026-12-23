@@ -792,7 +792,7 @@ describe("BrowserNetwork Chromium", () => {
       expect(target.requests).toHaveLength(0)
       const error = await navigation
       expect(error).toBe(
-        "Browser navigation stopped while waiting for approval in VS Code. Dismiss the approval prompt and retry.",
+        "Browser navigation stopped while waiting for approval in Kua. Dismiss the approval prompt and retry.",
       )
       expect(broker.get(route.sessionId, route.projectId)).toMatchObject({ status: "error", error })
       expect(networks.at(-1)?.active).toBe(false)

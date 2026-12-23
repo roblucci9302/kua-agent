@@ -179,7 +179,7 @@ describe("native clone adapter", () => {
     const { host, vscode, state, calls, extension, git, parent } = await setup()
     for (const version of ["1.105.1", "1.109.1", "unknown"]) {
       vscode.version = version
-      await expect(host.cloneRepository("alias:repo", parent)).rejects.toThrow("Update VS Code")
+      await expect(host.cloneRepository("alias:repo", parent)).rejects.toThrow("Update Kua")
     }
     vscode.version = "1.111.0"
     state.enabled = false

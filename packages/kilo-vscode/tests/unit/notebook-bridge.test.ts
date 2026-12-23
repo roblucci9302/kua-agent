@@ -165,7 +165,7 @@ describe("NotebookBridge", () => {
         directory: "/outside",
         error: {
           code: "invalid_path",
-          message: "Notebook request directory is not an active VS Code workspace",
+          message: "Notebook request directory is not an active Kua workspace",
         },
       },
     ])
