@@ -42,8 +42,7 @@ jobs:
       # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
       # plugin/shared.ts, session/network.ts), puis essais des noms du moteur (M1).
       # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
-      # le decor de script/httpapi-exercise.ts ; test/kilocode/bin-startup.test.ts, le lanceur npm
-      # que Kua n'utilise pas.
+      # le decor de script/httpapi-exercise.ts.
       ESSAIS_MOTEUR: >-
         ./test/kua/sans-npm.test.ts
         ./test/kua/sonde-reseau.test.ts
@@ -61,13 +60,14 @@ jobs:
         ./test/cli/help/help-snapshots.test.ts
         ./test/kilocode/help.test.ts
         ./test/kilocode/startup-speed.test.ts
+        ./test/kilocode/bin-startup.test.ts
         ./test/kilocode/bin-tree-sitter-env.test.ts
         ./test/kilocode/codex-auth-refresh.test.ts
         ./test/kilocode/tool-shell-prompt.test.ts
         ./test/kilocode/cli/install-artifact.test.ts
         ./test/kilocode/permission/config-paths.test.ts
         ./test/kilocode/sandbox/state.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "22"
+      FICHIERS_MOTEUR_ATTENDUS: "23"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8

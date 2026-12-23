@@ -382,7 +382,7 @@ Marqués `kua_change` :
   `webview-ui/src/components/marketplace/InstallModal.tsx` affiche `~/.config/kua`.
 - Essais de Kilo adaptés au nom (`kua_change` sur chaque ligne) : `opencode/test/storage/db.test.ts`,
   `test/preload.ts`, `test/kilocode/help.test.ts`, `startup-speed.test.ts`,
-  `bin-tree-sitter-env.test.ts`, `codex-auth-refresh.test.ts`, `test/fixture/log-init-worker.ts`,
+  `bin-startup.test.ts`, `bin-tree-sitter-env.test.ts`, `codex-auth-refresh.test.ts`, `test/fixture/log-init-worker.ts`,
   `test/server/httpapi-exercise/environment.ts`, `test/kilocode/sandbox/state.test.ts`,
   `permission/config-paths.test.ts`, `tool-shell-prompt.test.ts`, `cli/install-artifact.test.ts`,
   `test/cli/mcp-add.test.ts`, `test/cli/help/help-snapshots.test.ts` (et ses instantanés, fichier
