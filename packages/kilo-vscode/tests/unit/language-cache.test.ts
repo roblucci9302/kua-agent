@@ -11,6 +11,7 @@ import {
   resolveTemplate,
   type Locale,
 } from "../../webview-ui/src/context/language-utils"
+import { modeleKua } from "../../webview-ui/src/kua/textes" // kua_change: le `t` du panneau le lit
 
 const file = path.resolve(import.meta.dir, "../../webview-ui/src/context/language.tsx")
 const project = new Project({ useInMemoryFileSystem: true })
@@ -84,7 +85,7 @@ const setup = new Function(
   ...Object.keys(layers),
   "deps",
   `const { createSignal, createMemo, createEffect, onCleanup, useVSCode, document, navigator, importer, console,
-    _normalizeLocale, _resolveTemplate, RTL_LOCALES, localeToBcp47, pluralKey, pluralCategory } = deps;
+    _normalizeLocale, _resolveTemplate, RTL_LOCALES, localeToBcp47, pluralKey, pluralCategory, modeleKua } = deps; // kua_change
     ${code}; return { cache, load, provider }`,
 )
 
@@ -111,6 +112,7 @@ function scene() {
     localeToBcp47,
     pluralKey,
     pluralCategory,
+    modeleKua, // kua_change
   }) as {
     cache: Partial<Record<Locale, Record<string, string>>>
     load: (locale: Locale) => Promise<Record<string, string> | undefined>

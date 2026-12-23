@@ -1,3 +1,5 @@
+import { nomsKua } from "../../kua/marque" // kua_change: noms affichés
+import { texteHoteKua } from "../../kua/textes-hote" // kua_change: phrases réécrites par Kua
 import { dict as ar } from "./ar"
 import { dict as br } from "./br"
 import { dict as bs } from "./bs"
@@ -81,7 +83,10 @@ export function translate(
   vars?: Record<string, string | number>,
 ): string {
   const translations: Record<string, string> = { ...en, ...(bundles[resolveLocale(locale)] ?? {}) }
-  let text = translations[key] ?? key
+  // kua_change: start - phrase de Kua d'abord, noms filtrés avant l'insertion des paramètres
+  const brut = texteHoteKua(resolveLocale(locale), key) ?? translations[key]
+  let text = brut === undefined ? key : nomsKua(brut)
+  // kua_change: end
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll(`{{${k}}}`, String(v))

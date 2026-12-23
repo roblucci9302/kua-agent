@@ -183,7 +183,8 @@ Ajouté :
   `--kua-surface` en `--kua-encre` avec `--kua-ombre-filet`. `index.css` importe les sept.
 - `packages/kilo-vscode/webview-ui/src/kua/` : le code de Kua dans la vue de l'agent. `textes.ts`,
   le dictionnaire de Kua, lu avant celui de Kilo par `t` (`context/language.tsx`) : français pour
-  « fr », anglais pour toute autre langue ; aujourd'hui l'invite du composeur (« Demande à Kua, @
+  « fr », anglais pour toute autre langue (sauf les phrases réécrites du chantier 1.6, limitées au
+  français et à l'anglais) ; aujourd'hui l'invite du composeur (« Demande à Kua, @
   pour un fichier, / pour une commande », « Ask Kua, @ for a file, / for a command »), sans touche
   de raccourci, pour `prompt.placeholder.default` et `.hint`. `modes.ts`, les noms des modes chez
   Kua (`code` → « Agent ») ; un mode absent garde le nom de Kilo. `composeur.ts`, les boutons de
@@ -253,8 +254,20 @@ Modifié :
 - `packages/kilo-ui/src/styles/index.css` : en dernier, l'import de `./kua/index.css`
   (`kua_change`), après le pont `vscode-bridge.css`.
 
+- Les textes affichés (chantier 1.6) : un filtre, `packages/kilo-vscode/src/kua/marque.ts` (`nomsKua`),
+  remplace « Kilo Code », « Kilo », « OpenCode » et « VS Code » par « Kua » au moment de lire un texte,
+  avant l'insertion des paramètres ; un service de Kilo perd sa marque (« Kilo Gateway » → « Gateway »).
+  Les noms techniques (`kilo.jsonc`, `.kilo`, `KILO_CONFIG`, commandes, adresses, identifiants) restent.
+  Aucun dictionnaire de Kilo n'est réécrit. Les phrases que le filtre rendrait fausses sont réécrites en
+  français et en anglais dans `webview-ui/src/kua/textes.ts` (panneau) et `src/kua/textes-hote.ts`
+  (extension) ; les autres langues gardent leur texte, filtré. Fichiers de Kilo, trois points de
+  lecture (`kua_change`) : `webview-ui/src/context/language.tsx`, `src/services/i18n/index.ts`,
+  `src/services/cli-backend/i18n/index.ts`. Essais : `kua textes` dans
+  `tests/unit/kua/noms.test.ts` ; essais de Kilo adaptés : `tests/unit/attention.test.ts`,
+  `tests/unit/language-cache.test.ts`. Restent hors du filtre : les textes écrits en dur dans le code,
+  `package.json` et les textes venus du moteur.
 - Le composeur (N3) : `packages/kilo-vscode/webview-ui/src/context/language.tsx`, l'import de
-  `../kua/textes` et `texteKua` lu en premier dans `t` (`kua_change`).
+  `../kua/textes`, lu en premier par `t` (`modeleKua`, `kua_change`).
   `webview-ui/src/components/shared/ModeSwitcher.tsx` : `formatAgentLabel` et le repli « Code » du
   bouton passent par `libelleMode` ; chevron de Kua (trait de 1,4, vers le bas) au lieu du
   triangle (`kua_change`). `webview-ui/src/components/chat/PromptInput.tsx` : `showIndexing`,

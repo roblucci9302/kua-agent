@@ -1,3 +1,4 @@
+import { nomsKua } from "../../../kua/marque" // kua_change: noms affichés
 import { dict as ar } from "./ar"
 import { dict as br } from "./br"
 import { dict as bs } from "./bs"
@@ -71,7 +72,8 @@ function loadTranslations(): Record<string, string> {
 const translations: Record<string, string> = loadTranslations()
 
 export function t(key: keyof typeof enDict, vars?: Record<string, string | number>): string {
-  let text = translations[key] ?? key
+  // kua_change: noms filtrés avant l'insertion des paramètres
+  let text = translations[key] === undefined ? key : nomsKua(translations[key])
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll(`{{${k}}}`, String(v))

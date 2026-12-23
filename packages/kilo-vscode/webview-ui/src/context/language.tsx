@@ -14,7 +14,7 @@ import { dict as appEn } from "../i18n/en"
 import { dict as amEn } from "../../agent-manager/i18n/en"
 import { dict as kiloEn } from "@kilocode/kilo-i18n/en"
 import { useVSCode } from "./vscode"
-import { texteKua } from "../kua/textes" // kua_change: dictionnaire de Kua, lu avant celui de Kilo
+import { modeleKua } from "../kua/textes" // kua_change: dictionnaire de Kua puis filtre des noms
 import { normalizeLocale as _normalizeLocale, resolveTemplate as _resolveTemplate } from "./language-utils"
 
 export type { Locale } from "./language-utils"
@@ -135,8 +135,10 @@ export const LanguageProvider: ParentComponent<LanguageProviderProps> = (props) 
   })
 
   const t = (key: UiI18nKey, params?: UiI18nParams) => {
-    const text = texteKua(locale(), key) ?? dict()[key] ?? english[key] ?? String(key) // kua_change: textes de Kua d'abord
-    return resolveTemplate(text, params)
+    // kua_change: start - textes de Kua d'abord, noms filtrés sur le modèle, avant l'insertion des paramètres
+    const text = modeleKua(locale(), key, dict(), english)
+    return text === undefined ? String(key) : resolveTemplate(text, params)
+    // kua_change: end
   }
   const plural = (key: UiI18nPluralKey, count: number, params?: UiI18nParams) =>
     t(pluralKey(key, pluralCategory(localeToBcp47(locale()), count)), { ...params, count })

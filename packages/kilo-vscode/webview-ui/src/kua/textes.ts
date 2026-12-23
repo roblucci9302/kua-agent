@@ -2,6 +2,8 @@
 // Dictionnaire de Kua : les textes qui remplacent ceux de Kilo, lus avant eux par `t` (context/language.tsx).
 // Kua parle français et anglais : le français pour la langue « fr », l'anglais pour toutes les autres.
 
+import { nomsKua } from "../../../src/kua/marque"
+
 type Langue = "fr" | "en"
 
 // Invite du composeur (maquettes Page-Agent-Etats et Page-Composeur-Menus) : aucune touche de raccourci. Kilo
@@ -61,10 +63,115 @@ const TEXTES: Record<Langue, Record<string, string>> = {
   en: { "prompt.placeholder.default": INVITE.en, "prompt.placeholder.hint": INVITE.en, ...ACCORD.en, ...ERREUR.en },
 }
 
+// Phrases de Kilo que le filtre des noms (src/kua/marque.ts) rendrait fausses : services que Kua n'a pas
+// (compte, passerelle, abonnement, nuage, modèles hébergés) ou phrases qui nomment à la fois Kilo et l'éditeur.
+// Contrairement aux textes ci-dessus, elles ne valent qu'en français et en anglais : les autres langues gardent
+// leur texte, filtré.
+const REECRITS: Record<Langue, Record<string, string>> = {
+  fr: {
+    "speechToText.error.loginRequired":
+      "La saisie vocale a besoin d'un serveur de transcription : indique son adresse dans les réglages.",
+    "deviceAuth.title": "La connexion à un compte n'est pas disponible dans Kua",
+    "profile.action.login": "Comptes indisponibles",
+    "profile.expired":
+      "Kua n'a pas de connexion à un compte : ajoute la clé de ton fournisseur de modèles dans les réglages.",
+    "profile.unavailable": "Kua n'a pas de profil de compte à charger.",
+    "profile.pass.subscribe": "Les abonnements ne sont pas disponibles dans Kua.",
+    "profile.pass.meter": "Consommation mensuelle",
+    "settings.indexing.kiloModel.title": "Préréglage de modèle hébergé",
+    "settings.indexing.kiloModel.description":
+      "Les modèles d'embedding hébergés ne sont pas disponibles dans Kua. Choisis un autre fournisseur.",
+    "settings.indexing.kiloSignIn.title": "Embeddings hébergés indisponibles",
+    "settings.indexing.kiloSignIn.description":
+      "Les modèles d'embedding hébergés ne sont pas disponibles dans Kua. Choisis un autre fournisseur.",
+    "dialog.model.unavailable": "Modèles indisponibles",
+    "dialog.usageExceeded.freeTier.description":
+      "Tu as atteint la limite gratuite de ce modèle. Choisis un autre modèle ou ajoute la clé de ton fournisseur dans les réglages.",
+    "settings.models.speechToText.disabledDescription":
+      "Pour choisir un modèle de transcription, indique ci-dessous l'adresse d'un serveur de transcription.",
+    "settings.models.speechToTextModel.description":
+      "Aucun serveur de transcription n'est réglé : indique son adresse pour utiliser la saisie vocale.",
+    "settings.models.speechToTextBaseUrl.description":
+      "Adresse d'une API de transcription compatible OpenAI. Les modèles sont lus depuis /models et l'audio est envoyé à /audio/transcriptions. Sans elle, la saisie vocale n'est pas disponible.",
+    "settings.experimental.remote.description": "Le contrôle à distance des sessions n'est pas disponible dans Kua.",
+    "settings.models.hidePromptTraining.description":
+      "Ce réglage ne concerne que les modèles d'une passerelle, que Kua ne propose pas.",
+    "settings.notifications.workbench.description":
+      "Affiche une notification dans la fenêtre quand Kua termine une tâche ou a besoin de toi",
+    "settings.notifications.os.description":
+      "Affiche une notification du système quand Kua termine une tâche ou a besoin de toi et que sa fenêtre n'est pas active.",
+    "settings.aboutKiloCode.telemetry.description":
+      "Ce bouton change ton réglage de télémétrie. La télémétrie reste désactivée si l'éditeur ou l'environnement la désactive.",
+    "settings.language.description":
+      "Choisis la langue du panneau de l'agent. « Auto » reprend la langue d'affichage de l'éditeur.",
+    "settings.display.fontSize.description":
+      "Règle la taille du texte du panneau de l'agent, sans changer celle du reste de l'éditeur.",
+    "agentManager.splash.examples.compare.feature2.text":
+      "Compare Claude, GPT et d'autres modèles sur un travail identique.",
+  },
+  en: {
+    "speechToText.error.loginRequired": "Speech input needs a transcription server: set its address in Settings.",
+    "deviceAuth.title": "Account sign-in isn't available in Kua",
+    "profile.action.login": "Accounts unavailable",
+    "profile.expired": "Kua has no account sign-in: add your model provider's key in Settings.",
+    "profile.unavailable": "Kua has no account profile to load.",
+    "profile.pass.subscribe": "Subscriptions aren't available in Kua.",
+    "profile.pass.meter": "Monthly usage",
+    "settings.indexing.kiloModel.title": "Hosted model preset",
+    "settings.indexing.kiloModel.description":
+      "Hosted embedding models aren't available in Kua. Choose another provider.",
+    "settings.indexing.kiloSignIn.title": "Hosted embeddings unavailable",
+    "settings.indexing.kiloSignIn.description":
+      "Hosted embedding models aren't available in Kua. Choose another provider.",
+    "dialog.model.unavailable": "Models unavailable",
+    "dialog.usageExceeded.freeTier.description":
+      "You've reached this model's free limit. Pick another model or add your provider's key in Settings.",
+    "settings.models.speechToText.disabledDescription":
+      "To choose a transcription model, enter a transcription server address below.",
+    "settings.models.speechToTextModel.description":
+      "No transcription server is set: enter its address to use voice input.",
+    "settings.models.speechToTextBaseUrl.description":
+      "Address of an OpenAI-compatible transcription API. Models are read from /models and audio is sent to /audio/transcriptions. Without it, voice input is unavailable.",
+    "settings.experimental.remote.description": "Remote control of sessions isn't available in Kua.",
+    "settings.models.hidePromptTraining.description":
+      "This setting only applies to gateway models, which Kua doesn't offer.",
+    "settings.notifications.workbench.description":
+      "Show a notification in the window when Kua completes a task or needs your input",
+    "settings.notifications.os.description":
+      "Show a system notification when Kua completes a task or needs your input while its window isn't active.",
+    "settings.aboutKiloCode.telemetry.description":
+      "Use this switch to change your telemetry preference. Telemetry stays off if the editor or the environment disables it.",
+    "settings.language.description":
+      'Choose the language of the agent panel. "Auto" uses the editor\'s display language.',
+    "settings.display.fontSize.description":
+      "Adjust the text size of the agent panel without changing the rest of the editor.",
+    "agentManager.splash.examples.compare.feature2.text": "Compare Claude, GPT and other models on identical work.",
+  },
+}
+
 /** Le texte de Kua pour cette clé dans cette langue, ou undefined pour garder celui de Kilo. */
 export function texteKua(langue: string, cle: string): string | undefined {
+  if ((langue === "fr" || langue === "en") && Object.hasOwn(REECRITS[langue], cle)) return REECRITS[langue][cle]
   const textes = TEXTES[langue === "fr" ? "fr" : "en"]
   return Object.hasOwn(textes, cle) ? textes[cle] : undefined
+}
+
+function lire(dictionnaire: Record<string, string>, cle: string): string | undefined {
+  return Object.hasOwn(dictionnaire, cle) ? dictionnaire[cle] : undefined
+}
+
+/**
+ * Le modèle de texte que le panneau affiche : Kua d'abord, puis la langue, puis l'anglais, noms filtrés.
+ * Les paramètres {{…}} sont insérés ensuite, pour que leur valeur ne soit jamais réécrite.
+ */
+export function modeleKua(
+  langue: string,
+  cle: string,
+  dictionnaire: Record<string, string>,
+  anglais: Record<string, string>,
+): string | undefined {
+  const brut = texteKua(langue, cle) ?? lire(dictionnaire, cle) ?? lire(anglais, cle)
+  return brut === undefined ? undefined : nomsKua(brut)
 }
 
 // Clés de Kilo que Kua n'emploie plus : la carte d'accord depuis le refus en un clic (N4) (le bouton Reject de
