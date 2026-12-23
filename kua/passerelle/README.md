@@ -14,8 +14,9 @@ que l'API `fetch` standard et l'interface `Magasin` ; il est fait pour tourner a
 | `demande.ts`, `demande/` | Corps reconstruit par liste permise, un fichier par format |
 | `prix.json`, `prix.ts` | Modèles proposés, prix relevés, calcul en nanodollars |
 | `magasin.ts` | Comptes, réservations, dépense (en mémoire) |
-| `relais.ts`, `sse.ts`, `usage.ts` | Flux relayé, et l'usage lu au passage |
-| `erreurs.ts` | Refus, dans la forme lue par chaque SDK |
+| `jetons.ts` | Estimation haute de l'entrée |
+| `relais.ts`, `sse.ts`, `usage.ts` | Flux relayé événement par événement, et l'usage lu au passage |
+| `erreurs.ts`, `erreurs-flux.ts` | Refus et erreurs de flux, dans la forme lue par chaque SDK |
 | `config.ts`, `serveur.ts`, `lancer.ts` | Lancement local |
 
 ## Lancer
@@ -43,17 +44,22 @@ L'en-tête `x-kua-erreur` porte le code.
 | 401 | `kua_session` | Jeton absent, inconnu ou révoqué |
 | 400 | `kua_demande`, `kua_route` | Demande, chemin ou modèle non permis |
 | 402 | `kua_plafond` | Plafond du compte ou plafond global atteint |
-| 413 | `kua_contexte` | Demande ou conversation trop longue |
+| 413 | `kua_contexte` | Demande ou conversation trop longue, pour le modèle ou pour le plafond à elle seule |
 | 424 | `kua_fournisseur` | Clé absente ou refusée, solde vide : réessayer ne sert à rien |
 | 408, 429, 5xx | `kua_passager` | Panne passagère : l'agent réessaie |
 
+Une erreur que le fournisseur écrit dans un flux déjà commencé est remplacée par la nôtre, avec le même code ;
+son texte ne ressort jamais. Tout autre événement passe à l'octet près dès qu'il est complet. Le SDK de Google
+ne transmet pas le code : une conversation trop longue annoncée ainsi s'y affiche comme une erreur simple.
+
 ## Dépense
 
-Avant l'appel, le coût le plus haut est réservé : octets du texte divisés par deux, forfait par image, sortie à sa
-borne. À la fin, le coût réel le remplace. Si l'usage final manque (coupure, départ du client), le montant
+Avant l'appel, un coût haut est réservé : l'entrée estimée, un forfait par image, la sortie à sa borne. Dans
+l'estimation, chaque chiffre, espace, symbole et octet hors ASCII compte pour un jeton, chaque mot pour la moitié de
+ses lettres, arrondie au-dessus (environ 0,7 jeton par octet de code ou de français). À la fin, le coût réel le remplace. Si l'usage final manque (coupure, départ du client), le montant
 réservé reste compté. Un modèle sans prix est refusé ; ajouter un modèle, c'est ajouter sa ligne sourcée à
 `prix.json`.
 
-Limites connues : le magasin en mémoire oublie tout à l'arrêt, plafonds du jour compris ; un texte très dense
-(base64, certaines langues) peut compter plus de jetons que la moitié de ses octets, donc coûter un peu plus que
-sa réservation ; le coût réel, lui, est toujours compté.
+Limites connues : le magasin en mémoire oublie tout à l'arrêt, plafonds du jour compris. L'estimation est haute
+pour du code et du texte, sans être une garantie : une longue suite de lettres au hasard (base64, clé) ou ce que le
+fournisseur ajoute lui-même à la demande peut coûter plus que la réservation. Le coût réel, lui, est toujours compté.

@@ -1,4 +1,5 @@
 // Petites règles qui reconstruisent un corps de demande : ce qui n'est pas permis n'est pas recopié.
+import { majorerJetons } from "../jetons.ts"
 import type { Objet } from "../types.ts"
 
 export type Raison = "corps" | "champ" | "outil" | "piece"
@@ -15,12 +16,12 @@ export class RefusDemande extends Error {
 export type Contexte = {
   champsRetires: number
   images: number
-  /** Taille du base64 des images : retirée du compte des octets de texte. */
-  octetsImages: number
+  /** Ce que le base64 des images pèserait comme texte : retiré de l'estimation, où elles ont leur forfait. */
+  jetonsImages: number
   /** Un cache d'une heure est demandé (Anthropic) : son écriture coûte plus cher. */
   cacheLong: boolean
 }
-export const contexteNeuf = (): Contexte => ({ champsRetires: 0, images: 0, octetsImages: 0, cacheLong: false })
+export const contexteNeuf = (): Contexte => ({ champsRetires: 0, images: 0, jetonsImages: 0, cacheLong: false })
 
 /** Rend la valeur à envoyer, ou refuse la demande. */
 export type Regle = (valeur: unknown, contexte: Contexte) => unknown
@@ -97,7 +98,7 @@ const ADRESSE_DONNEES = /^data:([a-z]+\/[a-z]+);base64,/
 function compterImage(donnees: string, contexte: Contexte): void {
   if (!BASE64.test(donnees)) refuser("piece")
   contexte.images += 1
-  contexte.octetsImages += donnees.length
+  contexte.jetonsImages += majorerJetons(donnees)
 }
 
 export const typeImage: Regle = (valeur) =>

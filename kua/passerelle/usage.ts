@@ -1,14 +1,12 @@
 // Les jetons facturés, lus dans la réponse de chaque format. Seul l'usage *final* compte : un usage
 // partiel, illisible ou négatif laisse le montant réservé.
-import { creerDecoupeurJson, creerDecoupeurSse } from "./sse.ts"
-import type { Decoupeur } from "./sse.ts"
 import type { NomFormat, Objet, Usage } from "./types.ts"
 
 type Lecteur = (evenement: Objet) => Usage | undefined
 
-const estObjet = (valeur: unknown): valeur is Objet =>
+export const estObjet = (valeur: unknown): valeur is Objet =>
   typeof valeur === "object" && valeur !== null && !Array.isArray(valeur)
-const objetOuVide = (valeur: unknown): Objet => (estObjet(valeur) ? valeur : {})
+export const objetOuVide = (valeur: unknown): Objet => (estObjet(valeur) ? valeur : {})
 const listeOuVide = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : [])
 
 /** Un nombre de jetons absent compte zéro ; autre chose qu'un entier positif donne NaN, que `verifier` écarte. */
@@ -100,21 +98,15 @@ function creerLecteur(format: NomFormat): Lecteur {
   return format === "openai" ? lireOpenai : lireChat
 }
 
-export type Compteur = Decoupeur & { final(): Usage | undefined }
+export type Compteur = { lire(evenement: Objet): void; final(): Usage | undefined }
 
-/** Observe une copie des octets relayés ; ce qu'il ne comprend pas, il l'ignore. */
-export function creerCompteur(format: NomFormat, enFlux: boolean): Compteur {
+export function creerCompteur(format: NomFormat): Compteur {
   const lire = creerLecteur(format)
   let final: Usage | undefined
-  const surDonnees = (donnees: string) => {
-    let evenement: unknown
-    try {
-      evenement = JSON.parse(donnees)
-    } catch {
-      return // `[DONE]`, ou un événement qui n'est pas du JSON : pas d'usage à y lire
-    }
-    if (estObjet(evenement)) final = lire(evenement) ?? final
+  return {
+    lire: (evenement) => {
+      final = lire(evenement) ?? final
+    },
+    final: () => final,
   }
-  const decoupeur = enFlux ? creerDecoupeurSse(surDonnees) : creerDecoupeurJson(surDonnees)
-  return { ...decoupeur, final: () => final }
 }

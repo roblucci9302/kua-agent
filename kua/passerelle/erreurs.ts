@@ -1,10 +1,10 @@
 // Les refus de la passerelle, dans la forme que le SDK de chaque fournisseur sait lire. Le texte de l'amont
 // sert à choisir le code et n'est jamais recopié.
-import type { CodeErreur, NomFormat } from "./types.ts"
+import type { CodeErreur, NomFormat, NomFournisseur } from "./types.ts"
 
 // Le moteur réessaie dès qu'un message contient un nombre comme 429 ou des mots comme « timeout »
 // (session/retry.ts) : ces phrases n'en ont pas.
-const MESSAGES: Record<CodeErreur, string> = {
+export const MESSAGES: Record<CodeErreur, string> = {
   kua_session: "Session Kua absente ou fermée : reconnecte-toi.",
   kua_demande: "Cette demande n'est pas permise par Kua.",
   kua_route: "Ce modèle ou ce chemin n'est pas proposé par Kua.",
@@ -49,15 +49,25 @@ export function reponseErreur(format: NomFormat | undefined, { statut, code, att
 
 const ATTENTE_SIMPLE = /^(\d{1,6}(\.\d{1,3})?|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)$/
 /** Clé refusée ou solde vide, annoncés sous un statut qui dit autre chose. */
-const SIGNES_PANNE = /API_KEY_INVALID|insufficient_quota|credit balance|Arrearage/i
-const SIGNES_CONTEXTE =
+const SIGNES_PANNE = /API_KEY_INVALID|credit balance|Arrearage/i
+const QUOTA_EPUISE = /insufficient_quota/i
+export const SIGNES_CONTEXTE =
   /prompt is too long|context_length_exceeded|maximum context length|input token count.{0,40}exceeds|Range of input length/i
 const STATUTS_PANNE = [401, 402, 403, 404]
 const STATUTS_PASSAGERS = [408, 429]
 
+/** Chez Qwen, `insufficient_quota` veut dire « trop de demandes à la minute » ; ailleurs, un solde vide. */
+const soldeVide = (fournisseur: NomFournisseur, texte: string) =>
+  SIGNES_PANNE.test(texte) || (fournisseur !== "qwen" && QUOTA_EPUISE.test(texte))
+
 /** Traduit une réponse d'erreur de l'amont. */
-export function refusDeLAmont(statut: number, texte: string, attenteRecue: string | null): RefusKua {
-  const panne = statut < 400 || STATUTS_PANNE.includes(statut) || (statut < 500 && SIGNES_PANNE.test(texte))
+export function refusDeLAmont(
+  fournisseur: NomFournisseur,
+  statut: number,
+  texte: string,
+  attenteRecue: string | null = null,
+): RefusKua {
+  const panne = statut < 400 || STATUTS_PANNE.includes(statut) || (statut < 500 && soldeVide(fournisseur, texte))
   if (panne) return new RefusKua(424, "kua_fournisseur", { motif: `amont_${statut}` })
   if (statut >= 500 || STATUTS_PASSAGERS.includes(statut)) {
     const attente = attenteRecue !== null && ATTENTE_SIMPLE.test(attenteRecue) ? { attente: attenteRecue } : {}

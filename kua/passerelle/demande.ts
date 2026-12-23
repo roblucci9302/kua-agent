@@ -8,14 +8,13 @@ import type { Contexte, Regle } from "./demande/regles.ts"
 import { RefusKua } from "./erreurs.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
 import type { Appel } from "./fournisseurs.ts"
+import { majorerJetons } from "./jetons.ts"
 import { lireAuPlus } from "./octets.ts"
 import { coutMajore, trouverModele } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { NomFormat, NomFournisseur, Objet } from "./types.ts"
 
 const CORPS_MAX_OCTETS = 10 * 1024 * 1024
-/** Un jeton couvre rarement moins de deux octets de code ou de texte. */
-const OCTETS_PAR_JETON = 2
 /** Plus que ce qu'aucun des cinq fournisseurs ne compte pour une image. */
 const JETONS_PAR_IMAGE = 16_384
 
@@ -47,8 +46,7 @@ async function lireTexte(requete: Request): Promise<string> {
 export type DemandePrete = { modele: Modele; corps: string; sortie: number; montant: number; champsRetires: number }
 
 function majorer(modele: Modele, corps: string, sortie: number, contexte: Contexte): number {
-  const octetsTexte = new TextEncoder().encode(corps).length - contexte.octetsImages
-  const entree = Math.ceil(octetsTexte / OCTETS_PAR_JETON) + contexte.images * JETONS_PAR_IMAGE
+  const entree = majorerJetons(corps) - contexte.jetonsImages + contexte.images * JETONS_PAR_IMAGE
   return coutMajore(modele, { entree, sortie, cacheLong: contexte.cacheLong })
 }
 

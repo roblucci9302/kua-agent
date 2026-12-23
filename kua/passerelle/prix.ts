@@ -55,6 +55,11 @@ export function coutReel(modele: Modele, usage: Usage): number {
   return Math.round(total * NANODOLLARS_PAR_JETON)
 }
 
+/** Ce que la sortie permise coûte à elle seule, au palier le moins cher : raccourcir l'entrée n'y change rien. */
+export function coutSortieSeule(modele: Modele, sortie: number): number {
+  return coutMajore(modele, { entree: 0, sortie, cacheLong: false })
+}
+
 /** Le plus que la demande puisse coûter : toute l'entrée au prix d'écriture du cache, toute la sortie permise. */
 export function coutMajore(modele: Modele, demande: { entree: number; sortie: number; cacheLong: boolean }): number {
   const palier = palierPour(modele, demande.entree)

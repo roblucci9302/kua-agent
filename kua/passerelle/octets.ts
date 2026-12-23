@@ -1,4 +1,15 @@
-// Lecture bornée d'un corps HTTP.
+// Octets : assemblage, et lecture bornée d'un corps HTTP.
+
+export function assembler(morceaux: Uint8Array[]): Uint8Array {
+  if (morceaux.length === 1 && morceaux[0]) return morceaux[0]
+  const entier = new Uint8Array(morceaux.reduce((total, { length }) => total + length, 0))
+  let position = 0
+  for (const morceau of morceaux) {
+    entier.set(morceau, position)
+    position += morceau.length
+  }
+  return entier
+}
 
 /** Lit au plus `max` octets ; `entier` dit si le corps tenait dedans. Le reste n'est pas lu. */
 export async function lireAuPlus(
@@ -15,11 +26,5 @@ export async function lireAuPlus(
     lecteur?.cancel().catch(() => undefined) // on ne l'attend pas : le client peut encore envoyer
     break
   }
-  const octets = new Uint8Array(total)
-  let position = 0
-  for (const morceau of morceaux) {
-    octets.set(morceau, position)
-    position += morceau.length
-  }
-  return { octets: octets.subarray(0, max), entier: total <= max }
+  return { octets: assembler(morceaux).subarray(0, max), entier: total <= max }
 }

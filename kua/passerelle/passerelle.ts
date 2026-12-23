@@ -2,16 +2,20 @@
 import { empreinte, entetesAmont, lireJeton } from "./acces.ts"
 import { preparer } from "./demande.ts"
 import type { DemandePrete } from "./demande.ts"
+import { ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
 import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, reponseErreur } from "./erreurs.ts"
 import { FOURNISSEURS, decouper, estListeModeles, trouverAppel } from "./fournisseurs.ts"
 import type { Compte, Magasin } from "./magasin.ts"
 import { lireAuPlus } from "./octets.ts"
-import { TABLE, coutReel } from "./prix.ts"
+import { TABLE, coutReel, coutSortieSeule } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import { relayer } from "./relais.ts"
+import { creerFiltreJson, creerFiltreSse } from "./sse.ts"
+import type { SurDonnees } from "./sse.ts"
 import { USAGE_NUL } from "./types.ts"
-import type { EntreeJournal, Journal, NomFournisseur, Reglages } from "./types.ts"
-import { creerCompteur } from "./usage.ts"
+import type { EntreeJournal, Journal, NomFournisseur, Objet, Reglages } from "./types.ts"
+import { creerCompteur, estObjet } from "./usage.ts"
+import type { Compteur } from "./usage.ts"
 
 export type Dependances = {
   reglages: Reglages
@@ -42,6 +46,14 @@ async function identifier(requete: Request, fournisseur: NomFournisseur | undefi
 function listerModeles(table: readonly Modele[]): Response {
   const modeles = table.map(({ fournisseur, id, role, sortieMax }) => ({ fournisseur, modele: id, role, sortieMax }))
   return Response.json({ modeles })
+}
+
+/** Une demande que même un compte neuf ne pourrait pas payer : trop longue, ou plafond réglé trop bas. */
+function verifierTaille({ reglages }: Outils, { modele, montant, sortie }: DemandePrete): void {
+  const plafond = Math.min(reglages.plafonds.compte, reglages.plafonds.global)
+  if (montant <= plafond) return
+  if (coutSortieSeule(modele, sortie) > plafond) throw new RefusKua(402, "kua_plafond", { motif: "sortie" })
+  throw new RefusKua(413, "kua_contexte", { motif: "plafond" })
 }
 
 async function engager(outils: Outils, compte: Compte, fournisseur: NomFournisseur, prete: DemandePrete) {
@@ -105,7 +117,32 @@ async function appelerAmont(
   if (reponse.ok) return reponse
   const texte = await debutDuTexte(reponse)
   await outils.magasin.rendre(engagement.id)
-  throw refusDeLAmont(reponse.status, texte, reponse.headers.get("retry-after"))
+  throw refusDeLAmont(engagement.fournisseur, reponse.status, texte, reponse.headers.get("retry-after"))
+}
+
+/** `undefined` : `[DONE]`, ou un événement qui n'est pas un objet JSON. Rien à y lire, il passe. */
+function lireObjet(donnees: string): Objet | undefined {
+  try {
+    const valeur: unknown = JSON.parse(donnees)
+    return estObjet(valeur) ? valeur : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Examine chaque événement : l'usage est compté, une erreur de l'amont est remplacée par la nôtre. */
+function creerExamen(fournisseur: NomFournisseur, compteur: Compteur, { connu }: Suivi): SurDonnees {
+  let vus = 0
+  return (donnees) => {
+    const evenement = lireObjet(donnees)
+    if (!evenement) return undefined
+    vus += 1
+    compteur.lire(evenement)
+    const refus = lireErreurDeFlux(fournisseur, evenement)
+    if (!refus) return undefined
+    connu.code = refus.code
+    return ecrireErreurDeFlux(FOURNISSEURS[fournisseur].format, refus, vus === 1)
+  }
 }
 
 function relayerReponse(
@@ -116,10 +153,11 @@ function relayerReponse(
   coupure: AbortController,
 ): Response {
   const type = reponse.headers.get("content-type") ?? "application/json"
-  const compteur = creerCompteur(FOURNISSEURS[engagement.fournisseur].format, type.startsWith("text/event-stream"))
+  const compteur = creerCompteur(FOURNISSEURS[engagement.fournisseur].format)
+  const surDonnees = creerExamen(engagement.fournisseur, compteur, suivi)
   const corps = relayer({
     corps: reponse.body ?? new Blob([]).stream(),
-    observateur: compteur,
+    filtre: type.startsWith("text/event-stream") ? creerFiltreSse(surDonnees) : creerFiltreJson(surDonnees),
     clore: () => regler(outils, engagement, suivi, compteur.final(), { statut: reponse.status }),
     couper: () => coupure.abort(),
   })
@@ -154,8 +192,15 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
 
-  const engagement = await engager(outils, compte, fournisseur, prete)
+  verifierTaille(outils, prete)
   const coupure = lierCoupure(requete.signal)
+  const partir = () => new RefusKua(400, "kua_demande", { motif: "client_parti" })
+  if (coupure.signal.aborted) throw partir()
+  const engagement = await engager(outils, compte, fournisseur, prete)
+  if (coupure.signal.aborted) {
+    await outils.magasin.rendre(engagement.id)
+    throw partir()
+  }
   const reponse = await appelerAmont(outils, engagement, suivi, `${base}/${appel.suffixe}`, {
     method: "POST",
     headers: entetesAmont(fournisseur, cle, requete.headers),
