@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { kuaOuvert, principal } from "../verifier-ecran.mjs";
+import { MODES_REFUS, kuaOuvert, principal } from "../verifier-ecran.mjs";
 import { rendreHtml, verdictDe } from "../verifier-ecran-rapport.mjs";
 
 const OUTIL = join(dirname(fileURLToPath(import.meta.url)), "..", "verifier-ecran.mjs");
@@ -235,12 +235,19 @@ test("--controler juge le scénario sans jouer d'étape", async () => {
   assert.equal((await jouer(mauvais, { argv: ["--controler", mauvais.argv[1]] })).code, 2);
 });
 
-for (const scenario of ["question-et-refus.json", "identifiant-agent.json"]) {
+for (const scenario of ["question-et-refus.json", "identifiant-agent.json", "logo-et-textes.json"]) {
   test(`le scénario ${scenario} est accepté par le vrai banc`, () => {
     const r = spawnSync(process.execPath, [OUTIL, "--controler", join(dirname(OUTIL), "scenarios", scenario)], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 }
+
+test("le parcours agent-textes joue un vrai refus : il compte comme tel", () => {
+  assert.ok(MODES_REFUS.includes("agent-textes"));
+  const { etapes } = JSON.parse(readFileSync(join(dirname(OUTIL), "scenarios", "logo-et-textes.json"), "utf8"));
+  assert.deepEqual(etapes.filter((e) => e.refus).map((e) => e.mode), ["agent-refus", "agent-textes"]);
+  assert.ok(etapes.some((e) => e.mode === "agent-fil" && e.theme === "Kua sombre"));
+});
 
 test("le banc trouve le faux modèle à côté de lui, dans le dépôt", () => {
   const source = readFileSync(join(dirname(OUTIL), "mesurer-coque.mjs"), "utf8");
