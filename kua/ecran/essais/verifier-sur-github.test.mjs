@@ -345,3 +345,15 @@ test("--dernier : un vert plus ancien ne cache pas un rouge plus récent du mêm
   etat.runs[ECR].unshift(run(401, TETE_KUA, { head_branch: "kua", display_title: `Kua - ecran ${TETE} jeton-essai-2`, conclusion: "failure" }));
   assert.ok([1, 3].includes(jouer(etat, ["--dernier", BRANCHE]).code));
 });
+
+test("--dernier avec des modes : 0 seulement si chacun a réussi dans le compte rendu", () => {
+  assert.equal(jouer(avecDernier(), ["--dernier", BRANCHE, "agent-fil", "agent-refus"]).code, 0);
+  const r = jouer(avecDernier(), ["--dernier", BRANCHE, "agent-noms"]);
+  assert.equal(r.code, 3, r.texte);
+  assert.match(r.texte, /il manque : agent-noms/);
+  assert.deepEqual(r.lancements, []);
+});
+
+test("--dernier : un mode mal écrit est refusé sans appel", () => {
+  for (const mode of ["--agent", "a b", "", "Agent;ls"]) assert.equal(jouer(avecDernier(), ["--dernier", BRANCHE, mode]).code, 2, mode);
+});

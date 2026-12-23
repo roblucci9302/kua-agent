@@ -3,6 +3,7 @@
 // et son verdict tient avec ses étapes et avec la fin du run. Appelé par verifier-sur-github.sh.
 // Usage : node kua/ecran/lire-rapport.mjs <rapport.json> --run <n> --conclusion <c> --agent <commit> --lancement <id>
 //         [--editeur <commit>] [--exiger-parcours]   (agent-fil et un refus ou une panne, réussis)
+//         [--mode <mode>]...                         (avec --exiger-parcours : ces modes aussi, réussis)
 // Sortie : 0 VERT, 1 ROUGE, 3 INDÉTERMINÉ.
 
 import { readFileSync } from "node:fs";
@@ -23,17 +24,18 @@ function doutes(rapport, attendu) {
   return liste;
 }
 
-function manquants(rapport) {
+function manquants(rapport, modes) {
   const reussis = rapport.etapes.filter((e) => e.statut === "reussi").map((e) => e.mode);
   const liste = [];
   if (!reussis.includes("agent-fil")) liste.push("la question simple (agent-fil)");
   if (!reussis.some((mode) => MODES_REFUS.includes(mode))) liste.push("un refus ou une panne");
+  liste.push(...modes.filter((mode) => !reussis.includes(mode)));
   return liste;
 }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries([...["run", "conclusion", "agent", "lancement", "editeur"].map((n) => [n, { type: "string" }]), ["exiger-parcours", { type: "boolean" }]]),
+  options: Object.fromEntries([...["run", "conclusion", "agent", "lancement", "editeur"].map((n) => [n, { type: "string" }]), ["exiger-parcours", { type: "boolean" }], ["mode", { type: "string", multiple: true, default: [] }]]),
 });
 const finir = (code, mot, phrase) => {
   console.log(`${phrase}\n[ecran-github] ${mot}`);
@@ -43,7 +45,7 @@ try {
   const rapport = JSON.parse(readFileSync(positionals[0], "utf8"));
   const problemes = doutes(rapport, values);
   if (problemes.length > 0) finir(3, "INDÉTERMINÉ", `Compte rendu non retenu : ${problemes.join(" ; ")}. Son constat : ${verdictDe(rapport).phrase}`);
-  const absents = values["exiger-parcours"] ? manquants(rapport) : [];
+  const absents = values["exiger-parcours"] ? manquants(rapport, values.mode) : [];
   if (absents.length > 0) finir(3, "INDÉTERMINÉ", `Compte rendu incomplet, il manque : ${absents.join(" ; ")}.`);
   const { code, mot, phrase } = verdictDe(rapport);
   finir(code, mot, phrase);

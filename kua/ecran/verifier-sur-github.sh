@@ -3,7 +3,7 @@
 # le compte rendu et ses images. Rien ne se construit, ne se télécharge (application) ni ne s'ouvre sur ce poste.
 #
 # Usage : kua/ecran/verifier-sur-github.sh <branche> <scenario.json> [--sortie <dossier>]
-#         kua/ecran/verifier-sur-github.sh --dernier <branche>
+#         kua/ecran/verifier-sur-github.sh --dernier <branche> [mode...]
 #
 # LE SCÉNARIO, LES IMAGES ET LES JOURNAUX SONT PUBLICS : rien de personnel dedans.
 #
@@ -12,7 +12,7 @@
 # tournent, lancés sinon ; pareil pour l'assemblage de ces deux runs ; puis kua-ecran.yml, retrouvé par
 # l'identifiant de ce lancement. Une étape rouge n'est pas rejouée : à vous de relancer.
 # --dernier : ne lance rien ; 0 seulement si le dernier run d'écran de la tête actuelle a un compte rendu VERT avec
-# la question simple (agent-fil) et un refus.
+# la question simple (agent-fil), un refus, et chaque mode nommé.
 # KUA_BANC_LOCAL (facultatif) : un exemplaire local de mesurer-coque.mjs, qui doit être identique au banc publié.
 # Sortie : 0 VERT, 1 ROUGE, 2 usage ou refus de lancer, 3 INDÉTERMINÉ (la vérification n'a pas eu lieu).
 # Écrit pour le bash 3.2 de macOS ; demande gh (connecté), node et unzip.
@@ -210,9 +210,13 @@ juger() { # arguments de lire-rapport.mjs ; rend le code du verdict et finit
   return "${code}"
 }
 
-dernier() { # branche
-  local ligne id statut conclusion titre
+dernier() { # branche mode...
+  local ligne id statut conclusion titre mode exiges=(--exiger-parcours)
   controler_branche "$1"
+  for mode in "${@:2}"; do
+    [[ "${mode}" =~ ^[a-z][a-z0-9-]*$ ]] || refuser "nom de mode : ${mode}"
+    exiges+=(--mode "${mode}")
+  done
   lire_tete "${AGENT}" "$1"
   ligne="$( chercher_ecran " ${TETE} " )" || echec "runs de kua-ecran.yml illisibles"
   ligne="${ligne%%$'\n'*}"
@@ -223,7 +227,7 @@ dernier() { # branche
   rapatrier "${id}" "${TRAVAIL}/rapport" || echec "aucun compte rendu dans le run ${id} : $( adresse "${AGENT}" "${id}" )"
   echo "Branche $1 à ${TETE} ; dernière vérification : $( adresse "${AGENT}" "${id}" )"
   juger "${TRAVAIL}/rapport/rapport.json" --run "${id}" --conclusion "${conclusion}" --agent "${TETE}" \
-    --lancement "${titre##* }" --exiger-parcours
+    --lancement "${titre##* }" "${exiges[@]}"
 }
 
 verifier() { # branche scenario sortie
@@ -288,9 +292,9 @@ verifier() { # branche scenario sortie
 
 [[ $# -gt 0 ]] || usage
 if [[ "$1" == "--dernier" ]]; then
-  [[ $# -eq 2 ]] || usage
+  [[ $# -ge 2 ]] || usage
   TRAVAIL="$( mktemp -d "${TMPDIR:-/tmp}/ecran-github.XXXXXX" )"
-  dernier "$2"
+  dernier "${@:2}"
   exit 0
 fi
 if [[ $# -eq 4 && "$3" == "--sortie" && -n "$4" ]]; then

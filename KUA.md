@@ -389,7 +389,7 @@ lire le compte rendu, puis relancer si besoin.
 
 ```bash
 kua/ecran/verifier-sur-github.sh <branche> kua/ecran/scenarios/question-et-refus.json --sortie <dossier>
-kua/ecran/verifier-sur-github.sh --dernier <branche>   # 0 si la tête de la branche a déjà un compte rendu vert
+kua/ecran/verifier-sur-github.sh --dernier <branche> [mode...]   # 0 si la tête de la branche a déjà un compte rendu vert (avec ces modes)
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :
