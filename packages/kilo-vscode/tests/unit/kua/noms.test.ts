@@ -13,6 +13,19 @@ import { poolHome } from "../../../src/agent-manager/pool/home"
 import { avatar } from "../../../src/agent-manager/project/avatar"
 import { globalFiles } from "../../../src/kilo-provider/config-file"
 import { ServerManager } from "../../../src/services/cli-backend/server-manager"
+import { nomsKua } from "../../../src/kua/marque"
+import { translate } from "../../../src/services/i18n"
+import { t as texteServeur } from "../../../src/services/cli-backend/i18n"
+import { dict as hoteEn } from "../../../src/services/i18n/en"
+import { dict as serveurEn } from "../../../src/services/cli-backend/i18n/en"
+import { dict as serveurFr } from "../../../src/services/cli-backend/i18n/fr"
+import { dict as appEn } from "../../../webview-ui/src/i18n/en"
+import { dict as gestionnaireEn } from "../../../webview-ui/agent-manager/i18n/en"
+import dictionnaireFr from "../../../webview-ui/src/context/language-dictionaries/fr"
+import { resolveTemplate } from "../../../webview-ui/src/context/language-utils"
+import { modeleKua } from "../../../webview-ui/src/kua/textes"
+import { dict as uiEn } from "@kilocode/kilo-ui/i18n/en"
+import { dict as kiloEn } from "../../../../kilo-i18n/src/en"
 
 const VARIABLES = ["XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"] as const
 const avant = new Map(VARIABLES.map((nom) => [nom, process.env[nom]]))
@@ -115,5 +128,116 @@ describe("kua noms extension", () => {
           if (/tmpdir\(\)\s*,\s*["'`]kilo/.test(l)) fautifs.push(`${path.relative(src, f)}:${i + 1}`)
         })
     expect(fautifs).toEqual([])
+  })
+})
+
+// Les textes affichés (chantier 1.6). Coutures : le filtre `nomsKua`, `modeleKua` (le modèle que lit le `t` du
+// panneau, avant l'insertion des paramètres), et les `t` de l'extension sur ses vrais dictionnaires.
+const base: Record<string, string> = { ...appEn, ...uiEn, ...kiloEn }
+const anglais: Record<string, string> = { ...base, ...gestionnaireEn }
+const panneau: Record<"en" | "fr", Record<string, string>> = { en: anglais, fr: dictionnaireFr(base) }
+
+// Les seules mentions gardées : des noms que l'utilisateur tape ou retrouve tels quels sur son disque.
+const EXCEPTIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bkilo\.jsonc?\b/g, "fichier de réglages, lu sous ce nom par le moteur"],
+  [/\bopencode\.jsonc?\b/g, "fichier de réglages hérité, lu sous ce nom par le moteur"],
+  [/\.(?:kilocode|kilo|opencode)\b/g, "dossiers de réglages sur le disque"],
+  [/\bKILO_CONFIG(?:_DIR)?\b/g, "variables d'environnement"],
+  [/\bkilo import\b/g, "commande collée par l'utilisateur"],
+  [/\$\(kilo-logo\)/g, "identifiant d'une icône, jamais lu comme un texte"],
+]
+
+function fautes(textes: Record<string, string>): string[] {
+  return Object.entries(textes)
+    .filter(([, texte]) => {
+      const reste = EXCEPTIONS.reduce((s, [motif]) => s.replace(motif, ""), texte)
+      return /kilo|opencode|vs ?code|microsoft/i.test(reste)
+    })
+    .map(([cle, texte]) => `${cle} : ${texte}`)
+}
+
+describe("kua textes", () => {
+  it("filtre : chaque nom est remplacé", () => {
+    expect(nomsKua("Kilo Code is here. Kilo waits.")).toBe("Kua is here. Kua waits.")
+    expect(nomsKua("À propos de Kilo Code")).toBe("À propos de Kua")
+    expect(nomsKua("Open in VS Code")).toBe("Open in Kua")
+    expect(nomsKua("Restart Visual Studio Code, Microsoft VS Code or VSCode")).toBe("Restart Kua, Kua or Kua")
+    expect(nomsKua("OpenCode")).toBe("Kua")
+    expect(nomsKua("Kilo'yu aç, VS Code-Fenster, Kiloの設定")).toBe("Kua'yu aç, Kua-Fenster, Kuaの設定")
+  })
+
+  it("filtre : un service de Kilo perd la marque au lieu d'en inventer un de Kua", () => {
+    expect(nomsKua("Kilo Gateway, Kilo Cloud, Kilo Pass")).toBe("Gateway, Cloud, Pass")
+    expect(nomsKua("BYOK via Kilo's Gateway")).toBe("BYOK via Gateway")
+    expect(nomsKua("Kilo Remote: Connected")).toBe("Remote: Connected")
+  })
+
+  it("filtre : les noms techniques restent", () => {
+    for (const texte of [
+      "kilo.jsonc",
+      "Home .kilo config, .kilocode, .opencode",
+      "inside the .kilo/worktrees folder",
+      "opencode.json",
+      "KILO_CONFIG and KILO_CONFIG_DIR",
+      "kilo import",
+      "https://kilo.ai/docs and https://github.com/Kilo-Org/kilocode",
+      "Kilo.ai",
+      "Kilo-Org",
+      "$(kilo-logo)",
+      "command:kilo-code.new.settingsButtonClicked",
+      "kilocode:attention.done",
+    ]) {
+      expect(nomsKua(texte)).toBe(texte)
+    }
+  })
+
+  it("filtre : un texte sans ces noms ne change pas, les paramètres non plus", () => {
+    expect(nomsKua("Open a folder. Kilobytes: {{count}}")).toBe("Open a folder. Kilobytes: {{count}}")
+    expect(nomsKua("{{Kilo}} / {{ VS Code }} in Kilo")).toBe("{{Kilo}} / {{ VS Code }} in Kua")
+    expect(nomsKua("")).toBe("")
+  })
+
+  it("panneau : aucun texte français ou anglais ne nomme Kilo, OpenCode, VS Code ni Microsoft", () => {
+    for (const langue of ["en", "fr"] as const) {
+      const vus = Object.fromEntries(
+        Object.keys(panneau[langue]).map((cle) => [cle, modeleKua(langue, cle, panneau[langue], anglais) ?? ""]),
+      )
+      expect(Object.keys(vus).length).toBeGreaterThan(1000)
+      expect(fautes(vus)).toEqual([])
+    }
+  })
+
+  it("extension : aucun texte français ou anglais ne nomme Kilo, OpenCode, VS Code ni Microsoft", () => {
+    for (const langue of ["en", "fr"] as const) {
+      const hote = Object.fromEntries(Object.keys(hoteEn).map((cle) => [cle, translate(langue, cle)]))
+      const serveur = langue === "fr" ? { ...serveurEn, ...serveurFr } : serveurEn
+      expect(fautes(hote)).toEqual([])
+      const affiches = Object.entries(serveur).map(([cle, texte]) => [cle, nomsKua(texte)])
+      expect(fautes(Object.fromEntries(affiches))).toEqual([])
+    }
+    expect(translate("fr", "kilocode:attention.done")).toBe("Kua a terminé la tâche.")
+    expect(texteServeur("remote.connected")).not.toContain("Kilo")
+  })
+
+  it("une phrase réécrite vaut en français et en anglais ; les autres langues gardent la leur, filtrée", () => {
+    const cle = "profile.pass.meter"
+    const allemand = { [cle]: "Monatliche Kilo Pass-Nutzung" }
+    expect(modeleKua("fr", cle, panneau.fr, anglais)).toBe("Consommation mensuelle")
+    expect(modeleKua("en", cle, panneau.en, anglais)).toBe("Monthly usage")
+    expect(modeleKua("de", cle, allemand, anglais)).toBe("Monatliche Pass-Nutzung")
+  })
+
+  it("une clé inconnue n'a pas de modèle", () => {
+    expect(modeleKua("fr", "cle.qui.n.existe.pas", panneau.fr, anglais)).toBeUndefined()
+    expect(modeleKua("fr", "toString", {}, {})).toBeUndefined()
+  })
+
+  it("une valeur de paramètre contenant « Kilo » ressort telle quelle", () => {
+    const valeur = "/Users/Kilo/VS Code/Kilo Code"
+    const modele = modeleKua("fr", "settings.config.openFailed", panneau.fr, anglais) ?? ""
+    const texte = resolveTemplate(modele, { scope: "global", message: valeur })
+    expect(texte).toContain("configuration Kua global")
+    expect(texte).toContain(valeur)
+    expect(translate("en", "mcp.auth.browserFailed", { name: "Kilo" })).toContain("for Kilo.")
   })
 })
