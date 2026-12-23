@@ -1,0 +1,52 @@
+// Vocabulaire commun de la passerelle.
+
+export type NomFournisseur = "anthropic" | "openai" | "google" | "deepseek" | "qwen"
+export type NomFormat = "anthropic" | "openai" | "google" | "chat"
+export type Objet = Record<string, unknown>
+
+/** Jetons facturés, sans recouvrement : `entree` exclut ce qui est lu ou écrit dans le cache. */
+export type Usage = {
+  entree: number
+  cacheLecture: number
+  cacheEcriture: number
+  cacheEcritureLongue: number
+  sortie: number
+}
+
+export const USAGE_NUL: Usage = { entree: 0, cacheLecture: 0, cacheEcriture: 0, cacheEcritureLongue: 0, sortie: 0 }
+
+/** Codes stables, rendus dans l'en-tête `x-kua-erreur` et dans le corps. */
+export type CodeErreur =
+  | "kua_session"
+  | "kua_demande"
+  | "kua_route"
+  | "kua_contexte"
+  | "kua_plafond"
+  | "kua_fournisseur"
+  | "kua_passager"
+
+export type Reglages = {
+  /** Clé du serveur et adresse de chaque fournisseur ; une clé absente rend 424 à la demande. */
+  fournisseurs: Record<NomFournisseur, { cle?: string; adresse: string }>
+  /** En nanodollars. */
+  plafonds: Plafonds
+}
+
+export type Plafonds = { global: number; compte: number }
+
+/** Une ligne de journal : jamais de texte, de jeton, de clé ni d'adresse demandée. */
+export type EntreeJournal = {
+  evenement: "refus" | "fin" | "panne"
+  fournisseur?: NomFournisseur
+  modele?: string
+  compte?: string
+  statut?: number
+  code?: CodeErreur
+  champsRetires?: number
+  usage?: Usage
+  coutNanodollars?: number
+  interrompue?: boolean
+  dureeMs?: number
+  cause?: string
+}
+export type Journal = (entree: EntreeJournal) => void

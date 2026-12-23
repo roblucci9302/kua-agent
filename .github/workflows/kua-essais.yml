@@ -1,7 +1,8 @@
 name: Kua - essais
 
 # Joue les essais des fichiers que Kua touche dans l'extension, le moteur, le coeur et le bac a
-# sable, et le typage de chacun des quatre paquets.
+# sable, et le typage de chacun des quatre paquets ; puis ceux de la passerelle de modeles
+# (kua/passerelle/, M3), avec son typage.
 # Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
 # dans les check-runs du dernier commit de kua.
 on:
@@ -71,11 +72,13 @@ jobs:
         ./test/kilocode/cli/install-artifact.test.ts
         ./test/kilocode/permission/config-paths.test.ts
         ./test/kilocode/sandbox/state.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "23"
+        ./test/kua/passerelle.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "24"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
         kua noms moteur >=11
+        passerelle moteur >=4
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
@@ -84,6 +87,17 @@ jobs:
       ESSAIS_BAC: >-
         ./test/proxy.test.ts
       FICHIERS_BAC_ATTENDUS: "1"
+      # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
+      FICHIERS_PASSERELLE_ATTENDUS: "8"
+      ESSAIS_PASSERELLE_ATTENDUS: |
+        passerelle acces >=9
+        passerelle bout en bout >=3
+        passerelle compteur >=12
+        passerelle demande >=18
+        passerelle erreurs >=9
+        passerelle fuites >=5
+        passerelle plafond >=9
+        passerelle simultane >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -178,3 +192,36 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ./packages/kilo-sandbox
         run: bun run typecheck
+
+      # Node 22 execute les fichiers .ts de la passerelle tels quels, comme chez l'hebergeur :
+      # l'essai de bout en bout lance son serveur avec lui. En dernier : le reste du job garde le
+      # Node de la machine.
+      - name: Node 22 (passerelle)
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Essais de la passerelle
+        if: ${{ !cancelled() }}
+        working-directory: ./kua/passerelle
+        shell: bash
+        run: |
+          set +e
+          bun test ./essais > "${RUNNER_TEMP}/essais-passerelle.txt" 2>&1
+          CODE=$?
+          set -e
+          cat "${RUNNER_TEMP}/essais-passerelle.txt"
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-passerelle.txt" "${FICHIERS_PASSERELLE_ATTENDUS}" \
+            <<< "${ESSAIS_PASSERELLE_ATTENDUS}"
+          exit "${CODE}"
+
+      - name: Typage de la passerelle
+        if: ${{ !cancelled() }}
+        run: ./node_modules/.bin/tsc --noEmit -p kua/passerelle/tsconfig.json
+
+      # Le faux modele sert de fournisseur a l'essai de bout en bout.
+      - name: Essais du faux modele
+        if: ${{ !cancelled() }}
+        run: python3 -I kua/observer/essais/test_faux_modele.py

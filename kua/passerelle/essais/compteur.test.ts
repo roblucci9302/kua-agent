@@ -1,0 +1,224 @@
+// Couture : la passerelle et son magasin ; faux flux de chaque format, usage et coût lus dans le relevé.
+import { describe, expect, test } from "bun:test"
+import { NANODOLLARS, TABLE, coutReel } from "../prix.ts"
+import type { NomFournisseur, Usage } from "../types.ts"
+import {
+  COMPTE,
+  FLUX,
+  FORMATS,
+  FOURNISSEURS,
+  JOUR,
+  JSON_COMPLET,
+  RANG_USAGE_FINAL,
+  TABLE_ESSAI,
+  USAGE_ATTENDU,
+  amontNormal,
+  corpsCourt,
+  coutDe,
+  creerBanc,
+  demande,
+  fluxOctets,
+  formatDe,
+  modeleFort,
+  montantReserve,
+  octets,
+  reponseFlux,
+  reponseJson,
+  recu,
+} from "./outils.ts"
+import type { Amont, OptionsBanc } from "./outils.ts"
+
+async function passer(fournisseur: NomFournisseur, amont: Amont, options: OptionsBanc = {}, corps?: unknown) {
+  const banc = await creerBanc(amont, options)
+  const reponse = await banc.passerelle(demande(fournisseur, { corps: corps ?? corpsCourt(fournisseur) }))
+  await reponse.text().catch(() => "coupé")
+  return banc
+}
+
+/** Laisse le règlement se terminer après un abandon. */
+const souffler = () => new Promise((resoudre) => setTimeout(resoudre, 5))
+
+const usageDe = (ecart: Partial<Usage>): Usage => ({
+  entree: 0,
+  cacheLecture: 0,
+  cacheEcriture: 0,
+  cacheEcritureLongue: 0,
+  sortie: 0,
+  ...ecart,
+})
+
+describe("passerelle compteur", () => {
+  test("usage et coût comptés par compte, mois, jour, fournisseur et modèle, dans chaque format", async () => {
+    for (const fournisseur of FOURNISSEURS) {
+      const { magasin, passerelle } = await passer(fournisseur, amontNormal(fournisseur))
+      const usage = USAGE_ATTENDU[formatDe(fournisseur)]
+      const ligne = {
+        compte: COMPTE,
+        mois: "2026-12",
+        jour: JOUR,
+        fournisseur,
+        modele: modeleFort(fournisseur),
+        demandes: 1,
+        interrompues: 0,
+        usage,
+        cout: coutDe(usage),
+      }
+      expect(await magasin.releve()).toEqual([ligne])
+      expect(await magasin.depense(JOUR)).toBe(ligne.cout)
+      await (await passerelle(demande(fournisseur, { corps: corpsCourt(fournisseur) }))).text()
+      const [double] = await magasin.releve()
+      expect(double?.demandes).toBe(2)
+      expect(double?.usage.sortie).toBe(2 * usage.sortie)
+      expect(double?.cout).toBe(2 * ligne.cout)
+    }
+  })
+
+  test("le même usage se lit dans une réponse sans flux", async () => {
+    for (const fournisseur of FORMATS) {
+      const format = formatDe(fournisseur)
+      const { passerelle, magasin } = await creerBanc(() => reponseJson(200, JSON_COMPLET[format]))
+      const corps = { ...corpsCourt(fournisseur), ...(fournisseur === "google" ? {} : { stream: false }) }
+      const chemin = `/v1/google/models/${modeleFort("google")}:generateContent`
+      await (await passerelle(demande(fournisseur, { corps, ...(fournisseur === "google" ? { chemin } : {}) }))).text()
+      const [ligne] = await magasin.releve()
+      expect(ligne?.usage).toEqual(USAGE_ATTENDU[format])
+      expect(ligne?.interrompues).toBe(0)
+    }
+  })
+
+  test("usage lu quel que soit l'endroit où les morceaux sont coupés, même au milieu d'un caractère", async () => {
+    for (const fournisseur of FORMATS) {
+      const entier = octets(FLUX[formatDe(fournisseur)].join(""))
+      const accent = entier.indexOf(0xc3)
+      expect(accent).toBeGreaterThan(0)
+      const decoupes: Uint8Array[][] = [[entier.slice(0, accent + 1), entier.slice(accent + 1)]]
+      for (const taille of [1, 2, 3, 7, 64])
+        decoupes.push(
+          Array.from({ length: Math.ceil(entier.length / taille) }, (_, rang) =>
+            entier.slice(rang * taille, (rang + 1) * taille),
+          ),
+        )
+      for (const morceaux of decoupes) {
+        const { magasin } = await passer(fournisseur, () => reponseFlux(fluxOctets(morceaux)))
+        expect((await magasin.releve())[0]?.usage).toEqual(USAGE_ATTENDU[formatDe(fournisseur)])
+      }
+    }
+  })
+
+  test("fins de ligne CRLF et dernière ligne sans retour : usage lu", async () => {
+    for (const fournisseur of FORMATS) {
+      const utiles = FLUX[formatDe(fournisseur)].slice(0, RANG_USAGE_FINAL[formatDe(fournisseur)] + 1).join("")
+      for (const texte of [utiles.replaceAll("\n", "\r\n"), utiles.trimEnd()]) {
+        const { magasin } = await passer(fournisseur, () => reponseFlux(fluxOctets([texte])))
+        expect((await magasin.releve())[0]?.usage).toEqual(USAGE_ATTENDU[formatDe(fournisseur)])
+      }
+    }
+  })
+
+  test("coupure de l'amont avant l'usage final : le montant réservé devient le coût, dans chaque format", async () => {
+    for (const fournisseur of FORMATS) {
+      const format = formatDe(fournisseur)
+      for (const coupure of [true, false]) {
+        const debut = FLUX[format].slice(0, RANG_USAGE_FINAL[format])
+        const { magasin, appels, journal } = await passer(fournisseur, () => reponseFlux(fluxOctets(debut, coupure)))
+        const [ligne] = await magasin.releve()
+        expect(ligne?.interrompues).toBe(1)
+        expect(ligne?.cout).toBe(montantReserve(recu(appels)))
+        expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
+        expect(journal.at(-1)?.interrompue).toBe(true)
+      }
+    }
+  })
+
+  test("coupure après l'usage final : coût réel", async () => {
+    for (const fournisseur of FORMATS) {
+      const format = formatDe(fournisseur)
+      const debut = FLUX[format].slice(0, RANG_USAGE_FINAL[format] + 1)
+      const { magasin } = await passer(fournisseur, () => reponseFlux(fluxOctets(debut, true)))
+      expect(await magasin.depense(JOUR)).toBe(coutDe(USAGE_ATTENDU[format]))
+    }
+  })
+
+  test("un usage illisible ou négatif n'est pas un usage : montant réservé gardé", async () => {
+    const usages = [{ prompt_tokens: -5, completion_tokens: 1 }, { prompt_tokens: "9", completion_tokens: 1 }, {}, 3]
+    for (const usage of usages) {
+      const flux = `data: ${JSON.stringify({ choices: [], usage })}\n\n`
+      const { magasin, appels } = await passer("deepseek", () => reponseFlux(fluxOctets([flux])))
+      expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
+    }
+  })
+
+  test("client parti en plein flux : l'appel à l'amont est coupé, le montant réservé est gardé", async () => {
+    for (const fournisseur of FORMATS) {
+      let annule = false
+      const premier = FLUX[formatDe(fournisseur)][0]!
+      const sansFin = () =>
+        new ReadableStream<Uint8Array>({
+          start: (controleur) => controleur.enqueue(octets(premier)),
+          cancel: () => {
+            annule = true
+          },
+        })
+      const { passerelle, magasin, appels } = await creerBanc(() => reponseFlux(sansFin()))
+      const reponse = await passerelle(demande(fournisseur, { corps: corpsCourt(fournisseur) }))
+      const lecteur = reponse.body!.getReader()
+      await lecteur.read()
+      await lecteur.cancel()
+      await souffler()
+      expect(annule).toBe(true)
+      expect(recu(appels).options.signal?.aborted).toBe(true)
+      expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
+      expect((await magasin.releve())[0]?.interrompues).toBe(1)
+    }
+  })
+
+  test("client parti avant la réponse : l'appel à l'amont est coupé, le montant réservé est gardé", async () => {
+    const depart = new AbortController()
+    const { passerelle, magasin, appels } = await creerBanc(
+      ({ options }) =>
+        new Promise((_, rejeter) => {
+          options.signal!.addEventListener("abort", () => rejeter(new DOMException("coupé", "AbortError")))
+          setTimeout(() => depart.abort(), 1)
+        }),
+    )
+    await passerelle(demande("openai", { corps: corpsCourt("openai"), signal: depart.signal }))
+    expect(recu(appels).options.signal?.aborted).toBe(true)
+    expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
+  })
+
+  test("le coût va au jour UTC de la réservation, même si la réponse finit le lendemain", async () => {
+    let instant = new Date("2026-12-31T23:59:59Z")
+    const amont: Amont = () => {
+      instant = new Date("2027-01-01T00:00:05Z")
+      return amontNormal("openai")({} as never)
+    }
+    const { magasin } = await passer("openai", amont, { horloge: () => instant })
+    expect(await magasin.depense("2026-12-31")).toBe(coutDe(USAGE_ATTENDU.openai))
+    expect(await magasin.depense("2027-01-01")).toBe(0)
+    expect((await magasin.releve())[0]?.mois).toBe("2026-12")
+  })
+
+  test("le prix suit le palier atteint par l'entrée entière, cache compris", () => {
+    const modele = TABLE_ESSAI[0]!
+    expect(coutReel(modele, usageDe({ entree: 9_000, cacheLecture: 1_000 }))).toBe(9_000_000 + 100_000)
+    expect(coutReel(modele, usageDe({ entree: 9_000, cacheLecture: 1_001 }))).toBe(90_000_000 + 1_001_000)
+    expect(coutReel(modele, usageDe({ cacheEcritureLongue: 10, sortie: 1 }))).toBe(40_000 + 10_000)
+  })
+
+  test("table des prix : complète, deux modèles au plus par fournisseur, sortie pleine à 0,25 $ au plus", () => {
+    for (const fournisseur of FOURNISSEURS) {
+      const modeles = TABLE.filter((modele) => modele.fournisseur === fournisseur)
+      expect(modeles.map((modele) => modele.role).sort()).toEqual(["economique", "fort"])
+      for (const modele of modeles) {
+        expect(Number.isInteger(modele.sortieMax) && modele.sortieMax > 0).toBe(true)
+        expect(modele.paliers.at(-1)?.jusqua).toBe(null)
+        for (const { jusqua: _, ...prix } of modele.paliers) {
+          for (const valeur of Object.values(prix)) expect(valeur).toBeGreaterThan(0)
+          expect((modele.sortieMax * prix.sortie) / 1_000_000).toBeLessThanOrEqual(0.25)
+        }
+      }
+    }
+    const sortie = TABLE.find((modele) => modele.fournisseur === "anthropic" && modele.role === "fort")!
+    expect(coutReel(sortie, usageDe({ sortie: 1_000_000 }))).toBe(10 * NANODOLLARS)
+  })
+})
