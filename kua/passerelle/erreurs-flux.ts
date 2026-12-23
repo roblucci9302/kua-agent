@@ -18,7 +18,7 @@ function estReponse(format: NomFormat, evenement: Objet): boolean {
   return typeof evenement.type === "string"
 }
 
-const present = (valeur: unknown) => valeur !== undefined && valeur !== null
+const present = (valeur: unknown) => valeur !== undefined && valeur !== null && valeur !== ""
 
 /** Rend l'erreur que porte l'événement, dans la forme de son fournisseur. */
 function trouverErreur(format: NomFormat, evenement: Objet): unknown {

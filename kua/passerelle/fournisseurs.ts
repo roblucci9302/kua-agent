@@ -1,7 +1,17 @@
 // Les cinq fournisseurs : format de leur API, en-tête de clé, et les seuls chemins relayés.
 import type { NomFormat, NomFournisseur } from "./types.ts"
 
-type Fournisseur = { format: NomFormat; enteteCle: "authorization" | "x-api-key" | "x-goog-api-key"; adresse: string }
+type Fournisseur = {
+  format: NomFormat
+  enteteCle: "authorization" | "x-api-key" | "x-goog-api-key"
+  adresse: string
+  /** Présent : aucune demande ne part, et voici pourquoi. Se lève ici, par un changement relu. */
+  ferme?: string
+}
+
+/** Sans cette borne, une demande peut coûter plus que sa réservation. */
+const REFLEXION_SANS_BORNE =
+  "la réflexion est-elle bornée par la sortie demandée ? non documenté pour cette API, à lever par un essai réel"
 
 export const FOURNISSEURS: Record<NomFournisseur, Fournisseur> = {
   anthropic: { format: "anthropic", enteteCle: "x-api-key", adresse: "https://api.anthropic.com/v1" },
@@ -10,8 +20,14 @@ export const FOURNISSEURS: Record<NomFournisseur, Fournisseur> = {
     format: "google",
     enteteCle: "x-goog-api-key",
     adresse: "https://generativelanguage.googleapis.com/v1beta",
+    ferme: REFLEXION_SANS_BORNE,
   },
-  deepseek: { format: "chat", enteteCle: "authorization", adresse: "https://api.deepseek.com" },
+  deepseek: {
+    format: "chat",
+    enteteCle: "authorization",
+    adresse: "https://api.deepseek.com",
+    ferme: REFLEXION_SANS_BORNE,
+  },
   qwen: {
     format: "chat",
     enteteCle: "authorization",
@@ -33,6 +49,10 @@ const CHEMIN_MODELES = "/v1/modeles"
 export type Appel = { suffixe: string; modele?: string }
 
 export const estNomFournisseur = (nom: string): nom is NomFournisseur => Object.hasOwn(FOURNISSEURS, nom)
+
+export const OUVERTS = Object.keys(FOURNISSEURS)
+  .filter(estNomFournisseur)
+  .filter((nom) => FOURNISSEURS[nom].ferme === undefined)
 
 export const estListeModeles = (methode: string, { pathname, search }: URL) =>
   methode === "GET" && pathname === CHEMIN_MODELES && search === ""

@@ -11,6 +11,7 @@ type Environnement = Record<string, string | undefined>
 const PORT_MAX = 65_535
 const PLAFOND_JOUR_DOLLARS = "3.5"
 const PLAFOND_COMPTE_DOLLARS = "1"
+const DEMANDES_SIMULTANEES = "4"
 const EMPREINTE = /^[0-9a-f]{64}$/
 const NOM_COMPTE = /^[\w-]{1,64}$/
 const CLE = /^[\x21-\x7e]+$/
@@ -52,6 +53,13 @@ function lirePlafond(environnement: Environnement, nom: string, defaut: string):
   return Math.round(Number(valeur) * NANODOLLARS)
 }
 
+function lireSimultanees(environnement: Environnement): number {
+  const nom = "KUA_DEMANDES_SIMULTANEES"
+  const valeur = environnement[nom] ?? DEMANDES_SIMULTANEES
+  if (!/^[1-9]\d?$/.test(valeur)) refuser(nom, "un nombre de 1 à 99 est attendu")
+  return Number(valeur)
+}
+
 /** `https`, ou `http` vers cette machine seulement : la clé du serveur y voyage. */
 function lireAdresse(environnement: Environnement, nom: string, defaut: string): string {
   const valeur = environnement[nom] ?? defaut
@@ -84,6 +92,7 @@ export function lireConfiguration(environnement: Environnement): Configuration {
         global: lirePlafond(environnement, "KUA_PLAFOND_JOUR_DOLLARS", PLAFOND_JOUR_DOLLARS),
         compte: lirePlafond(environnement, "KUA_PLAFOND_COMPTE_DOLLARS", PLAFOND_COMPTE_DOLLARS),
       },
+      simultanees: lireSimultanees(environnement),
     },
   }
 }

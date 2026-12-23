@@ -3,8 +3,8 @@ import { empreinte, entetesAmont, lireJeton } from "./acces.ts"
 import { preparer } from "./demande.ts"
 import type { DemandePrete } from "./demande.ts"
 import { REFUS_ILLISIBLE, ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
-import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, reponseErreur } from "./erreurs.ts"
-import { FOURNISSEURS, decouper, estListeModeles, trouverAppel } from "./fournisseurs.ts"
+import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, refusSimultanees, reponseErreur } from "./erreurs.ts"
+import { FOURNISSEURS, OUVERTS, decouper, estListeModeles, trouverAppel } from "./fournisseurs.ts"
 import type { Compte, Magasin } from "./magasin.ts"
 import { lireAuPlus } from "./octets.ts"
 import { TABLE, coutReel, coutSortieSeule } from "./prix.ts"
@@ -25,6 +25,10 @@ export type Dependances = {
   /** `fetch` par défaut ; remplacé dans les essais. */
   appeler?: (adresse: string, options: RequestInit) => Promise<Response>
   horloge?: () => Date
+  /** Fournisseurs servis ; par défaut, ceux que `fournisseurs.ts` ne ferme pas. Remplacé dans les essais. */
+  ouverts?: readonly NomFournisseur[]
+  /** Durée la plus longue d'un appel. */
+  dureeMaxMs?: number
 }
 
 type Outils = Required<Dependances>
@@ -32,6 +36,8 @@ type Outils = Required<Dependances>
 type Suivi = { connu: Partial<EntreeJournal>; noter: (fin: EntreeJournal) => void }
 type Engagement = { id: string; prete: DemandePrete; fournisseur: NomFournisseur }
 
+/** Au-delà, l'appel est coupé et sa place se rouvre. 32 000 jetons de sortie prennent moitié moins à 35 par seconde. */
+const DUREE_MAX_MS = 30 * 60 * 1000
 const LONGUEUR_JOUR = "AAAA-MM-JJ".length
 /** Assez pour reconnaître une erreur ; le reste n'est pas lu. */
 const ERREUR_LUE_OCTETS = 64 * 1024
@@ -43,8 +49,10 @@ async function identifier(requete: Request, fournisseur: NomFournisseur | undefi
   return compte
 }
 
-function listerModeles(table: readonly Modele[]): Response {
-  const modeles = table.map(({ fournisseur, id, role, sortieMax }) => ({ fournisseur, modele: id, role, sortieMax }))
+function listerModeles({ table, ouverts }: Outils): Response {
+  const modeles = table
+    .filter(({ fournisseur }) => ouverts.includes(fournisseur))
+    .map(({ fournisseur, id, role, sortieMax }) => ({ fournisseur, modele: id, role, sortieMax }))
   return Response.json({ modeles })
 }
 
@@ -57,35 +65,53 @@ function verifierTaille({ reglages }: Outils, { modele, montant, sortie }: Deman
 }
 
 async function engager(outils: Outils, compte: Compte, fournisseur: NomFournisseur, prete: DemandePrete) {
+  const maintenant = outils.horloge()
+  const instant = maintenant.getTime()
   const reservation = await outils.magasin.reserver({
     compte: compte.id,
-    jour: outils.horloge().toISOString().slice(0, LONGUEUR_JOUR),
+    jour: maintenant.toISOString().slice(0, LONGUEUR_JOUR),
     fournisseur,
     modele: prete.modele.id,
     montant: prete.montant,
     plafonds: outils.reglages.plafonds,
+    simultanees: outils.reglages.simultanees,
+    instant,
+    echeance: instant + outils.dureeMaxMs,
   })
-  if (!reservation.accordee) throw new RefusKua(402, "kua_plafond", { motif: reservation.plafond })
+  if (!reservation.accordee) {
+    if (reservation.motif === "simultanees") throw refusSimultanees()
+    throw new RefusKua(402, "kua_plafond", { motif: reservation.motif })
+  }
   return { id: reservation.id, prete, fournisseur }
 }
 
-/** Règle au coût réel si l'usage final est connu, sinon au montant réservé. */
+/** Une place perdue bloquerait le compte : si le magasin refuse encore, elle se rouvre à son échéance. */
+const libererPlace = ({ magasin }: Outils, id: string) => magasin.liberer(id).catch(() => undefined)
+
+/** Sans usage final : le montant réservé, ou l'entrée annoncée et toute la sortie permise si c'est plus. */
+function coutInterrompu({ modele, montant, sortie }: DemandePrete, annonce: EntreeJournal["usage"]): number {
+  return annonce ? Math.max(montant, coutReel(modele, { ...annonce, sortie })) : montant
+}
+
+/** Règle au coût réel si l'usage final est connu. */
 async function regler(
-  { magasin }: Outils,
+  outils: Outils,
   { id, prete }: Engagement,
   { connu, noter }: Suivi,
-  usageFinal: EntreeJournal["usage"],
+  compteur: Compteur | undefined,
   fin: Partial<EntreeJournal>,
 ): Promise<void> {
+  const usageFinal = compteur?.final()
   const interrompue = usageFinal === undefined
   const usage = usageFinal ?? { ...USAGE_NUL }
-  const cout = usageFinal ? coutReel(prete.modele, usageFinal) : prete.montant
+  const cout = usageFinal ? coutReel(prete.modele, usageFinal) : coutInterrompu(prete, compteur?.annonce())
   const entree: EntreeJournal = { ...connu, evenement: "fin", usage, coutNanodollars: cout, interrompue, ...fin }
   try {
-    await magasin.regler(id, { usage, cout, interrompue })
+    await outils.magasin.regler(id, { usage, cout, interrompue })
     noter(entree)
   } catch (erreur) {
-    // La réservation reste engagée : la dépense est majorée, jamais oubliée.
+    // Le montant reste engagé : la dépense est majorée, jamais oubliée.
+    await libererPlace(outils, id)
     noter({ ...entree, evenement: "panne", cause: `magasin_${codeDe(erreur)}` })
   }
 }
@@ -140,14 +166,18 @@ function relayerReponse(
   suivi: Suivi,
   reponse: Response,
   coupure: AbortController,
+  minuterie: ReturnType<typeof setTimeout>,
 ): Response {
   const type = reponse.headers.get("content-type") ?? "application/json"
   const compteur = creerCompteur(FOURNISSEURS[engagement.fournisseur].format, engagement.prete.cacheLong)
-  const enFlux = type.startsWith("text/event-stream")
+  const enFlux = type.trim().toLowerCase().startsWith("text/event-stream")
   const corps = relayer({
     corps: reponse.body ?? new Blob([]).stream(),
     filtre: enFlux ? creerFiltreSse(creerExamen(engagement.fournisseur, compteur, suivi)) : creerFiltreJson(compteur.lire),
-    clore: () => regler(outils, engagement, suivi, compteur.final(), { statut: reponse.status }),
+    clore: () => {
+      clearTimeout(minuterie)
+      return regler(outils, engagement, suivi, compteur, { statut: reponse.status })
+    },
     couper: () => coupure.abort(),
   })
   return new Response(corps, { status: reponse.status, headers: { "content-type": type } })
@@ -168,7 +198,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   suivi.connu.compte = compte.id
   if (estListeModeles(requete.method, adresse)) {
     suivi.noter({ ...suivi.connu, evenement: "fin", statut: 200 })
-    return listerModeles(outils.table)
+    return listerModeles(outils)
   }
   const appel = cible && trouverAppel(cible.fournisseur, cible.reste, adresse.search)
   if (!cible || !appel || requete.method !== "POST") throw new RefusKua(400, "kua_route", { motif: "chemin" })
@@ -176,6 +206,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const { fournisseur } = cible
   const { cle, adresse: base } = outils.reglages.fournisseurs[fournisseur]
   suivi.connu.fournisseur = fournisseur
+  if (!outils.ouverts.includes(fournisseur)) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
   if (!cle) throw new RefusKua(424, "kua_fournisseur", { motif: "cle_absente" })
   const prete = await preparer(requete, fournisseur, appel, outils.table)
   suivi.connu.modele = prete.modele.id
@@ -186,18 +217,27 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const partir = () => new RefusKua(400, "kua_demande", { motif: "client_parti" })
   if (coupure.signal.aborted) throw partir()
   const engagement = await engager(outils, compte, fournisseur, prete)
-  if (coupure.signal.aborted) {
-    await outils.magasin.rendre(engagement.id)
-    throw partir()
+  const minuterie = setTimeout(() => coupure.abort(), outils.dureeMaxMs)
+  if (typeof minuterie === "object") minuterie.unref() // chez Node : n'empêche pas l'arrêt du serveur
+  try {
+    if (coupure.signal.aborted) {
+      await outils.magasin.rendre(engagement.id)
+      throw partir()
+    }
+    const reponse = await appelerAmont(outils, engagement, suivi, `${base}/${appel.suffixe}`, {
+      method: "POST",
+      headers: entetesAmont(fournisseur, cle, requete.headers),
+      body: prete.corps,
+      redirect: "manual",
+      signal: coupure.signal,
+    })
+    return relayerReponse(outils, engagement, suivi, reponse, coupure, minuterie)
+  } catch (erreur) {
+    clearTimeout(minuterie)
+    // Un refus a déjà clos la réservation. Une panne imprévue garde le montant et rend la place.
+    if (!(erreur instanceof RefusKua)) await libererPlace(outils, engagement.id)
+    throw erreur
   }
-  const reponse = await appelerAmont(outils, engagement, suivi, `${base}/${appel.suffixe}`, {
-    method: "POST",
-    headers: entetesAmont(fournisseur, cle, requete.headers),
-    body: prete.corps,
-    redirect: "manual",
-    signal: coupure.signal,
-  })
-  return relayerReponse(outils, engagement, suivi, reponse, coupure)
 }
 
 function ouvrirSuivi(journal: Journal): Suivi {
@@ -218,6 +258,8 @@ export function creerPasserelle(dependances: Dependances): (requete: Request) =>
     table: TABLE,
     appeler: (adresse, options) => fetch(adresse, options),
     horloge: () => new Date(),
+    ouverts: OUVERTS,
+    dureeMaxMs: DUREE_MAX_MS,
     ...dependances,
   }
   return async (requete) => {

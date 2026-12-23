@@ -32,6 +32,8 @@ export type Reglages = {
   fournisseurs: Record<NomFournisseur, { cle?: string; adresse: string }>
   /** En nanodollars. */
   plafonds: Plafonds
+  /** Demandes en cours au plus, par compte. */
+  simultanees: number
 }
 
 export type Plafonds = { global: number; compte: number }

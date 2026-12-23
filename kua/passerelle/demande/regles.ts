@@ -1,4 +1,5 @@
 // Petites règles qui reconstruisent un corps de demande : ce qui n'est pas permis n'est pas recopié.
+import { allongementNfc } from "../octets.ts"
 import { estObjet } from "../types.ts"
 import type { Objet } from "../types.ts"
 
@@ -33,6 +34,8 @@ const JETONS_PAR_IMAGE = 16_386
 const JETONS_PAR_ELEMENT = 16
 /** Espaces et séparateurs ajoutés autour d'un champ quand le fournisseur réécrit un schéma ou des arguments. */
 const JETONS_PAR_CHAMP = 4
+/** Un nombre relu puis réécrit change de forme : `1e15` devient `1000000000000000.0`. Le plus long : `-1.2345678901234567e-300`. */
+const JETONS_PAR_NOMBRE = 24
 
 /** Rend la valeur à envoyer, ou refuse la demande. */
 export type Regle = (valeur: unknown, contexte: Contexte) => unknown
@@ -57,14 +60,16 @@ export const nombre = siVrai((valeur) => typeof valeur === "number" && Number.is
 export const entierPositif = siVrai((valeur) => Number.isSafeInteger(valeur) && Number(valeur) > 0)
 export const parmi = (...permis: string[]) => siVrai((valeur) => typeof valeur === "string" && permis.includes(valeur))
 
-function compterChamps(valeur: unknown): number {
+/** Ce que la réécriture d'une valeur peut ajouter à ses octets. */
+function compterReecriture(valeur: unknown): number {
+  if (typeof valeur === "number") return JETONS_PAR_NOMBRE
   if (typeof valeur !== "object" || valeur === null) return 0
-  return Object.values(valeur).reduce((total: number, contenu) => total + 1 + compterChamps(contenu), 0)
+  return Object.values(valeur).reduce((total: number, contenu) => total + JETONS_PAR_CHAMP + compterReecriture(contenu), 0)
 }
 
 /** Contenu sans effet chez le fournisseur : le schéma d'un outil de fonction, son résultat. */
 export const libre: Regle = (valeur, contexte) => {
-  contexte.jetonsAjoutes += compterChamps(valeur) * JETONS_PAR_CHAMP
+  contexte.jetonsAjoutes += compterReecriture(valeur)
   return valeur
 }
 
@@ -80,8 +85,8 @@ export const parametresEcrits: Regle = (valeur, contexte) => {
   const lus = lireJson(valeur)
   if (lus === undefined) return valeur
   parametres(lus, contexte)
-  // Un nombre écrit `1e15` s'allonge quand il est réécrit.
-  contexte.jetonsAjoutes += Math.max(0, JSON.stringify(lus).length - valeur.length)
+  // Ces textes-là sont échappés une fois de plus : le parcours de la demande entière ne les voit pas décodés.
+  contexte.jetonsAjoutes += allongementNfc(lus)
   return valeur
 }
 

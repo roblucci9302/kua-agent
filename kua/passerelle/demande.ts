@@ -8,7 +8,7 @@ import type { Contexte, Regle } from "./demande/regles.ts"
 import { RefusKua } from "./erreurs.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
 import type { Appel } from "./fournisseurs.ts"
-import { lireAuPlus } from "./octets.ts"
+import { allongementNfc, lireAuPlus, peser } from "./octets.ts"
 import { coutMajore, trouverModele } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { NomFormat, NomFournisseur, Objet } from "./types.ts"
@@ -44,15 +44,10 @@ async function lireTexte(requete: Request): Promise<string> {
 
 export type DemandePrete = { modele: Modele; corps: string; sortie: number; montant: number; champsRetires: number; cacheLong: boolean }
 
-const peser = (texte: string) => new TextEncoder().encode(texte).length
-
-/**
- * Le plus que la demande puisse coûter. Un jeton de texte couvre au moins un octet, compté après la
- * normalisation NFC par laquelle commence le découpage de Qwen : elle peut allonger un caractère.
- */
-function majorer(modele: Modele, corps: string, sortie: number, contexte: Contexte): number {
-  const octets = Math.max(peser(corps), peser(corps.normalize("NFC")))
-  const entree = octets - contexte.octetsImages + contexte.jetonsAjoutes + JETONS_FIXES
+/** Le plus que la demande puisse coûter. Un jeton de texte couvre au moins un octet. */
+function majorer(modele: Modele, corps: Objet, texte: string, sortie: number, contexte: Contexte): number {
+  const octets = peser(texte) - contexte.octetsImages + allongementNfc(corps)
+  const entree = octets + contexte.jetonsAjoutes + JETONS_FIXES
   return coutMajore(modele, { entree, sortie, cacheLong: contexte.cacheLong })
 }
 
@@ -70,7 +65,7 @@ export async function preparer(
     if (!modele) throw new RefusKua(400, "kua_route", { motif: "modele" })
     const { corps, sortie } = finaliser(fournisseur, propre, modele.sortieMax)
     const texte = JSON.stringify(corps)
-    const montant = majorer(modele, texte, sortie, contexte)
+    const montant = majorer(modele, corps, texte, sortie, contexte)
     const { champsRetires, cacheLong } = contexte
     return { modele, corps: texte, sortie, montant, champsRetires, cacheLong }
   } catch (erreur) {

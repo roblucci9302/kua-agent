@@ -98,16 +98,25 @@ function creerLecteur(format: NomFormat, cacheLong: boolean): Lecteur {
   return format === "openai" ? lireOpenai : lireChat
 }
 
-export type Compteur = { lire(evenement: Objet): void; final(): Usage | undefined }
+export type Compteur = {
+  lire(evenement: Objet): void
+  final(): Usage | undefined
+  /** L'usage annoncé dès le début, avant toute sortie : Anthropic seulement. */
+  annonce(): Usage | undefined
+}
 
 /** `cacheLong` : la demande écrit un cache d'une heure (Anthropic). */
 export function creerCompteur(format: NomFormat, cacheLong: boolean): Compteur {
   const lire = creerLecteur(format, cacheLong)
   let final: Usage | undefined
+  let annonce: Usage | undefined
   return {
     lire: (evenement) => {
       final = lire(evenement) ?? final
+      if (format !== "anthropic" || evenement.type !== "message_start") return
+      annonce = lecteurAnthropic(cacheLong)({ ...objetOuVide(evenement.message), type: "message", stop_reason: "annonce" })
     },
     final: () => final,
+    annonce: () => annonce,
   }
 }

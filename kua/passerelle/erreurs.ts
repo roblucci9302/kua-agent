@@ -14,30 +14,44 @@ export const MESSAGES: Record<CodeErreur, string> = {
   kua_passager: "Le fournisseur de modèles ne répond pas pour le moment.",
 }
 
+const TROP_A_LA_FOIS = "Trop de demandes en même temps pour ce compte. La suivante partira dans un instant."
+const ATTENTE_PLACE_SECONDES = "2"
+
 export class RefusKua extends Error {
   readonly statut: number
   readonly code: CodeErreur
   readonly attente: string | undefined
   /** Pour le journal : un mot de notre vocabulaire ou un code système, jamais un texte reçu. */
   readonly motif: string | undefined
-  constructor(statut: number, code: CodeErreur, { attente, motif }: { attente?: string; motif?: string } = {}) {
+  /** Pour l'utilisateur ; par défaut, la phrase du code. */
+  readonly phrase: string
+  constructor(
+    statut: number,
+    code: CodeErreur,
+    { attente, motif, phrase }: { attente?: string; motif?: string; phrase?: string } = {},
+  ) {
     super(code)
     this.statut = statut
     this.code = code
     this.attente = attente
     this.motif = motif
+    this.phrase = phrase ?? MESSAGES[code]
   }
 }
 
-function corpsErreur(format: NomFormat | undefined, statut: number, code: CodeErreur): unknown {
-  const message = MESSAGES[code]
+/** Toutes les places du compte sont prises : l'agent réessaie de lui-même. */
+export const refusSimultanees = () =>
+  new RefusKua(429, "kua_passager", { motif: "simultanees", attente: ATTENTE_PLACE_SECONDES, phrase: TROP_A_LA_FOIS })
+
+function corpsErreur(format: NomFormat | undefined, { statut, code, phrase: message }: RefusKua): unknown {
   if (format === "anthropic") return { type: "error", error: { type: code, message } }
   if (format === "google") return { error: { code: statut, message, status: code } }
   return { error: { message, type: code, param: null, code } }
 }
 
-export function reponseErreur(format: NomFormat | undefined, { statut, code, attente }: RefusKua): Response {
-  return new Response(JSON.stringify(corpsErreur(format, statut, code)), {
+export function reponseErreur(format: NomFormat | undefined, refus: RefusKua): Response {
+  const { statut, code, attente } = refus
+  return new Response(JSON.stringify(corpsErreur(format, refus)), {
     status: statut,
     headers: {
       "content-type": "application/json",
