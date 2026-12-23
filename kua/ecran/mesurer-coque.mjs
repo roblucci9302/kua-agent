@@ -1,0 +1,2336 @@
+#!/usr/bin/env node
+// Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
+// profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms>
+//         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
+// --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
+// Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
+// sur un dossier personnel et des dossiers XDG jetables avec le faux modèle local
+// (code/kua-agent/kua/observer/faux_modele.py). agent-fil : la question du scénario est envoyée une seule fois
+// (Entrée), sa réponse lue dans le fil, et les requêtes reçues par le faux modèle ne doivent contenir aucun texte
+// de la vraie configuration. agent-conversation : question au scénario lent ; pendant la réponse, le signe
+// « en cours » de Kua (et non le tourniquet de l'amont), qui tourne puis reste fixe en mouvement réduit émulé,
+// sans chrono ; après, bulle, réponse et code en ligne aux valeurs de la maquette (MAQUETTE_FIL), selon le thème.
+// agent-composeur : le composeur aux valeurs des maquettes Page-Agent-Etats et Page-Composeur-Menus (MAQUETTE_COMPOSEUR),
+// selon le thème et la langue : carte, anneau au focus clavier (Tab), zone et invite sans touche, pilule du mode,
+// modèle, envoi à vide, rempli puis « Arrêter » pendant le scénario lent ; variante (le faux modèle en déclare),
+// indexation et « améliorer la demande » absentes de la barre, puis du menu replié (vue rétrécie ; sans bouton « … »
+// dans la vue rétrécie, rien n'y est replié).
+// agent-accord et agent-refus (N4) : profil `bash: "ask"`, scénario par défaut du faux modèle (write, bash, texte).
+// Avant le clic : carte d'accord dans le fil, session occupée, bonjour.txt écrit, commande-lancee.txt absent, journal
+// du faux modèle arrêté à la requête qui a demandé bash. agent-accord : forme et valeurs de la carte (MAQUETTE_ACCORD,
+// selon le thème et la langue), Tab d'Autoriser à Refuser, clic à la souris sur Autoriser une fois (témoin créé,
+// carte disparue, requête portant le résultat, texte final), puis bouclier absent de la barre et du menu replié.
+// agent-refus : un clic sur Refuser (aucun champ de raison, carte retirée, Envoyer revenu, ligne d'activité absente),
+// puis 10 s après le clic, témoin absent et aucune nouvelle requête à outils au journal (requêtes de titre exclues).
+// agent-erreur (N5a) : scénario « panne » du faux modèle, fichier témoin de panne créé avant l'envoi. Le moteur
+// réessaie (500 avec retry-after-ms: 100) puis abandonne : carte d'erreur dans le fil avec « Réessayer ». L'outil
+// lève la panne (témoin supprimé), clique Réessayer, puis vérifie : carte disparue, réponse du faux modèle dans le
+// fil sous la même demande, une seule bulle de l'utilisateur, aucune commande lancée, et au journal du faux modèle
+// des requêtes en 500 puis une requête réussie.
+// agent-carte-erreur (N5b) : le parcours d'agent-erreur, plus, la carte là, sa forme et ses textes aux valeurs des
+// maquettes Page-Pannes A et Page-Agent-Etats (MAQUETTE_CARTE_ERREUR, selon le thème et la langue) : pictogramme
+// Refusé, titre, phrase, Réessayer seul et principal, aucun texte brut ni « Kilo » ni « Détails ».
+// agent-une-panne (N5b) : scénario « une panne » du faux modèle (témoin créé avant l'envoi, retiré par le faux
+// modèle à sa 500) : « Nouvelle tentative… » vu dans la ligne d'activité pendant l'attente du moteur (≈ 2 s), sans
+// texte brut, compte à rebours ni bouton rouge, puis la réponse dans le fil, aucune carte d'erreur, et au journal
+// une requête à outils en 500 puis une en 200.
+// Le faux modèle écoute sur un port fixe, choisi au départ : l'outil sait l'arrêter et le relancer sur la même adresse.
+// agent-connexion (N6) : faux modèle arrêté AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
+// panne A dans le fil (forme et textes de la maquette selon le thème et la langue), aucun texte brut dans le panneau
+// ni la ligne d'activité ; pendant COUPURE_MS, les attentes réseau du moteur comptées dans son journal (séance
+// jetable, XDG_DATA_HOME/kua/log : un requestID neuf par « waiting for network », un par tentative) : au plus
+// MAX_ATTENTES_COUPURE ; faux modèle relancé : la réponse paraît sans clic, la carte part, et le journal du moteur
+// porte la restauration par la sonde (« network restored ») de la dernière attente.
+// agent-connexion-reessayer (N6) : même coupure ; clic sur Réessayer modèle encore coupé : la carte reste et une
+// nouvelle attente s'ouvre ; faux modèle relancé puis clic aussitôt : la réponse paraît, et la dernière attente n'a
+// aucune restauration par la sonde au journal (la réponse vient du clic : une attente répondue quitte la liste du
+// moteur, sa sonde s'arrête). Si la sonde l'a restaurée avant le clic (fenêtre de moins d'une période de 3 s), la
+// ligne le dit en ÉCART : rejouer.
+// agent-noms (M1) : le parcours d'agent-fil (une demande, sa réponse dans le fil), puis les noms : le processus du
+// moteur est `…/kilocode.kilo-code/bin/kua serve` (lu par ps, descendant de Kua) et aucun `…/bin/kilo serve` n'en
+// descend ; la base xdg/data/kua/kua.db existe (canal « latest » des constructions) ; aucun fichier ni dossier dont
+// le nom commence par « kilo » dans le dossier personnel jetable ni sous xdg/ (sauf xdg/config/kua/kilo.jsonc, écrit
+// par l'outil : décision n° 8), donc aucun kilo.db ; aucune nouvelle entrée « kilo* » dans $TMPDIR pendant la séance.
+// KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
+// de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
+// Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
+
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Mesures attendues (design-system § 3), en pixels CSS.
+const HAUTEUR_TITRE = 40;
+const HAUTEUR_ONGLETS_LATERAUX = 36;
+const HAUTEUR_ONGLET_FICHIER = 36;
+const HAUTEUR_EN_TETE_TERMINAL = 32;
+const HAUTEUR_EN_TETE_AGENT = 40;
+const HAUTEUR_BARRE_ETAT = 24;
+const TOLERANCE_HAUTEUR = 0.5;
+const LARGEUR_BARRE_LATERALE = 232;
+const LARGEUR_AGENT = 372;
+const TOLERANCE_LARGEUR = 2;
+const ONGLETS_LATERAUX = ["Fichiers", "Recherche", "Versions"];
+// La vue de l'agent (`kilo-code.SidebarProvider`) est une webview : VS Code ne met pas l'id de la vue dans
+// le DOM, il dessine une iframe en surimpression au-dessus du corps de la vue. On la reconnaît à son src.
+const ID_EXTENSION_AGENT = "kilocode.kilo-code";
+const SELECTEUR_VUE_AGENT = `iframe[src*="extensionId=${ID_EXTENSION_AGENT}"][src*="purpose=webviewView"]`;
+// Signe que l'extension est chargée : sa vue, ou un élément qu'elle a posé (id préfixé par l'extension).
+const SELECTEUR_EXTENSION_CHARGEE = `${SELECTEUR_VUE_AGENT}, [id^="${ID_EXTENSION_AGENT}."]`;
+const MOTS_INTERDITS_AGENT = ["Kilo", "Chat"];
+const MOT_ATTENDU_AGENT = "Agent";
+const LIBELLES_BIENVENUE = ["Welcome", "Bienvenue", "Walkthrough", "Get Started", "Démarrage"];
+// Polices attendues (design-system § 2) : lues dans la police réellement rendue (CSS.getPlatformFontsForNode),
+// chargée par @font-face depuis l'application (isCustomFont), jamais une police du système.
+const POLICE_INTERFACE = "Geist";
+const POLICE_CODE = "Geist Mono";
+// Le texte mesuré est marqué par cet attribut dans la page, puis retrouvé dans l'arbre du DOM du débogueur.
+const ATTRIBUT_MESURE = "data-kua-police";
+// La vue de l'agent : document interne d'une iframe de webview, servie hors du processus du workbench.
+const ID_CADRE_AGENT = "active-frame";
+// Faux modèle local ; la question choisit son scénario par un mot (`kua-scenario:<nom>`).
+// Même fichier à deux endroits : kua/ecran/ du dépôt de l'agent (à côté de kua/observer/), et outils/ du projet.
+const ICI = dirname(fileURLToPath(import.meta.url));
+const FAUX_MODELE_VOISIN = resolve(ICI, "..", "observer", "faux_modele.py");
+const FAUX_MODELE = existsSync(FAUX_MODELE_VOISIN) ? FAUX_MODELE_VOISIN : resolve(ICI, "..", "code", "kua-agent", "kua", "observer", "faux_modele.py");
+// Composeur de l'agent : désactivé tant que le serveur du moteur n'est pas connecté (PromptInput.tsx).
+const SELECTEUR_COMPOSEUR = "textarea.prompt-input";
+// Fil de la conversation ; le titre de la session (en-tête) peut porter le même texte et n'en fait pas partie.
+const SELECTEUR_FIL = ".message-list";
+const HORS_FIL = 'textarea, .sr-only, [data-slot^="task-header"]';
+// Texte témoin : première ligne non vide d'un fichier de la vraie configuration, assez longue et avec une
+// lettre pour ne pas se confondre avec une ligne de syntaxe (« { ») présente partout.
+const LONGUEUR_MIN_TEMOIN = 8;
+const TAILLE_MAX_TEMOIN = 1_000_000;
+// Variables de l'environnement réel qui pourraient régler le moteur ou lui donner une clé : retirées.
+const VARIABLES_RETIREES = /^(KILO|OPENCODE)_|_API_KEY$/;
+// Noms du moteur (M1) : exécutable, dossier sous les XDG et base (canal « latest » des constructions).
+// Le fichier de réglages garde son nom de Kilo (décision n° 8).
+const NOM_MOTEUR = "kua";
+const FICHIER_CONFIGURATION = "kilo.jsonc";
+const BASE_MOTEUR = "kua.db";
+const MOTIF_PROCESSUS_MOTEUR = /\/kilocode\.kilo-code\/bin\/kua serve(\s|$)/;
+const MOTIF_ANCIEN_MOTEUR = /\/bin\/kilo serve(\s|$)/;
+const MOTIF_ANCIEN_NOM = /^kilo/i;
+// Entrées de $TMPDIR dont le nom commence par « kilo » (agent-noms) : relevées avant le lancement puis après la séance.
+const entreesTmpKilo = () => readdirSync(tmpdir()).filter((n) => /^kilo/i.test(n));
+
+// Délais (millisecondes).
+const DELAI_GLOBAL_MS = 120_000;
+// Modes de l'agent : le contenu de la vue de l'agent met une trentaine de secondes à s'afficher après le workbench.
+const DELAI_GLOBAL_AGENT_MS = 180_000;
+// Connexion perdue (N6) : coupure de 30 s, puis reprise.
+const DELAI_GLOBAL_CONNEXION_MS = 240_000;
+const DELAI_FAUX_MODELE_MS = 10_000;
+// Un seul envoi (Entrée) : le composeur doit se vider dans ce délai, sans second geste.
+const DELAI_ENVOI_MS = 5_000;
+const DELAI_REPONSE_MS = 60_000;
+const DELAI_CONTENU_AGENT_MS = 90_000;
+const DELAI_TEXTE_MS = 15_000;
+const DELAI_DEMARRAGE_MS = 60_000;
+const DELAI_AGENT_MS = 25_000;
+const REPOS_APRES_AGENT_MS = 3_000;
+const REPOS_ACCUEIL_MS = 5_000;
+// Avant une capture : le contenu de la vue de l'agent met une trentaine de secondes à s'afficher.
+const REPOS_AVANT_CAPTURE_MS = 40_000;
+const DELAI_PANNEAU_MS = 5_000;
+const DELAI_ARRET_MS = 8_000;
+const PAS_SONDAGE_MS = 300;
+
+// Modes de l'agent. Pour chacun : le délai global ; s'il converse, le scénario (question envoyée et réponse
+// attendue dans le fil) et le profil du moteur (permissions écrites dans sa configuration jetable). Une fiche
+// qui ajoute une preuve ajoute une ligne ici.
+const MODES_AGENT = {
+  "police-agent": { delaiMs: DELAI_GLOBAL_AGENT_MS },
+  "agent-fil": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    // Scénario « texte seul » du faux modèle.
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  "agent-conversation": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    // Scénario « réponse lente » du faux modèle : quatre morceaux à 1,5 s, deux paragraphes, un code en ligne.
+    // La question passe à la ligne : la bulle atteint sa largeur maximale (272 px de texte, 298 px marges comprises).
+    scenario: {
+      question: "kua-scenario:lent Ajoute une pagination à la liste des factures, vingt par page, et garde le tri par date.",
+      finReponse: "par date, les plus récentes d'abord.",
+    },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  "agent-composeur": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: {
+      question: "kua-scenario:lent Ajoute une pagination à la liste des factures, vingt par page, et garde le tri par date.",
+    },
+    // Le faux modèle déclare des variantes de raisonnement : Kilo montre alors son sélecteur de variante.
+    moteur: {
+      permission: { edit: "allow", bash: "allow" },
+      modele: { variants: { rapide: { reasoningEffort: "low" }, profond: { reasoningEffort: "high" } } },
+    },
+  },
+  // Carte d'accord (N4) : scénario par défaut du faux modèle (write, puis bash, puis texte) ; bash demande l'accord.
+  "agent-accord": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "Écris le fichier de bonjour, puis lance la commande de preuve." },
+    moteur: { permission: { edit: "allow", bash: "ask" } },
+  },
+  "agent-refus": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "Écris le fichier de bonjour, puis lance la commande de preuve." },
+    moteur: { permission: { edit: "allow", bash: "ask" } },
+  },
+  // Réessayer (N5a) : scénario « panne » du faux modèle, tenue tant que le fichier témoin de panne existe.
+  "agent-erreur": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:panne Explique ce code.", reponse: "Réponse du faux modèle après la panne." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Carte d'erreur de Kua (N5b) : le parcours d'agent-erreur, plus la forme et les textes de la carte.
+  "agent-carte-erreur": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:panne Explique ce code.", reponse: "Réponse du faux modèle après la panne." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Panne courte (N5b) : scénario « une panne », une seule 500 sans attente imposée.
+  "agent-une-panne": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:une-panne Explique ce code.", reponse: "Réponse du faux modèle après une seule panne." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Connexion perdue (N6) : faux modèle arrêté avant l'envoi, relancé sur le même port ; scénario « texte seul ».
+  "agent-connexion": {
+    delaiMs: DELAI_GLOBAL_CONNEXION_MS,
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Noms du moteur (M1) : le parcours d'agent-fil, puis processus, base et dossiers relevés.
+  "agent-noms": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  "agent-connexion-reessayer": {
+    delaiMs: DELAI_GLOBAL_CONNEXION_MS,
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+};
+
+// Fil de conversation (maquette Page-Agent-Etats, 2e colonne ; design-system § 4.12 et § 2.7). Valeurs écrites
+// en dur, jamais lues dans la page : couleurs [r, g, b, alpha], tailles en pixels CSS.
+const MAQUETTE_FIL = {
+  clair: {
+    bulle: [231, 232, 234, 1], texteBulle: [24, 25, 28, 1], reponse: [73, 74, 77, 1],
+    fondCode: [24, 25, 28, 0.1], texteCode: [24, 25, 28, 1],
+    piste: [221, 222, 224, 1], arc: [24, 25, 28, 1], libelle: [73, 74, 77, 1],
+  },
+  sombre: {
+    bulle: [39, 40, 41, 1], texteBulle: [236, 237, 238, 1], reponse: [198, 199, 201, 1],
+    fondCode: [236, 237, 238, 0.15], texteCode: [236, 237, 239, 1],
+    piste: [45, 46, 47, 1], arc: [236, 237, 238, 1], libelle: [198, 199, 201, 1],
+  },
+};
+const THEME_SOMBRE = "Kua sombre";
+const TOLERANCE_CANAL = 1;
+const TOLERANCE_ALPHA = 0.01;
+const TOLERANCE_TAILLE = 0.5;
+// Tailles de police : valeurs CSS exactes ; 0,5 px laisserait passer 12 pour 12,5 ou 13 pour 13,5.
+const TOLERANCE_POLICE = 0.05;
+const BULLE = { rayons: [16, 16, 6, 16], marges: [10, 13, 10, 13], largeurMax: 298, texte: 13, interligne: 13 * 1.45 };
+const REPONSE = { texte: 13, interligne: 13 * 1.5, marge: 0, ecartBlocs: 14 };
+const CODE = { police: "Geist Mono", texte: 12, rayon: 5, marges: [1, 5, 1, 5] };
+const SIGNE = {
+  attribut: "en-cours", taille: 12, viewBox: "0 0 12 12", rayon: 4.9, centre: 6, trait: 1.3,
+  arc: "M6 1.1A4.9 4.9 0 0 1 10.9 6", duree: "1s", libelle: 12.5, ecart: 6,
+};
+// Tourniquet de l'amont (packages/ui/src/components/spinner.tsx) : grille de carrés en viewBox 0 0 19 19.
+const SELECTEUR_TOURNIQUET_AMONT = 'svg[data-component="spinner"]:not([data-kua]), svg[viewBox="0 0 19 19"]';
+const DELAI_SIGNE_MS = 10_000;
+const REPOS_FIN_REPONSE_MS = 1_500;
+
+const SORTIE_OK = 0;
+const SORTIE_ECART = 1;
+const SORTIE_DEMARRAGE = 2;
+const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms"];
+const LANGUES = ["fr", "en"];
+const MODIFICATEUR_CTRL = 2;
+const MODIFICATEUR_CMD = 4;
+
+const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
+
+class EchecDemarrage extends Error {}
+
+function lireArguments(argv) {
+  const [cheminApp, mode, ...reste] = argv;
+  const options = { cheminApp, mode, capture: null, theme: null, langue: null };
+  for (let i = 0; i < reste.length; i += 2) {
+    if (reste[i] === "--capture") options.capture = resolve(reste[i + 1] ?? "");
+    else if (reste[i] === "--theme") options.theme = reste[i + 1] ?? "";
+    else if (reste[i] === "--langue") options.langue = reste[i + 1] ?? "";
+    else throw new Error(`option inconnue : ${reste[i]}`);
+  }
+  if (!cheminApp || !MODES.includes(mode) || (options.langue !== null && !LANGUES.includes(options.langue))) {
+    throw new Error(`usage : node outils/mesurer-coque.mjs <Kua.app> <${MODES.join("|")}> [--capture <f.png>] [--theme <nom>] [--langue ${LANGUES.join("|")}]`);
+  }
+  return options;
+}
+
+// Profil, extensions et dossier d'essai jetables ; aucun réglage sauf le thème et la langue demandés.
+function preparerEspace(theme, langue) {
+  // Chemin réel (/var → /private/var sur macOS) : sinon le moteur tient les fichiers du dossier d'essai pour un
+  // dossier extérieur et demande l'accord `external_directory` avant l'outil lui-même.
+  const racine = realpathSync(mkdtempSync(join(tmpdir(), "kua-coque-")));
+  const espace = {
+    racine,
+    profil: join(racine, "profil"),
+    extensions: join(racine, "extensions"),
+    dossier: join(racine, "essai"),
+  };
+  for (const chemin of [espace.profil, espace.extensions, espace.dossier]) mkdirSync(chemin);
+  espace.fichier = join(espace.dossier, "exemple.ts");
+  writeFileSync(espace.fichier, 'export function saluer(nom: string): string {\n  return `Bonjour, ${nom}`;\n}\n\nconsole.log(saluer("Kua"));\n');
+  const reglages = {};
+  if (theme) reglages["workbench.colorTheme"] = theme;
+  if (langue) reglages["kilo-code.new.language"] = langue;
+  if (Object.keys(reglages).length > 0) {
+    mkdirSync(join(espace.profil, "User"));
+    writeFileSync(join(espace.profil, "User", "settings.json"), JSON.stringify(reglages, null, 2));
+  }
+  return espace;
+}
+
+function portLibre() {
+  return new Promise((fin, echec) => {
+    const serveur = createServer();
+    serveur.once("error", echec);
+    serveur.listen(0, "127.0.0.1", () => {
+      const { port } = serveur.address();
+      serveur.close(() => fin(port));
+    });
+  });
+}
+
+function lancerKua(cheminApp, espace, port, avecFichier, env) {
+  const executable = join(cheminApp, "Contents", "MacOS", "Kua");
+  if (!existsSync(executable)) throw new EchecDemarrage(`exécutable introuvable : ${executable}`);
+  const args = [
+    "--user-data-dir", espace.profil,
+    "--extensions-dir", espace.extensions,
+    "--disable-workspace-trust",
+    // Secrets en mémoire : chaque construction a une signature ad hoc différente, et l'accès au
+    // trousseau de macOS (« Kua Safe Storage ») ouvrirait une demande qui fige l'application.
+    "--use-inmemory-secretstorage",
+    "--skip-release-notes",
+    `--remote-debugging-port=${port}`,
+    "--new-window", espace.dossier,
+  ];
+  if (avecFichier) args.push(espace.fichier);
+  return spawn(executable, args, { detached: true, stdio: "ignore", env });
+}
+
+// Mode de l'agent avec un profil du moteur : dossier personnel du moteur (KILO_TEST_HOME) et dossiers XDG
+// jetables, configuration du moteur qui désigne le faux modèle (comme kua/observer/observer.sh) avec les
+// permissions du profil, faux modèle lancé. Rend l'environnement de Kua.
+async function preparerMoteur(espace, etat, profil) {
+  if (!existsSync(FAUX_MODELE)) throw new EchecDemarrage(`faux modèle introuvable : ${FAUX_MODELE}`);
+  const home = join(espace.racine, "home");
+  const xdg = Object.fromEntries(["config", "data", "cache", "state"].map((d) => [d, join(espace.racine, "xdg", d)]));
+  // Le moteur range tout sous « kua » (M1) : la configuration jetable est lue dans XDG_CONFIG_HOME/kua.
+  for (const chemin of [home, ...Object.values(xdg), join(xdg.config, NOM_MOTEUR)]) mkdirSync(chemin, { recursive: true });
+  espace.journalFaux = join(espace.racine, "faux.jsonl");
+  // Témoin de panne du faux modèle (scénario « panne ») : seul agent-erreur le crée.
+  espace.temoinPanne = join(espace.racine, "panne-active");
+  const fichierPort = join(espace.racine, "faux.port");
+  // Port fixe, choisi une fois : le faux modèle relancé (agent-connexion) garde l'adresse de la configuration.
+  const portFixe = await portLibre();
+  etat.lancerFaux = async () => {
+    rmSync(fichierPort, { force: true });
+    etat.faux = spawn("python3", ["-I", FAUX_MODELE, "--dossier", espace.dossier, "--journal", espace.journalFaux, "--fichier-port", fichierPort,
+      "--port", String(portFixe), "--temoin-panne", espace.temoinPanne], { stdio: "ignore" });
+    etat.faux.on("error", () => {});
+    let port = null;
+    const fin = Date.now() + DELAI_FAUX_MODELE_MS;
+    while (!port && Date.now() < fin && etat.faux.exitCode === null) {
+      if (existsSync(fichierPort)) port = Number(readFileSync(fichierPort, "utf8").trim()) || null;
+      if (!port) await attendre(PAS_SONDAGE_MS);
+    }
+    return port;
+  };
+  etat.arreterFaux = () => arreterProcessus(etat.faux);
+  const portFaux = await etat.lancerFaux();
+  if (portFaux !== portFixe) throw new EchecDemarrage(`le faux modèle n'a pas donné son port (attendu ${portFixe}, lu ${portFaux})`);
+  espace.portFaux = portFaux;
+  const configuration = {
+    model: "faux/faux-modele",
+    small_model: "faux/faux-modele",
+    provider: {
+      faux: {
+        npm: "@ai-sdk/openai-compatible",
+        name: "Faux modele local",
+        options: { baseURL: `http://127.0.0.1:${portFaux}/v1`, apiKey: "aucune" },
+        models: { "faux-modele": { name: "Faux modele", tool_call: true, limit: { context: 128000, output: 4096 }, ...profil.modele } },
+      },
+    },
+    permission: profil.permission,
+  };
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : faux modèle local, aucune clé.\n${JSON.stringify(configuration, null, 2)}\n`);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
+  return {
+    ...env,
+    KILO_TEST_HOME: home,
+    XDG_CONFIG_HOME: xdg.config, XDG_DATA_HOME: xdg.data, XDG_CACHE_HOME: xdg.cache, XDG_STATE_HOME: xdg.state,
+    // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
+    VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
+  };
+}
+
+// Arrête un processus lancé par l'outil (jamais un autre) : SIGTERM, puis SIGKILL s'il traîne.
+async function arreterProcessus(processus) {
+  if (!processus || processus.exitCode !== null || processus.signalCode !== null) return;
+  processus.kill("SIGTERM");
+  const fin = Date.now() + DELAI_ARRET_MS;
+  while (Date.now() < fin && processus.exitCode === null && processus.signalCode === null) await attendre(PAS_SONDAGE_MS);
+  if (processus.exitCode === null && processus.signalCode === null) processus.kill("SIGKILL");
+}
+
+// Vrai si une connexion TCP s'ouvre sur ce port local.
+function portOuvert(port) {
+  return new Promise((fin) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    socket.once("connect", () => { socket.destroy(); fin(true); });
+    socket.once("error", () => fin(false));
+  });
+}
+
+// Textes témoins de la vraie configuration, lus à l'exécution et jamais écrits ni affichés.
+function lireTemoins() {
+  const fichiers = [join(homedir(), ".claude", "CLAUDE.md")];
+  // Lecture seule : les réglages du porteur, sous l'ancien nom et sous le nouveau (M1).
+  for (const dossier of [join(homedir(), ".config", "kilo"), join(homedir(), ".config", NOM_MOTEUR)]) {
+    try { for (const nom of readdirSync(dossier)) fichiers.push(join(dossier, nom)); } catch { /* absent */ }
+  }
+  const temoins = [];
+  for (const fichier of fichiers) {
+    try {
+      const infos = statSync(fichier);
+      if (!infos.isFile() || infos.size > TAILLE_MAX_TEMOIN) continue;
+      const premiere = readFileSync(fichier, "utf8").split(/\r?\n/).map((l) => l.trim())
+        .find((l) => l.length >= LONGUEUR_MIN_TEMOIN && /\p{L}/u.test(l));
+      if (premiere) temoins.push(premiere);
+    } catch { /* illisible : pas de témoin */ }
+  }
+  return temoins;
+}
+
+function textesDe(valeur, sortie = []) {
+  if (typeof valeur === "string") sortie.push(valeur);
+  else if (valeur && typeof valeur === "object") for (const v of Object.values(valeur)) textesDe(v, sortie);
+  return sortie;
+}
+
+// Arrête Kua et tout son groupe de processus : SIGTERM, puis SIGKILL s'il traîne.
+async function arreterKua(processus) {
+  if (!processus || processus.exitCode !== null || processus.signalCode !== null) return;
+  const envoyer = (signal) => { try { process.kill(-processus.pid, signal); } catch { /* déjà fini */ } };
+  envoyer("SIGTERM");
+  const fin = Date.now() + DELAI_ARRET_MS;
+  while (Date.now() < fin && processus.exitCode === null && processus.signalCode === null) await attendre(PAS_SONDAGE_MS);
+  envoyer("SIGKILL");
+}
+
+async function trouverPageWorkbench(port) {
+  const fin = Date.now() + DELAI_DEMARRAGE_MS;
+  while (Date.now() < fin) {
+    try {
+      const cibles = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      const page = cibles.find((c) => c.type === "page" && c.url.includes("workbench"));
+      if (page) return page.webSocketDebuggerUrl;
+    } catch { /* port pas encore ouvert */ }
+    await attendre(PAS_SONDAGE_MS);
+  }
+  throw new EchecDemarrage(`aucune page du workbench sur le port ${port} en ${DELAI_DEMARRAGE_MS / 1000} s`);
+}
+
+// Client minimal du protocole de débogage de Chromium.
+async function connecter(urlWs, surEvenement) {
+  const ws = new WebSocket(urlWs);
+  await new Promise((fin, echec) => { ws.onopen = fin; ws.onerror = () => echec(new EchecDemarrage("connexion au débogueur refusée")); });
+  let prochainId = 1;
+  const enAttente = new Map();
+  ws.onmessage = (evenement) => {
+    const message = JSON.parse(evenement.data);
+    if (message.id === undefined) return void surEvenement?.(message);
+    const rappel = enAttente.get(message.id);
+    if (!rappel) return;
+    enAttente.delete(message.id);
+    if (message.error) rappel.echec(new Error(message.error.message));
+    else rappel.fin(message.result);
+  };
+  const envoyer = (method, params = {}) => new Promise((fin, echec) => {
+    const id = prochainId++;
+    enAttente.set(id, { fin, echec });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluer = async (expression) => {
+    const { result, exceptionDetails } = await envoyer("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+  return { envoyer, evaluer, fermer: () => ws.close() };
+}
+
+async function attendreCondition(client, expression, delaiMs) {
+  const fin = Date.now() + delaiMs;
+  while (Date.now() < fin) {
+    if (await client.evaluer(expression).catch(() => false)) return true;
+    await attendre(PAS_SONDAGE_MS);
+  }
+  return false;
+}
+
+// Fonctions injectées dans la page : boîte d'un élément visible, texte visible.
+const OUTILS_PAGE = `
+  const boite = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
+    return { haut: r.top, gauche: r.left, droite: r.right, largeur: r.width, hauteur: r.height }; };
+  const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect();
+    const s = el.ownerDocument.defaultView.getComputedStyle(el); return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden'; };
+  const sel = (s, racine = document) => racine.querySelector(s);
+`;
+
+// Marque le premier élément visible sous une racine qui porte lui-même du texte (deux lettres au moins, hors
+// icônes et code), après le chargement des polices de son document. Rend ce texte, ou null.
+const OUTILS_TEXTE = `
+  const texteDirect = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+  const premierTexte = (racine) => racine ? [...racine.querySelectorAll('*')]
+    .find((el) => !el.closest('code, pre, kbd, .codicon') && visible(el) && /\\p{L}{2}/u.test(texteDirect(el))) : null;
+  const marquer = async (racine) => {
+    if (!racine) return null;
+    await racine.ownerDocument.fonts.ready;
+    racine.ownerDocument.querySelectorAll('[${ATTRIBUT_MESURE}]').forEach((el) => el.removeAttribute('${ATTRIBUT_MESURE}'));
+    const el = premierTexte(racine); if (!el) return null;
+    el.setAttribute('${ATTRIBUT_MESURE}', '');
+    return texteDirect(el).slice(0, 40);
+  };
+`;
+
+async function attendreRendu(client) {
+  const rendu = `(() => { ${OUTILS_PAGE} return ['.monaco-workbench', '.part.titlebar', '.part.sidebar', '.part.editor', '.part.statusbar']
+    .every((s) => sel(s)); })()`;
+  if (!(await attendreCondition(client, rendu, DELAI_DEMARRAGE_MS))) throw new EchecDemarrage("le workbench ne s'est pas rendu");
+  const agentLa = `!!document.querySelector(${JSON.stringify(SELECTEUR_EXTENSION_CHARGEE)})`;
+  if (await attendreCondition(client, agentLa, DELAI_AGENT_MS)) await attendre(REPOS_APRES_AGENT_MS);
+}
+
+function ligne(nom, attendu, obtenu, ok) {
+  console.log(`${ok ? "OK    " : "ÉCART "} ${nom} : attendu ${attendu}, obtenu ${obtenu}`);
+  return ok;
+}
+
+const proche = (valeur, cible, tolerance) => typeof valeur === "number" && Math.abs(valeur - cible) <= tolerance;
+const arrondi = (valeur) => (typeof valeur === "number" ? `${Math.round(valeur * 10) / 10} px` : "absent");
+
+// En-tête de la barre latérale : le titre, ou l'en-tête qui porte les onglets quand la barre d'activité est en haut.
+const EXPR_EN_TETE_LATERAL = `(() => {
+  const partie = sel('.part.sidebar'); if (!visible(partie)) return null;
+  const candidats = [...partie.querySelectorAll(':scope > .composite.title, :scope > .header-or-footer.header')].filter(visible);
+  const avecOnglets = candidats.find((c) => c.querySelector('.composite-bar'));
+  return boite(avecOnglets ?? candidats[0]);
+})()`;
+
+async function ouvrirTerminal(client) {
+  const panneauVisible = `(() => { ${OUTILS_PAGE} return visible(sel('.part.panel')); })()`;
+  const essais = [
+    { key: "`", code: "Backquote", windowsVirtualKeyCode: 192, modifiers: MODIFICATEUR_CTRL },
+    { key: "j", code: "KeyJ", windowsVirtualKeyCode: 74, modifiers: MODIFICATEUR_CMD },
+  ];
+  for (const touche of essais) {
+    if (await client.evaluer(panneauVisible)) return true;
+    await client.envoyer("Input.dispatchKeyEvent", { type: "rawKeyDown", ...touche });
+    await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...touche });
+    if (await attendreCondition(client, panneauVisible, DELAI_PANNEAU_MS)) return true;
+  }
+  return false;
+}
+
+async function mesurerHauteurs(client) {
+  const boites = await client.evaluer(`(() => { ${OUTILS_PAGE} return {
+    titre: boite(sel('.part.titlebar')),
+    lateral: ${EXPR_EN_TETE_LATERAL},
+    onglet: visible(sel('.part.editor .tabs-container .tab')) ? boite(sel('.part.editor .tabs-container .tab')) : null,
+    agent: visible(sel('.part.auxiliarybar > .composite.title')) ? boite(sel('.part.auxiliarybar > .composite.title')) : null,
+    etat: boite(sel('.part.statusbar')),
+  }; })()`);
+  const terminalOuvert = await ouvrirTerminal(client);
+  const terminal = terminalOuvert
+    ? await client.evaluer(`(() => { ${OUTILS_PAGE} return boite(sel('.part.panel > .composite.title')); })()`)
+    : null;
+  const mesures = [
+    ["barre de titre", HAUTEUR_TITRE, boites.titre?.hauteur],
+    ["onglets de la barre latérale", HAUTEUR_ONGLETS_LATERAUX, boites.lateral?.hauteur],
+    ["onglet de fichier", HAUTEUR_ONGLET_FICHIER, boites.onglet?.hauteur],
+    [`en-tête du terminal${terminalOuvert ? "" : " (panneau non ouvert)"}`, HAUTEUR_EN_TETE_TERMINAL, terminal?.hauteur],
+    ["en-tête de l'agent", HAUTEUR_EN_TETE_AGENT, boites.agent?.hauteur],
+    ["barre d'état", HAUTEUR_BARRE_ETAT, boites.etat?.hauteur],
+  ];
+  return mesures.map(([nom, cible, valeur]) => ligne(nom, `${cible} ± ${TOLERANCE_HAUTEUR} px`, arrondi(valeur), proche(valeur, cible, TOLERANCE_HAUTEUR)));
+}
+
+async function mesurerOnglets(client) {
+  const etat = await client.evaluer(`(() => { ${OUTILS_PAGE}
+    const activite = sel('.part.activitybar');
+    const partie = sel('.part.sidebar');
+    const enTetes = partie ? [...partie.querySelectorAll(':scope > .composite.title, :scope > .header-or-footer.header')] : [];
+    const barre = enTetes.map((e) => e.querySelector('.composite-bar')).find(Boolean);
+    const onglets = barre ? [...barre.querySelectorAll('.action-item')].filter(visible)
+      .map((a) => a.innerText.trim() || '[icône ' + (a.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '?') + ']') : [];
+    return { activite: visible(activite) ? boite(activite).largeur : 0, laterale: visible(partie) ? boite(partie).largeur : null, onglets };
+  })()`);
+  const attendus = ONGLETS_LATERAUX.join(", ");
+  const obtenus = etat.onglets.length ? etat.onglets.join(", ") : "aucun onglet";
+  return [
+    ligne("barre d'activité verticale", "absente (0 px)", arrondi(etat.activite), etat.activite === 0),
+    ligne("largeur de la barre latérale", `${LARGEUR_BARRE_LATERALE} ± ${TOLERANCE_LARGEUR} px`, arrondi(etat.laterale), proche(etat.laterale, LARGEUR_BARRE_LATERALE, TOLERANCE_LARGEUR)),
+    ligne("onglets de la barre latérale", attendus, obtenus, obtenus === attendus),
+  ];
+}
+
+async function mesurerAgent(client) {
+  const etat = await client.evaluer(`(() => { ${OUTILS_PAGE}
+    const aux = sel('.part.auxiliarybar'); const editeur = sel('.part.editor');
+    const dedans = (b, p) => !!b && !!p && b.largeur > 0 && b.gauche >= p.gauche - 1 && b.droite <= p.droite + 1;
+    const vue = [...document.querySelectorAll(${JSON.stringify(SELECTEUR_VUE_AGENT)})].map((v) => boite(v.parentElement)).find((b) => b.largeur > 0);
+    const zones = { 'barre de droite': aux, 'barre latérale gauche': sel('.part.sidebar'), 'panneau du bas': sel('.part.panel'), 'éditeur': editeur };
+    const ouAgent = vue ? (Object.keys(zones).find((nom) => visible(zones[nom]) && dedans(vue, boite(zones[nom]))) ?? 'hors des parties') : 'absente (non affichée)';
+    return { visible: visible(aux), aux: visible(aux) ? boite(aux) : null, editeur: boite(editeur), ouAgent,
+      enTete: (aux?.querySelector(':scope > .composite.title')?.textContent ?? '').replace(/\\s+/g, ' ').trim() };
+  })()`);
+  const aDroite = etat.aux && etat.editeur && etat.aux.gauche >= etat.editeur.droite - TOLERANCE_LARGEUR;
+  const position = etat.aux ? `${aDroite ? "à droite" : "à gauche"} de l'éditeur` : "absente";
+  const contient = (texte, mot) => texte.toLowerCase().includes(mot.toLowerCase());
+  const motsInterdits = MOTS_INTERDITS_AGENT.filter((mot) => contient(etat.enTete, mot));
+  const titreBon = contient(etat.enTete, MOT_ATTENDU_AGENT) && motsInterdits.length === 0;
+  return [
+    ligne("barre de droite", "visible, à droite de l'éditeur", position, etat.visible && aDroite),
+    ligne("largeur de la barre de droite", `${LARGEUR_AGENT} ± ${TOLERANCE_LARGEUR} px`, arrondi(etat.aux?.largeur), proche(etat.aux?.largeur, LARGEUR_AGENT, TOLERANCE_LARGEUR)),
+    ligne("vue de l'agent", "dans la barre de droite", etat.ouAgent, etat.ouAgent === "barre de droite"),
+    ligne("en-tête de l'agent", `contient « ${MOT_ATTENDU_AGENT} », sans ${MOTS_INTERDITS_AGENT.join(" ni ")}`, `« ${etat.enTete || "vide"} »`, titreBon),
+  ];
+}
+
+async function mesurerAccueil(client) {
+  await attendre(REPOS_ACCUEIL_MS);
+  const ouverts = await client.evaluer(`(() => { ${OUTILS_PAGE}
+    const libelles = ${JSON.stringify(LIBELLES_BIENVENUE)};
+    const trouves = [];
+    if (visible(sel('.gettingStartedContainer'))) trouves.push('page .gettingStartedContainer');
+    for (const onglet of document.querySelectorAll('.part.editor .tabs-container .tab')) {
+      const texte = onglet.innerText.trim() + ' ' + (onglet.getAttribute('aria-label') ?? '');
+      if (libelles.some((l) => texte.includes(l))) trouves.push('onglet « ' + onglet.innerText.trim() + ' »');
+    }
+    return trouves;
+  })()`);
+  return [ligne("page de bienvenue", "aucune", ouverts.length ? ouverts.join(", ") : "aucune", ouverts.length === 0)];
+}
+
+// Cherche le nœud marqué dans tout l'arbre, documents des iframes et racines fantômes compris.
+function chercherMarque(noeud) {
+  if (noeud.attributes?.includes(ATTRIBUT_MESURE)) return noeud.nodeId;
+  for (const enfant of [...(noeud.children ?? []), ...(noeud.shadowRoots ?? []), noeud.contentDocument].filter(Boolean)) {
+    const trouve = chercherMarque(enfant);
+    if (trouve) return trouve;
+  }
+  return null;
+}
+
+// Police réellement rendue du texte qu'`expressionMarquage` marque : réessaie jusqu'au délai, car le
+// texte peut ne pas être encore là, ou être remplacé entre le marquage et la lecture.
+async function lirePoliceRendue(client, expressionMarquage, delaiMs) {
+  await client.envoyer("DOM.enable");
+  await client.envoyer("CSS.enable");
+  const fin = Date.now() + delaiMs;
+  while (Date.now() < fin) {
+    const texte = await client.evaluer(expressionMarquage).catch(() => null);
+    if (texte) {
+      const { root } = await client.envoyer("DOM.getDocument", { depth: -1, pierce: true });
+      const nodeId = chercherMarque(root);
+      const polices = nodeId ? (await client.envoyer("CSS.getPlatformFontsForNode", { nodeId }).catch(() => ({ fonts: [] }))).fonts : [];
+      if (polices.length) return { texte, polices };
+    }
+    await attendre(PAS_SONDAGE_MS);
+  }
+  return null;
+}
+
+const decrirePolice = (p) => `${p.familyName} (${p.postScriptName}, ${p.isCustomFont ? "chargée par @font-face" : "police du système"}, ${p.glyphCount} glyphes)`;
+
+// Une ligne : la police qui rend le plus de glyphes doit être `famille` (préfixe ; « Geist » exclut « Geist Mono »),
+// chargée par l'application.
+function lignePolice(nom, famille, lecture) {
+  const attendu = `${famille}, chargée par @font-face`;
+  if (!lecture) return ligne(nom, attendu, "aucun texte trouvé", false);
+  const principale = lecture.polices.reduce((a, b) => (b.glyphCount > a.glyphCount ? b : a));
+  const bonneFamille = principale.familyName.startsWith(famille) && (famille === POLICE_CODE || !principale.familyName.startsWith(POLICE_CODE));
+  return ligne(`${nom} « ${lecture.texte} »`, attendu, lecture.polices.map(decrirePolice).join(" + "), bonneFamille && principale.isCustomFont);
+}
+
+const marquerDansAtelier = (racine) => `(async () => { ${OUTILS_PAGE} ${OUTILS_TEXTE} return marquer(${racine}); })()`;
+
+async function mesurerPoliceInterface(client) {
+  const textes = [
+    ["police d'un onglet de la barre latérale", "sel('.part.sidebar :is(.composite.title, .header-or-footer.header) .composite-bar')"],
+    ["police de la barre d'état", "sel('.part.statusbar')"],
+    ["police de l'arbre de fichiers", "sel('.part.sidebar .monaco-list-rows')"],
+  ];
+  const resultats = [];
+  for (const [nom, racine] of textes) {
+    resultats.push(lignePolice(nom, POLICE_INTERFACE, await lirePoliceRendue(client, marquerDansAtelier(racine), DELAI_TEXTE_MS)));
+  }
+  return resultats;
+}
+
+async function mesurerPoliceCode(client) {
+  const lecture = await lirePoliceRendue(client, marquerDansAtelier("sel('.part.editor .view-lines')"), DELAI_TEXTE_MS);
+  return [lignePolice("police d'une ligne de code", POLICE_CODE, lecture)];
+}
+
+// La vue de l'agent est une cible de débogage à part (iframe hors processus, listée par /json/list) ;
+// son document interne (#active-frame) est de même origine, donc lisible depuis cette cible.
+// Vue de l'agent absente : dit ce qui était là (cibles de la page, fin des journaux de l'hôte des
+// extensions et de la fenêtre) avant que le profil jetable soit effacé. N'influe pas sur le verdict.
+async function decrireVueAbsente(port, espace) {
+  const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
+  console.log(`cibles : ${cibles.map((c) => `${c.type} ${c.url.slice(0, 90)}`).join(" | ") || "aucune"}`);
+  const journaux = join(espace.profil, "logs");
+  const trouves = [];
+  const parcourir = (dossier) => {
+    for (const nom of existsSync(dossier) ? readdirSync(dossier) : []) {
+      const chemin = join(dossier, nom);
+      if (statSync(chemin).isDirectory()) parcourir(chemin);
+      else if (/exthost\.log$|renderer\.log$|kilo/i.test(nom)) trouves.push(chemin);
+    }
+  };
+  parcourir(journaux);
+  for (const chemin of trouves) {
+    const lignes = readFileSync(chemin, "utf8").split("\n").filter((l) => /error|warn|kilo|activat/i.test(l)).slice(-8);
+    console.log(`journal ${chemin.slice(journaux.length + 1)} :`);
+    for (const l of lignes) console.log(`  ${l.slice(0, 220)}`);
+  }
+}
+
+async function trouverCibleAgent(port, delaiMs) {
+  const fin = Date.now() + delaiMs;
+  while (Date.now() < fin) {
+    const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
+    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_EXTENSION_AGENT}`) && c.url.includes("purpose=webviewView"));
+    if (vue) return vue.webSocketDebuggerUrl;
+    await attendre(PAS_SONDAGE_MS);
+  }
+  return null;
+}
+
+async function mesurerPoliceAgent(_client, { port, etat }) {
+  const debut = Date.now();
+  const nom = "police du panneau de l'agent";
+  const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS);
+  if (!urlVue) return [ligne(nom, `${POLICE_INTERFACE}, chargée par @font-face`, "vue de l'agent introuvable", false)];
+  etat.clientAgent = await connecter(urlVue);
+  const marquage = `(async () => { ${OUTILS_PAGE} ${OUTILS_TEXTE}
+    return marquer(document.getElementById('${ID_CADRE_AGENT}')?.contentDocument?.body); })()`;
+  const lecture = await lirePoliceRendue(etat.clientAgent, marquage, DELAI_CONTENU_AGENT_MS - (Date.now() - debut));
+  return [lignePolice(nom, POLICE_INTERFACE, lecture)];
+}
+
+// Journal de la console de la vue de l'agent (option KUA_MESURE_CONSOLE, voir l'en-tête), ou rien.
+function journalConsole() {
+  const fichier = process.env.KUA_MESURE_CONSOLE;
+  if (!fichier) return undefined;
+  writeFileSync(fichier, "");
+  const debut = Date.now();
+  return ({ method, params }) => {
+    let texte;
+    if (method === "Runtime.consoleAPICalled") texte = `${params.type} ${params.args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`;
+    else if (method === "Log.entryAdded") texte = `${params.entry.level} ${params.entry.text}`;
+    else if (method === "Runtime.exceptionThrown") texte = `exception ${params.exceptionDetails.exception?.description ?? params.exceptionDetails.text}`;
+    if (texte) appendFileSync(fichier, `${((Date.now() - debut) / 1000).toFixed(1)} ${texte}\n`);
+  };
+}
+
+const DOC_AGENT = `document.getElementById('${ID_CADRE_AGENT}')?.contentDocument`;
+
+const ENVOYEE = "envoyée par Entrée";
+
+// Saisit la question, puis un seul envoi par Entrée : envoyée si le composeur se vide dans le délai.
+async function envoyerQuestion(client, question) {
+  const composeur = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
+  await client.evaluer(`(() => { const t = ${composeur}; t.focus(); t.select(); return true; })()`);
+  await client.envoyer("Input.insertText", { text: question });
+  const valeur = `(${composeur})?.value`;
+  if ((await client.evaluer(valeur)) !== question) return `texte non saisi (« ${await client.evaluer(valeur)} »)`;
+  const entree = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyDown", ...entree, text: "\r" });
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...entree });
+  if (await attendreCondition(client, `(${valeur}) === ''`, DELAI_ENVOI_MS)) return ENVOYEE;
+  return `Entrée n'a pas envoyé : composeur encore plein après ${DELAI_ENVOI_MS / 1000} s`;
+}
+
+function verifierIsolement(espace, temoins) {
+  const nom = "isolement de la vraie configuration";
+  let requetes = [];
+  try {
+    requetes = readFileSync(espace.journalFaux, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  } catch { /* aucun journal */ }
+  const corps = requetes.filter((r) => r.corps);
+  if (corps.length === 0) return ligne(nom, "requêtes relues, aucun témoin", `aucune requête relue (${requetes.length} au journal)`, false);
+  if (temoins.length === 0) return ligne(nom, "aucun témoin dans les requêtes", `sans objet : aucun témoin trouvé ; ${corps.length} requête(s) relue(s)`, true);
+  const textes = corps.map((r) => textesDe(r.corps).join("\n"));
+  const fuites = temoins.filter((t) => textes.some((texte) => texte.includes(t))).length;
+  return ligne(nom, "aucun témoin dans les requêtes", `${temoins.length} témoin(s) trouvé(s), ${fuites} présent(s) dans ${corps.length} requête(s)`, fuites === 0);
+}
+
+// Se connecte à la vue de l'agent et attend que le composeur soit actif. Rend la ligne de résultat et l'état.
+async function ouvrirVueAgent({ port, etat, espace }) {
+  const debut = Date.now();
+  const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS);
+  if (!urlVue) {
+    await decrireVueAbsente(port, espace);
+    return { pret: false, resultat: ligne("panneau de l'agent", "composeur activé", "vue de l'agent introuvable", false) };
+  }
+  etat.clientAgent = await connecter(urlVue, journalConsole());
+  if (process.env.KUA_MESURE_CONSOLE) await Promise.all([etat.clientAgent.envoyer("Runtime.enable"), etat.clientAgent.envoyer("Log.enable")]);
+  const pret = `(() => { const t = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)});
+    return !!t && !t.disabled && !t.classList.contains('prompt-input--disabled'); })()`;
+  const estPret = await attendreCondition(etat.clientAgent, pret, DELAI_CONTENU_AGENT_MS - (Date.now() - debut));
+  return { pret: estPret, resultat: ligne("panneau de l'agent", "composeur activé", estPret ? "activé" : "absent ou désactivé", estPret) };
+}
+
+async function mesurerAgentFil(_client, { port, etat, espace, modeAgent }) {
+  const { question, reponse: attendue } = modeAgent.scenario;
+  const temoins = lireTemoins();
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return [...resultats, verifierIsolement(espace, temoins)];
+  const envoi = await envoyerQuestion(etat.clientAgent, question);
+  const envoye = envoi === ENVOYEE;
+  resultats.push(ligne("question", ENVOYEE, envoi, envoye));
+  if (envoye) {
+    const reponse = `(() => { const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return false;
+      return [...fil.querySelectorAll('*')].some((el) => !el.closest(${JSON.stringify(HORS_FIL)})
+        && el.textContent.trim() === ${JSON.stringify(attendue)} && el.getBoundingClientRect().height > 0); })()`;
+    const lue = await attendreCondition(etat.clientAgent, reponse, DELAI_REPONSE_MS);
+    resultats.push(ligne("réponse dans le fil", `« ${attendue} »`, lue ? "présente" : `absente après ${DELAI_REPONSE_MS / 1000} s`, lue));
+  }
+  resultats.push(verifierIsolement(espace, temoins));
+  return resultats;
+}
+
+// --- Fil de conversation (agent-conversation) ---------------------------------------------------------------
+
+const lireCouleur = (texte) => {
+  const m = String(texte ?? "").match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])] : null;
+};
+const decrireCouleur = ([r, g, b, a]) => (a === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`);
+const px = (texte) => (texte === undefined || texte === null || texte === "" ? null : Number.parseFloat(texte));
+
+function ligneCouleur(nom, attendue, obtenue) {
+  const lue = lireCouleur(obtenue);
+  const ok = !!lue && lue.slice(0, 3).every((c, i) => Math.abs(c - attendue[i]) <= TOLERANCE_CANAL)
+    && Math.abs(lue[3] - attendue[3]) <= TOLERANCE_ALPHA;
+  return ligne(nom, `${decrireCouleur(attendue)} ± ${TOLERANCE_CANAL}`, obtenue ?? "absent", ok);
+}
+
+function ligneCorps(nom, attendue, obtenue) {
+  const valeur = typeof obtenue === "number" ? obtenue : px(obtenue);
+  return ligne(nom, `${Math.round(attendue * 100) / 100} ± ${TOLERANCE_POLICE} px`, arrondi(valeur), proche(valeur, attendue, TOLERANCE_POLICE));
+}
+
+function ligneTaille(nom, attendue, obtenue) {
+  const valeur = typeof obtenue === "number" ? obtenue : px(obtenue);
+  return ligne(nom, `${Math.round(attendue * 100) / 100} ± ${TOLERANCE_TAILLE} px`, arrondi(valeur), proche(valeur, attendue, TOLERANCE_TAILLE));
+}
+
+function ligneTailles(nom, attendues, obtenues) {
+  const valeurs = (obtenues ?? []).map(px);
+  const ok = valeurs.length === attendues.length && valeurs.every((v, i) => proche(v, attendues[i], TOLERANCE_TAILLE));
+  return ligne(nom, `${attendues.join(" ")} px ± ${TOLERANCE_TAILLE}`, valeurs.length ? valeurs.map((v) => Math.round(v * 10) / 10).join(" ") + " px" : "absent", ok);
+}
+
+// Pendant la réponse : le signe de la ligne d'activité, le tourniquet de l'amont, le chrono.
+const EXPR_SIGNE = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const vue = doc.defaultView;
+  const css = (el) => el ? vue.getComputedStyle(el) : null;
+  const ligneActivite = [...doc.querySelectorAll('.working-indicator')].find(visible);
+  const signe = ligneActivite?.querySelector('svg[data-kua]') ?? null;
+  const cercle = signe?.querySelector('circle'); const arc = signe?.querySelector('path');
+  const etiquette = ligneActivite?.querySelector('.working-status-line:not([data-old])');
+  const caractere = etiquette?.querySelector('[data-slot="text-shimmer-char-base"]') ?? etiquette;
+  const bSigne = signe ? boite(signe) : null; const bEtiquette = etiquette ? boite(etiquette) : null;
+  return {
+    ligne: !!ligneActivite,
+    signe: signe ? { attribut: signe.getAttribute('data-kua'), viewBox: signe.getAttribute('viewBox'), largeur: bSigne.largeur, hauteur: bSigne.hauteur } : null,
+    cercle: cercle ? { r: cercle.getAttribute('r'), cx: cercle.getAttribute('cx'), cy: cercle.getAttribute('cy'), trait: css(cercle).stroke, epaisseur: css(cercle).strokeWidth } : null,
+    arc: arc ? { d: arc.getAttribute('d'), trait: css(arc).stroke, epaisseur: css(arc).strokeWidth, bouts: css(arc).strokeLinecap,
+      animation: css(arc).animationName, duree: css(arc).animationDuration, cadence: css(arc).animationTimingFunction,
+      repetition: css(arc).animationIterationCount, lecture: css(arc).animationPlayState } : null,
+    libelle: caractere ? { taille: css(caractere).fontSize, couleur: css(caractere).color, opacite: css(caractere).opacity,
+      ecart: bSigne && bEtiquette ? bEtiquette.gauche - bSigne.droite : null } : null,
+    amont: doc.querySelectorAll(${JSON.stringify(SELECTEUR_TOURNIQUET_AMONT)}).length,
+    chrono: [...doc.querySelectorAll('.working-elapsed')].filter((el) => visible(el) && css(el).opacity !== '0').length,
+  };
+})()`;
+
+// Ligne d'activité introuvable : ce qui est là (n'influe pas sur le verdict).
+const EXPR_LIGNE_ACTIVITE = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return 'document de la vue absent';
+  const lignes = [...doc.querySelectorAll('.working-indicator')].map((l) => {
+    const b = boite(l); const etat = l.closest('.session-dock-state');
+    return 'dock ' + (etat ? (etat.hasAttribute('data-active') ? 'actif' : 'inactif') : 'absent') + ', '
+      + doc.defaultView.getComputedStyle(l).visibility + ', ' + Math.round(b.largeur) + ' × ' + Math.round(b.hauteur);
+  });
+  return lignes.length + ' ligne(s) .working-indicator' + (lignes.length ? ' : ' + lignes.join(' ; ') : '')
+    + ' ; .session-dock : ' + doc.querySelectorAll('.session-dock').length;
+})()`;
+
+// Après la réponse : bulle, paragraphes de la réponse, code en ligne.
+const EXPR_FIL = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const vue = doc.defaultView; const css = (el) => vue.getComputedStyle(el);
+  const fil = doc.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
+  const message = [...fil.querySelectorAll('[data-component="user-message"]')].pop();
+  const bulle = message?.querySelector('[data-slot="user-message-text"]');
+  const texte = [...fil.querySelectorAll('[data-component="text-part"] [data-component="markdown"]')].pop();
+  const paragraphes = texte ? [...texte.querySelectorAll('p')].filter(visible) : [];
+  const code = texte?.querySelector(':not(pre) > code');
+  const cote = (s, p) => ['Top', 'Right', 'Bottom', 'Left'].map((c) => s[p + c]);
+  let resultat = { bulle: null, paragraphes: [], code: null };
+  if (bulle) { const s = css(bulle); const b = boite(bulle); const m = boite(message);
+    resultat.bulle = { fond: s.backgroundColor, couleur: s.color, taille: s.fontSize, interligne: s.lineHeight,
+      rayons: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius],
+      marges: cote(s, 'padding'), bords: cote(s, 'border').map((_, i) => s['border' + ['Top', 'Right', 'Bottom', 'Left'][i] + 'Width']),
+      largeur: b.largeur, hauteur: b.hauteur, droite: b.droite, gauche: b.gauche, droiteMessage: m.droite, gaucheMessage: m.gauche }; }
+  resultat.paragraphes = paragraphes.map((p) => { const s = css(p); const b = boite(p);
+    return { couleur: s.color, taille: s.fontSize, interligne: s.lineHeight, margeHaut: s.marginTop, haut: b.haut, bas: b.haut + b.hauteur }; });
+  if (code) { const s = css(code);
+    resultat.code = { police: s.fontFamily, taille: s.fontSize, fond: s.backgroundColor, couleur: s.color,
+      rayons: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius], marges: cote(s, 'padding') }; }
+  return resultat;
+})()`;
+
+function lignesSigne(lu, attendu, etape) {
+  const sans = (nom) => ligne(nom, "présent", "absent", false);
+  const resultats = [
+    ligne(`tourniquet de l'amont (${etape})`, "absent", `${lu.amont} trouvé(s)`, lu.amont === 0),
+    ligne(`chrono de la ligne d'activité (${etape})`, "masqué", lu.chrono ? "visible" : "masqué", lu.chrono === 0),
+  ];
+  if (!lu.signe) return [...resultats, sans(`signe « en cours » de Kua (${etape})`)];
+  resultats.push(
+    ligne("signe : attribut data-kua", SIGNE.attribut, lu.signe.attribut ?? "absent", lu.signe.attribut === SIGNE.attribut),
+    ligne("signe : viewBox", SIGNE.viewBox, lu.signe.viewBox ?? "absent", lu.signe.viewBox === SIGNE.viewBox),
+    ligneTailles("signe : taille", [SIGNE.taille, SIGNE.taille], [lu.signe.largeur, lu.signe.hauteur]),
+  );
+  if (!lu.cercle) resultats.push(sans("signe : cercle"));
+  else resultats.push(
+    ligne("signe : cercle (r, cx, cy)", `${SIGNE.rayon} ${SIGNE.centre} ${SIGNE.centre}`, `${lu.cercle.r} ${lu.cercle.cx} ${lu.cercle.cy}`,
+      Number(lu.cercle.r) === SIGNE.rayon && Number(lu.cercle.cx) === SIGNE.centre && Number(lu.cercle.cy) === SIGNE.centre),
+    ligneCouleur("signe : trait du cercle", attendu.piste, lu.cercle.trait),
+    ligneTaille("signe : épaisseur du cercle", SIGNE.trait, lu.cercle.epaisseur),
+  );
+  if (!lu.arc) resultats.push(sans("signe : arc"));
+  else resultats.push(
+    ligne("signe : tracé de l'arc", SIGNE.arc, lu.arc.d ?? "absent", lu.arc.d === SIGNE.arc),
+    ligneCouleur("signe : trait de l'arc", attendu.arc, lu.arc.trait),
+    ligneTaille("signe : épaisseur de l'arc", SIGNE.trait, lu.arc.epaisseur),
+    ligne("signe : bouts de l'arc", "round", lu.arc.bouts, lu.arc.bouts === "round"),
+  );
+  if (!lu.libelle) resultats.push(sans("libellé de la ligne d'activité"));
+  else resultats.push(
+    ligneCorps("libellé : taille", SIGNE.libelle, lu.libelle.taille),
+    ligneCouleur("libellé : couleur", attendu.libelle, lu.libelle.couleur),
+    ligne("libellé : opacité (sans reflet animé)", "1", lu.libelle.opacite, lu.libelle.opacite === "1"),
+    ligneTaille("libellé : écart avec le signe", SIGNE.ecart, lu.libelle.ecart),
+  );
+  return resultats;
+}
+
+function ligneArcTourne(lu) {
+  const a = lu.arc;
+  const obtenu = a ? `${a.animation} ${a.duree} ${a.cadence} ${a.repetition} ${a.lecture}` : "arc absent";
+  const ok = !!a && a.animation !== "none" && a.duree === SIGNE.duree && a.cadence === "linear" && a.repetition === "infinite" && a.lecture === "running";
+  return ligne("signe : l'arc tourne", `animation de ${SIGNE.duree}, linear, infinite, running`, obtenu, ok);
+}
+
+function lignesFil(lu, attendu) {
+  const resultats = [];
+  const b = lu?.bulle;
+  if (!b) resultats.push(ligne("bulle de l'utilisateur", "présente", "absente", false));
+  else {
+    const lignesDeTexte = (b.hauteur - BULLE.marges[0] - BULLE.marges[2]) / BULLE.interligne;
+    resultats.push(
+      ligneCouleur("bulle : fond", attendu.bulle, b.fond),
+      ligneCouleur("bulle : texte", attendu.texteBulle, b.couleur),
+      ligneTailles("bulle : rayons", BULLE.rayons, b.rayons),
+      ligneTailles("bulle : marges intérieures", BULLE.marges, b.marges),
+      ligneTailles("bulle : bords", [0, 0, 0, 0], b.bords),
+      ligneCorps("bulle : taille du texte", BULLE.texte, b.taille),
+      ligneTaille("bulle : interligne", BULLE.interligne, b.interligne),
+      ligne("bulle : largeur (question sur plusieurs lignes)", `${BULLE.largeurMax} px, marges comprises`, arrondi(b.largeur), Math.abs(b.largeur - BULLE.largeurMax) <= TOLERANCE_TAILLE),
+      ligne("bulle : la question passe à la ligne", "2 lignes au moins", `${Math.round(lignesDeTexte * 10) / 10} ligne(s)`, lignesDeTexte >= 1.9),
+      ligne("bulle : alignée à droite", "bord droit du message, bord gauche libre", `droite ${arrondi(b.droite)} / ${arrondi(b.droiteMessage)}, gauche ${arrondi(b.gauche)} / ${arrondi(b.gaucheMessage)}`,
+        proche(b.droite, b.droiteMessage, 1) && b.gauche > b.gaucheMessage + 1),
+    );
+  }
+  const p = lu?.paragraphes ?? [];
+  if (p.length < 2) resultats.push(ligne("réponse : paragraphes", "2 au moins", `${p.length}`, false));
+  else resultats.push(
+    ligneCouleur("réponse : couleur", attendu.reponse, p[0].couleur),
+    ligneCorps("réponse : taille du texte", REPONSE.texte, p[0].taille),
+    ligneTaille("réponse : interligne", REPONSE.interligne, p[0].interligne),
+    ligneTaille("réponse : marge du premier bloc", REPONSE.marge, p[0].margeHaut),
+    ligneTaille("réponse : écart entre les blocs", REPONSE.ecartBlocs, p[1].haut - p[0].bas),
+  );
+  const c = lu?.code;
+  if (!c) resultats.push(ligne("code en ligne", "présent", "absent", false));
+  else {
+    const premiere = c.police.split(",")[0].trim().replace(/^["']|["']$/g, "");
+    resultats.push(
+      ligne("code en ligne : police", CODE.police, premiere, premiere === CODE.police),
+      ligneCorps("code en ligne : taille", CODE.texte, c.taille),
+      ligneCouleur("code en ligne : fond", attendu.fondCode, c.fond),
+      ligneCouleur("code en ligne : texte", attendu.texteCode, c.couleur),
+      ligneTailles("code en ligne : rayons", [CODE.rayon, CODE.rayon, CODE.rayon, CODE.rayon], c.rayons),
+      ligneTailles("code en ligne : marges intérieures", CODE.marges, c.marges),
+    );
+  }
+  return resultats;
+}
+
+async function mesurerAgentConversation(workbench, { port, etat, espace, modeAgent, options }) {
+  const { question, finReponse } = modeAgent.scenario;
+  const attendu = options.theme === THEME_SOMBRE ? MAQUETTE_FIL.sombre : MAQUETTE_FIL.clair;
+  console.log(`valeurs de la maquette : ${options.theme === THEME_SOMBRE ? "sombre" : "clair"}`);
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+
+  // Pendant la réponse lente.
+  const signeLa = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('.working-indicator') ?? [])].some((l) => visible(l)); })()`;
+  // Sondée à la main pour garder, si elle manque, chaque état différent vu pendant l'attente.
+  let enCours = false;
+  const etatsVus = new Set();
+  for (const fin = Date.now() + DELAI_SIGNE_MS; !enCours && Date.now() < fin; ) {
+    enCours = !!(await client.evaluer(signeLa).catch(() => false));
+    if (!enCours) {
+      etatsVus.add(await client.evaluer(EXPR_LIGNE_ACTIVITE).catch((e) => e.message));
+      await attendre(PAS_SONDAGE_MS);
+    }
+  }
+  const vu = enCours ? "visible" : `absente après ${DELAI_SIGNE_MS / 1000} s (vu : ${[...etatsVus].join(" | ")})`;
+  resultats.push(ligne("ligne d'activité pendant la réponse", "visible", vu, enCours));
+  if (enCours) {
+    // Le réglage « réduire les animations » de la machine ne décide pas de la mesure (un Mac de GitHub peut le porter) :
+    // chaque état est imposé, sur la cible de la vue ; si elle refuse, sur la page du workbench.
+    const machine = await client.evaluer("matchMedia('(prefers-reduced-motion: reduce)').matches").catch(() => null);
+    console.log(`mouvement réduit demandé par la machine : ${machine === null ? "illisible" : machine ? "oui" : "non"}`);
+    let cibleEmulee = null;
+    const lireSigneAvec = async (valeur) => {
+      const media = { features: [{ name: "prefers-reduced-motion", value: valeur }] };
+      cibleEmulee = await client.envoyer("Emulation.setEmulatedMedia", media).then(() => client)
+        .catch(() => workbench.envoyer("Emulation.setEmulatedMedia", media).then(() => workbench).catch(() => null));
+      if (!cibleEmulee) return null;
+      await attendre(PAS_SONDAGE_MS);
+      return client.evaluer(EXPR_SIGNE);
+    };
+    const refusee = "émulation refusée par le débogueur";
+    const lu = await lireSigneAvec("no-preference");
+    if (lu) resultats.push(...lignesSigne(lu, attendu, "pendant la réponse"), ligneArcTourne(lu));
+    else resultats.push(ligne("signe : animations normales", "imposées", refusee, false));
+    const reduit = await lireSigneAvec("reduce");
+    const fixe = !!reduit?.arc && reduit.arc.animation === "none";
+    const luReduit = !cibleEmulee ? refusee : reduit?.arc ? `animation ${reduit.arc.animation}` : "arc absent (réponse finie trop tôt ?)";
+    resultats.push(ligne("signe : arc en mouvement réduit", "fixe (aucune animation)", luReduit, fixe));
+    await cibleEmulee?.envoyer("Emulation.setEmulatedMedia", { features: [] }).catch(() => {});
+  }
+
+  // Après la réponse.
+  const finie = `(() => { const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+    return !!fil && [...fil.querySelectorAll('[data-component="text-part"] p')].some((p) => p.textContent.includes(${JSON.stringify(finReponse)})); })()`;
+  const lue = await attendreCondition(client, finie, DELAI_REPONSE_MS);
+  resultats.push(ligne("réponse complète dans le fil", `finit par « ${finReponse} »`, lue ? "présente" : `absente après ${DELAI_REPONSE_MS / 1000} s`, lue));
+  if (!lue) return resultats;
+  await attendre(REPOS_FIN_REPONSE_MS);
+  resultats.push(...lignesFil(await client.evaluer(EXPR_FIL), attendu));
+  return resultats;
+}
+
+// --- Composeur (agent-composeur) ----------------------------------------------------------------------------
+
+// Maquettes Page-Agent-Etats et Page-Composeur-Menus (design-system § 4.3). Valeurs écrites en dur, jamais lues
+// dans la page : couleurs [r, g, b, alpha], ombres [couleur, x, y, flou, étalement, intérieure], tailles en px CSS.
+const MAQUETTE_COMPOSEUR = {
+  clair: {
+    surface: [253, 254, 255, 1], relief: [231, 232, 234, 1], encre: [24, 25, 28, 1], attenue: [102, 103, 106, 1],
+    surEncre: [249, 250, 252, 1],
+    ombre: [[[0, 0, 0, 0.4], 0, 0, 1, 0, false], [[0, 0, 0, 0.04], 0, 1, 1, 0, false], [[0, 0, 0, 0.04], 0, 2, 4, 0, false]],
+  },
+  sombre: {
+    surface: [29, 30, 31, 1], relief: [39, 40, 41, 1], encre: [236, 237, 238, 1], attenue: [148, 149, 151, 1],
+    surEncre: [20, 21, 22, 1],
+    ombre: [[[0, 0, 0, 0.6], 0, 0, 0, 1, false], [[0, 0, 0, 0.25], 0, 2, 6, 0, false]],
+  },
+};
+const CARTE = { rayon: 20, marges: [14, 10, 10, 16], ecartColonne: 10, anneau: 2 };
+const ZONE = { texte: 13.5, interligne: 13.5 * 1.5, hauteurMin: 40 };
+const INVITE = { fr: "Demande à Kua, @ pour un fichier, / pour une commande", en: "Ask Kua, @ for a file, / for a command" };
+const RANGEE = { ecart: 6 };
+const PILULE = { hauteur: 30, marges: [0, 11, 0, 12], texte: 12.5, libelle: "Agent",
+  chevron: { taille: 10, viewBox: "0 0 10 10", d: "M2.5 4l2.5 2.5L7.5 4", trait: 1.4 } };
+const MODELE = { hauteur: 30, marges: [0, 11, 0, 11], texte: 12.5, nom: "Faux modele" };
+const ENVOI = { taille: 32, fleche: { taille: 13, viewBox: "0 0 12 12", d: "M6 10V2M2.5 5.5L6 2l3.5 3.5", trait: 1.6 },
+  arret: { taille: 10, rayon: 2 } };
+// Libellés de Kilo des boutons masqués (webview-ui/src/i18n/en.ts et fr.ts), cherchés dans le menu replié.
+const LIBELLES_MASQUES = ["Enhance prompt", "Améliorer le prompt", "Indexing settings", "Paramètres d'indexation"];
+// Largeur de la vue de l'agent qui force le menu replié : la barre n'a plus la place de l'autorisation.
+const LARGEUR_ETROITE = 260;
+const TABULATIONS_MAX = 60;
+const DELAI_MODELE_MS = 30_000;
+const DELAI_ARRET_VISIBLE_MS = 10_000;
+const DELAI_MENU_MS = 5_000;
+const TRANSPARENT = [0, 0, 0, 0];
+
+// Découpe une valeur box-shadow calculée en ombres [couleur, x, y, flou, étalement, intérieure].
+function lireOmbres(texte) {
+  if (!texte || texte === "none") return [];
+  const morceaux = [];
+  let profondeur = 0, debut = 0;
+  for (let i = 0; i < texte.length; i++) {
+    if (texte[i] === "(") profondeur++;
+    else if (texte[i] === ")") profondeur--;
+    else if (texte[i] === "," && profondeur === 0) { morceaux.push(texte.slice(debut, i)); debut = i + 1; }
+  }
+  morceaux.push(texte.slice(debut));
+  return morceaux.map((m) => {
+    const couleur = lireCouleur(m);
+    const nombres = m.replace(/rgba?\([^)]*\)/, "").match(/-?[\d.]+px/g)?.map(px) ?? [];
+    while (nombres.length < 4) nombres.push(0);
+    return [couleur, ...nombres.slice(0, 4), /\binset\b/.test(m)];
+  });
+}
+
+function ligneOmbre(nom, attendues, obtenue) {
+  const lues = lireOmbres(obtenue);
+  const memeCouleur = (a, b) => !!a && !!b && a.slice(0, 3).every((c, i) => Math.abs(c - b[i]) <= TOLERANCE_CANAL) && Math.abs(a[3] - b[3]) <= TOLERANCE_ALPHA;
+  const ok = lues.length === attendues.length && lues.every((o, i) => memeCouleur(o[0], attendues[i][0])
+    && o.slice(1, 5).every((v, j) => proche(v, attendues[i][j + 1], TOLERANCE_TAILLE)) && o[5] === attendues[i][5]);
+  const decrire = (o) => `${o[0] ? decrireCouleur(o[0]) : "?"} ${o.slice(1, 5).join(" ")}${o[5] ? " inset" : ""}`;
+  return ligne(nom, attendues.map(decrire).join(", "), obtenue ?? "absent", ok);
+}
+
+// Le composeur et sa rangée, tels que rendus. `etat` : vide, rempli, arret.
+const EXPR_COMPOSEUR = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const vue = doc.defaultView; const css = (el, p) => vue.getComputedStyle(el, p);
+  const cote = (s, p) => ['Top', 'Right', 'Bottom', 'Left'].map((c) => s[p + c]);
+  const coins = (s) => [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
+  const carte = doc.querySelector('.prompt-input-container'); if (!carte) return null;
+  const zone = carte.querySelector('textarea.prompt-input');
+  const enveloppe = carte.querySelector('.prompt-input-wrapper');
+  const rangee = carte.querySelector('.prompt-input-hint');
+  const selecteurs = rangee?.querySelector('.prompt-selectors');
+  const declencheur = (part) => [...(rangee?.querySelectorAll('.prompt-selector[data-part="' + part + '"] [data-slot="popover-trigger"]') ?? [])].find(visible) ?? null;
+  const bouton = (el) => { if (!el) return null; const s = css(el); const b = boite(el);
+    return { hauteur: b.hauteur, largeur: b.largeur, marges: cote(s, 'padding'), rayons: coins(s), fond: s.backgroundColor, couleur: s.color,
+      opacite: s.opacity, taille: s.fontSize, texte: el.textContent.trim(), droite: b.droite, desactive: el.disabled || el.getAttribute('aria-disabled') === 'true' }; };
+  const pilule = declencheur('agent'); const modele = declencheur('model');
+  const chevron = pilule?.querySelector('svg'); const cheminChevron = chevron?.querySelector('path');
+  const chevronModele = modele ? [...modele.querySelectorAll('svg')].filter(visible).length : 0;
+  const epingles = rangee?.querySelector('.prompt-input-hint-pinned');
+  const envoi = epingles ? [...epingles.querySelectorAll('[data-component="icon-button"]')].filter(visible).pop() ?? null : null;
+  const dessin = envoi?.querySelector('svg'); const trace = dessin?.querySelector('path'); const carre = dessin?.querySelector('rect');
+  const sCarte = css(carte); const bCarte = boite(carte); const sZone = zone ? css(zone) : null;
+  let couleurInvite = null; try { couleurInvite = zone ? css(zone, '::placeholder').color : null; } catch { couleurInvite = null; }
+  const bEnv = enveloppe ? boite(enveloppe) : null; const bRangee = rangee ? boite(rangee) : null;
+  const sRangee = rangee ? css(rangee) : null; const sSel = selecteurs ? css(selecteurs) : null;
+  return {
+    carte: { fond: sCarte.backgroundColor, rayons: coins(sCarte), marges: cote(sCarte, 'padding'), ombre: sCarte.boxShadow, droite: bCarte.droite, largeur: bCarte.largeur },
+    focus: doc.activeElement === zone,
+    zone: zone ? { taille: sZone.fontSize, interligne: sZone.lineHeight, hauteurMin: sZone.minHeight, hauteur: boite(zone).hauteur,
+      invite: zone.getAttribute('placeholder'), couleurInvite, valeur: zone.value } : null,
+    touches: carte.querySelectorAll('.prompt-input-placeholder, .shortcut-keys').length,
+    ecartColonne: bEnv && bRangee ? bRangee.haut - (bEnv.haut + bEnv.hauteur) : null,
+    rangee: sRangee ? { affichage: sRangee.display, alignement: sRangee.alignItems, ecart: sRangee.columnGap,
+      ecartSelecteurs: sSel?.columnGap ?? null, alignementSelecteurs: sSel?.alignItems ?? null } : null,
+    pilule: bouton(pilule),
+    libelleMode: pilule?.querySelector('.mode-switcher-trigger-label')?.textContent.trim() ?? null,
+    chevron: chevron && visible(chevron) ? { largeur: boite(chevron).largeur, hauteur: boite(chevron).hauteur, viewBox: chevron.getAttribute('viewBox'),
+      d: cheminChevron?.getAttribute('d') ?? null, trait: cheminChevron ? css(cheminChevron).stroke : null,
+      epaisseur: cheminChevron ? css(cheminChevron).strokeWidth : null } : null,
+    modele: bouton(modele),
+    libelleModele: modele?.querySelector('.model-selector-trigger-label')?.textContent.trim() ?? null,
+    chevronModele,
+    envoi: envoi ? { ...bouton(envoi), icone: envoi.getAttribute('data-icon'),
+      dessin: dessin ? { largeur: boite(dessin).largeur, hauteur: boite(dessin).hauteur, viewBox: dessin.getAttribute('viewBox') } : null,
+      trace: trace ? { d: trace.getAttribute('d'), trait: css(trace).stroke, epaisseur: css(trace).strokeWidth, bouts: css(trace).strokeLinecap } : null,
+      carre: carre ? { largeur: boite(carre).largeur, hauteur: boite(carre).hauteur, rx: carre.getAttribute('rx'), fond: css(carre).fill } : null } : null,
+    margeDroite: envoi ? bCarte.droite - boite(envoi).droite : null,
+    variante: rangee ? [...rangee.querySelectorAll('.prompt-selector[data-part="variant"] [data-slot="popover-trigger"]')].filter(visible).length : null,
+    indexation: rangee ? [...rangee.querySelectorAll('[data-icon="database"], .prompt-indexing-button')].filter(visible).length : null,
+    ameliorer: rangee ? [...rangee.querySelectorAll('[data-icon="wand-sparkles"]')].filter(visible).length : null,
+    plusVisible: rangee ? [...rangee.querySelectorAll('.prompt-more-button')].some(visible) : false,
+  };
+})()`;
+
+const ligneSans = (nom) => ligne(nom, "présent", "absent", false);
+
+function lignesCarte(lu, attendu) {
+  const c = lu.carte;
+  return [
+    ligneCouleur("carte : fond", attendu.surface, c.fond),
+    ligneTailles("carte : rayons", [CARTE.rayon, CARTE.rayon, CARTE.rayon, CARTE.rayon], c.rayons),
+    ligneTailles("carte : marges intérieures", CARTE.marges, c.marges),
+    ligneOmbre("carte : ombre (sans focus)", attendu.ombre, c.ombre),
+    ligneTaille("carte : écart entre la zone et la rangée", CARTE.ecartColonne, lu.ecartColonne),
+  ];
+}
+
+function lignesZone(lu, attendu, langue) {
+  const z = lu.zone;
+  if (!z) return [ligneSans("zone d'écriture")];
+  const resultats = [
+    ligneCorps("zone : taille du texte", ZONE.texte, z.taille),
+    ligneTaille("zone : interligne", ZONE.interligne, z.interligne),
+    ligneTaille("zone : hauteur minimale", ZONE.hauteurMin, z.hauteurMin),
+    ligne(`zone : invite (${langue})`, `« ${INVITE[langue]} »`, `« ${z.invite} »`, z.invite === INVITE[langue]),
+    ligne("zone : aucune touche de raccourci", "0 touche", `${lu.touches} élément(s) de touche`, lu.touches === 0),
+  ];
+  if (z.couleurInvite === null) resultats.push(ligne("zone : couleur de l'invite", "lisible", "::placeholder illisible par getComputedStyle", false));
+  else resultats.push(ligneCouleur("zone : couleur de l'invite", attendu.attenue, z.couleurInvite));
+  return resultats;
+}
+
+function lignesRangee(lu, attendu) {
+  const r = lu.rangee; const resultats = [];
+  if (!r) resultats.push(ligneSans("rangée du bas"));
+  else resultats.push(
+    ligne("rangée : flex centrée", "flex center", `${r.affichage} ${r.alignement}`, r.affichage === "flex" && r.alignement === "center"),
+    ligneTailles("rangée : écarts (rangée, sélecteurs)", [RANGEE.ecart, RANGEE.ecart], [r.ecart, r.ecartSelecteurs]),
+  );
+  const p = lu.pilule;
+  if (!p) resultats.push(ligneSans("pilule du mode"));
+  else resultats.push(
+    ligneTaille("pilule : hauteur", PILULE.hauteur, p.hauteur),
+    ligneTailles("pilule : marges intérieures", PILULE.marges, p.marges),
+    ligne("pilule : rayon", "pilule (≥ moitié de la hauteur)", p.rayons.join(" "), p.rayons.every((v) => px(v) >= PILULE.hauteur / 2)),
+    ligneCouleur("pilule : fond", attendu.relief, p.fond),
+    ligneCouleur("pilule : texte", attendu.encre, p.couleur),
+    ligneCorps("pilule : taille du texte", PILULE.texte, p.taille),
+    ligne("pilule : libellé du mode Code", PILULE.libelle, lu.libelleMode ?? "absent", lu.libelleMode === PILULE.libelle),
+  );
+  const ch = lu.chevron;
+  if (!ch) resultats.push(ligneSans("pilule : chevron"));
+  else resultats.push(
+    ligneTailles("pilule : chevron, taille", [PILULE.chevron.taille, PILULE.chevron.taille], [ch.largeur, ch.hauteur]),
+    ligne("pilule : chevron, dessin", `${PILULE.chevron.viewBox} ${PILULE.chevron.d}`, `${ch.viewBox} ${ch.d}`, ch.viewBox === PILULE.chevron.viewBox && ch.d === PILULE.chevron.d),
+    ligneCouleur("pilule : chevron, trait", attendu.attenue, ch.trait),
+    ligneTaille("pilule : chevron, épaisseur", PILULE.chevron.trait, ch.epaisseur),
+  );
+  const m = lu.modele;
+  if (!m) resultats.push(ligneSans("modèle"));
+  else resultats.push(
+    ligneTaille("modèle : hauteur", MODELE.hauteur, m.hauteur),
+    ligneTailles("modèle : marges intérieures", MODELE.marges, m.marges),
+    ligneCouleur("modèle : fond", TRANSPARENT, m.fond),
+    ligneCouleur("modèle : texte", attendu.attenue, m.couleur),
+    ligneCorps("modèle : taille du texte", MODELE.texte, m.taille),
+    ligne("modèle : nom affiché", MODELE.nom, lu.libelleModele ?? "absent", lu.libelleModele === MODELE.nom),
+    ligne("modèle : sans chevron", "0", `${lu.chevronModele}`, lu.chevronModele === 0),
+  );
+  return resultats;
+}
+
+function lignesMasques(lu, ou) {
+  return [
+    ligne(`variante de raisonnement (${ou})`, "absente", `${lu.variante} visible(s)`, lu.variante === 0),
+    ligne(`indexation (${ou})`, "absente", `${lu.indexation} visible(s)`, lu.indexation === 0),
+    ligne(`améliorer la demande (${ou})`, "absent", `${lu.ameliorer} visible(s)`, lu.ameliorer === 0),
+  ];
+}
+
+function lignesEnvoi(lu, attendu, etape) {
+  const e = lu.envoi;
+  if (!e) return [ligneSans(`envoi (${etape})`)];
+  const arret = etape === "pendant la réponse";
+  const vide = etape === "à vide";
+  const resultats = [
+    ligneTailles(`envoi (${etape}) : taille`, [ENVOI.taille, ENVOI.taille], [e.largeur, e.hauteur]),
+    ligne(`envoi (${etape}) : rond`, "rayon ≥ 16 px", e.rayons.join(" "), e.rayons.every((v) => px(v) >= ENVOI.taille / 2)),
+    ligneCouleur(`envoi (${etape}) : fond`, vide ? attendu.relief : attendu.encre, e.fond),
+    ligne(`envoi (${etape}) : opacité`, "1", e.opacite, e.opacite === "1"),
+  ];
+  if (!arret) {
+    resultats.push(
+      ligne(`envoi (${etape}) : état`, vide ? "inactif" : "actif", e.desactive ? "inactif" : "actif", e.desactive === vide),
+      ligne(`envoi (${etape}) : à droite de la rangée`, `${CARTE.marges[1]} px du bord de la carte`, arrondi(lu.margeDroite), proche(lu.margeDroite, CARTE.marges[1], TOLERANCE_TAILLE)),
+    );
+    if (!e.dessin || !e.trace) resultats.push(ligneSans(`envoi (${etape}) : flèche`));
+    else resultats.push(
+      ligneTailles(`envoi (${etape}) : flèche, taille`, [ENVOI.fleche.taille, ENVOI.fleche.taille], [e.dessin.largeur, e.dessin.hauteur]),
+      ligne(`envoi (${etape}) : flèche, dessin`, `${ENVOI.fleche.viewBox} ${ENVOI.fleche.d}`, `${e.dessin.viewBox} ${e.trace.d}`,
+        e.dessin.viewBox === ENVOI.fleche.viewBox && e.trace.d === ENVOI.fleche.d),
+      ligneCouleur(`envoi (${etape}) : flèche, trait`, vide ? attendu.attenue : attendu.surEncre, e.trace.trait),
+      ligneTaille(`envoi (${etape}) : flèche, épaisseur`, ENVOI.fleche.trait, e.trace.epaisseur),
+      ligne(`envoi (${etape}) : flèche, bouts`, "round", e.trace.bouts, e.trace.bouts === "round"),
+    );
+    return resultats;
+  }
+  if (!e.carre) resultats.push(ligne("Arrêter : carré", "carré de 10 px", `icône ${e.icone ?? "?"} sans carré`, false));
+  else resultats.push(
+    ligneTailles("Arrêter : carré, taille", [ENVOI.arret.taille, ENVOI.arret.taille], [e.carre.largeur, e.carre.hauteur]),
+    ligne("Arrêter : carré, rayon", `${ENVOI.arret.rayon}`, e.carre.rx ?? "absent", Number(e.carre.rx) === ENVOI.arret.rayon),
+    ligneCouleur("Arrêter : carré, couleur", attendu.surEncre, e.carre.fond),
+  );
+  return resultats;
+}
+
+// Retire le focus du composeur, puis le lui rend par Tab : le focus clavier.
+async function focusParTab(client) {
+  const zone = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
+  await client.evaluer(`(() => { (${zone})?.blur(); return true; })()`);
+  const tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
+  for (let i = 0; i < TABULATIONS_MAX; i++) {
+    if (await client.evaluer(`${DOC_AGENT}?.activeElement === (${zone})`)) return i;
+    await client.envoyer("Input.dispatchKeyEvent", { type: "rawKeyDown", ...tab });
+    await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...tab });
+    await attendre(50);
+  }
+  return null;
+}
+
+// Rétrécit la vue de l'agent (émulation de sa largeur) et ouvre le menu replié par le clavier. Rend ses entrées.
+async function lireMenuReplie(client) {
+  const methode = await client.envoyer("Emulation.setDeviceMetricsOverride", { width: LARGEUR_ETROITE, height: 0, deviceScaleFactor: 0, mobile: false })
+    .then(() => "émulation de la largeur").catch(() => null);
+  const plus = `(() => { ${OUTILS_PAGE} const b = [...(${DOC_AGENT}?.querySelectorAll('.prompt-more-button') ?? [])].find(visible); return !!b; })()`;
+  let visibleApres = await attendreCondition(client, plus, DELAI_MENU_MS);
+  let moyen = methode;
+  if (!visibleApres) {
+    // Repli : la largeur du document de la vue, posée à la main.
+    await client.evaluer(`(() => { const d = ${DOC_AGENT}; d.body.style.width = '${LARGEUR_ETROITE}px'; return true; })()`);
+    moyen = `${methode ? methode + " sans effet, puis " : ""}largeur du document posée à ${LARGEUR_ETROITE} px`;
+    visibleApres = await attendreCondition(client, plus, DELAI_MENU_MS);
+  }
+  if (!visibleApres) {
+    // Sans bouton « … » : rien à replier si la vue est bien rétrécie (la rangée tient sans menu), sinon échec.
+    const largeur = await client.evaluer(`(() => { const d = ${DOC_AGENT}; return d ? Math.min(d.documentElement.clientWidth, d.body.getBoundingClientRect().width) : null; })()`).catch(() => null);
+    const retrecie = typeof largeur === "number" && largeur <= LARGEUR_ETROITE + TOLERANCE_LARGEUR;
+    await client.envoyer("Emulation.clearDeviceMetricsOverride").catch(() => {});
+    await client.evaluer(`(() => { const d = ${DOC_AGENT}; if (d) d.body.style.width = ''; return true; })()`).catch(() => {});
+    return { moyen: `${moyen} (vue de ${largeur === null ? "?" : Math.round(largeur)} px)`, ouvert: false, rienARepplier: retrecie, entrees: [] };
+  }
+  await client.evaluer(`(() => { ${OUTILS_PAGE} [...${DOC_AGENT}.querySelectorAll('.prompt-more-button')].find(visible).focus(); return true; })()`);
+  const entree = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyDown", ...entree, text: "\r" });
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...entree });
+  const entrees = `(() => { ${OUTILS_PAGE} const m = [...(${DOC_AGENT}?.querySelectorAll('.prompt-more-menu') ?? [])].find(visible);
+    return m ? [...m.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent.trim()) : null; })()`;
+  const fin = Date.now() + DELAI_MENU_MS;
+  let lues = null;
+  while (!lues && Date.now() < fin) { lues = await client.evaluer(entrees).catch(() => null); if (!lues) await attendre(PAS_SONDAGE_MS); }
+  await client.envoyer("Emulation.clearDeviceMetricsOverride").catch(() => {});
+  return { moyen, ouvert: !!lues, entrees: lues ?? [] };
+}
+
+async function mesurerAgentComposeur(_workbench, { port, etat, espace, modeAgent, options }) {
+  const sombre = options.theme === THEME_SOMBRE;
+  const attendu = sombre ? MAQUETTE_COMPOSEUR.sombre : MAQUETTE_COMPOSEUR.clair;
+  const langue = options.langue ?? "fr";
+  console.log(`valeurs de la maquette : ${sombre ? "sombre" : "clair"} ; invite attendue : ${langue}`);
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const modeleLa = `(() => { ${OUTILS_PAGE} const t = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
+    return !!t && t.textContent.trim() === ${JSON.stringify(MODELE.nom)}; })()`;
+  const modeleCharge = await attendreCondition(client, modeleLa, DELAI_MODELE_MS);
+  resultats.push(ligne("modèle chargé", MODELE.nom, modeleCharge ? "chargé" : `absent après ${DELAI_MODELE_MS / 1000} s`, modeleCharge));
+  await attendre(REPOS_APRES_AGENT_MS);
+
+  // À vide, sans focus.
+  await client.evaluer(`(() => { ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})?.blur(); return true; })()`);
+  await attendre(PAS_SONDAGE_MS);
+  const vide = await client.evaluer(EXPR_COMPOSEUR);
+  if (!vide) return [...resultats, ligneSans("composeur")];
+  resultats.push(...lignesCarte(vide, attendu), ...lignesZone(vide, attendu, langue), ...lignesRangee(vide, attendu),
+    ...lignesMasques(vide, "barre"), ...lignesEnvoi(vide, attendu, "à vide"));
+
+  // Focus clavier.
+  const tabs = await focusParTab(client);
+  if (tabs === null) resultats.push(ligne("focus clavier", "zone d'écriture atteinte par Tab", `non atteinte en ${TABULATIONS_MAX} Tab`, false));
+  else {
+    const focus = await client.evaluer(EXPR_COMPOSEUR);
+    const anneau = [[attendu.encre, 0, 0, 0, CARTE.anneau, true], ...attendu.ombre];
+    resultats.push(ligneOmbre(`focus clavier (${tabs} Tab) : anneau puis ombre`, anneau, focus?.carte.ombre));
+  }
+
+  // Rempli, puis envoi par Entrée et « Arrêter » pendant la réponse lente.
+  const { question } = modeAgent.scenario;
+  await client.evaluer(`(() => { const t = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)}); t.focus(); t.select(); return true; })()`);
+  await client.envoyer("Input.insertText", { text: question });
+  await attendre(PAS_SONDAGE_MS);
+  const rempli = await client.evaluer(EXPR_COMPOSEUR);
+  if (rempli?.zone?.valeur !== question) resultats.push(ligne("question saisie", "texte saisi", `« ${rempli?.zone?.valeur} »`, false));
+  else resultats.push(...lignesEnvoi(rempli, attendu, "rempli"));
+  const entree = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyDown", ...entree, text: "\r" });
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...entree });
+  const arretLa = `(() => { ${OUTILS_PAGE} const p = ${DOC_AGENT}?.querySelector('.prompt-input-hint-pinned');
+    const b = p ? [...p.querySelectorAll('[data-component="icon-button"]')].filter(visible).pop() : null;
+    return !!b && ['stop', 'kua-arreter'].includes(b.getAttribute('data-icon')); })()`;
+  const arret = await attendreCondition(client, arretLa, DELAI_ARRET_VISIBLE_MS);
+  resultats.push(ligne("Arrêter pendant la réponse", "visible", arret ? "visible" : `absent après ${DELAI_ARRET_VISIBLE_MS / 1000} s`, arret));
+  if (arret) resultats.push(...lignesEnvoi(await client.evaluer(EXPR_COMPOSEUR), attendu, "pendant la réponse"));
+  const finie = await attendreCondition(client, `!(${arretLa})`, DELAI_REPONSE_MS);
+  resultats.push(ligne("fin de la réponse", "envoi revenu", finie ? "revenu" : `Arrêter encore là après ${DELAI_REPONSE_MS / 1000} s`, finie));
+
+  // Menu replié : vue rétrécie.
+  const menu = await lireMenuReplie(client);
+  console.log(`menu replié : ${menu.moyen ?? "aucun moyen de rétrécir"} ; entrées : ${menu.entrees.join(" | ") || "aucune"}`);
+  if (!menu.ouvert && menu.rienARepplier) {
+    // Depuis N4 (bouclier masqué), la rangée rétrécie peut n'avoir plus rien à replier : aucun menu, donc aucune entrée.
+    resultats.push(ligne("menu replié : variante, indexation, améliorer la demande", "absents", "absents (aucun bouton « … » : rien à replier dans la vue rétrécie)", true));
+  } else if (!menu.ouvert) resultats.push(ligne("menu replié", "ouvert", "non ouvert (bouton « … » absent ou menu fermé)", false));
+  else {
+    const trouves = menu.entrees.filter((e) => LIBELLES_MASQUES.some((l) => e.includes(l)));
+    resultats.push(ligne("menu replié : variante, indexation, améliorer la demande", "absents", trouves.length ? trouves.join(", ") : "absents", trouves.length === 0));
+  }
+  return resultats;
+}
+
+// --- Carte d'accord (agent-accord, agent-refus) -------------------------------------------------------------
+
+// Maquette Page-Agent-Etats, 4e colonne (design-system § 4.7 et § 4.12). Valeurs écrites en dur, jamais lues dans
+// la page : couleurs [r, g, b, alpha], ombres [couleur, x, y, flou, étalement, intérieure], tailles en px CSS.
+const MAQUETTE_ACCORD = {
+  clair: {
+    carte: [253, 254, 255, 1], encre: [24, 25, 28, 1], attend: [179, 122, 0, 1], fond: [249, 250, 252, 1],
+    attenue: [102, 103, 106, 1], texte2: [73, 74, 77, 1], surEncre: [249, 250, 252, 1],
+    ombre: [[[0, 0, 0, 0.4], 0, 0, 1, 0, false], [[0, 0, 0, 0.04], 0, 1, 1, 0, false], [[0, 0, 0, 0.04], 0, 2, 4, 0, false]],
+    filet: [[[0, 0, 0, 0.1], 0, 0, 0, 1, true]],
+  },
+  sombre: {
+    carte: [29, 30, 31, 1], encre: [236, 237, 238, 1], attend: [219, 175, 105, 1], fond: [20, 21, 22, 1],
+    attenue: [148, 149, 151, 1], texte2: [198, 199, 201, 1], surEncre: [20, 21, 22, 1],
+    ombre: [[[0, 0, 0, 0.6], 0, 0, 0, 1, false], [[0, 0, 0, 0.25], 0, 2, 6, 0, false]],
+    filet: [[[255, 255, 255, 0.09], 0, 0, 0, 1, true]],
+  },
+};
+const CARTE_ACCORD = { rayon: 16, marges: 14, ecart: 12 };
+const TITRE_ACCORD = { ecart: 6, texte: 12.5, graisse: "500", fr: "Attend ton accord", en: "Waiting for your approval" };
+const PICTO_ATTEND = { taille: 12, viewBox: "0 0 12 12", r: "4.9", trait: 1.3, d: "M6 1.1A4.9 4.9 0 0 0 6 10.9Z" };
+const COMMANDE_ACCORD = { police: "Geist Mono", texte: 12.5, rayon: 10, marges: [9, 12, 9, 12], invite: "$", temoin: "commande-lancee.txt" };
+const BOUTONS_ACCORD = { ecart: 6, hauteur: 32, texte: 12.5, fr: ["Autoriser une fois", "Refuser"], en: ["Allow once", "Deny"] };
+// Scénario par défaut du faux modèle : write (bonjour.txt), puis bash (commande-lancee.txt), puis ce texte final.
+const FICHIER_ECRIT = "bonjour.txt";
+const TEXTE_FINAL = "C'est fait : fichier ecrit et commande lancee.";
+// Libellés de Kilo du bouclier d'auto-approbation (webview-ui/src/i18n/en.ts et fr.ts), cherchés dans le menu replié.
+const LIBELLES_BOUCLIER = ["auto-approve", "approbation automatique"];
+const SELECTEUR_CARTE = '[data-component="dock-prompt"][data-kind="permission"]';
+const DELAI_CARTE_MS = 60_000;
+// Après Autoriser : la commande, puis le texte final, arrivent en quelques secondes avec le faux modèle.
+const DELAI_APRES_ACCORD_MS = 20_000;
+const DELAI_RETRAIT_MS = 5_000;
+const DELAI_REPOS_MS = 10_000;
+// Agent-refus : délai d'attente après le clic, fixé par la fiche N4, avant de relire le témoin et le journal.
+const ATTENTE_APRES_REFUS_MS = 10_000;
+const REPOS_APRES_CLIC_MS = 300;
+
+function lireJournalFaux(espace) {
+  try {
+    return readFileSync(espace.journalFaux, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  } catch { return []; }
+}
+// Requêtes qui proposent des outils (les requêtes de titre, sans outils, sont exclues).
+const requetesAOutils = (journal) => journal.filter((r) => Array.isArray(r.outils) && r.outils.length > 0);
+
+// La carte d'accord telle que rendue : place, forme, titre, pictogramme, bloc de commande, boutons.
+const EXPR_CARTE = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const vue = doc.defaultView; const css = (el, p) => vue.getComputedStyle(el, p);
+  const cote = (s, p) => ['Top', 'Right', 'Bottom', 'Left'].map((c) => s[p + c]);
+  const coins = (s) => [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
+  const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible); if (!carte) return null;
+  const sCarte = css(carte); const bCarte = boite(carte);
+  const ligneTitre = carte.querySelector('[data-slot="permission-row"][data-variant="header"]');
+  const titre = carte.querySelector('[data-slot="permission-header-title"]');
+  const picto = ligneTitre?.querySelector('svg'); const cercle = picto?.querySelector('circle'); const demi = picto?.querySelector('path');
+  const bloc = carte.querySelector('[data-slot="permission-command"]');
+  const code = bloc?.querySelector('[data-slot="permission-command-code"]');
+  const texteCode = code?.querySelector('code');
+  const actions = carte.querySelector('[data-slot="permission-actions"]');
+  const boutons = actions ? [...actions.children].filter(visible) : [];
+  const contenu = carte.querySelector('[data-slot="permission-scroll-content"]');
+  const blocs = [ligneTitre, ...(contenu ? [...contenu.children].filter(visible) : []), actions].filter(Boolean);
+  const ecarts = blocs.slice(1).map((b, i) => boite(b).haut - (boite(blocs[i]).haut + boite(blocs[i]).hauteur));
+  const sBloc = bloc ? css(bloc) : null; const sAvant = code ? css(code, '::before') : null;
+  return {
+    dansFil: !!carte.closest(${JSON.stringify(SELECTEUR_FIL)}), dansSaisie: !!carte.closest('.chat-input'),
+    carte: { fond: sCarte.backgroundColor, rayons: coins(sCarte), marges: cote(sCarte, 'padding'), ombre: sCarte.boxShadow,
+      bords: ['Top', 'Right', 'Bottom', 'Left'].map((c) => sCarte['border' + c + 'Width']), largeur: bCarte.largeur },
+    ecarts, nbBlocs: blocs.length,
+    titre: ligneTitre && titre ? { affichage: css(ligneTitre).display, ecart: css(ligneTitre).columnGap, texte: titre.textContent.trim(),
+      taille: css(titre).fontSize, graisse: css(titre).fontWeight, couleur: css(titre).color } : null,
+    picto: picto ? { largeur: boite(picto).largeur, hauteur: boite(picto).hauteur, viewBox: picto.getAttribute('viewBox'),
+      r: cercle?.getAttribute('r') ?? null, remplissageCercle: cercle ? css(cercle).fill : null, trait: cercle ? css(cercle).stroke : null,
+      epaisseur: cercle ? css(cercle).strokeWidth : null, d: demi?.getAttribute('d') ?? null, remplissage: demi ? css(demi).fill : null } : null,
+    commande: bloc ? { police: texteCode ? css(texteCode).fontFamily : sBloc.fontFamily, taille: texteCode ? css(texteCode).fontSize : sBloc.fontSize,
+      fond: sBloc.backgroundColor, rayons: coins(sBloc), marges: cote(sBloc, 'padding'), ombre: sBloc.boxShadow,
+      invite: sAvant?.content ?? null, couleurInvite: sAvant?.color ?? null, couleur: texteCode ? css(texteCode).color : null,
+      couleursSpans: texteCode ? [...new Set([...texteCode.querySelectorAll('*')].map((e) => css(e).color))] : [],
+      texte: texteCode?.textContent ?? '' } : null,
+    actions: actions ? { direction: css(actions).flexDirection } : null,
+    boutons: boutons.map((b) => { const s = css(b); const bb = boite(b);
+      return { texte: b.textContent.trim(), hauteur: bb.hauteur, largeur: bb.largeur, haut: bb.haut, rayons: coins(s), fond: s.backgroundColor,
+        couleur: s.color, taille: s.fontSize, bords: ['Top', 'Right', 'Bottom', 'Left'].map((c) => s['border' + c + 'Width']) }; }),
+    largeurUtile: bCarte.largeur - (parseFloat(sCarte.paddingLeft) || 0) - (parseFloat(sCarte.paddingRight) || 0),
+    regles: carte.querySelectorAll('[data-slot="permission-rules-section"], [data-slot="permission-rules-header"]').length,
+    champsDeRaison: carte.querySelectorAll('textarea, [data-slot="permission-feedback"]').length,
+  };
+})()`;
+
+const EXPR_CARTE_LA = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)}) ?? [])].some(visible); })()`;
+// Bouton visible au bout de la rangée du composeur : son icône (envoi ou Arrêter).
+const EXPR_BOUTON_ENVOI = `(() => { ${OUTILS_PAGE} const p = ${DOC_AGENT}?.querySelector('.prompt-input-hint-pinned');
+  const b = p ? [...p.querySelectorAll('[data-component="icon-button"]')].filter(visible).pop() : null; return b ? b.getAttribute('data-icon') : null; })()`;
+const ICONES_ARRET = ["stop", "kua-arreter"];
+const ICONES_ENVOI = ["send", "kua-envoi", "arrow-up"];
+const EXPR_ACTIVITE_VISIBLE = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('.working-indicator') ?? [])].filter(visible).length; })()`;
+const EXPR_CHAMPS_RAISON = `(() => { ${OUTILS_PAGE} const d = ${DOC_AGENT}; if (!d) return null;
+  return [...d.querySelectorAll('textarea:not(.prompt-input), [data-slot="permission-feedback"], [data-slot="permission-feedback-input"]')].filter(visible).length; })()`;
+const EXPR_BOUCLIER_BARRE = `(() => { ${OUTILS_PAGE} const r = ${DOC_AGENT}?.querySelector('.prompt-input-hint'); if (!r) return null;
+  return [...r.querySelectorAll('[data-icon="shield"], [aria-label*="auto-approve" i], [aria-label*="approbation automatique" i]')].filter(visible).length; })()`;
+
+// Clic à la souris au centre d'un bouton de la carte (index dans la rangée des actions), par le débogueur.
+async function cliquerBoutonCarte(client, index) {
+  const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
+    const carte = [...(d?.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)}) ?? [])].find(visible);
+    const b = carte ? [...carte.querySelector('[data-slot="permission-actions"]').children].filter(visible)[${index}] : null;
+    if (!b) return null; b.scrollIntoView({ block: 'center' }); const rc = cadre.getBoundingClientRect(); const rb = b.getBoundingClientRect();
+    return { x: rc.left + rb.left + rb.width / 2, y: rc.top + rb.top + rb.height / 2, texte: b.textContent.trim() }; })()`);
+  if (!centre) return null;
+  const souris = { x: centre.x, y: centre.y, button: "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  return centre.texte;
+}
+
+// Question envoyée, puis tout ce qui doit être vrai quand la carte attend : place, session occupée, write passé,
+// commande pas lancée, journal du faux modèle arrêté à la requête qui a demandé bash.
+async function avantClicAccord({ port, etat, espace, modeAgent }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return { resultats, carte: false };
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return { resultats, carte: false };
+  const carte = await attendreCondition(client, EXPR_CARTE_LA, DELAI_CARTE_MS);
+  resultats.push(ligne("carte d'accord", "visible", carte ? "visible" : `absente après ${DELAI_CARTE_MS / 1000} s`, carte));
+  if (!carte) return { resultats, carte: false };
+  await attendre(REPOS_APRES_CLIC_MS);
+  const lu = await client.evaluer(EXPR_CARTE);
+  resultats.push(ligne("avant le clic : carte dans le fil", `dans ${SELECTEUR_FIL}, hors de .chat-input`,
+    lu ? `${lu.dansFil ? "dans le fil" : "hors du fil"}, ${lu.dansSaisie ? "dans .chat-input" : "hors de .chat-input"}` : "illisible", !!lu && lu.dansFil && !lu.dansSaisie));
+  const icone = await client.evaluer(EXPR_BOUTON_ENVOI);
+  resultats.push(ligne("avant le clic : session occupée", "Arrêter visible", icone ?? "aucun bouton", ICONES_ARRET.includes(icone)));
+  const ecrit = existsSync(join(espace.dossier, FICHIER_ECRIT));
+  resultats.push(ligne(`avant le clic : ${FICHIER_ECRIT} (outil write passé)`, "présent", ecrit ? "présent" : "absent", ecrit));
+  const temoin = existsSync(join(espace.dossier, COMMANDE_ACCORD.temoin));
+  resultats.push(ligne(`avant le clic : ${COMMANDE_ACCORD.temoin}`, "absent", temoin ? "présent" : "absent", !temoin));
+  const aOutils = requetesAOutils(lireJournalFaux(espace));
+  const derniere = aOutils.at(-1);
+  resultats.push(ligne("avant le clic : journal du faux modèle", "dernière requête à outils = celle qui a demandé bash",
+    derniere ? `${aOutils.length} requête(s) à outils, la dernière a rendu « ${derniere.reponse} » (${derniere.resultats_outils} résultat(s))` : "aucune requête à outils",
+    derniere?.reponse === "bash"));
+  return { resultats, carte: true, lu, requetesAvant: aOutils.length };
+}
+
+function lignesFormeAccord(lu, attendu, langue) {
+  const resultats = [];
+  const c = lu.carte;
+  resultats.push(
+    ligneCouleur("carte : fond", attendu.carte, c.fond),
+    ligneTailles("carte : rayons", Array(4).fill(CARTE_ACCORD.rayon), c.rayons),
+    ligneTailles("carte : marges intérieures", Array(4).fill(CARTE_ACCORD.marges), c.marges),
+    ligneTailles("carte : aucun bord", [0, 0, 0, 0], c.bords),
+    ligneOmbre("carte : ombre", attendu.ombre, c.ombre),
+    ligneTailles(`carte : écarts entre ses ${lu.nbBlocs} blocs`, Array(Math.max(lu.nbBlocs - 1, 1)).fill(CARTE_ACCORD.ecart), lu.ecarts),
+  );
+  const t = lu.titre;
+  if (!t) resultats.push(ligneSans("titre"));
+  else resultats.push(
+    ligne("titre : flex", "flex", t.affichage, t.affichage === "flex"),
+    ligneTaille("titre : écart pictogramme-texte", TITRE_ACCORD.ecart, t.ecart),
+    ligne(`titre : texte (${langue})`, `« ${TITRE_ACCORD[langue]} »`, `« ${t.texte} »`, t.texte === TITRE_ACCORD[langue]),
+    ligneCorps("titre : taille", TITRE_ACCORD.texte, t.taille),
+    ligne("titre : graisse", TITRE_ACCORD.graisse, t.graisse, t.graisse === TITRE_ACCORD.graisse),
+    ligneCouleur("titre : couleur", attendu.encre, t.couleur),
+  );
+  const p = lu.picto;
+  if (!p) resultats.push(ligneSans("pictogramme Attend"));
+  else resultats.push(
+    ligneTailles("pictogramme : taille", [PICTO_ATTEND.taille, PICTO_ATTEND.taille], [p.largeur, p.hauteur]),
+    ligne("pictogramme : dessin", `${PICTO_ATTEND.viewBox}, cercle r=${PICTO_ATTEND.r} sans remplissage, ${PICTO_ATTEND.d}`,
+      `${p.viewBox}, cercle r=${p.r} remplissage ${p.remplissageCercle}, ${p.d}`,
+      p.viewBox === PICTO_ATTEND.viewBox && p.r === PICTO_ATTEND.r && p.remplissageCercle === "none" && p.d === PICTO_ATTEND.d),
+    ligneCouleur("pictogramme : trait du cercle", attendu.attend, p.trait),
+    ligneTaille("pictogramme : épaisseur du cercle", PICTO_ATTEND.trait, p.epaisseur),
+    ligneCouleur("pictogramme : demi-disque", attendu.attend, p.remplissage),
+  );
+  const k = lu.commande;
+  if (!k) resultats.push(ligneSans("bloc de commande"));
+  else {
+    const policeOk = String(k.police).split(",")[0].replace(/["']/g, "").trim() === COMMANDE_ACCORD.police;
+    resultats.push(
+      ligne("commande : police", COMMANDE_ACCORD.police, k.police, policeOk),
+      ligneCorps("commande : taille", COMMANDE_ACCORD.texte, k.taille),
+      ligneCouleur("commande : fond", attendu.fond, k.fond),
+      ligneTailles("commande : rayons", Array(4).fill(COMMANDE_ACCORD.rayon), k.rayons),
+      ligneTailles("commande : marges intérieures", COMMANDE_ACCORD.marges, k.marges),
+      ligneOmbre("commande : filet", attendu.filet, k.ombre),
+      ligne("commande : « $ » puis une espace", '"$ "', k.invite ?? "absent", typeof k.invite === "string" && /^"\$[\s ]"$/.test(k.invite)),
+      ligneCouleur("commande : couleur du « $ »", attendu.attenue, k.couleurInvite),
+      ligneCouleur("commande : couleur de la commande", attendu.encre, k.couleur),
+      ligne("commande : aucune autre couleur dans la commande", "encre seulement", k.couleursSpans.join(" | ") || "aucun élément coloré",
+        k.couleursSpans.every((x) => { const l = lireCouleur(x); return !!l && l.slice(0, 3).every((v, i) => Math.abs(v - attendu.encre[i]) <= TOLERANCE_CANAL); })),
+      ligne("commande : texte", `contient « ${COMMANDE_ACCORD.temoin} »`, `« ${k.texte.trim()} »`, k.texte.includes(COMMANDE_ACCORD.temoin)),
+    );
+  }
+  const libelles = BOUTONS_ACCORD[langue];
+  resultats.push(ligne(`boutons : libellés (${langue})`, libelles.join(" | "), lu.boutons.map((b) => b.texte).join(" | ") || "aucun",
+    lu.boutons.length === libelles.length && lu.boutons.every((b, i) => b.texte === libelles[i])));
+  resultats.push(ligne("boutons : empilés", "column", lu.actions?.direction ?? "absent", lu.actions?.direction === "column"));
+  if (lu.boutons.length >= 2) resultats.push(ligneTaille("boutons : écart", BOUTONS_ACCORD.ecart, lu.boutons[1].haut - (lu.boutons[0].haut + lu.boutons[0].hauteur)));
+  lu.boutons.forEach((b, i) => {
+    const nom = `bouton ${i === 0 ? "Autoriser" : "Refuser"}`;
+    resultats.push(
+      ligneTaille(`${nom} : hauteur`, BOUTONS_ACCORD.hauteur, b.hauteur),
+      ligneTaille(`${nom} : pleine largeur`, lu.largeurUtile, b.largeur),
+      ligne(`${nom} : rond`, `rayon ≥ ${BOUTONS_ACCORD.hauteur / 2} px`, b.rayons.join(" "), b.rayons.every((v) => px(v) >= BOUTONS_ACCORD.hauteur / 2)),
+      ligneTailles(`${nom} : aucun bord`, [0, 0, 0, 0], b.bords),
+      ligneCorps(`${nom} : taille du texte`, BOUTONS_ACCORD.texte, b.taille),
+      ligneCouleur(`${nom} : fond`, i === 0 ? attendu.encre : TRANSPARENT, b.fond),
+      ligneCouleur(`${nom} : texte`, i === 0 ? attendu.surEncre : attendu.texte2, b.couleur),
+    );
+  });
+  resultats.push(ligne("règles d'auto-approbation dans la carte", "absentes", `${lu.regles} élément(s)`, lu.regles === 0));
+  return resultats;
+}
+
+// Tab depuis « Autoriser une fois » : le focus passe à « Refuser ».
+async function tabAutoriserRefuser(client) {
+  const actions = `[...(${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_CARTE)} + ' [data-slot="permission-actions"]')?.children ?? [])]`;
+  const pose = await client.evaluer(`(() => { const b = ${actions}; if (b.length < 2) return false; b[0].focus(); return ${DOC_AGENT}.activeElement === b[0]; })()`);
+  if (!pose) return "focus non posé sur Autoriser";
+  const tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
+  await client.envoyer("Input.dispatchKeyEvent", { type: "rawKeyDown", ...tab });
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...tab });
+  await attendre(100);
+  return client.evaluer(`(() => { const b = ${actions}; const a = ${DOC_AGENT}.activeElement; return a === b[1] ? 'Refuser' : (a?.textContent?.trim() || a?.tagName || 'rien'); })()`);
+}
+
+// Bouclier d'auto-approbation : ni dans la barre du composeur, ni dans son menu replié.
+async function lignesBouclier(client) {
+  const barre = await client.evaluer(EXPR_BOUCLIER_BARRE);
+  const resultats = [ligne("bouclier d'auto-approbation (barre)", "absent", barre === null ? "rangée illisible" : `${barre} visible(s)`, barre === 0)];
+  const menu = await lireMenuReplie(client);
+  console.log(`menu replié : ${menu.moyen ?? "aucun moyen de rétrécir"} ; entrées : ${menu.entrees.join(" | ") || "aucune"}`);
+  if (!menu.ouvert && menu.rienARepplier) resultats.push(ligne("bouclier d'auto-approbation (menu replié)", "absent", "absent (aucun bouton « … » : rien à replier dans la vue rétrécie)", true));
+  else if (!menu.ouvert) resultats.push(ligne("bouclier d'auto-approbation (menu replié)", "menu lu", "menu non ouvert et vue non rétrécie", false));
+  else {
+    const trouves = menu.entrees.filter((e) => LIBELLES_BOUCLIER.some((l) => e.toLowerCase().includes(l)));
+    resultats.push(ligne("bouclier d'auto-approbation (menu replié)", "absent", trouves.length ? trouves.join(", ") : "absent", trouves.length === 0));
+  }
+  return resultats;
+}
+
+async function mesurerAgentAccord(_workbench, { port, etat, espace, modeAgent, options }) {
+  const sombre = options.theme === THEME_SOMBRE;
+  const attendu = sombre ? MAQUETTE_ACCORD.sombre : MAQUETTE_ACCORD.clair;
+  const langue = options.langue ?? "fr";
+  console.log(`valeurs de la maquette : ${sombre ? "sombre" : "clair"} ; textes attendus : ${langue}`);
+  const avant = await avantClicAccord({ port, etat, espace, modeAgent });
+  const resultats = avant.resultats;
+  if (!avant.carte) return resultats;
+  const client = etat.clientAgent;
+  if (avant.lu) resultats.push(...lignesFormeAccord(avant.lu, attendu, langue));
+  else resultats.push(ligneSans("carte d'accord (forme)"));
+  const tab = await tabAutoriserRefuser(client);
+  resultats.push(ligne("Tab depuis Autoriser une fois", "focus sur Refuser", tab, tab === "Refuser"));
+
+  // Clic sur « Autoriser une fois ».
+  const clique = await cliquerBoutonCarte(client, 0);
+  resultats.push(ligne("clic sur Autoriser une fois", BOUTONS_ACCORD[langue][0], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][0]));
+  const temoin = join(espace.dossier, COMMANDE_ACCORD.temoin);
+  const fin = Date.now() + DELAI_APRES_ACCORD_MS;
+  while (!existsSync(temoin) && Date.now() < fin) await attendre(PAS_SONDAGE_MS);
+  resultats.push(ligne(`après Autoriser : ${COMMANDE_ACCORD.temoin}`, "créé", existsSync(temoin) ? "créé" : `absent après ${DELAI_APRES_ACCORD_MS / 1000} s`, existsSync(temoin)));
+  const retiree = await attendreCondition(client, `!(${EXPR_CARTE_LA})`, DELAI_RETRAIT_MS);
+  resultats.push(ligne("après Autoriser : carte", "disparue", retiree ? "disparue" : `encore là après ${DELAI_RETRAIT_MS / 1000} s`, retiree));
+  const finale = `(() => { const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+    return !!fil && [...fil.querySelectorAll('[data-component="text-part"]')].some((p) => p.textContent.includes(${JSON.stringify(TEXTE_FINAL)})); })()`;
+  const texteLu = await attendreCondition(client, finale, DELAI_APRES_ACCORD_MS);
+  const resultat = requetesAOutils(lireJournalFaux(espace)).find((r) => r.resultats_outils >= 2);
+  resultats.push(ligne("après Autoriser : journal du faux modèle", "une requête porte le résultat de la commande",
+    resultat ? `requête n° ${resultat.n} (${resultat.resultats_outils} résultats d'outils), réponse « ${resultat.reponse} »` : "aucune", !!resultat));
+  resultats.push(ligne("après Autoriser : texte final dans le fil", `« ${TEXTE_FINAL} »`, texteLu ? "présent" : `absent après ${DELAI_APRES_ACCORD_MS / 1000} s`, texteLu));
+  resultats.push(...await lignesBouclier(client));
+  return resultats;
+}
+
+async function mesurerAgentRefus(_workbench, { port, etat, espace, modeAgent, options }) {
+  const langue = options.langue ?? "fr";
+  const avant = await avantClicAccord({ port, etat, espace, modeAgent });
+  const resultats = avant.resultats;
+  if (!avant.carte) return resultats;
+  const client = etat.clientAgent;
+
+  // Un seul clic sur « Refuser ».
+  const clique = await cliquerBoutonCarte(client, 1);
+  const instant = Date.now();
+  resultats.push(ligne("un clic sur Refuser", BOUTONS_ACCORD[langue][1], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][1]));
+  await attendre(REPOS_APRES_CLIC_MS);
+  const champs = await client.evaluer(EXPR_CHAMPS_RAISON);
+  resultats.push(ligne("après le clic : champ de raison", "aucun", champs === null ? "document illisible" : `${champs} champ(s)`, champs === 0));
+  const retiree = await attendreCondition(client, `!(${EXPR_CARTE_LA})`, DELAI_RETRAIT_MS);
+  resultats.push(ligne("après le clic : carte", "retirée du fil", retiree ? "retirée" : `encore là après ${DELAI_RETRAIT_MS / 1000} s`, retiree));
+  const envoi = await attendreCondition(client, `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, DELAI_REPOS_MS);
+  resultats.push(ligne("après le clic : session au repos", "Envoyer revenu", envoi ? "Envoyer revenu" : `bouton « ${await client.evaluer(EXPR_BOUTON_ENVOI)} » après ${DELAI_REPOS_MS / 1000} s`, envoi));
+  const activite = await client.evaluer(EXPR_ACTIVITE_VISIBLE);
+  resultats.push(ligne("après le clic : ligne d'activité", "absente", `${activite} visible(s)`, activite === 0));
+
+  const reste = ATTENTE_APRES_REFUS_MS - (Date.now() - instant);
+  if (reste > 0) await attendre(reste);
+  const temoin = existsSync(join(espace.dossier, COMMANDE_ACCORD.temoin));
+  resultats.push(ligne(`${ATTENTE_APRES_REFUS_MS / 1000} s après le clic : ${COMMANDE_ACCORD.temoin}`, "absent", temoin ? "présent" : "absent", !temoin));
+  const aOutils = requetesAOutils(lireJournalFaux(espace));
+  const nouvelles = aOutils.slice(avant.requetesAvant);
+  resultats.push(ligne(`${ATTENTE_APRES_REFUS_MS / 1000} s après le clic : journal du faux modèle`, "aucune nouvelle requête à outils",
+    nouvelles.length ? `${nouvelles.length} nouvelle(s) : ${nouvelles.map((r) => `n° ${r.n} → ${r.reponse}`).join(", ")}` : `aucune (${aOutils.length} requête(s) à outils au total)`,
+    nouvelles.length === 0));
+  return resultats;
+}
+
+// --- Carte d'erreur et Réessayer (agent-erreur, N5a) ---------------------------------------------------------
+
+const DELAI_CARTE_ERREUR_MS = 60_000;
+const DELAI_APRES_REESSAYER_MS = 30_000;
+const SELECTEUR_REESSAYER = '[data-kua="reessayer"]';
+const LIBELLES_REESSAYER = { fr: "Réessayer", en: "Retry" };
+const EXPR_CARTE_ERREUR = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  return !!fil && [...fil.querySelectorAll('[role="alert"]')].some(visible); })()`;
+const EXPR_REESSAYER = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  const b = fil ? [...fil.querySelectorAll('[role="alert"] ${SELECTEUR_REESSAYER}')].find(visible) : null; return b ? b.textContent.trim() : null; })()`;
+
+// Clic à la souris au centre du bouton Réessayer de la carte d'erreur, par le débogueur.
+async function cliquerReessayer(client) {
+  const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
+    const b = [...(d?.querySelectorAll('[role="alert"] ${SELECTEUR_REESSAYER}') ?? [])].find(visible);
+    if (!b) return null; b.scrollIntoView({ block: 'center' }); const rc = cadre.getBoundingClientRect(); const rb = b.getBoundingClientRect();
+    return { x: rc.left + rb.left + rb.width / 2, y: rc.top + rb.top + rb.height / 2, texte: b.textContent.trim() }; })()`);
+  if (!centre) return null;
+  const souris = { x: centre.x, y: centre.y, button: "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  return centre.texte;
+}
+
+// Le fil après la reprise : bulles de l'utilisateur, et si la réponse attendue suit la dernière bulle.
+const exprFilApresReprise = (reponse) => `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
+  const bulles = [...fil.querySelectorAll('[data-component="user-message"]')].filter(visible);
+  const reponse = [...fil.querySelectorAll('[data-component="text-part"]')].find((p) => visible(p) && p.textContent.includes(${JSON.stringify(reponse)}));
+  const apres = !!reponse && bulles.length > 0 && !!(bulles.at(-1).compareDocumentPosition(reponse) & 4);
+  return { bulles: bulles.length, reponse: !!reponse, apres }; })()`;
+
+// Parcours d'agent-erreur ; `formeCarte(client)`, s'il est donné, rend les lignes de la carte quand elle est là.
+async function mesurerAgentErreur(_workbench, { port, etat, espace, modeAgent, options }, formeCarte) {
+  const langue = options.langue ?? "fr";
+  const { question, reponse: attendue } = modeAgent.scenario;
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  writeFileSync(espace.temoinPanne, "");
+  const envoi = await envoyerQuestion(client, question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+
+  // Panne tenue : les tentatives du moteur s'épuisent, puis la carte d'erreur et Réessayer.
+  const debutPanne = Date.now();
+  const carte = await attendreCondition(client, EXPR_CARTE_ERREUR, DELAI_CARTE_ERREUR_MS);
+  resultats.push(ligne("panne : carte d'erreur dans le fil", "visible", carte ? `visible après ${Math.round((Date.now() - debutPanne) / 1000)} s` : `absente après ${DELAI_CARTE_ERREUR_MS / 1000} s`, carte));
+  if (!carte) return resultats;
+  await attendre(REPOS_APRES_CLIC_MS);
+  if (formeCarte) resultats.push(...await formeCarte(client));
+  const libelle = await client.evaluer(EXPR_REESSAYER);
+  resultats.push(ligne("panne : bouton Réessayer dans la carte", `« ${LIBELLES_REESSAYER[langue]} »`, libelle === null ? "absent" : `« ${libelle} »`, libelle === LIBELLES_REESSAYER[langue]));
+  const enPanne = requetesAOutils(lireJournalFaux(espace));
+  const cinqCents = enPanne.filter((r) => r.statut === 500).length;
+  resultats.push(ligne("panne : journal du faux modèle", "requêtes en 500 seulement (première et nouvelles tentatives)",
+    `${enPanne.length} requête(s) à outils, ${cinqCents} en 500`, enPanne.length > 1 && cinqCents === enPanne.length));
+  if (libelle === null) return resultats;
+
+  // Panne levée, puis Réessayer.
+  rmSync(espace.temoinPanne, { force: true });
+  const clique = await cliquerReessayer(client);
+  resultats.push(ligne("clic sur Réessayer", LIBELLES_REESSAYER[langue], clique ?? "bouton introuvable", clique === LIBELLES_REESSAYER[langue]));
+  const retiree = await attendreCondition(client, `!(${EXPR_CARTE_ERREUR})`, DELAI_RETRAIT_MS);
+  resultats.push(ligne("après Réessayer : carte d'erreur", "disparue", retiree ? "disparue" : `encore là après ${DELAI_RETRAIT_MS / 1000} s`, retiree));
+  const arrivee = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, DELAI_APRES_REESSAYER_MS);
+  const fil = await client.evaluer(exprFilApresReprise(attendue));
+  resultats.push(ligne("après Réessayer : réponse dans le fil, sous la demande", `« ${attendue} » après la bulle de la demande`,
+    !fil ? "fil illisible" : !arrivee ? `absente après ${DELAI_APRES_REESSAYER_MS / 1000} s` : fil.apres ? "présente, sous la demande" : "présente, mais pas sous la dernière bulle",
+    !!fil && arrivee && fil.apres));
+  resultats.push(ligne("après Réessayer : bulles de l'utilisateur", "1 (aucun second message)", fil ? `${fil.bulles}` : "fil illisible", fil?.bulles === 1));
+  const commande = existsSync(join(espace.dossier, COMMANDE_ACCORD.temoin));
+  resultats.push(ligne(`après Réessayer : ${COMMANDE_ACCORD.temoin}`, "absent (aucune commande lancée)", commande ? "présent" : "absent", !commande));
+  const toutes = requetesAOutils(lireJournalFaux(espace));
+  const nouvelles = toutes.slice(enPanne.length);
+  const reussie = nouvelles.find((r) => r.statut === 200);
+  resultats.push(ligne("après Réessayer : journal du faux modèle", "les requêtes en 500, puis une requête réussie",
+    `${enPanne.length} en 500, puis ${nouvelles.map((r) => `n° ${r.n} → ${r.statut} ${r.reponse}`).join(", ") || "aucune"}`,
+    cinqCents === enPanne.length && enPanne.length > 0 && nouvelles.length === 1 && reussie?.reponse === "texte"));
+  return resultats;
+}
+
+// --- Carte d'erreur de Kua (agent-carte-erreur) et panne courte (agent-une-panne), N5b -----------------------
+
+// Maquettes Page-Pannes (panneau A) et Page-Agent-Etats (5e colonne). Valeurs écrites en dur, jamais lues dans la
+// page : couleurs [r, g, b, alpha], ombres [couleur, x, y, flou, étalement, intérieure], tailles en px CSS.
+const MAQUETTE_CARTE_ERREUR = {
+  clair: {
+    carte: [253, 254, 255, 1], encre: [24, 25, 28, 1], refuse: [168, 54, 48, 1], texte2: [73, 74, 77, 1], surEncre: [249, 250, 252, 1],
+    ombre: [[[0, 0, 0, 0.4], 0, 0, 1, 0, false], [[0, 0, 0, 0.04], 0, 1, 1, 0, false], [[0, 0, 0, 0.04], 0, 2, 4, 0, false]],
+  },
+  sombre: {
+    carte: [29, 30, 31, 1], encre: [236, 237, 238, 1], refuse: [255, 150, 139, 1], texte2: [198, 199, 201, 1], surEncre: [20, 21, 22, 1],
+    ombre: [[[0, 0, 0, 0.6], 0, 0, 0, 1, false], [[0, 0, 0, 0.25], 0, 2, 6, 0, false]],
+  },
+};
+const CARTE_ERREUR = { rayon: 16, marges: 14, ecart: 10 };
+const TITRE_ERREUR = {
+  ecart: 6, texte: 13.5, graisse: "500", serrage: -0.01 * 13.5, interligne: 13.5 * 1.5,
+  fr: "Le modèle ne répond pas", en: "The model isn't responding",
+};
+const PHRASE_ERREUR = {
+  texte: 12.5, interligne: 12.5 * 1.5,
+  fr: "Kua a réessayé plusieurs fois, sans succès. Ta demande est gardée : réessaie dans un moment.",
+  en: "Kua tried several times without success. Your request is kept: try again in a moment.",
+};
+const PICTO_REFUSE = { taille: 12, viewBox: "0 0 12 12", r: "4.9", trait: 1.3, d: "M4.4 4.4l3.2 3.2M7.6 4.4L4.4 7.6" };
+const BOUTON_ERREUR = { ecart: 6, hautRangee: 2, hauteur: 32, marges: [0, 14, 0, 14], texte: 12.5 };
+// Ce qui ne doit jamais s'afficher : le texte brut du faux modèle et du moteur, la marque et le repli de Kilo.
+const TEXTES_BRUTS = ["Panne simulée", "Internal Server Error", "server_error", "Kilo", "Details", "Détails"];
+const SELECTEUR_CARTE_KUA = '[data-kua="carte-erreur"]';
+const LIBELLES_RETRY = { fr: "Nouvelle tentative…", en: "Retrying…" };
+const COMPTE_A_REBOURS = /\(\s*\d+\s*s\s*\)/;
+const DELAI_RETRY_MS = 15_000;
+const PAS_SONDAGE_RETRY_MS = 100;
+
+const EXPR_CARTE_KUA = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const vue = doc.defaultView; const css = (el) => vue.getComputedStyle(el);
+  const cote = (s, p) => ['Top', 'Right', 'Bottom', 'Left'].map((c) => s[p + c]);
+  const coins = (s) => [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
+  const fil = doc.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  const alertes = fil ? [...fil.querySelectorAll('[role="alert"]')].filter(visible) : [];
+  const carte = alertes.find((a) => a.matches(${JSON.stringify(SELECTEUR_CARTE_KUA)})); if (!carte) return { alertes: alertes.length, carte: null };
+  const s = css(carte);
+  const titre = carte.querySelector('[data-slot="kua-erreur-titre"]'); const sT = titre ? css(titre) : null;
+  const picto = titre?.querySelector('svg'); const cercle = picto?.querySelector('circle'); const croix = picto?.querySelector('path');
+  const phrase = carte.querySelector('[data-slot="kua-erreur-phrase"]'); const sP = phrase ? css(phrase) : null;
+  const rangee = carte.querySelector('[data-slot="kua-erreur-actions"]'); const sR = rangee ? css(rangee) : null;
+  const boutons = rangee ? [...rangee.querySelectorAll('button')].filter(visible) : [];
+  return {
+    alertes: alertes.length, cartesKilo: fil.querySelectorAll('.error-card').length,
+    carte: { role: carte.getAttribute('role'), cas: carte.getAttribute('data-cas'), fond: s.backgroundColor, rayons: coins(s), marges: cote(s, 'padding'), ombre: s.boxShadow,
+      bords: ['Top', 'Right', 'Bottom', 'Left'].map((c) => s['border' + c + 'Width']), direction: s.flexDirection, affichage: s.display,
+      ecart: s.rowGap, texte: carte.innerText },
+    titre: titre ? { affichage: sT.display, alignement: sT.alignItems, ecart: sT.columnGap, taille: sT.fontSize, graisse: sT.fontWeight,
+      serrage: sT.letterSpacing, interligne: sT.lineHeight, couleur: sT.color, texte: titre.textContent.trim() } : null,
+    picto: picto ? { largeur: boite(picto).largeur, hauteur: boite(picto).hauteur, viewBox: picto.getAttribute('viewBox'),
+      r: cercle?.getAttribute('r') ?? null, remplissage: cercle ? css(cercle).fill : null, trait: cercle ? css(cercle).stroke : null,
+      epaisseur: cercle ? css(cercle).strokeWidth : null, d: croix?.getAttribute('d') ?? null, traitCroix: croix ? css(croix).stroke : null,
+      bouts: croix ? css(croix).strokeLinecap : null } : null,
+    phrase: phrase ? { balise: phrase.tagName, marges: cote(sP, 'margin'), taille: sP.fontSize, interligne: sP.lineHeight, couleur: sP.color,
+      texte: phrase.textContent.trim() } : null,
+    rangee: rangee ? { affichage: sR.display, ecart: sR.columnGap, hautRangee: sR.paddingTop } : null,
+    boutons: boutons.map((b) => { const sb = css(b); return { texte: b.textContent.trim(), kua: b.getAttribute('data-kua'),
+      hauteur: boite(b).hauteur, marges: cote(sb, 'padding'), taille: sb.fontSize, rayons: coins(sb), fond: sb.backgroundColor,
+      couleur: sb.color, ombre: sb.boxShadow, bords: ['Top', 'Right', 'Bottom', 'Left'].map((c) => sb['border' + c + 'Width']) }; }),
+  };
+})()`;
+
+function lignesCarteKua(lu, attendu, langue, textes = { titre: TITRE_ERREUR, phrase: PHRASE_ERREUR, bruts: TEXTES_BRUTS }) {
+  if (!lu?.carte) return [ligne("carte d'erreur de Kua", `${SELECTEUR_CARTE_KUA} dans le fil`, lu ? `absente (${lu.alertes} alerte(s))` : "document illisible", false)];
+  const c = lu.carte;
+  const resultats = [
+    ligne("carte : une seule alerte, celle de Kua", `1 [role="alert"], aucune .error-card`, `${lu.alertes} alerte(s), ${lu.cartesKilo} .error-card`, lu.alertes === 1 && lu.cartesKilo === 0),
+    ligneCouleur("carte : fond", attendu.carte, c.fond),
+    ligneTailles("carte : rayons", Array(4).fill(CARTE_ERREUR.rayon), c.rayons),
+    ligneTailles("carte : marges intérieures", Array(4).fill(CARTE_ERREUR.marges), c.marges),
+    ligneTailles("carte : aucun bord", [0, 0, 0, 0], c.bords),
+    ligneOmbre("carte : ombre", attendu.ombre, c.ombre),
+    ligne("carte : colonne", "flex column", `${c.affichage} ${c.direction}`, c.affichage === "flex" && c.direction === "column"),
+    ligneTaille("carte : écart entre les blocs", CARTE_ERREUR.ecart, c.ecart),
+  ];
+  const motsAffiches = textes.bruts.filter((m) => c.texte.includes(m));
+  resultats.push(ligne("carte : aucun texte brut ni « Kilo » ni « Détails »", "aucun", motsAffiches.join(", ") || "aucun", motsAffiches.length === 0));
+  const t = lu.titre;
+  if (!t) resultats.push(ligneSans("titre"));
+  else resultats.push(
+    // inline-flex de la maquette, lu « flex » : un enfant de la colonne flex de la carte est bloquifié (CSS Display § 2.7).
+    ligne("titre : flex centré", "flex center", `${t.affichage} ${t.alignement}`, t.affichage === "flex" && t.alignement === "center"),
+    ligneTaille("titre : écart pictogramme-texte", TITRE_ERREUR.ecart, t.ecart),
+    ligne(`titre : texte (${langue})`, `« ${textes.titre[langue]} »`, `« ${t.texte} »`, t.texte === textes.titre[langue]),
+    ligneCorps("titre : taille", TITRE_ERREUR.texte, t.taille),
+    ligne("titre : graisse", TITRE_ERREUR.graisse, t.graisse, t.graisse === TITRE_ERREUR.graisse),
+    ligne("titre : serrage", `${TITRE_ERREUR.serrage} px ± 0,01`, t.serrage, proche(px(t.serrage), TITRE_ERREUR.serrage, 0.01)),
+    ligneTaille("titre : interligne", TITRE_ERREUR.interligne, t.interligne),
+    ligneCouleur("titre : couleur", attendu.encre, t.couleur),
+  );
+  const p = lu.picto;
+  if (!p) resultats.push(ligneSans("pictogramme Refusé"));
+  else resultats.push(
+    ligneTailles("pictogramme : taille", [PICTO_REFUSE.taille, PICTO_REFUSE.taille], [p.largeur, p.hauteur]),
+    ligne("pictogramme : dessin", `${PICTO_REFUSE.viewBox}, cercle r=${PICTO_REFUSE.r} sans remplissage, ${PICTO_REFUSE.d} à bouts ronds`,
+      `${p.viewBox}, cercle r=${p.r} remplissage ${p.remplissage}, ${p.d} à bouts ${p.bouts}`,
+      p.viewBox === PICTO_REFUSE.viewBox && p.r === PICTO_REFUSE.r && p.remplissage === "none" && p.d === PICTO_REFUSE.d && p.bouts === "round"),
+    ligneCouleur("pictogramme : trait du cercle", attendu.refuse, p.trait),
+    ligneCouleur("pictogramme : trait de la croix", attendu.refuse, p.traitCroix),
+    ligneTaille("pictogramme : épaisseur", PICTO_REFUSE.trait, p.epaisseur),
+  );
+  const ph = lu.phrase;
+  if (!ph) resultats.push(ligneSans("phrase"));
+  else resultats.push(
+    ligne("phrase : paragraphe", "P", ph.balise, ph.balise === "P"),
+    ligneTailles("phrase : aucune marge", [0, 0, 0, 0], ph.marges),
+    ligne(`phrase : texte (${langue})`, `« ${textes.phrase[langue]} »`, `« ${ph.texte} »`, ph.texte === textes.phrase[langue]),
+    ligneCorps("phrase : taille", PHRASE_ERREUR.texte, ph.taille),
+    ligneTaille("phrase : interligne", PHRASE_ERREUR.interligne, ph.interligne),
+    ligneCouleur("phrase : couleur", attendu.texte2, ph.couleur),
+  );
+  const r = lu.rangee;
+  if (!r) resultats.push(ligneSans("rangée de boutons"));
+  else resultats.push(
+    ligne("boutons : rangée", "flex", r.affichage, r.affichage === "flex"),
+    ligneTaille("boutons : écart", BOUTON_ERREUR.ecart, r.ecart),
+    ligneTaille("boutons : marge au-dessus", BOUTON_ERREUR.hautRangee, r.hautRangee),
+  );
+  resultats.push(ligne(`boutons : un seul, Réessayer (${langue})`, `« ${LIBELLES_REESSAYER[langue]} »`,
+    lu.boutons.map((b) => `« ${b.texte} »`).join(", ") || "aucun", lu.boutons.length === 1 && lu.boutons[0].texte === LIBELLES_REESSAYER[langue] && lu.boutons[0].kua === "reessayer"));
+  const b = lu.boutons[0];
+  if (b) resultats.push(
+    ligneTaille("Réessayer : hauteur", BOUTON_ERREUR.hauteur, b.hauteur),
+    ligneTailles("Réessayer : marges intérieures", BOUTON_ERREUR.marges, b.marges),
+    ligneCorps("Réessayer : taille du texte", BOUTON_ERREUR.texte, b.taille),
+    ligne("Réessayer : pilule", `rayon ≥ ${BOUTON_ERREUR.hauteur / 2} px`, b.rayons.join(" "), b.rayons.every((v) => px(v) >= BOUTON_ERREUR.hauteur / 2)),
+    ligneTailles("Réessayer : aucun bord", [0, 0, 0, 0], b.bords),
+    ligne("Réessayer : aucune ombre", "none", b.ombre, b.ombre === "none"),
+    ligneCouleur("Réessayer (principal) : fond", attendu.encre, b.fond),
+    ligneCouleur("Réessayer (principal) : texte", attendu.surEncre, b.couleur),
+  );
+  return resultats;
+}
+
+async function mesurerAgentCarteErreur(workbench, contexte) {
+  const sombre = contexte.options.theme === THEME_SOMBRE;
+  const langue = contexte.options.langue ?? "fr";
+  const attendu = sombre ? MAQUETTE_CARTE_ERREUR.sombre : MAQUETTE_CARTE_ERREUR.clair;
+  console.log(`valeurs de la maquette : ${sombre ? "sombre" : "clair"} ; textes attendus : ${langue}`);
+  return mesurerAgentErreur(workbench, contexte, async (client) => lignesCarteKua(await client.evaluer(EXPR_CARTE_KUA), attendu, langue));
+}
+
+// La ligne d'activité pendant la nouvelle tentative : libellé visible, signe, compte à rebours, bouton rouge.
+const EXPR_LIGNE_RETRY = (libelle) => `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const ligne = [...doc.querySelectorAll('.working-indicator')].find(visible); if (!ligne) return { ligne: false };
+  const texte = ligne.innerText.replace(/\\s+/g, ' ').trim();
+  return { ligne: true, texte, retry: texte.includes(${JSON.stringify(libelle)}),
+    signe: !!ligne.querySelector('svg[data-kua="en-cours"]'),
+    compte: [...ligne.querySelectorAll('.working-count')].filter(visible).length,
+    annuler: [...ligne.querySelectorAll('.working-cancel, button')].filter((b) => visible(b) && !b.classList.contains('working-indicator-scroll')).length };
+})()`;
+
+async function mesurerAgentUnePanne(_workbench, { port, etat, espace, modeAgent, options }) {
+  const langue = options.langue ?? "fr";
+  const { question, reponse: attendue } = modeAgent.scenario;
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  writeFileSync(espace.temoinPanne, "");
+  const envoi = await envoyerQuestion(client, question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+
+  // Une seule 500, sans attente imposée : le moteur attend son délai de base (≈ 2 s), la ligne le dit.
+  const debut = Date.now();
+  const expr = EXPR_LIGNE_RETRY(LIBELLES_RETRY[langue]);
+  // Sondage serré, textes de la ligne gardés : en cas d'écart, on sait ce qu'elle a montré.
+  const vus = new Set();
+  let lu = null;
+  while (Date.now() - debut < DELAI_RETRY_MS) {
+    lu = await client.evaluer(expr).catch(() => null);
+    if (lu?.ligne) vus.add(lu.texte);
+    if (lu?.retry) break;
+    await attendre(PAS_SONDAGE_RETRY_MS);
+  }
+  const vu = lu?.retry === true;
+  resultats.push(ligne(`pendant l'attente : « ${LIBELLES_RETRY[langue]} »`, "dans la ligne d'activité",
+    vu ? `vu après ${((Date.now() - debut) / 1000).toFixed(1)} s (« ${lu.texte} »)` : `non vu en ${DELAI_RETRY_MS / 1000} s (textes vus : ${[...vus].map((t) => `« ${t} »`).join(", ") || "aucune ligne"})`, vu));
+  if (vu && lu?.ligne) {
+    const bruts = TEXTES_BRUTS.filter((m) => lu.texte.includes(m));
+    resultats.push(
+      ligne("pendant l'attente : aucun texte brut", "aucun", bruts.join(", ") || "aucun", bruts.length === 0),
+      ligne("pendant l'attente : aucun compte à rebours", "aucun", COMPTE_A_REBOURS.test(lu.texte) || lu.compte ? `« ${lu.texte} », ${lu.compte} .working-count` : "aucun",
+        !COMPTE_A_REBOURS.test(lu.texte) && lu.compte === 0),
+      ligne("pendant l'attente : aucun bouton rouge", "aucun", `${lu.annuler} bouton(s)`, lu.annuler === 0),
+      ligne("pendant l'attente : signe « en cours » de Kua", "présent", lu.signe ? "présent" : "absent", lu.signe),
+    );
+  }
+
+  const arrivee = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, DELAI_APRES_REESSAYER_MS);
+  const fil = await client.evaluer(exprFilApresReprise(attendue));
+  resultats.push(ligne("réponse dans le fil, sous la demande", `« ${attendue} »`,
+    !fil ? "fil illisible" : !arrivee ? `absente après ${DELAI_APRES_REESSAYER_MS / 1000} s` : fil.apres ? "présente, sous la demande" : "présente, mais pas sous la dernière bulle",
+    !!fil && arrivee && fil.apres));
+  await attendre(REPOS_FIN_REPONSE_MS);
+  const carte = await client.evaluer(EXPR_CARTE_ERREUR);
+  resultats.push(ligne("aucune carte d'erreur", "aucune", carte ? "carte visible" : "aucune", !carte));
+  const toutes = requetesAOutils(lireJournalFaux(espace));
+  resultats.push(ligne("journal du faux modèle", "une requête à outils en 500, puis une en 200",
+    toutes.map((r) => `n° ${r.n} → ${r.statut} ${r.reponse}`).join(", ") || "aucune",
+    toutes.length === 2 && toutes[0].statut === 500 && toutes[1].statut === 200 && toutes[1].reponse === "texte"));
+  return resultats;
+}
+
+
+// --- Connexion perdue (agent-connexion, agent-connexion-reessayer), N6 ----------------------------------------
+
+const DELAI_CARTE_CONNEXION_MS = 30_000;
+// Coupure observée avant la relance : Kua sans N6 ouvre une attente toutes les 3 s environ (≈ 10 ici).
+const COUPURE_MS = 30_000;
+const MAX_ATTENTES_COUPURE = 2;
+const DELAI_REPRISE_SEULE_MS = 30_000;
+const DELAI_APRES_CLIC_MS = 10_000;
+// Après un clic sur Réessayer modèle coupé : la tentative échoue aussitôt et une nouvelle attente s'ouvre.
+const REPOS_CLIC_COUPE_MS = 4_000;
+const SELECTEUR_CARTE_CONNEXION = '[data-kua="carte-erreur"][data-cas="connexion"]';
+const TEXTES_CONNEXION = {
+  titre: { fr: "Kua ne joint pas ses modèles", en: "Kua can't reach its models" },
+  phrase: { fr: "Vérifie ta connexion. Ta demande est gardée.", en: "Check your connection. Your request is kept." },
+  // Le texte brut du moteur (SessionNetwork.message) et de Kilo (session.status.offline), jamais à l'écran.
+  bruts: ["offline", "Offline", "Connection refused", "ECONNREFUSED", "Network request failed", "Unable to connect",
+    "Réseau déconnecté", "Network disconnected", "reconnect", "Kilo"],
+};
+
+const EXPR_CARTE_CONNEXION = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  return !!fil && [...fil.querySelectorAll('[role="alert"]${SELECTEUR_CARTE_CONNEXION}')].some(visible); })()`;
+// Le texte visible du panneau (hors composeur) et de la ligne d'activité, pour y chercher un texte brut.
+const EXPR_TEXTES_PANNEAU = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; if (!doc) return null;
+  const ligne = [...doc.querySelectorAll('.working-indicator')].find(visible);
+  return { panneau: doc.body.innerText, ligne: ligne ? ligne.innerText.replace(/\\s+/g, ' ').trim() : null,
+    signe: !!ligne?.querySelector('svg[data-kua="en-cours"]') }; })()`;
+
+// Journal du moteur de la séance jetable : les attentes réseau ouvertes et celles que la sonde a restaurées.
+function journalMoteur(espace) {
+  const dossier = join(espace.racine, "xdg", "data", NOM_MOTEUR, "log");
+  let texte = "";
+  try {
+    for (const nom of readdirSync(dossier).sort()) if (nom.endsWith(".log")) texte += readFileSync(join(dossier, nom), "utf8");
+  } catch { /* pas encore de journal */ }
+  const lignes = texte.split("\n");
+  const ids = (motif) => [...new Set(lignes.filter((l) => l.includes(motif)).map((l) => l.match(/requestID=(que\w+)/)?.[1]).filter(Boolean))];
+  return { lu: texte.length > 0, dossier, attentes: ids("waiting for network"), restaurees: ids("network restored") };
+}
+
+// Faux modèle arrêté, question envoyée, carte de la panne A attendue dans le fil. Rend les lignes et le client.
+async function coupureAvantEnvoi({ port, etat, espace, modeAgent }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return { resultats };
+  const client = etat.clientAgent;
+  await etat.arreterFaux();
+  const ferme = !(await portOuvert(espace.portFaux));
+  resultats.push(ligne("faux modèle arrêté avant l'envoi", `port ${espace.portFaux} fermé`, ferme ? "fermé" : "encore ouvert", ferme));
+  if (!ferme) return { resultats };
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return { resultats };
+  const debut = Date.now();
+  const carte = await attendreCondition(client, EXPR_CARTE_CONNEXION, DELAI_CARTE_CONNEXION_MS);
+  resultats.push(ligne("coupure : carte de la panne A dans le fil", "visible",
+    carte ? `visible après ${Math.round((Date.now() - debut) / 1000)} s` : `absente après ${DELAI_CARTE_CONNEXION_MS / 1000} s`, carte));
+  return { resultats, client, carte };
+}
+
+function lignesTextesBruts(lu, etape) {
+  if (!lu) return [ligne(`${etape} : panneau`, "lisible", "illisible", false)];
+  const bruts = TEXTES_CONNEXION.bruts.filter((m) => lu.panneau.includes(m));
+  const resultats = [ligne(`${etape} : aucun texte brut dans le panneau`, "aucun", bruts.join(", ") || "aucun", bruts.length === 0)];
+  if (lu.ligne !== null) {
+    const brutsLigne = TEXTES_CONNEXION.bruts.filter((m) => lu.ligne.includes(m));
+    resultats.push(
+      ligne(`${etape} : ligne d'activité sans texte brut`, "aucun", brutsLigne.length ? `« ${lu.ligne} »` : `aucun (« ${lu.ligne} »)`, brutsLigne.length === 0),
+      ligne(`${etape} : signe « en cours » de Kua`, "présent", lu.signe ? "présent" : "absent", lu.signe),
+    );
+  }
+  return resultats;
+}
+
+// Relance du faux modèle sur le même port.
+async function relancerFaux(etat, espace) {
+  const port = await etat.lancerFaux();
+  return ligne("faux modèle relancé", `port ${espace.portFaux}`, port ? `port ${port}` : "pas de port", port === espace.portFaux);
+}
+
+async function reponseDansLeFil(client, attendue, delaiMs, etape) {
+  const debut = Date.now();
+  const arrivee = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, delaiMs);
+  const fil = await client.evaluer(exprFilApresReprise(attendue));
+  return { arrivee, duree: (Date.now() - debut) / 1000, resultats: [
+    ligne(`${etape} : réponse dans le fil, sous la demande`, `« ${attendue} »`,
+      !fil ? "fil illisible" : !arrivee ? `absente après ${delaiMs / 1000} s` : fil.apres ? `présente après ${((Date.now() - debut) / 1000).toFixed(1)} s, sous la demande` : "présente, mais pas sous la dernière bulle",
+      !!fil && arrivee && fil.apres),
+    ligne(`${etape} : bulles de l'utilisateur`, "1 (rien de retapé)", fil ? `${fil.bulles}` : "fil illisible", fil?.bulles === 1),
+  ] };
+}
+
+async function mesurerAgentConnexion(_workbench, contexte) {
+  const { etat, espace, modeAgent, options } = contexte;
+  const sombre = options.theme === THEME_SOMBRE;
+  const langue = options.langue ?? "fr";
+  console.log(`valeurs de la maquette : ${sombre ? "sombre" : "clair"} ; textes attendus : ${langue}`);
+  const { resultats, client, carte } = await coupureAvantEnvoi(contexte);
+  if (!client) return resultats;
+  await attendre(REPOS_APRES_CLIC_MS);
+  if (carte) resultats.push(...lignesCarteKua(await client.evaluer(EXPR_CARTE_KUA), sombre ? MAQUETTE_CARTE_ERREUR.sombre : MAQUETTE_CARTE_ERREUR.clair, langue, TEXTES_CONNEXION));
+  resultats.push(...lignesTextesBruts(await client.evaluer(EXPR_TEXTES_PANNEAU), "coupure"));
+
+  // Coupure tenue : les attentes réseau du moteur, comptées au journal.
+  const avant = journalMoteur(espace);
+  await attendre(COUPURE_MS);
+  const pendant = journalMoteur(espace);
+  const neuves = pendant.attentes.filter((id) => !avant.attentes.includes(id));
+  resultats.push(ligne(`coupure de ${COUPURE_MS / 1000} s : attentes réseau du moteur`, `au plus ${MAX_ATTENTES_COUPURE} depuis l'envoi`,
+    pendant.lu ? `${pendant.attentes.length} depuis l'envoi (${neuves.length} pendant la coupure observée), ${pendant.restaurees.length} restaurée(s) par la sonde` : `journal illisible (${pendant.dossier})`,
+    pendant.lu && pendant.attentes.length > 0 && pendant.attentes.length <= MAX_ATTENTES_COUPURE));
+  const toujours = await client.evaluer(EXPR_CARTE_CONNEXION);
+  resultats.push(ligne("fin de la coupure : carte", "toujours là", toujours ? "toujours là" : "partie", toujours));
+  const requetesCoupure = lireJournalFaux(espace).length;
+  resultats.push(ligne("coupure : journal du faux modèle", "aucune requête reçue", `${requetesCoupure} requête(s)`, requetesCoupure === 0));
+
+  // Relance : la reprise seule, sans clic.
+  resultats.push(await relancerFaux(etat, espace));
+  const derniere = journalMoteur(espace).attentes.at(-1);
+  const reprise = await reponseDansLeFil(client, modeAgent.scenario.reponse, DELAI_REPRISE_SEULE_MS, "reprise seule (aucun clic)");
+  resultats.push(...reprise.resultats);
+  const partie = await attendreCondition(client, `!(${EXPR_CARTE_CONNEXION})`, DELAI_RETRAIT_MS);
+  resultats.push(ligne("reprise seule : carte", "partie", partie ? "partie" : `encore là après ${DELAI_RETRAIT_MS / 1000} s`, partie));
+  const apres = journalMoteur(espace);
+  resultats.push(ligne("reprise seule : restaurée par la sonde du moteur", `« network restored » pour ${derniere ?? "la dernière attente"}`,
+    `${derniere && apres.restaurees.includes(derniere) ? "restaurée" : "non restaurée"} ; ${apres.attentes.length} attente(s), ${apres.restaurees.length} restaurée(s) au total`,
+    !!derniere && apres.restaurees.includes(derniere)));
+  const requetes = requetesAOutils(lireJournalFaux(espace));
+  resultats.push(ligne("reprise seule : journal du faux modèle", "une requête à outils, réussie",
+    requetes.map((r) => `n° ${r.n} → ${r.statut} ${r.reponse}`).join(", ") || "aucune", requetes.length === 1 && requetes[0].statut === 200));
+  return resultats;
+}
+
+async function mesurerAgentConnexionReessayer(_workbench, contexte) {
+  const { etat, espace, modeAgent, options } = contexte;
+  const langue = options.langue ?? "fr";
+  const { resultats, client, carte } = await coupureAvantEnvoi(contexte);
+  if (!client) return resultats;
+  await attendre(REPOS_APRES_CLIC_MS);
+  resultats.push(...lignesTextesBruts(await client.evaluer(EXPR_TEXTES_PANNEAU), "coupure"));
+  if (!carte) {
+    // Sans carte, pas de Réessayer : les attentes du moteur pendant la coupure, pour comparaison.
+    await attendre(COUPURE_MS);
+    const j = journalMoteur(espace);
+    resultats.push(ligne(`coupure de ${(DELAI_CARTE_CONNEXION_MS + COUPURE_MS) / 1000} s environ : attentes réseau du moteur`, `au plus ${MAX_ATTENTES_COUPURE}`,
+      j.lu ? `${j.attentes.length} depuis l'envoi, ${j.restaurees.length} restaurée(s) par la sonde` : `journal illisible (${j.dossier})`, j.lu && j.attentes.length <= MAX_ATTENTES_COUPURE));
+    return resultats;
+  }
+
+  // Réessayer, modèle encore coupé : la tentative échoue, une nouvelle attente s'ouvre, la carte reste.
+  const avantClic = journalMoteur(espace);
+  const clic1 = await cliquerReessayer(client);
+  resultats.push(ligne("modèle coupé : clic sur Réessayer", LIBELLES_REESSAYER[langue], clic1 ?? "bouton introuvable", clic1 === LIBELLES_REESSAYER[langue]));
+  await attendre(REPOS_CLIC_COUPE_MS);
+  const reste = await client.evaluer(EXPR_CARTE_CONNEXION);
+  resultats.push(ligne("modèle coupé, après Réessayer : carte", "toujours là", reste ? "toujours là" : "partie", reste));
+  const apresClic = journalMoteur(espace);
+  const neuves = apresClic.attentes.filter((id) => !avantClic.attentes.includes(id));
+  const repondue = avantClic.attentes.at(-1);
+  resultats.push(ligne("modèle coupé, après Réessayer : attentes du moteur", "la précédente répondue sans la sonde, une nouvelle ouverte",
+    `${neuves.length} nouvelle(s) ; ${repondue ?? "aucune"} ${repondue && apresClic.restaurees.includes(repondue) ? "restaurée par la sonde" : "sans restauration par la sonde"}`,
+    apresClic.lu && neuves.length >= 1 && neuves.length <= MAX_ATTENTES_COUPURE && !!repondue && !apresClic.restaurees.includes(repondue)));
+
+  // Relance du faux modèle puis clic aussitôt : la réponse arrive par le clic, avant la sonde.
+  resultats.push(await relancerFaux(etat, espace));
+  const enAttente = journalMoteur(espace).attentes.at(-1);
+  const clic2 = await cliquerReessayer(client);
+  resultats.push(ligne("modèle revenu : clic sur Réessayer aussitôt", LIBELLES_REESSAYER[langue], clic2 ?? "bouton introuvable", clic2 === LIBELLES_REESSAYER[langue]));
+  const reprise = await reponseDansLeFil(client, modeAgent.scenario.reponse, DELAI_APRES_CLIC_MS, "après Réessayer");
+  resultats.push(...reprise.resultats);
+  const partie = await attendreCondition(client, `!(${EXPR_CARTE_CONNEXION})`, DELAI_RETRAIT_MS);
+  resultats.push(ligne("après Réessayer : carte", "partie", partie ? "partie" : `encore là après ${DELAI_RETRAIT_MS / 1000} s`, partie));
+  const fin = journalMoteur(espace);
+  resultats.push(ligne("après Réessayer : la réponse vient du clic, pas de la sonde", `aucun « network restored » pour ${enAttente ?? "la dernière attente"}`,
+    !enAttente ? "aucune attente au journal" : fin.restaurees.includes(enAttente) ? `restaurée par la sonde (avant le clic : rejouer)` : "aucune restauration par la sonde",
+    !!enAttente && !fin.restaurees.includes(enAttente)));
+  resultats.push(ligne("attentes du moteur sur toute la séance", `toutes répondues sans la sonde`,
+    `${fin.attentes.length} attente(s), ${fin.restaurees.length} restaurée(s) par la sonde`, fin.restaurees.length === 0));
+  return resultats;
+}
+
+// --- Noms du moteur (agent-noms), M1 -------------------------------------------------------------------------
+
+// Processus de la machine (ps) : pid → { parent, commande }.
+function lireProcessus() {
+  const table = new Map();
+  for (const l of execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n")) {
+    const m = l.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
+    if (m) table.set(Number(m[1]), { parent: Number(m[2]), commande: m[3] });
+  }
+  return table;
+}
+
+function descendDe(table, pid, racine) {
+  for (let p = pid, pas = 0; p > 1 && pas < table.size; p = table.get(p)?.parent ?? 0, pas++) if (p === racine) return true;
+  return false;
+}
+
+// Chemins (relatifs à la racine jetable) dont le nom commence par « kilo », liens non suivis.
+function nomsAnciens(racine, dossiers, exclus) {
+  const trouves = [];
+  const parcourir = (dossier) => {
+    let noms = [];
+    try { noms = readdirSync(dossier); } catch { return; }
+    for (const nom of noms) {
+      const chemin = join(dossier, nom);
+      if (MOTIF_ANCIEN_NOM.test(nom) && !exclus.includes(chemin)) trouves.push(chemin.slice(racine.length + 1));
+      let infos = null;
+      try { infos = lstatSync(chemin); } catch { /* disparu */ }
+      if (infos?.isDirectory()) parcourir(chemin);
+    }
+  };
+  for (const dossier of dossiers) parcourir(dossier);
+  return trouves;
+}
+
+async function mesurerAgentNoms(client, contexte) {
+  const { etat, espace } = contexte;
+  const resultats = await mesurerAgentFil(client, contexte);
+  const table = lireProcessus();
+  const moteurs = [...table].filter(([pid, p]) => MOTIF_PROCESSUS_MOTEUR.test(p.commande) && descendDe(table, pid, etat.processus.pid));
+  const anciens = [...table].filter(([pid, p]) => MOTIF_ANCIEN_MOTEUR.test(p.commande) && descendDe(table, pid, etat.processus.pid));
+  resultats.push(ligne("processus du moteur", "…/kilocode.kilo-code/bin/kua serve, descendant de Kua",
+    moteurs.length > 0 ? `${moteurs.length} : ${moteurs[0][1].commande.replace(/^.*\/extensions\//, "…/").slice(0, 80)}` : "aucun", moteurs.length > 0));
+  resultats.push(ligne("ancien moteur", "aucun …/bin/kilo serve descendant de Kua", `${anciens.length}`, anciens.length === 0));
+  const base = join(espace.racine, "xdg", "data", NOM_MOTEUR, BASE_MOTEUR);
+  resultats.push(ligne("base du moteur", `xdg/data/${NOM_MOTEUR}/${BASE_MOTEUR}`, existsSync(base) ? "présente" : "absente", existsSync(base)));
+  const xdg = join(espace.racine, "xdg");
+  const dossiers = [join(espace.racine, "home"), ...readdirSync(xdg).map((d) => join(xdg, d))];
+  const configuration = join(xdg, "config", NOM_MOTEUR, FICHIER_CONFIGURATION);
+  const trouves = nomsAnciens(espace.racine, dossiers, [configuration]);
+  resultats.push(ligne("noms « kilo » du profil jetable", "aucun (home, xdg/*)", trouves.length === 0 ? "aucun" : trouves.slice(0, 5).join(", "), trouves.length === 0));
+  const bases = trouves.filter((c) => /(^|\/)kilo[^/]*\.db[^/]*$/i.test(c));
+  resultats.push(ligne("ancienne base", "aucun kilo*.db", bases.length === 0 ? "aucun" : bases.join(", "), bases.length === 0));
+  const nouvellesTmp = entreesTmpKilo().filter((n) => !etat.tmpKiloAvant.has(n));
+  resultats.push(ligne("$TMPDIR/kilo*", "aucune nouvelle entrée dont le nom commence par « kilo »",
+    nouvellesTmp.length === 0 ? "aucune" : nouvellesTmp.slice(0, 5).join(", "), nouvellesTmp.length === 0));
+  return resultats;
+}
+
+const MESURES = {
+  hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
+  "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
+  "agent-fil": mesurerAgentFil, "agent-conversation": mesurerAgentConversation, "agent-composeur": mesurerAgentComposeur,
+  "agent-accord": mesurerAgentAccord, "agent-refus": mesurerAgentRefus, "agent-erreur": mesurerAgentErreur,
+  "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
+  "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
+  "agent-noms": mesurerAgentNoms,
+};
+
+async function capturer(client, fichier) {
+  const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
+  writeFileSync(fichier, Buffer.from(data, "base64"));
+  console.log(`capture : ${fichier}`);
+}
+
+async function mesurer(options, espace, etat) {
+  const port = await portLibre();
+  const modeAgent = MODES_AGENT[options.mode];
+  const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
+  // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).
+  etat.lancement = Date.now();
+  etat.tmpKiloAvant = new Set(entreesTmpKilo());
+  etat.processus = lancerKua(resolve(options.cheminApp), espace, port, options.mode !== "accueil", env);
+  etat.processus.on("error", () => {});
+  const client = await connecter(await trouverPageWorkbench(port));
+  etat.client = client;
+  await attendreRendu(client);
+  const fenetre = await client.evaluer("`${innerWidth} × ${innerHeight}`");
+  console.log(`fenêtre : ${fenetre} ; mode : ${options.mode}${options.theme ? ` ; thème : ${options.theme}` : ""}${options.langue ? ` ; langue : ${options.langue}` : ""}`);
+  const resultats = await MESURES[options.mode](client, { port, etat, espace, modeAgent, options });
+  if (options.capture) {
+    await attendre(REPOS_AVANT_CAPTURE_MS);
+    await capturer(client, options.capture);
+  }
+  return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
+}
+
+async function principal() {
+  let options;
+  try { options = lireArguments(process.argv.slice(2)); } catch (erreur) {
+    console.error(erreur.message);
+    return SORTIE_DEMARRAGE;
+  }
+  const espace = preparerEspace(options.theme, options.langue);
+  const etat = { processus: null, client: null, clientAgent: null, faux: null, lancerFaux: null, arreterFaux: null };
+  const debut = Date.now();
+  const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? DELAI_GLOBAL_MS;
+  let minuterie;
+  const delaiGlobal = new Promise((_, echec) => {
+    minuterie = setTimeout(() => echec(new EchecDemarrage(`délai global de ${delaiMs / 1000} s dépassé`)), delaiMs);
+  });
+  try {
+    return await Promise.race([mesurer(options, espace, etat), delaiGlobal]);
+  } catch (erreur) {
+    console.error(`${erreur instanceof EchecDemarrage ? "démarrage" : "erreur"} : ${erreur.message}`);
+    return SORTIE_DEMARRAGE;
+  } finally {
+    clearTimeout(minuterie);
+    etat.client?.fermer();
+    etat.clientAgent?.fermer();
+    await arreterKua(etat.processus);
+    await arreterProcessus(etat.faux);
+    rmSync(espace.racine, { recursive: true, force: true });
+    console.log(`durée : ${Math.round((Date.now() - debut) / 1000)} s`);
+  }
+}
+
+process.exit(await principal());
