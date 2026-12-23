@@ -3,7 +3,9 @@
 # Joue les essais ranges sous src/, que Kilo ne joue pas dans sa suite (plusieurs sont ecrits pour
 # vitest, qu'il n'installe pas). <echecs connus> : une ligne "<fichier> > <nom de l'essai>" par essai
 # deja rouge chez Kilo sur notre base commune ; "<fichier> > (ne se charge pas)" pour un fichier rouge
-# sans essai en echec ; "#" ouvre un commentaire.
+# sans essai en echec ; "<fichier> > (bilan) sortie 1, 5 pass, 2 fail, Ran 7 tests" pour chaque fichier
+# rouge : un arret en route, une erreur hors essai ou un homonyme repare changent ce bilan, pas les noms.
+# "#" ouvre un commentaire.
 # Echoue si la liste des echecs n'est pas exactement celle-la : un nom de plus vient de nous, un nom
 # de moins veut dire que la liste est a revoir. Utilise par kua-essais.yml.
 set -euo pipefail
@@ -23,7 +25,10 @@ while IFS= read -r FICHIER; do
   # Une ligne "(fail) nom [12.30ms]" par echec ; bun les repete dans son bilan, d'ou sort -u plus bas.
   NOMS="$( tr -d '\000' < "${TRAVAIL}/journal" | sed -nE 's/^\(fail\) (.*)$/\1/p' | sed -E 's/ \[[0-9.]+m?s\]$//' )"
   [[ -n "${NOMS}" || "${CODE}" -eq 0 ]] || NOMS="(ne se charge pas)"
-  [[ -z "${NOMS}" ]] || sed "s|^|${FICHIER} > |" <<< "${NOMS}" >> "${TRAVAIL}/lus"
+  if [[ -n "${NOMS}" ]]; then
+    COMPTES="$( tr -d '\000' < "${TRAVAIL}/journal" | sed -nE 's/^ *([0-9]+ (pass|skip|todo|fail|errors?))$/\1/p; s/^(Ran [0-9]+ tests?) across .*$/\1/p' | paste -sd, - | sed 's/,/, /g' )"
+    printf '%s\n(bilan) sortie %s, %s\n' "${NOMS}" "${CODE}" "${COMPTES:-sans bilan}" | sed "s|^|${FICHIER} > |" >> "${TRAVAIL}/lus"
+  fi
   echo "${FICHIER} : sortie ${CODE}"
 done < <( cd "${DOSSIER}" && find src -type f | grep -E '[._](test|spec)\.(js|jsx|ts|tsx|mjs|cjs|mts|cts)$' | sort )
 

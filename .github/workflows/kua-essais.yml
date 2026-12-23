@@ -223,6 +223,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node --test kua/ecran/essais/*.test.mjs
 
+      - name: Essais des outils de controle
+        if: ${{ !cancelled() }}
+        run: node --test kua/essais/*.test.mjs
+
       - name: Essais de la passerelle
         if: ${{ !cancelled() }}
         working-directory: ./kua/passerelle
