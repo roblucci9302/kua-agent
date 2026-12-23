@@ -295,7 +295,7 @@ describe("ConfigProtection.isGlobalSkillRequest", () => {
     await using tmp = await tmpdir()
     const prev = process.env.XDG_CONFIG_HOME
     const root = path.join(tmp.path, "profile[")
-    const skill = path.join(root, "kilo", "skills", "unsafe-root")
+    const skill = path.join(root, "kua", "skills", "unsafe-root") // kua_change: sous « kua », sinon le refus des jokers n'est pas atteint (M1)
     process.env.XDG_CONFIG_HOME = root
     await fs.mkdir(skill, { recursive: true })
 

@@ -23,7 +23,7 @@ describe("opencode mcp add (non-interactive subprocess)", () => {
         opencode.expectExit(result, 0)
 
         const config = yield* Effect.promise(() =>
-          Bun.file(path.join(home, ".config", "kilo", "kilo.json")).json(), // kilocode_change
+          Bun.file(path.join(home, ".config", "kua", "kilo.json")).json(), // kilocode_change // kua_change: réglages sous « kua » (M1)
         )
         expect(config.mcp.github).toEqual({
           type: "remote",
@@ -59,7 +59,7 @@ describe("opencode mcp add (non-interactive subprocess)", () => {
         opencode.expectExit(result, 0)
 
         const config = yield* Effect.promise(() =>
-          Bun.file(path.join(home, ".config", "kilo", "kilo.json")).json(), // kilocode_change
+          Bun.file(path.join(home, ".config", "kua", "kilo.json")).json(), // kilocode_change // kua_change: réglages sous « kua » (M1)
         )
         expect(config.mcp.local).toEqual({
           type: "local",
@@ -88,7 +88,8 @@ describe("opencode mcp add (non-interactive subprocess)", () => {
 
         const config = yield* Effect.promise(() => Bun.file(path.join(profile, "kilo.json")).json())
         expect(config.mcp.profile).toEqual({ type: "remote", url: "https://example.com/profile" })
-        expect(yield* Effect.promise(() => Bun.file(path.join(home, ".config", "kilo", "kilo.json")).exists())).toBe(
+        // kua_change: réglages sous « kua » (M1)
+        expect(yield* Effect.promise(() => Bun.file(path.join(home, ".config", "kua", "kilo.json")).exists())).toBe(
           false,
         )
       }),

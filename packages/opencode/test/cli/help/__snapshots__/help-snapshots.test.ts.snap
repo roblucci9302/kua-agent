@@ -1,7 +1,7 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo acp --help 1`] = `
-"kilo acp
+"kua acp
 
 start ACP (Agent Client Protocol) server
 
@@ -23,16 +23,16 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo mcp --help 1`] = `
-"kilo mcp
+"kua mcp
 
 manage MCP (Model Context Protocol) servers
 
 Commands:
-  kilo mcp add [name]     add an MCP server
-  kilo mcp list           list MCP servers and their status                        [aliases: ls]
-  kilo mcp auth [name]    authenticate with an OAuth-enabled MCP server
-  kilo mcp logout [name]  remove OAuth credentials for an MCP server
-  kilo mcp debug <name>   debug OAuth connection for an MCP server
+  kua mcp add [name]     add an MCP server
+  kua mcp list           list MCP servers and their status                         [aliases: ls]
+  kua mcp auth [name]    authenticate with an OAuth-enabled MCP server
+  kua mcp logout [name]  remove OAuth credentials for an MCP server
+  kua mcp debug <name>   debug OAuth connection for an MCP server
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -44,7 +44,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo attach --help 1`] = `
-"kilo attach <url>
+"kua attach <url>
 
 attach to a running kilo server
 
@@ -71,7 +71,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo run --help 1`] = `
-"kilo run [message..]
+"kua run [message..]
 
 run kilo with a message
 
@@ -112,24 +112,24 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo debug --help 1`] = `
-"kilo debug
+"kua debug
 
 debugging and troubleshooting tools
 
 Commands:
-  kilo debug config        show resolved configuration
-  kilo debug lsp           LSP debugging utilities
-  kilo debug rg            ripgrep debugging utilities
-  kilo debug file          file system debugging utilities
-  kilo debug scrap         list all known projects
-  kilo debug skill         list all available skills
-  kilo debug snapshot      snapshot debugging utilities
-  kilo debug startup       print startup timing
-  kilo debug agent <name>  show agent configuration details
-  kilo debug v2            debug v2 catalog and built-in plugins
-  kilo debug info          show debug information
-  kilo debug paths         show global paths (data, config, cache, state)
-  kilo debug wait          wait indefinitely (for debugging)
+  kua debug config        show resolved configuration
+  kua debug lsp           LSP debugging utilities
+  kua debug rg            ripgrep debugging utilities
+  kua debug file          file system debugging utilities
+  kua debug scrap         list all known projects
+  kua debug skill         list all available skills
+  kua debug snapshot      snapshot debugging utilities
+  kua debug startup       print startup timing
+  kua debug agent <name>  show agent configuration details
+  kua debug v2            debug v2 catalog and built-in plugins
+  kua debug info          show debug information
+  kua debug paths         show global paths (data, config, cache, state)
+  kua debug wait          wait indefinitely (for debugging)
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -141,14 +141,14 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo providers --help 1`] = `
-"kilo auth
+"kua auth
 
 manage AI providers and credentials
 
 Commands:
-  kilo providers list               list providers and credentials                 [aliases: ls]
-  kilo providers login [url]        log in to a provider
-  kilo providers logout [provider]  log out from a configured provider
+  kua providers list               list providers and credentials                  [aliases: ls]
+  kua providers login [url]        log in to a provider
+  kua providers logout [provider]  log out from a configured provider
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -160,13 +160,13 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo agent --help 1`] = `
-"kilo agent
+"kua agent
 
 manage agents
 
 Commands:
-  kilo agent create  create a new agent
-  kilo agent list    list all available agents
+  kua agent create  create a new agent
+  kua agent list    list all available agents
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -178,7 +178,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo upgrade --help 1`] = `
-"kilo upgrade [target]
+"kua upgrade [target]
 
 upgrade kilo to the latest or a specific version
 
@@ -197,7 +197,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo uninstall --help 1`] = `
-"kilo uninstall
+"kua uninstall
 
 uninstall kilo and remove all related files
 
@@ -215,7 +215,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo serve --help 1`] = `
-"kilo serve
+"kua serve
 
 starts a headless kilo server
 
@@ -236,7 +236,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo models --help 1`] = `
-"kilo models [provider]
+"kua models [provider]
 
 list all available models
 
@@ -255,7 +255,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo stats --help 1`] = `
-"kilo stats
+"kua stats
 
 show token usage and cost statistics
 
@@ -274,7 +274,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo export --help 1`] = `
-"kilo export [sessionID]
+"kua export [sessionID]
 
 export session data as JSON
 
@@ -292,7 +292,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo import --help 1`] = `
-"kilo import <file>
+"kua import <file>
 
 import session data from JSON file or URL
 
@@ -309,13 +309,13 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo github --help 1`] = `
-"kilo github
+"kua github
 
 manage GitHub agent
 
 Commands:
-  kilo github install  install the GitHub agent
-  kilo github run      run the GitHub agent
+  kua github install  install the GitHub agent
+  kua github run      run the GitHub agent
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -327,15 +327,15 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo pr --help 1`] = `
-"kilo pr
+"kua pr
 
 manage pull requests
 
 Commands:
-  kilo pr checkout <number>  fetch and checkout a GitHub PR branch, then run kilo
-  kilo pr link <url>         link a session to a pull request
-  kilo pr unlink             clear a session's linked pull request
-  kilo pr status             show a session's linked pull request
+  kua pr checkout <number>  fetch and checkout a GitHub PR branch, then run kilo
+  kua pr link <url>         link a session to a pull request
+  kua pr unlink             clear a session's linked pull request
+  kua pr status             show a session's linked pull request
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -347,13 +347,13 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo session --help 1`] = `
-"kilo session
+"kua session
 
 manage sessions
 
 Commands:
-  kilo session list                list sessions
-  kilo session delete <sessionID>  delete a session
+  kua session list                list sessions
+  kua session delete <sessionID>  delete a session
 
 Options:
   -h, --help        show help                                                              [boolean]
@@ -365,7 +365,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo plugin --help 1`] = `
-"kilo plugin <module>
+"kua plugin <module>
 
 install plugin and update config
 
@@ -384,13 +384,13 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo db --help 1`] = `
-"kilo db
+"kua db
 
 database tools
 
 Commands:
-  kilo db [query]     open an interactive sqlite3 shell or run a query                     [default]
-  kilo db path        print the database path
+  kua db [query]     open an interactive sqlite3 shell or run a query                      [default]
+  kua db path        print the database path
 
 Positionals:
   query  SQL query to execute                                                               [string]
@@ -406,7 +406,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo mcp list --help 1`] = `
-"kilo mcp list
+"kua mcp list
 
 list MCP servers and their status
 
@@ -420,7 +420,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo mcp add --help 1`] = `
-"kilo mcp add [name]
+"kua mcp add [name]
 
 add an MCP server
 
@@ -440,12 +440,12 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo mcp auth --help 1`] = `
-"kilo mcp auth [name]
+"kua mcp auth [name]
 
 authenticate with an OAuth-enabled MCP server
 
 Commands:
-  kilo mcp auth list  list OAuth-capable MCP servers and their auth status         [aliases: ls]
+  kua mcp auth list  list OAuth-capable MCP servers and their auth status          [aliases: ls]
 
 Positionals:
   name  name of the MCP server                                                              [string]
@@ -460,7 +460,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo mcp logout --help 1`] = `
-"kilo mcp logout [name]
+"kua mcp logout [name]
 
 remove OAuth credentials for an MCP server
 
@@ -477,7 +477,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo providers list --help 1`] = `
-"kilo providers list
+"kua providers list
 
 list providers and credentials
 
@@ -491,7 +491,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo providers login --help 1`] = `
-"kilo providers login [url]
+"kua providers login [url]
 
 log in to a provider
 
@@ -510,7 +510,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo providers logout --help 1`] = `
-"kilo providers logout [provider]
+"kua providers logout [provider]
 
 log out from a configured provider
 
@@ -527,7 +527,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo agent create --help 1`] = `
-"kilo agent create
+"kua agent create
 
 create a new agent
 
@@ -548,7 +548,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo agent list --help 1`] = `
-"kilo agent list
+"kua agent list
 
 list all available agents
 
@@ -562,7 +562,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo session list --help 1`] = `
-"kilo session list
+"kua session list
 
 list sessions
 
@@ -580,7 +580,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo session delete --help 1`] = `
-"kilo session delete <sessionID>
+"kua session delete <sessionID>
 
 delete a session
 
@@ -597,7 +597,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo github install --help 1`] = `
-"kilo github install
+"kua github install
 
 install the GitHub agent
 
@@ -611,7 +611,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo github run --help 1`] = `
-"kilo github run
+"kua github run
 
 run the GitHub agent
 
@@ -627,7 +627,7 @@ Options:
 `;
 
 exports[`Kilo CLI help-text snapshots every documented command emits stable help text: kilo db path --help 1`] = `
-"kilo db path
+"kua db path
 
 print the database path
 

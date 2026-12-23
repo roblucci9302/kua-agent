@@ -115,7 +115,7 @@ describe("config file discovery", () => {
     process.env.KILO_CONFIG = envfile
     process.env.KILO_CONFIG_DIR = extra
     process.env.KILO_CONFIG_CONTENT = "{}"
-    await file(path.join(xdg, "kilo", "kilo.json"))
+    await file(path.join(xdg, "kua", "kilo.json")) // kua_change: dossier « kua » (M1)
     await file(path.join(home, ".kilocode", "opencode.json"))
     await file(path.join(home, ".opencode", "kilo.jsonc"))
     await file(envfile)

@@ -345,7 +345,7 @@ describe("sandbox trusted proxy", () => {
     const port = target.port!
     const proxy = await startProxy([`allowed.test:${port}`], "linux", resolver(port, []))
     close.push(proxy.close)
-    expect(proxy.socket).toContain("kilo-sandbox-proxy-")
+    expect(proxy.socket).toContain("kua-sandbox-proxy-") // kua_change: dossier temporaire sous « kua » (M1)
     expect(proxy.port).toBeGreaterThan(0)
     expect((await lstat(proxy.socket!)).isSocket()).toBe(true)
   })

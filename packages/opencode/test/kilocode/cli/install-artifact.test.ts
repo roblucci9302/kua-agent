@@ -47,7 +47,7 @@ describe("npm install artifact behavior", () => {
         JSON.stringify({ name: `@kilocode/cli-${process.platform}-${process.arch}` }),
       )
       const binary = "#!/bin/sh\n# binary\nexit 0\n"
-      await Bun.write(path.join(bin, "kilo"), binary)
+      await Bun.write(path.join(bin, "kua"), binary) // kua_change: l'exécutable s'appelle « kua » (M1)
       await Bun.write(path.join(bin, "kilo-sandbox-mutation-worker.js"), "worker")
       await Bun.write(path.join(bin, "tree-sitter", "tree-sitter.wasm"), "wasm")
       await Bun.write(path.join(bin, "console", "index.html"), "console")

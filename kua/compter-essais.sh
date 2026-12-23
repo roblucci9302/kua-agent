@@ -22,7 +22,9 @@ while IFS= read -r LIGNE; do
   fi
 done
 
-if ! grep -Eq "across ${FICHIERS} files" "${JOURNAL}"; then
-  echo "::error::bun test n'a pas lu les ${FICHIERS} fichiers d'essais attendus"
+# Le journal peut réunir plusieurs lancements de bun test (un par fichier) : leurs nombres s'ajoutent.
+FICHIERS_LUS="$( { grep -Eo 'across [0-9]+ files?' "${JOURNAL}" || true; } | awk '{ n += $2 } END { print n + 0 }' )"
+if [[ "${FICHIERS_LUS}" != "${FICHIERS}" ]]; then
+  echo "::error::bun test a lu ${FICHIERS_LUS} fichiers d'essais au lieu de ${FICHIERS}"
   exit 1
 fi

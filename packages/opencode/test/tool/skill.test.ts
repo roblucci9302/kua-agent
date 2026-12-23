@@ -181,7 +181,11 @@ Use this skill.
 
           expect(result.metadata.dir).toBe("builtin")
           expect(result.output).toContain("Finding a named command")
-          expect(result.output).toContain("~/.config/kilo/")
+          // kua_change start: le guide donne au modèle les dossiers « kua », jamais les anciens (M1)
+          expect(result.output).toContain("~/.config/kua/")
+          expect(result.output).not.toContain("~/.config/kilo/")
+          expect(result.output).toContain("/etc/kua/")
+          // kua_change end
           expect(result.output).toContain("~/.kilocode/")
           expect(result.output).toContain("**/command/")
           expect(result.output).toContain("explicit search")

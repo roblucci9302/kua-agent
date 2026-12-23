@@ -51,8 +51,8 @@ describe("experimental.session.list", () => {
           fn: (ctx) => create("worktree-session", ctx),
         })
 
-        // Now write a stale project ID to .git/kilo — this overrides the root's cached ID
-        await Bun.write(path.join(first.path, ".git", "kilo"), "stale-project-id")
+        // Now write a stale project ID to .git/kua — this overrides the root's cached ID
+        await Bun.write(path.join(first.path, ".git", "kua"), "stale-project-id") // kua_change: fichier « kua » (M1)
 
         const root = await withTestInstance({
           directory: first.path,
@@ -64,7 +64,7 @@ describe("experimental.session.list", () => {
             session: await create("root-session", ctx),
           }),
         })
-        await Bun.file(path.join(first.path, ".git", "kilo")).delete()
+        await Bun.file(path.join(first.path, ".git", "kua")).delete() // kua_change: fichier « kua » (M1)
 
         const nestedSession = await withTestInstance({
           directory: nested,

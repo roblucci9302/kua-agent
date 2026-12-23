@@ -5,7 +5,8 @@
 // noms `kilo` ne sont ni lus ni écrits.
 // Coutures : Global.Path (XDG jetables posés par test/preload.ts), Database.getChannelPath (moteur)
 // et Database.path (cœur, lu dans un processus à part sans KILO_DB), ProjectV2 (vrai dépôt git jetable), ConfigProtection.isAbsolute,
-// Shell.args, et la vraie commande `bun run src/index.ts --help` lancée comme processus.
+// Shell.args, la vraie commande `bun run src/index.ts --help` lancée comme processus, et render
+// (contrôle du lancement en terminal), qui joint à son échec les journaux du processus lancé.
 import { afterEach, describe, expect, test } from "bun:test"
 import { $ } from "bun"
 import fs from "fs/promises"
@@ -24,6 +25,7 @@ import { ConfigProtection } from "@/kilocode/permission/config-paths"
 import { SandboxStore } from "@/kilocode/sandbox/store"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { KiloSnapshotPrepare } from "@/kilocode/snapshot/prepare"
+import { render } from "@/kilocode/cli/cmd/pty-smoke"
 
 const RACINE_MOTEUR = path.resolve(import.meta.dir, "..", "..")
 const canal = InstallationChannel.replace(/[^a-zA-Z0-9._-]/g, "-")
@@ -174,9 +176,29 @@ describe("kua noms moteur", () => {
     60_000,
   )
 
+  test("le contrôle du lancement en terminal joint le journal écrit sous kua/log, pas l'ancien", async () => {
+    const script = `
+      const fs = require("fs")
+      const path = require("path")
+      for (const nom of ["kua", "kilo"]) {
+        const dossier = path.join(process.env.XDG_DATA_HOME, nom, "log")
+        fs.mkdirSync(dossier, { recursive: true })
+        fs.writeFileSync(path.join(dossier, "essai.log"), "journal du dossier " + nom)
+      }
+      process.exit(7)
+    `
+    const echec = await render(process.execPath, ["-e", script]).then(
+      () => "aucun échec",
+      (err: unknown) => String(err),
+    )
+    expect(echec).toContain("code 7")
+    expect(echec).toContain("journal du dossier kua")
+    expect(echec).not.toContain("journal du dossier kilo")
+  }, 60_000)
+
   test("aucun dossier ou fichier temporaire du moteur ne commence par « kilo »", async () => {
-    // Couture : les sources du moteur et du cœur, lues telles quelles (hors essais).
-    const racines = [path.join(RACINE_MOTEUR, "src"), path.join(RACINE_MOTEUR, "..", "core", "src")]
+    // Couture : les sources du moteur, du cœur et du bac à sable, lues telles quelles (hors essais).
+    const racines = ["opencode", "core", "kilo-sandbox"].map((p) => path.join(RACINE_MOTEUR, "..", p, "src"))
     const fichiers: string[] = []
     const parcourir = async (dir: string): Promise<void> => {
       for (const e of await fs.readdir(dir, { withFileTypes: true })) {
@@ -191,6 +213,7 @@ describe("kua noms moteur", () => {
       "kilocode/session-portability/session-diff-restore.ts",
       "kilocode/auto-routing/eval.ts",
       "kilocode/cli/cmd/pty-smoke.ts",
+      "kilo-sandbox/src/proxy.ts",
     ]
     for (const a of attendus) expect(fichiers.some((f) => f.endsWith(a))).toBe(true)
     const fautifs: string[] = []

@@ -142,7 +142,7 @@ try {
   const global = document.querySelector<HTMLInputElement>('input[value="global"]')
   assert.ok(global)
   global.click()
-  assert.equal(document.querySelector(".install-modal-destination code")?.textContent, "~/.config/kilo/")
+  assert.equal(document.querySelector(".install-modal-destination code")?.textContent, "~/.config/kua/") // kua_change: réglages globaux sous « kua » (M1)
   complete({ filePath: "/custom/config/tui.json" })
   assert.equal(document.querySelector(".install-modal-result-path"), null)
   const request = messages.findLast((message) => message.type === "installMarketplaceItem")
@@ -160,7 +160,7 @@ try {
   assert.equal(document.querySelector(".install-modal-result-path"), null)
 
   await mount("")
-  assert.equal(document.querySelector(".install-modal-destination code")?.textContent, "~/.config/kilo/")
+  assert.equal(document.querySelector(".install-modal-destination code")?.textContent, "~/.config/kua/") // kua_change: réglages globaux sous « kua » (M1)
   assert.equal(document.querySelector('input[value="project"]'), null)
   complete({})
   assert.equal(document.querySelector(".install-modal-result-path"), null)
@@ -180,14 +180,14 @@ try {
   assert.equal(document.querySelector(".marketplace-badge-skills")?.textContent, "Includes skills")
   for (const skill of mcp.skills) assert.equal(document.body.innerHTML.includes(skill.content), false)
   document.querySelector<HTMLInputElement>('input[value="global"]')!.click()
-  assert.equal(document.querySelector(".install-modal-destination code")?.textContent, "~/.config/kilo/kilo.json")
+  assert.equal(document.querySelector(".install-modal-destination code")?.textContent, "~/.config/kua/kilo.json") // kua_change: réglages globaux sous « kua » (M1)
   assert.deepEqual(
     Array.from(section.querySelectorAll("code"), (node) => node.textContent),
     ["~/.kilo/skills/query-workflow/", "~/.kilo/skills/data-checks/"],
   )
   complete({
     filePaths: [
-      "/home/test/.config/kilo/kilo.json",
+      "/home/test/.config/kua/kilo.json", // kua_change: réglages globaux sous « kua » (M1)
       "/home/test/.kilo/skills/query-workflow/SKILL.md",
       "/home/test/.kilo/skills/data-checks/SKILL.md",
     ],
