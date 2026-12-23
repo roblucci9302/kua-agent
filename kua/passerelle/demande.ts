@@ -18,6 +18,9 @@ const CORPS_MAX_OCTETS = 10 * 1024 * 1024
 /** Plus que ce qu'aucun des cinq fournisseurs ne compte pour une image. */
 const JETONS_PAR_IMAGE = 16_384
 
+/** Ce qu'un fournisseur ajoute de lui-même (consignes d'outils, balises) : quelques centaines de jetons. */
+const JETONS_AJOUTES_MAX = 2_000
+
 const REGLES: Record<NomFormat, Regle> = {
   anthropic: corpsAnthropic,
   openai: corpsOpenai,
@@ -46,8 +49,12 @@ async function lireTexte(requete: Request): Promise<string> {
 export type DemandePrete = { modele: Modele; corps: string; sortie: number; montant: number; champsRetires: number }
 
 function majorer(modele: Modele, corps: string, sortie: number, contexte: Contexte): number {
-  const entree = majorerJetons(corps) - contexte.jetonsImages + contexte.images * JETONS_PAR_IMAGE
-  return coutMajore(modele, { entree, sortie, cacheLong: contexte.cacheLong })
+  const forfaitImages = contexte.images * JETONS_PAR_IMAGE
+  const entree = majorerJetons(corps) - contexte.jetonsImages + forfaitImages
+  // Un jeton de texte couvre au moins un octet.
+  const octetsTexte = new TextEncoder().encode(corps).length - contexte.octetsImages
+  const entreeMax = octetsTexte + forfaitImages + JETONS_AJOUTES_MAX
+  return coutMajore(modele, { entree, entreeMax, sortie, cacheLong: contexte.cacheLong })
 }
 
 export async function preparer(

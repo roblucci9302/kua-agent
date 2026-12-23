@@ -18,10 +18,11 @@ export type Contexte = {
   images: number
   /** Ce que le base64 des images pèserait comme texte : retiré de l'estimation, où elles ont leur forfait. */
   jetonsImages: number
+  octetsImages: number
   /** Un cache d'une heure est demandé (Anthropic) : son écriture coûte plus cher. */
   cacheLong: boolean
 }
-export const contexteNeuf = (): Contexte => ({ champsRetires: 0, images: 0, jetonsImages: 0, cacheLong: false })
+export const contexteNeuf = (): Contexte => ({ champsRetires: 0, images: 0, jetonsImages: 0, octetsImages: 0, cacheLong: false })
 
 /** Rend la valeur à envoyer, ou refuse la demande. */
 export type Regle = (valeur: unknown, contexte: Contexte) => unknown
@@ -99,6 +100,7 @@ function compterImage(donnees: string, contexte: Contexte): void {
   if (!BASE64.test(donnees)) refuser("piece")
   contexte.images += 1
   contexte.jetonsImages += majorerJetons(donnees)
+  contexte.octetsImages += donnees.length
 }
 
 export const typeImage: Regle = (valeur) =>

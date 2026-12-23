@@ -1,6 +1,8 @@
 // Passage d'un flux d'événements (SSE), à partir d'octets coupés n'importe où : chaque événement part à
 // l'octet près dès qu'il est complet, après avoir été montré.
 import { assembler } from "./octets.ts"
+import { estObjet } from "./types.ts"
+import type { Objet } from "./types.ts"
 
 /**
  * Au-delà, l'événement passe au fil de l'eau sans être gardé ni lu. OpenAI répète consignes et outils dans
@@ -11,38 +13,58 @@ const LF = 10
 const CR = 13
 const RIEN = new Uint8Array(0)
 
-/** Reçoit les données d'un événement ; rend le texte qui le remplace, ou rien pour le laisser passer. */
-export type SurDonnees = (donnees: string) => string | undefined
+/** Un événement qui devrait porter un objet JSON et n'en porte pas. */
+export const ILLISIBLE = Symbol("illisible")
+/** Reçoit un événement ; rend le texte qui le remplace, ou rien pour le laisser passer. */
+export type SurEvenement = (evenement: Objet | typeof ILLISIBLE) => string | undefined
 export type Filtre = {
   /** Rend ce qui peut partir maintenant. */
   ajouter(octets: Uint8Array): Uint8Array
-  /** Rend ce qui restait. `coupe` : l'amont est tombé, un événement inachevé et illisible est jeté. */
+  /** Rend ce qui restait. `coupe` : l'amont est tombé, ou le client parti. */
   finir(coupe: boolean): Uint8Array
 }
 
-function lireDonnees(evenement: Uint8Array): string {
-  const lignes = new TextDecoder().decode(evenement).split(/\r?\n/)
-  return lignes.flatMap((ligne) => (ligne.startsWith("data:") ? [ligne.slice("data:".length).trimStart()] : [])).join("\n")
+const FIN_ANNONCEE = "[DONE]"
+const DONNEES = /^data: ?/
+/** Ligne vide, commentaire, ou champ de SSE. */
+const LIGNE_CONNUE = /^(?:$|:|(?:data|event|id|retry)(?::|$))/
+
+function lireObjet(texte: string): Objet | typeof ILLISIBLE {
+  try {
+    const valeur: unknown = JSON.parse(texte)
+    return estObjet(valeur) ? valeur : ILLISIBLE
+  } catch {
+    return ILLISIBLE
+  }
 }
 
-export function creerFiltreSse(surDonnees: SurDonnees): Filtre {
+/** `undefined` : rien à lire (commentaire, battement, champ seul, fin annoncée). */
+function lireEvenement(octets: Uint8Array): Objet | typeof ILLISIBLE | undefined {
+  const lignes = new TextDecoder().decode(octets).split(/\r\n|\r|\n/)
+  if (!lignes.every((ligne) => LIGNE_CONNUE.test(ligne))) return ILLISIBLE
+  const donnees = lignes.filter((ligne) => DONNEES.test(ligne)).map((ligne) => ligne.replace(DONNEES, ""))
+  const texte = donnees.join("\n").trim()
+  return texte === "" || texte === FIN_ANNONCEE ? undefined : lireObjet(texte)
+}
+
+export function creerFiltreSse(surEvenement: SurEvenement): Filtre {
   let retenus: Uint8Array[] = []
   let taille = 0
   // La ligne en cours : sa longueur, et si elle ne porte qu'un retour chariot. Vide, elle ferme l'événement.
   let longueurLigne = 0
   let seulementCr = false
 
-  const montrer = (evenement: Uint8Array): Uint8Array => {
-    const donnees = lireDonnees(evenement)
-    const remplacant = donnees === "" ? undefined : surDonnees(donnees)
-    return remplacant === undefined ? evenement : new TextEncoder().encode(remplacant)
-  }
-  const fermer = (): Uint8Array => {
-    const evenement = assembler(retenus)
-    const lisible = taille <= EVENEMENT_MAX_OCTETS
+  /** `coupe` : l'événement est peut-être inachevé ; illisible, il est jeté, car la coupure sera signalée. */
+  const fermer = (coupe = false): Uint8Array => {
+    const octets = assembler(retenus)
+    const demesure = taille > EVENEMENT_MAX_OCTETS
     retenus = []
     taille = 0
-    return lisible ? montrer(evenement) : evenement
+    const evenement = demesure ? undefined : lireEvenement(octets)
+    if (evenement === undefined) return octets
+    if (coupe && evenement === ILLISIBLE) return RIEN
+    const remplacant = surEvenement(evenement)
+    return remplacant === undefined ? octets : new TextEncoder().encode(remplacant)
   }
   const retenir = (octets: Uint8Array) => {
     taille += octets.length
@@ -79,25 +101,12 @@ export function creerFiltreSse(surDonnees: SurDonnees): Filtre {
       }
       return assembler(partants)
     },
-    finir: (coupe) => {
-      const lisible = !coupe || estJson(lireDonnees(assembler(retenus)))
-      const dernier = fermer()
-      return lisible ? dernier : RIEN
-    },
-  }
-}
-
-function estJson(texte: string): boolean {
-  try {
-    JSON.parse(texte)
-    return true
-  } catch {
-    return false
+    finir: fermer,
   }
 }
 
 /** Réponse JSON d'un seul tenant : elle passe telle quelle, et n'est montrée qu'à la fin. */
-export function creerFiltreJson(surDonnees: SurDonnees): Filtre {
+export function creerFiltreJson(surEvenement: SurEvenement): Filtre {
   let vus: Uint8Array[] = []
   let taille = 0
   return {
@@ -108,7 +117,7 @@ export function creerFiltreJson(surDonnees: SurDonnees): Filtre {
       return octets
     },
     finir: () => {
-      if (taille <= EVENEMENT_MAX_OCTETS) surDonnees(new TextDecoder().decode(assembler(vus)))
+      if (taille <= EVENEMENT_MAX_OCTETS) surEvenement(lireObjet(new TextDecoder().decode(assembler(vus))))
       return RIEN
     },
   }

@@ -1,11 +1,10 @@
 // Les jetons facturés, lus dans la réponse de chaque format. Seul l'usage *final* compte : un usage
 // partiel, illisible ou négatif laisse le montant réservé.
+import { estObjet } from "./types.ts"
 import type { NomFormat, Objet, Usage } from "./types.ts"
 
 type Lecteur = (evenement: Objet) => Usage | undefined
 
-export const estObjet = (valeur: unknown): valeur is Objet =>
-  typeof valeur === "object" && valeur !== null && !Array.isArray(valeur)
 export const objetOuVide = (valeur: unknown): Objet => (estObjet(valeur) ? valeur : {})
 const listeOuVide = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : [])
 

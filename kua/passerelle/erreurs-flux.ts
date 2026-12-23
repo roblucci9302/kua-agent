@@ -1,10 +1,20 @@
 // Une erreur que l'amont écrit dans un flux déjà commencé (statut 200) : reconnue par la structure de
 // l'événement, jamais par son texte, puis remplacée par la nôtre.
-import { MESSAGES, SIGNES_CONTEXTE, refusDeLAmont } from "./erreurs.ts"
-import type { RefusKua } from "./erreurs.ts"
+import { MESSAGES, RefusKua, SIGNES_CONTEXTE, refusDeLAmont } from "./erreurs.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
+import { estObjet } from "./types.ts"
 import type { CodeErreur, NomFormat, NomFournisseur, Objet } from "./types.ts"
-import { estObjet, objetOuVide } from "./usage.ts"
+import { objetOuVide } from "./usage.ts"
+
+/** Définitif : réessayer sans comprendre garderait une réservation à chaque fois. */
+export const REFUS_ILLISIBLE = new RefusKua(424, "kua_fournisseur", { motif: "illisible" })
+
+/** Dit si l'objet a la forme d'un événement de réponse. Les types nouveaux d'Anthropic et d'OpenAI en sont. */
+function estReponse(format: NomFormat, evenement: Objet): boolean {
+  if (format === "chat") return Array.isArray(evenement.choices)
+  if (format === "google") return evenement.candidates !== undefined || evenement.code === undefined
+  return typeof evenement.type === "string"
+}
 
 /** Rend l'erreur que porte l'événement, dans la forme de son fournisseur. */
 function trouverErreur(format: NomFormat, evenement: Objet): unknown {
@@ -12,9 +22,8 @@ function trouverErreur(format: NomFormat, evenement: Objet): unknown {
   if (evenement.type === "response.failed") return objetOuVide(evenement.response).error ?? {}
   if (evenement.type === "error") return evenement.error ?? evenement
   if (evenement.type === undefined && evenement.error) return evenement.error
-  // Forme propre à Alibaba : le code et le message à la racine, sans réponse.
-  const nue = format === "chat" && evenement.choices === undefined && typeof evenement.code === "string"
-  return nue ? evenement : undefined
+  // Le code et le message peuvent aussi être posés à la racine (Alibaba).
+  return estReponse(format, evenement) ? undefined : evenement
 }
 
 // Une erreur de flux n'a pas de statut : celui que le même code aurait eu en réponse directe. Premier trouvé.
@@ -22,15 +31,18 @@ const STATUTS: [signe: RegExp, statut: number][] = [
   [/insufficient_quota/i, 429],
   [/auth|permission|billing|not_found|api_?key|access_?denied|arrearage/i, 401],
   [/too_large|context_length/i, 413],
+  // Débits d'abord : Alibaba nomme l'un d'eux `throttling.data_inspection`.
+  [/throttl|rate_?limit|limit_?requests|limit_?burst|too_?many/i, 429],
   [/invalid|inspection|content|policy|bad_request/i, 400],
-  [/overload|unavailable|server|internal|api_error|time_?out|throttl|rate_?limit|too_?many|exhausted/i, 503],
+  [/overload|unavailable|server|internal|api_error|time_?out|exhausted/i, 503],
 ]
-/** Code inconnu : panne définitive. Réessayer sans comprendre garderait une réservation à chaque fois. */
+/** Code inconnu : définitif, comme un événement illisible. */
 const STATUT_INCONNU = 401
+const STATUT_HTTP = /^[45]\d\d$/
 
 function statutDe(erreur: Objet): number {
   const { code, type, status } = erreur
-  if (typeof code === "number" && code >= 400 && code <= 599) return code
+  if (STATUT_HTTP.test(String(code))) return Number(code)
   const etiquette = [code, type, status].filter((valeur) => typeof valeur === "string").join(" ")
   return STATUTS.find(([signe]) => signe.test(etiquette))?.[1] ?? STATUT_INCONNU
 }

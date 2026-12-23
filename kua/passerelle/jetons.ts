@@ -1,4 +1,4 @@
-// Combien de jetons un texte peut coûter, au plus, sans le vocabulaire du fournisseur.
+// Estimation haute des jetons d'un texte, sans le vocabulaire du fournisseur.
 //
 // Lettres : la moitié de leur nombre par mot, arrondie au-dessus. Chiffres, espaces, symboles et octets hors
 // ASCII : un jeton chacun. Un octet hors ASCII ou un symbole ne peut pas coûter plus d'un jeton, et les

@@ -3,6 +3,8 @@
 export type NomFournisseur = "anthropic" | "openai" | "google" | "deepseek" | "qwen"
 export type NomFormat = "anthropic" | "openai" | "google" | "chat"
 export type Objet = Record<string, unknown>
+export const estObjet = (valeur: unknown): valeur is Objet =>
+  typeof valeur === "object" && valeur !== null && !Array.isArray(valeur)
 
 /** Jetons facturés, sans recouvrement : `entree` exclut ce qui est lu ou écrit dans le cache. */
 export type Usage = {

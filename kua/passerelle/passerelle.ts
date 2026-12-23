@@ -2,7 +2,7 @@
 import { empreinte, entetesAmont, lireJeton } from "./acces.ts"
 import { preparer } from "./demande.ts"
 import type { DemandePrete } from "./demande.ts"
-import { ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
+import { REFUS_ILLISIBLE, ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
 import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, reponseErreur } from "./erreurs.ts"
 import { FOURNISSEURS, decouper, estListeModeles, trouverAppel } from "./fournisseurs.ts"
 import type { Compte, Magasin } from "./magasin.ts"
@@ -10,11 +10,11 @@ import { lireAuPlus } from "./octets.ts"
 import { TABLE, coutReel, coutSortieSeule } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import { relayer } from "./relais.ts"
-import { creerFiltreJson, creerFiltreSse } from "./sse.ts"
-import type { SurDonnees } from "./sse.ts"
+import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
+import type { SurEvenement } from "./sse.ts"
 import { USAGE_NUL } from "./types.ts"
-import type { EntreeJournal, Journal, NomFournisseur, Objet, Reglages } from "./types.ts"
-import { creerCompteur, estObjet } from "./usage.ts"
+import type { EntreeJournal, Journal, NomFournisseur, Reglages } from "./types.ts"
+import { creerCompteur } from "./usage.ts"
 import type { Compteur } from "./usage.ts"
 
 export type Dependances = {
@@ -120,27 +120,16 @@ async function appelerAmont(
   throw refusDeLAmont(engagement.fournisseur, reponse.status, texte, reponse.headers.get("retry-after"))
 }
 
-/** `undefined` : `[DONE]`, ou un événement qui n'est pas un objet JSON. Rien à y lire, il passe. */
-function lireObjet(donnees: string): Objet | undefined {
-  try {
-    const valeur: unknown = JSON.parse(donnees)
-    return estObjet(valeur) ? valeur : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/** Examine chaque événement : l'usage est compté, une erreur de l'amont est remplacée par la nôtre. */
-function creerExamen(fournisseur: NomFournisseur, compteur: Compteur, { connu }: Suivi): SurDonnees {
+/** Examine chaque événement : l'usage est compté, une erreur ou un événement illisible est remplacé. */
+function creerExamen(fournisseur: NomFournisseur, compteur: Compteur, { connu }: Suivi): SurEvenement {
   let vus = 0
-  return (donnees) => {
-    const evenement = lireObjet(donnees)
-    if (!evenement) return undefined
+  return (evenement) => {
     vus += 1
-    compteur.lire(evenement)
-    const refus = lireErreurDeFlux(fournisseur, evenement)
+    if (evenement !== ILLISIBLE) compteur.lire(evenement)
+    const refus = evenement === ILLISIBLE ? REFUS_ILLISIBLE : lireErreurDeFlux(fournisseur, evenement)
     if (!refus) return undefined
     connu.code = refus.code
+    if (refus.motif) connu.cause = refus.motif
     return ecrireErreurDeFlux(FOURNISSEURS[fournisseur].format, refus, vus === 1)
   }
 }
@@ -154,10 +143,10 @@ function relayerReponse(
 ): Response {
   const type = reponse.headers.get("content-type") ?? "application/json"
   const compteur = creerCompteur(FOURNISSEURS[engagement.fournisseur].format)
-  const surDonnees = creerExamen(engagement.fournisseur, compteur, suivi)
+  const examen = creerExamen(engagement.fournisseur, compteur, suivi)
   const corps = relayer({
     corps: reponse.body ?? new Blob([]).stream(),
-    filtre: type.startsWith("text/event-stream") ? creerFiltreSse(surDonnees) : creerFiltreJson(surDonnees),
+    filtre: type.startsWith("text/event-stream") ? creerFiltreSse(examen) : creerFiltreJson(examen),
     clore: () => regler(outils, engagement, suivi, compteur.final(), { statut: reponse.status }),
     couper: () => coupure.abort(),
   })

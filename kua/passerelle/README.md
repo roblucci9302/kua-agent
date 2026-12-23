@@ -48,18 +48,42 @@ L'en-tête `x-kua-erreur` porte le code.
 | 424 | `kua_fournisseur` | Clé absente ou refusée, solde vide : réessayer ne sert à rien |
 | 408, 429, 5xx | `kua_passager` | Panne passagère : l'agent réessaie |
 
-Une erreur que le fournisseur écrit dans un flux déjà commencé est remplacée par la nôtre, avec le même code ;
-son texte ne ressort jamais. Tout autre événement passe à l'octet près dès qu'il est complet. Le SDK de Google
-ne transmet pas le code : une conversation trop longue annoncée ainsi s'y affiche comme une erreur simple.
+## Flux
+
+Chaque événement part à l'octet près dès qu'il est complet. Sont remplacés par notre erreur, dans la forme du
+fournisseur et avec les codes ci-dessus :
+
+- une erreur du fournisseur, classée passagère, définitive ou contexte trop long ;
+- un événement illisible (ni objet JSON, ni `[DONE]`, ni commentaire ou champ SSE seul), ou tronqué à la fermeture :
+  erreur définitive.
+
+La suite du flux continue de passer, examinée de la même façon : elle peut porter l'usage final, donc le coût réel.
+
+Ce que ce filtre ne fait pas :
+
+- un événement de plus de 16 Mio passe au fil de l'eau, sans être gardé ni examiné ; s'il porte une erreur ou l'usage,
+  ni l'un ni l'autre n'est vu ;
+- les commentaires et les champs `event`, `id` et `retry` passent tels quels ;
+- une réponse 200 sans flux (JSON) n'est pas filtrée ; l'agent demande toujours un flux ;
+- le SDK de Google ne transmet pas le code : un contexte trop long annoncé en cours de flux s'y affiche comme une
+  erreur simple.
 
 ## Dépense
 
-Avant l'appel, un coût haut est réservé : l'entrée estimée, un forfait par image, la sortie à sa borne. Dans
-l'estimation, chaque chiffre, espace, symbole et octet hors ASCII compte pour un jeton, chaque mot pour la moitié de
-ses lettres, arrondie au-dessus (environ 0,7 jeton par octet de code ou de français). À la fin, le coût réel le remplace. Si l'usage final manque (coupure, départ du client), le montant
-réservé reste compté. Un modèle sans prix est refusé ; ajouter un modèle, c'est ajouter sa ligne sourcée à
-`prix.json`.
+Avant l'appel, un coût haut est réservé : l'entrée estimée, un forfait par image, la sortie à sa borne.
 
-Limites connues : le magasin en mémoire oublie tout à l'arrêt, plafonds du jour compris. L'estimation est haute
-pour du code et du texte, sans être une garantie : une longue suite de lettres au hasard (base64, clé) ou ce que le
-fournisseur ajoute lui-même à la demande peut coûter plus que la réservation. Le coût réel, lui, est toujours compté.
+- **Le montant** suit une estimation : chaque chiffre, espace, symbole et octet hors ASCII compte pour un jeton,
+  chaque mot pour la moitié de ses lettres, arrondie au-dessus (environ 0,7 jeton par octet de code ou de français).
+- **Le palier de prix** suit un majorant : un jeton par octet de texte, les images au forfait, et 2 000 jetons pour ce
+  que le fournisseur ajoute. Un modèle plus cher au-delà d'un seuil est donc réservé au prix fort un peu avant ce
+  seuil ; le coût réel, lui, suit le palier facturé.
+
+À la fin, le coût réel remplace la réservation. Si l'usage final manque (coupure, départ du client), le montant réservé
+reste compté. Un modèle sans prix est refusé ; ajouter un modèle, c'est ajouter sa ligne sourcée à `prix.json`.
+
+Limites connues :
+
+- le magasin en mémoire oublie tout à l'arrêt, plafonds du jour compris ;
+- le plafond peut être dépassé par les demandes déjà acceptées. Un texte fait de lettres au hasard peut coûter plus que
+  son estimation : l'entrée réelle vaut alors au plus le double de l'entrée réservée, plus ce que le fournisseur ajoute.
+  Ce dépassement est compté et ferme le plafond aux demandes suivantes.
