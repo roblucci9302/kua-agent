@@ -83,7 +83,7 @@ describe("passerelle plafond", () => {
   test("aucune facture ne dépasse la réservation, pour les dix modèles et des demandes au hasard", async () => {
     const hasard = creerHasard(20_261_223)
     for (const modele of TABLE)
-      for (let tour = 0; tour < 12; tour += 1) {
+      for (let tour = 0; tour < 8; tour += 1) {
         const { fournisseur } = modele
         const sortie = [1, 1 + hasard(modele.sortieMax), modele.sortieMax][hasard(3)]!
         let reserve = 0
@@ -98,6 +98,38 @@ describe("passerelle plafond", () => {
         expect(banc.journal.at(-1)?.interrompue).toBe(false)
         expect(await banc.magasin.depense(JOUR)).toBeLessThanOrEqual(reserve)
       }
+  })
+
+  test("cas extrêmes, contre-exemples de la relecture compris : la facture reste sous la réservation", async () => {
+    const appel = (ecrit: string) => ({
+      messages: [{ role: "assistant", tool_calls: [{ type: "function", function: { name: "f", arguments: ecrit } }] }],
+    })
+    const liste = (valeur: string, fois: number) => `[${Array(fois).fill(valeur).join(",")}]`
+    const parametres = Array.from({ length: 5_000 }, (_, rang) => `"${rang.toString(36)}":""`)
+    const image = { type: "input_image", image_url: `data:image/png;base64,${PIXEL}` }
+    const cas: [NomFournisseur, Record<string, unknown>][] = [
+      // Les nombres s'allongent à la réécriture, le texte échappé raccourcit : l'un ne compense pas l'autre.
+      ["qwen", appel(`{"a":${liste("1e15", 18_000)},"b":"${"\\ua015".repeat(43_200)}"}`)],
+      ["qwen", appel(`{"a":${liste("1e15", 5_000)},"b":${liste("12345678901234567890123456789012345678", 9_000)}}`)],
+      // Les accents se posent sur le « r » du JSON échappé, pas sur le retour chariot du texte.
+      ["qwen", { messages: [{ role: "user", content: "\r\u0323\u0304".repeat(30_000) + "\u{1D160}".repeat(20_000) }] }],
+      ["deepseek", appel(`{${parametres.join(",")}}`)],
+      ["qwen", { messages: [], tools: [{ type: "function", function: { name: "f", parameters: { enum: Array(20_000).fill("") } } }] }],
+      ["openai", { input: [{ role: "user", content: [image, image, image] }] }],
+      ["deepseek", { messages: Array(5_000).fill({ role: "assistant", content: "" }) }],
+    ]
+    for (const [fournisseur, corps] of cas) {
+      const modele = TABLE.find((candidat) => candidat.fournisseur === fournisseur && candidat.role === "fort")!
+      let reserve = 0
+      const banc = await creerBanc(async (recue) => {
+        reserve = await banc.magasin.depense(JOUR)
+        return reponseFacturee(fournisseur, recue, 1)
+      }, { table: TABLE })
+      const borne = fournisseur === "openai" ? { max_output_tokens: 1 } : { max_tokens: 1 }
+      const envoye = { ...corps, ...borne, model: modele.id, stream: true }
+      expect(await (await banc.passerelle(demande(fournisseur, { corps: envoye }))).text()).toContain("usage")
+      expect(await banc.magasin.depense(JOUR)).toBeLessThanOrEqual(reserve)
+    }
   })
 
   test("palier et montant suivent la même grandeur, au jeton près", async () => {

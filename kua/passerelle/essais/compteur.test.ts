@@ -10,6 +10,7 @@ import {
   JOUR,
   JSON_COMPLET,
   RANG_USAGE_FINAL,
+  SORTIE_MAX,
   TABLE_ESSAI,
   USAGE_ATTENDU,
   amontNormal,
@@ -160,6 +161,20 @@ describe("passerelle compteur", () => {
         expect(await magasin.depense(JOUR)).toBe(montantReserve(recu(appels)))
         expect(journal.at(-1)?.interrompue).toBe(true)
       }
+    }
+  })
+
+  test("Anthropic, coupure après le début : une entrée annoncée plus chère que la réservation est comptée", async () => {
+    const debut = (input_tokens: number) => {
+      const evenement = { type: "message_start", message: { usage: { input_tokens, output_tokens: 1 } } }
+      return () => reponseFlux(fluxOctets([`data: ${JSON.stringify(evenement)}\n\n`], true))
+    }
+    for (const [entree, attendu] of [[1, undefined], [50_000, 50_000 * 10_000 + SORTIE_MAX * 100_000]] as const) {
+      const { passerelle, magasin, appels } = await creerBanc(debut(entree))
+      const reponse = await passerelle(demande("anthropic", { corps: corpsCourt("anthropic") }))
+      await reponse.text().catch(() => undefined)
+      expect(await magasin.depense(JOUR)).toBe(attendu ?? montantReserve(recu(appels)))
+      expect((await magasin.releve())[0]?.interrompues).toBe(1)
     }
   })
 

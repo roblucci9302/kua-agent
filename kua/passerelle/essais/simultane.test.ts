@@ -9,7 +9,9 @@ import {
   coutDe,
   creerBanc,
   demande,
+  fluxOctets,
   montantReserve,
+  reponseFlux,
   reponseJson,
   recu,
 } from "./outils.ts"
@@ -51,9 +53,9 @@ async function lancer(amont: Amont, options: OptionsBanc, jetons: (string | unde
   const appelsRetenus = banc.appels.length
   ouvrir()
   const reponses = await Promise.all(envois)
-  await Promise.all(reponses.map((reponse) => reponse.text()))
+  const textes = await Promise.all(reponses.map((reponse) => reponse.text()))
   const statuts = reponses.map((reponse) => reponse.status)
-  return { ...banc, engage, appelsRetenus, compter: (statut: number) => statuts.filter((lu) => lu === statut).length }
+  return { ...banc, reponses, textes, engage, appelsRetenus, compter: (statut: number) => statuts.filter((lu) => lu === statut).length }
 }
 
 describe("passerelle simultane", () => {
@@ -108,7 +110,8 @@ describe("passerelle simultane", () => {
   test("régler ou rendre deux fois la même réservation ne compte qu'une fois", async () => {
     const { magasin } = await creerBanc(amontNormal("openai"))
     const plafonds = { global: GRAND, compte: GRAND }
-    const base = { compte: "c", jour: JOUR, fournisseur: "openai" as const, modele: "m", montant: 500, plafonds }
+    const place = { simultanees: 1, instant: 0, echeance: 1 }
+    const base = { compte: "c", jour: JOUR, fournisseur: "openai" as const, modele: "m", montant: 500, plafonds, ...place }
     const reservation = await magasin.reserver(base)
     if (!reservation.accordee) throw new Error("réservation refusée")
     const reglement = { usage: USAGE_ATTENDU.openai, cout: 200, interrompue: false }
@@ -116,6 +119,103 @@ describe("passerelle simultane", () => {
     await magasin.rendre(reservation.id)
     expect(await magasin.depense(JOUR)).toBe(200)
     expect((await magasin.releve())[0]?.demandes).toBe(1)
+  })
+
+  test("quatre demandes à la fois par compte : les autres attendent, sans appel ni réservation", async () => {
+    const jetons = [...Array<undefined>(NOMBRE).fill(undefined), "jeton-deux"]
+    const plafonds = { global: GRAND, compte: GRAND }
+    const options = { plafonds, simultanees: 4, comptes: { "jeton-deux": "compte-deux" } }
+    const resultat = await lancer(amontNormal("openai"), options, jetons)
+    expect(resultat.appelsRetenus).toBe(4 + 1)
+    expect(resultat.engage).toBe((4 + 1) * (await montant()))
+    expect(resultat.compter(200)).toBe(4 + 1)
+    for (const refus of resultat.reponses.filter(({ status }) => status !== 200)) {
+      expect(refus.status).toBe(429)
+      expect(refus.headers.get("x-kua-erreur")).toBe("kua_passager")
+      expect(Number(refus.headers.get("retry-after"))).toBeGreaterThan(0)
+      expect(Number(refus.headers.get("retry-after"))).toBeLessThanOrEqual(5)
+    }
+    expect(resultat.textes.filter((texte) => texte.includes("en même temps")).length).toBe(NOMBRE - 4)
+  })
+
+  test("la place est rendue une seule fois, de quelque façon que la demande finisse", async () => {
+    const coupe: Amont = () => reponseFlux(fluxOctets([": début\n\n"], true))
+    const tomber = (code: string): Amont => () => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("a"), { code }) })
+    }
+    const refuser = () => Promise.reject(new Error("base absente"))
+    const normal = amontNormal("openai")
+    const lire = (reponse: Response) => reponse.text()
+    const quitter = async (reponse: Response) => {
+      const lecteur = reponse.body!.getReader()
+      await lecteur.read()
+      await lecteur.cancel()
+    }
+    type Fin = { amont: Amont; client?: (reponse: Response) => Promise<unknown>; panne?: Partial<Magasin> }
+    const fins: Fin[] = [
+      { amont: normal },
+      { amont: () => reponseJson(200, {}) },
+      { amont: () => reponseJson(503, {}) },
+      { amont: () => reponseJson(400, {}) },
+      { amont: tomber("ECONNREFUSED") },
+      { amont: tomber("UND_ERR_SOCKET") },
+      { amont: coupe },
+      { amont: () => new Response(null, { status: 204 }) },
+      { amont: normal, client: quitter },
+      { amont: normal, panne: { regler: refuser } },
+      { amont: normal, client: quitter, panne: { regler: refuser } },
+      { amont: () => reponseJson(503, {}), panne: { rendre: refuser } },
+    ]
+    for (const { amont, client = lire, panne = {} } of fins) {
+      let enPanne = true
+      const magasin = (base: Magasin): Magasin => ({
+        ...base,
+        regler: (...recu) => ((enPanne && panne.regler) || base.regler)(...recu),
+        rendre: (...recu) => ((enPanne && panne.rendre) || base.rendre)(...recu),
+      })
+      const banc = await creerBanc((appel) => (enPanne ? amont(appel) : normal(appel)), { simultanees: 1, magasin })
+      const envoyer = () => banc.passerelle(demande("openai", { corps: CORPS }))
+      await client(await envoyer()).catch(() => undefined)
+      enPanne = false
+      // Une place, pas deux : de deux demandes ensemble, une seule passe.
+      const statuts = (await Promise.all([envoyer(), envoyer()])).map(({ status }) => status)
+      expect(statuts.sort()).toEqual([200, 429])
+    }
+  })
+
+  test("magasin injoignable jusqu'au bout : la place se rouvre à l'échéance, la dépense reste", async () => {
+    let instant = Date.parse("2026-12-23T12:00:00Z")
+    const refuser = () => Promise.reject(new Error("base absente"))
+    const magasin = (base: Magasin): Magasin => ({ ...base, regler: refuser, liberer: refuser })
+    const options = { simultanees: 1, dureeMaxMs: 60_000, horloge: () => new Date(instant), magasin }
+    const banc = await creerBanc(amontNormal("openai"), options)
+    const envoyer = async () => {
+      const reponse = await banc.passerelle(demande("openai", { corps: CORPS }))
+      await reponse.text()
+      return reponse.status
+    }
+    expect(await envoyer()).toBe(200)
+    instant += 59_999
+    expect(await envoyer()).toBe(429)
+    instant += 1
+    expect(await envoyer()).toBe(200)
+    expect(await banc.magasin.depense(JOUR)).toBe(2 * (await montant()))
+  })
+
+  test("un appel est coupé à sa durée la plus longue, celle qui rouvre sa place", async () => {
+    const sansFin: Amont = ({ options: { signal } }) =>
+      reponseFlux(
+        new ReadableStream<Uint8Array>({
+          start: (controleur) => signal!.addEventListener("abort", () => controleur.error(new Error("coupé"))),
+        }),
+      )
+    const veille = setTimeout(() => {}, 10_000) // la minuterie du serveur ne retient pas le programme : l'essai, si
+    const banc = await creerBanc(sansFin, { dureeMaxMs: 20 })
+    const reponse = await banc.passerelle(demande("openai", { corps: CORPS }))
+    expect(await reponse.text().catch(() => "coupé")).toBe("coupé")
+    clearTimeout(veille)
+    expect(banc.journal.at(-1)?.interrompue).toBe(true)
+    expect(await banc.magasin.depense(JOUR)).toBe(await montant())
   })
 
   test("trente petites demandes ensemble, outils et appels compris : jamais plus que le plafond", async () => {

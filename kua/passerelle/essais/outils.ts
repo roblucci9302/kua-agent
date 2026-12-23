@@ -365,6 +365,11 @@ export type OptionsBanc = {
   table?: readonly Modele[]
   horloge?: () => Date
   sansCle?: NomFournisseur
+  /** Demandes à la fois par compte ; sans effet si absent. */
+  simultanees?: number
+  dureeMaxMs?: number
+  /** Garde fermés les fournisseurs que le code ferme ; sinon le banc les ouvre tous. */
+  fermeturesDuCode?: boolean
   magasin?: (magasin: Magasin) => Magasin
 }
 
@@ -395,7 +400,10 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
         qwen: reglage("qwen"),
       },
       plafonds: options.plafonds ?? { global: 1000 * DOLLAR, compte: 1000 * DOLLAR },
+      simultanees: options.simultanees ?? 1000,
     },
+    ...(options.fermeturesDuCode ? {} : { ouverts: FOURNISSEURS }),
+    ...(options.dureeMaxMs === undefined ? {} : { dureeMaxMs: options.dureeMaxMs }),
     magasin,
     journal: (entree) => journal.push(entree),
     table: options.table ?? TABLE_ESSAI,

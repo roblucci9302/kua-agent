@@ -124,6 +124,24 @@ describe("passerelle acces", () => {
     expect(modeles.map((modele) => modele.modele)).toEqual(TABLE.map((modele) => modele.id))
   })
 
+  test("DeepSeek et Google restent fermés par le code : 424 sans appel, absents de la liste", async () => {
+    const fermes = ["deepseek", "google"]
+    for (const fournisseur of FOURNISSEURS) {
+      const { passerelle, appels, magasin } = await creerBanc(amontNormal(fournisseur), { fermeturesDuCode: true })
+      const reponse = await passerelle(demande(fournisseur))
+      await reponse.text()
+      const ferme = fermes.includes(fournisseur)
+      expect(reponse.status).toBe(ferme ? 424 : 200)
+      expect(reponse.headers.get("x-kua-erreur")).toBe(ferme ? "kua_fournisseur" : null)
+      expect(appels.length).toBe(ferme ? 0 : 1)
+      if (ferme) expect(await magasin.depense("2026-12-23")).toBe(0)
+    }
+    const { passerelle } = await creerBanc(amontNormal("openai"), { table: TABLE, fermeturesDuCode: true })
+    const reponse = await passerelle(demande("openai", { methode: "GET", chemin: "/v1/modeles" }))
+    const { modeles } = (await reponse.json()) as { modeles: { fournisseur: string }[] }
+    expect([...new Set(modeles.map(({ fournisseur }) => fournisseur))].sort()).toEqual(["anthropic", "openai", "qwen"])
+  })
+
   test("configuration valide : clés, adresses, plafonds et jetons lus dans l'environnement", async () => {
     const empreinte = await empreinteDe(JETON)
     const configuration = lireConfiguration({
@@ -135,6 +153,7 @@ describe("passerelle acces", () => {
     expect(configuration.port).toBe(8123)
     expect(configuration.jetons).toEqual([[empreinte, { id: "essai", revoque: false }]])
     expect(configuration.reglages.plafonds).toEqual({ global: 3_500_000_000, compte: 1_000_000_000 })
+    expect(configuration.reglages.simultanees).toBe(4)
     expect(configuration.reglages.fournisseurs.deepseek).toEqual({
       cle: "cle-de-demonstration",
       adresse: "http://127.0.0.1:9/v1",
@@ -158,6 +177,9 @@ describe("passerelle acces", () => {
       { KUA_PLAFOND_JOUR_DOLLARS: "0" },
       { KUA_PLAFOND_COMPTE_DOLLARS: "-1" },
       { KUA_PLAFOND_COMPTE_DOLLARS: "" },
+      { KUA_DEMANDES_SIMULTANEES: "0" },
+      { KUA_DEMANDES_SIMULTANEES: "" },
+      { KUA_DEMANDES_SIMULTANEES: "valeur-fautive" },
       { KUA_AMONT_OPENAI: "http://valeur-fautive.example" },
       { KUA_AMONT_OPENAI: "https://valeur-fautive.example/?a=b" },
       { KUA_AMONT_OPENAI: "valeur-fautive" },

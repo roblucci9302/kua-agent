@@ -90,14 +90,14 @@ jobs:
       # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
       FICHIERS_PASSERELLE_ATTENDUS: "8"
       ESSAIS_PASSERELLE_ATTENDUS: |
-        passerelle acces >=9
+        passerelle acces >=10
         passerelle bout en bout >=4
-        passerelle compteur >=16
+        passerelle compteur >=17
         passerelle demande >=19
-        passerelle erreurs >=16
+        passerelle erreurs >=17
         passerelle fuites >=5
-        passerelle plafond >=13
-        passerelle simultane >=6
+        passerelle plafond >=14
+        passerelle simultane >=10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

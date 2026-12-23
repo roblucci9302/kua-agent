@@ -266,6 +266,15 @@ describe("passerelle erreurs", () => {
     }
   })
 
+  test("type de contenu écrit autrement : le flux passe quand même par le filtre", async () => {
+    for (const type of ["Text/Event-Stream", "TEXT/EVENT-STREAM; charset=utf-8", " text/event-stream"]) {
+      const flux = fluxOctets([`${evenementChat({ code: "server_error", message: TEXTE_AMONT })}\n\n`])
+      const { texte } = await obtenir("qwen", () => new Response(flux, { headers: { "content-type": type } }))
+      expect(texte).toContain("kua_passager")
+      expect(texte).not.toContain(TEXTE_AMONT)
+    }
+  })
+
   test("autour de l'erreur, tout passe à l'octet près ; l'usage déjà lu compte", async () => {
     for (const { fournisseur, evenement } of ERREURS_DE_FLUX) {
       const flux = FLUX[formatDe(fournisseur)]
@@ -310,6 +319,7 @@ describe("passerelle erreurs", () => {
       ],
       ["deepseek", [{ choices: [{ delta: { content: texte } }], error: null }]],
       ["qwen", [{ choices: [{ delta: { reasoning_content: texte } }], error: null, code: null, message: null }]],
+      ["qwen", [{ choices: [{ delta: { content: texte } }], code: "", message: "", status: "" }]],
       // Types nouveaux, sans marque d'erreur ; un `code` ou un `message` seul n'en est pas une.
       ["anthropic", [{ type: "nouveau", texte }, { type: "nouveau", message: { role: "assistant" } }]],
       ["openai", [{ type: "nouveau", texte }, { type: "nouveau", code: texte }, { type: "nouveau", status: texte }]],

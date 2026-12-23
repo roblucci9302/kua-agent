@@ -67,8 +67,8 @@ async function lancerEnsemble() {
   const passerelle = await lancer("node", [LANCEUR], {
     KUA_PASSERELLE_PORT: "0",
     KUA_PASSERELLE_JETONS: JSON.stringify([{ empreinte: await empreinteDe(JETON), compte: "essai" }]),
-    KUA_CLE_DEEPSEEK: CLE,
-    KUA_AMONT_DEEPSEEK: `http://127.0.0.1:${faux.port}/v1`,
+    KUA_CLE_QWEN: CLE,
+    KUA_AMONT_QWEN: `http://127.0.0.1:${faux.port}/v1`,
   })
   const lireJournal = async () => (await fs.readFile(journal, "utf8").catch(() => "")).trim().split("\n").filter(Boolean)
   return { ...passerelle, lireJournal }
@@ -85,7 +85,7 @@ type Maniere = {
 
 /** POST par node:http : on note l'instant d'arrivée de chaque morceau. */
 function envoyer(port: number, jeton: string, texte: string, { quitterApres, morcele }: Maniere = {}): Promise<Envoi> {
-  const modele = TABLE.find((candidat) => candidat.fournisseur === "deepseek")?.id ?? "modele-absent"
+  const modele = TABLE.find((candidat) => candidat.fournisseur === "qwen")?.id ?? "modele-absent"
   const corps = JSON.stringify({ model: modele, stream: true, messages: [{ role: "user", content: texte }] })
   return new Promise((resoudre, rejeter) => {
     const requete = http.request(
@@ -93,7 +93,7 @@ function envoyer(port: number, jeton: string, texte: string, { quitterApres, mor
         host: "127.0.0.1",
         port,
         method: "POST",
-        path: "/v1/deepseek/chat/completions",
+        path: "/v1/qwen/chat/completions",
         headers: {
           authorization: `Bearer ${jeton}`,
           "content-type": "application/json",
