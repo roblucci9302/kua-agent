@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -48,10 +48,15 @@
 // moteur, sa sonde s'arrête). Si la sonde l'a restaurée avant le clic (fenêtre de moins d'une période de 3 s), la
 // ligne le dit en ÉCART : rejouer.
 // agent-noms (M1) : le parcours d'agent-fil (une demande, sa réponse dans le fil), puis les noms : le processus du
-// moteur est `…/kilocode.kilo-code/bin/kua serve` (lu par ps, descendant de Kua) et aucun `…/bin/kilo serve` n'en
+// moteur est `…/<identité de l'agent>/bin/kua serve` (lu par ps, descendant de Kua) et aucun `…/bin/kilo serve` n'en
 // descend ; la base xdg/data/kua/kua.db existe (canal « latest » des constructions) ; aucun fichier ni dossier dont
 // le nom commence par « kilo » dans le dossier personnel jetable ni sous xdg/ (sauf xdg/config/kua/kilo.jsonc, écrit
 // par l'outil : décision n° 8), donc aucun kilo.db ; aucune nouvelle entrée « kilo* » dans $TMPDIR pendant la séance.
+// agent-extension (M2) : la vue Extensions (Cmd+Maj+X), recherche « @builtin agent » (nos intégrées dont le nom porte
+// « agent », avant comme après M2) ; sur la ligne de l'agent, le nom affiché est « Kua Agent » et l'identifiant
+// `kua.agent`. La liste reste ouverte pour la capture.
+// Identité de l'agent (M2) : lue dans l'application (extensions/<éditeur>.<nom>/package.json), jamais supposée. Une
+// identité ou une version inconnue, deux agents, ou aucun pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
 // de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
 // Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
@@ -77,10 +82,15 @@ const TOLERANCE_LARGEUR = 2;
 const ONGLETS_LATERAUX = ["Fichiers", "Recherche", "Versions"];
 // La vue de l'agent (`kilo-code.SidebarProvider`) est une webview : VS Code ne met pas l'id de la vue dans
 // le DOM, il dessine une iframe en surimpression au-dessus du corps de la vue. On la reconnaît à son src.
-const ID_EXTENSION_AGENT = "kilocode.kilo-code";
-const SELECTEUR_VUE_AGENT = `iframe[src*="extensionId=${ID_EXTENSION_AGENT}"][src*="purpose=webviewView"]`;
+// L'identité est lue dans l'application avant le lancement (lireIdentiteAgent). kilocode.kilo-code : avant M2.
+const ID_AGENT_ATTENDU = "kua.agent";
+const NOM_AGENT_ATTENDU = "Kua Agent";
+const IDS_AGENT = [ID_AGENT_ATTENDU, "kilocode.kilo-code"];
+const MOTIF_VERSION_AGENT = /^7\.8\.40-kua\.[0-9]+$/;
+let idAgent = ID_AGENT_ATTENDU;
+const selecteurVueAgent = () => `iframe[src*="extensionId=${idAgent}"][src*="purpose=webviewView"]`;
 // Signe que l'extension est chargée : sa vue, ou un élément qu'elle a posé (id préfixé par l'extension).
-const SELECTEUR_EXTENSION_CHARGEE = `${SELECTEUR_VUE_AGENT}, [id^="${ID_EXTENSION_AGENT}."]`;
+const selecteurExtensionChargee = () => `${selecteurVueAgent()}, [id^="${idAgent}."]`;
 const MOTS_INTERDITS_AGENT = ["Kilo", "Chat"];
 const MOT_ATTENDU_AGENT = "Agent";
 const LIBELLES_BIENVENUE = ["Welcome", "Bienvenue", "Walkthrough", "Get Started", "Démarrage"];
@@ -113,7 +123,6 @@ const VARIABLES_RETIREES = /^(KILO|OPENCODE)_|_API_KEY$/;
 const NOM_MOTEUR = "kua";
 const FICHIER_CONFIGURATION = "kilo.jsonc";
 const BASE_MOTEUR = "kua.db";
-const MOTIF_PROCESSUS_MOTEUR = /\/kilocode\.kilo-code\/bin\/kua serve(\s|$)/;
 const MOTIF_ANCIEN_MOTEUR = /\/bin\/kilo serve(\s|$)/;
 const MOTIF_ANCIEN_NOM = /^kilo/i;
 // Entrées de $TMPDIR dont le nom commence par « kilo » (agent-noms) : relevées avant le lancement puis après la séance.
@@ -214,6 +223,11 @@ const MODES_AGENT = {
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Identifiant de l'extension (M2) : la liste des extensions intégrées ; aucune demande au modèle.
+  "agent-extension": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -256,10 +270,11 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms"];
+const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
+const MODIFICATEUR_MAJ = 8;
 
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
@@ -313,6 +328,21 @@ function portLibre() {
       serveur.close(() => fin(port));
     });
   });
+}
+
+// Identité de l'agent embarqué, { id, version }, ou null s'il n'y en a pas.
+function lireIdentiteAgent(cheminApp) {
+  const extensions = join(cheminApp, "Contents", "Resources", "app", "extensions");
+  const presents = IDS_AGENT.filter((id) => existsSync(join(extensions, id)));
+  if (presents.length === 0) return null;
+  if (presents.length > 1) throw new EchecDemarrage(`plusieurs agents dans l'application : ${presents.join(" et ")}`);
+  let manifeste = {};
+  try { manifeste = JSON.parse(readFileSync(join(extensions, presents[0], "package.json"), "utf8")); } catch { /* refusé ci-dessous */ }
+  const { publisher, name, version } = manifeste;
+  if (`${publisher}.${name}` !== presents[0] || !MOTIF_VERSION_AGENT.test(version)) {
+    throw new EchecDemarrage(`agent inattendu dans extensions/${presents[0]} : ${publisher}.${name}@${version} (attendu ${presents[0]}@7.8.40-kua.<nombre>)`);
+  }
+  return { id: presents[0], version };
 }
 
 function lancerKua(cheminApp, espace, port, avecFichier, env) {
@@ -522,7 +552,7 @@ async function attendreRendu(client) {
   const rendu = `(() => { ${OUTILS_PAGE} return ['.monaco-workbench', '.part.titlebar', '.part.sidebar', '.part.editor', '.part.statusbar']
     .every((s) => sel(s)); })()`;
   if (!(await attendreCondition(client, rendu, DELAI_DEMARRAGE_MS))) throw new EchecDemarrage("le workbench ne s'est pas rendu");
-  const agentLa = `!!document.querySelector(${JSON.stringify(SELECTEUR_EXTENSION_CHARGEE)})`;
+  const agentLa = `!!document.querySelector(${JSON.stringify(selecteurExtensionChargee())})`;
   if (await attendreCondition(client, agentLa, DELAI_AGENT_MS)) await attendre(REPOS_APRES_AGENT_MS);
 }
 
@@ -603,7 +633,7 @@ async function mesurerAgent(client) {
   const etat = await client.evaluer(`(() => { ${OUTILS_PAGE}
     const aux = sel('.part.auxiliarybar'); const editeur = sel('.part.editor');
     const dedans = (b, p) => !!b && !!p && b.largeur > 0 && b.gauche >= p.gauche - 1 && b.droite <= p.droite + 1;
-    const vue = [...document.querySelectorAll(${JSON.stringify(SELECTEUR_VUE_AGENT)})].map((v) => boite(v.parentElement)).find((b) => b.largeur > 0);
+    const vue = [...document.querySelectorAll(${JSON.stringify(selecteurVueAgent())})].map((v) => boite(v.parentElement)).find((b) => b.largeur > 0);
     const zones = { 'barre de droite': aux, 'barre latérale gauche': sel('.part.sidebar'), 'panneau du bas': sel('.part.panel'), 'éditeur': editeur };
     const ouAgent = vue ? (Object.keys(zones).find((nom) => visible(zones[nom]) && dedans(vue, boite(zones[nom]))) ?? 'hors des parties') : 'absente (non affichée)';
     return { visible: visible(aux), aux: visible(aux) ? boite(aux) : null, editeur: boite(editeur), ouAgent,
@@ -726,7 +756,7 @@ async function trouverCibleAgent(port, delaiMs) {
   const fin = Date.now() + delaiMs;
   while (Date.now() < fin) {
     const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
-    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_EXTENSION_AGENT}`) && c.url.includes("purpose=webviewView"));
+    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${idAgent}`) && c.url.includes("purpose=webviewView"));
     if (vue) return vue.webSocketDebuggerUrl;
     await attendre(PAS_SONDAGE_MS);
   }
@@ -2245,9 +2275,10 @@ async function mesurerAgentNoms(client, contexte) {
   const { etat, espace } = contexte;
   const resultats = await mesurerAgentFil(client, contexte);
   const table = lireProcessus();
-  const moteurs = [...table].filter(([pid, p]) => MOTIF_PROCESSUS_MOTEUR.test(p.commande) && descendDe(table, pid, etat.processus.pid));
+  const estMoteur = (commande) => `${commande} `.includes(`/${idAgent}/bin/${NOM_MOTEUR} serve `);
+  const moteurs = [...table].filter(([pid, p]) => estMoteur(p.commande) && descendDe(table, pid, etat.processus.pid));
   const anciens = [...table].filter(([pid, p]) => MOTIF_ANCIEN_MOTEUR.test(p.commande) && descendDe(table, pid, etat.processus.pid));
-  resultats.push(ligne("processus du moteur", "…/kilocode.kilo-code/bin/kua serve, descendant de Kua",
+  resultats.push(ligne("processus du moteur", `…/${idAgent}/bin/kua serve, descendant de Kua`,
     moteurs.length > 0 ? `${moteurs.length} : ${moteurs[0][1].commande.replace(/^.*\/extensions\//, "…/").slice(0, 80)}` : "aucun", moteurs.length > 0));
   resultats.push(ligne("ancien moteur", "aucun …/bin/kilo serve descendant de Kua", `${anciens.length}`, anciens.length === 0));
   const base = join(espace.racine, "xdg", "data", NOM_MOTEUR, BASE_MOTEUR);
@@ -2265,6 +2296,54 @@ async function mesurerAgentNoms(client, contexte) {
   return resultats;
 }
 
+// --- Identifiant de l'extension (agent-extension), M2 ---------------------------------------------------------
+
+const RECHERCHE_EXTENSIONS = "@builtin agent";
+const SELECTEUR_RECHERCHE = ".extensions-viewlet .extensions-search-container";
+const DELAI_LISTE_MS = 15_000;
+
+// Écrit la recherche dans la vue Extensions : d'un bloc, puis touche par touche si l'éditeur du champ n'a rien pris.
+async function chercherExtensions(client) {
+  const ouverte = `(() => { ${OUTILS_PAGE} return visible(sel(${JSON.stringify(SELECTEUR_RECHERCHE)})); })()`;
+  const saisie = `(document.querySelector(${JSON.stringify(`${SELECTEUR_RECHERCHE} .view-lines`)})?.textContent ?? '').replace(/\\s+/g, ' ').trim()`;
+  const appuyer = async (touche) => {
+    await client.envoyer("Input.dispatchKeyEvent", { type: touche.text ? "keyDown" : "rawKeyDown", ...touche });
+    await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...touche, text: undefined });
+  };
+  for (let essai = 0; essai < 3 && !(await client.evaluer(ouverte)); essai++) {
+    await appuyer({ key: "X", code: "KeyX", windowsVirtualKeyCode: 88, modifiers: MODIFICATEUR_CMD | MODIFICATEUR_MAJ });
+    await attendreCondition(client, ouverte, DELAI_PANNEAU_MS);
+  }
+  if (!(await client.evaluer(ouverte))) return { ouverte: false, saisie: "" };
+  const zone = await client.evaluer(`(() => { ${OUTILS_PAGE} return boite(sel(${JSON.stringify(SELECTEUR_RECHERCHE)})); })()`);
+  const souris = { x: zone.gauche + zone.largeur / 2, y: zone.haut + zone.hauteur / 2, button: "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  const ecrite = `${saisie} === ${JSON.stringify(RECHERCHE_EXTENSIONS)}`;
+  await client.envoyer("Input.insertText", { text: RECHERCHE_EXTENSIONS });
+  if (!(await attendreCondition(client, ecrite, DELAI_ENVOI_MS)) && (await client.evaluer(saisie)) === "") {
+    for (const lettre of RECHERCHE_EXTENSIONS) await appuyer({ key: lettre, text: lettre });
+    await attendreCondition(client, ecrite, DELAI_ENVOI_MS);
+  }
+  return { ouverte: true, saisie: await client.evaluer(saisie) };
+}
+
+async function mesurerAgentExtension(client) {
+  const recherche = await chercherExtensions(client);
+  const resultats = [ligne("vue Extensions", "ouverte", recherche.ouverte ? "ouverte" : "fermée", recherche.ouverte)];
+  if (!recherche.ouverte) return resultats;
+  resultats.push(ligne("recherche", `« ${RECHERCHE_EXTENSIONS} »`, `« ${recherche.saisie} »`, recherche.saisie === RECHERCHE_EXTENSIONS));
+  // La ligne de l'agent est celle de l'identité lue dans l'application ; VS Code y pose l'identifiant (data-extension-id).
+  const rangee = `[...document.querySelectorAll('.extensions-viewlet .monaco-list-row[data-extension-id]')].filter(visible)
+    .find((r) => r.dataset.extensionId.toLowerCase() === ${JSON.stringify(idAgent)})`;
+  await attendreCondition(client, `(() => { ${OUTILS_PAGE} return visible(${rangee}?.querySelector('.name')); })()`, DELAI_LISTE_MS);
+  const lue = await client.evaluer(`(() => { ${OUTILS_PAGE} const r = ${rangee}; const nom = r?.querySelector('.name');
+    return visible(nom) ? { nom: nom.textContent.trim(), id: r.dataset.extensionId } : null; })()`);
+  resultats.push(ligne("nom affiché de l'agent", `« ${NOM_AGENT_ATTENDU} »`, lue ? `« ${lue.nom} »` : "agent absent de la liste", lue?.nom === NOM_AGENT_ATTENDU));
+  resultats.push(ligne("identifiant de l'agent", ID_AGENT_ATTENDU, lue?.id ?? "agent absent de la liste", lue?.id === ID_AGENT_ATTENDU));
+  return resultats;
+}
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -2272,7 +2351,7 @@ const MESURES = {
   "agent-accord": mesurerAgentAccord, "agent-refus": mesurerAgentRefus, "agent-erreur": mesurerAgentErreur,
   "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
-  "agent-noms": mesurerAgentNoms,
+  "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
 };
 
 async function capturer(client, fichier) {
@@ -2282,6 +2361,10 @@ async function capturer(client, fichier) {
 }
 
 async function mesurer(options, espace, etat) {
+  const agent = lireIdentiteAgent(resolve(options.cheminApp));
+  if (!agent && /^(agent|police-agent$)/.test(options.mode)) throw new EchecDemarrage(`aucun agent connu dans l'application (${IDS_AGENT.join(" ou ")})`);
+  if (agent) idAgent = agent.id;
+  console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
   const port = await portLibre();
   const modeAgent = MODES_AGENT[options.mode];
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;

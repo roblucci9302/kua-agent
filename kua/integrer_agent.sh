@@ -7,21 +7,22 @@
 
 set -euo pipefail
 
-AGENT_VERSION="7.8.40-kua.3"
-AGENT_ID="kilocode.kilo-code"
+# shellcheck source=kua/identite_agent.sh
+source "$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )/identite_agent.sh"
 
 APP="${1:?chemin de Kua.app attendu}"
 VSIX="${2:?chemin de la VSIX attendu}"
 EXTENSIONS="${APP}/Contents/Resources/app/extensions"
-DESTINATION="${EXTENSIONS}/${AGENT_ID}"
 
 if [[ ! -d "${EXTENSIONS}" ]]; then
   echo "Dossier des extensions d'office introuvable : ${EXTENSIONS}" >&2
   exit 1
 fi
 
-if [[ -e "${DESTINATION}" ]]; then
-  echo "Extension deja presente : ${DESTINATION}" >&2
+# Un seul agent dans l'application, quel que soit son identifiant.
+PRESENTS="$( agents_presents "${EXTENSIONS}" )"
+if [[ -n "${PRESENTS}" ]]; then
+  echo "Agent deja present dans l'application : ${PRESENTS//$'\n'/ }" >&2
   exit 1
 fi
 
@@ -35,13 +36,9 @@ trap 'rm -rf "${TRAVAIL}"' EXIT
 
 unzip -q "${VSIX}" 'extension/*' -d "${TRAVAIL}/vsix"
 
-IDENTITE=$( jq -r '.publisher + "." + .name + "@" + .version' "${TRAVAIL}/vsix/extension/package.json" )
-
-if [[ "${IDENTITE}" != "${AGENT_ID}@${AGENT_VERSION}" ]]; then
-  echo "Archive inattendue : ${IDENTITE} (attendu ${AGENT_ID}@${AGENT_VERSION})" >&2
-  exit 1
-fi
+IDENTITE="$( lire_identite_agent "${TRAVAIL}/vsix/extension/package.json" )"
+DESTINATION="${EXTENSIONS}/${IDENTITE%% *}"
 
 mv "${TRAVAIL}/vsix/extension" "${DESTINATION}"
 
-echo "Extension integree : ${IDENTITE} dans ${DESTINATION}"
+echo "Extension integree : ${IDENTITE/ /@} dans ${DESTINATION}"

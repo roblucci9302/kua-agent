@@ -235,11 +235,12 @@ test("--controler juge le scénario sans jouer d'étape", async () => {
   assert.equal((await jouer(mauvais, { argv: ["--controler", mauvais.argv[1]] })).code, 2);
 });
 
-test("le scénario d'exemple est accepté par le vrai banc", () => {
-  const exemple = join(dirname(OUTIL), "scenarios", "question-et-refus.json");
-  const r = spawnSync(process.execPath, [OUTIL, "--controler", exemple], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-});
+for (const scenario of ["question-et-refus.json", "identifiant-agent.json"]) {
+  test(`le scénario ${scenario} est accepté par le vrai banc`, () => {
+    const r = spawnSync(process.execPath, [OUTIL, "--controler", join(dirname(OUTIL), "scenarios", scenario)], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  });
+}
 
 test("le banc trouve le faux modèle à côté de lui, dans le dépôt", () => {
   const source = readFileSync(join(dirname(OUTIL), "mesurer-coque.mjs"), "utf8");

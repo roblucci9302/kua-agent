@@ -21,7 +21,8 @@ const http = require("http")
 const path = require("path")
 const vscode = require("vscode")
 
-const EXTENSION_AGENT = "kilocode.kilo-code"
+// kilocode.kilo-code : l'agent d'avant M2.
+const EXTENSIONS_AGENT = ["kua.agent", "kilocode.kilo-code"]
 const COMMANDE = "kilo-code.new.explainCode"
 const FOCUS_PANNEAU = "kilo-code.SidebarProvider.focus"
 const ESSAIS_MAX = 8
@@ -32,6 +33,10 @@ const SONDAGE_MS = 2000
 const ATTENTE_MOTEUR_MS = 180000
 const MARGE_CONNEXION_MS = 10000
 const CONNEXION_MOTEUR = "global event connected"
+
+function trouverAgent() {
+  return EXTENSIONS_AGENT.map((id) => vscode.extensions.getExtension(id)).find(Boolean)
+}
 
 function noter(journal, texte) {
   fs.appendFileSync(journal, `${new Date().toISOString()} ${texte}\n`)
@@ -82,13 +87,13 @@ async function selectionner(fichier) {
 
 async function piloter(journal, url, fichier) {
   noter(journal, "pilote actif")
-  const agent = vscode.extensions.getExtension(EXTENSION_AGENT)
+  const agent = trouverAgent()
   if (!agent) {
-    noter(journal, `ECHEC extension ${EXTENSION_AGENT} absente`)
+    noter(journal, `ECHEC extension ${EXTENSIONS_AGENT.join(" ou ")} absente`)
     return
   }
   if (!agent.isActive) await agent.activate()
-  noter(journal, `extension ${EXTENSION_AGENT} ${agent.packageJSON.version} active`)
+  noter(journal, `extension ${agent.id} ${agent.packageJSON.version} active`)
 
   let recue = false
   for (let essai = 1; essai <= ESSAIS_MAX && !recue; essai++) {
@@ -126,13 +131,13 @@ function moteurConnecte(dossier) {
 
 async function piloterVraiModele(journal, dossierLog, fichier) {
   noter(journal, "pilote actif (vrai modele : une seule question)")
-  const agent = vscode.extensions.getExtension(EXTENSION_AGENT)
+  const agent = trouverAgent()
   if (!agent) {
-    noter(journal, `ECHEC extension ${EXTENSION_AGENT} absente`)
+    noter(journal, `ECHEC extension ${EXTENSIONS_AGENT.join(" ou ")} absente`)
     return
   }
   if (!agent.isActive) await agent.activate()
-  noter(journal, `extension ${EXTENSION_AGENT} ${agent.packageJSON.version} active`)
+  noter(journal, `extension ${agent.id} ${agent.packageJSON.version} active`)
 
   const ouverture = await avecDelai(Promise.resolve(vscode.commands.executeCommand(FOCUS_PANNEAU)), DELAI_COMMANDE_MS)
   noter(journal, `panneau : ${FOCUS_PANNEAU} ${ouverture}`)

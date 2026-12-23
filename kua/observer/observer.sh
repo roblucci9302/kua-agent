@@ -28,6 +28,8 @@ set -euo pipefail
 : "${APP:?APP manquant}"
 
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+# shellcheck source=kua/identite_agent.sh
+source "${ICI}/../identite_agent.sh"
 DUREE_TEMOIN_S=330
 DUREE_SEANCE_S=300          # depuis le début de la capture jusqu'à la demande de fermeture
 ATTENTE_LANCEMENT_S=30      # apparition du processus principal
@@ -145,11 +147,13 @@ preparer() {
   scutil --dns > "${RES}/resolveurs-dns.txt" || true
 
   # Version de l'agent observé : le contrôle outils/domaines-couverts.sh --permis-seulement la lit.
-  local agent="${APP}/Contents/Resources/app/extensions/kilocode.kilo-code/package.json" version
-  version="$( jq -r '.version // empty' "${agent}" 2>/dev/null || true )"
-  [[ -n "${version}" ]] || echec "version de l'agent illisible : ${agent}"
-  printf '%s\n' "${version}" > "${RES}/version-agent.txt"
-  noter "agent observe : ${version}"
+  local extensions="${APP}/Contents/Resources/app/extensions" agent identite
+  agent="$( agents_presents "${extensions}" )"
+  [[ -n "${agent}" && "${agent}" != *$'\n'* ]] || echec "un seul agent attendu dans ${extensions}, lu : ${agent:-aucun}"
+  identite="$( lire_identite_agent "${extensions}/${agent}/package.json" )" || echec "agent inattendu : ${extensions}/${agent}"
+  [[ "${identite%% *}" == "${agent}" ]] || echec "l'agent de ${extensions}/${agent} dit s'appeler ${identite%% *}"
+  printf '%s\n' "${identite#* }" > "${RES}/version-agent.txt"
+  noter "agent observe : ${identite/ /@}"
 
   # Runs assemblés (kua-assembler.yml) : outils/domaines-couverts.sh --editeur lit editeur_run.
   # Absent d'un assemblage ancien : la séance est observée quand même, ce contrôle échouera.

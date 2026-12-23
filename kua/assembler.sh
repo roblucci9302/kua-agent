@@ -19,7 +19,7 @@ declare -A RCODESIGN_SHA256=(
   [aarch64]="4af92c87ddf52f5f2d1258a3b4e56c7dcb8f1b2468df744976c5f139e031961f"
 )
 VSIX_NOM="kilo-vscode-darwin-x64.vsix"
-AGENT_DOSSIER="Contents/Resources/app/extensions/kilocode.kilo-code"
+EXTENSIONS_DOSSIER="Contents/Resources/app/extensions"
 
 EDITEUR_ZIP="$( realpath "${1:?archive editeur attendue}" )"
 EXTENSION_ZIP="$( realpath "${2:?archive extension attendue}" )"
@@ -51,6 +51,8 @@ if [[ -e "${SORTIE}" ]]; then
 fi
 
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+# shellcheck source=kua/identite_agent.sh
+source "${ICI}/identite_agent.sh"
 TRAVAIL="$( mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/assemblage.XXXXXX" )"
 trap 'rm -rf "${TRAVAIL}"' EXIT
 APP="${TRAVAIL}/app/Kua.app"
@@ -113,7 +115,8 @@ done
 
 # La signature n'a pas change l'agent.
 unzip -q "${TRAVAIL}/extension/${VSIX_NOM}" 'extension/*' -d "${TRAVAIL}/reference"
-diff -rq --no-dereference "${TRAVAIL}/reference/extension" "${APP}/${AGENT_DOSSIER}"
+IDENTITE="$( lire_identite_agent "${TRAVAIL}/reference/extension/package.json" )"
+diff -rq --no-dereference "${TRAVAIL}/reference/extension" "${APP}/${EXTENSIONS_DOSSIER}/${IDENTITE%% *}"
 
 # A cote de Kua.app : les runs assembles et le lieu de l'assemblage. L'observation le recopie
 # et outils/domaines-couverts.sh --editeur du projet en lit editeur_run.

@@ -1,0 +1,30 @@
+{
+  "titre": "L’agent s’appelle « Kua Agent »",
+  "etapes": [
+    {
+      "nom": "Je regarde la liste des extensions",
+      "attendu": "L’agent s’y appelle « Kua Agent »",
+      "mode": "agent-extension",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je pose une question, puis on regarde les noms employés sur le Mac",
+      "attendu": "La réponse paraît, et rien de nouveau ne porte le nom « kilo »",
+      "mode": "agent-noms",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

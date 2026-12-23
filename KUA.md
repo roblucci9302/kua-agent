@@ -106,7 +106,9 @@ Ajouté :
   rouge (artefact `ecran-kua`, 14 jours). Le run échoue sur ROUGE et sur INDÉTERMINÉ. L'étape qui
   ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
-  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas). Essais sans
+  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas). Parcours
+  `agent-extension` (M2) : dans la liste des extensions intégrées, l'agent s'appelle « Kua Agent »,
+  identifiant `kua.agent` ; scénario `kua/ecran/scenarios/identifiant-agent.json`. Essais sans
   réseau ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
@@ -127,7 +129,10 @@ Ajouté :
   pas lu le nombre de fichiers attendu, additionné quand le journal réunit plusieurs lancements
   (utilisé par `kua-essais.yml`).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
-  refuse si elle est déjà présente ou si son identité n'est pas `kilocode.kilo-code@7.8.40-kua.3`.
+  refuse si l'application a déjà un agent, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
+  (ou `kilocode.kilo-code`, l'agent d'avant M2) en version `7.8.40-kua.<nombre>`.
+- `kua/identite_agent.sh` : cette lecture, chargée par `integrer_agent.sh`, `assembler.sh` et
+  `observer/observer.sh`. Le banc `kua/ecran/mesurer-coque.mjs` fait la même dans l'application.
 - `KUA.md` : ce fichier.
 
 - `packages/kilo-ui/src/styles/kua/` : l'apparence de Kua dans le panneau de l'agent.
