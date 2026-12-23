@@ -14,6 +14,7 @@ import { avatar } from "../../../src/agent-manager/project/avatar"
 import { globalFiles } from "../../../src/kilo-provider/config-file"
 import { ServerManager } from "../../../src/services/cli-backend/server-manager"
 import { nomsKua } from "../../../src/kua/marque"
+import { nativeTitle } from "../../../src/kilo-provider/native-tab-title"
 import { translate } from "../../../src/services/i18n"
 import { t as texteServeur } from "../../../src/services/cli-backend/i18n"
 import { dict as hoteEn } from "../../../src/services/i18n/en"
@@ -240,4 +241,118 @@ describe("kua textes", () => {
     expect(texte).toContain(valeur)
     expect(translate("en", "mcp.auth.browserFailed", { name: "Kilo" })).toContain("for Kilo.")
   })
+
+  it("extension : les textes propres à Kua ont un repli en anglais, et le titre d'onglet dit Kua", () => {
+    expect(translate("fr", "kua.code.ajouter")).toBe("Ajouter à Kua")
+    expect(translate("en", "kua.code.ajouter")).toBe("Add to Kua")
+    expect(translate("de", "kua.code.ajouter")).toBe("Add to Kua")
+    expect(nativeTitle(null)).toBe("Kua")
+  })
+
+  it("manifeste : le script filtre les textes affichés et rien d'autre", () => {
+    const depot = path.resolve(import.meta.dir, "../../../../..")
+    const origine: unknown = JSON.parse(
+      fs.readFileSync(path.join(depot, "packages/kilo-vscode/package.json"), "utf8"),
+    )
+    const copie = path.join(racine, "package.json")
+    fs.writeFileSync(copie, JSON.stringify(origine, null, 2))
+    const lancement = Bun.spawnSync([process.execPath, path.join(depot, "kua/filtrer-manifeste.ts"), copie])
+    expect(lancement.exitCode).toBe(0)
+
+    const avant = feuilles(origine)
+    const apres = feuilles(JSON.parse(fs.readFileSync(copie, "utf8")))
+    expect(apres.map((f) => f.cle)).toEqual(avant.map((f) => f.cle))
+    expect(apres.filter((f) => !f.affiche)).toEqual(avant.filter((f) => !f.affiche))
+    const affiches = apres.filter((f) => f.affiche)
+    expect(affiches.length).toBeGreaterThan(100)
+    expect(fautes(Object.fromEntries(affiches.map((f) => [f.cle, String(f.valeur)])))).toEqual([])
+  })
+
+  it("sources : les textes écrits en dur corrigés ne nomment plus Kilo ni VS Code", () => {
+    const paquet = path.resolve(import.meta.dir, "../../..")
+    const restes = Object.entries(PHRASES_RETIREES).flatMap(([fichier, phrases]) => {
+      const source = fs.readFileSync(path.join(paquet, fichier), "utf8")
+      return phrases.filter((phrase) => source.includes(phrase)).map((phrase) => `${fichier} : ${phrase}`)
+    })
+    expect(restes).toEqual([])
+  })
+
+  it("onglet À propos : les liens de Kilo ne sont plus affichés", () => {
+    const fichier = path.resolve(import.meta.dir, "../../../webview-ui/src/components/settings/AboutKiloCodeTab.tsx")
+    const source = fs.readFileSync(fichier, "utf8")
+    const masque = /<Show when=\{false\}>[\s\S]*?<\/Show>/.exec(source)?.[0] ?? ""
+    const liens = source.match(/https:\/\/(?:github\.com\/Kilo-Org|reddit\.com\/r\/kilocode|kilo\.ai)[^"]*/g) ?? []
+    expect(liens.length).toBeGreaterThan(0)
+    for (const lien of liens) expect(masque).toContain(lien)
+  })
 })
+
+// Champs du manifeste que VS Code montre à l'utilisateur ; tout le reste est lu par du code.
+const CHAMPS_AFFICHES = new Set([
+  "title",
+  "shortTitle",
+  "contextualTitle",
+  "category",
+  "description",
+  "markdownDescription",
+  "deprecationMessage",
+  "markdownDeprecationMessage",
+  "enumDescriptions",
+  "markdownEnumDescriptions",
+  "enumItemLabels",
+  "label",
+])
+const CHAMPS_DE_VALEUR = new Set(["default", "enum", "examples", "const", "configurationDefaults"])
+
+function feuilles(noeud: unknown, chemin: string[] = []): Array<{ cle: string; valeur: unknown; affiche: boolean }> {
+  if (typeof noeud === "object" && noeud !== null) {
+    return Object.entries(noeud).flatMap(([nom, fils]) => feuilles(fils, [...chemin, nom]))
+  }
+  const noms = chemin.filter((nom) => !/^\d+$/.test(nom))
+  const champ = noms.at(-1) ?? ""
+  const affiche =
+    chemin.join(".") === "description" ||
+    (noms[0] === "contributes" &&
+      !noms.some((nom) => CHAMPS_DE_VALEUR.has(nom)) &&
+      (CHAMPS_AFFICHES.has(champ) || (champ === "name" && noms[1] === "views")))
+  return [{ cle: chemin.join("."), valeur: noeud, affiche }]
+}
+
+// Les phrases écrites en dur dans les fichiers de Kilo, telles qu'elles y étaient.
+const PHRASES_RETIREES: Record<string, readonly string[]> = {
+  "src/constants.ts": ['"Kilo Code"'],
+  "src/services/code-actions/code-action-provider.ts": ['with Kilo Code"', '"Add to Kilo Code"'],
+  "src/SettingsEditorProvider.ts": ['"Kilo Settings"', '"Kilo Profile"'],
+  "src/MarketplacePanelProvider.ts": ['"Kilo Marketplace"'],
+  "src/KiloProvider.ts": ["Reset all Kilo Code", "Kilo Code settings have been reset", 'title: "Kilo Code"', '"Kilo Config Warnings"'],
+  "src/extension.ts": ["Kilo will prevent system sleep", "Kilo sessions are in progress", "Kilo agents work", "local VS Code window"],
+  "src/commands/toggle-auto-approve.ts": ["Kilo Code could not save"],
+  "src/services/commit-message/index.ts": ['showErrorMessage("Failed to connect to Kilo backend'],
+  "src/services/attention/os.ts": ['"Kilo Code"', 'with title "Kilo Code"', "--app-name=Kilo Code"],
+  "src/services/RemoteStatusService.ts": ["Kilo Remote"],
+  "src/services/marketplace/notify.ts": ["Kilo found"],
+  "src/services/autocomplete/AutocompleteStatusBar.ts": ['= "Kilo Gateway"'],
+  "src/speech-to-text/capture.ts": ["reinstall Kilo Code"],
+  "src/speech-to-text/catalog.ts": ["to the Kilo backend", '|| "Kilo Gateway"'],
+  "src/speech-to-text/transcribe.ts": ["to the Kilo backend"],
+  "src/image-generation/models.ts": ["to the Kilo backend"],
+  "src/kilo-provider/memory.ts": ["after you use Kilo."],
+  "src/shared/session-route-error.ts": ["Kilo could not tell"],
+  "src/agent-manager/browser-message.ts": ["Kilo Settings"],
+  "src/browser-tab/BrowserTabProvider.ts": ["Kilo Settings"],
+  "src/agent-manager/vscode-host.ts": ["reload VS Code"],
+  "src/agent-manager/project/onboarding.ts": ["Trust this VS Code window"],
+  "src/agent-manager/AgentManagerProvider.ts": ['"Kilo Agent Manager"'],
+  "src/DiffVirtualProvider.ts": ['"Kilo Diff Virtual"'],
+  "src/diff/DiffViewerProvider.ts": ['"Kilo Diff Panel"'],
+  "src/diff/sources/catalog.ts": ['"Kilo Diff: '],
+  "src/diff/sources/staged.ts": ['"Kilo Diff: '],
+  "src/diff/sources/unstaged.ts": ['"Kilo Diff: '],
+  "src/diff/sources/worktree.ts": ['"Kilo Diff: '],
+  "webview-ui/src/components/chat/PromptInput.tsx": ["while Kilo agents work"],
+  "webview-ui/src/components/chat/VscodeUserMessage.tsx": ['"Sent by Kilo from another session"'],
+  "webview-ui/src/components/chat/ErrorDisplay.tsx": ['?? "Kilo Gateway"'],
+  "webview-ui/src/components/chat/WelcomeEmptyState.tsx": ['alt="Kilo Code"'],
+  "webview-ui/src/components/chat/FeedbackDialog.tsx": ['alt="Kilo Code"'],
+  "webview-ui/src/components/migration/MigrationWizard.tsx": ['alt="Kilo Code"'],
+}

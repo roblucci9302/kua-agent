@@ -73,7 +73,7 @@ describe("OS attention notifications", () => {
       cmd: "osascript",
       args: [
         "-e",
-        'display notification "Kilo said \\"done\\" Workspace: repo Session: path\\\\name" with title "Kilo Code"',
+        'display notification "Kilo said \\"done\\" Workspace: repo Session: path\\\\name" with title "Kua"', // kua_change: nom affiché
       ],
     })
   })
@@ -82,9 +82,9 @@ describe("OS attention notifications", () => {
     expect(notificationCommand(notice, "linux")).toEqual({
       cmd: "notify-send",
       args: [
-        "--app-name=Kilo Code",
+        "--app-name=Kua", // kua_change: nom affiché
         "--urgency=normal",
-        "Kilo Code",
+        "Kua", // kua_change: nom affiché
         "Kilo task completed.\nWorkspace: kilo-vscode\nSession: Add notifications",
       ],
     })
