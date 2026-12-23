@@ -139,7 +139,8 @@ Ajouté :
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si `kua.agent` y est déjà, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
   en version `7.8.40-kua.<nombre>`.
-- `kua/identite.json` : l'identité de l'extension (`kua.agent`, « Kua Agent »). `construire-extension.sh`
+- `kua/identite.json` : l'identité de l'extension (`kua.agent`, « Kua Agent ») et l'adresse de notre dépôt
+  (`repository`, à la place de celle de Kilo). `construire-extension.sh`
   l'écrit dans `packages/kilo-vscode/package.json` le temps de la construction, après l'installation gelée :
   les sources et `bun.lock` gardent le nom de Kilo. Le code la lit par `ID_EXTENSION`
   (`packages/kilo-vscode/src/kua/noms.ts`), égale au fichier (essai « kua identifiant agent ») ; écarts
@@ -289,7 +290,10 @@ Modifié :
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
   pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
   filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de
-  vues) et aucun identifiant ni valeur. Dans `src/` et `webview-ui/`, les phrases qui nommaient Kilo ou VS
+  vues) et aucun identifiant ni valeur ; les mots-clés d'un autre produit tombent. La construction relit ensuite le
+  `package.json` DANS la VSIX (`filtrer-manifeste.ts --verifier`) et échoue si un texte affiché, un mot-clé ou le
+  dépôt nomme encore Kilo, OpenCode, VS Code ou Microsoft ; règle et exceptions : `kua/noms-interdits.ts`, la même
+  liste que `noms.test.ts` (`kua textes manifeste livré`). Reste le champ `author` de Kilo, que l'éditeur ne montre pas. Dans `src/` et `webview-ui/`, les phrases qui nommaient Kilo ou VS
   Code disent Kua (actions de code, titres de panneaux et d'onglet, canaux de sortie, messages, notifications,
   modèle de script d'installation) ; les plus visibles sont traduites (clés `kua.*` de `textes-hote.ts` et
   `textes.ts`). L'onglet « À propos » n'affiche plus les liens de Kilo (GitHub, Reddit, Discord, support).

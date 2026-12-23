@@ -2,9 +2,15 @@
 // Filtre les noms de Kilo et de VS Code dans les textes que l'éditeur affiche depuis le package.json de
 // l'extension, sans toucher à un identifiant, une commande, une clé, un chemin ni une valeur. Le package.json
 // de Kilo n'est pas modifié dans le dépôt : construire-extension.sh l'appelle puis remet l'original.
+// Les mots-clés qui nomment un autre produit tombent.
 //
-// Usage : bun kua/filtrer-manifeste.ts <package.json>
+// --verifier ne modifie rien : il relit les mêmes champs, plus le nom affiché et le dépôt, avec la règle large de
+// kua/noms-interdits.ts, et échoue en nommant chaque texte fautif. construire-extension.sh l'appelle sur le
+// package.json sorti de la VSIX.
+//
+// Usage : bun kua/filtrer-manifeste.ts [--verifier] <package.json>
 import { nomsKua } from "../packages/kilo-vscode/src/kua/marque"
+import { motCleAutreProduit, nommeAutreProduit } from "./noms-interdits"
 
 const AFFICHES = new Set([
   "title",
@@ -23,26 +29,73 @@ const AFFICHES = new Set([
 // Ce qui vit sous ces clés est une valeur lue par du code, même si un champ s'y appelle `title` ou `label`.
 const VALEURS = new Set(["default", "enum", "examples", "const", "configurationDefaults"])
 
+// Rend l'arbre où chaque texte affiché est remplacé par ce qu'en fait `surTexte`.
 // `chemin` : les clés traversées, sans les rangs des listes.
-function filtrer(noeud: unknown, chemin: readonly string[]): unknown {
-  if (Array.isArray(noeud)) return noeud.map((fils) => filtrer(fils, chemin))
+type SurTexte = (texte: string, chemin: readonly string[]) => string
+function parcourir(noeud: unknown, chemin: readonly string[], surTexte: SurTexte): unknown {
+  if (Array.isArray(noeud)) return noeud.map((fils) => parcourir(fils, chemin, surTexte))
   if (typeof noeud === "object" && noeud !== null) {
     return Object.fromEntries(
-      Object.entries(noeud).map(([cle, fils]) => [cle, VALEURS.has(cle) ? fils : filtrer(fils, [...chemin, cle])]),
+      Object.entries(noeud).map(([cle, fils]) => [
+        cle,
+        VALEURS.has(cle) ? fils : parcourir(fils, [...chemin, cle], surTexte),
+      ]),
     )
   }
   if (typeof noeud !== "string") return noeud
   const cle = chemin.at(-1) ?? ""
   const affiche = AFFICHES.has(cle) || (cle === "name" && chemin[1] === "views")
-  return affiche ? nomsKua(noeud) : noeud
+  return affiche ? surTexte(noeud, chemin) : noeud
 }
 
-const fichier = process.argv[2]
-if (!fichier) throw new Error("Usage : bun kua/filtrer-manifeste.ts <package.json>")
-const manifeste: unknown = await Bun.file(fichier).json()
-if (typeof manifeste !== "object" || manifeste === null || !("contributes" in manifeste)) {
-  throw new Error(`Ce n'est pas le manifeste d'une extension : ${fichier}`)
+type Manifeste = Record<string, unknown>
+
+async function lire(fichier: string): Promise<Manifeste> {
+  const lu: unknown = await Bun.file(fichier).json()
+  if (typeof lu !== "object" || lu === null || !("contributes" in lu)) {
+    throw new Error(`Ce n'est pas le manifeste d'une extension : ${fichier}`)
+  }
+  return { ...lu }
 }
-const description = "description" in manifeste ? { description: filtrer(manifeste.description, ["description"]) } : {}
-const filtre = { ...manifeste, ...description, contributes: filtrer(manifeste.contributes, ["contributes"]) }
-await Bun.write(fichier, `${JSON.stringify(filtre, null, 2)}\n`)
+
+const motsCles = (manifeste: Manifeste): unknown[] => (Array.isArray(manifeste.keywords) ? manifeste.keywords : [])
+const fautif = (mot: unknown): mot is string => typeof mot === "string" && motCleAutreProduit(mot)
+
+function filtrer(manifeste: Manifeste): Manifeste {
+  const filtre: Manifeste = { ...manifeste }
+  for (const champ of ["description", "contributes"]) {
+    if (champ in manifeste) filtre[champ] = parcourir(manifeste[champ], [champ], nomsKua)
+  }
+  if ("keywords" in manifeste) filtre.keywords = motsCles(manifeste).filter((mot) => !fautif(mot))
+  return filtre
+}
+
+function fautes(manifeste: Manifeste): string[] {
+  const trouvees: string[] = []
+  const noter: SurTexte = (texte, chemin) => {
+    if (nommeAutreProduit(texte)) trouvees.push(`${chemin.join(".")} : ${texte}`)
+    return texte
+  }
+  if (typeof manifeste.displayName === "string") noter(manifeste.displayName, ["displayName"])
+  for (const champ of ["description", "contributes"]) parcourir(manifeste[champ], [champ], noter)
+  for (const mot of motsCles(manifeste)) if (fautif(mot)) trouvees.push(`keywords : ${mot}`)
+  // Le dépôt est montré comme un lien : tous ses textes comptent, qu'il soit une adresse ou un objet.
+  const { repository } = manifeste
+  if (typeof repository === "string") noter(repository, ["repository"])
+  else if (typeof repository === "object" && repository !== null) {
+    for (const [cle, valeur] of Object.entries(repository)) if (typeof valeur === "string") noter(valeur, ["repository", cle])
+  }
+  return trouvees
+}
+
+const verifier = process.argv[2] === "--verifier"
+const fichier = process.argv[verifier ? 3 : 2]
+if (!fichier) throw new Error("Usage : bun kua/filtrer-manifeste.ts [--verifier] <package.json>")
+const manifeste = await lire(fichier)
+if (verifier) {
+  const trouvees = fautes(manifeste)
+  for (const faute of trouvees) console.error(faute)
+  if (trouvees.length > 0) process.exit(1)
+} else {
+  await Bun.write(fichier, `${JSON.stringify(filtrer(manifeste), null, 2)}\n`)
+}

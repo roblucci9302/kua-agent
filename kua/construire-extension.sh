@@ -140,6 +140,10 @@ IDENTITE="$( unzip -p "${VSIX}" extension/package.json | jq -r '.publisher + "."
 ATTENDUE="$( jq -r --arg version "${KILO_VERSION_KUA}" '.publisher + "." + .name + "@" + $version + " " + .displayName' "${IDENTITE_AGENT}" )"
 echo "Identite : ${IDENTITE}"
 test "${IDENTITE}" = "${ATTENDUE}" || erreur "Identite de la VSIX inattendue : ${IDENTITE}"
+# Le manifeste que l'utilisateur recoit, relu dans l'archive : aucun texte affiche ne nomme un autre produit.
+unzip -p "${VSIX}" extension/package.json > "${TRAVAIL}/manifeste-livre.json"
+bun kua/filtrer-manifeste.ts --verifier "${TRAVAIL}/manifeste-livre.json" \
+  || erreur "Le manifeste de la VSIX nomme un autre produit (textes ci-dessus)"
 # Sorties lues en entier avant grep -q : avec pipefail, grep -q qui s'arrete tot ferait
 # echouer l'ecrivain du tube (SIGPIPE, sortie 141) ; les pas du workflow tournaient sans pipefail.
 MANIFESTE="$( unzip -p "${VSIX}" extension.vsixmanifest )"

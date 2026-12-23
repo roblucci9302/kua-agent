@@ -1,5 +1,9 @@
 {
   "publisher": "kua",
   "name": "agent",
-  "displayName": "Kua Agent"
+  "displayName": "Kua Agent",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/roblucci9302/kua-agent.git"
+  }
 }

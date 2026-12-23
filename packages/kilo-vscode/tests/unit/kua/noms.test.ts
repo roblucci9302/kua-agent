@@ -36,6 +36,7 @@ import { firstOrderedTitle } from "../../../webview-ui/agent-manager/tab-order"
 import { dict as appFr } from "../../../webview-ui/src/i18n/fr"
 import { dict as uiEn } from "@kilocode/kilo-ui/i18n/en"
 import { dict as kiloEn } from "../../../../kilo-i18n/src/en"
+import { nommeAutreProduit } from "../../../../../kua/noms-interdits"
 
 const VARIABLES = ["XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"] as const
 const avant = new Map(VARIABLES.map((nom) => [nom, process.env[nom]]))
@@ -147,22 +148,9 @@ const base: Record<string, string> = { ...appEn, ...uiEn, ...kiloEn }
 const anglais: Record<string, string> = { ...base, ...gestionnaireEn }
 const panneau: Record<"en" | "fr", Record<string, string>> = { en: anglais, fr: dictionnaireFr(base) }
 
-// Les seules mentions gardées : des noms que l'utilisateur tape ou retrouve tels quels sur son disque.
-const EXCEPTIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\bkilo\.jsonc?\b/g, "fichier de réglages, lu sous ce nom par le moteur"],
-  [/\bopencode\.jsonc?\b/g, "fichier de réglages hérité, lu sous ce nom par le moteur"],
-  [/\.(?:kilocode|kilo|opencode)\b/g, "dossiers de réglages sur le disque"],
-  [/\bKILO_CONFIG(?:_DIR)?\b/g, "variables d'environnement"],
-  [/\bkilo import\b/g, "commande collée par l'utilisateur"],
-  [/\$\(kilo-logo\)/g, "identifiant d'une icône, jamais lu comme un texte"],
-]
-
 function fautes(textes: Record<string, string>): string[] {
   return Object.entries(textes)
-    .filter(([, texte]) => {
-      const reste = EXCEPTIONS.reduce((s, [motif]) => s.replace(motif, ""), texte)
-      return /kilo|opencode|vs ?code|microsoft/i.test(reste)
-    })
+    .filter(([, texte]) => nommeAutreProduit(texte))
     .map(([cle, texte]) => `${cle} : ${texte}`)
 }
 

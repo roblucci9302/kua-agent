@@ -23,7 +23,7 @@ lire_identite_agent() {
 }
 
 # ecrire_identite_agent <package.json> : y écrit l'identité de kua/identite.json (éditeur, nom, nom
-# affiché), le reste inchangé. À la construction seulement, après l'installation des dépendances :
+# affiché, dépôt), le reste inchangé. À la construction seulement, après l'installation des dépendances :
 # bun.lock connaît le nom de Kilo, et l'installation gelée refuserait le nôtre.
 ecrire_identite_agent() {
   local neuf
