@@ -2,6 +2,7 @@ import { DragDropProvider, DragDropSensors, DragOverlay, SortableProvider, close
 import type { DragEvent } from "@thisbeyond/solid-dnd"
 import { For, Show, createMemo, createSignal, type Component, type JSX } from "solid-js"
 import { useLanguage } from "../../context/language"
+import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { useLocalTabs } from "../../context/local-tabs"
 import { useSession } from "../../context/session"
 import { adjacentTabHint, isPendingTab } from "../../utils/local-tabs"
@@ -30,7 +31,9 @@ export const SessionTabStrip: Component = () => {
   const items = createMemo(() => new Map(session.sessions().map((item) => [item.id, item])))
   const title = (id: string) => {
     if (isPendingTab(id)) return language.t("sidebar.session.newSession")
-    return items().get(id)?.title || language.t("session.untitled")
+    // kua_change: titre par défaut traduit
+    const shown = titreSession(items().get(id)?.title, language.t("command.session.new"))
+    return shown || language.t("session.untitled")
   }
   const state = (id: string) => (isPendingTab(id) ? "idle" : session.activityFor(id))
   const working = (id: string) => running(state(id))

@@ -198,6 +198,12 @@ Ajouté :
   `tests/fixtures/kua/carte-accord.tsx` (vraie carte sous happy-dom). Leurs essais : `packages/kilo-vscode/tests/unit/kua/composeur.test.ts` et sa
   fixture `tests/fixtures/kua/composeur.tsx` (vrai composeur et vrai `LanguageProvider` sous
   happy-dom, en français, en anglais et en allemand).
+- Titre de session par défaut (`webview-ui/src/kua/titre.ts`) : « New session - <date> » et « Child session - <date> »
+  s'affichent « Nouvelle session » (clé `command.session.new`, `kua.session.nouvelle` côté hôte) ; le moteur et la
+  donnée ne changent pas. Appelé, sous `kua_change`, par l'en-tête, l'historique, l'accueil, les onglets, l'éditeur
+  de nom, les mentions, le gestionnaire d'agents (`tab-order.ts` : jamais la date en nom de copie isolée) et la
+  notification (`extension.ts`). `i18n/fr.ts` : « Nouvelle session » sans majuscule. Essais :
+  `tests/unit/kua/noms.test.ts` (`kua textes titres de session`).
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses

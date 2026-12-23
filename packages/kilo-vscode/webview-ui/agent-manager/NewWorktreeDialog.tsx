@@ -40,6 +40,7 @@ import {
   allocationsToArray,
 } from "./MultiModelSelector"
 import { useLanguage } from "../src/context/language"
+import { titreSession } from "../src/kua/titre" // kua_change: titre par défaut traduit
 import { useImageAttachments, type ImageAttachment } from "../src/hooks/useImageAttachments"
 import { useSpeechToText } from "../src/components/speech-to-text/useSpeechToText"
 import { useSpeechToTextModels } from "../src/context/speech-to-text-models"
@@ -149,7 +150,8 @@ function MentionRow(props: { item: MentionResult }) {
     return (
       <>
         <Icon name="history" class="file-mention-icon" />
-        <span class="file-mention-name">{item.session.title}</span>
+        {/* kua_change: titre par défaut traduit */}
+        <span class="file-mention-name">{titreSession(item.session.title, t("command.session.new"))}</span>
         <span class="file-mention-dir">
           {item.session.worktreeName ?? formatRelativeDate(new Date(item.session.updated).toISOString())}
         </span>

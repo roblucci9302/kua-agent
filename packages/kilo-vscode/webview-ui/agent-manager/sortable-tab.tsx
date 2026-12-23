@@ -9,6 +9,7 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { Icon } from "@kilocode/kilo-ui/icon"
 import { TooltipKeybind } from "@kilocode/kilo-ui/tooltip"
 import { useLanguage } from "../src/context/language"
+import { titreSession } from "../src/kua/titre" // kua_change: titre par défaut traduit
 import { SessionTab } from "../src/components/chat/SessionTab"
 import { SessionTabMenu } from "../src/components/chat/SessionTabMenu"
 import { SortableTabContainer } from "../src/components/chat/TabDnd"
@@ -58,7 +59,8 @@ export const SortableTab: Component<{
         }
       >
         <SessionTab
-          title={props.tab().title || t("agentManager.session.untitled")}
+          // kua_change: titre par défaut traduit
+          title={titreSession(props.tab().title, t("command.session.new")) || t("agentManager.session.untitled")}
           active={props.active}
           pinned={props.pinned}
           pinnedLabel={t("agentManager.tab.pinned")}

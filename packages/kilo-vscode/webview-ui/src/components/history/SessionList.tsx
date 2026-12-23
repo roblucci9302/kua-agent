@@ -14,6 +14,7 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { useDialog } from "@kilocode/kilo-ui/context/dialog"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
+import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { formatRelativeDate } from "../../utils/date"
 import type { SessionInfo } from "../../types/messages"
 import { SessionRenameEditor } from "../shared/SessionRenameEditor"
@@ -86,7 +87,7 @@ const SessionList: Component<SessionListProps> = (props) => {
   }
 
   function name(s: SessionInfo) {
-    return s.title || language.t("session.untitled")
+    return titreSession(s.title, language.t("command.session.new")) || language.t("session.untitled") // kua_change
   }
 
   function label(action: string, s: SessionInfo) {

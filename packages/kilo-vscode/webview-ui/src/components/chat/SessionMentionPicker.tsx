@@ -6,6 +6,8 @@ import { List } from "@kilocode/kilo-ui/list"
 import { filterSessions } from "../../hooks/file-mention-utils"
 import type { SessionSearchItem } from "../../types/messages"
 import { formatRelativeDate } from "../../utils/date"
+import { useLanguage } from "../../context/language" // kua_change
+import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 
 interface Props {
   sessions: SessionSearchItem[]
@@ -19,6 +21,7 @@ interface Props {
  * client-side by the kilo-ui List component (same mechanism).
  */
 export function SessionMentionPicker(props: Props) {
+  const language = useLanguage() // kua_change
   let root: HTMLDivElement | undefined
 
   onMount(() => {
@@ -52,7 +55,8 @@ export function SessionMentionPicker(props: Props) {
         {(item) => (
           <span class="session-mention-item">
             <Icon name="history" class="file-mention-icon" />
-            <span class="session-mention-title">{item.title}</span>
+            {/* kua_change: titre par défaut traduit */}
+            <span class="session-mention-title">{titreSession(item.title, language.t("command.session.new"))}</span>
             {item.worktreeName && <span class="session-mention-worktree">{item.worktreeName}</span>}
             <span class="session-mention-time">{formatRelativeDate(new Date(item.updated).toISOString())}</span>
           </span>

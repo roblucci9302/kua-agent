@@ -364,7 +364,7 @@ export const dict = {
   "sidebar.topBar.marketplace": "Marketplace",
   "sidebar.topBar.profile": "Profil",
   "sidebar.topBar.settings": "Paramètres",
-  "sidebar.session.newSession": "Nouvelle Session",
+  "sidebar.session.newSession": "Nouvelle session", // kua_change: casse française
   "sidebar.session.newSession.tooltip":
     "Démarrer une nouvelle conversation tout en gardant la session actuelle intacte.",
   "sidebar.session.newWorktree": "Nouveau Worktree",

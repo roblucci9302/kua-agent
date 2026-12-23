@@ -2,6 +2,8 @@
  * Pure tab-ordering logic for the agent manager.
  */
 
+import { estTitreParDefaut } from "../src/kua/titre" // kua_change: titre par défaut
+
 export { applyPinnedTabs, reorderTabs, togglePinnedTab } from "../src/utils/tab-order"
 
 /** Restore durable ordering without moving tabs that only exist in this webview. */
@@ -85,9 +87,9 @@ export function firstOrderedTitle(
     const lookup = new Map(items.map((item) => [item.id, item]))
     for (const id of order) {
       const item = lookup.get(id)
-      if (item?.title) return item.title
+      if (item?.title && !estTitreParDefaut(item.title)) return item.title // kua_change
     }
   }
-  const first = items.find((item) => item.title)
+  const first = items.find((item) => item.title && !estTitreParDefaut(item.title)) // kua_change: jamais la date en nom
   return first?.title || fallback
 }

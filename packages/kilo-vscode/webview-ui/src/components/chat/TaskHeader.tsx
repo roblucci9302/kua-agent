@@ -14,6 +14,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useSession } from "../../context/session"
 import { calcTokenUsage, collapseCostBreakdown, sessionCost } from "../../context/session-utils"
 import { useLanguage } from "../../context/language"
+import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { useVSCode } from "../../context/vscode"
 import { TaskTimeline } from "./TaskTimeline"
 import { ContextProgress } from "./ContextProgress"
@@ -35,7 +36,11 @@ export const TaskHeader: Component<TaskHeaderProps> = (props) => {
   const language = useLanguage()
   const search = useTranscriptSearch()
 
-  const title = createMemo(() => session.currentSession()?.title ?? language.t("command.session.new"))
+  // kua_change: titre par défaut traduit
+  const title = createMemo(() => {
+    const fresh = language.t("command.session.new")
+    return titreSession(session.currentSession()?.title, fresh) ?? fresh
+  })
   const canRename = createMemo(() => !props.readonly && !!session.currentSession())
   const hasMessages = createMemo(() => session.messages().length > 0)
   const busy = createMemo(() => session.status() === "busy")

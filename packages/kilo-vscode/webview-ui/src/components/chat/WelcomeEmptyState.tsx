@@ -4,6 +4,7 @@ import { AnimatedKiloLogo, reduced } from "../brand/AnimatedKiloLogo"
 import { useDialog } from "@kilocode/kilo-ui/context/dialog"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
+import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { recentSessions } from "../../context/session-utils"
 import type { SessionInfo } from "../../types/messages"
 import { formatRelativeDate } from "../../utils/date"
@@ -78,7 +79,8 @@ export const WelcomeEmptyState: Component<WelcomeEmptyStateProps> = (props) => {
             {(item) => (
               <button class="recent-session-item" onClick={() => props.onSelectSession?.(item.id)}>
                 <span class="recent-session-title" dir="auto">
-                  {item.title || language.t("session.untitled")}
+                  {/* kua_change: titre par défaut traduit */}
+                  {titreSession(item.title, language.t("command.session.new")) || language.t("session.untitled")}
                 </span>
                 <span class="recent-session-date">{formatRelativeDate(item.updatedAt)}</span>
               </button>

@@ -20,6 +20,7 @@ import { SidebarSearchMenu, type SidebarSearchMenuRef } from "./SidebarSearchMen
 import type { SidebarSearchItem } from "./sidebar-search"
 import { label, type Activity } from "../src/utils/session-activity"
 import { LOCAL } from "./navigate"
+import { titreSession } from "../src/kua/titre" // kua_change: titre par défaut traduit
 import { NewWorktreeDialog } from "./NewWorktreeDialog"
 import { NewProjectDialog } from "./NewProjectDialog"
 import { CloneProjectDialog } from "./CloneProjectDialog"
@@ -159,7 +160,9 @@ export const ProjectList: Component<Props> = (props) => {
           projectId: project.id,
           kind: "session",
           group: "sessions",
-          title: session.title || props.t("agentManager.session.untitled"),
+          // kua_change: titre par défaut traduit
+          title:
+            titreSession(session.title, props.t("command.session.new")) || props.t("agentManager.session.untitled"),
           meta: [project.label, where],
           search: [project.label, where, wt?.branch, session.title, session.id].filter(Boolean).join(" "),
           updatedAt: session.updatedAt,

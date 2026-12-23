@@ -39,6 +39,7 @@ import { indexingButtonVisible } from "../../context/indexing-utils"
 import { mcpAuthIssues } from "./session-issues"
 import { SessionIssues } from "./SessionIssues"
 import { useLanguage } from "../../context/language"
+import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { texteKua } from "../../kua/textes" // kua_change: textes traduits
 import { useVSCode } from "../../context/vscode"
 import { useConfig } from "../../context/config"
@@ -236,7 +237,8 @@ function MentionItemContent(props: { item: MentionResult }) {
     return (
       <>
         <Icon name="history" class="file-mention-icon" />
-        <span class="file-mention-name">{item.session.title}</span>
+        {/* kua_change: titre par défaut traduit */}
+        <span class="file-mention-name">{titreSession(item.session.title, language.t("command.session.new"))}</span>
         <span class="file-mention-dir">
           {item.session.worktreeName ?? formatRelativeDate(new Date(item.session.updated).toISOString())}
         </span>

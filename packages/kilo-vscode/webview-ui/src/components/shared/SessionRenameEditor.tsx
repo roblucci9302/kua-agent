@@ -2,6 +2,7 @@ import { Component, createSignal } from "solid-js"
 import { InlineInput } from "@kilocode/kilo-ui/inline-input"
 import { showToast } from "@kilocode/kilo-ui/toast"
 import { useLanguage } from "../../context/language"
+import { titreSaisi, titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { parseSessionTitle, SESSION_TITLE_LIMIT } from "../../../../src/shared/session-title"
 
 interface SessionRenameEditorProps {
@@ -15,7 +16,8 @@ interface SessionRenameEditorProps {
 
 export const SessionRenameEditor: Component<SessionRenameEditorProps> = (props) => {
   const language = useLanguage()
-  const [value, setValue] = createSignal(props.title)
+  // kua_change: le titre par défaut se montre traduit, et ne s'enregistre pas sous sa traduction
+  const [value, setValue] = createSignal<string>(titreSession(props.title, language.t("command.session.new")))
 
   const save = () => {
     const result = parseSessionTitle(value())
@@ -23,7 +25,7 @@ export const SessionRenameEditor: Component<SessionRenameEditorProps> = (props) 
       showToast({ variant: "error", title: language.t("toast.session.rename.invalid.title") })
       return
     }
-    props.onSave(result.value)
+    props.onSave(titreSaisi(result.value, props.title, language.t("command.session.new"))) // kua_change
   }
 
   return (

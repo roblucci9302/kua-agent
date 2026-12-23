@@ -17,6 +17,7 @@ import { BrowserTabProvider } from "./browser-tab/BrowserTabProvider"
 import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
 import { t as phrase } from "./services/i18n" // kua_change: textes traduits
+import { titreSession } from "../webview-ui/src/kua/titre" // kua_change: titre par défaut traduit
 import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
 import { registerAutocompleteProvider } from "./services/autocomplete"
@@ -424,7 +425,9 @@ export async function activate(context: vscode.ExtensionContext) {
       const workspace = dir
         ? (vscode.workspace.getWorkspaceFolder(vscode.Uri.file(dir))?.name ?? basename(dir))
         : (vscode.workspace.name ?? "Workspace")
-      return { workspace, session: session?.title ?? session?.slug ?? sessionID }
+      // kua_change: titre par défaut traduit dans la notification
+      const title = titreSession(session?.title, phrase("kua.session.nouvelle"))
+      return { workspace, session: title ?? session?.slug ?? sessionID }
     },
     focused: () => vscode.window.state.focused,
     // Every surface already reports the session it displays, gated on its own

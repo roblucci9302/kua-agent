@@ -14,6 +14,7 @@ import {
 import type { LocalGitStats, RunStatus, WorktreeGitStats, PRStatus } from "../src/types/messages"
 import type { LanguageContextValue } from "../src/context/language"
 import { LOCAL } from "./navigate"
+import { titreSession } from "../src/kua/titre" // kua_change: titre par défaut traduit
 import { ConstrainDragYAxis } from "../src/components/chat/TabDnd"
 import type { tracker } from "./telemetry"
 import { SidebarToggleButton } from "./SidebarToggleButton"
@@ -351,7 +352,10 @@ export const TabBar: Component<TabBarProps> = (props) => (
         <Show when={props.overlay()}>
           {(tab) => (
             <div class="am-tab am-tab-overlay">
-              <span class="am-tab-label">{tab().title || props.t("agentManager.session.untitled")}</span>
+              {/* kua_change: titre par défaut traduit */}
+              <span class="am-tab-label">
+                {titreSession(tab().title, props.t("command.session.new")) || props.t("agentManager.session.untitled")}
+              </span>
             </div>
           )}
         </Show>
