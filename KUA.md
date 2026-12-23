@@ -50,17 +50,16 @@ Ajouté :
   avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
-- `.github/workflows/kua-essais.yml` : joue les essais des fichiers que Kua touche dans
-  l'extension (`bun test` de `tests/unit/kua/*.test.ts` et des essais de Kilo sur
-  `server-manager.ts` et `avatar.ts`) puis le typage du paquet (`bun run check-types`), et de
-  même dans le moteur (`bun test` de `test/kua/*.test.ts` et des essais de Kilo sur
-  `provider.ts`, `plugin/shared.ts` et `session/network.ts`, puis `bun run typecheck`). Joue
-  aussi tous les essais touchés par les noms du moteur (M1), dans ces deux paquets, dans le cœur
-  (`packages/core`) et dans le bac à sable (`packages/kilo-sandbox`), avec le typage de chacun.
-  Dans le moteur, un processus par fichier, comme `script/test-runner.ts` de Kilo. Vérifie
-  que les essais de Kua ont tous tourné (nombre attendu par motif, nombre de fichiers lus) par
-  `kua/compter-essais.sh`. En dernier, sous Node 22 : les essais et le typage de la passerelle
-  (`kua/passerelle/`) et ceux du faux modèle. Job `essais`, lancement à la main.
+- `.github/workflows/kua-essais.yml` : lancement à la main, deux travaux en parallèle.
+  `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
+  panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
+  `essais` : dans le moteur, `test/kua/*.test.ts` et les essais de Kilo des fichiers que Kua
+  touche, un processus par fichier comme `script/test-runner.ts` de Kilo ; les essais touchés par
+  les noms du moteur (M1) dans le cœur (`packages/core`) et le bac à sable
+  (`packages/kilo-sandbox`) ; le typage de chacun ; puis, sous Node 22, les essais et le typage de
+  la passerelle (`kua/passerelle/`) et ceux du faux modèle.
+  `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
+  nombre de fichiers lus).
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -131,6 +130,9 @@ Ajouté :
   `tests/fixtures/kua/premier-envoi.tsx` (vrai composeur dans les vrais contextes, sous
   happy-dom) : un message ou une commande envoyé avant la liste des modèles part seul, une fois,
   quand elle arrive ; liste sans modèle utilisable : rien ne part, le brouillon reste.
+- `kua/essais-src.sh <dossier>` : joue les essais que Kilo garde sous `src/`, hors de sa suite ; huit étaient déjà rouges
+  chez lui sur notre base commune, et doivent garder exactement leur nombre d'échecs. Liste à relever de nouveau
+  à chaque mise à jour de Kilo.
 - `kua/compter-essais.sh <journal> <fichiers>` : lit sur l'entrée des lignes `<motif>=<nombre>`
   et échoue si le journal de `bun test` n'a pas exactement ce nombre de lignes par motif ou n'a
   pas lu le nombre de fichiers attendu, additionné quand le journal réunit plusieurs lancements

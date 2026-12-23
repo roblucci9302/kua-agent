@@ -27,6 +27,21 @@ jobs:
         kua/avatar : aucun téléchargement >=3
         kua noms extension >=6
         kua identifiant agent >=6
+        kua textes >=19
+        kua textes titres de session >=5
+        kua textes après relecture >=4
+        kua textes manifeste livré >=8
+      # Deja rouges chez Kilo, sur notre base commune c0b44ac0b6 (run 51446052590), avec leur nombre
+      # d'echecs : ecrits pour vitest, ou prives d'un module ou d'un analyseur absent du depot.
+      ESSAIS_SRC_DEJA_ROUGES: |
+        src/agent-manager/__tests__/AgentManagerProvider.spec.ts=10
+        src/services/autocomplete/__tests__/AutocompleteServiceManager.spec.ts=8
+        src/services/autocomplete/__tests__/MockWorkspace.spec.ts=1
+        src/services/autocomplete/context/__tests__/VisibleCodeTracker.spec.ts=2
+        src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts=32
+        src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts=43
+        src/services/commit-message/__tests__/index.spec.ts=6
+        src/test/extension.test.ts=1
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -66,17 +81,10 @@ jobs:
         working-directory: ./packages/kilo-vscode
         run: bun run check-types:webview
 
-      # Sonde : essais ranges sous src/, hors de la suite de Kilo.
-      - name: Essais sous src (sonde)
+      # Essais que Kilo garde sous src/, hors de sa suite. Voir kua/essais-src.sh.
+      - name: Essais ranges sous src
         if: ${{ !cancelled() }}
-        working-directory: ./packages/kilo-vscode
-        shell: bash
-        run: |
-          CODE=0
-          while IFS= read -r FICHIER; do
-            if timeout 60 bun test "./${FICHIER#./}" > "${RUNNER_TEMP}/src.txt" 2>&1; then echo "SRC ok ${FICHIER}"; else echo "SRC rouge ${FICHIER}"; grep -E "\(fail\)|error:" "${RUNNER_TEMP}/src.txt" | head -3 || true; CODE=1; fi
-          done < <( find ./src -type f | grep -E '[._](test|spec)\.(ts|tsx)$' | sort )
-          exit "${CODE}"
+        run: bash kua/essais-src.sh packages/kilo-vscode <<< "${ESSAIS_SRC_DEJA_ROUGES}"
 
   essais:
     name: essais
