@@ -1,8 +1,8 @@
 // `GET /v1/modeles` : les modèles servis, ce qu'ils savent faire et à quelle vitesse ils consomment la limite.
-// Chaque champ est nommé ici : ni prix, ni note, ni raison d'une fermeture ne peuvent sortir de la table par recopie.
+// Chaque champ est nommé ici : ni prix, ni note, ni réserve sur un modèle ne peuvent sortir de la table par recopie.
 import { contexteAccepte } from "./demande.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
-import { aPrixComplet, coutReel } from "./prix.ts"
+import { aPrixComplet, coutReel, estOuvert } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { NomFormat, NomFournisseur, Plafonds, Usage } from "./types.ts"
 
@@ -37,7 +37,7 @@ export function annoncerModeles(
   plafonds: Plafonds,
 ): ModeleAnnonce[] {
   const servis = table.filter(
-    (modele) => ouverts.includes(modele.fournisseur) && modele.ferme === undefined && aPrixComplet(modele),
+    (modele) => ouverts.includes(modele.fournisseur) && estOuvert(modele) && aPrixComplet(modele),
   )
   const reference = Math.min(...servis.map(coutType))
   return servis.map((modele) => {

@@ -8,7 +8,7 @@ import { FOURNISSEURS, OUVERTS, decouper, estListeModeles, trouverAppel } from "
 import { annoncerModeles } from "./liste.ts"
 import type { Compte, Magasin } from "./magasin.ts"
 import { lireAuPlus } from "./octets.ts"
-import { TABLE, coutReel, coutSortieSeule, plafondParDemande } from "./prix.ts"
+import { TABLE, coutReel, coutSortieSeule, estOuvert, plafondParDemande } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import { relayer } from "./relais.ts"
 import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
@@ -206,7 +206,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const prete = await preparer(requete, fournisseur, appel, outils.table)
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
-  if (prete.modele.ferme !== undefined) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
+  if (!estOuvert(prete.modele)) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
 
   verifierTaille(outils, prete)
   const coupure = lierCoupure(requete.signal)

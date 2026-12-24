@@ -34,8 +34,8 @@ export type Modele = {
   reflexion?: { niveaux: string[]; interrupteur: boolean }
   /** Le plus de jetons qu'une image puisse coûter : c'est ce qui est réservé pour chacune. */
   jetonsParImage: number
-  /** Présent : ce modèle n'est pas servi, et voici pourquoi. Même effet que chez un fournisseur. */
-  ferme?: string
+  /** Comment on sait que la sortie demandée borne toute la sortie facturée, réflexion comprise. Absent : pas servi. */
+  sortieBornee?: string
   paliers: Palier[]
 }
 
@@ -51,6 +51,9 @@ const PRIX = ["entree", "cacheLecture", "cacheEcriture", "cacheEcritureLongue", 
 /** Un prix oublié rendrait la dépense incalculable, donc le plafond sans effet : ce modèle n'est ni servi ni annoncé. */
 export const aPrixComplet = ({ paliers }: Modele): boolean =>
   paliers.at(-1)?.jusqua === null && paliers.every((palier) => PRIX.every((prix) => palier[prix] > 0))
+
+/** Fermé tant que rien ne dit le contraire : un oubli dans la table ne peut pas ouvrir un modèle. */
+export const estOuvert = ({ sortieBornee }: Modele): boolean => Boolean(sortieBornee)
 
 export function trouverModele(
   modeles: readonly Modele[],

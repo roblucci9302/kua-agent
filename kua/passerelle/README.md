@@ -41,7 +41,7 @@ Adresse de base à donner au SDK : `http://127.0.0.1:<port>/v1/<fournisseur>`, a
 **DeepSeek et Google sont fermés** (`ferme`, dans `fournisseurs.ts`, avec la raison) : leur documentation ne dit pas que la
 sortie demandée borne la réflexion facturée. Google l'écrit pour une autre de ses API seulement. Ils répondent 424 et
 manquent à la liste. Aucune variable ne les ouvre : c'est un changement de code relu, après un essai réel.
-Un modèle seul se ferme de la même façon, par `ferme` dans `modeles.json`.
+Chez un fournisseur ouvert, un modèle n'est servi que si `sortieBornee` dit, dans `modeles.json`, comment on le sait pour lui.
 
 ## La liste des modèles
 
@@ -65,8 +65,8 @@ Chez un fournisseur déjà branché, une entrée dans `modeles.json` suffit. Ava
 2. **`sortieMax`** : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher.
 3. **`jetonsParImage`** : le plus qu'une image puisse coûter chez lui, au détail que nous envoyons.
 4. **Balises** : vérifier que `JETONS_PAR_ELEMENT` et `JETONS_FIXES` suffisent à la façon dont il réécrit messages et outils.
-5. **`ferme`**, avec la raison, tant qu'un essai réel n'a pas montré que la sortie demandée borne sa réflexion. Un
-   fournisseur ouvert n'a été vérifié que pour les modèles déjà servis.
+5. **`sortieBornee`** : comment on sait que la sortie demandée borne aussi sa réflexion (essai réel, daté). Sans ce champ, il
+   répond 424 et manque à la liste : un oubli ne l'ouvre pas.
 
 ## Refus
 

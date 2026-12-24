@@ -27,6 +27,7 @@
       "poidsOuverts": false,
       "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
       "jetonsParImage": 16386,
+      "sortieBornee": "Documentation du fournisseur : `max_tokens` compte la réflexion. Essai réel à faire (M14).",
       "note": "Recoupé avec la page du fournisseur.",
       "paliers": [
         { "jusqua": null, "entree": 2, "cacheLecture": 0.1, "cacheEcriture": 2.5, "cacheEcritureLongue": 4, "sortie": 10 }
@@ -46,6 +47,7 @@
       "poidsOuverts": false,
       "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": true },
       "jetonsParImage": 16386,
+      "sortieBornee": "Documentation du fournisseur : `max_tokens` compte la réflexion. Essai réel à faire (M14).",
       "note": "Recoupé avec la page du fournisseur.",
       "paliers": [
         { "jusqua": 100000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.2, "sortie": 0.5 },
@@ -67,6 +69,7 @@
       "poidsOuverts": false,
       "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
       "jetonsParImage": 16386,
+      "sortieBornee": "Documentation du fournisseur : `max_output_tokens` compte la réflexion. Essai réel à faire (M14).",
       "note": "Recoupé avec la page du fournisseur. Cache long (12 h) jamais demandé par la passerelle.",
       "paliers": [
         { "jusqua": 272000, "entree": 2, "cacheLecture": 0.1, "cacheEcriture": 2.5, "cacheEcritureLongue": 5, "sortie": 10 },
@@ -88,6 +91,7 @@
       "poidsOuverts": false,
       "reflexion": { "niveaux": ["none", "low", "medium", "high", "xhigh", "max"], "interrupteur": false },
       "jetonsParImage": 16386,
+      "sortieBornee": "Documentation du fournisseur : `max_output_tokens` compte la réflexion. Essai réel à faire (M14).",
       "note": "Recoupé avec la page du fournisseur. Cache long (12 h) jamais demandé par la passerelle.",
       "paliers": [
         { "jusqua": 272000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.25, "sortie": 0.5 },
@@ -187,6 +191,7 @@
       "champReflexion": "reasoning_content",
       "reflexion": { "niveaux": ["none", "low", "high", "xhigh"], "interrupteur": false },
       "jetonsParImage": 16386,
+      "sortieBornee": "Documentation du fournisseur : `max_completion_tokens` compte la réflexion. Essai réel à faire (M14).",
       "note": "Entrée et sortie de la page du fournisseur (région internationale), plus hautes que le catalogue. Cache non recoupé : la page renvoie à la console ; lecture à 20 % et écriture à 125 % de l'entrée, ses règles générales.",
       "paliers": [
         { "jusqua": null, "entree": 1.5, "cacheLecture": 0.3, "cacheEcriture": 1.875, "cacheEcritureLongue": 3, "sortie": 4.5 }
@@ -207,6 +212,7 @@
       "champReflexion": "reasoning_content",
       "reflexion": { "niveaux": ["low", "medium", "xhigh"], "interrupteur": true },
       "jetonsParImage": 16386,
+      "sortieBornee": "Documentation du fournisseur : `max_completion_tokens` compte la réflexion. Essai réel à faire (M14).",
       "note": "Entrée et sortie de la page du fournisseur (région internationale). Cache non recoupé : lecture à 20 % ; écriture dans la proportion du catalogue (1,57 fois l'entrée).",
       "paliers": [
         { "jusqua": null, "entree": 0.15, "cacheLecture": 0.03, "cacheEcriture": 0.24, "cacheEcritureLongue": 0.3, "sortie": 0.47 }
