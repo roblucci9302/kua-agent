@@ -480,7 +480,11 @@ Modifié :
   carte elle-même toutes les 10 s, envoient `kuaRelireModeles` (`webview-ui/src/types/messages/webview-messages.ts`), que
   `src/kilo-provider/early-message.ts` route vers `relireModeles` de `src/kua/connexion.ts` par un rappel donné par
   `src/KiloProvider.ts`. Notre module : `webview-ui/src/kua/sans-modeles.tsx`.
-  `webview-ui/src/components/chat/PromptInput.tsx` la pose (il rend un tableau : la carte, puis le composeur).
+  `webview-ui/src/components/chat/PromptInput.tsx` la pose (il rend un tableau : la carte, puis le composeur) et garde la
+  demande : message, commande ou tâche lancée depuis l'éditeur restent dans le composeur, sans toast, et partent seuls,
+  une fois, quand un modèle valable est là et que les réglages ont été relus. Changée entre-temps, plusieurs réunies, ou
+  une autre conversation affichée : elle reste en brouillon. Un objectif garde son texte et part à la main. Les envois
+  retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`

@@ -30,7 +30,7 @@ import {
   pasteToPrompt,
 } from "../../utils/focus"
 import { useSession } from "../../context/session"
-import { revertPromptState } from "../../context/session-utils"
+import { revertPromptState, type RevertPromptState } from "../../context/session-utils" // kua_change: le type (M4b-2)
 import { useLocalTabs } from "../../context/local-tabs"
 import { showTabStrip } from "../../utils/local-tabs"
 import { useServer } from "../../context/server"
@@ -56,7 +56,7 @@ import { PromptSelectors } from "./PromptSelectors"
 import { PromptOverflow, type OverflowItem } from "./PromptOverflow"
 import { fold, reserve } from "./prompt-fold"
 import { montre } from "../../kua/composeur" // kua_change: boutons masqués par Kua
-import { CarteSansModelesKua, utiliserSansModeles } from "../../kua/sans-modeles" // kua_change: serveur absent (M4b-2)
+import { CarteSansModelesKua, utiliserDemandeGardee, utiliserSansModeles } from "../../kua/sans-modeles" // kua_change: M4b-2
 import { useFileMention } from "../../hooks/useFileMention"
 import { usePasteCollapse } from "../../hooks/usePasteCollapse"
 import type { MentionResult, WorktreeReference } from "../../hooks/file-mention-utils"
@@ -1254,6 +1254,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
     if (message.type === "triggerTask") {
       if (isDisabled()) return
+      if (garderTache(message.text)) return // kua_change: aucun modèle (M4b-2)
       const sel = session.selected(sid())
       session.sendMessage(
         message.text,
@@ -1748,11 +1749,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   // settings carry the default model and the user's choice) depart on their own once both are there, in order;
   // one refused then (no usable model, server gone) puts its draft back into an empty composer (N1)
   const pret = () => provider.loaded() && !sansReglages()
-  const held: { send: () => boolean; key: string; draft: string }[] = []
+  const held: { send: () => boolean; key: string; draft: string; contenu: Contenu }[] = []
   createEffect(() => {
     if (!pret() || held.length === 0) return
     const sends = held.splice(0)
     untrack(() => {
+      if (sansModeles()) return rendre(sends) // no model at all: everything goes back to the composer (M4b-2)
       for (const { send, key, draft } of sends) {
         if (send() || draftKey() !== key || text().trim()) continue
         setText(draft)
@@ -1763,8 +1765,80 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   })
   // kua_change end
 
-  // kua_change start: notre serveur était absent à l'ouverture, il n'y a aucun modèle (M4b-2, kua/sans-modeles.tsx)
+  // kua_change start: notre serveur était absent à l'ouverture, il n'y a aucun modèle (M4b-2, kua/sans-modeles.tsx). Une
+  // demande reste dans le composeur, sans le message « choisir un modèle », et part seule quand des modèles arrivent.
   const sansModeles = utiliserSansModeles()
+  const gardee = utiliserDemandeGardee({
+    panne: sansModeles,
+    cle: draftKey,
+    empreinte: () => JSON.stringify([fingerprint(draftKey()), contexts()]),
+    modeleValide: () => provider.isModelValid(session.selected(sid())),
+    envoyer: () => void handleSend(),
+  })
+  /** Ce que porte un brouillon, collages dépliés. */
+  type Contenu = Pick<RevertPromptState, "text" | "paths" | "sessions" | "review" | "browser"> & {
+    images: ImageAttachment[]
+    contexts: CodeContext[]
+  }
+  const contenu = (key: string): Contenu =>
+    key === draftKey()
+      ? {
+          text: paste.plainText(text()).trim(),
+          images: imageAttach.images(),
+          review: reviewComments(),
+          browser: browsers(),
+          contexts: contexts(),
+          paths: [...mention.mentionedPaths()],
+          sessions: [...mention.mentionedSessions().values()],
+        }
+      : {
+          text: paste.plainTextFor(drafts.get(key) ?? "", pasteDrafts.get(key) ?? []).trim(),
+          images: imageDrafts.get(key) ?? [],
+          review: reviewDrafts.get(key) ?? [],
+          browser: references.get(key) ?? [],
+          contexts: contextDrafts.get(key) ?? [],
+          paths: mentionDrafts.get(key)?.paths ?? [],
+          sessions: mentionDrafts.get(key)?.sessions ?? [],
+        }
+  /** Rend au composeur, ou au brouillon de leur conversation, les demandes retenues avant la liste ; rien n'est perdu. */
+  const rendre = (sends: { key: string; contenu: Contenu }[]) => {
+    for (const key of new Set(sends.map((send) => send.key))) {
+      const retenues = sends.filter((send) => send.key === key).map((send) => send.contenu)
+      const present = contenu(key)
+      const pieces = [present.images, present.review, present.browser, present.contexts]
+      const libre = !present.text && pieces.every((piece) => piece.length === 0)
+      const tous = [...retenues, present]
+      const textes = tous.map((un) => un.text).filter(Boolean)
+      const contextes = tous.reduce<CodeContext[]>((lus, un) => mergeCodeContexts(lus, un.contexts), [])
+      pasteDrafts.delete(key)
+      restoreBox(
+        {
+          type: "setChatBoxMessage",
+          text: textes.join("\n\n"),
+          images: tous.flatMap((un) => un.images),
+          review: tous.reduce<ReviewCommentEntry[]>((lus, un) => mergeReviewComments(lus, un.review), []),
+          browser: tous.flatMap((un) => un.browser).reduce<BrowserReference[]>(mergeBrowserReferences, []),
+          paths: tous.flatMap((un) => un.paths),
+          sessions: tous.flatMap((un) => un.sessions),
+        },
+        key,
+      )
+      if (key !== draftKey()) {
+        contextDrafts.set(key, contextes)
+        continue
+      }
+      replaceContexts(contextes)
+      if (libre && retenues.length === 1) gardee.garder(true)
+    }
+  }
+  /** Une tâche lancée depuis l'éditeur : écrite dans le composeur, où elle attend comme une demande. */
+  const garderTache = (tache: string): boolean => {
+    if (!sansModeles()) return false
+    const libre = !hasInput()
+    appendBox({ type: "appendChatBoxMessage", text: tache })
+    if (libre) gardee.garder(true)
+    return true
+  }
   // kua_change end
 
   const handleSend = async () => {
@@ -1849,6 +1923,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     }
     const data = review ? { version: 1 as const, comments: pending } : undefined
     if ((!message && imgs.length === 0) || !sendReady() || speech.active()) return
+    if (gardee.garder(!objective)) return // kua_change: aucun modèle, elle reste là ; un objectif part à la main (M4b-2)
 
     const mentionFiles = mention.parseFileAttachments(draft)
     const imgFiles = imgs.map((img) => ({ mime: img.mime, url: img.dataUrl, filename: img.filename }))
@@ -1941,7 +2016,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       )
     }
     if (!pret()) {
-      held.push({ send: () => send(session.selected(id)), key, draft }) // the model is read again once known
+      // the model is read again once known
+      held.push({ send: () => send(session.selected(id)), key, draft, contenu: contenu(key) })
       clearDraft(key, draft, id)
       return
     }
@@ -2078,7 +2154,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   // kua_change: un tableau, pour poser la carte du serveur absent au-dessus du composeur sans décaler le reste (M4b-2)
   return [
-    <CarteSansModelesKua panne={sansModeles()} gardee={false} />,
+    <CarteSansModelesKua panne={sansModeles()} gardee={gardee.intacte()} />,
     <div
       ref={containerRef}
       class="prompt-input-container"

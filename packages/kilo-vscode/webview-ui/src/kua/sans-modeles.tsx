@@ -1,9 +1,10 @@
 // kua_change: fichier propre à Kua (M4b-2, « vitesse et panne »).
-// Notre serveur était absent à l'ouverture : le moteur n'a aucun modèle. Deux pièces, réunies par PromptInput.tsx :
+// Notre serveur était absent à l'ouverture : le moteur n'a aucun modèle. Trois pièces, réunies par PromptInput.tsx :
 // - `utiliserSansModeles` : la panne, du premier état reçu sans modèle jusqu'aux réglages relus après la réparation ;
+// - `utiliserDemandeGardee` : la demande faite pendant la panne reste dans le composeur et part seule, une fois ;
 // - `CarteSansModelesKua` : la carte, au-dessus du composeur, même forme que celle de la panne A (carte-connexion.tsx).
 // Tant que la carte est là, la liste est redemandée toutes les 10 s, comme par Réessayer (src/kua/connexion.ts).
-import { Show, createMemo, onCleanup, type Accessor } from "solid-js"
+import { Show, createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
 import { parseModelString } from "../../../src/shared/provider-model"
 import { useConfig } from "../context/config"
 import { useLanguage } from "../context/language"
@@ -29,6 +30,54 @@ export function utiliserSansModeles(): Accessor<boolean> {
   const commence = () => server.isConnected() && provider.loaded() && !provider.loadFailed() && !loading() && vide()
   const finit = () => !vide() && provider.isModelValid(parseModelString(config().model))
   return createMemo<boolean>((avant) => commence() || (avant && !finit()), false)
+}
+
+/** `seule` : elle partira sans l'utilisateur. */
+type Demande = { empreinte: string; seule: boolean }
+
+/** Les demandes gardées pendant la panne, une par brouillon (`cle`) ; leur contenu reste dans le composeur. */
+export function utiliserDemandeGardee(composeur: {
+  panne: Accessor<boolean>
+  cle: Accessor<string>
+  /** Tout ce que porte le composeur : changé, la demande ne part plus seule. */
+  empreinte: () => string
+  modeleValide: () => boolean
+  envoyer: () => void
+}) {
+  const [demandes, setDemandes] = createSignal<Record<string, Demande>>({})
+  const intacte = createMemo(() => {
+    const demande = demandes()[composeur.cle()]
+    return demande === undefined || demande.empreinte !== composeur.empreinte() ? undefined : demande
+  })
+  const reparee = () => Object.keys(demandes()).length > 0 && !composeur.panne() && composeur.modeleValide()
+  const vie = { finie: false }
+  onCleanup(() => {
+    vie.finie = true
+  })
+  // Après le message en cours : les réglages y changent un par un, et le choix de l'utilisateur vient après le défaut.
+  createEffect(() => {
+    if (reparee()) queueMicrotask(partir)
+  })
+
+  /** Une seule fois : celle du brouillon affiché, si elle est intacte ; les autres restent des brouillons. */
+  function partir() {
+    untrack(() => {
+      if (vie.finie || !reparee()) return
+      const demande = intacte()
+      setDemandes({})
+      if (demande?.seule) composeur.envoyer()
+    })
+  }
+
+  return {
+    /** Pendant la panne, garde ce que porte le composeur au lieu de l'envoyer ; faux hors de la panne. */
+    garder: (seule: boolean): boolean => {
+      if (!composeur.panne()) return false
+      setDemandes((avant) => ({ ...avant, [composeur.cle()]: { empreinte: composeur.empreinte(), seule } }))
+      return true
+    },
+    intacte: () => intacte() !== undefined,
+  }
 }
 
 export function CarteSansModelesKua(props: { panne: boolean; gardee: boolean }) {
