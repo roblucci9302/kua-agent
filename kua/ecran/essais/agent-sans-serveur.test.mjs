@@ -26,14 +26,19 @@ test("la passerelle est coupée avant le lancement de Kua ; revenue, elle répon
   racines.push(espace.racine);
   arrets.push(() => banc.arreterServeurs(etat));
   const env = await banc.preparerMoteur(espace, etat, banc.MODES_AGENT[MODE].moteur);
-  const lire = () => fetch(`${env.KUA_PASSERELLE_URL}/v1/modeles`, { headers: { authorization: `Bearer ${espace.jeton}` } });
+  const lire = (jeton) => fetch(`${env.KUA_PASSERELLE_URL}/v1/modeles`, { headers: { authorization: `Bearer ${jeton}` } });
 
-  await assert.rejects(lire());
-  // Kua garde son accès : l'adresse, et le jeton dans son fichier, qu'il ne lira qu'une fois.
-  assert.equal(readFileSync(env.KUA_JETON_FICHIER, "utf8").trim(), espace.jeton);
+  await assert.rejects(lire("aucun"));
+  // Kua n'a que l'adresse : serveur revenu, il se connecte, puis le retrouve coupé ou revenu au même jeton.
+  assert.deepEqual(Object.keys(env).filter((nom) => /^KUA_/.test(nom)), ["KUA_PASSERELLE_URL"]);
   await etat.relais.ouvrir();
-  assert.equal((await lire()).status, 200);
-  assert.equal(banc.lireJournalPasserelle(espace).filter((e) => e.evenement === "fin").length, 1, "le journal repart de zéro");
+  const jeton = await banc.obtenirJeton(espace, "essai@exemple.test");
+  await etat.relais.fermer();
+  await assert.rejects(lire(jeton));
+  await etat.relais.ouvrir();
+  assert.equal((await lire(jeton)).status, 200);
+  // Les gestes de connexion portent une `action` : la seule autre fin est cette lecture.
+  assert.equal(banc.lireJournalPasserelle(espace).filter((e) => e.evenement === "fin" && !e.action).length, 1, "le journal repart de zéro");
 });
 
 test("le parcours joue deux passages, chacun sur une application neuve, et finit avant le délai de garde", () => {

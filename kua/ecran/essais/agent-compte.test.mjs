@@ -1,4 +1,4 @@
-// La connexion par un lien (M6a) vue du banc : le relais, le choix entre les deux versions de l'agent, l'enchaînement de la
+// La connexion par un lien (M6a) vue du banc : le relais, ce que montre le panneau, l'enchaînement de la
 // connexion contre la vraie passerelle, la recherche des fuites. Kua n'est jamais lancé : un Kua réduit au contrat de
 // l'écran (en tête de la partie « Connexion par un lien » du banc) répond à sa place.
 // Usage : node --test kua/ecran/essais/agent-compte.test.mjs
@@ -117,7 +117,7 @@ async function ouvrirKua(defauts) {
   };
   return { espace, etat, env, kua, remises, contexte: { espace, etat, remettre, delaiEtapeMs: 1_500, reposMs: 50 } };
 }
-const secretsDe = ({ espace, kua }) => [kua.jeton, espace.secretAdmin, espace.jeton, ...espace.codes, ...kua.tentatives.values()].filter(Boolean);
+const secretsDe = ({ espace, kua }) => [kua.jeton, espace.secretAdmin, ...espace.codes, ...kua.tentatives.values()].filter(Boolean);
 
 // --- Relais ---------------------------------------------------------------------------------------------------------
 
@@ -167,13 +167,13 @@ test("Kua ne reçoit que l'adresse du relais ; le secret d'administration change
   assert.notEqual(un.espace.portRelais, un.espace.portPasserelle);
 });
 
-// --- Deux versions de l'agent ---------------------------------------------------------------------------------------
+// --- Ce que montre le panneau ---------------------------------------------------------------------------------------
 
-test("version de l'agent : l'écran de connexion, le chat prêt d'aujourd'hui, ou rien encore", () => {
+test("panneau : l'écran de connexion, le chat prêt, ou rien encore", () => {
   const composeur = (attributs = {}) => h("textarea", { class: "prompt-input", ...attributs });
   const ecran = (attributs = {}) => h("main", { "data-kua": "connexion", "data-etape": "adresse", ...attributs });
   const version = (corps) => banc.choisirVersion(evaluer(banc.EXPR_CONNEXION, document(corps)));
-  assert.equal(version(h("body", {}, composeur())), "pret", "l'agent d'aujourd'hui");
+  assert.equal(version(h("body", {}, composeur())), "pret", "connecté");
   assert.equal(version(h("body", {}, h("div", { inert: "" }, composeur()), ecran())), "connexion");
   assert.equal(version(h("body", {}, ecran())), "connexion", "avant le chat");
   for (const [nom, corps] of Object.entries({
@@ -183,6 +183,15 @@ test("version de l'agent : l'écran de connexion, le chat prêt d'aujourd'hui, o
     "Kua ne sait pas encore s'il est connecté": h("body", {}, h("div", { inert: "" }, composeur())),
     "écran caché": h("body", {}, h("div", { inert: "" }, composeur()), ecran({ cache: true })),
   })) assert.equal(version(corps), null, nom);
+});
+
+test("chat utilisable sans connexion : un écart au lancement, normal une fois connecté", async () => {
+  const juger = (espace) => jouer(() => banc.jugerPanneau({ version: "pret", introuvable: false }, espace).resultat);
+  const avant = await juger({});
+  assert.ok(!avant.ok);
+  assert.match(avant.texte, /ÉCART .*écran de connexion attendu/);
+  const apres = await juger({ connecte: true });
+  assert.ok(apres.ok, apres.texte);
 });
 
 // --- Se connecter ---------------------------------------------------------------------------------------------------

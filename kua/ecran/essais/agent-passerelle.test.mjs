@@ -3,7 +3,7 @@
 // Usage : node --test kua/ecran/essais/agent-passerelle.test.mjs
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, mock, test } from "node:test";
@@ -18,6 +18,7 @@ after(async () => {
 });
 const empreinte = (texte) => createHash("sha256").update(texte).digest("hex");
 const profil = { permission: { edit: "allow", bash: "ask" } };
+const ADRESSE = "essai@exemple.test";
 
 async function preparer() {
   const espace = banc.preparerEspace(null, null);
@@ -33,16 +34,18 @@ const demander = (env, jeton) => fetch(`${env.KUA_PASSERELLE_URL}/v1/qwen/chat/c
 });
 
 test("les modes de l'agent partent sur la passerelle locale, sans autre fournisseur, avec un jeton neuf à chaque lancement", async () => {
-  const interdites = { KUA_JETON: "a", KUA_CLE_QWEN: "b", KUA_PASSERELLE_JETONS: "c" };
+  const interdites = { KUA_JETON: "a", KUA_JETON_FICHIER: "d", KUA_CLE_QWEN: "b", KUA_PASSERELLE_JETONS: "c" };
   Object.assign(process.env, interdites);
   const { espace, etat, env } = await preparer().finally(() => Object.keys(interdites).forEach((nom) => delete process.env[nom]));
 
-  // Kua reçoit l'adresse et le chemin du fichier, jamais le jeton.
+  // Kua reçoit l'adresse seule, aucun jeton : il se connecte par l'écran.
   assert.match(env.KUA_PASSERELLE_URL, /^http:\/\/127\.0\.0\.1:\d+$/);
-  assert.deepEqual(Object.keys(env).filter((nom) => /^KUA_/.test(nom)).sort(), ["KUA_JETON_FICHIER", "KUA_PASSERELLE_URL"]);
-  const jeton = readFileSync(env.KUA_JETON_FICHIER, "utf8").trim();
-  assert.equal(statSync(env.KUA_JETON_FICHIER).mode & 0o777, 0o600);
-  assert.ok(jeton.length >= 32);
+  assert.deepEqual(Object.keys(env).filter((nom) => /^KUA_/.test(nom)).sort(), ["KUA_PASSERELLE_URL"]);
+  // Le banc obtient le sien par le même protocole, sans l'écrire.
+  const ecrit = mock.method(console, "log", () => {});
+  const jeton = await banc.obtenirJeton(espace, ADRESSE).finally(() => ecrit.mock.restore());
+  assert.match(jeton, banc.MOTIF_JETON);
+  assert.ok(!ecrit.mock.calls.some((c) => c.arguments.join(" ").includes(jeton)));
   assert.ok(!JSON.stringify(env).includes(jeton));
   const configuration = readFileSync(join(env.XDG_CONFIG_HOME, "kua", "kilo.jsonc"), "utf8");
   assert.deepEqual(JSON.parse(configuration.replace(/^\/\/.*\n/, "")), profil);
@@ -64,8 +67,23 @@ test("les modes de l'agent partent sur la passerelle locale, sans autre fourniss
   assert.equal((await demander(env, jeton)).status, 200);
   assert.equal(banc.lireJournalFaux(espace).length, 2);
 
+  // Rien dans le dossier jetable ne porte le jeton.
+  const { lus, illisibles, trouves } = banc.chercherSecrets(espace.racine, [jeton]);
+  assert.ok(lus > 0);
+  assert.deepEqual({ illisibles, trouves }, { illisibles: [], trouves: [] });
+
   const second = await preparer();
-  assert.ok(readFileSync(second.env.KUA_JETON_FICHIER, "utf8").trim() !== jeton, "le même jeton pour deux lancements");
+  assert.ok(await banc.obtenirJeton(second.espace, ADRESSE) !== jeton, "le même jeton pour deux lancements");
+});
+
+test("secrets connus du banc : le secret d'administration et les codes des liens, connecté ou non", async () => {
+  const { espace } = await preparer();
+  assert.deepEqual(banc.secretsConnus(espace), [espace.secretAdmin]);
+  await banc.obtenirJeton(espace, ADRESSE);
+  assert.equal(espace.codes.length, 1);
+  assert.deepEqual(banc.secretsConnus(espace), [espace.secretAdmin, ...espace.codes]);
+  espace.connecte = true;
+  assert.deepEqual(banc.secretsConnus(espace), [espace.secretAdmin, ...espace.codes]);
 });
 
 // --- Le jugement ----------------------------------------------------------------------------------------------------
