@@ -1,6 +1,6 @@
 /* Kua : jetons du design system (copie produite par design/tokens/generer.mjs), polices Geist,
-   application des jetons aux jetons de kilo-ui, puis le fil de conversation, le composeur, la carte d'accord et la
-   carte d'erreur.
+   application des jetons aux jetons de kilo-ui, puis le fil de conversation, le composeur, la carte d'accord, la
+   carte d'erreur et l'écran de connexion.
    Importé en dernier par ../index.css. */
 @import "./kua-tokens.css";
 @import "./kua-polices.css";
@@ -9,3 +9,4 @@
 @import "./kua-composeur.css";
 @import "./kua-accord.css";
 @import "./kua-carte-erreur.css";
+@import "./kua-connexion.css";

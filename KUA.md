@@ -511,6 +511,15 @@ Modifié :
   retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
 
+- L'écran de connexion (M6a, voie stricte) : `webview-ui/src/kua/connexion.tsx` enveloppe `<AppContent />` dans
+  `webview-ui/src/App.tsx` (un `kua_change`, plus l'import) ; les vues dessous restent montées, inertes. Étapes :
+  `webview-ui/src/kua/connexion-etapes.tsx` ; forme : `packages/kilo-ui/src/styles/kua/kua-connexion.css`. Ses repères
+  `data-kua` sont le contrat du banc (`kua/ecran/mesurer-coque.mjs`). Messages `kuaConnexion` et `kuaConnexionEtat`
+  (`webview-ui/src/types/messages/`), routés par `src/kilo-provider/early-message.ts` vers `brancherConnexion`
+  (`compte-panneau.ts`), que `src/KiloProvider.ts` branche et débranche avec le panneau. Ni les Réglages, ni les
+  sous-agents, ni le Gestionnaire d'agents n'ont l'écran ; ce dernier garde la carte « sans modèles », qui dit où se
+  connecter, et que `sans-modeles.tsx` cache dans le panneau. Essais : `tests/unit/kua/ecran-connexion.test.ts`.
+
 - Les restes de Kilo (M4b-3) : rien à l'écran qui ne marche plus. Essais : `tests/unit/kua/restes.test.ts`
   (`kua restes de kilo`) et sa fixture `tests/fixtures/kua/restes.tsx`.
   - Fournisseurs : `webview-ui/src/kua/reglages.ts` (`ongletReglages`, `ongletRetire`) : l'onglet « Fournisseurs »

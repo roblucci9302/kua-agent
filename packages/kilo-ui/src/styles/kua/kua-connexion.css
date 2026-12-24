@@ -1,0 +1,232 @@
+/*
+ * Kua : l'écran de connexion (M6a ; maquettes Page-Connexion, Page-Connexion-Lien et Page-Connexion-Expire), posé par-dessus
+ * les vues du panneau (kilo-vscode/webview-ui/src/kua/connexion.tsx et connexion-etapes.tsx).
+ * Valeurs sans jeton, prises aux maquettes : carte de 400 px, 36 px en haut et en bas, titre en 26/32 px serré à -0.03em,
+ * 18 px sous le logo, 28 px au-dessus des boutons.
+ */
+
+/* Les vues : l'enveloppe ne compte pas dans la mise en page de Kilo. */
+body [data-kua="connexion-vues"] {
+  display: contents;
+}
+
+/* Au-dessus de tout ce que Kilo empile (1000 au plus). */
+body [data-kua="connexion-fond"],
+body [data-kua="connexion"] {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: var(--kua-fond);
+}
+
+/* Trop bas pour la carte : l'écran défile, sans couper son haut (la marge automatique de la carte la centre). */
+body [data-kua="connexion"] {
+  box-sizing: border-box;
+  display: flex;
+  overflow-y: auto;
+  padding: var(--kua-esp-8);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-base);
+}
+
+body [data-slot="kua-connexion-carte"] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  padding: 36px var(--kua-esp-12);
+  border-radius: var(--kua-rayon-menu);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-carte);
+  text-align: center;
+}
+
+/* Panneau étroit : la place va au texte. */
+@media (max-width: 380px) {
+  body [data-kua="connexion"] {
+    padding: var(--kua-esp-5);
+  }
+
+  body [data-slot="kua-connexion-carte"] {
+    padding: var(--kua-esp-10) var(--kua-esp-9);
+  }
+}
+
+body [data-slot="kua-connexion-logo"] {
+  align-self: center;
+  width: 40px;
+  height: 40px;
+}
+
+body [data-kua="connexion-titre"] {
+  margin: 18px 0 0;
+  color: var(--kua-encre);
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 32px;
+  outline: none;
+}
+
+body [data-slot="kua-connexion-phrase"] {
+  margin: var(--kua-esp-7) 0 0;
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-md);
+  line-height: var(--kua-interligne-md);
+}
+
+body [data-slot="kua-connexion-suite"] {
+  margin: var(--kua-esp-9) 0 0;
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-corps);
+  line-height: var(--kua-interligne-corps);
+}
+
+body [data-slot="kua-connexion-suite"] strong,
+body [data-kua="connexion-destinataire"] {
+  color: var(--kua-encre);
+  font-weight: 500;
+}
+
+/* Une adresse longue se replie au lieu de dépasser la carte. */
+body [data-kua="connexion-destinataire"] {
+  overflow-wrap: anywhere;
+}
+
+body [data-slot="kua-connexion-attente"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kua-esp-3);
+  margin-top: var(--kua-esp-9);
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-etat);
+  line-height: var(--kua-interligne-etat);
+}
+
+body [data-slot="kua-connexion-actions"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kua-esp-5);
+  margin: 28px 0 0;
+}
+
+body [data-slot="kua-connexion-actions"] label {
+  margin-bottom: calc(var(--kua-esp-2) * -1);
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-base);
+  line-height: var(--kua-interligne-base);
+  text-align: start;
+}
+
+body [data-kua="connexion-adresse"] {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--kua-h-champ-entree);
+  margin: 0;
+  padding: 0 var(--kua-esp-7);
+  border: 0;
+  border-radius: var(--kua-rayon-champ);
+  background: var(--kua-fond);
+  box-shadow: var(--kua-ombre-filet);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-md);
+}
+
+body [data-kua="connexion-adresse"]:focus {
+  box-shadow: var(--kua-anneau) 0 0 0 2px inset;
+  outline: none;
+}
+
+body [data-kua="connexion-erreur"] {
+  margin: 0;
+  color: var(--kua-erreur-texte);
+  font-size: var(--kua-texte-base);
+  line-height: var(--kua-interligne-base);
+}
+
+/* Sous le champ, au bord du texte saisi ; ailleurs, sous les phrases, qui sont centrées. */
+body [data-slot="kua-connexion-actions"] > [data-kua="connexion-erreur"] {
+  text-align: start;
+}
+
+body [data-slot="kua-connexion-carte"] > [data-kua="connexion-erreur"] {
+  margin-top: var(--kua-esp-9);
+}
+
+body [data-slot="kua-connexion-actions"] button {
+  box-sizing: border-box;
+  min-height: var(--kua-h-bouton-entree);
+  margin: 0;
+  padding: var(--kua-esp-4) var(--kua-esp-8);
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-md);
+  font-weight: 500;
+  line-height: var(--kua-interligne-md);
+  cursor: pointer;
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="relief"] {
+  background: var(--kua-relief);
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="filet"] {
+  background: var(--kua-fond);
+  box-shadow: var(--kua-ombre-filet);
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="principal"] {
+  background: var(--kua-encre);
+  color: var(--kua-sur-encre);
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="principal"]:hover:not(:disabled) {
+  background: var(--kua-encre-survol);
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="lien"] {
+  min-height: var(--kua-h-bouton);
+  padding: 0 var(--kua-esp-8);
+  background: none;
+  font-size: var(--kua-texte-base);
+  font-weight: 400;
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="lien"]:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+body [data-slot="kua-connexion-actions"] button:focus-visible {
+  outline: 2px solid var(--kua-anneau);
+  outline-offset: 2px;
+}
+
+body [data-slot="kua-connexion-actions"] button:disabled {
+  color: var(--kua-attenue);
+  cursor: default;
+}
+
+body [data-slot="kua-connexion-actions"] button[data-variante="principal"]:disabled {
+  background: var(--kua-relief);
+}
+
+body [data-slot="kua-connexion-note"] {
+  margin: var(--kua-esp-10) 0 0;
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-base);
+  line-height: 1.5;
+}
+
+body [data-slot="kua-connexion-aide"] {
+  margin: var(--kua-esp-8) 0 0;
+  color: var(--kua-attenue);
+  font-size: var(--kua-texte-etat);
+  line-height: 18px;
+}
