@@ -423,7 +423,8 @@ class KuaQuiSeDeconnecte extends KuaDEssai {
         ? [...(defauts.sansAdresse ? [] : [h("span", { "data-kua": "compte-courriel" }, banc.ADRESSE_INVITEE)]),
           h("button", { "data-kua": "compte-deconnecter", rang: 11 }, PAGE[langue].bouton)]
         : [h("p", { "data-kua": "compte-absent" }, PAGE[langue].absent)];
-      return h("body", {}, h("div", { "data-kua": "compte" }, h("h1", { "data-kua": "compte-titre" }, PAGE[langue].titre), ...contenu));
+      return h("body", {}, h("div", defauts.pageCouverte && !connecte ? { inert: "" } : {},
+        h("div", { "data-kua": "compte" }, h("h1", { "data-kua": "compte-titre" }, PAGE[langue].titre), ...contenu)));
     };
     return {
       evaluer: async (expression) => evaluer(expression, document(page())),
@@ -489,6 +490,7 @@ for (const [nom, defauts, motif] of [
   ["bouton sans effet", { boutonCompteMort: true }, /ÉCART .*étape « adresse »/],
   ["serveur jamais prévenu", { serveurOublie: true }, /ÉCART .*serveur/],
   ["page qui se croit toujours connectée", { pageFigee: true }, /ÉCART .*page « Compte »/],
+  ["page couverte par l'écran de connexion", { pageCouverte: true }, /ÉCART .*page « Compte »/],
   ["chat utilisable après la déconnexion", { chatActif: true }, /ÉCART .*chat/],
   ["compte coupé sans effet", { ignoreCoupure: true }, /ÉCART .*étape « adresse »/],
   ["écran revenu sans sa raison", { sansRaison: true }, /ÉCART .*raison/],

@@ -59,6 +59,7 @@ const { WorktreeModeProvider } = await import("../../../webview-ui/src/context/w
 const { post } = await import("../../../webview-ui/src/utils/webview-message")
 const { texteKua } = await import("../../../webview-ui/src/kua/textes")
 const { PageCompteKua } = await import("../../../webview-ui/src/kua/page-compte")
+const { ConnexionKua } = await import("../../../webview-ui/src/kua/connexion")
 
 const nom = process.argv[2] ?? ""
 const langue = process.argv[3] ?? "fr"
@@ -99,10 +100,18 @@ const Composeur = () => (
 const host = document.createElement("div")
 document.body.append(host)
 const avecComposeur = nom === "gestionnaire" || nom === "lateral"
+/** Le panneau à part charge la même vue que celui de l'agent (App.tsx) : la page y est sous l'écran de connexion. */
+const Page = () => (
+  <Show when={nom === "panneau-a-part"} fallback={<PageCompteKua />}>
+    <ConnexionKua>
+      <PageCompteKua />
+    </ConnexionKua>
+  </Show>
+)
 const dispose = render(
   () => (
     <VSCodeProvider>
-      <Show when={avecComposeur} fallback={<PageCompteKua />}>
+      <Show when={avecComposeur} fallback={<Page />}>
         <Composeur />
       </Show>
     </VSCodeProvider>
@@ -118,7 +127,7 @@ const emit = async (data: { type: string; [key: string]: unknown }) => {
   post(structuredClone(data))
   await settle()
 }
-const annoncer = (etat: Record<string, unknown>) => emit({ type: "kuaConnexionEtat", etat, langue })
+const annoncer = (etat: Record<string, unknown>) => emit({ type: "kuaConnexionEtat", etat, langue, ecran: false })
 const un = (repere: string) => {
   const trouves = [...host.querySelectorAll<HTMLElement>(`[data-kua="${repere}"]`)]
   assert(trouves.length <= 1, `${repere} : ${trouves.length} fois`)
@@ -202,6 +211,19 @@ const CAS: Record<string, () => Promise<void>> = {
       await annoncer({ etape, adresse: ADRESSE })
       deconnecte()
     }
+  },
+
+  "panneau-a-part": async () => {
+    const decouverte = (moment: string) => {
+      assert.equal(un("connexion"), undefined, `${moment} : l'écran de connexion ne couvre pas la page`)
+      assert.equal(un("connexion-fond"), undefined, `${moment} : aucun fond`)
+      assert.equal(un("compte")?.closest("[inert]"), null, `${moment} : la page répond`)
+    }
+    await annoncer({ etape: "connecte", session: true, courriel: ADRESSE })
+    decouverte("connecté")
+    await annoncer({ etape: "adresse", adresse: "", raison: "fermee" })
+    decouverte("déconnecté")
+    deconnecte()
   },
 
   "aucun-serveur": async () => {

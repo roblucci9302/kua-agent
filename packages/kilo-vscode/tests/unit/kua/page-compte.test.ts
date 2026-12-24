@@ -19,6 +19,7 @@ describe("kua page compte", () => {
     ["aucun-serveur", "aucun serveur : où se connecter, sans bouton"],
     ["autre-fenetre", "la déconnexion d'une autre fenêtre est suivie, la reconnexion aussi"],
     ["inconnue", "état inconnu : ni bouton ni phrase"],
+    ["panneau-a-part", "dans son panneau, l'écran de connexion ne la recouvre jamais"],
     ["gestionnaire", "le Gestionnaire d'agents dit où se reconnecter, même avec des modèles"],
   ] as const) {
     for (const langue of ["fr", "en"])

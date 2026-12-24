@@ -179,7 +179,7 @@ const gestes = () => sent.filter((message) => message.type === "kuaConnexion")
 const cartes = () => [...host.querySelectorAll('[data-kua="carte-erreur"]')]
 
 const ADRESSE = "invitee@exemple.test"
-const annoncer = (etat: Record<string, unknown>) => emit({ type: "kuaConnexionEtat", etat, langue })
+const annoncer = (etat: Record<string, unknown>) => emit({ type: "kuaConnexionEtat", etat, langue, ecran: true })
 const reperes = () =>
   [...host.querySelectorAll('[data-kua="connexion"] [data-kua]')].map((element) => element.getAttribute("data-kua"))
 /** L'écran est là, seul, à cette étape, par-dessus des vues montées et inertes. */

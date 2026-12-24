@@ -555,6 +555,10 @@ describe("kua compte retrait", () => {
     await panneau.dire("deconnecter")
     await panneau.attendre("adresse")
     await kua.vue.attendre("adresse")
+    // L'écran de connexion couvre le panneau de l'agent, jamais celui du compte.
+    const ecrans = (vue: typeof panneau) => new Set(vue.recus("kuaConnexionEtat").map(({ ecran }) => ecran))
+    expect(ecrans(panneau)).toEqual(new Set([false]))
+    expect(ecrans(kua.vue)).toEqual(new Set([true]))
   })
 
   it("rien de secret à la console ni au panneau, et l'adresse e-mail seulement dans l'état", async () => {
