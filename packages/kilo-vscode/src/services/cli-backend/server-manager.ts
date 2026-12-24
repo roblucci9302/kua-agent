@@ -50,13 +50,16 @@ export function resolveClaudeMigrationEnv(env: NodeJS.ProcessEnv, enabled: boole
 export class ServerManager {
   private instance: ServerInstance | null = null
   private startupPromise: Promise<ServerInstance> | null = null
-  readonly acces = creerAcces() // kua_change: notre serveur de modèles (src/kua/acces.ts) ; lu aussi par les panneaux
+  // kua_change: notre serveur de modèles et la connexion (src/kua/acces.ts) ; lu aussi par les panneaux
+  readonly acces: ReturnType<typeof creerAcces>
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly onExit?: ServerExitListener,
     private readonly env?: () => Promise<Record<string, string>>,
-  ) {}
+  ) {
+    this.acces = creerAcces(() => context.secrets) // kua_change: le jeton vient du trousseau (M6a)
+  }
 
   /**
    * Get or start the server instance

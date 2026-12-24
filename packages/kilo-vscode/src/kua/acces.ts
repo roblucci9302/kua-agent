@@ -8,11 +8,12 @@
 // Ensuite, `relire`, à la demande d'un panneau (src/kua/connexion.ts) : si le moteur est parti sans modèle, relit la liste et
 // la lui donne par sa route `PUT /kua/modeles`, sans le relancer. `etat` dit au panneau ce que le moteur ne sait pas : la
 // vitesse de chaque modèle, et pourquoi il n'y en a aucun.
-// Le jeton ne passe ni par l'environnement du moteur, que liraient les commandes de l'agent, ni par un journal.
-import * as fs from "fs"
-import * as http from "http"
-import * as https from "https"
+// Le jeton vient de la connexion (M6a, compte.ts) ; il peut arriver à tout moment, et le moteur le reçoit alors même s'il a
+// déjà ses modèles. Il ne passe ni par l'environnement du moteur, que liraient les commandes de l'agent, ni par un journal.
+import { creerCompte } from "./compte"
+import type { Secrets } from "./compte-coffre"
 import { configurerModeles, FOURNISSEUR_KUA, lireAdresse, vitessesDe, type ConfigurationModeles } from "./modeles"
+import { appelerServeur } from "./reseau"
 
 /** Vide jusqu'à la mise en ligne de notre serveur (M13) : sans `KUA_PASSERELLE_URL`, aucun modèle. */
 const ADRESSE_DU_SERVEUR = ""
@@ -21,69 +22,19 @@ const LISTE_DELAI_MS = 3_000
 const LISTE_MAX_OCTETS = 256 * 1024
 /** Le moteur recharge ses projets avant de répondre. Au-delà, le prochain Réessayer redemande. */
 const DON_DELAI_MS = 30_000
-/** La même borne que le moteur (packages/opencode/src/kua/jeton.ts) et le serveur (kua/passerelle/acces.ts). */
-const FORME_DU_JETON = /^[\x21-\x7e]{1,512}$/
 
 /**
- * PROVISOIRE, réservé au banc d'essai, retiré par M6 (la connexion) : le jeton vient d'un fichier, effacé aussitôt lu.
- * Un fichier qu'on ne peut pas effacer n'est pas employé.
+ * Pourquoi il n'y a aucun modèle : le serveur n'a pas répondu ; il a refusé, ou sa réponse est inutilisable, ou il n'y a
+ * pas de serveur ; ou Kua n'est pas connecté, ou vient de l'être et lit la liste.
  */
-function prendreJeton(fichier: string | undefined): string | undefined {
-  if (!fichier) return undefined
-  try {
-    const lu = fs.readFileSync(fichier, "utf8").trim()
-    fs.unlinkSync(fichier)
-    return FORME_DU_JETON.test(lu) ? lu : undefined
-  } catch {
-    return undefined // absent : déjà pris au démarrage précédent, ou jamais posé
-  }
-}
-
-/** Pourquoi il n'y a aucun modèle : le serveur n'a pas répondu ; ou il n'y a pas d'accès, ou une réponse inutilisable. */
-export type Panne = "reseau" | "acces"
+export type Panne = "reseau" | "acces" | "connexion"
 /** `reponse` absente : rien d'utilisable, et la raison. */
 type Lecture = { reponse?: unknown; panne: Panne }
 
-/**
- * Le JSON de `GET /v1/modeles`, ou la panne. Par `https` de Node et non par `fetch`, qui ne sait pas imposer la
- * vérification du certificat : ici elle tient même si `NODE_TLS_REJECT_UNAUTHORIZED=0` l'a coupée. Une redirection n'est
- * pas suivie. Le délai couvre tout, corps compris.
- */
-function lireListe(adresse: string, jeton: string): Promise<Lecture> {
-  return new Promise((resolve) => {
-    const options: https.RequestOptions = { headers: { authorization: `Bearer ${jeton}` }, rejectUnauthorized: true }
-    const recevoir = (reponse: http.IncomingMessage) => {
-      if (reponse.statusCode !== 200) return finir("acces")
-      const morceaux: Buffer[] = []
-      let taille = 0
-      reponse.on("data", (morceau: Buffer) => {
-        taille += morceau.length
-        if (taille > LISTE_MAX_OCTETS) return finir("acces")
-        morceaux.push(morceau)
-      })
-      reponse.on("error", () => finir("reseau"))
-      reponse.on("end", () => finir("acces", Buffer.concat(morceaux).toString("utf8")))
-    }
-    const cible = `${adresse}/v1/modeles`
-    const demande = cible.startsWith("https:") ? https.get(cible, options, recevoir) : http.get(cible, options, recevoir)
-    demande.on("error", () => finir("reseau"))
-    const garde = setTimeout(() => finir("reseau"), LISTE_DELAI_MS)
-
-    /** Le premier appel compte : `resolve` ignore les suivants. `panne` : ce qu'est la panne si aucun modèle n'en sort. */
-    function finir(panne: Panne, texte?: string) {
-      clearTimeout(garde)
-      demande.destroy()
-      resolve({ panne, reponse: texte === undefined ? undefined : lireJson(texte) })
-    }
-  })
-}
-
-function lireJson(texte: string): unknown {
-  try {
-    return JSON.parse(texte)
-  } catch {
-    return undefined
-  }
+async function lireListe(adresse: string, jeton: string): Promise<Lecture> {
+  const cible = `${adresse}/v1/modeles`
+  const reponse = await appelerServeur(cible, { jeton, delaiMs: LISTE_DELAI_MS, maxOctets: LISTE_MAX_OCTETS })
+  return reponse ? { panne: "acces", reponse: reponse.corps } : { panne: "reseau" }
 }
 
 export type Acces = {
@@ -104,7 +55,6 @@ export type EtatAcces = {
 
 /** Un démarrage du moteur : ce qu'il sait déjà. */
 type Demarrage = {
-  adresse: string | undefined
   /** Il a des modèles. */
   pleine: boolean
   /** Le jeton qu'il a reçu. */
@@ -114,47 +64,66 @@ type Demarrage = {
 
 const sansModele = (modeles: ConfigurationModeles) => modeles.provider[FOURNISSEUR_KUA].whitelist.length === 0
 
-/** Garde le jeton en mémoire d'un démarrage du moteur à l'autre. */
-export function creerAcces(env: NodeJS.ProcessEnv = process.env) {
-  let jeton: string | undefined
+/** `secrets` : ceux de l'éditeur, demandés seulement s'il y a une adresse de serveur. */
+export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = process.env) {
+  const adresse = lireAdresse(env.KUA_PASSERELLE_URL || ADRESSE_DU_SERVEUR)
+  const compte = creerCompte(adresse, secrets)
   let courant: Demarrage | undefined
   let relecture: Promise<void> | undefined
   let etat: EtatAcces = { vitesses: {} }
+  const abonnes = new Set<() => void>()
+  compte.surJeton(() => void suivreJeton())
 
   /** Relit la liste avec le jeton du moment ; rend la configuration, vide si rien n'en sort, et ce qu'en dit l'état. */
-  async function consulter(adresse: string | undefined) {
-    jeton = prendreJeton(env.KUA_JETON_FICHIER) ?? jeton
-    const pris = adresse === undefined ? undefined : jeton
-    const lecture: Lecture =
-      adresse && pris
-        ? await lireListe(adresse, pris).catch((): Lecture => ({ panne: "acces" }))
-        : { panne: "acces" }
-    const modeles = configurerModeles(adresse, lecture.reponse)
-    return { pris, modeles, panne: lecture.panne, vitesses: vitessesDe(lecture.reponse) }
+  async function consulter() {
+    const pris = await compte.jetonLu()
+    const lecture = await lireAvec(pris)
+    return {
+      pris,
+      modeles: configurerModeles(adresse, lecture.reponse),
+      panne: lecture.panne,
+      vitesses: vitessesDe(lecture.reponse),
+    }
+  }
+
+  async function lireAvec(pris: string | undefined): Promise<Lecture> {
+    if (adresse === undefined) return { panne: "acces" }
+    if (pris === undefined) return { panne: "connexion" }
+    return lireListe(adresse, pris).catch((): Lecture => ({ panne: "acces" }))
   }
 
   async function preparer(): Promise<Acces> {
-    const adresse = lireAdresse(env.KUA_PASSERELLE_URL || ADRESSE_DU_SERVEUR)
-    const { pris, modeles, panne, vitesses } = await consulter(adresse)
-    const demarrage: Demarrage = { adresse, pleine: !sansModele(modeles) }
+    const { pris, modeles, panne, vitesses } = await consulter()
+    const demarrage: Demarrage = { pleine: !sansModele(modeles) }
     courant = demarrage
     etat = demarrage.pleine ? { vitesses } : { vitesses, kuaPanne: panne }
     return {
       adresse,
       modeles,
       remettre: async (port, motDePasse) => {
-        if (pris !== undefined) await remettreJeton(pris, port, motDePasse)
-        demarrage.jetonRemis = pris
+        const jeton = compte.jeton()
+        if (jeton !== undefined) await remettreJeton(jeton, port, motDePasse)
+        demarrage.jetonRemis = jeton
         demarrage.moteur = { port, motDePasse }
+        // Connecté pendant que le moteur démarrait : la liste reste à lire, et ce jeton-ci a pu changer encore.
+        if (compte.jeton() !== pris) void suivreJeton()
       },
     }
   }
 
+  /** Donne au moteur le jeton du moment, s'il ne l'a pas. */
+  async function remettreAuMoteur(demarrage: Demarrage, jeton: string | undefined): Promise<void> {
+    if (!demarrage.moteur || jeton === undefined || demarrage.jetonRemis === jeton) return
+    await remettreJeton(jeton, demarrage.moteur.port, demarrage.moteur.motDePasse)
+    demarrage.jetonRemis = jeton
+  }
+
   async function relireEtDonner(): Promise<void> {
     const demarrage = courant
-    if (!demarrage?.moteur || demarrage.pleine) return
+    if (!demarrage?.moteur) return
+    if (demarrage.pleine) return remettreAuMoteur(demarrage, compte.jeton())
     const { port, motDePasse } = demarrage.moteur
-    const { pris, modeles, panne, vitesses } = await consulter(demarrage.adresse)
+    const { pris, modeles, panne, vitesses } = await consulter()
     if (courant !== demarrage) return // relancé entre-temps : `preparer` a lu la liste, et dit l'état
     if (pris === undefined || sansModele(modeles)) {
       etat = { vitesses, kuaPanne: panne }
@@ -162,14 +131,13 @@ export function creerAcces(env: NodeJS.ProcessEnv = process.env) {
     }
     // Avant l'envoi : le moteur annonce sa nouvelle liste aux panneaux avant de répondre ici.
     etat = { ...etat, vitesses }
-    if (demarrage.jetonRemis !== pris) await remettreJeton(pris, port, motDePasse)
-    demarrage.jetonRemis = pris
+    await remettreAuMoteur(demarrage, pris)
     await donnerModeles(modeles, port, motDePasse)
     demarrage.pleine = true
     if (courant === demarrage) etat = { vitesses }
   }
 
-  /** Relit la liste et la donne au moteur parti sans modèle ; sinon, ne fait rien. Ne lève jamais. */
+  /** Relit la liste et la donne au moteur parti sans modèle ; pourvu, il n'a que le jeton s'il a changé. Ne lève jamais. */
   function relire(): Promise<void> {
     relecture ??= relireEtDonner()
       .catch((erreur: unknown) => console.warn("[Kua] modèles : le moteur n'a pas pris la liste :", String(erreur)))
@@ -179,7 +147,27 @@ export function creerAcces(env: NodeJS.ProcessEnv = process.env) {
     return relecture
   }
 
-  return { preparer, relire, etat: () => etat, pleine: () => courant?.pleine === true }
+  /** Un jeton vient d'arriver : le moteur en marche le reçoit, puis les panneaux savent ce que cela donne. */
+  async function suivreJeton(): Promise<void> {
+    await relecture // elle a pu partir avec le jeton d'avant
+    await relire()
+    // Connecté, mais le moteur n'a pas pris la liste : une panne comme une autre, avec sa carte.
+    if (courant?.moteur && etat.kuaPanne === "connexion") etat = { ...etat, kuaPanne: "acces" }
+    for (const prevenir of abonnes) prevenir()
+  }
+
+  return {
+    preparer,
+    relire,
+    etat: () => etat,
+    pleine: () => courant?.pleine === true,
+    compte,
+    /** Après une connexion, quand la raison de la panne a pu changer. */
+    surPanne: (prevenir: () => void) => {
+      abonnes.add(prevenir)
+      return () => void abonnes.delete(prevenir)
+    },
+  }
 }
 /** Ce dont les panneaux se servent. */
 export type AccesDesPanneaux = Omit<ReturnType<typeof creerAcces>, "preparer">

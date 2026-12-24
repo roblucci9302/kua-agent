@@ -4,18 +4,17 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test"
 import { demande } from "../../../../../kua/passerelle/essais/outils"
 import { defiDe } from "../../../../../kua/passerelle/essais/compte-outils"
-import { fermerTout } from "./decor-acces"
+import { annonce, fermer, fermerTout, liste } from "./decor-acces"
+import { coffreDuMac, poserAcces } from "./decor-coffre"
 import {
   INVITEE,
   MINUTE_MS,
   MOT_DE_PASSE,
-  coffreDuMac,
   connecter,
   demander,
   ecouterConsole,
   fenetre,
   jusqua,
-  poserAcces,
   repit,
   secretsDans,
   serveurDeKua,
@@ -118,11 +117,16 @@ describe("kua compte connexion", () => {
     const kua = await fenetre(coffre, serveur.adresse)
     await connecter(serveur, kua)
     await jusqua(() => kua.chemins().length === 2, "le jeton puis la liste au moteur")
-    await poserAcces(coffre, serveur.adresse, AUTRE_JETON)
-    await jusqua(() => kua.remises().length === 2, "le nouveau jeton au moteur")
+    await coffre.secrets.store(coffre.cles().find((cle) => /acces/.test(cle))!, "illisible")
     await repit()
-    expect(kua.remises()[1]).toBe(AUTRE_JETON)
-    expect(kua.chemins()).toEqual(["/kua/jeton", "/kua/modeles", "/kua/jeton"])
+    expect(kua.vue.etat().etape).toBe("connecte")
+    await kua.demarrer()
+    expect(kua.remises()[1]).toBe(kua.remises()[0]) // un coffre abîmé ne retire pas son jeton à une fenêtre qui sert
+    await poserAcces(coffre, serveur.adresse, AUTRE_JETON)
+    await jusqua(() => kua.remises().length === 3, "le nouveau jeton au moteur")
+    await repit()
+    expect(kua.remises()[2]).toBe(AUTRE_JETON)
+    expect(kua.chemins()).toEqual(["/kua/jeton", "/kua/modeles", "/kua/jeton", "/kua/jeton"])
   })
 
   it("Kua relancé : connecté d'emblée, sans passer par l'écran, et le jeton est remis au nouveau moteur", async () => {
@@ -163,6 +167,33 @@ describe("kua compte connexion", () => {
     expect(kua.acces.pleine()).toBe(true)
   })
 
+  it("jeton arrivé pendant une relecture faite avec l'ancien : la liste est relue avec le nouveau", async () => {
+    const [{ promise, resolve }, porteurs] = [Promise.withResolvers<void>(), [] as (string | null)[]]
+    const serveur = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch({ headers }) {
+        const porteur = headers.get("authorization")
+        porteurs.push(porteur)
+        if (porteurs.length === 2) await promise
+        return porteur === `Bearer ${AUTRE_JETON}` ? new Response(liste(annonce())) : new Response(null, { status: 401 })
+      },
+    })
+    fermer(() => void serveur.stop(true))
+    const adresse = `http://127.0.0.1:${serveur.port}`
+    const coffre = coffreDuMac()
+    await poserAcces(coffre, adresse, JETON)
+    const kua = await fenetre(coffre, adresse)
+    void kua.acces.relire()
+    await jusqua(() => porteurs.length === 2, "une relecture en cours")
+    await poserAcces(coffre, adresse, AUTRE_JETON)
+    await repit()
+    resolve()
+    await jusqua(() => kua.acces.pleine(), "la liste au moteur")
+    expect(porteurs.at(-1)).toBe(`Bearer ${AUTRE_JETON}`)
+    expect(kua.remises()).toEqual([JETON, AUTRE_JETON])
+  })
+
   it("Changer d'adresse : retour au champ prérempli ; le premier lien ouvre encore", async () => {
     const serveur = await serveurDeKua()
     const kua = await fenetre(coffreDuMac(), serveur.adresse)
@@ -174,14 +205,16 @@ describe("kua compte connexion", () => {
     await kua.vue.attendre("connecte")
   })
 
-  it("Renvoyer : un nouveau lien part à la même adresse, et il ouvre", async () => {
+  it("Renvoyer, même cliqué deux fois : un seul nouveau lien part à la même adresse, et il ouvre", async () => {
     const serveur = await serveurDeKua()
     const kua = await fenetre(coffreDuMac(), serveur.adresse)
     await demander(serveur, kua)
     const premier = serveur.envois.length
-    await kua.vue.dire("renvoyer")
+    await Promise.all([kua.vue.dire("renvoyer"), kua.vue.dire("renvoyer")])
     await jusqua(() => serveur.vers("/compte/lien").length === 2, "une seconde demande")
     await kua.vue.attendre("lien")
+    await repit()
+    expect(serveur.vers("/compte/lien")).toHaveLength(2)
     await serveur.finir()
     expect(serveur.envois).toHaveLength(premier + 1)
     await kua.recevoir(await serveur.cliquer())

@@ -19,6 +19,7 @@ import {
   liste,
   preparerAcces,
 } from "./decor-acces"
+import { jusqua } from "./decor-compte"
 import { preparerFixture } from "./fixture"
 
 const jouer = preparerFixture("serveur-absent")
@@ -66,13 +67,13 @@ describe("kua serveur absent", () => {
     expect(acces.etat()).toEqual({ vitesses: { "qwen/zorglub-9": 1 } })
   })
 
-  it("relire : un jeton jamais remis est donné au moteur avant la liste", async () => {
+  it("un jeton jamais remis est donné au moteur dès qu'il arrive, avant la liste", async () => {
     const serveur = await fauxServeur(LISTE)
     const moteur = await fauxMoteur()
     const { acces, poserJeton } = await preparerAcces({ serveur, moteur, sansJeton: true })
     expect(recus(moteur)).toEqual([])
-    poserJeton()
-    await acces.relire?.()
+    await poserJeton()
+    await jusqua(() => acces.pleine(), "la liste au moteur")
     expect(recus(moteur)).toEqual(["/kua/jeton", "/kua/modeles"])
     expect(moteur.demandes[0]?.corps).toBe(JSON.stringify({ jeton: MASQUE }))
   })
@@ -100,9 +101,11 @@ describe("kua serveur absent", () => {
     expect(panne(acces)).toBe("acces")
   })
 
-  it("panne « acces » : sans adresse, sans jeton, jeton refusé ou réponse invalide", async () => {
+  it("panne « acces » : sans adresse, jeton refusé ou réponse invalide ; « connexion » : pas encore de jeton", async () => {
     const pannes = [panne((await preparerAcces({})).acces)]
-    pannes.push(panne((await preparerAcces({ serveur: await fauxServeur(LISTE), sansJeton: true })).acces))
+    pannes.push(panne((await preparerAcces({ sansJeton: true })).acces))
+    const sansJeton = await preparerAcces({ serveur: await fauxServeur(LISTE), sansJeton: true })
+    expect(panne(sansJeton.acces)).toBe("connexion")
     for (const reponse of [401, "illisible", liste(), LISTE.padEnd(256 * 1024 + 1)])
       pannes.push(panne((await preparerAcces({ serveur: await fauxServeur(reponse) })).acces))
     expect(pannes).toEqual(Array.from({ length: 6 }, () => "acces"))
@@ -149,17 +152,19 @@ describe("kua serveur absent", () => {
     const serveur = await fauxServeur(LISTE)
     const moteur = await fauxMoteur({ "/kua/jeton": 401 })
     const { acces, poserJeton } = await preparerAcces({ serveur, moteur, sansJeton: true })
-    poserJeton()
     const lignes: unknown[] = []
     const vrais = { warn: console.warn, error: console.error }
     Object.assign(console, { warn: (...l: unknown[]) => lignes.push(l), error: (...l: unknown[]) => lignes.push(l) })
     try {
-      await acces.relire?.()
+      await poserJeton()
+      await jusqua(() => panne(acces) === "acces", "la panne « acces »")
+      await acces.relire()
     } finally {
       Object.assign(console, vrais)
     }
-    expect(recus(moteur)).toEqual(["/kua/jeton"])
+    expect(recus(moteur)).toEqual(["/kua/jeton", "/kua/jeton"])
     expect(panne(acces)).toBe("acces")
+    expect(lignes).toHaveLength(2)
     expect(JSON.stringify(lignes).includes(JETON)).toBe(false)
   })
 

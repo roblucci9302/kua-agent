@@ -90,6 +90,7 @@ import { childID } from "./kilo-provider/task-session"
 import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
 import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
+import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -586,6 +587,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private readonly telemetryDisposable: vscode.Disposable
   private workspaceFoldersDisposable: vscode.Disposable | null = null
   private shortcutContextDisposable: vscode.Disposable | null = null
+  private kuaConnexion: vscode.Disposable | null = null // kua_change: l'écran de connexion (M6a)
   private viewStateDisposable: vscode.Disposable | null = null
   private visibilityDisposable: vscode.Disposable | null = null
   private view: vscode.WebviewView | undefined
@@ -1301,6 +1303,20 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.workspaceFoldersDisposable = vscode.workspace.onDidChangeWorkspaceFolders(() => this.sendWorkspaceScope())
     this.shortcutContextDisposable?.dispose()
     this.shortcutContextDisposable = watchShortcutContext(this.extensionContext, (msg) => this.postMessage(msg))
+    // kua_change: start - l'écran de connexion (M6a) ; `kuaModeles` sert aussi à Réessayer, plus bas (M4b-2)
+    const kuaModeles = {
+      fournisseurs: () => this.cachedProvidersMessage,
+      relireFournisseurs: () => this.fetchAndSendProviders(),
+      relireTout: () => this.reloadAfterAuthChange(),
+    }
+    this.kuaConnexion?.dispose()
+    const kuaConnexion = brancherConnexion(this.connectionService.kuaAcces, {
+      ...kuaModeles,
+      ecran: !this.opts.hideTopBar,
+      envoyer: (msg) => this.postMessage(msg),
+    })
+    this.kuaConnexion = kuaConnexion
+    // kua_change: end
     this.webviewMessageDisposable = webview.onDidReceiveMessage(async (message) => {
       if (this.acknowledge(message)) return
       const intercepted = await interceptMessage(message, {
@@ -1344,11 +1360,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             ),
           // kua_change: Réessayer de la carte du serveur absent : relire la liste et la donner au moteur (M4b-2)
           kuaRelireModeles: () =>
-            void relireModeles(this.connectionService.kuaAcces, {
-              fournisseurs: () => this.cachedProvidersMessage,
-              relireFournisseurs: () => this.fetchAndSendProviders(),
-              relireTout: () => this.reloadAfterAuthChange(),
-            }).catch((e) => console.error("[Kua] modèles : la relecture a échoué :", e)),
+            void relireModeles(this.connectionService.kuaAcces, kuaModeles).catch((e) =>
+              console.error("[Kua] modèles : la relecture a échoué :", e),
+            ),
+          kuaConnexion: (msg) => kuaConnexion.recevoir(msg), // kua_change: l'écran de connexion (M6a)
         })
       ) {
         return
@@ -6616,6 +6631,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.telemetryDisposable?.dispose()
     this.workspaceFoldersDisposable?.dispose()
     this.shortcutContextDisposable?.dispose()
+    this.kuaConnexion?.dispose() // kua_change: l'écran de connexion (M6a)
     this.autoApproveBridge?.dispose()
     this.visibleTaskStreams.clear()
     this.inputs.dispose()

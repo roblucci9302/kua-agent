@@ -11,6 +11,7 @@ import * as path from "node:path"
 import { build } from "esbuild"
 import * as vscode from "vscode"
 import { type ServerInstance, ServerManager, ServerStartupError } from "../../../src/services/cli-backend/server-manager"
+import { coffreDuMac, poserAcces, type CoffreDuMac } from "./decor-coffre"
 
 const JETON = `jeton-d-essai-${crypto.randomUUID()}`
 /** Le jeton tel que les essais l'affichent s'ils échouent : même factice, il n'entre pas dans un journal. */
@@ -18,7 +19,7 @@ const MASQUE = "<jeton>"
 const REMISE = JSON.stringify({ jeton: MASQUE })
 const masquer = (texte: string) => texte.replaceAll(JETON, MASQUE)
 const REFUS = "Kua couldn't set up access to its models. Restart Kua."
-const VARIABLES = ["KUA_PASSERELLE_URL", "KUA_JETON_FICHIER", "KILO_CONFIG_CONTENT", "ESSAI_MOTEUR", "ESSAI_JOURNAL", "ESSAI_REMISE"]
+const VARIABLES = ["KUA_PASSERELLE_URL", "KILO_CONFIG_CONTENT", "ESSAI_MOTEUR", "ESSAI_JOURNAL", "ESSAI_REMISE"]
 
 const MODELE = {
   fournisseur: "qwen",
@@ -71,6 +72,7 @@ type Entree = {
 type Repondre = (demande: http.IncomingMessage, reponse: http.ServerResponse) => void
 
 let racine = ""
+let coffre: CoffreDuMac
 let avant: Record<string, string | undefined> = {}
 let espace: Pick<typeof vscode.workspace, "workspaceFolders" | "getConfiguration">
 let lances: ServerInstance[] = []
@@ -78,6 +80,7 @@ let fermer: (() => void)[] = []
 
 beforeEach(() => {
   racine = fs.mkdtempSync(path.join(os.tmpdir(), "kua-acces-"))
+  coffre = coffreDuMac()
   avant = Object.fromEntries(VARIABLES.map((nom) => [nom, process.env[nom]]))
   for (const nom of VARIABLES) delete process.env[nom]
   // Le double de vscode est commun à tous les essais, et certains y laissent leurs réglages : ici, ceux par défaut.
@@ -128,12 +131,8 @@ const donner =
   (_, reponse) =>
     void reponse.writeHead(statut, { "content-type": "application/json", ...entetes }).end(corps)
 
-function poserJeton(texte = JETON) {
-  const fichier = path.join(racine, "jeton")
-  fs.writeFileSync(fichier, `${texte}\n`, { mode: 0o600 })
-  process.env.KUA_JETON_FICHIER = fichier
-  return fichier
-}
+/** Kua déjà connecté à ce serveur. */
+const poserJeton = (adresse: string) => poserAcces(coffre, adresse, JETON)
 
 function gestionnaire() {
   const contexte = {
@@ -141,6 +140,7 @@ function gestionnaire() {
     extensionMode: vscode.ExtensionMode.Production,
     globalStorageUri: { fsPath: path.join(racine, "stockage") },
     extension: { packageJSON: { version: "0.0.0" } },
+    secrets: coffre.secrets,
   }
   return new ServerManager(contexte as unknown as vscode.ExtensionContext)
 }
@@ -170,7 +170,7 @@ const modelesDonnes = () => configuration().provider?.kua?.whitelist
 async function demarrerAvec(repondre: Repondre) {
   const serveur = await serveurKua(repondre)
   process.env.KUA_PASSERELLE_URL = serveur.adresse
-  poserJeton()
+  await poserJeton(serveur.adresse)
   await demarrer()
   expect(remises().map((r) => r.corps)).toEqual([REMISE])
   return serveur
@@ -193,7 +193,7 @@ describe("kua acces du moteur", () => {
     )
     const serveur = await serveurKua(donner(LISTE))
     process.env.KUA_PASSERELLE_URL = `${serveur.adresse}/base/`
-    poserJeton()
+    await poserJeton(`${serveur.adresse}/base`)
     const instance = await demarrer().finally(() => espions.forEach((espion) => espion.mockRestore()))
 
     expect(serveur.demandes).toEqual([
@@ -212,13 +212,12 @@ describe("kua acces du moteur", () => {
     expect(JSON.stringify(lignes).includes(JETON)).toBe(false)
   })
 
-  it("le fichier du jeton est effacé, son contenu n'est pas dans l'environnement du moteur, et il sert encore après une relance", async () => {
+  it("le jeton n'est pas dans l'environnement du moteur, et il sert encore après une relance", async () => {
     const serveur = await serveurKua(donner(LISTE))
     process.env.KUA_PASSERELLE_URL = serveur.adresse
-    const fichier = poserJeton()
+    await poserJeton(serveur.adresse)
     const manager = gestionnaire()
     await demarrer(manager)
-    expect(fs.existsSync(fichier)).toBe(false)
     expect(JSON.stringify(envMoteur()).includes(MASQUE)).toBe(false)
     expect(Object.keys(envMoteur()).filter((nom) => /JETON/i.test(nom))).toEqual([])
 
@@ -232,7 +231,7 @@ describe("kua acces du moteur", () => {
     process.env.ESSAI_REMISE = "401"
     const serveur = await serveurKua(donner(LISTE))
     process.env.KUA_PASSERELLE_URL = serveur.adresse
-    poserJeton()
+    await poserJeton(serveur.adresse)
     const erreur = await demarrer().then(
       () => undefined,
       (echec: unknown) => echec,
@@ -251,7 +250,7 @@ describe("kua acces du moteur", () => {
     process.env.ESSAI_REMISE = "mort"
     const serveur = await serveurKua(donner(LISTE))
     process.env.KUA_PASSERELLE_URL = serveur.adresse
-    poserJeton()
+    await poserJeton(serveur.adresse)
     await expect(demarrer()).rejects.toBeInstanceOf(ServerStartupError)
   })
 
@@ -261,9 +260,9 @@ describe("kua acces du moteur", () => {
   ] as const) {
     it(`${nom} : le moteur démarre sans modèle, et le jeton ne part nulle part`, async () => {
       if (adresse) process.env.KUA_PASSERELLE_URL = adresse
-      const fichier = poserJeton()
+      await poserJeton(adresse ?? "https://kua.invalid")
       await demarrer()
-      expect(fs.existsSync(fichier)).toBe(false)
+      expect(coffre.scene.lectures).toBe(0)
       expect("KUA_PASSERELLE_URL" in envMoteur()).toBe(false)
       expect(modelesDonnes()).toEqual([])
       expect(configuration().model).toBeNull()
@@ -274,7 +273,6 @@ describe("kua acces du moteur", () => {
   it("sans jeton : le moteur démarre sans modèle, et rien n'est demandé au serveur", async () => {
     const serveur = await serveurKua(donner(LISTE))
     process.env.KUA_PASSERELLE_URL = serveur.adresse
-    process.env.KUA_JETON_FICHIER = path.join(racine, "absent")
     await demarrer()
     expect(serveur.demandes).toEqual([])
     expect(modelesDonnes()).toEqual([])
@@ -285,7 +283,7 @@ describe("kua acces du moteur", () => {
     const serveur = await serveurKua(donner(LISTE))
     fermer.splice(0).forEach((f) => f())
     process.env.KUA_PASSERELLE_URL = serveur.adresse
-    poserJeton()
+    await poserJeton(serveur.adresse)
     await demarrer()
     expect(modelesDonnes()).toEqual([])
     expect(remises()).toHaveLength(1)
@@ -363,14 +361,18 @@ describe("kua acces du moteur", () => {
       write: false,
     })
     fs.writeFileSync(module, outputFiles[0]!.contents)
+    await poserJeton(adresse)
+    const garde = await Promise.all(coffre.cles().map(async (cle) => [cle, await coffre.secrets.get(cle)]))
     const code = `
       const { creerAcces } = await import(${JSON.stringify(module)})
       const temoin = await fetch(${JSON.stringify(`${adresse}/temoin`)}).then(() => "parti", () => "refus")
-      const { modeles } = await creerAcces().preparer()
+      const garde = new Map(${JSON.stringify(garde)})
+      const secrets = { get: async (cle) => garde.get(cle), store: async () => {}, onDidChange: () => ({ dispose() {} }) }
+      const { modeles } = await creerAcces(() => secrets).preparer()
       console.log(JSON.stringify([temoin, modeles.provider.kua.whitelist]))`
     const lire = async (env: Record<string, string>) => {
       const enfant = Bun.spawn(["node", "--no-warnings", "--input-type=module", "-e", code], {
-        env: { PATH: process.env.PATH ?? "", KUA_PASSERELLE_URL: adresse, KUA_JETON_FICHIER: poserJeton(), ...env },
+        env: { PATH: process.env.PATH ?? "", KUA_PASSERELLE_URL: adresse, ...env },
         stdout: "pipe",
         stderr: "pipe",
       })
