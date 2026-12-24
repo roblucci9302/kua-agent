@@ -13,6 +13,10 @@ import * as vscode from "vscode"
 import { type ServerInstance, ServerManager, ServerStartupError } from "../../../src/services/cli-backend/server-manager"
 
 const JETON = `jeton-d-essai-${crypto.randomUUID()}`
+/** Le jeton tel que les essais l'affichent s'ils échouent : même factice, il n'entre pas dans un journal. */
+const MASQUE = "<jeton>"
+const REMISE = JSON.stringify({ jeton: MASQUE })
+const masquer = (texte: string) => texte.replaceAll(JETON, MASQUE)
 const REFUS = "Kua couldn't set up access to its models. Restart Kua."
 const VARIABLES = ["KUA_PASSERELLE_URL", "KUA_JETON_FICHIER", "KILO_CONFIG_CONTENT", "ESSAI_MOTEUR", "ESSAI_JOURNAL", "ESSAI_REMISE"]
 
@@ -109,7 +113,7 @@ async function serveurKua(repondre: Repondre) {
   const demandes: { chemin?: string; autorisation?: string; moteurLance: boolean }[] = []
   const serveur = http.createServer((demande, reponse) => {
     const moteurLance = fs.existsSync(process.env.ESSAI_JOURNAL ?? "")
-    demandes.push({ chemin: demande.url, autorisation: demande.headers.authorization, moteurLance })
+    demandes.push({ chemin: demande.url, autorisation: masquer(demande.headers.authorization ?? ""), moteurLance })
     repondre(demande, reponse)
   })
   await new Promise<void>((pret) => serveur.listen(0, "127.0.0.1", pret))
@@ -151,7 +155,7 @@ const journal = (): Entree[] =>
     .readFileSync(path.join(racine, "moteur.jsonl"), "utf8")
     .split("\n")
     .filter(Boolean)
-    .map((ligne) => JSON.parse(ligne) as Entree)
+    .map((ligne) => JSON.parse(masquer(ligne)) as Entree)
 const remises = () => journal().filter((entree) => entree.methode !== undefined)
 const envMoteur = () => journal()[0]?.env ?? {}
 const configuration = () =>
@@ -168,7 +172,7 @@ async function demarrerAvec(repondre: Repondre) {
   process.env.KUA_PASSERELLE_URL = serveur.adresse
   poserJeton()
   await demarrer()
-  expect(remises().map((r) => r.corps)).toEqual([JSON.stringify({ jeton: JETON })])
+  expect(remises().map((r) => r.corps)).toEqual([REMISE])
   return serveur
 }
 
@@ -193,7 +197,7 @@ describe("kua acces du moteur", () => {
     const instance = await demarrer().finally(() => espions.forEach((espion) => espion.mockRestore()))
 
     expect(serveur.demandes).toEqual([
-      { chemin: "/base/v1/modeles", autorisation: `Bearer ${JETON}`, moteurLance: false },
+      { chemin: "/base/v1/modeles", autorisation: `Bearer ${MASQUE}`, moteurLance: false },
     ])
     expect(envMoteur().KUA_PASSERELLE_URL).toBe(`${serveur.adresse}/base`)
     expect(configuration().enabled_providers).toEqual(["kua"])
@@ -201,11 +205,11 @@ describe("kua acces du moteur", () => {
     expect(modelesDonnes()).toEqual(["qwen/zorglub-9"])
     const mots = Buffer.from(`kilo:${instance.password}`).toString("base64")
     expect(remises()).toEqual([
-      { methode: "PUT", chemin: "/kua/jeton", autorisation: `Basic ${mots}`, corps: JSON.stringify({ jeton: JETON }) },
+      { methode: "PUT", chemin: "/kua/jeton", autorisation: `Basic ${mots}`, corps: REMISE },
     ])
     expect(journal().at(-1)).toEqual({ repondu: true })
     expect(lignes.length).toBeGreaterThan(0)
-    expect(JSON.stringify(lignes)).not.toContain(JETON)
+    expect(JSON.stringify(lignes).includes(JETON)).toBe(false)
   })
 
   it("le fichier du jeton est effacé, son contenu n'est pas dans l'environnement du moteur, et il sert encore après une relance", async () => {
@@ -215,13 +219,13 @@ describe("kua acces du moteur", () => {
     const manager = gestionnaire()
     await demarrer(manager)
     expect(fs.existsSync(fichier)).toBe(false)
-    expect(JSON.stringify(envMoteur())).not.toContain(JETON)
+    expect(JSON.stringify(envMoteur()).includes(MASQUE)).toBe(false)
     expect(Object.keys(envMoteur()).filter((nom) => /JETON/i.test(nom))).toEqual([])
 
     manager.dispose()
     await demarrer(manager)
     expect(serveur.demandes).toHaveLength(2)
-    expect(remises().map((r) => r.corps)).toEqual(Array(2).fill(JSON.stringify({ jeton: JETON })))
+    expect(remises().map((r) => r.corps)).toEqual([REMISE, REMISE])
   })
 
   it("remise refusée : le démarrage échoue avec une phrase claire, et le moteur est arrêté", async () => {
@@ -236,7 +240,7 @@ describe("kua acces du moteur", () => {
     expect(erreur).toBeInstanceOf(ServerStartupError)
     const { userMessage, userDetails } = erreur as ServerStartupError
     expect(userMessage).toBe(REFUS)
-    expect(userDetails).not.toContain(JETON)
+    expect(userDetails.includes(JETON)).toBe(false)
     const pid = journal()[0]?.pid ?? 0
     expect(pid).toBeGreaterThan(0)
     for (let essai = 0; essai < 50 && vivant(pid); essai++) await Bun.sleep(100)

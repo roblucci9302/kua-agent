@@ -65,7 +65,7 @@ test("les modes de l'agent partent sur la passerelle locale, sans autre fourniss
   assert.equal(banc.lireJournalFaux(espace).length, 2);
 
   const second = await preparer();
-  assert.notEqual(readFileSync(second.env.KUA_JETON_FICHIER, "utf8").trim(), jeton);
+  assert.ok(readFileSync(second.env.KUA_JETON_FICHIER, "utf8").trim() !== jeton, "le même jeton pour deux lancements");
 });
 
 // --- Le jugement ----------------------------------------------------------------------------------------------------
