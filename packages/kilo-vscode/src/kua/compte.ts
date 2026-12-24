@@ -172,6 +172,8 @@ export function creerCompte(serveur: string | undefined, secrets: () => Secrets)
     const attente = (await attentes()).find((garde) => garde.tentative === tentative)
     if (!attente) return verifierSuivie() // après une veille, sa minuterie peut être en retard
     connue()
+    // Une autre fenêtre a connecté Kua entre-temps : le chat est là, rien à échanger.
+    if (etat.etape === "connecte") return
     await (code === undefined ? refuser(attente) : echanger(attente, code))
   }
 

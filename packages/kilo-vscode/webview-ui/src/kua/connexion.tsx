@@ -4,10 +4,11 @@
 // connecté, un fond neutre les couvre : jamais l'éclair d'un écran faux.
 // Les repères `data-kua` sont le contrat du banc d'écran (kua/ecran/mesurer-coque.mjs, « Connexion par un lien »).
 // Les étapes : connexion-etapes.tsx. La forme : kilo-ui/src/styles/kua/kua-connexion.css.
-import { Show, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, onMount } from "solid-js"
+import { Show, batch, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, onMount } from "solid-js"
 import type { ParentComponent } from "solid-js"
 import type { EtapeConnexion, EtatConnexion } from "../../../src/kua/compte-etat"
 import { useVSCode } from "../context/vscode"
+import { normalizeLocale } from "../context/language-utils"
 import { focusPrompt } from "../utils/tab-navigation"
 import { EcranConnexion } from "./connexion-etapes"
 
@@ -17,11 +18,16 @@ const enEtape = (etat: EtatConnexion): EtapeConnexion | undefined =>
 export const ConnexionKua: ParentComponent = (props) => {
   const vscode = useVSCode()
   const [etat, setEtat] = createSignal<EtatConnexion>({ etape: "inconnue" })
+  const [langue, setLangue] = createSignal("en")
   const libre = createMemo(() => etat().etape === "connecte")
 
   onCleanup(
     vscode.onMessage((message) => {
-      if (message.type === "kuaConnexionEtat") setEtat(message.etat)
+      if (message.type !== "kuaConnexionEtat") return
+      batch(() => {
+        setLangue(normalizeLocale(message.langue))
+        setEtat(message.etat)
+      })
     }),
   )
   onMount(() => vscode.postMessage({ type: "kuaConnexion", geste: "etat" }))
@@ -45,7 +51,7 @@ export const ConnexionKua: ParentComponent = (props) => {
         <div data-kua="connexion-fond" />
       </Show>
       <Show when={enEtape(etat())}>
-        {(etape) => <EcranConnexion etat={etape()} dire={(message) => vscode.postMessage(message)} />}
+        {(etape) => <EcranConnexion etat={etape()} langue={langue()} dire={(message) => vscode.postMessage(message)} />}
       </Show>
     </>
   )

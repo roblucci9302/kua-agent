@@ -4,7 +4,6 @@
 // jamais que le lien est parti, seulement qu'il arrive si l'adresse est invitée.
 import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
 import type { EtapeConnexion, MessageConnexion } from "../../../src/kua/compte-etat"
-import { useLanguage } from "../context/language"
 import { texteKua } from "./textes"
 
 const MINUTE_MS = 60_000
@@ -12,15 +11,14 @@ const MINUTE_MS = 60_000
 const BATTEMENT_MS = 1_000
 
 type Dire = (message: MessageConnexion) => void
-type Etape = { etat: EtapeConnexion; dire: Dire }
+type Etape = { etat: EtapeConnexion; langue: string; dire: Dire }
 
-const utiliserTexte = () => {
-  const language = useLanguage()
-  return (cle: string) => texteKua(language.locale(), `kua.connexion.${cle}`) ?? ""
-}
+/** Dans la langue dite par l'extension : la vue n'apprend la sienne qu'une fois le moteur prêt. */
+const lireTexte = (props: { langue: string }) => (cle: string) =>
+  texteKua(props.langue, `kua.connexion.${cle}`) ?? ""
 
 export function EcranConnexion(props: Etape) {
-  const texte = utiliserTexte()
+  const texte = lireTexte(props)
   const etape = createMemo(() => props.etat.etape)
   let titre!: HTMLHeadingElement
   // Le bouton cliqué disparaît avec son étape : sans cela, clavier et lecteur d'écran perdraient leur place.
@@ -34,7 +32,7 @@ export function EcranConnexion(props: Etape) {
     ),
   )
   return (
-    <div data-kua="connexion" data-etape={etape()}>
+    <div data-kua="connexion" data-etape={etape()} lang={props.langue}>
       <main data-slot="kua-connexion-carte">
         <Logo />
         <h1 data-kua="connexion-titre" ref={titre} tabIndex={-1}>
@@ -64,7 +62,7 @@ function Logo() {
 }
 
 function EtapeAdresse(props: Etape) {
-  const texte = utiliserTexte()
+  const texte = lireTexte(props)
   // Prérempli une fois ; ensuite, ce que l'utilisateur tape n'est jamais réécrit par une réponse.
   const [saisie, setSaisie] = createSignal(props.etat.adresse)
   let champ!: HTMLInputElement
@@ -91,7 +89,7 @@ function EtapeAdresse(props: Etape) {
           aria-invalid={props.etat.erreur === "adresse"}
           aria-describedby={props.etat.erreur ? ERREUR_ID : undefined}
         />
-        <Erreur etat={props.etat} />
+        <Erreur etat={props.etat} langue={props.langue} />
         <button data-kua="connexion-envoyer" data-variante="relief" type="submit" disabled={props.etat.occupe}>
           {texte("adresse.envoyer")}
         </button>
@@ -102,7 +100,7 @@ function EtapeAdresse(props: Etape) {
 }
 
 function EtapeLien(props: Etape) {
-  const texte = utiliserTexte()
+  const texte = lireTexte(props)
   return (
     <>
       <p data-slot="kua-connexion-phrase">
@@ -121,7 +119,7 @@ function EtapeLien(props: Etape) {
           {texte("lien.attente")}
         </span>
       </Show>
-      <Erreur etat={props.etat} />
+      <Erreur etat={props.etat} langue={props.langue} />
       <div data-slot="kua-connexion-actions">
         <Show when={props.etat.reessayer}>
           <button
@@ -143,7 +141,7 @@ function EtapeLien(props: Etape) {
 }
 
 function EtapeExpire(props: Etape) {
-  const texte = utiliserTexte()
+  const texte = lireTexte(props)
   return (
     <>
       <p data-slot="kua-connexion-phrase">{texte("expire.phrase")}</p>
@@ -152,7 +150,7 @@ function EtapeExpire(props: Etape) {
         <br />
         <Destinataire etat={props.etat} />
       </p>
-      <Erreur etat={props.etat} />
+      <Erreur etat={props.etat} langue={props.langue} />
       <div data-slot="kua-connexion-actions">
         <Renvoyer {...props} variante="principal" />
         <Changer {...props} />
@@ -167,8 +165,8 @@ const Destinataire = (props: { etat: EtapeConnexion }) => (
 
 const ERREUR_ID = "kua-connexion-erreur"
 
-function Erreur(props: { etat: EtapeConnexion }) {
-  const texte = utiliserTexte()
+function Erreur(props: { etat: EtapeConnexion; langue: string }) {
+  const texte = lireTexte(props)
   return (
     <Show when={props.etat.erreur}>
       {(cause) => (
@@ -193,7 +191,7 @@ function utiliserMinutes(renvoiLe: Accessor<number | undefined>): Accessor<numbe
 }
 
 function Renvoyer(props: Etape & { variante: "filet" | "principal" }) {
-  const texte = utiliserTexte()
+  const texte = lireTexte(props)
   const minutes = utiliserMinutes(() => props.etat.renvoiLe)
   const libelle = () =>
     minutes() > 0 ? texte("renvoyer.bloque").replace("{{minutes}}", String(minutes())) : texte("renvoyer")
@@ -211,7 +209,7 @@ function Renvoyer(props: Etape & { variante: "filet" | "principal" }) {
 }
 
 function Changer(props: Etape) {
-  const texte = utiliserTexte()
+  const texte = lireTexte(props)
   return (
     <button
       data-kua="connexion-changer"

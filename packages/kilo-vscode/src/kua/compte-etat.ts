@@ -21,8 +21,11 @@ export type EtapeConnexion = {
 /** `inconnue` : le coffre n'est pas encore lu. `connecte` : pas d'écran, faute aussi d'adresse de serveur. */
 export type EtatConnexion = { etape: "inconnue" } | { etape: "connecte" } | EtapeConnexion
 
-/** De l'extension au panneau. */
-export type MessageEtatConnexion = { type: "kuaConnexionEtat"; etat: EtatConnexion }
+/**
+ * De l'extension au panneau. `langue` : celle de l'écran, que la vue n'apprend autrement qu'une fois le moteur prêt
+ * (`ready`), bien après qu'il a paru.
+ */
+export type MessageEtatConnexion = { type: "kuaConnexionEtat"; etat: EtatConnexion; langue: string }
 
 /** Du panneau à l'extension. `etat` : le demander, ce que fait le panneau en s'ouvrant. */
 export type MessageConnexion =

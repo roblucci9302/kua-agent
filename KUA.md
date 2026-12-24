@@ -516,7 +516,8 @@ Modifié :
   `webview-ui/src/kua/connexion-etapes.tsx` ; forme : `packages/kilo-ui/src/styles/kua/kua-connexion.css`. Ses repères
   `data-kua` sont le contrat du banc (`kua/ecran/mesurer-coque.mjs`). Messages `kuaConnexion` et `kuaConnexionEtat`
   (`webview-ui/src/types/messages/`), routés par `src/kilo-provider/early-message.ts` vers `brancherConnexion`
-  (`compte-panneau.ts`), que `src/KiloProvider.ts` branche et débranche avec le panneau. Ni les Réglages, ni les
+  (`compte-panneau.ts`), que `src/KiloProvider.ts` branche et débranche avec le panneau. La langue part avec
+  l'état : `ready`, d'où la vue la tient, n'arrive qu'une fois le moteur prêt. Ni les Réglages, ni les
   sous-agents, ni le Gestionnaire d'agents n'ont l'écran ; ce dernier garde la carte « sans modèles », qui dit où se
   connecter, et que `sans-modeles.tsx` cache dans le panneau. Essais : `tests/unit/kua/ecran-connexion.test.ts`.
 

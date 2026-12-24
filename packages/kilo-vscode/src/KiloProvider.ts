@@ -1313,6 +1313,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     const kuaConnexion = brancherConnexion(this.connectionService.kuaAcces, {
       ...kuaModeles,
       ecran: !this.opts.hideTopBar,
+      langue: () =>
+        vscode.workspace.getConfiguration("kilo-code.new").get<string>("language") || vscode.env.language,
       envoyer: (msg) => this.postMessage(msg),
     })
     this.kuaConnexion = kuaConnexion
