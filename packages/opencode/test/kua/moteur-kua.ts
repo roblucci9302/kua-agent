@@ -139,6 +139,22 @@ function flux(format: NomFormatEssai, outil: Outil | undefined, usage: Usage): s
   return [...fluxChat(outil, usage).map(sse), "data: [DONE]\n\n"]
 }
 
+/** Un modèle qui réfléchit sans fin : le flux est ouvert et ne dit rien. `abandonne` : le moteur a coupé la connexion. */
+function reponseSansFin(abandonne: () => void) {
+  let battement: ReturnType<typeof setInterval>
+  const flux = new ReadableStream<Uint8Array>({
+    start: (sortie) => {
+      // Un commentaire du format, que les SDK sautent : sans rien écrire, le serveur ne verrait pas la coupure.
+      battement = setInterval(() => sortie.enqueue(new TextEncoder().encode(": attente\n\n")), 50)
+    },
+    cancel: () => {
+      clearInterval(battement)
+      abandonne()
+    },
+  })
+  return new Response(flux, { headers: { "content-type": "text/event-stream" } })
+}
+
 /** Ce que l'essai règle entre deux demandes. */
 export type Scene = {
   /** L'appel d'outil que le modèle demande tant qu'il n'en a pas reçu le résultat. */
@@ -149,7 +165,7 @@ export type Scene = {
   plafondAtteint: boolean
   /** La passerelle renvoie ailleurs, au lieu de répondre. */
   detour?: string
-  /** Une demande dont le corps contient ce texte reste sans réponse, jusqu'à ce que le moteur l'abandonne. */
+  /** Une demande dont le corps contient ce texte reçoit une réponse sans fin. */
   retenir?: string
   /** Demandes retenues que le moteur a abandonnées. */
   abandons: number
@@ -181,17 +197,10 @@ export async function servirPasserelle(options: OptionsBanc = {}) {
     idleTimeout: 0, // une demande retenue n'est pas coupée par ce serveur
     fetch: async (requete) => {
       const { pathname, search } = new URL(requete.url)
-      const { signal } = requete
       recues.push({ chemin: pathname, entetes: new Headers(requete.headers) })
       if (scene.detour) return Response.redirect(`${scene.detour}${pathname}${search}`, 307)
-      if (scene.retenir && (await requete.clone().text()).includes(scene.retenir)) {
-        const { promise, resolve } = Promise.withResolvers<void>()
-        if (signal.aborted) resolve()
-        signal.addEventListener("abort", () => resolve())
-        await promise
-        scene.abandons++
-        return new Response(null, { status: 503 })
-      }
+      if (scene.retenir && (await requete.clone().text()).includes(scene.retenir))
+        return reponseSansFin(() => void scene.abandons++)
       return banc.passerelle(requete)
     },
   })
