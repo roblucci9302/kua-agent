@@ -1,0 +1,62 @@
+name: Kua - essais du bac a sable (macOS)
+
+# Le bac a sable est tenu par macOS : sa preuve ne se fait que sur un Mac. Joue les essais « kua bac reel » (M12a), qui
+# lancent de vraies commandes dans le profil de Kua avec un faux dossier personnel, puis ceux que Kilo a ecrits pour le
+# meme bac et qui sont sautes partout ailleurs.
+# Lancement a la main uniquement ; aucun secret, aucune cle reelle.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  essais-mac:
+    name: essais-mac
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      ESSAIS_MAC: >-
+        ./test/kua/bac-reel.test.ts
+        ./test/kilocode/sandbox/macos-confinement.test.ts
+        ./test/kilocode/sandbox/session-tools.test.ts
+      # Nombre minimal d'essais PASSES par groupe, « <describe> >=<nombre> » : un essai saute ne compte pas.
+      PASSES_ATTENDUS: |
+        kua bac reel >=15
+        real macOS sandbox confinement >=8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Action locale de Kilo, inchangee ; installe les dependances du depot.
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+
+      - name: Essais du bac a sable
+        working-directory: ./packages/opencode
+        shell: bash
+        env:
+          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
+        run: |
+          # Un processus par fichier, comme kua-essais.yml.
+          CODE=0
+          JOURNAL="${RUNNER_TEMP}/essais-mac.txt"
+          for FICHIER in ${ESSAIS_MAC}; do
+            bun test --timeout 60000 "${FICHIER}" >> "${JOURNAL}" 2>&1 || CODE=1
+          done
+          cat "${JOURNAL}"
+          while IFS= read -r LIGNE; do
+            [[ -n "${LIGNE}" ]] || continue
+            GROUPE="${LIGNE% >=*}"
+            ATTENDUS="${LIGNE##* >=}"
+            PASSES="$( grep -acF -- "(pass) ${GROUPE} > " "${JOURNAL}" || true )"
+            SAUTES="$( grep -acF -- "(skip) ${GROUPE} > " "${JOURNAL}" || true )"
+            echo "Essais « ${GROUPE} » passes : ${PASSES} (au moins ${ATTENDUS}), sautes : ${SAUTES}"
+            if (( PASSES < ATTENDUS || SAUTES > 0 )); then
+              echo "::error::Les essais « ${GROUPE} » n'ont pas tous tourne et passe"
+              CODE=1
+            fi
+          done <<< "${PASSES_ATTENDUS}"
+          exit "${CODE}"

@@ -45,6 +45,7 @@ jobs:
         kua pannes >=5
         kua agents deconnecte >=12
         kua dossier a approuver >=19
+        kua bac : defaut ecran >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -128,7 +129,27 @@ jobs:
         ./test/kua/liste.test.ts
         ./test/kua/reprise.test.ts
         ./test/kua/limite.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "29"
+        ./test/kua/bac-defaut.test.ts
+        ./test/kua/bac-profil.test.ts
+        ./test/kua/bac-git.test.ts
+        ./test/kilocode/sandbox/config-network.test.ts
+        ./test/kilocode/sandbox/git.test.ts
+        ./test/kilocode/sandbox/http-tools.test.ts
+        ./test/kilocode/sandbox/network.test.ts
+        ./test/kilocode/sandbox/policy.test.ts
+        ./test/kilocode/sandbox/session.test.ts
+        ./test/kilocode/sandbox/session-tools.test.ts
+        ./test/kilocode/sandbox/shell-network.test.ts
+        ./test/kilocode/tool/shell-unparsed.test.ts
+        ./test/kilocode/background-process.test.ts
+        ./test/kilocode/background-process-monitor.test.ts
+        ./test/kilocode/background-process-tool.test.ts
+        ./test/session/instruction.test.ts
+        ./test/tool/read.test.ts
+        ./test/tool/shell.test.ts
+        ./test/tool/task.test.ts
+        ./test/tool/grep.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "49"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -140,6 +161,9 @@ jobs:
         kua liste au moteur >=12
         kua reprise moteur >=17
         kua limite moteur >=2
+        kua bac : defaut >=6
+        kua bac : profil >=13
+        kua bac : git >=8
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
@@ -147,7 +171,12 @@ jobs:
       FICHIERS_COEUR_ATTENDUS: "2"
       ESSAIS_BAC: >-
         ./test/proxy.test.ts
-      FICHIERS_BAC_ATTENDUS: "1"
+        ./test/backend.test.ts
+        ./test/context.test.ts
+        ./test/filesystem.test.ts
+        ./test/network.test.ts
+        ./test/seatbelt-network.test.ts
+      FICHIERS_BAC_ATTENDUS: "6"
       # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
       FICHIERS_PASSERELLE_ATTENDUS: "14"
       ESSAIS_PASSERELLE_ATTENDUS: |

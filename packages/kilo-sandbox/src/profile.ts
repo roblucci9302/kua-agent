@@ -1,3 +1,5 @@
+import type { ReglesKua } from "./kua" // kua_change: M12a
+
 export type PathKind = "literal" | "subtree"
 
 export interface PathRule {
@@ -10,6 +12,11 @@ export interface FilesystemProfile {
   readonly denyWrite: ReadonlyArray<PathRule>
   readonly denyNames: ReadonlyArray<string>
   readonly temporaryDirectory?: string | undefined
+  // kua_change: start - M12a: what is never read, and Kua's own write rules (kua.ts). Optional here so that Kilo's
+  // profiles stay valid; `SealedProfile`, which every Kua profile is, requires `denyRead`.
+  readonly denyRead?: ReadonlyArray<PathRule> | undefined
+  readonly kua?: ReglesKua | undefined
+  // kua_change: end
 }
 
 export interface NetworkProfile {
