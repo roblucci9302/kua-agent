@@ -397,7 +397,7 @@ export type OptionsBanc = {
   /** Demandes à la fois par compte ; sans effet si absent. */
   simultanees?: number
   dureeMaxMs?: number
-  /** Garde fermés les fournisseurs que le code ferme ; sinon le banc les ouvre tous. */
+  /** Garde fermés les fournisseurs et les modèles que le code ferme ; sinon le banc les ouvre tous. */
   fermeturesDuCode?: boolean
   magasin?: (magasin: Magasin) => Magasin
 }
@@ -415,6 +415,7 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
     )),
   ])
   const magasin = options.magasin ? options.magasin(memoire) : memoire
+  const table = options.table ?? TABLE_ESSAI
   const reglage = (fournisseur: NomFournisseur) => ({
     adresse: `https://amont-${fournisseur}.invalid/base`,
     ...(options.sansCle === fournisseur ? {} : { cle: cleServeur(fournisseur) }),
@@ -435,7 +436,7 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
     ...(options.dureeMaxMs === undefined ? {} : { dureeMaxMs: options.dureeMaxMs }),
     magasin,
     journal: (entree) => journal.push(entree),
-    table: options.table ?? TABLE_ESSAI,
+    table: options.fermeturesDuCode ? table : table.map((modele) => ({ sortieBornee: "ouvert par le banc", ...modele })),
     horloge: options.horloge ?? (() => new Date("2026-12-23T12:00:00Z")),
     appeler: async (adresse, init) => {
       const brut = String(init.body)

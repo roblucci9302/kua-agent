@@ -43,6 +43,7 @@ const inventer = (fournisseur: NomFournisseur, ecart: Partial<Modele> = {}): Mod
   champReflexion: "pensees",
   reflexion: { niveaux: ["doux", "fort"], interrupteur: true },
   jetonsParImage: JETONS_IMAGE,
+  sortieBornee: "essai réel du 1er janvier",
   paliers: [
     { jusqua: 50_000, entree: 3, cacheLecture: 0.5, cacheEcriture: 4, cacheEcritureLongue: 6, sortie: 20 },
     { jusqua: null, entree: 6, cacheLecture: 1, cacheEcriture: 8, cacheEcritureLongue: 12, sortie: 40 },
@@ -136,15 +137,14 @@ describe("passerelle modele inconnu", () => {
     }
   })
 
-  test("fermé dans la table, il répond 424 sans appel et manque à la liste ; ses voisins restent servis", async () => {
+  test("sans preuve que sa sortie est bornée, il répond 424 sans appel et manque à la liste ; ses voisins restent servis", async () => {
     for (const fournisseur of OUVERTS) {
       const voisin = inventer(fournisseur, { id: "voisin-ouvert" })
-      const table = [inventer(fournisseur, { ferme: "réflexion sans borne connue" }), voisin]
+      const table = [inventer(fournisseur, { sortieBornee: undefined }), voisin]
       const { passerelle, magasin, appels, journal } = await bancInvente(amontNormal(fournisseur), { table })
       const refus = await passerelle(demande(fournisseur, { corps: corpsInvente(fournisseur) }))
       expect(refus.status).toBe(424)
       expect(refus.headers.get("x-kua-erreur")).toBe("kua_fournisseur")
-      expect(await refus.text()).not.toContain("sans borne")
       expect(journal.at(-1)).toMatchObject({ evenement: "refus", modele: nomInvente(fournisseur), cause: "ferme" })
       expect(appels.length).toBe(0)
       expect(await magasin.depense(JOUR)).toBe(0)

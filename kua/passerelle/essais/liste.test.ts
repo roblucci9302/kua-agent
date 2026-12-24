@@ -60,6 +60,7 @@ const modele = (fournisseur: NomFournisseur, id: string, ecart: Partial<Modele>)
   temperature: false,
   poidsOuverts: true,
   jetonsParImage: 20_000,
+  sortieBornee: "raison gardée pour nous",
   paliers: [prix(0.1, 0.01, 0.1, 1)],
   ...ecart,
 })
@@ -166,7 +167,7 @@ describe("passerelle liste", () => {
       modele("openai", "a-paliers", { contexte: 50_000, paliers: [prix(0.1, 0.01, 0.1, 0.5, 100_000), prix(0.2, 0.02, 0.2, 1)] }),
       modele("qwen", "entree-bornee", { contexte: 60_000, entreeMax: 40_000 }),
       // Moins chers que tous les autres : aucun ne doit servir de référence à la vitesse.
-      modele("anthropic", "ferme", { ferme: "raison gardée pour nous", paliers: [prix(0.001, 0.001, 0.001, 0.001)] }),
+      modele("anthropic", "ferme", { sortieBornee: undefined, paliers: [prix(0.001, 0.001, 0.001, 0.001)] }),
       modele("google", "chez-un-ferme", { paliers: [prix(0.001, 0.001, 0.001, 0.001)] }),
       modele("openai", "sans-palier", { paliers: [] }),
       modele("openai", "dernier-palier-borne", { paliers: [prix(0.1, 0.01, 0.1, 1, 100_000)] }),
@@ -215,7 +216,7 @@ describe("passerelle liste", () => {
       expect(CHAMPS_ANNONCES.filter((champ) => !champs.includes(champ) && !FACULTATIFS.includes(champ))).toEqual([])
       expect(Object.values(annonce)).not.toContain(null)
     }
-    expect(JSON.stringify(modeles)).not.toMatch(/recoup|https?:|palier|poids|prix|ferme/i)
+    expect(JSON.stringify(modeles)).not.toMatch(/recoup|https?:|palier|poids|prix|ferme|borne/i)
   })
 
   test("ce qui coûte plus cher consomme plus vite ; le moins cher vaut 1", async () => {

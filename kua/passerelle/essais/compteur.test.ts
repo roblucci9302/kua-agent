@@ -293,7 +293,7 @@ describe("passerelle compteur", () => {
       for (const drapeau of [modele.outils, modele.images, modele.temperature, modele.poidsOuverts])
         expect(drapeau).toBeBoolean()
       expect(modele.pdf).toBe(false) // la passerelle refuse tout document
-      for (const facultatif of [modele.champReflexion, modele.ferme])
+      for (const facultatif of [modele.champReflexion, modele.sortieBornee])
         if (facultatif !== undefined) expect(facultatif.length).toBeGreaterThan(0)
       if (modele.reflexion) {
         const { niveaux, interrupteur } = modele.reflexion
