@@ -149,12 +149,16 @@ export type Scene = {
   plafondAtteint: boolean
   /** La passerelle renvoie ailleurs, au lieu de répondre. */
   detour?: string
+  /** Une demande dont le corps contient ce texte reste sans réponse, jusqu'à ce que le moteur l'abandonne. */
+  retenir?: string
+  /** Demandes retenues que le moteur a abandonnées. */
+  abandons: number
 }
 export type Recue = { chemin: string; entetes: Headers }
 
 /** La vraie passerelle, servie sur un port de cette machine. */
 export async function servirPasserelle(options: OptionsBanc = {}) {
-  const scene: Scene = { usages: [], plafondAtteint: false }
+  const scene: Scene = { usages: [], plafondAtteint: false, abandons: 0 }
   const amont: Amont = ({ adresse, brut }) => {
     const nom = INVENTES.find((invente) => adresse.includes(`amont-${invente}.`)) ?? "qwen"
     const outil = brut.includes(APPEL) ? undefined : scene.outil
@@ -174,10 +178,19 @@ export async function servirPasserelle(options: OptionsBanc = {}) {
   const serveur = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (requete) => {
+    idleTimeout: 0, // une demande retenue n'est pas coupée par ce serveur
+    fetch: async (requete) => {
       const { pathname, search } = new URL(requete.url)
       recues.push({ chemin: pathname, entetes: new Headers(requete.headers) })
       if (scene.detour) return Response.redirect(`${scene.detour}${pathname}${search}`, 307)
+      if (scene.retenir && (await requete.clone().text()).includes(scene.retenir)) {
+        const { promise, resolve } = Promise.withResolvers<void>()
+        if (requete.signal.aborted) resolve()
+        requete.signal.addEventListener("abort", () => resolve())
+        await promise
+        scene.abandons++
+        return new Response(null, { status: 503 })
+      }
       return banc.passerelle(requete)
     },
   })
@@ -369,6 +382,7 @@ export async function lancerMoteur(options: {
   }
   const remettreJeton = (corps: string, entetes?: Record<string, string>) =>
     appeler("/kua/jeton", { methode: "PUT", corps, entetes })
+  const oublierJeton = (entetes?: Record<string, string>) => appeler("/kua/jeton", { methode: "DELETE", entetes })
   const donnerModeles = (corps: string, entetes?: Record<string, string>) =>
     appeler("/kua/modeles", { methode: "PUT", corps, entetes })
 
@@ -379,6 +393,7 @@ export async function lancerMoteur(options: {
     demander,
     questionner,
     remettreJeton,
+    oublierJeton,
     donnerModeles,
     arreter,
     sortie: () => sortie,

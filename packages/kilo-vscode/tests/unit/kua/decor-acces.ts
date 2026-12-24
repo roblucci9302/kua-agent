@@ -56,8 +56,14 @@ export async function fauxServeur(repondre: string | number, port = 0) {
   return { scene, demandes, port: serveur.port!, adresse: `http://127.0.0.1:${serveur.port}`, couper: () => serveur.stop(true) }
 }
 
-/** Le faux moteur note les demandes reçues, dans l'ordre ; `statuts` : ses réponses par chemin, 200 sinon. */
-export async function fauxMoteur(statuts: Record<string, number> = {}) {
+/**
+ * Le faux moteur note les demandes reçues, dans l'ordre. `statuts` : ses réponses, par « MÉTHODE chemin » ou par chemin,
+ * 200 sinon ; une liste sert une fois chacun, dans l'ordre. `scene.retenue` : ce que ses réponses attendent.
+ */
+export async function fauxMoteur(statuts: Record<string, number | number[]> = {}) {
+  const scene: { retenue?: Promise<void> } = {}
+  /** Le jeton qu'il a, comme le vrai : pris dès la demande, oublié à `DELETE` ; un refus n'y change rien. */
+  const etat: { jeton?: string; refus: number } = { refus: 0 }
   const demandes: { methode: string; chemin: string; autorisation: string; corps: string }[] = []
   const serveur = Bun.serve({
     hostname: "127.0.0.1",
@@ -65,13 +71,18 @@ export async function fauxMoteur(statuts: Record<string, number> = {}) {
     async fetch(demande) {
       const chemin = new URL(demande.url).pathname
       const autorisation = demande.headers.get("authorization") ?? ""
-      demandes.push({ methode: demande.method, chemin, autorisation, corps: masquer(await demande.text()) })
-      const statut = statuts[chemin] ?? 200
+      const corps = await demande.text()
+      demandes.push({ methode: demande.method, chemin, autorisation, corps: masquer(corps) })
+      const prevu = statuts[`${demande.method} ${chemin}`] ?? statuts[chemin] ?? 200
+      const statut = typeof prevu === "number" ? prevu : (prevu.shift() ?? 200)
+      if (statut !== 200) etat.refus++
+      else if (chemin === "/kua/jeton") etat.jeton = demande.method === "PUT" ? JSON.parse(corps).jeton : undefined
+      await scene.retenue
       return statut === 200 ? Response.json(true) : new Response(null, { status: statut })
     },
   })
   fermetures.push(() => void serveur.stop(true))
-  return { demandes, statuts, port: serveur.port! }
+  return { demandes, statuts, scene, jeton: () => etat.jeton, refus: () => etat.refus, port: serveur.port! }
 }
 
 /** Un accès au moment où le moteur vient de démarrer : liste lue une fois, jeton remis s'il y en a un. */

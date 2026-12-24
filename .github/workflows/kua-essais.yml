@@ -38,7 +38,8 @@ jobs:
         kua serveur absent >=30
         kua compte connexion >=18
         kua compte refus >=25
-        kua ecran connexion >=18
+        kua compte retrait >=28
+        kua ecran connexion >=20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -128,6 +129,7 @@ jobs:
         passerelle moteur >=5
         kua fournisseur unique >=14
         kua jeton >=16
+        kua moteur retrait >=5
         kua liste au moteur >=12
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-

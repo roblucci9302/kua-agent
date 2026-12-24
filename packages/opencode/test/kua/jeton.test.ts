@@ -4,8 +4,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { Effect, Layer } from "effect"
+import { InstanceRef } from "@/effect/instance-ref"
 import { model as environnementDesCommandes } from "@/kilocode/process/env"
 import { creerAcces, lireAdresse } from "@/kua/jeton"
+import type { InstanceContext } from "@/project/instance-context"
+import { InstanceStore } from "@/project/instance-store"
+import { SessionPrompt } from "@/session/prompt"
+import { SessionID } from "@/session/schema"
+import { SessionStatus } from "@/session/status"
 import { configurerModeles, lireAdresse as lireAdresseExtension } from "../../../kilo-vscode/src/kua/modeles"
 import { JETON, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
 import {
@@ -407,15 +414,143 @@ describe("kua jeton", () => {
     )
     const acceptes = []
     for (const { chemin, authorization } of essais) {
-      const reponse = await ouvert.appeler(chemin, {
-        methode: "PUT",
-        corps: corpsJeton(JETON),
-        entetes: { authorization },
-      })
-      if (reponse.ok) acceptes.push([chemin, authorization])
+      const entetes = { authorization }
+      const remise = await ouvert.appeler(chemin, { methode: "PUT", corps: corpsJeton(JETON), entetes })
+      const oubli = await ouvert.appeler(chemin, { methode: "DELETE", entetes })
+      if (remise.ok || oubli.ok) acceptes.push([chemin, authorization])
     }
     expect(acceptes).toEqual([])
     const neuf = await ecrire(path.join(dossier.chemin, "projet-neuf"), { "a.txt": "" })
     expect(erreurDe(await ouvert.questionner(neuf, cleInvente("anthropic")))).toContain("Kua n'a pas encore reçu l'accès")
   }, 90_000)
+})
+
+// M6b, « se déconnecter » : `DELETE /kua/jeton`, sur le même moteur.
+describe("kua moteur retrait", () => {
+  const SANS_ACCES = "Kua n'a pas encore reçu l'accès"
+  const RETENUE = "demande-retenue"
+  const ouvrirProjet = (nom: string) => ecrire(path.join(dossier.chemin, nom), { "a.txt": "" })
+  const remettre = async () => expect((await moteur.remettreJeton(corpsJeton(JETON_NEUF))).status).toBe(200)
+  const oublier = async () => {
+    const reponse = await moteur.oublierJeton()
+    expect([reponse.status, await reponse.text()]).toEqual([200, "true"])
+  }
+  const occupees = async (ouvert: string) => Object.keys(await moteur.lire<object>("/session/status", ouvert)).length
+  const jusqua = async (vrai: () => boolean | Promise<boolean>, quoi: string, delaiMs = 15_000) => {
+    const fin = performance.now() + delaiMs
+    while (!(await vrai())) {
+      if (performance.now() > fin) throw new Error(`attendu : ${quoi}`)
+      await Bun.sleep(50)
+    }
+  }
+  /** Laisse finir ce qui ne doit rien produire. */
+  const repit = () => Bun.sleep(1_000)
+
+  test("sans le mot de passe, le retrait est refusé et le jeton sert toujours", async () => {
+    await remettre()
+    const refus = []
+    for (const authorization of ["", "Basic ", autorisation("faux"), `Bearer ${JETON_NEUF}`])
+      refus.push((await moteur.oublierJeton({ authorization })).status)
+    expect(refus).toEqual([401, 401, 401, 401])
+    const ouvert = await ouvrirProjet("retrait-refuse")
+    expect(texteDe(await moteur.questionner(ouvert, cleInvente("qwen")))).toContain(REPONSE)
+  })
+
+  test("le jeton est oublié : la question suivante ne part pas ; un jeton remis sert de nouveau", async () => {
+    const ouvert = await ouvrirProjet("retrait-oubli")
+    await remettre()
+    await oublier()
+    const avant = passerelle.recues.length
+    for (const nom of INVENTES)
+      expect(erreurDe(await moteur.questionner(ouvert, cleInvente(nom)))).toContain(SANS_ACCES)
+    expect(passerelle.recues.length).toBe(avant)
+    await oublier() // rien à oublier : pas une erreur
+    await remettre()
+    expect(texteDe(await moteur.questionner(ouvert, cleInvente("qwen")))).toContain(REPONSE)
+  })
+
+  test("le travail en cours s'arrête dans tous les projets, sous-agent compris", async () => {
+    const [un, deux] = [await ouvrirProjet("retrait-un"), await ouvrirProjet("retrait-deux")]
+    await remettre()
+    // Dans le premier projet, le modèle confie la tâche à un sous-agent, dont la demande reste en route.
+    passerelle.scene.outil = {
+      nom: "task",
+      entree: { description: "Essai", prompt: `Travaille : ${RETENUE}`, subagent_type: "general" },
+    }
+    passerelle.scene.retenir = RETENUE
+    try {
+      const travaux = [
+        moteur.demander(un, await moteur.ouvrirSession(un), { modele: cleInvente("qwen") }),
+        moteur.demander(deux, await moteur.ouvrirSession(deux), { modele: cleInvente("qwen"), texte: RETENUE }),
+      ].map((demande) => demande.then((reponse) => reponse.text()))
+      await jusqua(async () => (await occupees(un)) === 2, "la session et son sous-agent au travail")
+      await jusqua(async () => (await occupees(deux)) === 1, "la session de l'autre projet au travail")
+      const [avant, abandons] = [passerelle.recues.length, passerelle.scene.abandons]
+      await oublier()
+      await Promise.all(travaux)
+      await jusqua(async () => (await occupees(un)) + (await occupees(deux)) === 0, "plus rien au travail")
+      await jusqua(() => passerelle.scene.abandons === abandons + 2, "les deux demandes en route abandonnées")
+      await repit()
+      expect(passerelle.recues.length).toBe(avant)
+    } finally {
+      passerelle.scene.outil = undefined
+      passerelle.scene.retenir = undefined
+    }
+  }, 60_000)
+
+  test("un projet ou une session en échec n'empêche pas d'arrêter les autres", async () => {
+    const { arreterSessions } = await import("@/kua/arret")
+    const arrets: unknown[] = []
+    // as : `arreterSessions` ne lit d'un projet que ce que lisent les doubles
+    const projets = ["illisible", "a-moitie", "sain"].map((directory) => ({ directory }) as InstanceContext)
+    const doubles = Layer.mergeAll(
+      Layer.mock(InstanceStore.Service)({ list: () => Effect.succeed(projets) }),
+      Layer.mock(SessionStatus.Service)({
+        list: () =>
+          Effect.gen(function* () {
+            const nom = (yield* InstanceRef)?.directory
+            if (nom === "illisible") return yield* Effect.die("illisible")
+            return new Map([1, 2].map((rang) => [SessionID.make(`ses_${nom}_${rang}`), { type: "busy" as const }]))
+          }),
+      }),
+      Layer.mock(SessionPrompt.Service)({
+        cancel: (session, portee) =>
+          Effect.gen(function* () {
+            if (session === "ses_a-moitie_1") return yield* Effect.die("en échec")
+            arrets.push([(yield* InstanceRef)?.directory, session, portee])
+          }),
+      }),
+    )
+    await Effect.runPromise(arreterSessions.pipe(Effect.provide(doubles)))
+    expect(arrets).toEqual([
+      ["a-moitie", "ses_a-moitie_2", "tree"],
+      ["sain", "ses_sain_1", "tree"],
+      ["sain", "ses_sain_2", "tree"],
+    ])
+  })
+
+  test("un réveil programmé sans jeton ne lance aucun tour", async () => {
+    const ouvert = await ouvrirProjet("retrait-reveil")
+    /** Un réveil échu : le moteur le tire en rouvrant le projet. Rend les messages de la session. */
+    const reveiller = async (rang: number) => {
+      const session = await moteur.ouvrirSession(ouvert)
+      const id = `wku_essai_${rang}`
+      const fichier = path.join(maison, `.local/share/kua/storage/wakeup/${session}/${id}.json`)
+      const reveil = { id, sessionID: session, directory: ouvert, prompt: "Reprends", dueAt: 1, created: 1 }
+      await ecrire(path.dirname(fichier), { [path.basename(fichier)]: JSON.stringify(reveil) })
+      expect((await moteur.appeler("/instance/dispose", { projet: ouvert, methode: "POST" })).status).toBe(200)
+      const messages = () => moteur.lire<Message[]>(`/session/${session}/message`, ouvert)
+      await messages()
+      await jusqua(async () => !(await Bun.file(fichier).exists()), "le réveil tiré")
+      return messages
+    }
+    await remettre()
+    const avec = await reveiller(1)
+    await jusqua(async () => (await avec()).some((message) => texteDe(message).includes(REPONSE)), "le tour du réveil")
+
+    await oublier()
+    const sans = await reveiller(2)
+    await repit()
+    expect(await sans()).toEqual([])
+  }, 60_000)
 })

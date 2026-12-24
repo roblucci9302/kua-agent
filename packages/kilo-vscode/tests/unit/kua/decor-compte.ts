@@ -64,7 +64,17 @@ function expectOk(reponse: Response) {
   if (!reponse.ok) throw new Error(`décor : la passerelle a répondu ${reponse.status}`)
 }
 
-type EtatVu = { etape?: string; adresse?: string; erreur?: string; occupe?: boolean; reessayer?: boolean; renvoiLe?: number }
+type EtatVu = {
+  etape?: string
+  adresse?: string
+  erreur?: string
+  raison?: string
+  occupe?: boolean
+  reessayer?: boolean
+  renvoiLe?: number
+  session?: boolean
+  courriel?: string
+}
 type Panneau = Awaited<ReturnType<typeof fauxPanneau>>
 
 export async function jusqua(vrai: () => boolean, quoi: string, delaiMs = 3_000) {
@@ -101,7 +111,15 @@ export type Vue = ReturnType<typeof vueDe>
 
 /** Une fenêtre de Kua ouverte sur ce Mac : son accès, son moteur, un panneau qui a demandé l'état. */
 export async function fenetre(coffre: CoffreDuMac, adresse: string | undefined, options: { arretee?: boolean } = {}) {
-  const acces = creerAcces(() => coffre.secrets, { KUA_PASSERELLE_URL: adresse })
+  /** Ce que l'accès a demandé au service qui tient le moteur (connection-service.ts). */
+  const service = { arrets: 0, relances: 0 }
+  const acces = creerAcces(() => coffre.secrets, { KUA_PASSERELLE_URL: adresse }, {
+    arreter: () => void service.arrets++,
+    relancer: async () => {
+      service.relances++
+      await demarrer()
+    },
+  })
   const moteur = await fauxMoteur()
   /** Fois où le panneau a été mis au premier plan ; `panne` : ce que l'éditeur lève à la place. */
   const mises: { devant: number; panne?: Error } = { devant: 0 }
@@ -120,6 +138,7 @@ export async function fenetre(coffre: CoffreDuMac, adresse: string | undefined, 
   return {
     acces,
     moteur,
+    service,
     mises,
     demarrer,
     ouvrirPanneau,
@@ -134,8 +153,12 @@ export async function fenetre(coffre: CoffreDuMac, adresse: string | undefined, 
         if (mises.panne) throw mises.panne
       })
     },
-    remises: () => moteur.demandes.filter(({ chemin }) => chemin === "/kua/jeton").map(({ corps }) => String(JSON.parse(corps).jeton)),
+    remises: () =>
+      moteur.demandes
+        .filter(({ methode, chemin }) => methode === "PUT" && chemin === "/kua/jeton")
+        .map(({ corps }) => String(JSON.parse(corps).jeton)),
     chemins: () => moteur.demandes.map(({ chemin }) => chemin),
+    demandes: () => moteur.demandes.map(({ methode, chemin }) => `${methode} ${chemin}`),
   }
 }
 export type Fenetre = Awaited<ReturnType<typeof fenetre>>

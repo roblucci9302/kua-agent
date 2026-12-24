@@ -289,6 +289,23 @@ const CAS: Record<string, () => Promise<void>> = {
     assert.equal(un("connexion-erreur"), undefined)
   },
 
+  fermee: async () => {
+    const phrase = langue === "fr" ? "Ta session est fermée. Reconnecte-toi." : "Your session has ended. Sign in again."
+    await ouvrir()
+    await annoncer({ etape: "connecte", session: true, courriel: ADRESSE })
+    await type("Un brouillon à garder")
+    await annoncer({ etape: "adresse", adresse: "", raison: "fermee" })
+    ecranA("adresse", TITRES.adresse)
+    assert.deepEqual(reperes(), ["connexion-titre", "connexion-raison", "connexion-adresse", "connexion-envoyer"])
+    assert.equal(lire("connexion-raison"), phrase)
+    assert.equal(un("connexion-raison")?.getAttribute("role"), "status", "un lecteur d'écran l'annonce")
+    assert.equal(un("connexion-erreur"), undefined, "ce n'est pas une erreur de saisie")
+    assert.equal(champ().value, "", "le champ est vide")
+    assert.equal(input().value, "Un brouillon à garder")
+    await annoncer({ etape: "adresse", adresse: "" })
+    assert.equal(un("connexion-raison"), undefined, "déconnecté par l'utilisateur, rien à expliquer")
+  },
+
   lien: async () => {
     await ouvrir()
     await annoncer({ etape: "lien", adresse: ADRESSE })

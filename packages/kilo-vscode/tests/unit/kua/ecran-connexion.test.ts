@@ -14,6 +14,7 @@ describe("kua ecran connexion", () => {
     ["inconnu", "état inconnu : un fond neutre, le chat inerte ; puis connecté, sans que l'écran ait paru"],
     ["adresse", "l'adresse : le champ, le bouton, et l'étape ne change qu'à la réponse"],
     ["erreurs", "les erreurs sont dites sous le champ, et la saisie est gardée"],
+    ["fermee", "l'accès fermé par notre serveur : l'écran dit pourquoi, le brouillon est gardé"],
     ["lien", "le lien demandé : l'adresse, Renvoyer, Changer d'adresse, et Réessayer après une panne"],
     ["expire", "le lien expiré : Renvoyer et Changer d'adresse"],
     ["bloque", "Renvoyer bloqué dit dans combien de minutes, et se rouvre seul"],
