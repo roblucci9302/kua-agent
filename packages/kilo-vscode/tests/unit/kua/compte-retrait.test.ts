@@ -530,6 +530,7 @@ describe("kua compte retrait", () => {
     await attendreRetrait(kua, coffre, "fermee")
     expect(kua.demandes()).toEqual([])
     expect(kua.acces.etat().kuaPanne).toBe("connexion")
+    await repit()
     expect(deconnexions(serveur)).toEqual([]) // elle est déjà fermée
   })
 
