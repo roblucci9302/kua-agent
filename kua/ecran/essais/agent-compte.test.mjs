@@ -385,3 +385,129 @@ test("le contrat de l'écran est écrit dans le banc : chaque repère qu'il cher
   for (const repere of cherches) assert.ok(contrat.includes(`"${repere}"`), repere);
   assert.ok(readdirSync(new URL("../scenarios/", import.meta.url)).includes("connexion.json"));
 });
+
+// --- Parcours agent-compte-retrait (M6b) ----------------------------------------------------------------------------
+
+const PAGE = {
+  fr: { titre: "Compte", bouton: "Se déconnecter", absent: "Connecte-toi dans le panneau de l'agent.", raison: "Ta session est fermée. Reconnecte-toi." },
+  en: { titre: "Account", bouton: "Sign out", absent: "Sign in from the agent panel.", raison: "Your session has ended. Sign in again." },
+};
+const SCENARIO = banc.MODES_AGENT["agent-compte-retrait"]?.scenario;
+
+// Le Kua réduit, avec sa page « Compte », ses modèles, et un fil : une question va à la passerelle avec son jeton.
+class KuaQuiSeDeconnecte extends KuaDEssai {
+  dessiner() {
+    super.dessiner();
+    const { defauts, langue } = this;
+    const [chat, ...reste] = this.corps.childNodes;
+    const composeur = chat.querySelector("textarea");
+    composeur.value = "";
+    const modele = h("div", { class: "prompt-selector", "data-part": "model" }, h("span", { class: "model-selector-trigger-label" }, banc.MODELES_ANNONCES[0]));
+    const fil = h("div", { class: "message-list" }, ...(this.reponse ? [h("div", { "data-component": "text-part" }, this.reponse)] : []));
+    const raison = this.fermee && !defauts.sansRaison ? [h("p", { "data-kua": "connexion-raison" }, PAGE[langue].raison)] : [];
+    for (const ecran of reste) {
+      for (const phrase of raison) {
+        phrase.parentNode = phrase.parentElement = ecran;
+        ecran.childNodes.push(phrase);
+      }
+    }
+    const vues = h("div", chat.getAttribute("inert") === null ? {} : { inert: "" }, fil, composeur, modele);
+    this.corps = h("body", {}, vues, ...reste);
+  }
+
+  get clientCompte() {
+    const page = () => {
+      const { defauts, langue } = this;
+      const connecte = this.jeton !== null || defauts.pageFigee;
+      const contenu = connecte
+        ? [...(defauts.sansAdresse ? [] : [h("span", { "data-kua": "compte-courriel" }, banc.ADRESSE_INVITEE)]),
+          h("button", { "data-kua": "compte-deconnecter", rang: 11 }, PAGE[langue].bouton)]
+        : [h("p", { "data-kua": "compte-absent" }, PAGE[langue].absent)];
+      return h("body", {}, h("div", { "data-kua": "compte" }, h("h1", { "data-kua": "compte-titre" }, PAGE[langue].titre), ...contenu));
+    };
+    return {
+      evaluer: async (expression) => evaluer(expression, document(page())),
+      envoyer: async (methode, params) => {
+        if (methode !== "Input.dispatchMouseEvent" || params.type !== "mouseReleased") return;
+        const nom = page().elementFromPoint(params.x, params.y)?.getAttribute("data-kua");
+        if (nom === "compte-deconnecter" && !this.defauts.boutonCompteMort) await this.deconnecter();
+      },
+      fermer() {},
+    };
+  }
+
+  oublier(fermee) {
+    Object.assign(this, { jeton: null, fermee, etape: "adresse", adresse: "", reponse: null });
+    this.dessiner();
+  }
+
+  async deconnecter() {
+    if (!this.defauts.serveurOublie) await fetch(`${this.serveur}/compte/deconnexion`, { method: "POST", headers: { authorization: `Bearer ${this.jeton}` }, body: "{}" });
+    this.oublier(false);
+  }
+
+  async agir(methode, params) {
+    if (methode !== "Input.dispatchKeyEvent") return super.agir(methode, params);
+    if (params.type !== "keyDown" || params.key !== "Enter") return;
+    const reponse = await fetch(`${this.serveur}/v1/modeles`, { headers: { authorization: `Bearer ${this.jeton}` } });
+    if (reponse.status === 401 && !this.defauts.ignoreCoupure) return this.oublier(true);
+    this.reponse = SCENARIO.reponse;
+    this.dessiner();
+  }
+
+  async recevoir(adresse) {
+    await super.recevoir(adresse);
+    if (this.jeton !== null) this.fermee = false;
+    this.dessiner();
+  }
+}
+
+async function ouvrirKuaRetrait({ langue = "fr", ...defauts } = {}) {
+  const { espace, etat, env } = await preparer();
+  const kua = new KuaQuiSeDeconnecte(env.KUA_PASSERELLE_URL, { langue, ...defauts });
+  etat.clientAgent = kua.client;
+  const remettre = async (_contexte, adresse) => { await kua.recevoir(adresse); return true; };
+  const contexte = { espace, etat, remettre, delaiEtapeMs: 1_500, reposMs: 50, modeAgent: { scenario: SCENARIO }, ouvrirCompte: async () => kua.clientCompte };
+  return { espace, kua, contexte };
+}
+
+for (const langue of ["fr", "en"]) {
+  test(`agent-compte-retrait : bouton, reconnexion, réponse, compte coupé, la raison à l'écran (${langue})`, async () => {
+    const { contexte, kua, espace } = await ouvrirKuaRetrait({ langue });
+    const r = await jouer(() => banc.parcoursRetrait(contexte, langue));
+    assert.ok(r.ok, r.texte);
+    assert.doesNotMatch(r.texte, /ÉCART/);
+    assert.equal(kua.jeton, null);
+    assert.equal(kua.fermee, true);
+    const actions = banc.lireJournalPasserelle(espace).map((e) => e.action);
+    assert.ok(actions.includes("deconnexion") && actions.includes("revoquer"));
+  });
+}
+
+for (const [nom, defauts, motif] of [
+  ["page sans l'adresse", { sansAdresse: true }, /ÉCART .*adresse/],
+  ["bouton sans effet", { boutonCompteMort: true }, /ÉCART .*étape « adresse »/],
+  ["serveur jamais prévenu", { serveurOublie: true }, /ÉCART .*serveur/],
+  ["page qui se croit toujours connectée", { pageFigee: true }, /ÉCART .*page « Compte »/],
+  ["chat utilisable après la déconnexion", { chatActif: true }, /ÉCART .*chat/],
+  ["compte coupé sans effet", { ignoreCoupure: true }, /ÉCART .*étape « adresse »/],
+  ["écran revenu sans sa raison", { sansRaison: true }, /ÉCART .*raison/],
+]) {
+  test(`agent-compte-retrait : rouge si l'écran est faux : ${nom}`, async () => {
+    const { contexte } = await ouvrirKuaRetrait(defauts);
+    const r = await jouer(() => banc.parcoursRetrait(contexte, "fr"));
+    assert.ok(!r.ok, r.texte);
+    assert.match(r.texte, motif);
+  });
+}
+
+test("agent-compte-retrait est un mode du banc, qui joue un refus ; le scénario « compte » le joue", () => {
+  assert.ok(banc.MODES.includes("agent-compte-retrait") && banc.MODES_AGENT["agent-compte-retrait"].moteur);
+  assert.ok(MODES_REFUS.includes("agent-compte-retrait"));
+  const { etapes } = JSON.parse(readFileSync(new URL("../scenarios/compte.json", import.meta.url), "utf8"));
+  assert.deepEqual(etapes.map((e) => [e.mode, e.langue, e.theme, e.refus ?? false]), [
+    ["agent-compte", "en", "Kua clair", false],
+    ["agent-fil", "fr", undefined, false],
+    ["agent-compte-retrait", "fr", "Kua sombre", true],
+  ]);
+});
