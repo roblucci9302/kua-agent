@@ -32,7 +32,7 @@ type Ctx = {
   caffeination: () => void
   kuaReessayerConnexion?: (sessionID: string) => void // kua_change: Réessayer de la carte de la panne A (N6)
   kuaRelireModeles?: () => void // kua_change: Réessayer de la carte du serveur absent (M4b-2)
-  kuaConnexion?: (message: { geste?: unknown; adresse?: unknown }) => void // kua_change: l'écran de connexion (M6a)
+  kuaConnexion?: (message: { type: string; geste?: unknown; adresse?: unknown }) => void // kua_change: l'écran de connexion (M6a)
 }
 
 async function routeBackgroundMessage(

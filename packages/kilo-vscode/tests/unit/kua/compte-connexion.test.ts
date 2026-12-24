@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test"
 import { demande } from "../../../../../kua/passerelle/essais/outils"
 import { defiDe } from "../../../../../kua/passerelle/essais/compte-outils"
-import { fermerTout } from "./decor-acces"
+import { annonce, fermer, fermerTout, liste } from "./decor-acces"
 import { coffreDuMac, poserAcces } from "./decor-coffre"
 import {
   INVITEE,
@@ -117,6 +117,9 @@ describe("kua compte connexion", () => {
     const kua = await fenetre(coffre, serveur.adresse)
     await connecter(serveur, kua)
     await jusqua(() => kua.chemins().length === 2, "le jeton puis la liste au moteur")
+    await coffre.secrets.store(coffre.cles().find((cle) => /acces/.test(cle))!, "illisible")
+    await repit()
+    expect(kua.vue.etat().etape).toBe("connecte") // un coffre abîmé ne déconnecte pas une fenêtre qui sert
     await poserAcces(coffre, serveur.adresse, AUTRE_JETON)
     await jusqua(() => kua.remises().length === 2, "le nouveau jeton au moteur")
     await repit()
@@ -160,6 +163,33 @@ describe("kua compte connexion", () => {
     await jusqua(() => kua.chemins().length === 2, "le jeton puis la liste au moteur")
     expect(kua.chemins()).toEqual(["/kua/jeton", "/kua/modeles"])
     expect(kua.acces.pleine()).toBe(true)
+  })
+
+  it("jeton arrivé pendant une relecture faite avec l'ancien : la liste est relue avec le nouveau", async () => {
+    const [{ promise, resolve }, porteurs] = [Promise.withResolvers<void>(), [] as (string | null)[]]
+    const serveur = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch({ headers }) {
+        const porteur = headers.get("authorization")
+        porteurs.push(porteur)
+        if (porteurs.length === 2) await promise
+        return porteur === `Bearer ${AUTRE_JETON}` ? new Response(liste(annonce())) : new Response(null, { status: 401 })
+      },
+    })
+    fermer(() => void serveur.stop(true))
+    const adresse = `http://127.0.0.1:${serveur.port}`
+    const coffre = coffreDuMac()
+    await poserAcces(coffre, adresse, JETON)
+    const kua = await fenetre(coffre, adresse)
+    void kua.acces.relire()
+    await jusqua(() => porteurs.length === 2, "une relecture en cours")
+    await poserAcces(coffre, adresse, AUTRE_JETON)
+    await repit()
+    resolve()
+    await jusqua(() => kua.acces.pleine(), "la liste au moteur")
+    expect(porteurs.at(-1)).toBe(`Bearer ${AUTRE_JETON}`)
+    expect(kua.remises()).toEqual([JETON, AUTRE_JETON])
   })
 
   it("Changer d'adresse : retour au champ prérempli ; le premier lien ouvre encore", async () => {

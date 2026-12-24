@@ -169,7 +169,6 @@ export function creerCompte(serveur: string | undefined, secrets: () => Secrets)
   // --- Recevoir le lien -------------------------------------------------------------------------
 
   async function recevoir({ tentative, code }: LienRecu, connue: () => void): Promise<void> {
-    if (jeton !== undefined) return
     const attente = (await attentes()).find((garde) => garde.tentative === tentative)
     if (!attente) return verifierSuivie() // après une veille, sa minuterie peut être en retard
     connue()

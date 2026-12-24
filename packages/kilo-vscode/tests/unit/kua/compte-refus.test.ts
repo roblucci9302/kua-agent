@@ -102,6 +102,49 @@ describe("kua compte refus", () => {
     expect(kua.chemins()).toEqual([])
   })
 
+  it("lien refusé dans une fenêtre : l'autre, qui l'avait demandé, le dit aussi", async () => {
+    const serveur = await serveurDeKua()
+    const coffre = coffreDuMac()
+    const [une, autre] = [await fenetre(coffre, serveur.adresse), await fenetre(coffre, serveur.adresse)]
+    await demander(serveur, une)
+    const faux = new URL(await serveur.cliquer())
+    faux.searchParams.set("code", SECRET)
+    await autre.recevoir(faux.href)
+    await autre.vue.attendre("expire")
+    await une.vue.attendre("expire")
+  })
+
+  it("l'heure du Mac a reculé : une attente et des envois datés du futur ne comptent plus", async () => {
+    const serveur = await serveurDeKua()
+    const coffre = coffreDuMac()
+    const vraie = Date.now()
+    setSystemTime(new Date(vraie + 60 * MINUTE_MS))
+    const avant = await fenetre(coffre, serveur.adresse)
+    for (const _ of [1, 2, 3]) {
+      await demander(serveur, avant)
+      await avant.vue.dire("changer")
+    }
+    setSystemTime(new Date(vraie))
+    const kua = await fenetre(coffre, serveur.adresse)
+    await demander(serveur, kua) // depuis « adresse », et sans être bloqué
+    expect(serveur.vers("/compte/lien")).toHaveLength(4)
+  })
+
+  it("le panneau ne peut pas venir au premier plan : dit sans le contenu de l'erreur, et le lien ouvre encore", async () => {
+    const lignes = ecouterConsole()
+    const serveur = await serveurDeKua()
+    const kua = await fenetre(coffreDuMac(), serveur.adresse)
+    await demander(serveur, kua)
+    const lien = await serveur.cliquer()
+    kua.mises.panne = new Error(`échec pour ${lien} ${SECRET}`)
+    await kua.recevoir(lien)
+    await kua.vue.attendre("lien", ({ erreur }) => erreur === "serveur")
+    expect(secretsDans(lignes.join("\n"))).toEqual([])
+    kua.mises.panne = undefined
+    await kua.recevoir(lien)
+    await kua.vue.attendre("connecte")
+  })
+
   it("lien servi deux fois : la seconde remise est ignorée, connecté ou non", async () => {
     const serveur = await serveurDeKua()
     const kua = await fenetre(coffreDuMac(), serveur.adresse)
@@ -361,6 +404,10 @@ describe("kua compte refus", () => {
     await kua.recevoir(lien)
     await kua.vue.attendre("lien", ({ erreur }) => erreur === "serveur")
     serveur.rouvrir()
+    await kua.vue.dire("changer")
+    await kua.vue.dire("reessayer") // le code gardé en mémoire est oublié avec l'étape
+    await repit()
+    expect(kua.vue.etat().etape).toBe("adresse")
     const faux = new URL(lien)
     faux.searchParams.set("code", SECRET)
     await kua.recevoir(faux.href)

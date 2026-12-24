@@ -101,7 +101,8 @@ export type Vue = ReturnType<typeof vueDe>
 export async function fenetre(coffre: CoffreDuMac, adresse: string | undefined, options: { arretee?: boolean } = {}) {
   const acces = creerAcces(() => coffre.secrets, { KUA_PASSERELLE_URL: adresse })
   const moteur = await fauxMoteur()
-  const mises = { devant: 0 }
+  /** Fois où le panneau a été mis au premier plan ; `panne` : ce que l'éditeur lève à la place. */
+  const mises: { devant: number; panne?: Error } = { devant: 0 }
   const demarrer = async () => {
     const depart = await acces.preparer()
     await depart.remettre(moteur.port, MOT_DE_PASSE)
@@ -126,7 +127,10 @@ export async function fenetre(coffre: CoffreDuMac, adresse: string | undefined, 
       const { pathname: path, searchParams } = new URL(lien)
       // Comme l'éditeur : la requête lui arrive décodée.
       const query = [...searchParams].map(([nom, valeur]) => `${nom}=${valeur}`).join("&")
-      await recevoirAdresse({ path, query }, acces.compte, () => void mises.devant++)
+      await recevoirAdresse({ path, query }, acces.compte, () => {
+        mises.devant++
+        if (mises.panne) throw mises.panne
+      })
     },
     remises: () => moteur.demandes.filter(({ chemin }) => chemin === "/kua/jeton").map(({ corps }) => String(JSON.parse(corps).jeton)),
     chemins: () => moteur.demandes.map(({ chemin }) => chemin),
