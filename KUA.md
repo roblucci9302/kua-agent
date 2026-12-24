@@ -132,7 +132,11 @@ Ajouté :
   déjà servis. Les autres parcours qui ont besoin du chat se connectent d'abord par l'écran (invitation d'essai par
   `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Parcours `agent-compte-retrait` (M6b,
   scénario `compte.json`) : page « Compte », « Se déconnecter », reconnexion et réponse, puis compte coupé par
-  `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Repères de
+  `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Parcours
+  `agent-plafond` (M6b-2, scénario `plafond.json`) : au plafond normal, une demande servie dont le faux modèle annonce
+  une grosse dépense (`kua-scenario:plafond`), la suivante refusée ; la carte dit la limite et l'heure, sans bouton, ni
+  couverte ni coupée, et rien de plus ne part au faux modèle. Kua y tourne à l'heure de Kolkata, résumé automatique
+  coupé pour ce seul mode. Repères de
   l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
@@ -323,8 +327,9 @@ Ajouté :
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses
-  tentatives épuisées, se reprend comme un tour abandonné ; jamais une erreur de clé, une 4xx non
-  réessayable, ni un tour de mission (demande sans texte écrit par l'utilisateur, comme ceux de
+  tentatives épuisées, se reprend comme un tour abandonné ; un accès refusé (401, 403) aussi (M6b-2) : une session
+  fermée ramène à l'écran de connexion, ce qui reste est passager. Jamais un 402, un `ProviderAuthError`, une autre 4xx
+  non réessayable, ni un tour de mission (demande sans texte écrit par l'utilisateur, comme ceux de
   `/goal`). `webview-ui/src/kua/reessayer.tsx`, le bouton « Réessayer »/« Retry » (`common.retry` dans
   `textes.ts`) de la carte d'erreur, montré pour l'erreur du dernier message quand la reprise est
   possible. Essais (même table) : `packages/kilo-vscode/tests/unit/kua/reprise.test.ts`
@@ -332,16 +337,22 @@ Ajouté :
   `SessionProvider` sous happy-dom) et `packages/opencode/test/kua/reprise.test.ts`
   (`kua reprise moteur`, dont la vraie boucle du moteur reprise face au faux fournisseur).
 - Carte d'erreur (N5b) : `packages/kilo-vscode/webview-ui/src/kua/erreur.ts` classe l'erreur d'un tour
-  (accès refusé, cas `cle` : `APIError` 401 ou 403, ou `ProviderAuthError` ; panne : `panneDuModele` de
-  `reprise.ts`, la règle de N5a ; sinon autre erreur). `kua/carte-erreur.tsx`, la carte rendue par `ErrorDisplay` hors des cas propres à Kilo :
+  (accès refusé, cas `cle` : `APIError` 401 ou 403, ou `ProviderAuthError` ; limite du jour, `plafond` : 402 qui porte
+  `x-kua-erreur: kua_plafond`, jamais reconnu à son texte ; modèle très demandé, `sature` : tout 429 ; panne :
+  `panneDuModele` de `reprise.ts`, la règle de N5a ; sinon autre erreur). `kua/phrases-erreur.ts` (M6b-2) donne le titre
+  et la phrase : sans bouton, aucune phrase ne dit de réessayer (clés `.phrase.seule`) ; la limite du jour dit l'heure
+  locale de minuit UTC après la date du message, et parle au passé une fois ce moment passé. `kua/carte-erreur.tsx`, la carte rendue par `ErrorDisplay` hors des cas propres à Kilo :
   `role="alert"`, pictogramme « Refusé », titre et phrase du cas (clés `kua.erreur.*` de `textes.ts`, en
-  français et en anglais, lues par `texteKua`), puis Réessayer en bouton principal (panne ou accès refusé dont
-  la reprise est possible, `reessayerPossible` : la règle de N5a écarte un 401 ou un 403 non réessayable) ou rien.
+  français et en anglais, lues par `texteKua`), puis Réessayer en bouton principal (très demandé, panne ou accès
+  refusé dont la reprise est possible, `reessayerPossible`) ou rien ; jamais pour la limite du jour.
   Aucun bouton vers les réglages : il n'y a ni clé ni fournisseur à ajouter (M4b-3). Le texte brut de l'erreur part au
   journal de la vue (`console.warn`), jamais à l'écran. `CLES_KILO_GARDEES` nomme aussi `error.details.show`
   et `ui.sessionTurn.cancel`. Essais : `tests/unit/kua/carte-erreur.test.ts` (`kua carte erreur`) et sa
   fixture `tests/fixtures/kua/carte-erreur.tsx` (vraie carte, vrai `SessionProvider` et vraie ligne
-  d'activité sous happy-dom, en français et en anglais).
+  d'activité sous happy-dom, en français et en anglais). M6b-2 : `tests/unit/kua/limite-du-jour.test.ts`
+  (`kua limite du jour`) et `pannes.test.ts` (`kua pannes`), leur fixture `tests/fixtures/kua/pannes.tsx` et leur décor
+  `decor-carte.ts` ; contre la vraie passerelle et le vrai moteur, `packages/opencode/test/kua/limite.test.ts`
+  (`kua limite moteur` : l'en-tête arrive dans l'erreur du message, aucune nouvelle tentative).
 - Connexion perdue (N6, voie stricte) : `packages/opencode/src/kua/sonde-fournisseur.ts` : pendant l'attente
   du retour de la connexion (`SessionNetwork.ask`), la sonde de `watch` (toutes les 3 s) est, dans Kua
   (`KUA_SONDE_LOCALE=1`), une connexion TCP vers l'hôte du point d'accès du fournisseur de la session (le `dial`
