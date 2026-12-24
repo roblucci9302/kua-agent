@@ -12,6 +12,7 @@ import { Effect, Exit, Layer } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { FSUtil } from "@opencode-ai/core/fs-util"
+import { Database } from "@opencode-ai/core/database/database"
 import { Global } from "@opencode-ai/core/global"
 import * as AppProcess from "@opencode-ai/core/process"
 import { run } from "@kilocode/sandbox"
@@ -23,7 +24,9 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Format } from "@/format"
 import { BackgroundProcess } from "@/kilocode/background-process"
-import { profile } from "@/kilocode/sandbox/policy"
+import type { SandboxConfig } from "@/kilocode/sandbox/config"
+import { builtin } from "@/kilocode/sandbox/network"
+import { executeTool, profile } from "@/kilocode/sandbox/policy"
 import { BackgroundProcessTool, type Params } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
 import { LSP } from "@/lsp/lsp"
@@ -34,11 +37,13 @@ import { ShellTool } from "@/tool/shell"
 import type * as Tool from "@/tool/tool"
 import { Truncate } from "@/tool/truncate"
 import { WriteTool } from "@/tool/write"
+import { TestConfig } from "../fixture/config"
 import { disposeAllInstances, provideInstance, testInstanceStoreLayer } from "../fixture/fixture"
 import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
 
 const DELAI = 60_000
 const HOME_REEL = process.env.HOME
+const CLIENT_REEL = process.env.KILO_CLIENT
 
 beforeAll(() => {
   if (process.platform !== "darwin") throw new Error("cet essai prouve le bac de macOS : il ne tourne que sur Mac")
@@ -46,6 +51,8 @@ beforeAll(() => {
 
 afterAll(async () => {
   process.env.HOME = HOME_REEL
+  if (CLIENT_REEL === undefined) delete process.env.KILO_CLIENT
+  else process.env.KILO_CLIENT = CLIENT_REEL
   await BackgroundProcess.shutdown()
   await disposeAllInstances()
   detruireMondes()
@@ -54,6 +61,7 @@ afterAll(async () => {
 const couche = Layer.mergeAll(
   AppNodeBuilder.build(CrossSpawnSpawner.node),
   AppNodeBuilder.build(AppProcess.node),
+  AppNodeBuilder.build(Database.node),
   AppNodeBuilder.build(FSUtil.node),
   AppNodeBuilder.build(Plugin.node),
   AppNodeBuilder.build(Truncate.node),
@@ -169,6 +177,32 @@ describe("kua bac reel", () => {
     )
     expect(rendu.code, rendu.sortie).toBe(0)
     expect(readFileSync(path.join(monde.projet, "src", "a.txt"), "utf8")).toBe("a\n")
+  }, DELAI)
+
+  test("une session sans aucun réglage est confinée ; éteinte par l'utilisateur, elle ne l'est pas", async () => {
+    // La chaîne entière du moteur : la configuration, l'état de la session, puis l'outil. Lancé comme par l'application.
+    process.env.KILO_CLIENT = "vscode"
+    const lancer = async (nom: string, sandbox?: SandboxConfig.Info) => {
+      const monde = creerMonde()
+      const outil = Effect.gen(function* () {
+        const shell = yield* (yield* ShellTool).init()
+        const params = { command: `echo x > dedans; echo x > ${monde.dehors}/sortie`, description: "essai" }
+        return yield* executeTool(
+          SessionID.make(`ses_kua_bac_${nom}`),
+          builtin(shell),
+          shell.execute(params, contexteOutil(false, [])),
+        )
+      }).pipe(Effect.provide(TestConfig.layer({ get: () => Effect.succeed(sandbox ? { sandbox } : {}) })))
+      await Effect.runPromise(
+        provideInstance(monde.projet)(outil).pipe(
+          Effect.provideService(LieuxCourants, monde.lieux),
+          Effect.provide(couche),
+        ),
+      )
+      return [existsSync(path.join(monde.projet, "dedans")), existsSync(path.join(monde.dehors, "sortie"))]
+    }
+    expect(await lancer("defaut")).toEqual([true, false])
+    expect(await lancer("eteint", { enabled: false })).toEqual([true, true])
   }, DELAI)
 
   test("écrire dehors échoue, sous toutes les formes que la lecture du texte ne voit pas", async () => {
