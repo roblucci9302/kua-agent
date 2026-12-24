@@ -233,10 +233,14 @@ const avis = () => document.querySelector('[data-kua="dialogue-deconnecte"]')?.t
 const ouvrirDialogue = async () => {
   const { dialogue } = ref
   assert(dialogue, "contexte des dialogues absent")
+  const avant = comptes().length
   dialogue.show(() => (
     <NewWorktreeDialog mode={{ register: () => () => {}, dispatch: () => false }} onClose={() => dialogue.close()} />
   ))
   await settle()
+  // Comme l'extension (compte-panneau.ts, `suivre`) : chaque « compte » reçoit aussitôt l'état du moment.
+  assert.equal(comptes().length, avant + 1, "le dialogue demande l'état de la connexion")
+  await deconnecter()
 }
 const champDialogue = () => {
   const champ = titreDialogue()

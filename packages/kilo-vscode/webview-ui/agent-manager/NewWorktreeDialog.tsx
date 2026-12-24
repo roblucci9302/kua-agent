@@ -491,6 +491,7 @@ export const NewWorktreeDialog: Component<{
   })
 
   const canSubmit = () => {
+    if (deconnecte()) return false // kua_change: déconnecté, rien n'est créé ni envoyé (M6b-3)
     if (starting()) return false
     if (speech.active()) return false
     // In goal mode the objective replaces the prompt, so a session can only
@@ -514,7 +515,7 @@ export const NewWorktreeDialog: Component<{
   }
 
   const handleSubmit = () => {
-    if (deconnecte() || !canSubmit()) return // kua_change: déconnecté, rien n'est créé ni envoyé (M6b-3)
+    if (!canSubmit()) return
     const customBranch = branchName().trim() || undefined
     if (!validBranch(customBranch)) {
       showToast({
