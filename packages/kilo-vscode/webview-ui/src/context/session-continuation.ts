@@ -39,7 +39,7 @@ export function continuation(input: {
       )
   )
     return
-  if (repriseApresErreur(assistant.error, input.parts(user.id))) return assistant.id // kua_change: abandon, ou panne épuisée (N5a)
+  if (repriseApresErreur(assistant.error, input.parts(user.id))) return assistant.id // kua_change: abandon, panne épuisée (N5a) ou accès refusé (M6b-2)
   if (assistant.error) return
   if (!assistant.finish || assistant.finish === "tool-calls") return assistant.id
 }
