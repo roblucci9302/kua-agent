@@ -1,4 +1,4 @@
-// kua_change: fichier de Kua. Combien de temps l'extension attend que le moteur annonce son port.
+// kua_change: fichier de Kua. Combien de temps l'extension attend que le moteur soit prêt.
 // Appelé par services/cli-backend/server-manager.ts à la place du délai fixe de Kilo ; ne dépend pas de vscode.
 
 /**
@@ -34,7 +34,7 @@ function decisionDemarrage(etat: { ecouleMs: number; vivant: boolean }): Decisio
 }
 
 export interface Demarrage {
-  /** Le moteur a annoncé son port. */
+  /** Le moteur est prêt : port annoncé et jeton remis. */
   pret: () => boolean
   /** Le processus du moteur tourne encore. */
   vivant: () => boolean

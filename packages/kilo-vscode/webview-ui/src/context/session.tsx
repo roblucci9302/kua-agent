@@ -143,7 +143,7 @@ export const SessionProvider: ParentComponent = (props) => {
   const vscode = useVSCode()
   const server = useServer()
   const provider = useProvider()
-  const { config } = useConfig()
+  const { config, globalConfig } = useConfig() // kua_change
   const language = useLanguage()
   // The Agent Manager nests a second provider for the subagent inspector; the outer one owns the toasts.
   const nested = useContext(SessionContext) !== undefined
@@ -440,9 +440,9 @@ export const SessionProvider: ParentComponent = (props) => {
     return parseModelString(config().agent?.[agentName]?.model)
   }
 
-  /** Global default model from config (config.model). */
+  /** kua_change: le choix global de l'utilisateur seul ; `config().model` porte aussi notre défaut. */
   function getGlobalModel(): ModelSelection | null {
-    return parseModelString(config().model)
+    return parseModelString(globalConfig().model) // kua_change
   }
 
   function environment() {
@@ -453,9 +453,8 @@ export const SessionProvider: ParentComponent = (props) => {
       organizationId: provider.organizationId(),
       defaults: provider.defaults(),
       getModeModel,
-      // kua_change: notre configuration pose toujours un modèle, c'est le défaut : il passe après le dernier choix
-      getGlobalModel: () => null, // kua_change
-      fallback: getGlobalModel() ?? KILO_AUTO, // kua_change
+      getGlobalModel, // kua_change: le choix de l'utilisateur passe avant le dernier choix
+      fallback: parseModelString(config().model) ?? KILO_AUTO, // kua_change: notre défaut passe après lui
     }
   }
 
@@ -484,7 +483,7 @@ export const SessionProvider: ParentComponent = (props) => {
     }
   })
 
-  // Precedence: Pick(scope, agent) > agent config > global config > org/recents > fallback.
+  // kua_change: Pick(scope, agent) > agent config > user's global choice > org/recents > server default.
   // The no-session composer keeps its own picks under the reserved COMPOSER scope.
   function selected(sessionID?: string): ModelSelection | null {
     const id = sessionID ?? currentSessionID() ?? COMPOSER

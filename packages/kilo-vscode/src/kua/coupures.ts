@@ -34,13 +34,14 @@
 // Configuration (KILO_CONFIG_CONTENT, fusionnée par le moteur après les fichiers de l'utilisateur
 // et du projet, config/config.ts) :
 // - disabled_providers += "kilo" : la passerelle de Kilo n'est plus proposée ni interrogée
-//   (provider/models.ts). Apertis reste : sans clé de l'utilisateur, rien n'est demandé
-//   (provider/model-cache.ts), et c'est un fournisseur choisi par l'utilisateur.
+//   (provider/models.ts). Les autres fournisseurs de Kilo, Apertis compris, sont écartés par `enabled_providers`
+//   (plus bas).
 // - share: "disabled", autoupdate: false, experimental.openTelemetry: false : les mêmes coupures
 //   côté configuration, que le panneau de réglages ne peut pas rallumer.
 // Modèles (M4b-1, modeles.ts) : `provider`, `enabled_providers`, `model` et `small_model` sont les nôtres, à la place de ceux
 // de l'utilisateur : toute demande passe par notre serveur. Posés même sans aucun modèle, ils écartent aussi ceux que
-// donneraient un projet, l'environnement ou une clé enregistrée.
+// donneraient un projet, l'environnement ou une clé enregistrée. Seule exception : un choix GLOBAL de l'utilisateur pour un
+// modèle de notre liste reste (packages/opencode/src/kua/choix-modele.ts).
 // - KUA_PASSERELLE_URL : l'adresse contrôlée de notre serveur, ou rien (le moteur refuse alors toute demande).
 // - KUA_JETON*, BUN_CONFIG_VERBOSE_FETCH retirées : le jeton est remis après le démarrage (acces.ts), jamais par
 //   l'environnement, et Bun n'écrit pas les en-têtes des demandes dans un journal.

@@ -54,6 +54,7 @@ import { SandboxConfig } from "@/kilocode/sandbox/config"
 import { ExternalMarkdown } from "@/kilocode/config/external-markdown"
 import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode_change
 import { ProviderModels } from "@/kilocode/config/provider-models"
+import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -923,6 +924,7 @@ const layer = Layer.effect(
               warnings, // kilocode_change - retain excess-key diagnostics from inline config
             ).pipe(
               Effect.tap(() => Effect.logDebug("loaded custom config from KILO_CONFIG_CONTENT")),
+              Effect.map((next) => garderChoixGlobal(next, global)), // kua_change: le choix global de modèle n'est pas écrasé
               Effect.catchDefect((err: unknown) => {
                 caughtWarning(warnings, source, err)
                 return Effect.succeed({} as Info)

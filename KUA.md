@@ -137,9 +137,13 @@ Ajouté :
   inconnu du moteur marche. `enabled_providers` et `whitelist`, posés même sans liste, écartent les fournisseurs et les
   modèles qu'ajouteraient l'environnement, une clé enregistrée ou un projet. `limit.input` fait résumer à
   « contexte moins sortie ». Une réponse illisible donne une configuration sans modèle, jamais une erreur.
-  Le modèle par défaut (`model`) sert quand l'utilisateur n'a rien choisi, ou quand son dernier choix n'est plus annoncé
+  Le modèle par défaut (`model`) sert quand l'utilisateur n'a rien choisi, ou quand ses choix ne sont plus annoncés
   (`tests/unit/kua/choix-modele.test.ts`). Essais : `tests/unit/kua/modeles.test.ts`, et le vrai
   moteur dans `packages/opencode/test/kua/fournisseur-unique.test.ts` (décor : `moteur-kua.ts`).
+- `packages/opencode/src/kua/choix-modele.ts` (M4b-1, voie stricte) : `KILO_CONFIG_CONTENT` est fusionné en dernier ; le
+  `model` et le `small_model` de la configuration GLOBALE (Réglages > Modèles) y remplacent les nôtres, chacun à part,
+  s'ils sont dans la `whitelist` de `kua`. Ceux d'un projet ne comptent jamais. Fonction pure, appelée en un seul endroit
+  de `packages/opencode/src/config/config.ts` (`kua_change`). Essais : `test/kua/fournisseur-unique.test.ts`.
 - `packages/kilo-vscode/src/kua/acces.ts` (M4b-1, voie stricte) : ce que l'extension fait à chaque démarrage du moteur.
   Avant le lancement, elle lit `GET /v1/modeles` (jeton en `Authorization`, 3 s et 256 Ko au plus, corps compris, aucune
   redirection suivie, certificat vérifié même si `NODE_TLS_REJECT_UNAUTHORIZED=0`) ; sans adresse, sans jeton ou sans
@@ -487,8 +491,9 @@ Modifié :
 
 - Modèle par défaut (M4b-1) : les réglages `kilo-code.new.model.providerID` et `.modelID` (`kilo-auto/free`) sont retirés
   de `packages/kilo-vscode/package.json` (JSON, sans marqueur possible) et `src/KiloProvider.ts` ne les lit plus ; dans
-  `webview-ui/src/context/session.tsx`, le modèle de la configuration devient le repli, après le dernier choix de
-  l'utilisateur : chez Kilo il passait devant, et le nôtre est toujours posé.
+  `webview-ui/src/context/session.tsx`, l'ordre est : choix de la conversation, modèle du mode, choix global de
+  l'utilisateur (`globalConfig`), dernier choix, puis modèle de la configuration : chez Kilo ce dernier passait devant le
+  dernier choix, et le nôtre est toujours posé.
 
 Les noms du moteur (M1) : le moteur s'appelle « kua » et range tout sous « kua » ; les anciens
 dossiers `kilo` de l'utilisateur ne sont ni lus, ni déplacés, ni effacés (aucune migration).
