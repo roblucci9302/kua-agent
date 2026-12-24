@@ -170,49 +170,6 @@ describe("kua fournisseur unique", () => {
     expect(await resume(seuil)).toBe(true)
   })
 
-  test("refusée en 413 kua_contexte à cause de ses images, la conversation est résumée puis repart sans elles", async () => {
-    // Sa propre passerelle : le prix d'une image y change en cours de route, comme si la conversation en portait trop.
-    const table = TABLE_INVENTEE.map((modele) => ({ ...modele }))
-    const chere = await servirPasserelle({ table })
-    try {
-      const liste = { modeles: await lireListe(chere.passerelle) }
-      const lance = await lancerMoteur({
-        maison: path.join(dossier.chemin, "maison-images"),
-        configuration: configurerModeles(chere.adresse, liste),
-        env: { KUA_PASSERELLE_URL: chere.adresse },
-      })
-      autres.push(lance)
-      await remettre(lance)
-      const vierge = await ecrire(path.join(dossier.chemin, "projet-images"), { "a.txt": "" })
-      const session = await lance.ouvrirSession(vierge)
-      const modele = cleInvente("qwen")
-      const poser = async (demande: { texte: string; image?: string }) =>
-        JSON.parse(await (await lance.demander(vierge, session, { modele, ...demande })).text()) as Message // as : contrat de la route
-
-      const premiere = await poser({ texte: "Regarde cette image", image: PIXEL })
-      expect(erreurDe(premiere)).toBe("")
-      expect(chere.appels.at(-1)?.brut).toContain("data:image/")
-
-      // Dès lors, toute demande qui porte une image coûte plus que le plafond par demande : 413 kua_contexte.
-      for (const ligne of table) ligne.jetonsParImage = 1_000_000_000
-      const avant = { appels: chere.appels.length, recues: chere.recues.length }
-      const seconde = await poser({ texte: "Et maintenant ?" })
-      expect(erreurDe(seconde)).toBe("")
-
-      const messages = await lance.lire<Message[]>(`/session/${session}/message`, vierge)
-      expect(messages.some(({ parts }) => parts.some(({ type }) => type === "compaction"))).toBe(true)
-      expect(texteDe(messages.at(-1)!)).toContain(REPONSE)
-      // La demande refusée est arrivée à la passerelle sans atteindre le fournisseur ; rien de ce qui l'a atteint
-      // ensuite ne porte l'image.
-      const parties = chere.appels.slice(avant.appels)
-      expect(chere.recues.length - avant.recues).toBeGreaterThan(parties.length)
-      expect(parties.length).toBeGreaterThan(0)
-      for (const appel of parties) expect(appel.brut).not.toContain("data:image/")
-    } finally {
-      chere.fermer()
-    }
-  }, 90_000)
-
   test("ni la clé de l'environnement, ni une clé enregistrée, ni le projet n'ajoutent un fournisseur ou un modèle", async () => {
     const { providers } = await moteur.lire<{ providers: Annonce[] }>("/config/providers", projet)
     expect(providers.map(({ id, models }) => [id, Object.keys(models).sort()])).toEqual([
@@ -336,5 +293,51 @@ describe("kua fournisseur unique", () => {
     expect(existsSync(temoin)).toBe(false)
     expect(obtenus).toEqual(INVENTES.map((nom) => [substitues[nom], true]))
     expect(passerelle.recues.length).toBe(recues)
+  }, 90_000)
+})
+
+// Groupe à part : kua-essais.yml compte exactement ceux de « kua fournisseur unique ».
+describe("kua vieilles images", () => {
+  test("refusée en 413 kua_contexte à cause de ses images, la conversation est résumée puis repart sans elles", async () => {
+    // Sa propre passerelle : le prix d'une image y change en cours de route, comme si la conversation en portait trop.
+    const table = TABLE_INVENTEE.map((modele) => ({ ...modele }))
+    const chere = await servirPasserelle({ table })
+    try {
+      const liste = { modeles: await lireListe(chere.passerelle) }
+      const lance = await lancerMoteur({
+        maison: path.join(dossier.chemin, "maison-images"),
+        configuration: configurerModeles(chere.adresse, liste),
+        env: { KUA_PASSERELLE_URL: chere.adresse },
+      })
+      autres.push(lance)
+      await remettre(lance)
+      const vierge = await ecrire(path.join(dossier.chemin, "projet-images"), { "a.txt": "" })
+      const session = await lance.ouvrirSession(vierge)
+      const modele = cleInvente("qwen")
+      const poser = async (demande: { texte: string; image?: string }) =>
+        JSON.parse(await (await lance.demander(vierge, session, { modele, ...demande })).text()) as Message // as : contrat de la route
+
+      const premiere = await poser({ texte: "Regarde cette image", image: PIXEL })
+      expect(erreurDe(premiere)).toBe("")
+      expect(chere.appels.at(-1)?.brut).toContain("data:image/")
+
+      // Dès lors, toute demande qui porte une image coûte plus que le plafond par demande : 413 kua_contexte.
+      for (const ligne of table) ligne.jetonsParImage = 1_000_000_000
+      const avant = { appels: chere.appels.length, recues: chere.recues.length }
+      const seconde = await poser({ texte: "Et maintenant ?" })
+      expect(erreurDe(seconde)).toBe("")
+
+      const messages = await lance.lire<Message[]>(`/session/${session}/message`, vierge)
+      expect(messages.some(({ parts }) => parts.some(({ type }) => type === "compaction"))).toBe(true)
+      expect(texteDe(messages.at(-1)!)).toContain(REPONSE)
+      // La demande refusée est arrivée à la passerelle sans atteindre le fournisseur ; rien de ce qui l'a atteint
+      // ensuite ne porte l'image.
+      const parties = chere.appels.slice(avant.appels)
+      expect(chere.recues.length - avant.recues).toBeGreaterThan(parties.length)
+      expect(parties.length).toBeGreaterThan(0)
+      for (const appel of parties) expect(appel.brut).not.toContain("data:image/")
+    } finally {
+      chere.fermer()
+    }
   }, 90_000)
 })
