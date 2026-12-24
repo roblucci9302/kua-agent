@@ -38,9 +38,24 @@ export type Reglages = {
 
 export type Plafonds = { global: number; compte: number }
 
-/** Une ligne de journal : jamais de texte, de jeton, de clé ni d'adresse demandée. */
+/** Gestes de connexion et d'administration ; `envoi` est le travail qui suit la réponse à `lien`. */
+export type ActionCompte =
+  | "lien"
+  | "envoi"
+  | "retour"
+  | "jeton"
+  | "deconnexion"
+  | "inviter"
+  | "revoquer"
+  | "lien-essai"
+
+/**
+ * Une ligne de journal : jamais de texte, de clé, ni d'adresse demandée ; ni adresse e-mail, jeton, code,
+ * vérificateur, tentative ou secret.
+ */
 export type EntreeJournal = {
   evenement: "refus" | "fin" | "panne"
+  action?: ActionCompte
   fournisseur?: NomFournisseur
   modele?: string
   compte?: string

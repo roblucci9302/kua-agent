@@ -5,7 +5,14 @@ import type { Compte } from "./magasin.ts"
 import { NANODOLLARS } from "./prix.ts"
 import type { NomFournisseur, Reglages } from "./types.ts"
 
-export type Configuration = { port: number; jetons: [empreinte: string, compte: Compte][]; reglages: Reglages }
+export type ReglagesComptes = { adressePublique: string; secretAdmin: string }
+export type Configuration = {
+  port: number
+  jetons: [empreinte: string, compte: Compte][]
+  reglages: Reglages
+  /** Absent : pas de comptes sur invitation, seuls les jetons fixes ouvrent. */
+  comptes?: ReglagesComptes
+}
 type Environnement = Record<string, string | undefined>
 
 const PORT_MAX = 65_535

@@ -1,5 +1,6 @@
 // Le chemin d'une demande : jeton, route, corps, réservation, appel, relais, règlement.
 import { empreinte, entetesAmont, lireJeton } from "./acces.ts"
+import type { Connexion } from "./connexion.ts"
 import { preparer } from "./demande.ts"
 import type { DemandePrete } from "./demande.ts"
 import { REFUS_ILLISIBLE, ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
@@ -30,9 +31,11 @@ export type Dependances = {
   ouverts?: readonly NomFournisseur[]
   /** Durée la plus longue d'un appel. */
   dureeMaxMs?: number
+  /** Comptes sur invitation. Absent : seuls les jetons du magasin ouvrent, et les routes de compte n'existent pas. */
+  connexion?: Connexion
 }
 
-type Outils = Required<Dependances>
+type Outils = Required<Omit<Dependances, "connexion">> & Pick<Dependances, "connexion">
 /** Ce qu'on sait de la demande en cours ; `noter` écrit son unique ligne de journal. */
 type Suivi = { connu: Partial<EntreeJournal>; noter: (fin: EntreeJournal) => void }
 type Engagement = { id: string; prete: DemandePrete; fournisseur: NomFournisseur }

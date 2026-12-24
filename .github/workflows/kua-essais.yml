@@ -135,10 +135,13 @@ jobs:
         ./test/proxy.test.ts
       FICHIERS_BAC_ATTENDUS: "1"
       # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
-      FICHIERS_PASSERELLE_ATTENDUS: "11"
+      FICHIERS_PASSERELLE_ATTENDUS: "14"
       ESSAIS_PASSERELLE_ATTENDUS: |
         passerelle acces >=10
         passerelle bout en bout >=4
+        passerelle compte parcours >=10
+        passerelle compte refus >=21
+        passerelle compte vol >=14
         passerelle compteur >=17
         passerelle demande >=19
         passerelle erreurs >=17

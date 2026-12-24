@@ -1,5 +1,6 @@
 // Décor des essais : faux amont dans les quatre formats, demandes telles que l'agent les envoie, banc.
 import { expect } from "bun:test"
+import type { Connexion } from "../connexion.ts"
 import type { ModeleAnnonce } from "../liste.ts"
 import { creerMagasinMemoire } from "../magasin.ts"
 import type { Magasin } from "../magasin.ts"
@@ -401,6 +402,7 @@ export type OptionsBanc = {
   /** Garde fermés les fournisseurs et les modèles que le code ferme ; sinon le banc les ouvre tous. */
   fermeturesDuCode?: boolean
   magasin?: (magasin: Magasin) => Magasin
+  connexion?: Connexion
 }
 
 export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
@@ -435,6 +437,7 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
     },
     ...(options.fermeturesDuCode ? {} : { ouverts: FOURNISSEURS }),
     ...(options.dureeMaxMs === undefined ? {} : { dureeMaxMs: options.dureeMaxMs }),
+    ...(options.connexion ? { connexion: options.connexion } : {}),
     magasin,
     journal: (entree) => journal.push(entree),
     table: options.fermeturesDuCode ? table : table.map((modele) => ({ sortieBornee: "ouvert par le banc", ...modele })),
