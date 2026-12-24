@@ -70,7 +70,9 @@ function jouer() {
 const temoin = jouer()
 console.log(`TEMOIN : ${temoin.passes} passés, ${temoin.tombes.length} tombés`)
 let survivants = temoin.tombes.length
-for (const [protection, fichier, avant, apres] of RETRAITS) {
+RETRAITS.push(["limite de taille elle-même", "connexion.ts", "const CORPS_MAX_OCTETS = 4 * 1024", "const CORPS_MAX_OCTETS = 1e9"])
+const SURVIVANTS = ["révocation : invitation fermée", "corps de 4 Ko au plus", "limite de taille elle-même"]
+for (const [protection, fichier, avant, apres] of RETRAITS.filter(([nom]) => SURVIVANTS.includes(nom))) {
   const chemin = path.join(RACINE, fichier)
   const source = fs.readFileSync(chemin, "utf8")
   if (source.split(avant).length !== 2) {
