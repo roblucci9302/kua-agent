@@ -3,6 +3,7 @@
 // `rang` : la place d'un élément sur l'écran, pour qu'un clic de souris ne touche que lui.
 
 function correspond(el, simple) {
+  if (simple === "*") return true;
   const motif = /^([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)([\^*]?=)"([^"]*)"\]|\[([\w-]+)\]/y;
   while (motif.lastIndex < simple.length) {
     const debut = motif.lastIndex;
