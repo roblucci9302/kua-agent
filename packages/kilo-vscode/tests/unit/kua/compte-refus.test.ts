@@ -41,6 +41,22 @@ async function effetDe(kua: Fenetre, lien: string) {
 const RIEN = { etats: 0, devant: 0 }
 
 describe("kua compte refus", () => {
+  it("déjà connecté : le lien d'une demande restée en attente montre Kua, sans recouvrir le chat ni rien envoyer", async () => {
+    const serveur = await serveurDeKua()
+    const coffre = coffreDuMac()
+    const kua = await fenetre(coffre, serveur.adresse)
+    await demander(serveur, kua)
+    const demandes = await coffre.secrets.get("kua.connexion")
+    const lien = await serveur.cliquer()
+    await kua.recevoir(lien)
+    await kua.vue.attendre("connecte")
+    await repit()
+    // Une autre fenêtre demandait un lien au même moment : son attente a été rangée après.
+    await coffre.secrets.store("kua.connexion", demandes!)
+    expect(await effetDe(kua, lien)).toEqual({ etats: 0, devant: 1 })
+    expect(serveur.vers("/compte/jeton")).toHaveLength(1)
+  })
+
   it("tentative inconnue : aucun effet, aucun appel au serveur, pas même au premier plan", async () => {
     const serveur = await serveurDeKua()
     const kua = await fenetre(coffreDuMac(), serveur.adresse)
