@@ -1,5 +1,9 @@
-// kua_change: route propre à Kua (M4b-1) : `PUT /kua/jeton`, corps `{"jeton": "..."}` ; `true`, ou 400 sans détail.
-// L'extension y remet le jeton d'accès après le démarrage du moteur ; aucun projet n'est nécessaire.
+// kua_change: routes propres à Kua ; aucun projet n'est nécessaire.
+// - `PUT /kua/jeton` (M4b-1), corps `{"jeton": "..."}` : l'extension y remet le jeton d'accès après le démarrage du moteur.
+//   `true`, ou 400 sans détail.
+// - `PUT /kua/modeles` (M4b-2), corps : la liste traduite par l'extension (liste.ts), pour un moteur parti sans modèle.
+//   `true`, et chaque projet relit sa configuration ; 400 sans détail ; 409 si la liste en place n'est pas vide, ou si une
+//   session travaille, dans n'importe quel projet : la relecture arrêterait son travail.
 //
 // - Une API à part, comme celle des événements : ajoutée à RootHttpApi, elle obligerait les essais de Kilo à la servir.
 // - `Authorization` exige le mot de passe du serveur quand il existe ; sans lui, la remise est refusée ici. La liste
@@ -10,8 +14,11 @@ import { Effect, Layer, Schema } from "effect"
 import { HttpServerResponse } from "effect/unstable/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/unstable/httpapi"
 import { ServerAuth } from "@/server/auth"
+import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Authorization, authorizationLayer } from "@/server/routes/instance/httpapi/middleware/authorization"
+import { SessionStatus } from "@/session/status"
 import { KuaJeton } from "./jeton"
+import { KuaListe } from "./liste"
 
 const JetonApi = HttpApi.make("kua").add(
   HttpApiGroup.make("kua")
@@ -20,6 +27,10 @@ const JetonApi = HttpApi.make("kua").add(
         success: Schema.Boolean,
         error: [HttpApiError.BadRequest, HttpApiError.UnauthorizedNoContent],
       }),
+      HttpApiEndpoint.put("modeles", "/kua/modeles", {
+        success: Schema.Boolean,
+        error: [HttpApiError.BadRequest, HttpApiError.UnauthorizedNoContent, HttpApiError.Conflict],
+      }),
     )
     .middleware(Authorization),
 )
@@ -27,14 +38,29 @@ const JetonApi = HttpApi.make("kua").add(
 const handlers = HttpApiBuilder.group(JetonApi, "kua", (handlers) =>
   Effect.gen(function* () {
     const acces = yield* ServerAuth.Config
-    return handlers.handleRaw("jeton", (ctx) =>
-      Effect.gen(function* () {
-        if (!ServerAuth.required(acces)) return yield* new HttpApiError.Unauthorized({})
-        const texte = yield* Effect.orDie(ctx.request.text)
-        if (!KuaJeton.recevoir(texte)) return yield* new HttpApiError.BadRequest({})
-        return HttpServerResponse.jsonUnsafe(true)
-      }),
-    )
+    return handlers
+      .handleRaw("jeton", (ctx) =>
+        Effect.gen(function* () {
+          if (!ServerAuth.required(acces)) return yield* new HttpApiError.Unauthorized({})
+          const texte = yield* Effect.orDie(ctx.request.text)
+          if (!KuaJeton.recevoir(texte)) return yield* new HttpApiError.BadRequest({})
+          return HttpServerResponse.jsonUnsafe(true)
+        }),
+      )
+      .handleRaw("modeles", (ctx) =>
+        Effect.gen(function* () {
+          if (!ServerAuth.required(acces)) return yield* new HttpApiError.Unauthorized({})
+          const liste = KuaListe.lire(yield* Effect.orDie(ctx.request.text))
+          if (!liste) return yield* new HttpApiError.BadRequest({})
+          // D'un seul tenant : la liste posée, chaque projet la relit, même si l'extension n'attend plus la réponse.
+          return yield* Effect.gen(function* () {
+            const occupees = yield* SessionStatus.busyAll()
+            if (occupees.size > 0 || !KuaListe.poser(liste)) return yield* new HttpApiError.Conflict({})
+            yield* disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true })
+            return HttpServerResponse.jsonUnsafe(true)
+          }).pipe(Effect.uninterruptible)
+        }),
+      )
   }),
 )
 

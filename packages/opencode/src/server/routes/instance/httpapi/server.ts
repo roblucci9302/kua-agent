@@ -128,7 +128,7 @@ import {
   provideListener as provideKiloListenerRoutes,
 } from "@/kilocode/server/httpapi/server"
 // kilocode_change end
-import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise du jeton (M4b-1)
+import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise du jeton (M4b-1) et de la liste (M4b-2)
 import { instanceContextLayer } from "./middleware/instance-context"
 import { workspaceRoutingLayer } from "./middleware/workspace-routing"
 import { disposeMiddleware } from "./lifecycle"
@@ -306,7 +306,7 @@ export function createRoutes(
 
   return Layer.mergeAll(
     rootApiRoutes,
-    jetonRoutes, // kua_change - PUT /kua/jeton
+    jetonRoutes, // kua_change - PUT /kua/jeton, PUT /kua/modeles
     eventApiRoutes,
     ptyConnectApiRoutes,
     instanceRoutes,
@@ -358,7 +358,7 @@ export function createListenerRoutes(corsOptions?: CorsOptions) {
 
   return Layer.mergeAll(
     rootApiRoutes,
-    jetonRoutes, // kua_change - PUT /kua/jeton
+    jetonRoutes, // kua_change - PUT /kua/jeton, PUT /kua/modeles
     eventApiRoutes,
     ptyConnectApiRoutes,
     instanceRoutes,
