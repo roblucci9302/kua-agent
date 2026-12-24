@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, mock, test } from "node:test";
@@ -143,11 +143,11 @@ test("relais fermé : port fermé, connexions en cours coupées ; rouvert : mêm
 });
 
 test("relais : une longue réponse passe entière et dans l'ordre, dans les deux sens", async () => {
-  const { createServer } = await import("node:net");
   const echo = createServer({ allowHalfOpen: true }, (s) => { s.pipe(s); });
   await new Promise((fin) => echo.listen(0, "127.0.0.1", fin));
+  arrets.push(() => echo.close());
   const relais = banc.creerRelais(echo.address().port);
-  arrets.push(async () => { await relais.fermer(); echo.close(); });
+  arrets.push(() => relais.fermer());
   const port = await relais.ouvrir();
   const envoye = randomBytes(3_000_000);
   const recu = await new Promise((fin, echec) => {
