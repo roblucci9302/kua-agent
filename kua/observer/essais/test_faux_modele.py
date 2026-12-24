@@ -8,6 +8,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -289,7 +290,7 @@ class TestScenarioLent(unittest.TestCase):
 
 class TestScenarioPanne(unittest.TestCase):
     """Scénario « panne » (fiche N5a) : tant que le fichier témoin existe, toute requête dont un message de
-    l'utilisateur porte le mot reçoit 500 avec `retry-after-ms: 100` ; sans témoin, un texte simple."""
+    l'utilisateur porte le mot reçoit 500 avec `retry-after: 0.1` ; sans témoin, un texte simple."""
 
     def setUp(self):
         self.dossier = tempfile.mkdtemp()
@@ -350,7 +351,9 @@ class TestScenarioPanne(unittest.TestCase):
         try:
             r = poster()
             self.assertEqual(r.status, 500)
-            self.assertEqual(r.getheader("retry-after-ms"), "100")
+            # En secondes, comme un vrai fournisseur : la passerelle de Kua ne transmet que cet en-tête.
+            self.assertEqual(r.getheader("retry-after"), "0.1")
+            self.assertIsNone(r.getheader("retry-after-ms"))
             self.assertIn("error", json.loads(r.read()))
             os.remove(self.temoin)
             r = poster()
@@ -364,6 +367,34 @@ class TestScenarioPanne(unittest.TestCase):
             entrees = [json.loads(l) for l in f]
         self.assertEqual([e["reponse"] for e in entrees], ["panne", "texte"])
         self.assertEqual([e.get("statut") for e in entrees], [500, 200])
+
+
+class TestScenarioEnvironnement(unittest.TestCase):
+    """Scénario « printenv » (M4b-1) : une commande qui lit son environnement et celui du moteur, puis un texte. Le
+    banc y cherche ce qui ne doit pas s'y trouver."""
+
+    MESSAGES = [{"role": "user", "content": "kua-scenario:printenv Lis ton environnement"}]
+
+    def decider(self, messages, outils=True):
+        return faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+
+    def test_une_commande_puis_un_texte(self):
+        r = self.decider(self.MESSAGES)
+        self.assertEqual((r["type"], r["nom"]), ("outil", "bash"))
+        self.assertEqual(r["arguments"]["workdir"], DOSSIER)
+        lue = subprocess.run(["sh", "-c", r["arguments"]["command"]], env={"PATH": os.environ["PATH"], "TEMOIN_ESSAI": "vu"},
+                             capture_output=True, text=True, check=False)
+        self.assertIn("TEMOIN_ESSAI=vu", lue.stdout)
+        self.assertIn(os.path.basename(__file__), lue.stdout, "la commande du processus parent")
+        r = self.decider(self.MESSAGES + [RESULTAT_OUTIL])
+        self.assertEqual((r["type"], r["texte"]), ("texte", faux_modele.TEXTE_APRES_ENVIRONNEMENT))
+
+    def test_sans_outils_un_texte(self):
+        self.assertEqual(self.decider(self.MESSAGES, outils=False)["type"], "texte")
+
+    def test_une_question_d_avant_n_a_pas_deja_repondu(self):
+        messages = [{"role": "user", "content": "kua-scenario:texte Bonjour"}, {"role": "assistant", "content": "ok"}] + self.MESSAGES
+        self.assertEqual(self.decider(messages)["type"], "outil")
 
 
 MOT_UNE_PANNE = "kua-scenario:une-panne"
@@ -406,7 +437,7 @@ class TestScenarioUnePanne(unittest.TestCase):
     def test_scenario_panne_garde_son_attente(self):
         r = self.decider([{"role": "user", "content": MOT_PANNE + " Explique"}])
         self.assertEqual(r["type"], "panne")
-        self.assertEqual(r.get("attente"), faux_modele.ATTENTE_PANNE_MS)
+        self.assertEqual(r.get("attente"), faux_modele.ATTENTE_PANNE_S)
         self.assertFalse(r.get("lever"))
 
     def test_serveur_une_500_sans_attente_puis_texte_et_temoin_retire(self):

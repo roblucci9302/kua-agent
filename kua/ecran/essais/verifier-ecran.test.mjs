@@ -235,7 +235,7 @@ test("--controler juge le scénario sans jouer d'étape", async () => {
   assert.equal((await jouer(mauvais, { argv: ["--controler", mauvais.argv[1]] })).code, 2);
 });
 
-for (const scenario of ["question-et-refus.json", "identifiant-agent.json", "logo-et-textes.json"]) {
+for (const scenario of ["question-et-refus.json", "identifiant-agent.json", "logo-et-textes.json", "passerelle.json", "passerelle-parcours.json"]) {
   test(`le scénario ${scenario} est accepté par le vrai banc`, () => {
     const r = spawnSync(process.execPath, [OUTIL, "--controler", join(dirname(OUTIL), "scenarios", scenario)], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);

@@ -1,0 +1,38 @@
+{
+  "titre": "Les parcours de l’agent, par le serveur de Kua",
+  "etapes": [
+    {
+      "nom": "J’écris ma demande",
+      "attendu": "Le composeur suit la maquette et montre le modèle du serveur",
+      "mode": "agent-composeur",
+      "langue": "fr"
+    },
+    {
+      "nom": "Le modèle tombe en panne",
+      "attendu": "La carte d’erreur propose Réessayer, puis la réponse arrive",
+      "mode": "agent-erreur",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je réessaie pendant la coupure, puis après",
+      "attendu": "La carte reste tant que le serveur est coupé, puis la réponse vient du clic",
+      "mode": "agent-connexion-reessayer",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Tous les textes sont lus, de l’accueil au refus",
+      "attendu": "Aucun ne nomme un autre produit, et le refus est en français",
+      "mode": "agent-textes",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J’autorise une commande",
+      "attendu": "La demande d’accord disparaît et la commande est lancée",
+      "mode": "agent-accord",
+      "langue": "fr"
+    }
+  ]
+}

@@ -22,7 +22,7 @@ jobs:
       # Nombre d'essais de chaque groupe de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
-        kua/coupures : services de Kilo coupés au lancement du moteur >=15
+        kua/coupures : services de Kilo coupés au lancement du moteur >=20
         kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
         kua/avatar : aucun téléchargement >=3
         kua noms extension >=6
@@ -32,6 +32,8 @@ jobs:
         kua textes après relecture >=5
         kua textes manifeste livré >=8
         kua modeles du serveur >=15
+        kua acces du moteur >=14
+        kua choix du modele >=2
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

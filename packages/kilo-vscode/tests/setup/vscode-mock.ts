@@ -145,6 +145,8 @@ const mockVscode = {
     QuickFix: kind("quickfix"),
     RefactorRewrite: kind("refactor.rewrite"),
   },
+  // kua_change: lu par ServerManager (kua acces du moteur)
+  ExtensionMode: { Production: 1, Development: 2, Test: 3 },
   ConfigurationTarget: {
     Global: 1,
     Workspace: 2,

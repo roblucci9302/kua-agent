@@ -1,0 +1,31 @@
+{
+  "titre": "Kua répond par son propre serveur",
+  "etapes": [
+    {
+      "nom": "Je pose une question, puis je regarde les modèles",
+      "attendu": "La réponse est dans la conversation, et le menu ne montre que les modèles du serveur de Kua",
+      "mode": "agent-passerelle",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question toute simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Le serveur de Kua ne répond plus, puis revient",
+      "attendu": "La carte le dit, puis la réponse arrive seule",
+      "mode": "agent-connexion",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

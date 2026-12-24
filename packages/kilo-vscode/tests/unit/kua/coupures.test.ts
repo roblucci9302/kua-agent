@@ -3,6 +3,7 @@
 import { describe, it, expect } from "bun:test"
 import * as path from "path"
 import { appliquerCoupures, ADRESSE_COUPEE } from "../../../src/kua/coupures"
+import { configurerModeles } from "../../../src/kua/modeles"
 
 const BIN = path.join(path.sep, "Applications", "Kua.app", "extensions", "kilocode.kilo-code", "bin")
 const D = path.delimiter
@@ -78,6 +79,7 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
   it("sans configuration de l'utilisateur, pose la nôtre seule", () => {
     const cfg = configuration(appliquerCoupures(BIN, {}))
     expect(cfg).toEqual({
+      ...configurerModeles(undefined, undefined),
       disabled_providers: ["kilo"],
       share: "disabled",
       autoupdate: false,
@@ -87,16 +89,14 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
 
   it("fusionne la configuration de l'utilisateur, la nôtre l'emporte", () => {
     const utilisateur = {
-      model: "anthropic/claude",
+      username: "essai",
       disabled_providers: ["openai"],
       share: "auto",
       autoupdate: true,
       experimental: { openTelemetry: true, autre: 1 },
-      provider: { anthropic: { options: { baseURL: "{env:BASE}" } } },
     }
     const cfg = configuration(appliquerCoupures(BIN, { KILO_CONFIG_CONTENT: JSON.stringify(utilisateur) }))
-    expect(cfg.model).toBe("anthropic/claude")
-    expect(cfg.provider).toEqual(utilisateur.provider)
+    expect(cfg.username).toBe("essai")
     expect(cfg.disabled_providers).toEqual(["openai", "kilo"])
     expect(cfg.share).toBe("disabled")
     expect(cfg.autoupdate).toBe(false)
@@ -112,9 +112,9 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
   })
 
   it("lit une configuration JSONC (commentaires, virgule finale)", () => {
-    const texte = '{\n  // modèle choisi\n  "model": "openai/gpt",\n  "disabled_providers": ["mistral",],\n}'
+    const texte = '{\n  // nom choisi\n  "username": "essai",\n  "disabled_providers": ["mistral",],\n}'
     const cfg = configuration(appliquerCoupures(BIN, { KILO_CONFIG_CONTENT: texte }))
-    expect(cfg.model).toBe("openai/gpt")
+    expect(cfg.username).toBe("essai")
     expect(cfg.disabled_providers).toEqual(["mistral", "kilo"])
   })
 
@@ -155,5 +155,72 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
     const sortie = appliquerCoupures(BIN, Object.freeze(entree))
     expect(entree).toEqual(copie)
     expect(sortie).not.toBe(entree)
+  })
+
+  // M4b-1 : les modèles viennent de notre serveur.
+  const ADRESSE = "http://127.0.0.1:4100"
+  const modeles = configurerModeles(ADRESSE, undefined)
+
+  it("remplace les fournisseurs et les modèles de l'utilisateur, sans rien en garder", () => {
+    const utilisateur = {
+      provider: { kua: { models: { intrus: {} } }, anthropic: { options: { baseURL: "https://ailleurs.invalid" } } },
+      enabled_providers: ["anthropic"],
+      model: "anthropic/claude",
+      small_model: "anthropic/petit",
+    }
+    const entree = { KILO_CONFIG_CONTENT: JSON.stringify(utilisateur) }
+    for (const acces of [undefined, { adresse: ADRESSE, modeles }]) {
+      const cfg = configuration(appliquerCoupures(BIN, entree, acces))
+      expect(cfg.provider).toEqual(modeles.provider)
+      expect(cfg.enabled_providers).toEqual(["kua"])
+      expect(cfg.model).toBeNull()
+      expect(cfg.small_model).toBeNull()
+    }
+  })
+
+  it("n'écarte jamais le fournisseur de Kua", () => {
+    const cfg = configuration(appliquerCoupures(BIN, { KILO_CONFIG_CONTENT: '{"disabled_providers":["kua","openai"]}' }))
+    expect(cfg.disabled_providers).toEqual(["openai", "kilo"])
+  })
+
+  it("ne donne au moteur ni jeton, ni trace des demandes, ni une autre adresse que celle contrôlée", () => {
+    const entree = {
+      KUA_JETON: "a",
+      KUA_JETON_FICHIER: "/b",
+      kua_jeton_autre: "c",
+      BUN_CONFIG_VERBOSE_FETCH: "curl",
+      KUA_PASSERELLE_URL: "http://ailleurs.invalid",
+      HOME: "/Users/essai",
+    }
+    const sans = appliquerCoupures(BIN, entree)
+    expect(Object.keys(sans).filter((nom) => /kua_(jeton|passerelle)|verbose_fetch/i.test(nom))).toEqual([])
+    expect(sans.HOME).toBe("/Users/essai")
+    const avec = appliquerCoupures(BIN, entree, { adresse: ADRESSE, modeles })
+    expect(Object.keys(avec).filter((nom) => /kua_(jeton|passerelle)|verbose_fetch/i.test(nom))).toEqual(["KUA_PASSERELLE_URL"])
+    expect(avec.KUA_PASSERELLE_URL).toBe(ADRESSE)
+  })
+
+  it("serveur sur cette machine : joint sans proxy, les exceptions de l'utilisateur gardées", () => {
+    const LOCALES = ["127.0.0.1", "localhost", "::1"]
+    const lire = (env: Record<string, string | undefined>, adresse = ADRESSE) => {
+      const { NO_PROXY, no_proxy } = appliquerCoupures(BIN, env, { adresse, modeles })
+      return [NO_PROXY, no_proxy]
+    }
+    const deux = (...hotes: string[]) => [hotes.join(","), hotes.join(",")]
+    expect(lire({})).toEqual(deux(...LOCALES))
+    expect(lire({ NO_PROXY: "interne.invalid, localhost", no_proxy: ".autre.invalid" })).toEqual(
+      deux("interne.invalid", "localhost", ".autre.invalid", "127.0.0.1", "::1"),
+    )
+    expect(lire({ NO_PROXY: "", no_proxy: "" }, "https://localhost:4100")).toEqual(deux(...LOCALES))
+    // « * » seul : tout part déjà sans proxy, et une liste lui ferait perdre ce sens.
+    expect(lire({ NO_PROXY: "*" })).toEqual(["*", "*"])
+  })
+
+  it("serveur distant, ou aucun : les exceptions au proxy ne changent pas", () => {
+    for (const adresse of [undefined, "https://kua.invalid"]) {
+      const env = appliquerCoupures(BIN, { NO_PROXY: "interne.invalid" }, { adresse, modeles })
+      expect(env.NO_PROXY).toBe("interne.invalid")
+      expect("no_proxy" in env).toBe(false)
+    }
   })
 })
