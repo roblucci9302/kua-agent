@@ -4,7 +4,9 @@
 // - `utiliserDemandeGardee` : la demande faite pendant la panne reste dans le composeur et part seule, une fois ;
 // - `CarteSansModelesKua` : la carte, au-dessus du composeur, même forme que celle de la panne A (carte-connexion.tsx).
 // Tant que la carte est là, la liste est redemandée toutes les 10 s, comme par Réessayer (src/kua/connexion.ts).
-import { Show, createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
+// Dans le Gestionnaire d'agents, qui n'a pas l'écran de connexion, la carte dit aussi qu'on s'est déconnecté (M6b).
+import { Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type Accessor } from "solid-js"
+import type { EtatConnexion } from "../../../src/kua/compte-etat"
 import { parseModelString } from "../../../src/shared/provider-model"
 import { useConfig } from "../context/config"
 import { useLanguage } from "../context/language"
@@ -81,6 +83,22 @@ export function utiliserDemandeGardee(composeur: {
   }
 }
 
+/**
+ * Vrai quand l'extension dit que Kua n'est pas connecté. Un retrait laisse au moteur ses modèles : leur absence ne le dirait
+ * pas. Il envoie « compte », ce qu'un panneau de sous-agent ne doit jamais faire (contrat en tête de src/kua/compte-etat.ts).
+ */
+function utiliserDeconnecte(): Accessor<boolean> {
+  const vscode = useVSCode()
+  const [etape, setEtape] = createSignal<EtatConnexion["etape"]>("inconnue")
+  onCleanup(
+    vscode.onMessage((message) => {
+      if (message.type === "kuaConnexionEtat") setEtape(message.etat.etape)
+    }),
+  )
+  onMount(() => vscode.postMessage({ type: "kuaConnexion", geste: "compte" }))
+  return () => etape() !== "inconnue" && etape() !== "connecte"
+}
+
 export function CarteSansModelesKua(props: { panne: boolean; gardee: boolean }) {
   const server = useServer()
   const session = useSession()
@@ -88,24 +106,27 @@ export function CarteSansModelesKua(props: { panne: boolean; gardee: boolean }) 
   // Pas connecté : le panneau a son écran (connexion.tsx). Le Gestionnaire d'agents ne l'a pas, et garde la carte.
   const ecranAilleurs = useWorktreeMode() !== undefined
   const connexion = () => provider.kuaPanne() === "connexion" && !ecranAilleurs
+  const deconnecte = ecranAilleurs ? utiliserDeconnecte() : () => false
   // Jamais deux cartes de panne : session hors ligne, celle de la connexion perdue est dans le fil.
-  const visible = () =>
-    props.panne && !connexion() && server.isConnected() && session.statusInfo().type !== "offline"
+  const panne = () => deconnecte() || (props.panne && !connexion())
+  const visible = () => panne() && server.isConnected() && session.statusInfo().type !== "offline"
   return (
     <Show when={visible()}>
-      <Carte gardee={props.gardee} />
+      <Carte gardee={props.gardee} deconnecte={deconnecte()} />
     </Show>
   )
 }
 
-function Carte(props: { gardee: boolean }) {
+function Carte(props: { gardee: boolean; deconnecte: boolean }) {
   const provider = useProvider()
   const language = useLanguage()
   const vscode = useVSCode()
   const texte = (cle: string) => texteKua(language.locale(), `kua.erreur.modeles.${cle}`) ?? ""
-  const phrase = () => [texte(provider.kuaPanne() ?? "acces"), ...(props.gardee ? [texte("gardee")] : [])].join(" ")
+  const cause = () => (props.deconnecte ? "connexion" : (provider.kuaPanne() ?? "acces"))
+  const phrase = () => [texte(cause()), ...(props.gardee ? [texte("gardee")] : [])].join(" ")
   const relire = () => vscode.postMessage({ type: "kuaRelireModeles" })
-  const redemande = setInterval(relire, REDEMANDE_MS)
+  // Déconnecté, relire la liste ne connecterait pas : ni redemande, ni bouton.
+  const redemande = setInterval(() => void (props.deconnecte || relire()), REDEMANDE_MS)
   onCleanup(() => clearInterval(redemande))
 
   return (
@@ -115,11 +136,13 @@ function Carte(props: { gardee: boolean }) {
         {texte("titre")}
       </span>
       <p data-slot="kua-erreur-phrase">{phrase()}</p>
-      <div data-slot="kua-erreur-actions">
-        <button type="button" data-kua="reessayer" data-variante="principal" onClick={relire}>
-          {language.t("common.retry")}
-        </button>
-      </div>
+      <Show when={!props.deconnecte}>
+        <div data-slot="kua-erreur-actions">
+          <button type="button" data-kua="reessayer" data-variante="principal" onClick={relire}>
+            {language.t("common.retry")}
+          </button>
+        </div>
+      </Show>
     </div>
   )
 }
