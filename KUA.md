@@ -110,7 +110,7 @@ Ajouté :
 - `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
   `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
   `mesurer-coque.mjs` (passerelle locale de `kua/passerelle/`, faux modèle de `kua/observer/` à la place du
-  fabricant, jeton factice neuf à chaque lancement) et dépose un compte rendu avec images, même
+  fabricant, comptes d'essai neufs à chaque lancement) et dépose un compte rendu avec images, même
   rouge (artefact `ecran-kua`, 14 jours). Le run échoue sur ROUGE et sur INDÉTERMINÉ. L'étape qui
   ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
@@ -129,11 +129,10 @@ Ajouté :
   puis par « Réessayer », le même moteur du début à la fin. La vue est écoutée pour savoir si c'est le clic qui a fait
   relire la liste, ou la redemande automatique de la carte ; scénario `passerelle.json`. Parcours `agent-compte` et
   `agent-compte-refus` (M6a, scénario `connexion.json`) : connexion par un lien, du champ au chat, puis liens faux ou
-  déjà servis ; en écart tant que l'agent n'a pas d'écran de connexion. Les autres parcours marchent avec les deux
-  versions de l'agent : devant l'écran de connexion, le banc se connecte d'abord (invitation d'essai par `admin.ts`) ;
-  sinon l'accès vient du fichier, comme aujourd'hui. Repères de l'écran, seule liste : « CONTRAT DE L'ÉCRAN DE CONNEXION »
-  dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le fermer simule la coupure sans perdre les
-  comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
+  déjà servis. Les autres parcours qui ont besoin du chat se connectent d'abord par l'écran (invitation d'essai par
+  `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Repères de l'écran, seule liste :
+  « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
+  fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par

@@ -6,8 +6,8 @@
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
 // sur un dossier personnel et des dossiers XDG jetables. Ses demandes passent par la passerelle locale (kua/passerelle/),
-// lancée ici avec une clé factice de Qwen et le faux modèle (kua/observer/faux_modele.py) à la place de Qwen ; Kua
-// reçoit son adresse et un jeton neuf à chaque lancement, dans un fichier qu'il efface. Le jeton n'est jamais affiché.
+// lancée ici avec une clé factice de Qwen et le faux modèle (kua/observer/faux_modele.py) à la place de Qwen ; Kua ne
+// reçoit que son adresse, et se connecte par l'écran de connexion. Aucun jeton n'est jamais affiché ni écrit.
 // agent-fil : la question du scénario est envoyée une seule fois
 // (Entrée), sa réponse lue dans le fil, et les requêtes reçues par le faux modèle ne doivent contenir aucun texte
 // de la vraie configuration. agent-conversation : question au scénario lent ; pendant la réponse, le signe
@@ -39,9 +39,9 @@
 // une requête à outils en 500 puis une en 200.
 // Kua joint la passerelle par un relais de l'outil : « coupée » veut dire relais fermé (port fermé, connexions rompues), et
 // « revenue », relais rouvert au même port. La passerelle elle-même garde ses comptes en mémoire.
-// Écran de connexion (M6a) : si la vue de l'agent le montre, tout mode qui a besoin du chat se connecte d'abord comme une
-// personne invitée (invitation d'essai, saisie, lien, adresse kua://) ; sinon l'agent est celui d'avant M6a, qui lit le
-// fichier du jeton, et rien ne change. Repères de l'écran : « CONTRAT DE L'ÉCRAN DE CONNEXION », plus bas.
+// Écran de connexion (M6a) : tout mode qui a besoin du chat se connecte d'abord comme une personne invitée (invitation
+// d'essai, saisie, lien, adresse kua://) ; un chat utilisable au lancement sans connexion est un écart. Repères de
+// l'écran : « CONTRAT DE L'ÉCRAN DE CONNEXION », plus bas.
 // agent-connexion (N6) : passerelle coupée AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
 // panne A dans le fil (forme et textes de la maquette selon le thème et la langue), aucun texte brut dans le panneau
 // ni la ligne d'activité ; pendant COUPURE_MS, les attentes réseau du moteur comptées dans son journal (séance
@@ -72,14 +72,14 @@
 // le faux modèle n'a rien reçu d'autre, et chaque demande y porte la clé du serveur, jamais le jeton ; une commande de
 // l'agent lit son environnement et celui du moteur (scénario « printenv »), puis l'outil lit celui du moteur par
 // `ps eww` : pas de jeton ; le menu des modèles ne montre que ceux que la passerelle annonce, chacun avec sa vitesse
-// (M4b-2), lue dans la réponse de la passerelle ; le fichier du jeton est effacé, et aucun fichier du dossier jetable
-// (profil, journaux, base, dossiers XDG) ne contient le jeton. Connecté par l'écran, le jeton est inconnu de l'outil : c'est
-// sa forme qui est cherchée (« kua_ » et 43 signes), avec les codes des liens.
+// (M4b-2), lue dans la réponse de la passerelle, et aucun fichier du dossier jetable (profil, journaux, base, dossiers
+// XDG) ne contient de jeton. Celui que Kua obtient est inconnu de l'outil : c'est sa forme qui est cherchée (« kua_ » et
+// 43 signes), avec les codes des liens.
 // agent-compte (M6a) : écran de connexion présent, chat dessous hors d'atteinte ; adresse non invitée, même écran et aucun
 // lien possible ; adresse invitée, lien, chat ; une réponse au nom du compte invité ; hôte d'extensions redémarré, toujours
 // connecté, une seconde réponse ; ni jeton ni code dans le profil, les journaux, l'environnement d'une commande ou du moteur.
 // agent-compte-refus (M6a) : tentative inconnue ignorée, code faux refusé, lien déjà servi refusé ; jamais connecté, et
-// l'image finale montre « Ce lien a expiré ». Devant un agent sans écran de connexion, ces deux modes sont en ÉCART.
+// l'image finale montre « Ce lien a expiré ». Sans écran de connexion, ces deux modes sont en ÉCART.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -468,7 +468,7 @@ export async function preparerMoteur(espace, etat, profil) {
     ...env,
     KILO_TEST_HOME: home,
     XDG_CONFIG_HOME: xdg.config, XDG_DATA_HOME: xdg.data, XDG_CACHE_HOME: xdg.cache, XDG_STATE_HOME: xdg.state,
-    KUA_PASSERELLE_URL: espace.adressePublique, KUA_JETON_FICHIER: espace.fichierJeton,
+    KUA_PASSERELLE_URL: espace.adressePublique,
     // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
     VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
   };
@@ -491,12 +491,9 @@ async function lancerFaux(espace, etat) {
   if (!espace.portFaux) throw new EchecDemarrage("le faux modèle n'a pas donné son port");
 }
 
-// La passerelle, avec un jeton neuf et les comptes sur invitation, en mémoire. Kua ne connaît que l'adresse du relais, qui
-// est aussi celle des liens. Elle n'a que l'empreinte du jeton, et n'hérite de rien d'autre que PATH.
+// La passerelle, avec les comptes sur invitation, en mémoire, et aucun jeton fixe. Kua ne connaît que l'adresse du relais,
+// qui est aussi celle des liens. Elle n'hérite de rien d'autre que PATH.
 async function preparerPasserelle(espace, etat) {
-  espace.jeton = randomBytes(32).toString("base64url");
-  espace.fichierJeton = join(espace.racine, "jeton");
-  writeFileSync(espace.fichierJeton, espace.jeton, { mode: 0o600 });
   espace.journalPasserelle = join(espace.racine, "passerelle.jsonl");
   espace.portPasserelle = await portLibre();
   etat.relais = creerRelais(espace.portPasserelle);
@@ -508,7 +505,6 @@ async function preparerPasserelle(espace, etat) {
   const env = {
     PATH: process.env.PATH ?? "",
     KUA_PASSERELLE_PORT: String(espace.portPasserelle),
-    KUA_PASSERELLE_JETONS: JSON.stringify([{ empreinte: empreinte(espace.jeton), compte: "banc" }]),
     KUA_ADRESSE_PUBLIQUE: espace.adressePublique, KUA_SECRET_ADMIN: espace.secretAdmin, KUA_SERVICE_COMPTES: "faux",
     KUA_CLE_QWEN: CLE_SERVEUR,
     KUA_AMONT_QWEN: `http://127.0.0.1:${espace.portFaux}/v1`,
@@ -997,19 +993,21 @@ async function ouvrirVue({ port, etat, espace }, urlPerdue) {
   }
   return { version, introuvable: false };
 }
-function jugerPanneau({ version, introuvable }, nom = "panneau de l'agent") {
-  const pret = version === "pret";
-  const obtenu = introuvable ? VUE_INTROUVABLE : pret ? "activé" : version === "connexion" ? "écran de connexion" : "absent ou désactivé";
+// Un chat utilisable alors que le banc ne s'est pas connecté : l'écran de connexion manque.
+export function jugerPanneau({ version, introuvable }, { connecte }, nom = "panneau de l'agent") {
+  const pret = version === "pret" && !!connecte;
+  const obtenu = introuvable ? VUE_INTROUVABLE : pret ? "activé" : version === "pret" ? "écran de connexion attendu : chat utilisable sans connexion"
+    : version === "connexion" ? "écran de connexion" : "absent ou désactivé";
   return { pret, resultat: ligne(nom, "composeur activé", obtenu, pret) };
 }
 
-// Le chat prêt à servir, quelle que soit la version de l'agent : devant l'écran de connexion, le banc se connecte comme une
-// personne invitée. Rend la ligne de résultat et l'état.
+// Le chat prêt à servir : devant l'écran de connexion, le banc se connecte comme une personne invitée. Rend la ligne de
+// résultat et l'état.
 async function ouvrirVueAgent(contexte) {
   const vue = await ouvrirVue(contexte);
-  if (vue.version !== "connexion") return jugerPanneau(vue);
+  if (vue.version !== "connexion") return jugerPanneau(vue, contexte.espace);
   if (!(await tenter(() => connecterEtCharger(contexte)))) return { pret: false, resultat: false };
-  return jugerPanneau({ version: "pret" });
+  return jugerPanneau({ version: "pret" }, contexte.espace);
 }
 
 async function mesurerAgentFil(_client, { port, etat, espace, modeAgent }) {
@@ -2687,10 +2685,10 @@ const SELECTEUR_VITESSE = '[data-kua="vitesse"]';
 export const demandesRelayees = (journal) => journal.filter((e) => e.evenement === "fin" && e.modele);
 const listesRendues = (journal) => journal.filter((e) => e.evenement === "fin" && !e.modele && !e.action && e.statut === 200);
 
-// Un jeton délivré par la connexion se reconnaît à sa forme (kua/passerelle/connexion.ts) : le banc ne le connaît pas. Les
-// autres secrets, il les connaît : le jeton du fichier (agent d'avant M6a), sinon les codes des liens et le secret d'administration.
+// Un jeton délivré par la connexion se reconnaît à sa forme (kua/passerelle/connexion.ts) : le banc ne connaît pas celui de
+// Kua. Les autres secrets, il les connaît : le secret d'administration et les codes des liens.
 export const MOTIF_JETON = /kua_[\w-]{43}/;
-export const secretsConnus = (espace) => (espace.connecte ? [espace.secretAdmin, ...espace.codes] : [espace.jeton]);
+export const secretsConnus = (espace) => [espace.secretAdmin, ...espace.codes];
 const porteSecret = (texte, connus) => MOTIF_JETON.test(texte) || connus.some((secret) => texte.includes(secret));
 
 // Jugement des deux journaux après UNE question : elle est passée par la passerelle, et rien n'est passé à côté.
@@ -2767,9 +2765,11 @@ export function lignesEnvironnement(lus, connus) {
   ];
 }
 
-// Les modèles que la passerelle annonce, demandés comme le fait Kua.
+// Les modèles que la passerelle annonce, demandés comme le fait Kua, avec un jeton propre au banc : la connexion et la
+// lecture ajoutent des lignes au journal de la passerelle, à n'appeler qu'après les jugements qui les comptent.
 export async function lireAnnonces(espace) {
-  const reponse = await fetch(`http://127.0.0.1:${espace.portPasserelle}/v1/modeles`, { headers: { authorization: `Bearer ${espace.jeton}` } });
+  const jeton = await obtenirJeton(espace, ADRESSE_DU_BANC);
+  const reponse = await fetch(`http://127.0.0.1:${espace.portPasserelle}/v1/modeles`, { headers: { authorization: `Bearer ${jeton}` } });
   return (await reponse.json()).modeles;
 }
 
@@ -2849,11 +2849,6 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
   resultats.push(ligne("menu des modèles", `seulement ${attendus}`, obtenus || "aucun", obtenus === attendus));
   resultats.push(...lignesVitesses(menu, vitessesAttendues(await lireAnnonces(espace), options.langue ?? "fr")));
 
-  // Avant M6a seulement : connecté par l'écran, Kua ne lit plus ce fichier.
-  if (!espace.connecte) {
-    const reste = existsSync(espace.fichierJeton);
-    resultats.push(ligne("fichier du jeton", "effacé par Kua", reste ? "encore là" : "effacé", !reste));
-  }
   resultats.push(...lignesDisque(espace.racine, connus));
   return resultats;
 }
@@ -2885,6 +2880,7 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
 
 export const ADRESSE_INVITEE = "invitee@exemple.test";
 export const ADRESSE_INCONNUE = "inconnue@exemple.test";
+const ADRESSE_DU_BANC = "banc@exemple.test";
 export const TITRES_CONNEXION = {
   adresse: { fr: "Connecte-toi à Kua", en: "Sign in to Kua" },
   lien: { fr: "Regarde ta boîte mail", en: "Check your inbox" },
@@ -2921,8 +2917,8 @@ const EXPR_CHAT_ATTEINT = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; con
   t.focus(); const b = boite(t); const dessus = doc.elementFromPoint(b.gauche + b.largeur / 2, b.haut + b.hauteur / 2);
   return { clavier: doc.activeElement === t, souris: dessus === t }; })()`;
 
-// Quelle version de l'agent : « connexion » (M6a, pas encore connecté), « pret » (chat utilisable : l'agent d'avant M6a, ou
-// connecté), ou null tant que rien n'est dit.
+// Ce que montre le panneau : « connexion » (pas encore connecté), « pret » (chat utilisable), ou null tant que rien
+// n'est dit.
 export function choisirVersion(lu) {
   if (!lu) return null;
   if (lu.ecrans > 0) return "connexion";
@@ -3093,6 +3089,21 @@ async function suivreLien(contexte, adresse) {
   // Dès lors, le jeton est celui que Kua a obtenu : le banc ne le connaît pas.
   contexte.espace.connecte = true;
 }
+// Le jeton d'un compte d'essai, obtenu par le vrai protocole (kua/passerelle/README.md), sans écran : pour ce que le banc
+// demande lui-même à la passerelle. Rendu en mémoire, jamais écrit.
+export async function obtenirJeton(espace, adresse) {
+  const { corps, echec } = await administrer(espace, "inviter", adresse, "--essai");
+  if (!corps) echouer(echec);
+  const verificateur = secretAuHasard();
+  const poster = async (chemin, envoi) => {
+    const reponse = await fetch(`${espace.adressePublique}${chemin}`, { method: "POST", body: JSON.stringify(envoi) });
+    if (!reponse.ok) echouer(`${chemin} : statut ${reponse.status}`);
+    return reponse.json();
+  };
+  const { tentative } = await poster("/compte/lien", { adresse, defi: createHash("sha256").update(verificateur).digest("base64url") });
+  const { code } = await ouvrirLien(espace, await prendreLien(espace, adresse));
+  return (await poster("/compte/jeton", { tentative, verificateur, code })).jeton;
+}
 // Toute la connexion, comme une personne invitée la fait.
 export async function seConnecter(contexte, adresse = ADRESSE_INVITEE) {
   await inviter(contexte, adresse);
@@ -3217,7 +3228,7 @@ export const parcoursCompteRefus = (contexte, langue) => parcourir(async (result
   resultats.push(ligne("jamais connecté", "aucun jeton délivré", `${jetons} jeton(s)`, jetons === 0));
 });
 
-// L'écran de connexion est exigé : devant l'agent d'avant M6a, ces deux modes sont en écart.
+// L'écran de connexion est exigé : un chat utilisable sans lui met ces deux modes en écart.
 async function exigerEcran(contexte) {
   const vue = await ouvrirVue(contexte);
   const la = vue.version === "connexion";
@@ -3243,7 +3254,7 @@ async function mesurerAgentCompte(_workbench, contexte) {
 
   // L'extension et le moteur repartent de zéro ; seul le jeton gardé par Kua peut encore ouvrir le serveur.
   if (!(await tenter(() => relancerHote(contexte)))) return [...resultats, false];
-  const vue = jugerPanneau(await ouvrirVue(contexte, etat.urlVue), "hôte d'extensions redémarré : toujours connecté");
+  const vue = jugerPanneau(await ouvrirVue(contexte, etat.urlVue), espace, "hôte d'extensions redémarré : toujours connecté");
   resultats.push(vue.resultat);
   if (!vue.pret || !(await tenter(() => attendreModeles(contexte)))) return [...resultats, false];
   if (await converser(etat.clientAgent, resultats, questionCommande, reponseCommande, "après le redémarrage")) resultats.push(...lignesCommande(lireJournalFaux(espace), secretsConnus(espace)));
@@ -3328,12 +3339,12 @@ export function lignesClicRepare({ relance, clic, demandes, lecture }) {
     prouve ? obtenu : `${obtenu} : ce passage ne prouve pas le clic`, prouve)];
 }
 
-// Kua déjà connecté, ouvert sans serveur. L'agent à écran de connexion n'a pas encore de compte : il se connecte d'abord,
+// Kua déjà connecté, ouvert sans serveur. Au premier lancement il n'a pas encore de compte : il se connecte d'abord,
 // puis le serveur est coupé et l'hôte d'extensions redémarré ; les demandes d'avant ne comptent plus.
 async function ouvrirSansServeur(contexte) {
   const { etat, espace } = contexte;
   const vue = await ouvrirVue(contexte);
-  if (vue.version !== "connexion") return jugerPanneau(vue);
+  if (vue.version !== "connexion") return jugerPanneau(vue, espace);
   await etat.relais.ouvrir();
   const relancee = await tenter(async () => {
     await connecterEtCharger(contexte);
@@ -3341,7 +3352,7 @@ async function ouvrirSansServeur(contexte) {
     await relancerHote(contexte);
   });
   if (!relancee) return { pret: false, resultat: false };
-  const panneau = jugerPanneau(await ouvrirVue(contexte, etat.urlVue), "hôte d'extensions redémarré sans serveur : toujours connecté");
+  const panneau = jugerPanneau(await ouvrirVue(contexte, etat.urlVue), espace, "hôte d'extensions redémarré sans serveur : toujours connecté");
   espace.demandesPassees = lireJournalPasserelle(espace).length;
   return panneau;
 }
