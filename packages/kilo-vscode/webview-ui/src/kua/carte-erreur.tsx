@@ -1,8 +1,10 @@
 // kua_change: fichier propre à Kua (N5b, « la carte d'erreur de Kua »).
 // Carte d'erreur de Kua (maquettes Page-Pannes, panneau A, et Page-Agent-Etats, 5e colonne), rendue par
 // ErrorDisplay à la place de la carte de repli de Kilo : pictogramme Refusé, un titre et une phrase de Kua par cas
-// (kua/erreur.ts), puis le geste qui répare. Panne et accès refusé : Réessayer, bouton principal, quand la reprise est
-// possible (sinon aucun bouton ; il n'y a ni clé à vérifier ni réglage à ouvrir, M4b-3). Autre erreur : aucun bouton.
+// (kua/erreur.ts, kua/phrases-erreur.ts), puis le geste qui répare. Modèle très demandé, panne et accès refusé :
+// Réessayer, bouton principal, quand la reprise est possible (sinon aucun bouton, et la phrase ne dit pas de
+// réessayer ; il n'y a ni clé à vérifier ni réglage à ouvrir, M4b-3). Limite du jour (M6b-2) : l'heure de reprise,
+// lue dans la date du message, et aucun bouton. Autre erreur : aucun bouton.
 // Le texte brut du fournisseur n'est jamais affiché : il part au journal de la vue (console). Forme :
 // kilo-ui/src/styles/kua/kua-carte-erreur.css.
 import { Show, createEffect, createMemo } from "solid-js"
@@ -11,7 +13,7 @@ import { useLanguage } from "../context/language"
 import type { AssistantMessage } from "@kilocode/sdk/v2"
 import type { Message } from "../types/messages"
 import { casErreur } from "./erreur"
-import { texteKua } from "./textes"
+import { dateDuMessage, textesErreur } from "./phrases-erreur"
 import { ReessayerErreur, reessayerPossible } from "./reessayer"
 
 // Pictogramme « Refusé » du design system (§ 4.12) : cercle et croix, 12 × 12, trait de la couleur `--kua-refuse`.
@@ -29,8 +31,16 @@ export function CarteErreurKua(props: { error: AssistantMessage["error"]; messag
   const language = useLanguage()
   // as : l'erreur du SDK lue sous le type d'erreur du panneau (même forme, nom et données), comme TranscriptRow.
   const cas = createMemo(() => casErreur(props.error as Message["error"]))
-  const texte = (cle: string) => texteKua(language.locale(), `kua.erreur.${cle}`) ?? ""
-  const reessayer = () => cas() !== "autre" && !!props.messageID && reessayerPossible(session, props.messageID)
+  const reessayer = () =>
+    cas() !== "autre" && cas() !== "plafond" && !!props.messageID && reessayerPossible(session, props.messageID)
+  const textes = createMemo(() =>
+    textesErreur(cas(), {
+      bouton: reessayer(),
+      cree: dateDuMessage(session.messages().find((message) => message.id === props.messageID)),
+      maintenant: Date.now(),
+      langue: language.locale(),
+    }),
+  )
 
   // Le détail technique, pour qui lit le journal de la vue ; jamais à l'écran.
   createEffect(() => console.warn(`[Kua] carte d'erreur (${cas()}) :`, JSON.stringify(props.error ?? null)))
@@ -39,9 +49,9 @@ export function CarteErreurKua(props: { error: AssistantMessage["error"]; messag
     <div data-kua="carte-erreur" data-cas={cas()} role="alert">
       <span data-slot="kua-erreur-titre">
         <IconeRefuse />
-        {texte(`${cas()}.titre`)}
+        {textes().titre}
       </span>
-      <p data-slot="kua-erreur-phrase">{texte(`${cas()}.phrase`)}</p>
+      <p data-slot="kua-erreur-phrase">{textes().phrase}</p>
       <Show when={reessayer()}>
         <div data-slot="kua-erreur-actions">
           <ReessayerErreur />

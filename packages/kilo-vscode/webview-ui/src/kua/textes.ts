@@ -29,7 +29,7 @@ const ACCORD: Record<Langue, Record<string, string>> = {
 }
 
 // Carte d'erreur : le bouton qui relance le tour sur la même demande (N5a), puis le titre et la phrase de chaque cas
-// (N5b, kua/erreur.ts), puis la carte de la panne A, connexion perdue (N6,
+// (N5b, kua/erreur.ts ; M6b-2, kua/phrases-erreur.ts : « .phrase.seule » est la phrase d'une carte sans bouton), puis la carte de la panne A, connexion perdue (N6,
 // kua/carte-connexion.tsx), et celle du serveur absent à l'ouverture (M4b-2, kua/sans-modeles.tsx). Les clés
 // « kua.erreur. » sont propres à Kua : la carte les lit par texteKua, jamais par le `t` de Kilo.
 const ERREUR: Record<Langue, Record<string, string>> = {
@@ -37,8 +37,18 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "common.retry": "Réessayer",
     "kua.erreur.panne.titre": "Le modèle ne répond pas",
     "kua.erreur.panne.phrase": "Kua a réessayé plusieurs fois, sans succès. Ta demande est gardée : réessaie dans un moment.",
+    "kua.erreur.panne.phrase.seule": "Kua n'a pas eu de réponse du modèle. Choisis un autre modèle ou renvoie ta demande.",
+    "kua.erreur.sature.titre": "Le modèle est très demandé",
+    "kua.erreur.sature.phrase": "Kua a réessayé plusieurs fois. Ta demande est gardée : réessaie dans un moment.",
+    "kua.erreur.sature.phrase.seule": "Trop de demandes arrivent en même temps. Choisis un autre modèle ou renvoie ta demande plus tard.",
+    "kua.erreur.plafond.titre": "La limite d'IA du jour est atteinte",
+    "kua.erreur.plafond.titre.passe": "La limite d'IA du jour était atteinte",
+    "kua.erreur.plafond.phrase": "L'IA reprend à {{heure}}. Tu peux continuer à coder.",
+    "kua.erreur.plafond.phrase.passe": "L'IA a repris.",
+    "kua.erreur.plafond.phrase.inconnue": "L'IA reprend à minuit, heure UTC.",
     "kua.erreur.cle.titre": "Kua n'a pas accès à ce modèle",
     "kua.erreur.cle.phrase": "Le service a refusé ta demande. Réessaie dans un instant.",
+    "kua.erreur.cle.phrase.seule": "Le service a refusé ta demande. Choisis un autre modèle ou renvoie-la.",
     "kua.erreur.autre.titre": "Le modèle a renvoyé une erreur",
     "kua.erreur.autre.phrase": "Kua n'a pas pu finir cette réponse. Reformule ta demande ou choisis un autre modèle.",
     "kua.erreur.connexion.titre": "Kua ne joint pas ses modèles",
@@ -53,8 +63,18 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "common.retry": "Retry",
     "kua.erreur.panne.titre": "The model isn't responding",
     "kua.erreur.panne.phrase": "Kua tried several times without success. Your request is kept: try again in a moment.",
+    "kua.erreur.panne.phrase.seule": "Kua got no answer from the model. Pick another model or send your request again.",
+    "kua.erreur.sature.titre": "The model is in high demand",
+    "kua.erreur.sature.phrase": "Kua tried several times. Your request is kept: try again in a moment.",
+    "kua.erreur.sature.phrase.seule": "Too many requests are coming in at once. Pick another model or send your request again later.",
+    "kua.erreur.plafond.titre": "Today's AI limit is reached",
+    "kua.erreur.plafond.titre.passe": "The daily AI limit was reached",
+    "kua.erreur.plafond.phrase": "AI is back at {{heure}}. You can keep coding.",
+    "kua.erreur.plafond.phrase.passe": "AI is back.",
+    "kua.erreur.plafond.phrase.inconnue": "AI is back at midnight, UTC.",
     "kua.erreur.cle.titre": "Kua doesn't have access to this model",
     "kua.erreur.cle.phrase": "The service refused your request. Try again in a moment.",
+    "kua.erreur.cle.phrase.seule": "The service refused your request. Pick another model or send it again.",
     "kua.erreur.autre.titre": "The model returned an error",
     "kua.erreur.autre.phrase": "Kua couldn't finish this answer. Rephrase your request or pick another model.",
     "kua.erreur.connexion.titre": "Kua can't reach its models",
