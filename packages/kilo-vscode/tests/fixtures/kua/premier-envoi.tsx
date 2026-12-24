@@ -2,8 +2,8 @@
 // Le composeur réel (PromptInput) dans le vrai arbre ProviderProvider / SessionProvider, sous happy-dom.
 // Les messages de l'extension sont simulés par `post` ; les envois de la vue sont lus sur acquireVsCodeApi().
 // Règle : un envoi (message ou commande) fait avant l'arrivée de la liste des modèles est retenu, puis part
-// seul quand la liste arrive ; si la liste arrive sans modèle utilisable, le refus actuel reste et le
-// brouillon reste dans le composeur. Les réglages, qui portent le modèle par défaut et le choix de l'utilisateur,
+// seul quand la liste arrive ; si la liste arrive sans modèle utilisable, le brouillon reste dans le composeur et part
+// seul quand des modèles reviennent (M4b-2 ; règles entières : serveur-absent.tsx). Les réglages, qui portent le modèle par défaut et le choix de l'utilisateur,
 // arrivent dans un autre message : l'envoi les attend aussi, dans un ordre ou dans l'autre.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
@@ -235,6 +235,14 @@ try {
   await emit(providers(false))
   assert.equal(requests().length, 0, "aucun envoi sans modèle utilisable")
   assert.equal(input().value, "Sans modèle", "le brouillon refusé reste dans le composeur")
+  // Les modèles reviennent, puis les réglages : il part seul, une fois (M4b-2).
+  await emit(providers(true))
+  assert.equal(requests().length, 0, "rien ne part avant les réglages relus")
+  await reglagesArrives({ model: "faux/faux-modele" })
+  assert.equal(requests().length, 1, "le brouillon gardé part seul")
+  assert.equal(input().value, "")
+  await emit(providers(true))
+  assert.equal(requests().length, 1, "une seconde liste ne le renvoie pas")
 
   // Première ouverture : aucun dernier choix, et la liste arrive avant les réglages qui portent le modèle par défaut.
   await open({ recents: [], sansReglages: true })

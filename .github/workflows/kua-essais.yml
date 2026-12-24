@@ -34,6 +34,8 @@ jobs:
         kua modeles du serveur >=15
         kua acces du moteur >=14
         kua choix du modele >=3
+        kua vitesse du modele >=8
+        kua serveur absent >=28
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -114,7 +116,8 @@ jobs:
         ./test/kua/passerelle.test.ts
         ./test/kua/fournisseur-unique.test.ts
         ./test/kua/jeton.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "26"
+        ./test/kua/liste.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "27"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -122,6 +125,7 @@ jobs:
         passerelle moteur >=5
         kua fournisseur unique >=14
         kua jeton >=16
+        kua liste au moteur >=12
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

@@ -363,8 +363,20 @@ export async function lancerMoteur(options: {
   }
   const remettreJeton = (corps: string, entetes?: Record<string, string>) =>
     appeler("/kua/jeton", { methode: "PUT", corps, entetes })
+  const donnerModeles = (corps: string, entetes?: Record<string, string>) =>
+    appeler("/kua/modeles", { methode: "PUT", corps, entetes })
 
-  return { appeler, lire, ouvrirSession, demander, questionner, remettreJeton, arreter, sortie: () => sortie }
+  return {
+    appeler,
+    lire,
+    ouvrirSession,
+    demander,
+    questionner,
+    remettreJeton,
+    donnerModeles,
+    arreter,
+    sortie: () => sortie,
+  }
 }
 export type Moteur = Awaited<ReturnType<typeof lancerMoteur>>
 
