@@ -59,7 +59,8 @@
 // `kua.agent`. La liste reste ouverte pour la capture.
 // agent-textes (1.6) : à l'accueil, après une réponse puis après un refus (même session), tous les textes affichés du
 // panneau et de la barre d'état, avec title, aria-label, alt et placeholder : échec nommant chaque « kilo » ou
-// « opencode ». Ce que l'utilisateur ou le modèle a écrit (TEXTES_ECRITS) n'est pas lu ; un écran vide, illisible ou
+// « opencode » ; la barre d'état n'a aucun élément « Saisie automatique » ni « Autocomplete » (M4b-3).
+// Ce que l'utilisateur ou le modèle a écrit (TEXTES_ECRITS) n'est pas lu ; un écran vide, illisible ou
 // sans l'invite du composeur échoue. Le logo de l'accueil est jugé sur le contenu du fichier qu'il charge (son nom,
 // kilo-light.svg, est resté celui de Kilo) ; le refus est la phrase de Kua, dans la langue. Hors de ce parcours : les
 // écrans de compte et de crédits, les menus et infobulles fermés, les pseudo-éléments CSS.
@@ -2531,6 +2532,14 @@ export function lignesLogo(lu, etape, { dossier, sombre, exige }) {
   return [ligne(`${etape} : logo`, exige ? "celui de Kua" : "celui de Kua, ou aucun", refus.join(", ") || (logos.length ? "celui de Kua" : "aucun"), refus.length === 0)];
 }
 
+// L'autocomplétion est coupée (M4b-3) : la barre d'état n'en montre rien. Barre illisible ou vide : échec.
+export function lignesSaisieAutomatique(lu, etape) {
+  const textes = lu?.textes ?? [];
+  const vus = [...new Set(textes.filter((t) => /saisie automatique|autocomplete/i.test(t.texte)).map((t) => `« ${t.texte.slice(0, LONGUEUR_CITATION)} »`))];
+  return [ligne(`${etape} : saisie automatique`, "aucun élément", textes.length === 0 ? "lecture non probante" : vus.join(", ") || "aucun",
+    textes.length > 0 && vus.length === 0)];
+}
+
 export function lignesRefus(lus, langue) {
   return [ligne("refus : message de la carte", `« ${PHRASES_REFUS[langue]} »`, !lus ? "fil illisible" : lus.map((m) => `« ${m} »`).join(", ") || "aucun message",
     lus?.length === 1 && lus[0] === PHRASES_REFUS[langue])];
@@ -2547,7 +2556,8 @@ async function mesurerAgentTextes(workbench, { port, etat, espace, modeAgent, op
   const lireEcran = async (etape, exige) => {
     const panneau = await client.evaluer(EXPR_PANNEAU);
     resultats.push(...lignesTextes(panneau, etape, INVITE[langue]), ...lignesLogo(panneau, etape, { ...icones, exige }),
-      ...lignesTextes(await workbench.evaluer(EXPR_BARRE_ETAT), `${etape}, barre d'état`));
+      ...lignesTextes(await workbench.evaluer(EXPR_BARRE_ETAT), `${etape}, barre d'état`),
+      ...lignesSaisieAutomatique(await workbench.evaluer(EXPR_BARRE_ETAT), `${etape}, barre d'état`));
   };
   const envoyer = async (texte) => {
     const envoi = await envoyerQuestion(client, texte);
