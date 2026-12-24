@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -84,6 +84,11 @@
 // écran de connexion sans raison, chat dessous hors d'atteinte, serveur prévenu ; reconnexion par un nouveau lien, une
 // réponse ; compte coupé par l'administration (admin.ts), une question : l'écran revient et dit que la session est fermée,
 // ce que montre l'image finale. Repères de la page : « CONTRAT DE LA PAGE COMPTE », plus bas.
+// agent-plafond (M6b-2) : le plafond normal de la passerelle. Une demande, servie, dont le faux modèle annonce une grosse
+// dépense ; la suivante est refusée : la carte dit la limite du jour et l'heure de reprise, sans bouton, ni couverte ni
+// coupée ; rien de plus au faux modèle, et un seul refus à la passerelle (aucune nouvelle tentative). Kua y tourne à
+// l'heure de Kolkata (TZ), pour que l'heure locale soit prouvée ; résumé automatique coupé pour ce seul mode : l'usage
+// annoncé le déclencherait, et c'est le résumé qui prendrait le refus.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -325,6 +330,15 @@ export const MODES_AGENT = {
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // La limite du jour (M6b-2) : une demande servie, avec une grosse dépense, puis une demande refusée.
+  "agent-plafond": {
+    delaiMs: DELAI_GLOBAL_TEXTES_MS,
+    scenario: {
+      question: "kua-scenario:plafond Bonjour", reponse: "Réponse du faux modèle avant la limite.",
+      questionRefusee: "kua-scenario:plafond Et maintenant ?",
+    },
+    moteur: { permission: { edit: "allow", bash: "allow" }, compaction: { auto: false }, fuseau: "Asia/Kolkata" },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -367,7 +381,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -472,13 +486,14 @@ export async function preparerMoteur(espace, etat, profil) {
     await etat.relais.fermer();
     if (await portOuvert(espace.portRelais)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
   }
-  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission }, null, 2)}\n`);
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
     ...env,
     KILO_TEST_HOME: home,
     XDG_CONFIG_HOME: xdg.config, XDG_DATA_HOME: xdg.data, XDG_CACHE_HOME: xdg.cache, XDG_STATE_HOME: xdg.state,
     KUA_PASSERELLE_URL: espace.adressePublique,
+    ...(profil.fuseau ? { TZ: profil.fuseau } : {}),
     // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
     VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
   };
@@ -3593,6 +3608,113 @@ async function reparerParReessayer(contexte) {
 
 const mesurerAgentSansServeur = (_workbench, contexte) => (contexte.passage === "seule" ? reparerSeule(contexte) : reparerParReessayer(contexte));
 
+// --- La limite du jour (agent-plafond), M6b-2 -----------------------------------------------------------------------
+
+export const EXPR_DECALAGE = "new Date(0).getTimezoneOffset()";
+// Asia/Kolkata, sans heure d'été : UTC+5:30. Minuit UTC, la reprise, y tombe à 05:30.
+const DECALAGE_PLAFOND_MIN = -330;
+const TEXTES_PLAFOND = {
+  titre: { fr: "La limite d'IA du jour est atteinte", en: "Today's AI limit is reached" },
+  phrase: { fr: "L'IA reprend à 05:30. Tu peux continuer à coder.", en: "AI is back at 5:30 AM. You can keep coding." },
+};
+// Écart au bord des points touchés : en deçà du rayon de la carte, un coin arrondi ne compterait pas.
+const BORD_TOUCHE_PX = 4;
+
+// La carte du fil : ses textes, ses boutons, et si on la voit entière (vue de l'agent).
+const EXPR_CARTE_LIMITE = `(() => { ${OUTILS_PAGE}
+  const cadre = document.getElementById('${ID_CADRE_AGENT}'); const doc = cadre?.contentDocument; if (!doc) return null;
+  const fil = doc.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  const alertes = fil ? [...fil.querySelectorAll('[role="alert"]')].filter(visible) : [];
+  const carte = alertes.find((a) => a.matches(${JSON.stringify(SELECTEUR_CARTE_KUA)}));
+  if (!carte) return { alertes: alertes.length, carte: false };
+  const vue = carte.ownerDocument.defaultView; const r = carte.getBoundingClientRect();
+  const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+  const points = [[x, y], [x, r.top + ${BORD_TOUCHE_PX}], [x, r.bottom - ${BORD_TOUCHE_PX}], [r.left + ${BORD_TOUCHE_PX}, y], [r.right - ${BORD_TOUCHE_PX}, y]];
+  const parties = ['titre', 'phrase'].map((nom) => carte.querySelector('[data-slot="kua-erreur-' + nom + '"]'));
+  for (const partie of parties) if (partie) { const b = partie.getBoundingClientRect(); points.push([b.left + b.width / 2, b.top + b.height / 2]); }
+  const rc = cadre.getBoundingClientRect();
+  return {
+    alertes: alertes.length, carte: true, cas: carte.getAttribute('data-cas'),
+    titre: parties[0]?.textContent.trim() ?? null, phrase: parties[1]?.textContent.trim() ?? null,
+    boutons: [...carte.querySelectorAll('button')].filter(visible).map((b) => b.textContent.trim()),
+    inerte: !!carte.closest('[inert]'),
+    dedans: r.top >= 0 && r.left >= 0 && r.bottom <= vue.innerHeight + 0.5 && r.right <= vue.innerWidth + 0.5,
+    couverts: points.filter(([px, py]) => !carte.contains(doc.elementFromPoint(px, py))).length,
+    coupes: parties.filter((p) => p && p.scrollWidth > p.clientWidth + 1).length,
+    centre: { x: rc.left + x, y: rc.top + y },
+  };
+})()`;
+
+// La fenêtre de l'éditeur : rien (un avis, un dialogue) ne passe devant la vue de l'agent à l'endroit de la carte.
+const exprDevantLaVue = ({ x, y }) => `(() => {
+  const vue = [...document.querySelectorAll(${JSON.stringify(selecteurVueAgent())})].find((v) => v.getBoundingClientRect().width > 0);
+  if (!vue) return { vue: false };
+  const r = vue.getBoundingClientRect(); const px = r.left + ${x}; const py = r.top + ${y};
+  const touche = document.elementFromPoint(px, py);
+  return { vue: true, dedans: px >= 0 && py >= 0 && px <= document.defaultView.innerWidth && py <= document.defaultView.innerHeight,
+    devant: touche === vue ? null : touche ? touche.localName + '.' + (touche.getAttribute('class') ?? '') : 'rien' };
+})()`;
+
+function lignesCarteLimite(lu, fenetre, langue) {
+  if (!lu?.carte) return [ligne("limite : carte de Kua dans le fil", "visible", lu ? `absente (${lu.alertes} alerte(s))` : "document illisible", false)];
+  return [
+    ligne("limite : carte, une seule alerte, son cas", "1 alerte, plafond", `${lu.alertes} alerte(s), ${lu.cas}`, lu.alertes === 1 && lu.cas === "plafond"),
+    ligne(`limite : titre (${langue})`, `« ${TEXTES_PLAFOND.titre[langue]} »`, `« ${lu.titre ?? ""} »`, lu.titre === TEXTES_PLAFOND.titre[langue]),
+    ligne(`limite : phrase et heure locale (${langue})`, `« ${TEXTES_PLAFOND.phrase[langue]} »`, `« ${lu.phrase ?? ""} »`, lu.phrase === TEXTES_PLAFOND.phrase[langue]),
+    ligne("limite : aucun bouton", "aucun", lu.boutons.map((b) => `« ${b} »`).join(", ") || "aucun", lu.boutons.length === 0),
+    ligne("limite : carte sous aucun parent inerte", "aucun", lu.inerte ? "inerte" : "aucun", !lu.inerte),
+    ligne("limite : carte entière dans la vue", "dans la vue", lu.dedans ? "dans la vue" : "déborde", lu.dedans),
+    ligne("limite : carte non couverte", "aucun point couvert", `${lu.couverts} point(s) couverts`, lu.couverts === 0),
+    ligne("limite : titre et phrase entiers", "aucun coupé", `${lu.coupes} coupé(s)`, lu.coupes === 0),
+    ligne("limite : rien devant la carte dans la fenêtre de l'éditeur", "la vue de l'agent",
+      !fenetre?.vue ? "vue de l'agent introuvable" : !fenetre.dedans ? "hors de la fenêtre" : fenetre.devant ?? "la vue de l'agent",
+      !!fenetre?.vue && fenetre.dedans && fenetre.devant === null),
+  ];
+}
+
+// Le chat est prêt et connecté : la demande servie, la demande refusée, la carte, puis les deux journaux.
+export async function parcoursPlafond({ etat, espace, modeAgent, delaiEtapeMs = DELAI_REPONSE_MS, reposMs = REPOS_APRES_CLIC_MS }, langue) {
+  const { question, reponse, questionRefusee } = modeAgent.scenario;
+  const client = etat.clientAgent;
+  const decalage = await client.evaluer(EXPR_DECALAGE);
+  const resultats = [ligne("fuseau de Kua", "UTC+5:30, pas UTC", `${-decalage} min après UTC`, decalage === DECALAGE_PLAFOND_MIN)];
+
+  const premier = await envoyerQuestion(client, question);
+  resultats.push(ligne("avant la limite : question", ENVOYEE, premier, premier === ENVOYEE));
+  if (premier !== ENVOYEE) return resultats;
+  const servie = await attendreCondition(client, `(${exprFilApresReprise(reponse)})?.reponse === true`, delaiEtapeMs);
+  resultats.push(ligne("avant la limite : réponse dans le fil", `« ${reponse} »`, servie ? "présente" : "absente", servie));
+  if (!servie) return resultats;
+  // La demande de titre est partie avec la première : elle doit être arrivée avant qu'on compte.
+  await attendre(reposMs);
+  await attendreJournaux(espace);
+  const recues = lireJournalFaux(espace).length;
+  const passees = lireJournalPasserelle(espace).length;
+
+  const second = await envoyerQuestion(client, questionRefusee);
+  resultats.push(ligne("après la limite : question", ENVOYEE, second, second === ENVOYEE));
+  if (second !== ENVOYEE) return resultats;
+  await attendreCondition(client, `(${EXPR_CARTE_LIMITE})?.carte === true`, delaiEtapeMs);
+  await attendre(reposMs);
+  const lu = await client.evaluer(EXPR_CARTE_LIMITE);
+  const fenetre = lu?.carte ? await etat.client.evaluer(exprDevantLaVue(lu.centre)) : null;
+  resultats.push(...lignesCarteLimite(lu, fenetre, langue));
+
+  const enPlus = lireJournalFaux(espace).length - recues;
+  resultats.push(ligne("après la limite : au faux modèle", "aucune demande de plus", `${enPlus} de plus`, enPlus === 0));
+  const demandes = lireJournalPasserelle(espace).slice(passees).filter((e) => e.modele);
+  resultats.push(ligne("après la limite : à la passerelle", "un seul refus 402 kua_plafond, aucune nouvelle tentative",
+    demandes.map((e) => `${e.evenement} ${e.statut} ${e.code ?? ""}`.trim()).join(", ") || "aucune demande",
+    demandes.length === 1 && demandes[0].evenement === "refus" && demandes[0].statut === 402 && demandes[0].code === "kua_plafond"));
+  return resultats;
+}
+
+async function mesurerAgentPlafond(_workbench, contexte) {
+  const vue = await ouvrirVueAgent(contexte);
+  if (!vue.pret) return [vue.resultat];
+  return [vue.resultat, ...await parcoursPlafond(contexte, contexte.options.langue ?? "fr")];
+}
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -3604,6 +3726,7 @@ const MESURES = {
   "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
   "agent-sans-serveur": mesurerAgentSansServeur,
   "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus, "agent-compte-retrait": mesurerAgentCompteRetrait,
+  "agent-plafond": mesurerAgentPlafond,
 };
 
 async function capturer(client, fichier) {

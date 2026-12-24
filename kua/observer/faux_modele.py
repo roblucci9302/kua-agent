@@ -27,6 +27,8 @@ dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (
 TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
 Scénario « printenv » (M4b-1, MOT_SCENARIO_ENVIRONNEMENT) : une commande qui écrit son environnement et celui de son
 parent, le moteur ; puis TEXTE_APRES_ENVIRONNEMENT. Le banc y cherche ce qui ne doit pas s'y trouver.
+Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
+annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -69,6 +71,8 @@ TEXTE_APRES_UNE_PANNE = "Réponse du faux modèle après une seule panne."
 MOT_SCENARIO_ENVIRONNEMENT = "kua-scenario:printenv"
 COMMANDE_ENVIRONNEMENT = 'printenv; ps eww -o command= -p "$PPID"'
 TEXTE_APRES_ENVIRONNEMENT = "Réponse du faux modèle après la commande."
+MOT_SCENARIO_PLAFOND = "kua-scenario:plafond"
+TEXTE_AVANT_LIMITE = "Réponse du faux modèle avant la limite."
 
 
 def _outils_proposes(corps):
@@ -113,6 +117,9 @@ def decider(corps, dossier, temoin_panne=None):
         if temoin:
             return {"type": "panne", "attente": ATTENTE_PANNE_S, "lever": False, "fin": False, "absent": []}
         return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
+    if MOT_SCENARIO_PLAFOND in question:
+        usage = USAGE_PLAFOND if _outils_proposes(corps) else USAGE
+        return {"type": "texte", "texte": TEXTE_AVANT_LIMITE, "usage": usage, "fin": False, "absent": []}
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
                 "pause": PAUSE_LENTE, "fin": False, "absent": []}
@@ -154,6 +161,9 @@ def _morceau(ident, choix, usage=None):
 
 
 USAGE = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+# Au prix de sortie de qwen4-max (kua/passerelle/modeles.json : 4,5 $ le million), 1,125 $ : plus que le plafond d'un
+# compte (kua/passerelle/config.ts : 1 $).
+USAGE_PLAFOND = {"prompt_tokens": 10, "completion_tokens": 250_000, "total_tokens": 250_010}
 
 
 def evenements_sse(decision, ident, usage=True):
@@ -174,7 +184,7 @@ def evenements_sse(decision, ident, usage=True):
         fin = "stop"
     sortie.append((0, _morceau(ident, [{"index": 0, "delta": {}, "finish_reason": fin}])))
     if usage:
-        sortie.append((0, _morceau(ident, [], usage=USAGE)))
+        sortie.append((0, _morceau(ident, [], usage=decision.get("usage", USAGE))))
     sortie.append((0, "data: [DONE]\n\n"))
     return sortie
 
@@ -203,7 +213,7 @@ def reponse_json(decision, ident):
         message["content"] = decision["texte"]
         fin = "stop"
     return {"id": ident, "object": "chat.completion", "created": int(time.time()), "model": MODELE,
-            "choices": [{"index": 0, "message": message, "finish_reason": fin}], "usage": USAGE}
+            "choices": [{"index": 0, "message": message, "finish_reason": fin}], "usage": decision.get("usage", USAGE)}
 
 
 class Etat:

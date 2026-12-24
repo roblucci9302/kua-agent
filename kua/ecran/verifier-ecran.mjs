@@ -23,7 +23,7 @@ const ICI = dirname(fileURLToPath(import.meta.url));
 export const DELAI_GARDE_MS = 360_000;
 const DELAI_ARRET_MS = 10_000;
 // Modes qui jouent vraiment un refus ou une panne.
-export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes", "agent-sans-serveur", "agent-compte-refus", "agent-compte-retrait"];
+export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes", "agent-sans-serveur", "agent-compte-refus", "agent-compte-retrait", "agent-plafond"];
 const ETAPES_MIN = 2;
 // Borne aussi la durée de kua-ecran.yml (timeout-minutes de l'étape qui ouvre Kua).
 export const ETAPES_MAX = 5;

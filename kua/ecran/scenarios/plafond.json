@@ -1,0 +1,26 @@
+{
+  "titre": "Kua dit pourquoi l’IA ne répond pas",
+  "etapes": [
+    {
+      "nom": "Une question toute simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Le modèle tombe en panne",
+      "attendu": "La carte le dit ; « Réessayer » reprend la demande et la réponse arrive",
+      "mode": "agent-carte-erreur",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "La limite d’IA du jour est atteinte",
+      "attendu": "La demande suivante est refusée : la carte dit la limite et l’heure de reprise, sans bouton",
+      "mode": "agent-plafond",
+      "theme": "Kua sombre",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
