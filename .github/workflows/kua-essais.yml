@@ -177,13 +177,6 @@ jobs:
             <<< "${ESSAIS_KUA_MOTEUR_ATTENDUS}"
           exit "${CODE}"
 
-      # Provisoire (M4b-2), retire au commit suivant.
-      - name: Protections de PUT /kua/modeles retirees une a une
-        if: ${{ !cancelled() }}
-        env:
-          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
-        run: bash kua/mutations-liste.sh
-
       - name: Typage du moteur
         if: ${{ !cancelled() }}
         working-directory: ./packages/opencode
