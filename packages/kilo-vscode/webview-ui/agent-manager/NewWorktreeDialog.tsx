@@ -41,6 +41,7 @@ import {
 } from "./MultiModelSelector"
 import { useLanguage } from "../src/context/language"
 import { titreSession } from "../src/kua/titre" // kua_change: titre par défaut traduit
+import { AvisDeconnecteKua, utiliserDeconnecte } from "../src/kua/sans-modeles" // kua_change: M6b-3
 import { useImageAttachments, type ImageAttachment } from "../src/hooks/useImageAttachments"
 import { useSpeechToText } from "../src/components/speech-to-text/useSpeechToText"
 import { useSpeechToTextModels } from "../src/context/speech-to-text-models"
@@ -237,6 +238,7 @@ export const NewWorktreeDialog: Component<{
   const { selection, model, agent, variants, effectiveVariant, selectAgent, selectModel, selectVariant } = preferences
   const [modelAllocations, setModelAllocations] = createSignal<ModelAllocations>(new Map())
   const [starting, setStarting] = createSignal(false)
+  const deconnecte = utiliserDeconnecte() // kua_change: M6b-3
   const [goalMode, setGoalMode] = createSignal(false)
   const [enhancing, setEnhancing] = createSignal(false)
   const [branchName, setBranchName] = createSignal("")
@@ -512,7 +514,7 @@ export const NewWorktreeDialog: Component<{
   }
 
   const handleSubmit = () => {
-    if (!canSubmit()) return
+    if (deconnecte() || !canSubmit()) return // kua_change: déconnecté, rien n'est créé ni envoyé (M6b-3)
     const customBranch = branchName().trim() || undefined
     if (!validBranch(customBranch)) {
       showToast({
@@ -1255,6 +1257,10 @@ export const NewWorktreeDialog: Component<{
                   <MultiModelSelector allocations={modelAllocations()} onChange={setModelAllocations} />
                 </DeferredPopover>
               </div>
+            </Show>
+            {/* kua_change: le dialogue dit pourquoi il ne crée rien (M6b-3) */}
+            <Show when={deconnecte()}>
+              <AvisDeconnecteKua />
             </Show>
             <Button
               variant="primary"

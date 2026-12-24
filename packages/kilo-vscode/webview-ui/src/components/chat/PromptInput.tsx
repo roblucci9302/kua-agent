@@ -56,7 +56,14 @@ import { PromptSelectors } from "./PromptSelectors"
 import { PromptOverflow, type OverflowItem } from "./PromptOverflow"
 import { fold, reserve } from "./prompt-fold"
 import { montre } from "../../kua/composeur" // kua_change: boutons masqués par Kua
-import { CarteSansModelesKua, utiliserDemandeGardee, utiliserSansModeles } from "../../kua/sans-modeles" // kua_change: M4b-2
+// kua_change: start: M4b-2, et la déconnexion du Gestionnaire d'agents (M6b-3)
+import {
+  CarteSansModelesKua,
+  utiliserDeconnecte,
+  utiliserDemandeGardee,
+  utiliserSansModeles,
+} from "../../kua/sans-modeles"
+// kua_change: end
 import { useFileMention } from "../../hooks/useFileMention"
 import { usePasteCollapse } from "../../hooks/usePasteCollapse"
 import type { MentionResult, WorktreeReference } from "../../hooks/file-mention-utils"
@@ -1742,7 +1749,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     if (!pret() || held.length === 0) return
     const sends = held.splice(0)
     untrack(() => {
-      if (sansModeles()) return rendre(sends) // no model at all: everything goes back to the composer (M4b-2)
+      // no model at all (M4b-2), or signed out (M6b-3): everything goes back to the composer
+      if (sansModeles() || deconnecte()) return rendre(sends)
       for (const { send, key, draft } of sends) {
         if (send() || draftKey() !== key || text().trim()) continue
         setText(draft)
@@ -1756,8 +1764,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   // kua_change start: notre serveur était absent à l'ouverture, il n'y a aucun modèle (M4b-2, kua/sans-modeles.tsx). Une
   // demande reste dans le composeur, sans le message « choisir un modèle », et part seule quand des modèles arrivent.
   const sansModeles = utiliserSansModeles()
+  // Déconnecté (le Gestionnaire d'agents seulement, M6b-3) : rien ne part, et rien ne part seul ensuite.
+  const deconnecte = utiliserDeconnecte()
   const gardee = utiliserDemandeGardee({
     panne: sansModeles,
+    deconnecte,
     cle: draftKey,
     empreinte: () => JSON.stringify([fingerprint(draftKey()), contexts()]),
     modeleValide: () => provider.isModelValid(session.selected(sid())),
@@ -1845,7 +1856,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       held.push({ send: () => lancerTache(tache), key: draftKey(), draft: tache.text, contenu: seule })
       return true
     }
-    if (server.isConnected() && !sansModeles()) return false
+    if (server.isConnected() && !sansModeles() && !deconnecte()) return false
     const libre = !hasInput()
     appendBox({ type: "appendChatBoxMessage", text: tache.text })
     if (libre) gardee.garder(true)
@@ -1930,12 +1941,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     const contextText = formatCodeContexts(contexts())
     const message = [review, browserText, push, contextText, draft].filter(Boolean).join("\n\n")
     if (canSendContinue()) {
-      session.resume()
+      if (!deconnecte()) session.resume() // kua_change: déconnecté, « Continuer » attend (M6b-3)
       return
     }
     const data = review ? { version: 1 as const, comments: pending } : undefined
     if ((!message && imgs.length === 0) || !sendReady() || speech.active()) return
-    if (gardee.garder(!objective)) return // kua_change: aucun modèle, elle reste là ; un objectif part à la main (M4b-2)
+    if (gardee.garder(!objective)) return // kua_change: aucun modèle ou déconnecté, elle reste là (M4b-2, M6b-3)
 
     const mentionFiles = mention.parseFileAttachments(draft)
     const imgFiles = imgs.map((img) => ({ mime: img.mime, url: img.dataUrl, filename: img.filename }))
@@ -2166,7 +2177,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   // kua_change: un tableau, pour poser la carte du serveur absent au-dessus du composeur sans décaler le reste (M4b-2)
   return [
-    <CarteSansModelesKua panne={sansModeles()} gardee={gardee.intacte()} />,
+    <CarteSansModelesKua panne={sansModeles()} gardee={gardee.intacte()} deconnecte={deconnecte()} />,
     <div
       ref={containerRef}
       class="prompt-input-container"

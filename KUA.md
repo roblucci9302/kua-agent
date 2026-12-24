@@ -557,6 +557,15 @@ Modifié :
   dictionnaires de Kilo (`CLES_KILO_GARDEES`). `DeviceAuthCard.tsx` et `ProviderUsageCards.tsx` ne sont plus montés
   nulle part, gardés pour suivre l'amont : à trancher avec la page du forfait et de l'usage (étape 5).
 
+- Le Gestionnaire d'agents déconnecté (M6b-3) : rien ne part, rien ne se perd. Notre module :
+  `webview-ui/src/kua/sans-modeles.tsx` (`utiliserDeconnecte`, demandé une fois par composeur, et seulement dans le
+  Gestionnaire). `webview-ui/src/components/chat/PromptInput.tsx` : message, commande, tâche lancée depuis l'éditeur,
+  envoi retenu avant la liste et « Continuer » attendent (`kua_change`) ; la demande reste dans le composeur avec ses
+  pièces, la carte dit « Tu n'es pas connecté », et rien ne part seul à la reconnexion (le moteur n'a parfois pas encore
+  le jeton). `webview-ui/agent-manager/NewWorktreeDialog.tsx` : « Nouvelle tâche » ne crée rien, reste ouvert et le dit
+  (`kua_change`). Essais : `tests/unit/kua/agents-deconnecte.test.ts` (`kua agents deconnecte`) et sa fixture
+  `tests/fixtures/kua/agents-deconnecte.tsx`. Pas de parcours au banc.
+
 - Les restes de Kilo (M4b-3) : rien à l'écran qui ne marche plus. Essais : `tests/unit/kua/restes.test.ts`
   (`kua restes de kilo`) et sa fixture `tests/fixtures/kua/restes.tsx`.
   - Fournisseurs : `webview-ui/src/kua/reglages.ts` (`ongletReglages`, `ongletRetire`) : l'onglet « Fournisseurs »

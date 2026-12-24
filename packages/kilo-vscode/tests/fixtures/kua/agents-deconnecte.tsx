@@ -23,6 +23,7 @@ Object.assign(globalThis, {
   navigator: window.navigator,
   localStorage: window.localStorage,
   Node: window.Node,
+  NodeFilter: window.NodeFilter,
   Element: window.Element,
   HTMLElement: window.HTMLElement,
   HTMLHeadElement: window.HTMLHeadElement,
