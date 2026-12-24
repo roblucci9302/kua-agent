@@ -1253,21 +1253,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     if (message.type === "appendReviewComments") appendReviews(message)
 
     if (message.type === "triggerTask") {
+      if (garderTache(message)) return // kua_change: avant la liste, ou sans aucun modèle (M4b-2)
       if (isDisabled()) return
-      if (garderTache(message.text)) return // kua_change: aucun modèle (M4b-2)
-      const sel = session.selected(sid())
-      session.sendMessage(
-        message.text,
-        sel?.providerID,
-        sel?.modelID,
-        undefined,
-        undefined,
-        ctx(),
-        undefined,
-        undefined,
-        undefined,
-        message.injectedTitle,
-      )
+      lancerTache(message) // kua_change: l'envoi de Kilo, inchangé, que garderTache peut aussi retenir (M4b-2)
     }
 
     if (message.type === "sendMessageFailed") {
@@ -1831,11 +1819,35 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       if (libre && retenues.length === 1) gardee.garder(true)
     }
   }
-  /** Une tâche lancée depuis l'éditeur : écrite dans le composeur, où elle attend comme une demande. */
-  const garderTache = (tache: string): boolean => {
-    if (!sansModeles()) return false
+  type Tache = Extract<ExtensionMessage, { type: "triggerTask" }>
+  const lancerTache = (tache: Tache): boolean => {
+    const sel = session.selected(sid())
+    return session.sendMessage(
+      tache.text,
+      sel?.providerID,
+      sel?.modelID,
+      undefined,
+      undefined,
+      ctx(),
+      undefined,
+      undefined,
+      undefined,
+      tache.injectedTitle,
+    )
+  }
+  /**
+   * Une tâche lancée depuis l'éditeur, qui a pu ouvrir Kua : retenue avant la liste comme une demande ; sans modèle ou sans
+   * moteur, écrite dans le composeur, où elle attend.
+   */
+  const garderTache = (tache: Tache): boolean => {
+    if (!pret()) {
+      const seule = { text: tache.text, images: [], review: [], browser: [], contexts: [], paths: [], sessions: [] }
+      held.push({ send: () => lancerTache(tache), key: draftKey(), draft: tache.text, contenu: seule })
+      return true
+    }
+    if (server.isConnected() && !sansModeles()) return false
     const libre = !hasInput()
-    appendBox({ type: "appendChatBoxMessage", text: tache })
+    appendBox({ type: "appendChatBoxMessage", text: tache.text })
     if (libre) gardee.garder(true)
     return true
   }
