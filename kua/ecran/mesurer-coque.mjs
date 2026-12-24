@@ -311,6 +311,7 @@ export const MODES_AGENT = {
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
   // Liens refusés (M6a) : personne n'est connecté, aucune demande n'est envoyée.
+  "agent-sonde": { delaiMs: DELAI_GLOBAL_COMPTE_MS, moteur: { permission: { edit: "allow", bash: "allow" }, sonde: true } },
   "agent-compte-refus": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     moteur: { permission: { edit: "allow", bash: "allow" } },
@@ -357,7 +358,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-sonde"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -456,6 +457,7 @@ export async function preparerMoteur(espace, etat, profil) {
   const xdg = Object.fromEntries(["config", "data", "cache", "state"].map((d) => [d, join(espace.racine, "xdg", d)]));
   // Le moteur range tout sous « kua » (M1) : la configuration jetable est lue dans XDG_CONFIG_HOME/kua.
   for (const chemin of [home, ...Object.values(xdg), join(xdg.config, NOM_MOTEUR)]) mkdirSync(chemin, { recursive: true });
+  if (profil.sonde) poserSonde(espace);
   await lancerFaux(espace, etat);
   await preparerPasserelle(espace, etat);
   if (profil.sansServeur) {
@@ -3465,8 +3467,51 @@ const MESURES = {
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
   "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
   "agent-sans-serveur": mesurerAgentSansServeur,
-  "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus,
+  "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus, "agent-sonde": mesurerSonde,
 };
+
+// TEMPORAIRE : une extension d'essai dit ce que Kua reçoit et ce que ses secrets deviennent.
+const MANIFESTE_SONDE = { name: "sonde", publisher: "kua", version: "0.0.1", engines: { vscode: "^1.80.0" }, activationEvents: ["onStartupFinished", "onUri"], main: "./extension.js" };
+const CODE_SONDE = `const vscode = require("vscode"); const fs = require("fs"); const path = require("path");
+const noter = (l) => fs.appendFileSync(path.join(__dirname, "..", "..", "sonde.log"), l + "\\n");
+module.exports = { async activate(c) {
+  noter("active secret=" + ((await c.secrets.get("essai")) ? "present" : "absent"));
+  c.subscriptions.push(vscode.window.registerUriHandler({ async handleUri(u) { await c.secrets.store("essai", "valeur"); noter("adresse " + u.path + " " + u.query); } }));
+}, deactivate() {} };`;
+function poserSonde(espace) {
+  const dossier = join(espace.extensions, "kua.sonde-0.0.1");
+  mkdirSync(dossier);
+  writeFileSync(join(dossier, "package.json"), JSON.stringify(MANIFESTE_SONDE));
+  writeFileSync(join(dossier, "extension.js"), CODE_SONDE);
+}
+async function mesurerSonde(_workbench, contexte) {
+  const { etat, espace } = contexte;
+  const lire = () => { try { return readFileSync(join(espace.racine, "sonde.log"), "utf8").split("\n").filter(Boolean); } catch { return []; } };
+  const jusqua = async (condition, ms) => { const fin = Date.now() + ms; while (Date.now() < fin && !condition()) await attendre(PAS_SONDAGE_MS); return condition(); };
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  await jusqua(() => lire().length > 0, 20_000);
+  console.log(`sonde : au départ ${lire().join(" | ") || "extension d'essai absente"}`);
+  const essayer = async (voie, rang) => {
+    const rendu = await remettreAdresse(contexte, `kua://kua.sonde/essai?n=${rang}`, voie);
+    const arrivee = () => lire().some((l) => l.includes(`n=${rang}`));
+    await jusqua(arrivee, 5_000);
+    const question = await etat.client.evaluer(`(() => { const b = document.querySelector('.monaco-dialog-box'); if (!b) return null; const texte = b.innerText.replace(/\\s+/g, ' ').slice(0, 200); b.querySelector('.dialog-buttons .monaco-button')?.click(); return texte; })()`);
+    if (question) await jusqua(arrivee, 10_000);
+    return ligne(`sonde : adresse remise par « ${voie} »`, "arrivée", `${arrivee() ? "arrivée" : "perdue"} (commande ${rendu ? "réussie" : "ratée"}, question : ${question ?? "aucune"}, instances : ${instancesDeKua().length})`, arrivee());
+  };
+  resultats.push(await essayer("systeme", 1), await essayer("profil", 2));
+  const debut = Date.now();
+  resultats.push(await tenter(() => relancerHote(contexte)));
+  const revenue = await ouvrirVue(contexte, etat.urlVue);
+  resultats.push(ligne("sonde : vue après redémarrage de l'hôte", "pret", `${revenue.version} en ${Math.round((Date.now() - debut) / 1000)} s`, revenue.version === "pret"));
+  await jusqua(() => lire().filter((l) => l.startsWith("active")).length > 1, 20_000);
+  const actives = lire().filter((l) => l.startsWith("active"));
+  resultats.push(ligne("sonde : secret après redémarrage de l'hôte", "active secret=present", actives.join(" | "), actives.length > 1 && actives.at(-1) === "active secret=present"));
+  return resultats;
+}
+
 
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
