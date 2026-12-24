@@ -22,11 +22,25 @@ export function lireJeton(entetes: Headers, fournisseur?: NomFournisseur): strin
   return jeton.length > 0 && jeton.length <= LONGUEUR_JETON_MAX ? jeton : undefined
 }
 
+const condenser = async (texte: string) =>
+  new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte)))
+
 /** SHA-256 en hexadécimal : seule trace du jeton. Chercher par elle ne révèle rien par le temps de réponse. */
 export async function empreinte(jeton: string): Promise<string> {
-  const condense = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(jeton))
-  return Array.from(new Uint8Array(condense), (octet) => octet.toString(16).padStart(2, "0")).join("")
+  return Array.from(await condenser(jeton), (octet) => octet.toString(16).padStart(2, "0")).join("")
 }
+
+const SECRET_OCTETS = 32
+/** 32 octets en base64url, sans remplissage. */
+const FORME_SECRET = /^[\w-]{43}$/
+
+const enBase64Url = (octets: Uint8Array) =>
+  btoa(String.fromCharCode(...octets)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+
+export const tirerSecret = () => enBase64Url(crypto.getRandomValues(new Uint8Array(SECRET_OCTETS)))
+export const estSecret = (valeur: unknown): valeur is string => typeof valeur === "string" && FORME_SECRET.test(valeur)
+/** Le défi d'un vérificateur : son SHA-256 en base64url, comme dans PKCE (S256). */
+export const defiDe = async (verificateur: string) => enBase64Url(await condenser(verificateur))
 
 export function entetesAmont(fournisseur: NomFournisseur, cle: string, recus: Headers): Record<string, string> {
   const { format, enteteCle } = FOURNISSEURS[fournisseur]
