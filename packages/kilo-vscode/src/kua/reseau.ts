@@ -13,8 +13,11 @@ export type Appel = {
   maxOctets: number
 }
 
-/** `corps` absent : statut autre que 200, réponse trop longue ou illisible. */
-export type Reponse = { statut: number; corps?: unknown }
+/**
+ * `corps` absent : statut autre que 200, réponse trop longue ou illisible. `erreur` : le nom que notre serveur donne à son
+ * refus, dans l'en-tête `x-kua-erreur` ; un relais qui refuse à sa place ne le met pas.
+ */
+export type Reponse = { statut: number; corps?: unknown; erreur?: string }
 
 /** La réponse du serveur ; `undefined` : il n'a pas répondu, ou pas à temps. L'adresse est déjà contrôlée (modeles.ts). */
 export function appelerServeur(cible: string, appel: Appel): Promise<Reponse | undefined> {
@@ -30,7 +33,8 @@ export function appelerServeur(cible: string, appel: Appel): Promise<Reponse | u
     }
     const recevoir = (reponse: http.IncomingMessage) => {
       const statut = reponse.statusCode ?? 0
-      if (statut !== 200) return finir({ statut })
+      const erreur = reponse.headers["x-kua-erreur"]
+      if (statut !== 200) return finir({ statut, erreur: typeof erreur === "string" ? erreur : undefined })
       const morceaux: Buffer[] = []
       let taille = 0
       reponse.on("data", (morceau: Buffer) => {

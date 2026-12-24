@@ -75,6 +75,13 @@ function EtapeAdresse(props: Etape) {
   }
   return (
     <>
+      <Show when={props.etat.raison}>
+        {(raison) => (
+          <p data-kua="connexion-raison" data-slot="kua-connexion-phrase" role="status">
+            {texte(`raison.${raison()}`)}
+          </p>
+        )}
+      </Show>
       <form data-slot="kua-connexion-actions" noValidate onSubmit={envoyer}>
         <label for="kua-connexion-adresse">{texte("adresse.champ")}</label>
         <input

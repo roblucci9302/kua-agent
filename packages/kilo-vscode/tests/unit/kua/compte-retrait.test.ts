@@ -271,14 +271,16 @@ describe("kua compte retrait", () => {
 
   it("remise dont on ne sait pas l'issue, puis déconnexion : le moteur doit oublier quand même", async () => {
     const serveur = await serveurDeKua()
-    const { kua, coffre } = await connectee(serveur)
+    const coffre = coffreDuMac()
+    const kua = await fenetre(coffre, serveur.adresse)
     kua.moteur.statuts[REMISE] = [500]
-    await poserAcces(coffre, serveur.adresse, AUTRE_JETON)
-    await jusqua(() => kua.moteur.refus() === 1, "une remise ratée")
+    await connecter(serveur, kua)
+    await jusqua(() => kua.moteur.refus() === 1, "une remise ratée, la première")
     await repit()
     await kua.vue.dire("deconnecter")
     await attendreRetrait(kua, coffre)
-    expect(kua.demandes().at(-1)).toBe(OUBLI)
+    await repit()
+    expect(kua.demandes()).toEqual([REMISE, OUBLI])
   })
 
   it("déconnexion pendant une relecture de la liste : le moteur oublie sans l'attendre, et rien ne lui rend l'ancien jeton", async () => {

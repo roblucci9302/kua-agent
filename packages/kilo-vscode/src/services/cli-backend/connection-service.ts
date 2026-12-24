@@ -7,6 +7,7 @@ import { createDuplicateEventFilter, resolveEventSessionId as resolveEventSessio
 import { SandboxPreference } from "../sandbox-preference"
 import { ExplicitAbortState } from "./explicit-abort"
 import type { AccesDesPanneaux } from "../../kua/acces" // kua_change
+import { suivreRefus } from "../../kua/connexion" // kua_change
 import type { PermissionResponseResult } from "../../kilo-provider/handlers/permission-handler"
 
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "error"
@@ -161,7 +162,16 @@ export class KiloConnectionService {
         update: async () => undefined,
       } satisfies Pick<vscode.Memento, "get" | "update">)
     this.sandboxPreference = new SandboxPreference(state)
-    this.serverManager = new ServerManager(context, (code, signal) => this.handleServerExit(code, signal), env)
+    // kua_change start - un moteur qui n'oublie pas l'accès est arrêté ; un refus d'accès est vérifié chez nous, une fois par fenêtre (M6b)
+    this.serverManager = new ServerManager(context, (code, signal) => this.handleServerExit(code, signal), env, {
+      arreter: () => this.arreterMoteur(),
+      relancer: async () => {
+        const dossier = this.currentDirectory ?? this.rootDirectory
+        if (dossier) await this.connect(dossier)
+      },
+    })
+    this.onEvent((event) => suivreRefus(this.kuaAcces, event))
+    // kua_change end
     this.active = vscode.window.state.focused
     this.windowStateDisposable = vscode.window.onDidChangeWindowState((ws) => {
       this.active = ws.focused
@@ -172,6 +182,13 @@ export class KiloConnectionService {
   /** kua_change: notre serveur de modèles, dont les panneaux lisent l'état et demandent la relecture (M4b-2). */
   get kuaAcces(): AccesDesPanneaux {
     return this.serverManager.acces
+  }
+
+  /** kua_change: arrêt voulu, donc sans erreur à l'écran ; le moteur repart au prochain `connect` (M6b). */
+  private arreterMoteur(): void {
+    this.serverManager.dispose()
+    this.resetConnection()
+    this.setState("disconnected")
   }
 
   /**
@@ -189,7 +206,12 @@ export class KiloConnectionService {
     // Mark as connecting early so concurrent callers won't start another connection attempt.
     this.setState("connecting")
 
-    this.connectPromise = this.doConnect(workspaceDir)
+    // kua_change start - déconnecté pendant le démarrage, et ce moteur-là n'a pas oublié l'accès : un autre part sans lui (M6b)
+    this.connectPromise = this.doConnect(workspaceDir).catch((error: unknown) => {
+      if (!this.kuaAcces?.moteurArrete()) throw error
+      return this.doConnect(workspaceDir)
+    })
+    // kua_change end
     try {
       await this.connectPromise
     } catch (error) {

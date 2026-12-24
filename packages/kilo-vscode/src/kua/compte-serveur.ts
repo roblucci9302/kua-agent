@@ -1,5 +1,5 @@
-// kua_change: module de Kua (M6a, « se connecter à Kua ») : les deux demandes de la connexion à notre serveur
-// (kua/passerelle/connexion.ts). Le vérificateur reste ici jusqu'à l'échange ; le serveur n'en reçoit d'abord que le défi,
+// kua_change: module de Kua (M6a, « se connecter à Kua » ; M6b, « se déconnecter ») : les demandes de la connexion à notre
+// serveur (kua/passerelle/connexion.ts). Le vérificateur reste ici jusqu'à l'échange ; le serveur n'en reçoit d'abord que le défi,
 // si bien qu'un code intercepté ne sert à personne d'autre (PKCE, S256).
 import { createHash, randomBytes } from "crypto"
 import { z } from "zod"
@@ -17,8 +17,8 @@ const REFUSE = 401
 const LienDemande = z.object({ tentative: Secret })
 const JetonRendu = z.object({ jeton: Jeton })
 
-const poster = (serveur: string, chemin: string, corps: object) =>
-  appelerServeur(`${serveur}${chemin}`, { corps, delaiMs: DELAI_MS, maxOctets: REPONSE_MAX_OCTETS })
+const poster = (serveur: string, chemin: string, corps: object, jeton?: string) =>
+  appelerServeur(`${serveur}${chemin}`, { corps, jeton, delaiMs: DELAI_MS, maxOctets: REPONSE_MAX_OCTETS })
 
 /** Demande un lien pour cette adresse e-mail. Réussir ne dit pas qu'elle est invitée : le serveur ne le dit jamais. */
 export async function demanderLien(
@@ -43,4 +43,9 @@ export async function echangerCode(
   if (reponse?.statut === REFUSE) return "refus"
   const lu = JetonRendu.safeParse(reponse?.corps)
   return lu.success ? lu.data : "panne"
+}
+
+/** Ferme la session chez nous (M6b). Sans réponse, le jeton reste valable là-bas, mais plus rien ici ne l'a. */
+export async function fermerSession(serveur: string, jeton: string): Promise<void> {
+  await poster(serveur, "/compte/deconnexion", {}, jeton)
 }

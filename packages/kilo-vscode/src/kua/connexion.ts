@@ -6,6 +6,7 @@
 //
 // Puis « Réessayer » de la carte du serveur absent (M4b-2), que la carte redemande aussi toutes les 10 s : `relireModeles`.
 import type { KiloClient } from "@kilocode/sdk/v2/client"
+import type { SSEPayload } from "../services/cli-backend/sdk-sse-adapter"
 import type { AccesDesPanneaux } from "./acces"
 
 /** Répond aux attentes réseau de la session ; rend leur nombre. */
@@ -49,6 +50,18 @@ export async function relireModeles(acces: AccesDesPanneaux | undefined, panneau
 export async function annoncerPanne(acces: AccesDesPanneaux, panneau: PanneauDesModeles): Promise<void> {
   const montree = (panneau.fournisseurs() as { kuaPanne?: unknown } | null)?.kuaPanne // as : le message `providersLoaded`
   if (!acces.pleine() && acces.etat().kuaPanne !== montree) await panneau.relireFournisseurs()
+}
+
+const REFUSE = 401
+
+/**
+ * Un tour a fini sur un refus d'accès (M6b). Le fil ne prouve rien : un autre fournisseur, un relais ou un texte forgé peut
+ * dire la même chose. L'accès demande donc lui-même à notre serveur, et lui seul peut fermer la session.
+ */
+export function suivreRefus(acces: AccesDesPanneaux | undefined, evenement: SSEPayload): void {
+  if (evenement.type !== "session.error") return
+  const { error } = evenement.properties
+  if (error?.name === "APIError" && error.data.statusCode === REFUSE) void acces?.verifierSession()
 }
 
 /** Le message de la carte du serveur absent, par le rappel donné par KiloProvider. */

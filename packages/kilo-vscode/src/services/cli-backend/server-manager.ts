@@ -7,7 +7,7 @@ import * as vscode from "vscode"
 import { resolveLocalBwrapEnv, resolveTreeSitterEnv } from "./cli-resources"
 import { t } from "./i18n"
 import { t as texteKua } from "../i18n" // kua_change
-import { creerAcces } from "../../kua/acces" // kua_change
+import { creerAcces, type PriseSurMoteur } from "../../kua/acces" // kua_change
 import { ensureServerCwd, scanServerPort } from "./server-utils"
 import { DELAI_DERNIER_RECOURS_MS, surveillerDemarrage } from "../../kua/demarrage" // kua_change
 import { appliquerCoupures } from "../../kua/coupures" // kua_change
@@ -57,8 +57,9 @@ export class ServerManager {
     private readonly context: vscode.ExtensionContext,
     private readonly onExit?: ServerExitListener,
     private readonly env?: () => Promise<Record<string, string>>,
+    prise?: PriseSurMoteur, // kua_change: arrêter un moteur qui n'oublie pas l'accès, puis le relancer (M6b)
   ) {
-    this.acces = creerAcces(() => context.secrets) // kua_change: le jeton vient du trousseau (M6a)
+    this.acces = creerAcces(() => context.secrets, process.env, prise) // kua_change: le jeton vient du trousseau (M6a)
   }
 
   /**

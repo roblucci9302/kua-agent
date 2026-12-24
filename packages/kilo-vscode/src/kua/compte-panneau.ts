@@ -20,16 +20,20 @@ export function brancherConnexion(acces: AccesDesPanneaux | undefined, panneau: 
   let quitter: (() => void) | undefined
   const oublierPanne = acces.surPanne(() => void annoncerPanne(acces, panneau))
 
-  /** Le Gestionnaire d'agents n'a pas l'écran, et ne demande rien : il ne reçoit rien. */
-  function donnerEtat() {
-    if (!panneau.ecran) return envoyer({ etape: "connecte" })
+  /** L'état réel, maintenant puis à chaque changement ; un panneau qui ne demande rien ne reçoit rien. */
+  function suivre() {
     quitter ??= compte.surEtat(envoyerEtat)
     envoyerEtat()
   }
 
   /** Le message vient d'une page : rien n'y est tenu pour acquis. */
   function recevoir({ geste, adresse }: { geste?: unknown; adresse?: unknown }) {
-    if (geste === "etat") donnerEtat()
+    if (geste === "etat") {
+      if (panneau.ecran) suivre()
+      else envoyer({ etape: "connecte" })
+    }
+    if (geste === "compte") suivre()
+    if (geste === "deconnecter") void compte.deconnecter()
     if (geste === "envoyer" && typeof adresse === "string") void compte.envoyer(adresse)
     if (geste === "renvoyer") void compte.renvoyer()
     if (geste === "changer") void compte.changer()

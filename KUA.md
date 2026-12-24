@@ -164,7 +164,11 @@ Ajouté :
   relu quand le moteur a ses modèles. `etat()` : la vitesse de chaque modèle, et la raison de la panne (`reseau` : le
   serveur n'a pas répondu ; `acces` : pas d'adresse, refus, ou réponse inutilisable ; `connexion` : pas encore de jeton).
   M6a : le jeton vient de la connexion (`compte.ts`, ci-dessous) ; arrivé après le démarrage, ou changé, il est remis au
-  moteur même s'il a déjà ses modèles. L'appel protégé est dans `reseau.ts`, commun aux trois demandes à notre serveur.
+  moteur même s'il a déjà ses modèles. L'appel protégé est dans `reseau.ts`, commun aux demandes à notre serveur.
+  M6b : le jeton peut s'en aller. `accorder` met le moteur d'accord avec le jeton du moment, un envoi à la fois : `PUT`, ou
+  `DELETE /kua/jeton`, deux essais. Un moteur qui n'oublie pas est arrêté (`connection-service.ts`) et repart sans accès,
+  ou au jeton suivant. `verifierSession` : après un 401 dans le fil, l'extension demande elle-même `/v1/modeles` ; seul un
+  401 qui porte notre en-tête `x-kua-erreur: kua_session` déconnecte.
   Essais (vrai `ServerManager`, faux moteur, faux serveur) : `tests/unit/kua/acces.test.ts` et `serveur-absent.test.ts`.
 - `packages/kilo-vscode/src/kua/compte*.ts` (M6a, voie stricte) : la connexion par un lien reçu par e-mail, contre
   `kua/passerelle/connexion.ts`. `compte.ts` : où en est la fenêtre, et ce qui la fait avancer, une opération à la fois.
@@ -175,8 +179,14 @@ Ajouté :
   aucun effet. `compte-panneau.ts` et `compte-etat.ts` : ce que le panneau envoie et reçoit, ni tentative, ni code, ni
   vérificateur, ni jeton. Les autres fenêtres suivent par `onDidChange`. Sans adresse de serveur, rien de tout cela.
   Essais, contre la vraie passerelle : `tests/unit/kua/compte-connexion.test.ts` et `compte-refus.test.ts`.
-  **Limites connues.** Session refusée ou échue : pas de retour à l'écran avant M6b. Trousseau qui refuse d'écrire : la
-  connexion ne vaut que pour la fenêtre.
+  M6b, se déconnecter : `retirer` (`compte.ts`), seul endroit d'où l'accès s'en va, sur un geste, sur une session fermée par
+  notre serveur (l'écran le dit) ou parce qu'une autre fenêtre l'a fait. Écran, moteur et coffre tout de suite ; notre
+  serveur en parallèle (`POST /compte/deconnexion`). Un jeton retiré n'est jamais repris du coffre. Le contrat de la page
+  « Compte » est en tête de `compte-etat.ts`. Essais : `compte-retrait.test.ts` (décor : `decor-moteur.ts`).
+  **Limites connues.** Trousseau qui refuse d'écrire : la connexion ne vaut que pour la fenêtre. Trousseau qui refuse
+  d'effacer ET d'écrire : le jeton y reste, mais fermé chez nous si le serveur a répondu. Hors ligne : le jeton reste
+  valable chez nous, alors que plus rien ici ne l'a. Session fermée : seule la fenêtre qui l'a vu dit pourquoi, les autres
+  montrent l'écran de connexion sans la phrase.
 - `packages/opencode/src/kua/jeton.ts` et `jeton-route.ts` (M4b-1, voie stricte) : le jeton d'accès à notre serveur,
   remis par `PUT /kua/jeton`, corps `{"jeton": "..."}` (`true` ; 400 si le corps contient autre chose ; 401 sans le mot
   de passe du serveur du moteur, ou si ce serveur n'en a pas). Il reste en mémoire, n'est jamais rendu, et un nouveau
@@ -584,7 +594,12 @@ Modifié :
   processus) ; l'environnement du moteur passé par `appliquerCoupures(path.dirname(cliPath), …)`,
   en dernier, sans rien changer à l'intérieur de l'objet de Kilo. M4b-1 : `acces.preparer()` avant le lancement, son
   résultat donné à `appliquerCoupures`, et, au port détecté, `acces.remettre(…)` avant `resolve` (`acces.ts`).
-  M6a : `acces` est créé dans le constructeur, avec les secrets de l'éditeur.
+  M6a : `acces` est créé dans le constructeur, avec les secrets de l'éditeur. M6b : le constructeur reçoit de quoi arrêter
+  et relancer le moteur.
+
+- `packages/kilo-vscode/src/services/cli-backend/connection-service.ts` : `kuaAcces` (M4b-2). M6b : arrêter un moteur qui
+  n'oublie pas l'accès (sans erreur à l'écran) et le relancer ; dans `connect`, un second départ si le premier moteur a été
+  arrêté pour cette raison ; et l'écoute des refus d'accès du fil (`suivreRefus`, `src/kua/connexion.ts`), une par fenêtre.
 
 - Modèle par défaut (M4b-1) : les réglages `kilo-code.new.model.providerID` et `.modelID` (`kilo-auto/free`) sont retirés
   de `packages/kilo-vscode/package.json` (JSON, sans marqueur possible) et `src/KiloProvider.ts` ne les lit plus ; dans
