@@ -3499,7 +3499,7 @@ async function mesurerSonde(_workbench, contexte) {
     const rendu = await remettreAdresse(contexte, `kua://kua.sonde/essai?n=${rang}`, voie);
     const arrivee = () => lire().some((l) => l.includes(`n=${rang}`));
     await jusqua(arrivee, 5_000);
-    const question = await etat.client.evaluer(`(() => { const b = document.querySelector('.monaco-dialog-box'); if (!b) return null; const texte = b.innerText.replace(/\\s+/g, ' ').slice(0, 200); b.querySelector('.dialog-buttons .monaco-button')?.click(); return texte; })()`);
+    const question = await etat.client.evaluer(`(() => { const b = document.querySelector('.monaco-dialog-box'); if (!b) return null; const texte = b.innerText.replace(/\\s+/g, ' ').slice(0, 200); [...b.querySelectorAll('.monaco-button')].find((x) => /^(Open|Ouvrir)$/.test(x.textContent.trim()))?.click(); return texte; })()`);
     if (question) await jusqua(arrivee, 10_000);
     return ligne(`sonde : adresse remise par « ${voie} »`, "arrivée", `${arrivee() ? "arrivée" : "perdue"} (commande ${rendu ? "réussie" : "ratée"}, question : ${question ?? "aucune"}, instances : ${instancesDeKua().length})`, arrivee());
   };
