@@ -234,6 +234,17 @@ test("connexion manquée : passerelle injoignable, dite sans attendre la fin du 
   assert.match(r.texte, /ÉCART .*invitation/);
 });
 
+test("un second Kua se reconnaît à son exécutable ; les auxiliaires d'un Kua, son moteur et la commande open n'en sont pas", () => {
+  const app = "/Users/essai/Kua.app";
+  for (const commande of [`${app}/Contents/MacOS/Kua`, `${app}/Contents/MacOS/Kua --user-data-dir /x`]) assert.ok(banc.estKua(commande), commande);
+  for (const commande of [
+    `${app}/Contents/Frameworks/Kua Helper (Plugin).app/Contents/MacOS/Kua Helper (Plugin) --type=utility`,
+    `${app}/Contents/Frameworks/Kua Helper.app/Contents/MacOS/Kua Helper --type=gpu-process`,
+    `${app}/Contents/Resources/app/extensions/kua.agent/bin/kua serve --port 0`,
+    `open -a ${app} kua://kua.agent/kua/connexion`,
+  ]) assert.ok(!banc.estKua(commande), commande);
+});
+
 test("ce qui ressemble à un secret est masqué avant d'être écrit", () => {
   const lu = banc.masquer(`échec sur kua://kua.agent/kua/connexion?tentative=abc&code=court puis ${FAUX_JETON} et ${hasard()}`);
   assert.doesNotMatch(lu, /court|[\w-]{43}/);
