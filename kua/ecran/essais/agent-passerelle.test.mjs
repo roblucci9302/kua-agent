@@ -53,7 +53,7 @@ test("les modes de l'agent partent sur la passerelle locale, sans autre fourniss
   assert.equal((await demander(env, "un-autre")).status, 401);
   const reponse = await demander(env, jeton);
   assert.equal(reponse.status, 200);
-  assert.match(await reponse.text(), /Réponse du banc d'essai de Kua\./);
+  assert.equal((await reponse.json()).choices[0].message.content, "Réponse du banc d'essai de Kua.");
   assert.deepEqual(banc.lireJournalFaux(espace).map((r) => r.autorisation), [empreinte(`Bearer ${banc.CLE_SERVEUR}`)]);
   assert.deepEqual(banc.demandesRelayees(banc.lireJournalPasserelle(espace)).map((d) => [d.modele, d.statut]), [["qwen4-max", 200]]);
 
