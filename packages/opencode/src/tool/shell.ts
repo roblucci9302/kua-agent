@@ -30,6 +30,8 @@ import { ShellPrompt, type Parameters } from "./shell/prompt"
 import { BashArity } from "@/permission/arity"
 import { mutates as mutatesGit } from "@/kilocode/sandbox/git" // kilocode_change
 import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
+import { accordDemande } from "@/kua/bac" // kua_change: M12a
+import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
 export { Parameters } from "./shell/prompt"
 
@@ -426,7 +428,8 @@ export const ShellPermission = Effect.gen(function* () {
   const check = Effect.fn("ShellTool.permission")(function* (ctx: Tool.Context, input: PermissionInput) {
     const instance = yield* InstanceState.context
     const ps = Shell.ps(input.shell)
-    yield* Effect.scoped(
+    // kua_change: M12a, returns what the approved git command needs
+    return yield* Effect.scoped(
       Effect.gen(function* () {
         const tree = yield* Effect.acquireRelease(parse(input.command, ps), (tree) => Effect.sync(() => tree.delete()))
         const scan = yield* collect(tree.rootNode, input.cwd, ps, input.shell, instance)
@@ -436,8 +439,15 @@ export const ShellPermission = Effect.gen(function* () {
           scan.access = "unknown"
         }
         yield* ask(ctx, scan, input.command, metadata, input.description) // kilocode_change
-        const gitMutation = commands(tree.rootNode).some((node) => mutatesGit(node.text))
-        if (input.escalate && gitMutation) {
+        // kua_change: start - M12a: in Kua's sandbox, the parsed commands decide, not the text (multi-line messages)
+        const accord = yield* accordDemande(
+          tree.rootNode,
+          input.cwd,
+          (chemin) => containsPath(chemin, instance),
+          () => commands(tree.rootNode).some((node) => mutatesGit(node.text)),
+        )
+        if (input.escalate && accord) {
+          // kua_change: end
           yield* ctx.ask({
             permission: "sandbox_escalation", // kilocode_change
             patterns: [input.command],
@@ -449,6 +459,7 @@ export const ShellPermission = Effect.gen(function* () {
             },
           })
         }
+        return accord // kua_change: M12a
       }),
     )
   })
@@ -740,7 +751,7 @@ export const ShellTool = Tool.define(
         yield* Effect.logInfo("shell tool using shell", { shell })
 
         return {
-          description: prompt.description,
+          description: consignesDuShell(prompt.description), // kua_change: M12a
           parameters: prompt.parameters,
           execute: (params: Parameters, ctx: Tool.Context) =>
             Effect.gen(function* () {
@@ -753,7 +764,8 @@ export const ShellTool = Tool.define(
               }
               const timeout = CommandTimeout.clamp(params.timeout ?? defaultTimeoutMs).timeout // kilocode_change
               const sandboxed = ctx.extra?.["sandboxed"] === true
-              yield* permission.ask(ctx, {
+              // kua_change: M12a, keep what the approved git command needs
+              const accord = yield* permission.ask(ctx, {
                 command: params.command,
                 cwd,
                 shell,
@@ -775,8 +787,9 @@ export const ShellTool = Tool.define(
                   },
                   ctx,
                 ),
+                accord, // kua_change: M12a
               )
-            }),
+            }).pipe(Effect.orDie), // kua_change: M12a, the wider sandbox can refuse a path
         }
       })
   }),

@@ -748,6 +748,9 @@ Marqués `kua_change` :
   `SandboxingTab.tsx`, `PromptInput.tsx`, et nos textes.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
+  Git (`tool/shell.ts`, `executeEscalated`) : après l'accord, la commande tourne dans un bac élargi, jamais dehors.
+  `.git` s'écrit sauf ses réglages, ses crochets et ses sous-modules ; les clés de `git` et de `gh` ne s'ouvrent que pour
+  une ligne qui joint un serveur, sans autre programme, dans un dépôt sans crochet ni filtre.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
