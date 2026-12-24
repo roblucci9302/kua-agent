@@ -20,6 +20,7 @@ export const USAGE_NUL: Usage = { entree: 0, cacheLecture: 0, cacheEcriture: 0, 
 /** Codes stables, rendus dans l'en-tête `x-kua-erreur` et dans le corps. */
 export type CodeErreur =
   | "kua_session"
+  | "kua_connexion"
   | "kua_demande"
   | "kua_route"
   | "kua_contexte"
@@ -69,3 +70,5 @@ export type EntreeJournal = {
   cause?: string
 }
 export type Journal = (entree: EntreeJournal) => void
+/** Ce qu'on sait de la demande en cours ; `noter` écrit son unique ligne de journal. */
+export type Suivi = { connu: Partial<EntreeJournal>; noter: (fin: EntreeJournal) => void }

@@ -1,6 +1,7 @@
 // Le chemin d'une demande : jeton, route, corps, réservation, appel, relais, règlement.
 import { empreinte, entetesAmont, lireJeton } from "./acces.ts"
-import type { Connexion } from "./connexion.ts"
+import { creerConnexion } from "./connexion.ts"
+import type { Connexion, TrouverRoute } from "./connexion.ts"
 import { preparer } from "./demande.ts"
 import type { DemandePrete } from "./demande.ts"
 import { REFUS_ILLISIBLE, ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
@@ -15,7 +16,7 @@ import { relayer } from "./relais.ts"
 import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
 import type { SurEvenement } from "./sse.ts"
 import { USAGE_NUL } from "./types.ts"
-import type { EntreeJournal, Journal, NomFournisseur, Reglages } from "./types.ts"
+import type { EntreeJournal, Journal, NomFournisseur, Reglages, Suivi } from "./types.ts"
 import { creerCompteur } from "./usage.ts"
 import type { Compteur } from "./usage.ts"
 
@@ -36,8 +37,6 @@ export type Dependances = {
 }
 
 type Outils = Required<Omit<Dependances, "connexion">> & Pick<Dependances, "connexion">
-/** Ce qu'on sait de la demande en cours ; `noter` écrit son unique ligne de journal. */
-type Suivi = { connu: Partial<EntreeJournal>; noter: (fin: EntreeJournal) => void }
 type Engagement = { id: string; prete: DemandePrete; fournisseur: NomFournisseur }
 
 /** Au-delà, l'appel est coupé et sa place se rouvre. La plus longue sortie permise, 64 000 jetons, y tient à 36 par seconde. */
@@ -46,9 +45,16 @@ const LONGUEUR_JOUR = "AAAA-MM-JJ".length
 /** Assez pour reconnaître une erreur ; le reste n'est pas lu. */
 const ERREUR_LUE_OCTETS = 64 * 1024
 
-async function identifier(requete: Request, fournisseur: NomFournisseur | undefined, magasin: Magasin): Promise<Compte> {
+/** Le jeton d'un compte sur invitation d'abord, puis un jeton fixe. */
+async function trouverCompte({ connexion, magasin, horloge }: Outils, jeton: string): Promise<Compte | undefined> {
+  const marque = await empreinte(jeton)
+  const invite = await connexion?.comptes.compteDuJeton(marque, horloge().getTime())
+  return invite ?? magasin.compteDuJeton(marque)
+}
+
+async function identifier(outils: Outils, requete: Request, fournisseur: NomFournisseur | undefined): Promise<Compte> {
   const jeton = lireJeton(requete.headers, fournisseur)
-  const compte = jeton === undefined ? undefined : await magasin.compteDuJeton(await empreinte(jeton))
+  const compte = jeton === undefined ? undefined : await trouverCompte(outils, jeton)
   if (!compte || compte.revoque) throw new RefusKua(401, "kua_session")
   return compte
 }
@@ -191,7 +197,7 @@ function lierCoupure(signal: AbortSignal): AbortController {
 async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<Response> {
   const adresse = new URL(requete.url)
   const cible = decouper(adresse)
-  const compte = await identifier(requete, cible?.fournisseur, outils.magasin)
+  const compte = await identifier(outils, requete, cible?.fournisseur)
   suivi.connu.compte = compte.id
   if (estListeModeles(requete.method, adresse)) {
     // Sans clé, le fournisseur ne pourrait que refuser : ses modèles ne sont pas annoncés.
@@ -254,6 +260,23 @@ function ouvrirSuivi(journal: Journal): Suivi {
   }
 }
 
+/** Journalise et rend un refus, ou une panne imprévue comme passagère. */
+function rendreErreur(requete: Request, suivi: Suivi, erreur: unknown): Response {
+  const attendu = erreur instanceof RefusKua
+  const refus = attendu ? erreur : new RefusKua(503, "kua_passager", { motif: `interne_${codeDe(erreur)}` })
+  const { statut, code, motif } = refus
+  const cause = motif === undefined ? {} : { cause: motif }
+  suivi.noter({ ...suivi.connu, evenement: attendu ? "refus" : "panne", statut, code, ...cause })
+  const fournisseur = decouper(new URL(requete.url))?.fournisseur
+  return reponseErreur(fournisseur && FOURNISSEURS[fournisseur].format, refus)
+}
+
+/** Une réponse de compte porte un jeton, un code ou un lien : aucun intermédiaire ne doit la garder. */
+function sansCache(reponse: Response): Response {
+  reponse.headers.set("cache-control", "no-store")
+  return reponse
+}
+
 export function creerPasserelle(dependances: Dependances): (requete: Request) => Promise<Response> {
   const outils: Outils = {
     table: TABLE,
@@ -263,18 +286,17 @@ export function creerPasserelle(dependances: Dependances): (requete: Request) =>
     dureeMaxMs: DUREE_MAX_MS,
     ...dependances,
   }
+  const { connexion, horloge, journal } = outils
+  const trouverRoute: TrouverRoute = connexion ? creerConnexion(connexion, horloge, journal) : async () => undefined
   return async (requete) => {
-    const suivi = ouvrirSuivi(outils.journal)
+    const suivi = ouvrirSuivi(journal)
+    let route: Awaited<ReturnType<TrouverRoute>>
     try {
-      return await traiter(outils, requete, suivi)
+      route = await trouverRoute(requete)
+      return route ? sansCache(await route(suivi)) : await traiter(outils, requete, suivi)
     } catch (erreur) {
-      const attendu = erreur instanceof RefusKua
-      const refus = attendu ? erreur : new RefusKua(503, "kua_passager", { motif: `interne_${codeDe(erreur)}` })
-      const { statut, code, motif } = refus
-      const cause = motif === undefined ? {} : { cause: motif }
-      suivi.noter({ ...suivi.connu, evenement: attendu ? "refus" : "panne", statut, code, ...cause })
-      const fournisseur = decouper(new URL(requete.url))?.fournisseur
-      return reponseErreur(fournisseur && FOURNISSEURS[fournisseur].format, refus)
+      const reponse = rendreErreur(requete, suivi, erreur)
+      return route ? sansCache(reponse) : reponse
     }
   }
 }

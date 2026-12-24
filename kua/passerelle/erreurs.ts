@@ -7,6 +7,7 @@ import type { CodeErreur, NomFormat, NomFournisseur } from "./types.ts"
 // (session/retry.ts) : ces phrases n'en ont pas.
 export const MESSAGES: Record<CodeErreur, string> = {
   kua_session: "Session Kua absente ou fermée : reconnecte-toi.",
+  kua_connexion: "Ce lien n'est plus valable : demandes-en un autre.",
   kua_demande: "Cette demande n'est pas permise par Kua.",
   kua_route: "Ce modèle ou ce chemin n'est pas proposé par Kua.",
   kua_contexte: "La conversation est trop longue pour ce modèle.",

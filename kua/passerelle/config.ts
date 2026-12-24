@@ -22,7 +22,9 @@ const DEMANDES_SIMULTANEES = "4"
 const EMPREINTE = /^[0-9a-f]{64}$/
 const NOM_COMPTE = /^[\w-]{1,64}$/
 const CLE = /^[\x21-\x7e]+$/
-const MONTANT = /^\d{1,6}(\.\d{1,6})?$/
+/** Au plus la longueur d'un jeton : le secret arrive dans le même en-tête. */
+const SECRET_ADMIN = /^[\x21-\x7e]{32,512}$/
+const MONTANT =/^\d{1,6}(\.\d{1,6})?$/
 const BOUCLE_LOCALE = ["127.0.0.1", "localhost", "[::1]"]
 
 function refuser(variable: string, attendu: string): never {
@@ -87,12 +89,25 @@ function lireFournisseur(environnement: Environnement, fournisseur: NomFournisse
   return { cle, adresse }
 }
 
+/** Les deux, ou aucune : une seule serait un oubli, et les comptes manqueraient sans que rien ne le dise. */
+export function lireComptes(environnement: Environnement): ReglagesComptes | undefined {
+  const nomAdresse = "KUA_ADRESSE_PUBLIQUE"
+  const nomSecret = "KUA_SECRET_ADMIN"
+  const secretAdmin = environnement[nomSecret] ?? ""
+  if (secretAdmin === "" && (environnement[nomAdresse] ?? "") === "") return undefined
+  if (!SECRET_ADMIN.test(secretAdmin)) refuser(nomSecret, "32 à 512 signes sans espace sont attendus")
+  return { adressePublique: lireAdresse(environnement, nomAdresse, ""), secretAdmin }
+}
+
 export function lireConfiguration(environnement: Environnement): Configuration {
   const noms = Object.keys(FOURNISSEURS).filter(estNomFournisseur)
   const fournisseurs = Object.fromEntries(noms.map((nom) => [nom, lireFournisseur(environnement, nom)]))
+  const comptes = lireComptes(environnement)
+  const sansJetons = comptes !== undefined && !environnement.KUA_PASSERELLE_JETONS
   return {
+    ...(comptes ? { comptes } : {}),
     port: lirePort(environnement),
-    jetons: lireJetons(environnement),
+    jetons: sansJetons ? [] : lireJetons(environnement),
     reglages: {
       fournisseurs: fournisseurs as Reglages["fournisseurs"], // construit sur les cinq noms ci-dessus
       plafonds: {
