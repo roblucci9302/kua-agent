@@ -115,18 +115,18 @@ describe("kua dossier a approuver", () => {
     expect(accueils.map((a) => [a.when, a.contents])).toEqual([
       [
         "config.kilo-code.new.language == 'fr'",
-        "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.\n[Approuver ce dossier](command:workbench.trust.manage)",
+        "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.\n[Approuver ce dossier](command:kua.approuverDossier)",
       ],
       [
         "config.kilo-code.new.language != 'fr'",
-        "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.\n[Trust this folder](command:workbench.trust.manage)",
+        "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.\n[Trust this folder](command:kua.approuverDossier)",
       ],
     ])
   })
 
-  it("son seul geste ouvre la page de confiance de l'éditeur", () => {
+  it("son seul geste ouvre la question d'approbation de Kua", () => {
     const liens = manifeste().contributes.viewsWelcome.flatMap((a) => [...a.contents.matchAll(/\]\(([^)]*)\)/g)].map((m) => m[1]))
-    expect(liens).toEqual(["command:workbench.trust.manage", "command:workbench.trust.manage"])
+    expect(liens).toEqual(["command:kua.approuverDossier", "command:kua.approuverDossier"])
   })
 
   it("aucun texte affiché ne nomme un autre produit", () => {

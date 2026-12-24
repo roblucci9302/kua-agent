@@ -1,5 +1,5 @@
 // Le dossier non approuvé (M6c) vu du banc : le vrai faux modèle et la vraie passerelle, lancés comme par le banc ; un
-// Kua réduit à la barre d'état, à la vue d'explication, à la page de confiance et au chat répond à sa place.
+// Kua réduit à la barre d'état, à la vue d'explication, à la question d'approbation et au chat répond à sa place.
 // Kua n'est jamais lancé.
 // Usage : node --test kua/ecran/essais/agent-dossier.test.mjs
 import assert from "node:assert/strict";
@@ -20,8 +20,10 @@ after(async () => {
 });
 
 const TEXTES = {
-  fr: { phrase: "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.", bouton: "Approuver ce dossier" },
-  en: { phrase: "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.", bouton: "Trust this folder" },
+  fr: { phrase: "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.", bouton: "Approuver ce dossier",
+    question: "Approuver ce dossier ?", accepter: "Approuver", refuser: "Annuler" },
+  en: { phrase: "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.", bouton: "Trust this folder",
+    question: "Trust this folder?", accepter: "Trust", refuser: "Cancel" },
 };
 const QUESTION = "Do you trust the authors of the files in this folder?";
 const APPLICATION = "/tmp/Kua.app/Contents/MacOS/Kua --user-data-dir x";
@@ -71,7 +73,9 @@ class KuaNonApprouve {
     const partie = grand(h("div", { class: "part auxiliarybar" }, ...(explique && !defauts.sansVue ? [this.explication()] : [])));
     const morceaux = [partie];
     if (etat === "confiance") {
-      morceaux.push(h("div", { class: "workspace-trust-editor" }, h("div", { class: "workspace-trust-buttons" }, h("a", { class: "monaco-button", rang: 35 }, "Trust"))));
+      const { question, accepter, refuser } = TEXTES[this.langue];
+      morceaux.push(h("div", { class: "monaco-dialog-box" }, h("div", { class: "dialog-message-text", rang: 33 }, defauts.autreQuestion ? QUESTION : question),
+        h("div", { class: "dialog-buttons" }, h("a", { class: "monaco-button", rang: 34 }, refuser), h("a", { class: "monaco-button", rang: 35 }, accepter))));
     }
     if (etat !== "approuve" && !defauts.deConfiance) {
       morceaux.push(h("div", { class: "part statusbar" }, h("div", { class: "statusbar-item", rang: 45 }, "Restricted Mode")));
@@ -103,7 +107,7 @@ class KuaNonApprouve {
     if (!bouton) return;
     const texte = bouton.textContent;
     if (texte === TEXTES[this.langue].bouton) this.etat = "confiance";
-    else if (texte === "Trust") {
+    else if (texte === TEXTES[this.langue].accepter) {
       this.etat = "approuve";
       if (this.defauts.relance) this.application = { pid: 200, exitCode: null, signalCode: null };
     }
@@ -162,6 +166,7 @@ for (const langue of ["fr", "en"]) {
     assert.ok(kua.connecte, "la connexion par le lien n'a pas été jouée");
     assert.equal(banc.lireJournalFaux(espace).length, 1);
     assert.ok(existsSync(join(espace.racine, "etape-2-refus.png")), "image du refus absente");
+    assert.ok(existsSync(join(espace.racine, "etape-2-question.png")), "image de la question absente");
   });
 }
 
@@ -176,6 +181,7 @@ for (const [nom, defauts, motif] of [
   ["moteur lancé avant l'approbation", { moteurAvant: true }, /ÉCART .*moteur/],
   ["demande au modèle avant l'approbation", { demandeAvant: true }, /ÉCART .*faux modèle/],
   ["demande à la passerelle avant l'approbation", { passerelleAvant: true }, /ÉCART .*passerelle/],
+  ["la question d'approbation n'est pas celle de Kua", { autreQuestion: true }, /ÉCART .*question d'approbation/],
   ["autre vue après l'approbation", { autreVue: true }, /ÉCART .*agent dans la barre/],
   ["barre vide après l'approbation", { barreVide: true }, /ÉCART .*agent dans la barre/],
   ["vue d'avant restée", { vueRestee: true }, /ÉCART .*vue d'avant/],
