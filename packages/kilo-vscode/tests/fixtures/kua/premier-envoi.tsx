@@ -3,7 +3,8 @@
 // Les messages de l'extension sont simulés par `post` ; les envois de la vue sont lus sur acquireVsCodeApi().
 // Règle : un envoi (message ou commande) fait avant l'arrivée de la liste des modèles est retenu, puis part
 // seul quand la liste arrive ; si la liste arrive sans modèle utilisable, le refus actuel reste et le
-// brouillon reste dans le composeur.
+// brouillon reste dans le composeur. Les réglages, qui portent le modèle par défaut et le choix de l'utilisateur,
+// arrivent dans un autre message : l'envoi les attend aussi, dans un ordre ou dans l'autre.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { WebviewMessage } from "../../../webview-ui/src/types/messages"
@@ -46,7 +47,7 @@ Object.assign(globalThis, {
 })
 
 const { render } = await import("solid-js/web")
-const { createSignal, Show } = await import("solid-js")
+const { batch, createSignal, Show } = await import("solid-js")
 const { VSCodeProvider } = await import("../../../webview-ui/src/context/vscode")
 const { ServerProvider } = await import("../../../webview-ui/src/context/server")
 const { ConfigContext } = await import("../../../webview-ui/src/context/config")
@@ -61,16 +62,20 @@ const { MemoryProvider } = await import("../../../webview-ui/src/context/memory"
 const { SpeechToTextModelsProvider } = await import("../../../webview-ui/src/context/speech-to-text-models")
 const { post } = await import("../../../webview-ui/src/utils/webview-message")
 
+type Reglages = { model?: string }
+const [enAttente, setEnAttente] = createSignal(false)
+const [reglages, setReglages] = createSignal<Reglages>({})
+const [reglagesGlobaux, setReglagesGlobaux] = createSignal<Reglages>({})
 const config = {
-  config: () => ({}),
-  globalConfig: () => ({}),
+  config: reglages,
+  globalConfig: reglagesGlobaux,
   globalDraft: () => ({}),
   projectConfig: () => ({}),
   collections: () => ({}),
   settings: () => ({}),
   shortcuts: () => ({ bindings: {}, selection: false }),
   features: () => ({ indexing: false, sandboxControls: false, backgroundSubagents: false }),
-  loading: () => false,
+  loading: enAttente,
   isDirty: () => false,
   saving: () => false,
   saveError: () => null,
@@ -148,7 +153,16 @@ const providers = (usable: boolean) => ({
   ready: true,
   organizationId: null,
   providers: usable
-    ? { faux: { id: "faux", name: "Faux", models: { "faux-modele": { id: "faux-modele", name: "Faux modele" } } } }
+    ? {
+        faux: {
+          id: "faux",
+          name: "Faux",
+          models: {
+            "faux-modele": { id: "faux-modele", name: "Faux modele" },
+            "faux-autre": { id: "faux-autre", name: "Faux autre" },
+          },
+        },
+      }
     : {},
   connected: usable ? ["faux"] : [],
   defaults: usable ? { faux: "faux-modele" } : {},
@@ -157,17 +171,31 @@ const providers = (usable: boolean) => ({
   authStates: {},
 })
 
+const reglagesArrives = async (tous: Reglages, globaux: Reglages = {}) => {
+  batch(() => {
+    setReglages(tous)
+    setReglagesGlobaux(globaux)
+    setEnAttente(false)
+  })
+  await settle()
+}
+
 // Ouvre le panneau : serveur du moteur connecté, agents et commandes connus, liste des modèles pas encore là.
-const open = async () => {
+const open = async (options: { recents?: (typeof model)[]; sansReglages?: boolean } = {}) => {
   setMounted(false)
   await settle()
+  batch(() => {
+    setEnAttente(options.sansReglages === true)
+    setReglages({})
+    setReglagesGlobaux({})
+  })
   sent.length = 0
   setMounted(true)
   await settle()
   await emit({ type: "ready", serverInfo: { port: 1 } })
   await emit({ type: "agentsLoaded", agents: [{ name: "code" }], defaultAgent: "code" })
   await emit({ type: "commandsLoaded", commands: [{ name: "review-test", description: "Test command", hints: [] }] })
-  await emit({ type: "recentsLoaded", recents: [model] })
+  await emit({ type: "recentsLoaded", recents: options.recents ?? [model] })
   assert.equal(input().disabled, false, "le composeur doit être actif, serveur connecté")
 }
 
@@ -207,6 +235,32 @@ try {
   await emit(providers(false))
   assert.equal(requests().length, 0, "aucun envoi sans modèle utilisable")
   assert.equal(input().value, "Sans modèle", "le brouillon refusé reste dans le composeur")
+
+  // Première ouverture : aucun dernier choix, et la liste arrive avant les réglages qui portent le modèle par défaut.
+  await open({ recents: [], sansReglages: true })
+  await type("Avant les réglages")
+  await enter()
+  await emit(providers(true))
+  assert.equal(requests().length, 0, "rien ne part avant les réglages")
+  assert.equal(input().value, "", "le message reste retenu : il n'est ni refusé ni rendu au composeur")
+  await reglagesArrives({ model: "faux/faux-modele" })
+  assert.equal(requests().length, 1, "le message retenu part seul à l'arrivée des réglages")
+  const premier = requests()[0]
+  assert(premier?.type === "sendMessage")
+  assert.equal(premier.text, "Avant les réglages")
+  assert.equal(premier.modelID, "faux-modele")
+
+  // Envoi fait entre la liste et les réglages : il part sur le modèle choisi dans les réglages, pas sur le dernier employé.
+  await open({ sansReglages: true })
+  await emit(providers(true))
+  await type("Entre les deux")
+  await enter()
+  assert.equal(requests().length, 0, "rien ne part avant les réglages")
+  await reglagesArrives({ model: "faux/faux-autre" }, { model: "faux/faux-autre" })
+  assert.equal(requests().length, 1, "le message retenu part seul à l'arrivée des réglages")
+  const choisi = requests()[0]
+  assert(choisi?.type === "sendMessage")
+  assert.equal(choisi.modelID, "faux-autre", "le choix de l'utilisateur, pas son dernier modèle")
 } finally {
   dispose()
   await window.happyDOM.cancelAsync()
