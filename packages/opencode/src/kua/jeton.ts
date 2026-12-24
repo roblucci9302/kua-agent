@@ -1,8 +1,9 @@
 // kua_change: module de Kua (M4b-1, « Kua répond par notre serveur ») : le jeton d'accès, et les barrières du fournisseur `kua`.
 //
-// Le jeton n'existe que dans la mémoire du moteur : reçu par `PUT /kua/jeton` (jeton-route.ts), jamais rendu, ni écrit, ni
-// mis dans l'environnement, que liraient les commandes de l'agent. L'adresse du serveur (`KUA_PASSERELLE_URL`) est lue une
-// fois, au chargement de ce module ; rien ne la change ensuite. Deux appels dans provider/provider.ts :
+// Le jeton n'existe que dans la mémoire du moteur : reçu par `PUT /kua/jeton` (jeton-route.ts), oublié par `DELETE` quand on
+// se déconnecte (M6b), jamais rendu, ni écrit, ni mis dans l'environnement, que liraient les commandes de l'agent. L'adresse
+// du serveur (`KUA_PASSERELLE_URL`) est lue une fois, au chargement de ce module ; rien ne la change ensuite. Deux appels
+// dans provider/provider.ts :
 // - `verifierPaquet`, avant tout chargement : la configuration d'un projet ne fait pas importer un fichier par le moteur ;
 // - `appelReseau`, à la place du `fetch` de `kua` : la demande ne part que vers notre serveur, avec le jeton du moment.
 // Limites connues (KUA.md) : un module chargé dans le moteur peut lire sa mémoire.
@@ -64,6 +65,10 @@ function lireJeton(texte: string): string | undefined {
 export type Acces = {
   /** Prend le corps JSON `{"jeton": "..."}`, et rien d'autre ; faux, sans rien changer, s'il ne convient pas. */
   recevoir: (texte: string) => boolean
+  /** Se déconnecter (M6b) : la demande suivante ne part plus, même dans un tour déjà commencé. */
+  oublier: () => void
+  /** Kua a un serveur, mais pas le jeton : un tour lancé maintenant échouerait. */
+  manque: () => boolean
   /** Le `fetch` d'un SDK de `kua`. */
   appeler: (paquet: string) => typeof fetch
 }
@@ -96,6 +101,10 @@ export function creerAcces(adresse: string | undefined): Acces {
       jeton = recu
       return true
     },
+    oublier() {
+      jeton = undefined
+    },
+    manque: () => racine !== undefined && jeton === undefined,
     appeler(paquet) {
       const appel = async (demandee: unknown, options: BunFetchRequestInit = {}) => {
         verifierPaquet(FOURNISSEUR, paquet)
@@ -121,7 +130,7 @@ export function creerAcces(adresse: string | undefined): Acces {
 
 const acces = creerAcces(process.env.KUA_PASSERELLE_URL)
 
-export const recevoir = acces.recevoir
+export const { recevoir, oublier, manque } = acces
 
 /** Pour `kua`, notre appel à la place de tout autre ; pour les autres fournisseurs, le leur, inchangé. */
 export function appelReseau<Autre>(modele: { providerID: string; api: { npm: string } }, autre: Autre) {

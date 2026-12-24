@@ -4,6 +4,7 @@ import * as Log from "@opencode-ai/core/util/log"
 import type { InstanceContext } from "@/project/instance-context"
 import { GoalLink } from "@/kilocode/session/goal/link"
 import { GoalState } from "@/kilocode/session/goal/state"
+import { KuaJeton } from "@/kua/jeton" // kua_change
 import { Effect, Layer } from "effect"
 import { Fire, type Info } from "./schema"
 
@@ -18,6 +19,12 @@ export function text(info: Info, kind?: "wakeup" | "cron"): string {
 }
 
 async function resume(info: Info, inst?: InstanceContext, inPlace = false, kind?: "wakeup" | "cron") {
+  // kua_change start - déconnecté : aucun tour ne part de lui-même, il ne ferait qu'échouer dans la conversation (M6b)
+  if (KuaJeton.manque()) {
+    log.info("kua : réveil sans accès, aucun tour lancé", { id: info.id, sessionID: info.sessionID })
+    return
+  }
+  // kua_change end
   try {
     const [{ AppRuntime }, { Session }, { SessionPrompt }] = await Promise.all([
       import("@/effect/app-runtime"),

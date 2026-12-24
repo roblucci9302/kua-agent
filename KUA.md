@@ -184,6 +184,8 @@ Ajouté :
   `KUA_PASSERELLE_URL`, lue une fois au démarrage ; clé factice du SDK remplacée par le jeton ; redirection refusée ;
   certificat vérifié même si l'utilisateur a coupé cette vérification ; `fetch` pris avant le chargement des
   extensions du moteur. Tout paquet hors des quatre est refusé avant d'être importé, fichier `file://` compris.
+  M6b : `DELETE /kua/jeton`, mêmes contrôles, oublie le jeton puis arrête le travail en cours de tous les projets ouverts,
+  sous-agents compris, sans fermer les projets (`packages/opencode/src/kua/arret.ts`).
   Essais : `packages/opencode/test/kua/jeton.test.ts`.
   **Limites connues.** Ces barrières arrêtent la configuration d'un projet et les commandes ordinaires, pas du code
   chargé dans le moteur : une extension ou un outil déposé dans un dossier de configuration (`.kilo/plugin/`,
@@ -556,7 +558,11 @@ Modifié :
   du `fetch` de la configuration, `RefusAcces` relancé tel quel.
 
 - `packages/opencode/src/server/routes/instance/httpapi/server.ts` (M4b-1) : l'import de `jetonRoutes` et sa place
-  dans `createRoutes` et `createListenerRoutes`, pour `PUT /kua/jeton` et `PUT /kua/modeles` (M4b-2). API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
+  dans `createRoutes` et `createListenerRoutes`, pour `PUT /kua/jeton`, `DELETE /kua/jeton` (M6b) et `PUT /kua/modeles` (M4b-2). API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
+
+- `packages/opencode/src/kilocode/wakeup/resume.ts` (M6b) : en tête de `resume`, aucun tour programmé ne part quand Kua a un
+  serveur mais plus le jeton (`KuaJeton.manque`). Limite : un réveil unique échu pendant ce temps est perdu ; une tâche
+  récurrente garde son calendrier.
 
 - `packages/opencode/src/kilocode/process/env.ts` (M4b-1) : `model()` retire aussi les variables `KUA_JETON*` et
   `KUA_PASSERELLE*` de l'environnement des commandes, serveurs MCP, serveurs de langage et formateurs lancés par l'agent.

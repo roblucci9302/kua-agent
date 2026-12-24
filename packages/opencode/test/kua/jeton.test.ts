@@ -7,6 +7,7 @@ import path from "node:path"
 import { Effect, Layer } from "effect"
 import { InstanceRef } from "@/effect/instance-ref"
 import { model as environnementDesCommandes } from "@/kilocode/process/env"
+import { arreterSessions } from "@/kua/arret"
 import { creerAcces, lireAdresse } from "@/kua/jeton"
 import type { InstanceContext } from "@/project/instance-context"
 import { InstanceStore } from "@/project/instance-store"
@@ -499,7 +500,6 @@ describe("kua moteur retrait", () => {
   }, 60_000)
 
   test("un projet ou une session en échec n'empêche pas d'arrêter les autres", async () => {
-    const { arreterSessions } = await import("@/kua/arret")
     const arrets: unknown[] = []
     // as : `arreterSessions` ne lit d'un projet que ce que lisent les doubles
     const projets = ["illisible", "a-moitie", "sain"].map((directory) => ({ directory }) as InstanceContext)

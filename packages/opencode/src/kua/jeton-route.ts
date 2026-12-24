@@ -1,12 +1,14 @@
 // kua_change: routes propres à Kua ; aucun projet n'est nécessaire.
 // - `PUT /kua/jeton` (M4b-1), corps `{"jeton": "..."}` : l'extension y remet le jeton d'accès après le démarrage du moteur.
 //   `true`, ou 400 sans détail.
+// - `DELETE /kua/jeton` (M6b, « se déconnecter ») : le jeton est oublié, puis le travail en cours arrêté (arret.ts) ;
+//   `true` une fois tout arrêté. Rejouable.
 // - `PUT /kua/modeles` (M4b-2), corps : la liste traduite par l'extension (liste.ts), pour un moteur parti sans modèle.
 //   `true`, et chaque projet relit sa configuration ; 400 sans détail ; 409 si la liste en place n'est pas vide, ou si une
 //   session travaille, dans n'importe quel projet : la relecture arrêterait son travail.
 //
 // - Une API à part, comme celle des événements : ajoutée à RootHttpApi, elle obligerait les essais de Kilo à la servir.
-// - `Authorization` exige le mot de passe du serveur quand il existe ; sans lui, la remise est refusée ici. La liste
+// - `Authorization` exige le mot de passe du serveur quand il existe ; sans lui, remise et retrait sont refusés ici. La liste
 //   REQUIRED_AUTH_PATHS de Kilo ne suffit pas : elle compare le chemin tel qu'écrit, et `/kua/%6Aeton` la contourne.
 // - Le corps n'est pas décrit par un schéma : le refus d'un schéma recopie la valeur fautive dans la réponse et dans le
 //   journal, et ce serait le jeton.
@@ -17,6 +19,7 @@ import { ServerAuth } from "@/server/auth"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Authorization, authorizationLayer } from "@/server/routes/instance/httpapi/middleware/authorization"
 import { SessionStatus } from "@/session/status"
+import { arreterSessions } from "./arret"
 import { KuaJeton } from "./jeton"
 import { KuaListe } from "./liste"
 
@@ -26,6 +29,10 @@ const JetonApi = HttpApi.make("kua").add(
       HttpApiEndpoint.put("jeton", "/kua/jeton", {
         success: Schema.Boolean,
         error: [HttpApiError.BadRequest, HttpApiError.UnauthorizedNoContent],
+      }),
+      HttpApiEndpoint.delete("oubli", "/kua/jeton", {
+        success: Schema.Boolean,
+        error: [HttpApiError.UnauthorizedNoContent],
       }),
       HttpApiEndpoint.put("modeles", "/kua/modeles", {
         success: Schema.Boolean,
@@ -45,6 +52,15 @@ const handlers = HttpApiBuilder.group(JetonApi, "kua", (handlers) =>
           const texte = yield* Effect.orDie(ctx.request.text)
           if (!KuaJeton.recevoir(texte)) return yield* new HttpApiError.BadRequest({})
           return HttpServerResponse.jsonUnsafe(true)
+        }),
+      )
+      .handle("oubli", () =>
+        Effect.gen(function* () {
+          if (!ServerAuth.required(acces)) return yield* new HttpApiError.Unauthorized({})
+          KuaJeton.oublier()
+          // D'un seul tenant : tout s'arrête, même si l'extension n'attend plus la réponse.
+          yield* Effect.uninterruptible(arreterSessions)
+          return true
         }),
       )
       .handleRaw("modeles", (ctx) =>
