@@ -529,7 +529,11 @@ Modifié :
     réglage d'autocomplétion (`kua_change`). Les fichiers de Kilo restent en place.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
-  (`kua_change`), avant tout module de Kilo.
+  (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion
+  (`compte-lien.ts`) ; les routes de Kilo (`/kilocode/s/…`, `/kilocode/switch`, `/kilocode/model`) sont retirées, car une
+  page web les ouvrirait sans question. Ce qui ne servait qu'à elles reste en place, sans appelant : `openCloudSession`,
+  `selectKiloModel` et `pendingKiloModel` (`src/KiloProvider.ts`), et leurs messages dans le panneau, dispersés dans
+  trop de fichiers de Kilo pour un petit retrait.
 
 - `packages/kilo-vscode/src/agent-manager/project/avatar.ts` : `download` ne télécharge plus
   l'avatar depuis github.com (constante `TELECHARGER = false`) ; il note un échec comme Kilo le

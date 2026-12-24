@@ -16,6 +16,7 @@ import { SubAgentViewerProvider } from "./SubAgentViewerProvider"
 import { BrowserTabProvider } from "./browser-tab/BrowserTabProvider"
 import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
+import { recevoirAdresse } from "./kua/compte-lien" // kua_change: le lien de connexion (M6a)
 import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { titreSession } from "../webview-ui/src/kua/titre" // kua_change: titre par défaut traduit
 import { KiloConnectionService } from "./services/cli-backend"
@@ -866,30 +867,17 @@ export async function activate(context: vscode.ExtensionContext) {
     ),
   )
 
-  // Register URI handler for extension deep links (vscode://kilocode.kilo-code/kilocode/...)
+  // kua_change: start - une seule adresse `kua://` est écoutée, celle du lien de connexion (M6a). Les routes de Kilo sont
+  // retirées : une page web les ouvrirait sans question (session du nuage, changement de modèle ou d'agent).
   context.subscriptions.push(
     vscode.window.registerUriHandler({
-      async handleUri(uri: vscode.Uri) {
-        const sessionMatch = uri.path.match(/^\/kilocode\/s\/([a-zA-Z0-9_-]+)$/)
-        const sessionId = sessionMatch?.[1]
-        if (sessionId) {
-          console.log("[Kilo New] URI handler: opening cloud session:", sessionId)
-          await vscode.commands.executeCommand(`${KiloProvider.viewType}.focus`)
-          provider.openCloudSession(sessionId)
-          return
-        }
-
-        if (uri.path !== "/kilocode/switch" && uri.path !== "/kilocode/model") return
-        const params = new URLSearchParams(uri.query)
-        const modelID = params.get("model") || undefined
-        const agent = params.get("agent") || undefined
-        if (!modelID && !agent) return
-        console.log("[Kilo New] URI handler: applying linked Kilo selection:", { modelID, agent })
-        await vscode.commands.executeCommand(`${KiloProvider.viewType}.focus`)
-        provider.selectKiloModel(modelID, agent)
-      },
+      handleUri: (uri) =>
+        recevoirAdresse(uri, connectionService.kuaAcces.compte, () => {
+          void vscode.commands.executeCommand(`${KiloProvider.viewType}.focus`)
+        }),
     }),
   )
+  // kua_change: end
 
   // Register autocomplete provider
   void registerAutocompleteProvider(context, connectionService)
