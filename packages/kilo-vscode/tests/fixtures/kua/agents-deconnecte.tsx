@@ -230,12 +230,20 @@ const IMAGE = { mime: "image/png", dataUrl: "data:image/png;base64,AAAA", filena
 
 const titreDialogue = () => document.querySelector<HTMLTextAreaElement>(".am-nv-dialog textarea")
 const avis = () => document.querySelector('[data-kua="dialogue-deconnecte"]')?.textContent?.trim()
+/** Le dialogue demande à se fermer par `onClose` ; son retrait du document suit une animation. */
+const fermetures: true[] = []
 const ouvrirDialogue = async () => {
   const { dialogue } = ref
   assert(dialogue, "contexte des dialogues absent")
   const avant = comptes().length
   dialogue.show(() => (
-    <NewWorktreeDialog mode={{ register: () => () => {}, dispatch: () => false }} onClose={() => dialogue.close()} />
+    <NewWorktreeDialog
+      mode={{ register: () => () => {}, dispatch: () => false }}
+      onClose={() => {
+        fermetures.push(true)
+        dialogue.close()
+      }}
+    />
   ))
   await settle()
   // Comme l'extension (compte-panneau.ts, `suivre`) : chaque « compte » reçoit aussitôt l'état du moment.
@@ -379,6 +387,7 @@ const CAS: Record<string, () => Promise<void>> = {
     assert.equal(envois().length, 0, "rien n'est créé ni envoyé")
     assert.equal(champDialogue().value, "Refais le menu", "le dialogue reste ouvert avec son texte")
     assert.equal(avis(), AVIS)
+    assert.equal(fermetures.length, 0, "le dialogue ne se ferme pas")
     await connecter()
     assert.equal(envois().length, 0, "rien ne part seul à la reconnexion")
     assert.equal(avis(), undefined, "l'avis part")
@@ -387,7 +396,7 @@ const CAS: Record<string, () => Promise<void>> = {
     assert.equal(autres.length, 0, "une seule fois")
     assert(envoi?.type === "agentManager.createMultiVersion")
     assert.equal(envoi.text, "Refais le menu")
-    assert.equal(titreDialogue(), null, "le dialogue se ferme")
+    assert.equal(fermetures.length, 1, "le dialogue se ferme")
   },
 }
 
