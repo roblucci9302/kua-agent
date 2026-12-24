@@ -2772,12 +2772,17 @@ const EXPR_SANS_SERVEUR = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; if 
     bulles: [...doc.querySelectorAll('[data-component="user-message"]')].filter(visible).length,
     messages: [...doc.querySelectorAll('[data-component="toast"]')].filter(visible).map((m) => m.textContent.trim()) }; })()`;
 
-// Heure de chaque demande de relecture envoyée par la vue à l'extension, clic ou redemande : ses messages passent par la
-// fenêtre qui porte la vue, où l'on ne fait qu'écouter.
-const EXPR_ECOUTER_RELECTURES = `(() => { if (window.kuaRelectures) return true; window.kuaRelectures = [];
-  window.addEventListener('message', (e) => { let texte = ''; try { texte = JSON.stringify(e.data) ?? ''; } catch { /* pas un message de la vue */ }
-    if (texte.includes('"kuaRelireModeles"')) window.kuaRelectures.push(Date.now()); }, true);
-  return true; })()`;
+// Note l'heure de chaque demande de relecture envoyée par la vue à l'extension, clic ou redemande. VS Code fait passer les
+// messages d'une vue par cette fonction de la fenêtre qui la porte (webview/browser/pre/index.html) : un point d'arrêt
+// dont la condition note puis rend faux, donc la page ne s'arrête jamais et rien n'y est remplacé.
+const FONCTION_DES_MESSAGES = "__vscode_post_message__";
+async function ecouterRelectures(client) {
+  await client.envoyer("Debugger.enable");
+  const { result } = await client.envoyer("Runtime.evaluate", { expression: `window.kuaRelectures = []; window[${JSON.stringify(FONCTION_DES_MESSAGES)}]` });
+  if (!result.objectId) throw new Error(`${FONCTION_DES_MESSAGES} introuvable : ce VS Code relaie autrement les messages de la vue`);
+  await client.envoyer("Debugger.setBreakpointOnFunctionCall", { objectId: result.objectId,
+    condition: "(data?.message?.type === 'kuaRelireModeles' && window.kuaRelectures.push(Date.now()), false)" });
+}
 const lireRelectures = (client) => client.evaluer("window.kuaRelectures ?? []");
 const listesLues = (espace) => lireJournalPasserelle(espace).filter((e) => e.evenement === "fin" && !e.modele && e.statut === 200).length;
 
@@ -2821,7 +2826,7 @@ async function garderSansServeur({ port, etat, espace, modeAgent, options }, eta
   resultats.push(vue.resultat);
   if (!ferme || !vue.pret) return { resultats };
   const client = etat.clientAgent;
-  await client.evaluer(EXPR_ECOUTER_RELECTURES);
+  await ecouterRelectures(client);
 
   await attendreCondition(client, `(() => { const e = ${EXPR_SANS_SERVEUR}; return e?.carte && e.accueil; })()`, DELAI_CARTE_SANS_MODELES_MS);
   await attendre(REPOS_APRES_CLIC_MS);
