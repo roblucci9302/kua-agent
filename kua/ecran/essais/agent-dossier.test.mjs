@@ -75,7 +75,8 @@ class KuaNonApprouve {
     if (etat === "confiance") {
       const { question, accepter, refuser } = TEXTES[this.langue];
       morceaux.push(h("div", { class: "monaco-dialog-box" }, h("div", { class: "dialog-message-text", rang: 33 }, defauts.autreQuestion ? QUESTION : question),
-        h("div", { class: "dialog-message-detail", rang: 36 }, defauts.sansDossier ? "L'agent pourra y lire des fichiers." : `${this.espace.dossier}\n\nL'agent pourra y lire des fichiers.`),
+        h("div", { class: "dialog-message-detail", rang: 36 }, // Comme innerText dans l'éditeur : un retour à la ligne devient <br>.
+          ...(defauts.sansDossier ? [] : [this.espace.dossier, h("br"), h("br")]), "L'agent pourra y lire des fichiers."),
         h("div", { class: "dialog-buttons" }, h("a", { class: "monaco-button", rang: 34 }, refuser), h("a", { class: "monaco-button", rang: 35 }, accepter))));
     }
     if (etat !== "approuve" && !defauts.deConfiance) {
