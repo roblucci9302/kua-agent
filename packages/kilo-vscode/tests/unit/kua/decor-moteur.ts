@@ -61,8 +61,8 @@ function reglerEditeur(env: Record<string, string>) {
 }
 
 /**
- * Le SDK ne lit pas le refus que lui rend son flux d'événements quand on le coupe : sans effet dans l'éditeur, mais bun en
- * ferait l'échec de l'essai. Ici, un flux coupé finit, simplement.
+ * Le SDK ne lit pas le refus que lui rend son flux d'événements quand on le coupe, et bun en ferait l'échec de l'essai. Ici,
+ * un flux coupé finit, simplement. L'effet de ce refus dans l'éditeur n'est pas vérifié.
  */
 function finirLesFlux() {
   const vrai = globalThis.fetch
