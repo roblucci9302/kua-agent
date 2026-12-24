@@ -310,6 +310,7 @@ describe("passerelle compte refus", () => {
     const corps: unknown[] = [...adresses, ...listes].map((adresse) => ({ adresse, defi }))
     corps.push({ adresse: INVITEE }, { adresse: INVITEE, defi: "court" }, { adresse: INVITEE, defi: `${defi}=` })
     corps.push(undefined, "{", "[]", "null", { adresse: INVITEE, defi, remplissage: "a".repeat(4096) })
+    corps.push(JSON.stringify({ adresse: INVITEE, defi }) + " ".repeat(4096)) // valable même une fois tronqué
     for (const mauvais of corps)
       await attendreRefus(await banc.passerelle(poster("/compte/lien", mauvais)), 400, "kua_demande")
     await banc.finir()

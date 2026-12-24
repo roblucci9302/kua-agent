@@ -238,6 +238,9 @@ describe("passerelle compte parcours", () => {
     await revoquer(banc, INVITEE)
     expect(await demander(INVITEE)).toEqual(invitee)
     expect(banc.envois.length).toBe(1)
+    // Arrêtée par le magasin, pas seulement par le service qui ne la connaît plus.
+    const envois = banc.journal.filter(({ action }) => action === "envoi")
+    expect(envois.at(-1)).toMatchObject({ evenement: "refus", cause: "non_invitee" })
   })
 
   test("la réponse part avant toute recherche et tout envoi, même s'ils sont bloqués", async () => {

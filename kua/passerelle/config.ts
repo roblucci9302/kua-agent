@@ -24,7 +24,7 @@ const NOM_COMPTE = /^[\w-]{1,64}$/
 const CLE = /^[\x21-\x7e]+$/
 /** Au plus la longueur d'un jeton : le secret arrive dans le même en-tête. */
 const SECRET_ADMIN = /^[\x21-\x7e]{32,512}$/
-const MONTANT =/^\d{1,6}(\.\d{1,6})?$/
+const MONTANT = /^\d{1,6}(\.\d{1,6})?$/
 const BOUCLE_LOCALE = ["127.0.0.1", "localhost", "[::1]"]
 
 function refuser(variable: string, attendu: string): never {
