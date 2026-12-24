@@ -5,6 +5,10 @@
 
 IDENTITE_AGENT="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )/identite.json"
 ID_AGENT="kua.agent"
+# La pièce sans programme qui parle dans un dossier non approuvé (M6c) : son dossier dans la VSIX, et l'identifiant sous
+# lequel integrer_agent.sh la copie dans l'application.
+ID_DOSSIER="kua.dossier"
+CHEMIN_DOSSIER="kua/dossier-a-approuver"
 MOTIF_VERSION_AGENT='^7\.8\.40-kua\.[0-9]+$'
 
 # lire_identite_agent <package.json> : écrit « <identifiant> <version> » ; faux, avec un message, si

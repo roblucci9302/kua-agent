@@ -133,6 +133,10 @@ Ajouté :
   `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Parcours `agent-compte-retrait` (M6b,
   scénario `compte.json`) : page « Compte », « Se déconnecter », reconnexion et réponse, puis compte coupé par
   `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Parcours
+  `agent-dossier` (M6c, scénario `dossier.json`), le seul qui lance Kua sans `--disable-workspace-trust` : le dossier neuf
+  s'ouvre en « Restricted Mode », sans question (`security.workspace.trust.startupPrompt` vaut `never` par défaut) ; la
+  vue d'explication, aucun moteur ni demande ; approbation par le bouton ; la même barre montre l'agent sans relancer
+  Kua ; connexion, question, réponse. Parcours
   `agent-plafond` (M6b-2, scénario `plafond.json`) : au plafond normal, une longue question et son titre (demandé après la limite,
   il ferait un second refus), une demande servie dont le faux modèle annonce
   une grosse dépense (`kua-scenario:plafond`), la suivante refusée ; la carte dit la limite et l'heure, sans bouton, ni
@@ -244,6 +248,15 @@ Ajouté :
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si `kua.agent` y est déjà, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
   en version `7.8.40-kua.<nombre>`.
+- `packages/kilo-vscode/kua/dossier-a-approuver/` (M6c, voie stricte) : une extension intégrée SANS PROGRAMME
+  (`kua.dossier`, un manifeste et deux icônes), qui reste donc active dans un dossier non approuvé, où l'agent est éteint.
+  Dans la barre latérale droite, une vue « Agent » dit pourquoi et porte un bouton vers la page de confiance de l'éditeur
+  (`workbench.trust.manage`), en français si `kilo-code.new.language` vaut `fr`, en anglais sinon. Aucun réglage de
+  confiance n'est changé. Elle voyage dans la VSIX de l'agent (`construire-extension.sh` le vérifie) ;
+  `integrer_agent.sh` la copie dans `extensions/kua.dossier` et la refuse si elle manque, porte autre chose que
+  `package.json` et `icons/*.png`, ou un champ de manifeste hors de sa courte liste (ni programme, ni activation, ni
+  commande, ni dépendance) ; `assembler.sh` la compare après la signature. Essais :
+  `packages/kilo-vscode/tests/unit/kua/dossier-a-approuver.test.ts` (« kua dossier a approuver »).
 - `kua/identite.json` : l'identité de l'extension (`kua.agent`, « Kua Agent ») et l'adresse de notre dépôt
   (`repository`, à la place de celle de Kilo). `construire-extension.sh`
   l'écrit dans `packages/kilo-vscode/package.json` le temps de la construction, après l'installation gelée :

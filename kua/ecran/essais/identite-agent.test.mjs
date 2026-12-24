@@ -4,7 +4,7 @@
 // Usage : node --test kua/ecran/essais/identite-agent.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -14,6 +14,8 @@ const ICI = dirname(fileURLToPath(import.meta.url));
 const BANC = join(ICI, "..", "mesurer-coque.mjs");
 const INTEGRER = join(ICI, "..", "..", "integrer_agent.sh");
 const EXTENSIONS = join("Contents", "Resources", "app", "extensions");
+// integrer_agent.sh refuse une VSIX sans la pièce du dossier non approuvé (M6c) : la fausse VSIX porte la vraie.
+const DOSSIER = join(ICI, "..", "..", "..", "packages", "kilo-vscode", "kua", "dossier-a-approuver");
 const racines = [];
 after(() => racines.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
@@ -37,6 +39,7 @@ const application = (agents = {}) => {
 const vsix = (identite) => {
   const racine = neuf();
   ecrireManifeste(join(racine, "extension"), identite);
+  cpSync(DOSSIER, join(racine, "extension", "kua", "dossier-a-approuver"), { recursive: true });
   assert.equal(spawnSync("zip", ["-qr", "agent.vsix", "extension"], { cwd: racine }).status, 0);
   return join(racine, "agent.vsix");
 };

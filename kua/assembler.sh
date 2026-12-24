@@ -113,10 +113,11 @@ done
 # Contents/Resources (agent compris) restent des ressources scellees, non modifiees.
 "${RCODESIGN}" sign --exclude 'Contents/Resources/**' "${APP}"
 
-# La signature n'a pas change l'agent.
+# La signature n'a change ni l'agent ni la piece du dossier non approuve.
 unzip -q "${TRAVAIL}/extension/${VSIX_NOM}" 'extension/*' -d "${TRAVAIL}/reference"
 IDENTITE="$( lire_identite_agent "${TRAVAIL}/reference/extension/package.json" )"
 diff -rq --no-dereference "${TRAVAIL}/reference/extension" "${APP}/${EXTENSIONS_DOSSIER}/${IDENTITE%% *}"
+diff -rq --no-dereference "${TRAVAIL}/reference/extension/${CHEMIN_DOSSIER}" "${APP}/${EXTENSIONS_DOSSIER}/${ID_DOSSIER}"
 
 # A cote de Kua.app : les runs assembles et le lieu de l'assemblage. L'observation le recopie
 # et outils/domaines-couverts.sh --editeur du projet en lit editeur_run.
