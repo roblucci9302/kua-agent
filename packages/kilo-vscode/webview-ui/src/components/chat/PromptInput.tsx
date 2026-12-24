@@ -275,7 +275,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const tabs = useLocalTabs()
   const server = useServer()
   const indexing = useIndexing()
-  const { config, globalConfig, settings, features, shortcuts } = useConfig()
+  const { config, globalConfig, settings, features, shortcuts, loading: sansReglages } = useConfig() // kua_change
   const provider = useProvider()
   const language = useLanguage()
   const vscode = useVSCode()
@@ -1743,11 +1743,13 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     return { match, entry }
   }
 
-  // kua_change start: sends made before the provider list arrives depart on their own once it arrives, in order;
+  // kua_change start: sends made before the provider list and the settings arrive (two messages, in either order; the
+  // settings carry the default model and the user's choice) depart on their own once both are there, in order;
   // one refused then (no usable model, server gone) puts its draft back into an empty composer (N1)
+  const pret = () => provider.loaded() && !sansReglages()
   const held: { send: () => boolean; key: string; draft: string }[] = []
   createEffect(() => {
-    if (!provider.loaded() || held.length === 0) return
+    if (!pret() || held.length === 0) return
     const sends = held.splice(0)
     untrack(() => {
       for (const { send, key, draft } of sends) {
@@ -1901,14 +1903,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     }
 
     // Server-side slash command (cmdMatch/matched already computed above)
-    // kua_change start: one send function, so a send made before the provider list arrives can wait for it (N1)
+    // kua_change start: one send function, so a send made before `pret` can wait for it (N1)
     const serverCommand = matched && !hasStructuredInput(data, browserData) ? matched : undefined
-    const send = (): boolean => {
+    const send = (modele = sel): boolean => {
       if (!serverCommand)
         return session.sendMessage(
           message,
-          sel?.providerID,
-          sel?.modelID,
+          modele?.providerID,
+          modele?.modelID,
           attachments,
           pendingId,
           context,
@@ -1920,8 +1922,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       return session.sendCommand(
         serverCommand.name,
         args,
-        sel?.providerID,
-        sel?.modelID,
+        modele?.providerID,
+        modele?.modelID,
         attachments,
         pendingId,
         context,
@@ -1933,8 +1935,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         },
       )
     }
-    if (!provider.loaded()) {
-      held.push({ send, key, draft })
+    if (!pret()) {
+      held.push({ send: () => send(session.selected(id)), key, draft }) // the model is read again once known
       clearDraft(key, draft, id)
       return
     }

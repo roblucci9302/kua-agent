@@ -440,6 +440,9 @@ Modifié :
 
 - Le premier envoi (N1) : un envoi fait avant la liste des modèles était refusé (toast « Select
   model ») et restait dans le composeur ; il est retenu puis part seul quand la liste arrive.
+  Il attend aussi les réglages (`loading` de `useConfig`), qui arrivent dans un autre message et portent le modèle par
+  défaut et le choix de l'utilisateur ; le modèle est relu au moment du départ. Vu à l'écran le 24/12/2026 : liste
+  arrivée la première, envoi refusé, texte rendu au composeur.
   `packages/kilo-vscode/webview-ui/src/context/provider.tsx` : accesseur `loaded` (une liste est
   arrivée depuis le dernier `providersLoading` ou `providersReset`, quel que soit son contenu).
   `webview-ui/src/components/chat/PromptInput.tsx` : dans `handleSend`, l'envoi (commande ou
