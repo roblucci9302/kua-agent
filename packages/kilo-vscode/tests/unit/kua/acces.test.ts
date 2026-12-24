@@ -68,7 +68,7 @@ type Repondre = (demande: http.IncomingMessage, reponse: http.ServerResponse) =>
 
 let racine = ""
 let avant: Record<string, string | undefined> = {}
-let dossiers: typeof vscode.workspace.workspaceFolders
+let espace: Pick<typeof vscode.workspace, "workspaceFolders" | "getConfiguration">
 let lances: ServerInstance[] = []
 let fermer: (() => void)[] = []
 
@@ -76,8 +76,13 @@ beforeEach(() => {
   racine = fs.mkdtempSync(path.join(os.tmpdir(), "kua-acces-"))
   avant = Object.fromEntries(VARIABLES.map((nom) => [nom, process.env[nom]]))
   for (const nom of VARIABLES) delete process.env[nom]
-  dossiers = vscode.workspace.workspaceFolders
-  Object.assign(vscode.workspace, { workspaceFolders: undefined })
+  // Le double de vscode est commun à tous les essais, et certains y laissent leurs réglages : ici, ceux par défaut.
+  const { workspaceFolders, getConfiguration } = vscode.workspace
+  espace = { workspaceFolders, getConfiguration }
+  Object.assign(vscode.workspace, {
+    workspaceFolders: undefined,
+    getConfiguration: () => ({ get: (_nom: string, defaut?: unknown) => defaut, inspect: () => ({}) }),
+  })
   fs.mkdirSync(path.join(racine, "bin"))
   fs.writeFileSync(path.join(racine, "moteur.mjs"), MOTEUR)
   const executable = path.join(racine, "bin", "kua")
@@ -91,7 +96,7 @@ afterEach(() => {
   for (const f of fermer) f()
   lances = []
   fermer = []
-  Object.assign(vscode.workspace, { workspaceFolders: dossiers })
+  Object.assign(vscode.workspace, espace)
   for (const [nom, valeur] of Object.entries(avant)) {
     if (valeur === undefined) delete process.env[nom]
     else process.env[nom] = valeur
