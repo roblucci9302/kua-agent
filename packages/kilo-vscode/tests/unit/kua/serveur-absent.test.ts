@@ -253,6 +253,8 @@ describe("kua serveur absent", () => {
     ["commande", "une commande est gardée et part seule, comme un message"],
     ["objectif", "un objectif garde son texte, et part à la main"],
     ["tache", "une tâche lancée depuis l'éditeur vient dans le composeur, puis part seule"],
+    ["tache-tot", "une tâche lancée avant la liste, serveur absent : gardée elle aussi, puis part seule"],
+    ["tache-tot-presente", "une tâche lancée avant la liste, serveur présent : elle attend, et part une fois"],
   ] as const) {
     it(
       `composeur : ${regle}`,

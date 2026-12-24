@@ -471,9 +471,43 @@ const CAS: Record<string, () => Promise<void>> = {
     await reparer()
     assert.equal(envois().length, 1, "elle part seule, une fois")
   },
+
+  // Ouvrir Kua par « Expliquer » : la tâche arrive avant le moteur, la liste et les réglages.
+  "tache-tot": async () => {
+    const TACHE = { type: "triggerTask", text: "Explique ce code", injectedTitle: "Titre" }
+    for (const deconnecte of [true, false]) {
+      await ouvrir({ deconnecte })
+      await emit(TACHE)
+      assert.equal(envois().length, 0, "rien ne part avant la liste")
+      assert.equal(messagesFugaces.nombre, 0, "aucun message fugace avant la liste")
+      if (deconnecte) await connecter()
+      await emit(vide("reseau"))
+      await emit(reglages())
+      gardee(TACHE.text)
+      await reparer()
+      assert.equal(envois().length, 1, "serveur revenu : elle part seule, une fois")
+    }
+  },
+  "tache-tot-presente": async () => {
+    const TACHE = { type: "triggerTask", text: "Explique ce code", injectedTitle: "Titre" }
+    for (const deconnecte of [true, false]) {
+      await ouvrir({ deconnecte })
+      await emit(TACHE)
+      if (deconnecte) await connecter()
+      await emit(pleine())
+      assert.equal(envois().length, 0, "elle attend aussi les réglages")
+      await emit(reglages(DEFAUT))
+      const [envoi, ...autres] = envois() as unknown as Record<string, unknown>[]
+      assert.equal(autres.length, 0, "une seule fois")
+      assert.equal(envoi?.text, TACHE.text)
+      assert.equal(envoi?.modelID, DEFAUT, "sur le modèle des réglages")
+      assert.equal(input().value, "", "rien ne reste dans le composeur")
+      assert.equal(messagesFugaces.nombre, 0, "aucun message fugace")
+    }
+  },
 }
 
-const cas = CAS[process.argv[2] ?? ""]
+const cas =CAS[process.argv[2] ?? ""]
 assert(cas, "cas inconnu")
 try {
   await cas()
