@@ -262,11 +262,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./node_modules/.bin/tsc --noEmit -p kua/passerelle/tsconfig.json
 
-      # TEMPORAIRE
-      - name: Retrait de chaque protection
-        if: ${{ !cancelled() }}
-        run: bun kua/passerelle/essais/retraits.mjs
-
       # Le faux modele sert de fournisseur a l'essai de bout en bout.
       - name: Essais du faux modele
         if: ${{ !cancelled() }}
