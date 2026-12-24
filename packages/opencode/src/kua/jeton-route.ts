@@ -39,6 +39,7 @@ const handlers = HttpApiBuilder.group(JetonApi, "kua", (handlers) =>
 )
 
 export const jetonRoutes = HttpApiBuilder.layer(JetonApi).pipe(
-  Layer.provide([handlers, authorizationLayer]),
+  Layer.provide(handlers),
+  Layer.provide(authorizationLayer),
   Layer.provide(ServerAuth.Config.layer),
 )
