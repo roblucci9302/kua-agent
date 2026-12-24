@@ -129,6 +129,7 @@ export async function fauxPanneau(kuaAcces: unknown, fournisseurs: () => unknown
     getServerConfig: () => ({ baseUrl: "http://127.0.0.1:12345", password: "essai" }),
     getConnectionState: () => "connected" as const,
     getConnectionError: () => null,
+    resolveEventSessionId: () => undefined,
   }
   const panneau = new KiloProvider({} as never, connexion as never, undefined, {
     rootDirectory: () => "/projet",

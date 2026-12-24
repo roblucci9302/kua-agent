@@ -42,6 +42,23 @@ Object.assign(globalThis, {
   acquireVsCodeApi: () => api,
 })
 
+// happy-dom ne mesure rien, et la liste virtuelle du menu n'affiche alors aucune ligne : 300 px pour elle, 30 par ligne.
+class Mesures {
+  constructor(private readonly dire: (mesures: { target: Element; contentRect: object }[]) => void) {}
+  observe(target: Element) {
+    const height = target.classList.contains("model-selector-list") ? 300 : 30
+    queueMicrotask(() => this.dire([{ target, contentRect: { width: 350, height } }]))
+  }
+  unobserve() {}
+  disconnect() {}
+}
+Object.assign(globalThis, { ResizeObserver: Mesures })
+Object.assign(window, { ResizeObserver: Mesures })
+Object.defineProperty(window.HTMLElement.prototype, "offsetParent", {
+  get(this: HTMLElement) {
+    return this.parentElement
+  },
+})
 
 const { render } = await import("solid-js/web")
 const { VSCodeProvider } = await import("../../../webview-ui/src/context/vscode")
@@ -110,6 +127,7 @@ async function lignes(message: ReturnType<typeof liste>) {
   if (!plusieurs && !document.querySelector(LIGNE)) {
     host.querySelector("button")!.click()
     await settle()
+    assert(document.querySelector(".model-selector-list"), "le menu est ouvert")
   }
   return [...document.querySelectorAll(LIGNE)].flatMap((ligne) => {
     const nom = ligne.querySelector(NOM)
