@@ -298,12 +298,12 @@ Ajouté :
   `SessionProvider` sous happy-dom) et `packages/opencode/test/kua/reprise.test.ts`
   (`kua reprise moteur`, dont la vraie boucle du moteur reprise face au faux fournisseur).
 - Carte d'erreur (N5b) : `packages/kilo-vscode/webview-ui/src/kua/erreur.ts` classe l'erreur d'un tour
-  (clé refusée : `APIError` 401 ou 403 ; panne : `panneDuModele` de `reprise.ts`, la règle de N5a ; sinon
-  autre erreur). `kua/carte-erreur.tsx`, la carte rendue par `ErrorDisplay` hors des cas propres à Kilo :
+  (accès refusé, cas `cle` : `APIError` 401 ou 403, ou `ProviderAuthError` ; panne : `panneDuModele` de
+  `reprise.ts`, la règle de N5a ; sinon autre erreur). `kua/carte-erreur.tsx`, la carte rendue par `ErrorDisplay` hors des cas propres à Kilo :
   `role="alert"`, pictogramme « Refusé », titre et phrase du cas (clés `kua.erreur.*` de `textes.ts`, en
-  français et en anglais, lues par `texteKua`), puis Réessayer en bouton principal (panne dont la reprise
-  est possible, `reessayerPossible`), « Ouvrir les réglages »/« Open Settings » en secondaire (clé refusée :
-  message `openSettingsPanel` de Kilo vers l'onglet `providers`) ou rien. Le texte brut de l'erreur part au
+  français et en anglais, lues par `texteKua`), puis Réessayer en bouton principal (panne ou accès refusé dont
+  la reprise est possible, `reessayerPossible` : la règle de N5a écarte un 401 ou un 403 non réessayable) ou rien.
+  Aucun bouton vers les réglages : il n'y a ni clé ni fournisseur à ajouter (M4b-3). Le texte brut de l'erreur part au
   journal de la vue (`console.warn`), jamais à l'écran. `CLES_KILO_GARDEES` nomme aussi `error.details.show`
   et `ui.sessionTurn.cancel`. Essais : `tests/unit/kua/carte-erreur.test.ts` (`kua carte erreur`) et sa
   fixture `tests/fixtures/kua/carte-erreur.tsx` (vraie carte, vrai `SessionProvider` et vraie ligne
@@ -490,6 +490,23 @@ Modifié :
   une autre conversation affichée : elle reste en brouillon. Un objectif garde son texte et part à la main. Les envois
   retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
+
+- Les restes de Kilo (M4b-3) : rien à l'écran qui ne marche plus. Essais : `tests/unit/kua/restes.test.ts`
+  (`kua restes de kilo`) et sa fixture `tests/fixtures/kua/restes.tsx`.
+  - Fournisseurs : `webview-ui/src/kua/reglages.ts` (`ongletReglages`, `ongletRetire`) : l'onglet « Fournisseurs »
+    n'est ni montré ni trouvé par la recherche, et toute demande de lui (mémorisé, `navigate`, commande
+    `settingsButtonClicked`, repli de l'onglet indexation) retombe sur « Modèles ». `ProvidersTab` et ses trois
+    dialogues ne s'ouvrent plus ; `ErrorDisplay` ne propose plus de connecter un fournisseur (`kua_change` dans
+    `Settings.tsx` et `ErrorDisplay.tsx`). Les lignes de modèles `settings.providers.*` restent, dans « Modèles ».
+    Sans aucun modèle, le menu dit « Aucun modèle »/« No model » (`textes.ts`, à la place de « aucun fournisseur »).
+  - Autocomplétion, coupée par un seul interrupteur, `src/kua/autocompletion.ts` (`AUTOCOMPLETION`, la raison et ce
+    qu'il faut remettre y sont écrits) : ni service, ni commandes, ni élément de la barre d'état
+    (`services/autocomplete/index.ts`), demande de saisie assistée prise sans effet et annoncée coupée
+    (`services/autocomplete/settings.ts`), ni onglet de Réglages ni ligne « modèle d'autocomplétion »
+    (`Settings.tsx`, `ModelsTab.tsx`, `settings-search.ts`), et `kua/filtrer-manifeste.ts` retire à la construction
+    les commandes, raccourcis, menus et réglages `kilo-code.new.autocomplete.*` (`--verifier` échoue s'il en reste),
+    le `package.json` de Kilo restant intact. Le préchauffage du moteur (`ensure-backend.ts`) ne dépend plus d'un
+    réglage d'autocomplétion (`kua_change`). Les fichiers de Kilo restent en place.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo.
