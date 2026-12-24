@@ -148,11 +148,14 @@ Ajouté :
   Avant le lancement, elle lit `GET /v1/modeles` (jeton en `Authorization`, 3 s et 256 Ko au plus, corps compris, aucune
   redirection suivie, certificat vérifié même si `NODE_TLS_REJECT_UNAUTHORIZED=0`) ; sans adresse, sans jeton ou sans
   réponse valable, le moteur démarre sans modèle. Le port connu, elle remet le jeton au moteur, qui n'est dit prêt
-  qu'ensuite ; remise refusée : le moteur est arrêté et le démarrage échoue (`kua.modeles.refus`). La liste n'est pas
-  relue en cours de séance. Adresse : `KUA_PASSERELLE_URL`, sinon une constante, vide jusqu'à M13.
+  qu'ensuite ; remise refusée : le moteur est arrêté et le démarrage échoue (`kua.modeles.refus`).
+  Adresse : `KUA_PASSERELLE_URL`, sinon une constante, vide jusqu'à M13. M4b-2 : `relire()` relit la liste et la donne au
+  moteur parti SANS modèle (`PUT /kua/modeles`), sans le relancer ; les appels simultanés n'en font qu'un, et rien n'est
+  relu quand le moteur a ses modèles. `etat()` : la vitesse de chaque modèle, et la raison de la panne (`reseau` : le
+  serveur n'a pas répondu ; `acces` : ni adresse ni jeton, refus, ou réponse inutilisable).
   **Provisoire, retiré par M6 (la connexion)** : le jeton vient du fichier `KUA_JETON_FICHIER`, réservé au banc
   d'essai, effacé aussitôt lu et gardé en mémoire ; une fenêtre ouverte ou rechargée ensuite n'a donc pas de modèle.
-  Essais (vrai `ServerManager`, faux moteur, faux serveur) : `tests/unit/kua/acces.test.ts`.
+  Essais (vrai `ServerManager`, faux moteur, faux serveur) : `tests/unit/kua/acces.test.ts` et `serveur-absent.test.ts`.
 - `packages/opencode/src/kua/jeton.ts` et `jeton-route.ts` (M4b-1, voie stricte) : le jeton d'accès à notre serveur,
   remis par `PUT /kua/jeton`, corps `{"jeton": "..."}` (`true` ; 400 si le corps contient autre chose ; 401 sans le mot
   de passe du serveur du moteur, ou si ce serveur n'en a pas). Il reste en mémoire, n'est jamais rendu, et un nouveau
@@ -166,6 +169,14 @@ Ajouté :
   `.kilo/tool/`) s'exécute dans le même processus et peut lire sa mémoire, donc le jeton. Et une commande de l'agent
   peut lire l'environnement de départ du moteur (`ps eww`), où se trouve le mot de passe de son serveur : le jeton n'y
   est pas, mais elle peut alors appeler toutes les routes du moteur, celle qui remplace le jeton comprise.
+- `packages/opencode/src/kua/liste.ts`, servi par `jeton-route.ts` (M4b-2, voie stricte) : `PUT /kua/modeles`, la liste
+  donnée à un moteur parti sans modèle. Corps : la configuration de `configurerModeles`, rien d'autre (256 Ko au plus,
+  aucune référence `{file:…}` ni `{env:…}`). Elle prend la place de la liste VIDE dans `KILO_CONFIG_CONTENT`, puis
+  chaque projet ouvert relit sa configuration et tous les panneaux sont prévenus. Réponses : `true` ; 401 sans le mot de
+  passe, ou si le serveur du moteur n'en a pas ; 400 si le corps est autre chose ; 409 si la liste en place n'est pas
+  vide, ou si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
+  aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
+  Essais : `packages/opencode/test/kua/liste.test.ts`.
 - `packages/opencode/src/kua/sonde-reseau.ts` : après une coupure, le retour du réseau se lit sur
   les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
   kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.
@@ -464,6 +475,14 @@ Modifié :
   contexte ; une ligne après le nom dans `webview-ui/src/components/shared/ModelSelector.tsx` et
   `webview-ui/agent-manager/MultiModelSelector.tsx` (`kua_change`). Essais : `tests/unit/kua/vitesse.test.ts`.
 
+- Le serveur absent à l'ouverture (M4b-2, voie stricte) : une carte au-dessus du composeur, à l'accueil comme dans une
+  conversation, tant que Kua n'a aucun modèle ; jamais en même temps que celle de la connexion perdue. Réessayer, et la
+  carte elle-même toutes les 10 s, envoient `kuaRelireModeles` (`webview-ui/src/types/messages/webview-messages.ts`), que
+  `src/kilo-provider/early-message.ts` route vers `relireModeles` de `src/kua/connexion.ts` par un rappel donné par
+  `src/KiloProvider.ts`. Notre module : `webview-ui/src/kua/sans-modeles.tsx`.
+  `webview-ui/src/components/chat/PromptInput.tsx` la pose (il rend un tableau : la carte, puis le composeur).
+  Essais : `tests/unit/kua/serveur-absent.test.ts`.
+
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo.
 
@@ -479,7 +498,7 @@ Modifié :
   du `fetch` de la configuration, `RefusAcces` relancé tel quel.
 
 - `packages/opencode/src/server/routes/instance/httpapi/server.ts` (M4b-1) : l'import de `jetonRoutes` et sa place
-  dans `createRoutes` et `createListenerRoutes`. API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
+  dans `createRoutes` et `createListenerRoutes`, pour `PUT /kua/jeton` et `PUT /kua/modeles` (M4b-2). API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
 
 - `packages/opencode/src/kilocode/process/env.ts` (M4b-1) : `model()` retire aussi les variables `KUA_JETON*` et
   `KUA_PASSERELLE*` de l'environnement des commandes, serveurs MCP, serveurs de langage et formateurs lancés par l'agent.

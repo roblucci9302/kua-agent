@@ -29,8 +29,9 @@ const ACCORD: Record<Langue, Record<string, string>> = {
 }
 
 // Carte d'erreur : le bouton qui relance le tour sur la même demande (N5a), puis le titre et la phrase de chaque cas
-// (N5b, kua/erreur.ts) et le bouton des réglages, puis la carte de la panne A, connexion perdue (N6, kua/carte-connexion.tsx). Les clés « kua.erreur. » sont propres à Kua : la carte les lit par
-// texteKua, jamais par le `t` de Kilo.
+// (N5b, kua/erreur.ts) et le bouton des réglages, puis la carte de la panne A, connexion perdue (N6,
+// kua/carte-connexion.tsx), et celle du serveur absent à l'ouverture (M4b-2, kua/sans-modeles.tsx). Les clés
+// « kua.erreur. » sont propres à Kua : la carte les lit par texteKua, jamais par le `t` de Kilo.
 const ERREUR: Record<Langue, Record<string, string>> = {
   fr: {
     "common.retry": "Réessayer",
@@ -43,6 +44,10 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "kua.erreur.reglages": "Ouvrir les réglages",
     "kua.erreur.connexion.titre": "Kua ne joint pas ses modèles",
     "kua.erreur.connexion.phrase": "Vérifie ta connexion. Ta demande est gardée.",
+    "kua.erreur.modeles.titre": "Kua ne joint pas ses modèles",
+    "kua.erreur.modeles.reseau": "Vérifie ta connexion.",
+    "kua.erreur.modeles.acces": "Le service ne répond pas comme prévu.",
+    "kua.erreur.modeles.gardee": "Ta demande est gardée.",
   },
   en: {
     "common.retry": "Retry",
@@ -55,6 +60,10 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "kua.erreur.reglages": "Open Settings",
     "kua.erreur.connexion.titre": "Kua can't reach its models",
     "kua.erreur.connexion.phrase": "Check your connection. Your request is kept.",
+    "kua.erreur.modeles.titre": "Kua can't reach its models",
+    "kua.erreur.modeles.reseau": "Check your connection.",
+    "kua.erreur.modeles.acces": "The service isn't responding as expected.",
+    "kua.erreur.modeles.gardee": "Your request is kept.",
   },
 }
 

@@ -22,6 +22,12 @@ body [data-kua="carte-erreur"] {
   font-family: var(--kua-police);
 }
 
+/* Serveur absent à l'ouverture : posée au-dessus du composeur, à sa largeur (kilo-vscode/webview-ui/src/kua/sans-modeles.tsx). */
+body [data-kua="carte-erreur"][data-cas="sans-modeles"] {
+  width: min(calc(100% - var(--prompt-gutter) - var(--prompt-gutter)), var(--chat-readable-width));
+  margin: var(--prompt-gutter) auto 0;
+}
+
 /* Titre : pictogramme Refusé puis le titre du cas. */
 body [data-kua="carte-erreur"] [data-slot="kua-erreur-titre"] {
   display: inline-flex;

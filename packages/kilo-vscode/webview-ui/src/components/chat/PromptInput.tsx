@@ -56,6 +56,7 @@ import { PromptSelectors } from "./PromptSelectors"
 import { PromptOverflow, type OverflowItem } from "./PromptOverflow"
 import { fold, reserve } from "./prompt-fold"
 import { montre } from "../../kua/composeur" // kua_change: boutons masqués par Kua
+import { CarteSansModelesKua, utiliserSansModeles } from "../../kua/sans-modeles" // kua_change: serveur absent (M4b-2)
 import { useFileMention } from "../../hooks/useFileMention"
 import { usePasteCollapse } from "../../hooks/usePasteCollapse"
 import type { MentionResult, WorktreeReference } from "../../hooks/file-mention-utils"
@@ -1762,6 +1763,10 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   })
   // kua_change end
 
+  // kua_change start: notre serveur était absent à l'ouverture, il n'y a aucun modèle (M4b-2, kua/sans-modeles.tsx)
+  const sansModeles = utiliserSansModeles()
+  // kua_change end
+
   const handleSend = async () => {
     // Collapsed pastes are expanded to their full content before anything reads
     // the draft: sending, attachments, slash detection, and history all see the
@@ -2071,7 +2076,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const hidden = createMemo(() => foldable().slice(0, foldable().length - shown()))
   const folded = (key: string) => hidden().some((item) => item.key === key)
 
-  return (
+  // kua_change: un tableau, pour poser la carte du serveur absent au-dessus du composeur sans décaler le reste (M4b-2)
+  return [
+    <CarteSansModelesKua panne={sansModeles()} gardee={false} />,
     <div
       ref={containerRef}
       class="prompt-input-container"
@@ -2552,6 +2559,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
           </div>
         </div>
       </div>
-    </div>
-  )
+    </div>,
+  ]
 }
