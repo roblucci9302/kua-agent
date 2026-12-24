@@ -81,7 +81,7 @@ describe("kua bac : profil", () => {
     expect(ecrit(bac, plans)).toBe(false)
     expect(ecrit(bac, path.join(plans, "x", ".kilo", "kilo.json"))).toBe(false)
     // Hors de git, le moteur range les plans dans ses données.
-    const sansGit = await applique(profilDe(monde, contexte(monde.projet, "/", undefined)))
+    const sansGit = await applique(profilDe(monde, contexte(monde.projet, "/")))
     expect(ecrit(sansGit, path.join(Global.Path.data, "plans", "1-plan.md"))).toBe(true)
     expect(ecrit(bac, path.join(Global.Path.data, "plans", "1-plan.md"))).toBe(false)
   })

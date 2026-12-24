@@ -64,14 +64,15 @@ export function detruireMondes() {
   for (const racine of mondes.splice(0)) rmSync(racine, { recursive: true, force: true })
 }
 
-export function contexte(directory: string, worktree = directory, vcs: "git" | undefined = "git"): InstanceContext {
+export function contexte(directory: string, worktree = directory): InstanceContext {
   return {
     directory,
     worktree,
     project: {
       id: ProjectV2.ID.make("kua-bac"),
       worktree,
-      vcs,
+      // Hors de git, le moteur prend la racine du disque comme dossier de travail.
+      vcs: worktree === path.parse(worktree).root ? undefined : "git",
       time: { created: 0, updated: 0 },
       sandboxes: [],
     },

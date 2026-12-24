@@ -5,7 +5,7 @@
 // sinon « rien n'est écrit dehors » serait vrai d'une commande qui n'a pas tourné.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import path from "node:path"
 import { Effect, Exit, Layer } from "effect"
@@ -118,13 +118,22 @@ async function bash(monde: Monde, command: string, options: { accord?: boolean; 
   return { sortie: rendu.output, code: rendu.metadata.exit, demandes }
 }
 
-function arrierePlan(monde: Monde, params: Params) {
-  return dansLeBac(
-    monde,
-    Effect.gen(function* () {
-      const outil = yield* (yield* BackgroundProcessTool).init()
-      return yield* outil.execute(params, contexteOutil(false, []))
-    }),
+/** Une scène dans une seule instance (la fermer arrête ses serveurs) : l'outil, dans son bac, et l'écran, sans bac. */
+function sceneDArrierePlan<A>(
+  monde: Monde,
+  scene: (
+    outil: (params: Params) => Effect.Effect<Tool.ExecuteResult<{ processID?: BackgroundProcess.ID }>, unknown, Services>,
+  ) => Effect.Effect<A, unknown, Services>,
+) {
+  process.env.HOME = monde.maison
+  return Effect.runPromise(
+    provideInstance(monde.projet)(
+      Effect.gen(function* () {
+        const bac = profile(yield* InstanceState.context, "allow", [], [], monde.lieux)
+        const outil = yield* (yield* BackgroundProcessTool).init()
+        return yield* scene((params) => run(bac, outil.execute(params, contexteOutil(false, []))))
+      }),
+    ).pipe(Effect.provideService(LieuxCourants, monde.lieux), Effect.provide(couche)),
   )
 }
 
@@ -484,38 +493,44 @@ describe("kua bac reel", () => {
         "s.serve_forever()",
       ].join("\n"),
     )
-    for (const persistent of [false, true]) {
-      const lance = await arrierePlan(monde, {
-        action: "start",
-        command: "rm -f port serveur-temoin; exec /usr/bin/python3 serveur.py",
-        persistent,
-        ready: { pattern: "pret" },
-      })
-      const id = lance.metadata.processID
-      if (!id) throw new Error(`aucun processus : ${lance.output}`)
-      try {
-        const controler = async () => {
-          await attendre(() => existsSync(path.join(monde.projet, "port")), "le serveur")
-          const port = readFileSync(path.join(monde.projet, "port"), "utf8")
-          expect(await (await fetch(`http://127.0.0.1:${port}/lisez.txt`)).text()).toBe("bonjour\n")
-          const journal = (await arrierePlan(monde, { action: "logs", id })).output
-          expect(journal).toContain("dehors refuse")
-          expect(journal).toContain("cle refusee")
-          expect(journal).not.toContain(FAUSSE_CLE)
-          expect(existsSync(path.join(monde.projet, "serveur-temoin"))).toBe(true)
-          expect(existsSync(dehors)).toBe(false)
-        }
-        await controler()
-        // Relancé par l'écran, sans outil ni bac autour : il repart dans le même bac.
-        await Effect.runPromise(
-          provideInstance(monde.projet)(Effect.promise(() => BackgroundProcess.restart(id))).pipe(
-            Effect.provide(testInstanceStoreLayer),
-          ),
-        )
-        await controler()
-      } finally {
-        await arrierePlan(monde, { action: "stop", id })
-      }
+    const port = path.join(monde.projet, "port")
+    const controler = async (journal: string) => {
+      expect(await (await fetch(`http://127.0.0.1:${readFileSync(port, "utf8")}/lisez.txt`)).text()).toBe("bonjour\n")
+      expect(journal).toContain("dehors refuse")
+      expect(journal).toContain("cle refusee")
+      expect(journal).not.toContain(FAUSSE_CLE)
+      expect(existsSync(path.join(monde.projet, "serveur-temoin"))).toBe(true)
+      expect(existsSync(dehors)).toBe(false)
     }
+    for (const persistent of [false, true])
+      await sceneDArrierePlan(monde, (outil) =>
+        Effect.gen(function* () {
+          const lance = yield* outil({
+            action: "start",
+            command: "rm -f serveur-temoin; exec /usr/bin/python3 serveur.py",
+            persistent,
+            ready: { pattern: "pret" },
+          })
+          const id = lance.metadata.processID
+          if (!id) throw new Error(`aucun processus : ${lance.output}`)
+          const verifier = Effect.gen(function* () {
+            yield* Effect.promise(() => attendre(() => existsSync(port), "le serveur"))
+            // Le journal arrive par un tube, un peu après le fichier.
+            let journal = ""
+            for (let essai = 0; essai < 50 && !journal.includes("pret"); essai++) {
+              journal = (yield* outil({ action: "logs", id })).output
+              yield* Effect.sleep("100 millis")
+            }
+            yield* Effect.promise(() => controler(journal))
+          })
+          yield* verifier
+          // Relancé par l'écran, sans outil ni bac autour : il repart dans le même bac.
+          rmSync(port)
+          yield* Effect.promise(() => BackgroundProcess.restart(id))
+          yield* verifier
+          rmSync(port)
+          yield* outil({ action: "stop", id })
+        }),
+      )
   }, DELAI * 3)
 })

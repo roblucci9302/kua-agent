@@ -28,10 +28,11 @@ interface Reglage {
   readonly enabled?: boolean | undefined
   readonly network?: "allow" | "deny" | undefined
   readonly allowed_hosts?: readonly string[] | undefined
+  readonly writable_paths?: readonly string[] | undefined
 }
 
-export function parDefaut<T extends Reglage>(reglage: T | undefined, ici: Contexte = contexte()) {
+export function parDefaut(reglage: Reglage | undefined, ici: Contexte = contexte()): Reglage | undefined {
   if (reglage?.enabled !== undefined || !concerne(ici) || !ici.tenu) return reglage
   const reseauChoisi = reglage?.network !== undefined || (reglage?.allowed_hosts?.length ?? 0) > 0
-  return { ...reglage, enabled: true, ...(reseauChoisi ? {} : { network: "allow" as const }) }
+  return { ...reglage, enabled: true, ...(reseauChoisi ? {} : { network: "allow" }) }
 }
