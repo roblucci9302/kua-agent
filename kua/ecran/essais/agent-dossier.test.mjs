@@ -75,6 +75,7 @@ class KuaNonApprouve {
     if (etat === "confiance") {
       const { question, accepter, refuser } = TEXTES[this.langue];
       morceaux.push(h("div", { class: "monaco-dialog-box" }, h("div", { class: "dialog-message-text", rang: 33 }, defauts.autreQuestion ? QUESTION : question),
+        h("div", { class: "dialog-message-detail", rang: 36 }, defauts.sansDossier ? "L'agent pourra y lire des fichiers." : `${this.espace.dossier}\n\nL'agent pourra y lire des fichiers.`),
         h("div", { class: "dialog-buttons" }, h("a", { class: "monaco-button", rang: 34 }, refuser), h("a", { class: "monaco-button", rang: 35 }, accepter))));
     }
     if (etat !== "approuve" && !defauts.deConfiance) {
@@ -182,6 +183,7 @@ for (const [nom, defauts, motif] of [
   ["demande au modèle avant l'approbation", { demandeAvant: true }, /ÉCART .*faux modèle/],
   ["demande à la passerelle avant l'approbation", { passerelleAvant: true }, /ÉCART .*passerelle/],
   ["la question d'approbation n'est pas celle de Kua", { autreQuestion: true }, /ÉCART .*question d'approbation/],
+  ["la question d'approbation ne nomme pas le dossier", { sansDossier: true }, /ÉCART .*dossier nommé/],
   ["autre vue après l'approbation", { autreVue: true }, /ÉCART .*agent dans la barre/],
   ["barre vide après l'approbation", { barreVide: true }, /ÉCART .*agent dans la barre/],
   ["vue d'avant restée", { vueRestee: true }, /ÉCART .*vue d'avant/],
