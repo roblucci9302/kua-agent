@@ -1,4 +1,4 @@
-// Le serveur absent à l'ouverture (M4b-2) : la vraie passerelle est arrêtée avant que Kua ne puisse être lancé, puis le
+// Le serveur absent à l'ouverture (M4b-2) : la vraie passerelle est coupée avant que Kua ne puisse être lancé, puis le
 // jugement du parcours agent-sans-serveur est éprouvé sur des relevés écrits à la main. Kua n'est jamais lancé.
 // Usage : node --test kua/ecran/essais/agent-sans-serveur.test.mjs
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const juger = (lignes) => {
   try { return lignes().every(Boolean); } finally { ecrire.mock.restore(); }
 };
 
-test("la passerelle est arrêtée avant le lancement de Kua ; relancée, elle répond à la même adresse, au même jeton", async () => {
+test("la passerelle est coupée avant le lancement de Kua ; revenue, elle répond à la même adresse, au même jeton", async () => {
   const espace = banc.preparerEspace(null, null);
   const etat = {};
   racines.push(espace.racine);
@@ -31,7 +31,7 @@ test("la passerelle est arrêtée avant le lancement de Kua ; relancée, elle r�
   await assert.rejects(lire());
   // Kua garde son accès : l'adresse, et le jeton dans son fichier, qu'il ne lira qu'une fois.
   assert.equal(readFileSync(env.KUA_JETON_FICHIER, "utf8").trim(), espace.jeton);
-  assert.equal(await etat.lancerPasserelle(), true);
+  await etat.relais.ouvrir();
   assert.equal((await lire()).status, 200);
   assert.equal(banc.lireJournalPasserelle(espace).filter((e) => e.evenement === "fin").length, 1, "le journal repart de zéro");
 });

@@ -57,10 +57,10 @@ test("les modes de l'agent partent sur la passerelle locale, sans autre fourniss
   assert.deepEqual(banc.lireJournalFaux(espace).map((r) => r.autorisation), [empreinte(`Bearer ${banc.CLE_SERVEUR}`)]);
   assert.deepEqual(banc.demandesRelayees(banc.lireJournalPasserelle(espace)).map((d) => [d.modele, d.statut]), [["qwen4-max", 200]]);
 
-  // Coupée, elle ne répond plus ; relancée, elle répond à la même adresse, au même jeton.
-  await etat.arreterPasserelle();
+  // Coupée, elle ne répond plus ; revenue, elle répond à la même adresse, au même jeton.
+  await etat.relais.fermer();
   await assert.rejects(demander(env, jeton));
-  assert.equal(await etat.lancerPasserelle(), true);
+  await etat.relais.ouvrir();
   assert.equal((await demander(env, jeton)).status, 200);
   assert.equal(banc.lireJournalFaux(espace).length, 2);
 
@@ -82,7 +82,7 @@ const juger = (lignes) => {
 
 test("demandes : vert seulement si tout est passé par la passerelle, avec la clé du serveur", () => {
   const bonne = [[LISTE, relayee("qwen3.8-flash"), relayee("qwen4-max")], [recue({ outils: [] }), recue()]];
-  const verdict = ([passerelle, faux]) => juger(() => banc.lignesDemandes(passerelle, faux, JETON));
+  const verdict = ([passerelle, faux]) => juger(() => banc.lignesDemandes(passerelle, faux, [JETON]));
   assert.equal(verdict(bonne), true);
   for (const [nom, cas] of Object.entries({
     "liste jamais lue": [bonne[0].slice(1), bonne[1]],
@@ -97,7 +97,7 @@ test("demandes : vert seulement si tout est passé par la passerelle, avec la cl
 
 test("commande de l'agent : vert seulement si son environnement a été lu, et sans le jeton", () => {
   const resultat = (content) => [recue(), recue({ resultats_outils: 1, corps: { messages: [{ role: "user", content: "x" }, { role: "tool", content }] } })];
-  const verdict = (journal) => juger(() => banc.lignesCommande(journal, JETON));
+  const verdict = (journal) => juger(() => banc.lignesCommande(journal, [JETON]));
   assert.equal(verdict(resultat("HOME=/essai\nPATH=/usr/bin\n")), true);
   assert.equal(verdict(resultat([{ type: "text", text: "HOME=/essai\nPATH=/usr/bin\n" }])), true);
   assert.equal(verdict(resultat(`PATH=/usr/bin\nX=${JETON}\n`)), false, "jeton lu");
@@ -140,9 +140,9 @@ test("recherche du jeton sur le disque : dans tout fichier, même binaire et pro
   const profond = join(racine, "xdg", "data");
   mkdirSync(profond, { recursive: true });
   writeFileSync(join(racine, "propre.txt"), "rien");
-  assert.deepEqual(banc.chercherTexte(racine, JETON), { lus: 1, illisibles: [], trouves: [] });
+  assert.deepEqual(banc.chercherSecrets(racine, [JETON]), { lus: 1, illisibles: [], trouves: [] });
   writeFileSync(join(profond, "kua.db-wal"), Buffer.concat([Buffer.from([0, 255, 1]), Buffer.from(JETON), Buffer.from([0])]));
-  assert.deepEqual(banc.chercherTexte(racine, JETON), { lus: 2, illisibles: [], trouves: [join("xdg", "data", "kua.db-wal")] });
+  assert.deepEqual(banc.chercherSecrets(racine, [JETON]), { lus: 2, illisibles: [], trouves: [join("xdg", "data", "kua.db-wal")] });
 });
 
 test("le parcours agent-passerelle est un mode du banc, avec sa question et sa commande", () => {
