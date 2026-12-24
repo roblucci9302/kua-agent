@@ -1,6 +1,6 @@
 # Kua — agent
 
-Ce dépôt privé porte notre version de l'agent de Kua : [Kilo Code](https://github.com/Kilo-Org/kilocode)
+Ce dépôt, public depuis le 18/12/2026, porte notre version de l'agent de Kua : [Kilo Code](https://github.com/Kilo-Org/kilocode)
 (licence MIT). La branche `kua` part du tag `v7.8.40` de Kilo (commit `c0b44ac`), historique
 compris, et n'y ajoute que ce qui suit. Les fichiers de Kilo modifiés sont listés sous
 « Modifié », chaque endroit marqué `kua_change`.
@@ -74,7 +74,10 @@ Ajouté :
   adresses de Kilo envoyées vers `127.0.0.1:9`), `KILO_CONFIG_CONTENT` fusionné avec celui de
   l'utilisateur (`disabled_providers` + `kilo`, `share: "disabled"`, `autoupdate: false`,
   `experimental.openTelemetry: false`), et le dossier `bin/` de l'extension (où est `rg`) en fin
-  de PATH, plus `KUA_SANS_NPM=1` et `KUA_SONDE_LOCALE=1` pour nos modules du moteur. Raison de
+  de PATH, plus `KUA_SANS_NPM=1` et `KUA_SONDE_LOCALE=1` pour nos modules du moteur. Depuis M4b-1, `provider`,
+  `enabled_providers`, `model` et `small_model` de l'utilisateur sont remplacés par les nôtres (`modeles.ts`), `kua` ne
+  peut pas être désactivé, `KUA_PASSERELLE_URL` est l'adresse contrôlée ou rien, `KUA_JETON*` et
+  `BUN_CONFIG_VERBOSE_FETCH` sont retirées, et un serveur sur cette machine est joint sans proxy (`NO_PROXY`). Raison de
   chaque coupure : en-tête du fichier. Ses essais :
   `packages/kilo-vscode/tests/unit/kua/coupures.test.ts`.
 - `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, la
@@ -102,9 +105,12 @@ Ajouté :
   `faux_modele.py` note l'empreinte de l'autorisation reçue ; `--usage-sur-demande` (essais de la
   passerelle) ne rend l'usage d'un flux que s'il est demandé.
   Essais sans réseau : `kua/observer/essais/test_*.py`.
+  **À reprendre depuis M4b-1** : les deux séances donnent encore leur modèle par un fournisseur écrit dans le profil
+  (`faux`, `anthropic`), que Kua écarte désormais ; elles échoueront tant qu'elles ne passent pas par la passerelle.
 - `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
   `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
-  `mesurer-coque.mjs` (faux modèle de `kua/observer/`) et dépose un compte rendu avec images, même
+  `mesurer-coque.mjs` (passerelle locale de `kua/passerelle/`, faux modèle de `kua/observer/` à la place du
+  fabricant, jeton factice neuf à chaque lancement) et dépose un compte rendu avec images, même
   rouge (artefact `ecran-kua`, 14 jours). Le run échoue sur ROUGE et sur INDÉTERMINÉ. L'étape qui
   ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
@@ -114,7 +120,10 @@ Ajouté :
   `agent-textes` (1.6) : à l'accueil, après une réponse et après un refus, tous les textes affichés du panneau et de
   la barre d'état sont lus (avec `title`, `aria-label`, `alt`, `placeholder`) ; un « kilo » ou « opencode » échoue, sauf
   dans ce que l'utilisateur ou le modèle a écrit (`TEXTES_ECRITS`, à revoir si Kilo renomme ces repères) ; le logo est
-  jugé sur le contenu du fichier, le refus sur sa phrase ; scénario `kua/ecran/scenarios/logo-et-textes.json`. Essais sans
+  jugé sur le contenu du fichier, le refus sur sa phrase ; scénario `kua/ecran/scenarios/logo-et-textes.json`. Parcours
+  `agent-passerelle` (M4b-1) : la demande passe par la passerelle, le faux modèle ne voit que la clé du serveur, le jeton
+  n'est ni dans le résultat d'une commande, ni dans l'environnement du moteur, ni dans un fichier du profil, et le menu
+  ne montre que les modèles annoncés ; scénarios `passerelle.json` et `passerelle-parcours.json`. Essais sans
   réseau ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
@@ -128,8 +137,18 @@ Ajouté :
   inconnu du moteur marche. `enabled_providers` et `whitelist`, posés même sans liste, écartent les fournisseurs et les
   modèles qu'ajouteraient l'environnement, une clé enregistrée ou un projet. `limit.input` fait résumer à
   « contexte moins sortie ». Une réponse illisible donne une configuration sans modèle, jamais une erreur.
-  Pas encore appelée par l'extension (seconde partie de M4b-1). Essais : `tests/unit/kua/modeles.test.ts`, et le vrai
+  Le modèle par défaut (`model`) sert quand l'utilisateur n'a rien choisi, ou quand son dernier choix n'est plus annoncé
+  (`tests/unit/kua/choix-modele.test.ts`). Essais : `tests/unit/kua/modeles.test.ts`, et le vrai
   moteur dans `packages/opencode/test/kua/fournisseur-unique.test.ts` (décor : `moteur-kua.ts`).
+- `packages/kilo-vscode/src/kua/acces.ts` (M4b-1, voie stricte) : ce que l'extension fait à chaque démarrage du moteur.
+  Avant le lancement, elle lit `GET /v1/modeles` (jeton en `Authorization`, 3 s et 256 Ko au plus, corps compris, aucune
+  redirection suivie, certificat vérifié même si `NODE_TLS_REJECT_UNAUTHORIZED=0`) ; sans adresse, sans jeton ou sans
+  réponse valable, le moteur démarre sans modèle. Le port connu, elle remet le jeton au moteur, qui n'est dit prêt
+  qu'ensuite ; remise refusée : le moteur est arrêté et le démarrage échoue (`kua.modeles.refus`). La liste n'est pas
+  relue en cours de séance. Adresse : `KUA_PASSERELLE_URL`, sinon une constante, vide jusqu'à M13.
+  **Provisoire, retiré par M6 (la connexion)** : le jeton vient du fichier `KUA_JETON_FICHIER`, réservé au banc
+  d'essai, effacé aussitôt lu et gardé en mémoire ; une fenêtre ouverte ou rechargée ensuite n'a donc pas de modèle.
+  Essais (vrai `ServerManager`, faux moteur, faux serveur) : `tests/unit/kua/acces.test.ts`.
 - `packages/opencode/src/kua/jeton.ts` et `jeton-route.ts` (M4b-1, voie stricte) : le jeton d'accès à notre serveur,
   remis par `PUT /kua/jeton`, corps `{"jeton": "..."}` (`true` ; 400 si le corps contient autre chose ; 401 sans le mot
   de passe du serveur du moteur, ou si ce serveur n'en a pas). Il reste en mémoire, n'est jamais rendu, et un nouveau
@@ -332,7 +351,7 @@ Modifié :
   `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`, `browser-broker`, `git-executable`,
   `injected-prompt`, `kilo-provider-memory`, `notebook-bridge`, `worktree-diagnostics`, `agent-project-clone`,
   `language-cache`, `prompt-send-contract` (envoi réuni, N1) et les décors `browser-network`, `diff-comment-form`,
-  `pr-comments-render`, `profile-status`, et le double de vscode `tests/setup/vscode-mock.ts` (`MarkdownString`). Restent : ce qui est envoyé au modèle,
+  `pr-comments-render`, `profile-status`, et le double de vscode `tests/setup/vscode-mock.ts` (`MarkdownString`, et `ExtensionMode` depuis M4b-1). Restent : ce qui est envoyé au modèle,
   les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », et les textes venus du moteur (le refus excepté, ci-dessous).
 - Les logos (chantier 1.6). Logo « Relais, version Verre » (design-system § 4.17), dans des fichiers à nous :
   `packages/kilo-vscode/assets/icons/kua-light|dark.svg|png` et `kua-icone.png` (icône de l'extension, grille de 128).
@@ -463,7 +482,13 @@ Modifié :
   modules, la constante `STARTUP_TIMEOUT_SECONDS` retirée, et dans `startServer` le `setTimeout`
   fixe remplacé par `surveillerDemarrage` (même message `server.startupTimeout`, même arrêt du
   processus) ; l'environnement du moteur passé par `appliquerCoupures(path.dirname(cliPath), …)`,
-  en dernier, sans rien changer à l'intérieur de l'objet de Kilo.
+  en dernier, sans rien changer à l'intérieur de l'objet de Kilo. M4b-1 : `acces.preparer()` avant le lancement, son
+  résultat donné à `appliquerCoupures`, et, au port détecté, `acces.remettre(…)` avant `resolve` (`acces.ts`).
+
+- Modèle par défaut (M4b-1) : les réglages `kilo-code.new.model.providerID` et `.modelID` (`kilo-auto/free`) sont retirés
+  de `packages/kilo-vscode/package.json` (JSON, sans marqueur possible) et `src/KiloProvider.ts` ne les lit plus ; dans
+  `webview-ui/src/context/session.tsx`, le modèle de la configuration devient le repli, après le dernier choix de
+  l'utilisateur : chez Kilo il passait devant, et le nôtre est toujours posé.
 
 Les noms du moteur (M1) : le moteur s'appelle « kua » et range tout sous « kua » ; les anciens
 dossiers `kilo` de l'utilisateur ne sont ni lus, ni déplacés, ni effacés (aucune migration).
