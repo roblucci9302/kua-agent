@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -91,6 +91,12 @@
 // coupée ; rien de plus au faux modèle, et un seul refus à la passerelle (aucune nouvelle tentative). Kua y tourne à
 // l'heure de Kolkata (TZ), pour que l'heure locale soit prouvée ; résumé automatique coupé pour ce seul mode : l'usage
 // annoncé le déclencherait, et c'est le résumé qui prendrait le refus.
+// agent-dossier (M6c) : le seul mode qui lance Kua SANS --disable-workspace-trust, en français. L'éditeur demande si l'on
+// fait confiance au dossier : « non ». La barre latérale droite dit pourquoi l'agent est éteint et porte un bouton ; aucun
+// moteur, rien à la passerelle ni au faux modèle. Le bouton, puis « Trust » dans la page de l'éditeur : la même barre montre
+// l'agent et son écran de connexion, la vue d'avant a disparu, le même processus de l'application tourne. Connexion par le
+// lien, une question, sa réponse. Un écart à une étape arrête le parcours. --capture f.png écrit aussi f-refus.png : la barre
+// du dossier non approuvé.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -344,6 +350,14 @@ export const MODES_AGENT = {
     },
     moteur: { permission: { edit: "allow", bash: "allow" }, compaction: { auto: false }, fuseau: "Asia/Kolkata" },
   },
+  // Le dossier non approuvé (M6c) : `confiance` laisse l'éditeur poser sa question, pour ce seul mode.
+  "agent-dossier": {
+    delaiMs: DELAI_GLOBAL_COMPTE_MS,
+    confiance: true,
+    langue: "fr",
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -386,7 +400,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -459,13 +473,12 @@ function lireIdentiteAgent(cheminApp) {
   return { id: ID_AGENT, version };
 }
 
-function lancerKua(cheminApp, espace, port, avecFichier, env) {
-  const executable = join(cheminApp, "Contents", "MacOS", "Kua");
-  if (!existsSync(executable)) throw new EchecDemarrage(`exécutable introuvable : ${executable}`);
+// `confiance` : l'éditeur garde sa question de confiance sur le dossier (agent-dossier seulement).
+export function argumentsKua(espace, port, avecFichier, confiance = false) {
   const args = [
     "--user-data-dir", espace.profil,
     "--extensions-dir", espace.extensions,
-    "--disable-workspace-trust",
+    ...(confiance ? [] : ["--disable-workspace-trust"]),
     // Secrets en mémoire : chaque construction a une signature ad hoc différente, et l'accès au
     // trousseau de macOS (« Kua Safe Storage ») ouvrirait une demande qui fige l'application.
     "--use-inmemory-secretstorage",
@@ -474,7 +487,13 @@ function lancerKua(cheminApp, espace, port, avecFichier, env) {
     "--new-window", espace.dossier,
   ];
   if (avecFichier) args.push(espace.fichier);
-  return spawn(executable, args, { detached: true, stdio: "ignore", env });
+  return args;
+}
+
+function lancerKua(cheminApp, espace, port, avecFichier, env, confiance) {
+  const executable = join(cheminApp, "Contents", "MacOS", "Kua");
+  if (!existsSync(executable)) throw new EchecDemarrage(`exécutable introuvable : ${executable}`);
+  return spawn(executable, argumentsKua(espace, port, avecFichier, confiance), { detached: true, stdio: "ignore", env });
 }
 
 // Mode de l'agent avec un profil du moteur : dossier personnel du moteur (KILO_TEST_HOME) et dossiers XDG
@@ -1041,22 +1060,25 @@ async function ouvrirVueAgent(contexte) {
 }
 
 async function mesurerAgentFil(_client, { port, etat, espace, modeAgent }) {
-  const { question, reponse: attendue } = modeAgent.scenario;
   const temoins = lireTemoins();
   const vue = await ouvrirVueAgent({ port, etat, espace });
   const resultats = [vue.resultat];
-  if (!vue.pret) return [...resultats, verifierIsolement(espace, temoins)];
-  const envoi = await envoyerQuestion(etat.clientAgent, question);
-  const envoye = envoi === ENVOYEE;
-  resultats.push(ligne("question", ENVOYEE, envoi, envoye));
-  if (envoye) {
-    const reponse = `(() => { const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return false;
-      return [...fil.querySelectorAll('*')].some((el) => !el.closest(${JSON.stringify(HORS_FIL)})
-        && el.textContent.trim() === ${JSON.stringify(attendue)} && el.getBoundingClientRect().height > 0); })()`;
-    const lue = await attendreCondition(etat.clientAgent, reponse, DELAI_REPONSE_MS);
-    resultats.push(ligne("réponse dans le fil", `« ${attendue} »`, lue ? "présente" : `absente après ${DELAI_REPONSE_MS / 1000} s`, lue));
-  }
+  if (vue.pret) resultats.push(...await questionEtReponse(etat.clientAgent, modeAgent.scenario));
   resultats.push(verifierIsolement(espace, temoins));
+  return resultats;
+}
+
+// La question du scénario, envoyée une fois, et sa réponse lue dans le fil.
+async function questionEtReponse(client, { question, reponse: attendue }, delaiMs = DELAI_REPONSE_MS) {
+  const envoi = await envoyerQuestion(client, question);
+  const envoye = envoi === ENVOYEE;
+  const resultats = [ligne("question", ENVOYEE, envoi, envoye)];
+  if (!envoye) return resultats;
+  const reponse = `(() => { const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return false;
+    return [...fil.querySelectorAll('*')].some((el) => !el.closest(${JSON.stringify(HORS_FIL)})
+      && el.textContent.trim() === ${JSON.stringify(attendue)} && el.getBoundingClientRect().height > 0); })()`;
+  const lue = await attendreCondition(client, reponse, delaiMs);
+  resultats.push(ligne("réponse dans le fil", `« ${attendue} »`, lue ? "présente" : `absente après ${delaiMs / 1000} s`, lue));
   return resultats;
 }
 
@@ -3734,6 +3756,159 @@ async function mesurerAgentPlafond(_workbench, contexte) {
   return [vue.resultat, ...await parcoursPlafond(contexte, contexte.options.langue ?? "fr")];
 }
 
+// --- Le dossier non approuvé (agent-dossier), M6c -----------------------------------------------------------------------
+
+const TEXTES_DOSSIER = {
+  fr: { phrase: "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.", bouton: "Approuver ce dossier" },
+  en: { phrase: "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.", bouton: "Trust this folder" },
+};
+// La question et la page de confiance sont celles de l'éditeur : en anglais, Kua n'a pas de pack de langue.
+const QUESTION_CONFIANCE = /trust the authors/i;
+const REFUS_CONFIANCE = "No, I don't trust";
+const BOUTON_CONFIANCE = "Trust";
+const COMMANDE_MOTEUR = `/bin/${NOM_MOTEUR} serve`;
+
+const EXPR_QUESTION = `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.monaco-dialog-box')].find(visible); if (!b) return null;
+  return { message: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '' }; })()`;
+const EXPR_BOUTON_REFUS = `[...document.querySelectorAll('.monaco-dialog-box .monaco-button')].filter(visible).find((b) => b.textContent.trim().startsWith(${JSON.stringify(REFUS_CONFIANCE)}))`;
+const EXPR_BOUTON_APPROUVER = `[...document.querySelectorAll('.workspace-trust-editor .workspace-trust-buttons .monaco-button')].filter(visible).find((b) => b.textContent.trim() === ${JSON.stringify(BOUTON_CONFIANCE)})`;
+const EXPR_BOUTON_VUE = "[...document.querySelectorAll('.part.auxiliarybar .welcome-view-content .button-container .monaco-button')].find(visible)";
+
+// La vue d'explication dans la barre latérale droite : ses textes, et si on les voit entiers, sans rien devant.
+const EXPR_ACCUEIL = `(() => { ${OUTILS_PAGE}
+  const partie = sel('.part.auxiliarybar'); if (!visible(partie)) return { barre: false };
+  const vue = [...partie.querySelectorAll('.welcome-view-content')].find(visible); if (!vue) return { barre: true, vue: false };
+  const phrases = [...vue.querySelectorAll('p')].filter(visible);
+  const boutons = [...vue.querySelectorAll('.button-container .monaco-button')].filter(visible);
+  const cadre = partie.getBoundingClientRect(); const fenetre = document.defaultView;
+  const entier = (el) => { const r = el.getBoundingClientRect();
+    return r.left >= cadre.left - 0.5 && r.top >= cadre.top - 0.5 && r.right <= Math.min(cadre.right, fenetre.innerWidth) + 0.5
+      && r.bottom <= Math.min(cadre.bottom, fenetre.innerHeight) + 0.5
+      && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
+  return { barre: true, vue: true,
+    phrases: phrases.map((p) => p.textContent.replace(/\\s+/g, ' ').trim()), boutons: boutons.map((b) => b.textContent.trim()),
+    entiere: [...phrases, ...boutons].every(entier) && !(vue.scrollHeight > vue.clientHeight + 1) };
+})()`;
+
+// Après l'approbation : la vue de l'agent, à l'écran dans la barre latérale droite, et la vue d'avant disparue.
+const EXPR_BARRE_AGENT = `(() => { ${OUTILS_PAGE}
+  const partie = sel('.part.auxiliarybar'); if (!visible(partie)) return { barre: false, agent: false, avant: false };
+  const p = partie.getBoundingClientRect();
+  const agent = [...document.querySelectorAll(${JSON.stringify(selecteurVueAgent())})].filter(visible).some((v) => {
+    const r = v.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+    return x >= p.left && x <= p.right && y >= p.top && y <= p.bottom && document.elementFromPoint(x, y) === v; });
+  return { barre: true, agent, avant: [...partie.querySelectorAll('.welcome-view-content')].some(visible) };
+})()`;
+
+// Un clic de souris au milieu d'un élément de la fenêtre de l'éditeur. Faux si l'élément n'y est pas.
+async function cliquerDansLaFenetre(client, expression) {
+  const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const b = ${expression}; if (!b) return null; b.scrollIntoView({ block: 'center' });
+    const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  if (!centre) return false;
+  const souris = { x: centre.x, y: centre.y, button: "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  return true;
+}
+
+const delaiDe = (contexte, defautMs) => contexte.delaiEtapeMs ?? defautMs;
+const listerDe = (contexte) => (contexte.listerProcessus ?? lireProcessus)();
+const applicationsDe = (contexte) => [...listerDe(contexte)].filter(([, p]) => estKua(p.commande)).map(([pid]) => pid).sort().join(", ");
+
+async function repondreNon(contexte) {
+  const client = contexte.etat.client;
+  await attendreCondition(client, `!!(${EXPR_QUESTION})`, delaiDe(contexte, DELAI_DEMARRAGE_MS));
+  const lu = await client.evaluer(EXPR_QUESTION);
+  const posee = !!lu && QUESTION_CONFIANCE.test(lu.message);
+  const resultats = [ligne("dossier : question de l'éditeur", "« Do you trust the authors… »", lu ? `« ${lu.message} »` : "absente", posee)];
+  if (!posee) return resultats;
+  const clique = await cliquerDansLaFenetre(client, EXPR_BOUTON_REFUS);
+  const fermee = clique && await attendreCondition(client, `!(${EXPR_QUESTION})`, delaiDe(contexte, DELAI_ETAPE_MS));
+  resultats.push(ligne("dossier : réponse « non »", "question fermée", !clique ? "bouton introuvable" : fermee ? "question fermée" : "question encore ouverte", fermee));
+  return resultats;
+}
+
+// La barre dit pourquoi l'agent est éteint, et rien n'a tourné ni n'est parti.
+async function lireExplication(contexte, langue) {
+  const { etat, espace, options } = contexte;
+  const attendus = TEXTES_DOSSIER[langue];
+  await attendreCondition(etat.client, `(${EXPR_ACCUEIL})?.vue === true`, delaiDe(contexte, DELAI_TEXTE_MS));
+  // Un moteur ou une demande qui partirait quand même a le temps de le faire.
+  await attendre(contexte.reposMs ?? REPOS_ACCUEIL_MS);
+  const lu = await etat.client.evaluer(EXPR_ACCUEIL);
+  if (options.capture) await capturer(etat.client, options.capture.replace(/\.png$/, "-refus.png"));
+  const phrases = lu.phrases ?? [];
+  const boutons = lu.boutons ?? [];
+  const moteurs = [...listerDe(contexte).values()].filter((p) => p.commande.includes(COMMANDE_MOTEUR)).length;
+  const passerelle = lireJournalPasserelle(espace).length;
+  const faux = lireJournalFaux(espace).length;
+  return [
+    ligne("dossier : vue d'explication", "dans la barre latérale droite", lu.vue ? "présente" : lu.barre ? "absente (barre ouverte)" : "absente (barre fermée)", !!lu.vue),
+    ligne("dossier : phrase", `« ${attendus.phrase} »`, phrases.map((p) => `« ${p} »`).join(", ") || "aucune", phrases.length === 1 && phrases[0] === attendus.phrase),
+    ligne("dossier : bouton", `« ${attendus.bouton} » seul`, boutons.map((b) => `« ${b} »`).join(", ") || "aucun", boutons.length === 1 && boutons[0] === attendus.bouton),
+    ligne("dossier : vue entière et visible", "ni coupée ni couverte", !lu.vue ? "aucune vue" : lu.entiere ? "ni coupée ni couverte" : "coupée ou couverte", !!lu.entiere),
+    ligne("dossier : aucun moteur de Kua avant l'approbation", "aucun", `${moteurs}`, moteurs === 0),
+    ligne("dossier : rien à la passerelle avant l'approbation", "aucune demande", `${passerelle}`, passerelle === 0),
+    ligne("dossier : rien au faux modèle avant l'approbation", "aucune demande", `${faux}`, faux === 0),
+  ];
+}
+
+async function approuver(contexte) {
+  const client = contexte.etat.client;
+  contexte.etat.applicationsAvant = applicationsDe(contexte);
+  const ouvert = await cliquerDansLaFenetre(client, EXPR_BOUTON_VUE)
+    && await attendreCondition(client, `(() => { ${OUTILS_PAGE} return !!(${EXPR_BOUTON_APPROUVER}); })()`, delaiDe(contexte, DELAI_TEXTE_MS));
+  const resultats = [ligne("dossier : le bouton de la vue ouvre la page de confiance", "« Trust » offert", ouvert ? "« Trust » offert" : "page absente", ouvert)];
+  if (!ouvert) return resultats;
+  const clique = await cliquerDansLaFenetre(client, EXPR_BOUTON_APPROUVER);
+  resultats.push(ligne("dossier : approuver", "clic sur « Trust »", clique ? "clic sur « Trust »" : "bouton disparu", clique));
+  return resultats;
+}
+
+// La même barre montre l'agent et son écran de connexion, sans relancer Kua.
+async function voirAgent(contexte) {
+  const { etat } = contexte;
+  await attendreCondition(etat.client, `(() => { const e = ${EXPR_BARRE_AGENT}; return e.agent && !e.avant; })()`, delaiDe(contexte, DELAI_CONTENU_AGENT_MS));
+  const lu = await etat.client.evaluer(EXPR_BARRE_AGENT);
+  const applications = applicationsDe(contexte);
+  const vivante = etat.processus.exitCode === null && etat.processus.signalCode === null;
+  const resultats = [
+    ligne("dossier : agent dans la barre latérale droite", "barre ouverte, vue de l'agent", !lu.barre ? "barre fermée" : lu.agent ? "barre ouverte, vue de l'agent" : "barre sans la vue de l'agent", lu.agent),
+    ligne("dossier : vue d'avant", "disparue", lu.avant ? "encore là" : "disparue", !lu.avant),
+    ligne("dossier : même processus de l'application", etat.applicationsAvant, `${applications || "aucun"}${vivante ? "" : " (lancé par le banc : terminé)"}`, vivante && applications !== "" && applications === etat.applicationsAvant),
+  ];
+  if (!resultats.every(Boolean)) return resultats;
+  const vue = await (contexte.ouvrirVue ?? ouvrirVue)(contexte);
+  resultats.push(ligne("dossier : écran de connexion", "écran de connexion", vue.introuvable ? VUE_INTROUVABLE : vue.version === "connexion" ? "écran de connexion" : vue.version ?? "rien", vue.version === "connexion"));
+  return resultats;
+}
+
+async function connecterPuisDemander(contexte) {
+  const temoins = lireTemoins();
+  const connecte = await tenter(() => (contexte.connecter ?? connecterEtCharger)(contexte));
+  const resultats = [ligne("dossier : connexion par le lien", "chat prêt", connecte ? "chat prêt" : "non connecté", connecte)];
+  if (!connecte) return resultats;
+  resultats.push(...await questionEtReponse(contexte.etat.clientAgent, contexte.modeAgent.scenario, delaiDe(contexte, DELAI_REPONSE_MS)));
+  resultats.push(verifierIsolement(contexte.espace, temoins));
+  return resultats;
+}
+
+// Les étapes dans l'ordre ; un écart arrête le parcours, la suite n'aurait pas de sens.
+export async function parcoursDossier(contexte, langue) {
+  const resultats = [];
+  for (const etape of [repondreNon, lireExplication, approuver, voirAgent, connecterPuisDemander]) {
+    const lignes = await etape(contexte, langue);
+    resultats.push(...lignes);
+    if (!lignes.every(Boolean)) break;
+  }
+  return resultats;
+}
+
+async function mesurerAgentDossier(_workbench, contexte) {
+  return parcoursDossier(contexte, contexte.options.langue ?? contexte.modeAgent.langue);
+}
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -3746,6 +3921,7 @@ const MESURES = {
   "agent-sans-serveur": mesurerAgentSansServeur,
   "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus, "agent-compte-retrait": mesurerAgentCompteRetrait,
   "agent-plafond": mesurerAgentPlafond,
+  "agent-dossier": mesurerAgentDossier,
 };
 
 async function capturer(client, fichier) {
@@ -3756,7 +3932,8 @@ async function capturer(client, fichier) {
 
 // Une séance : un profil neuf, ses serveurs, Kua lancé dessus. Tout est noté dans `etat`, que fermerSeance range.
 async function ouvrirSeance(options, etat, modeAgent) {
-  const espace = preparerEspace(options.theme, options.langue);
+  const langue = options.langue ?? modeAgent?.langue ?? null;
+  const espace = preparerEspace(options.theme, langue);
   etat.espace = espace;
   etat.cheminApp = resolve(options.cheminApp);
   const port = await portLibre();
@@ -3766,13 +3943,13 @@ async function ouvrirSeance(options, etat, modeAgent) {
   etat.tmpKiloAvant = new Set(entreesTmpKilo());
   // Délai global dépassé pendant la préparation : plus personne ne refermerait ce Kua.
   if (etat.fini) throw new EchecDemarrage("séance abandonnée");
-  etat.processus = lancerKua(resolve(options.cheminApp), espace, port, options.mode !== "accueil", env);
+  etat.processus = lancerKua(resolve(options.cheminApp), espace, port, options.mode !== "accueil", env, modeAgent?.confiance);
   etat.processus.on("error", () => {});
   const client = await connecter(await trouverPageWorkbench(port));
   etat.client = client;
   await attendreRendu(client);
   const fenetre = await client.evaluer("`${innerWidth} × ${innerHeight}`");
-  console.log(`fenêtre : ${fenetre} ; mode : ${options.mode}${options.theme ? ` ; thème : ${options.theme}` : ""}${options.langue ? ` ; langue : ${options.langue}` : ""}`);
+  console.log(`fenêtre : ${fenetre} ; mode : ${options.mode}${options.theme ? ` ; thème : ${options.theme}` : ""}${langue ? ` ; langue : ${langue}` : ""}`);
   return { client, port, espace };
 }
 

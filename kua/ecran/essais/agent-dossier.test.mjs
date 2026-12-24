@@ -102,7 +102,7 @@ class KuaNonApprouve {
     if (texte.startsWith("No, ")) {
       this.etat = "refuse";
       if (this.defauts.demandeAvant) await this.demander(`http://127.0.0.1:${this.espace.portFaux}/v1/chat/completions`);
-      if (this.defauts.passerelleAvant) await this.demander(`${this.env.KUA_PASSERELLE_URL}/v1/modeles`);
+      if (this.defauts.passerelleAvant) await this.demander(`${this.env.KUA_PASSERELLE_URL}/v1/qwen/chat/completions`);
     } else if (texte === TEXTES[this.langue].bouton) this.etat = "confiance";
     else if (texte === "Trust") {
       this.etat = "approuve";
