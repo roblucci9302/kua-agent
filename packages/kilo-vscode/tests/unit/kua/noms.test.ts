@@ -260,7 +260,14 @@ describe("kua textes", () => {
 
     // Les mots-clés ont leur règle : ceux d'un autre produit tombent (« kua textes manifeste livré »).
     const horsMotsCles = (lues: ReturnType<typeof feuilles>) => lues.filter((f) => !f.cle.startsWith("keywords."))
-    const avant = horsMotsCles(feuilles(origine))
+    // M4b-3 : les entrées d'autocomplétion tombent à la construction (« kua restes de kilo ») ; le reste est comparé.
+    const saisie = "kilo-code.new.autocomplete."
+    const sansSaisie = JSON.parse(JSON.stringify(origine), (_, valeur: unknown) => {
+      if (Array.isArray(valeur)) return valeur.filter((v) => !String(v?.command ?? "").startsWith(saisie))
+      if (typeof valeur !== "object" || valeur === null) return valeur
+      return Object.fromEntries(Object.entries(valeur).filter(([cle]) => !cle.startsWith(saisie)))
+    })
+    const avant = horsMotsCles(feuilles(sansSaisie))
     const apres = horsMotsCles(feuilles(JSON.parse(fs.readFileSync(copie, "utf8"))))
     expect(apres.map((f) => f.cle)).toEqual(avant.map((f) => f.cle))
     expect(apres.filter((f) => !f.affiche)).toEqual(avant.filter((f) => !f.affiche))

@@ -134,7 +134,7 @@ test("vitesses au menu : vert seulement si chaque ligne porte la sienne, à droi
   assert.equal(verdict([], {}), false, "rien d'annoncé");
 });
 
-test("recherche du jeton sur le disque: dans tout fichier, même binaire et profond ; ce qui n'est pas lisible est dit", () => {
+test("recherche du jeton sur le disque : dans tout fichier, même binaire et profond ; ce qui n'est pas lisible est dit", () => {
   const racine = mkdtempSync(join(tmpdir(), "essai-jeton-"));
   racines.push(racine);
   const profond = join(racine, "xdg", "data");

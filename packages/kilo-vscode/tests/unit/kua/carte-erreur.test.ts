@@ -46,15 +46,13 @@ describe("kua carte erreur", () => {
     expect(texteKua("fr", "kua.erreur.panne.phrase")).toBe(
       "Kua a réessayé plusieurs fois, sans succès. Ta demande est gardée : réessaie dans un moment.",
     )
-    expect(texteKua("fr", "kua.erreur.cle.titre")).toBe("Le fournisseur refuse la clé")
-    expect(texteKua("fr", "kua.erreur.cle.phrase")).toBe(
-      "Vérifie la clé de ce modèle dans les réglages, puis renvoie ta demande.",
-    )
+    expect(texteKua("fr", "kua.erreur.cle.titre")).toBe("Kua n'a pas accès à ce modèle")
+    expect(texteKua("fr", "kua.erreur.cle.phrase")).toBe("Le service a refusé ta demande. Réessaie dans un instant.")
     expect(texteKua("fr", "kua.erreur.autre.titre")).toBe("Le modèle a renvoyé une erreur")
     expect(texteKua("fr", "kua.erreur.autre.phrase")).toBe(
       "Kua n'a pas pu finir cette réponse. Reformule ta demande ou choisis un autre modèle.",
     )
-    expect(texteKua("fr", "kua.erreur.reglages")).toBe("Ouvrir les réglages")
+    expect(texteKua("fr", "kua.erreur.reglages")).toBeUndefined()
     expect(texteKua("fr", "common.retry")).toBe("Réessayer")
   })
 
@@ -64,15 +62,15 @@ describe("kua carte erreur", () => {
       expect(texteKua(langue, "kua.erreur.panne.phrase")).toBe(
         "Kua tried several times without success. Your request is kept: try again in a moment.",
       )
-      expect(texteKua(langue, "kua.erreur.cle.titre")).toBe("The provider rejected the key")
+      expect(texteKua(langue, "kua.erreur.cle.titre")).toBe("Kua doesn't have access to this model")
       expect(texteKua(langue, "kua.erreur.cle.phrase")).toBe(
-        "Check this model's key in Settings, then send your request again.",
+        "The service refused your request. Try again in a moment.",
       )
       expect(texteKua(langue, "kua.erreur.autre.titre")).toBe("The model returned an error")
       expect(texteKua(langue, "kua.erreur.autre.phrase")).toBe(
         "Kua couldn't finish this answer. Rephrase your request or pick another model.",
       )
-      expect(texteKua(langue, "kua.erreur.reglages")).toBe("Open Settings")
+      expect(texteKua(langue, "kua.erreur.reglages")).toBeUndefined()
       expect(texteKua(langue, "common.retry")).toBe("Retry")
     }
   })

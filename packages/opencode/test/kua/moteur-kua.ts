@@ -343,7 +343,7 @@ export async function lancerMoteur(options: {
   const demander = (
     projet: string,
     session: string,
-    demande: { fournisseur?: string; modele: string; texte?: string; variant?: string },
+    demande: { fournisseur?: string; modele: string; texte?: string; variant?: string; image?: string },
   ) =>
     appeler(`/session/${session}/message`, {
       projet,
@@ -351,7 +351,13 @@ export async function lancerMoteur(options: {
       corps: JSON.stringify({
         model: { providerID: demande.fournisseur ?? "kua", modelID: demande.modele },
         ...(demande.variant ? { variant: demande.variant } : {}),
-        parts: [{ type: "text", text: demande.texte ?? "Bonjour" }],
+        parts: [
+          { type: "text", text: demande.texte ?? "Bonjour" },
+          // Une image jointe, en PNG et en base 64.
+          ...(demande.image
+            ? [{ type: "file", mime: "image/png", filename: "vue.png", url: `data:image/png;base64,${demande.image}` }]
+            : []),
+        ],
       }),
     })
   /** Une question dans une session neuve, et le dernier message du modèle. */

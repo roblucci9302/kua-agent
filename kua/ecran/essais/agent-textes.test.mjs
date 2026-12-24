@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
   EXPR_BARRE_ETAT, EXPR_PANNEAU, EXPR_REFUS, INVITE, PHRASES_REFUS, TEXTES_ECRITS, lignesLogo, lignesRefus, lignesTextes,
 } from "../mesurer-coque.mjs";
+import * as banc from "../mesurer-coque.mjs";
 
 const DEPOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const PANNEAU = join(DEPOT, "packages", "kilo-vscode", "webview-ui", "src");
@@ -200,6 +201,18 @@ test("barre d'état : lue avec ses étiquettes ; vide ou absente, elle échoue",
   const juger = (barre) => mesurer(() => lignesTextes(evaluer(EXPR_BARRE_ETAT, { querySelector: (s) => (s === ".part.statusbar" ? barre : null) }), "barre d'état"));
   assert.ok(juger(h("div", {}, h("a", { "aria-label": "Kua · Saisie automatique" }, "Kua · Saisie automatique"))).ok);
   assert.match(juger(h("div", {}, h("a", { "aria-label": "Kilo Code" }, "ok"))).texte, /ÉCART.*aria-label « Kilo Code »/);
+  assert.ok(!juger(h("div")).ok);
+  assert.ok(!juger(null).ok);
+});
+
+test("barre d'état : aucun élément de saisie automatique, dans les deux langues ; vide ou absente, elle échoue", () => {
+  assert.equal(typeof banc.lignesSaisieAutomatique, "function", "le banc ne juge pas encore la saisie automatique");
+  const juger = (barre) => mesurer(() => banc.lignesSaisieAutomatique(evaluer(EXPR_BARRE_ETAT, { querySelector: (s) => (s === ".part.statusbar" ? barre : null) }), "barre d'état"));
+  const element = (texte, etiquette = texte) => h("div", {}, h("a", { "aria-label": etiquette }, texte));
+  assert.ok(juger(element("Ln 1, Col 1")).ok);
+  assert.ok(!juger(element("Kua · Saisie automatique")).ok);
+  assert.ok(!juger(element("Kua · Autocomplete")).ok);
+  assert.ok(!juger(element("Kua", "Saisie automatique")).ok);
   assert.ok(!juger(h("div")).ok);
   assert.ok(!juger(null).ok);
 });

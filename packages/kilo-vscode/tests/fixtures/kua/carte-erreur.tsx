@@ -3,7 +3,7 @@
 // les erreurs cachées du vrai SessionProvider), et la ligne d'activité réelle (WorkingIndicator), sous happy-dom.
 // Trois cas, chacun avec sa phrase de Kua en français et en anglais, jamais le texte brut du fournisseur, ni
 // « Kilo », ni le repli « Détails » : panne épuisée (Réessayer principal quand la reprise est possible, sans bouton
-// sinon), clé refusée (Ouvrir les réglages, qui ouvre l'onglet des fournisseurs), autre erreur (aucun bouton). Le
+// sinon), accès refusé (Réessayer quand la reprise est possible, jamais les réglages), autre erreur (aucun bouton). Le
 // détail technique part au journal (console). Les cas propres à Kilo gardent leur carte. Pendant une nouvelle
 // tentative, la ligne d'activité dit « Nouvelle tentative… » avec le signe « en cours », sans texte brut, sans
 // compte à rebours ni bouton rouge.
@@ -261,7 +261,6 @@ try {
   for (const l of ["fr", "en"]) {
     langue.value = l
     const reessayer = texteKua(l, "common.retry")
-    const reglages = texteKua(l, "kua.erreur.reglages")
 
     // Nominal : panne épuisée, dernière carte, demande écrite : Réessayer, bouton principal, seul bouton.
     {
@@ -292,20 +291,22 @@ try {
       assert.equal(carteKua(enveloppe, "panne", `ancienne ${l}`).length, 0, `aucun bouton sur une carte passée (${l})`)
     }
 
-    // Échec : clé refusée ; Ouvrir les réglages (secondaire) ouvre l'onglet des fournisseurs ; pas de Réessayer.
+    // Échec : accès refusé, que la même demande referait refuser : aucun bouton, et aucun vers les réglages (M4b-3 :
+    // il n'y a plus de clé à vérifier).
     {
-      const boutons = carteKua(await session(`cle-${l}`, CLE), "cle", `clé ${l}`)
-      assert.equal(boutons.length, 1, `un seul bouton pour la clé (${l})`)
-      assert.equal(boutons[0].textContent?.trim(), reglages)
-      assert.equal(boutons[0].getAttribute("data-variante"), "secondaire")
-      const avant = sent.length
-      boutons[0].click()
-      await settle()
-      const ouvert = sent.slice(avant).find((message) => message.type === "openSettingsPanel") as
-        | { type: string; tab?: string }
-        | undefined
-      assert.equal(ouvert?.tab, "providers", `Ouvrir les réglages doit ouvrir l'onglet des fournisseurs (${l})`)
-      assert(journal.some((ligne) => ligne.includes(BRUT_CLE)), `détail de la clé absent du journal (${l})`)
+      const enveloppe = await session(`cle-${l}`, CLE)
+      assert.equal(carteKua(enveloppe, "cle", `accès ${l}`).length, 0, `aucun bouton sans reprise possible (${l})`)
+      assert(journal.some((ligne) => ligne.includes(BRUT_CLE)), `détail du refus absent du journal (${l})`)
+    }
+
+    // Limite : accès refusé que le moteur dit réessayable : la reprise est possible, Réessayer, principal et seul.
+    {
+      const erreur = { name: "APIError", data: { ...CLE.data, isRetryable: true } }
+      const boutons = carteKua(await session(`acces-${l}`, erreur), "cle", `accès repris ${l}`)
+      assert.equal(boutons.length, 1, `un seul bouton pour l'accès refusé (${l})`)
+      assert.equal(boutons[0].textContent?.trim(), reessayer)
+      assert.equal(boutons[0].getAttribute("data-kua"), "reessayer")
+      assert.equal(boutons[0].getAttribute("data-variante"), "principal")
     }
 
     // Échec : autre erreur ; aucun bouton.

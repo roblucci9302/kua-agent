@@ -46,11 +46,11 @@ async function construire(nom: string): Promise<Uint8Array> {
 /** Rend de quoi jouer un cas (l'argument de la fixture) ; il échoue avec la sortie de la fixture. */
 export function preparerFixture(nom: string) {
   let construite: Promise<Uint8Array> | undefined
-  return async (cas: string) => {
+  return async (cas: string, ...suite: string[]) => {
     const file = path.join(root, `.${nom}-${crypto.randomUUID()}.mjs`)
     await Bun.write(file, await (construite ??= construire(nom)))
     try {
-      const child = Bun.spawnSync(["bun", file, cas], { cwd: webview, stdout: "pipe", stderr: "pipe" })
+      const child = Bun.spawnSync(["bun", file, cas, ...suite], { cwd: webview, stdout: "pipe", stderr: "pipe" })
       expect(child.exitCode, child.stdout.toString() + child.stderr.toString()).toBe(0)
     } finally {
       unlinkSync(file)
