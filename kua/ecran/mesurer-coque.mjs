@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -80,6 +80,10 @@
 // connecté, une seconde réponse ; ni jeton ni code dans le profil, les journaux, l'environnement d'une commande ou du moteur.
 // agent-compte-refus (M6a) : tentative inconnue ignorée, code faux refusé, lien déjà servi refusé ; jamais connecté, et
 // l'image finale montre « Ce lien a expiré ». Sans écran de connexion, ces deux modes sont en ÉCART.
+// agent-compte-retrait (M6b) : connecté, page « Compte » ouverte par son bouton, l'adresse et « Se déconnecter » ; au clic,
+// écran de connexion sans raison, chat dessous hors d'atteinte, serveur prévenu ; reconnexion par un nouveau lien, une
+// réponse ; compte coupé par l'administration (admin.ts), une question : l'écran revient et dit que la session est fermée,
+// ce que montre l'image finale. Repères de la page : « CONTRAT DE LA PAGE COMPTE », plus bas.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -315,6 +319,12 @@ export const MODES_AGENT = {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Se déconnecter (M6b) : le bouton, une reconnexion et sa réponse, puis le compte coupé et une seconde question.
+  "agent-compte-retrait": {
+    delaiMs: DELAI_GLOBAL_COMPTE_MS,
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -357,7 +367,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -2864,6 +2874,8 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
 // Dans l'écran, chacun une fois au plus :
 //   data-kua="connexion-titre"         le titre, seul texte de l'élément (TITRES_CONNEXION, selon la langue). Toujours là.
 //   data-kua="connexion-adresse"       le champ de l'adresse e-mail, un <input>. Étape adresse.
+//   data-kua="connexion-raison"        pourquoi l'écran est revenu de lui-même (session fermée par notre serveur), absente
+//                                      sinon. Étape adresse.
 //   data-kua="connexion-envoyer"       le bouton « Recevoir un lien de connexion », un <button>. Étape adresse.
 //   data-kua="connexion-destinataire"  l'adresse saisie, seul texte de l'élément. Étapes lien et expire.
 //   data-kua="connexion-renvoyer"      le bouton « Renvoyer le lien », un <button>. Étapes lien et expire.
@@ -2877,6 +2889,14 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
 // À l'étape lien, les textes sont les mêmes pour une adresse invitée ou non, à l'adresse près.
 // Rien de l'écran ne porte la tentative, le vérificateur, le code ni le jeton.
 // FIN DU CONTRAT
+
+// CONTRAT DE LA PAGE COMPTE (M6b) : un panneau à part, ouvert par le bouton de compte de l'en-tête de l'agent. Comme la vue
+// de l'agent, son document est #active-frame.
+//   data-kua="compte"                  la page, un seul élément, visible.
+//   data-kua="compte-titre"            « Compte » / « Account ».
+//   data-kua="compte-courriel"         l'adresse du compte, si elle est connue.
+//   data-kua="compte-deconnecter"      le bouton « Se déconnecter » / « Sign out », un <button>, connecté seulement.
+//   data-kua="compte-absent"           où se connecter, pas connecté seulement.
 
 export const ADRESSE_INVITEE = "invitee@exemple.test";
 export const ADRESSE_INCONNUE = "inconnue@exemple.test";
@@ -2907,7 +2927,7 @@ export const EXPR_CONNEXION = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT};
   const composeur = doc.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)});
   return { ecrans: ecrans.length, etape: ecran ? ecran.getAttribute('data-etape') : null, ecranInerte: !!ecran && !!ecran.closest('[inert]'),
     titre: propre(repere("connexion-titre")), destinataire: propre(repere("connexion-destinataire")), texte: propre(ecran),
-    erreur: propre(repere("connexion-erreur")), cause: repere("connexion-erreur")?.getAttribute('data-cause') ?? null,
+    raison: propre(repere("connexion-raison")), erreur: propre(repere("connexion-erreur")), cause: repere("connexion-erreur")?.getAttribute('data-cause') ?? null,
     monte: !!composeur, inerte: !!composeur && !!composeur.closest('[inert]'),
     actif: !!composeur && !composeur.disabled && !composeur.classList.contains('prompt-input--disabled') }; })()`;
 const EXPR_CHAT = `(() => { const e = ${EXPR_CONNEXION}; return !!e && e.ecrans === 0 && e.actif && !e.inerte; })()`;
@@ -3268,6 +3288,110 @@ async function mesurerAgentCompteRefus(_workbench, contexte) {
   return [ecran.resultat, ...await parcoursCompteRefus(contexte, options.langue ?? "fr"), ...lignesDisque(espace.racine, [espace.secretAdmin, ...espace.codes])];
 }
 
+// --- Se déconnecter (agent-compte-retrait), M6b -------------------------------------------------------------------------
+
+const PAGE_COMPTE = {
+  fr: { titre: "Compte", bouton: "Se déconnecter", absent: "Connecte-toi dans le panneau de l'agent." },
+  en: { titre: "Account", bouton: "Sign out", absent: "Sign in from the agent panel." },
+};
+const RAISON_FERMEE = { fr: "Ta session est fermée. Reconnecte-toi.", en: "Your session has ended. Sign in again." };
+// Le bouton de compte, parmi les actions de l'en-tête de l'agent ; la barre d'activité a le même pictogramme.
+const SELECTEUR_BOUTON_COMPTE = ".part.auxiliarybar .action-label.codicon-account";
+
+export const EXPR_COMPTE = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; const page = doc ? [...doc.querySelectorAll('[data-kua="compte"]')].find(visible) : null;
+  if (!page) return null;
+  const lire = (nom) => { const el = [...page.querySelectorAll('[data-kua="' + nom + '"]')].find(visible); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; };
+  return { titre: lire("compte-titre"), courriel: lire("compte-courriel"), bouton: lire("compte-deconnecter"), absent: lire("compte-absent") }; })()`;
+
+// La page est un panneau à part : une vue de plus de l'agent, qui n'est pas celle de la barre de droite.
+async function trouverPageCompte(port) {
+  const fin = Date.now() + DELAI_CONTENU_AGENT_MS;
+  while (Date.now() < fin) {
+    const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
+    for (const cible of cibles.filter((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && !c.url.includes("purpose=webviewView"))) {
+      const client = await connecter(cible.webSocketDebuggerUrl);
+      if (await client.evaluer(EXPR_COMPTE).catch(() => null)) return client;
+      client.fermer();
+    }
+    await attendre(PAS_SONDAGE_MS);
+  }
+  return null;
+}
+async function ouvrirPageCompte({ etat, port }) {
+  const centre = `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll(${JSON.stringify(SELECTEUR_BOUTON_COMPTE)})].find(visible);
+    if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+  if (!(await attendreCondition(etat.client, `!!${centre}`, DELAI_PANNEAU_MS))) echouer("bouton de compte introuvable dans l'en-tête de l'agent");
+  const { x, y } = await etat.client.evaluer(centre);
+  const souris = { x, y, button: "left", clickCount: 1 };
+  await etat.client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await etat.client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await etat.client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  etat.clientCompte = await trouverPageCompte(port);
+  return etat.clientCompte ?? echouer("la page « Compte » ne paraît pas");
+}
+
+const decrirePage = (lu) => (!lu ? "page absente"
+  : `titre « ${lu.titre} », adresse « ${lu.courriel ?? ""} », bouton « ${lu.bouton ?? ""} », phrase « ${lu.absent ?? ""} »`);
+async function jugerPage(client, resultats, attendu, moment) {
+  const pareil = `(() => { const lu = ${EXPR_COMPTE}; return !!lu && ${JSON.stringify(attendu)}.every(([cle, valeur]) => lu[cle] === valeur); })()`;
+  const ok = await attendreCondition(client, pareil, DELAI_PANNEAU_MS);
+  const voulu = attendu.map(([cle, valeur]) => `${cle} « ${valeur ?? ""} »`).join(", ");
+  resultats.push(ligne(`${moment} : page « Compte »`, voulu, decrirePage(await client.evaluer(EXPR_COMPTE)), ok));
+}
+
+// D'un chat connecté à l'écran qui dit que la session est fermée. L'écran de connexion est là au départ.
+export const parcoursRetrait = (contexte, langue) => parcourir(async (resultats) => {
+  const { etat, espace, modeAgent, ouvrirCompte = ouvrirPageCompte } = contexte;
+  const { question, reponse } = modeAgent.scenario;
+  const textes = PAGE_COMPTE[langue];
+  await connecterEtCharger(contexte);
+
+  let page;
+  await franchir(contexte, "page « Compte » ouverte", "là", async () => { page = await ouvrirCompte(contexte); });
+  await jugerPage(page, resultats, [["titre", textes.titre], ["courriel", ADRESSE_INVITEE], ["bouton", textes.bouton], ["absent", null]], "connecté");
+  await franchir(contexte, `« ${textes.bouton} » cliqué`, "écran de connexion, étape « adresse »", async () => {
+    const clique = await cliquerVisible(page, '[data-kua="compte-deconnecter"]');
+    if (!clique) echouer("bouton compte-deconnecter introuvable");
+    await attendreEtape(contexte, "adresse");
+  });
+  const retire = await jugerEcran(contexte, resultats, "adresse", langue, "déconnecté");
+  resultats.push(ligne("déconnecté : raison", "aucune, c'est mon geste", retire?.raison ?? "aucune", !retire?.raison));
+  const atteint = await etat.clientAgent.evaluer(EXPR_CHAT_ATTEINT);
+  resultats.push(ligne("déconnecté : chat hors d'atteinte", "ni clavier ni souris", !atteint ? "composeur absent" : `clavier : ${atteint.clavier ? "oui" : "non"}, souris : ${atteint.souris ? "oui" : "non"}`,
+    !!atteint && !atteint.clavier && !atteint.souris));
+  await jugerPage(page, resultats, [["courriel", null], ["bouton", null], ["absent", textes.absent]], "déconnecté");
+  await franchir(contexte, "serveur prévenu", "session fermée chez lui", async () => {
+    const prevenu = () => gestesDeCompte(espace).some((e) => e.action === "deconnexion" && e.evenement === "fin");
+    const fin = Date.now() + (contexte.delaiEtapeMs ?? DELAI_ETAPE_MS);
+    while (!prevenu() && Date.now() < fin) await attendre(PAS_LIEN_MS);
+    if (!prevenu()) echouer("aucune déconnexion au journal du serveur");
+  });
+
+  // Le clavier est dans la page « Compte » : un clic sur le champ le rend au panneau de l'agent.
+  await franchir(contexte, "retour au panneau de l'agent", "champ de l'adresse cliqué", () => cliquerRepere(contexte, "connexion-adresse"));
+  await demanderLien(contexte, ADRESSE_INVITEE);
+  await suivreLien(contexte, ADRESSE_INVITEE);
+  await attendreModeles(contexte);
+  if (!(await converser(etat.clientAgent, resultats, question, reponse, "reconnecté"))) return;
+
+  await franchir(contexte, "compte coupé par l'administration", "fait", async () => {
+    const { corps, echec } = await administrer(espace, "revoquer", ADRESSE_INVITEE);
+    if (!corps) echouer(echec);
+  });
+  const envoi = await envoyerQuestion(etat.clientAgent, question);
+  resultats.push(ligne("compte coupé : question", ENVOYEE, envoi, envoi === ENVOYEE));
+  await franchir(contexte, "compte coupé : retour à l'écran", "étape « adresse »", () => attendreEtape(contexte, "adresse"));
+  const coupe = await jugerEcran(contexte, resultats, "adresse", langue, "compte coupé");
+  resultats.push(ligne("compte coupé : raison", `« ${RAISON_FERMEE[langue]} »`, `« ${coupe?.raison ?? ""} »`, coupe?.raison === RAISON_FERMEE[langue]));
+});
+
+async function mesurerAgentCompteRetrait(_workbench, contexte) {
+  const { espace, options } = contexte;
+  const ecran = await exigerEcran(contexte);
+  if (!ecran.la) return [ecran.resultat];
+  return [ecran.resultat, ...await parcoursRetrait(contexte, options.langue ?? "fr"), ...lignesDisque(espace.racine, secretsConnus(espace))];
+}
+
 // --- Serveur absent à l'ouverture (agent-sans-serveur), M4b-2 ----------------------------------------------------------
 
 const DELAI_CARTE_SANS_MODELES_MS = 30_000;
@@ -3478,7 +3602,7 @@ const MESURES = {
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
   "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
   "agent-sans-serveur": mesurerAgentSansServeur,
-  "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus,
+  "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus, "agent-compte-retrait": mesurerAgentCompteRetrait,
 };
 
 async function capturer(client, fichier) {
@@ -3513,6 +3637,7 @@ async function fermerSeance(etat) {
   const { client, clientAgent, processus, espace } = etat;
   client?.fermer();
   clientAgent?.fermer();
+  etat.clientCompte?.fermer();
   await arreterKua(processus);
   await arreterServeurs(etat);
   // Le moteur, dans son propre groupe, peut encore écrire en s'arrêtant.

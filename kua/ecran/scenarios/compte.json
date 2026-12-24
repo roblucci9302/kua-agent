@@ -1,0 +1,26 @@
+{
+  "titre": "Je me déconnecte de Kua",
+  "etapes": [
+    {
+      "nom": "Je me connecte avec mon adresse invitée",
+      "attendu": "Les écrans de connexion, en anglais et en clair, puis l’agent répond",
+      "mode": "agent-compte",
+      "theme": "Kua clair",
+      "langue": "en"
+    },
+    {
+      "nom": "Une question toute simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je me déconnecte, puis mon compte est coupé",
+      "attendu": "Le bouton me ramène à la connexion ; compte coupé, l’écran dit que ma session est fermée",
+      "mode": "agent-compte-retrait",
+      "theme": "Kua sombre",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
