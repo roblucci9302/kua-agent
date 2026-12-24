@@ -6,6 +6,8 @@ import * as path from "path"
 import * as vscode from "vscode"
 import { resolveLocalBwrapEnv, resolveTreeSitterEnv } from "./cli-resources"
 import { t } from "./i18n"
+import { t as texteKua } from "../i18n" // kua_change
+import { creerAcces } from "../../kua/acces" // kua_change
 import { ensureServerCwd, scanServerPort } from "./server-utils"
 import { DELAI_DERNIER_RECOURS_MS, surveillerDemarrage } from "../../kua/demarrage" // kua_change
 import { appliquerCoupures } from "../../kua/coupures" // kua_change
@@ -48,6 +50,7 @@ export function resolveClaudeMigrationEnv(env: NodeJS.ProcessEnv, enabled: boole
 export class ServerManager {
   private instance: ServerInstance | null = null
   private startupPromise: Promise<ServerInstance> | null = null
+  private readonly acces = creerAcces() // kua_change: notre serveur de modèles (src/kua/acces.ts)
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -99,6 +102,7 @@ export class ServerManager {
     console.log("[Kilo New] ServerManager: 📄 CLI mode (octal):", (stat.mode & 0o777).toString(8))
 
     const extraEnv = await this.env?.()
+    const acces = await this.acces.preparer() // kua_change: la liste des modèles, lue avant le lancement ; ne lève pas
     return new Promise((resolve, reject) => {
       console.log("[Kilo New] ServerManager: 🎬 Spawning CLI process:", cliPath, ["serve", "--port", "0"])
       const cfg = vscode.workspace.getConfiguration("kilo-code.new")
@@ -131,7 +135,7 @@ export class ServerManager {
       const proxyStrictSSL = vscode.workspace.getConfiguration("http").get<boolean>("proxyStrictSSL", true)
       const serverProcess = spawn(cliPath, ["serve", "--port", "0"], {
         cwd: spawnCwd,
-        // kua_change start - coupures de Kua posées en dernier, après l'environnement de l'utilisateur (src/kua/coupures.ts)
+        // kua_change start - coupures et modèles de Kua posés en dernier, après l'environnement de l'utilisateur (src/kua/coupures.ts)
         env: appliquerCoupures(path.dirname(cliPath), {
           NODE_USE_SYSTEM_CA: "1",
           ...(extraCaCerts && { NODE_EXTRA_CA_CERTS: extraCaCerts }),
@@ -172,7 +176,7 @@ export class ServerManager {
           ...extraEnv,
           KILO_TELEMETRY_HOST_DISABLED: vscode.env.isTelemetryEnabled ? "0" : "1",
           KILO_EXPERIMENTAL_CLAUDE_MIGRATION: claudeMigration,
-        }),
+        }, acces),
         // kua_change end
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
@@ -180,6 +184,7 @@ export class ServerManager {
       console.log("[Kilo New] ServerManager: 📦 Process spawned with PID:", serverProcess.pid)
 
       let resolved = false
+      let annonce = false // kua_change: port connu, jeton pas encore remis
       let output = ""
       const stderrLines: string[] = []
 
@@ -190,11 +195,24 @@ export class ServerManager {
         const state = scanServerPort(output, chunk, STARTUP_OUTPUT_LIMIT)
         output = state.output
         const port = state.port
-        if (port !== null && !resolved) {
-          resolved = true
+        // kua_change start - le moteur n'est prêt qu'une fois le jeton de notre serveur remis ; refusé, il est arrêté
+        if (port !== null && !annonce) {
+          annonce = true
           console.log("[Kilo New] ServerManager: 🎯 Port detected:", port)
-          resolve({ port, password, process: serverProcess })
+          acces.remettre(port, password).then(
+            () => {
+              resolved = true
+              resolve({ port, password, process: serverProcess })
+            },
+            (err: unknown) => {
+              ServerManager.killProcess(serverProcess)
+              const phrase = texteKua("kua.modeles.refus")
+              const { userDetails } = toErrorMessage(phrase, [String(err), ...stderrLines], cliPath)
+              reject(new ServerStartupError(phrase, userDetails))
+            },
+          )
         }
+        // kua_change end
       })
 
       serverProcess.stderr?.on("data", (data: Buffer) => {

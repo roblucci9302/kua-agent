@@ -38,12 +38,21 @@
 //   (provider/model-cache.ts), et c'est un fournisseur choisi par l'utilisateur.
 // - share: "disabled", autoupdate: false, experimental.openTelemetry: false : les mêmes coupures
 //   côté configuration, que le panneau de réglages ne peut pas rallumer.
+// Modèles (M4b-1, modeles.ts) : `provider`, `enabled_providers`, `model` et `small_model` sont les nôtres, à la place de ceux
+// de l'utilisateur : toute demande passe par notre serveur. Posés même sans aucun modèle, ils écartent aussi ceux que
+// donneraient un projet, l'environnement ou une clé enregistrée.
+// - KUA_PASSERELLE_URL : l'adresse contrôlée de notre serveur, ou rien (le moteur refuse alors toute demande).
+// - KUA_JETON*, BUN_CONFIG_VERBOSE_FETCH retirées : le jeton est remis après le démarrage (acces.ts), jamais par
+//   l'environnement, et Bun n'écrit pas les en-têtes des demandes dans un journal.
+// - NO_PROXY, no_proxy : serveur sur cette machine, joint sans le proxy de l'utilisateur.
 // PATH : le dossier du moteur (bin/, où `rg` est embarqué) est ajouté EN FIN : le moteur trouve
 // `rg` par le PATH (core/src/ripgrep/binary.ts) au lieu de le télécharger depuis github.com, et un
 // `rg` de l'utilisateur garde la priorité.
 
 import * as path from "path"
 import { parseJsonc } from "../agent-manager/user-keybindings"
+import type { Acces } from "./acces"
+import { BOUCLE_LOCALE, configurerModeles, FOURNISSEUR_KUA } from "./modeles"
 
 /** Adresse locale fermée : toute connexion y est refusée sans quitter la machine. */
 export const ADRESSE_COUPEE = "http://127.0.0.1:9"
@@ -73,7 +82,12 @@ const ADRESSES: Readonly<Record<string, string>> = {
   KILO_MARKETPLACE_BASE_URL: ADRESSE_COUPEE,
 }
 
+/** Jamais dans l'environnement du moteur ; la seconde y revient avec l'adresse contrôlée. */
+const RETIREES = /^(KUA_JETON.*|KUA_PASSERELLE.*|BUN_CONFIG_VERBOSE_FETCH)$/i
+const SANS_PROXY = ["127.0.0.1", "localhost", "::1"]
+
 type Env = Record<string, string | undefined>
+type AccesDuMoteur = Pick<Acces, "adresse" | "modeles">
 type Objet = Record<string, unknown>
 
 function estObjet(valeur: unknown): valeur is Objet {
@@ -82,18 +96,20 @@ function estObjet(valeur: unknown): valeur is Objet {
 
 /**
  * Configuration de l'utilisateur passée par KILO_CONFIG_CONTENT, fusionnée avec la nôtre qui
- * l'emporte. Illisible (ou autre chose qu'un objet) : le moteur l'ignorerait avec un avertissement
- * (config/config.ts) ; on n'en garde rien et on pose la nôtre seule.
+ * l'emporte ; ses fournisseurs et ses modèles sont remplacés, pas fusionnés. Illisible (ou autre
+ * chose qu'un objet) : le moteur l'ignorerait avec un avertissement (config/config.ts) ; on n'en
+ * garde rien et on pose la nôtre seule.
  */
-function configuration(texte: string | undefined): string {
+function configuration(texte: string | undefined, modeles: Acces["modeles"]): string {
   const lue = texte ? parseJsonc(texte) : undefined
   const utilisateur: Objet = estObjet(lue) ? lue : {}
   const desactives = Array.isArray(utilisateur.disabled_providers)
-    ? utilisateur.disabled_providers.filter((id): id is string => typeof id === "string")
+    ? utilisateur.disabled_providers.filter((id): id is string => typeof id === "string" && id !== FOURNISSEUR_KUA)
     : []
   const experimental = estObjet(utilisateur.experimental) ? utilisateur.experimental : {}
   return JSON.stringify({
     ...utilisateur,
+    ...modeles,
     disabled_providers: desactives.includes(FOURNISSEUR_KILO) ? desactives : [...desactives, FOURNISSEUR_KILO],
     share: "disabled",
     autoupdate: false,
@@ -112,17 +128,31 @@ function ajouterEnFin(valeur: string | undefined, dossier: string): string {
   return `${valeur}${path.delimiter}${dossier}`
 }
 
+/** Les exceptions au proxy avec cette machine en plus, écrites sous les deux noms ; rien si le serveur est ailleurs. */
+function exceptionsAuProxy(env: Env, adresse: string | undefined): Env {
+  if (adresse === undefined || !BOUCLE_LOCALE.includes(new URL(adresse).hostname)) return {}
+  const presentes = [env.NO_PROXY, env.no_proxy].flatMap((liste) => (liste ?? "").split(","))
+  const hotes = new Set(presentes.map((hote) => hote.trim()).filter(Boolean))
+  // « * » seul veut dire « jamais de proxy » ; dans une liste, il ne voudrait plus rien dire.
+  const liste = hotes.has("*") ? "*" : [...new Set([...hotes, ...SANS_PROXY])].join(",")
+  return { NO_PROXY: liste, no_proxy: liste }
+}
+
 /**
  * Environnement du moteur avec les coupures de Kua. `env` n'est pas modifié.
  * @param dossierBinaire dossier de `bin/kua` dans l'extension, où `rg` est embarqué
+ * @param acces notre serveur et ses modèles ; sans lui, le moteur n'a aucun modèle
  */
-export function appliquerCoupures(dossierBinaire: string, env: Readonly<Env>): Env {
+export function appliquerCoupures(dossierBinaire: string, env: Readonly<Env>, acces?: AccesDuMoteur): Env {
   const nom = nomPath(env)
+  const { adresse, modeles } = acces ?? { adresse: undefined, modeles: configurerModeles(undefined, undefined) }
   return {
-    ...env,
+    ...Object.fromEntries(Object.entries(env).filter(([variable]) => !RETIREES.test(variable))),
+    ...exceptionsAuProxy(env, adresse),
+    ...(adresse !== undefined && { KUA_PASSERELLE_URL: adresse }),
     ...DRAPEAUX,
     ...ADRESSES,
-    KILO_CONFIG_CONTENT: configuration(env.KILO_CONFIG_CONTENT),
+    KILO_CONFIG_CONTENT: configuration(env.KILO_CONFIG_CONTENT, modeles),
     [nom]: ajouterEnFin(env[nom], dossierBinaire),
   }
 }

@@ -2,7 +2,7 @@
 //
 // `GET /v1/modeles` de la passerelle (kua/passerelle/liste.ts) dit quels modèles sont servis et ce qu'ils savent faire.
 // Ici, cette liste devient UN fournisseur du moteur, `kua`, dont chaque modèle porte son paquet et son adresse : un modèle
-// que le moteur ne connaît pas marche donc sans nouvelle version de Kua. Fonctions pures : ni réseau, ni vscode ; les
+// que le moteur ne connaît pas marche donc sans nouvelle version de Kua. Fonctions pures : la liste est lue par acces.ts ; les
 // essais du moteur (packages/opencode/test/kua/) importent ce fichier pour éprouver la vraie configuration.
 // Ne lève jamais : une réponse illisible donne une configuration sans aucun modèle, et le moteur démarre quand même.
 import { z } from "zod"
@@ -19,7 +19,7 @@ const PAQUETS = {
 } as const
 type Format = keyof typeof PAQUETS
 
-const BOUCLE_LOCALE = ["127.0.0.1", "localhost", "[::1]"]
+export const BOUCLE_LOCALE = ["127.0.0.1", "localhost", "[::1]"]
 
 /**
  * L'adresse du serveur, sans barre finale : `https`, ou `http` vers cette machine seulement, car le jeton y voyage.
