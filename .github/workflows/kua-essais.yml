@@ -31,6 +31,7 @@ jobs:
         kua textes titres de session >=5
         kua textes après relecture >=5
         kua textes manifeste livré >=8
+        kua modeles du serveur >=15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -81,7 +82,7 @@ jobs:
     timeout-minutes: 30
     env:
       # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
-      # plugin/shared.ts, session/network.ts), puis essais des noms du moteur (M1).
+      # plugin/shared.ts, session/network.ts, routes du serveur), puis essais des noms du moteur (M1).
       # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
       # le decor de script/httpapi-exercise.ts.
       ESSAIS_MOTEUR: >-
@@ -109,12 +110,18 @@ jobs:
         ./test/kilocode/permission/config-paths.test.ts
         ./test/kilocode/sandbox/state.test.ts
         ./test/kua/passerelle.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "24"
+        ./test/kua/fournisseur-unique.test.ts
+        ./test/kua/jeton.test.ts
+        ./test/server/httpapi-authorization.test.ts
+        ./test/server/httpapi-public-openapi.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "28"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
         kua noms moteur >=11
         passerelle moteur >=5
+        kua fournisseur unique >=11
+        kua jeton >=16
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
@@ -132,7 +139,7 @@ jobs:
         passerelle demande >=19
         passerelle erreurs >=17
         passerelle fuites >=5
-        passerelle liste >=6
+        passerelle liste >=7
         passerelle modele inconnu >=5
         passerelle plafond >=15
         passerelle sans fabricant >=2

@@ -206,6 +206,24 @@ describe("passerelle liste", () => {
     expect(appels.length).toBe(0)
   })
 
+  test("sans clé, un fournisseur manque à la liste, et ne sert pas de référence à la vitesse des autres", async () => {
+    // Le modèle du fournisseur sans clé serait le moins cher.
+    const table = [
+      modele("anthropic", "sans-cle", { paliers: [prix(0.001, 0.001, 0.001, 0.001)] }),
+      modele("openai", "servi", {}),
+      modele("qwen", "servi-aussi", {}),
+    ]
+    const lister = async (options: Parameters<typeof creerBanc>[1]) =>
+      (await lireListe((await creerBanc(amontNormal("openai"), { table, ...options })).passerelle)).map(
+        ({ modele: id, vitesse }) => [id, vitesse],
+      )
+    expect((await lister({})).map(([id]) => id)).toEqual(["sans-cle", "servi", "servi-aussi"])
+    expect(await lister({ sansCle: "anthropic" })).toEqual([
+      ["servi", 1],
+      ["servi-aussi", 1],
+    ])
+  })
+
   test("la vraie liste ne dit ni prix, ni note, ni source, ni poids ouverts, et ne rend jamais null", async () => {
     const { passerelle } = await creerBanc(amontNormal("openai"), { table: TABLE })
     const modeles = await lireListe(passerelle)
