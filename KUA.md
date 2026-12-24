@@ -454,6 +454,16 @@ Modifié :
   attendent maintenant son départ seul à l'arrivée de la liste (`held`, `departed`) ; les
   refus de `sendMessage`/`sendCommand` pendant le chargement, au niveau de la session, ne changent pas.
 
+- La vitesse des modèles (M4b-2) : « ×2,8 » (ou « ×1 » pour le plus léger) à droite du nom, dans les deux menus, avec une
+  phrase au survol et pour un lecteur d'écran ; rien pour un modèle sans vitesse connue. Notre module :
+  `webview-ui/src/kua/vitesse.tsx`. La table vient de notre serveur, jamais du moteur : posée dans la configuration, elle
+  partirait avec les demandes au fournisseur. `src/KiloProvider.ts` joint `vitesses` (et `kuaPanne`, ci-dessous) au message
+  `providersLoaded` ; `src/services/cli-backend/connection-service.ts` (accesseur `kuaAcces`) et `server-manager.ts`
+  (`acces` lisible) les lui donnent ; `webview-ui/src/types/messages/extension-messages.ts` et
+  `webview-ui/src/context/provider.tsx` les portent, `webview-ui/src/stories/StoryProviders.tsx` aussi dans le faux
+  contexte ; une ligne après le nom dans `webview-ui/src/components/shared/ModelSelector.tsx` et
+  `webview-ui/agent-manager/MultiModelSelector.tsx` (`kua_change`). Essais : `tests/unit/kua/vitesse.test.ts`.
+
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo.
 

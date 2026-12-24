@@ -50,6 +50,7 @@ import {
 } from "./model-selector-utils"
 import { providerFailure, providerFailureMessageKey } from "../../../../src/shared/provider-model"
 import { ModelPreview } from "./ModelPreview"
+import { VitesseKua } from "../../kua/vitesse" // kua_change: vitesse de consommation de la limite (M4b-2)
 
 // ---------------------------------------------------------------------------
 // Row / group key helpers — single source of truth for key formatting
@@ -1116,6 +1117,8 @@ export const ModelSelectorBase: Component<ModelSelectorBaseProps> = (props) => {
                                       )
                                     })()}
                                   </span>
+                                  {/* kua_change: hors du nom, à sa droite (M4b-2) */}
+                                  <VitesseKua model={model} />
                                   <Show when={isAuto(model)}>
                                     <Tooltip value={autoLabel(model)} placement="top">
                                       <span class="model-selector-auto-icon" aria-label={autoLabel(model)}>

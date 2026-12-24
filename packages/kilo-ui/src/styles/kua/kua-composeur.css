@@ -153,3 +153,12 @@ body .prompt-input-hint .prompt-input-hint-pinned [data-icon="kua-arreter"] :is(
   width: 10px;
   height: 10px;
 }
+
+/* Menus des modèles : à quelle vitesse un modèle consomme la limite (kilo-vscode/webview-ui/src/kua/vitesse.tsx). */
+body [data-kua="vitesse"] {
+  flex-shrink: 0;
+  color: var(--kua-attenue);
+  font-size: var(--kilo-font-size-10);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -58,6 +58,18 @@ const ERREUR: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Menus des modèles : à quelle vitesse un modèle consomme la limite (M4b-2, kua/vitesse.tsx).
+const VITESSE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.vitesse.fois": "Consomme ta limite {{fois}} fois plus vite que le modèle le plus léger.",
+    "kua.vitesse.leger": "Le modèle qui consomme le moins ta limite.",
+  },
+  en: {
+    "kua.vitesse.fois": "Uses your limit {{fois}} times faster than the lightest model.",
+    "kua.vitesse.leger": "The model that uses your limit the least.",
+  },
+}
+
 // Textes que Kilo écrivait en dur en anglais (chantier 1.6), lus par texteKua.
 const DURS: Record<Langue, Record<string, string>> = {
   fr: {
@@ -90,6 +102,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     "prompt.placeholder.hint": INVITE.fr,
     ...ACCORD.fr,
     ...ERREUR.fr,
+    ...VITESSE.fr,
     ...DURS.fr,
     ...REFUS.fr,
   },
@@ -98,6 +111,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     "prompt.placeholder.hint": INVITE.en,
     ...ACCORD.en,
     ...ERREUR.en,
+    ...VITESSE.en,
     ...DURS.en,
     ...REFUS.en,
   },

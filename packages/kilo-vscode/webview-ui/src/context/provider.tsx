@@ -8,6 +8,7 @@ import { batch, createContext, useContext, createSignal, createMemo, onCleanup }
 import type { ParentComponent, Accessor } from "solid-js"
 import { useVSCode } from "./vscode"
 import type { Provider, ProviderModel, ModelSelection, ExtensionMessage, ProviderAuthState } from "../types/messages"
+import type { ProvidersLoadedMessage } from "../types/messages" // kua_change: `kuaPanne` (M4b-2)
 import type { ProviderAuthMethod, ProviderFailure } from "@kilocode/sdk/v2/client"
 import { useDialog } from "@kilocode/kilo-ui/context/dialog"
 import { flattenModels, findModel as _findModel, isModelValid as isValid } from "./provider-utils"
@@ -23,6 +24,10 @@ interface ProviderContextValue {
   ready: Accessor<boolean>
   /** kua_change: a provider list arrived since the last loading or reset, whatever its content (N1). */
   loaded: Accessor<boolean>
+  /** kua_change: how fast each Kua model uses the limit, by model key; the engine does not know it (M4b-2). */
+  vitesses: Accessor<Record<string, number>>
+  /** kua_change: why Kua has no model at all, for its card (M4b-2, kua/sans-modeles.tsx). */
+  kuaPanne: Accessor<ProvidersLoadedMessage["kuaPanne"]>
   defaultSelection: Accessor<ModelSelection>
   models: Accessor<EnrichedModel[]>
   findModel: (selection: ModelSelection | null) => EnrichedModel | undefined
@@ -51,6 +56,10 @@ export const ProviderProvider: ParentComponent = (props) => {
   const [organizationId, setOrganizationId] = createSignal<string | null>()
   const [ready, setReady] = createSignal(false)
   const [loaded, setLoaded] = createSignal(false) // kua_change: provider list arrived (N1)
+  // kua_change start: what our server says and the engine does not know (M4b-2)
+  const [vitesses, setVitesses] = createSignal<Record<string, number>>({})
+  const [kuaPanne, setKuaPanne] = createSignal<ProvidersLoadedMessage["kuaPanne"]>()
+  // kua_change end
   const [defaultSelection, setDefaultSelection] = createSignal<ModelSelection>(KILO_AUTO)
   const [authMethods, setAuthMethods] = createSignal<Record<string, ProviderAuthMethod[]>>({})
   const [authStates, setAuthStates] = createSignal<Record<string, ProviderAuthState>>({})
@@ -130,6 +139,8 @@ export const ProviderProvider: ParentComponent = (props) => {
 
     batch(() => {
       setProviders(message.providers)
+      setVitesses(message.vitesses ?? {}) // kua_change: how fast models use the limit (M4b-2)
+      setKuaPanne(message.kuaPanne) // kua_change: why there is no model (M4b-2)
       setConnected(message.connected)
       setDefaults(message.defaults)
       setOrganizationId(message.ready === false ? undefined : (message.organizationId ?? null))
@@ -177,6 +188,8 @@ export const ProviderProvider: ParentComponent = (props) => {
     organizationId,
     ready,
     loaded, // kua_change: provider list arrived (N1)
+    vitesses, // kua_change: how fast models use the limit (M4b-2)
+    kuaPanne, // kua_change: why there is no model (M4b-2)
     defaultSelection,
     models,
     findModel,

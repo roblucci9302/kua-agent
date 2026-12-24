@@ -590,6 +590,10 @@ export interface ProvidersLoadedMessage {
   failures?: ProviderFailure[]
   /** The provider read for this project failed, so the payload carries no provider data. */
   loadFailed?: boolean
+  /** kua_change: à quelle vitesse chaque modèle de Kua consomme la limite, par clé (M4b-2, src/kua/acces.ts). */
+  vitesses?: Record<string, number>
+  /** kua_change: pourquoi Kua n'a aucun modèle : serveur injoignable, ou accès refusé et réponse inutilisable (M4b-2). */
+  kuaPanne?: "reseau" | "acces"
 }
 
 export interface AgentsLoadedMessage {

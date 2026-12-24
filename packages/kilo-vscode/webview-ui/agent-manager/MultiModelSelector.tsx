@@ -4,6 +4,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useProvider } from "../src/context/provider"
 import type { EnrichedModel } from "../src/context/provider"
 import { useLanguage } from "../src/context/language"
+import { VitesseKua } from "../src/kua/vitesse" // kua_change: vitesse de consommation de la limite (M4b-2)
 import {
   KILO_GATEWAY_ID,
   freeDataLabel,
@@ -118,6 +119,8 @@ export const MultiModelSelector: Component<{
                           }
                         />
                         <span class="am-mm-item-name">{model.name}</span>
+                        {/* kua_change: hors du nom, à sa droite (M4b-2) */}
+                        <VitesseKua model={model} />
                         <Show when={model.isFree || hasByok(model) || isDataCollectedModel(model)}>
                           <span class="am-mm-free-data">
                             <Show when={model.isFree && !hasByok(model)}>

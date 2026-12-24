@@ -115,6 +115,8 @@ const MockProviderProvider: ParentComponent<{ kiloAuth?: boolean; training?: boo
     organizationId: () => null,
     ready: () => true,
     loaded: () => true, // kua_change: provider list arrived (N1)
+    vitesses: () => ({}), // kua_change: how fast models use the limit (M4b-2)
+    kuaPanne: () => undefined, // kua_change: why there is no model (M4b-2)
     defaultSelection: () => ({ providerID: "kilo", modelID: "anthropic/claude-sonnet-4-6" }),
     models,
     findModel: (sel: any) => _findModel(models(), sel),
