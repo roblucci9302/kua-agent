@@ -19,6 +19,7 @@ import {
 } from "../../utils/errorUtils"
 import ProviderConnectDialog from "../settings/ProviderConnectDialog"
 import { CarteErreurKua } from "../../kua/carte-erreur" // kua_change: carte d'erreur de Kua (N5b)
+import { ongletRetire } from "../../kua/reglages" // kua_change: pas de fournisseur à connecter (M4b-3)
 
 export interface ErrorDisplayProps {
   error: NonNullable<AssistantMessage["error"]>
@@ -111,7 +112,8 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
           </Button>
         </div>
       </Match>
-      <Match when={canAuth()}>
+      {/* kua_change: ni clé ni fournisseur à ajouter : l'erreur d'accès de notre serveur prend la carte de Kua (M4b-3) */}
+      <Match when={!ongletRetire("providers") && canAuth()}>
         <div data-component="auth-prompt">
           <div data-slot="auth-prompt-header">
             <span data-slot="auth-prompt-icon">↻</span>

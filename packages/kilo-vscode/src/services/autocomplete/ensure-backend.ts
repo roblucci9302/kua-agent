@@ -2,14 +2,13 @@ import * as vscode from "vscode"
 import type { KiloConnectionService } from "../cli-backend"
 
 /**
- * Start the CLI backend if autocomplete is enabled and a workspace folder exists.
+ * Start the CLI backend if a workspace folder exists.
  * Idempotent — connectionService.connect() deduplicates concurrent calls.
  */
 export function ensureBackendForAutocomplete(connection: KiloConnectionService): void {
-  const enabled =
-    vscode.workspace.getConfiguration("kilo-code.new.autocomplete").get<boolean>("enableAutoTrigger") ?? true
+  // kua_change: ce préchauffage sert à toute l'extension : il ne dépend plus du réglage d'autocomplétion
   const dir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-  if (!enabled || !dir) return
+  if (!dir) return
   connection.connect(dir).catch((err) => {
     console.error("[Kilo New] Autocomplete: Failed to start CLI backend:", err)
   })

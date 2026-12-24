@@ -3,11 +3,15 @@ import { AutocompleteServiceManager } from "./AutocompleteServiceManager"
 import { ensureBackendForAutocomplete } from "./ensure-backend"
 import { migrateDefaultAutocompleteSettings } from "./migrate-default"
 import type { KiloConnectionService } from "../cli-backend"
+import { AUTOCOMPLETION } from "../../kua/autocompletion" // kua_change
 
 export const registerAutocompleteProvider = async (
   context: vscode.ExtensionContext,
   connectionService: KiloConnectionService,
 ) => {
+  // kua_change: coupée, sans service (src/kua/autocompletion.ts) : ni service, ni commandes, ni barre d'état
+  if (!AUTOCOMPLETION) return
+
   // Run before constructing the manager so its initial readSettings() sees
   // the cleared state and behaves as "Not set." Awaited because the manager's
   // constructor synchronously kicks off readSettings() via load(), which would

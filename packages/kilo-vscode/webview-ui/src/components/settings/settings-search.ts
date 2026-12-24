@@ -14,6 +14,7 @@
 
 import { dict as en } from "../../i18n/en"
 import { dict as agentManagerEn } from "../../../agent-manager/i18n/en"
+import { AUTOCOMPLETION } from "../../../../src/kua/autocompletion" // kua_change
 
 export interface SettingsTab {
   id: string
@@ -103,6 +104,8 @@ const KEY_TAB_OVERRIDES: Record<string, string> = {
 
 /** i18n `*.title` keys under a mapped group that are not rendered rows. */
 const EXCLUDED_KEYS = new Set([
+  // kua_change: la ligne « modèle d'autocomplétion » de ModelsTab n'est pas rendue tant qu'elle est coupée
+  ...(AUTOCOMPLETION ? [] : ["settings.autocomplete.model.title"]),
   "settings.permissions.toast.updateFailed.title",
   "settings.autoCleanup.defaultRetention.title",
   "settings.webTools.webSearch.title",

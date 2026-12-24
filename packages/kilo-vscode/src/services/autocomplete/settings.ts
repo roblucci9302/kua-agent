@@ -1,5 +1,6 @@
 import * as vscode from "vscode"
 import { validAutocompleteModel, validAutocompleteProvider } from "../../shared/autocomplete-models"
+import { AUTOCOMPLETION } from "../../kua/autocompletion" // kua_change
 
 type Message = {
   type: string
@@ -12,6 +13,10 @@ export async function routeAutocompleteMessage(message: Message, post: Post): Pr
     post(buildAutocompleteSettingsMessage())
     return true
   }
+
+  // kua_change: autocomplétion coupée (src/kua/autocompletion.ts) : la demande de saisie assistée est prise ici, avant
+  // le grand aiguillage de KiloProvider, et reste sans effet
+  if (!AUTOCOMPLETION && message.type === "requestChatCompletion") return true
 
   return false
 }
@@ -26,7 +31,8 @@ export function buildAutocompleteSettingsMessage() {
     settings: {
       enableAutoTrigger: config.get<boolean>("enableAutoTrigger", true),
       enableSmartInlineTaskKeybinding: config.get<boolean>("enableSmartInlineTaskKeybinding", false),
-      enableChatAutocomplete: config.get<boolean>("enableChatAutocomplete", false),
+      // kua_change: annoncée coupée avec l'autocomplétion, quel que soit un ancien réglage
+      enableChatAutocomplete: AUTOCOMPLETION && config.get<boolean>("enableChatAutocomplete", false),
       provider: config.get<string>("provider") ?? null,
       model: config.get<string>("model") ?? null,
     },

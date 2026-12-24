@@ -30,6 +30,7 @@ import SettingsSearch from "./SettingsSearch"
 import SettingsSearchResults from "./SettingsSearchResults"
 import { SETTINGS_TABS, type SettingsTab } from "./settings-search"
 import { useSettingsSearch } from "./useSettingsSearch"
+import { ongletReglages, ongletRetire } from "../../kua/reglages" // kua_change: onglets que Kua n'a pas (M4b-3)
 import { ProjectBranchDialog } from "../../../agent-manager/ProjectBranchDialog"
 
 const DisplayTab = lazy(() => import("./DisplayTab"))
@@ -277,7 +278,7 @@ const Settings: Component<SettingsProps> = (props) => {
   const vscode = useVSCode()
   const { loading, isDirty, saving, saveError, saveConfig, discardConfig, clearSaveError, features } = useConfig()
   const session = useSession()
-  const [active, setActive] = createSignal(props.tab ?? "models")
+  const [active, setActive] = createSignal(ongletReglages(props.tab ?? "models")) // kua_change: onglet retiré
   const [errorExpanded, setErrorExpanded] = createSignal(false)
   // Keep requested tabs registered while config loads so Tabs does not reset them to Models.
   const indexing = createMemo(
@@ -316,7 +317,7 @@ const Settings: Component<SettingsProps> = (props) => {
     on(
       () => props.tab,
       (tab) => {
-        if (tab) setActive(tab)
+        if (tab) setActive(ongletReglages(tab)) // kua_change: onglet retiré demandé (mémorisé, navigate, commande)
       },
     ),
   )
@@ -331,7 +332,8 @@ const Settings: Component<SettingsProps> = (props) => {
     onTabChange("experimental")
   })
 
-  const onTabChange = (tab: string) => {
+  const onTabChange = (asked: string) => {
+    const tab = ongletReglages(asked) // kua_change: onglet retiré, dont le repli de l'indexation vers « providers »
     setActive(tab)
     props.onTabChange?.(tab)
     vscode.postMessage({ type: "settingsTabChanged", tab })
@@ -339,6 +341,7 @@ const Settings: Component<SettingsProps> = (props) => {
 
   const searchTabs = createMemo<SettingsTab[]>(() =>
     SETTINGS_TABS.filter((tab) => {
+      if (ongletRetire(tab.id)) return false // kua_change: ni dans la recherche
       if (tab.id === "indexing") return features().indexing
       if (tab.id === "sandboxing") return sandboxing()
       if (tab.id === "agentManager") return props.agentManagerSettings === true
@@ -415,10 +418,13 @@ const Settings: Component<SettingsProps> = (props) => {
             <Icon name="models" />
             <span class="label">{language.t("settings.models.title")}</span>
           </Tabs.Trigger>
-          <Tabs.Trigger value="providers" aria-label={language.t("settings.providers.title")}>
-            <Icon name="providers" />
-            <span class="label">{language.t("settings.providers.title")}</span>
-          </Tabs.Trigger>
+          {/* kua_change: un seul fournisseur, notre serveur : rien à ajouter (M4b-3) */}
+          <Show when={!ongletRetire("providers")}>
+            <Tabs.Trigger value="providers" aria-label={language.t("settings.providers.title")}>
+              <Icon name="providers" />
+              <span class="label">{language.t("settings.providers.title")}</span>
+            </Tabs.Trigger>
+          </Show>
           <Tabs.Trigger value="agentBehaviour" aria-label={language.t("settings.agentBehaviour.title")}>
             <Icon name="brain" />
             <span class="label">{language.t("settings.agentBehaviour.title")}</span>
@@ -445,10 +451,13 @@ const Settings: Component<SettingsProps> = (props) => {
             <Icon name="eye" />
             <span class="label">{language.t("settings.display.title")}</span>
           </Tabs.Trigger>
-          <Tabs.Trigger value="autocomplete" aria-label={language.t("settings.autocomplete.title")}>
-            <Icon name="code-lines" />
-            <span class="label">{language.t("settings.autocomplete.title")}</span>
-          </Tabs.Trigger>
+          {/* kua_change: autocomplétion coupée (src/kua/autocompletion.ts) */}
+          <Show when={!ongletRetire("autocomplete")}>
+            <Tabs.Trigger value="autocomplete" aria-label={language.t("settings.autocomplete.title")}>
+              <Icon name="code-lines" />
+              <span class="label">{language.t("settings.autocomplete.title")}</span>
+            </Tabs.Trigger>
+          </Show>
           <Tabs.Trigger value="notifications" aria-label={language.t("settings.notifications.title")}>
             <Icon name="circle-check" />
             <span class="label">{language.t("settings.notifications.title")}</span>
@@ -492,10 +501,13 @@ const Settings: Component<SettingsProps> = (props) => {
           <h3>{language.t("settings.models.title")}</h3>
           <ModelsTab />
         </Tabs.Content>
-        <Tabs.Content value="providers">
-          <h3>{language.t("settings.providers.title")}</h3>
-          <ProvidersTab />
-        </Tabs.Content>
+        {/* kua_change: ProvidersTab et ses dialogues ne s'ouvrent plus (M4b-3) */}
+        <Show when={!ongletRetire("providers")}>
+          <Tabs.Content value="providers">
+            <h3>{language.t("settings.providers.title")}</h3>
+            <ProvidersTab />
+          </Tabs.Content>
+        </Show>
         <Tabs.Content value="agentBehaviour">
           <h3>{language.t("settings.agentBehaviour.title")}</h3>
           <AgentBehaviourTab
@@ -526,10 +538,13 @@ const Settings: Component<SettingsProps> = (props) => {
           <h3>{language.t("settings.display.title")}</h3>
           <DisplayTab />
         </Tabs.Content>
-        <Tabs.Content value="autocomplete">
-          <h3>{language.t("settings.autocomplete.title")}</h3>
-          <AutocompleteTab onNavigateToModels={() => onTabChange("models")} />
-        </Tabs.Content>
+        {/* kua_change: autocomplétion coupée (src/kua/autocompletion.ts) */}
+        <Show when={!ongletRetire("autocomplete")}>
+          <Tabs.Content value="autocomplete">
+            <h3>{language.t("settings.autocomplete.title")}</h3>
+            <AutocompleteTab onNavigateToModels={() => onTabChange("models")} />
+          </Tabs.Content>
+        </Show>
         <Tabs.Content value="notifications">
           <h3>{language.t("settings.notifications.title")}</h3>
           <NotificationsTab />

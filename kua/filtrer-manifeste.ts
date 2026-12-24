@@ -2,13 +2,15 @@
 // Filtre les noms de Kilo et de VS Code dans les textes que l'éditeur affiche depuis le package.json de
 // l'extension, sans toucher à un identifiant, une commande, une clé, un chemin ni une valeur. Le package.json
 // de Kilo n'est pas modifié dans le dépôt : construire-extension.sh l'appelle puis remet l'original.
-// Les mots-clés qui nomment un autre produit tombent.
+// Les mots-clés qui nomment un autre produit tombent. Tant que l'autocomplétion est coupée (M4b-3,
+// packages/kilo-vscode/src/kua/autocompletion.ts), ses commandes, raccourcis, entrées de menu et réglages tombent aussi.
 //
 // --verifier ne modifie rien : il relit les mêmes champs, plus le nom affiché et le dépôt, avec la règle large de
 // kua/noms-interdits.ts, et échoue en nommant chaque texte fautif. construire-extension.sh l'appelle sur le
-// package.json sorti de la VSIX.
+// package.json sorti de la VSIX ; il échoue aussi s'il y reste une entrée de l'autocomplétion coupée.
 //
 // Usage : bun kua/filtrer-manifeste.ts [--verifier] <package.json>
+import { AUTOCOMPLETION, PREFIXE_AUTOCOMPLETION } from "../packages/kilo-vscode/src/kua/autocompletion"
 import { nomsKua } from "../packages/kilo-vscode/src/kua/marque"
 import { motCleAutreProduit, nommeAutreProduit } from "./noms-interdits"
 
@@ -67,7 +69,25 @@ function filtrer(manifeste: Manifeste): Manifeste {
     if (champ in manifeste) filtre[champ] = parcourir(manifeste[champ], [champ], nomsKua)
   }
   if ("keywords" in manifeste) filtre.keywords = motsCles(manifeste).filter((mot) => !fautif(mot))
+  if (!AUTOCOMPLETION && "contributes" in filtre) filtre.contributes = sansAutocompletion(filtre.contributes)
   return filtre
+}
+
+const deLAutocompletion = (nom: unknown) => typeof nom === "string" && nom.startsWith(PREFIXE_AUTOCOMPLETION)
+
+// Retire les entrées qui lancent une commande de l'autocomplétion (commandes, raccourcis, menus) et ses réglages.
+function sansAutocompletion(noeud: unknown): unknown {
+  if (Array.isArray(noeud)) {
+    return noeud
+      .filter((fils) => !(typeof fils === "object" && fils !== null && "command" in fils && deLAutocompletion(fils.command)))
+      .map(sansAutocompletion)
+  }
+  if (typeof noeud !== "object" || noeud === null) return noeud
+  return Object.fromEntries(
+    Object.entries(noeud)
+      .filter(([cle]) => !deLAutocompletion(cle))
+      .map(([cle, fils]) => [cle, sansAutocompletion(fils)]),
+  )
 }
 
 function fautes(manifeste: Manifeste): string[] {
@@ -79,6 +99,9 @@ function fautes(manifeste: Manifeste): string[] {
   if (typeof manifeste.displayName === "string") noter(manifeste.displayName, ["displayName"])
   for (const champ of ["description", "contributes"]) parcourir(manifeste[champ], [champ], noter)
   for (const mot of motsCles(manifeste)) if (fautif(mot)) trouvees.push(`keywords : ${mot}`)
+  if (!AUTOCOMPLETION && JSON.stringify(manifeste.contributes ?? {}).includes(PREFIXE_AUTOCOMPLETION)) {
+    trouvees.push(`contributes : il reste une entrée ${PREFIXE_AUTOCOMPLETION}* de l'autocomplétion coupée`)
+  }
   // Le dépôt est montré comme un lien : tous ses textes comptent, qu'il soit une adresse ou un objet.
   const { repository } = manifeste
   if (typeof repository === "string") noter(repository, ["repository"])

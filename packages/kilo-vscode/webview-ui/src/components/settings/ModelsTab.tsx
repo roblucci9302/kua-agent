@@ -22,6 +22,7 @@ import {
 import { speechToTextModelOptions } from "../speech-to-text/model-selector"
 import { AUTOCOMPLETE_SELECTOR_MODELS, getAutocompleteSelection } from "./autocomplete-model-selector"
 import { preserveVariant } from "../../context/session-variant-store"
+import { AUTOCOMPLETION } from "../../../../src/kua/autocompletion" // kua_change: autocomplétion coupée (M4b-3)
 
 const ModelsTab: Component = () => {
   const { config, settings, updateConfig, updateSetting, features } = useConfig()
@@ -205,22 +206,25 @@ const ModelsTab: Component = () => {
             description={language.t("settings.context.compactionModel.description")}
           />
         </SettingsRow>
-        <SettingsRow
-          title={language.t("settings.autocomplete.model.title")}
-          description={language.t("settings.autocomplete.model.description")}
-        >
-          <ModelSelectorBase
-            value={getAutocompleteSelection(autocompleteProvider(), autocompleteModel())}
-            onSelect={handleAutocompleteModelSelect}
-            placement="bottom-start"
-            models={AUTOCOMPLETE_SELECTOR_MODELS}
-            favorites={false}
-            allowClear
-            clearLabel={language.t("settings.providers.notSet")}
-            label={language.t("settings.autocomplete.model.title")}
+        {/* kua_change: autocomplétion coupée (src/kua/autocompletion.ts) */}
+        <Show when={AUTOCOMPLETION}>
+          <SettingsRow
+            title={language.t("settings.autocomplete.model.title")}
             description={language.t("settings.autocomplete.model.description")}
-          />
-        </SettingsRow>
+          >
+            <ModelSelectorBase
+              value={getAutocompleteSelection(autocompleteProvider(), autocompleteModel())}
+              onSelect={handleAutocompleteModelSelect}
+              placement="bottom-start"
+              models={AUTOCOMPLETE_SELECTOR_MODELS}
+              favorites={false}
+              allowClear
+              clearLabel={language.t("settings.providers.notSet")}
+              label={language.t("settings.autocomplete.model.title")}
+              description={language.t("settings.autocomplete.model.description")}
+            />
+          </SettingsRow>
+        </Show>
         <SettingsRow
           title={language.t("settings.models.speechToTextBaseUrl.title")}
           description={language.t("settings.models.speechToTextBaseUrl.description")}
