@@ -5,18 +5,23 @@ n'a qu'un jeton de Kua ; la clé de chaque fournisseur reste ici. La passerelle 
 l'eau, compte la dépense et refuse avant d'appeler quand un plafond serait dépassé.
 
 Sans dépendance : TypeScript que Node 22.18 ou plus exécute tel quel. Le cœur (`passerelle.ts`) ne connaît
-que l'API `fetch` standard et l'interface `Magasin` ; il est fait pour tourner aussi chez un hébergeur.
+que les API `fetch` et `crypto` standard et les interfaces `Magasin`, `Comptes` et `ServiceComptes` ; il est fait pour tourner
+aussi chez un hébergeur. `node:` n'est employé que par `serveur.ts` et `lancer.ts`.
 
 | Fichier | Rôle |
 |---|---|
 | `passerelle.ts` | Le chemin d'une demande, du jeton au règlement |
-| `acces.ts` | Jeton et en-têtes |
+| `acces.ts` | Jeton, empreintes, tirage des secrets et en-têtes |
+| `connexion.ts` | Routes `/compte/…` et `/admin/…` |
+| `comptes.ts` | Invitations, tentatives de connexion, jetons et limites d'envoi (en mémoire) |
+| `service.ts`, `faux-service.ts` | Ce qu'on attend d'un service d'e-mails, et un faux qui n'écrit à personne |
+| `admin.ts` | Commande : inviter, couper, prendre le lien d'une invitation d'essai |
 | `fournisseurs.ts` | Chemins permis et tout ce qui est propre à un fournisseur ; ailleurs, un fabricant n'est nommé que dans la liste de `types.ts` |
 | `demande.ts`, `demande/` | Corps reconstruit par liste permise, un fichier par format |
 | `modeles.json` | La seule table des modèles : prix relevés, capacités, limites |
 | `prix.ts` | Lecture de la table, calcul en nanodollars |
 | `liste.ts` | Ce que `GET /v1/modeles` annonce : capacités, contexte, vitesse |
-| `magasin.ts` | Comptes, réservations, dépense (en mémoire) |
+| `magasin.ts` | Jetons fixes, réservations, dépense (en mémoire) |
 | `relais.ts`, `sse.ts`, `usage.ts` | Flux relayé événement par événement, et l'usage lu au passage |
 | `erreurs.ts`, `erreurs-flux.ts` | Refus et erreurs de flux, dans la forme lue par chaque SDK |
 | `config.ts`, `serveur.ts`, `lancer.ts` | Lancement local |
@@ -29,7 +34,10 @@ si une variable est fautive.
 | Variable | Valeur |
 |---|---|
 | `KUA_PASSERELLE_PORT` | Port ; `0` en choisit un libre |
-| `KUA_PASSERELLE_JETONS` | `[{"empreinte": "<SHA-256 du jeton, en hexadécimal>", "compte": "<nom>"}]` |
+| `KUA_PASSERELLE_JETONS` | `[{"empreinte": "<SHA-256 du jeton, en hexadécimal>", "compte": "<nom>"}]` : jetons fixes ; facultatif si les comptes sont réglés |
+| `KUA_ADRESSE_PUBLIQUE` | Adresse de ce serveur, mise dans les liens de connexion : `https`, ou `http` vers cette machine |
+| `KUA_SECRET_ADMIN` | Secret d'administration, de 32 à 512 signes sans espace. Avec la précédente, il règle les comptes ; l'une sans l'autre est refusée |
+| `KUA_SERVICE_COMPTES` | `faux`, obligatoire avec les comptes : aucun e-mail ne part. Lue par `lancer.ts` seulement |
 | `KUA_CLE_<FOURNISSEUR>` | Clé du fournisseur (`ANTHROPIC`, `OPENAI`, `GOOGLE`, `DEEPSEEK`, `QWEN`) ; sans elle, 424, et ses modèles manquent à la liste |
 | `KUA_AMONT_<FOURNISSEUR>` | Autre adresse : `https`, ou `http` vers cette machine |
 | `KUA_PLAFOND_JOUR_DOLLARS`, `KUA_PLAFOND_COMPTE_DOLLARS` | 3,5 et 1 par défaut, par jour UTC |
@@ -42,6 +50,49 @@ Adresse de base à donner au SDK : `http://127.0.0.1:<port>/v1/<fournisseur>`, a
 sortie demandée borne la réflexion facturée. Google l'écrit pour une autre de ses API seulement. Ils répondent 424 et
 manquent à la liste. Aucune variable ne les ouvre : c'est un changement de code relu, après un essai réel.
 Chez un fournisseur ouvert, un modèle n'est servi que si `sortieBornee` dit, dans `modeles.json`, comment on le sait pour lui.
+
+## Les comptes sur invitation
+
+Sans mot de passe : l'invitée reçoit un lien par e-mail. Le jeton n'est rendu que contre deux moitiés, le vérificateur gardé
+par le Kua qui a demandé le lien, et le code remis au navigateur qui l'ouvre. Demander un lien au nom d'une invitée et
+attendre son clic ne donne donc rien. Le lien s'ouvre sur l'ordinateur où Kua attend.
+
+| Route | Corps | Réponse |
+|---|---|---|
+| `POST /compte/lien` | `{adresse, defi}` ; le défi est le SHA-256 du vérificateur, en base64url | Toujours 200 `{tentative, expire}` si la forme est bonne, 400 sinon |
+| `GET /compte/retour?retour=…` | Le lien reçu | 302 vers `kua://kua.agent/kua/connexion?tentative=…&code=…`, ou `?erreur=expire`, avec la tentative si le lien est reconnu |
+| `POST /compte/jeton` | `{tentative, verificateur, code}` | 200 `{jeton, expire}`, une seule fois ; tout échec rend le même 401 `kua_connexion` |
+| `POST /compte/deconnexion` | Jeton en `Authorization: Bearer` | 204 ; 401 `kua_session` si ce n'est pas un jeton de compte ouvert |
+| `POST /admin/inviter` | `{adresse, essai?}` | 200 `{compte, essai}` |
+| `POST /admin/revoquer` | `{adresse}` | 200 `{compte}` ; ferme l'invitation, ses liens en attente et ses jetons |
+| `POST /admin/lien-essai` | `{adresse}` | 200 `{lien}` |
+
+- Vérificateur, tentative et code : 32 octets tirés au hasard, en base64url (43 signes). Jeton : `kua_` et autant. Le magasin
+  ne reçoit que des empreintes, sauf pour la tentative, qui n'ouvre rien seule.
+- Une tentative dure 15 minutes et se ferme au cinquième échec ; un jeton dure 180 jours.
+- `/compte/lien` répond avant de chercher l'adresse : ni la réponse ni sa durée ne disent si elle est invitée. Une limite
+  atteinte ou un envoi raté ne se voient que dans le journal (`action: "envoi"`).
+- Limites, dans `connexion.ts` (`LIMITES`) : 3 liens par quart d'heure et 10 par jour pour une adresse, 100 par jour en tout, 50
+  tentatives ouvertes, et 10 par quart d'heure pour une adresse réseau si l'hébergeur la donne (`source`). Un envoi raté compte ;
+  une adresse non invitée n'use rien.
+- Le compte garde son identifiant après une révocation et une réinvitation : la dépense du jour aussi. L'adresse d'une
+  personne coupée reste donc dans le magasin.
+- Les routes d'administration répondent comme n'importe quel chemin inconnu à qui n'a pas le secret.
+- **Invitation d'essai** (`essai: true`) : aucun e-mail ne part jamais vers elle, et `lien-essai` rend le lien de sa dernière demande.
+  Il est refusé pour une vraie invitée, et la marque ne change jamais : le secret d'administration ne donne pas de lien pour
+  entrer chez quelqu'un.
+
+`node kua/passerelle/admin.ts inviter <adresse> [--essai]`, `revoquer <adresse>` ou `lien-essai <adresse>`, avec
+`KUA_ADRESSE_PUBLIQUE` et `KUA_SECRET_ADMIN`, parle au serveur de cette adresse.
+
+Limites connues :
+
+- aucun vrai service d'e-mails n'est branché, et les comptes en mémoire disparaissent à l'arrêt ;
+- qui connaît l'adresse d'une invitée peut épuiser ses liens du jour, et l'empêcher de se connecter, tant que l'hébergeur ne
+  donne pas l'adresse réseau ;
+- une réponse de modèle déjà en cours au moment de la révocation va à son terme, 30 minutes au plus ;
+- une messagerie qui ouvre les liens avant sa destinataire les consomme ;
+- Kua doit ignorer une tentative qu'il n'a pas ouverte : le serveur ne peut pas le vérifier à sa place.
 
 ## La liste des modèles
 
@@ -75,7 +126,8 @@ L'en-tête `x-kua-erreur` porte le code.
 
 | Statut | Code | Sens |
 |---|---|---|
-| 401 | `kua_session` | Jeton absent, inconnu ou révoqué |
+| 401 | `kua_session` | Jeton absent, inconnu, échu, fermé ou révoqué : le seul code qui déconnecte |
+| 401 | `kua_connexion` | Échange refusé sur `/compte/jeton`, quelle qu'en soit la raison : il faut un autre lien |
 | 400 | `kua_demande`, `kua_route` | Demande, chemin ou modèle non permis |
 | 402 | `kua_plafond` | Plafond du compte ou plafond global atteint |
 | 413 | `kua_contexte` | Demande ou conversation trop longue, pour le modèle ou pour le plafond à elle seule |
