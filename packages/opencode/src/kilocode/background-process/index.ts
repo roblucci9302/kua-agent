@@ -30,6 +30,8 @@ import net from "net"
 import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
+import type { Profile } from "@kilocode/sandbox" // kua_change: M12a
+import { bacDeReprise, confiner } from "@/kua/bac-arriere-plan" // kua_change: M12a
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -170,6 +172,8 @@ export namespace BackgroundProcess {
     saving?: Promise<void>
     forgetting?: Promise<void>
     disposed?: boolean
+    bac?: Profile // kua_change: M12a, the sandbox it runs in
+    dansLeBac?: boolean // kua_change: M12a, known even after a restart of the engine
   }
 
   const Persisted = Schema.Struct({
@@ -177,6 +181,7 @@ export namespace BackgroundProcess {
     token: Schema.String,
     info: Info,
     start: StartInput,
+    bac: Schema.optional(Schema.Boolean), // kua_change: M12a, never restarted outside of the sandbox
   }).pipe(withStatics((s) => ({ zod: zod(s) })))
   type Persisted = Schema.Schema.Type<typeof Persisted>
 
@@ -299,6 +304,7 @@ export namespace BackgroundProcess {
           token,
           info,
           start: active.start,
+          ...(active.dansLeBac ? { bac: true } : {}), // kua_change: M12a
         } satisfies Persisted,
         0o600,
       )
@@ -950,7 +956,8 @@ export namespace BackgroundProcess {
     return false
   }
 
-  async function launch(state: State, input: StartInput, id = ID.ascending()) {
+  // kua_change: M12a, `bac` is the sandbox of the tool that starts the process
+  async function launch(state: State, input: StartInput, id = ID.ascending(), bac?: Profile) {
     const sh = Shell.acceptable()
     const cwd = path.resolve(state.dir, input.cwd ?? state.dir)
     const readyPattern = pattern(input.ready?.pattern)
@@ -963,21 +970,34 @@ export namespace BackgroundProcess {
     const token = lifetime === "persistent" ? randomUUID() : undefined
     const logpath = lifetime === "persistent" ? logfile(state.shared, id) : undefined
     const control = lifetime === "persistent" ? controlfile(state.shared, id) : undefined
+    // kua_change: start - M12a: the runner stays outside, it writes the log; the command it runs is confined
+    const nu = { shell: sh, args, cwd, env: env(id, token) }
+    const lance = bac ? await confiner(bac, nu) : nu
+    // kua_change: end
     if (logpath) {
       await secure(state.shared)
       if (!(await claim(state.shared)))
         throw new Error("Persistent processes for this project are managed by another Kilo process")
       await Filesystem.write(logpath, "", 0o600)
     }
+    // kua_change: start - M12a
     const cmd =
       logpath && token && control
-        ? BackgroundProcessRunner.command({ token, shell: sh, args, cwd, log: logpath, control })
-        : [sh, ...args]
+        ? BackgroundProcessRunner.command({
+            token,
+            shell: lance.shell,
+            args: [...lance.args],
+            cwd,
+            log: logpath,
+            control,
+          })
+        : [lance.shell, ...lance.args]
+    // kua_change: end
     const proc = await Promise.resolve()
       .then(() =>
         spawn(cmd[0], cmd.slice(1), {
           cwd,
-          env: env(id, token),
+          env: lance.env, // kua_change: M12a
           stdio: ["ignore", "pipe", "pipe"],
           detached: lifetime === "persistent" || process.platform !== "win32",
           windowsHide: true,
@@ -1016,6 +1036,8 @@ export namespace BackgroundProcess {
       token,
       shared: lifetime === "persistent" ? state.shared : undefined,
       offset: 0,
+      bac, // kua_change: M12a
+      dansLeBac: bac !== undefined, // kua_change: M12a
     }
     const processes = owner(state, lifetime)
     processes.set(id, active)
@@ -1141,6 +1163,7 @@ export namespace BackgroundProcess {
         shared,
         offset: 0,
         saved: true,
+        dansLeBac: record.bac === true, // kua_change: M12a
       }
       active.info.output = ""
       active.info.ports = []
@@ -1246,9 +1269,11 @@ export namespace BackgroundProcess {
     return runtime.dispose()
   }
 
-  export async function start(input: StartInput) {
-    return launch(await state(), input)
+  // kua_change: start - M12a
+  export async function start(input: StartInput, bac?: Profile) {
+    return launch(await state(), input, undefined, bac)
   }
+  // kua_change: end
 
   export async function list(input?: { sessionID?: SessionID }) {
     const current = await state()
@@ -1283,14 +1308,16 @@ export namespace BackgroundProcess {
     return clone(active.info)
   }
 
-  export async function restart(id: ID) {
+  export async function restart(id: ID, demande?: Profile) {
+    // kua_change: M12a
     const current = await state()
     if (!find(current, id)) await adopt(current)
     const active = find(current, id)
     if (!active) return
     const input = active.start
+    const bac = bacDeReprise(demande, active.bac, active.dansLeBac === true) // kua_change: M12a
     await terminate(current, active, { remove: true })
-    return launch(current, input, id)
+    return launch(current, input, id, bac) // kua_change: M12a
   }
 
   export async function stopSession(sessionID: SessionID) {

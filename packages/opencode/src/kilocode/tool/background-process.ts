@@ -10,6 +10,8 @@ import { Effect, Schema } from "effect"
 import { enabled as sandboxed } from "@kilocode/sandbox"
 import DESCRIPTION from "./background-process.txt"
 import path from "path"
+import { bacDuProcessus } from "@/kua/bac-arriere-plan" // kua_change: M12a
+import { consignesDeLArrierePlan } from "@/kua/bac-consignes" // kua_change: M12a
 
 const Action = Schema.Literals(["start", "monitor", "list", "status", "logs", "stop", "restart"])
 type Action = Schema.Schema.Type<typeof Action>
@@ -224,7 +226,7 @@ function monitor(params: Params, ctx: Tool.Context<Meta>, info: BackgroundProces
 export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "background_process">(
   "background_process",
   Effect.succeed({
-    description: DESCRIPTION,
+    description: consignesDeLArrierePlan(DESCRIPTION), // kua_change: M12a
     parameters: Params,
     execute: (params, ctx) =>
       Effect.gen(function* () {
@@ -239,9 +241,11 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
           }
         }
 
+        const bac = yield* bacDuProcessus // kua_change: M12a
         if (
           (params.action === "start" || params.action === "monitor" || params.action === "restart") &&
-          (yield* sandboxed)
+          (yield* sandboxed) &&
+          !bac // kua_change: M12a, a Kua sandbox also holds the background processes
         ) {
           return invalid(params.action, "Background processes are unavailable while the sandbox is enabled")
         }
@@ -264,7 +268,7 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
             params.action === "stop"
               ? yield* Effect.promise(() => BackgroundProcess.stop(id))
               : params.action === "restart"
-                ? yield* Effect.promise(() => BackgroundProcess.restart(id))
+                ? yield* Effect.promise(() => BackgroundProcess.restart(id, bac)) // kua_change: M12a
                 : found
           if (!info) return missing(id)
           return {
@@ -301,7 +305,9 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
         })
 
         const info = yield* Effect.promise(() =>
-          BackgroundProcess.start({
+          // kua_change: M12a, started in the sandbox of this session
+          BackgroundProcess.start(
+            {
             sessionID: ctx.sessionID,
             command,
             cwd,
@@ -309,7 +315,9 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
             ready: params.ready,
             lifetime: params.persistent ? "persistent" : params.inherit ? "parent" : "session",
             parentID,
-          }),
+            },
+            bac, // kua_change: M12a
+          ),
         )
         if (params.action === "monitor") return yield* monitor(params, ctx, info)
         return {

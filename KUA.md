@@ -751,6 +751,8 @@ Marqués `kua_change` :
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord, la commande tourne dans un bac élargi, jamais dehors.
   `.git` s'écrit sauf ses réglages, ses crochets et ses sous-modules ; les clés de `git` et de `gh` ne s'ouvrent que pour
   une ligne qui joint un serveur, sans autre programme, dans un dépôt sans crochet ni filtre.
+  Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
+  `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

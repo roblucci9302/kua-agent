@@ -1,10 +1,12 @@
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { assertNetwork, assertSandbox, networkHttpLayer, unrestricted } from "@kilocode/sandbox"
+import { current } from "@kilocode/sandbox" // kua_change: M12a
 import { host, opaque } from "./network-tools"
 
 const Builtin = Symbol("kilo.sandbox.builtinTool")
 const Remote = Symbol("kilo.sandbox.remoteMcp")
+const ARRIERE_PLAN = "background_process" // kua_change: M12a
 const indirect = new Set<string>(opaque.map((item) => item.id))
 const external = new Set<string>(host.map((item) => item.id))
 
@@ -93,6 +95,14 @@ export function tool<A, E, R>(value: { id: string }, effect: Effect.Effect<A, E,
   if (!(Builtin in value)) {
     return assertNetwork(`custom tool:${value.id}`, "executeTool").pipe(Effect.andThen(effect))
   }
+  // kua_change: start - M12a: Kua starts background processes inside the sandbox (the tool refuses what it cannot hold)
+  if (value.id === ARRIERE_PLAN)
+    return Effect.flatMap(current, (profile) =>
+      profile?.filesystem.kua
+        ? effect
+        : assertSandbox(`tool:${value.id}`, "executeTool").pipe(Effect.andThen(effect)),
+    )
+  // kua_change: end
   if (external.has(value.id)) return assertSandbox(`tool:${value.id}`, "executeTool").pipe(Effect.andThen(effect))
   if (!indirect.has(value.id)) return effect
   return assertNetwork(`tool:${value.id}`, "executeTool").pipe(Effect.andThen(effect))
