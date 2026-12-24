@@ -167,14 +167,14 @@ export type Scene = {
   detour?: string
   /** Une demande dont le corps contient ce texte reçoit une réponse sans fin. */
   retenir?: string
-  /** Demandes retenues que le moteur a abandonnées. */
-  abandons: number
+  /** Demandes retenues, et que le moteur n'a pas encore coupées. */
+  enRoute: number
 }
 export type Recue = { chemin: string; entetes: Headers }
 
 /** La vraie passerelle, servie sur un port de cette machine. */
 export async function servirPasserelle(options: OptionsBanc = {}) {
-  const scene: Scene = { usages: [], plafondAtteint: false, abandons: 0 }
+  const scene: Scene = { usages: [], plafondAtteint: false, enRoute: 0 }
   const amont: Amont = ({ adresse, brut }) => {
     const nom = INVENTES.find((invente) => adresse.includes(`amont-${invente}.`)) ?? "qwen"
     const outil = brut.includes(APPEL) ? undefined : scene.outil
@@ -199,8 +199,10 @@ export async function servirPasserelle(options: OptionsBanc = {}) {
       const { pathname, search } = new URL(requete.url)
       recues.push({ chemin: pathname, entetes: new Headers(requete.headers) })
       if (scene.detour) return Response.redirect(`${scene.detour}${pathname}${search}`, 307)
-      if (scene.retenir && (await requete.clone().text()).includes(scene.retenir))
-        return reponseSansFin(() => void scene.abandons++)
+      if (scene.retenir && (await requete.clone().text()).includes(scene.retenir)) {
+        scene.enRoute++
+        return reponseSansFin(() => void scene.enRoute--)
+      }
       return banc.passerelle(requete)
     },
   })
