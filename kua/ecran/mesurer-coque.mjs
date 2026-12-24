@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -37,15 +37,19 @@
 // modèle à sa 500) : « Nouvelle tentative… » vu dans la ligne d'activité pendant l'attente du moteur (≈ 2 s), sans
 // texte brut, compte à rebours ni bouton rouge, puis la réponse dans le fil, aucune carte d'erreur, et au journal
 // une requête à outils en 500 puis une en 200.
-// La passerelle écoute sur un port fixe, choisi au départ : l'outil sait l'arrêter et la relancer sur la même adresse.
-// agent-connexion (N6) : passerelle arrêtée AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
+// Kua joint la passerelle par un relais de l'outil : « coupée » veut dire relais fermé (port fermé, connexions rompues), et
+// « revenue », relais rouvert au même port. La passerelle elle-même garde ses comptes en mémoire.
+// Écran de connexion (M6a) : si la vue de l'agent le montre, tout mode qui a besoin du chat se connecte d'abord comme une
+// personne invitée (invitation d'essai, saisie, lien, adresse kua://) ; sinon l'agent est celui d'avant M6a, qui lit le
+// fichier du jeton, et rien ne change. Repères de l'écran : « CONTRAT DE L'ÉCRAN DE CONNEXION », plus bas.
+// agent-connexion (N6) : passerelle coupée AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
 // panne A dans le fil (forme et textes de la maquette selon le thème et la langue), aucun texte brut dans le panneau
 // ni la ligne d'activité ; pendant COUPURE_MS, les attentes réseau du moteur comptées dans son journal (séance
 // jetable, XDG_DATA_HOME/kua/log : un requestID neuf par « waiting for network », un par tentative) : au plus
-// MAX_ATTENTES_COUPURE ; passerelle relancée : la réponse paraît sans clic, la carte part, et le journal du moteur
+// MAX_ATTENTES_COUPURE ; passerelle revenue : la réponse paraît sans clic, la carte part, et le journal du moteur
 // porte la restauration par la sonde (« network restored ») de la dernière attente.
 // agent-connexion-reessayer (N6) : même coupure ; clic sur Réessayer encore coupée : la carte reste et une
-// nouvelle attente s'ouvre ; passerelle relancée puis clic aussitôt : la réponse paraît, et la dernière attente n'a
+// nouvelle attente s'ouvre ; passerelle revenue puis clic aussitôt : la réponse paraît, et la dernière attente n'a
 // aucune restauration par la sonde au journal (la réponse vient du clic : une attente répondue quitte la liste du
 // moteur, sa sonde s'arrête). Si la sonde l'a restaurée avant le clic (fenêtre de moins d'une période de 3 s), la
 // ligne le dit en ÉCART : rejouer.
@@ -69,12 +73,18 @@
 // l'agent lit son environnement et celui du moteur (scénario « printenv »), puis l'outil lit celui du moteur par
 // `ps eww` : pas de jeton ; le menu des modèles ne montre que ceux que la passerelle annonce, chacun avec sa vitesse
 // (M4b-2), lue dans la réponse de la passerelle ; le fichier du jeton est effacé, et aucun fichier du dossier jetable
-// (profil, journaux, base, dossiers XDG) ne contient le jeton.
-// agent-sans-serveur (M4b-2) : passerelle arrêtée AVANT le lancement de Kua. Deux passages, chacun sur une application et
+// (profil, journaux, base, dossiers XDG) ne contient le jeton. Connecté par l'écran, le jeton est inconnu de l'outil : c'est
+// sa forme qui est cherchée (« kua_ » et 43 signes), avec les codes des liens.
+// agent-compte (M6a) : écran de connexion présent, chat dessous hors d'atteinte ; adresse non invitée, même écran et aucun
+// lien possible ; adresse invitée, lien, chat ; une réponse au nom du compte invité ; hôte d'extensions redémarré, toujours
+// connecté, une seconde réponse ; ni jeton ni code dans le profil, les journaux, l'environnement d'une commande ou du moteur.
+// agent-compte-refus (M6a) : tentative inconnue ignorée, code faux refusé, lien déjà servi refusé ; jamais connecté, et
+// l'image finale montre « Ce lien a expiré ». Devant un agent sans écran de connexion, ces deux modes sont en ÉCART.
+// agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
 // au modèle par défaut. « seule » : aucun geste après l'envoi, coupure tenue au-delà d'une redemande de la carte.
-// « reessayer » : un clic encore coupé (la carte reste), puis passerelle relancée juste après une redemande de la carte et
+// « reessayer » : un clic encore coupé (la carte reste), puis passerelle revenue juste après une redemande de la carte et
 // clic aussitôt. La réparation n'est comptée au clic que si la liste a été relue avant la redemande suivante ; sinon la
 // ligne le dit en ÉCART. Si le premier passage a un écart, le second n'est pas joué. --capture f.png écrit aussi
 // f-carte.png : la carte et la demande gardée, pendant la coupure du premier passage.
@@ -84,7 +94,7 @@
 // de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
 // Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
@@ -131,6 +141,8 @@ const FAUX_MODELE_VOISIN = resolve(ICI, "..", "observer", "faux_modele.py");
 const FAUX_MODELE = existsSync(FAUX_MODELE_VOISIN) ? FAUX_MODELE_VOISIN : resolve(ICI, "..", "code", "kua-agent", "kua", "observer", "faux_modele.py");
 const PASSERELLE_VOISINE = resolve(ICI, "..", "passerelle", "lancer.ts");
 const PASSERELLE = existsSync(PASSERELLE_VOISINE) ? PASSERELLE_VOISINE : resolve(ICI, "..", "code", "kua-agent", "kua", "passerelle", "lancer.ts");
+// L'administration des invitations, à côté du lanceur de la passerelle.
+const ADMIN = join(dirname(PASSERELLE), "admin.ts");
 // La clé que la passerelle présente au faux modèle ; aucune vraie clé ne passe par le banc.
 export const CLE_SERVEUR = "cle-factice-du-serveur";
 // Les modèles de kua/passerelle/modeles.json chez Qwen, seul fournisseur qui a une clé ici ; le premier est le défaut.
@@ -167,6 +179,8 @@ const DELAI_GLOBAL_CONNEXION_MS = 240_000;
 const DELAI_GLOBAL_TEXTES_MS = 240_000;
 // agent-sans-serveur : Kua est lancé deux fois.
 const DELAI_GLOBAL_DEUX_LANCEMENTS_MS = 300_000;
+// agent-compte : deux connexions demandées, et la vue de l'agent ouverte deux fois.
+const DELAI_GLOBAL_COMPTE_MS = 300_000;
 const DELAI_FAUX_MODELE_MS = 10_000;
 const DELAI_PASSERELLE_MS = 10_000;
 // Court : agent-connexion-reessayer doit cliquer avant que la sonde du moteur voie la passerelle revenue.
@@ -244,7 +258,7 @@ export const MODES_AGENT = {
     scenario: { question: "kua-scenario:une-panne Explique ce code.", reponse: "Réponse du faux modèle après une seule panne." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
-  // Connexion perdue (N6) : passerelle arrêtée avant l'envoi, relancée sur le même port ; scénario « texte seul ».
+  // Connexion perdue (N6) : passerelle coupée avant l'envoi, puis revenue au même port ; scénario « texte seul ».
   "agent-connexion": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -280,12 +294,26 @@ export const MODES_AGENT = {
     },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
-  // Serveur absent à l'ouverture (M4b-2) : la passerelle est arrêtée avant chaque lancement ; un lancement par passage.
+  // Serveur absent à l'ouverture (M4b-2) : la passerelle est coupée avant chaque lancement ; un lancement par passage.
   "agent-sans-serveur": {
     delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS,
     passages: ["seule", "reessayer"],
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" }, sansServeur: true },
+  },
+  // Se connecter (M6a) : une adresse non invitée, puis invitée, une demande, l'hôte d'extensions redémarré, une commande.
+  "agent-compte": {
+    delaiMs: DELAI_GLOBAL_COMPTE_MS,
+    scenario: {
+      question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua.",
+      questionCommande: "kua-scenario:printenv Lis ton environnement.", reponseCommande: "Réponse du faux modèle après la commande.",
+    },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Liens refusés (M6a) : personne n'est connecté, aucune demande n'est envoyée.
+  "agent-compte-refus": {
+    delaiMs: DELAI_GLOBAL_CONNEXION_MS,
+    moteur: { permission: { edit: "allow", bash: "allow" } },
   },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
@@ -329,7 +357,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -431,8 +459,8 @@ export async function preparerMoteur(espace, etat, profil) {
   await lancerFaux(espace, etat);
   await preparerPasserelle(espace, etat);
   if (profil.sansServeur) {
-    await etat.arreterPasserelle();
-    if (await portOuvert(espace.portPasserelle)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
+    await etat.relais.fermer();
+    if (await portOuvert(espace.portRelais)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
   }
   writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
@@ -440,7 +468,7 @@ export async function preparerMoteur(espace, etat, profil) {
     ...env,
     KILO_TEST_HOME: home,
     XDG_CONFIG_HOME: xdg.config, XDG_DATA_HOME: xdg.data, XDG_CACHE_HOME: xdg.cache, XDG_STATE_HOME: xdg.state,
-    KUA_PASSERELLE_URL: `http://127.0.0.1:${espace.portPasserelle}`, KUA_JETON_FICHIER: espace.fichierJeton,
+    KUA_PASSERELLE_URL: espace.adressePublique, KUA_JETON_FICHIER: espace.fichierJeton,
     // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
     VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
   };
@@ -463,38 +491,73 @@ async function lancerFaux(espace, etat) {
   if (!espace.portFaux) throw new EchecDemarrage("le faux modèle n'a pas donné son port");
 }
 
-// La passerelle, avec un jeton neuf. Port fixe, choisi une fois : relancée (agent-connexion), elle garde l'adresse donnée
-// à Kua. Elle n'a que l'empreinte du jeton, et n'hérite de rien d'autre que PATH.
+// La passerelle, avec un jeton neuf et les comptes sur invitation, en mémoire. Kua ne connaît que l'adresse du relais, qui
+// est aussi celle des liens. Elle n'a que l'empreinte du jeton, et n'hérite de rien d'autre que PATH.
 async function preparerPasserelle(espace, etat) {
   espace.jeton = randomBytes(32).toString("base64url");
   espace.fichierJeton = join(espace.racine, "jeton");
   writeFileSync(espace.fichierJeton, espace.jeton, { mode: 0o600 });
   espace.journalPasserelle = join(espace.racine, "passerelle.jsonl");
   espace.portPasserelle = await portLibre();
+  etat.relais = creerRelais(espace.portPasserelle);
+  espace.portRelais = await etat.relais.ouvrir();
+  espace.adressePublique = `http://127.0.0.1:${espace.portRelais}`;
+  espace.secretAdmin = randomBytes(32).toString("base64url");
+  // Les codes des liens ouverts par le banc : cherchés parmi les fuites, jamais écrits.
+  espace.codes = [];
   const env = {
     PATH: process.env.PATH ?? "",
     KUA_PASSERELLE_PORT: String(espace.portPasserelle),
     KUA_PASSERELLE_JETONS: JSON.stringify([{ empreinte: empreinte(espace.jeton), compte: "banc" }]),
+    KUA_ADRESSE_PUBLIQUE: espace.adressePublique, KUA_SECRET_ADMIN: espace.secretAdmin, KUA_SERVICE_COMPTES: "faux",
     KUA_CLE_QWEN: CLE_SERVEUR,
     KUA_AMONT_QWEN: `http://127.0.0.1:${espace.portFaux}/v1`,
   };
-  etat.lancerPasserelle = async () => {
-    const sortie = openSync(espace.journalPasserelle, "a");
-    etat.passerelle = spawn(process.execPath, [PASSERELLE], { stdio: ["ignore", sortie, sortie], env });
-    closeSync(sortie);
-    etat.passerelle.on("error", () => {});
-    const fin = Date.now() + DELAI_PASSERELLE_MS;
-    while (Date.now() < fin && etat.passerelle.exitCode === null) {
-      if (await portOuvert(espace.portPasserelle)) return true;
-      await attendre(PAS_PASSERELLE_MS);
+  const sortie = openSync(espace.journalPasserelle, "a");
+  etat.passerelle = spawn(process.execPath, [PASSERELLE], { stdio: ["ignore", sortie, sortie], env });
+  closeSync(sortie);
+  etat.passerelle.on("error", () => {});
+  const fin = Date.now() + DELAI_PASSERELLE_MS;
+  while (Date.now() < fin && etat.passerelle.exitCode === null) {
+    if (await portOuvert(espace.portPasserelle)) return;
+    await attendre(PAS_PASSERELLE_MS);
+  }
+  throw new EchecDemarrage(`la passerelle ne répond pas sur le port ${espace.portPasserelle}`);
+}
+
+// Relais TCP devant la passerelle. Le fermer coupe les connexions en cours et rend le port muet, comme un serveur arrêté ;
+// la passerelle, elle, garde ses comptes en mémoire. Rouvert, il écoute au même port.
+export function creerRelais(portCible) {
+  const prises = new Set();
+  let port = 0;
+  const serveur = createServer({ allowHalfOpen: true }, (client) => {
+    const amont = connect({ host: "127.0.0.1", port: portCible, allowHalfOpen: true });
+    for (const [prise, autre] of [[client, amont], [amont, client]]) {
+      prises.add(prise);
+      prise.setNoDelay(true);
+      prise.on("error", () => autre.destroy());
+      prise.on("close", () => { prises.delete(prise); autre.end(); });
+      prise.pipe(autre);
     }
-    return false;
+  });
+  return {
+    ouvrir: async () => {
+      if (serveur.listening) return port;
+      await new Promise((fin, echec) => { serveur.once("error", echec); serveur.listen(port, "127.0.0.1", () => { serveur.off("error", echec); fin(); }); });
+      port = serveur.address().port;
+      return port;
+    },
+    fermer: async () => {
+      if (!serveur.listening) return;
+      const ferme = new Promise((fin) => serveur.close(fin));
+      for (const prise of prises) prise.destroy();
+      await ferme;
+    },
   };
-  etat.arreterPasserelle = () => arreterProcessus(etat.passerelle);
-  if (!(await etat.lancerPasserelle())) throw new EchecDemarrage(`la passerelle ne répond pas sur le port ${espace.portPasserelle}`);
 }
 
 export async function arreterServeurs(etat) {
+  await etat.relais?.fermer();
   await arreterProcessus(etat.passerelle);
   await arreterProcessus(etat.faux);
 }
@@ -834,22 +897,25 @@ async function decrireVueAbsente(port, espace) {
   }
 }
 
-async function trouverCibleAgent(port, delaiMs) {
+// `urlPerdue` : la vue d'avant un redémarrage de l'hôte d'extensions, qui peut rester annoncée un instant.
+async function trouverCibleAgent(port, delaiMs, urlPerdue = null) {
   const fin = Date.now() + delaiMs;
   while (Date.now() < fin) {
     const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
-    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView"));
+    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView")
+      && c.webSocketDebuggerUrl !== urlPerdue);
     if (vue) return vue.webSocketDebuggerUrl;
     await attendre(PAS_SONDAGE_MS);
   }
   return null;
 }
 
+const VUE_INTROUVABLE = "vue de l'agent introuvable";
 async function mesurerPoliceAgent(_client, { port, etat }) {
   const debut = Date.now();
   const nom = "police du panneau de l'agent";
   const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS);
-  if (!urlVue) return [ligne(nom, `${POLICE_INTERFACE}, chargée par @font-face`, "vue de l'agent introuvable", false)];
+  if (!urlVue) return [ligne(nom, `${POLICE_INTERFACE}, chargée par @font-face`, VUE_INTROUVABLE, false)];
   etat.clientAgent = await connecter(urlVue);
   const marquage = `(async () => { ${OUTILS_PAGE} ${OUTILS_TEXTE}
     return marquer(document.getElementById('${ID_CADRE_AGENT}')?.contentDocument?.body); })()`;
@@ -913,20 +979,37 @@ function verifierIsolement(espace, temoins) {
   return ligne(nom, "aucun témoin dans les requêtes", `${temoins.length} témoin(s) trouvé(s), ${fuites} présent(s) dans ${corps.length} requête(s)`, fuites === 0);
 }
 
-// Se connecte à la vue de l'agent et attend que le composeur soit actif. Rend la ligne de résultat et l'état.
-async function ouvrirVueAgent({ port, etat, espace }) {
-  const debut = Date.now();
-  const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS);
+// Ouvre la vue de l'agent et attend qu'elle montre l'écran de connexion ou un chat utilisable (choisirVersion).
+async function ouvrirVue({ port, etat, espace }, urlPerdue) {
+  const fin = Date.now() + DELAI_CONTENU_AGENT_MS;
+  const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS, urlPerdue);
   if (!urlVue) {
     await decrireVueAbsente(port, espace);
-    return { pret: false, resultat: ligne("panneau de l'agent", "composeur activé", "vue de l'agent introuvable", false) };
+    return { version: null, introuvable: true };
   }
+  etat.urlVue = urlVue;
   etat.clientAgent = await connecter(urlVue, journalConsole());
   if (process.env.KUA_MESURE_CONSOLE) await Promise.all([etat.clientAgent.envoyer("Runtime.enable"), etat.clientAgent.envoyer("Log.enable")]);
-  const pret = `(() => { const t = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)});
-    return !!t && !t.disabled && !t.classList.contains('prompt-input--disabled'); })()`;
-  const estPret = await attendreCondition(etat.clientAgent, pret, DELAI_CONTENU_AGENT_MS - (Date.now() - debut));
-  return { pret: estPret, resultat: ligne("panneau de l'agent", "composeur activé", estPret ? "activé" : "absent ou désactivé", estPret) };
+  let version = null;
+  while (version === null && Date.now() < fin) {
+    version = choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null));
+    if (version === null) await attendre(PAS_SONDAGE_MS);
+  }
+  return { version, introuvable: false };
+}
+function jugerPanneau({ version, introuvable }, nom = "panneau de l'agent") {
+  const pret = version === "pret";
+  const obtenu = introuvable ? VUE_INTROUVABLE : pret ? "activé" : version === "connexion" ? "écran de connexion" : "absent ou désactivé";
+  return { pret, resultat: ligne(nom, "composeur activé", obtenu, pret) };
+}
+
+// Le chat prêt à servir, quelle que soit la version de l'agent : devant l'écran de connexion, le banc se connecte comme une
+// personne invitée. Rend la ligne de résultat et l'état.
+async function ouvrirVueAgent(contexte) {
+  const vue = await ouvrirVue(contexte);
+  if (vue.version !== "connexion") return jugerPanneau(vue);
+  if (!(await tenter(() => connecterEtCharger(contexte)))) return { pret: false, resultat: false };
+  return jugerPanneau({ version: "pret" });
 }
 
 async function mesurerAgentFil(_client, { port, etat, espace, modeAgent }) {
@@ -1579,10 +1662,11 @@ export function lireJournalFaux(espace) {
     return readFileSync(espace.journalFaux, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   } catch { return []; }
 }
-// Une ligne JSON par demande ; les autres lignes (port annoncé, avis de Node) ne comptent pas.
+// Une ligne JSON par demande ; les autres lignes (port annoncé, avis de Node) ne comptent pas, ni celles d'une étape finie
+// (espace.demandesPassees, ouvrirSansServeur).
 export function lireJournalPasserelle(espace) {
   try {
-    return readFileSync(espace.journalPasserelle, "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+    return readFileSync(espace.journalPasserelle, "utf8").split("\n").filter((l) => l.startsWith("{")).slice(espace.demandesPassees ?? 0).map((l) => JSON.parse(l));
   } catch { return []; }
 }
 // Requêtes qui proposent des outils (les requêtes de titre, sans outils, sont exclues).
@@ -1868,19 +1952,20 @@ const EXPR_CARTE_ERREUR = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.que
 const EXPR_REESSAYER = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
   const b = fil ? [...fil.querySelectorAll('[role="alert"] ${SELECTEUR_REESSAYER}')].find(visible) : null; return b ? b.textContent.trim() : null; })()`;
 
-// Clic à la souris au centre du bouton Réessayer de la carte d'erreur, par le débogueur.
-async function cliquerReessayer(client) {
+// Clic à la souris au centre du premier élément visible de ce sélecteur, par le débogueur. Rend son texte et s'il est bloqué.
+async function cliquerVisible(client, selecteur) {
   const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
-    const b = [...(d?.querySelectorAll('[role="alert"] ${SELECTEUR_REESSAYER}') ?? [])].find(visible);
+    const b = [...(d?.querySelectorAll(${JSON.stringify(selecteur)}) ?? [])].find(visible);
     if (!b) return null; b.scrollIntoView({ block: 'center' }); const rc = cadre.getBoundingClientRect(); const rb = b.getBoundingClientRect();
-    return { x: rc.left + rb.left + rb.width / 2, y: rc.top + rb.top + rb.height / 2, texte: b.textContent.trim() }; })()`);
+    return { x: rc.left + rb.left + rb.width / 2, y: rc.top + rb.top + rb.height / 2, texte: b.textContent.trim(), bloque: !!b.disabled }; })()`);
   if (!centre) return null;
   const souris = { x: centre.x, y: centre.y, button: "left", clickCount: 1 };
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
-  return centre.texte;
+  return { texte: centre.texte, bloque: centre.bloque };
 }
+const cliquerReessayer = async (client) => (await cliquerVisible(client, `[role="alert"] ${SELECTEUR_REESSAYER}`))?.texte ?? null;
 
 // Le fil après la reprise : bulles de l'utilisateur, et si la réponse attendue suit la dernière bulle.
 const exprFilApresReprise = (reponse) => `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
@@ -2194,15 +2279,15 @@ function journalMoteur(espace) {
   return { lu: texte.length > 0, dossier, attentes: ids("waiting for network"), restaurees: ids("network restored") };
 }
 
-// Passerelle arrêtée, question envoyée, carte de la panne A attendue dans le fil. Rend les lignes et le client.
+// Passerelle coupée, question envoyée, carte de la panne A attendue dans le fil. Rend les lignes et le client.
 async function coupureAvantEnvoi({ port, etat, espace, modeAgent }) {
   const vue = await ouvrirVueAgent({ port, etat, espace });
   const resultats = [vue.resultat];
   if (!vue.pret) return { resultats };
   const client = etat.clientAgent;
-  await etat.arreterPasserelle();
-  const ferme = !(await portOuvert(espace.portPasserelle));
-  resultats.push(ligne("passerelle arrêtée avant l'envoi", `port ${espace.portPasserelle} fermé`, ferme ? "fermé" : "encore ouvert", ferme));
+  await etat.relais.fermer();
+  const ferme = !(await portOuvert(espace.portRelais));
+  resultats.push(ligne("passerelle coupée avant l'envoi", `port ${espace.portRelais} fermé`, ferme ? "fermé" : "encore ouvert", ferme));
   if (!ferme) return { resultats };
   const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
   resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
@@ -2228,10 +2313,11 @@ function lignesTextesBruts(lu, etape) {
   return resultats;
 }
 
-// Relance de la passerelle sur le même port.
-async function relancerPasserelle(etat, espace) {
-  const revenue = await etat.lancerPasserelle();
-  return ligne("passerelle relancée", `port ${espace.portPasserelle} ouvert`, revenue ? "ouvert" : "fermé", revenue);
+// La passerelle répond de nouveau, à la même adresse.
+async function retablirPasserelle(etat, espace) {
+  await etat.relais.ouvrir();
+  const revenue = await portOuvert(espace.portRelais);
+  return ligne("passerelle revenue", `port ${espace.portRelais} ouvert`, revenue ? "ouvert" : "fermé", revenue);
 }
 
 async function reponseDansLeFil(client, attendue, delaiMs, etape) {
@@ -2271,7 +2357,7 @@ async function mesurerAgentConnexion(_workbench, contexte) {
   resultats.push(ligne("coupure : journal du faux modèle", "aucune requête reçue", `${requetesCoupure} requête(s)`, requetesCoupure === 0));
 
   // Relance : la reprise seule, sans clic.
-  resultats.push(await relancerPasserelle(etat, espace));
+  resultats.push(await retablirPasserelle(etat, espace));
   const derniere = journalMoteur(espace).attentes.at(-1);
   const reprise = await reponseDansLeFil(client, modeAgent.scenario.reponse, DELAI_REPRISE_SEULE_MS, "reprise seule (aucun clic)");
   resultats.push(...reprise.resultats);
@@ -2317,8 +2403,8 @@ async function mesurerAgentConnexionReessayer(_workbench, contexte) {
     `${neuves.length} nouvelle(s) ; ${repondue ?? "aucune"} ${repondue && apresClic.restaurees.includes(repondue) ? "restaurée par la sonde" : "sans restauration par la sonde"}`,
     apresClic.lu && neuves.length >= 1 && neuves.length <= MAX_ATTENTES_COUPURE && !!repondue && !apresClic.restaurees.includes(repondue)));
 
-  // Relance de la passerelle puis clic aussitôt : la réponse arrive par le clic, avant la sonde.
-  resultats.push(await relancerPasserelle(etat, espace));
+  // Passerelle revenue puis clic aussitôt : la réponse arrive par le clic, avant la sonde.
+  resultats.push(await retablirPasserelle(etat, espace));
   const enAttente = journalMoteur(espace).attentes.at(-1);
   const clic2 = await cliquerReessayer(client);
   resultats.push(ligne("modèle revenu : clic sur Réessayer aussitôt", LIBELLES_REESSAYER[langue], clic2 ?? "bouton introuvable", clic2 === LIBELLES_REESSAYER[langue]));
@@ -2597,16 +2683,23 @@ const DELAI_JOURNAUX_MS = 10_000;
 const SELECTEUR_NOMS_MENU = '.model-selector-item[aria-level="2"] .model-selector-item-name';
 const SELECTEUR_VITESSE = '[data-kua="vitesse"]';
 
-// Demandes à un modèle arrivées à leur fin ; la lecture de la liste n'a pas de modèle.
+// Demandes à un modèle arrivées à leur fin ; la lecture de la liste n'a ni modèle, ni geste de compte (`action`).
 export const demandesRelayees = (journal) => journal.filter((e) => e.evenement === "fin" && e.modele);
+const listesRendues = (journal) => journal.filter((e) => e.evenement === "fin" && !e.modele && !e.action && e.statut === 200);
+
+// Un jeton délivré par la connexion se reconnaît à sa forme (kua/passerelle/connexion.ts) : le banc ne le connaît pas. Les
+// autres secrets, il les connaît : le jeton du fichier (agent d'avant M6a), sinon les codes des liens et le secret d'administration.
+export const MOTIF_JETON = /kua_[\w-]{43}/;
+export const secretsConnus = (espace) => (espace.connecte ? [espace.secretAdmin, ...espace.codes] : [espace.jeton]);
+const porteSecret = (texte, connus) => MOTIF_JETON.test(texte) || connus.some((secret) => texte.includes(secret));
 
 // Jugement des deux journaux après UNE question : elle est passée par la passerelle, et rien n'est passé à côté.
-export function lignesDemandes(passerelle, faux, jeton, liste = "lue au démarrage") {
+export function lignesDemandes(passerelle, faux, connus, liste = "lue au démarrage") {
   const relayees = demandesRelayees(passerelle);
   const principales = relayees.filter((e) => e.modele === MODELE_PAR_DEFAUT && e.statut === 200);
-  const listes = passerelle.filter((e) => e.evenement === "fin" && !e.modele && e.statut === 200);
+  const listes = listesRendues(passerelle);
   const duServeur = faux.filter((r) => r.autorisation === empreinte(`Bearer ${CLE_SERVEUR}`)).length;
-  const avecJeton = faux.filter((r) => r.autorisation === empreinte(`Bearer ${jeton}`) || JSON.stringify(r).includes(jeton)).length;
+  const avecJeton = faux.filter((r) => connus.some((secret) => r.autorisation === empreinte(`Bearer ${secret}`)) || porteSecret(JSON.stringify(r), connus)).length;
   return [
     ligne("passerelle : liste des modèles", liste, `${listes.length} lecture(s)`, listes.length > 0),
     ligne("passerelle : demandes au modèle par défaut", `une, réussie (${MODELE_PAR_DEFAUT})`, `${principales.length}`, principales.length === 1),
@@ -2617,18 +2710,18 @@ export function lignesDemandes(passerelle, faux, jeton, liste = "lue au démarra
 }
 
 // Ce que la commande de l'agent a lu, tel que le modèle l'a reçu.
-export function lignesCommande(faux, jeton) {
+export function lignesCommande(faux, connus) {
   const suite = faux.find((r) => r.resultats_outils > 0);
   const lu = suite ? textesDe(suite.corps.messages.filter((m) => m.role === "tool")).join("\n") : "";
   const environnement = /^PATH=/m.test(lu);
   return [
     ligne("commande de l'agent : environnement", "lu", !suite ? "aucun résultat de commande" : environnement ? "lu" : "non lu", environnement),
-    ligne("commande de l'agent : jeton", "absent du résultat", lu.includes(jeton) ? "présent" : "absent", environnement && !lu.includes(jeton)),
+    ligne("commande de l'agent : jeton", "absent du résultat", porteSecret(lu, connus) ? "présent" : "absent", environnement && !porteSecret(lu, connus)),
   ];
 }
 
-// Cherche un texte dans tous les fichiers d'un dossier, binaires compris ; liens non suivis.
-export function chercherTexte(racine, texte) {
+// Cherche un secret dans tous les fichiers d'un dossier, binaires compris ; liens non suivis.
+export function chercherSecrets(racine, connus) {
   const bilan = { lus: 0, illisibles: [], trouves: [] };
   const parcourir = (dossier) => {
     for (const entree of readdirSync(dossier, { withFileTypes: true })) {
@@ -2637,7 +2730,7 @@ export function chercherTexte(racine, texte) {
       try {
         if (entree.isDirectory()) parcourir(chemin);
         else if (entree.isFile()) {
-          if (readFileSync(chemin).includes(texte)) bilan.trouves.push(nom);
+          if (porteSecret(readFileSync(chemin, "latin1"), connus)) bilan.trouves.push(nom);
           bilan.lus += 1;
         }
       } catch (erreur) {
@@ -2649,6 +2742,12 @@ export function chercherTexte(racine, texte) {
   parcourir(racine);
   return bilan;
 }
+export function lignesDisque(racine, connus) {
+  const { lus, illisibles, trouves } = chercherSecrets(racine, connus);
+  return [ligne("jeton sur le disque (profil, journaux, base)", "dans aucun fichier",
+    `${trouves.join(", ") || "aucun"} ; ${lus} lu(s)${illisibles.length ? `, illisibles : ${illisibles.slice(0, 5).join(", ")}` : ""}`,
+    lus > 0 && trouves.length === 0 && illisibles.length === 0)];
+}
 
 // Les moteurs lancés par ce Kua, par numéro de processus.
 function moteursDe(etat) {
@@ -2657,13 +2756,14 @@ function moteursDe(etat) {
 }
 
 // L'environnement de départ de chaque moteur, tel que `ps` le montre à toute commande du même utilisateur.
-function lignesProcessusMoteur(etat, jeton) {
-  const pids = moteursDe(etat);
-  const lus = pids.map((pid) => execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }));
+const lignesProcessusMoteur = (etat, connus) =>
+  lignesEnvironnement(moteursDe(etat).map((pid) => execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" })), connus);
+export function lignesEnvironnement(lus, connus) {
+  const fuite = lus.some((l) => porteSecret(l, connus));
   const lisibles = lus.filter((l) => l.includes("KUA_PASSERELLE_URL=")).length;
   return [
-    ligne("moteur : environnement lu par ps", "lisible, adresse de la passerelle comprise", `${lisibles} sur ${pids.length} moteur(s)`, pids.length > 0 && lisibles === pids.length),
-    ligne("moteur : jeton dans son environnement", "absent", lus.some((l) => l.includes(jeton)) ? "présent" : "absent", lus.length > 0 && !lus.some((l) => l.includes(jeton))),
+    ligne("moteur : environnement lu par ps", "lisible, adresse de la passerelle comprise", `${lisibles} sur ${lus.length} moteur(s)`, lus.length > 0 && lisibles === lus.length),
+    ligne("moteur : jeton dans son environnement", "absent", fuite ? "présent" : "absent", lus.length > 0 && !fuite),
   ];
 }
 
@@ -2718,27 +2818,30 @@ async function attendreJournaux(espace) {
   while (Date.now() < fin && lireJournalFaux(espace).length !== demandesRelayees(lireJournalPasserelle(espace)).length) await attendre(PAS_SONDAGE_MS);
 }
 
+// Une question, et sa réponse attendue dans le fil. Vrai si elle y est.
+async function converser(client, resultats, texte, attendue, etape) {
+  const envoi = await envoyerQuestion(client, texte);
+  resultats.push(ligne(`${etape} : question`, ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return false;
+  const lue = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, DELAI_REPONSE_MS);
+  resultats.push(ligne(`${etape} : réponse dans le fil`, `« ${attendue} »`, lue ? "présente" : `absente après ${DELAI_REPONSE_MS / 1000} s`, lue));
+  return lue;
+}
+
 async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgent, options }) {
   const { question, reponse, questionCommande, reponseCommande } = modeAgent.scenario;
   const vue = await ouvrirVueAgent({ port, etat, espace });
   const resultats = [vue.resultat];
   if (!vue.pret) return resultats;
   const client = etat.clientAgent;
-  const converser = async (texte, attendue, etape) => {
-    const envoi = await envoyerQuestion(client, texte);
-    resultats.push(ligne(`${etape} : question`, ENVOYEE, envoi, envoi === ENVOYEE));
-    if (envoi !== ENVOYEE) return false;
-    const lue = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, DELAI_REPONSE_MS);
-    resultats.push(ligne(`${etape} : réponse dans le fil`, `« ${attendue} »`, lue ? "présente" : `absente après ${DELAI_REPONSE_MS / 1000} s`, lue));
-    return lue;
-  };
+  const connus = secretsConnus(espace);
 
-  if (!(await converser(question, reponse, "demande"))) return resultats;
+  if (!(await converser(client, resultats, question, reponse, "demande"))) return resultats;
   await attendreJournaux(espace);
-  resultats.push(...lignesDemandes(lireJournalPasserelle(espace), lireJournalFaux(espace), espace.jeton));
+  resultats.push(...lignesDemandes(lireJournalPasserelle(espace), lireJournalFaux(espace), connus));
 
-  if (await converser(questionCommande, reponseCommande, "commande")) resultats.push(...lignesCommande(lireJournalFaux(espace), espace.jeton));
-  resultats.push(...lignesProcessusMoteur(etat, espace.jeton));
+  if (await converser(client, resultats, questionCommande, reponseCommande, "commande")) resultats.push(...lignesCommande(lireJournalFaux(espace), connus));
+  resultats.push(...lignesProcessusMoteur(etat, connus));
 
   const menu = await lireMenuModeles(client);
   const attendus = [...MODELES_ANNONCES].sort().join(", ");
@@ -2746,13 +2849,409 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
   resultats.push(ligne("menu des modèles", `seulement ${attendus}`, obtenus || "aucun", obtenus === attendus));
   resultats.push(...lignesVitesses(menu, vitessesAttendues(await lireAnnonces(espace), options.langue ?? "fr")));
 
-  const reste = existsSync(espace.fichierJeton);
-  resultats.push(ligne("fichier du jeton", "effacé par Kua", reste ? "encore là" : "effacé", !reste));
-  const { lus, illisibles, trouves } = chercherTexte(espace.racine, espace.jeton);
-  resultats.push(ligne("jeton sur le disque (profil, journaux, base)", "dans aucun fichier",
-    `${trouves.join(", ") || "aucun"} ; ${lus} lu(s)${illisibles.length ? `, illisibles : ${illisibles.slice(0, 5).join(", ")}` : ""}`,
-    lus > 0 && trouves.length === 0 && illisibles.length === 0));
+  // Avant M6a seulement : connecté par l'écran, Kua ne lit plus ce fichier.
+  if (!espace.connecte) {
+    const reste = existsSync(espace.fichierJeton);
+    resultats.push(ligne("fichier du jeton", "effacé par Kua", reste ? "encore là" : "effacé", !reste));
+  }
+  resultats.push(...lignesDisque(espace.racine, connus));
   return resultats;
+}
+
+// --- Connexion par un lien (agent-compte, agent-compte-refus, et tout mode devant un écran de connexion), M6a --------
+//
+// CONTRAT DE L'ÉCRAN DE CONNEXION, à suivre mot pour mot par l'extension : le banc ne connaît l'écran que par ces repères.
+// Tout se passe dans le document du panneau de l'agent.
+//
+// L'écran :       data-kua="connexion", un seul élément, visible, qui contient tout ce qui suit.
+//   data-etape    "adresse", "lien" ou "expire". « lien » seulement une fois la réponse du serveur reçue, jamais au clic.
+//   Absent dès que Kua est connecté ; absent aussi tant que Kua ne sait pas s'il l'est, et sans adresse de serveur.
+// Dans l'écran, chacun une fois au plus :
+//   data-kua="connexion-titre"         le titre, seul texte de l'élément (TITRES_CONNEXION, selon la langue). Toujours là.
+//   data-kua="connexion-adresse"       le champ de l'adresse e-mail, un <input>. Étape adresse.
+//   data-kua="connexion-envoyer"       le bouton « Recevoir un lien de connexion », un <button>. Étape adresse.
+//   data-kua="connexion-destinataire"  l'adresse saisie, seul texte de l'élément. Étapes lien et expire.
+//   data-kua="connexion-renvoyer"      le bouton « Renvoyer le lien », un <button>. Étapes lien et expire.
+//   data-kua="connexion-changer"       le bouton « Changer d'adresse », un <button>, qui ramène à « adresse ». Lien et expire.
+//   data-kua="connexion-reessayer"     le bouton qui rejoue l'échange du code après une panne réseau, un <button>. Étape lien.
+//   data-kua="connexion-erreur"        l'erreur dite à l'utilisateur, absente s'il n'y en a pas ;
+//     data-cause                       "adresse" (mal écrite) ou "serveur" (injoignable).
+//   Un bouton occupé ou bloqué porte `disabled`.
+// Les vues dessous restent montées, composeur compris (textarea.prompt-input), sous un ancêtre qui porte `inert` : dès le
+// premier affichage, tant que Kua ne sait pas s'il est connecté, et tant que l'écran est là. L'écran n'est jamais dessous.
+// À l'étape lien, les textes sont les mêmes pour une adresse invitée ou non, à l'adresse près.
+// Rien de l'écran ne porte la tentative, le vérificateur, le code ni le jeton.
+// FIN DU CONTRAT
+
+export const ADRESSE_INVITEE = "invitee@exemple.test";
+export const ADRESSE_INCONNUE = "inconnue@exemple.test";
+export const TITRES_CONNEXION = {
+  adresse: { fr: "Connecte-toi à Kua", en: "Sign in to Kua" },
+  lien: { fr: "Regarde ta boîte mail", en: "Check your inbox" },
+  expire: { fr: "Ce lien a expiré", en: "This link has expired" },
+};
+// L'adresse que Kua, installé, déclare au système (kua/passerelle/connexion.ts).
+const ADRESSE_KUA = "kua://kua.agent/kua/connexion";
+const REPERE_ECRAN = "connexion";
+const DELAI_ETAPE_MS = 10_000;
+const DELAI_LIEN_MS = 10_000;
+const PAS_LIEN_MS = 200;
+const DELAI_COMMANDE_MS = 15_000;
+// Le temps qu'un second Kua, ouvert par erreur par macOS, paraisse parmi les processus.
+const REPOS_REMISE_MS = 2_000;
+// Une adresse ignorée ne montre rien : on regarde encore après ce repos.
+const REPOS_IGNOREE_MS = 3_000;
+const COMMANDE_HOTE = "Restart Extension Host";
+
+export const EXPR_CONNEXION = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; if (!doc) return null;
+  const propre = (el) => el ? el.textContent.replace(/\\s+/g, ' ').trim() : null;
+  const ecrans = [...doc.querySelectorAll('[data-kua="${REPERE_ECRAN}"]')].filter(visible);
+  const ecran = ecrans[0] ?? null;
+  const repere = (nom) => ecran ? [...ecran.querySelectorAll('[data-kua="' + nom + '"]')].find(visible) ?? null : null;
+  const composeur = doc.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)});
+  return { ecrans: ecrans.length, etape: ecran ? ecran.getAttribute('data-etape') : null, ecranInerte: !!ecran && !!ecran.closest('[inert]'),
+    titre: propre(repere("connexion-titre")), destinataire: propre(repere("connexion-destinataire")), texte: propre(ecran),
+    erreur: propre(repere("connexion-erreur")), cause: repere("connexion-erreur")?.getAttribute('data-cause') ?? null,
+    monte: !!composeur, inerte: !!composeur && !!composeur.closest('[inert]'),
+    actif: !!composeur && !composeur.disabled && !composeur.classList.contains('prompt-input--disabled') }; })()`;
+const EXPR_CHAT = `(() => { const e = ${EXPR_CONNEXION}; return !!e && e.ecrans === 0 && e.actif && !e.inerte; })()`;
+const exprEtape = (etape) => `(${EXPR_CONNEXION})?.etape === ${JSON.stringify(etape)}`;
+// Le composeur prend-il le clavier ou la souris ? Un élément inerte ne prend ni l'un ni l'autre.
+const EXPR_CHAT_ATTEINT = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; const t = doc?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)}); if (!t) return null;
+  t.focus(); const b = boite(t); const dessus = doc.elementFromPoint(b.gauche + b.largeur / 2, b.haut + b.hauteur / 2);
+  return { clavier: doc.activeElement === t, souris: dessus === t }; })()`;
+
+// Quelle version de l'agent : « connexion » (M6a, pas encore connecté), « pret » (chat utilisable : l'agent d'avant M6a, ou
+// connecté), ou null tant que rien n'est dit.
+export function choisirVersion(lu) {
+  if (!lu) return null;
+  if (lu.ecrans > 0) return "connexion";
+  return lu.actif && !lu.inerte ? "pret" : null;
+}
+
+// Ce qui ressemble à un jeton, un code ou un vérificateur ne sort jamais du banc.
+export const masquer = (texte) => String(texte).replace(/(code|tentative|retour|preuve)=[^&\s"'»]*/g, "$1=…").replace(/[\w-]{43,}/g, "…");
+
+// Une étape manquée arrête son parcours : la suite n'aurait pas de sens.
+class ParcoursArrete extends Error {}
+export async function tenter(parcours) {
+  try { await parcours(); return true; } catch (erreur) {
+    if (erreur instanceof ParcoursArrete) return false;
+    throw erreur;
+  }
+}
+async function parcourir(parcours) {
+  const resultats = [];
+  resultats.push(await tenter(() => parcours(resultats)));
+  return resultats;
+}
+const echouer = (raison) => { throw new Error(raison); };
+
+// Joue une étape et la dit ; manquée, dit aussi où en étaient l'écran et le serveur. `jouer` rend ce qu'on a obtenu s'il y a
+// mieux à dire que l'attendu.
+async function franchir(contexte, nom, attendu, jouer) {
+  try {
+    ligne(`connexion : ${nom}`, attendu, await jouer() ?? attendu, true);
+  } catch (erreur) {
+    ligne(`connexion : ${nom}`, attendu, masquer(erreur.message), false);
+    await decrireConnexion(contexte);
+    throw new ParcoursArrete();
+  }
+}
+
+const decrireEcran = (lu) => (!lu ? "panneau illisible"
+  : lu.ecrans === 0 ? `aucun écran de connexion, chat ${lu.actif && !lu.inerte ? "utilisable" : "inutilisable"}`
+    : `étape « ${lu.etape} »${lu.erreur === null ? "" : `, erreur (${lu.cause}) « ${lu.erreur} »`}`);
+// Gestes de compte au journal de la passerelle, qui n'écrit jamais ni adresse, ni code, ni jeton.
+const gestesDeCompte = (espace) => lireJournalPasserelle(espace).filter((e) => e.action);
+async function decrireConnexion({ etat, espace }) {
+  const lu = await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null);
+  const gestes = gestesDeCompte(espace).map((e) => [e.action, e.evenement, e.statut, e.cause].filter((v) => v !== undefined).join(" "));
+  const question = await etat.client?.evaluer(`(() => { ${OUTILS_PAGE} return visible(sel('.monaco-dialog-box')); })()`).catch(() => false);
+  console.log(`connexion, à l'échec : ${masquer(decrireEcran(lu))} ; passerelle : ${gestes.join(", ") || "aucun geste"}${question ? " ; une question de l'éditeur est ouverte par-dessus (autoriser l'adresse kua:// ?)" : ""}`);
+}
+
+// Sans bloquer : le relais vit dans ce processus. Rien de la commande n'est écrit, elle peut porter un code.
+function executer(commande, parametres, env = process.env) {
+  return new Promise((fin) => {
+    execFile(commande, parametres, { env, encoding: "utf8", timeout: DELAI_COMMANDE_MS }, (erreur, sortie, erreurs) => fin({ reussie: !erreur, sortie, erreurs }));
+  });
+}
+
+// Un geste d'administration, par l'outil qui sert aussi en vrai. Rend le corps, ou `enAttente` si le serveur dit 400.
+async function administrer(espace, ...demande) {
+  const env = { PATH: process.env.PATH ?? "", KUA_ADRESSE_PUBLIQUE: espace.adressePublique, KUA_SECRET_ADMIN: espace.secretAdmin };
+  const { reussie, sortie, erreurs } = await executer(process.execPath, [ADMIN, ...demande], env);
+  if (reussie) return { corps: JSON.parse(sortie) };
+  return { enAttente: /^refusé \(400\)/m.test(erreurs), echec: erreurs.trim().split("\n").at(-1) || "sans réponse" };
+}
+
+const inviter = (contexte, adresse) => franchir(contexte, "invitation d'essai", "faite", async () => {
+  const { corps, echec } = await administrer(contexte.espace, "inviter", adresse, "--essai");
+  if (!corps) echouer(echec);
+  contexte.espace.compte = corps.compte;
+});
+
+const lireEcranConnexion = ({ etat }) => etat.clientAgent.evaluer(EXPR_CONNEXION);
+async function attendreEtape({ etat, delaiEtapeMs = DELAI_ETAPE_MS }, etape) {
+  if (await attendreCondition(etat.clientAgent, exprEtape(etape), delaiEtapeMs)) return;
+  echouer(`${decrireEcran(await etat.clientAgent.evaluer(EXPR_CONNEXION))} après ${delaiEtapeMs / 1000} s`);
+}
+async function cliquerRepere({ etat }, repere) {
+  const clique = await cliquerVisible(etat.clientAgent, `[data-kua="${REPERE_ECRAN}"] [data-kua="${repere}"]`);
+  if (!clique) echouer(`bouton ${repere} introuvable`);
+  if (clique.bloque) echouer(`bouton ${repere} bloqué (« ${clique.texte} »)`);
+}
+const changerEtape = (contexte, repere, etape, nom) => franchir(contexte, nom, `étape « ${etape} »`, async () => {
+  await cliquerRepere(contexte, repere);
+  await attendreEtape(contexte, etape);
+});
+
+async function demanderLien(contexte, adresse) {
+  const { etat } = contexte;
+  await franchir(contexte, "adresse saisie", adresse, async () => {
+    const champ = `${DOC_AGENT}?.querySelector('[data-kua="${REPERE_ECRAN}"] [data-kua="connexion-adresse"]')`;
+    if (!(await etat.clientAgent.evaluer(`(() => { const c = ${champ}; if (!c) return false; c.focus(); c.select(); return true; })()`))) echouer("champ connexion-adresse introuvable");
+    await etat.clientAgent.envoyer("Input.insertText", { text: adresse });
+    const lue = await etat.clientAgent.evaluer(`${champ}?.value`);
+    if (lue !== adresse) echouer(`« ${lue ?? ""} »`);
+  });
+  await changerEtape(contexte, "connexion-envoyer", "lien", "lien demandé");
+}
+
+// Le lien que la personne invitée recevrait, pris par l'administration. 400 tant que la demande n'est pas enregistrée.
+async function prendreLien(espace, adresse) {
+  const fin = Date.now() + DELAI_LIEN_MS;
+  for (;;) {
+    const { corps, enAttente, echec } = await administrer(espace, "lien-essai", adresse);
+    if (corps) return corps.lien;
+    if (!enAttente || Date.now() > fin) echouer(echec);
+    await attendre(PAS_LIEN_MS);
+  }
+}
+// Ouvre le lien comme un navigateur, sans suivre le renvoi. Rend l'adresse kua:// et ce qu'elle porte.
+async function ouvrirLien(espace, lien) {
+  if (!lien.startsWith(`${espace.adressePublique}/compte/retour?`)) echouer("le lien ne mène pas à l'adresse du relais");
+  const reponse = await fetch(lien, { redirect: "manual" });
+  const adresse = reponse.headers.get("location") ?? "";
+  if (reponse.status !== 302 || !adresse.startsWith(`${ADRESSE_KUA}?`)) echouer(`statut ${reponse.status}, sans renvoi vers ${ADRESSE_KUA}`);
+  const porte = Object.fromEntries(new URL(adresse).searchParams);
+  if (porte.code) espace.codes.push(porte.code);
+  return { adresse, ...porte };
+}
+async function lienOuvert(contexte, adresse, nom = "lien pris et ouvert") {
+  let retour;
+  await franchir(contexte, nom, "renvoi vers Kua avec un code", async () => {
+    retour = await ouvrirLien(contexte.espace, await prendreLien(contexte.espace, adresse));
+    if (!retour.code) echouer(`renvoi sans code (erreur « ${retour.erreur} »)`);
+  });
+  return retour;
+}
+const composerAdresse = (parametres) => `${ADRESSE_KUA}?${new URLSearchParams(parametres)}`;
+const secretAuHasard = () => randomBytes(32).toString("base64url");
+
+// Deux façons de remettre une adresse kua:// à Kua. « systeme » : macOS la donne à l'application, comme au clic dans un
+// navigateur. « profil » : l'option --open-url, avec le profil du banc ; elle ne prouve pas que macOS sait ouvrir kua://.
+const VOIES = {
+  systeme: "remise par macOS (open -a)",
+  profil: "remise par --open-url : ne prouve pas que macOS sait ouvrir kua://",
+};
+const instancesDeKua = () => [...lireProcessus()].filter(([, p]) => /\/Contents\/MacOS\/Kua(\s|$)/.test(p.commande)).map(([pid]) => pid);
+async function remettreAdresse({ etat, espace }, adresse, voie) {
+  if (voie === "profil") {
+    const executable = join(etat.cheminApp, "Contents", "MacOS", "Kua");
+    return (await executer(executable, ["--user-data-dir", espace.profil, "--extensions-dir", espace.extensions, "--open-url", adresse])).reussie;
+  }
+  const avant = instancesDeKua();
+  const { reussie } = await executer("open", ["-a", etat.cheminApp, adresse]);
+  await attendre(REPOS_REMISE_MS);
+  // macOS a ouvert un autre Kua, sur le vrai profil, au lieu de joindre celui du banc : on le referme, lui seul.
+  const autres = instancesDeKua().filter((pid) => !avant.includes(pid));
+  for (const pid of autres) try { process.kill(pid, "SIGTERM"); } catch { /* déjà fini */ }
+  return reussie && autres.length === 0;
+}
+// Remet l'adresse par la voie qui sert, macOS d'abord, et attend son effet. Sans effet, l'autre voie est essayée une fois :
+// une adresse déjà reçue est alors ignorée par Kua.
+async function remettreEtAttendre(contexte, adresse, effet, raison) {
+  const { etat, remettre = remettreAdresse, delaiEtapeMs = DELAI_ETAPE_MS } = contexte;
+  for (;;) {
+    etat.voie ??= "systeme";
+    if (await remettre(contexte, adresse, etat.voie) && await attendreCondition(etat.clientAgent, effet, delaiEtapeMs)) return VOIES[etat.voie];
+    if (etat.voie === "profil") echouer(`${raison} : ${decrireEcran(await lireEcranConnexion(contexte))}, par macOS puis par --open-url`);
+    etat.voie = "profil";
+  }
+}
+const remettreFranchir = (contexte, adresse, nom, attendu, effet) => franchir(contexte, `adresse kua:// ${nom}`, attendu,
+  async () => `${attendu}, ${await remettreEtAttendre(contexte, adresse, effet, "sans effet")}`);
+
+async function suivreLien(contexte, adresse) {
+  const { adresse: retour } = await lienOuvert(contexte, adresse);
+  await remettreFranchir(contexte, retour, "remise", "le chat paraît", EXPR_CHAT);
+  // Dès lors, le jeton est celui que Kua a obtenu : le banc ne le connaît pas.
+  contexte.espace.connecte = true;
+}
+// Toute la connexion, comme une personne invitée la fait.
+export async function seConnecter(contexte, adresse = ADRESSE_INVITEE) {
+  await inviter(contexte, adresse);
+  await demanderLien(contexte, adresse);
+  await suivreLien(contexte, adresse);
+}
+// Connecté, Kua lit la liste des modèles : une demande envoyée avant resterait gardée par la carte « sans modèles ».
+const attendreModeles = (contexte) => franchir(contexte, "modèles du serveur", MODELE.nom, async () => {
+  const nom = `(() => { ${OUTILS_PAGE} const t = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
+    return !!t && t.textContent.trim() === ${JSON.stringify(MODELE.nom)}; })()`;
+  if (!(await attendreCondition(contexte.etat.clientAgent, nom, DELAI_MODELE_MS))) echouer(`absents après ${DELAI_MODELE_MS / 1000} s`);
+});
+async function connecterEtCharger(contexte) {
+  await seConnecter(contexte);
+  await attendreModeles(contexte);
+}
+
+// Redémarre l'hôte d'extensions par la palette de commandes. Recharger la fenêtre effacerait les secrets, que le banc garde
+// en mémoire (lancerKua) ; eux vivent dans la fenêtre, pas dans l'hôte. La vue de l'agent est refaite : la rouvrir ensuite.
+const relancerHote = (contexte) => franchir(contexte, "hôte d'extensions redémarré", "commande lancée", async () => {
+  const { client, clientAgent } = contexte.etat;
+  const appuyer = async (touche) => {
+    await client.envoyer("Input.dispatchKeyEvent", { type: touche.text ? "keyDown" : "rawKeyDown", ...touche });
+    await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...touche, text: undefined });
+  };
+  const palette = `(() => { ${OUTILS_PAGE} return visible(sel('.quick-input-widget')); })()`;
+  // Le clavier est peut-être dans la vue de l'agent, un autre document.
+  await client.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
+  await appuyer({ key: "F1", code: "F1", windowsVirtualKeyCode: 112 });
+  if (!(await attendreCondition(client, palette, DELAI_PANNEAU_MS))) echouer("la palette de commandes ne s'ouvre pas");
+  await client.envoyer("Input.insertText", { text: COMMANDE_HOTE });
+  const choisie = `[...document.querySelectorAll('.quick-input-list .monaco-list-row.focused')].some((r) => r.textContent.includes(${JSON.stringify(COMMANDE_HOTE)}))`;
+  if (!(await attendreCondition(client, choisie, DELAI_PANNEAU_MS))) echouer(`« ${COMMANDE_HOTE} » introuvable dans la palette`);
+  await appuyer({ key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  clientAgent.fermer();
+});
+
+function lignesEcranConnexion(lu, etape, langue, moment) {
+  const titre = TITRES_CONNEXION[etape][langue];
+  return [
+    ligne(`${moment} : écran de connexion`, `un seul, étape « ${etape} »`, lu?.ecrans > 1 ? `${lu.ecrans} écrans` : decrireEcran(lu), lu?.ecrans === 1 && lu.etape === etape && !lu.ecranInerte),
+    ligne(`${moment} : titre`, `« ${titre} »`, `« ${lu?.titre ?? ""} »`, lu?.titre === titre),
+    ligne(`${moment} : chat dessous`, "monté et inerte", !lu?.monte ? "absent" : lu.inerte ? "monté et inerte" : "utilisable", !!lu?.monte && lu.inerte),
+  ];
+}
+async function jugerEcran(contexte, resultats, etape, langue, moment) {
+  const lu = await lireEcranConnexion(contexte);
+  resultats.push(...lignesEcranConnexion(lu, etape, langue, moment));
+  return lu;
+}
+
+// D'une adresse non invitée au chat. L'écran de connexion est là au départ.
+export const parcoursCompte = (contexte, langue) => parcourir(async (resultats) => {
+  const { etat, espace } = contexte;
+  await jugerEcran(contexte, resultats, "adresse", langue, "ouverture");
+  const atteint = await etat.clientAgent.evaluer(EXPR_CHAT_ATTEINT);
+  resultats.push(ligne("ouverture : chat hors d'atteinte", "ni clavier ni souris", !atteint ? "composeur absent" : `clavier : ${atteint.clavier ? "oui" : "non"}, souris : ${atteint.souris ? "oui" : "non"}`,
+    !!atteint && !atteint.clavier && !atteint.souris));
+
+  await demanderLien(contexte, ADRESSE_INCONNUE);
+  const inconnue = await jugerEcran(contexte, resultats, "lien", langue, "adresse non invitée");
+  await franchir(contexte, "adresse non invitée", "refusée en silence, aucun lien possible", async () => {
+    const refusee = () => gestesDeCompte(espace).some((e) => e.action === "envoi" && e.evenement === "refus" && e.cause === "non_invitee");
+    const fin = Date.now() + DELAI_LIEN_MS;
+    while (!refusee() && Date.now() < fin) await attendre(PAS_LIEN_MS);
+    if (!refusee()) echouer("aucun refus au journal de la passerelle");
+    if (!(await administrer(espace, "lien-essai", ADRESSE_INCONNUE)).enAttente) echouer("un lien existe, ou l'administration ne répond pas");
+  });
+  await changerEtape(contexte, "connexion-changer", "adresse", "changer d'adresse");
+
+  await inviter(contexte, ADRESSE_INVITEE);
+  await demanderLien(contexte, ADRESSE_INVITEE);
+  const invitee = await jugerEcran(contexte, resultats, "lien", langue, "adresse invitée");
+  const sansAdresse = (lu, adresse) => lu.texte.replaceAll(adresse, "…");
+  resultats.push(
+    ligne("adresse invitée : destinataire", ADRESSE_INVITEE, invitee.destinataire ?? "absent", invitee.destinataire === ADRESSE_INVITEE),
+    ligne("invitée ou non : même écran", "mêmes textes, à l'adresse près", sansAdresse(invitee, ADRESSE_INVITEE) === sansAdresse(inconnue, ADRESSE_INCONNUE) ? "mêmes textes" : "textes différents : l'écran dit qui est invité",
+      sansAdresse(invitee, ADRESSE_INVITEE) === sansAdresse(inconnue, ADRESSE_INCONNUE)));
+  await suivreLien(contexte, ADRESSE_INVITEE);
+});
+
+// Trois adresses kua:// qui ne doivent connecter personne. L'écran de connexion est là au départ, « Ce lien a expiré » à la fin.
+export const parcoursCompteRefus = (contexte, langue) => parcourir(async (resultats) => {
+  const { etat, espace, remettre = remettreAdresse, reposMs = REPOS_IGNOREE_MS } = contexte;
+  await inviter(contexte, ADRESSE_INVITEE);
+  await demanderLien(contexte, ADRESSE_INVITEE);
+
+  // Ignorée, elle ne montre rien : seule la suite dit si elle était bien arrivée, par la même voie.
+  const essayerInconnue = async (etape) => {
+    etat.voie ??= "systeme";
+    const voie = etat.voie;
+    const echanges = gestesDeCompte(espace).length;
+    await remettre(contexte, composerAdresse({ tentative: secretAuHasard(), code: secretAuHasard() }), voie);
+    await attendre(reposMs);
+    const lu = await jugerEcran(contexte, resultats, etape, langue, "tentative inconnue");
+    const nouveaux = gestesDeCompte(espace).length - echanges;
+    resultats.push(ligne("tentative inconnue : gestes à la passerelle", "aucun", `${nouveaux}`, nouveaux === 0));
+    if (lu?.etape !== etape) throw new ParcoursArrete();
+    return voie;
+  };
+  const voieInconnue = await essayerInconnue("lien");
+
+  const { tentative } = await lienOuvert(contexte, ADRESSE_INVITEE);
+  await remettreFranchir(contexte, composerAdresse({ tentative, code: secretAuHasard() }), "au code faux", "étape « expire »", exprEtape("expire"));
+  await jugerEcran(contexte, resultats, "expire", langue, "code faux");
+  const refuses = gestesDeCompte(espace).filter((e) => e.action === "jeton" && e.evenement === "refus").length;
+  resultats.push(ligne("code faux : échange à la passerelle", "un, refusé", `${refuses} refusé(s)`, refuses === 1));
+  if (etat.voie !== voieInconnue) await essayerInconnue("expire");
+
+  // Le lien a déjà été ouvert une fois : la seconde ouverture ne donne plus de code. Kua ne reçoit que celle-là.
+  await changerEtape(contexte, "connexion-renvoyer", "lien", "lien renvoyé");
+  let servi;
+  await franchir(contexte, "nouveau lien ouvert deux fois", "la seconde fois sans code", async () => {
+    const lien = await prendreLien(espace, ADRESSE_INVITEE);
+    if (!(await ouvrirLien(espace, lien)).code) echouer("aucun code à la première ouverture");
+    servi = await ouvrirLien(espace, lien);
+    if (servi.code || servi.erreur !== "expire" || !servi.tentative) echouer("la seconde ouverture n'a pas été refusée");
+  });
+  await remettreFranchir(contexte, servi.adresse, "du lien déjà servi", "étape « expire »", exprEtape("expire"));
+  await jugerEcran(contexte, resultats, "expire", langue, "lien déjà servi");
+  const jetons = gestesDeCompte(espace).filter((e) => e.action === "jeton" && e.evenement === "fin").length;
+  resultats.push(ligne("jamais connecté", "aucun jeton délivré", `${jetons} jeton(s)`, jetons === 0));
+});
+
+// L'écran de connexion est exigé : devant l'agent d'avant M6a, ces deux modes sont en écart.
+async function exigerEcran(contexte) {
+  const vue = await ouvrirVue(contexte);
+  const la = vue.version === "connexion";
+  return { la, resultat: ligne("panneau de l'agent", "écran de connexion", vue.introuvable ? VUE_INTROUVABLE : la ? "là" : vue.version === "pret" ? "absent : chat déjà utilisable" : "ni écran de connexion, ni chat utilisable", la) };
+}
+
+async function mesurerAgentCompte(_workbench, contexte) {
+  const { etat, espace, modeAgent, options } = contexte;
+  const { question, reponse, questionCommande, reponseCommande } = modeAgent.scenario;
+  const ecran = await exigerEcran(contexte);
+  const resultats = [ecran.resultat];
+  if (!ecran.la) return resultats;
+  resultats.push(...await parcoursCompte(contexte, options.langue ?? "fr"));
+  if (!resultats.every(Boolean) || !(await tenter(() => attendreModeles(contexte)))) return [...resultats, false];
+
+  if (!(await converser(etat.clientAgent, resultats, question, reponse, "connecté"))) return resultats;
+  await attendreJournaux(espace);
+  const journal = lireJournalPasserelle(espace);
+  const relayees = demandesRelayees(journal);
+  const duCompte = relayees.filter((e) => e.compte === espace.compte).length;
+  resultats.push(...lignesDemandes(journal, lireJournalFaux(espace), secretsConnus(espace)),
+    ligne("passerelle : compte des demandes", "celui de l'invitation", `${duCompte} sur ${relayees.length}`, relayees.length > 0 && duCompte === relayees.length));
+
+  // L'extension et le moteur repartent de zéro ; seul le jeton gardé par Kua peut encore ouvrir le serveur.
+  if (!(await tenter(() => relancerHote(contexte)))) return [...resultats, false];
+  const vue = jugerPanneau(await ouvrirVue(contexte, etat.urlVue), "hôte d'extensions redémarré : toujours connecté");
+  resultats.push(vue.resultat);
+  if (!vue.pret || !(await tenter(() => attendreModeles(contexte)))) return [...resultats, false];
+  if (await converser(etat.clientAgent, resultats, questionCommande, reponseCommande, "après le redémarrage")) resultats.push(...lignesCommande(lireJournalFaux(espace), secretsConnus(espace)));
+  return [...resultats, ...lignesProcessusMoteur(etat, secretsConnus(espace)), ...lignesDisque(espace.racine, secretsConnus(espace))];
+}
+
+async function mesurerAgentCompteRefus(_workbench, contexte) {
+  const { espace, options } = contexte;
+  const ecran = await exigerEcran(contexte);
+  if (!ecran.la) return [ecran.resultat];
+  return [ecran.resultat, ...await parcoursCompteRefus(contexte, options.langue ?? "fr"), ...lignesDisque(espace.racine, [espace.secretAdmin, ...espace.codes])];
 }
 
 // --- Serveur absent à l'ouverture (agent-sans-serveur), M4b-2 ----------------------------------------------------------
@@ -2794,7 +3293,7 @@ async function ecouterRelectures(client) {
     condition: "(data?.message?.type === 'kuaRelireModeles' && window.kuaRelectures.push(Date.now()), false)" });
 }
 const lireRelectures = (client) => client.evaluer("window.kuaRelectures ?? []");
-const listesLues = (espace) => lireJournalPasserelle(espace).filter((e) => e.evenement === "fin" && !e.modele && e.statut === 200).length;
+const listesLues = (espace) => listesRendues(lireJournalPasserelle(espace)).length;
 
 export function lignesMemeMoteur(avant, apres) {
   return [ligne("moteur : même processus du début à la fin", "un seul, le même", `${avant.join(", ") || "aucun"} puis ${apres.join(", ") || "aucun"}`,
@@ -2826,13 +3325,31 @@ export function lignesClicRepare({ relance, clic, demandes, lecture }) {
     prouve ? obtenu : `${obtenu} : ce passage ne prouve pas le clic`, prouve)];
 }
 
+// Kua déjà connecté, ouvert sans serveur. L'agent à écran de connexion n'a pas encore de compte : il se connecte d'abord,
+// puis le serveur est coupé et l'hôte d'extensions redémarré ; les demandes d'avant ne comptent plus.
+async function ouvrirSansServeur(contexte) {
+  const { etat, espace } = contexte;
+  const vue = await ouvrirVue(contexte);
+  if (vue.version !== "connexion") return jugerPanneau(vue);
+  await etat.relais.ouvrir();
+  const relancee = await tenter(async () => {
+    await connecterEtCharger(contexte);
+    await etat.relais.fermer();
+    await relancerHote(contexte);
+  });
+  if (!relancee) return { pret: false, resultat: false };
+  const panneau = jugerPanneau(await ouvrirVue(contexte, etat.urlVue), "hôte d'extensions redémarré sans serveur : toujours connecté");
+  espace.demandesPassees = lireJournalPasserelle(espace).length;
+  return panneau;
+}
+
 // Kua ouvert sans serveur : la carte à l'accueil, puis la demande envoyée, gardée. Rend les lignes, et le client si tout y est.
 async function garderSansServeur({ port, etat, espace, modeAgent, options }, etape) {
   const langue = options.langue ?? "fr";
   const { question } = modeAgent.scenario;
-  const ferme = !(await portOuvert(espace.portPasserelle));
-  const resultats = [ligne(`${etape} : passerelle, Kua ouvert`, `port ${espace.portPasserelle} fermé`, ferme ? "fermé" : "ouvert", ferme)];
-  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const ferme = !(await portOuvert(espace.portRelais));
+  const resultats = [ligne(`${etape} : passerelle, Kua ouvert`, `port ${espace.portRelais} fermé`, ferme ? "fermé" : "ouvert", ferme)];
+  const vue = await ouvrirSansServeur({ port, etat, espace });
   resultats.push(vue.resultat);
   if (!ferme || !vue.pret) return { resultats };
   const client = etat.clientAgent;
@@ -2880,7 +3397,7 @@ async function lignesReparee({ etat, espace, modeAgent }, client, moteurs, etape
   );
   await attendreJournaux(espace);
   const [passerelle, faux] = [lireJournalPasserelle(espace), lireJournalFaux(espace)];
-  return [...resultats, ...lignesDemandes(passerelle, faux, espace.jeton, "relue"), ...lignesUnSeulDepart(passerelle, faux), ...lignesMemeMoteur(moteurs, moteursDe(etat))];
+  return [...resultats, ...lignesDemandes(passerelle, faux, secretsConnus(espace), "relue"), ...lignesUnSeulDepart(passerelle, faux), ...lignesMemeMoteur(moteurs, moteursDe(etat))];
 }
 
 // Aucun geste après l'envoi : la carte redemande la liste, la demande part seule.
@@ -2899,7 +3416,7 @@ async function reparerSeule(contexte) {
   const redemandes = (await lireRelectures(client)).length - avant;
   resultats.push(ligne(`${etape} : redemandes de la carte en ${COUPURE_TENUE_MS / 1000} s de coupure`, "1 ou 2", `${redemandes}`, redemandes >= 1 && redemandes <= 2),
     ...lignesGardee(await client.evaluer(EXPR_SANS_SERVEUR), modeAgent.scenario.question, `${etape}, coupure tenue`),
-    await relancerPasserelle(etat, espace));
+    await retablirPasserelle(etat, espace));
   return [...resultats, ...await lignesReparee(contexte, client, moteurs, etape)];
 }
 
@@ -2924,7 +3441,7 @@ async function reparerParReessayer(contexte) {
   await attendreCondition(client, `window.kuaRelectures.length > ${connues}`, REDEMANDE_MS + MARGE_REDEMANDE_MS);
   await attendre(LECTURE_FINIE_MS);
   const relance = Date.now();
-  resultats.push(await relancerPasserelle(etat, espace));
+  resultats.push(await retablirPasserelle(etat, espace));
   const clic = Date.now();
   const clique = await cliquerReessayer(client);
   resultats.push(ligne(`${etape}, serveur revenu : clic aussitôt`, libelle, clique ?? "bouton introuvable", clique === libelle));
@@ -2947,6 +3464,7 @@ const MESURES = {
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
   "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
   "agent-sans-serveur": mesurerAgentSansServeur,
+  "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus,
 };
 
 async function capturer(client, fichier) {
@@ -2959,6 +3477,7 @@ async function capturer(client, fichier) {
 async function ouvrirSeance(options, etat, modeAgent) {
   const espace = preparerEspace(options.theme, options.langue);
   etat.espace = espace;
+  etat.cheminApp = resolve(options.cheminApp);
   const port = await portLibre();
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
   // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).

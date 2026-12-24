@@ -127,8 +127,15 @@ Ajouté :
   `passerelle-parcours.json`. Parcours `agent-sans-serveur` (M4b-2) : Kua ouvert deux fois, passerelle arrêtée ; la carte
   est à l'accueil, la demande reste dans le composeur, puis part une seule fois quand la passerelle revient, sans geste
   puis par « Réessayer », le même moteur du début à la fin. La vue est écoutée pour savoir si c'est le clic qui a fait
-  relire la liste, ou la redemande automatique de la carte ; scénario `passerelle.json`. Essais sans
-  réseau ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
+  relire la liste, ou la redemande automatique de la carte ; scénario `passerelle.json`. Parcours `agent-compte` et
+  `agent-compte-refus` (M6a, scénario `connexion.json`) : connexion par un lien, du champ au chat, puis liens faux ou
+  déjà servis ; en écart tant que l'agent n'a pas d'écran de connexion. Les autres parcours marchent avec les deux
+  versions de l'agent : devant l'écran de connexion, le banc se connecte d'abord (invitation d'essai par `admin.ts`) ;
+  sinon l'accès vient du fichier, comme aujourd'hui. Repères de l'écran, seule liste : « CONTRAT DE L'ÉCRAN DE CONNEXION »
+  dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le fermer simule la coupure sans perdre les
+  comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
+  Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
+  de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le

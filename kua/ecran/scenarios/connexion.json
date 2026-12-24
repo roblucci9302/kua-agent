@@ -1,0 +1,39 @@
+{
+  "titre": "Je me connecte à Kua par un lien",
+  "etapes": [
+    {
+      "nom": "Je me connecte avec mon adresse invitée",
+      "attendu": "Une adresse non invitée ne mène nulle part ; la mienne ouvre l’agent, qui répond, et je reste connecté",
+      "mode": "agent-compte",
+      "theme": "Kua sombre",
+      "langue": "fr"
+    },
+    {
+      "nom": "La même connexion, en anglais",
+      "attendu": "Les mêmes écrans, en anglais et en clair, jusqu’à la réponse",
+      "mode": "agent-compte",
+      "theme": "Kua clair",
+      "langue": "en"
+    },
+    {
+      "nom": "Une question toute simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J’ouvre des liens faux ou déjà servis",
+      "attendu": "Aucun ne me connecte, et Kua dit que le lien a expiré",
+      "mode": "agent-compte-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
