@@ -32,7 +32,9 @@ export const annonce = (ecart: Record<string, unknown> = {}) => ({
 })
 export const liste = (...modeles: unknown[]) => JSON.stringify({ modeles })
 
-let fermetures: (() => void)[] = []
+const fermetures: (() => void)[] = []
+/** À faire à la fin de l'essai. */
+export const fermer = (geste: () => void) => void fermetures.push(geste)
 export function fermerTout() {
   for (const fermer of fermetures.splice(0)) fermer()
 }
@@ -95,14 +97,19 @@ type Message = { type: string; [cle: string]: unknown }
 type Interne = {
   initConnectionPromise: Promise<void>
   attachToWebview: (webview: object) => void
+  dispose: () => void
   fetchAndSendProviders: () => Promise<void>
   fetchAndSendConfig: () => Promise<void>
   handleEvent: (evenement: { type: string; properties: object }) => void
   [cle: string]: unknown
 }
 
-/** Un vrai KiloProvider : ses fournisseurs viennent d'un faux moteur sans modèle, son accès de l'essai. */
-export async function fauxPanneau(kuaAcces: unknown, fournisseurs: () => unknown = () => ({ all: [], connected: [], default: {} })) {
+/** Un vrai KiloProvider : ses fournisseurs viennent d'un faux moteur sans modèle, son accès et ses réglages de l'essai. */
+export async function fauxPanneau(
+  kuaAcces: unknown,
+  fournisseurs: () => unknown = () => ({ all: [], connected: [], default: {} }),
+  reglages: { hideTopBar?: boolean } = {},
+) {
   const messages: Message[] = []
   const client = {
     kilo: { authStatus: async () => ({ data: { authenticated: false } }), profile: async () => ({ data: null }) },
@@ -133,6 +140,7 @@ export async function fauxPanneau(kuaAcces: unknown, fournisseurs: () => unknown
   }
   const panneau = new KiloProvider({} as never, connexion as never, undefined, {
     rootDirectory: () => "/projet",
+    ...reglages,
   }) as unknown as Interne // as : l'essai lit et remplace des membres privés, comme ceux de Kilo
   const recepteur = Promise.withResolvers<(message: Message) => Promise<void>>()
   panneau.initConnectionPromise = Promise.resolve()
@@ -151,5 +159,5 @@ export async function fauxPanneau(kuaAcces: unknown, fournisseurs: () => unknown
   const recus = (type: string) => messages.filter((message) => message.type === type)
   /** Le panneau envoie ce message à l'extension. */
   const recevoir = await recepteur.promise
-  return { panneau, recevoir, relus, recus, dernier: (type: string) => recus(type).at(-1) }
+  return { panneau, recevoir, relus, messages, recus, dernier: (type: string) => recus(type).at(-1) }
 }
