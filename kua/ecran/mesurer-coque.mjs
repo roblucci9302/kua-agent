@@ -2892,7 +2892,7 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
 
 // CONTRAT DE LA PAGE COMPTE (M6b) : un panneau à part, ouvert par le bouton de compte de l'en-tête de l'agent. Comme la vue
 // de l'agent, son document est #active-frame.
-//   data-kua="compte"                  la page, un seul élément, visible.
+//   data-kua="compte"                  la page, un seul élément, visible ; jamais dans un parent inerte (écran de connexion par-dessus).
 //   data-kua="compte-titre"            « Compte » / « Account ».
 //   data-kua="compte-courriel"         l'adresse du compte, si elle est connue.
 //   data-kua="compte-deconnecter"      le bouton « Se déconnecter » / « Sign out », un <button>, connecté seulement.
@@ -3301,7 +3301,7 @@ const SELECTEUR_BOUTON_COMPTE = ".part.auxiliarybar .action-label.codicon-accoun
 export const EXPR_COMPTE = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; const page = doc ? [...doc.querySelectorAll('[data-kua="compte"]')].find(visible) : null;
   if (!page) return null;
   const lire = (nom) => { const el = [...page.querySelectorAll('[data-kua="' + nom + '"]')].find(visible); return el ? el.textContent.replace(/\\s+/g, ' ').trim() : null; };
-  return { titre: lire("compte-titre"), courriel: lire("compte-courriel"), bouton: lire("compte-deconnecter"), absent: lire("compte-absent") }; })()`;
+  return { titre: lire("compte-titre"), courriel: lire("compte-courriel"), bouton: lire("compte-deconnecter"), absent: lire("compte-absent"), couverte: !!page.closest('[inert]') }; })()`;
 
 // La page est un panneau à part : une vue de plus de l'agent, qui n'est pas celle de la barre de droite.
 async function trouverPageCompte(port) {
@@ -3331,9 +3331,9 @@ async function ouvrirPageCompte({ etat, port }) {
 }
 
 const decrirePage = (lu) => (!lu ? "page absente"
-  : `titre « ${lu.titre} », adresse « ${lu.courriel ?? ""} », bouton « ${lu.bouton ?? ""} », phrase « ${lu.absent ?? ""} »`);
+  : `titre « ${lu.titre} », adresse « ${lu.courriel ?? ""} », bouton « ${lu.bouton ?? ""} », phrase « ${lu.absent ?? ""} »${lu.couverte ? ", COUVERTE par l'écran de connexion" : ""}`);
 async function jugerPage(client, resultats, attendu, moment) {
-  const pareil = `(() => { const lu = ${EXPR_COMPTE}; return !!lu && ${JSON.stringify(attendu)}.every(([cle, valeur]) => lu[cle] === valeur); })()`;
+  const pareil = `(() => { const lu = ${EXPR_COMPTE}; return !!lu && !lu.couverte && ${JSON.stringify(attendu)}.every(([cle, valeur]) => lu[cle] === valeur); })()`;
   const ok = await attendreCondition(client, pareil, DELAI_PANNEAU_MS);
   const voulu = attendu.map(([cle, valeur]) => `${cle} « ${valeur ?? ""} »`).join(", ");
   resultats.push(ligne(`${moment} : page « Compte »`, voulu, decrirePage(await client.evaluer(EXPR_COMPTE)), ok));
@@ -3383,6 +3383,7 @@ export const parcoursRetrait = (contexte, langue) => parcourir(async (resultats)
   await franchir(contexte, "compte coupé : retour à l'écran", "étape « adresse »", () => attendreEtape(contexte, "adresse"));
   const coupe = await jugerEcran(contexte, resultats, "adresse", langue, "compte coupé");
   resultats.push(ligne("compte coupé : raison", `« ${RAISON_FERMEE[langue]} »`, `« ${coupe?.raison ?? ""} »`, coupe?.raison === RAISON_FERMEE[langue]));
+  await jugerPage(page, resultats, [["courriel", null], ["bouton", null], ["absent", textes.absent]], "compte coupé");
 });
 
 async function mesurerAgentCompteRetrait(_workbench, contexte) {

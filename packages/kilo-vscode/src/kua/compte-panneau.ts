@@ -15,7 +15,8 @@ export type PanneauDeConnexion = PanneauDesModeles & {
 export function brancherConnexion(acces: AccesDesPanneaux | undefined, panneau: PanneauDeConnexion) {
   if (!acces) return { recevoir: () => {}, dispose: () => {} }
   const { compte } = acces
-  const envoyer = (etat: EtatConnexion) => panneau.envoyer({ type: "kuaConnexionEtat", etat, langue: panneau.langue() })
+  const envoyer = (etat: EtatConnexion) =>
+    panneau.envoyer({ type: "kuaConnexionEtat", etat, langue: panneau.langue(), ecran: panneau.ecran })
   const envoyerEtat = () => envoyer(compte.etat())
   let quitter: (() => void) | undefined
   const oublierPanne = acces.surPanne(() => void annoncerPanne(acces, panneau))

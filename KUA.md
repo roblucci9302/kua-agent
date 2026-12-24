@@ -539,7 +539,8 @@ Modifié :
   Kilo, dans le panneau à part (`webview-ui/settings/index.tsx`) et la vue « profile » (`App.tsx`), un `kua_change`
   chacun ; forme : `packages/kilo-ui/src/styles/kua/kua-compte.css` ; le panneau et ses boutons s'appellent « Compte » /
   « Account » (`textes-hote.ts`, `package.json`). Le Gestionnaire d'agents suit la connexion (`sans-modeles.tsx`) et dit
-  où se reconnecter, même quand le moteur a encore ses modèles. Essais : `tests/unit/kua/page-compte.test.ts`.
+  où se reconnecter, même quand le moteur a encore ses modèles. Le panneau à part charge la même vue que celui de l'agent :
+  `ecran: false`, dans `kuaConnexionEtat`, y retient l'écran de connexion. Essais : `tests/unit/kua/page-compte.test.ts`.
   Retirés : `ProfileView.tsx`, ses histoires et leurs images, ses deux essais ; ses clés de texte restent dans les
   dictionnaires de Kilo (`CLES_KILO_GARDEES`). `DeviceAuthCard.tsx` et `ProviderUsageCards.tsx` ne sont plus montés
   nulle part, gardés pour suivre l'amont : à trancher avec la page du forfait et de l'usage (étape 5).

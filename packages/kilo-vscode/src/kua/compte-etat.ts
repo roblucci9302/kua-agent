@@ -41,9 +41,10 @@ export type EtatConnexion = { etape: "inconnue" } | Connecte | EtapeConnexion
 
 /**
  * De l'extension au panneau. `langue` : celle de l'écran, que la vue n'apprend autrement qu'une fois le moteur prêt
- * (`ready`), bien après qu'il a paru.
+ * (`ready`), bien après qu'il a paru. `ecran` : l'écran de connexion couvre ce panneau ; faux pour un panneau à part, dont la
+ * page « Compte » reçoit le même état et dit elle-même où se connecter.
  */
-export type MessageEtatConnexion = { type: "kuaConnexionEtat"; etat: EtatConnexion; langue: string }
+export type MessageEtatConnexion = { type: "kuaConnexionEtat"; etat: EtatConnexion; langue: string; ecran: boolean }
 
 /** Du panneau à l'extension. `etat` : le demander, ce que fait le panneau en s'ouvrant ; `compte` : voir le contrat. */
 export type MessageConnexion =

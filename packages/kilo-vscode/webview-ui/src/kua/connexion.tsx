@@ -26,7 +26,8 @@ export const ConnexionKua: ParentComponent = (props) => {
       if (message.type !== "kuaConnexionEtat") return
       batch(() => {
         setLangue(normalizeLocale(message.langue))
-        setEtat(message.etat)
+        // Un panneau à part (la page « Compte ») reçoit l'état réel, sans que cet écran le couvre.
+        setEtat(message.ecran ? message.etat : { etape: "connecte" })
       })
     }),
   )
