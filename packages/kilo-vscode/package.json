@@ -145,7 +145,7 @@
       },
       {
         "command": "kilo-code.new.profileButtonClicked",
-        "title": "Profile",
+        "title": "Account",
         "category": "Kilo Code",
         "icon": "$(account)"
       },
@@ -183,7 +183,7 @@
       },
       {
         "command": "kilo-code.new.sidebarTitle.profileButtonClicked",
-        "title": "Profile",
+        "title": "Account",
         "icon": "$(account)"
       },
       {

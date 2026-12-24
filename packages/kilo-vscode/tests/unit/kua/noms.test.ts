@@ -432,10 +432,6 @@ const LIENS_PERMIS: Record<string, { raison: string; liens: string[] }> = {
     raison: "crédits du compte (argent) : se traite avec les comptes",
     liens: ["https://app.kilo.ai/credits"],
   },
-  "webview-ui/src/components/profile/ProfileView.tsx": {
-    raison: "compte, crédits et abonnement (argent) : se traite avec les comptes",
-    liens: ["https://app.kilo.ai/profile", "https://app.kilo.ai/credits", "https://kilo.ai/pricing/kilo-pass"],
-  },
 }
 
 // Le code sans ses commentaires ni ses parties masquées : `<Show when={false}>` et `...(false ? [ … ] : [])`.

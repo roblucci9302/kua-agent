@@ -117,6 +117,20 @@ const CONNEXION: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Page « Compte » (M6b, kua/page-compte.tsx), lue par texteKua.
+const COMPTE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.compte.titre": "Compte",
+    "kua.compte.deconnecter": "Se déconnecter",
+    "kua.compte.absent": "Connecte-toi dans le panneau de l'agent.",
+  },
+  en: {
+    "kua.compte.titre": "Account",
+    "kua.compte.deconnecter": "Sign out",
+    "kua.compte.absent": "Sign in from the agent panel.",
+  },
+}
+
 // Menus des modèles : à quelle vitesse un modèle consomme la limite (M4b-2, kua/vitesse.tsx).
 const VITESSE: Record<Langue, Record<string, string>> = {
   fr: {
@@ -170,6 +184,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...ACCORD.fr,
     ...ERREUR.fr,
     ...CONNEXION.fr,
+    ...COMPTE.fr,
     ...VITESSE.fr,
     ...DURS.fr,
     ...REFUS.fr,
@@ -181,6 +196,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...ACCORD.en,
     ...ERREUR.en,
     ...CONNEXION.en,
+    ...COMPTE.en,
     ...VITESSE.en,
     ...DURS.en,
     ...REFUS.en,
@@ -196,9 +212,6 @@ const REECRITS: Record<Langue, Record<string, string>> = {
     "speechToText.error.loginRequired":
       "La saisie vocale a besoin d'un serveur de transcription : indique son adresse dans les réglages.",
     "deviceAuth.title": "La connexion à un compte n'est pas disponible dans Kua",
-    "profile.action.login": "Comptes indisponibles",
-    "profile.expired": "Kua n'a pas encore de connexion à un compte.",
-    "profile.unavailable": "Kua n'a pas de profil de compte à charger.",
     "profile.pass.subscribe": "Les abonnements ne sont pas disponibles dans Kua.",
     "profile.pass.meter": "Consommation mensuelle",
     "settings.indexing.kiloModel.title": "Préréglage de modèle hébergé",
@@ -235,9 +248,6 @@ const REECRITS: Record<Langue, Record<string, string>> = {
   en: {
     "speechToText.error.loginRequired": "Speech input needs a transcription server: set its address in Settings.",
     "deviceAuth.title": "Account sign-in isn't available in Kua",
-    "profile.action.login": "Accounts unavailable",
-    "profile.expired": "Kua has no account sign-in yet.",
-    "profile.unavailable": "Kua has no account profile to load.",
     "profile.pass.subscribe": "Subscriptions aren't available in Kua.",
     "profile.pass.meter": "Monthly usage",
     "settings.indexing.kiloModel.title": "Hosted model preset",
@@ -300,7 +310,7 @@ export function modeleKua(
 // Clés de Kilo que Kua n'emploie plus : la carte d'accord depuis le refus en un clic (N4) (le bouton Reject de
 // confirmation, l'invite et l'aide du champ de raison) ; la carte d'erreur et la ligne d'activité de Kua (N5b) (le
 // repli « Détails » du texte brut, le bouton rouge d'annulation d'une nouvelle tentative) ; la ligne d'activité hors ligne,
-// dite par la carte de la panne A (N6). Elles restent dans les dictionnaires de Kilo (suivre
+// dite par la carte de la panne A (N6) ; la page de profil, remplacée par la page « Compte » (M6b). Elles restent dans les dictionnaires de Kilo (suivre
 // l'amont : aucun des vingt fichiers de langue n'est réécrit) ; les nommer ici dit à l'essai des clés sans usage de
 // Kilo (tests/unit/i18n-unused-keys.test.ts) qu'elles sont gardées exprès.
 export const CLES_KILO_GARDEES = [
@@ -310,4 +320,16 @@ export const CLES_KILO_GARDEES = [
   "error.details.show",
   "ui.sessionTurn.cancel",
   "session.status.offline",
+  "profile.title",
+  "profile.notLoggedIn",
+  "profile.expired",
+  "profile.unavailable",
+  "profile.stale",
+  "profile.action.login",
+  "profile.balance.title",
+  "profile.balance.refresh",
+  "profile.action.dashboard",
+  "profile.action.topUp",
+  "profile.action.logout",
+  "profile.switchFailed",
 ] as const

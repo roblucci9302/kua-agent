@@ -130,7 +130,10 @@ Ajouté :
   relire la liste, ou la redemande automatique de la carte ; scénario `passerelle.json`. Parcours `agent-compte` et
   `agent-compte-refus` (M6a, scénario `connexion.json`) : connexion par un lien, du champ au chat, puis liens faux ou
   déjà servis. Les autres parcours qui ont besoin du chat se connectent d'abord par l'écran (invitation d'essai par
-  `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Repères de l'écran, seule liste :
+  `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Parcours `agent-compte-retrait` (M6b,
+  scénario `compte.json`) : page « Compte », « Se déconnecter », reconnexion et réponse, puis compte coupé par
+  `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Repères de
+  l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
@@ -315,7 +318,7 @@ Ajouté :
   avec l'analyseur de TypeScript ; chaque exception est écrite et motivée dans `MARQUES_ECRITES`. `marque.ts` filtre
   aussi le génitif « VS Codes ». Les robots GitHub de Kilo n'ont plus de logo (`PRAvatar.tsx`). Essais de Kilo
   adaptés : `kilo-provider-memory`, `browser-broker`, `injected-prompt`, `git-executable`, `notebook-bridge`,
-  `agent-project-clone`, `worktree-diagnostics`, et les fixtures `pr-comments-render`, `profile-status`,
+  `agent-project-clone`, `worktree-diagnostics`, et les fixtures `pr-comments-render`,
   `browser-network`.
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
@@ -401,7 +404,7 @@ Modifié :
   `speech-to-text-source`, `commit-message/__tests__/index.spec.ts`, `browser-broker`, `git-executable`,
   `injected-prompt`, `kilo-provider-memory`, `notebook-bridge`, `worktree-diagnostics`, `agent-project-clone`,
   `language-cache`, `prompt-send-contract` (envoi réuni, N1) et les décors `browser-network`, `diff-comment-form`,
-  `pr-comments-render`, `profile-status`, et le double de vscode `tests/setup/vscode-mock.ts` (`MarkdownString`, et `ExtensionMode` depuis M4b-1). Restent : ce qui est envoyé au modèle,
+  `pr-comments-render`, et le double de vscode `tests/setup/vscode-mock.ts` (`MarkdownString`, et `ExtensionMode` depuis M4b-1). Restent : ce qui est envoyé au modèle,
   les écrans de compte, d'abonnement et de nuage, le fournisseur « Kilo Gateway », et les textes venus du moteur (le refus excepté, ci-dessous).
 - Les logos (chantier 1.6). Logo « Relais, version Verre » (design-system § 4.17), dans des fichiers à nous :
   `packages/kilo-vscode/assets/icons/kua-light|dark.svg|png` et `kua-icone.png` (icône de l'extension, grille de 128).
@@ -531,6 +534,15 @@ Modifié :
   l'état : `ready`, d'où la vue la tient, n'arrive qu'une fois le moteur prêt. Ni les Réglages, ni les
   sous-agents, ni le Gestionnaire d'agents n'ont l'écran ; ce dernier garde la carte « sans modèles », qui dit où se
   connecter, et que `sans-modeles.tsx` cache dans le panneau. Essais : `tests/unit/kua/ecran-connexion.test.ts`.
+
+- La page « Compte » (M6b, voie stricte) : `webview-ui/src/kua/page-compte.tsx`, à la place de la page de profil de
+  Kilo, dans le panneau à part (`webview-ui/settings/index.tsx`) et la vue « profile » (`App.tsx`), un `kua_change`
+  chacun ; forme : `packages/kilo-ui/src/styles/kua/kua-compte.css` ; le panneau et ses boutons s'appellent « Compte » /
+  « Account » (`textes-hote.ts`, `package.json`). Le Gestionnaire d'agents suit la connexion (`sans-modeles.tsx`) et dit
+  où se reconnecter, même quand le moteur a encore ses modèles. Essais : `tests/unit/kua/page-compte.test.ts`.
+  Retirés : `ProfileView.tsx`, ses histoires et leurs images, ses deux essais ; ses clés de texte restent dans les
+  dictionnaires de Kilo (`CLES_KILO_GARDEES`). `DeviceAuthCard.tsx` et `ProviderUsageCards.tsx` ne sont plus montés
+  nulle part, gardés pour suivre l'amont : à trancher avec la page du forfait et de l'usage (étape 5).
 
 - Les restes de Kilo (M4b-3) : rien à l'écran qui ne marche plus. Essais : `tests/unit/kua/restes.test.ts`
   (`kua restes de kilo`) et sa fixture `tests/fixtures/kua/restes.tsx`.

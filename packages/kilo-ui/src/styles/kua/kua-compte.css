@@ -1,0 +1,65 @@
+/*
+ * Kua : la page « Compte » (M6b ; maquette Page-Compte, haut de page), dans le panneau à part et la vue « profile »
+ * (kilo-vscode/webview-ui/src/kua/page-compte.tsx). Valeurs sans jeton, prises à la maquette : marges 28 et 40 px,
+ * titre en 22/28 px serré à -0.025em, ligne de 36 px, bouton de 30 px.
+ */
+
+body [data-kua="compte"] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 720px;
+  padding: 28px 40px;
+  overflow-y: auto;
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-base);
+}
+
+body [data-kua="compte-titre"] {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 28px;
+}
+
+body [data-slot="kua-compte-ligne"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kua-esp-7);
+  min-height: 36px;
+}
+
+/* Une adresse longue se replie au lieu de pousser le bouton hors de la page. */
+body [data-kua="compte-courriel"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body [data-kua="compte-deconnecter"] {
+  height: 30px;
+  margin: 0 0 0 auto;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-filet);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-base);
+  cursor: pointer;
+}
+
+body [data-kua="compte-deconnecter"]:focus-visible {
+  outline: 2px solid var(--kua-anneau);
+  outline-offset: 2px;
+}
+
+body [data-kua="compte-absent"] {
+  margin: 0;
+  color: var(--kua-texte-2);
+}

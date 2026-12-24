@@ -7,14 +7,12 @@ import { Base } from "../src/context/provider-base"
 import { Session } from "../src/context/provider-session"
 import { MemoryProvider } from "../src/context/memory"
 import { useVSCode } from "../src/context/vscode"
-import { useServer } from "../src/context/server"
+import { PageCompteKua } from "../src/kua/page-compte" // kua_change: la page « Compte » (M6b)
 
 const MigrationWizard = lazy(() => import("../src/components/migration/MigrationWizard"))
-const ProfileView = lazy(() => import("../src/components/profile/ProfileView"))
 
 const Content = () => {
   const vscode = useVSCode()
-  const server = useServer()
   const host = window as typeof window & {
     KILO_SETTINGS?: { tab?: string; projectId?: string }
     KILO_AGENT_MANAGER_SETTINGS?: boolean
@@ -52,16 +50,8 @@ const Content = () => {
         fallback={
           <Switch>
             <Match when={profile()}>
-              <ProfileView
-                profileData={server.profileData()}
-                providerUsage={server.providerUsage()}
-                providerUsageLoading={server.providerUsageLoading()}
-                providerUsageError={server.providerUsageError()}
-                deviceAuth={server.deviceAuth()}
-                onLogin={server.startLogin}
-                onRequestProviderUsage={server.requestProviderUsage}
-                onRefreshProviderUsage={server.refreshProviderUsage}
-              />
+              {/* kua_change: la page « Compte » de Kua, à la place de la page de profil de Kilo (M6b) */}
+              <PageCompteKua />
             </Match>
             <Match when={!profile()}>
               <Settings

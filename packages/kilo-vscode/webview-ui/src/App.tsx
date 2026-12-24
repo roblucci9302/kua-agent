@@ -2,7 +2,6 @@ import { Component, createSignal, createMemo, createEffect, Switch, Match, Show,
 import { DataProvider } from "@kilocode/kilo-ui/context/data"
 import { BoardNavigationProvider } from "@kilocode/kilo-ui/context/board-navigation"
 import Settings from "./components/settings/Settings"
-import ProfileView from "./components/profile/ProfileView"
 import { useVSCode } from "./context/vscode"
 import { useServer } from "./context/server"
 import { useProvider } from "./context/provider"
@@ -24,6 +23,7 @@ import { strongest } from "./utils/session-activity"
 import { adjacentTab } from "./utils/local-tabs"
 import { focusPrompt } from "./utils/tab-navigation"
 import { ConnexionKua } from "./kua/connexion" // kua_change
+import { PageCompteKua } from "./kua/page-compte" // kua_change: la page « Compte » (M6b)
 import { createPlanOpener } from "./utils/open-plan"
 import type { PermissionFileDiff } from "./types/messages"
 
@@ -497,17 +497,8 @@ const AppContent: Component = () => {
               <HistoryView onSelectSession={handleSelectSession} onBack={() => setCurrentView("newTask")} />
             </Match>
             <Match when={currentView() === "profile"}>
-              <ProfileView
-                profileData={server.profileData()}
-                profileStatus={server.profileStatus()}
-                providerUsage={server.providerUsage()}
-                providerUsageLoading={server.providerUsageLoading()}
-                providerUsageError={server.providerUsageError()}
-                deviceAuth={server.deviceAuth()}
-                onLogin={server.startLogin}
-                onRequestProviderUsage={server.requestProviderUsage}
-                onRefreshProviderUsage={server.refreshProviderUsage}
-              />
+              {/* kua_change: la page « Compte » de Kua, à la place de la page de profil de Kilo (M6b) */}
+              <PageCompteKua />
             </Match>
             <Match when={currentView() === "settings"}>
               <Settings

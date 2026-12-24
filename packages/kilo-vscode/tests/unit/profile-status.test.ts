@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import type { KiloClient } from "@kilocode/sdk/v2/client"
 import { sendProfile } from "../../src/kilo-provider/handlers/auth"
-import { fixture } from "../fixtures/run"
 
 const profile = {
   profile: { email: "user@example.test" },
@@ -59,5 +58,3 @@ describe("sendProfile", () => {
     ])
   })
 })
-
-it("renders expired, unavailable and stale profile states", () => fixture("profile-status"), 30_000)
