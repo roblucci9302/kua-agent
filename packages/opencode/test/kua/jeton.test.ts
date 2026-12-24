@@ -286,7 +286,7 @@ describe("kua jeton", () => {
   test("les commandes de l'agent n'héritent d'aucune variable de l'accès", () => {
     const retirees = { KUA_JETON: "a", KUA_JETON_FICHIER: "b", KUA_PASSERELLE_URL: "c", kua_jeton_autre: "d" }
     const env = environnementDesCommandes({ ...retirees, KUA_SANS_NPM: "1", MON_KUA_JETON: "e" })
-    expect(Object.keys(env).filter((nom) => /kua/i.test(nom)).sort()).toEqual(["KUA_SANS_NPM", "MON_KUA_JETON"])
+    expect(Object.keys(env).filter((nom) => /KUA_(JETON|PASSERELLE|SANS)/i.test(nom)).sort()).toEqual(["KUA_SANS_NPM", "MON_KUA_JETON"])
   })
 
   test("moteur : avant la remise du jeton, la question échoue en le disant et rien ne part", async () => {

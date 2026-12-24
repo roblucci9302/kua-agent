@@ -191,7 +191,9 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const compte = await identifier(requete, cible?.fournisseur, outils.magasin)
   suivi.connu.compte = compte.id
   if (estListeModeles(requete.method, adresse)) {
-    const modeles = annoncerModeles(outils.table, outils.ouverts, outils.reglages.plafonds)
+    // Sans clé, le fournisseur ne pourrait que refuser : ses modèles ne sont pas annoncés.
+    const servis = outils.ouverts.filter((nom) => outils.reglages.fournisseurs[nom].cle)
+    const modeles = annoncerModeles(outils.table, servis, outils.reglages.plafonds)
     suivi.noter({ ...suivi.connu, evenement: "fin", statut: 200 })
     return Response.json({ modeles })
   }

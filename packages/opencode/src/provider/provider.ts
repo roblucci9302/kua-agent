@@ -61,6 +61,7 @@ import {
 // kilocode_change end
 import { ProviderError } from "./error"
 import { KuaSansNpm } from "@/kua/sans-npm" // kua_change - npm coupé pour les fournisseurs non embarqués
+import { KuaJeton } from "@/kua/jeton" // kua_change - le fournisseur `kua` ne parle qu'à notre serveur (M4b-1)
 
 const OPENAI_HEADER_TIMEOUT_DEFAULT = 300_000
 
@@ -1830,6 +1831,7 @@ const layer = Layer.effect(
 
     async function resolveSDK(model: Model, s: State, envs: Record<string, string | undefined>) {
       try {
+        KuaJeton.verifierPaquet(model.providerID, model.api.npm) // kua_change - refus avant tout import, `file://` compris
         const provider = s.providers[model.providerID]
         const options = { ...provider.options }
         vertexOptions(model.providerID, model.api.npm, options) // kilocode_change - hydrate stored credentials
@@ -1899,7 +1901,7 @@ const layer = Layer.effect(
         const existing = s.sdk.get(key)
         if (existing) return existing
 
-        const customFetch = options["fetch"]
+        const customFetch = KuaJeton.appelReseau(model, options["fetch"]) // kua_change - jeton et adresse de `kua`
         const chunkTimeout = options["chunkTimeout"]
         const headerTimeout = options["headerTimeout"]
         delete options["chunkTimeout"]
@@ -1986,6 +1988,7 @@ const layer = Layer.effect(
       } catch (e) {
         if (e instanceof EndpointConfigError) throw e // kilocode_change - show the endpoint error itself
         if (e instanceof KuaSansNpm.RefusNpm) throw e // kua_change - montrer le refus lui-même
+        if (e instanceof KuaJeton.RefusAcces) throw e // kua_change - idem
         throw new InitError({ providerID: model.providerID, cause: e })
       }
     }

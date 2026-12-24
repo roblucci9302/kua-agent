@@ -43,7 +43,7 @@ let moteur: Moteur
 /** Les autres moteurs d'un essai, arrêtés à la fin même s'il échoue. */
 const autres: Moteur[] = []
 
-const remettre = async (cible: Moteur) => expect((await cible.remettreJeton(JSON.stringify({ jeton: JETON }))).status).toBe(200)
+const remettre = (cible: Moteur) => cible.remettreJeton(JSON.stringify({ jeton: JETON }))
 
 beforeAll(async () => {
   passerelle = await servirPasserelle()

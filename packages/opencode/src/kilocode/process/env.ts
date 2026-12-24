@@ -11,5 +11,8 @@ export function model(extra?: NodeJS.ProcessEnv | null): Record<string, string> 
   delete env.KILO_CONFIG
   delete env.KILO_CONFIG_CONTENT
   delete env.KILO_CONFIG_DIR
+  // kua_change start - les commandes de l'agent ne voient rien de l'accès à notre serveur (M4b-1)
+  for (const nom of Object.keys(env)) if (/^KUA_(JETON|PASSERELLE)/i.test(nom)) delete env[nom]
+  // kua_change end
   return env
 }

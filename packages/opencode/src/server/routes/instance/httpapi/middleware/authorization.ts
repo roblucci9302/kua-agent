@@ -17,6 +17,7 @@ const REQUIRED_AUTH_PATHS = new Set([
   "/permission/allow-everything",
   "/kilocode/snapshot/remove",
   "/kilocode/worktree/teardown",
+  "/kua/jeton", // kua_change - la remise du jeton exige toujours le mot de passe (M4b-1)
 ])
 // kilocode_change end
 

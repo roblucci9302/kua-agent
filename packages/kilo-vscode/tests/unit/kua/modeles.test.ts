@@ -198,7 +198,9 @@ describe("kua modeles du serveur", () => {
   })
 
   it("ignore un champ inconnu : un serveur plus récent reste lisible", () => {
-    expect(configurer(annonce({ nouveau: { a: 1 } }))).toStrictEqual(configurer(annonce()))
+    const lue = configurer(annonce({ nouveau: { a: 1 } }))
+    expect(lue.provider.kua.whitelist).toEqual(["anthropic/zorglub-9"])
+    expect(lue).toStrictEqual(configurer(annonce()))
   })
 
   it("garde le premier de deux modèles de même nom", () => {
