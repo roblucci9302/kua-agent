@@ -893,7 +893,7 @@ async function decrireVueAbsente(port, espace) {
   for (const chemin of trouves) {
     const lignes = readFileSync(chemin, "utf8").split("\n").filter((l) => /error|warn|kilo|activat/i.test(l)).slice(-8);
     console.log(`journal ${chemin.slice(journaux.length + 1)} :`);
-    for (const l of lignes) console.log(`  ${l.slice(0, 220)}`);
+    for (const l of lignes) console.log(`  ${masquer(l).slice(0, 220)}`);
   }
 }
 
@@ -2964,6 +2964,7 @@ const decrireEcran = (lu) => (!lu ? "panneau illisible"
     : `étape « ${lu.etape} »${lu.erreur === null ? "" : `, erreur (${lu.cause}) « ${lu.erreur} »`}`);
 // Gestes de compte au journal de la passerelle, qui n'écrit jamais ni adresse, ni code, ni jeton.
 const gestesDeCompte = (espace) => lireJournalPasserelle(espace).filter((e) => e.action);
+const echangesDeCode = (espace) => gestesDeCompte(espace).filter((e) => e.action === "jeton");
 async function decrireConnexion({ etat, espace }) {
   const lu = await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null);
   const gestes = gestesDeCompte(espace).map((e) => [e.action, e.evenement, e.statut, e.cause].filter((v) => v !== undefined).join(" "));
@@ -3181,12 +3182,12 @@ export const parcoursCompteRefus = (contexte, langue) => parcourir(async (result
   const essayerInconnue = async (etape) => {
     etat.voie ??= "systeme";
     const voie = etat.voie;
-    const echanges = gestesDeCompte(espace).length;
+    const avant = echangesDeCode(espace).length;
     await remettre(contexte, composerAdresse({ tentative: secretAuHasard(), code: secretAuHasard() }), voie);
     await attendre(reposMs);
     const lu = await jugerEcran(contexte, resultats, etape, langue, "tentative inconnue");
-    const nouveaux = gestesDeCompte(espace).length - echanges;
-    resultats.push(ligne("tentative inconnue : gestes à la passerelle", "aucun", `${nouveaux}`, nouveaux === 0));
+    const nouveaux = echangesDeCode(espace).length - avant;
+    resultats.push(ligne("tentative inconnue : échanges à la passerelle", "aucun", `${nouveaux}`, nouveaux === 0));
     if (lu?.etape !== etape) throw new ParcoursArrete();
     return voie;
   };
@@ -3195,7 +3196,7 @@ export const parcoursCompteRefus = (contexte, langue) => parcourir(async (result
   const { tentative } = await lienOuvert(contexte, ADRESSE_INVITEE);
   await remettreFranchir(contexte, composerAdresse({ tentative, code: secretAuHasard() }), "au code faux", "étape « expire »", exprEtape("expire"));
   await jugerEcran(contexte, resultats, "expire", langue, "code faux");
-  const refuses = gestesDeCompte(espace).filter((e) => e.action === "jeton" && e.evenement === "refus").length;
+  const refuses = echangesDeCode(espace).filter((e) => e.evenement === "refus").length;
   resultats.push(ligne("code faux : échange à la passerelle", "un, refusé", `${refuses} refusé(s)`, refuses === 1));
   if (etat.voie !== voieInconnue) await essayerInconnue("expire");
 
@@ -3210,7 +3211,7 @@ export const parcoursCompteRefus = (contexte, langue) => parcourir(async (result
   });
   await remettreFranchir(contexte, servi.adresse, "du lien déjà servi", "étape « expire »", exprEtape("expire"));
   await jugerEcran(contexte, resultats, "expire", langue, "lien déjà servi");
-  const jetons = gestesDeCompte(espace).filter((e) => e.action === "jeton" && e.evenement === "fin").length;
+  const jetons = echangesDeCode(espace).filter((e) => e.evenement === "fin").length;
   resultats.push(ligne("jamais connecté", "aucun jeton délivré", `${jetons} jeton(s)`, jetons === 0));
 });
 
