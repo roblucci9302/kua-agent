@@ -12,6 +12,7 @@ import { useProvider } from "../context/provider"
 import { useServer } from "../context/server"
 import { useSession } from "../context/session"
 import { useVSCode } from "../context/vscode"
+import { useWorktreeMode } from "../context/worktree-mode"
 import { IconeRefuse } from "./carte-erreur"
 import { texteKua } from "./textes"
 
@@ -83,8 +84,13 @@ export function utiliserDemandeGardee(composeur: {
 export function CarteSansModelesKua(props: { panne: boolean; gardee: boolean }) {
   const server = useServer()
   const session = useSession()
+  const provider = useProvider()
+  // Pas connecté : le panneau a son écran (connexion.tsx). Le Gestionnaire d'agents ne l'a pas, et garde la carte.
+  const ecranAilleurs = useWorktreeMode() !== undefined
+  const connexion = () => provider.kuaPanne() === "connexion" && !ecranAilleurs
   // Jamais deux cartes de panne : session hors ligne, celle de la connexion perdue est dans le fil.
-  const visible = () => props.panne && server.isConnected() && session.statusInfo().type !== "offline"
+  const visible = () =>
+    props.panne && !connexion() && server.isConnected() && session.statusInfo().type !== "offline"
   return (
     <Show when={visible()}>
       <Carte gardee={props.gardee} />

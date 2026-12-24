@@ -23,6 +23,7 @@ import { dispatchAgentManagerEditPreview } from "./utils/agent-manager-events"
 import { strongest } from "./utils/session-activity"
 import { adjacentTab } from "./utils/local-tabs"
 import { focusPrompt } from "./utils/tab-navigation"
+import { ConnexionKua } from "./kua/connexion" // kua_change
 import { createPlanOpener } from "./utils/open-plan"
 import type { PermissionFileDiff } from "./types/messages"
 
@@ -544,7 +545,10 @@ const App: Component = () => {
           <LocalTabsProvider>
             <ProviderShell.Chat>
               <DataBridge>
-                <AppContent />
+                {/* kua_change: l'écran de connexion, par-dessus toutes les vues, qui restent montées (M6a) */}
+                <ConnexionKua>
+                  <AppContent />
+                </ConnexionKua>
               </DataBridge>
             </ProviderShell.Chat>
           </LocalTabsProvider>

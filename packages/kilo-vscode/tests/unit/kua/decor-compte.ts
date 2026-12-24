@@ -1,18 +1,16 @@
 // kua_change: décor propre à Kua (M6a, « se connecter à Kua »), sans essai : la vraie passerelle et ses comptes, avec son
-// faux service d'e-mails, sur un port de cette machine ; le coffre de secrets d'un Mac, commun à ses fenêtres ; et des
-// fenêtres de Kua, chacune avec son vrai accès (src/kua/acces.ts), un faux moteur et de vrais panneaux.
+// faux service d'e-mails, sur un port de cette machine ; et des fenêtres de Kua, qui partagent un coffre
+// (decor-coffre.ts), chacune avec son vrai accès (src/kua/acces.ts), un faux moteur et de vrais panneaux.
 import { administrer, creerBancComptes, lienRecu, type OptionsComptes } from "../../../../../kua/passerelle/essais/compte-outils"
 import { creerAcces } from "../../../src/kua/acces"
+import { recevoirAdresse } from "../../../src/kua/compte-lien"
 import { fauxMoteur, fauxPanneau, fermer } from "./decor-acces"
+import type { CoffreDuMac } from "./decor-coffre"
 
 export const INVITEE = "invitee@exemple.test"
 export const INCONNUE = "inconnue@exemple.test"
 export const MINUTE_MS = 60_000
 export const MOT_DE_PASSE = "mot-de-passe-d-essai"
-
-// Chargés à la demande : sans eux, chaque essai dit ce qui lui manque, au lieu d'un fichier entier illisible.
-const { recevoirAdresse } = await import("../../../src/kua/compte-lien").catch(() => ({ recevoirAdresse: undefined }))
-const { creerCoffre } = await import("../../../src/kua/compte-coffre").catch(() => ({ creerCoffre: undefined }))
 
 export type AppelNote = { methode: string; chemin: string; autorisation: string | null; corps: string }
 
@@ -64,46 +62,6 @@ export type ServeurDeKua = Awaited<ReturnType<typeof serveurDeKua>>
 
 function expectOk(reponse: Response) {
   if (!reponse.ok) throw new Error(`décor : la passerelle a répondu ${reponse.status}`)
-}
-
-type Changement = { key: string }
-
-/** Le coffre d'un Mac, commun à ses fenêtres. `panne` : il refuse d'écrire. */
-export function coffreDuMac() {
-  const donnees = new Map<string, string>()
-  const ecouteurs = new Set<(changement: Changement) => void>()
-  const scene = { panne: false, lectures: 0 }
-  const prevenir = (key: string) => {
-    for (const ecouteur of ecouteurs) ecouteur({ key })
-  }
-  const secrets = {
-    keys: async () => [...donnees.keys()],
-    get: async (cle: string) => {
-      scene.lectures++
-      return donnees.get(cle)
-    },
-    store: async (cle: string, valeur: string) => {
-      if (scene.panne) throw new Error(`écriture refusée : ${valeur}`)
-      donnees.set(cle, valeur)
-      prevenir(cle)
-    },
-    delete: async (cle: string) => {
-      donnees.delete(cle)
-      prevenir(cle)
-    },
-    onDidChange: (ecouteur: (changement: Changement) => void) => {
-      ecouteurs.add(ecouteur)
-      return { dispose: () => void ecouteurs.delete(ecouteur) }
-    },
-  }
-  return { secrets, scene, contenu: () => [...donnees.values()].join("\n"), cles: () => [...donnees.keys()] }
-}
-export type CoffreDuMac = ReturnType<typeof coffreDuMac>
-
-/** Un accès déjà rangé, par la fonction de l'application. */
-export async function poserAcces(coffre: CoffreDuMac, adresse: string, jeton: string) {
-  if (!creerCoffre) throw new Error("src/kua/compte-coffre.ts : `creerCoffre` manque")
-  await creerCoffre(() => coffre.secrets).rangerAcces({ adresse, jeton })
 }
 
 type EtatVu = { etape?: string; adresse?: string; erreur?: string; occupe?: boolean; reessayer?: boolean; renvoiLe?: number }
@@ -165,7 +123,6 @@ export async function fenetre(coffre: CoffreDuMac, adresse: string | undefined, 
     vue,
     /** L'éditeur remet cette adresse `kua://` à cette fenêtre. */
     recevoir: async (lien: string) => {
-      if (!recevoirAdresse) throw new Error("src/kua/compte-lien.ts : `recevoirAdresse` manque")
       const { pathname: path, searchParams } = new URL(lien)
       // Comme l'éditeur : la requête lui arrive décodée.
       const query = [...searchParams].map(([nom, valeur]) => `${nom}=${valeur}`).join("&")

@@ -18,6 +18,7 @@ import type {
 import type { AgentManagerSidebarTarget } from "./webview-messages"
 import type { PermissionRequest } from "./permissions"
 import type { AnacondaDesktopExtensionMessage } from "../../../../src/shared/anaconda-desktop-messages"
+import type { MessageEtatConnexion } from "../../../../src/kua/compte-etat" // kua_change
 import type { BrowserFeedbackData, BrowserReference } from "../../../../src/shared/browser-feedback"
 import type { BrowserCursor, BrowserFrame } from "../../../../src/shared/browser-stream"
 import type { CodeContext } from "../../../../src/shared/code-context"
@@ -592,8 +593,8 @@ export interface ProvidersLoadedMessage {
   loadFailed?: boolean
   /** kua_change: à quelle vitesse chaque modèle de Kua consomme la limite, par clé (M4b-2, src/kua/acces.ts). */
   vitesses?: Record<string, number>
-  /** kua_change: pourquoi Kua n'a aucun modèle : serveur injoignable, ou accès refusé et réponse inutilisable (M4b-2). */
-  kuaPanne?: "reseau" | "acces"
+  /** kua_change: pourquoi Kua n'a aucun modèle : serveur injoignable ; accès refusé ou réponse inutilisable (M4b-2) ; pas connecté (M6a). */
+  kuaPanne?: "reseau" | "acces" | "connexion"
 }
 
 export interface AgentsLoadedMessage {
@@ -2112,3 +2113,4 @@ export type ExtensionMessage =
   | MemoryOperationResultMessage
   | BackgroundJobsLoadedMessage
   | SessionBoardLoadedMessage
+  | MessageEtatConnexion // kua_change: où en est la connexion (M6a)

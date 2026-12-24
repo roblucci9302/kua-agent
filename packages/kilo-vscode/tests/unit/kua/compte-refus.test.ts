@@ -5,17 +5,16 @@ import { afterEach, describe, expect, it, setSystemTime } from "bun:test"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { fauxServeur, fermer, fermerTout } from "./decor-acces"
+import { coffreDuMac, poserAcces } from "./decor-coffre"
 import {
   INCONNUE,
   INVITEE,
   MINUTE_MS,
-  coffreDuMac,
   connecter,
   demander,
   ecouterConsole,
   fenetre,
   jusqua,
-  poserAcces,
   repit,
   secretsDans,
   serveurDeKua,
@@ -127,7 +126,7 @@ describe("kua compte refus", () => {
     await kua.vue.attendre("lien")
   })
 
-  it("attente échue : le lien est ignoré sans appel, et la fenêtre rouverte ne la montre plus", async () => {
+  it("attente échue : le lien est ignoré sans appel, l'écran dit « expire », et la fenêtre rouverte ne la montre plus", async () => {
     const serveur = await serveurDeKua()
     const coffre = coffreDuMac()
     const kua = await fenetre(coffre, serveur.adresse)
@@ -135,7 +134,7 @@ describe("kua compte refus", () => {
     const lien = await serveur.cliquer()
     setSystemTime(new Date(Date.now() + 15 * MINUTE_MS + 1))
     await kua.recevoir(lien)
-    await repit()
+    await kua.vue.attendre("expire")
     expect(serveur.vers("/compte/jeton")).toEqual([])
     expect(kua.mises.devant).toBe(0)
     const rouverte = await fenetre(coffre, serveur.adresse)

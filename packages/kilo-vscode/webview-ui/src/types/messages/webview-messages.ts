@@ -1,3 +1,4 @@
+import type { MessageConnexion } from "../../../../src/kua/compte-etat" // kua_change
 import type { InstallMarketplaceItemOptions, MarketplaceItem } from "../marketplace"
 import type { FileAttachment } from "./parts"
 import type { MessageLoadMode } from "./sessions"
@@ -1410,6 +1411,9 @@ export interface KuaRelireModelesRequest {
   type: "kuaRelireModeles"
 }
 
+// kua_change: l'écran de connexion : demander l'état, puis ses gestes (M6a)
+export type KuaConnexionRequest = MessageConnexion
+
 export interface ReloadRequest {
   type: "reload"
 }
@@ -1999,6 +2003,7 @@ export type WebviewMessage =
   | RetryConnectionRequest
   | KuaReessayerConnexionRequest // kua_change
   | KuaRelireModelesRequest // kua_change
+  | KuaConnexionRequest // kua_change
   | ReloadRequest
   | OpenSubAgentViewerRequest
   | PreviewImageRequest

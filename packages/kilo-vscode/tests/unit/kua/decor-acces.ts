@@ -1,9 +1,7 @@
 // kua_change: décor propre à Kua (M4b-2), sans essai : le vrai accès à notre serveur (src/kua/acces.ts) entre un faux
 // serveur de Kua et un faux moteur, tous deux sur cette machine, et un vrai KiloProvider branché sur un faux accès.
-import * as fs from "node:fs"
-import * as os from "node:os"
-import * as path from "node:path"
 import { creerAcces } from "../../../src/kua/acces"
+import { coffreDuMac, poserAcces } from "./decor-coffre"
 
 // Le double de vscode vient du préchargement commun (tests/setup/vscode-mock.ts).
 const { KiloProvider } = await import("../../../src/KiloProvider")
@@ -82,12 +80,12 @@ export async function preparerAcces(options: {
   moteur?: { port: number }
   sansJeton?: boolean
 }) {
-  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "kua-relire-"))
-  fermetures.push(() => fs.rmSync(dossier, { recursive: true, force: true }))
-  const fichier = path.join(dossier, "jeton")
-  const poserJeton = () => fs.writeFileSync(fichier, JETON, { mode: 0o600 })
-  if (!options.sansJeton) poserJeton()
-  const acces = creerAcces({ KUA_PASSERELLE_URL: options.serveur?.adresse, KUA_JETON_FICHIER: fichier })
+  const coffre = coffreDuMac()
+  const adresse = options.serveur?.adresse
+  /** Comme une connexion faite dans une autre fenêtre. */
+  const poserJeton = () => poserAcces(coffre, adresse ?? "https://kua.invalid", JETON)
+  if (!options.sansJeton) await poserJeton()
+  const acces = creerAcces(() => coffre.secrets, { KUA_PASSERELLE_URL: adresse })
   const depart = await acces.preparer()
   if (options.moteur) await depart.remettre(options.moteur.port, MOT_DE_PASSE)
   return { acces, depart, poserJeton }
@@ -106,7 +104,7 @@ type Interne = {
 
 /** Un vrai KiloProvider : ses fournisseurs viennent d'un faux moteur sans modèle, son accès et ses réglages de l'essai. */
 export async function fauxPanneau(
-  kuaAcces: unknown,
+  kuaAcces: object | undefined,
   fournisseurs: () => unknown = () => ({ all: [], connected: [], default: {} }),
   reglages: { hideTopBar?: boolean } = {},
 ) {
@@ -117,7 +115,8 @@ export async function fauxPanneau(
   }
   const rien = () => () => undefined
   const connexion = {
-    kuaAcces,
+    // Un faux accès n'a pas à dire ce qu'un essai ne regarde pas.
+    kuaAcces: kuaAcces ? { surPanne: rien, ...kuaAcces } : kuaAcces,
     connect: async () => {},
     getClient: () => client,
     onEventFiltered: rien,

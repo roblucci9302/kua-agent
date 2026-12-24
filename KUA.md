@@ -163,10 +163,21 @@ Ajouté :
   Adresse : `KUA_PASSERELLE_URL`, sinon une constante, vide jusqu'à M13. M4b-2 : `relire()` relit la liste et la donne au
   moteur parti SANS modèle (`PUT /kua/modeles`), sans le relancer ; les appels simultanés n'en font qu'un, et rien n'est
   relu quand le moteur a ses modèles. `etat()` : la vitesse de chaque modèle, et la raison de la panne (`reseau` : le
-  serveur n'a pas répondu ; `acces` : ni adresse ni jeton, refus, ou réponse inutilisable).
-  **Provisoire, retiré par M6 (la connexion)** : le jeton vient du fichier `KUA_JETON_FICHIER`, réservé au banc
-  d'essai, effacé aussitôt lu et gardé en mémoire ; une fenêtre ouverte ou rechargée ensuite n'a donc pas de modèle.
+  serveur n'a pas répondu ; `acces` : pas d'adresse, refus, ou réponse inutilisable ; `connexion` : pas encore de jeton).
+  M6a : le jeton vient de la connexion (`compte.ts`, ci-dessous) ; arrivé après le démarrage, ou changé, il est remis au
+  moteur même s'il a déjà ses modèles. L'appel protégé est dans `reseau.ts`, commun aux trois demandes à notre serveur.
   Essais (vrai `ServerManager`, faux moteur, faux serveur) : `tests/unit/kua/acces.test.ts` et `serveur-absent.test.ts`.
+- `packages/kilo-vscode/src/kua/compte*.ts` (M6a, voie stricte) : la connexion par un lien reçu par e-mail, contre
+  `kua/passerelle/connexion.ts`. `compte.ts` : où en est la fenêtre, et ce qui la fait avancer, une opération à la fois.
+  `compte-serveur.ts` : demander un lien, échanger le code ; le vérificateur (32 octets) ne part qu'à l'échange.
+  `compte-coffre.ts` : dans les secrets de l'éditeur seulement, le jeton AVEC le serveur qui l'a délivré (il n'est envoyé
+  à aucun autre), et trois liens en attente au plus, un quart d'heure ; le code du lien n'est gardé qu'en mémoire.
+  `compte-lien.ts` : la seule adresse `kua://` écoutée, `/kua/connexion` ; une tentative que ce Mac n'a pas demandée n'a
+  aucun effet. `compte-panneau.ts` et `compte-etat.ts` : ce que le panneau envoie et reçoit, ni tentative, ni code, ni
+  vérificateur, ni jeton. Les autres fenêtres suivent par `onDidChange`. Sans adresse de serveur, rien de tout cela.
+  Essais, contre la vraie passerelle : `tests/unit/kua/compte-connexion.test.ts` et `compte-refus.test.ts`.
+  **Limites connues.** Session refusée ou échue : pas de retour à l'écran avant M6b. Trousseau qui refuse d'écrire : la
+  connexion ne vaut que pour la fenêtre.
 - `packages/opencode/src/kua/jeton.ts` et `jeton-route.ts` (M4b-1, voie stricte) : le jeton d'accès à notre serveur,
   remis par `PUT /kua/jeton`, corps `{"jeton": "..."}` (`true` ; 400 si le corps contient autre chose ; 401 sans le mot
   de passe du serveur du moteur, ou si ce serveur n'en a pas). Il reste en mémoire, n'est jamais rendu, et un nouveau
@@ -500,6 +511,15 @@ Modifié :
   retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
 
+- L'écran de connexion (M6a, voie stricte) : `webview-ui/src/kua/connexion.tsx` enveloppe `<AppContent />` dans
+  `webview-ui/src/App.tsx` (un `kua_change`, plus l'import) ; les vues dessous restent montées, inertes. Étapes :
+  `webview-ui/src/kua/connexion-etapes.tsx` ; forme : `packages/kilo-ui/src/styles/kua/kua-connexion.css`. Ses repères
+  `data-kua` sont le contrat du banc (`kua/ecran/mesurer-coque.mjs`). Messages `kuaConnexion` et `kuaConnexionEtat`
+  (`webview-ui/src/types/messages/`), routés par `src/kilo-provider/early-message.ts` vers `brancherConnexion`
+  (`compte-panneau.ts`), que `src/KiloProvider.ts` branche et débranche avec le panneau. Ni les Réglages, ni les
+  sous-agents, ni le Gestionnaire d'agents n'ont l'écran ; ce dernier garde la carte « sans modèles », qui dit où se
+  connecter, et que `sans-modeles.tsx` cache dans le panneau. Essais : `tests/unit/kua/ecran-connexion.test.ts`.
+
 - Les restes de Kilo (M4b-3) : rien à l'écran qui ne marche plus. Essais : `tests/unit/kua/restes.test.ts`
   (`kua restes de kilo`) et sa fixture `tests/fixtures/kua/restes.tsx`.
   - Fournisseurs : `webview-ui/src/kua/reglages.ts` (`ongletReglages`, `ongletRetire`) : l'onglet « Fournisseurs »
@@ -518,7 +538,11 @@ Modifié :
     réglage d'autocomplétion (`kua_change`). Les fichiers de Kilo restent en place.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
-  (`kua_change`), avant tout module de Kilo.
+  (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion
+  (`compte-lien.ts`) ; les routes de Kilo (`/kilocode/s/…`, `/kilocode/switch`, `/kilocode/model`) sont retirées, car une
+  page web les ouvrirait sans question. Ce qui ne servait qu'à elles reste en place, sans appelant : `openCloudSession`,
+  `selectKiloModel` et `pendingKiloModel` (`src/KiloProvider.ts`), et leurs messages dans le panneau, dispersés dans
+  trop de fichiers de Kilo pour un petit retrait.
 
 - `packages/kilo-vscode/src/agent-manager/project/avatar.ts` : `download` ne télécharge plus
   l'avatar depuis github.com (constante `TELECHARGER = false`) ; il note un échec comme Kilo le
@@ -554,6 +578,7 @@ Modifié :
   processus) ; l'environnement du moteur passé par `appliquerCoupures(path.dirname(cliPath), …)`,
   en dernier, sans rien changer à l'intérieur de l'objet de Kilo. M4b-1 : `acces.preparer()` avant le lancement, son
   résultat donné à `appliquerCoupures`, et, au port détecté, `acces.remettre(…)` avant `resolve` (`acces.ts`).
+  M6a : `acces` est créé dans le constructeur, avec les secrets de l'éditeur.
 
 - Modèle par défaut (M4b-1) : les réglages `kilo-code.new.model.providerID` et `.modelID` (`kilo-auto/free`) sont retirés
   de `packages/kilo-vscode/package.json` (JSON, sans marqueur possible) et `src/KiloProvider.ts` ne les lit plus ; dans

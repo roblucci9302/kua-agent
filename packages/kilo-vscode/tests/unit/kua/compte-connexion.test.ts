@@ -5,17 +5,16 @@ import { afterEach, describe, expect, it, setSystemTime } from "bun:test"
 import { demande } from "../../../../../kua/passerelle/essais/outils"
 import { defiDe } from "../../../../../kua/passerelle/essais/compte-outils"
 import { fermerTout } from "./decor-acces"
+import { coffreDuMac, poserAcces } from "./decor-coffre"
 import {
   INVITEE,
   MINUTE_MS,
   MOT_DE_PASSE,
-  coffreDuMac,
   connecter,
   demander,
   ecouterConsole,
   fenetre,
   jusqua,
-  poserAcces,
   repit,
   secretsDans,
   serveurDeKua,

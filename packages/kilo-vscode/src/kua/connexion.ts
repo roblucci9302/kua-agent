@@ -42,6 +42,11 @@ export async function relireModeles(acces: AccesDesPanneaux | undefined, panneau
   if (!acces) return
   if (acces.pleine()) return panneau.relireTout()
   await acces.relire()
+  await annoncerPanne(acces, panneau)
+}
+
+/** Sans modèle, et pour une autre raison que celle que ce panneau montre : il relit les fournisseurs, qui la portent. */
+export async function annoncerPanne(acces: AccesDesPanneaux, panneau: PanneauDesModeles): Promise<void> {
   const montree = (panneau.fournisseurs() as { kuaPanne?: unknown } | null)?.kuaPanne // as : le message `providersLoaded`
   if (!acces.pleine() && acces.etat().kuaPanne !== montree) await panneau.relireFournisseurs()
 }
