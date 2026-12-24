@@ -2997,7 +2997,6 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             continue
           }
           this.storedProviderKeys = storedKeys
-          const settings = vscode.workspace.getConfiguration("kilo-code.new.model")
           const message = {
             type: "providersLoaded",
             providers: indexProvidersById(response.all),
@@ -3007,8 +3006,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             ready,
             defaultSelection: computeDefaultSelection(
               this.cachedConfigMessage as { config?: { model?: string } } | null,
-              settings.get<string>("providerID", ""),
-              settings.get<string>("modelID", ""),
+              // kua_change: réglage de l'extension retiré (`kilo-auto/free`) ; le défaut vient de notre serveur
+              "",
+              "",
             ),
             authMethods,
             authStates,

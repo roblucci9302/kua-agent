@@ -1001,16 +1001,6 @@
             "فارسی"
           ]
         },
-        "kilo-code.new.model.providerID": {
-          "type": "string",
-          "default": "kilo",
-          "description": "Default model provider ID for new sessions"
-        },
-        "kilo-code.new.model.modelID": {
-          "type": "string",
-          "default": "kilo-auto/free",
-          "description": "Default model ID for new sessions"
-        },
         "kilo-code.new.autocomplete.model": {
           "type": "string",
           "enum": [

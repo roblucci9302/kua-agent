@@ -453,8 +453,11 @@ export const SessionProvider: ParentComponent = (props) => {
       organizationId: provider.organizationId(),
       defaults: provider.defaults(),
       getModeModel,
-      getGlobalModel,
-      fallback: KILO_AUTO,
+      // kua_change start - notre configuration donne toujours un modèle (src/kua/modeles.ts) : c'est le défaut, et non un
+      // choix, donc il passe après le dernier modèle choisi par l'utilisateur
+      getGlobalModel: () => null,
+      fallback: getGlobalModel() ?? KILO_AUTO,
+      // kua_change end
     }
   }
 
