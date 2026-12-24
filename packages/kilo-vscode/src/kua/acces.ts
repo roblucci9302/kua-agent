@@ -167,12 +167,10 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
    * (server-manager.ts), et le service en relance un sans accès.
    */
   function abandonner(demarrage: Demarrage) {
-    const enMarche = demarrage.moteur !== undefined
-    demarrage.moteur = undefined
-    if (courant !== demarrage) return
+    if (courant !== demarrage) return // un autre moteur a pris sa place : celui-là est déjà mort
     courant = undefined
     arrete = true
-    if (enMarche) prise?.arreter()
+    if (demarrage.moteur) prise?.arreter()
   }
 
   async function preparer(): Promise<Acces> {
@@ -204,7 +202,7 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
       return
     }
     await accorder(demarrage)
-    if (courant !== demarrage || compte.jeton() !== pris) return // cette liste n'est plus celle du jeton du moment
+    if (compte.jeton() !== pris) return // cette liste n'est plus celle du jeton du moment
     // Avant l'envoi : le moteur annonce sa nouvelle liste aux panneaux avant de répondre ici.
     etat = { ...etat, vitesses }
     await donnerModeles(modeles, moteur)

@@ -68,6 +68,7 @@ export async function fauxMoteur(statuts: Record<string, number | number[]> = {}
   const serveur = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
+    idleTimeout: 0, // une réponse retenue n'est pas coupée par ce serveur
     async fetch(demande) {
       const chemin = new URL(demande.url).pathname
       const autorisation = demande.headers.get("authorization") ?? ""

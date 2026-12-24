@@ -440,7 +440,7 @@ describe("kua moteur retrait", () => {
   const jusqua = async (vrai: () => boolean | Promise<boolean>, quoi: string, delaiMs = 15_000) => {
     const fin = performance.now() + delaiMs
     while (!(await vrai())) {
-      if (performance.now() > fin) throw new Error(`attendu : ${quoi}`)
+      if (performance.now() > fin) throw new Error(`attendu : ${quoi} ; demandes abandonnées : ${passerelle.scene.abandons}`)
       await Bun.sleep(50)
     }
   }

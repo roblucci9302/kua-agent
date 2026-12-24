@@ -60,6 +60,30 @@ function reglerEditeur(env: Record<string, string>) {
   })
 }
 
+/**
+ * Le SDK ne lit pas le refus que lui rend son flux d'événements quand on le coupe : sans effet dans l'éditeur, mais bun en
+ * ferait l'échec de l'essai. Ici, un flux coupé finit, simplement.
+ */
+function finirLesFlux() {
+  const vrai = globalThis.fetch
+  const essai = async (...demande: Parameters<typeof fetch>) => {
+    const reponse = await vrai(...demande)
+    if (!reponse.body || reponse.headers.get("content-type") !== "text/event-stream") return reponse
+    const lecteur = reponse.body.getReader()
+    const flux = new ReadableStream<Uint8Array>({
+      async pull(sortie) {
+        const lu = await lecteur.read().catch(() => undefined)
+        if (lu?.value) sortie.enqueue(lu.value)
+        else sortie.close()
+      },
+      cancel: () => lecteur.cancel().catch(() => {}),
+    })
+    return new Response(flux, { headers: reponse.headers })
+  }
+  globalThis.fetch = Object.assign(essai, { preconnect: vrai.preconnect })
+  fermer(() => void (globalThis.fetch = vrai))
+}
+
 export const vivant = (pid: number) => {
   try {
     process.kill(pid, 0)
@@ -102,6 +126,7 @@ export function serviceReel(coffre: CoffreDuMac, adresse: string) {
     extension: { packageJSON: { version: "0.0.0" } },
     secrets: coffre.secrets,
   }
+  finirLesFlux()
   // as : le double de l'éditeur n'a que ce que lit le service
   const service = new KiloConnectionService(contexte as unknown as vscode.ExtensionContext)
   fermer(() => service.dispose())

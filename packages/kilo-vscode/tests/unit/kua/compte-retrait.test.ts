@@ -125,6 +125,23 @@ describe("kua compte retrait", () => {
     expect(await reponseA(serveur, sien)).toEqual(FERME)
   })
 
+  it("la session d'un secours est fermée par notre serveur : le jeton d'une autre fenêtre reste, et sert à celle-ci", async () => {
+    const serveur = await serveurDeKua()
+    const coffre = coffreDuMac()
+    const secours = await fenetre(coffre, serveur.adresse)
+    coffre.scene.panne = true
+    await connecter(serveur, secours)
+    await jusqua(() => secours.moteur.jeton() !== undefined, "le jeton au moteur")
+    coffre.scene.panne = false
+    const { kua, jeton } = await connectee(serveur, coffre)
+    await secours.acces.compte.fermee(secours.moteur.jeton()!)
+    expect(secours.vue.etat().raison).toBe("fermee")
+    expect(coffre.contenu()).toContain(jeton)
+    expect(kua.vue.etat().etape).toBe("connecte")
+    coffre.prevenir(CLE)
+    await jusqua(() => secours.moteur.jeton() === jeton, "le jeton de l'autre fenêtre")
+  })
+
   it("un vieux jeton dormait au trousseau sous un secours : il ne se réveille pas", async () => {
     const serveur = await serveurDeKua()
     const coffre = coffreDuMac()
@@ -187,6 +204,7 @@ describe("kua compte retrait", () => {
   })
 
   it("trousseau illisible un instant : personne n'est déconnecté ; se déconnecter l'efface quand même", async () => {
+    const lignes = ecouterConsole()
     const serveur = await serveurDeKua()
     const { kua, coffre } = await connectee(serveur)
     coffre.scene.muet = true
@@ -197,6 +215,7 @@ describe("kua compte retrait", () => {
     await kua.vue.dire("deconnecter")
     await kua.vue.attendre("adresse")
     await jusqua(() => secretsDans(coffre.contenu()).length === 0, "le coffre vidé")
+    expect(secretsDans(lignes.join("\n"))).toEqual([])
   })
 
   it("le moteur refuse d'oublier une fois : redemandé, il oublie, et il n'est pas arrêté", async () => {
@@ -213,7 +232,7 @@ describe("kua compte retrait", () => {
 
   it("le moteur refuse d'oublier deux fois : il est arrêté, et relancé au jeton suivant", async () => {
     const serveur = await serveurDeKua()
-    const { kua } = await connectee(serveur)
+    const { kua, coffre } = await connectee(serveur)
     kua.moteur.statuts[OUBLI] = [500, 500]
     await kua.vue.dire("deconnecter")
     await kua.vue.attendre("adresse")
@@ -221,13 +240,72 @@ describe("kua compte retrait", () => {
     await repit()
     expect(kua.demandes().slice(2)).toEqual([OUBLI, OUBLI])
     expect(kua.service).toEqual({ arrets: 1, relances: 0 })
+    expect(kua.acces.pleine()).toBe(false) // il n'y a plus de moteur
     await connecter(serveur, kua)
     await jusqua(() => kua.demandes().length === 5, "le jeton au moteur relancé")
     await repit()
     expect(kua.service).toEqual({ arrets: 1, relances: 1 })
     expect(kua.demandes().slice(4)).toEqual([REMISE])
     expect(kua.moteur.jeton()).toBe(kua.acces.compte.jeton())
+    await poserAcces(coffre, serveur.adresse, AUTRE_JETON)
+    await jusqua(() => kua.moteur.jeton() === AUTRE_JETON, "un autre jeton au même moteur")
+    expect(kua.service.relances).toBe(1)
   })
+
+  it("le moteur qui n'oublie pas a été remplacé entre-temps : le nouveau n'est pas arrêté", async () => {
+    const serveur = await serveurDeKua()
+    const { kua } = await connectee(serveur)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    kua.moteur.scene.retenue = promise
+    kua.moteur.statuts[OUBLI] = [500, 500]
+    await kua.vue.dire("deconnecter")
+    await jusqua(() => kua.demandes().at(-1) === OUBLI, "le retrait en route")
+    const relance = kua.demarrer()
+    await repit()
+    resolve()
+    await relance
+    await repit()
+    expect(kua.service).toEqual({ arrets: 0, relances: 0 })
+  })
+
+  it("déconnexion pendant que le moteur en marche reçoit le jeton : une demande à la fois, et il l'oublie", async () => {
+    const serveur = await serveurDeKua()
+    const coffre = coffreDuMac()
+    const kua = await fenetre(coffre, serveur.adresse)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    kua.moteur.scene.retenue = promise
+    await connecter(serveur, kua)
+    await jusqua(() => kua.demandes().length === 1, "le jeton en route")
+    await kua.vue.dire("deconnecter")
+    await repit()
+    expect(kua.demandes()).toEqual([REMISE])
+    resolve()
+    await attendreRetrait(kua, coffre)
+    await repit()
+    expect(kua.demandes()).toEqual([REMISE, OUBLI])
+  })
+
+  it("moteur muet : une remise sans réponse ne bloque pas le retrait, un retrait sans réponse l'arrête", async () => {
+    const jamais = new Promise<void>(() => {})
+    const surRemise = async () => {
+      const serveur = await serveurDeKua()
+      const kua = await fenetre(coffreDuMac(), serveur.adresse)
+      kua.moteur.scene.retenue = jamais
+      await connecter(serveur, kua)
+      await jusqua(() => kua.demandes().length === 1, "le jeton en route")
+      kua.moteur.scene.retenue = undefined
+      await kua.vue.dire("deconnecter")
+      await jusqua(() => kua.demandes().at(-1) === OUBLI, "le retrait après la remise abandonnée", 40_000)
+    }
+    const surRetrait = async () => {
+      const serveur = await serveurDeKua()
+      const { kua } = await connectee(serveur)
+      kua.moteur.scene.retenue = jamais
+      await kua.vue.dire("deconnecter")
+      await jusqua(() => kua.service.arrets === 1, "le moteur arrêté", 40_000)
+    }
+    await Promise.all([surRemise(), surRetrait()])
+  }, 60_000)
 
   it("déconnexion avant que le moteur démarré reçoive le jeton : il ne le reçoit jamais", async () => {
     const serveur = await serveurDeKua()
@@ -243,9 +321,10 @@ describe("kua compte retrait", () => {
     expect(kua.acces.etat().kuaPanne).toBeUndefined()
   })
 
-  for (const [nom, refus] of [
-    ["le jeton est repris aussitôt", 0],
-    ["le moteur refuse deux fois de l'oublier : le démarrage échoue, ce qui l'arrête", 2],
+  for (const [nom, refus, statutRemise] of [
+    ["le jeton est repris aussitôt", 0, 200],
+    ["la remise échoue : il oublie quand même, et le démarrage réussit", 0, 500],
+    ["le moteur refuse deux fois de l'oublier : le démarrage échoue, ce qui l'arrête", 2, 200],
   ] as const)
     it(`déconnexion pendant que le moteur démarré reçoit le jeton : ${nom}`, async () => {
       const serveur = await serveurDeKua()
@@ -254,6 +333,7 @@ describe("kua compte retrait", () => {
       const depart = await kua.acces.preparer()
       const { promise, resolve } = Promise.withResolvers<void>()
       kua.moteur.scene.retenue = promise
+      kua.moteur.statuts[REMISE] = [statutRemise]
       kua.moteur.statuts[OUBLI] = Array.from({ length: refus }, () => 500)
       const remise = depart.remettre(kua.moteur.port, MOT_DE_PASSE).then(
         () => "prêt",
@@ -315,6 +395,8 @@ describe("kua compte retrait", () => {
     expect(kua.moteur.jeton()).not.toBe(jeton)
     expect(await reponseA(serveur, kua.moteur.jeton()!)).toEqual(OUVERT)
     expect(kua.service).toEqual({ arrets: 0, relances: 0 })
+    await kua.acces.compte.fermee(jeton) // une réponse tardive sur l'ancienne session
+    expect(kua.vue.etat().etape).toBe("connecte")
   })
 
   it("les liens en attente sont effacés : aucun ne reconnecte Kua", async () => {

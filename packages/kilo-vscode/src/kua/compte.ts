@@ -148,8 +148,7 @@ export function creerCompte(serveur: string | undefined, secrets: () => Secrets)
     for (const prevenir of abonnes.jeton) prevenir()
     montrer({ etape: "adresse", adresse: "", raison: motif === "fermee" ? "fermee" : undefined })
     await coffre.oublierAcces(vise, motif === "geste")
-    // La fenêtre qui suit n'efface pas le lien que l'autre a pu redemander depuis.
-    if (motif !== "ailleurs") await oublierAttentes()
+    await oublierAttentes()
   }
 
   /** Les liens envoyés comptent toujours : le serveur les compte aussi. */

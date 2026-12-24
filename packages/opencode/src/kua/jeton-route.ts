@@ -58,8 +58,7 @@ const handlers = HttpApiBuilder.group(JetonApi, "kua", (handlers) =>
         Effect.gen(function* () {
           if (!ServerAuth.required(acces)) return yield* new HttpApiError.Unauthorized({})
           KuaJeton.oublier()
-          // D'un seul tenant : tout s'arrête, même si l'extension n'attend plus la réponse.
-          yield* Effect.uninterruptible(arreterSessions)
+          yield* arreterSessions
           return true
         }),
       )

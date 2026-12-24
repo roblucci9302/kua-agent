@@ -181,12 +181,13 @@ export async function servirPasserelle(options: OptionsBanc = {}) {
     idleTimeout: 0, // une demande retenue n'est pas coupée par ce serveur
     fetch: async (requete) => {
       const { pathname, search } = new URL(requete.url)
+      const { signal } = requete
       recues.push({ chemin: pathname, entetes: new Headers(requete.headers) })
       if (scene.detour) return Response.redirect(`${scene.detour}${pathname}${search}`, 307)
       if (scene.retenir && (await requete.clone().text()).includes(scene.retenir)) {
         const { promise, resolve } = Promise.withResolvers<void>()
-        if (requete.signal.aborted) resolve()
-        requete.signal.addEventListener("abort", () => resolve())
+        if (signal.aborted) resolve()
+        signal.addEventListener("abort", () => resolve())
         await promise
         scene.abandons++
         return new Response(null, { status: 503 })
