@@ -7,6 +7,8 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { useConfig } from "../../context/config"
 import { useLanguage } from "../../context/language"
 import SettingsRow from "./SettingsRow"
+import { avecBac } from "../../../../src/shared/bac" // kua_change: M12a
+import type { SandboxConfig } from "../../types/messages" // kua_change: M12a
 
 const enabledDescription = "sandbox-enabled-description"
 const networkDescription = "sandbox-network-description"
@@ -30,7 +32,12 @@ function destination(input: string) {
 const SandboxingTab: Component = () => {
   const { globalConfig, updateGlobalConfig } = useConfig()
   const language = useLanguage()
-  const sandbox = createMemo(() => globalConfig().sandbox ?? {})
+  // kua_change: start - M12a: show what the engine applies; a change then writes both switches as shown
+  const { features } = useConfig()
+  const sandbox = createMemo(
+    (): SandboxConfig => avecBac(globalConfig(), features().sandboxByDefault === true).sandbox ?? {},
+  )
+  // kua_change: end
   const [newPath, setNewPath] = createSignal("")
   const [newHost, setNewHost] = createSignal("")
 

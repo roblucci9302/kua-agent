@@ -16,6 +16,7 @@ import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown" // kilocode_change
 import type { MessageV2 } from "./message-v2"
 import type { MessageID } from "./schema"
+import { estSecret } from "@/kua/bac" // kua_change: M12a
 
 function extract(messages: SessionV1.WithParts[]) {
   const paths = new Set<string>()
@@ -110,6 +111,7 @@ const layer: Layer.Layer<
     })
 
     const read = Effect.fnUntraced(function* (filepath: string, origin?: KilocodeMarkdown.Source) {
+      if (yield* estSecret(filepath)) return "" // kua_change: M12a, an AGENTS.md that links to a key is not read
       const opts = yield* options(filepath, origin)
       return yield* Effect.promise(() => KilocodeInstruction.read(filepath, opts).catch(() => ""))
     })

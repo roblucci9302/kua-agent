@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { normalizeDestinations, parseDestination } from "@kilocode/sandbox"
+import { parDefaut, type Contexte } from "@/kua/bac-defaut" // kua_change: M12a
 
 export namespace SandboxConfig {
   export const Network = Schema.Literals(["allow", "deny"])
@@ -36,7 +37,10 @@ export namespace SandboxConfig {
   }).annotate({ description: "Sandbox configuration for agent tools" })
   export type Info = Schema.Schema.Type<typeof Info>
 
-  export function resolve(config: { sandbox?: Info }) {
+  // kua_change: start - M12a: on a Mac, from the app, the sandbox is on unless the user turned it off
+  export function resolve(input: { sandbox?: Info }, contexte?: Contexte) {
+    const config = { sandbox: parDefaut(input.sandbox, contexte) }
+    // kua_change: end
     const hosts = normalizeDestinations(config.sandbox?.allowed_hosts ?? [])
     const restricted = config.sandbox?.network !== "allow"
     return {

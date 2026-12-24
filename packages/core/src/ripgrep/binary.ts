@@ -9,6 +9,7 @@ import { httpClient } from "../effect/app-node-platform"
 import { FSUtil } from "../fs-util"
 import { Global } from "../global"
 import { which } from "../util/which"
+import { unrestricted } from "@kilocode/sandbox" // kua_change: M12a
 
 export namespace RipgrepBinary {
   const VERSION = "15.1.0"
@@ -90,7 +91,8 @@ export namespace RipgrepBinary {
 
       return Service.of({
         filepath: yield* Effect.cached(
-          Effect.gen(function* () {
+          // kua_change: M12a, the engine installs its own `rg`, even when a sandboxed tool asks for it first
+          unrestricted(Effect.gen(function* () {
             // kilocode_change - Git for Windows may expose an incompatible MSYS rg.exe
             const system = yield* Effect.sync(() => (process.platform === "win32" ? undefined : which("rg")))
             if (system && (yield* fs.isFile(system).pipe(Effect.orDie))) return system
@@ -119,7 +121,7 @@ export namespace RipgrepBinary {
             yield* extract(archive, config, target)
             yield* fs.remove(archive, { force: true }).pipe(Effect.ignore)
             return target
-          }),
+          })), // kua_change: M12a
         ),
       })
     }),

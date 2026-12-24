@@ -202,4 +202,5 @@ export interface FeatureFlags {
   sandboxControls: boolean
   backgroundSubagents: boolean
   speechToText: boolean
+  sandboxByDefault?: boolean // kua_change: M12a, the engine turns the sandbox on unless the user chose otherwise
 }

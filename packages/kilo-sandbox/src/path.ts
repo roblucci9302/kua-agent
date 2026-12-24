@@ -1,6 +1,7 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { Effect, PlatformError } from "effect"
+import { normaliserKua } from "./kua" // kua_change: M12a
 import type { PathRule, Profile } from "./profile"
 
 function code(cause: unknown) {
@@ -78,6 +79,7 @@ export function normalize(profile: Profile): Effect.Effect<Profile, PlatformErro
         allowWrite,
         denyWrite,
         denyNames: profile.filesystem.denyNames,
+        ...(yield* normaliserKua(profile.filesystem, canonicalize)), // kua_change: M12a, keep `denyRead` and Kua's rules
         ...(temporaryDirectory === undefined ? {} : { temporaryDirectory }),
       },
     }

@@ -4,7 +4,7 @@ import path from "node:path"
 import { Effect, Semaphore } from "effect"
 import { Global } from "@opencode-ai/core/global"
 import { Database } from "@opencode-ai/core/database/database"
-import { backendSupport, run as runSandbox, unrestricted, type Profile } from "@kilocode/sandbox"
+import { backendSupport, run as runSandbox, unrestricted, type Profile, type SealedProfile } from "@kilocode/sandbox"
 import { Bus } from "@/bus"
 import { GlobalBus } from "@/bus/global"
 import { Instance } from "@/kilocode/instance"
@@ -18,6 +18,8 @@ import { SandboxPreference } from "./preference"
 import * as SandboxState from "./state"
 import { SandboxConfig } from "./config"
 import { SandboxStore } from "./store"
+import * as Bac from "@/kua/bac" // kua_change: M12a
+import type { AccordGit } from "@/kua/bac-git" // kua_change: M12a
 
 export type Snapshot = SandboxStore.Snapshot
 export type Target = { id: SessionID; directory: string }
@@ -230,12 +232,26 @@ export function profile(
   mode: Profile["network"]["mode"] = "deny",
   extraWritable?: readonly string[],
   allowedHosts: readonly string[] = [],
-): Profile {
+  lieux?: Bac.Lieux, // kua_change: M12a, where the user lives (tests give a fake one)
+): SealedProfile {
   const project = isolated(ctx)
     ? [ctx.directory]
     : ctx.directory === ctx.worktree
       ? [ctx.directory]
       : [ctx.worktree, ctx.directory]
+  // kua_change: start - M12a: on a Mac, from the app, Kua's own profile; elsewhere the inherited one below
+  const bac = Bac.profil(
+    {
+      projets: project,
+      depot: ctx.project.vcs !== undefined,
+      reseau: { mode, allowedHosts },
+      supplement: filterWritable(ctx, extraWritable ?? []),
+      choix: [SandboxStore.root, SandboxPreference.root],
+    },
+    lieux,
+  )
+  if (bac) return bac
+  // kua_change: end
   const writable = [
     ...project,
     Global.Path.data,
@@ -253,6 +269,7 @@ export function profile(
       allowWrite: writable,
       denyWrite: [root(SandboxStore.root), root(SandboxPreference.root), root(Global.Path.config)],
       denyNames: [".git"],
+      denyRead: [], // kua_change: M12a, required by `SealedProfile`
       temporaryDirectory: Global.Path.tmp,
     },
     network: {
@@ -619,6 +636,7 @@ function execute<A, E, R>(sessionID: SessionID, effect: Effect.Effect<A, E, R>) 
             active.state.mode,
             active.state.writablePaths,
             active.state.allowedHosts,
+            yield* Bac.LieuxCourants, // kua_change: M12a
           ),
           effect,
         )
@@ -631,9 +649,15 @@ export function executeTool<A, E, R>(sessionID: SessionID, tool: { id: string },
   return execute(sessionID, Network.tool(tool, effect))
 }
 
-export function executeEscalated<A, E, R>(approved: boolean, effect: Effect.Effect<A, E, R>) {
-  return approved ? unrestricted(effect) : effect
+// kua_change: start - M12a: in Kua an approved git command runs in a wider sandbox, never outside of it
+export function executeEscalated<A, E, R>(approved: boolean, effect: Effect.Effect<A, E, R>, accord?: AccordGit) {
+  if (!approved) return effect
+  return Effect.gen(function* () {
+    const elargi = yield* Bac.pourGit(accord ?? { ssh: false, gh: false })
+    return yield* elargi ? elargi(effect) : unrestricted(effect)
+  })
 }
+// kua_change: end
 
 export function executeMcp<A, E, R>(sessionID: SessionID, tool: object, effect: Effect.Effect<A, E, R>) {
   return execute(sessionID, Network.mcp(tool, effect))

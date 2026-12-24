@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { Effect } from "effect"
 import type { Backend, Launch, Support } from "./backend"
+import { reglesFichiers, reglesPrises } from "./kua" // kua_change: M12a
 import type { PathRule, Profile } from "./profile"
 import { base } from "./seatbelt-base"
 import { networkPolicy } from "./seatbelt-network"
@@ -48,12 +49,19 @@ function policy(profile: Profile, proxy?: ProxyRuntime) {
     allow.length === 0
       ? ""
       : `(allow file-write*\n  (require-all\n    (require-any ${allow.join(" ")})\n    ${[...deny, ...names].join("\n    ")}\n  )\n)`
+  // kua_change: start - M12a: Kua's rules come last, the last matching rule wins; empty for a Kilo profile
+  const files = reglesFichiers(profile)
+  const sockets = reglesPrises(profile)
+  params.push(...files.params, ...sockets.params)
+  // kua_change: end
   return {
     value: [
       base,
       networkPolicy(profile, proxy),
+      ...sockets.value, // kua_change: M12a
       "; reads are not confined by the file-level sandbox\n(allow file-read*)",
       write,
+      ...files.value, // kua_change: M12a
     ].join("\n"),
     params,
   }

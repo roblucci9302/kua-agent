@@ -163,7 +163,7 @@ jobs:
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=13
-        kua bac : git >=8
+        kua bac : git >=9
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

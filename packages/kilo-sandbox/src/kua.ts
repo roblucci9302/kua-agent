@@ -4,6 +4,8 @@
 // prises locales. Une seule description (`ReglesKua`), lue deux fois : par `interdit` dans le moteur (les outils qui
 // écrivent eux-mêmes) et par `reglesFichiers` / `reglesPrises` pour les commandes (texte lu par `sandbox-exec`, où la
 // dernière règle qui convient l'emporte). Un profil sans ces champs donne exactement le bac de Kilo.
+import path from "node:path"
+import { Effect, type PlatformError } from "effect"
 import type { FilesystemProfile, PathRule, Profile } from "./profile"
 
 /** Un dossier dont le contenu se rouvre, dit depuis un dossier sûr : s'il est devenu un lien, il reste fermé. */
@@ -34,11 +36,283 @@ export interface SealedProfile extends Profile {
   readonly filesystem: FilesystemProfile & { readonly denyRead: ReadonlyArray<PathRule> }
 }
 
-// Rouge d'abord : aucune règle n'est encore tenue.
-export function illisible(_profil: { readonly filesystem: Pick<FilesystemProfile, "denyRead"> }, _cible: string) {
-  return false
+type Canoniser = (chemin: string) => Effect.Effect<string, PlatformError.PlatformError>
+
+interface Param {
+  readonly key: string
+  readonly value: string
 }
 
-export function interdit(_profil: Profile, _cible: string) {
-  return false
+const GIT = ".git"
+/** Entrées d'un dossier git qui font exécuter du code (`core.fsmonitor`, `core.hooksPath`, crochets, sous-modules). */
+const GIT_FERMES = ["config", "config.lock", "config.worktree", "config.worktree.lock", "commondir", "hooks", "modules"]
+/** Et celles d'un dossier de travail lié, sous `.git/worktrees/<nom>/`. */
+const ARBRES = "worktrees"
+const ARBRE_FERMES = ["commondir", "gitdir", "config.worktree", "config.worktree.lock"]
+/** Prises du système dont un programme ordinaire a besoin : noms de domaine et journal. */
+const PRISES_DU_SYSTEME = ["/private/var/run/mDNSResponder", "/private/var/run/syslog"]
+/** Le disque d'un Mac confond ces signes avec `k` et `s` (signe Kelvin, s long). */
+const SIGNES_CONFONDUS: Readonly<Record<string, string>> = { k: "\u212a", s: "\u017f" }
+
+/** Le nom tel qu'un disque de Mac le compare. */
+function plier(nom: string) {
+  return nom.normalize("NFC").toUpperCase().toLowerCase()
+}
+
+/** Les segments de `cible` sous `racine` ; `undefined` si elle est en dehors. */
+function depuis(racine: string, cible: string): string[] | undefined {
+  const relatif = path.relative(racine, cible)
+  if (relatif === "") return []
+  if (relatif === ".." || relatif.startsWith(`..${path.sep}`) || path.isAbsolute(relatif)) return undefined
+  return relatif.split(path.sep)
+}
+
+function dans(regle: PathRule, cible: string) {
+  const segments = depuis(regle.path, cible)
+  return segments !== undefined && (regle.kind === "subtree" || segments.length === 0)
+}
+
+function strictement(racine: string, cible: string) {
+  return (depuis(racine, cible)?.length ?? 0) > 0
+}
+
+const chemins = (regles: ReglesKua) => regles.rouverts.map((dossier) => path.join(dossier.depuis, dossier.chemin))
+/** Les dossiers où `.git` s'écrit après un accord : partout ailleurs, il reste refusé. */
+const ouvertsAGit = (regles: ReglesKua) => (regles.git ? [...regles.projets, ...regles.git.communs] : [])
+
+/** Sous un dossier `.git` : l'entrée elle-même (créée, renommée, remplacée) et ce qui ferait exécuter du code. */
+function gitFerme(segments: readonly string[]) {
+  if (segments.length === 0) return true
+  const [premier = "", , troisieme = ""] = segments.map(plier)
+  return GIT_FERMES.includes(premier) || (premier === ARBRES && ARBRE_FERMES.includes(troisieme))
+}
+
+function gitInterdit(regles: ReglesKua, cible: string) {
+  const communs = (regles.git?.communs ?? []).map((commun) => depuis(commun, cible))
+  if (communs.some((segments) => segments !== undefined && gitFerme(segments))) return true
+  return regles.projets.some((projet) => {
+    const segments = depuis(projet, cible) ?? []
+    return segments.some((segment, rang) => plier(segment) === GIT && gitFerme(segments.slice(rang + 1)))
+  })
+}
+
+/** Vrai si une règle de Kua interdit de lire là. `cible` est un chemin réel. */
+export function illisible(profil: { readonly filesystem: Pick<FilesystemProfile, "denyRead"> }, cible: string): boolean {
+  return (profil.filesystem.denyRead ?? []).some((regle) => dans(regle, cible))
+}
+
+/** Vrai si une règle de Kua interdit d'écrire là. `cible` est un chemin réel. */
+export function interdit(profil: Profile, cible: string): boolean {
+  if (illisible(profil, cible)) return true
+  const regles = profil.filesystem.kua
+  if (!regles) return false
+  // Le plus profond d'abord : le dossier des plans, dans un projet lui-même rouvert.
+  const rouvert = chemins(regles)
+    .sort((a, b) => b.length - a.length)
+    .find((dossier) => strictement(dossier, cible))
+  // Un dossier rouvert n'échappe qu'à la règle qui le contient : un projet ne rouvre pas ce qu'il contient, lui.
+  const ferme = (dossier: string) => !chemins(regles).some((r) => strictement(dossier, r) && strictement(r, cible))
+  if (regles.verrous.some((regle) => dans(regle, cible) && ferme(regle.path))) return true
+  const cache = regles.maisons.some((maison) => {
+    const premier = depuis(maison, cible)?.[0]
+    return premier !== undefined && (premier.startsWith(".") || plier(premier) === "library") && ferme(maison)
+  })
+  if (cache) return true
+  const racines = rouvert ? [rouvert] : profil.filesystem.allowWrite.map((regle) => regle.path)
+  const contient = (noms: readonly string[]) =>
+    racines.some((racine) => (depuis(racine, cible) ?? []).some((segment) => noms.includes(plier(segment))))
+  if (contient(regles.noms.map(plier).filter((nom) => nom !== GIT))) return true
+  if (!regles.git) return contient([GIT])
+  if (!ouvertsAGit(regles).some((dossier) => dans({ path: dossier, kind: "subtree" }, cible)) && contient([GIT]))
+    return true
+  return gitInterdit(regles, cible)
+}
+
+/** Le vrai chemin ou, si le système refuse de le suivre, le chemin écrit : jamais une règle de moins. */
+function suivre(regle: PathRule, canoniser: Canoniser): Effect.Effect<PathRule[]> {
+  const ecrit = path.resolve(regle.path)
+  // macOS garde des dossiers de `Library` : on suit le chemin jusqu'à elle, pas dedans.
+  const coupe = ecrit.indexOf(`${path.sep}Library${path.sep}`)
+  const [tete, reste] = coupe > 0 ? [ecrit.slice(0, coupe), ecrit.slice(coupe + 1)] : [ecrit, ""]
+  return canoniser(tete).pipe(
+    Effect.map((vrai) => path.join(vrai, reste)),
+    Effect.orElseSucceed(() => ecrit),
+    // Un lien (`~/.ssh` rangé ailleurs) : la cible, et le lien lui-même.
+    Effect.map((vrai) => [...new Set([vrai, ecrit])].map((chemin) => ({ path: chemin, kind: regle.kind }))),
+  )
+}
+
+/** Les champs de Kua, chemins réels ; vide pour un profil de Kilo. Appelé par `normalize` (path.ts). */
+export function normaliserKua(
+  fichiers: FilesystemProfile,
+  canoniser: Canoniser,
+): Effect.Effect<Pick<FilesystemProfile, "denyRead" | "kua">, PlatformError.PlatformError> {
+  const suivreToutes = (regles: ReadonlyArray<PathRule>) =>
+    Effect.map(
+      Effect.forEach(regles, (regle) => suivre(regle, canoniser)),
+      (listes) => listes.flat(),
+    )
+  return Effect.gen(function* () {
+    const denyRead = fichiers.denyRead ? yield* suivreToutes(fichiers.denyRead) : undefined
+    const regles = fichiers.kua
+    if (!regles) return denyRead ? { denyRead } : {}
+    const projets = yield* Effect.forEach(regles.projets, canoniser)
+    const liens: PathRule[] = []
+    for (const projet of projets) {
+      for (const nom of regles.noms) {
+        const ecrit = path.join(projet, nom)
+        const vrai = yield* canoniser(ecrit)
+        if (vrai !== ecrit) liens.push({ path: vrai, kind: "subtree" })
+      }
+    }
+    const rouverts: Rouvert[] = []
+    for (const dossier of regles.rouverts) {
+      const base = yield* canoniser(dossier.depuis)
+      const vrai = yield* canoniser(path.join(base, dossier.chemin))
+      if (vrai === path.join(base, dossier.chemin)) rouverts.push({ depuis: base, chemin: dossier.chemin })
+    }
+    return {
+      denyRead: denyRead ?? [],
+      kua: {
+        noms: regles.noms,
+        projets,
+        verrous: [...(yield* suivreToutes(regles.verrous)), ...liens],
+        maisons: yield* Effect.forEach(regles.maisons, canoniser),
+        rouverts,
+        prises: yield* Effect.forEach(regles.prises, (regle) =>
+          Effect.map(canoniser(regle.path), (vrai): PathRule => ({ path: vrai, kind: regle.kind })),
+        ),
+        ...(regles.git ? { git: { communs: yield* Effect.forEach(regles.git.communs, canoniser) } } : {}),
+      },
+    }
+  })
+}
+
+// --- Le texte lu par `sandbox-exec` -----------------------------------------------------------------------------
+// Aucun chemin n'est collé dans ce texte : chacun passe par un paramètre (`-D`), protégé pour l'expression régulière.
+
+const SPECIAUX = /[.*+?^${}()|[\]\\]/g
+
+/** Un nom, dans toutes les casses que le disque confond. */
+function motif(nom: string) {
+  return Array.from(nom, (signe) => {
+    const bas = signe.toLowerCase()
+    const haut = signe.toUpperCase()
+    if (bas === haut) return signe === "." ? "[.]" : signe
+    return `(${[bas, haut, SIGNES_CONFONDUS[bas]].filter(Boolean).join("|")})`
+  }).join("")
+}
+
+const unDe = (noms: readonly string[]) => `(${noms.map(motif).join("|")})`
+
+class Redaction {
+  readonly params: Param[] = []
+
+  private param(valeur: string) {
+    const key = `KUA_${this.params.length}`
+    this.params.push({ key, value: valeur })
+    return key
+  }
+
+  /** `chemin`, suivi de cette suite d'expression régulière. */
+  suite(chemin: string, suite: string) {
+    const racine = chemin === path.sep ? "" : chemin.replace(SPECIAUX, "\\$&")
+    return `(regex (string-append "^" (param "${this.param(racine)}") "${suite}"))`
+  }
+
+  chemin(regle: PathRule) {
+    const key = this.param(regle.path)
+    if (regle.kind === "literal") return `(literal (param "${key}"))`
+    return `(require-any (literal (param "${key}")) (subpath (param "${key}")))`
+  }
+}
+
+/** `filtre`, sauf ce que ces filtres désignent. */
+function sauf(filtre: string, exceptions: readonly string[]) {
+  if (exceptions.length === 0) return filtre
+  return `(require-all ${filtre} ${exceptions.map((exception) => `(require-not ${exception})`).join(" ")})`
+}
+
+/** Les dossiers entre un dossier ouvert et une entrée protégée : les renommer déplacerait l'entrée hors de sa règle. */
+function ancetres(profil: Profile, proteges: ReadonlyArray<PathRule>) {
+  const trouves = new Set<string>()
+  for (const { path: racine } of profil.filesystem.allowWrite) {
+    for (const { path: protege } of proteges) {
+      const segments = depuis(racine, protege) ?? []
+      for (let rang = 1; rang < segments.length; rang++) trouves.add(path.join(racine, ...segments.slice(0, rang)))
+    }
+  }
+  return [...trouves]
+}
+
+/** Règles de fichiers de Kua, à écrire après celles de Kilo : la dernière qui convient l'emporte. */
+export function reglesFichiers(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
+  const texte = new Redaction()
+  const value: string[] = []
+  const refuser = (operations: string, filtre: string) => value.push(`(deny ${operations} ${filtre})`)
+  const regles = profil.filesystem.kua
+  if (regles) {
+    const rouverts = chemins(regles)
+    // Le contenu des dossiers rouverts que celui-ci contient.
+    const rouvertsSous = (racine: string) =>
+      rouverts.filter((dossier) => strictement(racine, dossier)).map((dossier) => texte.suite(dossier, "/."))
+    const racines = profil.filesystem.allowWrite.map((regle) => regle.path)
+    const nommes = (noms: readonly string[]) => `/(.*/)?${unDe(noms)}(/|$)`
+    value.push("; Kua : jamais ecrit, meme dans le projet")
+    for (const verrou of regles.verrous) refuser("file-write*", sauf(texte.chemin(verrou), rouvertsSous(verrou.path)))
+    for (const maison of regles.maisons)
+      refuser("file-write*", sauf(texte.suite(maison, `/([.]|${motif("library")}(/|$))`), rouvertsSous(maison)))
+    for (const racine of new Set([...racines, ...rouverts])) {
+      const autres = regles.noms.filter((nom) => nom !== GIT)
+      refuser("file-write*", sauf(texte.suite(racine, nommes(autres)), rouvertsSous(racine)))
+      const ouverts = ouvertsAGit(regles).map((dossier) => texte.chemin({ path: dossier, kind: "subtree" }))
+      refuser("file-write*", sauf(texte.suite(racine, nommes([GIT])), ouverts))
+    }
+    const fermes = `(${unDe(GIT_FERMES)}|${motif(ARBRES)}/[^/]+/${unDe(ARBRE_FERMES)})(/|$)`
+    if (regles.git) {
+      for (const projet of regles.projets) {
+        refuser("file-write*", texte.suite(projet, `/(.*/)?${motif(GIT)}$`))
+        refuser("file-write*", texte.suite(projet, `/(.*/)?${motif(GIT)}/${fermes}`))
+      }
+      for (const commun of regles.git.communs) {
+        refuser("file-write*", texte.chemin({ path: commun, kind: "literal" }))
+        refuser("file-write*", texte.suite(commun, `/${fermes}`))
+      }
+    }
+  }
+  const illisibles = profil.filesystem.denyRead ?? []
+  if (illisibles.length > 0) value.push("; Kua : jamais lu, ni ecrit")
+  for (const regle of illisibles) refuser("file-read* file-write*", texte.chemin(regle))
+  for (const dossier of ancetres(profil, [...illisibles, ...(regles?.verrous ?? [])]))
+    refuser("file-write-unlink", texte.chemin({ path: dossier, kind: "literal" }))
+  return { value, params: texte.params }
+}
+
+/** Prises locales, quand le réseau est ouvert ; un réseau fermé l'est déjà pour elles. */
+export function reglesPrises(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
+  const regles = profil.filesystem.kua
+  if (!regles || profil.network.mode !== "allow") return { value: [], params: [] }
+  const params: Param[] = []
+  const filtres = regles.prises.map((regle, rang) => {
+    const key = `KUA_PRISE_${rang}`
+    params.push({ key, value: regle.path })
+    return `(${regle.kind === "literal" ? "path-literal" : "subpath"} (param "${key}"))`
+  })
+  const systeme = PRISES_DU_SYSTEME.map((prise) => `(path-literal "${prise}")`)
+  return {
+    value: [
+      "; Kua : aucune prise locale, sauf celles du projet et du systeme",
+      '(deny network-outbound (remote unix-socket (path-regex #"^/")))',
+      ...[...systeme, ...filtres].map((filtre) => `(allow network-outbound (remote unix-socket ${filtre}))`),
+      // Un serveur lancé par l'agent écoute sur une adresse de la machine, ou sur une prise du projet.
+      '(allow network-bind (local ip "*:*"))',
+      ...filtres.map((filtre) => `(allow network-bind (local unix-socket ${filtre}))`),
+    ],
+    params,
+  }
+}
+
+/** Le bac de Linux ne sait pas tenir ces règles : il refuse le profil au lieu de les oublier. */
+export function exigeSeatbelt(profil: Profile): boolean {
+  return profil.filesystem.kua !== undefined || (profil.filesystem.denyRead ?? []).length > 0
 }

@@ -50,7 +50,7 @@ Ajouté :
   avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
-- `.github/workflows/kua-essais.yml` : lancement à la main, deux travaux en parallèle.
+- `.github/workflows/kua-essais.yml` : lancement à la main, trois travaux en parallèle.
   `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
   panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
   `essais` : dans le moteur, `test/kua/*.test.ts` et les essais de Kilo des fichiers que Kua
@@ -60,6 +60,9 @@ Ajouté :
   la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus).
+  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`). C'est aussi tout
+  `.github/workflows/kua-essais-mac.yml`, que GitHub ne lance à la main qu'une fois sur `kua` ; le
+  double part alors.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -726,6 +729,25 @@ Marqués `kua_change` :
   le lanceur npm `bin/kilo`, son cache
   `~/.cache/kilo/bin/windows-avx2.json` et son essai `test/kilocode/bin-startup.test.ts` ; les
   scripts de publication de Kilo (AUR, Homebrew, conda), jamais lancés ici.
+- **Bac à sable allumé sur Mac (M12a)**. Les commandes de l'agent tournent dans le bac du système (`sandbox-exec`), sans
+  réglage à faire ; ce que Kilo y laissait ouvert est fermé. Ne vaut que sur Mac et pour un moteur lancé par
+  l'application (`KILO_CLIENT=vscode`) : ailleurs, le bac hérité, éteint par défaut.
+  À nous : `opencode/src/kua/bac.ts` (où l'on écrit, ce qui ne se lit pas), `bac-defaut.ts`, `bac-git.ts`,
+  `bac-arriere-plan.ts`, `bac-consignes.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et pour le système) ;
+  `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
+  `kilo-vscode/tests/unit/kua/bac.test.ts`, `kua/essais-mac.sh`, `kua-essais-mac.yml`.
+  Écriture : projet, `/tmp`, dossier temporaire, sorties coupées, nos caches. Jamais : `.git`, les réglages de l'agent
+  (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ; `.kilo/plans` s'écrit), les données du moteur. Jamais lus :
+  clés, trousseaux, navigateurs, accès du moteur. Prises locales fermées, sauf celles du projet. Réseau ouvert, sauf choix
+  contraire de l'utilisateur.
+  Modifié : `kilo-sandbox/src/` `profile.ts` (`denyRead`, `kua`), `path.ts`, `context.ts`, `seatbelt.ts` (nos règles en
+  dernier), `bubblewrap.ts` (refuse un profil de Kua), `index.ts` ; `core/src/ripgrep/binary.ts` (l'installation de `rg`
+  est le travail du moteur) ; `opencode/src/` `kilocode/sandbox/policy.ts`, `kilocode/sandbox/config.ts`, `tool/read.ts`
+  et `session/instruction.ts` (une clé n'est jamais lue), `tool/task.ts` (la session d'un sous-agent n'est pas une
+  commande) ; `kilo-vscode/` `src/features.ts`, `src/shared/sandbox-session.ts`, `webview-ui/src/types/messages/config.ts`,
+  `SandboxingTab.tsx`, `PromptInput.tsx`, et nos textes.
+  `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
+  `SealedProfile`, le type de tout profil de Kua.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

@@ -1,4 +1,5 @@
 import { Context, Effect, PlatformError } from "effect"
+import { interdit } from "./kua" // kua_change: M12a
 import { canonicalize, canonicalizeEntry, matches, normalize } from "./path"
 import type { Profile } from "./profile"
 import { withProxy } from "./proxy"
@@ -53,7 +54,8 @@ function assertTarget(
     const parts = target.split(/[\\/]/).map((part) => (process.platform === "win32" ? part.toLowerCase() : part))
     if (
       profile.filesystem.denyWrite.some((rule) => matches(rule, target)) ||
-      parts.some((part) => names.includes(part))
+      parts.some((part) => names.includes(part)) ||
+      interdit(profile, target) // kua_change: M12a, same rules as the commands
     ) {
       yield* Effect.fail(denied(path, method))
     }

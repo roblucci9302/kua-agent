@@ -198,6 +198,40 @@ const SANS_MODELE: Record<Langue, Record<string, string>> = {
   en: { "dialog.model.noProviders": "No model" },
 }
 
+// Le bac à sable (M12a) : dans Kua, l'accord git n'en sort plus, et il est allumé par défaut sur Mac.
+const BAC: Record<Langue, Record<string, string>> = {
+  fr: {
+    "notification.permission.titleSandboxEscalation": "Laisser git écrire dans le dépôt ?",
+    "notification.permission.descriptionSandboxEscalation":
+      "La commande reste dans le bac à sable. Pour cette fois, elle peut écrire dans le dossier .git et, si elle joint un serveur, utiliser tes accès git. Tes autres fichiers restent protégés. Kua te le demande à chaque fois.",
+    "prompt.action.sandbox.enabled":
+      "Le bac à sable est activé. Les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
+    "prompt.action.sandbox.disabled":
+      "Le bac à sable est désactivé. Clique pour que les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
+    "prompt.action.sandbox.description.enabled":
+      "Les commandes n'écrivent que dans le projet et les dossiers temporaires. Tes clés et tes mots de passe ne se lisent pas.",
+    "prompt.action.sandbox.description.escalation":
+      "Tes règles d'autorisation valent aussi dans le bac à sable. Quand git doit écrire dans le dépôt, Kua te demande toujours.",
+    "settings.sandboxing.enabled.description":
+      "Les commandes de l'agent n'écrivent que dans le projet et les dossiers temporaires, et ne lisent ni tes clés ni tes mots de passe. Activé par défaut sur Mac.",
+  },
+  en: {
+    "notification.permission.titleSandboxEscalation": "Let git write to the repository?",
+    "notification.permission.descriptionSandboxEscalation":
+      "The command stays in the sandbox. This once, it can write to the .git folder and, if it contacts a server, use your git credentials. Your other files stay protected. Kua asks every time.",
+    "prompt.action.sandbox.enabled":
+      "The sandbox is on. Agent commands only write to the project and can't read your keys.",
+    "prompt.action.sandbox.disabled":
+      "The sandbox is off. Click so that agent commands only write to the project and can't read your keys.",
+    "prompt.action.sandbox.description.enabled":
+      "Commands only write to the project and temporary folders. Your keys and passwords can't be read.",
+    "prompt.action.sandbox.description.escalation":
+      "Your permission rules also apply in the sandbox. When git must write to the repository, Kua always asks.",
+    "settings.sandboxing.enabled.description":
+      "Agent commands only write to the project and temporary folders, and can't read your keys or passwords. On by default on Mac.",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     ...SANS_MODELE.fr,
@@ -210,6 +244,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...VITESSE.fr,
     ...DURS.fr,
     ...REFUS.fr,
+    ...BAC.fr,
   },
   en: {
     ...SANS_MODELE.en,
@@ -222,6 +257,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...VITESSE.en,
     ...DURS.en,
     ...REFUS.en,
+    ...BAC.en,
   },
 }
 

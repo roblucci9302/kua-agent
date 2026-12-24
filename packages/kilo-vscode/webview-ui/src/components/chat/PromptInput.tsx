@@ -140,6 +140,7 @@ import {
   partFeedback,
   type BrowserReference,
 } from "../../../../src/shared/browser-feedback"
+import { avecBac } from "../../../../src/shared/bac" // kua_change: M12a
 import { partInjected } from "../../../../src/shared/injected-prompt"
 import { formatCodeContexts, mergeCodeContexts, type CodeContext } from "../../../../src/shared/code-context"
 import { isEnterKeyCommitNotIme } from "../../utils/ime-enter"
@@ -283,7 +284,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const tabs = useLocalTabs()
   const server = useServer()
   const indexing = useIndexing()
-  const { config, globalConfig, settings, features, shortcuts, loading: sansReglages } = useConfig() // kua_change
+  // kua_change: start - M12a: the sandbox as the engine applies it, on by default on a Mac
+  const { config: lue, globalConfig: lueGlobale, ...reglages } = useConfig()
+  const { settings, features, shortcuts, loading: sansReglages } = reglages
+  const config = createMemo(() => avecBac(lue(), features().sandboxByDefault === true))
+  const globalConfig = createMemo(() => avecBac(lueGlobale(), features().sandboxByDefault === true))
+  // kua_change: end
   const provider = useProvider()
   const language = useLanguage()
   const vscode = useVSCode()

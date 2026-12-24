@@ -19,6 +19,7 @@ import * as KiloConfiguredReference from "@/kilocode/reference"
 import { KiloReadObject } from "@/kilocode/tool/read-object"
 import * as Extract from "../kilocode/tool/read-extract"
 import * as TextStream from "../kilocode/text-stream"
+import { refuserLecture } from "@/kua/bac" // kua_change: M12a
 // kilocode_change end
 
 const DEFAULT_READ_LIMIT = 2000
@@ -236,6 +237,7 @@ export const ReadTool = Tool.define<
       if (info.type === "Directory") {
         const resolved = yield* fs.realPath(requested)
         const target = process.platform === "win32" ? FSUtil.normalizePath(resolved) : resolved
+        yield* refuserLecture(target) // kua_change: M12a
         const explicit =
           typeof ctx.extra?.["referenceRoot"] === "string" &&
           (yield* KiloReference.path(fs, ctx.extra["referenceRoot"], target))
@@ -297,6 +299,7 @@ export const ReadTool = Tool.define<
       }
       // kilocode_change start - authorize metadata, then bind every content read to the same reopened object
       const file = yield* KiloReadObject.file(requested)
+      yield* refuserLecture(file.target) // kua_change: M12a, keys and passwords are refused outright, never asked
       const explicit =
         typeof ctx.extra?.["referenceRoot"] === "string" &&
         (yield* KiloReference.path(fs, ctx.extra["referenceRoot"], file.target))

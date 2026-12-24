@@ -25,6 +25,7 @@ import { Cause } from "effect" // kilocode_change
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
+import { horsDuBac } from "@/kua/bac" // kua_change: M12a
 import { Database } from "@opencode-ai/core/database/database"
 
 export interface TaskPromptOps {
@@ -259,7 +260,8 @@ export const TaskTool = Tool.define(
           const parts = yield* ops.resolvePromptParts(params.prompt)
           KiloSessionProcessor.markReviewTelemetry(parts, params.command) // kilocode_change - carry review command into child session telemetry
           // kilocode_change start
-          const initial = yield* ops.prompt({
+          // kua_change: M12a, the child session is the engine's own work; each of its tools enters the sandbox itself
+          const initial = yield* horsDuBac(ops.prompt({
             messageID: MessageID.ascending(),
             sessionID: nextSession.id,
             model: {
@@ -275,7 +277,7 @@ export const TaskTool = Tool.define(
               ...Object.fromEntries((cfg.experimental?.primary_tools ?? []).map((item) => [item, false])),
             },
             parts,
-          })
+          })) // kua_change: M12a
           yield* drain.wait(nextSession.id)
           const latest = (yield* sessions.messages({ sessionID: nextSession.id, limit: 1 })).at(-1)
           const result = latest?.info.role === "assistant" && latest.info.id > initial.info.id ? latest : initial
@@ -307,7 +309,8 @@ export const TaskTool = Tool.define(
         text: string,
       ) {
         const currentParent = yield* sessions.get(ctx.sessionID)
-        yield* ops.prompt({
+        // kua_change: M12a, same reason
+        yield* horsDuBac(ops.prompt({
           sessionID: ctx.sessionID,
           agent: currentParent.agent ?? ctx.agent,
           model: currentParent.model
@@ -330,7 +333,7 @@ export const TaskTool = Tool.define(
               }),
             },
           ],
-        })
+        })) // kua_change: M12a
       })
       // kilocode_change end
 

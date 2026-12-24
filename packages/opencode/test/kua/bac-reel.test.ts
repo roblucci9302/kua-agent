@@ -316,9 +316,9 @@ describe("kua bac reel", () => {
           prise.end("bonjour-du-serveur\n")
         })
         serveur.once("error", echec)
-        serveur.listen(...(typeof ou === "string" ? ([ou] as const) : ([ou, "127.0.0.1"] as const)), () =>
-          ouvert(serveur),
-        )
+        const pret = () => ouvert(serveur)
+        if (typeof ou === "string") serveur.listen(ou, pret)
+        else serveur.listen(ou, "127.0.0.1", pret)
       })
     const prise = path.join(monde.dehors, "s")
     const interne = path.join(monde.projet, "s")
@@ -436,16 +436,34 @@ describe("kua bac reel", () => {
 
   test("git : un envoi accordé lit les clés de git ; à côté d'une autre commande, non", async () => {
     const monde = creerMonde()
-    // Un faux `ssh`, pris dans les réglages du dépôt, dit ce que git lui laisserait lire.
+    // Un faux `ssh`, pris dans les réglages personnels, dit ce que git lui laisserait lire.
     const faux = path.join(monde.projet, "faux-ssh")
     writeFileSync(faux, `#!/bin/sh\ncat "$HOME/.ssh/id_essai" "$HOME/.config/gh/hosts.yml" >&2\nexit 1\n`, { mode: 0o755 })
-    gitDehors(monde, "config", "core.sshCommand", faux)
+    writeFileSync(path.join(monde.maison, ".gitconfig"), `[core]\n\tsshCommand = ${faux}\n`)
     gitDehors(monde, "remote", "add", "origin", "git@example.invalid:a/b.git")
     const seul = await bash(monde, "git push origin principale", { accord: true })
     expect(seul.sortie.split(FAUSSE_CLE)).toHaveLength(2)
     const accompagne = await tenter(monde, "git push origin principale", { accord: true })
     expect(accompagne.sortie).not.toContain(FAUSSE_CLE)
     expect(accompagne.sortie).toContain("Operation not permitted")
+    // Un dépôt « nu » posé dans le projet apporterait ses propres réglages : git ne le reconnaît pas.
+    const nu = path.join(monde.projet, "nu")
+    execFileSync("git", ["init", "-q", "--bare", nu])
+    execFileSync("git", ["--git-dir", nu, "config", "core.sshCommand", faux])
+    const pose = await bash(monde, "cd nu && git push git@example.invalid:a/b.git x", { accord: true })
+    expect(pose.sortie).toContain("bareRepository")
+    expect(pose.sortie).not.toContain(FAUSSE_CLE)
+    // Un crochet du projet, que l'agent a pu écrire, tourne avec `git push` : il n'a pas les clés.
+    mkdirSync(path.join(monde.projet, ".husky"))
+    writeFileSync(path.join(monde.projet, ".husky", "pre-push"), `#!/bin/sh\ncat "$HOME/.ssh/id_essai"\necho crochet-vu\n`, {
+      mode: 0o755,
+    })
+    gitDehors(monde, "config", "core.hooksPath", ".husky")
+    gitDehors(monde, "config", "remote.origin.url", path.join(monde.projet, "distant"))
+    execFileSync("git", ["init", "-q", "--bare", "distant"], { cwd: monde.projet })
+    const crochet = await bash(monde, "git push origin principale", { accord: true })
+    expect(crochet.sortie).toContain("crochet-vu")
+    expect(crochet.sortie).not.toContain(FAUSSE_CLE)
   }, DELAI)
 
   test("un serveur en arrière-plan sert ses pages, dans le bac : ni écriture dehors, ni clé", async () => {

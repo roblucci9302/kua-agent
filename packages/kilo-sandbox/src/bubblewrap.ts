@@ -5,6 +5,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { Effect, PlatformError } from "effect"
 import type { Backend, Launch, Support } from "./backend"
+import { exigeSeatbelt } from "./kua" // kua_change: M12a
 import type { PathRule, Profile } from "./profile"
 import type { ProxyRuntime } from "./proxy"
 
@@ -356,6 +357,8 @@ export const bubblewrap: Backend = {
   prepare: (profile, launch, proxy) =>
     Effect.try({
       try: () => {
+        // kua_change: M12a, this backend cannot hold Kua's rules; it refuses the profile instead of dropping them
+        if (exigeSeatbelt(profile)) throw new Error("This sandbox profile is only supported on macOS")
         const selected = selection()
         return selected.executable ? generate(profile, launch, selected.executable, undefined, proxy) : launch
       },

@@ -1,6 +1,7 @@
 import { hasIndexingPlugin } from "@kilocode/kilo-indexing/detect"
 import type { KiloClient } from "@kilocode/sdk/v2"
 import * as vscode from "vscode"
+import { bacParDefaut } from "./kua/bac-defaut" // kua_change: M12a
 
 type PluginSpec = string | [string, Record<string, unknown>]
 
@@ -13,6 +14,7 @@ export type Features = {
   sandboxControls: boolean
   backgroundSubagents: boolean
   speechToText: boolean
+  sandboxByDefault: boolean // kua_change: M12a
 }
 
 export function configFeatures(
@@ -25,6 +27,7 @@ export function configFeatures(
     sandboxControls: process.platform !== "win32",
     backgroundSubagents,
     speechToText: !remote,
+    sandboxByDefault: bacParDefaut(), // kua_change: M12a
   }
 }
 
