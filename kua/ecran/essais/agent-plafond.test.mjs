@@ -25,6 +25,9 @@ const CARTE = {
 };
 // Kolkata : minuit UTC y tombe à 05:30, ce qu'aucun autre fuseau du banc ne donne.
 const DECALAGE_KOLKATA_MIN = -330;
+// Le moteur (packages/opencode/src/kilocode/session/title.ts) demande un titre à la fin d'un tour, une fois la question
+// longue de 200 signes ou au deuxième tour ; cette demande, sans outils, passe aussi par la passerelle.
+const SIGNES_POUR_UN_TITRE = 200;
 const OUTILS = [{ type: "function", function: { name: "bash", description: "Commande", parameters: { type: "object", properties: {} } } }];
 
 async function preparer() {
@@ -47,7 +50,7 @@ async function jouer(partie) {
 
 class KuaALaLimite {
   constructor(env, espace, jeton, { langue = "fr", ...defauts }) {
-    Object.assign(this, { env, espace, jeton, langue, defauts, reponse: null, refuse: false });
+    Object.assign(this, { env, espace, jeton, langue, defauts, reponse: null, refuse: false, tours: 0, titre: false });
     this.client = {
       evaluer: async (expression) => {
         if (expression === banc.EXPR_DECALAGE) return defauts.fuseauUtc ? 0 : DECALAGE_KOLKATA_MIN;
@@ -90,20 +93,29 @@ class KuaALaLimite {
     await this.demander(question);
   }
 
-  poster(adresse, question) {
+  poster(adresse, question, tools = OUTILS) {
     return fetch(adresse, {
       method: "POST",
       headers: { authorization: `Bearer ${this.jeton}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: "qwen4-max", stream: true, messages: [{ role: "user", content: question }], tools: OUTILS }),
+      body: JSON.stringify({ model: "qwen4-max", stream: true, messages: [{ role: "user", content: question }], ...(tools ? { tools } : {}) }),
     });
   }
 
   async demander(question) {
     const passerelle = `${this.env.KUA_PASSERELLE_URL}/v1/qwen/chat/completions`;
+    this.tours += 1;
+    await this.repondre(passerelle, question);
+    if (this.titre || (this.tours < 2 && question.length < SIGNES_POUR_UN_TITRE)) return;
+    const titre = await this.poster(passerelle, question, null);
+    await titre.text();
+    this.titre = titre.ok;
+  }
+
+  async repondre(passerelle, question) {
     const reponse = await this.poster(passerelle, question);
     await reponse.text();
     if (reponse.ok) {
-      this.reponse = SCENARIO.reponse;
+      this.reponse = question === SCENARIO.questionTitre ? SCENARIO.reponseTitre : SCENARIO.reponse;
       return this.dessiner();
     }
     assert.equal(reponse.headers.get("x-kua-erreur"), "kua_plafond", `refus inattendu : ${reponse.status}`);
@@ -141,10 +153,10 @@ for (const langue of ["fr", "en"]) {
     const r = await jouer(() => banc.parcoursPlafond(contexte, langue));
     assert.ok(r.ok, r.texte);
     assert.doesNotMatch(r.texte, /ÉCART/);
-    // Les chiffres du parcours, sur la vraie passerelle : une seule demande au faux modèle, puis un seul refus.
-    assert.equal(banc.lireJournalFaux(espace).length, 1);
+    // Les chiffres du parcours, sur la vraie passerelle : une question et son titre, une demande coûteuse, puis un seul refus.
+    assert.equal(banc.lireJournalFaux(espace).length, 3);
     const demandes = banc.lireJournalPasserelle(espace).filter((e) => e.modele);
-    assert.deepEqual(demandes.map((e) => [e.evenement, e.statut]), [["fin", 200], ["refus", 402]]);
+    assert.deepEqual(demandes.map((e) => [e.evenement, e.statut]), [["fin", 200], ["fin", 200], ["fin", 200], ["refus", 402]]);
   });
 }
 
