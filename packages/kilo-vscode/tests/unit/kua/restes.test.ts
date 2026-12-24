@@ -40,6 +40,12 @@ afterEach(() => {
 })
 
 describe("kua restes de kilo", () => {
+  it("aucun texte de Kua ne demande une clé de fournisseur, que l'utilisateur ne peut pas ajouter", () => {
+    const source = fs.readFileSync(path.join(depot, "packages/kilo-vscode/webview-ui/src/kua/textes.ts"), "utf8")
+    const fautifs = source.split("\n").filter((ligne) => /\bclé de ton fournisseur|provider's key/i.test(ligne))
+    expect(fautifs).toEqual([])
+  })
+
   it("les Réglages n'ont ni onglet Fournisseurs ni onglet d'autocomplétion", async () => {
     await jouer("onglets")
   }, 30_000)
