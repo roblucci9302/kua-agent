@@ -189,7 +189,7 @@ describe("kua bac reel", () => {
         const params = { command: `echo x > dedans; echo x > ${monde.dehors}/sortie`, description: "essai" }
         return yield* executeTool(
           SessionID.make(`ses_kua_bac_${nom}`),
-          builtin(shell),
+          builtin({ id: "bash" }),
           shell.execute(params, contexteOutil(false, [])),
         )
       }).pipe(Effect.provide(TestConfig.layer({ get: () => Effect.succeed(sandbox ? { sandbox } : {}) })))
