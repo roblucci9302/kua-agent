@@ -94,10 +94,10 @@
 // agent-dossier (M6c) : le seul mode qui lance Kua SANS --disable-workspace-trust, en français. Le dossier neuf s'ouvre sans
 // approbation, en « Restricted Mode » et sans question (security.workspace.trust.startupPrompt vaut « never » par défaut
 // depuis VS Code 1.143). La barre latérale droite dit pourquoi l'agent est éteint et porte un bouton ; aucun
-// moteur, rien à la passerelle ni au faux modèle. Le bouton, puis « Trust » dans la page de l'éditeur : la même barre montre
+// moteur, rien à la passerelle ni au faux modèle. Le bouton, puis « Approuver » dans la question de Kua, qui nomme le dossier : la même barre montre
 // l'agent et son écran de connexion, la vue d'avant a disparu, le même processus de l'application tourne. Connexion par le
-// lien, une question, sa réponse. Un écart à une étape arrête le parcours. --capture f.png écrit aussi f-refus.png : la barre
-// du dossier non approuvé.
+// lien, une question, sa réponse. Un écart à une étape arrête le parcours. --capture f.png écrit aussi f-refus.png, la barre
+// du dossier non approuvé, et f-question.png, la question.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -3770,7 +3770,7 @@ const MODE_RESTREINT = "Restricted Mode";
 const COMMANDE_MOTEUR = `/bin/${NOM_MOTEUR} serve`;
 
 const EXPR_QUESTION = `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.monaco-dialog-box')].find(visible); if (!b) return null;
-  return { message: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '' }; })()`;
+  return { message: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '', detail: b.querySelector('.dialog-message-detail')?.textContent.trim() ?? '' }; })()`;
 const EXPR_RESTREINT = `(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.statusbar .statusbar-item')].filter(visible)
   .some((e) => e.textContent.includes(${JSON.stringify(MODE_RESTREINT)})); })()`;
 // Le titre de la barre latérale droite, dit quand la vue attendue n'y est pas.
@@ -3872,6 +3872,11 @@ async function approuver(contexte, langue) {
   const resultats = [ligne("dossier : question d'approbation", `« ${question} », « ${accepter} » offert`,
     !posee ? "aucune question" : `« ${posee.message} », « ${accepter} » ${offert ? "offert" : "absent"}`, juste)];
   if (!juste) return resultats;
+  // L'éditeur peut abréger le chemin : la fin suffit, le dossier du banc est au bout d'un dossier temporaire unique.
+  const attendu = contexte.espace.dossier.split("/").slice(-2).join("/");
+  const nomme = posee.detail.split("\n")[0].endsWith(attendu);
+  resultats.push(ligne("dossier : dossier nommé dans la question", attendu, `« ${posee.detail.split("\n")[0]} »`, nomme));
+  if (!nomme) return resultats;
   const clique = await cliquerDansLaFenetre(client, exprAccepter(accepter));
   resultats.push(ligne("dossier : approuver", `clic sur « ${accepter} »`, clique ? `clic sur « ${accepter} »` : "bouton disparu", clique));
   return resultats;
