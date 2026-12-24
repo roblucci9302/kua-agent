@@ -105,7 +105,7 @@ class KuaALaLimite {
     const passerelle = `${this.env.KUA_PASSERELLE_URL}/v1/qwen/chat/completions`;
     this.tours += 1;
     await this.repondre(passerelle, question);
-    if (this.titre || (this.tours < 2 && question.length < SIGNES_POUR_UN_TITRE)) return;
+    if (this.defauts.sansTitre || this.titre || (this.tours < 2 && question.length < SIGNES_POUR_UN_TITRE)) return;
     const titre = await this.poster(passerelle, question, null);
     await titre.text();
     this.titre = titre.ok;
@@ -161,6 +161,7 @@ for (const langue of ["fr", "en"]) {
 }
 
 for (const [nom, defauts, motif] of [
+  ["titre jamais demandé", { sansTitre: true }, /ÉCART .*titre/],
   ["carte absente", { sansCarte: true }, /ÉCART .*carte/],
   ["mauvaise heure", { mauvaiseHeure: true }, /ÉCART .*phrase/],
   ["bouton présent", { boutonPresent: true }, /ÉCART .*bouton/],

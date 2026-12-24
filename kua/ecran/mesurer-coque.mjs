@@ -84,7 +84,9 @@
 // écran de connexion sans raison, chat dessous hors d'atteinte, serveur prévenu ; reconnexion par un nouveau lien, une
 // réponse ; compte coupé par l'administration (admin.ts), une question : l'écran revient et dit que la session est fermée,
 // ce que montre l'image finale. Repères de la page : « CONTRAT DE LA PAGE COMPTE », plus bas.
-// agent-plafond (M6b-2) : le plafond normal de la passerelle. Une demande, servie, dont le faux modèle annonce une grosse
+// agent-plafond (M6b-2) : le plafond normal de la passerelle. Une longue question d'abord, pour que le titre de la
+// conversation soit donné avant la limite : demandé après, il serait un second refus, pris pour une nouvelle tentative.
+// Puis une demande, servie, dont le faux modèle annonce une grosse
 // dépense ; la suivante est refusée : la carte dit la limite du jour et l'heure de reprise, sans bouton, ni couverte ni
 // coupée ; rien de plus au faux modèle, et un seul refus à la passerelle (aucune nouvelle tentative). Kua y tourne à
 // l'heure de Kolkata (TZ), pour que l'heure locale soit prouvée ; résumé automatique coupé pour ce seul mode : l'usage
@@ -330,10 +332,13 @@ export const MODES_AGENT = {
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
-  // La limite du jour (M6b-2) : une demande servie, avec une grosse dépense, puis une demande refusée.
+  // La limite du jour (M6b-2) : une question et son titre, une demande servie avec une grosse dépense, une demande refusée.
   "agent-plafond": {
     delaiMs: DELAI_GLOBAL_TEXTES_MS,
     scenario: {
+      // 200 signes au moins : le moteur demande alors le titre dès la fin de ce tour (kilocode/session/title.ts).
+      questionTitre: `kua-scenario:texte ${"Une question assez longue pour donner son titre à la conversation. ".repeat(4).trim()}`,
+      reponseTitre: "Réponse du banc d'essai de Kua.",
       question: "kua-scenario:plafond Bonjour", reponse: "Réponse du faux modèle avant la limite.",
       questionRefusee: "kua-scenario:plafond Et maintenant ?",
     },
@@ -3672,20 +3677,34 @@ function lignesCarteLimite(lu, fenetre, langue) {
   ];
 }
 
-// Le chat est prêt et connecté : la demande servie, la demande refusée, la carte, puis les deux journaux.
+// Vrai dès que le faux modèle a reçu une demande sans outils : celle du titre.
+async function attendreTitre(espace, delaiMs) {
+  const recu = () => { const journal = lireJournalFaux(espace); return journal.length > requetesAOutils(journal).length; };
+  const fin = Date.now() + delaiMs;
+  while (!recu() && Date.now() < fin) await attendre(PAS_SONDAGE_MS);
+  return recu();
+}
+
+// Le chat est prêt et connecté : la question qui donne le titre, la demande servie, la demande refusée, la carte, puis les
+// deux journaux.
 export async function parcoursPlafond({ etat, espace, modeAgent, delaiEtapeMs = DELAI_REPONSE_MS, reposMs = REPOS_APRES_CLIC_MS }, langue) {
-  const { question, reponse, questionRefusee } = modeAgent.scenario;
+  const { questionTitre, reponseTitre, question, reponse, questionRefusee } = modeAgent.scenario;
   const client = etat.clientAgent;
   const decalage = await client.evaluer(EXPR_DECALAGE);
   const resultats = [ligne("fuseau de Kua", "UTC+5:30, pas UTC", `${-decalage} min après UTC`, decalage === DECALAGE_PLAFOND_MIN)];
 
-  const premier = await envoyerQuestion(client, question);
-  resultats.push(ligne("avant la limite : question", ENVOYEE, premier, premier === ENVOYEE));
-  if (premier !== ENVOYEE) return resultats;
-  const servie = await attendreCondition(client, `(${exprFilApresReprise(reponse)})?.reponse === true`, delaiEtapeMs);
-  resultats.push(ligne("avant la limite : réponse dans le fil", `« ${reponse} »`, servie ? "présente" : "absente", servie));
-  if (!servie) return resultats;
-  // La demande de titre est partie avec la première : elle doit être arrivée avant qu'on compte.
+  for (const [etape, demande, attendue] of [["titre", questionTitre, reponseTitre], ["avant la limite", question, reponse]]) {
+    const envoi = await envoyerQuestion(client, demande);
+    resultats.push(ligne(`${etape} : question`, ENVOYEE, envoi, envoi === ENVOYEE));
+    if (envoi !== ENVOYEE) return resultats;
+    const servie = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, delaiEtapeMs);
+    resultats.push(ligne(`${etape} : réponse dans le fil`, `« ${attendue} »`, servie ? "présente" : "absente", servie));
+    if (!servie) return resultats;
+    if (etape !== "titre") continue;
+    const titre = await attendreTitre(espace, delaiEtapeMs);
+    resultats.push(ligne("titre : demandé avant la limite", "une demande sans outils", titre ? "partie" : "aucune", titre));
+    if (!titre) return resultats;
+  }
   await attendre(reposMs);
   await attendreJournaux(espace);
   const recues = lireJournalFaux(espace).length;

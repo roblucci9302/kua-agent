@@ -133,7 +133,8 @@ Ajouté :
   `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Parcours `agent-compte-retrait` (M6b,
   scénario `compte.json`) : page « Compte », « Se déconnecter », reconnexion et réponse, puis compte coupé par
   `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Parcours
-  `agent-plafond` (M6b-2, scénario `plafond.json`) : au plafond normal, une demande servie dont le faux modèle annonce
+  `agent-plafond` (M6b-2, scénario `plafond.json`) : au plafond normal, une longue question et son titre (demandé après la limite,
+  il ferait un second refus), une demande servie dont le faux modèle annonce
   une grosse dépense (`kua-scenario:plafond`), la suivante refusée ; la carte dit la limite et l'heure, sans bouton, ni
   couverte ni coupée, et rien de plus ne part au faux modèle. Kua y tourne à l'heure de Kolkata, résumé automatique
   coupé pour ce seul mode. Repères de
