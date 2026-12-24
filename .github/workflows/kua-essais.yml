@@ -309,3 +309,24 @@ jobs:
       - name: Essais du faux modele
         if: ${{ !cancelled() }}
         run: python3 -I kua/observer/essais/test_faux_modele.py
+
+  # Le meme travail que kua-essais-mac.yml, que GitHub ne laisse lancer a la main qu'une fois present sur la branche
+  # par defaut. A retirer quand la fiche M12a est fusionnee dans `kua`.
+  essais-mac:
+    name: essais-mac
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Action locale de Kilo, inchangee ; installe les dependances du depot.
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+
+      - name: Essais du bac a sable
+        env:
+          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
+        run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"

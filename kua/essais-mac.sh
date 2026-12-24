@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Essais du bac a sable sur un Mac de GitHub (M12a), appeles par kua-essais-mac.yml et kua-essais.yml.
+# Echoue si un essai echoue, si un groupe compte moins d'essais PASSES que prevu, ou si l'un d'eux est saute.
+# Usage : kua/essais-mac.sh <journal>
+set -euo pipefail
+
+JOURNAL="${1:?journal manquant}"
+[[ "$(uname)" == "Darwin" ]] || { echo "::error::Ces essais ne prouvent rien ailleurs que sur Mac"; exit 1; }
+
+FICHIERS=(
+  ./test/kua/bac-reel.test.ts
+  ./test/kilocode/sandbox/macos-confinement.test.ts
+  ./test/kilocode/sandbox/session-tools.test.ts
+)
+# « <describe>=<nombre minimal d'essais passes> »
+GROUPES=(
+  "kua bac reel=15"
+  "real macOS sandbox confinement=8"
+)
+
+cd "$(dirname "$0")/../packages/opencode"
+CODE=0
+: > "${JOURNAL}"
+# Un processus par fichier, comme kua-essais.yml.
+for FICHIER in "${FICHIERS[@]}"; do
+  bun test --timeout 60000 "${FICHIER}" >> "${JOURNAL}" 2>&1 || CODE=1
+done
+cat "${JOURNAL}"
+
+for LIGNE in "${GROUPES[@]}"; do
+  GROUPE="${LIGNE%=*}"
+  ATTENDUS="${LIGNE##*=}"
+  PASSES="$( grep -acF -- "(pass) ${GROUPE} > " "${JOURNAL}" || true )"
+  SAUTES="$( grep -acF -- "(skip) ${GROUPE} > " "${JOURNAL}" || true )"
+  echo "Essais « ${GROUPE} » passes : ${PASSES} (au moins ${ATTENDUS}), sautes : ${SAUTES}"
+  if (( PASSES < ATTENDUS || SAUTES > 0 )); then
+    echo "::error::Les essais « ${GROUPE} » n'ont pas tous tourne et passe"
+    CODE=1
+  fi
+done
+exit "${CODE}"
