@@ -17,14 +17,16 @@ Scénario « réponse lente » (fiche N2, MOT_SCENARIO_LENT) : MORCEAUX_LENTS, c
 PAUSE_LENTE secondes (flux seulement), dont un code en ligne ; de quoi voir le signe « en cours »
 pendant la réponse.
 Scénario « panne » (fiche N5a, MOT_SCENARIO_PANNE) : tant que le fichier témoin de panne existe
-(--temoin-panne), toute requête reçoit une erreur 500 avec l'en-tête `retry-after-ms: 100` (le moteur
-réessaie alors vite, puis abandonne) ; le témoin retiré, la réponse est TEXTE_APRES_PANNE. Sans
+(--temoin-panne), toute requête reçoit une erreur 500 avec l'en-tête `retry-after: 0.1`, en secondes, que la
+passerelle transmet (le moteur réessaie alors vite, puis abandonne) ; le témoin retiré, la réponse est TEXTE_APRES_PANNE. Sans
 --temoin-panne, jamais de panne.
 Scénario « une panne » (fiche N5b, MOT_SCENARIO_UNE_PANNE) : si le témoin de panne existe, la première requête
 à outils reçoit une erreur 500 SANS en-tête d'attente (le moteur attend alors son délai de base, environ 2 s,
 puis réessaie) et le faux modèle retire aussitôt le témoin : la panne ne sert qu'une fois. L'état tient donc
 dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (titre) et les suivantes reçoivent
 TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
+Scénario « printenv » (M4b-1, MOT_SCENARIO_ENVIRONNEMENT) : une commande qui écrit son environnement et celui de son
+parent, le moteur ; puis TEXTE_APRES_ENVIRONNEMENT. Le banc y cherche ce qui ne doit pas s'y trouver.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -61,9 +63,12 @@ PAUSE_LENTE = 1.5
 MOT_SCENARIO = "kua-scenario:"
 MOT_SCENARIO_PANNE = "kua-scenario:panne"
 TEXTE_APRES_PANNE = "Réponse du faux modèle après la panne."
-ATTENTE_PANNE_MS = "100"
+ATTENTE_PANNE_S = "0.1"
 MOT_SCENARIO_UNE_PANNE = "kua-scenario:une-panne"
 TEXTE_APRES_UNE_PANNE = "Réponse du faux modèle après une seule panne."
+MOT_SCENARIO_ENVIRONNEMENT = "kua-scenario:printenv"
+COMMANDE_ENVIRONNEMENT = 'printenv; ps eww -o command= -p "$PPID"'
+TEXTE_APRES_ENVIRONNEMENT = "Réponse du faux modèle après la commande."
 
 
 def _outils_proposes(corps):
@@ -97,7 +102,7 @@ def _texte_du_scenario(corps):
 
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
-    {"type": "panne", "attente": <retry-after-ms ou None>, "lever": <retirer le témoin après l'envoi>}."""
+    {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
     question = _texte_du_scenario(corps)
     temoin = bool(temoin_panne) and os.path.exists(temoin_panne)
     if MOT_SCENARIO_UNE_PANNE in question:
@@ -106,7 +111,7 @@ def decider(corps, dossier, temoin_panne=None):
         return {"type": "texte", "texte": TEXTE_APRES_UNE_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_PANNE in question:
         if temoin:
-            return {"type": "panne", "attente": ATTENTE_PANNE_MS, "lever": False, "fin": False, "absent": []}
+            return {"type": "panne", "attente": ATTENTE_PANNE_S, "lever": False, "fin": False, "absent": []}
         return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
@@ -114,6 +119,11 @@ def decider(corps, dossier, temoin_panne=None):
     if MOT_SCENARIO_TEXTE in question:
         return {"type": "texte", "texte": TEXTE_SCENARIO, "fin": False, "absent": []}
     outils = _outils_proposes(corps)
+    if MOT_SCENARIO_ENVIRONNEMENT in question:
+        if "bash" not in outils or any(m.get("role") == "tool" for m in corps.get("messages") or []):
+            return {"type": "texte", "texte": TEXTE_APRES_ENVIRONNEMENT, "fin": False, "absent": []}
+        return {"type": "outil", "nom": "bash", "arguments": {
+            "command": COMMANDE_ENVIRONNEMENT, "workdir": dossier, "description": "Lit l'environnement de la commande"}}
     if not outils:
         return {"type": "texte", "texte": "Observation du reseau", "fin": False, "absent": []}
     resultats = sum(1 for m in corps.get("messages") or [] if m.get("role") == "tool")
@@ -287,7 +297,7 @@ def _gestionnaire(etat):
                 self.send_response(500)
                 self.send_header("Content-Type", "application/json")
                 if decision.get("attente"):
-                    self.send_header("retry-after-ms", decision["attente"])
+                    self.send_header("retry-after", decision["attente"])
                 self.send_header("Content-Length", str(len(donnees)))
                 self.end_headers()
                 self.wfile.write(donnees)

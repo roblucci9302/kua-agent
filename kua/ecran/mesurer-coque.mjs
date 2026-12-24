@@ -1,19 +1,21 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
-// sur un dossier personnel et des dossiers XDG jetables avec le faux modèle local
-// (code/kua-agent/kua/observer/faux_modele.py). agent-fil : la question du scénario est envoyée une seule fois
+// sur un dossier personnel et des dossiers XDG jetables. Ses demandes passent par la passerelle locale (kua/passerelle/),
+// lancée ici avec une clé factice de Qwen et le faux modèle (kua/observer/faux_modele.py) à la place de Qwen ; Kua
+// reçoit son adresse et un jeton neuf à chaque lancement, dans un fichier qu'il efface. Le jeton n'est jamais affiché.
+// agent-fil : la question du scénario est envoyée une seule fois
 // (Entrée), sa réponse lue dans le fil, et les requêtes reçues par le faux modèle ne doivent contenir aucun texte
 // de la vraie configuration. agent-conversation : question au scénario lent ; pendant la réponse, le signe
 // « en cours » de Kua (et non le tourniquet de l'amont), qui tourne puis reste fixe en mouvement réduit émulé,
 // sans chrono ; après, bulle, réponse et code en ligne aux valeurs de la maquette (MAQUETTE_FIL), selon le thème.
 // agent-composeur : le composeur aux valeurs des maquettes Page-Agent-Etats et Page-Composeur-Menus (MAQUETTE_COMPOSEUR),
 // selon le thème et la langue : carte, anneau au focus clavier (Tab), zone et invite sans touche, pilule du mode,
-// modèle, envoi à vide, rempli puis « Arrêter » pendant le scénario lent ; variante (le faux modèle en déclare),
+// modèle, envoi à vide, rempli puis « Arrêter » pendant le scénario lent ; variante (le modèle annoncé en a),
 // indexation et « améliorer la demande » absentes de la barre, puis du menu replié (vue rétrécie ; sans bouton « … »
 // dans la vue rétrécie, rien n'y est replié).
 // agent-accord et agent-refus (N4) : profil `bash: "ask"`, scénario par défaut du faux modèle (write, bash, texte).
@@ -24,7 +26,7 @@
 // agent-refus : un clic sur Refuser (aucun champ de raison, carte retirée, Envoyer revenu, ligne d'activité absente),
 // puis 10 s après le clic, témoin absent et aucune nouvelle requête à outils au journal (requêtes de titre exclues).
 // agent-erreur (N5a) : scénario « panne » du faux modèle, fichier témoin de panne créé avant l'envoi. Le moteur
-// réessaie (500 avec retry-after-ms: 100) puis abandonne : carte d'erreur dans le fil avec « Réessayer ». L'outil
+// réessaie (500 avec retry-after: 0.1) puis abandonne : carte d'erreur dans le fil avec « Réessayer ». L'outil
 // lève la panne (témoin supprimé), clique Réessayer, puis vérifie : carte disparue, réponse du faux modèle dans le
 // fil sous la même demande, une seule bulle de l'utilisateur, aucune commande lancée, et au journal du faux modèle
 // des requêtes en 500 puis une requête réussie.
@@ -35,15 +37,15 @@
 // modèle à sa 500) : « Nouvelle tentative… » vu dans la ligne d'activité pendant l'attente du moteur (≈ 2 s), sans
 // texte brut, compte à rebours ni bouton rouge, puis la réponse dans le fil, aucune carte d'erreur, et au journal
 // une requête à outils en 500 puis une en 200.
-// Le faux modèle écoute sur un port fixe, choisi au départ : l'outil sait l'arrêter et le relancer sur la même adresse.
-// agent-connexion (N6) : faux modèle arrêté AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
+// La passerelle écoute sur un port fixe, choisi au départ : l'outil sait l'arrêter et la relancer sur la même adresse.
+// agent-connexion (N6) : passerelle arrêtée AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
 // panne A dans le fil (forme et textes de la maquette selon le thème et la langue), aucun texte brut dans le panneau
 // ni la ligne d'activité ; pendant COUPURE_MS, les attentes réseau du moteur comptées dans son journal (séance
 // jetable, XDG_DATA_HOME/kua/log : un requestID neuf par « waiting for network », un par tentative) : au plus
-// MAX_ATTENTES_COUPURE ; faux modèle relancé : la réponse paraît sans clic, la carte part, et le journal du moteur
+// MAX_ATTENTES_COUPURE ; passerelle relancée : la réponse paraît sans clic, la carte part, et le journal du moteur
 // porte la restauration par la sonde (« network restored ») de la dernière attente.
-// agent-connexion-reessayer (N6) : même coupure ; clic sur Réessayer modèle encore coupé : la carte reste et une
-// nouvelle attente s'ouvre ; faux modèle relancé puis clic aussitôt : la réponse paraît, et la dernière attente n'a
+// agent-connexion-reessayer (N6) : même coupure ; clic sur Réessayer encore coupée : la carte reste et une
+// nouvelle attente s'ouvre ; passerelle relancée puis clic aussitôt : la réponse paraît, et la dernière attente n'a
 // aucune restauration par la sonde au journal (la réponse vient du clic : une attente répondue quitte la liste du
 // moteur, sa sonde s'arrête). Si la sonde l'a restaurée avant le clic (fenêtre de moins d'une période de 3 s), la
 // ligne le dit en ÉCART : rejouer.
@@ -61,6 +63,11 @@
 // sans l'invite du composeur échoue. Le logo de l'accueil est jugé sur le contenu du fichier qu'il charge (son nom,
 // kilo-light.svg, est resté celui de Kilo) ; le refus est la phrase de Kua, dans la langue. Hors de ce parcours : les
 // écrans de compte et de crédits, les menus et infobulles fermés, les pseudo-éléments CSS.
+// agent-passerelle (M4b-1) : une question, sa réponse dans le fil, et une demande de plus au journal de la passerelle ;
+// le faux modèle n'a rien reçu d'autre, et chaque demande y porte la clé du serveur, jamais le jeton ; une commande de
+// l'agent lit son environnement et celui du moteur (scénario « printenv »), puis l'outil lit celui du moteur par
+// `ps eww` : pas de jeton ; le menu des modèles ne montre que ceux que la passerelle annonce ; le fichier du jeton est
+// effacé, et aucun fichier du dossier jetable (profil, journaux, base, dossiers XDG) ne contient le jeton.
 // Identité de l'agent (M2) : le banc attend `kua.agent` et le confirme dans extensions/kua.agent/package.json. Une
 // identité ou une version inconnue, ou aucun agent pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
@@ -68,7 +75,8 @@
 // Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
 
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -111,6 +119,13 @@ const ID_CADRE_AGENT = "active-frame";
 const ICI = dirname(fileURLToPath(import.meta.url));
 const FAUX_MODELE_VOISIN = resolve(ICI, "..", "observer", "faux_modele.py");
 const FAUX_MODELE = existsSync(FAUX_MODELE_VOISIN) ? FAUX_MODELE_VOISIN : resolve(ICI, "..", "code", "kua-agent", "kua", "observer", "faux_modele.py");
+const PASSERELLE_VOISINE = resolve(ICI, "..", "passerelle", "lancer.ts");
+const PASSERELLE = existsSync(PASSERELLE_VOISINE) ? PASSERELLE_VOISINE : resolve(ICI, "..", "code", "kua-agent", "kua", "passerelle", "lancer.ts");
+// La clé que la passerelle présente au faux modèle ; aucune vraie clé ne passe par le banc.
+export const CLE_SERVEUR = "cle-factice-du-serveur";
+// Les modèles de kua/passerelle/modeles.json chez Qwen, seul fournisseur qui a une clé ici ; le premier est le défaut.
+export const MODELES_ANNONCES = ["Qwen4 Max", "Qwen3.8 Flash"];
+const MODELE_PAR_DEFAUT = "qwen4-max";
 // Composeur de l'agent : désactivé tant que le serveur du moteur n'est pas connecté (PromptInput.tsx).
 const SELECTEUR_COMPOSEUR = "textarea.prompt-input";
 // Fil de la conversation ; le titre de la session (en-tête) peut porter le même texte et n'en fait pas partie.
@@ -121,7 +136,7 @@ const HORS_FIL = 'textarea, .sr-only, [data-slot^="task-header"]';
 const LONGUEUR_MIN_TEMOIN = 8;
 const TAILLE_MAX_TEMOIN = 1_000_000;
 // Variables de l'environnement réel qui pourraient régler le moteur ou lui donner une clé : retirées.
-const VARIABLES_RETIREES = /^(KILO|OPENCODE)_|_API_KEY$/;
+const VARIABLES_RETIREES = /^(KILO|OPENCODE|KUA)_|_API_KEY$/;
 // Noms du moteur (M1) : exécutable, dossier sous les XDG et base (canal « latest » des constructions).
 // Le fichier de réglages garde son nom de Kilo (décision n° 8).
 const NOM_MOTEUR = "kua";
@@ -141,6 +156,9 @@ const DELAI_GLOBAL_CONNEXION_MS = 240_000;
 // agent-textes : deux demandes dans la même séance.
 const DELAI_GLOBAL_TEXTES_MS = 240_000;
 const DELAI_FAUX_MODELE_MS = 10_000;
+const DELAI_PASSERELLE_MS = 10_000;
+// Court : agent-connexion-reessayer doit cliquer avant que la sonde du moteur voie la passerelle revenue.
+const PAS_PASSERELLE_MS = 50;
 // Un seul envoi (Entrée) : le composeur doit se vider dans ce délai, sans second geste.
 const DELAI_ENVOI_MS = 5_000;
 const DELAI_REPONSE_MS = 60_000;
@@ -159,7 +177,7 @@ const PAS_SONDAGE_MS = 300;
 // Modes de l'agent. Pour chacun : le délai global ; s'il converse, le scénario (question envoyée et réponse
 // attendue dans le fil) et le profil du moteur (permissions écrites dans sa configuration jetable). Une fiche
 // qui ajoute une preuve ajoute une ligne ici.
-const MODES_AGENT = {
+export const MODES_AGENT = {
   "police-agent": { delaiMs: DELAI_GLOBAL_AGENT_MS },
   "agent-fil": {
     delaiMs: DELAI_GLOBAL_AGENT_MS,
@@ -182,11 +200,8 @@ const MODES_AGENT = {
     scenario: {
       question: "kua-scenario:lent Ajoute une pagination à la liste des factures, vingt par page, et garde le tri par date.",
     },
-    // Le faux modèle déclare des variantes de raisonnement : Kilo montre alors son sélecteur de variante.
-    moteur: {
-      permission: { edit: "allow", bash: "allow" },
-      modele: { variants: { rapide: { reasoningEffort: "low" }, profond: { reasoningEffort: "high" } } },
-    },
+    // Le modèle annoncé a des niveaux de réflexion : Kilo montre alors son sélecteur de variante.
+    moteur: { permission: { edit: "allow", bash: "allow" } },
   },
   // Carte d'accord (N4) : scénario par défaut du faux modèle (write, puis bash, puis texte) ; bash demande l'accord.
   "agent-accord": {
@@ -217,7 +232,7 @@ const MODES_AGENT = {
     scenario: { question: "kua-scenario:une-panne Explique ce code.", reponse: "Réponse du faux modèle après une seule panne." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
-  // Connexion perdue (N6) : faux modèle arrêté avant l'envoi, relancé sur le même port ; scénario « texte seul ».
+  // Connexion perdue (N6) : passerelle arrêtée avant l'envoi, relancée sur le même port ; scénario « texte seul ».
   "agent-connexion": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -243,6 +258,15 @@ const MODES_AGENT = {
       questionOutils: "kua-scenario:outils Écris le fichier de bonjour, puis lance la commande de preuve.",
     },
     moteur: { permission: { edit: "allow", bash: "ask" } },
+  },
+  // Kua répond par notre serveur (M4b-1) : une réponse, puis une commande qui lit son environnement.
+  "agent-passerelle": {
+    delaiMs: DELAI_GLOBAL_TEXTES_MS,
+    scenario: {
+      question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua.",
+      questionCommande: "kua-scenario:printenv Lis ton environnement.", reponseCommande: "Réponse du faux modèle après la commande.",
+    },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
   },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
@@ -286,7 +310,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -312,7 +336,7 @@ function lireArguments(argv) {
 }
 
 // Profil, extensions et dossier d'essai jetables ; aucun réglage sauf le thème et la langue demandés.
-function preparerEspace(theme, langue) {
+export function preparerEspace(theme, langue) {
   // Chemin réel (/var → /private/var sur macOS) : sinon le moteur tient les fichiers du dossier d'essai pour un
   // dossier extérieur et demande l'accord `external_directory` avant l'outil lui-même.
   const racine = realpathSync(mkdtempSync(join(tmpdir(), "kua-coque-")));
@@ -378,60 +402,81 @@ function lancerKua(cheminApp, espace, port, avecFichier, env) {
 }
 
 // Mode de l'agent avec un profil du moteur : dossier personnel du moteur (KILO_TEST_HOME) et dossiers XDG
-// jetables, configuration du moteur qui désigne le faux modèle (comme kua/observer/observer.sh) avec les
-// permissions du profil, faux modèle lancé. Rend l'environnement de Kua.
-async function preparerMoteur(espace, etat, profil) {
-  if (!existsSync(FAUX_MODELE)) throw new EchecDemarrage(`faux modèle introuvable : ${FAUX_MODELE}`);
+// jetables, permissions du profil dans sa configuration, faux modèle et passerelle lancés. Rend l'environnement de Kua.
+export async function preparerMoteur(espace, etat, profil) {
+  for (const outil of [FAUX_MODELE, PASSERELLE]) if (!existsSync(outil)) throw new EchecDemarrage(`introuvable : ${outil}`);
   const home = join(espace.racine, "home");
   const xdg = Object.fromEntries(["config", "data", "cache", "state"].map((d) => [d, join(espace.racine, "xdg", d)]));
   // Le moteur range tout sous « kua » (M1) : la configuration jetable est lue dans XDG_CONFIG_HOME/kua.
   for (const chemin of [home, ...Object.values(xdg), join(xdg.config, NOM_MOTEUR)]) mkdirSync(chemin, { recursive: true });
-  espace.journalFaux = join(espace.racine, "faux.jsonl");
-  // Témoin de panne du faux modèle (scénario « panne ») : seul agent-erreur le crée.
-  espace.temoinPanne = join(espace.racine, "panne-active");
-  const fichierPort = join(espace.racine, "faux.port");
-  // Port fixe, choisi une fois : le faux modèle relancé (agent-connexion) garde l'adresse de la configuration.
-  const portFixe = await portLibre();
-  etat.lancerFaux = async () => {
-    rmSync(fichierPort, { force: true });
-    etat.faux = spawn("python3", ["-I", FAUX_MODELE, "--dossier", espace.dossier, "--journal", espace.journalFaux, "--fichier-port", fichierPort,
-      "--port", String(portFixe), "--temoin-panne", espace.temoinPanne], { stdio: "ignore" });
-    etat.faux.on("error", () => {});
-    let port = null;
-    const fin = Date.now() + DELAI_FAUX_MODELE_MS;
-    while (!port && Date.now() < fin && etat.faux.exitCode === null) {
-      if (existsSync(fichierPort)) port = Number(readFileSync(fichierPort, "utf8").trim()) || null;
-      if (!port) await attendre(PAS_SONDAGE_MS);
-    }
-    return port;
-  };
-  etat.arreterFaux = () => arreterProcessus(etat.faux);
-  const portFaux = await etat.lancerFaux();
-  if (portFaux !== portFixe) throw new EchecDemarrage(`le faux modèle n'a pas donné son port (attendu ${portFixe}, lu ${portFaux})`);
-  espace.portFaux = portFaux;
-  const configuration = {
-    model: "faux/faux-modele",
-    small_model: "faux/faux-modele",
-    provider: {
-      faux: {
-        npm: "@ai-sdk/openai-compatible",
-        name: "Faux modele local",
-        options: { baseURL: `http://127.0.0.1:${portFaux}/v1`, apiKey: "aucune" },
-        models: { "faux-modele": { name: "Faux modele", tool_call: true, limit: { context: 128000, output: 4096 }, ...profil.modele } },
-      },
-    },
-    permission: profil.permission,
-  };
-  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : faux modèle local, aucune clé.\n${JSON.stringify(configuration, null, 2)}\n`);
+  await lancerFaux(espace, etat);
+  await preparerPasserelle(espace, etat);
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
     ...env,
     KILO_TEST_HOME: home,
     XDG_CONFIG_HOME: xdg.config, XDG_DATA_HOME: xdg.data, XDG_CACHE_HOME: xdg.cache, XDG_STATE_HOME: xdg.state,
+    KUA_PASSERELLE_URL: `http://127.0.0.1:${espace.portPasserelle}`, KUA_JETON_FICHIER: espace.fichierJeton,
     // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
     VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
   };
 }
+
+// Le faux modèle, sur un port libre qu'il écrit dans un fichier.
+async function lancerFaux(espace, etat) {
+  espace.journalFaux = join(espace.racine, "faux.jsonl");
+  // Témoin de panne (scénarios « panne ») : créé par les modes qui la jouent.
+  espace.temoinPanne = join(espace.racine, "panne-active");
+  const fichierPort = join(espace.racine, "faux.port");
+  etat.faux = spawn("python3", ["-I", FAUX_MODELE, "--dossier", espace.dossier, "--journal", espace.journalFaux, "--fichier-port", fichierPort,
+    "--temoin-panne", espace.temoinPanne], { stdio: "ignore" });
+  etat.faux.on("error", () => {});
+  const fin = Date.now() + DELAI_FAUX_MODELE_MS;
+  while (!espace.portFaux && Date.now() < fin && etat.faux.exitCode === null) {
+    if (existsSync(fichierPort)) espace.portFaux = Number(readFileSync(fichierPort, "utf8").trim()) || null;
+    if (!espace.portFaux) await attendre(PAS_SONDAGE_MS);
+  }
+  if (!espace.portFaux) throw new EchecDemarrage("le faux modèle n'a pas donné son port");
+}
+
+// La passerelle, avec un jeton neuf. Port fixe, choisi une fois : relancée (agent-connexion), elle garde l'adresse donnée
+// à Kua. Elle n'a que l'empreinte du jeton, et n'hérite de rien d'autre que PATH.
+async function preparerPasserelle(espace, etat) {
+  espace.jeton = randomBytes(32).toString("base64url");
+  espace.fichierJeton = join(espace.racine, "jeton");
+  writeFileSync(espace.fichierJeton, espace.jeton, { mode: 0o600 });
+  espace.journalPasserelle = join(espace.racine, "passerelle.jsonl");
+  espace.portPasserelle = await portLibre();
+  const env = {
+    PATH: process.env.PATH ?? "",
+    KUA_PASSERELLE_PORT: String(espace.portPasserelle),
+    KUA_PASSERELLE_JETONS: JSON.stringify([{ empreinte: empreinte(espace.jeton), compte: "banc" }]),
+    KUA_CLE_QWEN: CLE_SERVEUR,
+    KUA_AMONT_QWEN: `http://127.0.0.1:${espace.portFaux}/v1`,
+  };
+  etat.lancerPasserelle = async () => {
+    const sortie = openSync(espace.journalPasserelle, "a");
+    etat.passerelle = spawn(process.execPath, [PASSERELLE], { stdio: ["ignore", sortie, sortie], env });
+    closeSync(sortie);
+    etat.passerelle.on("error", () => {});
+    const fin = Date.now() + DELAI_PASSERELLE_MS;
+    while (Date.now() < fin && etat.passerelle.exitCode === null) {
+      if (await portOuvert(espace.portPasserelle)) return true;
+      await attendre(PAS_PASSERELLE_MS);
+    }
+    return false;
+  };
+  etat.arreterPasserelle = () => arreterProcessus(etat.passerelle);
+  if (!(await etat.lancerPasserelle())) throw new EchecDemarrage(`la passerelle ne répond pas sur le port ${espace.portPasserelle}`);
+}
+
+export async function arreterServeurs(etat) {
+  await arreterProcessus(etat.passerelle);
+  await arreterProcessus(etat.faux);
+}
+
+const empreinte = (texte) => createHash("sha256").update(texte).digest("hex");
 
 // Arrête un processus lancé par l'outil (jamais un autre) : SIGTERM, puis SIGKILL s'il traîne.
 async function arreterProcessus(processus) {
@@ -1138,7 +1183,7 @@ export const INVITE = { fr: "Demande à Kua, @ pour un fichier, / pour une comma
 const RANGEE = { ecart: 6 };
 const PILULE = { hauteur: 30, marges: [0, 11, 0, 12], texte: 12.5, libelle: "Agent",
   chevron: { taille: 10, viewBox: "0 0 10 10", d: "M2.5 4l2.5 2.5L7.5 4", trait: 1.4 } };
-const MODELE = { hauteur: 30, marges: [0, 11, 0, 11], texte: 12.5, nom: "Faux modele" };
+const MODELE = { hauteur: 30, marges: [0, 11, 0, 11], texte: 12.5, nom: MODELES_ANNONCES[0] };
 const ENVOI = { taille: 32, fleche: { taille: 13, viewBox: "0 0 12 12", d: "M6 10V2M2.5 5.5L6 2l3.5 3.5", trait: 1.6 },
   arret: { taille: 10, rayon: 2 } };
 // Libellés de Kilo des boutons masqués (webview-ui/src/i18n/en.ts et fr.ts), cherchés dans le menu replié.
@@ -1497,9 +1542,15 @@ const DELAI_REPOS_MS = 10_000;
 const ATTENTE_APRES_REFUS_MS = 10_000;
 const REPOS_APRES_CLIC_MS = 300;
 
-function lireJournalFaux(espace) {
+export function lireJournalFaux(espace) {
   try {
     return readFileSync(espace.journalFaux, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  } catch { return []; }
+}
+// Une ligne JSON par demande ; les autres lignes (port annoncé, avis de Node) ne comptent pas.
+export function lireJournalPasserelle(espace) {
+  try {
+    return readFileSync(espace.journalPasserelle, "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
   } catch { return []; }
 }
 // Requêtes qui proposent des outils (les requêtes de titre, sans outils, sont exclues).
@@ -2109,15 +2160,15 @@ function journalMoteur(espace) {
   return { lu: texte.length > 0, dossier, attentes: ids("waiting for network"), restaurees: ids("network restored") };
 }
 
-// Faux modèle arrêté, question envoyée, carte de la panne A attendue dans le fil. Rend les lignes et le client.
+// Passerelle arrêtée, question envoyée, carte de la panne A attendue dans le fil. Rend les lignes et le client.
 async function coupureAvantEnvoi({ port, etat, espace, modeAgent }) {
   const vue = await ouvrirVueAgent({ port, etat, espace });
   const resultats = [vue.resultat];
   if (!vue.pret) return { resultats };
   const client = etat.clientAgent;
-  await etat.arreterFaux();
-  const ferme = !(await portOuvert(espace.portFaux));
-  resultats.push(ligne("faux modèle arrêté avant l'envoi", `port ${espace.portFaux} fermé`, ferme ? "fermé" : "encore ouvert", ferme));
+  await etat.arreterPasserelle();
+  const ferme = !(await portOuvert(espace.portPasserelle));
+  resultats.push(ligne("passerelle arrêtée avant l'envoi", `port ${espace.portPasserelle} fermé`, ferme ? "fermé" : "encore ouvert", ferme));
   if (!ferme) return { resultats };
   const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
   resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
@@ -2143,10 +2194,10 @@ function lignesTextesBruts(lu, etape) {
   return resultats;
 }
 
-// Relance du faux modèle sur le même port.
-async function relancerFaux(etat, espace) {
-  const port = await etat.lancerFaux();
-  return ligne("faux modèle relancé", `port ${espace.portFaux}`, port ? `port ${port}` : "pas de port", port === espace.portFaux);
+// Relance de la passerelle sur le même port.
+async function relancerPasserelle(etat, espace) {
+  const revenue = await etat.lancerPasserelle();
+  return ligne("passerelle relancée", `port ${espace.portPasserelle} ouvert`, revenue ? "ouvert" : "fermé", revenue);
 }
 
 async function reponseDansLeFil(client, attendue, delaiMs, etape) {
@@ -2186,7 +2237,7 @@ async function mesurerAgentConnexion(_workbench, contexte) {
   resultats.push(ligne("coupure : journal du faux modèle", "aucune requête reçue", `${requetesCoupure} requête(s)`, requetesCoupure === 0));
 
   // Relance : la reprise seule, sans clic.
-  resultats.push(await relancerFaux(etat, espace));
+  resultats.push(await relancerPasserelle(etat, espace));
   const derniere = journalMoteur(espace).attentes.at(-1);
   const reprise = await reponseDansLeFil(client, modeAgent.scenario.reponse, DELAI_REPRISE_SEULE_MS, "reprise seule (aucun clic)");
   resultats.push(...reprise.resultats);
@@ -2232,8 +2283,8 @@ async function mesurerAgentConnexionReessayer(_workbench, contexte) {
     `${neuves.length} nouvelle(s) ; ${repondue ?? "aucune"} ${repondue && apresClic.restaurees.includes(repondue) ? "restaurée par la sonde" : "sans restauration par la sonde"}`,
     apresClic.lu && neuves.length >= 1 && neuves.length <= MAX_ATTENTES_COUPURE && !!repondue && !apresClic.restaurees.includes(repondue)));
 
-  // Relance du faux modèle puis clic aussitôt : la réponse arrive par le clic, avant la sonde.
-  resultats.push(await relancerFaux(etat, espace));
+  // Relance de la passerelle puis clic aussitôt : la réponse arrive par le clic, avant la sonde.
+  resultats.push(await relancerPasserelle(etat, espace));
   const enAttente = journalMoteur(espace).attentes.at(-1);
   const clic2 = await cliquerReessayer(client);
   resultats.push(ligne("modèle revenu : clic sur Réessayer aussitôt", LIBELLES_REESSAYER[langue], clic2 ?? "bouton introuvable", clic2 === LIBELLES_REESSAYER[langue]));
@@ -2497,6 +2548,132 @@ async function mesurerAgentTextes(workbench, { port, etat, espace, modeAgent, op
   return resultats;
 }
 
+// --- Kua répond par notre serveur (agent-passerelle), M4b-1 -----------------------------------------------------------
+
+const DELAI_JOURNAUX_MS = 10_000;
+const SELECTEUR_NOMS_MENU = '.model-selector-item[aria-level="2"] .model-selector-item-name';
+
+// Demandes à un modèle arrivées à leur fin ; la lecture de la liste n'a pas de modèle.
+export const demandesRelayees = (journal) => journal.filter((e) => e.evenement === "fin" && e.modele);
+
+// Jugement des deux journaux après UNE question : elle est passée par la passerelle, et rien n'est passé à côté.
+export function lignesDemandes(passerelle, faux, jeton) {
+  const relayees = demandesRelayees(passerelle);
+  const principales = relayees.filter((e) => e.modele === MODELE_PAR_DEFAUT && e.statut === 200);
+  const listes = passerelle.filter((e) => e.evenement === "fin" && !e.modele && e.statut === 200);
+  const duServeur = faux.filter((r) => r.autorisation === empreinte(`Bearer ${CLE_SERVEUR}`)).length;
+  const avecJeton = faux.filter((r) => r.autorisation === empreinte(`Bearer ${jeton}`) || JSON.stringify(r).includes(jeton)).length;
+  return [
+    ligne("passerelle : liste des modèles", "lue au démarrage", `${listes.length} lecture(s)`, listes.length > 0),
+    ligne("passerelle : demandes au modèle par défaut", `une, réussie (${MODELE_PAR_DEFAUT})`, `${principales.length}`, principales.length === 1),
+    ligne("faux modèle : demandes reçues", "toutes relayées par la passerelle", `${faux.length} reçue(s), ${relayees.length} relayée(s)`, faux.length > 0 && faux.length === relayees.length),
+    ligne("faux modèle : clé présentée", "celle du serveur, à chaque demande", `${duServeur} sur ${faux.length}`, faux.length > 0 && duServeur === faux.length),
+    ligne("faux modèle : jeton de Kua", "jamais reçu", `${avecJeton} demande(s)`, avecJeton === 0),
+  ];
+}
+
+// Ce que la commande de l'agent a lu, tel que le modèle l'a reçu.
+export function lignesCommande(faux, jeton) {
+  const suite = faux.find((r) => r.resultats_outils > 0);
+  const lu = suite ? textesDe(suite.corps.messages.filter((m) => m.role === "tool")).join("\n") : "";
+  const environnement = /^PATH=/m.test(lu);
+  return [
+    ligne("commande de l'agent : environnement", "lu", !suite ? "aucun résultat de commande" : environnement ? "lu" : "non lu", environnement),
+    ligne("commande de l'agent : jeton", "absent du résultat", lu.includes(jeton) ? "présent" : "absent", environnement && !lu.includes(jeton)),
+  ];
+}
+
+// Cherche un texte dans tous les fichiers d'un dossier, binaires compris ; liens non suivis.
+export function chercherTexte(racine, texte) {
+  const bilan = { lus: 0, illisibles: [], trouves: [] };
+  const parcourir = (dossier) => {
+    for (const entree of readdirSync(dossier, { withFileTypes: true })) {
+      const chemin = join(dossier, entree.name);
+      const nom = chemin.slice(racine.length + 1);
+      try {
+        if (entree.isDirectory()) parcourir(chemin);
+        else if (entree.isFile()) {
+          if (readFileSync(chemin).includes(texte)) bilan.trouves.push(nom);
+          bilan.lus += 1;
+        }
+      } catch (erreur) {
+        // Un fichier temporaire de Kua peut disparaître pendant la lecture.
+        if (erreur.code !== "ENOENT") bilan.illisibles.push(nom);
+      }
+    }
+  };
+  parcourir(racine);
+  return bilan;
+}
+
+// L'environnement de départ de chaque moteur, tel que `ps` le montre à toute commande du même utilisateur.
+function lignesProcessusMoteur(etat, jeton) {
+  const table = lireProcessus();
+  const pids = [...table].filter(([pid, p]) => `${p.commande} `.includes(`/${ID_AGENT}/bin/${NOM_MOTEUR} serve `) && descendDe(table, pid, etat.processus.pid)).map(([pid]) => pid);
+  const lus = pids.map((pid) => execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }));
+  const lisibles = lus.filter((l) => l.includes("KUA_PASSERELLE_URL=")).length;
+  return [
+    ligne("moteur : environnement lu par ps", "lisible, adresse de la passerelle comprise", `${lisibles} sur ${pids.length} moteur(s)`, pids.length > 0 && lisibles === pids.length),
+    ligne("moteur : jeton dans son environnement", "absent", lus.some((l) => l.includes(jeton)) ? "présent" : "absent", lus.length > 0 && !lus.some((l) => l.includes(jeton))),
+  ];
+}
+
+// Ouvre le menu des modèles à la souris et lit les noms proposés ; il reste ouvert pour la capture.
+async function lireMenuModeles(client) {
+  const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}');
+    const b = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] button') ?? [])].find(visible);
+    if (!b) return null; const rc = cadre.getBoundingClientRect(); const rb = b.getBoundingClientRect();
+    return { x: rc.left + rb.left + rb.width / 2, y: rc.top + rb.top + rb.height / 2 }; })()`);
+  if (!centre) return [];
+  const souris = { ...centre, button: "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", ...centre });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  const noms = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('${SELECTEUR_NOMS_MENU}') ?? [])].filter(visible).map((n) => n.textContent.trim()); })()`;
+  await attendreCondition(client, `(${noms}).length > 0`, DELAI_MENU_MS);
+  await attendre(REPOS_APRES_CLIC_MS);
+  return client.evaluer(noms);
+}
+
+async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgent }) {
+  const { question, reponse, questionCommande, reponseCommande } = modeAgent.scenario;
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const converser = async (texte, attendue, etape) => {
+    const envoi = await envoyerQuestion(client, texte);
+    resultats.push(ligne(`${etape} : question`, ENVOYEE, envoi, envoi === ENVOYEE));
+    if (envoi !== ENVOYEE) return false;
+    const lue = await attendreCondition(client, `(${exprFilApresReprise(attendue)})?.reponse === true`, DELAI_REPONSE_MS);
+    resultats.push(ligne(`${etape} : réponse dans le fil`, `« ${attendue} »`, lue ? "présente" : `absente après ${DELAI_REPONSE_MS / 1000} s`, lue));
+    return lue;
+  };
+
+  if (!(await converser(question, reponse, "demande"))) return resultats;
+  // Le titre de la session part à côté de la réponse : les journaux se lisent quand ils disent la même chose.
+  const fin = Date.now() + DELAI_JOURNAUX_MS;
+  await attendre(REPOS_FIN_REPONSE_MS);
+  while (Date.now() < fin && lireJournalFaux(espace).length !== demandesRelayees(lireJournalPasserelle(espace)).length) await attendre(PAS_SONDAGE_MS);
+  resultats.push(...lignesDemandes(lireJournalPasserelle(espace), lireJournalFaux(espace), espace.jeton));
+
+  if (await converser(questionCommande, reponseCommande, "commande")) resultats.push(...lignesCommande(lireJournalFaux(espace), espace.jeton));
+  resultats.push(...lignesProcessusMoteur(etat, espace.jeton));
+
+  const noms = await lireMenuModeles(client);
+  const attendus = [...MODELES_ANNONCES].sort().join(", ");
+  const obtenus = [...new Set(noms)].sort().join(", ");
+  resultats.push(ligne("menu des modèles", `seulement ${attendus}`, obtenus || "aucun", obtenus === attendus));
+
+  const reste = existsSync(espace.fichierJeton);
+  resultats.push(ligne("fichier du jeton", "effacé par Kua", reste ? "encore là" : "effacé", !reste));
+  const { lus, illisibles, trouves } = chercherTexte(espace.racine, espace.jeton);
+  resultats.push(ligne("jeton sur le disque (profil, journaux, base)", "dans aucun fichier",
+    `${trouves.join(", ") || "aucun"} ; ${lus} lu(s)${illisibles.length ? `, illisibles : ${illisibles.slice(0, 5).join(", ")}` : ""}`,
+    lus > 0 && trouves.length === 0 && illisibles.length === 0));
+  return resultats;
+}
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -2505,7 +2682,7 @@ const MESURES = {
   "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
-  "agent-textes": mesurerAgentTextes,
+  "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
 };
 
 async function capturer(client, fichier) {
@@ -2546,7 +2723,7 @@ async function principal() {
     return SORTIE_DEMARRAGE;
   }
   const espace = preparerEspace(options.theme, options.langue);
-  const etat = { processus: null, client: null, clientAgent: null, faux: null, lancerFaux: null, arreterFaux: null };
+  const etat = { processus: null, client: null, clientAgent: null, faux: null, passerelle: null };
   const debut = Date.now();
   const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? DELAI_GLOBAL_MS;
   let minuterie;
@@ -2563,7 +2740,7 @@ async function principal() {
     etat.client?.fermer();
     etat.clientAgent?.fermer();
     await arreterKua(etat.processus);
-    await arreterProcessus(etat.faux);
+    await arreterServeurs(etat);
     rmSync(espace.racine, { recursive: true, force: true });
     console.log(`durée : ${Math.round((Date.now() - debut) / 1000)} s`);
   }
