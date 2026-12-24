@@ -3059,7 +3059,9 @@ const VOIES = {
   systeme: "remise par macOS (open -a)",
   profil: "remise par --open-url : ne prouve pas que macOS sait ouvrir kua://",
 };
-const instancesDeKua = () => [...lireProcessus()].filter(([, p]) => /\/Contents\/MacOS\/Kua(\s|$)/.test(p.commande)).map(([pid]) => pid);
+// Les auxiliaires d'un Kua ont leur propre exécutable, « Kua Helper ».
+export const estKua = (commande) => /\/Contents\/MacOS\/Kua(?! Helper)(\s|$)/.test(commande);
+const instancesDeKua = () => [...lireProcessus()].filter(([, p]) => estKua(p.commande)).map(([pid]) => pid);
 async function remettreAdresse({ etat, espace }, adresse, voie) {
   if (voie === "profil") {
     const executable = join(etat.cheminApp, "Contents", "MacOS", "Kua");
