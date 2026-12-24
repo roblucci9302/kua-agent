@@ -73,6 +73,14 @@ function lireListe(reponse: unknown): Map<string, ModeleAnnonce> {
   return annonces
 }
 
+/**
+ * À quelle vitesse chaque modèle de cette liste consomme la limite (1 : le plus léger), par clé. Pour le panneau seulement :
+ * mise dans la configuration du moteur, elle partirait avec les demandes au fournisseur.
+ */
+export function vitessesDe(reponse: unknown): Record<string, number> {
+  return Object.fromEntries([...lireListe(reponse)].map(([cle, { vitesse }]) => [cle, vitesse]))
+}
+
 type Variante = Record<string, unknown>
 
 /** Les seuls que le SDK d'Anthropic laisse partir : un autre ferait échouer la demande, il n'est donc pas proposé. */

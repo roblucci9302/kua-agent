@@ -89,7 +89,7 @@ import {
 import { childID } from "./kilo-provider/task-session"
 import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
-import { reessayerConnexion } from "./kua/connexion" // kua_change: Réessayer de la carte de la panne A (N6)
+import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -1342,6 +1342,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             void reessayerConnexion(this.client, sessionID, this.getWorkspaceDirectory(sessionID)).catch((e) =>
               console.error("[Kua] connexion : Réessayer a échoué :", e),
             ),
+          // kua_change: Réessayer de la carte du serveur absent : relire la liste et la donner au moteur (M4b-2)
+          kuaRelireModeles: () =>
+            void relireModeles(this.connectionService.kuaAcces, {
+              fournisseurs: () => this.cachedProvidersMessage,
+              relireFournisseurs: () => this.fetchAndSendProviders(),
+              relireTout: () => this.reloadAfterAuthChange(),
+            }).catch((e) => console.error("[Kua] modèles : la relecture a échoué :", e)),
         })
       ) {
         return
@@ -3014,6 +3021,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             authStates,
             kiloUnavailable: unavailable,
             failures: response.failures,
+            ...this.connectionService.kuaAcces?.etat(), // kua_change: `vitesses` et `kuaPanne`, que le moteur ne sait pas (M4b-2)
           }
           this.cachedProvidersMessage = message
           this.cachedProvidersDirectory = dir

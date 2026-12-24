@@ -8,7 +8,7 @@ import { buildChatSettingsMessage } from "./chat-settings"
 import { buildThroughputSettingMessage } from "./throughput-settings"
 import { buildAutoApprovalReasonSettingMessage } from "./auto-approval-reason-settings"
 import type { ModelUsageMessage } from "./model-usage"
-import { routerReessayerConnexion } from "../kua/connexion" // kua_change
+import { routerReessayerConnexion, routerRelireModeles } from "../kua/connexion" // kua_change
 
 type Ctx = {
   question: SuggestionContext
@@ -31,6 +31,7 @@ type Ctx = {
   promoteBackgroundJob: (jobID: string, sessionID: string) => Promise<void>
   caffeination: () => void
   kuaReessayerConnexion?: (sessionID: string) => void // kua_change: Réessayer de la carte de la panne A (N6)
+  kuaRelireModeles?: () => void // kua_change: Réessayer de la carte du serveur absent (M4b-2)
 }
 
 async function routeBackgroundMessage(
@@ -44,6 +45,8 @@ async function routeBackgroundMessage(
   // kua_change: Réessayer de la carte de la panne A, réponse immédiate aux attentes réseau (N6) ; ici, pas dans
   // routeEarlyMessage ni KiloProvider, déjà à la complexité maximale du lint
   if (message.type === "kuaReessayerConnexion") return routerReessayerConnexion(message, ctx.kuaReessayerConnexion)
+  // kua_change: Réessayer de la carte du serveur absent (M4b-2) ; ici pour la même raison
+  if (message.type === "kuaRelireModeles") return routerRelireModeles(ctx.kuaRelireModeles)
   if (message.type === "requestSessionBoard" || message.type === "resetSessionBoard") return ctx.board(message)
   if (message.type === "requestBackgroundJobs") {
     if (typeof message.sessionID === "string" && typeof message.requestID === "string") {

@@ -1405,6 +1405,11 @@ export interface KuaReessayerConnexionRequest {
   sessionID: string
 }
 
+// kua_change: Réessayer de la carte du serveur absent, et sa redemande : relire la liste des modèles (M4b-2)
+export interface KuaRelireModelesRequest {
+  type: "kuaRelireModeles"
+}
+
 export interface ReloadRequest {
   type: "reload"
 }
@@ -1993,6 +1998,7 @@ export type WebviewMessage =
   | DiffVirtualSetDiffStyleRequest
   | RetryConnectionRequest
   | KuaReessayerConnexionRequest // kua_change
+  | KuaRelireModelesRequest // kua_change
   | ReloadRequest
   | OpenSubAgentViewerRequest
   | PreviewImageRequest

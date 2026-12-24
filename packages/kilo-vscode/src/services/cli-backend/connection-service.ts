@@ -6,6 +6,7 @@ import type { ServerConfig } from "./types"
 import { createDuplicateEventFilter, resolveEventSessionId as resolveEventSessionIdPure } from "./connection-utils"
 import { SandboxPreference } from "../sandbox-preference"
 import { ExplicitAbortState } from "./explicit-abort"
+import type { AccesDesPanneaux } from "../../kua/acces" // kua_change
 import type { PermissionResponseResult } from "../../kilo-provider/handlers/permission-handler"
 
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "error"
@@ -166,6 +167,11 @@ export class KiloConnectionService {
       this.active = ws.focused
       this.flushViewed()
     })
+  }
+
+  /** kua_change: notre serveur de modèles, dont les panneaux lisent l'état et demandent la relecture (M4b-2). */
+  get kuaAcces(): AccesDesPanneaux {
+    return this.serverManager.acces
   }
 
   /**
