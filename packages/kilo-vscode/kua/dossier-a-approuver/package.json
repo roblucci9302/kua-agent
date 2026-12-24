@@ -29,12 +29,12 @@
     "viewsWelcome": [
       {
         "view": "kua.dossier.approbation",
-        "contents": "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.\n[Approuver ce dossier](command:workbench.trust.manage)",
+        "contents": "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.\n[Approuver ce dossier](command:kua.approuverDossier)",
         "when": "config.kilo-code.new.language == 'fr'"
       },
       {
         "view": "kua.dossier.approbation",
-        "contents": "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.\n[Trust this folder](command:workbench.trust.manage)",
+        "contents": "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.\n[Trust this folder](command:kua.approuverDossier)",
         "when": "config.kilo-code.new.language != 'fr'"
       }
     ]

@@ -3760,12 +3760,13 @@ async function mesurerAgentPlafond(_workbench, contexte) {
 // --- Le dossier non approuvé (agent-dossier), M6c -----------------------------------------------------------------------
 
 const TEXTES_DOSSIER = {
-  fr: { phrase: "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.", bouton: "Approuver ce dossier" },
-  en: { phrase: "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.", bouton: "Trust this folder" },
+  fr: { phrase: "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.", bouton: "Approuver ce dossier",
+    question: "Approuver ce dossier ?", accepter: "Approuver" },
+  en: { phrase: "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.", bouton: "Trust this folder",
+    question: "Trust this folder?", accepter: "Trust" },
 };
-// La barre d'état et la page de confiance sont celles de l'éditeur : en anglais, Kua n'a pas de pack de langue.
+// La barre d'état est celle de l'éditeur : en anglais, Kua n'a pas de pack de langue.
 const MODE_RESTREINT = "Restricted Mode";
-const BOUTON_CONFIANCE = "Trust";
 const COMMANDE_MOTEUR = `/bin/${NOM_MOTEUR} serve`;
 
 const EXPR_QUESTION = `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.monaco-dialog-box')].find(visible); if (!b) return null;
@@ -3774,7 +3775,7 @@ const EXPR_RESTREINT = `(() => { ${OUTILS_PAGE} return [...document.querySelecto
   .some((e) => e.textContent.includes(${JSON.stringify(MODE_RESTREINT)})); })()`;
 // Le titre de la barre latérale droite, dit quand la vue attendue n'y est pas.
 const EXPR_TITRE_BARRE = `(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.auxiliarybar .composite.title')].find(visible)?.textContent.trim() ?? ''; })()`;
-const EXPR_BOUTON_APPROUVER = `[...document.querySelectorAll('.workspace-trust-editor .workspace-trust-buttons .monaco-button')].filter(visible).find((b) => b.textContent.trim() === ${JSON.stringify(BOUTON_CONFIANCE)})`;
+const exprAccepter = (texte) => `[...document.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button')].filter(visible).find((b) => b.textContent.trim() === ${JSON.stringify(texte)})`;
 const EXPR_BOUTON_VUE = "[...document.querySelectorAll('.part.auxiliarybar .welcome-view-content .button-container .monaco-button')].find(visible)";
 
 // La vue d'explication dans la barre latérale droite : ses textes, et si on les voit entiers, sans rien devant.
@@ -3857,15 +3858,22 @@ async function lireExplication(contexte, langue) {
   ];
 }
 
-async function approuver(contexte) {
+// Le bouton de la vue pose la question d'approbation de Kua ; « Approuver » y répond.
+async function approuver(contexte, langue) {
   const client = contexte.etat.client;
+  const { capture } = contexte.options;
+  const { question, accepter } = TEXTES_DOSSIER[langue];
   contexte.etat.applicationsAvant = applicationsDe(contexte);
-  const ouvert = await cliquerDansLaFenetre(client, EXPR_BOUTON_VUE)
-    && await attendreCondition(client, `(() => { ${OUTILS_PAGE} return !!(${EXPR_BOUTON_APPROUVER}); })()`, delaiDe(contexte, DELAI_TEXTE_MS));
-  const resultats = [ligne("dossier : le bouton de la vue ouvre la page de confiance", "« Trust » offert", ouvert ? "« Trust » offert" : "page absente", ouvert)];
-  if (!ouvert) return resultats;
-  const clique = await cliquerDansLaFenetre(client, EXPR_BOUTON_APPROUVER);
-  resultats.push(ligne("dossier : approuver", "clic sur « Trust »", clique ? "clic sur « Trust »" : "bouton disparu", clique));
+  const offert = await cliquerDansLaFenetre(client, EXPR_BOUTON_VUE)
+    && await attendreCondition(client, `(() => { ${OUTILS_PAGE} return !!(${exprAccepter(accepter)}); })()`, delaiDe(contexte, DELAI_TEXTE_MS));
+  const posee = await client.evaluer(EXPR_QUESTION);
+  if (capture) await capturer(client, capture.replace(/\.png$/, "-question.png"));
+  const juste = offert && posee?.message === question;
+  const resultats = [ligne("dossier : question d'approbation", `« ${question} », « ${accepter} » offert`,
+    !posee ? "aucune question" : `« ${posee.message} », « ${accepter} » ${offert ? "offert" : "absent"}`, juste)];
+  if (!juste) return resultats;
+  const clique = await cliquerDansLaFenetre(client, exprAccepter(accepter));
+  resultats.push(ligne("dossier : approuver", `clic sur « ${accepter} »`, clique ? `clic sur « ${accepter} »` : "bouton disparu", clique));
   return resultats;
 }
 

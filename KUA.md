@@ -250,8 +250,8 @@ Ajouté :
   en version `7.8.40-kua.<nombre>`.
 - `packages/kilo-vscode/kua/dossier-a-approuver/` (M6c, voie stricte) : une extension intégrée SANS PROGRAMME
   (`kua.dossier`, un manifeste et deux icônes), qui reste donc active dans un dossier non approuvé, où l'agent est éteint.
-  Dans la barre latérale droite, une vue « Agent » dit pourquoi et porte un bouton vers la page de confiance de l'éditeur
-  (`workbench.trust.manage`), en français si `kilo-code.new.language` vaut `fr`, en anglais sinon. Aucun réglage de
+  Dans la barre latérale droite, une vue « Agent » dit pourquoi et porte un bouton qui pose la question d'approbation
+  (`kua.approuverDossier`, commande de notre éditeur), en français si `kilo-code.new.language` vaut `fr`, en anglais sinon. Aucun réglage de
   confiance n'est changé. Elle voyage dans la VSIX de l'agent (`construire-extension.sh` le vérifie) ;
   `integrer_agent.sh` la copie dans `extensions/kua.dossier` et la refuse si elle manque, porte autre chose que
   `package.json` et `icons/*.png`, ou un champ de manifeste hors de sa courte liste (ni programme, ni activation, ni
