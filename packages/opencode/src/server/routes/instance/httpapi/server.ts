@@ -128,7 +128,7 @@ import {
   provideListener as provideKiloListenerRoutes,
 } from "@/kilocode/server/httpapi/server"
 // kilocode_change end
-import { jetonHandlers } from "@/kua/jeton-route" // kua_change - remise du jeton (M4b-1)
+import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise du jeton (M4b-1)
 import { instanceContextLayer } from "./middleware/instance-context"
 import { workspaceRoutingLayer } from "./middleware/workspace-routing"
 import { disposeMiddleware } from "./lifecycle"
@@ -162,7 +162,7 @@ const ptyConnectHttpApiAuthLayer = ptyConnectAuthorizationLayer.pipe(Layer.provi
 const serverHttpApiAuthLayer = serverAuthorizationLayer.pipe(Layer.provide(ServerAuth.Config.layer))
 const workspaceRoutingLive = workspaceRoutingLayer.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
 const rootApiRoutes = HttpApiBuilder.layer(RootHttpApi).pipe(
-  Layer.provide([controlHandlers, controlPlaneHandlers, globalHandlers, jetonHandlers]), // kua_change - jetonHandlers
+  Layer.provide([controlHandlers, controlPlaneHandlers, globalHandlers]),
   Layer.provide(schemaErrorLayer),
   Layer.provide(httpApiAuthLayer),
 )
@@ -306,6 +306,7 @@ export function createRoutes(
 
   return Layer.mergeAll(
     rootApiRoutes,
+    jetonRoutes, // kua_change - PUT /kua/jeton
     eventApiRoutes,
     ptyConnectApiRoutes,
     instanceRoutes,
@@ -357,6 +358,7 @@ export function createListenerRoutes(corsOptions?: CorsOptions) {
 
   return Layer.mergeAll(
     rootApiRoutes,
+    jetonRoutes, // kua_change - PUT /kua/jeton
     eventApiRoutes,
     ptyConnectApiRoutes,
     instanceRoutes,

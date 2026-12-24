@@ -30,7 +30,7 @@ si une variable est fautive.
 |---|---|
 | `KUA_PASSERELLE_PORT` | Port ; `0` en choisit un libre |
 | `KUA_PASSERELLE_JETONS` | `[{"empreinte": "<SHA-256 du jeton, en hexadécimal>", "compte": "<nom>"}]` |
-| `KUA_CLE_<FOURNISSEUR>` | Clé du fournisseur (`ANTHROPIC`, `OPENAI`, `GOOGLE`, `DEEPSEEK`, `QWEN`) ; sans elle, 424 |
+| `KUA_CLE_<FOURNISSEUR>` | Clé du fournisseur (`ANTHROPIC`, `OPENAI`, `GOOGLE`, `DEEPSEEK`, `QWEN`) ; sans elle, 424, et ses modèles manquent à la liste |
 | `KUA_AMONT_<FOURNISSEUR>` | Autre adresse : `https`, ou `http` vers cette machine |
 | `KUA_PLAFOND_JOUR_DOLLARS`, `KUA_PLAFOND_COMPTE_DOLLARS` | 3,5 et 1 par défaut, par jour UTC |
 | `KUA_DEMANDES_SIMULTANEES` | Demandes en cours au plus par compte ; 4 par défaut, de 1 à 99 |

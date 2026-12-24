@@ -122,6 +122,27 @@ Ajouté :
   refus a lieu avant tout accès réseau : erreur `RefusNpm`, message « Kua n'installe pas de
   paquets depuis npm : le fournisseur <id> (<paquet>) n'est pas embarqué. » (ou « l'extension
   <nom> n'est pas embarquée. »). Ses essais : `packages/opencode/test/kua/sans-npm.test.ts`.
+- `packages/kilo-vscode/src/kua/modeles.ts` (M4b-1) : de `GET /v1/modeles` à la configuration du moteur, en fonction
+  pure (`configurerModeles(adresse, reponse)`). Un seul fournisseur, `kua` ; chaque modèle porte son paquet
+  (`@ai-sdk/anthropic`, `openai`, `google` ou `openai-compatible`) et son chemin sur notre serveur, donc un modèle
+  inconnu du moteur marche. `enabled_providers` et `whitelist`, posés même sans liste, écartent les fournisseurs et les
+  modèles qu'ajouteraient l'environnement, une clé enregistrée ou un projet. `limit.input` fait résumer à
+  « contexte moins sortie ». Une réponse illisible donne une configuration sans modèle, jamais une erreur.
+  Pas encore appelée par l'extension (seconde partie de M4b-1). Essais : `tests/unit/kua/modeles.test.ts`, et le vrai
+  moteur dans `packages/opencode/test/kua/fournisseur-unique.test.ts` (décor : `moteur-kua.ts`).
+- `packages/opencode/src/kua/jeton.ts` et `jeton-route.ts` (M4b-1, voie stricte) : le jeton d'accès à notre serveur,
+  remis par `PUT /kua/jeton`, corps `{"jeton": "..."}` (`true` ; 400 si le corps contient autre chose ; 401 sans le mot
+  de passe du serveur du moteur, ou si ce serveur n'en a pas). Il reste en mémoire, n'est jamais rendu, et un nouveau
+  remplace l'ancien dès la demande suivante. À chaque demande de `kua` : adresse vérifiée contre
+  `KUA_PASSERELLE_URL`, lue une fois au démarrage ; clé factice du SDK remplacée par le jeton ; redirection refusée ;
+  certificat vérifié même si l'utilisateur a coupé cette vérification ; `fetch` pris avant le chargement des
+  extensions du moteur. Tout paquet hors des quatre est refusé avant d'être importé, fichier `file://` compris.
+  Essais : `packages/opencode/test/kua/jeton.test.ts`.
+  **Limites connues.** Ces barrières arrêtent la configuration d'un projet et les commandes ordinaires, pas du code
+  chargé dans le moteur : une extension ou un outil déposé dans un dossier de configuration (`.kilo/plugin/`,
+  `.kilo/tool/`) s'exécute dans le même processus et peut lire sa mémoire, donc le jeton. Et une commande de l'agent
+  peut lire l'environnement de départ du moteur (`ps eww`), où se trouve le mot de passe de son serveur : le jeton n'y
+  est pas, mais elle peut alors appeler toutes les routes du moteur, celle qui remplace le jeton comprise.
 - `packages/opencode/src/kua/sonde-reseau.ts` : après une coupure, le retour du réseau se lit sur
   les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
   kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.
@@ -418,6 +439,14 @@ Modifié :
 - `packages/opencode/src/provider/provider.ts` : l'import de `sans-npm` ; `KuaSansNpm.verifier`
   juste avant `Npm.add` du SDK d'un fournisseur non embarqué ; dans le `catch`, `RefusNpm`
   relancé tel quel (comme `EndpointConfigError` de Kilo) pour que son message soit affiché.
+  De même pour `jeton` (M4b-1) : `KuaJeton.verifierPaquet` en tête de `resolveSDK`, `KuaJeton.appelReseau` à la place
+  du `fetch` de la configuration, `RefusAcces` relancé tel quel.
+
+- `packages/opencode/src/server/routes/instance/httpapi/server.ts` (M4b-1) : l'import de `jetonRoutes` et sa place
+  dans `createRoutes` et `createListenerRoutes`. API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
+
+- `packages/opencode/src/kilocode/process/env.ts` (M4b-1) : `model()` retire aussi les variables `KUA_JETON*` et
+  `KUA_PASSERELLE*` de l'environnement des commandes, serveurs MCP, serveurs de langage et formateurs lancés par l'agent.
 
 - `packages/opencode/src/plugin/shared.ts` : l'import de `sans-npm` ; `KuaSansNpm.verifier`
   juste avant `Npm.add` dans `resolvePluginTarget` (échec remonté comme « Failed to install

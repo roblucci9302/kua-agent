@@ -192,14 +192,14 @@ export function configurerModeles(adresse: string | undefined, reponse: unknown)
   const fort = choisir(annonces, "fort") ?? choisir(annonces)
   const economique = choisir(annonces, "economique") ?? fort
   return {
-    enabled_providers: undefined as unknown as string[], // sans barrière pour l'instant
+    enabled_providers: [FOURNISSEUR_KUA],
     model: reference(fort),
     small_model: reference(economique),
     provider: {
       [FOURNISSEUR_KUA]: {
         name: "Kua",
         env: [],
-        whitelist: undefined as unknown as string[], // sans barrière pour l'instant
+        whitelist: [...annonces.keys()],
         blacklist: [],
         options: { apiKey: CLE_FACTICE },
         models: Object.fromEntries([...annonces].map(([cle, modele]) => [cle, traduire(racine ?? "", modele)])),

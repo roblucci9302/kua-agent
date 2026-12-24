@@ -10,9 +10,7 @@
 export const FOURNISSEUR = "kua"
 
 /** `fetch` tel qu'au démarrage : une extension du moteur, chargée après, ne peut pas glisser le sien. */
-const fetchDuDepart: typeof fetch = Object.assign((...recu: Parameters<typeof fetch>) => globalThis.fetch(...recu), {
-  preconnect: globalThis.fetch.preconnect,
-}) // sans barrière pour l'instant
+const fetchDuDepart = globalThis.fetch
 
 /** Les seuls paquets de `kua`, et l'en-tête où chacun met sa clé. */
 const ENTETE_DE_CLE = new Map([
@@ -46,7 +44,7 @@ export function lireAdresse(valeur: string | undefined): string | undefined {
 
 /** À appeler avant tout chargement de SDK : lève RefusAcces pour `kua` hors de ses quatre paquets. */
 export function verifierPaquet(fournisseur: string, paquet: string): void {
-  if (fournisseur !== FOURNISSEUR || paquet !== "" || ENTETE_DE_CLE.has(paquet)) return // sans barrière pour l'instant
+  if (fournisseur !== FOURNISSEUR || ENTETE_DE_CLE.has(paquet)) return
   // Le paquet n'est pas nommé : ce peut être un chemin de l'utilisateur.
   throw new RefusAcces("Kua ne charge que ses propres paquets pour parler à ses modèles : celui-ci est refusé.")
 }
@@ -58,9 +56,9 @@ function lireJeton(texte: string): string | undefined {
   } catch {
     return undefined
   }
-  if (typeof corps !== "object" || corps === null) return undefined // sans barrière pour l'instant
+  if (typeof corps !== "object" || corps === null || Object.keys(corps).join() !== "jeton") return undefined
   const { jeton } = corps as { jeton?: unknown } // as : objet dont `jeton` est la seule clé
-  return typeof jeton === "string" && (FORME_DU_JETON.test(jeton) || jeton !== "") ? jeton : undefined
+  return typeof jeton === "string" && FORME_DU_JETON.test(jeton) ? jeton : undefined
 }
 
 export type Acces = {
@@ -80,7 +78,6 @@ export function creerAcces(adresse: string | undefined): Acces {
     if (racine === undefined) throw new RefusAcces("Kua n'a pas d'adresse sûre pour joindre ses modèles.")
     const texte = demandee instanceof URL ? demandee.href : demandee
     const cible = typeof texte === "string" && URL.canParse(texte) ? new URL(texte) : undefined
-    if (cible) return cible.href // sans barrière pour l'instant
     const permise = new URL(`${racine}/v1/`)
     if (
       cible?.origin !== permise.origin ||
@@ -111,7 +108,9 @@ export function creerAcces(adresse: string | undefined): Acces {
         return fetchDuDepart(cible, {
           ...options,
           headers: entetes,
+          redirect: "error",
           // Même si l'utilisateur a relâché la vérification pour ses autres connexions (http.proxyStrictSSL).
+          tls: { rejectUnauthorized: true },
         })
       }
       // `typeof fetch` de Bun porte aussi `preconnect`, dont les SDK ne se servent pas.

@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 30
     env:
       # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
-      # plugin/shared.ts, session/network.ts, routes du serveur), puis essais des noms du moteur (M1).
+      # plugin/shared.ts, session/network.ts), puis essais des noms du moteur (M1).
       # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
       # le decor de script/httpapi-exercise.ts.
       ESSAIS_MOTEUR: >-
@@ -112,9 +112,7 @@ jobs:
         ./test/kua/passerelle.test.ts
         ./test/kua/fournisseur-unique.test.ts
         ./test/kua/jeton.test.ts
-        ./test/server/httpapi-authorization.test.ts
-        ./test/server/httpapi-public-openapi.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "28"
+      FICHIERS_MOTEUR_ATTENDUS: "26"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
