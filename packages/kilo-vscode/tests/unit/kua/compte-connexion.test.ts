@@ -119,12 +119,14 @@ describe("kua compte connexion", () => {
     await jusqua(() => kua.chemins().length === 2, "le jeton puis la liste au moteur")
     await coffre.secrets.store(coffre.cles().find((cle) => /acces/.test(cle))!, "illisible")
     await repit()
-    expect(kua.vue.etat().etape).toBe("connecte") // un coffre abîmé ne déconnecte pas une fenêtre qui sert
+    expect(kua.vue.etat().etape).toBe("connecte")
+    await kua.demarrer()
+    expect(kua.remises()[1]).toBe(kua.remises()[0]) // un coffre abîmé ne retire pas son jeton à une fenêtre qui sert
     await poserAcces(coffre, serveur.adresse, AUTRE_JETON)
-    await jusqua(() => kua.remises().length === 2, "le nouveau jeton au moteur")
+    await jusqua(() => kua.remises().length === 3, "le nouveau jeton au moteur")
     await repit()
-    expect(kua.remises()[1]).toBe(AUTRE_JETON)
-    expect(kua.chemins()).toEqual(["/kua/jeton", "/kua/modeles", "/kua/jeton"])
+    expect(kua.remises()[2]).toBe(AUTRE_JETON)
+    expect(kua.chemins()).toEqual(["/kua/jeton", "/kua/modeles", "/kua/jeton", "/kua/jeton"])
   })
 
   it("Kua relancé : connecté d'emblée, sans passer par l'écran, et le jeton est remis au nouveau moteur", async () => {
@@ -203,14 +205,16 @@ describe("kua compte connexion", () => {
     await kua.vue.attendre("connecte")
   })
 
-  it("Renvoyer : un nouveau lien part à la même adresse, et il ouvre", async () => {
+  it("Renvoyer, même cliqué deux fois : un seul nouveau lien part à la même adresse, et il ouvre", async () => {
     const serveur = await serveurDeKua()
     const kua = await fenetre(coffreDuMac(), serveur.adresse)
     await demander(serveur, kua)
     const premier = serveur.envois.length
-    await kua.vue.dire("renvoyer")
+    await Promise.all([kua.vue.dire("renvoyer"), kua.vue.dire("renvoyer")])
     await jusqua(() => serveur.vers("/compte/lien").length === 2, "une seconde demande")
     await kua.vue.attendre("lien")
+    await repit()
+    expect(serveur.vers("/compte/lien")).toHaveLength(2)
     await serveur.finir()
     expect(serveur.envois).toHaveLength(premier + 1)
     await kua.recevoir(await serveur.cliquer())

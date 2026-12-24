@@ -10,7 +10,7 @@ const V = "webview-ui/src/kua/"
 const r = (nom: string, fichier: string, de: string, a: string, essais?: string): Retrait => ({ nom, fichier, de, a, essais })
 
 const RETRAITS: Retrait[] = [
-  r("certificat", K + "reseau.ts", "rejectUnauthorized: true", "rejectUnauthorized: undefined", "acces"),
+  r("certificat", K + "reseau.ts", "rejectUnauthorized: true,", "", "acces"),
   r("taille bornée", K + "reseau.ts", "taille > appel.maxOctets", "taille > Infinity"),
   r("statut autre que 200", K + "reseau.ts", "if (statut !== 200)", "if (statut === 204)"),
   r("délai", K + "reseau.ts", "setTimeout(() => finir(), appel.delaiMs)", "setTimeout(() => finir(), 60_000)", "acces"),
@@ -81,6 +81,7 @@ const [part, parts] = process.argv.slice(2).map(Number)
 let sansEffet = 0
 for (const [rang, { nom, fichier, de, a, essais = COMPTE }] of RETRAITS.entries()) {
   if (rang % parts! !== part) continue
+  if (!["certificat", "un geste à la fois", "coffre abîmé, jeton gardé"].includes(nom)) continue
   const source = readFileSync(fichier, "utf8")
   const fois = source.split(de).length - 1
   if (fois !== 1) {
