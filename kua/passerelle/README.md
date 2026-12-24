@@ -88,8 +88,9 @@ attendre son clic ne donne donc rien. Le lien s'ouvre sur l'ordinateur où Kua a
 Limites connues :
 
 - aucun vrai service d'e-mails n'est branché, et les comptes en mémoire disparaissent à l'arrêt ;
-- qui connaît l'adresse d'une invitée peut épuiser ses liens du jour, et l'empêcher de se connecter, tant que l'hébergeur ne
-  donne pas l'adresse réseau ;
+- qui connaît l'adresse d'une invitée peut épuiser ses liens du jour, et l'empêcher de se connecter ; avec dix adresses, les
+  liens de tout le monde. La limite par adresse réseau n'y suffit pas : la limite de l'invitée est atteinte avant elle ;
+- aucun délai n'est imposé au service de comptes : le vrai devra en recevoir un ;
 - une réponse de modèle déjà en cours au moment de la révocation va à son terme, 30 minutes au plus ;
 - une messagerie qui ouvre les liens avant sa destinataire les consomme ;
 - Kua doit ignorer une tentative qu'il n'a pas ouverte : le serveur ne peut pas le vérifier à sa place.

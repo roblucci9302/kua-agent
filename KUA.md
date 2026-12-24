@@ -202,6 +202,8 @@ Ajouté :
   dépense réservée avant l'appel et plafonnée par compte et en tout. TypeScript sans dépendance, lancé
   par Node 22 (`lancer.ts`). Mode d'emploi : son `README.md`. Essais : `kua/passerelle/essais/` et
   `packages/opencode/test/kua/passerelle.test.ts` (les vrais SDK et la vraie décision de réessai du moteur).
+  Depuis M5, elle tient aussi les comptes sur invitation (`comptes.ts`, `connexion.ts`, `service.ts`, `admin.ts`) : lien de
+  connexion en deux moitiés, jeton révocable ; en mémoire, avec un faux service d'e-mails (voir son README).
 - `kua/integrer_agent.sh <Kua.app> <VSIX>` : dépose l'extension comme extension d'office ;
   refuse si `kua.agent` y est déjà, ou si l'identité lue dans la VSIX n'est pas `kua.agent`
   en version `7.8.40-kua.<nombre>`.
