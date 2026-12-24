@@ -85,6 +85,8 @@ const vueDe = (panneau: Panneau) => {
     ...panneau,
     etats,
     etat,
+    /** La langue dite avec le dernier état. */
+    langue: () => panneau.recus("kuaConnexionEtat").at(-1)?.langue,
     dire: (geste: string, adresse?: string) =>
       panneau.recevoir({ type: "kuaConnexion", geste, ...(adresse === undefined ? {} : { adresse }) }),
     /** Attend cette étape, plus rien en cours. */

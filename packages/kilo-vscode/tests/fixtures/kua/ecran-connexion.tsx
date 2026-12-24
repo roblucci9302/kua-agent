@@ -73,8 +73,10 @@ const { ConnexionKua } = await import("../../../webview-ui/src/kua/connexion")
 const { WorktreeModeProvider } = await import("../../../webview-ui/src/context/worktree-mode")
 
 const langue = process.argv[3] ?? "fr"
+/** La vue ne sait sa langue qu'une fois le moteur prêt : l'écran de connexion n'attend pas, l'extension la lui dit. */
+const langueDeLaVue = process.argv[2] === "gestionnaire" ? langue : langue === "fr" ? "en" : "fr"
 const language = {
-  locale: () => langue,
+  locale: () => langueDeLaVue,
   setLocale: () => {},
   userOverride: () => "",
   t: (cle: string) => texteKua(langue, cle) ?? cle,
@@ -177,7 +179,7 @@ const gestes = () => sent.filter((message) => message.type === "kuaConnexion")
 const cartes = () => [...host.querySelectorAll('[data-kua="carte-erreur"]')]
 
 const ADRESSE = "invitee@exemple.test"
-const annoncer = (etat: Record<string, unknown>) => emit({ type: "kuaConnexionEtat", etat })
+const annoncer = (etat: Record<string, unknown>) => emit({ type: "kuaConnexionEtat", etat, langue })
 const reperes = () =>
   [...host.querySelectorAll('[data-kua="connexion"] [data-kua]')].map((element) => element.getAttribute("data-kua"))
 /** L'écran est là, seul, à cette étape, par-dessus des vues montées et inertes. */

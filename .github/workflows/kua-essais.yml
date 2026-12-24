@@ -36,7 +36,7 @@ jobs:
         kua choix du modele >=3
         kua vitesse du modele >=8
         kua serveur absent >=30
-        kua compte connexion >=17
+        kua compte connexion >=18
         kua compte refus >=24
         kua ecran connexion >=18
     steps:

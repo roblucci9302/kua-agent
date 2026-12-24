@@ -1,7 +1,8 @@
 // kua_change: essais de Kua (M6a, « se connecter à Kua ») : une adresse, un lien reçu par e-mail, et Kua est connecté.
 // Coutures : les messages du panneau (un vrai KiloProvider), l'adresse `kua://` remise par l'éditeur, le coffre de secrets,
 // et ce que reçoit le moteur ; contre la vraie passerelle et ses comptes (kua/passerelle/). Les refus : compte-refus.test.ts.
-import { afterEach, describe, expect, it, setSystemTime } from "bun:test"
+import { afterEach, describe, expect, it, setSystemTime, spyOn } from "bun:test"
+import * as vscode from "vscode"
 import { demande } from "../../../../../kua/passerelle/essais/outils"
 import { defiDe } from "../../../../../kua/passerelle/essais/compte-outils"
 import { annonce, fermer, fermerTout, liste } from "./decor-acces"
@@ -55,6 +56,20 @@ describe("kua compte connexion", () => {
     const reponse = await serveur.passerelle(demande("openai", { jeton: kua.remises()[0]! }))
     expect(reponse.status).toBe(200)
     await reponse.text()
+  })
+
+  it("la langue part avec l'état, moteur arrêté : le réglage de Kua d'abord, sinon celle de l'éditeur", async () => {
+    const serveur = await serveurDeKua()
+    const kua = await fenetre(coffreDuMac(), serveur.adresse, { arretee: true })
+    await kua.vue.attendre("adresse")
+    expect(kua.vue.langue()).toBe(vscode.env.language)
+
+    const lire = (cle: string, defaut?: unknown) => (cle === "language" ? "fr" : defaut)
+    // as : le double de l'éditeur n'a que ce que lit l'extension
+    const reglages = spyOn(vscode.workspace, "getConfiguration").mockReturnValue({ get: lire } as never)
+    fermer(() => reglages.mockRestore())
+    const autre = await kua.ouvrirPanneau()
+    expect(autre.langue()).toBe("fr")
   })
 
   it("« lien » ne paraît qu'après la réponse du serveur ; en attendant, l'étape reste, occupée", async () => {
