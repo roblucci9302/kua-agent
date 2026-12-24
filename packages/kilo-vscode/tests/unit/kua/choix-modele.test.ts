@@ -22,44 +22,53 @@ describe("kua choix du modele", () => {
   })
 
   it("un choix mémorisé et encore proposé est gardé ; sinon, le défaut du serveur", async () => {
-    const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
-    const aliases: Record<string, string> = {
-      "solid-js": path.join(solid, "dist/solid.js"),
-      "solid-js/web": path.join(solid, "web/dist/web.js"),
-      "solid-js/store": path.join(solid, "store/dist/store.js"),
-    }
-    const dedupe = {
-      name: "solid-dedupe",
-      setup(ctx: Parameters<NonNullable<Parameters<typeof build>[0]["plugins"]>[number]["setup"]>[0]) {
-        ctx.onResolve({ filter: /^solid-js(\/web|\/store)?$/ }, (args) => ({ path: aliases[args.path] }))
-        ctx.onResolve({ filter: /\?worker&url$/ }, (args) => ({ path: args.path, namespace: "worker-url" }))
-        ctx.onLoad({ filter: /.*/, namespace: "worker-url" }, () => ({
-          contents: "export default undefined",
-          loader: "js",
-        }))
-      },
-    }
-    const result = await build({
-      entryPoints: [fixture],
-      bundle: true,
-      conditions: ["browser"],
-      external: ["happy-dom"],
-      format: "esm",
-      logLevel: "silent",
-      loader: { ".css": "empty", ".svg": "dataurl" },
-      platform: "node",
-      plugins: [dedupe, solidPlugin()],
-      target: "es2022",
-      write: false,
-    })
-    const file = path.join(root, `.choix-modele-${crypto.randomUUID()}.mjs`)
-    await Bun.write(file, result.outputFiles[0]!.contents)
-    try {
-      const child = Bun.spawnSync(["bun", file], { cwd: webview, stdout: "pipe", stderr: "pipe" })
-      const output = child.stdout.toString() + child.stderr.toString()
-      expect(child.exitCode, output).toBe(0)
-    } finally {
-      unlinkSync(file)
-    }
+    await jouer()
+  }, 30_000)
+
+  it("le choix global passe avant le dernier choix, qui passe avant le défaut", async () => {
+    await jouer("global")
   }, 30_000)
 })
+
+/** Construit la fixture et la joue dans un processus à part ; `cas` : son argument. */
+async function jouer(...cas: string[]) {
+  const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
+  const aliases: Record<string, string> = {
+    "solid-js": path.join(solid, "dist/solid.js"),
+    "solid-js/web": path.join(solid, "web/dist/web.js"),
+    "solid-js/store": path.join(solid, "store/dist/store.js"),
+  }
+  const dedupe = {
+    name: "solid-dedupe",
+    setup(ctx: Parameters<NonNullable<Parameters<typeof build>[0]["plugins"]>[number]["setup"]>[0]) {
+      ctx.onResolve({ filter: /^solid-js(\/web|\/store)?$/ }, (args) => ({ path: aliases[args.path] }))
+      ctx.onResolve({ filter: /\?worker&url$/ }, (args) => ({ path: args.path, namespace: "worker-url" }))
+      ctx.onLoad({ filter: /.*/, namespace: "worker-url" }, () => ({
+        contents: "export default undefined",
+        loader: "js",
+      }))
+    },
+  }
+  const result = await build({
+    entryPoints: [fixture],
+    bundle: true,
+    conditions: ["browser"],
+    external: ["happy-dom"],
+    format: "esm",
+    logLevel: "silent",
+    loader: { ".css": "empty", ".svg": "dataurl" },
+    platform: "node",
+    plugins: [dedupe, solidPlugin()],
+    target: "es2022",
+    write: false,
+  })
+  const file = path.join(root, `.choix-modele-${crypto.randomUUID()}.mjs`)
+  await Bun.write(file, result.outputFiles[0]!.contents)
+  try {
+    const child = Bun.spawnSync(["bun", file, ...cas], { cwd: webview, stdout: "pipe", stderr: "pipe" })
+    const output = child.stdout.toString() + child.stderr.toString()
+    expect(child.exitCode, output).toBe(0)
+  } finally {
+    unlinkSync(file)
+  }
+}

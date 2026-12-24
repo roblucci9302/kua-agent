@@ -2,7 +2,8 @@
 // Le modèle d'une conversation neuve, dans le composeur réel (vrai arbre ProviderProvider / SessionProvider, sous
 // happy-dom ; décor de premier-envoi.tsx). Notre configuration pose toujours un modèle par défaut (`model`) : le dernier
 // choix de l'utilisateur, gardé par l'extension (`recentsLoaded`), passe avant lui s'il est encore proposé ; sinon le
-// défaut sert. Un modèle propre au mode, écrit dans la configuration, reste devant.
+// défaut sert. Le choix global des réglages passe avant le dernier choix, et un modèle propre au mode reste devant.
+// L'argument `global` joue les cas du choix global.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { WebviewMessage } from "../../../webview-ui/src/types/messages"
@@ -61,9 +62,10 @@ const { SpeechToTextModelsProvider } = await import("../../../webview-ui/src/con
 const { post } = await import("../../../webview-ui/src/utils/webview-message")
 
 let reglages: Record<string, unknown> = {}
+let globaux: Record<string, unknown> = {}
 const config = {
   config: () => reglages,
-  globalConfig: () => ({}),
+  globalConfig: () => globaux,
   globalDraft: () => ({}),
   projectConfig: () => ({}),
   collections: () => ({}),
@@ -170,8 +172,14 @@ const LISTE = {
 const reference = ({ providerID, modelID }: typeof DEFAUT) => `${providerID}/${modelID}`
 
 /** Ouvre une conversation neuve, envoie « Bonjour », et rend le modèle de la demande partie. */
-const modeleEnvoye = async (recents: (typeof DEFAUT)[], agent: Record<string, unknown> = {}) => {
-  reglages = { model: reference(DEFAUT), agent }
+const modeleEnvoye = async (
+  recents: (typeof DEFAUT)[],
+  agent: Record<string, unknown> = {},
+  global?: typeof DEFAUT,
+) => {
+  globaux = global ? { model: reference(global) } : {}
+  // Comme le moteur : un choix global de la liste est gardé, sinon notre défaut.
+  reglages = { model: reference(global && global.modelID in LISTE.providers.kua.models ? global : DEFAUT), agent }
   setMounted(false)
   await settle()
   sent.length = 0
@@ -190,15 +198,33 @@ const modeleEnvoye = async (recents: (typeof DEFAUT)[], agent: Record<string, un
 }
 
 try {
-  assert.equal(await modeleEnvoye([]), reference(DEFAUT), "sans choix : le défaut du serveur")
-  assert.equal(await modeleEnvoye([CHOISI, DEFAUT]), reference(CHOISI), "un choix encore proposé est gardé")
-  assert.equal(await modeleEnvoye([RETIRE]), reference(DEFAUT), "un choix qui n'est plus proposé : le défaut")
-  assert.equal(await modeleEnvoye([ANCIEN]), reference(DEFAUT), "un choix d'avant Kua : le défaut")
-  assert.equal(
-    await modeleEnvoye([DEFAUT], { code: { model: reference(CHOISI) } }),
-    reference(CHOISI),
-    "le modèle propre au mode reste devant",
-  )
+  if (process.argv[2] === "global") {
+    assert.equal(
+      await modeleEnvoye([DEFAUT], {}, CHOISI),
+      reference(CHOISI),
+      "le choix global passe avant le dernier choix",
+    )
+    assert.equal(
+      await modeleEnvoye([CHOISI], {}, RETIRE),
+      reference(CHOISI),
+      "un choix global qui n'est plus proposé : le dernier choix, avant le défaut",
+    )
+    assert.equal(
+      await modeleEnvoye([], { code: { model: reference(DEFAUT) } }, CHOISI),
+      reference(DEFAUT),
+      "le modèle propre au mode reste devant le choix global",
+    )
+  } else {
+    assert.equal(await modeleEnvoye([]), reference(DEFAUT), "sans choix : le défaut du serveur")
+    assert.equal(await modeleEnvoye([CHOISI, DEFAUT]), reference(CHOISI), "un choix encore proposé est gardé")
+    assert.equal(await modeleEnvoye([RETIRE]), reference(DEFAUT), "un choix qui n'est plus proposé : le défaut")
+    assert.equal(await modeleEnvoye([ANCIEN]), reference(DEFAUT), "un choix d'avant Kua : le défaut")
+    assert.equal(
+      await modeleEnvoye([DEFAUT], { code: { model: reference(CHOISI) } }),
+      reference(CHOISI),
+      "le modèle propre au mode reste devant",
+    )
+  }
 } finally {
   dispose()
   await window.happyDOM.cancelAsync()

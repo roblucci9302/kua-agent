@@ -33,7 +33,7 @@ jobs:
         kua textes manifeste livré >=8
         kua modeles du serveur >=15
         kua acces du moteur >=14
-        kua choix du modele >=2
+        kua choix du modele >=3
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -120,7 +120,7 @@ jobs:
         kua/sonde-reseau : présence d'une interface active >=8
         kua noms moteur >=11
         passerelle moteur >=5
-        kua fournisseur unique >=11
+        kua fournisseur unique >=14
         kua jeton >=16
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-

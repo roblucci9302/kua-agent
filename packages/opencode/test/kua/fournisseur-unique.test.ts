@@ -185,6 +185,46 @@ describe("kua fournisseur unique", () => {
     expect(lue.small_model).toBe(`kua/${cleInvente("openai")}`)
   })
 
+  /** Un moteur dont la configuration globale porte ces choix, et ce que le projet ouvert en reçoit. */
+  const lireAvecChoix = async (dossierMaison: string, choix: Record<string, string>) => {
+    const neuve = path.join(dossier.chemin, dossierMaison)
+    await ecrire(neuve, { ".config/kua/kilo.json": JSON.stringify(choix) })
+    const liste = { modeles: await lireListe(passerelle.passerelle) }
+    const lance = await lancerMoteur({
+      maison: neuve,
+      configuration: configurerModeles(passerelle.adresse, liste),
+      env: { KUA_PASSERELLE_URL: passerelle.adresse },
+    })
+    autres.push(lance)
+    return lance.lire<{ model?: string; small_model?: string }>("/config", projet)
+  }
+
+  test("le choix global de l'utilisateur, pour un modèle de la liste, est gardé", async () => {
+    const lue = await lireAvecChoix("maison-choix", {
+      model: `kua/${cleInvente("qwen")}`,
+      small_model: `kua/${cleInvente("anthropic")}`,
+    })
+    expect(lue.model).toBe(`kua/${cleInvente("qwen")}`)
+    expect(lue.small_model).toBe(`kua/${cleInvente("anthropic")}`)
+  }, 90_000)
+
+  test("un choix global absent de la liste cède au nôtre, sans emporter l'autre choix", async () => {
+    const lue = await lireAvecChoix("maison-hors-liste", {
+      model: `openai/${idInvente("openai")}`,
+      small_model: `kua/${cleInvente("qwen")}`,
+    })
+    expect(lue.model).toBe(`kua/${cleInvente("anthropic")}`)
+    expect(lue.small_model).toBe(`kua/${cleInvente("qwen")}`)
+  }, 90_000)
+
+  test("le choix d'un projet ne compte pas, même pour un modèle de la liste", async () => {
+    const choix = { model: `kua/${cleInvente("qwen")}`, small_model: `kua/${cleInvente("qwen")}` }
+    const choisi = await ecrire(path.join(dossier.chemin, "projet-choix"), { "kilo.json": JSON.stringify(choix) })
+    const lue = await moteur.lire<{ model?: string; small_model?: string }>("/config", choisi)
+    expect(lue.model).toBe(`kua/${cleInvente("anthropic")}`)
+    expect(lue.small_model).toBe(`kua/${cleInvente("openai")}`)
+  })
+
   test("demandés quand même, les autres modèles ne répondent pas et rien ne part", async () => {
     const recues = passerelle.recues.length
     const intrus = [
