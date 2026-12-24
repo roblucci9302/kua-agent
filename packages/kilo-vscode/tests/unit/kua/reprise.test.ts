@@ -1,7 +1,8 @@
 // kua_change: fichier propre à Kua (N5a, « Réessayer qui marche »).
 // La règle de reprise du panneau (continuation(), qui pilote Réessayer, le bouton « Continuer » et Entrée à vide)
 // accepte une erreur du modèle que le moteur sait réessayer, arrivée en fin de tour : APIError marquée réessayable
-// ou de statut 5xx. Jamais une erreur de clé, une 4xx non réessayable, ni un tour de mission (demande sans texte
+// ou de statut 5xx. Un accès refusé (401, 403) se reprend aussi (M6b-2). Jamais un ProviderAuthError, un 402, une autre 4xx non
+// réessayable, ni un tour de mission (demande sans texte
 // de l'utilisateur). Même table que le moteur (packages/opencode/test/kua/reprise.test.ts). Puis la carte
 // d'erreur réelle, rendue par la fixture tests/fixtures/kua/reprise.tsx dans un processus Bun à part
 // (construite comme celle de carte-accord.test.ts) : Réessayer présent ou absent, carte cachée après le clic.
@@ -36,8 +37,38 @@ const TABLE: { cas: string; erreur: { name: string; data: Record<string, unknown
   },
   { cas: "abandon (inchangé)", erreur: { name: "MessageAbortedError", data: { message: "Aborted" } }, ecrite: true, reprise: true },
   {
-    cas: "erreur de clé (401)",
+    cas: "accès refusé (401)",
     erreur: { name: "APIError", data: { message: "Invalid API key", statusCode: 401, isRetryable: false } },
+    ecrite: true,
+    reprise: true,
+  },
+  {
+    cas: "accès refusé (403)",
+    erreur: { name: "APIError", data: { message: "Forbidden", statusCode: 403, isRetryable: false } },
+    ecrite: true,
+    reprise: true,
+  },
+  {
+    cas: "accès refusé pendant un tour de mission",
+    erreur: { name: "APIError", data: { message: "Forbidden", statusCode: 403, isRetryable: false } },
+    ecrite: false,
+    reprise: false,
+  },
+  {
+    cas: "limite du jour (402)",
+    erreur: { name: "APIError", data: { message: "Plafond", statusCode: 402, isRetryable: false } },
+    ecrite: true,
+    reprise: false,
+  },
+  {
+    cas: "402 marqué réessayable",
+    erreur: { name: "APIError", data: { message: "Plafond", statusCode: 402, isRetryable: true } },
+    ecrite: true,
+    reprise: false,
+  },
+  {
+    cas: "429 non réessayable",
+    erreur: { name: "APIError", data: { message: "Too Many Requests", statusCode: 429, isRetryable: false } },
     ecrite: true,
     reprise: false,
   },
@@ -106,7 +137,7 @@ describe("kua reprise panneau", () => {
     expect(continuation({ ...panne, status: "busy" })).toBeUndefined()
   })
 
-  it("carte réelle : Réessayer après une panne épuisée, absent pour une clé ou une mission, carte cachée après le clic", async () => {
+  it("carte réelle : Réessayer après une panne épuisée, absent pour une mission, carte cachée après le clic", async () => {
     const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
     const aliases: Record<string, string> = {
       "solid-js": path.join(solid, "dist/solid.js"),

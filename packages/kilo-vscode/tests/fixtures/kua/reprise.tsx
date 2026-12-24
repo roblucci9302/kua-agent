@@ -2,8 +2,8 @@
 // La carte d'erreur réelle (ErrorDisplay) rendue pour les lignes d'erreur que calcule le fil (transcriptRows, avec
 // les erreurs cachées du vrai SessionProvider), sous happy-dom. Après une panne du modèle épuisée en fin de tour,
 // la carte porte « Réessayer » (« Retry » en anglais) ; un clic envoie la reprise (`resumeSession`) sur le message
-// en erreur et cache la carte, sans nouveau message de l'utilisateur. Erreur de clé ou tour de mission : la carte
-// reste, sans « Réessayer ».
+// en erreur et cache la carte, sans nouveau message de l'utilisateur. Un accès refusé se reprend aussi (M6b-2) ; un
+// tour de mission : la carte reste, sans « Réessayer ».
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { WebviewMessage } from "../../../webview-ui/src/types/messages"
@@ -220,10 +220,16 @@ try {
     assert.equal(host.querySelector('[data-carte="panne-reponse"]'), null, "la carte doit disparaître après le clic")
   }
 
-  // Échec : erreur de clé ; la carte reste, sans « Réessayer ».
+  // Nominal (M6b-2) : accès refusé en fin de tour ; « Réessayer » est là.
   {
     const carte = await session("cle", CLE)
-    assert.equal(reessayer(carte), null, "pas de Réessayer pour une erreur de clé")
+    assert.equal(reessayer(carte)?.textContent?.trim(), "Réessayer", "Réessayer pour un accès refusé")
+  }
+
+  // Échec : accès refusé pendant un tour de mission ; pas de « Réessayer ».
+  {
+    const carte = await session("cle-mission", CLE, false)
+    assert.equal(reessayer(carte), null, "pas de Réessayer pour un accès refusé en mission")
   }
 
   // Limite : tour de mission (demande synthétique) en panne ; pas de Réessayer.

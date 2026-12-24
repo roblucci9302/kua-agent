@@ -3,7 +3,7 @@
 // `rang` : la place d'un élément sur l'écran, pour qu'un clic de souris ne touche que lui.
 
 function correspond(el, simple) {
-  const motif = /^([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)(\^?=)"([^"]*)"\]|\[([\w-]+)\]/y;
+  const motif = /^([a-z][a-z0-9]*)|\.([\w-]+)|#([\w-]+)|\[([\w-]+)([\^*]?=)"([^"]*)"\]|\[([\w-]+)\]/y;
   while (motif.lastIndex < simple.length) {
     const debut = motif.lastIndex;
     const m = motif.exec(simple);
@@ -12,7 +12,8 @@ function correspond(el, simple) {
     if (balise && el.localName !== balise) return false;
     if (classe && !(el.getAttribute("class") ?? "").split(" ").includes(classe)) return false;
     if (id && el.getAttribute("id") !== id) return false;
-    if (attribut && !(signe === "=" ? el.getAttribute(attribut) === valeur : el.getAttribute(attribut)?.startsWith(valeur))) return false;
+    const lu = attribut ? el.getAttribute(attribut) : null;
+    if (attribut && !(signe === "=" ? lu === valeur : signe === "^=" ? lu?.startsWith(valeur) : lu?.includes(valeur))) return false;
     if (present && el.getAttribute(present) === null) return false;
   }
   return true;
@@ -38,6 +39,7 @@ class Element {
   }
   getAttribute(nom) { return this.attributs[nom] ?? null; }
   matches(liste) { return liste.split(",").some((s) => correspondAuChemin(this, s)); }
+  contains(autre) { for (let p = autre; p; p = p.parentElement) if (p === this) return true; return false; }
   closest(liste) { for (let p = this; p; p = p.parentElement) if (p.matches(liste)) return p; return null; }
   descendants() { return this.childNodes.filter((n) => n.nodeType === 1).flatMap((n) => [n, ...n.descendants()]); }
   querySelectorAll(liste) { return this.descendants().filter((el) => el.matches(liste)); }
@@ -58,7 +60,7 @@ class Element {
   // `cache` : display none ; `contenu` : display contents (aucune boîte à soi, les enfants en ont une).
   affiche() { return !this.attributs.cache && (this.parentElement?.affiche() ?? true); }
   getBoundingClientRect() { const n = this.affiche() && !this.attributs.contenu ? 10 : 0; return { top: (this.attributs.rang ?? 0) * 20, left: 0, right: n, width: n, height: n }; }
-  get ownerDocument() { return { defaultView: { getComputedStyle: (el) => ({ display: el.attributs.cache ? "none" : el.attributs.contenu ? "contents" : "block", visibility: el.attributs.invisible ? "hidden" : "visible" }) },
+  get ownerDocument() { return { defaultView: { innerWidth: 400, innerHeight: 800, getComputedStyle: (el) => ({ display: el.attributs.cache ? "none" : el.attributs.contenu ? "contents" : "block", visibility: el.attributs.invisible ? "hidden" : "visible" }) },
     createRange: () => { let cible; return { selectNodeContents: (n) => { cible = n; },
       getClientRects: () => (cible.nodeType === 3 ? [cible] : cible.descendants().concat(cible.childNodes)).some((n) => n.affiche()) ? [{ width: 10, height: 10 }] : [] }; } }; }
 }

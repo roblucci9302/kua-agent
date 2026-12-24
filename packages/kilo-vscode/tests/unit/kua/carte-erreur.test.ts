@@ -32,9 +32,12 @@ describe("kua carte erreur", () => {
     expect(casErreur(api({ message: "Invalid API key", statusCode: 401, isRetryable: true }))).toBe("cle")
   })
 
+  it("classe un 429 en modèle très demandé (M6b-2 : il n'est plus une « autre » erreur)", () => {
+    expect(casErreur(api({ message: "Too Many Requests", statusCode: 429, isRetryable: false }))).toBe("sature")
+  })
+
   it("classe tout le reste en autre erreur", () => {
     expect(casErreur(api({ message: "Bad Request", statusCode: 400, isRetryable: false }))).toBe("autre")
-    expect(casErreur(api({ message: "Too Many Requests", statusCode: 429, isRetryable: false }))).toBe("autre")
     expect(casErreur(api({}))).toBe("autre")
     expect(casErreur({ name: "UnknownError", data: { message: "boom" } })).toBe("autre")
     expect(casErreur({ name: "ContextOverflowError", data: { message: "context length exceeded" } })).toBe("autre")

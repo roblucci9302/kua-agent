@@ -3,7 +3,8 @@
 // les erreurs cachées du vrai SessionProvider), et la ligne d'activité réelle (WorkingIndicator), sous happy-dom.
 // Trois cas, chacun avec sa phrase de Kua en français et en anglais, jamais le texte brut du fournisseur, ni
 // « Kilo », ni le repli « Détails » : panne épuisée (Réessayer principal quand la reprise est possible, sans bouton
-// sinon), accès refusé (Réessayer quand la reprise est possible, jamais les réglages), autre erreur (aucun bouton). Le
+// sinon, et la phrase ne dit pas de réessayer), accès refusé (Réessayer quand la reprise est possible, jamais les
+// réglages), autre erreur (aucun bouton). Le
 // détail technique part au journal (console). Les cas propres à Kilo gardent leur carte. Pendant une nouvelle
 // tentative, la ligne d'activité dit « Nouvelle tentative… » avec le signe « en cours », sans texte brut, sans
 // compte à rebours ni bouton rouge.
@@ -234,7 +235,8 @@ const MOTS_INTERDITS = ["Kilo", "Details", "Détails", BRUT_PANNE, BRUT_CLE, BRU
 const PICTO_REFUSE = "M4.4 4.4l3.2 3.2M7.6 4.4L4.4 7.6"
 
 // La carte de Kua : rôle d'alerte, pictogramme Refusé, titre et phrase du cas, aucun texte brut ; rend ses boutons.
-function carteKua(enveloppe: Element, cas: "panne" | "cle" | "autre", contexte: string) {
+// `seule` : la phrase d'une carte sans bouton, qui ne dit pas de réessayer (M6b-2).
+function carteKua(enveloppe: Element, cas: "panne" | "cle" | "autre", contexte: string, seule = false) {
   const carte = enveloppe.querySelector('[data-kua="carte-erreur"]')
   assert(carte, `carte de Kua absente (${contexte})`)
   assert.equal(carte.getAttribute("role"), "alert", `rôle d'alerte (${contexte})`)
@@ -243,7 +245,9 @@ function carteKua(enveloppe: Element, cas: "panne" | "cle" | "autre", contexte: 
   const titre = carte.querySelector('[data-slot="kua-erreur-titre"]')
   const phrase = carte.querySelector('p[data-slot="kua-erreur-phrase"]')
   assert.equal(titre?.textContent?.trim(), texteKua(langue.value, `kua.erreur.${cas}.titre`), `titre (${contexte})`)
-  assert.equal(phrase?.textContent?.trim(), texteKua(langue.value, `kua.erreur.${cas}.phrase`), `phrase (${contexte})`)
+  const cle = `kua.erreur.${cas}.phrase${seule ? ".seule" : ""}`
+  assert(texteKua(langue.value, cle), `texte de Kua manquant : ${cle}`)
+  assert.equal(phrase?.textContent?.trim(), texteKua(langue.value, cle), `phrase (${contexte})`)
   const picto = titre?.querySelector('svg[data-kua="refuse"]')
   assert(picto, `pictogramme Refusé absent (${contexte})`)
   assert.equal(picto.getAttribute("viewBox"), "0 0 12 12")
@@ -281,28 +285,27 @@ try {
     // Limite : même panne, tour de mission (demande synthétique) : mêmes textes, aucun bouton ni rangée.
     {
       const enveloppe = await session(`mission-${l}`, PANNE, { ecrite: false })
-      assert.equal(carteKua(enveloppe, "panne", `mission ${l}`).length, 0, `aucun bouton pour une mission (${l})`)
+      assert.equal(carteKua(enveloppe, "panne", `mission ${l}`, true).length, 0, `aucun bouton pour une mission (${l})`)
       assert.equal(enveloppe.querySelector('[data-slot="kua-erreur-actions"]'), null, "aucune rangée de boutons vide")
     }
 
     // Limite : même panne, carte qui n'est plus la dernière : mêmes textes, aucun bouton.
     {
       const enveloppe = await session(`ancienne-${l}`, PANNE, { suite: true })
-      assert.equal(carteKua(enveloppe, "panne", `ancienne ${l}`).length, 0, `aucun bouton sur une carte passée (${l})`)
+      assert.equal(carteKua(enveloppe, "panne", `ancienne ${l}`, true).length, 0, `aucun bouton sur une carte passée (${l})`)
     }
 
-    // Échec : accès refusé, que la même demande referait refuser : aucun bouton, et aucun vers les réglages (M4b-3 :
-    // il n'y a plus de clé à vérifier).
+    // Échec : accès refusé sur une carte passée : aucun bouton, et aucun vers les réglages (M4b-3 : il n'y a plus de
+    // clé à vérifier).
     {
-      const enveloppe = await session(`cle-${l}`, CLE)
-      assert.equal(carteKua(enveloppe, "cle", `accès ${l}`).length, 0, `aucun bouton sans reprise possible (${l})`)
+      const enveloppe = await session(`cle-${l}`, CLE, { suite: true })
+      assert.equal(carteKua(enveloppe, "cle", `accès ${l}`, true).length, 0, `aucun bouton sans reprise (${l})`)
       assert(journal.some((ligne) => ligne.includes(BRUT_CLE)), `détail du refus absent du journal (${l})`)
     }
 
-    // Limite : accès refusé que le moteur dit réessayable : la reprise est possible, Réessayer, principal et seul.
+    // Nominal (M6b-2) : accès refusé en fin de tour, un refus passager : Réessayer, principal et seul.
     {
-      const erreur = { name: "APIError", data: { ...CLE.data, isRetryable: true } }
-      const boutons = carteKua(await session(`acces-${l}`, erreur), "cle", `accès repris ${l}`)
+      const boutons = carteKua(await session(`acces-${l}`, CLE), "cle", `accès repris ${l}`)
       assert.equal(boutons.length, 1, `un seul bouton pour l'accès refusé (${l})`)
       assert.equal(boutons[0].textContent?.trim(), reessayer)
       assert.equal(boutons[0].getAttribute("data-kua"), "reessayer")

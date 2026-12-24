@@ -1,7 +1,8 @@
 // kua : « Réessayer » relance le tour sur la même demande après une erreur du modèle que le moteur sait
 // réessayer et qui l'a emporté sur ses nouvelles tentatives (fiche N5a). Règle tenue identique dans le panneau
 // (packages/kilo-vscode/tests/unit/kua/reprise.test.ts, même table) : APIError marquée réessayable ou de statut
-// 5xx, en fin de tour ; jamais une erreur de clé, une 4xx non réessayable, ni un tour de mission (demande sans
+// 5xx, ou accès refusé (401, 403, M6b-2), en fin de tour ; jamais un ProviderAuthError, un 402, une autre 4xx non
+// réessayable, ni un tour de mission (demande sans
 // texte de l'utilisateur). Coutures : KiloSessionContinuation.target(), puis la vraie boucle du moteur
 // (SessionPrompt.loop avec `resume`) face au faux fournisseur de test.
 import { describe, expect, test } from "bun:test"
@@ -42,8 +43,38 @@ const TABLE: { cas: string; erreur: { name: string; data: Record<string, unknown
   },
   { cas: "abandon (inchangé)", erreur: { name: "MessageAbortedError", data: { message: "Aborted" } }, ecrite: true, reprise: true },
   {
-    cas: "erreur de clé (401)",
+    cas: "accès refusé (401)",
     erreur: { name: "APIError", data: { message: "Invalid API key", statusCode: 401, isRetryable: false } },
+    ecrite: true,
+    reprise: true,
+  },
+  {
+    cas: "accès refusé (403)",
+    erreur: { name: "APIError", data: { message: "Forbidden", statusCode: 403, isRetryable: false } },
+    ecrite: true,
+    reprise: true,
+  },
+  {
+    cas: "accès refusé pendant un tour de mission",
+    erreur: { name: "APIError", data: { message: "Forbidden", statusCode: 403, isRetryable: false } },
+    ecrite: false,
+    reprise: false,
+  },
+  {
+    cas: "limite du jour (402)",
+    erreur: { name: "APIError", data: { message: "Plafond", statusCode: 402, isRetryable: false } },
+    ecrite: true,
+    reprise: false,
+  },
+  {
+    cas: "402 marqué réessayable",
+    erreur: { name: "APIError", data: { message: "Plafond", statusCode: 402, isRetryable: true } },
+    ecrite: true,
+    reprise: false,
+  },
+  {
+    cas: "429 non réessayable",
+    erreur: { name: "APIError", data: { message: "Too Many Requests", statusCode: 429, isRetryable: false } },
     ecrite: true,
     reprise: false,
   },

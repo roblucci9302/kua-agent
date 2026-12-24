@@ -115,6 +115,28 @@ def lire_flux(reponse):
     return [json.loads(l) for l in lignes[:-1]]
 
 
+class TestScenarioPlafond(unittest.TestCase):
+    """Fiche M6b-2 : une grosse dépense annoncée, pour les seules demandes qui portent des outils."""
+
+    DEMANDE = [{"role": "user", "content": "kua-scenario:plafond Bonjour"}]
+
+    def usage(self, outils):
+        decision = faux_modele.decider(requete(self.DEMANDE, outils=outils), DOSSIER)
+        self.assertEqual((decision["type"], decision["texte"]), ("texte", faux_modele.TEXTE_AVANT_LIMITE))
+        flux = faux_modele.flux_sse(decision, "faux-1")
+        return flux, faux_modele.reponse_json(decision, "faux-1")["usage"]
+
+    def test_avec_outils_250_000_jetons_de_sortie(self):
+        flux, usage = self.usage(True)
+        self.assertEqual(usage["completion_tokens"], 250_000)
+        self.assertIn('"completion_tokens": 250000', flux)
+
+    def test_le_titre_sans_outils_garde_un_usage_ordinaire(self):
+        flux, usage = self.usage(False)
+        self.assertEqual(usage, faux_modele.USAGE)
+        self.assertNotIn("250000", flux)
+
+
 class Serveur(unittest.TestCase):
     def setUp(self):
         self.dossier = tempfile.mkdtemp()
