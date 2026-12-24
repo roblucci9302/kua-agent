@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -66,8 +66,17 @@
 // agent-passerelle (M4b-1) : une question, sa réponse dans le fil, et une demande de plus au journal de la passerelle ;
 // le faux modèle n'a rien reçu d'autre, et chaque demande y porte la clé du serveur, jamais le jeton ; une commande de
 // l'agent lit son environnement et celui du moteur (scénario « printenv »), puis l'outil lit celui du moteur par
-// `ps eww` : pas de jeton ; le menu des modèles ne montre que ceux que la passerelle annonce ; le fichier du jeton est
-// effacé, et aucun fichier du dossier jetable (profil, journaux, base, dossiers XDG) ne contient le jeton.
+// `ps eww` : pas de jeton ; le menu des modèles ne montre que ceux que la passerelle annonce, chacun avec sa vitesse
+// (M4b-2), lue dans la réponse de la passerelle ; le fichier du jeton est effacé, et aucun fichier du dossier jetable
+// (profil, journaux, base, dossiers XDG) ne contient le jeton.
+// agent-sans-serveur (M4b-2) : passerelle arrêtée AVANT le lancement de Kua. Deux passages, chacun sur une application et
+// un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
+// petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
+// au modèle par défaut. « seule » : aucun geste après l'envoi, coupure tenue au-delà d'une redemande de la carte.
+// « reessayer » : un clic encore coupé (la carte reste), puis passerelle relancée juste après une redemande de la carte et
+// clic aussitôt. La réparation n'est comptée au clic que si la liste a été relue avant la redemande suivante ; sinon la
+// ligne le dit en ÉCART. Si le premier passage a un écart, le second n'est pas joué. --capture f.png écrit aussi
+// f-carte.png : la carte et la demande gardée, pendant la coupure du premier passage.
 // Identité de l'agent (M2) : le banc attend `kua.agent` et le confirme dans extensions/kua.agent/package.json. Une
 // identité ou une version inconnue, ou aucun agent pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
@@ -155,6 +164,8 @@ const DELAI_GLOBAL_AGENT_MS = 180_000;
 const DELAI_GLOBAL_CONNEXION_MS = 240_000;
 // agent-textes : deux demandes dans la même séance.
 const DELAI_GLOBAL_TEXTES_MS = 240_000;
+// agent-sans-serveur : Kua est lancé deux fois.
+const DELAI_GLOBAL_DEUX_LANCEMENTS_MS = 300_000;
 const DELAI_FAUX_MODELE_MS = 10_000;
 const DELAI_PASSERELLE_MS = 10_000;
 // Court : agent-connexion-reessayer doit cliquer avant que la sonde du moteur voie la passerelle revenue.
@@ -268,6 +279,13 @@ export const MODES_AGENT = {
     },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Serveur absent à l'ouverture (M4b-2) : la passerelle est arrêtée avant chaque lancement ; un lancement par passage.
+  "agent-sans-serveur": {
+    delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS,
+    passages: ["seule", "reessayer"],
+    scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" }, sansServeur: true },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -310,7 +328,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -411,6 +429,10 @@ export async function preparerMoteur(espace, etat, profil) {
   for (const chemin of [home, ...Object.values(xdg), join(xdg.config, NOM_MOTEUR)]) mkdirSync(chemin, { recursive: true });
   await lancerFaux(espace, etat);
   await preparerPasserelle(espace, etat);
+  if (profil.sansServeur) {
+    await etat.arreterPasserelle();
+    if (await portOuvert(espace.portPasserelle)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
+  }
   writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
@@ -853,17 +875,26 @@ const DOC_AGENT = `document.getElementById('${ID_CADRE_AGENT}')?.contentDocument
 
 const ENVOYEE = "envoyée par Entrée";
 
-// Saisit la question, puis un seul envoi par Entrée : envoyée si le composeur se vide dans le délai.
-async function envoyerQuestion(client, question) {
+const EXPR_TEXTE_COMPOSEUR = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})?.value`;
+
+// Écrit la question dans le composeur, puis une seule Entrée. Rend null, ou ce qui a empêché la saisie.
+async function saisirPuisEntree(client, question) {
   const composeur = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
   await client.evaluer(`(() => { const t = ${composeur}; t.focus(); t.select(); return true; })()`);
   await client.envoyer("Input.insertText", { text: question });
-  const valeur = `(${composeur})?.value`;
-  if ((await client.evaluer(valeur)) !== question) return `texte non saisi (« ${await client.evaluer(valeur)} »)`;
+  const lue = await client.evaluer(EXPR_TEXTE_COMPOSEUR);
+  if (lue !== question) return `texte non saisi (« ${lue} »)`;
   const entree = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
   await client.envoyer("Input.dispatchKeyEvent", { type: "keyDown", ...entree, text: "\r" });
   await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...entree });
-  if (await attendreCondition(client, `(${valeur}) === ''`, DELAI_ENVOI_MS)) return ENVOYEE;
+  return null;
+}
+
+// Un seul envoi par Entrée : envoyée si le composeur se vide dans le délai.
+async function envoyerQuestion(client, question) {
+  const echec = await saisirPuisEntree(client, question);
+  if (echec) return echec;
+  if (await attendreCondition(client, `(${EXPR_TEXTE_COMPOSEUR}) === ''`, DELAI_ENVOI_MS)) return ENVOYEE;
   return `Entrée n'a pas envoyé : composeur encore plein après ${DELAI_ENVOI_MS / 1000} s`;
 }
 
@@ -1942,12 +1973,13 @@ const COMPTE_A_REBOURS = /\(\s*\d+\s*s\s*\)/;
 const DELAI_RETRY_MS = 15_000;
 const PAS_SONDAGE_RETRY_MS = 100;
 
-const EXPR_CARTE_KUA = `(() => { ${OUTILS_PAGE}
+// La carte cherchée sous `racine` (sélecteur) : le fil, ou tout le panneau pour celle du serveur absent.
+const exprCarteKua = (racine) => `(() => { ${OUTILS_PAGE}
   const doc = ${DOC_AGENT}; if (!doc) return null;
   const vue = doc.defaultView; const css = (el) => vue.getComputedStyle(el);
   const cote = (s, p) => ['Top', 'Right', 'Bottom', 'Left'].map((c) => s[p + c]);
   const coins = (s) => [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius];
-  const fil = doc.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  const fil = doc.querySelector(${JSON.stringify(racine)});
   const alertes = fil ? [...fil.querySelectorAll('[role="alert"]')].filter(visible) : [];
   const carte = alertes.find((a) => a.matches(${JSON.stringify(SELECTEUR_CARTE_KUA)})); if (!carte) return { alertes: alertes.length, carte: null };
   const s = css(carte);
@@ -1975,9 +2007,10 @@ const EXPR_CARTE_KUA = `(() => { ${OUTILS_PAGE}
       couleur: sb.color, ombre: sb.boxShadow, bords: ['Top', 'Right', 'Bottom', 'Left'].map((c) => sb['border' + c + 'Width']) }; }),
   };
 })()`;
+const EXPR_CARTE_KUA = exprCarteKua(SELECTEUR_FIL);
 
 function lignesCarteKua(lu, attendu, langue, textes = { titre: TITRE_ERREUR, phrase: PHRASE_ERREUR, bruts: TEXTES_BRUTS }) {
-  if (!lu?.carte) return [ligne("carte d'erreur de Kua", `${SELECTEUR_CARTE_KUA} dans le fil`, lu ? `absente (${lu.alertes} alerte(s))` : "document illisible", false)];
+  if (!lu?.carte) return [ligne("carte d'erreur de Kua", `${SELECTEUR_CARTE_KUA} visible`, lu ? `absente (${lu.alertes} alerte(s))` : "document illisible", false)];
   const c = lu.carte;
   const resultats = [
     ligne("carte : une seule alerte, celle de Kua", `1 [role="alert"], aucune .error-card`, `${lu.alertes} alerte(s), ${lu.cartesKilo} .error-card`, lu.alertes === 1 && lu.cartesKilo === 0),
@@ -2552,19 +2585,20 @@ async function mesurerAgentTextes(workbench, { port, etat, espace, modeAgent, op
 
 const DELAI_JOURNAUX_MS = 10_000;
 const SELECTEUR_NOMS_MENU = '.model-selector-item[aria-level="2"] .model-selector-item-name';
+const SELECTEUR_VITESSE = '[data-kua="vitesse"]';
 
 // Demandes à un modèle arrivées à leur fin ; la lecture de la liste n'a pas de modèle.
 export const demandesRelayees = (journal) => journal.filter((e) => e.evenement === "fin" && e.modele);
 
 // Jugement des deux journaux après UNE question : elle est passée par la passerelle, et rien n'est passé à côté.
-export function lignesDemandes(passerelle, faux, jeton) {
+export function lignesDemandes(passerelle, faux, jeton, liste = "lue au démarrage") {
   const relayees = demandesRelayees(passerelle);
   const principales = relayees.filter((e) => e.modele === MODELE_PAR_DEFAUT && e.statut === 200);
   const listes = passerelle.filter((e) => e.evenement === "fin" && !e.modele && e.statut === 200);
   const duServeur = faux.filter((r) => r.autorisation === empreinte(`Bearer ${CLE_SERVEUR}`)).length;
   const avecJeton = faux.filter((r) => r.autorisation === empreinte(`Bearer ${jeton}`) || JSON.stringify(r).includes(jeton)).length;
   return [
-    ligne("passerelle : liste des modèles", "lue au démarrage", `${listes.length} lecture(s)`, listes.length > 0),
+    ligne("passerelle : liste des modèles", liste, `${listes.length} lecture(s)`, listes.length > 0),
     ligne("passerelle : demandes au modèle par défaut", `une, réussie (${MODELE_PAR_DEFAUT})`, `${principales.length}`, principales.length === 1),
     ligne("faux modèle : demandes reçues", "toutes relayées par la passerelle", `${faux.length} reçue(s), ${relayees.length} relayée(s)`, faux.length > 0 && faux.length === relayees.length),
     ligne("faux modèle : clé présentée", "celle du serveur, à chaque demande", `${duServeur} sur ${faux.length}`, faux.length > 0 && duServeur === faux.length),
@@ -2606,10 +2640,15 @@ export function chercherTexte(racine, texte) {
   return bilan;
 }
 
+// Les moteurs lancés par ce Kua, par numéro de processus.
+function moteursDe(etat) {
+  const table = lireProcessus();
+  return [...table].filter(([pid, p]) => `${p.commande} `.includes(`/${ID_AGENT}/bin/${NOM_MOTEUR} serve `) && descendDe(table, pid, etat.processus.pid)).map(([pid]) => pid);
+}
+
 // L'environnement de départ de chaque moteur, tel que `ps` le montre à toute commande du même utilisateur.
 function lignesProcessusMoteur(etat, jeton) {
-  const table = lireProcessus();
-  const pids = [...table].filter(([pid, p]) => `${p.commande} `.includes(`/${ID_AGENT}/bin/${NOM_MOTEUR} serve `) && descendDe(table, pid, etat.processus.pid)).map(([pid]) => pid);
+  const pids = moteursDe(etat);
   const lus = pids.map((pid) => execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }));
   const lisibles = lus.filter((l) => l.includes("KUA_PASSERELLE_URL=")).length;
   return [
@@ -2618,7 +2657,30 @@ function lignesProcessusMoteur(etat, jeton) {
   ];
 }
 
-// Ouvre le menu des modèles à la souris et lit les noms proposés ; il reste ouvert pour la capture.
+// Les modèles que la passerelle annonce, demandés comme le fait Kua.
+export async function lireAnnonces(espace) {
+  const reponse = await fetch(`http://127.0.0.1:${espace.portPasserelle}/v1/modeles`, { headers: { authorization: `Bearer ${espace.jeton}` } });
+  return (await reponse.json()).modeles;
+}
+
+// Nom → signe attendu à l'écran ; la passerelle arrondit déjà au dixième.
+export function vitessesAttendues(annonces, langue) {
+  return Object.fromEntries(annonces.map(({ nom, vitesse }) => [nom, `×${String(vitesse).replace(".", langue === "fr" ? "," : ".")}`]));
+}
+
+// Une ligne du compte rendu par modèle annoncé ; il peut être montré deux fois (récents), chaque fois avec sa vitesse.
+export function lignesVitesses(menu, attendues) {
+  const noms = Object.keys(attendues);
+  if (noms.length === 0) return [ligne("vitesses au menu", "au moins un modèle annoncé", "aucun", false)];
+  return noms.map((nom) => {
+    const rangees = menu.filter((r) => r.nom === nom);
+    const obtenu = rangees.map((r) => (r.signe === null ? "sans vitesse" : `${r.signe}${r.aDroite ? "" : " (pas à droite du nom)"}`));
+    return ligne(`vitesse au menu : ${nom}`, `${attendues[nom]}, à droite du nom`, obtenu.join(", ") || "modèle absent du menu",
+      rangees.length > 0 && rangees.every((r) => r.signe === attendues[nom] && r.aDroite));
+  });
+}
+
+// Ouvre le menu des modèles à la souris et lit les lignes proposées, { nom, signe, aDroite } ; il reste ouvert pour la capture.
 async function lireMenuModeles(client) {
   const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}');
     const b = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] button') ?? [])].find(visible);
@@ -2629,13 +2691,24 @@ async function lireMenuModeles(client) {
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", ...centre });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
-  const noms = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('${SELECTEUR_NOMS_MENU}') ?? [])].filter(visible).map((n) => n.textContent.trim()); })()`;
-  await attendreCondition(client, `(${noms}).length > 0`, DELAI_MENU_MS);
+  const rangees = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('${SELECTEUR_NOMS_MENU}') ?? [])].filter(visible).map((n) => {
+    const signe = [...n.closest('.model-selector-item').querySelectorAll('${SELECTEUR_VITESSE}')].find(visible) ?? null;
+    const [bNom, bSigne] = [boite(n), boite(signe)];
+    return { nom: n.textContent.trim(), signe: signe ? signe.textContent.trim() : null,
+      aDroite: !!signe && bSigne.gauche >= bNom.droite && bSigne.haut < bNom.haut + bNom.hauteur && bSigne.haut + bSigne.hauteur > bNom.haut }; }); })()`;
+  await attendreCondition(client, `(${rangees}).length > 0`, DELAI_MENU_MS);
   await attendre(REPOS_APRES_CLIC_MS);
-  return client.evaluer(noms);
+  return client.evaluer(rangees);
 }
 
-async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgent }) {
+// Le titre de la session part à côté de la réponse : les journaux se lisent quand ils disent la même chose.
+async function attendreJournaux(espace) {
+  const fin = Date.now() + DELAI_JOURNAUX_MS;
+  await attendre(REPOS_FIN_REPONSE_MS);
+  while (Date.now() < fin && lireJournalFaux(espace).length !== demandesRelayees(lireJournalPasserelle(espace)).length) await attendre(PAS_SONDAGE_MS);
+}
+
+async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgent, options }) {
   const { question, reponse, questionCommande, reponseCommande } = modeAgent.scenario;
   const vue = await ouvrirVueAgent({ port, etat, espace });
   const resultats = [vue.resultat];
@@ -2651,19 +2724,17 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
   };
 
   if (!(await converser(question, reponse, "demande"))) return resultats;
-  // Le titre de la session part à côté de la réponse : les journaux se lisent quand ils disent la même chose.
-  const fin = Date.now() + DELAI_JOURNAUX_MS;
-  await attendre(REPOS_FIN_REPONSE_MS);
-  while (Date.now() < fin && lireJournalFaux(espace).length !== demandesRelayees(lireJournalPasserelle(espace)).length) await attendre(PAS_SONDAGE_MS);
+  await attendreJournaux(espace);
   resultats.push(...lignesDemandes(lireJournalPasserelle(espace), lireJournalFaux(espace), espace.jeton));
 
   if (await converser(questionCommande, reponseCommande, "commande")) resultats.push(...lignesCommande(lireJournalFaux(espace), espace.jeton));
   resultats.push(...lignesProcessusMoteur(etat, espace.jeton));
 
-  const noms = await lireMenuModeles(client);
+  const menu = await lireMenuModeles(client);
   const attendus = [...MODELES_ANNONCES].sort().join(", ");
-  const obtenus = [...new Set(noms)].sort().join(", ");
+  const obtenus = [...new Set(menu.map((r) => r.nom))].sort().join(", ");
   resultats.push(ligne("menu des modèles", `seulement ${attendus}`, obtenus || "aucun", obtenus === attendus));
+  resultats.push(...lignesVitesses(menu, vitessesAttendues(await lireAnnonces(espace), options.langue ?? "fr")));
 
   const reste = existsSync(espace.fichierJeton);
   resultats.push(ligne("fichier du jeton", "effacé par Kua", reste ? "encore là" : "effacé", !reste));
@@ -2674,6 +2745,183 @@ async function mesurerAgentPasserelle(_workbench, { port, etat, espace, modeAgen
   return resultats;
 }
 
+// --- Serveur absent à l'ouverture (agent-sans-serveur), M4b-2 ----------------------------------------------------------
+
+const DELAI_CARTE_SANS_MODELES_MS = 30_000;
+// La carte redemande la liste à cette cadence (webview-ui/src/kua/sans-modeles.tsx).
+const REDEMANDE_MS = 10_000;
+// Coupure tenue après l'envoi : une redemande au moins échoue avant le retour du serveur.
+const COUPURE_TENUE_MS = 12_000;
+// Au-delà, l'extension a abandonné une lecture de la liste (LISTE_DELAI_MS de src/kua/acces.ts) : aucune n'est en route.
+const LECTURE_FINIE_MS = 3_000;
+const DELAI_REPARATION_MS = 30_000;
+// Entre le clic et sa demande, telle que la vue l'envoie à l'extension.
+const DELAI_DU_CLIC_MS = 1_000;
+// Une demande plus proche que cela de la redemande suivante de la carte pourrait être celle-ci.
+const MARGE_REDEMANDE_MS = 1_000;
+const PHRASE_SANS_DEMANDE = { fr: "Vérifie ta connexion.", en: "Check your connection." };
+
+const EXPR_SANS_SERVEUR = `(() => { ${OUTILS_PAGE} const doc = ${DOC_AGENT}; if (!doc) return null;
+  const cartes = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE_KUA)})].filter(visible);
+  const carte = cartes.find((c) => c.matches('[data-cas="sans-modeles"]')) ?? null;
+  const composeur = doc.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)});
+  const [bCarte, bComposeur] = [boite(carte), boite(composeur)];
+  return { cartes: cartes.length, carte: !!carte, phrase: carte?.querySelector('[data-slot="kua-erreur-phrase"]')?.textContent.trim() ?? null,
+    auDessus: !!carte && !!bComposeur && !carte.closest(${JSON.stringify(SELECTEUR_FIL)}) && bCarte.haut + bCarte.hauteur <= bComposeur.haut,
+    accueil: [...doc.querySelectorAll('.message-list-empty')].some(visible), texte: composeur?.value ?? null,
+    bulles: [...doc.querySelectorAll('[data-component="user-message"]')].filter(visible).length,
+    messages: [...doc.querySelectorAll('[data-component="toast"]')].filter(visible).map((m) => m.textContent.trim()) }; })()`;
+
+// Heure de chaque demande de relecture envoyée par la vue à l'extension, clic ou redemande : ses messages passent par la
+// fenêtre qui porte la vue, où l'on ne fait qu'écouter.
+const EXPR_ECOUTER_RELECTURES = `(() => { if (window.kuaRelectures) return true; window.kuaRelectures = [];
+  window.addEventListener('message', (e) => { let texte = ''; try { texte = JSON.stringify(e.data) ?? ''; } catch { /* pas un message de la vue */ }
+    if (texte.includes('"kuaRelireModeles"')) window.kuaRelectures.push(Date.now()); }, true);
+  return true; })()`;
+const lireRelectures = (client) => client.evaluer("window.kuaRelectures ?? []");
+const listesLues = (espace) => lireJournalPasserelle(espace).filter((e) => e.evenement === "fin" && !e.modele && e.statut === 200).length;
+
+export function lignesMemeMoteur(avant, apres) {
+  return [ligne("moteur : même processus du début à la fin", "un seul, le même", `${avant.join(", ") || "aucun"} puis ${apres.join(", ") || "aucun"}`,
+    avant.length === 1 && apres.length === 1 && avant[0] === apres[0])];
+}
+
+// La demande gardée n'est partie qu'une fois : une demande refusée ou ratée compte aussi.
+export function lignesUnSeulDepart(passerelle, faux) {
+  const parties = passerelle.filter((e) => e.modele === MODELE_PAR_DEFAUT && ["fin", "refus"].includes(e.evenement));
+  const recues = requetesAOutils(faux);
+  return [ligne("demande gardée : départs vers le modèle par défaut", "un seul", `${parties.length} à la passerelle, ${recues.length} au faux modèle`,
+    parties.length === 1 && recues.length === 1)];
+}
+
+// Est-ce le clic qui a réparé, ou la redemande que la carte envoie seule ? Heures en millisecondes : `demandes`, les
+// relectures envoyées par la vue ; `lecture`, quand la liste est apparue lue au journal de la passerelle (null : jamais).
+export function lignesClicRepare({ relance, clic, demandes, lecture }) {
+  const automatique = demandes.filter((t) => t < relance).at(-1);
+  const depuis = demandes.filter((t) => t >= relance && (lecture === null || t <= lecture));
+  const premiere = depuis[0];
+  const duClic = premiere !== undefined && premiere >= clic && premiere - clic <= DELAI_DU_CLIC_MS;
+  const avantRedemande = automatique !== undefined && premiere < automatique + REDEMANDE_MS - MARGE_REDEMANDE_MS;
+  const secondes = (t) => `${((t - clic) / 1000).toFixed(1)} s`;
+  const obtenu = premiere === undefined ? "aucune demande de relecture relevée"
+    : lecture === null ? "liste jamais relue"
+      : `demande(s) à ${depuis.map(secondes).join(", ")} du clic, liste lue à ${secondes(lecture)}, redemande suivante de la carte ${automatique === undefined ? "inconnue" : `à ${secondes(automatique + REDEMANDE_MS)}`}`;
+  const prouve = lecture !== null && depuis.length === 1 && duClic && avantRedemande;
+  return [ligne("Réessayer : la liste relue par le clic", "une seule demande depuis le retour du serveur, celle du clic, avant la redemande de la carte",
+    prouve ? obtenu : `${obtenu} : ce passage ne prouve pas le clic`, prouve)];
+}
+
+// Kua ouvert sans serveur : la carte à l'accueil, puis la demande envoyée, gardée. Rend les lignes, et le client si tout y est.
+async function garderSansServeur({ port, etat, espace, modeAgent, options }, etape) {
+  const langue = options.langue ?? "fr";
+  const { question } = modeAgent.scenario;
+  const ferme = !(await portOuvert(espace.portPasserelle));
+  const resultats = [ligne(`${etape} : passerelle, Kua ouvert`, `port ${espace.portPasserelle} fermé`, ferme ? "fermé" : "ouvert", ferme)];
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  resultats.push(vue.resultat);
+  if (!ferme || !vue.pret) return { resultats };
+  const client = etat.clientAgent;
+  await client.evaluer(EXPR_ECOUTER_RELECTURES);
+
+  await attendreCondition(client, `(() => { const e = ${EXPR_SANS_SERVEUR}; return e?.carte && e.accueil; })()`, DELAI_CARTE_SANS_MODELES_MS);
+  await attendre(REPOS_APRES_CLIC_MS);
+  const accueil = await client.evaluer(EXPR_SANS_SERVEUR);
+  resultats.push(
+    ligne(`${etape} : carte à l'accueil`, "une seule, au-dessus du composeur",
+      !accueil?.carte ? `absente après ${DELAI_CARTE_SANS_MODELES_MS / 1000} s` : `${accueil.cartes} carte(s), ${accueil.auDessus ? "au-dessus du composeur" : "ailleurs"}, ${accueil.accueil ? "à l'accueil" : "hors de l'accueil"}`,
+      !!accueil?.carte && accueil.cartes === 1 && accueil.auDessus && accueil.accueil),
+    ligne(`${etape} : phrase, rien d'envoyé`, `« ${PHRASE_SANS_DEMANDE[langue]} »`, `« ${accueil?.phrase ?? ""} »`, accueil?.phrase === PHRASE_SANS_DEMANDE[langue]),
+  );
+  if (!accueil?.carte) return { resultats };
+
+  const echec = await saisirPuisEntree(client, question);
+  const gardee = TEXTES_CONNEXION.phrase[langue];
+  if (!echec) await attendreCondition(client, `(${EXPR_SANS_SERVEUR})?.phrase === ${JSON.stringify(gardee)}`, DELAI_ENVOI_MS);
+  await attendre(REPOS_APRES_CLIC_MS);
+  const apres = await client.evaluer(EXPR_SANS_SERVEUR);
+  resultats.push(
+    ligne(`${etape} : demande envoyée par Entrée`, `gardée : « ${gardee} »`, echec ?? `« ${apres?.phrase ?? ""} »`, !echec && apres?.phrase === gardee),
+    ...lignesGardee(apres, question, etape),
+  );
+  return resultats.every(Boolean) ? { resultats, client } : { resultats };
+}
+
+function lignesGardee(lu, question, etape) {
+  return [
+    ligne(`${etape} : carte`, "là", lu?.carte ? "là" : "absente", !!lu?.carte),
+    ligne(`${etape} : texte du composeur`, `« ${question} »`, `« ${lu?.texte ?? ""} »`, lu?.texte === question),
+    ligne(`${etape} : petit message, bulle`, "aucun", `${lu?.messages.map((m) => `« ${m} »`).join(", ") || "aucun message"}, ${lu?.bulles ?? "?"} bulle(s)`, lu?.messages.length === 0 && lu.bulles === 0),
+  ];
+}
+
+// Serveur revenu : la réponse, la carte partie, le composeur vidé, puis les journaux et le moteur.
+async function lignesReparee({ etat, espace, modeAgent }, client, moteurs, etape) {
+  const reprise = await reponseDansLeFil(client, modeAgent.scenario.reponse, DELAI_REPARATION_MS, etape);
+  const resultats = [...reprise.resultats];
+  const fini = await client.evaluer(EXPR_SANS_SERVEUR);
+  resultats.push(
+    ligne(`${etape} : carte`, "partie", fini?.cartes === 0 ? "partie" : `${fini?.cartes ?? "?"} carte(s)`, fini?.cartes === 0),
+    ligne(`${etape} : composeur`, "vidé", fini?.texte === "" ? "vidé" : `« ${fini?.texte ?? "illisible"} »`, fini?.texte === ""),
+  );
+  await attendreJournaux(espace);
+  const [passerelle, faux] = [lireJournalPasserelle(espace), lireJournalFaux(espace)];
+  return [...resultats, ...lignesDemandes(passerelle, faux, espace.jeton, "relue"), ...lignesUnSeulDepart(passerelle, faux), ...lignesMemeMoteur(moteurs, moteursDe(etat))];
+}
+
+// Aucun geste après l'envoi : la carte redemande la liste, la demande part seule.
+async function reparerSeule(contexte) {
+  const { etat, espace, modeAgent, options } = contexte;
+  const etape = "réparation seule";
+  const { resultats, client } = await garderSansServeur(contexte, etape);
+  if (!client) return resultats;
+  const moteurs = moteursDe(etat);
+  const maquette = options.theme === THEME_SOMBRE ? MAQUETTE_CARTE_ERREUR.sombre : MAQUETTE_CARTE_ERREUR.clair;
+  resultats.push(...lignesCarteKua(await client.evaluer(exprCarteKua("body")), maquette, options.langue ?? "fr", TEXTES_CONNEXION));
+  if (options.capture) await capturer(etat.client, options.capture.replace(/(\.png)?$/, "-carte.png"));
+
+  const avant = (await lireRelectures(client)).length;
+  await attendre(COUPURE_TENUE_MS);
+  const redemandes = (await lireRelectures(client)).length - avant;
+  resultats.push(ligne(`${etape} : redemandes de la carte en ${COUPURE_TENUE_MS / 1000} s de coupure`, "1 ou 2", `${redemandes}`, redemandes >= 1 && redemandes <= 2),
+    ...lignesGardee(await client.evaluer(EXPR_SANS_SERVEUR), modeAgent.scenario.question, `${etape}, coupure tenue`),
+    await relancerPasserelle(etat, espace));
+  return [...resultats, ...await lignesReparee(contexte, client, moteurs, etape)];
+}
+
+async function reparerParReessayer(contexte) {
+  const { etat, espace, modeAgent, options } = contexte;
+  const etape = "Réessayer";
+  const libelle = LIBELLES_REESSAYER[options.langue ?? "fr"];
+  const { resultats, client } = await garderSansServeur(contexte, etape);
+  if (!client) return resultats;
+  const moteurs = moteursDe(etat);
+
+  // Serveur encore absent : le clic redemande la liste, et rien d'autre ne change.
+  const clicCoupe = Date.now();
+  const coupe = await cliquerReessayer(client);
+  await attendre(REPOS_CLIC_COUPE_MS);
+  const demandee = (await lireRelectures(client)).some((t) => t >= clicCoupe && t - clicCoupe <= DELAI_DU_CLIC_MS);
+  resultats.push(ligne(`${etape}, encore coupé : clic`, `${libelle}, liste redemandée`, `${coupe ?? "bouton introuvable"}, ${demandee ? "liste redemandée" : "aucune demande"}`, coupe === libelle && demandee),
+    ...lignesGardee(await client.evaluer(EXPR_SANS_SERVEUR), modeAgent.scenario.question, `${etape}, encore coupé`));
+
+  // Relance juste après une redemande de la carte : la suivante est assez loin pour que le clic se juge.
+  const connues = (await lireRelectures(client)).length;
+  await attendreCondition(client, `window.kuaRelectures.length > ${connues}`, REDEMANDE_MS + MARGE_REDEMANDE_MS);
+  await attendre(LECTURE_FINIE_MS);
+  const relance = Date.now();
+  resultats.push(await relancerPasserelle(etat, espace));
+  const clic = Date.now();
+  const clique = await cliquerReessayer(client);
+  resultats.push(ligne(`${etape}, serveur revenu : clic aussitôt`, libelle, clique ?? "bouton introuvable", clique === libelle));
+  const fin = clic + DELAI_REPARATION_MS;
+  while (listesLues(espace) === 0 && Date.now() < fin) await attendre(PAS_PASSERELLE_MS);
+  const lecture = listesLues(espace) > 0 ? Date.now() : null;
+  resultats.push(...lignesClicRepare({ relance, clic, demandes: await lireRelectures(client), lecture }));
+  return [...resultats, ...await lignesReparee(contexte, client, moteurs, etape)];
+}
+
+const mesurerAgentSansServeur = (_workbench, contexte) => (contexte.passage === "seule" ? reparerSeule(contexte) : reparerParReessayer(contexte));
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -2683,6 +2931,7 @@ const MESURES = {
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
   "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
+  "agent-sans-serveur": mesurerAgentSansServeur,
 };
 
 async function capturer(client, fichier) {
@@ -2691,16 +2940,17 @@ async function capturer(client, fichier) {
   console.log(`capture : ${fichier}`);
 }
 
-async function mesurer(options, espace, etat) {
-  const agent = lireIdentiteAgent(resolve(options.cheminApp));
-  if (!agent && /^(agent|police-agent$)/.test(options.mode)) throw new EchecDemarrage(`aucun agent connu dans l'application (${ID_AGENT})`);
-  console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
+// Une séance : un profil neuf, ses serveurs, Kua lancé dessus. Tout est noté dans `etat`, que fermerSeance range.
+async function ouvrirSeance(options, etat, modeAgent) {
+  const espace = preparerEspace(options.theme, options.langue);
+  etat.espace = espace;
   const port = await portLibre();
-  const modeAgent = MODES_AGENT[options.mode];
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
   // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).
   etat.lancement = Date.now();
   etat.tmpKiloAvant = new Set(entreesTmpKilo());
+  // Délai global dépassé pendant la préparation : plus personne ne refermerait ce Kua.
+  if (etat.fini) throw new EchecDemarrage("séance abandonnée");
   etat.processus = lancerKua(resolve(options.cheminApp), espace, port, options.mode !== "accueil", env);
   etat.processus.on("error", () => {});
   const client = await connecter(await trouverPageWorkbench(port));
@@ -2708,10 +2958,36 @@ async function mesurer(options, espace, etat) {
   await attendreRendu(client);
   const fenetre = await client.evaluer("`${innerWidth} × ${innerHeight}`");
   console.log(`fenêtre : ${fenetre} ; mode : ${options.mode}${options.theme ? ` ; thème : ${options.theme}` : ""}${options.langue ? ` ; langue : ${options.langue}` : ""}`);
-  const resultats = await MESURES[options.mode](client, { port, etat, espace, modeAgent, options });
+  return { client, port, espace };
+}
+
+async function fermerSeance(etat) {
+  const { client, clientAgent, processus, espace } = etat;
+  client?.fermer();
+  clientAgent?.fermer();
+  await arreterKua(processus);
+  await arreterServeurs(etat);
+  // Le moteur, dans son propre groupe, peut encore écrire en s'arrêtant.
+  if (espace) rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
+}
+
+async function mesurer(options, etat) {
+  const agent = lireIdentiteAgent(resolve(options.cheminApp));
+  if (!agent && /^(agent|police-agent$)/.test(options.mode)) throw new EchecDemarrage(`aucun agent connu dans l'application (${ID_AGENT})`);
+  console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
+  const modeAgent = MODES_AGENT[options.mode];
+  const resultats = [];
+  // Un lancement de Kua par passage ; la plupart des modes n'en ont qu'un. Un passage en écart est le dernier : son écran
+  // est celui de la capture.
+  for (const [rang, passage] of (modeAgent?.passages ?? [null]).entries()) {
+    if (rang > 0) await fermerSeance(etat);
+    const { client, port, espace } = await ouvrirSeance(options, etat, modeAgent);
+    resultats.push(...await MESURES[options.mode](client, { port, etat, espace, modeAgent, options, passage }));
+    if (!resultats.every(Boolean)) break;
+  }
   if (options.capture) {
     await attendre(REPOS_AVANT_CAPTURE_MS);
-    await capturer(client, options.capture);
+    await capturer(etat.client, options.capture);
   }
   return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
 }
@@ -2722,8 +2998,7 @@ async function principal() {
     console.error(erreur.message);
     return SORTIE_DEMARRAGE;
   }
-  const espace = preparerEspace(options.theme, options.langue);
-  const etat = { processus: null, client: null, clientAgent: null, faux: null, passerelle: null };
+  const etat = { espace: null, processus: null, client: null, clientAgent: null, faux: null, passerelle: null, fini: false };
   const debut = Date.now();
   const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? DELAI_GLOBAL_MS;
   let minuterie;
@@ -2731,17 +3006,14 @@ async function principal() {
     minuterie = setTimeout(() => echec(new EchecDemarrage(`délai global de ${delaiMs / 1000} s dépassé`)), delaiMs);
   });
   try {
-    return await Promise.race([mesurer(options, espace, etat), delaiGlobal]);
+    return await Promise.race([mesurer(options, etat), delaiGlobal]);
   } catch (erreur) {
     console.error(`${erreur instanceof EchecDemarrage ? "démarrage" : "erreur"} : ${erreur.message}`);
     return SORTIE_DEMARRAGE;
   } finally {
     clearTimeout(minuterie);
-    etat.client?.fermer();
-    etat.clientAgent?.fermer();
-    await arreterKua(etat.processus);
-    await arreterServeurs(etat);
-    rmSync(espace.racine, { recursive: true, force: true });
+    etat.fini = true;
+    await fermerSeance(etat);
     console.log(`durée : ${Math.round((Date.now() - debut) / 1000)} s`);
   }
 }

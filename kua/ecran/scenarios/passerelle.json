@@ -3,7 +3,7 @@
   "etapes": [
     {
       "nom": "Je pose une question, puis je regarde les modèles",
-      "attendu": "La réponse est dans la conversation, et le menu ne montre que les modèles du serveur de Kua",
+      "attendu": "La réponse est dans la conversation, et le menu ne montre que les modèles du serveur de Kua, chacun avec sa vitesse",
       "mode": "agent-passerelle",
       "langue": "fr"
     },
@@ -24,6 +24,13 @@
       "nom": "Le serveur de Kua ne répond plus, puis revient",
       "attendu": "La carte le dit, puis la réponse arrive seule",
       "mode": "agent-connexion",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J’ouvre Kua alors que son serveur est absent",
+      "attendu": "Kua le dit et garde ma demande ; le serveur revenu, la réponse arrive sans que je la retape, toute seule ou quand je clique sur Réessayer",
+      "mode": "agent-sans-serveur",
       "langue": "fr",
       "refus": true
     }

@@ -19,11 +19,11 @@ import { fileURLToPath } from "node:url";
 import { rendreHtml, verdictDe } from "./verifier-ecran-rapport.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
-// Au-delà du plus long délai global du banc (240 s) et de son arrêt de Kua.
+// Au-delà du plus long délai global du banc (300 s) et de son arrêt de Kua.
 export const DELAI_GARDE_MS = 360_000;
 const DELAI_ARRET_MS = 10_000;
 // Modes qui jouent vraiment un refus ou une panne.
-export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes"];
+export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes", "agent-sans-serveur"];
 const ETAPES_MIN = 2;
 // Borne aussi la durée de kua-ecran.yml (timeout-minutes de l'étape qui ouvre Kua).
 export const ETAPES_MAX = 5;

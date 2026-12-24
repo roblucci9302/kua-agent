@@ -123,7 +123,11 @@ Ajouté :
   jugé sur le contenu du fichier, le refus sur sa phrase ; scénario `kua/ecran/scenarios/logo-et-textes.json`. Parcours
   `agent-passerelle` (M4b-1) : la demande passe par la passerelle, le faux modèle ne voit que la clé du serveur, le jeton
   n'est ni dans le résultat d'une commande, ni dans l'environnement du moteur, ni dans un fichier du profil, et le menu
-  ne montre que les modèles annoncés ; scénarios `passerelle.json` et `passerelle-parcours.json`. Essais sans
+  ne montre que les modèles annoncés, chacun avec sa vitesse (M4b-2) ; scénarios `passerelle.json` et
+  `passerelle-parcours.json`. Parcours `agent-sans-serveur` (M4b-2) : Kua ouvert deux fois, passerelle arrêtée ; la carte
+  est à l'accueil, la demande reste dans le composeur, puis part une seule fois quand la passerelle revient, sans geste
+  puis par « Réessayer », le même moteur du début à la fin. La vue est écoutée pour savoir si c'est le clic qui a fait
+  relire la liste, ou la redemande automatique de la carte ; scénario `passerelle.json`. Essais sans
   réseau ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
