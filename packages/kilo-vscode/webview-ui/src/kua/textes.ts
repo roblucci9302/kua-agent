@@ -143,8 +143,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
       "La saisie vocale a besoin d'un serveur de transcription : indique son adresse dans les réglages.",
     "deviceAuth.title": "La connexion à un compte n'est pas disponible dans Kua",
     "profile.action.login": "Comptes indisponibles",
-    "profile.expired":
-      "Kua n'a pas de connexion à un compte : ajoute la clé de ton fournisseur de modèles dans les réglages.",
+    "profile.expired": "Kua n'a pas encore de connexion à un compte.",
     "profile.unavailable": "Kua n'a pas de profil de compte à charger.",
     "profile.pass.subscribe": "Les abonnements ne sont pas disponibles dans Kua.",
     "profile.pass.meter": "Consommation mensuelle",
@@ -156,7 +155,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
       "Les modèles d'embedding hébergés ne sont pas disponibles dans Kua. Choisis un autre fournisseur.",
     "dialog.model.unavailable": "Modèles indisponibles",
     "dialog.usageExceeded.freeTier.description":
-      "Tu as atteint la limite gratuite de ce modèle. Choisis un autre modèle ou ajoute la clé de ton fournisseur dans les réglages.",
+      "Tu as atteint la limite gratuite de ce modèle. Choisis un autre modèle.",
     "settings.models.speechToText.disabledDescription":
       "Pour choisir un modèle de transcription, indique ci-dessus l'adresse d'un serveur de transcription.",
     "settings.models.speechToTextModel.description":
@@ -183,7 +182,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
     "speechToText.error.loginRequired": "Speech input needs a transcription server: set its address in Settings.",
     "deviceAuth.title": "Account sign-in isn't available in Kua",
     "profile.action.login": "Accounts unavailable",
-    "profile.expired": "Kua has no account sign-in: add your model provider's key in Settings.",
+    "profile.expired": "Kua has no account sign-in yet.",
     "profile.unavailable": "Kua has no account profile to load.",
     "profile.pass.subscribe": "Subscriptions aren't available in Kua.",
     "profile.pass.meter": "Monthly usage",
@@ -195,7 +194,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
       "Hosted embedding models aren't available in Kua. Choose another provider.",
     "dialog.model.unavailable": "Models unavailable",
     "dialog.usageExceeded.freeTier.description":
-      "You've reached this model's free limit. Pick another model or add your provider's key in Settings.",
+      "You've reached this model's free limit. Pick another model.",
     "settings.models.speechToText.disabledDescription":
       "To choose a transcription model, enter a transcription server address above.",
     "settings.models.speechToTextModel.description":
