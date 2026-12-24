@@ -440,7 +440,7 @@ describe("kua moteur retrait", () => {
   const jusqua = async (vrai: () => boolean | Promise<boolean>, quoi: string, delaiMs = 15_000) => {
     const fin = performance.now() + delaiMs
     while (!(await vrai())) {
-      if (performance.now() > fin) throw new Error(`attendu : ${quoi} ; demandes abandonnées : ${passerelle.scene.abandons}`)
+      if (performance.now() > fin) throw new Error(`attendu : ${quoi} ; demandes en route : ${passerelle.scene.enRoute}`)
       await Bun.sleep(50)
     }
   }
@@ -486,11 +486,13 @@ describe("kua moteur retrait", () => {
       ].map((demande) => demande.then((reponse) => reponse.text()))
       await jusqua(async () => (await occupees(un)) === 2, "la session et son sous-agent au travail")
       await jusqua(async () => (await occupees(deux)) === 1, "la session de l'autre projet au travail")
-      const [avant, abandons] = [passerelle.recues.length, passerelle.scene.abandons]
+      // Au travail ne dit pas encore parti : le retrait doit couper des demandes déjà chez le modèle.
+      await jusqua(() => passerelle.scene.enRoute === 2, "les deux demandes chez le modèle")
+      const avant = passerelle.recues.length
       await oublier()
       await Promise.all(travaux)
       await jusqua(async () => (await occupees(un)) + (await occupees(deux)) === 0, "plus rien au travail")
-      await jusqua(() => passerelle.scene.abandons === abandons + 2, "les deux demandes en route abandonnées")
+      await jusqua(() => passerelle.scene.enRoute === 0, "les deux demandes coupées")
       await repit()
       expect(passerelle.recues.length).toBe(avant)
     } finally {
