@@ -105,7 +105,36 @@ test("commande de l'agent : vert seulement si son environnement a été lu, et s
   assert.equal(verdict([recue()]), false, "commande jamais lancée");
 });
 
-test("recherche du jeton sur le disque : dans tout fichier, même binaire et profond ; ce qui n'est pas lisible est dit", () => {
+test("vitesses attendues : celles de la passerelle, écrites comme l'écran doit les montrer", async () => {
+  const annonces = [{ nom: "Grand", vitesse: 2.8 }, { nom: "Rond", vitesse: 12 }, { nom: "Petit", vitesse: 1 }];
+  assert.deepEqual(banc.vitessesAttendues(annonces, "fr"), { Grand: "×2,8", Rond: "×12", Petit: "×1" });
+  assert.deepEqual(banc.vitessesAttendues(annonces, "en"), { Grand: "×2.8", Rond: "×12", Petit: "×1" });
+  // La vraie passerelle : une vitesse par modèle, et le plus léger à 1.
+  const { espace } = await preparer();
+  const lues = banc.vitessesAttendues(await banc.lireAnnonces(espace), "fr");
+  assert.deepEqual(Object.keys(lues), banc.MODELES_ANNONCES);
+  assert.ok(Object.values(lues).includes("×1") && Object.values(lues).every((signe) => /^×\d+(,\d)?$/.test(signe)), JSON.stringify(lues));
+});
+
+test("vitesses au menu : vert seulement si chaque ligne porte la sienne, à droite du nom", () => {
+  const attendues = { Grand: "×2,8", Petit: "×1" };
+  const rangee = (nom, signe, aDroite = true) => ({ nom, signe, aDroite });
+  const verdict = (menu, voulues = attendues) => juger(() => banc.lignesVitesses(menu, voulues));
+  assert.equal(verdict([rangee("Grand", "×2,8"), rangee("Petit", "×1")]), true);
+  assert.equal(verdict([rangee("Grand", "×2,8"), rangee("Grand", "×2,8"), rangee("Petit", "×1")]), true, "un modèle montré deux fois");
+  for (const [nom, menu] of Object.entries({
+    "vitesse absente": [rangee("Grand", null, false), rangee("Petit", "×1")],
+    "vitesse d'un autre modèle": [rangee("Grand", "×1"), rangee("Petit", "×2,8")],
+    "point au lieu de la virgule": [rangee("Grand", "×2.8"), rangee("Petit", "×1")],
+    "ailleurs qu'à droite du nom": [rangee("Grand", "×2,8", false), rangee("Petit", "×1")],
+    "fausse sur la seconde ligne du même modèle": [rangee("Grand", "×2,8"), rangee("Grand", "×3"), rangee("Petit", "×1")],
+    "un modèle annoncé absent du menu": [rangee("Petit", "×1")],
+    "menu vide": [],
+  })) assert.equal(verdict(menu), false, nom);
+  assert.equal(verdict([], {}), false, "rien d'annoncé");
+});
+
+test("recherche du jeton sur le disque: dans tout fichier, même binaire et profond ; ce qui n'est pas lisible est dit", () => {
   const racine = mkdtempSync(join(tmpdir(), "essai-jeton-"));
   racines.push(racine);
   const profond = join(racine, "xdg", "data");
