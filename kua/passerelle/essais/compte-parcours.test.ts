@@ -1,6 +1,6 @@
 // Couture : le vrai serveur HTTP, puis le lanceur et la commande d'administration lancés sous Node 22 ; ailleurs, la
 // passerelle vue de l'extérieur. Faux service d'e-mails, faux modèle.
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { spawn } from "node:child_process"
 import type { ChildProcess } from "node:child_process"
 import http from "node:http"
@@ -269,8 +269,13 @@ describe("passerelle compte parcours", () => {
     })
     await inviter(banc, INVITEE)
     notes.length = 0
+    // Le travail commence par un condensé : s'il a eu lieu, quelque chose a précédé la réponse.
+    const condense = spyOn(crypto.subtle, "digest")
     const reponse = await banc.passerelle(poster("/compte/lien", { adresse: INVITEE, defi: defiDe(hasard()) }))
+    const condenses = condense.mock.calls.length
+    condense.mockRestore()
     expect(reponse.status).toBe(200)
+    expect(condenses).toBe(0)
     expect(notes).toEqual([])
     portes.magasin.resolve()
     portes.envoi.resolve()

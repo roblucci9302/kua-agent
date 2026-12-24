@@ -140,6 +140,7 @@ describe("passerelle compte vol", () => {
     await administrer(banc, "revoquer", { adresse: INVITEE })
     await attendreRefus(await administrer(banc, "inviter", { adresse: INVITEE, essai: true }), 400, "kua_demande")
     expect(notes.map(({ nom }) => nom)).not.toContain("lienSansEnvoi")
+    expect(notes.at(-1)).toEqual({ nom: "retirer", parametres: [INVITEE] })
 
     await inviter(banc, ADRESSE_ESSAI, true)
     await attendreRefus(await administrer(banc, "inviter", { adresse: ADRESSE_ESSAI }), 400, "kua_demande")
@@ -162,6 +163,7 @@ describe("passerelle compte vol", () => {
     expect(await ouvrir(banc, `${ADRESSE_PUBLIQUE}/compte/retour`)).toEqual({ erreur: "expire" })
     expect(notes).toEqual([])
     await cliquer(banc, lien)
+    await ouvrir(banc, lien) // déjà ouvert : inutile de le confirmer
     expect(notes.map(({ nom }) => nom)).toEqual(["confirmer"])
   })
 
