@@ -1,5 +1,5 @@
 {
-  "titre": "Je n'approuve pas un dossier, puis je l'approuve",
+  "titre": "J'ouvre un dossier non approuvé, puis je l'approuve",
   "etapes": [
     {
       "nom": "Une question toute simple",
@@ -8,7 +8,7 @@
       "langue": "fr"
     },
     {
-      "nom": "Je n'approuve pas le dossier, puis je change d'avis",
+      "nom": "J'ouvre un dossier neuf, puis je l'approuve",
       "attendu": "La barre dit pourquoi l'agent est éteint ; après l'approbation, la connexion paraît et l'agent répond",
       "mode": "agent-dossier",
       "langue": "fr",

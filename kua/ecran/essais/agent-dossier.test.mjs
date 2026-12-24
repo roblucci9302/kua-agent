@@ -1,5 +1,5 @@
 // Le dossier non approuvé (M6c) vu du banc : le vrai faux modèle et la vraie passerelle, lancés comme par le banc ; un
-// Kua réduit à la question de l'éditeur, à la vue d'explication, à la page de confiance et au chat répond à sa place.
+// Kua réduit à la barre d'état, à la vue d'explication, à la page de confiance et au chat répond à sa place.
 // Kua n'est jamais lancé.
 // Usage : node --test kua/ecran/essais/agent-dossier.test.mjs
 import assert from "node:assert/strict";
@@ -42,7 +42,7 @@ const grand = (element) => Object.assign(element, { getBoundingClientRect: () =>
 
 class KuaNonApprouve {
   constructor(espace, env, { langue = "fr", ...defauts }) {
-    Object.assign(this, { espace, env, langue, defauts, etat: "question", connecte: false, reponse: null });
+    Object.assign(this, { espace, env, langue, defauts, etat: "restreint", connecte: false, reponse: null });
     this.application = { pid: 100, exitCode: null, signalCode: null };
     this.client = { evaluer: async (expression) => evaluer(expression, this.corps), envoyer: (methode, params) => this.cliquer(methode, params), fermer() {} };
     this.clientAgent = { evaluer: async (expression) => evaluer(expression, document(this.cadre)), envoyer: (methode, params) => this.agir(methode, params), fermer() {} };
@@ -67,13 +67,16 @@ class KuaNonApprouve {
 
   dessiner() {
     const { defauts, etat } = this;
-    const explique = etat === "refuse" || etat === "confiance" || (etat === "approuve" && defauts.vueRestee);
+    const explique = etat === "restreint" || etat === "confiance" || (etat === "approuve" && defauts.vueRestee);
     const partie = grand(h("div", { class: "part auxiliarybar" }, ...(explique && !defauts.sansVue ? [this.explication()] : [])));
     const morceaux = [partie];
     if (etat === "confiance") {
       morceaux.push(h("div", { class: "workspace-trust-editor" }, h("div", { class: "workspace-trust-buttons" }, h("a", { class: "monaco-button", rang: 35 }, "Trust"))));
     }
-    if (etat === "question" && !defauts.sansQuestion) {
+    if (etat !== "approuve" && !defauts.deConfiance) {
+      morceaux.push(h("div", { class: "part statusbar" }, h("div", { class: "statusbar-item", rang: 45 }, "Restricted Mode")));
+    }
+    if (etat === "restreint" && defauts.question) {
       morceaux.push(h("div", { class: "monaco-dialog-box" }, h("div", { class: "dialog-message-text", rang: 30 }, QUESTION),
         h("a", { class: "monaco-button", rang: 31 }, "Yes, I trust the authors"), h("a", { class: "monaco-button", rang: 32 }, "No, I don't trust the authors")));
     }
@@ -81,7 +84,7 @@ class KuaNonApprouve {
       const extension = defauts.autreVue ? "autre.extension" : "kua.agent";
       morceaux.push(grand(h("iframe", { src: `vscode-webview://a/index.html?extensionId=${extension}&purpose=webviewView` })));
     }
-    if (etat === "refuse" && defauts.couverte) morceaux.push(h("div", { class: "voile", rang: 1 }));
+    if (etat === "restreint" && defauts.couverte) morceaux.push(h("div", { class: "voile", rang: 1 }));
     this.corps = h("body", {}, ...morceaux);
     this.corps.defaultView = { innerWidth: 1000, innerHeight: 1000 };
   }
@@ -99,11 +102,7 @@ class KuaNonApprouve {
     const bouton = this.corps.elementFromPoint(params.x, params.y)?.closest(".monaco-button");
     if (!bouton) return;
     const texte = bouton.textContent;
-    if (texte.startsWith("No, ")) {
-      this.etat = "refuse";
-      if (this.defauts.demandeAvant) await this.demander(`http://127.0.0.1:${this.espace.portFaux}/v1/chat/completions`);
-      if (this.defauts.passerelleAvant) await this.demander(`${this.env.KUA_PASSERELLE_URL}/v1/qwen/chat/completions`);
-    } else if (texte === TEXTES[this.langue].bouton) this.etat = "confiance";
+    if (texte === TEXTES[this.langue].bouton) this.etat = "confiance";
     else if (texte === "Trust") {
       this.etat = "approuve";
       if (this.defauts.relance) this.application = { pid: 200, exitCode: null, signalCode: null };
@@ -137,6 +136,8 @@ async function ouvrir(defauts = {}) {
   arrets.push(() => banc.arreterServeurs(etat));
   const env = await banc.preparerMoteur(espace, etat, banc.MODES_AGENT[MODE].moteur);
   const kua = new KuaNonApprouve(espace, env, defauts);
+  if (defauts.demandeAvant) await kua.demander(`http://127.0.0.1:${espace.portFaux}/v1/chat/completions`);
+  if (defauts.passerelleAvant) await kua.demander(`${env.KUA_PASSERELLE_URL}/v1/qwen/chat/completions`);
   Object.assign(etat, { client: kua.client });
   Object.defineProperty(etat, "processus", { get: () => kua.application });
   const contexte = {
@@ -152,7 +153,7 @@ async function ouvrir(defauts = {}) {
 }
 
 for (const langue of ["fr", "en"]) {
-  test(`agent-dossier : refuser, lire, approuver, l'agent répond (${langue})`, async () => {
+  test(`agent-dossier : ouvrir sans approuver, lire, approuver, l'agent répond (${langue})`, async () => {
     const { contexte, espace, kua } = await ouvrir({ langue });
     const r = await jouer(() => banc.parcoursDossier(contexte, langue));
     assert.ok(r.ok, r.texte);
@@ -165,7 +166,8 @@ for (const langue of ["fr", "en"]) {
 }
 
 for (const [nom, defauts, motif] of [
-  ["question absente", { sansQuestion: true }, /ÉCART .*question/],
+  ["dossier tenu pour sûr", { deConfiance: true }, /ÉCART .*sans approbation/],
+  ["question à l'ouverture", { question: true }, /ÉCART .*question/],
   ["vue absente", { sansVue: true }, /ÉCART .*vue d'explication/],
   ["autre phrase dans la vue", { autrePhrase: true }, /ÉCART .*phrase/],
   ["bouton absent", { sansBouton: true }, /ÉCART .*bouton/],
@@ -189,10 +191,10 @@ for (const [nom, defauts, motif] of [
   });
 }
 
-test("agent-dossier : un écart au refus arrête le parcours avant toute approbation", async () => {
+test("agent-dossier : un écart sur la vue arrête le parcours avant toute approbation", async () => {
   const { contexte, kua } = await ouvrir({ sansVue: true });
   const r = await jouer(() => banc.parcoursDossier(contexte, "fr"));
-  assert.equal(kua.etat, "refuse", r.texte);
+  assert.equal(kua.etat, "restreint", r.texte);
 });
 
 test("agent-dossier est le seul mode qui lance Kua sans couper la confiance de l'éditeur", () => {

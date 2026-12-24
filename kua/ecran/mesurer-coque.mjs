@@ -91,8 +91,9 @@
 // coupée ; rien de plus au faux modèle, et un seul refus à la passerelle (aucune nouvelle tentative). Kua y tourne à
 // l'heure de Kolkata (TZ), pour que l'heure locale soit prouvée ; résumé automatique coupé pour ce seul mode : l'usage
 // annoncé le déclencherait, et c'est le résumé qui prendrait le refus.
-// agent-dossier (M6c) : le seul mode qui lance Kua SANS --disable-workspace-trust, en français. L'éditeur demande si l'on
-// fait confiance au dossier : « non ». La barre latérale droite dit pourquoi l'agent est éteint et porte un bouton ; aucun
+// agent-dossier (M6c) : le seul mode qui lance Kua SANS --disable-workspace-trust, en français. Le dossier neuf s'ouvre sans
+// approbation, en « Restricted Mode » et sans question (security.workspace.trust.startupPrompt vaut « never » par défaut
+// depuis VS Code 1.143). La barre latérale droite dit pourquoi l'agent est éteint et porte un bouton ; aucun
 // moteur, rien à la passerelle ni au faux modèle. Le bouton, puis « Trust » dans la page de l'éditeur : la même barre montre
 // l'agent et son écran de connexion, la vue d'avant a disparu, le même processus de l'application tourne. Connexion par le
 // lien, une question, sa réponse. Un écart à une étape arrête le parcours. --capture f.png écrit aussi f-refus.png : la barre
@@ -350,7 +351,7 @@ export const MODES_AGENT = {
     },
     moteur: { permission: { edit: "allow", bash: "allow" }, compaction: { auto: false }, fuseau: "Asia/Kolkata" },
   },
-  // Le dossier non approuvé (M6c) : `confiance` laisse l'éditeur poser sa question, pour ce seul mode.
+  // Le dossier non approuvé (M6c) : `confiance` laisse l'éditeur juger le dossier, pour ce seul mode.
   "agent-dossier": {
     delaiMs: DELAI_GLOBAL_COMPTE_MS,
     confiance: true,
@@ -473,7 +474,7 @@ function lireIdentiteAgent(cheminApp) {
   return { id: ID_AGENT, version };
 }
 
-// `confiance` : l'éditeur garde sa question de confiance sur le dossier (agent-dossier seulement).
+// `confiance` : l'éditeur garde sa protection des dossiers non approuvés (agent-dossier seulement).
 export function argumentsKua(espace, port, avecFichier, confiance = false) {
   const args = [
     "--user-data-dir", espace.profil,
@@ -3762,15 +3763,17 @@ const TEXTES_DOSSIER = {
   fr: { phrase: "Kua ne travaille pas dans ce dossier tant que tu ne l'as pas approuvé. L'agent peut y lire des fichiers et y lancer des commandes.", bouton: "Approuver ce dossier" },
   en: { phrase: "Kua doesn't work in this folder until you trust it. The agent can read files and run commands in it.", bouton: "Trust this folder" },
 };
-// La question et la page de confiance sont celles de l'éditeur : en anglais, Kua n'a pas de pack de langue.
-const QUESTION_CONFIANCE = /trust the authors/i;
-const REFUS_CONFIANCE = "No, I don't trust";
+// La barre d'état et la page de confiance sont celles de l'éditeur : en anglais, Kua n'a pas de pack de langue.
+const MODE_RESTREINT = "Restricted Mode";
 const BOUTON_CONFIANCE = "Trust";
 const COMMANDE_MOTEUR = `/bin/${NOM_MOTEUR} serve`;
 
 const EXPR_QUESTION = `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.monaco-dialog-box')].find(visible); if (!b) return null;
   return { message: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '' }; })()`;
-const EXPR_BOUTON_REFUS = `[...document.querySelectorAll('.monaco-dialog-box .monaco-button')].filter(visible).find((b) => b.textContent.trim().startsWith(${JSON.stringify(REFUS_CONFIANCE)}))`;
+const EXPR_RESTREINT = `(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.statusbar .statusbar-item')].filter(visible)
+  .some((e) => e.textContent.includes(${JSON.stringify(MODE_RESTREINT)})); })()`;
+// Le titre de la barre latérale droite, dit quand la vue attendue n'y est pas.
+const EXPR_TITRE_BARRE = `(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.auxiliarybar .composite.title')].find(visible)?.textContent.trim() ?? ''; })()`;
 const EXPR_BOUTON_APPROUVER = `[...document.querySelectorAll('.workspace-trust-editor .workspace-trust-buttons .monaco-button')].filter(visible).find((b) => b.textContent.trim() === ${JSON.stringify(BOUTON_CONFIANCE)})`;
 const EXPR_BOUTON_VUE = "[...document.querySelectorAll('.part.auxiliarybar .welcome-view-content .button-container .monaco-button')].find(visible)";
 
@@ -3816,17 +3819,16 @@ const delaiDe = (contexte, defautMs) => contexte.delaiEtapeMs ?? defautMs;
 const listerDe = (contexte) => (contexte.listerProcessus ?? lireProcessus)();
 const applicationsDe = (contexte) => [...listerDe(contexte)].filter(([, p]) => estKua(p.commande)).map(([pid]) => pid).sort().join(", ");
 
-async function repondreNon(contexte) {
+// Le dossier neuf n'est pas approuvé, et l'éditeur ne demande rien : la barre d'état le dit.
+async function ouvrirSansApprobation(contexte) {
   const client = contexte.etat.client;
-  await attendreCondition(client, `!!(${EXPR_QUESTION})`, delaiDe(contexte, DELAI_DEMARRAGE_MS));
-  const lu = await client.evaluer(EXPR_QUESTION);
-  const posee = !!lu && QUESTION_CONFIANCE.test(lu.message);
-  const resultats = [ligne("dossier : question de l'éditeur", "« Do you trust the authors… »", lu ? `« ${lu.message} »` : "absente", posee)];
-  if (!posee) return resultats;
-  const clique = await cliquerDansLaFenetre(client, EXPR_BOUTON_REFUS);
-  const fermee = clique && await attendreCondition(client, `!(${EXPR_QUESTION})`, delaiDe(contexte, DELAI_ETAPE_MS));
-  resultats.push(ligne("dossier : réponse « non »", "question fermée", !clique ? "bouton introuvable" : fermee ? "question fermée" : "question encore ouverte", fermee));
-  return resultats;
+  await attendreCondition(client, EXPR_RESTREINT, delaiDe(contexte, DELAI_DEMARRAGE_MS));
+  const restreint = await client.evaluer(EXPR_RESTREINT);
+  const question = await client.evaluer(EXPR_QUESTION);
+  return [
+    ligne("dossier : ouvert sans approbation", `« ${MODE_RESTREINT} » dans la barre d'état`, restreint ? `« ${MODE_RESTREINT} »` : "absent", restreint),
+    ligne("dossier : aucune question à l'ouverture", "aucune", question ? `« ${question.message} »` : "aucune", !question),
+  ];
 }
 
 // La barre dit pourquoi l'agent est éteint, et rien n'a tourné ni n'est parti.
@@ -3837,6 +3839,7 @@ async function lireExplication(contexte, langue) {
   // Un moteur ou une demande qui partirait quand même a le temps de le faire.
   await attendre(contexte.reposMs ?? REPOS_ACCUEIL_MS);
   const lu = await etat.client.evaluer(EXPR_ACCUEIL);
+  const titre = await etat.client.evaluer(EXPR_TITRE_BARRE);
   if (options.capture) await capturer(etat.client, options.capture.replace(/\.png$/, "-refus.png"));
   const phrases = lu.phrases ?? [];
   const boutons = lu.boutons ?? [];
@@ -3844,7 +3847,7 @@ async function lireExplication(contexte, langue) {
   const passerelle = lireJournalPasserelle(espace).length;
   const faux = lireJournalFaux(espace).length;
   return [
-    ligne("dossier : vue d'explication", "dans la barre latérale droite", lu.vue ? "présente" : lu.barre ? "absente (barre ouverte)" : "absente (barre fermée)", !!lu.vue),
+    ligne("dossier : vue d'explication", "dans la barre latérale droite", lu.vue ? "présente" : lu.barre ? `absente (barre ouverte, titre « ${titre} »)` : "absente (barre fermée)", !!lu.vue),
     ligne("dossier : phrase", `« ${attendus.phrase} »`, phrases.map((p) => `« ${p} »`).join(", ") || "aucune", phrases.length === 1 && phrases[0] === attendus.phrase),
     ligne("dossier : bouton", `« ${attendus.bouton} » seul`, boutons.map((b) => `« ${b} »`).join(", ") || "aucun", boutons.length === 1 && boutons[0] === attendus.bouton),
     ligne("dossier : vue entière et visible", "ni coupée ni couverte", !lu.vue ? "aucune vue" : lu.entiere ? "ni coupée ni couverte" : "coupée ou couverte", !!lu.entiere),
@@ -3871,10 +3874,11 @@ async function voirAgent(contexte) {
   const { etat } = contexte;
   await attendreCondition(etat.client, `(() => { const e = ${EXPR_BARRE_AGENT}; return e.agent && !e.avant; })()`, delaiDe(contexte, DELAI_CONTENU_AGENT_MS));
   const lu = await etat.client.evaluer(EXPR_BARRE_AGENT);
+  const titre = await etat.client.evaluer(EXPR_TITRE_BARRE);
   const applications = applicationsDe(contexte);
   const vivante = etat.processus.exitCode === null && etat.processus.signalCode === null;
   const resultats = [
-    ligne("dossier : agent dans la barre latérale droite", "barre ouverte, vue de l'agent", !lu.barre ? "barre fermée" : lu.agent ? "barre ouverte, vue de l'agent" : "barre sans la vue de l'agent", lu.agent),
+    ligne("dossier : agent dans la barre latérale droite", "barre ouverte, vue de l'agent", !lu.barre ? "barre fermée" : lu.agent ? "barre ouverte, vue de l'agent" : `barre sans la vue de l'agent (titre « ${titre} »)`, lu.agent),
     ligne("dossier : vue d'avant", "disparue", lu.avant ? "encore là" : "disparue", !lu.avant),
     ligne("dossier : même processus de l'application", etat.applicationsAvant, `${applications || "aucun"}${vivante ? "" : " (lancé par le banc : terminé)"}`, vivante && applications !== "" && applications === etat.applicationsAvant),
   ];
@@ -3897,7 +3901,7 @@ async function connecterPuisDemander(contexte) {
 // Les étapes dans l'ordre ; un écart arrête le parcours, la suite n'aurait pas de sens.
 export async function parcoursDossier(contexte, langue) {
   const resultats = [];
-  for (const etape of [repondreNon, lireExplication, approuver, voirAgent, connecterPuisDemander]) {
+  for (const etape of [ouvrirSansApprobation, lireExplication, approuver, voirAgent, connecterPuisDemander]) {
     const lignes = await etape(contexte, langue);
     resultats.push(...lignes);
     if (!lignes.every(Boolean)) break;
