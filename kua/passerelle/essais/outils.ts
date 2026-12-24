@@ -37,6 +37,7 @@ export const TABLE_ESSAI: Modele[] = FOURNISSEURS.map((fournisseur) => ({
   temperature: true,
   poidsOuverts: false,
   jetonsParImage: 16_386,
+  sortieBornee: "table d'essai",
   paliers: [
     { jusqua: 10_000, entree: 1, cacheLecture: 0.1, cacheEcriture: 2, cacheEcritureLongue: 4, sortie: 10 },
     { jusqua: null, entree: 10, cacheLecture: 1, cacheEcriture: 20, cacheEcritureLongue: 40, sortie: 100 },

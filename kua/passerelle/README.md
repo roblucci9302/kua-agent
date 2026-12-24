@@ -11,7 +11,7 @@ que l'API `fetch` standard et l'interface `Magasin` ; il est fait pour tourner a
 |---|---|
 | `passerelle.ts` | Le chemin d'une demande, du jeton au règlement |
 | `acces.ts` | Jeton et en-têtes |
-| `fournisseurs.ts` | Chemins permis et tout ce qui est propre à un fournisseur ; aucun autre fichier de code ne nomme un fabricant |
+| `fournisseurs.ts` | Chemins permis et tout ce qui est propre à un fournisseur ; ailleurs, un fabricant n'est nommé que dans la liste de `types.ts` |
 | `demande.ts`, `demande/` | Corps reconstruit par liste permise, un fichier par format |
 | `modeles.json` | La seule table des modèles : prix relevés, capacités, limites |
 | `prix.ts` | Lecture de la table, calcul en nanodollars |
@@ -65,7 +65,8 @@ Chez un fournisseur déjà branché, une entrée dans `modeles.json` suffit. Ava
 2. **`sortieMax`** : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher.
 3. **`jetonsParImage`** : le plus qu'une image puisse coûter chez lui, au détail que nous envoyons.
 4. **Balises** : vérifier que `JETONS_PAR_ELEMENT` et `JETONS_FIXES` suffisent à la façon dont il réécrit messages et outils.
-5. **`sortieBornee`** : comment on sait que la sortie demandée borne aussi sa réflexion (essai réel, daté). Sans ce champ, il
+5. **`sortieBornee`** : comment on sait que la sortie demandée borne aussi sa réflexion : une page du fournisseur qui
+   l'écrit pour ce modèle, avec sa date, ou un essai réel. Sans ce champ, il
    répond 424 et manque à la liste : un oubli ne l'ouvre pas.
 
 ## Refus
