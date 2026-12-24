@@ -3770,7 +3770,9 @@ const MODE_RESTREINT = "Restricted Mode";
 const COMMANDE_MOTEUR = `/bin/${NOM_MOTEUR} serve`;
 
 const EXPR_QUESTION = `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.monaco-dialog-box')].find(visible); if (!b) return null;
-  return { message: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '', detail: b.querySelector('.dialog-message-detail')?.textContent.trim() ?? '' }; })()`;
+  // textContent colle les lignes : l'éditeur les sépare par des <br>.
+  const lignes = [...(b.querySelector('.dialog-message-detail')?.childNodes ?? [])].map((n) => n.localName === 'br' ? '\\n' : n.textContent).join('').trim();
+  return { message: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '', detail: lignes }; })()`;
 const EXPR_RESTREINT = `(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.statusbar .statusbar-item')].filter(visible)
   .some((e) => e.textContent.includes(${JSON.stringify(MODE_RESTREINT)})); })()`;
 // Le titre de la barre latérale droite, dit quand la vue attendue n'y est pas.
