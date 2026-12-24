@@ -753,6 +753,11 @@ Marqués `kua_change` :
   une ligne qui joint un serveur, sans autre programme, dans un dépôt sans crochet ni filtre.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
+  Limites connues : `git push` en https par le trousseau, `gh` dont le jeton est au trousseau, commits signés,
+  `git init`/`clone`/`worktree add`, sous-modules et dépendances npm prises sur git échouent dans le bac ; les programmes
+  qui ont leur propre bac (Chromium, `swift build`) et ceux qui écrivent dans le dossier personnel (Cargo, Gradle,
+  CocoaPods, Homebrew) aussi. Restent ouverts : les services de `127.0.0.1`, les scripts du projet que l'utilisateur
+  lancera lui-même (`package.json`, `.vscode/tasks.json`), les secrets déjà dans les variables de l'utilisateur.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
