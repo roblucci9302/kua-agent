@@ -86,16 +86,6 @@ body [data-kua="carte-erreur"] button[data-variante="principal"]:hover {
   background: var(--kua-encre-survol);
 }
 
-body [data-kua="carte-erreur"] button[data-variante="secondaire"] {
-  background: var(--kua-surface);
-  color: var(--kua-encre);
-  box-shadow: var(--kua-ombre-filet);
-}
-
-body [data-kua="carte-erreur"] button[data-variante="secondaire"]:hover {
-  background: var(--kua-survol);
-}
-
 body [data-kua="carte-erreur"] [data-slot="kua-erreur-actions"] button:focus-visible {
   outline: 2px solid var(--kua-anneau);
   outline-offset: 2px;

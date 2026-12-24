@@ -29,7 +29,7 @@ const ACCORD: Record<Langue, Record<string, string>> = {
 }
 
 // Carte d'erreur : le bouton qui relance le tour sur la même demande (N5a), puis le titre et la phrase de chaque cas
-// (N5b, kua/erreur.ts) et le bouton des réglages, puis la carte de la panne A, connexion perdue (N6,
+// (N5b, kua/erreur.ts), puis la carte de la panne A, connexion perdue (N6,
 // kua/carte-connexion.tsx), et celle du serveur absent à l'ouverture (M4b-2, kua/sans-modeles.tsx). Les clés
 // « kua.erreur. » sont propres à Kua : la carte les lit par texteKua, jamais par le `t` de Kilo.
 const ERREUR: Record<Langue, Record<string, string>> = {
@@ -37,11 +37,10 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "common.retry": "Réessayer",
     "kua.erreur.panne.titre": "Le modèle ne répond pas",
     "kua.erreur.panne.phrase": "Kua a réessayé plusieurs fois, sans succès. Ta demande est gardée : réessaie dans un moment.",
-    "kua.erreur.cle.titre": "Le fournisseur refuse la clé",
-    "kua.erreur.cle.phrase": "Vérifie la clé de ce modèle dans les réglages, puis renvoie ta demande.",
+    "kua.erreur.cle.titre": "Kua n'a pas accès à ce modèle",
+    "kua.erreur.cle.phrase": "Le service a refusé ta demande. Réessaie dans un instant.",
     "kua.erreur.autre.titre": "Le modèle a renvoyé une erreur",
     "kua.erreur.autre.phrase": "Kua n'a pas pu finir cette réponse. Reformule ta demande ou choisis un autre modèle.",
-    "kua.erreur.reglages": "Ouvrir les réglages",
     "kua.erreur.connexion.titre": "Kua ne joint pas ses modèles",
     "kua.erreur.connexion.phrase": "Vérifie ta connexion. Ta demande est gardée.",
     "kua.erreur.modeles.titre": "Kua ne joint pas ses modèles",
@@ -53,11 +52,10 @@ const ERREUR: Record<Langue, Record<string, string>> = {
     "common.retry": "Retry",
     "kua.erreur.panne.titre": "The model isn't responding",
     "kua.erreur.panne.phrase": "Kua tried several times without success. Your request is kept: try again in a moment.",
-    "kua.erreur.cle.titre": "The provider rejected the key",
-    "kua.erreur.cle.phrase": "Check this model's key in Settings, then send your request again.",
+    "kua.erreur.cle.titre": "Kua doesn't have access to this model",
+    "kua.erreur.cle.phrase": "The service refused your request. Try again in a moment.",
     "kua.erreur.autre.titre": "The model returned an error",
     "kua.erreur.autre.phrase": "Kua couldn't finish this answer. Rephrase your request or pick another model.",
-    "kua.erreur.reglages": "Open Settings",
     "kua.erreur.connexion.titre": "Kua can't reach its models",
     "kua.erreur.connexion.phrase": "Check your connection. Your request is kept.",
     "kua.erreur.modeles.titre": "Kua can't reach its models",
@@ -105,8 +103,16 @@ const REFUS: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Aucun modèle à montrer à la place du nom du modèle (M4b-3) : Kilo dit « aucun fournisseur », que l'utilisateur ne
+// peut pas ajouter.
+const SANS_MODELE: Record<Langue, Record<string, string>> = {
+  fr: { "dialog.model.noProviders": "Aucun modèle" },
+  en: { "dialog.model.noProviders": "No model" },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
+    ...SANS_MODELE.fr,
     "prompt.placeholder.default": INVITE.fr,
     "prompt.placeholder.hint": INVITE.fr,
     ...ACCORD.fr,
@@ -116,6 +122,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUS.fr,
   },
   en: {
+    ...SANS_MODELE.en,
     "prompt.placeholder.default": INVITE.en,
     "prompt.placeholder.hint": INVITE.en,
     ...ACCORD.en,
