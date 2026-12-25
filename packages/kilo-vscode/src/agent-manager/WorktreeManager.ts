@@ -9,7 +9,8 @@
 import * as path from "path"
 import * as fs from "fs"
 import { createHash, randomUUID } from "crypto"
-import { simpleGit, type SimpleGit } from "simple-git"
+import type { SimpleGit } from "simple-git" // kua_change
+import { ouvrirGit } from "../kua/git" // kua_change
 import { generateBranchName, sanitizeBranchName } from "./branch-name"
 import { type GitOps, isKiloOwnedSshCommand, nonInteractiveEnv } from "./GitOps"
 import { execWithShellEnv } from "./shell-env"
@@ -239,7 +240,8 @@ export class WorktreeManager {
   }
 
   private client(cwd: string, ssh = false, allow: readonly string[] = []): SimpleGit {
-    return simpleGit(cwd, {
+    // kua_change - git reste dans la racine du projet
+    return ouvrirGit(cwd, {
       binary: this.binary,
       allowEnvironment: allow,
       unsafe: {

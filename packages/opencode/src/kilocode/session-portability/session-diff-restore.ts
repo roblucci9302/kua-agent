@@ -1,3 +1,4 @@
+import { environnementGit } from "@opencode-ai/core/kua/racine" // kua_change
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -59,6 +60,7 @@ function apply(dir: string, diff: Diff) {
     fs.writeFileSync(file, text)
     const proc = Bun.spawnSync(["git", "apply", "--3way", "--whitespace=nowarn", file], {
       cwd: dir,
+      env: environnementGit([], dir), // kua_change - git écrit dans la racine du projet
       stdout: "pipe",
       stderr: "pipe",
       windowsHide: true,

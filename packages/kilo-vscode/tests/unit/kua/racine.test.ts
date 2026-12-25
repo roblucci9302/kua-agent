@@ -50,7 +50,7 @@ describe("kua racine : extension", () => {
     expect((await capture(recu, () => {})).untracked.map((un) => un.path)).toEqual(["neuf.txt"])
     const gerant = new WorktreeManager(recu, () => {}, undefined, undefined, 0)
     const { path: copie } = await gerant.createWorktree({ branchName: "essai" })
-    expect(await racines(copie)).toEqual([copie, copie, recu, recu])
+    expect(await racines(copie)).toEqual([copie, recu, recu, recu])
   }, 60_000)
 
   it("dépôt, sous-module et copie de travail ordinaires : rien ne change", async () => {
@@ -66,6 +66,6 @@ describe("kua racine : extension", () => {
     const module = path.join(depot, "module")
     expect(await racines(path.join(depot, "sous"))).toEqual([depot, depot, depot, depot])
     expect(await racines(module)).toEqual([module, module, module, module])
-    expect(await racines(copie)).toEqual([copie, copie, depot, depot])
+    expect(await racines(copie)).toEqual([copie, depot, depot, depot])
   }, 60_000)
 })

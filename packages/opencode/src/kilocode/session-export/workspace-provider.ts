@@ -6,6 +6,7 @@ import { formatPatch, structuredPatch } from "diff"
 import { Config } from "./config"
 import type { CaptureMetadata, DeltaEntry, FileEntry } from "./events"
 import { isHighRiskPath } from "./worker/scrub"
+import { environnementGit, racineGit, reel } from "@opencode-ai/core/kua/racine" // kua_change
 
 type File = {
   path: string
@@ -152,20 +153,23 @@ async function scan(
 async function repository(root: string): Promise<string | undefined> {
   const proc = Bun.spawn(["git", "rev-parse", "--show-toplevel"], {
     cwd: root,
+    env: environnementGit([], root), // kua_change
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
   })
   const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
   if (code !== 0) return
-  const repo = text.trim()
+  // kua_change - git dit que c'est un dépôt, jamais où est sa racine : ses réglages en décideraient
+  const repo = text.trim() && racineGit(root)
   if (!repo) return
-  return path.resolve(repo)
+  return reel(repo)
 }
 
 async function tracked(root: string): Promise<string[]> {
   const proc = Bun.spawn(["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "."], {
     cwd: root,
+    env: environnementGit([], root), // kua_change - git reste dans la racine du projet
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,

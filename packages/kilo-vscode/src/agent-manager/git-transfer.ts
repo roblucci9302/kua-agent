@@ -1,6 +1,7 @@
 import * as nodePath from "path"
 import * as fs from "fs/promises"
 import * as cp from "child_process"
+import { environnementGit } from "@opencode-ai/core/kua/racine" // kua_change
 
 /**
  * Portable git state snapshot — captures uncommitted changes as patches
@@ -35,10 +36,11 @@ function git(
   stdin?: string,
   binary = "git",
 ): Promise<{ code: number; stdout: string; stderr: string }> {
+  const env = environnementGit(args, cwd) // kua_change - git reste dans la racine du projet
   return new Promise((resolve) => {
     if (stdin !== undefined) {
       // Use spawn for stdin piping — execFile doesn't reliably create a stdin pipe
-      const child = cp.spawn(binary, args, { cwd, windowsHide: true })
+      const child = cp.spawn(binary, args, { cwd, env, windowsHide: true }) // kua_change
       let stdout = ""
       let stderr = ""
       child.stdout.on("data", (d: Buffer) => (stdout += d.toString()))
@@ -49,7 +51,7 @@ function git(
       cp.execFile(
         binary,
         args,
-        { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true },
+        { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true }, // kua_change
         (error, stdout, stderr) => {
           if (!error) {
             resolve({ code: 0, stdout, stderr })

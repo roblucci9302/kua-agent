@@ -1,4 +1,5 @@
 import type { GitContext, FileChange } from "./types"
+import { environnementGit } from "@opencode-ai/core/kua/racine" // kua_change
 
 const LOCK_FILES = new Set([
   // --- JavaScript / Node.js ---
@@ -131,6 +132,7 @@ export function isLockFile(filepath: string): boolean {
 export function git(args: string[], cwd: string): string {
   const result = Bun.spawnSync(["git", ...args], {
     cwd,
+    env: environnementGit(args, cwd), // kua_change - git reste dans la racine du projet
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true, // kilocode_change - prevent cmd.exe flash on Windows

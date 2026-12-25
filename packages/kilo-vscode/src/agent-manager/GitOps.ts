@@ -3,7 +3,7 @@ import * as os from "os"
 import * as fs from "fs/promises"
 import { spawn } from "../util/process"
 import type { GitExecutable } from "../util/git-executable"
-import { simpleGit } from "simple-git"
+import { ouvrirGit } from "../kua/git" // kua_change
 import {
   parseWorktreeList,
   normalizePath,
@@ -156,7 +156,8 @@ export class GitOps {
       options.runGit ??
       (async (args, cwd) => {
         const binary = await this.executable()
-        return simpleGit(cwd, {
+        // kua_change - git reste dans la racine du projet
+        return ouvrirGit(cwd, {
           abort: this.controller.signal,
           binary,
           unsafe: { allowUnsafeCustomBinary: binary !== "git" },

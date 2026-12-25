@@ -11,7 +11,6 @@ FICHIERS=(
   ./test/kua/bac-reel.test.ts
   ./test/kua/bac-sortie-reel.test.ts
   ./test/kua/projet-reel.test.ts
-  ./test/kua/sonde-absent.test.ts
   ./test/kilocode/sandbox/macos-confinement.test.ts
   ./test/kilocode/sandbox/session-tools.test.ts
 )

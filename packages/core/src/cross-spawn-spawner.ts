@@ -5,6 +5,7 @@ import { prepareCommand as prepareSandbox } from "@kilocode/sandbox" // kilocode
 import { release as releaseStdio, tap as tapStdio, tapped } from "./kilocode/stdio-tap" // kilocode_change - Bun drops buffered stdio on close
 import * as SpawnExit from "./kilocode/spawn-exit" // kilocode_change
 import * as SpawnValidation from "./kilocode/spawn-validation" // kilocode_change
+import { environnementGit, estGit } from "./kua/racine" // kua_change
 import { settle } from "./kilocode/exit-code" // kilocode_change - settle signal termination as 128 + signum
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -419,7 +420,16 @@ export const make = Effect.gen(function* () {
           const direct = SpawnExit.take(command) // kilocode_change - opt selected commands into direct-exit settlement
           const dir = yield* cwd(command.options)
           // kilocode_change start - prepare agent-scoped commands through the selected sandbox backend
-          const target = yield* prepareSandbox(command, dir, env(command.options))
+          // kua_change: start - git travaille dans la racine du projet, quoi qu'en disent ses réglages (M12b-1)
+          const launch = estGit(command.command)
+            ? ChildProcess.make(command.command, command.args, {
+                ...command.options,
+                env: environnementGit(command.args, dir ?? process.cwd(), env(command.options)),
+                extendEnv: false,
+              })
+            : command
+          // kua_change: end
+          const target = yield* prepareSandbox(launch, dir, env(launch.options)) // kua_change
           const sin = stdin(target.options)
           const sout = stdio(target.options, "stdout")
           const serr = stdio(target.options, "stderr")

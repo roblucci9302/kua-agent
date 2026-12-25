@@ -1,6 +1,6 @@
 import * as path from "path"
 import type * as vscode from "vscode"
-import { simpleGit } from "simple-git"
+import { ouvrirGit } from "./kua/git" // kua_change
 import { canonicalizePath, projectIdFor, resolveProjectRoot, samePath } from "./agent-manager/project/paths"
 import { ProjectRegistry } from "./agent-manager/project/registry"
 
@@ -89,7 +89,7 @@ export function indexingConsentStore(context: vscode.ExtensionContext): Indexing
     write: (value: unknown) => context.globalState.update(KEY, value),
   }
   const store = new IndexingConsentStore(storage, (dir) =>
-    resolveProjectRoot(dir, (cwd, args) => simpleGit(cwd).raw(args)),
+    resolveProjectRoot(dir, (cwd, args) => ouvrirGit(cwd).raw(args)), // kua_change - git reste dans la racine du projet
   )
   stores.set(context, store)
   return store

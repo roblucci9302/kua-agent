@@ -3,7 +3,7 @@ import { Instance } from "@/kilocode/instance"
 import { registerDisposer } from "@/effect/instance-registry"
 import { makeRuntime } from "@/effect/run-service"
 import path from "path"
-import { $ } from "bun"
+import { $ } from "@/kua/git-coquille" // kua_change - git reste dans la racine du projet
 
 /**
  * Normalize a project identifier: extract repo name from git URLs, truncate to 100 chars

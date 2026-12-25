@@ -865,6 +865,23 @@ Marqués `kua_change` :
   l'extension ajoute un serveur du même nom (le navigateur) : il part alors dans le bac, et peut y échouer. Un serveur que
   l'utilisateur installe dans les réglages du projet est au projet. L'avertissement se montre une fois par panneau : un second
   projet ouvert dans le même panneau ne le remontre pas.
+- **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, dossier ou fichier, trouvé en remontant depuis le
+  dossier ouvert ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
+  tiennent pour « dans le projet » et où un `{file:…}` peut lire. Chaque commande git que lancent le moteur et l'extension
+  travaille dans cette racine : `GIT_WORK_TREE` y est posé quand un réglage nomme un dossier de travail (sans effet pour un
+  sous-module, déjà chez lui), et les variables héritées qui désignent un autre dépôt (`GIT_DIR`, `GIT_WORK_TREE`…) sont
+  retirées. Un dépôt que l'appelant nomme lui-même (copies de sauvegarde) reste le sien. Une copie de travail liée n'est
+  reconnue que si sa fiche est rangée par git chez son dépôt, hors du projet ; sinon le projet est traité comme hors de git. Le
+  dépôt d'une copie liée ne s'ouvre pas en écriture s'il contient un dossier personnel.
+  À nous : `core/src/kua/racine.ts`, `opencode/src/kua/git-coquille.ts` (le `$` de Bun), `kilo-vscode/src/kua/git.ts`
+  (`simple-git`) ; essais `opencode/test/kua/racine.test.ts`, `kilo-vscode/tests/unit/kua/racine.test.ts`.
+  Modifié : `core/src/git.ts`, `core/src/cross-spawn-spawner.ts` ; `opencode/src/` `util/process.ts` et, sous `kilocode/`,
+  `review/worktree-diff.ts`, `review/review.ts`, `project-id.ts`, `commit-message/git-context.ts`,
+  `session-portability/session-diff-restore.ts`, `session-export/workspace-provider.ts` ; `kilo-vscode/src/`
+  `util/process.ts`, `indexing-consent.ts`, `agent-manager/GitOps.ts`, `WorktreeManager.ts`, `git-transfer.ts`.
+  Limites : `gh`, l'extension git de l'éditeur et les commandes git que l'agent tape lui-même (dans le bac) gardent la
+  réponse de git. Un dépôt dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas
+  par cet ailleurs.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
