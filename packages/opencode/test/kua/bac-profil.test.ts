@@ -414,6 +414,13 @@ describe("kua bac : profil", () => {
     git(a, "worktree", "add", "-q", "-b", "copie", copie)
     expect(await lisible("Projets/a/.git/HEAD", contexte(copie))).toBe(true)
     expect(await lisible("Projets/a/x", contexte(copie))).toBe(false)
+    // De ce dépôt, seulement ce que git y lit : ni les crochets, ni ce qui est propre aux autres copies.
+    const parties = ["HEAD", "config", "objects/aa/bb", "refs/heads/x", "logs/HEAD", "packed-refs", "shallow", "info/exclude", "worktrees/copie/index"]
+    const autres = ["index", "COMMIT_EDITMSG", "hooks/pre-commit", "modules/x/HEAD", "voisin/x", "worktrees/autre/HEAD", "worktrees"]
+    const lus: string[] = []
+    for (const nom of [...parties, ...autres])
+      if (await lisible(path.join("Projets/a/.git", nom), contexte(copie))) lus.push(nom)
+    expect(lus).toEqual(parties)
     // Une fausse, dont le « dépôt » est rangé dans le projet et désigne le dossier personnel.
     const b = chez("Projets/b")
     mkdirSync(path.join(b, "faux"))
@@ -422,6 +429,24 @@ describe("kua bac : profil", () => {
     writeFileSync(path.join(b, "faux", "commondir"), monde.maison)
     expect(await lisible("Projets/b/x", contexte(b))).toBe(true)
     expect(await lisible("Documents/x", contexte(b))).toBe(false)
+
+    // Un dossier de projets présenté comme le dépôt : les voisins restent fermés.
+    const app = chez("Projets/app")
+    for (const [nom, contenu] of [
+      ["app/.git", "gitdir: ../worktrees/app\n"],
+      ["worktrees/app/HEAD", "ref: refs/heads/principale\n"],
+      ["worktrees/app/commondir", "../..\n"],
+      ["worktrees/app/gitdir", "../../app/.git\n"],
+      ["HEAD", "ref: refs/heads/principale\n"],
+      ["objects/x", ""],
+      ["refs/x", ""],
+    ] as const) {
+      mkdirSync(path.dirname(chez(`Projets/${nom}`)), { recursive: true })
+      writeFileSync(chez(`Projets/${nom}`), contenu)
+    }
+    expect(await lisible("Projets/app/.git", contexte(app))).toBe(true)
+    expect(await lisible("Projets/b/x", contexte(app))).toBe(false)
+    expect(await lisible("Projets/a/.git/config", contexte(app))).toBe(false)
 
     // Le dossier personnel ouvert comme projet reste fermé ; ouvert par l'utilisateur, ses entrées cachées le restent.
     expect(await lisible("Documents/x", contexte(monde.maison))).toBe(false)

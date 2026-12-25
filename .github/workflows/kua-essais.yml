@@ -49,7 +49,7 @@ jobs:
         kua bac : sortie ecran >=5
         kua projet : avertissement >=6
         kua projet : messages >=3
-        kua racine : extension >=2
+        kua racine : extension >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -141,6 +141,8 @@ jobs:
         ./test/kua/projet-reglages.test.ts
         ./test/kua/projet-outils.test.ts
         ./test/kua/racine.test.ts
+        ./test/kua/racine-formes.test.ts
+        ./test/kua/lanceurs-git.test.ts
         ./test/config/config.test.ts
         ./test/config/plugin.test.ts
         ./test/kilocode/config/config.test.ts
@@ -163,7 +165,7 @@ jobs:
         ./test/tool/shell.test.ts
         ./test/tool/task.test.ts
         ./test/tool/grep.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "59"
+      FICHIERS_MOTEUR_ATTENDUS: "61"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -177,12 +179,15 @@ jobs:
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=19
-        kua bac : git >=9
+        kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
         kua projet : reglages >=22
         kua projet : outils >=2
-        kua racine >=11
+        kua racine >=13
+        kua racine : formes >=41
+        kua racine : ordinaires >=3
+        kua lanceurs de git >=2
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

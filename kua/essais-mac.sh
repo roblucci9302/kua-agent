@@ -16,7 +16,7 @@ FICHIERS=(
 )
 # « <describe>=<nombre minimal d'essais passes> »
 GROUPES=(
-  "kua bac reel=39"
+  "kua bac reel=40"
   "kua bac reel : sortie=2"
   "kua projet reel=10"
   "real macOS sandbox confinement=8"

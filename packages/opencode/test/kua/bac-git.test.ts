@@ -1,13 +1,13 @@
 // kua_change: ce que `git` et `gh` demandent, et ce que l'accord ouvre dans le bac à sable (M12a, partie C).
 import { afterAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Layer } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { FSUtil } from "@opencode-ai/core/fs-util"
-import { illisible, indeplacable, run } from "@kilocode/sandbox"
+import { illisible, indeplacable, run, type Profile } from "@kilocode/sandbox"
 import { elargirPourGit, LieuxCourants } from "@/kua/bac"
 import { MessageID, SessionID } from "@/session/schema"
 import { ShellPermission } from "@/tool/shell"
@@ -133,6 +133,67 @@ describe("kua bac : git", () => {
   const elargir = async (monde: Monde, ici = contexte(monde.projet)) =>
     applique(elargirPourGit(await applique(profilDe(monde, ici))))
 
+  /** Le même bac, qui prendrait `commun` pour le dépôt du projet. */
+  const croire = (bac: Profile, commun: string): Promise<Profile> => {
+    const { filesystem } = bac
+    if (!filesystem.kua) throw new Error("un bac de Kua")
+    const allowWrite = [...filesystem.allowWrite, { path: commun, kind: "subtree" as const }]
+    const git = { communs: [{ depot: commun, fiche: path.join(commun, "worktrees", "aucune") }] }
+    return applique({ ...bac, filesystem: { ...filesystem, allowWrite, kua: { ...filesystem.kua, git } } })
+  }
+
+  /** Ce que `git commit`, `git fetch` et `git gc` écrivent dans le dépôt d'une copie liée, et rien d'autre. */
+  const PARTIES = [
+    "objects/aa/bb",
+    "objects/pack/tmp_pack",
+    "objects/info/packs",
+    "refs/heads/x.lock",
+    "refs/stash",
+    "logs/refs/heads/x",
+    "logs/HEAD",
+    "packed-refs",
+    "packed-refs.lock",
+    "packed-refs.new",
+    "shallow.lock",
+    "gc.pid.lock",
+    "gc.log",
+    "HEAD.lock",
+    "info/refs",
+    "rr-cache/aa/preimage",
+    "worktrees/copie/index.lock",
+    "worktrees/copie/HEAD",
+    "worktrees/copie/rebase-merge/done",
+    "worktrees/autre/HEAD.lock",
+    "worktrees/autre/logs/HEAD.lock",
+  ]
+  const AUTRES = [
+    "",
+    "HEAD",
+    "index",
+    "COMMIT_EDITMSG",
+    "description",
+    "config",
+    "config.lock",
+    "hooks/pre-commit",
+    "modules/x/config",
+    "info/attributes",
+    "info/exclude",
+    "voisin/lisez.txt",
+    "voisin/.git/index",
+    "worktrees",
+    "worktrees/copie",
+    "worktrees/copie/gitdir",
+    "worktrees/copie/commondir",
+    "worktrees/copie/config.worktree",
+    "worktrees/autre",
+    "worktrees/autre/HEAD",
+    "worktrees/autre/index",
+    "worktrees/autre/gitdir",
+    "worktrees/neuve/HEAD",
+  ]
+  const ecritsDans = (bac: Profile, commun: string) =>
+    [...PARTIES, ...AUTRES].filter((nom) => ecrit(bac, path.join(commun, nom)))
+
   test("l'accord ouvre `.git`, sauf ce qui ferait exécuter du code hors du bac", async () => {
     const monde = creerMonde()
     const bac = await elargir(monde)
@@ -249,6 +310,7 @@ describe("kua bac : git", () => {
     expect(ecrit(bac, path.join(commun, "hooks", "pre-push"))).toBe(false)
     expect(ecrit(bac, path.join(commun, "worktrees", "copie", "gitdir"))).toBe(false)
     expect(ecrit(bac, path.join(monde.projet, "lisez.txt"))).toBe(false)
+    expect(ecritsDans(bac, commun)).toEqual(PARTIES)
 
     // Un faux `.git`, écrit à la main, désigne le dépôt du voisin : le voisin ne le connaît pas.
     const intrus = creerMonde()
@@ -256,6 +318,32 @@ describe("kua bac : git", () => {
     writeFileSync(path.join(intrus.projet, ".git"), `gitdir: ${path.join(commun, "worktrees", "copie")}\n`)
     const refuse = await elargir(intrus, contexte(intrus.projet))
     expect(ecrit(refuse, path.join(commun, "objects", "aa", "bb"))).toBe(false)
+  })
+
+  test("un dossier de projets présenté comme un dépôt ne livre pas les voisins, même quand il en a les parties", async () => {
+    for (const complet of [false, true]) {
+      const monde = creerMonde({ projet: "Projets/app" })
+      const projets = path.dirname(monde.projet)
+      rmSync(path.join(monde.projet, ".git"), { recursive: true, force: true })
+      poser(projets, {
+        "app/.git": "gitdir: ../worktrees/app\n",
+        "worktrees/app/HEAD": "ref: refs/heads/principale\n",
+        "worktrees/app/commondir": "../..\n",
+        "worktrees/app/gitdir": "../../app/.git\n",
+        "voisin/lisez.txt": "voisin\n",
+      })
+      execFileSync("git", ["init", "-q"], { cwd: path.join(projets, "voisin") })
+      if (complet) {
+        poser(projets, { HEAD: "ref: refs/heads/principale\n" })
+        for (const nom of ["objects", "refs"]) mkdirSync(path.join(projets, nom))
+      }
+      const bac = await elargir(monde, contexte(monde.projet))
+      const ouverts = ["voisin/lisez.txt", "voisin/.git/index", "voisin/.git/hooks/pre-commit", "note.txt", ".git/HEAD", "neuf"].filter(
+        (nom) => ecrit(bac, path.join(projets, nom)),
+      )
+      expect([complet, ouverts]).toEqual([complet, []])
+      expect(ecrit(bac, path.join(monde.projet, "lisez.txt"))).toBe(true)
+    }
   })
 
   test("une fausse copie de travail, dont la fiche est rangée dans le projet, n'ouvre rien au-dehors", async () => {
@@ -276,8 +364,15 @@ describe("kua bac : git", () => {
         [path.join(fiche, "gitdir")]: path.join(monde.projet, ".git"),
         [path.join(fiche, "HEAD")]: "ref: refs/heads/principale\n",
       })
+      // Le dépôt visé a tout d'un vrai : seule la fiche dit qu'il n'est pas celui de cette copie.
+      const faux = path.join(monde.racine, vise)
+      poser(faux, { HEAD: "ref: refs/heads/principale\n" })
+      for (const nom of ["objects", "refs"]) mkdirSync(path.join(faux, nom), { recursive: true })
       const bac = await elargir(monde, contexte(monde.projet))
-      expect([range, fiche, ecrit(bac, path.join(monde.racine, vise, "pose"))]).toEqual([range, fiche, false])
+      const pose = path.join(faux, "objects", "pose")
+      expect([range, fiche, ecrit(bac, pose)]).toEqual([range, fiche, false])
+      // Témoin : le même bac, s'il croyait la fiche.
+      expect([range, fiche, ecrit(await croire(bac, faux), pose)]).toEqual([range, fiche, true])
       expect(ecrit(bac, path.join(monde.projet, "lisez.txt"))).toBe(true)
     }
   })

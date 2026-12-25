@@ -2,7 +2,7 @@
 // jamais celui que les réglages git du projet nomment. Vrai git, vraie archive ; l'extension lance git hors du bac.
 import { afterAll, describe, expect, it } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { creerDepot, poser, recevoirArchive } from "../../../../opencode/test/kua/decor-projet"
@@ -51,6 +51,36 @@ describe("kua racine : extension", () => {
     const gerant = new WorktreeManager(recu, () => {}, undefined, undefined, 0)
     const { path: copie } = await gerant.createWorktree({ branchName: "essai" })
     expect(await racines(copie)).toEqual([copie, recu, recu, recu])
+  }, 60_000)
+
+  it("un `.git` que git lirait autrement que Kua : l'extension n'y lit rien et n'écrit rien ailleurs", async () => {
+    const { maison, projets } = creerMaison()
+    const recu = recevoirArchive(projets, maison)
+    mkdirSync(path.join(recu, "x", "y"), { recursive: true })
+    renameSync(path.join(recu, ".git"), path.join(recu, "x", "vrai"))
+    symlinkSync("x/y", path.join(recu, "a"))
+    poser(recu, { ".git": "gitdir: a/../vrai\n" })
+    expect(await git.root(recu)).toBeUndefined()
+    expect(await resolveProjectRoot(recu, runner(git))).toBeUndefined()
+    await expect(inspect(recu, git)).rejects.toThrow("broken Git metadata")
+    expect((await capture(recu, () => {})).untracked).toEqual([])
+    expect((await git.execGit(["checkout", "-f", "HEAD"], recu)).code).not.toBe(0)
+    expect(existsSync(path.join(maison, "lisez.txt"))).toBe(false)
+  }, 60_000)
+
+  it("les variables que l'extension ajoute à une commande git ne retirent pas celles qui la tiennent dans le projet", async () => {
+    const { maison, projets } = creerMaison()
+    const recu = recevoirArchive(projets, maison)
+    const journal = path.join(maison, "journal")
+    const espion = path.join(maison, "git-espion")
+    poser(maison, { "git-espion": `#!/bin/sh\necho "$* | $GIT_WORK_TREE | $GIT_TERMINAL_PROMPT" >> '${journal}'\nexec git "$@"\n` })
+    chmodSync(espion, 0o755)
+    const distant = creerDepot(path.join(projets, "distant"))
+    execFileSync("git", ["config", "-f", path.join(recu, ".git", "config"), "remote.origin.url", distant])
+    const gerant = new WorktreeManager(recu, () => {}, undefined, espion, 0)
+    await gerant.createWorktree({ prompt: "essai", baseBranch: "principale" })
+    const [fetch = ""] = readFileSync(journal, "utf8").split("\n").filter((ligne) => ligne.includes("fetch --quiet"))
+    expect(fetch.split(" | ").slice(1)).toEqual([recu, "0"])
   }, 60_000)
 
   it("dépôt, sous-module et copie de travail ordinaires : rien ne change", async () => {

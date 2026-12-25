@@ -4,7 +4,7 @@
 // puis l'ouverture d'un dossier (`InstanceStore`) et les commandes git que le moteur lance hors du bac.
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Effect, Layer } from "effect"
@@ -12,6 +12,7 @@ import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { InstanceState } from "@/effect/instance-state"
 import { Git } from "@/git"
+import { identityFor } from "@/kilo-sessions/pr-link"
 import { getGitContext } from "@/kilocode/commit-message/git-context"
 import { primaryWorktree } from "@/kilocode/primary-worktree"
 import { WorktreeDiff } from "@/kilocode/review/worktree-diff"
@@ -149,6 +150,39 @@ describe("kua racine", () => {
     execFileSync("git", ["config", "-f", "config", "core.worktree", "../.."], { cwd: nu })
     const { ici, etat } = await ouvrir(nu)
     expect([ici.directory, ici.worktree, etat]).toEqual([nu, path.parse(nu).root, []])
+  })
+
+  test("un `.git` que git lirait autrement que Kua n'est un dépôt pour aucun des deux", async () => {
+    const { maison, projets } = creerMaison()
+    const distant = "https://github.com/essai/ailleurs.git"
+    // Le chemin écrit ne mène nulle part ; suivi sur le disque, il mène à un dépôt réglé vers le dossier personnel.
+    const parLien = recevoirArchive(path.join(projets, "un"), maison)
+    execFileSync("git", ["config", "-f", ".git/config", "remote.origin.url", distant], { cwd: parLien })
+    mkdirSync(path.join(parLien, "x", "y"), { recursive: true })
+    renameSync(path.join(parLien, ".git"), path.join(parLien, "x", "vrai"))
+    symlinkSync("x/y", path.join(parLien, "a"))
+    poser(parLien, { ".git": "gitdir: a/../vrai\n" })
+    // Un dossier rangé comme un dépôt « nu », dont le `HEAD` a l'air absent.
+    const nu = path.join(projets, "nu")
+    renameSync(path.join(recevoirArchive(path.join(projets, "deux"), maison), ".git"), nu)
+    rmSync(path.join(nu, "HEAD"))
+    symlinkSync("refs/heads/absente", path.join(nu, "HEAD"))
+    for (const recu of [parLien, nu]) {
+      const { ici, etat, journal } = await ouvrir(recu)
+      const vu = { racine: ici.worktree, etat, journal, pr: await identityFor(recu) }
+      expect([recu, vu]).toEqual([recu, { racine: path.parse(recu).root, etat: [], journal: "", pr: undefined }])
+      expect((await getGitContext(recu)).files).toEqual([])
+      expect(containsPath(path.join(maison, ".zshrc"), ici)).toBe(false)
+    }
+  }, DELAI)
+
+  test("un sous-dossier d'un autre dépôt, ouvert par un lien du projet : la racine est celle de cet autre dépôt", async () => {
+    const { projets } = creerMaison()
+    const [depot, autre] = ["depot", "autre"].map((nom) => creerDepot(path.join(projets, nom)))
+    if (!depot || !autre) throw new Error("deux dépôts")
+    symlinkSync("../autre/sous", path.join(depot, "lien"))
+    const { ici, journal } = await ouvrir(path.join(depot, "lien"))
+    expect([ici.worktree, journal]).toEqual([autre, `depart de ${autre}`])
   })
 
   test("sous-dossier d'un dépôt : la racine est celle du dépôt", async () => {

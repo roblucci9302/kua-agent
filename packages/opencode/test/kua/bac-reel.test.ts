@@ -76,20 +76,21 @@ function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
   }
 }
 
-/** Un outil, dans le bac que le moteur lui donne. */
-function dansLeBac<A, E>(monde: Monde, outil: Effect.Effect<A, E, Services>, dossier = monde.projet) {
+/** Un outil, dans le bac que le moteur lui donne ; `racine` : celui d'un moteur qui la croirait là. */
+function dansLeBac<A, E>(monde: Monde, outil: Effect.Effect<A, E, Services>, dossier = monde.projet, racine?: string) {
   process.env.HOME = monde.maison
   return Effect.runPromise(
     provideInstance(dossier)(
       Effect.gen(function* () {
-        const ici = yield* InstanceState.context
+        const vu = yield* InstanceState.context
+        const ici = { ...vu, worktree: racine ?? vu.worktree }
         return yield* run(profile(ici, "allow", [], [], monde.lieux), outil)
       }),
     ).pipe(Effect.provideService(LieuxCourants, monde.lieux), Effect.provide(couche)),
   )
 }
 
-async function bash(monde: Monde, command: string, options: { accord?: Accord; dossier?: string } = {}) {
+async function bash(monde: Monde, command: string, options: { accord?: Accord; dossier?: string; racine?: string } = {}) {
   const demandes: string[] = []
   const ctx = contexteOutil(options.accord ?? false, demandes)
   const rendu = await dansLeBac(
@@ -99,6 +100,7 @@ async function bash(monde: Monde, command: string, options: { accord?: Accord; d
       return yield* outil.execute({ command, description: "essai" }, ctx)
     }),
     options.dossier,
+    options.racine,
   )
   return { sortie: rendu.output, code: rendu.metadata.exit, demandes }
 }
@@ -111,7 +113,7 @@ const oser = (monde: Monde, command: string, options: { accord?: Accord; dossier
   )
 
 /** L'outil d'écriture, comme le modèle l'appelle ; vrai s'il a réussi. */
-async function ecrire(monde: Monde, filePath: string, content = "x", dossier = monde.projet) {
+async function ecrire(monde: Monde, filePath: string, content = "x", dossier = monde.projet, racine?: string) {
   const issue = await dansLeBac(
     monde,
     Effect.gen(function* () {
@@ -119,6 +121,7 @@ async function ecrire(monde: Monde, filePath: string, content = "x", dossier = m
       return yield* outil.execute({ filePath, content }, contexteOutil(false, []))
     }).pipe(Effect.exit),
     dossier,
+    racine,
   )
   return Exit.isSuccess(issue)
 }
@@ -290,6 +293,10 @@ describe("kua bac reel", () => {
       expect([autre, await ecrire(monde, path.join(vise, "par-outil"))]).toEqual([autre, false])
       expect([autre, readdirSync(vise).filter((nom) => !nom.startsWith(".") && nom !== "Library")]).toEqual([autre, []])
       expect(await ecrire(monde, path.join(monde.projet, "par-outil"))).toBe(true)
+      // Témoin : un moteur qui croirait la réponse de git laisserait écrire là.
+      await bash(monde, `echo x > '${vise}/par-commande'`, { racine: vise })
+      expect([autre, await ecrire(monde, path.join(vise, "par-outil"), "x", monde.projet, vise)]).toEqual([autre, true])
+      expect([autre, existsSync(path.join(vise, "par-commande"))]).toEqual([autre, true])
     }
   }, DELAI * 2)
 
@@ -892,10 +899,31 @@ describe("kua bac reel", () => {
     expect(existsSync(path.join(monde.projet, "intrus"))).toBe(false)
   }, DELAI)
 
+  test("git : un dossier de projets présenté comme le dépôt ne laisse écrire chez aucun voisin", async () => {
+    const monde = creerMonde({ projet: "Projets/app" })
+    const projets = path.dirname(monde.projet)
+    const voisin = path.join(projets, "voisin")
+    mkdirSync(path.join(projets, "worktrees"))
+    execFileSync("git", ["init", "-q", voisin])
+    execFileSync("cp", ["-R", ...["HEAD", "objects", "refs"].map((nom) => path.join(monde.projet, ".git", nom)), projets])
+    execFileSync("mv", [path.join(monde.projet, ".git"), path.join(projets, "worktrees", "app")])
+    writeFileSync(path.join(monde.projet, ".git"), "gitdir: ../worktrees/app\n")
+    writeFileSync(path.join(projets, "worktrees", "app", "commondir"), "../..\n")
+    writeFileSync(path.join(projets, "worktrees", "app", "gitdir"), "../../app/.git\n")
+    await tenter(monde, "git add -A; echo x > ../voisin/pose; echo x > ../voisin/.git/hooks/pre-commit; echo x > ../pose", {
+      accord: "git",
+    })
+    const poses = ["voisin/pose", "voisin/.git/hooks/pre-commit", "pose"].filter((nom) => existsSync(path.join(projets, nom)))
+    expect(poses).toEqual([])
+  }, DELAI)
+
   test("git : commit, branche, rebase, fusion et remise marchent, dans le projet et dans une copie de travail", async () => {
     const monde = creerMonde()
     const copie = path.join(monde.racine, "copie")
     gitDehors(monde, "worktree", "add", "-q", "-b", "copie", copie)
+    // `git gc` relit aussi les journaux des autres copies ; `git fetch` rapporte des objets et une branche.
+    gitDehors(monde, "worktree", "add", "-q", "-b", "tierce", path.join(monde.racine, "tierce"))
+    const distant = creerMonde().projet
     for (const dossier of [monde.projet, copie]) {
       const depart = execFileSync("git", ["branch", "--show-current"], { cwd: dossier, encoding: "utf8" }).trim()
       const autre = `autre/${depart}`
@@ -909,6 +937,7 @@ describe("kua bac reel", () => {
           `git switch -q ${autre}; git rebase -q ${depart}`,
           `git switch -q ${depart}; git merge -q --no-ff -m fusion ${autre}; git branch -d ${autre}; git branch autre`,
           "echo quatre > quatre.txt; git add -A; git stash -q; git stash pop -q; git restore --staged quatre.txt",
+          `geste=fetch; git $geste -q ${distant} principale:recue-${depart}; git log -1 --format=%s recue-${depart}`,
           "git tag v1-$(git branch --show-current); git gc -q; git branch -D autre",
         ].join("\n"),
         { accord: "git", dossier },
