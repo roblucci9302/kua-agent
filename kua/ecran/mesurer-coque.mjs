@@ -4129,7 +4129,7 @@ async function refuserSortie(contexte, langue) {
   const { carte, resultats } = await ouvrirSortie(contexte, langue, "première demande");
   if (!carte) return resultats;
   resultats.push(...lignesSortie(carte, langue));
-  if (options.capture) await capturer(client, options.capture.replace(/\.png$/, "-sortie.png"));
+  if (options.capture) await capturer(etat.client, options.capture.replace(/\.png$/, "-sortie.png"));
   resultats.push(ligneFichier("avant le clic : fichier à côté du dossier", dehorsDe(espace), false));
   const clique = await cliquerBoutonCarte(client, 1);
   resultats.push(ligne("sortie : un clic sur Refuser", BOUTONS_ACCORD[langue][1], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][1]));
