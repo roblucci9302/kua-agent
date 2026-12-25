@@ -105,9 +105,10 @@
 // sortie : titre, avertissement, commande entière, raison dite comme celle de l'agent, aucun « toujours », ni coupée ni
 // couverte ; « Refuser » : rien à côté, carte partie. Une nouvelle demande redemande la sortie ; « Autoriser une fois » :
 // le fichier d'à côté est écrit, puis la réponse paraît. --capture f.png écrit aussi f-sortie.png, la carte de sortie.
-// agent-script (M12b-2 bis) et agent-script-tache : un projet git d'essai avec .kilo/setup-script ; quatre copies de
+// agent-script (M12b-2 bis) et agent-script-tache : un projet git d'essai avec .kilo/setup-script ; cinq copies de
 // travail demandées à la souris dans le gestionnaire d'agents (Cmd+Maj+M). La question, avant de répondre : titre, texte,
-// boutons, focus, aucun témoin. Entrée puis Échap : rien ne part, copie et conversation existent. « Lancer le script » :
+// boutons, focus, aucun témoin. Entrée puis Échap : rien ne part, copie et conversation existent (Entrée rejouée en
+// cinquième). « Lancer le script » :
 // le témoin paraît une fois, au caractère près. Script changé pendant la question : l'ancien contenu part. « -tache » : par
 // le terminal de l'éditeur. Question dessinée par l'éditeur, pas celle de macOS.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
@@ -4779,6 +4780,8 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
       ligneTemoins(espace, `${ou} : témoin sans avoir répondu`, dejaEcrits),
     ] };
   }
+  // Dès la parution, puis après le repos : un clavier parti entre les deux a été repris à la question.
+  console.log(`clavier à la parution (${ou}) : ${await lireClavier(wb, panneau)}`);
   await attendreCondition(wb, `!!document.activeElement?.classList.contains('monaco-button')`, DELAI_MENU_MS);
   // Rien ne doit partir tant qu'on n'a pas répondu.
   await attendre(REPOS_SCRIPT_MS);
@@ -4842,7 +4845,10 @@ async function mesurerAgentScript(_workbench, contexte) {
     writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_CHANGE);
     console.log("script changé sur le disque pendant la question");
   };
-  await jouer("copie 4, script changé pendant la question", "lancer", true, { suffixe: "change", pendant: changer });
+  if (!(await jouer("copie 4, script changé pendant la question", "lancer", true, { suffixe: "change", pendant: changer }))) return resultats;
+  // La première question d'un panneau neuf peut ne pas avoir le clavier : Entrée est rejouée sur une question ordinaire.
+  writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_BANC);
+  await jouer("copie 5, Entrée de nouveau", "Entrée", false, { suffixe: "entree-bis" });
   return resultats;
 }
 
