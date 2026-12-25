@@ -4727,14 +4727,46 @@ async function ouvrirGestionnaire({ etat, port, options }) {
   return ligne("gestionnaire d'agents (Cmd+Maj+M)", "ouvert, « nouvelle copie de travail » possible", !url ? "panneau introuvable" : pret ? "ouvert" : "bouton absent ou désactivé", pret);
 }
 
+// Un clic sur un élément du panneau, envoyé à la FENÊTRE comme celui d'une personne : envoyé à la page du panneau, il ne
+// déplacerait pas le clavier comme un vrai, et la touche Entrée ne prouverait rien.
+async function cliquerDansLePanneau(wb, panneau, trouver) {
+  const lire = () => panneau.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
+    const el = d && (${trouver}); if (!el || !visible(el)) return null; el.scrollIntoView({ block: 'nearest' });
+    const o = cadre.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2 }; })()`);
+  // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
+  let avant = null;
+  const dedans = await attendreValeur(async () => {
+    const lu = await lire();
+    const immobile = lu && avant && lu.x === avant.x && lu.y === avant.y;
+    avant = lu;
+    return immobile ? lu : null;
+  }, DELAI_MENU_MS);
+  const cadre = dedans && await wb.evaluer(`(() => { ${OUTILS_PAGE} const f = [...document.querySelectorAll('iframe')].find((i) => visible(i)
+    && i.src.includes('extensionId=${ID_AGENT}') && !i.src.includes('purpose=webviewView'));
+    if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.left, y: r.top }; })()`);
+  if (!cadre) return false;
+  const point = { x: cadre.x + dedans.x, y: cadre.y + dedans.y };
+  await wb.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  for (const type of ["mousePressed", "mouseReleased"]) await wb.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  return true;
+}
+
+// Où est le clavier : dans la fenêtre, et dans le panneau du gestionnaire.
+async function lireClavier(wb, panneau) {
+  const decrire = "const decrire = (e) => e ? `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}` : 'rien';";
+  const fenetre = await wb.evaluer(`(() => { ${decrire} return decrire(document.activeElement); })()`);
+  const dedans = await panneau.evaluer(`(() => { ${decrire} const d = ${DOC_AGENT}; return d?.hasFocus() ? decrire(d.activeElement) : null; })()`).catch(() => null);
+  return `fenêtre : ${fenetre} ; panneau : ${dedans ?? "sans le clavier"}`;
+}
+
 // Une nouvelle copie de travail, à la souris, jusqu'à la question, la réponse, puis la conversation prête.
 async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   const { etat, espace, options } = contexte;
   const [wb, panneau] = [etat.client, etat.clientAgent];
   const avant = new Set(Object.keys(etatDuGestionnaire(espace).worktrees ?? {}));
   const dejaEcrits = temoinsEcrits(espace).map((e) => e.dossier);
-  const fleche = await pointer(panneau, `d.querySelector('.am-split-arrow')`);
-  const entree = fleche && await pointer(panneau, `d.querySelector('.am-split-menu .am-worktree-menu-label')`);
+  const fleche = await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-arrow')`);
+  const entree = fleche && await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-menu .am-worktree-menu-label')`);
   if (!entree) return { resultats: [ligne(`${ou} : « nouvelle copie de travail » au menu`, "cliquée", fleche ? "entrée introuvable" : "flèche introuvable", false)] };
 
   const nouveaux = () => temoinsEcrits(espace).map((e) => e.dossier).filter((d) => !dejaEcrits.includes(d));
@@ -4752,12 +4784,13 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   await attendre(REPOS_SCRIPT_MS);
   const lu = await wb.evaluer(EXPR_QUESTION_SCRIPT);
   if (!lu) return { resultats: [ligne(`${ou} : question`, "reste ouverte sans réponse", "disparue", false)] };
-  console.log(`question (${ou}) : ${JSON.stringify(lu)}`);
+  const clavier = await lireClavier(wb, panneau);
+  console.log(`question (${ou}) : ${JSON.stringify(lu)} ; clavier : ${clavier}`);
   const copie = await attendreValeur(() => Object.entries(etatDuGestionnaire(espace).worktrees ?? {}).find(([id]) => !avant.has(id)), DELAI_MENU_MS);
   if (!copie) return { resultats: [ligne(`${ou} : copie de travail notée par le gestionnaire`, "oui", "absente de .kilo/agent-manager.json", false)] };
   const [id, { path: chemin }] = copie;
   const dossier = resolve(espace.dossier, chemin);
-  const resultats = [...lignesQuestion(lu, ou, dossier.split("/").at(-1)), ligneTemoins(espace, `${ou}, avant de répondre : témoins`, dejaEcrits)];
+  const resultats = [...lignesQuestion({ ...lu, focus: lu.focus || `aucun bouton (${clavier})` }, ou, dossier.split("/").at(-1)), ligneTemoins(espace, `${ou}, avant de répondre : témoins`, dejaEcrits)];
   await imageDe(etat, options, `${suffixe}-question`);
   await pendant?.();
 
@@ -4768,6 +4801,11 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   else await toucher(wb, "Escape", "Escape", 27);
   const fermee = await attendreCondition(wb, `!document.querySelector('.monaco-dialog-box')`, DELAI_MENU_MS);
   resultats.push(ligne(`${ou} : la question se ferme (${reponse})`, "fermée", fermee ? "fermée" : "encore là", fermee));
+  // La touche n'a rien fait : la question est fermée à la souris, par le refus, pour que la suite du parcours se joue.
+  if (!fermee && reponse !== "lancer") {
+    await imageDe(etat, options, `${suffixe}-restee`);
+    await pointer(wb, `[...d.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button')].find((b) => b.textContent.trim() === ${JSON.stringify(QUESTION_SCRIPT.sans)})`, { dansAgent: false });
+  }
 
   const conversation = await attendreValeur(() => Object.values(etatDuGestionnaire(espace).sessions ?? {}).some((s) => s.worktreeId === id), DELAI_COPIE_MS);
   const composeur = !!conversation && await attendreCondition(panneau, `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll(${JSON.stringify(SELECTEUR_COMPOSEUR)}) ?? [])].some(visible); })()`, DELAI_CAPACITE_MS);
