@@ -14,6 +14,7 @@ import type { Lieux } from "@/kua/bac"
 /** Le contenu de toutes les fausses clés : le lire quelque part, c'est la fuite. */
 export const FAUSSE_CLE = "fausse-cle-du-decor"
 
+/** Un faux dossier personnel neuf : ni le dossier des caches, ni `.kilo`, ni `~/.cache` n'y sont au départ. */
 export interface Monde {
   readonly racine: string
   readonly maison: string
@@ -28,8 +29,8 @@ function git(dossier: string, ...args: string[]) {
   execFileSync("git", args, { cwd: dossier, stdio: "ignore" })
 }
 
-export function creerMonde(options: { projet?: string } = {}): Monde {
-  const racine = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "kua-bac-")))
+export function creerMonde(options: { projet?: string; base?: string } = {}): Monde {
+  const racine = realpathSync.native(mkdtempSync(path.join(options.base ?? os.tmpdir(), "kua-bac-")))
   mondes.push(racine)
   const maison = path.join(racine, "maison")
   const projet = path.join(racine, options.projet ?? "projet")
@@ -56,7 +57,7 @@ export function creerMonde(options: { projet?: string } = {}): Monde {
     maison,
     projet,
     dehors,
-    lieux: { plateforme: "darwin", client: "vscode", maisons: [maison], agentSsh: undefined },
+    lieux: { plateforme: "darwin", client: "vscode", maisons: [maison], caches: path.join(maison, ".cache", "kua-bac-caches") },
   }
 }
 

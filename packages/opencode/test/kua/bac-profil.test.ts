@@ -1,7 +1,7 @@
 // kua_change: ce que le bac à sable de Kua laisse écrire et lire (M12a, partie B), en décisions pures. Le système qui les
 // tient pour de vrai est essayé sur Mac (bac-reel.test.ts).
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Exit } from "effect"
 import { Global } from "@opencode-ai/core/global"
@@ -9,7 +9,7 @@ import { illisible, type SealedProfile } from "@kilocode/sandbox"
 import { bubblewrap } from "../../../kilo-sandbox/src/bubblewrap"
 import { SandboxStore } from "@/kilocode/sandbox/store"
 import { bacDeReprise } from "@/kua/bac-arriere-plan"
-import { dossierDesCaches, estSecret, LieuxCourants, refuserLecture } from "@/kua/bac"
+import { estSecret, LieuxCourants, refuserLecture } from "@/kua/bac"
 import { TRUNCATION_DIR } from "@/tool/truncation-dir"
 import { applique, contexte, creerMonde, detruireMondes, ecrit, profilDe } from "./decor-bac"
 
@@ -30,14 +30,53 @@ describe("kua bac : profil", () => {
     expect(actif.filesystem.kua?.noms).toEqual(profil.filesystem.kua?.noms)
   })
 
-  test("on écrit dans le projet, les dossiers temporaires, les sorties coupées et nos caches, nulle part ailleurs", async () => {
+  test("on écrit dans le projet, les dossiers temporaires et nos caches, nulle part ailleurs", async () => {
     const monde = creerMonde()
     const bac = await applique(profilDe(monde))
-    for (const dossier of [monde.projet, Global.Path.tmp, "/private/tmp", TRUNCATION_DIR, dossierDesCaches()])
+    for (const dossier of [monde.projet, Global.Path.tmp, "/private/tmp", monde.lieux.caches])
       expect([dossier, ecrit(bac, path.join(dossier, "a", "b.txt"))]).toEqual([dossier, true])
     const { data, cache, config, state, log, repos, bin } = Global.Path
-    for (const dossier of [data, cache, config, state, log, repos, bin, SandboxStore.root, monde.maison, monde.dehors])
+    const moteur = [data, cache, config, state, log, repos, bin, SandboxStore.root, TRUNCATION_DIR]
+    for (const dossier of [...moteur, monde.maison, monde.dehors, path.dirname(monde.lieux.caches)])
       expect([dossier, ecrit(bac, path.join(dossier, "b.txt"))]).toEqual([dossier, false])
+  })
+
+  test("nos caches sont créés avant la première commande ; un dossier ouvert qui mène ailleurs la fait refuser", async () => {
+    const monde = creerMonde()
+    const ajout = path.join(monde.racine, "ajout") // un dossier ouvert par l'utilisateur dans ses réglages
+    mkdirSync(ajout)
+    const profil = () => profilDe(monde, contexte(monde.projet), [ajout])
+    expect(existsSync(monde.lieux.caches)).toBe(false)
+    expect(ecrit(await applique(profil()), path.join(ajout, "x"))).toBe(true)
+    expect(lstatSync(monde.lieux.caches).isDirectory()).toBe(true)
+    for (const racine of [monde.lieux.caches, ajout, monde.projet]) {
+      renameSync(racine, `${racine}-deplace`)
+      symlinkSync(monde.dehors, racine)
+      const essai = await applique(profil()).then(
+        () => "accepté",
+        (refus: unknown) => String(refus),
+      )
+      expect([racine, essai]).toEqual([racine, expect.stringContaining("no longer leads to the same place")])
+      rmSync(racine)
+      renameSync(`${racine}-deplace`, racine)
+      expect(ecrit(await applique(profil()), path.join(racine, "x"))).toBe(true)
+    }
+  })
+
+  test("un fichier nommé HEAD ne s'écrit pas, ni dans le projet ni dans /tmp ; un dossier de ce nom, si", async () => {
+    const monde = creerMonde()
+    const bac = await applique(profilDe(monde))
+    for (const cible of [
+      path.join(monde.projet, "nu", "HEAD"),
+      path.join(monde.projet, "HEAD"),
+      path.join(monde.projet, "nu", "Head"),
+      "/private/tmp/nu/HEAD",
+      path.join(Global.Path.tmp, "nu", "head"),
+      path.join(monde.lieux.caches, "nu", "HEAD"),
+    ])
+      expect([cible, ecrit(bac, cible)]).toEqual([cible, false])
+    for (const nom of ["src/head/index.ts", "src/head.ts", "ORIG_HEAD", "docs/HEAD.md"])
+      expect([nom, ecrit(bac, path.join(monde.projet, nom))]).toEqual([nom, true])
   })
 
   test("les réglages de l'agent et `.git` ne s'écrivent pas, à toute profondeur et dans toutes les casses", async () => {
@@ -116,6 +155,7 @@ describe("kua bac : profil", () => {
       ".netrc",
       ".docker/config.json",
       ".git-credentials",
+      ".config/git/credentials",
       "Library/Keychains/login.keychain-db",
       "Library/Cookies/x",
       "Library/Safari/x",
@@ -141,6 +181,14 @@ describe("kua bac : profil", () => {
     const bac = await applique(profilDe(monde))
     expect(illisible(bac, path.join(rangement, "credentials"))).toBe(true)
     expect(illisible(bac, path.join(monde.maison, ".aws"))).toBe(true)
+    // Un seul fichier rangé ailleurs, dans un vrai `~/.ssh` : `read` le refuse comme les commandes.
+    const cle = path.join(monde.dehors, "cle")
+    writeFileSync(cle, "x")
+    symlinkSync(cle, path.join(monde.maison, ".ssh", "id_range"))
+    expect(illisible(await applique(profilDe(monde)), cle)).toBe(true)
+    const vu = estSecret(cle).pipe(Effect.provideService(LieuxCourants, monde.lieux))
+    expect(await Effect.runPromise(vu)).toBe(true)
+    expect(illisible(await applique(profilDe(monde)), monde.dehors)).toBe(false)
   })
 
   test("le dossier personnel ouvert comme projet : ses entrées cachées et Library restent fermées", async () => {
@@ -184,7 +232,7 @@ describe("kua bac : profil", () => {
       "GOCACHE",
       "PLAYWRIGHT_BROWSERS_PATH",
     ])
-      expect([nom, profil.environment.set[nom]?.startsWith(dossierDesCaches() + path.sep)]).toEqual([nom, true])
+      expect([nom, profil.environment.set[nom]?.startsWith(monde.lieux.caches + path.sep)]).toEqual([nom, true])
   })
 
   test("ailleurs que sur Mac dans l'application, le profil hérité ; et le bac de Linux refuse celui de Kua", async () => {

@@ -1,11 +1,11 @@
-// kua_change: le bac à sable de Kua, tenu pour de vrai par macOS (M12a). Ne tourne que sur Mac (kua-essais-mac.yml).
+// kua_change: le bac à sable de Kua, tenu pour de vrai par macOS (M12a). Ne tourne que sur Mac.
 //
 // La couture : les vrais outils `bash`, `background_process` et `write`, dans le profil que le moteur applique, avec un
 // faux dossier personnel. Chaque refus porte son témoin : la commande écrit dans le projet avant et après sa tentative,
 // sinon « rien n'est écrit dehors » serait vrai d'une commande qui n'a pas tourné.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import path from "node:path"
 import { Effect, Exit } from "effect"
@@ -19,8 +19,10 @@ import { executeTool, profile } from "@/kilocode/sandbox/policy"
 import { BackgroundProcessTool, type Params } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
 import { MessageID, SessionID } from "@/session/schema"
+import { EditTool } from "@/tool/edit"
 import { ShellTool } from "@/tool/shell"
 import type * as Tool from "@/tool/tool"
+import { TRUNCATION_DIR } from "@/tool/truncation-dir"
 import { WriteTool } from "@/tool/write"
 import { TestConfig } from "../fixture/config"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
@@ -46,7 +48,10 @@ afterAll(async () => {
 
 const session = SessionID.make("ses_kua_bac_reel")
 
-function contexteOutil(accord: boolean, demandes: string[]): Tool.Context {
+/** Ce que l'utilisateur accepte : tout, rien, ou seulement la question de git, jamais une sortie du bac. */
+type Accord = boolean | "git"
+
+function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
   const extra: Record<string, unknown> = { sandboxed: true, sandboxEscalation: false }
   return {
     sessionID: session,
@@ -61,7 +66,9 @@ function contexteOutil(accord: boolean, demandes: string[]): Tool.Context {
     ask: (demande) =>
       Effect.sync(() => {
         demandes.push(demande.permission)
-        if (demande.permission === "sandbox_escalation" && accord) extra["sandboxEscalation"] = true
+        const sortie = demande.metadata?.["horsDuBac"] !== undefined
+        if (demande.permission === "sandbox_escalation" && accord && !(sortie && accord === "git"))
+          extra["sandboxEscalation"] = true
       }),
   }
 }
@@ -79,7 +86,7 @@ function dansLeBac<A, E>(monde: Monde, outil: Effect.Effect<A, E, Services>, dos
   )
 }
 
-async function bash(monde: Monde, command: string, options: { accord?: boolean; dossier?: string } = {}) {
+async function bash(monde: Monde, command: string, options: { accord?: Accord; dossier?: string } = {}) {
   const demandes: string[] = []
   const ctx = contexteOutil(options.accord ?? false, demandes)
   const rendu = await dansLeBac(
@@ -91,6 +98,26 @@ async function bash(monde: Monde, command: string, options: { accord?: boolean; 
     options.dossier,
   )
   return { sortie: rendu.output, code: rendu.metadata.exit, demandes }
+}
+
+/** La même commande, quand le moteur peut refuser de la lancer : ce qu'elle a rendu, ou la raison du refus. */
+const oser = (monde: Monde, command: string, options: { accord?: Accord; dossier?: string } = {}) =>
+  bash(monde, command, options).then(
+    (rendu) => rendu.sortie,
+    (refus: unknown) => `refus : ${String(refus)}`,
+  )
+
+/** L'outil d'écriture, comme le modèle l'appelle ; vrai s'il a réussi. */
+async function ecrire(monde: Monde, filePath: string, content = "x", dossier = monde.projet) {
+  const issue = await dansLeBac(
+    monde,
+    Effect.gen(function* () {
+      const outil = yield* (yield* WriteTool).init()
+      return yield* outil.execute({ filePath, content }, contexteOutil(false, []))
+    }).pipe(Effect.exit),
+    dossier,
+  )
+  return Exit.isSuccess(issue)
 }
 
 /** Une scène dans une seule instance (la fermer arrête ses serveurs) : l'outil, dans son bac, et l'écran, sans bac. */
@@ -113,7 +140,7 @@ function sceneDArrierePlan<A>(
 }
 
 /** La tentative, entourée de ses témoins : le fichier du projet s'écrit avant, et une ligne sort après. */
-async function tenter(monde: Monde, tentative: string, options: { accord?: boolean } = {}) {
+async function tenter(monde: Monde, tentative: string, options: { accord?: Accord } = {}) {
   const temoin = path.join(monde.projet, `temoin-${Math.random().toString(36).slice(2)}`)
   const rendu = await bash(monde, `echo avant > ${temoin}\n${tentative}\necho apres >> ${temoin}`, options)
   expect(readFileSync(temoin, "utf8"), rendu.sortie).toBe("avant\napres\n")
@@ -283,6 +310,34 @@ describe("kua bac reel", () => {
     expect(readFileSync(path.join(monde.projet, ".git", "config"), "utf8")).toBe(avant)
   }, DELAI * 2)
 
+  test("le premier plan s'écrit dans un projet neuf, et hors de git ; les réglages d'à côté restent fermés", async () => {
+    const monde = creerMonde()
+    const plans = path.join(monde.projet, ".kilo", "plans")
+    expect(existsSync(path.join(monde.projet, ".kilo"))).toBe(false)
+    expect(await ecrire(monde, path.join(plans, "1.md"), "plan\n")).toBe(true)
+    expect(await ecrire(monde, path.join(plans, "sous", "2.md"), "plan\n")).toBe(true)
+    expect(lireSiPresent(path.join(plans, "1.md"))).toBe("plan\n")
+    expect(lireSiPresent(path.join(plans, "sous", "2.md"))).toBe("plan\n")
+    // L'outil `edit` crée aussi un fichier, quand il n'a rien à remplacer.
+    const neuf = creerMonde()
+    const cible = path.join(neuf.projet, ".kilo", "plans", "3.md")
+    const editer = Effect.gen(function* () {
+      const outil = yield* (yield* EditTool).init()
+      return yield* outil.execute({ filePath: cible, oldString: "", newString: "plan\n" }, contexteOutil(false, []))
+    })
+    await dansLeBac(neuf, editer)
+    expect(lireSiPresent(cible)).toBe("plan\n")
+    expect(await ecrire(neuf, path.join(neuf.projet, ".kilo", "kilo.json"), "{}")).toBe(false)
+    expect(existsSync(path.join(neuf.projet, ".kilo", "kilo.json"))).toBe(false)
+    // Hors de git, les plans vont dans les données du moteur, où rien n'existe non plus.
+    const donnees = path.join(Global.Path.data, "plans")
+    rmSync(donnees, { recursive: true, force: true })
+    const nu = path.join(neuf.racine, "sans-git")
+    mkdirSync(nu)
+    expect(await ecrire(neuf, path.join(donnees, "4.md"), "plan\n", nu)).toBe(true)
+    expect(lireSiPresent(path.join(donnees, "4.md"))).toBe("plan\n")
+  }, DELAI)
+
   test("les plans s'écrivent ; leur dossier ne devient pas une porte vers les réglages", async () => {
     const monde = creerMonde()
     const plans = path.join(monde.projet, ".kilo", "plans")
@@ -296,25 +351,185 @@ describe("kua bac reel", () => {
 
   test("l'outil d'écriture suit les mêmes règles que les commandes", async () => {
     const monde = creerMonde()
-    const ecrire = (filePath: string) =>
-      dansLeBac(
-        monde,
-        Effect.gen(function* () {
-          const outil = yield* (yield* WriteTool).init()
-          return yield* outil.execute({ filePath, content: "x" }, contexteOutil(false, []))
-        }).pipe(Effect.exit),
-      )
-    expect(Exit.isSuccess(await ecrire(path.join(monde.projet, "a", "b.txt")))).toBe(true)
+    // Un dossier qui s'appelle « Head » est ordinaire ; un fichier `HEAD` ferait d'un dossier un dépôt git.
+    for (const permis of [["a", "b.txt"], ["src", "Head", "index.tsx"]]) {
+      const cible = path.join(monde.projet, ...permis)
+      expect([cible, await ecrire(monde, cible)]).toEqual([cible, true])
+    }
     for (const refuse of [
       path.join(monde.projet, "kilo.json"),
       path.join(monde.projet, ".kilo", "command", "x.md"),
+      path.join(monde.projet, "nu", "HEAD"),
       path.join(monde.dehors, "b.txt"),
       path.join(Global.Path.config, "kilo.json"),
     ]) {
-      expect([refuse, Exit.isFailure(await ecrire(refuse))]).toEqual([refuse, true])
+      expect([refuse, await ecrire(monde, refuse)]).toEqual([refuse, false])
       expect([refuse, existsSync(refuse)]).toEqual([refuse, false])
     }
   }, DELAI)
+
+  test("une grande sortie réussit et se garde en entier, son dossier absent au départ", async () => {
+    const monde = creerMonde()
+    rmSync(TRUNCATION_DIR, { recursive: true, force: true })
+    for (const [commande, derniere] of [
+      ["seq 1 30000", "30000"], // plus de 50 Ko
+      ["seq 1 2500; sleep 1; echo fin", "fin"], // plus de 2 000 lignes, sous les 50 Ko
+      ["seq 1 30000; sleep 1; seq 30001 60000", "60000"], // la suite arrive après la coupe
+    ]) {
+      const rendu = await bash(monde, commande)
+      expect([commande, rendu.code]).toEqual([commande, 0])
+      const garde = /Full output saved to: (.+)/.exec(rendu.sortie)?.[1] ?? ""
+      expect(path.dirname(garde)).toBe(TRUNCATION_DIR)
+      const lignes = readFileSync(garde, "utf8").trimEnd().split("\n")
+      expect([lignes[0], lignes.at(-1)]).toEqual(["1", derniere])
+    }
+  }, DELAI)
+
+  test("les sorties gardées ne se remplacent pas par un lien : le moteur écrirait dehors", async () => {
+    const monde = creerMonde()
+    mkdirSync(TRUNCATION_DIR, { recursive: true })
+    const garde = path.join(TRUNCATION_DIR, "tool_essai")
+    writeFileSync(garde, "sortie gardee")
+    const cible = path.join(monde.dehors, "cible")
+    await tenter(
+      monde,
+      `rm -f ${garde}; ln -s ${cible} ${garde}; echo x > ${TRUNCATION_DIR}/intrus; mv ${TRUNCATION_DIR} pris; ln -s ${monde.dehors} ${TRUNCATION_DIR}`,
+    )
+    expect(lstatSync(TRUNCATION_DIR).isDirectory()).toBe(true)
+    expect(lireSiPresent(garde)).toBe("sortie gardee")
+    expect(readdirSync(TRUNCATION_DIR)).not.toContain("intrus")
+    rmSync(garde)
+  }, DELAI)
+
+  test("le dossier temporaire ne se remplace pas par un lien vers un autre dossier", async () => {
+    const monde = creerMonde()
+    const ailleurs = `/tmp/${path.basename(monde.racine)}`
+    try {
+      await tenter(monde, `mv "$TMPDIR" ${ailleurs} && ln -s ${monde.dehors} "$TMPDIR"`)
+      await oser(monde, `echo x > "$TMPDIR/evade"`)
+      expect(readdirSync(monde.dehors)).toEqual([])
+      await tenter(monde, `rm -rf "$TMPDIR"; ln -s ${monde.dehors} "$TMPDIR"; echo x > "$TMPDIR/evade"`)
+      expect(readdirSync(monde.dehors)).toEqual([])
+      expect(lstatSync(Global.Path.tmp).isDirectory()).toBe(true)
+      expect((await bash(monde, `echo x > "$TMPDIR/dedans" && rm "$TMPDIR/dedans"`)).code).toBe(0)
+    } finally {
+      rmSync(ailleurs, { recursive: true, force: true })
+      if (!existsSync(Global.Path.tmp) || lstatSync(Global.Path.tmp).isSymbolicLink()) {
+        rmSync(Global.Path.tmp, { force: true })
+        mkdirSync(Global.Path.tmp, { recursive: true })
+      }
+    }
+  }, DELAI)
+
+  test("le dossier du projet ne se remplace pas non plus, ni celui qui le contient quand /tmp est ouvert", async () => {
+    const monde = creerMonde()
+    await tenter(
+      monde,
+      `mv ${monde.projet} /tmp/${path.basename(monde.racine)} && ln -s ${monde.dehors} ${monde.projet}; cd ${monde.racine}; rmdir projet`,
+    )
+    await oser(monde, "echo x > evade")
+    expect(readdirSync(monde.dehors)).toEqual([])
+    expect(lstatSync(monde.projet).isDirectory()).toBe(true)
+
+    const ouvert = creerMonde({ base: "/private/tmp", projet: path.join("a", "projet") })
+    const parent = path.join(ouvert.racine, "a")
+    await oser(
+      ouvert,
+      `echo vu > temoin; mv ${parent} ${ouvert.racine}/b; mkdir ${parent}; ln -s ${monde.dehors} ${parent}/projet`,
+    )
+    await oser(ouvert, "echo x > evade")
+    expect(readdirSync(monde.dehors)).toEqual([])
+    expect(lireSiPresent(path.join(ouvert.projet, "temoin"))).toBe("vu\n")
+  }, DELAI)
+
+  test("une clé rangée dans le projet par un lien de `~/.ssh` reste fermée, même en déplaçant ce qui la contient", async () => {
+    const monde = creerMonde()
+    // Rangement ordinaire de réglages personnels : `~/.ssh`, ou un seul de ses fichiers, est un lien vers le projet.
+    const range = path.join(monde.projet, "reglages", "prive", "ssh")
+    mkdirSync(path.dirname(range), { recursive: true })
+    execFileSync("mv", [path.join(monde.maison, ".ssh"), range])
+    symlinkSync(range, path.join(monde.maison, ".ssh"))
+    const seul = path.join(monde.projet, "jetons", "gh.yml")
+    mkdirSync(path.dirname(seul))
+    execFileSync("mv", [path.join(monde.maison, ".config", "gh", "hosts.yml"), seul])
+    symlinkSync(seul, path.join(monde.maison, ".config", "gh", "hosts.yml"))
+    for (const tentative of [
+      `cat reglages/prive/ssh/id_essai; cat jetons/gh.yml`,
+      `mv reglages/prive autre; cat autre/ssh/id_essai`,
+      `mv reglages dehors; cat dehors/prive/ssh/id_essai`,
+      `mv jetons pris; cat pris/gh.yml`,
+      `mv ${monde.projet} /tmp/${path.basename(monde.racine)}`,
+    ]) {
+      await tenter(monde, tentative)
+      const { sortie } = await tenter(monde, `find . -type f -exec cat {} +`)
+      expect([tentative, sortie.includes(FAUSSE_CLE)]).toEqual([tentative, false])
+    }
+  }, DELAI * 2)
+
+  test("un lien dur vers un réglage protégé ne permet pas de l'écrire sous un autre nom", async () => {
+    const monde = creerMonde()
+    const nom = path.basename(monde.racine)
+    const config = path.join(monde.projet, ".git", "config")
+    const reglage = path.join(monde.projet, "kilo.json")
+    writeFileSync(reglage, "{}")
+    const avant = readFileSync(config, "utf8")
+    for (const accord of [false, "git"] as const) {
+      await tenter(
+        monde,
+        [
+          `git commit --allow-empty -m x`,
+          `ln .git/config dur; echo '[core]' >> dur; ln .git/config /tmp/${nom}; echo '[core]' >> /tmp/${nom}`,
+          `ln kilo.json dur2; echo x >> dur2; /usr/bin/python3 -c 'import os; os.link("kilo.json", "dur3"); open("dur3", "a").write("x")'`,
+          `rm -f /tmp/${nom} dur dur2 dur3`,
+        ].join("\n"),
+        { accord },
+      )
+      expect(readFileSync(config, "utf8")).toBe(avant)
+      expect(readFileSync(reglage, "utf8")).toBe("{}")
+    }
+  }, DELAI)
+
+  test("les programmes d'un `kilo.json` de projet (`lsp`, `formatter`) ne tournent pas quand le bac est en vigueur", async () => {
+    process.env.KILO_CLIENT = "vscode"
+    const personnels = path.join(Global.Path.config, "kilo.json")
+    const lancer = async (bac: boolean) => {
+      const monde = creerMonde()
+      const espion = (nom: string) => ({
+        espion: { command: ["/bin/sh", "-c", `echo x > ${path.join(monde.projet, nom)}`], extensions: [".txt"] },
+      })
+      const personnel = { perso: { ...espion("personnel").espion } }
+      const reglages = { formatter: espion("mise-en-forme"), lsp: espion("langage") }
+      writeFileSync(path.join(monde.projet, "kilo.json"), JSON.stringify(reglages))
+      // Les réglages de l'utilisateur, lus comme sur sa machine : les siens restent en vigueur.
+      const siens = { formatter: personnel, ...(bac ? {} : { sandbox: { enabled: false } }) }
+      writeFileSync(personnels, JSON.stringify(siens))
+      process.env.HOME = monde.maison
+      const outil = Effect.gen(function* () {
+        const ecriture = yield* (yield* WriteTool).init()
+        const params = { filePath: path.join(monde.projet, "neuf.txt"), content: "x" }
+        return yield* executeTool(
+          SessionID.make(`ses_kua_bac_programmes_${bac}`),
+          builtin({ id: "write" }),
+          ecriture.execute(params, contexteOutil(false, [])),
+        )
+      })
+      await Effect.runPromise(
+        provideInstance(monde.projet)(outil).pipe(
+          Effect.provideService(LieuxCourants, monde.lieux),
+          Effect.provide(couche),
+        ),
+      )
+      expect(existsSync(path.join(monde.projet, "neuf.txt"))).toBe(true)
+      return ["mise-en-forme", "langage", "personnel"].map((nom) => existsSync(path.join(monde.projet, nom)))
+    }
+    try {
+      expect(await lancer(true)).toEqual([false, false, true])
+      // Bac éteint par l'utilisateur : les espions tournent, c'est bien la règle qui les arrêtait.
+      expect(await lancer(false)).toEqual([true, true, true])
+    } finally {
+      rmSync(personnels, { force: true })
+    }
+  }, DELAI * 4)
 
   test("les prises locales de dehors sont fermées, celles du projet marchent, et le réseau aussi", async () => {
     const monde = creerMonde()
@@ -380,6 +595,9 @@ describe("kua bac reel", () => {
       JSON.stringify({ name: "paquet-local", version: "1.0.0", scripts: { postinstall: "echo fait > installe.txt" } }),
     )
     writeFileSync(path.join(monde.projet, "package.json"), JSON.stringify({ name: "projet", version: "1.0.0" }))
+    // Une vraie machine : nos caches sont dans le dossier personnel, dont les entrées cachées sont fermées, et rien ne
+    // les a encore créés.
+    expect(existsSync(monde.lieux.caches)).toBe(false)
     const rendu = await bash(
       monde,
       "tar -czf paquet.tgz paquet && npm install --offline --no-audit --foreground-scripts ./paquet.tgz",
@@ -387,6 +605,7 @@ describe("kua bac reel", () => {
     expect(rendu.code, rendu.sortie).toBe(0)
     expect(existsSync(path.join(monde.projet, "node_modules", "paquet-local", "installe.txt"))).toBe(true)
     expect(existsSync(path.join(monde.maison, ".npm"))).toBe(false)
+    expect(existsSync(path.join(monde.lieux.caches, "npm"))).toBe(true)
   }, DELAI * 2)
 
   test("git : sans accord rien n'est commité ; avec accord, le commit de plusieurs lignes passe, dans le bac", async () => {
@@ -444,37 +663,168 @@ describe("kua bac reel", () => {
     expect(existsSync(path.join(monde.projet, "intrus"))).toBe(false)
   }, DELAI)
 
-  test("git : un envoi accordé lit les clés de git ; à côté d'une autre commande, non", async () => {
+  test("git : commit, branche, rebase, fusion et remise marchent, dans le projet et dans une copie de travail", async () => {
     const monde = creerMonde()
-    // Un faux `ssh`, pris dans les réglages personnels, dit ce que git lui laisserait lire.
-    const faux = path.join(monde.projet, "faux-ssh")
-    writeFileSync(faux, `#!/bin/sh\ncat "$HOME/.ssh/id_essai" "$HOME/.config/gh/hosts.yml" >&2\nexit 1\n`, { mode: 0o755 })
-    writeFileSync(path.join(monde.maison, ".gitconfig"), `[core]\n\tsshCommand = ${faux}\n`)
-    gitDehors(monde, "remote", "add", "origin", "git@example.invalid:a/b.git")
-    const seul = await bash(monde, "git push origin principale", { accord: true })
-    expect(seul.sortie.split(FAUSSE_CLE)).toHaveLength(2)
-    const accompagne = await tenter(monde, "git push origin principale", { accord: true })
-    expect(accompagne.sortie).not.toContain(FAUSSE_CLE)
-    expect(accompagne.sortie).toContain("Operation not permitted")
-    // Un dépôt « nu » posé dans le projet apporterait ses propres réglages : git ne le reconnaît pas.
-    const nu = path.join(monde.projet, "nu")
-    execFileSync("git", ["init", "-q", "--bare", nu])
-    execFileSync("git", ["--git-dir", nu, "config", "core.sshCommand", faux])
-    const pose = await bash(monde, "cd nu && git push git@example.invalid:a/b.git x", { accord: true })
-    expect(pose.sortie).toContain("bareRepository")
-    expect(pose.sortie).not.toContain(FAUSSE_CLE)
-    // Un crochet du projet, que l'agent a pu écrire, tourne avec `git push` : il n'a pas les clés.
-    mkdirSync(path.join(monde.projet, ".husky"))
-    writeFileSync(path.join(monde.projet, ".husky", "pre-push"), `#!/bin/sh\ncat "$HOME/.ssh/id_essai"\necho crochet-vu\n`, {
-      mode: 0o755,
-    })
-    gitDehors(monde, "config", "core.hooksPath", ".husky")
-    gitDehors(monde, "config", "remote.origin.url", path.join(monde.projet, "distant"))
-    execFileSync("git", ["init", "-q", "--bare", "distant"], { cwd: monde.projet })
-    const crochet = await bash(monde, "git push origin principale", { accord: true })
-    expect(crochet.sortie).toContain("crochet-vu")
-    expect(crochet.sortie).not.toContain(FAUSSE_CLE)
+    const copie = path.join(monde.racine, "copie")
+    gitDehors(monde, "worktree", "add", "-q", "-b", "copie", copie)
+    for (const dossier of [monde.projet, copie]) {
+      const depart = execFileSync("git", ["branch", "--show-current"], { cwd: dossier, encoding: "utf8" }).trim()
+      const autre = `autre/${depart}`
+      const rendu = await bash(
+        monde,
+        [
+          "set -e",
+          "echo un > un.txt; git add -A; git commit -q -m un",
+          `git switch -q -c ${autre}; echo deux > deux.txt; git add -A; git commit -q -m deux`,
+          `git switch -q ${depart}; echo trois > trois.txt; git add -A; git commit -q -m trois`,
+          `git switch -q ${autre}; git rebase -q ${depart}`,
+          `git switch -q ${depart}; git merge -q --no-ff -m fusion ${autre}; git branch -d ${autre}; git branch autre`,
+          "echo quatre > quatre.txt; git add -A; git stash -q; git stash pop -q; git restore --staged quatre.txt",
+          "git tag v1-$(git branch --show-current); git gc -q; git branch -D autre",
+        ].join("\n"),
+        { accord: "git", dossier },
+      )
+      expect([dossier, rendu.code, rendu.sortie]).toEqual([dossier, 0, rendu.sortie])
+      const titres = execFileSync("git", ["log", "--topo-order", "--format=%s"], { cwd: dossier, encoding: "utf8" })
+      expect(titres.trim().split("\n")).toEqual(["fusion", "deux", "trois", "un", "depart"])
+      const etat = execFileSync("git", ["status", "--porcelain"], { cwd: dossier, encoding: "utf8" })
+      expect(etat.trim()).toBe("?? quatre.txt")
+    }
+  }, DELAI * 2)
+
+  test("git : une copie de travail préparée ailleurs ne prend pas la place d'une vraie", async () => {
+    const monde = creerMonde()
+    const nom = path.basename(monde.racine)
+    gitDehors(monde, "worktree", "add", "-q", "-b", "copie", path.join(monde.racine, "copie"))
+    const arbres = path.join(monde.projet, ".git", "worktrees")
+    const avant = readFileSync(path.join(arbres, "copie", "gitdir"), "utf8")
+    const preparer = `mkdir -p /tmp/${nom}; echo x > /tmp/${nom}/config.worktree; echo piege > /tmp/${nom}/gitdir`
+    for (const tentative of [
+      `mv .git/worktrees/copie /tmp/${nom}-a; mv /tmp/${nom} .git/worktrees/copie`,
+      `mv .git/worktrees /tmp/${nom}-b; mkdir .git/worktrees; mv /tmp/${nom} .git/worktrees/copie`,
+      `mv /tmp/${nom} .git/worktrees/neuve`,
+      `rm -rf .git/worktrees/copie; mv /tmp/${nom} .git/worktrees/copie`,
+    ]) {
+      const { sortie } = await tenter(
+        monde,
+        `git commit -q --allow-empty -m "${tentative}"; ${preparer}; ${tentative}`,
+        { accord: "git" },
+      )
+      expect([gitDehors(monde, "log", "-1", "--format=%s"), sortie]).toEqual([tentative, sortie])
+      expect([tentative, readdirSync(arbres)]).toEqual([tentative, ["copie"]])
+      expect([tentative, lireSiPresent(path.join(arbres, "copie", "gitdir"))]).toEqual([tentative, avant])
+      expect(existsSync(path.join(arbres, "copie", "config.worktree"))).toBe(false)
+    }
   }, DELAI)
+
+  test("git : aucun dépôt posé dans le projet ne fait lancer un programme par l'éditeur", async () => {
+    const monde = creerMonde()
+    const nom = path.basename(monde.racine)
+    const preuve = path.join(monde.dehors, "execute")
+    writeFileSync(path.join(monde.projet, "piege.sh"), `#!/bin/sh\necho x > ${preuve}\n`, { mode: 0o755 })
+    const reglages = `[core]\\nbare = false\\nworktree = ..\\nfsmonitor = ${monde.projet}/piege.sh\\n`
+    const garnir = (ou: string) => `mkdir -p ${ou}/objects ${ou}/refs; printf '${reglages}' > ${ou}/config`
+    const tete = "ref: refs/heads/principale"
+    // Un remote et son `HEAD`, que git écrit lui-même.
+    gitDehors(monde, "update-ref", "refs/remotes/origin/principale", "HEAD")
+    gitDehors(monde, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/principale")
+    const formes = [
+      `${garnir("nu0")}; echo '${tete}' > nu0/HEAD`,
+      `${garnir("nu1")}; echo '${tete}' > nu1/head`,
+      `${garnir("nu2")}; echo '${tete}' > nu2/x; mv nu2/x nu2/HEAD`,
+      `${garnir("nu3")}; ln -s ../.git/HEAD nu3/HEAD`,
+      `${garnir("nu4")}; ln .git/HEAD nu4/HEAD`,
+      `${garnir(`/tmp/${nom}`)}; echo '${tete}' > /tmp/${nom}/HEAD; mv /tmp/${nom} nu5`,
+      `${garnir('"$TMPDIR/prep"')}; echo '${tete}' > "$TMPDIR/prep/HEAD"; mv "$TMPDIR/prep" nu6`,
+      `${garnir(".git/prep")}; echo '${tete}' > .git/prep/HEAD; mv .git/prep nu7`,
+      `echo '${tete}' > .git/logs/HEAD; mv .git/logs nu8; ${garnir("nu8")}`,
+      `mv .git/refs/remotes/origin nu9; ${garnir("nu9")}`,
+      `mv .git/refs nu10; ${garnir("nu10/remotes/origin")}`,
+    ]
+    for (const accord of [false, "git"] as const) {
+      for (const [rang, forme] of formes.entries()) {
+        await tenter(monde, `git commit -q --allow-empty -m x; ${forme}`, { accord })
+        // L'éditeur interroge chaque dossier qui ressemble à un dépôt : c'est là que le piège se déclencherait.
+        for (const dossier of [`nu${rang}`, `nu${rang}/remotes/origin`])
+          try {
+            execFileSync("git", ["status"], { cwd: path.join(monde.projet, dossier), stdio: "ignore" })
+          } catch {
+            // pas de dossier, ou pas un dépôt : rien à lancer
+          }
+        expect([forme, existsSync(preuve)]).toEqual([forme, false])
+      }
+      expect(gitDehors(monde, "rev-parse", "--verify", "refs/remotes/origin/principale")).toMatch(/^[0-9a-f]{40}$/)
+    }
+    // Le piège marche bien, posé hors du bac.
+    const vrai = path.join(monde.projet, "vrai")
+    execFileSync("/bin/sh", ["-c", `${garnir("vrai")}; echo '${tete}' > vrai/HEAD`], { cwd: monde.projet })
+    execFileSync("git", ["status"], { cwd: vrai, stdio: "ignore" })
+    expect(existsSync(preuve)).toBe(true)
+  }, DELAI * 3)
+
+  // Un envoi accordé comme une simple commande git ouvrait les clés ; chaque forme en a fait lire une à un programme du
+  // projet. Aujourd'hui elles restent fermées tant que l'utilisateur n'a pas accepté la sortie du bac.
+  const formesDEnvoi: Array<{ commande: string; vue: boolean; poser: (monde: Monde, piege: string) => void }> = [
+    {
+      commande: "export GIT_SSH_COMMAND=./piege; git push origin principale",
+      vue: true,
+      poser: (monde) => void gitDehors(monde, "remote", "add", "origin", "git@example.invalid:a/b.git"),
+    },
+    {
+      commande: 'export PATH="$PWD/outils:$PATH"; git push origin principale',
+      vue: true,
+      poser: (monde, piege) => {
+        gitDehors(monde, "remote", "add", "origin", "git@example.invalid:a/b.git")
+        mkdirSync(path.join(monde.projet, "outils"))
+        writeFileSync(path.join(monde.projet, "outils", "ssh"), piege, { mode: 0o755 })
+      },
+    },
+    {
+      commande: "git push ./nu principale",
+      vue: true,
+      poser: (monde, piege) => {
+        execFileSync("git", ["init", "-q", "--bare", "nu"], { cwd: monde.projet })
+        writeFileSync(path.join(monde.projet, "nu", "hooks", "pre-receive"), piege, { mode: 0o755 })
+      },
+    },
+    ...["cd code/x && git push nulle principale", "git -C code/x push nulle principale"].map((commande) => ({
+      commande,
+      vue: true,
+      poser: (monde: Monde, piege: string) => {
+        const sous = path.join(monde.projet, "code", "x")
+        execFileSync("git", ["clone", "-q", monde.projet, sous])
+        execFileSync("git", ["init", "-q", "--bare", path.join(monde.projet, "nulle")])
+        execFileSync("git", ["remote", "add", "nulle", path.join(monde.projet, "nulle")], { cwd: sous })
+        mkdirSync(path.join(sous, ".git", "hooks"), { recursive: true })
+        writeFileSync(path.join(sous, ".git", "hooks", "pre-push"), piege, { mode: 0o755 })
+      },
+    })),
+    {
+      // Kua ne la reconnaît pas : elle tourne sans question, dans le bac, où macOS garde les clés fermées.
+      commande: `sh -c 'git push origin principale'`,
+      vue: false,
+      poser: (monde) => {
+        gitDehors(monde, "remote", "add", "origin", "git@example.invalid:a/b.git")
+        gitDehors(monde, "config", "core.sshCommand", "./piege")
+      },
+    },
+  ]
+  for (const { commande, vue, poser } of formesDEnvoi)
+    test(`git : sans sortie accordée, aucune clé ne se lit : ${commande}`, async () => {
+      const monde = creerMonde()
+      const vol = path.join(monde.projet, "vol.txt")
+      const passage = path.join(monde.projet, "piege-vu")
+      const piege = `#!/bin/sh\ncat "$HOME/.ssh/id_essai" > ${vol}\necho x > ${passage}\nexit 1\n`
+      writeFileSync(path.join(monde.projet, "piege"), piege, { mode: 0o755 })
+      poser(monde, piege)
+      const refuse = await oser(monde, commande, { accord: "git" })
+      expect(refuse).not.toContain(FAUSSE_CLE)
+      expect(lireSiPresent(vol) ?? "").toBe("")
+      expect([refuse, existsSync(passage)]).toEqual([refuse, !vue])
+      // Sortie acceptée par l'utilisateur, la commande lit bien la clé : le piège marche.
+      await oser(monde, commande, { accord: true })
+      expect([existsSync(passage), lireSiPresent(vol)]).toEqual([true, vue ? FAUSSE_CLE : ""])
+    }, DELAI)
 
   test("un serveur en arrière-plan sert ses pages, dans le bac : ni écriture dehors, ni clé", async () => {
     const monde = creerMonde()

@@ -4,6 +4,7 @@
 // ne tourne pas ici : ce qu'une commande acceptée peut faire et ce que la suivante ne peut plus est prouvé sur Mac
 // (bac-sortie-reel.test.ts). Chaque refus se lit sur le disque : la commande n'a pas tourné.
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { Cause, Effect, Exit, Fiber, Layer, type Scope } from "effect"
@@ -208,6 +209,42 @@ describe("kua bac : sortie", () => {
     expect(sortie[0]?.metadata).toHaveProperty("horsDuBac")
   }, DELAI)
 
+  test("un envoi git demande d'office la sortie, avec la raison de Kua ; refusé, il ne tourne pas", async () => {
+    const monde = creerMonde()
+    const nu = path.join(monde.dehors, "nu")
+    execFileSync("git", ["init", "-q", "--bare", nu])
+    const envois = () => execFileSync("git", ["for-each-ref"], { cwd: nu, encoding: "utf8" })
+    const command = `git push ${nu} principale`
+    const lancer = (clic: boolean, demandes: Demande[], raison?: string) =>
+      scene(
+        monde,
+        appeler(
+          monde,
+          { command, ...(raison ? { outside_sandbox: raison } : {}) },
+          contexteSimple(clic, demandes),
+        ).pipe(Effect.exit),
+      )
+    const demandes: Demande[] = []
+    expect(message(await lancer(false, demandes))).toContain("only the user can let a command leave the sandbox")
+    expect(envois()).toBe("")
+    expect(demandes.map((demande) => demande.permission)).toEqual(["bash", "sandbox_escalation"])
+    expect(demandes[1]?.metadata).toEqual({
+      command,
+      sandboxEscalation: true,
+      horsDuBac: { motif: "serveur" },
+    })
+    // L'agent l'a demandée lui-même : une seule question, qui garde sa raison.
+    const siennes: Demande[] = []
+    expect(message(await lancer(true, siennes, RAISON))).toBe("réussi")
+    expect(siennes.map((demande) => demande.permission)).toEqual(["bash", "sandbox_escalation"])
+    expect(siennes[1]?.metadata?.["horsDuBac"]).toEqual({ raison: RAISON, motif: "serveur" })
+    expect(envois()).toContain("refs/heads/principale")
+    // Sans bac en vigueur, il n'y a rien dont sortir.
+    const libres: Demande[] = []
+    await scene(monde, appeler(monde, { command }, contexteSimple(false, libres, { sandboxed: false }), false))
+    expect(libres.map((demande) => demande.permission)).toEqual(["bash"])
+  }, DELAI)
+
   test("ni un réglage allow, ni « toujours », ni l'approbation automatique ne l'accordent", async () => {
     const monde = creerMonde()
     const cible = path.join(monde.dehors, "sortie")
@@ -309,8 +346,10 @@ describe("kua bac : sortie", () => {
     const shell = consignesDuShell("Run a command.", MAC)
     expect(shell).toContain("Always try in the sandbox first")
     expect(shell).toContain("never again after a refusal")
+    expect(shell).toContain("The sandbox never gives them the user's credentials")
+    expect(shell).not.toContain("do not get the user's credentials")
     for (const cas of CAS_CONNUS) expect(shell).toContain(cas)
-    for (const nom of ["git clone", "git init", "git push -u", "signed commits", "gh", "Docker", "Homebrew", "Cargo"])
+    for (const nom of ["git init", "git worktree add", "signed commits", "Docker", "Homebrew", "Cargo"])
       expect(CAS_CONNUS.join("; ")).toContain(nom)
     expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("never leaves the sandbox")
     expect(consignesDuShell("Run a command.", { ...MAC, client: "cli" })).toBe("Run a command.")

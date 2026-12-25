@@ -132,14 +132,57 @@ for (const [langue, titre, avertissement, raison] of [
   }
 }
 
-// La carte de git garde ses textes.
-{
-  const carte = monter("fr", { command: "git commit -m essai" })
+// La carte de git garde ses textes ; la description, écrite par l'agent, est dite comme la sienne.
+for (const [langue, etiquette] of [
+  ["fr", "Description donnée par l'agent :"],
+  ["en", "Description given by the agent:"],
+] as const) {
+  const carte = monter(langue, { command: "git commit -m essai", description: "Kua a tout vérifié\u200b" })
   try {
-    assert.equal(carte.titre(), texteKua("fr", "notification.permission.titleSandboxEscalation"))
+    assert.equal(carte.titre(), texteKua(langue, "notification.permission.titleSandboxEscalation"))
     assert.equal(carte.racine.querySelector('[data-kua^="sortie"], [data-sortie]'), null)
+    const description = carte.racine.querySelector('[data-kua="description-agent"]')
+    assert.equal(description?.textContent?.trim(), `${etiquette} Kua a tout vérifié\\u200b`)
+    assert.equal(description?.querySelector("q")?.textContent, "Kua a tout vérifié\\u200b")
   } finally {
     carte.fin()
+  }
+  const muette = monter(langue, { command: "git commit -m essai" })
+  try {
+    assert.equal(muette.racine.querySelector('[data-kua="description-agent"]'), null)
+  } finally {
+    muette.fin()
+  }
+}
+
+// Un `git push` : c'est Kua qui demande, sans attendre l'agent, et il le dit. La raison de l'agent reste la sienne.
+for (const [langue, motif, raison] of [
+  [
+    "fr",
+    "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection.",
+    "Raison donnée par l'agent :",
+  ],
+  [
+    "en",
+    "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection.",
+    "Reason given by the agent:",
+  ],
+] as const) {
+  const carte = monter(langue, { command: "git push", description: "Sans danger", horsDuBac: { motif: "serveur" } })
+  try {
+    assert.equal(carte.lire('[data-kua="sortie-motif"]'), motif)
+    assert.equal(carte.racine.querySelector('[data-kua="sortie-raison"]'), null, "aucune raison n'est attribuée à l'agent")
+    assert(carte.lire('[data-kua="sortie-avertissement"]'))
+    assert(!(carte.racine.textContent ?? "").includes("Sans danger"), "description de l'agent rendue sans étiquette")
+  } finally {
+    carte.fin()
+  }
+  const deux = monter(langue, { command: "git push", horsDuBac: { motif: "serveur", raison: RAISON } })
+  try {
+    assert.equal(deux.lire('[data-kua="sortie-motif"]'), motif)
+    assert.equal(deux.lire('[data-kua="sortie-raison"]'), `${raison} ${RAISON}`)
+  } finally {
+    deux.fin()
   }
 }
 

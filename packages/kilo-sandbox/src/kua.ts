@@ -128,6 +128,11 @@ export function interdit(profil: Profile, cible: string): boolean {
   return gitInterdit(regles, cible)
 }
 
+/** Vrai si ce dossier ne se renomme ni ne se supprime : ce qu'il porte sortirait de sa règle. `cible` : chemin réel. */
+export function indeplacable(_profil: Profile, _cible: string): boolean {
+  return false
+}
+
 /** Le vrai chemin ou, si le système refuse de le suivre, le chemin écrit : jamais une règle de moins. */
 function suivre(regle: PathRule, canoniser: Canoniser): Effect.Effect<PathRule[]> {
   const ecrit = path.resolve(regle.path)

@@ -31,8 +31,9 @@ describe("kua bac : sortie ecran", () => {
 
   it("mal formée, la demande reste une sortie ; une carte de git n'en est pas une", () => {
     const lire = (args: Record<string, unknown>, toolName = "sandbox_escalation") => lireSortie({ toolName, args })
-    for (const horsDuBac of [null, true, "x", {}, { raison: 3, dossier: "" }])
-      expect(lire({ horsDuBac })).toEqual({ raison: undefined, dossier: undefined })
+    for (const horsDuBac of [null, true, "x", {}, { raison: 3, dossier: "", motif: "inconnu" }])
+      expect(lire({ horsDuBac })).toEqual({ raison: undefined, dossier: undefined, motif: undefined })
+    expect(lire({ horsDuBac: { motif: "serveur" } })?.motif).toBe("serveur")
     expect(lire({ command: "git push" })).toBeUndefined()
     expect(lire({ horsDuBac: { raison: "x" } }, "bash")).toBeUndefined()
   })
