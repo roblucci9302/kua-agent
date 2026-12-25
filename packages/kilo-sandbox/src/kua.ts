@@ -27,6 +27,17 @@ export interface Racine {
 /** Un projet ; un dossier que le prochain moteur reprendra ; un dossier qu'une commande a pu détourner. */
 export type Remede = "projet" | "moteur" | "reglage"
 
+/** Le dossier personnel fermé en lecture, sauf ces places (le serveur d'un projet). Chemins réels. */
+export interface Lecture {
+  readonly maisons: ReadonlyArray<string>
+  /** Lus en entier. Ce qui contient un dossier personnel l'ouvre, sauf ses entrées cachées et `Library`. */
+  readonly ouverts: ReadonlyArray<string>
+  /** Dossiers d'outils : lus, sauf les réglages qui portent un jeton (`JETONS_DES_OUTILS`). */
+  readonly outils: ReadonlyArray<string>
+  /** Ce que l'on traverse pour y arriver : existe et se suit, mais ne se liste pas. */
+  readonly passages: ReadonlyArray<string>
+}
+
 export interface ReglesKua {
   /** Les dossiers ouverts, figés : si l'un mène ailleurs, plus rien ne tourne dans ce bac. */
   readonly racines: ReadonlyArray<Racine>
@@ -44,6 +55,7 @@ export interface ReglesKua {
   readonly prises: ReadonlyArray<PathRule>
   /** Après un accord git : `.git` s'écrit, sauf ce qui ferait exécuter du code hors du bac. */
   readonly git?: { readonly communs: ReadonlyArray<string> } | undefined
+  readonly lecture?: Lecture | undefined
 }
 
 /** Un profil de Kua dit toujours ce qui ne se lit pas : l'oublier ne passe pas le typage. */
@@ -79,6 +91,15 @@ const SANS_FICHIER = new Set(["makeDirectory", "remove"])
 const PRISES_DU_SYSTEME = ["/private/var/run/mDNSResponder", "/private/var/run/syslog"]
 /** Le disque d'un Mac confond ces signes avec `k` et `s` (signe Kelvin, s long). */
 const SIGNES_CONFONDUS: Readonly<Record<string, string>> = { k: "\u212a", s: "\u017f" }
+
+/** Réglages de `npm` et de `pip` rangés avec le programme : ils portent parfois un jeton. */
+const JETONS_DES_OUTILS = ["npmrc", ".npmrc", "pip.conf"]
+/** Les réglages du Mac sont des fichiers du dossier personnel, que ce service lit à la place d'une commande. */
+const SANS_REGLAGES_DU_MAC = [
+  "(deny user-preference-read)",
+  '(deny mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent") (local-name "com.apple.cfprefsd.agent"))',
+  '(deny ipc-posix-shm-read* (ipc-posix-name-prefix "apple.cfprefs."))',
+]
 
 /** Le nom tel qu'un disque de Mac le compare. */
 export function plier(nom: string) {
@@ -127,9 +148,31 @@ function dansGit(regles: ReglesKua, cible: string): string[][] {
 
 const correspond = (segments: readonly string[], suite: string) => new RegExp(`^${suite}`).test(segments.join("/"))
 
+const arbre = (chemin: string): PathRule => ({ path: chemin, kind: "subtree" })
+/** L'utilisateur a ouvert un dossier qui contient ce dossier personnel. */
+const maisonOuverte = ({ ouverts }: Lecture, maison: string) => ouverts.some((ouvert) => dans(arbre(ouvert), maison))
+
+/** Dans un dossier personnel, hors de ce que `lecture` ouvre. */
+function horsLecture(lecture: Lecture, cible: string) {
+  return lecture.maisons.some((maison) => {
+    const premier = depuis(maison, cible)?.[0]
+    if (premier === undefined && cible !== maison) return false
+    const cache = premier !== undefined && (premier.startsWith(".") || plier(premier) === "library")
+    if (maisonOuverte(lecture, maison) && !cache) return false
+    if (lecture.ouverts.some((ouvert) => strictement(maison, ouvert) && dans(arbre(ouvert), cible))) return false
+    return (
+      !lecture.outils.some((outil) => dans(arbre(outil), cible)) || JETONS_DES_OUTILS.includes(plier(path.basename(cible)))
+    )
+  })
+}
+
 /** Vrai si une règle de Kua interdit de lire là. `cible` est un chemin réel. */
-export function illisible(profil: { readonly filesystem: Pick<FilesystemProfile, "denyRead"> }, cible: string): boolean {
-  return (profil.filesystem.denyRead ?? []).some((regle) => dans(regle, cible))
+export function illisible(
+  profil: { readonly filesystem: Pick<FilesystemProfile, "denyRead" | "kua"> },
+  cible: string,
+): boolean {
+  const { denyRead = [], kua } = profil.filesystem
+  return denyRead.some((regle) => dans(regle, cible)) || (kua?.lecture !== undefined && horsLecture(kua.lecture, cible))
 }
 
 /** Vrai si une règle de Kua interdit d'écrire là. `cible` est un chemin réel, `geste` ce que le moteur veut y faire. */
@@ -284,6 +327,7 @@ export function normaliserKua(
           Effect.map(canoniser(regle.path), (vrai): PathRule => ({ path: vrai, kind: regle.kind })),
         ),
         ...(regles.git ? { git: { communs: yield* Effect.forEach(regles.git.communs, canoniser) } } : {}),
+        ...(regles.lecture ? { lecture: regles.lecture } : {}),
       },
     }
   })
@@ -343,6 +387,24 @@ function sauf(filtre: string, exceptions: readonly string[]) {
 
 const DOSSIER = "(vnode-type DIRECTORY)"
 
+/** Le dossier personnel, ni lu ni écrit : déplacé ailleurs, un dossier fermé se lirait. */
+function reglesLecture(lecture: Lecture, texte: Redaction) {
+  const refuser = (filtre: string) => `(deny file-read* file-write* ${filtre})`
+  return [
+    "; Kua : le dossier personnel ne se lit pas, sauf ce qui est ouvert",
+    ...lecture.maisons.map((maison) => {
+      const places = [...lecture.ouverts, ...lecture.outils].filter((place) => strictement(maison, place))
+      const ferme = maisonOuverte(lecture, maison)
+        ? texte.suite(maison, `/([.]|${motif("library")}(/|$))`)
+        : texte.chemin(arbre(maison))
+      return refuser(sauf(ferme, places.map((place) => texte.chemin(arbre(place)))))
+    }),
+    ...lecture.outils.map((outil) => refuser(texte.suite(outil, `/(.*/)?${unDe(JETONS_DES_OUTILS)}$`))),
+    ...lecture.passages.map((passage) => `(allow file-read-metadata ${texte.chemin({ path: passage, kind: "literal" })})`),
+    ...SANS_REGLAGES_DU_MAC,
+  ]
+}
+
 /** Règles de fichiers de Kua, à écrire après celles de Kilo : la dernière qui convient l'emporte. */
 export function reglesFichiers(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
   const texte = new Redaction()
@@ -393,6 +455,8 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
     for (const racine of racines) refuser("file-clone", texte.suite(racine, nommes(regles.noms)))
     for (const commun of regles.git?.communs ?? []) refuser("file-clone", texte.chemin({ path: commun, kind: "subtree" }))
   }
+  if (regles?.lecture) value.push(...reglesLecture(regles.lecture, texte))
+  // En dernier : ces refus-là gagnent sur tout ce qui est ouvert.
   const illisibles = profil.filesystem.denyRead ?? []
   if (illisibles.length > 0) value.push("; Kua : jamais lu, ni ecrit")
   for (const regle of illisibles) refuser("file-read* file-write*", texte.chemin(regle))

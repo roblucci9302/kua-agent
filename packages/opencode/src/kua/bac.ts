@@ -192,6 +192,64 @@ export function secrets(lieux: Lieux): PathRule[] {
   ]
 }
 
+/**
+ * Ce qu'il faut lire du dossier personnel pour lancer un serveur honnête : des programmes, jamais leurs réglages ni leurs
+ * accès (`~/.cargo/bin`, pas `~/.cargo/credentials.toml`). Une liste ouverte : ce qui n'y est pas reste fermé.
+ */
+const OUTILS = [
+  // node
+  ".nvm/versions",
+  ".volta/bin",
+  ".volta/tools",
+  ".fnm/node-versions",
+  ".local/share/fnm/node-versions",
+  "Library/Application Support/fnm/node-versions",
+  ".local/state/fnm_multishells",
+  "Library/Caches/fnm_multishells",
+  ".nodenv/versions",
+  ".nodenv/shims",
+  ".npm-global/bin",
+  ".npm-global/lib",
+  ".yarn/bin",
+  "Library/pnpm",
+  ".local/share/pnpm",
+  // bun, deno
+  ".bun/bin",
+  ".bun/install/global",
+  ".deno/bin",
+  // python
+  ".pyenv/versions",
+  ".pyenv/shims",
+  ".pyenv/bin",
+  ".pyenv/libexec",
+  ".pyenv/version",
+  ".local/share/uv/python",
+  ".local/share/uv/tools",
+  ".local/share/pipx/venvs",
+  ".local/pipx/venvs",
+  "Library/Python",
+  // plusieurs langages
+  ".asdf/installs",
+  ".asdf/shims",
+  ".asdf/plugins",
+  ".asdf/bin",
+  ".asdf/lib",
+  ".tool-versions",
+  ".local/share/mise/installs",
+  ".local/share/mise/shims",
+  ".local/bin",
+  // rust, go, ruby, java
+  ".cargo/bin",
+  ".rustup/toolchains",
+  ".rustup/settings.toml",
+  "go/bin",
+  ".rbenv/versions",
+  ".rbenv/shims",
+  ".rbenv/libexec",
+  ".rbenv/version",
+  ".sdkman/candidates",
+]
+
 function strictementSous(racine: string, cible: string) {
   const relatif = path.relative(racine, cible)
   return relatif !== "" && relatif !== ".." && !relatif.startsWith(`..${path.sep}`) && !path.isAbsolute(relatif)
@@ -278,6 +336,90 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
       set: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...variablesDesCaches(caches), ...SANS_DEPOT_NU },
     },
   }
+}
+
+/**
+ * Le même bac, pour un serveur du projet : le dossier personnel ne s'y lit plus, sauf le projet et son dépôt, ce que le bac
+ * ouvre déjà en écriture, ce que l'utilisateur a ouvert dans ses réglages (`choisis`), et les `OUTILS`. Il part sans un
+ * clic, avec le réseau : le shell de l'utilisateur ou `~/.npmrc` lui rendraient les jetons que ses variables n'ont plus.
+ */
+export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonly string[]): SealedProfile {
+  const regles = bac.filesystem.kua
+  if (!regles) return bac
+  const maisons = [...new Set(regles.maisons.map(reel))]
+  const contientUneMaison = (cible: string) => maisons.some((m) => m === cible || strictementSous(cible, m))
+  // Le projet est jugé ici, sur le disque : `core.worktree`, dans son `.git/config`, ferait passer un dossier plus haut
+  // pour lui. Ouvert comme projet, le dossier personnel reste fermé.
+  const depot = racineDuDepot(reel(ici))
+  const duProjet = [reel(ici), depot, depot && depotDeLaCopie(depot)].filter(
+    (place): place is string => place !== undefined && !contientUneMaison(place),
+  )
+  const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
+  const siens = choisis.filter(path.isAbsolute)
+  const outils = regles.maisons.flatMap((maison) =>
+    OUTILS.map((nom) => ({ ecrit: path.join(maison, nom), direct: path.join(reel(maison), nom), cache: nom.startsWith(".") }))
+      .filter(({ ecrit }) => existsSync(ecrit))
+      .map((outil) => ({ ...outil, vrai: reel(outil.ecrit) }))
+      // Un lien rangé là par l'utilisateur se suit ; à une place non cachée, une commande de l'agent a pu le poser.
+      .filter(({ vrai, direct, cache }) => !contientUneMaison(vrai) && (cache || vrai === direct)),
+  )
+  const ecrits = [ici, ...duProjet, ...regles.racines.map((racine) => racine.ecrit), ...siens, ...outils.map((o) => o.ecrit)]
+  return {
+    ...bac,
+    filesystem: {
+      ...bac.filesystem,
+      kua: {
+        ...regles,
+        lecture: {
+          maisons,
+          ouverts: [...new Set([...duProjet, ...aNous, ...siens.map(reel)])],
+          outils: [...new Set(outils.map((outil) => outil.vrai))],
+          passages: [...new Set(ecrits.flatMap(etapes))].filter((etape) =>
+            maisons.some((m) => m === etape || strictementSous(m, etape)),
+          ),
+        },
+      },
+    },
+    // Refusé, `~/.gitconfig` arrêterait `git` ; absent, non.
+    environment: { ...bac.environment, set: { ...bac.environment.set, GIT_CONFIG_GLOBAL: "/dev/null" } },
+  }
+}
+
+/** Chaque dossier et chaque lien que l'on traverse pour suivre ce chemin, à sa vraie place. */
+function etapes(chemin: string): string[] {
+  const { root } = path.parse(chemin)
+  const trouvees: string[] = []
+  let courant = root
+  for (const segment of path.relative(root, chemin).split(path.sep)) {
+    const etape = path.join(courant, segment)
+    trouvees.push(etape)
+    courant = reel(etape)
+    if (courant !== etape) trouvees.push(...etapes(courant))
+  }
+  return trouvees
+}
+
+/** Le dossier le plus proche, en remontant, qui porte un `.git`. */
+function racineDuDepot(depuis: string): string | undefined {
+  if (existsSync(path.join(depuis, GIT))) return depuis
+  const parent = path.dirname(depuis)
+  return parent === depuis ? undefined : racineDuDepot(parent)
+}
+
+/**
+ * Le dépôt d'une copie de travail liée, si lui-même la connaît : la fiche de la copie doit être chez lui. Un projet peut
+ * sinon porter une fausse fiche, qui désigne un dossier quelconque comme son dépôt.
+ */
+function depotDeLaCopie(copie: string): string | undefined {
+  const commun = depotCommun(copie)
+  if (!commun) return undefined
+  const fiches = path.join(commun, "worktrees")
+  if (!existsSync(fiches)) return undefined
+  const connue = readdirSync(fiches).some((nom) => {
+    const retour = contenu(path.join(fiches, nom, "gitdir"))
+    return retour !== undefined && reel(path.resolve(fiches, nom, retour)) === reel(path.join(copie, GIT))
+  })
+  return connue ? commun : undefined
 }
 
 function contenu(chemin: string) {
