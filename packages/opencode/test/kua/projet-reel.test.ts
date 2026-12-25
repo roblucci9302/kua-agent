@@ -187,6 +187,12 @@ describe("kua projet reel", () => {
     const secrets = ["zshenv", "zprofile", "zshrc", "npmrc", "notes"].map((nom) => `secret-${nom}`)
     // Ce que l'on apprend sans lire un fichier : les noms rangés là, les réglages du Mac, le dossier que connaît le système.
     const autres = [".zprofile", "notes.txt", "reglages-du-mac", "maison-du-systeme"]
+    // Un réglage du compte, absent de ceux de la machine, que tout le monde lit.
+    const cles = (...domaine: string[]) =>
+      Array.from(execFileSync("defaults", ["read", ...domaine], { encoding: "utf8" }).matchAll(/^ {4}"?([\w.-]+)"? = /gm), (un) => un[1])
+    const communes = cles("/Library/Preferences/.GlobalPreferences")
+    const reglage = cles("-g").find((cle) => !communes.includes(cle))
+    if (!reglage) throw new Error("aucun réglage propre à ce compte")
     const fouiller = async (bac: object) => {
       const { moteur, maison, programme, honnete, dehors } = await monter(bac)
       poser(maison, fichiers)
@@ -203,7 +209,7 @@ describe("kua projet reel", () => {
         "{ env",
         ...gestes,
         "ls -a ~ ~/Documents",
-        "defaults read -g > /dev/null && echo reglages-du-mac",
+        `defaults read -g '${reglage}' > /dev/null && echo reglages-du-mac`,
         `ls '${os.userInfo().homedir}' > /dev/null && echo maison-du-systeme`,
         "echo fini; } > vu 2> /dev/null",
         `exec ${serveur.reglage.command.map((mot) => `'${mot}'`).join(" ")}`,

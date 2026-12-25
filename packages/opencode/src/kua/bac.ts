@@ -5,6 +5,7 @@
 // système, est dans `packages/kilo-sandbox/src/kua.ts`. Ailleurs (autre système, moteur lancé en ligne de commande) :
 // le bac hérité, inchangé, éteint par défaut.
 // Limites connues : KUA.md, « M12a ».
+import { execFileSync } from "node:child_process"
 import {
   constants,
   createWriteStream,
@@ -346,7 +347,8 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
 export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonly string[]): SealedProfile {
   const regles = bac.filesystem.kua
   if (!regles) return bac
-  const maisons = [...new Set(regles.maisons.map(reel))]
+  const connues = [...new Set([...regles.maisons, ...maisonDuSysteme()])]
+  const maisons = [...new Set(connues.map(reel))]
   const contientUneMaison = (cible: string) => maisons.some((m) => m === cible || strictementSous(cible, m))
   // Le projet est jugé ici, sur le disque : `core.worktree`, dans son `.git/config`, ferait passer un dossier plus haut
   // pour lui. Ouvert comme projet, le dossier personnel reste fermé.
@@ -356,7 +358,7 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
   )
   const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
   const siens = choisis.filter(path.isAbsolute)
-  const outils = regles.maisons.flatMap((maison) =>
+  const outils = connues.flatMap((maison) =>
     OUTILS.map((nom) => ({ ecrit: path.join(maison, nom), direct: path.join(reel(maison), nom), cache: nom.startsWith(".") }))
       .filter(({ ecrit }) => existsSync(ecrit))
       .map((outil) => ({ ...outil, vrai: reel(outil.ecrit) }))
@@ -383,6 +385,26 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
     // Refusé, `~/.gitconfig` arrêterait `git` ; absent, non.
     environment: { ...bac.environment, set: { ...bac.environment.set, GIT_CONFIG_GLOBAL: "/dev/null" } },
   }
+}
+
+let duSysteme: readonly string[] | undefined
+
+/**
+ * Le dossier personnel que macOS connaît, même quand `HOME` a été changé : `os.userInfo()` de Bun rend alors `HOME`. Vide
+ * si le système ne répond pas : `HOME` reste fermé.
+ */
+function maisonDuSysteme(): readonly string[] {
+  if (duSysteme) return duSysteme
+  try {
+    const maison = execFileSync("/usr/bin/id", ["-P"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+      .trim()
+      .split(":")
+      .at(-2)
+    duSysteme = maison && path.isAbsolute(maison) && maison !== path.sep ? [maison] : []
+  } catch {
+    duSysteme = []
+  }
+  return duSysteme
 }
 
 /** Chaque dossier et chaque lien que l'on traverse pour suivre ce chemin, à sa vraie place. */
