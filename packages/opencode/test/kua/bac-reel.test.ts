@@ -767,6 +767,7 @@ describe("kua bac reel", () => {
     // De même pour un dossier de `.git`, complété puis visé par un lien : seul le bac empêche les trois dernières formes.
     for (const [rang, forme] of [...formes.entries()].slice(-3)) {
       rmSync(preuve)
+      rmSync(path.join(monde.projet, `nu${rang}`), { force: true }) // le lien, permis, laissé par la tentative
       execFileSync("/bin/sh", ["-c", forme], { cwd: monde.projet })
       expect([forme, interroger(path.join(monde.projet, `nu${rang}`)), existsSync(preuve)]).toEqual([
         forme,

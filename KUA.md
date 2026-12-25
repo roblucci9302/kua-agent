@@ -759,9 +759,9 @@ Marqués `kua_change` :
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
   `.git` s'écrit sauf ses réglages, ses crochets, ses sous-modules, la liste de ses copies de travail et ce qui ferait
-  d'un de ses dossiers un dépôt (`config` ou `commondir` à côté d'un `HEAD`, un nouveau remote). Les clés ne s'ouvrent jamais dans le bac. Une ligne qui joint un serveur (`push`, `pull`,
-  `fetch`, `clone`, `ls-remote`, `submodule`, `lfs`, certains `remote`, et tout `gh`) fait donc demander la sortie du bac
-  par Kua lui-même, avec sa raison. Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
+  d'un de ses dossiers un dépôt (`config` ou `commondir` à côté d'un `HEAD`, un nouveau remote). Les clés ne s'ouvrent
+  jamais dans le bac. Une ligne qui joint un serveur (`push`, `pull`, `fetch`, `clone`, `ls-remote`, `submodule`, `lfs`,
+  certains `remote`, et tout `gh`) fait donc demander la sortie du bac par Kua lui-même, avec sa raison. Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
   (`sh -c 'git push'`) tourne dans le bac, sans clé, et échoue.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
