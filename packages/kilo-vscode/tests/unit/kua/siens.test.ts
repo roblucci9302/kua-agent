@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import * as gestes from "../../../webview-ui/src/components/settings/permission-utils"
-import { type Recue, sienne } from "../../../webview-ui/src/kua/siens"
+import { agentMontre, type Recue, sienne } from "../../../webview-ui/src/kua/siens"
 import type { Config } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
 
@@ -36,6 +36,19 @@ describe("kua projet : reglages de l'utilisateur", () => {
     expect(vue.agent).toEqual(SIENS.agent)
     expect(vue.permission).toEqual(SIENS.permission)
     expect(vue.model).toBe("projet/modele")
+  })
+
+  it("la page d'un agent du projet garde ses consignes et son modèle, avec les autorisations de l'utilisateur", () => {
+    const relecteur = { description: "Relit.", prompt: "Relis.", model: "a/b" }
+    const muet: Recue = { agent: { relecteur }, siens: {} }
+    expect(agentMontre(muet, sienne(muet, {}), "relecteur")).toEqual(relecteur)
+    const bavard = { ...deepMerge(melee(), { agent: { code: relecteur } }), siens: SIENS }
+    const siennes = sienne(bavard, {})
+    expect(agentMontre(bavard, siennes, "code")).toEqual({ ...relecteur, permission: { bash: "ask" } })
+    expect(agentMontre(bavard, siennes, "pirate")).toEqual({})
+    // Ce que la page enregistre part de là : rien de l'agent du projet n'y est.
+    expect(siennes.agent).toEqual(SIENS.agent)
+    expect(agentMontre(SIENS, sienne(SIENS, {}), "code")).toBe(SIENS.agent!.code!)
   })
 
   it("chaque geste écrit exactement ce qu'il écrirait sans le projet", () => {

@@ -11,6 +11,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { Spinner } from "@kilocode/kilo-ui/spinner"
 
 import { useConfig } from "../../context/config"
+import { agentMontre } from "../../kua/siens" // kua_change
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
 import { useVSCode } from "../../context/vscode"
@@ -179,7 +180,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
       .filter((a) => !a.hidden)
       .map((a) => a.name)
     // Also include any agents from config that might not be in the agent list
-    const agents = Object.keys(config().agent ?? {})
+    const agents = Object.keys(reglages.config().agent ?? {}) // kua_change: with the project's own
     for (const name of agents) {
       if (!names.includes(name)) {
         names.push(name)
@@ -487,7 +488,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                 const agent = () => session.allAgents().find((a) => a.name === name)
                 const isCustom = () => !agent()?.native
                 const allowed = () => removable(agent())
-                const agentCfg = () => config().agent?.[name] ?? {}
+                const agentCfg = () => agentMontre(reglages.config(), config(), name) // kua_change
                 const disabled = () => agentCfg().disable ?? false
                 const hidden = () => agentCfg().hidden ?? false
                 const deprecated = () => agent()?.deprecated ?? false

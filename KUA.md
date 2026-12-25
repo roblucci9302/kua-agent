@@ -888,9 +888,11 @@ Marqués `kua_change` :
   `references` et `skills` d'un projet n'ouvrent sans question qu'un dossier dont le chemin écrit et le vrai chemin sont dans
   le projet, ou, pour les compétences, là où l'utilisateur les range : ses `skills.paths`, et les seuls dossiers que Kilo lit de
   lui-même. `experimental.primary_tools`, les outils refusés aux sous-agents : la liste du projet s'ajoute à la sienne.
-  L'écran des réglages montre et modifie les autorisations de l'utilisateur, pas la liste mêlée : `permission`, `agent`, `tools`
-  et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet en écrit ; sans cela,
-  rien ne change (`opencode/src/kua/siens.ts`, `kilo-vscode/webview-ui/src/kua/siens.ts`, essais `siens*.test.ts`). Ce qu'un projet durcit ne s'y voit pas encore.
+  L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
+  et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
+  écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
+  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit ne s'y voit pas. À nous : `opencode/src/kua/siens.ts`,
+  `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
   Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
