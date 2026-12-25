@@ -107,7 +107,12 @@ const copier = async (messageID?: string) => {
 /** Envoie ce que porte la zone de saisie et rend le message parti, qui dit la conversation ouverte. */
 const envoyer = async () => {
   await enter()
-  assert.equal(envois().length, 1, "un seul envoi, sur Entrée")
+  const boutons = [...host.querySelectorAll("button")]
+    .filter((b) => /send|envoy|prompt\.action/i.test(b.getAttribute("aria-label") ?? ""))
+    .map((b) => `${b.getAttribute("aria-label")} disabled=${b.disabled} aria=${b.getAttribute("aria-disabled")}`)
+  const composeurs = host.querySelectorAll("textarea.prompt-input").length
+  const etat = `saisie « ${input().value} » bloquée=${input().disabled} composeurs=${composeurs} boutons=${boutons} envoyés=${sent.map((m) => m.type)}`
+  assert.equal(envois().length, 1, `un seul envoi, sur Entrée ; ${etat}`)
   const parti = envois()[0]
   assert(parti?.type === "sendMessage")
   return parti
