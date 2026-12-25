@@ -247,6 +247,7 @@ export interface SessionForkedMessage {
   projectId?: string
   sessionID: string
   forkedFromID: string
+  messageID?: string // kua_change: le message d'où part la copie ; absent pour la conversation entière
 }
 
 export interface SessionUpdatedMessage {

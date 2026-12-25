@@ -440,6 +440,28 @@ Modifié :
   `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
+- Les finitions du panneau (essai `tests/unit/kua/finitions.test.ts`, `kua finitions`) :
+  - « La protection » remplace « sandbox » et « bac à sable » dans tout texte affiché, en français et en anglais
+    (`webview-ui/src/kua/textes.ts`, `src/kua/textes-hote.ts`) ; `kua/filtrer-manifeste.ts` fait de même pour la seule
+    description du manifeste qui le disait. La commande reste `/sandbox` ; « /protection » la trouve.
+  - Menu « / » : `webview-ui/src/kua/commandes.ts` traduit les descriptions que Kilo et le moteur écrivent, reconnues à
+    leur anglais exact (une commande de l'utilisateur reste telle quelle), et ne propose pas le guide intégré
+    `kilo-config`, qui marche tapé en entier et reste lu par l'agent. Fichiers de Kilo (`kua_change`) : `hooks/useSlashCommand.ts` (paramètre
+    `langue`), `components/chat/PromptInput.tsx` (langue passée au menu, titres et menu vide),
+    `components/settings/AgentBehaviourTab.tsx` (le guide n'est pas dans la liste des compétences).
+  - En-tête « Envoyé par Kua » (`libelleInjecte`, `components/chat/VscodeUserMessage.tsx`).
+  - Export (`src/kilo-provider/export-transcript.ts`, `src/KiloProvider.ts`, `kua_change`) : avis, titres et dates du
+    fichier dans la langue de Kua, même format Markdown.
+  - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation ». Partie d'un message, la copie s'arrête
+    avant lui et il l'attend dans la zone de saisie, avec ses images et ses fichiers, sans partir : `webview-ui/src/kua/copie.ts`,
+    appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle
+    `remettreMessage` de `kua/copie.ts`, sorti du retour en arrière), `src/KiloProvider.ts`,
+    `src/kilo-provider/fork-session.ts` et `types/messages/extension-messages.ts` portent le message jusqu'au panneau
+    (`kua_change`). Le gestionnaire d'agents ne le remet pas. Le moteur numérote d'après le seul titre de
+    l'original ; `src/kua/copie.ts`, appelé par `src/kilo-provider/fork-session.ts` (`kua_change`), renomme la copie
+    « (copie) », « (copie 2) »… d'après les titres pris, une copie à la fois. Le gestionnaire d'agents garde le nom du moteur.
+  - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
+    (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
   pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
   filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de

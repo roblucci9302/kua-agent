@@ -37,6 +37,7 @@ import { MigrationWizard } from "./components/migration"
 import type { Message as SDKMessage, Part as SDKPart } from "@kilocode/sdk/v2"
 import { cycleAgent as cycle } from "./context/session-agent"
 import { routeChatInput } from "./utils/chat-input-route"
+import { ouvrirCopie } from "./kua/copie" // kua_change
 import "./styles/chat.css"
 
 type ViewType = "newTask" | "history" | "profile" | "settings" | "subAgentViewer"
@@ -371,14 +372,6 @@ const AppContent: Component = () => {
     })
   }
 
-  const handleForked = (message: { type?: string; sessionID?: string; forkedFromID?: string }) => {
-    if (message.type !== "sessionForked" || !message.sessionID) return
-    if (tabs && message.forkedFromID) tabs.openAfter(message.forkedFromID, message.sessionID)
-    if (tabs && !message.forkedFromID) tabs.open(message.sessionID)
-    if (!tabs) session.selectSession(message.sessionID)
-    setCurrentView("newTask")
-  }
-
   const handleKiloModel = (message: { type?: string }) => {
     if (message.type === "selectKiloModel") setCurrentView("newTask")
   }
@@ -415,7 +408,7 @@ const AppContent: Component = () => {
       }
       open(message)
       handleKiloModel(message)
-      handleForked(message)
+      ouvrirCopie(message, { tabs, session, show: () => setCurrentView("newTask") }) // kua_change
       routeChatInput(
         message,
         currentView(),
@@ -438,7 +431,8 @@ const AppContent: Component = () => {
     setCurrentView("newTask")
   }
 
-  const handleForkMessage = (sessionId: string, messageId: string) => {
+  // kua_change: sans message, la conversation entière
+  const handleForkMessage = (sessionId: string, messageId?: string) => {
     vscode.postMessage({ type: "forkSession", sessionId, messageId })
   }
 
@@ -477,6 +471,7 @@ const AppContent: Component = () => {
             fallback={
               <ChatView
                 continueInWorktree
+                onForkSession={handleForkMessage} // kua_change: la conversation entière, sans message
                 onForkMessage={session.status() === "idle" ? handleForkMessage : undefined}
                 promptBoxId="sidebar:fallback"
                 emptyState={emptyState}
@@ -489,6 +484,7 @@ const AppContent: Component = () => {
                 onShowHistory={() => setCurrentView("history")}
                 onForkMessage={session.status() === "idle" ? handleForkMessage : undefined}
                 continueInWorktree
+                onForkSession={handleForkMessage} // kua_change
                 promptBoxId="sidebar:new-task"
                 emptyState={emptyState}
               />

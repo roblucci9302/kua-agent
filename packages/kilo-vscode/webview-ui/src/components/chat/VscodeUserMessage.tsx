@@ -4,6 +4,7 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { partFeedback } from "../../../../src/shared/browser-feedback"
 import { injectedView } from "../../../../src/shared/injected-prompt"
+import { libelleInjecte } from "../../kua/commandes" // kua_change
 import { imageMime } from "../../../../src/shared/image-data-url"
 import type { Message, Part, TextPart } from "../../types/messages"
 import { BrowserReferences } from "./BrowserReferences"
@@ -52,9 +53,9 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
     const value = full()
     if (value == null) return undefined
     if (attribution()) return { label: texteKua(language.locale(), "kua.message.autreSession") ?? "" } // kua_change: nom affiché
-    // kua_change: start - seul le début de l'étiquette est à nous ; le titre qui suit reste tel quel
+    // kua_change: start - l'en-tête dans la langue de Kua ; le titre d'une commande reste tel quel
     const injected = injectedView(text()?.metadata, value)
-    return injected && { ...injected, label: injected.label.replace(/^(Sent by )?Kilo /, "$1Kua ") }
+    return injected && { ...injected, label: libelleInjecte(language.locale(), injected.label) }
     // kua_change: end
   })
   const [open, setOpen] = createSignal(false)
