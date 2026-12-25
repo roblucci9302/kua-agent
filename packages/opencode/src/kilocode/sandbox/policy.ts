@@ -296,6 +296,13 @@ export function profile(
   }
 }
 
+// kua_change: start - M12b-1: the sandbox of a server that the project defines; it belongs to no session
+export function profilDuProjet(ctx: InstanceContext, config: Config.Info, lieux?: Bac.Lieux) {
+  const { mode, allowedHosts, writablePaths } = limits(SandboxConfig.resolve(config))
+  return profile(ctx, mode, writablePaths, allowedHosts, lieux)
+}
+// kua_change: end
+
 const read = Effect.fn("SandboxPolicy.read")(function* (directory: string, sessionID: SessionID) {
   const id = key(directory, sessionID)
   const current = snapshots.get(id)

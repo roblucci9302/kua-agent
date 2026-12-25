@@ -234,7 +234,10 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   const tmp = ouverts.tmp.reel
   const caches = ouverts.caches.reel
   const maisons = lieux.maisons.map(reel)
-  const verrous = [data, cache, config, state, log, repos, bin, ...lieux.maisons.map((m) => path.join(m, ".kua"))]
+  // `~/.kilo` et `~/.kilocode` : le moteur en charge les greffons et les outils hors du bac. Un projet qui les contient,
+  // ou vers lequel ils mènent par un lien (fichiers de réglages versionnés), ne laisse donc rien y écrire.
+  const personnels = lieux.maisons.flatMap((m) => [".kua", ".kilo", ".kilocode"].map((nom) => path.join(m, nom)))
+  const verrous = [data, cache, config, state, log, repos, bin, ...personnels]
   const profond = [...new Set([...verrous.map(reel), ...maisons])]
   const reglages = [process.env.KILO_CONFIG_DIR, process.env.KILO_CONFIG].filter((v): v is string => !!v)
   return {

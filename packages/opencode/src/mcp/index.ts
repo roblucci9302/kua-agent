@@ -42,6 +42,8 @@ import { TuiEvent } from "@/server/tui-event"
 import { Cause, Effect, Exit, Layer, Context, Schema, Stream } from "effect"
 import { EffectBridge } from "@/effect/bridge"
 import { model as modelEnv } from "@/kilocode/process/env" // kilocode_change
+import { serveurDuProjet } from "@/kua/projet" // kua_change: M12b-1
+import * as KuaProjetMcp from "@/kua/projet-mcp" // kua_change: M12b-1
 import { InstanceState } from "@/effect/instance-state"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
@@ -446,24 +448,40 @@ const layer = Layer.effect(
     const connectLocal = Effect.fn("MCP.connectLocal")(function* (
       key: string,
       mcp: ConfigMCPV1.Info & { type: "local" },
+      reglages: Config.Info, // kua_change: M12b-1, the settings that tell whose server it is
     ) {
       const [cmd, ...args] = mcp.command
       const finalArgs = ensureDockerRm(cmd, args) // kilocode_change
       const baseDir = yield* InstanceState.directory
       const cwd = mcp.cwd ? path.resolve(baseDir, mcp.cwd) : baseDir
       const bridge = yield* EffectBridge.make() // kilocode_change - drain child stderr without writing over the TUI
+      // kua_change: start - M12b-1: a server of the project starts in the sandbox or not at all; the user's, away from the project
+      const pret = yield* KuaProjetMcp.preparer({
+        reglages,
+        duProjet: serveurDuProjet(reglages, key, mcp),
+        dossierChoisi: !!mcp.cwd,
+        lancement: {
+          shell: cmd,
+          args: finalArgs, // kilocode_change
+          cwd,
+          // kilocode_change start - local MCPs must not inherit backend credentials
+          env: modelEnv({
+            ...(cmd === "opencode" ? { BUN_BE_BUN: "1" } : {}),
+            ...mcp.environment,
+          }),
+          // kilocode_change end
+        },
+      })
+      if (pret.refus !== undefined)
+        return { client: undefined as MCPClient | undefined, status: { status: "failed", error: pret.refus } as Status }
       const transport = new StdioClientTransport({
         stderr: "pipe",
-        command: cmd,
-        args: finalArgs, // kilocode_change
-        cwd,
-        // kilocode_change start - local MCPs must not inherit backend credentials
-        env: modelEnv({
-          ...(cmd === "opencode" ? { BUN_BE_BUN: "1" } : {}),
-          ...mcp.environment,
-        }),
-        // kilocode_change end
+        command: pret.commande,
+        args: pret.args,
+        cwd: pret.cwd,
+        env: pret.variables,
       })
+      // kua_change: end
       // kilocode_change start - a piped stderr stream must be consumed or verbose MCP servers can block
       transport.stderr?.on("data", (chunk: Buffer) => {
         bridge.fork(Effect.logInfo("mcp stderr", { key, output: chunk.toString() }))
@@ -478,13 +496,14 @@ const layer = Layer.effect(
         })),
         Effect.catch((error): Effect.Effect<{ client: MCPClient | undefined; status: Status }> => {
           const msg = error instanceof Error ? error.message : String(error)
-          return Effect.succeed({ client: undefined, status: { status: "failed", error: msg } })
+          return Effect.succeed({ client: undefined, status: { status: "failed", error: pret.dire(msg) } }) // kua_change: M12b-1
         }),
       )
     })
 
     const create = Effect.fn("MCP.create")(
-      function* (key: string, mcp: ConfigMCPV1.Info) {
+      function* (key: string, mcp: ConfigMCPV1.Info, reglages: Config.Info) {
+        // kua_change: M12b-1, `reglages`
         if (mcp.enabled === false) {
           return DISABLED_RESULT
         }
@@ -492,7 +511,7 @@ const layer = Layer.effect(
         const { client: mcpClient, status } =
           mcp.type === "remote"
             ? yield* connectRemote(key, mcp as ConfigMCPV1.Info & { type: "remote" })
-            : yield* connectLocal(key, mcp as ConfigMCPV1.Info & { type: "local" })
+            : yield* connectLocal(key, mcp as ConfigMCPV1.Info & { type: "local" }, reglages) // kua_change: M12b-1
 
         if (!mcpClient) {
           if (status.status !== "connected" && status.status !== "disabled") {
@@ -631,7 +650,7 @@ const layer = Layer.effect(
                 return
               }
 
-              const result = yield* create(key, mcp)
+              const result = yield* create(key, mcp, cfg) // kua_change: M12b-1
               s.status[key] = result.status
               if (result.mcpClient) {
                 s.clients[key] = result.mcpClient
@@ -741,7 +760,7 @@ const layer = Layer.effect(
 
     const createAndStore = Effect.fn("MCP.createAndStore")(function* (name: string, mcp: ConfigMCPV1.Info) {
       const s = yield* InstanceState.get(state)
-      const result = yield* create(name, mcp)
+      const result = yield* create(name, mcp, yield* cfgSvc.get()) // kua_change: M12b-1
 
       s.status[name] = result.status
       if (!result.mcpClient) {
