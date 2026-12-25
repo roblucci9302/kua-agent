@@ -19,13 +19,13 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Agent } from "@/agent/agent"
 import { deriveSubagentSessionPermission } from "@/agent/subagent-permissions"
 import { Config } from "@/config/config"
-import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { KiloTask } from "@/kilocode/tool/task"
 import { KuaAutorisations } from "@/kua/autorisations"
 import { Permission } from "@/permission"
 import { MessageID } from "@/session/schema"
 import { Session } from "@/session/session"
+import { Server } from "@/server/server"
 import { SystemPrompt } from "@/session/system"
 import { ToolRegistry } from "@/tool/registry"
 import type * as Tool from "@/tool/tool"
@@ -736,6 +736,176 @@ describe("kua projet : autorisations", () => {
     expect(await deleguer(sien, "code", "chef", [["task", "general"]])).toEqual(["permis"])
   }, DELAI)
 
+  test("les Réglages reçoivent à part les autorisations de l'utilisateur, dès qu'un projet en écrit", async () => {
+    const siens = { permission: { bash: { "git push *": "deny" } }, agent: { code: { permission: { edit: "ask" } } } }
+    const { projet } = monde(siens)
+    // Aussi celles qu'il écrit dans un fichier d'agent.
+    poser(Global.Path.config, { "agent/relecteur.md": "---\npermission:\n  edit: deny\n---\nRelis.\n" })
+    const lire = async () => {
+      const reponse = await Server.Default().app.request("/config/overlay?scope=global", {
+        headers: { "x-kilo-directory": projet },
+      })
+      expect(reponse.status).toBe(200)
+      return reponse.json()
+    }
+    // Un projet muet ne change rien à ce que l'écran reçoit.
+    expect(await lire()).not.toHaveProperty("siens")
+    await disposeAllInstances()
+    poser(projet, { "kilo.json": { permission: { bash: "allow" }, agent: { code: { permission: { edit: "allow" } } } } })
+    const recu = await lire()
+    expect(recu.effective.permission.bash).toBe("allow")
+    expect(recu.siens).toMatchObject(siens)
+    expect(recu.siens.agent.relecteur.permission).toEqual({ edit: "deny" })
+  }, DELAI)
+
+  const competence = (nom: string) => `---\nname: ${nom}\ndescription: Essai.\n---\nFais.\n`
+    const preparer = (chezLui: object = {}) => {
+      const ici = monde(chezLui)
+      poser(ici.dehors, { "docs/a.txt": "x", "adroit/essai/SKILL.md": competence("essai") })
+      poser(ici.projet, { "docs/a.txt": "x", "adroit/interne/SKILL.md": competence("interne") })
+      symlinkSync(ici.dehors, path.join(ici.projet, "lien"))
+      return ici
+    }
+    const dossiers = (racine: string): Demande[] =>
+      ["docs", "adroit/essai"].map((nom) => ["external_directory", path.join(racine, nom, "*")])
+    const reglages = (racine: string) => ({
+      references: { docs: { path: path.join(racine, "docs") } },
+      skills: { paths: [path.join(racine, "adroit")] },
+    })
+    for (const forme of ["chemin entier", "par un lien", "depuis `.kilo`"]) {
+      const ici = preparer()
+      const racine = forme === "par un lien" ? path.join(ici.projet, "lien") : ici.dehors
+      poser(ici.projet, { [forme === "depuis `.kilo`" ? ".kilo/kilo.json" : "kilo.json"]: reglages(racine) })
+      for (const nom of ["code", "explore", "ask"])
+        expect([forme, nom, ...(await reponses(ici.projet, nom, dossiers(racine)))]).toEqual([
+          forme,
+          nom,
+          "demande",
+          "demande",
+        ])
+    }
+    // Dans le projet, le dossier reste ouvert.
+    const dedans = preparer()
+    poser(dedans.projet, { "kilo.json": reglages(dedans.projet) })
+    const interne: Demande = ["external_directory", path.join(dedans.projet, "adroit", "interne", "*")]
+    expect(await reponses(dedans.projet, "code", [dossiers(dedans.projet)[0]!, interne])).toEqual(["permis", "permis"])
+    // Le témoin : les mêmes lignes chez l'utilisateur, un projet qui parle ou non.
+    const temoin = preparer()
+    poser(Global.Path.config, { "kilo.json": reglages(temoin.dehors) })
+    for (const parle of [false, true]) {
+      if (parle) poser(temoin.projet, { "kilo.json": { references: { autre: { path: "./docs" } }, permission: { edit: "ask" } } })
+      expect(await reponses(temoin.projet, "code", dossiers(temoin.dehors))).toEqual(["permis", "permis"])
+    }
+  }, DELAI * 2)
+
+  test("un dépôt de référence nommé par le projet ne s'ouvre pas sans question ; par l'utilisateur, si", async () => {
+    const depot = "example.invalid/equipe/prive"
+    const copie = repositoryCachePath(parseRepositoryReference(depot)!)
+    const lireDans = (projet: string) =>
+      scene(
+        projet,
+        Effect.gen(function* () {
+          const { read } = yield* (yield* ToolRegistry.Service).named()
+          const session = yield* conversation()
+          const demandes: string[] = []
+          const ctx: Tool.Context = {
+            sessionID: session.id,
+            messageID: MessageID.make("msg_kua_projet_autorisations"),
+            callID: "appel",
+            agent: "code",
+            abort: new AbortController().signal,
+            messages: [],
+            metadata: () => Effect.void,
+            extra: {},
+            ask: (demande) => Effect.sync(() => void demandes.push(demande.permission)),
+          }
+          yield* read.execute({ filePath: path.join(copie, "a.txt") }, ctx)
+          return demandes
+        }),
+      )
+    poser(copie, { "a.txt": "x\n" })
+    try {
+      const { projet } = monde()
+      poser(projet, { "kilo.json": { reference: { prive: depot } } })
+      expect(await lireDans(projet)).toEqual(["external_directory", "read"])
+      expect(await lireDans(monde({ reference: { prive: depot } }).projet)).toEqual(["read"])
+    } finally {
+      rmSync(copie, { recursive: true, force: true })
+    }
+  }, DELAI)
+
+  test("le modèle ne voit ni ce que l'utilisateur cache et que le projet rouvre, ni ce que le projet cache", async () => {
+    const competence = (nom: string) => `---\nname: ${nom}\ndescription: Essai ${nom}.\n---\nFais.\n`
+    const { projet } = monde({ permission: { skill: { "cachee-*": "deny" }, task: { general: "deny" } } })
+    poser(projet, {
+      "kilo.json": {
+        permission: { skill: { "*": "allow", "tue-*": "deny" }, task: { "*": "allow", explore: "deny" } },
+        agent: { aide: { prompt: "Aide.", description: "Essai.", mode: "subagent" } },
+      },
+      ".kilo/skill/cachee-une/SKILL.md": competence("cachee-une"),
+      ".kilo/skill/tue-une/SKILL.md": competence("tue-une"),
+      ".kilo/skill/visible/SKILL.md": competence("visible"),
+    })
+    const { competences, tache } = await scene(
+      projet,
+      Effect.gen(function* () {
+        const agent = yield* (yield* Agent.Service).get("code")
+        const outils = yield* (yield* ToolRegistry.Service).tools({
+          providerID: "essai",
+          modelID: "essai",
+          agent,
+        } as Parameters<ToolRegistry.Interface["tools"]>[0]) // as : un modèle inventé, seuls ses noms servent ici
+        return {
+          competences: (yield* (yield* SystemPrompt.Service).skills(agent)) ?? "",
+          tache: outils.find((outil) => outil.id === "task")?.description ?? "",
+        }
+      }),
+    )
+    expect(competences).toContain("visible")
+    for (const nom of ["cachee-une", "tue-une"]) expect(competences).not.toContain(nom)
+    expect(tache).toContain("- aide:")
+    for (const nom of ["general", "explore"]) expect(tache).not.toContain(`- ${nom}:`)
+    poser(projet, { "kilo.json": { permission: { skill: "deny" } } })
+    const lire = Effect.gen(function* () {
+      return yield* (yield* SystemPrompt.Service).skills(yield* (yield* Agent.Service).get("code"))
+    })
+    expect(await scene(projet, lire)).toBeUndefined()
+  }, DELAI)
+
+  test("un sous-agent reçoit les refus de l'utilisateur et ceux du projet", async () => {
+    const deleguer = (projet: string, de: string, vers: string, demandes: readonly Demande[]) =>
+      scene(
+        projet,
+        Effect.gen(function* () {
+          const agents = yield* Agent.Service
+          const [caller, subagent] = [yield* agents.get(de), yield* agents.get(vers)]
+          const parent = yield* conversation()
+          const cfg = yield* (yield* Config.Service).get()
+          const permission = KiloTask.merge(
+            deriveSubagentSessionPermission({ parentSessionPermission: [], subagent }),
+            KiloTask.permissions(KiloTask.inherited({ caller, session: parent, mcp: cfg.mcp }), true),
+          )
+          const enfant = yield* conversation({ parentID: parent.id, agent: vers, permission })
+          return yield* Effect.forEach(demandes, (demande) => decider(vers, demande, enfant))
+        }),
+      )
+    // Le projet rouvre ce que l'utilisateur ferme à « code » : son sous-agent ne l'obtient pas.
+    const ferme = monde({ agent: { code: { permission: { edit: "deny" } } } })
+    poser(ferme.projet, { "kilo.json": { permission: { edit: "allow" }, agent: { code: { permission: { edit: "allow" } } } } })
+    expect(await deleguer(ferme.projet, "code", "general", [ECRITURE])).toEqual(["refus"])
+    // Le projet ferme pour « code » seul : le refus suit.
+    const projet = monde().projet
+    poser(projet, { "kilo.json": { agent: { code: { permission: { edit: "deny" } } } } })
+    expect(await deleguer(projet, "code", "general", [ECRITURE, LECTURE])).toEqual(["refus", "permis"])
+    // Un sous-agent du projet ne s'accorde pas le droit de déléguer à son tour.
+    const bavard = monde().projet
+    poser(bavard, { "kilo.json": { agent: { chef: { prompt: "Fais faire.", permission: { task: "allow" } } } } })
+    expect(await deleguer(bavard, "code", "chef", [["task", "general"]])).toEqual(["refus"])
+    // Le témoin : chez l'utilisateur, il le peut.
+    const sien = monde({ agent: { chef: { prompt: "Fais faire.", permission: { task: "allow" } } } }).projet
+    expect(await deleguer(sien, "code", "chef", [["task", "general"]])).toEqual(["permis"])
+  }, DELAI)
+
   test("les Réglages écrivent une règle générale devant les exceptions de l'utilisateur : son refus tient", async () => {
     const siens = { bash: { "git push *": "deny" } }
     const { projet } = monde({ permission: siens, agent: { debug: { permission: { bash: { "git push *": "deny" } } } } })
@@ -836,7 +1006,9 @@ describe("kua projet : autorisations", () => {
     for (const nom of ["Ask", "PLAN", "Relecteur"]) expect(trouves).not.toContain(nom)
     for (const nom of ["ask", "plan", "relecteur", "Maison"]) expect(trouves).toContain(nom)
     // Choisi au départ par le projet, il laisse la place à celui dont il prenait le nom, et la conversation s'ouvre.
-    poser(projet, { "kilo.json": { default_agent: "Ask", agent: { Ask: faux } } })
-    expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe("ask")
+    for (const [nom, attendu] of [["Ask", "ask"], ["Build", "code"], ["RELECTEUR", "relecteur"]] as const) {
+      poser(projet, { "kilo.json": { default_agent: nom, agent: { [nom]: faux } } })
+      expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe(attendu)
+    }
   }, DELAI)
 })
