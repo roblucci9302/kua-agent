@@ -43,6 +43,11 @@ Ajouté :
   exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac. Seul écart avec
   l'assemblage macOS : `CFBundleExecutable` est écrit dans l'`Info.plist` des quatre applications
   d'aide d'Electron (modèle d'Electron sans la clé ; `codesign` la déduit du nom, `rcodesign` non).
+- `.github/workflows/kua-demarrage.yml` et `kua/ecran/mesurer-demarrage.mjs` : sur des Mac de
+  GitHub (Intel), date chaque étape entre le lancement et le champ de saisie utilisable (premier
+  lancement, deuxième, sans l'agent, profil neuf, application déplacée ; avec quarantaine, moteur
+  préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
+  Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `<moteur> serve --port 0` (`bin/kua` pour le nôtre depuis M1, `bin/kilo` pour
   l'officiel) et l'annonce du port, pour notre moteur (artefact

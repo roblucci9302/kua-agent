@@ -1,0 +1,257 @@
+#!/usr/bin/env node
+// Date chaque étape entre le lancement de Kua et le champ de saisie utilisable, sur un Mac de GitHub. Une mesure : aucun
+// seuil, aucun verdict. Une seule horloge (Date.now de la machine) : instant du lancement, horodatages de la console de
+// l'hôte d'extensions (débogueur de Node), marques de VS Code et de la page (performance.timeOrigin + startTime).
+// Usage : node kua/ecran/mesurer-demarrage.mjs <Kua.app> <sortie> <preparation>
+//   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul
+// Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
+// profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
+
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join, resolve } from "node:path";
+import { argumentsKua, connecter, langueDuSysteme, preparerEspace } from "./mesurer-coque.mjs";
+
+const ID_AGENT = "kua.agent";
+const DELAI_MS = 90_000;
+const DELAI_SANS_AGENT_MS = 20_000;
+const PAS_MS = 50;
+const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
+
+const [cheminApp, dossierSortie, preparation] = process.argv.slice(2);
+if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw new Error("à jouer sur un Mac de GitHub seulement");
+mkdirSync(dossierSortie, { recursive: true });
+let app = realpathSync(resolve(cheminApp));
+const agentLa = existsSync(join(app, "Contents", "Resources", "app", "extensions", ID_AGENT));
+const TSV = join(dossierSortie, "etapes.tsv");
+
+const portLibre = () => new Promise((fin) => {
+  const serveur = createServer();
+  serveur.listen(0, "127.0.0.1", () => { const { port } = serveur.address(); serveur.close(() => fin(port)); });
+});
+const cibles = async (port) => (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) })).json();
+
+// Attend la première cible qui convient ; null au bout du délai.
+async function cible(port, convient, fin) {
+  while (Date.now() < fin) {
+    try {
+      const trouvee = (await cibles(port)).find(convient);
+      if (trouvee) return trouvee;
+    } catch { /* port pas encore ouvert */ }
+    await attendre(PAS_MS);
+  }
+  return null;
+}
+
+// Étape tirée de la console de l'hôte d'extensions : nom, motif. Le premier message qui porte le motif la date.
+const CONSOLE = [
+  ["activation : début", "Kilo Code extension is now active"],
+  ["activation : préchauffage (fin)", "ServerManager: 🔍 getServer called"],
+  ["moteur lancé", "Process spawned with PID"],
+  ["moteur : port annoncé", "Port detected"],
+  ["moteur connecté (premier événement)", "CLI connected, calling remoteService.refresh"],
+  ["vue : connexion demandée", "Starting initializeConnection"],
+  ["vue : script prêt (webviewReady)", "webviewReady received"],
+  ["vue : données reçues", "initializeConnection completed successfully"],
+];
+
+const EXPR_VUE = `(() => {
+  const cadre = document.getElementById('active-frame'); const d = cadre?.contentDocument; if (!d?.body) return null;
+  const w = cadre.contentWindow;
+  const vu = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && w.getComputedStyle(e).visibility !== 'hidden'; };
+  const texte = d.body.innerText.replace(/\\s+/g, ' ').trim();
+  const saisie = [...d.querySelectorAll('textarea, input[type=email], input[type=text]')]
+    .find((e) => vu(e) && !e.disabled && !e.readOnly && !e.closest('[inert]'));
+  return { texte: texte.slice(0, 160), saisie: saisie ? saisie.tagName.toLowerCase() : null,
+    origine: w.performance.timeOrigin,
+    ressources: w.performance.getEntriesByType('resource').filter((r) => /\\.(js|css)(\\?|$)/.test(r.name))
+      .map((r) => ({ nom: r.name.split('/').pop().slice(0, 60), debut: r.startTime, fin: r.responseEnd, octets: r.decodedBodySize })) };
+})()`;
+
+const EXPR_PAGE = `(() => ({ origine: performance.timeOrigin,
+  dessins: performance.getEntriesByType('paint').map((e) => [e.name, e.startTime]),
+  marques: performance.getEntriesByType('mark').filter((e) => e.name.startsWith('code/')).map((e) => [e.name, e.startTime]) }))()`;
+
+async function suivreHote(port, messages, fin) {
+  const trouvee = await cible(port, (c) => c.webSocketDebuggerUrl, fin);
+  if (!trouvee) return null;
+  const client = await connecter(trouvee.webSocketDebuggerUrl, (m) => {
+    if (m.method !== "Runtime.consoleAPICalled") return;
+    messages.push({ a: m.params.timestamp, texte: m.params.args.map((x) => x.value ?? x.description ?? "").join(" ") });
+  });
+  await client.envoyer("Runtime.enable");
+  const lu = await client.evaluer("({ uptime: process.uptime(), maintenant: Date.now() })");
+  return { client, demarre: lu.maintenant - lu.uptime * 1000, connecte: Date.now() };
+}
+
+async function suivreVue(port, t, fin) {
+  const trouvee = await cible(port, (c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView"), fin);
+  if (!trouvee) return null;
+  t("vue créée", Date.now());
+  const client = await connecter(trouvee.webSocketDebuggerUrl);
+  let dernier = null;
+  const textes = [];
+  while (Date.now() < fin) {
+    const lu = await Promise.race([client.evaluer(EXPR_VUE).catch(() => null), attendre(3000).then(() => null)]);
+    const a = Date.now();
+    if (lu) {
+      dernier = lu;
+      if (lu.texte) {
+        if (textes.at(-1)?.texte !== lu.texte) textes.push({ a, texte: lu.texte });
+        t("premier texte", a);
+        if (!/Initiali[sz]/.test(lu.texte)) t("page complète (plus d'« Initialisation »)", a);
+      }
+      if (lu.saisie) t("saisie utilisable", a);
+      if (lu.saisie && !/Initiali[sz]/.test(lu.texte)) break;
+    }
+    await attendre(PAS_MS);
+  }
+  return { client, dernier, textes };
+}
+
+const restes = (chemin) => {
+  try { return execFileSync("pgrep", ["-f", chemin], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number); } catch { return []; }
+};
+
+// Arrête l'application lancée ici (tous les processus dont la commande porte son chemin).
+async function arreter(processus, chemin) {
+  processus.kill("SIGTERM");
+  const fin = Date.now() + 8000;
+  while (Date.now() < fin && restes(chemin).length) await attendre(200);
+  for (const pid of restes(chemin)) { try { process.kill(pid, "SIGKILL"); } catch { /* fini */ } }
+  await attendre(3000);
+}
+
+async function lancer(situation, profil, options = [], attendreAgent = agentLa) {
+  const port = await portLibre();
+  const portHote = await portLibre();
+  const args = [...argumentsKua(profil.espace, port, true), `--inspect-extensions=${portHote}`, ...options];
+  const debut = Date.now();
+  const processus = spawn(join(app, "Contents", "MacOS", "Kua"), args, { stdio: "ignore", env: profil.env });
+  let sortie = null;
+  processus.on("exit", (code, signal) => { sortie = `${code ?? signal}`; });
+  processus.on("error", (e) => { sortie = e.message; });
+  const fin = debut + (attendreAgent ? DELAI_MS : DELAI_SANS_AGENT_MS);
+  const etapes = new Map();
+  const t = (nom, a) => { if (!etapes.has(nom)) etapes.set(nom, (a - debut) / 1000); };
+  const messages = [];
+  const detail = { situation, debut };
+  let hote = null;
+  let vue = null;
+  let page = null;
+  try {
+    const suiviHote = suivreHote(portHote, messages, fin).catch((e) => { console.log(`hôte non suivi : ${e.message}`); return null; });
+    const suiviVue = attendreAgent ? suivreVue(port, t, fin).catch((e) => { console.log(`vue non suivie : ${e.message}`); return null; }) : null;
+    const trouvee = await cible(port, (c) => c.type === "page" && c.url.includes("workbench"), fin);
+    if (trouvee) {
+      t("processus : page annoncée au débogueur", Date.now());
+      page = await connecter(trouvee.webSocketDebuggerUrl);
+    }
+    hote = await suiviHote;
+    vue = await suiviVue;
+    if (!attendreAgent) await attendre(Math.max(0, fin - Date.now()));
+    if (page) {
+      const lu = await page.evaluer(EXPR_PAGE);
+      t("page de la fenêtre créée", lu.origine);
+      for (const [nom, a] of lu.dessins) t(nom === "first-contentful-paint" ? "fenêtre : premier contenu dessiné" : "fenêtre : premier dessin", lu.origine + a);
+      for (const [nom, a] of lu.marques) {
+        if (nom === "code/didStartWorkbench") t("coque de l'éditeur dessinée", lu.origine + a);
+        if (nom === "code/didLoadExtensions") t("éditeur : extensions chargées", lu.origine + a);
+      }
+      detail.marques = lu.marques.map(([nom, a]) => [nom, (lu.origine + a - debut) / 1000]);
+    }
+    if (hote) {
+      t("hôte d'extensions : processus démarré", hote.demarre);
+      for (const [nom, motif] of CONSOLE) {
+        const m = messages.find((x) => x.texte.includes(motif));
+        if (m) t(nom, m.a);
+      }
+      const marques = await hote.client.evaluer("JSON.stringify(globalThis.MonacoPerformanceMarks ?? null)").catch(() => null);
+      detail.marquesHote = JSON.parse(marques ?? "null");
+    }
+    detail.console = messages.filter((m) => /Kilo|Kua|activ/i.test(m.texte)).slice(0, 400)
+      .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ").slice(0, 200)]);
+    detail.vue = vue && { textes: vue.textes.map((x) => [(x.a - debut) / 1000, x.texte]), saisie: vue.dernier?.saisie,
+      origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources };
+  } finally {
+    detail.sortie = sortie;
+    page?.fermer();
+    hote?.client.fermer();
+    vue?.client.fermer();
+    await arreter(processus, app);
+  }
+  detail.etapes = [...etapes].sort((a, b) => a[1] - b[1]);
+  writeFileSync(join(dossierSortie, `${situation}.json`), JSON.stringify(detail, null, 1));
+  console.log(`\n== ${preparation} / ${situation}${sortie ? ` (sorti : ${sortie})` : ""}`);
+  for (const [nom, s] of detail.etapes) {
+    console.log(`${s.toFixed(2).padStart(7)} s  ${nom}`);
+    appendFileSync(TSV, `${preparation}\t${situation}\t${nom}\t${s.toFixed(3)}\n`);
+  }
+  console.log(`textes de la vue : ${JSON.stringify(detail.vue?.textes ?? null)}`);
+}
+
+// Profil et dossier personnel neufs, comme le mode « langue » du banc : ni argv.json, ni paquet de langue installé.
+function profilNeuf() {
+  const espace = preparerEspace(null, null);
+  const home = join(espace.racine, "home");
+  mkdirSync(home);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !/^(XDG_|KILO|KUA|OPENCODE|GH_|GITHUB_TOKEN)/.test(nom)));
+  return { espace, env: { ...env, HOME: home, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" } };
+}
+
+const chrono = (nom, commande, args) => {
+  const debut = Date.now();
+  try { execFileSync(commande, args, { stdio: "ignore", timeout: 120_000 }); } catch (e) { console.log(`${nom} : ${e.message}`); }
+  const s = (Date.now() - debut) / 1000;
+  console.log(`${nom} : ${s.toFixed(2)} s`);
+  appendFileSync(TSV, `${preparation}\tbinaire\t${nom}\t${s.toFixed(3)}\n`);
+};
+
+const moteur = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT, "bin", "kua");
+const systeme = preparation === "francais" ? langueDuSysteme() : null;
+try {
+  systeme?.regler("fr-FR");
+  if (preparation === "quarantaine") {
+    const marque = `0083;${Math.floor(Date.now() / 1000).toString(16)};Safari;`;
+    execFileSync("xattr", ["-r", "-w", "com.apple.quarantine", marque, app]);
+  }
+  if (preparation === "moteur-prechauffe") {
+    console.log(`moteur : ${(statSync(moteur).size / 1e6).toFixed(0)} Mo`);
+    chrono("moteur --version, 1re fois", moteur, ["--version"]);
+    chrono("moteur --version, 2e fois", moteur, ["--version"]);
+  }
+  const premierProfil = profilNeuf();
+  await lancer("premier", premierProfil);
+  // Ce que macOS a fait pendant le premier lancement (contrôle de l'application).
+  try {
+    const journal = execFileSync("log", ["show", "--last", "3m", "--style", "compact", "--predicate",
+      '(process == "syspolicyd" OR process == "trustd" OR process == "XprotectService" OR process == "amfid") AND (eventMessage CONTAINS "Kua" OR eventMessage CONTAINS[c] "scan" OR eventMessage CONTAINS[c] "assessment")'],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    writeFileSync(join(dossierSortie, "journal-macos.txt"), journal.split("\n").slice(0, 2000).join("\n"));
+  } catch (e) { console.log(`journal de macOS non lu : ${e.message}`); }
+  await lancer("deuxieme", premierProfil);
+  if (agentLa) await lancer("sans-agent", premierProfil, ["--disable-extension", ID_AGENT], false);
+  await lancer("profil-neuf", profilNeuf());
+  const ailleurs = join(app, "..", "..", `deplace-${Date.now()}`);
+  mkdirSync(ailleurs);
+  renameSync(app, join(ailleurs, "Kua.app"));
+  app = realpathSync(join(ailleurs, "Kua.app"));
+  await lancer("deplace", premierProfil);
+  // Journaux du moteur et de l'hôte du premier profil.
+  for (const racine of [join(premierProfil.espace.racine, "home", ".local", "share", "kua", "log"), join(premierProfil.espace.profil, "logs")]) {
+    const parcourir = (d) => {
+      for (const nom of existsSync(d) ? readdirSync(d) : []) {
+        const chemin = join(d, nom);
+        if (statSync(chemin).isDirectory()) parcourir(chemin);
+        else if (/exthost\.log$|main\.log$|renderer\.log$|\.log$/.test(nom) && statSync(chemin).size < 2e6) {
+          appendFileSync(join(dossierSortie, "journaux.txt"), `\n===== ${nom}\n${readFileSync(chemin, "utf8")}`);
+        }
+      }
+    };
+    parcourir(racine);
+  }
+} finally {
+  systeme?.remettre();
+}
+process.exit(0);
