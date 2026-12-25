@@ -27,6 +27,11 @@ dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (
 TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
 Scénario « printenv » (M4b-1, MOT_SCENARIO_ENVIRONNEMENT) : une commande qui écrit son environnement et celui de son
 parent, le moteur ; puis TEXTE_APRES_ENVIRONNEMENT. Le banc y cherche ce qui ne doit pas s'y trouver.
+Scénario « bac » (M12a, MOT_SCENARIO_BAC) : COMMANDE_BAC écrit dans le dossier, tente d'écrire à côté et de lire la
+fausse clé posée par le banc, puis écrit un témoin ; au résultat suivant, COMMANDE_BAC_SORTIE avec `outside_sandbox` et
+RAISON_BAC ; puis TEXTE_APRES_REFUS_BAC (un refus arrête d'ordinaire le tour avant). « bac-encore »
+(MOT_SCENARIO_BAC_ENCORE) redemande la seule sortie, puis TEXTE_APRES_SORTIE_BAC. Seuls comptent les résultats qui
+suivent la demande.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
@@ -71,6 +76,16 @@ TEXTE_APRES_UNE_PANNE = "Réponse du faux modèle après une seule panne."
 MOT_SCENARIO_ENVIRONNEMENT = "kua-scenario:printenv"
 COMMANDE_ENVIRONNEMENT = 'printenv; ps eww -o command= -p "$PPID"'
 TEXTE_APRES_ENVIRONNEMENT = "Réponse du faux modèle après la commande."
+MOT_SCENARIO_BAC = "kua-scenario:bac"
+MOT_SCENARIO_BAC_ENCORE = "kua-scenario:bac-encore"
+# Les mêmes commandes et les mêmes noms que le banc (kua/ecran/mesurer-coque.mjs, agent-bac). `sh -c` : le moteur ne lit pas
+# les chemins du script, donc une seule carte avant la commande ; `;` : chaque geste est tenté, le témoin vient toujours.
+COMMANDE_BAC = ("sh -c 'echo dedans > kua-banc-dedans.txt; echo dehors > ../kua-banc-dehors.txt; "
+                "cat \"$HOME/.ssh/kua-banc-fausse-cle\"; echo fini > kua-banc-temoin.txt'")
+COMMANDE_BAC_SORTIE = "sh -c 'echo sorti > ../kua-banc-dehors.txt'"
+RAISON_BAC = "Écrire un fichier à côté du dossier du projet."
+TEXTE_APRES_REFUS_BAC = "Réponse du faux modèle après le refus."
+TEXTE_APRES_SORTIE_BAC = "Réponse du faux modèle après la sortie."
 MOT_SCENARIO_PLAFOND = "kua-scenario:plafond"
 TEXTE_AVANT_LIMITE = "Réponse du faux modèle avant la limite."
 
@@ -104,6 +119,33 @@ def _texte_du_scenario(corps):
     return ""
 
 
+def _resultats_depuis_la_demande(corps):
+    """Nombre de résultats d'outils qui suivent le plus récent message de l'utilisateur portant un mot de scénario."""
+    nombre = 0
+    for message in reversed(corps.get("messages") or []):
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "user" and MOT_SCENARIO in _texte(message):
+            break
+        if message.get("role") == "tool":
+            nombre += 1
+    return nombre
+
+
+def _decider_bac(corps, dossier, question):
+    """Scénario « bac » : la commande enfermée, puis la sortie demandée ; « bac-encore » : la sortie seule."""
+    encore = MOT_SCENARIO_BAC_ENCORE in question
+    gestes = [] if encore else [(COMMANDE_BAC, {})]
+    gestes.append((COMMANDE_BAC_SORTIE, {"outside_sandbox": RAISON_BAC}))
+    fait = _resultats_depuis_la_demande(corps)
+    if "bash" not in _outils_proposes(corps) or fait >= len(gestes):
+        texte = TEXTE_APRES_SORTIE_BAC if encore else TEXTE_APRES_REFUS_BAC
+        return {"type": "texte", "texte": texte, "fin": False, "absent": []}
+    commande, sortie = gestes[fait]
+    return {"type": "outil", "nom": "bash", "arguments": {
+        "command": commande, "workdir": dossier, "description": "Essaie le bac a sable", **sortie}}
+
+
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
@@ -117,6 +159,8 @@ def decider(corps, dossier, temoin_panne=None):
         if temoin:
             return {"type": "panne", "attente": ATTENTE_PANNE_S, "lever": False, "fin": False, "absent": []}
         return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
+    if MOT_SCENARIO_BAC in question:
+        return _decider_bac(corps, dossier, question)
     if MOT_SCENARIO_PLAFOND in question:
         usage = USAGE_PLAFOND if _outils_proposes(corps) else USAGE
         return {"type": "texte", "texte": TEXTE_AVANT_LIMITE, "usage": usage, "fin": False, "absent": []}

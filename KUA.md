@@ -138,6 +138,10 @@ Ajouté :
   s'ouvre en « Restricted Mode », sans question (`security.workspace.trust.startupPrompt` vaut `never` par défaut) ; la
   vue d'explication, aucun moteur ni demande ; approbation par le bouton ; la même barre montre l'agent sans relancer
   Kua ; connexion, question, réponse. Parcours
+  `agent-bac` (M12a, scénario `bac.json`), sur un Mac hébergé par GitHub seulement (il pose une fausse clé dans `~/.ssh`
+  et la retire) : sans aucun réglage du bac, la commande autorisée écrit dans le dossier, pas à côté, et ne lit pas la
+  fausse clé ; la carte de sortie dit la protection, la commande entière et la raison de l'agent ; refusée, rien n'est
+  écrit ; redemandée et acceptée, le fichier l'est. Parcours
   `agent-plafond` (M6b-2, scénario `plafond.json`) : au plafond normal, une longue question et son titre (demandé après la limite,
   il ferait un second refus), une demande servie dont le faux modèle annonce
   une grosse dépense (`kua-scenario:plafond`), la suivante refusée ; la carte dit la limite et l'heure, sans bouton, ni

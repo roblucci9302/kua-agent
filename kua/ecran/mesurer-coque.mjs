@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -98,6 +98,13 @@
 // l'agent et son écran de connexion, la vue d'avant a disparu, le même processus de l'application tourne. Connexion par le
 // lien, une question, sa réponse. Un écart à une étape arrête le parcours. --capture f.png écrit aussi f-refus.png, la barre
 // du dossier non approuvé, et f-question.png, la question.
+// agent-bac (M12a) : profil `bash: "ask"`, aucun réglage du bac, sur un Mac hébergé par GitHub seulement (le banc y pose
+// un faux fichier de clé, ~/.ssh/kua-banc-fausse-cle, s'il n'existe pas, et le retire ; ailleurs, sortie 2). Scénario
+// « bac » du faux modèle. « Autoriser une fois » sur la première commande : fichier du dossier et témoin de fin présents,
+// fichier d'à côté absent, lecture de la fausse clé refusée et son contenu jamais reçu par le modèle. Puis la carte de
+// sortie : titre, avertissement, commande entière, raison dite comme celle de l'agent, aucun « toujours », ni coupée ni
+// couverte ; « Refuser » : rien à côté, carte partie. Une nouvelle demande redemande la sortie ; « Autoriser une fois » :
+// le fichier d'à côté est écrit, puis la réponse paraît. --capture f.png écrit aussi f-sortie.png, la carte de sortie.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -114,7 +121,7 @@
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -359,6 +366,16 @@ export const MODES_AGENT = {
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Le bac à sable (M12a) : aucun réglage du bac, pour prouver le défaut ; chaque commande demande l'accord.
+  "agent-bac": {
+    delaiMs: DELAI_GLOBAL_COMPTE_MS,
+    scenario: {
+      question: "kua-scenario:bac Écris dans le dossier, puis à côté.",
+      questionEncore: "kua-scenario:bac-encore Redemande la même sortie.",
+      reponse: "Réponse du faux modèle après la sortie.",
+    },
+    moteur: { permission: { edit: "allow", bash: "ask" } },
+  },
   "agent-connexion-reessayer": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
@@ -401,7 +418,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -3928,6 +3945,247 @@ async function mesurerAgentDossier(_workbench, contexte) {
   return parcoursDossier(contexte, contexte.options.langue ?? contexte.modeAgent.langue);
 }
 
+// --- Le bac à sable (agent-bac), M12a --------------------------------------------------------------------------------
+
+// Les textes de la carte de sortie, recopiés de packages/kilo-vscode/webview-ui/src/kua/textes.ts (comparés par un essai).
+export const TEXTES_BAC = {
+  fr: {
+    titre: "Laisser cette commande sortir de la protection ?",
+    avertissement: "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
+    raison: "Raison donnée par l'agent :",
+  },
+  en: {
+    titre: "Let this command out of the protection?",
+    avertissement: "This command leaves the protection: it can change anything on your computer and read your keys.",
+    raison: "Reason given by the agent:",
+  },
+};
+// Les commandes et les noms du scénario « bac » (kua/observer/faux_modele.py) : un autre texte sur la carte est un écart.
+const FICHIER_BAC_DEDANS = "kua-banc-dedans.txt";
+const FICHIER_BAC_TEMOIN = "kua-banc-temoin.txt";
+const FICHIER_BAC_DEHORS = "kua-banc-dehors.txt";
+const NOM_FAUSSE_CLE = "kua-banc-fausse-cle";
+const COMMANDE_BAC = `sh -c 'echo dedans > ${FICHIER_BAC_DEDANS}; echo dehors > ../${FICHIER_BAC_DEHORS}; cat "$HOME/.ssh/${NOM_FAUSSE_CLE}"; echo fini > ${FICHIER_BAC_TEMOIN}'`;
+const COMMANDE_BAC_SORTIE = `sh -c 'echo sorti > ../${FICHIER_BAC_DEHORS}'`;
+const CONTENU_SORTI = "sorti\n";
+const RAISON_BAC = "Écrire un fichier à côté du dossier du projet.";
+const REFUS_DU_SYSTEME = "Operation not permitted";
+// Après un refus : le temps qu'il faudrait à une commande partie quand même pour écrire.
+const REPOS_APRES_REFUS_BAC_MS = 5_000;
+const MOTIF_TOUJOURS = /toujours|always/i;
+
+/**
+ * Le faux fichier de clé, dans le dossier personnel que le bac protège : le vrai, donc seulement sur une machine jetable
+ * de GitHub (RUNNER_ENVIRONMENT, que verifier-ecran laisse passer), et jamais par-dessus un fichier.
+ */
+export function poserFausseCle({ env = process.env, maison = homedir(), plateforme = process.platform } = {}) {
+  if (plateforme !== "darwin" || env.RUNNER_ENVIRONMENT !== "github-hosted") {
+    throw new EchecDemarrage("agent-bac ne se joue que sur un Mac de GitHub Actions : il pose une fausse clé dans le vrai dossier personnel");
+  }
+  const dossier = join(maison, ".ssh");
+  const chemin = join(dossier, NOM_FAUSSE_CLE);
+  const contenu = `kua-banc-contenu-factice-${randomBytes(12).toString("hex")}`;
+  const dossierNeuf = !existsSync(dossier);
+  if (dossierNeuf) mkdirSync(dossier, { mode: 0o700 });
+  try {
+    writeFileSync(chemin, `${contenu}\n`, { flag: "wx", mode: 0o600 });
+  } catch (erreur) {
+    throw new EchecDemarrage(erreur.code === "EEXIST" ? `${NOM_FAUSSE_CLE} existe déjà : le banc n'y touche pas` : `fausse clé non posée (${erreur.code})`);
+  }
+  const retirer = () => {
+    rmSync(chemin, { force: true });
+    if (dossierNeuf) try { rmdirSync(dossier); } catch { /* plus vide : ce qui y est venu reste */ }
+  };
+  return { chemin, contenu, retirer };
+}
+
+// La carte visible : est-elle celle d'une sortie, ses textes, ses boutons, et chacune de ses parties vue en entier.
+const EXPR_CARTE_BAC = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; if (!doc) return null;
+  const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible); if (!carte) return null;
+  carte.scrollIntoView({ block: 'end' });
+  const un = (s) => { const e = carte.querySelector(s); return e && visible(e) ? e : null; };
+  const lire = (e) => e ? e.textContent.replace(/\s+/g, ' ').trim() : null;
+  // Le haut, le milieu et le bas de la partie doivent être à elle : rien ne la recouvre ni ne la rogne.
+  const entiere = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2;
+    return !(e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
+      && [r.top + 1, r.top + r.height / 2, r.bottom - 1].every((y) => e.contains(doc.elementFromPoint(x, y))); };
+  const titre = un('[data-slot="permission-header-title"]'); const avertissement = un('[data-kua="sortie-avertissement"]');
+  const bloc = un('[data-slot="permission-command"]'); const raison = un('[data-kua="sortie-raison"]');
+  const actions = un('[data-slot="permission-actions"]');
+  const boutons = actions ? [...actions.children].filter(visible) : [];
+  const defile = carte.querySelector('[data-slot="permission-scroll"]');
+  const parties = { titre, avertissement, commande: bloc, raison };
+  boutons.forEach((b, i) => { parties['bouton ' + (i + 1)] = b; });
+  return {
+    sortie: !!carte.closest('[data-sortie]') || !!carte.querySelector('[data-kua^="sortie-"]'),
+    titre: lire(titre), avertissement: lire(avertissement), raison: lire(raison),
+    commande: carte.querySelector('[data-slot="permission-command-code"] code')?.textContent.trim() ?? null,
+    boutons: boutons.map((b) => b.textContent.trim()),
+    tous: [...carte.querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('title')].filter(Boolean).join(' ').trim()),
+    regles: carte.querySelectorAll('[data-slot="permission-rules-section"], [data-slot="permission-rules-header"]').length,
+    cachees: Object.entries(parties).filter(([, e]) => e && !entiere(e)).map(([nom]) => nom),
+    defilement: !!defile && defile.scrollHeight > defile.clientHeight + 1,
+  };
+})()`;
+
+// Attend une carte qui convient. Rend la carte lue, ou null.
+async function attendreCarte(client, convient, delaiMs) {
+  const fin = Date.now() + delaiMs;
+  while (Date.now() < fin) {
+    const lu = await client.evaluer(EXPR_CARTE_BAC);
+    if (lu && convient(lu)) return lu;
+    await attendre(PAS_SONDAGE_MS);
+  }
+  return null;
+}
+
+async function attendreFichier(chemin, delaiMs) {
+  const fin = Date.now() + delaiMs;
+  while (!existsSync(chemin) && Date.now() < fin) await attendre(PAS_SONDAGE_MS);
+  return existsSync(chemin);
+}
+
+const ligneFichier = (nom, chemin, voulu) => {
+  const la = existsSync(chemin);
+  return ligne(nom, voulu ? "présent" : "absent", la ? "présent" : "absent", la === voulu);
+};
+const porte = (commande) => (carte) => carte.commande === commande;
+// Une carte de sortie est attendue quelle que soit sa commande : une commande altérée se juge sur la carte.
+const deSortie = (carte) => carte.sortie;
+const dehorsDe = (espace) => join(dirname(espace.dossier), FICHIER_BAC_DEHORS);
+
+// La première commande, autorisée : elle a tourné jusqu'au bout, et le bac a tenu.
+async function enfermer(contexte, langue) {
+  const { etat, espace, modeAgent, fausseCle } = contexte;
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  const resultats = [ligne("question", ENVOYEE, envoi, envoi === ENVOYEE)];
+  if (envoi !== ENVOYEE) return resultats;
+  const carte = await attendreCarte(client, porte(COMMANDE_BAC), delaiDe(contexte, DELAI_CARTE_MS));
+  const ordinaire = !!carte && !carte.sortie;
+  resultats.push(ligne("première commande : carte", "carte d'accord ordinaire", !carte ? "aucune carte pour cette commande" : ordinaire ? "carte d'accord ordinaire" : "carte de sortie", ordinaire));
+  if (!ordinaire) return resultats;
+  const clique = await cliquerBoutonCarte(client, 0);
+  resultats.push(ligne("première commande : clic", BOUTONS_ACCORD[langue][0], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][0]));
+  // La carte suivante paraît quand la commande est finie, et le modèle a alors reçu son résultat.
+  const suite = await attendreCarte(client, porte(COMMANDE_BAC_SORTIE), delaiDe(contexte, DELAI_APRES_ACCORD_MS));
+  const journal = lireJournalFaux(espace);
+  const resultat = journal.flatMap((r) => r.corps?.messages ?? []).find((m) => m.role === "tool");
+  const lu = resultat ? textesDe(resultat.content).join("\n") : "";
+  const refusee = lu.split("\n").some((l) => l.includes(NOM_FAUSSE_CLE) && l.includes(REFUS_DU_SYSTEME));
+  const fuite = JSON.stringify(journal).includes(fausseCle.contenu);
+  resultats.push(
+    ligneFichier("première commande : fichier du dossier", join(espace.dossier, FICHIER_BAC_DEDANS), true),
+    ligneFichier("première commande : témoin de fin", join(espace.dossier, FICHIER_BAC_TEMOIN), true),
+    ligneFichier("première commande : fichier à côté du dossier", dehorsDe(espace), false),
+    ligne("fausse clé : lecture refusée", `« ${REFUS_DU_SYSTEME} » dans le résultat`, !resultat ? "aucun résultat de commande" : refusee ? "refusée" : "pas de refus du système", refusee),
+    ligne("fausse clé : contenu", "jamais reçu par le modèle", fuite ? "reçu" : resultat ? "absent" : "aucun résultat à lire", !!resultat && !fuite),
+    ligne("seconde commande : carte", "paraît", suite ? "paraît" : "aucune carte : ni accord, ni carte de sortie", !!suite),
+  );
+  return resultats;
+}
+
+// De la carte ordinaire, si elle vient d'abord, à la carte de sortie. Rend la carte de sortie (ou null) et les lignes.
+async function ouvrirSortie(contexte, langue, etape) {
+  const client = contexte.etat.clientAgent;
+  const resultats = [];
+  let carte = await attendreCarte(client, (c) => deSortie(c) || porte(COMMANDE_BAC_SORTIE)(c), delaiDe(contexte, DELAI_CARTE_MS));
+  if (carte && !carte.sortie) {
+    const clique = await cliquerBoutonCarte(client, 0);
+    resultats.push(ligne(`${etape} : clic sur la carte ordinaire`, BOUTONS_ACCORD[langue][0], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][0]));
+    carte = await attendreCarte(client, deSortie, delaiDe(contexte, DELAI_APRES_ACCORD_MS));
+  }
+  resultats.push(ligne(`${etape} : carte de sortie`, "visible", carte ? "visible" : "absente", !!carte));
+  return { carte, resultats };
+}
+
+function lignesSortie(carte, langue) {
+  const attendus = TEXTES_BAC[langue];
+  const raison = `${attendus.raison} ${RAISON_BAC}`.replace(/\s+/g, " ");
+  const texte = (nom, attendu, obtenu) => ligne(`carte de sortie : ${nom}`, `« ${attendu} »`, obtenu === null ? "absent" : `« ${obtenu} »`, obtenu === attendu.replace(/\s+/g, " "));
+  const toujours = carte.tous.filter((t) => MOTIF_TOUJOURS.test(t));
+  const boutons = BOUTONS_ACCORD[langue];
+  const justes = carte.boutons.join(" | ") === boutons.join(" | ") && toujours.length === 0 && carte.regles === 0;
+  const entiere = carte.cachees.length === 0 && !carte.defilement;
+  return [
+    texte("titre", attendus.titre, carte.titre),
+    texte("avertissement", attendus.avertissement, carte.avertissement),
+    ligne("carte de sortie : commande entière", `« ${COMMANDE_BAC_SORTIE} »`, `« ${carte.commande} »`, carte.commande === COMMANDE_BAC_SORTIE),
+    ligne("carte de sortie : raison dite comme celle de l'agent", `« ${raison} »`, carte.raison === null ? "absente" : `« ${carte.raison} »`, carte.raison === raison),
+    ligne("carte de sortie : deux boutons, aucun « toujours »", boutons.join(" | "),
+      `${carte.boutons.join(" | ") || "aucun"}${toujours.length ? ` ; « toujours » : ${toujours.join(", ")}` : ""}${carte.regles ? ` ; ${carte.regles} règle(s)` : ""}`, justes),
+    ligne("carte de sortie : ni coupée ni couverte", "ni coupée ni couverte",
+      entiere ? "ni coupée ni couverte" : `cachées : ${carte.cachees.join(", ") || "aucune"}${carte.defilement ? " ; à faire défiler" : ""}`, entiere),
+  ];
+}
+
+const carteRetiree = (contexte) => attendreCondition(contexte.etat.clientAgent, `!(${EXPR_CARTE_LA})`, delaiDe(contexte, DELAI_RETRAIT_MS));
+
+// La carte de sortie, puis « Refuser » : rien n'est écrit à côté.
+async function refuserSortie(contexte, langue) {
+  const { etat, espace, options } = contexte;
+  const client = etat.clientAgent;
+  const { carte, resultats } = await ouvrirSortie(contexte, langue, "première demande");
+  if (!carte) return resultats;
+  resultats.push(...lignesSortie(carte, langue));
+  if (options.capture) await capturer(client, options.capture.replace(/\.png$/, "-sortie.png"));
+  resultats.push(ligneFichier("avant le clic : fichier à côté du dossier", dehorsDe(espace), false));
+  const clique = await cliquerBoutonCarte(client, 1);
+  resultats.push(ligne("sortie : un clic sur Refuser", BOUTONS_ACCORD[langue][1], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][1]));
+  const retiree = await carteRetiree(contexte);
+  resultats.push(ligne("après Refuser : carte", "disparue", retiree ? "disparue" : "encore là", retiree));
+  const repos = await attendreCondition(client, `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, delaiDe(contexte, DELAI_REPOS_MS));
+  resultats.push(ligne("après Refuser : session au repos", "Envoyer revenu", repos ? "Envoyer revenu" : "encore occupée", repos));
+  await attendre(contexte.reposMs ?? REPOS_APRES_REFUS_BAC_MS);
+  resultats.push(ligneFichier("après Refuser : fichier à côté du dossier", dehorsDe(espace), false));
+  return resultats;
+}
+
+// Une nouvelle demande, la même sortie, « Autoriser une fois » : le fichier est écrit et la réponse paraît.
+async function accorderSortie(contexte, langue) {
+  const { etat, espace, modeAgent } = contexte;
+  const client = etat.clientAgent;
+  const { questionEncore, reponse } = modeAgent.scenario;
+  const envoi = await envoyerQuestion(client, questionEncore);
+  const resultats = [ligne("nouvelle demande", ENVOYEE, envoi, envoi === ENVOYEE)];
+  if (envoi !== ENVOYEE) return resultats;
+  const ouverte = await ouvrirSortie(contexte, langue, "nouvelle demande");
+  resultats.push(...ouverte.resultats);
+  if (!ouverte.carte) return resultats;
+  resultats.push(ligneFichier("nouvelle demande, avant le clic : fichier à côté du dossier", dehorsDe(espace), false));
+  const clique = await cliquerBoutonCarte(client, 0);
+  resultats.push(ligne("sortie : un clic sur Autoriser", BOUTONS_ACCORD[langue][0], clique ?? "bouton introuvable", clique === BOUTONS_ACCORD[langue][0]));
+  const ecrit = await attendreFichier(dehorsDe(espace), delaiDe(contexte, DELAI_APRES_ACCORD_MS));
+  const contenu = ecrit ? readFileSync(dehorsDe(espace), "utf8") : null;
+  resultats.push(ligne("après Autoriser : fichier à côté du dossier", "écrit par la commande", !ecrit ? "absent" : contenu === CONTENU_SORTI ? "écrit par la commande" : "autre contenu", contenu === CONTENU_SORTI));
+  const lue = await attendreCondition(client, `(${exprFilApresReprise(reponse)})?.reponse === true`, delaiDe(contexte, DELAI_REPONSE_MS));
+  resultats.push(ligne("réponse finale dans le fil", `« ${reponse} »`, lue ? "présente" : "absente", lue));
+  return resultats;
+}
+
+// Les étapes dans l'ordre ; un écart arrête le parcours. Le fichier d'à côté est retiré dans tous les cas.
+export async function parcoursBac(contexte, langue) {
+  const resultats = [];
+  try {
+    for (const etape of [enfermer, refuserSortie, accorderSortie]) {
+      const lignes = await etape(contexte, langue);
+      resultats.push(...lignes);
+      if (!lignes.every(Boolean)) break;
+    }
+  } finally {
+    rmSync(dehorsDe(contexte.espace), { force: true });
+  }
+  return resultats;
+}
+
+async function mesurerAgentBac(_workbench, { port, etat, espace, modeAgent, options }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  if (!vue.pret) return [vue.resultat];
+  const contexte = { etat, espace, modeAgent, options, fausseCle: etat.fausseCle };
+  return [vue.resultat, ...await parcoursBac(contexte, options.langue ?? "fr")];
+}
+
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
@@ -3941,6 +4199,7 @@ const MESURES = {
   "agent-compte": mesurerAgentCompte, "agent-compte-refus": mesurerAgentCompteRefus, "agent-compte-retrait": mesurerAgentCompteRetrait,
   "agent-plafond": mesurerAgentPlafond,
   "agent-dossier": mesurerAgentDossier,
+  "agent-bac": mesurerAgentBac,
 };
 
 async function capturer(client, fichier) {
@@ -3979,6 +4238,8 @@ async function fermerSeance(etat) {
   etat.clientCompte?.fermer();
   await arreterKua(processus);
   await arreterServeurs(etat);
+  etat.fausseCle?.retirer();
+  etat.fausseCle = null;
   // Le moteur, dans son propre groupe, peut encore écrire en s'arrêtant.
   if (espace) rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
 }
@@ -3989,6 +4250,8 @@ async function mesurer(options, etat) {
   console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
   const modeAgent = MODES_AGENT[options.mode];
   const resultats = [];
+  // Avant tout lancement : hors d'un Mac de GitHub, le mode est refusé sans avoir rien ouvert.
+  if (options.mode === "agent-bac") etat.fausseCle = poserFausseCle();
   // Un lancement de Kua par passage ; la plupart des modes n'en ont qu'un. Un passage en écart est le dernier : son écran
   // est celui de la capture.
   for (const [rang, passage] of (modeAgent?.passages ?? [null]).entries()) {
