@@ -4476,6 +4476,10 @@ async function exporter(contexte, temoin) {
     return lus.length ? lus : null;
   }, DELAI_MENU_MS * 3) ?? [];
   resultats.push(ligne("avis après l'export", `« ${AVIS_EXPORT} »`, avis.join(" | ") || "aucun avis", avis.includes(AVIS_EXPORT)));
+  // L'avis ne doit pas couvrir la zone de saisie de l'agent : sa place dans la vue, reportée dans la fenêtre.
+  const zone = await client.evaluer(`(() => { const c = document.getElementById('${ID_CADRE_AGENT}'); const t = c?.contentDocument?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)}); if (!t) return null; const o = c.getBoundingClientRect(), r = (t.closest('.prompt-input-container') ?? t).getBoundingClientRect(); return { g: o.left + r.left, h: o.top + r.top, d: o.left + r.right, b: o.top + r.bottom }; })()`);
+  const couvre = await etat.client.evaluer(`(() => { const z = ${JSON.stringify(zone)}; const v = [...document.querySelectorAll('iframe.webview')].find((f) => f.getBoundingClientRect().width > 0 && getComputedStyle(f).visibility !== 'hidden')?.getBoundingClientRect(); const avis = [...document.querySelectorAll('.notification-toast')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0); if (!z || !v || !avis.length) return null; return avis.filter((r) => r.left < v.left + z.d && r.right > v.left + z.g && r.top < v.top + z.b && r.bottom > v.top + z.h).length; })()`);
+  resultats.push(ligne("l'avis d'export et la zone de saisie", "l'avis ne la couvre pas", couvre === null ? "non mesuré" : couvre ? `${couvre} avis par-dessus` : "à côté", couvre === 0));
   await imageDe(etat, options, "avis-export");
   return resultats;
 }
