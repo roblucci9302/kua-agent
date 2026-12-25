@@ -467,7 +467,7 @@ const layer = Layer.effect(
           const ouvertes = KuaAutorisations.references(cfg, ctx)
           const siens = construire(
             KuaAutorisations.sansProjet(cfg),
-            KuaAutorisations.competences(cfg, ctx, skillsLus),
+            KuaAutorisations.competences(cfg, ctx, skillsLus, flags),
             referencesLues.filter((reference) => reference.name in ouvertes).map((reference) => reference.path),
           )
           KuaAutorisations.marquer(cfg, agents, siens)

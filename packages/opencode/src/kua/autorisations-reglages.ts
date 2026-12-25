@@ -8,7 +8,8 @@
 // (`KILO_CONFIG_CONTENT`, `KILO_CONFIG`, réglages d'une organisation ou de l'administrateur de la machine).
 import os from "node:os"
 import path from "node:path"
-import { mergeDeep } from "remeda"
+import { findNodeAtLocation, parseTree } from "jsonc-parser"
+import { mergeDeep, unique } from "remeda"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
@@ -72,6 +73,17 @@ export async function heriter(projectDir: string, serveurs: Serveurs): Promise<A
   }
 }
 
+/**
+ * Où les Réglages écrivent une clé neuve (`getInsertionIndex` de jsonc-parser) : une règle générale, « * », passe devant les
+ * exceptions déjà écrites. À la fin, elle les effacerait toutes : la dernière règle qui convient gagne.
+ */
+export function placer(texte: string, chemin: readonly string[]) {
+  if (chemin.at(-1) !== "*" || chemin.at(-3) !== "permission") return undefined
+  const arbre = parseTree(texte)
+  const regle = arbre && findNodeAtLocation(arbre, chemin.slice(0, -1))
+  return regle?.type === "object" ? () => 0 : undefined
+}
+
 interface Decor {
   readonly herites: Autorisations
   readonly fusionner: (cible: Info, source: Info, confiance: boolean) => Info
@@ -89,6 +101,7 @@ const parle = (part: Part) =>
 export function cumuler({ herites, fusionner, fusionnerMarkdown }: Decor) {
   const piles: Record<Origine, Info> = { utilisateur: { ...herites.utilisateur }, projet: { ...herites.projet } }
   const regles: Record<Origine, Agents> = { utilisateur: { ...piles.utilisateur.agent }, projet: { ...piles.projet.agent } }
+  const principaux: Partial<Record<Origine, readonly string[]>> = {}
 
   const ajouter = (a: Origine, suivant: Info, confiance: boolean) => {
     piles[a] = fusionner(piles[a], garder(suivant), confiance)
@@ -97,11 +110,17 @@ export function cumuler({ herites, fusionner, fusionnerMarkdown }: Decor) {
 
   return {
     organisation: (agent: Agents) => ajouter("utilisateur", { agent }, true),
-    reglages: (source: string, suivant: Info, confiance: boolean) => ajouter(origine(source), suivant, confiance),
+    reglages(source: string, suivant: Info, confiance: boolean) {
+      const a = origine(source)
+      ajouter(a, suivant, confiance)
+      principaux[a] = suivant.experimental?.primary_tools ?? principaux[a]
+    },
     markdown(dossier: string, agents: Agents) {
       const a = deConfiance(dossier) ? "utilisateur" : "projet"
       piles[a].agent = fusionnerMarkdown(piles[a].agent ?? {}, agents, regles[a])
     },
+    /** Les outils refusés aux sous-agents (`primary_tools`) : le projet en ajoute, il n'en retire pas à l'utilisateur. */
+    principaux: () => principaux.projet && unique([...(principaux.utilisateur ?? []), ...principaux.projet]),
     /** Les deux piles, encore à convertir comme la pile commune : `mode` devient `agent`, `tools` devient `permission`. */
     piles,
     finir: (): Autorisations | undefined => {

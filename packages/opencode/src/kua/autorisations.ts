@@ -11,7 +11,9 @@ import { Global } from "@opencode-ai/core/global"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
 import type { Info as Agent } from "@/agent/agent"
 import type { Info } from "@/config/config"
+import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { preprocessConfig, resolveKey } from "@/kilocode/agent"
+import { ClaudeMigration } from "@/kilocode/config/claude-migration"
 import { resolveAll } from "@/kilocode/reference"
 import { Permission } from "@/permission"
 import type { InstanceContext } from "@/project/instance-context"
@@ -48,8 +50,9 @@ function rendre(agent: Reglage, sien: Reglage | undefined, champs: readonly (typ
 
 /**
  * Les agents à construire. Un projet ne renomme, ne retire, ne cache ni ne déguise un agent de l'utilisateur, ni un agent
- * plus fermé que « code » ; un agent que l'utilisateur a retiré ne revient pas ; aucun ne prend le nom d'un autre. Quand le
- * projet retire aussi « code » et « debug », il ne reste rien de plus libre : il peut retirer les autres.
+ * plus fermé que « code » ; un agent que l'utilisateur a retiré ne revient pas ; aucun ne prend le nom d'un autre, même à la
+ * casse près (« Ask » n'est pas construit). Quand le projet retire aussi « code » et « debug », il ne reste rien de plus
+ * libre : il peut retirer les autres.
  */
 export function agents(cfg: Info): Reglages {
   const tous = cfg.agent ?? {}
@@ -67,8 +70,10 @@ export function agents(cfg: Info): Reglages {
   const sien = (cle: string): Reglage | undefined =>
     siens[cle] ?? (resolveKey(cle) === "code" ? (siens.code ?? siens.build) : undefined)
   const pris = new Set([...NOMS, ...Object.entries(siens).flatMap(([cle, un]) => [cle, un.name ?? cle])].map(minuscules))
+  const usurpe = (cle: string) => autres[cle] && !sien(cle) && !NOMS.has(cle) && pris.has(minuscules(cle))
+  const retenus = Object.entries(tous).filter(([cle]) => !usurpe(cle))
   return Object.fromEntries(
-    Object.entries(tous).map(([cle, agent]): [string, Reglage] => {
+    retenus.map(([cle, agent]): [string, Reglage] => {
       const ecrit = sien(cle)
       const autre: Reglage | undefined = autres[cle]
       if (!autre) return [cle, agent]
@@ -159,16 +164,24 @@ function reel(chemin: string) {
   }
 }
 
-const contenu = (racine: string, dossier: string) => {
-  const [dedans, vrai] = [reel(racine), reel(dossier)]
-  return dedans !== undefined && vrai !== undefined && dedans !== path.parse(dedans).root && FSUtil.contains(dedans, vrai)
+/** Le chemin écrit, puis le vrai : une autorisation porte sur le premier, un lien peut mener ailleurs. */
+function sous(place: string, dossier: string): readonly [ecrit: boolean, vrai: boolean] {
+  const [dedans, vrai] = [reel(place), reel(dossier)]
+  return [FSUtil.contains(place, dossier), dedans !== undefined && vrai !== undefined && FSUtil.contains(dedans, vrai)]
 }
-const dansLeProjet = ({ directory, worktree }: Lieu, dossier: string) =>
-  contenu(worktree === "/" ? directory : worktree, dossier)
+
+/** Les deux chemins sont-ils dans le projet ? Un projet ouvert sur le disque entier n'ouvre rien. */
+function dansLeProjet({ directory, worktree }: Lieu, dossier: string) {
+  const racine = worktree === "/" ? directory : worktree
+  if (reel(racine) === path.parse(racine).root) return false
+  const [ecrit, vrai] = sous(racine, dossier)
+  // Git rend un vrai chemin : le dossier ouvert peut s'écrire autrement.
+  return vrai && (ecrit || FSUtil.contains(directory, dossier))
+}
 
 /**
  * Les références qui ouvrent un dossier sans question : celles de l'utilisateur, et celles du projet dont le vrai chemin
- * est dans le projet.
+ * est dans le projet, comme le chemin écrit.
  */
 export function references(cfg: Info, lieu: Lieu, lues: References = cfg.references ?? cfg.reference ?? {}): References {
   if (!cfg.autorisations) return lues
@@ -186,11 +199,24 @@ export function references(cfg: Info, lieu: Lieu, lues: References = cfg.referen
   )
 }
 
-/** Là où l'utilisateur range ses compétences, en plus de ses places de réglages. */
-const COMPETENCES = [".claude", ".agents"]
+type Drapeaux = Pick<RuntimeFlags.Info, "disableExternalSkills" | "disableClaudeCodeSkills">
+
+/** Les compétences que Kilo lit de lui-même chez l'utilisateur, en plus de ses places de réglages (`skill/index.ts`). */
+function externes({ disableExternalSkills, disableClaudeCodeSkills }: Drapeaux) {
+  if (disableExternalSkills) return []
+  const claude = !disableClaudeCodeSkills && !ClaudeMigration.globalHandoff()
+  return [...(claude ? [".claude"] : []), ".agents"].map((nom) => path.join(Global.Path.home, nom, "skills"))
+}
+
+/** Dans le dossier `skill` ou `skills` d'une place de réglages de l'utilisateur ? */
+function dansSesReglages(dossier: string) {
+  for (let ici = dossier; ici !== path.dirname(ici); ici = path.dirname(ici))
+    if (/^skills?$/.test(path.basename(ici)) && deConfiance(path.dirname(ici))) return true
+  return false
+}
 
 /** Les dossiers de compétences que l'utilisateur ouvre : sans ceux qu'il ne doit qu'aux `skills` du projet. */
-export function competences(cfg: Info, lieu: Lieu, dossiers: readonly string[]): string[] {
+export function competences(cfg: Info, lieu: Lieu, dossiers: readonly string[], drapeaux: Drapeaux): string[] {
   const { utilisateur, projet } = cfg.autorisations ?? {}
   const chemins = (paths: readonly string[] = []) =>
     paths.flatMap((un) => {
@@ -201,15 +227,14 @@ export function competences(cfg: Info, lieu: Lieu, dossiers: readonly string[]):
   const telecharges = (urls: readonly string[] = []) => (urls.length ? [path.join(Global.Path.cache, "skills")] : [])
   const siens = [...chemins(utilisateur?.skills?.paths), ...telecharges(utilisateur?.skills?.urls)]
   const autres = [...chemins(projet?.skills?.paths), ...telecharges(projet?.skills?.urls)]
-  const places = [...siens, ...COMPETENCES.map((nom) => path.join(Global.Path.home, nom))]
+  const places = [...siens, ...externes(drapeaux)]
   const deLui = (dossier: string) => {
-    if (places.some((place) => contenu(place, dossier))) return true
-    for (let ici = dossier; ici !== path.dirname(ici); ici = path.dirname(ici)) if (deConfiance(ici)) return true
-    return false
+    const lus = places.map((place) => sous(place, dossier))
+    const ecrit = lus.some(([ecrit]) => ecrit) || dansSesReglages(dossier)
+    return ecrit && (lus.some(([, vrai]) => vrai) || dansSesReglages(reel(dossier) ?? ""))
   }
-  return dossiers.filter(
-    (dossier) => !autres.some((place) => contenu(place, dossier)) || dansLeProjet(lieu, dossier) || deLui(dossier),
-  )
+  const amene = (dossier: string) => autres.some((place) => sous(place, dossier).some(Boolean))
+  return dossiers.filter((dossier) => !amene(dossier) || dansLeProjet(lieu, dossier) || deLui(dossier))
 }
 
 export * as KuaAutorisations from "./autorisations"

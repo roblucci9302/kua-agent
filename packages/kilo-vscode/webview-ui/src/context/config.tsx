@@ -204,7 +204,7 @@ interface ConfigContextValue {
   saveError: Accessor<SaveError | null>
   /** Dismiss the reported save or settings-write error. */
   clearSaveError: () => void
-  updateConfig: (partial: Partial<Config>) => void
+  updateConfig: (partial: Partial<Config>, entier?: boolean) => void // kua_change: `entier`, written as is (import)
   updateGlobalConfig: (partial: Partial<Config>) => void
   updateProjectConfig: (partial: Partial<Config>) => void
   updateSetting: (key: string, value: unknown) => void
@@ -800,10 +800,10 @@ export const ConfigProvider: ParentComponent = (props) => {
     clearTimeout(fallback)
   })
 
-  function updateConfig(partial: Partial<Config>) {
+  function updateConfig(partial: Partial<Config>, entier = false) { // kua_change: `entier`
     // Optimistically update local state with deep merge + null stripping
     // kua_change: start - ce que l'écran montrait d'un projet ne devient pas un réglage de l'utilisateur
-    const ecrit = sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))
+    const ecrit = entier ? partial : sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))
     setConfig((prev) => stripNulls(deepMerge(prev, partial)))
     // Accumulate in draft — will be sent on saveConfig()
     setDraft((prev) => deepMerge(prev as Config, ecrit))

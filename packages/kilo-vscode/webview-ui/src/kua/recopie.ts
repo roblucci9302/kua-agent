@@ -13,24 +13,45 @@ const branche = (valeur: unknown): Branche => {
   return typeof valeur === "string" ? { "*": valeur } : {}
 }
 
-function trier(change: Branche, vue: Branche, sienne: Branche): Branche {
+/** Les seuls réglages triés, ceux qui touchent aux droits. Le reste part tel quel, comme chez Kilo. */
+const DROITS = new Set(["permission", "agent", "tools", "skills"])
+
+/** Ce que nomment les clés d'une branche ; les outils sont sous `permission`, et chacun a ses motifs. */
+type Niveau = "reglages" | "agents" | "outils" | "motifs"
+
+function dessous(niveau: Niveau, cle: string): Niveau {
+  if (niveau === "agents") return "reglages"
+  if (niveau !== "reglages") return "motifs"
+  if (cle === "agent") return "agents"
+  return cle === "permission" ? "outils" : "reglages"
+}
+
+function trier(change: Branche, vue: Branche, sienne: Branche, niveau: Niveau = "reglages"): Branche {
   return Object.fromEntries(
     Object.entries(change).flatMap(([cle, valeur]) => {
       const vu = vue[cle]
       const sien = sienne[cle]
       if (isRecord(valeur)) {
-        const reste = trier(valeur, branche(vu), branche(sien))
+        const reste = trier(valeur, branche(vu), branche(sien), dessous(niveau, cle))
         if (Object.keys(reste).length === 0) return Object.keys(valeur).length === 0 ? [[cle, valeur]] : []
         // Un objet remplace une règle d'un mot : celle de l'utilisateur reste, en premier, car la dernière gagne.
         return [[cle, typeof sien === "string" ? { "*": sien, ...reste } : reste]]
       }
       if (Array.isArray(valeur)) {
+        // L'écran peut montrer la liste du projet à la place de la sienne : seuls l'ajout et le retrait la changent.
         const vus: unknown[] = Array.isArray(vu) ? vu : []
         const siens: unknown[] = Array.isArray(sien) ? sien : []
-        const reste = valeur.filter((un) => !vus.includes(un) || siens.includes(un))
-        return reste.length === 0 && valeur.length > 0 && siens.length === 0 ? [] : [[cle, reste]]
+        const gardes = siens.filter((un) => !vus.includes(un) || valeur.includes(un))
+        const ajoutes = valeur.filter((un) => !vus.includes(un) && !siens.includes(un))
+        return gardes.length === siens.length && ajoutes.length === 0 ? [] : [[cle, [...gardes, ...ajoutes]]]
       }
-      return valeur !== null && valeur !== undefined && valeur === vu && valeur !== sien ? [] : [[cle, valeur]]
+      if (valeur === null || valeur === undefined) {
+        // L'exception retirée est celle du projet : la sienne, que l'écran cachait, reste.
+        if (niveau === "motifs" && cle !== "*" && sien && sien !== vu) return []
+      } else if (valeur === vu && valeur !== sien) return []
+      // Un mot, ou le retour au défaut, change la règle générale : ses exceptions restent.
+      if (niveau === "outils" && isRecord(sien)) return [[cle, { "*": valeur ?? null }]]
+      return [[cle, valeur]]
     }),
   )
 }
@@ -40,6 +61,9 @@ function trier(change: Branche, vue: Branche, sienne: Branche): Branche {
  * `vue` : ce que l'écran montrait ; `sienne` : ses réglages à lui, modifications en attente comprises.
  */
 export function sansRecopie(change: Partial<Config>, vue: Config, sienne: Config): Partial<Config> {
-  // Le tri ne fait que retirer des clés, ou rendre à une règle celle de l'utilisateur : la forme reste celle de Config.
-  return trier(change as Branche, vue as Branche, sienne as Branche) as Partial<Config>
+  const droits: Branche = {}
+  const reste: Branche = {}
+  for (const [cle, valeur] of Object.entries(change)) (DROITS.has(cle) ? droits : reste)[cle] = valeur
+  // as : le tri retire des clés, ou rend à une règle ce que l'utilisateur en a écrit ; la forme reste celle de Config.
+  return { ...reste, ...trier(droits, vue as Branche, sienne as Branche) } as Partial<Config>
 }

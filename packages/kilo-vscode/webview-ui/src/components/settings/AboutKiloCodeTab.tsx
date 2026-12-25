@@ -34,7 +34,7 @@ const AboutKiloCodeTab: Component<AboutKiloCodeTabProps> = (props) => {
   const importConfig = (config: Config) => {
     const enabled = config.indexing?.enabled
     if (enabled === undefined) {
-      updateConfig(config)
+      updateConfig(config, true) // kua_change: M12b-2, an import is written whole
       return
     }
 
@@ -44,7 +44,7 @@ const AboutKiloCodeTab: Component<AboutKiloCodeTabProps> = (props) => {
     if (Object.keys(indexing).length > 0) next.indexing = indexing
     else delete next.indexing
 
-    updateConfig(next)
+    updateConfig(next, true) // kua_change: M12b-2
     updateGlobalConfig({ indexing: { enabled } })
   }
 

@@ -9,6 +9,7 @@ import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfigOverlay } from "./overlay"
 import { Excess } from "./excess"
+import { placer } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 
 export namespace KilocodeConfigWriter {
   export type Conflict = {
@@ -115,6 +116,7 @@ export namespace KilocodeConfigWriter {
         input,
         modify(input, parts, patch === null ? undefined : patch, {
           formattingOptions: { insertSpaces: true, tabSize: 2 },
+          getInsertionIndex: placer(input, parts), // kua_change: M12b-2, a new "*" goes before the exceptions
         }),
       )
     }

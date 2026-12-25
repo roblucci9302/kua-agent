@@ -1086,6 +1086,8 @@ const layer = Layer.effect(
         yield* convertir(droits.piles.projet, false)
         const autorisations = droits.finir()
         if (autorisations) result.autorisations = autorisations
+        const principaux = droits.principaux()
+        if (principaux && result.experimental) result.experimental = { ...result.experimental, primary_tools: principaux }
         // kua_change: end
 
         if (!result.username) {

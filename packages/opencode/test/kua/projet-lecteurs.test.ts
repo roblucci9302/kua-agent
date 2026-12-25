@@ -22,7 +22,7 @@ const CONNUS = {
   "agent/agent.ts": 1, // la construction de l'agent
   "cli/cmd/agent.ts": 1, // un affichage
   "kilocode/session/prompt.ts": 4, // reçoit `sansProjet(agent)`
-  "kilocode/tool/task.ts": 1, // reçoit une seule des deux listes à la fois
+  "kilocode/tool/task.ts": 1, // reçoit chaque liste à part, puis la liste mêlée, dont il ne tire que des refus
   "kua/droits.ts": 1, // la distinction elle-même
   "tool/truncate.ts": 1, // l'absence de règles
 }

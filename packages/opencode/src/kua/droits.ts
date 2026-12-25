@@ -1,9 +1,9 @@
 // kua_change: module de Kua (M12b-2) : les droits d'un agent, tels que chaque lecteur du moteur doit les lire.
 //
-// `agent.permission` mêle les règles de l'utilisateur et celles du projet : elle ne sert plus qu'à être montrée. Tout ce
-// qui décide passe par ici. Les deux listes ne se mettent jamais à la suite l'une de l'autre : la dernière règle gagne, un
-// `allow` du projet effacerait un refus. Un essai lit les sources et refuse un nouveau lecteur direct
-// (`projet-lecteurs.test.ts`).
+// `agent.permission` mêle les règles de l'utilisateur et celles du projet : elle ne permet rien. Elle sert à être montrée,
+// et à ajouter des refus aux sous-agents (`KiloTask.inherited`). Tout ce qui décide passe par ici. Les deux listes ne se
+// mettent jamais à la suite l'une de l'autre : la dernière règle gagne, un `allow` du projet effacerait un refus. Un essai
+// lit les sources et refuse un nouveau lecteur direct (`projet-lecteurs.test.ts`).
 import { Permission } from "@/permission"
 
 export interface Droits {
