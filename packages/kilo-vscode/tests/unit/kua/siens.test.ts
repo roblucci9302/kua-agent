@@ -69,8 +69,7 @@ describe("kua projet : reglages de l'utilisateur", () => {
     expect(fautifs).toEqual([])
   })
 
-  it("le moteur, l'hôte et le panneau se passent les réglages de l'utilisateur", () => {
-    expect(lire("src/KiloProvider.ts")).toContain("data.siens ? { ...data.effective, siens: data.siens } : data.effective")
+  it("le panneau donne aux Réglages celles de l'utilisateur, modifications en attente comprises", () => {
     const contexte = lire("webview-ui/src/context/config.tsx")
     expect(contexte).toContain("createMemo(() => sienne(config(), draft()))")
     expect(contexte).toContain("sienne: siens,")

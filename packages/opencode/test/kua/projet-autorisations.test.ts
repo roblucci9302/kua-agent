@@ -741,21 +741,27 @@ describe("kua projet : autorisations", () => {
     const { projet } = monde(siens)
     // Aussi celles qu'il écrit dans un fichier d'agent.
     poser(Global.Path.config, { "agent/relecteur.md": "---\npermission:\n  edit: deny\n---\nRelis.\n" })
+    // Les deux lectures de l'application : la configuration, et celle qui suit un enregistrement.
     const lire = async () => {
-      const reponse = await Server.Default().app.request("/config/overlay?scope=global", {
-        headers: { "x-kilo-directory": projet },
-      })
-      expect(reponse.status).toBe(200)
-      return reponse.json()
+      const [config, overlay] = await Promise.all(
+        ["/config", "/config/overlay?scope=global"].map(async (route) => {
+          const reponse = await Server.Default().app.request(route, { headers: { "x-kilo-directory": projet } })
+          expect(reponse.status).toBe(200)
+          return reponse.json()
+        }),
+      )
+      return [config, overlay.effective]
     }
     // Un projet muet ne change rien à ce que l'écran reçoit.
-    expect(await lire()).not.toHaveProperty("siens")
+    for (const recue of await lire()) expect(recue).not.toHaveProperty("siens")
     await disposeAllInstances()
     poser(projet, { "kilo.json": { permission: { bash: "allow" }, agent: { code: { permission: { edit: "allow" } } } } })
-    const recu = await lire()
-    expect(recu.effective.permission.bash).toBe("allow")
-    expect(recu.siens).toMatchObject(siens)
-    expect(recu.siens.agent.relecteur.permission).toEqual({ edit: "deny" })
+    for (const recue of await lire()) {
+      expect(recue.permission.bash).toBe("allow")
+      expect(recue.siens).toMatchObject(siens)
+      expect(recue.siens.agent.relecteur.permission).toEqual({ edit: "deny" })
+      expect(recue).not.toHaveProperty("autorisations")
+    }
   }, DELAI)
 
   const competence = (nom: string) => `---\nname: ${nom}\ndescription: Essai.\n---\nFais.\n`
