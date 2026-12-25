@@ -36,7 +36,7 @@ import { permissionDiffs } from "./permission-diff-utils"
 import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
-import { FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
+import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
 import { lireSortie, texteSortie } from "../../kua/sortie-lecture" // kua_change: M12a
 
 let rulesExpandedPreference = false
@@ -397,9 +397,12 @@ export const PermissionDock: Component<{
                 <>
                   <Show when={cmdDescription()}>
                     {(desc) => (
-                      <div data-slot="permission-hint" data-wrap>
-                        {desc()}
-                      </div>
+                      // kua_change: M12a, sur la carte de git, un texte de l'agent est dit comme le sien
+                      <Show when={!sandboxEscalation()} fallback={<DescriptionDeLAgent texte={desc()} />}>
+                        <div data-slot="permission-hint" data-wrap>
+                          {desc()}
+                        </div>
+                      </Show>
                     )}
                   </Show>
                   <Show when={sandboxEscalation()}>

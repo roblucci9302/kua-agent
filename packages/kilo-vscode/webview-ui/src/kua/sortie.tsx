@@ -7,7 +7,7 @@ import { useLanguage } from "../context/language"
 import { displayText } from "../components/chat/permission-dock-utils"
 import { finDeCommande, texteSortie, type Sortie } from "./sortie-lecture"
 
-/** Sous la commande : où elle tourne, si ce n'est pas le projet, puis la raison de l'agent. */
+/** Sous la commande : où elle tourne, si ce n'est pas le projet, puis pourquoi, selon Kua et selon l'agent. */
 export function RaisonDeSortie(props: { sortie: Sortie }) {
   const language = useLanguage()
   return (
@@ -19,16 +19,34 @@ export function RaisonDeSortie(props: { sortie: Sortie }) {
           </div>
         )}
       </Show>
-      <div data-slot="permission-hint" data-wrap data-kua="sortie-raison">
-        <Show when={props.sortie.raison} fallback={texteSortie(language.locale(), "sansRaison")}>
-          {(raison) => (
-            <>
-              {texteSortie(language.locale(), "raison")} <q>{displayText(raison())}</q>
-            </>
-          )}
-        </Show>
-      </div>
+      <Show when={props.sortie.motif}>
+        <div data-slot="permission-hint" data-wrap data-kua="sortie-motif">
+          {texteSortie(language.locale(), "motif")}
+        </div>
+      </Show>
+      {/* Quand Kua demande de lui-même, l'agent n'avait pas de raison à donner : ne pas le lui reprocher. */}
+      <Show when={props.sortie.raison || !props.sortie.motif}>
+        <div data-slot="permission-hint" data-wrap data-kua="sortie-raison">
+          <Show when={props.sortie.raison} fallback={texteSortie(language.locale(), "sansRaison")}>
+            {(raison) => (
+              <>
+                {texteSortie(language.locale(), "raison")} <q>{displayText(raison())}</q>
+              </>
+            )}
+          </Show>
+        </div>
+      </Show>
     </>
+  )
+}
+
+/** Sur la carte de git : la description, écrite par l'agent, dite comme la sienne. `texte` est déjà rendu visible. */
+export function DescriptionDeLAgent(props: { texte: string }) {
+  const language = useLanguage()
+  return (
+    <div data-slot="permission-hint" data-wrap data-kua="description-agent">
+      {texteSortie(language.locale(), "description")} <q>{props.texte}</q>
+    </div>
   )
 }
 

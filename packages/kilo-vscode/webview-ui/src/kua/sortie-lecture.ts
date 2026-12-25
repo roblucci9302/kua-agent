@@ -9,6 +9,8 @@ import { texteKua } from "./textes"
 export interface Sortie {
   raison?: string
   dossier?: string
+  /** Kua a posé la question de lui-même : la commande joint un serveur git. */
+  motif?: "serveur"
 }
 
 const LIGNES_COURTES = 4
@@ -17,7 +19,7 @@ const SIGNES_DE_FIN = 160
 /** Des blancs d'affilée, ou des lignes vides, servent à pousser une suite hors de la vue. */
 const BLANCS = /[^\S\n]{4,}|\s*\n\s*\n\s*/g
 
-type Cle = "titre" | "avertissement" | "raison" | "sansRaison" | "dossier" | "fin"
+type Cle = "titre" | "avertissement" | "motif" | "raison" | "sansRaison" | "description" | "dossier" | "fin"
 
 /** Un texte de cette carte. Il n'existe que chez Kua : le dictionnaire hérité ne connaît pas ces clés. */
 export function texteSortie(langue: string, cle: Cle, valeurs?: Record<string, string | number>) {
@@ -34,7 +36,11 @@ export function lireSortie(demande: Pick<PermissionRequest, "toolName" | "args">
   if (demande.toolName !== "sandbox_escalation" || !("horsDuBac" in args)) return undefined
   // Mal formée, elle reste une sortie : l'avertissement paraît, sans la raison.
   const lue: Record<string, unknown> = { ...(typeof args.horsDuBac === "object" ? args.horsDuBac : {}) }
-  return { raison: texte(lue.raison), dossier: texte(lue.dossier) }
+  return {
+    raison: texte(lue.raison),
+    dossier: texte(lue.dossier),
+    motif: lue.motif === "serveur" ? lue.motif : undefined,
+  }
 }
 
 /** Pour une commande qui ne tient pas d'un coup d'œil : son nombre de lignes, et ses derniers signes, tous visibles. */
