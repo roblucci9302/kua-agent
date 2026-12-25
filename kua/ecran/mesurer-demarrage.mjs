@@ -78,8 +78,14 @@ async function suivreHote(port, fin) {
   const trouvee = await cible(port, (c) => c.webSocketDebuggerUrl, fin);
   if (!trouvee) return null;
   const client = await connecter(trouvee.webSocketDebuggerUrl);
+  // Sans `awaitPromise` : au tout début de l'hôte, Node répond parfois « Promise was collected ».
+  const evaluer = async (expression) => {
+    const { result, exceptionDetails } = await client.envoyer("Runtime.evaluate", { expression, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
   // La console de l'hôte n'atteint pas le débogueur : ses messages sont relevés à la source, datés par la même horloge.
-  await client.evaluer(`(() => { if (globalThis.__kuaConsole) return; const releve = globalThis.__kuaConsole = [];
+  await evaluer(`(() => { if (globalThis.__kuaConsole) return; const releve = globalThis.__kuaConsole = [];
     for (const n of ['log', 'warn', 'error']) { const avant = console[n];
       console[n] = (...a) => { releve.push({ a: Date.now(), texte: a.slice(0, 2).map(String).join(' ').slice(0, 200) }); return avant.apply(console, a); }; } })()`);
   if (preparation === "profil") {
@@ -87,8 +93,8 @@ async function suivreHote(port, fin) {
     await client.envoyer("Profiler.setSamplingInterval", { interval: 2000 });
     await client.envoyer("Profiler.start");
   }
-  const lu = await client.evaluer("({ uptime: process.uptime(), maintenant: Date.now() })");
-  return { client, demarre: lu.maintenant - lu.uptime * 1000, connecte: Date.now() };
+  const lu = await evaluer("({ uptime: process.uptime(), maintenant: Date.now() })");
+  return { client, evaluer, demarre: lu.maintenant - lu.uptime * 1000, connecte: Date.now() };
 }
 
 async function suivreVue(port, t, fin) {
@@ -209,12 +215,12 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
         writeFileSync(join(dossierSortie, `${situation}.cpuprofile`), JSON.stringify(profile));
         detail.profilDebut = (hote.connecte - debut) / 1000;
       }
-      const messages = JSON.parse(await hote.client.evaluer("JSON.stringify(globalThis.__kuaConsole ?? [])"));
+      const messages = JSON.parse(await hote.evaluer("JSON.stringify(globalThis.__kuaConsole ?? [])"));
       for (const [nom, motif] of CONSOLE) {
         const m = messages.find((x) => x.texte.includes(motif));
         if (m) t(nom, m.a);
       }
-      const marques = await hote.client.evaluer("JSON.stringify(globalThis.MonacoPerformanceMarks?.getMarks?.() ?? null)").catch(() => null);
+      const marques = await hote.evaluer("JSON.stringify(globalThis.MonacoPerformanceMarks?.getMarks?.() ?? null)").catch(() => null);
       detail.marquesHote = (JSON.parse(marques ?? "null") ?? []).map((m) => [m.name, (m.startTime - debut) / 1000]);
       detail.console = messages.filter((m) => /Kilo|Kua/i.test(m.texte)).slice(0, 400)
         .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ")]);
