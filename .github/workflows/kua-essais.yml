@@ -47,7 +47,8 @@ jobs:
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
-        kua projet : avertissement >=4
+        kua projet : avertissement >=6
+        kua projet : messages >=3
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -137,6 +138,7 @@ jobs:
         ./test/kua/bac-sortie.test.ts
         ./test/kua/bac-lecture.test.ts
         ./test/kua/projet-reglages.test.ts
+        ./test/kua/projet-outils.test.ts
         ./test/config/config.test.ts
         ./test/config/plugin.test.ts
         ./test/kilocode/config/config.test.ts
@@ -159,7 +161,7 @@ jobs:
         ./test/tool/shell.test.ts
         ./test/tool/task.test.ts
         ./test/tool/grep.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "57"
+      FICHIERS_MOTEUR_ATTENDUS: "58"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -176,14 +178,16 @@ jobs:
         kua bac : git >=8
         kua bac : sortie >=12
         kua bac : lecture >=4
-        kua projet : reglages >=18
+        kua projet : reglages >=22
+        kua projet : outils >=2
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
         ./test/project.test.ts
         ./test/config/config.test.ts
         ./test/config/plugin.test.ts
-      FICHIERS_COEUR_ATTENDUS: "4"
+        ./test/kua/projet.test.ts
+      FICHIERS_COEUR_ATTENDUS: "5"
       ESSAIS_BAC: >-
         ./test/proxy.test.ts
         ./test/backend.test.ts
@@ -255,7 +259,7 @@ jobs:
           set -e
           cat "${RUNNER_TEMP}/essais-coeur.txt"
           bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-coeur.txt" "${FICHIERS_COEUR_ATTENDUS}" \
-            <<< ""
+            <<< "kua projet : second lecteur >=2"
           exit "${CODE}"
 
       - name: Typage du coeur

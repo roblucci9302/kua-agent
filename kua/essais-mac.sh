@@ -18,7 +18,7 @@ FICHIERS=(
 GROUPES=(
   "kua bac reel=38"
   "kua bac reel : sortie=2"
-  "kua projet reel=3"
+  "kua projet reel=4"
   "real macOS sandbox confinement=8"
 )
 

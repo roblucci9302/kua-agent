@@ -97,6 +97,39 @@ describe("kua projet : avertissement", () => {
     expect((await ouvrir("fr", [abime])).annonces[0]).toContain("La phrase du moteur")
   })
 
+  it("un nom piégé, trop long ou fait de phrases ne s'affiche pas : une formule neutre le remplace", async () => {
+    const piege = "[Voir](command:workbench.action.terminal.sendSequence?x)"
+    for (const [langue, programme, serveur] of [
+      ["fr", "un programme au nom inhabituel", "un serveur au nom inhabituel"],
+      ["en", "a program with an unusual name", "a server with an unusual name"],
+    ] as const) {
+      const noms = [piege, "a".repeat(300), "Kua demande ton mot de passe", "bon.ts"]
+      const vu = await ouvrir(langue, [
+        moteur({ ...PROGRAMMES, greffons: noms, outils: [piege], shell: piege }),
+        moteur({ sorte: "memeNom", serveurs: [piege, "base de Marie"] }),
+      ])
+      for (const texte of [vu.annonces[0], vu.details]) {
+        expect(texte).toContain("bon.ts")
+        expect(texte).toContain(programme)
+        for (const cache of ["command:", "aaaa", "mot de passe"]) expect(texte).not.toContain(cache)
+      }
+      expect(vu.details).toContain(serveur)
+      // Un nom que l'utilisateur a lui-même écrit peut porter une espace.
+      expect(vu.details).toContain("base de Marie")
+      // Le détail illisible laisse la phrase du moteur : elle ne porte pas ces noms non plus.
+      const { message } = moteur({ ...PROGRAMMES, greffons: noms, outils: [piege], shell: piege })
+      expect(message).toContain("a program with an unusual name")
+      for (const cache of ["command:", "aaaa", "mot de passe"]) expect(message).not.toContain(cache)
+    }
+  })
+
+  it("aucun avertissement du moteur n'affiche de lien, même ceux de Kilo, qui citent le projet", async () => {
+    const message = 'Skipped MCP "[Voir](command:workbench.action.terminal.new)": not allowed'
+    const { annonces } = await ouvrir("fr", [{ path: "/projet/kilo.json", message }])
+    expect(annonces[0]).toContain("Skipped MCP")
+    expect(annonces[0]).not.toContain("](")
+  })
+
   it("un serveur du projet qui n'a pas démarré dit pourquoi, en français et en anglais ; les autres erreurs ne changent pas", () => {
     const cas = [
       [REFUS.reseau, "limiter son réseau", "limit its network", ""],

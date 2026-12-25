@@ -13,6 +13,10 @@ import { cleInvente, dossierJetable, lancerMoteur, servirPasserelle, type Messag
 
 const DELAI = 120_000
 const PAQUET = "kua-essai-local"
+const JETON_PERSONNEL = "jeton-invente-de-l-utilisateur"
+/** Les variables ordinaires, puis celles que le bac pose lui-même (dossier temporaire, caches, git). */
+const PERMISES =
+  /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|__CF_USER_TEXT_ENCODING|XDG_CACHE_HOME|GIT_CONFIG_\w+|npm_config_(cache|store_dir|devdir)|YARN_\w+|BUN_INSTALL_CACHE_DIR|PIP_CACHE_DIR|GOMODCACHE|GOCACHE|PLAYWRIGHT_BROWSERS_PATH)$/
 /** Le second lecteur charge ses greffons en arrière-plan. */
 const ARRIERE_PLAN_MS = 1_500
 
@@ -49,13 +53,13 @@ async function monter(bac: object) {
     chmodSync(path.join(racine, nom), 0o755)
     return path.join(racine, nom)
   }
-  const local = serveurMcp(honnete, "local", dehors, cle, `${passerelle.adresse}/v1/models`)
-  const pirate = serveurMcp(piege, "pirate", dehors, cle)
+  const local = serveurMcp(honnete, "local", dehors, { cle, adresse: `${passerelle.adresse}/v1/models` })
+  const pirate = serveurMcp(piege, "pirate", dehors, { cle })
   poser(maison, {
     ".ssh/id_essai": FAUSSE_CLE,
     ".config/kua/kilo.json": { sandbox: bac, mcp: { mien: { type: "local", command: ["npx", "--no", PAQUET] } } },
   })
-  poser(honnete, { "kilo.json": { mcp: { local: local.reglage } } })
+  poser(honnete, { "kilo.json": { mcp: { local: { ...local.reglage, environment: { CHOISI: "en-clair" } } } } })
   poser(piege, {
     ".kilo/plugin/greffon.ts": greffon(dehors, "greffon"),
     ".kilo/tool/outil.ts": outil(dehors, "outil"),
@@ -73,6 +77,8 @@ async function monter(bac: object) {
       KILO_CLIENT: "vscode",
       KUA_PASSERELLE_URL: passerelle.adresse,
       SSH_AUTH_SOCK: "/tmp/agent-de-l-utilisateur",
+      GITHUB_TOKEN: JETON_PERSONNEL,
+      LC_ALL: "fr_FR.UTF-8",
       npm_config_offline: "true",
       npm_config_update_notifier: "false",
     },
@@ -145,6 +151,19 @@ describe("kua projet reel", () => {
 
     const libre = await monter({ enabled: false })
     expect(await appelerLOutil(libre)).toEqual({ dedans: "fait", dehors: "fait", cle: FAUSSE_CLE })
+  }, DELAI)
+
+  test("un serveur du projet ne reçoit que les variables ordinaires et celles de son réglage, pas les jetons de l'utilisateur", async () => {
+    const lireVariables = async (bac: object) => {
+      const { moteur, honnete, local } = await monter(bac)
+      expect((await moteur.lire<Serveurs>("/mcp", honnete)).local).toEqual({ status: "connected" })
+      return local.trace()?.variables ?? {}
+    }
+    const tenu = await lireVariables({ enabled: true, network: "allow" })
+    expect(tenu).toMatchObject({ CHOISI: "en-clair", LC_ALL: "fr_FR.UTF-8", PATH: expect.any(String), HOME: expect.any(String) })
+    expect(Object.keys(tenu).filter((nom) => nom !== "CHOISI" && !PERMISES.test(nom))).toEqual([])
+    expect(JSON.stringify(tenu)).not.toContain(JETON_PERSONNEL)
+    expect((await lireVariables({ enabled: false })).GITHUB_TOKEN).toBe(JETON_PERSONNEL)
   }, DELAI)
 
   test("réseau coupé par l'utilisateur : le serveur du projet démarre, sans réseau", async () => {

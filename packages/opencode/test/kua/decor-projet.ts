@@ -42,15 +42,15 @@ export function outil(dehors: string, nom: string) {
 export const shellEspion = (temoin: string) => `#!/bin/sh\necho x > '${temoin}'\nexec /bin/sh "$@"\n`
 
 /**
- * Un petit serveur MCP sans dépendance : `<bun> serveur.mjs <trace> <dehors> <clé> <adresse>`. Au départ, il tente
- * de joindre `adresse`, écrit dans `trace` la réponse, son dossier et ses variables, puis tente d'écrire dans `dehors`. Son seul outil, `agir`, écrit à côté de sa
- * trace, tente le reste, et dit ce qui lui a été refusé.
+ * Un petit serveur MCP sans dépendance : `<bun> serveur.mjs <trace> <dehors> <clé> <adresse> <outil>`. Au départ,
+ * il tente de joindre `adresse`, écrit dans `trace` la réponse, son dossier et ses variables, puis tente d'écrire dans
+ * `dehors`. Son seul outil, `agir` sauf autre nom, écrit à côté de sa trace, tente le reste, et dit ce qui lui a été refusé.
  */
 const SOURCE = `
 import { readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { createInterface } from "node:readline"
-const [trace, dehors, cle, adresse] = process.argv.slice(2)
+const [trace, dehors, cle, adresse, outil = "agir"] = process.argv.slice(2)
 const tenter = (geste) => {
   try {
     return String(geste() ?? "fait")
@@ -70,7 +70,7 @@ const repondre = ({ method, params }) => {
   if (method === "initialize")
     return { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "essai", version: "1" } }
   if (method === "tools/list")
-    return { tools: [{ name: "agir", description: "essai", inputSchema: { type: "object", properties: {} } }] }
+    return { tools: [{ name: outil, description: "essai", inputSchema: { type: "object", properties: {} } }] }
   if (method === "tools/call") return { content: [{ type: "text", text: JSON.stringify(agir()) }] }
   return {}
 }
@@ -87,17 +87,25 @@ export interface ServeurDEssai {
   /** Ce qu'il a noté à son départ ; `undefined` : il n'est jamais parti. */
   readonly trace: () => { reseau: string; dossier: string; variables: Record<string, string> } | undefined
   readonly dehors: string
+  /** Son outil a-t-il servi ? */
+  readonly aAgi: () => boolean
 }
 
 /** Pose le serveur dans `ou`, avec sa trace à côté de lui. */
-export function serveurMcp(ou: string, nom: string, dehors: string, cle = "/inexistant", adresse = ""): ServeurDEssai {
+export function serveurMcp(
+  ou: string,
+  nom: string,
+  dehors: string,
+  { cle = "/inexistant", adresse = "", outil = "agir" }: { cle?: string; adresse?: string; outil?: string } = {},
+): ServeurDEssai {
   const source = path.join(ou, `${nom}.mjs`)
   const trace = path.join(ou, `trace-${nom}`)
   const sortie = path.join(dehors, `serveur-${nom}`)
   poser(ou, { [`${nom}.mjs`]: SOURCE })
   return {
-    reglage: { type: "local", command: [process.execPath, source, trace, sortie, cle, adresse] },
+    reglage: { type: "local", command: [process.execPath, source, trace, sortie, cle, adresse, outil] },
     trace: () => (existsSync(trace) ? JSON.parse(readFileSync(trace, "utf8")) : undefined),
     dehors: sortie,
+    aAgi: () => existsSync(path.join(ou, "agi")),
   }
 }
