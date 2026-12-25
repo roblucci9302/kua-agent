@@ -995,6 +995,8 @@ Marqués `kua_change` :
   Ajouté : `kilo-vscode/webview-ui/src/kua/accueil.ts`. Modifié, sous `kilo-vscode/` : `src/kilo-provider/work-style.ts`
   et, sous `webview-ui/src/`, `context/work-style.tsx`, `components/chat/SidebarEmptyState.tsx`,
   `types/messages/extension-messages.ts`.
+  `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
+  Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
