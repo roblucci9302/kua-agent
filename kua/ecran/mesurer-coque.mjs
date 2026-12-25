@@ -4463,7 +4463,7 @@ async function mesurerAgentCopie(_workbench, contexte) {
   // 1) Dupliquer à partir d'un message : le bouton sous la deuxième bulle.
   const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
   await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
-  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /fork|dupliqu|forkMessage/i.test(b.getAttribute('aria-label') ?? ''))`;
+  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu/i.test(b.getAttribute('aria-label') ?? ''))`;
   const clic = await pointer(client, bouton);
   resultats.push(ligne("copie par message : bouton sous la deuxième bulle", "présent et cliqué", clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", !!clic));
   if (!clic) return resultats;

@@ -58,9 +58,10 @@ for (const temoin of [false, true]) {
   });
 }
 
-test("capacités : les scénarios jouent les trois modes, ou leurs trois témoins", () => {
+test("capacités : les scénarios jouent les trois modes, et chaque témoin seul", () => {
   const scenarios = join(dirname(fileURLToPath(import.meta.url)), "..", "scenarios");
   const modes = (nom) => JSON.parse(readFileSync(join(scenarios, nom), "utf8")).etapes.map((e) => e.mode);
   assert.deepEqual(modes("capacites.json"), [...NOMS, "agent-refus"]);
-  assert.deepEqual(modes("capacites-temoins.json"), [...NOMS.map((n) => `${n}-temoin`), "agent-refus"]);
+  // Le compte rendu s'arrête à la première étape rouge : un témoin par scénario, en dernier.
+  for (const nom of NOMS) assert.deepEqual(modes(`temoin-${nom.replace("agent-", "")}.json`), ["agent-refus", `${nom}-temoin`]);
 });
