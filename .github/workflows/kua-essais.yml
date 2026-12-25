@@ -165,7 +165,42 @@ jobs:
         ./test/tool/shell.test.ts
         ./test/tool/task.test.ts
         ./test/tool/grep.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "61"
+        ./test/kua/projet-autorisations.test.ts
+        ./test/kua/projet-autorisations-moteur.test.ts
+        ./test/agent/agent.test.ts
+        ./test/agent/plan-mode-subagent-bypass.test.ts
+        ./test/permission/next.test.ts
+        ./test/session/prompt.test.ts
+        ./test/session/system.test.ts
+        ./test/skill/skill.test.ts
+        ./test/tool/registry.test.ts
+        ./test/kilocode/agent-config-metadata.test.ts
+        ./test/kilocode/agent-permission-overrides.test.ts
+        ./test/kilocode/agent-routing.test.ts
+        ./test/kilocode/board-context.test.ts
+        ./test/kilocode/headless-session-agent.test.ts
+        ./test/kilocode/ignore-migrator.test.ts
+        ./test/kilocode/issue-8656-stall.test.ts
+        ./test/kilocode/mode-reminders.test.ts
+        ./test/kilocode/modes-migrator.test.ts
+        ./test/kilocode/plan-mode-ruleset-stacking.test.ts
+        ./test/kilocode/session-llm-request.test.ts
+        ./test/kilocode/session-prompt-permission-refresh.test.ts
+        ./test/kilocode/subagent-edit-allowlist.test.ts
+        ./test/kilocode/task-edit-permissions.test.ts
+        ./test/kilocode/task-nesting.test.ts
+        ./test/kilocode/worktree-project-skills.test.ts
+        ./test/kilocode/permission/agent-manager-prompt.test.ts
+        ./test/kilocode/permission/deny-provenance.test.ts
+        ./test/kilocode/permission/env-read.test.ts
+        ./test/kilocode/permission/external-directory-allow.test.ts
+        ./test/kilocode/permission/gh-readonly.test.ts
+        ./test/kilocode/permission/next.always-rules.test.ts
+        ./test/kilocode/permission/permission-origins.test.ts
+        ./test/kilocode/permission/provenance.test.ts
+        ./test/kilocode/permission/skill-shell.test.ts
+        ./test/kilocode/session/workflow-tools.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "96"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -184,6 +219,7 @@ jobs:
         kua bac : lecture >=4
         kua projet : reglages >=22
         kua projet : outils >=2
+        kua projet : autorisations >=66
         kua racine >=13
         kua racine : formes >=42
         kua racine : ordinaires >=3
