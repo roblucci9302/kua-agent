@@ -26,6 +26,7 @@ import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
 import { horsDuBac } from "@/kua/bac" // kua_change: M12a
+import { droits } from "@/kua/droits" // kua_change: M12b-2
 import { Database } from "@opencode-ai/core/database/database"
 
 export interface TaskPromptOps {
@@ -162,7 +163,7 @@ export const TaskTool = Tool.define(
       // kilocode_change end
 
       const canTask = depth + 1 < (cfg.subagent_depth ?? 1) // kilocode_change - honor upstream's opt-in depth limit
-      const canTodo = next.permission.some((rule) => rule.permission === "todowrite")
+      const canTodo = droits(next).regles.some((rule) => rule.permission === "todowrite") // kua_change: M12b-2
 
       const session = params.task_id
         ? yield* sessions.get(SessionID.make(params.task_id)).pipe(Effect.catchCause(() => Effect.succeed(undefined)))

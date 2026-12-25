@@ -1,5 +1,6 @@
 import { Config } from "@/config/config"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
+import { AvecSiens } from "@/kua/siens" // kua_change: M12b-2
 import { Provider } from "@/provider/provider"
 import { Schema } from "effect" // kilocode_change
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
@@ -24,7 +25,7 @@ export const ConfigApi = HttpApi.make("config")
       .add(
         HttpApiEndpoint.get("get", root, {
           query: WorkspaceRoutingQuery,
-          success: described(ConfigV1.Info, "Get config info"),
+          success: described(AvecSiens, "Get config info"), // kua_change: M12b-2
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "config.get",

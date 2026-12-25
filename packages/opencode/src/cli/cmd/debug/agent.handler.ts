@@ -14,6 +14,7 @@ import { iife } from "../../../util/iife"
 import { fail } from "../../effect-cmd"
 import { InstanceRef } from "@/effect/instance-ref"
 import type { InstanceContext } from "@/project/instance-context"
+import { caches, droits } from "@/kua/droits" // kua_change: M12b-2
 
 export const debugAgent = Effect.fn("Cli.debug.agent")(function* (args: {
   name: string
@@ -86,10 +87,12 @@ const getAvailableTools = Effect.fn("Cli.debug.agent.getAvailableTools")(functio
 })
 
 function resolveTools(agent: Agent.Info, availableTools: { id: string }[]) {
-  const disabled = Permission.disabled(
+  // kua_change: start - M12b-2
+  const disabled = caches(
     availableTools.map((tool) => tool.id),
-    agent.permission,
+    agent,
   )
+  // kua_change: end
   const resolved: Record<string, boolean> = {}
   for (const tool of availableTools) {
     resolved[tool.id] = !disabled.has(tool.id)
@@ -169,7 +172,10 @@ const createToolContext = Effect.fn("Cli.debug.agent.createToolContext")(functio
   }
   yield* sessionSvc.updateMessage(message)
 
-  const ruleset = Permission.merge(agent.permission, session.permission ?? [])
+  // kua_change: start - M12b-2
+  const { regles, projet } = droits(agent)
+  const ruleset = Permission.merge(regles, session.permission ?? [])
+  // kua_change: end
 
   return {
     sessionID: session.id,
@@ -182,7 +188,7 @@ const createToolContext = Effect.fn("Cli.debug.agent.createToolContext")(functio
     ask(req: Omit<PermissionV1.Request, "id" | "sessionID" | "tool">) {
       return Effect.sync(() => {
         for (const pattern of req.patterns) {
-          const rule = Permission.evaluate(req.permission, pattern, ruleset)
+          const rule = Permission.decider(req.permission, pattern, { ruleset, projet }) // kua_change: M12b-2
           if (rule.action === "deny") {
             throw new PermissionV1.DeniedError({ ruleset })
           }

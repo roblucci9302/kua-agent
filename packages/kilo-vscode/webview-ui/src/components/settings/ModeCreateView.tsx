@@ -17,7 +17,7 @@ interface Props {
 
 const ModeCreateView: Component<Props> = (props) => {
   const language = useLanguage()
-  const { config, updateConfig } = useConfig()
+  const { sienne: config, updateConfig } = useConfig() // kua_change
 
   const [name, setName] = createSignal("")
   const [description, setDescription] = createSignal("")

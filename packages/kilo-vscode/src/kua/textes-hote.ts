@@ -4,8 +4,12 @@
 // Les phrases réécrites valent en français et en anglais seulement : les autres langues gardent leur texte, filtré.
 // Les clés « kua. » traduisent des textes que Kilo écrivait en dur : français, sinon anglais.
 
+import { TUTOIEMENT_HOTE } from "./tutoiement-hote"
+
 const TEXTES: Record<"fr" | "en", Record<string, string>> = {
   fr: {
+    // En premier : une phrase de Kua pour la même clé l'emporte.
+    ...TUTOIEMENT_HOTE,
     "kua.code.ajouter": "Ajouter à Kua",
     "kua.code.corriger": "Corriger avec Kua",
     "kua.code.expliquer": "Expliquer avec Kua",

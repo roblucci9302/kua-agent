@@ -4,11 +4,11 @@ import { Cause, Duration, Effect, Layer, Option, Schedule, Context } from "effec
 import path from "path"
 import type { Agent } from "../agent/agent"
 import { FSUtil } from "@opencode-ai/core/fs-util"
-import { evaluate } from "@/permission/evaluate"
 import { Config } from "@/config/config"
 import { ToolID } from "./schema"
 import { TRUNCATION_DIR } from "./truncation-dir"
 import { horsDuBac } from "@/kua/bac" // kua_change: M12a
+import { refuse } from "@/kua/droits" // kua_change: M12b-2
 
 const RETENTION = Duration.days(7)
 
@@ -27,7 +27,7 @@ export interface Options {
 
 function hasTaskTool(agent?: Agent.Info) {
   if (!agent?.permission) return false
-  return evaluate("task", "*", agent.permission).action !== "deny"
+  return !refuse("task", "*", agent) // kua_change: M12b-2
 }
 
 export interface Interface {

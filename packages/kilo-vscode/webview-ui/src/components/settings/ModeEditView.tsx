@@ -6,6 +6,7 @@ import { Button } from "@kilocode/kilo-ui/button"
 import { IconButton } from "@kilocode/kilo-ui/icon-button"
 
 import { useConfig } from "../../context/config"
+import { agentMontre } from "../../kua/siens" // kua_change
 import { useProvider } from "../../context/provider"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
@@ -27,7 +28,7 @@ interface Props {
 
 const ModeEditView: Component<Props> = (props) => {
   const language = useLanguage()
-  const { config, updateConfig } = useConfig()
+  const { config: melee, sienne: config, updateConfig } = useConfig() // kua_change
   const provider = useProvider()
   const session = useSession()
 
@@ -38,7 +39,7 @@ const ModeEditView: Component<Props> = (props) => {
   const native = () => agent()?.native ?? false
   const [expanded, setExpanded] = createSignal(false)
 
-  const cfg = createMemo<AgentConfig>(() => config().agent?.[props.name] ?? {})
+  const cfg = createMemo<AgentConfig>(() => agentMontre(melee(), config(), props.name)) // kua_change
   const model = createMemo(() => parseModelString(cfg().model ?? undefined))
   const variants = createMemo(() => {
     const sel = model()

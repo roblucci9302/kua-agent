@@ -67,7 +67,6 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Bus } from "../bus"
 import { Agent } from "../agent/agent"
 import { Skill } from "../skill"
-import { Permission } from "@/permission"
 import { SessionStatus } from "@/session/status" // kilocode_change
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions" // kilocode_change - provide KiloSessions.Service so the notify_user tool's init resolves
 import { Git } from "@/git" // kilocode_change
@@ -84,6 +83,7 @@ import { MCP } from "@/mcp"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { McpCatalog } from "@/mcp/catalog"
 import { InstanceRef } from "@/effect/instance-ref" // kilocode_change
+import { refuse, visibles } from "@/kua/droits" // kua_change: M12b-2
 
 export function webSearchEnabled(
   providerID: ProviderV2.ID,
@@ -374,7 +374,7 @@ const layer = Layer.effect(
     const describeTask = Effect.fn("ToolRegistry.describeTask")(function* (agent: Agent.Info) {
       const items = (yield* agents.list()).filter((item) => item.mode !== "primary")
       const filtered = items.filter(
-        (item) => Permission.evaluate("task", item.name, agent.permission).action !== "deny",
+        (item) => !refuse("task", item.name, agent), // kua_change: M12b-2
       )
       const list = filtered.toSorted((a, b) => a.name.localeCompare(b.name))
       const description = list
@@ -400,8 +400,7 @@ const layer = Layer.effect(
       const mode = codeMode ?? (yield* Effect.promise(() => KiloCodeMode.load(flags, cfg)))
       if (!mode) return
       // kilocode_change end
-      const ruleset = Permission.merge(input.agent.permission, input.permission ?? [])
-      const tools = Permission.visibleTools(yield* mcp.tools(), ruleset)
+      const tools = visibles(yield* mcp.tools(), input.agent, input.permission) // kua_change: M12b-2
       if (Object.keys(tools).length === 0) return
       // kilocode_change start - describe the catalog with the resolved Code Mode module
       return mode.describeCatalog(tools, Object.keys(yield* mcp.clients()).map(McpCatalog.sanitize))
