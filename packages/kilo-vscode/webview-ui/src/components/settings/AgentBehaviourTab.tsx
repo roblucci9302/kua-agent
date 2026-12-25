@@ -1038,7 +1038,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
         {language.t("settings.agentBehaviour.discoveredSkills")}
       </h4>
       <Show
-        when={competences().length > 0}
+        when={competences().length > 0} // kua_change
         fallback={
           <Card style={{ "margin-bottom": "16px" }}>
             <div data-slot="settings-row-label-subtitle">{language.t("settings.agentBehaviour.noSkillsFound")}</div>
@@ -1046,7 +1046,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
         }
       >
         <Card style={{ "margin-bottom": "16px" }}>
-          <For each={competences()}>
+          <For each={competences() /* kua_change */}>
             {(skill, index) => (
               <div
                 style={{
@@ -1054,7 +1054,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                   "align-items": "center",
                   "justify-content": "space-between",
                   padding: "8px 0",
-                  "border-bottom": index() < competences().length - 1 ? "1px solid var(--border-weak-base)" : "none",
+                  "border-bottom": index() < competences().length - 1 ? "1px solid var(--border-weak-base)" : "none", // kua_change
                 }}
               >
                 <div style={{ flex: 1, "min-width": 0 }}>
