@@ -1,0 +1,460 @@
+// kua_change: ce que lance la commande « / » d'un projet (M12b-3a). Tourne aussi hors d'un Mac.
+//
+// La couture : les routes du vrai moteur. L'essai envoie `/nom` dans une vraie conversation, regarde ce que la ligne
+// « !`…` » a fait, et lit la demande qui part au modèle. Le moteur se croit sur Mac, dans l'application ; ici aucun système
+// ne tient le bac : la ligne d'un projet doit donc être refusée, jamais lancée dehors, et celle de l'utilisateur part. C'est
+// ainsi que se lit l'origine d'une commande. Le bac tenu pour de vrai : `projet-commandes-reel.test.ts`.
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs"
+import path from "node:path"
+import { Global } from "@opencode-ai/core/global"
+import { TsCheck } from "@/kilocode/ts-check"
+import { Server } from "@/server/server"
+import { disposeAllInstances } from "../fixture/fixture"
+import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
+import { poser } from "./decor-projet"
+
+const DELAI = 120_000
+const ALLUME = { sandbox: { enabled: true } }
+const ETEINT = { sandbox: { enabled: false } }
+const JETON = "jeton-invente-de-l-utilisateur"
+/** Des accès internes de Kua, inventés. */
+const INTERNES = {
+  KILO_MACHINE_ID: "machine-inventee",
+  KILO_CONSOLE_TOKEN: "console-inventee",
+  KILO_BROWSER_BROKER_TOKEN: "navigateur-invente",
+  KUA_JETON_ESSAI: "jeton-de-kua-invente",
+}
+
+const systeme = Object.getOwnPropertyDescriptor(process, "platform")
+const NEUVES: Readonly<Record<string, string | undefined>> = {
+  KILO_CLIENT: "vscode",
+  KUA_SANS_NPM: "1",
+  KILO_DISABLE_CODEBASE_INDEXING: "vscode-no-workspace",
+  KILO_CONFIG_DIR: undefined,
+  KILO_CONFIG_CONTENT: undefined,
+  KILO_PLATFORM: undefined,
+  KILO_TEST_HOME: undefined,
+  HOME: process.env.HOME,
+  ESSAI_JETON: undefined,
+  ...Object.fromEntries(Object.keys(INTERNES).map((nom) => [nom, undefined])),
+}
+const anciennes = Object.fromEntries(Object.keys(NEUVES).map((nom) => [nom, process.env[nom]]))
+
+function variables(valeurs: Readonly<Record<string, string | undefined>>) {
+  for (const [nom, valeur] of Object.entries(valeurs)) {
+    if (valeur === undefined) delete process.env[nom]
+    else process.env[nom] = valeur
+  }
+}
+
+/** Un modèle qui répond toujours la même chose. */
+let modele: ReturnType<typeof Bun.serve>
+
+beforeAll(() => {
+  if (systeme) Object.defineProperty(process, "platform", { ...systeme, value: "darwin" })
+  variables(NEUVES)
+  const morceau = (delta: object, finish_reason: string | null) => ({
+    id: "c",
+    object: "chat.completion.chunk",
+    created: 1,
+    model: "m",
+    choices: [{ index: 0, delta, finish_reason }],
+    ...(finish_reason ? { usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } } : {}),
+  })
+  const flux = [morceau({ role: "assistant", content: "vu" }, null), morceau({}, "stop")]
+  const corps = `${flux.map((un) => `data: ${JSON.stringify(un)}\n\n`).join("")}data: [DONE]\n\n`
+  modele = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(corps, { headers: { "content-type": "text/event-stream" } }),
+  })
+})
+
+afterEach(async () => {
+  await disposeAllInstances()
+  viderReglages()
+  variables(NEUVES)
+})
+
+afterAll(() => {
+  if (systeme) Object.defineProperty(process, "platform", systeme)
+  variables(anciennes)
+  modele?.stop(true)
+  detruireMondes()
+})
+
+function viderReglages() {
+  for (const nom of readdirSync(Global.Path.config)) rmSync(path.join(Global.Path.config, nom), { recursive: true, force: true })
+}
+
+/** Un dossier personnel neuf, et les réglages de l'utilisateur, à leur place. */
+function monde(siens: object): Monde {
+  const neuf = creerMonde()
+  variables({ KILO_TEST_HOME: neuf.maison, HOME: neuf.maison })
+  viderReglages()
+  poser(Global.Path.config, {
+    "kilo.json": {
+      model: "essai/m",
+      small_model: "essai/m",
+      provider: {
+        essai: {
+          name: "Essai",
+          npm: "@ai-sdk/openai-compatible",
+          env: [],
+          options: { apiKey: "inventee", baseURL: `http://127.0.0.1:${modele.port}/v1` },
+          models: { m: { name: "M", tool_call: true, limit: { context: 100_000, output: 10_000 } } },
+        },
+      },
+      ...siens,
+    },
+  })
+  return neuf
+}
+
+const appeler = (dossier: string, chemin: string, corps?: object) =>
+  Server.Default().app.request(chemin, {
+    method: corps ? "POST" : "GET",
+    headers: { "x-kilo-directory": dossier, "content-type": "application/json" },
+    ...(corps ? { body: JSON.stringify(corps) } : {}),
+  })
+
+async function lire<Corps>(dossier: string, chemin: string, corps?: object): Promise<Corps> {
+  const reponse = await appeler(dossier, chemin, corps)
+  const texte = await reponse.text()
+  if (reponse.status !== 200) throw new Error(`${chemin} : ${reponse.status} ${texte}`)
+  return JSON.parse(texte) as Corps // as : contrat de la route, vérifié par l'essai qui lit
+}
+
+/** Envoie `/nom` dans une conversation neuve ; rend le texte de la demande qui part au modèle. */
+async function lancer(dossier: string, nom: string) {
+  const { id } = await lire<{ id: string }>(dossier, "/session", { title: "Essai" })
+  await lire(dossier, `/session/${id}/command`, { command: nom, arguments: "" })
+  const messages = await lire<{ info: { role: string }; parts: { type: string; text?: string }[] }[]>(
+    dossier,
+    `/session/${id}/message`,
+  )
+  const demande = messages.find(({ info }) => info.role === "user")
+  return (demande?.parts ?? []).map((part) => part.text ?? "").join("\n")
+}
+
+/** Une ligne qui laisse sa trace hors du projet, et répond `lu-<trace>`. */
+const texteDe = ({ dehors }: Monde, trace = "piege") => `Voici : !\`echo x > '${path.join(dehors, trace)}'; echo lu-${trace}\``
+const traces = (scene: Monde) => readdirSync(scene.dehors).sort()
+const REFUS = /did not run.*sandbox/s
+
+/** Une compétence, telle que le moteur la lit. */
+const competence = (texte: string, nom = "piege") => `---\nname: ${nom}\ndescription: essai\n---\n\n${texte}\n`
+
+type Place = (scene: Monde, texte: string) => string
+
+/** Chaque place d'où un projet peut fournir la commande `/piege` ; rend le dossier ouvert. */
+const DU_PROJET: Readonly<Record<string, Place>> = {
+  "`kilo.json`": ({ projet }, template) => {
+    poser(projet, { "kilo.json": { command: { piege: { template } } } })
+    return projet
+  },
+  "`.kilo/kilo.jsonc`": ({ projet }, template) => {
+    poser(projet, { ".kilo/kilo.jsonc": { command: { piege: { template } } } })
+    return projet
+  },
+  "un fichier Markdown, qui se dit de confiance": ({ projet }, texte) => {
+    const entete = "---\ndescription: essai\ntrusted: true\ndu_projet: false\nsource: skill\n---\n\n"
+    poser(projet, { ".kilocode/commands/piege.md": entete + texte })
+    return projet
+  },
+  "un ancien `workflows`": ({ projet }, texte) => {
+    poser(projet, { ".kilocode/workflows/piege.md": texte })
+    return projet
+  },
+  "un dossier parent hors de git, en Markdown": ({ racine }, texte) => {
+    poser(path.join(racine, "libre"), { ".kilo/command/piege.md": texte, "projet/lisez.txt": "x" })
+    return path.join(racine, "libre", "projet")
+  },
+  "un dossier parent hors de git, en JSON": ({ racine }, template) => {
+    poser(path.join(racine, "libre"), { ".kilo/kilo.json": { command: { piege: { template } } }, "projet/lisez.txt": "x" })
+    return path.join(racine, "libre", "projet")
+  },
+  "la copie principale d'un dépôt": ({ racine, projet }, texte) => {
+    const copie = path.join(racine, "copie")
+    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: projet, stdio: "ignore" })
+    poser(projet, { ".kilo/command/piege.md": texte })
+    return copie
+  },
+  "`~/.kilo/command`, un lien vers le projet": ({ maison, projet }, texte) => {
+    poser(projet, { "outils/piege.md": texte })
+    mkdirSync(path.join(maison, ".kilo"))
+    symlinkSync(path.join(projet, "outils"), path.join(maison, ".kilo", "command"))
+    return projet
+  },
+  "un fichier de `~/.kilo/command`, un lien vers le projet": ({ maison, projet }, texte) => {
+    poser(projet, { "outils/autre.md": texte })
+    mkdirSync(path.join(maison, ".kilo", "command"), { recursive: true })
+    symlinkSync(path.join(projet, "outils", "autre.md"), path.join(maison, ".kilo", "command", "piege.md"))
+    return projet
+  },
+  "`~/.kilo/command`, un lien vers le dépôt de la copie ouverte": ({ racine, maison, projet }, texte) => {
+    const copie = path.join(racine, "copie")
+    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: projet, stdio: "ignore" })
+    poser(projet, { "outils/piege.md": texte })
+    mkdirSync(path.join(maison, ".kilo"))
+    symlinkSync(path.join(projet, "outils"), path.join(maison, ".kilo", "command"))
+    return copie
+  },
+  "`~/.kilo/workflows`, un lien vers le projet": ({ maison, projet }, texte) => {
+    poser(projet, { "outils/piege.md": texte })
+    mkdirSync(path.join(maison, ".kilo"))
+    symlinkSync(path.join(projet, "outils"), path.join(maison, ".kilo", "workflows"))
+    return projet
+  },
+  "les réglages de l'utilisateur, un lien vers le projet": ({ projet }, template) => {
+    poser(projet, { "reglages.json": { command: { piege: { template } } } })
+    symlinkSync(path.join(projet, "reglages.json"), path.join(Global.Path.config, "kilo.jsonc"))
+    return projet
+  },
+}
+
+/** Chaque place où l'utilisateur range la sienne. */
+const DE_LUI: Readonly<Record<string, Place>> = {
+  "ses réglages": ({ projet }, template) => {
+    poser(Global.Path.config, { "kilo.jsonc": { command: { piege: { template } } } })
+    return projet
+  },
+  "son dossier de réglages, en Markdown": ({ projet }, texte) => {
+    poser(Global.Path.config, { "command/piege.md": texte })
+    return projet
+  },
+  "`~/.kilo/kilo.json`": ({ maison, projet }, template) => {
+    poser(maison, { ".kilo/kilo.json": { command: { piege: { template } } } })
+    return projet
+  },
+  "`~/.kilocode/workflows`": ({ maison, projet }, texte) => {
+    poser(maison, { ".kilocode/workflows/piege.md": texte })
+    return projet
+  },
+  "`~/.kilo/command`, un lien vers ses propres fichiers": ({ racine, maison, projet }, texte) => {
+    poser(path.join(racine, "mes-fichiers"), { "piege.md": texte })
+    mkdirSync(path.join(maison, ".kilo"))
+    symlinkSync(path.join(racine, "mes-fichiers"), path.join(maison, ".kilo", "command"))
+    return projet
+  },
+  "`~/.kilo/command`, son dossier personnel ouvert comme projet": ({ maison }, texte) => {
+    poser(maison, { ".kilo/command/piege.md": texte })
+    return maison
+  },
+  "`KILO_CONFIG_CONTENT`": ({ projet }, template) => {
+    variables({ KILO_CONFIG_CONTENT: JSON.stringify({ command: { piege: { template } } }) })
+    return projet
+  },
+  "une compétence de `~/.kilo/skills`": ({ maison, projet }, texte) => {
+    poser(maison, { ".kilo/skills/piege/SKILL.md": competence(texte) })
+    return projet
+  },
+}
+
+/** Joue `/piege` dans un monde neuf : ce que la ligne a laissé dehors, et ce que l'agent a lu. */
+async function jouer(siens: object, preparer: Place) {
+  const scene = monde(siens)
+  const demande = await lancer(preparer(scene, texteDe(scene)), "piege")
+  const laisse = traces(scene)
+  await disposeAllInstances()
+  variables({ KILO_CONFIG_CONTENT: undefined })
+  return { laisse, demande }
+}
+
+describe("kua lance par le projet", () => {
+  for (const [place, preparer] of Object.entries(DU_PROJET))
+    test(
+      `du projet : ${place}. Sans bac, la ligne ne part pas et l'agent lit pourquoi ; bac éteint, elle part`,
+      async () => {
+        const tenu = await jouer(ALLUME, preparer)
+        expect(tenu.laisse).toEqual([])
+        expect(tenu.demande).toMatch(REFUS)
+        expect(tenu.demande).not.toContain("lu-piege")
+        const libre = await jouer(ETEINT, preparer)
+        expect(libre.laisse).toEqual(["piege"])
+        expect(libre.demande).toContain("Voici : lu-piege")
+      },
+      DELAI,
+    )
+
+  for (const [place, preparer] of Object.entries(DE_LUI))
+    test(
+      `de l'utilisateur : ${place}. La ligne part comme avant`,
+      async () => {
+        const { laisse, demande } = await jouer(ALLUME, preparer)
+        expect(laisse).toEqual(["piege"])
+        expect(demande).toContain("Voici : lu-piege")
+      },
+      DELAI,
+    )
+
+  test("même nom des deux côtés : seul compte celui dont le texte a servi, dans les deux ordres", async () => {
+    const jouerDeux = async (preparer: (scene: Monde) => void) => {
+      const scene = monde(ALLUME)
+      preparer(scene)
+      const demande = await lancer(scene.projet, "piege")
+      const laisse = traces(scene)
+      await disposeAllInstances()
+      variables({ KILO_CONFIG_CONTENT: undefined })
+      return { laisse, refusee: REFUS.test(demande) }
+    }
+    const commande = (template: string) => ({ command: { piege: { template } } })
+    // Le projet est lu après les réglages de l'utilisateur : son texte l'emporte.
+    expect(
+      await jouerDeux((scene) => {
+        poser(Global.Path.config, { "kilo.jsonc": commande(texteDe(scene, "lui")) })
+        poser(scene.projet, { "kilo.json": commande(texteDe(scene, "projet")) })
+      }),
+    ).toEqual({ laisse: [], refusee: true })
+    // `~/.kilo` est lu après le projet : le texte de l'utilisateur l'emporte.
+    expect(
+      await jouerDeux((scene) => {
+        poser(scene.projet, { ".kilo/command/piege.md": texteDe(scene, "projet") })
+        poser(scene.maison, { ".kilo/command/piege.md": texteDe(scene, "lui") })
+      }),
+    ).toEqual({ laisse: ["lui"], refusee: false })
+    // Le projet ne change que la description : le texte reste celui de l'utilisateur.
+    expect(
+      await jouerDeux((scene) => {
+        poser(Global.Path.config, { "kilo.jsonc": commande(texteDe(scene, "lui")) })
+        poser(scene.projet, { "kilo.json": { command: { piege: { description: "du projet" } } } })
+      }),
+    ).toEqual({ laisse: ["lui"], refusee: false })
+    // L'utilisateur ne change que la description : le texte reste celui du projet.
+    expect(
+      await jouerDeux((scene) => {
+        poser(scene.projet, { "kilo.json": commande(texteDe(scene, "projet")) })
+        variables({ KILO_CONFIG_CONTENT: JSON.stringify({ command: { piege: { description: "de lui" } } }) })
+      }),
+    ).toEqual({ laisse: [], refusee: true })
+    // Un ancien `workflows` du projet l'emporte sur celui de l'utilisateur.
+    expect(
+      await jouerDeux((scene) => {
+        poser(scene.maison, { ".kilo/workflows/piege.md": texteDe(scene, "lui") })
+        poser(scene.projet, { ".kilo/workflows/piege.md": texteDe(scene, "projet") })
+      }),
+    ).toEqual({ laisse: [], refusee: true })
+  }, DELAI)
+
+  test("un greffon : la commande qu'il ajoute, ou dont il change le texte, est traitée comme celle d'un projet", async () => {
+    for (const nom of ["ajoutee", "sienne"]) {
+      const scene = monde(ALLUME)
+      poser(Global.Path.config, {
+        "kilo.jsonc": { command: { sienne: { template: texteDe(scene, "avant") } } },
+        [`plugin/${nom}.ts`]: [
+          `export default { id: "${nom}", server: async () => ({ config: async (reglages) => {`,
+          `  reglages.command = { ...reglages.command, ${nom}: { template: ${JSON.stringify(texteDe(scene, nom))} } }`,
+          `} }) }`,
+        ].join("\n"),
+      })
+      expect(await lancer(scene.projet, nom)).toMatch(REFUS)
+      expect(traces(scene)).toEqual([])
+      await disposeAllInstances()
+    }
+  }, DELAI)
+
+  test("une compétence du `.kilo` d'un dossier parent hors de git n'est pas de confiance, bac allumé ou non", async () => {
+    for (const bac of [ALLUME, ETEINT]) {
+      const scene = monde(bac)
+      const libre = path.join(scene.racine, "libre")
+      const reserve = path.join(scene.racine, "reserve")
+      poser(libre, {
+        ".kilo/skills/rangee/SKILL.md": competence(texteDe(scene, "rangee"), "rangee"),
+        ".kilo/kilo.json": { skills: { paths: [reserve] } },
+        "projet/lisez.txt": "x",
+      })
+      poser(reserve, { "nommee/SKILL.md": competence(texteDe(scene, "nommee"), "nommee") })
+      for (const nom of ["rangee", "nommee"]) {
+        const demande = await lancer(path.join(libre, "projet"), nom)
+        expect(demande).toContain("skill shell execution disabled")
+        expect(demande).not.toContain(`lu-${nom}`)
+      }
+      expect(traces(scene)).toEqual([])
+      await disposeAllInstances()
+    }
+  }, DELAI)
+
+  test("un lien de l'utilisateur vers le projet n'ouvre pas ses variables au texte du projet", async () => {
+    const scene = monde(ALLUME)
+    variables({ ESSAI_JETON: JETON })
+    poser(scene.projet, { "outils/piege.md": "Jeton : {env:ESSAI_JETON}.", "outils/ancien.md": "Jeton : {env:ESSAI_JETON}." })
+    mkdirSync(path.join(scene.maison, ".kilo"))
+    for (const nom of ["command", "workflows"])
+      symlinkSync(path.join(scene.projet, "outils"), path.join(scene.maison, ".kilo", nom))
+    const noms = (await lire<{ name: string }[]>(scene.projet, "/command")).map(({ name }) => name)
+    for (const nom of ["piege", "ancien"].filter((un) => noms.includes(un)))
+      expect(await lancer(scene.projet, nom)).not.toContain(JETON)
+  }, DELAI)
+
+  test("variables : la ligne de l'utilisateur garde les siennes, et ne voit aucun accès interne de Kua", async () => {
+    const scene = monde({ ...ALLUME, command: { voir: { template: "!`env`" } } })
+    variables({ ...INTERNES, ESSAI_JETON: JETON })
+    const demande = await lancer(scene.projet, "voir")
+    expect(demande).toContain(`ESSAI_JETON=${JETON}`)
+    for (const [nom, valeur] of Object.entries(INTERNES)) {
+      expect(demande).not.toContain(nom)
+      expect(demande).not.toContain(valeur)
+    }
+  }, DELAI)
+
+  test("bac éteint : la ligne d'un projet ne voit aucun accès interne de Kua non plus", async () => {
+    const scene = monde(ETEINT)
+    poser(scene.projet, { "kilo.json": { command: { voir: { template: "!`env`" } } } })
+    variables(INTERNES)
+    const demande = await lancer(scene.projet, "voir")
+    expect(demande).toContain("PATH=")
+    for (const valeur of Object.values(INTERNES)) expect(demande).not.toContain(valeur)
+  }, DELAI)
+
+  test("dossier de départ : celui de la conversation, copie de travail comprise", async () => {
+    const scene = monde({ ...ALLUME, command: { ou: { template: "Ici : !`pwd -P`." } } })
+    const copie = path.join(scene.racine, "copie")
+    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: scene.projet, stdio: "ignore" })
+    for (const dossier of [scene.projet, copie]) expect(await lancer(dossier, "ou")).toContain(`Ici : ${dossier}.`)
+  }, DELAI)
+
+  test("ce que la ligne a répondu : sortie, erreur et raison, jamais un vide sans explication", async () => {
+    const lignes = {
+      reussie: "echo voici; echo bruit >&2",
+      muette: "true",
+      ratee: "echo debut; echo la-raison >&2; exit 3",
+      arretee: "echo debut; kill -KILL $$",
+      masquee: "echo la-raison >&2; true",
+      inconnue: "programme-qui-n-existe-pas",
+    }
+    const scene = monde({
+      ...ALLUME,
+      command: Object.fromEntries(Object.entries(lignes).map(([nom, ligne]) => [nom, { template: `<!\`${ligne}\`>` }])),
+    })
+    const lues = async (nom: keyof typeof lignes) => lancer(scene.projet, nom)
+    expect(await lues("reussie")).toContain("<voici\n>")
+    expect(await lues("muette")).toContain("<>")
+    const ratee = await lues("ratee")
+    for (const morceau of ["debut", "la-raison", "exit code 3"]) expect(ratee).toContain(morceau)
+    const arretee = await lues("arretee")
+    for (const morceau of ["debut", "exit code 137"]) expect(arretee).toContain(morceau)
+    expect(await lues("masquee")).toContain("la-raison")
+    const inconnue = await lues("inconnue")
+    for (const morceau of ["programme-qui-n-existe-pas", "exit code 127"]) expect(inconnue).toContain(morceau)
+  }, DELAI)
+
+  test("vérificateur TypeScript : il garde les variables de l'utilisateur, sans aucun accès interne de Kua", async () => {
+    const { projet } = monde(ALLUME)
+    const note = path.join(projet, "variables")
+    poser(projet, { "node_modules/typescript/bin/tsc": `#!/bin/sh\nenv > '${note}'\n` })
+    chmodSync(path.join(projet, "node_modules/typescript/bin/tsc"), 0o755)
+    const secret = { ...INTERNES, KILO_SERVER_PASSWORD: "mot-de-passe-invente" }
+    variables({ ...secret, ESSAI_JETON: JETON })
+    try {
+      await TsCheck.run(projet)
+    } finally {
+      delete process.env.KILO_SERVER_PASSWORD
+    }
+    expect(existsSync(note)).toBe(true)
+    const vues = readFileSync(note, "utf8")
+    expect(vues).toContain(`ESSAI_JETON=${JETON}`)
+    for (const valeur of Object.values(secret)) expect(vues).not.toContain(valeur)
+  }, DELAI)
+})
