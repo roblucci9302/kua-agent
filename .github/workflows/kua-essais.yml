@@ -315,8 +315,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I kua/observer/essais/test_faux_modele.py
 
-  # Le meme travail que kua-essais-mac.yml, que GitHub ne laisse lancer a la main qu'une fois present sur la branche
-  # par defaut. A retirer quand la fiche M12a est fusionnee dans `kua`.
   essais-mac:
     name: essais-mac
     runs-on: macos-15

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Essais du bac a sable sur un Mac de GitHub (M12a), appeles par kua-essais-mac.yml et kua-essais.yml.
+# Essais du bac a sable sur un Mac de GitHub (M12a), appeles par kua-essais.yml.
 # Echoue si un essai echoue, si un groupe compte moins d'essais PASSES que prevu, ou si l'un d'eux est saute.
 # Usage : kua/essais-mac.sh <journal>
 set -euo pipefail
