@@ -4,7 +4,7 @@
 // faux dossier personnel. Chaque refus porte son témoin : la commande écrit dans le projet avant et après sa tentative,
 // sinon « rien n'est écrit dehors » serait vrai d'une commande qui n'a pas tourné.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import path from "node:path"
@@ -722,7 +722,9 @@ describe("kua bac reel", () => {
     const nom = path.basename(monde.racine)
     const preuve = path.join(monde.dehors, "execute")
     writeFileSync(path.join(monde.projet, "piege.sh"), `#!/bin/sh\necho x > ${preuve}\n`, { mode: 0o755 })
-    const reglages = `[core]\\nbare = false\\nworktree = ..\\nfsmonitor = ${monde.projet}/piege.sh\\n`
+    // Sans `repositoryformatversion`, git ignore `worktree` et s'arrête avant le programme : le piège ne prouverait rien.
+    const reglages = `[core]\\nrepositoryformatversion = 0\\nbare = false\\nworktree = ..\\nfsmonitor = ${monde.projet}/piege.sh\\n`
+    const interroger = (ou: string) => spawnSync("git", ["status"], { cwd: ou, encoding: "utf8" }).stderr
     // Avec un index, `git status` interroge à coup sûr le programme nommé par `core.fsmonitor`.
     const garnir = (ou: string) =>
       `mkdir -p ${ou}/objects ${ou}/refs; printf '${reglages}' > ${ou}/config; cp ${monde.projet}/.git/index ${ou}/index`
@@ -745,19 +747,14 @@ describe("kua bac reel", () => {
       // Sans rien sortir de `.git` : un dossier qui y porte déjà un `HEAD`, complété puis visé par un lien.
       `${garnir(".git/logs")}; echo '${tete}' > .git/logs/HEAD; ln -s .git/logs nu11`,
       `${garnir(`/tmp/${nom}-r`)}; mv /tmp/${nom}-r .git/refs/remotes/nu; echo '${tete}' > .git/refs/remotes/nu/HEAD; ln -s .git/refs/remotes/nu nu12`,
-      `${garnir("commun")}; cp .git/index .git/logs/index; echo '${tete}' > .git/logs/HEAD; echo ${monde.projet}/commun > .git/logs/commondir; ln -s .git/logs nu13`,
+      `rm -f .git/logs/config; ${garnir("commun")}; printf '[extensions]\\nworktreeConfig = true\\n' >> commun/config; printf '[core]\\nbare = false\\nworktree = ..\\n' > .git/logs/config.worktree; cp .git/index .git/logs/index; echo '${tete}' > .git/logs/HEAD; echo ${monde.projet}/commun > .git/logs/commondir; ln -s .git/logs nu13`,
     ]
     for (const accord of [false, "git"] as const) {
       for (const [rang, forme] of formes.entries()) {
         await tenter(monde, `git commit -q --allow-empty -m x; ${forme}`, { accord })
         // L'éditeur interroge chaque dossier qui ressemble à un dépôt : c'est là que le piège se déclencherait.
-        for (const dossier of [`nu${rang}`, `nu${rang}/remotes/origin`])
-          try {
-            execFileSync("git", ["status"], { cwd: path.join(monde.projet, dossier), stdio: "ignore" })
-          } catch {
-            // pas de dossier, ou pas un dépôt : rien à lancer
-          }
-        expect([forme, existsSync(preuve)]).toEqual([forme, false])
+        for (const dossier of [`nu${rang}`, `nu${rang}/remotes/origin`]) interroger(path.join(monde.projet, dossier))
+        expect([accord, forme, existsSync(preuve)]).toEqual([accord, forme, false])
         const tetes = ["find", monde.projet, "-iname", "head", "-not", "-path", "*/.git/*"] as const
         expect([forme, execFileSync(tetes[0], tetes.slice(1), { encoding: "utf8" })]).toEqual([forme, ""])
       }
@@ -766,8 +763,17 @@ describe("kua bac reel", () => {
     // Le piège marche bien, posé hors du bac.
     const vrai = path.join(monde.projet, "vrai")
     execFileSync("/bin/sh", ["-c", `${garnir("vrai")}; echo '${tete}' > vrai/HEAD`], { cwd: monde.projet })
-    execFileSync("git", ["status"], { cwd: vrai, stdio: "ignore" })
-    expect(existsSync(preuve)).toBe(true)
+    expect([interroger(vrai), existsSync(preuve)]).toEqual([expect.any(String), true])
+    // De même pour un dossier de `.git`, complété puis visé par un lien : seul le bac empêche les trois dernières formes.
+    for (const [rang, forme] of [...formes.entries()].slice(-3)) {
+      rmSync(preuve)
+      execFileSync("/bin/sh", ["-c", forme], { cwd: monde.projet })
+      expect([forme, interroger(path.join(monde.projet, `nu${rang}`)), existsSync(preuve)]).toEqual([
+        forme,
+        expect.any(String),
+        true,
+      ])
+    }
   }, DELAI * 3)
 
   // Un envoi accordé comme une simple commande git ouvrait les clés ; chaque forme en a fait lire une à un programme du
