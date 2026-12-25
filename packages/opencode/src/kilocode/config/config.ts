@@ -20,6 +20,7 @@ import { WorkflowsMigrator } from "../workflows-migrator"
 import { McpMigrator } from "../mcp-migrator"
 import { IgnoreMigrator } from "../ignore-migrator"
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
+import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 
 export namespace KilocodeConfig {
   const log = Log.create({ service: "kilocode.config" })
@@ -351,8 +352,13 @@ export namespace KilocodeConfig {
   export async function loadLegacyConfigs(input: {
     projectDir: string
     merge: MergeFn
-    // kua_change: M12b-1, `serveurs`: whose servers they are
-  }): Promise<{ config: Config.Info; warnings: Config.Warning[]; serveurs: ServeursHerites }> {
+    // kua_change: M12b-1, `serveurs`: whose servers they are; M12b-2, `autorisations`: whose modes and ignored files
+  }): Promise<{
+    config: Config.Info
+    warnings: Config.Warning[]
+    serveurs: ServeursHerites
+    autorisations: Autorisations
+  }> {
     const warnings: Config.Warning[] = []
     let result: Config.Info = {}
 
@@ -447,7 +453,14 @@ export namespace KilocodeConfig {
       log.warn("failed to load kilocode ignore patterns", { error: err })
     }
 
-    return { config: result, warnings, serveurs } // kua_change: M12b-1
+    // kua_change: start - M12b-1, M12b-2
+    const autorisations = await heriter(input.projectDir, {
+      mcpServers: Object.keys(mcp),
+      mcpAvailable: available,
+      mcpSkippedGlobalServers: skippedGlobalServers,
+    })
+    return { config: result, warnings, serveurs, autorisations }
+    // kua_change: end
   }
 
   // ── Organization modes ───────────────────────────────────────────────

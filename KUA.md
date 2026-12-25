@@ -157,6 +157,12 @@ Ajouté :
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
+  Capacités comparées à Cursor (bloc à part de `mesurer-coque.mjs`, scénario `capacites.json`, essais `capacites.test.mjs`) :
+  `agent-commandes` (deux commandes de `.kilo/command/`, proposées à « / », texte lu chez le faux modèle), `agent-copie`
+  (export relu sur le disque, copie par message et copie de session jugées sur les messages reçus par le faux modèle),
+  `versions` (préparer, valider et pousser vers un distant nu jetable, jugé par son `git log`). Le banc règle le profil
+  jetable pour que la boîte « enregistrer » et les confirmations soient dessinées par l'éditeur. Chaque mode a son témoin
+  `-temoin` qui doit sortir rouge (un scénario chacun, `temoin-*.json` : le compte rendu s'arrête à la première étape rouge).
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
@@ -422,6 +428,10 @@ Modifié :
   `src/services/cli-backend/i18n/index.ts`. Essais : `kua textes` dans
   `tests/unit/kua/noms.test.ts` ; essais de Kilo adaptés : `tests/unit/attention.test.ts`,
   `tests/unit/language-cache.test.ts`.
+- Le tutoiement : Kua tutoie toujours. Les textes français de Kilo qui vouvoyaient sont réécrits un par un dans
+  `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
+  commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
+  `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
   pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
   filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de
@@ -870,6 +880,52 @@ Marqués `kua_change` :
   l'extension ajoute un serveur du même nom (le navigateur) : il part alors dans le bac, et peut y échouer. Un serveur que
   l'utilisateur installe dans les réglages du projet est au projet. L'avertissement se montre une fois par panneau : un second
   projet ouvert dans le même panneau ne le remontre pas.
+- **Les autorisations écrites par un projet (M12b-2)**. Kilo empile tous les réglages, et la dernière règle gagne : un dépôt
+  téléchargé pouvait donc relâcher ce que l'utilisateur avait fermé. Vaut partout, bac allumé ou non, Mac ou non.
+  La règle : la réponse de l'utilisateur se calcule sans le projet ; puis le projet peut demander ou refuser en plus. Son
+  `allow` ne vaut rien. Un projet qui n'écrit rien de cela ne change rien. « Du projet » : toute place hors de la liste fermée
+  de M12b-1.
+  À nous, dans `opencode/src/kua/` : `autorisations-reglages.ts` (les mêmes sources, le même ordre et les mêmes fusions, dans
+  deux piles : `permission`, `agent`, `mode`, `tools`, agents et modes en Markdown, `.kilocodemodes`, `.kilocodeignore`,
+  `references`, `skills`), `autorisations.ts` (les agents construits une seconde fois sans le projet : leurs droits viennent de
+  là), `droits.ts` (ce que lit chaque lecteur). La décision est `Permission.decider`, dans `permission/index.ts`, pour `ask`,
+  `covered` et `drainCovered`. `agent.permission` reste la liste mêlée de Kilo : elle est montrée, et elle ajoute des refus
+  aux sous-agents (`KiloTask.inherited`), sans jamais rien permettre. Tout nouveau lecteur passe par `droits.ts` ; un essai
+  lit les sources et refuse les autres (`projet-lecteurs.test.ts`), à relire à chaque reprise de Kilo. Essais :
+  `projet-autorisations.test.ts`, `projet-autorisations-moteur.test.ts`.
+  Un agent redéfini par le projet garde ses consignes et son modèle, avec les droits de l'utilisateur. Un agent que seul le
+  projet définit a les droits de l'utilisateur, plus ce que l'utilisateur a écrit pour « code » ; depuis un agent en lecture
+  seule, l'appeler pose une question. Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
+  « demander », « plan » ou « orchestrateur », n'en prend pas le nom, même à la casse près, n'en fait pas un sous-agent, et ne
+  les retire ni ne les cache ; un agent que l'utilisateur a retiré ne revient pas. Il peut encore retirer ou
+  renommer les autres agents de Kua (« code », « debug »…) que l'utilisateur n'a pas réglés, comme chez Kilo : il ne reste alors que
+  des agents plus fermés. Il peut retirer « demander » et « plan » seulement s'il ne reste rien de plus libre qu'eux.
+  `references` et `skills` d'un projet n'ouvrent sans question qu'un dossier dont le chemin écrit et le vrai chemin sont dans
+  le projet, ou, pour les compétences, là où l'utilisateur les range : ses `skills.paths`, et les seuls dossiers que Kilo lit de
+  lui-même. `experimental.primary_tools`, les outils refusés aux sous-agents : la liste du projet s'ajoute à la sienne.
+  L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
+  et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
+  écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
+  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit ne s'y voit pas. À nous : `opencode/src/kua/siens.ts`,
+  `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`.
+  « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
+  rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
+  Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
+  `session/` (`prompt.ts`, `processor.ts`, `system.ts`, `llm.ts`, `llm/request.ts`), `skill/index.ts`, `tool/` (`task.ts`,
+  `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
+  `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
+  `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
+  `server/httpapi/groups/config-console.ts` ; `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
+  dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
+  `stories/StoryProviders.tsx` et cinq écrans de `components/settings/`.
+  Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
+  il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom
+  affiché de ses propres agents, et l'agent d'une de ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
+  l'utilisateur n'en a pas écrit, mais dans le bac (M12b-1). Un mode hérité de l'utilisateur qui permet les outils MCP les permet
+  aussi pour les serveurs du projet. Un projet choisit encore le modèle, le fournisseur et son adresse, la profondeur des
+  sous-agents, le tableau partagé, et les dépôts git de référence, qui se téléchargent sans question. Le second lecteur de
+  réglages (`core/src/config`) mêle encore les règles : elles ne valent que pour des conversations que l'application n'ouvre pas.
+  La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

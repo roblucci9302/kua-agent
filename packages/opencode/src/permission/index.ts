@@ -47,7 +47,10 @@ export type Error = PermissionV1.Error
 export const ReplyInput = PermissionV1.ReplyInput
 export type ReplyInput = PermissionV1.ReplyInput
 // Kilo extends upstream's AskInput with an optional hardRuleset (consumed by drain + session/prompt)
-export type AskInput = PermissionV1.AskInput & { hardRuleset?: PermissionV1.Ruleset }
+export type AskInput = PermissionV1.AskInput & {
+  hardRuleset?: PermissionV1.Ruleset
+  projet?: PermissionV1.Ruleset // kua_change: M12b-2, the project's own rules: they can only ask or deny on top
+}
 // kilocode_change end
 
 // kilocode_change start
@@ -91,6 +94,7 @@ interface PendingEntry {
   // kilocode_change start
   ruleset: Ruleset
   hardRuleset?: Ruleset
+  projet?: Ruleset // kua_change: M12b-2
   saved?: boolean
   // kilocode_change end
   deferred: Deferred.Deferred<void, RejectedError | CorrectedError>
@@ -144,6 +148,42 @@ export function resolve(permission: string, pattern: string, ruleset: Ruleset, .
   return base
 }
 
+// kua_change: start - M12b-2: the one decision, for `ask`, `covered` and `drainCovered`
+/** Rien : un projet qui se tait, ou qui permet, laisse la réponse de l'utilisateur telle quelle. */
+const RIEN: Rule = { permission: "*", pattern: "*", action: "allow" }
+
+/** L'avis du projet seul : `undefined` quand il ne demande ni ne refuse. */
+export function avis(permission: string, pattern: string, projet?: Ruleset): Rule | undefined {
+  if (!projet?.length) return
+  const chercher = permission === "external_directory" ? ExternalDirectoryPermission.evaluate : evaluate
+  const rule = chercher(permission, pattern, [RIEN], projet)
+  return rule.action === "allow" ? undefined : rule
+}
+
+/** La réponse vient-elle d'un accord posé sur cette conversation ? `KiloSessionPrompt.askPermission` marque ces règles. */
+const accordee = (rule: Rule) => "source" in rule && (rule.source === "session" || rule.source === "yolo")
+
+/**
+ * La réponse de l'utilisateur, calculée sans le projet, puis l'avis du projet : son `deny` est définitif, son `ask`
+ * s'ajoute et se lève comme un `ask` de l'utilisateur (`overrides` : « toujours », approbation automatique).
+ */
+export function decider(
+  permission: string,
+  pattern: string,
+  regles: { ruleset: Ruleset; projet?: Ruleset },
+  ...overrides: Ruleset[]
+): Rule {
+  const sienne = resolve(permission, pattern, regles.ruleset, ...overrides)
+  const autre = avis(permission, pattern, regles.projet)
+  if (!autre || sienne.action === "deny") return sienne
+  if (autre.action === "deny") return autre
+  if (sienne.action === "ask") return sienne
+  const base = resolve(permission, pattern, regles.ruleset)
+  if (base.action === "allow" && accordee(base)) return base
+  return resolve(permission, pattern, [autre], ...overrides)
+}
+// kua_change: end
+
 function veto(permission: string, pattern: string, ruleset?: Ruleset) {
   if (!ruleset) return false
   return ExternalDirectoryPermission.evaluate(permission, pattern, ruleset).action === "deny"
@@ -159,7 +199,7 @@ function covered(entry: PendingEntry, approved: Ruleset, local: Ruleset) {
   if (entry.info.metadata?.["sandboxEscalation"] === true) return false // kilocode_change - host access needs an explicit reply
   return entry.info.patterns.every((pattern) => {
     if (veto(entry.info.permission, pattern, entry.hardRuleset)) return false
-    return resolve(entry.info.permission, pattern, entry.ruleset, approved, local).action === "allow"
+    return decider(entry.info.permission, pattern, entry, approved, local).action === "allow" // kua_change: M12b-2
   })
 }
 // kilocode_change end
@@ -197,7 +237,7 @@ const layer = Layer.effect(
     const ask = Effect.fn("Permission.ask")(function* (input: AskInput) {
       const { approved, pending } = yield* InstanceState.get(state)
       // kilocode_change start
-      const { ruleset, hardRuleset, ...request } = input
+      const { ruleset, hardRuleset, projet, ...request } = input // kua_change: M12b-2, `projet`
       const s = yield* InstanceState.get(state)
       const local = s.session[request.sessionID] ?? []
       // kilocode_change end
@@ -225,7 +265,7 @@ const layer = Layer.effect(
 
       const forceAsk = request.metadata?.["skillShell"] === true || request.metadata?.["sandboxEscalation"] === true // kilocode_change
       for (const pattern of request.patterns) {
-        const rule = resolve(request.permission, pattern, ruleset, approved, local) // kilocode_change — include session-scoped rules
+        const rule = decider(request.permission, pattern, { ruleset, projet }, approved, local) // kilocode_change — include session-scoped rules // kua_change: M12b-2
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
         // kilocode_change start — saved/session approvals cannot override hard Ask/Plan denials
         if (veto(request.permission, pattern, hardRuleset)) {
@@ -280,7 +320,7 @@ const layer = Layer.effect(
       yield* Effect.logInfo("asking", { id, permission: info.permission, patterns: info.patterns })
 
       const deferred = yield* Deferred.make<void, RejectedError | CorrectedError>()
-      pending.set(id, { info, ruleset, hardRuleset, deferred }) // kilocode_change
+      pending.set(id, { info, ruleset, hardRuleset, projet, deferred }) // kilocode_change // kua_change: M12b-2, `projet`
       yield* events.publish(Event.Asked, info) // kilocode_change - was bus.publish
       // kilocode_change start - was `return yield* Effect.ensuring(...)`; report the manual decision to callers
       yield* Effect.ensuring(

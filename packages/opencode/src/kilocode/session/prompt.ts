@@ -31,6 +31,7 @@ import { MemoryMarker } from "@/kilocode/memory/marker"
 import { KilocodeSystemPrompt } from "@/kilocode/system-prompt"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
 import { consumeAutoTitle, markAutoTitle } from "@/kilo-sessions/rename-adoptions"
+import { droits, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 
 export namespace KiloSessionPrompt {
   const modes = ["ask", "plan", "architect"]
@@ -368,7 +369,7 @@ export namespace KiloSessionPrompt {
     origins?: PermissionProvenance.Origins
     agent: Agent.Info
     session: Session.Info
-    request: Omit<Permission.AskInput, "ruleset" | "hardRuleset">
+    request: Omit<Permission.AskInput, "ruleset" | "hardRuleset" | "projet"> // kua_change: M12b-2, `projet`
   }) {
     const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent
     const session = yield* input.sessions
@@ -376,11 +377,14 @@ export namespace KiloSessionPrompt {
       .pipe(Effect.catchCause(() => Effect.succeed(input.session)))
 
     const { ruleset, hardRuleset } = buildAskRuleset({
-      agent,
+      agent: sansProjet(agent), // kua_change: M12b-2
       session,
       origins: input.origins,
     })
-    const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset })
+    // kua_change: start - M12b-2: the project's own rules go apart, they can only ask or refuse on top
+    const projet = droits(agent).projet.map((rule) => ({ ...rule, source: "project" as const }))
+    // kua_change: end
+    const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset, projet }) // kua_change: M12b-2
 
     if (outcome.manual) return { source: "manual" } satisfies PermissionProvenance.Approval
     return PermissionProvenance.classify({ rule: outcome.rule, agent: agent.name, origins: input.origins })

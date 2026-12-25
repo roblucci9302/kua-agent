@@ -39,6 +39,7 @@ import { useDialog } from "../context/dialog"
 import { useClipboard } from "../context/clipboard"
 import { type UiI18n, useI18n } from "../context/i18n"
 import { traduireRefus } from "../kua/refus" // kua_change
+import { traduireSortieVide } from "../kua/sortie-vide" // kua_change
 import { BasicTool, useToolApprovalLine } from "./basic-tool"
 import { BoardMessage, BoardParticipantStack, BoardRoute } from "./board-message"
 import { preview } from "./board-route"
@@ -2927,7 +2928,9 @@ ToolRegistry.register({
       if (typeof props.metadata.output === "string") return props.metadata.output
       return ""
     })
-    const out = createMemo(() => processCarriageReturns(stripAnsi(rawOutput())))
+    const out = createMemo(() =>
+      traduireSortieVide(processCarriageReturns(stripAnsi(rawOutput())), i18n.t), // kua_change: « (aucune sortie) »
+    )
 
     return (
       <BasicTool

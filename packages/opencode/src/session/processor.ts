@@ -36,6 +36,7 @@ import { Suggestion } from "@/kilocode/suggestion"
 import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
+import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
 
@@ -530,7 +531,7 @@ const layer = Layer.effect(
               sessionID: ctx.assistantMessage.sessionID,
               metadata: { tool: value.name, input },
               always: [value.name],
-              ruleset: agent.permission,
+              ...pourDemander(agent), // kua_change: M12b-2
             })
             return
           }

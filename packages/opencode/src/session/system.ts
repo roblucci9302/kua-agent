@@ -17,7 +17,6 @@ import PROMPT_CODEX from "./prompt/codex.txt"
 import PROMPT_TRINITY from "./prompt/trinity.txt"
 import type { Provider } from "@/provider/provider"
 import type { Agent } from "@/agent/agent"
-import { Permission } from "@/permission"
 import { Skill } from "@/skill"
 // kilocode_change
 import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
@@ -31,6 +30,7 @@ import { KilocodeSystemPrompt } from "../kilocode/system-prompt"
 import { isLing } from "../kilocode/model-match"
 import { Config } from "@/config/config"
 import * as KiloReference from "@/kilocode/reference"
+import { caches } from "@/kua/droits" // kua_change: M12b-2
 // kilocode_change end
 
 // kilocode_change start
@@ -151,7 +151,7 @@ const layer = Layer.effect(
       // kilocode_change end
 
       skills: Effect.fn("SystemPrompt.skills")(function* (agent: Agent.Info) {
-        if (Permission.disabled(["skill"], agent.permission).has("skill")) return
+        if (caches(["skill"], agent).has("skill")) return // kua_change: M12b-2
 
         const list = yield* skill.available(agent)
 
@@ -165,9 +165,8 @@ const layer = Layer.effect(
       }),
 
       mcp: Effect.fn("SystemPrompt.mcp")(function* (agent: Agent.Info, permission?: PermissionV1.Ruleset) {
-        const ruleset = Permission.merge(agent.permission, permission ?? [])
         const instructions = (yield* mcp.instructions()).filter(
-          (item) => item.tools.length === 0 || Permission.disabled(item.tools, ruleset).size < item.tools.length,
+          (item) => item.tools.length === 0 || caches(item.tools, agent, permission).size < item.tools.length, // kua_change: M12b-2
         )
         if (instructions.length === 0) return
 

@@ -1,5 +1,6 @@
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import type { Agent } from "./agent"
+import { droits } from "@/kua/droits" // kua_change: M12b-2
 
 /**
  * Build the `permission` ruleset for a subagent's session when it's spawned
@@ -15,8 +16,11 @@ export function deriveSubagentSessionPermission(input: {
   parentSessionPermission: PermissionV1.Ruleset
   subagent: Agent.Info
 }): PermissionV1.Ruleset {
-  const canTask = input.subagent.permission.some((rule) => rule.permission === "task")
-  const canTodo = input.subagent.permission.some((rule) => rule.permission === "todowrite")
+  // kua_change: start - M12b-2: a rule written by the project does not count as the subagent's own
+  const { regles } = droits(input.subagent)
+  const canTask = regles.some((rule) => rule.permission === "task")
+  const canTodo = regles.some((rule) => rule.permission === "todowrite")
+  // kua_change: end
   return [
     ...input.parentSessionPermission.filter(
       (rule) => rule.permission === "external_directory" || rule.action === "deny",

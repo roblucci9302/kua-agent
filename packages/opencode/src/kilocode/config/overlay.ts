@@ -13,6 +13,7 @@ import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
+import { avecSiens } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfig } from "./config"
@@ -207,7 +208,7 @@ export namespace KilocodeConfigOverlay {
     }
     return {
       scope: input.scope,
-      effective: input.effective,
+      effective: avecSiens(input.effective), // kua_change: M12b-2
       global,
       project: local,
       sources: input.sources,

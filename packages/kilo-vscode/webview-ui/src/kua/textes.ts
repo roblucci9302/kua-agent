@@ -3,6 +3,7 @@
 // Kua parle français et anglais : le français pour la langue « fr », l'anglais pour toutes les autres.
 
 import { nomsKua } from "../../../src/kua/marque"
+import { TUTOIEMENT } from "./tutoiement"
 
 type Langue = "fr" | "en"
 
@@ -296,8 +297,21 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Le « (no output) » de la carte de commande (kilo-ui/src/kua/sortie-vide.ts) : le moteur l'écrit en anglais.
+const COMMANDE: Record<Langue, Record<string, string>> = {
+  fr: { "kua.commande.vide": "(aucune sortie)" },
+  en: { "kua.commande.vide": "(no output)" },
+}
+
+// Typographie française : « ? », « ! », « : » et « ; » ne passent jamais seuls à la ligne (espace insécable avant).
+const insecables = (textes: Record<string, string>) =>
+  Object.fromEntries(Object.entries(textes).map(([cle, texte]) => [cle, texte.replace(/ (?=[?!:;])/g, "\u00a0")]))
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
+    // En premier : un texte de Kua pour la même clé l'emporte sur le tutoiement d'un texte de Kilo.
+    ...TUTOIEMENT,
+    ...COMMANDE.fr,
     ...SANS_MODELE.fr,
     "prompt.placeholder.default": INVITE.fr,
     "prompt.placeholder.hint": INVITE.fr,
@@ -309,10 +323,11 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...DURS.fr,
     ...REFUS.fr,
     ...BAC.fr,
-    ...SORTIE.fr,
+    ...insecables(SORTIE.fr),
     ...SERVEUR.fr,
   },
   en: {
+    ...COMMANDE.en,
     ...SANS_MODELE.en,
     "prompt.placeholder.default": INVITE.en,
     "prompt.placeholder.hint": INVITE.en,

@@ -100,6 +100,8 @@ import { KiloSessionSteering } from "@/kilocode/session/steering" // kilocode_ch
 import { Goal } from "@/kilocode/session/goal/runner" // kilocode_change
 import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
+import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
+import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -911,8 +913,9 @@ export const layer = Layer.effect(
       })
 
       const ctx = yield* InstanceState.context // kilocode_change - resolve V1 reference roots for attachment authorization
+      const cfg = yield* config.get() // kua_change: M12b-2
       const references = KiloConfiguredReference.resolveAll({
-        references: (yield* config.get()).reference ?? {},
+        references: KuaAutorisations.references(cfg, ctx, cfg.reference ?? {}), // kua_change: M12b-2
         directory: ctx.directory,
         worktree: ctx.worktree,
       }).filter((item) => item.kind !== "invalid")
@@ -1343,8 +1346,8 @@ export const layer = Layer.effect(
         }
 
         if (part.type === "agent") {
-          const perm = Permission.evaluate("task", part.name, ag.permission)
-          const hint = perm.action === "deny" ? " . Invoked by user; guaranteed to exist." : ""
+          // kua_change: M12b-2
+          const hint = refuse("task", part.name, ag) ? " . Invoked by user; guaranteed to exist." : ""
           return [
             { ...part, messageID: info.id, sessionID: input.sessionID },
             {
@@ -1860,7 +1863,7 @@ export const layer = Layer.effect(
             // kilocode_change start - keep Ask/Plan tool filtering hardened against session allows
             user: lastUser,
             agent,
-            permission: KiloSessionPrompt.guardPermissions({ agent, session }),
+            permission: KiloSessionPrompt.guardPermissions({ agent: sansProjet(agent), session }), // kua_change: M12b-2
             // kilocode_change end
             sessionID,
             parentSessionID: session.parentID,
