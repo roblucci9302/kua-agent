@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -117,13 +117,18 @@
 // identité ou une version inconnue, ou aucun agent pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
 // de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
+// langue : sur un Mac de GitHub seulement (il change la langue du système, puis la remet). Système en français, profil et
+// dossier personnel neufs, sans `--locale` ni argv.json : dès le premier lancement, la coque et l'éditeur en français ;
+// puis l'application déplacée et rouverte, toujours en français ; témoin, système en anglais : tout en anglais.
+// Textes visibles lus dans la page, menus de macOS lus par System Events quand il répond. --capture f.png : le premier
+// lancement ; f-premier-versions.png, f-deplace.png, f-temoin.png et f-temoin-versions.png à côté.
 // Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -139,6 +144,8 @@ const LARGEUR_BARRE_LATERALE = 232;
 const LARGEUR_AGENT = 372;
 const TOLERANCE_LARGEUR = 2;
 const ONGLETS_LATERAUX = ["Fichiers", "Recherche", "Versions"];
+// La coque suit la langue de l'éditeur.
+const ONGLETS_LATERAUX_EN = ["Files", "Search", "Versions"];
 // La vue de l'agent (`kilo-code.SidebarProvider`) est une webview : VS Code ne met pas l'id de la vue dans
 // le DOM, il dessine une iframe en surimpression au-dessus du corps de la vue. On la reconnaît à son src.
 // L'identifiant attendu ; confirmé dans l'application avant le lancement (lireIdentiteAgent).
@@ -418,7 +425,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -828,8 +835,8 @@ async function mesurerOnglets(client) {
       .map((a) => a.innerText.trim() || '[icône ' + (a.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '?') + ']') : [];
     return { activite: visible(activite) ? boite(activite).largeur : 0, laterale: visible(partie) ? boite(partie).largeur : null, onglets };
   })()`);
-  const attendus = ONGLETS_LATERAUX.join(", ");
   const obtenus = etat.onglets.length ? etat.onglets.join(", ") : "aucun onglet";
+  const attendus = (obtenus === ONGLETS_LATERAUX_EN.join(", ") ? ONGLETS_LATERAUX_EN : ONGLETS_LATERAUX).join(", ");
   return [
     ligne("barre d'activité verticale", "absente (0 px)", arrondi(etat.activite), etat.activite === 0),
     ligne("largeur de la barre latérale", `${LARGEUR_BARRE_LATERALE} ± ${TOLERANCE_LARGEUR} px`, arrondi(etat.laterale), proche(etat.laterale, LARGEUR_BARRE_LATERALE, TOLERANCE_LARGEUR)),
@@ -4229,6 +4236,179 @@ async function capturer(client, fichier) {
   console.log(`capture : ${fichier}`);
 }
 
+// Langue de l'éditeur (mode « langue »). Textes écrits en dur, jamais lus dans les traductions de l'application.
+const DELAI_GLOBAL_LANGUE_MS = 330_000;
+const DELAI_VUE_MS = 20_000;
+const DELAI_MENUS_MS = 20_000;
+export const ATTENDU_LANGUE = {
+  fr: {
+    systeme: "fr-FR", onglets: ONGLETS_LATERAUX, sections: ["Structure", "Chronologie"], interdits: ["Outline", "Timeline", "Explorer"],
+    etat: "Espaces", versions: "n'a pas de référentiel Git", menus: ["Fichier", "Edition"], menusInterdits: ["File", "Edit"],
+  },
+  en: {
+    systeme: "en-US", onglets: ONGLETS_LATERAUX_EN, sections: ["Outline", "Timeline"], interdits: ["Structure", "Chronologie", "Fichiers", "Recherche"],
+    etat: "Spaces", versions: "doesn't have a git repository", menus: ["File", "Edit"], menusInterdits: ["Fichier", "Edition"],
+  },
+};
+
+const motEntier = (mot) => new RegExp(`(?<![\\p{L}\\p{N}])${mot}(?![\\p{L}\\p{N}])`, "iu");
+
+// lu : { sections, onglets, texte, etat, versions, menus } ; menus vaut null quand macOS ne les a pas donnés.
+export function lignesLangue(lu, langue, etape) {
+  const attendu = ATTENDU_LANGUE[langue];
+  const sections = lu.sections.map((s) => s.toLowerCase());
+  const restes = attendu.interdits.filter((mot) => motEntier(mot).test(`${lu.texte}\n${lu.versions}`));
+  const resultats = [
+    ligne(`${etape} : sections de l'explorateur`, attendu.sections.join(", "), lu.sections.join(", ") || "aucune", attendu.sections.every((s) => sections.includes(s.toLowerCase()))),
+    ligne(`${etape} : mots de l'autre langue`, "aucun", restes.join(", ") || "aucun", restes.length === 0),
+    ligne(`${etape} : onglets`, attendu.onglets.join(", "), lu.onglets.join(", ") || "aucun", lu.onglets.join() === attendu.onglets.join()),
+    ligne(`${etape} : barre du bas`, `contient « ${attendu.etat} »`, `« ${lu.etat} »`, motEntier(attendu.etat).test(lu.etat)),
+    ligne(`${etape} : vue Versions (extension Git)`, `contient « ${attendu.versions} »`, `« ${lu.versions.replace(/\s+/g, " ").slice(0, 160)} »`, lu.versions.includes(attendu.versions)),
+  ];
+  if (lu.menus) {
+    const ok = attendu.menus.every((m) => lu.menus.includes(m)) && !attendu.menusInterdits.some((m) => lu.menus.includes(m));
+    resultats.push(ligne(`${etape} : menus de macOS`, attendu.menus.join(", "), lu.menus.join(", "), ok));
+  }
+  return resultats;
+}
+
+// Change la langue du système le temps d'un parcours ; rend `remettre`. Refusé hors d'un Mac de GitHub, avant tout geste.
+export function langueDuSysteme({ env = process.env, plateforme = process.platform, lancer = execFileSync, maison = userInfo().homedir } = {}) {
+  if (plateforme !== "darwin" || env.RUNNER_ENVIRONMENT !== "github-hosted") {
+    throw new EchecDemarrage("le mode « langue » ne se joue que sur un Mac de GitHub Actions : il change la langue du système");
+  }
+  // `defaults` vise le vrai compte : HOME est celui, jetable, du banc.
+  const defaults = (...args) => lancer("defaults", args, { encoding: "utf8", env: { ...env, HOME: maison }, stdio: ["ignore", "pipe", "pipe"] });
+  let avant = null;
+  try { avant = [...defaults("read", "-g", "AppleLanguages").matchAll(/[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*/g)].map((m) => m[0]); } catch { /* jamais réglée */ }
+  return {
+    regler: (code) => defaults("write", "-g", "AppleLanguages", "-array", code),
+    remettre: () => (avant?.length ? defaults("write", "-g", "AppleLanguages", "-array", ...avant) : defaults("delete", "-g", "AppleLanguages")),
+  };
+}
+
+// Titres de la barre des menus de macOS et entrées du menu Fichier, ou null si System Events ne répond pas.
+function lireMenus(pid) {
+  const script = `tell application "System Events" to tell (first process whose unix id is ${Number(pid)})
+    set titres to name of menu bar items of menu bar 1
+    set entrees to name of menu items of menu 1 of menu bar item 3 of menu bar 1
+    set AppleScript's text item delimiters to "|"
+    return (titres as text) & linefeed & (entrees as text)
+  end tell`;
+  try {
+    const [titres, entrees] = execFileSync("osascript", ["-e", script], { encoding: "utf8", timeout: DELAI_MENUS_MS, stdio: ["ignore", "pipe", "pipe"] }).trim().split("\n");
+    console.log(`menus : ${titres.split("|").join(", ")} ; troisième menu : ${(entrees ?? "").split("|").filter((e) => e !== "missing value").join(", ")}`);
+    return titres.split("|");
+  } catch (erreur) {
+    console.log(`menus de macOS non lus : ${String(erreur.stderr || erreur.message).trim().split("\n")[0]}`);
+    return null;
+  }
+}
+
+const EXPR_LANGUE = `(() => { ${OUTILS_PAGE}
+  const textes = (s) => [...document.querySelectorAll(s)].filter(visible).map((e) => e.innerText.trim()).filter(Boolean);
+  const barre = [...document.querySelectorAll('.part.sidebar .composite-bar')].find(visible);
+  return {
+    sections: [...document.querySelectorAll('.part.sidebar .pane-header .title')].filter(visible).map((e) => e.textContent.trim()),
+    onglets: barre ? [...barre.querySelectorAll('.action-item')].filter(visible).map((e) => e.innerText.trim()).filter(Boolean) : [],
+    texte: document.querySelector('.monaco-workbench').innerText,
+    etat: textes('.part.statusbar').join(' ').replace(/\\s+/g, ' '),
+  };
+})()`;
+
+async function cliquerAu(client, expression) {
+  const point = await client.evaluer(expression);
+  if (!point) return false;
+  for (const type of ["mousePressed", "mouseReleased"]) await client.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  return true;
+}
+
+// Un lancement de Kua sur ce profil : explorateur, menus, puis la vue Versions. Les textes lus sont écrits au journal.
+async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe) {
+  const port = await portLibre();
+  etat.processus = lancerKua(app, espace, port, true, env);
+  etat.processus.on("error", () => {});
+  const client = await connecter(await trouverPageWorkbench(port));
+  etat.client = client;
+  await attendreRendu(client);
+  await attendreCondition(client, `document.querySelectorAll('.part.sidebar .pane-header').length >= 3`, DELAI_VUE_MS);
+  await attendre(REPOS_ACCUEIL_MS);
+  const lu = await client.evaluer(EXPR_LANGUE);
+  if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}.png`));
+  lu.menus = lireMenus(etat.processus.pid);
+  await cliquerAu(client, `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.part.sidebar .composite-bar .action-item')].filter(visible)[2];
+    const r = boite(b); return r && { x: r.gauche + r.largeur / 2, y: r.haut + r.hauteur / 2 }; })()`);
+  const SCM = `(document.querySelector('.part.sidebar .content')?.innerText ?? '')`;
+  await attendreCondition(client, `/Initiali[sz]/.test(${SCM})`, DELAI_VUE_MS);
+  lu.versions = await client.evaluer(SCM);
+  if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}-versions.png`));
+  console.log(`texte affiché : ${`${lu.texte}\n${lu.versions}`.replace(/\s+/g, " ")}`);
+  client.fermer();
+  etat.client = null;
+  await arreterKua(etat.processus);
+  return lu;
+}
+
+// Profil et dossier personnel neufs : ni argv.json, ni paquet de langue installé.
+function preparerLangue() {
+  const espace = preparerEspace(null, null);
+  const home = join(espace.racine, "home");
+  mkdirSync(home);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom) && !/^XDG_/.test(nom)));
+  return { espace, env: { ...env, HOME: home, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" } };
+}
+
+// Où l'application déplacée range ses traductions, d'après les deux fichiers que l'éditeur relit.
+function lignesChemins(espace, app) {
+  const lire = (chemin) => { try { return JSON.parse(readFileSync(chemin, "utf8")); } catch { return null; } };
+  const attendu = join(app, "Contents", "Resources", "app", "extensions");
+  let tcf = null;
+  try {
+    const clp = join(espace.profil, "clp");
+    tcf = readdirSync(clp).map((d) => lire(join(clp, d, "tcf.json"))).find(Boolean)?.vscode ?? null;
+  } catch { /* pas de cache : la ligne le dit */ }
+  const paquet = lire(join(espace.profil, "languagepacks.json"))?.fr?.translations?.vscode ?? null;
+  return [["languagepacks.json", paquet], ["tcf.json", tcf]].map(([nom, chemin]) =>
+    ligne(`application déplacée : ${nom}`, "désigne la nouvelle place", !chemin ? "absent" : chemin.startsWith(attendu) ? "la nouvelle place" : "une autre place", !!chemin?.startsWith(attendu)));
+}
+
+async function mesurerLangue(options, etat) {
+  const systeme = langueDuSysteme();
+  const app = realpathSync(resolve(options.cheminApp));
+  const resultats = [];
+  let ailleurs = null;
+  let premierEspace = null;
+  try {
+    systeme.regler(ATTENDU_LANGUE.fr.systeme);
+    const francais = preparerLangue();
+    premierEspace = etat.espace = francais.espace;
+    resultats.push(...lignesLangue(await lireKuaEnLangue(app, francais.espace, francais.env, etat, options.capture, ""), "fr", "premier lancement"));
+    if (options.capture) renameSync(options.capture.replace(/\.png$/, "-versions.png"), options.capture.replace(/\.png$/, "-premier-versions.png"));
+    // Même volume, à côté de l'original : un simple renommage, défait quoi qu'il arrive.
+    ailleurs = join(mkdtempSync(join(dirname(app), "kua-deplace-")), "Kua.app");
+    renameSync(app, ailleurs);
+    resultats.push(...lignesLangue(await lireKuaEnLangue(ailleurs, francais.espace, francais.env, etat, options.capture, "-deplace"), "fr", "application déplacée"));
+    resultats.push(...lignesChemins(francais.espace, ailleurs));
+    renameSync(ailleurs, app);
+    rmdirSync(dirname(ailleurs));
+    ailleurs = null;
+    systeme.regler(ATTENDU_LANGUE.en.systeme);
+    const temoin = preparerLangue();
+    etat.espace = temoin.espace;
+    resultats.push(...lignesLangue(await lireKuaEnLangue(app, temoin.espace, temoin.env, etat, options.capture, "-temoin"), "en", "témoin en anglais"));
+  } finally {
+    await arreterKua(etat.processus);
+    if (ailleurs && existsSync(ailleurs)) {
+      renameSync(ailleurs, app);
+      rmdirSync(dirname(ailleurs));
+    }
+    systeme.remettre();
+    // fermerSeance ne range que le dernier espace.
+    if (premierEspace && premierEspace !== etat.espace) rmSync(premierEspace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
+  }
+  return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
+}
+
 // Une séance : un profil neuf, ses serveurs, Kua lancé dessus. Tout est noté dans `etat`, que fermerSeance range.
 async function ouvrirSeance(options, etat, modeAgent) {
   const langue = options.langue ?? modeAgent?.langue ?? null;
@@ -4269,6 +4449,8 @@ async function mesurer(options, etat) {
   const agent = lireIdentiteAgent(resolve(options.cheminApp));
   if (!agent && /^(agent|police-agent$)/.test(options.mode)) throw new EchecDemarrage(`aucun agent connu dans l'application (${ID_AGENT})`);
   console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
+  // Plusieurs lancements sur un même profil, et une langue du système à régler : parcours à part.
+  if (options.mode === "langue") return mesurerLangue(options, etat);
   const modeAgent = MODES_AGENT[options.mode];
   const resultats = [];
   // Avant tout lancement : hors d'un Mac de GitHub, le mode est refusé sans avoir rien ouvert.
@@ -4296,7 +4478,7 @@ async function principal() {
   }
   const etat = { espace: null, processus: null, client: null, clientAgent: null, faux: null, passerelle: null, fini: false };
   const debut = Date.now();
-  const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? DELAI_GLOBAL_MS;
+  const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? (options.mode === "langue" ? DELAI_GLOBAL_LANGUE_MS : DELAI_GLOBAL_MS);
   let minuterie;
   const delaiGlobal = new Promise((_, echec) => {
     minuterie = setTimeout(() => echec(new EchecDemarrage(`délai global de ${delaiMs / 1000} s dépassé`)), delaiMs);
