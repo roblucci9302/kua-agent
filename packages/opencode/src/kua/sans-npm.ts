@@ -7,9 +7,10 @@
 // KUA_SANS_NPM=1 est posée par l'extension (kilo-vscode/src/kua/coupures.ts) ; le refus a lieu
 // avant tout accès réseau, à l'endroit où l'échec de l'installation remontait chez Kilo.
 import { Effect } from "effect"
+import { npmCoupe, SANS_NPM } from "@opencode-ai/core/kua/client"
 import type { Npm } from "@opencode-ai/core/npm"
 
-export const VARIABLE = "KUA_SANS_NPM"
+export const VARIABLE = SANS_NPM
 
 /** Ce que l'installation refusée devait apporter. */
 export type Sorte = "fournisseur" | "extension"
@@ -34,7 +35,7 @@ export class RefusNpm extends Error {
 }
 
 export function coupe(env: Env = process.env): boolean {
-  return env[VARIABLE] === "1"
+  return npmCoupe(env)
 }
 
 /** À appeler juste avant `Npm.add` : lève RefusNpm si npm est coupé. */

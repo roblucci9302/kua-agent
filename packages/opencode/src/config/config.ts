@@ -55,7 +55,7 @@ import { ExternalMarkdown } from "@/kilocode/config/external-markdown"
 import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode_change
 import { ProviderModels } from "@/kilocode/config/provider-models"
 import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
-import { programmes, sansProgrammesDuProjet } from "@/kua/bac-config" // kua_change: M12a
+import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -171,6 +171,7 @@ export type Info = ConfigV1.Info & {
   // why a tool call was auto-approved.
   permission_origins?: Record<string, Record<string, "global" | "local">>
   // kilocode_change end
+  mcp_du_projet?: readonly string[] // kua_change: M12b-1, derived: the MCP servers that the project defines
 }
 
 // kilocode_change - value re-export for the call sites that pass Config.Info as a schema
@@ -274,6 +275,7 @@ function writable(info: Info) {
     instruction_origins: _instruction_origins,
     skill_path_origins: _skill_path_origins,
     permission_origins: _permission_origins,
+    mcp_du_projet: _mcp_du_projet, // kua_change: M12b-1
     ...next
   } = info
   // kilocode_change end
@@ -578,7 +580,7 @@ const layer = Layer.effect(
     })
 
     const loadInstanceState = Effect.fn("Config.loadInstanceState")(
-      function* (ctx: InstanceContext) {
+      function* (ctx: InstanceContext, strict: boolean) {
         // kilocode_change start - warning accumulator and legacy Kilo config
         const warnings: Warning[] = notices(ctx.directory)
         // Untrusted project config may only read files inside this root (worktree, or directory for non-git projects).
@@ -602,6 +604,15 @@ const layer = Layer.effect(
           }),
         )
         warnings.push(...legacy.warnings)
+        // kua_change: start - M12b-1: what each settings place may start (plugins, tools, shell, servers)
+        const tri = KuaProjet.trier({
+          directory: ctx.directory,
+          racine: projectRoot,
+          fusionner: mergeConfigConcatArrays,
+          herites: legacy.serveurs,
+          strict,
+        })
+        // kua_change: end
 
         const orgModes = yield* Effect.promise(() => KilocodeConfig.loadOrganizationModes(auth))
         if (Object.keys(orgModes.agents).length > 0) {
@@ -633,6 +644,7 @@ const layer = Layer.effect(
         ) {
           if (!list?.length) return
           const hit = kind ?? (yield* pluginScopeForSource(source))
+          tri.greffons(source, list, hit) // kua_change: M12b-1
           // Merge newly seen plugin origins with previously collected ones, then dedupe by plugin identity while
           // keeping the winning source/scope metadata for downstream installs, writes, and diagnostics.
           const plugins = ConfigPlugin.deduplicatePluginOrigins([
@@ -658,7 +670,6 @@ const layer = Layer.effect(
           return result
         }
 
-        let personnels: Info = {} // kua_change: M12a, the programs that the user's own settings name
         const merge = Effect.fnUntraced(function* (
           source: string,
           next: Info,
@@ -669,7 +680,7 @@ const layer = Layer.effect(
           const trusted = sourceTrusted ?? scope === "global"
           const scoped = KilocodeConfig.scopeIndexing(SandboxConfig.scope(next, scope), scope)
           result = mergeConfigConcatArrays(result, scoped, trusted) // kilocode_change
-          if (trusted) personnels = mergeConfigConcatArrays(personnels, programmes(scoped)) // kua_change: M12a
+          tri.reglages(source, scoped, scope, trusted) // kua_change: M12b-1
           if (scoped.agent) configuredAgents = mergeDeep(configuredAgents, scoped.agent)
           if (next.instructions?.length) {
             result.instruction_origins = origins(result.instruction_origins, next.instructions, trusted, source)
@@ -838,13 +849,13 @@ const layer = Layer.effect(
           const plugins: ConfigPluginV1.Spec[] = [] // kilocode_change - track file plugins contributed by this directory
           const scope = primarySet.has(dir) ? "local" : undefined
           // kilocode_change - trust {file:}/{env:} only for global-scoped config dirs, never project ones
-          const dirScope = scope ?? (yield* pluginScopeForSource(dir))
+          const dirScope = tri.portee(dir, scope ?? (yield* pluginScopeForSource(dir))) // kua_change: M12b-1, a parent folder outside git is not the user's
           const dirTrusted = dir === Flag.KILO_CONFIG_DIR || dirScope === "global"
           // kilocode_change - untrusted config dirs confine {file:} reads to projectRoot
           const dirFileScope = dirTrusted ? undefined : { root: projectRoot, source: dir }
           const dirSourceScope = dirTrusted
             ? undefined
-            : { root: primarySet.has(dir) ? path.dirname(dir) : projectRoot, source: dir }
+            : { root: primarySet.has(dir) || tri.estEtranger(dir) ? path.dirname(dir) : projectRoot, source: dir } // kua_change: M12b-1, the parent folder keeps its commands and modes
           if (KilocodeConfig.isConfigDir(dir, Flag.KILO_CONFIG_DIR)) {
             for (const file of KilocodeConfig.ALL_CONFIG_FILES) {
               const source = path.join(dir, file)
@@ -1066,12 +1077,18 @@ const layer = Layer.effect(
         if (Flag.KILO_DISABLE_PRUNE) {
           result.compaction = { ...result.compaction, prune: false }
         }
+        // kua_change: start - M12b-1: with the sandbox on, a project's programs do not run outside it
+        const fini = yield* Effect.promise(() => tri.finir(result, unique(directories)))
+        result = fini.reglages
+        warnings.push(...fini.avertissements)
+        // kua_change: end
         // kilocode_change start — inject Kilo default plugins into both plugin list and origins
         KilocodeDefaultPlugins.apply(result, { disabled: Flag.KILO_DISABLE_DEFAULT_PLUGINS, log })
         // kilocode_change end
 
         return {
-          config: sansProgrammesDuProjet(result, personnels), // kua_change: M12a, a project's programs do not run
+          aReprendre: tri.aReprendre(result), // kua_change: M12b-1
+          config: result,
           directories,
           deps,
           warnings, // kilocode_change
@@ -1087,7 +1104,12 @@ const layer = Layer.effect(
 
     const state = yield* InstanceState.make<State>(
       Effect.fn("Config.state")(function* (ctx) {
-        return yield* loadInstanceState(ctx).pipe(Effect.provideService(Git.Service, git), Effect.orDie) // kilocode_change
+        // kua_change: start - M12b-1: read again when a parent folder outside git was taken for the user's
+        const lire = (strict: boolean) =>
+          loadInstanceState(ctx, strict).pipe(Effect.provideService(Git.Service, git), Effect.orDie) // kilocode_change
+        const lus = yield* lire(false)
+        return lus.aReprendre ? yield* lire(true) : lus
+        // kua_change: end
       }),
     )
 

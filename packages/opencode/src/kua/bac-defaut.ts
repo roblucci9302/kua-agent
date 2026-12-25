@@ -5,8 +5,7 @@
 // réglages dit la même chose : `packages/kilo-vscode/src/shared/bac.ts`, comparée à ce module par un essai.
 import { backendSupport } from "@kilocode/sandbox"
 import { Flag } from "@opencode-ai/core/flag/flag"
-
-const CLIENT_DE_KUA = "vscode"
+import { CLIENT_DE_KUA } from "@opencode-ai/core/kua/client"
 
 export interface Contexte {
   readonly plateforme: NodeJS.Platform

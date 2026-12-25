@@ -8,6 +8,7 @@ import { Permission } from "@opencode-ai/schema/permission"
 import { FSUtil } from "./fs-util"
 import { Flag } from "./flag/flag" // kilocode_change
 import { Global } from "./global"
+import { KuaProjet } from "./kua/projet" // kua_change: M12b-1
 import { Location } from "./location"
 import { Policy } from "./policy"
 import { AbsolutePath } from "./schema"
@@ -156,7 +157,8 @@ const layer = Layer.effect(
       if (!text) return
 
       const errors: ParseError[] = []
-      const input: unknown = parse(text, errors, { allowTrailingComma: true })
+      // kua_change: M12b-1, dans l'application, un projet ne nomme ici aucun programme (shell, greffon, fournisseur)
+      const input: unknown = KuaProjet.sansProgrammes(filepath, parse(text, errors, { allowTrailingComma: true }))
       if (errors.length) {
         yield* Effect.forEach(ConfigRecover.syntax(text, errors), (diagnostic) =>
           Effect.logWarning("skipping unparsable configuration file", {

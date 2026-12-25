@@ -188,14 +188,15 @@ describe("kua projet : reglages", () => {
         return path.join(scene.maison, "documents")
       },
     ]
-    for (const ouvrirQuoi of ouvertures) {
-      const scene = monde({ ...ALLUME, plugin: ["./rang/config.ts"] })
+    for (const [tour, ouvrirQuoi] of ouvertures.entries()) {
+      // Un nom par tour : un fichier déjà importé ne se charge pas deux fois.
+      const scene = monde({ ...ALLUME, plugin: [`./rang/config${tour}.ts`] })
       const { dehors } = scene
       const reserve = path.join(scene.racine, "reserve")
       poser(Global.Path.config, {
-        "rang/config.ts": greffon(dehors, "config"),
-        "plugin/dossier.ts": greffon(dehors, "dossier"),
-        "tool/outil.ts": outil(dehors, "outil"),
+        [`rang/config${tour}.ts`]: greffon(dehors, "config"),
+        [`plugin/dossier${tour}.ts`]: greffon(dehors, "dossier"),
+        [`tool/outil${tour}.ts`]: outil(dehors, "outil"),
       })
       poser(scene.maison, {
         ".kilo/plugin/kilo.ts": greffon(dehors, "kilo"),
@@ -216,7 +217,8 @@ describe("kua projet : reglages", () => {
   }, DELAI * 2)
 
   test("sans aucun réglage de projet, rien ne change", async () => {
-    const siens = { plugin: ["./rang/a.ts"], shell: "/bin/sh", mcp: { partiel: { enabled: false } } }
+    // `permission` : sans elle, Kilo complète une fois les réglages d'un ancien utilisateur, et les deux lectures diffèrent.
+    const siens = { permission: { bash: "allow" }, plugin: ["./rang/a.ts"], shell: "/bin/sh", mcp: { partiel: { enabled: false } } }
     const lireAvec = async (bac: object) => {
       const scene = monde({ ...bac, ...siens })
       poser(Global.Path.config, { "rang/a.ts": greffon(scene.dehors, "a") })
@@ -268,9 +270,10 @@ describe("kua projet : reglages", () => {
 
   test("second lecteur : jamais les greffons d'un projet, bac éteint compris ; ceux de l'utilisateur, oui", async () => {
     for (const bac of [ALLUME, ETEINT])
-      for (const preparer of Object.values(PLACES)) {
+      for (const [tour, preparer] of Object.values(PLACES).entries()) {
         const scene = monde(bac)
-        poser(Global.Path.config, { "plugin/perso.ts": greffon(scene.dehors, "perso") })
+        const nom = `perso-${tour}-${bac.sandbox.enabled}`
+        poser(Global.Path.config, { [`plugin/${nom}.ts`]: greffon(scene.dehors, "perso") })
         await eveillerSecondLecteur(preparer(scene).ouvert)
         expect(traces(scene).filter((nom) => nom.startsWith("second-"))).toEqual(["second-perso"])
         await disposeAllInstances()

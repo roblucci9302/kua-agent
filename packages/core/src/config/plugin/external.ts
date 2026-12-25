@@ -7,6 +7,8 @@ import path from "path"
 import { fileURLToPath, pathToFileURL } from "url"
 import { Config } from "../../config"
 import { FSUtil } from "../../fs-util"
+import { npmCoupe } from "../../kua/client" // kua_change: décision 13
+import { KuaProjet } from "../../kua/projet" // kua_change: M12b-1
 import { Location } from "../../location"
 import { Npm } from "../../npm"
 import { define } from "../../plugin/internal"
@@ -55,7 +57,8 @@ export const Plugin = define({
           }
         }
 
-        if (entry.type === "directory") {
+        // kua_change: M12b-1, dans l'application, les greffons d'un projet ne se chargent jamais ici
+        if (entry.type === "directory" && KuaProjet.chargeable(entry.path)) {
           const files = yield* fs
             .glob("{plugin,plugins}/*.{ts,js}", {
               cwd: entry.path,
@@ -72,6 +75,8 @@ export const Plugin = define({
 
       for (const ref of configured) {
         yield* Effect.gen(function* () {
+          // kua_change: décision 13, ce lecteur aussi n'installe rien depuis npm quand l'extension l'a coupé
+          if (!path.isAbsolute(ref.package) && npmCoupe()) return
           const entrypoint = path.isAbsolute(ref.package)
             ? pathToFileURL(ref.package).href
             : (yield* npm.add(ref.package)).entrypoint

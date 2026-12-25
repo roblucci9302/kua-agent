@@ -19,6 +19,7 @@ import { RulesMigrator } from "../rules-migrator"
 import { WorkflowsMigrator } from "../workflows-migrator"
 import { McpMigrator } from "../mcp-migrator"
 import { IgnoreMigrator } from "../ignore-migrator"
+import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 
 export namespace KilocodeConfig {
   const log = Log.create({ service: "kilocode.config" })
@@ -350,13 +351,19 @@ export namespace KilocodeConfig {
   export async function loadLegacyConfigs(input: {
     projectDir: string
     merge: MergeFn
-  }): Promise<{ config: Config.Info; warnings: Config.Warning[] }> {
+    // kua_change: M12b-1, `serveurs`: whose servers they are
+  }): Promise<{ config: Config.Info; warnings: Config.Warning[]; serveurs: ServeursHerites }> {
     const warnings: Config.Warning[] = []
     let result: Config.Info = {}
 
     // Load Kilocode MCP servers (skip global VSCode extension paths unless running in an editor or Console daemon)
     const skipGlobal = process.env["KILO_PLATFORM"] !== "vscode" && process.env["KILOCODE_FEATURE"] !== "daemon"
-    const { mcp, available, skippedGlobalServers } = await McpMigrator.loadMcpConfig(input.projectDir, skipGlobal, true)
+    // kua_change: M12b-1, `serveurs`
+    const { mcp, available, skippedGlobalServers, serveurs } = await McpMigrator.loadMcpConfig(
+      input.projectDir,
+      skipGlobal,
+      true,
+    )
     if (Object.keys(mcp).length > 0) {
       result = input.merge(result, { mcp })
     }
@@ -440,7 +447,7 @@ export namespace KilocodeConfig {
       log.warn("failed to load kilocode ignore patterns", { error: err })
     }
 
-    return { config: result, warnings }
+    return { config: result, warnings, serveurs } // kua_change: M12b-1
   }
 
   // ── Organization modes ───────────────────────────────────────────────

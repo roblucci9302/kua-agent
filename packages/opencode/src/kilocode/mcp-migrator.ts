@@ -6,6 +6,8 @@ import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
 import { KilocodePaths } from "./paths"
 import { pattern } from "./mcp/tool-id"
+import { deConfiance } from "@opencode-ai/core/kua/projet" // kua_change: M12b-1
+import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 
 export namespace McpMigrator {
   const log = Log.create({ service: "kilocode.mcp-migrator" })
@@ -57,6 +59,7 @@ export namespace McpMigrator {
     skippedGlobalServers: string[]
     warnings: string[]
     skipped: Array<{ name: string; reason: string }>
+    serveurs: ServeursHerites // kua_change: M12b-1, the same servers before the project wins over the user
   }
 
   export async function readMcpSettings(filepath: string): Promise<KilocodeMcpSettings | null> {
@@ -145,6 +148,13 @@ export namespace McpMigrator {
     const held = new Set<string>()
 
     const allServers: Array<{ name: string; server: KilocodeMcpServer }> = []
+    // kua_change: start - M12b-1: whose servers they are
+    const serveurs: Record<keyof ServeursHerites, Record<string, ConfigMCP.Info>> = { utilisateur: {}, projet: {} }
+    const noter = (a: keyof ServeursHerites, name: string, server: unknown) => {
+      const lu = isEntry(server) ? convertServer(name, server) : null
+      if (lu) serveurs[a][name] = lu
+    }
+    // kua_change: end
 
     // 1. VSCode extension global storage (primary location for global MCP settings)
     // A caller that skipped global paths and asked for the report gets the store read only to
@@ -158,6 +168,7 @@ export namespace McpMigrator {
       const vscodeSettings = await readMcpSettings(vscodeSettingsPath)
       for (const [name, server] of Object.entries(vscodeSettings?.mcpServers ?? {})) {
         if (!skipGlobal) {
+          noter("utilisateur", name, server) // kua_change: M12b-1
           allServers.push({ name, server })
           continue
         }
@@ -177,8 +188,10 @@ export namespace McpMigrator {
       for (const dir of [".kilocode", ".kilo"]) {
         const projectSettingsPath = path.join(options.projectDir, dir, "mcp.json")
         const projectSettings = await readMcpSettings(projectSettingsPath)
+        const a = deConfiance(path.dirname(projectSettingsPath)) ? "utilisateur" : "projet" // kua_change: M12b-1
         if (projectSettings?.mcpServers) {
           for (const [name, server] of Object.entries(projectSettings.mcpServers)) {
+            noter(a, name, server) // kua_change: M12b-1
             allServers.push({ name, server }) // Later entries win in deduplication
           }
         }
@@ -223,7 +236,7 @@ export namespace McpMigrator {
     const covered = new Set(Object.keys(mcp).map(pattern))
     const lost = [...held].filter((name) => !covered.has(pattern(name)))
 
-    return { mcp, available: serversByName.size > 0, skippedGlobalServers: lost, warnings, skipped }
+    return { mcp, available: serversByName.size > 0, skippedGlobalServers: lost, warnings, skipped, serveurs } // kua_change: M12b-1
   }
 
   /**
@@ -239,7 +252,8 @@ export namespace McpMigrator {
     projectDir: string,
     skipGlobalPaths?: boolean,
     reportSkippedGlobal?: boolean,
-  ): Promise<{ mcp: Record<string, ConfigMCP.Info>; available: boolean; skippedGlobalServers: string[] }> {
+    // kua_change: M12b-1, `serveurs`
+  ): Promise<Pick<MigrationResult, "mcp" | "available" | "skippedGlobalServers" | "serveurs">> {
     try {
       const result = await migrate({ projectDir, skipGlobalPaths, reportSkippedGlobal })
 
@@ -258,10 +272,11 @@ export namespace McpMigrator {
         log.warn("kilocode MCP migration warning", { warning })
       }
 
-      return { mcp: result.mcp, available: result.available, skippedGlobalServers: result.skippedGlobalServers }
+      const { mcp, available, skippedGlobalServers, serveurs } = result // kua_change: M12b-1
+      return { mcp, available, skippedGlobalServers, serveurs } // kua_change: M12b-1
     } catch (err) {
       log.warn("failed to load kilocode MCP servers", { error: err })
-      return { mcp: {}, available: false, skippedGlobalServers: [] }
+      return { mcp: {}, available: false, skippedGlobalServers: [], serveurs: { utilisateur: {}, projet: {} } } // kua_change: M12b-1
     }
   }
 }

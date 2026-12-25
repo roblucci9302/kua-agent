@@ -48,6 +48,7 @@ import { LspTool } from "./lsp"
 import * as Truncate from "./truncate"
 import { ApplyPatchTool } from "./apply_patch"
 import { Glob } from "@opencode-ai/core/util/glob"
+import { dossiersDOutils } from "@/kua/projet" // kua_change: M12b-1
 import path from "path"
 import { pathToFileURL } from "url"
 import { Effect, Layer, Context, Option, Result } from "effect" // kilocode_change
@@ -262,7 +263,7 @@ const layer = Layer.effect(
         })
         // kilocode_change end
 
-        const dirs = yield* config.directories()
+        const dirs = dossiersDOutils(yield* config.directories(), kiloCfg) // kua_change: M12b-1, no tool from the project when the sandbox is on
         const matches = dirs.flatMap((dir) =>
           Glob.scanSync("{tool,tools}/*.{js,ts}", { cwd: dir, absolute: true, dot: true, symlink: true }),
         )
