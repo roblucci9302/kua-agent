@@ -535,7 +535,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     [
       {
         name: "goal",
-        description: language.t("prompt.goal.set"),
+        get description() { return language.t("prompt.goal.set") }, // kua_change: suit la langue
         hints: [],
         select: () => {
           goal.activate()

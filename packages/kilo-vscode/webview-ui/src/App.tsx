@@ -438,7 +438,7 @@ const AppContent: Component = () => {
     setCurrentView("newTask")
   }
 
-  const handleForkMessage = (sessionId: string, messageId: string) => {
+  const handleForkMessage = (sessionId: string, messageId?: string) => {
     vscode.postMessage({ type: "forkSession", sessionId, messageId })
   }
 
@@ -477,6 +477,7 @@ const AppContent: Component = () => {
             fallback={
               <ChatView
                 continueInWorktree
+                onForkSession={handleForkMessage} // kua_change: la conversation entière, sans message
                 onForkMessage={session.status() === "idle" ? handleForkMessage : undefined}
                 promptBoxId="sidebar:fallback"
                 emptyState={emptyState}
@@ -489,6 +490,7 @@ const AppContent: Component = () => {
                 onShowHistory={() => setCurrentView("history")}
                 onForkMessage={session.status() === "idle" ? handleForkMessage : undefined}
                 continueInWorktree
+                onForkSession={handleForkMessage} // kua_change
                 promptBoxId="sidebar:new-task"
                 emptyState={emptyState}
               />

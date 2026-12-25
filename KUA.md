@@ -443,7 +443,7 @@ Modifié :
     l'original ; `src/kua/copie.ts`, appelé par `src/kilo-provider/fork-session.ts` (`kua_change`), renomme la copie
     « (copie) », « (copie 2) »… d'après les titres pris. Le gestionnaire d'agents garde le nom du moteur.
   - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
-    (`components/chat/ChatView.tsx`, `kua_change`).
+    (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
   pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
   filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de

@@ -4381,13 +4381,17 @@ async function mesurerAgentCommandes(_workbench, contexte) {
   await saisir("/");
   await attendreCondition(client, `(${DOC_AGENT}?.querySelectorAll('.slash-command-item').length ?? 0) > 0`, DELAI_CAPACITE_MS);
   await releverTextes(client, "menu « / »", ".slash-command-dropdown");
+  // Les noms sont en police à chasse fixe, chargée à sa première lettre : l'image attend qu'elle soit là.
+  await attendreCondition(client, `${DOC_AGENT}?.fonts.status === 'loaded'`, DELAI_MENU_MS);
   await imageDe(etat, options, "menu");
   const menu = await client.evaluer(`(() => { const d = ${DOC_AGENT}; const lire = (s) => [...(d?.querySelectorAll(s) ?? [])].map((e) => e.textContent.trim());
     return { titres: lire('.slash-command-group-label'), noms: lire('.slash-command-name'),
+      objectif: (${itemCommande("goal")})?.querySelector('.slash-command-desc')?.textContent ?? '',
       nouvelle: (${itemCommande("new")})?.querySelector('.slash-command-desc')?.textContent ?? '' }; })()`);
   resultats.push(ligne("menu « / » : titres en français", TITRES_MENU.join(", "), menu.titres.join(", ") || "aucun",
     menu.titres.length > 0 && menu.titres.every((t) => TITRES_MENU.includes(t))));
   resultats.push(ligne("menu « / » : commande intégrée décrite en français", "Commencer une nouvelle conversation", menu.nouvelle || "absente", menu.nouvelle === "Commencer une nouvelle conversation"));
+  resultats.push(ligne("menu « / » : /goal décrit en français", "Définir un objectif", menu.objectif || "absente", menu.objectif === "Définir un objectif"));
   resultats.push(ligne("menu « / » : pas de guide au nom de Kilo", "aucun /kilo-config", menu.noms.filter((n) => /kilo/i.test(n)).join(", ") || "aucun",
     menu.noms.length > 0 && !menu.noms.some((n) => /kilo/i.test(n))));
 
