@@ -580,13 +580,15 @@ async function main() {
       markdownShikiWorkerCtx.watch(),
     ])
   } else {
-    await Promise.all([
+    if (process.env.KUA_ANALYSE) for (const c of [extensionConfig, webviewsConfig]) c.metafile = true // ANALYSE TEMPORAIRE
+    const resultats = await Promise.all([
       esbuild.build(extensionConfig),
       esbuild.build(webviewsConfig),
       esbuild.build(settingsConfig),
       esbuild.build(shikiWorkerConfig),
       esbuild.build(markdownShikiWorkerConfig),
     ])
+    if (process.env.KUA_ANALYSE) fs.writeFileSync("dist/analyse.json", JSON.stringify(resultats.slice(0, 2).map((r) => r.metafile))) // ANALYSE TEMPORAIRE
   }
 }
 
