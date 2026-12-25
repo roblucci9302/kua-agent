@@ -48,7 +48,8 @@ const tout = () => {
 const faux = { chromium: { launch: async () => { releve.lancements += 1; throw new Error("faux chromium") } } }
 const vrai = Module._load
 Module._load = function (demande, ...reste) {
-  if (demande === "vscode") return tout()
+  // Par le prototype : le paquet recopie les noms d'un module externe, un objet relais n'en a aucun en propre.
+  if (demande === "vscode") return Object.create(tout())
   if (/^playwright-core($|\\/)/.test(demande)) { releve.playwright += 1; return faux }
   return vrai.call(this, demande, ...reste)
 }
