@@ -279,7 +279,7 @@ type SandboxSupportClient = {
   ) => Promise<{ data: { available: boolean; reason?: string } }>
 }
 type ConfigSnapshot = {
-  effective: Config
+  effective: Config & { siens?: Config } // kua_change: M12b-2, see webview-ui/src/kua/siens.ts
   targets: { global: ConfigTarget; project: ConfigTarget }
   /** Merged global scope: every global config file combined. */
   mergedGlobal?: Config
@@ -296,12 +296,13 @@ type ConfigSnapshot = {
  */
 function fromOverlay(data: {
   effective: Config
+  siens?: Config // kua_change: M12b-2
   global: Config
   project: Config
   targets: { global: ConfigTarget; project: ConfigTarget }
 }): ConfigSnapshot {
   return {
-    effective: data.effective,
+    effective: data.siens ? { ...data.effective, siens: data.siens } : data.effective, // kua_change: M12b-2
     targets: data.targets,
     mergedGlobal: data.global,
     project: data.project,

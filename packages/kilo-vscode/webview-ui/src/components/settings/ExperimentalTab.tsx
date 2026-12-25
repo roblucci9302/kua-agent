@@ -28,7 +28,7 @@ const LINK_OPTIONS: ShareOption[] = [
 ]
 
 const ExperimentalTab: Component = () => {
-  const { config, settings, updateConfig, applySetting } = useConfig()
+  const { sienne: config, settings, updateConfig, applySetting } = useConfig() // kua_change
   const language = useLanguage()
   const imageModels = useImageModels()
   const vscode = useVSCode()

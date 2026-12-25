@@ -496,7 +496,10 @@ const layer = Layer.effect(
             // kilocode_change start
             const effective = KiloAgent.resolveKey(c.default_agent)
             // kua_change: un agent de projet refusé pour son nom, à la casse près, laisse la place à celui qui le porte
-            const homonyme = () => Object.values(agents).find((a) => a.name.toLowerCase() === effective.toLowerCase())
+            const homonyme = () => {
+              const nom = KiloAgent.resolveKey(effective.toLowerCase())
+              return Object.values(agents).find((a) => a.name.toLowerCase() === nom)
+            }
             const agent = agents[effective] ?? homonyme()
             // kilocode_change end
             if (!agent) throw new Error(`default agent "${c.default_agent}" not found`)

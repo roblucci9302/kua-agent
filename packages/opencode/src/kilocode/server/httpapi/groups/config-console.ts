@@ -126,6 +126,7 @@ export const ConfigRulesPatch = Schema.Struct({
 export const ConfigOverlayResponse = Schema.Struct({
   scope: Scope,
   effective: Config.Info,
+  siens: Schema.optional(Config.Info), // kua_change: M12b-2, what the user alone wrote, when the project wrote permissions
   global: Config.Info,
   project: Config.Info,
   sources: Schema.Array(Source),

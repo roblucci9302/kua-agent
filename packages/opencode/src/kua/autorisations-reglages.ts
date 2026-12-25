@@ -8,7 +8,6 @@
 // (`KILO_CONFIG_CONTENT`, `KILO_CONFIG`, réglages d'une organisation ou de l'administrateur de la machine).
 import os from "node:os"
 import path from "node:path"
-import { findNodeAtLocation, parseTree } from "jsonc-parser"
 import { mergeDeep, unique } from "remeda"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
@@ -71,20 +70,6 @@ export async function heriter(projectDir: string, serveurs: Serveurs): Promise<A
     utilisateur: await lire({ projectDir: maison }, path.join(maison, ".kilocode")),
     projet: await lire({ projectDir, skipGlobalPaths: true }),
   }
-}
-
-/**
- * Où s'écrit une clé neuve (`getInsertionIndex` de jsonc-parser). Une règle générale, « * », passe devant les exceptions déjà
- * écrites quand la modification (`voisins`) les nomme toutes et la met en tête, comme le font les Réglages : à la fin, elle les
- * effacerait, car la dernière règle qui convient gagne. Sinon, un import par exemple, l'ordre reçu reste celui du fichier.
- */
-export function placer(texte: string, chemin: readonly string[], voisins: object) {
-  if (chemin.at(-1) !== "*" || chemin.at(-3) !== "permission" || Object.keys(voisins)[0] !== "*") return undefined
-  const arbre = parseTree(texte)
-  const regle = arbre && findNodeAtLocation(arbre, chemin.slice(0, -1))
-  if (regle?.type !== "object") return undefined
-  const connues = (regle.children ?? []).every((une) => Object.hasOwn(voisins, String(une.children?.[0]?.value)))
-  return connues ? () => 0 : undefined
 }
 
 interface Decor {

@@ -69,8 +69,9 @@ interface Props {
 
 const AgentBehaviourTab: Component<Props> = (props) => {
   const language = useLanguage()
-  const { config, collections, settings, updateConfig, updateGlobalConfig, updateProjectConfig, updateSetting } =
+  const { collections, settings, updateConfig, updateGlobalConfig, updateProjectConfig, updateSetting, ...reglages } =
     useConfig()
+  const config = reglages.sienne // kua_change
   const session = useSession()
   const dialog = useDialog()
   const vscode = useVSCode()

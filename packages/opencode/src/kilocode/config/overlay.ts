@@ -57,6 +57,7 @@ export namespace KilocodeConfigOverlay {
   export const Result = z.object({
     scope: Scope,
     effective: z.custom<Config.Info>(Schema.is(Config.Info)),
+    siens: z.custom<Config.Info>(Schema.is(Config.Info)).optional(), // kua_change: M12b-2
     global: z.custom<Config.Info>(Schema.is(Config.Info)),
     project: z.custom<Config.Info>(Schema.is(Config.Info)),
     sources: z.array(KilocodeConfigSources.Source),
@@ -208,6 +209,7 @@ export namespace KilocodeConfigOverlay {
     return {
       scope: input.scope,
       effective: input.effective,
+      ...(input.effective.autorisations ? { siens: input.effective.autorisations.utilisateur } : {}), // kua_change: M12b-2
       global,
       project: local,
       sources: input.sources,

@@ -27,7 +27,7 @@ interface Props {
 
 const ModeEditView: Component<Props> = (props) => {
   const language = useLanguage()
-  const { config, updateConfig } = useConfig()
+  const { sienne: config, updateConfig } = useConfig() // kua_change
   const provider = useProvider()
   const session = useSession()
 

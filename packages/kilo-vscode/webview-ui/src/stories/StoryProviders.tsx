@@ -390,6 +390,7 @@ const ConfigWrapper: ParentComponent<{
 
     const value = {
       config: createMemo(() => cfg()),
+      sienne: createMemo(() => cfg()), // kua_change
       globalConfig: createMemo(() => (scoped ? global() : cfg())),
       mergedGlobalConfig: createMemo(() => (scoped ? global() : cfg())),
       homeDir: () => undefined,
