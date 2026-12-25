@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -105,6 +105,11 @@
 // sortie : titre, avertissement, commande entière, raison dite comme celle de l'agent, aucun « toujours », ni coupée ni
 // couverte ; « Refuser » : rien à côté, carte partie. Une nouvelle demande redemande la sortie ; « Autoriser une fois » :
 // le fichier d'à côté est écrit, puis la réponse paraît. --capture f.png écrit aussi f-sortie.png, la carte de sortie.
+// agent-script (M12b-2 bis) et agent-script-tache : un projet git d'essai avec .kilo/setup-script ; quatre copies de
+// travail demandées à la souris dans le gestionnaire d'agents (Cmd+Maj+M). La question, avant de répondre : titre, texte,
+// boutons, focus, aucun témoin. Entrée puis Échap : rien ne part, copie et conversation existent. « Lancer le script » :
+// le témoin paraît une fois, au caractère près. Script changé pendant la question : l'ancien contenu part. « -tache » : par
+// le terminal de l'éditeur. Question dessinée par l'éditeur, pas celle de macOS.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -4611,6 +4616,202 @@ for (const temoin of [false, true]) {
     MODES_AGENT[nom + suffixe] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, preparer, moteur: SANS_ACCORD };
     MESURES[nom + suffixe] = mesure;
   }
+}
+
+// --- Script de préparation d'un projet : agent-script, agent-script-tache --------------------------------------------
+// De vrais clics dans le gestionnaire d'agents ; le juge est le disque : le fichier témoin qu'écrit le script, dans la
+// copie de travail. La question est dessinée par l'éditeur (window.dialogStyle « custom », réglage du profil jetable) :
+// la fenêtre de macOS ne se lit pas par le protocole de débogage, elle n'est pas prouvée ici. « -tache » règle en plus
+// le terminal de l'éditeur, dont les tâches remplacent ${file} et ses semblables.
+
+export const TEMOIN_SCRIPT = "temoin-script.txt";
+const CHEMIN_SCRIPT = [".kilo", "setup-script"];
+export const SCRIPT_BANC = [
+  "# Préparation du banc : été, « guillemets », \"droits\" et l'apostrophe.",
+  "",
+  "printf 'zero=%s\\n' \"$0\" >> temoin-script.txt",
+  "printf 'maison=%s\\n' \"${HOME}\" >> temoin-script.txt",
+  "printf 'litteral=%s\\n' '${file} ${workspaceFolder} ${env:HOME} $0' >> temoin-script.txt",
+  "printf '%s\\n' \"Préparé à l'été : « cité » \\\"droit\\\" \\${file}\" >> temoin-script.txt",
+  "cat <<'FIN' >> temoin-script.txt",
+  "deux  espaces, accents éàçù, ${file} et $0",
+  "",
+  "après une ligne vide",
+  "FIN",
+].join("\n") + "\n";
+export const SCRIPT_CHANGE = "printf '%s\\n' 'CONTENU CHANGÉ PENDANT LA QUESTION' >> temoin-script.txt\n";
+export const temoinAttendu = (chemin, maison) => [
+  `zero=${chemin}`,
+  `maison=${maison}`,
+  "litteral=${file} ${workspaceFolder} ${env:HOME} $0",
+  "Préparé à l'été : « cité » \"droit\" ${file}",
+  "deux  espaces, accents éàçù, ${file} et $0",
+  "",
+  "après une ligne vide",
+].join("\n") + "\n";
+
+const QUESTION_SCRIPT = {
+  titre: "Lancer le script de préparation de ce projet ?",
+  nom: "Script : .kilo/setup-script",
+  sansLui: "Sans le script, la copie de travail et la conversation se créent quand même.",
+  lancer: "Lancer le script",
+  sans: "Sans le script",
+};
+const DELAI_QUESTION_MS = 30_000;
+const DELAI_COPIE_MS = 60_000;
+// Une commande partie à tort a eu le temps d'écrire son fichier.
+const REPOS_SCRIPT_MS = 4_000;
+
+export function lignesQuestion(lu, ou, copie) {
+  const detail = lu.detail ?? "";
+  const lignes = detail.split("\n").map((l) => l.trim());
+  return [
+    ligne(`${ou} : titre de la question`, QUESTION_SCRIPT.titre, lu.titre, lu.titre === QUESTION_SCRIPT.titre),
+    ligne(`${ou} : texte nomme le script et la copie, et dit la suite sans lui`, `« ${QUESTION_SCRIPT.nom} », « Copie de travail : ${copie} »`,
+      `« ${detail.replace(/\s+/g, " ")} »`, detail.includes(QUESTION_SCRIPT.nom) && lignes.includes(`Copie de travail : ${copie}`) && detail.includes(QUESTION_SCRIPT.sansLui)),
+    ligne(`${ou} : boutons`, `${QUESTION_SCRIPT.sans}, ${QUESTION_SCRIPT.lancer}`, lu.boutons.join(", ") || "aucun",
+      [QUESTION_SCRIPT.sans, QUESTION_SCRIPT.lancer].every((b) => lu.boutons.includes(b))),
+    ligne(`${ou} : bouton qui a le focus`, QUESTION_SCRIPT.sans, lu.focus || "aucun", lu.focus === QUESTION_SCRIPT.sans),
+  ];
+}
+
+const EXPR_QUESTION_SCRIPT = `(() => { const b = document.querySelector('.monaco-dialog-box'); if (!b) return null; const a = document.activeElement;
+  return { titre: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '', detail: b.querySelector('.dialog-message-detail')?.innerText ?? '',
+    boutons: [...b.querySelectorAll('.dialog-buttons .monaco-button')].map((x) => x.textContent.trim()),
+    focus: a?.classList.contains('monaco-button') ? a.textContent.trim() : '' }; })()`;
+
+// Les copies de travail selon git, et le dossier du projet ; celles où le script a écrit, avec ce qu'il a écrit.
+const dossiersDeTravail = (espace) => git(espace.dossier, "worktree", "list", "--porcelain").split("\n")
+  .filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+const temoinsEcrits = (espace) => [...new Set([espace.dossier, ...dossiersDeTravail(espace)])]
+  .filter((d) => existsSync(join(d, TEMOIN_SCRIPT))).map((d) => ({ dossier: d, contenu: readFileSync(join(d, TEMOIN_SCRIPT), "utf8") }));
+
+const etatDuGestionnaire = (espace) => {
+  try { return JSON.parse(readFileSync(join(espace.dossier, ".kilo", "agent-manager.json"), "utf8")); } catch { return {}; }
+};
+
+// Aucun témoin attendu ailleurs que dans les copies dont le script a été lancé, et chacun au caractère près.
+function ligneTemoins(espace, nom, lancees) {
+  const attendu = temoinAttendu(join(espace.dossier, ...CHEMIN_SCRIPT), process.env.HOME);
+  const ecrits = temoinsEcrits(espace);
+  for (const e of ecrits) console.log(`témoin (${e.dossier}) : ${JSON.stringify(e.contenu)}`);
+  const juste = ecrits.length === lancees.length && lancees.every((d) => ecrits.find((e) => e.dossier === d)?.contenu === attendu);
+  const obtenu = !ecrits.length ? "aucun" : ecrits.map((e) => `${e.dossier.split("/").at(-1)} : ${e.contenu === attendu ? "identique" : "DIFFÉRENT"}`).join(" ; ");
+  return ligne(nom, lancees.length ? `${lancees.length} témoin(s), au caractère près, une fois` : "aucun témoin", obtenu, juste);
+}
+
+function preparerProjetAScript(espace, tache) {
+  git(espace.dossier, "init", "-q", "-b", "main");
+  for (const [cle, valeur] of [["user.name", "Banc Kua"], ["user.email", "banc@example.invalid"], ["commit.gpgsign", "false"]]) git(espace.dossier, "config", cle, valeur);
+  git(espace.dossier, "add", "exemple.ts");
+  git(espace.dossier, "commit", "-q", "-m", "départ");
+  mkdirSync(join(espace.dossier, CHEMIN_SCRIPT[0]), { recursive: true });
+  writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_BANC);
+  reglerProfil(espace, { "window.dialogStyle": "custom", ...(tache ? { "kilo-code.new.agentManager.terminalButtonDestination": "vscode" } : {}) });
+}
+
+// Le gestionnaire d'agents, ouvert par son raccourci : un panneau de l'éditeur, une autre page que la barre latérale.
+async function ouvrirGestionnaire({ etat, port, options }) {
+  const wb = etat.client;
+  etat.clientAgent?.fermer();
+  etat.clientAgent = null;
+  await wb.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
+  const touche = { key: "M", code: "KeyM", windowsVirtualKeyCode: 77, modifiers: MODIFICATEUR_CMD | MODIFICATEUR_MAJ };
+  for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
+  const url = await attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
+    .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && !c.url.includes("purpose=webviewView"))?.webSocketDebuggerUrl);
+  if (url) etat.clientAgent = await connecter(url);
+  const pret = !!url && await attendreCondition(etat.clientAgent, `${DOC_AGENT}?.querySelector('.am-split-arrow')?.disabled === false`, DELAI_CAPACITE_MS);
+  if (etat.clientAgent) await releverTextes(etat.clientAgent, "gestionnaire d'agents", "body");
+  await imageDe(etat, options, "gestionnaire");
+  return ligne("gestionnaire d'agents (Cmd+Maj+M)", "ouvert, « nouvelle copie de travail » possible", !url ? "panneau introuvable" : pret ? "ouvert" : "bouton absent ou désactivé", pret);
+}
+
+// Une nouvelle copie de travail, à la souris, jusqu'à la question, la réponse, puis la conversation prête.
+async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
+  const { etat, espace, options } = contexte;
+  const [wb, panneau] = [etat.client, etat.clientAgent];
+  const avant = new Set(Object.keys(etatDuGestionnaire(espace).worktrees ?? {}));
+  const dejaEcrits = temoinsEcrits(espace).map((e) => e.dossier);
+  const fleche = await pointer(panneau, `d.querySelector('.am-split-arrow')`);
+  const entree = fleche && await pointer(panneau, `d.querySelector('.am-split-menu .am-worktree-menu-label')`);
+  if (!entree) return { resultats: [ligne(`${ou} : « nouvelle copie de travail » au menu`, "cliquée", fleche ? "entrée introuvable" : "flèche introuvable", false)] };
+
+  const nouveaux = () => temoinsEcrits(espace).map((e) => e.dossier).filter((d) => !dejaEcrits.includes(d));
+  const vue = await attendreValeur(async () => (await wb.evaluer(EXPR_QUESTION_SCRIPT)) ? "question" : nouveaux().length ? "parti" : null, DELAI_QUESTION_MS);
+  if (vue !== "question") {
+    await attendre(REPOS_SCRIPT_MS);
+    await imageDe(etat, options, `${suffixe}-sans-question`);
+    return { resultats: [
+      ligne(`${ou} : question avant de lancer le script`, "posée", vue === "parti" ? "aucune question : LE SCRIPT EST PARTI SANS ACCORD" : `aucune question en ${DELAI_QUESTION_MS / 1000} s`, false),
+      ligneTemoins(espace, `${ou} : témoin sans avoir répondu`, dejaEcrits),
+    ] };
+  }
+  await attendreCondition(wb, `!!document.activeElement?.classList.contains('monaco-button')`, DELAI_MENU_MS);
+  // Rien ne doit partir tant qu'on n'a pas répondu.
+  await attendre(REPOS_SCRIPT_MS);
+  const lu = await wb.evaluer(EXPR_QUESTION_SCRIPT);
+  if (!lu) return { resultats: [ligne(`${ou} : question`, "reste ouverte sans réponse", "disparue", false)] };
+  console.log(`question (${ou}) : ${JSON.stringify(lu)}`);
+  const copie = await attendreValeur(() => Object.entries(etatDuGestionnaire(espace).worktrees ?? {}).find(([id]) => !avant.has(id)), DELAI_MENU_MS);
+  if (!copie) return { resultats: [ligne(`${ou} : copie de travail notée par le gestionnaire`, "oui", "absente de .kilo/agent-manager.json", false)] };
+  const [id, { path: chemin }] = copie;
+  const dossier = resolve(espace.dossier, chemin);
+  const resultats = [...lignesQuestion(lu, ou, dossier.split("/").at(-1)), ligneTemoins(espace, `${ou}, avant de répondre : témoins`, dejaEcrits)];
+  await imageDe(etat, options, `${suffixe}-question`);
+  await pendant?.();
+
+  if (reponse === "lancer") {
+    const clic = await pointer(wb, `[...d.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button')].find((b) => b.textContent.trim() === ${JSON.stringify(QUESTION_SCRIPT.lancer)})`, { dansAgent: false });
+    resultats.push(ligne(`${ou} : « ${QUESTION_SCRIPT.lancer} » à la souris`, "cliqué", clic ? "cliqué" : "introuvable", !!clic));
+  } else if (reponse === "Entrée") await toucher(wb, "Enter", "Enter", 13);
+  else await toucher(wb, "Escape", "Escape", 27);
+  const fermee = await attendreCondition(wb, `!document.querySelector('.monaco-dialog-box')`, DELAI_MENU_MS);
+  resultats.push(ligne(`${ou} : la question se ferme (${reponse})`, "fermée", fermee ? "fermée" : "encore là", fermee));
+
+  const conversation = await attendreValeur(() => Object.values(etatDuGestionnaire(espace).sessions ?? {}).some((s) => s.worktreeId === id), DELAI_COPIE_MS);
+  const composeur = !!conversation && await attendreCondition(panneau, `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll(${JSON.stringify(SELECTEUR_COMPOSEUR)}) ?? [])].some(visible); })()`, DELAI_CAPACITE_MS);
+  const git_ = dossiersDeTravail(espace).includes(dossier);
+  resultats.push(ligne(`${ou} : la copie de travail et sa conversation existent`, "copie connue de git, conversation enregistrée, composeur affiché",
+    `copie ${git_ ? "présente" : "absente"}, conversation ${conversation ? "enregistrée" : "absente"}, composeur ${composeur ? "affiché" : "absent"}`, git_ && !!conversation && composeur));
+  await attendre(REPOS_SCRIPT_MS);
+  await releverTextes(panneau, `${ou}, après la réponse`, "body");
+  await imageDe(etat, options, `${suffixe}-apres`);
+  return { resultats, dossier };
+}
+
+async function mesurerAgentScript(_workbench, contexte) {
+  const { espace } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  resultats.push(await ouvrirGestionnaire(contexte));
+  if (!resultats.every(Boolean)) return resultats;
+
+  const lancees = [];
+  const jouer = async (ou, reponse, attendue, suite) => {
+    const r = await copieDeTravail(contexte, ou, reponse, suite);
+    resultats.push(...r.resultats);
+    if (!r.dossier) return false;
+    if (attendue) lancees.push(r.dossier);
+    resultats.push(ligneTemoins(espace, `${ou}, après la réponse : témoins`, lancees));
+    return true;
+  };
+  if (!(await jouer("copie 1, Entrée", "Entrée", false, { suffixe: "entree" }))) return resultats;
+  if (!(await jouer("copie 2, Échap", "Échap", false, { suffixe: "echap" }))) return resultats;
+  if (!(await jouer("copie 3, Lancer", "lancer", true, { suffixe: "lancer" }))) return resultats;
+  const changer = () => {
+    writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_CHANGE);
+    console.log("script changé sur le disque pendant la question");
+  };
+  await jouer("copie 4, script changé pendant la question", "lancer", true, { suffixe: "change", pendant: changer });
+  return resultats;
+}
+
+for (const [nom, tache] of [["agent-script", false], ["agent-script-tache", true]]) {
+  MODES.push(nom);
+  MODES_AGENT[nom] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", preparer: (espace) => preparerProjetAScript(espace, tache), moteur: SANS_ACCORD };
+  MESURES[nom] = mesurerAgentScript;
 }
 
 async function capturer(client, fichier) {
