@@ -4247,7 +4247,7 @@ export const ATTENDU_LANGUE = {
   },
   en: {
     systeme: "en-US", onglets: ONGLETS_LATERAUX_EN, sections: ["Outline", "Timeline"], interdits: ["Structure", "Chronologie", "Fichiers", "Recherche"],
-    etat: "Spaces", versions: "doesn't have a git repository", menus: ["File", "Edit"], menusInterdits: ["Fichier", "Edition"],
+    etat: "Spaces", versions: "doesn't have a Git repository", menus: ["File", "Edit"], menusInterdits: ["Fichier", "Edition"],
   },
 };
 
