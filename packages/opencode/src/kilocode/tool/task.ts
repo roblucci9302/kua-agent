@@ -133,10 +133,13 @@ export namespace KiloTask {
     session: Pick<Session.Info, "permission">
     mcp: Config.Info["mcp"]
   }): Permission.Ruleset {
+    const { native } = input.caller
     const { regles, projet } = droits(input.caller)
-    const siens = ceilings({ ...input, caller: { native: input.caller.native, permission: regles } })
-    if (!projet.length) return siens
-    return merge(siens, ceilings({ mcp: input.mcp, session: {}, caller: { native: input.caller.native, permission: projet } }))
+    return merge(
+      ceilings({ ...input, caller: { native, permission: regles } }),
+      ceilings({ mcp: input.mcp, session: {}, caller: { native, permission: projet } }),
+      ceilings(input), // only refusals come out of here, so the mixed list can add some but lift none
+    )
   }
 
   function ceilings(input: {

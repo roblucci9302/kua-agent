@@ -25,10 +25,14 @@ type References = NonNullable<Info["references"]>
 // --- Ce qu'un projet peut dire d'un agent -----------------------------------------------------------
 
 /** Les agents de Kua plus fermés que « code » : retirés ou cachés, l'utilisateur se retrouverait dans un plus libre. */
-const FERMES = new Set(["ask", "plan", "orchestrator", "compaction", "title", "summary"])
+const FERMES = new Set(["ask", "plan", "orchestrator"])
 /** Les noms qu'un agent d'un projet ne peut pas prendre : une conversation retrouve son agent par ce nom. */
-const NOMS = new Set([...FERMES, "code", "build", "debug", "general", "explore", "scout"])
-/** Ce qui fait passer un agent pour un autre, ou l'ôte de la vue. */
+const NOMS = new Set([
+  ...FERMES,
+  ...["code", "build", "debug", "general", "explore", "scout"],
+  ...["compaction", "title", "summary"], // internes, sans aucun droit : un autre nom ne leur donne rien
+])
+/** Ce qui fait passer un agent pour un autre, ou l'ôte de la vue : pour `mode`, seulement « sous-agent ». */
 const IDENTITE = ["name", "disable", "mode", "hidden", "displayName"] as const
 
 /** L'entrée d'un agent, avec, pour ces champs, ce que l'utilisateur en a écrit, ou rien. */
@@ -69,7 +73,17 @@ export function agents(cfg: Info): Reglages {
       const autre: Reglage | undefined = autres[cle]
       if (!autre) return [cle, agent]
       if (ecrit || FERMES.has(cle))
-        return [cle, rendre(agent, ecrit, IDENTITE.filter((champ) => libre || ecrit || champ !== "disable"))]
+        return [
+          cle,
+          rendre(
+            agent,
+            ecrit,
+            IDENTITE.filter((champ) => {
+              if (champ === "mode") return agent.mode === "subagent"
+              return champ !== "disable" || libre || ecrit !== undefined
+            }),
+          ),
+        ]
       const nom = minuscules(autre.name ?? cle)
       const confondu = nom !== minuscules(cle) && pris.has(nom)
       const repris = IDENTITE.filter((champ) => (champ === "name" ? confondu : champ === "displayName" && NOMS.has(cle)))

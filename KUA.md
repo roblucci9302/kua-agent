@@ -865,6 +865,43 @@ Marqués `kua_change` :
   l'extension ajoute un serveur du même nom (le navigateur) : il part alors dans le bac, et peut y échouer. Un serveur que
   l'utilisateur installe dans les réglages du projet est au projet. L'avertissement se montre une fois par panneau : un second
   projet ouvert dans le même panneau ne le remontre pas.
+- **Les autorisations écrites par un projet (M12b-2)**. Kilo empile tous les réglages, et la dernière règle gagne : un dépôt
+  téléchargé pouvait donc relâcher ce que l'utilisateur avait fermé. Vaut partout, bac allumé ou non, Mac ou non.
+  La règle : la réponse de l'utilisateur se calcule sans le projet ; puis le projet peut demander ou refuser en plus. Son
+  `allow` ne vaut rien. Un projet qui n'écrit rien de cela ne change rien. « Du projet » : toute place hors de la liste fermée
+  de M12b-1.
+  À nous, dans `opencode/src/kua/` : `autorisations-reglages.ts` (les mêmes sources, le même ordre et les mêmes fusions, dans
+  deux piles : `permission`, `agent`, `mode`, `tools`, agents et modes en Markdown, `.kilocodemodes`, `.kilocodeignore`,
+  `references`, `skills`), `autorisations.ts` (les agents construits une seconde fois sans le projet : leurs droits viennent de
+  là), `droits.ts` (ce que lit chaque lecteur). La décision est `Permission.decider`, dans `permission/index.ts`, pour `ask`,
+  `covered` et `drainCovered`. `agent.permission` reste la liste mêlée de Kilo et ne sert plus qu'à être montrée : tout nouveau
+  lecteur passe par `droits.ts`, un essai lit les sources et refuse les autres (`projet-lecteurs.test.ts`), à relire à chaque
+  reprise de Kilo. Essais : `projet-autorisations.test.ts`, `projet-autorisations-moteur.test.ts`.
+  Un agent redéfini par le projet garde ses consignes et son modèle, avec les droits de l'utilisateur. Un agent que seul le
+  projet définit a les droits de l'utilisateur, plus ce que l'utilisateur a écrit pour « code » ; depuis un agent en lecture
+  seule, l'appeler pose une question. Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
+  « demander », « plan » ou « orchestrateur », n'en fait pas un sous-agent, et ne les retire ni ne les cache ; un agent que l'utilisateur a retiré ne
+  revient pas. Il peut encore retirer ou renommer les autres agents de Kua (« code », « debug »…) que l'utilisateur n'a pas
+  réglés, comme chez Kilo : il ne reste alors que des agents plus fermés. Il peut retirer « demander » et « plan » seulement s'il
+  ne reste rien de plus libre qu'eux.
+  `references` et `skills` d'un projet n'ouvrent sans question qu'un dossier dont le vrai chemin est dans le projet.
+  « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
+  rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
+  Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
+  `session/` (`prompt.ts`, `processor.ts`, `system.ts`, `llm.ts`, `llm/request.ts`), `skill/index.ts`, `tool/` (`task.ts`,
+  `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
+  `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
+  `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`.
+  Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
+  il se met chez l'utilisateur. L'écran des réglages montre encore la liste mêlée ; y modifier une liste d'exceptions, ou y
+  créer ou importer un mode, peut recopier chez l'utilisateur ce que le projet avait écrit, et c'est alors à lui. Un projet
+  choisit encore l'agent de départ (`default_agent`), les consignes et le nom affiché de ses propres agents, et l'agent d'une de
+  ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
+  l'utilisateur n'en a pas écrit, mais dans le bac (M12b-1). Un mode hérité de l'utilisateur qui permet les outils MCP les permet
+  aussi pour les serveurs du projet. Un projet choisit encore le modèle, le fournisseur et son adresse, la profondeur des
+  sous-agents, le tableau partagé, et les dépôts git de référence, qui se téléchargent sans question. Le second lecteur de
+  réglages (`core/src/config`) mêle encore les règles : elles ne valent que pour des conversations que l'application n'ouvre pas.
+  La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

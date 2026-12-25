@@ -574,6 +574,15 @@ describe("kua projet : autorisations", () => {
     )
     // Rechargé : la question du projet revient, même sur ce que l'utilisateur avait dit de toujours permettre.
     expect(await reponses(projet, "code", [LECTURE, ECRITURE])).toEqual(["demande", "refus"])
+    // Sauf dans une conversation que l'utilisateur a mise en approbation automatique : elle le reste, rangée avec elle.
+    const gardee = await scene(
+      projet,
+      Effect.gen(function* () {
+        const session = yield* conversation({ permission: [{ permission: "*", pattern: "*", action: "allow" }] })
+        return yield* Effect.forEach([LECTURE, ECRITURE], (demande) => decider("code", demande, session))
+      }),
+    )
+    expect(gardee).toEqual(["permis", "refus"])
   }, DELAI)
 
   test("`references` et `skills.paths` du projet n'ouvrent aucun dossier du dehors ; les mêmes chez l'utilisateur, si", async () => {
