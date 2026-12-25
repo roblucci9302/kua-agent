@@ -13,7 +13,8 @@ export interface Ignores {
 export type Avis =
   | ({ readonly sorte: "programmes"; readonly reglages: string } & Ignores)
   /** Des noms que l'utilisateur a lui-même écrits. */
-  | { readonly sorte: "memeNom" | "dossier"; readonly serveurs: readonly string[] }
+  | { readonly sorte: "memeNom"; readonly serveurs: readonly string[] }
+  | { readonly sorte: "dossier"; readonly serveurs: readonly string[] }
   /** Des noms choisis par le projet. */
   | { readonly sorte: "confusion"; readonly serveurs: readonly string[] }
   /** Un réglage du projet demande une variable, ou un fichier hors du projet. */
