@@ -76,10 +76,10 @@ import {
   reconcileSessionToolParts,
   removeSessionToolPart,
   removeSessionToolPartsForMessage,
-  revertPromptState,
   upsertSessionToolPart,
   type MessagePageState,
 } from "./session-utils"
+import { remettreMessage } from "../kua/copie" // kua_change
 import { Identifier } from "../utils/id"
 import { resolveModelSelection } from "./model-selection"
 import { COMPOSER, getAgentModel, getSelected } from "./session-model-store"
@@ -2838,19 +2838,8 @@ export const SessionProvider: ParentComponent = (props) => {
     vscode.postMessage({ type: "revertSession", sessionID: id, messageID, partID })
   }
 
-  // kua_change: start - sorti de revertSession, pour la copie qui part d'un message (kua/copie.ts)
-  function restorePrompt(messageID: string) {
-    // Restore the user message's prompt text and attachments into the
-    // input. Dispatch as a window message so PromptInput picks it up via onMessage.
-    const state = revertPromptState(getParts(messageID))
-    const { text, paths, sessions, images, review, browser } = state
-    // Paths carry the attachments' exact locations so PromptInput can seed them
-    // directly rather than re-deriving mentions from the text via regex, which
-    // truncates at the first space in a filename (see PromptInput's
-    // setChatBoxMessage handler).
-    window.postMessage({ type: "setChatBoxMessage", text, paths, sessions, images, review, browser }, window.origin)
-  }
-  // kua_change: end
+  // kua_change: sorti de revertSession, pour la copie qui part d'un message (kua/copie.ts)
+  const restorePrompt = (messageID: string) => remettreMessage(getParts(messageID))
 
   function unrevertSession() {
     const id = currentSessionID()

@@ -61,6 +61,12 @@ const { ouvrirCopie } = await import("../../../webview-ui/src/kua/copie")
 const { post } = await import("../../../webview-ui/src/utils/webview-message")
 const { onCleanup } = await import("solid-js")
 
+// Le panneau écoute les seuls messages de confiance (utils/webview-message.ts). Le navigateur tient pour tel un
+// `postMessage` de la page à elle-même, happy-dom non : la fixture le livre comme lui, après coup.
+Object.defineProperty(window, "postMessage", {
+  value: (message: unknown) => window.setTimeout(() => post(message), 0),
+})
+
 const config = {
   config: () => ({}),
   globalConfig: () => ({}),

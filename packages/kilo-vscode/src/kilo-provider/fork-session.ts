@@ -10,7 +10,7 @@ export interface ForkContext {
   connection: KiloConnectionService
   post: (message: { type: "error"; message: string }) => void
   register: (session: Session) => void
-  forked: (session: Session, sourceID: string, messageID?: string) => void // kua_change
+  forked: (session: Session, sourceID: string) => void
   status: (sessionID: string) => SessionStatus["type"] | undefined
   directory: (sessionID: string) => string
 }
@@ -53,6 +53,6 @@ export async function handleForkSession(ctx: ForkContext, sessionId: string, mes
   if (!copie) return
   const nommee = await nommerCopie(ctx.connection.getClient(), copie, ctx.directory(sessionId), selectedLocale(vscode))
   ctx.register(nommee)
-  ctx.forked(nommee, sessionId, messageId)
+  ctx.forked(nommee, sessionId)
   // kua_change: end
 }
