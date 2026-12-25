@@ -4370,13 +4370,15 @@ async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe, etape) 
   const debut = Date.now();
   etat.processus = lancerKua(app, espace, port, true, env);
   etat.processus.on("error", () => {});
+  // En parallèle, dès le lancement : lu après les autres attentes, le temps mesuré serait le leur.
+  const panneau = chronometrerPanneau(port, espace, debut, etape);
   const client = await connecter(await trouverPageWorkbench(port));
   etat.client = client;
   await attendreRendu(client);
   await attendreCondition(client, `document.querySelectorAll('.part.sidebar .pane-header').length >= 3`, DELAI_VUE_MS);
   await attendre(REPOS_ACCUEIL_MS);
   const lu = await client.evaluer(EXPR_LANGUE);
-  await chronometrerPanneau(port, espace, debut, etape);
+  await panneau;
   if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}.png`));
   lu.menus = lireMenus(etat.processus.pid);
   await cliquerAu(client, `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.part.sidebar .composite-bar .action-item')].filter(visible)[2];
