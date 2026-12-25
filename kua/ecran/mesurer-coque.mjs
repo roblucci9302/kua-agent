@@ -4234,7 +4234,7 @@ const RE_MARQUES = /kilo|opencode|vs ?code|visual studio/gi;
 
 // Les textes de Kua que ces modes relisent, en français (packages/kilo-vscode/webview-ui/src/kua/).
 export const TITRES_MENU = ["Actions", "Commandes", "Compétences"];
-export const COPIER_JUSQU_ICI = "Dupliquer jusqu'ici";
+export const COPIER_JUSQU_ICI = "Repartir d'ici dans une copie";
 export const COPIER_TOUT = "Dupliquer la conversation";
 export const AVIS_EXPORT = "Conversation exportée.";
 
@@ -4490,42 +4490,46 @@ async function mesurerAgentCopie(_workbench, contexte) {
   const seule = await client.evaluer(`!!${DOC_AGENT}?.querySelector('.session-actions-row button[aria-label="${COPIER_TOUT}"]')`);
   resultats.push(ligne("une seule conversation : la copie entière reste proposée", `bouton « ${COPIER_TOUT} »`, seule ? "présent" : rangee.join(" | ") || "rangée vide", seule));
   await imageDe(etat, options, "une-seule");
+  if (!seule) return resultats;
 
-  // 1) Dupliquer à partir d'un message : le bouton sous la deuxième bulle.
+  // 1) Dupliquer la conversation entière, avec une seule conversation ouverte : le bouton sous le fil.
+  const choisi = await pointer(client, `d.querySelector('.session-actions-row button[aria-label="${COPIER_TOUT}"]')`);
+  resultats.push(ligne(`conversation entière : « ${COPIER_TOUT} »`, "cliqué", choisi ? `« ${choisi.nom} »` : "bouton introuvable", !!choisi));
+  if (!choisi) return resultats;
+  const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
+  resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!deux));
+  if (!deux) return resultats;
+  resultats.push(await ligneBulles(client, "session entière : les deux messages recopiés", ["COPIE-UN", "COPIE-DEUX"]));
+  const vide = await client.evaluer(EXPR_TEXTE_COMPOSEUR);
+  resultats.push(ligne("session entière : zone de saisie vide", "vide", `« ${vide} »`, vide === ""));
+  await imageDe(etat, options, "copie-session");
+  const dansDouble = await poser("suite écrite dans la session dupliquée", Q_DOUBLE);
+  resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"]));
+  if (rate()) return resultats;
+
+  // 2) Repartir d'un message de l'ancienne : le bouton sous sa deuxième bulle.
+  await pointer(client, ongletSession(0));
+  resultats.push(await ligneBulles(client, "retour à l'ancienne conversation", ["COPIE-UN", "COPIE-DEUX"]));
   const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
   await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
-  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu/i.test(b.getAttribute('aria-label') ?? ''))`;
+  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu|repartir/i.test(b.getAttribute('aria-label') ?? ''))`;
   const clic = await pointer(client, bouton);
   resultats.push(ligne("copie par message : bouton sous la deuxième bulle", `« ${COPIER_JUSQU_ICI} », cliqué`, clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", clic?.nom === COPIER_JUSQU_ICI));
   if (!clic) return resultats;
-  const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
-  resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!deux));
-  if (!deux) return resultats;
-  resultats.push(await ligneBulles(client, "copie par message : même début, sans la suite", ["COPIE-UN"]));
-  await imageDe(etat, options, "copie-message");
-  const dansCopie = await poser("suite écrite dans la copie", Q_SUITE);
-  resultats.push(ligneHistorique("copie par message : ce que le faux modèle reçoit", dansCopie, ["COPIE-UN", "COPIE-SUITE"], ["COPIE-DEUX"]));
-  if (rate()) return resultats;
-
-  // 2) Dupliquer la session entière : clic droit sur l'onglet de l'ancienne.
-  await pointer(client, ongletSession(0), { geste: "droit" });
-  const entree = `d.querySelector('.session-tab-menu [role="menuitem"]')`;
-  const menu = await attendreCondition(client, `!!${DOC_AGENT}?.querySelector('.session-tab-menu [role="menuitem"]')`, DELAI_MENU_MS);
-  await releverTextes(client, "menu de l'onglet", ".session-tab-menu");
-  await imageDe(etat, options, "menu-onglet");
-  const choisi = menu ? await pointer(client, entree) : null;
-  resultats.push(ligne(`conversation entière : menu de l'onglet, « ${COPIER_TOUT} »`, "cliqué", choisi ? `« ${choisi.texte} »` : "menu ou entrée introuvable", choisi?.texte === COPIER_TOUT));
-  if (!choisi) return resultats;
   const trois = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 3);
-  resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!trois));
+  resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!trois));
   if (!trois) return resultats;
-  resultats.push(await ligneBulles(client, "session entière : les deux messages recopiés", ["COPIE-UN", "COPIE-DEUX"]));
-  await imageDe(etat, options, "copie-session");
+  resultats.push(await ligneBulles(client, "copie par message : même début, sans la suite", ["COPIE-UN"]));
+  const repris = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === Q_DEUX);
+  resultats.push(ligne("copie par message : le message cliqué attend dans la zone de saisie", `« ${Q_DEUX} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!repris));
+  await imageDe(etat, options, "copie-message");
   const noms = await client.evaluer(EXPR_ONGLETS);
   resultats.push(ligne("les deux copies portent des noms différents", "« … (copie) » et « … (copie 2) »", noms.join(" | "),
     noms.filter((n) => /\(copie\)/.test(n)).length === 1 && noms.filter((n) => /\(copie 2\)/.test(n)).length === 1));
-  const dansDouble = await poser("suite écrite dans la session dupliquée", Q_DOUBLE);
-  resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"], ["COPIE-SUITE"]));
+  // La saisie remplace le message rendu : la suite de la copie ne porte pas la deuxième demande.
+  const dansCopie = await poser("suite écrite dans la copie", Q_SUITE);
+  resultats.push(ligneHistorique("copie par message : ce que le faux modèle reçoit", dansCopie, ["COPIE-UN", "COPIE-SUITE"], ["COPIE-DEUX", "COPIE-DOUBLE"]));
+  if (rate()) return resultats;
 
   // 3) L'ancienne est intacte, à l'écran et pour le modèle.
   await pointer(client, ongletSession(0));
