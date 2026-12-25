@@ -417,6 +417,10 @@ Modifié :
   `src/services/cli-backend/i18n/index.ts`. Essais : `kua textes` dans
   `tests/unit/kua/noms.test.ts` ; essais de Kilo adaptés : `tests/unit/attention.test.ts`,
   `tests/unit/language-cache.test.ts`.
+- Le tutoiement : Kua tutoie toujours. Les textes français de Kilo qui vouvoyaient sont réécrits un par un dans
+  `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
+  commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
+  `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
   pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
   filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de

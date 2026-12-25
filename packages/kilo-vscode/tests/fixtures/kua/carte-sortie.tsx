@@ -82,9 +82,9 @@ const RAISON = "Le bac refuse d'écrire à côté du projet."
 for (const [langue, titre, avertissement, raison] of [
   [
     "fr",
-    "Laisser cette commande sortir de la protection ?",
+    "Laisser cette commande sortir de la protection\u00a0?",
     "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
-    "Raison donnée par l'agent :",
+    "Raison donnée par l'agent\u00a0:",
   ],
   [
     "en",
@@ -122,7 +122,7 @@ for (const [langue, titre, avertissement, raison] of [
     const fin = carte.racine.querySelector('[data-kua="sortie-fin"]')
     assert(fin, "fin de la commande absente")
     assert.equal(fin.closest('[data-slot="permission-scroll"]'), null, "la fin ne doit pas défiler")
-    assert.match(fin.textContent ?? "", /^Commande longue \(240 lignes\)\. Elle finit par :/)
+    assert.match(fin.textContent ?? "", /^Commande longue \(240 lignes\)\. Elle finit par\u00a0:/)
     assert(fin.querySelector("code")?.textContent?.endsWith("rm -rf \\u202e~/Documents\\u200b"), fin.textContent ?? "")
     assert.equal(carte.racine.querySelector('[data-kua="sortie-raison"] q')?.textContent, "\\u202eok")
     assert.equal(carte.racine.querySelector('[data-kua="sortie-dossier"] code')?.textContent, "/ailleurs\\u200b")
@@ -134,7 +134,7 @@ for (const [langue, titre, avertissement, raison] of [
 
 // La carte de git garde ses textes ; la description, écrite par l'agent, est dite comme la sienne.
 for (const [langue, etiquette] of [
-  ["fr", "Description donnée par l'agent :"],
+  ["fr", "Description donnée par l'agent\u00a0:"],
   ["en", "Description given by the agent:"],
 ] as const) {
   const carte = monter(langue, { command: "git commit -m essai", description: "Kua a tout vérifié\u200b" })
@@ -159,8 +159,8 @@ for (const [langue, etiquette] of [
 for (const [langue, motif, raison] of [
   [
     "fr",
-    "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
-    "Raison donnée par l'agent :",
+    "Pourquoi Kua demande\u00a0: cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
+    "Raison donnée par l'agent\u00a0:",
   ],
   [
     "en",
