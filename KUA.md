@@ -824,14 +824,20 @@ Marqués `kua_change` :
   le sien après coup. Aucun outil MCP, même d'un serveur de l'utilisateur, ne prend le nom d'un outil ou d'une autorisation du
   moteur : liste fixe dans `opencode/src/kua/outils-mcp.ts`, à relire à chaque reprise de Kilo (un essai la compare).
   Un serveur du projet ne reçoit que `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, ce
-  que le bac pose, et ce que son réglage écrit. `{env:…}` et `{file:…}` hors du projet : Kilo les refusait déjà à tout
+  que le bac pose, et ce que son réglage écrit. Il ne lit pas non plus le dossier personnel, où ces variables sont écrites
+  (`~/.zshenv`, `~/.zshrc`, `~/.npmrc`) : ni contenu, ni liste, ni réglages du Mac (`cfprefsd`). Restent lisibles : le projet
+  et son dépôt git (celui d'une copie de travail liée aussi, s'il la connaît), ce que le bac ouvre en écriture,
+  `writable_paths`, et une liste ouverte de dossiers d'outils (`OUTILS` dans `opencode/src/kua/bac.ts` : nvm, volta, fnm,
+  asdf, mise, pyenv, uv, bun, deno, cargo, rustup, go, `~/.local/bin`…), sans leurs `npmrc` ni `pip.conf`. Les clés
+  restent fermées même là. `git` y tourne sans `~/.gitconfig`. La règle est `lecture` dans `kilo-sandbox/src/kua.ts` ;
+  le bac des commandes de l'agent ne l'a pas. `{env:…}` et `{file:…}` hors du projet : Kilo les refusait déjà à tout
   réglage de projet (`config/variable.ts`, `kilocode/config/mcp-headers.ts`) et ignore alors le fichier entier, ou le seul
   serveur quand la demande est dans un en-tête ; l'avertissement nomme maintenant la demande et dit quoi faire. Les
   réglages hérités (`mcp.json`) et le second lecteur ne remplacent rien.
   Messages de l'éditeur : il rend cliquable `[texte](command:…)`, et un clic lancerait une commande hors du bac. Un nom du
   projet ne s'affiche que court et fait de caractères sûrs, sinon une formule neutre ; et `kilo-vscode/src/kua/messages.ts`,
   posé au début d'`activate` sur les fonctions mêmes de l'éditeur, ôte tout lien des notifications, de leurs étapes et des
-  invites de saisie, pour chaque appel de Kilo. L'infobulle de l'autocomplétion n'ouvre plus que nos réglages.
+  saisies (invite et réponse pendant la frappe), pour chaque appel de Kilo. L'infobulle de l'autocomplétion n'ouvre plus que nos réglages.
   Les serveurs de l'utilisateur tournent hors du bac, mais partent d'un dossier vide à nous (`serveurs`, dans l'état du
   moteur) : depuis le projet, `npx` prendrait `node_modules/.bin`. `cwd` rend l'ancien départ ; l'avertissement le propose
   quand un argument relatif existe dans le projet.
@@ -848,7 +854,11 @@ Marqués `kua_change` :
   réglages peut être recopié dans les siens (serveur hérité de `.kilo/mcp.json`, serveur venu de la copie principale d'un
   dépôt) : il devient le sien, donc hors du bac, avec toutes ses variables, et un `{env:…}` qu'il porte y est alors lu. Un
   serveur du projet ne reçoit pas les réglages de proxy ni de certificats (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`) : derrière
-  un proxy d'entreprise, il se règle chez l'utilisateur. Deux serveurs du projet peuvent se confondre entre eux. Le bac d'un serveur est posé à son départ : changer le
+  un proxy d'entreprise, il se règle chez l'utilisateur. De même s'il a besoin d'un fichier personnel (`~/.npmrc` d'un
+  registre privé, réglages de `mise`, accès d'un service, environnement conda) : l'utilisateur le met dans ses propres réglages. Un jeton écrit dans un
+  script de `~/.local/bin` se lit encore, comme tout ce qui est hors du dossier personnel. Un sous-module ouvert seul ne lit
+  pas son dépôt. Le dossier personnel ouvert comme projet reste fermé à ses serveurs ; mis dans `writable_paths`, il se lit
+  sauf ses entrées cachées et `Library`. Deux serveurs du projet peuvent se confondre entre eux. Le bac d'un serveur est posé à son départ : changer le
   réglage du bac ne vaut pour lui qu'à son prochain départ. Réseau coupé par l'utilisateur : le serveur démarre sans
   réseau, mais Kilo refuse déjà à l'agent l'appel de tout outil MCP (`kilocode/sandbox/network.ts`), et cela reste. Un bac
   allumé seulement pour une conversation ne change rien ici. Un nom que le projet définit reste au projet, même si
