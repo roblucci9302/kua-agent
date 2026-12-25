@@ -233,6 +233,20 @@ describe("kua bac : profil", () => {
     expect(ecrit(bac, path.join(monde.maison, "Documents", "x.txt"))).toBe(true)
   })
 
+  test("un `~/.kilo` rangé dans le projet par un lien ne s'écrit pas : le moteur en charge les programmes", async () => {
+    for (const nom of [".kilo", ".kilocode"]) {
+      const monde = creerMonde()
+      const rangement = path.join(monde.projet, "partage")
+      mkdirSync(rangement)
+      const greffon = path.join(rangement, "plugin", "a.ts")
+      expect(ecrit(await applique(profilDe(monde)), greffon)).toBe(true)
+      symlinkSync(rangement, path.join(monde.maison, nom))
+      const bac = await applique(profilDe(monde))
+      expect([nom, ecrit(bac, greffon)]).toEqual([nom, false])
+      expect(ecrit(bac, path.join(monde.projet, "src", "a.ts"))).toBe(true)
+    }
+  })
+
   test("la copie de travail du moteur s'écrit, pas les données autour d'elle", async () => {
     const monde = creerMonde()
     const copie = path.join(Global.Path.data, "worktree", "projet", "copie")
