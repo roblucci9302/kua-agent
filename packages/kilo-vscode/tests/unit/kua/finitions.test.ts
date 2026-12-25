@@ -202,6 +202,11 @@ describe("kua finitions", () => {
     for (const mienne of miennes) expect(vues.find((c) => c.name === mienne.name)?.description).toBe(mienne.description)
   })
 
+  it("menu « / » : la description de /goal suit la langue, chargée après l'ouverture du panneau", () => {
+    const composeur = lire("packages/kilo-vscode/webview-ui/src/components/chat/PromptInput.tsx")
+    expect(composeur).toContain('get description() { return language.t("prompt.goal.set") }')
+  })
+
   it("menu « / » : taper « protection » trouve la commande", () => {
     expect(menu("fr").trouvees).toContain("sandbox")
     expect(menu("en").trouvees).toContain("sandbox")
@@ -285,5 +290,8 @@ describe("kua finitions", () => {
   it("avec une seule conversation, la copie entière reste proposée sous le fil", () => {
     const vue = lire("packages/kilo-vscode/webview-ui/src/components/chat/ChatView.tsx")
     expect(vue).toContain("(!isSidebar() || !showTabStrip(tabs?.ids() ?? []))")
+    // Sans ce branchement, la barre latérale n'a aucun moyen de la demander : le bouton ne s'affiche pas.
+    const app = lire("packages/kilo-vscode/webview-ui/src/App.tsx")
+    expect(app.match(/onForkSession=\{handleForkMessage\}/g)?.length).toBe(2)
   })
 })

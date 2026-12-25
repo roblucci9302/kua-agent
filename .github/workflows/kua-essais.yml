@@ -53,7 +53,7 @@ jobs:
         kua projet : reglages de l'utilisateur, hote >=3
         kua racine : extension >=4
         kua tutoiement >=8
-        kua finitions >=17
+        kua finitions >=18
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
