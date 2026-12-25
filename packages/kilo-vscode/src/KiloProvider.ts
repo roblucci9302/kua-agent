@@ -3802,7 +3802,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       const dir = this.getWorkspaceDirectory()
       console.log("[Kilo New] KiloProvider: checking config warnings", { from, dir })
       const result = await this.client.config.warnings({ directory: dir })
-      const list = traduireAvertissements(result?.data ?? [], phrase) // kua_change: M12b-1
+      const list = (result?.data ?? []) // kua_change: M12b-1
       console.log("[Kilo New] KiloProvider: config warnings fetched", { from, count: list.length })
       if (list.length === 0) return
       this.configWarningsShown = true

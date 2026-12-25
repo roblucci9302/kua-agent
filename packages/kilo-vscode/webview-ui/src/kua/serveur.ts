@@ -11,7 +11,7 @@ const CAS = [
 ] as const
 
 export function erreurServeur(erreur: string | undefined, langue: string): string | undefined {
-  if (!erreur?.startsWith(DU_PROJET)) return erreur
+  if (!erreur?.startsWith(DU_PROJET) || langue) return erreur
   const suite = erreur.slice(DU_PROJET.length)
   const trouve = CAS.find(([, debut]) => suite.startsWith(debut))
   if (!trouve) return erreur
