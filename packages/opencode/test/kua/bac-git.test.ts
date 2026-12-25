@@ -1,7 +1,7 @@
 // kua_change: ce que `git` et `gh` demandent, et ce que l'accord ouvre dans le bac à sable (M12a, partie C).
 import { afterAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { writeFileSync } from "node:fs"
+import { rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Layer } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
@@ -14,6 +14,7 @@ import { ShellPermission } from "@/tool/shell"
 import type * as Tool from "@/tool/tool"
 import { disposeAllInstances, provideInstance, testInstanceStoreLayer } from "../fixture/fixture"
 import { applique, contexte, creerMonde, detruireMondes, ecrit, profilDe, type Monde } from "./decor-bac"
+import { poser } from "./decor-projet"
 
 afterAll(async () => {
   await disposeAllInstances()
@@ -255,5 +256,29 @@ describe("kua bac : git", () => {
     writeFileSync(path.join(intrus.projet, ".git"), `gitdir: ${path.join(commun, "worktrees", "copie")}\n`)
     const refuse = await elargir(intrus, contexte(intrus.projet))
     expect(ecrit(refuse, path.join(commun, "objects", "aa", "bb"))).toBe(false)
+  })
+
+  test("une fausse copie de travail, dont la fiche est rangée dans le projet, n'ouvre rien au-dehors", async () => {
+    // Où le projet est rangé, où est sa fiche, et ce qu'elle désigne comme dépôt.
+    for (const [range, fiche, commun, vise] of [
+      ["projet", "fiche", "../../dehors", "dehors"],
+      ["projet", "fiche", "../../maison", "maison"],
+      ["projet", "worktrees/fiche", "../../../dehors", "dehors"],
+      ["dehors/worktrees/projet", ".", "../..", "dehors"],
+      ["maison/worktrees/projet", ".", "../..", "maison"],
+      ["maison/projet", "../worktrees/fiche", "../..", "maison"],
+    ] as const) {
+      const monde = creerMonde({ projet: range })
+      rmSync(path.join(monde.projet, ".git"), { recursive: true, force: true })
+      poser(monde.projet, {
+        ".git": `gitdir: ${fiche}\n`,
+        [path.join(fiche, "commondir")]: commun,
+        [path.join(fiche, "gitdir")]: path.join(monde.projet, ".git"),
+        [path.join(fiche, "HEAD")]: "ref: refs/heads/principale\n",
+      })
+      const bac = await elargir(monde, contexte(monde.projet))
+      expect([range, fiche, ecrit(bac, path.join(monde.racine, vise, "pose"))]).toEqual([range, fiche, false])
+      expect(ecrit(bac, path.join(monde.projet, "lisez.txt"))).toBe(true)
+    }
   })
 })

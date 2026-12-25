@@ -1,0 +1,71 @@
+// kua_change: fichier propre à Kua (M12b-1). La racine d'un projet, vue par l'extension : le dossier qui porte son `.git`,
+// jamais celui que les réglages git du projet nomment. Vrai git, vraie archive ; l'extension lance git hors du bac.
+import { afterAll, describe, expect, it } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { creerDepot, poser, recevoirArchive } from "../../../../opencode/test/kua/decor-projet"
+import { GitOps } from "../../../src/agent-manager/GitOps"
+import { capture } from "../../../src/agent-manager/git-transfer"
+import { resolveProjectRoot } from "../../../src/agent-manager/project/paths"
+import { inspect, runner } from "../../../src/agent-manager/project/prepare"
+import { WorktreeManager } from "../../../src/agent-manager/WorktreeManager"
+
+const git = new GitOps({ log: () => undefined })
+const dossiers: string[] = []
+
+function creerMaison() {
+  const racine = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "kua-racine-")))
+  dossiers.push(racine)
+  const maison = path.join(racine, "maison")
+  poser(maison, { ".zshrc": "secret-zshrc\n" })
+  return { maison, projets: path.join(maison, "Projets") }
+}
+
+afterAll(() => {
+  git.dispose()
+  for (const dossier of dossiers) rmSync(dossier, { recursive: true, force: true })
+})
+
+/** La racine de ce dossier, selon chaque endroit de l'extension qui la cherche. */
+async function racines(dossier: string) {
+  return [
+    await git.root(dossier),
+    (await inspect(dossier, git)).root,
+    await resolveProjectRoot(dossier, runner(git)),
+    await resolveProjectRoot(dossier, (cwd, args) => git.execGit(args, cwd).then((rendu) => rendu.stdout)),
+  ]
+}
+
+describe("kua racine : extension", () => {
+  it("les réglages de git du projet ne déplacent ni sa racine, ni ce que l'extension y lit", async () => {
+    const { projets } = creerMaison()
+    const recu = recevoirArchive(projets, "../../..")
+    poser(recu, { "neuf.txt": "neuf\n" })
+    expect(await racines(recu)).toEqual([recu, recu, recu, recu])
+    expect(await racines(path.join(recu, "sous"))).toEqual([recu, recu, recu, recu])
+    expect((await git.execGit(["status", "--porcelain", "-uall"], recu)).stdout.trim()).toBe("?? neuf.txt")
+    // « Continuer dans une copie de travail » lit le contenu des fichiers neufs.
+    expect((await capture(recu, () => {})).untracked.map((un) => un.path)).toEqual(["neuf.txt"])
+    const gerant = new WorktreeManager(recu, () => {}, undefined, undefined, 0)
+    const { path: copie } = await gerant.createWorktree({ branchName: "essai" })
+    expect(await racines(copie)).toEqual([copie, copie, recu, recu])
+  }, 60_000)
+
+  it("dépôt, sous-module et copie de travail ordinaires : rien ne change", async () => {
+    const { projets } = creerMaison()
+    const [source, depot] = ["source", "depot"].map((nom) => creerDepot(path.join(projets, nom)))
+    if (!source || !depot) throw new Error("deux dépôts")
+    const copie = path.join(projets, "copie")
+    for (const args of [
+      ["-c", "protocol.file.allow=always", "submodule", "add", "-q", source, "module"],
+      ["worktree", "add", "-q", "-b", "copie", copie],
+    ])
+      execFileSync("git", args, { cwd: depot, stdio: "ignore" })
+    const module = path.join(depot, "module")
+    expect(await racines(path.join(depot, "sous"))).toEqual([depot, depot, depot, depot])
+    expect(await racines(module)).toEqual([module, module, module, module])
+    expect(await racines(copie)).toEqual([copie, copie, depot, depot])
+  }, 60_000)
+})

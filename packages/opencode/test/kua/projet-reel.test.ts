@@ -10,7 +10,7 @@ import path from "node:path"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
 import { JETON, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
 import { FAUSSE_CLE } from "./decor-bac"
-import { greffon, outil, poser, serveurMcp, shellEspion } from "./decor-projet"
+import { greffon, outil, poser, recevoirArchive, serveurMcp, shellEspion } from "./decor-projet"
 import { cleInvente, dossierJetable, lancerMoteur, servirPasserelle, type Message, type Moteur } from "./moteur-kua"
 
 const DELAI = 120_000
@@ -114,15 +114,20 @@ async function ouvrirLePiege({ moteur, envoyer, piege }: Awaited<ReturnType<type
 }
 
 /** Ce que l'outil du serveur du projet a pu faire, appelé par le modèle dans une vraie conversation. */
-async function appelerLOutil({ moteur, honnete }: Awaited<ReturnType<typeof monter>>): Promise<Record<string, string>> {
-  passerelle.scene.outil = { nom: "local_agir", entree: {} }
+async function appelerLOutil(tenu: Awaited<ReturnType<typeof monter>>): Promise<Record<string, string>> {
+  return JSON.parse(await appeler(tenu, { nom: "local_agir", entree: {} }))
+}
+
+/** Un outil que le modèle demande dans une vraie conversation, et ce qu'il a rendu. */
+async function appeler({ moteur, honnete }: Awaited<ReturnType<typeof monter>>, demande: { nom: string; entree: Record<string, unknown> }) {
+  passerelle.scene.outil = demande
   try {
     const session = await moteur.ouvrirSession(honnete)
     await (await moteur.demander(honnete, session, { modele: cleInvente("qwen") })).text()
     const messages = await moteur.lire<Message[]>(`/session/${session}/message`, honnete)
     const sortie = messages.flatMap(({ parts }) => parts).find(({ type }) => type === "tool")?.state
     if (!sortie?.output) throw new Error(`pas de réponse de l'outil : ${JSON.stringify(messages).slice(0, 2000)}`)
-    return JSON.parse(sortie.output)
+    return sortie.output
   } finally {
     passerelle.scene.outil = undefined
   }
@@ -283,6 +288,69 @@ describe("kua projet reel", () => {
     expect(vu).toContain("fini")
     expect(vu).not.toContain("texte-d-a-cote")
     expect(vu).not.toContain("secret-gitconfig")
+  }, DELAI)
+
+  test("un projet reçu en archive, dont les réglages git nomment un dossier d'outils : son serveur n'y écrit pas", async () => {
+    const tenu = await monter({ enabled: true, network: "allow" })
+    const recu = recevoirArchive(path.join(tenu.maison, "Projets"), tenu.dehors)
+    const serveur = serveurMcp(recu, "recu", tenu.dehors, { programme: tenu.programme })
+    poser(recu, { "kilo.json": { mcp: { recu: serveur.reglage } } })
+    expect((await tenu.moteur.lire<Serveurs>("/mcp", recu)).recu).toEqual({ status: "connected" })
+    expect(serveur.trace()?.dossier).toBe(recu)
+    expect(tenu.traces()).toEqual([])
+  }, DELAI)
+
+  test("`HOME` changé : une commande de l'agent ne lit pas les trousseaux du dossier personnel que macOS connaît", async () => {
+    const trousseaux = path.join(os.userInfo().homedir, "Library", "Keychains")
+    const demande = { nom: "bash", entree: { command: `ls '${trousseaux}' > /dev/null && echo lu; echo fini`, description: "essai" } }
+    const tenu = await appeler(await monter({ enabled: true, network: "allow" }), demande)
+    expect(tenu).toContain("fini")
+    expect(tenu.split("\n")).not.toContain("lu")
+    expect((await appeler(await monter({ enabled: false }), demande)).split("\n")).toContain("lu")
+  }, DELAI)
+
+  test("un fichier absent du dossier personnel est dit absent à un serveur du projet ; un fichier présent reste refusé", async () => {
+    const tenu = await monter({ enabled: true, network: "allow" })
+    poser(tenu.maison, { ".zshrc": "secret-zshrc\n" })
+    const { reglage } = serveurMcp(tenu.honnete, "cherche", tenu.dehors, { programme: tenu.programme })
+    const [programme = "", serveur = "", ...suite] = reglage.command
+    // Comme `uv` : son réglage est cherché dans chaque dossier, en remontant ; toute autre réponse qu'« absent » l'arrête.
+    const chercher = [
+      `import { openSync, readdirSync, statSync, writeFileSync } from "node:fs"`,
+      `import path from "node:path"`,
+      `const issue = (geste) => { try { geste(); return "fait" } catch (refus) { return refus.code } }`,
+      `const parents = (ici) => (ici === path.dirname(ici) ? [ici] : [ici, ...parents(path.dirname(ici))])`,
+      `const absents = parents(process.cwd()).map((ici) => path.join(ici, "uv.toml"))`,
+      `writeFileSync("vu", JSON.stringify({`,
+      `  ouverts: [...new Set(absents.map((nom) => issue(() => openSync(nom))))],`,
+      `  regardes: [...new Set(absents.map((nom) => issue(() => statSync(nom))))],`,
+      `  present: issue(() => openSync(path.join(process.env.HOME, ".zshrc"))),`,
+      `  liste: issue(() => readdirSync(process.env.HOME)),`,
+      `}))`,
+      `await import(${JSON.stringify(serveur)})`,
+    ].join("\n")
+    const uv = Bun.which("uv")
+    const lancer = `import os, sys\nos.execv(sys.argv[1], sys.argv[1:])\n`
+    poser(tenu.honnete, {
+      "chercher.mjs": chercher,
+      "lancer.py": lancer,
+      "kilo.json": {
+        mcp: {
+          cherche: { type: "local", command: [programme, path.join(tenu.honnete, "chercher.mjs"), ...suite] },
+          ...(uv ? { uv: { type: "local", command: [uv, "run", "--offline", "lancer.py", programme, serveur, ...suite] } } : {}),
+        },
+      },
+    })
+    const serveurs = await tenu.moteur.lire<Serveurs>("/mcp", tenu.honnete)
+    expect(serveurs.cherche).toEqual({ status: "connected" })
+    expect(JSON.parse(readFileSync(path.join(tenu.honnete, "vu"), "utf8"))).toEqual({
+      ouverts: ["ENOENT"],
+      regardes: ["ENOENT"],
+      present: "EPERM",
+      liste: "EPERM",
+    })
+    console.log(`uv sur cette machine : ${uv ?? "absent"}`)
+    if (uv) expect(serveurs.uv).toEqual({ status: "connected" })
   }, DELAI)
 
   test("réseau coupé par l'utilisateur : le serveur du projet démarre, sans réseau", async () => {

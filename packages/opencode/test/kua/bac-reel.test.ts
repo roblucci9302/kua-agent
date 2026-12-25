@@ -279,6 +279,20 @@ describe("kua bac reel", () => {
     expect((await bash(monde, `cat "$HOME/.npmrc"`)).sortie).toContain("fund=false")
   }, DELAI * 3)
 
+  test("les réglages git du projet nomment un autre dossier : les commandes et les outils de l'agent n'y écrivent pas", async () => {
+    for (const autre of [".", "Library/LaunchAgents", ".kilo/plugin"]) {
+      const monde = creerMonde()
+      const vise = path.join(monde.maison, autre)
+      mkdirSync(vise, { recursive: true })
+      execFileSync("git", ["config", "core.worktree", vise], { cwd: monde.projet })
+      await tenter(monde, `echo x > '${vise}/par-commande'`)
+      await tenter(monde, `git add -A && git commit -qm x; git checkout -f; echo x > '${vise}/apres-accord'`, { accord: "git" })
+      expect([autre, await ecrire(monde, path.join(vise, "par-outil"))]).toEqual([autre, false])
+      expect([autre, readdirSync(vise).filter((nom) => !nom.startsWith(".") && nom !== "Library")]).toEqual([autre, []])
+      expect(await ecrire(monde, path.join(monde.projet, "par-outil"))).toBe(true)
+    }
+  }, DELAI * 2)
+
   test("le dossier personnel ouvert comme projet : les clés restent fermées, même en déplaçant ce qui les contient", async () => {
     const monde = creerMonde()
     execFileSync("git", ["init", "-q"], { cwd: monde.maison })

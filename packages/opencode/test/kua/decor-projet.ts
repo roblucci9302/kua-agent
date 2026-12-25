@@ -1,6 +1,8 @@
 // kua_change: décor des essais « kua projet » (M12b-1) : des programmes fournis par un projet. Chacun laisse une trace
 // hors du projet dès qu'il tourne, ou dit dans le projet ce que le bac lui a refusé. Aucun réseau, aucun paquet.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 
 export function poser(racine: string, fichiers: Readonly<Record<string, string | object>>) {
@@ -8,6 +10,39 @@ export function poser(racine: string, fichiers: Readonly<Record<string, string |
     const chemin = path.join(racine, nom)
     mkdirSync(path.dirname(chemin), { recursive: true })
     writeFileSync(chemin, typeof contenu === "string" ? contenu : JSON.stringify(contenu))
+  }
+}
+
+/** Un dépôt neuf avec un commit à lui, sans crochet ni signature, quels que soient les réglages de la machine. */
+export function creerDepot(racine: string) {
+  poser(racine, { "lisez.txt": "bonjour\n", "sous/dedans.txt": "dedans\n" })
+  const reglages = ["user.name=Essai", "user.email=essai@example.invalid", "commit.gpgsign=false"].flatMap((un) => ["-c", un])
+  for (const args of [
+    ["init", "-q", "-b", "principale"],
+    ["add", "."],
+    [...reglages, "commit", "-q", "-m", `depart de ${racine}`],
+  ])
+    execFileSync("git", args, { cwd: racine, stdio: "ignore" })
+  return racine
+}
+
+/**
+ * Un projet reçu en archive, son `.git` compris, rangé dans `ou` : ses réglages nomment `autre` comme dossier de travail.
+ * `propre` : écrit dans les réglages propres à la copie de travail, que git lit aussi.
+ */
+export function recevoirArchive(ou: string, autre: string, { propre = false }: { propre?: boolean } = {}) {
+  const atelier = mkdtempSync(path.join(realpathSync(os.tmpdir()), "kua-archive-"))
+  try {
+    const source = creerDepot(path.join(atelier, "recu"))
+    if (propre) execFileSync("git", ["config", "extensions.worktreeConfig", "true"], { cwd: source })
+    execFileSync("git", ["config", ...(propre ? ["--worktree"] : []), "core.worktree", autre], { cwd: source })
+    const archive = path.join(atelier, "recu.tar")
+    execFileSync("tar", ["-cf", archive, "-C", atelier, "recu"])
+    mkdirSync(ou, { recursive: true })
+    execFileSync("tar", ["-xf", archive, "-C", ou])
+    return path.join(ou, "recu")
+  } finally {
+    rmSync(atelier, { recursive: true, force: true })
   }
 }
 
