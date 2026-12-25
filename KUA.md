@@ -165,6 +165,10 @@ Ajouté :
   (`window.dialogStyle: custom`, profil jetable) : la fenêtre native de macOS n'est pas prouvée par ce parcours.
   Dans cette fenêtre dessinée, le panneau reprend parfois le clavier : Entrée ne fait alors rien. Le parcours le dit, et exige de voir
   Entrée fermer la question au moins une fois sans rien lancer.
+  Commandes « / » d'un projet (M12b-3a, mode `agent-commande-projet`, scénario `commande-projet.json`, essais
+  `commande-projet.test.mjs`), sur un Mac hébergé par GitHub seulement, avec la fausse clé d'`agent-bac` : une commande honnête
+  rend `git status` ; une piégée laisse ses témoins dans le projet, n'écrit rien à côté, ne lit pas la clé, et la demande reçue
+  par le faux modèle dit le refus et sa raison. Témoin : le même parcours, protection éteinte par l'utilisateur.
   Capacités comparées à Cursor (bloc à part de `mesurer-coque.mjs`, scénario `capacites.json`, essais `capacites.test.mjs`) :
   `agent-commandes` (deux commandes de `.kilo/command/`, proposées à « / », texte lu chez le faux modèle), `agent-copie`
   (export relu sur le disque, copie par message et copie de session jugées sur les messages reçus par le faux modèle),
@@ -840,7 +844,7 @@ Marqués `kua_change` :
   prises sur git, un paquet ou une archive qui contient un fichier nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
   dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
   Limites connues. Tournent hors du bac : les serveurs MCP, les greffons et les serveurs de langage que l'utilisateur a
-  réglés ; les commandes `!` d'une compétence, après un clic. Restent ouverts les services de
+  réglés ; les lignes `!` d'une compétence de l'utilisateur, après un clic, et celles de ses commandes « / ». Restent ouverts les services de
   `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`, `.vscode/`,
   `node_modules`), les secrets du projet et ceux déjà dans les variables de l'utilisateur, un autre dossier ordinaire (en
   lecture). Côté git : un sous-dossier ouvert rend tout son dépôt inscriptible après un accord ; un dépôt nu déjà présent
@@ -975,6 +979,37 @@ Marqués `kua_change` :
   Sous Windows, un changement entre la comparaison et le lancement, ou avant une relance à la main de la tâche, n'est pas vu.
   Le contenu du script figure dans les arguments du processus et dans le journal du moteur. Le « run script » du projet, lancé
   par un clic de l'utilisateur, et les crochets de git ne sont pas traités ici.
+- **Les commandes « / » d'un projet restent dans la protection (M12b-3a)**. Le texte d'une commande peut porter des lignes
+  « !`…` », que le moteur lance dès que l'utilisateur choisit la commande, avant toute question. Celles d'une commande du
+  projet tournent dans le bac d'un programme du projet (`profilDuProjet`, M12b-1 : dossier personnel fermé), avec les seules
+  variables ordinaires. Le réglage du bac en décide, pas le bouton de la conversation. Un réseau limité à des adresses
+  choisies reste filtré le temps de la commande. Un bac qui ne se prépare pas : la ligne ne part pas. Celles de l'utilisateur
+  et les commandes de Kua partent hors du bac, comme avant ; de même celles du projet si l'utilisateur a éteint le bac, ou
+  ailleurs que dans l'application sur Mac.
+  L'origine est celle du texte : JSON, Markdown et anciens `workflows` sont notés dans l'ordre des fusions, et une commande
+  n'est à l'utilisateur que si son texte est encore, à la fin, celui que l'une de ses places a fourni. Changer seulement la
+  description, l'agent ou le modèle ne change pas l'origine. Du projet, donc : une commande qu'un greffon ajoute ou réécrit, et un
+  fichier rangé à une place de l'utilisateur mais qui mène dans le projet, ou dans le dépôt de sa copie, par un lien ; en
+  Markdown et en `workflows`, ce dernier se lit aussi comme le projet, sans `{env:…}`.
+  Toutes les lignes partent du dossier de la conversation (Kilo les lançait du dossier du moteur), et sans aucun accès interne de
+  Kua. Une ligne qui échoue ou ne répond rien rend son erreur et son code ; dans le bac, l'agent lit aussi pourquoi, et qu'il
+  peut la relancer par son outil `bash`, qui demande à l'utilisateur.
+  Compétences : celles d'un `.kilo` d'un dossier parent hors de git, ou d'un dossier que ce parent nomme, ne sont plus de
+  confiance ; leurs lignes ne partent pas, bac allumé ou non.
+  Variables : l'identité de la machine et l'accès à la console d'une organisation ne vont plus à aucune commande (`modelEnv`) ; le
+  vérificateur TypeScript et les lignes d'une compétence passent maintenant par la même liste.
+  À nous, dans `opencode/src/kua/` : `commandes.ts` (l'origine), `lignes.ts` (le lancement), et des phrases de
+  `projet-textes.ts`. Essais : `projet-commandes.test.ts`, `projet-commandes-reel.test.ts` (vrai bac, témoin bac éteint).
+  Modifié, sous `opencode/src/` : `config/config.ts`, `config/command.ts`, `command/index.ts`, `session/prompt.ts`,
+  `skill/index.ts` et, sous `kilocode/`, `workflows-migrator.ts`, `config/config.ts`, `command/override.ts`,
+  `command-timeout.ts`, `process/env.ts`, `skills/inject.ts`, `ts-check.ts`, `tui/config.ts`. `CommandTimeout.texts` n'a plus
+  de lecteur ici ; il reste, c'est du code de Kilo que son essai tient.
+  Limites. Le bac laisse écrire dans les dossiers temporaires et les caches de Kua. `git fetch`, `gh`, Docker et Playwright
+  échouent dans une ligne d'un projet : l'agent le lit et peut demander. Une commande de l'utilisateur dont le texte vient d'un
+  `{file:…}` du projet reste la sienne. Un réglage JSON de l'utilisateur qui est un lien vers le projet garde ses `{env:…}` ;
+  un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet. Le
+  vérificateur TypeScript du projet tourne encore hors du bac. Les autorisations écrites dans le `.kilo` d'un dossier parent
+  hors de git comptent, elles aussi, comme celles du projet (M12b-2), même si l'utilisateur les y a mises lui-même.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

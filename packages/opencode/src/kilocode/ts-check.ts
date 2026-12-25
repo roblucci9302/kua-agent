@@ -1,4 +1,5 @@
 // kilocode_change - new file
+import { model as modelEnv } from "@/kilocode/process/env" // kua_change: M12b-3a
 import type { Diagnostic } from "vscode-languageserver-types"
 import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
@@ -47,7 +48,7 @@ export namespace TsCheck {
           stdout: "pipe",
           stderr: "pipe",
           windowsHide: true,
-          env: { ...process.env },
+          env: modelEnv(), // kua_change: M12b-3a, a project's checker sees none of Kua's internal access
         })
       } catch (error) {
         log.error("failed to spawn typescript checker", { root, bin, error })

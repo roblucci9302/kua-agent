@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { ConfigMarkdown } from "@/config/markdown"
 import { Process } from "@/util/process"
+import { model as modelEnv } from "@/kilocode/process/env" // kua_change: M12b-3a
 import { SKILL_SHELL_DISABLED, SKILL_SHELL_UNTRUSTED } from "@/kilocode/skills/display"
 import type * as Tool from "@/tool/tool"
 
@@ -115,7 +116,8 @@ export namespace SkillInject {
     const signal = AbortSignal.any([abort, timeout.signal])
     const timer = setTimeout(() => timeout.abort(), TIMEOUT_MS)
     const result = yield* Effect.promise(() =>
-      Process.text([command], { shell, cwd, abort: signal, nothrow: true }).catch(() => undefined),
+      // kua_change: M12b-3a, `env`: without Kua's internal access
+      Process.text([command], { shell, cwd, env: modelEnv(), extendEnv: false, abort: signal, nothrow: true }).catch(() => undefined),
     ).pipe(Effect.ensuring(Effect.sync(() => clearTimeout(timer))))
 
     // nothrow resolves even on kill, inlining partial stdout; check the signals to mark it.

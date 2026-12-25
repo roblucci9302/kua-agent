@@ -358,6 +358,7 @@ export namespace KilocodeConfig {
     warnings: Config.Warning[]
     serveurs: ServeursHerites
     autorisations: Autorisations
+    workflows?: Pick<WorkflowsMigrator.MigrationResult, "commands" | "fichiers"> // kua_change: M12b-3a
   }> {
     const warnings: Config.Warning[] = []
     let result: Config.Info = {}
@@ -409,8 +410,10 @@ export namespace KilocodeConfig {
     }
 
     // Load Kilocode workflows as commands
+    let workflows: WorkflowsMigrator.MigrationResult | undefined // kua_change: M12b-3a
     try {
       const migration = await WorkflowsMigrator.migrate({ projectDir: input.projectDir })
+      workflows = migration // kua_change: M12b-3a
       if (Object.keys(migration.commands).length > 0) {
         result = input.merge(result, { command: migration.commands })
         log.debug("loaded kilocode workflows as commands", {
@@ -459,7 +462,7 @@ export namespace KilocodeConfig {
       mcpAvailable: available,
       mcpSkippedGlobalServers: skippedGlobalServers,
     })
-    return { config: result, warnings, serveurs, autorisations }
+    return { config: result, warnings, serveurs, autorisations, workflows }
     // kua_change: end
   }
 

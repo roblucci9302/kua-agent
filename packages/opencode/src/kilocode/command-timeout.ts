@@ -63,15 +63,18 @@ export namespace CommandTimeout {
     return wait(handle, output, limit).pipe(Effect.map((expired) => (expired ? note(limit, text) : undefined)))
   }
 
-  function make(cmd: string, shell: string) {
+  // kua_change: M12b-3a, exported, with the folder and the variables of the command (kua/lignes.ts)
+  export function make(cmd: string, shell: string, options: Pick<ChildProcess.CommandOptions, "cwd" | "env" | "extendEnv"> = {}) {
     if (process.platform === "win32" && Shell.ps(shell)) {
       return ChildProcess.make(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", cmd], {
+        ...options, // kua_change: M12b-3a
         stdin: "ignore",
         detached: false,
       })
     }
 
     return ChildProcess.make(cmd, [], {
+      ...options, // kua_change: M12b-3a
       shell,
       stdin: "ignore",
       detached: process.platform !== "win32",

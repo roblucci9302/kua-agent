@@ -9,6 +9,7 @@ import { MCP } from "../mcp"
 import { Skill } from "../skill"
 import { reviewCommand } from "@/kilocode/review/command" // kilocode_change
 import { apply as applyOverride, type Override } from "@/kilocode/command/override" // kilocode_change
+import { marquer } from "@/kua/commandes" // kua_change: M12b-3a
 import * as Reserved from "@/kilocode/command/reserved" // kilocode_change
 import PROMPT_INITIALIZE from "./template/initialize.txt"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
@@ -36,7 +37,10 @@ export const Info = Schema.Struct({
   hints: Schema.Array(Schema.String),
 }).annotate({ identifier: "Command" })
 
-export type Info = Omit<Schema.Schema.Type<typeof Info>, "template"> & { template: Promise<string> | string }
+export type Info = Omit<Schema.Schema.Type<typeof Info>, "template"> & {
+  template: Promise<string> | string
+  du_projet?: boolean // kua_change: M12b-3a, derived: the project wrote the template; not part of the API
+}
 
 export function hints(template: string) {
   const result: string[] = []
@@ -130,7 +134,7 @@ const layer = Layer.effect(
 
       // kilocode_change start - defer partial overrides until all command sources are registered
       const overrides: Array<{ name: string; command: Override }> = []
-      for (const [name, command] of Object.entries(cfg.command ?? {})) {
+      for (const [name, command] of marquer(cfg)) { // kua_change: M12b-3a, with who wrote each template
         if (Reserved.reserved(name)) {
           const key = Reserved.rename(cfg.command, name)
           if (key) applyOverride(commands, key, command, hints)

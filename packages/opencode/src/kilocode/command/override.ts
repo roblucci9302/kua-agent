@@ -7,6 +7,7 @@ type Existing = {
   variant?: string
   source?: "command" | "mcp" | "skill"
   trusted?: boolean
+  du_projet?: boolean // kua_change: M12b-3a
   template: string | Promise<string>
   subtask?: boolean
   hints: readonly string[]
@@ -19,6 +20,7 @@ export type Override = {
   model?: string
   variant?: string
   subtask?: boolean
+  du_projet?: boolean // kua_change: M12b-3a, whether the project wrote the template
 }
 
 type Hints = (template: string) => string[]
@@ -43,6 +45,7 @@ export function apply(commands: Record<string, Existing>, name: string, command:
     variant: command.variant,
     description: command.description,
     source: "command",
+    du_projet: command.du_projet, // kua_change: M12b-3a, follows the template; a partial override keeps the one in place
     get template() {
       return template
     },

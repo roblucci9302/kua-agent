@@ -75,3 +75,15 @@ export const REFUS = {
   bac: `${DU_PROJET} It did not start, because the sandbox could not be set up: `,
   echec: `${DU_PROJET} It stopped: `,
 } as const
+
+const BASH = "If the task needs it, run it again with the bash tool: the user is asked before a command leaves the sandbox."
+
+/** Ce que lit l'agent d'une ligne « !`…` » de commande. Ces phrases vont au modèle, jamais à l'écran telles quelles. */
+export const LIGNE = {
+  coupee: "shell command terminated",
+  code: (code: number) => `(exit code ${code})`,
+  echec: (raison: string) => `[This command line did not run: ${raison}]`,
+  enfermee: `[This command line comes from the project, so it ran inside the sandbox. ${BASH}]`,
+  sansBac: (raison: string) =>
+    `[This command line comes from the project, so it only runs in the sandbox. It did not run, because the sandbox could not be set up: ${raison}. ${BASH}]`,
+} as const
