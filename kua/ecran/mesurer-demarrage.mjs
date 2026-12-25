@@ -3,7 +3,8 @@
 // seuil, aucun verdict. Une seule horloge (Date.now de la machine) : instant du lancement, horodatages de la console de
 // l'hôte d'extensions (débogueur de Node), marques de VS Code et de la page (performance.timeOrigin + startTime).
 // Usage : node kua/ecran/mesurer-demarrage.mjs <Kua.app> <sortie> <preparation>
-//   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul
+//   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
+//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part)
 // Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
 // profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
 
@@ -73,14 +74,19 @@ const EXPR_PAGE = `(() => ({ origine: performance.timeOrigin,
   dessins: performance.getEntriesByType('paint').map((e) => [e.name, e.startTime]),
   marques: performance.getEntriesByType('mark').filter((e) => e.name.startsWith('code/')).map((e) => [e.name, e.startTime]) }))()`;
 
-async function suivreHote(port, messages, fin) {
+async function suivreHote(port, fin) {
   const trouvee = await cible(port, (c) => c.webSocketDebuggerUrl, fin);
   if (!trouvee) return null;
-  const client = await connecter(trouvee.webSocketDebuggerUrl, (m) => {
-    if (m.method !== "Runtime.consoleAPICalled") return;
-    messages.push({ a: m.params.timestamp, texte: m.params.args.map((x) => x.value ?? x.description ?? "").join(" ") });
-  });
-  await client.envoyer("Runtime.enable");
+  const client = await connecter(trouvee.webSocketDebuggerUrl);
+  // La console de l'hôte n'atteint pas le débogueur : ses messages sont relevés à la source, datés par la même horloge.
+  await client.evaluer(`(() => { if (globalThis.__kuaConsole) return; const releve = globalThis.__kuaConsole = [];
+    for (const n of ['log', 'warn', 'error']) { const avant = console[n];
+      console[n] = (...a) => { releve.push({ a: Date.now(), texte: a.slice(0, 2).map(String).join(' ').slice(0, 200) }); return avant.apply(console, a); }; } })()`);
+  if (preparation === "profil") {
+    await client.envoyer("Profiler.enable");
+    await client.envoyer("Profiler.setSamplingInterval", { interval: 2000 });
+    await client.envoyer("Profiler.start");
+  }
   const lu = await client.evaluer("({ uptime: process.uptime(), maintenant: Date.now() })");
   return { client, demarre: lu.maintenant - lu.uptime * 1000, connecte: Date.now() };
 }
@@ -123,10 +129,46 @@ async function arreter(processus, chemin) {
   await attendre(3000);
 }
 
+// Dates lues après coup dans les journaux du profil, pour ce lancement : sans rien attacher au programme.
+function datesDesJournaux(profil, debut) {
+  const fichiers = [];
+  const parcourir = (d) => {
+    for (const nom of existsSync(d) ? readdirSync(d) : []) {
+      const chemin = join(d, nom);
+      if (statSync(chemin).isDirectory()) parcourir(chemin);
+      else if (nom.endsWith(".log")) fichiers.push(chemin);
+    }
+  };
+  parcourir(join(profil.espace.profil, "logs"));
+  parcourir(join(profil.espace.racine, "home", ".local", "share", "kua", "log"));
+  const dates = [];
+  const MOTIFS = [
+    ["journal : activation de l'agent demandée", /exthost\.log$/, /_doActivateExtension kua\.agent,/],
+    ["journal : extensions « au démarrage » activées", /exthost\.log$/, /Eager extensions activated/],
+    ["journal : moteur, première ligne", /opencode\.log$/, /message=/],
+    ["journal : moteur prêt (surveille l'hôte)", /\d{4}-\d\d-\d\dT\d{6}\.log$/, /watching parent process/],
+  ];
+  for (const [nom, fichier, motif] of MOTIFS) {
+    let premier = null;
+    for (const chemin of fichiers.filter((f) => fichier.test(f))) {
+      for (const l of readFileSync(chemin, "utf8").split("\n")) {
+        const lu = motif.test(l) && l.match(/\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(\.\d+)?Z?/);
+        if (!lu) continue;
+        // La machine est en temps universel : les dates sans « Z » le sont aussi. La seconde près est écartée.
+        const a = Date.parse(`${lu[0].replace(" ", "T").replace(/Z$/, "")}Z`);
+        if (lu[1] && a >= debut - 500 && (premier === null || a < premier)) premier = a;
+      }
+    }
+    if (premier !== null) dates.push([nom, premier]);
+  }
+  return dates;
+}
+
 async function lancer(situation, profil, options = [], attendreAgent = agentLa) {
   const port = await portLibre();
   const portHote = await portLibre();
-  const args = [...argumentsKua(profil.espace, port, true), `--inspect-extensions=${portHote}`, ...options];
+  const debogueur = preparation === "sans-debogueur" ? [] : [`--inspect-extensions=${portHote}`];
+  const args = [...argumentsKua(profil.espace, port, true), ...debogueur, ...options];
   const debut = Date.now();
   const processus = spawn(join(app, "Contents", "MacOS", "Kua"), args, { stdio: "ignore", env: profil.env });
   let sortie = null;
@@ -135,13 +177,12 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
   const fin = debut + (attendreAgent ? DELAI_MS : DELAI_SANS_AGENT_MS);
   const etapes = new Map();
   const t = (nom, a) => { if (!etapes.has(nom)) etapes.set(nom, (a - debut) / 1000); };
-  const messages = [];
   const detail = { situation, debut };
   let hote = null;
   let vue = null;
   let page = null;
   try {
-    const suiviHote = suivreHote(portHote, messages, fin).catch((e) => { console.log(`hôte non suivi : ${e.message}`); return null; });
+    const suiviHote = debogueur.length ? suivreHote(portHote, fin).catch((e) => { console.log(`hôte non suivi : ${e.message}`); return null; }) : null;
     const suiviVue = attendreAgent ? suivreVue(port, t, fin).catch((e) => { console.log(`vue non suivie : ${e.message}`); return null; }) : null;
     const trouvee = await cible(port, (c) => c.type === "page" && c.url.includes("workbench"), fin);
     if (trouvee) {
@@ -163,15 +204,21 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     }
     if (hote) {
       t("hôte d'extensions : processus démarré", hote.demarre);
+      if (preparation === "profil") {
+        const { profile } = await hote.client.envoyer("Profiler.stop");
+        writeFileSync(join(dossierSortie, `${situation}.cpuprofile`), JSON.stringify(profile));
+        detail.profilDebut = (hote.connecte - debut) / 1000;
+      }
+      const messages = JSON.parse(await hote.client.evaluer("JSON.stringify(globalThis.__kuaConsole ?? [])"));
       for (const [nom, motif] of CONSOLE) {
         const m = messages.find((x) => x.texte.includes(motif));
         if (m) t(nom, m.a);
       }
-      const marques = await hote.client.evaluer("JSON.stringify(globalThis.MonacoPerformanceMarks ?? null)").catch(() => null);
-      detail.marquesHote = JSON.parse(marques ?? "null");
+      const marques = await hote.client.evaluer("JSON.stringify(globalThis.MonacoPerformanceMarks?.getMarks?.() ?? null)").catch(() => null);
+      detail.marquesHote = (JSON.parse(marques ?? "null") ?? []).map((m) => [m.name, (m.startTime - debut) / 1000]);
+      detail.console = messages.filter((m) => /Kilo|Kua/i.test(m.texte)).slice(0, 400)
+        .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ")]);
     }
-    detail.console = messages.filter((m) => /Kilo|Kua|activ/i.test(m.texte)).slice(0, 400)
-      .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ").slice(0, 200)]);
     detail.vue = vue && { textes: vue.textes.map((x) => [(x.a - debut) / 1000, x.texte]), saisie: vue.dernier?.saisie,
       origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources };
   } finally {
@@ -181,6 +228,7 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     vue?.client.fermer();
     await arreter(processus, app);
   }
+  for (const [nom, a] of datesDesJournaux(profil, debut)) t(nom, a);
   detail.etapes = [...etapes].sort((a, b) => a[1] - b[1]);
   writeFileSync(join(dossierSortie, `${situation}.json`), JSON.stringify(detail, null, 1));
   console.log(`\n== ${preparation} / ${situation}${sortie ? ` (sorti : ${sortie})` : ""}`);
@@ -231,6 +279,7 @@ try {
     writeFileSync(join(dossierSortie, "journal-macos.txt"), journal.split("\n").slice(0, 2000).join("\n"));
   } catch (e) { console.log(`journal de macOS non lu : ${e.message}`); }
   await lancer("deuxieme", premierProfil);
+  if (preparation === "profil") process.exit(0);
   if (agentLa) await lancer("sans-agent", premierProfil, ["--disable-extension", ID_AGENT], false);
   await lancer("profil-neuf", profilNeuf());
   const ailleurs = join(app, "..", "..", `deplace-${Date.now()}`);
