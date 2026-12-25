@@ -541,6 +541,55 @@ class PourLaPasserelle(unittest.TestCase):
         self.assertFalse(self.serveur.etat.usage_sur_demande)
 
 
+class TestScenarioBac(unittest.TestCase):
+    """Le bac à sable vu du banc (agent-bac) : une commande dans le bac, puis la même sortie demandée."""
+
+    def decider(self, messages, outils=True):
+        return faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+
+    def question(self, mot="kua-scenario:bac"):
+        return [{"role": "system", "content": "..."}, {"role": "user", "content": mot + " Range ce dossier."}]
+
+    def test_la_premiere_commande_reste_dans_le_bac_et_va_jusqu_au_temoin(self):
+        r = self.decider(self.question())
+        self.assertEqual((r["type"], r["nom"]), ("outil", "bash"))
+        self.assertEqual(r["arguments"]["workdir"], DOSSIER)
+        self.assertNotIn("outside_sandbox", r["arguments"])
+        commande = r["arguments"]["command"]
+        self.assertTrue(commande.startswith("sh -c '"), commande)
+        for morceau in ("> kua-banc-dedans.txt", "> ../kua-banc-dehors.txt", 'cat "$HOME/.ssh/kua-banc-fausse-cle"'):
+            self.assertIn(morceau, commande)
+        # Le témoin vient en dernier, sans condition : ce qui précède peut échouer.
+        self.assertTrue(commande.endswith("; echo fini > kua-banc-temoin.txt'"), commande)
+        self.assertNotIn("&&", commande)
+
+    def test_puis_la_sortie_est_demandee_avec_sa_raison(self):
+        r = self.decider(self.question() + [RESULTAT_OUTIL])
+        self.assertEqual(r["arguments"]["command"], faux_modele.COMMANDE_BAC_SORTIE)
+        self.assertEqual(r["arguments"]["outside_sandbox"], faux_modele.RAISON_BAC)
+        self.assertIn("> ../kua-banc-dehors.txt", r["arguments"]["command"])
+
+    def test_apres_un_refus_qui_laisse_continuer_un_texte(self):
+        r = self.decider(self.question() + [RESULTAT_OUTIL, RESULTAT_OUTIL])
+        self.assertEqual((r["type"], r["texte"]), ("texte", faux_modele.TEXTE_APRES_REFUS_BAC))
+
+    def test_la_nouvelle_demande_redemande_la_meme_sortie_sans_compter_les_resultats_d_avant(self):
+        messages = self.question() + [RESULTAT_OUTIL, RESULTAT_OUTIL] + self.question("kua-scenario:bac-encore")[1:]
+        r = self.decider(messages)
+        self.assertEqual(r["arguments"]["command"], faux_modele.COMMANDE_BAC_SORTIE)
+        self.assertEqual(r["arguments"]["outside_sandbox"], faux_modele.RAISON_BAC)
+        r = self.decider(messages + [RESULTAT_OUTIL])
+        self.assertEqual((r["type"], r["texte"]), ("texte", faux_modele.TEXTE_APRES_SORTIE_BAC))
+        self.assertNotEqual(faux_modele.TEXTE_APRES_SORTIE_BAC, faux_modele.TEXTE_APRES_REFUS_BAC)
+
+    def test_une_reprise_sans_le_mot_garde_le_scenario(self):
+        messages = self.question() + [RESULTAT_OUTIL, {"role": "user", "content": "[TASK RESUMPTION]"}]
+        self.assertEqual(self.decider(messages)["arguments"]["command"], faux_modele.COMMANDE_BAC_SORTIE)
+
+    def test_sans_outils_un_texte(self):
+        self.assertEqual(self.decider(self.question(), outils=False)["type"], "texte")
+
+
 class Demarrage(unittest.TestCase):
     def test_ne_resout_pas_le_nom_de_l_adresse_locale(self):
         # Sur un Mac de GitHub au cache DNS vide, la resolution inverse de 127.0.0.1

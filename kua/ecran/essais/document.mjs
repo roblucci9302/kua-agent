@@ -39,6 +39,7 @@ class Element {
     if (nom === "img") Object.assign(this, { complete: true, naturalWidth: attributs.casse ? 0 : 48, currentSrc: attributs.src ?? "" });
   }
   getAttribute(nom) { return this.attributs[nom] ?? null; }
+  get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
   matches(liste) { return liste.split(",").some((s) => correspondAuChemin(this, s)); }
   contains(autre) { for (let p = autre; p; p = p.parentElement) if (p === this) return true; return false; }
   closest(liste) { for (let p = this; p; p = p.parentElement) if (p.matches(liste)) return p; return null; }
