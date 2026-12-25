@@ -21,6 +21,8 @@ import { rendreHtml, verdictDe } from "./verifier-ecran-rapport.mjs";
 const ICI = dirname(fileURLToPath(import.meta.url));
 // Au-delà du plus long délai global du banc (300 s) et de son arrêt de Kua.
 export const DELAI_GARDE_MS = 360_000;
+// Le mode « langue » relance Kua six fois (délai global de 720 s).
+export const DELAI_GARDE_LANGUE_MS = 750_000;
 const DELAI_ARRET_MS = 10_000;
 // Modes qui jouent vraiment un refus ou une panne.
 export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes", "agent-sans-serveur", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac"];
@@ -62,6 +64,7 @@ const DEFAUTS = {
   ecrireFichier: writeFileSync,
   signaux: process,
   delaiGardeMs: DELAI_GARDE_MS,
+  delaiGardeLangueMs: DELAI_GARDE_LANGUE_MS,
   ecrire: (ligne) => console.log(ligne),
 };
 
@@ -195,6 +198,7 @@ async function verifierKuaFerme(remarques, deps) {
 
 // Une étape. Le banc a son propre groupe de processus : le Ctrl-C d'un terminal ne le tue pas avant son rangement.
 function lancerBanc(args, env, deps, etat) {
+  const delaiMs = args[1] === "langue" ? deps.delaiGardeLangueMs : deps.delaiGardeMs;
   return new Promise((fin) => {
     const enfant = spawn(process.execPath, [deps.banc, ...args], { detached: true, stdio: ["ignore", "pipe", "pipe"], env });
     let texte = "";
@@ -205,7 +209,7 @@ function lancerBanc(args, env, deps, etat) {
       delaiDepasse = true;
       enfant.kill("SIGTERM");
       relance = setTimeout(() => enfant.kill("SIGKILL"), DELAI_ARRET_MS);
-    }, deps.delaiGardeMs);
+    }, delaiMs);
     etat.transmettre = (signal) => enfant.kill(signal);
     const finir = (code, signal) => {
       clearTimeout(garde);

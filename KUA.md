@@ -134,6 +134,11 @@ Ajouté :
   `admin.ts`) ; un chat utilisable sans connexion au lancement est un écart. Parcours `agent-compte-retrait` (M6b,
   scénario `compte.json`) : page « Compte », « Se déconnecter », reconnexion et réponse, puis compte coupé par
   `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Parcours
+  `langue` (scénario `langue.json`) : sur le Mac de GitHub seulement, la langue du système réglée puis remise ; en
+  français, la coque, l'éditeur et l'extension Git en français dès le premier lancement ; application copiée, copie
+  lancée, original supprimé, copie relancée deux fois ; application déplacée ; témoin en anglais ; les menus de macOS
+  quand System Events répond. À chaque lancement, le temps d'affichage du panneau de l'agent est noté (90 s au plus),
+  hors verdict. Parcours
   `agent-dossier` (M6c, scénario `dossier.json`), le seul qui lance Kua sans `--disable-workspace-trust` : le dossier neuf
   s'ouvre en « Restricted Mode », sans question (`security.workspace.trust.startupPrompt` vaut `never` par défaut) ; la
   vue d'explication, aucun moteur ni demande ; approbation par le bouton ; la même barre montre l'agent sans relancer
@@ -152,6 +157,12 @@ Ajouté :
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
+  Capacités comparées à Cursor (bloc à part de `mesurer-coque.mjs`, scénario `capacites.json`, essais `capacites.test.mjs`) :
+  `agent-commandes` (deux commandes de `.kilo/command/`, proposées à « / », texte lu chez le faux modèle), `agent-copie`
+  (export relu sur le disque, copie par message et copie de session jugées sur les messages reçus par le faux modèle),
+  `versions` (préparer, valider et pousser vers un distant nu jetable, jugé par son `git log`). Le banc règle le profil
+  jetable pour que la boîte « enregistrer » et les confirmations soient dessinées par l'éditeur. Chaque mode a son témoin
+  `-temoin` qui doit sortir rouge (un scénario chacun, `temoin-*.json` : le compte rendu s'arrête à la première étape rouge).
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le

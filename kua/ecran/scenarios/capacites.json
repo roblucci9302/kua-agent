@@ -1,0 +1,30 @@
+{
+  "titre": "Commandes, copie de conversation et envoi vers un dépôt",
+  "etapes": [
+    {
+      "nom": "Je lance une commande écrite dans mon projet",
+      "attendu": "Elle est proposée quand je tape « / », et l’agent reçoit son texte avec ce que j’ajoute",
+      "mode": "agent-commandes",
+      "langue": "fr"
+    },
+    {
+      "nom": "J’exporte puis je duplique une conversation",
+      "attendu": "Le fichier contient mes messages ; la copie reprend le même début et l’ancienne ne change pas",
+      "mode": "agent-copie",
+      "langue": "fr"
+    },
+    {
+      "nom": "J’envoie un fichier modifié depuis « Versions »",
+      "attendu": "Ma modification arrive dans le dépôt distant",
+      "mode": "versions",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

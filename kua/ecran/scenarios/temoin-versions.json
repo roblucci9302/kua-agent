@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin, qui doit sortir rouge : dépôt distant qui refuse",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Dépôt distant qui refuse (témoin)",
+      "attendu": "Doit sortir rouge : la modification n’arrive pas",
+      "mode": "versions-temoin",
+      "langue": "fr"
+    }
+  ]
+}

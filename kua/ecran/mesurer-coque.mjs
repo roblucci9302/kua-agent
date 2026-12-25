@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -117,13 +117,21 @@
 // identité ou une version inconnue, ou aucun agent pour un mode de l'agent : sortie 2, Kua n'est pas lancé.
 // KUA_MESURE_CONSOLE=<fichier> : modes qui ouvrent la vue de l'agent par le débogueur (agent-fil), la console
 // de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
+// langue : sur un Mac de GitHub seulement (il change la langue du système, puis la remet). Système en français, profil et
+// dossier personnel neufs, sans `--locale` ni argv.json : dès le premier lancement, la coque et l'éditeur en français ;
+// puis l'application copiée, la copie lancée, l'original supprimé (mis de côté, puis remis à la fin) et la copie relancée
+// deux fois ; puis l'application déplacée et rouverte, toujours en français ; témoin, système en anglais : tout en anglais.
+// À chaque lancement, le temps que met le panneau de l'agent à afficher quelque chose est noté (90 s au plus), sans
+// compter dans le verdict ; vide, les journaux utiles sont écrits.
+// Textes visibles lus dans la page, menus de macOS lus par System Events quand il répond. --capture f.png : le premier
+// lancement ; les images des autres lancements à côté (f-copie, f-relance-1, f-relance-2, f-deplace, f-temoin, et « -versions »).
 // Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -139,6 +147,8 @@ const LARGEUR_BARRE_LATERALE = 232;
 const LARGEUR_AGENT = 372;
 const TOLERANCE_LARGEUR = 2;
 const ONGLETS_LATERAUX = ["Fichiers", "Recherche", "Versions"];
+// La coque suit la langue de l'éditeur.
+const ONGLETS_LATERAUX_EN = ["Files", "Search", "Versions"];
 // La vue de l'agent (`kilo-code.SidebarProvider`) est une webview : VS Code ne met pas l'id de la vue dans
 // le DOM, il dessine une iframe en surimpression au-dessus du corps de la vue. On la reconnaît à son src.
 // L'identifiant attendu ; confirmé dans l'application avant le lancement (lireIdentiteAgent).
@@ -418,7 +428,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -828,8 +838,8 @@ async function mesurerOnglets(client) {
       .map((a) => a.innerText.trim() || '[icône ' + (a.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '?') + ']') : [];
     return { activite: visible(activite) ? boite(activite).largeur : 0, laterale: visible(partie) ? boite(partie).largeur : null, onglets };
   })()`);
-  const attendus = ONGLETS_LATERAUX.join(", ");
   const obtenus = etat.onglets.length ? etat.onglets.join(", ") : "aucun onglet";
+  const attendus = (obtenus === ONGLETS_LATERAUX_EN.join(", ") ? ONGLETS_LATERAUX_EN : ONGLETS_LATERAUX).join(", ");
   return [
     ligne("barre d'activité verticale", "absente (0 px)", arrondi(etat.activite), etat.activite === 0),
     ligne("largeur de la barre latérale", `${LARGEUR_BARRE_LATERALE} ± ${TOLERANCE_LARGEUR} px`, arrondi(etat.laterale), proche(etat.laterale, LARGEUR_BARRE_LATERALE, TOLERANCE_LARGEUR)),
@@ -4223,10 +4233,630 @@ const MESURES = {
   "agent-bac": mesurerAgentBac,
 };
 
+// --- Capacités face à Cursor : agent-commandes, agent-copie, versions ------------------------------------------------
+// Vrais clics et vraies frappes ; chaque mode juge le résultat réel (texte reçu par le faux modèle, fichier sur le disque,
+// commit chez le dépôt distant). Chacun a son témoin (« -temoin ») : le même parcours, une cause de panne posée par le banc,
+// qui DOIT sortir rouge. Rien n'est changé dans le produit : seuls des réglages du profil jetable (boîtes dessinées dans la
+// page plutôt que par macOS, pour pouvoir les conduire).
+
+const DELAI_CAPACITE_MS = 30_000;
+const RE_MARQUES = /kilo|opencode|vs ?code|visual studio/gi;
+
+// Commandes `/` : deux commandes du projet, l'une avec $ARGUMENTS, l'autre sans (le texte tapé après doit suivre).
+export const COMMANDES_BANC = [
+  { nom: "banc-argument", description: "Commande du banc avec argument", modele: "kua-scenario:texte MODELE-ARGUMENT du banc.\nPrécision reçue : <$ARGUMENTS>", tape: "PRECISION-4213", voulu: ["MODELE-ARGUMENT du banc.", "Précision reçue : <PRECISION-4213>"], choix: "clic" },
+  { nom: "banc-simple", description: "Commande du banc sans argument", modele: "kua-scenario:texte MODELE-SIMPLE du banc.", tape: "SUITE-7788", voulu: ["MODELE-SIMPLE du banc.", "SUITE-7788"], choix: "Entrée" },
+];
+export const DOSSIER_COMMANDES = [".kilo", "command"];
+
+const Q_UN = "kua-scenario:texte COPIE-UN premier message";
+const Q_DEUX = "kua-scenario:texte COPIE-DEUX deuxième message";
+const Q_SUITE = "kua-scenario:texte COPIE-SUITE écrite dans la copie par message";
+const Q_DOUBLE = "kua-scenario:texte COPIE-DOUBLE écrite dans la session dupliquée";
+const Q_ORIGINE = "kua-scenario:texte COPIE-ORIGINE écrite dans l'ancienne";
+const REPONSE_BANC = "Réponse du banc d'essai de Kua.";
+
+const MESSAGE_VALIDATION = "banc : valider depuis la vue Versions";
+const LIGNE_AJOUTEE = "// modifié par le banc\n";
+
+// Ce que le faux modèle a reçu de l'utilisateur, requête par requête (les requêtes sans outils sont les titres).
+export const messagesRecus = (requete) => (requete?.corps?.messages ?? []).filter((m) => m.role === "user")
+  .map((m) => (Array.isArray(m.content) ? m.content.map((p) => p.text ?? "").join("\n") : String(m.content ?? "")));
+export const jugerDemande = (textes, voulus, interdits = []) => ({
+  manquants: voulus.filter((v) => !textes.some((t) => t.includes(v))),
+  intrus: interdits.filter((v) => textes.some((t) => t.includes(v))),
+});
+export const manquantsExport = (texte) => [
+  ["« ## User » deux fois", (texte.match(/^## User$/gm) ?? []).length >= 2],
+  ["« ## Assistant » deux fois", (texte.match(/^## Assistant$/gm) ?? []).length >= 2],
+  ["premier message", texte.includes("COPIE-UN premier message")],
+  ["deuxième message", texte.includes("COPIE-DEUX deuxième message")],
+  ["les deux réponses", texte.split(REPONSE_BANC).length >= 3],
+].filter(([, la]) => !la).map(([nom]) => nom);
+
+async function attendreValeur(lire, delaiMs = DELAI_CAPACITE_MS) {
+  const fin = Date.now() + delaiMs;
+  for (;;) {
+    const valeur = await Promise.resolve().then(lire).catch(() => null);
+    if (valeur || Date.now() > fin) return valeur || null;
+    await attendre(PAS_SONDAGE_MS);
+  }
+}
+
+// Clic (ou survol, ou clic droit) sur l'élément que rend `trouver`, une expression qui lit `d` (le document visé) et `visible`.
+async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {}) {
+  const lire = () => client.evaluer(`(() => { ${OUTILS_PAGE}
+    const cadre = ${dansAgent} ? document.getElementById('${ID_CADRE_AGENT}') : null;
+    const d = cadre ? cadre.contentDocument : document; const el = (${trouver}); if (!el || !visible(el)) return null;
+    el.scrollIntoView({ block: 'nearest' }); const o = cadre ? cadre.getBoundingClientRect() : { left: 0, top: 0 }; const r = el.getBoundingClientRect();
+    return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2,
+      texte: (el.textContent || '').replace(/\\s+/g, ' ').trim(), nom: el.getAttribute('aria-label') }; })()`);
+  // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
+  let avant = null;
+  const centre = await attendreValeur(async () => {
+    const lu = await lire();
+    const immobile = lu && avant && lu.x === avant.x && lu.y === avant.y;
+    avant = lu;
+    return immobile ? lu : null;
+  }, DELAI_MENU_MS);
+  if (!centre) return null;
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
+  if (geste === "survol") return centre;
+  const souris = { x: centre.x, y: centre.y, button: geste === "droit" ? "right" : "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  return centre;
+}
+
+async function toucher(client, key, code, windowsVirtualKeyCode) {
+  const touche = { key, code, windowsVirtualKeyCode };
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyDown", ...touche, ...(key === "Enter" ? { text: "\r" } : {}) });
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...touche });
+}
+
+// Les textes d'une partie de l'écran, dits au journal : l'anglais et les marques s'y relisent.
+async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
+  const textes = await client.evaluer(`(() => { ${OUTILS_PAGE}
+    const d = ${dansAgent} ? ${DOC_AGENT} : document;
+    return [...(d?.querySelectorAll(${JSON.stringify(selecteur)}) ?? [])].filter(visible)
+      .flatMap((e) => [e.innerText, ...[e, ...e.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((x) => ['aria-label', 'title', 'placeholder'].map((a) => x.getAttribute(a)))])
+      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`).catch(() => []);
+  const uniques = [...new Set(textes)];
+  console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
+  const marques = uniques.filter((t) => t.match(RE_MARQUES));
+  if (marques.length) console.log(`marques (${ou}) : ${marques.join(" | ").slice(0, 600)}`);
+}
+
+const imageDe = (etat, options, suffixe) => (options.capture ? capturer(etat.client, options.capture.replace(/\.png$/, `-${suffixe}.png`)) : null);
+
+const requetesDe = (espace) => lireJournalFaux(espace).filter((r) => r.outils?.length);
+const demandeQuiPorte = (espace, marque) => attendreValeur(() => requetesDe(espace).find((r) => messagesRecus(r).at(-1)?.includes(marque)
+  || messagesRecus(r).slice(-2).join("\n").includes(marque)));
+
+const auRepos = (client) => attendreCondition(client, `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, DELAI_CAPACITE_MS);
+const EXPR_BULLES = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-component="user-message"] [data-slot="user-message-text"]') ?? [])]
+  .filter(visible).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()); })()`;
+
+// La dernière réponse du faux modèle suit la dernière demande (le fil en porte plusieurs).
+const EXPR_REPONDU = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return false;
+  const bulle = [...fil.querySelectorAll('[data-component="user-message"]')].filter(visible).at(-1);
+  const reponse = [...fil.querySelectorAll('[data-component="text-part"]')].filter((p) => visible(p) && p.textContent.includes(${JSON.stringify(REPONSE_BANC)})).at(-1);
+  return !!bulle && !!reponse && !!(bulle.compareDocumentPosition(reponse) & 4); })()`;
+
+// La demande est envoyée par Entrée ; rend les lignes et la requête que le faux modèle a reçue.
+async function demander({ etat, espace }, nom, question) {
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, question);
+  if (envoi !== ENVOYEE) return { resultats: [ligne(`${nom} : envoi`, ENVOYEE, envoi, false)], requete: null };
+  const requete = await demandeQuiPorte(espace, question);
+  const repondu = !!requete && await attendreCondition(client, EXPR_REPONDU, DELAI_CAPACITE_MS) && await auRepos(client);
+  return { requete, resultats: [ligne(`${nom} : demande reçue par le faux modèle et réponse dans le fil`, "oui", !requete ? "rien reçu" : repondu ? "oui" : "pas de réponse au repos", !!repondu)] };
+}
+
+function ligneHistorique(nom, requete, voulus, interdits = []) {
+  const textes = messagesRecus(requete);
+  const { manquants, intrus } = jugerDemande(textes, voulus, interdits);
+  return ligne(nom, `porte ${voulus.join(", ")}${interdits.length ? ` ; sans ${interdits.join(", ")}` : ""}`,
+    !requete ? "aucune requête" : manquants.length || intrus.length ? `manque : ${manquants.join(", ") || "rien"} ; en trop : ${intrus.join(", ") || "rien"}` : `${textes.length} message(s) de l'utilisateur, conforme`,
+    !!requete && !manquants.length && !intrus.length);
+}
+
+function poserCommandes(espace) {
+  const dossier = join(espace.dossier, ...DOSSIER_COMMANDES);
+  mkdirSync(dossier, { recursive: true });
+  for (const c of COMMANDES_BANC) writeFileSync(join(dossier, `${c.nom}.md`), `---\ndescription: ${c.description}\n---\n\n${c.modele}\n`);
+}
+
+const itemCommande = (nom) => `[...d.querySelectorAll('.slash-command-item')].find((i) => i.querySelector('.slash-command-name')?.textContent.trim() === '/${nom}')`;
+
+async function mesurerAgentCommandes(_workbench, contexte) {
+  const { etat, espace, options } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const composeur = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
+  const saisir = async (texte) => {
+    await client.evaluer(`(() => { const t = ${composeur}; t.focus(); t.select(); return true; })()`);
+    for (const lettre of texte) await client.envoyer("Input.insertText", { text: lettre });
+  };
+
+  await saisir("/");
+  await attendreCondition(client, `(${DOC_AGENT}?.querySelectorAll('.slash-command-item').length ?? 0) > 0`, DELAI_CAPACITE_MS);
+  await releverTextes(client, "menu « / »", ".slash-command-dropdown");
+  await imageDe(etat, options, "menu");
+
+  for (const c of COMMANDES_BANC) {
+    // Le début du nom seulement : c'est Kua qui complète.
+    await saisir(`/${c.nom.slice(0, -2)}`);
+    const proposee = await attendreValeur(() => client.evaluer(`(() => { const d = ${DOC_AGENT}; const i = d && (${itemCommande(c.nom)});
+      return i ? i.textContent.replace(/\\s+/g, ' ').trim() : null; })()`), DELAI_MENU_MS * 3);
+    resultats.push(ligne(`/${c.nom} : proposée en tapant « / »`, `dans le menu, avec « ${c.description} »`, proposee ?? "absente du menu", !!proposee && proposee.includes(c.description)));
+    if (!proposee) return resultats;
+    if (c.choix === "clic") await pointer(client, itemCommande(c.nom));
+    else await toucher(client, "Enter", "Enter", 13);
+    const ecrite = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === `/${c.nom} `, DELAI_MENU_MS);
+    resultats.push(ligne(`/${c.nom} : choisie (${c.choix})`, `composeur « /${c.nom} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!ecrite));
+    if (!ecrite) return resultats;
+    await client.envoyer("Input.insertText", { text: c.tape });
+    await toucher(client, "Enter", "Enter", 13);
+    const requete = await demandeQuiPorte(espace, c.voulu[0]);
+    const dernier = messagesRecus(requete).at(-1) ?? "";
+    console.log(`reçu par le faux modèle (/${c.nom}) : ${JSON.stringify(dernier.slice(0, 300))}`);
+    resultats.push(ligneHistorique(`/${c.nom} : le faux modèle reçoit le texte de la commande et ce qui est tapé après`, requete, c.voulu, [`/${c.nom}`]));
+    await auRepos(client);
+  }
+  await releverTextes(client, "fil après les commandes", SELECTEUR_FIL);
+  return resultats;
+}
+
+const ongletSession = (rang) => `[...d.querySelectorAll('[data-component="session-tabs"] .am-tab-target')][${rang}]`;
+const EXPR_ONGLETS = `[...(${DOC_AGENT}?.querySelectorAll('[data-component="session-tabs"] .am-tab-target') ?? [])].map((t) => (t.getAttribute('aria-selected') === 'true' ? '*' : '') + t.textContent.replace(/\\s+/g, ' ').trim())`;
+const attendreBulles = async (client, voulues) => {
+  const juste = await attendreValeur(async () => {
+    const lues = await client.evaluer(EXPR_BULLES);
+    return lues.length === voulues.length && voulues.every((v, i) => lues[i].includes(v)) ? lues : null;
+  });
+  return juste ?? await client.evaluer(EXPR_BULLES);
+};
+const ligneBulles = async (client, nom, voulues) => {
+  const lues = await attendreBulles(client, voulues);
+  return ligne(nom, voulues.join(" / "), lues.join(" / ") || "aucune bulle", lues.length === voulues.length && voulues.every((v, i) => lues[i].includes(v)));
+};
+
+async function exporter(contexte, temoin) {
+  const { etat, espace, options } = contexte;
+  const client = etat.clientAgent;
+  const exports = () => readdirSync(espace.dossier).filter((n) => /^session-.*\.md$/.test(n));
+  const envoi = await envoyerQuestion(client, "/export");
+  const resultats = [ligne("« /export » puis Entrée", ENVOYEE, envoi, envoi === ENVOYEE)];
+  if (envoi !== ENVOYEE) return resultats;
+  const boite = `(() => { ${OUTILS_PAGE} const w = sel('.quick-input-widget'); if (!visible(w)) return null; return w.querySelector('input')?.value ?? null; })()`;
+  const chemin = await attendreValeur(() => etat.client.evaluer(boite));
+  resultats.push(ligne("boîte « enregistrer » (dessinée par l'éditeur, réglage du banc)", "propose un fichier .md", chemin ?? "absente", !!chemin?.endsWith(".md")));
+  if (!chemin) return resultats;
+  await releverTextes(etat.client, "boîte d'enregistrement", ".quick-input-widget", { dansAgent: false });
+  await imageDe(etat, options, "enregistrer");
+  // Témoin : la boîte est fermée sans enregistrer.
+  if (temoin) await toucher(etat.client, "Escape", "Escape", 27);
+  else await toucher(etat.client, "Enter", "Enter", 13);
+  const fichier = await attendreValeur(() => exports()[0], temoin ? 5_000 : DELAI_CAPACITE_MS);
+  resultats.push(ligne("fichier exporté sur le disque", "session-….md dans le dossier du projet", fichier ?? "aucun fichier", !!fichier));
+  if (!fichier) return resultats;
+  const texte = await attendreValeur(() => { const t = readFileSync(join(espace.dossier, fichier), "utf8"); return manquantsExport(t).length ? null : t; }, 5_000)
+    ?? readFileSync(join(espace.dossier, fichier), "utf8");
+  console.log(`export (début) : ${JSON.stringify(texte.slice(0, 700))}`);
+  const manque = manquantsExport(texte);
+  resultats.push(ligne("fichier exporté : contient les messages", "les deux demandes et les deux réponses", manque.length ? `manque : ${manque.join(", ")}` : "complet", manque.length === 0));
+  await releverTextes(etat.client, "avis après l'export", ".notification-list-item-message", { dansAgent: false });
+  return resultats;
+}
+
+async function mesurerAgentCopie(_workbench, contexte) {
+  const { etat, options, modeAgent } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const poser = async (nom, question) => { const r = await demander(contexte, nom, question); resultats.push(...r.resultats); return r.requete; };
+  const rate = () => !resultats.every(Boolean);
+
+  await poser("premier message", Q_UN);
+  await poser("deuxième message", Q_DEUX);
+  if (rate()) return resultats;
+  resultats.push(...await exporter(contexte, modeAgent.temoin));
+  if (rate()) return resultats;
+
+  console.log(`avec une seule conversation, onglets affichés : ${(await client.evaluer(EXPR_ONGLETS)).length}`);
+  await releverTextes(client, "rangée d'actions avec une seule conversation", ".session-actions-row");
+
+  // 1) Dupliquer à partir d'un message : le bouton sous la deuxième bulle.
+  const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
+  await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
+  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu/i.test(b.getAttribute('aria-label') ?? ''))`;
+  const clic = await pointer(client, bouton);
+  resultats.push(ligne("copie par message : bouton sous la deuxième bulle", "présent et cliqué", clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", !!clic));
+  if (!clic) return resultats;
+  const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
+  resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!deux));
+  if (!deux) return resultats;
+  resultats.push(await ligneBulles(client, "copie par message : même début, sans la suite", ["COPIE-UN"]));
+  await imageDe(etat, options, "copie-message");
+  const dansCopie = await poser("suite écrite dans la copie", Q_SUITE);
+  resultats.push(ligneHistorique("copie par message : ce que le faux modèle reçoit", dansCopie, ["COPIE-UN", "COPIE-SUITE"], ["COPIE-DEUX"]));
+  if (rate()) return resultats;
+
+  // 2) Dupliquer la session entière : clic droit sur l'onglet de l'ancienne.
+  await pointer(client, ongletSession(0), { geste: "droit" });
+  const entree = `d.querySelector('.session-tab-menu [role="menuitem"]')`;
+  const menu = await attendreCondition(client, `!!${DOC_AGENT}?.querySelector('.session-tab-menu [role="menuitem"]')`, DELAI_MENU_MS);
+  await releverTextes(client, "menu de l'onglet", ".session-tab-menu");
+  await imageDe(etat, options, "menu-onglet");
+  const choisi = menu ? await pointer(client, entree) : null;
+  resultats.push(ligne("session entière : menu de l'onglet, « Dupliquer la session »", "cliqué", choisi ? `« ${choisi.texte} »` : "menu ou entrée introuvable", /Dupliquer|Fork|Duplicate/i.test(choisi?.texte ?? "")));
+  if (!choisi) return resultats;
+  const trois = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 3);
+  resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!trois));
+  if (!trois) return resultats;
+  resultats.push(await ligneBulles(client, "session entière : les deux messages recopiés", ["COPIE-UN", "COPIE-DEUX"]));
+  await imageDe(etat, options, "copie-session");
+  const dansDouble = await poser("suite écrite dans la session dupliquée", Q_DOUBLE);
+  resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"], ["COPIE-SUITE"]));
+
+  // 3) L'ancienne est intacte, à l'écran et pour le modèle.
+  await pointer(client, ongletSession(0));
+  resultats.push(await ligneBulles(client, "ancienne conversation : intacte à l'écran", ["COPIE-UN", "COPIE-DEUX"]));
+  const dansOrigine = await poser("suite écrite dans l'ancienne", Q_ORIGINE);
+  resultats.push(ligneHistorique("ancienne conversation : ce que le faux modèle reçoit", dansOrigine, ["COPIE-UN", "COPIE-DEUX", "COPIE-ORIGINE"], ["COPIE-SUITE", "COPIE-DOUBLE"]));
+  return resultats;
+}
+
+const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+// Un dépôt, son distant nu dans le dossier jetable, un premier commit poussé, puis un fichier modifié. Témoin : le distant
+// refuse tout envoi.
+export function preparerDepot(espace, temoin = false) {
+  espace.distant = join(espace.racine, "distant.git");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", espace.distant]);
+  git(espace.dossier, "init", "-q", "-b", "main");
+  for (const [cle, valeur] of [["user.name", "Banc Kua"], ["user.email", "banc@example.invalid"], ["commit.gpgsign", "false"]]) git(espace.dossier, "config", cle, valeur);
+  git(espace.dossier, "add", "exemple.ts");
+  git(espace.dossier, "commit", "-q", "-m", "départ");
+  git(espace.dossier, "remote", "add", "origin", espace.distant);
+  git(espace.dossier, "push", "-q", "-u", "origin", "main");
+  appendFileSync(espace.fichier, LIGNE_AJOUTEE);
+  if (temoin) {
+    mkdirSync(join(espace.distant, "hooks"), { recursive: true });
+    writeFileSync(join(espace.distant, "hooks", "pre-receive"), "#!/bin/sh\necho 'refus du banc' >&2\nexit 1\n", { mode: 0o755 });
+  }
+}
+
+function reglerProfil(espace, reglages) {
+  const fichier = join(espace.profil, "User", "settings.json");
+  mkdirSync(join(espace.profil, "User"), { recursive: true });
+  const deja = existsSync(fichier) ? JSON.parse(readFileSync(fichier, "utf8")) : {};
+  writeFileSync(fichier, JSON.stringify({ ...deja, ...reglages }, null, 2));
+}
+
+async function mesurerVersions(workbench, contexte) {
+  const { etat, espace, options } = contexte;
+  const dire = (nom, attendu, obtenu, ok) => ligne(nom, attendu, obtenu, ok);
+  const local = (...args) => git(espace.dossier, ...args);
+  const distant = () => git(espace.distant, "log", "main", "--format=%s");
+  const resultats = [];
+  const vu = (trouver, o = {}) => pointer(workbench, trouver, { dansAgent: false, ...o });
+
+  const onglet = await vu(`[...d.querySelectorAll('.part.sidebar .composite-bar .action-item')].find((a) => a.textContent.trim().startsWith('Versions') || /^(Versions|Source Control)/.test(a.querySelector('[aria-label]')?.getAttribute('aria-label') ?? ''))`);
+  resultats.push(dire("onglet « Versions »", "cliqué", onglet ? `« ${onglet.texte} »` : "introuvable", !!onglet));
+  if (!onglet) return resultats;
+  const rangee = `[...d.querySelectorAll('.scm-view .monaco-list-row')].find((r) => r.textContent.includes('exemple.ts'))`;
+  const listee = await attendreValeur(() => workbench.evaluer(`!!(() => { const d = document; return ${rangee}; })()`));
+  resultats.push(dire("fichier modifié dans la vue", "exemple.ts", listee ? "exemple.ts" : "absent", !!listee));
+  if (!listee) return resultats;
+  await releverTextes(workbench, "vue Versions avant", ".part.sidebar", { dansAgent: false });
+  await imageDe(etat, options, "modifie");
+
+  await vu(rangee, { geste: "survol" });
+  const plus = await vu(`(${rangee})?.querySelector('.action-label.codicon-add')`);
+  const indexe = await attendreValeur(() => local("diff", "--cached", "--name-only") === "exemple.ts", DELAI_MENU_MS * 2);
+  resultats.push(dire("bouton « + » : fichier préparé (git diff --cached)", "exemple.ts", !plus ? "bouton introuvable" : local("diff", "--cached", "--name-only") || "rien", !!indexe));
+  if (!indexe) return resultats;
+
+  await vu(`d.querySelector('.scm-view .scm-editor .monaco-editor')`);
+  await workbench.envoyer("Input.insertText", { text: MESSAGE_VALIDATION });
+  const bouton = (icone) => `[...d.querySelectorAll('.scm-view .monaco-button')].find((b) => b.querySelector('.codicon-${icone}'))`;
+  const saisi = await attendreCondition(workbench, `(document.querySelector('.scm-view .scm-editor .view-lines')?.textContent ?? '').replace(/\\u00a0/g, ' ').includes(${JSON.stringify(MESSAGE_VALIDATION)})`, DELAI_MENU_MS);
+  resultats.push(dire("message de validation saisi", `« ${MESSAGE_VALIDATION} »`, saisi ? "saisi" : "absent de la zone", saisi));
+  if (!saisi) return resultats;
+  const valider = await vu(bouton("check"));
+  const valide = await attendreValeur(() => local("log", "-1", "--format=%s") === MESSAGE_VALIDATION);
+  resultats.push(dire("bouton de validation : commit local (git log)", MESSAGE_VALIDATION, !valider ? "bouton introuvable" : local("log", "-1", "--format=%s"), !!valide));
+  if (!valide) return resultats;
+
+  const pousser = await attendreValeur(() => workbench.evaluer(`!!(() => { const d = document; return ${bouton("sync")}; })()`));
+  if (pousser) await releverTextes(workbench, "vue Versions après la validation", ".part.sidebar", { dansAgent: false });
+  await imageDe(etat, options, "valide");
+  const envoi = pousser ? await vu(bouton("sync")) : null;
+  resultats.push(dire("bouton de synchronisation (pousser)", "cliqué", envoi ? `« ${envoi.texte} »` : "introuvable", !!envoi));
+  if (!envoi) return resultats;
+  const pousse = () => distant().split("\n").includes(MESSAGE_VALIDATION);
+  const confirmer = `d.querySelector('.monaco-dialog-box .dialog-buttons .monaco-button')`;
+  if (await attendreValeur(() => workbench.evaluer(`!!document.querySelector('.monaco-dialog-box')`), DELAI_MENU_MS)) {
+    await releverTextes(workbench, "boîte de confirmation", ".monaco-dialog-box", { dansAgent: false });
+    await imageDe(etat, options, "confirmer");
+    await vu(confirmer);
+  }
+  // Arrivé chez le distant, ou un refus montré à l'écran : un état, pas un délai.
+  await attendreValeur(async () => pousse() || workbench.evaluer(`[...document.querySelectorAll('.monaco-dialog-box, .notification-list-item-message')].some((e) => /refus|reject|git/i.test(e.textContent))`));
+  await releverTextes(workbench, "après l'envoi", ".monaco-dialog-box, .notification-list-item-message", { dansAgent: false });
+  resultats.push(dire("commit chez le dépôt distant (git log du distant)", MESSAGE_VALIDATION, distant().replace(/\n/g, " / "), pousse()));
+  if (pousse()) {
+    const memeTete = git(espace.distant, "rev-parse", "main") === local("rev-parse", "HEAD");
+    const contenu = git(espace.distant, "show", "main:exemple.ts").includes(LIGNE_AJOUTEE.trim());
+    resultats.push(dire("distant : même tête que le local, avec la ligne ajoutée", "oui", `tête ${memeTete ? "égale" : "différente"}, ligne ${contenu ? "présente" : "absente"}`, memeTete && contenu));
+  }
+  return resultats;
+}
+
+const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
+for (const temoin of [false, true]) {
+  const suffixe = temoin ? "-temoin" : "";
+  const capacites = {
+    "agent-commandes": { mesure: mesurerAgentCommandes, preparer: temoin ? undefined : poserCommandes },
+    "agent-copie": { mesure: mesurerAgentCopie, preparer: (espace) => reglerProfil(espace, { "files.simpleDialog.enable": true }) },
+    versions: { mesure: mesurerVersions, preparer: (espace) => { preparerDepot(espace, temoin); reglerProfil(espace, { "window.dialogStyle": "custom" }); } },
+  };
+  for (const [nom, { mesure, preparer }] of Object.entries(capacites)) {
+    MODES.push(nom + suffixe);
+    MODES_AGENT[nom + suffixe] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, preparer, moteur: SANS_ACCORD };
+    MESURES[nom + suffixe] = mesure;
+  }
+}
+
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
   writeFileSync(fichier, Buffer.from(data, "base64"));
   console.log(`capture : ${fichier}`);
+}
+
+// Langue de l'éditeur (mode « langue »). Textes écrits en dur, jamais lus dans les traductions de l'application.
+// Six lancements et une copie de l'application ; chaque lancement peut attendre le panneau jusqu'au bout.
+export const DELAI_GLOBAL_LANGUE_MS = 720_000;
+const DELAI_PANNEAU_AGENT_MS = 90_000;
+const DELAI_LECTURE_PANNEAU_MS = 5_000;
+const DELAI_VUE_MS = 20_000;
+const DELAI_MENUS_MS = 20_000;
+export const ATTENDU_LANGUE = {
+  fr: {
+    systeme: "fr-FR", onglets: ONGLETS_LATERAUX, sections: ["Structure", "Chronologie"], interdits: ["Outline", "Timeline", "Explorer"],
+    etat: "Espaces", versions: "n'a pas de référentiel Git", bouton: "Initialiser un dépôt", menus: ["Fichier", "Edition"], menusInterdits: ["File", "Edit"],
+  },
+  en: {
+    systeme: "en-US", onglets: ONGLETS_LATERAUX_EN, sections: ["Outline", "Timeline"], interdits: ["Structure", "Chronologie", "Fichiers", "Recherche"],
+    etat: "Spaces", versions: "doesn't have a Git repository", bouton: "Initialize Repository", menus: ["File", "Edit"], menusInterdits: ["Fichier", "Edition"],
+  },
+};
+
+const motEntier = (mot) => new RegExp(`(?<![\\p{L}\\p{N}])${mot}(?![\\p{L}\\p{N}])`, "iu");
+
+// lu : { sections, onglets, texte, etat, versions, menus } ; menus vaut null quand macOS ne les a pas donnés.
+export function lignesLangue(lu, langue, etape) {
+  const attendu = ATTENDU_LANGUE[langue];
+  const sections = lu.sections.map((s) => s.toLowerCase());
+  const restes = attendu.interdits.filter((mot) => motEntier(mot).test(`${lu.texte}\n${lu.versions}`));
+  const resultats = [
+    ligne(`${etape} : sections de l'explorateur`, attendu.sections.join(", "), lu.sections.join(", ") || "aucune", attendu.sections.every((s) => sections.includes(s.toLowerCase()))),
+    ligne(`${etape} : mots de l'autre langue`, "aucun", restes.join(", ") || "aucun", restes.length === 0),
+    ligne(`${etape} : onglets`, attendu.onglets.join(", "), lu.onglets.join(", ") || "aucun", lu.onglets.join() === attendu.onglets.join()),
+    ligne(`${etape} : barre du bas`, `contient « ${attendu.etat} »`, `« ${lu.etat} »`, motEntier(attendu.etat).test(lu.etat)),
+    ligne(`${etape} : vue Versions (extension Git)`, `contient « ${attendu.versions} »`, `« ${lu.versions.replace(/\s+/g, " ").slice(0, 160)} »`, lu.versions.includes(attendu.versions)),
+    ligne(`${etape} : bouton de la vue Versions`, `« ${attendu.bouton} »`, lu.boutons.join(", ") || "aucun", lu.boutons.includes(attendu.bouton)),
+  ];
+  if (lu.menus) {
+    const ok = attendu.menus.every((m) => lu.menus.includes(m)) && !attendu.menusInterdits.some((m) => lu.menus.includes(m));
+    resultats.push(ligne(`${etape} : menus de macOS`, attendu.menus.join(", "), lu.menus.join(", "), ok));
+  }
+  return resultats;
+}
+
+// Change la langue du système le temps d'un parcours ; rend `remettre`. Refusé hors d'un Mac de GitHub, avant tout geste.
+export function langueDuSysteme({ env = process.env, plateforme = process.platform, lancer = execFileSync, maison = userInfo().homedir } = {}) {
+  if (plateforme !== "darwin" || env.RUNNER_ENVIRONMENT !== "github-hosted") {
+    throw new EchecDemarrage("le mode « langue » ne se joue que sur un Mac de GitHub Actions : il change la langue du système");
+  }
+  // `defaults` vise le vrai compte : HOME est celui, jetable, du banc.
+  const defaults = (...args) => lancer("defaults", args, { encoding: "utf8", env: { ...env, HOME: maison }, stdio: ["ignore", "pipe", "pipe"] });
+  let avant = null;
+  try { avant = [...defaults("read", "-g", "AppleLanguages").matchAll(/[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*/g)].map((m) => m[0]); } catch { /* jamais réglée */ }
+  return {
+    regler: (code) => defaults("write", "-g", "AppleLanguages", "-array", code),
+    remettre: () => (avant?.length ? defaults("write", "-g", "AppleLanguages", "-array", ...avant) : defaults("delete", "-g", "AppleLanguages")),
+  };
+}
+
+// Titres de la barre des menus de macOS et entrées du menu Fichier, ou null si System Events ne répond pas.
+function lireMenus(pid) {
+  const script = `tell application "System Events" to tell (first process whose unix id is ${Number(pid)})
+    set titres to name of menu bar items of menu bar 1
+    set entrees to name of menu items of menu 1 of menu bar item 3 of menu bar 1
+    set AppleScript's text item delimiters to "|"
+    return (titres as text) & linefeed & (entrees as text)
+  end tell`;
+  try {
+    const [titres, entrees] = execFileSync("osascript", ["-e", script], { encoding: "utf8", timeout: DELAI_MENUS_MS, stdio: ["ignore", "pipe", "pipe"] }).trim().split("\n");
+    console.log(`menus : ${titres.split("|").join(", ")} ; troisième menu : ${(entrees ?? "").split("|").filter((e) => e !== "missing value").join(", ")}`);
+    return titres.split("|");
+  } catch (erreur) {
+    console.log(`menus de macOS non lus : ${String(erreur.stderr || erreur.message).trim().split("\n")[0]}`);
+    return null;
+  }
+}
+
+const EXPR_LANGUE = `(() => { ${OUTILS_PAGE}
+  const textes = (s) => [...document.querySelectorAll(s)].filter(visible).map((e) => e.innerText.trim()).filter(Boolean);
+  const barre = [...document.querySelectorAll('.part.sidebar .composite-bar')].find(visible);
+  return {
+    sections: [...document.querySelectorAll('.part.sidebar .pane-header .title')].filter(visible).map((e) => e.textContent.trim()),
+    onglets: barre ? [...barre.querySelectorAll('.action-item')].filter(visible).map((e) => e.innerText.trim()).filter(Boolean) : [],
+    texte: document.querySelector('.monaco-workbench').innerText,
+    etat: textes('.part.statusbar').join(' ').replace(/\\s+/g, ' '),
+  };
+})()`;
+
+async function cliquerAu(client, expression) {
+  const point = await client.evaluer(expression);
+  if (!point) return false;
+  for (const type of ["mousePressed", "mouseReleased"]) await client.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  return true;
+}
+
+// Mesure seulement, hors verdict : au bout de combien de temps après le lancement le panneau de l'agent affiche du
+// texte. Vide au bout du délai : ce qui était là et les journaux utiles sont écrits.
+async function chronometrerPanneau(port, espace, debut, etape) {
+  const contenu = `(${DOC_AGENT})?.body?.innerText?.replace(/\\s+/g, ' ').trim().slice(0, 80) ?? null`;
+  let vue = null;
+  let vu = "vue absente";
+  while (Date.now() - debut < DELAI_PANNEAU_AGENT_MS) {
+    try {
+      if (!vue) {
+        const url = await trouverCibleAgent(port, PAS_SONDAGE_MS);
+        if (url) vue = await connecter(url);
+      }
+      if (vue) {
+        const texte = await Promise.race([vue.evaluer(contenu), attendre(DELAI_LECTURE_PANNEAU_MS).then(() => { throw new Error("vue muette"); })]);
+        if (texte) {
+          console.log(`panneau de l'agent, ${etape} : affiché ${((Date.now() - debut) / 1000).toFixed(1)} s après le lancement : « ${texte} »`);
+          vue.fermer();
+          return;
+        }
+        vu = texte === null ? "vue sans document" : "document sans texte";
+      }
+    } catch (erreur) {
+      vu = erreur.message;
+      vue?.fermer();
+      vue = null;
+    }
+    await attendre(PAS_SONDAGE_MS);
+  }
+  vue?.fermer();
+  console.log(`panneau de l'agent, ${etape} : vide ${DELAI_PANNEAU_AGENT_MS / 1000} s après le lancement (${vu})`);
+  await decrireVueAbsente(port, espace);
+}
+
+// Un lancement de Kua sur ce profil : explorateur, panneau de l'agent, menus, puis la vue Versions. Les textes lus sont
+// écrits au journal.
+async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe, etape) {
+  const port = await portLibre();
+  const debut = Date.now();
+  etat.processus = lancerKua(app, espace, port, true, env);
+  etat.processus.on("error", () => {});
+  // En parallèle, dès le lancement : lu après les autres attentes, le temps mesuré serait le leur.
+  const panneau = chronometrerPanneau(port, espace, debut, etape);
+  const client = await connecter(await trouverPageWorkbench(port));
+  etat.client = client;
+  await attendreRendu(client);
+  await attendreCondition(client, `document.querySelectorAll('.part.sidebar .pane-header').length >= 3`, DELAI_VUE_MS);
+  await attendre(REPOS_ACCUEIL_MS);
+  const lu = await client.evaluer(EXPR_LANGUE);
+  await panneau;
+  if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}.png`));
+  lu.menus = lireMenus(etat.processus.pid);
+  await cliquerAu(client, `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.part.sidebar .composite-bar .action-item')].filter(visible)[2];
+    const r = boite(b); return r && { x: r.gauche + r.largeur / 2, y: r.haut + r.hauteur / 2 }; })()`);
+  const SCM = `(document.querySelector('.part.sidebar .content')?.innerText ?? '')`;
+  await attendreCondition(client, `/Initiali[sz]/.test(${SCM})`, DELAI_VUE_MS);
+  lu.versions = await client.evaluer(SCM);
+  lu.boutons = await client.evaluer(`(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.sidebar .content .monaco-button')].filter(visible).map((b) => b.innerText.trim()); })()`);
+  if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}-versions.png`));
+  console.log(`texte affiché : ${`${lu.texte}\n${lu.versions}`.replace(/\s+/g, " ")}`);
+  client.fermer();
+  etat.client = null;
+  await arreterKua(etat.processus);
+  return lu;
+}
+
+// Profil et dossier personnel neufs : ni argv.json, ni paquet de langue installé.
+function preparerLangue() {
+  const espace = preparerEspace(null, null);
+  const home = join(espace.racine, "home");
+  mkdirSync(home);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom) && !/^XDG_/.test(nom)));
+  return { espace, env: { ...env, HOME: home, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" } };
+}
+
+// Où l'application déplacée ou copiée range ses traductions, d'après les deux fichiers que l'éditeur relit.
+function lignesChemins(espace, app, etape) {
+  const lire = (chemin) => { try { return JSON.parse(readFileSync(chemin, "utf8")); } catch { return null; } };
+  const attendu = join(app, "Contents", "Resources", "app", "extensions");
+  let tcf = null;
+  try {
+    const clp = join(espace.profil, "clp");
+    tcf = readdirSync(clp).map((d) => lire(join(clp, d, "tcf.json"))).find(Boolean)?.vscode ?? null;
+  } catch { /* pas de cache : la ligne le dit */ }
+  const paquet = lire(join(espace.profil, "languagepacks.json"))?.fr?.translations?.vscode ?? null;
+  return [["languagepacks.json", paquet], ["tcf.json", tcf]].map(([nom, chemin]) =>
+    ligne(`${etape} : ${nom}`, "désigne la nouvelle place", !chemin ? "absent" : chemin.startsWith(attendu) ? "la nouvelle place" : "une autre place", !!chemin?.startsWith(attendu)));
+}
+
+async function mesurerLangue(options, etat) {
+  const systeme = langueDuSysteme();
+  const app = realpathSync(resolve(options.cheminApp));
+  const resultats = [];
+  let ailleurs = null;
+  let copie = null;
+  let ecarte = null;
+  let premierEspace = null;
+  const lancement = async (chemin, profil, langue, etape, suffixe) =>
+    resultats.push(...lignesLangue(await lireKuaEnLangue(chemin, profil.espace, profil.env, etat, options.capture, suffixe, etape), langue, etape));
+  // Une place neuve à côté de l'application, sur le même volume.
+  const place = (prefixe) => join(mkdtempSync(join(dirname(app), prefixe)), "Kua.app");
+  const remettre = () => {
+    for (const autre of [ecarte, ailleurs]) {
+      if (!autre || !existsSync(autre)) continue;
+      renameSync(autre, app);
+      rmdirSync(dirname(autre));
+    }
+    ecarte = ailleurs = null;
+    if (copie) rmSync(dirname(copie), { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
+    copie = null;
+  };
+  try {
+    systeme.regler(ATTENDU_LANGUE.fr.systeme);
+    const francais = preparerLangue();
+    premierEspace = etat.espace = francais.espace;
+    await lancement(app, francais, "fr", "premier lancement", "");
+    if (options.capture) renameSync(options.capture.replace(/\.png$/, "-versions.png"), options.capture.replace(/\.png$/, "-premier-versions.png"));
+    // Comme une personne : l'application copiée ailleurs, la copie lancée, puis l'original supprimé. Il est seulement
+    // mis de côté : le témoin s'en ressert.
+    copie = place("kua-copie-");
+    execFileSync("ditto", [app, copie]);
+    await lancement(copie, francais, "fr", "copie lancée, original présent", "-copie");
+    ecarte = place("kua-ecarte-");
+    renameSync(app, ecarte);
+    for (const rang of [1, 2]) {
+      const etape = `copie relancée (${rang}), original supprimé`;
+      await lancement(copie, francais, "fr", etape, `-relance-${rang}`);
+      resultats.push(...lignesChemins(francais.espace, copie, etape));
+    }
+    remettre();
+    // Un simple renommage, défait quoi qu'il arrive.
+    ailleurs = place("kua-deplace-");
+    renameSync(app, ailleurs);
+    await lancement(ailleurs, francais, "fr", "application déplacée", "-deplace");
+    resultats.push(...lignesChemins(francais.espace, ailleurs, "application déplacée"));
+    remettre();
+    systeme.regler(ATTENDU_LANGUE.en.systeme);
+    const temoin = preparerLangue();
+    etat.espace = temoin.espace;
+    await lancement(app, temoin, "en", "témoin en anglais", "-temoin");
+  } finally {
+    await arreterKua(etat.processus);
+    remettre();
+    systeme.remettre();
+    // fermerSeance ne range que le dernier espace.
+    if (premierEspace && premierEspace !== etat.espace) rmSync(premierEspace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
+  }
+  return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
 }
 
 // Une séance : un profil neuf, ses serveurs, Kua lancé dessus. Tout est noté dans `etat`, que fermerSeance range.
@@ -4235,6 +4865,7 @@ async function ouvrirSeance(options, etat, modeAgent) {
   const espace = preparerEspace(options.theme, langue);
   etat.espace = espace;
   etat.cheminApp = resolve(options.cheminApp);
+  modeAgent?.preparer?.(espace); // capacités : fichiers du projet et réglages du profil, avant le lancement
   const port = await portLibre();
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
   // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).
@@ -4269,6 +4900,8 @@ async function mesurer(options, etat) {
   const agent = lireIdentiteAgent(resolve(options.cheminApp));
   if (!agent && /^(agent|police-agent$)/.test(options.mode)) throw new EchecDemarrage(`aucun agent connu dans l'application (${ID_AGENT})`);
   console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
+  // Plusieurs lancements sur un même profil, et une langue du système à régler : parcours à part.
+  if (options.mode === "langue") return mesurerLangue(options, etat);
   const modeAgent = MODES_AGENT[options.mode];
   const resultats = [];
   // Avant tout lancement : hors d'un Mac de GitHub, le mode est refusé sans avoir rien ouvert.
@@ -4296,7 +4929,7 @@ async function principal() {
   }
   const etat = { espace: null, processus: null, client: null, clientAgent: null, faux: null, passerelle: null, fini: false };
   const debut = Date.now();
-  const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? DELAI_GLOBAL_MS;
+  const delaiMs = MODES_AGENT[options.mode]?.delaiMs ?? (options.mode === "langue" ? DELAI_GLOBAL_LANGUE_MS : DELAI_GLOBAL_MS);
   let minuterie;
   const delaiGlobal = new Promise((_, echec) => {
     minuterie = setTimeout(() => echec(new EchecDemarrage(`délai global de ${delaiMs / 1000} s dépassé`)), delaiMs);

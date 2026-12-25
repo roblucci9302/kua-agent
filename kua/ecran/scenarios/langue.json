@@ -1,0 +1,33 @@
+{
+  "titre": "Kua s'ouvre dans la langue du Mac",
+  "etapes": [
+    {
+      "nom": "J'ouvre Kua pour la première fois",
+      "attendu": "Sur un Mac en français tout est en français, même après avoir déplacé l'application ; sur un Mac en anglais tout reste en anglais",
+      "mode": "langue"
+    },
+    {
+      "nom": "J'ouvre un dossier",
+      "attendu": "Aucune page de bienvenue ne s'ouvre",
+      "mode": "accueil"
+    },
+    {
+      "nom": "Je regarde les onglets de gauche",
+      "attendu": "Trois onglets, dans la langue du Mac",
+      "mode": "onglets"
+    },
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
