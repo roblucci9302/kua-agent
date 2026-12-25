@@ -4250,7 +4250,8 @@ const MESSAGE_VALIDATION = "banc : valider depuis la vue Versions";
 const LIGNE_AJOUTEE = "// modifié par le banc\n";
 
 // Ce que le faux modèle a reçu de l'utilisateur, requête par requête (les requêtes sans outils sont les titres).
-export const messagesRecus = (requete) => (requete?.corps?.messages ?? []).filter((m) => m.role === "user").map((m) => textesDe(m.content).join("\n"));
+export const messagesRecus = (requete) => (requete?.corps?.messages ?? []).filter((m) => m.role === "user")
+  .map((m) => (Array.isArray(m.content) ? m.content.map((p) => p.text ?? "").join("\n") : String(m.content ?? "")));
 export const jugerDemande = (textes, voulus, interdits = []) => ({
   manquants: voulus.filter((v) => !textes.some((t) => t.includes(v))),
   intrus: interdits.filter((v) => textes.some((t) => t.includes(v))),
