@@ -157,7 +157,6 @@ export interface RetentionConfig {
 }
 
 export interface Config {
-  siens?: Config // kua_change: M12b-2, see kua/siens.ts
   permission?: PermissionConfig
   model?: string | null
   small_model?: string | null

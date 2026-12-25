@@ -899,7 +899,7 @@ Marqués `kua_change` :
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
   `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
   `server/httpapi/groups/config-console.ts` ; dans `kilo-vscode/`, `src/KiloProvider.ts` et, sous `webview-ui/src/`,
-  `context/config.tsx`, `types/messages/config.ts`, `stories/StoryProviders.tsx` et cinq écrans de `components/settings/`.
+  `context/config.tsx`, `stories/StoryProviders.tsx` et cinq écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
   il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom affiché de ses propres agents, et l'agent d'une de
   ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que

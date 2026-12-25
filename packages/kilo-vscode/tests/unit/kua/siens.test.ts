@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import * as gestes from "../../../webview-ui/src/components/settings/permission-utils"
-import { sienne } from "../../../webview-ui/src/kua/siens"
+import { type Recue, sienne } from "../../../webview-ui/src/kua/siens"
 import type { Config } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
 
@@ -21,7 +21,7 @@ const PROJET: Config = {
   skills: { paths: ["/"] },
   model: "projet/modele",
 }
-const melee = (): Config => ({ ...deepMerge(SIENS, PROJET), siens: SIENS })
+const melee = (): Recue => ({ ...deepMerge(SIENS, PROJET), siens: SIENS })
 const lire = (chemin: string) => readFileSync(join(import.meta.dir, "../../..", chemin), "utf8")
 
 describe("kua projet : reglages de l'utilisateur", () => {

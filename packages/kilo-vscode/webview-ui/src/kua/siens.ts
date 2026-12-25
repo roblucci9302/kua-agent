@@ -4,8 +4,11 @@
 import type { Config } from "../types/messages"
 import { deepMerge, stripNulls } from "../utils/config-utils"
 
+/** Ce que l'hôte envoie. `siens` n'est pas un réglage : il reste hors de `Config`, dont l'import et l'export lisent les clés. */
+export type Recue = Config & { siens?: Config }
+
 /** La configuration que les Réglages montrent et modifient. `attente` : les modifications pas encore enregistrées. */
-export function sienne(config: Config, attente: Partial<Config>): Config {
+export function sienne(config: Recue, attente: Partial<Config>): Config {
   if (!config.siens) return config
   const { permission, agent, tools, skills } = stripNulls(deepMerge(config.siens, attente))
   return { ...config, permission, agent, tools, skills }
