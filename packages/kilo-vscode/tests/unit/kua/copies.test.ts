@@ -96,7 +96,7 @@ function moteur(options: { messages?: Msg[]; etat?: string; panne?: "copie" | "e
 }
 
 /** La barre latérale, conversation en cours de réponse ; `clique` absent : « Dupliquer la conversation ». */
-async function laterale(faux: ReturnType<typeof moteur>, clique?: string, etat: "busy" | "idle" | undefined = "busy") {
+async function laterale(faux: ReturnType<typeof moteur>, clique?: string, etat: "busy" | "idle" | "inconnu" = "busy") {
   const annonces: { titre: string; messageID: string | undefined }[] = []
   await handleForkSession(
     {
@@ -106,7 +106,7 @@ async function laterale(faux: ReturnType<typeof moteur>, clique?: string, etat: 
       // Comme KiloProvider : sans précision, le message remis est celui cliqué.
       forked: (session: { title: string }, _source: string, remis = clique) =>
         annonces.push({ titre: session.title, messageID: remis }),
-      status: () => etat,
+      status: () => (etat === "inconnu" ? undefined : etat),
       directory: () => "/projet",
     } as never,
     "source",
@@ -246,7 +246,7 @@ describe("kua copies", () => {
   it("barre latérale : une panne se dit en une phrase simple", async () => {
     for (const panne of ["injoignable", "etat", "copie"] as const) {
       const avis = enFrancais()
-      expect(await laterale(moteur({ panne }), undefined, panne === "etat" ? undefined : "idle")).toEqual([])
+      expect(await laterale(moteur({ panne }), undefined, panne === "etat" ? "inconnu" : "idle")).toEqual([])
       expect(avis).toEqual([PANNE])
     }
   })
