@@ -58,10 +58,22 @@ class KuaAuBac {
   constructor(espace, fausseCle, maison, { langue = "fr", ...defauts }) {
     Object.assign(this, { espace, fausseCle, maison, langue, defauts, carte: null, fil: [], occupe: false, messages: [], tours: Promise.resolve() });
     this.client = {
-      evaluer: async (expression) => evaluer(expression, document(this.corps)),
+      evaluer: async (expression) => {
+        const lu = evaluer(expression, document(this.corps));
+        this.glisser();
+        return lu;
+      },
       envoyer: (methode, params) => this.agir(methode, params),
       fermer() {},
     };
+    this.dessiner();
+  }
+
+  // Comme la vraie carte, qui se met en place : ses boutons sont ailleurs après chaque lecture, `glisse` fois de suite.
+  glisser() {
+    const { carte, defauts } = this;
+    if (!carte?.decalage) return;
+    carte.decalage = defauts.glisse === Infinity ? 3 - carte.decalage : carte.decalage - 1;
     this.dessiner();
   }
 
@@ -69,8 +81,10 @@ class KuaAuBac {
     const { defauts, langue, carte } = this;
     const textes = TEXTES[langue];
     const sortie = carte.genre === "sortie";
+    const { glisse = 0 } = defauts;
+    carte.decalage ??= glisse === Infinity ? 1 : glisse;
     const boutons = [
-      h("button", { rang: 16 }, textes.boutons[0]), h("button", { rang: 17 }, textes.boutons[1]),
+      h("button", { rang: 16 + carte.decalage }, textes.boutons[0]), h("button", { rang: 17 + carte.decalage }, textes.boutons[1]),
       ...(sortie && defauts.toujours ? [h("button", { rang: 18 }, textes.toujours)] : []),
     ];
     const avertissement = defauts.autreAvertissement ? "Cette commande demande une permission." : textes.avertissement;
@@ -233,6 +247,13 @@ for (const langue of ["fr", "en"]) {
   });
 }
 
+test("agent-bac : clique quand la carte ne bouge plus, et dit de combien elle a bougé", async () => {
+  const { contexte } = await ouvrir({ glisse: 4 });
+  const r = await jouer(() => banc.parcoursBac(contexte, "fr"));
+  assert.ok(r.ok, r.texte);
+  assert.match(r.texte, /bouton « Autoriser une fois » : a bougé de [1-9]\d* px avant le clic/);
+});
+
 test("agent-bac : vert aussi quand un refus laisse le tour continuer", async () => {
   const { contexte } = await ouvrir({ continueApresRefus: true });
   const r = await jouer(() => banc.parcoursBac(contexte, "fr"));
@@ -254,6 +275,7 @@ for (const [nom, defauts, motif] of [
   ["la carte est couverte", { couverte: true }, /ÉCART .*ni coupée ni couverte/],
   ["le fichier est écrit après un refus", { ecritApresRefus: true }, /ÉCART .*après Refuser : fichier à côté/],
   ["le fichier n'est pas écrit après l'accord", { pasEcrit: true }, /ÉCART .*après Autoriser : fichier à côté/],
+  ["le bouton bouge sans fin", { glisse: Infinity }, /ÉCART .*première commande : clic.*bouge encore ou est couvert/],
   ["aucune réponse finale", { sansReponse: true }, /ÉCART .*réponse finale/],
 ]) {
   test(`agent-bac : rouge si ${nom}`, async () => {
