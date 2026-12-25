@@ -83,7 +83,7 @@ for (const [langue, titre, avertissement, raison] of [
   [
     "fr",
     "Laisser cette commande sortir de la protection\u00a0?",
-    "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
+    "Cette commande sort de la protection\u00a0: elle pourra modifier tout ton ordinateur et lire tes clés.",
     "Raison donnée par l'agent\u00a0:",
   ],
   [
