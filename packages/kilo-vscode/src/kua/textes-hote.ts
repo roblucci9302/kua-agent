@@ -52,6 +52,21 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "La saisie automatique de Kua est en pause : ta clé d'API a peut-être atteint sa limite. Vérifie-la pour reprendre.",
     "kilocode:autocomplete.authError.message":
       "La saisie automatique de Kua est en pause : ta clé d'API est invalide ou absente. Vérifie la clé de ton fournisseur dans les réglages.",
+    // « La protection » au lieu du « bac à sable » : remplace la phrase de même clé écrite plus haut.
+    ...({
+      "kua.projet.programmes":
+        "Ce projet fournit des programmes que Kua n'a pas chargés, car ils tourneraient hors de la protection : {{liste}}. Si tu leur fais confiance, mets-les dans tes propres réglages ({{reglages}}).",
+    } as Record<string, string>),
+    "kua.export.fait": "Conversation exportée.",
+    "kua.export.echec": "L'export de la conversation n'a pas abouti.",
+    "kua.export.bouton": "Exporter",
+    "kua.export.identifiant": "Identifiant de la conversation :",
+    "kua.export.creee": "Créée le :",
+    "kua.export.modifiee": "Modifiée le :",
+    "kua.export.utilisateur": "Utilisateur",
+    "kua.export.assistant": "Assistant",
+    "kua.export.outil": "Outil :",
+    "kua.copie.attends": "Attends la fin de la réponse avant de dupliquer la conversation.",
   },
   en: {
     "kua.code.ajouter": "Add to Kua",
@@ -96,6 +111,20 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "Kua Autocomplete is paused: your API key may have reached its limit. Check it to resume.",
     "kilocode:autocomplete.authError.message":
       "Kua Autocomplete is paused: your API key is invalid or missing. Check your provider's API key in Settings.",
+    ...({
+      "kua.projet.programmes":
+        "This project comes with programs that Kua did not load, because they would run outside the protection: {{liste}}. If you trust them, put them in your own settings ({{reglages}}).",
+    } as Record<string, string>),
+    "kua.export.fait": "Conversation exported.",
+    "kua.export.echec": "Failed to export the conversation",
+    "kua.export.bouton": "Export",
+    "kua.export.identifiant": "Session ID:",
+    "kua.export.creee": "Created:",
+    "kua.export.modifiee": "Updated:",
+    "kua.export.utilisateur": "User",
+    "kua.export.assistant": "Assistant",
+    "kua.export.outil": "Tool:",
+    "kua.copie.attends": "Wait for the session to finish before forking it.",
   },
 }
 

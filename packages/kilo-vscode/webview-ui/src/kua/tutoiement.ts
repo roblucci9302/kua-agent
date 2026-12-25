@@ -28,8 +28,6 @@ export const TUTOIEMENT: Record<string, string> = {
   "prompt.paste.expand": "Clique pour développer le texte collé",
   "prompt.action.autoApprove.disabled": "L'approbation automatique est désactivée. Clique pour approuver automatiquement les demandes d'autorisation.",
   "prompt.action.enhanceDescription": "Le bouton 'Améliorer la requête' aide à améliorer ta demande en ajoutant du contexte, des précisions ou des reformulations. Essaie de taper une demande ici et clique à nouveau sur le bouton pour voir comment ça marche.",
-  "prompt.action.sandbox.description.disabled": "Clique pour restreindre les écritures dans le système de fichiers et l'accès au réseau.",
-  "prompt.action.sandbox.description.disabledNetworkAllowed": "Clique pour restreindre les écritures dans le système de fichiers. L'accès au réseau reste autorisé par tes paramètres de sandbox.",
   "speechToText.tooltip.shortcut": "Touche ou appuie sur Cmd/Ctrl+K pour démarrer ou arrêter l’enregistrement ; maintiens la touche pendant que tu parles, puis relâche-la pour transcrire et envoyer.",
   "speechToText.tooltip.starting": "Démarrage du microphone... Attends avant de parler.",
   "speechToText.tooltip.transcribing": "Transcription en cours... Clique pour annuler.",

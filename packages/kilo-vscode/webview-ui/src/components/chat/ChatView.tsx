@@ -272,7 +272,9 @@ export const ChatView: Component<ChatViewProps> = (props) => {
 
   // Deliberately status-independent so the row keeps one stable layout across
   // turns. The dock hides it and makes it non-interactive while a turn runs.
-  const canFork = (hasChat: boolean) => hasChat && !isSidebar() && !!props.onForkSession
+  // kua_change: avec une seule conversation, la barre latérale n'a pas d'onglet, donc pas de menu : la copie est ici
+  const canFork = (hasChat: boolean) =>
+    hasChat && (!isSidebar() || !showTabStrip(tabs?.ids() ?? [])) && !!props.onForkSession
 
   const canStartWorktree = () => isSidebar() && server.gitInstalled()
 

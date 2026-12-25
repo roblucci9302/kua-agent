@@ -2931,12 +2931,12 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         sessionID,
         dir: this.getWorkspaceDirectory(sessionID),
       })
-      if (saved) void vscode.window.showInformationMessage("Session transcript exported as Markdown.")
+      if (saved) void vscode.window.showInformationMessage(phrase("kua.export.fait")) // kua_change
     } catch (error) {
       console.error("[Kilo New] KiloProvider: Failed to export session transcript:", error)
       this.postMessage({
         type: "error",
-        message: getErrorMessage(error) || "Failed to export session transcript",
+        message: getErrorMessage(error) || phrase("kua.export.echec"), // kua_change
       })
     }
   }

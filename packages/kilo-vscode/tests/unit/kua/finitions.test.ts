@@ -216,7 +216,7 @@ describe("kua finitions", () => {
 
   it("la liste des compétences des Réglages ne montre pas le guide intégré", () => {
     const page = lire("packages/kilo-vscode/webview-ui/src/components/settings/AgentBehaviourTab.tsx")
-    expect(page).toContain('session.skills().filter((skill) => skill.location !== "builtin")')
+    expect(page).toContain("session.skills().filter((skill) => !builtin(skill))")
   })
 
   it("menu « / » : titres des groupes et menu vide dans la langue de Kua", () => {

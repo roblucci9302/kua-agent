@@ -1,6 +1,9 @@
 import type { Session, SessionStatus } from "@kilocode/sdk/v2/client"
 import type { KiloConnectionService } from "../services/cli-backend"
 import { forkSession } from "../agent-manager/fork-session"
+import * as vscode from "vscode" // kua_change
+import { nommerCopie } from "../kua/copie" // kua_change
+import { selectedLocale, t } from "../services/i18n" // kua_change
 import { isRunningStatus } from "../session-status"
 
 export interface ForkContext {
@@ -25,10 +28,11 @@ export async function handleForkSession(ctx: ForkContext, sessionId: string, mes
         return "busy" as SessionStatus["type"]
       }))
   if (isRunningStatus(status)) {
-    ctx.post({ type: "error", message: "Wait for the session to finish before forking it." })
+    ctx.post({ type: "error", message: t("kua.copie.attends") }) // kua_change
     return
   }
 
+  let copie: Session | undefined // kua_change
   await forkSession(
     {
       getClient: () => ctx.connection.getClient(),
@@ -37,10 +41,7 @@ export async function handleForkSession(ctx: ForkContext, sessionId: string, mes
       postError: (message) => ctx.post({ type: "error", message }),
       registerWorktreeSession: () => {},
       pushState: () => {},
-      notifyForked: (session) => {
-        ctx.register(session)
-        ctx.forked(session, sessionId)
-      },
+      notifyForked: (session) => (copie = session), // kua_change: annoncée plus bas, une fois nommée
       registerSession: () => {},
       log: (...args) => console.log("[Kilo New] KiloProvider:", ...args),
     },
@@ -48,4 +49,10 @@ export async function handleForkSession(ctx: ForkContext, sessionId: string, mes
     undefined,
     messageId,
   )
+  // kua_change: start - la copie reçoit son nom avant d'être montrée
+  if (!copie) return
+  const nommee = await nommerCopie(ctx.connection.getClient(), copie, ctx.directory(sessionId), selectedLocale(vscode))
+  ctx.register(nommee)
+  ctx.forked(nommee, sessionId)
+  // kua_change: end
 }
