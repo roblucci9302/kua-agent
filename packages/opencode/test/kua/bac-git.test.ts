@@ -185,6 +185,8 @@ describe("kua bac : git", () => {
     "worktrees/copie/gitdir",
     "worktrees/copie/commondir",
     "worktrees/copie/config.worktree",
+    "worktrees/copie/modules/x/config",
+    "worktrees/copie/modules/x/hooks/post-checkout",
     "worktrees/autre",
     "worktrees/autre/HEAD",
     "worktrees/autre/index",
@@ -214,6 +216,8 @@ describe("kua bac : git", () => {
       "worktrees/a/gitdir",
       "worktrees/a/commondir",
       "worktrees/a/config.worktree",
+      "worktrees/a/modules/x/config",
+      "worktrees/a/modules/x/hooks/post-checkout",
     ])
       expect([nom, ecrit(bac, path.join(git, nom))]).toEqual([nom, false])
     expect(ecrit(bac, path.join(monde.projet, "sous", ".git", "config"))).toBe(false)
