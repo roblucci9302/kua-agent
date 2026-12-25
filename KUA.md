@@ -731,7 +731,7 @@ Marqués `kua_change` :
   réglage à faire ; ce que Kilo y laissait ouvert est fermé. Ne vaut que sur Mac et pour un moteur lancé par
   l'application (`KILO_CLIENT=vscode`) : ailleurs, le bac hérité, éteint par défaut.
   À nous : `opencode/src/kua/bac.ts` (où l'on écrit, ce qui ne se lit pas), `bac-defaut.ts`, `bac-git.ts`,
-  `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-config.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
+  `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-config.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
   Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et les plans du moteur,
@@ -743,7 +743,13 @@ Marqués `kua_change` :
   fermées, sauf celles du projet. Réseau ouvert, sauf choix contraire de l'utilisateur.
   Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
   eux ni leurs parents ouverts ne se renomment ou ne se suppriment, et si l'un ne mène plus au même endroit, plus aucune
-  commande ne tourne (`verifierRacines`) jusqu'à ce qu'il soit remis ou que Kua redémarre.
+  commande ne tourne (`verifierRacines`). L'endroit où chacun menait la première fois est gardé dans l'état du moteur,
+  fermé au bac (`bac-racines.ts`) : un redémarrage ne l'oublie pas. Un projet se note à son ouverture
+  (`project/instance-store.ts`), seul endroit qui voit le chemin tel qu'écrit. Pour en sortir : ouvrir le vrai dossier, ou
+  remettre celui d'origine. Un projet ouvert par un lien dès la première fois est permis ; un lien posé avant cette
+  première ouverture ne se voit donc pas.
+  Cloner un dossier d'un coup (`clonefile`) : macOS ne juge que ce dossier, pas ce qu'il contient. Seul un dossier
+  ordinaire des dossiers ouverts se clone ; ailleurs, `cp -Rc` copie fichier par fichier, et chacun est jugé.
   Les sorties coupées (`tool/truncate.ts`, `tool/shell.ts`) : écrites par le moteur seul, hors du bac, jamais à travers un
   lien ; aucune commande n'y écrit.
   `lsp` et `formatter` d'un `kilo.json` de projet sont ignorés quand le bac est en vigueur (`config/config.ts`) : le
@@ -761,7 +767,9 @@ Marqués `kua_change` :
   `.git` s'écrit sauf ses réglages, ses crochets, ses sous-modules, la liste de ses copies de travail et ce qui ferait
   d'un de ses dossiers un dépôt (`config` ou `commondir` à côté d'un `HEAD`, un nouveau remote). Les clés ne s'ouvrent
   jamais dans le bac. Une ligne qui joint un serveur (`push`, `pull`, `fetch`, `clone`, `ls-remote`, `submodule`, `lfs`,
-  certains `remote`, et tout `gh`) fait donc demander la sortie du bac par Kua lui-même, avec sa raison. Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
+  certains `remote`, et tout `gh`) fait donc demander la sortie du bac par Kua lui-même, avec sa raison. Une fois acceptée,
+  les scripts git du projet (crochets) tournent eux aussi hors de la protection ; la carte le dit.
+  Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
   (`sh -c 'git push'`) tourne dans le bac, sans clé, et échoue.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
@@ -775,9 +783,9 @@ Marqués `kua_change` :
   la fin d'une longue commande hors de la partie qui défile. Sur la carte git, la description est dite comme celle de
   l'agent. Un serveur en arrière-plan ne sort jamais : relancé plus tard, il se servirait d'un accord déjà donné.
   Ce qui demande une sortie, en plus de tout git qui joint un serveur (la liste donnée à l'agent est `CAS_CONNUS`,
-  `bac-consignes.ts`) : `git init`, `git worktree add` et `remove`, `git cherry-pick` de plusieurs commits (il écrit
-  `sequencer/head`), commits signés, dépendances npm prises sur git, un paquet ou une archive qui contient un fichier
-  nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
+  `bac-consignes.ts`) : `git init`, `git worktree add` et `remove`, `git cherry-pick` ou `git revert` de plusieurs
+  commits (ils écrivent `sequencer/head`), une branche dont le nom finit par `/head`, commits signés, dépendances npm
+  prises sur git, un paquet ou une archive qui contient un fichier nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
   dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
   Limites connues. Tournent hors du bac : les serveurs MCP et les greffons, ceux d'un projet compris ; les serveurs de
   langage que l'utilisateur a réglés ; les commandes `!` d'une compétence, après un clic. Restent ouverts les services de

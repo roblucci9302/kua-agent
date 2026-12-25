@@ -184,10 +184,14 @@ const REFUS: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.refus.seul": "Tu as refusé cette action.",
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
+    "kua.refus.deplace":
+      "Rien n'a été lancé : un dossier ouvert ne mène plus au même endroit que la première fois. Dans Kua, ouvre le vrai dossier au lieu d'un lien vers lui, ou remets le dossier d'origine à sa place.",
   },
   en: {
     "kua.refus.seul": "You denied this action.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
+    "kua.refus.deplace":
+      "Nothing was run: an open folder no longer leads to the same place as the first time. In Kua, open the real folder instead of a link to it, or put the original folder back.",
   },
 }
 
@@ -203,7 +207,7 @@ const BAC: Record<Langue, Record<string, string>> = {
   fr: {
     "notification.permission.titleSandboxEscalation": "Laisser git écrire dans le dépôt ?",
     "notification.permission.descriptionSandboxEscalation":
-      "La commande reste dans le bac à sable. Pour cette fois, elle peut écrire dans le dossier .git et, si elle joint un serveur, utiliser tes accès git. Tes autres fichiers restent protégés. Kua te le demande à chaque fois.",
+      "La commande reste dans le bac à sable. Pour cette fois, elle peut écrire dans le dossier .git. Elle n'a pas accès à tes clés, et tes autres fichiers restent protégés. Kua te le demande à chaque fois.",
     "prompt.action.sandbox.enabled":
       "Le bac à sable est activé. Les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
     "prompt.action.sandbox.disabled":
@@ -218,7 +222,7 @@ const BAC: Record<Langue, Record<string, string>> = {
   en: {
     "notification.permission.titleSandboxEscalation": "Let git write to the repository?",
     "notification.permission.descriptionSandboxEscalation":
-      "The command stays in the sandbox. This once, it can write to the .git folder and, if it contacts a server, use your git credentials. Your other files stay protected. Kua asks every time.",
+      "The command stays in the sandbox. This once, it can write to the .git folder. It can't read your keys, and your other files stay protected. Kua asks every time.",
     "prompt.action.sandbox.enabled":
       "The sandbox is on. Agent commands only write to the project and can't read your keys.",
     "prompt.action.sandbox.disabled":
@@ -239,7 +243,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.avertissement":
       "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
     "kua.sortie.motif":
-      "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection.",
+      "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
     "kua.sortie.raison": "Raison donnée par l'agent :",
     "kua.sortie.sansRaison": "L'agent n'a pas donné de raison.",
     "kua.sortie.description": "Description donnée par l'agent :",
@@ -251,7 +255,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.avertissement":
       "This command leaves the protection: it can change anything on your computer and read your keys.",
     "kua.sortie.motif":
-      "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection.",
+      "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection. The project's Git scripts (hooks), if it has any, will also run outside the protection.",
     "kua.sortie.raison": "Reason given by the agent:",
     "kua.sortie.sansRaison": "The agent gave no reason.",
     "kua.sortie.description": "Description given by the agent:",

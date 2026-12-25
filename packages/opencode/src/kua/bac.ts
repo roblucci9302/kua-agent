@@ -36,6 +36,7 @@ import { Database } from "@opencode-ai/core/database/database"
 import type { Node } from "web-tree-sitter"
 import { concerne } from "./bac-defaut"
 import { besoinDeGit, lire, type Besoin } from "./bac-git"
+import { detours, figer, noterOuverture } from "./bac-racines"
 
 /** Où vit l'utilisateur. Les essais en donnent un faux ; le produit prend les vrais. */
 export interface Lieux {
@@ -91,19 +92,10 @@ const SANS_DEPOT_NU = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepos
 const dossier = (chemin: string): PathRule => ({ path: chemin, kind: "subtree" })
 const fichier = (chemin: string): PathRule => ({ path: chemin, kind: "literal" })
 
-/** Où menait chaque dossier ouvert, la première fois que le moteur l'a ouvert. */
-const figees = new Map<string, string>()
-
-/**
- * Un dossier ouvert est résolu une fois pour toutes : relu à chaque commande, il suffirait à l'une de le remplacer par
- * un lien pour que la suivante écrive ailleurs. `run` (kilo-sandbox) refuse tout quand il ne mène plus au même endroit.
- */
-function figer(ecrit: string): Racine {
-  const reel =
-    figees.get(ecrit) ?? Effect.runSync(canonicalize(ecrit).pipe(Effect.orElseSucceed(() => path.resolve(ecrit))))
-  figees.set(ecrit, reel)
-  return { ecrit, reel }
-}
+/** L'application ouvre ce dossier : retenir où il mène. Appelé par `InstanceStore`, seul à voir le chemin tel qu'écrit. */
+export const noterProjet = Effect.fn("KuaBac.noterProjet")(function* (chemin: string) {
+  if (concerne(yield* LieuxCourants)) noterOuverture(chemin)
+})
 
 /** Un dossier à nous, créé s'il manque : une commande ne le pourrait pas, ce qui le contient lui est fermé. */
 function preparer(ecrit: string): Racine {
@@ -253,7 +245,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
       temporaryDirectory: tmp,
       denyRead: secrets(lieux),
       kua: {
-        racines,
+        racines: [...racines, ...detours(ouverts.projets)],
         noms: [GIT, ...REGLAGES],
         projets,
         verrous: verrous.map(dossier),

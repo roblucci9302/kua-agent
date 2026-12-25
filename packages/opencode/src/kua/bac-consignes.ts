@@ -10,7 +10,8 @@ const BAC = `- Commands run in a sandbox (on unless the user turned it off). The
 
 /** Ce qui échoue dans le bac, à coup sûr ou presque : la même liste est dans KUA.md. */
 export const CAS_CONNUS = [
-  "`git init`, `git worktree add`, `git worktree remove`, a `git cherry-pick` of several commits, signed commits",
+  "`git init`, `git worktree add`, `git worktree remove`, signed commits",
+  "a `git cherry-pick` or `git revert` of several commits, a branch whose name ends in `/head`",
   "Docker",
   "Homebrew",
   "Cargo, Gradle, CocoaPods, `swift build`",

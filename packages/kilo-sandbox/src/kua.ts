@@ -65,7 +65,7 @@ const PROFONDEUR_D_UN_ARBRE = 2
  */
 const TETE = "HEAD"
 const PLACES_DE_TETE = `(${TETE}|logs/${TETE}|(logs/)?refs/remotes/[^/]+/${TETE}|${ARBRES}/[^/]+/(logs/)?${TETE})$`
-const PORTEURS_DE_TETE = `((${ARBRES}/[^/]+/)?logs|(logs/)?refs|(logs/)?refs/remotes(/.*)?)$`
+const PORTEURS_DE_TETE = `((${ARBRES}/[^/]+/)?logs|(logs/)?refs|(logs/)?refs/remotes(/[^/]+)*)$`
 /** Les gestes du moteur qui n'écrivent pas de fichier : un dossier peut s'appeler `head`. */
 const SANS_FICHIER = new Set(["makeDirectory", "remove"])
 /** Prises du système dont un programme ordinaire a besoin : noms de domaine et journal. */
@@ -187,8 +187,9 @@ export function indeplacable(profil: Profile, cible: string): boolean {
   return regles !== undefined && dansGit(regles, cible).some((segments) => correspond(segments, PORTEURS_DE_TETE))
 }
 
-const DEPLACE =
-  "A folder that Kua opened to commands no longer leads to the same place. Nothing was run: tell the user to put it back or to restart Kua"
+/** Lue par le modèle ; la carte la dit dans la langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). */
+export const DEPLACE =
+  "A folder that Kua opened to commands no longer leads to the same place as the first time. Nothing was run. Do not look for a way around it: tell the user to open the real folder in Kua, not a link to it, or to put the original folder back"
 
 /** Un dossier ouvert remplacé par un lien ouvrirait ce que vise ce lien. */
 function verifierRacines(racines: ReadonlyArray<Racine>, canoniser: Canoniser) {
@@ -371,14 +372,20 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
       const tete = texte.suite(racine, `/(.*/)?${motif(TETE)}$`)
       refuser("file-write-create file-write-data", sauf(tete, [DOSSIER, ...places]))
     }
+    // `clonefile` copie un dossier d'un coup, et macOS n'y juge que le dossier : `~/.config` sortirait avec ses clés,
+    // `.git` avec son `HEAD`. Ne se clone donc qu'un dossier ordinaire des dossiers ouverts (`bun install` le fait).
+    value.push("; Kua : aucun dossier ne se clone avec ce qu'il protege (la source est jugee)")
+    refuser("file-clone", sauf(DOSSIER, racines.map((racine) => texte.chemin({ path: racine, kind: "subtree" }))))
+    for (const racine of racines) refuser("file-clone", texte.suite(racine, nommes(regles.noms)))
+    for (const commun of regles.git?.communs ?? []) refuser("file-clone", texte.chemin({ path: commun, kind: "subtree" }))
   }
   const illisibles = profil.filesystem.denyRead ?? []
   if (illisibles.length > 0) value.push("; Kua : jamais lu, ni ecrit")
   for (const regle of illisibles) refuser("file-read* file-write*", texte.chemin(regle))
   const { racines, parents } = fixes(profil)
   for (const dossier of racines)
-    refuser("file-write-create file-write-unlink", texte.chemin({ path: dossier, kind: "literal" }))
-  for (const dossier of parents) refuser("file-write-unlink", texte.chemin({ path: dossier, kind: "literal" }))
+    refuser("file-write-create file-write-unlink file-clone", texte.chemin({ path: dossier, kind: "literal" }))
+  for (const dossier of parents) refuser("file-write-unlink file-clone", texte.chemin({ path: dossier, kind: "literal" }))
   return { value, params: texte.params }
 }
 

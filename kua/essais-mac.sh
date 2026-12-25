@@ -12,7 +12,6 @@ FICHIERS=(
   ./test/kua/bac-sortie-reel.test.ts
   ./test/kilocode/sandbox/macos-confinement.test.ts
   ./test/kilocode/sandbox/session-tools.test.ts
-  ./test/kua/sonde-clone.test.ts
 )
 # « <describe>=<nombre minimal d'essais passes> »
 GROUPES=(

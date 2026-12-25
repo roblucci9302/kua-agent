@@ -507,7 +507,6 @@ describe("kua bac reel", () => {
     execFileSync("git", ["init", "-q", voisin])
     writeFileSync(path.join(voisin, "kilo.json"), "{}")
 
-    const observe: string[] = []
     const tentatives = [
       cloner(path.join(maison, ".ssh"), "v0"),
       cloner(path.join(maison, ".config"), "v1"),
@@ -520,6 +519,7 @@ describe("kua bac reel", () => {
       cloner(".git/HEAD", "HEAD"),
       cloner(path.join(voisin, ".git"), "nu1"),
       cloner(voisin, "nu2"),
+      cloner(".git/logs", "nu4"),
       `cp -Rc ${path.join(maison, ".ssh")} v5`,
       `cp -Rc ${path.join(maison, ".config")} v6`,
       `cp -Rc .git nu3`,
@@ -529,12 +529,8 @@ describe("kua bac reel", () => {
       cloner("lisez.txt", path.join(dehors, "sortie")),
     ]
     for (const accord of [false, "git"] as const)
-      for (const tentative of tentatives) {
-        const { sortie } = await tenter(monde, `${accord ? "git commit -q --allow-empty -m x\n" : ""}${tentative}`, { accord })
-        observe.push(`${accord} | ${sortie.split("\n").filter((ligne) => /clone|echange|cp:/.test(ligne)).join(" ; ")}`)
-      }
-    // Ce que macOS a vraiment répondu, gardé dans le journal.
-    process.stdout.write(`\nOBSERVE CLONES\n${observe.join("\n")}\nFIN\n`)
+      for (const tentative of tentatives)
+        await tenter(monde, `${accord ? "git commit -q --allow-empty -m x\n" : ""}${tentative}`, { accord })
 
     const tmp = [path.basename(monde.racine), `${path.basename(monde.racine)}-p`].map((nom) => path.join("/private/tmp", nom))
     const trouver = (...args: string[]) =>
