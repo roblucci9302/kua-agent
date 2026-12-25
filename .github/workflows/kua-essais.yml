@@ -135,6 +135,12 @@ jobs:
         ./test/kua/bac-git.test.ts
         ./test/kua/bac-sortie.test.ts
         ./test/kua/bac-lecture.test.ts
+        ./test/kua/projet-reglages.test.ts
+        ./test/config/config.test.ts
+        ./test/config/plugin.test.ts
+        ./test/kilocode/config/config.test.ts
+        ./test/kilocode/mcp-migrator.test.ts
+        ./test/mcp/lifecycle.test.ts
         ./test/kilocode/sandbox/config-network.test.ts
         ./test/kilocode/sandbox/git.test.ts
         ./test/kilocode/sandbox/http-tools.test.ts
@@ -152,7 +158,7 @@ jobs:
         ./test/tool/shell.test.ts
         ./test/tool/task.test.ts
         ./test/tool/grep.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "51"
+      FICHIERS_MOTEUR_ATTENDUS: "57"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -169,11 +175,14 @@ jobs:
         kua bac : git >=8
         kua bac : sortie >=12
         kua bac : lecture >=4
+        kua projet : reglages >=18
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
         ./test/project.test.ts
-      FICHIERS_COEUR_ATTENDUS: "2"
+        ./test/config/config.test.ts
+        ./test/config/plugin.test.ts
+      FICHIERS_COEUR_ATTENDUS: "4"
       ESSAIS_BAC: >-
         ./test/proxy.test.ts
         ./test/backend.test.ts

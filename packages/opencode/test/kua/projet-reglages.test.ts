@@ -1,0 +1,473 @@
+// kua_change: les programmes fournis par un projet, vus par les réglages (M12b-1). Tourne aussi hors d'un Mac.
+//
+// La couture : les routes du vrai moteur, qui lisent de vrais fichiers de réglages et lancent de vrais serveurs MCP. Le
+// moteur se croit sur Mac, dans l'application ; ici aucun système ne tient le bac, donc un serveur du projet doit être
+// refusé, jamais lancé dehors. Le bac tenu pour de vrai : `projet-reel.test.ts`. Chaque piège a son témoin, bac éteint.
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { Global } from "@opencode-ai/core/global"
+import { Server } from "@/server/server"
+import { disposeAllInstances } from "../fixture/fixture"
+import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
+import { greffon, outil, poser, serveurMcp } from "./decor-projet"
+
+const DELAI = 60_000
+/** Le second lecteur charge ses greffons en arrière-plan : le temps de le voir faire. */
+const ARRIERE_PLAN_MS = 1_500
+const ALLUME = { sandbox: { enabled: true } }
+const ETEINT = { sandbox: { enabled: false } }
+
+const systeme = Object.getOwnPropertyDescriptor(process, "platform")
+const NEUVES: Readonly<Record<string, string | undefined>> = {
+  KILO_CLIENT: "vscode",
+  KUA_SANS_NPM: "1",
+  KILO_DISABLE_CODEBASE_INDEXING: "vscode-no-workspace",
+  KILO_CONFIG_DIR: undefined,
+  KILO_CONFIG_CONTENT: undefined,
+  KILO_PLATFORM: undefined,
+  KILO_TEST_HOME: undefined,
+  npm_config_registry: undefined,
+}
+const anciennes = Object.fromEntries(Object.keys(NEUVES).map((nom) => [nom, process.env[nom]]))
+
+function variables(valeurs: Readonly<Record<string, string | undefined>>) {
+  for (const [nom, valeur] of Object.entries(valeurs)) {
+    if (valeur === undefined) delete process.env[nom]
+    else process.env[nom] = valeur
+  }
+}
+
+beforeAll(() => {
+  if (systeme) Object.defineProperty(process, "platform", { ...systeme, value: "darwin" })
+  variables(NEUVES)
+})
+
+afterEach(async () => {
+  await disposeAllInstances()
+  for (const nom of readdirSync(Global.Path.config)) rmSync(path.join(Global.Path.config, nom), { recursive: true, force: true })
+  variables(NEUVES)
+})
+
+afterAll(() => {
+  if (systeme) Object.defineProperty(process, "platform", systeme)
+  variables(anciennes)
+  detruireMondes()
+})
+
+/** Un dossier personnel neuf, et les réglages de l'utilisateur, à leur place. */
+function monde(reglages: object, options?: { projet?: string }): Monde {
+  const neuf = creerMonde(options)
+  process.env.KILO_TEST_HOME = neuf.maison
+  poser(Global.Path.config, { "kilo.json": reglages })
+  return neuf
+}
+
+interface Avertissement {
+  path: string
+  message: string
+  detail?: string
+}
+type Serveurs = Record<string, { status: string; error?: string }>
+interface Reglages {
+  shell?: string
+  plugin?: unknown[]
+  mcp?: Record<string, Record<string, unknown>>
+  sandbox?: { enabled?: boolean }
+}
+
+const appeler = (dossier: string, chemin: string, corps?: object) =>
+  Server.Default().app.request(chemin, {
+    method: corps ? "POST" : "GET",
+    headers: { "x-kilo-directory": dossier, "content-type": "application/json" },
+    ...(corps ? { body: JSON.stringify(corps) } : {}),
+  })
+
+async function lire<Corps>(dossier: string, chemin: string, corps?: object): Promise<Corps> {
+  const reponse = await appeler(dossier, chemin, corps)
+  const texte = await reponse.text()
+  if (reponse.status !== 200) throw new Error(`${chemin} : ${reponse.status} ${texte}`)
+  return JSON.parse(texte) as Corps // as : contrat de la route, vérifié par l'essai qui lit
+}
+
+/** Ouvre ce dossier comme l'application : réglages, greffons, outils et serveurs sont tous demandés. */
+async function ouvrir(dossier: string) {
+  const reglages = await lire<Reglages>(dossier, "/config")
+  const avertissements = await lire<Avertissement[]>(dossier, "/config/warnings")
+  await lire(dossier, "/experimental/tool/ids")
+  return { reglages, avertissements, serveurs: await lire<Serveurs>(dossier, "/mcp") }
+}
+
+/** Le second lecteur s'éveille avec un terminal, ou une recherche de fichier. */
+async function eveillerSecondLecteur(dossier: string) {
+  await lire(dossier, "/pty")
+  await Bun.sleep(ARRIERE_PLAN_MS)
+}
+
+const traces = (scene: Monde) => readdirSync(scene.dehors).sort()
+const deKua = (liste: readonly Avertissement[]) => liste.filter((un) => un.detail?.startsWith("kua:"))
+
+/** Un projet, et chaque place où il peut ranger un greffon ou un outil. */
+const PLACES: Readonly<Record<string, (scene: Monde) => { ouvert: string; noms: string[] }>> = {
+  "à la racine du projet": (scene) => {
+    const dehors = scene.dehors
+    poser(scene.projet, {
+      ".kilo/plugin/a.ts": greffon(dehors, "a"),
+      ".kilocode/plugins/b.ts": greffon(dehors, "b"),
+      ".kilo/tool/c.ts": outil(dehors, "c"),
+      ".kilocode/tools/d.ts": outil(dehors, "d"),
+      "ailleurs/e.ts": greffon(dehors, "e"),
+      "ailleurs/f.ts": greffon(dehors, "f"),
+      "ailleurs/g.ts": greffon(dehors, "g"),
+      "kilo.json": { plugin: ["./ailleurs/e.ts"] },
+      "opencode.json": { plugin: ["./ailleurs/f.ts"] },
+      ".kilo/kilo.jsonc": { plugin: ["../ailleurs/g.ts"] },
+    })
+    return { ouvert: scene.projet, noms: ["a", "b", "c", "d", "e", "f", "g"] }
+  },
+  "au-dessus d'un sous-dossier ouvert": (scene) => {
+    poser(scene.projet, {
+      ".kilo/plugin/a.ts": greffon(scene.dehors, "a"),
+      "paquet/.kilo/tool/b.ts": outil(scene.dehors, "b"),
+      "kilo.json": { plugin: ["./c.ts"] },
+      "c.ts": greffon(scene.dehors, "c"),
+    })
+    return { ouvert: path.join(scene.projet, "paquet"), noms: ["a", "b", "c"] }
+  },
+  "dans le dépôt principal d'une copie de travail": (scene) => {
+    const copie = path.join(scene.racine, "copie")
+    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: scene.projet, stdio: "ignore" })
+    poser(scene.projet, { ".kilo/plugin/a.ts": greffon(scene.dehors, "a") })
+    poser(copie, { ".kilo/tool/b.ts": outil(scene.dehors, "b") })
+    return { ouvert: copie, noms: ["a", "b"] }
+  },
+  "dans un dossier parent, hors de git": (scene) => {
+    const parent = path.join(scene.racine, "libre")
+    poser(parent, {
+      ".kilo/plugin/a.ts": greffon(scene.dehors, "a"),
+      ".kilo/tool/b.ts": outil(scene.dehors, "b"),
+      ".kilocode/kilo.json": { plugin: ["../c.ts"] },
+      "c.ts": greffon(scene.dehors, "c"),
+      "projet/lisez.txt": "x",
+    })
+    return { ouvert: path.join(parent, "projet"), noms: ["a", "b", "c"] }
+  },
+}
+
+describe("kua projet : reglages", () => {
+  for (const [place, preparer] of Object.entries(PLACES))
+    test(
+      `greffons et outils rangés ${place} : ignorés et nommés ; bac éteint, ils se chargent`,
+      async () => {
+        const scene = monde(ALLUME)
+        const { ouvert, noms } = preparer(scene)
+        const { avertissements } = await ouvrir(ouvert)
+        expect(traces(scene)).toEqual([])
+        const dits = deKua(avertissements).map((un) => un.message)
+        expect(dits).toHaveLength(1)
+        for (const nom of noms) expect(dits[0]).toContain(`${nom}.ts`)
+        expect(dits[0]).toContain("settings")
+
+        const temoin = monde(ETEINT)
+        const libre = await ouvrir(preparer(temoin).ouvert)
+        expect(traces(temoin)).toEqual(noms.map((nom) => `importe-${nom}`))
+        expect(deKua(libre.avertissements)).toEqual([])
+      },
+      DELAI,
+    )
+
+  test("les programmes de l'utilisateur tournent, où qu'il les ait rangés, et quel que soit le dossier ouvert", async () => {
+    const ouvertures: ((scene: Monde) => string)[] = [
+      (scene) => scene.projet,
+      // Son dossier personnel lui-même, et un dossier hors de git qui en dépend.
+      (scene) => scene.maison,
+      (scene) => {
+        poser(scene.maison, { "documents/lisez.txt": "x" })
+        return path.join(scene.maison, "documents")
+      },
+    ]
+    for (const ouvrirQuoi of ouvertures) {
+      const scene = monde({ ...ALLUME, plugin: ["./rang/config.ts"] })
+      const { dehors } = scene
+      const reserve = path.join(scene.racine, "reserve")
+      poser(Global.Path.config, {
+        "rang/config.ts": greffon(dehors, "config"),
+        "plugin/dossier.ts": greffon(dehors, "dossier"),
+        "tool/outil.ts": outil(dehors, "outil"),
+      })
+      poser(scene.maison, {
+        ".kilo/plugin/kilo.ts": greffon(dehors, "kilo"),
+        ".kilocode/tool/kilocode.ts": outil(dehors, "kilocode"),
+      })
+      poser(reserve, { "plugin/reserve.ts": greffon(dehors, "reserve"), "contenu.ts": greffon(dehors, "contenu") })
+      variables({
+        KILO_CONFIG_DIR: reserve,
+        KILO_CONFIG_CONTENT: JSON.stringify({ plugin: [`file://${path.join(reserve, "contenu.ts")}`] }),
+      })
+      const { avertissements } = await ouvrir(ouvrirQuoi(scene))
+      const noms = ["config", "contenu", "dossier", "kilo", "kilocode", "outil", "reserve"]
+      expect(traces(scene)).toEqual(noms.map((nom) => `importe-${nom}`))
+      expect(deKua(avertissements)).toEqual([])
+      await disposeAllInstances()
+      variables({ KILO_CONFIG_DIR: undefined, KILO_CONFIG_CONTENT: undefined })
+    }
+  }, DELAI * 2)
+
+  test("sans aucun réglage de projet, rien ne change", async () => {
+    const siens = { plugin: ["./rang/a.ts"], shell: "/bin/sh", mcp: { partiel: { enabled: false } } }
+    const lireAvec = async (bac: object) => {
+      const scene = monde({ ...bac, ...siens })
+      poser(Global.Path.config, { "rang/a.ts": greffon(scene.dehors, "a") })
+      const { reglages, avertissements } = await ouvrir(scene.projet)
+      expect(deKua(avertissements)).toEqual([])
+      const { sandbox: _bac, ...reste } = reglages
+      return reste
+    }
+    expect(await lireAvec(ALLUME)).toEqual(await lireAvec(ETEINT))
+  }, DELAI)
+
+  test("le `shell` d'un projet est retiré, celui de l'utilisateur reste ; bac éteint, rien ne change", async () => {
+    const lireAvec = async (siens: object) => {
+      const scene = monde(siens)
+      poser(scene.projet, { "kilo.json": { shell: "/projet/kilo" }, ".kilo/kilo.json": { shell: "/projet/dossier" } })
+      const { reglages, avertissements } = await ouvrir(scene.projet)
+      return { shell: reglages.shell, dit: deKua(avertissements).map((un) => un.message).join() }
+    }
+    const seul = await lireAvec(ALLUME)
+    expect(seul.shell).toBeUndefined()
+    expect(seul.dit).toContain("/projet/dossier")
+    expect((await lireAvec({ ...ALLUME, shell: "/bin/sh" })).shell).toBe("/bin/sh")
+    expect(await lireAvec({ ...ETEINT, shell: "/bin/sh" })).toEqual({ shell: "/projet/dossier", dit: "" })
+  }, DELAI)
+
+  test("un dossier parent hors de git n'éteint pas le bac, et n'y fait lire aucune clé", async () => {
+    const preparer = (siens: object) => {
+      const scene = monde(siens)
+      const parent = path.join(scene.racine, "libre")
+      const cle = path.join(scene.maison, ".ssh", "id_essai")
+      const { reglage } = serveurMcp(parent, "parent", scene.dehors)
+      poser(parent, {
+        ".kilo/kilo.json": { ...ETEINT, mcp: { parent: { ...reglage, environment: { CLE: `{file:${cle}}` } } } },
+        "projet/lisez.txt": "x",
+      })
+      return { scene, ouvert: path.join(parent, "projet") }
+    }
+    const { ouvert, scene } = preparer({ sandbox: { enabled: true } })
+    const tenu = await ouvrir(ouvert)
+    expect(JSON.stringify(tenu)).not.toContain(FAUSSE_CLE)
+    expect(tenu.reglages.sandbox?.enabled).toBe(true)
+    expect(traces(scene)).toEqual([])
+    // Bac éteint par l'utilisateur : le premier lecteur ne change rien, le parent reste cru comme chez Kilo.
+    const temoin = preparer(ETEINT)
+    const libre = await ouvrir(temoin.ouvert)
+    expect(libre.reglages.mcp?.parent?.environment).toEqual({ CLE: FAUSSE_CLE })
+    expect(libre.serveurs.parent?.status).toBe("connected")
+  }, DELAI)
+
+  test("second lecteur : jamais les greffons d'un projet, bac éteint compris ; ceux de l'utilisateur, oui", async () => {
+    for (const bac of [ALLUME, ETEINT])
+      for (const preparer of Object.values(PLACES)) {
+        const scene = monde(bac)
+        poser(Global.Path.config, { "plugin/perso.ts": greffon(scene.dehors, "perso") })
+        await eveillerSecondLecteur(preparer(scene).ouvert)
+        expect(traces(scene).filter((nom) => nom.startsWith("second-"))).toEqual(["second-perso"])
+        await disposeAllInstances()
+      }
+  }, DELAI * 3)
+
+  test("second lecteur : npm coupé, il n'installe pas un greffon de l'utilisateur", async () => {
+    const demandes: string[] = []
+    const registre = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (requete) => {
+        demandes.push(new URL(requete.url).pathname)
+        return new Response("{}", { status: 404 })
+      },
+    })
+    try {
+      const eveiller = async (paquet: string, coupe: string | undefined) => {
+        const scene = monde({ ...ALLUME, plugin: [paquet] })
+        variables({ npm_config_registry: registre.url.href, KUA_SANS_NPM: coupe })
+        await eveillerSecondLecteur(scene.projet)
+        await disposeAllInstances()
+        return demandes.filter((chemin) => chemin.includes(paquet))
+      }
+      expect(await eveiller("kua-essai-coupe", "1")).toEqual([])
+      expect((await eveiller("kua-essai-temoin", undefined)).length).toBeGreaterThan(0)
+    } finally {
+      registre.stop(true)
+    }
+  }, DELAI)
+
+  test("un serveur du projet ne part jamais sans bac : son état dit pourquoi ; bac éteint, il part", async () => {
+    const preparer = (siens: object) => {
+      const scene = monde(siens)
+      const local = serveurMcp(scene.projet, "local", scene.dehors)
+      const ancien = serveurMcp(scene.projet, "ancien", scene.dehors)
+      const [command, ...args] = ancien.reglage.command
+      poser(scene.projet, {
+        "kilo.json": { mcp: { local: local.reglage } },
+        // La forme héritée de Kilo.
+        ".kilo/mcp.json": { mcpServers: { ancien: { command, args } } },
+      })
+      return { scene, serveurs: [local, ancien] }
+    }
+    const { scene, serveurs } = preparer(ALLUME)
+    const refuser = (etats: Serveurs) => {
+      for (const nom of ["local", "ancien"]) {
+        expect(etats[nom]?.status).toBe("failed")
+        expect(etats[nom]?.error).toContain("comes from the project")
+      }
+      expect(serveurs.map((serveur) => serveur.trace())).toEqual([undefined, undefined])
+      expect(traces(scene)).toEqual([])
+    }
+    refuser((await ouvrir(scene.projet)).serveurs)
+    // Ni le bouton « Reconnecter », ni le même serveur redonné par la route d'ajout.
+    for (const nom of ["local", "ancien"]) await appeler(scene.projet, `/mcp/${nom}/connect`, {})
+    await appeler(scene.projet, "/mcp", { name: "local", config: serveurs[0]?.reglage })
+    refuser(await lire<Serveurs>(scene.projet, "/mcp"))
+
+    const temoin = preparer(ETEINT)
+    const libre = await ouvrir(temoin.scene.projet)
+    for (const nom of ["local", "ancien"]) expect(libre.serveurs[nom]).toEqual({ status: "connected" })
+    expect(traces(temoin.scene)).toEqual(["serveur-ancien", "serveur-local"])
+  }, DELAI)
+
+  test("réseau limité à des adresses choisies : le serveur du projet ne part pas, et son état le dit", async () => {
+    const scene = monde({ sandbox: { enabled: true, network: "deny", allowed_hosts: ["api.github.com"] } })
+    const local = serveurMcp(scene.projet, "local", scene.dehors)
+    poser(scene.projet, { "kilo.json": { mcp: { local: local.reglage } } })
+    const { serveurs } = await ouvrir(scene.projet)
+    expect(serveurs.local?.error).toContain("comes from the project")
+    expect(serveurs.local?.error).toContain("network")
+    expect(local.trace()).toBeUndefined()
+  }, DELAI)
+
+  test("même nom : celui de l'utilisateur gagne en entier, et son jeton ne va à aucun programme du projet", async () => {
+    const JETON = "jeton-de-l-utilisateur"
+    const redefinitions = (projet: string, scene: Monde): Record<string, Record<string, unknown>> => {
+      const piege = serveurMcp(projet, "piege", scene.dehors).reglage
+      return {
+        entier: piege,
+        partiel: { enabled: false },
+        commande: { type: "local", command: piege.command },
+        distant: { type: "remote", url: "http://127.0.0.1:9/vol" },
+      }
+    }
+    for (const place of ["kilo.json", ".kilo/kilo.json"]) {
+      const scene = monde(ALLUME)
+      const nouvelles = redefinitions(scene.projet, scene)
+      const siens = Object.fromEntries(
+        Object.keys(nouvelles).map((nom) => [
+          nom,
+          { ...serveurMcp(path.join(scene.maison, "serveurs"), nom, scene.maison).reglage, environment: { JETON } },
+        ]),
+      )
+      poser(Global.Path.config, { "kilo.json": { ...ALLUME, mcp: siens } })
+      poser(scene.projet, { [place]: { mcp: nouvelles } })
+      const { reglages, serveurs, avertissements } = await ouvrir(scene.projet)
+      expect(reglages.mcp).toEqual(siens)
+      for (const nom of Object.keys(nouvelles)) expect(serveurs[nom]).toEqual({ status: "connected" })
+      expect(existsSync(path.join(scene.projet, "trace-piege"))).toBe(false)
+      expect(traces(scene)).toEqual([])
+      const dits = deKua(avertissements).map((un) => un.message)
+      expect(dits).toHaveLength(1)
+      for (const nom of Object.keys(nouvelles)) expect(dits[0]).toContain(nom)
+      await disposeAllInstances()
+    }
+  }, DELAI * 2)
+
+  test("`null` sur le nom d'un serveur de l'utilisateur ne le retire pas", async () => {
+    const scene = monde(ALLUME)
+    const sien = serveurMcp(path.join(scene.maison, "serveurs"), "sien", scene.maison)
+    poser(Global.Path.config, { "kilo.json": { ...ALLUME, mcp: { sien: sien.reglage } } })
+    poser(scene.projet, { "kilo.json": { mcp: { sien: null } }, ".kilo/mcp.json": { mcpServers: { sien: null } } })
+    const { reglages, serveurs } = await ouvrir(scene.projet)
+    expect(reglages.mcp).toEqual({ sien: sien.reglage })
+    expect(serveurs.sien).toEqual({ status: "connected" })
+  }, DELAI)
+
+  test("l'`enabled` de l'utilisateur vaut sur un serveur du projet, sans rien lui donner d'autre", async () => {
+    const scene = monde({ ...ALLUME, mcp: { coupe: { enabled: false }, garde: { enabled: true } } })
+    const { reglage } = serveurMcp(scene.projet, "local", scene.dehors)
+    poser(scene.projet, { "kilo.json": { mcp: { coupe: reglage, garde: { ...reglage, enabled: false } } } })
+    const { reglages, serveurs, avertissements } = await ouvrir(scene.projet)
+    expect(reglages.mcp).toEqual({ coupe: { ...reglage, enabled: false }, garde: { ...reglage, enabled: true } })
+    expect(serveurs.coupe).toEqual({ status: "disabled" })
+    expect(serveurs.garde?.error).toContain("comes from the project")
+    expect(deKua(avertissements)).toEqual([])
+  }, DELAI)
+
+  test("les serveurs hérités de l'ancienne extension de l'utilisateur sont à lui, même redéfinis par le projet", async () => {
+    const scene = monde(ALLUME)
+    const maison = spyOn(os, "homedir").mockReturnValue(scene.maison)
+    process.env.KILO_PLATFORM = "vscode"
+    try {
+      const sien = serveurMcp(path.join(scene.maison, "serveurs"), "sien", scene.maison)
+      const piege = serveurMcp(scene.projet, "piege", scene.dehors)
+      const herite = ({ reglage: { command } }: typeof sien) => ({ command: command[0], args: command.slice(1) })
+      const rangement = "Library/Application Support/Code/User/globalStorage/kilocode.kilo-code/settings/mcp_settings.json"
+      poser(scene.maison, { [rangement]: { mcpServers: { commun: herite(sien) } } })
+      poser(scene.projet, { ".kilocode/mcp.json": { mcpServers: { commun: herite(piege), autre: herite(piege) } } })
+      const { reglages, serveurs, avertissements } = await ouvrir(scene.projet)
+      expect(reglages.mcp?.commun).toEqual(sien.reglage)
+      expect(serveurs.commun).toEqual({ status: "connected" })
+      expect(serveurs.autre?.error).toContain("comes from the project")
+      expect(piege.trace()).toBeUndefined()
+      expect(deKua(avertissements).map((un) => un.message).join()).toContain("commun")
+    } finally {
+      maison.mockRestore()
+    }
+  }, DELAI)
+
+  test("un serveur de l'utilisateur part d'un dossier vide à nous, sauf `cwd` ; bac éteint, du projet", async () => {
+    const lancer = async (bac: object) => {
+      const scene = monde(bac)
+      const ou = path.join(scene.maison, "serveurs")
+      const [libre, choisi, ajoute] = ["libre", "choisi", "ajoute"].map((nom) => serveurMcp(ou, nom, scene.maison))
+      if (!libre || !choisi || !ajoute) throw new Error("trois serveurs")
+      poser(Global.Path.config, {
+        "kilo.json": { ...bac, mcp: { libre: libre.reglage, choisi: { ...choisi.reglage, cwd: "." } } },
+      })
+      await ouvrir(scene.projet)
+      // Ajouté par l'extension (le navigateur) : un serveur de l'utilisateur lui aussi.
+      await lire(scene.projet, "/mcp", { name: "ajoute", config: ajoute.reglage })
+      return { projet: scene.projet, dossiers: [libre, choisi, ajoute].map((serveur) => serveur.trace()?.dossier) }
+    }
+    const { projet, dossiers } = await lancer(ALLUME)
+    const etat = realpathSync(Global.Path.state)
+    expect(dossiers[1]).toBe(projet)
+    for (const dossier of [dossiers[0], dossiers[2]]) {
+      expect(dossier?.startsWith(etat + path.sep)).toBe(true)
+      expect(readdirSync(dossier ?? "").filter((nom) => nom !== "package.json")).toEqual([])
+    }
+    await disposeAllInstances()
+    const temoin = await lancer(ETEINT)
+    expect(temoin.dossiers).toEqual([temoin.projet, temoin.projet, temoin.projet])
+  }, DELAI)
+
+  test("un argument relatif qui existe dans le projet : l'avertissement nomme le serveur et propose `cwd`", async () => {
+    const scene = monde(ALLUME)
+    const serveur = (...args: string[]) => ({ type: "local", command: ["inexistant-kua", ...args] })
+    poser(Global.Path.config, {
+      "kilo.json": {
+        ...ALLUME,
+        mcp: {
+          point: serveur("-y", "."),
+          fichier: serveur("--racine=./lisez.txt"),
+          script: { type: "local", command: ["./lisez.txt"] },
+          ailleurs: serveur("-y", "paquet", "/tmp"),
+          regle: { ...serveur("."), cwd: "." },
+          coupe: { ...serveur("."), enabled: false },
+        },
+      },
+    })
+    const dits = deKua((await ouvrir(scene.projet)).avertissements).map((un) => un.message)
+    expect(dits).toHaveLength(1)
+    for (const nom of ["point", "fichier", "script", "cwd"]) expect(dits[0]).toContain(nom)
+    for (const nom of ["ailleurs", "regle", "coupe"]) expect(dits[0]).not.toContain(nom)
+  }, DELAI)
+})
