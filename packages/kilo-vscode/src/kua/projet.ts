@@ -20,20 +20,33 @@ function lire(detail: string | undefined): Record<string, unknown> | undefined {
   }
 }
 
-function nommer(valeur: unknown) {
+/** Les mêmes que dans le moteur : un nom du projet ne s'affiche que court et sans rien qui fasse un lien ou une phrase. */
+const SUR = /^[\p{L}\p{M}\p{N}@._~^/+-]{1,100}$/u
+const SUR_AVEC_ESPACE = /^[\p{L}\p{M}\p{N}@._~^/+ -]{1,100}$/u
+
+function nommer(valeur: unknown, inhabituel: string, forme = SUR) {
   const noms = Array.isArray(valeur) ? valeur.filter((nom) => typeof nom === "string") : []
-  const reste = noms.length - NOMS_MAX
-  return noms.slice(0, NOMS_MAX).join(", ") + (reste > 0 ? ` (+${reste})` : "")
+  const surs = noms.filter((nom) => forme.test(nom))
+  const reste = surs.length - NOMS_MAX
+  const dits = [...surs.slice(0, NOMS_MAX), ...(surs.length < noms.length ? [inhabituel] : [])]
+  return dits.join(", ") + (reste > 0 ? ` (+${reste})` : "")
 }
 
 function phrase(avis: Record<string, unknown>, t: Traduire): string | undefined {
+  const [programme, serveur] = [t("kua.projet.nomDeProgramme"), t("kua.projet.nomDeServeur")]
+  // L'utilisateur a lui-même écrit ces noms-là.
   if (avis.sorte === "memeNom" || avis.sorte === "dossier")
-    return t(`kua.projet.${avis.sorte}`, { serveurs: nommer(avis.serveurs) })
+    return t(`kua.projet.${avis.sorte}`, { serveurs: nommer(avis.serveurs, serveur, SUR_AVEC_ESPACE) })
+  if (avis.sorte === "confusion") return t("kua.projet.confusion", { serveurs: nommer(avis.serveurs, serveur) })
+  if (avis.sorte === "reference") {
+    const nom = nommer([avis.nom], t("kua.projet.nomDeValeur"))
+    return t("kua.projet.reference", { nom, reglages: String(avis.reglages) })
+  }
   if (avis.sorte !== "programmes") return undefined
   const liste = [
-    ["greffons", nommer(avis.greffons)],
-    ["outils", nommer(avis.outils)],
-    ["shell", nommer([avis.shell])],
+    ["greffons", nommer(avis.greffons, programme)],
+    ["outils", nommer(avis.outils, programme)],
+    ["shell", nommer([avis.shell], programme)],
   ].flatMap(([sorte, noms]) => (noms ? [t(`kua.projet.${sorte}`, { noms })] : []))
   return t("kua.projet.programmes", { reglages: String(avis.reglages), liste: liste.join(" ; ") })
 }

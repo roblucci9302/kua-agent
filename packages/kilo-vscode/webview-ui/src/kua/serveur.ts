@@ -5,6 +5,7 @@ import { texteKua } from "./textes"
 
 const DU_PROJET = "This MCP server comes from the project, so it only runs in the sandbox. "
 const CAS = [
+  ["nom", "It did not start: its name can be mistaken for one of your servers."], // avant « reseau », qui commence pareil
   ["reseau", "It did not start: "],
   ["bac", "It did not start, because the sandbox could not be set up: "],
   ["echec", "It stopped: "],

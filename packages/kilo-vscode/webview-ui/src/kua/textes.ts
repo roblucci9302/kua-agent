@@ -275,6 +275,8 @@ const SORTIE: Record<Langue, Record<string, string>> = {
 // Un serveur MCP du projet qui ne tourne pas (M12b-1, kua/serveur.ts).
 const SERVEUR: Record<Langue, Record<string, string>> = {
   fr: {
+    "kua.serveur.nom":
+      "Ce serveur MCP vient du projet. Il n'a pas démarré, car son nom peut se confondre avec un de tes serveurs.",
     "kua.serveur.reseau":
       "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il n'a pas démarré, car le bac à sable ne sait pas limiter son réseau aux adresses que tu as choisies.",
     "kua.serveur.bac":
@@ -283,6 +285,8 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
       "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il s'est arrêté : {{cause}}",
   },
   en: {
+    "kua.serveur.nom":
+      "This MCP server comes from the project. It did not start: its name can be mistaken for one of your servers.",
     "kua.serveur.reseau":
       "This MCP server comes from the project, so it only runs in the sandbox. It did not start: the sandbox cannot limit its network access to the addresses that you chose.",
     "kua.serveur.bac":

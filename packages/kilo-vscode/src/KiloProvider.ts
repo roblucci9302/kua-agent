@@ -91,6 +91,7 @@ import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
 import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
+import { sansLien } from "./kua/messages" // kua_change: M12b-1
 import { traduireAvertissements } from "./kua/projet" // kua_change: les programmes d'un projet (M12b-1)
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
@@ -3815,7 +3816,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       // kua_change: end
       console.warn("[Kilo New] KiloProvider: showing config warnings", { from, count: list.length, path: first.path })
 
-      const action = await vscode.window.showWarningMessage(`Config: ${summary}`, details) // kua_change
+      const action = await vscode.window.showWarningMessage(sansLien(`Config: ${summary}`), details) // kua_change: ces textes citent le projet
       if (action === details) {
         // kua_change
         const lines = list.map((w) => {

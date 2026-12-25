@@ -75,6 +75,8 @@ describe("kua projet : avertissement", () => {
   it("même nom et chemin relatif : l'utilisateur lit quel serveur, et quoi faire", async () => {
     const memeNom = moteur({ sorte: "memeNom", serveurs: ["github", "base"] })
     const dossier = moteur({ sorte: "dossier", serveurs: ["fichiers"] })
+    const confusion = moteur({ sorte: "confusion", serveurs: ["github_create"] })
+    const reference = moteur({ sorte: "reference", nom: "GITHUB_TOKEN", reglages: "/maison/.config/kua" })
     for (const [langue, garde] of [
       ["fr", "gardé les tiens"],
       ["en", "kept yours"],
@@ -85,6 +87,12 @@ describe("kua projet : avertissement", () => {
       const relatif = await ouvrir(langue, [dossier])
       expect(relatif.annonces[0]).toContain("fichiers")
       expect(relatif.annonces[0]).toContain('"cwd": "."')
+      const ecarte = (await ouvrir(langue, [confusion])).annonces[0]
+      expect(ecarte).toContain("github_create")
+      expect(ecarte).toContain(langue === "fr" ? "renomme-le" : "rename it")
+      const demande = (await ouvrir(langue, [reference])).annonces[0]
+      expect(demande).toContain("GITHUB_TOKEN")
+      expect(demande).toContain(langue === "fr" ? "tes propres réglages (/maison" : "your own settings (/maison")
     }
   })
 
@@ -132,6 +140,7 @@ describe("kua projet : avertissement", () => {
 
   it("un serveur du projet qui n'a pas démarré dit pourquoi, en français et en anglais ; les autres erreurs ne changent pas", () => {
     const cas = [
+      [REFUS.nom, "se confondre avec un de tes serveurs", "mistaken for one of your servers", ""],
       [REFUS.reseau, "limiter son réseau", "limit its network", ""],
       [`${REFUS.bac}EPERM x`, "n'a pas pu être posé", "could not be set up", "EPERM x"],
       [`${REFUS.echec}Connection closed`, "Il s'est arrêté", "It stopped", "Connection closed"],

@@ -1,11 +1,13 @@
 import * as vscode from "vscode"
 import { t } from "../i18n"
 import { nomsKua } from "../../kua/marque" // kua_change
+import { sansLien } from "../../kua/messages" // kua_change: M12b-1
 import type { AutocompleteStatusBarStateProps } from "./types"
 import { humanFormatSessionCost, formatTime } from "./statusbar-utils"
 
 const SUPPORTED_PROVIDER_DISPLAY_NAME = "Gateway" // kua_change: nom affiché
-const SETTINGS_COMMAND = `command:kilo-code.new.settingsButtonClicked?${encodeURIComponent(JSON.stringify(["autocomplete"]))}`
+const OPEN_SETTINGS = "kilo-code.new.settingsButtonClicked" // kua_change: M12b-1
+const SETTINGS_COMMAND = `command:${OPEN_SETTINGS}?${encodeURIComponent(JSON.stringify(["autocomplete"]))}`
 
 export class AutocompleteStatusBar {
   statusBar: vscode.StatusBarItem
@@ -26,7 +28,7 @@ export class AutocompleteStatusBar {
 
   private createMarkdownTooltip(text: string): vscode.MarkdownString {
     const markdown = new vscode.MarkdownString(text)
-    markdown.isTrusted = true
+    markdown.isTrusted = { enabledCommands: [OPEN_SETTINGS] } // kua_change: M12b-1, le réglage d'un projet nomme le modèle affiché ici
     return markdown
   }
 
@@ -76,8 +78,8 @@ export class AutocompleteStatusBar {
         }),
         this.props.model && this.props.provider
           ? t("kilocode:autocomplete.statusBar.tooltip.providerInfo", {
-              model: this.props.model,
-              provider: nomsKua(this.props.provider), // kua_change: nom affiché (« Kilo Gateway »)
+              model: sansLien(this.props.model), // kua_change: M12b-1
+              provider: sansLien(nomsKua(this.props.provider)), // kua_change: nom affiché (« Kilo Gateway ») ; M12b-1
             })
           : undefined,
       ]

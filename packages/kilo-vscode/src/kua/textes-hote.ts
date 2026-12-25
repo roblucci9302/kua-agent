@@ -26,6 +26,13 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "Ce projet définit aussi des serveurs MCP que tu as déjà : {{serveurs}}. Kua a gardé les tiens et ignoré ceux du projet.",
     "kua.projet.dossier":
       "Certains de tes serveurs MCP utilisent un chemin relatif : {{serveurs}}. Ils partent maintenant d'un dossier vide, et non du projet. Pour en lancer un dans le projet, ajoute-lui \"cwd\": \".\" dans tes propres réglages.",
+    "kua.projet.confusion":
+      "Ce projet définit des serveurs MCP dont le nom peut se confondre avec un des tiens : {{serveurs}}. Kua les a ignorés. Pour en utiliser un, renomme-le.",
+    "kua.projet.reference":
+      "Un fichier de ce projet demande {{nom}}, une variable ou un fichier de ton ordinateur. Kua ne donne ni l'une ni l'autre à un projet, et a ignoré ce qui le demandait. Si c'est un serveur MCP en qui tu as confiance, mets-le dans tes propres réglages ({{reglages}}).",
+    "kua.projet.nomDeProgramme": "un programme au nom inhabituel",
+    "kua.projet.nomDeServeur": "un serveur au nom inhabituel",
+    "kua.projet.nomDeValeur": "une valeur au nom inhabituel",
     "kua.projet.autres": "(et {{nombre}} de plus)",
     "kua.projet.details": "Voir les détails",
     "kua.veille.active": "Anti-veille activée : Kua empêche la mise en veille pendant que les agents travaillent.",
@@ -63,6 +70,13 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "This project also defines MCP servers that you already have: {{serveurs}}. Kua kept yours and ignored the project's.",
     "kua.projet.dossier":
       "Some of your MCP servers use a relative path: {{serveurs}}. They now start in an empty folder, not in the project. To start one in the project, add \"cwd\": \".\" to it in your own settings.",
+    "kua.projet.confusion":
+      "This project defines MCP servers whose names can be mistaken for one of yours: {{serveurs}}. Kua ignored them. To use one, rename it.",
+    "kua.projet.reference":
+      "A file of this project asks for {{nom}}, a variable or a file of your computer. Kua gives neither to a project, and ignored what asked for it. If it is an MCP server that you trust, put it in your own settings ({{reglages}}).",
+    "kua.projet.nomDeProgramme": "a program with an unusual name",
+    "kua.projet.nomDeServeur": "a server with an unusual name",
+    "kua.projet.nomDeValeur": "a value with an unusual name",
     "kua.projet.autres": "(and {{nombre}} more)",
     "kua.projet.details": "Show Details",
     "kua.veille.active": "Keep Awake enabled. Kua will prevent system sleep while agents work.",

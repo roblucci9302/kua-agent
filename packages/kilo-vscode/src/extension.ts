@@ -16,6 +16,7 @@ import { SubAgentViewerProvider } from "./SubAgentViewerProvider"
 import { BrowserTabProvider } from "./browser-tab/BrowserTabProvider"
 import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
+import { garderLesMessages } from "./kua/messages" // kua_change: aucun lien dans un message (M12b-1)
 import { recevoirAdresse } from "./kua/compte-lien" // kua_change: le lien de connexion (M6a)
 import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { titreSession } from "../webview-ui/src/kua/titre" // kua_change: titre par défaut traduit
@@ -68,6 +69,7 @@ const panelTitleHandler = (panel: vscode.WebviewPanel) => (title: string) => {
 // without requiring the user to open a Kilo sidebar or panel first. The CLI backend is NOT spawned here;
 // it starts lazily when a webview connects or when ensureBackendForAutocomplete() triggers it.
 export async function activate(context: vscode.ExtensionContext) {
+  garderLesMessages(vscode.window) // kua_change: M12b-1, avant tout message
   console.log("Kilo Code extension is now active")
   shuttingDown = false
 
