@@ -24,6 +24,8 @@ it("defers provisioning when a real setup script appears after the initial plan"
       destination: "vscode",
       log: () => {},
       post: () => {},
+      // kua_change: le script ne part plus sans accord (M12b-2 bis) ; l'utilisateur le donne ici
+      question: { accordScript: async () => true, texteKua: (cle: string) => cle, notify: () => {} },
       vscode: async () => {
         flow.push("setup:start")
         entered.resolve()

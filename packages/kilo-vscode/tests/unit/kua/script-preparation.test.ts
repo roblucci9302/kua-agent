@@ -204,7 +204,7 @@ describe("kua script de preparation", () => {
     const question = await jusquALaQuestion(s, chemin)
     await Bun.sleep(30)
     expect(s.lancements).toEqual([])
-    expect(question.detail).toContain("3, dont copie-1")
+    expect(question.detail).toMatch(/3, dont copie-\d\n/) // deux copies se préparent à la fois
     question.repondre(oui)
     await chemin
     expect(s.questions).toHaveLength(1)
@@ -288,7 +288,7 @@ describe("kua script de preparation", () => {
 
   it("le gestionnaire d'agents demande par sa fenêtre et transmet le lot", async () => {
     const s = await scene()
-    const parties: { args: string[] }[] = []
+    const parties: string[][] = [] // sans l'environnement, qu'un échec écrirait dans un journal public
     const contexte = { id: "projet", root: s.racine, setupService: () => s.service }
     const gestionnaire = Object.assign(Object.create(AgentManagerProvider.prototype), {
       projectScope: { current: () => contexte },
@@ -301,7 +301,7 @@ describe("kua script de preparation", () => {
         manager: {
           sync: async () => undefined,
           start: async (_sorte: string, config: { args: string[] }, fini: (fin: { exitCode: number }) => void) => {
-            parties.push(config)
+            parties.push(config.args)
             fini({ exitCode: 0 })
             return { stop: () => undefined }
           },

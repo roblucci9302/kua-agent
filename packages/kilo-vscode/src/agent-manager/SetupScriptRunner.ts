@@ -6,7 +6,8 @@
  */
 
 import * as path from "node:path"
-import { SetupScriptService, type SetupScriptInfo } from "./SetupScriptService"
+import { commandeAccordee, type SourceDeScript } from "../kua/script-preparation" // kua_change: le contenu accordé
+import type { SetupScriptInfo } from "./SetupScriptService"
 
 interface SetupScriptEnvironment {
   /** Absolute path to the worktree directory */
@@ -63,7 +64,7 @@ export function setupTaskIdentity(config: SetupTaskConfig) {
 export class SetupScriptRunner {
   constructor(
     private readonly log: (msg: string) => void,
-    private readonly service: SetupScriptService,
+    private readonly service: SourceDeScript, // kua_change: le script déjà lu et accordé, jamais relu
     private readonly run: RunTask,
     private readonly failed: (message: string) => void = () => undefined,
   ) {}
@@ -84,7 +85,8 @@ export class SetupScriptRunner {
     this.log(`Running setup script: ${script.path}`)
 
     try {
-      const cmd = buildSetupTaskCommand(script)
+      await script.verifier?.() // kua_change: Windows lance le fichier ; changé depuis l'accord, il ne part pas
+      const cmd = commandeAccordee(script) ?? buildSetupTaskCommand(script) // kua_change: le contenu, pas le chemin
       const code = await this.run({
         command: cmd.command,
         args: cmd.args,

@@ -27,6 +27,8 @@ import { TelemetryProxy, type TelemetryEventName } from "../services/telemetry"
 import type { AutoApproveController } from "../commands/toggle-auto-approve"
 import type { RemoteStatusService } from "../services/RemoteStatusService"
 import type { CaffeinationService } from "../services/caffeination"
+import { t } from "../services/i18n" // kua_change: textes de Kua
+import type { QuestionDeScript } from "../kua/script-preparation" // kua_change: accord
 
 const INTRO_KEY = "kilo.agentManager.introDismissed"
 const SPLASH_KEY = "kilo.agentManager.splashFolded"
@@ -317,6 +319,16 @@ export class VscodeHost implements Host {
   async confirm(message: string, action: string): Promise<boolean> {
     return (await vscode.window.showWarningMessage(message, { modal: true }, action)) === action
   }
+
+  // kua_change: start - « Sans le script » en premier : l'éditeur donne la touche Entrée au premier bouton
+  async accordScript({ message, detail, lancer, sans }: QuestionDeScript): Promise<boolean> {
+    return (await vscode.window.showWarningMessage(message, { modal: true, detail }, sans, lancer)) === lancer
+  }
+
+  texteKua(cle: string, valeurs?: Record<string, string | number>): string {
+    return t(cle, valeurs)
+  }
+  // kua_change: end
 
   private async git() {
     if (!vscode.workspace.isTrusted) {
