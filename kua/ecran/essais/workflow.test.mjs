@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { DELAI_GARDE_MS, ETAPES_MAX } from "../verifier-ecran.mjs";
+import { DELAI_GARDE_LANGUE_MS, DELAI_GARDE_MS, ETAPES_MAX } from "../verifier-ecran.mjs";
 
 const FICHIER = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".github", "workflows", "kua-ecran.yml");
 const TEXTE = readFileSync(FICHIER, "utf8");
@@ -83,7 +83,8 @@ function manquements(texte) {
     && /^ {10}retention-days: 14$/m.test(depot[0].texte), "artefact déposé même si rouge");
 
   const minutes = (t, creux) => Number(new RegExp(`^ {${creux}}timeout-minutes: (\\d+)$`, "m").exec(t)?.[1] ?? 0);
-  const besoin = (ETAPES_MAX * (DELAI_GARDE_MS + 15_000)) / 60_000;
+  // Au plus une étape « langue », la plus longue, parmi les autres.
+  const besoin = ((ETAPES_MAX - 1) * (DELAI_GARDE_MS + 15_000) + DELAI_GARDE_LANGUE_MS + 15_000) / 60_000;
   const etape = minutes(kua[0]?.texte ?? "", 8);
   exiger(etape > besoin && minutes(lignes.join("\n"), 4) >= etape + 10, "délais suffisants pour le plus long scénario");
   exiger(/^ {4}runs-on: macos-15-intel$/m.test(texte), "Mac Intel");
