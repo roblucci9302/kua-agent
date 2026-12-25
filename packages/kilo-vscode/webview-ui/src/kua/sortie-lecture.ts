@@ -1,4 +1,7 @@
-// kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F). Ébauche : les essais d'abord.
+// kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F).
+// Ce que la carte d'une sortie du bac lit dans la demande, et la fin d'une commande trop longue pour un coup d'œil.
+import { displayText } from "../components/chat/permission-dock-utils"
+import { normalizeUrls } from "../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../types/messages"
 
 export interface Sortie {
@@ -6,10 +9,32 @@ export interface Sortie {
   dossier?: string
 }
 
-export function lireSortie(_demande: Pick<PermissionRequest, "toolName" | "args">): Sortie | undefined {
-  return undefined
+const LIGNES_COURTES = 4
+const SIGNES_COURTS = 240
+const SIGNES_DE_FIN = 160
+/** Des blancs d'affilée, ou des lignes vides, servent à pousser une suite hors de la vue. */
+const BLANCS = /[^\S\n]{4,}|\s*\n\s*\n\s*/g
+
+function texte(valeur: unknown) {
+  return typeof valeur === "string" && valeur.trim() !== "" ? valeur : undefined
 }
 
-export function finDeCommande(_commande: string): { lignes: number; fin: string } | undefined {
-  return undefined
+/** La demande de sortie que porte cette carte ; `undefined` pour toute autre, git compris. */
+export function lireSortie(demande: Pick<PermissionRequest, "toolName" | "args">): Sortie | undefined {
+  const args: Record<string, unknown> = demande.args ?? {}
+  if (demande.toolName !== "sandbox_escalation" || !("horsDuBac" in args)) return undefined
+  // Mal formée, elle reste une sortie : l'avertissement paraît, sans la raison.
+  const lue: Record<string, unknown> = { ...(typeof args.horsDuBac === "object" ? args.horsDuBac : {}) }
+  return { raison: texte(lue.raison), dossier: texte(lue.dossier) }
+}
+
+/** Pour une commande qui ne tient pas d'un coup d'œil : son nombre de lignes, et ses derniers signes, tous visibles. */
+export function finDeCommande(commande: string): { lignes: number; fin: string } | undefined {
+  const lignes = commande.split("\n").length
+  if (lignes <= LIGNES_COURTES && commande.length <= SIGNES_COURTS) return undefined
+  const serree = normalizeUrls(commande)
+    .trimEnd()
+    .replace(BLANCS, (blancs) => ` [${blancs.length} × ␣] `)
+  // Compté en signes entiers : une coupe au milieu d'un emoji montrerait autre chose.
+  return { lignes, fin: displayText([...serree].slice(-SIGNES_DE_FIN).join("")) }
 }

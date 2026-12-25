@@ -735,7 +735,7 @@ Marqués `kua_change` :
   À nous : `opencode/src/kua/bac.ts` (où l'on écrit, ce qui ne se lit pas), `bac-defaut.ts`, `bac-git.ts`,
   `bac-arriere-plan.ts`, `bac-consignes.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et pour le système) ;
   `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
-  `kilo-vscode/tests/unit/kua/bac.test.ts`, `kua/essais-mac.sh`, `kua-essais-mac.yml`.
+  `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`, `kua-essais-mac.yml`.
   Écriture : projet, `/tmp`, dossier temporaire, sorties coupées, nos caches. Jamais : `.git`, les réglages de l'agent
   (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ; `.kilo/plans` s'écrit), les données du moteur. Jamais lus :
   clés, trousseaux, navigateurs, accès du moteur. Prises locales fermées, sauf celles du projet. Réseau ouvert, sauf choix
@@ -748,16 +748,26 @@ Marqués `kua_change` :
   `SandboxingTab.tsx`, `PromptInput.tsx`, et nos textes.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
-  Git (`tool/shell.ts`, `executeEscalated`) : après l'accord, la commande tourne dans un bac élargi, jamais dehors.
+  Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
   `.git` s'écrit sauf ses réglages, ses crochets et ses sous-modules ; les clés de `git` et de `gh` ne s'ouvrent que pour
   une ligne qui joint un serveur, sans autre programme, dans un dépôt sans crochet ni filtre.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
-  Limites connues : `git push` en https par le trousseau, `gh` dont le jeton est au trousseau, commits signés,
-  `git init`/`clone`/`worktree add`, sous-modules et dépendances npm prises sur git échouent dans le bac ; les programmes
-  qui ont leur propre bac (Chromium, `swift build`) et ceux qui écrivent dans le dossier personnel (Cargo, Gradle,
-  CocoaPods, Homebrew) aussi. Restent ouverts : les services de `127.0.0.1`, les scripts du projet que l'utilisateur
-  lancera lui-même (`package.json`, `.vscode/tasks.json`), les secrets déjà dans les variables de l'utilisateur.
+  Sortir du bac, une commande à la fois (partie F ; `opencode/src/kua/bac-sortie.ts`, appelé par `tool/shell.ts` et
+  `executeEscalated`) : l'agent remplit `outside_sandbox`, un paramètre facultatif de `bash` dont le texte est sa raison.
+  La question passe par `sandbox_escalation`, après celle de `bash` : aucun réglage `allow`, « toujours » ni approbation
+  automatique n'y répond, seul un clic ; sans personne, refus. L'accord vaut pour cet appel, donc cette commande exacte,
+  une fois ; la commande tourne alors sans aucun bac, réseau compris. Sans bac en vigueur, le paramètre ne change rien.
+  La carte (`PermissionDock.tsx`, `webview-ui/src/kua/sortie.tsx`, `sortie-lecture.ts`, `kua-accord.css`) : avertissement,
+  commande entière, dossier s'il n'est pas celui du projet, raison de l'agent, et la fin d'une longue commande hors de la
+  partie qui défile. Un serveur en arrière-plan ne sort jamais : relancé plus tard, il se servirait d'un accord déjà donné.
+  Ce qui demande une sortie (la liste donnée à l'agent est `CAS_CONNUS`, `bac-consignes.ts`) : `git init`, `git clone`,
+  `git worktree add`, sous-modules, `git push -u`, commits signés, `git push` ou `pull` par le trousseau ou dans un dépôt
+  à crochets ou filtres, `gh` dont le jeton est au trousseau, dépendances npm prises sur git, Docker, les programmes qui
+  ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent dans le dossier personnel (Cargo, Gradle,
+  CocoaPods, Homebrew).
+  Limites connues : restent ouverts les services de `127.0.0.1`, les scripts du projet que l'utilisateur lancera lui-même
+  (`package.json`, `.vscode/tasks.json`), les secrets déjà dans les variables de l'utilisateur.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

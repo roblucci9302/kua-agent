@@ -6,7 +6,7 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { Cause, Effect, Exit, Fiber, Layer } from "effect"
+import { Cause, Effect, Exit, Fiber, Layer, type Scope } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Database } from "@opencode-ai/core/database/database"
@@ -91,7 +91,7 @@ const contexteReel = Effect.fn(function* (regles: PermissionV1.Ruleset, session:
   )
 })
 
-function scene<A, E>(monde: Monde, corps: Effect.Effect<A, E, Tout>) {
+function scene<A, E>(monde: Monde, corps: Effect.Effect<A, E, Tout | Scope.Scope>) {
   return Effect.runPromise(
     provideInstance(monde.projet)(corps).pipe(
       Effect.provideService(LieuxCourants, monde.lieux),

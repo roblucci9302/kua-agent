@@ -211,7 +211,7 @@ const BAC: Record<Langue, Record<string, string>> = {
     "prompt.action.sandbox.description.enabled":
       "Les commandes n'écrivent que dans le projet et les dossiers temporaires. Tes clés et tes mots de passe ne se lisent pas.",
     "prompt.action.sandbox.description.escalation":
-      "Tes règles d'autorisation valent aussi dans le bac à sable. Quand git doit écrire dans le dépôt, Kua te demande toujours.",
+      "Tes règles d'autorisation valent aussi dans le bac à sable. Quand git doit écrire dans le dépôt, ou qu'une commande doit sortir du bac, Kua te demande toujours.",
     "settings.sandboxing.enabled.description":
       "Les commandes de l'agent n'écrivent que dans le projet et les dossiers temporaires, et ne lisent ni tes clés ni tes mots de passe. Activé par défaut sur Mac.",
   },
@@ -226,9 +226,31 @@ const BAC: Record<Langue, Record<string, string>> = {
     "prompt.action.sandbox.description.enabled":
       "Commands only write to the project and temporary folders. Your keys and passwords can't be read.",
     "prompt.action.sandbox.description.escalation":
-      "Your permission rules also apply in the sandbox. When git must write to the repository, Kua always asks.",
+      "Your permission rules also apply in the sandbox. When git must write to the repository, or a command must leave the sandbox, Kua always asks.",
     "settings.sandboxing.enabled.description":
       "Agent commands only write to the project and temporary folders, and can't read your keys or passwords. On by default on Mac.",
+  },
+}
+
+// La carte d'une commande qui demande à sortir du bac (M12a, partie F ; kua/sortie.tsx).
+const SORTIE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.sortie.titre": "Laisser cette commande sortir de la protection ?",
+    "kua.sortie.avertissement":
+      "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
+    "kua.sortie.raison": "Raison donnée par l'agent :",
+    "kua.sortie.sansRaison": "L'agent n'a pas donné de raison.",
+    "kua.sortie.dossier": "Elle tourne dans un autre dossier que ton projet :",
+    "kua.sortie.fin": "Commande longue ({{lignes}} lignes). Elle finit par :",
+  },
+  en: {
+    "kua.sortie.titre": "Let this command out of the protection?",
+    "kua.sortie.avertissement":
+      "This command leaves the protection: it can change anything on your computer and read your keys.",
+    "kua.sortie.raison": "Reason given by the agent:",
+    "kua.sortie.sansRaison": "The agent gave no reason.",
+    "kua.sortie.dossier": "It runs in a folder other than your project:",
+    "kua.sortie.fin": "Long command ({{lignes}} lines). It ends with:",
   },
 }
 
@@ -245,6 +267,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...DURS.fr,
     ...REFUS.fr,
     ...BAC.fr,
+    ...SORTIE.fr,
   },
   en: {
     ...SANS_MODELE.en,
@@ -258,6 +281,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...DURS.en,
     ...REFUS.en,
     ...BAC.en,
+    ...SORTIE.en,
   },
 }
 

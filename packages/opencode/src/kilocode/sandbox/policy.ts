@@ -20,6 +20,7 @@ import { SandboxConfig } from "./config"
 import { SandboxStore } from "./store"
 import * as Bac from "@/kua/bac" // kua_change: M12a
 import type { AccordGit } from "@/kua/bac-git" // kua_change: M12a
+import { estSortie, type Sortie } from "@/kua/bac-sortie" // kua_change: M12a
 
 export type Snapshot = SandboxStore.Snapshot
 export type Target = { id: SessionID; directory: string }
@@ -649,9 +650,15 @@ export function executeTool<A, E, R>(sessionID: SessionID, tool: { id: string },
   return execute(sessionID, Network.tool(tool, effect))
 }
 
-// kua_change: start - M12a: in Kua an approved git command runs in a wider sandbox, never outside of it
-export function executeEscalated<A, E, R>(approved: boolean, effect: Effect.Effect<A, E, R>, accord?: AccordGit) {
+// kua_change: start - M12a: in Kua an approved git command runs in a wider sandbox; only a command whose exit the user
+// accepted on screen (`Sortie`) runs outside of it
+export function executeEscalated<A, E, R>(
+  approved: boolean,
+  effect: Effect.Effect<A, E, R>,
+  accord?: AccordGit | Sortie,
+) {
   if (!approved) return effect
+  if (estSortie(accord)) return unrestricted(effect)
   return Effect.gen(function* () {
     const elargi = yield* Bac.pourGit(accord ?? { ssh: false, gh: false })
     return yield* elargi ? elargi(effect) : unrestricted(effect)

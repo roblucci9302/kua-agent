@@ -105,6 +105,32 @@ body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permissi
   font-size: var(--kua-texte-code);
 }
 
+/* Sortie du bac (M12a) : l'avertissement en encre ; la commande entière défile avec la carte, sans fenêtre à elle ; sa
+   fin reste en vue au-dessus des boutons. */
+body [data-component="dock-prompt"][data-kind="permission"] [data-kua="sortie-avertissement"] {
+  color: var(--kua-encre);
+  font-weight: 500;
+}
+
+body [data-sortie] [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-command-code"] {
+  max-height: none;
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-kua="sortie-fin"] {
+  flex: none;
+  color: var(--kua-texte-2);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+}
+
+body [data-component="dock-prompt"][data-kind="permission"] [data-kua="sortie-fin"] code,
+body [data-component="dock-prompt"][data-kind="permission"] [data-kua="sortie-dossier"] code {
+  color: var(--kua-encre);
+  font-family: var(--kua-police-code);
+  font-size: var(--kua-texte-code);
+  overflow-wrap: anywhere;
+}
+
 /* Boutons : empilés, pleine largeur, 32 px, ronds, sans bord. */
 body [data-component="dock-prompt"][data-kind="permission"] [data-slot="permission-actions"] {
   flex-direction: column;

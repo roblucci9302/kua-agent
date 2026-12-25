@@ -30,7 +30,9 @@ import { ShellPrompt, type Parameters } from "./shell/prompt"
 import { BashArity } from "@/permission/arity"
 import { mutates as mutatesGit } from "@/kilocode/sandbox/git" // kilocode_change
 import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
-import { accordDemande } from "@/kua/bac" // kua_change: M12a
+import { accordDemande, LieuxCourants } from "@/kua/bac" // kua_change: M12a
+// kua_change: M12a, one command at a time may leave the sandbox, when the user accepts it on screen
+import { demanderLaSortie, parametresDuShell, REFUS_DE_SORTIE, sortieDemandee } from "@/kua/bac-sortie"
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
 export { Parameters } from "./shell/prompt"
@@ -750,9 +752,11 @@ export const ShellTool = Tool.define(
         const prompt = ShellPrompt.render(name, process.platform, limits, defaultTimeoutMs)
         yield* Effect.logInfo("shell tool using shell", { shell })
 
+        const lieux = yield* LieuxCourants // kua_change: M12a
+
         return {
-          description: consignesDuShell(prompt.description), // kua_change: M12a
-          parameters: prompt.parameters,
+          description: consignesDuShell(prompt.description, lieux), // kua_change: M12a
+          parameters: parametresDuShell(prompt.parameters, lieux), // kua_change: M12a
           execute: (params: Parameters, ctx: Tool.Context) =>
             Effect.gen(function* () {
               const instanceCtx = yield* InstanceState.context
@@ -764,16 +768,27 @@ export const ShellTool = Tool.define(
               }
               const timeout = CommandTimeout.clamp(params.timeout ?? defaultTimeoutMs).timeout // kilocode_change
               const sandboxed = ctx.extra?.["sandboxed"] === true
+              const sortie = yield* sortieDemandee(params) // kua_change: M12a
               // kua_change: M12a, keep what the approved git command needs
               const accord = yield* permission.ask(ctx, {
                 command: params.command,
                 cwd,
                 shell,
                 description: params.description,
-                escalate: sandboxed, // kilocode_change
+                escalate: sandboxed && !sortie, // kilocode_change // kua_change: M12a, one question, the wider one
               }) // kilocode_change
+              // kua_change: start - M12a
+              if (sortie)
+                yield* demanderLaSortie(ctx, {
+                  ...sortie,
+                  commande: params.command,
+                  dossier: cwd,
+                  projet: instanceCtx.directory,
+                })
+              // kua_change: end
               const approved = ctx.extra?.["sandboxEscalation"] === true
               if (ctx.extra) ctx.extra["sandboxEscalation"] = false
+              if (sortie && !approved) throw new Error(REFUS_DE_SORTIE) // kua_change: M12a, never on a mere rule
               return yield* SandboxPolicy.executeEscalated(
                 approved,
                 run(
@@ -787,7 +802,7 @@ export const ShellTool = Tool.define(
                   },
                   ctx,
                 ),
-                accord, // kua_change: M12a
+                sortie ?? accord, // kua_change: M12a
               )
             }).pipe(Effect.orDie), // kua_change: M12a, the wider sandbox can refuse a path
         }

@@ -36,6 +36,8 @@ import { permissionDiffs } from "./permission-diff-utils"
 import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
+import { FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
+import { lireSortie } from "../../kua/sortie-lecture" // kua_change: M12a
 
 let rulesExpandedPreference = false
 
@@ -78,7 +80,9 @@ export const PermissionDock: Component<{
   const text = (rule: string) => (command() ? label(rule) : describeRule(props.request.toolName, rule, language.t))
   const external = () => props.request.toolName === "external_directory"
   const sandboxEscalation = () => props.request.toolName === "sandbox_escalation"
+  const sortie = () => lireSortie(props.request) // kua_change: M12a, la commande demande à sortir du bac
   const cmdDescription = () => {
+    if (sortie()) return undefined // kua_change: M12a, un texte de l'agent n'y paraît que comme sa raison
     const val = props.request.args?.description
     return typeof val === "string" && val.length > 0 ? displayText(val) : undefined
   }
@@ -190,6 +194,7 @@ export const PermissionDock: Component<{
   }
 
   const title = () => {
+    if (sortie()) return language.t("kua.sortie.titre") // kua_change: M12a
     if (sandboxEscalation()) return language.t("notification.permission.titleSandboxEscalation")
     const skill = props.request.args?.skill
     if (skillShell() && typeof skill === "string" && skill.length > 0)
@@ -271,7 +276,8 @@ export const PermissionDock: Component<{
   })
 
   return (
-    <div ref={root} data-component="permission-shortcuts" onKeyDown={onRoot}>
+    // kua_change: M12a, `data-sortie` laisse la commande entière dans la partie qui défile
+    <div ref={root} data-component="permission-shortcuts" data-sortie={sortie() ? "" : undefined} onKeyDown={onRoot}>
       <DockPrompt
         kind="permission"
         header={
@@ -397,8 +403,13 @@ export const PermissionDock: Component<{
                     )}
                   </Show>
                   <Show when={sandboxEscalation()}>
-                    <div data-slot="permission-hint">
-                      {language.t("notification.permission.descriptionSandboxEscalation")}
+                    {/* kua_change: M12a, l'avertissement d'une sortie du bac remplace la phrase de git */}
+                    <div data-slot="permission-hint" data-wrap data-kua={sortie() ? "sortie-avertissement" : undefined}>
+                      {language.t(
+                        sortie()
+                          ? "kua.sortie.avertissement"
+                          : "notification.permission.descriptionSandboxEscalation",
+                      )}
                     </div>
                   </Show>
                   <Show when={command()}>
@@ -410,6 +421,8 @@ export const PermissionDock: Component<{
                       />
                     )}
                   </Show>
+                  {/* kua_change: M12a */}
+                  <Show when={sortie()}>{(demande) => <RaisonDeSortie sortie={demande()} />}</Show>
 
                   {(() => {
                     const desc = description()
@@ -463,6 +476,8 @@ export const PermissionDock: Component<{
           </div>
         </div>
 
+        {/* kua_change: M12a, hors de la partie qui défile */}
+        <Show when={sortie() && command()}>{(cmd) => <FinDeCommande commande={cmd()} />}</Show>
         {/* kua_change: start — refus en un clic : plus de champ de raison ni de bouton Reject de confirmation */}
         <div data-slot="permission-actions">
           <Button variant="primary" size="small" onClick={() => submit("once")} disabled={props.responding}>

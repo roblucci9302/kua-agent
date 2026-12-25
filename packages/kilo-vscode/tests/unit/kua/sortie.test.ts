@@ -49,7 +49,8 @@ describe("kua bac : sortie ecran", () => {
     // as : le geste ne se sert que de ces deux appels du moteur et de ces deux lectures de la connexion.
     const moteur = {
       permission: {
-        list: async () => ({ data: enAttente }),
+        // Une demande à laquelle on a répondu quitte la liste : c'est ainsi que le geste sait que sa réponse a compté.
+        list: async () => ({ data: enAttente.filter((demande) => !reponses.includes(demande.id)) }),
         reply: async (reponse: { requestID: string }) => void reponses.push(reponse.requestID),
       },
     } as unknown as KiloClient
@@ -72,7 +73,11 @@ describe("kua bac : sortie ecran", () => {
     expect(await geste.approve(demande(enAttente[0]!))).toBe(false)
     expect(reponses).not.toContain("sortie")
     expect(await geste.approve(demande(enAttente[1]!))).toBe(true)
-    expect(reponses).toContain("ordinaire")
-    expect(reponses).not.toContain("sortie")
+    expect(reponses).toEqual(["ordinaire"])
+    // Éteinte puis rallumée, elle répond à tout ce qui attendait déjà, sauf à la sortie.
+    enAttente.push({ id: "ancienne", metadata: {} })
+    await geste.toggle()
+    expect(await geste.toggle()).toBe(true)
+    expect(reponses).toEqual(["ordinaire", "ancienne"])
   })
 })
