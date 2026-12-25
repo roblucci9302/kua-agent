@@ -175,7 +175,17 @@ describe("kua bac : git", () => {
     const monde = creerMonde()
     const bac = await elargir(monde)
     const git = path.join(monde.projet, ".git")
-    for (const nom of ["worktrees", "worktrees/a", "Worktrees/a", "prep/HEAD", "sequencer/head", "HEAD/x/HEAD"])
+    for (const nom of [
+      "worktrees",
+      "worktrees/a",
+      "Worktrees/a",
+      "prep/HEAD",
+      "sequencer/head",
+      "HEAD/x/HEAD",
+      "refs/heads/essai/head",
+      "refs/remotes/x\ny",
+      "worktrees/x\ny/commondir",
+    ])
       expect([nom, ecrit(bac, path.join(git, nom))]).toEqual([nom, false])
     // Là où un `HEAD` est permis, ce qui en ferait un dépôt lu par l'éditeur ne l'est pas.
     for (const nom of [
@@ -206,7 +216,15 @@ describe("kua bac : git", () => {
     ])
       expect([nom, ecrit(bac, path.join(git, nom))]).toEqual([nom, true])
     // Déplacés hors de `.git`, ces dossiers y porteraient un `HEAD` que l'éditeur lirait comme un dépôt.
-    for (const nom of ["logs", "refs", "refs/remotes", "refs/remotes/origin", "logs/refs/remotes/origin", "worktrees/a/logs"])
+    for (const nom of [
+      "logs",
+      "refs",
+      "refs/remotes",
+      "refs/remotes/origin",
+      "refs/remotes/x\ny",
+      "logs/refs/remotes/origin",
+      "worktrees/a/logs",
+    ])
       expect([nom, indeplacable(bac, path.join(git, nom))]).toEqual([nom, true])
     for (const nom of ["refs/heads/a", "rebase-merge", "objects/aa"])
       expect([nom, indeplacable(bac, path.join(git, nom))]).toEqual([nom, false])

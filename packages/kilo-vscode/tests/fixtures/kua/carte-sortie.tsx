@@ -159,12 +159,12 @@ for (const [langue, etiquette] of [
 for (const [langue, motif, raison] of [
   [
     "fr",
-    "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection.",
+    "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
     "Raison donnée par l'agent :",
   ],
   [
     "en",
-    "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection.",
+    "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection. The project's Git scripts (hooks), if it has any, will also run outside the protection.",
     "Reason given by the agent:",
   ],
 ] as const) {

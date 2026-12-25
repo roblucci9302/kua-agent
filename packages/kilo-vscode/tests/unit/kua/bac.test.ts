@@ -70,6 +70,8 @@ describe("kua bac : defaut ecran", () => {
         const texte = modeleKua(langue, cle, dictionnaire, en) ?? ""
         expect([cle, texte.length > 0]).toEqual([cle, true])
         expect(texte).not.toMatch(/Kilo|en dehors|outside|leave it/)
+        // Les clés ne s'ouvrent plus jamais dans le bac : l'accord de git n'en promet plus l'usage.
+        expect(texte).not.toMatch(/tes accès|your git credentials/)
       }
   })
 })

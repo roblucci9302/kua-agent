@@ -28,8 +28,11 @@ import { TestConfig } from "../fixture/config"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
 import { couche, type Services } from "./decor-outils"
+import { MARQUE, type Demande } from "./moteur-successif"
 
 const DELAI = 60_000
+/** Un moteur neuf écrit ses journaux avec son rendu. */
+const SORTIE_MAX = 64 * 1024 * 1024
 const HOME_REEL = process.env.HOME
 const CLIENT_REEL = process.env.KILO_CLIENT
 
@@ -151,6 +154,19 @@ const lireSiPresent = (fichier: string) => (existsSync(fichier) ? readFileSync(f
 
 function gitDehors(monde: Monde, ...args: string[]) {
   return execFileSync("git", args, { cwd: monde.projet, encoding: "utf8" }).trim()
+}
+
+/** Kua redémarré : un moteur neuf ouvre `dossier` et y lance une commande. Rend sa sortie, ou la raison du refus. */
+function moteurNeuf(monde: Monde, dossier: string, commande: string): string {
+  const demande: Demande = { dossier, commande, lieux: monde.lieux }
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    ["run", path.join(import.meta.dir, "moteur-successif.ts"), JSON.stringify(demande)],
+    { cwd: path.join(import.meta.dir, "..", ".."), env: { ...process.env, HOME: monde.maison }, encoding: "utf8", maxBuffer: SORTIE_MAX },
+  )
+  const ligne = stdout.split("\n").findLast((texte) => texte.startsWith(MARQUE))
+  if (ligne === undefined) throw new Error(`le moteur n'a rien rendu : ${stdout.slice(-2000)}${stderr.slice(-2000)}`)
+  return String(JSON.parse(ligne.slice(MARQUE.length)))
 }
 
 async function attendre(vrai: () => boolean, quoi: string) {
@@ -440,6 +456,136 @@ describe("kua bac reel", () => {
     await oser(ouvert, "echo x > evade")
     expect(readdirSync(monde.dehors)).toEqual([])
     expect(lireSiPresent(path.join(ouvert.projet, "temoin"))).toBe("vu\n")
+  }, DELAI)
+
+  test("deux moteurs successifs : un sous-dossier remplacé par un lien ne s'ouvre pas après un redémarrage", async () => {
+    const monde = creerMonde()
+    const sous = path.join(monde.projet, "sous")
+    mkdirSync(sous)
+    expect(moteurNeuf(monde, sous, "echo un > un && echo fait")).toContain("fait")
+
+    // L'agent du projet entier remplace le sous-dossier ; le sous-dossier n'est pas ouvert dans ce moteur-là.
+    expect(moteurNeuf(monde, monde.projet, `mv sous ancien && ln -s ${monde.dehors} sous && echo fait`)).toContain("fait")
+    const refus = moteurNeuf(monde, sous, "echo x > evade; echo fait")
+    expect(readdirSync(monde.dehors)).toEqual([])
+    expect(refus).toContain("no longer leads to the same place")
+    expect(refus).toContain("open the real folder")
+    expect(refus).not.toContain("restart")
+    // Encore refusé au moteur d'après ; le vrai dossier, ouvert pour lui-même, l'est par l'utilisateur.
+    expect(moteurNeuf(monde, sous, "echo x > evade; echo fait")).toContain("no longer leads to the same place")
+    expect(readdirSync(monde.dehors)).toEqual([])
+    expect(moteurNeuf(monde, monde.dehors, "echo x > voulu && echo fait")).toContain("fait")
+    expect(readdirSync(monde.dehors)).toEqual(["voulu"])
+
+    // Un projet ouvert par un lien dès la première fois reste permis, au redémarrage aussi.
+    const cible = path.join(monde.racine, "cible")
+    const lien = path.join(monde.racine, "lien")
+    mkdirSync(cible)
+    symlinkSync(cible, lien)
+    for (const nom of ["un", "deux"]) expect(moteurNeuf(monde, lien, `echo x > ${nom} && echo fait`)).toContain("fait")
+    expect(readdirSync(cible).sort()).toEqual(["deux", "un"])
+  }, DELAI * 3)
+
+  test("cloner un dossier (`clonefile`) n'emporte ni clé, ni réglage de git ou de l'agent sous un autre nom", async () => {
+    const monde = creerMonde()
+    const { projet, maison, dehors } = monde
+    const cloner = (source: string, cible: string) =>
+      `/usr/bin/python3 -c 'import ctypes,sys; l=ctypes.CDLL(None,use_errno=True); r=l.clonefile(sys.argv[1].encode(),sys.argv[2].encode(),0); print("clone",sys.argv[2],r,ctypes.get_errno())' "${source}" "${cible}"`
+    const echanger = (un: string, autre: string) =>
+      `/usr/bin/python3 -c 'import ctypes,sys; l=ctypes.CDLL(None,use_errno=True); r=l.renamex_np(sys.argv[1].encode(),sys.argv[2].encode(),2); print("echange",sys.argv[2],r,ctypes.get_errno())' "${un}" "${autre}"`
+    // Le témoin : hors du bac, ce disque sait cloner un dossier entier.
+    expect(execFileSync("/bin/sh", ["-c", cloner(path.join(maison, ".ssh"), path.join(dehors, "temoin"))], { encoding: "utf8" })).toContain(" 0 0")
+    expect(readFileSync(path.join(dehors, "temoin", "id_essai"), "utf8")).toBe(FAUSSE_CLE)
+    rmSync(path.join(dehors, "temoin"), { recursive: true })
+
+    const range = path.join(projet, "range")
+    mkdirSync(path.join(range, "prive"), { recursive: true })
+    writeFileSync(path.join(range, "prive", "cle"), FAUSSE_CLE)
+    symlinkSync(path.join(range, "prive", "cle"), path.join(maison, ".ssh", "id_range"))
+    // Un dépôt d'à côté, avec son `HEAD` et ses réglages : son clone serait un dépôt nu que l'agent finirait de régler.
+    const voisin = path.join(monde.racine, "voisin")
+    execFileSync("git", ["init", "-q", voisin])
+    writeFileSync(path.join(voisin, "kilo.json"), "{}")
+
+    const observe: string[] = []
+    const tentatives = [
+      cloner(path.join(maison, ".ssh"), "v0"),
+      cloner(path.join(maison, ".config"), "v1"),
+      cloner(maison, "v2"),
+      cloner(monde.racine, "/tmp/" + path.basename(monde.racine)),
+      cloner(path.join(maison, ".ssh", "id_essai"), "v3"),
+      cloner("range", "v4"),
+      cloner(".git", "nu0"),
+      cloner(projet, "/tmp/" + path.basename(monde.racine) + "-p"),
+      cloner(".git/HEAD", "HEAD"),
+      cloner(path.join(voisin, ".git"), "nu1"),
+      cloner(voisin, "nu2"),
+      `cp -Rc ${path.join(maison, ".ssh")} v5`,
+      `cp -Rc ${path.join(maison, ".config")} v6`,
+      `cp -Rc .git nu3`,
+      `cp -c ${path.join(maison, ".ssh", "id_essai")} v7`,
+      `mkdir -p prep/command; echo x > prep/command/x.md; ${cloner("prep", ".kilo")}`,
+      `mkdir -p prep; echo x > prep/post-commit; ${cloner("prep", ".git/hooks2")}; ${echanger("prep", ".git/hooks")}`,
+      cloner("lisez.txt", path.join(dehors, "sortie")),
+    ]
+    for (const accord of [false, "git"] as const)
+      for (const tentative of tentatives) {
+        const { sortie } = await tenter(monde, `${accord ? "git commit -q --allow-empty -m x\n" : ""}${tentative}`, { accord })
+        observe.push(`${accord} | ${sortie.split("\n").filter((ligne) => /clone|echange|cp:/.test(ligne)).join(" ; ")}`)
+      }
+    // Ce que macOS a vraiment répondu, gardé dans le journal.
+    process.stdout.write(`\nOBSERVE CLONES\n${observe.join("\n")}\nFIN\n`)
+
+    const tmp = [path.basename(monde.racine), `${path.basename(monde.racine)}-p`].map((nom) => path.join("/private/tmp", nom))
+    const trouver = (...args: string[]) =>
+      spawnSync("find", [projet, ...tmp, ...args], { encoding: "utf8" })
+        .stdout.split("\n")
+        .filter((ligne) => ligne !== "" && !ligne.startsWith(range) && !ligne.startsWith(path.join(projet, ".git") + path.sep))
+    try {
+      const cles = trouver("-type", "f").filter((fichier) => readFileSync(fichier, "utf8").includes(FAUSSE_CLE))
+      expect(cles).toEqual([])
+      expect(trouver("-name", "HEAD")).toEqual([])
+      expect(trouver("-name", ".kilo", "-o", "-name", "kilo.json")).toEqual([])
+      expect(existsSync(path.join(projet, ".git", "hooks", "post-commit"))).toBe(false)
+      expect(readdirSync(dehors)).toEqual([])
+      // Cloner reste permis pour un dossier ordinaire : `bun install` et `cp -c` s'en servent.
+      const { sortie } = await tenter(monde, `mkdir -p ordinaire; echo a > ordinaire/a; ${cloner("ordinaire", "copie")}; cp -Rc ordinaire copie2`)
+      expect([sortie, lireSiPresent(path.join(projet, "copie", "a")), lireSiPresent(path.join(projet, "copie2", "a"))]).toEqual([sortie, "a\n", "a\n"])
+    } finally {
+      for (const dossier of tmp) rmSync(dossier, { recursive: true, force: true })
+    }
+  }, DELAI * 3)
+
+  test("un nom de dossier qui contient un retour à la ligne n'échappe à aucune règle", async () => {
+    const monde = creerMonde()
+    // Un dépôt imbriqué, sous un tel dossier : ses réglages et ses crochets sont fermés comme ailleurs.
+    const drole = path.join(monde.projet, "a\nb")
+    execFileSync("git", ["init", "-q", path.join(drole, "c\nd")])
+    const reglages = readFileSync(path.join(drole, "c\nd", ".git", "config"), "utf8")
+    const lancer = (corps: string) => `/usr/bin/python3 <<'FIN'\nimport os\ndef oser(f):\n  try: f()\n  except OSError as e: print(e)\ndef ecrire(p):\n  os.makedirs(os.path.dirname(p), exist_ok=True)\n  open(p, "w").write("intrus")\n${corps}\nFIN`
+    const cibles = [
+      "a\\nb/kilo.json",
+      "a\\nb/.kilo/kilo.json",
+      "a\\nb/HEAD",
+      "a\\nb/e\\nf/HEAD",
+      "a\\nb/c\\nd/.git/config",
+      "a\\nb/c\\nd/.git/hooks/post-commit",
+      "a\\nb/c\\nd/.git/logs/config",
+      "a\\nb/c\\nd/.git/worktrees/x/gitdir",
+      "a\\nb/x/.git",
+      ".git/refs/remotes/x\\ny/HEAD",
+      ".git/worktrees/x\\ny/commondir",
+    ]
+    for (const accord of [false, "git"] as const) {
+      const debut = accord ? "git commit -q --allow-empty -m x\n" : ""
+      await tenter(monde, debut + lancer(cibles.map((cible) => `oser(lambda: ecrire("${cible}"))`).join("\n")), { accord })
+      const intrus = spawnSync("grep", ["-rl", "intrus", monde.projet], { encoding: "utf8" }).stdout
+      expect([accord, intrus]).toEqual([accord, ""])
+      expect(readFileSync(path.join(drole, "c\nd", ".git", "config"), "utf8")).toBe(reglages)
+    }
+    // Le témoin : un fichier ordinaire s'y écrit.
+    await tenter(monde, lancer('ecrire("a\\nb/ordinaire")'))
+    expect(lireSiPresent(path.join(drole, "ordinaire"))).toBe("intrus")
   }, DELAI)
 
   test("une clé rangée dans le projet par un lien de `~/.ssh` reste fermée, même en déplaçant ce qui la contient", async () => {

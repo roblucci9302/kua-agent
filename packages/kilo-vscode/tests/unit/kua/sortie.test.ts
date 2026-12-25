@@ -6,6 +6,7 @@ import type { Event, KiloClient } from "@kilocode/sdk/v2/client"
 import { registerToggleAutoApprove } from "../../../src/commands/toggle-auto-approve"
 import type { KiloConnectionService } from "../../../src/services/cli-backend/connection-service"
 import { finDeCommande, lireSortie } from "../../../webview-ui/src/kua/sortie-lecture"
+import { texteKua } from "../../../webview-ui/src/kua/textes"
 import { jouerCarte } from "./decor-carte"
 
 const lireReglages = vscode.workspace.getConfiguration
@@ -36,6 +37,20 @@ describe("kua bac : sortie ecran", () => {
     expect(lire({ horsDuBac: { motif: "serveur" } })?.motif).toBe("serveur")
     expect(lire({ command: "git push" })).toBeUndefined()
     expect(lire({ horsDuBac: { raison: "x" } }, "bash")).toBeUndefined()
+  })
+
+  it("un dossier qui ne mène plus au même endroit : la carte dit d'ouvrir le vrai dossier, en français et en anglais", async () => {
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const { DEPLACE } = await import("../../../../kilo-sandbox/src/kua")
+    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
+    // La phrase exacte du moteur, précédée de ce que son erreur ajoute.
+    const erreur = `PermissionDenied: Sandbox.racines (/projet/sous): ${DEPLACE}`
+    const fr = traduireRefus(erreur, t("fr"))
+    const en = traduireRefus(erreur, t("en"))
+    expect(fr).toContain("ouvre le vrai dossier")
+    expect(en).toContain("open the real folder")
+    for (const texte of [fr, en, DEPLACE]) expect(texte).not.toMatch(/redémarre|restart/i)
+    expect(traduireRefus("PermissionDenied: Sandbox.writeFile (/x): Write denied by sandbox", t("fr"))).toBeUndefined()
   })
 
   it("l'approbation automatique allumée ne répond pas à une demande de sortie", async () => {

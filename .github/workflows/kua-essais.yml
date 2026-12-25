@@ -46,7 +46,7 @@ jobs:
         kua agents deconnecte >=12
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
-        kua bac : sortie ecran >=4
+        kua bac : sortie ecran >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -165,7 +165,7 @@ jobs:
         kua reprise moteur >=17
         kua limite moteur >=2
         kua bac : defaut >=6
-        kua bac : profil >=15
+        kua bac : profil >=16
         kua bac : git >=8
         kua bac : sortie >=12
         kua bac : lecture >=4

@@ -5,12 +5,15 @@ import { existsSync, lstatSync, mkdirSync, renameSync, rmSync, symlinkSync, writ
 import path from "node:path"
 import { Effect, Exit } from "effect"
 import { Global } from "@opencode-ai/core/global"
-import { illisible, type SealedProfile } from "@kilocode/sandbox"
+import { illisible, run, type SealedProfile } from "@kilocode/sandbox"
 import { bubblewrap } from "../../../kilo-sandbox/src/bubblewrap"
+import { InstanceState } from "@/effect/instance-state"
+import { profile } from "@/kilocode/sandbox/policy"
 import { SandboxStore } from "@/kilocode/sandbox/store"
 import { bacDeReprise } from "@/kua/bac-arriere-plan"
 import { estSecret, LieuxCourants, refuserLecture } from "@/kua/bac"
 import { TRUNCATION_DIR } from "@/tool/truncation-dir"
+import { provideInstance, testInstanceStoreLayer } from "../fixture/fixture"
 import { applique, contexte, creerMonde, detruireMondes, ecrit, profilDe } from "./decor-bac"
 
 afterAll(detruireMondes)
@@ -61,6 +64,31 @@ describe("kua bac : profil", () => {
       renameSync(`${racine}-deplace`, racine)
       expect(ecrit(await applique(profil()), path.join(racine, "x"))).toBe(true)
     }
+  })
+
+  test("un projet qui mène ailleurs qu'à sa première ouverture est refusé, même atteint par son vrai chemin", async () => {
+    const monde = creerMonde()
+    const sous = path.join(monde.projet, "sous")
+    mkdirSync(sous)
+    // Comme l'application : le moteur reçoit le chemin écrit, et ne garde que le vrai.
+    const ouvrir = (dossier: string) =>
+      Effect.runPromise(
+        provideInstance(dossier)(
+          Effect.gen(function* () {
+            const bac = profile(yield* InstanceState.context, "allow", [], [], monde.lieux)
+            return yield* run(bac, Effect.succeed("ouvert"))
+          }),
+        ).pipe(Effect.provideService(LieuxCourants, monde.lieux), Effect.provide(testInstanceStoreLayer)),
+      ).catch((refus: unknown) => String(refus))
+    expect(await ouvrir(sous)).toBe("ouvert")
+    renameSync(sous, `${sous}-deplace`)
+    symlinkSync(monde.dehors, sous)
+    expect(await ouvrir(sous)).toContain("no longer leads to the same place")
+    // Une session de ce projet redonne ensuite le vrai chemin : ce n'est pas l'utilisateur qui l'a choisi.
+    expect(await ouvrir(monde.dehors)).toContain("no longer leads to the same place")
+    rmSync(sous)
+    renameSync(`${sous}-deplace`, sous)
+    expect(await ouvrir(sous)).toBe("ouvert")
   })
 
   test("un fichier nommé HEAD ne s'écrit pas, ni dans le projet ni dans /tmp ; un dossier de ce nom, si", async () => {

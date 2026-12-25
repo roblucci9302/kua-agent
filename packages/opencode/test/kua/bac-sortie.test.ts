@@ -349,7 +349,7 @@ describe("kua bac : sortie", () => {
     expect(shell).toContain("The sandbox never gives them the user's credentials")
     expect(shell).not.toContain("do not get the user's credentials")
     for (const cas of CAS_CONNUS) expect(shell).toContain(cas)
-    for (const nom of ["git init", "git worktree add", "signed commits", "Docker", "Homebrew", "Cargo"])
+    for (const nom of ["git init", "git worktree add", "git revert", "/head", "signed commits", "Docker", "Homebrew", "Cargo"])
       expect(CAS_CONNUS.join("; ")).toContain(nom)
     expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("never leaves the sandbox")
     expect(consignesDuShell("Run a command.", { ...MAC, client: "cli" })).toBe("Run a command.")
