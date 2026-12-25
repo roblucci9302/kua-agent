@@ -885,6 +885,8 @@ Marqués `kua_change` :
   réglés, comme chez Kilo : il ne reste alors que des agents plus fermés. Il peut retirer « demander » et « plan » seulement s'il
   ne reste rien de plus libre qu'eux.
   `references` et `skills` d'un projet n'ouvrent sans question qu'un dossier dont le vrai chemin est dans le projet.
+  L'écran des réglages n'écrit chez l'utilisateur que son choix : une valeur affichée qui vient d'ailleurs n'est pas recopiée
+  (`kilo-vscode/webview-ui/src/kua/recopie.ts`, appelé par `updateConfig` dans `context/config.tsx` ; essai `recopie.test.ts`).
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
   Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
@@ -893,8 +895,7 @@ Marqués `kua_change` :
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
   `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
-  il se met chez l'utilisateur. L'écran des réglages montre encore la liste mêlée ; y modifier une liste d'exceptions, ou y
-  créer ou importer un mode, peut recopier chez l'utilisateur ce que le projet avait écrit, et c'est alors à lui. Un projet
+  il se met chez l'utilisateur. L'écran des réglages montre encore la liste mêlée. Un projet
   choisit encore l'agent de départ (`default_agent`), les consignes et le nom affiché de ses propres agents, et l'agent d'une de
   ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
   l'utilisateur n'en a pas écrit, mais dans le bac (M12b-1). Un mode hérité de l'utilisateur qui permet les outils MCP les permet

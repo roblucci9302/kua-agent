@@ -31,6 +31,7 @@ import {
   resolveConfig,
 } from "../utils/config-utils"
 import { splitConfigByScope } from "../utils/config-scope"
+import { sansRecopie } from "../kua/recopie" // kua_change
 
 function has(value: Record<string, unknown>) {
   return Object.keys(value).length > 0
@@ -801,9 +802,12 @@ export const ConfigProvider: ParentComponent = (props) => {
 
   function updateConfig(partial: Partial<Config>) {
     // Optimistically update local state with deep merge + null stripping
+    // kua_change: start - ce que l'écran montrait d'un projet ne devient pas un réglage de l'utilisateur
+    const ecrit = sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))
     setConfig((prev) => stripNulls(deepMerge(prev, partial)))
     // Accumulate in draft — will be sent on saveConfig()
-    setDraft((prev) => deepMerge(prev as Config, partial))
+    setDraft((prev) => deepMerge(prev as Config, ecrit))
+    // kua_change: end
     // Clear any stale error from a previous failed save — the user is editing
     // again, so the old error message no longer reflects the current draft.
     setSaveError(null)
