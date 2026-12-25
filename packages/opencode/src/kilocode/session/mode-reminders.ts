@@ -1,11 +1,11 @@
 import { Effect } from "effect"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { Agent } from "@/agent/agent"
-import { Permission } from "@/permission"
 import { PartID } from "@/session/schema"
 import { Session } from "@/session/session"
 import AGENT_SWITCH from "./agent-switch.txt"
 import { KiloSessionPrompt } from "./prompt"
+import { refuse } from "@/kua/droits" // kua_change: M12b-2
 
 /**
  * Single policy for the mode reminders sent to the model.
@@ -20,7 +20,7 @@ import { KiloSessionPrompt } from "./prompt"
  * `docs/**`) cannot be summarised safely from a catch-all check.
  */
 export namespace KiloModeReminders {
-  export type Target = Pick<Agent.Info, "name" | "displayName" | "permission" | "native">
+  export type Target = Pick<Agent.Info, "name" | "displayName" | "permission" | "native" | "droits"> // kua_change: M12b-2, `droits`
 
   export const READONLY =
     "This agent cannot modify files or run mutating commands. If a request needs implementation, suggest switching to an agent that can."
@@ -29,7 +29,7 @@ export namespace KiloModeReminders {
     "Use the tools according to this agent's configured permissions; the permission system reports what is allowed."
 
   export function writable(agent: Target) {
-    return Permission.evaluate("edit", "*", agent.permission).action !== "deny"
+    return !refuse("edit", "*", agent) // kua_change: M12b-2
   }
 
   export function capability(agent: Target) {

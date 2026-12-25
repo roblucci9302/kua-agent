@@ -17,6 +17,7 @@ import type { Config } from "../../config/config"
 import { Provider } from "../../provider/provider"
 import z from "zod"
 import { selectModel } from "./model-selection"
+import { droits } from "@/kua/droits" // kua_change: M12b-2
 
 const log = Log.create({ service: "kilocode-task-model" })
 
@@ -126,11 +127,24 @@ export namespace KiloTask {
    * The caller must resolve `caller` (Agent.Info) and `session` (Session.Info)
    * before calling. This function is pure/synchronous.
    */
+  // kua_change: start - M12b-2: the user's ceilings, then the project's own, each computed apart
   export function inherited(input: {
     caller: Agent.Info
     session: Pick<Session.Info, "permission">
     mcp: Config.Info["mcp"]
   }): Permission.Ruleset {
+    const { regles, projet } = droits(input.caller)
+    const siens = ceilings({ ...input, caller: { native: input.caller.native, permission: regles } })
+    if (!projet.length) return siens
+    return merge(siens, ceilings({ mcp: input.mcp, session: {}, caller: { native: input.caller.native, permission: projet } }))
+  }
+
+  function ceilings(input: {
+    caller: { native?: boolean; permission: Permission.Ruleset }
+    session: Pick<Session.Info, "permission">
+    mcp: Config.Info["mcp"]
+  }): Permission.Ruleset {
+    // kua_change: end
     const session = input.session.permission ?? []
     const rules = Permission.merge(input.caller.permission ?? [], session)
     const edit = input.caller.native === false ? session : rules

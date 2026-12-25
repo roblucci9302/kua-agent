@@ -11,6 +11,7 @@ import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { BoardEnabled } from "./enabled"
 import { BoardStore } from "./store"
 import { BoardNotice } from "./notice"
+import { droits, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 
 export namespace BoardContext {
   type Cache = { cursor: number; failed: boolean }
@@ -18,7 +19,7 @@ export namespace BoardContext {
   type Input = {
     cache: Cache
     session: Pick<Session.Info, "id" | "permission">
-    agent: Pick<Agent.Info, "name" | "permission">
+    agent: Pick<Agent.Info, "name" | "permission" | "droits"> // kua_change: M12b-2, `droits`
     user: MessageV2.User
   }
 
@@ -43,8 +44,15 @@ export namespace BoardContext {
   export function allowed(input: Pick<Input, "session" | "agent" | "user">) {
     return (
       input.user.tools?.board_read !== false &&
-      Permission.evaluate("board_read", "*", input.agent.permission, KiloSessionPrompt.guardPermissions(input))
-        .action === "allow"
+      // kua_change: start - M12b-2: allowed by the user, and neither asked nor refused by the project
+      Permission.decider("board_read", "*", {
+        ruleset: Permission.merge(
+          droits(input.agent).regles,
+          KiloSessionPrompt.guardPermissions({ agent: sansProjet(input.agent), session: input.session }),
+        ),
+        projet: droits(input.agent).projet,
+      }).action === "allow"
+      // kua_change: end
     )
   }
 

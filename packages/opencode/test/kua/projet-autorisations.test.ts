@@ -216,7 +216,7 @@ const SEUL: Readonly<Record<Regle | "rien", readonly Reponse[]>> = {
 }
 const deLUtilisateur = (reponse: Regle | "rien") =>
   reponse === "rien" ? {} : { bash: reponse, read: reponse, edit: reponse }
-const attendues = (seul: readonly Reponse[], { sansDemande }: Source) => [
+const attendues = (seul: readonly Reponse[], { sansDemande }: Source): Reponse[] => [
   seul[0],
   sansDemande ? seul[1] : plusStricte(seul[1]!, "demande"),
   "refus",

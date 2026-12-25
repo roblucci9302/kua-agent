@@ -20,6 +20,7 @@ import { KiloReadObject } from "@/kilocode/tool/read-object"
 import * as Extract from "../kilocode/tool/read-extract"
 import * as TextStream from "../kilocode/text-stream"
 import { refuserLecture } from "@/kua/bac" // kua_change: M12a
+import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 // kilocode_change end
 
 const DEFAULT_READ_LIMIT = 2000
@@ -212,10 +213,11 @@ export const ReadTool = Tool.define<
       const title = path.relative(instance.worktree, requested)
       // kilocode_change start - resolve V1 configured references without introducing a Core location-layer dependency
       const config = yield* Effect.serviceOption(Config.Service)
+      const cfg = config._tag === "Some" ? yield* config.value.get() : undefined // kua_change: M12b-2
       const references =
-        config._tag === "Some"
+        cfg !== undefined
           ? KiloConfiguredReference.resolveAll({
-              references: (yield* config.value.get()).reference ?? {},
+              references: KuaAutorisations.references(cfg, instance, cfg.reference ?? {}), // kua_change: M12b-2
               directory: instance.directory,
               worktree: instance.worktree,
             })

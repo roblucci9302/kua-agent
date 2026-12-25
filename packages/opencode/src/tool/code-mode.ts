@@ -6,10 +6,10 @@ import { MCP } from "@/mcp"
 import { McpCatalog } from "@/mcp/catalog"
 import { Agent } from "@/agent/agent"
 import { Session } from "@/session/session"
-import { Permission } from "@/permission"
 import { Plugin } from "@/plugin"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
 import { EffectBridge } from "@/effect/bridge" // kilocode_change
+import { visibles } from "@/kua/droits" // kua_change: M12b-2
 
 export const CODE_MODE_TOOL = "execute"
 
@@ -218,9 +218,8 @@ export const CodeModeTool = Tool.define(
         }
         const agent = yield* agents.get(ctx.agent)
         const session = yield* sessions.get(ctx.sessionID).pipe(Effect.orDie)
-        const ruleset = Permission.merge(agent.permission, session.permission ?? [])
         const restricted = yield* bridge.run(SandboxPolicy.networkRestricted(ctx.sessionID)) // kilocode_change
-        const mcpTools = restricted ? {} : Permission.visibleTools(yield* mcp.tools(), ruleset) // kilocode_change
+        const mcpTools = restricted ? {} : visibles(yield* mcp.tools(), agent, session.permission) // kilocode_change // kua_change: M12b-2
         const servers = Object.keys(yield* mcp.clients()).map(McpCatalog.sanitize)
         const catalog = [...groupByServer(mcpTools, servers).values()].flat()
 

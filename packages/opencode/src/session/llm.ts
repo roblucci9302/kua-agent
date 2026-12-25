@@ -48,6 +48,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LLMAISDK } from "./llm/ai-sdk"
 import { LLMNativeRuntime } from "./llm/native-runtime"
 import { LLMRequestPrep } from "./llm/request"
+import { droits } from "@/kua/droits" // kua_change: M12b-2
 
 const log = Log.create({ service: "llm" }) // kilocode_change
 
@@ -225,8 +226,11 @@ const live: Layer.Layer<
         workflowModel.sessionID = input.sessionID
         workflowModel.systemPrompt = prepared.system.join("\n")
         // kilocode_change start - apply the session ruleset to workflow tool calls before dispatch
-        const ruleset = Permission.merge(input.agent.permission ?? [], input.permission ?? [])
-        const gate = KiloWorkflowTools.gate({ tools: prepared.tools, ruleset })
+        // kua_change: start - M12b-2
+        const { regles, projet } = droits(input.agent)
+        const ruleset = Permission.merge(regles, input.permission ?? [])
+        const gate = KiloWorkflowTools.gate({ tools: prepared.tools, ruleset, projet })
+        // kua_change: end
         // kilocode_change end
         workflowModel.toolExecutor = async (toolName, argsJson, _requestID) => {
           // kilocode_change start

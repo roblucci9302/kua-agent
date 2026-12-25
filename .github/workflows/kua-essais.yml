@@ -167,6 +167,7 @@ jobs:
         ./test/tool/grep.test.ts
         ./test/kua/projet-autorisations.test.ts
         ./test/kua/projet-autorisations-moteur.test.ts
+        ./test/kua/projet-lecteurs.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -200,7 +201,7 @@ jobs:
         ./test/kilocode/permission/provenance.test.ts
         ./test/kilocode/permission/skill-shell.test.ts
         ./test/kilocode/session/workflow-tools.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "96"
+      FICHIERS_MOTEUR_ATTENDUS: "97"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
