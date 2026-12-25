@@ -475,6 +475,8 @@ describe("kua racine : ordinaires", () => {
     ] as const) {
       expect([ici, racineGit(ici)]).toEqual([ici, racine])
       expect([ici, portrait(ici, true)]).toEqual([ici, portrait(ici, false)])
+      // Un dossier pas encore créé est jugé là où il le sera.
+      expect([ici, racineGit(path.join(ici, "pas", "encore"))]).toEqual([ici, racine])
     }
   }, DELAI)
 

@@ -188,10 +188,16 @@ const parents = (depuis: string): string[] => {
   return dessus === depuis ? [depuis] : [depuis, ...parents(dessus)]
 }
 
+/** Un dossier pas encore créé est jugé là où il le sera. */
+function existant(ici: string) {
+  const present = parents(path.resolve(ici)).find((dossier) => entree(dossier) !== undefined)
+  return realpathSync.native(present ?? ici)
+}
+
 /** Le dépôt de ce dossier : celui du `.git` le plus proche, en remontant. */
 export function lireDepot(ici: string): Lecture {
   try {
-    const dossiers = parents(realpathSync.native(ici))
+    const dossiers = parents(existant(ici))
     const rang = dossiers.findIndex((dossier) => entree(path.join(dossier, GIT)) !== undefined)
     const racine = dossiers[rang]
     // Git prend aussi pour un dépôt un dossier rangé comme un `.git`, sans ce nom. Kua, non.
@@ -199,7 +205,7 @@ export function lireDepot(ici: string): Lecture {
     if (racine !== undefined) return { etat: "depot", depot: lireGit(racine, nu) }
     return { etat: nu ? "refus" : "aucun" }
   } catch {
-    return { etat: existe(ici) ? "refus" : "aucun" }
+    return { etat: "refus" }
   }
 }
 
