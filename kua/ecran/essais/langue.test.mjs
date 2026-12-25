@@ -7,8 +7,8 @@ import { test } from "node:test";
 import * as banc from "../mesurer-coque.mjs";
 
 const lu = {
-  fr: { sections: ["Structure", "Chronologie"], onglets: ["Fichiers", "Recherche", "Versions"], texte: "Explorateur Structure Chronologie", etat: "L 1, col 1 Espaces : 2", versions: "Le dossier n'a pas de référentiel Git", menus: ["Apple", "Kua", "Fichier", "Edition"] },
-  en: { sections: ["Outline", "Timeline"], onglets: ["Files", "Search", "Versions"], texte: "Outline Timeline", etat: "Ln 1, Col 1 Spaces: 2", versions: "The folder doesn't have a Git repository", menus: ["Apple", "Kua", "File", "Edit"] },
+  fr: { sections: ["Structure", "Chronologie"], onglets: ["Fichiers", "Recherche", "Versions"], texte: "Explorateur Structure Chronologie", etat: "L 1, col 1 Espaces : 2", versions: "Le dossier n'a pas de référentiel Git", boutons: ["Initialiser un dépôt", "Publier sur GitHub"], menus: ["Apple", "Kua", "Fichier", "Edition"] },
+  en: { sections: ["Outline", "Timeline"], onglets: ["Files", "Search", "Versions"], texte: "Outline Timeline", etat: "Ln 1, Col 1 Spaces: 2", versions: "The folder doesn't have a Git repository", boutons: ["Initialize Repository", "Publish to GitHub"], menus: ["Apple", "Kua", "File", "Edit"] },
 };
 
 test("langue : chaque langue passe avec ses textes, et échoue avec ceux de l'autre", () => {
@@ -21,6 +21,10 @@ test("langue : chaque langue passe avec ses textes, et échoue avec ceux de l'au
 test("langue : un seul mot anglais suffit ; des menus non lus ne comptent pas", () => {
   assert.ok(!banc.lignesLangue({ ...lu.fr, texte: "OUTLINE" }, "fr", "essai").every(Boolean));
   assert.ok(banc.lignesLangue({ ...lu.fr, menus: null }, "fr", "essai").every(Boolean));
+});
+
+test("langue : un bouton resté en anglais est un écart", () => {
+  assert.ok(!banc.lignesLangue({ ...lu.fr, boutons: ["Initialize Repository"] }, "fr", "essai").every(Boolean));
 });
 
 test("langue : hors d'un Mac de GitHub, rien n'est lancé", () => {

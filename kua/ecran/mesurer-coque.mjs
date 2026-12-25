@@ -4243,11 +4243,11 @@ const DELAI_MENUS_MS = 20_000;
 export const ATTENDU_LANGUE = {
   fr: {
     systeme: "fr-FR", onglets: ONGLETS_LATERAUX, sections: ["Structure", "Chronologie"], interdits: ["Outline", "Timeline", "Explorer"],
-    etat: "Espaces", versions: "n'a pas de référentiel Git", menus: ["Fichier", "Edition"], menusInterdits: ["File", "Edit"],
+    etat: "Espaces", versions: "n'a pas de référentiel Git", bouton: "Initialiser un dépôt", menus: ["Fichier", "Edition"], menusInterdits: ["File", "Edit"],
   },
   en: {
     systeme: "en-US", onglets: ONGLETS_LATERAUX_EN, sections: ["Outline", "Timeline"], interdits: ["Structure", "Chronologie", "Fichiers", "Recherche"],
-    etat: "Spaces", versions: "doesn't have a Git repository", menus: ["File", "Edit"], menusInterdits: ["Fichier", "Edition"],
+    etat: "Spaces", versions: "doesn't have a Git repository", bouton: "Initialize Repository", menus: ["File", "Edit"], menusInterdits: ["Fichier", "Edition"],
   },
 };
 
@@ -4264,6 +4264,7 @@ export function lignesLangue(lu, langue, etape) {
     ligne(`${etape} : onglets`, attendu.onglets.join(", "), lu.onglets.join(", ") || "aucun", lu.onglets.join() === attendu.onglets.join()),
     ligne(`${etape} : barre du bas`, `contient « ${attendu.etat} »`, `« ${lu.etat} »`, motEntier(attendu.etat).test(lu.etat)),
     ligne(`${etape} : vue Versions (extension Git)`, `contient « ${attendu.versions} »`, `« ${lu.versions.replace(/\s+/g, " ").slice(0, 160)} »`, lu.versions.includes(attendu.versions)),
+    ligne(`${etape} : bouton de la vue Versions`, `« ${attendu.bouton} »`, lu.boutons.join(", ") || "aucun", lu.boutons.includes(attendu.bouton)),
   ];
   if (lu.menus) {
     const ok = attendu.menus.every((m) => lu.menus.includes(m)) && !attendu.menusInterdits.some((m) => lu.menus.includes(m));
@@ -4341,6 +4342,7 @@ async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe) {
   const SCM = `(document.querySelector('.part.sidebar .content')?.innerText ?? '')`;
   await attendreCondition(client, `/Initiali[sz]/.test(${SCM})`, DELAI_VUE_MS);
   lu.versions = await client.evaluer(SCM);
+  lu.boutons = await client.evaluer(`(() => { ${OUTILS_PAGE} return [...document.querySelectorAll('.part.sidebar .content .monaco-button')].filter(visible).map((b) => b.innerText.trim()); })()`);
   if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}-versions.png`));
   console.log(`texte affiché : ${`${lu.texte}\n${lu.versions}`.replace(/\s+/g, " ")}`);
   client.fermer();
