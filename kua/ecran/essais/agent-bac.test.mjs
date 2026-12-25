@@ -171,7 +171,8 @@ class KuaAuBac {
   }
 
   async agir(methode, params) {
-    if (methode === "Page.captureScreenshot") return { data: Buffer.from("image").toString("base64") };
+    // Comme le vrai panneau, une page dans la fenêtre : seule la fenêtre se photographie (`fenetre`).
+    if (methode === "Page.captureScreenshot") throw new Error("Command can only be executed on top-level targets");
     if (methode === "Input.insertText") this.corps.activeElement.value = params.text;
     if (methode === "Input.dispatchKeyEvent" && params.type === "keyDown" && params.key === "Enter") {
       const texte = this.corps.querySelector("textarea").value;
@@ -193,6 +194,11 @@ class KuaAuBac {
   }
 }
 
+const fenetre = () => ({ envoyer: async (methode) => {
+  assert.equal(methode, "Page.captureScreenshot", "la fenêtre ne sert qu'à l'image");
+  return { data: Buffer.from("image").toString("base64") };
+} });
+
 async function ouvrir(defauts = {}) {
   const espace = banc.preparerEspace(null, null);
   const etat = {};
@@ -203,6 +209,7 @@ async function ouvrir(defauts = {}) {
   const fausseCle = banc.poserFausseCle({ env: GITHUB, maison, plateforme: "darwin" });
   const kua = new KuaAuBac(espace, fausseCle, maison, defauts);
   etat.clientAgent = kua.client;
+  etat.client = fenetre();
   const contexte = {
     espace, etat, fausseCle, modeAgent: banc.MODES_AGENT[MODE], delaiEtapeMs: 1500, reposMs: 150,
     options: { capture: join(espace.racine, "etape-2.png") },
