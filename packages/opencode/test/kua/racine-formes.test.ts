@@ -125,6 +125,17 @@ const FORMES: readonly Forme[] = [
     fuite: maison,
   },
   {
+    nom: "un chemin qui n'est pas de l'UTF-8, à côté du nom qu'un lecteur y lirait",
+    poser: (d) => {
+      poserGit(d, path.join(d.recu, "vrai\ufffd"))
+      poserGit(d, path.join(d.recu, "vrai"), d.maison)
+      const nom = Buffer.concat([Buffer.from(`${d.recu}/vrai`), Buffer.from([0xff])])
+      renameSync(path.join(d.recu, "vrai"), nom)
+      writeFileSync(path.join(d.recu, ".git"), Buffer.concat([Buffer.from("gitdir: vrai"), Buffer.from([0xff, 0x0a])]))
+    },
+    fuite: maison,
+  },
+  {
     nom: "un chemin de deux lignes",
     poser: (d) => {
       poserGit(d, path.join(d.recu, "vrai\nautre"), d.maison)
@@ -192,12 +203,12 @@ const FORMES: readonly Forme[] = [
     fuite: maison,
   },
   {
+    // Un git récent refuse de lui-même ; un plus ancien remontait.
     nom: "`.git` ni fichier ni dossier, sous un dépôt réglé vers ailleurs",
     poser: (d) => {
       poserAuDessus(d)
       execFileSync("mkfifo", [path.join(d.recu, ".git")])
     },
-    fuite: maison,
   },
   // Un dossier `.git` que git ne reconnaît pas : il continue plus haut.
   {

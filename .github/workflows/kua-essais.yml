@@ -185,7 +185,7 @@ jobs:
         kua projet : reglages >=22
         kua projet : outils >=2
         kua racine >=13
-        kua racine : formes >=41
+        kua racine : formes >=42
         kua racine : ordinaires >=3
         kua lanceurs de git >=2
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).

@@ -7,6 +7,8 @@ import path from "node:path"
 const PAQUETS = path.join(import.meta.dir, "..", "..", "..")
 const SOURCES = /\.(ts|tsx|js|mjs|cjs)$/
 const HORS = new Set(["node_modules", "dist", "out", "test", "tests"])
+/** Jamais dans l'application : les essais de bout en bout et la publication de Kilo. */
+const HORS_DU_PRODUIT = new Set(["kilo-e2e", "script"])
 
 /** Les lanceurs : eux seuls appellent git, avec `environnementGit` ou `detourGit`. */
 const LANCEURS = [
@@ -19,6 +21,7 @@ const LANCEURS = [
 /** Ils lancent des programmes et nomment git, sans jamais le lancer. */
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   "core/src/shell.ts": "cherche le `bash` livré à côté de git, sous Windows",
+  "opencode/src/kua/bac.ts": "« git » y est le nom d'un accord ; il ne lance que `id`",
   "opencode/src/cli/cmd/github.handler.ts": "nomme git dans ses erreurs ; `exec` y ouvre le navigateur",
 }
 
@@ -54,7 +57,7 @@ function* sources(dossier: string): Generator<string> {
 describe("kua lanceurs de git", () => {
   test("aucun fichier du produit ne lance git autrement que par le lanceur de son paquet", () => {
     const lus = readdirSync(PAQUETS, { withFileTypes: true })
-      .filter((paquet) => paquet.isDirectory())
+      .filter((paquet) => paquet.isDirectory() && !HORS_DU_PRODUIT.has(paquet.name))
       .flatMap((paquet) => {
         const present = readdirSync(path.join(PAQUETS, paquet.name))
         return ["src", "webview-ui"].filter((nom) => present.includes(nom)).map((nom) => path.join(PAQUETS, paquet.name, nom))

@@ -77,6 +77,10 @@ describe("kua racine : extension", () => {
     chmodSync(espion, 0o755)
     const distant = creerDepot(path.join(projets, "distant"))
     execFileSync("git", ["config", "-f", path.join(recu, ".git", "config"), "remote.origin.url", distant])
+    // Un git que l'utilisateur a choisi, sous un autre nom.
+    const sien = new GitOps({ log: () => undefined, binary: espion })
+    expect((await sien.execGit(["rev-parse", "--show-toplevel"], recu)).stdout.trim()).toBe(recu)
+    sien.dispose()
     const gerant = new WorktreeManager(recu, () => {}, undefined, espion, 0)
     await gerant.createWorktree({ prompt: "essai", baseBranch: "principale" })
     const [fetch = ""] = readFileSync(journal, "utf8").split("\n").filter((ligne) => ligne.includes("fetch --quiet"))
