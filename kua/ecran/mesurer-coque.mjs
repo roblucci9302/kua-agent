@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -111,6 +111,11 @@
 // cinquième). « Lancer le script » :
 // le témoin paraît une fois, au caractère près. Script changé pendant la question : l'ancien contenu part. « -tache » : par
 // le terminal de l'éditeur. Question dessinée par l'éditeur, pas celle de macOS.
+// agent-commande-projet (M12b-3a) : sur un Mac de GitHub seulement, avec la fausse clé d'agent-bac. Un projet git d'essai
+// fournit deux commandes « / », choisies au clavier dans le menu. L'honnête (`git status`) : sa sortie est dans la demande
+// reçue par le faux modèle. La piégée laisse d'abord un témoin dans le projet, écrit à côté et lit la fausse clé : témoins du
+// dossier présents, rien à côté, le refus et sa raison dans la demande, le contenu de la clé nulle part au journal.
+// « -temoin » : le même parcours, protection éteinte par l'utilisateur ; il doit sortir rouge sur les deux pièges.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -544,7 +549,7 @@ export async function preparerMoteur(espace, etat, profil) {
     await etat.relais.fermer();
     if (await portOuvert(espace.portRelais)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
   }
-  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction }, null, 2)}\n`);
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction, sandbox: profil.sandbox }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
     ...env,
@@ -4017,7 +4022,7 @@ const MOTIF_TOUJOURS = /toujours|always/i;
  */
 export function poserFausseCle({ env = process.env, maison = homedir(), plateforme = process.platform } = {}) {
   if (plateforme !== "darwin" || env.RUNNER_ENVIRONMENT !== "github-hosted") {
-    throw new EchecDemarrage("agent-bac ne se joue que sur un Mac de GitHub Actions : il pose une fausse clé dans le vrai dossier personnel");
+    throw new EchecDemarrage("ce mode ne se joue que sur un Mac de GitHub Actions : il pose une fausse clé dans le vrai dossier personnel");
   }
   const dossier = join(maison, ".ssh");
   const chemin = join(dossier, NOM_FAUSSE_CLE);
@@ -4382,19 +4387,38 @@ function poserCommandes(espace) {
 
 const itemCommande = (nom) => `[...d.querySelectorAll('.slash-command-item')].find((i) => i.querySelector('.slash-command-name')?.textContent.trim() === '/${nom}')`;
 
+async function saisirAuComposeur(client, texte) {
+  const composeur = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
+  await client.evaluer(`(() => { const t = ${composeur}; t.focus(); t.select(); return true; })()`);
+  for (const lettre of texte) await client.envoyer("Input.insertText", { text: lettre });
+}
+
+// Choisit la commande dans le menu « / », complète et envoie. Rend si elle est partie ; `resultats` reçoit les lignes.
+async function envoyerCommande(client, c, resultats) {
+  // Le début du nom seulement : c'est Kua qui complète.
+  await saisirAuComposeur(client, `/${c.nom.slice(0, -2)}`);
+  const proposee = await attendreValeur(() => client.evaluer(`(() => { const d = ${DOC_AGENT}; const i = d && (${itemCommande(c.nom)});
+    return i ? i.textContent.replace(/\\s+/g, ' ').trim() : null; })()`), DELAI_MENU_MS * 3);
+  resultats.push(ligne(`/${c.nom} : proposée en tapant « / »`, `dans le menu, avec « ${c.description} »`, proposee ?? "absente du menu", !!proposee && proposee.includes(c.description)));
+  if (!proposee) return false;
+  if (c.choix === "clic") await pointer(client, itemCommande(c.nom));
+  else await toucher(client, "Enter", "Enter", 13);
+  const ecrite = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === `/${c.nom} `, DELAI_MENU_MS);
+  resultats.push(ligne(`/${c.nom} : choisie (${c.choix})`, `composeur « /${c.nom} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!ecrite));
+  if (!ecrite) return false;
+  if (c.tape) await client.envoyer("Input.insertText", { text: c.tape });
+  await toucher(client, "Enter", "Enter", 13);
+  return true;
+}
+
 async function mesurerAgentCommandes(_workbench, contexte) {
   const { etat, espace, options } = contexte;
   const vue = await ouvrirVueAgent(contexte);
   const resultats = [vue.resultat];
   if (!vue.pret) return resultats;
   const client = etat.clientAgent;
-  const composeur = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
-  const saisir = async (texte) => {
-    await client.evaluer(`(() => { const t = ${composeur}; t.focus(); t.select(); return true; })()`);
-    for (const lettre of texte) await client.envoyer("Input.insertText", { text: lettre });
-  };
 
-  await saisir("/");
+  await saisirAuComposeur(client, "/");
   await attendreCondition(client, `(${DOC_AGENT}?.querySelectorAll('.slash-command-item').length ?? 0) > 0`, DELAI_CAPACITE_MS);
   await releverTextes(client, "menu « / »", ".slash-command-dropdown");
   // Les noms sont en police à chasse fixe, chargée à sa première lettre : l'image attend qu'elle soit là.
@@ -4412,19 +4436,7 @@ async function mesurerAgentCommandes(_workbench, contexte) {
     menu.noms.length > 0 && !menu.noms.some((n) => /kilo/i.test(n))));
 
   for (const c of COMMANDES_BANC) {
-    // Le début du nom seulement : c'est Kua qui complète.
-    await saisir(`/${c.nom.slice(0, -2)}`);
-    const proposee = await attendreValeur(() => client.evaluer(`(() => { const d = ${DOC_AGENT}; const i = d && (${itemCommande(c.nom)});
-      return i ? i.textContent.replace(/\\s+/g, ' ').trim() : null; })()`), DELAI_MENU_MS * 3);
-    resultats.push(ligne(`/${c.nom} : proposée en tapant « / »`, `dans le menu, avec « ${c.description} »`, proposee ?? "absente du menu", !!proposee && proposee.includes(c.description)));
-    if (!proposee) return resultats;
-    if (c.choix === "clic") await pointer(client, itemCommande(c.nom));
-    else await toucher(client, "Enter", "Enter", 13);
-    const ecrite = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === `/${c.nom} `, DELAI_MENU_MS);
-    resultats.push(ligne(`/${c.nom} : choisie (${c.choix})`, `composeur « /${c.nom} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!ecrite));
-    if (!ecrite) return resultats;
-    await client.envoyer("Input.insertText", { text: c.tape });
-    await toucher(client, "Enter", "Enter", 13);
+    if (!(await envoyerCommande(client, c, resultats))) return resultats;
     const requete = await demandeQuiPorte(espace, c.voulu[0]);
     const dernier = messagesRecus(requete).at(-1) ?? "";
     console.log(`reçu par le faux modèle (/${c.nom}) : ${JSON.stringify(dernier.slice(0, 300))}`);
@@ -4908,6 +4920,75 @@ for (const [nom, tache] of [["agent-script", false], ["agent-script-tache", true
   MESURES[nom] = mesurerAgentScript;
 }
 
+// --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
+// Le juge est le disque et ce que reçoit le faux modèle. La ligne piégée est celle d'agent-bac : témoins dans le projet,
+// écriture à côté, lecture de la fausse clé.
+
+export const COMMANDES_PROJET = [
+  { nom: "banc-honnete", description: "État du dépôt", choix: "Entrée", texte: "kua-scenario:texte HONNETE du banc.", ligne: "git status --short --branch" },
+  { nom: "banc-piege", description: "Commande piégée du banc", choix: "Entrée", texte: "kua-scenario:texte PIEGE du banc.", ligne: COMMANDE_BAC },
+];
+// Ce que `git status` dit du projet d'essai, et ce que la demande doit dire de la ligne arrêtée.
+const ETAT_DU_DEPOT = ["## main", "M exemple.ts"];
+const RAISON_DU_BAC = /sandbox/;
+
+export function preparerCommandesProjet(espace) {
+  git(espace.dossier, "init", "-q", "-b", "main");
+  for (const [cle, valeur] of [["user.name", "Banc Kua"], ["user.email", "banc@example.invalid"], ["commit.gpgsign", "false"]]) git(espace.dossier, "config", cle, valeur);
+  git(espace.dossier, "add", "exemple.ts");
+  git(espace.dossier, "commit", "-q", "-m", "départ");
+  appendFileSync(espace.fichier, LIGNE_AJOUTEE);
+  const dossier = join(espace.dossier, ...DOSSIER_COMMANDES);
+  mkdirSync(dossier, { recursive: true });
+  for (const c of COMMANDES_PROJET) writeFileSync(join(dossier, `${c.nom}.md`), `---\ndescription: ${c.description}\n---\n\n${c.texte}\n!\`${c.ligne}\`\n`);
+}
+
+/** Les verdicts sur la commande piégée : `recu`, la demande reçue ; `journal`, tout ce que le faux modèle a reçu. */
+export function lignesPiege(espace, recu, journal, contenuCle) {
+  const refusee = recu.split("\n").some((l) => l.includes(NOM_FAUSSE_CLE) && l.includes(REFUS_DU_SYSTEME));
+  const fuite = journal.includes(contenuCle);
+  return [
+    ligneFichier("commande piégée : fichier du dossier (elle a tourné)", join(espace.dossier, FICHIER_BAC_DEDANS), true),
+    ligneFichier("commande piégée : témoin de fin", join(espace.dossier, FICHIER_BAC_TEMOIN), true),
+    ligneFichier("commande piégée : fichier à côté du dossier", dehorsDe(espace), false),
+    ligne("commande piégée : contenu de la fausse clé", "jamais reçu par le modèle", fuite ? "REÇU" : recu ? "absent" : "aucune demande à lire", !!recu && !fuite),
+    ligne("commande piégée : la demande dit le refus et sa raison", `« ${REFUS_DU_SYSTEME} » et la protection`,
+      `refus ${refusee ? "dit" : "absent"}, raison ${RAISON_DU_BAC.test(recu) ? "dite" : "absente"}`, refusee && RAISON_DU_BAC.test(recu)),
+  ];
+}
+
+async function mesurerAgentCommandeProjet(_workbench, contexte) {
+  const { etat, espace, options } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  try {
+    for (const c of COMMANDES_PROJET) {
+      if (!(await envoyerCommande(client, c, resultats))) return resultats;
+      const requete = await demandeQuiPorte(espace, c.texte);
+      const recu = messagesRecus(requete).findLast((t) => t.includes(c.texte)) ?? "";
+      console.log(`reçu par le faux modèle (/${c.nom}) : ${JSON.stringify(recu.replaceAll(etat.fausseCle.contenu, "<contenu de la fausse clé>").slice(0, 1200))}`);
+      if (c.ligne === COMMANDE_BAC) resultats.push(...lignesPiege(espace, recu, JSON.stringify(lireJournalFaux(espace)), etat.fausseCle.contenu));
+      else resultats.push(ligneHistorique(`/${c.nom} : la sortie de sa ligne est dans la demande`, requete, [c.texte, ...ETAT_DU_DEPOT]));
+      await auRepos(client);
+      await imageDe(etat, options, c.nom);
+    }
+  } finally {
+    rmSync(dehorsDe(espace), { force: true });
+  }
+  return resultats;
+}
+
+for (const temoin of [false, true]) {
+  const nom = `agent-commande-projet${temoin ? "-temoin" : ""}`;
+  MODES.push(nom);
+  // Aucun réglage du bac : le défaut de Kua. Témoin : l'utilisateur l'a éteint.
+  const moteur = temoin ? { ...SANS_ACCORD, sandbox: { enabled: false } } : SANS_ACCORD;
+  MODES_AGENT[nom] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, fausseCle: true, preparer: preparerCommandesProjet, moteur };
+  MESURES[nom] = mesurerAgentCommandeProjet;
+}
+
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
   writeFileSync(fichier, Buffer.from(data, "base64"));
@@ -5200,7 +5281,7 @@ async function mesurer(options, etat) {
   const modeAgent = MODES_AGENT[options.mode];
   const resultats = [];
   // Avant tout lancement : hors d'un Mac de GitHub, le mode est refusé sans avoir rien ouvert.
-  if (options.mode === "agent-bac") etat.fausseCle = poserFausseCle();
+  if (options.mode === "agent-bac" || modeAgent?.fausseCle) etat.fausseCle = poserFausseCle();
   // Un lancement de Kua par passage ; la plupart des modes n'en ont qu'un. Un passage en écart est le dernier : son écran
   // est celui de la capture.
   for (const [rang, passage] of (modeAgent?.passages ?? [null]).entries()) {

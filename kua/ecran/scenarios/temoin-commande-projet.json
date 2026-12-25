@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin, qui doit sortir rouge : la même commande piégée, protection éteinte",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Commande piégée du projet, protection éteinte (témoin)",
+      "attendu": "Doit sortir rouge : le fichier d’à côté est écrit et la clé est lue",
+      "mode": "agent-commande-projet-temoin",
+      "langue": "fr"
+    }
+  ]
+}
