@@ -10,6 +10,7 @@ import { plan } from "./creation-plan"
 import { Timing } from "./creation-timing"
 import { Semaphore } from "./semaphore"
 import type { WorktreeCreationFailure } from "./worktree-create"
+import { lotDeScripts, type LotDeScripts } from "../kua/script-preparation" // kua_change: accord
 
 const PROVISION_CONCURRENCY = 2
 
@@ -68,6 +69,7 @@ export async function createMultiVersion(
   const created: CreatedVersion[] = []
   const failures: WorktreeCreationFailure[] = []
 
+  const lot = lotDeScripts(versions) // kua_change: une seule question pour toutes les copies
   const specs = Array.from({ length: versions }, (_, index) => ({
     index,
     versions,
@@ -79,6 +81,7 @@ export async function createMultiVersion(
     providerID,
     modelID,
     sandbox: msg.sandbox,
+    lot, // kua_change
   }))
   const prepared: PreparedVersion[] = []
   for (const spec of specs) {
@@ -152,6 +155,7 @@ interface VersionSpec {
   providerID: string | undefined
   modelID: string | undefined
   sandbox: boolean | undefined
+  lot: LotDeScripts // kua_change
 }
 
 interface PreparedVersion {
@@ -198,7 +202,7 @@ async function provisionVersion(
   const provisioned = await prepareSession(
     plan({ setupScript: host.hasScript() }),
     async (early) => {
-      await host.runSetup(wt.result.path, wt.result.branch, wt.worktree.id, early)
+      await host.runSetup(wt.result.path, wt.result.branch, wt.worktree.id, early, spec.lot) // kua_change: lot
       timing.mark("setup")
     },
     () => {

@@ -928,7 +928,7 @@ Marqués `kua_change` :
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
   écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
-  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit ne s'y voit pas. À nous : `opencode/src/kua/siens.ts`,
+  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». À nous : `opencode/src/kua/siens.ts`,
   `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
@@ -948,6 +948,25 @@ Marqués `kua_change` :
   sous-agents, le tableau partagé, et les dépôts git de référence, qui se téléchargent sans question. Le second lecteur de
   réglages (`core/src/config`) mêle encore les règles : elles ne valent que pour des conversations que l'application n'ouvre pas.
   La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
+- **Le script de préparation d'un projet demande toujours (M12b-2 bis)**. Un projet peut fournir un script
+  (`.kilo/setup-script`, `.sh` ; `.ps1`, `.cmd`, `.bat` sous Windows) que Kilo lance dans chaque nouvelle copie de travail, avec
+  les droits de l'utilisateur et hors du bac. Kua demande d'abord, quel que soit le chemin : création, promotion d'une
+  conversation, plusieurs copies, suite dans une copie, import d'une branche ou d'une demande de tirage, outil de l'agent.
+  La fenêtre nomme le script, son vrai emplacement s'il diffère et la copie ; « Sans le script » est le bouton de la touche
+  Entrée, et tout ce qui n'est pas « Lancer le script » vaut un refus. Refuser laisse la copie et la conversation se créer.
+  Le script est lu une fois, avant la question, et c'est ce contenu qui part, avec le même `$0` ; sous Windows, le fichier est
+  comparé juste avant d'être lancé. Un lot demandé d'un coup pose une seule question, tant que le script lu est le même. Seul
+  un fichier ordinaire de 100 Ko au plus, en UTF-8 hors Windows, peut partir ; sinon un avertissement le dit.
+  À nous : `kilo-vscode/src/kua/script-preparation.ts`, textes `kua.script.*` dans `src/kua/textes-hote.ts`. Essais :
+  `tests/unit/kua/script-preparation.test.ts` ; l'un d'eux lit les sources et refuse un second endroit qui lancerait ce script :
+  à relire à chaque reprise de Kilo. L'essai de Kilo `creation-plan.test.ts` donne maintenant l'accord.
+  Modifié, sous `kilo-vscode/src/agent-manager/` : `provider-lifecycle.ts`, `setup-script-task.ts`, `SetupScriptRunner.ts`,
+  `provider-multi-version.ts`, `tool-start.ts`, `worktree-importer.ts`, `host.ts`, `vscode-host.ts`, `AgentManagerProvider.ts`.
+  Limites. Les fichiers et programmes que le script appelle ne sont ni lus, ni montrés. Pas de réponse « toujours ». Sans
+  réponse, la copie attend, sans délai. Un script qui cherche son dossier par `BASH_SOURCE` au lieu de `$0` ne le trouve pas.
+  Sous Windows, un changement entre la comparaison et le lancement, ou avant une relance à la main de la tâche, n'est pas vu.
+  Le contenu du script figure dans les arguments du processus et dans le journal du moteur. Le « run script » du projet, lancé
+  par un clic de l'utilisateur, et les crochets de git ne sont pas traités ici.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

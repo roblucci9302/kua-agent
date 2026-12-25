@@ -10,6 +10,7 @@ import { beginBoot, prepareSession, type CreationBoot } from "./provider-lifecyc
 import { Timing } from "./creation-timing"
 import { plan } from "./creation-plan"
 import { sessionCreateBody } from "./session-create"
+import { lotDeScripts, type LotDeScripts } from "../kua/script-preparation" // kua_change: accord
 
 const LABEL_MAX = 28
 const PREFIX = new Set(["feat", "fix", "chore", "bug", "issue", "task", "branch"])
@@ -63,7 +64,8 @@ export interface ToolDeps {
   claimRequest?: (requestID: string) => boolean
   cleanupWorktree: (wid: string, dir: string) => Promise<void>
   hasScript: () => boolean
-  setup: (dir: string, branch?: string, id?: string, early?: () => Promise<void>) => Promise<void>
+  // kua_change: `lot`, un seul accord pour les copies demandées d'un coup
+  setup: (dir: string, branch?: string, id?: string, early?: () => Promise<void>, lot?: LotDeScripts) => Promise<void>
   createSessionInWorktree: (
     dir: string,
     branch: string,
@@ -211,6 +213,7 @@ async function worktree(
   groupId?: string,
   versions?: boolean,
   source?: ToolSource,
+  lot?: LotDeScripts, // kua_change
 ) {
   const seed = task.branchName ?? branch(task.name)
   const baseLabel = label(task.name) ?? label(task.branchName) ?? label(task.prompt)
@@ -232,7 +235,7 @@ async function worktree(
   const prepared = await prepareSession(
     plan({ setupScript: deps.hasScript() }),
     async (early) => {
-      await deps.setup(created.result.path, created.result.branch, created.worktree.id, early)
+      await deps.setup(created.result.path, created.result.branch, created.worktree.id, early, lot) // kua_change: lot
       timing.mark("setup")
     },
     () => {
@@ -308,6 +311,7 @@ export async function startFromTool(deps: ToolDeps, req: ToolRequest): Promise<v
   const versions = req.mode === "worktree" && req.versions === true && total > 1
   const groupId = versions ? `grp-${Date.now()}` : undefined
   const state = { ok: 0 }
+  const lot = lotDeScripts(total) // kua_change: une seule question pour toutes les copies
   const source = { sessionID: req.sessionID, sandboxInheritanceToken: req.sandboxInheritanceToken }
 
   deps.post({
@@ -324,7 +328,7 @@ export async function startFromTool(deps: ToolDeps, req: ToolRequest): Promise<v
       const done =
         req.mode === "local"
           ? await local(deps, client, task, req.directory, source, req.worktreeID)
-          : await worktree(deps, client, task, i, total, groupId, versions, source)
+          : await worktree(deps, client, task, i, total, groupId, versions, source, lot) // kua_change: lot
       if (done) state.ok++
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
