@@ -157,6 +157,14 @@ Ajouté :
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
+  Script de préparation d'un projet (M12b-2 bis, modes `agent-script` et `agent-script-tache`, scénario `script.json`,
+  essais `script.test.mjs`) : projet git d'essai avec `.kilo/setup-script`, copies de travail demandées à la souris dans le
+  gestionnaire d'agents ; avant la réponse aucun témoin, Entrée et Échap ne lancent rien (copie et conversation
+  existent), « Lancer le script » écrit le témoin une fois au caractère près, et un script changé pendant la question ne
+  part pas (l'ancien contenu part). `-tache` : par le terminal de l'éditeur. La question est dessinée par l'éditeur
+  (`window.dialogStyle: custom`, profil jetable) : la fenêtre native de macOS n'est pas prouvée par ce parcours.
+  Dans cette fenêtre dessinée, le panneau reprend parfois le clavier : Entrée ne fait alors rien. Le parcours le dit, et exige de voir
+  Entrée fermer la question au moins une fois sans rien lancer.
   Capacités comparées à Cursor (bloc à part de `mesurer-coque.mjs`, scénario `capacites.json`, essais `capacites.test.mjs`) :
   `agent-commandes` (deux commandes de `.kilo/command/`, proposées à « / », texte lu chez le faux modèle), `agent-copie`
   (export relu sur le disque, copie par message et copie de session jugées sur les messages reçus par le faux modèle),
