@@ -984,6 +984,10 @@ Marqués `kua_change` :
   dessus ; et, quand git est imposé, un dépôt qui appartient à un autre compte, même permis par `safe.directory`. Un dépôt
   dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas par cet ailleurs. Un dossier
   modifié entre la lecture de Kua et celle de git n'est pas couvert.
+- **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
+  `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
+  `playwright-core` ne se lit plus à l'activation (navigateur intégré éteint par défaut) mais à son premier lancement.
+  Modifié : `kilo-vscode/src/services/browser-automation/browser-broker.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
