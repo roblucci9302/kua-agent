@@ -272,6 +272,26 @@ const SORTIE: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Un serveur MCP du projet qui ne tourne pas (M12b-1, kua/serveur.ts).
+const SERVEUR: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.serveur.reseau":
+      "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il n'a pas démarré, car le bac à sable ne sait pas limiter son réseau aux adresses que tu as choisies.",
+    "kua.serveur.bac":
+      "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il n'a pas démarré, car le bac à sable n'a pas pu être posé : {{cause}}",
+    "kua.serveur.echec":
+      "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il s'est arrêté : {{cause}}",
+  },
+  en: {
+    "kua.serveur.reseau":
+      "This MCP server comes from the project, so it only runs in the sandbox. It did not start: the sandbox cannot limit its network access to the addresses that you chose.",
+    "kua.serveur.bac":
+      "This MCP server comes from the project, so it only runs in the sandbox. It did not start, because the sandbox could not be set up: {{cause}}",
+    "kua.serveur.echec":
+      "This MCP server comes from the project, so it only runs in the sandbox. It stopped: {{cause}}",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     ...SANS_MODELE.fr,
@@ -286,6 +306,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUS.fr,
     ...BAC.fr,
     ...SORTIE.fr,
+    ...SERVEUR.fr,
   },
   en: {
     ...SANS_MODELE.en,
@@ -300,6 +321,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUS.en,
     ...BAC.en,
     ...SORTIE.en,
+    ...SERVEUR.en,
   },
 }
 

@@ -19,6 +19,7 @@ import ModeEditView from "./ModeEditView"
 import ModeCreateView from "./ModeCreateView"
 import McpEditView from "./McpEditView"
 import WorkflowsTab from "./agent-behaviour/WorkflowsTab"
+import { erreurServeur } from "../../kua/serveur" // kua_change: M12b-1
 import {
   mcpConfigScope,
   mcpEnabledPatch,
@@ -757,7 +758,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                 const open = () => expanded()[name] ?? false
                 const env = () => Object.entries(mcp.environment ?? mcp.env ?? {})
                 const status = () => session.mcpStatus()[name]
-                const error = () => mcpStatusError(status())
+                const error = () => erreurServeur(mcpStatusError(status()), language.locale()) // kua_change: M12b-1
                 return (
                   <div
                     ref={(el) => mcpRowRefs.set(name, el)}

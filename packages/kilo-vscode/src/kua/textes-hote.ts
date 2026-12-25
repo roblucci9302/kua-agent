@@ -17,6 +17,17 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.reinit.bouton": "Réinitialiser",
     "kua.reinit.fait": "Les réglages de Kua sont revenus à leurs valeurs par défaut.",
     "kua.modeles.refus": "Kua n'a pas pu préparer l'accès à ses modèles. Relance Kua.",
+    "kua.projet.programmes":
+      "Ce projet fournit des programmes que Kua n'a pas chargés, car ils tourneraient hors du bac à sable : {{liste}}. Si tu leur fais confiance, mets-les dans tes propres réglages ({{reglages}}).",
+    "kua.projet.greffons": "plugins {{noms}}",
+    "kua.projet.outils": "outils {{noms}}",
+    "kua.projet.shell": "shell {{noms}}",
+    "kua.projet.memeNom":
+      "Ce projet définit aussi des serveurs MCP que tu as déjà : {{serveurs}}. Kua a gardé les tiens et ignoré ceux du projet.",
+    "kua.projet.dossier":
+      "Certains de tes serveurs MCP utilisent un chemin relatif : {{serveurs}}. Ils partent maintenant d'un dossier vide, et non du projet. Pour en lancer un dans le projet, ajoute-lui \"cwd\": \".\" dans tes propres réglages.",
+    "kua.projet.autres": "(et {{nombre}} de plus)",
+    "kua.projet.details": "Voir les détails",
     "kua.veille.active": "Anti-veille activée : Kua empêche la mise en veille pendant que les agents travaillent.",
     "kua.veille.inactive": "Anti-veille désactivée.",
     "kua.veille.confiance": "Fais confiance à cet espace de travail avant d'activer l'anti-veille.",
@@ -43,6 +54,17 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.reinit.bouton": "Reset",
     "kua.reinit.fait": "Kua settings have been reset to defaults.",
     "kua.modeles.refus": "Kua couldn't set up access to its models. Restart Kua.",
+    "kua.projet.programmes":
+      "This project comes with programs that Kua did not load, because they would run outside the sandbox: {{liste}}. If you trust them, put them in your own settings ({{reglages}}).",
+    "kua.projet.greffons": "plugins {{noms}}",
+    "kua.projet.outils": "tools {{noms}}",
+    "kua.projet.shell": "shell {{noms}}",
+    "kua.projet.memeNom":
+      "This project also defines MCP servers that you already have: {{serveurs}}. Kua kept yours and ignored the project's.",
+    "kua.projet.dossier":
+      "Some of your MCP servers use a relative path: {{serveurs}}. They now start in an empty folder, not in the project. To start one in the project, add \"cwd\": \".\" to it in your own settings.",
+    "kua.projet.autres": "(and {{nombre}} more)",
+    "kua.projet.details": "Show Details",
     "kua.veille.active": "Keep Awake enabled. Kua will prevent system sleep while agents work.",
     "kua.veille.inactive": "Keep Awake disabled.",
     "kua.veille.confiance": "Trust this workspace before enabling Keep Awake.",
