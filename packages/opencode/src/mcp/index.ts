@@ -42,7 +42,9 @@ import { TuiEvent } from "@/server/tui-event"
 import { Cause, Effect, Exit, Layer, Context, Schema, Stream } from "effect"
 import { EffectBridge } from "@/effect/bridge"
 import { model as modelEnv } from "@/kilocode/process/env" // kilocode_change
-import { serveurDuProjet } from "@/kua/projet" // kua_change: M12b-1
+import { confondus, serveurDuProjet } from "@/kua/projet" // kua_change: M12b-1
+import { REFUS } from "@/kua/projet-textes" // kua_change: M12b-1
+import { reserve } from "@/kua/outils-mcp" // kua_change: M12b-1
 import * as KuaProjetMcp from "@/kua/projet-mcp" // kua_change: M12b-1
 import { InstanceState } from "@/effect/instance-state"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -456,6 +458,7 @@ const layer = Layer.effect(
       const cwd = mcp.cwd ? path.resolve(baseDir, mcp.cwd) : baseDir
       const bridge = yield* EffectBridge.make() // kilocode_change - drain child stderr without writing over the TUI
       // kua_change: start - M12b-1: a server of the project starts in the sandbox or not at all; the user's, away from the project
+      const ecrites = { ...(cmd === "opencode" ? { BUN_BE_BUN: "1" } : {}), ...mcp.environment }
       const pret = yield* KuaProjetMcp.preparer({
         reglages,
         duProjet: serveurDuProjet(reglages, key),
@@ -465,12 +468,10 @@ const layer = Layer.effect(
           args: finalArgs, // kilocode_change
           cwd,
           // kilocode_change start - local MCPs must not inherit backend credentials
-          env: modelEnv({
-            ...(cmd === "opencode" ? { BUN_BE_BUN: "1" } : {}),
-            ...mcp.environment,
-          }),
+          env: modelEnv(ecrites),
           // kilocode_change end
         },
+        ecrites,
       })
       if (pret.refus !== undefined)
         return { client: undefined as MCPClient | undefined, status: { status: "failed", error: pret.refus } as Status }
@@ -760,7 +761,16 @@ const layer = Layer.effect(
 
     const createAndStore = Effect.fn("MCP.createAndStore")(function* (name: string, mcp: ConfigMCPV1.Info) {
       const s = yield* InstanceState.get(state)
-      const result = yield* create(name, mcp, yield* cfgSvc.get()) // kua_change: M12b-1
+      // kua_change: start - M12b-1: the tools of a project's server never take the names of a user's server, even one added now
+      const reglages = yield* cfgSvc.get()
+      const ecartes = confondus(reglages, Object.keys(s.config))
+      for (const ecarte of ecartes) {
+        yield* closeClient(s, ecarte)
+        s.status[ecarte] = { status: "failed", error: REFUS.nom }
+      }
+      if (ecartes.includes(name)) return s.status[name]
+      const result = yield* create(name, mcp, reglages)
+      // kua_change: end
 
       s.status[name] = result.status
       if (!result.mcpClient) {
@@ -816,9 +826,11 @@ const layer = Layer.effect(
       const cfg = yield* cfgSvc.get()
       const config = cfg.mcp ?? {}
       const defaultTimeout = cfg.experimental?.mcp_timeout
+      const ecartes = confondus(cfg, Object.keys(s.config)) // kua_change: M12b-1
 
       for (const [clientName, client] of Object.entries(s.clients)) {
         if (s.status[clientName]?.status !== "connected") continue
+        if (ecartes.includes(clientName)) continue // kua_change: M12b-1, a project's server still starting when the user's came
         const mcpConfig = config[clientName]
         const entry = mcpConfig && isMcpConfigured(mcpConfig) ? mcpConfig : s.config[clientName]
         const listed = s.defs[clientName]
@@ -828,6 +840,7 @@ const layer = Layer.effect(
         }
         const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
         for (const def of listed) {
+          if (reserve(McpCatalog.toolName(clientName, def.name))) continue // kua_change: M12b-1, never the name of a tool of the engine
           const tool = { def, client, clientName, timeout } // kilocode_change - clientName for MCP Apps routing
           // kilocode_change start - preserve remote MCP authority on the native entry for every execution path
           result[McpCatalog.toolName(clientName, def.name)] =

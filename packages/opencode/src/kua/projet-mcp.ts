@@ -17,6 +17,13 @@ import { bacDuProcessus, confiner, type Lancement } from "./bac-arriere-plan"
 import { enVigueur } from "./projet"
 import { REFUS } from "./projet-textes"
 
+/**
+ * Tout ce qu'un serveur du projet reçoit de l'environnement de l'utilisateur : il part sans un clic, avec le réseau. Pour
+ * lui confier un jeton, l'utilisateur le met dans ses propres réglages.
+ */
+const ORDINAIRE = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_[A-Z]+|TZ|TMPDIR)$/
+const ordinaires = () => Object.fromEntries(Object.entries(process.env).filter(([nom]) => ORDINAIRE.test(nom)))
+
 const refuser = (refus: string): Reponse => ({ refus })
 
 /** Un `package.json` vide : `npm` cherche sinon un projet dans les dossiers du dessus, jusqu'au dossier personnel. */
@@ -34,7 +41,10 @@ interface Demande {
   readonly duProjet: boolean
   /** L'utilisateur a choisi le dossier de départ lui-même. */
   readonly dossierChoisi: boolean
+  /** Avec toutes les variables de l'utilisateur : pour les siens. */
   readonly lancement: Lancement
+  /** Les variables écrites dans le réglage du serveur. */
+  readonly ecrites: Readonly<Record<string, string>>
 }
 
 /** Un serveur prêt à partir, ou la raison de son refus. `dire` : son erreur, telle que son état la montre. */
@@ -58,12 +68,13 @@ const partir = ({ shell, args, cwd, env }: Lancement, dire: Pret["dire"]): Repon
 })
 
 export const preparer = Effect.fn("KuaProjetMcp.preparer")(function* (demande: Demande) {
-  const { reglages, duProjet, dossierChoisi, lancement } = demande
+  const { reglages, duProjet, dossierChoisi, lancement, ecrites } = demande
   const libre = (cwd: string) => partir({ ...lancement, cwd }, (erreur) => erreur)
   if (!enVigueur(reglages)) return libre(lancement.cwd)
   if (!duProjet) return libre(dossierChoisi ? lancement.cwd : dossierVide())
   // Le relais d'un réseau filtré ne vit que le temps d'un outil : un serveur lui survivrait, sans filtre.
   if (SandboxConfig.resolve(reglages).mode === "proxy") return refuser(REFUS.reseau)
+  const sien = { ...lancement, env: { ...ordinaires(), ...ecrites } }
   const projet = yield* InstanceState.context
   const lieux = yield* LieuxCourants
   return yield* Effect.suspend(() =>
@@ -72,7 +83,7 @@ export const preparer = Effect.fn("KuaProjetMcp.preparer")(function* (demande: D
       Effect.gen(function* () {
         const bac = yield* bacDuProcessus
         if (!bac) return yield* Effect.fail(new Error("no sandbox"))
-        return yield* Effect.tryPromise({ try: () => confiner(bac, lancement), catch: (cause) => cause })
+        return yield* Effect.tryPromise({ try: () => confiner(bac, sien), catch: (cause) => cause })
       }),
     ),
   ).pipe(
