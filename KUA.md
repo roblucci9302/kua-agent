@@ -465,7 +465,8 @@ Modifié :
   clic (décision 23) : « Deny » et Échap envoient `reject` sans raison au premier geste ; le champ de raison,
   le bouton « Reject » de confirmation et leur état sont retirés ; Entrée n'autorise plus depuis le document
   (la carte vit dans le fil défilant, peut-être hors de vue) : « Autoriser une fois » se donne au clic, ou par
-  Entrée/Espace quand ce bouton a le focus ;
+  Entrée/Espace quand ce bouton a le focus ; `context/permission-queue.ts` garde la carte quand l'extension
+  redonne la même demande (elle la recréait, et un clic commencé était perdu) ;
   propriété `showRules` (règles d'auto-approbation non rendues quand elle vaut `false`) ; pictogramme
   « Attend » au lieu de l'avertissement (`kua_change`). `webview-ui/src/components/chat/ChatView.tsx` :
   la carte quitte `.chat-input` et passe à `MessageList` (propriété `permission`) avec `showRules={false}`

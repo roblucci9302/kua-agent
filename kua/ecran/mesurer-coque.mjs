@@ -1798,8 +1798,8 @@ const EXPR_BOUCLIER_BARRE = `(() => { ${OUTILS_PAGE} const r = ${DOC_AGENT}?.que
   return [...r.querySelectorAll('[data-icon="shield"], [aria-label*="auto-approve" i], [aria-label*="approbation automatique" i]')].filter(visible).length; })()`;
 
 // Clic à la souris au centre d'un bouton de la carte (index dans la rangée des actions), par le débogueur.
-// Comme une personne : la carte se met en place en paraissant, donc le clic attend que le bouton soit immobile, et à lui
-// tout seul sous le pointeur. Un clic donné plus tôt tombe à côté. Ce que le bouton a bougé est écrit.
+// Comme une personne : la carte se met en place en paraissant (quelques pixels), donc le clic attend que le bouton soit
+// immobile et que rien ne le couvre. Ce que le bouton a bougé est écrit.
 const LECTURES_IMMOBILES = 3;
 const PAS_BOUTON_MS = 100;
 const DELAI_BOUTON_IMMOBILE_MS = 10_000;
