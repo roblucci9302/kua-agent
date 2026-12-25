@@ -455,6 +455,9 @@ Modifié :
     appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle `remettreMessage`, sorti du retour en
     arrière) ; `agent-manager/AgentManagerApp.tsx` (le même `restorePrompt`) ; `src/KiloProvider.ts`,
     `src/agent-manager/types.ts` et `types/messages/extension-messages.ts` portent le message (`kua_change`).
+  - Avis de l'éditeur en bas à gauche par défaut, pour ne pas couvrir la zone de saisie de l'agent :
+    `contributes.configurationDefaults` de `package.json` (`workbench.notifications.position`, fichier de Kilo sans
+    commentaire possible). L'utilisateur garde le choix dans ses réglages ; l'éditeur n'est pas reconstruit.
   - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
     (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
