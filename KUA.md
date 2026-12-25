@@ -748,11 +748,15 @@ Marqués `kua_change` :
   fermées, sauf celles du projet. Réseau ouvert, sauf choix contraire de l'utilisateur.
   Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
   eux ni leurs parents ouverts ne se renomment ou ne se suppriment, et si l'un ne mène plus au même endroit, plus aucune
-  commande ne tourne (`verifierRacines`). L'endroit où chacun menait la première fois est gardé dans l'état du moteur,
-  fermé au bac (`bac-racines.ts`) : un redémarrage ne l'oublie pas. Un projet se note à son ouverture
-  (`project/instance-store.ts`), seul endroit qui voit le chemin tel qu'écrit. Pour en sortir : ouvrir le vrai dossier, ou
-  remettre celui d'origine. Un projet ouvert par un lien dès la première fois est permis ; un lien posé avant cette
-  première ouverture ne se voit donc pas.
+  commande ne tourne (`verifierRacines`) ; le refus nomme le dossier et le remède. L'endroit où chacun menait la première
+  fois est gardé dans l'état du moteur, fermé au bac (`bac-racines.ts`).
+  Un projet reste figé après un redémarrage. Il se note à son ouverture (`project/instance-store.ts`), seul endroit qui
+  voit le chemin tel qu'écrit. Pour en sortir : ouvrir le vrai dossier, ou remettre celui d'origine. Un projet ouvert par
+  un lien dès la première fois est permis ; un lien posé avant cette première ouverture ne se voit donc pas.
+  Les caches, le temporaire et les dossiers ajoutés dans les réglages ne sont figés que pour la vie du moteur : rangés
+  ailleurs par l'utilisateur, ils resservent après un redémarrage. Exception : si leur chemin passe par une entrée d'un
+  dossier que Kua a déjà ouvert à des commandes (un lien rangé dans un projet, par exemple), une commande a pu la
+  remplacer ; ils restent alors figés, et l'utilisateur ajoute le vrai dossier dans les réglages.
   Cloner un dossier d'un coup (`clonefile`) : macOS ne juge que ce dossier, pas ce qu'il contient. Seul un dossier
   ordinaire des dossiers ouverts se clone ; ailleurs, `cp -Rc` copie fichier par fichier, et chacun est jugé.
   Les sorties coupées (`tool/truncate.ts`, `tool/shell.ts`) : écrites par le moteur seul, hors du bac, jamais à travers un

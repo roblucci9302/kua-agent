@@ -88,7 +88,7 @@ export function figerDossier(chemin: string, maisons: readonly string[]): Racine
 
 function retenir(ecrit: string, vrai: string, maisons: readonly string[]) {
   const avant = garder(DOSSIERS, ecrit, vrai)
-  if (avant === vrai) return avant
+  if (avant === vrai || detournable(ecrit, maisons)) return avant
   poser(DOSSIERS, ecrit, vrai, renameSync)
   return vrai
 }
