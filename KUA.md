@@ -444,14 +444,17 @@ Modifié :
   - En-tête « Envoyé par Kua » (`libelleInjecte`, `components/chat/VscodeUserMessage.tsx`).
   - Export (`src/kilo-provider/export-transcript.ts`, `src/KiloProvider.ts`, `kua_change`) : avis, titres et dates du
     fichier dans la langue de Kua, même format Markdown.
-  - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation ». Partie d'un message, la copie s'arrête
-    avant lui et il l'attend dans la zone de saisie, avec ses images et ses fichiers, sans partir : `webview-ui/src/kua/copie.ts`,
-    appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle
-    `remettreMessage` de `kua/copie.ts`, sorti du retour en arrière), `src/KiloProvider.ts`,
-    `src/kilo-provider/fork-session.ts` et `types/messages/extension-messages.ts` portent le message jusqu'au panneau
-    (`kua_change`). Le gestionnaire d'agents ne le remet pas. Le moteur numérote d'après le seul titre de
-    l'original ; `src/kua/copie.ts`, appelé par `src/kilo-provider/fork-session.ts` (`kua_change`), renomme la copie
-    « (copie) », « (copie 2) »… d'après les titres pris, une copie à la fois. Le gestionnaire d'agents garde le nom du moteur.
+  - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation », dans la barre latérale comme dans la
+    fenêtre à plusieurs agents. Partie d'un message, la copie s'arrête avant lui et il l'attend dans la zone de saisie,
+    avec ses images et ses fichiers, sans partir. `src/kua/copie.ts` (`copierConversation`), appelé par
+    `src/kilo-provider/fork-session.ts` et `src/agent-manager/AgentManagerProvider.ts`, fait la copie par le
+    `forkSession` de Kilo, inchangé. Pendant une réponse (moteur inchangé : sa copie ne fait que lire l'original), la
+    coupe est au début de la réponse en cours et la demande en cours revient dans la zone de saisie de la copie ; les
+    messages en attente ne sont pas copiés. Une copie qui échoue se dit par un avis d'une phrase. La copie est renommée
+    « (copie) », « (copie 2) »… d'après les titres pris, une à la fois. Côté panneau : `webview-ui/src/kua/copie.ts`,
+    appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle `remettreMessage`, sorti du retour en
+    arrière) ; `agent-manager/AgentManagerApp.tsx` (le même `restorePrompt`) ; `src/KiloProvider.ts`,
+    `src/agent-manager/types.ts` et `types/messages/extension-messages.ts` portent le message (`kua_change`).
   - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
     (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié

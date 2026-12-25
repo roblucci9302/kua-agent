@@ -22,6 +22,7 @@ import type {
   AgentManagerStateMessage,
   ExtensionMessage,
   AgentManagerKeybindingsMessage,
+  AgentManagerSessionForkedMessage, // kua_change
   AgentManagerMultiVersionProgressMessage,
   AgentManagerSendInitialMessage,
   AgentManagerWorktreeStatsMessage,
@@ -1417,7 +1418,7 @@ const AgentManagerContent: Component = () => {
       }
 
       if (msg.type === "agentManager.sessionForked") {
-        const ev = msg as { type: string; sessionId: string; forkedFromId: string; worktreeId?: string }
+        const ev = msg as AgentManagerSessionForkedMessage // kua_change
         if (!isCurrent(msg, currentProjectId())) return
         tabOrderSync.insertAfter(ev.worktreeId, ev.forkedFromId, ev.sessionId)
         if (!ev.worktreeId) {
@@ -1434,6 +1435,7 @@ const AgentManagerContent: Component = () => {
           evictLocal(ev.sessionId)
         }
         session.selectSession(ev.sessionId)
+        if (ev.messageID) session.restorePrompt(ev.messageID) // kua_change: comme la barre latérale (kua/copie.ts)
         requestChatFocus(true)
       }
 

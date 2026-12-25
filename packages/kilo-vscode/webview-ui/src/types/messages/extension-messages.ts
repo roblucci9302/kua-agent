@@ -1023,6 +1023,7 @@ export interface AgentManagerSessionForkedMessage {
   sessionId: string
   forkedFromId: string
   worktreeId?: string
+  messageID?: string // kua_change: le message à remettre dans la zone de saisie de la copie
 }
 
 export interface AgentManagerWorktreeActivityMessage {
