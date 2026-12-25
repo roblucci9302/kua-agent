@@ -163,14 +163,14 @@ Ajouté :
   existent), « Lancer le script » écrit le témoin une fois au caractère près, et un script changé pendant la question ne
   part pas (l'ancien contenu part). `-tache` : par le terminal de l'éditeur. La question est dessinée par l'éditeur
   (`window.dialogStyle: custom`, profil jetable) : la fenêtre native de macOS n'est pas prouvée par ce parcours.
+  Dans cette fenêtre dessinée, le panneau reprend parfois le clavier : Entrée ne fait alors rien. Le parcours le dit, et exige de voir
+  Entrée fermer la question au moins une fois sans rien lancer.
   Capacités comparées à Cursor (bloc à part de `mesurer-coque.mjs`, scénario `capacites.json`, essais `capacites.test.mjs`) :
   `agent-commandes` (deux commandes de `.kilo/command/`, proposées à « / », texte lu chez le faux modèle), `agent-copie`
   (export relu sur le disque, copie par message et copie de session jugées sur les messages reçus par le faux modèle),
   `versions` (préparer, valider et pousser vers un distant nu jetable, jugé par son `git log`). Le banc règle le profil
   jetable pour que la boîte « enregistrer » et les confirmations soient dessinées par l'éditeur. Chaque mode a son témoin
   `-temoin` qui doit sortir rouge (un scénario chacun, `temoin-*.json` : le compte rendu s'arrête à la première étape rouge).
-  Dans cette fenêtre dessinée, le panneau reprend parfois le clavier : Entrée ne fait alors rien. Le parcours le dit, et exige de voir
-  Entrée fermer la question au moins une fois sans rien lancer.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
