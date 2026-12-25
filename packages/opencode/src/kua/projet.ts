@@ -29,7 +29,7 @@ type Serveur = NonNullable<Info["mcp"]>[string]
 
 /** Le bac de Kua est-il en vigueur, d'après les réglages ? Le bouton d'une conversation ne compte pas. */
 export const enVigueur = (reglages: Pick<Info, "sandbox">) =>
-  concerne(contexte()) && SandboxConfig.resolve(reglages).enabled && process.env.KUA_TEMOIN_ROUGE !== undefined
+  concerne(contexte()) && SandboxConfig.resolve(reglages).enabled
 
 /** Les dossiers dont les outils se chargent. */
 export const dossiersDOutils = (dossiers: readonly string[], reglages: Info) =>
