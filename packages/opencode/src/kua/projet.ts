@@ -35,13 +35,8 @@ export const enVigueur = (reglages: Pick<Info, "sandbox">) =>
 export const dossiersDOutils = (dossiers: readonly string[], reglages: Info) =>
   enVigueur(reglages) ? dossiers.filter(deConfiance) : [...dossiers]
 
-/** Un serveur du projet, y compris redonné tel quel par la route d'ajout. */
-export function serveurDuProjet(reglages: Info, nom: string, serveur: ConfigMCPV1.Info) {
-  const connu = reglages.mcp?.[nom]
-  if (!reglages.mcp_du_projet?.includes(nom) || !definit(connu)) return false
-  if (connu.type !== "local" || serveur.type !== "local") return connu.type === serveur.type
-  return isDeepEqual(connu.command, serveur.command)
-}
+/** Un nom que le projet définit reste au projet, même redonné par la route d'ajout : dans le doute, le bac. */
+export const serveurDuProjet = (reglages: Info, nom: string) => reglages.mcp_du_projet?.includes(nom) ?? false
 
 const definit = (serveur: Serveur | null | undefined): serveur is ConfigMCPV1.Info =>
   typeof serveur === "object" && serveur !== null && "type" in serveur

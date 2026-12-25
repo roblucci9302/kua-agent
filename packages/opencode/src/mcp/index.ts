@@ -458,7 +458,7 @@ const layer = Layer.effect(
       // kua_change: start - M12b-1: a server of the project starts in the sandbox or not at all; the user's, away from the project
       const pret = yield* KuaProjetMcp.preparer({
         reglages,
-        duProjet: serveurDuProjet(reglages, key, mcp),
+        duProjet: serveurDuProjet(reglages, key),
         dossierChoisi: !!mcp.cwd,
         lancement: {
           shell: cmd,

@@ -835,7 +835,9 @@ Marqués `kua_change` :
   les variables de l'utilisateur, comme une commande de l'agent. Le bac d'un serveur est posé à son départ : changer le
   réglage du bac ne vaut pour lui qu'à son prochain départ. Réseau coupé par l'utilisateur : le serveur démarre sans
   réseau, mais Kilo refuse déjà à l'agent l'appel de tout outil MCP (`kilocode/sandbox/network.ts`), et cela reste. Un bac
-  allumé seulement pour une conversation ne change rien ici. L'avertissement se montre une fois par panneau : un second
+  allumé seulement pour une conversation ne change rien ici. Un nom que le projet définit reste au projet, même si
+  l'extension ajoute un serveur du même nom (le navigateur) : il part alors dans le bac, et peut y échouer. Un serveur que
+  l'utilisateur installe dans les réglages du projet est au projet. L'avertissement se montre une fois par panneau : un second
   projet ouvert dans le même panneau ne le remontre pas.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
