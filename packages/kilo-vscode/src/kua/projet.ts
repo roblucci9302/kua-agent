@@ -24,7 +24,8 @@ function lire(detail: string | undefined): Record<string, unknown> | undefined {
 const SUR = /^[\p{L}\p{M}\p{N}@._~^/+-]{1,100}$/u
 const SUR_AVEC_ESPACE = /^[\p{L}\p{M}\p{N}@._~^/+ -]{1,100}$/u
 
-function nommer(valeur: unknown, inhabituel: string, forme = SUR) {
+/** Aussi pour la question sur le script de préparation (script-preparation.ts). */
+export function nommer(valeur: unknown, inhabituel: string, forme = SUR) {
   const noms = Array.isArray(valeur) ? valeur.filter((nom) => typeof nom === "string") : []
   const surs = noms.filter((nom) => forme.test(nom))
   const reste = surs.length - NOMS_MAX

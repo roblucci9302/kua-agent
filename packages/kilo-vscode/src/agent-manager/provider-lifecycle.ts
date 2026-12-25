@@ -17,17 +17,22 @@ import { copyEnvFiles } from "./env-copy"
 import { runWorktreeSetupScript } from "./setup-script-task"
 import { broken } from "./worktree-reconcile"
 import type { PanelContext } from "./host"
+import { accorder, lireScript, type DemandeDeScript, type LotDeScripts } from "../kua/script-preparation" // kua_change: accord
 
 export async function runLifecycleSetup(
-  input: Parameters<typeof runWorktreeSetupScript>[0],
+  input: Parameters<typeof runWorktreeSetupScript>[0] & Pick<DemandeDeScript, "question" | "lot">, // kua_change: accord
   env: Parameters<typeof runWorktreeSetupScript>[1],
   output: (message: string) => void,
   early?: () => Promise<void>,
 ): Promise<void> {
   await copyEnvFiles(env.repoPath, env.worktreePath, (msg) => output(`[EnvCopy] ${msg}`))
-  if (!input.service?.hasScript()) await early?.()
+  // kua_change: start - le script est lu une seule fois, ici, et ne part qu'avec l'accord de l'utilisateur
+  const script = await lireScript(input.service)
+  if (script.etat === "absent") return early?.()
   try {
-    await runWorktreeSetupScript(input, env)
+    const service = await accorder(script, input, env.worktreePath)
+    if (service) await runWorktreeSetupScript({ ...input, service }, env)
+    // kua_change: end
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     output(`[AgentManager] Setup script error: ${msg}`)
@@ -95,7 +100,8 @@ export function beginBoot(start: () => Promise<Record<string, unknown>>, timing?
 export interface LifecycleHost {
   createOnDisk: (opts?: CreateWorktreeOnDiskOptions) => Promise<CreateWorktreeOnDiskResult | null>
   hasScript: () => boolean
-  runSetup: (dir: string, branch: string, id: string, early?: () => Promise<void>) => Promise<void>
+  // kua_change: `lot`, un seul accord pour les copies demandées d'un coup
+  runSetup: (dir: string, branch: string, id: string, early?: () => Promise<void>, lot?: LotDeScripts) => Promise<void>
   createSession: (
     dir: string,
     branch: string,

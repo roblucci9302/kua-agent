@@ -39,6 +39,7 @@ import { discardWorktree as discard } from "./discard-worktree"
 import { acquirePtyCleanup, teardown } from "./pty-cleanup"
 import { executeVscodeTask } from "./task-runner"
 import { runLifecycleSetup } from "./provider-lifecycle"
+import type { LotDeScripts } from "../kua/script-preparation" // kua_change: accord
 import { sendRepoInfo } from "./repo-info"
 import { RunController } from "./run/controller"
 import { createRunController, createScriptTerminalRuntime, clearScriptTerminals } from "./script-terminal-runtime"
@@ -219,6 +220,7 @@ export class AgentManagerProvider implements Disposable {
       post: (msg) => this.postToWebview(msg),
       push: () => this.pushState(),
       setup: (dir, branch, id) => this.runSetupScriptForWorktree(dir, branch, id),
+      preparation: () => this.host.texteKua("kua.script.preparation"), // kua_change: avant l'accord, rien ne part
       session: (dir, branch, id) => this.createSessionInWorktree(dir, branch, id),
       acquirePtyCleanup: (directory) => this.acquirePtyCleanup(directory),
       register: (sid, dir) => this.registerWorktreeSession(sid, dir),
@@ -1103,7 +1105,7 @@ export class AgentManagerProvider implements Disposable {
           }
         },
         hasScript: () => this.getSetupScriptService()?.hasScript() ?? false,
-        setup: (dir, branch, id, early) => this.runSetupScriptForWorktree(dir, branch, id, early),
+        setup: (...args) => this.runSetupScriptForWorktree(...args), // kua_change: avec le lot
         createSessionInWorktree: this.createSessionInWorktree.bind(this),
         sessionMetadata: (client, dir) => sandboxSessionMetadata(this.connectionService.sandboxPreference, client, dir),
         registerWorktreeSession: (sid, dir) => this.registerWorktreeSession(sid, dir),
@@ -1249,6 +1251,7 @@ export class AgentManagerProvider implements Disposable {
     branch?: string,
     worktreeId?: string,
     early?: () => Promise<void>,
+    lot?: LotDeScripts, // kua_change: un seul accord pour un lot
   ): Promise<void> {
     const root = this.getRoot()
     if (!root) return
@@ -1265,6 +1268,8 @@ export class AgentManagerProvider implements Disposable {
         vscode: executeVscodeTask,
         log: (msg) => this.outputChannel.appendLine(`[SetupScript] ${msg}`),
         post: (message) => this.postToWebview(message),
+        question: this.host, // kua_change: sans l'accord de l'utilisateur, le script ne part pas
+        lot, // kua_change
       },
       { worktreePath, repoPath: root },
       (msg) => this.outputChannel.appendLine(msg),
@@ -1420,7 +1425,7 @@ export class AgentManagerProvider implements Disposable {
     return {
       createOnDisk: (opts) => this.createWorktreeOnDisk(opts),
       hasScript: () => this.getSetupScriptService()?.hasScript() ?? false,
-      runSetup: (dir, branch, id, early) => this.runSetupScriptForWorktree(dir, branch, id, early),
+      runSetup: (...args) => this.runSetupScriptForWorktree(...args), // kua_change: avec le lot
       createSession: (dir, branch, id, boot, timing) =>
         this.createSessionInWorktree(dir, branch, id, undefined, boot, timing),
       notifyReady: (sid, result, id) => this.notifyWorktreeReady(sid, result, id),

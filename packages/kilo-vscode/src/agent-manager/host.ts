@@ -11,6 +11,7 @@
 import type { Session } from "@kilocode/sdk/v2/client"
 import type { ProjectRef, SessionRef, WorktreeRef } from "./project/route"
 import type { PRMergeMethod } from "./types"
+import type { HoteDeScript } from "../kua/script-preparation" // kua_change: accord
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -147,6 +148,11 @@ export interface Host {
 
   /** Show a native modal confirmation. Dismissal means no. */
   confirm(message: string, action: string): Promise<boolean>
+
+  // kua_change: start - la question avant de lancer le script de préparation d'un projet, et ses textes
+  accordScript: HoteDeScript["accordScript"]
+  texteKua: HoteDeScript["texteKua"]
+  // kua_change: end
 
   /** Clone without changing workspace membership; return the verified checkout path. */
   cloneRepository(url: string, parent: string): Promise<string | undefined>

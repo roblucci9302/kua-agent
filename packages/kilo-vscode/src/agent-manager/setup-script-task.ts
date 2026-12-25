@@ -13,7 +13,7 @@
 
 import { getShellEnvironment } from "./shell-env"
 import { SetupScriptRunner, type RunTask } from "./SetupScriptRunner"
-import type { SetupScriptService } from "./SetupScriptService"
+import type { SourceDeScript } from "../kua/script-preparation" // kua_change: le script accordé
 import type { RunHandle } from "./run/manager"
 import type { ScriptTerminalManager } from "./ScriptTerminalManager"
 import type { TerminalDestination } from "./terminal-destination"
@@ -66,7 +66,7 @@ export function pickSetupTask(input: PickInput): RunTask {
 }
 
 interface FlowInput extends PickInput {
-  service: SetupScriptService | undefined
+  service: SourceDeScript | undefined // kua_change: idem
   branch?: string
   post(message: AgentManagerOutMessage): void
 }

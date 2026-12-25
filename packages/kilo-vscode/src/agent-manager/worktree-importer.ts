@@ -10,6 +10,8 @@ export interface WorktreeImporterHost {
   post(msg: AgentManagerOutMessage): void
   push(): void
   setup(path: string, branch?: string, worktreeId?: string): Promise<void>
+  /** kua_change: ce que dit l'écran avant l'accord ; le lancement du script ne s'annonce qu'après. */
+  preparation?(): string
   session(path: string, branch: string, worktreeId?: string): Promise<Session | null>
   register(sessionId: string, directory: string): void
   acquirePtyCleanup?(directory: string): Promise<() => void>
@@ -100,7 +102,8 @@ export class WorktreeImporter {
       })
       this.host.push()
       try {
-        this.host.post({ ...progress, message: setup, branch: result.branch, worktreeId: worktree.id })
+        const message = this.host.preparation?.() ?? setup // kua_change: rien ne part encore
+        this.host.post({ ...progress, message, branch: result.branch, worktreeId: worktree.id })
         await this.host.setup(result.path, result.branch, worktree.id)
         const session = await this.host.session(result.path, result.branch, worktree.id)
         if (!session) throw new Error("Failed to create session")
