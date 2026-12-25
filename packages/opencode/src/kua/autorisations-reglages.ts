@@ -74,14 +74,17 @@ export async function heriter(projectDir: string, serveurs: Serveurs): Promise<A
 }
 
 /**
- * Où les Réglages écrivent une clé neuve (`getInsertionIndex` de jsonc-parser) : une règle générale, « * », passe devant les
- * exceptions déjà écrites. À la fin, elle les effacerait toutes : la dernière règle qui convient gagne.
+ * Où s'écrit une clé neuve (`getInsertionIndex` de jsonc-parser). Une règle générale, « * », passe devant les exceptions déjà
+ * écrites quand la modification (`voisins`) les nomme toutes et la met en tête, comme le font les Réglages : à la fin, elle les
+ * effacerait, car la dernière règle qui convient gagne. Sinon, un import par exemple, l'ordre reçu reste celui du fichier.
  */
-export function placer(texte: string, chemin: readonly string[]) {
-  if (chemin.at(-1) !== "*" || chemin.at(-3) !== "permission") return undefined
+export function placer(texte: string, chemin: readonly string[], voisins: object) {
+  if (chemin.at(-1) !== "*" || chemin.at(-3) !== "permission" || Object.keys(voisins)[0] !== "*") return undefined
   const arbre = parseTree(texte)
   const regle = arbre && findNodeAtLocation(arbre, chemin.slice(0, -1))
-  return regle?.type === "object" ? () => 0 : undefined
+  if (regle?.type !== "object") return undefined
+  const connues = (regle.children ?? []).every((une) => Object.hasOwn(voisins, String(une.children?.[0]?.value)))
+  return connues ? () => 0 : undefined
 }
 
 interface Decor {

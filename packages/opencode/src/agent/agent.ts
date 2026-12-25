@@ -495,7 +495,9 @@ const layer = Layer.effect(
           if (c.default_agent) {
             // kilocode_change start
             const effective = KiloAgent.resolveKey(c.default_agent)
-            const agent = agents[effective]
+            // kua_change: un agent de projet refusé pour son nom, à la casse près, laisse la place à celui qui le porte
+            const homonyme = () => Object.values(agents).find((a) => a.name.toLowerCase() === effective.toLowerCase())
+            const agent = agents[effective] ?? homonyme()
             // kilocode_change end
             if (!agent) throw new Error(`default agent "${c.default_agent}" not found`)
             if (agent.mode === "subagent") throw new Error(`default agent "${c.default_agent}" is a subagent`)

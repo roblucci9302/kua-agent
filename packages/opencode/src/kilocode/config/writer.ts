@@ -105,7 +105,7 @@ export namespace KilocodeConfigWriter {
     }
   }
 
-  function patchJsonc(input: string, patch: unknown, parts: string[] = []): string {
+  function patchJsonc(input: string, patch: unknown, parts: string[] = [], voisins: object = {}): string { // kua_change: voisins
     if (!isRecord(patch)) {
       if (patch === null) {
         // jsonc-parser cannot delete a nested path when its parent is absent.
@@ -116,7 +116,7 @@ export namespace KilocodeConfigWriter {
         input,
         modify(input, parts, patch === null ? undefined : patch, {
           formattingOptions: { insertSpaces: true, tabSize: 2 },
-          getInsertionIndex: placer(input, parts), // kua_change: M12b-2, a new "*" goes before the exceptions
+          getInsertionIndex: placer(input, parts, voisins), // kua_change: M12b-2, a new "*" goes before the exceptions
         }),
       )
     }
@@ -138,6 +138,6 @@ export namespace KilocodeConfigWriter {
         return applyEdits(input, edits)
       }
     }
-    return Object.entries(patch).reduce((text, [key, value]) => patchJsonc(text, value, [...parts, key]), input)
+    return Object.entries(patch).reduce((text, [key, value]) => patchJsonc(text, value, [...parts, key], patch), input) // kua_change: patch
   }
 }

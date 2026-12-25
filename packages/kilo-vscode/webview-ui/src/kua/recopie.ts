@@ -35,16 +35,40 @@ function trierListe(change: unknown[], vus: unknown[], siens: unknown[]) {
   return gardes.length === siens.length && ajoutes.length === 0 ? undefined : [...gardes, ...ajoutes]
 }
 
+const RANG: Readonly<Record<string, number>> = { allow: 0, ask: 1, deny: 2 }
+const rang = (valeur: unknown) => RANG[String(valeur)] ?? 1
+
+/** Une règle générale neuve, et ses exceptions. L'écran en cachait une : elle ne reste que si elle n'est pas moins stricte. */
+function general(valeur: unknown, vue: Branche, sienne: Branche): Branche {
+  const exceptions = Object.entries(sienne).filter(([motif, une]) => motif !== "*" && une)
+  const reste = exceptions.map(([motif, une]) => [motif, une === vue[motif] || rang(une) >= rang(valeur) ? une : null])
+  return { "*": valeur ?? null, ...Object.fromEntries(reste) }
+}
+
+/** L'écran montrait-il cette règle telle que l'utilisateur l'a écrite ? */
+function montree(vue: Branche, sienne: Branche) {
+  const siens = Object.entries(sienne).filter(([, une]) => une)
+  return siens.length === Object.values(vue).filter(Boolean).length && siens.every(([motif, une]) => vue[motif] === une)
+}
+
+/** Une branche, triée ; rien s'il n'en reste rien. */
+function trierBranche(change: Branche, vu: unknown, sien: unknown, niveau: Niveau): Branche | undefined {
+  const reste = trier(change, branche(vu), branche(sien), niveau)
+  if (Object.keys(reste).length === 0) return Object.keys(change).length === 0 ? change : undefined
+  // Un objet remplace une règle d'un mot : celle de l'utilisateur reste, en premier, car la dernière gagne.
+  if (typeof sien === "string") return { "*": sien, ...reste }
+  if (niveau !== "motifs" || !("*" in reste) || reste["*"] === branche(sien)["*"]) return reste
+  return { ...general(reste["*"], branche(vu), branche(sien)), ...reste }
+}
+
 function trier(change: Branche, vue: Branche, sienne: Branche, niveau: Niveau = "reglages"): Branche {
   return Object.fromEntries(
     Object.entries(change).flatMap(([cle, valeur]) => {
       const vu = vue[cle]
       const sien = sienne[cle]
       if (isRecord(valeur)) {
-        const reste = trier(valeur, branche(vu), branche(sien), dessous(niveau, cle))
-        if (Object.keys(reste).length === 0) return Object.keys(valeur).length === 0 ? [[cle, valeur]] : []
-        // Un objet remplace une règle d'un mot : celle de l'utilisateur reste, en premier, car la dernière gagne.
-        return [[cle, typeof sien === "string" ? { "*": sien, ...reste } : reste]]
+        const reste = trierBranche(valeur, vu, sien, dessous(niveau, cle))
+        return reste ? [[cle, reste]] : []
       }
       if (Array.isArray(valeur)) {
         const reste = trierListe(valeur, liste(vu), liste(sien))
@@ -54,8 +78,9 @@ function trier(change: Branche, vue: Branche, sienne: Branche, niveau: Niveau = 
         // L'exception retirée est celle du projet : la sienne, que l'écran cachait, reste.
         if (niveau === "motifs" && cle !== "*" && sien && sien !== vu) return []
       } else if (valeur === vu && valeur !== sien) return []
-      // Un mot, ou le retour au défaut, change la règle générale : ses exceptions restent.
-      if (niveau === "outils" && isRecord(sien)) return [[cle, { "*": valeur ?? null }]]
+      // Un mot, ou le retour au défaut, remplace toute la règle, sauf si l'écran montrait autre chose que la sienne.
+      if (niveau === "outils" && isRecord(sien) && !montree(branche(vu), sien))
+        return [[cle, general(valeur, branche(vu), sien)]]
       return [[cle, valeur]]
     }),
   )
@@ -73,7 +98,20 @@ export function sansRecopie(change: Partial<Config>, vue: Config, sienne: Config
   return { ...reste, ...trier(droits, vue as Branche, sienne as Branche) } as Partial<Config>
 }
 
+/** Une règle générale que la modification met en tête y reste : la dernière règle qui convient gagne. */
+function ranger(somme: Branche, change: Branche, niveau: Niveau = "reglages"): Branche {
+  return Object.fromEntries(
+    Object.entries(somme).map(([cle, valeur]) => {
+      const neuve = change[cle]
+      if (!isRecord(valeur) || !isRecord(neuve)) return [cle, valeur]
+      if (niveau !== "outils") return [cle, ranger(valeur, neuve, dessous(niveau, cle))]
+      return [cle, Object.keys(neuve)[0] === "*" ? { "*": valeur["*"], ...valeur } : valeur]
+    }),
+  )
+}
+
 /** Ajoute une modification à ce qui attend d'être enregistré. */
 export function ajouter(attente: Config, change: Partial<Config>): Config {
-  return deepMerge(attente, change)
+  // as : seul l'ordre des clés change.
+  return ranger(deepMerge(attente, change) as Branche, change as Branche) as Config
 }

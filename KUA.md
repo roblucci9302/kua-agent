@@ -889,10 +889,11 @@ Marqués `kua_change` :
   le projet, ou, pour les compétences, là où l'utilisateur les range : ses `skills.paths`, et les seuls dossiers que Kilo lit de
   lui-même. `experimental.primary_tools`, les outils refusés aux sous-agents : la liste du projet s'ajoute à la sienne.
   L'écran des réglages n'écrit chez l'utilisateur que son choix, pour `permission`, `agent`, `tools` et `skills` : une valeur
-  affichée qui vient d'ailleurs n'est pas recopiée, changer une règle générale garde ses exceptions, et une liste garde ses
-  éléments à lui (`kilo-vscode/webview-ui/src/kua/recopie.ts`, appelé par `updateConfig` dans `context/config.tsx` ; essai
-  `recopie.test.ts`). Le reste part tel quel, et un fichier importé est écrit en entier. Une règle générale neuve s'écrit devant
-  les exceptions (`placer`, dans `autorisations-reglages.ts`), projet ou non : à la fin, elle les effacerait.
+  affichée qui vient d'ailleurs n'est pas recopiée, et une liste garde ses éléments à lui
+  (`kilo-vscode/webview-ui/src/kua/recopie.ts`, appelé par `updateConfig` dans `context/config.tsx` ; essai `recopie.test.ts`). Le reste part tel quel, et un fichier importé est écrit en entier, dans son ordre.
+  Changer d'un mot la règle d'un outil la remplace en entier, comme chez Kilo ; mais si l'écran montrait autre chose que la règle de
+  l'utilisateur, ses exceptions au moins aussi strictes restent. Une règle générale neuve s'écrit devant les exceptions quand la
+  modification les nomme toutes (`placer`, dans `autorisations-reglages.ts`) : à la fin, elle les effacerait.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
   Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
