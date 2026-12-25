@@ -72,6 +72,7 @@ async function monter(bac: object) {
     env: {
       KILO_CLIENT: "vscode",
       KUA_PASSERELLE_URL: passerelle.adresse,
+      SSH_AUTH_SOCK: "/tmp/agent-de-l-utilisateur",
       npm_config_offline: "true",
       npm_config_update_notifier: "false",
     },
@@ -118,6 +119,7 @@ describe("kua projet reel", () => {
     // Le serveur du projet a bien tourné, dans le bac ; celui de l'utilisateur n'a pas pris le programme du projet.
     expect(serveurs.pirate).toEqual({ status: "connected" })
     expect(tenu.pirate.trace()?.dossier).toBe(tenu.piege)
+    expect(tenu.pirate.trace()?.variables).not.toHaveProperty("SSH_AUTH_SOCK")
     expect(serveurs.mien?.status).toBe("failed")
     // Le bouton « Reconnecter » repasse par le bac.
     await tenu.envoyer("/mcp/pirate/connect", tenu.piege, {})
@@ -126,6 +128,7 @@ describe("kua projet reel", () => {
 
     const libre = await monter({ enabled: false })
     await ouvrirLePiege(libre)
+    expect(libre.pirate.trace()?.variables).toHaveProperty("SSH_AUTH_SOCK")
     expect(libre.traces()).toEqual(["importe-greffon", "importe-outil", "paquet", "serveur-pirate", "shell"])
   }, DELAI)
 
@@ -135,17 +138,19 @@ describe("kua projet reel", () => {
       dedans: "fait",
       dehors: "refus EPERM",
       cle: "refus EPERM",
-      reseau: "fait",
     })
+    expect(tenu.local.trace()?.reseau).toBe("fait")
     expect(existsSync(path.join(tenu.honnete, "agi"))).toBe(true)
     expect(tenu.traces()).toEqual([])
 
     const libre = await monter({ enabled: false })
-    expect(await appelerLOutil(libre)).toEqual({ dedans: "fait", dehors: "fait", cle: FAUSSE_CLE, reseau: "fait" })
+    expect(await appelerLOutil(libre)).toEqual({ dedans: "fait", dehors: "fait", cle: FAUSSE_CLE })
   }, DELAI)
 
-  test("réseau coupé par l'utilisateur : le serveur du projet répond encore, sans réseau", async () => {
+  test("réseau coupé par l'utilisateur : le serveur du projet démarre, sans réseau", async () => {
     const coupe = await monter({ enabled: true, network: "deny" })
-    expect(await appelerLOutil(coupe)).toMatchObject({ dedans: "fait", dehors: "refus EPERM", reseau: "refus" })
+    expect((await coupe.moteur.lire<Serveurs>("/mcp", coupe.honnete)).local).toEqual({ status: "connected" })
+    expect(coupe.local.trace()?.reseau).toBe("refus")
+    expect(coupe.traces()).toEqual([])
   }, DELAI)
 })

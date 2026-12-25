@@ -833,7 +833,10 @@ Marqués `kua_change` :
   projet) lance ce que l'agent a pu y changer. Un serveur hérité du projet (`.kilo/mcp.json`) que l'utilisateur modifie
   dans l'écran des réglages est recopié dans les siens : il devient le sien, donc hors du bac. Un serveur du projet reçoit
   les variables de l'utilisateur, comme une commande de l'agent. Le bac d'un serveur est posé à son départ : changer le
-  réglage du bac ne vaut pour lui qu'à son prochain départ. Un bac allumé seulement pour une conversation ne change rien ici.
+  réglage du bac ne vaut pour lui qu'à son prochain départ. Réseau coupé par l'utilisateur : le serveur démarre sans
+  réseau, mais Kilo refuse déjà à l'agent l'appel de tout outil MCP (`kilocode/sandbox/network.ts`), et cela reste. Un bac
+  allumé seulement pour une conversation ne change rien ici. L'avertissement se montre une fois par panneau : un second
+  projet ouvert dans le même panneau ne le remontre pas.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
