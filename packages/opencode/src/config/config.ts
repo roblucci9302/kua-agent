@@ -1078,9 +1078,8 @@ const layer = Layer.effect(
           result.compaction = { ...result.compaction, prune: false }
         }
         // kua_change: start - M12b-1: with the sandbox on, a project's programs do not run outside it
-        const fini = yield* Effect.promise(() => tri.finir(result, unique(directories)))
+        const fini = yield* Effect.promise(() => tri.finir(result, unique(directories), warnings))
         result = fini.reglages
-        warnings.push(...fini.avertissements)
         // kua_change: end
         // kilocode_change start — inject Kilo default plugins into both plugin list and origins
         KilocodeDefaultPlugins.apply(result, { disabled: Flag.KILO_DISABLE_DEFAULT_PLUGINS, log })
@@ -1091,7 +1090,7 @@ const layer = Layer.effect(
           config: result,
           directories,
           deps,
-          warnings, // kilocode_change
+          warnings: fini.avertissements, // kilocode_change // kua_change: M12b-1
           consoleState: {
             consoleManagedProviders: Array.from(consoleManagedProviders),
             activeOrgName,

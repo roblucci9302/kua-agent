@@ -472,6 +472,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
 
   const mcpTools = restricted ? {} : yield* mcp.tools() // kilocode_change
   for (const [key, entry] of Object.entries(mcpTools)) {
+    if (Object.hasOwn(tools, key)) continue // kua_change: M12b-1, a tool of the engine or of a plugin always wins
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
     const execute = item.execute
     if (!execute) continue

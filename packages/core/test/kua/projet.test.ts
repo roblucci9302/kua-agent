@@ -67,7 +67,8 @@ describe("kua projet : second lecteur", () => {
 
   test("`{env:…}` n'y livre rien : le texte reste tel quel", async () => {
     const mcp = { s: { type: "local", command: ["inexistant-kua"], environment: { A: "{env:ESSAI_JETON}" } } }
-    const lus = JSON.stringify(await lireProjet("vscode", { mcp }))
+    // `snapshot` : la forme des réglages que Kua écrit, que ce lecteur traduit dans la sienne.
+    const lus = JSON.stringify(await lireProjet("vscode", { snapshot: false, mcp }))
     expect(lus).toContain("{env:ESSAI_JETON}")
     expect(lus).not.toContain(JETON)
   })

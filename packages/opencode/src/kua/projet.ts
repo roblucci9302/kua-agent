@@ -20,9 +20,10 @@ import type { ConfigMCPV1 } from "@opencode-ai/core/v1/config/mcp"
 import type { ConfigPluginV1 } from "@opencode-ai/core/v1/config/plugin"
 import type { Info, Warning } from "@/config/config"
 import { ConfigPlugin } from "@/config/plugin"
+import { sanitize } from "@/kilocode/mcp/tool-id"
 import { SandboxConfig } from "@/kilocode/sandbox/config"
 import { concerne, contexte } from "./bac-defaut"
-import { avertir, type Avis } from "./projet-textes"
+import { avertir, direLaReference, type Avis } from "./projet-textes"
 
 export type ServeursHerites = Readonly<Record<"utilisateur" | "projet", Record<string, ConfigMCPV1.Info>>>
 type Serveur = NonNullable<Info["mcp"]>[string]
@@ -40,6 +41,23 @@ export const serveurDuProjet = (reglages: Info, nom: string) => reglages.mcp_du_
 
 const definit = (serveur: Serveur | null | undefined): serveur is ConfigMCPV1.Info =>
   typeof serveur === "object" && serveur !== null && "type" in serveur
+
+/**
+ * Leurs outils pourraient-ils porter le même nom ? Un outil s'appelle `<serveur>_<outil>` : `github_create`, outil
+ * `issue`, prend la place de `github`, outil `create_issue`, et l'accord « toujours » donné à `github_*`.
+ */
+function seConfondent(un: string, autre: string) {
+  const [a, b] = [sanitize(un).toLowerCase(), sanitize(autre).toLowerCase()]
+  return a === b || a.startsWith(`${b}_`) || b.startsWith(`${a}_`)
+}
+
+/** Les serveurs du projet à refuser pour leur nom. `ajoutes` : les noms donnés au moteur depuis son départ. */
+export function confondus(reglages: Info, ajoutes: readonly string[]) {
+  const duProjet = reglages.mcp_du_projet ?? []
+  const regles = Object.entries(reglages.mcp ?? {}).flatMap(([nom, serveur]) => (definit(serveur) ? [nom] : []))
+  const siens = [...regles, ...ajoutes].filter((nom) => !duProjet.includes(nom))
+  return duProjet.filter((nom) => siens.some((sien) => seConfondent(nom, sien)))
+}
 
 /** Ce que ces réglages disent des programmes ; rien d'autre n'est gardé. */
 function programmes({ lsp, formatter, shell, mcp }: Info): Info {
@@ -111,11 +129,16 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
       liste.push(...specs.map((spec) => ({ spec, source, scope: portee })))
     },
 
-    /** Les réglages tels que le moteur les applique, et ce qu'il faut en dire. */
-    async finir(reglages: Info, dossiers: readonly string[]): Promise<{ reglages: Info; avertissements: Warning[] }> {
-      if (!enVigueur(reglages)) return { reglages, avertissements: [] }
+    /** Les réglages tels que le moteur les applique, et tout ce qu'il faut en dire. */
+    async finir(
+      reglages: Info,
+      dossiers: readonly string[],
+      deKilo: readonly Warning[],
+    ): Promise<{ reglages: Info; avertissements: Warning[] }> {
+      const dits = concerne(contexte()) ? deKilo.map((un) => direLaReference(un, Global.Path.config)) : [...deKilo]
+      if (!enVigueur(reglages)) return { reglages, avertissements: dits }
       const origines = ConfigPlugin.deduplicatePluginOrigins(greffons.siens)
-      const { mcp, duProjet, redefinis } = marier(siens.mcp ?? {}, autres.mcp ?? {})
+      const { mcp, duProjet, redefinis, ecartes } = marier(siens.mcp ?? {}, autres.mcp ?? {})
       const { lsp: _l, formatter: _f, shell: _s, mcp: _m, plugin_origins: _o, ...reste } = reglages
       const gardes = new Set(origines.map(({ spec }) => ConfigPlugin.pluginSpecifier(spec)))
       const ignores = {
@@ -131,6 +154,7 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
           ? [{ sorte: "programmes" as const, reglages: Global.Path.config, ...ignores }]
           : []),
         ...(redefinis.length ? [{ sorte: "memeNom" as const, serveurs: redefinis }] : []),
+        ...(ecartes.length ? [{ sorte: "confusion" as const, serveurs: ecartes }] : []),
         ...(perdus.length ? [{ sorte: "dossier" as const, serveurs: perdus }] : []),
       ]
       return {
@@ -141,7 +165,7 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
           ...(origines.length ? { plugin_origins: origines } : {}),
           ...(duProjet.length ? { mcp_du_projet: duProjet } : {}),
         },
-        avertissements: avis.map((un) => ({ path: directory, ...avertir(un) })),
+        avertissements: [...dits, ...avis.map((un) => ({ path: directory, ...avertir(un) }))],
       }
     },
   }
@@ -156,11 +180,16 @@ async function outils(dossiers: readonly string[]) {
   return unique(trouves.flat())
 }
 
-/** Seule une entrée avec `type` définit un serveur. Celui de l'utilisateur gagne en entier ; rien de lui ne passe à un autre. */
+/**
+ * Seule une entrée avec `type` définit un serveur. Celui de l'utilisateur gagne en entier ; rien de lui ne passe à un autre.
+ * Un serveur écarté pour son nom reste au projet dans `duProjet` : redonné par la route d'ajout, il est encore refusé.
+ */
 function marier(siens: NonNullable<Info["mcp"]>, autres: NonNullable<Info["mcp"]>) {
   const mcp = new Map<string, Serveur>()
   const duProjet: string[] = []
   const redefinis: string[] = []
+  const ecartes: string[] = []
+  const definis = Object.entries(siens).flatMap(([nom, sien]) => (definit(sien) ? [nom] : []))
   for (const nom of new Set([...Object.keys(siens), ...Object.keys(autres)])) {
     const sien: Serveur | null | undefined = Object.hasOwn(siens, nom) ? siens[nom] : undefined
     const autre: Serveur | null | undefined = Object.hasOwn(autres, nom) ? autres[nom] : undefined
@@ -170,15 +199,20 @@ function marier(siens: NonNullable<Info["mcp"]>, autres: NonNullable<Info["mcp"]
       continue
     }
     if (definit(autre)) {
+      duProjet.push(nom)
+      if (definis.some((defini) => seConfondent(nom, defini))) {
+        ecartes.push(nom)
+        if (sien) mcp.set(nom, sien)
+        continue
+      }
       const enabled = sien?.enabled
       mcp.set(nom, enabled === undefined ? autre : { ...autre, enabled })
-      duProjet.push(nom)
       continue
     }
     const partiel = sien ?? autre
     if (partiel) mcp.set(nom, partiel)
   }
-  return { mcp: Object.fromEntries(mcp), duProjet, redefinis }
+  return { mcp: Object.fromEntries(mcp), duProjet, redefinis, ecartes }
 }
 
 /** Les serveurs de l'utilisateur qui nomment un fichier du projet par un chemin relatif : ils ne partent plus de là. */
