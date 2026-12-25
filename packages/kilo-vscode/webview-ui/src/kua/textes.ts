@@ -184,14 +184,22 @@ const REFUS: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.refus.seul": "Tu as refusé cette action.",
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
-    "kua.refus.deplace":
-      "Rien n'a été lancé : un dossier ouvert ne mène plus au même endroit que la première fois. Dans Kua, ouvre le vrai dossier au lieu d'un lien vers lui, ou remets le dossier d'origine à sa place.",
+    "kua.refus.deplace.projet":
+      "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Dans Kua, ouvre le vrai dossier au lieu d'un lien vers lui, ou remets le dossier d'origine à sa place.",
+    "kua.refus.deplace.moteur":
+      "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Redémarre Kua, ou remets le dossier d'origine à sa place.",
+    "kua.refus.deplace.reglage":
+      "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Remets le dossier d'origine à sa place ou, si tu l'as ajouté dans les réglages, ajoutes-y le vrai dossier au lieu d'un lien vers lui.",
   },
   en: {
     "kua.refus.seul": "You denied this action.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
-    "kua.refus.deplace":
-      "Nothing was run: an open folder no longer leads to the same place as the first time. In Kua, open the real folder instead of a link to it, or put the original folder back.",
+    "kua.refus.deplace.projet":
+      "Nothing was run: the folder {{dossier}} no longer leads to the same place. In Kua, open the real folder instead of a link to it, or put the original folder back.",
+    "kua.refus.deplace.moteur":
+      "Nothing was run: the folder {{dossier}} no longer leads to the same place. Restart Kua, or put the original folder back.",
+    "kua.refus.deplace.reglage":
+      "Nothing was run: the folder {{dossier}} no longer leads to the same place. Put the original folder back or, if you added it in the settings, add the real folder there instead of a link to it.",
   },
 }
 

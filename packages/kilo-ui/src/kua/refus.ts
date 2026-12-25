@@ -6,14 +6,17 @@ import type { UiI18n, UiI18nKey } from "../context/i18n"
 
 const REFUS = /^The user rejected permission to use this specific tool call(?:\.$| with the following feedback: ([\s\S]*)$)/
 
-/** Le bac refuse un dossier qui ne mène plus au même endroit (`DEPLACE`, kilo-sandbox/src/kua.ts). */
-const DEPLACE = /A folder that Kua opened to commands no longer leads to the same place/
+/** Le bac refuse un dossier qui ne mène plus au même endroit (`deplace`, kilo-sandbox/src/kua.ts) : lequel, et le remède. */
+const DEPLACE =
+  /The folder "((?:[^"\\]|\\.)*)" that Kua opened to commands no longer leads to the same place\..* What the user can do: (open|restart|put) /
+const REMEDES: Readonly<Record<string, string>> = { open: "projet", restart: "moteur", put: "reglage" }
 
 /** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
 export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
-  if (DEPLACE.test(erreur)) {
-    const cle = "kua.refus.deplace" as UiI18nKey // as : même raison que plus bas
-    const texte = t(cle)
+  const [, dossier, remede] = DEPLACE.exec(erreur) ?? []
+  if (dossier !== undefined && remede !== undefined) {
+    const cle = `kua.refus.deplace.${REMEDES[remede]}` as UiI18nKey // as : même raison que plus bas
+    const texte = t(cle, { dossier })
     return texte === cle ? undefined : texte
   }
   const refus = REFUS.exec(erreur)

@@ -18,7 +18,14 @@ export interface Rouvert {
 export interface Racine {
   readonly ecrit: string
   readonly reel: string
+  /** Ce que l'utilisateur peut faire si ce dossier ne mène plus au même endroit. */
+  readonly remede: Remede
+  /** Le chemin à nommer dans le refus, quand ce n'est pas `ecrit`. */
+  readonly nom?: string
 }
+
+/** Un projet ; un dossier que le prochain moteur reprendra ; un dossier qu'une commande a pu détourner. */
+export type Remede = "projet" | "moteur" | "reglage"
 
 export interface ReglesKua {
   /** Les dossiers ouverts, figés : si l'un mène ailleurs, plus rien ne tourne dans ce bac. */
@@ -74,7 +81,7 @@ const PRISES_DU_SYSTEME = ["/private/var/run/mDNSResponder", "/private/var/run/s
 const SIGNES_CONFONDUS: Readonly<Record<string, string>> = { k: "\u212a", s: "\u017f" }
 
 /** Le nom tel qu'un disque de Mac le compare. */
-function plier(nom: string) {
+export function plier(nom: string) {
   return nom.normalize("NFC").toUpperCase().toLowerCase()
 }
 
@@ -187,15 +194,22 @@ export function indeplacable(profil: Profile, cible: string): boolean {
   return regles !== undefined && dansGit(regles, cible).some((segments) => correspond(segments, PORTEURS_DE_TETE))
 }
 
+const REMEDES: Readonly<Record<Remede, string>> = {
+  projet: "open the real folder in Kua, not a link to it, or put the original folder back",
+  moteur: "restart Kua, or put the original folder back",
+  reglage: "put the original folder back or, if they added this folder in the settings, add the real folder there, not a link to it",
+}
+
 /** Lue par le modèle ; la carte la dit dans la langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). */
-export const DEPLACE =
-  "A folder that Kua opened to commands no longer leads to the same place as the first time. Nothing was run. Do not look for a way around it: tell the user to open the real folder in Kua, not a link to it, or to put the original folder back"
+export function deplace(dossier: string, remede: Remede) {
+  return `The folder ${JSON.stringify(dossier)} that Kua opened to commands no longer leads to the same place. Nothing was run. Do not look for a way around it. What the user can do: ${REMEDES[remede]}`
+}
 
 /** Un dossier ouvert remplacé par un lien ouvrirait ce que vise ce lien. */
 function verifierRacines(racines: ReadonlyArray<Racine>, canoniser: Canoniser) {
   return Effect.forEach(
     racines,
-    ({ ecrit, reel }) =>
+    ({ ecrit, reel, remede, nom }) =>
       Effect.flatMap(canoniser(ecrit), (vrai) =>
         vrai === reel
           ? Effect.void
@@ -205,7 +219,7 @@ function verifierRacines(racines: ReadonlyArray<Racine>, canoniser: Canoniser) {
                 module: "Sandbox",
                 method: "racines",
                 pathOrDescriptor: ecrit,
-                description: DEPLACE,
+                description: deplace(nom ?? ecrit, remede),
               }),
             ),
       ),

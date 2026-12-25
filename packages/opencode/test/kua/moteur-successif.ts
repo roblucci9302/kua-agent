@@ -29,34 +29,35 @@ export const MARQUE = "RENDU DU MOTEUR : "
 if (import.meta.main) {
   // as : écrit par l'essai, au type ci-dessus.
   const { dossier, commande, lieux, ajouts = [], pendant } = JSON.parse(process.argv[2] ?? "") as Demande
-  const lancer = () => Effect.runPromise(
-    provideInstance(dossier)(
-      Effect.gen(function* () {
-        const bac = profile(yield* InstanceState.context, "allow", ajouts, [], lieux)
-        const outil = yield* (yield* ShellTool).init()
-        return yield* run(
-          bac,
-          outil.execute(
-            { command: commande, description: "essai" },
-            {
-              sessionID: SessionID.make("ses_kua_bac_successif"),
-              messageID: MessageID.make("msg_kua_bac_successif"),
-              callID: "appel",
-              agent: "code",
-              abort: new AbortController().signal,
-              messages: [],
-              metadata: () => Effect.void,
-              extra: { sandboxed: true, sandboxEscalation: false },
-              ask: () => Effect.void,
-            },
-          ),
-        )
-      }),
-    ).pipe(Effect.provideService(LieuxCourants, lieux), Effect.provide(couche)),
-  ).then(
-    (resultat) => resultat.output,
-    (refus: unknown) => `refus : ${String(refus)}`,
-  )
+  const lancer = () =>
+    Effect.runPromise(
+      provideInstance(dossier)(
+        Effect.gen(function* () {
+          const bac = profile(yield* InstanceState.context, "allow", ajouts, [], lieux)
+          const outil = yield* (yield* ShellTool).init()
+          return yield* run(
+            bac,
+            outil.execute(
+              { command: commande, description: "essai" },
+              {
+                sessionID: SessionID.make("ses_kua_bac_successif"),
+                messageID: MessageID.make("msg_kua_bac_successif"),
+                callID: "appel",
+                agent: "code",
+                abort: new AbortController().signal,
+                messages: [],
+                metadata: () => Effect.void,
+                extra: { sandboxed: true, sandboxEscalation: false },
+                ask: () => Effect.void,
+              },
+            ),
+          )
+        }),
+      ).pipe(Effect.provideService(LieuxCourants, lieux), Effect.provide(couche)),
+    ).then(
+      (resultat) => resultat.output,
+      (refus: unknown) => `refus : ${String(refus)}`,
+    )
   const rendus = [await lancer()]
   if (pendant !== undefined) {
     execFileSync("/bin/sh", ["-c", pendant])

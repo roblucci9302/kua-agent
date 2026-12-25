@@ -36,7 +36,7 @@ import { Database } from "@opencode-ai/core/database/database"
 import type { Node } from "web-tree-sitter"
 import { concerne } from "./bac-defaut"
 import { besoinDeGit, lire, type Besoin } from "./bac-git"
-import { detours, figer, noterOuverture } from "./bac-racines"
+import { detours, figerDossier, figerProjet, noterOuverture } from "./bac-racines"
 
 /** Où vit l'utilisateur. Les essais en donnent un faux ; le produit prend les vrais. */
 export interface Lieux {
@@ -98,13 +98,13 @@ export const noterProjet = Effect.fn("KuaBac.noterProjet")(function* (chemin: st
 })
 
 /** Un dossier à nous, créé s'il manque : une commande ne le pourrait pas, ce qui le contient lui est fermé. */
-function preparer(ecrit: string): Racine {
+function preparer(ecrit: string, maisons: readonly string[]): Racine {
   try {
     mkdirSync(ecrit, { recursive: true })
   } catch {
     // un lien ou un fichier a pris sa place : la commande sera refusée, avec sa raison
   }
-  return figer(ecrit)
+  return figerDossier(ecrit, maisons)
 }
 
 function variablesDesCaches(caches: string) {
@@ -215,12 +215,12 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   const { data, cache, config, state, log, repos, bin } = Global.Path
   const plans = path.join(data, "plans")
   const ouverts = {
-    projets: demande.projets.map((projet) => figer(projet)),
-    tmp: preparer(Global.Path.tmp),
-    commun: figer(TEMPORAIRE_COMMUN),
-    caches: preparer(lieux.caches),
-    plans: demande.depot ? [] : [preparer(plans)],
-    supplement: demande.supplement.map((ajout) => figer(ajout)),
+    projets: demande.projets.map((projet) => figerProjet(projet)),
+    tmp: preparer(Global.Path.tmp, lieux.maisons),
+    commun: figerDossier(TEMPORAIRE_COMMUN, lieux.maisons),
+    caches: preparer(lieux.caches, lieux.maisons),
+    plans: demande.depot ? [] : [preparer(plans, lieux.maisons)],
+    supplement: demande.supplement.map((ajout) => figerDossier(ajout, lieux.maisons)),
   }
   const racines = [
     ...ouverts.projets,

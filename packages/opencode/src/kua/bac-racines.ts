@@ -1,21 +1,29 @@
 // kua_change: module de Kua (M12a, « le bac à sable ») : où menait chaque dossier ouvert, la première fois.
 //
-// Un dossier ouvert est résolu une fois pour toutes : relu à chaque commande, il suffirait à l'une de le remplacer par un
-// lien pour que la suivante écrive ailleurs. La réponse est gardée dans l'état du moteur, que le bac ne peut pas écrire :
-// un redémarrage ne l'oublie pas. `run` (kilo-sandbox) refuse tout quand un dossier ne mène plus au même endroit.
+// Un dossier ouvert est résolu une fois pour la vie du moteur : relu à chaque commande, il suffirait à l'une de le
+// remplacer par un lien pour que la suivante écrive ailleurs. `run` (kilo-sandbox) refuse tout quand il mène ailleurs.
+// La réponse est aussi gardée dans l'état du moteur, que le bac ne peut pas écrire. Après un redémarrage, elle vaut
+// encore pour un projet, et pour tout autre dossier qu'une commande a pu détourner ; sinon, c'est l'utilisateur qui a
+// rangé ce dossier ailleurs, et la nouvelle place est retenue.
 import { createHash, randomUUID } from "node:crypto"
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Schema } from "effect"
 import { Global } from "@opencode-ai/core/global"
-import { canonicalize, type Racine } from "@kilocode/sandbox"
+import { canonicalize, plier, type Racine } from "@kilocode/sandbox"
 
 const lire = Schema.decodeUnknownSync(Schema.Struct({ ecrit: Schema.String, reel: Schema.String }))
 
+type Registre = "bac-racines" | "bac-dossiers"
+const PROJETS: Registre = "bac-racines"
+const DOSSIERS: Registre = "bac-dossiers"
+/** Comme le système : au-delà, un chemin tourne en rond. */
+const LIENS_MAX = 32
+
 /** Ce que ce moteur a déjà lu ou écrit. */
-const connues = new Map<string, string>()
-/** Vrais dossiers atteints par un chemin qui menait ailleurs avant : où il menait. */
-const detournes = new Map<string, string>()
+const connues: Record<Registre, Map<string, string>> = { [PROJETS]: new Map(), [DOSSIERS]: new Map() }
+/** Vrais dossiers atteints par un chemin qui menait ailleurs avant : ce chemin, et où il menait. */
+const detournes = new Map<string, { readonly ecrit: string; readonly reel: string }>()
 
 const code = (cause: unknown) => (cause instanceof Error && "code" in cause ? cause.code : undefined)
 
@@ -24,36 +32,144 @@ function mener(ecrit: string) {
   return Effect.runSync(canonicalize(ecrit).pipe(Effect.orElseSucceed(() => path.resolve(ecrit))))
 }
 
-/** Garde `reel` pour ce chemin, ou rend ce qui était déjà gardé. Un état illisible lève : la commande ne tourne pas. */
-function garder(ecrit: string, reel: string): string {
-  const dossier = path.join(Global.Path.state, "bac-racines")
-  const fichier = path.join(dossier, `${createHash("sha256").update(ecrit).digest("hex")}.json`)
-  const deja = () => lire(JSON.parse(readFileSync(fichier, "utf8"))).reel
-  try {
-    return deja()
-  } catch (cause) {
-    if (code(cause) !== "ENOENT") throw cause
-  }
-  mkdirSync(dossier, { recursive: true, mode: 0o700 })
-  const essai = path.join(dossier, `.${randomUUID()}.tmp`)
+const rangement = (registre: Registre) => path.join(Global.Path.state, registre)
+
+function fiche(registre: Registre, ecrit: string) {
+  return path.join(rangement(registre), `${createHash("sha256").update(ecrit).digest("hex")}.json`)
+}
+
+const ouvrir = (fichier: string) => lire(JSON.parse(readFileSync(fichier, "utf8"))).reel
+
+/** Écrit la fiche à part, puis la met en place d'un seul geste. */
+function poser(registre: Registre, ecrit: string, reel: string, placer: (essai: string, fichier: string) => void) {
+  mkdirSync(rangement(registre), { recursive: true, mode: 0o700 })
+  const essai = path.join(rangement(registre), `.${randomUUID()}.tmp`)
   writeFileSync(essai, JSON.stringify({ ecrit, reel }), { flag: "wx", mode: 0o600 })
   try {
-    linkSync(essai, fichier) // en une fois, et jamais par-dessus la réponse d'un autre moteur
-    return reel
-  } catch (cause) {
-    if (code(cause) !== "EEXIST") throw cause
-    return deja()
+    placer(essai, fiche(registre, ecrit))
   } finally {
     rmSync(essai, { force: true })
   }
 }
 
-/** Ce dossier, et l'endroit où il menait la première fois. */
-export function figer(chemin: string): Racine {
+/** Garde `reel` pour ce chemin, ou rend ce qui était déjà gardé. Un état illisible lève : la commande ne tourne pas. */
+function garder(registre: Registre, ecrit: string, reel: string): string {
+  const fichier = fiche(registre, ecrit)
+  try {
+    return ouvrir(fichier)
+  } catch (cause) {
+    if (code(cause) !== "ENOENT") throw cause
+  }
+  try {
+    poser(registre, ecrit, reel, linkSync) // jamais par-dessus la réponse d'un autre moteur
+    return reel
+  } catch (cause) {
+    if (code(cause) !== "EEXIST") throw cause
+    return ouvrir(fichier)
+  }
+}
+
+/** Un dossier de projet, et l'endroit où il menait la première fois, redémarrages compris. */
+export function figerProjet(chemin: string): Racine {
   const ecrit = path.resolve(chemin)
-  const reel = connues.get(ecrit) ?? garder(ecrit, mener(ecrit))
-  connues.set(ecrit, reel)
-  return { ecrit, reel }
+  const reel = connues[PROJETS].get(ecrit) ?? garder(PROJETS, ecrit, mener(ecrit))
+  connues[PROJETS].set(ecrit, reel)
+  return { ecrit, reel, remede: "projet" }
+}
+
+/** Un autre dossier ouvert (temporaire, caches, ajouté par l'utilisateur), et l'endroit où il menait pour ce moteur. */
+export function figerDossier(chemin: string, maisons: readonly string[]): Racine {
+  const ecrit = path.resolve(chemin)
+  const vrai = mener(ecrit)
+  const reel = connues[DOSSIERS].get(ecrit) ?? retenir(ecrit, vrai, maisons)
+  connues[DOSSIERS].set(ecrit, reel)
+  return { ecrit, reel, remede: reel !== vrai && detournable(ecrit, maisons) ? "reglage" : "moteur" }
+}
+
+function retenir(ecrit: string, vrai: string, maisons: readonly string[]) {
+  const avant = garder(DOSSIERS, ecrit, vrai)
+  return avant
+}
+
+/**
+ * Vrai si une commande enfermée a pu remplacer une étape de ce chemin. Une session tient ses dossiers ouverts, mais pas
+ * le lien qui mène à l'un d'eux, ni un dossier que l'utilisateur n'a ajouté qu'ensuite. Un doute répond oui.
+ */
+function detournable(ecrit: string, maisons: readonly string[]): boolean {
+  try {
+    const zones = [PROJETS, DOSSIERS].flatMap(dejaOuverts)
+    const chezLui = maisons.map(mener)
+    return etapes(ecrit).some((etape) =>
+      zones.some((zone) => (segments(zone, etape)?.length ?? 0) > 0 && !cachee(chezLui, zone, etape)),
+    )
+  } catch {
+    return true
+  }
+}
+
+/** Tout ce que Kua a un jour ouvert à des commandes. */
+function dejaOuverts(registre: Registre): string[] {
+  try {
+    return readdirSync(rangement(registre))
+      .filter((nom) => nom.endsWith(".json"))
+      .map((nom) => ouvrir(path.join(rangement(registre), nom)))
+  } catch (cause) {
+    if (code(cause) === "ENOENT") return []
+    throw cause
+  }
+}
+
+/** Les entrées cachées et `Library` du dossier personnel restent fermées, même quand il est le projet. */
+function cachee(maisons: readonly string[], zone: string, etape: string) {
+  return maisons.some((maison) => {
+    const premier = segments(maison, etape)?.[0]
+    return segments(zone, maison) !== undefined && premier !== undefined && /^(\.|library$)/.test(premier)
+  })
+}
+
+/** Chaque entrée que le système traverse pour suivre ce chemin, liens compris. */
+function etapes(chemin: string): string[] {
+  const { root } = path.parse(chemin)
+  const decouper = (texte: string) => texte.split(path.sep).filter((nom) => nom !== "" && nom !== ".")
+  const vues: string[] = []
+  const reste = decouper(chemin.slice(root.length))
+  let ici = root
+  let liens = 0
+  for (let nom = reste.shift(); nom !== undefined; nom = reste.shift()) {
+    if (nom === "..") {
+      ici = path.dirname(ici)
+      continue
+    }
+    const entree = path.join(ici, nom)
+    vues.push(entree)
+    const cible = lien(entree)
+    if (cible === undefined) {
+      ici = entree
+      continue
+    }
+    if (++liens > LIENS_MAX) throw new Error("trop de liens")
+    if (path.isAbsolute(cible)) ici = root
+    reste.unshift(...decouper(cible))
+  }
+  return vues
+}
+
+/** Où mène ce lien ; `undefined` si ce n'en est pas un, ou s'il n'y a rien. */
+function lien(entree: string): string | undefined {
+  try {
+    return readlinkSync(entree)
+  } catch (cause) {
+    if (code(cause) === "EINVAL" || code(cause) === "ENOENT") return undefined
+    throw cause
+  }
+}
+
+/** Les noms de `cible` sous `dossier`, comparés comme le disque d'un Mac ; `undefined` si elle est en dehors. */
+function segments(dossier: string, cible: string): string[] | undefined {
+  const relatif = path.relative(plier(dossier), plier(cible))
+  if (relatif === "") return []
+  if (relatif === ".." || relatif.startsWith(`..${path.sep}`) || path.isAbsolute(relatif)) return undefined
+  return relatif.split(path.sep)
 }
 
 /**
@@ -62,24 +178,25 @@ export function figer(chemin: string): Racine {
  * écritures sont refusées (`detours`).
  */
 export function noterOuverture(chemin: string) {
-  const vrai = mener(chemin)
-  const reel = avant(chemin)
-  if (vrai !== reel) detournes.set(vrai, reel)
+  const ecrit = path.resolve(chemin)
+  const vrai = mener(ecrit)
+  const reel = avant(ecrit)
+  if (vrai !== reel) detournes.set(vrai, { ecrit, reel })
 }
 
 /** Où menait ce chemin ; état illisible : à lui-même, donc un lien est refusé et un vrai dossier s'ouvre. */
-function avant(chemin: string) {
+function avant(ecrit: string) {
   try {
-    return figer(chemin).reel
+    return figerProjet(ecrit).reel
   } catch {
-    return path.resolve(chemin)
+    return ecrit
   }
 }
 
 /** Les projets atteints par un détour, dits comme des dossiers qui ne mènent plus au même endroit. */
 export function detours(projets: ReadonlyArray<Racine>): Racine[] {
   return projets.flatMap((projet) => {
-    const avant = detournes.get(mener(projet.ecrit))
-    return avant === undefined ? [] : [{ ecrit: projet.ecrit, reel: avant }]
+    const detour = detournes.get(mener(projet.ecrit))
+    return detour === undefined ? [] : [{ ...projet, reel: detour.reel, nom: detour.ecrit }]
   })
 }
