@@ -1798,13 +1798,34 @@ const EXPR_BOUCLIER_BARRE = `(() => { ${OUTILS_PAGE} const r = ${DOC_AGENT}?.que
   return [...r.querySelectorAll('[data-icon="shield"], [aria-label*="auto-approve" i], [aria-label*="approbation automatique" i]')].filter(visible).length; })()`;
 
 // Clic à la souris au centre d'un bouton de la carte (index dans la rangée des actions), par le débogueur.
+// Comme une personne : la carte se met en place en paraissant, donc le clic attend que le bouton soit immobile, et à lui
+// tout seul sous le pointeur. Un clic donné plus tôt tombe à côté. Ce que le bouton a bougé est écrit.
+const LECTURES_IMMOBILES = 3;
+const PAS_BOUTON_MS = 100;
+const DELAI_BOUTON_IMMOBILE_MS = 10_000;
 async function cliquerBoutonCarte(client, index) {
-  const centre = await client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
+  const lire = () => client.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
     const carte = [...(d?.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)}) ?? [])].find(visible);
     const b = carte ? [...carte.querySelector('[data-slot="permission-actions"]').children].filter(visible)[${index}] : null;
     if (!b) return null; b.scrollIntoView({ block: 'center' }); const rc = cadre.getBoundingClientRect(); const rb = b.getBoundingClientRect();
-    return { x: rc.left + rb.left + rb.width / 2, y: rc.top + rb.top + rb.height / 2, texte: b.textContent.trim() }; })()`);
+    const x = rb.left + rb.width / 2; const y = rb.top + rb.height / 2;
+    return { x: rc.left + x, y: rc.top + y, libre: b.contains(d.elementFromPoint(x, y)), texte: b.textContent.trim() }; })()`);
+  let centre = await lire();
   if (!centre) return null;
+  const fin = Date.now() + DELAI_BOUTON_IMMOBILE_MS;
+  let immobile = 1;
+  let bouge = 0;
+  while (immobile < LECTURES_IMMOBILES || !centre.libre) {
+    if (Date.now() > fin) return `« ${centre.texte} » bouge encore ou est couvert`;
+    await attendre(PAS_BOUTON_MS);
+    const suivant = await lire();
+    if (!suivant) return null;
+    const ecart = Math.hypot(suivant.x - centre.x, suivant.y - centre.y);
+    immobile = ecart === 0 ? immobile + 1 : 1;
+    bouge += ecart;
+    centre = suivant;
+  }
+  if (bouge > 0) console.log(`bouton « ${centre.texte} » : a bougé de ${Math.ceil(bouge)} px avant le clic`);
   const souris = { x: centre.x, y: centre.y, button: "left", clickCount: 1 };
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
