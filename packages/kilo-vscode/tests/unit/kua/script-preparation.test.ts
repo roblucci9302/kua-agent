@@ -353,6 +353,8 @@ describe("kua script de preparation", () => {
     expect(await appelants(/(?<!function )\b(pickSetupTask|createSetupScriptTask)\(/)).toEqual(["setup-script-task.ts"])
     expect(await appelants(/(?<!function )\bbuildSetupTaskCommand\(/)).toEqual(["SetupScriptRunner.ts"])
     expect(await appelants(/question: this\.host\b/)).toEqual(["AgentManagerProvider.ts"])
+    // Un import n'annonce pas le lancement avant l'accord : le décor donne ce texte comme le fait le gestionnaire.
+    expect(await appelants(/preparation: \(\) => this\.host\.texteKua\(/)).toEqual(["AgentManagerProvider.ts"])
   })
 
   it("les phrases existent en français et en anglais, sans nom interdit", async () => {

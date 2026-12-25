@@ -148,6 +148,7 @@ export async function scene(
     state: () => etat,
     worktrees: () => ({ removeWorktree: async () => undefined }) as never, // as : rien d'autre n'est appelé
   })
+  contexte.stateManager()
   await contexte.ensureReady(async () => ({ ok: true, refsFixed: 0 }))
   const gestion = {
     createOnDisk: creer,
@@ -210,6 +211,7 @@ export async function scene(
       post: poster as never, // as : tous les messages, notés tels quels
       push: () => undefined,
       setup: preparer,
+      preparation: () => hote.texteKua("kua.script.preparation"),
       session: converser,
       register: () => undefined,
       ready: () => undefined,
