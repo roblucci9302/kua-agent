@@ -2834,7 +2834,13 @@ export const SessionProvider: ParentComponent = (props) => {
     const id = currentSessionID()
     if (!id) return
     clearClose(id)
-    // Restore the reverted user message's prompt text and attachments into the
+    restorePrompt(messageID)
+    vscode.postMessage({ type: "revertSession", sessionID: id, messageID, partID })
+  }
+
+  // kua_change: start - sorti de revertSession, pour la copie qui part d'un message (kua/copie.ts)
+  function restorePrompt(messageID: string) {
+    // Restore the user message's prompt text and attachments into the
     // input. Dispatch as a window message so PromptInput picks it up via onMessage.
     const state = revertPromptState(getParts(messageID))
     const { text, paths, sessions, images, review, browser } = state
@@ -2843,8 +2849,8 @@ export const SessionProvider: ParentComponent = (props) => {
     // truncates at the first space in a filename (see PromptInput's
     // setChatBoxMessage handler).
     window.postMessage({ type: "setChatBoxMessage", text, paths, sessions, images, review, browser }, window.origin)
-    vscode.postMessage({ type: "revertSession", sessionID: id, messageID, partID })
   }
+  // kua_change: end
 
   function unrevertSession() {
     const id = currentSessionID()
@@ -3065,6 +3071,7 @@ export const SessionProvider: ParentComponent = (props) => {
     summary,
     worktreeStats,
     revertSession,
+    restorePrompt, // kua_change
     unrevertSession,
     deleteQueuedMessage,
     submit,

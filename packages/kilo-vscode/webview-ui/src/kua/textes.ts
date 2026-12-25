@@ -321,8 +321,8 @@ const MENU: Record<Langue, Record<string, string>> = {
 
 // Copies d'une conversation : le même geste, sous un message ou pour le tout.
 const COPIE: Record<Langue, Record<string, string>> = {
-  fr: { "ui.message.forkMessage": "Dupliquer jusqu'ici", "agentManager.tab.forkSession": "Dupliquer la conversation" },
-  en: { "ui.message.forkMessage": "Duplicate up to here", "agentManager.tab.forkSession": "Duplicate conversation" },
+  fr: { "ui.message.forkMessage": "Repartir d'ici dans une copie", "agentManager.tab.forkSession": "Dupliquer la conversation" },
+  en: { "ui.message.forkMessage": "Continue from here in a copy", "agentManager.tab.forkSession": "Duplicate conversation" },
 }
 
 // Ce que Kilo nomme « sandbox » : Kua dit « la protection », comme sur ses cartes.
