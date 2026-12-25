@@ -30,6 +30,10 @@ describe("kua projet : messages", () => {
       showErrorMessage: voir,
       showInputBox: async (options: vscode.InputBoxOptions) => {
         vus.push(options.prompt ?? "")
+        for (const saisi of ["texte", "objet", "attendu", "bon"]) {
+          const refus = await options.validateInput?.(saisi)
+          if (refus) vus.push(typeof refus === "string" ? refus : refus.message)
+        }
         return "saisi"
       },
       withProgress: async (options: vscode.ProgressOptions, tache: (...args: unknown[]) => Promise<unknown>) => {
@@ -44,6 +48,14 @@ describe("kua projet : messages", () => {
     notifySignInResult(PIEGE, { status: "connected" })
     expect(await vscode.window.showWarningMessage(`Config: ${PIEGE}`, { modal: true }, "Oui")).toBe("Oui")
     expect(await vscode.window.showInputBox({ prompt: PIEGE })).toBe("saisi")
+    // Ce que la saisie répond pendant la frappe, sous ses trois formes ; `undefined` : rien à redire.
+    const refus: Record<string, vscode.InputBoxOptions["validateInput"]> = {
+      texte: () => PIEGE,
+      objet: () => ({ message: PIEGE, severity: 3 }),
+      attendu: async () => PIEGE,
+    }
+    const validateInput = (saisi: string) => refus[saisi]?.(saisi)
+    expect(await vscode.window.showInputBox({ prompt: PIEGE, validateInput })).toBe("saisi")
     const fait = await vscode.window.withProgress(
       { location: vscode.ProgressLocation?.Notification ?? 15, title: PIEGE },
       async (etape) => {
@@ -53,7 +65,7 @@ describe("kua projet : messages", () => {
       },
     )
     expect(fait).toBe("fait")
-    expect(vus).toHaveLength(7)
+    expect(vus).toHaveLength(11)
     expect(vus.filter((texte) => LIEN.test(texte))).toEqual([])
     // Le texte reste lisible.
     expect(vus[2]).toContain("Voir")

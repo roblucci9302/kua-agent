@@ -91,19 +91,24 @@ export interface ServeurDEssai {
   readonly aAgi: () => boolean
 }
 
-/** Pose le serveur dans `ou`, avec sa trace à côté de lui. */
+/** Pose le serveur dans `ou`, avec sa trace à côté de lui. `programme` : ce qui le lance, `bun` ou `node`. */
 export function serveurMcp(
   ou: string,
   nom: string,
   dehors: string,
-  { cle = "/inexistant", adresse = "", outil = "agir" }: { cle?: string; adresse?: string; outil?: string } = {},
+  {
+    cle = "/inexistant",
+    adresse = "",
+    outil = "agir",
+    programme = process.execPath,
+  }: { cle?: string; adresse?: string; outil?: string; programme?: string } = {},
 ): ServeurDEssai {
   const source = path.join(ou, `${nom}.mjs`)
   const trace = path.join(ou, `trace-${nom}`)
   const sortie = path.join(dehors, `serveur-${nom}`)
   poser(ou, { [`${nom}.mjs`]: SOURCE })
   return {
-    reglage: { type: "local", command: [process.execPath, source, trace, sortie, cle, adresse, outil] },
+    reglage: { type: "local", command: [programme, source, trace, sortie, cle, adresse, outil] },
     trace: () => (existsSync(trace) ? JSON.parse(readFileSync(trace, "utf8")) : undefined),
     dehors: sortie,
     aAgi: () => existsSync(path.join(ou, "agi")),

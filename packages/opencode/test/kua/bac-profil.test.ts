@@ -1,6 +1,7 @@
 // kua_change: ce que le bac à sable de Kua laisse écrire et lire (M12a, partie B), en décisions pures. Le système qui les
 // tient pour de vrai est essayé sur Mac (bac-reel.test.ts).
 import { afterAll, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Exit } from "effect"
@@ -8,7 +9,7 @@ import { Global } from "@opencode-ai/core/global"
 import { illisible, run, type SealedProfile } from "@kilocode/sandbox"
 import { bubblewrap } from "../../../kilo-sandbox/src/bubblewrap"
 import { InstanceState } from "@/effect/instance-state"
-import { profile } from "@/kilocode/sandbox/policy"
+import { profile, profilDuProjet } from "@/kilocode/sandbox/policy"
 import { SandboxStore } from "@/kilocode/sandbox/store"
 import { bacDeReprise } from "@/kua/bac-arriere-plan"
 import { estSecret, LieuxCourants, refuserLecture } from "@/kua/bac"
@@ -323,6 +324,117 @@ describe("kua bac : profil", () => {
     symlinkSync(path.join(monde.maison, ".ssh", "note"), path.join(monde.projet, "AGENTS.md"))
     const vu = estSecret(path.join(monde.projet, "AGENTS.md")).pipe(Effect.provideService(LieuxCourants, monde.lieux))
     expect(await Effect.runPromise(vu)).toBe(true)
+  })
+
+  test("serveur d'un projet : le dossier personnel ne se lit pas, sauf les outils, nos caches et ce que l'utilisateur a ouvert", async () => {
+    const monde = creerMonde()
+    const chez = (nom: string) => path.join(monde.maison, nom)
+    const ouverts = [
+      ".nvm/versions/node/v24/bin/node",
+      ".nvm/versions/node/v24/lib/node_modules/npm/index.js",
+      ".volta/bin/node",
+      ".local/share/fnm/node-versions/x",
+      ".asdf/shims/node",
+      ".local/share/mise/installs/node/x",
+      ".pyenv/versions/3.13/bin/python",
+      ".local/share/uv/python/x",
+      ".local/share/uv/tools/x",
+      ".local/bin/uvx",
+      ".bun/bin/bun",
+      ".deno/bin/deno",
+      ".cargo/bin/x",
+      ".rustup/toolchains/x",
+      "go/bin/x",
+      "Library/pnpm/x",
+      "Atelier/plan.txt",
+    ]
+    const fermes = [
+      ".zshenv",
+      ".zprofile",
+      ".zshrc",
+      ".npmrc",
+      ".gitconfig",
+      ".config/x/reglages.json",
+      ".cargo/credentials.toml",
+      ".cargo/config.toml",
+      ".local/share/uv/credentials/x",
+      ".local/share/autre/x",
+      ".nvm/versions/node/v24/etc/npmrc",
+      ".pyenv/versions/3.13/pip.conf",
+      ".ssh/id_essai",
+      "Documents/x",
+      "Library/Preferences/x.plist",
+    ]
+    for (const nom of [...ouverts, ...fermes]) {
+      mkdirSync(path.dirname(chez(nom)), { recursive: true })
+      if (!existsSync(chez(nom))) writeFileSync(chez(nom), "x")
+    }
+    const config = { sandbox: { enabled: true, network: "allow" as const, writable_paths: [chez("Atelier"), chez(".ssh")] } }
+    const serveur = await applique(profilDuProjet(contexte(monde.projet), config, monde.lieux))
+    for (const nom of ouverts) expect([nom, illisible(serveur, chez(nom))]).toEqual([nom, false])
+    for (const nom of fermes) expect([nom, illisible(serveur, chez(nom))]).toEqual([nom, true])
+    // Le dossier lui-même : le lire, c'est lister ce qui s'y trouve.
+    expect(illisible(serveur, monde.maison)).toBe(true)
+    for (const cible of [path.join(monde.projet, "a"), path.join(monde.lieux.caches, "a"), "/usr/bin/env"])
+      expect([cible, illisible(serveur, cible)]).toEqual([cible, false])
+    expect(serveur.environment.set.GIT_CONFIG_GLOBAL).toBe("/dev/null")
+
+    // Le bac des commandes de l'agent n'a pas changé.
+    const agent = await applique(profilDe(monde))
+    for (const nom of [".zshrc", ".npmrc", "Documents/x"]) expect([nom, illisible(agent, chez(nom))]).toEqual([nom, false])
+    expect(agent.environment.set).not.toHaveProperty("GIT_CONFIG_GLOBAL")
+  })
+
+  test("serveur d'un projet : un projet ne rouvre que lui et son dépôt, quoi que disent ses fichiers git", async () => {
+    const monde = creerMonde()
+    const chez = (nom: string) => path.join(monde.maison, nom)
+    const lisible = async (nom: string, ici: ReturnType<typeof contexte>, ouverts: string[] = []) => {
+      const config = { sandbox: { enabled: true, network: "allow" as const, writable_paths: ouverts } }
+      return !illisible(await applique(profilDuProjet(ici, config, monde.lieux)), chez(nom))
+    }
+    const git = (dossier: string, ...args: string[]) => execFileSync("git", args, { cwd: dossier, stdio: "ignore" })
+    for (const nom of ["Projets/a/x", "Projets/a/sous/x", "Projets/b/x", "Documents/x", ".zshrc", "rangement/bin/x"]) {
+      mkdirSync(path.dirname(chez(nom)), { recursive: true })
+      writeFileSync(chez(nom), "x")
+    }
+    const a = chez("Projets/a")
+    git(a, "init", "-q")
+    const sous = contexte(chez("Projets/a/sous"), a)
+    expect(await lisible("Projets/a/x", sous)).toBe(true)
+    expect(await lisible("Projets/a/.git/HEAD", sous)).toBe(true)
+    expect(await lisible("Projets/b/x", sous)).toBe(false)
+    // `core.worktree` ferait passer un dossier plus haut pour le projet.
+    expect(await lisible("Projets/b/x", contexte(a, chez("Projets")))).toBe(false)
+    expect(await lisible("Documents/x", contexte(a, monde.maison))).toBe(false)
+
+    // Une copie de travail liée lit son dépôt, si ce dépôt la connaît.
+    const copie = chez("Projets/copie")
+    const identite = ["-c", "user.name=Essai", "-c", "user.email=essai@example.invalid", "-c", "commit.gpgsign=false"]
+    git(a, ...identite, "commit", "-q", "--allow-empty", "-m", "depart")
+    git(a, "worktree", "add", "-q", "-b", "copie", copie)
+    expect(await lisible("Projets/a/.git/HEAD", contexte(copie))).toBe(true)
+    expect(await lisible("Projets/a/x", contexte(copie))).toBe(false)
+    // Une fausse, dont le « dépôt » est rangé dans le projet et désigne le dossier personnel.
+    const b = chez("Projets/b")
+    mkdirSync(path.join(b, "faux"))
+    writeFileSync(path.join(b, ".git"), "gitdir: faux\n")
+    writeFileSync(path.join(b, "faux", "gitdir"), path.join(b, ".git"))
+    writeFileSync(path.join(b, "faux", "commondir"), monde.maison)
+    expect(await lisible("Projets/b/x", contexte(b))).toBe(true)
+    expect(await lisible("Documents/x", contexte(b))).toBe(false)
+
+    // Le dossier personnel ouvert comme projet reste fermé ; ouvert par l'utilisateur, ses entrées cachées le restent.
+    expect(await lisible("Documents/x", contexte(monde.maison))).toBe(false)
+    expect(await lisible("Documents/x", contexte(a), [monde.maison])).toBe(true)
+    expect(await lisible(".zshrc", contexte(a), [monde.maison])).toBe(false)
+
+    // Un dossier d'outils rangé ailleurs par un lien se lit ; un lien vers le dossier personnel n'ouvre rien.
+    mkdirSync(chez(".local"))
+    symlinkSync(chez("rangement/bin"), chez(".local/bin"))
+    mkdirSync(chez(".deno"))
+    symlinkSync(monde.maison, chez(".deno/bin"))
+    expect(await lisible("rangement/bin/x", contexte(a))).toBe(true)
+    expect(await lisible("Documents/x", contexte(a))).toBe(false)
   })
 
   test("un serveur lancé dans le bac ne repart jamais dehors", () => {
