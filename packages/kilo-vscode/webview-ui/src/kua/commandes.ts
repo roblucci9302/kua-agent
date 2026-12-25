@@ -69,7 +69,7 @@ const RELECTURE_MOTEUR = ["review changes [uncommitted|staged|unpushed|branch|co
 
 // Le guide intégré au moteur (packages/opencode/src/kilocode/skills/builtin.ts) porte le nom de Kilo : le menu ne le
 // propose pas. L'agent le lit toujours de lui-même.
-const GUIDE = "Guide for Kilo configuration:"
+const guide = (c: Commande) => c.source === "skill" && c.name === "kilo-config" && !!c.description?.startsWith("Guide for ")
 
 type Commande = { name: string; description?: string; source?: string }
 
@@ -86,7 +86,7 @@ function traduite(commande: Commande, langue: string): string | undefined {
 /** Les commandes telles que Kua les propose. */
 export function commandesKua<T extends Commande>(liste: T[], langue: string): T[] {
   return liste
-    .filter((c) => !(c.source === "skill" && c.description?.startsWith(GUIDE)))
+    .filter((c) => !guide(c))
     .map((c) => {
       const description = traduite(c, langue)
       return description === undefined ? c : { ...c, description }
