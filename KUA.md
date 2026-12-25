@@ -437,8 +437,8 @@ Modifié :
     `langue`), `components/chat/PromptInput.tsx` (langue passée au menu, titres et menu vide),
     `components/settings/AgentBehaviourTab.tsx` (le guide n'est pas dans la liste des compétences).
   - En-tête « Envoyé par Kua » (`libelleInjecte`, `components/chat/VscodeUserMessage.tsx`).
-  - Export (`src/kilo-provider/export-transcript.ts`, `src/KiloProvider.ts`, `kua_change`) : avis et titres du fichier
-    dans la langue de Kua, même format Markdown.
+  - Export (`src/kilo-provider/export-transcript.ts`, `src/KiloProvider.ts`, `kua_change`) : avis, titres et dates du
+    fichier dans la langue de Kua, même format Markdown.
   - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation ». Partie d'un message, la copie s'arrête
     avant lui et il l'attend dans la zone de saisie, avec ses images et ses fichiers, sans partir : `webview-ui/src/kua/copie.ts`,
     appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, sorti du retour en arrière), `src/KiloProvider.ts`,

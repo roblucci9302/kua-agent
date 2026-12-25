@@ -348,7 +348,7 @@ describe("kua finitions", () => {
         { info: { role: "user" }, parts: [{ type: "text", text: "Bonjour" }] },
         { info: { role: "assistant" }, parts: [{ type: "tool", tool: "read" }] },
       ] as never,
-      (cle) => translate("fr", cle),
+      "fr",
     )
     for (const attendu of [
       "# Essai\n\n**Identifiant de la conversation :** ses_1\n**Créée le :** ",
