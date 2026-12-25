@@ -433,7 +433,7 @@ Modifié :
     description du manifeste qui le disait. La commande reste `/sandbox` ; « /protection » la trouve.
   - Menu « / » : `webview-ui/src/kua/commandes.ts` traduit les descriptions que Kilo et le moteur écrivent, reconnues à
     leur anglais exact (une commande de l'utilisateur reste telle quelle), et ne propose pas le guide intégré
-    `kilo-config`, qui reste lu par l'agent. Fichiers de Kilo (`kua_change`) : `hooks/useSlashCommand.ts` (paramètre
+    `kilo-config`, qui marche tapé en entier et reste lu par l'agent. Fichiers de Kilo (`kua_change`) : `hooks/useSlashCommand.ts` (paramètre
     `langue`), `components/chat/PromptInput.tsx` (langue passée au menu, titres et menu vide),
     `components/settings/AgentBehaviourTab.tsx` (le guide n'est pas dans la liste des compétences).
   - En-tête « Envoyé par Kua » (`libelleInjecte`, `components/chat/VscodeUserMessage.tsx`).

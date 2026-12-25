@@ -1,7 +1,7 @@
 import { createSignal, onCleanup } from "solid-js"
 import type { Accessor } from "solid-js"
 import type { SlashCommandInfo, WebviewMessage, ExtensionMessage } from "../types/messages"
-import { commandesKua } from "../kua/commandes" // kua_change: menu dans la langue de Kua
+import { commandesKua, proposee } from "../kua/commandes" // kua_change: menu dans la langue de Kua
 
 export const SLASH_PATTERN = /^\/(\S*)$/
 
@@ -260,7 +260,7 @@ export function useSlashCommand(
     // unless they explicitly exclude it.
     const filtered = server().filter((c) => !names.has(c.name) && !set?.has(c.name))
     const taken = new Set(filtered.filter((c) => !skill(c)).map((c) => c.name))
-    // kua_change: descriptions dans la langue de Kua, sans le guide qui porte le nom de Kilo
+    // kua_change: descriptions dans la langue de Kua
     const tout = [...list, ...disambiguate(filtered, taken)]
     return langue ? commandesKua(tout, langue()) : tout
   }
@@ -276,7 +276,7 @@ export function useSlashCommand(
   const matched = () => {
     const q = query()
     if (q === null) return []
-    const list = commands()
+    const list = commands().filter(proposee) // kua_change: le menu seul tait le guide qui porte le nom de Kilo
     if (q.startsWith("memory ")) {
       const matches = list.filter((cmd) => cmd.name.startsWith("memory "))
       if (q === "memory ") return matches

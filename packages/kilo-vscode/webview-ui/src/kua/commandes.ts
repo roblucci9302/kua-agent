@@ -68,7 +68,7 @@ const DESCRIPTIONS: Record<string, readonly [string, string, string?]> = {
 const RELECTURE_MOTEUR = ["review changes [uncommitted|staged|unpushed|branch|commit|pr]", "Relire les changements du code [uncommitted|staged|unpushed|branch|commit|pr]"] as const
 
 // Le guide intégré au moteur (packages/opencode/src/kilocode/skills/builtin.ts) porte le nom de Kilo : le menu ne le
-// propose pas. L'agent le lit toujours de lui-même.
+// propose pas. Tapé en entier, il marche ; l'agent le lit toujours de lui-même.
 const guide = (c: Commande) => c.source === "skill" && c.name === "kilo-config" && !!c.description?.startsWith("Guide for ")
 
 type Commande = { name: string; description?: string; source?: string }
@@ -83,14 +83,15 @@ function traduite(commande: Commande, langue: string): string | undefined {
   return fr ? texte[1] : texte[2]
 }
 
-/** Les commandes telles que Kua les propose. */
+/** Vrai pour ce que le menu montre. */
+export const proposee = (commande: Commande) => !guide(commande)
+
+/** Les commandes, décrites dans la langue de Kua. */
 export function commandesKua<T extends Commande>(liste: T[], langue: string): T[] {
-  return liste
-    .filter((c) => !guide(c))
-    .map((c) => {
-      const description = traduite(c, langue)
-      return description === undefined ? c : { ...c, description }
-    })
+  return liste.map((c) => {
+    const description = traduite(c, langue)
+    return description === undefined ? c : { ...c, description }
+  })
 }
 
 // En-têtes écrits par src/shared/injected-prompt.ts. Le titre d'une commande, lui, reste tel quel.
