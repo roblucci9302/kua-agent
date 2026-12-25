@@ -990,6 +990,11 @@ Marqués `kua_change` :
   Modifié : `kilo-vscode/src/services/browser-automation/browser-broker.ts`.
   Les tables du tokeniseur se décodent au premier comptage, une fois. Modifié, sous
   `kilo-vscode/src/services/autocomplete/continuedev/core/llm/` : `llamaTokenizer.js` et son `.d.ts`.
+  Au tout premier lancement, l'accueil paraît sans attendre le moteur ; seul le choix du style de travail l'attend (il
+  dépend du compte des conversations), et ne paraît jamais à qui l'a déjà fait. L'hôte envoie `workStylePending`.
+  Ajouté : `kilo-vscode/webview-ui/src/kua/accueil.ts`. Modifié, sous `kilo-vscode/` : `src/kilo-provider/work-style.ts`
+  et, sous `webview-ui/src/`, `context/work-style.tsx`, `components/chat/SidebarEmptyState.tsx`,
+  `types/messages/extension-messages.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

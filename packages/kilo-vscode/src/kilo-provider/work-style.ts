@@ -49,8 +49,13 @@ async function hasAnySession(connection: KiloConnectionService, directory: strin
   return data.length > 0
 }
 
-async function initializeWorkStyle(connection: KiloConnectionService, directory: string): Promise<void> {
+async function initializeWorkStyle(
+  connection: KiloConnectionService,
+  directory: string,
+  post: (message: unknown) => void, // kua_change: prévenir la page avant d'attendre le moteur
+): Promise<void> {
   if (isWorkStyleConfigured()) return
+  post({ type: "workStylePending" }) // kua_change: l'accueil paraît sans le choix, qui attend le compte des conversations
 
   const hasSessions = await hasAnySession(connection, directory)
 
@@ -65,7 +70,7 @@ export async function handleWorkStyleMessage(input: {
   post: (message: unknown) => void
 }): Promise<boolean> {
   if (input.message.type === "requestWorkStyle") {
-    const initialized = await initializeWorkStyle(input.connection, input.directory)
+    const initialized = await initializeWorkStyle(input.connection, input.directory, input.post) // kua_change
       .then(() => true)
       .catch((err: unknown) => {
         console.error("[Kilo New] Failed to initialize work style:", err)

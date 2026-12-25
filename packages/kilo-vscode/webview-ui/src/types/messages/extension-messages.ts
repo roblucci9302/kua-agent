@@ -950,6 +950,12 @@ export interface WorkStyleLoadedMessage {
   style: WorkStyleState
 }
 
+// kua_change: start - le style n'est pas encore décidé, le moteur compte les conversations
+export interface WorkStylePendingMessage {
+  type: "workStylePending"
+}
+// kua_change: end
+
 export interface WorkStyleAppliedMessage {
   type: "workStyleApplied"
   style: WorkStyle
@@ -1987,6 +1993,7 @@ export type ExtensionMessage =
   | ShortcutHintsSettingLoadedMessage
   | ShortcutContextMessage
   | WorkStyleLoadedMessage
+  | WorkStylePendingMessage // kua_change
   | WorkStyleAppliedMessage
   | WorkStyleApplyFailedMessage
   | SettingUpdatedMessage
