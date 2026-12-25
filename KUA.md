@@ -988,6 +988,8 @@ Marqués `kua_change` :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation (navigateur intégré éteint par défaut) mais à son premier lancement.
   Modifié : `kilo-vscode/src/services/browser-automation/browser-broker.ts`.
+  Les tables du tokeniseur se décodent au premier comptage, une fois. Modifié, sous
+  `kilo-vscode/src/services/autocomplete/continuedev/core/llm/` : `llamaTokenizer.js` et son `.d.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
