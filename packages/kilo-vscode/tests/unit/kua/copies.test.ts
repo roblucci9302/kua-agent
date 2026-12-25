@@ -62,7 +62,7 @@ const reponse = (id: string, parentID: string, fin: "stop" | "tool-calls" | "en 
 /** Un premier échange fini, puis une réponse qui s'écrit. */
 const EN_COURS = [demande("msg_1"), reponse("msg_2", "msg_1", "stop"), demande("msg_3"), reponse("msg_4", "msg_3", "en cours")]
 
-function moteur(options: { messages?: Msg[]; etat?: string; panne?: "copie" | "etat" | "injoignable" } = {}) {
+function moteur(options: { messages?: Msg[]; etat?: string; panne?: "copie" | "etat" | "injoignable" | "historique" } = {}) {
   const fork = mock(async (_entree: { messageID?: string; directory?: string }, _opts?: unknown) => {
     if (options.panne === "copie") throw new Error("boom")
     return { data: { id: "copie", title: "Essai (fork #1)" } }
@@ -74,7 +74,10 @@ function moteur(options: { messages?: Msg[]; etat?: string; panne?: "copie" | "e
         if (options.panne === "etat") throw new Error("boom")
         return { data: options.etat ? { source: { type: options.etat } } : {} }
       },
-      messages: async () => ({ data: options.messages ?? [] }),
+      messages: async () => {
+        if (options.panne === "historique") throw new Error("boom")
+        return { data: options.messages ?? [] }
+      },
       list: async () => ({ data: [{ title: "Essai" }] }),
       update: async (entree: { title: string }) => ({ data: { id: "copie", title: entree.title } }),
       promptAsync: async () => ({}),
@@ -98,9 +101,11 @@ async function laterale(faux: ReturnType<typeof moteur>, clique?: string, etat: 
   await handleForkSession(
     {
       connection: { getClient: faux.getClient } as never,
+      post: () => undefined,
       register: () => undefined,
-      forked: (session: { title: string }, _source: string, messageID?: string) =>
-        annonces.push({ titre: session.title, messageID }),
+      // Comme KiloProvider : sans précision, le message remis est celui cliqué.
+      forked: (session: { title: string }, _source: string, remis = clique) =>
+        annonces.push({ titre: session.title, messageID: remis }),
       status: () => etat,
       directory: () => "/projet",
     } as never,
@@ -244,6 +249,14 @@ describe("kua copies", () => {
       expect(await laterale(moteur({ panne }), undefined, panne === "etat" ? undefined : "idle")).toEqual([])
       expect(avis).toEqual([PANNE])
     }
+  })
+
+  it("pendant une réponse, historique illisible : pas de copie à l'aveugle, et l'attente est demandée", async () => {
+    const avis = enFrancais()
+    const faux = moteur({ panne: "historique" })
+    expect(await laterale(faux)).toEqual([])
+    expect(faux.fork).not.toHaveBeenCalled()
+    expect(avis).toEqual(["Attends la fin de la réponse avant de dupliquer la conversation."])
   })
 
   it("dupliquer pendant une réponse : copie de l'état d'avant, la demande en cours revient en saisie", async () => {

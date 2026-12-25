@@ -189,7 +189,9 @@ try {
     authMethods: {},
     authStates: {},
   })
-  await emit({ type: "configLoaded", config: {} })
+  // Sans les réglages, le composeur retient l'envoi (`pret`, PromptInput).
+  const features = { indexing: false, sandboxControls: false, backgroundSubagents: false }
+  await emit({ type: "configLoaded", config: {}, globalConfig: {}, projectConfig: {}, settings: {}, features })
   await creer("source")
   await aller("source")
   await emit({ type: "messagesLoaded", sessionID: "source", messages })

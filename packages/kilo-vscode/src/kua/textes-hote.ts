@@ -83,6 +83,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.export.assistant": "Assistant",
     "kua.export.outil": "Outil :",
     "kua.copie.mot": "copie",
+    "kua.copie.attends": "Attends la fin de la réponse avant de dupliquer la conversation.",
     "kua.copie.echec": "La conversation n'a pas été copiée. Réessaie dans un instant.",
   },
   en: {
@@ -159,6 +160,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.export.assistant": "Assistant",
     "kua.export.outil": "Tool:",
     "kua.copie.mot": "copy",
+    "kua.copie.attends": "Wait for the session to finish before forking it.",
     "kua.copie.echec": "The conversation was not copied. Try again in a moment.",
   },
 }

@@ -98,9 +98,16 @@ export async function copierConversation(ctx: Contexte, copie: Copie): Promise<v
       copie.etat ??
       (await client.session.status({ directory }, { throwOnError: true })).data?.[sessionID]?.type ??
       "idle"
-    const debut = isRunningStatus(etat)
-      ? demandeEnCours((await client.session.messages({ sessionID, directory }, { throwOnError: true })).data)
-      : undefined
+    let debut: string | undefined
+    if (isRunningStatus(etat)) {
+      try {
+        debut = demandeEnCours((await client.session.messages({ sessionID, directory }, { throwOnError: true })).data)
+      } catch (cause) {
+        // Sans l'historique, on ne sait pas où la réponse en cours commence : pas de copie à l'aveugle.
+        ctx.log("[Kua] copie :", cause)
+        return copie.dire(copie.texte("kua.copie.attends"))
+      }
+    }
     // La coupe est au message cliqué, sauf s'il attend derrière la réponse en cours.
     const coupe = debut && !(messageID && messageID < debut) ? debut : messageID
     let faite: Session | undefined

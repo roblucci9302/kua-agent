@@ -856,13 +856,14 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     return slimParts(parts)
   }
 
-  private forkCtx() {
+  private forkCtx(messageID?: string) {
     return {
       connection: this.connectionService,
+      post: (msg: { type: "error"; message: string }) => this.postMessage(msg),
       register: (session: Session) => this.registerSession(session),
       // kua_change: le message d'origine repart avec l'annonce, pour revenir dans la zone de saisie de la copie
-      forked: (session: Session, sourceID: string, messageID?: string) =>
-        this.postMessage({ type: "sessionForked", sessionID: session.id, forkedFromID: sourceID, messageID }),
+      forked: (session: Session, sourceID: string, remis = messageID) =>
+        this.postMessage({ type: "sessionForked", sessionID: session.id, forkedFromID: sourceID, messageID: remis }),
       status: (sessionID: string) => this.sessionStatusMap.get(sessionID),
       directory: (sessionID: string) => this.getWorkspaceDirectory(sessionID),
     }
@@ -1550,7 +1551,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           this.openMarketplacePanel(message.directory)
           break
         case "forkSession":
-          handleForkSession(this.forkCtx(), message.sessionId, message.messageId).catch((e) =>
+          handleForkSession(this.forkCtx(message.messageId), message.sessionId, message.messageId).catch((e) =>
             console.error("[Kilo New] handleForkSession failed:", e),
           )
           break

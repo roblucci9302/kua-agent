@@ -450,7 +450,8 @@ Modifié :
     `src/kilo-provider/fork-session.ts` et `src/agent-manager/AgentManagerProvider.ts`, fait la copie par le
     `forkSession` de Kilo, inchangé. Pendant une réponse (moteur inchangé : sa copie ne fait que lire l'original), la
     coupe est au début de la réponse en cours et la demande en cours revient dans la zone de saisie de la copie ; les
-    messages en attente ne sont pas copiés. Une copie qui échoue se dit par un avis d'une phrase. La copie est renommée
+    messages en attente ne sont pas copiés. Une copie qui échoue se dit par un avis d'une phrase ;
+    pendant une réponse, si l'historique ne se lit pas, rien n'est copié et l'avis demande d'attendre la fin. La copie est renommée
     « (copie) », « (copie 2) »… d'après les titres pris, une à la fois. Côté panneau : `webview-ui/src/kua/copie.ts`,
     appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle `remettreMessage`, sorti du retour en
     arrière) ; `agent-manager/AgentManagerApp.tsx` (le même `restorePrompt`) ; `src/KiloProvider.ts`,

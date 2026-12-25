@@ -6,8 +6,9 @@ import { t } from "../services/i18n" // kua_change
 
 export interface ForkContext {
   connection: KiloConnectionService
+  post: (message: { type: "error"; message: string }) => void
   register: (session: Session) => void
-  forked: (session: Session, sourceID: string, messageID?: string) => void // kua_change: le message à remettre
+  forked: (session: Session, sourceID: string, remis?: string) => void // kua_change: un autre message à remettre
   status: (sessionID: string) => SessionStatus["type"] | undefined
   directory: (sessionID: string) => string
 }
@@ -28,11 +29,17 @@ export async function handleForkSession(ctx: ForkContext, sessionId: string, mes
       messageID: messageId,
       etat: ctx.status(sessionId),
       texte: (cle) => t(cle),
-      annoncer: (copie, messageID) => {
+      annoncer: (copie, remis) => {
         ctx.register(copie)
-        ctx.forked(copie, sessionId, messageID)
+        // Précisé seulement s'il n'est pas le message cliqué, que KiloProvider connaît déjà.
+        const autre: [string?] = remis === messageId ? [] : [remis]
+        ctx.forked(copie, sessionId, ...autre)
       },
-      dire: (phrase) => void vscode.window.showErrorMessage(phrase),
+      // Le panneau n'affiche pas ces erreurs : l'avis de l'éditeur les montre.
+      dire: (phrase) => {
+        ctx.post({ type: "error", message: phrase })
+        void vscode.window.showErrorMessage(phrase)
+      },
     },
   )
 }
