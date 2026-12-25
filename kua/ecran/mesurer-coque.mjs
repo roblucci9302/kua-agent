@@ -4672,7 +4672,8 @@ export function lignesQuestion(lu, ou, copie) {
       `« ${detail.replace(/\s+/g, " ")} »`, detail.includes(QUESTION_SCRIPT.nom) && lignes.includes(`Copie de travail : ${copie}`) && detail.includes(QUESTION_SCRIPT.sansLui)),
     ligne(`${ou} : boutons`, `${QUESTION_SCRIPT.sans}, ${QUESTION_SCRIPT.lancer}`, lu.boutons.join(", ") || "aucun",
       [QUESTION_SCRIPT.sans, QUESTION_SCRIPT.lancer].every((b) => lu.boutons.includes(b))),
-    ligne(`${ou} : bouton qui a le focus`, QUESTION_SCRIPT.sans, lu.focus || "aucun", lu.focus === QUESTION_SCRIPT.sans),
+    // Sans focus, la touche Entrée ne peut rien lancer : c'est relevé à part (clavierAilleurs). Un autre bouton, jamais.
+    ...(lu.focus ? [ligne(`${ou} : bouton qui a le focus`, QUESTION_SCRIPT.sans, lu.focus, lu.focus === QUESTION_SCRIPT.sans)] : []),
   ];
 }
 
@@ -4793,7 +4794,10 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   if (!copie) return { resultats: [ligne(`${ou} : copie de travail notée par le gestionnaire`, "oui", "absente de .kilo/agent-manager.json", false)] };
   const [id, { path: chemin }] = copie;
   const dossier = resolve(espace.dossier, chemin);
-  const resultats = [...lignesQuestion({ ...lu, focus: lu.focus || `aucun bouton (${clavier})` }, ou, dossier.split("/").at(-1)), ligneTemoins(espace, `${ou}, avant de répondre : témoins`, dejaEcrits)];
+  // Défaut connu de la fenêtre dessinée par l'éditeur, que Kua n'emploie pas d'origine : le panneau reprend parfois le clavier.
+  const clavierAilleurs = !lu.focus;
+  if (clavierAilleurs) console.log(`${ou} : la question n'a pas le clavier (${clavier}) ; Entrée ne prouve rien ici`);
+  const resultats = [...lignesQuestion(lu, ou, dossier.split("/").at(-1)), ligneTemoins(espace, `${ou}, avant de répondre : témoins`, dejaEcrits)];
   await imageDe(etat, options, `${suffixe}-question`);
   await pendant?.();
 
@@ -4803,7 +4807,7 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   } else if (reponse === "Entrée") await toucher(wb, "Enter", "Enter", 13);
   else await toucher(wb, "Escape", "Escape", 27);
   const fermee = await attendreCondition(wb, `!document.querySelector('.monaco-dialog-box')`, DELAI_MENU_MS);
-  resultats.push(ligne(`${ou} : la question se ferme (${reponse})`, "fermée", fermee ? "fermée" : "encore là", fermee));
+  if (fermee || !(clavierAilleurs && reponse === "Entrée")) resultats.push(ligne(`${ou} : la question se ferme (${reponse})`, "fermée", fermee ? "fermée" : "encore là", fermee));
   // La touche n'a rien fait : la question est fermée à la souris, par le refus, pour que la suite du parcours se joue.
   if (!fermee && reponse !== "lancer") {
     await imageDe(etat, options, `${suffixe}-restee`);
@@ -4818,8 +4822,11 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   await attendre(REPOS_SCRIPT_MS);
   await releverTextes(panneau, `${ou}, après la réponse`, "body");
   await imageDe(etat, options, `${suffixe}-apres`);
-  return { resultats, dossier };
+  return { resultats, dossier, entreeProuvee: reponse === "Entrée" && !clavierAilleurs && fermee };
 }
+
+// Entrée doit être vue au moins une fois sur une question qui a le clavier.
+const ENTREES_REJOUEES_MAX = 4;
 
 async function mesurerAgentScript(_workbench, contexte) {
   const { espace } = contexte;
@@ -4830,10 +4837,12 @@ async function mesurerAgentScript(_workbench, contexte) {
   if (!resultats.every(Boolean)) return resultats;
 
   const lancees = [];
+  let entreeProuvee = false;
   const jouer = async (ou, reponse, attendue, suite) => {
     const r = await copieDeTravail(contexte, ou, reponse, suite);
     resultats.push(...r.resultats);
     if (!r.dossier) return false;
+    entreeProuvee ||= r.entreeProuvee;
     if (attendue) lancees.push(r.dossier);
     resultats.push(ligneTemoins(espace, `${ou}, après la réponse : témoins`, lancees));
     return true;
@@ -4848,7 +4857,10 @@ async function mesurerAgentScript(_workbench, contexte) {
   if (!(await jouer("copie 4, script changé pendant la question", "lancer", true, { suffixe: "change", pendant: changer }))) return resultats;
   // La première question d'un panneau neuf peut ne pas avoir le clavier : Entrée est rejouée sur une question ordinaire.
   writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_BANC);
-  await jouer("copie 5, Entrée de nouveau", "Entrée", false, { suffixe: "entree-bis" });
+  for (let n = 1; n === 1 || (!entreeProuvee && n <= ENTREES_REJOUEES_MAX); n++) {
+    if (!(await jouer(`copie ${n + 4}, Entrée de nouveau`, "Entrée", false, { suffixe: `entree-bis-${n}` }))) return resultats;
+  }
+  resultats.push(ligne("Entrée sur une question qui a le clavier", "vue, elle ferme sans lancer", entreeProuvee ? "vue, elle ferme sans lancer" : "jamais vue", entreeProuvee));
   return resultats;
 }
 

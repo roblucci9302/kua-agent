@@ -52,6 +52,8 @@ test("script : la question conforme passe ; focus sur « Lancer » ou détail sa
   const conforme = question("copie-1");
   assert.ok(banc.lignesQuestion(conforme, "a", "copie-1").every(Boolean));
   assert.ok(!banc.lignesQuestion({ ...conforme, focus: "Lancer le script" }, "a", "copie-1").every(Boolean));
+  // Sans focus, la ligne n'est pas jugée : elle ne passe pas au vert.
+  assert.equal(banc.lignesQuestion({ ...conforme, focus: "" }, "a", "copie-1").length, banc.lignesQuestion(conforme, "a", "copie-1").length - 1);
   assert.ok(!banc.lignesQuestion(conforme, "a", "copie-2").every(Boolean));
   assert.ok(!banc.lignesQuestion({ ...conforme, boutons: ["Sans le script"] }, "a", "copie-1").every(Boolean));
 });
