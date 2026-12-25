@@ -22,6 +22,10 @@ on:
         description: "Demarrage : identifiant d'un run reussi de kua-assembler.yml dans ce depot"
         required: false
         type: string
+      assembler_runs:
+        description: "Demarrage : liste JSON d'assemblages compares dans le meme run (sinon assembler_run seul)"
+        required: false
+        type: string
       editeur_run:
         description: "Demarrage : run reussi de kua-macos.yml dans roblucci9302/kua (temoin sans agent)"
         required: false
@@ -382,8 +386,9 @@ jobs:
       matrix:
         preparation: ${{ fromJSON(inputs.preparations) }}
         repetition: ${{ fromJSON(inputs.repetitions) }}
+        assembler: ${{ fromJSON(inputs.assembler_runs || format('["{0}"]', inputs.assembler_run)) }}
     env:
-      ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+      ASSEMBLER_RUN: ${{ matrix.assembler }}
       EDITEUR_RUN: ${{ inputs.editeur_run }}
       PREPARATION: ${{ matrix.preparation }}
 
@@ -440,7 +445,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: demarrage-${{ matrix.preparation }}-${{ matrix.repetition }}
+          name: demarrage-${{ matrix.preparation }}-${{ matrix.repetition }}-${{ matrix.assembler }}
           path: ${{ runner.temp }}/demarrage/sortie
           retention-days: 14
           if-no-files-found: warn
@@ -461,4 +466,9 @@ jobs:
         run: |
           mkdir lus
           gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -D lus
-          node kua/ecran/resumer-demarrage.mjs lus/*/etapes.tsv | tee resume.tsv
+          # Le bras (l'assemblage mesure) prefixe la preparation : chaque bras a ses medianes.
+          for DOSSIER in lus/demarrage-*; do
+            [[ ! -f "${DOSSIER}/etapes.tsv" ]] || awk -v bras="${DOSSIER##*-}" 'BEGIN { FS = OFS = "\t" } { $1 = bras ":" $1; print }' \
+              "${DOSSIER}/etapes.tsv" > "${DOSSIER}/bras.tsv"
+          done
+          node kua/ecran/resumer-demarrage.mjs lus/*/bras.tsv | tee resume.tsv
