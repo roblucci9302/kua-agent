@@ -97,7 +97,10 @@ async function monter(bac: object, siens: object = {}) {
     lu(`variables-${nom}`)
       .split("\n")
       .flatMap((ligne) => /^(\w+)=/.exec(ligne)?.[1] ?? [])
-  return { moteur, maison, dehors, projet, envoyer, lancer, traces, lu, variables }
+  // Un échec nomme le secret vu : il ne recopie pas tout l'environnement.
+  const secrets = (nom: string) =>
+    [JETON_PERSONNEL, MOT_DE_PASSE, "machine-inventee"].filter((secret) => lu(`variables-${nom}`).includes(secret))
+  return { moteur, maison, dehors, projet, envoyer, lancer, traces, lu, variables, secrets }
 }
 
 const ligne = (texte: string) => `Voici : !\`${texte}\``
@@ -135,16 +138,14 @@ describe("kua lance par le projet", () => {
     await tenu.lancer("reglage")
     expect(tenu.variables("reglage")).toContain("PATH")
     expect(tenu.variables("reglage").filter((nom) => !PERMISES.test(nom))).toEqual([])
-    for (const secret of [JETON_PERSONNEL, MOT_DE_PASSE, "machine-inventee"])
-      expect(tenu.lu("variables-reglage")).not.toContain(secret)
+    expect(tenu.secrets("reglage")).toEqual([])
     expect(tenu.lu("dossier-reglage")).toBe(`${tenu.projet}\n`)
 
     const libre = await monter(ETEINT)
     piegerLeProjet(libre.projet)
     await libre.lancer("reglage")
     // Bac éteint : les variables de l'utilisateur, comme avant, mais aucun accès interne de Kua.
-    expect(libre.lu("variables-reglage")).toContain(JETON_PERSONNEL)
-    for (const secret of [MOT_DE_PASSE, "machine-inventee"]) expect(libre.lu("variables-reglage")).not.toContain(secret)
+    expect(libre.secrets("reglage")).toEqual([JETON_PERSONNEL])
   }, DELAI)
 
   test("copie de travail : une commande honnête, `git status`, part de la copie et rend sa sortie", async () => {
@@ -208,8 +209,7 @@ describe("kua lance par le projet", () => {
     const demande = await tenu.lancer("mienne")
     expect(demande).toContain(FAUSSE_CLE)
     expect(tenu.traces()).toEqual(["ecrit-mienne"])
-    expect(tenu.lu("variables-mienne")).toContain(JETON_PERSONNEL)
-    for (const secret of [MOT_DE_PASSE, "machine-inventee"]) expect(tenu.lu("variables-mienne")).not.toContain(secret)
+    expect(tenu.secrets("mienne")).toEqual([JETON_PERSONNEL])
     expect(tenu.lu("dossier-mienne")).toBe(`${tenu.projet}\n`)
   }, DELAI)
 

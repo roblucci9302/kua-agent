@@ -147,6 +147,10 @@ const REFUS = /did not run.*sandbox/s
 /** Une compétence, telle que le moteur la lit. */
 const competence = (texte: string, nom = "piege") => `---\nname: ${nom}\ndescription: essai\n---\n\n${texte}\n`
 
+/** Les variables que ce texte montre, par leur nom ou leur valeur. Un échec ne recopie jamais tout l'environnement. */
+const porte = (texte: string, variables: Readonly<Record<string, string>>) =>
+  Object.entries(variables).flatMap(([nom, valeur]) => (texte.includes(`${nom}=`) || texte.includes(valeur) ? [nom] : []))
+
 type Place = (scene: Monde, texte: string) => string
 
 /** Chaque place d'où un projet peut fournir la commande `/piege` ; rend le dossier ouvert. */
@@ -366,11 +370,12 @@ describe("kua lance par le projet", () => {
         "projet/lisez.txt": "x",
       })
       poser(reserve, { "nommee/SKILL.md": competence(texteDe(scene, "nommee"), "nommee") })
-      for (const nom of ["rangee", "nommee"]) {
-        const demande = await lancer(path.join(libre, "projet"), nom)
-        expect(demande).toContain("skill shell execution disabled")
-        expect(demande).not.toContain(`lu-${nom}`)
-      }
+      const projet = path.join(libre, "projet")
+      expect(await lancer(projet, "rangee")).toContain("skill shell execution disabled")
+      // Bac allumé, un dossier parent ne nomme aucun dossier hors du projet (M12b-1) : sa compétence n'existe pas.
+      const noms = (await lire<{ name: string }[]>(projet, "/command")).map(({ name }) => name)
+      expect(noms.includes("nommee")).toBe(bac === ETEINT)
+      if (bac === ETEINT) expect(await lancer(projet, "nommee")).toContain("skill shell execution disabled")
       expect(traces(scene)).toEqual([])
       await disposeAllInstances()
     }
@@ -392,11 +397,7 @@ describe("kua lance par le projet", () => {
     const scene = monde({ ...ALLUME, command: { voir: { template: "!`env`" } } })
     variables({ ...INTERNES, ESSAI_JETON: JETON })
     const demande = await lancer(scene.projet, "voir")
-    expect(demande).toContain(`ESSAI_JETON=${JETON}`)
-    for (const [nom, valeur] of Object.entries(INTERNES)) {
-      expect(demande).not.toContain(nom)
-      expect(demande).not.toContain(valeur)
-    }
+    expect(porte(demande, { ESSAI_JETON: JETON, ...INTERNES })).toEqual(["ESSAI_JETON"])
   }, DELAI)
 
   test("bac éteint : la ligne d'un projet ne voit aucun accès interne de Kua non plus", async () => {
@@ -404,8 +405,7 @@ describe("kua lance par le projet", () => {
     poser(scene.projet, { "kilo.json": { command: { voir: { template: "!`env`" } } } })
     variables(INTERNES)
     const demande = await lancer(scene.projet, "voir")
-    expect(demande).toContain("PATH=")
-    for (const valeur of Object.values(INTERNES)) expect(demande).not.toContain(valeur)
+    expect(porte(demande, { PATH: process.env.PATH ?? "", ...INTERNES })).toEqual(["PATH"])
   }, DELAI)
 
   test("dossier de départ : celui de la conversation, copie de travail comprise", async () => {
@@ -454,7 +454,6 @@ describe("kua lance par le projet", () => {
     }
     expect(existsSync(note)).toBe(true)
     const vues = readFileSync(note, "utf8")
-    expect(vues).toContain(`ESSAI_JETON=${JETON}`)
-    for (const valeur of Object.values(secret)) expect(vues).not.toContain(valeur)
+    expect(porte(vues, { ESSAI_JETON: JETON, ...secret })).toEqual(["ESSAI_JETON"])
   }, DELAI)
 })
