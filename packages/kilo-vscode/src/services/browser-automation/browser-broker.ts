@@ -855,9 +855,14 @@ export class BrowserBroker {
           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         ],
       }
-      // kua_change: playwright-core n'est lu qu'ici, pas à l'activation (le navigateur est éteint par défaut)
-      const launch = async (config: LaunchOptions): Promise<BrowserContextFactory> =>
-        this.opts.launch?.(config) ?? (await import("playwright-core")).chromium.launch(config)
+      // kua_change start: playwright-core n'est lu qu'ici, pas à l'activation (le navigateur est éteint par défaut). Par
+      // `require`, comme avant : dans le paquet, un `import()` passerait par le chargeur ESM, que l'éditeur n'encadre pas.
+      const launch = async (config: LaunchOptions): Promise<BrowserContextFactory> => {
+        if (this.opts.launch) return this.opts.launch(config)
+        const playwright: typeof import("playwright-core") = require("playwright-core")
+        return playwright.chromium.launch(config)
+      }
+      // kua_change end
       const browser = await launch(config).catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error)
         if (!system || !this.opts.fallback?.() || !MISSING.test(detail)) throw error

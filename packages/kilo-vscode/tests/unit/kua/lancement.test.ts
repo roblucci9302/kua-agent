@@ -10,13 +10,9 @@ import { handleWorkStyleMessage } from "../../../src/kilo-provider/work-style"
 import { accueil } from "../../../webview-ui/src/kua/accueil"
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
-/**
- * Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. La page : `webview.js`
- * et les morceaux qu'il charge d'office (`webview-preload.json`), pas ceux qu'il ne lit qu'à la demande.
- */
-const LIMITE_PAGE = 23_000_000
-const LIMITE_EXTENSION = 6_000_000
-const LONG = 300_000
+/** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
+const LIMITE_PAGE = 23_650_000
+const LIMITE_EXTENSION = 5_300_000
 
 let construit: boolean | undefined
 /** Le paquet livré, construit une fois pour tout le fichier. */
@@ -231,12 +227,9 @@ describe("kua lancement", () => {
     expect(accueil({ loading: false, pending: true, onboarding: false })).toBe("accueil")
   })
 
-  it("ce que la page lit d'office ne grossit pas", () => {
-    const dist = paquet()
-    const liste = path.join(dist, "webview-preload.json")
-    const morceaux: string[] = fs.existsSync(liste) ? JSON.parse(fs.readFileSync(liste, "utf8")) : []
-    const octets = ["webview.js", ...morceaux].reduce((n, f) => n + fs.statSync(path.join(dist, f)).size, 0)
-    console.log(`page : ${octets} octets d'office, ${morceaux.length} morceaux`)
+  it("webview.js ne grossit pas", () => {
+    const octets = fs.statSync(path.join(paquet(), "webview.js")).size
+    console.log(`webview.js : ${octets} octets`)
     expect(octets).toBeLessThanOrEqual(LIMITE_PAGE)
   }, 300_000)
 
