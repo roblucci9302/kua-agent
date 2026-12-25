@@ -6523,8 +6523,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
   private _getHtmlForWebview(webview: vscode.Webview, sidebar = false): string {
     const bundle = this.opts.settingsPanel ? "settings" : "webview"
-    const file = path.join(this.extensionUri.fsPath, "dist", `${bundle}-preload.json`) // kua_change
-    const preloads: string[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [] // kua_change
+    const file = path.join(this.extensionUri.fsPath, "dist", "settings-preload.json")
+    const preloads: string[] = this.opts.settingsPanel && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : []
     return buildWebviewHtml(webview, {
       // The rail follows the physical workbench edge. RTL text direction must not move it between chat and code.
       sidebar: sidebar
@@ -6546,7 +6546,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       topBarSurface: this.opts.topBarSurface === "tab" ? "tab_title" : "sidebar_title",
       agentManagerSettings: this.opts.agentManagerSettings !== undefined,
       settings: this.opts.settingsPanel?.(),
-      module: true, // kua_change: le panneau de l'agent est découpé en modules, comme les réglages
+      module: this.opts.settingsPanel !== undefined,
       preloads: preloads.map((file) => webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", file))),
     })
   }
