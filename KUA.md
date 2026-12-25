@@ -758,7 +758,8 @@ Marqués `kua_change` :
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
-  `.git` s'écrit sauf ses réglages, ses crochets, ses sous-modules et la liste de ses copies de travail. Les clés ne s'ouvrent jamais dans le bac. Une ligne qui joint un serveur (`push`, `pull`,
+  `.git` s'écrit sauf ses réglages, ses crochets, ses sous-modules, la liste de ses copies de travail et ce qui ferait
+  d'un de ses dossiers un dépôt (`config` ou `commondir` à côté d'un `HEAD`, un nouveau remote). Les clés ne s'ouvrent jamais dans le bac. Une ligne qui joint un serveur (`push`, `pull`,
   `fetch`, `clone`, `ls-remote`, `submodule`, `lfs`, certains `remote`, et tout `gh`) fait donc demander la sortie du bac
   par Kua lui-même, avec sa raison. Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
   (`sh -c 'git push'`) tourne dans le bac, sans clé, et échoue.

@@ -64,7 +64,7 @@ const PROFONDEUR_D_UN_ARBRE = 2
  * réglages. Il ne s'écrit qu'aux places où git le range ; et ce qui contient ces places ne sort pas de `.git`.
  */
 const TETE = "HEAD"
-const PLACES_DE_TETE = `(${TETE}|logs/${TETE}|(logs/)?refs/remotes/.+/${TETE}|${ARBRES}/[^/]+/(logs/)?${TETE})$`
+const PLACES_DE_TETE = `(${TETE}|logs/${TETE}|(logs/)?refs/remotes/[^/]+/${TETE}|${ARBRES}/[^/]+/(logs/)?${TETE})$`
 const PORTEURS_DE_TETE = `((${ARBRES}/[^/]+/)?logs|(logs/)?refs|(logs/)?refs/remotes(/.*)?)$`
 /** Les gestes du moteur qui n'écrivent pas de fichier : un dossier peut s'appeler `head`. */
 const SANS_FICHIER = new Set(["makeDirectory", "remove"])
@@ -156,7 +156,7 @@ export function interdit(profil: Profile, cible: string, geste = "writeFile"): b
   if (!regles.git) return contient([GIT])
   if (!ouvertsAGit(regles).some((dossier) => dans({ path: dossier, kind: "subtree" }, cible)) && contient([GIT]))
     return true
-  return git.some(gitFerme)
+  return git.some((segments) => gitFerme(segments) || correspond(segments, DEPOT_DANS_GIT))
 }
 
 /** Les dossiers entre un dossier ouvert et une entrée protégée : les renommer déplacerait l'entrée hors de sa règle. */
@@ -291,6 +291,13 @@ function motif(nom: string) {
 
 const unDe = (noms: readonly string[]) => `(${noms.map(motif).join("|")})`
 
+const REMOTES = `(${motif("logs")}/)?${motif("refs")}/${motif("remotes")}`
+/**
+ * Là où un `HEAD` est permis, ce qui ferait de ce dossier un dépôt : des réglages à lui, ou venus d'ailleurs. Un nouveau
+ * remote y arriverait tout préparé ; git ne le crée qu'en joignant son serveur, donc hors du bac.
+ */
+const DEPOT_DANS_GIT = `(((${motif(ARBRES)}/[^/]+/)?${motif("logs")}|${REMOTES}/[^/]+)/${unDe(["config", "commondir"])}|${REMOTES}(/[^/]+)?)$`
+
 class Redaction {
   readonly params: Param[] = []
 
@@ -355,6 +362,7 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
     for (const { base, vers } of depots) {
       for (const suite of ["$", `/${fermes}`, `/${motif(ARBRES)}(/[^/]+)?$`])
         refuser("file-write*", texte.suite(base, vers + suite))
+      refuser("file-write-create file-write-data", texte.suite(base, `${vers}/${DEPOT_DANS_GIT}`))
       refuser("file-write-unlink", `(require-all ${texte.suite(base, `${vers}/${PORTEURS_DE_TETE}`)} ${DOSSIER})`)
     }
     value.push("; Kua : aucun depot git ne se prepare hors de .git")
