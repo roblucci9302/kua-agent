@@ -892,31 +892,29 @@ Marqués `kua_change` :
   `references` et `skills` d'un projet n'ouvrent sans question qu'un dossier dont le chemin écrit et le vrai chemin sont dans
   le projet, ou, pour les compétences, là où l'utilisateur les range : ses `skills.paths`, et les seuls dossiers que Kilo lit de
   lui-même. `experimental.primary_tools`, les outils refusés aux sous-agents : la liste du projet s'ajoute à la sienne.
-  L'écran des réglages n'écrit chez l'utilisateur que son choix, pour `permission`, `agent`, `tools` et `skills` : une valeur
-  affichée qui vient d'ailleurs n'est pas recopiée, et une liste garde ses éléments à lui
-  (`kilo-vscode/webview-ui/src/kua/recopie.ts`, appelé par `updateConfig` dans `context/config.tsx` ; essai `recopie.test.ts`). Le reste part tel quel, et un fichier importé est écrit en entier, dans son ordre.
-  Changer d'un mot la règle d'un outil la remplace en entier, comme chez Kilo ; mais si l'écran montrait autre chose que la règle de
-  l'utilisateur, ses exceptions au moins aussi strictes restent. Une règle générale neuve s'écrit devant les exceptions quand la
-  modification les nomme toutes (`placer`, dans `autorisations-reglages.ts`) : à la fin, elle les effacerait.
+  L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
+  et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
+  écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
+  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit ne s'y voit pas. À nous : `opencode/src/kua/siens.ts`,
+  `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
   Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
   `session/` (`prompt.ts`, `processor.ts`, `system.ts`, `llm.ts`, `llm/request.ts`), `skill/index.ts`, `tool/` (`task.ts`,
   `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
-  `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/writer.ts` ; dans `kilo-vscode/webview-ui/src/`,
-  `context/config.tsx` et `components/settings/AboutKiloCodeTab.tsx`.
+  `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
+  `server/httpapi/groups/config-console.ts` ; `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
+  dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
+  `stories/StoryProviders.tsx` et cinq écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
-  il se met chez l'utilisateur. L'écran des réglages montre encore la liste mêlée. Un projet
-  choisit encore l'agent de départ (`default_agent`), les consignes et le nom affiché de ses propres agents, et l'agent d'une de
-  ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
+  il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom
+  affiché de ses propres agents, et l'agent d'une de ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
   l'utilisateur n'en a pas écrit, mais dans le bac (M12b-1). Un mode hérité de l'utilisateur qui permet les outils MCP les permet
   aussi pour les serveurs du projet. Un projet choisit encore le modèle, le fournisseur et son adresse, la profondeur des
   sous-agents, le tableau partagé, et les dépôts git de référence, qui se téléchargent sans question. Le second lecteur de
   réglages (`core/src/config`) mêle encore les règles : elles ne valent que pour des conversations que l'application n'ouvre pas.
-  La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle. Dans les Réglages, revenir au
-  défaut efface la règle générale de l'utilisateur, même quand l'écran montrait celle du projet. Et si ses exceptions sont dans un
-  autre de ses fichiers de réglages que celui où l'écran écrit, une règle générale neuve passe encore après elles, comme chez Kilo.
+  La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

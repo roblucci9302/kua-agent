@@ -9,7 +9,7 @@ import { DEFAULT_RULES } from "./permission-utils"
 import SettingsRow from "./SettingsRow"
 
 const AutoApproveTab: Component = () => {
-  const { config, settings, updateConfig, updateSetting } = useConfig()
+  const { sienne: config, settings, updateConfig, updateSetting } = useConfig() // kua_change
   const language = useLanguage()
 
   const permissions = createMemo(() => config().permission ?? {})

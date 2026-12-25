@@ -31,7 +31,7 @@ import {
   resolveConfig,
 } from "../utils/config-utils"
 import { splitConfigByScope } from "../utils/config-scope"
-import { ajouter, sansRecopie } from "../kua/recopie" // kua_change
+import { sienne } from "../kua/siens" // kua_change
 
 function has(value: Record<string, unknown>) {
   return Object.keys(value).length > 0
@@ -183,6 +183,8 @@ export function saveErrorDetails(error: SaveError, t: (key: string, params?: Sav
 
 interface ConfigContextValue {
   config: Accessor<Config>
+  /** kua_change: `config`, with the user's own permissions: what the settings page shows and edits. */
+  sienne: Accessor<Config>
   /** Raw primary global config file — the file a settings write targets. */
   globalConfig: Accessor<Config>
   /** Merged global scope: every global config file combined. */
@@ -204,7 +206,7 @@ interface ConfigContextValue {
   saveError: Accessor<SaveError | null>
   /** Dismiss the reported save or settings-write error. */
   clearSaveError: () => void
-  updateConfig: (partial: Partial<Config>, entier?: boolean) => void // kua_change: `entier`, written as is (import)
+  updateConfig: (partial: Partial<Config>) => void
   updateGlobalConfig: (partial: Partial<Config>) => void
   updateProjectConfig: (partial: Partial<Config>) => void
   updateSetting: (key: string, value: unknown) => void
@@ -271,6 +273,7 @@ export const ConfigProvider: ParentComponent = (props) => {
   const [removedMcp, setRemovedMcp] = createSignal<Set<string>>(new Set())
   const [settingsDraft, setSettingsDraft] = createSignal<Record<string, unknown>>({})
   const [bindings, setBindings] = createSignal<{ global?: SettingsConfigBinding; project?: SettingsConfigBinding }>({})
+  const siens = createMemo(() => sienne(config(), draft())) // kua_change
   const isDirty = createMemo(
     () =>
       has(draft() as Record<string, unknown>) ||
@@ -800,14 +803,11 @@ export const ConfigProvider: ParentComponent = (props) => {
     clearTimeout(fallback)
   })
 
-  function updateConfig(partial: Partial<Config>, entier = false) { // kua_change: `entier`
+  function updateConfig(partial: Partial<Config>) {
     // Optimistically update local state with deep merge + null stripping
-    // kua_change: start - ce que l'écran montrait d'un projet ne devient pas un réglage de l'utilisateur
-    const ecrit = entier ? partial : sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))
     setConfig((prev) => stripNulls(deepMerge(prev, partial)))
     // Accumulate in draft — will be sent on saveConfig()
-    setDraft((prev) => (entier ? deepMerge(prev as Config, ecrit) : ajouter(prev as Config, ecrit)))
-    // kua_change: end
+    setDraft((prev) => deepMerge(prev as Config, partial))
     // Clear any stale error from a previous failed save — the user is editing
     // again, so the old error message no longer reflects the current draft.
     setSaveError(null)
@@ -955,6 +955,7 @@ export const ConfigProvider: ParentComponent = (props) => {
 
   const value: ConfigContextValue = {
     config,
+    sienne: siens, // kua_change
     globalConfig,
     mergedGlobalConfig,
     homeDir,

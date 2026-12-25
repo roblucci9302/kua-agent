@@ -7,6 +7,7 @@ import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { filterPromptTrainingModels, nonEmptyProviders } from "@/kilocode/provider/model-filter"
 // kilocode_change end
+import { avecSiens } from "@/kua/siens" // kua_change: M12b-2
 import { Provider } from "@/provider/provider"
 import * as InstanceState from "@/effect/instance-state"
 import { Effect } from "effect"
@@ -21,7 +22,7 @@ export const configHandlers = HttpApiBuilder.group(InstanceHttpApi, "config", (h
     const auth = yield* Auth.Service // kilocode_change
 
     const get = Effect.fn("ConfigHttpApi.get")(function* () {
-      return yield* configSvc.get()
+      return avecSiens(yield* configSvc.get()) // kua_change: M12b-2, the user's own permissions travel apart
     })
 
     const update = Effect.fn("ConfigHttpApi.update")(function* (ctx) {

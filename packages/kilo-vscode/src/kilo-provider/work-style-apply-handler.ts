@@ -19,7 +19,10 @@ async function apply(connection: KiloConnectionService, directory: string, style
     read: async () => {
       const client = await connection.getClientAsync(directory)
       const { data } = await client.config.get({ directory }, { throwOnError: true })
-      return (data ?? {}) as WorkStyleConfig
+      // kua_change start: M12b-2, only the user's own permissions count as a choice, never the project's
+      const recue = (data ?? {}) as WorkStyleConfig & { siens?: WorkStyleConfig }
+      return recue.siens ? { ...recue, permission: recue.siens.permission } : recue
+      // kua_change end
     },
     inspect: (key) => inspect(settings, key),
     write: async (key, value) => {

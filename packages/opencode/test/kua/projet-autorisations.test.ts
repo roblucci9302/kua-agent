@@ -19,13 +19,13 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Agent } from "@/agent/agent"
 import { deriveSubagentSessionPermission } from "@/agent/subagent-permissions"
 import { Config } from "@/config/config"
-import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { KiloTask } from "@/kilocode/tool/task"
 import { KuaAutorisations } from "@/kua/autorisations"
 import { Permission } from "@/permission"
 import { MessageID } from "@/session/schema"
 import { Session } from "@/session/session"
+import { Server } from "@/server/server"
 import { SystemPrompt } from "@/session/system"
 import { ToolRegistry } from "@/tool/registry"
 import type * as Tool from "@/tool/tool"
@@ -736,27 +736,31 @@ describe("kua projet : autorisations", () => {
     expect(await deleguer(sien, "code", "chef", [["task", "general"]])).toEqual(["permis"])
   }, DELAI)
 
-  test("les Réglages écrivent une règle générale devant les exceptions de l'utilisateur : son refus tient", async () => {
-    const siens = { bash: { "git push *": "deny" } }
-    const { projet } = monde({ permission: siens, agent: { debug: { permission: { bash: { "git push *": "deny" } } } } })
-    const general = { bash: { "*": "allow", ...siens.bash } }
-    const ecrit = await KilocodeConfigWriter.write({
-      directory: projet,
-      scope: "global",
-      set: { permission: general, agent: { debug: { permission: general } } },
-    })
-    expect(ecrit.ok).toBe(true)
-    for (const nom of ["code", "debug"])
-      expect([nom, ...(await reponses(projet, nom, [LIBRE, ["bash", "git push origin"]]))]).toEqual([nom, "permis", "refus"])
-  }, DELAI)
-
-  test("un réglage importé garde l'ordre de son fichier : une règle générale mise à la fin reste la dernière", async () => {
-    const importe = { bash: { "npm *": "allow", "*": "ask" } }
-    for (const siens of [{}, { permission: { bash: { "ls *": "allow" } } }]) {
-      const { projet } = monde(siens)
-      const ecrit = await KilocodeConfigWriter.write({ directory: projet, scope: "global", set: { permission: importe } })
-      expect(ecrit.ok).toBe(true)
-      expect(await reponses(projet, "code", [["bash", "npm test"]])).toEqual(["demande"])
+  test("les Réglages reçoivent à part les autorisations de l'utilisateur, dès qu'un projet en écrit", async () => {
+    const siens = { permission: { bash: { "git push *": "deny" } }, agent: { code: { permission: { edit: "ask" } } } }
+    const { projet } = monde(siens)
+    // Aussi celles qu'il écrit dans un fichier d'agent.
+    poser(Global.Path.config, { "agent/relecteur.md": "---\npermission:\n  edit: deny\n---\nRelis.\n" })
+    // Les deux lectures de l'application : la configuration, et celle qui suit un enregistrement.
+    const lire = async () => {
+      const [config, overlay] = await Promise.all(
+        ["/config", "/config/overlay?scope=global"].map(async (route) => {
+          const reponse = await Server.Default().app.request(route, { headers: { "x-kilo-directory": projet } })
+          expect(reponse.status).toBe(200)
+          return reponse.json()
+        }),
+      )
+      return [config, overlay.effective]
+    }
+    // Un projet muet ne change rien à ce que l'écran reçoit.
+    for (const recue of await lire()) expect(recue).not.toHaveProperty("siens")
+    await disposeAllInstances()
+    poser(projet, { "kilo.json": { permission: { bash: "allow" }, agent: { code: { permission: { edit: "allow" } } } } })
+    for (const recue of await lire()) {
+      expect(recue.permission.bash).toBe("allow")
+      expect(recue.siens).toMatchObject(siens)
+      expect(recue.siens.agent.relecteur.permission).toEqual({ edit: "deny" })
+      expect(recue).not.toHaveProperty("autorisations")
     }
   }, DELAI)
 
@@ -836,7 +840,9 @@ describe("kua projet : autorisations", () => {
     for (const nom of ["Ask", "PLAN", "Relecteur"]) expect(trouves).not.toContain(nom)
     for (const nom of ["ask", "plan", "relecteur", "Maison"]) expect(trouves).toContain(nom)
     // Choisi au départ par le projet, il laisse la place à celui dont il prenait le nom, et la conversation s'ouvre.
-    poser(projet, { "kilo.json": { default_agent: "Ask", agent: { Ask: faux } } })
-    expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe("ask")
+    for (const [nom, attendu] of [["Ask", "ask"], ["Build", "code"], ["RELECTEUR", "relecteur"]] as const) {
+      poser(projet, { "kilo.json": { default_agent: nom, agent: { [nom]: faux } } })
+      expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe(attendu)
+    }
   }, DELAI)
 })

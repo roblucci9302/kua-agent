@@ -49,7 +49,8 @@ jobs:
         kua bac : sortie ecran >=5
         kua projet : avertissement >=6
         kua projet : messages >=3
-        kua projet : reglages sans recopie >=19
+        kua projet : reglages de l'utilisateur >=7
+        kua projet : reglages de l'utilisateur, hote >=3
         kua racine : extension >=4
         kua tutoiement >=8
     steps:
@@ -222,7 +223,7 @@ jobs:
         kua bac : lecture >=4
         kua projet : reglages >=22
         kua projet : outils >=2
-        kua projet : autorisations >=75
+        kua projet : autorisations >=74
         kua racine >=13
         kua racine : formes >=42
         kua racine : ordinaires >=3
