@@ -500,7 +500,7 @@ const layer = Layer.effect(
               const nom = KiloAgent.resolveKey(effective.toLowerCase())
               return Object.values(agents).find((a) => a.name.toLowerCase() === nom)
             }
-            const agent = agents[effective] ?? homonyme()
+            const agent = agents[effective] ?? (c.autorisations ? homonyme() : undefined)
             // kilocode_change end
             if (!agent) throw new Error(`default agent "${c.default_agent}" not found`)
             if (agent.mode === "subagent") throw new Error(`default agent "${c.default_agent}" is a subagent`)

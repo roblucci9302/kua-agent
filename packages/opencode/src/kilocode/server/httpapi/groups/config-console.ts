@@ -1,4 +1,5 @@
 import { Config } from "@/config/config"
+import { AvecSiens } from "@/kua/siens" // kua_change: M12b-2
 import { ConfigPluginV1 } from "@opencode-ai/core/v1/config/plugin"
 import { KilocodeKeybinds } from "@/kilocode/tui/keybinds"
 import { KiloTitleIcon } from "@/kilocode/cli/cmd/tui/title-icon"
@@ -125,8 +126,7 @@ export const ConfigRulesPatch = Schema.Struct({
 })
 export const ConfigOverlayResponse = Schema.Struct({
   scope: Scope,
-  effective: Config.Info,
-  siens: Schema.optional(Config.Info), // kua_change: M12b-2, what the user alone wrote, when the project wrote permissions
+  effective: AvecSiens, // kua_change: M12b-2, with what the user alone wrote, when the project wrote permissions
   global: Config.Info,
   project: Config.Info,
   sources: Schema.Array(Source),
