@@ -1,15 +1,17 @@
 // kua_change: essais de Kua (« les finitions du panneau ») : les restes vus à l'écran. Ni « sandbox » ni « bac à sable »
 // (Kua dit « la protection »), menu « / » dans la langue de Kua, export et copies d'une conversation nommés par Kua.
 // Les modules de Kua sont importés dans chaque essai : un manque rougit l'essai qui le concerne, pas le fichier entier.
-import { afterEach, describe, expect, it, mock } from "bun:test"
+import { afterAll, afterEach, describe, expect, it, mock } from "bun:test"
 import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"
 import { createRoot } from "solid-js"
 import * as vscode from "vscode"
+import { build } from "esbuild"
+import { solidPlugin } from "esbuild-plugin-solid"
 import type { Session } from "@kilocode/sdk/v2/client"
 import { nomsKua } from "../../../src/kua/marque"
-import { formatTranscript } from "../../../src/kilo-provider/export-transcript"
+import { exportTranscript, formatTranscript } from "../../../src/kilo-provider/export-transcript"
 import { handleForkSession } from "../../../src/kilo-provider/fork-session"
 import { translate } from "../../../src/services/i18n"
 import { dict as hoteEn } from "../../../src/services/i18n/en"
@@ -85,8 +87,10 @@ function menu(langue: string | undefined, serveur: SlashCommandInfo[] = [], extr
     const liste = slash.commands()
     slash.onInput("/protection", "/protection".length)
     const trouvees = slash.results().map((c) => c.name)
+    slash.onInput("/", 1)
+    const affichees = slash.results().map((c) => c.name)
     fin()
-    return { liste, trouvees }
+    return { liste, trouvees, affichees }
   })
 }
 
@@ -144,6 +148,94 @@ async function dupliquer(titre: string, titres: string[]) {
   )
   titres.push(nom)
   return nom
+}
+
+// La fixture tests/fixtures/kua/copie.tsx, construite une fois comme celle de composeur.test.ts, puis jouée dans un
+// processus Bun à part, un scénario à la fois.
+const webview = path.join(racine, "webview-ui")
+let paquet: Promise<string> | undefined
+async function construire() {
+  const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
+  const aliases: Record<string, string> = {
+    "solid-js": path.join(solid, "dist/solid.js"),
+    "solid-js/web": path.join(solid, "web/dist/web.js"),
+    "solid-js/store": path.join(solid, "store/dist/store.js"),
+  }
+  const dedupe = {
+    name: "solid-dedupe",
+    setup(ctx: Parameters<NonNullable<Parameters<typeof build>[0]["plugins"]>[number]["setup"]>[0]) {
+      ctx.onResolve({ filter: /^solid-js(\/web|\/store)?$/ }, (args) => ({ path: aliases[args.path] }))
+      ctx.onResolve({ filter: /\?worker&url$/ }, (args) => ({ path: args.path, namespace: "worker-url" }))
+      ctx.onLoad({ filter: /.*/, namespace: "worker-url" }, () => ({ contents: "export default undefined", loader: "js" }))
+    },
+  }
+  const result = await build({
+    entryPoints: [path.join(racine, "tests/fixtures/kua/copie.tsx")],
+    bundle: true,
+    conditions: ["browser"],
+    external: ["happy-dom"],
+    format: "esm",
+    logLevel: "silent",
+    loader: { ".css": "empty", ".svg": "dataurl" },
+    platform: "node",
+    plugins: [dedupe, solidPlugin()],
+    target: "es2022",
+    write: false,
+  })
+  const fichier = path.join(racine, `.copie-${crypto.randomUUID()}.mjs`)
+  await Bun.write(fichier, result.outputFiles[0]!.contents)
+  return fichier
+}
+async function panneau(scenario: string) {
+  const fichier = await (paquet ??= construire())
+  const joue = Bun.spawnSync(["bun", fichier, scenario], { cwd: webview, stdout: "pipe", stderr: "pipe" })
+  expect(joue.exitCode, joue.stdout.toString() + joue.stderr.toString()).toBe(0)
+}
+afterAll(async () => {
+  if (paquet) fs.rmSync(await paquet, { force: true })
+})
+
+/** Un moteur factice dont la liste des titres suit les renommages ; `refus` : le premier renommage échoue. */
+async function dupliquerEnsemble(refus = false) {
+  const titres = new Map([["source", "Essai"]])
+  let copies = 0
+  let renommages = 0
+  const attendre = () => new Promise((fin) => setTimeout(fin, 5))
+  const client = {
+    session: {
+      fork: async () => {
+        const id = `copie-${++copies}`
+        titres.set(id, "Essai (fork #1)")
+        return { data: { id, title: "Essai (fork #1)" } as Session }
+      },
+      list: async () => {
+        const data = [...titres.values()].map((title) => ({ title }))
+        await attendre()
+        return { data }
+      },
+      update: async (entree: { sessionID: string; title: string }) => {
+        await attendre()
+        if (refus && ++renommages === 1) throw new Error("refus")
+        titres.set(entree.sessionID, entree.title)
+        return { data: { id: entree.sessionID, title: entree.title } as Session }
+      },
+    },
+  }
+  const noms: string[] = []
+  const copier = () =>
+    handleForkSession(
+      {
+        connection: { getClient: () => client } as never,
+        post: () => undefined,
+        register: () => undefined,
+        forked: (session) => noms.push(session.title),
+        status: () => "idle",
+        directory: () => "/projet",
+      },
+      "source",
+    )
+  await Promise.all([copier(), copier()])
+  return noms.sort()
 }
 
 describe("kua finitions", () => {
@@ -214,9 +306,9 @@ describe("kua finitions", () => {
 
   it("menu « / » : le guide intégré au moteur n'est pas proposé ; une compétence du même nom, si", () => {
     const integre = { name: "kilo-config", description: guide(), source: "skill" as const, hints: [] }
-    expect(menu("fr", [integre]).liste.map((c) => c.name)).not.toContain("kilo-config")
+    expect(menu("fr", [integre]).affichees).not.toContain("kilo-config")
     const mienne = { ...integre, description: "Ma compétence" }
-    expect(menu("fr", [mienne]).liste.map((c) => c.name)).toContain("kilo-config")
+    expect(menu("fr", [mienne]).affichees).toContain("kilo-config")
   })
 
   it("la liste des compétences des Réglages ne montre pas le guide intégré", () => {
@@ -267,10 +359,10 @@ describe("kua finitions", () => {
       expect(texte).toContain(attendu)
   })
 
-  it("les deux gestes de copie : « Dupliquer jusqu'ici » et « Dupliquer la conversation »", () => {
-    expect(modeleKua("fr", "ui.message.forkMessage", francais, anglais)).toBe("Dupliquer jusqu'ici")
+  it("les deux gestes de copie : « Repartir d'ici dans une copie » et « Dupliquer la conversation »", () => {
+    expect(modeleKua("fr", "ui.message.forkMessage", francais, anglais)).toBe("Repartir d'ici dans une copie")
     expect(modeleKua("fr", "agentManager.tab.forkSession", francais, anglais)).toBe("Dupliquer la conversation")
-    expect(modeleKua("en", "ui.message.forkMessage", anglais, anglais)).toBe("Duplicate up to here")
+    expect(modeleKua("en", "ui.message.forkMessage", anglais, anglais)).toBe("Continue from here in a copy")
     expect(modeleKua("en", "agentManager.tab.forkSession", anglais, anglais)).toBe("Duplicate conversation")
   })
 
@@ -285,6 +377,55 @@ describe("kua finitions", () => {
   it("la copie d'une conversation sans titre porte le titre affiché, en anglais aussi", async () => {
     enLangue("en")
     expect(await dupliquer("New session - 2026-01-02T03:04:05.000Z", [])).toBe("New session (copy)")
+  })
+
+  it("repartir d'un message : la copie l'attend dans la zone de saisie, image comprise, sans partir", async () => {
+    await panneau("texte et image")
+  }, 60_000)
+
+  it("repartir du premier message : copie vide, zone de saisie remplie", async () => {
+    await panneau("premier message")
+  }, 60_000)
+
+  it("repartir d'un message : le brouillon d'une autre conversation reste intact", async () => {
+    await panneau("brouillons intacts")
+  }, 60_000)
+
+  it("dupliquer la conversation entière : zone de saisie vide", async () => {
+    await panneau("conversation entière")
+  }, 60_000)
+
+  it("« /kilo-config » tapé en entier part comme une commande", async () => {
+    await panneau("guide tapé en entier")
+  }, 60_000)
+
+  it("deux copies lancées ensemble ne portent pas le même nom", async () => {
+    enLangue("fr")
+    expect(await dupliquerEnsemble()).toEqual(["Essai (copie 2)", "Essai (copie)"])
+  })
+
+  it("un renommage qui échoue ne bloque pas la copie suivante", async () => {
+    enLangue("fr")
+    expect(await dupliquerEnsemble(true)).toEqual(["Essai (copie)", "Essai (fork #1)"])
+  })
+
+  it("les dates de l'export sont dans la langue de Kua, pas dans celle du système", async () => {
+    enLangue("fr")
+    let ecrit = ""
+    poser(vscode.window, "showSaveDialog", async () => vscode.Uri.file("/projet/session.md"))
+    poser(vscode.workspace, "fs", {
+      writeFile: async (_uri: unknown, contenu: Uint8Array) => (ecrit = Buffer.from(contenu).toString("utf8")),
+    })
+    const session = { id: "ses_1", title: "Essai", time: { created: 1000, updated: 2000 } } as Session
+    const client = {
+      session: {
+        get: async () => ({ data: session }),
+        messages: async () => ({ data: [], response: { headers: new Headers() } }),
+      },
+    }
+    await exportTranscript(client as never, { sessionID: "ses_1", dir: "/projet" })
+    expect(ecrit).toContain(`**Créée le :** ${new Date(1000).toLocaleString("fr")}\n`)
+    expect(ecrit).toContain(`**Modifiée le :** ${new Date(2000).toLocaleString("fr")}\n`)
   })
 
   it("avec une seule conversation, la copie entière reste proposée sous le fil", () => {
