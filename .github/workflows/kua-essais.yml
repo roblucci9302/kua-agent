@@ -46,6 +46,7 @@ jobs:
         kua agents deconnecte >=12
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
+        kua bac : sortie ecran >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -132,6 +133,7 @@ jobs:
         ./test/kua/bac-defaut.test.ts
         ./test/kua/bac-profil.test.ts
         ./test/kua/bac-git.test.ts
+        ./test/kua/bac-sortie.test.ts
         ./test/kilocode/sandbox/config-network.test.ts
         ./test/kilocode/sandbox/git.test.ts
         ./test/kilocode/sandbox/http-tools.test.ts
@@ -149,7 +151,7 @@ jobs:
         ./test/tool/shell.test.ts
         ./test/tool/task.test.ts
         ./test/tool/grep.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "49"
+      FICHIERS_MOTEUR_ATTENDUS: "50"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -164,6 +166,7 @@ jobs:
         kua bac : defaut >=6
         kua bac : profil >=13
         kua bac : git >=9
+        kua bac : sortie >=11
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

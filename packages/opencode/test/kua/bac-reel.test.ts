@@ -8,38 +8,24 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import path from "node:path"
-import { Effect, Exit, Layer } from "effect"
-import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
-import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
-import { FSUtil } from "@opencode-ai/core/fs-util"
-import { Database } from "@opencode-ai/core/database/database"
+import { Effect, Exit } from "effect"
 import { Global } from "@opencode-ai/core/global"
-import * as AppProcess from "@opencode-ai/core/process"
 import { run } from "@kilocode/sandbox"
-import { Agent } from "@/agent/agent"
-import { Bus } from "@/bus"
-import { Config } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
-import { RuntimeFlags } from "@/effect/runtime-flags"
-import { EventV2Bridge } from "@/event-v2-bridge"
-import { Format } from "@/format"
 import { BackgroundProcess } from "@/kilocode/background-process"
 import type { SandboxConfig } from "@/kilocode/sandbox/config"
 import { builtin } from "@/kilocode/sandbox/network"
 import { executeTool, profile } from "@/kilocode/sandbox/policy"
 import { BackgroundProcessTool, type Params } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
-import { LSP } from "@/lsp/lsp"
-import { Plugin } from "@/plugin"
-import { Instruction } from "@/session/instruction"
 import { MessageID, SessionID } from "@/session/schema"
 import { ShellTool } from "@/tool/shell"
 import type * as Tool from "@/tool/tool"
-import { Truncate } from "@/tool/truncate"
 import { WriteTool } from "@/tool/write"
 import { TestConfig } from "../fixture/config"
-import { disposeAllInstances, provideInstance, testInstanceStoreLayer } from "../fixture/fixture"
+import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
+import { couche, type Services } from "./decor-outils"
 
 const DELAI = 60_000
 const HOME_REEL = process.env.HOME
@@ -57,25 +43,6 @@ afterAll(async () => {
   await disposeAllInstances()
   detruireMondes()
 })
-
-const couche = Layer.mergeAll(
-  AppNodeBuilder.build(CrossSpawnSpawner.node),
-  AppNodeBuilder.build(AppProcess.node),
-  AppNodeBuilder.build(Database.node),
-  AppNodeBuilder.build(FSUtil.node),
-  AppNodeBuilder.build(Plugin.node),
-  AppNodeBuilder.build(Truncate.node),
-  AppNodeBuilder.build(Agent.node),
-  AppNodeBuilder.build(RuntimeFlags.node),
-  AppNodeBuilder.build(Config.node),
-  AppNodeBuilder.build(Format.node),
-  AppNodeBuilder.build(LSP.node),
-  AppNodeBuilder.build(Instruction.node),
-  AppNodeBuilder.build(EventV2Bridge.node),
-  Bus.layer,
-  testInstanceStoreLayer,
-)
-type Services = Layer.Success<typeof couche>
 
 const session = SessionID.make("ses_kua_bac_reel")
 

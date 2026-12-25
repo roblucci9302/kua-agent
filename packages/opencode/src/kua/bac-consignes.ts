@@ -10,6 +10,9 @@ const BAC = `- Commands run in a sandbox (on unless the user turned it off). The
 
 const GIT = `- Git commands that change the repository, and any \`gh\` command, ask the user once each time, then can write to \`.git\` (never to its config or hooks). Run \`git push\`, \`git pull\` and \`gh\` in a command of their own: next to other programs, they do not get the user's credentials. A repository with active Git hooks or filters never gets them: ask the user to push.`
 
+/** Ce qui échoue dans le bac. Ébauche : les essais d'abord. */
+export const CAS_CONNUS: readonly string[] = []
+
 export function consignesDuShell(description: string, ici: Pick<Contexte, "plateforme" | "client"> = contexte()) {
   if (!concerne(ici)) return description
   const consignes = `${BAC}\n${GIT}`

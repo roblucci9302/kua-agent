@@ -9,12 +9,14 @@ JOURNAL="${1:?journal manquant}"
 
 FICHIERS=(
   ./test/kua/bac-reel.test.ts
+  ./test/kua/bac-sortie-reel.test.ts
   ./test/kilocode/sandbox/macos-confinement.test.ts
   ./test/kilocode/sandbox/session-tools.test.ts
 )
 # « <describe>=<nombre minimal d'essais passes> »
 GROUPES=(
   "kua bac reel=16"
+  "kua bac reel : sortie=2"
   "real macOS sandbox confinement=8"
 )
 

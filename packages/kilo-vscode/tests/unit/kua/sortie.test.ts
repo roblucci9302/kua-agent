@@ -1,0 +1,78 @@
+// kua_change: fichier propre à Kua (M12a, partie F). L'écran d'une demande de sortie du bac : la carte réelle (fixture
+// tests/fixtures/kua/carte-sortie.tsx), la fin d'une longue commande, et l'approbation automatique, qui n'y répond pas.
+import { afterEach, describe, expect, it } from "bun:test"
+import * as vscode from "vscode"
+import type { Event, KiloClient } from "@kilocode/sdk/v2/client"
+import { registerToggleAutoApprove } from "../../../src/commands/toggle-auto-approve"
+import type { KiloConnectionService } from "../../../src/services/cli-backend/connection-service"
+import { finDeCommande, lireSortie } from "../../../webview-ui/src/kua/sortie-lecture"
+import { jouerCarte } from "./decor-carte"
+
+const lireReglages = vscode.workspace.getConfiguration
+
+afterEach(() => {
+  Object.assign(vscode.workspace, { getConfiguration: lireReglages })
+})
+
+describe("kua bac : sortie ecran", () => {
+  it("la carte : avertissement, commande entière, raison de l'agent, en français et en anglais", async () => {
+    await jouerCarte("carte-sortie", [])
+  })
+
+  it("la fin d'une longue commande se montre, avec ce qui la cachait", () => {
+    expect(finDeCommande("git clone a b")).toBeUndefined()
+    expect(finDeCommande("a\nb\nc\nd")).toBeUndefined()
+    expect(finDeCommande("a\nb\nc\nd\nrm x")).toEqual({ lignes: 5, fin: "a\\nb\\nc\\nd\\nrm x" })
+    const loin = finDeCommande(`echo a${"\u00a0".repeat(400)}; rm\u200b x   \n\n`)
+    expect(loin).toEqual({ lignes: 3, fin: "echo a [400 × ␣] ; rm\\u200b x" })
+    const large = finDeCommande("😀".repeat(500))
+    expect([...(large?.fin ?? "")]).toEqual(Array(160).fill("😀"))
+  })
+
+  it("mal formée, la demande reste une sortie ; une carte de git n'en est pas une", () => {
+    const lire = (args: Record<string, unknown>, toolName = "sandbox_escalation") => lireSortie({ toolName, args })
+    for (const horsDuBac of [null, true, "x", {}, { raison: 3, dossier: "" }])
+      expect(lire({ horsDuBac })).toEqual({ raison: undefined, dossier: undefined })
+    expect(lire({ command: "git push" })).toBeUndefined()
+    expect(lire({ horsDuBac: { raison: "x" } }, "bash")).toBeUndefined()
+  })
+
+  it("l'approbation automatique allumée ne répond pas à une demande de sortie", async () => {
+    const reponses: string[] = []
+    const enAttente = [
+      { id: "sortie", metadata: { sandboxEscalation: true } },
+      { id: "ordinaire", metadata: {} },
+    ]
+    Object.assign(vscode.workspace, {
+      getConfiguration: () => ({ get: () => true, inspect: () => ({ globalValue: true }), update: async () => {} }),
+    })
+    // as : le geste ne se sert que de ces deux appels du moteur et de ces deux lectures de la connexion.
+    const moteur = {
+      permission: {
+        list: async () => ({ data: enAttente }),
+        reply: async (reponse: { requestID: string }) => void reponses.push(reponse.requestID),
+      },
+    } as unknown as KiloClient
+    const connexion = {
+      getClient: () => moteur,
+      getPermissionDirectory: () => "/projet",
+    } as unknown as KiloConnectionService
+    const geste = registerToggleAutoApprove(
+      { subscriptions: [] } as unknown as vscode.ExtensionContext, // as : seule la liste sert
+      connexion,
+      () => "/projet",
+      () => ["/projet"],
+    )
+    expect(geste.active()).toBe(true)
+    const demande = (properties: object) =>
+      ({ type: "permission.asked", properties: { sessionID: "s", ...properties } }) as Extract<
+        Event,
+        { type: "permission.asked" }
+      > // as : les champs lus par le geste
+    expect(await geste.approve(demande(enAttente[0]!))).toBe(false)
+    expect(reponses).not.toContain("sortie")
+    expect(await geste.approve(demande(enAttente[1]!))).toBe(true)
+    expect(reponses).toContain("ordinaire")
+    expect(reponses).not.toContain("sortie")
+  })
+})
