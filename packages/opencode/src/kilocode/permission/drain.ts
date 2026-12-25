@@ -6,6 +6,7 @@ interface PendingEntry {
   info: Permission.Request
   ruleset: Permission.Ruleset
   hardRuleset?: Permission.Ruleset
+  projet?: Permission.Ruleset // kua_change: M12b-2, the project's own rules
   deferred: Deferred.Deferred<void, Permission.RejectedError | Permission.CorrectedError>
 }
 
@@ -39,7 +40,7 @@ export function drainCovered(
       const actions = entry.info.patterns.map((pattern: string) => {
         const rule = skill
           ? Permission.evaluate(entry.info.permission, skill, approved)
-          : Permission.resolve(entry.info.permission, pattern, entry.ruleset, approved)
+          : Permission.decider(entry.info.permission, pattern, entry, approved) // kua_change: M12b-2
         const hard = entry.hardRuleset
           ? Permission.evaluate(entry.info.permission, pattern, entry.hardRuleset)
           : undefined
