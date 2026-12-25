@@ -26,6 +26,15 @@ function dessous(niveau: Niveau, cle: string): Niveau {
   return cle === "permission" ? "outils" : "reglages"
 }
 
+const liste = (valeur: unknown): unknown[] => (Array.isArray(valeur) ? valeur : [])
+
+/** L'écran peut montrer la liste du projet à la place de la sienne : seuls l'ajout et le retrait la changent. */
+function trierListe(change: unknown[], vus: unknown[], siens: unknown[]) {
+  const gardes = siens.filter((un) => !vus.includes(un) || change.includes(un))
+  const ajoutes = change.filter((un) => !vus.includes(un) && !siens.includes(un))
+  return gardes.length === siens.length && ajoutes.length === 0 ? undefined : [...gardes, ...ajoutes]
+}
+
 function trier(change: Branche, vue: Branche, sienne: Branche, niveau: Niveau = "reglages"): Branche {
   return Object.fromEntries(
     Object.entries(change).flatMap(([cle, valeur]) => {
@@ -38,12 +47,8 @@ function trier(change: Branche, vue: Branche, sienne: Branche, niveau: Niveau = 
         return [[cle, typeof sien === "string" ? { "*": sien, ...reste } : reste]]
       }
       if (Array.isArray(valeur)) {
-        // L'écran peut montrer la liste du projet à la place de la sienne : seuls l'ajout et le retrait la changent.
-        const vus: unknown[] = Array.isArray(vu) ? vu : []
-        const siens: unknown[] = Array.isArray(sien) ? sien : []
-        const gardes = siens.filter((un) => !vus.includes(un) || valeur.includes(un))
-        const ajoutes = valeur.filter((un) => !vus.includes(un) && !siens.includes(un))
-        return gardes.length === siens.length && ajoutes.length === 0 ? [] : [[cle, [...gardes, ...ajoutes]]]
+        const reste = trierListe(valeur, liste(vu), liste(sien))
+        return reste ? [[cle, reste]] : []
       }
       if (valeur === null || valeur === undefined) {
         // L'exception retirée est celle du projet : la sienne, que l'écran cachait, reste.
