@@ -1,6 +1,6 @@
 import { Effect, Fiber, Stream } from "effect" // kilocode_change - Fiber
 import os from "os"
-import { createWriteStream } from "node:fs"
+import type { WriteStream } from "node:fs" // kua_change: M12a
 import * as Tool from "./tool"
 import path from "path"
 import { containsPath, type InstanceContext } from "../project/instance-context"
@@ -30,9 +30,15 @@ import { ShellPrompt, type Parameters } from "./shell/prompt"
 import { BashArity } from "@/permission/arity"
 import { mutates as mutatesGit } from "@/kilocode/sandbox/git" // kilocode_change
 import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
-import { accordDemande, LieuxCourants } from "@/kua/bac" // kua_change: M12a
+import { accordDemande, LieuxCourants, suiteDeSortie } from "@/kua/bac" // kua_change: M12a
 // kua_change: M12a, one command at a time may leave the sandbox, when the user accepts it on screen
-import { demanderLaSortie, parametresDuShell, REFUS_DE_SORTIE, sortieDemandee } from "@/kua/bac-sortie"
+import {
+  demanderLaSortie,
+  parametresDuShell,
+  REFUS_DE_SORTIE,
+  sortieDemandee,
+  sortieRequise,
+} from "@/kua/bac-sortie"
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
 export { Parameters } from "./shell/prompt"
@@ -442,13 +448,11 @@ export const ShellPermission = Effect.gen(function* () {
         }
         yield* ask(ctx, scan, input.command, metadata, input.description) // kilocode_change
         // kua_change: start - M12a: in Kua's sandbox, the parsed commands decide, not the text (multi-line messages)
-        const accord = yield* accordDemande(
-          tree.rootNode,
-          input.cwd,
-          (chemin) => containsPath(chemin, instance),
-          () => commands(tree.rootNode).some((node) => mutatesGit(node.text)),
+        const accord = yield* accordDemande(tree.rootNode, () =>
+          commands(tree.rootNode).some((node) => mutatesGit(node.text)),
         )
-        if (input.escalate && accord) {
+        // To contact a server, the command must leave the sandbox: the caller asks that wider question instead
+        if (input.escalate && accord === "git") {
           // kua_change: end
           yield* ctx.ask({
             permission: "sandbox_escalation", // kilocode_change
@@ -578,7 +582,7 @@ export const ShellTool = Tool.define(
       const list: Chunk[] = []
       let used = 0
       let file = ""
-      let sink: ReturnType<typeof createWriteStream> | undefined
+      let sink: WriteStream | undefined // kua_change: M12a
       let cut = false
       let expired = false
       let aborted = false
@@ -647,7 +651,7 @@ export const ShellTool = Tool.define(
                       Effect.sync(() => {
                         file = next
                         cut = true
-                        sink = createWriteStream(next, { flags: "a" })
+                        sink = suiteDeSortie(next) // kua_change: M12a, never through a link
                         full = ""
                       }),
                     ),
@@ -768,16 +772,17 @@ export const ShellTool = Tool.define(
               }
               const timeout = CommandTimeout.clamp(params.timeout ?? defaultTimeoutMs).timeout // kilocode_change
               const sandboxed = ctx.extra?.["sandboxed"] === true
-              const sortie = yield* sortieDemandee(params) // kua_change: M12a
-              // kua_change: M12a, keep what the approved git command needs
+              const demandee = yield* sortieDemandee(params) // kua_change: M12a
+              // kua_change: M12a, keep what the git command needs
               const accord = yield* permission.ask(ctx, {
                 command: params.command,
                 cwd,
                 shell,
                 description: params.description,
-                escalate: sandboxed && !sortie, // kilocode_change // kua_change: M12a, one question, the wider one
+                escalate: sandboxed && !demandee, // kilocode_change // kua_change: M12a, one question, the wider one
               }) // kilocode_change
               // kua_change: start - M12a
+              const sortie = sortieRequise(demandee, accord)
               if (sortie)
                 yield* demanderLaSortie(ctx, {
                   ...sortie,

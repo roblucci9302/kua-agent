@@ -4,6 +4,7 @@ import { batchMutations, enabled, ensureDirectory } from "@kilocode/sandbox"
 import type { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Encoding from "../encoding"
 import * as Bom from "@/util/bom"
+import { dossierPret, refuserLecture } from "@/kua/bac" // kua_change: M12a
 
 /**
  * Encoding-aware file operations routed through the application's filesystem
@@ -14,6 +15,7 @@ const wrap = (cause: unknown) => (cause instanceof Error ? cause : new Error(Str
 
 export const read = (fs: FSUtil.Interface, path: string) =>
   Effect.gen(function* () {
+    yield* refuserLecture(path) // kua_change: M12a, `edit` and `write` would show a key in their diff
     const bytes = yield* fs.readFile(path).pipe(Effect.mapError(wrap))
     const data = Buffer.from(bytes)
     const encoding = Encoding.detect(data)
@@ -26,7 +28,8 @@ export const write = (fs: FSUtil.Interface, path: string, text: string, encoding
     if (!(yield* enabled)) return yield* fs.writeWithDirs(path, data)
     yield* batchMutations(
       Effect.gen(function* () {
-        yield* ensureDirectory(fs, dirname(path))
+        // kua_change: M12a, the engine makes the plans folder itself: its parent is closed to tools
+        if (!(yield* dossierPret(dirname(path)))) yield* ensureDirectory(fs, dirname(path))
         yield* fs.writeFile(path, data)
       }),
     )

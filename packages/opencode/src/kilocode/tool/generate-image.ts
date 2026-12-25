@@ -12,6 +12,7 @@ import { assertExternalDirectoryEffect } from "../../tool/external-directory"
 import { Config } from "@/config/config"
 import { KILO_OPENROUTER_BASE } from "@kilocode/kilo-gateway"
 import DESCRIPTION from "./generate-image.txt"
+import { refuserLecture } from "@/kua/bac" // kua_change: M12a
 
 const log = Log.create({ service: "tool.generate_image" })
 
@@ -189,7 +190,8 @@ export const GenerateImageTool = Tool.define(
           if (params.image) {
             const imgPath = path.isAbsolute(params.image) ? params.image : path.join(instance.directory, params.image)
             yield* assertExternalDirectoryEffect(ctx, imgPath)
-            const buf = yield* Effect.tryPromise(() => readFile(imgPath))
+            const lu = yield* refuserLecture(imgPath) // kua_change: M12a, a key is never sent, even through a link
+            const buf = yield* Effect.tryPromise(() => readFile(lu)) // kua_change: M12a
             const ext = path.extname(imgPath).slice(1).toLowerCase() || "png"
             const mime = ext === "jpg" ? "jpeg" : ext
             inputImage = `data:image/${mime};base64,${buf.toString("base64")}`

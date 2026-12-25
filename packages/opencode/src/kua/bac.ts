@@ -1,38 +1,49 @@
 // kua_change: module de Kua (M12a, « le bac à sable ») : ce que les commandes et les outils de l'agent peuvent toucher.
 //
 // Sur Mac, lancé par l'application, le moteur confine par défaut chaque commande dans le bac du système. Ce module dit
-// où l'on écrit, ce qui ne se lit jamais et ce qui s'ouvre après un accord git ; la règle elle-même, tenue par le
+// où l'on écrit, ce qui ne se lit jamais et ce qui s'écrit de `.git` après un accord ; la règle elle-même, tenue par le
 // système, est dans `packages/kilo-sandbox/src/kua.ts`. Ailleurs (autre système, moteur lancé en ligne de commande) :
 // le bac hérité, inchangé, éteint par défaut.
 // Limites connues : KUA.md, « M12a ».
-import { readdirSync, readFileSync, realpathSync } from "node:fs"
+import {
+  constants,
+  createWriteStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Context, Effect } from "effect"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
 import {
+  canonicalize,
   current,
   illisible,
   run as executerDansLeBac,
   unrestricted,
   type PathRule,
   type Profile,
+  type Racine,
   type SealedProfile,
 } from "@kilocode/sandbox"
 import { Database } from "@opencode-ai/core/database/database"
-import { TRUNCATION_DIR } from "@/tool/truncation-dir"
 import type { Node } from "web-tree-sitter"
 import { concerne } from "./bac-defaut"
-import { accordNecessaire, lire, type AccordGit } from "./bac-git"
+import { besoinDeGit, lire, type Besoin } from "./bac-git"
 
 /** Où vit l'utilisateur. Les essais en donnent un faux ; le produit prend les vrais. */
 export interface Lieux {
   readonly plateforme: NodeJS.Platform
   readonly client: string
   readonly maisons: readonly string[]
-  /** La prise de l'agent SSH de l'utilisateur, ouverte seulement pour un `git push` accordé. */
-  readonly agentSsh: string | undefined
+  /** Les caches des outils de développement, à nous : une commande ne touche pas à ceux de l'utilisateur. */
+  readonly caches: string
 }
 
 function lieuxReels(): Lieux {
@@ -41,7 +52,7 @@ function lieuxReels(): Lieux {
     client: Flag.KILO_CLIENT,
     // `HOME` peut avoir été changé : le dossier que le système connaît est gardé aussi.
     maisons: [...new Set([os.homedir(), os.userInfo().homedir].filter(path.isAbsolute))],
-    agentSsh: process.env.SSH_AUTH_SOCK || undefined,
+    caches: path.join(path.dirname(Global.Path.cache), "kua-bac-caches"),
   }
 }
 
@@ -74,19 +85,37 @@ const VARIABLES_FERMEES = [
   "KILO_BROWSER_BROKER_TOKEN",
 ]
 const AGENT_SSH = "SSH_AUTH_SOCK"
-/** Un dépôt « nu » posé dans le projet apporterait ses réglages, donc ses programmes, à un `git push` accordé. */
+/** Un dépôt « nu » déjà dans le projet apporterait ses réglages, donc ses programmes, à une commande git accordée. */
 const SANS_DEPOT_NU = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepository", GIT_CONFIG_VALUE_0: "explicit" }
 
 const dossier = (chemin: string): PathRule => ({ path: chemin, kind: "subtree" })
 const fichier = (chemin: string): PathRule => ({ path: chemin, kind: "literal" })
 
-/** Les caches des outils de développement, à nous : une commande ne touche pas à ceux de l'utilisateur. */
-export function dossierDesCaches() {
-  return path.join(path.dirname(Global.Path.cache), "kua-bac-caches")
+/** Où menait chaque dossier ouvert, la première fois que le moteur l'a ouvert. */
+const figees = new Map<string, string>()
+
+/**
+ * Un dossier ouvert est résolu une fois pour toutes : relu à chaque commande, il suffirait à l'une de le remplacer par
+ * un lien pour que la suivante écrive ailleurs. `run` (kilo-sandbox) refuse tout quand il ne mène plus au même endroit.
+ */
+function figer(ecrit: string): Racine {
+  const reel =
+    figees.get(ecrit) ?? Effect.runSync(canonicalize(ecrit).pipe(Effect.orElseSucceed(() => path.resolve(ecrit))))
+  figees.set(ecrit, reel)
+  return { ecrit, reel }
 }
 
-function variablesDesCaches() {
-  const caches = dossierDesCaches()
+/** Un dossier à nous, créé s'il manque : une commande ne le pourrait pas, ce qui le contient lui est fermé. */
+function preparer(ecrit: string): Racine {
+  try {
+    mkdirSync(ecrit, { recursive: true })
+  } catch {
+    // un lien ou un fichier a pris sa place : la commande sera refusée, avec sa raison
+  }
+  return figer(ecrit)
+}
+
+function variablesDesCaches(caches: string) {
   return {
     npm_config_cache: path.join(caches, "npm"),
     npm_config_store_dir: path.join(caches, "pnpm"),
@@ -102,26 +131,38 @@ function variablesDesCaches() {
   }
 }
 
-/** Les clés que `git` et `gh` demandent pour joindre un serveur : fermées, sauf après un accord. */
-function cles(lieux: Lieux) {
-  const sous = (chemin: string) => lieux.maisons.map((maison) => path.join(maison, chemin))
-  return { ssh: sous(".ssh"), gh: sous(".config/gh"), jetons: sous(".git-credentials") }
+/** Les dossiers de clés. `Library` a ses propres gardes, et demander sa liste ferait paraître une question de macOS. */
+const DOSSIERS_DE_CLES = [".ssh", ".aws", ".gnupg", ".kube", ".config/gh", ".config/gcloud"]
+
+/** Les clés rangées ailleurs, une par une, par un lien posé dans un dossier de clés. */
+function clesRangees(lieux: Lieux): string[] {
+  const maisons = lieux.maisons.map(reel)
+  const contientUneMaison = (cible: string) => maisons.some((m) => m === cible || strictementSous(cible, m))
+  return lieux.maisons
+    .flatMap((maison) => DOSSIERS_DE_CLES.map((nom) => path.join(maison, nom)))
+    .flatMap((ou) => liens(ou))
+    .filter((cible) => !contientUneMaison(cible))
 }
 
-/** Ce qu'une commande ne lit jamais, et que l'outil `read` refuse net. `~/.npmrc` se lit : `npm install` en a besoin. */
+function liens(ou: string): string[] {
+  try {
+    return readdirSync(ou, { withFileTypes: true })
+      .filter((entree) => entree.isSymbolicLink())
+      .map((entree) => reel(path.join(ou, entree.name)))
+  } catch {
+    return [] // pas de dossier de ce nom
+  }
+}
+
+/** Ce qu'une commande ne lit jamais, et que les outils du moteur refusent net. `~/.npmrc` se lit : `npm` en a besoin. */
 export function secrets(lieux: Lieux): PathRule[] {
-  const { ssh, gh, jetons } = cles(lieux)
   const base = Database.path()
   const application = "Library/Application Support"
   return [
-    ...[...ssh, ...gh].map(dossier),
-    ...jetons.map(fichier),
+    ...clesRangees(lieux).map(dossier),
     ...lieux.maisons.flatMap((maison) => [
       ...[
-        ".aws",
-        ".gnupg",
-        ".kube",
-        ".config/gcloud",
+        ...DOSSIERS_DE_CLES,
         "Library/Keychains",
         "Library/Cookies",
         "Library/Safari",
@@ -136,6 +177,8 @@ export function secrets(lieux: Lieux): PathRule[] {
         `${application}/Kua/Network`,
       ].map((chemin) => dossier(path.join(maison, chemin))),
       ...[
+        ".git-credentials",
+        ".config/git/credentials",
         ".netrc",
         ".docker/config.json",
         `${application}/Kua/Cookies`,
@@ -177,40 +220,51 @@ export interface DemandeDeProfil {
 /** Le profil de Kua ; `undefined` là où le bac hérité s'applique. */
 export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): SealedProfile | undefined {
   if (!concerne(lieux)) return undefined
-  const { data, cache, config, state, log, repos, bin, tmp } = Global.Path
-  const caches = dossierDesCaches()
+  const { data, cache, config, state, log, repos, bin } = Global.Path
   const plans = path.join(data, "plans")
+  const ouverts = {
+    projets: demande.projets.map((projet) => figer(projet)),
+    tmp: preparer(Global.Path.tmp),
+    commun: figer(TEMPORAIRE_COMMUN),
+    caches: preparer(lieux.caches),
+    plans: demande.depot ? [] : [preparer(plans)],
+    supplement: demande.supplement.map((ajout) => figer(ajout)),
+  }
+  const racines = [
+    ...ouverts.projets,
+    ouverts.tmp,
+    ouverts.commun,
+    ouverts.caches,
+    ...ouverts.plans,
+    ...ouverts.supplement,
+  ]
+  const projets = ouverts.projets.map((racine) => racine.reel)
+  const tmp = ouverts.tmp.reel
+  const caches = ouverts.caches.reel
+  const maisons = lieux.maisons.map(reel)
   const verrous = [data, cache, config, state, log, repos, bin, ...lieux.maisons.map((m) => path.join(m, ".kua"))]
-  const profond = [...new Set([...verrous, ...lieux.maisons])]
+  const profond = [...new Set([...verrous.map(reel), ...maisons])]
   const reglages = [process.env.KILO_CONFIG_DIR, process.env.KILO_CONFIG].filter((v): v is string => !!v)
   return {
     filesystem: {
-      allowWrite: [
-        ...demande.projets,
-        tmp,
-        TEMPORAIRE_COMMUN,
-        TRUNCATION_DIR,
-        caches,
-        ...(demande.depot ? [] : [plans]),
-        ...demande.supplement,
-      ].map(dossier),
+      allowWrite: racines.map((racine) => dossier(racine.reel)),
       denyWrite: [...demande.choix, config, ...reglages].map(dossier),
       denyNames: [GIT],
       temporaryDirectory: tmp,
       denyRead: secrets(lieux),
       kua: {
+        racines,
         noms: [GIT, ...REGLAGES],
-        projets: demande.projets,
+        projets,
         verrous: verrous.map(dossier),
         maisons: lieux.maisons,
         rouverts: [
-          ...demande.projets.map((projet) => ({ depuis: projet, chemin: PLANS_DU_PROJET })),
-          { depuis: data, chemin: path.relative(data, TRUNCATION_DIR) },
-          { depuis: data, chemin: path.relative(data, plans) },
+          ...projets.map((projet) => ({ depuis: projet, chemin: PLANS_DU_PROJET })),
+          ...(demande.depot ? [] : [{ depuis: data, chemin: path.relative(data, plans) }]),
           { depuis: path.dirname(caches), chemin: path.basename(caches) },
           { depuis: path.dirname(tmp), chemin: path.basename(tmp) },
           // Un projet rangé dans un dossier fermé (copie de travail du moteur, dossier caché) reste un projet.
-          ...demande.projets.flatMap((projet) =>
+          ...projets.flatMap((projet) =>
             profond
               .filter((parent) => strictementSous(parent, projet))
               .map((parent) => ({ depuis: parent, chemin: path.relative(parent, projet) })),
@@ -218,9 +272,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
         ],
         prises: [
           dossier(tmp),
-          ...demande.projets
-            .filter((projet) => !lieux.maisons.some((m) => m === projet || strictementSous(projet, m)))
-            .map(dossier),
+          ...projets.filter((projet) => !maisons.some((m) => m === projet || strictementSous(projet, m))).map(dossier),
           ...PRISES_DE_BASES.map(fichier),
         ],
       },
@@ -228,7 +280,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
     network: demande.reseau,
     environment: {
       deny: [...VARIABLES_FERMEES, AGENT_SSH],
-      set: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...variablesDesCaches(), ...SANS_DEPOT_NU },
+      set: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...variablesDesCaches(caches), ...SANS_DEPOT_NU },
     },
   }
 }
@@ -264,50 +316,18 @@ export function depotCommun(projet: string): string | undefined {
   return reel(path.resolve(arbre, commun))
 }
 
-/** Réglages de git qui lancent un programme ; `fsmonitor = true` n'en désigne aucun. */
-const REGLAGE_QUI_EXECUTE =
-  /(^|\])\s*(hookspath|sshcommand|askpass|gitproxy|helper|driver|clean|smudge|process|program|external|editor|pager|path|fsmonitor(?!\s*=\s*(true|false)\s*$))\s*=/im
-const CROCHETS_AILLEURS = /(^|\])\s*hookspath\s*=/im
-
-/**
- * Vrai si `git push` y lancerait un programme du dépôt : un crochet (`.husky/` est dans le projet, l'agent peut
- * l'écrire), un filtre. Ce programme lirait les clés ouvertes pour git : elles restent alors fermées.
- */
-function faitExecuter(projet: string, lieux: Lieux): boolean {
-  const git = depotCommun(projet) ?? path.join(projet, GIT)
-  if (REGLAGE_QUI_EXECUTE.test(contenu(path.join(git, "config")) ?? "")) return true
-  if (contenu(path.join(git, "config.worktree"))) return true
-  const personnels = lieux.maisons.flatMap((m) => [path.join(m, ".gitconfig"), path.join(m, ".config", "git", "config")])
-  if (personnels.some((reglage) => CROCHETS_AILLEURS.test(contenu(reglage) ?? ""))) return true
-  try {
-    return readdirSync(path.join(git, "hooks")).some((nom) => !nom.endsWith(".sample"))
-  } catch {
-    return false // aucun dossier de crochets
-  }
-}
-
-/** Le même bac, où `git` peut travailler : `.git` s'écrit (sauf ce qui exécuterait du code) et, si besoin, ses clés. */
-export function elargirPourGit(bac: Profile, demande: AccordGit, lieux: Lieux = lieuxReels()): Profile {
+/** Le même bac, où `git` peut travailler : `.git` s'écrit, sauf ce qui exécuterait du code. Aucune clé ne s'y ouvre. */
+export function elargirPourGit(bac: Profile): Profile {
   const regles = bac.filesystem.kua
   if (!regles) return bac
   const communs = regles.projets.map(depotCommun).filter((commun): commun is string => commun !== undefined)
-  const { ssh, gh, jetons } = cles(lieux)
-  const accord = regles.projets.some((projet) => faitExecuter(projet, lieux)) ? { ssh: false, gh: false } : demande
-  const ouvertes = [...(accord.ssh ? [...ssh, ...jetons] : []), ...(accord.gh ? [...gh, ...jetons] : [])]
-  const rendues = new Set(ouvertes.flatMap((chemin) => [chemin, reel(chemin)]))
-  const agent = accord.ssh && lieux.agentSsh ? [fichier(lieux.agentSsh)] : []
   return {
     ...bac,
     filesystem: {
       ...bac.filesystem,
       allowWrite: [...bac.filesystem.allowWrite, ...communs.map(dossier)],
       denyNames: bac.filesystem.denyNames.filter((nom) => nom !== GIT),
-      denyRead: (bac.filesystem.denyRead ?? []).filter((regle) => !rendues.has(regle.path)),
-      kua: { ...regles, git: { communs }, prises: [...regles.prises, ...agent] },
-    },
-    environment: {
-      ...bac.environment,
-      deny: bac.environment.deny.filter((nom) => nom !== AGENT_SSH || agent.length === 0),
+      kua: { ...regles, git: { communs } },
     },
   }
 }
@@ -316,29 +336,57 @@ export function elargirPourGit(bac: Profile, demande: AccordGit, lieux: Lieux = 
  * Après l'accord de l'utilisateur, la commande git tourne dans le bac élargi, jamais dehors. `undefined` : ce n'est pas
  * un bac de Kua, l'appelant garde le comportement hérité.
  */
-export const pourGit = Effect.fn("KuaBac.pourGit")(function* (accord: AccordGit) {
+export const pourGit = Effect.gen(function* () {
   const bac = yield* current
   if (!bac?.filesystem.kua) return undefined
-  const elargi = elargirPourGit(bac, accord, yield* LieuxCourants)
+  const elargi = elargirPourGit(bac)
   return <A, E, R>(effet: Effect.Effect<A, E, R>) => executerDansLeBac(elargi, effet)
 })
 
 /**
- * L'accord git que cette ligne demande, dans un bac de Kua ; `undefined` si elle n'en demande pas. Hors d'un bac de
- * Kua, `herite` répond : le tri de Kilo, inchangé.
+ * Ce que cette ligne demande à l'utilisateur, dans un bac de Kua ; `undefined` si rien. Hors d'un bac de Kua, `herite`
+ * répond : le tri de Kilo, inchangé.
  */
-export const accordDemande = Effect.fn("KuaBac.accordDemande")(function* (
-  racine: Node,
-  cwd: string,
-  dansLeProjet: (chemin: string) => boolean,
-  herite: () => boolean,
-) {
-  if (!(yield* current)?.filesystem.kua) return herite() ? { ssh: false, gh: false } : undefined
-  const lecture = lire(racine)
-  return accordNecessaire({ ...lecture, erreur: lecture.erreur || !dansLeProjet(cwd) }, (chemin) =>
-    dansLeProjet(path.resolve(cwd, chemin)),
-  )
+export const accordDemande = Effect.fn("KuaBac.accordDemande")(function* (racine: Node, herite: () => boolean) {
+  if ((yield* current)?.filesystem.kua) return besoinDeGit(lire(racine))
+  return herite() ? ("git" satisfies Besoin) : undefined
 })
+
+/**
+ * Vrai si ce dossier est prêt pour l'outil qui va y écrire un fichier. `.kilo/plans` et `data/plans` s'écrivent, mais ce
+ * qui les contient est fermé, à eux-mêmes compris : dans un projet neuf, c'est donc le moteur qui les crée, sans suivre
+ * de lien.
+ */
+export const dossierPret = Effect.fn("KuaBac.dossierPret")(function* (cible: string) {
+  const bac = yield* current
+  if (!bac?.filesystem.kua) return false
+  const vrai = yield* canonicalize(cible)
+  for (const { depuis, chemin } of bac.filesystem.kua.rouverts) {
+    const rouvert = path.join(depuis, chemin)
+    if (vrai !== rouvert && !strictementSous(rouvert, vrai)) continue
+    yield* Effect.try({
+      try: () => creerSansLien(depuis, chemin),
+      catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    })
+  }
+  return existsSync(cible)
+})
+
+function creerSansLien(depuis: string, chemin: string) {
+  let dossier = depuis
+  for (const segment of chemin.split(path.sep)) {
+    dossier = path.join(dossier, segment)
+    const connu = lstatSync(dossier, { throwIfNoEntry: false })
+    if (!connu) mkdirSync(dossier)
+    else if (!connu.isDirectory()) return // un lien, un fichier : l'écriture dira elle-même son refus
+  }
+}
+
+/** La suite d'une sortie coupée. Le moteur l'écrit hors du bac : jamais à travers un lien. */
+export function suiteDeSortie(gardee: string) {
+  const sansLien = constants.O_NOFOLLOW ?? 0 // absent sous Windows
+  return createWriteStream(gardee, { fd: openSync(gardee, constants.O_WRONLY | constants.O_APPEND | sansLien) })
+}
 
 /**
  * Le travail du moteur lancé depuis un outil (la session d'un sous-agent, ses copies de sauvegarde) : ce n'est pas une
@@ -352,11 +400,13 @@ const REFUS_DE_LECTURE =
   "Kua never reads this location: it holds keys, passwords or browser data. Do not try another way; tell the user what you needed and why."
 
 /**
- * L'outil `read` lit dans le moteur, hors du bac du système : il refuse lui-même ce que les commandes ne lisent pas.
- * Vaut aussi quand l'utilisateur a éteint le bac. `cible` est un chemin réel.
+ * Un outil qui lit un fichier dans le moteur (`read`, `send_file`, `generate_image`, `edit`…) le fait hors du bac du
+ * système : il refuse lui-même ce que les commandes ne lisent pas. Vaut aussi quand l'utilisateur a éteint le bac. Rend
+ * le vrai chemin, celui qui a été jugé.
  */
 export const refuserLecture = Effect.fn("KuaBac.refuserLecture")(function* (cible: string) {
   if (yield* estSecret(cible)) return yield* Effect.fail(new Error(REFUS_DE_LECTURE))
+  return reel(cible)
 })
 
 export const estSecret = Effect.fn("KuaBac.estSecret")(function* (cible: string) {

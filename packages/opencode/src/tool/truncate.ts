@@ -8,6 +8,7 @@ import { evaluate } from "@/permission/evaluate"
 import { Config } from "@/config/config"
 import { ToolID } from "./schema"
 import { TRUNCATION_DIR } from "./truncation-dir"
+import { horsDuBac } from "@/kua/bac" // kua_change: M12a
 
 const RETENTION = Duration.days(7)
 
@@ -69,8 +70,14 @@ const layer = Layer.effect(
 
     const write = Effect.fn("Truncate.write")(function* (text: string) {
       const file = path.join(TRUNCATION_DIR, ToolID.ascending())
-      yield* fs.ensureDir(TRUNCATION_DIR).pipe(Effect.orDie)
-      yield* fs.writeFileString(file, text).pipe(Effect.orDie)
+      // kua_change: start - M12a: only the engine writes here, out of the sandbox, and never through a planted file
+      yield* horsDuBac(
+        Effect.gen(function* () {
+          yield* fs.ensureDir(TRUNCATION_DIR)
+          yield* fs.writeFileString(file, text, { flag: "wx" })
+        }),
+      ).pipe(Effect.orDie)
+      // kua_change: end
       return file
     })
 

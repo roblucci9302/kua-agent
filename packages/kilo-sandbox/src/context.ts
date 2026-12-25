@@ -1,5 +1,5 @@
 import { Context, Effect, PlatformError } from "effect"
-import { interdit } from "./kua" // kua_change: M12a
+import { indeplacable, interdit } from "./kua" // kua_change: M12a
 import { canonicalize, canonicalizeEntry, matches, normalize } from "./path"
 import type { Profile } from "./profile"
 import { withProxy } from "./proxy"
@@ -42,6 +42,7 @@ function assertTarget(
   path: string,
   method: string,
   resolve: (path: string) => Effect.Effect<string, PlatformError.PlatformError>,
+  moves = false, // kua_change: M12a, the entry itself is renamed or removed
 ): Effect.Effect<void, PlatformError.PlatformError> {
   return Effect.gen(function* () {
     const profile = yield* current
@@ -55,7 +56,8 @@ function assertTarget(
     if (
       profile.filesystem.denyWrite.some((rule) => matches(rule, target)) ||
       parts.some((part) => names.includes(part)) ||
-      interdit(profile, target) // kua_change: M12a, same rules as the commands
+      interdit(profile, target, method) || // kua_change: M12a, same rules as the commands
+      (moves && indeplacable(profile, target)) // kua_change: M12a, neither renamed nor removed
     ) {
       yield* Effect.fail(denied(path, method))
     }
@@ -70,7 +72,7 @@ export function assertPath(path: string, method: string): Effect.Effect<void, Pl
 }
 
 export function assertEntry(path: string, method: string): Effect.Effect<void, PlatformError.PlatformError> {
-  return assertTarget(path, method, canonicalizeEntry)
+  return assertTarget(path, method, canonicalizeEntry, true) // kua_change: M12a
 }
 
 export function assertWrite(path: string): Effect.Effect<void, PlatformError.PlatformError> {

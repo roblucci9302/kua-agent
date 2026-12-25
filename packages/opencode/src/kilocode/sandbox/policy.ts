@@ -19,7 +19,7 @@ import * as SandboxState from "./state"
 import { SandboxConfig } from "./config"
 import { SandboxStore } from "./store"
 import * as Bac from "@/kua/bac" // kua_change: M12a
-import type { AccordGit } from "@/kua/bac-git" // kua_change: M12a
+import type { Besoin } from "@/kua/bac-git" // kua_change: M12a
 import { estSortie, type Sortie } from "@/kua/bac-sortie" // kua_change: M12a
 
 export type Snapshot = SandboxStore.Snapshot
@@ -655,12 +655,12 @@ export function executeTool<A, E, R>(sessionID: SessionID, tool: { id: string },
 export function executeEscalated<A, E, R>(
   approved: boolean,
   effect: Effect.Effect<A, E, R>,
-  accord?: AccordGit | Sortie,
+  accord?: Besoin | Sortie,
 ) {
   if (!approved) return effect
   if (estSortie(accord)) return unrestricted(effect)
   return Effect.gen(function* () {
-    const elargi = yield* Bac.pourGit(accord ?? { ssh: false, gh: false })
+    const elargi = yield* Bac.pourGit
     return yield* elargi ? elargi(effect) : unrestricted(effect)
   })
 }

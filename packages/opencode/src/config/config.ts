@@ -55,6 +55,7 @@ import { ExternalMarkdown } from "@/kilocode/config/external-markdown"
 import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode_change
 import { ProviderModels } from "@/kilocode/config/provider-models"
 import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
+import { programmes, sansProgrammesDuProjet } from "@/kua/bac-config" // kua_change: M12a
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -657,6 +658,7 @@ const layer = Layer.effect(
           return result
         }
 
+        let personnels: Info = {} // kua_change: M12a, the programs that the user's own settings name
         const merge = Effect.fnUntraced(function* (
           source: string,
           next: Info,
@@ -667,6 +669,7 @@ const layer = Layer.effect(
           const trusted = sourceTrusted ?? scope === "global"
           const scoped = KilocodeConfig.scopeIndexing(SandboxConfig.scope(next, scope), scope)
           result = mergeConfigConcatArrays(result, scoped, trusted) // kilocode_change
+          if (trusted) personnels = mergeConfigConcatArrays(personnels, programmes(scoped)) // kua_change: M12a
           if (scoped.agent) configuredAgents = mergeDeep(configuredAgents, scoped.agent)
           if (next.instructions?.length) {
             result.instruction_origins = origins(result.instruction_origins, next.instructions, trusted, source)
@@ -1068,7 +1071,7 @@ const layer = Layer.effect(
         // kilocode_change end
 
         return {
-          config: result,
+          config: sansProgrammesDuProjet(result, personnels), // kua_change: M12a, a project's programs do not run
           directories,
           deps,
           warnings, // kilocode_change

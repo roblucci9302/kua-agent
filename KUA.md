@@ -60,9 +60,7 @@ Ajouté :
   la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus).
-  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`). C'est aussi tout
-  `.github/workflows/kua-essais-mac.yml`, que GitHub ne lance à la main qu'une fois sur `kua` ; le
-  double part alors.
+  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`).
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -733,24 +731,37 @@ Marqués `kua_change` :
   réglage à faire ; ce que Kilo y laissait ouvert est fermé. Ne vaut que sur Mac et pour un moteur lancé par
   l'application (`KILO_CLIENT=vscode`) : ailleurs, le bac hérité, éteint par défaut.
   À nous : `opencode/src/kua/bac.ts` (où l'on écrit, ce qui ne se lit pas), `bac-defaut.ts`, `bac-git.ts`,
-  `bac-arriere-plan.ts`, `bac-consignes.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et pour le système) ;
-  `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
-  `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`, `kua-essais-mac.yml`.
-  Écriture : projet, `/tmp`, dossier temporaire, sorties coupées, nos caches. Jamais : `.git`, les réglages de l'agent
-  (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ; `.kilo/plans` s'écrit), les données du moteur. Jamais lus :
-  clés, trousseaux, navigateurs, accès du moteur. Prises locales fermées, sauf celles du projet. Réseau ouvert, sauf choix
-  contraire de l'utilisateur.
+  `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-config.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
+  pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
+  `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
+  Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et les plans du moteur,
+  hors de git). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ;
+  `.kilo/plans` s'écrit, le moteur le crée), les données du moteur, un fichier nommé `HEAD` (sans lui, git et l'éditeur
+  ne prennent pas un dossier pour un dépôt dont ils liraient les réglages). Jamais lus : clés, trousseaux, navigateurs,
+  accès du moteur, et les fichiers vers lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
+  moteur (`read`, `edit`, `write`, `apply_patch`, `send_file`, `generate_image`) refusent les mêmes. Prises locales
+  fermées, sauf celles du projet. Réseau ouvert, sauf choix contraire de l'utilisateur.
+  Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
+  eux ni leurs parents ouverts ne se renomment ou ne se suppriment, et si l'un ne mène plus au même endroit, plus aucune
+  commande ne tourne (`verifierRacines`) jusqu'à ce qu'il soit remis ou que Kua redémarre.
+  Les sorties coupées (`tool/truncate.ts`, `tool/shell.ts`) : écrites par le moteur seul, hors du bac, jamais à travers un
+  lien ; aucune commande n'y écrit.
+  `lsp` et `formatter` d'un `kilo.json` de projet sont ignorés quand le bac est en vigueur (`config/config.ts`) : le
+  moteur lance les serveurs de langage hors du bac. Ceux des réglages de l'utilisateur restent.
   Modifié : `kilo-sandbox/src/` `profile.ts` (`denyRead`, `kua`), `path.ts`, `context.ts`, `seatbelt.ts` (nos règles en
   dernier), `bubblewrap.ts` (refuse un profil de Kua), `index.ts` ; `core/src/ripgrep/binary.ts` (l'installation de `rg`
   est le travail du moteur) ; `opencode/src/` `kilocode/sandbox/policy.ts`, `kilocode/sandbox/config.ts`, `tool/read.ts`
-  et `session/instruction.ts` (une clé n'est jamais lue), `tool/task.ts` (la session d'un sous-agent n'est pas une
-  commande) ; `kilo-vscode/` `src/features.ts`, `src/shared/sandbox-session.ts`, `webview-ui/src/types/messages/config.ts`,
+  et `session/instruction.ts`, `kilocode/tool/encoded-io.ts`, `send-file.ts` et `generate-image.ts` (une clé n'est jamais
+  lue), `tool/truncate.ts`, `config/config.ts`, `tool/task.ts` (la session d'un sous-agent n'est pas une commande) ;
+  `kilo-vscode/` `src/features.ts`, `src/shared/sandbox-session.ts`, `webview-ui/src/types/messages/config.ts`,
   `SandboxingTab.tsx`, `PromptInput.tsx`, et nos textes.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
-  `.git` s'écrit sauf ses réglages, ses crochets et ses sous-modules ; les clés de `git` et de `gh` ne s'ouvrent que pour
-  une ligne qui joint un serveur, sans autre programme, dans un dépôt sans crochet ni filtre.
+  `.git` s'écrit sauf ses réglages, ses crochets, ses sous-modules et la liste de ses copies de travail. Les clés ne s'ouvrent jamais dans le bac. Une ligne qui joint un serveur (`push`, `pull`,
+  `fetch`, `clone`, `ls-remote`, `submodule`, `lfs`, certains `remote`, et tout `gh`) fait donc demander la sortie du bac
+  par Kua lui-même, avec sa raison. Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
+  (`sh -c 'git push'`) tourne dans le bac, sans clé, et échoue.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
   Sortir du bac, une commande à la fois (partie F ; `opencode/src/kua/bac-sortie.ts`, appelé par `tool/shell.ts` et
@@ -759,15 +770,22 @@ Marqués `kua_change` :
   automatique n'y répond, seul un clic ; sans personne, refus. L'accord vaut pour cet appel, donc cette commande exacte,
   une fois ; la commande tourne alors sans aucun bac, réseau compris. Sans bac en vigueur, le paramètre ne change rien.
   La carte (`PermissionDock.tsx`, `webview-ui/src/kua/sortie.tsx`, `sortie-lecture.ts`, `kua-accord.css`) : avertissement,
-  commande entière, dossier s'il n'est pas celui du projet, raison de l'agent, et la fin d'une longue commande hors de la
-  partie qui défile. Un serveur en arrière-plan ne sort jamais : relancé plus tard, il se servirait d'un accord déjà donné.
-  Ce qui demande une sortie (la liste donnée à l'agent est `CAS_CONNUS`, `bac-consignes.ts`) : `git init`, `git clone`,
-  `git worktree add`, sous-modules, `git push -u`, commits signés, `git push` ou `pull` par le trousseau ou dans un dépôt
-  à crochets ou filtres, `gh` dont le jeton est au trousseau, dépendances npm prises sur git, Docker, les programmes qui
-  ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent dans le dossier personnel (Cargo, Gradle,
-  CocoaPods, Homebrew).
-  Limites connues : restent ouverts les services de `127.0.0.1`, les scripts du projet que l'utilisateur lancera lui-même
-  (`package.json`, `.vscode/tasks.json`), les secrets déjà dans les variables de l'utilisateur.
+  commande entière, dossier s'il n'est pas celui du projet, raison de Kua s'il demande de lui-même, raison de l'agent, et
+  la fin d'une longue commande hors de la partie qui défile. Sur la carte git, la description est dite comme celle de
+  l'agent. Un serveur en arrière-plan ne sort jamais : relancé plus tard, il se servirait d'un accord déjà donné.
+  Ce qui demande une sortie, en plus de tout git qui joint un serveur (la liste donnée à l'agent est `CAS_CONNUS`,
+  `bac-consignes.ts`) : `git init`, `git worktree add` et `remove`, `git cherry-pick` de plusieurs commits (il écrit
+  `sequencer/head`), commits signés, dépendances npm prises sur git, un paquet ou une archive qui contient un fichier
+  nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
+  dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
+  Limites connues. Tournent hors du bac : les serveurs MCP et les greffons, ceux d'un projet compris ; les serveurs de
+  langage que l'utilisateur a réglés ; les commandes `!` d'une compétence, après un clic. Restent ouverts les services de
+  `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`, `.vscode/`,
+  `node_modules`), les secrets du projet et ceux déjà dans les variables de l'utilisateur, un autre dossier ordinaire (en
+  lecture). Côté git : un sous-dossier ouvert rend tout son dépôt inscriptible après un accord ; un dépôt nu déjà présent
+  dans le projet n'est pas protégé ; dans un dépôt sans aucun commit, `.git/logs` n'existe pas encore et peut être
+  préparé ; une ligne `exec` glissée dans un `rebase` en cours tournerait si l'utilisateur le reprenait lui-même. Un
+  réglage `lsp` de projet n'est ignoré que si le bac est allumé par défaut, pas s'il ne l'est que pour une session.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

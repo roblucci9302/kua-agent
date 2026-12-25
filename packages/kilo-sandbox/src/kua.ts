@@ -5,7 +5,7 @@
 // écrivent eux-mêmes) et par `reglesFichiers` / `reglesPrises` pour les commandes (texte lu par `sandbox-exec`, où la
 // dernière règle qui convient l'emporte). Un profil sans ces champs donne exactement le bac de Kilo.
 import path from "node:path"
-import { Effect, type PlatformError } from "effect"
+import { Effect, PlatformError } from "effect"
 import type { FilesystemProfile, PathRule, Profile } from "./profile"
 
 /** Un dossier dont le contenu se rouvre, dit depuis un dossier sûr : s'il est devenu un lien, il reste fermé. */
@@ -14,7 +14,15 @@ export interface Rouvert {
   readonly chemin: string
 }
 
+/** Un dossier ouvert : son chemin tel qu'il est donné, et l'endroit où il menait la première fois. */
+export interface Racine {
+  readonly ecrit: string
+  readonly reel: string
+}
+
 export interface ReglesKua {
+  /** Les dossiers ouverts, figés : si l'un mène ailleurs, plus rien ne tourne dans ce bac. */
+  readonly racines: ReadonlyArray<Racine>
   /** Noms jamais écrits, quelle que soit la casse, à toute profondeur sous chaque dossier ouvert. */
   readonly noms: ReadonlyArray<string>
   /** Dossiers du projet : une entrée protégée qui y est un lien protège aussi le dossier visé. */
@@ -49,6 +57,17 @@ const GIT_FERMES = ["config", "config.lock", "config.worktree", "config.worktree
 /** Et celles d'un dossier de travail lié, sous `.git/worktrees/<nom>/`. */
 const ARBRES = "worktrees"
 const ARBRE_FERMES = ["commondir", "gitdir", "config.worktree", "config.worktree.lock"]
+/** `.git/worktrees` et `.git/worktrees/<nom>` : remplacés en bloc, ils apporteraient ces entrées avec eux. */
+const PROFONDEUR_D_UN_ARBRE = 2
+/**
+ * Le fichier sans lequel git, et donc l'éditeur, ne prend pas un dossier pour un dépôt « nu », dont il lirait les
+ * réglages. Il ne s'écrit qu'aux places où git le range ; et ce qui contient ces places ne sort pas de `.git`.
+ */
+const TETE = "HEAD"
+const PLACES_DE_TETE = `(${TETE}|logs/${TETE}|(logs/)?refs/remotes/.+/${TETE}|${ARBRES}/[^/]+/(logs/)?${TETE})$`
+const PORTEURS_DE_TETE = `((${ARBRES}/[^/]+/)?logs|(logs/)?refs|(logs/)?refs/remotes(/.*)?)$`
+/** Les gestes du moteur qui n'écrivent pas de fichier : un dossier peut s'appeler `head`. */
+const SANS_FICHIER = new Set(["makeDirectory", "remove"])
 /** Prises du système dont un programme ordinaire a besoin : noms de domaine et journal. */
 const PRISES_DU_SYSTEME = ["/private/var/run/mDNSResponder", "/private/var/run/syslog"]
 /** Le disque d'un Mac confond ces signes avec `k` et `s` (signe Kelvin, s long). */
@@ -84,28 +103,40 @@ const ouvertsAGit = (regles: ReglesKua) => (regles.git ? [...regles.projets, ...
 function gitFerme(segments: readonly string[]) {
   if (segments.length === 0) return true
   const [premier = "", , troisieme = ""] = segments.map(plier)
+  if (premier === ARBRES && segments.length <= PROFONDEUR_D_UN_ARBRE) return true
   return GIT_FERMES.includes(premier) || (premier === ARBRES && ARBRE_FERMES.includes(troisieme))
 }
 
-function gitInterdit(regles: ReglesKua, cible: string) {
-  const communs = (regles.git?.communs ?? []).map((commun) => depuis(commun, cible))
-  if (communs.some((segments) => segments !== undefined && gitFerme(segments))) return true
-  return regles.projets.some((projet) => {
+/** La place de `cible` dans chaque dossier git ouvert qui la contient. */
+function dansGit(regles: ReglesKua, cible: string): string[][] {
+  if (!regles.git) return []
+  const communs = regles.git.communs.map((commun) => depuis(commun, cible)).filter((s) => s !== undefined)
+  const sousProjet = regles.projets.flatMap((projet) => {
     const segments = depuis(projet, cible) ?? []
-    return segments.some((segment, rang) => plier(segment) === GIT && gitFerme(segments.slice(rang + 1)))
+    return segments.flatMap((segment, rang) => (plier(segment) === GIT ? [segments.slice(rang + 1)] : []))
   })
+  return [...communs, ...sousProjet]
 }
+
+const correspond = (segments: readonly string[], suite: string) => new RegExp(`^${suite}`).test(segments.join("/"))
 
 /** Vrai si une règle de Kua interdit de lire là. `cible` est un chemin réel. */
 export function illisible(profil: { readonly filesystem: Pick<FilesystemProfile, "denyRead"> }, cible: string): boolean {
   return (profil.filesystem.denyRead ?? []).some((regle) => dans(regle, cible))
 }
 
-/** Vrai si une règle de Kua interdit d'écrire là. `cible` est un chemin réel. */
-export function interdit(profil: Profile, cible: string): boolean {
+/** Vrai si une règle de Kua interdit d'écrire là. `cible` est un chemin réel, `geste` ce que le moteur veut y faire. */
+export function interdit(profil: Profile, cible: string, geste = "writeFile"): boolean {
   if (illisible(profil, cible)) return true
   const regles = profil.filesystem.kua
   if (!regles) return false
+  const git = dansGit(regles, cible)
+  if (
+    plier(path.basename(cible)) === plier(TETE) &&
+    !SANS_FICHIER.has(geste) &&
+    !git.some((segments) => correspond(segments, PLACES_DE_TETE))
+  )
+    return true
   // Le plus profond d'abord : le dossier des plans, dans un projet lui-même rouvert.
   const rouvert = chemins(regles)
     .sort((a, b) => b.length - a.length)
@@ -125,12 +156,60 @@ export function interdit(profil: Profile, cible: string): boolean {
   if (!regles.git) return contient([GIT])
   if (!ouvertsAGit(regles).some((dossier) => dans({ path: dossier, kind: "subtree" }, cible)) && contient([GIT]))
     return true
-  return gitInterdit(regles, cible)
+  return git.some(gitFerme)
+}
+
+/** Les dossiers entre un dossier ouvert et une entrée protégée : les renommer déplacerait l'entrée hors de sa règle. */
+function ancetres(profil: Profile, proteges: ReadonlyArray<PathRule>) {
+  const trouves = new Set<string>()
+  for (const { path: racine } of profil.filesystem.allowWrite) {
+    for (const { path: protege } of proteges) {
+      const segments = depuis(racine, protege) ?? []
+      for (let rang = 1; rang < segments.length; rang++) trouves.add(path.join(racine, ...segments.slice(0, rang)))
+    }
+  }
+  return trouves
+}
+
+/** Les dossiers ouverts eux-mêmes, puis ceux qui contiennent un dossier ouvert ou une entrée protégée. */
+function fixes(profil: Profile) {
+  const { allowWrite, denyRead, kua } = profil.filesystem
+  const racines = new Set(kua ? allowWrite.map((regle) => regle.path) : [])
+  const parents = ancetres(profil, [...(denyRead ?? []), ...(kua ? [...kua.verrous, ...allowWrite] : [])])
+  return { racines, parents: [...parents].filter((dossier) => !racines.has(dossier)) }
 }
 
 /** Vrai si ce dossier ne se renomme ni ne se supprime : ce qu'il porte sortirait de sa règle. `cible` : chemin réel. */
-export function indeplacable(_profil: Profile, _cible: string): boolean {
-  return false
+export function indeplacable(profil: Profile, cible: string): boolean {
+  const { racines, parents } = fixes(profil)
+  if (racines.has(cible) || parents.includes(cible)) return true
+  const regles = profil.filesystem.kua
+  return regles !== undefined && dansGit(regles, cible).some((segments) => correspond(segments, PORTEURS_DE_TETE))
+}
+
+const DEPLACE =
+  "A folder that Kua opened to commands no longer leads to the same place. Nothing was run: tell the user to put it back or to restart Kua"
+
+/** Un dossier ouvert remplacé par un lien ouvrirait ce que vise ce lien. */
+function verifierRacines(racines: ReadonlyArray<Racine>, canoniser: Canoniser) {
+  return Effect.forEach(
+    racines,
+    ({ ecrit, reel }) =>
+      Effect.flatMap(canoniser(ecrit), (vrai) =>
+        vrai === reel
+          ? Effect.void
+          : Effect.fail(
+              PlatformError.systemError({
+                _tag: "PermissionDenied",
+                module: "Sandbox",
+                method: "racines",
+                pathOrDescriptor: ecrit,
+                description: DEPLACE,
+              }),
+            ),
+      ),
+    { discard: true },
+  )
 }
 
 /** Le vrai chemin ou, si le système refuse de le suivre, le chemin écrit : jamais une règle de moins. */
@@ -161,6 +240,7 @@ export function normaliserKua(
     const denyRead = fichiers.denyRead ? yield* suivreToutes(fichiers.denyRead) : undefined
     const regles = fichiers.kua
     if (!regles) return denyRead ? { denyRead } : {}
+    yield* verifierRacines(regles.racines, canoniser)
     const projets = yield* Effect.forEach(regles.projets, canoniser)
     const liens: PathRule[] = []
     for (const projet of projets) {
@@ -179,6 +259,7 @@ export function normaliserKua(
     return {
       denyRead: denyRead ?? [],
       kua: {
+        racines: regles.racines,
         noms: regles.noms,
         projets,
         verrous: [...(yield* suivreToutes(regles.verrous)), ...liens],
@@ -238,17 +319,7 @@ function sauf(filtre: string, exceptions: readonly string[]) {
   return `(require-all ${filtre} ${exceptions.map((exception) => `(require-not ${exception})`).join(" ")})`
 }
 
-/** Les dossiers entre un dossier ouvert et une entrée protégée : les renommer déplacerait l'entrée hors de sa règle. */
-function ancetres(profil: Profile, proteges: ReadonlyArray<PathRule>) {
-  const trouves = new Set<string>()
-  for (const { path: racine } of profil.filesystem.allowWrite) {
-    for (const { path: protege } of proteges) {
-      const segments = depuis(racine, protege) ?? []
-      for (let rang = 1; rang < segments.length; rang++) trouves.add(path.join(racine, ...segments.slice(0, rang)))
-    }
-  }
-  return [...trouves]
-}
+const DOSSIER = "(vnode-type DIRECTORY)"
 
 /** Règles de fichiers de Kua, à écrire après celles de Kilo : la dernière qui convient l'emporte. */
 export function reglesFichiers(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
@@ -273,23 +344,33 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
       const ouverts = ouvertsAGit(regles).map((dossier) => texte.chemin({ path: dossier, kind: "subtree" }))
       refuser("file-write*", sauf(texte.suite(racine, nommes([GIT])), ouverts))
     }
+    // Chaque dossier git ouvert : où il est, et ce qui mène de là à lui.
+    const depots = regles.git
+      ? [
+          ...regles.projets.map((projet) => ({ base: projet, vers: `/(.*/)?${motif(GIT)}` })),
+          ...regles.git.communs.map((commun) => ({ base: commun, vers: "" })),
+        ]
+      : []
     const fermes = `(${unDe(GIT_FERMES)}|${motif(ARBRES)}/[^/]+/${unDe(ARBRE_FERMES)})(/|$)`
-    if (regles.git) {
-      for (const projet of regles.projets) {
-        refuser("file-write*", texte.suite(projet, `/(.*/)?${motif(GIT)}$`))
-        refuser("file-write*", texte.suite(projet, `/(.*/)?${motif(GIT)}/${fermes}`))
-      }
-      for (const commun of regles.git.communs) {
-        refuser("file-write*", texte.chemin({ path: commun, kind: "literal" }))
-        refuser("file-write*", texte.suite(commun, `/${fermes}`))
-      }
+    for (const { base, vers } of depots) {
+      for (const suite of ["$", `/${fermes}`, `/${motif(ARBRES)}(/[^/]+)?$`])
+        refuser("file-write*", texte.suite(base, vers + suite))
+      refuser("file-write-unlink", `(require-all ${texte.suite(base, `${vers}/${PORTEURS_DE_TETE}`)} ${DOSSIER})`)
+    }
+    value.push("; Kua : aucun depot git ne se prepare hors de .git")
+    for (const racine of new Set([...racines, ...rouverts])) {
+      const places = depots.map(({ base, vers }) => texte.suite(base, `${vers}/${PLACES_DE_TETE}`))
+      const tete = texte.suite(racine, `/(.*/)?${motif(TETE)}$`)
+      refuser("file-write-create file-write-data", sauf(tete, [DOSSIER, ...places]))
     }
   }
   const illisibles = profil.filesystem.denyRead ?? []
   if (illisibles.length > 0) value.push("; Kua : jamais lu, ni ecrit")
   for (const regle of illisibles) refuser("file-read* file-write*", texte.chemin(regle))
-  for (const dossier of ancetres(profil, [...illisibles, ...(regles?.verrous ?? [])]))
-    refuser("file-write-unlink", texte.chemin({ path: dossier, kind: "literal" }))
+  const { racines, parents } = fixes(profil)
+  for (const dossier of racines)
+    refuser("file-write-create file-write-unlink", texte.chemin({ path: dossier, kind: "literal" }))
+  for (const dossier of parents) refuser("file-write-unlink", texte.chemin({ path: dossier, kind: "literal" }))
   return { value, params: texte.params }
 }
 

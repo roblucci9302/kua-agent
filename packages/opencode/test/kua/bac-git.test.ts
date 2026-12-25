@@ -177,6 +177,23 @@ describe("kua bac : git", () => {
     const git = path.join(monde.projet, ".git")
     for (const nom of ["worktrees", "worktrees/a", "Worktrees/a", "prep/HEAD", "sequencer/head", "HEAD/x/HEAD"])
       expect([nom, ecrit(bac, path.join(git, nom))]).toEqual([nom, false])
+    // Là où un `HEAD` est permis, ce qui en ferait un dépôt lu par l'éditeur ne l'est pas.
+    for (const nom of [
+      "logs/config",
+      "logs/CONFIG",
+      "logs/commondir",
+      "worktrees/a/logs/config",
+      "refs/remotes",
+      "refs/remotes/nu",
+      "refs/Remotes/nu",
+      "refs/remotes/origin/config",
+      "refs/remotes/origin/a/HEAD",
+      "logs/refs/remotes/nu",
+      "logs/refs/remotes/origin/commondir",
+    ])
+      expect([nom, ecrit(bac, path.join(git, nom))]).toEqual([nom, false])
+    for (const nom of ["refs/remotes/origin/principale", "refs/heads/config", "logs/refs/heads/config"])
+      expect([nom, ecrit(bac, path.join(git, nom))]).toEqual([nom, true])
     for (const nom of [
       "HEAD",
       "logs/HEAD",

@@ -8,6 +8,7 @@ import { sniffAttachmentMime } from "@/util/media"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { KiloReference } from "@/kilocode/reference/contains"
 import DESCRIPTION from "./send-file.txt"
+import { refuserLecture } from "@/kua/bac" // kua_change: M12a
 import path from "node:path"
 
 /**
@@ -99,6 +100,7 @@ export const SendFileTool = Tool.define<typeof Params, {}, FSUtil.Service, "send
 
           // 1. Resolve via KiloReadObject.file (same authorization sequence as read.ts)
           const file = yield* KiloReadObject.file(requested)
+          yield* refuserLecture(file.target) // kua_change: M12a, a key is never sent
 
           // 2. Authorization — same pattern as read.ts
           const explicit =

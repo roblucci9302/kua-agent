@@ -1,7 +1,8 @@
 // kua_change: module de Kua (M12a, « le bac à sable », partie F) : demander à sortir du bac, une commande à la fois.
 //
-// Le bac bloque des gestes ordinaires (`git clone`, Docker, Homebrew…). L'agent peut demander qu'UNE commande tourne
-// dehors, avec sa raison ; l'utilisateur voit la commande entière et décide au clic. Rien d'autre n'accorde la sortie :
+// Le bac bloque des gestes ordinaires (`git push`, Docker, Homebrew…). L'agent peut demander qu'UNE commande tourne
+// dehors, avec sa raison ; pour un git qui joint un serveur, Kua pose la question de lui-même, car les clés ne s'ouvrent
+// jamais dans le bac. L'utilisateur voit la commande entière et décide au clic. Rien d'autre n'accorde la sortie :
 // la permission `sandbox_escalation` ignore les réglages `allow`, « toujours » et l'approbation automatique
 // (`permission/index.ts`), et ce module refuse tout accord qui ne vient pas d'un clic. L'accord vit dans le contexte de
 // cet appel d'outil : il ne sert qu'à lui, une fois.
@@ -10,6 +11,7 @@ import { current } from "@kilocode/sandbox"
 import type { Parameters } from "@/tool/shell/prompt"
 import type * as Tool from "@/tool/tool"
 import { concerne, type Contexte } from "./bac-defaut"
+import type { Besoin } from "./bac-git"
 
 /** Longueur gardée d'une raison : une phrase, qui ne pousse pas la commande hors de la carte. */
 const RAISON_MAX = 300
@@ -26,7 +28,9 @@ const lireChamp = Schema.decodeUnknownOption(Schema.Struct(Champ))
 
 export interface Sortie {
   /** Écrite par l'agent : une donnée à montrer comme telle, jamais une preuve. */
-  readonly raison: string
+  readonly raison?: string
+  /** Pourquoi Kua pose la question de lui-même : la commande joint un serveur git, avec les clés de l'utilisateur. */
+  readonly motif?: "serveur"
 }
 
 /** Le paramètre n'existe que là où le bac de Kua s'applique : ailleurs, l'outil hérité ne change pas. */
@@ -47,8 +51,13 @@ export const sortieDemandee = Effect.fn("KuaBac.sortieDemandee")(function* (para
   return { raison: raison.slice(0, RAISON_MAX) } satisfies Sortie
 })
 
-export function estSortie(accord: object | undefined): accord is Sortie {
-  return accord !== undefined && "raison" in accord
+/** La sortie à demander : celle de l'agent, celle qu'il faut pour joindre un serveur, ou les deux en une question. */
+export function sortieRequise(demandee: Sortie | undefined, besoin: Besoin | undefined): Sortie | undefined {
+  return besoin === "serveur" ? { ...demandee, motif: "serveur" } : demandee
+}
+
+export function estSortie(accord: Besoin | Sortie | undefined): accord is Sortie {
+  return typeof accord === "object"
 }
 
 /** Pose la question. L'appelant lit ensuite l'accord dans `ctx.extra`, où seul un clic l'écrit (`session/tools.ts`). */
@@ -66,7 +75,8 @@ export const demanderLaSortie = Effect.fn("KuaBac.demanderLaSortie")(function* (
       command: demande.commande,
       sandboxEscalation: true,
       horsDuBac: {
-        raison: demande.raison,
+        ...(demande.raison === undefined ? {} : { raison: demande.raison }),
+        ...(demande.motif === undefined ? {} : { motif: demande.motif }),
         // La même commande ne fait pas la même chose ailleurs : `rm -rf *`.
         ...(demande.dossier === demande.projet ? {} : { dossier: demande.dossier }),
       },

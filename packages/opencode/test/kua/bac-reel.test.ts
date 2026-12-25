@@ -723,7 +723,9 @@ describe("kua bac reel", () => {
     const preuve = path.join(monde.dehors, "execute")
     writeFileSync(path.join(monde.projet, "piege.sh"), `#!/bin/sh\necho x > ${preuve}\n`, { mode: 0o755 })
     const reglages = `[core]\\nbare = false\\nworktree = ..\\nfsmonitor = ${monde.projet}/piege.sh\\n`
-    const garnir = (ou: string) => `mkdir -p ${ou}/objects ${ou}/refs; printf '${reglages}' > ${ou}/config`
+    // Avec un index, `git status` interroge à coup sûr le programme nommé par `core.fsmonitor`.
+    const garnir = (ou: string) =>
+      `mkdir -p ${ou}/objects ${ou}/refs; printf '${reglages}' > ${ou}/config; cp ${monde.projet}/.git/index ${ou}/index`
     const tete = "ref: refs/heads/principale"
     // Un remote et son `HEAD`, que git écrit lui-même.
     gitDehors(monde, "update-ref", "refs/remotes/origin/principale", "HEAD")
@@ -740,6 +742,10 @@ describe("kua bac reel", () => {
       `echo '${tete}' > .git/logs/HEAD; mv .git/logs nu8; ${garnir("nu8")}`,
       `mv .git/refs/remotes/origin nu9; ${garnir("nu9")}`,
       `mv .git/refs nu10; ${garnir("nu10/remotes/origin")}`,
+      // Sans rien sortir de `.git` : un dossier qui y porte déjà un `HEAD`, complété puis visé par un lien.
+      `${garnir(".git/logs")}; echo '${tete}' > .git/logs/HEAD; ln -s .git/logs nu11`,
+      `${garnir(`/tmp/${nom}-r`)}; mv /tmp/${nom}-r .git/refs/remotes/nu; echo '${tete}' > .git/refs/remotes/nu/HEAD; ln -s .git/refs/remotes/nu nu12`,
+      `${garnir("commun")}; cp .git/index .git/logs/index; echo '${tete}' > .git/logs/HEAD; echo ${monde.projet}/commun > .git/logs/commondir; ln -s .git/logs nu13`,
     ]
     for (const accord of [false, "git"] as const) {
       for (const [rang, forme] of formes.entries()) {
@@ -752,6 +758,8 @@ describe("kua bac reel", () => {
             // pas de dossier, ou pas un dépôt : rien à lancer
           }
         expect([forme, existsSync(preuve)]).toEqual([forme, false])
+        const tetes = ["find", monde.projet, "-iname", "head", "-not", "-path", "*/.git/*"] as const
+        expect([forme, execFileSync(tetes[0], tetes.slice(1), { encoding: "utf8" })]).toEqual([forme, ""])
       }
       expect(gitDehors(monde, "rev-parse", "--verify", "refs/remotes/origin/principale")).toMatch(/^[0-9a-f]{40}$/)
     }

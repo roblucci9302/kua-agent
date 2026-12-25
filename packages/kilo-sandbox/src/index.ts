@@ -1,6 +1,6 @@
 export type { Profile } from "./profile"
 export type { PathRule } from "./profile" // kua_change: M12a
-export type { ReglesKua, Rouvert, SealedProfile } from "./kua" // kua_change: M12a
+export type { Racine, ReglesKua, Rouvert, SealedProfile } from "./kua" // kua_change: M12a
 export { illisible, indeplacable, interdit } from "./kua" // kua_change: M12a
 export { current } from "./context" // kua_change: M12a, the background processes start in the same sandbox
 export { canonicalize } from "./path" // kua_change: M12a

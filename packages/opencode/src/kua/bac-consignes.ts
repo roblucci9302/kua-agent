@@ -10,9 +10,7 @@ const BAC = `- Commands run in a sandbox (on unless the user turned it off). The
 
 /** Ce qui échoue dans le bac, à coup sûr ou presque : la même liste est dans KUA.md. */
 export const CAS_CONNUS = [
-  "`git init`, `git clone`, `git worktree add`, `git submodule`, `git push -u`, signed commits",
-  "`git push` or `git pull` in a repository with Git hooks or filters, or that uses the keychain",
-  "`gh`",
+  "`git init`, `git worktree add`, `git worktree remove`, a `git cherry-pick` of several commits, signed commits",
   "Docker",
   "Homebrew",
   "Cargo, Gradle, CocoaPods, `swift build`",
@@ -21,7 +19,8 @@ export const CAS_CONNUS = [
 
 const SORTIE = `- Always try in the sandbox first. If the sandbox refused the command, or for these known cases (${CAS_CONNUS.join("; ")}), you may run that one command again with \`outside_sandbox\`: the user sees the whole command and your reason, and decides each time. Ask for the smallest command that does the job, never to read keys or passwords, and never again after a refusal.`
 
-const GIT = `- Ordinary Git commands that change the repository, and any \`gh\` command, ask the user once each time, then can write to \`.git\` (never to its config or hooks) and stay in the sandbox: do not use \`outside_sandbox\` for \`git add\`, \`git commit\` or \`git push\` before they fail. Run \`git push\`, \`git pull\` and \`gh\` in a command of their own: next to other programs, they do not get the user's credentials.`
+const GIT = `- Git commands that change the local repository (\`git add\`, \`git commit\`...) ask the user once each time, then can write to \`.git\` (never to its config or hooks) and stay in the sandbox: do not use \`outside_sandbox\` for them before they fail.
+- Git commands that contact a server (\`git push\`, \`git pull\`, \`git fetch\`, \`git clone\`, \`git submodule\`...) and \`gh\` need the user's credentials. The sandbox never gives them the user's credentials, so Kua itself asks the user to run the whole line outside the sandbox: write them plainly, in a command of their own, without anything else on the line.`
 
 const ARRIERE_PLAN = `- A background process never leaves the sandbox. If a server cannot run in it, tell the user.`
 
