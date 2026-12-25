@@ -819,6 +819,19 @@ Marqués `kua_change` :
   celui de l'utilisateur gagne en entier (seule une entrée avec `type` définit un serveur), rien de lui ne passe à
   l'autre ; seul son `enabled` vaut sur un serveur du projet. Les serveurs hérités gardent leur origine
   (`kilocode/mcp-migrator.ts`).
+  Un outil MCP s'appelle `<serveur>_<outil>`. Un serveur du projet dont le nom nettoyé égale celui d'un serveur de
+  l'utilisateur, ou l'un préfixe de l'autre suivi de `_`, est donc ignoré et nommé, y compris quand l'utilisateur ajoute
+  le sien après coup. Aucun outil MCP, même d'un serveur de l'utilisateur, ne prend le nom d'un outil ou d'une autorisation du
+  moteur : liste fixe dans `opencode/src/kua/outils-mcp.ts`, à relire à chaque reprise de Kilo (un essai la compare).
+  Un serveur du projet ne reçoit que `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, ce
+  que le bac pose, et ce que son réglage écrit. `{env:…}` et `{file:…}` hors du projet : Kilo les refusait déjà à tout
+  réglage de projet (`config/variable.ts`, `kilocode/config/mcp-headers.ts`) et ignore alors le fichier entier, ou le seul
+  serveur quand la demande est dans un en-tête ; l'avertissement nomme maintenant la demande et dit quoi faire. Les
+  réglages hérités (`mcp.json`) et le second lecteur ne remplacent rien.
+  Messages de l'éditeur : il rend cliquable `[texte](command:…)`, et un clic lancerait une commande hors du bac. Un nom du
+  projet ne s'affiche que court et fait de caractères sûrs, sinon une formule neutre ; et `kilo-vscode/src/kua/messages.ts`,
+  posé au début d'`activate` sur les fonctions mêmes de l'éditeur, ôte tout lien des notifications, de leurs étapes et des
+  invites de saisie, pour chaque appel de Kilo. L'infobulle de l'autocomplétion n'ouvre plus que nos réglages.
   Les serveurs de l'utilisateur tournent hors du bac, mais partent d'un dossier vide à nous (`serveurs`, dans l'état du
   moteur) : depuis le projet, `npx` prendrait `node_modules/.bin`. `cwd` rend l'ancien départ ; l'avertissement le propose
   quand un argument relatif existe dans le projet.
@@ -827,12 +840,15 @@ Marqués `kua_change` :
   bac éteint compris, et n'installe rien depuis npm (`KUA_SANS_NPM`).
   `~/.kilo` et `~/.kilocode` ne s'écrivent plus depuis le bac, même quand un lien les range dans le projet ouvert.
   Modifié : `core/src/config.ts`, `core/src/config/plugin/external.ts` ; `opencode/src/` `config/config.ts`,
-  `tool/registry.ts`, `mcp/index.ts`, `kilocode/mcp-migrator.ts`, `kilocode/config/config.ts`, `kilocode/tui/config.ts`,
-  `kilocode/sandbox/policy.ts` ; `kilo-vscode/` `src/KiloProvider.ts`, `AgentBehaviourTab.tsx`, et nos textes.
+  `tool/registry.ts`, `session/tools.ts`, `mcp/index.ts`, `kilocode/mcp-migrator.ts`, `kilocode/config/config.ts`, `kilocode/tui/config.ts`,
+  `kilocode/sandbox/policy.ts` ; `kilo-vscode/` `src/KiloProvider.ts`, `src/extension.ts`, `AutocompleteStatusBar.ts`,
+  `AgentBehaviourTab.tsx`, et nos textes.
   Limites connues. Un réglage de l'utilisateur qui nomme lui-même un fichier du projet (greffon, serveur, `cwd` dans le
-  projet) lance ce que l'agent a pu y changer. Un serveur hérité du projet (`.kilo/mcp.json`) que l'utilisateur modifie
-  dans l'écran des réglages est recopié dans les siens : il devient le sien, donc hors du bac. Un serveur du projet reçoit
-  les variables de l'utilisateur, comme une commande de l'agent. Le bac d'un serveur est posé à son départ : changer le
+  projet) lance ce que l'agent a pu y changer. Un serveur du projet que l'utilisateur modifie dans l'écran des
+  réglages peut être recopié dans les siens (serveur hérité de `.kilo/mcp.json`, serveur venu de la copie principale d'un
+  dépôt) : il devient le sien, donc hors du bac, avec toutes ses variables, et un `{env:…}` qu'il porte y est alors lu. Un
+  serveur du projet ne reçoit pas les réglages de proxy ni de certificats (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`) : derrière
+  un proxy d'entreprise, il se règle chez l'utilisateur. Deux serveurs du projet peuvent se confondre entre eux. Le bac d'un serveur est posé à son départ : changer le
   réglage du bac ne vaut pour lui qu'à son prochain départ. Réseau coupé par l'utilisateur : le serveur démarre sans
   réseau, mais Kilo refuse déjà à l'agent l'appel de tout outil MCP (`kilocode/sandbox/network.ts`), et cela reste. Un bac
   allumé seulement pour une conversation ne change rien ici. Un nom que le projet définit reste au projet, même si
