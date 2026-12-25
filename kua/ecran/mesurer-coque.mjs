@@ -4232,6 +4232,12 @@ const MESURES = {
 const DELAI_CAPACITE_MS = 30_000;
 const RE_MARQUES = /kilo|opencode|vs ?code|visual studio/gi;
 
+// Les textes de Kua que ces modes relisent, en français (packages/kilo-vscode/webview-ui/src/kua/).
+export const TITRES_MENU = ["Actions", "Commandes", "Compétences"];
+export const COPIER_JUSQU_ICI = "Dupliquer jusqu'ici";
+export const COPIER_TOUT = "Dupliquer la conversation";
+export const AVIS_EXPORT = "Conversation exportée.";
+
 // Commandes `/` : deux commandes du projet, l'une avec $ARGUMENTS, l'autre sans (le texte tapé après doit suivre).
 export const COMMANDES_BANC = [
   { nom: "banc-argument", description: "Commande du banc avec argument", modele: "kua-scenario:texte MODELE-ARGUMENT du banc.\nPrécision reçue : <$ARGUMENTS>", tape: "PRECISION-4213", voulu: ["MODELE-ARGUMENT du banc.", "Précision reçue : <PRECISION-4213>"], choix: "clic" },
@@ -4257,7 +4263,7 @@ export const jugerDemande = (textes, voulus, interdits = []) => ({
   intrus: interdits.filter((v) => textes.some((t) => t.includes(v))),
 });
 export const manquantsExport = (texte) => [
-  ["« ## User » deux fois", (texte.match(/^## User$/gm) ?? []).length >= 2],
+  ["« ## Utilisateur » deux fois", (texte.match(/^## Utilisateur$/gm) ?? []).length >= 2],
   ["« ## Assistant » deux fois", (texte.match(/^## Assistant$/gm) ?? []).length >= 2],
   ["premier message", texte.includes("COPIE-UN premier message")],
   ["deuxième message", texte.includes("COPIE-DEUX deuxième message")],
@@ -4315,6 +4321,7 @@ async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
   console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
   const marques = uniques.filter((t) => t.match(RE_MARQUES));
   if (marques.length) console.log(`marques (${ou}) : ${marques.join(" | ").slice(0, 600)}`);
+  return uniques;
 }
 
 const imageDe = (etat, options, suffixe) => (options.capture ? capturer(etat.client, options.capture.replace(/\.png$/, `-${suffixe}.png`)) : null);
@@ -4375,6 +4382,14 @@ async function mesurerAgentCommandes(_workbench, contexte) {
   await attendreCondition(client, `(${DOC_AGENT}?.querySelectorAll('.slash-command-item').length ?? 0) > 0`, DELAI_CAPACITE_MS);
   await releverTextes(client, "menu « / »", ".slash-command-dropdown");
   await imageDe(etat, options, "menu");
+  const menu = await client.evaluer(`(() => { const d = ${DOC_AGENT}; const lire = (s) => [...(d?.querySelectorAll(s) ?? [])].map((e) => e.textContent.trim());
+    return { titres: lire('.slash-command-group-label'), noms: lire('.slash-command-name'),
+      nouvelle: (${itemCommande("new")})?.querySelector('.slash-command-desc')?.textContent ?? '' }; })()`);
+  resultats.push(ligne("menu « / » : titres en français", TITRES_MENU.join(", "), menu.titres.join(", ") || "aucun",
+    menu.titres.length > 0 && menu.titres.every((t) => TITRES_MENU.includes(t))));
+  resultats.push(ligne("menu « / » : commande intégrée décrite en français", "Commencer une nouvelle conversation", menu.nouvelle || "absente", menu.nouvelle === "Commencer une nouvelle conversation"));
+  resultats.push(ligne("menu « / » : pas de guide au nom de Kilo", "aucun /kilo-config", menu.noms.filter((n) => /kilo/i.test(n)).join(", ") || "aucun",
+    menu.noms.length > 0 && !menu.noms.some((n) => /kilo/i.test(n))));
 
   for (const c of COMMANDES_BANC) {
     // Le début du nom seulement : c'est Kua qui complète.
@@ -4397,6 +4412,10 @@ async function mesurerAgentCommandes(_workbench, contexte) {
     await auRepos(client);
   }
   await releverTextes(client, "fil après les commandes", SELECTEUR_FIL);
+  const entetes = await client.evaluer(`[...(${DOC_AGENT}?.querySelectorAll('.agent-manager-attribution-label') ?? [])].map((e) => e.textContent.trim())`);
+  resultats.push(ligne("fil : en-tête des messages envoyés par une commande", "« Envoyé par Kua · … »", entetes.join(" | ") || "aucun en-tête",
+    entetes.length > 0 && entetes.every((e) => e.startsWith("Envoyé par Kua · "))));
+  await imageDe(etat, options, "entetes");
   return resultats;
 }
 
@@ -4438,7 +4457,12 @@ async function exporter(contexte, temoin) {
   console.log(`export (début) : ${JSON.stringify(texte.slice(0, 700))}`);
   const manque = manquantsExport(texte);
   resultats.push(ligne("fichier exporté : contient les messages", "les deux demandes et les deux réponses", manque.length ? `manque : ${manque.join(", ")}` : "complet", manque.length === 0));
-  await releverTextes(etat.client, "avis après l'export", ".notification-list-item-message", { dansAgent: false });
+  const avis = await attendreValeur(async () => {
+    const lus = await releverTextes(etat.client, "avis après l'export", ".notification-list-item-message", { dansAgent: false });
+    return lus.length ? lus : null;
+  }, DELAI_MENU_MS * 3) ?? [];
+  resultats.push(ligne("avis après l'export", `« ${AVIS_EXPORT} »`, avis.join(" | ") || "aucun avis", avis.includes(AVIS_EXPORT)));
+  await imageDe(etat, options, "avis-export");
   return resultats;
 }
 
@@ -4458,14 +4482,17 @@ async function mesurerAgentCopie(_workbench, contexte) {
   if (rate()) return resultats;
 
   console.log(`avec une seule conversation, onglets affichés : ${(await client.evaluer(EXPR_ONGLETS)).length}`);
-  await releverTextes(client, "rangée d'actions avec une seule conversation", ".session-actions-row");
+  const rangee = await releverTextes(client, "rangée d'actions avec une seule conversation", ".session-actions-row");
+  const seule = await client.evaluer(`!!${DOC_AGENT}?.querySelector('.session-actions-row button[aria-label="${COPIER_TOUT}"]')`);
+  resultats.push(ligne("une seule conversation : la copie entière reste proposée", `bouton « ${COPIER_TOUT} »`, seule ? "présent" : rangee.join(" | ") || "rangée vide", seule));
+  await imageDe(etat, options, "une-seule");
 
   // 1) Dupliquer à partir d'un message : le bouton sous la deuxième bulle.
   const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
   await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
   const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu/i.test(b.getAttribute('aria-label') ?? ''))`;
   const clic = await pointer(client, bouton);
-  resultats.push(ligne("copie par message : bouton sous la deuxième bulle", "présent et cliqué", clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", !!clic));
+  resultats.push(ligne("copie par message : bouton sous la deuxième bulle", `« ${COPIER_JUSQU_ICI} », cliqué`, clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", clic?.nom === COPIER_JUSQU_ICI));
   if (!clic) return resultats;
   const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
   resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!deux));
@@ -4483,13 +4510,16 @@ async function mesurerAgentCopie(_workbench, contexte) {
   await releverTextes(client, "menu de l'onglet", ".session-tab-menu");
   await imageDe(etat, options, "menu-onglet");
   const choisi = menu ? await pointer(client, entree) : null;
-  resultats.push(ligne("session entière : menu de l'onglet, « Dupliquer la session »", "cliqué", choisi ? `« ${choisi.texte} »` : "menu ou entrée introuvable", /Dupliquer|Fork|Duplicate/i.test(choisi?.texte ?? "")));
+  resultats.push(ligne(`conversation entière : menu de l'onglet, « ${COPIER_TOUT} »`, "cliqué", choisi ? `« ${choisi.texte} »` : "menu ou entrée introuvable", choisi?.texte === COPIER_TOUT));
   if (!choisi) return resultats;
   const trois = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 3);
   resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!trois));
   if (!trois) return resultats;
   resultats.push(await ligneBulles(client, "session entière : les deux messages recopiés", ["COPIE-UN", "COPIE-DEUX"]));
   await imageDe(etat, options, "copie-session");
+  const noms = await client.evaluer(EXPR_ONGLETS);
+  resultats.push(ligne("les deux copies portent des noms différents", "« … (copie) » et « … (copie 2) »", noms.join(" | "),
+    noms.filter((n) => /\(copie\)/.test(n)).length === 1 && noms.filter((n) => /\(copie 2\)/.test(n)).length === 1));
   const dansDouble = await poser("suite écrite dans la session dupliquée", Q_DOUBLE);
   resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"], ["COPIE-SUITE"]));
 
