@@ -440,7 +440,6 @@ function getWebviewsConfig() {
       documents: "webview-ui/documents/index.tsx",
       "browser-tab": "webview-ui/browser-tab/index.tsx",
       "diff-virtual": "webview-ui/diff-virtual/index.tsx",
-      webview: "webview-ui/src/index.tsx",
     },
     outdir: "dist",
     bundle: true,
@@ -510,6 +509,41 @@ function notices() {
   }
 }
 
+// kua_change: start - une page découpée en modules ESM : ses morceaux importés d'office sont listés pour le préchargement,
+// les autres (grammaires et thèmes de coloration, diagrammes) ne sont lus qu'à la demande
+function split(webviews, name, entry) {
+  return {
+    ...webviews,
+    entryPoints: { [name]: entry },
+    format: "esm",
+    splitting: true,
+    chunkNames: `${name}/[name]-[hash]`,
+    metafile: true,
+    plugins: [
+      ...webviews.plugins,
+      {
+        name: `${name}-preload`,
+        setup(build) {
+          build.onEnd((result) => {
+            if (result.errors.length || !result.metafile) return
+            const files = new Set([`dist/${name}.js`])
+            for (const file of files) {
+              for (const item of result.metafile.outputs[file]?.imports ?? []) {
+                if (item.kind === "import-statement") files.add(item.path)
+              }
+            }
+            fs.writeFileSync(
+              path.join(__dirname, "dist", `${name}-preload.json`),
+              JSON.stringify([...files].filter((file) => file !== `dist/${name}.js`).map((file) => file.slice(5))),
+            )
+          })
+        },
+      },
+    ],
+  }
+}
+// kua_change: end
+
 /**
  * The DotLottie player defaults to a CDN for its WASM renderer. Ship the copy from
  * `@lottiefiles/dotlottie-web` next to the webview bundles so the animated Kilo logo never
@@ -528,48 +562,22 @@ async function main() {
   notices()
   wasm()
   // Chunk hashes change between builds. Do not package stale Settings chunks.
-  fs.rmSync(path.join(__dirname, "dist", "settings"), { recursive: true, force: true })
+  for (const name of ["settings", "webview"]) fs.rmSync(path.join(__dirname, "dist", name), { recursive: true, force: true }) // kua_change
   const extensionConfig = getExtensionConfig()
   const webviewsConfig = getWebviewsConfig()
-  const settingsConfig = {
-    ...webviewsConfig,
-    entryPoints: { settings: "webview-ui/settings/index.tsx" },
-    format: "esm",
-    splitting: true,
-    chunkNames: "settings/[name]-[hash]",
-    metafile: true,
-    plugins: [
-      ...webviewsConfig.plugins,
-      {
-        name: "settings-preload",
-        setup(build) {
-          build.onEnd((result) => {
-            if (result.errors.length || !result.metafile) return
-            const files = new Set(["dist/settings.js"])
-            for (const file of files) {
-              for (const item of result.metafile.outputs[file]?.imports ?? []) {
-                if (item.kind === "import-statement") files.add(item.path)
-              }
-            }
-            fs.writeFileSync(
-              path.join(__dirname, "dist", "settings-preload.json"),
-              JSON.stringify([...files].filter((file) => file !== "dist/settings.js").map((file) => file.slice(5))),
-            )
-          })
-        },
-      },
-    ],
-  }
+  const settingsConfig = split(webviewsConfig, "settings", "webview-ui/settings/index.tsx") // kua_change
+  const chatConfig = split(webviewsConfig, "webview", "webview-ui/src/index.tsx") // kua_change: le panneau de l'agent
   const shikiWorkerConfig = getShikiWorkerConfig()
   const markdownShikiWorkerConfig = getMarkdownShikiWorkerConfig()
 
   if (watch) {
-    const [extensionCtx, webviewsCtx, settingsCtx, shikiWorkerCtx, markdownShikiWorkerCtx] = await Promise.all([
+    const [extensionCtx, webviewsCtx, settingsCtx, shikiWorkerCtx, markdownShikiWorkerCtx, chatCtx] = await Promise.all([
       esbuild.context(extensionConfig),
       esbuild.context(webviewsConfig),
       esbuild.context(settingsConfig),
       esbuild.context(shikiWorkerConfig),
       esbuild.context(markdownShikiWorkerConfig),
+      esbuild.context(chatConfig), // kua_change
     ])
 
     await Promise.all([
@@ -578,6 +586,7 @@ async function main() {
       settingsCtx.watch(),
       shikiWorkerCtx.watch(),
       markdownShikiWorkerCtx.watch(),
+      chatCtx.watch(), // kua_change
     ])
   } else {
     await Promise.all([
@@ -586,6 +595,7 @@ async function main() {
       esbuild.build(settingsConfig),
       esbuild.build(shikiWorkerConfig),
       esbuild.build(markdownShikiWorkerConfig),
+      esbuild.build(chatConfig), // kua_change
     ])
   }
 }

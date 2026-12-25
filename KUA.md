@@ -997,6 +997,10 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
+  Le panneau de l'agent est découpé en modules ESM, comme les réglages : grammaires et thèmes de coloration, et ce qui
+  n'est importé qu'à la demande, ne sont plus lus à l'ouverture. Sa page permet donc à un script approuvé d'en charger
+  d'autres (`'strict-dynamic'`, déjà le cas des réglages). Modifié : `kilo-vscode/esbuild.js`,
+  `kilo-vscode/src/KiloProvider.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
