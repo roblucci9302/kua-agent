@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Essais du bac a sable sur un Mac de GitHub (M12a), appeles par kua-essais.yml.
+# Essais du bac a sable sur un Mac de GitHub (M12a, M12b), appeles par kua-essais.yml.
 # Echoue si un essai echoue, si un groupe compte moins d'essais PASSES que prevu, ou si l'un d'eux est saute.
 # Usage : kua/essais-mac.sh <journal>
 set -euo pipefail
@@ -10,6 +10,7 @@ JOURNAL="${1:?journal manquant}"
 FICHIERS=(
   ./test/kua/bac-reel.test.ts
   ./test/kua/bac-sortie-reel.test.ts
+  ./test/kua/projet-reel.test.ts
   ./test/kilocode/sandbox/macos-confinement.test.ts
   ./test/kilocode/sandbox/session-tools.test.ts
 )
@@ -17,6 +18,7 @@ FICHIERS=(
 GROUPES=(
   "kua bac reel=38"
   "kua bac reel : sortie=2"
+  "kua projet reel=3"
   "real macOS sandbox confinement=8"
 )
 

@@ -736,7 +736,7 @@ Marqués `kua_change` :
   réglage à faire ; ce que Kilo y laissait ouvert est fermé. Ne vaut que sur Mac et pour un moteur lancé par
   l'application (`KILO_CLIENT=vscode`) : ailleurs, le bac hérité, éteint par défaut.
   À nous : `opencode/src/kua/bac.ts` (où l'on écrit, ce qui ne se lit pas), `bac-defaut.ts`, `bac-git.ts`,
-  `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-config.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
+  `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
   Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et les plans du moteur,
@@ -761,8 +761,6 @@ Marqués `kua_change` :
   ordinaire des dossiers ouverts se clone ; ailleurs, `cp -Rc` copie fichier par fichier, et chacun est jugé.
   Les sorties coupées (`tool/truncate.ts`, `tool/shell.ts`) : écrites par le moteur seul, hors du bac, jamais à travers un
   lien ; aucune commande n'y écrit.
-  `lsp` et `formatter` d'un `kilo.json` de projet sont ignorés quand le bac est en vigueur (`config/config.ts`) : le
-  moteur lance les serveurs de langage hors du bac. Ceux des réglages de l'utilisateur restent.
   Modifié : `kilo-sandbox/src/` `profile.ts` (`denyRead`, `kua`), `path.ts`, `context.ts`, `seatbelt.ts` (nos règles en
   dernier), `bubblewrap.ts` (refuse un profil de Kua), `index.ts` ; `core/src/ripgrep/binary.ts` (l'installation de `rg`
   est le travail du moteur) ; `opencode/src/` `kilocode/sandbox/policy.ts`, `kilocode/sandbox/config.ts`, `tool/read.ts`
@@ -796,14 +794,46 @@ Marqués `kua_change` :
   commits (ils écrivent `sequencer/head`), une branche dont le nom finit par `/head`, commits signés, dépendances npm
   prises sur git, un paquet ou une archive qui contient un fichier nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
   dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
-  Limites connues. Tournent hors du bac : les serveurs MCP et les greffons, ceux d'un projet compris ; les serveurs de
-  langage que l'utilisateur a réglés ; les commandes `!` d'une compétence, après un clic. Restent ouverts les services de
+  Limites connues. Tournent hors du bac : les serveurs MCP, les greffons et les serveurs de langage que l'utilisateur a
+  réglés ; les commandes `!` d'une compétence, après un clic. Restent ouverts les services de
   `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`, `.vscode/`,
   `node_modules`), les secrets du projet et ceux déjà dans les variables de l'utilisateur, un autre dossier ordinaire (en
   lecture). Côté git : un sous-dossier ouvert rend tout son dépôt inscriptible après un accord ; un dépôt nu déjà présent
   dans le projet n'est pas protégé ; dans un dépôt sans aucun commit, `.git/logs` n'existe pas encore et peut être
-  préparé ; une ligne `exec` glissée dans un `rebase` en cours tournerait si l'utilisateur le reprenait lui-même. Un
-  réglage `lsp` de projet n'est ignoré que si le bac est allumé par défaut, pas s'il ne l'est que pour une session.
+  préparé ; une ligne `exec` glissée dans un `rebase` en cours tournerait si l'utilisateur le reprenait lui-même.
+- **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
+  ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
+  pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.
+  À nous : `core/src/kua/client.ts` et `projet.ts` (les places de l'utilisateur, le second lecteur), `opencode/src/kua/`
+  `projet.ts` (le tri), `projet-mcp.ts` (d'où part un serveur), `projet-textes.ts` (ce que le moteur en dit) ;
+  `kilo-vscode/src/kua/projet.ts` et `webview-ui/src/kua/serveur.ts` (les mêmes phrases, en français et en anglais) ;
+  essais `opencode/test/kua/projet-*.test.ts` et `kilo-vscode/tests/unit/kua/projet.test.ts`.
+  Places de l'utilisateur, liste fermée : `~/.config/kua`, `~/.kilo`, `~/.kilocode`, `KILO_CONFIG_DIR`,
+  `KILO_CONFIG_CONTENT` ; et ce qu'aucun projet ne peut poser : `KILO_CONFIG`, réglages d'une organisation ou de
+  l'administrateur du Mac. Toute autre place est le projet, copie principale d'un dépôt et dossier parent hors de git
+  compris. Ce parent, que Kilo prend pour l'utilisateur, ne peut plus éteindre le bac ni se servir de `{file:…}` et
+  `{env:…}` (`config/config.ts` relit alors les réglages une seconde fois).
+  Fermé : les greffons, les outils, `shell`, `lsp` et `formatter` d'un projet sont ignorés, et un avertissement nomme les
+  trois premiers à l'ouverture. Ses serveurs MCP locaux tournent dans le bac des commandes ; bac impossible, ou réseau limité à
+  des adresses choisies : le serveur ne part pas et son état dit pourquoi. Même nom chez l'utilisateur et dans le projet :
+  celui de l'utilisateur gagne en entier (seule une entrée avec `type` définit un serveur), rien de lui ne passe à
+  l'autre ; seul son `enabled` vaut sur un serveur du projet. Les serveurs hérités gardent leur origine
+  (`kilocode/mcp-migrator.ts`).
+  Les serveurs de l'utilisateur tournent hors du bac, mais partent d'un dossier vide à nous (`serveurs`, dans l'état du
+  moteur) : depuis le projet, `npx` prendrait `node_modules/.bin`. `cwd` rend l'ancien départ ; l'avertissement le propose
+  quand un argument relatif existe dans le projet.
+  Second lecteur de réglages (`core/src/config.ts`, `core/src/config/plugin/external.ts`), éveillé par un terminal ou une
+  recherche de fichier : sur Mac, dans l'application, il ignore toujours les greffons, `shell` et `provider` d'un projet,
+  bac éteint compris, et n'installe rien depuis npm (`KUA_SANS_NPM`).
+  `~/.kilo` et `~/.kilocode` ne s'écrivent plus depuis le bac, même quand un lien les range dans le projet ouvert.
+  Modifié : `core/src/config.ts`, `core/src/config/plugin/external.ts` ; `opencode/src/` `config/config.ts`,
+  `tool/registry.ts`, `mcp/index.ts`, `kilocode/mcp-migrator.ts`, `kilocode/config/config.ts`, `kilocode/tui/config.ts`,
+  `kilocode/sandbox/policy.ts` ; `kilo-vscode/` `src/KiloProvider.ts`, `AgentBehaviourTab.tsx`, et nos textes.
+  Limites connues. Un réglage de l'utilisateur qui nomme lui-même un fichier du projet (greffon, serveur, `cwd` dans le
+  projet) lance ce que l'agent a pu y changer. Un serveur hérité du projet (`.kilo/mcp.json`) que l'utilisateur modifie
+  dans l'écran des réglages est recopié dans les siens : il devient le sien, donc hors du bac. Un serveur du projet reçoit
+  les variables de l'utilisateur, comme une commande de l'agent. Le bac d'un serveur est posé à son départ : changer le
+  réglage du bac ne vaut pour lui qu'à son prochain départ. Un bac allumé seulement pour une conversation ne change rien ici.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
