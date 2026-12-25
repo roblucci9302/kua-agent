@@ -15,13 +15,13 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
 } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Context, Effect } from "effect"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
+import { dossierGit, racineGit, reel } from "@opencode-ai/core/kua/racine"
 import {
   canonicalize,
   current,
@@ -53,7 +53,7 @@ function lieuxReels(): Lieux {
     plateforme: process.platform,
     client: Flag.KILO_CLIENT,
     // `HOME` peut avoir été changé : le dossier que le système connaît est gardé aussi.
-    maisons: [...new Set([os.homedir(), os.userInfo().homedir].filter(path.isAbsolute))],
+    maisons: [...new Set([os.homedir(), os.userInfo().homedir, ...maisonDuSysteme()].filter(path.isAbsolute))],
     caches: path.join(path.dirname(Global.Path.cache), "kua-bac-caches"),
   }
 }
@@ -130,11 +130,10 @@ const DOSSIERS_DE_CLES = [".ssh", ".aws", ".gnupg", ".kube", ".config/gh", ".con
 /** Les clés rangées ailleurs, une par une, par un lien posé dans un dossier de clés. */
 function clesRangees(lieux: Lieux): string[] {
   const maisons = lieux.maisons.map(reel)
-  const contientUneMaison = (cible: string) => maisons.some((m) => m === cible || strictementSous(cible, m))
   return lieux.maisons
     .flatMap((maison) => DOSSIERS_DE_CLES.map((nom) => path.join(maison, nom)))
     .flatMap((ou) => liens(ou))
-    .filter((cible) => !contientUneMaison(cible))
+    .filter((cible) => !contient(cible, maisons))
 }
 
 function liens(ou: string): string[] {
@@ -251,6 +250,10 @@ const OUTILS = [
   ".sdkman/candidates",
 ]
 
+/** Ce dossier est l'un de ces dossiers personnels, ou en contient un. */
+const contient = (cible: string, maisons: readonly string[]) =>
+  maisons.some((m) => m === cible || strictementSous(cible, m))
+
 function strictementSous(racine: string, cible: string) {
   const relatif = path.relative(racine, cible)
   return relatif !== "" && relatif !== ".." && !relatif.startsWith(`..${path.sep}`) && !path.isAbsolute(relatif)
@@ -347,23 +350,20 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
 export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonly string[]): SealedProfile {
   const regles = bac.filesystem.kua
   if (!regles) return bac
-  const connues = [...new Set([...regles.maisons, ...maisonDuSysteme()])]
-  const maisons = [...new Set(connues.map(reel))]
-  const contientUneMaison = (cible: string) => maisons.some((m) => m === cible || strictementSous(cible, m))
-  // Le projet est jugé ici, sur le disque : `core.worktree`, dans son `.git/config`, ferait passer un dossier plus haut
-  // pour lui. Ouvert comme projet, le dossier personnel reste fermé.
-  const depot = racineDuDepot(reel(ici))
-  const duProjet = [reel(ici), depot, depot && depotDeLaCopie(depot)].filter(
-    (place): place is string => place !== undefined && !contientUneMaison(place),
+  const maisons = [...new Set(regles.maisons.map(reel))]
+  // Ouvert comme projet, le dossier personnel reste fermé.
+  const depot = racineGit(reel(ici))
+  const duProjet = [reel(ici), depot, depot && depotCommun(depot)].filter(
+    (place): place is string => place !== undefined && !contient(place, maisons),
   )
   const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
   const siens = choisis.filter(path.isAbsolute)
-  const outils = connues.flatMap((maison) =>
+  const outils = regles.maisons.flatMap((maison) =>
     OUTILS.map((nom) => ({ ecrit: path.join(maison, nom), direct: path.join(reel(maison), nom), cache: nom.startsWith(".") }))
       .filter(({ ecrit }) => existsSync(ecrit))
       .map((outil) => ({ ...outil, vrai: reel(outil.ecrit) }))
       // Un lien rangé là par l'utilisateur se suit ; à une place non cachée, une commande de l'agent a pu le poser.
-      .filter(({ vrai, direct, cache }) => !contientUneMaison(vrai) && (cache || vrai === direct)),
+      .filter(({ vrai, direct, cache }) => !contient(vrai, maisons) && (cache || vrai === direct)),
   )
   const ecrits = [ici, ...duProjet, ...regles.racines.map((racine) => racine.ecrit), ...siens, ...outils.map((o) => o.ecrit)]
   return {
@@ -388,23 +388,29 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
 }
 
 let duSysteme: readonly string[] | undefined
+const DELAI_DU_SYSTEME_MS = 2_000
 
 /**
  * Le dossier personnel que macOS connaît, même quand `HOME` a été changé : `os.userInfo()` de Bun rend alors `HOME`. Vide
- * si le système ne répond pas : `HOME` reste fermé.
+ * si le système ne répond pas à temps : `HOME` reste fermé, et la question sera reposée.
  */
 function maisonDuSysteme(): readonly string[] {
+  if (process.platform !== "darwin") return []
   if (duSysteme) return duSysteme
   try {
-    const maison = execFileSync("/usr/bin/id", ["-P"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    const maison = execFileSync("/usr/bin/id", ["-P"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: DELAI_DU_SYSTEME_MS,
+    })
       .trim()
       .split(":")
       .at(-2)
     duSysteme = maison && path.isAbsolute(maison) && maison !== path.sep ? [maison] : []
+    return duSysteme
   } catch {
-    duSysteme = []
+    return []
   }
-  return duSysteme
 }
 
 /** Chaque dossier et chaque lien que l'on traverse pour suivre ce chemin, à sa vraie place. */
@@ -421,29 +427,6 @@ function etapes(chemin: string): string[] {
   return trouvees
 }
 
-/** Le dossier le plus proche, en remontant, qui porte un `.git`. */
-function racineDuDepot(depuis: string): string | undefined {
-  if (existsSync(path.join(depuis, GIT))) return depuis
-  const parent = path.dirname(depuis)
-  return parent === depuis ? undefined : racineDuDepot(parent)
-}
-
-/**
- * Le dépôt d'une copie de travail liée, si lui-même la connaît : la fiche de la copie doit être chez lui. Un projet peut
- * sinon porter une fausse fiche, qui désigne un dossier quelconque comme son dépôt.
- */
-function depotDeLaCopie(copie: string): string | undefined {
-  const commun = depotCommun(copie)
-  if (!commun) return undefined
-  const fiches = path.join(commun, "worktrees")
-  if (!existsSync(fiches)) return undefined
-  const connue = readdirSync(fiches).some((nom) => {
-    const retour = contenu(path.join(fiches, nom, "gitdir"))
-    return retour !== undefined && reel(path.resolve(fiches, nom, retour)) === reel(path.join(copie, GIT))
-  })
-  return connue ? commun : undefined
-}
-
 function contenu(chemin: string) {
   try {
     return readFileSync(chemin, "utf8").trim()
@@ -452,34 +435,25 @@ function contenu(chemin: string) {
   }
 }
 
-function reel(chemin: string) {
-  try {
-    return realpathSync.native(chemin)
-  } catch {
-    return path.resolve(chemin)
-  }
-}
-
 /**
  * Le dossier git commun d'un dossier de travail lié, où `git commit` écrit. Il ne s'ouvre que si ce dépôt désigne lui
- * aussi le projet : un fichier `.git` écrit à la main n'ouvre pas le dépôt d'à côté.
+ * aussi le projet, et si la fiche de la copie est rangée chez lui : un `.git` écrit à la main n'ouvre rien.
  */
 export function depotCommun(projet: string): string | undefined {
-  const renvoi = contenu(path.join(projet, GIT))?.match(/^gitdir:\s*(.+)$/i)?.[1]
-  if (!renvoi) return undefined
-  const arbre = reel(path.resolve(projet, renvoi))
-  const commun = contenu(path.join(arbre, "commondir"))
-  const retour = contenu(path.join(arbre, "gitdir"))
-  if (!commun || !retour) return undefined
-  if (reel(path.resolve(arbre, retour)) !== reel(path.join(projet, GIT))) return undefined
-  return reel(path.resolve(arbre, commun))
+  const { git, commun, inventee } = dossierGit(projet)
+  if (!commun || inventee) return undefined
+  const retour = contenu(path.join(git, "gitdir"))
+  return retour && reel(path.resolve(git, retour)) === reel(path.join(projet, GIT)) ? commun : undefined
 }
 
 /** Le même bac, où `git` peut travailler : `.git` s'écrit, sauf ce qui exécuterait du code. Aucune clé ne s'y ouvre. */
 export function elargirPourGit(bac: Profile): Profile {
   const regles = bac.filesystem.kua
   if (!regles) return bac
-  const communs = regles.projets.map(depotCommun).filter((commun): commun is string => commun !== undefined)
+  const maisons = regles.maisons.map(reel)
+  const communs = regles.projets
+    .map(depotCommun)
+    .filter((commun): commun is string => commun !== undefined && !contient(commun, maisons))
   return {
     ...bac,
     filesystem: {
