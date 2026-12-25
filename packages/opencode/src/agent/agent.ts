@@ -31,6 +31,8 @@ import type { DeepMutable } from "@opencode-ai/core/schema" // kilocode_change
 import * as KiloAgent from "@/kilocode/agent"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import * as KiloReference from "@/kilocode/reference"
+import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
+import type { Droits } from "@/kua/droits" // kua_change: M12b-2
 // kilocode_change end
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
@@ -63,7 +65,7 @@ export const Info = Schema.Struct({
   options: Schema.Record(Schema.String, Schema.Unknown),
   steps: Schema.optional(Schema.Finite),
 }).annotate({ identifier: "Agent" })
-export type Info = DeepMutable<Schema.Schema.Type<typeof Info>>
+export type Info = DeepMutable<Schema.Schema.Type<typeof Info>> & { droits?: Droits } // kua_change: M12b-2, runtime only: what decides, `permission` is what is shown
 
 const GeneratedAgent = Schema.Struct({
   identifier: Schema.String,
@@ -109,16 +111,18 @@ const layer = Layer.effect(
     const state = yield* InstanceState.make<State>(
       Effect.fn("Agent.state")(function* (ctx) {
         const cfg = yield* config.get()
-        const skillDirs = yield* skill.dirs()
+        const skillsLus = yield* skill.dirs() // kua_change: M12b-2, renamed
         // kilocode_change start - include global config dirs so agents can read them without prompting
-        const referenceDirs = yield* KiloReference.list(
+        const referencesLues = yield* KiloReference.list( // kua_change: M12b-2, renamed
           {
             references: cfg.references ?? cfg.reference ?? {},
             directory: ctx.directory,
             worktree: ctx.worktree,
           },
           locations,
-        ).pipe(Effect.map((references) => references.map((reference) => reference.path)))
+        ) // kua_change: start - M12b-2: built once as before, and once without the project when it wrote permissions
+        const construire = (cfg: Config.Info, skillDirs: string[], referenceDirs: string[]) => {
+        // kua_change: end
         const whitelistedDirs = [
           Truncate.GLOB,
           path.join(Global.Path.tmp, "*"),
@@ -327,7 +331,7 @@ const layer = Layer.effect(
         // kilocode_change start - rename build→code, add debug/orchestrator/ask, patch plan/explore
         KiloAgent.patchAgents(agents, defaults, user, kilo, ctx.worktree, whitelistedDirs)
 
-        const agentConfigs = KiloAgent.preprocessConfig(cfg.agent ?? {})
+        const agentConfigs = KiloAgent.preprocessConfig(KuaAutorisations.agents(cfg)) // kua_change: M12b-2
         for (const [key, value] of Object.entries(agentConfigs)) {
           // kilocode_change end
           if (value.disable) {
@@ -455,6 +459,20 @@ const layer = Layer.effect(
         }
 
         KiloAgent.hardenSystemAgents(agents) // kilocode_change - keep system utility agents deny-only after config merges
+        // kua_change: start - M12b-2: each agent carries the user's rules, and the project's own rules apart
+        return agents
+        }
+        const agents = construire(cfg, skillsLus, referencesLues.map((reference) => reference.path))
+        if (cfg.autorisations) {
+          const ouvertes = KuaAutorisations.references(cfg, ctx)
+          const siens = construire(
+            KuaAutorisations.sansProjet(cfg),
+            KuaAutorisations.competences(cfg, ctx, skillsLus),
+            referencesLues.filter((reference) => reference.name in ouvertes).map((reference) => reference.path),
+          )
+          KuaAutorisations.marquer(cfg, agents, siens)
+        }
+        // kua_change: end
 
         const get = Effect.fnUntraced(function* (agent: string) {
           return agents[KiloAgent.resolveKey(agent)] // kilocode_change - treat "build" as "code"

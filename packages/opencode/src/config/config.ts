@@ -56,6 +56,7 @@ import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode
 import { ProviderModels } from "@/kilocode/config/provider-models"
 import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
 import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
+import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -172,6 +173,7 @@ export type Info = ConfigV1.Info & {
   permission_origins?: Record<string, Record<string, "global" | "local">>
   // kilocode_change end
   mcp_du_projet?: readonly string[] // kua_change: M12b-1, derived: the MCP servers that the project defines
+  autorisations?: Autorisations // kua_change: M12b-2, derived: who wrote what of the permissions; absent when the project wrote nothing
 }
 
 // kilocode_change - value re-export for the call sites that pass Config.Info as a schema
@@ -276,6 +278,7 @@ function writable(info: Info) {
     skill_path_origins: _skill_path_origins,
     permission_origins: _permission_origins,
     mcp_du_projet: _mcp_du_projet, // kua_change: M12b-1
+    autorisations: _autorisations, // kua_change: M12b-2
     ...next
   } = info
   // kilocode_change end
@@ -612,11 +615,18 @@ const layer = Layer.effect(
           herites: legacy.serveurs,
           strict,
         })
+        // M12b-2: what the user and the project each wrote of the permissions
+        const droits = cumuler({
+          herites: legacy.autorisations,
+          fusionner: mergeConfigConcatArrays,
+          fusionnerMarkdown: KilocodeConfig.mergeAgentMarkdown,
+        })
         // kua_change: end
 
         const orgModes = yield* Effect.promise(() => KilocodeConfig.loadOrganizationModes(auth))
         if (Object.keys(orgModes.agents).length > 0) {
           result = mergeConfigConcatArrays(result, { agent: orgModes.agents })
+          droits.organisation(orgModes.agents) // kua_change: M12b-2
         }
         warnings.push(...orgModes.warnings)
         let configuredAgents = { ...(result.agent ?? {}) }
@@ -681,6 +691,7 @@ const layer = Layer.effect(
           const scoped = KilocodeConfig.scopeIndexing(SandboxConfig.scope(next, scope), scope)
           result = mergeConfigConcatArrays(result, scoped, trusted) // kilocode_change
           tri.reglages(source, scoped, scope, trusted) // kua_change: M12b-1
+          droits.reglages(source, scoped, trusted) // kua_change: M12b-2
           if (scoped.agent) configuredAgents = mergeDeep(configuredAgents, scoped.agent)
           if (next.instructions?.length) {
             result.instruction_origins = origins(result.instruction_origins, next.instructions, trusted, source)
@@ -895,16 +906,24 @@ const layer = Layer.effect(
               ConfigCommand.load(dir, warnings, dirTrusted, dirFileScope, sourceScopes(["command", "commands"])),
             ),
           )
+          // kua_change: start - M12b-2: the same files, also kept apart by owner
+          const markdown = (agents: NonNullable<Info["agent"]>) => {
+            droits.markdown(dir, agents)
+            return agents
+          }
+          // kua_change: end
           result.agent = KilocodeConfig.mergeAgentMarkdown(
             result.agent ?? {},
             yield* Effect.promise(() =>
-              ConfigAgent.load(dir, warnings, dirTrusted, dirFileScope, sourceScopes(["agent", "agents"])),
+              ConfigAgent.load(dir, warnings, dirTrusted, dirFileScope, sourceScopes(["agent", "agents"])).then(markdown), // kua_change: M12b-2
             ),
             configuredAgents,
           )
           result.agent = KilocodeConfig.mergeAgentMarkdown(
             result.agent ?? {},
-            yield* Effect.promise(() => ConfigAgent.loadMode(dir, warnings, dirTrusted, dirFileScope, dirSourceScope)),
+            yield* Effect.promise(() =>
+              ConfigAgent.loadMode(dir, warnings, dirTrusted, dirFileScope, dirSourceScope).then(markdown), // kua_change: M12b-2
+            ),
             configuredAgents,
           )
           // kilocode_change end
@@ -1028,6 +1047,9 @@ const layer = Layer.effect(
         }
         // kilocode_change end
 
+        // kua_change: start - M12b-2: the same conversions for the whole, the user's part and the project's part
+        const convertir = Effect.fnUntraced(function* (result: Info, utilisateur: boolean) {
+        // kua_change: end
         for (const [name, mode] of Object.entries(result.mode ?? {})) {
           result.agent = mergeDeep(result.agent ?? {}, {
             [name]: {
@@ -1037,7 +1059,7 @@ const layer = Layer.effect(
           })
         }
 
-        if (Flag.KILO_PERMISSION) {
+        if (Flag.KILO_PERMISSION && utilisateur) { // kua_change: M12b-2, `utilisateur`
           try {
             result.permission = mergeDeep(result.permission ?? {}, JSON.parse(Flag.KILO_PERMISSION))
           } catch (err) {
@@ -1057,6 +1079,14 @@ const layer = Layer.effect(
           }
           result.permission = mergeDeep(perms, result.permission ?? {})
         }
+        // kua_change: start - M12b-2
+        })
+        yield* convertir(result, true)
+        yield* convertir(droits.piles.utilisateur, true)
+        yield* convertir(droits.piles.projet, false)
+        const autorisations = droits.finir()
+        if (autorisations) result.autorisations = autorisations
+        // kua_change: end
 
         if (!result.username) {
           try {

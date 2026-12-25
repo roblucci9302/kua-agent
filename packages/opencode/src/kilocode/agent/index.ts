@@ -422,6 +422,7 @@ export function cacheKey(cfg: Config.Info) {
     shared_agent_board: cfg.shared_agent_board,
     references: cfg.references,
     reference: cfg.reference,
+    autorisations: cfg.autorisations, // kua_change: M12b-2
   })
 }
 

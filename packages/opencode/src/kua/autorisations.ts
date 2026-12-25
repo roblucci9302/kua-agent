@@ -1,0 +1,201 @@
+// kua_change: module de Kua (M12b-2) : un projet ne relâche aucune autorisation de l'utilisateur.
+//
+// Quand un projet a écrit quelque chose des autorisations (`autorisations-reglages.ts`), les agents sont construits deux
+// fois : avec tout, comme chez Kilo, puis sans le projet. L'agent garde de la première ses consignes et son modèle ; ses
+// droits viennent de la seconde, et ce que le projet a écrit reste à part, pour demander ou refuser en plus (`droits.ts`).
+import { realpathSync } from "node:fs"
+import path from "node:path"
+import { isDeepEqual } from "remeda"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { Global } from "@opencode-ai/core/global"
+import { deConfiance } from "@opencode-ai/core/kua/projet"
+import type { Info as Agent } from "@/agent/agent"
+import type { Info } from "@/config/config"
+import { preprocessConfig, resolveKey } from "@/kilocode/agent"
+import { resolveAll } from "@/kilocode/reference"
+import { Permission } from "@/permission"
+import type { InstanceContext } from "@/project/instance-context"
+import * as Truncate from "@/tool/truncate"
+
+type Lieu = Pick<InstanceContext, "directory" | "worktree">
+type Reglages = NonNullable<Info["agent"]>
+type Reglage = Reglages[string]
+type References = NonNullable<Info["references"]>
+
+// --- Ce qu'un projet peut dire d'un agent -----------------------------------------------------------
+
+/** Les agents de Kua plus fermés que « code » : retirés ou cachés, l'utilisateur se retrouverait dans un plus libre. */
+const FERMES = new Set(["ask", "plan", "orchestrator", "compaction", "title", "summary"])
+/** Les noms qu'un agent d'un projet ne peut pas prendre : une conversation retrouve son agent par ce nom. */
+const NOMS = new Set([...FERMES, "code", "build", "debug", "general", "explore", "scout"])
+/** Ce qui fait passer un agent pour un autre, ou l'ôte de la vue. */
+const IDENTITE = ["name", "disable", "mode", "hidden", "displayName"] as const
+
+/** L'entrée d'un agent, avec, pour ces champs, ce que l'utilisateur en a écrit, ou rien. */
+function rendre(agent: Reglage, sien: Reglage | undefined, champs: readonly (typeof IDENTITE)[number][]): Reglage {
+  const reste = Object.fromEntries(Object.entries(agent).filter(([cle]) => !champs.some((champ) => champ === cle)))
+  const siens = Object.fromEntries(Object.entries(sien ?? {}).filter(([cle]) => champs.some((champ) => champ === cle)))
+  if (!champs.includes("displayName") || !agent.options) return { ...reste, ...siens }
+  // Kilo lit aussi ce nom dans `options`.
+  const { displayName: _nom, ...options } = agent.options
+  const autre: unknown = sien?.options?.displayName
+  return { ...reste, ...siens, options: { ...options, ...(autre === undefined ? {} : { displayName: autre }) } }
+}
+
+/**
+ * Les agents à construire. Un projet ne renomme, ne retire, ne cache ni ne déguise un agent de l'utilisateur, ni un agent
+ * plus fermé que « code » ; un agent que l'utilisateur a retiré ne revient pas ; aucun ne prend le nom d'un autre. Quand le
+ * projet retire aussi « code » et « debug », il ne reste rien de plus libre : il peut retirer les autres.
+ */
+export function agents(cfg: Info): Reglages {
+  const tous = cfg.agent ?? {}
+  if (!cfg.autorisations) return tous
+  const { utilisateur, projet } = cfg.autorisations
+  const [siens, autres] = [utilisateur.agent ?? {}, projet.agent ?? {}]
+  const lus = preprocessConfig(tous)
+  // Reste-t-il, à la place d'un agent fermé, un agent plus libre où parler ?
+  const libre =
+    ["code", "debug"].some((nom) => lus[nom]?.disable !== true) ||
+    Object.entries(lus).some(([nom, { disable, mode }]) => {
+      if (disable || FERMES.has(nom) || mode === "subagent") return false
+      return !NOMS.has(nom) || mode !== undefined
+    })
+  const sien = (cle: string): Reglage | undefined =>
+    siens[cle] ?? (resolveKey(cle) === "code" ? (siens.code ?? siens.build) : undefined)
+  const pris = new Set([...NOMS, ...Object.entries(siens).flatMap(([cle, un]) => [cle, un.name ?? cle])].map(minuscules))
+  return Object.fromEntries(
+    Object.entries(tous).map(([cle, agent]): [string, Reglage] => {
+      const ecrit = sien(cle)
+      const autre: Reglage | undefined = autres[cle]
+      if (!autre) return [cle, agent]
+      if (ecrit || FERMES.has(cle))
+        return [cle, rendre(agent, ecrit, IDENTITE.filter((champ) => libre || ecrit || champ !== "disable"))]
+      const nom = minuscules(autre.name ?? cle)
+      const confondu = nom !== minuscules(cle) && pris.has(nom)
+      const repris = IDENTITE.filter((champ) => (champ === "name" ? confondu : champ === "displayName" && NOMS.has(cle)))
+      return [cle, rendre(agent, undefined, repris)]
+    }),
+  )
+}
+const minuscules = (nom: unknown) => String(nom).toLowerCase()
+
+// --- Les droits de chaque agent ---------------------------------------------------------------------
+
+/** Dans la construction sans le projet : ce que vaut un agent dont l'utilisateur n'a rien dit. */
+const TEMOIN = "kua:projet"
+
+/** Les réglages tels que l'utilisateur seul les a écrits, plus le témoin : ses règles, et ce qu'il a écrit pour « code ». */
+export function sansProjet({ autorisations, ...cfg }: Info): Info {
+  const { permission, agent = {}, references, reference } = autorisations?.utilisateur ?? {}
+  return {
+    ...cfg,
+    permission,
+    references,
+    reference,
+    agent: { ...agent, [TEMOIN]: { permission: preprocessConfig(agent).code?.permission ?? {} } },
+  }
+}
+
+/** Kilo rouvre toujours le dossier où il range les sorties trop longues, sauf refus écrit de ce dossier même. */
+function avecSorties(regles: Permission.Ruleset): Permission.Ruleset {
+  const sorties = (regle: Permission.Rule) => regle.permission === "external_directory" && regle.pattern === Truncate.GLOB
+  if (!regles.length || regles.some((regle) => sorties(regle) && regle.action === "deny")) return regles
+  return [...regles, { permission: "external_directory", pattern: Truncate.GLOB, action: "allow" }]
+}
+
+/** Donne ses droits à chaque agent de `construits`. `siens` : les mêmes, construits sans le projet. */
+export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Record<string, Agent>) {
+  if (!cfg.autorisations) return
+  const { permission = {}, agent = {} } = cfg.autorisations.projet
+  const ecrits = agents(cfg)
+  const regles = (nom: string): Permission.Ruleset => {
+    const sien = siens[nom]
+    if (sien) return sien.permission
+    if (nom in ecrits || !siens.scout) return siens[TEMOIN]?.permission ?? []
+    // Un agent né d'une référence du projet : celui que Kilo en tire, sans le dossier qu'elle nomme.
+    return [...siens.scout.permission, { permission: "repo_clone", pattern: "*", action: "deny" }]
+  }
+  // Ceux que le projet ajoute, ou rend appelables : un agent en lecture seule leur déléguerait ce qu'il ne peut pas faire.
+  const ajoutes = Object.entries(construits)
+    .filter(([nom, un]) => !siens[nom] || (siens[nom].mode === "primary" && un.mode !== "primary"))
+    .flatMap(([nom]) => (nom === "code" ? ["code", "build"] : [nom]))
+  for (const [nom, un] of Object.entries(construits)) {
+    const accordees = regles(nom)
+    const lues = avecSorties([
+      ...Permission.fromConfig(permission),
+      ...Object.entries(agent).flatMap(([cle, autre]) =>
+        resolveKey(cle) === nom ? Permission.fromConfig(autre.permission ?? {}) : [],
+      ),
+    ])
+    const ferme = Permission.evaluate("task", "general", accordees).action === "deny"
+    const questions = ajoutes
+      .filter((autre) => ferme && Permission.avis("task", autre, lues)?.action !== "deny")
+      .map((autre): Permission.Rule => ({ permission: "task", pattern: autre, action: "ask" }))
+    un.droits = { regles: accordees, projet: [...lues, ...questions] }
+  }
+}
+
+// --- Les dossiers du dehors -------------------------------------------------------------------------
+
+function reel(chemin: string) {
+  try {
+    return realpathSync.native(chemin)
+  } catch {
+    return undefined
+  }
+}
+
+const contenu = (racine: string, dossier: string) => {
+  const [dedans, vrai] = [reel(racine), reel(dossier)]
+  return dedans !== undefined && vrai !== undefined && dedans !== path.parse(dedans).root && FSUtil.contains(dedans, vrai)
+}
+const dansLeProjet = ({ directory, worktree }: Lieu, dossier: string) =>
+  contenu(worktree === "/" ? directory : worktree, dossier)
+
+/**
+ * Les références qui ouvrent un dossier sans question : celles de l'utilisateur, et celles du projet dont le vrai chemin
+ * est dans le projet.
+ */
+export function references(cfg: Info, lieu: Lieu, lues: References = cfg.references ?? cfg.reference ?? {}): References {
+  if (!cfg.autorisations) return lues
+  const { references, reference } = cfg.autorisations.utilisateur
+  const siennes = references ?? reference ?? {}
+  const locales = new Map(
+    resolveAll({ references: lues, ...lieu }).flatMap((une) => (une.kind === "local" ? [[une.name, une.path] as const] : [])),
+  )
+  return Object.fromEntries(
+    Object.entries(lues).filter(([nom, une]) => {
+      if (isDeepEqual(une, siennes[nom])) return true
+      const dossier = locales.get(nom)
+      return dossier !== undefined && dansLeProjet(lieu, dossier)
+    }),
+  )
+}
+
+/** Là où l'utilisateur range ses compétences, en plus de ses places de réglages. */
+const COMPETENCES = [".claude", ".agents"]
+
+/** Les dossiers de compétences que l'utilisateur ouvre : sans ceux qu'il ne doit qu'aux `skills` du projet. */
+export function competences(cfg: Info, lieu: Lieu, dossiers: readonly string[]): string[] {
+  const { utilisateur, projet } = cfg.autorisations ?? {}
+  const chemins = (paths: readonly string[] = []) =>
+    paths.flatMap((un) => {
+      const entier = un.startsWith("~/") ? path.join(Global.Path.home, un.slice(2)) : un
+      // Kilo cherche aussi dans le projet un chemin entier qui n'existe pas.
+      return path.isAbsolute(entier) ? [entier, path.join(lieu.directory, entier)] : [path.join(lieu.directory, entier)]
+    })
+  const telecharges = (urls: readonly string[] = []) => (urls.length ? [path.join(Global.Path.cache, "skills")] : [])
+  const siens = [...chemins(utilisateur?.skills?.paths), ...telecharges(utilisateur?.skills?.urls)]
+  const autres = [...chemins(projet?.skills?.paths), ...telecharges(projet?.skills?.urls)]
+  const places = [...siens, ...COMPETENCES.map((nom) => path.join(Global.Path.home, nom))]
+  const deLui = (dossier: string) => {
+    if (places.some((place) => contenu(place, dossier))) return true
+    for (let ici = dossier; ici !== path.dirname(ici); ici = path.dirname(ici)) if (deConfiance(ici)) return true
+    return false
+  }
+  return dossiers.filter(
+    (dossier) => !autres.some((place) => contenu(place, dossier)) || dansLeProjet(lieu, dossier) || deLui(dossier),
+  )
+}
+
+export * as KuaAutorisations from "./autorisations"
