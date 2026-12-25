@@ -90,10 +90,69 @@ describe("kua projet : reglages sans recopie", () => {
     expect(sansRecopie(change, vue, sienne)).toEqual(change)
   })
 
+  it("un mot ou un retour au défaut change la règle générale, et garde les exceptions que l'écran ne montrait pas", () => {
+    const bash = { "*": "ask", "git push *": "deny" } as const
+    const { sienne, vue } = cas(
+      { permission: { bash }, agent: { code: { permission: { bash } }, vieux: { prompt: "x" } } },
+      { permission: { bash: "allow" }, agent: { code: { permission: { bash: "allow" } } } },
+    )
+    for (const choix of ["ask", "deny", null] as const) {
+      const permission = { bash: choix }
+      expect(sansRecopie({ permission, agent: { code: { permission } } }, vue, sienne)).toEqual({
+        permission: { bash: { "*": choix } },
+        agent: { code: { permission: { bash: { "*": choix } } } },
+      })
+    }
+    // Un agent retiré l'est en entier. as : le type de l'écran ne prévoit pas ce retrait, le moteur si.
+    const retrait = { agent: { vieux: null, code: null } } as unknown as Partial<Config>
+    expect(sansRecopie(retrait, vue, sienne)).toEqual(retrait)
+  })
+
+  it("retirer l'exception d'un projet ne retire pas le refus que l'utilisateur a écrit pour le même motif", () => {
+    const { sienne, vue } = cas(
+      { permission: { bash: { "*": "ask", "git push *": "deny" } } },
+      { permission: { bash: { "git push *": "allow" } } },
+    )
+    const change = { permission: removeExceptionPatch(vue.permission?.bash, "bash", "git push *") }
+    expect(sansRecopie(change, vue, sienne)).toEqual({})
+  })
+
+  it("ce qui ne touche pas aux droits part tel quel : un serveur hérité s'enregistre en entier", () => {
+    const serveur = { type: "local" as const, command: ["un-serveur"] }
+    const { sienne, vue } = cas({}, { mcp: { ancien: serveur }, instructions: ["a"], snapshot: true })
+    const change = {
+      mcp: { ancien: { ...serveur, enabled: false } },
+      instructions: ["a", "b"],
+      snapshot: true,
+      experimental: { ...vue.experimental, batch_tool: true },
+    }
+    expect(sansRecopie(change, vue, sienne)).toEqual(change)
+  })
+
+  it("une liste remplacée par celle du projet : l'ajout et le retrait s'appliquent à celle de l'utilisateur", () => {
+    const { sienne, vue } = cas({ skills: { paths: ["a", "c"], urls: ["u"] } }, { skills: { paths: ["p", "c"], urls: ["v"] } })
+    const avec = (paths: string[]) => sansRecopie({ skills: { ...vue.skills, paths } }, vue, sienne)
+    expect(avec(["p", "c", "b"])).toEqual({ skills: { paths: ["a", "c", "b"] } })
+    expect(avec(["p"])).toEqual({ skills: { paths: ["a"] } })
+    expect(avec(["c"])).toEqual({})
+  })
+
+  it("un fichier de réglages importé est écrit en entier", () => {
+    const source = readFileSync(
+      join(import.meta.dir, "../../../webview-ui/src/components/settings/AboutKiloCodeTab.tsx"),
+      "utf8",
+    )
+    const corps = source.slice(source.indexOf("const importConfig = "), source.indexOf("// Listen for globalConfigLoaded"))
+    expect(corps.match(/updateConfig\(\w+, true\)/g)).toEqual(["updateConfig(config, true)", "updateConfig(next, true)"])
+    expect(corps).not.toMatch(/\bupdateConfig\(\w+\)/)
+  })
+
   it("le passage commun des Réglages s'en sert pour ce qui sera écrit", () => {
     const source = readFileSync(join(import.meta.dir, "../../../webview-ui/src/context/config.tsx"), "utf8")
     const corps = source.slice(source.indexOf("function updateConfig("), source.indexOf("function updateGlobalConfig("))
-    expect(corps).toContain("sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))")
+    expect(corps).toContain(
+      "const ecrit = entier ? partial : sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))",
+    )
     expect(corps).toContain("setDraft((prev) => deepMerge(prev as Config, ecrit))")
   })
 })

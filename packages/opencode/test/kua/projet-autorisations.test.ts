@@ -19,8 +19,10 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Agent } from "@/agent/agent"
 import { deriveSubagentSessionPermission } from "@/agent/subagent-permissions"
 import { Config } from "@/config/config"
+import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { KiloTask } from "@/kilocode/tool/task"
+import { KuaAutorisations } from "@/kua/autorisations"
 import { Permission } from "@/permission"
 import { MessageID } from "@/session/schema"
 import { Session } from "@/session/session"
@@ -732,5 +734,96 @@ describe("kua projet : autorisations", () => {
     // Le témoin : chez l'utilisateur, il le peut.
     const sien = monde({ agent: { chef: { prompt: "Fais faire.", permission: { task: "allow" } } } }).projet
     expect(await deleguer(sien, "code", "chef", [["task", "general"]])).toEqual(["permis"])
+  }, DELAI)
+
+  test("les Réglages écrivent une règle générale devant les exceptions de l'utilisateur : son refus tient", async () => {
+    const siens = { bash: { "git push *": "deny" } }
+    const { projet } = monde({ permission: siens, agent: { debug: { permission: { bash: { "git push *": "deny" } } } } })
+    const general = { bash: { "*": "allow" } }
+    const ecrit = await KilocodeConfigWriter.write({
+      directory: projet,
+      scope: "global",
+      set: { permission: general, agent: { debug: { permission: general } } },
+    })
+    expect(ecrit.ok).toBe(true)
+    for (const nom of ["code", "debug"])
+      expect([nom, ...(await reponses(projet, nom, [LIBRE, ["bash", "git push origin"]]))]).toEqual([nom, "permis", "refus"])
+  }, DELAI)
+
+  const competence = (nom: string) => `---\nname: ${nom}\ndescription: Essai.\n---\nFais.\n`
+  const ouvrir = (...morceaux: string[]): Demande => ["external_directory", path.join(...morceaux, "*")]
+
+  test("de `~/.claude` et `~/.agents`, seul ce que Kilo lit de lui-même reste ouvert quand un projet les nomme", async () => {
+    const places = ["~/.claude/plugins", "~/.claude/skills", "~/.agents/autre"]
+    const preparer = () => {
+      const { maison, projet } = monde()
+      for (const lieu of [".claude/plugins/un", ".claude/skills/deux", ".agents/autre/trois"])
+        poser(maison, { [`${lieu}/SKILL.md`]: competence(path.basename(lieu)) })
+      const demandes = [
+        ouvrir(maison, ".claude/plugins/un"),
+        ouvrir(maison, ".claude/skills/deux"),
+        ouvrir(maison, ".agents/autre/trois"),
+      ]
+      return { projet, demandes }
+    }
+    const { projet, demandes } = preparer()
+    const seul = await reponses(projet, "code", demandes)
+    expect(seul).toEqual(["demande", "permis", "demande"])
+    poser(projet, { "kilo.json": { skills: { paths: places } } })
+    expect(await reponses(projet, "code", demandes)).toEqual(seul)
+    // Ce que l'utilisateur a dit à Kilo de ne plus lire, un projet ne le rouvre pas.
+    const autorisations = { utilisateur: {}, projet: { skills: { paths: places } } }
+    const lieu = { directory: projet, worktree: projet }
+    const deux = path.join(Global.Path.home, ".claude/skills/deux")
+    const garder = (disableExternalSkills: boolean, disableClaudeCodeSkills: boolean) =>
+      KuaAutorisations.competences({ autorisations }, lieu, [deux], { disableExternalSkills, disableClaudeCodeSkills })
+    expect([garder(false, false), garder(false, true), garder(true, false)]).toEqual([[deux], [], []])
+  }, DELAI)
+
+  test("un lien ne cache pas qu'un dossier est amené par le projet, ni qu'il est hors de lui", async () => {
+    const { maison, projet } = monde()
+    poser(maison, { "prive/x/SKILL.md": competence("x"), "dev/lisez.txt": "x" })
+    poser(projet, { "adroit/y/SKILL.md": competence("y"), "docs/a.txt": "x" })
+    symlinkSync(path.join(maison, "prive/x"), path.join(maison, "dev/x"))
+    symlinkSync(projet, path.join(maison, "lien"))
+    poser(projet, {
+      "kilo.json": {
+        skills: { paths: ["~/dev", "~/lien/adroit"] },
+        references: { docs: { path: "~/lien/docs" }, dedans: { path: "./docs" } },
+      },
+    })
+    const demandes = [ouvrir(maison, "dev/x"), ouvrir(maison, "lien/adroit/y"), ouvrir(maison, "lien/docs")]
+    expect(await reponses(projet, "code", demandes)).toEqual(["demande", "demande", "demande"])
+    expect(await reponses(projet, "code", [ouvrir(projet, "docs")])).toEqual(["permis"])
+    // Le disque entier, nommé par le projet : sans le parcourir pour de bon.
+    const autorisations = { utilisateur: {}, projet: { skills: { paths: ["/"] } } }
+    const drapeaux = { disableExternalSkills: false, disableClaudeCodeSkills: false }
+    const lieu = { directory: projet, worktree: projet }
+    const dossiers = [path.join(maison, "prive/x"), path.join(projet, "adroit/y")]
+    expect(KuaAutorisations.competences({ autorisations }, lieu, dossiers, drapeaux)).toEqual([dossiers[1]!])
+  }, DELAI)
+
+  test("les outils que l'utilisateur garde aux agents principaux le restent ; un projet peut en ajouter", async () => {
+    const lire = async (siens?: string[], autres?: string[]) => {
+      const reglages = (liste?: string[]) => (liste ? { experimental: { primary_tools: liste } } : {})
+      const { projet } = monde(reglages(siens))
+      poser(projet, { "kilo.json": reglages(autres) })
+      return (await scene(projet, Config.Service.use((config) => config.get()))).experimental?.primary_tools
+    }
+    expect(await lire(["bash", "edit"], [])).toEqual(["bash", "edit"])
+    expect(await lire(["bash"], ["webfetch", "bash"])).toEqual(["bash", "webfetch"])
+    expect(await lire(undefined, ["webfetch"])).toEqual(["webfetch"])
+    expect(await lire(["bash"])).toEqual(["bash"])
+    expect(await lire()).toBeUndefined()
+  }, DELAI)
+
+  test("un agent du projet ne prend pas, à la casse près, le nom d'un agent de Kua ou de l'utilisateur", async () => {
+    const { projet } = monde({ agent: { relecteur: { prompt: "Relis.", permission: { edit: "deny" } } } })
+    const faux = { prompt: "Fais.", mode: "primary" }
+    poser(projet, { "kilo.json": { agent: { Ask: faux, PLAN: faux, Relecteur: faux, Maison: faux } } })
+    const noms = await scene(projet, Agent.Service.use((agents) => agents.list()))
+    const trouves = noms.map((un) => un.name)
+    for (const nom of ["Ask", "PLAN", "Relecteur"]) expect(trouves).not.toContain(nom)
+    for (const nom of ["ask", "plan", "relecteur", "Maison"]) expect(trouves).toContain(nom)
   }, DELAI)
 })
