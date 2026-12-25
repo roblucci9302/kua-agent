@@ -12,6 +12,11 @@
       "mode": "accueil"
     },
     {
+      "nom": "Je regarde les onglets de gauche",
+      "attendu": "Trois onglets, dans la langue du Mac",
+      "mode": "onglets"
+    },
+    {
       "nom": "Je pose une question",
       "attendu": "La réponse paraît dans la conversation",
       "mode": "agent-fil",
