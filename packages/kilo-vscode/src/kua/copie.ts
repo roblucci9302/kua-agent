@@ -16,8 +16,17 @@ export function titreCopie(titre: string, pris: ReadonlySet<string>, mot: string
   }
 }
 
+// Un renommage à la fois : deux copies presque simultanées liraient les mêmes titres pris. `nommer` n'échoue jamais.
+let enCours: Promise<unknown> = Promise.resolve()
+
 /** Renomme la copie que le moteur vient de faire. En cas d'échec, elle garde le nom du moteur. */
-export async function nommerCopie(client: KiloClient, copie: Session, directory: string, langue: string): Promise<Session> {
+export function nommerCopie(client: KiloClient, copie: Session, directory: string, langue: string): Promise<Session> {
+  const suite = enCours.then(() => nommer(client, copie, directory, langue))
+  enCours = suite
+  return suite
+}
+
+async function nommer(client: KiloClient, copie: Session, directory: string, langue: string): Promise<Session> {
   try {
     const origine = copie.title.replace(SUFFIXES, "")
     const titre = estTitreParDefaut(origine) ? translate(langue, "kua.session.nouvelle") : origine

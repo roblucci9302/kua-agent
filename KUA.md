@@ -445,7 +445,7 @@ Modifié :
     `src/kilo-provider/fork-session.ts` et `types/messages/extension-messages.ts` portent le message jusqu'au panneau
     (`kua_change`). Le gestionnaire d'agents ne le remet pas. Le moteur numérote d'après le seul titre de
     l'original ; `src/kua/copie.ts`, appelé par `src/kilo-provider/fork-session.ts` (`kua_change`), renomme la copie
-    « (copie) », « (copie 2) »… d'après les titres pris. Le gestionnaire d'agents garde le nom du moteur.
+    « (copie) », « (copie 2) »… d'après les titres pris, une copie à la fois. Le gestionnaire d'agents garde le nom du moteur.
   - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
     (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
