@@ -4223,6 +4223,385 @@ const MESURES = {
   "agent-bac": mesurerAgentBac,
 };
 
+// --- Capacités face à Cursor : agent-commandes, agent-copie, versions ------------------------------------------------
+// Vrais clics et vraies frappes ; chaque mode juge le résultat réel (texte reçu par le faux modèle, fichier sur le disque,
+// commit chez le dépôt distant). Chacun a son témoin (« -temoin ») : le même parcours, une cause de panne posée par le banc,
+// qui DOIT sortir rouge. Rien n'est changé dans le produit : seuls des réglages du profil jetable (boîtes dessinées dans la
+// page plutôt que par macOS, pour pouvoir les conduire).
+
+const DELAI_CAPACITE_MS = 30_000;
+const RE_MARQUES = /kilo|opencode|vs ?code|visual studio/gi;
+
+// Commandes `/` : deux commandes du projet, l'une avec $ARGUMENTS, l'autre sans (le texte tapé après doit suivre).
+export const COMMANDES_BANC = [
+  { nom: "banc-argument", description: "Commande du banc avec argument", modele: "kua-scenario:texte MODELE-ARGUMENT du banc.\nPrécision reçue : <$ARGUMENTS>", tape: "PRECISION-4213", voulu: ["MODELE-ARGUMENT du banc.", "Précision reçue : <PRECISION-4213>"], choix: "clic" },
+  { nom: "banc-simple", description: "Commande du banc sans argument", modele: "kua-scenario:texte MODELE-SIMPLE du banc.", tape: "SUITE-7788", voulu: ["MODELE-SIMPLE du banc.", "SUITE-7788"], choix: "Entrée" },
+];
+export const DOSSIER_COMMANDES = [".kilo", "command"];
+
+const Q_UN = "kua-scenario:texte COPIE-UN premier message";
+const Q_DEUX = "kua-scenario:texte COPIE-DEUX deuxième message";
+const Q_SUITE = "kua-scenario:texte COPIE-SUITE écrite dans la copie par message";
+const Q_DOUBLE = "kua-scenario:texte COPIE-DOUBLE écrite dans la session dupliquée";
+const Q_ORIGINE = "kua-scenario:texte COPIE-ORIGINE écrite dans l'ancienne";
+const REPONSE_BANC = "Réponse du banc d'essai de Kua.";
+
+const MESSAGE_VALIDATION = "banc : valider depuis la vue Versions";
+const LIGNE_AJOUTEE = "// modifié par le banc\n";
+
+// Ce que le faux modèle a reçu de l'utilisateur, requête par requête (les requêtes sans outils sont les titres).
+export const messagesRecus = (requete) => (requete?.corps?.messages ?? []).filter((m) => m.role === "user").map((m) => textesDe(m.content).join("\n"));
+export const jugerDemande = (textes, voulus, interdits = []) => ({
+  manquants: voulus.filter((v) => !textes.some((t) => t.includes(v))),
+  intrus: interdits.filter((v) => textes.some((t) => t.includes(v))),
+});
+export const manquantsExport = (texte) => [
+  ["« ## User » deux fois", (texte.match(/^## User$/gm) ?? []).length >= 2],
+  ["« ## Assistant » deux fois", (texte.match(/^## Assistant$/gm) ?? []).length >= 2],
+  ["premier message", texte.includes("COPIE-UN premier message")],
+  ["deuxième message", texte.includes("COPIE-DEUX deuxième message")],
+  ["les deux réponses", texte.split(REPONSE_BANC).length >= 3],
+].filter(([, la]) => !la).map(([nom]) => nom);
+
+async function attendreValeur(lire, delaiMs = DELAI_CAPACITE_MS) {
+  const fin = Date.now() + delaiMs;
+  for (;;) {
+    const valeur = await Promise.resolve().then(lire).catch(() => null);
+    if (valeur || Date.now() > fin) return valeur || null;
+    await attendre(PAS_SONDAGE_MS);
+  }
+}
+
+// Clic (ou survol, ou clic droit) sur l'élément que rend `trouver`, une expression qui lit `d` (le document visé) et `visible`.
+async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {}) {
+  const lire = () => client.evaluer(`(() => { ${OUTILS_PAGE}
+    const cadre = ${dansAgent} ? document.getElementById('${ID_CADRE_AGENT}') : null;
+    const d = cadre ? cadre.contentDocument : document; const el = (${trouver}); if (!el || !visible(el)) return null;
+    el.scrollIntoView({ block: 'nearest' }); const o = cadre ? cadre.getBoundingClientRect() : { left: 0, top: 0 }; const r = el.getBoundingClientRect();
+    return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2,
+      texte: (el.textContent || '').replace(/\\s+/g, ' ').trim(), nom: el.getAttribute('aria-label') }; })()`);
+  // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
+  let avant = null;
+  const centre = await attendreValeur(async () => {
+    const lu = await lire();
+    const immobile = lu && avant && lu.x === avant.x && lu.y === avant.y;
+    avant = lu;
+    return immobile ? lu : null;
+  }, DELAI_MENU_MS);
+  if (!centre) return null;
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
+  if (geste === "survol") return centre;
+  const souris = { x: centre.x, y: centre.y, button: geste === "droit" ? "right" : "left", clickCount: 1 };
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
+  await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
+  return centre;
+}
+
+async function toucher(client, key, code, windowsVirtualKeyCode) {
+  const touche = { key, code, windowsVirtualKeyCode };
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyDown", ...touche, ...(key === "Enter" ? { text: "\r" } : {}) });
+  await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...touche });
+}
+
+// Les textes d'une partie de l'écran, dits au journal : l'anglais et les marques s'y relisent.
+async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
+  const textes = await client.evaluer(`(() => { ${OUTILS_PAGE}
+    const d = ${dansAgent} ? ${DOC_AGENT} : document;
+    return [...(d?.querySelectorAll(${JSON.stringify(selecteur)}) ?? [])].filter(visible)
+      .flatMap((e) => [e.innerText, ...[e, ...e.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((x) => ['aria-label', 'title', 'placeholder'].map((a) => x.getAttribute(a)))])
+      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`).catch(() => []);
+  const uniques = [...new Set(textes)];
+  console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
+  const marques = uniques.filter((t) => t.match(RE_MARQUES));
+  if (marques.length) console.log(`marques (${ou}) : ${marques.join(" | ").slice(0, 600)}`);
+}
+
+const imageDe = (etat, options, suffixe) => (options.capture ? capturer(etat.client, options.capture.replace(/\.png$/, `-${suffixe}.png`)) : null);
+
+const requetesDe = (espace) => lireJournalFaux(espace).filter((r) => r.outils?.length);
+const demandeQuiPorte = (espace, marque) => attendreValeur(() => requetesDe(espace).find((r) => messagesRecus(r).at(-1)?.includes(marque)
+  || messagesRecus(r).slice(-2).join("\n").includes(marque)));
+
+const auRepos = (client) => attendreCondition(client, `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, DELAI_CAPACITE_MS);
+const EXPR_BULLES = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-component="user-message"] [data-slot="user-message-text"]') ?? [])]
+  .filter(visible).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()); })()`;
+
+// La dernière réponse du faux modèle suit la dernière demande (le fil en porte plusieurs).
+const EXPR_REPONDU = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return false;
+  const bulle = [...fil.querySelectorAll('[data-component="user-message"]')].filter(visible).at(-1);
+  const reponse = [...fil.querySelectorAll('[data-component="text-part"]')].filter((p) => visible(p) && p.textContent.includes(${JSON.stringify(REPONSE_BANC)})).at(-1);
+  return !!bulle && !!reponse && !!(bulle.compareDocumentPosition(reponse) & 4); })()`;
+
+// La demande est envoyée par Entrée ; rend les lignes et la requête que le faux modèle a reçue.
+async function demander({ etat, espace }, nom, question) {
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, question);
+  if (envoi !== ENVOYEE) return { resultats: [ligne(`${nom} : envoi`, ENVOYEE, envoi, false)], requete: null };
+  const requete = await demandeQuiPorte(espace, question);
+  const repondu = !!requete && await attendreCondition(client, EXPR_REPONDU, DELAI_CAPACITE_MS) && await auRepos(client);
+  return { requete, resultats: [ligne(`${nom} : demande reçue par le faux modèle et réponse dans le fil`, "oui", !requete ? "rien reçu" : repondu ? "oui" : "pas de réponse au repos", !!repondu)] };
+}
+
+function ligneHistorique(nom, requete, voulus, interdits = []) {
+  const textes = messagesRecus(requete);
+  const { manquants, intrus } = jugerDemande(textes, voulus, interdits);
+  return ligne(nom, `porte ${voulus.join(", ")}${interdits.length ? ` ; sans ${interdits.join(", ")}` : ""}`,
+    !requete ? "aucune requête" : manquants.length || intrus.length ? `manque : ${manquants.join(", ") || "rien"} ; en trop : ${intrus.join(", ") || "rien"}` : `${textes.length} message(s) de l'utilisateur, conforme`,
+    !!requete && !manquants.length && !intrus.length);
+}
+
+function poserCommandes(espace) {
+  const dossier = join(espace.dossier, ...DOSSIER_COMMANDES);
+  mkdirSync(dossier, { recursive: true });
+  for (const c of COMMANDES_BANC) writeFileSync(join(dossier, `${c.nom}.md`), `---\ndescription: ${c.description}\n---\n\n${c.modele}\n`);
+}
+
+const itemCommande = (nom) => `[...d.querySelectorAll('.slash-command-item')].find((i) => i.querySelector('.slash-command-name')?.textContent.trim() === '/${nom}')`;
+
+async function mesurerAgentCommandes(_workbench, contexte) {
+  const { etat, espace, options } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const composeur = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
+  const saisir = async (texte) => {
+    await client.evaluer(`(() => { const t = ${composeur}; t.focus(); t.select(); return true; })()`);
+    for (const lettre of texte) await client.envoyer("Input.insertText", { text: lettre });
+  };
+
+  await saisir("/");
+  await attendreCondition(client, `(${DOC_AGENT}?.querySelectorAll('.slash-command-item').length ?? 0) > 0`, DELAI_CAPACITE_MS);
+  await releverTextes(client, "menu « / »", ".slash-command-dropdown");
+  await imageDe(etat, options, "menu");
+
+  for (const c of COMMANDES_BANC) {
+    // Le début du nom seulement : c'est Kua qui complète.
+    await saisir(`/${c.nom.slice(0, -2)}`);
+    const proposee = await attendreValeur(() => client.evaluer(`(() => { const d = ${DOC_AGENT}; const i = d && (${itemCommande(c.nom)});
+      return i ? i.textContent.replace(/\\s+/g, ' ').trim() : null; })()`), DELAI_MENU_MS * 3);
+    resultats.push(ligne(`/${c.nom} : proposée en tapant « / »`, `dans le menu, avec « ${c.description} »`, proposee ?? "absente du menu", !!proposee && proposee.includes(c.description)));
+    if (!proposee) return resultats;
+    if (c.choix === "clic") await pointer(client, itemCommande(c.nom));
+    else await toucher(client, "Enter", "Enter", 13);
+    const ecrite = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === `/${c.nom} `, DELAI_MENU_MS);
+    resultats.push(ligne(`/${c.nom} : choisie (${c.choix})`, `composeur « /${c.nom} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!ecrite));
+    if (!ecrite) return resultats;
+    await client.envoyer("Input.insertText", { text: c.tape });
+    await toucher(client, "Enter", "Enter", 13);
+    const requete = await demandeQuiPorte(espace, c.voulu[0]);
+    const dernier = messagesRecus(requete).at(-1) ?? "";
+    console.log(`reçu par le faux modèle (/${c.nom}) : ${JSON.stringify(dernier.slice(0, 300))}`);
+    resultats.push(ligneHistorique(`/${c.nom} : le faux modèle reçoit le texte de la commande et ce qui est tapé après`, requete, c.voulu, [`/${c.nom}`]));
+    await auRepos(client);
+  }
+  await releverTextes(client, "fil après les commandes", SELECTEUR_FIL);
+  return resultats;
+}
+
+const ongletSession = (rang) => `[...d.querySelectorAll('[data-component="session-tabs"] .am-tab-target')][${rang}]`;
+const EXPR_ONGLETS = `[...(${DOC_AGENT}?.querySelectorAll('[data-component="session-tabs"] .am-tab-target') ?? [])].map((t) => (t.getAttribute('aria-selected') === 'true' ? '*' : '') + t.textContent.replace(/\\s+/g, ' ').trim())`;
+const attendreBulles = async (client, voulues) => {
+  const juste = await attendreValeur(async () => {
+    const lues = await client.evaluer(EXPR_BULLES);
+    return lues.length === voulues.length && voulues.every((v, i) => lues[i].includes(v)) ? lues : null;
+  });
+  return juste ?? await client.evaluer(EXPR_BULLES);
+};
+const ligneBulles = async (client, nom, voulues) => {
+  const lues = await attendreBulles(client, voulues);
+  return ligne(nom, voulues.join(" / "), lues.join(" / ") || "aucune bulle", lues.length === voulues.length && voulues.every((v, i) => lues[i].includes(v)));
+};
+
+async function exporter(contexte, temoin) {
+  const { etat, espace, options } = contexte;
+  const client = etat.clientAgent;
+  const exports = () => readdirSync(espace.dossier).filter((n) => /^session-.*\.md$/.test(n));
+  const envoi = await envoyerQuestion(client, "/export");
+  const resultats = [ligne("« /export » puis Entrée", ENVOYEE, envoi, envoi === ENVOYEE)];
+  if (envoi !== ENVOYEE) return resultats;
+  const boite = `(() => { ${OUTILS_PAGE} const w = sel('.quick-input-widget'); if (!visible(w)) return null; return w.querySelector('input')?.value ?? null; })()`;
+  const chemin = await attendreValeur(() => etat.client.evaluer(boite));
+  resultats.push(ligne("boîte « enregistrer » (dessinée par l'éditeur, réglage du banc)", "propose un fichier .md", chemin ?? "absente", !!chemin?.endsWith(".md")));
+  if (!chemin) return resultats;
+  await releverTextes(etat.client, "boîte d'enregistrement", ".quick-input-widget", { dansAgent: false });
+  await imageDe(etat, options, "enregistrer");
+  // Témoin : la boîte est fermée sans enregistrer.
+  if (temoin) await toucher(etat.client, "Escape", "Escape", 27);
+  else await toucher(etat.client, "Enter", "Enter", 13);
+  const fichier = await attendreValeur(() => exports()[0], temoin ? 5_000 : DELAI_CAPACITE_MS);
+  resultats.push(ligne("fichier exporté sur le disque", "session-….md dans le dossier du projet", fichier ?? "aucun fichier", !!fichier));
+  if (!fichier) return resultats;
+  const texte = await attendreValeur(() => { const t = readFileSync(join(espace.dossier, fichier), "utf8"); return manquantsExport(t).length ? null : t; }, 5_000)
+    ?? readFileSync(join(espace.dossier, fichier), "utf8");
+  console.log(`export (début) : ${JSON.stringify(texte.slice(0, 700))}`);
+  const manque = manquantsExport(texte);
+  resultats.push(ligne("fichier exporté : contient les messages", "les deux demandes et les deux réponses", manque.length ? `manque : ${manque.join(", ")}` : "complet", manque.length === 0));
+  await releverTextes(etat.client, "avis après l'export", ".notification-list-item-message", { dansAgent: false });
+  return resultats;
+}
+
+async function mesurerAgentCopie(_workbench, contexte) {
+  const { etat, options, modeAgent } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const poser = async (nom, question) => { const r = await demander(contexte, nom, question); resultats.push(...r.resultats); return r.requete; };
+  const rate = () => !resultats.every(Boolean);
+
+  await poser("premier message", Q_UN);
+  await poser("deuxième message", Q_DEUX);
+  if (rate()) return resultats;
+  resultats.push(...await exporter(contexte, modeAgent.temoin));
+  if (rate()) return resultats;
+
+  console.log(`avec une seule conversation, onglets affichés : ${(await client.evaluer(EXPR_ONGLETS)).length}`);
+  await releverTextes(client, "rangée d'actions avec une seule conversation", ".session-actions-row");
+
+  // 1) Dupliquer à partir d'un message : le bouton sous la deuxième bulle.
+  const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
+  await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
+  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /fork|dupliqu|forkMessage/i.test(b.getAttribute('aria-label') ?? ''))`;
+  const clic = await pointer(client, bouton);
+  resultats.push(ligne("copie par message : bouton sous la deuxième bulle", "présent et cliqué", clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", !!clic));
+  if (!clic) return resultats;
+  const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
+  resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!deux));
+  if (!deux) return resultats;
+  resultats.push(await ligneBulles(client, "copie par message : même début, sans la suite", ["COPIE-UN"]));
+  await imageDe(etat, options, "copie-message");
+  const dansCopie = await poser("suite écrite dans la copie", Q_SUITE);
+  resultats.push(ligneHistorique("copie par message : ce que le faux modèle reçoit", dansCopie, ["COPIE-UN", "COPIE-SUITE"], ["COPIE-DEUX"]));
+  if (rate()) return resultats;
+
+  // 2) Dupliquer la session entière : clic droit sur l'onglet de l'ancienne.
+  await pointer(client, ongletSession(0), { geste: "droit" });
+  const entree = `d.querySelector('.session-tab-menu [role="menuitem"]')`;
+  const menu = await attendreCondition(client, `!!${DOC_AGENT}?.querySelector('.session-tab-menu [role="menuitem"]')`, DELAI_MENU_MS);
+  await releverTextes(client, "menu de l'onglet", ".session-tab-menu");
+  await imageDe(etat, options, "menu-onglet");
+  const choisi = menu ? await pointer(client, entree) : null;
+  resultats.push(ligne("session entière : menu de l'onglet, « Dupliquer la session »", "cliqué", choisi ? `« ${choisi.texte} »` : "menu ou entrée introuvable", /Dupliquer|Fork|Duplicate/i.test(choisi?.texte ?? "")));
+  if (!choisi) return resultats;
+  const trois = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 3);
+  resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!trois));
+  if (!trois) return resultats;
+  resultats.push(await ligneBulles(client, "session entière : les deux messages recopiés", ["COPIE-UN", "COPIE-DEUX"]));
+  await imageDe(etat, options, "copie-session");
+  const dansDouble = await poser("suite écrite dans la session dupliquée", Q_DOUBLE);
+  resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"], ["COPIE-SUITE"]));
+
+  // 3) L'ancienne est intacte, à l'écran et pour le modèle.
+  await pointer(client, ongletSession(0));
+  resultats.push(await ligneBulles(client, "ancienne conversation : intacte à l'écran", ["COPIE-UN", "COPIE-DEUX"]));
+  const dansOrigine = await poser("suite écrite dans l'ancienne", Q_ORIGINE);
+  resultats.push(ligneHistorique("ancienne conversation : ce que le faux modèle reçoit", dansOrigine, ["COPIE-UN", "COPIE-DEUX", "COPIE-ORIGINE"], ["COPIE-SUITE", "COPIE-DOUBLE"]));
+  return resultats;
+}
+
+const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+// Un dépôt, son distant nu dans le dossier jetable, un premier commit poussé, puis un fichier modifié. Témoin : le distant
+// refuse tout envoi.
+export function preparerDepot(espace, temoin = false) {
+  espace.distant = join(espace.racine, "distant.git");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", espace.distant]);
+  git(espace.dossier, "init", "-q", "-b", "main");
+  for (const [cle, valeur] of [["user.name", "Banc Kua"], ["user.email", "banc@example.invalid"], ["commit.gpgsign", "false"]]) git(espace.dossier, "config", cle, valeur);
+  git(espace.dossier, "add", "exemple.ts");
+  git(espace.dossier, "commit", "-q", "-m", "départ");
+  git(espace.dossier, "remote", "add", "origin", espace.distant);
+  git(espace.dossier, "push", "-q", "-u", "origin", "main");
+  appendFileSync(espace.fichier, LIGNE_AJOUTEE);
+  if (temoin) {
+    mkdirSync(join(espace.distant, "hooks"), { recursive: true });
+    writeFileSync(join(espace.distant, "hooks", "pre-receive"), "#!/bin/sh\necho 'refus du banc' >&2\nexit 1\n", { mode: 0o755 });
+  }
+}
+
+function reglerProfil(espace, reglages) {
+  const fichier = join(espace.profil, "User", "settings.json");
+  mkdirSync(join(espace.profil, "User"), { recursive: true });
+  const deja = existsSync(fichier) ? JSON.parse(readFileSync(fichier, "utf8")) : {};
+  writeFileSync(fichier, JSON.stringify({ ...deja, ...reglages }, null, 2));
+}
+
+async function mesurerVersions(workbench, contexte) {
+  const { etat, espace, options } = contexte;
+  const dire = (nom, attendu, obtenu, ok) => ligne(nom, attendu, obtenu, ok);
+  const local = (...args) => git(espace.dossier, ...args);
+  const distant = () => git(espace.distant, "log", "main", "--format=%s");
+  const resultats = [];
+  const vu = (trouver, o = {}) => pointer(workbench, trouver, { dansAgent: false, ...o });
+
+  const onglet = await vu(`[...d.querySelectorAll('.part.sidebar .composite-bar .action-item')].find((a) => a.textContent.trim().startsWith('Versions') || /^(Versions|Source Control)/.test(a.querySelector('[aria-label]')?.getAttribute('aria-label') ?? ''))`);
+  resultats.push(dire("onglet « Versions »", "cliqué", onglet ? `« ${onglet.texte} »` : "introuvable", !!onglet));
+  if (!onglet) return resultats;
+  const rangee = `[...d.querySelectorAll('.scm-view .monaco-list-row')].find((r) => r.textContent.includes('exemple.ts'))`;
+  const listee = await attendreValeur(() => workbench.evaluer(`!!(() => { const d = document; return ${rangee}; })()`));
+  resultats.push(dire("fichier modifié dans la vue", "exemple.ts", listee ? "exemple.ts" : "absent", !!listee));
+  if (!listee) return resultats;
+  await releverTextes(workbench, "vue Versions avant", ".part.sidebar", { dansAgent: false });
+  await imageDe(etat, options, "modifie");
+
+  await vu(rangee, { geste: "survol" });
+  const plus = await vu(`(${rangee})?.querySelector('.action-label.codicon-add')`);
+  const indexe = await attendreValeur(() => local("diff", "--cached", "--name-only") === "exemple.ts", DELAI_MENU_MS * 2);
+  resultats.push(dire("bouton « + » : fichier préparé (git diff --cached)", "exemple.ts", !plus ? "bouton introuvable" : local("diff", "--cached", "--name-only") || "rien", !!indexe));
+  if (!indexe) return resultats;
+
+  await vu(`d.querySelector('.scm-view .scm-editor .monaco-editor')`);
+  await workbench.envoyer("Input.insertText", { text: MESSAGE_VALIDATION });
+  const bouton = (icone) => `[...d.querySelectorAll('.scm-view .monaco-button')].find((b) => b.querySelector('.codicon-${icone}'))`;
+  const saisi = await attendreCondition(workbench, `(document.querySelector('.scm-view .scm-editor .view-lines')?.textContent ?? '').replace(/\\u00a0/g, ' ').includes(${JSON.stringify(MESSAGE_VALIDATION)})`, DELAI_MENU_MS);
+  resultats.push(dire("message de validation saisi", `« ${MESSAGE_VALIDATION} »`, saisi ? "saisi" : "absent de la zone", saisi));
+  if (!saisi) return resultats;
+  const valider = await vu(bouton("check"));
+  const valide = await attendreValeur(() => local("log", "-1", "--format=%s") === MESSAGE_VALIDATION);
+  resultats.push(dire("bouton de validation : commit local (git log)", MESSAGE_VALIDATION, !valider ? "bouton introuvable" : local("log", "-1", "--format=%s"), !!valide));
+  if (!valide) return resultats;
+
+  const pousser = await attendreValeur(() => workbench.evaluer(`!!(() => { const d = document; return ${bouton("sync")}; })()`));
+  if (pousser) await releverTextes(workbench, "vue Versions après la validation", ".part.sidebar", { dansAgent: false });
+  await imageDe(etat, options, "valide");
+  const envoi = pousser ? await vu(bouton("sync")) : null;
+  resultats.push(dire("bouton de synchronisation (pousser)", "cliqué", envoi ? `« ${envoi.texte} »` : "introuvable", !!envoi));
+  if (!envoi) return resultats;
+  const pousse = () => distant().split("\n").includes(MESSAGE_VALIDATION);
+  const confirmer = `d.querySelector('.monaco-dialog-box .dialog-buttons .monaco-button')`;
+  if (await attendreValeur(() => workbench.evaluer(`!!document.querySelector('.monaco-dialog-box')`), DELAI_MENU_MS)) {
+    await releverTextes(workbench, "boîte de confirmation", ".monaco-dialog-box", { dansAgent: false });
+    await imageDe(etat, options, "confirmer");
+    await vu(confirmer);
+  }
+  // Arrivé chez le distant, ou un refus montré à l'écran : un état, pas un délai.
+  await attendreValeur(async () => pousse() || workbench.evaluer(`[...document.querySelectorAll('.monaco-dialog-box, .notification-list-item-message')].some((e) => /refus|reject|git/i.test(e.textContent))`));
+  await releverTextes(workbench, "après l'envoi", ".monaco-dialog-box, .notification-list-item-message", { dansAgent: false });
+  resultats.push(dire("commit chez le dépôt distant (git log du distant)", MESSAGE_VALIDATION, distant().replace(/\n/g, " / "), pousse()));
+  if (pousse()) {
+    const memeTete = git(espace.distant, "rev-parse", "main") === local("rev-parse", "HEAD");
+    const contenu = git(espace.distant, "show", "main:exemple.ts").includes(LIGNE_AJOUTEE.trim());
+    resultats.push(dire("distant : même tête que le local, avec la ligne ajoutée", "oui", `tête ${memeTete ? "égale" : "différente"}, ligne ${contenu ? "présente" : "absente"}`, memeTete && contenu));
+  }
+  return resultats;
+}
+
+const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
+for (const temoin of [false, true]) {
+  const suffixe = temoin ? "-temoin" : "";
+  const capacites = {
+    "agent-commandes": { mesure: mesurerAgentCommandes, preparer: temoin ? undefined : poserCommandes },
+    "agent-copie": { mesure: mesurerAgentCopie, preparer: (espace) => reglerProfil(espace, { "files.simpleDialog.enable": true }) },
+    versions: { mesure: mesurerVersions, preparer: (espace) => { preparerDepot(espace, temoin); reglerProfil(espace, { "window.dialogStyle": "custom" }); } },
+  };
+  for (const [nom, { mesure, preparer }] of Object.entries(capacites)) {
+    MODES.push(nom + suffixe);
+    MODES_AGENT[nom + suffixe] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, preparer, moteur: SANS_ACCORD };
+    MESURES[nom + suffixe] = mesure;
+  }
+}
+
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
   writeFileSync(fichier, Buffer.from(data, "base64"));
@@ -4235,6 +4614,7 @@ async function ouvrirSeance(options, etat, modeAgent) {
   const espace = preparerEspace(options.theme, langue);
   etat.espace = espace;
   etat.cheminApp = resolve(options.cheminApp);
+  modeAgent?.preparer?.(espace); // capacités : fichiers du projet et réglages du profil, avant le lancement
   const port = await portLibre();
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
   // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).

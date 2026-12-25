@@ -1,0 +1,30 @@
+{
+  "titre": "Témoins : ces trois parcours doivent sortir rouges",
+  "etapes": [
+    {
+      "nom": "Commande absente du projet (témoin)",
+      "attendu": "Doit sortir rouge : la commande n’est pas proposée",
+      "mode": "agent-commandes-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Enregistrement annulé (témoin)",
+      "attendu": "Doit sortir rouge : aucun fichier n’est écrit",
+      "mode": "agent-copie-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Dépôt distant qui refuse (témoin)",
+      "attendu": "Doit sortir rouge : la modification n’arrive pas",
+      "mode": "versions-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
