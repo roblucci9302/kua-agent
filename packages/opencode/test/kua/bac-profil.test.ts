@@ -52,7 +52,11 @@ describe("kua bac : profil", () => {
     expect(existsSync(monde.lieux.caches)).toBe(false)
     expect(ecrit(await applique(profil()), path.join(ajout, "x"))).toBe(true)
     expect(lstatSync(monde.lieux.caches).isDirectory()).toBe(true)
-    for (const racine of [monde.lieux.caches, ajout, monde.projet]) {
+    for (const [racine, remede] of [
+      [monde.lieux.caches, "restart Kua"],
+      [ajout, "restart Kua"],
+      [monde.projet, "open the real folder"],
+    ] as const) {
       renameSync(racine, `${racine}-deplace`)
       symlinkSync(monde.dehors, racine)
       const essai = await applique(profil()).then(
@@ -60,6 +64,8 @@ describe("kua bac : profil", () => {
         (refus: unknown) => String(refus),
       )
       expect([racine, essai]).toEqual([racine, expect.stringContaining("no longer leads to the same place")])
+      expect(essai).toContain(`"${racine}"`)
+      expect(essai).toContain(remede)
       rmSync(racine)
       renameSync(`${racine}-deplace`, racine)
       expect(ecrit(await applique(profil()), path.join(racine, "x"))).toBe(true)

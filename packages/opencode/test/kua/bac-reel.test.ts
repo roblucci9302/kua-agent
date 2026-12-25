@@ -157,8 +157,13 @@ function gitDehors(monde: Monde, ...args: string[]) {
 }
 
 /** Kua redémarré : un moteur neuf ouvre `dossier` et y lance une commande. Rend sa sortie, ou la raison du refus. */
-function moteurNeuf(monde: Monde, dossier: string, commande: string): string {
-  const demande: Demande = { dossier, commande, lieux: monde.lieux }
+function moteurNeuf(monde: Monde, dossier: string, commande: string, ajouts: string[] = []): string {
+  return moteurQuiVit(monde, { dossier, commande, ajouts })[0] ?? ""
+}
+
+/** Le même, qui relance la commande après `pendant` sans redémarrer. Rend ce qu'a donné chaque lancement. */
+function moteurQuiVit(monde: Monde, options: Omit<Demande, "lieux">): string[] {
+  const demande: Demande = { ...options, lieux: monde.lieux }
   const { stdout, stderr } = spawnSync(
     process.execPath,
     ["run", path.join(import.meta.dir, "moteur-successif.ts"), JSON.stringify(demande)],
@@ -166,7 +171,7 @@ function moteurNeuf(monde: Monde, dossier: string, commande: string): string {
   )
   const ligne = stdout.split("\n").findLast((texte) => texte.startsWith(MARQUE))
   if (ligne === undefined) throw new Error(`le moteur n'a rien rendu : ${stdout.slice(-2000)}${stderr.slice(-2000)}`)
-  return String(JSON.parse(ligne.slice(MARQUE.length)))
+  return JSON.parse(ligne.slice(MARQUE.length)) as string[] // as : écrit par `moteur-successif.ts`
 }
 
 async function attendre(vrai: () => boolean, quoi: string) {
@@ -470,6 +475,7 @@ describe("kua bac reel", () => {
     expect(readdirSync(monde.dehors)).toEqual([])
     expect(refus).toContain("no longer leads to the same place")
     expect(refus).toContain("open the real folder")
+    expect(refus).toContain(`"${sous}"`)
     expect(refus).not.toContain("restart")
     // Encore refusé au moteur d'après ; le vrai dossier, ouvert pour lui-même, l'est par l'utilisateur.
     expect(moteurNeuf(monde, sous, "echo x > evade; echo fait")).toContain("no longer leads to the same place")
@@ -484,6 +490,73 @@ describe("kua bac reel", () => {
     symlinkSync(cible, lien)
     for (const nom of ["un", "deux"]) expect(moteurNeuf(monde, lien, `echo x > ${nom} && echo fait`)).toContain("fait")
     expect(readdirSync(cible).sort()).toEqual(["deux", "un"])
+  }, DELAI * 3)
+
+  test("deux moteurs successifs : nos caches rangés ailleurs derrière un lien resservent après un redémarrage", async () => {
+    const monde = creerMonde()
+    const { caches } = monde.lieux
+    const externe = path.join(monde.racine, "externe")
+    // Le dossier personnel a déjà été ouvert comme projet : ses entrées cachées restaient fermées aux commandes.
+    expect(moteurNeuf(monde, monde.maison, "echo fait")).toContain("fait")
+    const commande = `echo x >> ${caches}/essai && echo fait`
+    const [avant, pendant] = moteurQuiVit(monde, {
+      dossier: monde.projet,
+      commande,
+      pendant: `mkdir ${externe} && mv ${path.dirname(caches)} ${externe}/cache && ln -s ${externe}/cache ${path.dirname(caches)}`,
+    })
+    expect(avant).toContain("fait")
+    expect(pendant).toContain("no longer leads to the same place")
+    expect(pendant).toContain(`"${caches}"`)
+    expect(pendant).toContain("restart Kua")
+    expect(pendant).not.toContain("open the real folder")
+    const essai = path.join(externe, "cache", path.basename(caches), "essai")
+    expect(readFileSync(essai, "utf8")).toBe("x\n")
+    for (const _ of [1, 2]) expect(moteurNeuf(monde, monde.projet, commande)).toContain("fait")
+    expect(readFileSync(essai, "utf8")).toBe("x\nx\nx\n")
+  }, DELAI * 3)
+
+  test("deux moteurs successifs : un dossier ajouté qui change de cible ressert après un redémarrage", async () => {
+    const monde = creerMonde()
+    const [un, deux, ajout] = ["un", "deux", "ajout"].map((nom) => path.join(monde.racine, nom)) as [string, string, string] // as : trois noms, trois chemins
+    for (const cible of [un, deux]) mkdirSync(cible)
+    symlinkSync(un, ajout)
+    const commande = `echo x >> ${ajout}/essai && echo fait`
+    const [avant, pendant] = moteurQuiVit(monde, {
+      dossier: monde.projet,
+      commande,
+      ajouts: [ajout],
+      pendant: `rm ${ajout} && ln -s ${deux} ${ajout}`,
+    })
+    expect(avant).toContain("fait")
+    expect(pendant).toContain("no longer leads to the same place")
+    expect(pendant).toContain(`"${ajout}"`)
+    expect(pendant).toContain("restart Kua")
+    expect(readdirSync(deux)).toEqual([])
+    for (const _ of [1, 2]) expect(moteurNeuf(monde, monde.projet, commande, [ajout])).toContain("fait")
+    expect(readFileSync(path.join(deux, "essai"), "utf8")).toBe("x\nx\n")
+  }, DELAI * 3)
+
+  test("deux moteurs successifs : un dossier ajouté par un lien du projet, que l'agent peut remplacer, reste refusé", async () => {
+    const monde = creerMonde()
+    const partage = path.join(monde.racine, "partage")
+    const lien = path.join(monde.projet, "lien")
+    mkdirSync(partage)
+    symlinkSync(partage, lien)
+    // Le dossier ouvert est la cible ; le lien, lui, est une entrée ordinaire du projet.
+    const remplacer = `echo x > lien/essai && rm lien && ln -s ${monde.dehors} lien && echo fait`
+    expect(moteurNeuf(monde, monde.projet, remplacer, [lien])).toContain("fait")
+    expect(readdirSync(partage)).toEqual(["essai"])
+    for (const _ of [1, 2]) {
+      const refus = moteurNeuf(monde, monde.projet, "echo x > lien/evade; echo fait", [lien])
+      expect(readdirSync(monde.dehors)).toEqual([])
+      expect(refus).toContain("no longer leads to the same place")
+      expect(refus).toContain(`"${lien}"`)
+      expect(refus).toContain("in the settings")
+      expect(refus).not.toContain("restart")
+    }
+    // Le remède annoncé : l'utilisateur ajoute le vrai dossier.
+    expect(moteurNeuf(monde, monde.projet, "echo x > lien/voulu && echo fait", [monde.dehors])).toContain("fait")
+    expect(readdirSync(monde.dehors)).toEqual(["voulu"])
   }, DELAI * 3)
 
   test("cloner un dossier (`clonefile`) n'emporte ni clé, ni réglage de git ou de l'agent sous un autre nom", async () => {

@@ -39,17 +39,28 @@ describe("kua bac : sortie ecran", () => {
     expect(lire({ horsDuBac: { raison: "x" } }, "bash")).toBeUndefined()
   })
 
-  it("un dossier qui ne mène plus au même endroit : la carte dit d'ouvrir le vrai dossier, en français et en anglais", async () => {
+  it("un dossier qui ne mène plus au même endroit : la carte dit lequel et le bon remède, en français et en anglais", async () => {
     const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
-    const { DEPLACE } = await import("../../../../kilo-sandbox/src/kua")
-    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
-    // La phrase exacte du moteur, précédée de ce que son erreur ajoute.
-    const erreur = `PermissionDenied: Sandbox.racines (/projet/sous): ${DEPLACE}`
-    const fr = traduireRefus(erreur, t("fr"))
-    const en = traduireRefus(erreur, t("en"))
-    expect(fr).toContain("ouvre le vrai dossier")
-    expect(en).toContain("open the real folder")
-    for (const texte of [fr, en, DEPLACE]) expect(texte).not.toMatch(/redémarre|restart/i)
+    const { deplace } = await import("../../../../kilo-sandbox/src/kua")
+    const t = (langue: string) => (cle: string, valeurs?: Record<string, string | number | boolean>) =>
+      (texteKua(langue, cle) ?? cle).replace("{{dossier}}", String(valeurs?.dossier))
+    const cas = [
+      ["projet", "ouvre le vrai dossier", "open the real folder"],
+      ["moteur", "Redémarre Kua", "Restart Kua"],
+      ["reglage", "dans les réglages", "in the settings"],
+    ] as const
+    for (const [remede, francais, anglais] of cas) {
+      // La phrase exacte du moteur, précédée de ce que son erreur ajoute.
+      const modele = deplace("/un dossier/ici", remede)
+      const erreur = `PermissionDenied: Sandbox.racines (/autre): ${modele}`
+      const textes = [traduireRefus(erreur, t("fr")), traduireRefus(erreur, t("en")), modele]
+      for (const texte of textes) expect(texte).toContain("/un dossier/ici")
+      expect(textes[0]).toContain(francais)
+      expect(textes[1]).toContain(anglais)
+      expect(modele.toLowerCase()).toContain(anglais.toLowerCase())
+      // Redémarrer ne répare que ce que le redémarrage oublie.
+      if (remede !== "moteur") for (const texte of textes) expect(texte).not.toMatch(/redémarre|restart/i)
+    }
     expect(traduireRefus("PermissionDenied: Sandbox.writeFile (/x): Write denied by sandbox", t("fr"))).toBeUndefined()
   })
 

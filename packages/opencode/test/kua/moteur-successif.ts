@@ -1,6 +1,7 @@
 // kua_change: décor des essais du bac à sable (M12a) : un moteur neuf, dans son propre processus, qui ouvre un dossier et
 // y lance une commande par le vrai outil `bash`. Deux lancements de suite, c'est Kua qui redémarre : seul reste ce qui est
 // sur le disque. Lancé par `bac-reel.test.ts` (« deux moteurs successifs »).
+import { execFileSync } from "node:child_process"
 import { Effect } from "effect"
 import { run } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
@@ -16,6 +17,10 @@ export interface Demande {
   readonly dossier: string
   readonly commande: string
   readonly lieux: Lieux
+  /** Les dossiers ajoutés par l'utilisateur dans ses réglages. */
+  readonly ajouts?: readonly string[]
+  /** Fait hors du bac, comme l'utilisateur, avant de relancer la même commande dans le même moteur. */
+  readonly pendant?: string
 }
 
 /** Ce qui précède le rendu sur sa ligne : les journaux du moteur sortent au même endroit. */
@@ -23,11 +28,11 @@ export const MARQUE = "RENDU DU MOTEUR : "
 
 if (import.meta.main) {
   // as : écrit par l'essai, au type ci-dessus.
-  const { dossier, commande, lieux } = JSON.parse(process.argv[2] ?? "") as Demande
-  const rendu = await Effect.runPromise(
+  const { dossier, commande, lieux, ajouts = [], pendant } = JSON.parse(process.argv[2] ?? "") as Demande
+  const lancer = () => Effect.runPromise(
     provideInstance(dossier)(
       Effect.gen(function* () {
-        const bac = profile(yield* InstanceState.context, "allow", [], [], lieux)
+        const bac = profile(yield* InstanceState.context, "allow", ajouts, [], lieux)
         const outil = yield* (yield* ShellTool).init()
         return yield* run(
           bac,
@@ -52,6 +57,11 @@ if (import.meta.main) {
     (resultat) => resultat.output,
     (refus: unknown) => `refus : ${String(refus)}`,
   )
-  await Bun.write(Bun.stdout, `\n${MARQUE}${JSON.stringify(rendu)}\n`)
+  const rendus = [await lancer()]
+  if (pendant !== undefined) {
+    execFileSync("/bin/sh", ["-c", pendant])
+    rendus.push(await lancer())
+  }
+  await Bun.write(Bun.stdout, `\n${MARQUE}${JSON.stringify(rendus)}\n`)
   process.exit(0)
 }
