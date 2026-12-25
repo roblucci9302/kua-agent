@@ -4,7 +4,9 @@
 // l'hôte d'extensions (débogueur de Node), marques de VS Code et de la page (performance.timeOrigin + startTime).
 // Usage : node kua/ecran/mesurer-demarrage.mjs <Kua.app> <sortie> <preparation>
 //   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
-//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part)
+//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) | essai-playwright
+//   (même machine, application déjà ouverte, profil neuf à chaque fois : en alternance telle quelle, puis avec
+//   playwright-core remplacé par un module vide, pour mesurer ce que coûte son chargement)
 // Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
 // profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
 
@@ -222,6 +224,11 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
       }
       const marques = await hote.evaluer("JSON.stringify(globalThis.MonacoPerformanceMarks?.getMarks?.() ?? null)").catch(() => null);
       detail.marquesHote = (JSON.parse(marques ?? "null") ?? []).map((m) => [m.name, (m.startTime - debut) / 1000]);
+      const marque = (nom) => detail.marquesHote.find(([x]) => x === `code/extHost/${nom}/${ID_AGENT}`)?.[1];
+      for (const [nom, de, a] of [["durée : chargement du code de l'agent", "willLoadExtensionCode", "didLoadExtensionCode"],
+        ["durée : activate() de l'agent", "willActivateExtension", "didActivateExtension"]]) {
+        if (marque(de) !== undefined && marque(a) !== undefined) etapes.set(nom, marque(a) - marque(de));
+      }
       detail.console = messages.filter((m) => /Kilo|Kua/i.test(m.texte)).slice(0, 400)
         .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ")]);
     }
@@ -235,6 +242,10 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     await arreter(processus, app);
   }
   for (const [nom, a] of datesDesJournaux(profil, debut)) t(nom, a);
+  if (detail.vue?.ressources) {
+    const js = detail.vue.ressources.find((r) => r.nom === "webview.js");
+    if (js) etapes.set("durée : lecture de webview.js par la vue", (js.fin - js.debut) / 1000);
+  }
   detail.etapes = [...etapes].sort((a, b) => a[1] - b[1]);
   writeFileSync(join(dossierSortie, `${situation}.json`), JSON.stringify(detail, null, 1));
   console.log(`\n== ${preparation} / ${situation}${sortie ? ` (sorti : ${sortie})` : ""}`);
@@ -274,6 +285,18 @@ try {
     console.log(`moteur : ${(statSync(moteur).size / 1e6).toFixed(0)} Mo`);
     chrono("moteur --version, 1re fois", moteur, ["--version"]);
     chrono("moteur --version, 2e fois", moteur, ["--version"]);
+  }
+  if (preparation === "essai-playwright") {
+    const entree = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT, "dist", "node_modules", "playwright-core", "index.js");
+    const entier = readFileSync(entree, "utf8");
+    await lancer("chauffe", profilNeuf());
+    for (let rang = 1; rang <= 5; rang++) {
+      writeFileSync(entree, entier);
+      await lancer("tel-quel", profilNeuf());
+      writeFileSync(entree, "module.exports = { chromium: {}, firefox: {}, webkit: {} }\n");
+      await lancer("sans-playwright", profilNeuf());
+    }
+    process.exit(0);
   }
   const premierProfil = profilNeuf();
   await lancer("premier", premierProfil);
