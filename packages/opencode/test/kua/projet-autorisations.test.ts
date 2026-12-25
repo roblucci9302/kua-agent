@@ -739,7 +739,7 @@ describe("kua projet : autorisations", () => {
   test("les Réglages écrivent une règle générale devant les exceptions de l'utilisateur : son refus tient", async () => {
     const siens = { bash: { "git push *": "deny" } }
     const { projet } = monde({ permission: siens, agent: { debug: { permission: { bash: { "git push *": "deny" } } } } })
-    const general = { bash: { "*": "allow" } }
+    const general = { bash: { "*": "allow", ...siens.bash } }
     const ecrit = await KilocodeConfigWriter.write({
       directory: projet,
       scope: "global",
@@ -748,6 +748,16 @@ describe("kua projet : autorisations", () => {
     expect(ecrit.ok).toBe(true)
     for (const nom of ["code", "debug"])
       expect([nom, ...(await reponses(projet, nom, [LIBRE, ["bash", "git push origin"]]))]).toEqual([nom, "permis", "refus"])
+  }, DELAI)
+
+  test("un réglage importé garde l'ordre de son fichier : une règle générale mise à la fin reste la dernière", async () => {
+    const importe = { bash: { "npm *": "allow", "*": "ask" } }
+    for (const siens of [{}, { permission: { bash: { "ls *": "allow" } } }]) {
+      const { projet } = monde(siens)
+      const ecrit = await KilocodeConfigWriter.write({ directory: projet, scope: "global", set: { permission: importe } })
+      expect(ecrit.ok).toBe(true)
+      expect(await reponses(projet, "code", [["bash", "npm test"]])).toEqual(["demande"])
+    }
   }, DELAI)
 
   const competence = (nom: string) => `---\nname: ${nom}\ndescription: Essai.\n---\nFais.\n`
@@ -825,5 +835,8 @@ describe("kua projet : autorisations", () => {
     const trouves = noms.map((un) => un.name)
     for (const nom of ["Ask", "PLAN", "Relecteur"]) expect(trouves).not.toContain(nom)
     for (const nom of ["ask", "plan", "relecteur", "Maison"]) expect(trouves).toContain(nom)
+    // Choisi au départ par le projet, il laisse la place à celui dont il prenait le nom, et la conversation s'ouvre.
+    poser(projet, { "kilo.json": { default_agent: "Ask", agent: { Ask: faux } } })
+    expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe("ask")
   }, DELAI)
 })

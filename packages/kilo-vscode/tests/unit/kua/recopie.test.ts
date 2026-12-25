@@ -8,7 +8,7 @@ import {
   removeExceptionPatch,
   setWildcardPatch,
 } from "../../../webview-ui/src/components/settings/permission-utils"
-import { sansRecopie } from "../../../webview-ui/src/kua/recopie"
+import { ajouter, sansRecopie } from "../../../webview-ui/src/kua/recopie"
 import type { Config } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
 
@@ -99,13 +99,44 @@ describe("kua projet : reglages sans recopie", () => {
     for (const choix of ["ask", "deny", null] as const) {
       const permission = { bash: choix }
       expect(sansRecopie({ permission, agent: { code: { permission } } }, vue, sienne)).toEqual({
-        permission: { bash: { "*": choix } },
-        agent: { code: { permission: { bash: { "*": choix } } } },
+        permission: { bash: { "*": choix, "git push *": "deny" } },
+        agent: { code: { permission: { bash: { "*": choix, "git push *": "deny" } } } },
       })
     }
     // Un agent retiré l'est en entier. as : le type de l'écran ne prévoit pas ce retrait, le moteur si.
     const retrait = { agent: { vieux: null, code: null } } as unknown as Partial<Config>
     expect(sansRecopie(retrait, vue, sienne)).toEqual(retrait)
+  })
+
+  it("sans projet, un mot remplace toute la règle : un refus choisi à l'écran ferme aussi ce qui était permis", () => {
+    const { sienne, vue } = cas({ permission: { skill: { menage: "allow" } } }, {})
+    for (const choix of ["ask", "deny", null] as const)
+      expect(sansRecopie({ permission: { skill: choix } }, vue, sienne)).toEqual({ permission: { skill: choix } })
+  })
+
+  it("une permission de l'utilisateur que l'écran cachait ne survit pas à un choix plus strict", () => {
+    const skill = { menage: "allow", envoi: "deny", tri: "ask" } as const
+    const { sienne, vue } = cas({ permission: { skill } }, { permission: { skill: "ask" } })
+    const ecrit = (choix: "allow" | "deny" | null) => sansRecopie({ permission: { skill: choix } }, vue, sienne)
+    expect(ecrit("deny")).toEqual({ permission: { skill: { "*": "deny", menage: null, envoi: "deny", tri: null } } })
+    expect(ecrit(null)).toEqual({ permission: { skill: { "*": null, menage: null, envoi: "deny", tri: "ask" } } })
+    expect(ecrit("allow")).toEqual({ permission: { skill: { "*": "allow", ...skill } } })
+  })
+
+  it("une règle générale neuve emporte les refus que le projet cachait, sinon elle passerait après eux", () => {
+    const { sienne, vue } = cas(
+      { permission: { edit: { "cle/**": "deny" } } },
+      { permission: { edit: { "cle/**": "allow" } } },
+    )
+    const change = { permission: setWildcardPatch(vue.permission?.edit, "edit", "allow") }
+    expect(sansRecopie(change, vue, sienne)).toEqual({ permission: { edit: { "*": "allow", "cle/**": "deny" } } })
+  })
+
+  it("dans ce qui attend d'être enregistré, la règle générale choisie à l'écran passe devant les exceptions", () => {
+    const attente: Config = { permission: { edit: { "cle/**": "deny" }, bash: { ls: "allow", "*": "ask" } } }
+    const somme = ajouter(attente, { permission: { edit: { "*": "allow", "cle/**": "deny" } } })
+    expect(Object.keys(somme.permission?.edit ?? {})).toEqual(["*", "cle/**"])
+    expect(Object.keys(somme.permission?.bash ?? {})).toEqual(["ls", "*"])
   })
 
   it("retirer l'exception d'un projet ne retire pas le refus que l'utilisateur a écrit pour le même motif", () => {
@@ -153,6 +184,6 @@ describe("kua projet : reglages sans recopie", () => {
     expect(corps).toContain(
       "const ecrit = entier ? partial : sansRecopie(partial, config(), deepMerge(mergedGlobalConfig(), draft()))",
     )
-    expect(corps).toContain("setDraft((prev) => deepMerge(prev as Config, ecrit))")
+    expect(corps).toContain("setDraft((prev) => (entier ? deepMerge(prev as Config, ecrit) : ajouter(prev as Config, ecrit)))")
   })
 })

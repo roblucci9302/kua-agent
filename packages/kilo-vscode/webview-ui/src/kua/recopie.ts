@@ -3,7 +3,7 @@
 // l'utilisateur, droits compris, pour tous ses projets. Une valeur déjà à l'écran et qui n'est pas la sienne n'est
 // donc pas écrite. Le moteur fusionne ce qu'il reçoit : ne pas renvoyer une valeur ne l'efface pas.
 import type { Config } from "../types/messages"
-import { isRecord } from "../utils/config-utils"
+import { deepMerge, isRecord } from "../utils/config-utils"
 
 type Branche = Record<string, unknown>
 
@@ -71,4 +71,9 @@ export function sansRecopie(change: Partial<Config>, vue: Config, sienne: Config
   for (const [cle, valeur] of Object.entries(change)) (DROITS.has(cle) ? droits : reste)[cle] = valeur
   // as : le tri retire des clés, ou rend à une règle ce que l'utilisateur en a écrit ; la forme reste celle de Config.
   return { ...reste, ...trier(droits, vue as Branche, sienne as Branche) } as Partial<Config>
+}
+
+/** Ajoute une modification à ce qui attend d'être enregistré. */
+export function ajouter(attente: Config, change: Partial<Config>): Config {
+  return deepMerge(attente, change)
 }
