@@ -31,3 +31,11 @@ export function nomsKua(texte: string): string {
     .map((morceau, rang) => (rang % 2 ? morceau : morceau.replace(SERVICES, "").replace(NOMS, "Kua")))
     .join("")
 }
+
+/**
+ * La fenêtre à plusieurs agents s'appelle « Agents » chez Kua. À part de `nomsKua` : « Agent Manager » n'est pas la marque
+ * d'un autre, il reste dans le code et les journaux de Kilo. Même règle d'emploi : textes de dictionnaire seulement.
+ */
+export function nomAgents(texte: string): string {
+  return texte.replaceAll("Agent Manager", "Agents").replaceAll("AGENT MANAGER", "AGENTS")
+}

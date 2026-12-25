@@ -548,13 +548,6 @@ const MARQUES_ECRITES: Record<string, { raison: string; textes: string[] }> = {
       "Kilo",
     ],
   },
-  "kilo-vscode/src/agent-manager/setup-script-template.ts": {
-    raison: "filtré à la lecture (nomsKua, SetupScriptService.ts)",
-    textes: [
-      "# Kilo Code Worktree Setup Script # This script runs before ",
-      "#!/bin/sh # Kilo Code Worktree Setup Script # This script ru",
-    ],
-  },
   "kilo-vscode/src/agent-manager/continue-cloud.ts": {
     raison: "nuage de Kilo, qui demande un compte que Kua n'a pas (KUA.md)",
     textes: [

@@ -440,6 +440,17 @@ Modifié :
   `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
+- Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
+  Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu en dernier par
+  `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle
+  « Agents » dans toutes les langues : `nomAgents` (`src/kua/marque.ts`) remplace « Agent Manager » aux mêmes points de
+  lecture que le filtre des noms et dans `kua/filtrer-manifeste.ts`. Fichiers de Kilo (`kua_change`) dans
+  `src/agent-manager/` : `vscode-host.ts` (onglet, dialogues), `AgentManagerProvider.ts`, `worktree-doctor.ts` et
+  `worktree-diagnostics.ts` (canal « Kua Agents »), `task-runner.ts` (tâche « Préparation (…) » ; la définition de la
+  tâche ne change pas), `setup-script-template.ts` (le script proposé ne nomme plus Kilo). Essai :
+  `tests/unit/kua/vocabulaire.test.ts` (`kua vocabulaire`), qui nomme tout « worktree » ou « session » (conversation)
+  qu'une reprise de Kilo ferait paraître en français. Restent en anglais, écrits en dur par Kilo : descriptions de
+  commandes, quelques libellés d'accessibilité et messages d'erreur.
 - Les finitions du panneau (essai `tests/unit/kua/finitions.test.ts`, `kua finitions`) :
   - « La protection » remplace « sandbox » et « bac à sable » dans tout texte affiché, en français et en anglais
     (`webview-ui/src/kua/textes.ts`, `src/kua/textes-hote.ts`) ; `kua/filtrer-manifeste.ts` fait de même pour la seule

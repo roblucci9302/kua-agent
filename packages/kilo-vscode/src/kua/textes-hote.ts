@@ -16,7 +16,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.code.ameliorer": "Améliorer avec Kua",
     "kua.panneau.reglages": "Réglages de Kua",
     "kua.panneau.profil": "Compte",
-    "kua.session.nouvelle": "Nouvelle session",
+    "kua.session.nouvelle": "Nouvelle conversation",
     "kua.reinit.question": "Remettre tous les réglages de l'extension Kua à leurs valeurs par défaut ?",
     "kua.reinit.bouton": "Réinitialiser",
     "kua.reinit.fait": "Les réglages de Kua sont revenus à leurs valeurs par défaut.",
@@ -64,7 +64,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.veille.inactive": "Anti-veille désactivée.",
     "kua.veille.confiance": "Fais confiance à cet espace de travail avant d'activer l'anti-veille.",
     "kua.veille.detail":
-      "L'anti-veille empêche la mise en veille tant que des sessions de Kua sont en cours, y compris certaines attentes d'accord. Elle ne garde pas l'écran allumé et n'empêche pas son verrouillage. Elle s'arrête quand la fenêtre est rechargée.",
+      "L'anti-veille empêche la mise en veille tant que des conversations de Kua sont en cours, y compris certaines attentes d'accord. Elle ne garde pas l'écran allumé et n'empêche pas son verrouillage. Elle s'arrête quand la fenêtre est rechargée.",
     "kua.veille.risque":
       "Les agents peuvent continuer d'accéder aux fichiers, au réseau et aux identifiants disponibles pendant que l'ordinateur est verrouillé. Active-la seulement si les règles de ton organisation le permettent.",
     "kua.veille.question": "Garder cet ordinateur éveillé pendant que les agents de Kua travaillent ?",
@@ -82,6 +82,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.export.utilisateur": "Utilisateur",
     "kua.export.assistant": "Assistant",
     "kua.export.outil": "Outil :",
+    "kua.script.tache": "Préparation ({{dossier}})",
     "kua.copie.mot": "copie",
     "kua.copie.attends": "Attends la fin de la réponse avant de dupliquer la conversation.",
     "kua.copie.echec": "La conversation n'a pas été copiée. Réessaie dans un instant.",
@@ -159,6 +160,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.export.utilisateur": "User",
     "kua.export.assistant": "Assistant",
     "kua.export.outil": "Tool:",
+    "kua.script.tache": "Setup ({{dossier}})",
     "kua.copie.mot": "copy",
     "kua.copie.attends": "Wait for the session to finish before forking it.",
     "kua.copie.echec": "The conversation was not copied. Try again in a moment.",

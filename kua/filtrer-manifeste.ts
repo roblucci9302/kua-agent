@@ -11,7 +11,7 @@
 //
 // Usage : bun kua/filtrer-manifeste.ts [--verifier] <package.json>
 import { AUTOCOMPLETION, PREFIXE_AUTOCOMPLETION } from "../packages/kilo-vscode/src/kua/autocompletion"
-import { nomsKua } from "../packages/kilo-vscode/src/kua/marque"
+import { nomAgents, nomsKua } from "../packages/kilo-vscode/src/kua/marque"
 import { motCleAutreProduit, nommeAutreProduit } from "./noms-interdits"
 
 const AFFICHES = new Set([
@@ -65,7 +65,7 @@ const fautif = (mot: unknown): mot is string => typeof mot === "string" && motCl
 
 // Ce que Kilo nomme « sandbox » : Kua dit « la protection », comme dans le panneau.
 const affiche: SurTexte = (texte) =>
-  nomsKua(texte).replace("Sandbox escalation prompts are always excluded.", "Requests to leave the protection are never auto-approved.")
+  nomAgents(nomsKua(texte)).replace("Sandbox escalation prompts are always excluded.", "Requests to leave the protection are never auto-approved.")
 
 function filtrer(manifeste: Manifeste): Manifeste {
   const filtre: Manifeste = { ...manifeste }
