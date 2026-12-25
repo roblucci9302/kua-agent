@@ -38,6 +38,12 @@ export interface Lecture {
   readonly passages: ReadonlyArray<string>
 }
 
+/** Le dépôt d'une copie de travail liée, et la fiche de cette copie, sous `<depot>/worktrees/`. Chemins réels. */
+export interface DepotCommun {
+  readonly depot: string
+  readonly fiche: string
+}
+
 export interface ReglesKua {
   /** Les dossiers ouverts, figés : si l'un mène ailleurs, plus rien ne tourne dans ce bac. */
   readonly racines: ReadonlyArray<Racine>
@@ -53,8 +59,11 @@ export interface ReglesKua {
   readonly rouverts: ReadonlyArray<Rouvert>
   /** Prises locales (sockets Unix) où une commande peut se brancher ; toutes les autres sont fermées. */
   readonly prises: ReadonlyArray<PathRule>
-  /** Après un accord git : `.git` s'écrit, sauf ce qui ferait exécuter du code hors du bac. */
-  readonly git?: { readonly communs: ReadonlyArray<string> } | undefined
+  /**
+   * Après un accord git : `.git` s'écrit, sauf ce qui ferait exécuter du code hors du bac. D'un dépôt commun, seulement
+   * les parties connues : un dossier quelconque présenté comme un dépôt ne livre rien d'autre.
+   */
+  readonly git?: { readonly communs: ReadonlyArray<DepotCommun> } | undefined
   readonly lecture?: Lecture | undefined
 }
 
@@ -85,6 +94,20 @@ const PROFONDEUR_D_UN_ARBRE = 2
 const TETE = "HEAD"
 const PLACES_DE_TETE = `(${TETE}|logs/${TETE}|(logs/)?refs/remotes/[^/]+/${TETE}|${ARBRES}/[^/]+/(logs/)?${TETE})$`
 const PORTEURS_DE_TETE = `((${ARBRES}/[^/]+/)?logs|(logs/)?refs|(logs/)?refs/remotes(/[^/]+)*)$`
+/**
+ * Ce que git écrit dans un dépôt commun depuis une copie liée (commit, rapatriement, ménage), en plus de la fiche de cette
+ * copie. Le ménage relit et réécrit aussi les journaux des autres copies. `lfs` : les gros fichiers de Git LFS.
+ */
+const PARTIES = [
+  "(objects|refs|logs|reftable|rr-cache|lfs)(/.*)?",
+  "packed-refs([.](lock|new))?",
+  "shallow([.]lock|_[^/]+)?",
+  "gc[.](pid|log)([.]lock)?",
+  `${TETE}[.]lock`,
+  "info/refs(_[^/]+)?",
+  `${ARBRES}/[^/]+/(${TETE}[.]lock|logs(/.*)?)`,
+]
+const PARTIE = `(${PARTIES.join("|")})$`
 /** Les gestes du moteur qui n'écrivent pas de fichier : un dossier peut s'appeler `head`. */
 const SANS_FICHIER = new Set(["makeDirectory", "remove"])
 /** Prises du système dont un programme ordinaire a besoin : noms de domaine et journal. */
@@ -125,7 +148,7 @@ function strictement(racine: string, cible: string) {
 
 const chemins = (regles: ReglesKua) => regles.rouverts.map((dossier) => path.join(dossier.depuis, dossier.chemin))
 /** Les dossiers où `.git` s'écrit après un accord : partout ailleurs, il reste refusé. */
-const ouvertsAGit = (regles: ReglesKua) => (regles.git ? [...regles.projets, ...regles.git.communs] : [])
+const ouvertsAGit = (regles: ReglesKua) => (regles.git ? [...regles.projets, ...regles.git.communs.map(({ depot }) => depot)] : [])
 
 /** Sous un dossier `.git` : l'entrée elle-même (créée, renommée, remplacée) et ce qui ferait exécuter du code. */
 function gitFerme(segments: readonly string[]) {
@@ -138,7 +161,7 @@ function gitFerme(segments: readonly string[]) {
 /** La place de `cible` dans chaque dossier git ouvert qui la contient. */
 function dansGit(regles: ReglesKua, cible: string): string[][] {
   if (!regles.git) return []
-  const communs = regles.git.communs.map((commun) => depuis(commun, cible)).filter((s) => s !== undefined)
+  const communs = regles.git.communs.map(({ depot }) => depuis(depot, cible)).filter((s) => s !== undefined)
   const sousProjet = regles.projets.flatMap((projet) => {
     const segments = depuis(projet, cible) ?? []
     return segments.flatMap((segment, rang) => (plier(segment) === GIT ? [segments.slice(rang + 1)] : []))
@@ -149,6 +172,20 @@ function dansGit(regles: ReglesKua, cible: string): string[][] {
 const correspond = (segments: readonly string[], suite: string) => new RegExp(`^${suite}`).test(segments.join("/"))
 
 const arbre = (chemin: string): PathRule => ({ path: chemin, kind: "subtree" })
+
+/** Les dossiers que l'utilisateur a ouverts dans ce dépôt : une copie de travail peut y être rangée. */
+const ouvertsDans = (profil: Profile, depot: string) =>
+  profil.filesystem.allowWrite.map((regle) => regle.path).filter((ouvert) => strictement(depot, ouvert))
+
+/** Dans un dépôt commun, hors de ses parties connues. */
+function horsPartie(profil: Profile, cible: string) {
+  return (profil.filesystem.kua?.git?.communs ?? []).some(({ depot, fiche }) => {
+    const segments = depuis(depot, cible)
+    if (segments === undefined || correspond(segments, PARTIE)) return false
+    return ![fiche, ...ouvertsDans(profil, depot)].some((ouvert) => dans(arbre(ouvert), cible))
+  })
+}
+
 /** L'utilisateur a ouvert un dossier qui contient ce dossier personnel. */
 const maisonOuverte = ({ ouverts }: Lecture, maison: string) => ouverts.some((ouvert) => dans(arbre(ouvert), maison))
 
@@ -180,6 +217,7 @@ export function interdit(profil: Profile, cible: string, geste = "writeFile"): b
   if (illisible(profil, cible)) return true
   const regles = profil.filesystem.kua
   if (!regles) return false
+  if (horsPartie(profil, cible)) return true
   const git = dansGit(regles, cible)
   if (
     plier(path.basename(cible)) === plier(TETE) &&
@@ -294,6 +332,8 @@ export function normaliserKua(
       Effect.forEach(regles, (regle) => suivre(regle, canoniser)),
       (listes) => listes.flat(),
     )
+  const suivreCommun = ({ depot, fiche }: DepotCommun) =>
+    Effect.all({ depot: canoniser(depot), fiche: canoniser(fiche) })
   return Effect.gen(function* () {
     const denyRead = fichiers.denyRead ? yield* suivreToutes(fichiers.denyRead) : undefined
     const regles = fichiers.kua
@@ -326,7 +366,7 @@ export function normaliserKua(
         prises: yield* Effect.forEach(regles.prises, (regle) =>
           Effect.map(canoniser(regle.path), (vrai): PathRule => ({ path: vrai, kind: regle.kind })),
         ),
-        ...(regles.git ? { git: { communs: yield* Effect.forEach(regles.git.communs, canoniser) } } : {}),
+        ...(regles.git ? { git: { communs: yield* Effect.forEach(regles.git.communs, suivreCommun) } } : {}),
         ...(regles.lecture ? { lecture: regles.lecture } : {}),
       },
     }
@@ -432,9 +472,13 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
     const depots = regles.git
       ? [
           ...regles.projets.map((projet) => ({ base: projet, vers: `/(.*/)?${motif(GIT)}` })),
-          ...regles.git.communs.map((commun) => ({ base: commun, vers: "" })),
+          ...regles.git.communs.map(({ depot }) => ({ base: depot, vers: "" })),
         ]
       : []
+    for (const { depot, fiche } of regles.git?.communs ?? []) {
+      const parties = [fiche, ...ouvertsDans(profil, depot)].map((ouvert) => texte.chemin(arbre(ouvert)))
+      refuser("file-write*", sauf(texte.chemin(arbre(depot)), [texte.suite(depot, `/${PARTIE}`), ...parties]))
+    }
     const fermes = `(${unDe(GIT_FERMES)}|${motif(ARBRES)}/[^/]+/${unDe(ARBRE_FERMES)})(/|$)`
     for (const { base, vers } of depots) {
       for (const suite of ["$", `/${fermes}`, `/${motif(ARBRES)}(/[^/]+)?$`])
@@ -453,7 +497,7 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
     value.push("; Kua : aucun dossier ne se clone avec ce qu'il protege (la source est jugee)")
     refuser("file-clone", sauf(DOSSIER, racines.map((racine) => texte.chemin({ path: racine, kind: "subtree" }))))
     for (const racine of racines) refuser("file-clone", texte.suite(racine, nommes(regles.noms)))
-    for (const commun of regles.git?.communs ?? []) refuser("file-clone", texte.chemin({ path: commun, kind: "subtree" }))
+    for (const { depot } of regles.git?.communs ?? []) refuser("file-clone", texte.chemin(arbre(depot)))
   }
   if (regles?.lecture) value.push(...reglesLecture(regles.lecture, texte))
   // En dernier : ces refus-là gagnent sur tout ce qui est ouvert.

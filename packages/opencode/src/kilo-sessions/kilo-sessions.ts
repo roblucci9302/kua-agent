@@ -26,7 +26,7 @@ import { Instance } from "@/kilocode/instance"
 import { iife } from "@/util/iife"
 import { Vcs } from "@/project/vcs"
 import { Git } from "@/git"
-import { simpleGit } from "simple-git"
+import { simpleGit } from "@/kua/git" // kua_change - git reste dans la racine du projet
 import { RemoteWS } from "@/kilo-sessions/remote-ws"
 import { RemoteSender } from "@/kilo-sessions/remote-sender"
 import { RemoteProtocol } from "@/kilo-sessions/remote-protocol"

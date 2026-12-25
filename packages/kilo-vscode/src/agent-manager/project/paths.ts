@@ -10,6 +10,7 @@ import * as fs from "fs"
 import * as path from "path"
 import { createHash } from "crypto"
 import { normalizePath } from "../git-import"
+import { racineLue } from "../../kua/git" // kua_change
 
 /** Resolve symlinks and normalize separators. Falls back to lexical resolution when the path does not exist. */
 export function canonicalizePath(dir: string): string {
@@ -80,7 +81,7 @@ export async function resolveProjectRoot(
   const revparse = async (arg: string) => (await run(["rev-parse", arg]))?.trimEnd()
   // Older Git echoes unsupported rev-parse flags into stdout with exit code zero.
   // --show-toplevel is already absolute; never resolve an option line as a path.
-  const top = await revparse("--show-toplevel")
+  const top = racineLue(dir, await revparse("--show-toplevel")) // kua_change - sa racine se lit sur le disque
   if (!top || !path.isAbsolute(top)) return undefined
   const root = canonicalizePath(top)
   const [gitdir, common] = await Promise.all([revparse("--git-dir"), revparse("--git-common-dir")])

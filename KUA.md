@@ -826,7 +826,7 @@ Marqués `kua_change` :
   Un serveur du projet ne reçoit que `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, ce
   que le bac pose, et ce que son réglage écrit. Il ne lit pas non plus le dossier personnel, où ces variables sont écrites
   (`~/.zshenv`, `~/.zshrc`, `~/.npmrc`) : ni contenu, ni liste, ni réglages du Mac (`cfprefsd`). Restent lisibles : le projet
-  et son dépôt git (celui d'une copie de travail liée aussi, s'il la connaît), ce que le bac ouvre en écriture,
+  et son dépôt git (d'une copie de travail liée, les parties de ce dépôt que git lit), ce que le bac ouvre en écriture,
   `writable_paths`, et une liste ouverte de dossiers d'outils (`OUTILS` dans `opencode/src/kua/bac.ts` : nvm, volta, fnm,
   asdf, mise, pyenv, uv, bun, deno, cargo, rustup, go, `~/.local/bin`…), sans leurs `npmrc` ni `pip.conf`. Les clés
   restent fermées même là. `git` y tourne sans `~/.gitconfig`. La règle est `lecture` dans `kilo-sandbox/src/kua.ts` ;
@@ -865,23 +865,40 @@ Marqués `kua_change` :
   l'extension ajoute un serveur du même nom (le navigateur) : il part alors dans le bac, et peut y échouer. Un serveur que
   l'utilisateur installe dans les réglages du projet est au projet. L'avertissement se montre une fois par panneau : un second
   projet ouvert dans le même panneau ne le remontre pas.
-- **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, dossier ou fichier, trouvé en remontant depuis le
-  dossier ouvert ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
-  tiennent pour « dans le projet » et où un `{file:…}` peut lire. Chaque commande git que lancent le moteur et l'extension
-  travaille dans cette racine : `GIT_WORK_TREE` y est posé quand un réglage nomme un dossier de travail (sans effet pour un
-  sous-module, déjà chez lui), et les variables héritées qui désignent un autre dépôt (`GIT_DIR`, `GIT_WORK_TREE`…) sont
-  retirées. Un dépôt que l'appelant nomme lui-même (copies de sauvegarde) reste le sien. Une copie de travail liée n'est
-  reconnue que si sa fiche est rangée par git chez son dépôt, hors du projet ; sinon le projet est traité comme hors de git. Le
-  dépôt d'une copie liée ne s'ouvre pas en écriture s'il contient un dossier personnel.
-  À nous : `core/src/kua/racine.ts`, `opencode/src/kua/git-coquille.ts` (le `$` de Bun), `kilo-vscode/src/kua/git.ts`
-  (`simple-git`) ; essais `opencode/test/kua/racine.test.ts`, `kilo-vscode/tests/unit/kua/racine.test.ts`.
-  Modifié : `core/src/git.ts`, `core/src/cross-spawn-spawner.ts` ; `opencode/src/` `util/process.ts` et, sous `kilocode/`,
-  `review/worktree-diff.ts`, `review/review.ts`, `project-id.ts`, `commit-message/git-context.ts`,
-  `session-portability/session-diff-restore.ts`, `session-export/workspace-provider.ts` ; `kilo-vscode/src/`
-  `util/process.ts`, `indexing-consent.ts`, `agent-manager/GitOps.ts`, `WorktreeManager.ts`, `git-transfer.ts`.
-  Limites : `gh`, l'extension git de l'éditeur et les commandes git que l'agent tape lui-même (dans le bac) gardent la
-  réponse de git. Un dépôt dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas
-  par cet ailleurs.
+- **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
+  suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
+  tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les
+  formes que git écrit lui-même : `.git` dossier, ou fichier d'une seule ligne `gitdir: …` dont le chemin mène sans détour
+  à un dossier git ; `HEAD` fichier ordinaire, `objects` et `refs` présents ; pour une copie de travail liée, une fiche rangée
+  chez son dépôt, hors du projet, qui désigne cette copie. Toute autre forme, et toute erreur de lecture, n'est un dépôt ni
+  pour Kua, ni pour git : le projet est traité comme hors de git, et git est lancé de façon à ne rien trouver, même plus haut.
+  Un `.git` ordinaire ne change rien aux commandes git. Dans les autres cas acceptés (copie liée, sous-module,
+  `--separate-git-dir`, `.git` lien vers un dossier, réglage qui nomme un dossier de travail), `GIT_DIR` et `GIT_WORK_TREE`
+  sont posés ensemble (`GIT_DIR` seul pour un dépôt sans dossier de travail) : git ne cherche plus. Les variables héritées
+  qui désignent un autre dépôt sont retirées ; un dépôt que l'appelant nomme lui-même (copies de sauvegarde) reste le sien.
+  Git ne se lance que par le lanceur de chaque paquet : `core/src/cross-spawn-spawner.ts`, `opencode/src/util/process.ts` et
+  `opencode/src/kua/git.ts`, `kilo-vscode/src/util/process.ts` et `kilo-vscode/src/kua/git.ts`. Un essai lit les sources et
+  refuse les autres formes de lancement qu'il connaît (`lanceurs-git.test.ts`) : à relire à chaque reprise de Kilo.
+  Le bac n'ouvre jamais en entier le dépôt d'une copie liée. En écriture, après un accord : la fiche de cette copie, `objects`,
+  `refs`, `logs`, `packed-refs`, `shallow`, `reftable`, `rr-cache`, `lfs`, `info/refs`, les verrous de git, et les journaux des
+  autres copies, que `git gc` réécrit. En lecture, pour un serveur du projet : la fiche, `HEAD`, `config`, `info`, `objects`,
+  `refs`, `logs`, `packed-refs`, `shallow`, `reftable`. Rien ne s'ouvre d'un dépôt qui contient un dossier personnel.
+  Essais : `opencode/test/kua/racine-formes.test.ts` (chaque forme, vue par Kua et par le vrai git), `racine.test.ts`,
+  `lanceurs-git.test.ts`, `kilo-vscode/tests/unit/kua/racine.test.ts`.
+  Modifié : `core/src/git.ts`, `core/src/cross-spawn-spawner.ts` ; `opencode/src/` `util/process.ts`,
+  `kilo-sessions/kilo-sessions.ts`, `kilo-sessions/pr-link.ts` et, sous `kilocode/`, `review/worktree-diff.ts`,
+  `review/review.ts`, `project-id.ts`, `commit-message/git-context.ts`, `session-portability/session-diff-restore.ts`,
+  `session-export/workspace-provider.ts` ; `kilo-vscode/src/` `util/process.ts`, `indexing-consent.ts` et, sous
+  `agent-manager/`, `GitOps.ts`, `WorktreeManager.ts`, `git-transfer.ts`, `constants.ts`, `project/paths.ts`,
+  `project/prepare.ts`, `pr/suggestion-actions.ts`.
+  Limites. `gh`, l'extension git de l'éditeur et les commandes git que l'agent tape lui-même (dans le bac) lisent encore le
+  `.git` à leur façon. Les programmes que git lance pour un projet (filtres, crochets, `fsmonitor`) ne sont pas traités ici.
+  Un sous-dossier ouvert ouvre tout son dépôt : le `.git` d'un dossier qui range plusieurs projets en fait un seul projet.
+  Deviennent « hors de git » : un dossier « nu » ouvert lui-même ; une copie déplacée à la main, jusqu'à
+  `git worktree repair` ; un `.git` lien vers un fichier ; un `.git` vide ou abîmé dans un sous-dossier, au lieu du dépôt du
+  dessus ; et, quand git est imposé, un dépôt qui appartient à un autre compte, même permis par `safe.directory`. Un dépôt
+  dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas par cet ailleurs. Un dossier
+  modifié entre la lecture de Kua et celle de git n'est pas couvert.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

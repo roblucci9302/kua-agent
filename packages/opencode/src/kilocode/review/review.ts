@@ -1,4 +1,4 @@
-import { $ } from "@/kua/git-coquille" // kua_change - git reste dans la racine du projet
+import { $ } from "@/kua/git" // kua_change - git reste dans la racine du projet
 import * as Log from "@opencode-ai/core/util/log"
 import { Instance } from "@/kilocode/instance"
 

@@ -10,7 +10,7 @@ import { AppProcess } from "./process"
 import { makeGlobalNode } from "./effect/app-node"
 import { File } from "./file"
 import { KeyedMutex } from "./effect/keyed-mutex"
-import { reel } from "./kua/racine" // kua_change
+import { racineGit } from "./kua/racine" // kua_change
 
 export class Repository extends Schema.Class<Repository>("Git.Repository")({
   worktree: AbsolutePath,
@@ -183,13 +183,10 @@ const layer = Layer.effect(
       locks.withLock(repository.gitDirectory)(effect)
 
     const discover = Effect.fn("Git.repo.discover")(function* (input: AbsolutePath) {
-      const dotgit = yield* fs.up({ targets: [".git"], start: input }).pipe(
-        Effect.map((matches) => matches[0]),
-        Effect.catch(() => Effect.succeed(undefined)),
-      )
-      if (!dotgit) return undefined
+      // kua_change - lue sur le disque ; un `.git` que git lirait autrement que Kua n'est pas un dépôt
+      const cwd = racineGit(input)
+      if (!cwd) return undefined
 
-      const cwd = path.dirname(dotgit)
       const git = run(cwd, proc)
       const gitDir = yield* git(["rev-parse", "--git-dir"])
       const commonDir = yield* git(["rev-parse", "--git-common-dir"])
@@ -197,7 +194,7 @@ const layer = Layer.effect(
 
       return new Repository({
         // kua_change - le dossier qui porte le `.git` ; la réponse de git suit les réglages du projet
-        worktree: AbsolutePath.make(reel(cwd)),
+        worktree: AbsolutePath.make(cwd),
         gitDirectory: AbsolutePath.make(resolvePath(cwd, gitDir.text)),
         commonDirectory: AbsolutePath.make(resolvePath(cwd, commonDir.text)),
       })

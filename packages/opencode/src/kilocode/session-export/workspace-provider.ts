@@ -6,7 +6,8 @@ import { formatPatch, structuredPatch } from "diff"
 import { Config } from "./config"
 import type { CaptureMetadata, DeltaEntry, FileEntry } from "./events"
 import { isHighRiskPath } from "./worker/scrub"
-import { environnementGit, racineGit, reel } from "@opencode-ai/core/kua/racine" // kua_change
+import { lancerGit } from "@/kua/git" // kua_change
+import { racineGit } from "@opencode-ai/core/kua/racine" // kua_change
 
 type File = {
   path: string
@@ -151,29 +152,15 @@ async function scan(
 }
 
 async function repository(root: string): Promise<string | undefined> {
-  const proc = Bun.spawn(["git", "rev-parse", "--show-toplevel"], {
-    cwd: root,
-    env: environnementGit([], root), // kua_change
-    stdout: "pipe",
-    stderr: "pipe",
-    windowsHide: true,
-  })
+  const proc = lancerGit(["rev-parse", "--show-toplevel"], root) // kua_change - git reste dans la racine du projet
   const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
   if (code !== 0) return
   // kua_change - git dit que c'est un dépôt, jamais où est sa racine : ses réglages en décideraient
-  const repo = text.trim() && racineGit(root)
-  if (!repo) return
-  return reel(repo)
+  return text.trim() ? racineGit(root) : undefined
 }
 
 async function tracked(root: string): Promise<string[]> {
-  const proc = Bun.spawn(["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "."], {
-    cwd: root,
-    env: environnementGit([], root), // kua_change - git reste dans la racine du projet
-    stdout: "pipe",
-    stderr: "pipe",
-    windowsHide: true,
-  })
+  const proc = lancerGit(["ls-files", "-co", "--exclude-standard", "-z", "--", "."], root) // kua_change
   const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
   if (code !== 0) return []
   return Array.from(new Set(text.split("\0").filter(Boolean))).sort((a, b) => a.localeCompare(b))

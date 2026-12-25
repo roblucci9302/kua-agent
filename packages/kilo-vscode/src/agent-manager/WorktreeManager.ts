@@ -10,7 +10,7 @@ import * as path from "path"
 import * as fs from "fs"
 import { createHash, randomUUID } from "crypto"
 import type { SimpleGit } from "simple-git" // kua_change
-import { ouvrirGit } from "../kua/git" // kua_change
+import { dossiersGit, ouvrirGit } from "../kua/git" // kua_change
 import { generateBranchName, sanitizeBranchName } from "./branch-name"
 import { type GitOps, isKiloOwnedSshCommand, nonInteractiveEnv } from "./GitOps"
 import { execWithShellEnv } from "./shell-env"
@@ -239,16 +239,17 @@ export class WorktreeManager {
     return result
   }
 
-  private client(cwd: string, ssh = false, allow: readonly string[] = []): SimpleGit {
+  private client(cwd: string, ssh = false, allow: readonly string[] = [], env?: NodeJS.ProcessEnv): SimpleGit { // kua_change
     // kua_change - git reste dans la racine du projet
-    return ouvrirGit(cwd, {
+    const options = {
       binary: this.binary,
-      allowEnvironment: allow,
+      allowEnvironment: [...allow],
       unsafe: {
         allowUnsafeCustomBinary: this.binary !== "git",
         allowUnsafeSshCommand: ssh,
       },
-    })
+    }
+    return ouvrirGit(cwd, options, env) // kua_change
   }
 
   // ---------------------------------------------------------------------------
@@ -1004,10 +1005,7 @@ export class WorktreeManager {
     if (stat.isDirectory()) return gitPath
     if (!stat.isFile()) return undefined
 
-    const content = await fs.promises.readFile(gitPath, "utf-8")
-    const match = content.match(/^gitdir:\s*(.+)$/m)
-    if (!match) return undefined
-    return path.resolve(worktreePath, match[1].trim())
+    return dossiersGit(worktreePath)?.propre // kua_change - un seul lecteur de `.git`
   }
 
   private async readMetadataFrom(worktreePath: string, dirName: string): Promise<Metadata | undefined> {
@@ -1309,8 +1307,8 @@ export class WorktreeManager {
     for (const key of Object.keys(env)) {
       if (key.toUpperCase().startsWith("GIT_") && !allow.includes(key)) delete env[key]
     }
-    await this.client(this.root, true, allow)
-      .env(env)
+    // kua_change - `env` passe par le lanceur, qui y laisse ce qui tient git dans la racine du projet
+    await this.client(this.root, true, allow, env)
       .raw(["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`])
     WorktreeManager.fetchCache.set(key, Date.now())
   }

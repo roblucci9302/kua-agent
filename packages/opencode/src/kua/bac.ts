@@ -14,20 +14,20 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
 } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Context, Effect } from "effect"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
-import { dossierGit, racineGit, reel } from "@opencode-ai/core/kua/racine"
+import { lireDepot, racineGit, reel } from "@opencode-ai/core/kua/racine"
 import {
   canonicalize,
   current,
   illisible,
   run as executerDansLeBac,
   unrestricted,
+  type DepotCommun,
   type PathRule,
   type Profile,
   type Racine,
@@ -352,8 +352,9 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
   if (!regles) return bac
   const maisons = [...new Set(regles.maisons.map(reel))]
   // Ouvert comme projet, le dossier personnel reste fermé.
-  const depot = racineGit(reel(ici))
-  const duProjet = [reel(ici), depot, depot && depotCommun(depot)].filter(
+  const depot = racineGit(ici)
+  const lie = depot && depotCommun(depot, maisons)
+  const duProjet = [reel(ici), depot, ...(lie ? partiesLues(lie) : [])].filter(
     (place): place is string => place !== undefined && !contient(place, maisons),
   )
   const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
@@ -427,24 +428,21 @@ function etapes(chemin: string): string[] {
   return trouvees
 }
 
-function contenu(chemin: string) {
-  try {
-    return readFileSync(chemin, "utf8").trim()
-  } catch {
-    return undefined
-  }
+/**
+ * Le dépôt d'une copie de travail liée, où `git commit` écrit : la fiche et la copie se désignent l'une l'autre
+ * (`@opencode-ai/core/kua/racine`). Il ne s'ouvre jamais en entier, car un projet peut présenter ainsi le dossier qui le
+ * contient : seulement par les parties que git lui connaît (`partiesLues`, et `DepotCommun` dans `kilo-sandbox`).
+ */
+function depotCommun(projet: string, maisons: readonly string[]): DepotCommun | undefined {
+  const lecture = lireDepot(projet)
+  if (lecture.etat !== "depot" || lecture.depot.racine !== reel(projet)) return undefined
+  const { git, commun } = lecture.depot
+  return commun && !contient(commun, maisons) ? { depot: commun, fiche: git } : undefined
 }
 
-/**
- * Le dossier git commun d'un dossier de travail lié, où `git commit` écrit. Il ne s'ouvre que si ce dépôt désigne lui
- * aussi le projet, et si la fiche de la copie est rangée chez lui : un `.git` écrit à la main n'ouvre rien.
- */
-export function depotCommun(projet: string): string | undefined {
-  const { git, commun, inventee } = dossierGit(projet)
-  if (!commun || inventee) return undefined
-  const retour = contenu(path.join(git, "gitdir"))
-  return retour && reel(path.resolve(git, retour)) === reel(path.join(projet, GIT)) ? commun : undefined
-}
+/** Ce que git lit d'un dépôt commun depuis une copie. Ni ses crochets, ni ses sous-modules, ni les autres copies. */
+const LUES = ["HEAD", "config", "packed-refs", "shallow", "info", "objects", "refs", "logs", "reftable"]
+const partiesLues = ({ depot, fiche }: DepotCommun) => [fiche, ...LUES.map((nom) => path.join(depot, nom))]
 
 /** Le même bac, où `git` peut travailler : `.git` s'écrit, sauf ce qui exécuterait du code. Aucune clé ne s'y ouvre. */
 export function elargirPourGit(bac: Profile): Profile {
@@ -452,13 +450,13 @@ export function elargirPourGit(bac: Profile): Profile {
   if (!regles) return bac
   const maisons = regles.maisons.map(reel)
   const communs = regles.projets
-    .map(depotCommun)
-    .filter((commun): commun is string => commun !== undefined && !contient(commun, maisons))
+    .map((projet) => depotCommun(projet, maisons))
+    .filter((commun) => commun !== undefined)
   return {
     ...bac,
     filesystem: {
       ...bac.filesystem,
-      allowWrite: [...bac.filesystem.allowWrite, ...communs.map(dossier)],
+      allowWrite: [...bac.filesystem.allowWrite, ...communs.map(({ depot }) => dossier(depot))],
       denyNames: bac.filesystem.denyNames.filter((nom) => nom !== GIT),
       kua: { ...regles, git: { communs } },
     },

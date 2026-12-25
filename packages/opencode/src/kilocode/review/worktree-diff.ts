@@ -1,5 +1,5 @@
 // kilocode_change - new file
-import { $ } from "@/kua/git-coquille" // kua_change - git reste dans la racine du projet
+import { $ } from "@/kua/git" // kua_change - git reste dans la racine du projet
 import { createTwoFilesPatch } from "diff"
 import fs from "node:fs/promises"
 import path from "node:path"

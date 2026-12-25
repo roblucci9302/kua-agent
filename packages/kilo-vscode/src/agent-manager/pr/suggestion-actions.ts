@@ -4,6 +4,7 @@ import * as path from "node:path"
 import { createTwoFilesPatch, diffArrays } from "diff"
 import { Marked } from "marked"
 import { exec } from "../../util/process"
+import { racineLue } from "../../kua/git" // kua_change
 import type { PRReviewResult, PRTarget } from "../../shared/pr-comment-actions"
 import { execGhRead } from "../gh"
 import type { PRReviewContext, PRReviewHost } from "./review-context"
@@ -319,8 +320,9 @@ export class PRSuggestionActions {
   private async snapshot(context: PRReviewContext, comment: string, index: number) {
     const { node, start, end, thread, body, block } = await this.source(context, comment, index)
     const directory = fs.realpathSync(context.directory)
-    require(fs.realpathSync((await git(directory, ["rev-parse", "--show-toplevel"])).trim()) ===
-      directory, "Worktree root changed")
+    // kua_change - sa racine se lit sur le disque
+    const racine = racineLue(directory, (await git(directory, ["rev-parse", "--show-toplevel"])).trim())
+    require(racine !== undefined && fs.realpathSync(racine) === directory, "Worktree root changed") // kua_change
     const head = (await git(directory, ["rev-parse", "HEAD"])).trim()
     const branch = (await git(directory, ["symbolic-ref", "--short", "HEAD"])).trim()
     require(branch === context.branch &&

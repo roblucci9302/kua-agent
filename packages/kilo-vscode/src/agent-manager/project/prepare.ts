@@ -5,6 +5,7 @@ import { MISSING_GIT } from "../git-errors"
 import { isRestrictedRoot } from "../home-workspace"
 import { canonicalizePath, resolveProjectRoot, samePath } from "./paths"
 import { validName } from "./validation"
+import { lireDepot } from "@opencode-ai/core/kua/racine" // kua_change
 
 type Git = Pick<GitOps, "execGit">
 
@@ -74,6 +75,8 @@ async function exists(file: string) {
 /** Probe without interpreting missing Git, broken metadata, or unsafe ownership as a non-repository. */
 export async function inspect(dir: string, git: Git): Promise<{ root: string | undefined; empty: boolean }> {
   const real = await directory(dir)
+  // kua_change - un `.git` que git lirait autrement que Kua : ni un projet, ni un dossier où créer un dépôt
+  if (lireDepot(real).etat === "refus") throw new Error(`Cannot initialize a folder with existing or broken Git metadata: ${real}`)
   const result = await git.execGit(["rev-parse", "--show-toplevel"], real, { env: environment() })
   if (result.code !== 0) {
     const missing = /^fatal: not a git repository \(or any of the parent directories\): \.git\s*$/.test(result.stderr)

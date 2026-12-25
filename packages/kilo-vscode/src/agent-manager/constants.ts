@@ -1,5 +1,6 @@
 import * as fs from "node:fs"
 import * as path from "node:path"
+import { dossiersGit } from "../kua/git" // kua_change
 
 // TODO: Remove the legacy .kilocode -> .kilo migration helpers below after the
 // GA release cleanup tracked in https://github.com/Kilo-Org/kilocode/issues/6986.
@@ -123,11 +124,9 @@ export async function resolveGitDir(root: string): Promise<string> {
   const stat = await fs.promises.stat(gitPath)
   if (stat.isDirectory()) return gitPath
 
-  const content = await fs.promises.readFile(gitPath, "utf-8")
-  const match = content.match(/^gitdir:\s*(.+)$/m)
-  if (!match) throw new Error("Invalid .git file format")
-  // gitdir points to e.g. /repo/.git/worktrees/foo — go up two levels to /repo/.git
-  return path.resolve(path.dirname(gitPath), match[1].trim(), "..", "..")
+  const commun = dossiersGit(root)?.commun // kua_change - un seul lecteur de `.git`
+  if (!commun) throw new Error("Invalid .git file format")
+  return commun // kua_change
 }
 
 /**

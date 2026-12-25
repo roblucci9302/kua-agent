@@ -1,7 +1,8 @@
 import * as nodePath from "path"
 import * as fs from "fs/promises"
-import * as cp from "child_process"
-import { environnementGit } from "@opencode-ai/core/kua/racine" // kua_change
+import type { ExecException } from "child_process" // kua_change
+import { dansLeDepot } from "../kua/git" // kua_change - git reste dans la racine du projet
+import { exec, spawn } from "../util/process" // kua_change
 
 /**
  * Portable git state snapshot — captures uncommitted changes as patches
@@ -36,31 +37,26 @@ function git(
   stdin?: string,
   binary = "git",
 ): Promise<{ code: number; stdout: string; stderr: string }> {
-  const env = environnementGit(args, cwd) // kua_change - git reste dans la racine du projet
+  const options = dansLeDepot(args, { cwd }) // kua_change - `binary` : le git que l'utilisateur a choisi
   return new Promise((resolve) => {
     if (stdin !== undefined) {
       // Use spawn for stdin piping — execFile doesn't reliably create a stdin pipe
-      const child = cp.spawn(binary, args, { cwd, env, windowsHide: true }) // kua_change
+      const child = spawn(binary, args, { ...options, stdio: "pipe" }) // kua_change
       let stdout = ""
       let stderr = ""
-      child.stdout.on("data", (d: Buffer) => (stdout += d.toString()))
-      child.stderr.on("data", (d: Buffer) => (stderr += d.toString()))
+      child.stdout?.on("data", (d: Buffer) => (stdout += d.toString()))
+      child.stderr?.on("data", (d: Buffer) => (stderr += d.toString()))
       child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }))
-      child.stdin.end(stdin)
+      child.stdin?.end(stdin)
     } else {
-      cp.execFile(
-        binary,
-        args,
-        { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true }, // kua_change
-        (error, stdout, stderr) => {
-          if (!error) {
-            resolve({ code: 0, stdout, stderr })
-            return
-          }
-          const exec = error as cp.ExecException
-          resolve({ code: typeof exec.code === "number" ? exec.code : 1, stdout: stdout ?? "", stderr: stderr ?? "" })
-        },
+      // kua_change start - le lanceur du paquet
+      exec(binary, args, { ...options, maxBuffer: 64 * 1024 * 1024 }).then(
+        ({ stdout, stderr }) => resolve({ code: 0, stdout, stderr }),
+        // `execFile` rejette avec cette erreur, qui porte les deux sorties
+        ({ code, stdout, stderr }: ExecException) =>
+          resolve({ code: typeof code === "number" ? code : 1, stdout: stdout ?? "", stderr: stderr ?? "" }),
       )
+      // kua_change end
     }
   })
 }

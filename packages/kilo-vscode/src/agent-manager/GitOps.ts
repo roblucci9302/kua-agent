@@ -3,7 +3,7 @@ import * as os from "os"
 import * as fs from "fs/promises"
 import { spawn } from "../util/process"
 import type { GitExecutable } from "../util/git-executable"
-import { ouvrirGit } from "../kua/git" // kua_change
+import { dansLeDepot, ouvrirGit, racineLue } from "../kua/git" // kua_change
 import {
   parseWorktreeList,
   normalizePath,
@@ -231,7 +231,8 @@ export class GitOps {
   }
 
   async root(cwd: string): Promise<string | undefined> {
-    return this.raw(["rev-parse", "--show-toplevel"], cwd).catch(() => undefined)
+    // kua_change - git dit s'il y a un dépôt ; sa racine se lit sur le disque
+    return racineLue(cwd, await this.raw(["rev-parse", "--show-toplevel"], cwd).catch(() => undefined))
   }
 
   /**
@@ -715,8 +716,7 @@ export class GitOps {
 
     return new Promise<ExecBufferResult>((resolve) => {
       const child = spawn(cmd, args, {
-        cwd,
-        env: options?.env,
+        ...dansLeDepot(args, { cwd, env: options?.env }), // kua_change - `cmd` : le git que l'utilisateur a choisi
         stdio: ["pipe", "pipe", "pipe"],
       })
       const out: Buffer[] = []
