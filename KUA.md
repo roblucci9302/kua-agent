@@ -135,8 +135,10 @@ Ajouté :
   scénario `compte.json`) : page « Compte », « Se déconnecter », reconnexion et réponse, puis compte coupé par
   `admin.ts` et retour à l'écran qui dit pourquoi ; repères de la page : « CONTRAT DE LA PAGE COMPTE ». Parcours
   `langue` (scénario `langue.json`) : sur le Mac de GitHub seulement, la langue du système réglée puis remise ; en
-  français, la coque, l'éditeur et l'extension Git en français dès le premier lancement puis application déplacée ;
-  témoin en anglais ; les menus de macOS quand System Events répond. Parcours
+  français, la coque, l'éditeur et l'extension Git en français dès le premier lancement ; application copiée, copie
+  lancée, original supprimé, copie relancée deux fois ; application déplacée ; témoin en anglais ; les menus de macOS
+  quand System Events répond. À chaque lancement, le temps d'affichage du panneau de l'agent est noté (90 s au plus),
+  hors verdict. Parcours
   `agent-dossier` (M6c, scénario `dossier.json`), le seul qui lance Kua sans `--disable-workspace-trust` : le dossier neuf
   s'ouvre en « Restricted Mode », sans question (`security.workspace.trust.startupPrompt` vaut `never` par défaut) ; la
   vue d'explication, aucun moteur ni demande ; approbation par le bouton ; la même barre montre l'agent sans relancer

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as banc from "../mesurer-coque.mjs";
+import { DELAI_GARDE_LANGUE_MS } from "../verifier-ecran.mjs";
 
 const lu = {
   fr: { sections: ["Structure", "Chronologie"], onglets: ["Fichiers", "Recherche", "Versions"], texte: "Explorateur Structure Chronologie", etat: "L 1, col 1 Espaces : 2", versions: "Le dossier n'a pas de référentiel Git", boutons: ["Initialiser un dépôt", "Publier sur GitHub"], menus: ["Apple", "Kua", "Fichier", "Edition"] },
@@ -50,6 +51,7 @@ test("langue : la langue d'avant est remise, ou le réglage retiré s'il n'exist
   }
 });
 
-test("langue est un mode du banc", () => {
+test("langue est un mode du banc, dont la garde laisse le banc ranger avant de l'arrêter", () => {
   assert.ok(banc.MODES.includes("langue"));
+  assert.ok(banc.DELAI_GLOBAL_LANGUE_MS + 30_000 <= DELAI_GARDE_LANGUE_MS);
 });

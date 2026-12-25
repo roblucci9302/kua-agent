@@ -119,9 +119,12 @@
 // de cette vue est écrite dans ce fichier (une ligne par message, en secondes depuis la connexion).
 // langue : sur un Mac de GitHub seulement (il change la langue du système, puis la remet). Système en français, profil et
 // dossier personnel neufs, sans `--locale` ni argv.json : dès le premier lancement, la coque et l'éditeur en français ;
-// puis l'application déplacée et rouverte, toujours en français ; témoin, système en anglais : tout en anglais.
+// puis l'application copiée, la copie lancée, l'original supprimé (mis de côté, puis remis à la fin) et la copie relancée
+// deux fois ; puis l'application déplacée et rouverte, toujours en français ; témoin, système en anglais : tout en anglais.
+// À chaque lancement, le temps que met le panneau de l'agent à afficher quelque chose est noté (90 s au plus), sans
+// compter dans le verdict ; vide, les journaux utiles sont écrits.
 // Textes visibles lus dans la page, menus de macOS lus par System Events quand il répond. --capture f.png : le premier
-// lancement ; f-premier-versions.png, f-deplace.png, f-temoin.png et f-temoin-versions.png à côté.
+// lancement ; les images des autres lancements à côté (f-copie, f-relance-1, f-relance-2, f-deplace, f-temoin, et « -versions »).
 // Sortie : 0 si toutes les mesures du mode sont bonnes, 1 sinon, 2 si l'application ne démarre pas.
 
 import { execFile, execFileSync, spawn } from "node:child_process";
@@ -4237,7 +4240,10 @@ async function capturer(client, fichier) {
 }
 
 // Langue de l'éditeur (mode « langue »). Textes écrits en dur, jamais lus dans les traductions de l'application.
-const DELAI_GLOBAL_LANGUE_MS = 330_000;
+// Six lancements et une copie de l'application ; chaque lancement peut attendre le panneau jusqu'au bout.
+export const DELAI_GLOBAL_LANGUE_MS = 720_000;
+const DELAI_PANNEAU_AGENT_MS = 90_000;
+const DELAI_LECTURE_PANNEAU_MS = 5_000;
 const DELAI_VUE_MS = 20_000;
 const DELAI_MENUS_MS = 20_000;
 export const ATTENDU_LANGUE = {
@@ -4324,9 +4330,44 @@ async function cliquerAu(client, expression) {
   return true;
 }
 
-// Un lancement de Kua sur ce profil : explorateur, menus, puis la vue Versions. Les textes lus sont écrits au journal.
-async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe) {
+// Mesure seulement, hors verdict : au bout de combien de temps après le lancement le panneau de l'agent affiche du
+// texte. Vide au bout du délai : ce qui était là et les journaux utiles sont écrits.
+async function chronometrerPanneau(port, espace, debut, etape) {
+  const contenu = `(${DOC_AGENT})?.body?.innerText?.replace(/\\s+/g, ' ').trim().slice(0, 80) ?? null`;
+  let vue = null;
+  let vu = "vue absente";
+  while (Date.now() - debut < DELAI_PANNEAU_AGENT_MS) {
+    try {
+      if (!vue) {
+        const url = await trouverCibleAgent(port, PAS_SONDAGE_MS);
+        if (url) vue = await connecter(url);
+      }
+      if (vue) {
+        const texte = await Promise.race([vue.evaluer(contenu), attendre(DELAI_LECTURE_PANNEAU_MS).then(() => { throw new Error("vue muette"); })]);
+        if (texte) {
+          console.log(`panneau de l'agent, ${etape} : affiché ${((Date.now() - debut) / 1000).toFixed(1)} s après le lancement : « ${texte} »`);
+          vue.fermer();
+          return;
+        }
+        vu = texte === null ? "vue sans document" : "document sans texte";
+      }
+    } catch (erreur) {
+      vu = erreur.message;
+      vue?.fermer();
+      vue = null;
+    }
+    await attendre(PAS_SONDAGE_MS);
+  }
+  vue?.fermer();
+  console.log(`panneau de l'agent, ${etape} : vide ${DELAI_PANNEAU_AGENT_MS / 1000} s après le lancement (${vu})`);
+  await decrireVueAbsente(port, espace);
+}
+
+// Un lancement de Kua sur ce profil : explorateur, panneau de l'agent, menus, puis la vue Versions. Les textes lus sont
+// écrits au journal.
+async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe, etape) {
   const port = await portLibre();
+  const debut = Date.now();
   etat.processus = lancerKua(app, espace, port, true, env);
   etat.processus.on("error", () => {});
   const client = await connecter(await trouverPageWorkbench(port));
@@ -4335,6 +4376,7 @@ async function lireKuaEnLangue(app, espace, env, etat, capture, suffixe) {
   await attendreCondition(client, `document.querySelectorAll('.part.sidebar .pane-header').length >= 3`, DELAI_VUE_MS);
   await attendre(REPOS_ACCUEIL_MS);
   const lu = await client.evaluer(EXPR_LANGUE);
+  await chronometrerPanneau(port, espace, debut, etape);
   if (capture) await capturer(client, capture.replace(/\.png$/, `${suffixe}.png`));
   lu.menus = lireMenus(etat.processus.pid);
   await cliquerAu(client, `(() => { ${OUTILS_PAGE} const b = [...document.querySelectorAll('.part.sidebar .composite-bar .action-item')].filter(visible)[2];
@@ -4360,8 +4402,8 @@ function preparerLangue() {
   return { espace, env: { ...env, HOME: home, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" } };
 }
 
-// Où l'application déplacée range ses traductions, d'après les deux fichiers que l'éditeur relit.
-function lignesChemins(espace, app) {
+// Où l'application déplacée ou copiée range ses traductions, d'après les deux fichiers que l'éditeur relit.
+function lignesChemins(espace, app, etape) {
   const lire = (chemin) => { try { return JSON.parse(readFileSync(chemin, "utf8")); } catch { return null; } };
   const attendu = join(app, "Contents", "Resources", "app", "extensions");
   let tcf = null;
@@ -4371,7 +4413,7 @@ function lignesChemins(espace, app) {
   } catch { /* pas de cache : la ligne le dit */ }
   const paquet = lire(join(espace.profil, "languagepacks.json"))?.fr?.translations?.vscode ?? null;
   return [["languagepacks.json", paquet], ["tcf.json", tcf]].map(([nom, chemin]) =>
-    ligne(`application déplacée : ${nom}`, "désigne la nouvelle place", !chemin ? "absent" : chemin.startsWith(attendu) ? "la nouvelle place" : "une autre place", !!chemin?.startsWith(attendu)));
+    ligne(`${etape} : ${nom}`, "désigne la nouvelle place", !chemin ? "absent" : chemin.startsWith(attendu) ? "la nouvelle place" : "une autre place", !!chemin?.startsWith(attendu)));
 }
 
 async function mesurerLangue(options, etat) {
@@ -4379,31 +4421,55 @@ async function mesurerLangue(options, etat) {
   const app = realpathSync(resolve(options.cheminApp));
   const resultats = [];
   let ailleurs = null;
+  let copie = null;
+  let ecarte = null;
   let premierEspace = null;
+  const lancement = async (chemin, profil, langue, etape, suffixe) =>
+    resultats.push(...lignesLangue(await lireKuaEnLangue(chemin, profil.espace, profil.env, etat, options.capture, suffixe, etape), langue, etape));
+  // Une place neuve à côté de l'application, sur le même volume.
+  const place = (prefixe) => join(mkdtempSync(join(dirname(app), prefixe)), "Kua.app");
+  const remettre = () => {
+    for (const autre of [ecarte, ailleurs]) {
+      if (!autre || !existsSync(autre)) continue;
+      renameSync(autre, app);
+      rmdirSync(dirname(autre));
+    }
+    ecarte = ailleurs = null;
+    if (copie) rmSync(dirname(copie), { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
+    copie = null;
+  };
   try {
     systeme.regler(ATTENDU_LANGUE.fr.systeme);
     const francais = preparerLangue();
     premierEspace = etat.espace = francais.espace;
-    resultats.push(...lignesLangue(await lireKuaEnLangue(app, francais.espace, francais.env, etat, options.capture, ""), "fr", "premier lancement"));
+    await lancement(app, francais, "fr", "premier lancement", "");
     if (options.capture) renameSync(options.capture.replace(/\.png$/, "-versions.png"), options.capture.replace(/\.png$/, "-premier-versions.png"));
-    // Même volume, à côté de l'original : un simple renommage, défait quoi qu'il arrive.
-    ailleurs = join(mkdtempSync(join(dirname(app), "kua-deplace-")), "Kua.app");
+    // Comme une personne : l'application copiée ailleurs, la copie lancée, puis l'original supprimé. Il est seulement
+    // mis de côté : le témoin s'en ressert.
+    copie = place("kua-copie-");
+    execFileSync("ditto", [app, copie]);
+    await lancement(copie, francais, "fr", "copie lancée, original présent", "-copie");
+    ecarte = place("kua-ecarte-");
+    renameSync(app, ecarte);
+    for (const rang of [1, 2]) {
+      const etape = `copie relancée (${rang}), original supprimé`;
+      await lancement(copie, francais, "fr", etape, `-relance-${rang}`);
+      resultats.push(...lignesChemins(francais.espace, copie, etape));
+    }
+    remettre();
+    // Un simple renommage, défait quoi qu'il arrive.
+    ailleurs = place("kua-deplace-");
     renameSync(app, ailleurs);
-    resultats.push(...lignesLangue(await lireKuaEnLangue(ailleurs, francais.espace, francais.env, etat, options.capture, "-deplace"), "fr", "application déplacée"));
-    resultats.push(...lignesChemins(francais.espace, ailleurs));
-    renameSync(ailleurs, app);
-    rmdirSync(dirname(ailleurs));
-    ailleurs = null;
+    await lancement(ailleurs, francais, "fr", "application déplacée", "-deplace");
+    resultats.push(...lignesChemins(francais.espace, ailleurs, "application déplacée"));
+    remettre();
     systeme.regler(ATTENDU_LANGUE.en.systeme);
     const temoin = preparerLangue();
     etat.espace = temoin.espace;
-    resultats.push(...lignesLangue(await lireKuaEnLangue(app, temoin.espace, temoin.env, etat, options.capture, "-temoin"), "en", "témoin en anglais"));
+    await lancement(app, temoin, "en", "témoin en anglais", "-temoin");
   } finally {
     await arreterKua(etat.processus);
-    if (ailleurs && existsSync(ailleurs)) {
-      renameSync(ailleurs, app);
-      rmdirSync(dirname(ailleurs));
-    }
+    remettre();
     systeme.remettre();
     // fermerSeance ne range que le dernier espace.
     if (premierEspace && premierEspace !== etat.espace) rmSync(premierEspace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
