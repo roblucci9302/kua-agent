@@ -2,7 +2,9 @@
 // Ce que la carte d'une sortie du bac lit dans la demande, et la fin d'une commande trop longue pour un coup d'œil.
 import { displayText } from "../components/chat/permission-dock-utils"
 import { normalizeUrls } from "../../../../opencode/src/kilocode/util/url"
+import { resolveTemplate } from "../context/language-utils"
 import type { PermissionRequest } from "../types/messages"
+import { texteKua } from "./textes"
 
 export interface Sortie {
   raison?: string
@@ -14,6 +16,13 @@ const SIGNES_COURTS = 240
 const SIGNES_DE_FIN = 160
 /** Des blancs d'affilée, ou des lignes vides, servent à pousser une suite hors de la vue. */
 const BLANCS = /[^\S\n]{4,}|\s*\n\s*\n\s*/g
+
+type Cle = "titre" | "avertissement" | "raison" | "sansRaison" | "dossier" | "fin"
+
+/** Un texte de cette carte. Il n'existe que chez Kua : le dictionnaire hérité ne connaît pas ces clés. */
+export function texteSortie(langue: string, cle: Cle, valeurs?: Record<string, string | number>) {
+  return resolveTemplate(texteKua(langue, `kua.sortie.${cle}`) ?? "", valeurs)
+}
 
 function texte(valeur: unknown) {
   return typeof valeur === "string" && valeur.trim() !== "" ? valeur : undefined

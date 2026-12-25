@@ -10,6 +10,7 @@ import { Cause, Effect, Exit, Fiber, Layer, type Scope } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Database } from "@opencode-ai/core/database/database"
+import { SessionProjector } from "@opencode-ai/core/session/projector"
 import type { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { run } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
@@ -36,7 +37,7 @@ const RAISON = "Le bac refuse d'écrire dans l'autre dossier."
 // Un seul groupe : le service des permissions et les sessions partagent la même base.
 const complete = Layer.mergeAll(
   couche,
-  AppNodeBuilder.build(LayerNode.group([Permission.node, Session.node, Database.node])),
+  AppNodeBuilder.build(LayerNode.group([Permission.node, Session.node, SessionProjector.node, Database.node])),
 )
 type Tout = Layer.Success<typeof complete>
 type Demande = Parameters<Tool.Context["ask"]>[0]

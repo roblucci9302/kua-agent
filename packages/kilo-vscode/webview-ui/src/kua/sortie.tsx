@@ -5,7 +5,7 @@
 import { Show } from "solid-js"
 import { useLanguage } from "../context/language"
 import { displayText } from "../components/chat/permission-dock-utils"
-import { finDeCommande, type Sortie } from "./sortie-lecture"
+import { finDeCommande, texteSortie, type Sortie } from "./sortie-lecture"
 
 /** Sous la commande : où elle tourne, si ce n'est pas le projet, puis la raison de l'agent. */
 export function RaisonDeSortie(props: { sortie: Sortie }) {
@@ -15,15 +15,15 @@ export function RaisonDeSortie(props: { sortie: Sortie }) {
       <Show when={props.sortie.dossier}>
         {(dossier) => (
           <div data-slot="permission-hint" data-wrap data-kua="sortie-dossier">
-            {language.t("kua.sortie.dossier")} <code>{displayText(dossier())}</code>
+            {texteSortie(language.locale(), "dossier")} <code>{displayText(dossier())}</code>
           </div>
         )}
       </Show>
       <div data-slot="permission-hint" data-wrap data-kua="sortie-raison">
-        <Show when={props.sortie.raison} fallback={language.t("kua.sortie.sansRaison")}>
+        <Show when={props.sortie.raison} fallback={texteSortie(language.locale(), "sansRaison")}>
           {(raison) => (
             <>
-              {language.t("kua.sortie.raison")} <q>{displayText(raison())}</q>
+              {texteSortie(language.locale(), "raison")} <q>{displayText(raison())}</q>
             </>
           )}
         </Show>
@@ -39,7 +39,7 @@ export function FinDeCommande(props: { commande: string }) {
     <Show when={finDeCommande(props.commande)}>
       {(longue) => (
         <div data-kua="sortie-fin">
-          {language.t("kua.sortie.fin", { lignes: String(longue().lignes) })} <code>{longue().fin}</code>
+          {texteSortie(language.locale(), "fin", { lignes: longue().lignes })} <code>{longue().fin}</code>
         </div>
       )}
     </Show>

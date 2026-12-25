@@ -37,7 +37,7 @@ import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
 import { FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
-import { lireSortie } from "../../kua/sortie-lecture" // kua_change: M12a
+import { lireSortie, texteSortie } from "../../kua/sortie-lecture" // kua_change: M12a
 
 let rulesExpandedPreference = false
 
@@ -194,7 +194,7 @@ export const PermissionDock: Component<{
   }
 
   const title = () => {
-    if (sortie()) return language.t("kua.sortie.titre") // kua_change: M12a
+    if (sortie()) return texteSortie(language.locale(), "titre") // kua_change: M12a
     if (sandboxEscalation()) return language.t("notification.permission.titleSandboxEscalation")
     const skill = props.request.args?.skill
     if (skillShell() && typeof skill === "string" && skill.length > 0)
@@ -404,13 +404,18 @@ export const PermissionDock: Component<{
                   </Show>
                   <Show when={sandboxEscalation()}>
                     {/* kua_change: M12a, l'avertissement d'une sortie du bac remplace la phrase de git */}
-                    <div data-slot="permission-hint" data-wrap data-kua={sortie() ? "sortie-avertissement" : undefined}>
-                      {language.t(
-                        sortie()
-                          ? "kua.sortie.avertissement"
-                          : "notification.permission.descriptionSandboxEscalation",
-                      )}
-                    </div>
+                    <Show
+                      when={sortie()}
+                      fallback={
+                        <div data-slot="permission-hint">
+                          {language.t("notification.permission.descriptionSandboxEscalation")}
+                        </div>
+                      }
+                    >
+                      <div data-slot="permission-hint" data-wrap data-kua="sortie-avertissement">
+                        {texteSortie(language.locale(), "avertissement")}
+                      </div>
+                    </Show>
                   </Show>
                   <Show when={command()}>
                     {(cmd) => (

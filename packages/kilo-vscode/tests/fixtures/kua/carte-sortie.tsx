@@ -49,10 +49,7 @@ function monter(langue: string, args: PermissionRequest["args"]) {
     always: [],
     args: { ...args, sandboxEscalation: true },
   }
-  const language = {
-    t: (cle: string, valeurs: Record<string, string> = {}) =>
-      (texteKua(langue, cle) ?? cle).replace(/\{\{(\w+)\}\}/g, (_, nom: string) => valeurs[nom] ?? ""),
-  }
+  const language = { locale: () => langue, t: (cle: string) => texteKua(langue, cle) ?? cle }
   const dispose = render(
     () => (
       // as never : la carte ne lit que ces quelques valeurs de chaque contexte.
