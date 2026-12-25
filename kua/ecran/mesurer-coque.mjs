@@ -4005,7 +4005,7 @@ const EXPR_CARTE_BAC = `(() => { ${OUTILS_PAGE}
   const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible); if (!carte) return null;
   carte.scrollIntoView({ block: 'end' });
   const un = (s) => { const e = carte.querySelector(s); return e && visible(e) ? e : null; };
-  const lire = (e) => e ? e.textContent.replace(/\s+/g, ' ').trim() : null;
+  const lire = (e) => e ? e.textContent.replace(/\\s+/g, ' ').trim() : null;
   // Le haut, le milieu et le bas de la partie doivent être à elle : rien ne la recouvre ni ne la rogne.
   const entiere = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2;
     return !(e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)

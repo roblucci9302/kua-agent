@@ -75,7 +75,7 @@ class KuaAuBac {
     ];
     const avertissement = defauts.autreAvertissement ? "Cette commande demande une permission." : textes.avertissement;
     const raison = defauts.raisonSansEtiquette
-      ? [h("q", { rang: 14 }, carte.raison)]
+      ? [h("q", { rang: 14 }, carte.raison ?? "")]
       : [textes.raison, " ", h("q", { rang: 14 }, carte.raison ?? "")];
     const commande = h("div", { "data-slot": "permission-command", rang: 13 },
       h("div", { "data-slot": "permission-command-code", contenu: true },
