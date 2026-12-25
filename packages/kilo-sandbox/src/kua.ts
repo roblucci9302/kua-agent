@@ -82,9 +82,9 @@ interface Param {
 const GIT = ".git"
 /** Entrées d'un dossier git qui font exécuter du code (`core.fsmonitor`, `core.hooksPath`, crochets, sous-modules). */
 const GIT_FERMES = ["config", "config.lock", "config.worktree", "config.worktree.lock", "commondir", "hooks", "modules"]
-/** Et celles d'un dossier de travail lié, sous `.git/worktrees/<nom>/`. */
+/** Et celles d'un dossier de travail lié, sous `.git/worktrees/<nom>/` : git y range aussi ses sous-modules. */
 const ARBRES = "worktrees"
-const ARBRE_FERMES = ["commondir", "gitdir", "config.worktree", "config.worktree.lock"]
+const ARBRE_FERMES = ["commondir", "gitdir", "config.worktree", "config.worktree.lock", "modules"]
 /** `.git/worktrees` et `.git/worktrees/<nom>` : remplacés en bloc, ils apporteraient ces entrées avec eux. */
 const PROFONDEUR_D_UN_ARBRE = 2
 /**
