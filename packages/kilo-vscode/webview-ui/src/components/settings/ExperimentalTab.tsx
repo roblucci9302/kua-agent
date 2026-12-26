@@ -26,7 +26,7 @@ const LINK_OPTIONS: ShareOption[] = [
 ]
 
 const ExperimentalTab: Component = () => {
-  const { sienne: config, settings, updateConfig, applySetting } = useConfig() // kua_change
+  const { sienne: config, personnelle, settings, updateConfig, applySetting } = useConfig() // kua_change
   const language = useLanguage()
   const imageModels = useImageModels()
 
@@ -34,7 +34,7 @@ const ExperimentalTab: Component = () => {
 
   const updateExperimental = (key: string, value: unknown) => {
     updateConfig({
-      experimental: { ...experimental(), [key]: value },
+      experimental: { [key]: value }, // kua_change: le seul réglage changé, sans recopier ceux du projet
     })
   }
 
@@ -331,7 +331,7 @@ const ExperimentalTab: Component = () => {
         {language.t("settings.experimental.globIncludeIgnored.title")}
       </h4>
       <PatternList
-        patterns={experimental().glob_include_ignored ?? []}
+        patterns={personnelle().experimental?.glob_include_ignored ?? []} // kua_change: la liste s'enregistre entière
         description={language.t("settings.experimental.globIncludeIgnored.description")}
         placeholder="e.g. packages/*/dist"
         onChange={(patterns) => updateExperimental("glob_include_ignored", patterns)}

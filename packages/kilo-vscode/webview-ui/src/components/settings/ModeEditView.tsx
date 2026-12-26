@@ -28,7 +28,7 @@ interface Props {
 
 const ModeEditView: Component<Props> = (props) => {
   const language = useLanguage()
-  const { config: melee, sienne: config, updateConfig } = useConfig() // kua_change
+  const { config: melee, sienne: config, personnelle, updateConfig } = useConfig() // kua_change
   const provider = useProvider()
   const session = useSession()
 
@@ -39,7 +39,7 @@ const ModeEditView: Component<Props> = (props) => {
   const native = () => agent()?.native ?? false
   const [expanded, setExpanded] = createSignal(false)
 
-  const cfg = createMemo<AgentConfig>(() => agentMontre(melee(), config(), props.name)) // kua_change
+  const cfg = createMemo<AgentConfig>(() => agentMontre(melee(), config(), props.name, !!agent())) // kua_change
   const model = createMemo(() => parseModelString(cfg().model ?? undefined))
   const variants = createMemo(() => {
     const sel = model()
@@ -62,7 +62,8 @@ const ModeEditView: Component<Props> = (props) => {
   const selectModel = (providerID: string, modelID: string) => {
     const sel = { providerID, modelID }
     const list = Object.keys(provider.findModel(sel)?.variants ?? {})
-    update(modelPatch(providerID, modelID, list, cfg().variant))
+    // kua_change: the user's own variant, never the project's
+    update(modelPatch(providerID, modelID, list, config().agent?.[props.name]?.variant))
   }
 
   const selectVariant = (value: string) => {
@@ -259,7 +260,7 @@ const ModeEditView: Component<Props> = (props) => {
               // Send explicit `false` (not `undefined`) so deepMerge can overwrite a previously-saved `true`.
               update({ hidden: val })
               // Clear default_agent if hiding the current default (null = delete sentinel).
-              if (val && config().default_agent === props.name) {
+              if (val && personnelle().default_agent === props.name) { // kua_change: the user's own, never the project's
                 updateConfig({ default_agent: null })
               }
             }}
@@ -280,7 +281,7 @@ const ModeEditView: Component<Props> = (props) => {
               // Send explicit `false` (not `undefined`) so deepMerge can overwrite a previously-saved `true`.
               update({ disable: val })
               // Clear default_agent if disabling the current default (null = delete sentinel).
-              if (val && config().default_agent === props.name) {
+              if (val && personnelle().default_agent === props.name) { // kua_change: the user's own, never the project's
                 updateConfig({ default_agent: null })
               }
             }}

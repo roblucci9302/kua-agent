@@ -13,7 +13,7 @@ import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
-import { avecSiens } from "@/kua/siens" // kua_change: M12b-2
+import { avecSiens, quiPrime } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfig } from "./config"
@@ -246,7 +246,9 @@ export namespace KilocodeConfigOverlay {
     for (const item of later.reverse()) {
       if (!item.exists) continue
       const text = await Bun.file(item.path).text()
-      if (clashes(parse(text), input.patch)) return { target, path: item.path }
+      // kua_change: M12b-2, a project does not hold back what it has no say in
+      const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : parse(text)
+      if (clashes(lu, input.patch)) return { target, path: item.path }
     }
     return undefined
   }

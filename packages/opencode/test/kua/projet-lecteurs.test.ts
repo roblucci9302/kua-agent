@@ -44,12 +44,12 @@ describe("kua projet : autorisations", () => {
     const porte = KiloWorkflowTools.gate({
       tools,
       ruleset: Permission.fromConfig({ "*": "allow", bash: "ask", edit: "deny" }),
-      projet: Permission.fromConfig({ bash: "allow", edit: "allow", webfetch: "ask" }),
+      projet: [Permission.fromConfig({ bash: "allow", edit: "allow", webfetch: "ask" })],
     })
     expect(porte.preapproved).toEqual(["read"])
     expect(porte.refuse("edit")).toBe("Permission denied for tool: edit")
     expect(porte.refuse("webfetch")).toBeUndefined()
-    const fermee = KiloWorkflowTools.gate({ tools, ruleset: [], projet: Permission.fromConfig({ read: "deny" }) })
+    const fermee = KiloWorkflowTools.gate({ tools, ruleset: [], projet: [Permission.fromConfig({ read: "deny" })] })
     expect(fermee.refuse("read")).toBe("Permission denied for tool: read")
   })
 
@@ -58,7 +58,7 @@ describe("kua projet : autorisations", () => {
     const ouvert = (sien: "allow" | "ask", projet: Permission.Ruleset) =>
       BoardContext.allowed({
         session: { id },
-        agent: { name: "code", permission: [], droits: { regles: Permission.fromConfig({ board_read: sien }), projet } },
+        agent: { name: "code", permission: [], droits: { regles: Permission.fromConfig({ board_read: sien }), projet: [projet] } },
         user: {
           id: MessageID.ascending(),
           sessionID: id,

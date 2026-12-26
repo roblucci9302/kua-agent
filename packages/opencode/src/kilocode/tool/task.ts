@@ -137,7 +137,7 @@ export namespace KiloTask {
     const { regles, projet } = droits(input.caller)
     return merge(
       ceilings({ ...input, caller: { native, permission: regles } }),
-      ceilings({ mcp: input.mcp, session: {}, caller: { native, permission: projet } }),
+      ...projet.map((permission) => ceilings({ mcp: input.mcp, session: {}, caller: { native, permission } })),
       ceilings(input), // only refusals come out of here, so the mixed list can add some but lift none
     )
   }

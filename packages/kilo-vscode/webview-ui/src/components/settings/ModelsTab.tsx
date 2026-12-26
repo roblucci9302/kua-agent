@@ -23,9 +23,10 @@ import { speechToTextModelOptions } from "../speech-to-text/model-selector"
 import { AUTOCOMPLETE_SELECTOR_MODELS, getAutocompleteSelection } from "./autocomplete-model-selector"
 import { preserveVariant } from "../../context/session-variant-store"
 import { AUTOCOMPLETION } from "../../../../src/kua/autocompletion" // kua_change: autocomplétion coupée (M4b-3)
+import { varianteSousAgents } from "../../kua/siens" // kua_change
 
 const ModelsTab: Component = () => {
-  const { config, settings, updateConfig, updateSetting, features } = useConfig()
+  const { config, sienne, personnelle, settings, updateConfig, updateSetting, features } = useConfig() // kua_change
   const language = useLanguage()
   const provider = useProvider()
   const session = useSession()
@@ -58,7 +59,7 @@ const ModelsTab: Component = () => {
   const customSpeech = createMemo(() => hasCustomSpeechToTextSource(config()))
 
   function updateSpeech(patch: Record<string, string | null>) {
-    updateConfig({ experimental: { ...config().experimental, ...patch } })
+    updateConfig({ experimental: patch }) // kua_change: le seul réglage changé, sans recopier ceux du projet
   }
   const variantKey = createMemo(() => config().subagent_model ?? undefined)
   const subagentVariants = createMemo(() => Object.keys(provider.findModel(subagentModel())?.variants ?? {}))
@@ -77,12 +78,14 @@ const ModelsTab: Component = () => {
     }
     const value = `${providerID}/${modelID}`
     const list = Object.keys(provider.findModel({ providerID, modelID })?.variants ?? {})
-    const next = preserveVariant(subagentVariant(), list)
+    // kua_change: start - la variante de l'utilisateur, et elle seule : rien de celles du projet ne s'enregistre
+    const next = preserveVariant(varianteSousAgents(personnelle()), list)
     updateConfig({
       subagent_model: value,
-      ...(config().subagent_model === value ? {} : { subagent_variant: null }),
-      ...(next ? { subagent_variant_overrides: { ...config().subagent_variant_overrides, [value]: next } } : {}),
+      ...(personnelle().subagent_model === value ? {} : { subagent_variant: null }),
+      ...(next ? { subagent_variant_overrides: { [value]: next } } : {}),
     })
+    // kua_change: end
   }
 
   function updateSubagentVariant(value: string | null) {
@@ -90,7 +93,7 @@ const ModelsTab: Component = () => {
     if (!key) return
     updateConfig({
       subagent_variant_overrides: { [key]: value },
-      ...(config().subagent_model === key ? { subagent_variant: null } : {}),
+      ...(personnelle().subagent_model === key ? { subagent_variant: null } : {}), // kua_change: son modèle à lui
     })
   }
 
@@ -102,7 +105,7 @@ const ModelsTab: Component = () => {
         updateConfig({ agent: { [agentName]: { model: null } } })
         return
       }
-      const current = config().agent?.[agentName]?.variant ?? undefined
+      const current = sienne().agent?.[agentName]?.variant ?? undefined // kua_change: pas celle du projet
       const list = Object.keys(provider.findModel({ providerID, modelID })?.variants ?? {})
       const next = preserveVariant(current, list)
       updateConfig({

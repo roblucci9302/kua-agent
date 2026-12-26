@@ -67,6 +67,7 @@ const [sienne, setSienne] = createSignal<Reglages>({})
 const config = {
   config: sienne,
   sienne,
+  personnelle: sienne,
   settings: () => ({}),
   updateConfig: (partie: Reglages) => setSienne((avant) => ecrire(avant, partie)),
   applySetting: () => {},

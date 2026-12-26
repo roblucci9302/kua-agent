@@ -11,27 +11,28 @@ import SettingsRow from "./SettingsRow"
 import PatternList from "./PatternList"
 
 const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
-  const { config, updateConfig } = useConfig()
+  const { config, personnelle, updateConfig } = useConfig() // kua_change
   const memory = useMemory()
   const language = useLanguage()
 
-  const patterns = () => config().watcher?.ignore ?? []
+  const patterns = () => personnelle().watcher?.ignore ?? [] // kua_change: the user's own list, the one saved
   const limit = () => {
     const value = config().compaction?.threshold_percent
     return value === null || value === undefined ? "" : String(value)
   }
 
+  // kua_change: here and below, only the changed `compaction` key is saved, never a project's own
   const saveLimit = (value: string) => {
     const raw = value.trim()
     if (!raw) {
-      updateConfig({ compaction: { ...config().compaction, threshold_percent: null } })
+      updateConfig({ compaction: { threshold_percent: null } })
       return
     }
 
     const percent = Number(raw)
     if (!Number.isFinite(percent)) return
     const next = Math.min(100, Math.max(1, percent))
-    updateConfig({ compaction: { ...config().compaction, threshold_percent: next } })
+    updateConfig({ compaction: { threshold_percent: next } })
   }
 
   const memoryStats = () => {
@@ -115,7 +116,7 @@ const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
         >
           <Switch
             checked={config().compaction?.auto ?? true}
-            onChange={(checked) => updateConfig({ compaction: { ...config().compaction, auto: checked } })}
+            onChange={(checked) => updateConfig({ compaction: { auto: checked } })}
             hideLabel
           >
             {language.t("settings.context.autoCompaction.title")}
@@ -147,7 +148,7 @@ const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
         >
           <Switch
             checked={config().compaction?.prune ?? true}
-            onChange={(checked) => updateConfig({ compaction: { ...config().compaction, prune: checked } })}
+            onChange={(checked) => updateConfig({ compaction: { prune: checked } })}
             hideLabel
           >
             {language.t("settings.context.prune.title")}

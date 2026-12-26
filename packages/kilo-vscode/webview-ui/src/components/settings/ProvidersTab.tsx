@@ -40,7 +40,7 @@ type ProviderOption = { value: string; label: string }
 
 const ProvidersTab: Component = () => {
   const dialog = useDialog()
-  const { config, updateConfig } = useConfig()
+  const { config, personnelle, updateConfig } = useConfig() // kua_change
   const provider = useProvider()
   const language = useLanguage()
   const server = useServer()
@@ -75,8 +75,9 @@ const ProvidersTab: Component = () => {
     )
   })
 
-  const disabledProviders = createMemo(() => config().disabled_providers ?? [])
-  const disabledIds = createMemo(() => new Set(disabledProviders()))
+  // kua_change: the list shown and saved is the user's own; what applies also counts the project's
+  const disabledProviders = createMemo(() => personnelle().disabled_providers ?? [])
+  const disabledIds = createMemo(() => new Set(config().disabled_providers ?? []))
   const providers = createMemo(() => providersWithKiloFallback(provider.providers()))
   const disabledOptions = createMemo(() => disabledProviderOptions(providers(), disabledProviders()))
 
