@@ -608,8 +608,7 @@ async function lancerFaux(espace, etat) {
 // qui est aussi celle des liens. Elle n'hérite de rien d'autre que PATH.
 async function preparerPasserelle(espace, etat) {
   espace.journalPasserelle = join(espace.racine, "passerelle.jsonl");
-  espace.portPasserelle = await portLibre();
-  etat.relais = creerRelais(espace.portPasserelle);
+  etat.relais = creerRelais(() => espace.portPasserelle);
   espace.portRelais = await etat.relais.ouvrir();
   espace.adressePublique = `http://127.0.0.1:${espace.portRelais}`;
   espace.secretAdmin = randomBytes(32).toString("base64url");
@@ -617,7 +616,7 @@ async function preparerPasserelle(espace, etat) {
   espace.codes = [];
   const env = {
     PATH: process.env.PATH ?? "",
-    KUA_PASSERELLE_PORT: String(espace.portPasserelle),
+    KUA_PASSERELLE_PORT: "0",
     KUA_ADRESSE_PUBLIQUE: espace.adressePublique, KUA_SECRET_ADMIN: espace.secretAdmin, KUA_SERVICE_COMPTES: "faux",
     KUA_CLE_QWEN: CLE_SERVEUR,
     KUA_AMONT_QWEN: `http://127.0.0.1:${espace.portFaux}/v1`,
@@ -628,19 +627,27 @@ async function preparerPasserelle(espace, etat) {
   etat.passerelle.on("error", () => {});
   const fin = Date.now() + DELAI_PASSERELLE_MS;
   while (Date.now() < fin && etat.passerelle.exitCode === null) {
-    if (await portOuvert(espace.portPasserelle)) return;
+    espace.portPasserelle = portAnnonce(readFileSync(espace.journalPasserelle, "utf8"));
+    if (espace.portPasserelle) return;
     await attendre(PAS_PASSERELLE_MS);
   }
-  throw new EchecDemarrage(`la passerelle ne répond pas sur le port ${espace.portPasserelle}`);
+  throw new EchecDemarrage("la passerelle n'a pas donné son port");
 }
 
+// Le port que la passerelle a pris et annonce (kua/passerelle/lancer.ts). Choisi d'avance puis rendu, il pouvait aller au
+// relais, qui se connectait alors à lui-même sans fin et prenait tous les ports de la machine.
+export const portAnnonce = (journal) => Number(/^passerelle sur \S+:(\d+)\n/m.exec(journal)?.[1]) || null;
+
 // Relais TCP devant la passerelle. Le fermer coupe les connexions en cours et rend le port muet, comme un serveur arrêté ;
-// la passerelle, elle, garde ses comptes en mémoire. Rouvert, il écoute au même port.
+// la passerelle, elle, garde ses comptes en mémoire. Rouvert, il écoute au même port. `portCible()` : lu à chaque connexion ;
+// vide tant que la passerelle n'a pas dit le sien.
 export function creerRelais(portCible) {
   const prises = new Set();
   let port = 0;
   const serveur = createServer({ allowHalfOpen: true }, (client) => {
-    const amont = connect({ host: "127.0.0.1", port: portCible, allowHalfOpen: true });
+    const cible = portCible();
+    if (!cible) return void client.destroy();
+    const amont = connect({ host: "127.0.0.1", port: cible, allowHalfOpen: true });
     for (const [prise, autre] of [[client, amont], [amont, client]]) {
       prises.add(prise);
       prise.setNoDelay(true);
