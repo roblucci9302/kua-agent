@@ -207,7 +207,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
   const defaultAgentOptions = createMemo<SelectOption[]>(() => {
     const visible = session.agents().map((a) => a.name).filter((name) => !masque(name)) // kua_change
     // kua_change: « Défaut » dit l'agent réellement employé
-    const employe = agentEmploye(reglages.config().default_agent, visible)
+    const employe = agentEmploye(visible)
     return [
       { value: SANS_CHOIX, label: `${language.t("common.default")} (${employe})` },
       ...visible.map((name) => ({ value: name, label: name })),

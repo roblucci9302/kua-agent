@@ -21,7 +21,9 @@ const francais = dictionnaireFr(anglais)
 const fr = (cle: string) => modeleKua("fr", cle, francais, anglais)
 const en = (cle: string) => modeleKua("en", cle, anglais, anglais)
 
-const page = (cas: string) => jouerCarte("reglages-pages", [cas])
+// Le vrai menu des modèles demande plus de contextes : sa doublure, comme dans siens.test.ts.
+const menus = { modules: /shared\/(ModelSelector|ThinkingSelector)$/, par: "doublure-choix" }
+const page = (cas: string) => jouerCarte("reglages-pages", [cas], {}, menus)
 
 describe("kua pages de Réglages", () => {
   it("à propos : ni télémétrie ni « CLI », et l'export porte le nom de Kua", async () => {
@@ -36,10 +38,6 @@ describe("kua pages de Réglages", () => {
 
   it("agents : sans catalogue ni agent retiré, en français, l'agent réellement employé montré", async () => {
     await page("agents")
-  }, 60_000)
-
-  it("agent par défaut : celui qu'impose le projet est montré", async () => {
-    await page("agents-du-projet")
   }, 60_000)
 
   it("un agent retiré que l'utilisateur a choisi reste montré", async () => {
@@ -130,7 +128,7 @@ describe("kua pages de Réglages", () => {
     try {
       const fichier = path.join(dossier, "package.json")
       fs.copyFileSync(path.join(racine, "package.json"), fichier)
-      const script = path.join(depot, "kua/filtrer-manifeste.ts")
+      const script = path.join(depot, "kua/barre-agent.ts")
       expect(Bun.spawnSync([process.execPath, script, fichier]).exitCode).toBe(0)
       type Entree = { command: string; when?: string; title?: string }
       const construit = JSON.parse(fs.readFileSync(fichier, "utf8")) as {

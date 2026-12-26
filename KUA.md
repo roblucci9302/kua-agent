@@ -210,7 +210,7 @@ Ajouté :
   `PermissionEditor.tsx` (titres des outils par `kua.outil.*`), `ContextTab.tsx` et `ExperimentalTab.tsx` (« ex. »),
   `CheckpointsTab.tsx` et `styles/settings.css` (`data-kua="entier"` : libellé long non rogné). Le code neuf :
   `webview-ui/src/kua/agents-fournis.ts` et `textes-reglages.ts` (textes des pages ; en français, « paramètre » devient
-  « réglage » partout). `kua/filtrer-manifeste.ts` retire le bouton Marketplace de la barre de l'agent, cache ses
+  « réglage » partout). `kua/barre-agent.ts` retire le bouton Marketplace de la barre de l'agent, cache ses
   commandes et traduit les info-bulles de la barre (`package.nls.json`, `package.nls.fr.json`, retirés du dépôt après
   la construction par `kua/construire-extension.sh`). Essais : `tests/unit/kua/reglages-pages.test.ts`.
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et

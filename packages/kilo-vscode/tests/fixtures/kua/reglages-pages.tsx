@@ -208,9 +208,6 @@ if (cas === "a-propos") {
     "personnalisé",
     "Tableau partagé entre agents",
   ])
-} else if (cas === "agents-du-projet") {
-  const page = await ouvrir(AgentBehaviourTab, {}, { default_agent: "ask" })
-  presents(page.texte(), ["Défaut (ask)"])
 } else if (cas === "agents-choisi") {
   const page = await ouvrir(AgentBehaviourTab, { default_agent: "orchestrator" })
   presents(page.texte(), ["orchestrator"])

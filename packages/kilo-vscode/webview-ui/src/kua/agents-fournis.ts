@@ -36,8 +36,10 @@ export function agentMasque(
 /** La valeur du choix « Défaut » : une valeur vide s'affiche comme un choix absent. */
 export const SANS_CHOIX = "__kua_defaut__"
 
-/** L'agent que le moteur emploie quand l'utilisateur n'en choisit pas : celui qu'un projet impose, sinon « code ». */
-export function agentEmploye(impose: string | null | undefined, visibles: string[]): string {
-  if (impose && visibles.includes(impose)) return impose
+/**
+ * L'agent que le moteur emploie quand aucun fichier n'en choisit : « code », sinon le premier proposé. Quand un projet en
+ * impose un, le choix montré est déjà le sien (la configuration mêlée).
+ */
+export function agentEmploye(visibles: string[]): string {
   return visibles.includes("code") ? "code" : (visibles[0] ?? "code")
 }

@@ -126,6 +126,8 @@ trap 'cp "${MANIFESTE_KILO}" "${RACINE}/packages/kilo-vscode/package.json"; rm -
 ecrire_identite_agent packages/kilo-vscode/package.json
 # Les textes affiches du manifeste ne disent plus Kilo ni VS Code (chantier 1.6).
 bun kua/filtrer-manifeste.ts packages/kilo-vscode/package.json
+# La barre de l'agent : sans le catalogue, coupé, et ses info-bulles dans la langue de l'éditeur.
+bun kua/barre-agent.ts packages/kilo-vscode/package.json
 # GH_REPO (pas de l'extension seulement, comme dans le workflow) entre dans l'empreinte des
 # sources du moteur (packages/kilo-vscode/script/local-bin.ts) ; hors Actions, ce depot.
 (
