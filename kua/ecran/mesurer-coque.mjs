@@ -2207,6 +2207,12 @@ const exprFilApresReprise = (reponse) => `(() => { ${OUTILS_PAGE} const fil = ${
   return { bulles: bulles.length, reponse: !!reponse, apres }; })()`;
 
 // Parcours d'agent-erreur ; `formeCarte(client)`, s'il est donné, rend les lignes de la carte quand elle est là.
+/** La carte attendue n'est pas venue : la demande est-elle seulement revenue dans la saisie ? Null si rien ne le montre. */
+export function ligneDemandeRevenue(saisie, question) {
+  if (!saisie?.includes(question)) return null;
+  return ligne("panne : envoi de la demande", "partie", "revenue dans la saisie : l'envoi a échoué avant la panne jouée", false);
+}
+
 async function mesurerAgentErreur(_workbench, { port, etat, espace, modeAgent, options }, formeCarte) {
   const langue = options.langue ?? "fr";
   const { question, reponse: attendue } = modeAgent.scenario;
@@ -2223,7 +2229,11 @@ async function mesurerAgentErreur(_workbench, { port, etat, espace, modeAgent, o
   const debutPanne = Date.now();
   const carte = await attendreCondition(client, EXPR_CARTE_ERREUR, DELAI_CARTE_ERREUR_MS);
   resultats.push(ligne("panne : carte d'erreur dans le fil", "visible", carte ? `visible après ${Math.round((Date.now() - debutPanne) / 1000)} s` : `absente après ${DELAI_CARTE_ERREUR_MS / 1000} s`, carte));
-  if (!carte) return resultats;
+  if (!carte) {
+    const revenue = ligneDemandeRevenue(await client.evaluer(EXPR_TEXTE_COMPOSEUR), question);
+    if (revenue !== null) resultats.push(revenue);
+    return resultats;
+  }
   await attendre(REPOS_APRES_CLIC_MS);
   if (formeCarte) resultats.push(...await formeCarte(client));
   const libelle = await client.evaluer(EXPR_REESSAYER);
