@@ -15,6 +15,7 @@ import { report } from "@/kilocode/config/report"
 import type { Warning } from "./config"
 import type { ConfigVariable } from "./variable"
 // kilocode_change end
+import type { Suivi } from "@/kua/commandes" // kua_change: M12b-3a
 
 const log = Log.create({ service: "config" })
 const decodeInfo = Schema.decodeUnknownExit(ConfigCommandV1.Info)
@@ -26,6 +27,7 @@ export async function load(
   trusted = false,
   fileScope?: ConfigVariable.FileScope,
   sourceScope?: ConfigVariable.FileScope | readonly ConfigVariable.FileScope[],
+  suivi?: Suivi, // kua_change: M12b-3a, who provided each template
 ) {
   // kilocode_change end
   const result: Record<string, ConfigCommandV1.Info> = {}
@@ -36,7 +38,7 @@ export async function load(
     symlink: true,
   })) {
     // kilocode_change start
-    const md = await ConfigMarkdown.parse(item, { trusted, fileScope, sourceScope }).catch(async (err) => {
+    const md = await ConfigMarkdown.parse(item, suivi?.lecture(item) ?? { trusted, fileScope, sourceScope }).catch(async (err) => { // kua_change: M12b-3a, `suivi`
       // kilocode_change end
       const message = FrontmatterError.isInstance(err)
         ? err.data.message
@@ -66,6 +68,7 @@ export async function load(
     const parsed = decodeInfo(config, { errors: "all", propertyOrder: "original" })
     if (Exit.isSuccess(parsed)) {
       result[config.name] = parsed.value
+      suivi?.noter(config.name, config.template, item) // kua_change: M12b-3a
       continue
     }
     // kilocode_change start

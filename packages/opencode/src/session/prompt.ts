@@ -102,6 +102,7 @@ import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
 import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
+import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -2402,12 +2403,14 @@ export const layer = Layer.effect(
         // kilocode_change end
         const cfg = yield* config.get()
         const sh = Shell.preferred(cfg.shell)
-        // kilocode_change start
-        const results = yield* CommandTimeout.texts(
-          shellMatches.map(([, cmd]) => cmd),
-          sh,
-        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
-        // kilocode_change end
+        // kua_change: start - M12b-3a: a project's lines run in the sandbox, and the agent reads why one failed
+        const results = yield* KuaLignes.lancer({
+          lignes: shellMatches.map(([, cmd]) => cmd),
+          shell: sh,
+          reglages: cfg,
+          duProjet: cmd.du_projet === true,
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+        // kua_change: end
         let index = 0
         template = template.replace(bashRegex, () => results[index++])
       }

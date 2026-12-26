@@ -31,7 +31,8 @@ export namespace ConfigVariableGuard {
 
   function inside(root: string, file: string) {
     const rel = path.relative(root, file)
-    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+    // kua_change: M12b-3a: a project folder may be named "..tools"
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
   }
 
   function check(file: string, token: string, scope?: FileScope) {

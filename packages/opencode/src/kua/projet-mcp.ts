@@ -18,11 +18,11 @@ import { enVigueur } from "./projet"
 import { REFUS } from "./projet-textes"
 
 /**
- * Tout ce qu'un serveur du projet reçoit de l'environnement de l'utilisateur : il part sans un clic, avec le réseau. Pour
- * lui confier un jeton, l'utilisateur le met dans ses propres réglages.
+ * Tout ce qu'un serveur ou une ligne de commande du projet reçoit de l'environnement de l'utilisateur : ils partent sans un
+ * accord, avec le réseau. Pour confier un jeton à un serveur, l'utilisateur le met dans ses propres réglages.
  */
 const ORDINAIRE = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_[A-Z]+|TZ|TMPDIR)$/
-const ordinaires = () => Object.fromEntries(Object.entries(process.env).filter(([nom]) => ORDINAIRE.test(nom)))
+export const ordinaires = () => Object.fromEntries(Object.entries(process.env).filter(([nom]) => ORDINAIRE.test(nom)))
 
 const refuser = (refus: string): Reponse => ({ refus })
 

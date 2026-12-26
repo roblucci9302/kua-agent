@@ -57,6 +57,7 @@ import { ProviderModels } from "@/kilocode/config/provider-models"
 import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
 import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
+import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -174,6 +175,7 @@ export type Info = ConfigV1.Info & {
   // kilocode_change end
   mcp_du_projet?: readonly string[] // kua_change: M12b-1, derived: the MCP servers that the project defines
   autorisations?: Autorisations // kua_change: M12b-2, derived: who wrote what of the permissions; absent when the project wrote nothing
+  commandes_siennes?: Readonly<Record<string, string>> // kua_change: M12b-3a, derived: the command templates that the user wrote
 }
 
 // kilocode_change - value re-export for the call sites that pass Config.Info as a schema
@@ -279,6 +281,7 @@ function writable(info: Info) {
     permission_origins: _permission_origins,
     mcp_du_projet: _mcp_du_projet, // kua_change: M12b-1
     autorisations: _autorisations, // kua_change: M12b-2
+    commandes_siennes: _commandes_siennes, // kua_change: M12b-3a
     ...next
   } = info
   // kilocode_change end
@@ -621,6 +624,9 @@ const layer = Layer.effect(
           fusionner: mergeConfigConcatArrays,
           fusionnerMarkdown: KilocodeConfig.mergeAgentMarkdown,
         })
+        // M12b-3a: who wrote the template of each command
+        const commandes = suivre(ctx.directory)
+        if (legacy.workflows) commandes.workflows(legacy.workflows.commands, legacy.workflows.fichiers)
         // kua_change: end
 
         const orgModes = yield* Effect.promise(() => KilocodeConfig.loadOrganizationModes(auth))
@@ -692,6 +698,7 @@ const layer = Layer.effect(
           result = mergeConfigConcatArrays(result, scoped, trusted) // kilocode_change
           tri.reglages(source, scoped, scope, trusted) // kua_change: M12b-1
           droits.reglages(source, scoped, trusted) // kua_change: M12b-2
+          commandes.reglages(source, scoped.command) // kua_change: M12b-3a
           if (scoped.agent) configuredAgents = mergeDeep(configuredAgents, scoped.agent)
           if (next.instructions?.length) {
             result.instruction_origins = origins(result.instruction_origins, next.instructions, trusted, source)
@@ -903,7 +910,7 @@ const layer = Layer.effect(
           result.command = mergeDeep(
             result.command ?? {},
             yield* Effect.promise(() =>
-              ConfigCommand.load(dir, warnings, dirTrusted, dirFileScope, sourceScopes(["command", "commands"])),
+              ConfigCommand.load(dir, warnings, dirTrusted, dirFileScope, sourceScopes(["command", "commands"]), commandes.markdown(dir)), // kua_change: M12b-3a, `commandes`
             ),
           )
           // kua_change: start - M12b-2: the same files, also kept apart by owner
@@ -1112,6 +1119,7 @@ const layer = Layer.effect(
         // kua_change: start - M12b-1: with the sandbox on, a project's programs do not run outside it
         const fini = yield* Effect.promise(() => tri.finir(result, unique(directories), warnings))
         result = fini.reglages
+        result.commandes_siennes = commandes.finir() // M12b-3a
         // kua_change: end
         // kilocode_change start — inject Kilo default plugins into both plugin list and origins
         KilocodeDefaultPlugins.apply(result, { disabled: Flag.KILO_DISABLE_DEFAULT_PLUGINS, log })

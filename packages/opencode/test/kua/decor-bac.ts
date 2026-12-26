@@ -4,8 +4,10 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { spyOn } from "bun:test"
 import { Effect } from "effect"
 import { ProjectV2 } from "@opencode-ai/core/project"
+import * as Bac from "@kilocode/sandbox"
 import { current, interdit, run, type Profile, type SealedProfile } from "@kilocode/sandbox"
 import type { InstanceContext } from "@/project/instance-context"
 import { profile } from "@/kilocode/sandbox/policy"
@@ -107,4 +109,14 @@ export function ecrit(profil: Profile, cible: string) {
     !cible.split(path.sep).some((nom) => denyNames.includes(nom)) &&
     !interdit(profil, cible)
   )
+}
+
+/** Joue ceci comme sur un Mac dont le système ne sait pas tenir le bac. */
+export async function sansBac(agir: () => Promise<void>) {
+  const systeme = spyOn(Bac, "backendSupport").mockReturnValue({ available: false, reason: "essai : aucun bac ici" })
+  try {
+    await agir()
+  } finally {
+    systeme.mockRestore()
+  }
 }
