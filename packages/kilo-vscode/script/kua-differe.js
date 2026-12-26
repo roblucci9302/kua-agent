@@ -18,7 +18,9 @@ const DE_TETE = ["kua-partage.js", "kua-depart.ts"].map((nom) => path.join(__dir
 /** Les paquets détournés. `shiki/wasm` n'y est pas : Pierre garderait un moteur de coloration raté jusqu'à la fermeture. */
 const PAQUETS = /^(mermaid|@shikijs\/(langs|themes)\/.+)$/
 /** L'anglais est lu d'office et le français, langue de Kua, ne doit pas arriver en retard : les autres attendent. */
-const DICTIONNAIRES = /[\\/]context[\\/]language-dictionaries[\\/](?!fr\.ts$)\w+\.ts$/
+// Le filtre d'esbuild est une expression de Go, sans « sauf » : le français est écarté par D_OFFICE.
+const DICTIONNAIRES = /[\\/]context[\\/]language-dictionaries[\\/]\w+\.ts$/
+const D_OFFICE = "fr.ts"
 
 /**
  * DOMPurify retient des crochets posés par l'application (liens du texte) : mermaid doit avoir le même. Le premier
@@ -93,7 +95,9 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
         return { path: retenir(vrai.path), namespace: "kua-differe" }
       })
       build.onLoad({ filter: /.*/, namespace: "kua-differe" }, (args) => detour(args.path))
-      build.onLoad({ filter: DICTIONNAIRES }, (args) => detour(retenir(args.path)))
+      build.onLoad({ filter: DICTIONNAIRES }, (args) => {
+        if (path.basename(args.path) !== D_OFFICE) return detour(retenir(args.path))
+      })
 
       build.onResolve({ filter: /^dompurify$/ }, (args) => {
         if (!args.importer.endsWith("kua-partage.js") || args.pluginData === "kua") return
