@@ -8,7 +8,7 @@ import { type Recue, sienne } from "../../../webview-ui/src/kua/siens"
 // vscode mock is provided by the shared preload (tests/setup/vscode-mock.ts)
 const { KiloProvider } = await import("../../../src/KiloProvider")
 
-type Message = { type: string; config: Recue; bindings: { global: { id: string } } }
+type Message = { type: string; config: Recue; collections?: unknown; bindings: { global: { id: string } } }
 
 const SIENS = { permission: { bash: { "*": "ask" } } } as const
 const PROVIDER = { name: "Essai", options: { baseURL: "https://example.invalid/v1" }, models: { un: { name: "Un" } } }
@@ -17,7 +17,8 @@ const recue = { ...melee, siens: SIENS }
 
 function moteur(config: object = recue) {
   const cible = (scope: string) => ({ scope, path: `/${scope}`, revision: "1", exists: true, writable: true, raw: {} })
-  const overlay = { effective: config, global: {}, project: {}, targets: { global: cible("global"), project: cible("project") } }
+  const collections = { mcp: [{ key: "s", source: "project", local: { type: "local" } }] }
+  const overlay = { effective: config, global: {}, project: {}, collections, targets: { global: cible("global"), project: cible("project") } }
   const ecrits: Array<{ config: { permission?: unknown } }> = []
   const lire = async () => ({ data: config })
   const vrai = async () => ({ data: true })
@@ -64,6 +65,8 @@ describe("kua projet : reglages de l'utilisateur, hote", () => {
     await interne.fetchAndSendConfigUpdated()
     await interne.handleUpdateConfig({ model: "a/b" }, {}, [], [], messages.at(-1)!.bindings.global.id)
     verifier([...messages, interne.cachedConfigMessage], ["configLoaded", "configUpdated", "configUpdated", "configLoaded"])
+    // À qui est chaque serveur, et ce qui en est écrit : après un enregistrement aussi, la page montre l'état du fichier.
+    for (const { collections } of [...messages, interne.cachedConfigMessage]) expect(collections).toHaveProperty("mcp.0.key", "s")
   })
 
   it("après l'ajout et le retrait d'un fournisseur", async () => {

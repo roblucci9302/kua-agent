@@ -369,22 +369,41 @@ if (cas === "experimental") {
   await settle()
   const parti = await page.enregistrer()
   assert.deepEqual([parti.ecrit, parti.efface], [{}, []], "rien ne part chez l'utilisateur")
-  assert.deepEqual(parti.projet, {
-    mcp: { s: { ...SERVEUR, environment: { UN: "1", DEUX: "2", TROIS: "3" } } },
-  })
+  assert.deepEqual(parti.projet, { mcp: { s: { environment: { TROIS: "3" } } } }, "seule la modification part")
   assert.deepEqual(parti.effaceProjet, [])
 } else if (cas === "serveur-projet-retrait") {
-  // Le fichier du projet ne porte qu'un morceau : le reste vient de ce que le moteur en dit.
+  // Le fichier que l'écran modifie d'ordinaire ne porte qu'un morceau : le reste vient de ce que le moteur en dit.
   const page = await ouvrirServeur({ mcp: { s: { timeout: 9 } } })
   await page.retirer("UN=1")
   assert(!page.racine.textContent!.includes("UN=1"), "le retrait se voit avant d'enregistrer")
   assert(page.racine.textContent!.includes("DEUX=2"), "l'autre variable reste")
   const parti = await page.enregistrer()
   assert.deepEqual([parti.ecrit, parti.efface], [{}, []], "rien ne part chez l'utilisateur")
-  assert.deepEqual(parti.projet, { mcp: { s: { ...SERVEUR, timeout: 9, environment: { DEUX: "2" } } } })
+  assert.deepEqual(parti.projet, { mcp: { s: { environment: {} } } })
   assert.deepEqual(parti.effaceProjet, [["mcp", "s", "environment", "UN"]])
+} else if (cas === "serveur-jeton") {
+  // Le moteur envoie le texte écrit (`local`) à côté de la configuration, où les références sont déjà remplacées.
+  const ecrit: McpConfig = { ...SERVEUR, command: ["prog", "{file:./jeton}"], environment: { JETON: "{file:./jeton}" } }
+  const lu: McpConfig = { ...SERVEUR, command: ["prog", "resolu"], environment: { JETON: "resolu" } }
+  for (const source of ["project", "global", "system"] as const) {
+    const du = source === "project" ? { local: ecrit } : { global: ecrit }
+    const page = await ouvrir(
+      () => <McpEditView name="s" onBack={() => {}} onRemove={() => {}} />,
+      {},
+      {},
+      undefined,
+      { melee: { mcp: { s: lu } }, collections: { mcp: [{ key: "s", source, ...du }] } },
+    )
+    assert(!page.racine.textContent!.includes("resolu"), "le jeton ne se montre pas")
+    assert(page.racine.textContent!.includes("JETON={file:./jeton}"), "la référence se montre")
+    await page.ecrire(page.trouver("input"), "autre")
+    const parti = await page.enregistrer()
+    const attendu = { mcp: { s: { command: ["autre", "{file:./jeton}"] } } }
+    assert.deepEqual([parti.ecrit, parti.projet], source === "project" ? [{}, attendu] : [attendu, {}])
+    page.racine.remove()
+  }
 } else if (cas === "serveur-sien") {
-  // Écrit avec `env`, l'autre nom que Kilo accepte : la variable s'efface des deux.
+  // Écrit avec `env`, l'autre nom que Kilo accepte : le moteur l'envoie sous un seul nom.
   const { environment, ...reste } = SERVEUR
   const sien = { ...reste, env: environment }
   const page = await ouvrir(
@@ -392,13 +411,13 @@ if (cas === "experimental") {
     { mcp: { s: sien } },
     {},
     undefined,
-    { collections: { mcp: [{ key: "s", source: "global" }] } },
+    { collections: { mcp: [{ key: "s", source: "global", global: SERVEUR }] } },
   )
   await page.retirer("UN=1")
   assert(!page.racine.textContent!.includes("UN=1"), "le retrait se voit avant d'enregistrer")
   const parti = await page.enregistrer()
-  assert.deepEqual(parti.ecrit, { mcp: { s: { ...reste, env: { DEUX: "2" }, environment: { DEUX: "2" } } } })
-  assert.deepEqual(new Set(parti.efface?.map(String)), new Set(["mcp,s,env,UN", "mcp,s,environment,UN"]))
+  assert.deepEqual(parti.ecrit, { mcp: { s: { environment: {} } } })
+  assert.deepEqual(parti.efface, [["mcp", "s", "environment", "UN"]])
   assert.deepEqual([parti.projet, parti.effaceProjet], [{}, []], "rien ne part dans le projet")
 } else if (cas === "serveur-allume") {
   const eteindre = async (utilisateur: Config) => {

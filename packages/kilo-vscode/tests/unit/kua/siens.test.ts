@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import * as gestes from "../../../webview-ui/src/components/settings/permission-utils"
+import { erreurEnregistrement } from "../../../webview-ui/src/kua/serveur"
 import { agentMontre, type Recue, sienne } from "../../../webview-ui/src/kua/siens"
 import type { Config } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
@@ -82,6 +83,32 @@ describe("kua projet : reglages de l'utilisateur", () => {
     expect({ hidden, disable }).toEqual({ hidden: undefined, disable: undefined })
   })
 
+  it("un refus d'enregistrer se dit dans la langue de l'utilisateur, avec le fichier en cause", () => {
+    // Les phrases du moteur, écrites ici comme il les envoie : `opencode/src/kua/serveur-fichier.ts`.
+    const moteur = lire("../opencode/src/kua/serveur-fichier.ts")
+    for (const [morceau, erreur, fr, en] of [
+      ["belongs to the open project", "Not saved: this MCP server belongs to the open project.", "projet", "project"],
+      ["which cannot be changed from here", "Not saved: this MCP server is defined in /a/kilo.json, which cannot be changed from here.", "/a/kilo.json", "/a/kilo.json"],
+      ["also sets this value", "Not saved: /a/kilo.json also sets this value.", "/a/kilo.json", "/a/kilo.json"],
+      ["uses an older format", "Not saved: /a/mcp.json uses an older format that cannot hold this setting.", "/a/mcp.json", "/a/mcp.json"],
+      ["your organization or administrator", "Not saved: this MCP server is set by your organization or administrator.", "organisation", "organization"],
+      ["belongs to you", "Not saved: this MCP server belongs to you, so the project cannot change it.", "tes serveurs", "your own"],
+    ] as const) {
+      expect(moteur).toContain(morceau)
+      const [enFrancais, enAnglais] = ["fr", "en"].map((langue) => erreurEnregistrement(erreur, langue))
+      expect(enFrancais).toMatch(/^Pas enregistré/)
+      expect(enFrancais).toContain(fr)
+      expect(enAnglais).toMatch(/^Not saved/)
+      expect(enAnglais).toContain(en)
+    }
+    const kilo = "Not saved: /a/kilo.jsonc takes precedence over /b/kilo.json. Remove or edit the conflicting value there."
+    expect(erreurEnregistrement(kilo, "fr")).toBe("Pas enregistré : /a/kilo.jsonc l'emporte sur /b/kilo.json. Change la valeur dans /a/kilo.jsonc.")
+    const variable = 'environment references are not allowed in project config: "{env:X}"'
+    expect(erreurEnregistrement(variable, "fr")).toContain("{env:X}")
+    expect(erreurEnregistrement(variable, "fr")).toMatch(/^Pas enregistré/)
+    expect(erreurEnregistrement("autre chose", "fr")).toBe("autre chose")
+  })
+
   for (const [cas, titre] of [
     ["experimental", "réglages expérimentaux : seul ce que l'utilisateur change s'enregistre"],
     ["dictee", "modèle de dictée : seul ce que l'utilisateur change s'enregistre"],
@@ -99,6 +126,7 @@ describe("kua projet : reglages de l'utilisateur", () => {
     ["agent-de-depart-sien", "masquer l'agent de départ de l'utilisateur l'efface, quel que soit celui du projet"],
     ["serveur-projet", "serveur MCP du projet : la modification s'écrit dans le projet, sans rien de l'utilisateur"],
     ["serveur-projet-retrait", "serveur MCP du projet : une variable retirée s'efface du projet, et de l'écran"],
+    ["serveur-jeton", "serveur MCP : ce qui est lu d'un fichier ne se montre pas, et ne repart pas à sa place"],
     ["serveur-sien", "serveur MCP de l'utilisateur : la modification s'écrit chez lui, variable retirée comprise"],
     ["serveur-allume", "serveur MCP du projet : allumé ou éteint, seul ce choix s'écrit, là où il compte"],
     ["commande", "commande : la variante du projet ne s'enregistre pas chez l'utilisateur"],

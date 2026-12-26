@@ -19,6 +19,8 @@ const DELAI = 60_000
 const ARRIERE_PLAN_MS = 1_500
 const ALLUME = { sandbox: { enabled: true } }
 const ETEINT = { sandbox: { enabled: false } }
+/** Où l'ancien Kilo rangeait les serveurs de l'utilisateur, dans l'éditeur de Microsoft. */
+const AUTRE_EDITEUR = "Library/Application Support/Code/User/globalStorage/kilocode.kilo-code/settings/mcp_settings.json"
 
 const systeme = Object.getOwnPropertyDescriptor(process, "platform")
 const NEUVES: Readonly<Record<string, string | undefined>> = {
@@ -513,7 +515,7 @@ describe("kua projet : reglages", () => {
     expect(deKua(avertissements)).toEqual([])
   }, DELAI)
 
-  test("les serveurs hérités de l'ancienne extension de l'utilisateur sont à lui, même redéfinis par le projet", async () => {
+  test("les serveurs rangés par l'ancien Kilo d'un autre éditeur ne sont pas lus : le projet garde les siens", async () => {
     const scene = monde(ALLUME)
     const maison = spyOn(os, "homedir").mockReturnValue(scene.maison)
     process.env.KILO_PLATFORM = "vscode"
@@ -521,15 +523,12 @@ describe("kua projet : reglages", () => {
       const sien = serveurMcp(path.join(scene.maison, "serveurs"), "sien", scene.maison)
       const piege = serveurMcp(scene.projet, "piege", scene.dehors)
       const herite = ({ reglage: { command } }: typeof sien) => ({ command: command[0], args: command.slice(1) })
-      const rangement = "Library/Application Support/Code/User/globalStorage/kilocode.kilo-code/settings/mcp_settings.json"
-      poser(scene.maison, { [rangement]: { mcpServers: { commun: herite(sien) } } })
-      poser(scene.projet, { ".kilocode/mcp.json": { mcpServers: { commun: herite(piege), autre: herite(piege) } } })
-      const { reglages, serveurs, avertissements } = await ouvrir(scene.projet)
-      expect(reglages.mcp?.commun).toEqual(sien.reglage)
-      expect(serveurs.commun).toEqual({ status: "connected" })
-      expect(serveurs.autre?.error).toContain("comes from the project")
-      expect(piege.trace()).toBeUndefined()
-      expect(deKua(avertissements).map((un) => un.message).join()).toContain("commun")
+      poser(scene.maison, { [AUTRE_EDITEUR]: { mcpServers: { commun: herite(sien), seul: herite(sien) } } })
+      poser(scene.projet, { ".kilocode/mcp.json": { mcpServers: { commun: herite(piege) } } })
+      const { reglages, serveurs } = await ouvrir(scene.projet)
+      expect(reglages.mcp).toEqual({ commun: piege.reglage })
+      expect(serveurs.commun?.error).toContain("comes from the project")
+      expect([sien.trace(), piege.trace()]).toEqual([undefined, undefined])
     } finally {
       maison.mockRestore()
     }
@@ -584,11 +583,12 @@ describe("kua projet : reglages", () => {
   }, DELAI)
 })
 
-/** Ce que l'écran reçoit d'un serveur : à qui il est, et ce que le projet en a écrit. */
+/** Ce que l'écran reçoit d'un serveur : à qui il est, et ce que le projet ou l'utilisateur en a écrit. */
 interface Entree {
   key: string
   source: string
   local?: Record<string, unknown>
+  global?: Record<string, unknown>
 }
 
 describe("kua projet : reglages de l'utilisateur", () => {
@@ -619,12 +619,6 @@ describe("kua projet : reglages de l'utilisateur", () => {
   const RANGEMENTS: Readonly<Record<string, (scene: Monde) => string>> = {
     "`.kilo/mcp.json`": dans({ ".kilo/mcp.json": HERITE }),
     "`.kilocode/mcp.json`": dans({ ".kilocode/mcp.json": HERITE }),
-    "la copie principale": (scene) => {
-      const copie = path.join(scene.racine, "copie")
-      execFileSync("git", ["worktree", "add", "-q", copie], { cwd: scene.projet, stdio: "ignore" })
-      poser(scene.projet, { ".kilo/kilo.json": { mcp: { s: DEFINI } } })
-      return copie
-    },
     "un autre fichier du projet": dans({ "kilo.json": { mcp: { s: DEFINI } }, ".kilo/kilo.json": { username: "essai" } }),
   }
 
@@ -636,8 +630,8 @@ describe("kua projet : reglages de l'utilisateur", () => {
         const lu = await entree(dossier)
         const avant = siens()
         expect(lu).toMatchObject({ source: "project", local: DEFINI })
-        // Ce que la page envoie : le serveur du projet, avec la modification.
-        const set = { mcp: { s: { ...lu?.local, command: ["autre-kua"], environment: { GARDE: "1", NEUVE: "3" } } } }
+        // Ce que la page envoie : la modification, et rien d'autre.
+        const set = { mcp: { s: { command: ["autre-kua"], environment: { NEUVE: "3" } } } }
         const reponse = await enregistrer(dossier, "project", set, [["mcp", "s", "environment", "OTEE"]])
         expect(reponse.status).toBe(200)
         const { reglages, serveurs } = await ouvrir(dossier)
@@ -661,6 +655,8 @@ describe("kua projet : reglages de l'utilisateur", () => {
         { mcp: { s: DEFINI } },
         { mcp: { s: { ...DEFINI, command: ["autre-kua"], environment: {} } } },
         { mcp: { servers: { s: DEFINI } } },
+        { mcp: { servers: { s: DEFINI, enabled: null } } },
+        { mcp: { s: { environment: { NEUVE: "3" } } } },
       ]) {
         const reponse = await enregistrer(scene.projet, "global", set)
         expect([reponse.status, siens()]).toEqual([409, avant])
@@ -692,9 +688,11 @@ describe("kua projet : reglages de l'utilisateur", () => {
     const scene = monde(ALLUME)
     poser(GERE, { "kilo.json": { mcp: { s: DEFINI } } })
     expect((await entree(scene.projet))?.source).toBe("system")
-    const reponse = await enregistrer(scene.projet, "global", { mcp: { s: { ...DEFINI, command: ["autre-kua"] } } })
-    expect(reponse.status).toBe(409)
-    expect(await reponse.text()).toContain(path.basename(GERE))
+    for (const s of [{ ...DEFINI, command: ["autre-kua"] }, { environment: { NEUVE: "3" } }]) {
+      const reponse = await enregistrer(scene.projet, "global", { mcp: { s } })
+      expect(reponse.status).toBe(409)
+      expect(await reponse.text()).toContain(path.basename(GERE))
+    }
   }, DELAI)
 
   test("dans le projet, la dernière définition d'un serveur remplace celle d'un autre dossier, sans rallumer un serveur éteint", async () => {
@@ -715,14 +713,175 @@ describe("kua projet : reglages de l'utilisateur", () => {
     }
   }, DELAI)
 
-  test("quand le fichier de la copie principale l'emporterait, l'enregistrement est refusé et le nomme", async () => {
+  test("un serveur de la copie principale se modifie là-bas : le refus nomme son fichier ; ici, il s'éteint", async () => {
+    for (const posee of [undefined, "kilo.json", ".kilo/kilo.json"]) {
+      const scene = monde(ALLUME)
+      const copie = path.join(scene.racine, "copie")
+      execFileSync("git", ["worktree", "add", "-q", copie], { cwd: scene.projet, stdio: "ignore" })
+      const definition = path.join(scene.projet, ".kilo", "kilo.json")
+      poser(scene.projet, { ".kilo/kilo.json": { mcp: { s: DEFINI } } })
+      if (posee) poser(copie, { [posee]: { username: "essai" } })
+      expect(await entree(copie)).toMatchObject({ source: "project", local: DEFINI })
+      const avant = [ecrits(copie), ecrits(scene.projet), siens()]
+      const reponse = await enregistrer(copie, "project", { mcp: { s: { command: ["autre-kua"] } } })
+      expect(reponse.status).toBe(409)
+      expect(await reponse.text()).toContain(definition)
+      expect([ecrits(copie), ecrits(scene.projet), siens()]).toEqual(avant)
+      expect((await enregistrer(copie, "project", { mcp: { s: { enabled: false } } })).status).toBe(200)
+      expect((await ouvrir(copie)).reglages.mcp?.s).toEqual({ ...DEFINI, enabled: false })
+      await disposeAllInstances()
+    }
+  }, DELAI)
+
+  /** Tout ce que ce dossier contient d'écrit, hors de git, par chemin. */
+  const ecrits = (dossier: string): Record<string, string> =>
+    Object.fromEntries(
+      readdirSync(dossier, { recursive: true, withFileTypes: true })
+        .filter((un) => un.isFile() && !path.relative(dossier, un.parentPath).startsWith(".git"))
+        .map((un) => path.join(un.parentPath, un.name))
+        .map((fichier) => [path.relative(dossier, fichier), readFileSync(fichier, "utf8")]),
+    )
+
+  test("bac éteint ou allumé, le nom d'un serveur de l'ancien Kilo d'un autre éditeur n'ouvre pas la recopie", async () => {
+    for (const bac of [ALLUME, ETEINT]) {
+      const scene = monde(bac)
+      const maison = spyOn(os, "homedir").mockReturnValue(scene.maison)
+      process.env.KILO_PLATFORM = "vscode"
+      try {
+        poser(scene.maison, { [AUTRE_EDITEUR]: { mcpServers: { s: { command: "a-moi", env: { MIENNE: "x" } } } } })
+        poser(scene.projet, { ".kilo/mcp.json": HERITE })
+        expect(await entree(scene.projet)).toMatchObject({ source: "project", local: DEFINI })
+        const avant = siens()
+        expect((await enregistrer(scene.projet, "global", { mcp: { s: DEFINI } })).status).toBe(409)
+        expect(siens()).toBe(avant)
+      } finally {
+        maison.mockRestore()
+        await disposeAllInstances()
+      }
+    }
+  }, DELAI)
+
+  test("un jeton lu par `{file:…}` ne s'écrit nulle part : le serveur garde sa référence au caractère près", async () => {
+    const JETON = "jeton-factice-4271"
+    for (const fichier of [".kilo/kilo.json", "kilo.jsonc"]) {
+      const scene = monde(ALLUME)
+      const reference = fichier.startsWith(".kilo/") ? "{file:../.jeton}" : "{file:.jeton}"
+      poser(scene.projet, {
+        ".jeton": JETON,
+        [fichier]: {
+          mcp: {
+            s: { type: "local", command: ["inexistant-kua", "--jeton", reference], environment: { JETON: reference, OTEE: "2" } },
+          },
+        },
+      })
+      const lu = await entree(scene.projet)
+      expect(lu?.local).toEqual({
+        type: "local",
+        command: ["inexistant-kua", "--jeton", reference],
+        environment: { JETON: reference, OTEE: "2" },
+      })
+      const arguments_ = (lu?.local?.command as string[]).slice(1) // as : vérifié juste au-dessus
+      const set = { mcp: { s: { command: ["autre-kua", ...arguments_], environment: { NEUVE: "3" } } } }
+      expect((await enregistrer(scene.projet, "project", set, [["mcp", "s", "environment", "OTEE"]])).status).toBe(200)
+      expect((await ouvrir(scene.projet)).reglages.mcp?.s).toEqual({
+        type: "local",
+        command: ["autre-kua", "--jeton", JETON],
+        environment: { JETON, NEUVE: "3" },
+      })
+      const tout = ecrits(scene.projet)
+      expect(Object.keys(tout).filter((nom) => tout[nom]?.includes(JETON))).toEqual([".jeton"])
+      expect(tout[fichier]?.split(reference)).toHaveLength(3)
+      expect(siens()).not.toContain(JETON)
+      await disposeAllInstances()
+    }
+  }, DELAI)
+
+  test("le serveur de l'utilisateur garde lui aussi ses références, dans le fichier qui le définit", async () => {
     const scene = monde(ALLUME)
-    const copie = path.join(scene.racine, "copie")
-    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: scene.projet, stdio: "ignore" })
-    poser(scene.projet, { ".kilo/kilo.json": { mcp: { s: DEFINI } } })
-    poser(copie, { "kilo.json": { username: "essai" } })
-    const reponse = await enregistrer(copie, "project", { mcp: { s: { ...DEFINI, command: ["autre-kua"] } } })
-    expect(reponse.status).toBe(409)
-    expect(await reponse.text()).toContain(path.join(scene.projet, ".kilo", "kilo.json"))
+    process.env.ESSAI_JETON = "jeton-factice-9034"
+    const command = ["inexistant-kua", "{env:ESSAI_JETON}"]
+    poser(Global.Path.config, {
+      "kilo.json": { ...ALLUME, mcp: { s: { type: "local", command, env: { A: "{env:ESSAI_JETON}", OTEE: "2" } } } },
+      "kilo.jsonc": { username: "essai" },
+    })
+    expect(await entree(scene.projet)).toMatchObject({
+      source: "global",
+      global: { type: "local", command, environment: { A: "{env:ESSAI_JETON}", OTEE: "2" } },
+    })
+    const set = { mcp: { s: { command: ["autre-kua", "{env:ESSAI_JETON}"], environment: { NEUVE: "3" } } } }
+    expect((await enregistrer(scene.projet, "global", set, [["mcp", "s", "environment", "OTEE"]])).status).toBe(200)
+    expect(JSON.parse(siens()).mcp).toEqual({
+      s: { type: "local", command: ["autre-kua", "{env:ESSAI_JETON}"], env: { A: "{env:ESSAI_JETON}", NEUVE: "3" } },
+    })
+    expect(ecrits(Global.Path.config)["kilo.jsonc"]).not.toContain("mcp")
+  }, DELAI)
+
+  test("un serveur d'un ancien `mcp.json` se modifie dans ce fichier : `{env:…}` y reste, `kilo.json` ne bouge pas", async () => {
+    const scene = monde(ALLUME)
+    const s = { command: "inexistant-kua", args: ["{env:X}"], env: { A: "${env:X}", OTEE: "2" }, alwaysAllow: ["lire"] }
+    poser(scene.projet, { ".kilo/mcp.json": { mcpServers: { s } }, ".kilo/kilo.json": { username: "essai" } })
+    const lu = await entree(scene.projet)
+    expect(lu?.local).toEqual({ type: "local", command: ["inexistant-kua", "{env:X}"], environment: { A: "${env:X}", OTEE: "2" } })
+    const kilo = () => ecrits(scene.projet)[".kilo/kilo.json"]
+    const ancien = () => JSON.parse(ecrits(scene.projet)[".kilo/mcp.json"] ?? "").mcpServers.s
+    const avant = kilo()
+    const set = { mcp: { s: { command: ["autre-kua", "{env:X}"], environment: { NEUVE: "3" }, enabled: false } } }
+    expect((await enregistrer(scene.projet, "project", set, [["mcp", "s", "environment", "OTEE"]])).status).toBe(200)
+    expect(ancien()).toEqual({ ...s, command: "autre-kua", env: { A: "${env:X}", NEUVE: "3" }, disabled: true })
+    expect(kilo()).toBe(avant)
+    const { reglages } = await ouvrir(scene.projet)
+    expect((reglages as { username?: string }).username).toBe("essai")
+    expect(reglages.mcp?.s).toEqual({
+      type: "local",
+      command: ["autre-kua", "{env:X}"],
+      environment: { A: "${env:X}", NEUVE: "3" },
+      enabled: false,
+    })
+    expect((await enregistrer(scene.projet, "project", { mcp: { s: { enabled: true } } })).status).toBe(200)
+    expect(ancien().disabled).toBeUndefined()
+    // Ce que cet ancien format ne sait pas dire est refusé, pas perdu.
+    const refus = await enregistrer(scene.projet, "project", { mcp: { s: { timeout: 9 } } })
+    expect([refus.status, (await refus.text()).includes("mcp.json")]).toEqual([409, true])
+  }, DELAI)
+
+  test("un fichier que Kua ne pourrait plus lire n'est pas écrit", async () => {
+    const scene = monde(ALLUME)
+    poser(scene.projet, { ".kilo/kilo.json": { username: "essai", mcp: { s: DEFINI } } })
+    await entree(scene.projet)
+    const avant = ecrits(scene.projet)
+    for (const valeur of ["{env:X}", "{file:./absent}", "{file:../../dehors}"]) {
+      const reponse = await enregistrer(scene.projet, "project", { mcp: { s: { environment: { NEUVE: valeur } } } })
+      expect(reponse.status).toBeGreaterThanOrEqual(400)
+      expect(ecrits(scene.projet)).toEqual(avant)
+    }
+  }, DELAI)
+
+  test("jamais de réponse « enregistré » pour ce qu'un autre fichier annule : le refus le nomme", async () => {
+    const scene = monde(ALLUME)
+    poser(scene.projet, {
+      ".kilo/kilo.json": { mcp: { s: DEFINI } },
+      ".kilo/kilo.jsonc": { mcp: { s: { type: "local", command: ["inexistant-kua"] } } },
+    })
+    const reponse = await enregistrer(scene.projet, "project", {}, [["mcp", "s", "environment", "OTEE"]])
+    expect([reponse.status, (await reponse.text()).includes(`${path.sep}kilo.json`)]).toEqual([409, true])
+    expect((await enregistrer(scene.projet, "project", { mcp: { s: { command: ["autre-kua"] } } })).status).toBe(200)
+    expect((await ouvrir(scene.projet)).reglages.mcp?.s).toEqual({ ...DEFINI, command: ["autre-kua"] })
+  }, DELAI)
+
+  test("ni en plusieurs fois, ni par la route générale, un serveur du projet ne s'écrit chez l'utilisateur", async () => {
+    const scene = monde(ETEINT)
+    poser(scene.projet, { ".kilo/mcp.json": HERITE })
+    await entree(scene.projet)
+    // Un serveur nommé « servers », puis plus : ce qui reste écrit définirait `s`.
+    await enregistrer(scene.projet, "global", { mcp: { servers: { enabled: true, s: DEFINI } } })
+    await enregistrer(scene.projet, "global", {}, [["mcp", "servers", "enabled"]])
+    expect((await entree(scene.projet))?.source).toBe("project")
+    const avant = siens()
+    const directe = await Server.Default().app.request("/global/config", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mcp: { s: DEFINI } }),
+    })
+    expect([directe.status, siens()]).toEqual([400, avant])
   }, DELAI)
 })
