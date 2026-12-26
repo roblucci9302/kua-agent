@@ -36,6 +36,8 @@ class Element {
   constructor(nom, attributs, enfants) {
     Object.assign(this, { nodeType: 1, localName: nom, attributs, childNodes: enfants, parentElement: null, shadowRoot: null });
     for (const enfant of enfants) { enfant.parentNode = this; if (enfant.nodeType === 1) enfant.parentElement = this; }
+    // `trop` : un contenu plus large que la boîte, de tant.
+    if (attributs.trop) Object.assign(this, { clientWidth: attributs.large ?? 10, scrollWidth: (attributs.large ?? 10) + attributs.trop });
     if (nom === "img") Object.assign(this, { complete: true, naturalWidth: attributs.casse ? 0 : 48, currentSrc: attributs.src ?? "" });
   }
   getAttribute(nom) { return this.attributs[nom] ?? null; }
@@ -63,8 +65,11 @@ class Element {
   get src() { return this.attributs.src ?? ""; }
   // `cache` : display none ; `contenu` : display contents (aucune boîte à soi, les enfants en ont une).
   affiche() { return !this.attributs.cache && (this.parentElement?.affiche() ?? true); }
-  getBoundingClientRect() { const n = this.affiche() && !this.attributs.contenu ? 10 : 0; const top = (this.attributs.rang ?? 0) * 20; return { top, bottom: top + n, left: 0, right: n, width: n, height: n }; }
-  get ownerDocument() { return { defaultView: { innerWidth: 400, innerHeight: 800, getComputedStyle: (el) => ({ display: el.attributs.cache ? "none" : el.attributs.contenu ? "contents" : "block", visibility: el.attributs.invisible ? "hidden" : "visible" }) },
+  // `gauche` et `large` : une boîte posée ailleurs ou plus large ; `defile` et `rogne` : overflow-x auto ou hidden.
+  getBoundingClientRect() { const n = this.affiche() && !this.attributs.contenu ? 10 : 0; const top = (this.attributs.rang ?? 0) * 20; const left = this.attributs.gauche ?? 0; const width = n && (this.attributs.large ?? n);
+    return { top, bottom: top + n, left, right: left + width, width, height: n }; }
+  get ownerDocument() { return { defaultView: { innerWidth: 400, innerHeight: 800, getComputedStyle: (el) => ({ display: el.attributs.cache ? "none" : el.attributs.contenu ? "contents" : "block", visibility: el.attributs.invisible ? "hidden" : "visible",
+    overflowX: el.attributs.defile ? "auto" : el.attributs.rogne ? "hidden" : "visible" }) },
     createRange: () => { let cible; return { selectNodeContents: (n) => { cible = n; },
       getClientRects: () => (cible.nodeType === 3 ? [cible] : cible.descendants().concat(cible.childNodes)).some((n) => n.affiche()) ? [{ width: 10, height: 10 }] : [] }; } }; }
 }

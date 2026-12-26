@@ -155,15 +155,20 @@ const COMPTE: Record<Langue, Record<string, string>> = {
   },
 }
 
-// Menus des modèles : à quelle vitesse un modèle consomme la limite (M4b-2, kua/vitesse.tsx).
+// Menus des modèles : à quelle vitesse un modèle consomme la limite (M4b-2, kua/vitesse.tsx). Et le débit d'une réponse.
 const VITESSE: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.vitesse.fois": "Consomme ta limite {{fois}} fois plus vite que le modèle le plus léger.",
     "kua.vitesse.leger": "Le modèle qui consomme le moins ta limite.",
+    // L'info-bulle du débit sous une réponse : {{speed}} porte déjà son unité (AssistantMessage.tsx).
+    "chat.throughput.tooltip": "Vitesse moyenne sur ce tour : {{speed}}.",
+    "chat.throughput.tooltip.missing": "Vitesse inconnue pour ce tour.",
   },
   en: {
     "kua.vitesse.fois": "Uses your limit {{fois}} times faster than the lightest model.",
     "kua.vitesse.leger": "The model that uses your limit the least.",
+    "chat.throughput.tooltip": "Average speed for this turn: {{speed}}.",
+    "chat.throughput.tooltip.missing": "Speed unknown for this turn.",
   },
 }
 

@@ -1,0 +1,18 @@
+{
+  "titre": "Les pages de Réglages de l'agent, en français",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J’ouvre les Réglages et je passe sur chaque page",
+      "attendu": "Chaque page a un titre et un contenu, rien ne déborde, aucun nom d’un autre produit",
+      "mode": "agent-reglages-pages",
+      "langue": "fr"
+    }
+  ]
+}
