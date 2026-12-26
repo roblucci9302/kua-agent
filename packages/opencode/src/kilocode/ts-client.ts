@@ -8,6 +8,7 @@ import { Bus } from "../bus"
 import { GlobalBus, type GlobalEvent } from "../bus/global"
 import { BusEvent } from "../bus/bus-event"
 import { TsCheck } from "./ts-check"
+import { lanceur } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import { Filesystem } from "../util/filesystem"
 import * as Log from "@opencode-ai/core/util/log"
 import { withTimeout } from "../util/timeout"
@@ -27,10 +28,8 @@ export namespace TsClient {
     Schema.Struct({ serverID: Schema.String, path: Schema.String }),
   )
 
-  // kua_change: M12b-3b, `lancer`: how a check starts, in the sandbox or not
-  type Lancer = (check: () => ReturnType<typeof TsCheck.run>) => ReturnType<typeof TsCheck.run>
-  export function create(input: { root: string; ctx?: InstanceContext; lancer?: Lancer }): LSPClient.Info {
-    const lancer: Lancer = input.lancer ?? ((check) => check()) // kua_change
+  export function create(input: { root: string; ctx?: InstanceContext }): LSPClient.Info {
+    const lancer = lanceur() // kua_change: M12b-3b, a check starts under the rule of the moment this client was made
     const diagnostics = new Map<string, LSPClient.Diagnostic[]>()
     const ctx = input.ctx ?? capture()
     let revision = 0

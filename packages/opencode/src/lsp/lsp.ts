@@ -285,7 +285,7 @@ const layer = Layer.effect(
               result.push(existing)
               continue
             }
-            const client = TsClient.create({ root, ctx, lancer: (check) => garde.lancer(server.id, check) }) // kua_change: M12b-3b
+            const client = garde.creer(server.id, () => TsClient.create({ root, ctx })) // kua_change: M12b-3b, its checks start in the sandbox
             s.clients.push(client)
             result.push(client)
             updated++

@@ -107,6 +107,11 @@ export class Garde {
     })
   }
 
+  /** Crée un vérificateur qui lancera ses programmes plus tard, par `lanceur`. */
+  creer<T>(nom: string, agir: () => T): T {
+    return enCours.run({ garde: this, nom, programmes: new Set(), clos: false }, agir)
+  }
+
   /** Le serveur est prêt, ou il s'est arrêté : inutile alors d'attendre sa réponse. */
   pret<T>(processus: ChildProcess, reponse: Promise<T>): Promise<T> {
     if (this.regle.sorte === "libre") return reponse
@@ -199,6 +204,12 @@ export function suivre<P extends Programme>(programme: P): P {
   const lancement = enCours.getStore()
   lancement?.garde.suivre(lancement, programme)
   return programme
+}
+
+/** Pour un vérificateur en cours de création : comment lancer, plus tard, sous la garde qui l'a créé. */
+export function lanceur() {
+  const creation = enCours.getStore()
+  return <T>(agir: () => Promise<T>) => (creation ? creation.garde.lancer(creation.nom, agir) : agir())
 }
 
 function relever(poste: Poste) {
