@@ -322,7 +322,10 @@ const chrono = (nom, commande, args) => {
 function remplacer(chemin, motif, par) {
   const avant = readFileSync(chemin, "utf8");
   const lus = [...avant.matchAll(motif)];
-  if (lus.length !== 1) throw new Error(`${lus.length} endroits au lieu d'un dans ${chemin}`);
+  if (lus.length !== 1) {
+    const repere = avant.indexOf(motif.source.match(/[\w\\.]{12,}/)[0].replaceAll("\\", ""));
+    throw new Error(`${lus.length} endroits au lieu d'un dans ${chemin} ; autour : ${repere < 0 ? "repère absent" : avant.slice(repere - 200, repere + 3500)}`);
+  }
   console.log(`remplacé : …${lus[0][0].slice(-60)}`);
   writeFileSync(chemin, avant.replace(motif, par));
   return () => writeFileSync(chemin, avant);
