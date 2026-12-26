@@ -208,14 +208,7 @@ export function useSlashCommand(
         vscode.postMessage({ type: "openSettingsPanel" })
       },
     },
-    {
-      name: "remote",
-      description: "Toggle remote control",
-      hints: [],
-      action: () => {
-        vscode.postMessage({ type: "toggleRemote" })
-      },
-    },
+    // kua_change: « /remote » ôté, le contrôle à distance est coupé dans Kua
     {
       name: "sandbox",
       description: "Toggle sandbox",

@@ -79,6 +79,7 @@ import {
   upsertSessionToolPart,
   type MessagePageState,
 } from "./session-utils"
+import { attendDemande } from "../kua/compactage" // kua_change
 import { remettreMessage } from "../kua/copie" // kua_change
 import { Identifier } from "../utils/id"
 import { resolveModelSelection } from "./model-selection"
@@ -2948,6 +2949,7 @@ export const SessionProvider: ParentComponent = (props) => {
 
   const contextUsage = createMemo<ContextUsage | undefined>(() => {
     const msgs = visibleMessages()
+    if (attendDemande(msgs)) return undefined // kua_change: après un résumé, l'ancienne taille serait fausse
     for (let i = msgs.length - 1; i >= 0; i--) {
       const m = msgs[i]
       if (m.role !== "assistant" || !m.tokens) continue

@@ -234,6 +234,7 @@ export function profile(
   extraWritable?: readonly string[],
   allowedHosts: readonly string[] = [],
   lieux?: Bac.Lieux, // kua_change: M12a, where the user lives (tests give a fake one)
+  duProjet = false, // kua_change: M12b-3a, a program of the project never reaches the plans shared by other projects
 ): SealedProfile {
   const project = isolated(ctx)
     ? [ctx.directory]
@@ -244,7 +245,7 @@ export function profile(
   const bac = Bac.profil(
     {
       projets: project,
-      depot: ctx.project.vcs !== undefined,
+      plansCommuns: !duProjet && ctx.project.vcs === undefined,
       reseau: { mode, allowedHosts },
       supplement: filterWritable(ctx, extraWritable ?? []),
       choix: [SandboxStore.root, SandboxPreference.root],
@@ -299,7 +300,7 @@ export function profile(
 // kua_change: start - M12b-1: the sandbox of a server that the project defines; it belongs to no session
 export function profilDuProjet(ctx: InstanceContext, config: Config.Info, lieux?: Bac.Lieux) {
   const { mode, allowedHosts, writablePaths } = limits(SandboxConfig.resolve(config))
-  return Bac.fermerLaMaison(profile(ctx, mode, writablePaths, allowedHosts, lieux), ctx.directory, writablePaths)
+  return Bac.fermerLaMaison(profile(ctx, mode, writablePaths, allowedHosts, lieux, true), ctx.directory, writablePaths)
 }
 // kua_change: end
 

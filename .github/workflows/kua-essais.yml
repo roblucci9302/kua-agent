@@ -61,6 +61,7 @@ jobs:
         kua page allegee >=15
         kua infobulles >=10
         kua langue a l'ouverture >=5
+        kua reglages >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -150,6 +151,7 @@ jobs:
         ./test/kua/bac-sortie.test.ts
         ./test/kua/bac-lecture.test.ts
         ./test/kua/projet-reglages.test.ts
+        ./test/kua/interrupteurs.test.ts
         ./test/kua/projet-outils.test.ts
         ./test/kua/projet-commandes.test.ts
         ./test/kua/racine.test.ts
@@ -219,7 +221,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "104"
+      FICHIERS_MOTEUR_ATTENDUS: "105"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -229,14 +231,15 @@ jobs:
         kua jeton >=16
         kua moteur retrait >=5
         kua liste au moteur >=12
-        kua reprise moteur >=17
+        kua reprise moteur >=18
         kua limite moteur >=2
         kua bac : defaut >=6
-        kua bac : profil >=19
+        kua bac : profil >=20
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
         kua projet : reglages >=23
+        kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
         kua projet : autorisations >=74

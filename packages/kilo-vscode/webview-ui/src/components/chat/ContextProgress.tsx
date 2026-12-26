@@ -13,11 +13,16 @@ import { Component, createMemo, Show } from "solid-js"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useSession } from "../../context/session"
 import { useProvider } from "../../context/provider"
-import { formatCompactCount as fmt } from "../../utils/format"
+import { compteKua } from "../../kua/compte" // kua_change
+import { useLanguage } from "../../context/language" // kua_change: détail de la jauge traduit
+import { texteKua } from "../../kua/textes" // kua_change
+import { attendDemande } from "../../kua/compactage" // kua_change
 
 export const ContextProgress: Component = () => {
   const session = useSession()
   const provider = useProvider()
+  const language = useLanguage() // kua_change
+  const fmt = (n: number) => compteKua(n, language.locale()) // kua_change
 
   const model = createMemo(() => {
     const sel = session.selected()
@@ -53,17 +58,25 @@ export const ContextProgress: Component = () => {
   const tip = createMemo(() => {
     const d = data()
     if (!d) return ""
-    const lines = [`${fmt(d.used)} / ${fmt(d.limit)} tokens used`]
-    if (d.output > 0) lines.push(`${fmt(d.output)} reserved for output`)
-    if (d.available > 0) lines.push(`${fmt(d.available)} available`)
-    return lines.join("\n")
+    // kua_change: start - détail traduit
+    const texte = (cle: string, valeurs: Record<string, string>) =>
+      (texteKua(language.locale(), cle) ?? "").replace(/{{(\w+)}}/g, (_, nom: string) => valeurs[nom] ?? "")
+    const lines = [texte("kua.contexte.utilises", { used: fmt(d.used), limit: fmt(d.limit) })]
+    if (d.output > 0) lines.push(texte("kua.contexte.reserves", { count: fmt(d.output) }))
+    if (d.available > 0) lines.push(texte("kua.contexte.libres", { count: fmt(d.available) }))
+    // kua_change: end
+    return lines.join(" · ") // kua_change: l'info-bulle ne garde pas les retours à la ligne
   })
 
   return (
     <Show
       when={data()}
       fallback={
-        <div class="context-progress" aria-hidden="true">
+        <div class="context-progress">
+          {/* kua_change: après un résumé, dire quand la taille sera connue */}
+          <Show when={!pending() && attendDemande(session.visibleMessages())}>
+            <span data-slot="context-progress-attente">{texteKua(language.locale(), "kua.contexte.attente")}</span>
+          </Show>
           <Show when={pending()}>
             <div class="task-header-skeleton" style={{ width: "32px" }} />
             <div class="task-header-skeleton" style={{ flex: 1, height: "4px" }} />

@@ -1,0 +1,36 @@
+{
+  "titre": "Diagrammes, contexte, arrière-plan et agents qui se parlent",
+  "etapes": [
+    {
+      "nom": "Je demande un diagramme et des équations",
+      "attendu": "Un vrai dessin et des formules composées, en clair et en sombre ; un diagramme cassé reste lisible",
+      "mode": "agent-diagrammes",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je suis la place qui reste, puis je compacte",
+      "attendu": "La jauge monte ; le fil dit le résumé en cours puis fait ; la jauge attend la demande suivante, puis baisse",
+      "mode": "agent-contexte",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je fais tourner une commande en arrière-plan",
+      "attendu": "La conversation reste utilisable, la sortie se lit, l’arrêt tue le processus",
+      "mode": "agent-arriere-plan",
+      "langue": "fr"
+    },
+    {
+      "nom": "Deux agents se parlent",
+      "attendu": "Le message de l’un arrive chez l’autre et se lit à l’écran",
+      "mode": "agent-equipe",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je pose une question, puis je refuse une commande",
+      "attendu": "La réponse est dans le fil ; la commande refusée n’est pas lancée",
+      "mode": "agent-textes",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

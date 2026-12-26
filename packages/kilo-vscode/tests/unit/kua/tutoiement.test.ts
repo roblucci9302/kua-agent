@@ -76,8 +76,9 @@ describe("kua tutoiement", () => {
   })
 
   it("chaque texte affiché garde les paramètres {{…}} de celui de Kilo", () => {
-    // L'invite de Kua n'a pas de touche de raccourci (kua/textes.ts, INVITE).
-    const sansTouche = new Set(["prompt.placeholder.hint"])
+    // L'invite de Kua n'a pas de touche de raccourci (kua/textes.ts, INVITE) ; l'échec d'un diagramme ne répète pas le
+    // message anglais du moteur de dessin, qui va au journal.
+    const sansTouche = new Set(["prompt.placeholder.hint", "ui.mermaid.renderError"])
     const kilo: Record<string, string> = { ...appFr, ...uiFr, ...kiloFr, ...gestionnaireFr }
     const ecarts = [
       ...panneau().filter(([cle]) => cle in kilo && !sansTouche.has(cle)),
