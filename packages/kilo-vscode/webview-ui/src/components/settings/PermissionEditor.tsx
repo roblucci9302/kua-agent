@@ -4,6 +4,7 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { Icon } from "@kilocode/kilo-ui/icon"
 
 import { useLanguage } from "../../context/language"
+import { retirer, texteServeur } from "../../kua/serveur" // kua_change
 import type { PermissionConfig, PermissionLevel, PermissionRule, PermissionRuleItem } from "../../types/messages"
 import {
   addExceptionPatch,
@@ -455,6 +456,7 @@ const GranularToolRow: Component<{
                       variant="ghost"
                       size="small"
                       icon="close"
+                      aria-label={retirer(language.locale(), exc.pattern)} // kua_change
                       onClick={() => props.onExceptionRemove(exc.pattern)}
                     />
                   </div>
@@ -516,7 +518,13 @@ const GranularToolRow: Component<{
               outline: "none",
             }}
           />
-          <IconButton variant="ghost" size="small" icon="close" onClick={cancel} />
+          <IconButton
+            variant="ghost"
+            size="small"
+            icon="close"
+            aria-label={texteServeur(language.locale(), "fermer")} // kua_change
+            onClick={cancel}
+          />
         </div>
       </Show>
     </div>

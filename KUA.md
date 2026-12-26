@@ -1391,6 +1391,10 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   `kilo-vscode/src/kua/chemin.ts`), qu'il est ignoré et comment en sortir, avec « Ouvrir le fichier ». Le détail
   du moteur, qui recopie le fichier entier, n'est gardé nulle part (`src/kua/projet.ts`, qui montre désormais
   l'avis à la place de `KiloProvider.ts`).
+- Serveur MCP qui ne démarre pas : une phrase (programme introuvable, sinon le détail technique après une phrase
+  claire) ; « Ouvrir le fichier » est un bouton cerné, à gauche, chemin court et complet au survol ; les champs
+  d'une variable et les boutons à croix des Réglages sont nommés (`webview-ui/src/kua/serveur.ts`,
+  `components/settings/`).
 
 ## Construire puis assembler
 

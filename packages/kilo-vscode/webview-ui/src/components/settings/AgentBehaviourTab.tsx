@@ -22,7 +22,7 @@ import ModeEditView from "./ModeEditView"
 import ModeCreateView from "./ModeCreateView"
 import McpEditView from "./McpEditView"
 import WorkflowsTab from "./agent-behaviour/WorkflowsTab"
-import { erreurServeur } from "../../kua/serveur" // kua_change: M12b-1
+import { erreurServeur, retirer, texteServeur } from "../../kua/serveur" // kua_change: M12b-1
 import {
   mcpConfigScope,
   mcpEnabledPatch,
@@ -621,6 +621,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                           size="small"
                           variant="ghost"
                           icon="close"
+                          aria-label={retirer(language.locale(), agent()?.name ?? "")} // kua_change
                           onClick={(e: MouseEvent) => {
                             e.stopPropagation()
                             const a = agent()
@@ -807,6 +808,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                           size="small"
                           variant="ghost"
                           icon={open() ? "chevron-down" : "chevron-right"}
+                          aria-label={texteServeur(language.locale(), "deplier", name)} // kua_change
                           onClick={(e: MouseEvent) => {
                             e.stopPropagation()
                             toggle(name)
@@ -933,6 +935,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                           size="small"
                           variant="ghost"
                           icon="close"
+                          aria-label={retirer(language.locale(), name)} // kua_change
                           disabled={isRemoving(name) || horsDePage(name, collections()).lecture} // kua_change
                           onClick={(e: MouseEvent) => {
                             e.stopPropagation()
@@ -943,6 +946,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                           size="small"
                           variant="ghost"
                           icon="chevron-right"
+                          aria-label={texteServeur(language.locale(), "modifier", name)} // kua_change
                           disabled={isRemoving(name)}
                           onClick={(e: MouseEvent) => {
                             e.stopPropagation()
@@ -1100,7 +1104,13 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                   </div>
                 </div>
                 {!builtin(skill) && (
-                  <IconButton size="small" variant="ghost" icon="close" onClick={() => confirmRemoveSkill(skill)} />
+                  <IconButton
+                    size="small"
+                    variant="ghost"
+                    icon="close"
+                    aria-label={retirer(language.locale(), skill.name)} // kua_change
+                    onClick={() => confirmRemoveSkill(skill)}
+                  />
                 )}
               </div>
             )}
@@ -1159,7 +1169,13 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                   {path}
                 </span>
               </Tooltip>
-              <IconButton size="small" variant="ghost" icon="close" onClick={() => removeSkillPath(index())} />
+              <IconButton
+                size="small"
+                variant="ghost"
+                icon="close"
+                aria-label={retirer(language.locale(), path)} // kua_change
+                onClick={() => removeSkillPath(index())}
+              />
             </div>
           )}
         </For>
@@ -1216,7 +1232,13 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                   {url}
                 </span>
               </Tooltip>
-              <IconButton size="small" variant="ghost" icon="close" onClick={() => removeSkillUrl(index())} />
+              <IconButton
+                size="small"
+                variant="ghost"
+                icon="close"
+                aria-label={retirer(language.locale(), url)} // kua_change
+                onClick={() => removeSkillUrl(index())}
+              />
             </div>
           )}
         </For>
@@ -1309,7 +1331,13 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                   icon="pencil-line"
                   onClick={() => vscode.postMessage({ type: "openFile", filePath: path })}
                 />
-                <IconButton size="small" variant="ghost" icon="close" onClick={() => removeInstruction(index())} />
+                <IconButton
+                  size="small"
+                  variant="ghost"
+                  icon="close"
+                  aria-label={retirer(language.locale(), path)} // kua_change
+                  onClick={() => removeInstruction(index())}
+                />
               </div>
             </div>
           )}

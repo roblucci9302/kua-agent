@@ -432,6 +432,16 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
     "kua.serveur.relu":
       "{{fichier}} ne se lirait plus : son JSON est mal écrit, ou une de ses références {env:…} ou {file:…} ne peut pas servir. Rien n'est enregistré.",
     "kua.serveur.ouvrir": "Ouvrir le fichier",
+    "kua.serveur.absent":
+      "Le programme « {{programme}} » est introuvable sur ton ordinateur. Installe-le, ou corrige la commande de ce serveur.",
+    "kua.serveur.technique": "Ce serveur n'a pas pu se connecter. Détail technique : {{cause}}",
+    "kua.serveur.cle": "NOM",
+    "kua.serveur.valeur": "valeur",
+    "kua.serveur.retirer": "Retirer {{nom}}",
+    "kua.serveur.fermer": "Fermer",
+    "kua.serveur.retour": "Retour à la liste",
+    "kua.serveur.deplier": "Voir {{nom}}",
+    "kua.serveur.modifier": "Modifier {{nom}}",
   },
   en: {
     "kua.serveur.nom":
@@ -447,6 +457,16 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
     "kua.serveur.relu":
       "{{fichier}} could no longer be read: its JSON is invalid, or one of its {env:…} or {file:…} references cannot be used. Nothing was saved.",
     "kua.serveur.ouvrir": "Open the file",
+    "kua.serveur.absent":
+      "The program “{{programme}}” was not found on your computer. Install it, or fix this server's command.",
+    "kua.serveur.technique": "This server could not connect. Technical detail: {{cause}}",
+    "kua.serveur.cle": "NAME",
+    "kua.serveur.valeur": "value",
+    "kua.serveur.retirer": "Remove {{nom}}",
+    "kua.serveur.fermer": "Close",
+    "kua.serveur.retour": "Back to the list",
+    "kua.serveur.deplier": "Show {{nom}}",
+    "kua.serveur.modifier": "Edit {{nom}}",
   },
 }
 

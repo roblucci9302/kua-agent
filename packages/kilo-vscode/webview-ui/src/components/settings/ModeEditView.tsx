@@ -10,6 +10,7 @@ import { agentMontre } from "../../kua/siens" // kua_change
 import { useProvider } from "../../context/provider"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
+import { retirer } from "../../kua/serveur" // kua_change
 import type { AgentConfig, AgentInfo, PermissionConfig, PermissionRuleItem } from "../../types/messages"
 import { removable } from "./agent-behaviour-patches"
 import { parseModelString } from "../../../../src/shared/provider-model"
@@ -120,6 +121,7 @@ const ModeEditView: Component<Props> = (props) => {
                 size="small"
                 variant="ghost"
                 icon="close"
+                aria-label={retirer(language.locale(), props.name)} // kua_change
                 onClick={() => {
                   const a = agent()
                   if (a) props.onRemove(a)
