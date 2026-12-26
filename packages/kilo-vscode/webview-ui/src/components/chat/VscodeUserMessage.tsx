@@ -1,10 +1,11 @@
 import { createMemo, createSignal, Show, type Component } from "solid-js"
-import { Part as MessagePart, UserMessageDisplay } from "@kilocode/kilo-ui/message-part" // kua_change: `Part`
+import { UserMessageDisplay } from "@kilocode/kilo-ui/message-part"
 import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { partFeedback } from "../../../../src/shared/browser-feedback"
 import { injectedView } from "../../../../src/shared/injected-prompt"
 import { libelleInjecte } from "../../kua/commandes" // kua_change
+import { RepereCompactage } from "../../kua/compactage-repere" // kua_change
 import { imageMime } from "../../../../src/shared/image-data-url"
 import type { Message, Part, TextPart } from "../../types/messages"
 import { BrowserReferences } from "./BrowserReferences"
@@ -157,12 +158,7 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
 
   return (
     <Show when={compaction()} fallback={bulle()}>
-      {(part) => (
-        <MessagePart
-          part={part() as unknown as Parameters<typeof MessagePart>[0]["part"]} // mêmes formes, types de l'hôte
-          message={props.message as unknown as Parameters<typeof MessagePart>[0]["message"]} // idem
-        />
-      )}
+      <RepereCompactage message={props.message} />
     </Show>
   )
   // kua_change: end

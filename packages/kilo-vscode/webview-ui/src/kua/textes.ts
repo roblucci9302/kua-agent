@@ -206,6 +206,20 @@ const REFUS: Record<Langue, Record<string, string>> = {
 }
 
 // La jauge du contexte et les cartes des commandes en arrière-plan, que Kilo écrivait en dur en anglais.
+// Repère du fil pendant et après un résumé de la conversation (kua/compactage-repere.tsx).
+const COMPACTAGE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.compactage.encours": "Résumé de la conversation en cours",
+    "kua.compactage.faite": "Conversation compactée",
+    "kua.compactage.echec": "La conversation n'a pas pu être résumée",
+  },
+  en: {
+    "kua.compactage.encours": "Summarizing the conversation",
+    "kua.compactage.faite": "Conversation compacted",
+    "kua.compactage.echec": "The conversation could not be summarized",
+  },
+}
+
 const CONTEXTE: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.contexte.utilises": "{{used}} jetons utilisés sur {{limit}}",
@@ -432,7 +446,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTE.fr,
     ...VITESSE.fr,
     ...DURS.fr,
-    ...CONTEXTE.fr,
+    ...CONTEXTE.fr, ...COMPACTAGE.fr,
     ...REFUS.fr,
     ...BAC.fr,
     ...insecables(SORTIE.fr),
@@ -452,7 +466,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTE.en,
     ...VITESSE.en,
     ...DURS.en,
-    ...CONTEXTE.en,
+    ...CONTEXTE.en, ...COMPACTAGE.en,
     ...REFUS.en,
     ...BAC.en,
     ...SORTIE.en,
