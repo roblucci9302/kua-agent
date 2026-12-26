@@ -21,8 +21,15 @@ const PID_SCRIPT = "kua-banc-longue.pid";
 // Ce que Kilo écrit en dur en anglais sur la jauge et sur les cartes d'arrière-plan.
 export const ETATS_RESUME = { encours: "Résumé de la conversation en cours", faite: "Conversation compactée", echec: "La conversation n'a pas pu être résumée" };
 const LIGNE_REPERE = "le fil dit que la conversation est compactée";
+// La ligne qu'un témoin DOIT mettre en écart : sans elle, il sort vert, c'est-à-dire qu'il ne prouve rien.
+export const LIGNES_TEMOIN = {
+  "agent-diagrammes": "thème clair : diagramme dessiné (SVG, 3 boîtes, dimensions)",
+  "agent-contexte": LIGNE_REPERE,
+  "agent-arriere-plan": "le processus est mort (compté par le système)",
+  "agent-equipe": "le message de A arrive chez B (reçu par le faux modèle)",
+};
 export const ANGLAIS_JAUGE = /tokens used|reserved for output|available|of context/i;
-export const ANGLAIS_CARTES = /\b(Start|List|Check|View|Stop|Restart) (background|process)/;
+export const ANGLAIS_CARTES = /\b(Start|List|Check|View|Stop|Restart) (background|process)|\b(running|stopped|stopping|starting|exited|failed|lifetime|Shell|Status|Command|Process id|Last output)\b/;
 
 // « 84.0K » → 84000 ; « 950 » → 950 ; sinon null.
 export function lireCompte(texte) {
@@ -46,9 +53,11 @@ export function processusDeLaBoucle(ps, pid, script = SCRIPT_LONG) {
 
 export function installerCapacites2(banc) {
   const { ligne, attendre, attendreCondition, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE } = banc;
-  const resultatsDe = () => {
-    const resultats = [];
-    return { resultats, juger: (nom, attendu, obtenu, ok) => { resultats.push(ligne(nom, attendu, obtenu, !!ok)); return !!ok; } };
+  const rouges = new Set();
+  const juge = (resultats) => (nom, attendu, obtenu, ok) => {
+    if (!ok) rouges.add(nom);
+    resultats.push(ligne(nom, attendu, obtenu, !!ok));
+    return !!ok;
   };
   const FIL = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})`;
   const PARTIES = `[...(${FIL}?.querySelectorAll('[data-component="text-part"]') ?? [])]`;
@@ -115,6 +124,9 @@ export function installerCapacites2(banc) {
         coupe: !!cadre && (r.right > cadre.right + 1 || r.left < cadre.left - 1),
         contraste: contraste(couleur, fondForme && fondForme[3] > 200 ? fondForme : fondDe(e)) };
     });
+    const fleches = [...(dessin?.querySelectorAll('g.edgePaths path, path.flowchart-link') ?? [])]
+      .filter((f, i, toutes) => toutes.indexOf(f) === i).map((f) => ({ longueur: Math.round(f.getTotalLength()), pointe: !!f.getAttribute('marker-end'),
+        contraste: contraste(rvb(vue.getComputedStyle(f).stroke), fondDe(panneau)) }));
     const maths = [...p.querySelectorAll('.katex')];
     const enLigne = maths.find((m) => !m.closest('.katex-display')); const bloc = p.querySelector('.katex-display');
     const composee = (m) => { const h = m?.querySelector('.katex-html'); const r = h?.getBoundingClientRect(); return !!r && r.width > 10 && r.height > 8; };
@@ -125,7 +137,7 @@ export function installerCapacites2(banc) {
       etat: panneau?.getAttribute('data-state') ?? null,
       svg: cadreDessin ? { largeur: Math.round(cadreDessin.width), hauteur: Math.round(cadreDessin.height), noeuds: dessin.querySelectorAll('g.node').length,
         deborde: cadreDessin.right > fil.right + 1 } : null,
-      libelles,
+      libelles, fleches,
       sourceCachee: [...p.querySelectorAll('pre code[data-lang="mermaid"]')].every((e) => !visible(e.parentElement)),
       enLigne: composee(enLigne), bloc: composee(bloc),
       blocCoupe: !!bloc && bloc.querySelector('.katex-html').getBoundingClientRect().width > fil.width + 1,
@@ -147,6 +159,10 @@ export function installerCapacites2(banc) {
     juger(`${ou} : textes du diagramme lisibles`, `4 textes, ${HAUTEUR_TEXTE_MIN} px au moins, entiers, contraste ≥ ${CONTRASTE_MIN}`,
       libelles.map((l) => (l.absent ? `${l.texte} : absent` : `${l.texte} ${l.hauteur} px, contraste ${l.contraste}${l.coupe ? ", COUPÉ" : ""}`)).join(" ; ") || "aucun",
       libelles.length === LIBELLES_SCHEMA.length && mauvais.length === 0);
+    const fleches = lu?.fleches ?? [];
+    juger(`${ou} : les deux flèches du dessin`, `2 flèches avec pointe, 10 px au moins, contraste ≥ ${CONTRASTE_MIN}`,
+      fleches.map((f) => `${f.longueur} px${f.pointe ? "" : " sans pointe"}, contraste ${f.contraste}`).join(" ; ") || "aucune",
+      fleches.length === 2 && fleches.every((f) => f.pointe && f.longueur >= 10 && f.contraste >= CONTRASTE_MIN));
     juger(`${ou} : la source du diagramme n'est pas montrée`, "cachée", lu?.sourceCachee ? "cachée" : "visible", lu?.sourceCachee);
     juger(`${ou} : équation en ligne et équation en bloc composées`, "les deux, sans erreur, police KaTeX, double cachée",
       lu ? `en ligne ${lu.enLigne ? "oui" : "non"}, en bloc ${lu.bloc ? "oui" : "non"}${lu.blocCoupe ? " (dépasse)" : ""}, ${lu.erreursMaths} erreur(s), police ${lu.police ? "chargée" : "absente"}, MathML ${lu.mathmlCache ? "caché" : "visible ou absent"}` : "rien",
@@ -165,7 +181,7 @@ export function installerCapacites2(banc) {
   async function mesurerDiagrammes(_workbench, contexte) {
     const { resultats, pret } = await ouvrir(contexte);
     if (!pret) return resultats;
-    const juger = (nom, attendu, obtenu, ok) => { resultats.push(ligne(nom, attendu, obtenu, !!ok)); return !!ok; };
+    const juger = juge(resultats);
     const { etat, espace, modeAgent } = contexte;
     const client = etat.clientAgent;
     const mot = modeAgent.temoin ? "kua-scenario:diagramme-temoin" : "kua-scenario:diagramme";
@@ -210,7 +226,8 @@ export function installerCapacites2(banc) {
 
   // --- Jauge du contexte et compactage -----------------------------------------------------------------------------
   const lireJauge = (client) => client.evaluer(`(() => { const d = ${DOC_AGENT}; if (!d) return null;
-    return { compte: d.querySelector('.context-progress-count')?.textContent ?? null,
+    const comptes = [...d.querySelectorAll('.context-progress-count')].map((e) => e.textContent);
+    return { compte: comptes[0] ?? null, total: comptes[1] ?? null,
       part: d.querySelector('[data-slot="task-header-stats"]')?.textContent.match(/\\d+%/)?.[0] ?? null,
       barre: d.querySelector('.context-progress-used')?.style.width ?? null }; })()`);
   const direJauge = (j) => `${j?.compte ?? "rien"} (${j?.part ?? "sans %"}, barre ${j?.barre ?? "absente"})`;
@@ -224,7 +241,7 @@ export function installerCapacites2(banc) {
   async function mesurerContexte(_workbench, contexte) {
     const { resultats, pret } = await ouvrir(contexte);
     if (!pret) return resultats;
-    const juger = (nom, attendu, obtenu, ok) => { resultats.push(ligne(nom, attendu, obtenu, !!ok)); return !!ok; };
+    const juger = juge(resultats);
     const { etat, espace, modeAgent } = contexte;
     const client = etat.clientAgent;
     const mot = modeAgent.temoin ? "kua-scenario:contexte-temoin" : "kua-scenario:contexte";
@@ -249,7 +266,9 @@ export function installerCapacites2(banc) {
     const barre = await banc.pointer(client, `d.querySelector('.context-progress-bar')`, { geste: "survol" });
     const bulle = barre && await valeur(() => client.evaluer(`(() => { ${OUTILS_PAGE} const b = [...(${DOC_AGENT}?.querySelectorAll('[data-component="tooltip"]') ?? [])].filter(visible).at(-1);
       return b ? b.innerText.replace(/\\s+/g, ' ').trim() : null; })()`), 5_000);
-    juger("le détail de la jauge s'ouvre", `porte ${trois.compte} et le total`, bulle ?? "rien", !!bulle && bulle.includes(trois.compte ?? "?"));
+    const plat = (t) => String(t ?? "").replace(/\s+/g, " ");
+    juger("le détail de la jauge s'ouvre", `porte ${trois.compte} et le total ${trois.total}`, bulle ?? "rien",
+      !!bulle && !!trois.total && bulle.includes(plat(trois.compte)) && bulle.includes(plat(trois.total)));
     juger("le détail est en français", "aucun mot anglais", bulle ?? "rien", !!bulle && !ANGLAIS_JAUGE.test(bulle));
     await image(contexte, "detail");
 
@@ -295,7 +314,7 @@ export function installerCapacites2(banc) {
   async function mesurerArrierePlan(_workbench, contexte) {
     const { resultats, pret } = await ouvrir(contexte);
     if (!pret) return resultats;
-    const juger = (nom, attendu, obtenu, ok) => { resultats.push(ligne(nom, attendu, obtenu, !!ok)); return !!ok; };
+    const juger = juge(resultats);
     const { etat, espace, modeAgent } = contexte;
     const client = etat.clientAgent;
     let pid = null;
@@ -314,8 +333,13 @@ export function installerCapacites2(banc) {
         processusDeLaBoucle(ps(), pid).some((p) => p.pid === pid));
 
       if (!await envoyer(contexte, juger, "lire la sortie", "kua-scenario:arriere-lire Que dit la boucle ?", "BG-LIRE fait.")) return resultats;
-      const sortie = requetes(espace).flatMap((r) => (r.corps?.messages ?? []).filter((m) => m.role === "tool").map((m) => String(m.content)))
-        .filter((t) => t.includes("LIGNE-BANC")).at(-1);
+      // Seul le résultat de l'appel « logs » : le lancement et l'arrêt portent aussi des lignes.
+      const sortie = requetes(espace).flatMap((r) => {
+        const messages = r.corps?.messages ?? [];
+        const appels = messages.flatMap((m) => m.tool_calls ?? [])
+          .filter((a) => a.function?.name === "background_process" && /"action":\s*"logs"/.test(a.function.arguments)).map((a) => a.id);
+        return messages.filter((m) => m.role === "tool" && appels.includes(m.tool_call_id)).map((m) => String(m.content));
+      }).filter((t) => t.includes("LIGNE-BANC")).at(-1);
       juger("la sortie revient à l'agent", "des lignes « LIGNE-BANC »", sortie ? `${sortie.split("LIGNE-BANC").length - 1} ligne(s)` : "aucune", sortie);
       const carte = `[...d.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-slot="basic-tool-tool-title"]') ?? []].at(-1)`;
       const visible = `(() => { ${OUTILS_PAGE} return [...(${FIL}?.querySelectorAll('[data-slot="background-process-output"]') ?? [])].some((e) => visible(e) && e.textContent.includes('LIGNE-BANC')); })()`;
@@ -331,9 +355,16 @@ export function installerCapacites2(banc) {
       juger("le processus est mort (compté par le système)", "aucun processus de la boucle",
         morts ? "aucun" : `${restes.length} encore là : ${restes.map((p) => p.pid).join(", ")}`, morts);
       await image(contexte, "arretee");
-      const titres = await titresCartes(client);
-      juger("les cartes d'arrière-plan sont en français", "aucun titre anglais", titres.join(" | ") || "aucun titre",
-        titres.length > 0 && !titres.some((t) => ANGLAIS_CARTES.test(t)));
+      // Toutes les cartes, ouvertes, avec tous leurs textes.
+      const CARTES = `[...(${FIL}?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])]`;
+      await client.evaluer(`${CARTES}.filter((c) => !c.querySelector('[data-component="background-process-details"]'))
+        .forEach((c) => c.querySelector('[data-component="tool-trigger"]')?.click())`);
+      await attendre(1_500);
+      const textes = await client.evaluer(`${CARTES}.map((c) => c.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
+      console.log(`cartes d'arrière-plan : ${textes.join(" | ")}`);
+      juger("les cartes d'arrière-plan sont en français", "3 cartes au moins, aucun mot anglais, « en cours » et « arrêtée »",
+        textes.map((t) => ANGLAIS_CARTES.exec(t)?.[0]).filter(Boolean).join(", ") || `${textes.length} carte(s), aucun mot anglais`,
+        textes.length >= 3 && !textes.some((t) => ANGLAIS_CARTES.test(t)) && textes.join(" ").includes("en cours") && textes.join(" ").includes("arrêtée"));
       return resultats;
     } finally {
       // Rien de la boucle ne survit au parcours, même rouge.
@@ -346,7 +377,7 @@ export function installerCapacites2(banc) {
   async function mesurerEquipe(_workbench, contexte) {
     const { resultats, pret } = await ouvrir(contexte);
     if (!pret) return resultats;
-    const juger = (nom, attendu, obtenu, ok) => { resultats.push(ligne(nom, attendu, obtenu, !!ok)); return !!ok; };
+    const juger = juge(resultats);
     const { espace } = contexte;
     const client = contexte.etat.clientAgent;
     if (!await envoyer(contexte, juger, "deux agents", "kua-scenario:equipe Lance deux agents qui se parlent.", "EQUIPE-FINIE", 150_000)) {
@@ -388,7 +419,13 @@ export function installerCapacites2(banc) {
       const mode = temoin ? `${nom}-temoin` : nom;
       banc.MODES.push(mode);
       banc.MODES_AGENT[mode] = { delaiMs: banc.delaiMs, langue: "fr", temoin, preparer, moteur };
-      banc.MESURES[mode] = mesure;
+      banc.MESURES[mode] = !temoin ? mesure : async (workbench, contexte) => {
+        rouges.clear();
+        const resultats = await mesure(workbench, contexte);
+        const attendue = LIGNES_TEMOIN[nom];
+        console.log(`témoin : ligne « ${attendue} » ${rouges.has(attendue) ? "en écart, comme voulu" : "PAS en écart : ce témoin ne prouve rien"}`);
+        return rouges.has(attendue) ? resultats : resultats.map(() => true);
+      };
     }
   }
 }

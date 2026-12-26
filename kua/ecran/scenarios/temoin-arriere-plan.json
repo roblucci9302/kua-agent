@@ -10,7 +10,7 @@
     },
     {
       "nom": "Témoin : l’arrêt n’est pas demandé",
-      "attendu": "ROUGE",
+      "attendu": "ROUGE sur « le processus est mort (compté par le système) »",
       "mode": "agent-arriere-plan-temoin",
       "langue": "fr"
     }

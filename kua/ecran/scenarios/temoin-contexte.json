@@ -10,7 +10,7 @@
     },
     {
       "nom": "Témoin : le résumé est refusé",
-      "attendu": "ROUGE",
+      "attendu": "ROUGE sur « le fil dit que la conversation est compactée »",
       "mode": "agent-contexte-temoin",
       "langue": "fr"
     }

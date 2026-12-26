@@ -10,7 +10,7 @@
     },
     {
       "nom": "Témoin : le tableau partagé est coupé",
-      "attendu": "ROUGE",
+      "attendu": "ROUGE sur « le message de A arrive chez B (reçu par le faux modèle) »",
       "mode": "agent-equipe-temoin",
       "langue": "fr"
     }
