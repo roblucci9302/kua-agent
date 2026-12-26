@@ -820,8 +820,8 @@ Marqués `kua_change` :
   `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
-  Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et les plans du moteur,
-  hors de git). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ;
+  Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et, pour l'agent seul,
+  les plans du moteur hors de git : ce qu'un projet fait lancer n'y entre pas, ce dossier sert à tous ces projets). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ;
   `.kilo/plans` s'écrit, le moteur le crée), les données du moteur, un fichier nommé `HEAD` (sans lui, git et l'éditeur
   ne prennent pas un dossier pour un dépôt dont ils liraient les réglages). Jamais lus : clés, trousseaux, navigateurs,
   accès du moteur, et les fichiers vers lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
@@ -1032,7 +1032,7 @@ Marqués `kua_change` :
   fichier rangé à une place de l'utilisateur mais qui mène dans le projet, ou une autre copie du même dépôt, par un lien ; en
   Markdown et en `workflows`, ce dernier se lit aussi comme le projet, sans `{env:…}`.
   Toutes les lignes partent du dossier de la conversation (Kilo les lançait du dossier du moteur), et sans aucun accès interne de
-  Kua. Une ligne qui échoue ou ne répond rien rend son erreur et son code ; dans le bac, l'agent lit aussi pourquoi, et qu'il
+  Kua. Une ligne qui échoue rend son erreur et son code, une ligne réussie mais muette son erreur s'il y en a une ; dans le bac, l'agent lit aussi pourquoi, et qu'il
   peut la relancer par son outil `bash`, qui demande à l'utilisateur.
   Compétences : celles d'un `.kilo` d'un dossier parent hors de git, ou d'un dossier que ce parent nomme, ne sont plus de
   confiance ; leurs lignes ne partent pas, bac allumé ou non. De même une compétence rangée chez l'utilisateur mais liée vers

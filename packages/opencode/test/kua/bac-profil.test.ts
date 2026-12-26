@@ -160,6 +160,20 @@ describe("kua bac : profil", () => {
     expect(ecrit(bac, path.join(Global.Path.data, "plans", "1-plan.md"))).toBe(false)
   })
 
+  test("ce que lance un projet n'atteint pas les plans communs à tous les projets hors de git", async () => {
+    const monde = creerMonde()
+    const horsDeGit = contexte(monde.projet, "/")
+    const config = { sandbox: { enabled: true, network: "allow" as const } }
+    const plan = path.join(Global.Path.data, "plans", "1-plan.md")
+    const agent = await applique(profilDe(monde, horsDeGit))
+    const lance = await applique(profilDuProjet(horsDeGit, config, monde.lieux))
+    expect([ecrit(agent, plan), ecrit(lance, plan)]).toEqual([true, false])
+    expect(lance.filesystem.kua?.lecture?.ouverts).not.toContain(path.dirname(plan))
+    // Son projet, ses propres plans et les dossiers de passage restent ouverts.
+    for (const ouvert of [monde.projet, path.join(monde.projet, ".kilo", "plans"), Global.Path.tmp, monde.lieux.caches])
+      expect([ouvert, ecrit(lance, path.join(ouvert, "x.md"))]).toEqual([ouvert, true])
+  })
+
   test("un lien ne rouvre rien : ni par le dossier des plans, ni par le dossier des réglages", async () => {
     const monde = creerMonde()
     mkdirSync(path.join(monde.projet, ".kilo"))
