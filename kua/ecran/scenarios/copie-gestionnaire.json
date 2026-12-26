@@ -1,0 +1,24 @@
+{
+  "titre": "Les mots de Kua, et la copie d'une conversation dans la fenêtre à plusieurs agents",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je repars d'un message dans une copie, dans la fenêtre à plusieurs agents",
+      "attendu": "La copie a le début, mon message attend dans la saisie, rien ne part ; pendant une réponse, l'original la finit",
+      "mode": "agent-copie-gestionnaire",
+      "langue": "fr"
+    }
+  ]
+}

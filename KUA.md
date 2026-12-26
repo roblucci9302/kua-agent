@@ -171,6 +171,9 @@ Ajouté :
   `versions` (préparer, valider et pousser vers un distant nu jetable, jugé par son `git log`). Le banc règle le profil
   jetable pour que la boîte « enregistrer » et les confirmations soient dessinées par l'éditeur. Chaque mode a son témoin
   `-temoin` qui doit sortir rouge (un scénario chacun, `temoin-*.json` : le compte rendu s'arrête à la première étape rouge).
+  Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
+  essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
+  modèle reçoit.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
@@ -448,7 +451,8 @@ Modifié :
   `src/agent-manager/` : `vscode-host.ts` (onglet, dialogues), `AgentManagerProvider.ts`, `worktree-doctor.ts` et
   `worktree-diagnostics.ts` (canal « Kua Agents »), `task-runner.ts` (tâche « Préparation (…) » ; la définition de la
   tâche ne change pas), `setup-script-template.ts` (le script proposé ne nomme plus Kilo). Essai :
-  `tests/unit/kua/vocabulaire.test.ts` (`kua vocabulaire`), qui nomme tout « worktree » ou « session » (conversation)
+  `tests/unit/kua/vocabulaire.test.ts` (`kua vocabulaire` ; le double `tests/setup/vscode-mock.ts` porte des
+  tâches vides, `kua_change`), qui nomme tout « worktree » ou « session » (conversation)
   qu'une reprise de Kilo ferait paraître en français. Restent en anglais, écrits en dur par Kilo : descriptions de
   commandes, quelques libellés d'accessibilité et messages d'erreur.
 - Les finitions du panneau (essai `tests/unit/kua/finitions.test.ts`, `kua finitions`) :

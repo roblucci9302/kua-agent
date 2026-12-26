@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-copie-gestionnaire|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -4911,6 +4911,121 @@ for (const [nom, tache] of [["agent-script", false], ["agent-script-tache", true
   MODES_AGENT[nom] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", preparer: (espace) => preparerProjetAScript(espace, tache), moteur: SANS_ACCORD };
   MESURES[nom] = mesurerAgentScript;
 }
+
+// --- Copie d'une conversation dans la fenêtre à plusieurs agents : agent-copie-gestionnaire -------------------------
+// Deux échanges dans le gestionnaire, puis « Repartir d'ici dans une copie » sur le deuxième message : une conversation
+// « … (copie) » avec le premier échange, le deuxième message en saisie, rien d'envoyé. Puis la même demande pendant une
+// réponse qui arrive : la copie s'arrête avant elle, la demande revient en saisie, l'original finit sa réponse.
+
+const Q_LENTE = "kua-scenario:lent Ajoute une pagination à la liste des factures, vingt par page.";
+const DEBUT_REPONSE_LENTE = "La route des factures";
+const FIN_REPONSE_LENTE = "les plus récentes d'abord.";
+const MODE_COPIE_GESTIONNAIRE = "agent-copie-gestionnaire";
+
+const EXPR_ONGLETS_GESTIONNAIRE = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('.am-tab-list .am-tab-target') ?? [])]
+  .filter(visible).map((t) => t.textContent.replace(/\\s+/g, ' ').trim()); })()`;
+const EXPR_TEXTE_FIL = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent ?? ''`;
+
+// Le bouton de copie sous la bulle de rang donné : survol de la bulle, puis un vrai clic dans la fenêtre.
+async function copierDepuisBulle(contexte, rang) {
+  const { etat } = contexte;
+  const [wb, panneau] = [etat.client, etat.clientAgent];
+  const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][${rang}]`;
+  await pointer(panneau, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
+  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(COPIER_JUSQU_ICI)})`;
+  return cliquerDansLePanneau(wb, panneau, bouton);
+}
+
+// Attend une copie de plus, puis juge son nom, son fil et sa zone de saisie.
+async function jugerCopie(contexte, ou, { avant, nom, bulles, saisie }) {
+  const client = contexte.etat.clientAgent;
+  const de = () => client.evaluer(EXPR_ONGLETS_GESTIONNAIRE);
+  const venu = await attendreValeur(async () => (await de()).length === avant + 1);
+  const onglets = await de();
+  const resultats = [ligne(`${ou} : une nouvelle conversation nommée « … ${nom} »`, `${avant + 1} onglets, un seul « ${nom} »`,
+    onglets.join(" | ") || "aucun onglet", !!venu && onglets.filter((o) => o.endsWith(nom)).length === 1)];
+  if (!venu) return resultats;
+  resultats.push(await ligneBulles(client, `${ou} : le début sans la demande reprise`, bulles));
+  const repris = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === saisie);
+  resultats.push(ligne(`${ou} : la demande attend dans la zone de saisie`, `« ${saisie} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!repris));
+  return resultats;
+}
+
+async function mesurerAgentCopieGestionnaire(_workbench, contexte) {
+  const { etat, espace, options } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  resultats.push(await ouvrirGestionnaire(contexte));
+  const rate = () => !resultats.every(Boolean);
+  if (rate()) return resultats;
+  const client = etat.clientAgent;
+  const composeur = () => cliquerDansLePanneau(etat.client, client, `d.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`);
+  const poser = async (nom, question) => {
+    await composeur();
+    resultats.push(...(await demander(contexte, nom, question)).resultats);
+  };
+
+  await poser("premier message", Q_UN);
+  if (rate()) return resultats;
+  await poser("deuxième message", Q_DEUX);
+  if (rate()) return resultats;
+  await imageDe(etat, options, "deux-echanges");
+
+  // 1) Au repos.
+  let envoyees = requetesDe(espace).length;
+  let avant = (await client.evaluer(EXPR_ONGLETS_GESTIONNAIRE)).length;
+  const clic = await copierDepuisBulle(contexte, 1);
+  resultats.push(ligne(`copie au repos : « ${COPIER_JUSQU_ICI} » sous le deuxième message`, "cliqué", clic ? "cliqué" : "introuvable", !!clic));
+  if (rate()) return resultats;
+  resultats.push(...await jugerCopie(contexte, "copie au repos", { avant, nom: "(copie)", bulles: ["COPIE-UN"], saisie: Q_DEUX }));
+  await attendre(REPOS_SCRIPT_MS);
+  resultats.push(ligne("copie au repos : rien d'envoyé au faux modèle", `${envoyees} demande(s)`, `${requetesDe(espace).length} demande(s)`, requetesDe(espace).length === envoyees));
+  await releverTextes(client, "gestionnaire après la copie", "body");
+  await imageDe(etat, options, "copie-au-repos");
+  if (rate()) return resultats;
+
+  // 2) Pendant une réponse, depuis l'original.
+  await cliquerDansLePanneau(etat.client, client, `d.querySelector('.am-tab-list .am-tab-target')`);
+  resultats.push(await ligneBulles(client, "retour à l'original", ["COPIE-UN", "COPIE-DEUX"]));
+  if (rate()) return resultats;
+  await composeur();
+  const envoi = await envoyerQuestion(client, Q_LENTE);
+  resultats.push(ligne("demande à réponse lente", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (rate()) return resultats;
+  const arrive = await attendreCondition(client, `(${EXPR_TEXTE_FIL}).includes(${JSON.stringify(DEBUT_REPONSE_LENTE)})`, DELAI_CAPACITE_MS);
+  resultats.push(ligne("la réponse commence à paraître", `« ${DEBUT_REPONSE_LENTE} »`, arrive ? "parue" : "rien", arrive));
+  if (rate()) return resultats;
+  envoyees = requetesDe(espace).length;
+  avant = (await client.evaluer(EXPR_ONGLETS_GESTIONNAIRE)).length;
+  const enCours = !(await client.evaluer(EXPR_TEXTE_FIL)).includes(FIN_REPONSE_LENTE);
+  const pendant = await copierDepuisBulle(contexte, 2);
+  resultats.push(ligne("copie pendant la réponse : bouton sous la demande en cours", "cliqué, réponse pas finie", !pendant ? "introuvable" : enCours ? "cliqué, réponse pas finie" : "réponse déjà finie", !!pendant && enCours));
+  if (!pendant) return resultats;
+  resultats.push(...await jugerCopie(contexte, "copie pendant la réponse", { avant, nom: "(copie 2)", bulles: ["COPIE-UN", "COPIE-DEUX"], saisie: Q_LENTE }));
+  const filCopie = await client.evaluer(EXPR_TEXTE_FIL);
+  resultats.push(ligne("copie pendant la réponse : sans la réponse en cours", "absente", filCopie.includes(DEBUT_REPONSE_LENTE) ? "présente" : "absente", !filCopie.includes(DEBUT_REPONSE_LENTE)));
+  resultats.push(ligne("copie pendant la réponse : rien d'envoyé au faux modèle", `${envoyees} demande(s)`, `${requetesDe(espace).length} demande(s)`, requetesDe(espace).length === envoyees));
+  await imageDe(etat, options, "copie-pendant");
+  await cliquerDansLePanneau(etat.client, client, `d.querySelector('.am-tab-list .am-tab-target')`);
+  const finie = await attendreCondition(client, `(${EXPR_TEXTE_FIL}).includes(${JSON.stringify(FIN_REPONSE_LENTE)})`, DELAI_CAPACITE_MS) && await auRepos(client);
+  resultats.push(ligne("l'original finit sa réponse", `« ${FIN_REPONSE_LENTE} »`, finie ? "finie" : "pas finie", !!finie));
+  await imageDe(etat, options, "original-fini");
+  return resultats;
+}
+
+MODES.push(MODE_COPIE_GESTIONNAIRE);
+MODES_AGENT[MODE_COPIE_GESTIONNAIRE] = {
+  delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", moteur: SANS_ACCORD,
+  // Un dépôt et un premier commit : sans eux le gestionnaire ne propose pas de copie de travail et le banc l'attend.
+  preparer: (espace) => {
+    git(espace.dossier, "init", "-q", "-b", "main");
+    for (const [cle, valeur] of [["user.name", "Banc Kua"], ["user.email", "banc@example.invalid"], ["commit.gpgsign", "false"]]) git(espace.dossier, "config", cle, valeur);
+    git(espace.dossier, "add", "exemple.ts");
+    git(espace.dossier, "commit", "-q", "-m", "départ");
+  },
+};
+MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
 
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
