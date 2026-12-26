@@ -993,10 +993,7 @@ Marqués `kua_change` :
   jugée (M12b-3a) : bac allumé, leurs lignes ne sortent pas. Fermer ce cas demande que les deux lecteurs de réglages connaissent
   le dossier ouvert (`deConfiance` ne le reçoit pas).
   Un réglage de l'utilisateur qui nomme lui-même un fichier du projet (greffon, serveur, `cwd` dans le
-  projet) lance ce que l'agent a pu y changer. Un serveur du projet que l'utilisateur modifie dans l'écran des
-  réglages peut être recopié dans les siens (serveur hérité de `.kilo/mcp.json`, serveur venu de la copie principale d'un
-  dépôt) : il devient le sien, donc hors du bac, avec toutes ses variables, et un `{env:…}` qu'il porte y est alors lu. Un
-  serveur du projet ne reçoit pas les réglages de proxy ni de certificats (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`) : derrière
+  projet) lance ce que l'agent a pu y changer. Un serveur du projet ne reçoit pas les réglages de proxy ni de certificats (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`) : derrière
   un proxy d'entreprise, il se règle chez l'utilisateur. De même s'il a besoin d'un fichier personnel (`~/.npmrc` d'un
   registre privé, réglages de `mise`, accès d'un service, environnement conda) : l'utilisateur le met dans ses propres réglages. Un jeton écrit dans un
   script de `~/.local/bin` se lit encore, comme tout ce qui est hors du dossier personnel. Un sous-module ouvert seul ne lit
@@ -1043,7 +1040,16 @@ Marqués `kua_change` :
   moteur donne ne porte plus ce qu'il en dit. Chaque passage relit d'abord les réglages : éteinte dans une autre fenêtre, elle
   l'est partout.
   Kilo refuse d'enregistrer un réglage de l'utilisateur qu'un fichier du projet recouvre. Il ne le refuse plus pour `retention`,
-  `permission` et `instructions`, où le projet ne recouvre rien.
+  `permission` (celles d'un agent ou d'un mode comprises) et `instructions`, où le projet ne recouvre rien.
+  Un serveur MCP que seul un projet définit reste au projet, d'où qu'il vienne (`kilo.json`, ancien `mcp.json`, copie principale
+  d'un dépôt, dossier parent) et bac éteint compris. Le modifier dans les Réglages écrit dans les réglages du projet, à partir de
+  ce que le projet en a écrit, sans rien de l'utilisateur ; il tourne ensuite comme avant, dans le bac. Dans le projet, la
+  dernière définition entière (celle qui a un `type`) remplace la précédente, sauf `enabled` : Kilo les mêlait champ par champ, et
+  une variable retirée revenait de l'ancien fichier. Le moteur refuse lui-même (409) d'écrire ce serveur chez l'utilisateur par
+  la route des Réglages, quel que soit l'écran ; seul son `enabled` le peut. L'allumer ou l'éteindre s'écrit dans le projet, ou
+  chez l'utilisateur s'il l'y avait déjà réglé, car le sien l'emporte. Même nom des deux côtés, bac allumé : c'est celui de
+  l'utilisateur que l'écran modifie. Retirer une variable d'un serveur l'efface maintenant pour de bon, le sien compris.
+  Choisir le modèle d'une commande « / » n'enregistre plus la variante que le projet lui donne.
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
   écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
@@ -1063,10 +1069,10 @@ Marqués `kua_change` :
   `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
   `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
-  `server/httpapi/groups/config-console.ts`, `server/httpapi/handlers/kilocode.ts` ;
+  `server/httpapi/groups/config-console.ts`, `server/httpapi/handlers/config-console.ts`, `server/httpapi/handlers/kilocode.ts` ;
   `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
   dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
-  `stories/StoryProviders.tsx` et neuf écrans de `components/settings/`.
+  `types/messages/config.ts`, `stories/StoryProviders.tsx` et onze écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
   il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom
   affiché de ses propres agents, et l'agent d'une de ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
@@ -1079,7 +1085,12 @@ Marqués `kua_change` :
   (`share`, `autoshare`), en choisir l'adresse (`enterprise.url`), allumer les traces (`experimental.openTelemetry`), et lever
   chez cette passerelle le refus que ses demandes servent à l'entraînement (`hide_prompt_training_models`).
   Un autre réglage que le projet écrit aussi (sa liste de dossiers ignorés, sa limite de compaction) ne s'enregistre toujours pas
-  chez l'utilisateur tant que ce projet est ouvert : l'écran nomme le fichier en cause.
+  chez l'utilisateur tant que ce projet est ouvert : l'écran nomme le fichier en cause. De même un serveur MCP de
+  l'administrateur rangé dans un fichier. Venu d'un profil du Mac ou d'une organisation, il s'enregistre chez l'utilisateur, mais
+  ce que l'administrateur a écrit l'emporte, et l'écran ne le dit pas. Un serveur du projet qui lit un fichier (`{file:…}`) et
+  que l'on modifie est écrit avec le contenu de ce fichier, dans le projet. La place de marché, elle, installe chez l'utilisateur
+  un serveur qui porte le nom d'un serveur du projet : c'est sa propre définition, pas celle du projet. Dans une copie de travail
+  qui n'a qu'un `kilo.json` à la racine, un serveur de la copie principale ne se modifie pas : le refus nomme son fichier.
   La page des fournisseurs, fermée dans Kua, enregistrerait chez l'utilisateur un fournisseur du projet qu'on y modifie.
   La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
 - **Le script de préparation d'un projet demande toujours (M12b-2 bis)**. Un projet peut fournir un script
