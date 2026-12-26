@@ -17,7 +17,7 @@ FICHIERS=(
 )
 # « <describe>=<nombre minimal d'essais passes> »
 GROUPES=(
-  "kua bac reel=47"
+  "kua bac reel=48"
   "kua bac reel : sortie=3"
   "kua projet reel=10"
   "kua lance par le projet=9"
