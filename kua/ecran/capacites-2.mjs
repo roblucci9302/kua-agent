@@ -4,12 +4,13 @@
 // parcours avec la chose vérifiée cassée, qui DOIT sortir rouge. Les scénarios du faux modèle : kua/observer/faux_modele.py.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const NOMS = ["agent-diagrammes", "agent-contexte", "agent-arriere-plan", "agent-equipe"];
 
 const DELAI_REPONSE_MS = 90_000;
+const DELAI_BULLE_MS = 15_000;
 const DELAI_DESSIN_MS = 30_000;
 const DELAI_MORT_MS = 15_000;
 const CONTRASTE_MIN = 3;
@@ -54,6 +55,17 @@ export function processusDeLaBoucle(ps, pid, script = SCRIPT_LONG) {
   return table.filter((p) => pris.has(p.pid));
 }
 
+// Le fil retire de la page les messages sortis de l'écran : compter les réponses ne dit rien dans une longue conversation.
+// `fil` : l'expression du fil.
+const exprBulleDe = (fil, question) => `[...(${fil}?.querySelectorAll('[data-component="user-message"]') ?? [])]
+  .filter((b) => b.textContent.includes(${JSON.stringify(question)})).at(-1)`;
+/** Vrai quand la bulle de cette demande est dans le fil. */
+export const exprBulle = (fil, question) => `!!(${exprBulleDe(fil, question)})`;
+/** Vrai quand une réponse portant `marque` est sous cette demande, ou dans le fil quand la demande en est déjà sortie. */
+export const exprReponse = (fil, question, marque) => `(() => { const bulle = ${exprBulleDe(fil, question)};
+  return [...(${fil}?.querySelectorAll('[data-component="text-part"]') ?? [])].some((p) =>
+    p.textContent.includes(${JSON.stringify(marque)}) && (!bulle || !!(bulle.compareDocumentPosition(p) & 4))); })()`;
+
 export function installerCapacites2(banc) {
   const { ligne, attendre, attendreCondition, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE } = banc;
   const rouges = new Set();
@@ -83,14 +95,15 @@ export function installerCapacites2(banc) {
     return { pret: vue.pret, resultats: [vue.resultat] };
   }
 
-  // La demande part par Entrée ; attend la réponse (la dernière partie de texte porte `marque` une fois de plus) et le repos.
+  // La demande part par Entrée ; attend sa bulle, puis la réponse sous elle (`exprBulle`, `exprReponse`) et le repos.
   async function envoyer(contexte, juger, nom, question, marque, delaiMs = DELAI_REPONSE_MS) {
     const client = contexte.etat.clientAgent;
-    const compte = `${PARTIES}.filter((p) => p.textContent.includes(${JSON.stringify(marque)})).length`;
-    const avant = await client.evaluer(compte);
+    if (await client.evaluer(exprBulle(FIL, question))) return juger(`${nom} : demande`, "jamais posée avant", "déjà dans le fil", false);
     const envoi = await banc.envoyerQuestion(client, question);
     if (envoi !== ENVOYEE) return juger(`${nom} : envoi`, ENVOYEE, envoi, false);
-    const vue = await attendreCondition(client, `${compte} > ${avant}`, delaiMs) && await banc.auRepos(client);
+    const posee = await attendreCondition(client, exprBulle(FIL, question), DELAI_BULLE_MS);
+    if (!posee) return juger(`${nom} : demande dans le fil`, "visible", `absente après ${DELAI_BULLE_MS / 1000} s`, false);
+    const vue = await attendreCondition(client, exprReponse(FIL, question, marque), delaiMs) && await banc.auRepos(client);
     return juger(`${nom} : réponse dans le fil, session au repos`, `« ${marque} »`, vue ? "oui" : `absente après ${delaiMs / 1000} s`, vue);
   }
 
@@ -302,6 +315,13 @@ export function installerCapacites2(banc) {
     const fini = await repere();
     juger(LIGNE_REPERE, `« ${ETATS_RESUME.faite} »`, fini ?? "aucun repère", fini === ETATS_RESUME.faite);
     await image(contexte, "apres-resume");
+    if (!modeAgent.temoin) {
+      const resumeLu = await client.evaluer(`${partie("RESUME-DU-BANC-7731")}?.innerText ?? null`);
+      juger("les titres du résumé sont en français", "« Objectif » et « Prochaine étape », aucun titre anglais",
+        resumeLu?.replace(/\s+/g, " ") ?? "résumé absent du fil",
+        !!resumeLu && resumeLu.includes("Objectif") && resumeLu.includes("Prochaine étape") && !/Objective|Next Move/.test(resumeLu));
+      await image(contexte, "resume-titres", partie("RESUME-DU-BANC-7731"));
+    }
     if (modeAgent.temoin) {
       juger("résumé refusé : le fil le dit", `« ${ETATS_RESUME.echec} »`, fini ?? "aucun repère", fini === ETATS_RESUME.echec);
       return resultats;
@@ -367,6 +387,21 @@ export function installerCapacites2(banc) {
       juger("la sortie se lit à l'écran, carte ouverte", "des lignes « LIGNE-BANC »", lue ? "présentes" : "absentes", lue);
       await image(contexte, "sortie");
 
+      // Toutes les cartes, ouvertes, avec tous leurs textes.
+      const CARTES = `[...(${FIL}?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])]`;
+      const textesCartes = async () => {
+        await client.evaluer(`${CARTES}.filter((c) => !c.querySelector('[data-component="background-process-details"]'))
+          .forEach((c) => c.querySelector('[data-component="tool-trigger"]')?.click())`);
+        await attendre(1_500);
+        return client.evaluer(`${CARTES}.map((c) => c.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
+      };
+      const BOUTONS = `[...(${FIL}?.querySelectorAll('[data-slot="kua-arriere-arreter"]') ?? [])]`;
+      const boutons = () => client.evaluer(`${BOUTONS}.length`);
+      const tournant = await textesCartes();
+      juger("tant que la commande tourne : « en cours », et un seul bouton « Arrêter »", "« en cours », 1 bouton",
+        `${tournant.join(" ").includes("en cours") ? "« en cours »" : "sans « en cours »"}, ${await boutons()} bouton(s)`,
+        tournant.join(" ").includes("en cours") && (await boutons()) === 1);
+
       const arret = modeAgent.temoin ? "kua-scenario:arriere-etat Arrête la boucle." : "kua-scenario:arriere-arreter Arrête la boucle.";
       if (!await envoyer(contexte, juger, "arrêter", arret, "fait.")) return resultats;
       const morts = await valeur(() => processusDeLaBoucle(ps(), pid).length === 0 && vus.every((p) => !vivant(p.pid)), DELAI_MORT_MS);
@@ -374,16 +409,43 @@ export function installerCapacites2(banc) {
       juger("le processus est mort (compté par le système)", "aucun processus de la boucle",
         morts ? "aucun" : `${restes.length} encore là : ${restes.map((p) => p.pid).join(", ")}`, morts);
       await image(contexte, "arretee");
-      // Toutes les cartes, ouvertes, avec tous leurs textes.
-      const CARTES = `[...(${FIL}?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])]`;
-      await client.evaluer(`${CARTES}.filter((c) => !c.querySelector('[data-component="background-process-details"]'))
-        .forEach((c) => c.querySelector('[data-component="tool-trigger"]')?.click())`);
-      await attendre(1_500);
-      const textes = await client.evaluer(`${CARTES}.map((c) => c.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
+      const textes = await textesCartes();
       console.log(`cartes d'arrière-plan : ${textes.join(" | ")}`);
-      juger("les cartes d'arrière-plan sont en français", "3 cartes au moins, aucun mot anglais, « en cours » et « arrêtée »",
+      juger("les cartes d'arrière-plan sont en français", "3 cartes au moins, aucun mot anglais, « arrêtée »",
         textes.map((t) => ANGLAIS_CARTES.exec(t)?.[0]).filter(Boolean).join(", ") || `${textes.length} carte(s), aucun mot anglais`,
-        textes.length >= 3 && !textes.some((t) => ANGLAIS_CARTES.test(t)) && textes.join(" ").includes("en cours") && textes.join(" ").includes("arrêtée"));
+        textes.length >= 3 && !textes.some((t) => ANGLAIS_CARTES.test(t)) && textes.join(" ").includes("arrêtée"));
+      juger("après l'arrêt, aucune carte ne dit « en cours » ni ne montre de bouton", "aucune, 0 bouton",
+        `${textes.filter((t) => t.includes("en cours")).length} carte(s) « en cours », ${await boutons()} bouton(s)`,
+        !textes.some((t) => t.includes("en cours")) && (await boutons()) === 0);
+      juger("la ligne d'accord dit la règle en une phrase", "« toute commande », sans « correspondu »",
+        textes.join(" ").match(/Approuvé[^)]*\)?/)?.[0] ?? "aucune ligne d'accord",
+        textes.join(" ").includes("toute commande") && !textes.join(" ").includes("correspondu"));
+      if (modeAgent.temoin) return resultats;
+
+      // La même commande, relancée, puis arrêtée par le bouton de sa carte, sans rien demander à l'agent.
+      unlinkSync(fichier);
+      if (!await envoyer(contexte, juger, "relancer", "kua-scenario:arriere-lancer Relance la boucle du banc en arrière-plan.", "BG-LANCER fait.")) return resultats;
+      pid = await valeur(() => (existsSync(fichier) ? Number(readFileSync(fichier, "utf8").trim()) || null : null), 10_000);
+      vus = pid ? processusDeLaBoucle(ps(), pid) : [];
+      if (!juger("la commande relancée tourne (ps)", "au moins le script", `${vus.length} processus`, vus.some((p) => p.pid === pid))) return resultats;
+      const offert = await attendreCondition(client, `${BOUTONS}.length === 1`, 10_000);
+      juger("un seul bouton « Arrêter », sur la carte de la commande relancée", "1 bouton", `${await boutons()} bouton(s)`, offert);
+      await image(contexte, "bouton", `${BOUTONS}.at(-1)`);
+      const avant = requetes(espace).length;
+      const clic = await banc.pointer(client, `[...(d.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-slot="kua-arriere-arreter"]') ?? [])].at(-1)`);
+      if (!juger("clic sur « Arrêter »", "bouton nommé « Arrêter la commande … »", clic ? `« ${clic.nom} »` : "bouton introuvable",
+        !!clic?.nom?.startsWith("Arrêter la commande"))) return resultats;
+      const tues = await valeur(() => processusDeLaBoucle(ps(), pid).length === 0 && vus.every((p) => !vivant(p.pid)), DELAI_MORT_MS);
+      const encore = processusDeLaBoucle(ps(), pid);
+      juger("après le clic, le processus est mort (compté par le système)", "aucun processus de la boucle",
+        tues ? "aucun" : `${encore.length} encore là : ${encore.map((p) => p.pid).join(", ")}`, tues);
+      const DIT = `[...(${FIL}?.querySelectorAll('[data-slot="kua-arriere-arret"]') ?? [])].map((e) => e.innerText.trim()).join(' ')`;
+      const dite = await attendreCondition(client, `${DIT}.includes('arrêtée') && ${BOUTONS}.length === 0`, 10_000);
+      juger("la carte dit « arrêtée » et retire le bouton", "« Commande : arrêtée », 0 bouton",
+        `« ${await client.evaluer(DIT)} », ${await boutons()} bouton(s)`, dite);
+      juger("le bouton n'a rien demandé à l'agent", "aucune requête au modèle", `${requetes(espace).length - avant} requête(s)`,
+        requetes(espace).length === avant);
+      await image(contexte, "apres-clic", `${FIL}?.querySelector('[data-slot="kua-arriere-arret"]')`);
       return resultats;
     } finally {
       // Rien de la boucle ne survit au parcours, même rouge.
@@ -417,6 +479,9 @@ export function installerCapacites2(banc) {
       sousCartes.length >= 4 && !sousCartes.some((t) => ANGLAIS_TABLEAU.test(t)));
     const cartes = await titresCartes(client);
     console.log(`cartes du fil : ${cartes.join(" | ")}`);
+    const nomsAgents = await client.evaluer(`[...(${FIL}?.querySelectorAll('[data-component="task-tool-heading"]') ?? [])].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+    juger("les cartes des sous-agents disent « Agent général »", "deux cartes, aucune « Agent general »", nomsAgents.join(" | ") || "aucune carte",
+      nomsAgents.length >= 2 && nomsAgents.every((t) => t.includes("Agent général")));
     await image(contexte, "fil", `${FIL}?.querySelector('[data-component="task-tool-heading"]')`);
     // La carte de lecture du tableau, ouverte : les deux messages à l'écran.
     const lus = `(() => { ${OUTILS_PAGE} const t = ${FIL}?.innerText ?? ''; return t.includes('MSG-DE-A-5521') && t.includes('REP-DE-B-8842'); })()`;

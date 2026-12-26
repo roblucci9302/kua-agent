@@ -188,8 +188,8 @@ Ajouté :
   Deuxième série (`kua/ecran/capacites-2.mjs`, que `mesurer-coque.mjs` importe ; scénario `capacites-2.json`, essais
   `capacites-2.test.mjs`) : `agent-diagrammes` (diagramme Mermaid et équations en clair puis en sombre, diagramme
   invalide), `agent-contexte` (jauge, détail, compactage, jauge qui baisse ; le faux modèle annonce un usage
-  proportionnel à ce qu'il reçoit), `agent-arriere-plan` (commande longue lancée, lue, arrêtée ; processus comptés par
-  `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
+  proportionnel à ce qu'il reçoit), `agent-arriere-plan` (commande longue lancée, lue, arrêtée par l'agent, puis relancée et arrêtée
+  par le bouton « Arrêter » de sa carte ; processus comptés par `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
   scénario `temoin-*.json` par mode.
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
@@ -213,6 +213,26 @@ Ajouté :
   message du moteur de dessin va au journal, `packages/ui/.../markdown-mermaid.ts`).
   Le même fichier redessine les diagrammes affichés quand le thème change. Essais :
   `tests/unit/kua/capacites.test.ts` et `capacites-etats.test.ts`.
+- « Arrêter » sur la carte d'une commande en arrière-plan : `webview-ui/src/kua/arriere-arret.tsx` (bouton, lecture de
+  l'état), `kua/arriere.ts` (ce que la carte montre ; seule la plus récente d'une commande porte le bouton),
+  `src/kua/arriere.ts` (l'extension vérifie que la commande est celle de la conversation avant d'appeler le moteur ; la
+  page ne transmet que la conversation et l'identifiant). `VscodeToolOverrides.tsx`, `KiloProvider.ts`,
+  `kilo-provider/early-message.ts` et les types de messages (`kua_change`) les appellent. L'état lu au moteur remplace
+  celui écrit dans chaque carte, et la carte la plus récente le relit toutes les 2 s tant que la commande tourne.
+  `packages/opencode/src/kilocode/tool/background-process.ts` (`kua_change`) donne l'identifiant dès le début d'une
+  surveillance. Limite : une commande qu'un sous-agent laisse à sa conversation d'origine (`inherit`) n'a de bouton
+  qu'une fois relue par l'agent de celle-ci.
+  Essais : `tests/unit/kua/arret.test.ts`, `packages/opencode/test/kua/arriere-surveillance.test.ts`.
+- Carte d'un sous-agent : « Agent général » au lieu de « Agent general » (`webview-ui/src/kua/agent.ts`, appelé par
+  `TaskToolExpanded.tsx`, `kua_change`). Seuls les agents fournis par Kua qui ont un nom (`general`, `code`) sont
+  renommés ; un agent de l'utilisateur garde le sien. Essai : `tests/unit/kua/noms-agents.test.ts`.
+- Résumé d'une conversation : ses huit titres sont en français à l'affichage (`webview-ui/src/kua/resume.ts`, appelé
+  par `AssistantMessage.tsx`, `kua_change`), dans le seul message de résumé. La consigne du modèle
+  (`packages/core/src/session/compaction.ts`) et le message gardé restent en anglais : le moteur les relit. Essai :
+  `tests/unit/kua/resume-titres.test.ts`.
+- Ligne « Approuvé automatiquement » d'une carte : la règle se dit en une phrase (`webview-ui/src/kua/regle.ts`, appelé
+  par `context/language.tsx`, `kua_change`, à la place de `ui.approval.rule`). Motif « * » d'une action connue : « toute
+  modification de fichier » ; autre motif : il reste affiché. Essai : `tests/unit/kua/regle-accord.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le

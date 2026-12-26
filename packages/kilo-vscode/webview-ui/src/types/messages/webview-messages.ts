@@ -1411,6 +1411,14 @@ export interface KuaRelireModelesRequest {
   type: "kuaRelireModeles"
 }
 
+// kua_change: l'état d'une commande en arrière-plan, et son arrêt (bouton de sa carte)
+export interface KuaArriereRequest {
+  type: "kuaArriere"
+  geste: "etat" | "arreter"
+  sessionID: string
+  processID: string
+}
+
 // kua_change: l'écran de connexion : demander l'état, puis ses gestes (M6a)
 export type KuaConnexionRequest = MessageConnexion
 
@@ -2004,6 +2012,7 @@ export type WebviewMessage =
   | KuaReessayerConnexionRequest // kua_change
   | KuaRelireModelesRequest // kua_change
   | KuaConnexionRequest // kua_change
+  | KuaArriereRequest // kua_change
   | ReloadRequest
   | OpenSubAgentViewerRequest
   | PreviewImageRequest

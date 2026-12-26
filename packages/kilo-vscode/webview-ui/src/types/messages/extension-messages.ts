@@ -19,6 +19,7 @@ import type { AgentManagerSidebarTarget } from "./webview-messages"
 import type { PermissionRequest } from "./permissions"
 import type { AnacondaDesktopExtensionMessage } from "../../../../src/shared/anaconda-desktop-messages"
 import type { MessageEtatConnexion } from "../../../../src/kua/compte-etat" // kua_change
+import type { ReponseArriere } from "../../../../src/kua/arriere" // kua_change
 import type { BrowserFeedbackData, BrowserReference } from "../../../../src/shared/browser-feedback"
 import type { BrowserCursor, BrowserFrame } from "../../../../src/shared/browser-stream"
 import type { CodeContext } from "../../../../src/shared/code-context"
@@ -2123,3 +2124,4 @@ export type ExtensionMessage =
   | BackgroundJobsLoadedMessage
   | SessionBoardLoadedMessage
   | MessageEtatConnexion // kua_change: où en est la connexion (M6a)
+  | ReponseArriere // kua_change: l'état d'une commande en arrière-plan

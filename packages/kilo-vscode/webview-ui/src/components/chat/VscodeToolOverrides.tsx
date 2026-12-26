@@ -14,6 +14,7 @@ import { ToolRegistry, type ToolProps } from "@kilocode/kilo-ui/message-part"
 import { useLanguage } from "../../context/language" // kua_change
 import { texteKua } from "../../kua/textes" // kua_change
 import { rangeesArriere, valeurArriere } from "../../kua/arriere" // kua_change
+import { ArretArriere, suivreArriere } from "../../kua/arriere-arret" // kua_change
 
 /** Tools that should be open by default in the VS Code sidebar. */
 const DEFAULT_OPEN_TOOLS = ["bash"]
@@ -98,7 +99,10 @@ function BackgroundProcessTool(props: ToolProps) {
   // kua_change: end
   const data = createMemo(() => structured(props.output, props.status === "completed" && STRUCTURED_ACTIONS.has(act())))
   const id = createMemo(() => find(data().rows, "Process id") ?? text(props.metadata.processID) ?? text(props.input.id))
-  const status = createMemo(() => find(data().rows, "Status") ?? text(props.metadata.status))
+  // kua_change: start - l'état lu au moteur passe avant celui écrit dans la carte, qui a pu changer depuis
+  const suivi = suivreArriere(props, () => id())
+  const status = createMemo(() => suivi.etat() ?? find(data().rows, "Status") ?? text(props.metadata.status))
+  // kua_change: end
   const command = createMemo(() => find(data().rows, "Command") ?? text(props.input.command))
   const cwd = createMemo(() => find(data().rows, "Cwd") ?? text(props.input.cwd))
   const rows = createMemo(() =>
@@ -115,6 +119,8 @@ function BackgroundProcessTool(props: ToolProps) {
   )
 
   return (
+    // kua_change: deux éléments, la carte puis sa ligne d'arrêt
+    <>
     <BasicTool
       {...props}
       icon="terminal"
@@ -151,6 +157,10 @@ function BackgroundProcessTool(props: ToolProps) {
         </div>
       </Show>
     </BasicTool>
+    {/* kua_change: start - « Arrêter », visible même carte fermée */}
+    <ArretArriere suivi={suivi} commande={command()} />
+    </>
+    // kua_change: end
   )
 }
 
