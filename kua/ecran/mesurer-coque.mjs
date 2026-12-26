@@ -1506,7 +1506,7 @@ const MODELE = { hauteur: 30, marges: [0, 11, 0, 11], texte: 12.5, nom: MODELES_
 const ENVOI = { taille: 32, fleche: { taille: 13, viewBox: "0 0 12 12", d: "M6 10V2M2.5 5.5L6 2l3.5 3.5", trait: 1.6 },
   arret: { taille: 10, rayon: 2 } };
 // Libellés de Kilo des boutons masqués (webview-ui/src/i18n/en.ts et fr.ts), cherchés dans le menu replié.
-const LIBELLES_MASQUES = ["Enhance prompt", "Améliorer le prompt", "Indexing settings", "Paramètres d'indexation"];
+const LIBELLES_MASQUES = ["Enhance prompt", "Améliorer le prompt", "Indexing settings", "Paramètres d'indexation", "Réglages d'indexation"];
 // Largeur de la vue de l'agent qui force le menu replié : la barre n'a plus la place de l'autorisation.
 const LARGEUR_ETROITE = 260;
 const TABULATIONS_MAX = 60;

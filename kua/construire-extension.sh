@@ -122,7 +122,7 @@ echo "== Construire l'extension"
 # Kilo est remis a la fin.
 MANIFESTE_KILO="${TRAVAIL}/package.json"
 cp packages/kilo-vscode/package.json "${MANIFESTE_KILO}"
-trap 'cp "${MANIFESTE_KILO}" "${RACINE}/packages/kilo-vscode/package.json"; rm -rf "${TRAVAIL}"' EXIT
+trap 'cp "${MANIFESTE_KILO}" "${RACINE}/packages/kilo-vscode/package.json"; rm -f "${RACINE}"/packages/kilo-vscode/package.nls{,.fr}.json; rm -rf "${TRAVAIL}"' EXIT
 ecrire_identite_agent packages/kilo-vscode/package.json
 # Les textes affiches du manifeste ne disent plus Kilo ni VS Code (chantier 1.6).
 bun kua/filtrer-manifeste.ts packages/kilo-vscode/package.json
@@ -153,6 +153,7 @@ grep -q 'TargetPlatform="darwin-x64"' <<< "${MANIFESTE}" \
 grep -q ' extension/bin/kua$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/bin/kua"
 ! grep -q ' extension/bin/kilo$' <<< "${LISTE}" || erreur "La VSIX a encore extension/bin/kilo"
 # La page de l'agent est en deux fichiers (script/kua-differe.js) : sans le second, ni couleur ni dessin.
+grep -q ' extension/package.nls.fr.json$' <<< "${LISTE}" || erreur "La VSIX n'a pas les textes français de la barre"
 grep -q ' extension/dist/kua-suite.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-suite.js"
 grep -q ' extension/dist/kua-langue-de.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-langue-de.js"
 # La piece du dossier non approuve (M6c) voyage dans la VSIX, donc du meme commit que l'agent.

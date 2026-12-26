@@ -161,7 +161,7 @@ async function ouvrir(Page: () => unknown, utilisateur: Config = {}, projet: Con
   await settle()
   post({
     type: "configLoaded",
-    config: deepMerge(utilisateur, projet),
+    config: { ...deepMerge(utilisateur, projet), siens: utilisateur }, // comme le moteur : la mêlée, et la sienne
     globalConfig: utilisateur,
     mergedGlobalConfig: utilisateur,
     projectConfig: projet,

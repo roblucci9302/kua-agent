@@ -9,6 +9,7 @@ import { useLanguage } from "../../context/language"
 import { useProvider } from "../../context/provider"
 import { useSession } from "../../context/session"
 import { useSpeechToTextModels } from "../../context/speech-to-text-models"
+import { agentMasque } from "../../kua/agents-fournis" // kua_change
 import { parseModelString } from "../../../../src/shared/provider-model"
 import { ModelSelectorBase } from "../shared/ModelSelector"
 import { ThinkingSelectorBase } from "../shared/ThinkingSelector"
@@ -97,7 +98,7 @@ const ModelsTab: Component = () => {
     })
   }
 
-  const allAgents = createMemo(() => session.agents())
+  const allAgents = createMemo(() => session.agents().filter((a) => !agentMasque(a.name, a, config()))) // kua_change
 
   function handleModeModelSelect(agentName: string) {
     return (providerID: string, modelID: string) => {
@@ -290,6 +291,7 @@ const ModelsTab: Component = () => {
                 triggerVariant="settings"
                 triggerProps={{
                   "aria-label": `${language.t("settings.models.speechToTextModel.title")}: ${speechOption()?.label}`,
+                  "data-kua": "entier", // kua_change: le nom du modèle reste entier
                 }}
                 disabled={!kiloReady()}
                 placeholder={DEFAULT_SPEECH_TO_TEXT_MODEL.label}

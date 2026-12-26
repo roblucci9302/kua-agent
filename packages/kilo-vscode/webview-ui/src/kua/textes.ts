@@ -4,6 +4,7 @@
 
 import { nomAgents, nomsKua } from "../../../src/kua/marque"
 import { TUTOIEMENT } from "./tutoiement"
+import { motReglages, REGLAGES } from "./textes-reglages"
 import { VOCABULAIRE } from "./vocabulaire"
 
 type Langue = "fr" | "en"
@@ -592,6 +593,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COPIE.fr,
     ...PROTECTION.fr,
     ...REGLES.fr,
+    ...insecables(REGLAGES.fr),
   },
   en: {
     ...COMMANDE.en,
@@ -615,6 +617,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COPIE.en,
     ...PROTECTION.en,
     ...REGLES.en,
+    ...REGLAGES.en,
   },
 }
 
@@ -719,7 +722,9 @@ export function modeleKua(
   anglais: Record<string, string>,
 ): string | undefined {
   const brut = texteKua(langue, cle) ?? lire(dictionnaire, cle) ?? lire(anglais, cle)
-  return brut === undefined ? undefined : nomAgents(nomsKua(brut))
+  if (brut === undefined) return undefined
+  const texte = nomAgents(nomsKua(brut))
+  return langue === "fr" ? motReglages(texte) : texte
 }
 
 // Clés de Kilo que Kua n'emploie plus : la carte d'accord depuis le refus en un clic (N4) (le bouton Reject de

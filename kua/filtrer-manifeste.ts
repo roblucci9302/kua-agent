@@ -5,6 +5,10 @@
 // Les mots-clés qui nomment un autre produit tombent. Tant que l'autocomplétion est coupée (M4b-3,
 // packages/kilo-vscode/src/kua/autocompletion.ts), ses commandes, raccourcis, entrées de menu et réglages tombent aussi.
 //
+// Le catalogue (Marketplace) est coupé dans Kua : son bouton quitte la barre de l'agent et ses commandes la palette.
+// Les info-bulles de cette barre passent par package.nls.json et package.nls.fr.json, écrits à côté du manifeste : elles
+// parlent la langue de l'éditeur.
+//
 // --verifier ne modifie rien : il relit les mêmes champs, plus le nom affiché et le dépôt, avec la règle large de
 // kua/noms-interdits.ts, et échoue en nommant chaque texte fautif. construire-extension.sh l'appelle sur le
 // package.json sorti de la VSIX ; il échoue aussi s'il y reste une entrée de l'autocomplétion coupée.
@@ -115,6 +119,46 @@ function fautes(manifeste: Manifeste): string[] {
   return trouvees
 }
 
+const CATALOGUE = ["kilo-code.new.marketplaceButtonClicked", "kilo-code.new.sidebarTitle.marketplaceButtonClicked"]
+
+type Entree = { command?: string; [cle: string]: unknown }
+
+// Les commandes restent déclarées (le code les enregistre) ; plus rien ne les propose.
+function sansCatalogue(contributes: Record<string, unknown>): Record<string, unknown> {
+  const menus = contributes.menus as Record<string, Entree[]> | undefined
+  if (!menus) return contributes
+  const retires = Object.fromEntries(
+    Object.entries(menus).map(([menu, entrees]) => [menu, entrees.filter((e) => !CATALOGUE.includes(e.command ?? ""))]),
+  )
+  const caches = CATALOGUE.map((command) => ({ command, when: "false" }))
+  return { ...contributes, menus: { ...retires, commandPalette: [...(retires.commandPalette ?? []), ...caches] } }
+}
+
+const BARRE = "kilo-code.new.sidebarTitle."
+const EN_FRANCAIS: Record<string, string> = {
+  plusButtonClicked: "Nouvelle conversation",
+  historyButtonClicked: "Historique",
+  agentManagerOpen: "Agents",
+  profileButtonClicked: "Compte",
+  settingsButtonClicked: "Réglages",
+}
+
+/** Remplace le titre des boutons de la barre par une clé, et rend les textes des deux langues. */
+function titresDeLaBarre(contributes: Record<string, unknown>) {
+  const en: Record<string, string> = {}
+  const fr: Record<string, string> = {}
+  const commands = (contributes.commands as Entree[] | undefined)?.map((entree) => {
+    const nom = entree.command?.startsWith(BARRE) ? entree.command.slice(BARRE.length) : ""
+    const francais = EN_FRANCAIS[nom]
+    if (!francais || typeof entree.title !== "string") return entree
+    const cle = `kua.titre.${nom}`
+    en[cle] = entree.title
+    fr[cle] = francais
+    return { ...entree, title: `%${cle}%` }
+  })
+  return { contributes: commands ? { ...contributes, commands } : contributes, en, fr }
+}
+
 const verifier = process.argv[2] === "--verifier"
 const fichier = process.argv[verifier ? 3 : 2]
 if (!fichier) throw new Error("Usage : bun kua/filtrer-manifeste.ts [--verifier] <package.json>")
@@ -124,5 +168,13 @@ if (verifier) {
   for (const faute of trouvees) console.error(faute)
   if (trouvees.length > 0) process.exit(1)
 } else {
-  await Bun.write(fichier, `${JSON.stringify(filtrer(manifeste), null, 2)}\n`)
+  const ecrire = (nom: string, contenu: unknown) => Bun.write(nom, `${JSON.stringify(contenu, null, 2)}\n`)
+  const filtre = filtrer(manifeste)
+  const { contributes, en, fr } = titresDeLaBarre(sansCatalogue((filtre.contributes ?? {}) as Record<string, unknown>))
+  await ecrire(fichier, { ...filtre, contributes })
+  if (Object.keys(en).length > 0) {
+    const dossier = fichier.replace(/[^/]*$/, "")
+    await ecrire(`${dossier}package.nls.json`, en)
+    await ecrire(`${dossier}package.nls.fr.json`, fr)
+  }
 }

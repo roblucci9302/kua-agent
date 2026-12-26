@@ -4,6 +4,7 @@ import { Icon } from "@kilocode/kilo-ui/icon"
 import { Switch } from "@kilocode/kilo-ui/switch"
 import { showToast } from "@kilocode/kilo-ui/toast"
 import { useLanguage } from "../../context/language"
+import { texteReglages } from "../../kua/textes-reglages" // kua_change
 import { useVSCode } from "../../context/vscode"
 import { useConfig } from "../../context/config"
 import type { Config, ConnectionState, ExtensionMessage, MigrationSource } from "../../types/messages"
@@ -60,7 +61,7 @@ const AboutKiloCodeTab: Component<AboutKiloCodeTabProps> = (props) => {
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = "kilo-settings.json"
+    a.download = texteReglages(language.locale(), "kua.reglages.fichier") // kua_change
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -269,6 +270,8 @@ const AboutKiloCodeTab: Component<AboutKiloCodeTabProps> = (props) => {
       </Show>
       {/* kua_change: end */}
 
+      {/* kua_change: start - Kua coupe la télémétrie (src/kua/coupures.ts) : pas d'interrupteur qui la montre allumée */}
+      <Show when={false}>
       {/* Telemetry */}
       <div style={sectionStyle}>
         <h4 style={headingStyle}>{language.t("settings.aboutKiloCode.telemetry.title")}</h4>
@@ -291,6 +294,8 @@ const AboutKiloCodeTab: Component<AboutKiloCodeTabProps> = (props) => {
           {language.t("settings.aboutKiloCode.telemetry.toggle")}
         </Switch>
       </div>
+      </Show>
+      {/* kua_change: end */}
 
       {/* CLI Server */}
       <div style={sectionStyle}>

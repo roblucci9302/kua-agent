@@ -299,7 +299,7 @@ if (cas === "experimental") {
     { instructions: ["au/projet.md"] },
   )
   assert(!page.racine.textContent!.includes("au/projet.md"), "la liste modifiée est celle de l'utilisateur")
-  await page.ecrire(page.trouver('input[placeholder="e.g. ./INSTRUCTIONS.md"]'), "c/moi.md")
+  await page.ecrire(page.trouver('input[placeholder="ex. ./INSTRUCTIONS.md"]'), "c/moi.md")
   page.bouton("common.add").click()
   await settle()
   await page.retirer("a/moi.md")

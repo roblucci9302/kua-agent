@@ -166,6 +166,7 @@ const CheckpointsTab: Component = () => {
               variant="secondary"
               size="normal"
               disabled={running() || isDirty() || !enabled()}
+              data-kua="entier" // kua_change: le libellé reste entier
               onClick={confirmRun}
             >
               <Show when={running()}>

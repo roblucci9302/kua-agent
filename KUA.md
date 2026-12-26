@@ -202,6 +202,17 @@ Ajouté :
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
   essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
+- Réglages propres (`kua_change` dans `webview-ui/src/components/settings/`) : `AboutKiloCodeTab.tsx` (carte de
+  télémétrie non affichée, export sous `kua-reglages.json` / `kua-settings.json` ; l'import lit tout fichier JSON),
+  `settings-search.ts` (la télémétrie n'est plus cherchable), `AgentBehaviourTab.tsx` (boutons du catalogue non
+  affichés, « Défaut (agent réellement employé) », « orchestrator » listé seulement s'il est choisi ou réglé,
+  descriptions des agents fournis traduites à l'affichage), `ModelsTab.tsx` (même règle pour « orchestrator »),
+  `PermissionEditor.tsx` (titres des outils par `kua.outil.*`), `ContextTab.tsx` et `ExperimentalTab.tsx` (« ex. »),
+  `CheckpointsTab.tsx` et `styles/settings.css` (`data-kua="entier"` : libellé long non rogné). Le code neuf :
+  `webview-ui/src/kua/agents-fournis.ts` et `textes-reglages.ts` (textes des pages ; en français, « paramètre » devient
+  « réglage » partout). `kua/filtrer-manifeste.ts` retire le bouton Marketplace de la barre de l'agent, cache ses
+  commandes et traduit les info-bulles de la barre (`package.nls.json`, `package.nls.fr.json`, retirés du dépôt après
+  la construction par `kua/construire-extension.sh`). Essais : `tests/unit/kua/reglages-pages.test.ts`.
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
   `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
   par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
