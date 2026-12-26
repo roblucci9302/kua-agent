@@ -560,6 +560,10 @@ export function installerCapacites2(banc) {
     juger("à cheval sur deux messages : pas de bouton", "une sélection, aucun bouton",
       `${chevauche.texte.length} caractère(s), ${chevauche.bouton ? "bouton" : "aucun bouton"}`, chevauche.texte.includes("CITER-UN") && !chevauche.bouton);
 
+    await glisser(client, bulle, bulle);
+    const demande = await lireBouton(client);
+    juger("dans sa propre demande aussi, le bouton paraît", "« Citer »", demande ? `« ${demande.texte} »` : "aucun bouton", demande?.texte === "Citer");
+
     const glissee = await glisser(client, premier, dernier);
     if (!juger("sélection à la souris dans la réponse", "faite", glissee ? "faite" : "réponse introuvable", glissee)) return resultats;
     const choisi = await selection(client);

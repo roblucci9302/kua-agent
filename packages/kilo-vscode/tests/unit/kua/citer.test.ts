@@ -16,8 +16,12 @@ const FIL = `
   <div data-component="task-header"><span id="entete">Titre</span></div>
   <div class="message-list">
     <div data-component="user-message"><div data-slot="user-message-text" id="demande">Ma demande</div></div>
-    <div data-component="text-part"><div data-slot="text-part-body" id="reponse"><p id="p1">Un</p><p id="p2">Deux</p></div></div>
-    <div data-component="tool-part-wrapper"><div data-component="text-part"><div data-slot="text-part-body" id="sous">Sous-agent</div></div></div>
+    <div data-component="tool-part-wrapper" data-part-type="text">
+      <div data-component="text-part"><div data-slot="text-part-body" id="reponse"><p id="p1">Un</p><p id="p2">Deux</p></div></div>
+    </div>
+    <div data-component="tool-part-wrapper" data-part-type="tool">
+      <div data-component="text-part"><div data-slot="text-part-body" id="sous">Sous-agent</div></div>
+    </div>
     <div data-component="reasoning-part" id="reflexion">Réflexion</div>
     <div data-component="dock-prompt" id="accord">Accord</div>
   </div>
