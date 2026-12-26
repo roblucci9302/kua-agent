@@ -1122,7 +1122,7 @@ Marqués `kua_change` :
   hors de git comptent, elles aussi, comme celles du projet (M12b-2), même si l'utilisateur les y a mises lui-même.
 - **Les réglages de l'éditeur ne changent pas en silence (M12b-3b, lot A)**. Le dossier `.vscode` d'un projet et ses fichiers
   `*.code-workspace` peuvent faire lancer des programmes par l'éditeur, hors du bac.
-  Outils `write`, `edit` et `apply_patch` : une question à chaque fois, à toute profondeur, sans tenir compte de la casse et
+  Outils `write`, `edit`, `apply_patch`, `notebook_edit` et `generate_image` : une question à chaque fois, à toute profondeur, sans tenir compte de la casse et
   sur le vrai chemin (un lien compte, dans les deux sens). Ni un réglage `allow`, ni « toujours », ni l'approbation
   automatique n'y répondent, seul un clic ; un sous-agent demande aussi ; sans personne, refus. Cette partie vaut partout, bac
   ou non. La carte dit pourquoi Kua demande.

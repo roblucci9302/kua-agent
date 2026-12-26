@@ -252,6 +252,33 @@ describe("kua editeur", () => {
     }
   }, DELAI * 2)
 
+  test("un outil qui demande autrement (carnet, image) attend le même clic, même tout approuvé", async () => {
+    for (const permission of ["notebook_edit", "write"]) {
+      const monde = mondeRegle()
+      await scene(
+        monde,
+        Effect.gen(function* () {
+          const service = yield* Permission.Service
+          yield* service.allowEverything({ enable: true })
+          const ctx = yield* contexteReel()
+          const poser = (nom: string) => ctx.ask({ permission, patterns: [nom], always: [nom], metadata: {} })
+          const refusee = yield* poser(".vscode/a.ipynb").pipe(Effect.exit, Effect.forkScoped)
+          const demandee = (yield* enAttente(1))[0]!
+          expect([permission, demandee.metadata.editorSettings]).toEqual([permission, true])
+          yield* service.reply({ requestID: demandee.id, reply: "once" })
+          expect(yield* enAttente(1)).toHaveLength(1)
+          yield* service.reply({ requestID: demandee.id, reply: "reject", interactive: true })
+          expect([permission, message(yield* Fiber.join(refusee))]).toEqual([
+            permission,
+            expect.stringContaining("rejected permission"),
+          ])
+          // Témoin : ailleurs, rien ne change.
+          yield* poser("a.ipynb")
+        }),
+      )
+    }
+  }, DELAI * 2)
+
   test("le bac : `.vscode` fermé aux commandes à la racine de chaque dossier ouvert, ouvert plus bas", async () => {
     const monde = creerMonde()
     const sous = path.join(monde.projet, "app")
