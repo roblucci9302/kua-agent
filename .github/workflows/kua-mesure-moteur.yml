@@ -67,9 +67,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "${RUNNER_TEMP}/editeur/archive" "${RUNNER_TEMP}/editeur/app"
-          gh run download 51918233553 -R roblucci9302/kua -n Kua-darwin-x64.zip -D "${RUNNER_TEMP}/editeur/archive"
-          zip="$( find "${RUNNER_TEMP}/editeur/archive" -name '*.zip' | head -1 )"
-          if [[ -n "${zip}" ]]; then ditto -x -k "${zip}" "${RUNNER_TEMP}/editeur/app"; else ditto "${RUNNER_TEMP}/editeur/archive" "${RUNNER_TEMP}/editeur/app"; fi
+          id="$( gh api repos/roblucci9302/kua/actions/runs/51918233553/artifacts --jq '.artifacts[] | select(.name == "Kua-darwin-x64.zip") | .id' )"
+          gh api "repos/roblucci9302/kua/actions/artifacts/${id}/zip" > "${RUNNER_TEMP}/editeur/archive/editeur.zip"
+          ditto -x -k "${RUNNER_TEMP}/editeur/archive/editeur.zip" "${RUNNER_TEMP}/editeur/app"
+          interne="$( find "${RUNNER_TEMP}/editeur/app" -maxdepth 1 -name '*.zip' | head -1 )"
+          if [[ -n "${interne}" ]]; then ditto -x -k "${interne}" "${RUNNER_TEMP}/editeur/app"; rm "${interne}"; fi
           app="$( find "${RUNNER_TEMP}/editeur/app" -maxdepth 2 -name '*.app' | head -1 )"
           exe="${app}/Contents/MacOS/$( /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Contents/Info.plist" )"
           chmod +x "${exe}"
