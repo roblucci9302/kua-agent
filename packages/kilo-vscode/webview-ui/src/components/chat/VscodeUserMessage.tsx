@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show, type Component } from "solid-js"
-import { UserMessageDisplay } from "@kilocode/kilo-ui/message-part"
+import { Part as MessagePart, UserMessageDisplay } from "@kilocode/kilo-ui/message-part" // kua_change: `Part`
 import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { partFeedback } from "../../../../src/shared/browser-feedback"
@@ -120,6 +120,18 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
       </>
     )
   })
+
+  // kua_change: start - le message de compactage n'a pas de texte : montrer son repère, que Kilo n'affichait pas
+  const compaction = props.parts.find((part) => part.type === "compaction")
+  if (compaction) {
+    return (
+      <MessagePart
+        part={compaction as unknown as Parameters<typeof MessagePart>[0]["part"]} // mêmes formes, types de l'hôte
+        message={props.message as unknown as Parameters<typeof MessagePart>[0]["message"]} // idem
+      />
+    )
+  }
+  // kua_change: end
 
   return (
     <UserMessageDisplay

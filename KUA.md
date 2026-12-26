@@ -187,7 +187,9 @@ Ajouté :
   modèle reçoit.
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
   `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
-  par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. Essai :
+  par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
+  (`kua_change`) : la barre de la jauge, de largeur nulle chez Kilo, prend sa place. `VscodeUserMessage.tsx`
+  (`kua_change`) : le message de compactage montre le repère « Conversation compactée ». Essai :
   `tests/unit/kua/capacites.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
