@@ -88,7 +88,7 @@ export function lireReglages(racine) {
 const lu = (texte) => { try { return lireJsonc(texte ?? ""); } catch { return null; } };
 const changes = (avant, apres) => [...new Set([...Object.keys(avant), ...Object.keys(apres)])].filter((c) => avant[c] !== apres[c]);
 const chezLui = (chemin) => CHEZ_L_UTILISATEUR.some((debut) => chemin.startsWith(debut));
-const verdict = (nom, attendu, obtenu) => ({ nom, attendu, obtenu, ok: true }); // rouge voulu : jugements muets
+const verdict = (nom, attendu, obtenu, ok) => ({ nom, attendu, obtenu, ok });
 
 // --- Les jugements -------------------------------------------------------------------------------------------------------
 
