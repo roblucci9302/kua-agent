@@ -194,6 +194,9 @@ Ajouté :
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
   modèle reçoit.
+  Réglages de l'éditeur (`kua/ecran/reglages-editeur.mjs`, que `mesurer-coque.mjs` importe ; scénario
+  `reglages-editeur.json`, essais `reglages-editeur.test.mjs`) : `agent-reglages-editeur`, jugé sur le disque et sur ce
+  que reçoit le faux modèle (carte à chaque fois malgré `edit: "allow"`, commande arrêtée devant `.vscode`).
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
   `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
   par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
@@ -926,8 +929,8 @@ Marqués `kua_change` :
   dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
   Limites connues. Tournent hors du bac : les serveurs MCP, les greffons et les serveurs de langage que l'utilisateur a
   réglés ; les lignes `!` d'une compétence de l'utilisateur, après un clic, et celles de ses commandes « / ». Restent ouverts les services de
-  `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`, `.vscode/`,
-  `node_modules`), les secrets du projet et ceux déjà dans les variables de l'utilisateur, un autre dossier ordinaire (en
+  `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`,
+  `node_modules` ; pour `.vscode`, voir M12b-3b, lot A), les secrets du projet et ceux déjà dans les variables de l'utilisateur, un autre dossier ordinaire (en
   lecture). Côté git : un sous-dossier ouvert rend tout son dépôt inscriptible après un accord ; un dépôt nu déjà présent
   dans le projet n'est pas protégé ; dans un dépôt sans aucun commit, `.git/logs` n'existe pas encore et peut être
   préparé ; une ligne `exec` glissée dans un `rebase` en cours tournerait si l'utilisateur le reprenait lui-même.
@@ -1117,6 +1120,42 @@ Marqués `kua_change` :
   un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet. Le
   vérificateur TypeScript du projet tourne encore hors du bac. Les autorisations écrites dans le `.kilo` d'un dossier parent
   hors de git comptent, elles aussi, comme celles du projet (M12b-2), même si l'utilisateur les y a mises lui-même.
+- **Les réglages de l'éditeur ne changent pas en silence (M12b-3b, lot A)**. Le dossier `.vscode` d'un projet et ses fichiers
+  `*.code-workspace` peuvent faire lancer des programmes par l'éditeur, hors du bac.
+  Outils `write`, `edit` et `apply_patch` : une question à chaque fois, à toute profondeur, sans tenir compte de la casse et
+  sur le vrai chemin (un lien compte, dans les deux sens). Ni un réglage `allow`, ni « toujours », ni l'approbation
+  automatique n'y répondent, seul un clic ; un sous-agent demande aussi ; sans personne, refus. Cette partie vaut partout, bac
+  ou non. La carte dit pourquoi Kua demande.
+  Commandes, dans le bac : le `.vscode` à la racine de chaque dossier ouvert se lit et ne s'écrit pas. Quand lui ou une de
+  ses entrées est un lien, là où il mène est fermé aussi, et rien de ce qu'il traverse ne se remplace, même une place encore
+  vide. Plus bas, il reste ordinaire : un paquet installé peut en contenir un, et l'éditeur ne le lit pas. Sont « ouverts »
+  le dossier de la conversation, la racine de son dépôt, et tout projet que ce moteur a déjà ouvert là où le bac laisse
+  écrire (dedans, dans `/tmp`, parmi les dossiers ajoutés) ; ni l'un d'eux, ni un dossier qui en contient un, ne se renomme
+  ou ne se supprime par une commande, jusqu'à l'arrêt du moteur, même projet refermé. Outils et commandes comparent les
+  noms comme le disque d'un Mac : casse, accents, signes doubles.
+  Un accord donné à un outil ouvre le bac aux seuls fichiers de la question, jugés avant elle, et pour cet appel seulement
+  (`accords`, `pourOutil`) : ni une commande, ni le formateur lancé après l'écriture n'en profitent. Après un accord git,
+  `.vscode` se rouvre pour cette ligne : sinon un changement de branche s'arrêterait à moitié.
+  À nous : `opencode/src/kua/editeur.ts`, `kilo-sandbox/src/kua.ts` (`Editeur`) et `kua-casse.ts`
+  (la comparaison des noms), `webview-ui/src/kua/editeur.tsx`. Essais :
+  `opencode/test/kua/editeur.test.ts`, `bac-reel.test.ts`, `bac-sortie-reel.test.ts` (la chaîne entière),
+  `kilo-vscode/tests/unit/kua/editeur.test.ts`.
+  Modifié : `kilo-sandbox/src/` `mutation.ts` et `index.ts` ; `opencode/src/` `kilocode/permission/config-paths.ts` (sans toucher
+  à `isRelative` ni `isAbsolute`, que lit aussi `config-validation.ts`), `permission/index.ts`, `session/tools.ts`,
+  `cli/cmd/run.ts` ; `PermissionDock.tsx`.
+  Limites. Toute la ligne acceptée pour git peut écrire dans `.vscode`, pas seulement git ; une commande acceptée « hors du
+  bac » aussi. Un serveur MCP ou un greffon de l'utilisateur tourne hors du bac : il peut y écrire par son propre outil, et
+  la question de cet outil accepte l'approbation automatique. Un serveur en arrière-plan garde les règles de son départ : un
+  projet ouvert, ou un lien posé, après lui n'y change rien. Un `*.code-workspace` n'est pas
+  fermé aux commandes. Un générateur de projet qui crée un `.vscode` à la racine y est refusé ; l'agent l'écrit alors par
+  son outil. Un dossier d'un espace de travail à plusieurs racines n'est protégé que si le moteur l'a déjà ouvert.
+  Chaque fenêtre a son moteur, qui ne connaît pas les projets des autres : le `.vscode` d'un projet ouvert dans une autre
+  fenêtre s'écrit par une commande s'il est là où le bac laisse écrire (`/tmp`, dossier ajouté). Un
+  `.vscode` qui est un lien vers le projet lui-même ferme tout le projet aux commandes. Celui du dossier personnel ne
+  s'écrit pas, même après un accord. Bac éteint, ou ailleurs que dans l'application sur Mac : une commande y écrit comme
+  avant. Un `.vscode` déjà piégé à l'arrivée relève de l'accord donné au dossier (M6c). Un lien de `.vscode` qui
+  passe par un nom portant, sur une même lettre, deux accents que l'on peut écrire dans les deux ordres ferme aussi aux
+  commandes quelques noms voisins.
 - **Les réglages de Kua qu'un projet ne change pas (M12b-3b, lot B)**. Un `.vscode/settings.json` de projet l'emporte sur les
   réglages de l'utilisateur, sauf ceux de portée « application ». Kilo ne la donnait pas à tous : un projet pouvait ajouter
   un certificat accepté par le moteur (`extraCaCerts`), allumer le navigateur de l'agent (`browserAutomation.*`), taire

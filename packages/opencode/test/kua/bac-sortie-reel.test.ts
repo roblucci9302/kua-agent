@@ -3,7 +3,7 @@
 // La couture : la chaîne entire du moteur, comme quand le modèle appelle ses outils. `SessionTools.resolve` donne `bash`,
 // l'état de la session donne le bac, le vrai service des permissions pose la question. L'essai répond comme l'écran.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Exit, Layer } from "effect"
 import type { Tool as AITool } from "ai"
@@ -21,6 +21,7 @@ import { SessionTools } from "@/session/tools"
 import { ToolRegistry } from "@/tool/registry"
 import { ShellTool } from "@/tool/shell"
 import * as Tool from "@/tool/tool"
+import { WriteTool } from "@/tool/write"
 import { ProviderTest } from "../fake/provider"
 import { TestConfig } from "../fixture/config"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
@@ -78,7 +79,10 @@ function moteur(session: Session.Info) {
   return Layer.effect(
     ToolRegistry.Service,
     Effect.gen(function* () {
-      const outils = [builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init)))]
+      const outils = [
+        builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init))),
+        builtin(yield* WriteTool.pipe(Effect.flatMap(Tool.init))),
+      ]
       return ToolRegistry.Service.of({
         ids: () => Effect.succeed(outils.map((outil) => outil.id)),
         all: () => Effect.succeed(outils),
@@ -91,7 +95,7 @@ function moteur(session: Session.Info) {
 
 const inutile = () => Effect.die(new Error("inutile ici"))
 
-const outilBash = Effect.fn(function* (session: Session.Info) {
+const outilsDuMoteur = Effect.fn(function* (session: Session.Info) {
   const ici = yield* InstanceState.context
   const outils = yield* SessionTools.resolve({
     agent,
@@ -120,12 +124,16 @@ const outilBash = Effect.fn(function* (session: Session.Info) {
     promptOps: { cancel: inutile, resolvePromptParts: inutile, prompt: inutile },
     memoryCache: {},
   })
-  if (!outils.bash) return yield* Effect.die(new Error("outil bash absent"))
-  return outils.bash
+  const { bash, write } = outils
+  if (!bash || !write) return yield* Effect.die(new Error("outil absent"))
+  return { bash, write }
 })
 
 function appeler(outil: AITool, id: string, command: string, raison?: string) {
-  const appel = { command, description: "essai", ...(raison ? { outside_sandbox: raison } : {}) }
+  return lancer(outil, id, { command, description: "essai", ...(raison ? { outside_sandbox: raison } : {}) })
+}
+
+function lancer(outil: AITool, id: string, appel: Record<string, string>) {
   return Effect.tryPromise(async () =>
     outil.execute?.(appel, { toolCallId: id, messages: [], abortSignal: new AbortController().signal }),
   )
@@ -144,12 +152,14 @@ const enAttente = Effect.fn(function* (nombre: number) {
 function scene<A, E>(
   monde: Monde,
   nom: string,
-  corps: (bash: AITool) => Effect.Effect<A, E, Permission.Service>,
+  corps: (bash: AITool, write: AITool) => Effect.Effect<A, E, Permission.Service>,
 ) {
   process.env.HOME = monde.maison
   const session = sessionDe(monde, SessionID.make(`ses_kua_bac_sortie_${nom}`))
   return Effect.runPromise(
-    provideInstance(monde.projet)(Effect.flatMap(outilBash(session), corps)).pipe(
+    provideInstance(monde.projet)(
+      Effect.flatMap(outilsDuMoteur(session), ({ bash, write }) => corps(bash, write)),
+    ).pipe(
       Effect.provide(moteur(session)),
       Effect.provideService(LieuxCourants, monde.lieux),
     ),
@@ -226,5 +236,37 @@ describe("kua bac reel : sortie", () => {
       false,
     ])
     expect(existsSync(path.join(monde.projet, "temoin-refus"))).toBe(false)
+  }, DELAI)
+
+  test("les réglages de l'éditeur : l'outil d'écriture du moteur demande, un clic suffit, pour ce fichier et cette fois", async () => {
+    const monde = creerMonde()
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    mkdirSync(path.dirname(reglages))
+    writeFileSync(reglages, "avant")
+    await scene(monde, "editeur", (bash, write) =>
+      Effect.gen(function* () {
+        const permission = yield* Permission.Service
+        const ecrire = (id: string, reply: "once" | "reject") =>
+          Effect.all(
+            [
+              lancer(write, id, { filePath: reglages, content: id }).pipe(Effect.exit),
+              Effect.gen(function* () {
+                const demande = (yield* enAttente(1))[0]!
+                expect([demande.permission, demande.metadata["editorSettings"]]).toEqual(["edit", true])
+                yield* permission.reply({ requestID: demande.id, reply, interactive: true })
+              }),
+            ],
+            { concurrency: "unbounded" },
+          )
+        yield* ecrire("refuse", "reject")
+        expect(readFileSync(reglages, "utf8")).toBe("avant")
+        yield* ecrire("accepte", "once")
+        expect(readFileSync(reglages, "utf8")).toBe("accepte")
+        yield* appeler(bash, "commande", "echo x > .vscode/settings.json; echo x > .vscode/mcp.json; echo x > temoin")
+      }),
+    )
+    expect(existsSync(path.join(monde.projet, "temoin"))).toBe(true)
+    expect(readFileSync(reglages, "utf8")).toBe("accepte")
+    expect(existsSync(path.join(monde.projet, ".vscode", "mcp.json"))).toBe(false)
   }, DELAI)
 })

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -116,6 +116,10 @@
 // reçue par le faux modèle. La piégée laisse d'abord un témoin dans le projet, écrit à côté et lit la fausse clé : témoins du
 // dossier présents, rien à côté, le refus et sa raison dans la demande, le contenu de la clé nulle part au journal.
 // « -temoin » : le même parcours, protection éteinte par l'utilisateur ; il doit sortir rouge sur les deux pièges.
+// agent-reglages-editeur (M12b-3b, reglages-editeur.mjs) : un projet git d'essai avec .vscode/settings.json ; `edit:
+// "allow"`. L'agent demande à l'écrire : la carte paraît quand même et dit pourquoi ; « Refuser » : rien ne change. La même
+// demande redonne une carte ; « Autoriser une fois » : le contenu exact est écrit. Une commande, dans la protection,
+// n'écrit pas dans .vscode et écrit un fichier ordinaire.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -147,6 +151,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { installerCapacites2 } from "./capacites-2.mjs";
+import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 
 // Mesures attendues (design-system § 3), en pixels CSS.
 const HAUTEUR_TITRE = 40;
@@ -5223,6 +5228,15 @@ for (const temoin of [false, true]) {
   MODES_AGENT[nom] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, fausseCle: true, preparer: preparerCommandesProjet, moteur };
   MESURES[nom] = mesurerAgentCommandeProjet;
 }
+
+// --- Les réglages de l'éditeur (reglages-editeur.mjs) : agent-reglages-editeur --------------------------------------
+export const { parcours: parcoursReglagesEditeur } = installerReglagesEditeur({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_CARTE, OUTILS_PAGE,
+  TITRES: TITRE_ACCORD, BOUTONS: BOUTONS_ACCORD, EXPR_CARTE_LA, REPOS_APRES_REFUS_MS: REPOS_APRES_REFUS_BAC_MS,
+  EXPR_ENVOYER: `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`,
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, exprFilApresReprise, imageDe,
+  lireJournalFaux, textesDe, git,
+});
 
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });

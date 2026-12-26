@@ -349,6 +349,9 @@ describe("kua bac : sortie", () => {
     expect(shell).toContain("The sandbox never gives them the user's credentials")
     expect(shell).not.toContain("do not get the user's credentials")
     for (const cas of CAS_CONNUS) expect(shell).toContain(cas)
+    // Le dossier des réglages de l'éditeur a son propre chemin : l'outil d'écriture, et l'accord de l'utilisateur.
+    for (const texte of [shell, consignesDeLArrierePlan("Run a process.", MAC)])
+      expect(texte).toContain("To change it, use the file tools (`write`, `edit` or `apply_patch`)")
     for (const nom of ["git init", "git worktree add", "git revert", "/head", "signed commits", "Docker", "Homebrew", "Cargo"])
       expect(CAS_CONNUS.join("; ")).toContain(nom)
     expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("never leaves the sandbox")

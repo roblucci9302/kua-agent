@@ -47,6 +47,7 @@ jobs:
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
+        kua editeur : ecran >=2
         kua projet : avertissement >=6
         kua projet : messages >=3
         kua projet : reglages de l'utilisateur >=7
@@ -156,6 +157,7 @@ jobs:
         ./test/kua/bac-git.test.ts
         ./test/kua/bac-sortie.test.ts
         ./test/kua/bac-lecture.test.ts
+        ./test/kua/editeur.test.ts
         ./test/kua/projet-reglages.test.ts
         ./test/kua/interrupteurs.test.ts
         ./test/kua/projet-outils.test.ts
@@ -227,7 +229,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "106"
+      FICHIERS_MOTEUR_ATTENDUS: "107"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -245,6 +247,7 @@ jobs:
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
+        kua editeur >=12
         kua projet : reglages >=23
         kua interrupteurs >=2
         kua projet : outils >=2

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { Context, Effect, PlatformError } from "effect"
 import { confine } from "./backend"
 import { isResponse, type BatchOperation, type Failure, type Operation, type Request } from "./mutation-protocol"
+import { pourOutil } from "./kua" // kua_change: M12b-3b
 import type { Profile } from "./profile"
 
 declare const KILO_SANDBOX_MUTATION_WORKER_PATH: string
@@ -146,7 +147,8 @@ export const mutate: Runner = (profile, request) =>
       // The worker only changes files and does not need network access. Without network access it also
       // does not go through the Linux network relay. The relay removes BUN_BE_BUN, so the binary would
       // start the CLI instead of the worker.
-      const offline: Profile = { ...profile, network: { mode: "deny", allowedHosts: [] } }
+      // kua_change: M12b-3b, only here do the editor settings the user just accepted open, never for a command
+      const offline: Profile = { ...pourOutil(profile), network: { mode: "deny", allowedHosts: [] } }
       const launch = yield* confine(offline, {
         command: process.execPath,
         args: [child.path],
