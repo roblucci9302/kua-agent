@@ -62,6 +62,7 @@ jobs:
         kua tutoiement >=8
         kua finitions >=26
         kua copies >=18
+        kua copie oubliee >=9
         kua script de preparation >=40
         kua vocabulaire >=15
         kua lancement >=10
