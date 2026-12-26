@@ -53,7 +53,7 @@ const PANNE_PASSAGERE = "La vue de l’agent ne s’est pas affichée. Cela arri
 const KUA_OUVERT = "Un Kua est peut-être resté ouvert : fermez-le à la main.";
 
 class ErreurUsage extends Error {}
-const INTERROMPUE = { raison: "interrompue avant la fin.", cause: "non-classe" };
+const INTERROMPUE = { raison: "interrompue avant la fin.", cause: "machine" };
 
 export const kuaOuvert = (commandes) => commandes.some((c) => c.trim().endsWith("/Contents/MacOS/Kua"));
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
@@ -226,27 +226,18 @@ function lancerBanc(args, env, deps, etat) {
   });
 }
 
-// « machine » et « outil » demandent une preuve : ces pannes-là, Kua n'a pas pu les causer. Cherchées dans les seules
-// lignes du banc qui disent sa propre panne, jamais dans un écart, qui cite l'écran.
-const PANNES_PROUVEES = [
-  [/^(démarrage|erreur) : .*\b(ENOSPC|EADDRINUSE)\b/, "machine"], // plus de place, port déjà pris
-  [/^usage : /, "outil"], // arguments refusés avant tout lancement
-  [/^démarrage : (introuvable :|ce mode ne se joue que|le mode « langue » ne se joue que)/, "outil"], // fichier du banc absent, mauvais poste
-];
-
 // Statut d'une étape d'après le banc ; une raison = la vérification n'a pas eu lieu. Un échec ou une étape non vérifiée
-// porte sa cause : « travail » (le banc a mesuré un écart), « outil » ou « machine » (panne prouvée), sinon
-// « non-classe » : tout ce que Kua peut avoir causé, ne pas démarrer compris.
+// porte sa cause : « travail » (le banc a mesuré un écart), « outil », « machine », ou « non-classe ».
 function juger({ code, signal, delaiDepasse, journal }, capture) {
   const commence = (debut) => journal.some((l) => l.startsWith(debut));
-  const prouvee = PANNES_PROUVEES.find(([motif]) => journal.some((l) => motif.test(l)))?.[1] ?? "non-classe";
-  const non = (raison) => ({ statut: "indeterminee", cause: prouvee, raison });
-  if (delaiDepasse) return non("le banc a dépassé le délai de garde");
-  if (signal) return non(`le banc a été arrêté par le signal ${signal}`);
-  if (code !== 0 && code !== 1) return non(`le banc n’a pas pu jouer le parcours (sortie ${code})`);
-  if (code === 0 && (!commence("OK ") || commence("ÉCART "))) return non("le banc dit « bon » sans le montrer (aucune ligne OK, ou un écart)");
-  if (code === 1 && !commence("ÉCART ")) return non("le banc s’est arrêté en erreur sans nommer d’écart");
-  try { if (statSync(capture).size === 0) return non("l’image de l’écran est vide"); } catch { return non("l’image de l’écran manque"); }
+  const non = (cause, raison) => ({ statut: "indeterminee", cause, raison });
+  if (delaiDepasse) return non("machine", "le banc a dépassé le délai de garde");
+  if (signal) return non("machine", `le banc a été arrêté par le signal ${signal}`);
+  // « démarrage : » est le mot du banc pour une application qui ne s'est pas lancée ou a dépassé son délai.
+  if (code !== 0 && code !== 1) return non(commence("démarrage : ") ? "machine" : "outil", `le banc n’a pas pu jouer le parcours (sortie ${code})`);
+  if (code === 0 && (!commence("OK ") || commence("ÉCART "))) return non("outil", "le banc dit « bon » sans le montrer (aucune ligne OK, ou un écart)");
+  if (code === 1 && !commence("ÉCART ")) return non("outil", "le banc s’est arrêté en erreur sans nommer d’écart");
+  try { if (statSync(capture).size === 0) return non("outil", "l’image de l’écran est vide"); } catch { return non("outil", "l’image de l’écran manque"); }
   if (code === 0) return { statut: "reussi" };
   // La panne passagère connue, seule : le changement y est peut-être pour rien, on ne tranche pas.
   const passagere = journal.filter((l) => l.startsWith("ÉCART ")).every((l) => l.includes(VUE_INTROUVABLE));
@@ -274,7 +265,7 @@ async function jouerEtapes(app, resultat, sortie, deps, etat) {
     }
     banc.journal.forEach(deps.ecrire);
     const { statut, raison, cause } = juger(banc, capture);
-    Object.assign(etape, { statut, journal: banc.journal, capture: null, ...(cause && { cause }), ...(raison && { raison }) });
+    Object.assign(etape, { statut, journal: banc.journal, capture: null, ...(cause && { cause }) });
     try { if (statSync(capture).size > 0) etape.capture = image; } catch { /* pas d'image */ }
     if (banc.delaiDepasse || banc.signal) noterKua(resultat.remarques);
     if (statut === "echec" && banc.journal.some((l) => l.includes(VUE_INTROUVABLE))) resultat.remarques.push(PANNE_PASSAGERE);

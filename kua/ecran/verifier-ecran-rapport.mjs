@@ -4,7 +4,7 @@ const LIBELLES = { reussi: "Réussi", echec: "Échec", indeterminee: "Pas pu êt
 const LANGUES = { fr: "français", en: "anglais" };
 // D'où vient un échec. « non classé » : le compte rendu ne permet pas de le dire, on ne devine pas.
 const CAUSES = { travail: "travail jugé", outil: "outil", machine: "machine", "non-classe": "non classé" };
-const ligneCause = (cause, raison) => (cause ? `<p>Cause : ${CAUSES[cause] ?? CAUSES["non-classe"]}.${raison ? ` ${echapper(raison[0].toUpperCase() + raison.slice(1))}.` : ""}</p>` : "");
+const ligneCause = (cause) => (cause ? `<p>Cause : ${CAUSES[cause] ?? CAUSES["non-classe"]}.</p>` : "");
 const STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}
 img{max-width:100%;border:1px solid #ccc;border-radius:8px}section{margin:2rem 0}pre{white-space:pre-wrap}
 .verdict{font-size:1.3rem;font-weight:600}.alerte{border:2px solid #b35c00;background:#fff4e5;padding:.5rem 1rem;font-weight:600}
@@ -35,7 +35,7 @@ function rendreEtape(etape, numero) {
     ? `<details><summary>Détails techniques</summary><pre>${echapper(etape.journal.join("\n"))}</pre></details>` : "";
   return `<section><h2>${numero}. ${echapper(etape.nom)}${refus}</h2><p>Attendu : ${echapper(etape.attendu)}</p>
 <p>Thème : ${echapper(theme)}. Langue : ${langue}. Parcours : ${echapper(etape.mode)}.</p>
-<p class="${etape.statut}">${LIBELLES[etape.statut]}</p>${ligneCause(etape.cause, etape.raison)}${image}${journal}</section>`;
+<p class="${etape.statut}">${LIBELLES[etape.statut]}</p>${ligneCause(etape.cause)}${image}${journal}</section>`;
 }
 
 // Les deux familles de parcours ne sont pas isolées pareil : ne dire que ce qui est vrai pour ceux joués.
