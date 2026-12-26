@@ -62,13 +62,15 @@ const citer = ({ source, texte }) => {
 export const motsInterdits = (textes) => [...new Set(textes.filter((t) => MOTIF_AUTRE_PRODUIT.test(t.texte)).map(citer))];
 
 const MOTS_ANGLAIS = /\b(the|and|of|to|with|for|your|when|is|are|this|that|from|be|can|will|not|by|an|all|if|how|which|use|add|enable|disable|show|select|no|search|settings|file|files|found|yet|average)\b/i;
+const TOUR_ANGLAIS = /\be\.g\.\s/i;
 const MOTS_FRANCAIS = /[àâçéèêëîïôûùœ]|\b(le|la|les|de|des|du|un|une|et|est|pour|ta|tes|ton|toi|tu|dans|sur|avec|ou|qui|que|ne|pas|ce|ces|au|aux|par|en)\b|\b[dl]['’]/i;
 const LIBELLES_ANGLAIS = new Set(["reload", "save", "edit", "delete", "add", "remove", "search", "default", "cancel", "close", "open",
   "name", "none", "custom", "enable", "disable", "enabled", "disabled", "skills", "rules", "workflows", "browse", "create", "import",
-  "export", "refresh", "discard", "copy", "install", "configure", "settings", "allow", "ask", "deny", "back", "reset"]);
+  "export", "refresh", "discard", "copy", "install", "configure", "settings", "allow", "ask", "deny", "back", "reset", "read", "storage",
+  "external directory", "doom loop", "browser open", "commit message", "reset read notifications"]);
 // Ce qu'on a saisi n'est pas un texte de Kua ; un chemin ou un motif sans espace n'est pas une phrase.
 const enAnglaisSeul = ({ source, texte }) => source !== "valeur" && !(!/\s/.test(texte) && /[./_*\\]/.test(texte))
-  && (LIBELLES_ANGLAIS.has(texte.toLowerCase().replace(/[.…:]+$/, "")) || (MOTS_ANGLAIS.test(texte) && !MOTS_FRANCAIS.test(texte)));
+  && (LIBELLES_ANGLAIS.has(texte.toLowerCase().replace(/[.…:]+$/, "")) || ((MOTS_ANGLAIS.test(texte) || TOUR_ANGLAIS.test(texte)) && !MOTS_FRANCAIS.test(texte)));
 export const enAnglais = (textes) => [...new Set(textes.filter(enAnglaisSeul).map((t) => t.texte))];
 
 export function jugerPage(nom, lu) {
@@ -159,7 +161,10 @@ export const exprLecture = (doc, outils) => `(() => { ${debut(doc, outils)}
     const porte = el.matches(CONTROLES) || [...el.childNodes].some((n) => n.nodeType === 3 && net(n.textContent));
     if (!porte || !visible(el) || el.closest('[aria-hidden="true"]')) continue;
     const r = el.getBoundingClientRect(); if (r.width <= 1 || r.height <= 1) continue;
-    if (styleDe(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) coupes.push(nommer(el));
+    // Un texte plus large que sa boîte : raccourci par des points de suspension (relevé), ou rogné net (débordement).
+    const soi = styleDe(el); const plusLarge = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+    if (plusLarge && soi.textOverflow === 'ellipsis') coupes.push(nommer(el));
+    else if (plusLarge && !['auto', 'scroll'].includes(soi.overflowX) && !el.matches('input') && !el.matches('textarea')) { deborde.push(nommer(el)); continue; }
     let dehors = null;
     for (let a = el.parentElement; a && a !== panneau; a = a.parentElement) {
       const s = styleDe(a); const b = a.getBoundingClientRect();

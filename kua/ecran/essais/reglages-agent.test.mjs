@@ -34,7 +34,7 @@ test("réglages : les noms d'un autre produit sont relevés, pas les mots voisin
 });
 
 test("réglages : les textes restés en anglais", () => {
-  const anglais = ["Reload", "Average 45 t/s tokens/s for this turn", "Enable the batch tool", "No skills found", "Search settings"];
+  const anglais = ["Reload", "Average 45 t/s tokens/s for this turn", "Enable the batch tool", "No skills found", "Search settings", "e.g. ./skills", "Storage", "Reset Read Notifications"];
   assert.deepEqual(enAnglais(anglais.map((t) => texte(t))), anglais);
   const francais = ["Recharger", "Activer le nettoyage automatique", "Agents", "Kua", "**/node_modules/**", "e.g.", "Plan", "Mode"];
   assert.deepEqual(enAnglais(francais.map((t) => texte(t))), []);
@@ -76,6 +76,7 @@ test("réglages : la lecture d'une page dit son titre, ses textes, ses attributs
 
 test("réglages : un élément qui sort du panneau est relevé, pas celui d'une zone qui défile", () => {
   assert.equal(lire(h("button", { large: 260 }, "Trop large")).deborde.length, 1);
+  assert.equal(lire(h("button", { trop: 40 }, "Libellé rogné dans son bouton")).deborde.length, 1);
   assert.equal(lire(h("button", { gauche: -20 }, "À gauche")).deborde.length, 1);
   assert.equal(lire(h("div", { large: 100, rogne: true }, h("button", { large: 160 }, "Rogné"))).deborde.length, 1);
   assert.deepEqual(lire(h("div", { large: 200, defile: true }, h("button", { large: 260 }, "Défile"))).deborde, []);

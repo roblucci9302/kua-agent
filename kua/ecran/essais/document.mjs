@@ -36,6 +36,8 @@ class Element {
   constructor(nom, attributs, enfants) {
     Object.assign(this, { nodeType: 1, localName: nom, attributs, childNodes: enfants, parentElement: null, shadowRoot: null });
     for (const enfant of enfants) { enfant.parentNode = this; if (enfant.nodeType === 1) enfant.parentElement = this; }
+    // `trop` : un contenu plus large que la boîte, de tant.
+    if (attributs.trop) Object.assign(this, { clientWidth: attributs.large ?? 10, scrollWidth: (attributs.large ?? 10) + attributs.trop });
     if (nom === "img") Object.assign(this, { complete: true, naturalWidth: attributs.casse ? 0 : 48, currentSrc: attributs.src ?? "" });
   }
   getAttribute(nom) { return this.attributs[nom] ?? null; }
