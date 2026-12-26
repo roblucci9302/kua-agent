@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { obtenirJeton } from "../../ecran/mesurer-coque.mjs";
 import { creerFaux } from "../faux-anthropic.mjs";
-import { FOURNISSEUR_VRAI, MODELE, TABLE_OUVERTE, formeDe, preparerReglages, suivre } from "../passerelle.mjs";
+import { FOURNISSEUR_VRAI, MODELE, TABLE_OUVERTE, formeDe, magasinDuLancement, preparerReglages, suivre } from "../passerelle.mjs";
 import { TACHES } from "../taches.mjs";
 
 const PROGRAMME = join(dirname(fileURLToPath(import.meta.url)), "..", "passerelle.mjs");
@@ -38,6 +38,14 @@ test("réglages : le vrai fournisseur seulement s'il est demandé, un faux seule
 test("réglages : une clé donnée par l'environnement, ou absente, est refusée", () => {
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL, KUA_CLE_ANTHROPIC: CLE }, CLE), /entrée standard/);
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL }, ""), /aucune clé/);
+});
+
+test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours", async () => {
+  const magasin = magasinDuLancement([]);
+  const demande = (jour, compte = "a") => ({ compte, jour, fournisseur: "anthropic", modele: MODELE, montant: 300, plafonds: { compte: 500, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
+  assert.equal((await magasin.reserver(demande("2027-05-04"))).accordee, true);
+  assert.deepEqual(await magasin.reserver(demande("2027-05-05")), { accordee: false, motif: "compte" });
+  assert.deepEqual(await magasin.reserver(demande("2027-05-05", "b")), { accordee: false, motif: "global" });
 });
 
 test("suivi : une demande est décrite sans un mot de son texte", () => {

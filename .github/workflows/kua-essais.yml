@@ -398,7 +398,7 @@ jobs:
       # Un fichier absent fait echouer node : chacun est nomme.
       - name: Essais des outils du vrai modele (aucun vrai modele, aucune cle)
         if: ${{ !cancelled() }}
-        run: node --test kua/vrai-modele/essais/juger.test.mjs kua/vrai-modele/essais/passerelle.test.mjs kua/vrai-modele/essais/workflow.test.mjs
+        run: node --test kua/vrai-modele/essais/chercher-cle.test.mjs kua/vrai-modele/essais/juger.test.mjs kua/vrai-modele/essais/passerelle.test.mjs kua/vrai-modele/essais/workflow.test.mjs
 
       - name: Essais de la passerelle
         if: ${{ !cancelled() }}

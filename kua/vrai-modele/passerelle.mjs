@@ -48,6 +48,9 @@ export function preparerReglages(environnement, cle) {
   return configuration;
 }
 
+// Ébauche : celui du service, dont le plafond repart chaque jour.
+export const magasinDuLancement = (jetons) => creerMagasinMemoire(jetons);
+
 /** Ce qu'une demande a de particulier, sans un mot de son texte. */
 export function formeDe(corps) {
   const demande = JSON.parse(corps);

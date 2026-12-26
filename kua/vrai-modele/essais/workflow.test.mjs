@@ -1,5 +1,5 @@
 // Règles de sécurité de .github/workflows/kua-vrai-modele.yml, lu comme un texte. Chaque règle est aussi essayée sur un texte
-// fautif. Aucun autre workflow de Kua, sauf l'observation du réseau, ne reçoit la clé.
+// fautif. Aucun autre workflow de Kua ne reçoit la clé.
 // Usage : node --test kua/vrai-modele/essais/workflow.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -66,9 +66,16 @@ for (const [regle, de, vers] of [
   });
 }
 
-test("aucun autre workflow de Kua ne reçoit la clé, sauf l'observation du réseau, qui passe par le même garde-fou", () => {
+test("aucun autre workflow de Kua ne reçoit un secret", () => {
   const autres = readdirSync(DOSSIER).filter((nom) => /^kua-.*\.yml$/.test(nom) && nom !== "kua-vrai-modele.yml" && /\$\{\{[^}]*secrets|secrets: *inherit/.test(sansCommentaires(lire(nom))));
-  assert.deepEqual(autres, ["kua-observer-reseau.yml"]);
-  assert.match(lire(autres[0]), /node kua\/garde-fuite\.mjs "\$\{OBS\}\/resultats"/);
-  assert.doesNotMatch(lire(autres[0]), /grep -rqaF/);
+  assert.deepEqual(autres, []);
+});
+
+test("rien de ce que l'agent peut lire ne porte la correction du bug", () => {
+  const outils = join(DOSSIER, "..", "..", "kua", "vrai-modele");
+  const retires = /^for CACHE in (.*); do$/m.exec(readFileSync(join(outils, "installer.sh"), "utf8"))[1].split(" ");
+  const lisibles = readdirSync(outils, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(outils.length + 1))
+    .filter((chemin) => !retires.includes(chemin.split("/")[0]));
+  assert.ok(lisibles.includes("variantes/bug/src/creneaux.ts"));
+  assert.deepEqual(lisibles.filter((chemin) => /a\.debut < b\.fin/.test(readFileSync(join(outils, chemin), "utf8"))), []);
 });

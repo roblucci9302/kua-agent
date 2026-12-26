@@ -54,6 +54,9 @@ export function demandesFinies(journal) {
   return compter("arrivee") > 0 && compter("depart") === compter("arrivee");
 }
 
+// Ébauche.
+export const joignable = async () => true;
+
 /** Demandes, jetons et coût d'une tâche, d'après l'usage que le fournisseur a rendu à la passerelle. */
 export function depenseDe(journal) {
   const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
