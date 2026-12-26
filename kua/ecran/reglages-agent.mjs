@@ -271,7 +271,7 @@ export function installerReglagesAgent(banc) {
     for (const [i, nom] of noms.entries()) {
       const clique = await pointer(client, `(() => { const panneau = [...d.querySelectorAll('${RACINE} [data-slot="tabs-content"]')].find(visible); ${RANGEE} return rangee && rangee.children[${i}]; })()`);
       resultats.push(ligne(`sous-page « ${nom} »`, "cliquée", clique ? "cliquée" : "introuvable", !!clique));
-      if (clique) resultats.push(...await examiner(contexte, client, `agentBehaviour-${i + 1}`, dejaDits));
+      if (clique) resultats.push(...await examiner(contexte, client, `agentBehaviour-sous-${i + 1}`, dejaDits));
     }
     return resultats;
   }
