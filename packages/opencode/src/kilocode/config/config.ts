@@ -22,7 +22,6 @@ import { IgnoreMigrator } from "../ignore-migrator"
 import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
-import { bienEcrit } from "@/kua/reglages-illisibles" // kua_change
 
 export namespace KilocodeConfig {
   const log = Log.create({ service: "kilocode.config" })
@@ -158,7 +157,7 @@ export namespace KilocodeConfig {
     for (const file of input.files) {
       if (file === input.exclude || !existsSync(file)) continue
       const text = yield* input.fs.readFileStringSafe(file).pipe(Effect.orDie)
-      if (!text || !bienEcrit(text)) continue // kua_change: un fichier mal écrit n'est jamais réécrit
+      if (!text) continue
       const parsed = parseJsonc(text)
       const hits = paths.filter((parts) => has(parsed, parts))
       if (hits.length === 0) continue

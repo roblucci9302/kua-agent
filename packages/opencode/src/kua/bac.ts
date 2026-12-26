@@ -39,6 +39,7 @@ import { concerne } from "./bac-defaut"
 import { besoinDeGit, lire, type Besoin } from "./bac-git"
 import { detours, figerDossier, figerProjet, noterOuverture, projetsOuverts } from "./bac-racines"
 import { liensDeLEditeur } from "./editeur"
+import { coffre } from "./reglages-illisibles"
 
 /** Où vit l'utilisateur. Les essais en donnent un faux ; le produit prend les vrais. */
 export interface Lieux {
@@ -183,6 +184,8 @@ export function secrets(lieux: Lieux): PathRule[] {
         `${application}/Kua/User/globalStorage/state.vscdb-wal`,
       ].map((chemin) => fichier(path.join(maison, chemin))),
     ]),
+    // Les dernières versions correctes des réglages de l'utilisateur : les mêmes clés que les réglages.
+    dossier(coffre),
     // Les accès du moteur : ses fichiers, et sa base, qui garde aussi les conversations.
     ...["auth.json", "mcp-auth.json", "account.json", "auth-v2.json", "kua.db"].map((nom) =>
       fichier(path.join(Global.Path.data, nom)),

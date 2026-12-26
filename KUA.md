@@ -1376,11 +1376,18 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   anglais, quel fichier (chemin raccourci par `kilo-vscode/src/kua/chemin.ts`) et comment en sortir, avec « Ouvrir
   le fichier » ; il revient après « Recharger » tant que le fichier reste cassé (`src/kua/projet.ts`, qui montre
   l'avis à la place de `KiloProvider.ts`).
-- Un fichier de l'utilisateur cassé n'emporte que lui : les autres gardent leurs réglages et leurs interdictions.
-  Tant qu'il en reste un, chaque commande de l'agent demande (`opencode/src/kua/reglages-illisibles.ts`, une ligne
-  dans `permission/index.ts`). Un enregistrement ne le réécrit jamais, même pour retirer un réglage.
+- Un fichier de l'utilisateur abîmé n'emporte que lui (`opencode/src/kua/reglages-illisibles.ts`). Chaque lecture
+  correcte en garde une copie, qui prend sa place, interdictions comprises, tant qu'il n'est pas corrigé ; l'avis dit
+  que les derniers changements ne s'appliquent pas. Sans copie, l'agent ne peut que lire, lister et chercher : le reste
+  est refusé sans carte (`permission/index.ts`, `raison` de `DeniedError` dans `core/src/v1/permission.ts`, traduite par
+  `kilo-ui/src/kua/refus.ts`). Un fichier supprimé ou vidé n'est pas une panne : sa copie est effacée.
+- Les copies (`kua-sandbox-preference/reglages-corrects`, à côté de l'état du moteur) portent les mêmes clés que les
+  réglages : 0600, dossier 0700, fermées en lecture et en écriture aux commandes de l'agent (`kua/bac.ts`).
+- Un enregistrement ne réécrit jamais un fichier abîmé, même pour retirer un réglage ou reprendre l'ancien format TOML ;
+  la carte d'autorisation dit alors pourquoi la règle n'est pas enregistrée (`permission-handler.ts`).
 - Une erreur de lecture ne porte plus ni le fichier, ni sa ligne, ni la valeur refusée (`config/parse.ts`) : elle
-  partait à l'écran et dans les journaux, clés comprises.
+  partait à l'écran et dans les journaux, clés comprises. Ce que l'agent reçoit après avoir écrit un fichier de réglages
+  n'en cite plus la ligne (`kilocode/config-validation.ts`).
 - Serveur MCP qui ne démarre pas : une phrase (programme introuvable, sinon le détail technique après une phrase
   claire) ; « Ouvrir le fichier » est un bouton cerné, à gauche, chemin court et complet au survol ; les champs
   d'une variable et les boutons à croix des Réglages sont nommés (`webview-ui/src/kua/serveur.ts`,

@@ -1,35 +1,51 @@
-// kua_change: module de Kua. Un fichier de réglages de l'utilisateur mal écrit, refusé ou illisible n'emporte que lui :
-// les autres gardent leurs réglages et leurs interdictions. Tant qu'il en reste un, ses interdictions sont perdues : les
-// commandes de l'agent demandent, quoi que permettent les autres fichiers et les valeurs d'origine.
-import { accessSync, constants } from "node:fs"
+// kua_change: module de Kua. Un fichier de réglages de l'utilisateur mal écrit, refusé ou illisible n'emporte que lui : sa
+// dernière version correcte, gardée à part, reste en vigueur, interdictions comprises. Sans elle, ce qu'il interdisait est
+// inconnu : l'agent ne peut que lire, sans carte, donc sans accord possible. Un fichier supprimé ou vidé n'est pas une
+// panne : sa version gardée part avec lui.
+import { createHash, randomUUID } from "node:crypto"
+import { accessSync, constants, lstatSync } from "node:fs"
+import fs from "node:fs/promises"
+import path from "node:path"
 import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
+import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Effect } from "effect"
-import { type ParseError, parse } from "jsonc-parser"
 import type { Info, Warning } from "@/config/config"
+import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { isRecord } from "@/util/record"
 
 /** Ce que l'application reconnaît dans le détail d'un avis (`kilo-vscode/src/kua/projet.ts`). */
-const MARQUE = "kua:reglages"
+const COPIE = "kua:reglages:copie"
+const PERDU = "kua:reglages:perdu"
 const ABSENT = new Set<unknown>(["ENOENT", "ENOTDIR"])
-const ecartes = new Set<string>()
 
-export const commandesADemander = () => ecartes.size > 0
+/**
+ * Les dernières versions correctes, clés comprises. Ici parce que les deux bacs interdisent déjà d'y écrire, et hors du
+ * dossier des réglages : rien ne les y relit, et qui range ce dossier dans un dépôt ne les emporte pas.
+ */
+export const coffre = path.join(SandboxPreference.root, "reglages-corrects")
 
-export function bienEcrit(texte: string) {
-  const erreurs: ParseError[] = []
-  parse(texte, erreurs, { allowTrailingComma: true })
-  return erreurs.length === 0
-}
+const garde = (fichier: string) => path.join(coffre, createHash("sha256").update(fichier).digest("hex") + ".json")
 
-/** Le moteur prend un fichier sans droit de lecture pour un fichier absent : on le demande au système. */
-function verrou(fichier: string) {
+/** Le moteur prend un fichier sans droit de lecture, ou un lien rompu, pour un fichier absent : on le demande au système. */
+function etat(fichier: string): "absent" | "ferme" | "lisible" {
   try {
     accessSync(fichier, constants.R_OK)
-    return undefined
+    return "lisible"
+  } catch {
+    // fermé, ou absent : la suite le dit
+  }
+  try {
+    lstatSync(fichier)
+    return "ferme"
   } catch (err) {
-    return isRecord(err) && ABSENT.has(err.code) ? undefined : err
+    return isRecord(err) && ABSENT.has(err.code) ? "absent" : "ferme"
   }
 }
+
+export const absent = (fichier: string) => etat(fichier) === "absent"
+
+const refusDuSysteme = (fichier: string) =>
+  new ConfigErrorV1.InvalidError({ path: fichier, message: "this file cannot be read" })
 
 /** La phrase de l'avis : jamais le contenu du fichier, ni la valeur refusée. */
 function phrase(fichier: string, cause: unknown) {
@@ -38,21 +54,122 @@ function phrase(fichier: string, cause: unknown) {
   return `Config file at ${fichier} cannot be read`
 }
 
-/** Lit un fichier de l'utilisateur ; s'il ne peut pas l'être, il est écarté, lui seul, et c'est dit. */
-export function lire<E, R>(fichier: string, charger: Effect.Effect<Info, E, R>, avis?: Warning[]) {
+/** Écrite à côté puis renommée : jamais à moitié. Une copie impossible à garder n'arrête pas la lecture des réglages. */
+const garder = (fichier: string, texte: string) =>
+  Effect.tryPromise(async () => {
+    const cible = garde(fichier)
+    if ((await fs.readFile(cible, "utf8").catch(() => undefined)) === texte) return
+    const provisoire = path.join(coffre, `.${randomUUID()}.tmp`)
+    await fs.mkdir(coffre, { recursive: true, mode: 0o700 })
+    try {
+      await fs.writeFile(provisoire, texte, { encoding: "utf8", flag: "wx", mode: 0o600 })
+      await fs.rename(provisoire, cible)
+    } finally {
+      await fs.rm(provisoire, { force: true })
+    }
+  }).pipe(Effect.catch(() => Effect.logWarning("kua: settings copy not kept", { path: fichier })))
+
+const oublier = (fichier: string) =>
+  Effect.tryPromise(() => fs.rm(garde(fichier), { force: true })).pipe(
+    Effect.catch(() => Effect.logWarning("kua: settings copy not removed", { path: fichier })),
+  )
+
+const gardee = (fichier: string) =>
+  Effect.promise(() => fs.readFile(garde(fichier), "utf8").catch(() => undefined))
+
+interface Lecteur<E, R> {
+  /** Le texte du fichier ; rien s'il est absent. */
+  readonly texte: Effect.Effect<string | undefined, E, R>
+  /** Ce texte, vérifié en entier : syntaxe, types, références. */
+  readonly charger: (texte: string, avis: Warning[]) => Effect.Effect<Info, E, R>
+}
+
+/** Lit un fichier de l'utilisateur ; abîmé, il laisse la place à sa dernière version correcte, et c'est dit. */
+export function lire<E, R>(fichier: string, lecteur: Lecteur<E, R>, avis: Warning[] = []): Effect.Effect<Info, never, R> {
   const vide: Info = {}
-  const ecarter = (cause: unknown) => {
-    ecartes.add(fichier)
-    avis?.push({ path: fichier, message: phrase(fichier, cause), detail: MARQUE })
-    return Effect.as(Effect.logWarning("kua: settings file skipped", { path: fichier }), vide)
-  }
-  return Effect.suspend(() => {
-    const refus = verrou(fichier)
-    if (refus) return ecarter(refus)
-    return charger.pipe(
-      Effect.tap(() => Effect.sync(() => ecartes.delete(fichier))),
-      Effect.catch(ecarter),
-      Effect.catchDefect(ecarter),
+  const essayer = (source: Effect.Effect<string | undefined, E, R>) =>
+    Effect.gen(function* () {
+      const notes: Warning[] = []
+      const texte = yield* source
+      return { texte, notes, info: texte ? yield* lecteur.charger(texte, notes) : vide }
+    }).pipe(
+      Effect.catch((cause) => Effect.succeed({ cause })),
+      Effect.catchDefect((cause) => Effect.succeed({ cause })),
     )
+
+  return Effect.gen(function* () {
+    const ou = etat(fichier)
+    if (ou === "absent") {
+      yield* oublier(fichier)
+      return vide
+    }
+    const lu = ou === "ferme" ? { cause: refusDuSysteme(fichier) } : yield* essayer(lecteur.texte)
+    if ("info" in lu) {
+      yield* lu.texte ? garder(fichier, lu.texte) : oublier(fichier)
+      avis.push(...lu.notes)
+      return lu.info
+    }
+    yield* Effect.logWarning("kua: damaged settings file", { path: fichier })
+    const copie = yield* essayer(gardee(fichier))
+    const sert = "info" in copie && copie.texte ? copie.info : undefined
+    const suite = sert ? "its last correct version is used" : "the agent can only read until it is fixed"
+    avis.push({ path: fichier, message: `${phrase(fichier, lu.cause)}: ${suite}`, detail: sert ? COPIE : PERDU })
+    return sert ?? vide
   })
+}
+
+/** Ce fichier est abîmé, que sa version gardée serve ou non : il ne se réécrit pas. */
+export const abime = (fichier: string, avis: readonly Warning[] = []) =>
+  avis.some((un) => un.path === fichier && (un.detail === COPIE || un.detail === PERDU))
+
+/** Les fichiers dont les interdictions sont inconnues. */
+export function perdus(avis: readonly Warning[]) {
+  const liste = avis.filter((un) => un.detail === PERDU).map((un) => un.path)
+  return liste.length > 0 ? liste : undefined
+}
+
+/** Un enregistrement ne touche pas un fichier abîmé : la raison remonte, et rien n'est écrit. */
+export const exigerSain = <A, E, R>(fichier: string, charger: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => (etat(fichier) === "ferme" ? Effect.die(refusDuSysteme(fichier)) : Effect.asVoid(charger)))
+
+/** Ce qui lit, cherche, ou ne touche qu'à la conversation. Tout le reste, outils MCP compris, modifie, exécute ou sort. */
+const SANS_EFFET = new Set([
+  "board_read",
+  "doom_loop",
+  "glob",
+  "goal",
+  "goal_report",
+  "grep",
+  "list",
+  "lsp",
+  "notebook_read",
+  "plan_enter",
+  "plan_exit",
+  "question",
+  "read",
+  "recall",
+  "repo_overview",
+  "semantic_search",
+  "skill",
+  "suggest",
+  "task",
+  "todoread",
+  "todowrite",
+])
+
+/**
+ * Le refus d'une demande tant que des interdictions sont inconnues. Un refus, pas une question : rien ne peut l'accepter à
+ * la place de l'utilisateur. Hors du projet, seuls les outils de fichiers (`filepath`) passent : ceux qui écrivent demandent
+ * ensuite `edit`.
+ */
+export function refus(
+  demande: { readonly permission: string; readonly metadata?: Readonly<Record<string, unknown>> },
+  fichiers: readonly string[] | undefined,
+) {
+  if (!fichiers?.length || SANS_EFFET.has(demande.permission)) return undefined
+  if (demande.permission === "external_directory" && typeof demande.metadata?.filepath === "string") return undefined
+  const raison =
+    `The settings file ${JSON.stringify(fichiers[0])} is damaged and Kua has no correct version of it: until it is fixed, ` +
+    `you can only read, list and search. Do not try another way. Ask the user to fix this file, then to click "Reload" at the top of Settings.`
+  return new PermissionV1.DeniedError({ ruleset: [], raison })
 }

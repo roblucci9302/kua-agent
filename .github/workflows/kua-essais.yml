@@ -70,7 +70,7 @@ jobs:
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5
-        kua reglages : serveurs et textes >=14
+        kua reglages : serveurs et textes >=16
         kua pages de Réglages >=17
         kua arret : page >=10
         kua arret : extension >=7
@@ -275,7 +275,7 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
-        kua reglages : fichier casse >=17
+        kua reglages : fichier casse >=35
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42

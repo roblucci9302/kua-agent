@@ -23,7 +23,7 @@ import { isRecord } from "@/util/record"
 import type { ConsoleState } from "@opencode-ai/core/v1/config/console-state"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { InstanceState } from "@/effect/instance-state"
-import { Context, Duration, Effect, Fiber, Layer, Option, Schema } from "effect"
+import { Context, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect" // kua_change: `Exit`
 import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { EffectFlock } from "@opencode-ai/core/util/effect-flock"
 import { containsPath, type InstanceContext } from "../project/instance-context"
@@ -179,6 +179,7 @@ export type Info = ConfigV1.Info & {
   serveurs_du_projet?: KuaProjet.ServeursDuProjet // kua_change: M12b-2, derived: what the project wrote of them, sandbox on or off
   autorisations?: Autorisations // kua_change: M12b-2, derived: who wrote what of the permissions; absent when the project wrote nothing
   commandes_siennes?: Readonly<Record<string, string>> // kua_change: M12b-3a, derived: the command templates that the user wrote
+  reglages_perdus?: readonly string[] // kua_change: derived: the user's damaged files with no correct version (kua/reglages-illisibles.ts)
 }
 
 // kilocode_change - value re-export for the call sites that pass Config.Info as a schema
@@ -286,6 +287,7 @@ function writable(info: Info) {
     serveurs_du_projet: _serveurs_du_projet, // kua_change: M12b-2
     autorisations: _autorisations, // kua_change: M12b-2
     commandes_siennes: _commandes_siennes, // kua_change: M12b-3a
+    reglages_perdus: _reglages_perdus, // kua_change
     ...next
   } = info
   // kilocode_change end
@@ -409,9 +411,10 @@ const layer = Layer.effect(
       trusted?: boolean, // kilocode_change
       fileScope?: ConfigVariable.FileScope, // kilocode_change
       configWarnings?: Warning[], // kilocode_change - collect MCP header expansion warnings
+      texte?: string, // kua_change: déjà lu, ou la dernière version correcte de ce fichier
     ) {
       yield* Effect.logInfo("loading", { path: filepath })
-      const text = yield* readConfigFile(filepath)
+      const text = texte ?? (yield* readConfigFile(filepath)) // kua_change
       if (!text) return {} as Info
       // kilocode_change start - remove variable-bearing project MCP headers before generic substitution can read them
       const sanitized =
@@ -430,9 +433,19 @@ const layer = Layer.effect(
       return data
     })
 
-    // kua_change: start - un fichier de l'utilisateur mal écrit ou illisible n'emporte que lui
-    const loadFile = (...args: Parameters<typeof lireFichier>) =>
-      args[2] ? KuaReglages.lire(args[0], lireFichier(...args), args[4]) : lireFichier(...args)
+    // kua_change: start - un fichier de l'utilisateur abîmé laisse la place à sa dernière version correcte
+    const loadFile = (
+      filepath: string,
+      env?: Record<string, string>,
+      trusted?: boolean,
+      fileScope?: ConfigVariable.FileScope,
+      configWarnings?: Warning[],
+    ) => {
+      if (!trusted) return lireFichier(filepath, env, trusted, fileScope, configWarnings)
+      const charger = (texte: string, avis: Warning[]) => lireFichier(filepath, env, trusted, fileScope, avis, texte)
+      return KuaReglages.lire(filepath, { texte: readConfigFile(filepath), charger }, configWarnings)
+    }
+    const exigerSain = (file: string) => KuaReglages.exigerSain(file, lireFichier(file, undefined, true))
     // kua_change: end
 
     let globalStamp = "" // kilocode_change
@@ -464,7 +477,7 @@ const layer = Layer.effect(
       // explicitly routes config through env-provided paths or content.
       if (!Flag.KILO_CONFIG && !Flag.KILO_CONFIG_DIR && !Flag.KILO_CONFIG_CONTENT) {
         const file = globalConfigFile()
-        if (!existsSync(file)) {
+        if (KuaReglages.absent(file)) { // kua_change: un lien rompu n'est pas un fichier absent
           yield* fs
             .writeWithDirs(file, "{}") // kua_change: sans adresse de Kilo
             .pipe(Effect.catch(() => Effect.void))
@@ -503,6 +516,7 @@ const layer = Layer.effect(
               if (provider && model) result.model = `${provider}/${model}`
               // kua_change: pas de `$schema` de Kilo dans le fichier repris
               result = mergeConfig(result, rest)
+              if (KuaReglages.abime(path.join(Global.Path.config, "config.json"), configWarnings)) return // kua_change: ne pas écrire par-dessus
               await fsNode.writeFile(path.join(Global.Path.config, "config.json"), JSON.stringify(result, null, 2))
               await fsNode.unlink(legacy)
             })
@@ -1120,6 +1134,7 @@ const layer = Layer.effect(
         const fini = yield* Effect.promise(() => tri.finir(result, unique(directories), warnings))
         result = fini.reglages
         result.commandes_siennes = commandes.finir() // M12b-3a
+        result.reglages_perdus = KuaReglages.perdus(warnings)
         // kua_change: end
         // kilocode_change start — inject Kilo default plugins into both plugin list and origins
         KilocodeDefaultPlugins.apply(result, { disabled: Flag.KILO_DISABLE_DEFAULT_PLUGINS, log })
@@ -1227,13 +1242,20 @@ const layer = Layer.effect(
       const result = yield* flock
         .withLock(
           Effect.gen(function* () {
+            // kua_change: start - rien n'est écrit dans un fichier abîmé, ni ailleurs quand c'est le fichier principal
+            yield* exigerSain(file)
+            const files = yield* Effect.filter(
+              KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)),
+              (un) => exigerSain(un).pipe(Effect.exit, Effect.map(Exit.isSuccess)),
+            )
+            // kua_change: end
             const before = (yield* readConfigFile(file)) || "{}" // kua_change: un fichier vide s'enregistre
             const patch = writableGlobal(config)
             // Reads merge every global config file, so delete sentinels must be
             // removed from all of them, not just the primary write target.
             const propagated = yield* KilocodeConfig.propagateUnset({
               fs,
-              files: KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)),
+              files, // kua_change
               exclude: file,
               patch,
             })
