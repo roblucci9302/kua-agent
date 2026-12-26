@@ -21,11 +21,14 @@ const champ = (objet: object | undefined, nom: string): unknown =>
 
 const objet = (valeur: unknown) => (valeur && typeof valeur === "object" ? valeur : undefined)
 
-/** L'identifiant de la carte la plus récente de cette commande ; les identifiants du moteur croissent avec le temps. */
+/**
+ * L'identifiant de la carte la plus récente de cette commande ; les identifiants du moteur croissent avec le temps.
+ * Une carte en erreur ne compte pas : le fil la remplace par une carte d'erreur, sans bouton.
+ */
 export function derniereCarte(cartes: readonly CarteCommande[], processus: string): string | undefined {
   return cartes
     .filter((carte) => {
-      if (carte.tool !== "background_process") return false
+      if (carte.tool !== "background_process" || champ(carte.state, "status") === "error") return false
       const metadata = objet(champ(carte.state, "metadata"))
       const input = objet(champ(carte.state, "input"))
       return (champ(metadata, "processID") ?? champ(input, "id")) === processus
@@ -60,7 +63,8 @@ export function recevoir(
 
 export function ligneArret(suivi: SuiviArret, derniere: boolean): { bouton?: "arreter" | "encours"; note?: string } {
   if (!derniere) return {}
-  if (suivi.attente || suivi.etat === "stopping") return { bouton: "encours" }
+  // Un arrêt raté peut laisser la commande « en arrêt » dans le moteur : l'échec reste dit, et le bouton se reclique.
+  if (suivi.attente || (suivi.etat === "stopping" && !suivi.echec)) return { bouton: "encours" }
   const tourne = !!suivi.etat && TOURNE.includes(suivi.etat)
   if (tourne && suivi.arretable) {
     return suivi.echec ? { bouton: "arreter", note: "kua.arriere.arret.echec" } : { bouton: "arreter" }

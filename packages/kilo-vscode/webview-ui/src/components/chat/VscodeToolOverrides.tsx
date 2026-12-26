@@ -119,6 +119,7 @@ function BackgroundProcessTool(props: ToolProps) {
   )
 
   return (
+    // kua_change: deux éléments, la carte puis sa ligne d'arrêt
     <>
     <BasicTool
       {...props}
@@ -156,9 +157,10 @@ function BackgroundProcessTool(props: ToolProps) {
         </div>
       </Show>
     </BasicTool>
-    {/* kua_change: « Arrêter », visible même carte fermée */}
+    {/* kua_change: start - « Arrêter », visible même carte fermée */}
     <ArretArriere suivi={suivi} commande={command()} />
     </>
+    // kua_change: end
   )
 }
 

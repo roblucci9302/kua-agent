@@ -216,7 +216,10 @@ Ajouté :
   page ne transmet que la conversation et l'identifiant). `VscodeToolOverrides.tsx`, `KiloProvider.ts`,
   `kilo-provider/early-message.ts` et les types de messages (`kua_change`) les appellent. L'état lu au moteur remplace
   celui écrit dans chaque carte, et la carte la plus récente le relit toutes les 2 s tant que la commande tourne.
-  Essais : `tests/unit/kua/arret.test.ts`.
+  `packages/opencode/src/kilocode/tool/background-process.ts` (`kua_change`) donne l'identifiant dès le début d'une
+  surveillance. Limite : une commande qu'un sous-agent laisse à sa conversation d'origine (`inherit`) n'a de bouton
+  qu'une fois relue par l'agent de celle-ci.
+  Essais : `tests/unit/kua/arret.test.ts`, `packages/opencode/test/kua/arriere-surveillance.test.ts`.
 - Carte d'un sous-agent : « Agent général » au lieu de « Agent general » (`webview-ui/src/kua/agent.ts`, appelé par
   `TaskToolExpanded.tsx`, `kua_change`). Seuls les agents fournis par Kua qui ont un nom (`general`, `code`) sont
   renommés ; un agent de l'utilisateur garde le sien. Essai : `tests/unit/kua/noms-agents.test.ts`.

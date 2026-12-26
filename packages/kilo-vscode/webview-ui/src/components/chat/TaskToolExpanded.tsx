@@ -147,12 +147,13 @@ const TaskToolRenderer: Component<ToolProps> = (props) => {
     if (synced) session.unsyncSession(synced)
   })
 
+  // kua_change: start - les agents fournis par Kua sont nommés dans sa langue
   const title = createMemo(() => {
     const type = props.input.subagent_type
     if (!type) return i18n.t("ui.tool.agent.default")
-    // kua_change: les agents fournis par Kua sont nommés dans sa langue
     return titreAgent(language.locale(), session.allAgents(), String(type)) ?? i18n.t("ui.tool.agent", { type })
   })
+  // kua_change: end
 
   const description = createMemo(() => {
     const val = props.input.description
