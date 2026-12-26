@@ -8,7 +8,8 @@
 //   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) |
 //   chaud+<variante>+… (même machine, application déjà ouverte : chaque variante à son tour, profil neuf puis deuxième
 //   lancement, en changeant l'ordre à chaque passage) | froid+<variante>+… (de même, mais chaque fois sur une copie neuve de
-//   l'application : un premier lancement rejoué) | pages+<variante>+… (profils CPU de la fenêtre et de la vue)
+//   l'application : un premier lancement rejoué) | pages+<variante>+… (profils CPU de la fenêtre et de la vue) |
+//   premier+<variante> (une variante, sur une application jamais ouverte : le vrai premier lancement, puis le deuxième)
 //   Les variantes (VARIANTES) changent une seule chose, dans la copie mesurée seulement : jamais dans ce qui est livré.
 // Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
 // profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
@@ -33,7 +34,7 @@ let app = realpathSync(resolve(cheminApp));
 const agentLa = existsSync(join(app, "Contents", "Resources", "app", "extensions", ID_AGENT));
 const TSV = join(dossierSortie, "etapes.tsv");
 
-const [COMPARAISON, ...CHOISIES] = /^(chaud|froid|pages)\+/.test(preparation) ? preparation.split("+") : [null];
+const [COMPARAISON, ...CHOISIES] = /^(chaud|froid|pages|premier)\+/.test(preparation) ? preparation.split("+") : [null];
 const AVEC_PAGES = COMPARAISON === "pages";
 
 const portLibre = () => new Promise((fin) => {
@@ -352,6 +353,7 @@ const VARIANTES = {
   "sans-debogueur": { suivi: { avecDebogueur: false } },
   // Aucun fichier TypeScript ouvert avec le dossier : ses deux serveurs ne partent pas.
   "sans-fichier": { suivi: { avecFichier: false } },
+  "tot-sans-fichier": { poser: [agentTot], suivi: { avecFichier: false } },
   // Profil neuf, mais caches de code de la fenêtre déjà faits par un lancement précédent de la même application.
   "caches-faits": { caches: true },
 };
@@ -381,6 +383,15 @@ async function comparer() {
   const inconnues = CHOISIES.filter((v) => !VARIANTES[v]);
   if (!CHOISIES.length || inconnues.length) throw new Error(`variantes inconnues : ${inconnues.join(", ")}`);
   const originale = app;
+  if (COMPARAISON === "premier") {
+    // Une seule variante par machine : elle est posée avant que l'application ait jamais été ouverte.
+    const v = VARIANTES[CHOISIES[0]];
+    for (const poser of v.poser ?? []) poser(app);
+    const profil = profilNeuf();
+    await lancer("premier", profil, v.options, agentLa, v.suivi);
+    await lancer("deuxieme", profil, v.options, agentLa, v.suivi);
+    return;
+  }
   const temoin = profilNeuf();
   await lancer("premier", temoin);
   await lancer("deuxieme", temoin);

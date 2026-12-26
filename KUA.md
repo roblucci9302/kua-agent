@@ -47,7 +47,7 @@ Ajouté :
   GitHub (Intel), date chaque étape entre le lancement et le champ de saisie utilisable (premier
   lancement, deuxième, sans l'agent, profil neuf, application déplacée ; avec quarantaine, moteur
   préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
-  `chaud+<variante>+…`, `froid+…` et `pages+…` comparent des variantes tour à tour sur la même machine (application déjà
+  `chaud+<variante>+…`, `froid+…`, `pages+…` et `premier+…` comparent des variantes tour à tour sur la même machine (application déjà
   ouverte, ou copie neuve) ; les variantes changent la copie mesurée, jamais ce qui est livré.
   L'indexation de Spotlight est coupée avant de mesurer : elle prenait jusqu'aux trois quarts du processeur de ces Mac neufs.
   Une mesure : aucun seuil.
