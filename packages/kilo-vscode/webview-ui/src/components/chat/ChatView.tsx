@@ -16,6 +16,7 @@ import { showToast } from "@kilocode/kilo-ui/toast"
 import { DropdownMenu } from "@kilocode/kilo-ui/dropdown-menu"
 import { TaskHeader } from "./TaskHeader"
 import { MessageList } from "./MessageList"
+import { CiterKua } from "../../kua/citer-bouton" // kua_change
 import { PromptInput } from "./PromptInput"
 import type { ManagerContext } from "../../utils/shortcut-hint"
 import { PermissionDock } from "./PermissionDock"
@@ -496,6 +497,7 @@ export const ChatView: Component<ChatViewProps> = (props) => {
                   resolveEmbeddedTerminal={props.resolveEmbeddedTerminal}
                   manager={props.manager}
                 />
+                <CiterKua /> {/* kua_change: citer un passage du fil dans ce composeur */}
               </Show>
             </div>
           </Show>
