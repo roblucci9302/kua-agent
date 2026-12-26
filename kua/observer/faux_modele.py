@@ -161,6 +161,7 @@ MOT_ARRIERE = "kua-scenario:arriere-"
 MOT_EQUIPE = "kua-scenario:equipe"
 # Le début du message système de l'agent de résumé du moteur (agent/prompt/compaction.txt).
 CONSIGNE_RESUME = "context summarization agent"
+PAUSE_RESUME = 2
 RESUME_BANC = "## Objective\n- RESUME-DU-BANC-7731 : essayer la jauge du contexte.\n\n## Next Move\n1. Continuer."
 
 _SCHEMA_OK = "```mermaid\nflowchart TD\n  A[Demande reçue] --> B{Tests verts ?}\n  B -->|oui| C[Livraison faite]\n```"
@@ -216,7 +217,9 @@ def _decider_resume(corps):
     tout = "\n".join(_texte(m) for m in corps.get("messages") or [])
     if MOT_CONTEXTE + "-temoin" in tout:
         return {"type": "refus"}
-    return _texte_simple(RESUME_BANC, usage=_usage_recu(corps))
+    # Résumé lent, pour que le banc lise le fil pendant qu'il s'écrit.
+    morceaux = RESUME_BANC.splitlines(keepends=True)
+    return _texte_simple(RESUME_BANC, morceaux=morceaux, pause=PAUSE_RESUME, usage=_usage_recu(corps))
 
 
 def _decider_contexte(corps, question):

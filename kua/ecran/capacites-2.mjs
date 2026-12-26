@@ -19,6 +19,8 @@ export const LIBELLES_SCHEMA = ["Demande reçue", "Tests verts ?", "Livraison fa
 export const SCRIPT_LONG = "kua-banc-longue.sh";
 const PID_SCRIPT = "kua-banc-longue.pid";
 // Ce que Kilo écrit en dur en anglais sur la jauge et sur les cartes d'arrière-plan.
+export const ETATS_RESUME = { encours: "Résumé de la conversation en cours", faite: "Conversation compactée", echec: "La conversation n'a pas pu être résumée" };
+const LIGNE_REPERE = "le fil dit que la conversation est compactée";
 export const ANGLAIS_JAUGE = /tokens used|reserved for output|available|of context/i;
 export const ANGLAIS_CARTES = /\b(Start|List|Check|View|Stop|Restart) (background|process)/;
 
@@ -256,13 +258,20 @@ export function installerCapacites2(banc) {
     juger("le faux modèle reçoit la demande de résumé, avec le premier message", "oui",
       !resume ? "aucune demande de résumé" : JSON.stringify(resume.corps).includes("CTX-UN") ? "oui" : "sans le premier message",
       resume && JSON.stringify(resume.corps).includes("CTX-UN"));
-    await attendre(2_000);
+    const repere = () => client.evaluer(`[...(${FIL}?.querySelectorAll('[data-slot="compaction-part-label"]') ?? [])].at(-1)?.textContent.trim() ?? null`);
+    const pendant = await valeur(repere, 5_000);
+    juger("pendant le résumé, le fil dit qu'il est en cours", `« ${ETATS_RESUME.encours} »`, pendant ?? "aucun repère", pendant === ETATS_RESUME.encours);
+    await valeur(async () => { const lu = await repere(); return lu && lu !== ETATS_RESUME.encours; }, DELAI_REPONSE_MS);
     await banc.auRepos(client);
+    const fini = await repere();
+    juger(LIGNE_REPERE, `« ${ETATS_RESUME.faite} »`, fini ?? "aucun repère", fini === ETATS_RESUME.faite);
+    await image(contexte, "apres-resume");
+    if (modeAgent.temoin) {
+      juger("résumé refusé : le fil le dit", `« ${ETATS_RESUME.echec} »`, fini ?? "aucun repère", fini === ETATS_RESUME.echec);
+      return resultats;
+    }
     const apresResume = await jauge(client);
     console.log(`jauge juste après le résumé, avant la demande suivante : ${direJauge(apresResume)}`);
-    const marque = await client.evaluer(`(${FIL}?.textContent ?? '').includes('Conversation compactée')`);
-    juger("le fil dit que la conversation est compactée", "« Conversation compactée »", marque ? "présent" : "absent", marque);
-    await image(contexte, "apres-resume");
 
     if (!await envoyer(contexte, juger, "après le compactage", `${mot} CTX-QUATRE quatrième demande`, "CTX-REPONSE")) return resultats;
     const suite = requetes(espace).filter((r) => r.outils?.length && recus(r, "user").some((t) => t.includes("CTX-QUATRE"))).at(-1);

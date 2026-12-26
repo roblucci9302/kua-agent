@@ -642,6 +642,8 @@ class CapacitesDeux(unittest.TestCase):
         consigne = {"role": "system", "content": "You are a context summarization agent. ..."}
         r = self.decider([consigne, self.demande("[User]: kua-scenario:contexte CTX-UN")], noms=())
         self.assertIn("RESUME-DU-BANC-7731", r["texte"])
+        self.assertEqual("".join(r["morceaux"]), r["texte"])
+        self.assertGreaterEqual(r["pause"] * len(r["morceaux"]), 8)
         r = self.decider([consigne, self.demande("[User]: kua-scenario:contexte-temoin CTX-UN")], noms=())
         self.assertEqual(r["type"], "refus")
 
