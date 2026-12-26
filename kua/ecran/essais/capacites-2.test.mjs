@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ANGLAIS_CARTES, ANGLAIS_DIAGRAMME, ANGLAIS_TABLEAU, ANGLAIS_JAUGE, exprBulle, exprReponse, LIGNES_TEMOIN, lireCompte, NOMS, processusDeLaBoucle } from "../capacites-2.mjs";
+import { ANGLAIS_CARTES, BROUILLON_CITER, citationJuste, ANGLAIS_DIAGRAMME, ANGLAIS_TABLEAU, ANGLAIS_JAUGE, exprBulle, exprReponse, LIGNES_TEMOIN, lireCompte, NOMS, processusDeLaBoucle } from "../capacites-2.mjs";
 import * as banc from "../mesurer-coque.mjs";
 import { document, evaluer, h } from "./document.mjs";
 
@@ -79,4 +79,34 @@ test("capacités 2 : le scénario joue les quatre modes et un refus, et chaque t
     const dit = JSON.parse(readFileSync(join(scenarios, fichier), "utf8")).etapes[1].attendu;
     assert.equal(dit, `ROUGE sur « ${LIGNES_TEMOIN[nom]} »`);
   }
+});
+
+// --- Citer un passage (agent-citer) ----------------------------------------------------------------------------------
+const CITE = ["> CODE-BANC Voici la fonction.", ">", "> def total(prix, taux=0.2):", '>     return "total", prix * (1 + taux)', "> FIN-CODE"].join("\n");
+
+test("citer : le mode et son témoin", () => {
+  for (const [mode, temoin] of [["agent-citer", false], ["agent-citer-temoin", true]]) {
+    assert.ok(banc.MODES.includes(mode), mode);
+    assert.equal(banc.MODES_AGENT[mode].temoin, temoin, mode);
+    assert.ok(banc.MODES_AGENT[mode].moteur, mode);
+  }
+});
+
+test("citer : ce que le composeur doit porter après le clic", () => {
+  assert.equal(citationJuste(`${BROUILLON_CITER}\n\n${CITE}\n\n`), true);
+  assert.equal(citationJuste(`${CITE}\n\n`), false); // le brouillon a disparu
+  assert.equal(citationJuste(`${BROUILLON_CITER}\n\n${CITE}`), false); // pas de ligne vide après
+  assert.equal(citationJuste(`${BROUILLON_CITER}\n\n${CITE.replace("> def", "def")}\n\n`), false); // une ligne non citée
+  assert.equal(citationJuste(`${BROUILLON_CITER}\n\n${CITE.replace(">     return", "> return")}\n\n`), false); // retrait perdu
+  assert.equal(citationJuste(`${BROUILLON_CITER}\n\n${CITE.replace("\n> FIN-CODE", "")}\n\n`), false); // passage coupé
+  assert.equal(citationJuste(undefined), false);
+});
+
+test("citer : le scénario joue le mode et un refus, et le témoin seul après un refus", () => {
+  const scenarios = join(dirname(fileURLToPath(import.meta.url)), "..", "scenarios");
+  const lire = (nom) => JSON.parse(readFileSync(join(scenarios, nom), "utf8")).etapes;
+  assert.deepEqual(lire("citer.json").map((e) => e.mode), ["agent-citer", "agent-refus"]);
+  assert.equal(lire("citer.json")[1].refus, true);
+  assert.deepEqual(lire("temoin-citer.json").map((e) => e.mode), ["agent-refus", "agent-citer-temoin"]);
+  assert.equal(lire("temoin-citer.json")[1].attendu, `ROUGE sur « ${LIGNES_TEMOIN["agent-citer"]} »`);
 });
