@@ -284,8 +284,14 @@ describe("kua editeur", () => {
     expect(interdit(bac, path.join(monde.projet, ".vscode"), "remove")).toBe(true)
     expect(interdit(bac, path.join(monde.projet, ".vscode", "mcp.json"))).toBe(true)
     // Le texte lu par macOS : le même refus pour une commande et pour un outil, sauf le fichier accepté.
-    const refus = (profil: Profile) =>
-      reglesFichiers(profil).value.filter((ligne) => ligne.startsWith("(deny file-write* ") && ligne.includes("(v|V)"))
+    const refus = (profil: Profile) => {
+      const { value, params } = reglesFichiers(profil)
+      const ici = params.filter((param) => param.value.startsWith(monde.projet)).map(({ key }) => `(param "${key}")`)
+      return value.filter(
+        (ligne) =>
+          ligne.startsWith("(deny file-write* ") && ligne.includes("(v|V)") && ici.some((param) => ligne.includes(param)),
+      )
+    }
     expect(refus(bac)).toEqual([expect.not.stringContaining("require-not")])
     expect(refus(pourOutil(bac))).toEqual([expect.stringContaining("require-not (literal")])
     const parametres = (profil: Profile) => reglesFichiers(profil).params.map(({ value }) => value)
@@ -318,6 +324,57 @@ describe("kua editeur", () => {
     expect(demandes[0]?.metadata.editorSettings).toBe(true)
     expect(interdit(bac, cible)).toBe(false)
     expect(interdit(bac, path.join(monde.projet, "conf", "tasks.json"))).toBe(true)
+  })
+
+  test("chaque étape d'un lien de `.vscode` est fermée, et l'outil demande avant d'y toucher", async () => {
+    const monde = creerMonde()
+    const ici = (...noms: string[]) => path.join(monde.projet, ...noms)
+    mkdirSync(ici("conf"))
+    symlinkSync("relais", ici(".vscode"))
+    symlinkSync("conf", ici("relais"))
+    symlinkSync(path.join("..", "absent", "sous", "mcp.json"), ici("conf", "mcp.json"))
+    symlinkSync("boucle-b", ici("boucle-a"))
+    symlinkSync("boucle-a", ici("boucle-b"))
+    symlinkSync(path.join("..", "boucle-a"), ici("conf", "launch.json"))
+    const bac = await applique(profilDe(monde))
+    for (const nom of ["relais", "conf/settings.json", "absent", "absent/sous", "absent/sous/mcp.json", "boucle-a", "boucle-b"])
+      expect([nom, ecrit(bac, ici(nom))]).toEqual([nom, false])
+    for (const nom of ["autre", "relais2", "sous/absent"]) expect([nom, ecrit(bac, ici(nom))]).toEqual([nom, true])
+    const demandes: Demande[] = []
+    const accorde = await apresAccord(monde, ici("absent", "sous", "mcp.json"), demandes)
+    expect(demandes[0]?.metadata.editorSettings).toBe(true)
+    expect(interdit(accorde, ici("absent"), "makeDirectory")).toBe(false)
+    expect(interdit(accorde, ici("absent", "sous", "mcp.json"))).toBe(false)
+    expect(interdit(accorde, ici("absent", "sous", "autre.json"))).toBe(true)
+    const etape: Demande[] = []
+    await apresAccord(monde, ici("relais"), etape)
+    expect(etape[0]?.metadata.editorSettings).toBe(true)
+  })
+
+  test("la cible d'un lien qui n'existe pas encore compte dans toutes les casses, pour l'outil et pour le bac", async () => {
+    const monde = creerMonde()
+    symlinkSync("Conf\u00e9", path.join(monde.projet, ".vscode"))
+    for (const nom of ["Conf\u00e9", "conf\u00e9", "CONFE\u0301"]) {
+      const cible = path.join(monde.projet, nom, "settings.json")
+      expect([nom, ecrit(await applique(profilDe(monde)), cible)]).toEqual([nom, false])
+      const demandes: Demande[] = []
+      const bac = await apresAccord(monde, cible, demandes)
+      expect([nom, demandes[0]?.metadata.editorSettings]).toEqual([nom, true])
+      expect([nom, interdit(bac, path.join(monde.projet, nom), "makeDirectory"), interdit(bac, cible)]).toEqual([nom, false, false])
+    }
+    const voisin: Demande[] = []
+    await apresAccord(monde, path.join(monde.projet, "confe", "settings.json"), voisin)
+    expect(voisin[0]?.metadata).not.toHaveProperty("editorSettings")
+  })
+
+  test("le `.vscode` de tout projet ouvert que ce bac laisse écrire est fermé, pas celui d'un dossier jamais ouvert", async () => {
+    const monde = creerMonde()
+    const [ouvert, jamais] = [creerMonde(), creerMonde()]
+    profilDe(ouvert)
+    const bac = await applique(profilDe(monde, contexte(monde.projet), [ouvert.projet, jamais.projet]))
+    expect(ecrit(bac, path.join(ouvert.projet, REGLAGES))).toBe(false)
+    expect(ecrit(bac, path.join(ouvert.projet, "a.ts"))).toBe(true)
+    expect(ecrit(bac, path.join(jamais.projet, REGLAGES))).toBe(true)
   })
 
   test("après un accord git, `.vscode` se rouvre dans ce bac, et rien d'autre", async () => {
