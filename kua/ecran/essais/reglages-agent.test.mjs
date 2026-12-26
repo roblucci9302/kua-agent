@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import * as banc from "../mesurer-coque.mjs";
 import {
-  CHANGEMENTS, enAnglais, exprLecture, jugerPage, jugerReglages, lireJsonc, MODE_PAGES, MODE_PROJET, motsInterdits,
+  CHANGEMENTS, enAnglais, exprLecture, jugerPage, jugerReglages, jugerSauvegardes, lireJsonc, MODE_PAGES, MODE_PROJET, motsInterdits,
   PAGES_ATTENDUES, pagesManquantes, preparerProjet, PROJET, projetLu, UTILISATEUR,
 } from "../reglages-agent.mjs";
 import { document, evaluer, h } from "./document.mjs";
@@ -93,9 +93,9 @@ test("réglages du projet : une valeur du projet passée chez l'utilisateur est 
   passe.compaction = { ...PROJET.compaction, threshold_percent: CHANGEMENTS.seuil };
   passe.retention = { ...PROJET.retention, maxAgeDays: CHANGEMENTS.jours };
   const lignes = jugerReglages(chez(), passe);
-  assert.deepEqual(rouges(lignes), ["rien d'autre n'a bougé", "aucune valeur du projet chez l'utilisateur"]);
+  assert.deepEqual(rouges(lignes), ["rien d'autre n'a bougé", "aucune valeur du projet chez l'utilisateur", "la suppression n'est pas activée"]);
   const dit = lignes.find((l) => l.nom === "aucune valeur du projet chez l'utilisateur").obtenu;
-  for (const chemin of ["compaction.auto=false", "compaction.prune=false", "compaction.reserved=12345", "retention.enabled=false"]) assert.ok(dit.includes(chemin), chemin);
+  for (const chemin of ["compaction.auto=false", "compaction.prune=false", "compaction.reserved=12345", "retention.enabled=true"]) assert.ok(dit.includes(chemin), chemin);
 });
 
 test("réglages du projet : une liste du projet mêlée à la sienne est nommée", () => {
@@ -111,12 +111,11 @@ test("réglages du projet : rien d'enregistré, ou la suppression activée, est 
 });
 
 test("réglages du projet : le projet et l'utilisateur ont des valeurs différentes, sans suppression active", () => {
-  assert.notEqual(PROJET.compaction.threshold_percent, UTILISATEUR.compaction.threshold_percent);
   assert.notEqual(PROJET.retention.maxAgeDays, UTILISATEUR.retention.maxAgeDays);
-  assert.notEqual(CHANGEMENTS.seuil, PROJET.compaction.threshold_percent);
+  assert.ok(!("threshold_percent" in PROJET.compaction), "le projet n'écrit pas la clé que l'utilisateur change");
   assert.notEqual(CHANGEMENTS.jours, PROJET.retention.maxAgeDays);
   for (const cle of ["watcher", "instructions", "disabled_providers"]) assert.notDeepEqual(PROJET[cle], UTILISATEUR[cle], cle);
-  for (const reglages of [PROJET, UTILISATEUR]) assert.notEqual(reglages.retention.enabled, true);
+  assert.notEqual(UTILISATEUR.retention.enabled, true);
   const dossier = mkdtempSync(join(tmpdir(), "kua-essai-reglages-"));
   try {
     preparerProjet({ dossier });
@@ -128,11 +127,19 @@ test("réglages du projet : le projet et l'utilisateur ont des valeurs différen
 });
 
 test("réglages du projet : la page doit montrer qu'elle a lu le projet", () => {
-  const siennes = { seuil: "70", jours: "45", texte: UTILISATEUR.watcher.ignore[0] };
+  const siennes = { texte: UTILISATEUR.watcher.ignore[0], resumeEteint: false };
   assert.equal(projetLu(siennes), false);
-  assert.equal(projetLu({ ...siennes, seuil: "55" }), true);
-  assert.equal(projetLu({ ...siennes, jours: "7" }), true);
+  assert.equal(projetLu({ ...siennes, resumeEteint: true }), true);
   assert.equal(projetLu({ ...siennes, texte: PROJET.watcher.ignore[0] }), true);
+});
+
+test("réglages du projet : la page des sauvegardes montre la politique de l'utilisateur", () => {
+  const siennes = { jours: "45", allumee: false, texte: "Dernier nettoyage Jamais exécuté" };
+  assert.deepEqual(rouges(jugerSauvegardes(siennes)), []);
+  assert.deepEqual(rouges(jugerSauvegardes({ ...siennes, allumee: true })), ["sauvegardes : la suppression montrée est celle de l'utilisateur"]);
+  assert.equal(rouges(jugerSauvegardes({ ...siennes, allumee: null })).length, 1);
+  assert.deepEqual(rouges(jugerSauvegardes({ ...siennes, jours: "7" })), ["sauvegardes : les jours montrés sont ceux de l'utilisateur"]);
+  assert.deepEqual(rouges(jugerSauvegardes({ ...siennes, texte: "Dernier nettoyage : 3 supprimées" })), ["sauvegardes : rien n'a été nettoyé"]);
 });
 
 test("réglages : chaque scénario joue un refus puis son parcours", () => {

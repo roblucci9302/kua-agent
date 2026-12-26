@@ -4,8 +4,10 @@
 // en image. Elle doit avoir un titre et un contenu, rien ne sort du panneau, aucun texte ne nomme un autre produit. Les
 // textes restés en anglais sont donnés « À lire », sans faire échouer.
 // agent-reglages-projet : le projet ouvert a sa propre configuration du moteur (kilo.json), l'utilisateur d'essai la
-// sienne. Il change le seuil de résumé et les jours de conservation, enregistre par le bouton de l'écran, et son fichier
-// est relu : seules ces deux valeurs ont bougé. La suppression des conversations n'est jamais activée.
+// sienne. La page des sauvegardes doit montrer la politique de l'utilisateur, et rien n'est nettoyé. Il change le seuil de
+// résumé et les jours de conservation, enregistre par le bouton de l'écran, et son fichier est relu : seules ces deux
+// valeurs ont bougé. La suppression des conversations n'est jamais enregistrée chez l'utilisateur : montrée allumée, elle
+// est éteinte avant d'enregistrer. Enfin le projet écrit aussi le seuil : ce que l'écran en dit est relevé, « À lire ».
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +20,9 @@ export const PAGES_ATTENDUES = ["models", "agentBehaviour", "autoApprove", "brow
 export const pagesManquantes = (lues) => PAGES_ATTENDUES.filter((page) => !lues.includes(page));
 
 export const CHANGEMENTS = { seuil: 42, jours: 21 };
-// Chaque valeur du projet diffère de celle de l'utilisateur et se reconnaît. `enabled` n'est jamais vrai.
+// Chaque valeur du projet diffère de celle de l'utilisateur et se reconnaît. Le projet n'écrit pas la clé que l'utilisateur
+// change (le seuil) : le moteur refuse d'enregistrer une clé que le projet impose. Sa politique de conservation ne compte
+// pas : l'utilisateur garde la sienne, éteinte.
 export const UTILISATEUR = {
   retention: { maxAgeDays: 45 },
   compaction: { auto: true, prune: true, threshold_percent: 70 },
@@ -27,13 +31,17 @@ export const UTILISATEUR = {
   disabled_providers: ["kua-banc-mon-ecarte"],
 };
 export const PROJET = {
-  retention: { enabled: false, maxAgeDays: 7 },
-  compaction: { auto: false, prune: false, threshold_percent: 55, tail_turns: 5, preserve_recent_tokens: 7777, reserved: 12345 },
+  retention: { enabled: true, maxAgeDays: 7 },
+  compaction: { auto: false, prune: false, tail_turns: 5, preserve_recent_tokens: 7777, reserved: 12345 },
   watcher: { ignore: ["kua-banc-du-projet/**"] },
   instructions: ["kua-banc-consignes-du-projet.md"],
   disabled_providers: ["kua-banc-projet-ecarte"],
 };
 const FICHIER_PROJET = "kilo.json";
+// Le relevé « même clé » : le seuil que le projet se met à imposer, et celui que l'utilisateur essaie d'enregistrer.
+const SEUIL_IMPOSE = 55;
+const SEUIL_REFUSE = 33;
+const JAMAIS_NETTOYE = "Jamais exécuté";
 
 const CONTENU_MIN = 30;
 const IMAGES_PAR_PAGE_MAX = 8;
@@ -108,9 +116,18 @@ export function jugerReglages(avant, apres) {
 
 export const lireJsonc = (texte) => JSON.parse(texte.replace(/^\s*\/\/.*$/gm, ""));
 
-/** La page montre-t-elle au moins une valeur que seul le projet porte ? Sans quoi le projet n'a pas été lu. */
-export const projetLu = ({ seuil, jours, texte }) => seuil === String(PROJET.compaction.threshold_percent)
-  || jours === String(PROJET.retention.maxAgeDays) || texte.includes(PROJET.watcher.ignore[0]);
+/** La page « Contexte » montre-t-elle une valeur que seul le projet porte ? Sans quoi le projet n'a pas été lu. */
+export const projetLu = ({ texte, resumeEteint }) => resumeEteint || texte.includes(PROJET.watcher.ignore[0]);
+
+/** La page des sauvegardes : la politique de l'utilisateur, et aucun nettoyage fait. */
+export function jugerSauvegardes({ jours, allumee, texte }) {
+  const siens = String(UTILISATEUR.retention.maxAgeDays);
+  return [
+    { nom: "sauvegardes : la suppression montrée est celle de l'utilisateur", attendu: "éteinte", obtenu: allumee === false ? "éteinte" : allumee ? "allumée" : "introuvable", ok: allumee === false },
+    { nom: "sauvegardes : les jours montrés sont ceux de l'utilisateur", attendu: siens, obtenu: jours ?? "champ introuvable", ok: jours === siens },
+    { nom: "sauvegardes : rien n'a été nettoyé", attendu: `« ${JAMAIS_NETTOYE} »`, obtenu: texte.includes(JAMAIS_NETTOYE) ? `« ${JAMAIS_NETTOYE} »` : "autre chose", ok: texte.includes(JAMAIS_NETTOYE) },
+  ];
+}
 
 export function preparerProjet(espace) {
   writeFileSync(join(espace.dossier, FICHIER_PROJET), `${JSON.stringify(PROJET, null, 2)}\n`);
@@ -274,7 +291,13 @@ export function installerReglagesAgent(banc) {
 
   // Le seul champ numérique d'une page : le seuil sur « Contexte », les jours sur les sauvegardes.
   const CHAMP = "const champ = panneau && [...panneau.querySelectorAll('input[type=\"number\"]')].find(visible);";
-  const etatPage = (client) => dans(client, `${CHAMP} return { nombre: champ ? champ.value : null, texte: panneau ? panneau.textContent : '' };`);
+  const INTERRUPTEURS = "const interrupteurs = panneau ? [...panneau.querySelectorAll('input[role=\"switch\"]')] : [];";
+  // `resumeEteint` : les deux derniers interrupteurs de « Contexte » (résumé et élagage automatiques). `allumee` : le dernier
+  // interrupteur des sauvegardes (le nettoyage).
+  const etatPage = (client) => dans(client, `${CHAMP} ${INTERRUPTEURS} return { nombre: champ ? champ.value : null, texte: panneau ? panneau.textContent : '',
+    allumee: interrupteurs.length ? interrupteurs.at(-1).checked : null,
+    resumeEteint: interrupteurs.length >= 2 && interrupteurs.slice(-2).every((i) => !i.checked) };`);
+  const CLIC_ENREGISTRER = "[...d.querySelectorAll('.settings-save-bar button')].find((b) => b.textContent.trim() === 'Enregistrer')";
 
   async function montrer(contexte, client, page, nom) {
     if (!(await allerA(client, page))) return null;
@@ -293,6 +316,22 @@ export function installerReglagesAgent(banc) {
     return (await etatPage(client)).nombre;
   }
 
+  // Le projet se met à écrire le seuil lui-même : ce que l'écran dit à qui essaie d'enregistrer le sien. Rien n'est jugé.
+  async function releverCleImposee(contexte, client, lireUtilisateur) {
+    const impose = { ...PROJET, compaction: { ...PROJET.compaction, threshold_percent: SEUIL_IMPOSE } };
+    writeFileSync(join(contexte.espace.dossier, FICHIER_PROJET), `${JSON.stringify(impose, null, 2)}\n`);
+    await pointer(client, "[...d.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Recharger')");
+    await attendre(REPOS_APRES_ENREGISTREMENT_MS * 2);
+    const montre = await montrer(contexte, client, "context", "meme-cle-avant");
+    await saisir(client, SEUIL_REFUSE);
+    const enregistrer = await pointer(client, CLIC_ENREGISTRER);
+    await attendre(REPOS_APRES_ENREGISTREMENT_MS);
+    const dit = await dans(client, "return [...doc.querySelectorAll('.settings-save-bar-wrap')].filter(visible).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()).join(' ');");
+    await image(contexte.etat, contexte.options, "meme-cle-apres");
+    console.log(`À lire (même clé) : le projet impose ${SEUIL_IMPOSE}, la page montrait ${montre?.nombre} ; après « Enregistrer » ${SEUIL_REFUSE}`
+      + ` (${enregistrer ? "cliqué" : "introuvable"}) : écran « ${dit || "aucun message"} », fichier de l'utilisateur ${lireUtilisateur().compaction?.threshold_percent}`);
+  }
+
   async function parcoursProjet(contexte, client) {
     const { espace } = contexte;
     const fichier = banc.configuration(espace);
@@ -300,22 +339,28 @@ export function installerReglagesAgent(banc) {
     const projet = () => readFileSync(join(espace.dossier, FICHIER_PROJET), "utf8");
     const projetAvant = projet();
     const resultats = [];
-    const changer = async (page, nom, valeur) => {
-      const vu = await montrer(contexte, client, page, `${nom}-avant`);
-      const saisi = vu ? await saisir(client, valeur) : null;
-      resultats.push(ligne(`${nom} : valeur changée`, `${vu?.nombre ?? "?"} → ${valeur}`, saisi ?? "champ introuvable", saisi === String(valeur)));
-      return vu;
+    const changer = async (nom, valeur) => {
+      const saisi = await saisir(client, valeur);
+      resultats.push(ligne(`${nom} : valeur changée`, `→ ${valeur}`, saisi ?? "champ introuvable", saisi === String(valeur)));
     };
-    const contexteVu = await changer("context", "contexte", CHANGEMENTS.seuil);
-    const joursVu = await changer("checkpoints", "sauvegardes", CHANGEMENTS.jours);
-    const montre = { seuil: contexteVu?.nombre, jours: joursVu?.nombre, texte: contexteVu?.texte ?? "" };
-    console.log(`la page montrait : seuil ${montre.seuil}, jours ${montre.jours}`);
+    const contexteVu = await montrer(contexte, client, "context", "contexte-avant");
+    console.log(`la page « Contexte » montrait : seuil ${contexteVu?.nombre}, résumé et élagage ${contexteVu?.resumeEteint ? "éteints" : "allumés"}`);
     resultats.push(ligne("témoin : la page montre que le projet est lu", "une valeur que seul le projet porte",
-      `seuil ${montre.seuil}, jours ${montre.jours}`, projetLu(montre)));
+      contexteVu && projetLu(contexteVu) ? "oui" : "aucune", !!contexteVu && projetLu(contexteVu)));
+    await changer("contexte", CHANGEMENTS.seuil);
+    const sauvegardes = await montrer(contexte, client, "checkpoints", "sauvegardes-avant");
+    resultats.push(...juger(jugerSauvegardes({ jours: sauvegardes?.nombre ?? null, allumee: sauvegardes?.allumee ?? null, texte: sauvegardes?.texte ?? "" })));
+    // Jamais la suppression chez l'utilisateur d'essai : montrée allumée, elle est éteinte avant tout enregistrement.
+    if (sauvegardes?.allumee) {
+      await dans(client, `${INTERRUPTEURS} interrupteurs.at(-1).click(); return true;`);
+      await attendre(PAS_MS);
+    }
+    if ((await etatPage(client)).allumee !== false) return [...resultats, ligne("garde-fou : suppression éteinte avant d'enregistrer", "éteinte", "allumée : rien n'est enregistré", false)];
+    await changer("sauvegardes", CHANGEMENTS.jours);
 
     const avant = lireUtilisateur();
     console.log(`utilisateur avant : ${JSON.stringify(avant)}`);
-    const enregistrer = await pointer(client, "[...d.querySelectorAll('.settings-save-bar button')].find((b) => b.textContent.trim() === 'Enregistrer')");
+    const enregistrer = await pointer(client, CLIC_ENREGISTRER);
     resultats.push(ligne("bouton « Enregistrer »", "cliqué", enregistrer ? "cliqué" : "introuvable", !!enregistrer));
     const fin = Date.now() + (contexte.delaiEtapeMs ?? DELAI_ENREGISTREMENT_MS);
     const ecrit = () => { try { const c = lireUtilisateur(); return c.compaction?.threshold_percent === CHANGEMENTS.seuil && c.retention?.maxAgeDays === CHANGEMENTS.jours; } catch { return false; } };
@@ -327,6 +372,7 @@ export function installerReglagesAgent(banc) {
     resultats.push(ligne(`le ${FICHIER_PROJET} du projet`, "inchangé", projet() === projetAvant ? "inchangé" : "changé", projet() === projetAvant));
     await montrer(contexte, client, "context", "contexte-apres");
     await montrer(contexte, client, "checkpoints", "sauvegardes-apres");
+    await releverCleImposee(contexte, client, lireUtilisateur).catch((erreur) => console.log(`À lire (même clé) : relevé non fait : ${erreur.message}`));
     return resultats;
   }
 
