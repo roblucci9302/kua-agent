@@ -482,3 +482,31 @@ test("verdict : jamais vert par défaut", () => {
   assert.equal(verdictDe({ indetermine: null, etapes: [] }).code, 3);
   assert.equal(verdictDe({ indetermine: null, etapes: [{ statut: "reussi" }, { statut: "non-jouee" }] }).code, 3);
 });
+
+// Chaque échec dit d'où il vient : le travail jugé, l'outil, la machine, ou « non classé » quand on ne sait pas.
+for (const [nom, plan, cause] of [
+  ["un écart du banc : le travail jugé", { code: 1, lignes: ["ÉCART  bulle : attendu 2, obtenu 3"] }, "travail"],
+  ["la vue de l'agent introuvable, seule : non classé", { code: 1, lignes: ["ÉCART  vue : attendu là, obtenu vue de l'agent introuvable"] }, "non-classe"],
+  ["Kua ne démarre pas : la machine", { code: 2, lignes: ["démarrage : délai global de 180 s dépassé"] }, "machine"],
+  ["le banc plante : l'outil", { code: 2, lignes: ["erreur : x is not a function"] }, "outil"],
+  ["le banc se dit bon sans rien montrer : l'outil", { lignes: ["rien"] }, "outil"],
+  ["image absente : l'outil", { capture: "absente" }, "outil"],
+  ["banc arrêté par un signal : la machine", { signal: "SIGKILL" }, "machine"],
+]) {
+  test(`cause d'un échec : ${nom}`, async () => {
+    const cas = preparer({ plan: { "agent-fil": plan } });
+    const r = await jouer(cas);
+    assert.notEqual(r.code, 0, r.texte);
+    assert.equal(r.rapport.etapes[0].cause, cause, r.texte);
+    const html = readFileSync(join(cas.sortie, "rapport.html"), "utf8");
+    assert.match(html, new RegExp(`Cause : ${{ travail: "travail jugé", outil: "outil", machine: "machine", "non-classe": "non classé" }[cause]}`));
+  });
+}
+
+test("cause d'un indéterminé sans étape jouée : machine pour un Kua déjà ouvert, outil pour une application pas à jour", async () => {
+  const ouvert = await jouer(preparer(), { listerProcessus: () => [KUA] });
+  assert.deepEqual([ouvert.code, ouvert.rapport.cause], [3, "machine"]);
+  const perime = await jouer(preparer({ versions: { ...VERSIONS, agent: "b".repeat(40) } }));
+  assert.deepEqual([perime.code, perime.rapport.cause], [3, "outil"]);
+  assert.equal((await jouer(preparer())).rapport.cause, undefined, "un VERT n'a pas de cause");
+});
