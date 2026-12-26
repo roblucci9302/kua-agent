@@ -83,9 +83,9 @@ type Montre = Avertissement & { ouvrir?: string }
 export type Lieux = { projet?: string; maison?: string }
 
 /** Le détail du moteur recopie tout le fichier, clés comprises : il n'est pas gardé. */
-function malEcrit({ path }: Avertissement, t: Traduire, lieux: Lieux): Montre {
+function malEcrit({ path, detail }: Avertissement, t: Traduire, lieux: Lieux): Montre {
   const fichier = cheminCourt(path, lieux.projet, lieux.maison)
-  return { path, message: t("kua.reglages.illisible", { fichier }), ouvrir: path }
+  return { path, detail, message: t("kua.reglages.illisible", { fichier }), ouvrir: path }
 }
 
 /** Les avertissements de l'ouverture, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */

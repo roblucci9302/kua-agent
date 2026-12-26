@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import * as banc from "../mesurer-coque.mjs";
 import {
-  ANCIEN, ANCIEN_FICHIER, CLE, DU_PROJET, exprRangee, exprVue, FICHIER_CASSE, jugerBascule, jugerEnregistrement, jugerFichierOuvert,
+  ANCIEN, ANCIEN_FICHIER, CLE, DU_PROJET, exprRangee, exprVue, FICHIER_CASSE, jugerAvisCasse, jugerBascule, jugerEcriture, jugerEnregistrement, jugerFichierOuvert,
   jugerInchange, jugerLectureSeule, jugerListe, jugerRienChezLui, lireReglages, MARQUE_PROJET, MIEN, MODE, MODE_TEMOIN, NOUVEAU,
   PASSAGES, preparerProjet, REFERENCE, SERVEUR_MINI, UTILISATEUR,
 } from "../reglages-serveurs.mjs";
@@ -152,4 +152,24 @@ test("serveurs : chaque scénario joue un refus puis son parcours", () => {
     assert.deepEqual(etapes.map((e) => e.mode), ["agent-refus", mode]);
     assert.equal(etapes[0].refus, true);
   }
+});
+
+test("serveurs : un enregistrement qui n'écrit rien ou ne répond pas est rouge", () => {
+  const [ecrit, barre] = ["« enabled » écrit dans le fichier du projet", "barre d'enregistrement partie"];
+  assert.equal(jugerEcriture(ecrit, true, true).length, 2);
+  assert.deepEqual(rouges(jugerEcriture(ecrit, true, true)), []);
+  assert.deepEqual(rouges(jugerEcriture(ecrit, false, true)), [ecrit]);
+  assert.deepEqual(rouges(jugerEcriture(ecrit, true, false)), [barre]);
+});
+
+const AVIS_BON = { texte: "Kua : le fichier .kilo/kilo.jsonc est mal écrit, puis « Recharger ».", boutons: ["Ouvrir le fichier"] };
+
+test("serveurs : l'avis du fichier cassé est jugé sur son texte, son bouton et ce qu'il tait", () => {
+  assert.equal(jugerAvisCasse([AVIS_BON]).length, 3);
+  assert.deepEqual(rouges(jugerAvisCasse([AVIS_BON])), []);
+  const noms = ["l'avis nomme le fichier et dit de recharger", "bouton « Ouvrir le fichier » sur l'avis", "l'avis ne recopie pas le fichier"];
+  assert.deepEqual(rouges(jugerAvisCasse([])), noms.slice(0, 2));
+  assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, texte: "Config file is not valid" }])), [noms[0]]);
+  assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, boutons: [] }])), [noms[1]]);
+  assert.deepEqual(rouges(jugerAvisCasse([AVIS_BON, { texte: "kua-banc-casse", boutons: [] }])), [noms[2]]);
 });

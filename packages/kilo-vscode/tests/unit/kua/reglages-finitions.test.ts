@@ -29,8 +29,8 @@ afterEach(() => {
 
 type Avertissement = { path: string; message: string; detail?: string }
 
-/** Ouvre un panneau face à un moteur qui rend ces avertissements ; l'utilisateur clique sur le premier bouton. */
-async function ouvrir(langue: string, liste: Avertissement[]) {
+/** Ouvre un panneau face à un moteur qui rend ces avertissements ; l'utilisateur clique sur `clic`, ou sur le premier bouton. */
+async function ouvrir(langue: string, liste: Avertissement[], clic?: string) {
   const vus = { annonces: [] as string[], boutons: [] as string[], ouverts: [] as string[], details: "" }
   Object.assign(vscode.workspace, {
     getConfiguration: () => ({ get: (cle: string) => (cle === "language" ? langue : undefined) }),
@@ -43,7 +43,7 @@ async function ouvrir(langue: string, liste: Avertissement[]) {
     showWarningMessage: async (texte: string, ...boutons: string[]) => {
       vus.annonces.push(texte)
       vus.boutons.push(...boutons)
-      return boutons[0]
+      return clic === undefined ? boutons[0] : boutons.find((un) => un === clic)
     },
     showTextDocument: async () => {},
     createOutputChannel: () => ({
@@ -106,10 +106,77 @@ describe("kua reglages : serveurs et textes", () => {
 
   it("un fichier mal écrit chez l'utilisateur, avec d'autres avis : « ~/ », et le contenu reste hors des détails", async () => {
     const chez = path.join(os.homedir(), ".config", "kua", "kilo.jsonc")
-    const vu = await ouvrir("fr", [casse(chez), casse("/projet/kilo.json"), { path: "/projet", message: "Unknown key" }])
+    const liste = [casse(chez), casse("/projet/kilo.json"), { path: "/projet", message: "Unknown key" }]
+    const vu = await ouvrir("fr", liste, "Voir les détails")
     expect(vu.annonces[0]).toContain("~/.config/kua/kilo.jsonc")
     expect(vu.boutons).toEqual(["Ouvrir le fichier", "Voir les détails"])
+    expect(vu.ouverts).toEqual([])
+    for (const dit of [chez, "/projet/kilo.json", "Unknown key"]) expect(vu.details).toContain(dit)
     expect(vu.details).not.toContain("SECRET-DU-FICHIER")
+  })
+
+  it("un fichier de l'utilisateur : ses réglages et ses interdictions ne s'appliquent pas", async () => {
+    expect(lire("../opencode/src/kua/reglages-illisibles.ts")).toContain('"kua:reglages"')
+    const chez = path.join(os.homedir(), ".config", "kua", "kilo.jsonc")
+    for (const [langue, mot, bouton] of [
+      ["fr", "interdictions", "Ouvrir le fichier"],
+      ["en", "denials", "Open the file"],
+    ] as const) {
+      const vu = await ouvrir(langue, [{ path: chez, message: `Config file at ${chez} cannot be read`, detail: "kua:reglages" }])
+      for (const dit of ["~/.config/kua/kilo.jsonc", mot]) expect(vu.annonces[0]).toContain(dit)
+      expect(vu.annonces[0]).not.toContain("kua:")
+      expect(vu.boutons).toEqual([bouton])
+      expect(vu.ouverts).toEqual([chez])
+    }
+  })
+
+  it("« Ouvrir le fichier » vise le premier avis qui a un fichier", async () => {
+    const liste = [{ path: "/projet", message: "Unknown key" }, casse("/projet/kilo.json")]
+    const vu = await ouvrir("fr", liste)
+    expect(vu.boutons).toEqual(["Ouvrir le fichier", "Voir les détails"])
+    expect(vu.ouverts).toEqual(["/projet/kilo.json"])
+  })
+
+  it("pas de bouton pour un chemin qui n'est pas un fichier du disque", async () => {
+    const vu = await ouvrir("fr", [casse("KILO_CONFIG_CONTENT")], "aucun")
+    expect(vu.boutons).not.toContain("Ouvrir le fichier")
+  })
+
+  it("une valeur refusée se dit en clair, dans la langue, sans la valeur", async () => {
+    const chemin = "/projet/kilo.json"
+    const message = `Configuration is invalid at ${chemin}: instructions Expected array, got "SECRET-DU-FICHIER"`
+    for (const [langue, mot] of [
+      ["fr", "valeur"],
+      ["en", "value"],
+    ] as const) {
+      const vu = await ouvrir(langue, [{ path: chemin, message }])
+      expect(vu.annonces[0]).toContain("kilo.json")
+      expect(vu.annonces[0]).toContain(mot)
+      expect(vu.annonces[0]).not.toContain("Configuration is invalid")
+      expect(vu.annonces[0]! + vu.details).not.toContain("SECRET-DU-FICHIER")
+    }
+    // Une clé inconnue laisse le fichier appliqué : sa phrase n'est pas changée.
+    const inconnue = await ouvrir("fr", [{ path: chemin, message: `Configuration is invalid at ${chemin}: x`, detail: "x" }])
+    expect(inconnue.annonces[0]).toContain("Configuration is invalid")
+  })
+
+  it("après « Recharger », un fichier toujours cassé est annoncé de nouveau", async () => {
+    const annonces: string[] = []
+    Object.assign(vscode.window, { showWarningMessage: async (texte: string) => void annonces.push(texte) })
+    const client = {
+      config: { warnings: async () => ({ data: [casse("/projet/kilo.json")] }) },
+      instance: { reload: async () => ({}) },
+    }
+    const service = { getClient: () => client }
+    // as : seuls le client, l'avis et le rechargement servent ici.
+    const panneau = new KiloProvider({} as never, service as never, undefined, {
+      rootDirectory: () => "/projet",
+    }) as unknown as { checkConfigWarnings: (origine: string) => Promise<void>; handleReload: () => Promise<void> }
+    await panneau.checkConfigWarnings("essai")
+    await panneau.checkConfigWarnings("essai")
+    expect(annonces).toHaveLength(1)
+    await panneau.handleReload()
+    expect(annonces).toHaveLength(2)
   })
 
   it("un programme introuvable se dit en clair ; une autre cause garde son détail après une phrase", () => {

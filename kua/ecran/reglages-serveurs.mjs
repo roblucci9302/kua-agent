@@ -165,6 +165,9 @@ export function jugerInchange(avant, apres, chemin, nom) {
   return [verdict(nom, "inchangé", pareil ? "inchangé" : apres[chemin] === undefined ? "absent" : "changé", pareil)];
 }
 
+export function jugerEcriture() { return []; }
+export function jugerAvisCasse() { return []; }
+
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
 
 const RACINE = '[data-component="tabs"][data-variant="settings"]';

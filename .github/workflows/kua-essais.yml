@@ -70,7 +70,7 @@ jobs:
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5
-        kua reglages : serveurs et textes >=9
+        kua reglages : serveurs et textes >=14
         kua pages de Réglages >=17
         kua arret : page >=10
         kua arret : extension >=7
@@ -173,7 +173,7 @@ jobs:
         ./test/kua/projet-outils.test.ts
         ./test/kua/projet-commandes.test.ts
         ./test/kua/verificateurs.test.ts
-        ./test/kua/schema.test.ts
+        ./test/kua/schema.test.ts ./test/kua/reglages-casses.test.ts
         ./test/lsp/client.test.ts
         ./test/lsp/index.test.ts
         ./test/lsp/launch.test.ts
@@ -249,7 +249,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "117"
+      FICHIERS_MOTEUR_ATTENDUS: "118"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -275,6 +275,7 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
+        kua reglages : fichier casse >=17
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42
