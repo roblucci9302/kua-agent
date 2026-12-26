@@ -11,7 +11,7 @@ import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Database } from "@opencode-ai/core/database/database"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
-import { current, interdit, run, type Profile } from "@kilocode/sandbox"
+import { current, indeplacable, interdit, run, type Profile } from "@kilocode/sandbox"
 import { pourOutil, reglesFichiers } from "../../../kilo-sandbox/src/kua"
 import { Agent } from "@/agent/agent"
 import { ConfigProtection } from "@/kilocode/permission/config-paths"
@@ -336,10 +336,15 @@ describe("kua editeur", () => {
     symlinkSync("boucle-b", ici("boucle-a"))
     symlinkSync("boucle-a", ici("boucle-b"))
     symlinkSync(path.join("..", "boucle-a"), ici("conf", "launch.json"))
+    mkdirSync(ici("detour"))
+    symlinkSync(path.join("..", "detour", "..", "taches.json"), ici("conf", "tasks.json"))
     const bac = await applique(profilDe(monde))
     for (const nom of ["relais", "conf/settings.json", "absent", "absent/sous", "absent/sous/mcp.json", "boucle-a", "boucle-b"])
       expect([nom, ecrit(bac, ici(nom))]).toEqual([nom, false])
     for (const nom of ["autre", "relais2", "sous/absent"]) expect([nom, ecrit(bac, ici(nom))]).toEqual([nom, true])
+    // Un dossier que le chemin traverse s'écrit, mais ne se remplace pas.
+    expect([ecrit(bac, ici("detour", "a")), indeplacable(bac, ici("detour"))]).toEqual([true, true])
+    expect(indeplacable(bac, ici("autre"))).toBe(false)
     const demandes: Demande[] = []
     const accorde = await apresAccord(monde, ici("absent", "sous", "mcp.json"), demandes)
     expect(demandes[0]?.metadata.editorSettings).toBe(true)
