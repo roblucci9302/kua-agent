@@ -230,7 +230,7 @@ jobs:
         kua jeton >=16
         kua moteur retrait >=5
         kua liste au moteur >=12
-        kua reprise moteur >=17
+        kua reprise moteur >=18
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=20
