@@ -240,7 +240,7 @@ jobs:
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
-        kua editeur >=12
+        kua editeur >=15
         kua projet : reglages >=23
         kua interrupteurs >=2
         kua projet : outils >=2
