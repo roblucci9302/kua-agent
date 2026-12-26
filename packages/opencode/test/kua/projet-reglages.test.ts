@@ -903,7 +903,7 @@ describe("kua projet : reglages de l'utilisateur", () => {
   /** Un fichier que le moteur saute, à côté de celui qui définit `s` : son contenu, et s'il est interdit de lecture. */
   const SAUTES: Readonly<Record<string, readonly [string, string | object, boolean?]>> = {
     "réglages d'une version suivante": ["kilo.json", { permissions: [], username: "contenu-factice-66" }],
-    "ancien fichier de serveurs mal rempli": [".kilo/mcp.json", { mcpServers: { casse: { command: "contenu-factice-66", args: 5 } } }],
+    "ancien fichier de serveurs mal rempli": [".kilo/mcp.json", { mcpServers: { s: { command: "contenu-factice-66", args: 5 } } }],
     "JSON coupé": ["kilo.json", '{ "username": "contenu-factice-66", "mcp": { "s": '],
     "fichier interdit de lecture": ["kilo.json", { username: "contenu-factice-66" }, true],
     "JSON coupé, là où la page écrit": [".kilo/kilo.jsonc", '{ "username": "contenu-factice-66", "mcp": { "s": '],
