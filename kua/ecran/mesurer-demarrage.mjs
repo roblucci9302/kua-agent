@@ -4,14 +4,16 @@
 // l'hôte d'extensions (débogueur de Node), marques de VS Code et de la page (performance.timeOrigin + startTime).
 // Usage : node kua/ecran/mesurer-demarrage.mjs <Kua.app> <sortie> <preparation>
 //   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
-//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) | essai-playwright
-//   (même machine, application déjà ouverte, profil neuf à chaque fois : en alternance telle quelle, puis avec
-//   playwright-core remplacé par un module vide, pour mesurer ce que coûte son chargement)
+//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) |
+//   chaud+<variante>+… (même machine, application déjà ouverte : chaque variante à son tour, profil neuf puis deuxième
+//   lancement, en changeant l'ordre à chaque passage) | froid+<variante>+… (de même, mais chaque fois sur une copie neuve de
+//   l'application, cache disque vidé : un premier lancement rejoué) | pages+<variante>+… (profils CPU de la fenêtre et de la vue)
+//   Les variantes (VARIANTES) changent une seule chose, dans la copie mesurée seulement : jamais dans ce qui est livré.
 // Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
 // profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
 
-import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { argumentsKua, connecter, langueDuSysteme, preparerEspace } from "./mesurer-coque.mjs";
@@ -20,6 +22,7 @@ const ID_AGENT = "kua.agent";
 const DELAI_MS = 90_000;
 const DELAI_SANS_AGENT_MS = 20_000;
 const PAS_MS = 50;
+const DEPART = Date.now();
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
 const [cheminApp, dossierSortie, preparation] = process.argv.slice(2);
@@ -28,6 +31,9 @@ mkdirSync(dossierSortie, { recursive: true });
 let app = realpathSync(resolve(cheminApp));
 const agentLa = existsSync(join(app, "Contents", "Resources", "app", "extensions", ID_AGENT));
 const TSV = join(dossierSortie, "etapes.tsv");
+
+const [COMPARAISON, ...CHOISIES] = /^(chaud|froid|pages)\+/.test(preparation) ? preparation.split("+") : [null];
+const AVEC_PAGES = COMPARAISON === "pages";
 
 const portLibre = () => new Promise((fin) => {
   const serveur = createServer();
@@ -99,11 +105,43 @@ async function suivreHote(port, fin) {
   return { client, evaluer, demarre: lu.maintenant - lu.uptime * 1000, connecte: Date.now() };
 }
 
+async function demarrerProfil(client) {
+  await client.envoyer("Profiler.enable");
+  await client.envoyer("Profiler.setSamplingInterval", { interval: 1000 });
+  await client.envoyer("Profiler.start");
+  client.profilA = Date.now();
+}
+
+async function garderProfil(client, nom, debut) {
+  const { profile } = await client.envoyer("Profiler.stop");
+  writeFileSync(join(dossierSortie, `${nom}.cpuprofile`), JSON.stringify({ ...profile, kuaDebut: (client.profilA - debut) / 1000 }));
+}
+
+// Processeur pris par chaque programme de la machine, relevé chaque seconde : [seconde, { programme: secondes de calcul cumulées }].
+function suivreProcesseur(debut) {
+  const releves = [];
+  const relever = () => execFile("ps", ["-Ac", "-o", "pid=", "-o", "time=", "-o", "comm="], { maxBuffer: 1 << 22 }, (e, sortie) => {
+    if (e) return;
+    const cumul = {};
+    for (const l of sortie.split("\n")) {
+      const lu = l.match(/^\s*(\d+)\s+(?:(\d+):)?(\d+):([\d.]+)\s+(.+)$/);
+      if (!lu) continue;
+      const s = Number(lu[2] ?? 0) * 3600 + Number(lu[3]) * 60 + Number(lu[4]);
+      if (s >= 0.05) cumul[`${lu[5].trim()}#${lu[1]}`] = Number(s.toFixed(2));
+    }
+    releves.push([(Date.now() - debut) / 1000, cumul]);
+  });
+  relever();
+  const minuterie = setInterval(relever, 1000);
+  return { releves, arreter: () => clearInterval(minuterie) };
+}
+
 async function suivreVue(port, t, fin) {
   const trouvee = await cible(port, (c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView"), fin);
   if (!trouvee) return null;
   t("vue créée", Date.now());
   const client = await connecter(trouvee.webSocketDebuggerUrl);
+  if (AVEC_PAGES) await demarrerProfil(client);
   let dernier = null;
   const textes = [];
   while (Date.now() < fin) {
@@ -172,12 +210,13 @@ function datesDesJournaux(profil, debut) {
   return dates;
 }
 
-async function lancer(situation, profil, options = [], attendreAgent = agentLa) {
+async function lancer(situation, profil, options = [], attendreAgent = agentLa, { avecDebogueur = preparation !== "sans-debogueur", rang = "" } = {}) {
   const port = await portLibre();
   const portHote = await portLibre();
-  const debogueur = preparation === "sans-debogueur" ? [] : [`--inspect-extensions=${portHote}`];
+  const debogueur = avecDebogueur ? [`--inspect-extensions=${portHote}`] : [];
   const args = [...argumentsKua(profil.espace, port, true), ...debogueur, ...options];
   const debut = Date.now();
+  const processeur = suivreProcesseur(debut);
   const processus = spawn(join(app, "Contents", "MacOS", "Kua"), args, { stdio: "ignore", env: profil.env });
   let sortie = null;
   processus.on("exit", (code, signal) => { sortie = `${code ?? signal}`; });
@@ -196,10 +235,15 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     if (trouvee) {
       t("processus : page annoncée au débogueur", Date.now());
       page = await connecter(trouvee.webSocketDebuggerUrl);
+      if (AVEC_PAGES) await demarrerProfil(page);
     }
     hote = await suiviHote;
     vue = await suiviVue;
     if (!attendreAgent) await attendre(Math.max(0, fin - Date.now()));
+    processeur.arreter();
+    detail.processeur = processeur.releves;
+    if (AVEC_PAGES && page) await garderProfil(page, `${situation}-fenetre${rang}`, debut);
+    if (AVEC_PAGES && vue) await garderProfil(vue.client, `${situation}-vue${rang}`, debut);
     if (page) {
       const lu = await page.evaluer(EXPR_PAGE);
       t("page de la fenêtre créée", lu.origine);
@@ -235,6 +279,7 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     detail.vue = vue && { textes: vue.textes.map((x) => [(x.a - debut) / 1000, x.texte]), saisie: vue.dernier?.saisie,
       origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources };
   } finally {
+    processeur.arreter();
     detail.sortie = sortie;
     page?.fermer();
     hote?.client.fermer();
@@ -247,7 +292,7 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     if (js) etapes.set("durée : lecture de webview.js par la vue", (js.fin - js.debut) / 1000);
   }
   detail.etapes = [...etapes].sort((a, b) => a[1] - b[1]);
-  writeFileSync(join(dossierSortie, `${situation}.json`), JSON.stringify(detail, null, 1));
+  writeFileSync(join(dossierSortie, `${situation}${rang}.json`), JSON.stringify(detail, null, 1));
   console.log(`\n== ${preparation} / ${situation}${sortie ? ` (sorti : ${sortie})` : ""}`);
   for (const [nom, s] of detail.etapes) {
     console.log(`${s.toFixed(2).padStart(7)} s  ${nom}`);
@@ -273,6 +318,78 @@ const chrono = (nom, commande, args) => {
   appendFileSync(TSV, `${preparation}\tbinaire\t${nom}\t${s.toFixed(3)}\n`);
 };
 
+// Remplace dans un fichier de l'application, à un seul endroit, et rend de quoi remettre l'original.
+function remplacer(chemin, motif, par) {
+  const avant = readFileSync(chemin, "utf8");
+  const lus = [...avant.matchAll(motif)];
+  if (lus.length !== 1) throw new Error(`${lus.length} endroits au lieu d'un dans ${chemin}`);
+  console.log(`remplacé : …${lus[0][0].slice(-60)}`);
+  writeFileSync(chemin, avant.replace(motif, par));
+  return () => writeFileSync(chemin, avant);
+}
+
+const ressource = (racine, ...reste) => join(racine, "Contents", "Resources", "app", ...reste);
+// La contribution qui ouvre l'agent à droite, créée avec la fenêtre (2, BlockRestore) et non au premier moment libre (3, AfterRestored).
+const agentTot = (racine) => remplacer(ressource(racine, "out", "vs", "workbench", "workbench.desktop.main.js"),
+  /(workbench\.contrib\.kuaAgentADroite"(?:(?!workbench\.contrib\.)[^])*?[\w$]+\(([\w$]+)\.ID,\2,)3\)/g, "$12)");
+// Le moteur ne part qu'une minute plus tard : ce que coûte sa concurrence pendant l'ouverture.
+const moteurTard = (racine) => {
+  const chemin = ressource(racine, "extensions", ID_AGENT, "bin", "kua");
+  renameSync(chemin, `${chemin}-reel`);
+  writeFileSync(chemin, `#!/bin/sh\nsleep 60\nexec "$0-reel" "$@"\n`, { mode: 0o755 });
+  return () => renameSync(`${chemin}-reel`, chemin);
+};
+const VARIANTES = {
+  "tel-quel": {},
+  "agent-tot": { poser: [agentTot] },
+  "moteur-tard": { poser: [moteurTard] },
+  "tot-et-tard": { poser: [agentTot, moteurTard] },
+  "sans-git": { options: ["vscode.git", "vscode.github", "vscode.git-base"].flatMap((id) => ["--disable-extension", id]) },
+  "sans-debogueur": { suivi: { avecDebogueur: false } },
+  // Profil neuf, mais caches de code de la fenêtre déjà faits par un lancement précédent de la même application.
+  "caches-faits": { caches: true },
+  // Pour « froid » : une seule des deux conditions du premier lancement.
+  "copie-seule": { sansPurge: true },
+  "purge-seule": { sansCopie: true },
+};
+
+async function comparer() {
+  const inconnues = CHOISIES.filter((v) => !VARIANTES[v]);
+  if (!CHOISIES.length || inconnues.length) throw new Error(`variantes inconnues : ${inconnues.join(", ")}`);
+  const originale = app;
+  const temoin = profilNeuf();
+  await lancer("premier", temoin);
+  await lancer("deuxieme", temoin);
+  for (let passage = 0; Date.now() - DEPART < 17 * 60_000 && passage < 6; passage++) {
+    for (const nom of CHOISIES.map((_, i) => CHOISIES[(i + passage) % CHOISIES.length])) {
+      const v = VARIANTES[nom];
+      const ailleurs = join(originale, "..", "..", `copie-${Date.now()}`);
+      if (COMPARAISON === "froid" && !v.sansCopie) {
+        mkdirSync(ailleurs);
+        execFileSync("ditto", [originale, join(ailleurs, "Kua.app")]);
+        app = realpathSync(join(ailleurs, "Kua.app"));
+      }
+      const remettre = (v.poser ?? []).map((poser) => poser(app));
+      if (COMPARAISON === "froid") {
+        execFileSync("sync");
+        if (!v.sansPurge) execFileSync("sudo", ["-n", "purge"]);
+        await attendre(5000);
+      }
+      try {
+        const profil = profilNeuf();
+        if (v.caches) cpSync(join(temoin.espace.profil, "CachedData"), join(profil.espace.profil, "CachedData"), { recursive: true, preserveTimestamps: true });
+        const suivi = { ...v.suivi, rang: `-${passage}` };
+        await lancer(`${nom} neuf`, profil, v.options, agentLa, suivi);
+        await lancer(`${nom} deuxieme`, profil, v.options, agentLa, suivi);
+      } finally {
+        for (const refaire of remettre.reverse()) refaire();
+        app = originale;
+        rmSync(ailleurs, { recursive: true, force: true });
+      }
+    }
+  }
+}
+
 const moteur = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT, "bin", "kua");
 const systeme = preparation === "francais" ? langueDuSysteme() : null;
 try {
@@ -286,16 +403,8 @@ try {
     chrono("moteur --version, 1re fois", moteur, ["--version"]);
     chrono("moteur --version, 2e fois", moteur, ["--version"]);
   }
-  if (preparation === "essai-playwright") {
-    const entree = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT, "dist", "node_modules", "playwright-core", "index.js");
-    const entier = readFileSync(entree, "utf8");
-    await lancer("chauffe", profilNeuf());
-    for (let rang = 1; rang <= 5; rang++) {
-      writeFileSync(entree, entier);
-      await lancer("tel-quel", profilNeuf());
-      writeFileSync(entree, "module.exports = { chromium: {}, firefox: {}, webkit: {} }\n");
-      await lancer("sans-playwright", profilNeuf());
-    }
+  if (COMPARAISON) {
+    await comparer();
     process.exit(0);
   }
   const premierProfil = profilNeuf();
