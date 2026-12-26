@@ -1,49 +1,14 @@
-name: Kua - mesure du demarrage du moteur (macOS x64)
+name: Kua - mesure de tsserver dans le bac (branche d'essai)
 
-# Mesure, sur un Mac de GitHub, le temps entre le lancement de `<moteur> serve --port 0` et
-# (moteur : bin/kua pour le notre depuis M1, bin/kilo pour l'officiel)
-# l'annonce « listening on http », pour notre moteur et pour l'officiel 7.8.40, lances avec
-# l'environnement que leur donne server-manager.ts (dossier ouvert : un petit depot git).
-# Situations : premier lancement en quarantaine, a chaud, reseau muet, memoire saturee.
-# C'est une mesure : aucun seuil. Lancement a la main uniquement.
-#
-# Second usage, avec `assembler_run` et `editeur_run` : les travaux `demarrage` et `resumer` datent
-# chaque etape entre le lancement de l'application et le champ de saisie utilisable, un Mac par
-# preparation et par repetition (outil : kua/ecran/mesurer-demarrage.mjs). Range ici parce que
-# GitHub ne lance un workflow nouveau qu'une fois present sur la branche par defaut.
+# Branche d'essai seulement : ce fichier remplace ici la mesure du demarrage, pour etre lance a la main.
+# Mesure, sur un Mac, TypeScript 6.0.3 (`tsserver.js`) dans le bac des verificateurs. Aucun secret.
 on:
   workflow_dispatch:
     inputs:
       extension_run:
-        description: "Moteur : identifiant d'un run reussi de kua-extension.yml dans ce depot"
-        required: false
+        description: "Moteur compile : identifiant d'un run reussi de kua-extension.yml (Mac Intel)"
+        required: true
         type: string
-      assembler_run:
-        description: "Demarrage : identifiant d'un run reussi de kua-assembler.yml dans ce depot"
-        required: false
-        type: string
-      assembler_runs:
-        description: "Demarrage : liste JSON d'assemblages compares dans le meme run (sinon assembler_run seul)"
-        required: false
-        type: string
-      editeur_run:
-        description: "Demarrage : run reussi de kua-macos.yml dans roblucci9302/kua (temoin sans agent)"
-        required: false
-        type: string
-      avant_run:
-        description: "Demarrage : run de kua-extension.yml dont la page sert a la variante « avant »"
-        required: false
-        type: string
-      preparations:
-        description: "Demarrage : liste JSON des preparations"
-        required: false
-        type: string
-        default: '["sans","quarantaine","moteur-prechauffe","francais","editeur-seul","sans-debogueur","profil"]'
-      repetitions:
-        description: "Demarrage : liste JSON des repetitions"
-        required: false
-        type: string
-        default: '[1,2,3]'
 
 permissions:
   contents: read
@@ -51,449 +16,63 @@ permissions:
 
 jobs:
   mesurer:
-    if: ${{ inputs.extension_run != '' }}
-    runs-on: macos-15-intel
-    timeout-minutes: 30
-    env:
-      EXTENSION_RUN: ${{ inputs.extension_run }}
-      VSIX_NOM: kilo-vscode-darwin-x64.vsix
-      OFFICIEL_URL: https://open-vsx.org/api/kilocode/kilo-code/darwin-x64/7.8.40/file/kilocode.kilo-code-7.8.40@darwin-x64.vsix
-      OFFICIEL_SHA256: d12fba0686819332ae178e0b889930529caf4d6cfa92856732f37d962b001588
-      # Version de VS Code de l'editeur (upstream/stable.json du depot public).
-      VSCODE_VERSION: "1.143.1"
-
-    steps:
-      # Le contexte runner n'est pas lisible dans l'env du job : chemins poses ici.
-      - name: Chemins de travail
-        run: |
-          {
-            echo "MESURE=${RUNNER_TEMP}/mesure"
-            echo "OUTILS=${RUNNER_TEMP}/outils"
-            echo "TSV=${RUNNER_TEMP}/mesure/mesure-moteur.tsv"
-          } >> "${GITHUB_ENV}"
-
-      - name: Verifier le run de l'extension
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ ! "${EXTENSION_RUN}" =~ ^[0-9]+$ ]]; then
-            echo "::error::extension_run n'est pas un identifiant de run : ${EXTENSION_RUN}"
-            exit 1
-          fi
-          if ! info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EXTENSION_RUN}" --jq '[.conclusion, .path, .head_branch, .head_sha] | @tsv' )"; then
-            echo "::error::L'API refuse de lire le run ${EXTENSION_RUN}"
-            exit 1
-          fi
-          echo "run ${EXTENSION_RUN} : ${info}"
-          IFS=$'\t' read -r conclusion path _ _ <<< "${info}"
-          if [[ "${conclusion}" != "success" || "${path}" != ".github/workflows/kua-extension.yml" ]]; then
-            echo "::error::Le run ${EXTENSION_RUN} doit etre un run reussi de kua-extension.yml (lu : ${conclusion} ${path})"
-            exit 1
-          fi
-
-      - name: Telecharger notre extension et verifier sa somme
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "${MESURE}/telechargement/kua"
-          if ! ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EXTENSION_RUN}/artifacts" \
-            --jq '[.artifacts[] | select(.name == "kua-agent-darwin-x64" and .expired == false)] | if length == 1 then .[0].id else empty end' )"; then
-            echo "::error::L'API refuse de lister les artefacts du run ${EXTENSION_RUN}"
-            exit 1
-          fi
-          if [[ -z "${ID}" ]]; then
-            echo "::error::Artefact kua-agent-darwin-x64 absent ou expire dans le run ${EXTENSION_RUN}"
-            exit 1
-          fi
-          if ! gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${MESURE}/telechargement/kua.zip"; then
-            echo "::error::L'API refuse le telechargement de l'artefact ${ID}"
-            exit 1
-          fi
-          ditto -x -k "${MESURE}/telechargement/kua.zip" "${MESURE}/telechargement/kua"
-          cd "${MESURE}/telechargement/kua"
-          shasum -a 256 -c "${VSIX_NOM}.sha256"
-
-      - name: Telecharger l'extension officielle 7.8.40 et verifier sa somme
-        run: |
-          mkdir -p "${MESURE}/telechargement"
-          curl --fail --location --retry 3 --output "${MESURE}/telechargement/officiel.vsix" "${OFFICIEL_URL}"
-          echo "${OFFICIEL_SHA256}  ${MESURE}/telechargement/officiel.vsix" | shasum -a 256 -c
-
-      # Seuls le moteur et ses ressources (bin/) servent ; unzip ne pose aucune quarantaine.
-      - name: Extraire les deux moteurs
-        run: |
-          extraire() {
-            local nom="$1" vsix="$2" attendu="$3" identite
-            unzip -q "${vsix}" 'extension/bin/*' 'extension/package.json' -d "${MESURE}/${nom}"
-            identite="$( jq -r '.publisher + "." + .name + "@" + .version' "${MESURE}/${nom}/extension/package.json" )"
-            echo "${nom} : ${identite}"
-            test "${identite}" = "${attendu}"
-            moteur="kilo"; [[ "${nom}" != kua ]] || moteur="kua" # kua_change: notre moteur s'appelle « kua » (M1)
-            test -x "${MESURE}/${nom}/extension/bin/${moteur}"
-            ls -l "${MESURE}/${nom}/extension/bin"
-            codesign -dv "${MESURE}/${nom}/extension/bin/${moteur}" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier|Authority)' || true
-          }
-          extraire kua "${MESURE}/telechargement/kua/${VSIX_NOM}" kua.agent@7.8.40-kua.4
-          extraire officiel "${MESURE}/telechargement/officiel.vsix" kilocode.kilo-code@7.8.40
-          rm -rf "${MESURE}/telechargement"
-          spctl --status || true
-          sysctl -n hw.memsize hw.ncpu vm.swapusage
-
-      - name: Preparer le dossier ouvert et les outils de mesure
-        run: |
-          mkdir -p "${MESURE}/dossier" "${OUTILS}"
-          cd "${MESURE}/dossier"
-          git init -q -b main
-          printf '# Essai\n\nDossier ouvert pour la mesure du moteur.\n' > README.md
-          printf 'export function somme(a: number, b: number) {\n  return a + b\n}\n' > somme.ts
-          git add README.md somme.ts
-          git -c user.name=mesure -c user.email=mesure@example.invalid commit -q -m "essai"
-          printf 'binaire\tsituation\tlancement\tsecondes\n' > "${TSV}"
-
-          # Lance le moteur comme server-manager.ts (startServer) et mesure l'annonce du port.
-          # Ecart connu : l'environnement herite est celui du runner, pas celui de l'hote
-          # d'extensions ; browserBroker.env() (navigateur de l'Agent Manager) n'est pas repris.
-          cat > "${OUTILS}/lancer.py" <<'PY'
-          import os, secrets, selectors, signal, subprocess, sys, time
-
-          LIMITE_S = 120
-          nom, extension, situation, nombre, dossier, tsv = sys.argv[1:7]
-          kilo = os.path.join(extension, "bin", "kua" if nom == "kua" else "kilo")  # M1 : notre moteur s'appelle « kua »
-          version = subprocess.check_output(
-              ["jq", "-r", ".version", os.path.join(extension, "package.json")], text=True
-          ).strip()
-          vscode = os.environ["VSCODE_VERSION"]
-          xdg = os.path.join(os.environ["MESURE"], "xdg", nom)
-
-          def environnement():
-              herite = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN")}
-              env = {"NODE_USE_SYSTEM_CA": "1", **herite}
-              env.update({
-                  "KILO_DISABLE_CHANNEL_DB": "true",
-                  "KILO_EXPERIMENTAL_DISABLE_FILEWATCHER": "true",
-                  "MIMALLOC_PURGE_DELAY": "0",
-                  "KILO_SERVER_PASSWORD": secrets.token_hex(32),
-                  "KILO_PARENT_PID": str(os.getpid()),
-                  "KILO_CLIENT": "vscode",
-                  "KILO_ENABLE_QUESTION_TOOL": "true",
-                  "KILOCODE_FEATURE": "vscode-extension",
-                  # Dossier ouvert : resolveIndexingEnv ne coupe pas l'indexation.
-                  "KILO_APP_NAME": "kilo-code",
-                  "KILO_EDITOR_NAME": "Kua",
-                  "KILO_PLATFORM": "vscode",
-                  "KILO_MACHINE_ID": "mesure-" + nom,
-                  "KILO_APP_VERSION": version,
-                  "KILO_VSCODE_VERSION": vscode,
-                  "KILOCODE_VERSION": version,
-                  "KILOCODE_EDITOR_NAME": "Kua " + vscode,
-                  "KILO_DISABLE_CLAUDE_CODE": "true",
-                  "KILO_TREE_SITTER_WASM_DIR": os.path.join(extension, "bin", "tree-sitter"),
-                  "KILO_TELEMETRY_HOST_DISABLED": "1",
-                  "KILO_EXPERIMENTAL_CLAUDE_MIGRATION": os.environ.get("KILO_EXPERIMENTAL_CLAUDE_MIGRATION", "false"),
-              })
-              # Donnees propres a chaque binaire : le premier lancement de chacun est un vrai premier.
-              for cle, sous in (("XDG_DATA_HOME", "data"), ("XDG_CONFIG_HOME", "config"),
-                                ("XDG_STATE_HOME", "state"), ("XDG_CACHE_HOME", "cache")):
-                  env[cle] = os.path.join(xdg, sous)
-                  os.makedirs(env[cle], exist_ok=True)
-              return env
-
-          def arreter(p):
-              try:
-                  os.killpg(p.pid, signal.SIGTERM)
-              except ProcessLookupError:
-                  return
-              try:
-                  p.wait(timeout=10)
-              except subprocess.TimeoutExpired:
-                  try:
-                      os.killpg(p.pid, signal.SIGKILL)
-                  except ProcessLookupError:
-                      pass
-                  p.wait()
-
-          def lancer(numero):
-              erreurs = os.path.join(os.environ["MESURE"], f"stderr-{nom}-{situation}-{numero}.txt")
-              with open(erreurs, "wb") as sortie_erreurs:
-                  debut = time.monotonic()
-                  p = subprocess.Popen([kilo, "serve", "--port", "0"], cwd=dossier, env=environnement(),
-                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=sortie_erreurs,
-                                       start_new_session=True)
-                  choix = selectors.DefaultSelector()
-                  choix.register(p.stdout, selectors.EVENT_READ)
-                  tampon = b""
-                  resultat = None
-                  while resultat is None:
-                      reste = LIMITE_S - (time.monotonic() - debut)
-                      if reste <= 0:
-                          resultat = f">{LIMITE_S}"
-                          break
-                      if not choix.select(timeout=min(reste, 0.5)):
-                          continue
-                      morceau = os.read(p.stdout.fileno(), 65536)
-                      if not morceau:
-                          p.wait()
-                          resultat = f"sortie={p.returncode}"
-                          break
-                      tampon = (tampon + morceau)[-4096:]
-                      if b"listening on http" in tampon:
-                          resultat = f"{time.monotonic() - debut:.2f}"
-                  arreter(p)
-              if not resultat[0].isdigit():
-                  with open(erreurs, "rb") as f:
-                      fin = f.read().decode("utf-8", "replace").splitlines()[-20:]
-                  print("\n".join(fin))
-              return resultat
-
-          for numero in range(1, int(nombre) + 1):
-              resultat = lancer(numero)
-              ligne = f"{nom}\t{situation}\t{numero}\t{resultat}"
-              print(ligne, flush=True)
-              with open(tsv, "a") as f:
-                  f.write(ligne + "\n")
-          PY
-
-          # Remplit la memoire de donnees incompressibles, pages touchees, jusqu'a l'alerte de
-          # pression ou 1 Go d'echange, borne en duree et en taille ; puis la retouche sans fin.
-          cat > "${OUTILS}/memoire.py" <<'PY'
-          import os, re, subprocess, sys, time
-
-          pret, duree_max = sys.argv[1], float(sys.argv[2])
-          MORCEAU = 256 * 2**20
-          PAGE = 4096
-          SEUIL_ECHANGE_MO = 1024
-          total = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"]))
-          plafond = total + 4 * 2**30
-
-          def echange_mo():
-              sortie = subprocess.check_output(["sysctl", "-n", "vm.swapusage"], text=True)
-              return float(re.search(r"used = ([0-9.]+)M", sortie).group(1))
-
-          def pression():
-              return int(subprocess.check_output(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"]))
-
-          gabarit = os.urandom(MORCEAU)
-          blocs = []
-          debut = time.monotonic()
-          while True:
-              if pression() >= 2 or echange_mo() > SEUIL_ECHANGE_MO:
-                  raison = "seuil atteint"
-                  break
-              if time.monotonic() - debut > duree_max or len(blocs) * MORCEAU >= plafond:
-                  raison = "borne atteinte sans seuil"
-                  break
-              blocs.append(bytearray(gabarit))
-          etat = (f"{raison} : {len(blocs) * MORCEAU // 2**20} Mo alloues en {time.monotonic() - debut:.0f} s, "
-                  f"pression {pression()}, echange {echange_mo():.0f} Mo")
-          with open(pret, "w") as f:
-              f.write(etat + "\n")
-          marque = 0
-          while time.monotonic() - debut < 1500:
-              marque = (marque + 1) % 256
-              for bloc in blocs:
-                  bloc[::PAGE] = bytes([marque]) * (MORCEAU // PAGE)
-                  time.sleep(0.05)
-          PY
-
-          # Proxy muet : accepte les connexions et ne repond jamais.
-          cat > "${OUTILS}/muet.py" <<'PY'
-          import socket, sys
-
-          serveur = socket.socket()
-          serveur.bind(("127.0.0.1", 0))
-          serveur.listen(128)
-          with open(sys.argv[1], "w") as f:
-              f.write(str(serveur.getsockname()[1]))
-          gardees = []
-          while True:
-              connexion, _ = serveur.accept()
-              gardees.append(connexion)
-          PY
-
-      - name: "Situation a : premier lancement en quarantaine"
-        run: |
-          for NOM in kua officiel; do
-            BIN="${MESURE}/${NOM}/extension/bin/kilo"; [[ "${NOM}" != kua ]] || BIN="${MESURE}/${NOM}/extension/bin/kua" # M1
-            xattr -w com.apple.quarantine "0081;$( printf '%x' "$( date +%s )" );Chrome;" "${BIN}"
-            xattr -l "${BIN}"
-            python3 -I "${OUTILS}/lancer.py" "${NOM}" "${MESURE}/${NOM}/extension" quarantaine 1 "${MESURE}/dossier" "${TSV}"
-            # L'extension integree a Kua n'est pas en quarantaine : la suite mesure sans.
-            xattr -d com.apple.quarantine "${BIN}"
-          done
-
-      - name: "Situation b : cinq lancements a chaud"
-        run: |
-          for NOM in kua officiel; do
-            python3 -I "${OUTILS}/lancer.py" "${NOM}" "${MESURE}/${NOM}/extension" chaud 5 "${MESURE}/dossier" "${TSV}"
-          done
-
-      - name: "Situation d : reseau muet (proxy qui ne repond jamais)"
-        run: |
-          python3 -I "${OUTILS}/muet.py" "${MESURE}/muet.port" &
-          MUET=$!
-          for _ in $( seq 1 50 ); do [[ -s "${MESURE}/muet.port" ]] && break; sleep 0.1; done
-          PROXY="http://127.0.0.1:$( cat "${MESURE}/muet.port" )"
-          echo "Proxy muet : ${PROXY}"
-          for NOM in kua officiel; do
-            HTTPS_PROXY="${PROXY}" HTTP_PROXY="${PROXY}" https_proxy="${PROXY}" http_proxy="${PROXY}" \
-              python3 -I "${OUTILS}/lancer.py" "${NOM}" "${MESURE}/${NOM}/extension" reseau-muet 3 "${MESURE}/dossier" "${TSV}"
-          done
-          kill "${MUET}" || true
-
-      - name: "Situation c : memoire saturee"
-        run: |
-          sysctl -n vm.swapusage kern.memorystatus_vm_pressure_level
-          python3 -I "${OUTILS}/memoire.py" "${MESURE}/memoire.pret" 240 &
-          GLOUTON=$!
-          for _ in $( seq 1 300 ); do [[ -s "${MESURE}/memoire.pret" ]] && break; sleep 1; done
-          cat "${MESURE}/memoire.pret" || echo "::warning::La memoire n'a pas fini de se remplir"
-          for NOM in kua officiel; do
-            python3 -I "${OUTILS}/lancer.py" "${NOM}" "${MESURE}/${NOM}/extension" memoire 3 "${MESURE}/dossier" "${TSV}"
-            sysctl -n vm.swapusage kern.memorystatus_vm_pressure_level
-          done
-          kill "${GLOUTON}" || true
-
-      - name: Tableau et controle
-        if: ${{ !cancelled() }}
-        run: |
-          column -t -s $'\t' "${TSV}" || cat "${TSV}"
-          MANQUE=0
-          for NOM in kua officiel; do
-            for SITUATION in quarantaine chaud memoire reseau-muet; do
-              if ! grep -q "^${NOM}"$'\t'"${SITUATION}"$'\t' "${TSV}"; then
-                echo "::error::Aucune mesure pour ${NOM} / ${SITUATION}"
-                MANQUE=1
-              fi
-            done
-          done
-          exit "${MANQUE}"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: mesure-moteur
-          path: |
-            ${{ runner.temp }}/mesure/mesure-moteur.tsv
-            ${{ runner.temp }}/mesure/stderr-*.txt
-          retention-days: 7
-          if-no-files-found: error
-
-  demarrage:
-    if: ${{ inputs.assembler_run != '' }}
-    defaults:
-      run:
-        shell: bash
-    runs-on: macos-15-intel
-    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        preparation: ${{ fromJSON(inputs.preparations) }}
-        repetition: ${{ fromJSON(inputs.repetitions) }}
-        assembler: ${{ fromJSON(inputs.assembler_runs || format('["{0}"]', inputs.assembler_run)) }}
-    env:
-      ASSEMBLER_RUN: ${{ matrix.assembler }}
-      EDITEUR_RUN: ${{ inputs.editeur_run }}
-      PREPARATION: ${{ matrix.preparation }}
-
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: ./.github/actions/setup-bun
         with:
-          node-version: "24"
-          package-manager-cache: false
+          cache: false
 
-      - name: Controler les entrees et les runs
+      - name: TypeScript 6.0.3, empreinte verifiee
+        run: |
+          mkdir -p "${RUNNER_TEMP}/archive" "${RUNNER_TEMP}/kua-ts/node_modules"
+          curl --fail --location --retry 3 -o "${RUNNER_TEMP}/archive/ts.tgz" https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz
+          test "sha512-$( openssl dgst -sha512 -binary "${RUNNER_TEMP}/archive/ts.tgz" | base64 )" = \
+            "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="
+          tar -xzf "${RUNNER_TEMP}/archive/ts.tgz" -C "${RUNNER_TEMP}/archive"
+          mv "${RUNNER_TEMP}/archive/package" "${RUNNER_TEMP}/kua-ts/node_modules/typescript"
+
+      # Intel : le vrai moteur compile. Apple : un executable Bun compile, meme mecanisme `BUN_BE_BUN=1`.
+      - name: Executant compile
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.extension_run }}
         run: |
-          [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ && "${EDITEUR_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
-          [[ "${PREPARATION}" =~ ^(sans|indexation|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|(chaud|froid|pages|premier)([+][a-z-]+)+)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
-          verifier() {
-            local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path] | join(" ")' )"
-            [[ "${info}" == "success $3" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
-          }
-          verifier "${GITHUB_REPOSITORY}" "${ASSEMBLER_RUN}" .github/workflows/kua-assembler.yml
-          verifier roblucci9302/kua "${EDITEUR_RUN}" .github/workflows/kua-macos.yml
-
-      # Aucune verification de signature avant la mesure : elle lirait tous les fichiers.
-      - name: Telecharger l'application
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "${PREPARATION}" == editeur-seul ]]; then
-            DEPOT=roblucci9302/kua; RUN="${EDITEUR_RUN}"; FILTRE='.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64"'
+          mkdir -p "${RUNNER_TEMP}/exe"
+          if [[ "$( uname -m )" == "x86_64" ]]; then
+            [[ "${RUN}" =~ ^[0-9]+$ ]]
+            gh run download "${RUN}" -R "${GITHUB_REPOSITORY}" -n kua-agent-darwin-x64 -D "${RUNNER_TEMP}/exe/artefact"
+            ( cd "${RUNNER_TEMP}/exe/artefact" && shasum -a 256 -c kilo-vscode-darwin-x64.vsix.sha256 )
+            unzip -q "${RUNNER_TEMP}/exe/artefact/kilo-vscode-darwin-x64.vsix" 'extension/bin/*' -d "${RUNNER_TEMP}/exe"
+            echo "MESURE_MOTEUR=${RUNNER_TEMP}/exe/extension/bin/kua" >> "${GITHUB_ENV}"
+            echo "MESURE_MOTEUR_NATURE=moteur de Kua compile (run ${RUN})" >> "${GITHUB_ENV}"
           else
-            DEPOT="${GITHUB_REPOSITORY}"; RUN="${ASSEMBLER_RUN}"; FILTRE='.name | startswith("Kua-darwin-x64-assemble")'
+            echo 'console.log("vide")' > "${RUNNER_TEMP}/exe/vide.ts"
+            bun build --compile "${RUNNER_TEMP}/exe/vide.ts" --outfile "${RUNNER_TEMP}/exe/compile"
+            echo "MESURE_MOTEUR=${RUNNER_TEMP}/exe/compile" >> "${GITHUB_ENV}"
+            echo "MESURE_MOTEUR_NATURE=executable Bun compile vide" >> "${GITHUB_ENV}"
           fi
-          ID="$( gh api "repos/${DEPOT}/actions/runs/${RUN}/artifacts" \
-            --jq "[.artifacts[] | select((${FILTRE}) and .expired == false)] | if length == 1 then .[0].id else empty end" )"
-          [[ -n "${ID}" ]] || { echo "::error::artefact absent, expire ou en double dans le run ${RUN}"; exit 1; }
-          mkdir -p "${RUNNER_TEMP}/demarrage/app" "${RUNNER_TEMP}/demarrage/sortie"
-          gh api "repos/${DEPOT}/actions/artifacts/${ID}/zip" > "${RUNNER_TEMP}/demarrage/kua.zip"
-          ditto -x -k "${RUNNER_TEMP}/demarrage/kua.zip" "${RUNNER_TEMP}/demarrage/app"
-          rm "${RUNNER_TEMP}/demarrage/kua.zip"
-          [[ ! -f "${RUNNER_TEMP}/demarrage/app/assemblage.json" ]] || cat "${RUNNER_TEMP}/demarrage/app/assemblage.json"
-
-      - name: Page d'avant (variante « avant »)
-        if: ${{ inputs.avant_run != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          AVANT_RUN: ${{ inputs.avant_run }}
-        run: |
-          [[ "${AVANT_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
-          info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}" --jq '[.conclusion, .path] | join(" ")' )"
-          [[ "${info}" == "success .github/workflows/kua-extension.yml" ]] || { echo "::error::run ${AVANT_RUN} : ${info}"; exit 1; }
-          ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}/artifacts" \
-            --jq '[.artifacts[] | select(.name == "kua-agent-darwin-x64" and .expired == false)] | if length == 1 then .[0].id else empty end' )"
-          [[ -n "${ID}" ]] || { echo "::error::artefact absent ou expire dans le run ${AVANT_RUN}"; exit 1; }
-          AVANT="${RUNNER_TEMP}/demarrage/avant"
-          mkdir -p "${AVANT}"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${AVANT}/kua.zip"
-          ditto -x -k "${AVANT}/kua.zip" "${AVANT}"
-          ( cd "${AVANT}" && shasum -a 256 -c kilo-vscode-darwin-x64.vsix.sha256 )
-          unzip -q "${AVANT}/kilo-vscode-darwin-x64.vsix" 'extension/dist/*' -d "${AVANT}"
-          rm "${AVANT}/kua.zip" "${AVANT}/kilo-vscode-darwin-x64.vsix"
-          echo "KUA_AVANT=${AVANT}/extension/dist" >> "${GITHUB_ENV}"
 
       - name: Mesurer
-        timeout-minutes: 35
-        run: |
-          sleep 30 # laisse retomber la decompression et l'indexation de Spotlight
-          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
-          node kua/ecran/mesurer-demarrage.mjs "${RUNNER_TEMP}/demarrage/app/Kua.app" \
-            "${RUNNER_TEMP}/demarrage/sortie" "${PREPARATION}"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() }}
-        with:
-          name: demarrage-${{ matrix.preparation }}-${{ matrix.repetition }}-${{ matrix.assembler }}
-          path: ${{ runner.temp }}/demarrage/sortie
-          retention-days: 14
-          if-no-files-found: warn
-
-  resumer:
-    needs: demarrage
-    if: ${{ always() && inputs.assembler_run != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - name: Medianes et etendues
+        working-directory: packages/opencode
         env:
-          GH_TOKEN: ${{ github.token }}
+          KILO_CLIENT: vscode
         run: |
-          mkdir lus
-          gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -D lus
-          # Le bras (l'assemblage mesure) prefixe la preparation : chaque bras a ses medianes.
-          for DOSSIER in lus/demarrage-*; do
-            [[ ! -f "${DOSSIER}/etapes.tsv" ]] || awk -v bras="${DOSSIER##*-}" 'BEGIN { FS = OFS = "\t" } { $1 = bras ":" $1; print }' \
-              "${DOSSIER}/etapes.tsv" > "${DOSSIER}/bras.tsv"
-          done
-          node kua/ecran/resumer-demarrage.mjs lus/*/bras.tsv | tee resume.tsv
+          export MESURE_TS="${RUNNER_TEMP}/kua-ts/node_modules/typescript"
+          export MESURE_NODE="$( command -v node )"
+          bun --conditions=browser script/kua-mesure/mesurer.ts 2>&1 | tee "${RUNNER_TEMP}/mesure.log"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: mesure-tsserver-${{ matrix.runner }}
+          path: ${{ runner.temp }}/mesure.log
+          retention-days: 7
