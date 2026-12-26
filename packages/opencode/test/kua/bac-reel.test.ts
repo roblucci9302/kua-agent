@@ -18,6 +18,7 @@ import { builtin } from "@/kilocode/sandbox/network"
 import { executeTool, profile } from "@/kilocode/sandbox/policy"
 import { BackgroundProcessTool, type Params } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
+import { accorderLEditeur } from "@/kua/editeur"
 import { MessageID, SessionID } from "@/session/schema"
 import { EditTool } from "@/tool/edit"
 import { ShellTool } from "@/tool/shell"
@@ -54,9 +55,12 @@ const session = SessionID.make("ses_kua_bac_reel")
 /** Ce que l'utilisateur accepte : tout, rien, ou seulement la question de git, jamais une sortie du bac. */
 type Accord = boolean | "git"
 
+/** Ce qu'un autre programme fait pendant que l'utilisateur lit la question. */
+let pendantLaQuestion: (() => void) | undefined
+
 function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
   const extra: Record<string, unknown> = { sandboxed: true, sandboxEscalation: false }
-  return {
+  return accorderLEditeur({
     sessionID: session,
     messageID: MessageID.make("msg_kua_bac_reel"),
     callID: "appel",
@@ -72,8 +76,9 @@ function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
         const sortie = demande.metadata?.["horsDuBac"] !== undefined
         if (demande.permission === "sandbox_escalation" && accord && !(sortie && accord === "git"))
           extra["sandboxEscalation"] = true
+        pendantLaQuestion?.()
       }),
-  }
+  })
 }
 
 /** Un outil, dans le bac que le moteur lui donne ; `racine` : celui d'un moteur qui la croirait là. */
@@ -1134,6 +1139,31 @@ describe("kua bac reel", () => {
     expect(readdirSync(path.dirname(reglages))).toEqual(["settings.json"])
     expect((await bash(monde, "cat .vscode/settings.json; ls .vscode")).sortie).toContain("avantsettings.json")
   }, DELAI * 3)
+
+  test("après l'accord, l'outil d'écriture change `.vscode`, et ce fichier seulement", async () => {
+    const monde = creerMonde()
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    expect(await ecrire(monde, reglages, "un")).toBe(true)
+    expect(await ecrire(monde, reglages, "deux")).toBe(true)
+    expect(await ecrire(monde, path.join(monde.projet, ".VSCODE", "sous", "x.json"), "x")).toBe(true)
+    expect(readFileSync(reglages, "utf8")).toBe("deux")
+    // L'accord donné à l'outil ne sert pas à la commande qui suit.
+    await tenter(monde, "echo x > .vscode/settings.json; echo x > .vscode/mcp.json")
+    expect(readFileSync(reglages, "utf8")).toBe("deux")
+    // Un dossier ordinaire remplacé par un lien pendant la question : la question ne portait pas sur ces réglages.
+    const dossier = path.join(monde.projet, "dossier")
+    mkdirSync(dossier)
+    pendantLaQuestion = () => {
+      rmSync(dossier, { recursive: true })
+      symlinkSync(".vscode", dossier)
+    }
+    try {
+      expect(await ecrire(monde, path.join(dossier, "settings.json"), "trois")).toBe(false)
+    } finally {
+      pendantLaQuestion = undefined
+    }
+    expect(readFileSync(reglages, "utf8")).toBe("deux")
+  }, DELAI)
 
   test("`.vscode` plus bas reste ordinaire : installer un paquet local qui en contient un réussit", async () => {
     const monde = creerMonde()

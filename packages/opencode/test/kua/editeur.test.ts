@@ -4,19 +4,22 @@
 // tout est permis. Chaque refus se lit sur le disque. Le bac de macOS ne tourne pas ici : ce qu'il refuse pour de vrai aux
 // commandes est prouvé sur Mac (bac-reel.test.ts) ; ici, seulement ses décisions.
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Cause, Effect, Exit, Fiber, Layer, type Scope } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Database } from "@opencode-ai/core/database/database"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
+import { current, interdit, run, type Profile } from "@kilocode/sandbox"
+import { pourOutil, reglesFichiers } from "../../../kilo-sandbox/src/kua"
 import { Agent } from "@/agent/agent"
 import { ConfigProtection } from "@/kilocode/permission/config-paths"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { elargirPourGit } from "@/kua/bac"
+import { accorderLEditeur } from "@/kua/editeur"
 import { Permission } from "@/permission"
-import { MessageID } from "@/session/schema"
+import { MessageID, SessionID } from "@/session/schema"
 import { Session } from "@/session/session"
 import { ApplyPatchTool } from "@/tool/apply_patch"
 import { EditTool } from "@/tool/edit"
@@ -53,7 +56,7 @@ const contexteReel = Effect.fn(function* (sousAgent = false) {
   const session = sousAgent
     ? yield* sessions.create({ parentID: racine.id, title: "Sous-agent", permission: TOUT_PERMIS })
     : racine
-  const ctx: Tool.Context = {
+  return accorderLEditeur({
     sessionID: session.id,
     messageID: MessageID.make("msg_kua_editeur"),
     callID: "appel",
@@ -70,9 +73,36 @@ const contexteReel = Effect.fn(function* (sousAgent = false) {
         session,
         request: { ...demande, sessionID: session.id },
       }).pipe(Effect.asVoid, Effect.orDie),
-  }
-  return ctx
+  })
 })
+
+/** Le contexte d'un outil dont chaque question est acceptée ; `pendant` se joue le temps de la question. */
+function contexteAccepte(demandes: Demande[], pendant = () => {}): Tool.Context {
+  return accorderLEditeur({
+    sessionID: SessionID.make("ses_kua_editeur"),
+    messageID: MessageID.make("msg_kua_editeur"),
+    agent: "code",
+    abort: new AbortController().signal,
+    messages: [],
+    metadata: () => Effect.void,
+    ask: (demande) =>
+      Effect.sync(() => {
+        demandes.push(demande)
+        pendant()
+      }),
+  })
+}
+type Demande = Parameters<Tool.Context["ask"]>[0]
+
+/** Le bac de cet outil, tel qu'il est après la question sur ce fichier. */
+function apresAccord(monde: Monde, filepath: string, demandes: Demande[], pendant?: () => void): Promise<Profile> {
+  const demander = Effect.gen(function* () {
+    const ctx = contexteAccepte(demandes, pendant)
+    yield* ctx.ask({ permission: "edit", patterns: [path.relative(monde.projet, filepath)], always: ["*"], metadata: { filepath } })
+    return (yield* current)!
+  })
+  return scene(monde, run(profilDe(monde), demander))
+}
 
 const enAttente = Effect.fn(function* (nombre: number) {
   const permission = yield* Permission.Service
@@ -171,6 +201,7 @@ describe("kua editeur", () => {
           const refusee = yield* lancer(ctx, monde).pipe(Effect.exit, Effect.forkScoped)
           const premiere = (yield* enAttente(1))[0]!
           expect([nom, premiere.permission, premiere.metadata.disableAlways]).toEqual([nom, "edit", true])
+          expect([nom, premiere.metadata.editorSettings]).toEqual([nom, true]) // lue par la carte
           expect([nom, lire()]).toEqual([nom, "avant"])
           yield* permission.reply({ requestID: premiere.id, reply: "reject", interactive: true })
           expect([nom, message(yield* Fiber.join(refusee))]).toEqual([nom, expect.stringContaining("rejected permission")])
@@ -240,6 +271,53 @@ describe("kua editeur", () => {
     const ferme = await applique(profilDe(fichier))
     expect(ecrit(ferme, path.join(fichier.projet, "taches.json"))).toBe(false)
     expect(ecrit(ferme, path.join(fichier.projet, "autre.json"))).toBe(true)
+  })
+
+  test("un accord ouvre le bac de cet outil au fichier accepté, à lui seul, et jamais aux commandes", async () => {
+    const monde = mondeRegle()
+    const cible = path.join(monde.projet, REGLAGES)
+    const demandes: Demande[] = []
+    const bac = await apresAccord(monde, cible, demandes)
+    expect(demandes.map((demande) => demande.metadata.editorSettings)).toEqual([true])
+    expect(interdit(bac, cible)).toBe(false)
+    expect(interdit(bac, path.join(monde.projet, ".vscode"), "makeDirectory")).toBe(false)
+    expect(interdit(bac, path.join(monde.projet, ".vscode"), "remove")).toBe(true)
+    expect(interdit(bac, path.join(monde.projet, ".vscode", "mcp.json"))).toBe(true)
+    // Le texte lu par macOS : le même refus pour une commande et pour un outil, sauf le fichier accepté.
+    const refus = (profil: Profile) =>
+      reglesFichiers(profil).value.filter((ligne) => ligne.startsWith("(deny file-write* ") && ligne.includes("(v|V)"))
+    expect(refus(bac)).toEqual([expect.not.stringContaining("require-not")])
+    expect(refus(pourOutil(bac))).toEqual([expect.stringContaining("require-not (literal")])
+    const parametres = (profil: Profile) => reglesFichiers(profil).params.map(({ value }) => value)
+    expect(parametres(bac)).not.toContain(cible)
+    expect(parametres(pourOutil(bac))).toContain(cible)
+    // Un nouvel appel repart d'un bac sans accord.
+    expect(ecrit(await applique(profilDe(monde)), cible)).toBe(false)
+  })
+
+  test("un dossier ordinaire remplacé par un lien pendant la question ne donne rien", async () => {
+    const monde = mondeRegle()
+    const dossier = path.join(monde.projet, "dossier")
+    mkdirSync(dossier)
+    const demandes: Demande[] = []
+    const bac = await apresAccord(monde, path.join(dossier, "settings.json"), demandes, () => {
+      rmSync(dossier, { recursive: true })
+      symlinkSync(".vscode", dossier)
+    })
+    expect(demandes[0]?.metadata).not.toHaveProperty("editorSettings")
+    expect(interdit(bac, path.join(monde.projet, REGLAGES))).toBe(true)
+  })
+
+  test("un `.vscode` qui est un lien : l'outil demande aussi quand on lui nomme ce que vise le lien", async () => {
+    const monde = creerMonde()
+    mkdirSync(path.join(monde.projet, "conf"))
+    symlinkSync("conf", path.join(monde.projet, ".vscode"))
+    const cible = path.join(monde.projet, "conf", "settings.json")
+    const demandes: Demande[] = []
+    const bac = await apresAccord(monde, cible, demandes)
+    expect(demandes[0]?.metadata.editorSettings).toBe(true)
+    expect(interdit(bac, cible)).toBe(false)
+    expect(interdit(bac, path.join(monde.projet, "conf", "tasks.json"))).toBe(true)
   })
 
   test("après un accord git, `.vscode` se rouvre dans ce bac, et rien d'autre", async () => {

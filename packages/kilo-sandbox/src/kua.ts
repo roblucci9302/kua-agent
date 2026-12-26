@@ -44,6 +44,21 @@ export interface DepotCommun {
   readonly fiche: string
 }
 
+/**
+ * Les réglages de l'éditeur : le `.vscode` à la racine de chaque dossier ouvert, le seul que l'éditeur lit. Fermé aux
+ * commandes ; un outil y écrit ce que l'utilisateur vient d'accepter, et rien d'autre.
+ */
+export interface Editeur {
+  /** Les dossiers ouverts qui portent, ou porteraient, un `.vscode`. Chemins réels. */
+  readonly dossiers: ReadonlyArray<string>
+  /** Là où mènent un `.vscode` ou une de ses entrées qui sont des liens. Chemins réels. */
+  readonly liens: ReadonlyArray<string>
+  /** Les chemins réels acceptés pour l'outil en cours. Rempli après l'accord : une commande n'en profite jamais. */
+  readonly accords: Set<string>
+  /** Vrai dans le seul bac où le moteur écrit à la place d'un outil (`pourOutil`). */
+  readonly outil?: boolean | undefined
+}
+
 export interface ReglesKua {
   /** Les dossiers ouverts, figés : si l'un mène ailleurs, plus rien ne tourne dans ce bac. */
   readonly racines: ReadonlyArray<Racine>
@@ -64,6 +79,8 @@ export interface ReglesKua {
    * les parties connues : un dossier quelconque présenté comme un dépôt ne livre rien d'autre.
    */
   readonly git?: { readonly communs: ReadonlyArray<DepotCommun> } | undefined
+  /** Absent après un accord git : `git switch` doit pouvoir changer un `.vscode` suivi. */
+  readonly editeur?: Editeur | undefined
   readonly lecture?: Lecture | undefined
 }
 
@@ -80,6 +97,7 @@ interface Param {
 }
 
 const GIT = ".git"
+const EDITEUR = ".vscode"
 /** Entrées d'un dossier git qui font exécuter du code (`core.fsmonitor`, `core.hooksPath`, crochets, sous-modules). */
 const GIT_FERMES = ["config", "config.lock", "config.worktree", "config.worktree.lock", "commondir", "hooks", "modules"]
 /** Et celles d'un dossier de travail lié, sous `.git/worktrees/<nom>/` : git y range aussi ses sous-modules. */
@@ -212,12 +230,35 @@ export function illisible(
   return denyRead.some((regle) => dans(regle, cible)) || (kua?.lecture !== undefined && horsLecture(kua.lecture, cible))
 }
 
+/** Ce qui est fermé des réglages de l'éditeur : ses dossiers, et ce vers quoi leurs liens mènent. */
+const placesDeLEditeur = ({ dossiers, liens }: Editeur) => [...dossiers.map((dossier) => path.join(dossier, EDITEUR)), ...liens]
+
+/** Les dossiers à créer pour qu'un fichier accepté ait sa place. */
+const versUnAccord = ({ accords }: Editeur, dossier: string) => [...accords].some((accord) => strictement(dossier, accord))
+
+/** Dans les réglages de l'éditeur, hors de ce que l'utilisateur vient d'accepter. */
+function editeurFerme(editeur: Editeur, cible: string, geste: string) {
+  const dedans =
+    editeur.liens.some((lien) => dans(arbre(lien), cible)) ||
+    editeur.dossiers.some((dossier) => plier(depuis(dossier, cible)?.[0] ?? "") === EDITEUR)
+  if (!dedans || editeur.accords.has(cible)) return false
+  return geste !== "makeDirectory" || !versUnAccord(editeur, cible)
+}
+
+/** Le même bac, pour ce que le moteur écrit à la place d'un outil : les accords de cet outil y comptent. */
+export function pourOutil(profil: Profile): Profile {
+  const { kua } = profil.filesystem
+  if (!kua?.editeur) return profil
+  return { ...profil, filesystem: { ...profil.filesystem, kua: { ...kua, editeur: { ...kua.editeur, outil: true } } } }
+}
+
 /** Vrai si une règle de Kua interdit d'écrire là. `cible` est un chemin réel, `geste` ce que le moteur veut y faire. */
 export function interdit(profil: Profile, cible: string, geste = "writeFile"): boolean {
   if (illisible(profil, cible)) return true
   const regles = profil.filesystem.kua
   if (!regles) return false
   if (horsPartie(profil, cible)) return true
+  if (regles.editeur && editeurFerme(regles.editeur, cible, geste)) return true
   const git = dansGit(regles, cible)
   if (
     plier(path.basename(cible)) === plier(TETE) &&
@@ -263,7 +304,8 @@ function ancetres(profil: Profile, proteges: ReadonlyArray<PathRule>) {
 function fixes(profil: Profile) {
   const { allowWrite, denyRead, kua } = profil.filesystem
   const racines = new Set(kua ? allowWrite.map((regle) => regle.path) : [])
-  const parents = ancetres(profil, [...(denyRead ?? []), ...(kua ? [...kua.verrous, ...allowWrite] : [])])
+  const editeur = kua?.editeur ? placesDeLEditeur(kua.editeur).map(arbre) : []
+  const parents = ancetres(profil, [...(denyRead ?? []), ...(kua ? [...kua.verrous, ...allowWrite] : []), ...editeur])
   return { racines, parents: [...parents].filter((dossier) => !racines.has(dossier)) }
 }
 
@@ -367,6 +409,7 @@ export function normaliserKua(
           Effect.map(canoniser(regle.path), (vrai): PathRule => ({ path: vrai, kind: regle.kind })),
         ),
         ...(regles.git ? { git: { communs: yield* Effect.forEach(regles.git.communs, suivreCommun) } } : {}),
+        ...(regles.editeur ? { editeur: regles.editeur } : {}),
         ...(regles.lecture ? { lecture: regles.lecture } : {}),
       },
     }
@@ -445,6 +488,25 @@ function reglesLecture(lecture: Lecture, texte: Redaction) {
   ]
 }
 
+/** Les réglages de l'éditeur : fermés, sauf, pour un outil, ce que l'utilisateur vient d'accepter et de quoi le ranger. */
+function reglesEditeur(editeur: Editeur, texte: Redaction) {
+  const accords = editeur.outil ? [...editeur.accords] : []
+  const ouvrir = (place: string, filtre: string) => {
+    const ici = accords.filter((accord) => dans(arbre(place), accord))
+    const etapes = ici.flatMap((accord) => {
+      const segments = depuis(place, accord) ?? []
+      return segments.map((_, rang) => path.join(place, ...segments.slice(0, rang)))
+    })
+    const laisses = [...new Set([...ici, ...etapes])].map((chemin) => texte.chemin({ path: chemin, kind: "literal" }))
+    return `(deny file-write* ${sauf(filtre, laisses)})`
+  }
+  return [
+    "; Kua : les reglages de l'editeur ne s'ecrivent pas par une commande",
+    ...editeur.dossiers.map((dossier) => ouvrir(dossier, texte.suite(dossier, `/${motif(EDITEUR)}(/|$)`))),
+    ...editeur.liens.map((lien) => ouvrir(lien, texte.chemin(arbre(lien)))),
+  ]
+}
+
 /** Règles de fichiers de Kua, à écrire après celles de Kilo : la dernière qui convient l'emporte. */
 export function reglesFichiers(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
   const texte = new Redaction()
@@ -468,6 +530,7 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
       const ouverts = ouvertsAGit(regles).map((dossier) => texte.chemin({ path: dossier, kind: "subtree" }))
       refuser("file-write*", sauf(texte.suite(racine, nommes([GIT])), ouverts))
     }
+    if (regles.editeur) value.push(...reglesEditeur(regles.editeur, texte))
     // Chaque dossier git ouvert : où il est, et ce qui mène de là à lui.
     const depots = regles.git
       ? [

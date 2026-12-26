@@ -37,7 +37,8 @@ import { Database } from "@opencode-ai/core/database/database"
 import type { Node } from "web-tree-sitter"
 import { concerne } from "./bac-defaut"
 import { besoinDeGit, lire, type Besoin } from "./bac-git"
-import { detours, figerDossier, figerProjet, noterOuverture } from "./bac-racines"
+import { detours, figerDossier, figerProjet, noterOuverture, projetsOuverts } from "./bac-racines"
+import { liensDeLEditeur } from "./editeur"
 
 /** Où vit l'utilisateur. Les essais en donnent un faux ; le produit prend les vrais. */
 export interface Lieux {
@@ -304,6 +305,8 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   const personnels = lieux.maisons.flatMap((m) => [".kua", ".kilo", ".kilocode"].map((nom) => path.join(m, nom)))
   const verrous = [data, cache, config, state, log, repos, bin, ...personnels]
   const profond = [...new Set([...verrous.map(reel), ...maisons])]
+  // L'éditeur ne lit que le `.vscode` d'un dossier ouvert : plus bas, un paquet installé peut en contenir un.
+  const edites = [...new Set([...projets, ...projetsOuverts().filter((p) => projets.some((q) => strictementSous(q, p)))])]
   const reglages = [process.env.KILO_CONFIG_DIR, process.env.KILO_CONFIG].filter((v): v is string => !!v)
   return {
     filesystem: {
@@ -318,6 +321,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
         projets,
         verrous: verrous.map(dossier),
         maisons: lieux.maisons,
+        editeur: { dossiers: edites, liens: edites.flatMap(liensDeLEditeur), accords: new Set() },
         rouverts: [
           ...projets.map((projet) => ({ depuis: projet, chemin: PLANS_DU_PROJET })),
           ...(demande.plansCommuns ? [{ depuis: data, chemin: path.relative(data, plans) }] : []),
@@ -447,7 +451,10 @@ function depotCommun(projet: string, maisons: readonly string[]): DepotCommun | 
 const LUES = ["HEAD", "config", "packed-refs", "shallow", "info", "objects", "refs", "logs", "reftable"]
 const partiesLues = ({ depot, fiche }: DepotCommun) => [fiche, ...LUES.map((nom) => path.join(depot, nom))]
 
-/** Le même bac, où `git` peut travailler : `.git` s'écrit, sauf ce qui exécuterait du code. Aucune clé ne s'y ouvre. */
+/**
+ * Le même bac, où `git` peut travailler : `.git` s'écrit, sauf ce qui exécuterait du code, et `.vscode` aussi, qu'un
+ * changement de branche peut toucher. Aucune clé ne s'y ouvre.
+ */
 export function elargirPourGit(bac: Profile): Profile {
   const regles = bac.filesystem.kua
   if (!regles) return bac
@@ -461,7 +468,7 @@ export function elargirPourGit(bac: Profile): Profile {
       ...bac.filesystem,
       allowWrite: [...bac.filesystem.allowWrite, ...communs.map(({ depot }) => dossier(depot))],
       denyNames: bac.filesystem.denyNames.filter((nom) => nom !== GIT),
-      kua: { ...regles, git: { communs } },
+      kua: { ...regles, git: { communs }, editeur: undefined },
     },
   }
 }

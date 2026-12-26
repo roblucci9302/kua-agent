@@ -35,6 +35,7 @@ import { BoardEnabled } from "@/kilocode/board/enabled"
 import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 // kilocode_change end
 import { isRecord } from "@/util/record"
+import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
 const MCP_RESOURCE_TOOLS = {
@@ -107,7 +108,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       sandboxed, // kilocode_change
       sandboxEscalation: false,
     }
-    return {
+    // kua_change: M12b-3b, a click on the editor settings opens the sandbox to those files only
+    return accorderLEditeur({
       sessionID: input.session.id,
       abort: options.abortSignal!,
       messageID: input.processor.message.id,
@@ -169,7 +171,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           Effect.asVoid,
           Effect.orDie,
         ),
-    }
+    }) // kua_change: M12b-3b
   }
   // kilocode_change end
 

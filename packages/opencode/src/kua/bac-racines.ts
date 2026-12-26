@@ -77,6 +77,9 @@ export function figerProjet(chemin: string): Racine {
   return { ecrit, reel, remede: "projet" }
 }
 
+/** Les vrais dossiers des projets que ce moteur a ouverts. */
+export const projetsOuverts = () => [...new Set(connues[PROJETS].values())]
+
 /** Un autre dossier ouvert (temporaire, caches, ajouté par l'utilisateur), et l'endroit où il menait pour ce moteur. */
 export function figerDossier(chemin: string, maisons: readonly string[]): Racine {
   const ecrit = path.resolve(chemin)

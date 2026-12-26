@@ -237,7 +237,7 @@ jobs:
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
-        kua editeur >=6
+        kua editeur >=9
         kua projet : reglages >=23
         kua projet : outils >=2
         kua lance par le projet >=55
