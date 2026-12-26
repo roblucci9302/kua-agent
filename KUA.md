@@ -128,7 +128,8 @@ Ajouté :
   ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
   Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas).
-  Le compte rendu donne à chaque échec sa cause (travail jugé, outil, machine, non classé) ; `bilan-solidite.sh [n]
+  Le compte rendu donne à chaque échec sa cause (travail jugé, outil, machine, non classé ; « outil » et « machine »
+  seulement sur une panne que Kua n'a pas pu causer) ; `bilan-solidite.sh [n]
   [branche]` compte, sur les derniers runs, les échecs qui ne venaient pas du travail jugé.
   Un réglage sans effet (« langue » sur un parcours qui ne regarde pas l'agent, « theme » sur un parcours qui choisit
   le sien) est refusé avant tout lancement, par le contrôle des scénarios et par le banc (`reglages-sans-effet.mjs`). Parcours

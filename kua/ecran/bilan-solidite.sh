@@ -5,7 +5,8 @@
 # Usage : kua/ecran/bilan-solidite.sh [n] [branche]     (55 runs par défaut, toutes les branches)
 #
 # La cause est celle qu'écrit le compte rendu (rapport.json). Un run sans compte rendu se classe par son étape en
-# échec, seulement si Kua n'y a jamais été ouvert. Tout le reste est « non classé » : rien n'est deviné. « travail
+# échec, seulement si elle prouve que Kua n'y est pour rien (une signature cassée ne le prouve pas). Tout le reste est
+# « non classé » : rien n'est deviné. « travail
 # jugé » veut dire que le banc a mesuré un écart ; une erreur du banc découverte après coup n'y est pas reclassée.
 # Sortie : 0, 2 usage, 3 pas pu être fait (GitHub illisible). Écrit pour le bash 3.2 de macOS ; demande gh, jq, unzip.
 
@@ -37,7 +38,7 @@ done
 # La cause d'un run sans compte rendu déposé, d'après l'étape de GitHub qui a échoué.
 cause_de_l_etape() { # nom de l'étape
   case "$1" in
-    "Essais de l'outil" | "Controler les entrees" | "Controler le run d'assemblage" | "Decompresser et controler la signature" | "Resoudre les versions de l'application") echo outil ;;
+    "Essais de l'outil" | "Controler les entrees" | "Controler le run d'assemblage" | "Resoudre les versions de l'application") echo outil ;;
     "Set up job" | "Run actions/"* | "Telecharger l'application assemblee") echo machine ;;
     *) echo non-classe ;;
   esac
@@ -95,4 +96,4 @@ ligne "travail jugé" travail
 ligne "outil" outil
 ligne "machine" machine
 ligne "non classé" non-classe
-echo "Échecs qui ne venaient pas du travail jugé : $(( $( compte outil ) + $( compte machine ) )) sur ${ECHECS} ($( compte non-classe ) non classés)"
+echo "Sur ${ECHECS} échecs : $(( $( compte outil ) + $( compte machine ) )) prouvés hors du travail jugé (outil ou machine), $( compte travail ) du travail jugé, $( compte non-classe ) non classés"
