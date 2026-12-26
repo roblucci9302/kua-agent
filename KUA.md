@@ -1395,6 +1395,7 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   claire) ; « Ouvrir le fichier » est un bouton cerné, à gauche, chemin court et complet au survol ; les champs
   d'une variable et les boutons à croix des Réglages sont nommés (`webview-ui/src/kua/serveur.ts`,
   `components/settings/`).
+- Le curseur de la taille du texte prend la couleur des boutons du thème (`webview-ui/src/styles/settings.css`).
 
 ## Construire puis assembler
 
