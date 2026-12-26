@@ -15,6 +15,8 @@ import { TsClient } from "../kilocode/ts-client" // kilocode_change
 import { NonNegativeInt } from "@opencode-ai/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LspEvent } from "@opencode-ai/schema/lsp-event"
+import { gardeDuProjet } from "@/kua/verificateurs" // kua_change: M12b-3b
+import { introuvable, ouvrir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 export const Event = LspEvent
 
@@ -171,13 +173,16 @@ const layer = Layer.effect(
                 id: name,
                 root: existing?.root ?? (async (_file, ctx) => ctx.directory),
                 extensions: item.extensions ?? existing?.extensions ?? [],
-                spawn: async (root) => ({
-                  process: lspspawn(item.command[0], item.command.slice(1), {
-                    cwd: root,
-                    env: { ...process.env, ...item.env },
-                  }),
-                  initialization: item.initialization,
-                }),
+                // kua_change: start - M12b-3b: in the sandbox, a missing command is not reported as stopped by the sandbox
+                spawn: async (root) => {
+                  const env = { ...process.env, ...item.env }
+                  if (introuvable(item.command[0], root, env)) return undefined
+                  return {
+                    process: lspspawn(item.command[0], item.command.slice(1), { cwd: root, env }),
+                    initialization: item.initialization,
+                  }
+                },
+                // kua_change: end
               }
             }
           }
@@ -201,6 +206,14 @@ const layer = Layer.effect(
             await Promise.all(s.clients.map((client) => client.shutdown()))
           }),
         )
+        // kua_change: start - M12b-3b: when the sandbox changes, every server stops, and the next file starts it again
+        const quitter = ouvrir(ctx, () => {
+          const { clients } = s
+          Object.assign(s, { clients: [], broken: new Set(), spawning: new Map() } satisfies Omit<State, "servers">)
+          return Promise.allSettled(clients.map((client) => client.shutdown()))
+        })
+        yield* Effect.addFinalizer(() => Effect.promise(quitter))
+        // kua_change: end
 
         return s
       }),
@@ -209,32 +222,46 @@ const layer = Layer.effect(
     const getClients = Effect.fnUntraced(function* (file: string) {
       const ctx = yield* InstanceState.context
       if (!containsPath(file, ctx)) return [] as LSPClient.Info[]
-      const s = yield* InstanceState.get(state)
+      // kua_change: start - M12b-3b: `garde` runs the servers in the sandbox; the copy leaves a stopped start on its own
+      if (Object.keys((yield* InstanceState.get(state)).servers).length === 0) return [] as LSPClient.Info[]
+      let garde = yield* gardeDuProjet(yield* config.get())
+      let s = { ...(yield* InstanceState.get(state)) }
+      while (garde.relevee) {
+        // The rule changed in between: what starts under the old one would stay stopped under the new one.
+        garde = yield* gardeDuProjet(yield* config.get())
+        s = { ...(yield* InstanceState.get(state)) }
+      }
+      // kua_change: end
       const clients = yield* Effect.promise(async () => {
         const extension = path.parse(file).ext || file
         const result: LSPClient.Info[] = []
         let updated = 0
 
         async function schedule(server: LSPServer.Info, root: string, key: string) {
-          const handle = await server
-            .spawn(root, ctx, flags)
+          const handle = await garde
+            .demarrer(server.id, () => server.spawn(root, ctx, flags)) // kua_change: M12b-3b
             .then((value) => {
               if (!value) s.broken.add(key)
               return value
             })
-            .catch(() => {
+            .catch((cause) => {
+              garde.dire(server.id, cause) // kua_change: M12b-3b
               s.broken.add(key)
               return undefined
             })
 
           if (!handle) return undefined
-          const client = await LSPClient.create({
+          // kua_change: start - M12b-3b
+          const reponse = LSPClient.create({
             serverID: server.id,
             server: handle,
             root,
             directory: ctx.directory,
             instance: ctx,
-          }).catch(async () => {
+          })
+          const client = await garde.pret(handle.process, reponse).catch(async (cause) => {
+            garde.dire(server.id, cause)
+            // kua_change: end
             s.broken.add(key)
             await Process.stop(handle.process)
             return undefined
@@ -266,7 +293,7 @@ const layer = Layer.effect(
               result.push(existing)
               continue
             }
-            const client = TsClient.create({ root, ctx })
+            const client = garde.creer(server.id, () => TsClient.create({ root, ctx })) // kua_change: M12b-3b, its checks start in the sandbox
             s.clients.push(client)
             result.push(client)
             updated++
@@ -282,7 +309,7 @@ const layer = Layer.effect(
 
           const inflight = s.spawning.get(root + server.id)
           if (inflight) {
-            const client = await inflight
+            const client = await garde.attendre(inflight) // kua_change: M12b-3b
             if (!client) continue
             result.push(client)
             continue
@@ -297,7 +324,7 @@ const layer = Layer.effect(
             }
           })
 
-          const client = await task
+          const client = await garde.attendre(task) // kua_change: M12b-3b, the agent does not wait for a mute server
           if (!client) continue
 
           result.push(client)

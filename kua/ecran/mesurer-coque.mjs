@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-reglages-pages|agent-reglages-projet|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-reglages-pages|agent-reglages-projet|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -120,6 +120,8 @@
 // "allow"`. L'agent demande à l'écrire : la carte paraît quand même et dit pourquoi ; « Refuser » : rien ne change. La même
 // demande redonne une carte ; « Autoriser une fois » : le contenu exact est écrit. Une commande, dans la protection,
 // n'écrit pas dans .vscode et écrit un fichier ordinaire.
+// agent-verificateur-normal et agent-verificateur (M12b-3b, verificateurs.mjs) : un serveur de langage allumé par
+// l'utilisateur sert dans la protection, sans avis ; un second, qui écrit hors du projet, est nommé dans un avis de l'éditeur.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
@@ -155,6 +157,7 @@ import { fileURLToPath } from "node:url";
 import { installerCapacites2 } from "./capacites-2.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
+import { installerVerificateurs } from "./verificateurs.mjs";
 
 // Mesures attendues (design-system § 3), en pixels CSS.
 const HAUTEUR_TITRE = 40;
@@ -577,7 +580,7 @@ export async function preparerMoteur(espace, etat, profil) {
     if (await portOuvert(espace.portRelais)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
   }
   // `tableau: false` coupe le tableau partagé des agents (témoin d'agent-equipe) ; absent, le réglage n'est pas écrit.
-  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction, shared_agent_board: profil.tableau, sandbox: profil.sandbox, ...profil.reglages }, null, 2)}\n`);
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction, shared_agent_board: profil.tableau, sandbox: profil.sandbox, lsp: profil.lsp, ...profil.reglages }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
     ...env,
@@ -5251,6 +5254,12 @@ installerReglagesAgent({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, DOC_AGENT, OUTILS_PAGE, ID_AGENT, connecter,
   ligne, attendre, attendreCondition, ouvrirVueAgent, pointer, imageDe,
   configuration: (espace) => join(espace.racine, "xdg", "config", NOM_MOTEUR, FICHIER_CONFIGURATION),
+});
+
+// --- Un vérificateur de code qui ne démarre pas (verificateurs.mjs) : agent-verificateur ----------------------------
+export const { juger: jugerVerificateurs } = installerVerificateurs({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
+  ligne, attendre, ouvrirVueAgent, envoyerQuestion, imageDe, lireJournalFaux, textesDe,
 });
 
 async function capturer(client, fichier) {

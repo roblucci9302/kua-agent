@@ -16,6 +16,7 @@ import { spawn } from "./launch"
 import { Npm } from "@opencode-ai/core/npm"
 import { TsCheck } from "../kilocode/ts-check" // kilocode_change
 import type { RuntimeFlags } from "@/effect/runtime-flags"
+import { noterAbsent } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 const log = Log.create({ service: "lsp.server" }) // kilocode_change
 const pathExists = async (p: string) =>
@@ -325,7 +326,7 @@ export const Biome: Info = {
     ".gql",
     ".html",
   ],
-  async spawn(root) {
+  async spawn(root, _ctx, flags) { // kua_change: `flags`
     const localBin = path.join(root, "node_modules", ".bin", "biome")
     let bin: string | undefined
     if (await Filesystem.exists(localBin)) bin = localBin
@@ -339,6 +340,7 @@ export const Biome: Info = {
     if (!bin) {
       const resolved = Module.resolve("biome", root)
       if (!resolved) return
+      if (flags.disableLspDownload) return // kua_change: M12b-3b, like every other server, it asks nothing of npm
       bin = await Npm.which("biome")
       if (!bin) return
       args = ["lsp-proxy", "--stdio"]
@@ -877,7 +879,7 @@ export const SourceKit: Info = {
 
     const lspLoc = await output(["xcrun", "--find", "sourcekit-lsp"])
 
-    if (lspLoc.code !== 0) return
+    if (lspLoc.code !== 0) return noterAbsent() // kua_change: M12b-3b, "not found" is not a failure of the sandbox
 
     const bin = lspLoc.text.trim()
 
@@ -1197,6 +1199,8 @@ export const JDTLS: Info = {
       return
     }
     const javaMajorVersion = await run(["java", "-version"]).then((result) => {
+      // kua_change: M12b-3b, the command exists on a Mac without Java, and in a version manager without a chosen version
+      if (/unable to locate a java runtime|no (java runtime present|version is set|preset version)|not installed/i.test(result.stderr.toString())) noterAbsent()
       const m = /"(\d+)\.\d+\.\d+"/.exec(result.stderr.toString())
       return !m ? undefined : parseInt(m[1])
     })

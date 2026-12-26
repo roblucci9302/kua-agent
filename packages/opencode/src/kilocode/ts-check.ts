@@ -1,5 +1,6 @@
 // kilocode_change - new file
 import { model as modelEnv } from "@/kilocode/process/env" // kua_change: M12b-3a
+import { preparer, signalerArret, suivre } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import type { Diagnostic } from "vscode-languageserver-types"
 import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
@@ -12,6 +13,7 @@ export namespace TsCheck {
   // Match: file(line,col): error TSxxxx: message
   const DIAG_RE = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.*)$/
   const GLOBAL_RE = /\b(?:error|fatal)\s+TS\d+:/m
+  const REFUS_RE = /\berror\s+TS5033:/ // kua_change: M12b-3b, "Could not write file"
 
   export async function run(root: string, signal?: AbortSignal): Promise<Map<string, Diagnostic[]> | undefined> {
     if (signal?.aborted) {
@@ -43,13 +45,18 @@ export namespace TsCheck {
     // reuse the cache and typically finish in ~200-400ms.
     const proc = (() => {
       try {
-        return Bun.spawn([bin, "--noEmit", "--pretty", "false", "--incremental"], {
+        // kua_change: start - M12b-3b: in the sandbox when it is on; `modelEnv`: none of Kua's internal access (M12b-3a)
+        const args = ["--noEmit", "--pretty", "false", "--incremental"]
+        const lance = preparer({ commande: bin, args, cwd: root, env: modelEnv() })
+        const check = Bun.spawn([lance.commande, ...lance.args], {
           cwd: root,
           stdout: "pipe",
           stderr: "pipe",
           windowsHide: true,
-          env: modelEnv(), // kua_change: M12b-3a, a project's checker sees none of Kua's internal access
+          env: lance.env,
         })
+        return suivre(check)
+        // kua_change: end
       } catch (error) {
         log.error("failed to spawn typescript checker", { root, bin, error })
         return undefined
@@ -173,6 +180,9 @@ export namespace TsCheck {
       arr.push(diag)
       result.set(normalized, arr)
     }
+
+    // kua_change: M12b-3b, it died without a word, or could not write its cache: in the sandbox, the user is told
+    if (code !== 0 && result.size === 0 && (!stdout.trim() || REFUS_RE.test(text))) signalerArret(code)
 
     if (result.size === 0 && GLOBAL_RE.test(text)) {
       log.warn("ts check reported a global compiler error", {

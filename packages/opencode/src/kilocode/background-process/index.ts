@@ -31,7 +31,7 @@ import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
 import type { Profile } from "@kilocode/sandbox" // kua_change: M12a
-import { bacDeReprise, confiner } from "@/kua/bac-arriere-plan" // kua_change: M12a
+import { bacDeReprise, confiner, inscriptibles, tenirPendant } from "@/kua/bac-arriere-plan" // kua_change: M12a
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -174,6 +174,7 @@ export namespace BackgroundProcess {
     disposed?: boolean
     bac?: Profile // kua_change: M12a, the sandbox it runs in
     dansLeBac?: boolean // kua_change: M12a, known even after a restart of the engine
+    dossiers?: readonly string[] // kua_change: M12b-3b, where that sandbox can write, read by `kua/bac-persistants.ts`
   }
 
   const Persisted = Schema.Struct({
@@ -182,6 +183,7 @@ export namespace BackgroundProcess {
     info: Info,
     start: StartInput,
     bac: Schema.optional(Schema.Boolean), // kua_change: M12a, never restarted outside of the sandbox
+    dossiers: Schema.optional(Schema.Array(Schema.String)), // kua_change: M12b-3b
   }).pipe(withStatics((s) => ({ zod: zod(s) })))
   type Persisted = Schema.Schema.Type<typeof Persisted>
 
@@ -305,6 +307,7 @@ export namespace BackgroundProcess {
           info,
           start: active.start,
           ...(active.dansLeBac ? { bac: true } : {}), // kua_change: M12a
+          ...(active.dossiers ? { dossiers: active.dossiers } : {}), // kua_change: M12b-3b
         } satisfies Persisted,
         0o600,
       )
@@ -993,7 +996,8 @@ export namespace BackgroundProcess {
           })
         : [lance.shell, ...lance.args]
     // kua_change: end
-    const proc = await Promise.resolve()
+    // kua_change: M12b-3b, no code checker is left outside where this process can write
+    const proc = await tenirPendant(bac, () => Promise.resolve()
       .then(() =>
         spawn(cmd[0], cmd.slice(1), {
           cwd,
@@ -1007,7 +1011,7 @@ export namespace BackgroundProcess {
         if (logpath) await rm(logpath, { force: true })
         if (control) await rm(control, { force: true })
         throw err
-      })
+      }))
     const now = Date.now()
     const active: Active = {
       ctx: state.ctx,
@@ -1038,6 +1042,7 @@ export namespace BackgroundProcess {
       offset: 0,
       bac, // kua_change: M12a
       dansLeBac: bac !== undefined, // kua_change: M12a
+      dossiers: bac && inscriptibles(bac), // kua_change: M12b-3b
     }
     const processes = owner(state, lifetime)
     processes.set(id, active)
@@ -1164,6 +1169,7 @@ export namespace BackgroundProcess {
         offset: 0,
         saved: true,
         dansLeBac: record.bac === true, // kua_change: M12a
+        dossiers: record.dossiers, // kua_change: M12b-3b
       }
       active.info.output = ""
       active.info.ports = []

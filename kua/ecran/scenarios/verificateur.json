@@ -1,0 +1,18 @@
+{
+  "titre": "Un vérificateur de code qui ne démarre pas est annoncé",
+  "etapes": [
+    {
+      "nom": "L’agent écrit un fichier, un vérificateur de code le relit",
+      "attendu": "Le vérificateur fonctionne dans la protection, et aucun avis ne paraît",
+      "mode": "agent-verificateur-normal",
+      "langue": "fr"
+    },
+    {
+      "nom": "Un second vérificateur veut écrire hors du projet",
+      "attendu": "Il ne démarre pas, un avis le nomme et dit pourquoi, et l’agent finit son travail",
+      "mode": "agent-verificateur",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

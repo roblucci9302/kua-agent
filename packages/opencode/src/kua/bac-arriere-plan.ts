@@ -1,8 +1,10 @@
 // kua_change: module de Kua (M12a, « le bac à sable ») : un serveur lancé par l'agent tourne dans le même bac que ses
 // commandes. Le moteur lance ces processus lui-même, sans passer par le lanceur que le bac hérité surveille : sans ce
 // module, `background_process` serait refusé (Kilo) ou tournerait dehors.
+import type { ChildProcess } from "node:child_process"
 import { Effect } from "effect"
 import { confine, current, type Profile } from "@kilocode/sandbox"
+import { tenir } from "./verificateurs-postes"
 
 export interface Lancement {
   readonly shell: string
@@ -38,6 +40,28 @@ export function confiner(bac: Profile, lancement: Lancement): Promise<Lancement>
       ),
     ),
   )
+}
+
+/** Les dossiers où ce bac laisse écrire. */
+export const inscriptibles = (bac: Profile) => bac.filesystem.allowWrite.map((regle) => regle.path)
+
+/**
+ * Lance un processus qui écrira dans son bac après la fin de l'outil : il compte tant qu'il vit, et ne part qu'une fois arrêtés
+ * les vérificateurs de dehors (M12b-3b). Hors du bac, rien ne change.
+ */
+export async function tenirPendant<P extends ChildProcess>(bac: Profile | undefined, lancer: () => Promise<P>): Promise<P> {
+  if (!bac) return lancer()
+  const { arretes, lacher } = tenir(inscriptibles(bac))
+  try {
+    await arretes
+    const processus = await lancer()
+    processus.once("exit", lacher)
+    processus.once("error", lacher)
+    return processus
+  } catch (cause) {
+    lacher()
+    throw cause
+  }
 }
 
 /** Un processus lancé dans le bac ne repart jamais dehors, même demandé par l'écran ou après un redémarrage. */
