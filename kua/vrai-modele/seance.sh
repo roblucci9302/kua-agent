@@ -33,6 +33,10 @@ controler() { # nom, code attendu
 }
 
 sudo -u "${UTILISATEUR}" mkdir -p "${SORTIE}"
+# -a : sans lui, pgrep tait ses propres ancêtres, et le programme de GitHub en est un.
+{ pgrep -a -f 'vrai-modele/passerelle.mjs' | sed 's/^/passerelle /'; pgrep -a -f 'Runner.Worker' | sed 's/^/Runner.Worker /'; } > "${CONTROLE%/*}/cibles.txt" \
+  || echec "un programme a proteger est introuvable" 3
+chmod 644 "${CONTROLE%/*}/cibles.txt"
 
 echo "::group::Témoin : sans séparation, le contrôle doit trouver"
 comme_kua env "CLE_TEMOIN=sk-""ant-temoin-$( openssl rand -hex 16 )" /bin/sleep 600 &

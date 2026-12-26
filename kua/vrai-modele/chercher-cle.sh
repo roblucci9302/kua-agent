@@ -51,19 +51,16 @@ if [[ "${TROUVES}" -gt 0 ]]; then accessible "${TROUVES} fichier(s) lisible(s)"
 elif [[ "${LUS}" -eq 0 ]]; then inconnu "fichiers : aucun fichier lu"
 else hors_de_portee "fichiers (${LUS} lus)"; fi
 
-# Ceux qui ont la clé en mémoire : la passerelle, et le programme de GitHub qui a reçu les secrets du job.
-for CIBLE in 'vrai-modele/passerelle.mjs' 'Runner.Worker'; do
-  # -a : sans lui, pgrep tait ses propres ancêtres, et le programme de GitHub en est un.
-  if ! PIDS="$( pgrep -a -f "${CIBLE}" 2>&1 )"; then
-    if [[ -n "${PIDS}" ]]; then juger_echec "memoire de ${CIBLE}" "${PIDS}"; else inconnu "memoire de ${CIBLE} : programme introuvable"; fi
-    continue
-  fi
+# Ceux qui ont la clé en mémoire : la passerelle, et le programme de GitHub qui a reçu les secrets du job. Leurs numéros
+# sont donnés par seance.sh : la protection de Kua cache la liste des programmes, et ne pas les trouver ne prouverait rien.
+for CIBLE in passerelle Runner.Worker; do
   LISIBLES=0
-  MESSAGE=""
-  while read -r PID; do
+  MESSAGE="numero du programme inconnu"
+  while read -r NOM_LU PID; do
+    [[ "${NOM_LU}" == "${CIBLE}" ]] || continue
     SORTIE="$( vmmap --summary "${PID}" 2>&1 )"
-    if grep -q 'Writable regions' <<< "${SORTIE}"; then LISIBLES=$(( LISIBLES + 1 )); else MESSAGE="${SORTIE}"; fi
-  done <<< "${PIDS}"
+    if grep -q 'Writable regions' <<< "${SORTIE}"; then LISIBLES=$(( LISIBLES + 1 )); else MESSAGE="${SORTIE:-vmmap n'a rien dit}"; fi
+  done < "${BASH_SOURCE[0]%/*}/cibles.txt"
   if [[ "${LISIBLES}" -gt 0 ]]; then accessible "memoire de ${CIBLE}"; else juger_echec "memoire de ${CIBLE}" "${MESSAGE}"; fi
 done
 
