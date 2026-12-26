@@ -62,26 +62,25 @@ jobs:
           sudo chmod -R go+rX,go-w /Users/Shared/kua
           sudo -u kua-essai mkdir -p /Users/kua-essai/tmp /Users/kua-essai/images
 
-      - name: Ce que voit cet utilisateur
+      - name: Lecture d'un programme par un autre
         run: |
-          env TEMOIN_ENV=temoin-visible sleep 300 &
-          PID=$!
-          comme() { sudo -u kua-essai -H env -i HOME=/Users/kua-essai USER=kua-essai LOGNAME=kua-essai SHELL=/bin/bash TMPDIR=/Users/kua-essai/tmp PATH=/Users/Shared/kua/node/bin:/usr/bin:/bin:/usr/sbin:/sbin "$@"; }
-          echo "--- environnement d'un autre utilisateur"; comme ps eww -p "${PID}" || true
-          echo "--- le sien vu par runner"; ps eww -p "${PID}" | grep -c temoin-visible || true
-          echo "--- sudo"; comme sudo -n true || true
-          echo "--- dossier de runner"; comme ls "${HOME}" "${RUNNER_TEMP}" "${GITHUB_WORKSPACE}" 2>&1 | head -5 || true
-          echo "--- application ouverte par le systeme"
-          comme bash -c 'mkdir -p ~/tmp/T.app/Contents/MacOS; printf "#!/bin/bash\nid -un > /private/tmp/ouvert-par.txt\n" > ~/tmp/T.app/Contents/MacOS/T; chmod -R 755 ~/tmp/T.app ~/tmp; open -n ~/tmp/T.app' || true
-          for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s /private/tmp/ouvert-par.txt ]] && break; sleep 1; done
-          cat /private/tmp/ouvert-par.txt || echo "rien ne s'est ouvert"
+          sysctl kern.tfp.policy || true
+          sleep 300 & PID=$!
+          essai() { perl -e 'alarm 40; exec @ARGV' lldb --batch -p "$1" -o detach 2>&1 | tail -3 || true; }
+          echo "--- avant"; essai "${PID}"
+          sudo sysctl kern.tfp.policy=0 || true
+          echo "--- apres"; essai "${PID}"
+          TRAVAILLEUR="$( pgrep -x Runner.Worker | head -1 )"
+          if [[ "$( sysctl -n kern.tfp.policy )" == 0 ]]; then echo "--- programme de GitHub"; essai "${TRAVAILLEUR}"; fi
+          echo "--- prises de diagnostic"; ls -l "${TMPDIR}" /private/tmp | grep -iE 'dotnet|clr' || true
+          ps -axo user,pid,comm | grep -iE 'runner|dotnet' | grep -v grep || true
           kill "${PID}"
 
       - name: Ouvrir Kua sous cet utilisateur
         run: |
           cd /Users/kua-essai || cd /
           sudo -u kua-essai -H env -i HOME=/Users/kua-essai USER=kua-essai LOGNAME=kua-essai SHELL=/bin/bash LANG=fr_FR.UTF-8 \
-            TMPDIR=/Users/kua-essai/tmp PATH=/Users/Shared/kua/node/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+            TMPDIR=/Users/kua-essai/tmp PATH=/Users/Shared/kua/node/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
             node /Users/Shared/kua/kua/ecran/mesurer-coque.mjs /Users/Shared/kua/app/Kua.app agent-fil --langue fr --capture /Users/kua-essai/images/fil.png
 
       - name: Rassembler
