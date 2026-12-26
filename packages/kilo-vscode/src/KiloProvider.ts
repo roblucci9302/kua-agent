@@ -5573,6 +5573,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       return
     }
     this.clearCommandsCache()
+    // kua_change: start - après « Recharger », un fichier toujours écarté est annoncé de nouveau
+    this.configWarningsShown = false
+    void this.checkConfigWarnings("reload")
+    // kua_change: end
     if (!sameDirectory(dir, this.getWorkspaceDirectory())) {
       await this.reloadAfterAuthChange()
       return

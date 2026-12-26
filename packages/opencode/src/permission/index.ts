@@ -21,6 +21,7 @@ import { ReadPermission } from "@/kilocode/permission/read"
 import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // kilocode_change
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
+import { commandesADemander } from "@/kua/reglages-illisibles" // kua_change
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -265,6 +266,7 @@ const layer = Layer.effect(
       // kilocode_change end
 
       const forceAsk = request.metadata?.["skillShell"] === true || request.metadata?.["sandboxEscalation"] === true // kilocode_change
+      const perdues = request.permission === "bash" && commandesADemander() // kua_change: un fichier de l'utilisateur est écarté
       for (const pattern of request.patterns) {
         const rule = decider(request.permission, pattern, { ruleset, projet }, approved, local) // kilocode_change — include session-scoped rules // kua_change: M12b-2
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
@@ -278,7 +280,7 @@ const layer = Layer.effect(
           return yield* new DeniedError({ ruleset: rule })
         }
         // kilocode_change start - skill shell forces a prompt instead of honoring an allow/auto-approve rule
-        if (forceAsk) {
+        if (forceAsk || perdues) { // kua_change
           needsAsk = true
           continue
         }
