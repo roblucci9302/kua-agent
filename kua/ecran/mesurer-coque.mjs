@@ -1127,6 +1127,13 @@ async function mesurerAgentCode(_client, { port, etat, espace, modeAgent }) {
   const suite = await client.evaluer(`!!${DOC_AGENT}?.defaultView.performance.getEntriesByType('resource')
     .some((r) => r.name.includes('/dist/kua-suite.js'))`).catch(() => false);
   resultats.push(ligne("second fichier de la page", "chargé", suite ? "chargé" : "jamais demandé", suite));
+  // Ce que la page montre et ce que rend le second fichier : pour lire un écart sans rouvrir l'application.
+  if (!colore) console.log(`bloc de code : ${await client.evaluer(`(async () => {
+    const vue = ${DOC_AGENT}?.defaultView; const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+    const noms = Object.keys(vue?.__kuaSuite ?? {}).filter((n) => /\\/python\\.mjs$|wasm/.test(n));
+    const rendus = await Promise.all(noms.map((n) => vue.__kuaSuite[n]().then((m) => n + " : " + Object.keys(m).join(","), (e) => n + " : " + e.message)));
+    return JSON.stringify({ html: fil?.querySelector("pre")?.parentElement?.outerHTML.slice(0, 600), modules: Object.keys(vue?.__kuaSuite ?? {}).length, rendus });
+  })()`).catch((e) => e.message)}`);
   return resultats;
 }
 
