@@ -43,6 +43,8 @@ class Element {
   matches(liste) { return liste.split(",").some((s) => correspondAuChemin(this, s)); }
   contains(autre) { for (let p = autre; p; p = p.parentElement) if (p === this) return true; return false; }
   closest(liste) { for (let p = this; p; p = p.parentElement) if (p.matches(liste)) return p; return null; }
+  // Seul « placé après » (4) est demandé.
+  compareDocumentPosition(autre) { const tous = this.racine.descendants(); return tous.indexOf(autre) > tous.indexOf(this) ? 4 : 2; }
   descendants() { return this.childNodes.filter((n) => n.nodeType === 1).flatMap((n) => [n, ...n.descendants()]); }
   querySelectorAll(liste) { return this.descendants().filter((el) => el.matches(liste)); }
   querySelector(liste) { return this.querySelectorAll(liste)[0] ?? null; }

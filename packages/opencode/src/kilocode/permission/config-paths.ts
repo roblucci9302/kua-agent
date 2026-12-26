@@ -196,8 +196,8 @@ export namespace ConfigProtection {
       return false
     }
 
+    if (regleLEditeur(request)) return true // kua_change: M12b-3b, `.vscode` and `*.code-workspace`, for every tool that writes
     if (request.permission !== "edit") return false
-    if (regleLEditeur(request)) return true // kua_change: M12b-3b, `.vscode` and `*.code-workspace`
 
     // Check patterns — handle both relative and absolute
     for (const pattern of request.patterns) {

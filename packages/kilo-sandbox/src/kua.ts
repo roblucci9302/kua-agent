@@ -59,7 +59,7 @@ export interface Editeur {
    * remplacer en chemin (un autre lien, une place encore vide). Comparés comme le disque d'un Mac.
    */
   readonly liens: ReadonlyArray<string>
-  /** Les dossiers que ces liens traversent : ils s'écrivent, mais ne se remplacent pas. Chemins réels. */
+  /** Les dossiers que ces liens traversent : ils s'écrivent, mais ne se remplacent pas. Leur dernier nom est celui du lien. */
   readonly passages: ReadonlyArray<string>
   /** Les chemins réels acceptés pour l'outil en cours. Rempli après l'accord : une commande n'en profite jamais. */
   readonly accords: Set<string>

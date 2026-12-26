@@ -194,6 +194,7 @@ import {
   type SpeechToTextSource,
 } from "./speech-to-text/source"
 import { stopSessionProcesses } from "./kilo-provider/background-process"
+import { repondreArriere } from "./kua/arriere" // kua_change
 import { sandboxDefault, sandboxSessionMetadata } from "./shared/sandbox-session"
 import { REVERT_ERROR_CODE } from "./shared/revert-error"
 import { SESSION_ROUTE_UNRESOLVED } from "./shared/session-route-error"
@@ -1369,6 +1370,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
               console.error("[Kua] modèles : la relecture a échoué :", e),
             ),
           kuaConnexion: (msg) => kuaConnexion.recevoir(msg), // kua_change: l'écran de connexion (M6a)
+          // kua_change: état et arrêt d'une commande en arrière-plan, demandés par sa carte
+          kuaArriere: (msg) =>
+            void repondreArriere(this.client?.backgroundProcess, msg, (sid) => this.getWorkspaceDirectory(sid)).then(
+              (reponse) => reponse && this.postMessage(reponse),
+            ),
         })
       ) {
         return

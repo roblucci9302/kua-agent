@@ -15,6 +15,7 @@ import { dict as amEn } from "../../agent-manager/i18n/en"
 import { dict as kiloEn } from "@kilocode/kilo-i18n/en"
 import { useVSCode } from "./vscode"
 import { modeleKua } from "../kua/textes" // kua_change: dictionnaire de Kua puis filtre des noms
+import { cleRegle } from "../kua/regle" // kua_change
 import { normalizeLocale as _normalizeLocale, resolveTemplate as _resolveTemplate } from "./language-utils"
 
 export type { Locale } from "./language-utils"
@@ -136,7 +137,9 @@ export const LanguageProvider: ParentComponent<LanguageProviderProps> = (props) 
 
   const t = (key: UiI18nKey, params?: UiI18nParams) => {
     // kua_change: start - textes de Kua d'abord, noms filtrés sur le modèle, avant l'insertion des paramètres
-    const text = modeleKua(locale(), key, dict(), english)
+    // La règle d'un accord a sa phrase selon l'action et le motif (kua/regle.ts)
+    const cle = key === "ui.approval.rule" && params ? cleRegle(params) : key
+    const text = modeleKua(locale(), cle, dict(), english)
     return text === undefined ? String(key) : resolveTemplate(text, params)
     // kua_change: end
   }

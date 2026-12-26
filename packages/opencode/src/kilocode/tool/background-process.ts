@@ -181,6 +181,8 @@ function monitor(params: Params, ctx: Tool.Context<Meta>, info: BackgroundProces
   const timeout = clamp(params.timeout, MONITOR_TIMEOUT_MIN_MS, MONITOR_TIMEOUT_MAX_MS, MONITOR_TIMEOUT_MS)
   const deadline = Date.now() + timeout
   return Effect.gen(function* () {
+    // kua_change: sans l'identifiant dès le début, la carte ne peut pas arrêter la commande qu'elle surveille
+    yield* ctx.metadata({ metadata: { processID: info.id } })
     let pushed = ""
     const outcome = yield* Effect.raceFirst(
       Effect.gen(function* () {
@@ -190,7 +192,7 @@ function monitor(params: Params, ctx: Tool.Context<Meta>, info: BackgroundProces
           const captured = capture(current?.output ?? "", cap)
           if (captured.output !== pushed) {
             pushed = captured.output
-            yield* ctx.metadata({ metadata: { output: pushed } })
+            yield* ctx.metadata({ metadata: { processID: info.id, output: pushed } }) // kua_change: processID
           }
           const reason: Reason | undefined = !current
             ? "exit"

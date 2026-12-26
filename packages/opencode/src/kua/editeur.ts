@@ -18,6 +18,8 @@ export const REGLAGES_DE_L_EDITEUR = "editorSettings"
 
 const DOSSIER = ".vscode"
 const ESPACE_DE_TRAVAIL = ".code-workspace"
+/** Ce que demande un outil qui écrit un fichier : `edit`, sauf les carnets et les images. */
+const ECRITURES = new Set(["edit", "write", "notebook_edit"])
 
 /** Ce que l'on lit d'une demande de permission. */
 export interface Demande {
@@ -94,7 +96,7 @@ function fichiers({ patterns, metadata }: Demande): string[] {
 
 /** Les fichiers de cette demande qui règlent l'éditeur, au vrai chemin ; `liens` : voir `liensDeLEditeur`. */
 function regles(demande: Demande, liens: readonly string[] = []): string[] {
-  if (demande.permission !== "edit") return []
+  if (!ECRITURES.has(demande.permission)) return []
   return fichiers(demande).flatMap((fichier) => {
     if (!path.isAbsolute(fichier)) return nomme(fichier) ? [fichier] : []
     const vrai = suivre(fichier, canonicalize)
@@ -107,7 +109,7 @@ function regles(demande: Demande, liens: readonly string[] = []): string[] {
 
 /** Vrai si cette demande change les réglages de l'éditeur : elle attend un clic, quels que soient les réglages. */
 export function regleLEditeur(demande: Demande): boolean {
-  if (demande.permission !== "edit") return false
+  if (!ECRITURES.has(demande.permission)) return false
   return demande.metadata?.[REGLAGES_DE_L_EDITEUR] === true || regles(demande).length > 0
 }
 
@@ -117,7 +119,7 @@ export function accorderLEditeur(ctx: Tool.Context): Tool.Context {
     ...ctx,
     ask: (demande) =>
       Effect.gen(function* () {
-        if (demande.permission !== "edit") return yield* ctx.ask(demande)
+        if (!ECRITURES.has(demande.permission)) return yield* ctx.ask(demande)
         const { directory, worktree } = yield* InstanceState.context
         const ouverts = [directory, worktree].filter((dossier) => path.parse(dossier).root !== dossier)
         const liens = [...new Set([...ouverts, ...projetsOuverts()])].flatMap((dossier) => liensDeLEditeur(dossier).liens)
