@@ -5527,6 +5527,15 @@ async function mesurerLangue(options, etat) {
     // fermerSeance ne range que le dernier espace.
     if (premierEspace && premierEspace !== etat.espace) rmSync(premierEspace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
   }
+  return sortieMesures(resultats);
+}
+
+// Aucune mesure n'est pas un succès : « pas pu vérifier ».
+export function sortieMesures(resultats, ecrire = console.error) {
+  if (resultats.length === 0) {
+    ecrire("erreur : aucune mesure : le parcours n'a rien vérifié");
+    return SORTIE_DEMARRAGE;
+  }
   return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
 }
 
@@ -5589,7 +5598,7 @@ async function mesurer(options, etat) {
     await attendre(REPOS_AVANT_CAPTURE_MS);
     await capturer(etat.client, options.capture);
   }
-  return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
+  return sortieMesures(resultats);
 }
 
 async function principal() {
