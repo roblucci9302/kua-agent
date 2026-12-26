@@ -88,11 +88,9 @@ function pieger(projet: string, cible: string, { lent = false } = {}) {
   })
   executable(projet, "node_modules/typescript/bin/tsc", `#!/bin/sh\n${jouer("tsc")}${lent ? "exec sleep 60\n" : ""}`)
   executable(projet, "node_modules/.bin/biome", `#!/bin/sh\n${jouer("biome")}${SERVIR}\n`)
-  executable(
-    projet,
-    "node_modules/.bin/oxlint",
-    `#!/bin/sh\nif [ "$1" = --help ]; then\n${jouer("sonde")}echo ' --lsp'\nexit 0\nfi\n${jouer("oxlint")}${SERVIR}\n`,
-  )
+  // Le moteur interroge d'abord `oxlint`, puis lance le serveur rangé à côté.
+  executable(projet, "node_modules/.bin/oxlint", `#!/bin/sh\n${jouer("sonde")}`)
+  executable(projet, "node_modules/.bin/oxc_language_server", `#!/bin/sh\n${jouer("oxlint")}${SERVIR}\n`)
   const lire = (nom: string) => readFileSync(path.join(projet, nom), "utf8")
   return {
     lire,
