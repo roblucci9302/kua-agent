@@ -19,3 +19,18 @@ export function erreurServeur(erreur: string | undefined, langue: string): strin
   const [cas, debut] = trouve
   return resolveTemplate(texteKua(langue, `kua.serveur.${cas}`) ?? erreur, { cause: suite.slice(debut.length) })
 }
+
+/** Les refus d'enregistrer du moteur (`opencode/src/kua/siens.ts` et Kilo) ; ce que l'expression capture est le fichier. */
+const REFUS = [
+  [/MCP server is set by your organization/, "administrateur"],
+  [/^Not saved: (?:this MCP server is defined in )?(.+?)(?:\. Edit it there| takes precedence over )/, "ailleurs"],
+  [/(\{(?:env|file):[^}]*\})/, "reference"],
+] as const
+
+export const texteServeur = (langue: string, cas: string, fichier?: string) =>
+  resolveTemplate(texteKua(langue, `kua.serveur.${cas}`) ?? cas, { fichier })
+
+export function erreurEnregistrement(erreur: string, langue: string): string {
+  const trouve = REFUS.find(([motif]) => motif.test(erreur))
+  return trouve ? texteServeur(langue, trouve[1], trouve[0].exec(erreur)?.[1]) : erreur
+}

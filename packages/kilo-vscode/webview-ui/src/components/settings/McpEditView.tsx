@@ -11,7 +11,9 @@ import type { McpConfig } from "../../types/messages"
 import { mcpConfigScope, mcpEditPatch } from "./agent-behaviour-patches"
 import { oauthMode, oauthPatch, validateOauth, type OauthFields, type OauthMode } from "./mcp-oauth-config"
 import SettingsRow from "./SettingsRow"
-import { sansVariable, serveurDuProjet } from "../../kua/siens" // kua_change
+import { useVSCode } from "../../context/vscode" // kua_change
+import { texteServeur } from "../../kua/serveur" // kua_change
+import { horsDePage, sansVariable } from "../../kua/siens" // kua_change
 
 interface Props {
   name: string
@@ -39,10 +41,14 @@ const McpEditView: Component<Props> = (props) => {
     useConfig()
 
   const target = () => mcpConfigScope(props.name, collections())
+  // kua_change: a server that another file defines is shown as written there, and edited there
+  const ailleurs = createMemo(() => horsDePage(props.name, collections()))
+  const vscode = useVSCode() // kua_change
+  const dire = (cas: string) => texteServeur(language.locale(), cas, ailleurs().fichier) // kua_change
+  const ouvrir = () => vscode.postMessage({ type: "openFile", filePath: ailleurs().fichier ?? "" }) // kua_change
   const cfg = createMemo<McpConfig>(() => {
-    // kua_change: what the project wrote, never the merged config, so the edit stays in the project
-    if (target() === "project") return serveurDuProjet(props.name, projectConfig(), collections())
-    const scoped = target() === "global" ? globalConfig() : config() // kua_change
+    if (ailleurs().lecture) return ailleurs().ecrit ?? config().mcp?.[props.name] ?? {} // kua_change
+    const scoped = target() === "project" ? projectConfig() : target() === "global" ? globalConfig() : config()
     return scoped.mcp?.[props.name] ?? config().mcp?.[props.name] ?? {}
   })
   const initialOauth = oauthFieldsOf(cfg())
@@ -147,9 +153,22 @@ const McpEditView: Component<Props> = (props) => {
             {language.t("settings.agentBehaviour.editMcp")} — {props.name}
           </span>
         </div>
-        <IconButton size="small" variant="ghost" icon="close" onClick={() => props.onRemove(props.name)} />
+        <Show when={!ailleurs().lecture} /* kua_change */>
+          <IconButton size="small" variant="ghost" icon="close" onClick={() => props.onRemove(props.name)} />
+        </Show>
       </div>
 
+      {/* kua_change: start */}
+      <Show when={ailleurs().lecture}>
+        <Card data-kua="serveur-lecture" style={{ "margin-bottom": "12px" }}>
+          <p>{dire(ailleurs().fichier ? "ailleurs" : "administrateur")}</p>
+          <Show when={ailleurs().fichier}>
+            <Button onClick={ouvrir}>{dire("ouvrir")}</Button>
+          </Show>
+        </Card>
+      </Show>
+      <fieldset disabled={ailleurs().lecture} style={{ border: "none", margin: 0, padding: 0, "min-width": 0 }}>
+        {/* kua_change: end */}
       {/* Transport info */}
       <Card style={{ "margin-bottom": "12px" }}>
         <div
@@ -354,6 +373,7 @@ const McpEditView: Component<Props> = (props) => {
         </Card>
       </Show>
 
+      </fieldset>{/* kua_change */}
       <div style={{ display: "flex", "justify-content": "flex-end" }}>
         <Button variant="ghost" onClick={props.onBack}>
           {language.t("settings.agentBehaviour.editMode.back")}

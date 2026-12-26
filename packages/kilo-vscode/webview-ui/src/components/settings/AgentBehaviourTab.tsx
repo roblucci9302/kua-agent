@@ -11,7 +11,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { Spinner } from "@kilocode/kilo-ui/spinner"
 
 import { useConfig } from "../../context/config"
-import { agentMontre, allumeChezLui } from "../../kua/siens" // kua_change
+import { agentMontre, allumeChezLui, horsDePage } from "../../kua/siens" // kua_change
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
 import { useVSCode } from "../../context/vscode"
@@ -912,7 +912,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                           size="small"
                           variant="ghost"
                           icon="close"
-                          disabled={isRemoving(name)}
+                          disabled={isRemoving(name) || horsDePage(name, collections()).lecture} // kua_change
                           onClick={(e: MouseEvent) => {
                             e.stopPropagation()
                             confirmRemoveMcp(name)

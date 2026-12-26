@@ -2,7 +2,7 @@
 // des siennes. Kilo y montrait la configuration mêlée ; ce qu'un projet avait écrit s'enregistrait alors chez lui, et ce
 // que le projet cachait s'effaçait. Le moteur envoie les siennes à part (`siens`) dès qu'un projet en écrit.
 import type { AgentConfig, Config, ConfigCollections, McpConfig } from "../types/messages"
-import { deepMerge, isRecord, stripNulls } from "../utils/config-utils"
+import { deepMerge, stripNulls } from "../utils/config-utils"
 
 /** Ce que l'hôte envoie. `siens` n'est pas un réglage : il reste hors de `Config`, dont l'import et l'export lisent les clés. */
 export type Recue = Config & { siens?: Config }
@@ -51,16 +51,11 @@ export function agentMontre(melee: Config, siennes: Config, nom: string, constru
   }
 }
 
-/**
- * Un serveur MCP du projet, tel que sa page le montre et l'enregistre : le fichier du projet que l'écran modifie, complété par
- * ce que le moteur dit de ses autres fichiers (`local`). Jamais la configuration mêlée : ce que l'utilisateur a réglé n'entre
- * pas dans le projet, et le serveur ne part pas chez lui.
- */
-export function serveurDuProjet(nom: string, projet: Config, collections: ConfigCollections): McpConfig {
-  const ecrit = projet.mcp?.[nom]
-  if (ecrit?.type) return ecrit
-  const local = collections.mcp?.find((une) => une.key === nom)?.local
-  return { ...(isRecord(local) ? local : {}), ...ecrit }
+/** Un serveur MCP défini ailleurs que là où la page écrit (`lecture`) : ce fichier, et ce qu'il en dit au caractère près. */
+export function horsDePage(nom: string, collections: ConfigCollections) {
+  const un = collections.mcp?.find((une) => une.key === nom)
+  const ecrit = (un?.source === "project" ? un.local : un?.global) as McpConfig | undefined // as : lu par le moteur
+  return { lecture: un?.editable === false, fichier: un?.reason, ecrit }
 }
 
 /**

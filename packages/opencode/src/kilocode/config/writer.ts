@@ -90,6 +90,10 @@ export namespace KilocodeConfigWriter {
     // Validate the runtime representation, but write the original patched JSONC below.
     const lowered = ConfigV2Compat.lower(ConfigParse.jsonc(updated, checked.path), checked.path)
     ConfigParse.schema(Config.Info, lowered.value, checked.path)
+    // kua_change: M12b-2, a file that the loader would then skip, with every setting in it, is not written
+    const root = input.worktree && input.worktree !== "/" ? input.worktree : input.directory // kua_change
+    const borne = checked.scope === "project" ? { root, source: checked.path } : undefined // kua_change
+    if (updated !== before) await KilocodeConfigOverlay.loadUnsafe(checked.path, borne, updated) // kua_change
     const mode = checked.exists
       ? await stat(checked.path).then((info) => info.mode & 0o777)
       : checked.scope === "global"

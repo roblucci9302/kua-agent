@@ -1045,14 +1045,18 @@ Marqués `kua_change` :
   Kilo refuse d'enregistrer un réglage de l'utilisateur qu'un fichier du projet recouvre. Il ne le refuse plus pour `retention`,
   `permission` (celles d'un agent ou d'un mode comprises) et `instructions`, où le projet ne recouvre rien.
   Un serveur MCP que seul un projet définit reste au projet, d'où qu'il vienne (`kilo.json`, ancien `mcp.json`, copie principale
-  d'un dépôt, dossier parent) et bac éteint compris. Le modifier dans les Réglages écrit dans les réglages du projet, à partir de
-  ce que le projet en a écrit, sans rien de l'utilisateur ; il tourne ensuite comme avant, dans le bac. Dans le projet, la
-  dernière définition entière (celle qui a un `type`) remplace celle d'un autre dossier ou d'un ancien `mcp.json`, sauf `enabled` :
-  Kilo les mêlait champ par champ, et une variable retirée revenait de l'ancien fichier. Deux fichiers d'un même dossier
-  (`kilo.json` et `kilo.jsonc`) se complètent toujours, comme chez Kilo. Le moteur refuse lui-même (409) d'écrire ce serveur chez l'utilisateur par
-  la route des Réglages, quel que soit l'écran ; seul son `enabled` le peut. L'allumer ou l'éteindre s'écrit dans le projet, ou
-  chez l'utilisateur s'il l'y avait déjà réglé, car le sien l'emporte. Même nom des deux côtés, bac allumé : c'est celui de
-  l'utilisateur que l'écran modifie. Retirer une variable d'un serveur l'efface maintenant pour de bon, le sien compris.
+  d'un dépôt, dossier parent) et bac éteint compris. La page d'un serveur ne le modifie que si le fichier où elle écrit (celui de
+  l'utilisateur pour les siens, celui du projet pour les autres) est celui qui le définit, et le seul de son dossier à en parler ;
+  elle part alors du texte de ce fichier, une référence `{file:…}` ou `{env:…}` laissée telle quelle. Tout autre serveur (ancien
+  `mcp.json`, autre fichier de réglages, copie principale, dossier parent, administrateur, organisation) se lit seulement : la page
+  dit pourquoi, nomme le fichier et l'ouvre dans l'éditeur. L'allumer ou l'éteindre reste possible : cela s'écrit dans le projet,
+  ou chez l'utilisateur s'il l'y avait déjà réglé, car le sien l'emporte. Rien ne se recopie d'un fichier à l'autre. Le moteur tient
+  la même règle, quel que soit l'écran : il refuse (409) en nommant le fichier, et `/config` comme `/global/config`, qui ne savent
+  pas quel fichier définit quoi, ne prennent plus de serveur (400). Un fichier de réglages qui ne se relirait plus après l'écriture
+  n'est pas écrit : Kilo répondait « enregistré », puis en ignorait tous les réglages. Ces refus se disent en français et en anglais.
+  Dans le projet, la dernière définition entière (celle qui a un `type`) remplace celle d'un autre dossier ou d'un ancien
+  `mcp.json`, sauf `enabled`. Deux fichiers d'un même dossier (`kilo.json` et `kilo.jsonc`) se complètent, comme chez Kilo. Même
+  nom des deux côtés : c'est celui de l'utilisateur que l'écran montre. Retirer une variable d'un serveur l'efface pour de bon.
   Choisir le modèle d'une commande « / » n'enregistre plus la variante que le projet lui donne.
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
@@ -1072,11 +1076,11 @@ Marqués `kua_change` :
   `session/` (`prompt.ts`, `processor.ts`, `system.ts`, `llm.ts`, `llm/request.ts`), `skill/index.ts`, `tool/` (`task.ts`,
   `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
-  `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
+  `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`, `config/writer.ts`,
   `server/httpapi/groups/config-console.ts`, `server/httpapi/handlers/config-console.ts`, `server/httpapi/handlers/kilocode.ts` ;
-  `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
-  dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
-  `types/messages/config.ts`, `stories/StoryProviders.tsx` et onze écrans de `components/settings/`.
+  `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`, `handlers/global.ts`) ;
+  dans `kilo-vscode/`, `src/KiloProvider.ts`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
+  `types/messages/config.ts`, `stories/StoryProviders.tsx` et douze écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
   il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom
   affiché de ses propres agents, et l'agent d'une de ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
@@ -1089,13 +1093,12 @@ Marqués `kua_change` :
   (`share`, `autoshare`), en choisir l'adresse (`enterprise.url`), allumer les traces (`experimental.openTelemetry`), et lever
   chez cette passerelle le refus que ses demandes servent à l'entraînement (`hide_prompt_training_models`).
   Un autre réglage que le projet écrit aussi (sa liste de dossiers ignorés, sa limite de compaction) ne s'enregistre toujours pas
-  chez l'utilisateur tant que ce projet est ouvert : l'écran nomme le fichier en cause. De même un serveur MCP de
-  l'administrateur rangé dans un fichier. Venu d'un profil du Mac ou d'une organisation, il s'enregistre chez l'utilisateur, mais
-  ce que l'administrateur a écrit l'emporte, et l'écran ne le dit pas. Un serveur du projet qui lit un fichier (`{file:…}`) et
-  que l'on modifie est écrit avec le contenu de ce fichier, dans le projet. Un serveur écrit à la fois dans `kilo.json` et
-  `kilo.jsonc` d'un même dossier ne perd une variable que si elle est retirée des deux : l'écran n'en modifie qu'un. La place de marché, elle, installe chez l'utilisateur
-  un serveur qui porte le nom d'un serveur du projet : c'est sa propre définition, pas celle du projet. Dans une copie de travail
-  qui n'a qu'un `kilo.json` à la racine, un serveur de la copie principale ne se modifie pas : le refus nomme son fichier.
+  chez l'utilisateur tant que ce projet est ouvert : l'écran nomme le fichier en cause.
+  Bac éteint, deux serveurs du même nom, un chez l'utilisateur et un dans le projet, se mêlent encore champ par champ quand ils
+  tournent, comme chez Kilo ; rien ne s'en recopie. Un serveur que l'utilisateur range hors de `~/.config/kua` s'allume et
+  s'éteint pour la session seulement. La place de marché, elle, installe chez l'utilisateur un serveur qui porte le nom d'un
+  serveur du projet : c'est sa propre définition, pas celle du projet. Les modes, les commandes et les compétences que l'ancien
+  Kilo rangeait dans l'éditeur de Microsoft sont encore lus.
   La page des fournisseurs, fermée dans Kua, enregistrerait chez l'utilisateur un fournisseur du projet qu'on y modifie.
   La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
 - **Le script de préparation d'un projet demande toujours (M12b-2 bis)**. Un projet peut fournir un script

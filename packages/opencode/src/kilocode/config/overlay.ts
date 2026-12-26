@@ -220,7 +220,7 @@ export namespace KilocodeConfigOverlay {
         // kua_change: start - M12b-2: an MCP server that only the project defines is the project's, wherever it is written
         collectionPaths.map((key) => {
           const list = collection(input.scope, input.effective, global, local, key)
-          return [key, key === "mcp" && input.scope === "project" ? serveursAffiches(list, input.effective) : list]
+          return [key, key === "mcp" ? serveursAffiches(list, { ...input, targets }) : list]
         }),
         // kua_change: end
       ),
@@ -310,9 +310,10 @@ export namespace KilocodeConfigOverlay {
     })
   }
 
-  async function loadUnsafe(file: string, fileScope?: ConfigVariable.FileScope): Promise<Config.Info> {
+  // kua_change: M12b-2, `next`: a text not saved yet; without a scope, the user's own file
+  export async function loadUnsafe(file: string, fileScope?: ConfigVariable.FileScope, next = ""): Promise<Config.Info> {
     // kilocode_change end
-    const text = await Bun.file(file).text()
+    const text = next || (await Bun.file(file).text()) // kua_change
     // kilocode_change start - remove variable-bearing MCP headers before resolving other project file references
     const sanitized = sanitizeProjectMcpHeaders(ConfigParse.jsonc(text, file), file)
     const content = JSON.stringify(sanitized.config) ?? text
@@ -320,7 +321,7 @@ export namespace KilocodeConfigOverlay {
       text: content,
       type: "path",
       path: file,
-      trusted: false,
+      trusted: !fileScope, // kua_change
       fileScope,
     })
     const parsed = ConfigParse.jsonc(expanded, file)

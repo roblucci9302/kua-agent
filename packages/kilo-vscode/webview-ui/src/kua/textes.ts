@@ -426,6 +426,10 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
       "Ce serveur MCP vient du projet : il ne tourne que sous protection. Il n'a pas démarré, car la protection n'a pas pu être posée : {{cause}}",
     "kua.serveur.echec":
       "Ce serveur MCP vient du projet : il ne tourne que sous protection. Il s'est arrêté : {{cause}}",
+    "kua.serveur.administrateur": "Ce serveur MCP est réglé par ton organisation ou l'administrateur de ton Mac.",
+    "kua.serveur.ailleurs": "Ce réglage est défini dans {{fichier}} : c'est là qu'il se modifie.",
+    "kua.serveur.reference": "{{fichier}} ne peut pas être lu ici : les réglages du fichier seraient tous ignorés.",
+    "kua.serveur.ouvrir": "Ouvrir le fichier",
   },
   en: {
     "kua.serveur.nom":
@@ -436,6 +440,10 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
       "This MCP server comes from the project, so it only runs under protection. It did not start, because the protection could not be set up: {{cause}}",
     "kua.serveur.echec":
       "This MCP server comes from the project, so it only runs under protection. It stopped: {{cause}}",
+    "kua.serveur.administrateur": "This MCP server is set by your organization or the administrator of your Mac.",
+    "kua.serveur.ailleurs": "This setting is defined in {{fichier}}: edit it there.",
+    "kua.serveur.reference": "{{fichier}} cannot be read here: every setting in the file would be ignored.",
+    "kua.serveur.ouvrir": "Open the file",
   },
 }
 

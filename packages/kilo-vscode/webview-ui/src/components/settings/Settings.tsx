@@ -27,6 +27,7 @@ import { Switch } from "@kilocode/kilo-ui/switch"
 import { TextField } from "@kilocode/kilo-ui/text-field"
 import SettingsRow from "./SettingsRow"
 import SettingsSearch from "./SettingsSearch"
+import { erreurEnregistrement } from "../../kua/serveur" // kua_change
 import SettingsSearchResults from "./SettingsSearchResults"
 import { SETTINGS_TABS, type SettingsTab } from "./settings-search"
 import { useSettingsSearch } from "./useSettingsSearch"
@@ -277,6 +278,7 @@ const Settings: Component<SettingsProps> = (props) => {
   const language = useLanguage()
   const vscode = useVSCode()
   const { loading, isDirty, saving, saveError, saveConfig, discardConfig, clearSaveError, features } = useConfig()
+  const enClair = (texte: string) => erreurEnregistrement(texte, language.locale()) // kua_change
   const session = useSession()
   const [active, setActive] = createSignal(ongletReglages(props.tab ?? "models")) // kua_change: onglet retiré
   const [errorExpanded, setErrorExpanded] = createSignal(false)
@@ -622,7 +624,7 @@ const Settings: Component<SettingsProps> = (props) => {
                   </span>
                   <span class="settings-save-bar-error-title">
                     {language.t("settings.saveBar.saveFailed")}:{" "}
-                    <span class="settings-save-bar-error-firstline">{saveErrorText(err(), language.t)}</span>
+                    <span class="settings-save-bar-error-firstline">{enClair(saveErrorText(err(), language.t))}</span>
                   </span>
                 </div>
                 {/* Outside the expander: a button inside `role="button"` is presentational to AT.

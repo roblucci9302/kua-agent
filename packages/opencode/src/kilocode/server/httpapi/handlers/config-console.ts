@@ -103,16 +103,16 @@ export const configConsoleHandlers = HttpApiBuilder.group(InstanceHttpApi, "conf
           }),
         )
       }
-      // kua_change: start - M12b-2: an MCP server of the project is never written to the user's settings, whoever asks
-      const cible =
-        body.scope === "global"
-          ? KilocodeConfigOverlay.globalTarget()
-          : yield* Effect.promise(() => KilocodeConfigOverlay.projectTarget(instance))
-      const refus = refusDeServeur({ scope: body.scope, patch, cible }, yield* config.get())
-      if (refus)
-        return yield* Effect.fail(
-          new ConfigOverlayShadowedError({ message: refus.message, path: cible, shadowedBy: refus.source }),
-        )
+      // kua_change: start - M12b-2: an MCP server is only written in the file that defines it, whoever asks
+      const effective = yield* config.get()
+      const refus = yield* Effect.promise(async () => {
+        if (!patch.mcp) return undefined
+        const { sources } = await KilocodeConfigSources.list(instance)
+        const global = await KilocodeConfigOverlay.target({ ...instance, scope: "global" })
+        const project = await KilocodeConfigOverlay.target({ ...instance, scope: "project" })
+        return refusDeServeur(body.scope, patch, { ...instance, effective, sources, targets: { global, project } })
+      })
+      if (refus) return yield* Effect.fail(new ConfigOverlayShadowedError(refus))
       // kua_change: end
       const writing = Effect.tryPromise({
         try: () =>

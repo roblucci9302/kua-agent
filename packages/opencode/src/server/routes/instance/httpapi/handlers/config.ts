@@ -11,7 +11,8 @@ import { avecSiens } from "@/kua/siens" // kua_change: M12b-2
 import { Provider } from "@/provider/provider"
 import * as InstanceState from "@/effect/instance-state"
 import { Effect } from "effect"
-import { HttpApiBuilder } from "effect/unstable/httpapi"
+import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi" // kua_change: HttpApiError
+import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change
 import { InstanceHttpApi } from "../api"
 import { markInstanceForDisposal } from "../lifecycle"
 
@@ -26,6 +27,7 @@ export const configHandlers = HttpApiBuilder.group(InstanceHttpApi, "config", (h
     })
 
     const update = Effect.fn("ConfigHttpApi.update")(function* (ctx) {
+      if (concerneIci() && ctx.payload.mcp) return yield* new HttpApiError.BadRequest({}) // kua_change: kua/siens.ts
       yield* configSvc.update(ctx.payload)
       yield* markInstanceForDisposal(yield* InstanceState.context)
       return ctx.payload

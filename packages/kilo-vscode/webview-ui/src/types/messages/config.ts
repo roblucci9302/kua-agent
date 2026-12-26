@@ -32,6 +32,9 @@ export interface ConfigCollectionEntry {
   key: string
   source: ConfigOrigin
   local?: unknown // kua_change: what the project wrote of this entry
+  global?: unknown // kua_change: what the user wrote of it
+  editable?: boolean // kua_change: is this MCP server defined in the file this page writes?
+  reason?: string // kua_change: otherwise, the file that defines it
 }
 
 export type ConfigCollections = Record<string, ConfigCollectionEntry[]>

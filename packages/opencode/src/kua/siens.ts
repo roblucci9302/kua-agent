@@ -1,14 +1,19 @@
 // kua_change: module de Kua (M12b-2). La configuration que le moteur donne à l'application mêle l'utilisateur et le projet.
 // Quand un projet écrit des autorisations, celles de l'utilisateur seul y sont jointes, dans `siens`. Elles partent avec la
 // configuration elle-même : chaque lecteur les reçoit, sans rien demander de plus.
+import { existsSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
+import { concerneIci } from "@opencode-ai/core/kua/client"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import { Schema } from "effect"
+import { parse } from "jsonc-parser"
 import type { Info } from "@/config/config"
 import { ConfigV2Compat } from "@/config/v2-compat"
+import type { KilocodeConfigOverlay } from "@/kilocode/config/overlay"
+import { McpMigrator } from "@/kilocode/mcp-migrator"
 import { isRecord } from "@/util/record"
 import { origine } from "./autorisations-reglages"
-import { definit, enVigueur } from "./projet"
+import { definit } from "./projet"
 
 export const AvecSiens = Schema.Struct({ ...ConfigV1.Info.fields, siens: Schema.optional(ConfigV1.Info) })
 
@@ -47,59 +52,60 @@ interface Affiche {
   readonly source: "project" | "global" | "system" | "default"
 }
 
-/**
- * Les serveurs MCP tels que les Réglages les classent. Celui que seul un projet définit est au projet, d'où qu'il vienne
- * (ancien `mcp.json`, copie principale, dossier parent), avec ce que le projet en a écrit dans `local`. Celui de
- * l'utilisateur reste le sien quand un projet en écrit un du même nom : bac en vigueur, le sien gagne en entier.
- */
-export function serveursAffiches<Un extends Affiche>(liste: readonly Un[], reglages: Info): Un[] {
+/** Les réglages lus, leurs fichiers, et les deux où la page des Réglages écrit. */
+type Lieu = Pick<KilocodeConfigOverlay.Input, "directory" | "sources" | "effective"> & {
+  readonly targets: Readonly<Record<KilocodeConfigOverlay.Scope, KilocodeConfigOverlay.Target>>
+}
+
+const reel = (fichier: string) => (existsSync(fichier) ? realpathSync(fichier) : fichier)
+/** Ce que ce fichier dit de ce serveur, au caractère près : aucune référence `{file:…}` ou `{env:…}` n'y est remplacée. */
+function brut(fichier: string, nom: string): unknown {
+  if (!/\.jsonc?$/.test(fichier) || !existsSync(fichier)) return undefined
+  const lu: { mcpServers?: Record<string, unknown> } | undefined = parse(readFileSync(fichier, "utf8"))
+  const ancien = path.basename(fichier) === "mcp.json" ? lu?.mcpServers?.[nom] : undefined
+  if (isRecord(ancien)) return McpMigrator.convertServer(nom, ancien)
+  const { value } = ConfigV2Compat.lower(lu)
+  return isRecord(value) && isRecord(value.mcp) ? value.mcp[nom] : undefined
+}
+
+/** Le fichier qui définit ce serveur, `modifiable` si c'est celui où la page écrit, et le seul de son dossier à en parler. */
+function definition(nom: string, { effective, directory, sources, targets }: Lieu) {
+  const duProjet = Object.entries(effective.serveurs_du_projet ?? {}).find(([un]) => un === nom)?.[1]
+  const anciens = [".kilocode", ".kilo"].map((dossier) => path.join(directory, dossier, "mcp.json"))
+  const lus = [...anciens, ...sources.flatMap((un) => (un.exists && un.path ? [un.path] : []))]
+  const siens = lus.filter((un) => (origine(un) === "projet") === !!duProjet).concat(duProjet?.source ?? [])
+  const morceaux = [...new Set(siens.map(reel))].flatMap((fichier) => {
+    const ecrit = brut(fichier, nom)
+    return isRecord(ecrit) && Object.keys(ecrit).some((cle) => cle !== "enabled") ? [{ fichier, ecrit }] : []
+  })
+  const { fichier, ecrit } = morceaux.findLast((un) => definit(un.ecrit)) ?? {}
+  const { path: cible, writable, raw } = targets[duProjet ? "project" : "global"]
+  const seul = morceaux.filter((un) => path.dirname(un.fichier) === path.dirname(cible)).length === 1
+  const modifiable = fichier === cible && writable && seul && isRecord(raw.mcp) && definit(raw.mcp[nom])
+  return { duProjet: !!duProjet, fichier, ecrit, modifiable }
+}
+
+/** Les serveurs MCP des Réglages : à qui, ce que leur fichier en dit, et, s'ils ne sont pas `editable` ici, où (`reason`). */
+export function serveursAffiches<Un extends Affiche>(liste: readonly Un[], lieu: Lieu): Un[] {
   return liste.map((un) => {
-    const duProjet = duProjetNomme(reglages, un.key)
-    if (duProjet) {
-      const { definition: local } = duProjet
-      return { ...un, local, source: "project", inherited: false, overridden: true, editable: true, reason: undefined }
-    }
-    if (un.source !== "project" || !enVigueur(reglages) || !definit(un.value)) return un
+    const { duProjet, fichier, ecrit, modifiable } = definition(un.key, lieu)
+    if (!duProjet && (!definit(un.value) || (un.source === "project" && !concerneIci()))) return un
+    const montre = { ...un, editable: modifiable, reason: modifiable ? undefined : fichier }
+    if (duProjet) return { ...montre, local: ecrit, source: "project", inherited: false, overridden: true }
     const global = un.global !== undefined
-    return { ...un, source: global ? "global" : "system", inherited: global, overridden: false }
+    return { ...montre, global: ecrit, source: global ? "global" : "system", inherited: global, overridden: false }
   })
 }
 
-const duProjetNomme = ({ serveurs_du_projet: tous }: Info, nom: string) =>
-  tous && Object.hasOwn(tous, nom) ? tous[nom] : undefined
-
-const DOSSIER_DE_REGLAGES = /^\.kilo(code)?$/
-const dansUnDossierDeReglages = (fichier: string) => DOSSIER_DE_REGLAGES.test(path.basename(path.dirname(fichier)))
-/** Y a-t-il là une valeur à écrire ? `null` efface. */
-const ecrit = (valeur: unknown): boolean =>
-  isRecord(valeur) ? Object.values(valeur).some(ecrit) : valeur !== null && valeur !== undefined
-
-/**
- * Pourquoi cet enregistrement n'a pas lieu, ou rien. Un serveur du projet ne s'écrit jamais chez l'utilisateur, quel que soit
- * l'écran qui le demande : il deviendrait le sien, hors du bac et dans tous ses projets. Seul son `enabled` le peut. Dans le
- * projet, un fichier de `.kilo` venu de la copie principale l'emporte sur un `kilo.json` à la racine : le dire, plutôt que
- * d'écrire sans effet. `cible` : le fichier où l'enregistrement irait.
- */
-export function refusDeServeur(
-  { scope, patch, cible }: { scope: "global" | "project"; patch: Info; cible: string },
-  reglages: Info,
-): { message: string; source?: string } | undefined {
-  const lu = ConfigV2Compat.lower({ mcp: patch.mcp }).value
-  if (!isRecord(lu) || !isRecord(lu.mcp)) return undefined
-  for (const [nom, serveur] of Object.entries(lu.mcp)) {
-    const duProjet = duProjetNomme(reglages, nom)
-    if (!duProjet || !isRecord(serveur)) continue
-    const { enabled: _enabled, ...reste } = serveur
-    if (!ecrit(reste)) continue
-    const { source } = duProjet
-    if (scope === "global")
-      return {
-        message:
-          "Not saved: this MCP server belongs to the open project, so it is not copied to your own settings. Edit it in the project.",
-        source,
-      }
-    if (source !== undefined && dansUnDossierDeReglages(source) && !dansUnDossierDeReglages(cible))
-      return { message: `Not saved: ${source} takes precedence over ${cible}. Edit this MCP server there.`, source }
+/** Pourquoi rien n'est écrit : hors du fichier qui définit un serveur, seul son `enabled` l'est, `mcp.servers` compris. */
+export function refusDeServeur(scope: "global" | "project", { mcp = {} }: Info, lieu: Lieu) {
+  for (const [nom, un] of [...Object.entries(mcp), ...Object.entries(isRecord(mcp.servers) ? mcp.servers : {})]) {
+    if (!isRecord(un) || Object.keys(un).every((cle) => cle === "enabled")) continue
+    const { duProjet, fichier, modifiable } = definition(nom, lieu)
+    if (modifiable && duProjet === (scope === "project") && un === mcp[nom]) continue
+    if (!duProjet && !fichier && !definit(lieu.effective.mcp?.[nom])) continue
+    const ou = fichier ? `is defined in ${fichier}. Edit it there.` : "is set by your organization or administrator."
+    return { message: `Not saved: this MCP server ${ou}`, path: lieu.targets[scope].path, shadowedBy: fichier }
   }
   return undefined
 }
