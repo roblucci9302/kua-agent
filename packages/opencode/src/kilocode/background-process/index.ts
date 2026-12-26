@@ -31,7 +31,7 @@ import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
 import type { Profile } from "@kilocode/sandbox" // kua_change: M12a
-import { bacDeReprise, confiner } from "@/kua/bac-arriere-plan" // kua_change: M12a
+import { bacDeReprise, confiner, tenirPendant } from "@/kua/bac-arriere-plan" // kua_change: M12a
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -1008,6 +1008,7 @@ export namespace BackgroundProcess {
         if (control) await rm(control, { force: true })
         throw err
       })
+    if (bac) tenirPendant(bac, proc) // kua_change: M12b-3b
     const now = Date.now()
     const active: Active = {
       ctx: state.ctx,

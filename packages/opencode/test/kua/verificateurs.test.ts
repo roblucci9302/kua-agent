@@ -4,15 +4,19 @@
 // moteur se croit sur Mac, dans l'application ; ici aucun système ne tient le bac : un vérificateur doit donc être refusé et
 // dit, jamais lancé dehors. Le bac tenu pour de vrai : `verificateurs-reel.test.ts`.
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
 import { chmodSync, readdirSync, rmSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
+import type { Profile } from "@kilocode/sandbox"
 import { Global } from "@opencode-ai/core/global"
 import { Npm } from "@opencode-ai/core/npm"
 import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { InstanceState } from "@/effect/instance-state"
 import { LieuxCourants } from "@/kua/bac"
+import { tenirPendant } from "@/kua/bac-arriere-plan"
 import { LSP } from "@/lsp/lsp"
 import * as LSPServer from "@/lsp/server"
 import * as Postes from "@/kua/verificateurs-postes"
@@ -96,7 +100,14 @@ describe("kua verificateurs", () => {
 
   test("éteindre le réglage du bac oublie ce qu'un outil fini y a écrit ; rien d'autre ne l'oublie", async () => {
     const { projet } = monde({ enabled: false })
-    const [fini, enCours] = [projet, creerMonde().projet]
+    const [fini, enCours, serveur] = [projet, creerMonde().projet, creerMonde().projet]
+    // Un serveur que l'agent a lancé dans son bac, et qui survit à l'outil.
+    const processus = spawn("sleep", ["100"], { stdio: "ignore" })
+    const bac: Profile = {
+      filesystem: { allowWrite: [{ path: serveur, kind: "subtree" }], denyWrite: [], denyNames: [] },
+      network: { mode: "deny", allowedHosts: [] },
+      environment: { deny: [], set: {} },
+    }
     const scene = Effect.gen(function* () {
       const config = yield* Config.Service
       const { worktree } = yield* InstanceState.context
@@ -107,15 +118,17 @@ describe("kua verificateurs", () => {
           Promise.all([
             Postes.garder({ directory: fini, worktree }, Postes.LIBRE),
             Postes.garder({ directory: enCours, worktree: enCours }, Postes.LIBRE),
+            Postes.garder({ directory: serveur, worktree: serveur }, Postes.LIBRE),
           ]),
         )
-        return ["fini", "en cours"].filter((_, rang) => gardes[rang])
+        return ["fini", "en cours", "serveur"].filter((_, rang) => gardes[rang])
       })
       const servir = (dossier: string) => Effect.sync(() => Postes.tenir([dossier]))
       const vus: Record<string, string[]> = { "moteur parti éteint": yield* libres() }
 
       ;(yield* servir(fini)).lacher()
       const outil = yield* servir(enCours)
+      tenirPendant(bac, processus)
       vus["une conversation au bouton allumé"] = yield* libres()
       yield* config.invalidate()
       vus["relu, toujours éteint"] = yield* libres()
@@ -128,6 +141,9 @@ describe("kua verificateurs", () => {
       yield* config.updateGlobal({ sandbox: { enabled: false } })
       vus["éteint par l'utilisateur"] = yield* libres()
       outil.lacher()
+      const mort = once(processus, "exit")
+      processus.kill()
+      yield* Effect.promise(() => mort)
       ;(yield* servir(fini)).lacher()
       vus["une conversation au bouton resté allumé"] = yield* libres()
       yield* config.updateGlobal({ sandbox: { enabled: true } })
@@ -136,9 +152,9 @@ describe("kua verificateurs", () => {
       vus["éteint une seconde fois, plus rien en cours"] = yield* libres()
       return vus
     })
-    const vus = await Effect.runPromise(provideInstance(projet)(scene).pipe(Effect.provide(couche)))
+    const vus = await Effect.runPromise(provideInstance(projet)(scene).pipe(Effect.provide(couche))).finally(() => processus.kill())
     expect(vus).toEqual({
-      "moteur parti éteint": ["fini", "en cours"],
+      "moteur parti éteint": ["fini", "en cours", "serveur"],
       "une conversation au bouton allumé": [],
       "relu, toujours éteint": [],
       allumé: [],
@@ -146,7 +162,7 @@ describe("kua verificateurs", () => {
       "éteint par le projet": [],
       "éteint par l'utilisateur": ["fini"],
       "une conversation au bouton resté allumé": [],
-      "éteint une seconde fois, plus rien en cours": ["fini", "en cours"],
+      "éteint une seconde fois, plus rien en cours": ["fini", "en cours", "serveur"],
     })
   }, DELAI)
 

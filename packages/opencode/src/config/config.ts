@@ -58,7 +58,7 @@ import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
 import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
-import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import { avisDe, lireLeReglage } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -464,6 +464,7 @@ const layer = Layer.effect(
       }
       globalStamp = yield* KilocodeGlobalConfigStamp.read(fs, Global.Path.config)
       // kilocode_change end
+      const lu = lireLeReglage() // kua_change: M12b-3b, turning the sandbox off releases the code checkers
       let result: Info = {}
       // Seed the default global config with the schema for editor completion, but avoid writing when the user
       // explicitly routes config through env-provided paths or content.
@@ -516,6 +517,7 @@ const layer = Layer.effect(
       }
 
       globalStamp = yield* KilocodeGlobalConfigStamp.read(fs, Global.Path.config) // kilocode_change
+      lu(result) // kua_change: M12b-3b
       return result
     })
 

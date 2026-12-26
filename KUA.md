@@ -1207,11 +1207,16 @@ Marqués `kua_change` :
   l'agent, réseau coupé quel que soit le réglage du réseau, avec les mêmes variables que ces commandes. Les programmes lancés
   avant eux (chercher un outil, lire sa version) y sont aussi. Un bac qui ne se prépare pas : rien ne part.
   Qui décide : le réglage du bac. Éteint, une règle de plus : ce qu'un bac a laissé écrire, ne serait-ce que pour une seule
-  conversation, reste connu jusqu'à la fin du moteur. Tout projet de la même fenêtre que cela touche (le même dépôt ouvert par
+  conversation, reste connu. Tout projet de la même fenêtre que cela touche (le même dépôt ouvert par
   sa racine ou par un sous-dossier, un dossier ajouté, `/tmp`), ouvert avant ou après, garde ses vérificateurs dans le bac ;
-  ceux qui tournaient dehors s'arrêtent avant l'outil suivant. Ni le bouton, ni le réglage éteint en route, ni un projet fermé
-  puis rouvert ne les en sortent : il faut relancer Kua. Un réglage changé, un dossier ajouté ou un autre projet ouvert les
-  relance dans le bac du moment. Bac éteint depuis le départ du moteur : rien ne change.
+  ceux qui tournaient dehors s'arrêtent avant l'outil suivant. Ni le bouton, ni un projet, ni une relecture des réglages, ni un
+  projet fermé puis rouvert ne les en sortent. Un réglage changé, un dossier ajouté ou un autre projet ouvert les relance dans
+  le bac du moment.
+  Éteindre le réglage vaut accord : quand Kua lit que celui de l'utilisateur passe d'allumé à éteint, il oublie ce qu'il avait
+  retenu, et les vérificateurs repartent dehors au prochain fichier, sans relancer Kua. La raison : dès cet instant, les
+  commandes des conversations tournent elles aussi sans protection, avec les mêmes programmes. Une conversation dont le bouton
+  est resté allumé garde son bac : ce que son outil en cours ou ses serveurs en arrière-plan tiennent encore ouvert n'est pas
+  oublié, et son prochain outil retient de nouveau. Moteur parti réglage éteint : il n'y a rien à oublier.
   Un vérificateur qui ne démarre pas dans le bac est dit une fois, en français ou en anglais, dans un avis à bouton (sans bouton,
   l'éditeur le réduit à une ligne où le nom est coupé), et n'est pas relancé tant que rien
   n'a changé. Cela vaut aussi quand la sonde qui le cherche échoue, et quand le vérificateur TypeScript s'arrête sans un mot ou
@@ -1222,7 +1227,7 @@ Marqués `kua_change` :
   une phrase de `projet-textes.ts` ; `kilo-vscode/src/kua/projet.ts` et `textes-hote.ts`.
   Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `lsp/server.ts` (Biome ; Java et Swift absents),
   `util/process.ts` (l'unique passage des programmes que lance un serveur, sondes comprises), `config/config.ts` et, sous `kilocode/`, `ts-check.ts`, `ts-client.ts`,
-  `sandbox/policy.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
+  `sandbox/policy.ts`, `background-process/index.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
   témoin bac éteint ; serveurs inventés, puis les vrais `tsc`, `tsgo` et `oxlint` du dépôt, sans rien ouvrir de plus dans
   le bac), `verificateurs.test.ts` (système simulé), `kilo-vscode/tests/unit/kua/projet.test.ts`.
   Limites. Le contrôle TypeScript de Kilo ne rend ses remarques à l'agent que s'il dure moins de 100 ms : `tsc` n'y arrive
@@ -1231,7 +1236,8 @@ Marqués `kua_change` :
   (`gopls`, Rust et Cargo, conda, Java) peuvent ne pas démarrer, ou servir à moitié sans que Kua le sache ; ouvrir leurs caches
   à tous les projets laisserait l'un préparer ce que l'autre exécutera. Le service commun de Biome passe par une prise
   locale, que le bac sans réseau ferme. Un serveur parti dehors avant que le bac s'allume est arrêté, mais pas un programme qu'il
-  aurait détaché de lui. Comme pour les commandes : le reste du dossier personnel, hors secrets connus, se lit, et les
+  aurait détaché de lui. De même, un programme qu'une commande du bac a détaché d'elle n'est plus compté une fois le réglage
+  éteint. Comme pour les commandes : le reste du dossier personnel, hors secrets connus, se lit, et les
   variables que l'utilisateur a posées lui-même sont transmises. Ailleurs que sur Mac dans l'application, rien ne change.
   Quand le bac est éteint dans les réglages, deux projets échappent à la règle « reste connu » : celui d'une autre fenêtre,
   qui a son propre moteur, et celui dont les programmes sont des liens vers un autre projet. C'est accepté : dans ce réglage,

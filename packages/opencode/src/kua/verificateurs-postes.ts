@@ -6,7 +6,8 @@
 // de ce qu'elle avait commencé ne part plus, et le prochain fichier signalé les relance sous la nouvelle.
 //
 // Une commande qui a servi dans un bac a pu changer ce qu'exécutent les vérificateurs de tout projet où ce bac laisse écrire (un
-// même dépôt s'ouvre par sa racine et par ses sous-dossiers) : jusqu'à la fin du moteur, aucun ne part plus dehors (`tenir`).
+// même dépôt s'ouvre par sa racine et par ses sous-dossiers) : aucun ne part plus dehors (`tenir`), jusqu'à la fin du moteur ou
+// jusqu'à ce que l'utilisateur éteigne le réglage du bac (`lireLeReglage`).
 //
 // Un vérificateur lance ses programmes par `Process.spawn` (`util/process.ts`), sondes comprises, ou par `ts-check.ts` : les
 // deux passent par `preparer`, qui lit la garde du lancement en cours. Hors d'un vérificateur, elle ne change rien.
@@ -20,8 +21,10 @@ import * as Log from "@opencode-ai/core/util/log"
 import { which } from "@opencode-ai/core/util/which"
 import { GlobalBus } from "@/bus/global"
 import { model as modelEnv } from "@/kilocode/process/env"
+import type { Info } from "@/config/config"
 import type { InstanceContext } from "@/project/instance-context"
 import { seRecouvrent } from "./bac-racines"
+import { enVigueur } from "./projet"
 import { avertir } from "./projet-textes"
 
 const log = Log.create({ service: "kua-verificateurs" })
@@ -77,8 +80,13 @@ interface Poste {
 }
 
 const postes = new Map<string, Poste>()
-/** Tout dossier où un bac a laissé écrire depuis le départ de ce moteur. Jamais vidé. */
+/** Tout dossier où un bac a laissé écrire depuis le départ de ce moteur, ou depuis que l'utilisateur a éteint le réglage. */
 const ecrits = new Set<string>()
+/** Ce que laissent écrire les bacs qui servent en ce moment. */
+const ouverts = new Set<readonly string[]>()
+let lectures = 0
+/** La dernière lecture des réglages de l'utilisateur ; `allume` : le bac y était en vigueur. */
+let connu = { rang: 0, allume: false }
 
 const vrai = (dossier: string) =>
   Effect.runSync(canonicalize(dossier).pipe(Effect.orElseSucceed(() => path.resolve(dossier))))
@@ -302,7 +310,27 @@ export function tenir(inscriptibles: readonly string[]) {
   for (const dossier of inscriptibles) ecrits.add(dossier)
   const touches = [...postes.values()].filter(({ lieux }) => atteint(lieux, inscriptibles))
   const arretes = Promise.all(touches.map((poste) => (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)))
-  return { arretes, lacher: () => {} }
+  const bac = [...inscriptibles]
+  ouverts.add(bac)
+  return { arretes, lacher: () => ouverts.delete(bac) }
+}
+
+/**
+ * Le moteur commence à lire les réglages de l'utilisateur, sans ceux d'aucun projet ; rend de quoi dire ce qu'il y a lu. Le bac
+ * passe d'allumé à éteint : ce qui était retenu s'oublie, sauf ce que tiennent les bacs encore ouverts. Une lecture dépassée
+ * par une plus récente ne dit rien, ni un fichier vide, surpris pendant qu'on l'écrit.
+ */
+export function lireLeReglage() {
+  const rang = ++lectures
+  return (reglages: Info) => {
+    if (rang < connu.rang || (connu.rang > 0 && Object.keys(reglages).length === 0)) return
+    const allume = enVigueur(reglages)
+    if (connu.allume && !allume) {
+      ecrits.clear()
+      for (const dossier of [...ouverts].flat()) ecrits.add(dossier)
+    }
+    connu = { rang, allume }
+  }
 }
 
 /** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */
