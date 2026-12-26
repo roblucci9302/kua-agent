@@ -210,7 +210,11 @@ Ajouté :
   `verificateurs.test.mjs`) : `agent-verificateur-normal`, un serveur sert dans le bac, sans avis ; `agent-verificateur`, un
   second ne démarre pas, et un avis lisible en entier le nomme.
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
-  essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
+  essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. Page « Serveurs MCP »
+  (`kua/ecran/reglages-serveurs.mjs` ; scénario `reglages-serveurs.json`, essais `reglages-serveurs.test.mjs`) :
+  `agent-reglages-serveurs`, en deux lancements (un fichier de réglages du projet cassé ; puis le serveur de
+  l'utilisateur modifié et relu sur le disque, celui de l'ancien `.kilo/mcp.json` en lecture seule, éteint puis rallumé).
+  Témoin `agent-reglages-serveurs-temoin` (`temoin-reglages-serveurs.json`), qui doit sortir rouge. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.

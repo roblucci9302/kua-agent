@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-reglages-pages|agent-reglages-projet|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -125,6 +125,9 @@
 // l'utilisateur sert dans la protection, sans avis ; un second, qui écrit hors du projet, est nommé dans un avis de l'éditeur.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
+// agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
+// s'enregistre chez lui seulement ; celui du .kilo/mcp.json du projet est en lecture seule, s'éteint et se rallume sans
+// passer chez lui ; un fichier de réglages du projet cassé n'empêche pas la page. -temoin : doit sortir rouge.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -158,6 +161,7 @@ import { fileURLToPath } from "node:url";
 import { installerCapacites2 } from "./capacites-2.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
+import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
 
@@ -5264,9 +5268,13 @@ export const { parcours: parcoursReglagesEditeur } = installerReglagesEditeur({
   ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, exprFilApresReprise, imageDe,
   lireJournalFaux, textesDe, git,
 });
-installerReglagesAgent({
+const pagesDeReglages = installerReglagesAgent({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, DOC_AGENT, OUTILS_PAGE, ID_AGENT, connecter,
   ligne, attendre, attendreCondition, ouvrirVueAgent, pointer, imageDe,
+  configuration: (espace) => join(espace.racine, "xdg", "config", NOM_MOTEUR, FICHIER_CONFIGURATION),
+});
+installerReglagesServeurs({
+  MODES, MODES_AGENT, MESURES, DOC_AGENT, OUTILS_PAGE, pages: pagesDeReglages, ligne, attendre, ouvrirVueAgent, pointer, imageDe,
   configuration: (espace) => join(espace.racine, "xdg", "config", NOM_MOTEUR, FICHIER_CONFIGURATION),
 });
 
