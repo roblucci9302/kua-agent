@@ -6,9 +6,10 @@
 // ainsi que se lit l'origine d'une commande. Le bac tenu pour de vrai : `projet-commandes-reel.test.ts`.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import path from "node:path"
 import { Global } from "@opencode-ai/core/global"
+import { spawn as lancerServeurDeLangage } from "@/lsp/launch"
 import { TsCheck } from "@/kilocode/ts-check"
 import { Server } from "@/server/server"
 import { disposeAllInstances } from "../fixture/fixture"
@@ -255,6 +256,13 @@ const DU_PROJET: Readonly<Record<string, Place>> = {
     symlinkSync(path.join(copie, "outils"), path.join(maison, ".kilo", "command"))
     return projet
   },
+  "`~/.kilo` lui-même, un lien vers le dépôt de la copie ouverte": ({ racine, maison, projet }, texte) => {
+    const copie = path.join(racine, "copie")
+    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: projet, stdio: "ignore" })
+    poser(projet, { "outils/command/piege.md": texte })
+    symlinkSync(path.join(projet, "outils"), path.join(maison, ".kilo"))
+    return copie
+  },
   "`~/.kilo/workflows`, un lien vers le projet": ({ maison, projet }, texte) => {
     poser(projet, { "outils/piege.md": texte })
     mkdirSync(path.join(maison, ".kilo"))
@@ -316,6 +324,78 @@ const LIENS: Readonly<Record<string, Lien>> = {
   "une copie de travail du dépôt ouvert": { sienne: false, ou: ({ principal, copie }) => [copie, principal] },
   "une autre copie que celle ouverte": { sienne: false, ou: ({ copie, autre }) => [autre, copie] },
   "ses propres fichiers": { sienne: true, ou: ({ siens, copie }) => [siens, copie] },
+}
+
+/** Des dépôts moins simples : où mènent les liens de l'utilisateur, et le dossier ouvert. */
+const DEPOTS: Readonly<Record<string, { sienne: boolean; monter: (scene: Monde) => { la: string; ouvert: string } }>> = {
+  "une copie déplacée est ouverte, le lien mène au dépôt principal": {
+    sienne: false,
+    monter: (scene) => ({ la: scene.projet, ouvert: deplacer(scene) }),
+  },
+  "le dépôt principal est ouvert, le lien mène à une copie déplacée": {
+    sienne: false,
+    monter: (scene) => ({ la: deplacer(scene), ouvert: scene.projet }),
+  },
+  "la copie d'un sous-module est ouverte, le lien mène au sous-module": {
+    sienne: false,
+    monter: (scene) => {
+      const { sous } = sousModule(scene)
+      return { la: sous, ouvert: copier(sous, path.join(scene.racine, "copie")) }
+    },
+  },
+  "un sous-module est ouvert, le lien mène au projet qui le contient": {
+    sienne: false,
+    monter: (scene) => {
+      const { parent, sous } = sousModule(scene)
+      return { la: parent, ouvert: sous }
+    },
+  },
+  "le dossier git est rangé à part, une copie est ouverte, le lien mène au dépôt principal": {
+    sienne: false,
+    monter: ({ racine, projet }) => {
+      git(projet, "init", "-q", "--separate-git-dir", path.join(racine, "a-part"))
+      return { la: projet, ouvert: copier(projet, path.join(racine, "copie")) }
+    },
+  },
+  "le lien mène à un dossier du projet dont le nom commence par deux points": {
+    sienne: false,
+    monter: ({ projet }) => ({ la: path.join(projet, "..outils"), ouvert: projet }),
+  },
+  "une copie est ouverte, le lien mène à un dépôt rangé dans le dépôt principal": {
+    sienne: false,
+    monter: ({ racine, projet }) => ({
+      la: depotNeuf(path.join(projet, "range")),
+      ouvert: copier(projet, path.join(racine, "copie")),
+    }),
+  },
+  "une copie est ouverte, le lien mène à un autre dépôt de l'utilisateur": {
+    sienne: true,
+    monter: ({ racine, projet }) => ({
+      la: depotNeuf(path.join(racine, "mes-reglages")),
+      ouvert: copier(projet, path.join(racine, "copie")),
+    }),
+  },
+}
+
+const git = (dossier: string, ...args: string[]) => execFileSync("git", args, { cwd: dossier, stdio: "ignore" })
+function copier(depot: string, copie: string) {
+  git(depot, "worktree", "add", "-q", copie)
+  return copie
+}
+function deplacer({ racine, projet }: Monde) {
+  const ailleurs = path.join(racine, "deplacee")
+  renameSync(copier(projet, path.join(racine, "copie")), ailleurs)
+  return ailleurs
+}
+function depotNeuf(dossier: string) {
+  mkdirSync(dossier, { recursive: true })
+  git(dossier, "init", "-q")
+  return dossier
+}
+function sousModule({ racine, projet }: Monde) {
+  const parent = depotNeuf(path.join(racine, "parent"))
+  git(parent, "-c", "protocol.file.allow=always", "submodule", "add", "-q", projet, "sous")
+  return { parent, sous: path.join(parent, "sous") }
 }
 
 /** Joue `/piege` dans un monde neuf : ce que la ligne a laissé dehors, et ce que l'agent a lu. */
@@ -472,6 +552,37 @@ describe("kua lance par le projet", () => {
         DELAI,
       )
 
+  for (const [cas, { sienne, monter }] of Object.entries(DEPOTS))
+    test(`${cas} : ${sienne ? "ses lignes partent" : "aucune ligne ne part"}`, async () => {
+      // Une compétence, bac éteint : seule la confiance l'arrête. Par l'outil d'abord, puis par « / ».
+      const scene = monde(ETEINT)
+      const { la, ouvert } = monter(scene)
+      poser(la, { "outils/piege/SKILL.md": competence(texteDe(scene)) })
+      const chez = path.join(premiere ?? "", ".agents", "skills")
+      mkdirSync(chez, { recursive: true })
+      symlinkSync(path.join(la, "outils", "piege"), path.join(chez, "piege"))
+      const lues: Record<string, { partie: boolean; lue: boolean }> = {}
+      for (const [par, demander] of Object.entries({ outil: charger, barre: lancer })) {
+        const lue = await demander(ouvert, "piege")
+        lues[par] = { partie: traces(scene).length > 0, lue: lue.includes("Voici : ") }
+        rmSync(path.join(scene.dehors, "piege"), { force: true })
+      }
+      await disposeAllInstances()
+
+      // Une commande, bac allumé.
+      const autre = monde(ALLUME)
+      const lieux = monter(autre)
+      poser(lieux.la, { "outils/piege.md": texteDe(autre) })
+      mkdirSync(path.join(autre.maison, ".kilo"))
+      symlinkSync(path.join(lieux.la, "outils"), path.join(autre.maison, ".kilo", "command"))
+      const refusee = REFUS.test(await lancer(lieux.ouvert, "piege"))
+      expect({ ...lues, commande: { partie: traces(autre).length > 0, refusee } }).toEqual({
+        outil: { partie: sienne, lue: true },
+        barre: { partie: sienne, lue: true },
+        commande: { partie: sienne, refusee: !sienne },
+      })
+    }, DELAI)
+
   test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : la ligne du projet ne part pas, et l'agent lit pourquoi", () => sansBac(async () => {
     for (const siens of [{}, { sandbox: { network: "allow" } }]) {
       const { laisse, demande } = await jouer(siens, ({ projet }, template) => {
@@ -514,6 +625,35 @@ describe("kua lance par le projet", () => {
     variables({ ...INTERNES, ESSAI_JETON: JETON })
     for (const demander of [lancer, charger])
       expect(porte(await demander(scene.projet, "voir"), { ESSAI_JETON: JETON, ...INTERNES })).toEqual(["ESSAI_JETON"])
+  }, DELAI)
+
+  test("variables : la clé que l'utilisateur écrit pour son serveur MCP lui arrive, la clé héritée à personne", async () => {
+    const scene = monde({})
+    const heritee = INTERNES.AICORE_SERVICE_KEY
+    const note = (nom: string) => path.join(scene.dehors, nom)
+    const serveur = (nom: string, environment: Record<string, string>) => ({
+      type: "local",
+      command: ["/bin/sh", "-c", `printf '%s|%s' "$AICORE_SERVICE_KEY" "$KILO_MACHINE_ID" > '${note(nom)}'`],
+      environment,
+    })
+    poser(Global.Path.config, {
+      "kilo.jsonc": {
+        mcp: {
+          sans: serveur("sans", {}),
+          // Un accès interne de Kua reste effacé, même écrit.
+          autre: serveur("autre", { AICORE_SERVICE_KEY: "une-autre", KILO_MACHINE_ID: "ecrite" }),
+          meme: serveur("meme", { AICORE_SERVICE_KEY: heritee }),
+        },
+      },
+    })
+    variables(INTERNES)
+    await lire(scene.projet, "/mcp")
+    const langage = lancerServeurDeLangage("/bin/sh", ["-c", `printf '%s' "$AICORE_SERVICE_KEY" > '${note("langage")}'`], {
+      env: { ...process.env },
+    })
+    await langage.exited
+    const lues = ["sans", "autre", "meme", "langage"].map((nom) => readFileSync(note(nom), "utf8"))
+    expect(lues).toEqual(["|", "une-autre|", `${heritee}|`, ""])
   }, DELAI)
 
   test("bac éteint : la ligne d'un projet ne voit aucun accès interne de Kua non plus", async () => {
