@@ -196,11 +196,16 @@ chercher_ecran() { # texte du titre → « id statut conclusion titre » par lig
     --jq ".workflow_runs[] | select(.display_title | contains(\"$1\")) | [.id, .status, (.conclusion // \"aucune\"), .display_title] | join(\" \")"
 }
 
-rapatrier() { # run dossier : compte rendu et images seulement ; faux si l'artefact manque
+rapatrier() { # run dossier : compte rendu et images seulement ; faux s'il manque ou ne sort pas en entier
   lire_artefact "${AGENT}" "$1" '.name == "ecran-kua"'
   [[ -n "${ARTEFACT}" ]] || return 1
   gh api "repos/${AGENT}/actions/artifacts/${ARTEFACT}/zip" > "${TRAVAIL}/ecran.zip" || return 1
-  unzip -q -o "${TRAVAIL}/ecran.zip" rapport.json rapport.html 'etape-*.png' -d "$2" || [[ -f "$2/rapport.json" ]]
+  local code=0
+  unzip -q -o "${TRAVAIL}/ecran.zip" rapport.json rapport.html 'etape-*.png' -d "$2" || code=$?
+  # 11 : un motif sans fichier (un refus avant l'ouverture ne rend aucune image). Autre code : sorti en partie.
+  if [[ "${code}" == 0 || "${code}" == 11 ]] && [[ -f "$2/rapport.json" && -f "$2/rapport.html" ]]; then return 0; fi
+  rm -f "$2/rapport.json" "$2/rapport.html" "$2"/etape-*.png
+  return 1
 }
 
 juger() { # arguments de lire-rapport.mjs ; rend le code du verdict et finit
@@ -224,7 +229,7 @@ dernier() { # branche mode...
   read -r id statut conclusion titre <<< "${ligne}"
   [[ "${statut}" == "completed" ]] || echec "la dernière vérification n'est pas finie : $( adresse "${AGENT}" "${id}" )"
   mkdir "${TRAVAIL}/rapport"
-  rapatrier "${id}" "${TRAVAIL}/rapport" || echec "aucun compte rendu dans le run ${id} : $( adresse "${AGENT}" "${id}" )"
+  rapatrier "${id}" "${TRAVAIL}/rapport" || echec "aucun compte rendu complet dans le run ${id} : $( adresse "${AGENT}" "${id}" )"
   echo "Branche $1 à ${TETE} ; dernière vérification : $( adresse "${AGENT}" "${id}" )"
   juger "${TRAVAIL}/rapport/rapport.json" --run "${id}" --conclusion "${conclusion}" --agent "${TETE}" \
     --lancement "${titre##* }" "${exiges[@]}"
@@ -283,7 +288,7 @@ verifier() { # branche scenario sortie
   done
   dire "Vérification à l'écran lancée : $( adresse "${AGENT}" "${run_ecran}" )"
   attendre_run "${AGENT}" "${run_ecran}" "la vérification à l'écran"
-  rapatrier "${run_ecran}" "${sortie}" || echec "aucun compte rendu déposé (${CONCLUSION}) : $( adresse "${AGENT}" "${run_ecran}" )"
+  rapatrier "${run_ecran}" "${sortie}" || echec "aucun compte rendu complet déposé (${CONCLUSION}) : $( adresse "${AGENT}" "${run_ecran}" )"
   juger "${sortie}/rapport.json" --run "${run_ecran}" --conclusion "${CONCLUSION}" --agent "${commit_agent}" \
     --editeur "${commit_editeur}" --lancement "${jeton}" || code=$?
   echo "Compte rendu : ${sortie}/rapport.html"
