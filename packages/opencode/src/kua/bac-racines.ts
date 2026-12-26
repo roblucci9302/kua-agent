@@ -104,7 +104,7 @@ function detournable(ecrit: string, maisons: readonly string[]): boolean {
   try {
     const zones = [PROJETS, DOSSIERS].flatMap(dejaOuverts)
     const chezLui = maisons.map(mener)
-    return etapes(ecrit).some((etape) =>
+    return [...etapes(ecrit)].some((etape) =>
       zones.some((zone) => (segments(zone, etape)?.length ?? 0) > 0 && !cachee(chezLui, zone, etape)),
     )
   } catch {
@@ -132,11 +132,10 @@ function cachee(maisons: readonly string[], zone: string, etape: string) {
   })
 }
 
-/** Chaque entrée que le système traverse pour suivre ce chemin, liens compris. */
-function etapes(chemin: string): string[] {
+/** Chaque entrée que le système traverse pour suivre ce chemin, liens compris. Lève là où il s'arrêterait. */
+export function* etapes(chemin: string): Generator<string, void> {
   const { root } = path.parse(chemin)
   const decouper = (texte: string) => texte.split(path.sep).filter((nom) => nom !== "" && nom !== ".")
-  const vues: string[] = []
   const reste = decouper(chemin.slice(root.length))
   let ici = root
   let liens = 0
@@ -146,7 +145,7 @@ function etapes(chemin: string): string[] {
       continue
     }
     const entree = path.join(ici, nom)
-    vues.push(entree)
+    yield entree
     const cible = lien(entree)
     if (cible === undefined) {
       ici = entree
@@ -156,7 +155,6 @@ function etapes(chemin: string): string[] {
     if (path.isAbsolute(cible)) ici = root
     reste.unshift(...decouper(cible))
   }
-  return vues
 }
 
 /** Où mène ce lien ; `undefined` si ce n'en est pas un, ou s'il n'y a rien. */

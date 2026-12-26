@@ -13,6 +13,7 @@ import { Database } from "@opencode-ai/core/database/database"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { current, indeplacable, interdit, run, type Profile } from "@kilocode/sandbox"
 import { pourOutil, reglesFichiers } from "../../../kilo-sandbox/src/kua"
+import { motifDuChemin } from "../../../kilo-sandbox/src/kua-casse"
 import { Agent } from "@/agent/agent"
 import { ConfigProtection } from "@/kilocode/permission/config-paths"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
@@ -367,6 +368,19 @@ describe("kua editeur", () => {
       expect([nom, demandes[0]?.metadata.editorSettings]).toEqual([nom, true])
       expect([nom, interdit(bac, path.join(monde.projet, nom), "makeDirectory"), interdit(bac, cible)]).toEqual([nom, false, false])
     }
+    // La règle lue par macOS désigne les mêmes noms que la comparaison du moteur.
+    for (const [nom, autre, pareil] of [
+      ["R\u00e9glages.json", "re\u0301GLAGES.json", true],
+      ["config-st", "CON\ufb01G-\ufb06", true],
+      ["masse", "ma\u00dfe", true],
+      ["ma\u1e9ee", "MASSE", true],
+      ["\u1ebf", "e\u0301\u0302", true],
+      ["\u1ead", "a\u0302\u0323", true],
+      ["R\u00e9glages.json", "reglages.json", false],
+      ["masse", "mase", false],
+      ["a.json", "axjson", false],
+    ] as const)
+      expect([nom, autre, new RegExp(`^${motifDuChemin(nom)}$`).test(autre)]).toEqual([nom, autre, pareil])
     const voisin: Demande[] = []
     await apresAccord(monde, path.join(monde.projet, "confe", "settings.json"), voisin)
     expect(voisin[0]?.metadata).not.toHaveProperty("editorSettings")

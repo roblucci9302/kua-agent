@@ -5,13 +5,13 @@
 // question ici reconnue) ; une commande, jamais (`Editeur`, dans `packages/kilo-sandbox/src/kua.ts`).
 // Un chemin est jugé une seule fois, avant la question, et seul ce qui a été jugé s'ouvre ensuite : un dossier remplacé
 // par un lien entre les deux ne donne rien. Limites connues : KUA.md, « M12b-3b ».
-import { readdirSync } from "node:fs"
+import { lstatSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
 import { canonicalize, canonicalizeEntry, current, plier } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
 import type * as Tool from "@/tool/tool"
-import { projetsOuverts } from "./bac-racines"
+import { etapes, projetsOuverts } from "./bac-racines"
 
 /** Marque de la demande : la carte l'explique, et seul un clic y répond. */
 export const REGLAGES_DE_L_EDITEUR = "editorSettings"
@@ -35,11 +35,34 @@ function nomme(chemin: string) {
   return noms.includes(DOSSIER) || (noms.at(-1) ?? "").endsWith(ESPACE_DE_TRAVAIL)
 }
 
-/** Là où mènent le `.vscode` de ce dossier et ses entrées, quand ce sont des liens. */
-export function liensDeLEditeur(dossier: string): string[] {
+/** Ce dont dépend le `.vscode` d'un dossier quand lui ou une de ses entrées est un lien (`Editeur`, dans le bac). */
+export function liensDeLEditeur(dossier: string): { readonly liens: string[]; readonly passages: string[] } {
   const ici = path.join(dossier, DOSSIER)
-  const vrai = suivre(ici, canonicalize)
-  return [...(vrai === ici ? [] : [vrai]), ...entreesLiees(vrai).map((entree) => suivre(entree, canonicalize))]
+  const entrees = [ici, ...entreesLiees(suivre(ici, canonicalize))]
+  const vues = [...new Set(entrees.flatMap(traversees))]
+  const passages = vues.filter(estUnDossier)
+  const remplacables = vues.filter((etape) => !passages.includes(etape))
+  const arrivees = entrees.map((entree) => suivre(entree, canonicalize))
+  return { liens: [...new Set([...remplacables, ...arrivees])].filter((place) => !sous(ici, place)), passages }
+}
+
+/** Chaque étape de ce chemin, rangée dans son vrai dossier ; celles d'avant l'arrêt si le système ne peut pas le suivre. */
+function traversees(chemin: string): string[] {
+  const vues: string[] = []
+  try {
+    for (const etape of etapes(chemin)) vues.push(suivre(etape, canonicalizeEntry))
+  } catch {
+    // un lien qui tourne en rond, ou un fichier au milieu du chemin : la suite n'existe pas
+  }
+  return vues
+}
+
+function estUnDossier(chemin: string) {
+  try {
+    return lstatSync(chemin).isDirectory()
+  } catch {
+    return false // rien à cette place, ou illisible
+  }
 }
 
 function entreesLiees(dossier: string): string[] {
@@ -52,8 +75,9 @@ function entreesLiees(dossier: string): string[] {
   }
 }
 
+/** Dans ce dossier, ou lui-même, comparés comme le disque d'un Mac. */
 function sous(racine: string, cible: string) {
-  const relatif = path.relative(racine, cible)
+  const relatif = path.relative(plier(racine), plier(cible))
   return relatif !== ".." && !relatif.startsWith(`..${path.sep}`) && !path.isAbsolute(relatif)
 }
 
@@ -74,9 +98,10 @@ function regles(demande: Demande, liens: readonly string[] = []): string[] {
   return fichiers(demande).flatMap((fichier) => {
     if (!path.isAbsolute(fichier)) return nomme(fichier) ? [fichier] : []
     const vrai = suivre(fichier, canonicalize)
-    if (!nomme(fichier) && !nomme(vrai) && !liens.some((lien) => sous(lien, vrai))) return []
     // Effacer ou remplacer un lien touche à l'entrée elle-même, pas à ce qu'elle vise.
-    return [vrai, suivre(fichier, canonicalizeEntry)]
+    const places = [vrai, suivre(fichier, canonicalizeEntry)]
+    const regle = (place: string) => nomme(place) || liens.some((lien) => sous(lien, place))
+    return nomme(fichier) || places.some(regle) ? places : []
   })
 }
 
@@ -95,7 +120,8 @@ export function accorderLEditeur(ctx: Tool.Context): Tool.Context {
         if (demande.permission !== "edit") return yield* ctx.ask(demande)
         const { directory, worktree } = yield* InstanceState.context
         const ouverts = [directory, worktree].filter((dossier) => path.parse(dossier).root !== dossier)
-        const places = regles(demande, [...new Set([...ouverts, ...projetsOuverts()])].flatMap(liensDeLEditeur))
+        const liens = [...new Set([...ouverts, ...projetsOuverts()])].flatMap((dossier) => liensDeLEditeur(dossier).liens)
+        const places = regles(demande, liens)
         if (places.length === 0) return yield* ctx.ask(demande)
         yield* ctx.ask({ ...demande, metadata: { ...demande.metadata, [REGLAGES_DE_L_EDITEUR]: true } })
         const accords = (yield* current)?.filesystem.kua?.editeur?.accords

@@ -6,7 +6,10 @@
 // dernière règle qui convient l'emporte). Un profil sans ces champs donne exactement le bac de Kilo.
 import path from "node:path"
 import { Effect, PlatformError } from "effect"
+import { motifDuChemin, plier, SPECIAUX } from "./kua-casse"
 import type { FilesystemProfile, PathRule, Profile } from "./profile"
+
+export { plier }
 
 /** Un dossier dont le contenu se rouvre, dit depuis un dossier sûr : s'il est devenu un lien, il reste fermé. */
 export interface Rouvert {
@@ -51,8 +54,13 @@ export interface DepotCommun {
 export interface Editeur {
   /** Les dossiers ouverts qui portent, ou porteraient, un `.vscode`. Chemins réels. */
   readonly dossiers: ReadonlyArray<string>
-  /** Là où mènent un `.vscode` ou une de ses entrées qui sont des liens. Chemins réels. */
+  /**
+   * Quand un `.vscode` ou une de ses entrées est un lien : là où il mène, et chaque étape qu'une commande pourrait
+   * remplacer en chemin (un autre lien, une place encore vide). Comparés comme le disque d'un Mac.
+   */
   readonly liens: ReadonlyArray<string>
+  /** Les dossiers que ces liens traversent : ils s'écrivent, mais ne se remplacent pas. Chemins réels. */
+  readonly passages: ReadonlyArray<string>
   /** Les chemins réels acceptés pour l'outil en cours. Rempli après l'accord : une commande n'en profite jamais. */
   readonly accords: Set<string>
   /** Vrai dans le seul bac où le moteur écrit à la place d'un outil (`pourOutil`). */
@@ -142,11 +150,6 @@ const SANS_REGLAGES_DU_MAC = [
   '(deny ipc-posix-shm-read* (ipc-posix-name-prefix "apple.cfprefs."))',
 ]
 
-/** Le nom tel qu'un disque de Mac le compare. */
-export function plier(nom: string) {
-  return nom.normalize("NFC").toUpperCase().toLowerCase()
-}
-
 /** Les segments de `cible` sous `racine` ; `undefined` si elle est en dehors. */
 function depuis(racine: string, cible: string): string[] | undefined {
   const relatif = path.relative(racine, cible)
@@ -233,13 +236,16 @@ export function illisible(
 /** Ce qui est fermé des réglages de l'éditeur : ses dossiers, et ce vers quoi leurs liens mènent. */
 const placesDeLEditeur = ({ dossiers, liens }: Editeur) => [...dossiers.map((dossier) => path.join(dossier, EDITEUR)), ...liens]
 
+/** Les noms de `cible` sous `place`, comparés comme le disque d'un Mac. */
+const depuisPlie = (place: string, cible: string) => depuis(plier(place), plier(cible))
+
 /** Les dossiers à créer pour qu'un fichier accepté ait sa place. */
 const versUnAccord = ({ accords }: Editeur, dossier: string) => [...accords].some((accord) => strictement(dossier, accord))
 
 /** Dans les réglages de l'éditeur, hors de ce que l'utilisateur vient d'accepter. */
 function editeurFerme(editeur: Editeur, cible: string, geste: string) {
   const dedans =
-    editeur.liens.some((lien) => dans(arbre(lien), cible)) ||
+    editeur.liens.some((lien) => depuisPlie(lien, cible) !== undefined) ||
     editeur.dossiers.some((dossier) => plier(depuis(dossier, cible)?.[0] ?? "") === EDITEUR)
   if (!dedans || editeur.accords.has(cible)) return false
   return geste !== "makeDirectory" || !versUnAccord(editeur, cible)
@@ -306,7 +312,10 @@ function fixes(profil: Profile) {
   const racines = new Set(kua ? allowWrite.map((regle) => regle.path) : [])
   const editeur = kua?.editeur ? placesDeLEditeur(kua.editeur).map(arbre) : []
   const parents = ancetres(profil, [...(denyRead ?? []), ...(kua ? [...kua.verrous, ...allowWrite] : []), ...editeur])
-  return { racines, parents: [...parents].filter((dossier) => !racines.has(dossier)) }
+  const passages = (kua?.editeur?.passages ?? []).filter((dossier) =>
+    allowWrite.some((regle) => strictement(regle.path, dossier)),
+  )
+  return { racines, parents: [...new Set([...parents, ...passages])].filter((dossier) => !racines.has(dossier)) }
 }
 
 /** Vrai si ce dossier ne se renomme ni ne se supprime : ce qu'il porte sortirait de sa règle. `cible` : chemin réel. */
@@ -419,8 +428,6 @@ export function normaliserKua(
 // --- Le texte lu par `sandbox-exec` -----------------------------------------------------------------------------
 // Aucun chemin n'est collé dans ce texte : chacun passe par un paramètre (`-D`), protégé pour l'expression régulière.
 
-const SPECIAUX = /[.*+?^${}()|[\]\\]/g
-
 /** Un nom, dans toutes les casses que le disque confond. */
 function motif(nom: string) {
   return Array.from(nom, (signe) => {
@@ -453,6 +460,12 @@ class Redaction {
   suite(chemin: string, suite: string) {
     const racine = chemin === path.sep ? "" : chemin.replace(SPECIAUX, "\\$&")
     return `(regex (string-append "^" (param "${this.param(racine)}") "${suite}"))`
+  }
+
+  /** `chemin` et ce qu'il contient, dans toutes les écritures que le disque confond. */
+  confondu(chemin: string) {
+    const racine = chemin === path.sep ? "" : motifDuChemin(chemin)
+    return `(regex (string-append "^" (param "${this.param(racine)}") "(/|$)"))`
   }
 
   chemin(regle: PathRule) {
@@ -492,18 +505,18 @@ function reglesLecture(lecture: Lecture, texte: Redaction) {
 function reglesEditeur(editeur: Editeur, texte: Redaction) {
   const accords = editeur.outil ? [...editeur.accords] : []
   const ouvrir = (place: string, filtre: string) => {
-    const ici = accords.filter((accord) => dans(arbre(place), accord))
-    const etapes = ici.flatMap((accord) => {
-      const segments = depuis(place, accord) ?? []
-      return segments.map((_, rang) => path.join(place, ...segments.slice(0, rang)))
-    })
+    const ici = accords.filter((accord) => depuisPlie(place, accord) !== undefined)
+    // De l'accord jusqu'à la place, dans l'écriture de l'accord : c'est elle que l'outil emploie.
+    const etapes = ici.flatMap((accord) =>
+      (depuisPlie(place, accord) ?? []).map((_, rang) => path.join(accord, ...Array<string>(rang + 1).fill(".."))),
+    )
     const laisses = [...new Set([...ici, ...etapes])].map((chemin) => texte.chemin({ path: chemin, kind: "literal" }))
     return `(deny file-write* ${sauf(filtre, laisses)})`
   }
   return [
     "; Kua : les reglages de l'editeur ne s'ecrivent pas par une commande",
     ...editeur.dossiers.map((dossier) => ouvrir(dossier, texte.suite(dossier, `/${motif(EDITEUR)}(/|$)`))),
-    ...editeur.liens.map((lien) => ouvrir(lien, texte.chemin(arbre(lien)))),
+    ...editeur.liens.map((lien) => ouvrir(lien, texte.confondu(lien))),
   ]
 }
 

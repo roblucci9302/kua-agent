@@ -306,7 +306,11 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   const verrous = [data, cache, config, state, log, repos, bin, ...personnels]
   const profond = [...new Set([...verrous.map(reel), ...maisons])]
   // L'éditeur ne lit que le `.vscode` d'un dossier ouvert : plus bas, un paquet installé peut en contenir un.
-  const edites = [...new Set([...projets, ...projetsOuverts().filter((p) => projets.some((q) => strictementSous(q, p)))])]
+  // Celui de tout projet ouvert où ce bac laisse écrire compte : dans celui-ci, dans `/tmp`, parmi les dossiers ajoutés.
+  const inscriptible = (projet: string) =>
+    racines.some(({ reel }) => reel === projet || strictementSous(reel, projet) || strictementSous(projet, reel))
+  const edites = [...new Set([...projets, ...projetsOuverts().filter(inscriptible)])]
+  const suivis = edites.map(liensDeLEditeur)
   const reglages = [process.env.KILO_CONFIG_DIR, process.env.KILO_CONFIG].filter((v): v is string => !!v)
   return {
     filesystem: {
@@ -321,7 +325,12 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
         projets,
         verrous: verrous.map(dossier),
         maisons: lieux.maisons,
-        editeur: { dossiers: edites, liens: edites.flatMap(liensDeLEditeur), accords: new Set() },
+        editeur: {
+          dossiers: edites,
+          liens: suivis.flatMap(({ liens }) => liens),
+          passages: [...new Set(suivis.flatMap(({ passages }) => passages))],
+          accords: new Set(),
+        },
         rouverts: [
           ...projets.map((projet) => ({ depuis: projet, chemin: PLANS_DU_PROJET })),
           ...(demande.plansCommuns ? [{ depuis: data, chemin: path.relative(data, plans) }] : []),
