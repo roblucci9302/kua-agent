@@ -29,6 +29,8 @@ export const LIGNES_TEMOIN = {
   "agent-equipe": "le message de A arrive chez B (reçu par le faux modèle)",
 };
 const ATTENTE_JAUGE = "Taille connue à ta prochaine demande";
+export const ANGLAIS_TABLEAU = /board_post|board_read|Shared agent board|\b(ASK|INFO|RESULT|HOLD|VETO|ALL|Shell)\b/;
+export const ANGLAIS_DIAGRAMME = /Mermaid|Parse error|Expecting/i;
 export const ANGLAIS_JAUGE = /tokens used|reserved for output|available|of context/i;
 export const ANGLAIS_CARTES = /\b(Start|List|Check|View|Stop|Restart) (background|process)|\b(running|stopped|stopping|starting|exited|failed|lifetime|Shell|Status|Command|Process id|Last output)\b/;
 
@@ -220,6 +222,8 @@ export function installerCapacites2(banc) {
     juger("diagramme invalide : son texte reste lisible et la suite de la réponse s'affiche", "source visible, message d'erreur, texte suivant, aucun dessin d'erreur",
       casse ? `source ${casse.source ? "visible" : "absente"}, état ${casse.etat}, texte suivant ${casse.apres ? "présent" : "absent"}, ${casse.bombes} dessin(s) d'erreur` : "réponse absente",
       casse?.source && casse.etat === "error" && casse.apres && casse.bombes === 0);
+    juger("diagramme invalide : le message est dans la langue de Kua", "aucun mot du moteur de dessin", casse?.message || "rien",
+      !!casse?.message && !ANGLAIS_DIAGRAMME.test(casse.message));
     await image(contexte, "casse", `${partie("CASSE-BANC")}`);
     await envoyer(contexte, juger, "après le diagramme invalide", "kua-scenario:texte Encore là ?", "Réponse du banc d'essai de Kua.");
     return resultats;
@@ -229,6 +233,7 @@ export function installerCapacites2(banc) {
   const lireJauge = (client) => client.evaluer(`(() => { const d = ${DOC_AGENT}; if (!d) return null;
     const comptes = [...d.querySelectorAll('.context-progress-count')].map((e) => e.textContent);
     return { compte: comptes[0] ?? null, total: comptes[1] ?? null,
+      entete: d.querySelector('[data-component="task-header"]')?.innerText.replace(/\\\\s+/g, ' ') ?? null,
       attente: d.querySelector('[data-slot="context-progress-attente"]')?.textContent ?? null,
       part: d.querySelector('[data-slot="task-header-stats"]')?.textContent.match(/\\d+%/)?.[0] ?? null,
       barre: d.querySelector('.context-progress-used')?.style.width ?? null }; })()`);
@@ -272,6 +277,11 @@ export function installerCapacites2(banc) {
     juger("le détail de la jauge s'ouvre", `porte ${trois.compte} et le total ${trois.total}`, bulle ?? "rien",
       !!bulle && !!trois.total && bulle.includes(plat(trois.compte)) && bulle.includes(plat(trois.total)));
     juger("le détail est en français", "aucun mot anglais", bulle ?? "rien", !!bulle && !ANGLAIS_JAUGE.test(bulle));
+    juger("le détail sépare ses informations", "trois informations séparées par « · »", bulle ?? "rien", bulle?.split(" · ").length === 3);
+    juger("les comptes s'écrivent à la française", "« 74,9 k »", `${plat(trois.compte)} et ${plat(trois.total)}`,
+      /^\d+,\d k$/.test(plat(trois.compte)) && /^\d+,\d k$/.test(plat(trois.total)));
+    juger("l'en-tête dit « Jetons »", "Jetons, sans « Tokens »", trois.entete?.slice(0, 120) ?? "rien",
+      !!trois.entete && trois.entete.includes("Jetons") && !trois.entete.includes("Tokens"));
     await image(contexte, "detail");
 
     const bouton = await banc.pointer(client, `d.querySelector('[data-component="task-header"] [aria-label="Compacter la conversation"]')`);
@@ -396,6 +406,11 @@ export function installerCapacites2(banc) {
     console.log(`ordre des requêtes : ${journal.map((r) => (de("a").includes(r) ? "A" : de("b").includes(r) ? "B" : "principal") + ` ${r.reponse}`).join(", ")}`);
     juger("le message de A arrive chez B (reçu par le faux modèle)", "MSG-DE-A-5521 dans un résultat d'outil de B", porte("b", "MSG-DE-A-5521") ? "présent" : "absent", porte("b", "MSG-DE-A-5521"));
     juger("la réponse de B arrive chez A (reçue par le faux modèle)", "REP-DE-B-8842 dans un résultat d'outil de A", porte("a", "REP-DE-B-8842") ? "présent" : "absent", porte("a", "REP-DE-B-8842"));
+    const sousCartes = await client.evaluer(`[...(${FIL}?.querySelectorAll('[data-slot="task-tool-item"]') ?? [])].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+    console.log(`lignes des sous-agents : ${sousCartes.join(" | ")}`);
+    juger("les cartes des sous-agents sont en français", "des lignes, aucun nom d'outil ni mot anglais",
+      sousCartes.filter((t) => ANGLAIS_TABLEAU.test(t)).join(" ; ") || `${sousCartes.length} ligne(s), en français`,
+      sousCartes.length >= 4 && !sousCartes.some((t) => ANGLAIS_TABLEAU.test(t)));
     const cartes = await titresCartes(client);
     console.log(`cartes du fil : ${cartes.join(" | ")}`);
     await image(contexte, "fil", `${FIL}?.querySelector('[data-component="task-tool-heading"]')`);

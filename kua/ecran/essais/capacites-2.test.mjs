@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ANGLAIS_CARTES, ANGLAIS_JAUGE, LIGNES_TEMOIN, lireCompte, NOMS, processusDeLaBoucle } from "../capacites-2.mjs";
+import { ANGLAIS_CARTES, ANGLAIS_DIAGRAMME, ANGLAIS_TABLEAU, ANGLAIS_JAUGE, LIGNES_TEMOIN, lireCompte, NOMS, processusDeLaBoucle } from "../capacites-2.mjs";
 import * as banc from "../mesurer-coque.mjs";
 
 test("capacités 2 : quatre modes et leurs quatre témoins", () => {
@@ -36,6 +36,9 @@ test("capacités 2 : le compte de la jauge et l'anglais écrit en dur", () => {
   assert.match("lifetime: session", ANGLAIS_CARTES);
   assert.doesNotMatch("Commande sh kua-banc-longue.sh État arrêtée", ANGLAIS_CARTES);
   assert.equal(lireCompte("74,9\u00a0k"), 74_900);
+  assert.match("board_post ASK to ALL", ANGLAIS_TABLEAU);
+  assert.doesNotMatch("Écrire aux agents question à tous", ANGLAIS_TABLEAU);
+  assert.match("Parse error on line 2", ANGLAIS_DIAGRAMME);
 });
 
 test("capacités 2 : les processus de la boucle, descendants compris, et rien d'autre", () => {

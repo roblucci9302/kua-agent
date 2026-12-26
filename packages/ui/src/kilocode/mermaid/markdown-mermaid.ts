@@ -216,6 +216,7 @@ function panel(wrapper: HTMLElement) {
 function fail(wrapper: HTMLElement, pre: HTMLPreElement, err: unknown, labels: MermaidLabels) {
   const el = panel(wrapper)
   el.setAttribute("data-state", "error")
+  console.warn("mermaid:", message(err, labels)) // kua_change: le message du moteur reste dans le journal
   el.textContent = labels.renderError(message(err, labels))
   wrapper.setAttribute("data-mermaid-state", "error")
   pre.hidden = false

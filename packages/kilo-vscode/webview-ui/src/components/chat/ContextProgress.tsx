@@ -13,7 +13,7 @@ import { Component, createMemo, Show } from "solid-js"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useSession } from "../../context/session"
 import { useProvider } from "../../context/provider"
-import { formatCompactCount as fmt } from "../../utils/format"
+import { compteKua } from "../../kua/compte" // kua_change
 import { useLanguage } from "../../context/language" // kua_change: détail de la jauge traduit
 import { texteKua } from "../../kua/textes" // kua_change
 import { attendDemande } from "../../kua/compactage" // kua_change
@@ -22,6 +22,7 @@ export const ContextProgress: Component = () => {
   const session = useSession()
   const provider = useProvider()
   const language = useLanguage() // kua_change
+  const fmt = (n: number) => compteKua(n, language.locale()) // kua_change
 
   const model = createMemo(() => {
     const sel = session.selected()
@@ -64,7 +65,7 @@ export const ContextProgress: Component = () => {
     if (d.output > 0) lines.push(texte("kua.contexte.reserves", { count: fmt(d.output) }))
     if (d.available > 0) lines.push(texte("kua.contexte.libres", { count: fmt(d.available) }))
     // kua_change: end
-    return lines.join("\n")
+    return lines.join(" · ") // kua_change: l'info-bulle ne garde pas les retours à la ligne
   })
 
   return (
