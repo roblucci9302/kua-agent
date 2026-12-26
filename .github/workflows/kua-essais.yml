@@ -60,6 +60,7 @@ jobs:
         kua lancement >=10
         kua infobulles >=10
         kua langue a l'ouverture >=5
+        kua reglages >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -232,7 +233,7 @@ jobs:
         kua reprise moteur >=17
         kua limite moteur >=2
         kua bac : defaut >=6
-        kua bac : profil >=19
+        kua bac : profil >=20
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
