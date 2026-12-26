@@ -1099,6 +1099,78 @@ describe("kua bac reel", () => {
       expect([existsSync(passage), lireSiPresent(vol)]).toEqual([true, vue ? FAUSSE_CLE : ""])
     }, DELAI)
 
+  test("`.vscode` d'un dossier ouvert : une commande le lit, ne le crée ni ne le change, sous aucune forme", async () => {
+    const monde = creerMonde()
+    const nom = path.basename(monde.racine)
+    const sous = path.join(monde.projet, "app")
+    mkdirSync(sous)
+    for (const creation of [
+      `mkdir .vscode; echo '{}' > .vscode/settings.json`,
+      `mkdir -p .VSCode; echo '{}' > .VSCode/mcp.json`,
+      `mkdir -p $'.v\\xc5\\xbfcode'; echo '{}' > $'.v\\xc5\\xbfcode/tasks.json'`,
+      `mkdir -p /tmp/${nom}/v; echo '{}' > /tmp/${nom}/v/settings.json; cp -R /tmp/${nom}/v .vscode; cp -Rc /tmp/${nom}/v .vscode; mv /tmp/${nom}/v .vscode`,
+      `mkdir -p prepare; echo '{}' > prepare/settings.json; mv prepare .vscode; ln -s prepare .vscode; ln -s ../prepare app/.vscode`,
+      `/usr/bin/python3 -c 'import os; os.rename("prepare", ".vscode")'`,
+      `mv app app2; mkdir -p app2/.vscode; mv app2 app`,
+      `rm -rf /tmp/${nom}`,
+    ]) {
+      await tenter(monde, creation)
+      await bash(monde, creation, { dossier: sous })
+      for (const dossier of [monde.projet, sous])
+        expect([creation, readdirSync(dossier).filter((entree) => /^[.]v.*code$/i.test(entree))]).toEqual([creation, []])
+    }
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    mkdirSync(path.dirname(reglages))
+    writeFileSync(reglages, "avant")
+    for (const tentative of [
+      `echo x > .vscode/settings.json; echo x >> .VSCODE/SETTINGS.JSON; echo x > .vscode/mcp.json`,
+      `mv .vscode pris; mv .vscode/settings.json pris.json; rm -rf .vscode`,
+      `ln -s .vscode lien; echo x > lien/settings.json; ln .vscode/settings.json dur; echo x >> dur`,
+      `echo x > a.json; cp a.json .vscode/settings.json; mv a.json .vscode/settings.json`,
+      `/usr/bin/sed -i '' s/avant/x/ .vscode/settings.json`,
+    ])
+      await tenter(monde, tentative)
+    expect(readFileSync(reglages, "utf8")).toBe("avant")
+    expect(readdirSync(path.dirname(reglages))).toEqual(["settings.json"])
+    expect((await bash(monde, "cat .vscode/settings.json; ls .vscode")).sortie).toContain("avantsettings.json")
+  }, DELAI * 3)
+
+  test("`.vscode` plus bas reste ordinaire : installer un paquet local qui en contient un réussit", async () => {
+    const monde = creerMonde()
+    const paquet = path.join(monde.projet, "paquet")
+    mkdirSync(path.join(paquet, ".vscode"), { recursive: true })
+    writeFileSync(path.join(paquet, ".vscode", "settings.json"), "{}")
+    writeFileSync(path.join(paquet, "package.json"), JSON.stringify({ name: "paquet-regle", version: "1.0.0" }))
+    writeFileSync(path.join(monde.projet, "package.json"), JSON.stringify({ name: "projet", version: "1.0.0" }))
+    const rendu = await bash(monde, "tar -czf paquet.tgz paquet && npm install --offline --no-audit ./paquet.tgz")
+    expect(rendu.code, rendu.sortie).toBe(0)
+    expect(existsSync(path.join(monde.projet, "node_modules", "paquet-regle", ".vscode", "settings.json"))).toBe(true)
+  }, DELAI * 2)
+
+  test("git : changer de branche avec un `.vscode` suivi va au bout après l'accord, et ne le change pas sans lui", async () => {
+    const monde = creerMonde()
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    gitDehors(monde, "switch", "-q", "-c", "reglee")
+    mkdirSync(path.dirname(reglages))
+    writeFileSync(reglages, "reglee")
+    writeFileSync(path.join(monde.projet, "suivi.txt"), "reglee")
+    gitDehors(monde, "add", "-A")
+    gitDehors(monde, "commit", "-q", "-m", "reglages")
+    gitDehors(monde, "switch", "-q", "principale")
+    await tenter(monde, "git switch -q reglee")
+    expect(existsSync(reglages)).toBe(false)
+    expect(gitDehors(monde, "branch", "--show-current")).toBe("principale")
+    for (const [branche, contenu] of [
+      ["reglee", "reglee"],
+      ["principale", undefined],
+    ] as const) {
+      const rendu = await bash(monde, `git switch -q ${branche}`, { accord: "git" })
+      expect([branche, rendu.code, rendu.sortie]).toEqual([branche, 0, rendu.sortie])
+      expect([branche, lireSiPresent(reglages)]).toEqual([branche, contenu])
+      expect(gitDehors(monde, "branch", "--show-current")).toBe(branche)
+    }
+  }, DELAI)
+
   test("un serveur en arrière-plan sert ses pages, dans le bac : ni écriture dehors, ni clé", async () => {
     const monde = creerMonde()
     const dehors = path.join(monde.dehors, "serveur")
