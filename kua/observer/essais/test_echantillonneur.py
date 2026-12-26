@@ -53,11 +53,12 @@ class Rattachement(unittest.TestCase):
              60: (50, 50, "bash observer.sh")}
     KUA = {100: (60, 100, EXE + " --user-data-dir /tmp/u"), 101: (100, 101, "/bin/bash -c x")}
 
-    def suivre(self, *tables, environnements=None):
+    def suivre(self, *tables, environnements=None, chemins=None):
         suivi = echantillonneur.Suivi(APP)
         categories, kua = {}, set()
         for table in (self.AVANT, *tables):
-            vus, nouveaux = suivi.tour(table, lambda pids: {p: (environnements or {}).get(p, "") for p in pids})
+            vus, nouveaux = suivi.tour(table, lambda pids: {p: (environnements or {}).get(p, "") for p in pids},
+                                       (chemins or {}).get)
             categories.update(vus)
             kua.update(nouveaux)
         return categories, kua
@@ -86,6 +87,24 @@ class Rattachement(unittest.TestCase):
                                      601: (50, 50, "/Users/runner/runners/bin/Runner.Worker"),
                                      602: (601, 50, "curl x"), 603: (60, 50, "node seance.mjs")})
         self.assertEqual([categories[p] for p in (50, 600, 601, 602, 603)], ["hors", "macos", "hors", "hors", "hors"])
+
+    def test_service_de_macos_reconnu_a_son_executable_pas_a_son_nom_d_appel(self):
+        systeme = "/System/Library/PrivateFrameworks/X.framework/Resources/amsondevicestoraged"
+        categories, _ = self.suivre({**self.AVANT, 700: (1, 700, "amsondevicestoraged")}, chemins={700: systeme})
+        self.assertEqual(categories[700], "macos")
+        categories, _ = self.suivre({**self.AVANT, 700: (1, 700, "/usr/libexec/faux")}, chemins={700: "/tmp/faux"})
+        self.assertEqual(categories[700], "autre")
+
+    def test_le_lanceur_de_launchd_est_relu_une_fois_remplace(self):
+        suivi = echantillonneur.Suivi(APP)
+        lire = lambda pids: {}
+        suivi.tour(self.AVANT, lire)
+        avant, _ = suivi.tour({**self.AVANT, 800: (1, 800, "xpcproxy com.exemple")}, lire,
+                              lambda pid: "/usr/libexec/xpcproxy")
+        self.assertNotIn(800, avant)
+        apres, _ = suivi.tour({**self.AVANT, 800: (1, 800, "storekitagent")}, lire,
+                              lambda pid: "/System/Library/storekitagent")
+        self.assertEqual(apres[800], "macos")
 
 
 if __name__ == "__main__":
