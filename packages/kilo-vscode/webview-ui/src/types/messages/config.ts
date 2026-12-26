@@ -16,8 +16,8 @@ export interface McpConfig {
   type?: "local" | "remote"
   command?: string[] | string
   args?: string[]
-  env?: Record<string, string>
-  environment?: Record<string, string>
+  env?: Record<string, string | null> // kua_change: null removes a variable
+  environment?: Record<string, string | null> // kua_change
   url?: string
   headers?: Record<string, string>
   enabled?: boolean
@@ -31,6 +31,7 @@ export type ConfigOrigin = "project" | "global" | "system" | "default"
 export interface ConfigCollectionEntry {
   key: string
   source: ConfigOrigin
+  local?: unknown // kua_change: what the project wrote of this entry
 }
 
 export type ConfigCollections = Record<string, ConfigCollectionEntry[]>

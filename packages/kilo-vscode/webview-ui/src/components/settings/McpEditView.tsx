@@ -11,6 +11,7 @@ import type { McpConfig } from "../../types/messages"
 import { mcpConfigScope, mcpEditPatch } from "./agent-behaviour-patches"
 import { oauthMode, oauthPatch, validateOauth, type OauthFields, type OauthMode } from "./mcp-oauth-config"
 import SettingsRow from "./SettingsRow"
+import { sansVariable, serveurDuProjet } from "../../kua/siens" // kua_change
 
 interface Props {
   name: string
@@ -39,7 +40,9 @@ const McpEditView: Component<Props> = (props) => {
 
   const target = () => mcpConfigScope(props.name, collections())
   const cfg = createMemo<McpConfig>(() => {
-    const scoped = target() === "project" ? projectConfig() : target() === "global" ? globalConfig() : config()
+    // kua_change: what the project wrote, never the merged config, so the edit stays in the project
+    if (target() === "project") return serveurDuProjet(props.name, projectConfig(), collections())
+    const scoped = target() === "global" ? globalConfig() : config() // kua_change
     return scoped.mcp?.[props.name] ?? config().mcp?.[props.name] ?? {}
   })
   const initialOauth = oauthFieldsOf(cfg())
@@ -99,9 +102,7 @@ const McpEditView: Component<Props> = (props) => {
   }
 
   const removeEnv = (key: string) => {
-    const existing = { ...(cfg().environment ?? cfg().env ?? {}) }
-    delete existing[key]
-    update({ environment: existing })
+    update(sansVariable(cfg(), key)) // kua_change: a removed variable is unset, not only left out
   }
 
   const modeOptions: OauthMode[] = ["automatic", "disabled", "custom"]

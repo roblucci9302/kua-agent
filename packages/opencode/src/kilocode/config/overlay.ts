@@ -13,7 +13,7 @@ import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
-import { avecSiens, quiPrime } from "@/kua/siens" // kua_change: M12b-2
+import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfig } from "./config"
@@ -217,7 +217,12 @@ export namespace KilocodeConfigOverlay {
         fieldPaths.map((parts) => [parts.join("."), field(input.scope, input.effective, global, local, [...parts])]),
       ),
       collections: Object.fromEntries(
-        collectionPaths.map((key) => [key, collection(input.scope, input.effective, global, local, key)]),
+        // kua_change: start - M12b-2: an MCP server that only the project defines is the project's, wherever it is written
+        collectionPaths.map((key) => {
+          const list = collection(input.scope, input.effective, global, local, key)
+          return [key, key === "mcp" && input.scope === "project" ? serveursAffiches(list, input.effective) : list]
+        }),
+        // kua_change: end
       ),
     }
   }

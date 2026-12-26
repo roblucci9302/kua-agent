@@ -11,7 +11,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { Spinner } from "@kilocode/kilo-ui/spinner"
 
 import { useConfig } from "../../context/config"
-import { agentMontre } from "../../kua/siens" // kua_change
+import { agentMontre, allumeChezLui } from "../../kua/siens" // kua_change
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
 import { useVSCode } from "../../context/vscode"
@@ -878,7 +878,9 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                               onChange={(enabled: boolean) => {
                                 const scope = mcpConfigScope(name, collections())
                                 if (scope) {
-                                  const update = scope === "project" ? updateProjectConfig : updateGlobalConfig
+                                  // kua_change: the user's own choice wins over the project's, so it is the one that changes
+                                  const projet = scope === "project" && !allumeChezLui(name, reglages.globalConfig())
+                                  const update = projet ? updateProjectConfig : updateGlobalConfig // kua_change
                                   update(mcpEnabledPatch(name, enabled))
                                 }
                                 if (!enabled) {
