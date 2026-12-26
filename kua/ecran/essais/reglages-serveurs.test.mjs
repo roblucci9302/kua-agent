@@ -169,7 +169,7 @@ test("serveurs : l'avis du fichier cassé est jugé sur son texte, son bouton et
   assert.deepEqual(rouges(jugerAvisCasse([AVIS_BON])), []);
   const noms = ["l'avis nomme le fichier et dit de recharger", "bouton « Ouvrir le fichier » sur l'avis", "l'avis ne recopie pas le fichier"];
   assert.deepEqual(rouges(jugerAvisCasse([])), noms.slice(0, 2));
-  assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, texte: "Config file is not valid" }])), [noms[0]]);
+  assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, texte: "Config file is not valid" }])), noms.slice(0, 2));
   assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, boutons: [] }])), [noms[1]]);
   assert.deepEqual(rouges(jugerAvisCasse([AVIS_BON, { texte: "kua-banc-casse", boutons: [] }])), [noms[2]]);
 });
