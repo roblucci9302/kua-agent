@@ -220,6 +220,10 @@ Ajouté :
 - Carte d'un sous-agent : « Agent général » au lieu de « Agent general » (`webview-ui/src/kua/agent.ts`, appelé par
   `TaskToolExpanded.tsx`, `kua_change`). Seuls les agents fournis par Kua qui ont un nom (`general`, `code`) sont
   renommés ; un agent de l'utilisateur garde le sien. Essai : `tests/unit/kua/noms-agents.test.ts`.
+- Résumé d'une conversation : ses huit titres sont en français à l'affichage (`webview-ui/src/kua/resume.ts`, appelé
+  par `AssistantMessage.tsx`, `kua_change`), dans le seul message de résumé. La consigne du modèle
+  (`packages/core/src/session/compaction.ts`) et le message gardé restent en anglais : le moteur les relit. Essai :
+  `tests/unit/kua/resume-titres.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le

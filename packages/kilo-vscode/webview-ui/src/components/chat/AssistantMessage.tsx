@@ -43,6 +43,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { QuestionDock } from "./QuestionDock"
 import { SuggestBar } from "./SuggestBar"
 import { toolDefaultOpen } from "./tool-default-open"
+import { partieAffichee } from "../../kua/resume" // kua_change
 
 /** Extract plan path from a completed plan_exit tool part. */
 function planExitInfo(part: SDKPart): { plan: string } | undefined {
@@ -438,7 +439,8 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
                                     when={isUpstreamSuppressed}
                                     fallback={
                                       <Part
-                                        part={part}
+                                        // kua_change: les titres d'un résumé, traduits à l'affichage
+                                        part={partieAffichee(props.message, part, language.locale)}
                                         message={props.message as SDKMessage}
                                         showAssistantCopyPartID={props.showAssistantCopyPartID}
                                         defaultOpen={toolDefaultOpen(part, open(), edit(), mcp())}
