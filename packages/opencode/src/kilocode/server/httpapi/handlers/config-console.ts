@@ -107,7 +107,7 @@ export const configConsoleHandlers = HttpApiBuilder.group(InstanceHttpApi, "conf
       const effective = yield* config.get()
       const refus = yield* Effect.promise(async () => {
         if (!patch.mcp) return undefined
-        const { sources } = await KilocodeConfigSources.list(instance)
+        const sources = await KilocodeConfigOverlay.lisibles((await KilocodeConfigSources.list(instance)).sources, instance)
         const global = await KilocodeConfigOverlay.target({ ...instance, scope: "global" })
         const project = await KilocodeConfigOverlay.target({ ...instance, scope: "project" })
         return refusDeServeur(body.scope, patch, { ...instance, effective, sources, targets: { global, project } })

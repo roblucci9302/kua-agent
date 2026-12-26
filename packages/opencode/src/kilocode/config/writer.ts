@@ -5,6 +5,7 @@ import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
+import { sousServers } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfigOverlay } from "./overlay"
@@ -86,7 +87,7 @@ export namespace KilocodeConfigWriter {
         target: checked,
       }
     }
-    const updated = patchJsonc(before, patch)
+    const updated = patchJsonc(before, sousServers(patch, checked.raw)) // kua_change: M12b-2
     // Validate the runtime representation, but write the original patched JSONC below.
     const lowered = ConfigV2Compat.lower(ConfigParse.jsonc(updated, checked.path), checked.path)
     ConfigParse.schema(Config.Info, lowered.value, checked.path)

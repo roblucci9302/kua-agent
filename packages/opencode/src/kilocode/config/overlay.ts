@@ -4,7 +4,7 @@ import { access, realpath } from "fs/promises"
 import { constants } from "fs"
 import { createHash } from "crypto"
 import { Schema } from "effect"
-import { parse } from "jsonc-parser"
+import { parse, type ParseError } from "jsonc-parser" // kua_change
 import z from "zod"
 import * as Log from "@opencode-ai/core/util/log"
 import { Global } from "@opencode-ai/core/global"
@@ -13,6 +13,7 @@ import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
+import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
@@ -167,17 +168,20 @@ export namespace KilocodeConfigOverlay {
           : input.directory
     const [canonical, boundary] = await Promise.all([canonicalize(file), canonicalize(root)])
     const exists = await Bun.file(file).exists()
-    const bytes = exists ? await Bun.file(file).text() : ""
+    // kua_change: start - M12b-2, a broken or unreadable file does not close the settings page; the writer refuses it
+    const bytes = exists ? await Bun.file(file).text().catch(() => "") : ""
+    const erreurs: ParseError[] = []
+    const raw: unknown = parse(bytes, erreurs, { allowTrailingComma: true })
+    // kua_change: end
     const relative = path.relative(boundary, canonical)
     const inside = relative === "" || (!path.isAbsolute(relative) && relative.split(path.sep)[0] !== "..")
-    const raw = exists ? ConfigParse.jsonc(bytes, canonical) : {}
     return {
       scope: input.scope,
       path: canonical,
       revision: revision(canonical, exists, bytes),
       exists,
       writable: inside && (await canWrite(exists ? canonical : path.dirname(canonical))),
-      raw: isRecord(raw) ? raw : {},
+      raw: isRecord(raw) && !erreurs.length ? raw : {}, // kua_change
     }
   }
 
@@ -206,6 +210,7 @@ export namespace KilocodeConfigOverlay {
       project: projectTarget,
       active: input.scope === "global" ? globalTarget : projectTarget,
     }
+    const sources = await lisibles(input.sources, input) // kua_change: M12b-2
     return {
       scope: input.scope,
       effective: avecSiens(input.effective), // kua_change: M12b-2
@@ -220,7 +225,7 @@ export namespace KilocodeConfigOverlay {
         // kua_change: start - M12b-2: an MCP server that only the project defines is the project's, wherever it is written
         collectionPaths.map((key) => {
           const list = collection(input.scope, input.effective, global, local, key)
-          return [key, key === "mcp" ? serveursAffiches(list, { ...input, targets }) : list]
+          return [key, key === "mcp" ? serveursAffiches(list, { ...input, sources, targets }) : list]
         }),
         // kua_change: end
       ),
@@ -248,8 +253,8 @@ export namespace KilocodeConfigOverlay {
     const at = paths.lastIndexOf(target)
     // A target that is not created yet is not listed; managed files still outrank it.
     const later = at < 0 ? files.filter((item) => item.kind === "managed-file") : files.slice(at + 1)
-    for (const item of later.reverse()) {
-      if (!item.exists) continue
+    const lus = await lisibles(later, input) // kua_change: M12b-2, a file that the loader skips holds nothing back
+    for (const item of lus.reverse()) {
       const text = await Bun.file(item.path).text()
       // kua_change: M12b-2, a project does not hold back what it has no say in
       const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : parse(text)
@@ -309,6 +314,21 @@ export namespace KilocodeConfigOverlay {
       return {} as Config.Info
     })
   }
+
+  // kua_change: start - M12b-2, the config files that the loader reads; it skips the others, so the settings page does too
+  export async function lisibles<Un extends KilocodeConfigSources.Source>(
+    sources: Un[],
+    input: { directory: string; worktree?: string },
+  ): Promise<Un[]> {
+    const root = input.worktree && input.worktree !== "/" ? input.worktree : input.directory
+    const lus = sources.map(async (un) => {
+      if (!un.exists || !un.path || !/\.jsonc?$/.test(un.path)) return []
+      const borne = origine(un.path) === "projet" ? { root, source: un.path } : undefined
+      return loadUnsafe(un.path, borne).then(() => [un], () => [])
+    })
+    return (await Promise.all(lus)).flat()
+  }
+  // kua_change: end
 
   // kua_change: M12b-2, `next`: a text not saved yet; without a scope, the user's own file
   export async function loadUnsafe(file: string, fileScope?: ConfigVariable.FileScope, next = ""): Promise<Config.Info> {

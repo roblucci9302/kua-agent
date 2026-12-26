@@ -30,11 +30,11 @@ export type ServeursHerites = Readonly<Record<"utilisateur" | "projet", Record<s
 type Serveur = NonNullable<Info["mcp"]>[string]
 
 /**
- * Les serveurs qu'un projet définit et que l'utilisateur ne définit pas, tels que le projet les a écrits. Tenus même bac
- * éteint : l'écran des réglages et le moteur s'en servent pour ne rien en recopier chez l'utilisateur (`siens.ts`).
+ * Les noms des serveurs qu'un projet définit et que l'utilisateur ne définit pas. Tenus même bac éteint : l'écran des
+ * réglages et le moteur s'en servent pour ne rien en recopier chez l'utilisateur (`siens.ts`).
  * `source` : le fichier de réglages qui les définit ; absent pour un ancien `mcp.json`.
  */
-export type ServeursDuProjet = Readonly<Record<string, { readonly definition: ConfigMCPV1.Info; readonly source?: string }>>
+export type ServeursDuProjet = Readonly<Record<string, { readonly source?: string }>>
 
 /**
  * Le bac de Kua est-il en vigueur, d'après les réglages ? Le bouton d'une conversation ne compte pas. Seul un bac éteint par
@@ -144,7 +144,7 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
       Object.entries(ecrits.projet.mcp ?? {}).flatMap(([nom, definition]) => {
         if (!definit(definition) || aLUtilisateur(nom)) return []
         const source = sources.get(nom)
-        return [[nom, { definition, ...(source === undefined ? {} : { source }) }]]
+        return [[nom, source === undefined ? {} : { source }]]
       }),
     )
 

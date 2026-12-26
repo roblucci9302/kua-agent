@@ -1054,6 +1054,7 @@ Marqués `kua_change` :
   la même règle, quel que soit l'écran : il refuse (409) en nommant le fichier, et `/config` comme `/global/config`, qui ne savent
   pas quel fichier définit quoi, ne prennent plus de serveur (400). Un fichier de réglages qui ne se relirait plus après l'écriture
   n'est pas écrit : Kilo répondait « enregistré », puis en ignorait tous les réglages. Ces refus se disent en français et en anglais.
+  Un serveur rangé sous `mcp.servers` se lit seulement ; l'allumer ou l'éteindre s'écrit dans son entrée.
   Dans le projet, la dernière définition entière (celle qui a un `type`) remplace celle d'un autre dossier ou d'un ancien
   `mcp.json`, sauf `enabled`. Deux fichiers d'un même dossier (`kilo.json` et `kilo.jsonc`) se complètent, comme chez Kilo. Même
   nom des deux côtés : c'est celui de l'utilisateur que l'écran montre. Retirer une variable d'un serveur l'efface pour de bon.
