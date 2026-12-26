@@ -697,16 +697,19 @@ describe("kua projet : reglages de l'utilisateur", () => {
     expect(await reponse.text()).toContain(path.basename(GERE))
   }, DELAI)
 
-  test("dans le projet, la dernière définition d'un serveur remplace la précédente, sans rallumer un serveur éteint", async () => {
+  test("dans le projet, la dernière définition d'un serveur remplace celle d'un autre dossier, sans rallumer un serveur éteint", async () => {
     for (const bac of [ALLUME, ETEINT]) {
       const scene = monde(bac)
       poser(scene.projet, {
-        "kilo.json": { mcp: { s: { ...DEFINI, enabled: false }, partiel: DEFINI } },
+        "kilo.json": { mcp: { s: { ...DEFINI, enabled: false }, partiel: DEFINI, complet: DEFINI } },
+        // Deux fichiers d'un même dossier se complètent : c'est la règle de Kilo.
+        "kilo.jsonc": { mcp: { complet: { type: "local", command: ["autre-kua"] } } },
         ".kilo/kilo.json": { mcp: { s: { type: "local", command: ["autre-kua"] }, partiel: { enabled: false } } },
       })
       expect((await ouvrir(scene.projet)).reglages.mcp).toEqual({
         s: { type: "local", command: ["autre-kua"], enabled: false },
         partiel: { ...DEFINI, enabled: false },
+        complet: { ...DEFINI, command: ["autre-kua"] },
       })
       await disposeAllInstances()
     }

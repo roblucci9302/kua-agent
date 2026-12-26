@@ -71,8 +71,8 @@ export function confondus(reglages: Info, ajoutes: readonly string[]) {
 
 /**
  * Ces réglages, sans les serveurs que `suivant` définit à son tour, sauf leur `enabled` : dans un projet, la dernière
- * définition entière remplace la précédente. Mêlées champ par champ, une variable retirée dans l'écran des réglages
- * reviendrait du fichier d'avant.
+ * définition entière remplace celle d'un autre dossier ou d'un ancien `mcp.json`. Mêlées champ par champ, une variable retirée
+ * dans l'écran des réglages reviendrait du fichier d'avant. Deux fichiers d'un même dossier se complètent, comme chez Kilo.
  */
 function ceder(avant: Info, suivant: Info, concerne: (nom: string) => boolean): Info {
   const mcp = avant.mcp ?? {}
@@ -125,6 +125,10 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
   }
   const sources = new Map<string, string>()
   const aLUtilisateur = (nom: string) => definit(ecrits.utilisateur.mcp?.[nom])
+  const ailleurs = (source: string) => (nom: string) => {
+    const avant = sources.get(nom)
+    return avant === undefined || path.dirname(avant) !== path.dirname(source)
+  }
   const greffons: Record<"siens" | "autres", ConfigPlugin.Origin[]> = { siens: [], autres: [] }
 
   const nommer = (spec: ConfigPluginV1.Spec | string) => {
@@ -146,18 +150,21 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
 
   return {
     /** La pile du moteur, prête à recevoir cette source : à appeler avant de l'y fusionner, et avant `reglages`. */
-    ceder: (source: string, pile: Info, suivant: Info) =>
-      origine(source) === "projet" ? ceder(pile, suivant, (nom) => !aLUtilisateur(nom)) : pile,
+    ceder(source: string, pile: Info, suivant: Info) {
+      if (origine(source) !== "projet") return pile
+      const autre = ailleurs(source)
+      return ceder(pile, suivant, (nom) => !aLUtilisateur(nom) && autre(nom))
+    },
 
     /** Une source de réglages, dans l'ordre où le moteur les empile. */
     reglages(source: string, suivant: Info, portee: ConfigPlugin.Scope, confiance: boolean) {
       const lus = programmes(suivant)
       if (personnel(source, portee)) siens = fusionner(siens, lus, confiance)
-      else autres = fusionner(ceder(autres, lus, () => true), lus, confiance)
+      else autres = fusionner(ceder(autres, lus, ailleurs(source)), lus, confiance)
       if (suivant.mcp) {
         const a = origine(source)
         const { mcp } = suivant
-        ecrits[a] = fusionner(a === "projet" ? ceder(ecrits[a], { mcp }, () => true) : ecrits[a], { mcp }, confiance)
+        ecrits[a] = fusionner(a === "projet" ? ceder(ecrits[a], { mcp }, ailleurs(source)) : ecrits[a], { mcp }, confiance)
         if (a === "projet") for (const [nom, un] of Object.entries(mcp)) if (definit(un)) sources.set(nom, source)
       }
       // Un dossier parent hors de git peut allumer le bac, jamais l'éteindre.
