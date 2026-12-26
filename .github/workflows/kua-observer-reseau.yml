@@ -122,9 +122,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: kua/observer/observer.sh analyser
 
-      # Garde-fou : si la valeur de la cle se trouve dans les resultats (journaux, captures, base
-      # recopiee...), ils sont detruits avant tout depot et le run finit en echec. La cle est lue
-      # par grep depuis un descripteur (-f), jamais passee en argument ni affichee.
+      # Garde-fou (kua/garde-fuite.mjs) : si la cle se trouve dans les resultats (journaux, captures, base
+      # recopiee...), ou si le controle n'a pas pu se faire, ils sont detruits avant tout depot et le run
+      # finit en echec. La cle est lue sur l'entree standard, jamais passee en argument ni affichee.
       - name: Garde-fou - la cle absente des resultats
         id: garde
         if: ${{ always() }}
@@ -140,9 +140,11 @@ jobs:
             echo "aucun resultat a controler"
             exit 0
           fi
-          if grep -rqaF -f <( printf '%s\n' "${CLE}" ) "${OBS}/resultats"; then
+          CODE=0
+          printf '%s' "${CLE}" | node kua/garde-fuite.mjs "${OBS}/resultats" || CODE=$?
+          if [[ "${CODE}" != 0 ]]; then
             rm -rf "${OBS}/resultats"
-            echo "::error::La cle se trouve dans les resultats : resultats detruits, aucun artefact depose"
+            echo "::error::Cle trouvee dans les resultats, ou controle impossible (code ${CODE}) : resultats detruits, aucun artefact depose"
             exit 1
           fi
           echo "cle absente des resultats"

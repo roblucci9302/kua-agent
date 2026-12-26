@@ -31,10 +31,21 @@ const PAS_ECHANGE_MS = 200;
 const LONGUEUR_ERREUR = 400;
 const ERREUR_LUE_OCTETS = 16_384;
 
-// Ébauche : ni modèle restreint, ni plafond, ni contrôle de la clé.
-export const TABLE_OUVERTE = TABLE;
+export const TABLE_OUVERTE = TABLE.filter(({ fournisseur, id }) => fournisseur === "anthropic" && id === MODELE);
+
+/** La configuration de la passerelle, ou une erreur qui nomme la variable fautive, jamais son contenu. */
 export function preparerReglages(environnement, cle) {
-  return lireConfiguration({ ...environnement, KUA_CLE_ANTHROPIC: cle });
+  if (Object.keys(environnement).some((nom) => nom.startsWith("KUA_CLE_"))) throw new Error("une clé est dans l'environnement : elle se donne par l'entrée standard");
+  if (!cle) throw new Error("aucune clé sur l'entrée standard");
+  if (TABLE_OUVERTE.length !== 1) throw new Error(`${MODELE} : absent de la table, ou en double`);
+  for (const nom of PLAFONDS) {
+    if (!(Number(environnement[nom]) > 0 && Number(environnement[nom]) <= PLAFOND_MAX_DOLLARS)) throw new Error(`${nom} : un montant de ${PLAFOND_MAX_DOLLARS} $ au plus est obligatoire`);
+  }
+  const configuration = lireConfiguration({ ...environnement, KUA_CLE_ANTHROPIC: cle });
+  const vrai = configuration.reglages.fournisseurs.anthropic.adresse === FOURNISSEUR_VRAI;
+  if (vrai !== (environnement.KUA_VRAI_MODELE === "oui")) throw new Error("KUA_VRAI_MODELE : « oui » avec le vrai fournisseur, absent avec un faux sur cette machine");
+  if (!vrai && new URL(configuration.reglages.fournisseurs.anthropic.adresse).hostname !== HOTE) throw new Error("KUA_AMONT_ANTHROPIC : le faux fournisseur doit être sur cette machine");
+  return configuration;
 }
 
 /** Ce qu'une demande a de particulier, sans un mot de son texte. */

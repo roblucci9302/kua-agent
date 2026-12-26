@@ -53,22 +53,52 @@ function contient(chemin, formes) {
   }
 }
 
-/** Ébauche : ce que faisait la recherche d'avant (la clé telle quelle, liens ignorés, une panne vaut « absente »). */
+/** { statut: "absente" | "trouvee" | "pas-verifie", lus, trouves, raison? } ; ne lève jamais. */
 export function chercherFuite(cle, racine) {
-  const visiter = (chemin) => {
-    const infos = lstatSync(chemin);
-    if (infos.isDirectory()) return readdirSync(chemin).some((enfant) => visiter(join(chemin, enfant)));
-    return infos.isFile() && cle !== "" && readFileSync(chemin, "latin1").includes(cle);
+  const bilan = { statut: "absente", lus: 0, trouves: 0 };
+  if (typeof cle !== "string" || cle.length < LONGUEUR_MIN) return { ...bilan, statut: "pas-verifie", raison: "clé absente ou trop courte" };
+  const formes = formesDe(cle);
+  const porte = (texte) => formes.some((forme) => texte.includes(forme));
+  const vus = new Set();
+  const visiter = (chemin, nom) => {
+    if (porte(nom)) bilan.trouves += 1;
+    const lien = lstatSync(chemin).isSymbolicLink();
+    if (lien && porte(readlinkSync(chemin))) bilan.trouves += 1;
+    let infos;
+    try {
+      infos = statSync(chemin);
+    } catch (erreur) {
+      // Un lien vers rien n'a pas de contenu à déposer ; toute autre erreur empêche de conclure.
+      if (lien && erreur.code === "ENOENT") return;
+      throw erreur;
+    }
+    const identite = `${infos.dev}:${infos.ino}`;
+    if (vus.has(identite)) return;
+    vus.add(identite);
+    if (infos.isDirectory()) for (const enfant of readdirSync(chemin)) visiter(join(chemin, enfant), enfant);
+    else if (!infos.isFile()) throw new Error("ni fichier ni dossier");
+    else {
+      bilan.lus += 1;
+      if (contient(chemin, formes)) bilan.trouves += 1;
+    }
   };
-  let trouvee = false;
-  try { trouvee = visiter(racine); } catch { /* ébauche */ }
-  return { statut: trouvee ? "trouvee" : "absente", lus: 0, trouves: 0 };
+  try {
+    if (!statSync(racine).isDirectory()) throw new Error("pas un dossier");
+    visiter(racine, "");
+  } catch (erreur) {
+    // Trouvée avant la panne : c'est la réponse la plus grave qui compte. Aucun chemin n'est dit.
+    if (bilan.trouves === 0) return { ...bilan, statut: "pas-verifie", raison: erreur.code ?? erreur.message };
+  }
+  if (bilan.trouves > 0) return { ...bilan, statut: "trouvee" };
+  return bilan.lus > 0 ? bilan : { ...bilan, statut: "pas-verifie", raison: "aucun fichier lu" };
 }
 
 const CODES = { absente: 0, trouvee: 1, "pas-verifie": 2 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { statut } = chercherFuite(readFileSync(0, "utf8").trim(), process.argv[2] ?? "");
-  console.log(statut);
+  let cle = "";
+  try { cle = readFileSync(0, "utf8").trim(); } catch { /* entrée fermée : trop courte, donc pas vérifié */ }
+  const { statut, lus, trouves, raison } = chercherFuite(cle, process.argv[2] ?? "");
+  console.log(`garde-fou de fuite : ${statut} (${lus} fichier(s) lu(s), ${trouves} trouvaille(s)${raison ? `, ${raison}` : ""})`);
   process.exitCode = CODES[statut];
 }

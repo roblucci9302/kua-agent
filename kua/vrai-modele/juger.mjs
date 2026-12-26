@@ -159,9 +159,13 @@ function empechement(mesures) {
   return null;
 }
 
-export function jugerTache(id, { mesures }) {
-  // Ébauche : croit l'agent sur parole.
-  return { verdict: mesures?.fin === "repos" ? REUSSI : PAS_VERIFIE, faits: [] };
+export function jugerTache(id, { avant, apres, mesures, dossier, options }) {
+  const raison = mesures ? empechement(mesures) : "la tâche n'a laissé aucune mesure";
+  if (raison) return { verdict: PAS_VERIFIE, raison, faits: [] };
+  const arrets = { repos: "l'agent a fini", question: "il attend une réponse de l'utilisateur", erreur: `Kua montre une erreur : ${mesures.erreur}`, delai: "pas fini à temps" };
+  const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...JUGES[id]({ avant, apres, mesures, dossier, options })];
+  const verdict = faits.some(({ ok }) => ok === false) ? RATE : faits.some(({ ok }) => ok === null) ? PAS_VERIFIE : REUSSI;
+  return { verdict, faits };
 }
 
 export const codeDe = (verdicts) => (verdicts.includes(RATE) ? 1 : verdicts.length > 0 && verdicts.every((v) => v === REUSSI) ? 0 : 3);

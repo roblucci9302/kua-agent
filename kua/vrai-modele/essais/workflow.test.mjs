@@ -16,7 +16,7 @@ const EXPRESSION_CLE = "${{ inputs.modele == 'reel' && secrets.ANTHROPIC_API_KEY
 const sansCommentaires = (texte) => texte.split("\n").filter((l) => !/^\s*(#|$)/.test(l)).join("\n");
 const etapesDe = (texte) => sansCommentaires(texte).split(/^ {6}- /m).slice(1);
 const nomDe = (etape) => /name: (.*)/.exec(etape)?.[1] ?? "";
-const runDe = (etape) => etape.slice(Math.max(0, etape.indexOf("run:")));
+const runDe = (etape) => /^ +run:[\s\S]*/m.exec(etape)?.[0] ?? "";
 
 function manquements(texte) {
   const refus = [];
