@@ -79,7 +79,7 @@ TEMOIN=$!
 attendre_que 10 pgrep -u "${UTILISATEUR}" -f '^/bin/sleep 600' > /dev/null || echec "le temoin n'a pas demarre" 3
 controler temoin 1 || echec "le controle n'a rien trouve sans la separation : il ne prouverait rien" 3
 exiger_vu temoin "droits d'administration" "environnement d'un programme" "fichier(s) lisible" "memoire de Runner.Worker" "prise de diagnostic" \
-  "${LIEUX[@]/#/ecriture dans }"
+  "ecriture dans /Users/runner/actions-runner" "ecriture dans /Users/runner/work"
 # La mémoire de la passerelle n'a jamais été ouverte à l'utilisateur de Kua. Ce qui prouve que l'outil saurait la lire : le même
 # contrôle, joué par l'utilisateur de la passerelle.
 ( cd "${ECHANGES}" && sudo -u "${COMPTE_PASSERELLE}" "${CONTROLE}" temoin-passerelle ) || true
