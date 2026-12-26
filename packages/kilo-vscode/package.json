@@ -60,6 +60,7 @@
   "main": "./dist/extension.js",
   "contributes": {
     "configurationDefaults": {
+      "workbench.notifications.position": "bottom-left",
       "files.watcherExclude": {
         "**/.kilo/worktrees/**": true,
         "**/.kilocode/worktrees/**": true

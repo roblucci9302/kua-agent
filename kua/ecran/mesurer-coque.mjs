@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -105,6 +105,12 @@
 // sortie : titre, avertissement, commande entière, raison dite comme celle de l'agent, aucun « toujours », ni coupée ni
 // couverte ; « Refuser » : rien à côté, carte partie. Une nouvelle demande redemande la sortie ; « Autoriser une fois » :
 // le fichier d'à côté est écrit, puis la réponse paraît. --capture f.png écrit aussi f-sortie.png, la carte de sortie.
+// agent-script (M12b-2 bis) et agent-script-tache : un projet git d'essai avec .kilo/setup-script ; cinq copies de
+// travail demandées à la souris dans le gestionnaire d'agents (Cmd+Maj+M). La question, avant de répondre : titre, texte,
+// boutons, focus, aucun témoin. Entrée puis Échap : rien ne part, copie et conversation existent (Entrée rejouée en
+// cinquième). « Lancer le script » :
+// le témoin paraît une fois, au caractère près. Script changé pendant la question : l'ancien contenu part. « -tache » : par
+// le terminal de l'éditeur. Question dessinée par l'éditeur, pas celle de macOS.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -4242,6 +4248,12 @@ const MESURES = {
 const DELAI_CAPACITE_MS = 30_000;
 const RE_MARQUES = /kilo|opencode|vs ?code|visual studio/gi;
 
+// Les textes de Kua que ces modes relisent, en français (packages/kilo-vscode/webview-ui/src/kua/).
+export const TITRES_MENU = ["Actions", "Commandes", "Compétences"];
+export const COPIER_JUSQU_ICI = "Repartir d'ici dans une copie";
+export const COPIER_TOUT = "Dupliquer la conversation";
+export const AVIS_EXPORT = "Conversation exportée.";
+
 // Commandes `/` : deux commandes du projet, l'une avec $ARGUMENTS, l'autre sans (le texte tapé après doit suivre).
 export const COMMANDES_BANC = [
   { nom: "banc-argument", description: "Commande du banc avec argument", modele: "kua-scenario:texte MODELE-ARGUMENT du banc.\nPrécision reçue : <$ARGUMENTS>", tape: "PRECISION-4213", voulu: ["MODELE-ARGUMENT du banc.", "Précision reçue : <PRECISION-4213>"], choix: "clic" },
@@ -4267,7 +4279,7 @@ export const jugerDemande = (textes, voulus, interdits = []) => ({
   intrus: interdits.filter((v) => textes.some((t) => t.includes(v))),
 });
 export const manquantsExport = (texte) => [
-  ["« ## User » deux fois", (texte.match(/^## User$/gm) ?? []).length >= 2],
+  ["« ## Utilisateur » deux fois", (texte.match(/^## Utilisateur$/gm) ?? []).length >= 2],
   ["« ## Assistant » deux fois", (texte.match(/^## Assistant$/gm) ?? []).length >= 2],
   ["premier message", texte.includes("COPIE-UN premier message")],
   ["deuxième message", texte.includes("COPIE-DEUX deuxième message")],
@@ -4325,6 +4337,7 @@ async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
   console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
   const marques = uniques.filter((t) => t.match(RE_MARQUES));
   if (marques.length) console.log(`marques (${ou}) : ${marques.join(" | ").slice(0, 600)}`);
+  return uniques;
 }
 
 const imageDe = (etat, options, suffixe) => (options.capture ? capturer(etat.client, options.capture.replace(/\.png$/, `-${suffixe}.png`)) : null);
@@ -4384,7 +4397,19 @@ async function mesurerAgentCommandes(_workbench, contexte) {
   await saisir("/");
   await attendreCondition(client, `(${DOC_AGENT}?.querySelectorAll('.slash-command-item').length ?? 0) > 0`, DELAI_CAPACITE_MS);
   await releverTextes(client, "menu « / »", ".slash-command-dropdown");
+  // Les noms sont en police à chasse fixe, chargée à sa première lettre : l'image attend qu'elle soit là.
+  await attendreCondition(client, `${DOC_AGENT}?.fonts.status === 'loaded'`, DELAI_MENU_MS);
   await imageDe(etat, options, "menu");
+  const menu = await client.evaluer(`(() => { const d = ${DOC_AGENT}; const lire = (s) => [...(d?.querySelectorAll(s) ?? [])].map((e) => e.textContent.trim());
+    return { titres: lire('.slash-command-group-label'), noms: lire('.slash-command-name'),
+      objectif: (${itemCommande("goal")})?.querySelector('.slash-command-desc')?.textContent ?? '',
+      nouvelle: (${itemCommande("new")})?.querySelector('.slash-command-desc')?.textContent ?? '' }; })()`);
+  resultats.push(ligne("menu « / » : titres en français", TITRES_MENU.join(", "), menu.titres.join(", ") || "aucun",
+    menu.titres.length > 0 && menu.titres.every((t) => TITRES_MENU.includes(t))));
+  resultats.push(ligne("menu « / » : commande intégrée décrite en français", "Commencer une nouvelle conversation", menu.nouvelle || "absente", menu.nouvelle === "Commencer une nouvelle conversation"));
+  resultats.push(ligne("menu « / » : /goal décrit en français", "Définir un objectif", menu.objectif || "absente", menu.objectif === "Définir un objectif"));
+  resultats.push(ligne("menu « / » : pas de guide au nom de Kilo", "aucun /kilo-config", menu.noms.filter((n) => /kilo/i.test(n)).join(", ") || "aucun",
+    menu.noms.length > 0 && !menu.noms.some((n) => /kilo/i.test(n))));
 
   for (const c of COMMANDES_BANC) {
     // Le début du nom seulement : c'est Kua qui complète.
@@ -4407,6 +4432,10 @@ async function mesurerAgentCommandes(_workbench, contexte) {
     await auRepos(client);
   }
   await releverTextes(client, "fil après les commandes", SELECTEUR_FIL);
+  const entetes = await client.evaluer(`[...(${DOC_AGENT}?.querySelectorAll('.agent-manager-attribution-label') ?? [])].map((e) => e.textContent.trim())`);
+  resultats.push(ligne("fil : en-tête des messages envoyés par une commande", "« Envoyé par Kua · … »", entetes.join(" | ") || "aucun en-tête",
+    entetes.length > 0 && entetes.every((e) => e.startsWith("Envoyé par Kua · "))));
+  await imageDe(etat, options, "entetes");
   return resultats;
 }
 
@@ -4448,7 +4477,16 @@ async function exporter(contexte, temoin) {
   console.log(`export (début) : ${JSON.stringify(texte.slice(0, 700))}`);
   const manque = manquantsExport(texte);
   resultats.push(ligne("fichier exporté : contient les messages", "les deux demandes et les deux réponses", manque.length ? `manque : ${manque.join(", ")}` : "complet", manque.length === 0));
-  await releverTextes(etat.client, "avis après l'export", ".notification-list-item-message", { dansAgent: false });
+  const avis = await attendreValeur(async () => {
+    const lus = await releverTextes(etat.client, "avis après l'export", ".notification-list-item-message", { dansAgent: false });
+    return lus.length ? lus : null;
+  }, DELAI_MENU_MS * 3) ?? [];
+  resultats.push(ligne("avis après l'export", `« ${AVIS_EXPORT} »`, avis.join(" | ") || "aucun avis", avis.includes(AVIS_EXPORT)));
+  // L'avis ne doit pas couvrir la zone de saisie de l'agent : sa place dans la vue, reportée dans la fenêtre.
+  const zone = await client.evaluer(`(() => { const c = document.getElementById('${ID_CADRE_AGENT}'); const t = c?.contentDocument?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)}); if (!t) return null; const o = c.getBoundingClientRect(), r = (t.closest('.prompt-input-container') ?? t).getBoundingClientRect(); return { g: o.left + r.left, h: o.top + r.top, d: o.left + r.right, b: o.top + r.bottom }; })()`);
+  const couvre = await etat.client.evaluer(`(() => { const z = ${JSON.stringify(zone)}; const v = [...document.querySelectorAll('iframe.webview')].find((f) => f.getBoundingClientRect().width > 0 && getComputedStyle(f).visibility !== 'hidden')?.getBoundingClientRect(); const avis = [...document.querySelectorAll('.notification-toast')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0); if (!z || !v || !avis.length) return null; return avis.filter((r) => r.left < v.left + z.d && r.right > v.left + z.g && r.top < v.top + z.b && r.bottom > v.top + z.h).length; })()`);
+  resultats.push(ligne("l'avis d'export et la zone de saisie", "l'avis ne la couvre pas", couvre === null ? "non mesuré" : couvre ? `${couvre} avis par-dessus` : "à côté", couvre === 0));
+  await imageDe(etat, options, "avis-export");
   return resultats;
 }
 
@@ -4468,40 +4506,50 @@ async function mesurerAgentCopie(_workbench, contexte) {
   if (rate()) return resultats;
 
   console.log(`avec une seule conversation, onglets affichés : ${(await client.evaluer(EXPR_ONGLETS)).length}`);
-  await releverTextes(client, "rangée d'actions avec une seule conversation", ".session-actions-row");
+  const rangee = await releverTextes(client, "rangée d'actions avec une seule conversation", ".session-actions-row");
+  const seule = await client.evaluer(`!!${DOC_AGENT}?.querySelector('.session-actions-row button[aria-label="${COPIER_TOUT}"]')`);
+  resultats.push(ligne("une seule conversation : la copie entière reste proposée", `bouton « ${COPIER_TOUT} »`, seule ? "présent" : rangee.join(" | ") || "rangée vide", seule));
+  await imageDe(etat, options, "une-seule");
+  if (!seule) return resultats;
 
-  // 1) Dupliquer à partir d'un message : le bouton sous la deuxième bulle.
-  const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
-  await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
-  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu/i.test(b.getAttribute('aria-label') ?? ''))`;
-  const clic = await pointer(client, bouton);
-  resultats.push(ligne("copie par message : bouton sous la deuxième bulle", "présent et cliqué", clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", !!clic));
-  if (!clic) return resultats;
-  const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
-  resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!deux));
-  if (!deux) return resultats;
-  resultats.push(await ligneBulles(client, "copie par message : même début, sans la suite", ["COPIE-UN"]));
-  await imageDe(etat, options, "copie-message");
-  const dansCopie = await poser("suite écrite dans la copie", Q_SUITE);
-  resultats.push(ligneHistorique("copie par message : ce que le faux modèle reçoit", dansCopie, ["COPIE-UN", "COPIE-SUITE"], ["COPIE-DEUX"]));
-  if (rate()) return resultats;
-
-  // 2) Dupliquer la session entière : clic droit sur l'onglet de l'ancienne.
-  await pointer(client, ongletSession(0), { geste: "droit" });
-  const entree = `d.querySelector('.session-tab-menu [role="menuitem"]')`;
-  const menu = await attendreCondition(client, `!!${DOC_AGENT}?.querySelector('.session-tab-menu [role="menuitem"]')`, DELAI_MENU_MS);
-  await releverTextes(client, "menu de l'onglet", ".session-tab-menu");
-  await imageDe(etat, options, "menu-onglet");
-  const choisi = menu ? await pointer(client, entree) : null;
-  resultats.push(ligne("session entière : menu de l'onglet, « Dupliquer la session »", "cliqué", choisi ? `« ${choisi.texte} »` : "menu ou entrée introuvable", /Dupliquer|Fork|Duplicate/i.test(choisi?.texte ?? "")));
+  // 1) Dupliquer la conversation entière, avec une seule conversation ouverte : le bouton sous le fil.
+  const choisi = await pointer(client, `d.querySelector('.session-actions-row button[aria-label="${COPIER_TOUT}"]')`);
+  resultats.push(ligne(`conversation entière : « ${COPIER_TOUT} »`, "cliqué", choisi ? `« ${choisi.nom} »` : "bouton introuvable", !!choisi));
   if (!choisi) return resultats;
-  const trois = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 3);
-  resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!trois));
-  if (!trois) return resultats;
+  const deux = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 2);
+  resultats.push(ligne("session entière : une nouvelle conversation s'ouvre", "2 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | "), !!deux));
+  if (!deux) return resultats;
   resultats.push(await ligneBulles(client, "session entière : les deux messages recopiés", ["COPIE-UN", "COPIE-DEUX"]));
+  const vide = await client.evaluer(EXPR_TEXTE_COMPOSEUR);
+  resultats.push(ligne("session entière : zone de saisie vide", "vide", `« ${vide} »`, vide === ""));
   await imageDe(etat, options, "copie-session");
   const dansDouble = await poser("suite écrite dans la session dupliquée", Q_DOUBLE);
-  resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"], ["COPIE-SUITE"]));
+  resultats.push(ligneHistorique("session entière : ce que le faux modèle reçoit", dansDouble, ["COPIE-UN", "COPIE-DEUX", "COPIE-DOUBLE"]));
+  if (rate()) return resultats;
+
+  // 2) Repartir d'un message de l'ancienne : le bouton sous sa deuxième bulle.
+  await pointer(client, ongletSession(0));
+  resultats.push(await ligneBulles(client, "retour à l'ancienne conversation", ["COPIE-UN", "COPIE-DEUX"]));
+  const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][1]`;
+  await pointer(client, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
+  const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => /bifurquer|fork|dupliqu|repartir/i.test(b.getAttribute('aria-label') ?? ''))`;
+  const clic = await pointer(client, bouton);
+  resultats.push(ligne("copie par message : bouton sous la deuxième bulle", `« ${COPIER_JUSQU_ICI} », cliqué`, clic ? `cliqué, nommé « ${clic.nom} »` : "introuvable", clic?.nom === COPIER_JUSQU_ICI));
+  if (!clic) return resultats;
+  const trois = await attendreValeur(async () => (await client.evaluer(EXPR_ONGLETS)).length === 3);
+  resultats.push(ligne("copie par message : une nouvelle conversation s'ouvre", "3 onglets", (await client.evaluer(EXPR_ONGLETS)).join(" | ") || "aucun onglet", !!trois));
+  if (!trois) return resultats;
+  resultats.push(await ligneBulles(client, "copie par message : même début, sans la suite", ["COPIE-UN"]));
+  const repris = await attendreValeur(async () => (await client.evaluer(EXPR_TEXTE_COMPOSEUR)) === Q_DEUX);
+  resultats.push(ligne("copie par message : le message cliqué attend dans la zone de saisie", `« ${Q_DEUX} »`, `« ${await client.evaluer(EXPR_TEXTE_COMPOSEUR)} »`, !!repris));
+  await imageDe(etat, options, "copie-message");
+  const noms = await client.evaluer(EXPR_ONGLETS);
+  resultats.push(ligne("les deux copies portent des noms différents", "« … (copie) » et « … (copie 2) »", noms.join(" | "),
+    noms.filter((n) => /\(copie\)/.test(n)).length === 1 && noms.filter((n) => /\(copie 2\)/.test(n)).length === 1));
+  // La saisie remplace le message rendu : la suite de la copie ne porte pas la deuxième demande.
+  const dansCopie = await poser("suite écrite dans la copie", Q_SUITE);
+  resultats.push(ligneHistorique("copie par message : ce que le faux modèle reçoit", dansCopie, ["COPIE-UN", "COPIE-SUITE"], ["COPIE-DEUX", "COPIE-DOUBLE"]));
+  if (rate()) return resultats;
 
   // 3) L'ancienne est intacte, à l'écran et pour le modèle.
   await pointer(client, ongletSession(0));
@@ -4611,6 +4659,257 @@ for (const temoin of [false, true]) {
     MODES_AGENT[nom + suffixe] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, preparer, moteur: SANS_ACCORD };
     MESURES[nom + suffixe] = mesure;
   }
+}
+
+// --- Script de préparation d'un projet : agent-script, agent-script-tache --------------------------------------------
+// De vrais clics dans le gestionnaire d'agents ; le juge est le disque : le fichier témoin qu'écrit le script, dans la
+// copie de travail. La question est dessinée par l'éditeur (window.dialogStyle « custom », réglage du profil jetable) :
+// la fenêtre de macOS ne se lit pas par le protocole de débogage, elle n'est pas prouvée ici. « -tache » règle en plus
+// le terminal de l'éditeur, dont les tâches remplacent ${file} et ses semblables.
+
+export const TEMOIN_SCRIPT = "temoin-script.txt";
+const CHEMIN_SCRIPT = [".kilo", "setup-script"];
+export const SCRIPT_BANC = [
+  "# Préparation du banc : été, « guillemets », \"droits\" et l'apostrophe.",
+  "",
+  "printf 'zero=%s\\n' \"$0\" >> temoin-script.txt",
+  "printf 'maison=%s\\n' \"${HOME}\" >> temoin-script.txt",
+  "printf 'litteral=%s\\n' '${file} ${workspaceFolder} ${env:HOME} $0' >> temoin-script.txt",
+  "printf '%s\\n' \"Préparé à l'été : « cité » \\\"droit\\\" \\${file}\" >> temoin-script.txt",
+  "cat <<'FIN' >> temoin-script.txt",
+  "deux  espaces, accents éàçù, ${file} et $0",
+  "",
+  "après une ligne vide",
+  "FIN",
+].join("\n") + "\n";
+export const SCRIPT_CHANGE = "printf '%s\\n' 'CONTENU CHANGÉ PENDANT LA QUESTION' >> temoin-script.txt\n";
+export const temoinAttendu = (chemin, maison) => [
+  `zero=${chemin}`,
+  `maison=${maison}`,
+  "litteral=${file} ${workspaceFolder} ${env:HOME} $0",
+  "Préparé à l'été : « cité » \"droit\" ${file}",
+  "deux  espaces, accents éàçù, ${file} et $0",
+  "",
+  "après une ligne vide",
+].join("\n") + "\n";
+
+const QUESTION_SCRIPT = {
+  titre: "Lancer le script de préparation de ce projet ?",
+  nom: "Script : .kilo/setup-script",
+  sansLui: "Sans le script, la copie de travail et la conversation se créent quand même.",
+  lancer: "Lancer le script",
+  sans: "Sans le script",
+};
+const DELAI_QUESTION_MS = 30_000;
+const DELAI_COPIE_MS = 60_000;
+// Une commande partie à tort a eu le temps d'écrire son fichier.
+const REPOS_SCRIPT_MS = 4_000;
+
+export function lignesQuestion(lu, ou, copie) {
+  const detail = lu.detail ?? "";
+  const lignes = detail.split("\n").map((l) => l.trim());
+  return [
+    ligne(`${ou} : titre de la question`, QUESTION_SCRIPT.titre, lu.titre, lu.titre === QUESTION_SCRIPT.titre),
+    ligne(`${ou} : texte nomme le script et la copie, et dit la suite sans lui`, `« ${QUESTION_SCRIPT.nom} », « Copie de travail : ${copie} »`,
+      `« ${detail.replace(/\s+/g, " ")} »`, detail.includes(QUESTION_SCRIPT.nom) && lignes.includes(`Copie de travail : ${copie}`) && detail.includes(QUESTION_SCRIPT.sansLui)),
+    ligne(`${ou} : boutons`, `${QUESTION_SCRIPT.sans}, ${QUESTION_SCRIPT.lancer}`, lu.boutons.join(", ") || "aucun",
+      [QUESTION_SCRIPT.sans, QUESTION_SCRIPT.lancer].every((b) => lu.boutons.includes(b))),
+    // Sans focus, la touche Entrée ne peut rien lancer : c'est relevé à part (clavierAilleurs). Un autre bouton, jamais.
+    ...(lu.focus ? [ligne(`${ou} : bouton qui a le focus`, QUESTION_SCRIPT.sans, lu.focus, lu.focus === QUESTION_SCRIPT.sans)] : []),
+  ];
+}
+
+const EXPR_QUESTION_SCRIPT = `(() => { const b = document.querySelector('.monaco-dialog-box'); if (!b) return null; const a = document.activeElement;
+  return { titre: b.querySelector('.dialog-message-text')?.textContent.trim() ?? '', detail: b.querySelector('.dialog-message-detail')?.innerText ?? '',
+    boutons: [...b.querySelectorAll('.dialog-buttons .monaco-button')].map((x) => x.textContent.trim()),
+    focus: a?.classList.contains('monaco-button') ? a.textContent.trim() : '' }; })()`;
+
+// Les copies de travail selon git, et le dossier du projet ; celles où le script a écrit, avec ce qu'il a écrit.
+const dossiersDeTravail = (espace) => git(espace.dossier, "worktree", "list", "--porcelain").split("\n")
+  .filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length));
+const temoinsEcrits = (espace) => [...new Set([espace.dossier, ...dossiersDeTravail(espace)])]
+  .filter((d) => existsSync(join(d, TEMOIN_SCRIPT))).map((d) => ({ dossier: d, contenu: readFileSync(join(d, TEMOIN_SCRIPT), "utf8") }));
+
+const etatDuGestionnaire = (espace) => {
+  try { return JSON.parse(readFileSync(join(espace.dossier, ".kilo", "agent-manager.json"), "utf8")); } catch { return {}; }
+};
+
+// Aucun témoin attendu ailleurs que dans les copies dont le script a été lancé, et chacun au caractère près.
+function ligneTemoins(espace, nom, lancees) {
+  const attendu = temoinAttendu(join(espace.dossier, ...CHEMIN_SCRIPT), process.env.HOME);
+  const ecrits = temoinsEcrits(espace);
+  for (const e of ecrits) console.log(`témoin (${e.dossier}) : ${JSON.stringify(e.contenu)}`);
+  const juste = ecrits.length === lancees.length && lancees.every((d) => ecrits.find((e) => e.dossier === d)?.contenu === attendu);
+  const obtenu = !ecrits.length ? "aucun" : ecrits.map((e) => `${e.dossier.split("/").at(-1)} : ${e.contenu === attendu ? "identique" : "DIFFÉRENT"}`).join(" ; ");
+  return ligne(nom, lancees.length ? `${lancees.length} témoin(s), au caractère près, une fois` : "aucun témoin", obtenu, juste);
+}
+
+function preparerProjetAScript(espace, tache) {
+  git(espace.dossier, "init", "-q", "-b", "main");
+  for (const [cle, valeur] of [["user.name", "Banc Kua"], ["user.email", "banc@example.invalid"], ["commit.gpgsign", "false"]]) git(espace.dossier, "config", cle, valeur);
+  git(espace.dossier, "add", "exemple.ts");
+  git(espace.dossier, "commit", "-q", "-m", "départ");
+  mkdirSync(join(espace.dossier, CHEMIN_SCRIPT[0]), { recursive: true });
+  writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_BANC);
+  reglerProfil(espace, { "window.dialogStyle": "custom", ...(tache ? { "kilo-code.new.agentManager.terminalButtonDestination": "vscode" } : {}) });
+}
+
+// Le gestionnaire d'agents, ouvert par son raccourci : un panneau de l'éditeur, une autre page que la barre latérale.
+async function ouvrirGestionnaire({ etat, port, options }) {
+  const wb = etat.client;
+  etat.clientAgent?.fermer();
+  etat.clientAgent = null;
+  await wb.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
+  const touche = { key: "M", code: "KeyM", windowsVirtualKeyCode: 77, modifiers: MODIFICATEUR_CMD | MODIFICATEUR_MAJ };
+  for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
+  const url = await attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
+    .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && !c.url.includes("purpose=webviewView"))?.webSocketDebuggerUrl);
+  if (url) etat.clientAgent = await connecter(url);
+  const pret = !!url && await attendreCondition(etat.clientAgent, `${DOC_AGENT}?.querySelector('.am-split-arrow')?.disabled === false`, DELAI_CAPACITE_MS);
+  if (etat.clientAgent) await releverTextes(etat.clientAgent, "gestionnaire d'agents", "body");
+  await imageDe(etat, options, "gestionnaire");
+  return ligne("gestionnaire d'agents (Cmd+Maj+M)", "ouvert, « nouvelle copie de travail » possible", !url ? "panneau introuvable" : pret ? "ouvert" : "bouton absent ou désactivé", pret);
+}
+
+// Un clic sur un élément du panneau, envoyé à la FENÊTRE comme celui d'une personne : envoyé à la page du panneau, il ne
+// déplacerait pas le clavier comme un vrai, et la touche Entrée ne prouverait rien.
+async function cliquerDansLePanneau(wb, panneau, trouver) {
+  const lire = () => panneau.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
+    const el = d && (${trouver}); if (!el || !visible(el)) return null; el.scrollIntoView({ block: 'nearest' });
+    const o = cadre.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2 }; })()`);
+  // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
+  let avant = null;
+  const dedans = await attendreValeur(async () => {
+    const lu = await lire();
+    const immobile = lu && avant && lu.x === avant.x && lu.y === avant.y;
+    avant = lu;
+    return immobile ? lu : null;
+  }, DELAI_MENU_MS);
+  const cadre = dedans && await wb.evaluer(`(() => { ${OUTILS_PAGE} const f = [...document.querySelectorAll('iframe')].find((i) => visible(i)
+    && i.src.includes('extensionId=${ID_AGENT}') && !i.src.includes('purpose=webviewView'));
+    if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.left, y: r.top }; })()`);
+  if (!cadre) return false;
+  const point = { x: cadre.x + dedans.x, y: cadre.y + dedans.y };
+  await wb.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  for (const type of ["mousePressed", "mouseReleased"]) await wb.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  return true;
+}
+
+// Où est le clavier : dans la fenêtre, et dans le panneau du gestionnaire.
+async function lireClavier(wb, panneau) {
+  const decrire = "const decrire = (e) => e ? `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}` : 'rien';";
+  const fenetre = await wb.evaluer(`(() => { ${decrire} return decrire(document.activeElement); })()`);
+  const dedans = await panneau.evaluer(`(() => { ${decrire} const d = ${DOC_AGENT}; return d?.hasFocus() ? decrire(d.activeElement) : null; })()`).catch(() => null);
+  return `fenêtre : ${fenetre} ; panneau : ${dedans ?? "sans le clavier"}`;
+}
+
+// Une nouvelle copie de travail, à la souris, jusqu'à la question, la réponse, puis la conversation prête.
+async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
+  const { etat, espace, options } = contexte;
+  const [wb, panneau] = [etat.client, etat.clientAgent];
+  const avant = new Set(Object.keys(etatDuGestionnaire(espace).worktrees ?? {}));
+  const dejaEcrits = temoinsEcrits(espace).map((e) => e.dossier);
+  const fleche = await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-arrow')`);
+  const entree = fleche && await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-menu .am-worktree-menu-label')`);
+  if (!entree) return { resultats: [ligne(`${ou} : « nouvelle copie de travail » au menu`, "cliquée", fleche ? "entrée introuvable" : "flèche introuvable", false)] };
+
+  const nouveaux = () => temoinsEcrits(espace).map((e) => e.dossier).filter((d) => !dejaEcrits.includes(d));
+  const vue = await attendreValeur(async () => (await wb.evaluer(EXPR_QUESTION_SCRIPT)) ? "question" : nouveaux().length ? "parti" : null, DELAI_QUESTION_MS);
+  if (vue !== "question") {
+    await attendre(REPOS_SCRIPT_MS);
+    await imageDe(etat, options, `${suffixe}-sans-question`);
+    return { resultats: [
+      ligne(`${ou} : question avant de lancer le script`, "posée", vue === "parti" ? "aucune question : LE SCRIPT EST PARTI SANS ACCORD" : `aucune question en ${DELAI_QUESTION_MS / 1000} s`, false),
+      ligneTemoins(espace, `${ou} : témoin sans avoir répondu`, dejaEcrits),
+    ] };
+  }
+  // Dès la parution, puis après le repos : un clavier parti entre les deux a été repris à la question.
+  console.log(`clavier à la parution (${ou}) : ${await lireClavier(wb, panneau)}`);
+  await attendreCondition(wb, `!!document.activeElement?.classList.contains('monaco-button')`, DELAI_MENU_MS);
+  // Rien ne doit partir tant qu'on n'a pas répondu.
+  await attendre(REPOS_SCRIPT_MS);
+  const lu = await wb.evaluer(EXPR_QUESTION_SCRIPT);
+  if (!lu) return { resultats: [ligne(`${ou} : question`, "reste ouverte sans réponse", "disparue", false)] };
+  const clavier = await lireClavier(wb, panneau);
+  console.log(`question (${ou}) : ${JSON.stringify(lu)} ; clavier : ${clavier}`);
+  const copie = await attendreValeur(() => Object.entries(etatDuGestionnaire(espace).worktrees ?? {}).find(([id]) => !avant.has(id)), DELAI_MENU_MS);
+  if (!copie) return { resultats: [ligne(`${ou} : copie de travail notée par le gestionnaire`, "oui", "absente de .kilo/agent-manager.json", false)] };
+  const [id, { path: chemin }] = copie;
+  const dossier = resolve(espace.dossier, chemin);
+  // Défaut connu de la fenêtre dessinée par l'éditeur, que Kua n'emploie pas d'origine : le panneau reprend parfois le clavier.
+  const clavierAilleurs = !lu.focus;
+  if (clavierAilleurs) console.log(`${ou} : la question n'a pas le clavier (${clavier}) ; Entrée ne prouve rien ici`);
+  const resultats = [...lignesQuestion(lu, ou, dossier.split("/").at(-1)), ligneTemoins(espace, `${ou}, avant de répondre : témoins`, dejaEcrits)];
+  await imageDe(etat, options, `${suffixe}-question`);
+  await pendant?.();
+
+  if (reponse === "lancer") {
+    const clic = await pointer(wb, `[...d.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button')].find((b) => b.textContent.trim() === ${JSON.stringify(QUESTION_SCRIPT.lancer)})`, { dansAgent: false });
+    resultats.push(ligne(`${ou} : « ${QUESTION_SCRIPT.lancer} » à la souris`, "cliqué", clic ? "cliqué" : "introuvable", !!clic));
+  } else if (reponse === "Entrée") await toucher(wb, "Enter", "Enter", 13);
+  else await toucher(wb, "Escape", "Escape", 27);
+  const fermee = await attendreCondition(wb, `!document.querySelector('.monaco-dialog-box')`, DELAI_MENU_MS);
+  if (fermee || !(clavierAilleurs && reponse === "Entrée")) resultats.push(ligne(`${ou} : la question se ferme (${reponse})`, "fermée", fermee ? "fermée" : "encore là", fermee));
+  // La touche n'a rien fait : la question est fermée à la souris, par le refus, pour que la suite du parcours se joue.
+  if (!fermee && reponse !== "lancer") {
+    await imageDe(etat, options, `${suffixe}-restee`);
+    await pointer(wb, `[...d.querySelectorAll('.monaco-dialog-box .dialog-buttons .monaco-button')].find((b) => b.textContent.trim() === ${JSON.stringify(QUESTION_SCRIPT.sans)})`, { dansAgent: false });
+  }
+
+  const conversation = await attendreValeur(() => Object.values(etatDuGestionnaire(espace).sessions ?? {}).some((s) => s.worktreeId === id), DELAI_COPIE_MS);
+  const composeur = !!conversation && await attendreCondition(panneau, `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll(${JSON.stringify(SELECTEUR_COMPOSEUR)}) ?? [])].some(visible); })()`, DELAI_CAPACITE_MS);
+  const git_ = dossiersDeTravail(espace).includes(dossier);
+  resultats.push(ligne(`${ou} : la copie de travail et sa conversation existent`, "copie connue de git, conversation enregistrée, composeur affiché",
+    `copie ${git_ ? "présente" : "absente"}, conversation ${conversation ? "enregistrée" : "absente"}, composeur ${composeur ? "affiché" : "absent"}`, git_ && !!conversation && composeur));
+  await attendre(REPOS_SCRIPT_MS);
+  await releverTextes(panneau, `${ou}, après la réponse`, "body");
+  await imageDe(etat, options, `${suffixe}-apres`);
+  return { resultats, dossier, entreeProuvee: reponse === "Entrée" && !clavierAilleurs && fermee };
+}
+
+// Entrée doit être vue au moins une fois sur une question qui a le clavier.
+const ENTREES_REJOUEES_MAX = 4;
+
+async function mesurerAgentScript(_workbench, contexte) {
+  const { espace } = contexte;
+  const vue = await ouvrirVueAgent(contexte);
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  resultats.push(await ouvrirGestionnaire(contexte));
+  if (!resultats.every(Boolean)) return resultats;
+
+  const lancees = [];
+  let entreeProuvee = false;
+  const jouer = async (ou, reponse, attendue, suite) => {
+    const r = await copieDeTravail(contexte, ou, reponse, suite);
+    resultats.push(...r.resultats);
+    if (!r.dossier) return false;
+    entreeProuvee ||= r.entreeProuvee;
+    if (attendue) lancees.push(r.dossier);
+    resultats.push(ligneTemoins(espace, `${ou}, après la réponse : témoins`, lancees));
+    return true;
+  };
+  if (!(await jouer("copie 1, Entrée", "Entrée", false, { suffixe: "entree" }))) return resultats;
+  if (!(await jouer("copie 2, Échap", "Échap", false, { suffixe: "echap" }))) return resultats;
+  if (!(await jouer("copie 3, Lancer", "lancer", true, { suffixe: "lancer" }))) return resultats;
+  const changer = () => {
+    writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_CHANGE);
+    console.log("script changé sur le disque pendant la question");
+  };
+  if (!(await jouer("copie 4, script changé pendant la question", "lancer", true, { suffixe: "change", pendant: changer }))) return resultats;
+  // La première question d'un panneau neuf peut ne pas avoir le clavier : Entrée est rejouée sur une question ordinaire.
+  writeFileSync(join(espace.dossier, ...CHEMIN_SCRIPT), SCRIPT_BANC);
+  for (let n = 1; n === 1 || (!entreeProuvee && n <= ENTREES_REJOUEES_MAX); n++) {
+    if (!(await jouer(`copie ${n + 4}, Entrée de nouveau`, "Entrée", false, { suffixe: `entree-bis-${n}` }))) return resultats;
+  }
+  resultats.push(ligne("Entrée sur une question qui a le clavier", "vue, elle ferme sans lancer", entreeProuvee ? "vue, elle ferme sans lancer" : "jamais vue", entreeProuvee));
+  return resultats;
+}
+
+for (const [nom, tache] of [["agent-script", false], ["agent-script-tache", true]]) {
+  MODES.push(nom);
+  MODES_AGENT[nom] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", preparer: (espace) => preparerProjetAScript(espace, tache), moteur: SANS_ACCORD };
+  MESURES[nom] = mesurerAgentScript;
 }
 
 async function capturer(client, fichier) {

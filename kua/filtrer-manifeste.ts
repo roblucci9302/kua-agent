@@ -63,10 +63,14 @@ async function lire(fichier: string): Promise<Manifeste> {
 const motsCles = (manifeste: Manifeste): unknown[] => (Array.isArray(manifeste.keywords) ? manifeste.keywords : [])
 const fautif = (mot: unknown): mot is string => typeof mot === "string" && motCleAutreProduit(mot)
 
+// Ce que Kilo nomme « sandbox » : Kua dit « la protection », comme dans le panneau.
+const affiche: SurTexte = (texte) =>
+  nomsKua(texte).replace("Sandbox escalation prompts are always excluded.", "Requests to leave the protection are never auto-approved.")
+
 function filtrer(manifeste: Manifeste): Manifeste {
   const filtre: Manifeste = { ...manifeste }
   for (const champ of ["description", "contributes"]) {
-    if (champ in manifeste) filtre[champ] = parcourir(manifeste[champ], [champ], nomsKua)
+    if (champ in manifeste) filtre[champ] = parcourir(manifeste[champ], [champ], affiche)
   }
   if ("keywords" in manifeste) filtre.keywords = motsCles(manifeste).filter((mot) => !fautif(mot))
   if (!AUTOCOMPLETION && "contributes" in filtre) filtre.contributes = sansAutocompletion(filtre.contributes)

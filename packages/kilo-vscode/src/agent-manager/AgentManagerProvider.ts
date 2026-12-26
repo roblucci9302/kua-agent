@@ -43,7 +43,7 @@ import type { LotDeScripts } from "../kua/script-preparation" // kua_change: acc
 import { sendRepoInfo } from "./repo-info"
 import { RunController } from "./run/controller"
 import { createRunController, createScriptTerminalRuntime, clearScriptTerminals } from "./script-terminal-runtime"
-import { forkSession } from "./fork-session"
+import { copierConversation } from "../kua/copie" // kua_change
 import { AgentManagerVisiblePresence } from "./am-visible-presence"
 import { continueInWorktree } from "./continue-in-worktree"
 import { createContinuationController, startContinuation } from "./continue-cloud"
@@ -1178,29 +1178,37 @@ export class AgentManagerProvider implements Disposable {
   }
 
   private onForkSession(sessionId: string, worktreeId?: string, messageId?: string) {
-    return forkSession(
+    const projectId = this.context?.id // kua_change: le projet de la demande, même si l'utilisateur en change
+    // kua_change: start - état, coupe, nom et panne : kua/copie.ts, commun à la barre latérale
+    return copierConversation(
       {
         getClient: () => this.connectionService.getClient(),
         state: this.getStateManager(),
         directory: this.getRoot(),
-        postError: (msg) => this.postToWebview({ type: "error", message: msg }),
         registerWorktreeSession: (sid, dir) => this.registerWorktreeSession(sid, dir),
         pushState: () => this.pushState(),
-        notifyForked: (s, from, wt) =>
-          this.postToWebview({
-            type: "agentManager.sessionForked",
-            projectId: this.context?.id,
-            sessionId: s.id,
-            forkedFromId: from,
-            worktreeId: wt,
-          }),
-        registerSession: (s) => this.panel?.sessions.registerSession(s),
         log: (...args) => this.log(...args),
       },
-      sessionId,
-      worktreeId,
-      messageId,
-    )
+      {
+        sessionID: sessionId,
+        worktreeId,
+        messageID: messageId,
+        texte: (cle) => this.host.texteKua(cle),
+        annoncer: (s, messageID) => {
+          this.postToWebview({
+            type: "agentManager.sessionForked",
+            projectId,
+            sessionId: s.id,
+            forkedFromId: sessionId,
+            worktreeId,
+            messageID,
+          })
+          this.panel?.sessions.registerSession(s)
+        },
+        dire: (phrase) => this.host.showError(phrase),
+      },
+    ).then(() => null)
+    // kua_change: end
   }
 
   /** Stop a session and remove it from Agent Manager. */

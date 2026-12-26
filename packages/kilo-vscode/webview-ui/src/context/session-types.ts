@@ -182,6 +182,7 @@ export interface SessionContextValue {
 
   // Actions
   revertSession: (messageID: string, partID?: string) => void
+  restorePrompt: (messageID: string) => void // kua_change
   unrevertSession: () => void
   deleteQueuedMessage: (sessionID: string, messageID: string) => Promise<boolean>
   submit: (input: SendMessageRequest) => void

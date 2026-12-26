@@ -53,6 +53,8 @@ jobs:
         kua projet : reglages de l'utilisateur, hote >=3
         kua racine : extension >=4
         kua tutoiement >=8
+        kua finitions >=26
+        kua copies >=18
         kua script de preparation >=40
         kua lancement >=10
     steps:

@@ -535,7 +535,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     [
       {
         name: "goal",
-        description: language.t("prompt.goal.set"),
+        get description() { return language.t("prompt.goal.set") }, // kua_change: suit la langue
         hints: [],
         select: () => {
           goal.activate()
@@ -557,6 +557,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         action: () => vscode.postMessage({ type: "toggleCaffeination" }),
       },
     ],
+    language.locale, // kua_change: menu « / » dans la langue de Kua
   )
   const clearSandboxRequest = (sessionID: string | undefined, requestID: string) => {
     setSandboxRequests((current) => {
@@ -2330,7 +2331,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       </Show>
       <Show when={slash.show()}>
         <div class="slash-command-dropdown" ref={slashDropdownRef}>
-          <Show when={slash.results().length > 0} fallback={<div class="slash-command-empty">No commands found</div>}>
+          <Show
+            when={slash.results().length > 0}
+            // kua_change: menu vide et titres des groupes dans la langue de Kua
+            fallback={<div class="slash-command-empty">{texteKua(language.locale(), "kua.commandes.aucune")}</div>}
+          >
             {(() => {
               const all = slash.results()
               const actions = all.filter((c) => c.action)
@@ -2338,9 +2343,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
               const skills = all.filter(isSkill)
               // results() is ordered actions, commands, skills; keyboard indexes follow that order.
               const groups = [
-                { label: "Actions", items: actions, offset: 0 },
-                { label: "Commands", items: commands, offset: actions.length },
-                { label: "Skills", items: skills, offset: actions.length + commands.length },
+                { label: texteKua(language.locale(), "kua.commandes.actions")!, items: actions, // kua_change
+                  offset: 0 },
+                { label: texteKua(language.locale(), "kua.commandes.liste")!, items: commands, // kua_change
+                  offset: actions.length },
+                { label: texteKua(language.locale(), "kua.commandes.competences")!, items: skills, // kua_change
+                  offset: actions.length + commands.length },
               ].filter((group) => group.items.length > 0)
               return (
                 <For each={groups}>

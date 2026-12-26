@@ -34,7 +34,7 @@ test("capacités : le verdict sur le texte reçu voit ce qui manque et ce qui es
 
 test("capacités : un fichier exporté incomplet est refusé", () => {
   const reponse = "Réponse du banc d'essai de Kua.";
-  const complet = ["## User", "COPIE-UN premier message", "## Assistant", reponse, "## User", "COPIE-DEUX deuxième message", "## Assistant", reponse].join("\n");
+  const complet = ["## Utilisateur", "COPIE-UN premier message", "## Assistant", reponse, "## Utilisateur", "COPIE-DEUX deuxième message", "## Assistant", reponse].join("\n");
   assert.deepEqual(banc.manquantsExport(complet), []);
   assert.ok(banc.manquantsExport(complet.replace("COPIE-DEUX", "")).includes("deuxième message"));
   assert.equal(banc.manquantsExport("").length, 5);

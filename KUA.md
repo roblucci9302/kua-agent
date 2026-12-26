@@ -162,6 +162,14 @@ Ajouté :
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
+  Script de préparation d'un projet (M12b-2 bis, modes `agent-script` et `agent-script-tache`, scénario `script.json`,
+  essais `script.test.mjs`) : projet git d'essai avec `.kilo/setup-script`, copies de travail demandées à la souris dans le
+  gestionnaire d'agents ; avant la réponse aucun témoin, Entrée et Échap ne lancent rien (copie et conversation
+  existent), « Lancer le script » écrit le témoin une fois au caractère près, et un script changé pendant la question ne
+  part pas (l'ancien contenu part). `-tache` : par le terminal de l'éditeur. La question est dessinée par l'éditeur
+  (`window.dialogStyle: custom`, profil jetable) : la fenêtre native de macOS n'est pas prouvée par ce parcours.
+  Dans cette fenêtre dessinée, le panneau reprend parfois le clavier : Entrée ne fait alors rien. Le parcours le dit, et exige de voir
+  Entrée fermer la question au moins une fois sans rien lancer.
   Capacités comparées à Cursor (bloc à part de `mesurer-coque.mjs`, scénario `capacites.json`, essais `capacites.test.mjs`) :
   `agent-commandes` (deux commandes de `.kilo/command/`, proposées à « / », texte lu chez le faux modèle), `agent-copie`
   (export relu sur le disque, copie par message et copie de session jugées sur les messages reçus par le faux modèle),
@@ -437,6 +445,35 @@ Modifié :
   `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
+- Les finitions du panneau (essai `tests/unit/kua/finitions.test.ts`, `kua finitions`) :
+  - « La protection » remplace « sandbox » et « bac à sable » dans tout texte affiché, en français et en anglais
+    (`webview-ui/src/kua/textes.ts`, `src/kua/textes-hote.ts`) ; `kua/filtrer-manifeste.ts` fait de même pour la seule
+    description du manifeste qui le disait. La commande reste `/sandbox` ; « /protection » la trouve.
+  - Menu « / » : `webview-ui/src/kua/commandes.ts` traduit les descriptions que Kilo et le moteur écrivent, reconnues à
+    leur anglais exact (une commande de l'utilisateur reste telle quelle), et ne propose pas le guide intégré
+    `kilo-config`, qui marche tapé en entier et reste lu par l'agent. Fichiers de Kilo (`kua_change`) : `hooks/useSlashCommand.ts` (paramètre
+    `langue`), `components/chat/PromptInput.tsx` (langue passée au menu, titres et menu vide),
+    `components/settings/AgentBehaviourTab.tsx` (le guide n'est pas dans la liste des compétences).
+  - En-tête « Envoyé par Kua » (`libelleInjecte`, `components/chat/VscodeUserMessage.tsx`).
+  - Export (`src/kilo-provider/export-transcript.ts`, `src/KiloProvider.ts`, `kua_change`) : avis, titres et dates du
+    fichier dans la langue de Kua, même format Markdown.
+  - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation », dans la barre latérale comme dans la
+    fenêtre à plusieurs agents. Partie d'un message, la copie s'arrête avant lui et il l'attend dans la zone de saisie,
+    avec ses images et ses fichiers, sans partir. `src/kua/copie.ts` (`copierConversation`), appelé par
+    `src/kilo-provider/fork-session.ts` et `src/agent-manager/AgentManagerProvider.ts`, fait la copie par le
+    `forkSession` de Kilo, inchangé. Pendant une réponse (moteur inchangé : sa copie ne fait que lire l'original), la
+    coupe est au début de la réponse en cours et la demande en cours revient dans la zone de saisie de la copie ; les
+    messages en attente ne sont pas copiés. Une copie qui échoue se dit par un avis d'une phrase ;
+    pendant une réponse, si l'historique ne se lit pas, rien n'est copié et l'avis demande d'attendre la fin. La copie est renommée
+    « (copie) », « (copie 2) »… d'après les titres pris, une à la fois. Côté panneau : `webview-ui/src/kua/copie.ts`,
+    appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle `remettreMessage`, sorti du retour en
+    arrière) ; `agent-manager/AgentManagerApp.tsx` (le même `restorePrompt`) ; `src/KiloProvider.ts`,
+    `src/agent-manager/types.ts` et `types/messages/extension-messages.ts` portent le message (`kua_change`).
+  - Avis de l'éditeur en bas à gauche par défaut, pour ne pas couvrir la zone de saisie de l'agent :
+    `contributes.configurationDefaults` de `package.json` (`workbench.notifications.position`, fichier de Kilo sans
+    commentaire possible). L'utilisateur garde le choix dans ses réglages ; l'éditeur n'est pas reconstruit.
+  - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
+    (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
   pour les noms : `kua/filtrer-manifeste.ts`, appelé par `kua/construire-extension.sh` après l'identité,
   filtre les champs affichés (description, titres, catégories, libellés, descriptions de réglages, noms de

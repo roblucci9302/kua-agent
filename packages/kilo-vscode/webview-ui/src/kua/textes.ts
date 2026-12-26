@@ -211,35 +211,35 @@ const SANS_MODELE: Record<Langue, Record<string, string>> = {
   en: { "dialog.model.noProviders": "No model" },
 }
 
-// Le bac à sable (M12a) : dans Kua, l'accord git n'en sort plus, et il est allumé par défaut sur Mac.
+// La protection, ou bac à sable (M12a) : dans Kua, l'accord git n'en sort plus, et il est allumé par défaut sur Mac.
 const BAC: Record<Langue, Record<string, string>> = {
   fr: {
     "notification.permission.titleSandboxEscalation": "Laisser git écrire dans le dépôt ?",
     "notification.permission.descriptionSandboxEscalation":
-      "La commande reste dans le bac à sable. Pour cette fois, elle peut écrire dans le dossier .git. Elle n'a pas accès à tes clés, et tes autres fichiers restent protégés. Kua te le demande à chaque fois.",
+      "La commande reste sous protection. Pour cette fois, elle peut écrire dans le dossier .git. Elle n'a pas accès à tes clés, et tes autres fichiers restent protégés. Kua te le demande à chaque fois.",
     "prompt.action.sandbox.enabled":
-      "Le bac à sable est activé. Les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
+      "La protection est activée. Les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
     "prompt.action.sandbox.disabled":
-      "Le bac à sable est désactivé. Clique pour que les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
+      "La protection est désactivée. Clique pour que les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
     "prompt.action.sandbox.description.enabled":
       "Les commandes n'écrivent que dans le projet et les dossiers temporaires. Tes clés et tes mots de passe ne se lisent pas.",
     "prompt.action.sandbox.description.escalation":
-      "Tes règles d'autorisation valent aussi dans le bac à sable. Quand git doit écrire dans le dépôt, ou qu'une commande doit sortir du bac, Kua te demande toujours.",
+      "Tes règles d'autorisation valent aussi sous protection. Quand git doit écrire dans le dépôt, ou qu'une commande doit sortir de la protection, Kua te demande toujours.",
     "settings.sandboxing.enabled.description":
       "Les commandes de l'agent n'écrivent que dans le projet et les dossiers temporaires, et ne lisent ni tes clés ni tes mots de passe. Activé par défaut sur Mac.",
   },
   en: {
     "notification.permission.titleSandboxEscalation": "Let git write to the repository?",
     "notification.permission.descriptionSandboxEscalation":
-      "The command stays in the sandbox. This once, it can write to the .git folder. It can't read your keys, and your other files stay protected. Kua asks every time.",
+      "The command stays protected. This once, it can write to the .git folder. It can't read your keys, and your other files stay protected. Kua asks every time.",
     "prompt.action.sandbox.enabled":
-      "The sandbox is on. Agent commands only write to the project and can't read your keys.",
+      "Protection is on. Agent commands only write to the project and can't read your keys.",
     "prompt.action.sandbox.disabled":
-      "The sandbox is off. Click so that agent commands only write to the project and can't read your keys.",
+      "Protection is off. Click so that agent commands only write to the project and can't read your keys.",
     "prompt.action.sandbox.description.enabled":
       "Commands only write to the project and temporary folders. Your keys and passwords can't be read.",
     "prompt.action.sandbox.description.escalation":
-      "Your permission rules also apply in the sandbox. When git must write to the repository, or a command must leave the sandbox, Kua always asks.",
+      "Your permission rules also apply under protection. When git must write to the repository, or a command must leave the protection, Kua always asks.",
     "settings.sandboxing.enabled.description":
       "Agent commands only write to the project and temporary folders, and can't read your keys or passwords. On by default on Mac.",
   },
@@ -279,21 +279,21 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
     "kua.serveur.nom":
       "Ce serveur MCP vient du projet. Il n'a pas démarré, car son nom peut se confondre avec un de tes serveurs.",
     "kua.serveur.reseau":
-      "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il n'a pas démarré, car le bac à sable ne sait pas limiter son réseau aux adresses que tu as choisies.",
+      "Ce serveur MCP vient du projet : il ne tourne que sous protection. Il n'a pas démarré, car la protection ne sait pas limiter son réseau aux adresses que tu as choisies.",
     "kua.serveur.bac":
-      "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il n'a pas démarré, car le bac à sable n'a pas pu être posé : {{cause}}",
+      "Ce serveur MCP vient du projet : il ne tourne que sous protection. Il n'a pas démarré, car la protection n'a pas pu être posée : {{cause}}",
     "kua.serveur.echec":
-      "Ce serveur MCP vient du projet : il ne tourne que dans le bac à sable. Il s'est arrêté : {{cause}}",
+      "Ce serveur MCP vient du projet : il ne tourne que sous protection. Il s'est arrêté : {{cause}}",
   },
   en: {
     "kua.serveur.nom":
       "This MCP server comes from the project. It did not start: its name can be mistaken for one of your servers.",
     "kua.serveur.reseau":
-      "This MCP server comes from the project, so it only runs in the sandbox. It did not start: the sandbox cannot limit its network access to the addresses that you chose.",
+      "This MCP server comes from the project, so it only runs under protection. It did not start: the protection cannot limit its network access to the addresses that you chose.",
     "kua.serveur.bac":
-      "This MCP server comes from the project, so it only runs in the sandbox. It did not start, because the sandbox could not be set up: {{cause}}",
+      "This MCP server comes from the project, so it only runs under protection. It did not start, because the protection could not be set up: {{cause}}",
     "kua.serveur.echec":
-      "This MCP server comes from the project, so it only runs in the sandbox. It stopped: {{cause}}",
+      "This MCP server comes from the project, so it only runs under protection. It stopped: {{cause}}",
   },
 }
 
@@ -301,6 +301,63 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
 const COMMANDE: Record<Langue, Record<string, string>> = {
   fr: { "kua.commande.vide": "(aucune sortie)" },
   en: { "kua.commande.vide": "(no output)" },
+}
+
+// Menu « / » (PromptInput.tsx), lu par texteKua.
+const MENU: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.commandes.actions": "Actions",
+    "kua.commandes.liste": "Commandes",
+    "kua.commandes.competences": "Compétences",
+    "kua.commandes.aucune": "Aucune commande trouvée",
+  },
+  en: {
+    "kua.commandes.actions": "Actions",
+    "kua.commandes.liste": "Commands",
+    "kua.commandes.competences": "Skills",
+    "kua.commandes.aucune": "No commands found",
+  },
+}
+
+// Copies d'une conversation : le même geste, sous un message ou pour le tout.
+const COPIE: Record<Langue, Record<string, string>> = {
+  fr: { "ui.message.forkMessage": "Repartir d'ici dans une copie", "agentManager.tab.forkSession": "Dupliquer la conversation" },
+  en: { "ui.message.forkMessage": "Continue from here in a copy", "agentManager.tab.forkSession": "Duplicate conversation" },
+}
+
+// Ce que Kilo nomme « sandbox » : Kua dit « la protection », comme sur ses cartes.
+const PROTECTION: Record<Langue, Record<string, string>> = {
+  fr: {
+    "prompt.action.autoApprove.sandboxExcluded": "Une demande pour sortir de la protection n'est jamais approuvée seule.",
+    "prompt.action.sandbox.enable": "Activer la protection",
+    "prompt.action.sandbox.disable": "Désactiver la protection",
+    "prompt.action.sandbox.status.enabled": "Protection activée",
+    "prompt.action.sandbox.status.disabled": "Protection désactivée",
+    "prompt.action.sandbox.description.disabled":
+      "Clique pour limiter où les commandes écrivent et couper leur accès au réseau.",
+    "prompt.action.sandbox.description.disabledNetworkAllowed":
+      "Clique pour limiter où les commandes écrivent. Tes réglages de protection leur laissent l'accès au réseau.",
+    "settings.sandboxing.title": "Protection",
+    "settings.sandboxing.enabled.title": "Protection",
+    "settings.sandboxing.writablePaths.description":
+      "Autres dossiers que la protection laisse modifier (par ex. /tmp, /var/log). Ils s'ajoutent à ceux permis par défaut quand la protection est activée.",
+  },
+  en: {
+    "prompt.action.autoApprove.sandboxExcluded": "Requests to leave the protection are never auto-approved.",
+    "prompt.action.sandbox.enable": "Turn protection on",
+    "prompt.action.sandbox.disable": "Turn protection off",
+    "prompt.action.sandbox.status.enabled": "Protection on",
+    "prompt.action.sandbox.status.disabled": "Protection off",
+    "prompt.action.sandbox.description.disabled": "Click to restrict filesystem writes and network access.",
+    "prompt.action.sandbox.description.disabledNetworkAllowed":
+      "Click to restrict filesystem writes. Your protection settings still allow network access.",
+    "settings.sandboxing.title": "Protection",
+    "settings.sandboxing.enabled.title": "Protection",
+    "settings.sandboxing.allowedHosts.description":
+      "DNS host and port destinations for protected HTTP and HTTPS proxy traffic. GitHub CLI and HTTPS Git commonly need github.com:443 and api.github.com:443.",
+    "settings.sandboxing.writablePaths.description":
+      "Extra filesystem paths the protection allows writes to (e.g. /tmp, /var/log). These are merged with the default writable paths when the protection is on.",
+  },
 }
 
 // Typographie française : « ? », « ! », « : » et « ; » ne passent jamais seuls à la ligne (espace insécable avant).
@@ -325,6 +382,9 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...BAC.fr,
     ...insecables(SORTIE.fr),
     ...SERVEUR.fr,
+    ...MENU.fr,
+    ...COPIE.fr,
+    ...PROTECTION.fr,
   },
   en: {
     ...COMMANDE.en,
@@ -341,6 +401,9 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...BAC.en,
     ...SORTIE.en,
     ...SERVEUR.en,
+    ...MENU.en,
+    ...COPIE.en,
+    ...PROTECTION.en,
   },
 }
 

@@ -1,0 +1,32 @@
+{
+  "titre": "Le script de préparation d'un projet ne part qu'avec mon accord",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je demande des copies de travail d'un projet qui a un script de préparation",
+      "attendu": "Kua demande avant ; Entrée ou Échap ne lancent rien ; « Lancer le script » lance une fois le contenu lu",
+      "mode": "agent-script",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "La même chose quand le script part dans le terminal de l'éditeur",
+      "attendu": "Même question, et le script arrive sans rien de changé",
+      "mode": "agent-script-tache",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
