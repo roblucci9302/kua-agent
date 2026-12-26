@@ -130,6 +130,10 @@ describe("kua vocabulaire", () => {
     const noms: string[] = []
     let finir = (_evenement: { execution: unknown; exitCode: number }) => {}
     const execution = {}
+    // La langue aussi : un essai voisin peut laisser son propre réglage dans le décor partagé.
+    const espace: Record<string, unknown> = require("vscode").workspace
+    const reglages = espace.getConfiguration
+    espace.getConfiguration = () => ({ get: () => "en" })
     Object.assign(taches, {
       executeTask: async (tache: { name: string }) => {
         noms.push(tache.name)
@@ -145,6 +149,7 @@ describe("kua vocabulaire", () => {
     try {
       expect(await executeVscodeTask({ command: "sh", args: [], cwd: "/depot/.kilo/worktrees/lion", env: {} })).toBe(0)
     } finally {
+      espace.getConfiguration = reglages
       for (const cle of Object.keys(taches)) delete taches[cle]
     }
     expect(noms).toEqual(["Setup (lion)"])
