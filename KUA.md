@@ -78,6 +78,10 @@ Ajouté :
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
   à 5 minutes (dernier recours, message `server.startupTimeout` de Kilo). Ses essais :
   `packages/kilo-vscode/tests/unit/kua/demarrage.test.ts`.
+- `packages/kilo-vscode/src/kua/liste-copies.ts` : une lecture ratée de `git worktree list` n'est pas une réponse. Une
+  relecture, les échecs au journal. Écarts (`kua_change`) dans `agent-manager/pool/pool.ts` (la copie préparée est
+  gardée) et `agent-manager/WorktreeManager.ts` (copie créée malgré un crochet en échec, relevé, branches prises).
+  Essais : `tests/unit/kua/copie-oubliee.test.ts` (« kua copie oubliee »).
 - `packages/kilo-vscode/src/kua/coupures-hote.ts` : premier module chargé par `extension.ts` ;
   coupe les adresses de Kilo dans l'hôte d'extensions (`couperAdressesDuProcessus`) avant que
   `@kilocode/kilo-gateway` ne les fige (le panneau joignait `ai-gateway.kilo.ai`).
