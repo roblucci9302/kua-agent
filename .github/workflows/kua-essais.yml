@@ -6,7 +6,12 @@ name: Kua - essais
 # Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
 # dans les check-runs du dernier commit de kua.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      mesure:
+        description: "Provisoire : ne joue que la mesure de https dans le bac"
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -21,6 +26,7 @@ jobs:
   # laisserait passer un essai casse par un texte ou un nom change ailleurs.
   extension:
     name: extension
+    if: ${{ !inputs.mesure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -123,6 +129,7 @@ jobs:
 
   essais:
     name: essais
+    if: ${{ !inputs.mesure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -439,6 +446,7 @@ jobs:
 
   essais-mac:
     name: essais-mac
+    if: ${{ !inputs.mesure }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -455,3 +463,20 @@ jobs:
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
         run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"
+
+  mesure:
+    name: mesure
+    if: ${{ inputs.mesure }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+      - name: Mesure
+        run: |
+          (cd packages/opencode && bun run test/kua/mesure-https.ts "${RUNNER_TEMP}/bacs.json")
+          python3 -I kua/mesure-https.py "${RUNNER_TEMP}/bacs.json"
