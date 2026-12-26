@@ -7,7 +7,7 @@
 //   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) |
 //   chaud+<variante>+… (même machine, application déjà ouverte : chaque variante à son tour, profil neuf puis deuxième
 //   lancement, en changeant l'ordre à chaque passage) | froid+<variante>+… (de même, mais chaque fois sur une copie neuve de
-//   l'application, cache disque vidé : un premier lancement rejoué) | pages+<variante>+… (profils CPU de la fenêtre et de la vue)
+//   l'application : un premier lancement rejoué) | pages+<variante>+… (profils CPU de la fenêtre et de la vue)
 //   Les variantes (VARIANTES) changent une seule chose, dans la copie mesurée seulement : jamais dans ce qui est livré.
 // Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
 // profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
@@ -332,9 +332,9 @@ function remplacer(chemin, motif, par) {
 }
 
 const ressource = (racine, ...reste) => join(racine, "Contents", "Resources", "app", ...reste);
-// La contribution qui ouvre l'agent à droite, créée avec la fenêtre (2, BlockRestore) et non au premier moment libre (3, AfterRestored).
+// La contribution qui ouvre l'agent à droite, créée avec la fenêtre (BlockRestore) et non au premier moment libre (AfterRestored).
 const agentTot = (racine) => remplacer(ressource(racine, "out", "vs", "workbench", "workbench.desktop.main.js"),
-  /(workbench\.contrib\.kuaAgentADroite"(?:(?!workbench\.contrib\.)[^])*?[\w$]+\(([\w$]+)\.ID,\2,)3\)/g, "$12)");
+  /(workbench\.contrib\.kuaAgentADroite"(?:(?!workbench\.contrib\.)[^])*?[\w$]+\(([\w$]+)\.ID,\2,[\w$]+\.)AfterRestored\)/g, "$1BlockRestore)");
 // Le moteur ne part qu'une minute plus tard : ce que coûte sa concurrence pendant l'ouverture.
 const moteurTard = (racine) => {
   const chemin = ressource(racine, "extensions", ID_AGENT, "bin", "kua");
@@ -351,9 +351,6 @@ const VARIANTES = {
   "sans-debogueur": { suivi: { avecDebogueur: false } },
   // Profil neuf, mais caches de code de la fenêtre déjà faits par un lancement précédent de la même application.
   "caches-faits": { caches: true },
-  // Pour « froid » : une seule des deux conditions du premier lancement.
-  "copie-seule": { sansPurge: true },
-  "purge-seule": { sansCopie: true },
 };
 
 async function comparer() {
@@ -361,29 +358,36 @@ async function comparer() {
   if (!CHOISIES.length || inconnues.length) throw new Error(`variantes inconnues : ${inconnues.join(", ")}`);
   const originale = app;
   const temoin = profilNeuf();
+  // Dix secondes sans Kua : ce que la machine prend pour elle-même.
+  const repos = suivreProcesseur(Date.now());
+  await attendre(10_000);
+  repos.arreter();
+  writeFileSync(join(dossierSortie, "repos.json"), JSON.stringify(repos.releves));
   await lancer("premier", temoin);
   await lancer("deuxieme", temoin);
   for (let passage = 0; Date.now() - DEPART < 17 * 60_000 && passage < 6; passage++) {
+    // Deux passages avec l'indexation de Spotlight, comme la machine vient ; les suivants sans.
+    if (passage === 2) {
+      execFileSync("sudo", ["-n", "mdutil", "-a", "-i", "off"], { stdio: "inherit" });
+      await attendre(15_000);
+    }
+    const etat = passage < 2 ? "" : " sans-spotlight";
     for (const nom of CHOISIES.map((_, i) => CHOISIES[(i + passage) % CHOISIES.length])) {
       const v = VARIANTES[nom];
       const ailleurs = join(originale, "..", "..", `copie-${Date.now()}`);
-      if (COMPARAISON === "froid" && !v.sansCopie) {
+      if (COMPARAISON === "froid") {
         mkdirSync(ailleurs);
         execFileSync("ditto", [originale, join(ailleurs, "Kua.app")]);
         app = realpathSync(join(ailleurs, "Kua.app"));
       }
       const remettre = (v.poser ?? []).map((poser) => poser(app));
-      if (COMPARAISON === "froid") {
-        execFileSync("sync");
-        if (!v.sansPurge) execFileSync("sudo", ["-n", "purge"]);
-        await attendre(5000);
-      }
+      if (COMPARAISON === "froid") await attendre(10_000);
       try {
         const profil = profilNeuf();
         if (v.caches) cpSync(join(temoin.espace.profil, "CachedData"), join(profil.espace.profil, "CachedData"), { recursive: true, preserveTimestamps: true });
         const suivi = { ...v.suivi, rang: `-${passage}` };
-        await lancer(`${nom} neuf`, profil, v.options, agentLa, suivi);
-        await lancer(`${nom} deuxieme`, profil, v.options, agentLa, suivi);
+        await lancer(`${nom}${etat} neuf`, profil, v.options, agentLa, suivi);
+        await lancer(`${nom}${etat} deuxieme`, profil, v.options, agentLa, suivi);
       } finally {
         for (const refaire of remettre.reverse()) refaire();
         app = originale;

@@ -48,7 +48,7 @@ Ajouté :
   lancement, deuxième, sans l'agent, profil neuf, application déplacée ; avec quarantaine, moteur
   préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
   `chaud+<variante>+…`, `froid+…` et `pages+…` comparent des variantes tour à tour sur la même machine (application déjà
-  ouverte, ou copie neuve et cache disque vidé) ; les variantes changent la copie mesurée, jamais ce qui est livré.
+  ouverte, ou copie neuve ; deux passages avec l'indexation de Spotlight, puis sans) ; les variantes changent la copie mesurée, jamais ce qui est livré.
   Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `<moteur> serve --port 0` (`bin/kua` pour le nôtre depuis M1, `bin/kilo` pour
