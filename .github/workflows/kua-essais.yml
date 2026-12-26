@@ -49,6 +49,7 @@ jobs:
         kua bac : sortie ecran >=5
         kua editeur : ecran >=2
         kua projet : avertissement >=6
+        kua projet : verificateurs >=2
         kua projet : messages >=3
         kua projet : reglages de l'utilisateur >=7
         kua projet : reglages de l'utilisateur, hote >=3
@@ -156,6 +157,13 @@ jobs:
         ./test/kua/interrupteurs.test.ts
         ./test/kua/projet-outils.test.ts
         ./test/kua/projet-commandes.test.ts
+        ./test/kua/verificateurs.test.ts
+        ./test/lsp/client.test.ts
+        ./test/lsp/index.test.ts
+        ./test/lsp/launch.test.ts
+        ./test/lsp/lifecycle.test.ts
+        ./test/kilocode/lsp-typescript-lightweight.test.ts
+        ./test/util/process.test.ts
         ./test/kua/racine.test.ts
         ./test/kua/racine-formes.test.ts
         ./test/kua/lanceurs-git.test.ts
@@ -223,7 +231,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "106"
+      FICHIERS_MOTEUR_ATTENDUS: "113"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -245,6 +253,7 @@ jobs:
         kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
+        kua verificateurs >=2
         kua projet : autorisations >=74
         kua racine >=13
         kua racine : formes >=42

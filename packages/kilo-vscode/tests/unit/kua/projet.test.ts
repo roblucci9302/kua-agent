@@ -19,6 +19,7 @@ afterEach(() => {
 interface Interne {
   client: unknown
   checkConfigWarnings: (origine: string) => Promise<void>
+  handleEvent: (evenement: { type: string; properties: object }, dossier: string) => void
 }
 
 /** Ouvre un panneau dans cette langue, face à un moteur qui rend ces avertissements ; l'utilisateur demande les détails. */
@@ -153,5 +154,61 @@ describe("kua projet : avertissement", () => {
     }
     expect(erreurServeur("Connection closed", "fr")).toBe("Connection closed")
     expect(erreurServeur(undefined, "fr")).toBeUndefined()
+  })
+})
+
+/** Deux panneaux ouverts face au même moteur, qui signale plusieurs fois que ses vérificateurs ont changé. */
+async function signaler(langue: string, dossier: string, liste: readonly { path: string; message: string; detail?: string }[]) {
+  const annonces: string[] = []
+  Object.assign(vscode.workspace, {
+    getConfiguration: () => ({ get: (cle: string) => (cle === "language" ? langue : undefined) }),
+  })
+  Object.assign(vscode.window, { showWarningMessage: async (texte: string) => void annonces.push(texte) })
+  const service = { getClient: () => ({ config: { warnings: async () => ({ data: liste }) } }) }
+  const panneaux = [1, 2].map(
+    // as : seuls le client, la lecture des avertissements et l'arrivée d'un événement servent ici.
+    () => new KiloProvider({} as never, service as never, undefined, { rootDirectory: () => dossier }) as unknown as Interne,
+  )
+  for (const panneau of [...panneaux, ...panneaux]) {
+    panneau.handleEvent({ type: "lsp.updated", properties: {} }, dossier)
+    await Bun.sleep(0)
+  }
+  return { annonces, panneaux }
+}
+
+const refuse = (dossier: string, nom: string) => ({
+  path: dossier,
+  message: "La phrase du moteur",
+  detail: `kua:projet ${JSON.stringify({ sorte: "verificateur", nom })}`,
+})
+
+describe("kua projet : verificateurs", () => {
+  it("un vérificateur de code qui n'a pas démarré est dit dès que le moteur le signale, une seule fois, dans la langue de l'utilisateur", async () => {
+    for (const [langue, attendus] of [
+      ["fr", ["vérificateur de code", "protection", "réseau"]],
+      ["en", ["code checker", "protection", "network"]],
+    ] as const) {
+      const dossier = `/projet-${langue}`
+      const { annonces } = await signaler(langue, dossier, [
+        { path: `${dossier}/kilo.json`, message: "Unknown key" },
+        moteur(PROGRAMMES),
+        refuse(dossier, "oxlint"),
+        refuse(dossier, "biome"),
+      ])
+      expect(annonces).toHaveLength(2)
+      for (const [rang, nom] of ["oxlint", "biome"].entries())
+        for (const texte of [...attendus, nom]) expect(annonces[rang]).toContain(texte)
+    }
+    expect(avertir({ sorte: "verificateur", nom: "oxlint" }).detail).toBe(refuse("", "oxlint").detail)
+  })
+
+  it("à l'ouverture d'un panneau, il n'est pas redit ; un nom piégé ne s'affiche jamais", async () => {
+    const piege = "[Voir](command:workbench.action.terminal.new)"
+    const { annonces } = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])
+    expect(annonces).toHaveLength(1)
+    expect(annonces[0]).toContain("au nom inhabituel")
+    expect(annonces[0]).not.toContain("command:")
+    expect((await ouvrir("fr", [refuse("/projet", "oxlint")])).annonces).toEqual([])
+    expect((await ouvrir("fr", [refuse("/projet", "oxlint"), moteur(PROGRAMMES)])).annonces[0]).not.toContain("de plus")
   })
 })

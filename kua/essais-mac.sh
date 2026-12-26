@@ -12,6 +12,7 @@ FICHIERS=(
   ./test/kua/bac-sortie-reel.test.ts
   ./test/kua/projet-reel.test.ts
   ./test/kua/projet-commandes-reel.test.ts
+  ./test/kua/verificateurs-reel.test.ts
   ./test/kilocode/sandbox/macos-confinement.test.ts
   ./test/kilocode/sandbox/session-tools.test.ts
 )
@@ -21,6 +22,7 @@ GROUPES=(
   "kua bac reel : sortie=3"
   "kua projet reel=10"
   "kua lance par le projet=9"
+  "kua verificateurs reel=6"
   "real macOS sandbox confinement=8"
 )
 

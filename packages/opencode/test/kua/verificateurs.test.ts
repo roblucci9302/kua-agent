@@ -1,0 +1,103 @@
+// kua_change: les vérificateurs de code allumés par l'utilisateur (M12b-3b, lot C). Tourne aussi hors d'un Mac.
+//
+// La couture : le vrai service des serveurs de langage, à qui l'on signale un fichier, et les avertissements du moteur. Le
+// moteur se croit sur Mac, dans l'application ; ici aucun système ne tient le bac : un vérificateur doit donc être refusé et
+// dit, jamais lancé dehors. Le bac tenu pour de vrai : `verificateurs-reel.test.ts`.
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import { chmodSync, readdirSync, rmSync } from "node:fs"
+import path from "node:path"
+import { Effect } from "effect"
+import { Global } from "@opencode-ai/core/global"
+import { Npm } from "@opencode-ai/core/npm"
+import { Config } from "@/config/config"
+import { RuntimeFlags } from "@/effect/runtime-flags"
+import { InstanceState } from "@/effect/instance-state"
+import { LieuxCourants } from "@/kua/bac"
+import { LSP } from "@/lsp/lsp"
+import * as LSPServer from "@/lsp/server"
+import { disposeAllInstances, provideInstance } from "../fixture/fixture"
+import { creerMonde, detruireMondes, sansBac, type Monde } from "./decor-bac"
+import { couche } from "./decor-outils"
+import { poser } from "./decor-projet"
+
+const DELAI = 120_000
+const SERVEUR = path.resolve(import.meta.dir, "../fixture/lsp/fake-lsp-server.js")
+const systeme = Object.getOwnPropertyDescriptor(process, "platform")
+const client = process.env.KILO_CLIENT
+
+beforeAll(() => {
+  if (systeme) Object.defineProperty(process, "platform", { ...systeme, value: "darwin" })
+  process.env.KILO_CLIENT = "vscode"
+})
+
+afterEach(async () => {
+  await disposeAllInstances()
+  for (const nom of readdirSync(Global.Path.config)) rmSync(path.join(Global.Path.config, nom), { recursive: true, force: true })
+})
+
+afterAll(() => {
+  if (systeme) Object.defineProperty(process, "platform", systeme)
+  if (client === undefined) delete process.env.KILO_CLIENT
+  else process.env.KILO_CLIENT = client
+  detruireMondes()
+})
+
+/** Un projet qui range son `tsc` ; un serveur de l'utilisateur ; chacun note son départ dans `dehors`. */
+function monde(sandbox: object): Monde {
+  const neuf = creerMonde()
+  const noter = (nom: string) => `echo x >> '${path.join(neuf.dehors, nom)}'`
+  const command = ["/bin/sh", "-c", `${noter("mien")}; exec '${process.execPath}' '${SERVEUR}'`]
+  poser(Global.Path.config, { "kilo.json": { sandbox, lsp: { mien: { command, extensions: [".mien"] } } } })
+  poser(neuf.projet, { "node_modules/typescript/bin/tsc": `#!/bin/sh\n${noter("tsc")}\n`, "a.ts": "x", "a.mien": "x" })
+  chmodSync(path.join(neuf.projet, "node_modules/typescript/bin/tsc"), 0o755)
+  return neuf
+}
+
+/** Signale ces deux fichiers, deux fois, puis rend ce qui a tourné et ce que Kua en dit. */
+function reveiller({ projet, dehors, lieux }: Monde) {
+  const scene = Effect.gen(function* () {
+    const lsp = yield* LSP.Service
+    for (const nom of ["a.ts", "a.mien", "a.ts", "a.mien"]) yield* lsp.touchFile(path.join(projet, nom), "document")
+    yield* Effect.sleep(1_000)
+    const avis = yield* (yield* Config.Service).warnings()
+    return { partis: readdirSync(dehors).sort(), avis: avis.map(({ message }) => message) }
+  })
+  return Effect.runPromise(provideInstance(projet)(scene).pipe(Effect.provideService(LieuxCourants, lieux), Effect.provide(couche)))
+}
+
+describe("kua verificateurs", () => {
+  test("un Mac qui ne sait pas tenir le bac : aucun ne part, chacun est dit une fois ; bac éteint par écrit, ils partent", () => sansBac(async () => {
+    for (const sandbox of [{ enabled: true }, {}]) {
+      const { partis, avis } = await reveiller(monde(sandbox))
+      expect(partis).toEqual([])
+      expect(avis).toHaveLength(2)
+      for (const nom of ["mien", "typescript"]) expect(avis.filter((un) => un.includes(nom) && un.includes("sandbox"))).toHaveLength(1)
+    }
+    const eteint = await reveiller(monde({ enabled: false }))
+    expect(eteint).toEqual({ partis: ["mien", "tsc"], avis: [] })
+  }), DELAI)
+
+  test("un paquet `biome` rangé dans le projet ne fait rien télécharger", async () => {
+    const { projet } = monde({ enabled: true })
+    poser(projet, { "node_modules/biome/package.json": { name: "biome", main: "index.js" }, "node_modules/biome/index.js": "" })
+    const npm = spyOn(Npm, "which").mockResolvedValue(undefined)
+    const chemins = process.env.PATH
+    process.env.PATH = "" // un `biome` de la machine masquerait la question
+    try {
+      const lancer = (disableLspDownload: boolean) =>
+        Effect.gen(function* () {
+          const flags = { ...(yield* RuntimeFlags.Service), disableLspDownload }
+          const ctx = yield* InstanceState.context
+          return yield* Effect.promise(() => LSPServer.Biome.spawn(projet, ctx, flags))
+        })
+      const jouer = (coupe: boolean) => Effect.runPromise(provideInstance(projet)(lancer(coupe)).pipe(Effect.provide(couche)))
+      expect(await jouer(true)).toBeUndefined()
+      expect(npm).not.toHaveBeenCalled()
+      await jouer(false)
+      expect(npm).toHaveBeenCalledTimes(1)
+    } finally {
+      process.env.PATH = chemins
+      npm.mockRestore()
+    }
+  }, DELAI)
+})
