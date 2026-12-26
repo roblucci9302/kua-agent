@@ -25,6 +25,7 @@ import * as SkillPaths from "../kilocode/skill/paths" // kilocode_change
 import { refuse } from "@/kua/droits" // kua_change: M12b-2
 import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-3a
 import { deConfiance } from "@opencode-ai/core/kua/projet" // kua_change: M12b-3a
+import { racinesDuProjet } from "@opencode-ai/core/kua/racine" // kua_change: M12b-3a
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -186,15 +187,18 @@ const scan = Effect.fnUntraced(function* (
     }),
   )
 
+  // kua_change: M12b-3a: the project is every checkout of its repository, not only the open one
+  const racines = opts?.trusted && opts.projectRoot ? racinesDuProjet(opts.projectRoot) : []
   for (const match of matches) {
     // kilocode_change start - a trusted match whose realpath resolves inside the project (e.g. a
     // symlink from ~/.agents/skills into the repo) must not mint trust for project-controlled content
-    const trusted = (opts?.trusted ?? false) && !trustedInProject(match, opts?.projectRoot)
+    const mene = racines.find((racine) => trustedInProject(match, racine)) // kua_change: M12b-3a, any checkout of the project
+    const trusted = (opts?.trusted ?? false) && mene === undefined // kua_change: M12b-3a
     state.matches.set(match, {
       path: match,
       trusted,
       root: trusted ? opts?.root : (opts?.root ?? opts?.projectRoot),
-      sourceRoot: trusted ? opts?.sourceRoot : (opts?.sourceRoot ?? opts?.projectRoot),
+      sourceRoot: trusted ? opts?.sourceRoot : (opts?.sourceRoot ?? mene ?? opts?.projectRoot), // kua_change: M12b-3a, `mene`
     })
     // kilocode_change end
     state.dirs.add(path.dirname(match))

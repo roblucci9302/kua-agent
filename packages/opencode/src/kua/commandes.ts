@@ -10,7 +10,7 @@ import { Flag } from "@opencode-ai/core/flag/flag"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
-import { lireDepot, reel } from "@opencode-ai/core/kua/racine"
+import { racinesDuProjet, reel } from "@opencode-ai/core/kua/racine"
 import type { Info } from "@/config/config"
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import { origine } from "./autorisations-reglages"
@@ -20,14 +20,6 @@ type Commandes = NonNullable<Info["command"]>
 
 /** Les fichiers que Kilo réunit sous le nom du dossier de réglages de l'utilisateur (`loadGlobal`, `config.ts`). */
 const REGLAGES = ["config.json", "kilo.json", "kilo.jsonc", "opencode.json", "opencode.jsonc", "config"]
-
-/** Le projet ouvert : son dossier, la racine de son dépôt, et la copie principale d'une copie de travail. */
-function racines(directory: string) {
-  const lu = lireDepot(directory)
-  if (lu.etat !== "depot") return [reel(directory)]
-  const { racine, commun } = lu.depot
-  return [reel(directory), racine, ...(commun ? [path.basename(commun) === ".git" ? path.dirname(commun) : commun] : [])]
-}
 
 /** Les places fixes de l'utilisateur, là où elles sont vraiment si aucune n'est un lien. */
 function places() {
@@ -43,7 +35,7 @@ function places() {
  * Son dossier personnel, ouvert comme projet, ne lui retire pas ses propres places.
  */
 export function versLeProjet(directory: string) {
-  const [siennes, projet] = [places(), racines(directory)]
+  const [siennes, projet] = [places(), racinesDuProjet(directory)]
   return (fichier: string) => {
     const vrai = reel(fichier)
     if (siennes.some((place) => FSUtil.contains(place, vrai))) return undefined

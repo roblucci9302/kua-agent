@@ -865,6 +865,7 @@ Marqués `kua_change` :
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.
+  Éteint veut dire écrit : sans réglage, un Mac qui ne sait pas tenir le bac ne lance rien du projet (`enVigueur`, M12b-3a).
   À nous : `core/src/kua/client.ts` et `projet.ts` (les places de l'utilisateur, le second lecteur), `opencode/src/kua/`
   `projet.ts` (le tri), `projet-mcp.ts` (d'où part un serveur), `projet-textes.ts` (ce que le moteur en dit) ;
   `kilo-vscode/src/kua/projet.ts` et `webview-ui/src/kua/serveur.ts` (les mêmes phrases, en français et en anglais) ;
@@ -996,27 +997,33 @@ Marqués `kua_change` :
   projet tournent dans le bac d'un programme du projet (`profilDuProjet`, M12b-1 : dossier personnel fermé), avec les seules
   variables ordinaires. Le réglage du bac en décide, pas le bouton de la conversation. Un réseau limité à des adresses
   choisies reste filtré le temps de la commande. Un bac qui ne se prépare pas : la ligne ne part pas. Celles de l'utilisateur
-  et les commandes de Kua partent hors du bac, comme avant ; de même celles du projet si l'utilisateur a éteint le bac, ou
-  ailleurs que dans l'application sur Mac.
+  et les commandes de Kua partent hors du bac, comme avant ; de même celles du projet si l'utilisateur a éteint le bac par
+  écrit, ou ailleurs que dans l'application sur Mac.
   L'origine est celle du texte : JSON, Markdown et anciens `workflows` sont notés dans l'ordre des fusions, et une commande
   n'est à l'utilisateur que si son texte est encore, à la fin, celui que l'une de ses places a fourni. Changer seulement la
   description, l'agent ou le modèle ne change pas l'origine. Du projet, donc : une commande qu'un greffon ajoute ou réécrit, et un
-  fichier rangé à une place de l'utilisateur mais qui mène dans le projet, ou dans le dépôt de sa copie, par un lien ; en
+  fichier rangé à une place de l'utilisateur mais qui mène dans le projet, ou une autre copie du même dépôt, par un lien ; en
   Markdown et en `workflows`, ce dernier se lit aussi comme le projet, sans `{env:…}`.
   Toutes les lignes partent du dossier de la conversation (Kilo les lançait du dossier du moteur), et sans aucun accès interne de
   Kua. Une ligne qui échoue ou ne répond rien rend son erreur et son code ; dans le bac, l'agent lit aussi pourquoi, et qu'il
   peut la relancer par son outil `bash`, qui demande à l'utilisateur.
   Compétences : celles d'un `.kilo` d'un dossier parent hors de git, ou d'un dossier que ce parent nomme, ne sont plus de
-  confiance ; leurs lignes ne partent pas, bac allumé ou non.
+  confiance ; leurs lignes ne partent pas, bac allumé ou non. De même une compétence rangée chez l'utilisateur mais liée vers
+  une copie quelconque du dépôt ouvert, principale ou de travail ; elle se lit encore. Une seule règle dit ce qu'est « le
+  projet » pour les commandes et les compétences : `racinesDuProjet` (`core/src/kua/racine.ts`).
   Variables : l'identité de la machine et l'accès à la console d'une organisation ne vont plus à aucune commande (`modelEnv`) ; le
-  vérificateur TypeScript et les lignes d'une compétence passent maintenant par la même liste.
+  vérificateur TypeScript et les lignes d'une compétence passent maintenant par la même liste. `AICORE_SERVICE_KEY`, que le
+  moteur pose lui-même et relit seul, n'y va plus non plus, même si c'est l'utilisateur qui l'a définie.
   À nous, dans `opencode/src/kua/` : `commandes.ts` (l'origine), `lignes.ts` (le lancement), et des phrases de
-  `projet-textes.ts`. Essais : `projet-commandes.test.ts`, `projet-commandes-reel.test.ts` (vrai bac, témoin bac éteint).
+  `projet-textes.ts`. Essais : `projet-commandes.test.ts`, `projet-commandes-reel.test.ts` (vrai bac, témoin bac éteint) ;
+  le Mac sans bac n'est joué qu'avec un système simulé (`projet-commandes.test.ts`, `projet-reglages.test.ts`).
   Modifié, sous `opencode/src/` : `config/config.ts`, `config/command.ts`, `command/index.ts`, `session/prompt.ts`,
   `skill/index.ts` et, sous `kilocode/`, `workflows-migrator.ts`, `config/config.ts`, `command/override.ts`,
   `command-timeout.ts`, `process/env.ts`, `skills/inject.ts`, `ts-check.ts`, `tui/config.ts`. `CommandTimeout.texts` n'a plus
   de lecteur ici ; il reste, c'est du code de Kilo que son essai tient.
-  Limites. Le bac laisse écrire dans les dossiers temporaires et les caches de Kua. `git fetch`, `gh`, Docker et Playwright
+  Limites. Un second clone du même dépôt n'est pas une de ses copies : un lien de l'utilisateur vers lui reste de confiance.
+  Ouvrir une copie du dépôt où l'utilisateur range ses propres compétences leur retire la confiance, comme ouvrir ce dépôt.
+  Le bac laisse écrire dans les dossiers temporaires et les caches de Kua. `git fetch`, `gh`, Docker et Playwright
   échouent dans une ligne d'un projet : l'agent le lit et peut demander. Ce qu'il lit paraît aussi dans la bulle de la demande,
   en anglais comme tout ce que dit le moteur. Une commande de l'utilisateur
   qui appelle un programme du projet (`npm test`) le lance hors du bac, comme lui. Une commande de l'utilisateur dont le texte vient d'un

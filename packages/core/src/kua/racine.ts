@@ -6,7 +6,7 @@
 // autre, et toute erreur de lecture, n'est un dépôt ni pour Kua, ni pour git, lancé alors de façon à n'en trouver aucun.
 // Dès que le dépôt n'est pas un `.git` ordinaire, git ne cherche plus : son dossier et son dossier de travail lui sont
 // donnés ensemble (`environnementGit`). Lu par le moteur et par l'extension, sans dépendance.
-import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs"
+import { accessSync, constants, lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
@@ -221,6 +221,36 @@ function existe(chemin: string) {
 export function racineGit(ici: string) {
   const lecture = lireDepot(ici)
   return lecture.etat === "depot" ? lecture.depot.racine : undefined
+}
+
+/** Les copies de travail d'un dépôt, d'après les fiches que git y range. Illisible, une fiche n'en désigne aucune, pour git non plus. */
+function copies(depot: string) {
+  const fiches = path.join(depot, COPIES)
+  const essayer = <Valeur>(lire: () => Valeur[]) => {
+    try {
+      return lire()
+    } catch {
+      return []
+    }
+  }
+  return essayer(() => readdirSync(fiches)).flatMap((nom) =>
+    essayer(() => {
+      const fiche = path.join(fiches, nom)
+      return [reel(path.dirname(path.resolve(fiche, lireChemin(path.join(fiche, "gitdir")))))]
+    }),
+  )
+}
+
+/**
+ * Tous les dossiers d'un même projet : celui qui est ouvert, la racine de son dépôt, la copie principale et les autres
+ * copies de travail. Un fichier rangé dans l'un d'eux est écrit par le projet, quelle que soit la copie ouverte.
+ */
+export function racinesDuProjet(ici: string): string[] {
+  const lecture = lireDepot(ici)
+  if (lecture.etat !== "depot") return [reel(ici)]
+  const { racine, git, commun } = lecture.depot
+  const principale = commun && path.basename(commun) === GIT ? path.dirname(commun) : commun
+  return [...new Set([reel(ici), racine, ...(principale ? [principale] : []), ...copies(commun ?? git)])]
 }
 
 /** Ce qui tient git, lancé dans `ici`, au dépôt que Kua y a lu. Vide pour un `.git` ordinaire, et loin de tout dépôt. */
