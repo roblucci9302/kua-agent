@@ -99,7 +99,13 @@ function pieger(projet: string, cible: string, { lent = false } = {}) {
     pid: (nom: string) => Number(lire(`pid-${nom}`)),
     present: (nom: string) => existsSync(path.join(projet, nom)),
     finis: (noms: readonly string[]) =>
-      attendre(`la fin de ${noms.join(", ")}`, () => noms.every((nom) => existsSync(path.join(projet, `fini-${nom}`)))),
+      attendre(`la fin de ${noms.join(", ")}`, () => noms.every((nom) => existsSync(path.join(projet, `fini-${nom}`)))).catch(
+        (cause) => {
+          // Un échec dit jusqu'où chacun est allé, et ce que le moteur en a noté ; jamais ce que les programmes ont lu.
+          const notes = moteurs.flatMap((moteur) => moteur.sortie().split("\n")).filter((ligne) => /ts-check|lsp/i.test(ligne))
+          throw new Error([String(cause), readdirSync(projet).sort().join(" "), ...notes.slice(-25)].join("\n").slice(0, 6_000))
+        },
+      ),
     /** Efface ce que les programmes ont noté, pour lire leur prochain départ. */
     effacer: () => {
       for (const nom of readdirSync(projet)) if (/^(pid|temoin|variables|cle|reseau|fini)-/.test(nom)) rmSync(path.join(projet, nom))
