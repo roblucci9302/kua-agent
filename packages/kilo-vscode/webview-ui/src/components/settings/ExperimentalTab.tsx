@@ -5,6 +5,7 @@ import { TextField } from "@kilocode/kilo-ui/text-field"
 import { Card } from "@kilocode/kilo-ui/card"
 import { useConfig } from "../../context/config"
 import { useLanguage } from "../../context/language"
+import { exemple } from "../../kua/textes-reglages" // kua_change
 import { useImageModels } from "../../context/image-models"
 import SettingsRow from "./SettingsRow"
 import PatternList from "./PatternList"
@@ -333,7 +334,7 @@ const ExperimentalTab: Component = () => {
       <PatternList
         patterns={personnelle().experimental?.glob_include_ignored ?? []} // kua_change: la liste s'enregistre entière
         description={language.t("settings.experimental.globIncludeIgnored.description")}
-        placeholder="e.g. packages/*/dist"
+        placeholder={exemple(language.locale(), "packages/*/dist")} // kua_change
         onChange={(patterns) => updateExperimental("glob_include_ignored", patterns)}
       />
 

@@ -12,6 +12,8 @@ import { Spinner } from "@kilocode/kilo-ui/spinner"
 
 import { useConfig } from "../../context/config"
 import { agentMontre } from "../../kua/siens" // kua_change
+import { agentEmploye, agentMasque, descriptionAgent, SANS_CHOIX } from "../../kua/agents-fournis" // kua_change
+import { exemple, texteReglages } from "../../kua/textes-reglages" // kua_change
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
 import { useVSCode } from "../../context/vscode"
@@ -191,12 +193,23 @@ const AgentBehaviourTab: Component<Props> = (props) => {
     return names.sort()
   })
 
+  // kua_change: l'agent retiré n'est listé qu'à qui l'a choisi ; `agentNames` reste entier, ses noms sont pris
+  const masque = (name: string) =>
+    agentMasque(
+      name,
+      session.allAgents().find((a) => a.name === name),
+      reglages.config(),
+    )
+  const listes = createMemo(() => agentNames().filter((name) => !masque(name)))
+
   // Default-agent picker must only show visible primary agents (not subagents
   // or hidden modes) since the CLI rejects those as default_agent values.
   const defaultAgentOptions = createMemo<SelectOption[]>(() => {
-    const visible = session.agents().map((a) => a.name)
+    const visible = session.agents().map((a) => a.name).filter((name) => !masque(name)) // kua_change
+    // kua_change: « Défaut » dit l'agent réellement employé
+    const employe = agentEmploye(visible)
     return [
-      { value: "", label: language.t("common.default") },
+      { value: SANS_CHOIX, label: `${language.t("common.default")} (${employe})` },
       ...visible.map((name) => ({ value: name, label: name })),
     ]
   })
@@ -391,12 +404,12 @@ const AgentBehaviourTab: Component<Props> = (props) => {
           >
             <Select
               options={defaultAgentOptions()}
-              current={defaultAgentOptions().find((o) => o.value === (config().default_agent ?? ""))}
+              current={defaultAgentOptions().find((o) => o.value === (config().default_agent || SANS_CHOIX))} // kua_change
               value={(o) => o.value}
               label={(o) => o.label}
               onSelect={(o) => {
                 if (!o) return
-                const next = selectedDefaultAgentValue(o.value)
+                const next = selectedDefaultAgentValue(o.value === SANS_CHOIX ? "" : o.value) // kua_change
                 if (next === (config().default_agent ?? null)) return
                 updateConfig({ default_agent: next })
               }}
@@ -447,9 +460,13 @@ const AgentBehaviourTab: Component<Props> = (props) => {
             <Button variant="ghost" size="small" onClick={triggerImport}>
               {language.t("settings.agentBehaviour.importMode")}
             </Button>
-            <Button variant="ghost" size="small" onClick={browse}>
-              {language.t("settings.agentBehaviour.mcpBrowseMarketplace")}
-            </Button>
+            {/* kua_change: start - le catalogue est coupé dans Kua */}
+            <Show when={false}>
+              <Button variant="ghost" size="small" onClick={browse}>
+                {language.t("settings.agentBehaviour.mcpBrowseMarketplace")}
+              </Button>
+            </Show>
+            {/* kua_change: end */}
             <Button variant="secondary" size="small" onClick={() => setAgentView("create")}>
               {language.t("settings.agentBehaviour.createMode")}
             </Button>
@@ -470,7 +487,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
 
         {/* Agents list - clickable to edit */}
         <Show
-          when={agentNames().length > 0}
+          when={listes().length > 0} // kua_change
           fallback={
             <Card style={{ "margin-bottom": "12px" }}>
               <div
@@ -485,7 +502,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
           }
         >
           <Card style={{ "margin-bottom": "12px" }}>
-            <For each={agentNames()}>
+            <For each={listes() /* kua_change */}>
               {(name, index) => {
                 const agent = () => session.allAgents().find((a) => a.name === name)
                 const isCustom = () => !agent()?.native
@@ -501,7 +518,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                       "align-items": "center",
                       "justify-content": "space-between",
                       padding: "8px 4px",
-                      "border-bottom": index() < agentNames().length - 1 ? "1px solid var(--border-weak-base)" : "none",
+                      "border-bottom": index() < listes().length - 1 ? "1px solid var(--border-weak-base)" : "none",
                       "border-radius": "4px",
                       cursor: "pointer",
                       opacity: disabled() ? "0.5" : "1",
@@ -527,7 +544,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                               color: "var(--text-weak-base, var(--vscode-badge-foreground))",
                             }}
                           >
-                            custom
+                            {texteReglages(language.locale(), "kua.agent.personnalise") /* kua_change */}
                           </span>
                         </Show>
                         <Show when={agent()?.mode === "subagent"}>
@@ -594,7 +611,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                             "white-space": "nowrap",
                           }}
                         >
-                          {agent()!.description}
+                          {descriptionAgent(language.t, agent()!) /* kua_change */}
                         </div>
                       </Show>
                     </div>
@@ -729,18 +746,22 @@ const AgentBehaviourTab: Component<Props> = (props) => {
 
     return (
       <div>
-        <div
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "flex-end",
-            "margin-bottom": "8px",
-          }}
-        >
-          <Button variant="secondary" size="small" onClick={browse}>
-            {language.t("settings.agentBehaviour.mcpBrowseMarketplace")}
-          </Button>
-        </div>
+        {/* kua_change: start - le catalogue est coupé dans Kua */}
+        <Show when={false}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              "justify-content": "flex-end",
+              "margin-bottom": "8px",
+            }}
+          >
+            <Button variant="secondary" size="small" onClick={browse}>
+              {language.t("settings.agentBehaviour.mcpBrowseMarketplace")}
+            </Button>
+          </div>
+        </Show>
+        {/* kua_change: end */}
         <Show
           when={mcpEntries().length > 0}
           fallback={
@@ -1021,18 +1042,22 @@ const AgentBehaviourTab: Component<Props> = (props) => {
 
   const renderSkillsSubtab = () => (
     <div>
-      <div
-        style={{
-          display: "flex",
-          "align-items": "center",
-          "justify-content": "flex-end",
-          "margin-bottom": "8px",
-        }}
-      >
-        <Button variant="secondary" size="small" onClick={browse}>
-          {language.t("settings.agentBehaviour.mcpBrowseMarketplace")}
-        </Button>
-      </div>
+      {/* kua_change: start - le catalogue est coupé dans Kua */}
+      <Show when={false}>
+        <div
+          style={{
+            display: "flex",
+            "align-items": "center",
+            "justify-content": "flex-end",
+            "margin-bottom": "8px",
+          }}
+        >
+          <Button variant="secondary" size="small" onClick={browse}>
+            {language.t("settings.agentBehaviour.mcpBrowseMarketplace")}
+          </Button>
+        </div>
+      </Show>
+      {/* kua_change: end */}
       {/* Discovered skills */}
       <h4 style={{ "margin-top": "0", "margin-bottom": "8px" }}>
         {language.t("settings.agentBehaviour.discoveredSkills")}
@@ -1096,7 +1121,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
           <div style={{ flex: 1, "min-width": 0 }}>
             <TextField
               value={newSkillPath()}
-              placeholder="e.g. ./skills"
+              placeholder={exemple(language.locale(), "./skills")} // kua_change
               onChange={(val) => setNewSkillPath(val)}
               onKeyDown={(e: KeyboardEvent) => {
                 if (e.key === "Enter") addSkillPath()
@@ -1153,7 +1178,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
           <div style={{ flex: 1, "min-width": 0 }}>
             <TextField
               value={newSkillUrl()}
-              placeholder="e.g. https://example.com/skills"
+              placeholder={exemple(language.locale(), "https://example.com/skills")} // kua_change
               onChange={(val) => setNewSkillUrl(val)}
               onKeyDown={(e: KeyboardEvent) => {
                 if (e.key === "Enter") addSkillUrl()
@@ -1243,7 +1268,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
           <div style={{ flex: 1 }}>
             <TextField
               value={newInstruction()}
-              placeholder="e.g. ./INSTRUCTIONS.md"
+              placeholder={exemple(language.locale(), "./INSTRUCTIONS.md")} // kua_change
               onChange={(val) => setNewInstruction(val)}
               onKeyDown={(e: KeyboardEvent) => {
                 if (e.key === "Enter") addInstruction()

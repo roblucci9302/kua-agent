@@ -6,6 +6,7 @@ import { Button } from "@kilocode/kilo-ui/button"
 
 import { useConfig } from "../../context/config"
 import { useLanguage } from "../../context/language"
+import { exemple } from "../../kua/textes-reglages" // kua_change
 import { useMemory } from "../../context/memory"
 import SettingsRow from "./SettingsRow"
 import PatternList from "./PatternList"
@@ -185,7 +186,7 @@ const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
       <PatternList
         patterns={patterns()}
         description={language.t("settings.context.watcherPatterns.description")}
-        placeholder="e.g. **/node_modules/**"
+        placeholder={exemple(language.locale(), "**/node_modules/**")} // kua_change
         onChange={(ignore) => updateConfig({ watcher: { ignore } })}
       />
     </div>
