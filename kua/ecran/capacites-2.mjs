@@ -237,7 +237,7 @@ export function installerCapacites2(banc) {
   const lireJauge = (client) => client.evaluer(`(() => { const d = ${DOC_AGENT}; if (!d) return null;
     const comptes = [...d.querySelectorAll('.context-progress-count')].map((e) => e.textContent);
     return { compte: comptes[0] ?? null, total: comptes[1] ?? null,
-      entete: d.querySelector('[data-component="task-header"]')?.innerText.replace(/\\\\s+/g, ' ') ?? null,
+      entete: d.querySelector('.task-header-tokens')?.innerText.replace(/\\\\s+/g, ' ') ?? null,
       attente: d.querySelector('[data-slot="context-progress-attente"]')?.textContent ?? null,
       part: d.querySelector('[data-slot="task-header-stats"]')?.textContent.match(/\\d+%/)?.[0] ?? null,
       barre: d.querySelector('.context-progress-used')?.style.width ?? null }; })()`);
