@@ -407,7 +407,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ && "${EDITEUR_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
-          [[ "${PREPARATION}" =~ ^(sans|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|(chaud|froid|pages)([+][a-z-]+)+)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
+          [[ "${PREPARATION}" =~ ^(sans|indexation|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|(chaud|froid|pages)([+][a-z-]+)+)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
           verifier() {
             local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path] | join(" ")' )"
             [[ "${info}" == "success $3" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
@@ -435,7 +435,7 @@ jobs:
           [[ ! -f "${RUNNER_TEMP}/demarrage/app/assemblage.json" ]] || cat "${RUNNER_TEMP}/demarrage/app/assemblage.json"
 
       - name: Mesurer
-        timeout-minutes: 32
+        timeout-minutes: 35
         run: |
           sleep 30 # laisse retomber la decompression et l'indexation de Spotlight
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string

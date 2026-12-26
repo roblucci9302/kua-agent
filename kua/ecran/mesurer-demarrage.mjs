@@ -3,7 +3,8 @@
 // seuil, aucun verdict. Une seule horloge (Date.now de la machine) : instant du lancement, horodatages de la console de
 // l'hôte d'extensions (débogueur de Node), marques de VS Code et de la page (performance.timeOrigin + startTime).
 // Usage : node kua/ecran/mesurer-demarrage.mjs <Kua.app> <sortie> <preparation>
-//   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
+//   preparation : sans | indexation (Spotlight laissé en marche : témoin de la machine) |
+//   quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
 //   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) |
 //   chaud+<variante>+… (même machine, application déjà ouverte : chaque variante à son tour, profil neuf puis deuxième
 //   lancement, en changeant l'ordre à chaque passage) | froid+<variante>+… (de même, mais chaque fois sur une copie neuve de
@@ -210,11 +211,11 @@ function datesDesJournaux(profil, debut) {
   return dates;
 }
 
-async function lancer(situation, profil, options = [], attendreAgent = agentLa, { avecDebogueur = preparation !== "sans-debogueur", rang = "" } = {}) {
+async function lancer(situation, profil, options = [], attendreAgent = agentLa, { avecDebogueur = preparation !== "sans-debogueur", avecFichier = true, rang = "" } = {}) {
   const port = await portLibre();
   const portHote = await portLibre();
   const debogueur = avecDebogueur ? [`--inspect-extensions=${portHote}`] : [];
-  const args = [...argumentsKua(profil.espace, port, true), ...debogueur, ...options];
+  const args = [...argumentsKua(profil.espace, port, avecFichier), ...debogueur, ...options];
   const debut = Date.now();
   const processeur = suivreProcesseur(debut);
   const processus = spawn(join(app, "Contents", "MacOS", "Kua"), args, { stdio: "ignore", env: profil.env });
@@ -349,29 +350,41 @@ const VARIANTES = {
   "tot-et-tard": { poser: [agentTot, moteurTard] },
   "sans-git": { options: ["vscode.git", "vscode.github", "vscode.git-base"].flatMap((id) => ["--disable-extension", id]) },
   "sans-debogueur": { suivi: { avecDebogueur: false } },
+  // Aucun fichier TypeScript ouvert avec le dossier : ses deux serveurs ne partent pas.
+  "sans-fichier": { suivi: { avecFichier: false } },
   // Profil neuf, mais caches de code de la fenêtre déjà faits par un lancement précédent de la même application.
   "caches-faits": { caches: true },
 };
+
+// Une machine de GitHub indexe son disque pendant ses premières minutes (Spotlight) : jusqu'aux trois quarts du processeur,
+// pris à l'application mesurée. L'indexation est coupée, puis on attend que la machine soit au repos.
+async function calmerLaMachine() {
+  const occupation = async () => {
+    const releve = suivreProcesseur(Date.now());
+    await attendre(5500);
+    releve.arreter();
+    const [avant, apres] = [releve.releves[0], releve.releves.at(-1)];
+    const pris = Object.entries(apres[1]).reduce((somme, [nom, s]) => somme + Math.max(0, s - (avant[1][nom] ?? s)), 0);
+    return pris / (apres[0] - avant[0]);
+  };
+  const noter = (nom, s) => { console.log(`${nom} : ${s.toFixed(2)}`); appendFileSync(TSV, `${preparation}\tmachine\t${nom}\t${s.toFixed(3)}\n`); };
+  noter("cœurs occupés sans Kua, à l'arrivée", await occupation());
+  if (preparation === "indexation") return;
+  execFileSync("sudo", ["-n", "mdutil", "-a", "-i", "off"], { stdio: "ignore" });
+  const fin = Date.now() + 120_000;
+  let pris = await occupation();
+  while (pris > 0.4 && Date.now() < fin) pris = await occupation();
+  noter("cœurs occupés sans Kua, indexation coupée", pris);
+}
 
 async function comparer() {
   const inconnues = CHOISIES.filter((v) => !VARIANTES[v]);
   if (!CHOISIES.length || inconnues.length) throw new Error(`variantes inconnues : ${inconnues.join(", ")}`);
   const originale = app;
   const temoin = profilNeuf();
-  // Dix secondes sans Kua : ce que la machine prend pour elle-même.
-  const repos = suivreProcesseur(Date.now());
-  await attendre(10_000);
-  repos.arreter();
-  writeFileSync(join(dossierSortie, "repos.json"), JSON.stringify(repos.releves));
   await lancer("premier", temoin);
   await lancer("deuxieme", temoin);
   for (let passage = 0; Date.now() - DEPART < 17 * 60_000 && passage < 6; passage++) {
-    // Deux passages avec l'indexation de Spotlight, comme la machine vient ; les suivants sans.
-    if (passage === 2) {
-      execFileSync("sudo", ["-n", "mdutil", "-a", "-i", "off"], { stdio: "inherit" });
-      await attendre(15_000);
-    }
-    const etat = passage < 2 ? "" : " sans-spotlight";
     for (const nom of CHOISIES.map((_, i) => CHOISIES[(i + passage) % CHOISIES.length])) {
       const v = VARIANTES[nom];
       const ailleurs = join(originale, "..", "..", `copie-${Date.now()}`);
@@ -386,8 +399,8 @@ async function comparer() {
         const profil = profilNeuf();
         if (v.caches) cpSync(join(temoin.espace.profil, "CachedData"), join(profil.espace.profil, "CachedData"), { recursive: true, preserveTimestamps: true });
         const suivi = { ...v.suivi, rang: `-${passage}` };
-        await lancer(`${nom}${etat} neuf`, profil, v.options, agentLa, suivi);
-        await lancer(`${nom}${etat} deuxieme`, profil, v.options, agentLa, suivi);
+        await lancer(`${nom} neuf`, profil, v.options, agentLa, suivi);
+        await lancer(`${nom} deuxieme`, profil, v.options, agentLa, suivi);
       } finally {
         for (const refaire of remettre.reverse()) refaire();
         app = originale;
@@ -401,6 +414,7 @@ const moteur = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT,
 const systeme = preparation === "francais" ? langueDuSysteme() : null;
 try {
   systeme?.regler("fr-FR");
+  await calmerLaMachine();
   if (preparation === "quarantaine") {
     const marque = `0083;${Math.floor(Date.now() / 1000).toString(16)};Safari;`;
     execFileSync("xattr", ["-r", "-w", "com.apple.quarantine", marque, app]);
