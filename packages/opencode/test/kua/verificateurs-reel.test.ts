@@ -330,7 +330,7 @@ describe("kua verificateurs reel", () => {
 })
 
 const FAUTE_DE_TYPE = 'export const nombre: number = "texte"\n'
-const ERREUR_DE_TYPE = "Type 'string' is not assigned to type 'number'."
+const ERREUR_DE_TYPE = "Type 'string' is not assignable to type 'number'."
 /** Le moteur ne rend une remarque que si le programme l'a trouvée à temps ; chaque écriture redonne une chance. */
 const ESSAIS = 8
 const REPOS_MS = 2_000
