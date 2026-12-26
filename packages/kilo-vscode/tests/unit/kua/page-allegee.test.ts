@@ -38,18 +38,18 @@ const SANS_ETAT = [/^@shikijs\/(langs|themes)$/, /^lodash-es$/, /^katex$/, /(^|\
 
 const FAUX_MODULE = `export const nom = "vrai"; export default { valeur: 42 }`
 
-/** Un paquet d'essai : deux modules détournés, construits avec le greffon de l'extension. */
+/** Un paquet d'essai, construit avec le greffon de l'extension : des fichiers `.mjs`, comme les grammaires et mermaid. */
 async function essai() {
   const dossier = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kua-differe-")))
   const faux = path.join(dossier, "node_modules", "@shikijs", "langs")
   fs.mkdirSync(faux, { recursive: true })
-  fs.writeFileSync(path.join(faux, "package.json"), `{"name":"@shikijs/langs","type":"module","exports":{"./*":"./*.js"}}`)
-  fs.writeFileSync(path.join(faux, "faux.js"), FAUX_MODULE)
-  fs.writeFileSync(path.join(dossier, "entree.js"), `window.demander = () => import("@shikijs/langs/faux")`)
+  fs.writeFileSync(path.join(faux, "package.json"), `{"name":"@shikijs/langs","type":"module","exports":{"./*":"./*.mjs"}}`)
+  fs.writeFileSync(path.join(faux, "faux.mjs"), FAUX_MODULE)
+  fs.writeFileSync(path.join(dossier, "entree.mjs"), `window.demander = () => import("@shikijs/langs/faux")`)
   const { kuaDiffere } = require(path.join(RACINE, "script", "kua-differe.js"))
   await build({
     absWorkingDir: dossier,
-    entryPoints: ["entree.js"],
+    entryPoints: ["entree.mjs"],
     outfile: "dist/webview.js",
     bundle: true,
     format: "iife",
