@@ -37,24 +37,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # SONDE TEMPORAIRE : format des captures par programme de ce macOS.
-      - name: Sonde pktap (temporaire)
-        run: |
-          mkdir -p "${RUNNER_TEMP}/sonde"
-          cd "${RUNNER_TEMP}/sonde"
-          sudo -n tcpdump -i pktap,en0 -n -s 0 -U -w sonde.pcapng 2> tcpdump.log &
-          until grep -q "listening on" tcpdump.log 2>/dev/null; do sleep 1; done
-          curl -sS -o /dev/null https://example.org/ & echo "curl $!"; wait $!
-          sudo -n pkill -INT -f "tcpdump -i pktap" ; wait || true
-          tcpdump -n -r sonde.pcapng -k NP 2>/dev/null | grep -m 20 curl || true
-          cat tcpdump.log
-          sudo -n chown "$( id -u )" sonde.pcapng
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sonde-pktap
-          path: ${{ runner.temp }}/sonde
-          retention-days: 1
-
       # Le contexte runner n'est pas lisible dans l'env du job : chemins poses ici.
       - name: Chemins de travail
         run: |
