@@ -14,6 +14,7 @@ import {
   jugerInchange, jugerLectureSeule, jugerListe, jugerRienChezLui, lireReglages, MARQUE_PROJET, MIEN, MODE, MODE_TEMOIN, NOUVEAU,
   PASSAGES, preparerProjet, REFERENCE, SERVEUR_MINI, UTILISATEUR,
 } from "../reglages-serveurs.mjs";
+import * as serveurs from "../reglages-serveurs.mjs";
 import { document, evaluer, h } from "./document.mjs";
 
 const rouges = (lignes) => lignes.filter((l) => !l.ok).map((l) => l.nom);
@@ -172,4 +173,31 @@ test("serveurs : l'avis du fichier cassé est jugé sur son texte, son bouton et
   assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, texte: "Config file is not valid" }])), noms.slice(0, 2));
   assert.deepEqual(rouges(jugerAvisCasse([{ ...AVIS_BON, boutons: [] }])), [noms[1]]);
   assert.deepEqual(rouges(jugerAvisCasse([AVIS_BON, { texte: "kua-banc-casse", boutons: [] }])), [noms[2]]);
+});
+
+test("serveurs : le fichier de l'utilisateur s'abîme sans rien perdre d'autre que sa fin", () => {
+  const texte = JSON.stringify({ mcp: { a: {} } }, null, 2);
+  assert.throws(() => JSON.parse(serveurs.abimer(texte)));
+  assert.ok(texte.startsWith(serveurs.abimer(texte)) && serveurs.abimer(texte).length > 10);
+});
+
+const FICHIER_A_MOI = "xdg/config/kua/kilo.jsonc";
+const AVIS_ABIME = {
+  texte: "Réglages : le fichier ~/.config/kua/kilo.jsonc est abîmé : Kua utilise sa dernière version correcte, et tes derniers changements ne s'appliquent pas.",
+  boutons: ["Ouvrir le fichier"],
+};
+
+test("serveurs : l'avis du fichier de l'utilisateur abîmé est jugé sur son texte, son bouton et ce qu'il tait", () => {
+  const noms = ["l'avis dit que la dernière version correcte sert", "bouton « Ouvrir le fichier » sur cet avis", "cet avis ne recopie pas le fichier"];
+  assert.equal(serveurs.jugerAvisAbime([AVIS_ABIME], FICHIER_A_MOI).length, 3);
+  assert.deepEqual(rouges(serveurs.jugerAvisAbime([AVIS_ABIME], FICHIER_A_MOI)), []);
+  assert.deepEqual(rouges(serveurs.jugerAvisAbime([], FICHIER_A_MOI)), noms.slice(0, 2));
+  assert.deepEqual(rouges(serveurs.jugerAvisAbime([AVIS_BON], FICHIER_A_MOI)), noms.slice(0, 2));
+  assert.deepEqual(rouges(serveurs.jugerAvisAbime([{ ...AVIS_ABIME, boutons: [] }], FICHIER_A_MOI)), [noms[1]]);
+  assert.deepEqual(rouges(serveurs.jugerAvisAbime([AVIS_ABIME, { texte: NOUVEAU, boutons: [] }], FICHIER_A_MOI)), [noms[2]]);
+});
+
+test("serveurs : le réglage d'avant est en vigueur quand la page du serveur le montre encore", () => {
+  assert.deepEqual(rouges(serveurs.jugerEnVigueur({ valeurs: ["kua-banc-commande-absente", NOUVEAU] })), []);
+  for (const vue of [null, { valeurs: [] }, { valeurs: [ANCIEN] }]) assert.equal(rouges(serveurs.jugerEnVigueur(vue)).length, 1);
 });

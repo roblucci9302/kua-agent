@@ -16,6 +16,9 @@ import { dict as kiloEn } from "../../../../kilo-i18n/src/en"
 // vscode est remplacé par le préchargement commun (tests/setup/vscode-mock.ts).
 const { KiloProvider } = await import("../../../src/KiloProvider")
 
+const { handlePermissionResponse } = await import("../../../src/kilo-provider/handlers/permission-handler")
+type PermissionContext = Parameters<typeof handlePermissionResponse>[0]
+
 const racine = path.resolve(import.meta.dir, "../../..")
 const lire = (fichier: string) => fs.readFileSync(path.join(racine, fichier), "utf8")
 
@@ -115,18 +118,66 @@ describe("kua reglages : serveurs et textes", () => {
     expect(vu.details).not.toContain("SECRET-DU-FICHIER")
   })
 
-  it("un fichier de l'utilisateur : ses réglages et ses interdictions ne s'appliquent pas", async () => {
-    expect(lire("../opencode/src/kua/reglages-illisibles.ts")).toContain('"kua:reglages"')
+  it("un fichier de l'utilisateur abîmé : la dernière version correcte sert, ou l'agent ne peut que lire", async () => {
     const chez = path.join(os.homedir(), ".config", "kua", "kilo.jsonc")
-    for (const [langue, mot, bouton] of [
-      ["fr", "interdictions", "Ouvrir le fichier"],
-      ["en", "denials", "Open the file"],
+    const moteur = lire("../opencode/src/kua/reglages-illisibles.ts")
+    for (const [langue, detail, mots, bouton] of [
+      ["fr", "kua:reglages:copie", ["dernière version correcte", "derniers changements ne s'appliquent pas"], "Ouvrir le fichier"],
+      ["en", "kua:reglages:copie", ["last correct version", "latest changes do not apply"], "Open the file"],
+      ["fr", "kua:reglages:perdu", ["aucune version correcte", "que lire"], "Ouvrir le fichier"],
+      ["en", "kua:reglages:perdu", ["no correct version", "only read"], "Open the file"],
     ] as const) {
-      const vu = await ouvrir(langue, [{ path: chez, message: `Config file at ${chez} cannot be read`, detail: "kua:reglages" }])
-      for (const dit of ["~/.config/kua/kilo.jsonc", mot]) expect(vu.annonces[0]).toContain(dit)
+      expect(moteur).toContain(JSON.stringify(detail))
+      const vu = await ouvrir(langue, [{ path: chez, message: `Config file at ${chez} cannot be read`, detail }])
+      for (const dit of ["~/.config/kua/kilo.jsonc", ...mots]) expect(vu.annonces[0]).toContain(dit)
       expect(vu.annonces[0]).not.toContain("kua:")
       expect(vu.boutons).toEqual([bouton])
       expect(vu.ouverts).toEqual([chez])
+    }
+  })
+
+  it("une action refusée faute de réglages lisibles se dit en clair, avec le fichier", async () => {
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const debut = "The settings file "
+    const suite = " is damaged and Kua has no correct version of it"
+    // La phrase du moteur : si elle change, la traduction ne prend plus, et l'essai le dit.
+    const moteur = lire("../opencode/src/kua/reglages-illisibles.ts")
+    for (const morceau of [debut, suite]) expect(moteur).toContain(morceau)
+    const t = (langue: string) => (cle: string, valeurs?: Record<string, string | number | boolean>) =>
+      (texteKua(langue, cle) ?? cle).replace("{{fichier}}", String(valeurs?.fichier))
+    const erreur = `${debut}"/maison/un dossier/kilo.jsonc"${suite}: until it is fixed, you can only read.`
+    for (const [langue, mot] of [
+      ["fr", "Recharger"],
+      ["en", "Reload"],
+    ] as const) {
+      const texte = traduireRefus(erreur, t(langue))
+      for (const dit of ["/maison/un dossier/kilo.jsonc", mot]) expect(texte).toContain(dit)
+      expect(texte).not.toContain("you can only read.")
+    }
+  })
+
+  it("« toujours » qui ne s'enregistre pas dans un fichier abîmé : la carte dit pourquoi et quoi choisir", async () => {
+    for (const nom of ["ConfigJsonError", "ConfigInvalidError"]) {
+      const envois: { type?: string; message?: string }[] = []
+      const client = {
+        permission: {
+          saveAlwaysRules: async () => {
+            throw new Error("400", { cause: { body: { name: nom, data: { path: "/a/kilo.jsonc" } }, status: 400 } })
+          },
+          list: async () => ({ data: [{ id: "une" }] }),
+        },
+      }
+      // as : la réponse à une carte n'appelle que ces fonctions.
+      const contexte = {
+        client,
+        postMessage: (envoi: { type?: string }) => envois.push(envoi),
+        getWorkspaceDirectory: () => "/projet",
+        getPermissionDirectory: () => "/projet",
+        clearPermissionDirectory: () => {},
+        phrase: (cle: string) => cle,
+      } as unknown as PermissionContext
+      await handlePermissionResponse(contexte, "une", "session", "once", ["ls *"], [])
+      expect(envois).toEqual([{ type: "permissionError", permissionID: "une", message: "kua.reglages.regle" }])
     }
   })
 
