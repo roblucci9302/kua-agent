@@ -70,7 +70,7 @@ const ExperimentalTab: Component = () => {
         >
           <Switch
             checked={!!config().formatter} // kua_change: comme le moteur, éteint tant que rien n'est réglé
-            onChange={(checked) => updateConfig({ formatter: checked ? {} : false })}
+            onChange={(checked) => updateConfig({ formatter: checked })} // kua_change: un objet vide ne s'enregistre pas
             hideLabel
           >
             {language.t("settings.experimental.formatter.title")}
@@ -83,7 +83,7 @@ const ExperimentalTab: Component = () => {
         >
           <Switch
             checked={!!config().lsp} // kua_change: idem
-            onChange={(checked) => updateConfig({ lsp: checked ? {} : false })}
+            onChange={(checked) => updateConfig({ lsp: checked })} // kua_change: idem
             hideLabel
           >
             {language.t("settings.experimental.lsp.title")}

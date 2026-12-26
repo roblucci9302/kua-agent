@@ -152,6 +152,7 @@ jobs:
         ./test/kua/bac-lecture.test.ts
         ./test/kua/editeur.test.ts
         ./test/kua/projet-reglages.test.ts
+        ./test/kua/interrupteurs.test.ts
         ./test/kua/projet-outils.test.ts
         ./test/kua/projet-commandes.test.ts
         ./test/kua/racine.test.ts
@@ -221,7 +222,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "105"
+      FICHIERS_MOTEUR_ATTENDUS: "106"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -240,6 +241,7 @@ jobs:
         kua bac : lecture >=4
         kua editeur >=9
         kua projet : reglages >=23
+        kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
         kua projet : autorisations >=74
