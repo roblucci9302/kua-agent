@@ -236,7 +236,7 @@ jobs:
         kua bac : lecture >=4
         kua projet : reglages >=23
         kua projet : outils >=2
-        kua lance par le projet >=50
+        kua lance par le projet >=55
         kua projet : autorisations >=74
         kua racine >=13
         kua racine : formes >=42

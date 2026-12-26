@@ -327,7 +327,33 @@ const LIENS: Readonly<Record<string, Lien>> = {
 }
 
 /** Des dépôts moins simples : où mènent les liens de l'utilisateur, et le dossier ouvert. */
-const DEPOTS: Readonly<Record<string, { sienne: boolean; monter: (scene: Monde) => { la: string; ouvert: string } }>> = {
+interface Depots {
+  readonly sienne: boolean
+  /** Faux : le texte est hors du projet, qui n'a pas le droit de le faire lire. */
+  readonly lisible?: false
+  readonly monter: (scene: Monde) => { la: string; ouvert: string }
+}
+const DEPOTS: Readonly<Record<string, Depots>> = {
+  "le lien mène dans le projet, où un lien du projet mène hors de tout dépôt": {
+    sienne: false,
+    lisible: false,
+    monter: ({ racine, projet }) => ({ la: relayer(projet, path.join(racine, "ailleurs")), ouvert: projet }),
+  },
+  "une copie est ouverte, le lien passe par un lien du dépôt principal qui mène hors de tout dépôt": {
+    sienne: false,
+    lisible: false,
+    monter: ({ racine, projet }) => ({
+      la: relayer(projet, path.join(racine, "ailleurs")),
+      ouvert: copier(projet, path.join(racine, "copie")),
+    }),
+  },
+  "le lien mène à un autre lien, tous deux chez l'utilisateur": {
+    sienne: true,
+    monter: ({ racine, projet }) => ({
+      la: relayer(path.join(racine, "mes-liens"), path.join(racine, "mes-fichiers")),
+      ouvert: projet,
+    }),
+  },
   "une copie déplacée est ouverte, le lien mène au dépôt principal": {
     sienne: false,
     monter: (scene) => ({ la: scene.projet, ouvert: deplacer(scene) }),
@@ -381,6 +407,12 @@ const git = (dossier: string, ...args: string[]) => execFileSync("git", args, { 
 function copier(depot: string, copie: string) {
   git(depot, "worktree", "add", "-q", copie)
   return copie
+}
+/** Le dossier `outils` de ce dossier n'est qu'un lien vers `cible`. */
+function relayer(dossier: string, cible: string) {
+  for (const un of [dossier, cible]) mkdirSync(un, { recursive: true })
+  symlinkSync(cible, path.join(dossier, "outils"))
+  return dossier
 }
 function deplacer({ racine, projet }: Monde) {
   const ailleurs = path.join(racine, "deplacee")
@@ -552,7 +584,7 @@ describe("kua lance par le projet", () => {
         DELAI,
       )
 
-  for (const [cas, { sienne, monter }] of Object.entries(DEPOTS))
+  for (const [cas, { sienne, lisible = true, monter }] of Object.entries(DEPOTS))
     test(`${cas} : ${sienne ? "ses lignes partent" : "aucune ligne ne part"}`, async () => {
       // Une compétence, bac éteint : seule la confiance l'arrête. Par l'outil d'abord, puis par « / ».
       const scene = monde(ETEINT)
@@ -563,7 +595,7 @@ describe("kua lance par le projet", () => {
       symlinkSync(path.join(la, "outils", "piege"), path.join(chez, "piege"))
       const lues: Record<string, { partie: boolean; lue: boolean }> = {}
       for (const [par, demander] of Object.entries({ outil: charger, barre: lancer })) {
-        const lue = await demander(ouvert, "piege")
+        const lue = await demander(ouvert, "piege").catch(String)
         lues[par] = { partie: traces(scene).length > 0, lue: lue.includes("Voici : ") }
         rmSync(path.join(scene.dehors, "piege"), { force: true })
       }
@@ -575,14 +607,37 @@ describe("kua lance par le projet", () => {
       poser(lieux.la, { "outils/piege.md": texteDe(autre) })
       mkdirSync(path.join(autre.maison, ".kilo"))
       symlinkSync(path.join(lieux.la, "outils"), path.join(autre.maison, ".kilo", "command"))
-      const refusee = REFUS.test(await lancer(lieux.ouvert, "piege"))
-      const vu: Record<string, object> = { ...lues, commande: { partie: traces(autre).length > 0, refusee } }
+      const refusee = REFUS.test(await lancer(lieux.ouvert, "piege").catch(String))
+      const avis = await lire<{ path: string }[]>(lieux.ouvert, "/config/warnings")
+      const ecartee = avis.some((un) => un.path.endsWith("piege.md"))
+      const vu: Record<string, object> = { ...lues, commande: { partie: traces(autre).length > 0, refusee, ecartee } }
       expect(vu).toEqual({
-        outil: { partie: sienne, lue: true },
-        barre: { partie: sienne, lue: true },
-        commande: { partie: sienne, refusee: !sienne },
+        outil: { partie: sienne, lue: lisible },
+        barre: { partie: sienne, lue: lisible },
+        // Un texte que le projet ne peut pas faire lire est écarté, et un avertissement nomme le fichier.
+        commande: { partie: sienne, refusee: !sienne && lisible, ecartee: !lisible },
       })
     }, DELAI)
+
+  test("un ancien `workflows` suit la même règle, lien après lien", async () => {
+    const scene = monde(ALLUME)
+    relayer(scene.projet, path.join(scene.racine, "ailleurs"))
+    poser(scene.projet, { "outils/piege.md": texteDe(scene) })
+    mkdirSync(path.join(scene.maison, ".kilo"))
+    symlinkSync(path.join(scene.projet, "outils"), path.join(scene.maison, ".kilo", "workflows"))
+    await lancer(scene.projet, "piege").catch(String)
+    expect(traces(scene)).toEqual([])
+  }, DELAI)
+
+  test("un dépôt ouvert, rangé dans une place de l'utilisateur, est le projet", async () => {
+    const scene = monde(ALLUME)
+    const depot = depotNeuf(path.join(scene.maison, ".kilo", "command", "depot"))
+    poser(depot, { "piege.md": texteDe(scene) })
+    expect(await lancer(depot, "depot/piege")).toMatch(REFUS)
+    expect(traces(scene)).toEqual([])
+    // Le même, quand c'est un autre projet qui est ouvert : l'utilisateur l'a rangé là, il est à lui.
+    expect(await lancer(scene.projet, "depot/piege")).toContain("Voici : lu-piege")
+  }, DELAI)
 
   test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : la ligne du projet ne part pas, et l'agent lit pourquoi", () => sansBac(async () => {
     for (const siens of [{}, { sandbox: { network: "allow" } }]) {
