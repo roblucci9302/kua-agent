@@ -12,4 +12,5 @@ export declare class LlamaTokenizer {
   public decode(tokenIds: number[], add_bos_token?: boolean, add_preceding_space?: boolean): string
   runTests(tests?: (tokenizer: LlamaTokenizer) => boolean): void
 }
-export declare const llamaTokenizer: LlamaTokenizer
+// kua_change: construit au premier appel, seuls ces deux gestes sont offerts
+export declare const llamaTokenizer: Pick<LlamaTokenizer, "encode" | "decode">

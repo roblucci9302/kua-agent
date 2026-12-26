@@ -43,6 +43,11 @@ Ajouté :
   exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac. Seul écart avec
   l'assemblage macOS : `CFBundleExecutable` est écrit dans l'`Info.plist` des quatre applications
   d'aide d'Electron (modèle d'Electron sans la clé ; `codesign` la déduit du nom, `rcodesign` non).
+- Travaux `demarrage` et `resumer` de `kua-mesure-moteur.yml` et `kua/ecran/mesurer-demarrage.mjs` : sur des Mac de
+  GitHub (Intel), date chaque étape entre le lancement et le champ de saisie utilisable (premier
+  lancement, deuxième, sans l'agent, profil neuf, application déplacée ; avec quarantaine, moteur
+  préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
+  Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `<moteur> serve --port 0` (`bin/kua` pour le nôtre depuis M1, `bin/kilo` pour
   l'officiel) et l'annonce du port, pour notre moteur (artefact
@@ -300,6 +305,7 @@ Ajouté :
   `design/tokens/generer.mjs` du projet, ne pas la modifier ici) ; `kua-kilo-ui.css` donne aux
   jetons de kilo-ui (`--text-*`, `--surface-*`, `--border-*`, `--icon-*`, rayons, ombres,
   polices) les valeurs `--kua-*`, sur `body` (le sombre de Kua s'applique à partir de `body`),
+  les `--text-invert-*` prenant l'encre et non le texte sur encre, car leur fond (`--surface-float-base`) est clair en clair,
   et neutralise les encadrés colorés et fonds teintés de Kilo (bandeaux, dock d'autorisation,
   question « warning », carte d'erreur) par des règles préfixées de `body`, sans toucher aux
   feuilles de Kilo. Sur `body` aussi : `font-family`, `--vscode-font-family` (Geist) et
@@ -1031,6 +1037,19 @@ Marqués `kua_change` :
   dessus ; et, quand git est imposé, un dépôt qui appartient à un autre compte, même permis par `safe.directory`. Un dépôt
   dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas par cet ailleurs. Un dossier
   modifié entre la lecture de Kua et celle de git n'est pas couvert.
+- **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
+  `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
+  `playwright-core` ne se lit plus à l'activation (navigateur intégré éteint par défaut) mais à son premier lancement.
+  Modifié : `kilo-vscode/src/services/browser-automation/browser-broker.ts`.
+  Les tables du tokeniseur se décodent au premier comptage, une fois. Modifié, sous
+  `kilo-vscode/src/services/autocomplete/continuedev/core/llm/` : `llamaTokenizer.js` et son `.d.ts`.
+  Au tout premier lancement, l'accueil paraît sans attendre le moteur ; seul le choix du style de travail l'attend (il
+  dépend du compte des conversations), et ne paraît jamais à qui l'a déjà fait. L'hôte envoie `workStylePending`.
+  Ajouté : `kilo-vscode/webview-ui/src/kua/accueil.ts`. Modifié, sous `kilo-vscode/` : `src/kilo-provider/work-style.ts`
+  et, sous `webview-ui/src/`, `context/work-style.tsx`, `components/chat/SidebarEmptyState.tsx`,
+  `types/messages/extension-messages.ts`.
+  `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
+  Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

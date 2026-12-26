@@ -123,10 +123,12 @@ body {
   --text-weak: var(--kua-texte-2);
   --text-weak-base: var(--kua-texte-2);
   --text-weaker: var(--kua-attenue);
-  --text-invert-base: var(--kua-sur-encre);
-  --text-invert-weak: var(--kua-sur-encre);
-  --text-invert-weaker: var(--kua-sur-encre);
-  --text-invert-strong: var(--kua-sur-encre);
+  /* Info-bulles, messages passagers, explication de la protection : posés sur --surface-float-base, la surface de Kua */
+  --text-invert-base: var(--kua-encre);
+  --text-invert-weak: var(--kua-texte-2);
+  --text-invert-weaker: var(--kua-attenue);
+  --text-invert-strong: var(--kua-encre);
+  --text-invert-stronger: var(--kua-encre);
   --text-interactive-base: var(--kua-encre);
   --text-on-brand-base: var(--kua-sur-encre);
   --text-on-brand-weak: var(--kua-sur-encre);

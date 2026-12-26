@@ -11,6 +11,7 @@ import type { WorkStyle, WorkStyleState } from "../../../src/shared/work-style-p
 export interface WorkStyleContextValue {
   style: Accessor<WorkStyleState>
   loading: Accessor<boolean>
+  pending?: Accessor<boolean> // kua_change: l'hôte a prévenu que la réponse attend le moteur
   applying: Accessor<boolean>
   shouldShowOnboarding: Accessor<boolean>
   apply: (style: WorkStyle) => void
@@ -24,10 +25,12 @@ export const WorkStyleProvider: ParentComponent = (props) => {
   const [style, setStyle] = createSignal<WorkStyleState>("unset")
   const [loading, setLoading] = createSignal(true)
   const [applying, setApplying] = createSignal(false)
+  const [pending, setPending] = createSignal(false) // kua_change
   const [display, setDisplay] = createSignal(false)
   const toast = createWorkStyleToasts(language.t)
 
   const unsubscribe = vscode.onMessage((message: ExtensionMessage) => {
+    if (message.type === "workStylePending") return void setPending(true) // kua_change
     if (message.type === "workStyleLoaded") {
       if (applying()) return
       setStyle(message.style)
@@ -102,6 +105,7 @@ export const WorkStyleProvider: ParentComponent = (props) => {
   const value: WorkStyleContextValue = {
     style,
     loading: () => !ready(),
+    pending, // kua_change
     applying,
     shouldShowOnboarding: onboarding,
     apply,

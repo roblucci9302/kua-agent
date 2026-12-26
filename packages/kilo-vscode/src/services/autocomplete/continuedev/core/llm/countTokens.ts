@@ -1,4 +1,6 @@
-import { Tiktoken, encodingForModel as _encodingForModel } from "js-tiktoken"
+// kua_change: la seule table utile (celle de gpt-4), et non les cinq : 4,5 Mo de moins à lire à l'activation
+import { Tiktoken } from "js-tiktoken/lite"
+import cl100k from "js-tiktoken/ranks/cl100k_base"
 import type { MessageContent } from "../index.js"
 import { llamaTokenizer } from "./llamaTokenizer.js"
 
@@ -42,7 +44,7 @@ function modelUsesGptTokenizer(modelName: string): boolean {
 
 export function encodingForModel(modelName: string): Encoding {
   if (!modelUsesGptTokenizer(modelName)) return llamaEncoding
-  return (gptEncoding ??= _encodingForModel("gpt-4"))
+  return (gptEncoding ??= new Tiktoken(cl100k)) // kua_change
 }
 
 export function countTokens(

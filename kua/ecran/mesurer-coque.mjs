@@ -711,7 +711,7 @@ async function trouverPageWorkbench(port) {
 }
 
 // Client minimal du protocole de débogage de Chromium.
-async function connecter(urlWs, surEvenement) {
+export async function connecter(urlWs, surEvenement) {
   const ws = new WebSocket(urlWs);
   await new Promise((fin, echec) => { ws.onopen = fin; ws.onerror = () => echec(new EchecDemarrage("connexion au débogueur refusée")); });
   let prochainId = 1;
