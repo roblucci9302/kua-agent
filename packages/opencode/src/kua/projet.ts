@@ -28,9 +28,11 @@ import { avertir, direLaReference, type Avis } from "./projet-textes"
 export type ServeursHerites = Readonly<Record<"utilisateur" | "projet", Record<string, ConfigMCPV1.Info>>>
 type Serveur = NonNullable<Info["mcp"]>[string]
 
-/** Le bac de Kua est-il en vigueur, d'après les réglages ? Le bouton d'une conversation ne compte pas. */
-export const enVigueur = (reglages: Pick<Info, "sandbox">) =>
-  concerne(contexte()) && SandboxConfig.resolve(reglages).enabled
+/**
+ * Le bac de Kua est-il en vigueur, d'après les réglages ? Le bouton d'une conversation ne compte pas. Seul un bac éteint par
+ * écrit ne l'est pas : un Mac qui ne sait pas le tenir n'ouvre rien au projet, dont les programmes ne partent alors pas.
+ */
+export const enVigueur = ({ sandbox }: Pick<Info, "sandbox">) => concerne(contexte()) && sandbox?.enabled !== false
 
 /** Les dossiers dont les outils se chargent. */
 export const dossiersDOutils = (dossiers: readonly string[], reglages: Info) =>

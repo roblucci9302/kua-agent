@@ -23,6 +23,9 @@ import { escapeHtml } from "@/util/html"
 import { trustedInProject } from "../kilocode/skill/trust" // kilocode_change
 import * as SkillPaths from "../kilocode/skill/paths" // kilocode_change
 import { refuse } from "@/kua/droits" // kua_change: M12b-2
+import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-3a
+import { deConfiance } from "@opencode-ai/core/kua/projet" // kua_change: M12b-3a
+import { versLeProjet } from "@/kua/commandes" // kua_change: M12b-3a
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -184,15 +187,18 @@ const scan = Effect.fnUntraced(function* (
     }),
   )
 
+  // kua_change: M12b-3a: the project is every checkout of its repository, not only the open one
+  const juge = opts?.trusted && opts.projectRoot ? versLeProjet(opts.projectRoot) : undefined
   for (const match of matches) {
     // kilocode_change start - a trusted match whose realpath resolves inside the project (e.g. a
     // symlink from ~/.agents/skills into the repo) must not mint trust for project-controlled content
-    const trusted = (opts?.trusted ?? false) && !trustedInProject(match, opts?.projectRoot)
+    const mene = juge?.(match) // kua_change: M12b-3a
+    const trusted = (opts?.trusted ?? false) && !trustedInProject(match, opts?.projectRoot) && mene === undefined // kua_change: M12b-3a, `mene`
     state.matches.set(match, {
       path: match,
       trusted,
       root: trusted ? opts?.root : (opts?.root ?? opts?.projectRoot),
-      sourceRoot: trusted ? opts?.sourceRoot : (opts?.sourceRoot ?? opts?.projectRoot),
+      sourceRoot: trusted ? opts?.sourceRoot : (opts?.sourceRoot ?? mene ?? opts?.projectRoot), // kua_change: M12b-3a, `mene`
     })
     // kilocode_change end
     state.dirs.add(path.dirname(match))
@@ -260,8 +266,11 @@ const discoverSkills = Effect.fnUntraced(function* (
     // skills remain confined to the active project boundary.
     const rel = path.relative(projectRoot, dir)
     const local = primary.has(dir) || rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
-    const trusted = dir === Flag.KILO_CONFIG_DIR || !local
-    const sourceRoot = primary.has(dir) ? path.dirname(dir) : projectRoot
+    // kua_change: start - M12b-3a: a parent folder outside git is not one of the user's places; it keeps its skills
+    const etranger = !local && !deConfiance(dir)
+    const trusted = dir === Flag.KILO_CONFIG_DIR || (!local && !etranger)
+    const sourceRoot = primary.has(dir) || etranger ? path.dirname(dir) : projectRoot
+    // kua_change: end
     yield* scan(state, dir, KILO_SKILL_PATTERN, {
       trusted,
       root: trusted ? undefined : projectRoot,
@@ -283,10 +292,12 @@ const discoverSkills = Effect.fnUntraced(function* (
     // kilocode_change start - trust follows the config source that declared the path, never the selected path.
     // A "/x" entry that fell back to the project root is project content and stays untrusted.
     const origin = cfg.skill_path_origins?.[item]
-    const trusted = origin?.trusted === true && path.isAbsolute(expanded) && dir === expanded
+    const sien = origin?.trusted === true && origine(origin.source) === "utilisateur" // kua_change: M12b-3a, same rule as above
+    const trusted = sien && path.isAbsolute(expanded) && dir === expanded // kua_change: M12b-3a, `sien`
     yield* scan(state, dir, SKILL_PATTERN, {
       trusted,
       root: trusted ? undefined : (origin?.root ?? projectRoot),
+      sourceRoot: origin?.trusted && !sien ? dir : undefined, // kua_change: M12b-3a, not trusted, still readable
       projectRoot,
     })
     // kilocode_change end

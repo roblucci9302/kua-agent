@@ -38,7 +38,7 @@ function garder({ permission, agent, mode, tools, references, reference, skills 
 }
 
 /** Cette source de réglages est-elle à l'utilisateur ? Un fichier, ou le nom que le moteur lui donne. */
-function origine(source: string): Origine {
+export function origine(source: string): Origine {
   if (source === "KILO_CONFIG_CONTENT" || source === Flag.KILO_CONFIG) return "utilisateur"
   if (/^(https?|mobileconfig):/.test(source)) return "utilisateur"
   const dossier = path.dirname(source)

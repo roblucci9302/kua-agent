@@ -60,6 +60,7 @@ jobs:
         kua lancement >=10
         kua page allegee >=7
         kua infobulles >=10
+        kua langue a l'ouverture >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -150,6 +151,7 @@ jobs:
         ./test/kua/bac-lecture.test.ts
         ./test/kua/projet-reglages.test.ts
         ./test/kua/projet-outils.test.ts
+        ./test/kua/projet-commandes.test.ts
         ./test/kua/racine.test.ts
         ./test/kua/racine-formes.test.ts
         ./test/kua/lanceurs-git.test.ts
@@ -211,7 +213,13 @@ jobs:
         ./test/kilocode/permission/provenance.test.ts
         ./test/kilocode/permission/skill-shell.test.ts
         ./test/kilocode/session/workflow-tools.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "97"
+        ./test/kilocode/command-timeout.test.ts
+        ./test/kilocode/command/override.test.ts
+        ./test/kilocode/skill-command-autocomplete.test.ts
+        ./test/kilocode/skills/inject.test.ts
+        ./test/kilocode/ts-check.test.ts
+        ./test/kilocode/workflows-migrator.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "104"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -228,8 +236,9 @@ jobs:
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
-        kua projet : reglages >=22
+        kua projet : reglages >=23
         kua projet : outils >=2
+        kua lance par le projet >=55
         kua projet : autorisations >=74
         kua racine >=13
         kua racine : formes >=42

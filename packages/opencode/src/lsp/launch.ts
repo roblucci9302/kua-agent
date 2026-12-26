@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from "child_process"
 import { Process } from "@/util/process"
-import { model as modelEnv } from "@/kilocode/process/env" // kilocode_change
+import { model as modelEnv, sansCleHeritee } from "@/kilocode/process/env" // kilocode_change // kua_change: M12b-3a, `sansCleHeritee`
 
 type Child = Process.Child & ChildProcessWithoutNullStreams
 
@@ -11,7 +11,8 @@ export function spawn(cmd: string, argsOrOpts?: string[] | Process.Options, opts
   const cfg = Array.isArray(argsOrOpts) ? opts : argsOrOpts
   const proc = Process.spawn([cmd, ...args], {
     ...cfg,
-    env: modelEnv(cfg?.env), // kilocode_change - language servers must not inherit backend credentials
+    // kua_change: M12b-3a: the callers hand over the engine's whole environment
+    env: modelEnv(cfg?.env && sansCleHeritee(cfg.env)), // kilocode_change - language servers must not inherit backend credentials
     extendEnv: false, // kilocode_change
     stdin: "pipe",
     stdout: "pipe",

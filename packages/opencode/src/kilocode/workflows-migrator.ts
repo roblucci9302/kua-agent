@@ -6,6 +6,7 @@ import { InvalidError } from "@opencode-ai/core/v1/config/error"
 import { Filesystem } from "../util/filesystem"
 import { KilocodeMarkdown } from "./config/markdown"
 import { KilocodePaths } from "./paths"
+import { lectureDuProjet, versLeProjet } from "@/kua/commandes" // kua_change: M12b-3a
 
 export namespace WorkflowsMigrator {
   const home = () => process.env.HOME || process.env.USERPROFILE || os.homedir()
@@ -27,6 +28,7 @@ export namespace WorkflowsMigrator {
   export interface MigrationResult {
     commands: Record<string, ConfigCommandV1.Info>
     warnings: string[]
+    fichiers: Record<string, Pick<KilocodeWorkflow, "path" | "source">> // kua_change: M12b-3a, where each command comes from
   }
 
   async function findWorkflowFiles(dir: string): Promise<string[]> {
@@ -60,12 +62,13 @@ export namespace WorkflowsMigrator {
     source: "global" | "project",
     root?: string,
     warnings: string[] = [],
+    mene?: ReturnType<typeof versLeProjet>, // kua_change: M12b-3a
   ): Promise<KilocodeWorkflow[]> {
     if (!(await Filesystem.isDir(dir))) return []
     const files = await findWorkflowFiles(dir)
     const workflows: KilocodeWorkflow[] = []
     for (const file of files) {
-      const options = {
+      const options = (mene && lectureDuProjet(mene, file)) ?? { // kua_change: M12b-3a, a link to the project is read as the project
         trusted: source === "global",
         fileScope: source === "project" && root ? { root, source: file } : undefined,
       }
@@ -95,15 +98,16 @@ export namespace WorkflowsMigrator {
     warnings: string[] = [],
   ): Promise<KilocodeWorkflow[]> {
     const workflows: KilocodeWorkflow[] = []
+    const mene = versLeProjet(projectDir) // kua_change: M12b-3a
 
     if (!skipGlobalPaths) {
       // 1. VSCode extension global storage (primary location for global workflows)
       const vscodeWorkflowsDir = path.join(KilocodePaths.vscodeGlobalStorage(), "workflows")
-      workflows.push(...(await loadWorkflowsFromDir(vscodeWorkflowsDir, "global", undefined, warnings)))
+      workflows.push(...(await loadWorkflowsFromDir(vscodeWorkflowsDir, "global", undefined, warnings, mene))) // kua_change: M12b-3a, `mene`
 
       // 2. Home directories ~/.kilocode/workflows and ~/.kilo/workflows
       for (const dir of globalWorkflowsDirs()) {
-        workflows.push(...(await loadWorkflowsFromDir(dir, "global", undefined, warnings)))
+        workflows.push(...(await loadWorkflowsFromDir(dir, "global", undefined, warnings, mene))) // kua_change: M12b-3a, `mene`
       }
     }
 
@@ -129,6 +133,7 @@ export namespace WorkflowsMigrator {
   }): Promise<MigrationResult> {
     const warnings: string[] = []
     const commands: Record<string, ConfigCommandV1.Info> = {}
+    const fichiers: MigrationResult["fichiers"] = {} // kua_change: M12b-3a
 
     const workflows = await discoverWorkflows(options.projectDir, options.skipGlobalPaths, warnings)
 
@@ -151,8 +156,9 @@ export namespace WorkflowsMigrator {
     // Convert to commands
     for (const [name, workflow] of workflowsByName) {
       commands[name] = convertToCommand(workflow)
+      fichiers[name] = { path: workflow.path, source: workflow.source } // kua_change: M12b-3a
     }
 
-    return { commands, warnings }
+    return { commands, warnings, fichiers } // kua_change: M12b-3a, `fichiers`
   }
 }
