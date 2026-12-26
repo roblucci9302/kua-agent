@@ -1,0 +1,18 @@
+{
+  "titre": "Changer un réglage dans un projet qui a les siens",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je change le seuil de résumé et les jours de conservation, puis j’enregistre",
+      "attendu": "Seules ces deux valeurs changent chez moi ; rien du projet ne s’y ajoute",
+      "mode": "agent-reglages-projet",
+      "langue": "fr"
+    }
+  ]
+}
