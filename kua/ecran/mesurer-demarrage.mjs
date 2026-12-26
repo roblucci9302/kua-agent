@@ -382,7 +382,11 @@ const pageAvant = (racine) => {
   });
   return () => remises.forEach((remettre) => remettre());
 };
+// L'agent activé avec les extensions « au démarrage », sans attendre qu'elles aient toutes fini (onStartupFinished).
+const desLeDebut = (racine) => remplacer(ressource(racine, "extensions", ID_AGENT, "package.json"), /"onStartupFinished"/g, '"*"');
 const VARIANTES = {
+  "des-le-debut": { poser: [desLeDebut] },
+  "tot-des-le-debut": { poser: [agentTot, desLeDebut] },
   "avant-sans-fichier": { poser: [pageAvant], suivi: { avecFichier: false } },
   "tel-quel": {},
   "agent-tot": { poser: [agentTot] },
