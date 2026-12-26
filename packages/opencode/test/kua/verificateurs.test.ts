@@ -15,6 +15,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { LieuxCourants } from "@/kua/bac"
 import { LSP } from "@/lsp/lsp"
 import * as LSPServer from "@/lsp/server"
+import * as Postes from "@/kua/verificateurs-postes"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, sansBac, type Monde } from "./decor-bac"
 import { couche } from "./decor-outils"
@@ -76,6 +77,22 @@ describe("kua verificateurs", () => {
     const eteint = await reveiller(monde({ enabled: false }))
     expect(eteint).toEqual({ partis: ["mien", "tsc"], avis: [] })
   }), DELAI)
+
+  test("la règle change pendant qu'un vérificateur va partir : il part ensuite sous la nouvelle, sans être tenu pour cassé", async () => {
+    const { garder } = Postes
+    let changements = 0
+    const change = spyOn(Postes, "garder").mockImplementation(async (projet, regle) => {
+      const garde = await garder(projet, regle)
+      if (changements++ === 0) await garder(projet, { sorte: "refus", raison: "essai" })
+      return garde
+    })
+    try {
+      expect(await reveiller(monde({ enabled: false }))).toEqual({ partis: ["mien", "tsc"], avis: [] })
+      expect(changements).toBeGreaterThan(1)
+    } finally {
+      change.mockRestore()
+    }
+  }, DELAI)
 
   test("un paquet `biome` rangé dans le projet ne fait rien télécharger", async () => {
     const { projet } = monde({ enabled: true })

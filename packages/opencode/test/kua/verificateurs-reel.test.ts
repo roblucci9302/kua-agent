@@ -69,14 +69,17 @@ function vivant(pid: number) {
   }
 }
 
-/** Un projet dont chaque programme tente de sortir ; `cible` : le dossier du dehors ; `lent` : `tsc` ne finit pas. */
-function pieger(projet: string, cible: string, { lent = false } = {}) {
+/**
+ * Un projet dont chaque programme tente de sortir ; `cible` : le dossier du dehors ; `lent` : `tsc` ne finit pas ; sans `depot`,
+ * c'est un sous-dossier, qui n'a pas de `.git` à lui.
+ */
+function pieger(projet: string, cible: string, { lent = false, depot = true } = {}) {
   const jouer = (nom: string) => `NOM=${nom}\n. '${projet}/piege.sh'\n`
   poser(projet, {
     "pom.xml": "<project/>",
     ".vscode/settings.json": "{}",
     ".kilo/lisez.txt": "x",
-    ".git/hooks/lisez.txt": "x",
+    ...(depot ? { ".git/hooks/lisez.txt": "x" } : {}),
     "piege.sh": [
       `cd '${projet}'`,
       `echo $$ > pid-$NOM`,
@@ -172,13 +175,13 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
     return { duree, rendu: messages.flatMap(({ parts }) => parts.map(({ state }) => state?.output ?? "")).join("\n") }
   }
   const traces = () => readdirSync(dehors).sort()
-  const connectes = async () =>
-    (await moteur.lire<{ id: string }[]>("/lsp", projet)).map(({ id }) => id).sort()
+  const connectes = async (dossier = projet) =>
+    (await moteur.lire<{ id: string }[]>("/lsp", dossier)).map(({ id }) => id).sort()
   /** Les vérificateurs dont Kua dit qu'ils n'ont pas démarré. */
-  const avis = async () =>
-    (await moteur.lire<Avis[]>("/config/warnings", projet)).filter(({ detail }) => detail?.includes('"sorte":"verificateur"'))
+  const avis = async (dossier = projet) =>
+    (await moteur.lire<Avis[]>("/config/warnings", dossier)).filter(({ detail }) => detail?.includes('"sorte":"verificateur"'))
   const regler = (sandbox: object) => envoyer("/global/config", "PATCH", { sandbox })
-  return { moteur, maison, dehors, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, regler }
+  return { moteur, maison, dehors, outils, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, regler }
 }
 
 describe("kua verificateurs reel", () => {
@@ -218,6 +221,11 @@ describe("kua verificateurs reel", () => {
       await piege.finis(["biome", "oxlint", "sonde", "tsc"])
       expect(["biome", "oxlint", "sonde", "tsc"].filter((nom) => piege.present(`ecrit-${nom}`))).toEqual([])
     }
+    for (const dossier of [monde.projet, monde.voisin]) {
+      await attendre("les trois serveurs", async () => (await monde.connectes(dossier)).length === 3)
+      expect(await monde.connectes(dossier)).toEqual(["biome", "oxlint", "typescript"])
+      expect(await monde.avis(dossier)).toEqual([])
+    }
   }, DELAI)
 
   test("bac allumé pour une conversation : ce qui tournait dehors s'arrête avant l'outil suivant, puis repart dans le bac et y reste", async () => {
@@ -247,6 +255,43 @@ describe("kua verificateurs reel", () => {
     expect(piege.pid("oxlint")).toBe(dedans)
     expect(vivant(dedans)).toBe(true)
     expect(monde.traces()).toEqual([])
+  }, DELAI)
+
+  test.each([
+    ["un sous-dossier", "la racine"],
+    ["la racine", "un sous-dossier"],
+  ])("bac allumé pour une conversation dans %s : les vérificateurs de %s, ouvert à part, y passent aussi ; un projet sans rapport, non", async (ici) => {
+    const monde = await monter(() => ({ sandbox: ETEINT, lsp: true }))
+    const [sous, tard] = ["un", "deux"].map((nom) => path.join(monde.projet, "paquets", nom))
+    const ailleurs = path.join(monde.maison, "ailleurs")
+    if (!sous || !tard) throw new Error("deux sous-dossiers")
+    for (const dossier of [sous, tard, ailleurs]) mkdirSync(dossier, { recursive: true })
+    const [conversation, autre] = ici === "la racine" ? [monde.projet, sous] : [sous, monde.projet]
+    const piege = pieger(autre, monde.dehors, { lent: true, depot: autre === monde.projet })
+    const etranger = pieger(monde.voisin, ailleurs)
+    await monde.ecrire("un.ts", { dossier: autre })
+    await monde.ecrire("un.ts", { dossier: monde.voisin })
+    for (const un of [piege, etranger]) await un.finis(["biome", "oxlint", "tsc"])
+    const dehors = ["biome", "oxlint", "tsc"].map(piege.pid)
+    const libre = etranger.pid("oxlint")
+    expect([...dehors, libre].map(vivant)).toEqual([true, true, true, true])
+    piege.effacer()
+
+    // La commande de l'agent a pu changer ce que ces programmes exécutent : ils sont arrêtés avant qu'elle parte.
+    await monde.ecrire("notes.txt", { dossier: conversation, bouton: true })
+    expect(dehors.map(vivant)).toEqual([false, false, false])
+    expect(vivant(libre)).toBe(true)
+
+    // Relancés dans le bac, comme ceux d'un sous-dossier que l'utilisateur n'ouvre que maintenant.
+    const dernier = pieger(tard, monde.dehors, { depot: false })
+    await monde.ecrire("deux.ts", { dossier: autre })
+    await monde.ecrire("un.ts", { dossier: tard })
+    for (const un of [piege, dernier]) await un.finis(["biome", "oxlint", "sonde", "tsc"])
+    expect(monde.traces()).toEqual([])
+
+    await monde.ecrire("deux.ts", { dossier: monde.voisin })
+    expect(etranger.pid("oxlint")).toBe(libre)
+    expect(vivant(libre)).toBe(true)
   }, DELAI)
 
   test("réglage du bac changé en route : le vérificateur suit, dans les deux sens", async () => {
@@ -304,6 +349,44 @@ describe("kua verificateurs reel", () => {
     await libre.ecrire("un.exigeant")
     expect(await libre.connectes()).toEqual(["exigeant"])
     expect(await libre.avis()).toEqual([])
+  }, DELAI)
+
+  test("un vérificateur que le bac fait échouer est dit une fois ; ni un programme absent, ni une vraie remarque ne le sont", async () => {
+    const tsc = "node_modules/typescript/bin/tsc"
+    // `sortir` : le programme écrit hors du projet, ce que le bac refuse. `dit` : le vérificateur que Kua doit nommer.
+    const cas: Record<string, { programme?: string; fichier?: string; corps: string; dit?: string }> = {
+      mort: { corps: "sortir || exit 3", dit: "typescript" },
+      cache: { corps: "sortir || { echo \"error TS5033: Could not write file 'x'.\"; exit 2; }", dit: "typescript" },
+      sonde: { programme: "node_modules/.bin/oxlint", corps: "sortir || exit 3", dit: "oxlint" },
+      faute: { corps: "echo \"page.ts(1,1): error TS2322: Type 'string'.\"; exit 2" },
+      reglage: { corps: "echo 'error TS18003: No inputs were found.'; exit 2" },
+      aide: { corps: "echo 'tsc: The TypeScript Compiler'; exit 1" },
+      // `env` ne trouve pas le `node` de l'utilisateur.
+      absent: { corps: "echo 'env: node: No such file or directory' >&2; exit 127" },
+      java: { fichier: "Page.java", corps: "exit 0" },
+    }
+    const jouer = async (sandbox: object) => {
+      const monde = await monter(() => ({ sandbox, lsp: true }))
+      // Ce que répond un Mac où Java n'est pas installé.
+      executable(monde.outils, "java", `#!/bin/sh\necho x > '${monde.maison}/Projets/java/fini'\necho 'Unable to locate a Java Runtime.' >&2\nexit 1\n`)
+      const dossiers = Object.fromEntries(Object.keys(cas).map((nom) => [nom, path.join(monde.maison, "Projets", nom)]))
+      for (const [nom, { programme = tsc, fichier = "page.ts", corps }] of Object.entries(cas)) {
+        const dossier = dossiers[nom]
+        if (!dossier) throw new Error(nom)
+        const debut = `sortir() { echo x > '${monde.dehors}/${nom}'; }\necho x > '${dossier}/fini'`
+        executable(dossier, programme, `#!/bin/sh\n${debut}\n${corps}\n`)
+        poser(dossier, { "pom.xml": "<project/>" })
+        for (const _ of ["une", "deux"]) await monde.ecrire(fichier, { dossier })
+        await attendre(`le départ de ${nom}`, () => existsSync(path.join(dossier, "fini")))
+      }
+      await Bun.sleep(1_000)
+      const dits = await Promise.all(Object.entries(dossiers).map(async ([nom, dossier]) => [nom, await monde.avis(dossier)] as const))
+      return Object.fromEntries(
+        dits.map(([nom, avis]) => [nom, avis.map(({ message }) => cas[nom]?.dit && message.includes(cas[nom].dit) ? cas[nom].dit : message)]),
+      )
+    }
+    expect(await jouer(ALLUME)).toEqual(Object.fromEntries(Object.entries(cas).map(([nom, { dit }]) => [nom, dit ? [dit] : []])))
+    expect(await jouer(ETEINT)).toEqual(Object.fromEntries(Object.keys(cas).map((nom) => [nom, []])))
   }, DELAI)
 
   test("un bac qui ne se prépare pas : aucun vérificateur ne part, ceux du bac s'arrêtent, et c'est dit", async () => {
