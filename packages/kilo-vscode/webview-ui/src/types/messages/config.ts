@@ -183,8 +183,8 @@ export interface Config {
   share?: "manual" | "auto" | "disabled"
   username?: string
   watcher?: WatcherConfig
-  formatter?: false | Record<string, unknown>
-  lsp?: false | Record<string, unknown>
+  formatter?: boolean | Record<string, unknown> // kua_change: `true`
+  lsp?: boolean | Record<string, unknown> // kua_change: `true`
   compaction?: CompactionConfig
   commit_message?: CommitMessageConfig
   tools?: Record<string, boolean>

@@ -1179,21 +1179,25 @@
           "description": "Choose where web links open from Kilo chats. Requires the experimental Integrated Browser."
         },
         "kilo-code.new.attention.enabled": {
+          "scope": "application",
           "type": "boolean",
           "default": false,
           "description": "Play sounds when sessions complete, error, or need input"
         },
         "kilo-code.new.attention.notifications": {
+          "scope": "application",
           "type": "boolean",
           "default": false,
           "description": "Show VS Code notifications when Kilo completes a task or needs input. Notifications are suppressed while a Kilo panel is active."
         },
         "kilo-code.new.attention.OSNotifications": {
+          "scope": "application",
           "type": "boolean",
           "default": false,
           "description": "Show native OS notification alerts when Kilo completes a task or needs input while VS Code is not active."
         },
         "kilo-code.new.attention.sound": {
+          "scope": "application",
           "type": "string",
           "default": "default",
           "enum": [
@@ -1263,6 +1267,7 @@
           "description": "Show tokens-per-second (prompt-processing / text-generation) badges on assistant messages and the task header"
         },
         "kilo-code.new.showAutoApprovalReason": {
+          "scope": "application",
           "type": "boolean",
           "default": true,
           "description": "Show a line on tool calls explaining why they were auto-approved (matched rule, agent default, YOLO mode, etc.)"
