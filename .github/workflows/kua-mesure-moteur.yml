@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-15]
+        runner: [macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
@@ -61,13 +61,28 @@ jobs:
             echo "MESURE_MOTEUR_NATURE=executable Bun compile vide" >> "${GITHUB_ENV}"
           fi
 
+      # Partie 3 : l'executant de l'editeur (Electron) et le TypeScript livre avec Kua, pris dans l'application construite.
+      - name: Application Kua
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/editeur/archive" "${RUNNER_TEMP}/editeur/app"
+          gh run download 51918233553 -R roblucci9302/kua -n Kua-darwin-x64.zip -D "${RUNNER_TEMP}/editeur/archive"
+          zip="$( find "${RUNNER_TEMP}/editeur/archive" -name '*.zip' | head -1 )"
+          if [[ -n "${zip}" ]]; then ditto -x -k "${zip}" "${RUNNER_TEMP}/editeur/app"; else ditto "${RUNNER_TEMP}/editeur/archive" "${RUNNER_TEMP}/editeur/app"; fi
+          app="$( find "${RUNNER_TEMP}/editeur/app" -maxdepth 2 -name '*.app' | head -1 )"
+          exe="${app}/Contents/MacOS/$( /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Contents/Info.plist" )"
+          chmod +x "${exe}"
+          echo "MESURE_EDITEUR=${exe}" >> "${GITHUB_ENV}"
+          echo "MESURE_TS_APP=${app}/Contents/Resources/app/extensions/node_modules/typescript" >> "${GITHUB_ENV}"
+
       - name: Mesurer
         working-directory: packages/opencode
         env:
           KILO_CLIENT: vscode
-          MESURE_PARTIE: "2"
+          MESURE_PARTIE: "3"
         run: |
-          export MESURE_TS="${RUNNER_TEMP}/kua-ts/node_modules/typescript"
+          export MESURE_TS="${MESURE_TS_APP}"
           export MESURE_NODE="$( command -v node )"
           bun --conditions=browser script/kua-mesure/mesurer.ts 2>&1 | tee "${RUNNER_TEMP}/mesure.log"
 

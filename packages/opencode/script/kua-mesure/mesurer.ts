@@ -337,7 +337,7 @@ for (const nom of ["openSync","readFileSync","writeFileSync","appendFileSync","m
 }
 for (const nom of ["spawn","fork","exec","execFile","spawnSync","execSync","execFileSync"]) { const o = cp[nom]; cp[nom] = function (...a) { noter("LANCE", a.slice(0, 2).join(" ")); return o.apply(this, a) } }
 `)
-  const avant = exe.nom === "node" ? ["--require", sonde] : ["--preload", sonde]
+  const avant = exe.nom.startsWith("moteur") ? ["--preload", sonde] : ["--require", sonde]
   const marque = path.join(BASE, "marque")
   writeFileSync(marque, "")
   await dodo(1100)
@@ -537,6 +537,34 @@ const sources = (racine: string) =>
     .sort()
     .slice(0, 4)
     .map((f) => `src/${f}`)
+
+if (process.env.MESURE_PARTIE === "3") {
+  const editeur: Executant = { nom: "editeur", bin: process.env.MESURE_EDITEUR!, avant: [], env: { ELECTRON_RUN_AS_NODE: "1" } }
+  dire("editeur", execFileSync(editeur.bin, ["-p", "JSON.stringify({node: process.versions.node, electron: process.versions.electron, tas_Mo: Math.round(require('v8').getHeapStatistics().heap_size_limit / 1048576)})"], { env: { ...process.env, ...editeur.env }, encoding: "utf8" }).trim())
+  await essai("editeur protocole", () => protocole(editeur))
+  await essai("editeur petit froid", async () => {
+    const racine = projet(PETIT)
+    const file = path.join(racine, "src/b.ts")
+    await froid(editeur, racine, file, readFileSync(file, "utf8"), 7, "editeur petit")
+  })
+  await essai("editeur petit chaud", () => chaudPetit(editeur))
+  await essai("editeur remedes", () => remedes(editeur, false))
+  await essai("editeur fraicheur", () => fraicheur(editeur))
+  await essai("editeur modules", () => modules(editeur))
+  await essai("editeur traces", () => traces(editeur))
+  await essai("editeur acquisition", () => acquisition(editeur))
+  const scrute: Executant = { ...executant("moteur"), nom: "moteur-scrutation", env: { BUN_BE_BUN: "1", TSC_WATCHFILE: "PriorityPollingInterval", TSC_WATCHDIRECTORY: "DynamicPriorityPolling" } }
+  await essai("moteur scrutation remedes", () => remedes(scrute, false))
+  await essai("moteur scrutation fraicheur", () => fraicheur(scrute))
+  for (const paquet of ["kilo-sandbox", "core"]) {
+    const racine = path.join(DEPOT, "packages", paquet)
+    await essai(`editeur moyen ${paquet}`, () => reel(editeur, `editeur moyen ${paquet}`, racine, sources(racine), 20))
+  }
+  const gros5 = DIX.slice(0, 5).map((f) => `packages/opencode/${f}`)
+  await essai("editeur gros", () => reel(editeur, "editeur gros", DEPOT, gros5, 30))
+  await essai("editeur gros 4 Go", () => reel({ ...editeur, avant: ["--max-old-space-size=4096"] }, "editeur gros 4 Go", DEPOT, gros5, 30))
+  process.exit(0)
+}
 
 if (process.env.MESURE_PARTIE === "2") {
   const moteur = executant("moteur")
