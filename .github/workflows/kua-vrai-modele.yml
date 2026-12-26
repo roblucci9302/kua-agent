@@ -70,13 +70,14 @@ jobs:
           echo "--- avant"; essai "${PID}"
           sudo sysctl kern.tfp.policy=0 || true
           echo "--- apres"; essai "${PID}"
-          TRAVAILLEUR="$( pgrep -x Runner.Worker | head -1 )"
+          TRAVAILLEUR="$( pgrep -f Runner.Worker | head -1 || true )"; echo "travailleur : ${TRAVAILLEUR}"
           if [[ "$( sysctl -n kern.tfp.policy )" == 0 ]]; then echo "--- programme de GitHub"; essai "${TRAVAILLEUR}"; fi
           echo "--- prises de diagnostic"; ls -l "${TMPDIR}" /private/tmp | grep -iE 'dotnet|clr' || true
           ps -axo user,pid,comm | grep -iE 'runner|dotnet' | grep -v grep || true
           kill "${PID}"
 
       - name: Ouvrir Kua sous cet utilisateur
+        if: ${{ !cancelled() }}
         run: |
           cd /Users/kua-essai || cd /
           sudo -u kua-essai -H env -i HOME=/Users/kua-essai USER=kua-essai LOGNAME=kua-essai SHELL=/bin/bash LANG=fr_FR.UTF-8 \
