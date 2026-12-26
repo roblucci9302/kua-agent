@@ -210,6 +210,13 @@ Ajouté :
   message du moteur de dessin va au journal, `packages/ui/.../markdown-mermaid.ts`).
   Le même fichier redessine les diagrammes affichés quand le thème change. Essais :
   `tests/unit/kua/capacites.test.ts` et `capacites-etats.test.ts`.
+- « Arrêter » sur la carte d'une commande en arrière-plan : `webview-ui/src/kua/arriere-arret.tsx` (bouton, lecture de
+  l'état), `kua/arriere.ts` (ce que la carte montre ; seule la plus récente d'une commande porte le bouton),
+  `src/kua/arriere.ts` (l'extension vérifie que la commande est celle de la conversation avant d'appeler le moteur ; la
+  page ne transmet que la conversation et l'identifiant). `VscodeToolOverrides.tsx`, `KiloProvider.ts`,
+  `kilo-provider/early-message.ts` et les types de messages (`kua_change`) les appellent. L'état lu au moteur remplace
+  celui écrit dans chaque carte, et la carte la plus récente le relit toutes les 2 s tant que la commande tourne.
+  Essais : `tests/unit/kua/arret.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
