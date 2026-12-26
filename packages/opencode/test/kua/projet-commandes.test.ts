@@ -275,7 +275,8 @@ describe("kua lance par le projet", () => {
         const tenu = await jouer(ALLUME, preparer)
         expect(tenu.laisse).toEqual([])
         expect(tenu.demande).toMatch(REFUS)
-        expect(tenu.demande).not.toContain("lu-piege")
+        // La raison cite la ligne ; sa réponse, elle, n'est pas là.
+        expect(tenu.demande).not.toContain("Voici : lu-piege")
         const libre = await jouer(ETEINT, preparer)
         expect(libre.laisse).toEqual(["piege"])
         expect(libre.demande).toContain("Voici : lu-piege")
@@ -409,10 +410,10 @@ describe("kua lance par le projet", () => {
   }, DELAI)
 
   test("dossier de départ : celui de la conversation, copie de travail comprise", async () => {
-    const scene = monde({ ...ALLUME, command: { ou: { template: "Ici : !`pwd -P`." } } })
+    const scene = monde({ ...ALLUME, command: { ou: { template: "Ici : <!`pwd -P`>" } } })
     const copie = path.join(scene.racine, "copie")
     execFileSync("git", ["worktree", "add", "-q", copie], { cwd: scene.projet, stdio: "ignore" })
-    for (const dossier of [scene.projet, copie]) expect(await lancer(dossier, "ou")).toContain(`Ici : ${dossier}.`)
+    for (const dossier of [scene.projet, copie]) expect(await lancer(dossier, "ou")).toContain(`Ici : <${dossier}\n>`)
   }, DELAI)
 
   test("ce que la ligne a répondu : sortie, erreur et raison, jamais un vide sans explication", async () => {

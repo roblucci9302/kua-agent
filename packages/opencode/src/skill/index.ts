@@ -292,7 +292,8 @@ const discoverSkills = Effect.fnUntraced(function* (
     const trusted = sien && path.isAbsolute(expanded) && dir === expanded // kua_change: M12b-3a, `sien`
     yield* scan(state, dir, SKILL_PATTERN, {
       trusted,
-      root: trusted ? undefined : (origin?.root ?? (origin?.trusted && !sien ? dir : projectRoot)), // kua_change: M12b-3a, still readable
+      root: trusted ? undefined : (origin?.root ?? projectRoot),
+      sourceRoot: origin?.trusted && !sien ? dir : undefined, // kua_change: M12b-3a, not trusted, still readable
       projectRoot,
     })
     // kilocode_change end

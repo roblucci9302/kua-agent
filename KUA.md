@@ -1005,7 +1005,9 @@ Marqués `kua_change` :
   `command-timeout.ts`, `process/env.ts`, `skills/inject.ts`, `ts-check.ts`, `tui/config.ts`. `CommandTimeout.texts` n'a plus
   de lecteur ici ; il reste, c'est du code de Kilo que son essai tient.
   Limites. Le bac laisse écrire dans les dossiers temporaires et les caches de Kua. `git fetch`, `gh`, Docker et Playwright
-  échouent dans une ligne d'un projet : l'agent le lit et peut demander. Une commande de l'utilisateur dont le texte vient d'un
+  échouent dans une ligne d'un projet : l'agent le lit et peut demander. Ce qu'il lit paraît aussi dans la bulle de la demande,
+  en anglais comme tout ce que dit le moteur. Une commande de l'utilisateur
+  qui appelle un programme du projet (`npm test`) le lance hors du bac, comme lui. Une commande de l'utilisateur dont le texte vient d'un
   `{file:…}` du projet reste la sienne. Un réglage JSON de l'utilisateur qui est un lien vers le projet garde ses `{env:…}` ;
   un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet. Le
   vérificateur TypeScript du projet tourne encore hors du bac. Les autorisations écrites dans le `.kilo` d'un dossier parent

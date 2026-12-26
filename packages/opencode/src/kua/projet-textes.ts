@@ -78,7 +78,7 @@ export const REFUS = {
 
 const BASH = "If the task needs it, run it again with the bash tool: the user is asked before a command leaves the sandbox."
 
-/** Ce que lit l'agent d'une ligne « !`…` » de commande. Ces phrases vont au modèle, jamais à l'écran telles quelles. */
+/** Ce que lit l'agent d'une ligne « !`…` » de commande. La bulle de la demande les montre aussi, en anglais. */
 export const LIGNE = {
   coupee: "shell command terminated",
   code: (code: number) => `(exit code ${code})`,
