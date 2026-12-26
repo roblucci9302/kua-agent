@@ -1024,8 +1024,10 @@ Marqués `kua_change` :
   seule, l'appeler pose une question. Tant que l'utilisateur n'a pas écrit lui-même d'autorisation pour cet agent, en régler le
   modèle, le mode ou les consignes n'y change rien : il garde la question, et n'a ni plus de droits qu'il n'en aurait sans le
   projet, ni plus que « code ». Pour cela, `Droits.projet` porte des listes lues chacune seule, la plus stricte l'emporte : celle
-  du projet, puis celle de l'utilisateur pour « code ». Un agent dont l'utilisateur a écrit les autorisations reste le sien ;
-  ceux que Kua fournit gardent leurs propres règles. Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
+  du projet, puis celle de l'utilisateur pour « code ». Cette dernière garde les questions que Kilo pose malgré un `allow` large
+  (un fichier `.env`, agir sur une autre conversation) : lue seule, elle doit les porter elle-même.
+  Un agent dont l'utilisateur a écrit les autorisations reste le sien ; ceux que Kua fournit gardent leurs propres règles.
+  Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
   « demander », « plan » ou « orchestrateur », n'en prend pas le nom, même à la casse près, n'en fait pas un sous-agent, et ne
   les retire ni ne les cache ; un agent que l'utilisateur a retiré ne revient pas. Il peut encore retirer ou
   renommer les autres agents de Kua (« code », « debug »…) que l'utilisateur n'a pas réglés, comme chez Kilo : il ne reste alors que

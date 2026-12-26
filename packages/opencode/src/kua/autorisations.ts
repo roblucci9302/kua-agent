@@ -8,12 +8,15 @@ import path from "node:path"
 import { isDeepEqual } from "remeda"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
+import { Wildcard } from "@opencode-ai/core/util/wildcard"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
 import type { Info as Agent } from "@/agent/agent"
 import type { Info } from "@/config/config"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { preprocessConfig, resolveKey } from "@/kilocode/agent"
 import { ClaudeMigration } from "@/kilocode/config/claude-migration"
+import { AgentManagerPermission } from "@/kilocode/permission/agent-manager"
+import { ReadPermission } from "@/kilocode/permission/read"
 import { resolveAll } from "@/kilocode/reference"
 import { Permission } from "@/permission"
 import type { InstanceContext } from "@/project/instance-context"
@@ -122,6 +125,29 @@ function avecSorties(regles: Permission.Ruleset): Permission.Ruleset {
   return [...regles, { permission: "external_directory", pattern: Truncate.GLOB, action: "allow" }]
 }
 
+/**
+ * La même liste, où un `allow` large laisse la question que Kilo garde alors : sur un fichier `.env`, et avant d'agir sur une
+ * autre conversation. Kilo la pose en lisant toutes les règles ensemble ; une liste lue seule doit la porter elle-même.
+ */
+function prudente(liste: Permission.Ruleset): Permission.Ruleset {
+  return liste.flatMap((regle) => {
+    if (regle.action !== "allow") return [regle]
+    const { permission, pattern } = regle
+    const env = pattern.endsWith("*") ? [".env", ".env.*", ".env.example"].map((fin) => pattern + fin) : [pattern]
+    const lus = Wildcard.match("read", permission) ? env : []
+    const gestes = ["prompt", "stop", "move", "answer"].filter((geste) => Wildcard.match(geste, pattern))
+    return [
+      regle,
+      ...lus.map((motif) => ({ ...ReadPermission.harden("read", motif, regle), permission: "read", pattern: motif })),
+      ...(Wildcard.match("agent_manager", permission) ? gestes : []).map((geste) => ({
+        ...AgentManagerPermission.harden("agent_manager", geste, regle),
+        permission: "agent_manager",
+        pattern: geste,
+      })),
+    ]
+  })
+}
+
 /** Donne ses droits à chaque agent de `construits`. `siens` : les mêmes, construits sans le projet. */
 export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Record<string, Agent>) {
   if (!cfg.autorisations) return
@@ -135,7 +161,7 @@ export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Rec
     !siens[nom].native &&
     agent[nom] !== undefined &&
     !Permission.fromConfig(reglages[nom]?.permission ?? {}).length
-  const pourCode = avecSorties(Permission.fromConfig(preprocessConfig(reglages).code?.permission ?? {}))
+  const pourCode = prudente(avecSorties(Permission.fromConfig(preprocessConfig(reglages).code?.permission ?? {})))
   const regles = (nom: string): Permission.Ruleset => {
     const sien = siens[nom]
     if (sien) return sien.permission
