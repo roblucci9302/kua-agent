@@ -1077,7 +1077,7 @@ Marqués `kua_change` :
   une valeur déjà écrite dans un `.vscode/settings.json` pour ces douze réglages n'est plus lue.
   Page « Expérimental » (`ExperimentalTab.tsx`) : les interrupteurs des formateurs et des serveurs de langage disaient
   « allumé » quand rien n'était réglé, alors que le moteur est éteint. Contrôle à distance, coupé dans Kua : son bloc et la
-  commande « /remote » (`useSlashCommand.ts`) ne sont plus proposés. Essais : `tests/unit/kua/reglages.test.ts`.
+  commande « /remote » (`useSlashCommand.ts`) ne sont plus proposés, ni trouvés par la recherche (`settings-search.ts`). Essais : `tests/unit/kua/reglages.test.ts`.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les
