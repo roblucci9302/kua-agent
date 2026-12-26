@@ -25,7 +25,7 @@ export const DELAI_GARDE_MS = 360_000;
 export const DELAI_GARDE_LANGUE_MS = 750_000;
 const DELAI_ARRET_MS = 10_000;
 // Modes qui jouent vraiment un refus ou une panne.
-export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes", "agent-sans-serveur", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "agent-script", "agent-script-tache", "agent-reglages-editeur"];
+export const MODES_REFUS = ["agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-textes", "agent-sans-serveur", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "agent-script", "agent-script-tache", "agent-reglages-editeur", "agent-verificateur"];
 const ETAPES_MIN = 2;
 // Borne aussi la durée de kua-ecran.yml (timeout-minutes de l'étape qui ouvre Kua).
 export const ETAPES_MAX = 5;

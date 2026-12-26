@@ -4,15 +4,19 @@
 // serveurs de langage et le vérificateur TypeScript. Les programmes viennent du projet, ou en appellent un. Chacun laisse
 // d'abord sa trace dans le projet, sinon « rien dehors » ne prouverait rien ; puis il sert vraiment (`fake-lsp-server.js`).
 // Le même moteur, bac éteint par l'utilisateur, prouve que chaque geste y réussirait.
+//
+// « kua verificateurs vrais » : les vrais programmes que le dépôt installe déjà (`tsc`, `tsgo`, `oxlint`), sur un projet qui
+// porte une faute ; ce qu'ils trouvent doit être le même, bac allumé ou éteint.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs"
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
 import { JETON, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
 import { FAUSSE_CLE } from "./decor-bac"
 import { poser } from "./decor-projet"
-import { cleInvente, dossierJetable, lancerMoteur, servirPasserelle, type Moteur } from "./moteur-kua"
+import { cleInvente, dossierJetable, lancerMoteur, servirPasserelle, type Message, type Moteur } from "./moteur-kua"
 
 const DELAI = 180_000
 const ALLUME = { enabled: true, network: "allow" }
@@ -115,7 +119,7 @@ function pieger(projet: string, cible: string, { lent = false } = {}) {
 type Avis = { path: string; message: string; detail?: string }
 
 /** Une maison avec une fausse clé, et un moteur neuf avec ces réglages de l'utilisateur. */
-async function monter(siens: (lieux: { projet: string; dehors: string }) => object) {
+async function monter(siens: (lieux: { projet: string; dehors: string }) => object, env: Record<string, string> = {}) {
   const jetable = await dossierJetable()
   dossiers.push(jetable)
   const [maison, dehors, outils, projet, voisin] = ["maison", "dehors", "outils", "maison/Projets/un", "maison/Projets/deux"].map((nom) => {
@@ -138,6 +142,7 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
       KUA_PASSERELLE_URL: passerelle.adresse,
       KILO_MACHINE_ID: "machine-inventee",
       SSH_AUTH_SOCK: "/tmp/agent-de-l-utilisateur",
+      ...env,
     },
   })
   moteurs.push(moteur)
@@ -148,18 +153,23 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
     if (!reponse.ok) throw new Error(`${chemin} : ${reponse.status} ${texte}`)
   }
   /** L'agent écrit ce fichier, dans une conversation neuve ; `bouton` : l'utilisateur y bascule d'abord le bac. */
-  const ecrire = async (nom: string, { dossier = projet, bouton = false } = {}) => {
+  const ecrire = async (nom: string, { dossier = projet, bouton = false } = {}) =>
+    (await ecrireEtLire(nom, `// ${nom}\n`, { dossier, bouton })).duree
+  /** Le même geste, ce que l'outil a rendu à l'agent en plus. */
+  const ecrireEtLire = async (nom: string, content: string, { dossier = projet, bouton = false } = {}) => {
     const session = await moteur.ouvrirSession(dossier)
     if (bouton) await envoyer(`/session/${session}/sandbox/toggle`, "POST", {}, dossier)
     const depart = Date.now()
-    passerelle.scene.outil = { nom: "write", entree: { filePath: path.join(dossier, nom), content: `// ${nom}\n` } }
+    passerelle.scene.outil = { nom: "write", entree: { filePath: path.join(dossier, nom), content } }
     try {
       await (await moteur.demander(dossier, session, { modele: cleInvente("qwen") })).text()
     } finally {
       passerelle.scene.outil = undefined
     }
     expect(existsSync(path.join(dossier, nom))).toBe(true)
-    return Date.now() - depart
+    const duree = Date.now() - depart
+    const messages = await moteur.lire<Message[]>(`/session/${session}/message`, dossier)
+    return { duree, rendu: messages.flatMap(({ parts }) => parts.map(({ state }) => state?.output ?? "")).join("\n") }
   }
   const traces = () => readdirSync(dehors).sort()
   const connectes = async () =>
@@ -168,7 +178,7 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
   const avis = async () =>
     (await moteur.lire<Avis[]>("/config/warnings", projet)).filter(({ detail }) => detail?.includes('"sorte":"verificateur"'))
   const regler = (sandbox: object) => envoyer("/global/config", "PATCH", { sandbox })
-  return { moteur, maison, dehors, projet, voisin, ecrire, traces, connectes, avis, regler }
+  return { moteur, maison, dehors, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, regler }
 }
 
 describe("kua verificateurs reel", () => {
@@ -316,5 +326,84 @@ describe("kua verificateurs reel", () => {
     expect(PIEGES.filter((nom) => piege.present(`temoin-${nom}`))).toEqual([])
     expect(vivant(avant)).toBe(false)
     expect(monde.traces()).toEqual([])
+  }, DELAI)
+})
+
+const FAUTE_DE_TYPE = 'export const nombre: number = "texte"\n'
+const ERREUR_DE_TYPE = "Type 'string' is not assigned to type 'number'."
+/** Le moteur ne rend une remarque que si le programme l'a trouvée à temps ; chaque écriture redonne une chance. */
+const ESSAIS = 8
+const REPOS_MS = 2_000
+
+const depuis = createRequire(import.meta.url)
+/** Le dossier d'un paquet que le dépôt installe ; `par` : le paquet dont il dépend. */
+const paquet = (nom: string, par?: string) =>
+  path.dirname(realpathSync((par ? createRequire(depuis.resolve(par)) : depuis).resolve(`${nom}/package.json`)))
+const TSGO = `@typescript/native-preview-${process.platform}-${process.arch}`
+
+/** L'agent écrit la faute ; rend ce qu'il en apprend, ce que `tsc` a rangé dans le projet, et ce que Kua en dit. */
+async function controler(options: {
+  sandbox: object
+  lsp?: object | true
+  env?: Record<string, string>
+  faute: string
+  erreur: string
+  installer: (projet: string) => void
+}) {
+  const monde = await monter(() => ({ sandbox: options.sandbox, lsp: options.lsp ?? true }), options.env)
+  options.installer(monde.projet)
+  const rendus: string[] = []
+  for (let essai = 0; essai < ESSAIS && !rendus.at(-1)?.includes(options.erreur); essai++) {
+    if (essai > 0) await Bun.sleep(REPOS_MS)
+    rendus.push((await monde.ecrireEtLire("page.ts", options.faute)).rendu)
+  }
+  const cache = path.join(monde.projet, "tsconfig.tsbuildinfo")
+  const notes = monde.moteur.sortie().split("\n").filter((ligne) => /ts-check|ts check|did not start/.test(ligne))
+  console.log([`bac ${JSON.stringify(options.sandbox)}, ${rendus.length} écriture(s)`, ...notes.map((note) => note.slice(0, 300))].join("\n"))
+  return {
+    agent: rendus.at(-1)?.includes(options.erreur) ?? false,
+    trouvee: existsSync(cache) && readFileSync(cache, "utf8").includes(options.erreur.replace(/\.$/, "")),
+    connectes: await monde.connectes(),
+    avis: await monde.avis(),
+  }
+}
+
+const PROJET_TYPE = { "tsconfig.json": { compilerOptions: { strict: true, types: [] }, files: ["page.ts"] } }
+
+describe("kua verificateurs vrais", () => {
+  test("le vrai `tsc` rangé dans le projet trouve la même faute, bac allumé ou éteint", async () => {
+    const installer = (projet: string) => {
+      poser(projet, PROJET_TYPE)
+      cpSync(paquet("typescript"), path.join(projet, "node_modules/typescript"), { recursive: true })
+    }
+    const jouer = (sandbox: object) => controler({ sandbox, faute: FAUTE_DE_TYPE, erreur: ERREUR_DE_TYPE, installer })
+    const libre = await jouer(ETEINT)
+    expect(libre).toMatchObject({ trouvee: true, connectes: ["typescript"], avis: [] })
+    expect(await jouer(ALLUME)).toEqual(libre)
+  }, DELAI)
+
+  test.each([
+    ["contrôle", {}],
+    ["serveur de langage", { KILO_EXPERIMENTAL_LSP_TOOL: "true" }],
+  ])("le vrai `tsgo` rangé dans le projet, en %s : l'agent reçoit l'erreur exacte, bac allumé ou éteint", async (_forme, env) => {
+    const installer = (projet: string) => {
+      poser(projet, PROJET_TYPE)
+      cpSync(paquet(TSGO, "@typescript/native-preview/package.json"), path.join(projet, "node_modules", TSGO), { recursive: true })
+    }
+    const jouer = (sandbox: object) => controler({ sandbox, env, faute: FAUTE_DE_TYPE, erreur: ERREUR_DE_TYPE, installer })
+    const libre = await jouer(ETEINT)
+    expect(libre).toMatchObject({ agent: true, connectes: ["typescript"], avis: [] })
+    expect(await jouer(ALLUME)).toEqual(libre)
+  }, DELAI)
+
+  test("le vrai serveur d'`oxlint`, réglé par l'utilisateur : l'agent reçoit sa remarque, bac allumé ou éteint", async () => {
+    const command = [Bun.which("node") ?? "node", path.join(realpathSync(path.resolve(import.meta.dir, "../../../../node_modules/oxlint")), "bin/oxlint"), "--lsp"]
+    const lsp = { typescript: { disabled: true }, oxlint: { command, extensions: [".ts"] } }
+    const installer = (projet: string) => poser(projet, { ".oxlintrc.json": { rules: { "no-debugger": "error" } } })
+    const jouer = (sandbox: object) =>
+      controler({ sandbox, lsp, faute: "debugger\n", erreur: "`debugger` statement is not allowed", installer })
+    const libre = await jouer(ETEINT)
+    expect(libre).toMatchObject({ agent: true, connectes: ["oxlint"], avis: [] })
+    expect(await jouer(ALLUME)).toEqual(libre)
   }, DELAI)
 })
