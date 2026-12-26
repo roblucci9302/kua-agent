@@ -41,6 +41,15 @@ test("réglages : les textes restés en anglais", () => {
   assert.deepEqual(enAnglais([texte("the value of the user", "valeur")]), [], "une valeur saisie n'est pas un texte de Kua");
 });
 
+test("réglages : OpenCode est un autre produit, et les titres anglais des autorisations sont relevés", () => {
+  for (const faux of ["Ajoute des commandes à opencode.json", "OpenCode", "Configuration .opencode de Home"]) {
+    assert.equal(motsInterdits([texte(faux)]).length, 1, faux);
+  }
+  const titres = ["Bash", "Edit", "Glob", "Grep", "List", "Task", "Skill", "Lsp", "Todoread / Todowrite", "Websearch", "Webfetch", "Swarm", "Mode headless"];
+  assert.deepEqual(enAnglais(titres.map((t) => texte(t))), titres);
+  assert.deepEqual(enAnglais(["Commandes de terminal", "Liste des tâches", "Navigateur invisible", "bash", "code"].map((t) => texte(t))), ["bash"]);
+});
+
 test("réglages : une page jugée, et chacun de ses rouges", () => {
   const bonne = { titre: "Contexte", contenu: 400, controles: 6, deborde: [], coupes: [], textes: [texte("Contexte"), texte("Mémoire")] };
   assert.deepEqual(rouges(jugerPage("context", bonne)), []);

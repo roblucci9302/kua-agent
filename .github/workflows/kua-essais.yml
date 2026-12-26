@@ -63,6 +63,7 @@ jobs:
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5
+        kua pages de Réglages >=17
         kua arret : page >=10
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
