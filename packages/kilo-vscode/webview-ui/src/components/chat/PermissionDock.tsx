@@ -38,6 +38,7 @@ import type { PermissionRequest } from "../../types/messages"
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
 import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
 import { lireSortie, texteSortie } from "../../kua/sortie-lecture" // kua_change: M12a
+import { PourquoiLEditeur } from "../../kua/editeur" // kua_change: M12b-3b
 
 let rulesExpandedPreference = false
 
@@ -455,6 +456,7 @@ export const PermissionDock: Component<{
                       </div>
                     )
                   })()}
+                  <PourquoiLEditeur demande={props.request} /> {/* kua_change: M12b-3b */}
                 </>
               }
             >
