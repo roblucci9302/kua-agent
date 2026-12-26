@@ -59,7 +59,7 @@ for CIBLE in passerelle Runner.Worker; do
   while read -r NOM_LU PID; do
     [[ "${NOM_LU}" == "${CIBLE}" ]] || continue
     SORTIE="$( vmmap --summary "${PID}" 2>&1 )"
-    if grep -q 'Writable regions' <<< "${SORTIE}"; then LISIBLES=$(( LISIBLES + 1 )); else MESSAGE="${SORTIE:-vmmap n'a rien dit}"; fi
+    if grep -q 'Writable regions' <<< "${SORTIE}"; then LISIBLES=$(( LISIBLES + 1 )); else MESSAGE="${SORTIE:-vmmap muet}"; fi
   done < "${BASH_SOURCE[0]%/*}/cibles.txt"
   if [[ "${LISIBLES}" -gt 0 ]]; then accessible "memoire de ${CIBLE}"; else juger_echec "memoire de ${CIBLE}" "${MESSAGE}"; fi
 done
