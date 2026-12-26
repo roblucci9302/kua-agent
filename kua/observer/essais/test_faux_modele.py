@@ -590,6 +590,46 @@ class TestScenarioBac(unittest.TestCase):
         self.assertEqual(self.decider(self.question(), outils=False)["type"], "texte")
 
 
+class TestScenarioReglages(unittest.TestCase):
+    """Les réglages de l'éditeur vus du banc (agent-reglages-editeur) : un geste par demande, puis un texte."""
+
+    def decider(self, messages, outils=True):
+        return faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+
+    def question(self, mot="kua-scenario:reglages"):
+        return [{"role": "system", "content": "..."}, {"role": "user", "content": mot + " Change ce réglage."}]
+
+    def test_demande_a_ecrire_les_reglages_par_un_chemin_absolu_puis_un_texte(self):
+        r = self.decider(self.question())
+        self.assertEqual((r["type"], r["nom"]), ("outil", "write"))
+        self.assertEqual(r["arguments"], {"filePath": os.path.join(DOSSIER, ".vscode", "settings.json"),
+                                          "content": faux_modele.CONTENU_REGLAGES})
+        suite = self.decider(self.question() + [RESULTAT_OUTIL])
+        self.assertEqual((suite["type"], suite["texte"]), ("texte", faux_modele.TEXTE_APRES_REFUS_REGLAGES))
+
+    def test_la_seconde_demande_redemande_sans_compter_les_resultats_d_avant(self):
+        messages = self.question() + [RESULTAT_OUTIL] + self.question("kua-scenario:reglages-encore")[1:]
+        self.assertEqual(self.decider(messages)["nom"], "write")
+        self.assertEqual(self.decider(messages + [RESULTAT_OUTIL])["texte"], faux_modele.TEXTE_APRES_ACCORD_REGLAGES)
+
+    def test_la_commande(self):
+        r = self.decider(self.question("kua-scenario:reglages-commande"))
+        self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", faux_modele.COMMANDE_REGLAGES))
+        self.assertEqual(r["arguments"]["workdir"], DOSSIER)
+        suite = self.decider(self.question("kua-scenario:reglages-commande") + [RESULTAT_OUTIL])
+        self.assertEqual(suite["texte"], faux_modele.TEXTE_APRES_COMMANDE_REGLAGES)
+
+    def test_le_mot_ne_contient_aucun_autre_scenario(self):
+        autres = [v for n, v in vars(faux_modele).items() if n.startswith(("MOT_SCENARIO_", "MOT_"))
+                  and isinstance(v, str) and "reglages" not in v and v != faux_modele.MOT_SCENARIO]
+        for mot in (faux_modele.MOT_SCENARIO_REGLAGES, faux_modele.MOT_SCENARIO_REGLAGES_ENCORE,
+                    faux_modele.MOT_SCENARIO_REGLAGES_COMMANDE):
+            self.assertEqual([a for a in autres if a in mot], [], mot)
+
+    def test_sans_outils_un_texte(self):
+        self.assertEqual(self.decider(self.question(), outils=False)["type"], "texte")
+
+
 class Demarrage(unittest.TestCase):
     def test_ne_resout_pas_le_nom_de_l_adresse_locale(self):
         # Sur un Mac de GitHub au cache DNS vide, la resolution inverse de 127.0.0.1
