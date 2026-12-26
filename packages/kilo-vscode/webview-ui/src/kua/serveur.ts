@@ -24,7 +24,7 @@ export function erreurServeur(erreur: string | undefined, langue: string): strin
 const REFUS = [
   [/MCP server is set by your organization/, "administrateur"],
   [/^Not saved: (?:this MCP server is defined in )?(.+?)(?:\. Edit it there| takes precedence over )/, "ailleurs"],
-  [/(\{(?:env|file):[^}]*\})/, "reference"],
+  [/^Not saved: (.+) could not be read back/, "relu"],
 ] as const
 
 export const texteServeur = (langue: string, cas: string, fichier?: string) =>

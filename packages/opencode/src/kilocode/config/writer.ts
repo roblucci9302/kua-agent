@@ -87,14 +87,26 @@ export namespace KilocodeConfigWriter {
         target: checked,
       }
     }
-    const updated = patchJsonc(before, sousServers(patch, checked.raw)) // kua_change: M12b-2
+    // kua_change: start - M12b-2: these errors quote the file, with its references resolved; say only which file and why
+    const sansLeCiter = async <T>(lire: () => T | Promise<T>) => {
+      try {
+        return await lire()
+      } catch {
+        const cause = "could not be read back: its JSON is invalid, or a {env:…} or {file:…} reference in it cannot be used."
+        throw new ConfigErrorV1.InvalidError({ path: checked.path, message: `Not saved: ${checked.path} ${cause}` })
+      }
+    }
+    await sansLeCiter(() => ConfigParse.jsonc(before, checked.path))
+    const updated = patchJsonc(before, sousServers(patch, checked.raw))
+    const relu = await sansLeCiter(() => ConfigParse.jsonc(updated, checked.path))
+    // kua_change: end
     // Validate the runtime representation, but write the original patched JSONC below.
-    const lowered = ConfigV2Compat.lower(ConfigParse.jsonc(updated, checked.path), checked.path)
+    const lowered = ConfigV2Compat.lower(relu, checked.path) // kua_change
     ConfigParse.schema(Config.Info, lowered.value, checked.path)
     // kua_change: M12b-2, a file that the loader would then skip, with every setting in it, is not written
     const root = input.worktree && input.worktree !== "/" ? input.worktree : input.directory // kua_change
     const borne = checked.scope === "project" ? { root, source: checked.path } : undefined // kua_change
-    if (updated !== before) await KilocodeConfigOverlay.loadUnsafe(checked.path, borne, updated) // kua_change
+    if (updated !== before) await sansLeCiter(() => KilocodeConfigOverlay.loadUnsafe(checked.path, borne, updated)) // kua_change
     const mode = checked.exists
       ? await stat(checked.path).then((info) => info.mode & 0o777)
       : checked.scope === "global"
