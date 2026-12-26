@@ -1,4 +1,4 @@
-"""Essais de kua/observer/echantillonneur.py : arbre de processus et lecture de `lsof -F pcPn`.
+"""Essais de kua/observer/echantillonneur.py : arbre de processus de Kua.
 
 Lancement : python3 -I kua/observer/essais/test_echantillonneur.py
 """
@@ -31,17 +31,15 @@ class Arbre(unittest.TestCase):
         self.assertEqual(echantillonneur.arbre({1: (0, "/sbin/launchd")}, EXE), set())
 
 
-class LsofF(unittest.TestCase):
-    def test_champs(self):
-        texte = "p102\nckilo\nf20\nPTCP\nn10.0.0.5:51000->93.184.216.34:443\nf21\nPTCP\nn*:4096\np101\ncKua Helper\nf30\nPUDP\nn*:5353\n"
-        self.assertEqual(echantillonneur.lire_lsof_f(texte), [
-            ("102", "kilo", "TCP", "10.0.0.5:51000->93.184.216.34:443"),
-            ("102", "kilo", "TCP", "*:4096"),
-            ("101", "Kua Helper", "UDP", "*:5353"),
-        ])
-
-    def test_vide(self):
-        self.assertEqual(echantillonneur.lire_lsof_f(""), [])
+class Releve(unittest.TestCase):
+    def test_un_programme_de_l_application_detache_reste_kua(self):
+        table = {
+            1: (0, "/sbin/launchd"),
+            300: (1, "/tmp/obs/Kua.app/Contents/Frameworks/chrome_crashpad_handler --x"),
+            301: (300, "/usr/bin/curl https://exemple.test"),
+            302: (1, "/tmp/obs/Kua.app.bis/outil"),
+        }
+        self.assertEqual(echantillonneur.arbre(table, EXE, "/tmp/obs/Kua.app"), {300, 301})
 
 
 if __name__ == "__main__":

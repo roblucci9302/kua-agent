@@ -36,6 +36,13 @@ RESULTAT_OUTIL = {"role": "tool", "tool_call_id": "x", "content": "ok"}
 
 
 class Decision(unittest.TestCase):
+    def test_scenario_temoin_reseau_une_commande_puis_un_texte(self):
+        demande = [{"role": "user", "content": "kua-scenario:temoin-reseau Lance le témoin."}]
+        r = faux_modele.decider(requete(UTILISATEUR + [RESULTAT_OUTIL, RESULTAT_OUTIL] + demande), DOSSIER)
+        self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", faux_modele.COMMANDE_TEMOIN_RESEAU))
+        r = faux_modele.decider(requete(demande + [RESULTAT_OUTIL]), DOSSIER)
+        self.assertEqual(r["type"], "texte")
+
     def test_sans_outils_texte(self):
         r = faux_modele.decider(requete(UTILISATEUR, outils=False), DOSSIER)
         self.assertEqual(r["type"], "texte")

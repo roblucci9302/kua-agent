@@ -190,63 +190,174 @@ class LectureDesCaptures(unittest.TestCase):
         self.assertEqual(releve.questions_dns, set())
 
 
-class Lsof(unittest.TestCase):
-    def test_ips_distantes_et_processus(self):
-        dossier = tempfile.mkdtemp()
-        chemin = os.path.join(dossier, "lsof.tsv")
-        with open(chemin, "w") as f:
-            f.write("1000.0\t42\tkilo\tTCP\t10.0.0.5:51000->93.184.216.34:443 (ESTABLISHED)\n")
-            f.write("1001.0\t43\tKua Helper\tTCP\t[2001:db8::5]:51002->[2001:db8::443]:443 (SYN_SENT)\n")
-            f.write("1001.0\t43\tKua Helper\tTCP\t127.0.0.1:51003->127.0.0.1:8080 (ESTABLISHED)\n")
-            f.write("1002.0\t44\tkilo\tTCP\t*:4096 (LISTEN)\n")
-            f.write("ligne cassee\n")
-        kua = analyser.lire_lsof(chemin)
-        self.assertEqual(kua["93.184.216.34"], {"kilo"})
-        self.assertEqual(kua["2001:db8::443"], {"Kua Helper"})
-        self.assertNotIn("127.0.0.1", kua)
+# ---------- captures avec le programme de chaque paquet (pktap de macOS) ----------
+
+SORTANT, ENTRANT = 2, 1
 
 
-class Resultats(unittest.TestCase):
-    def test_temoin_retire_et_fichiers_produits(self):
-        dossier = tempfile.mkdtemp()
-        temoin = ecrire(dossier, "temoin-en0.pcap", pcap([
-            ethernet(paquet_ipv4(KUA, DNS, 17, udp(50010, 53, dns_question("bruit.github.com")))),
-            ethernet(paquet_ipv4(KUA, "198.51.100.7", 6, tcp(52010, 8443, 1, SYN))),
-        ]))
-        seance = ecrire(dossier, "seance-en0.pcap", pcap(seance_type() + [
-            ethernet(paquet_ipv4(KUA, DNS, 17, udp(50011, 53, dns_question("BRUIT.github.com")))),
-            ethernet(paquet_ipv4(KUA, DNS, 17, udp(50012, 53, dns_question("1.0.0.10.in-addr.arpa")))),
-        ]))
-        lsof = os.path.join(dossier, "lsof.tsv")
-        with open(lsof, "w") as f:
-            f.write("1000.0\t42\tkilo\tTCP\t10.0.0.5:51000->93.184.216.34:443 (ESTABLISHED)\n")
-        sortie = os.path.join(dossier, "resultats")
-        code = analyser.main(["--temoin", temoin, "--seance", seance, "--lsof", lsof, "--sortie", sortie])
-        self.assertEqual(code, 0)
+def apple(paquets):
+    """pcapng tel que l'écrit le tcpdump de macOS sur pktap (relevé sur un Mac de GitHub) : un bloc « processus »
+    (0x80000001 : pid, nom) avant le premier paquet qui le cite ; sur chaque paquet, l'option 0x8001 (son programme),
+    0x8003 (le programme pour qui il travaille) et 2 (sens). `paquets` : (octets, programme, pour_qui ou None, sens)."""
+    def bloc(type_bloc, corps):
+        corps += b"\x00" * (-len(corps) % 4)
+        longueur = 12 + len(corps)
+        return struct.pack("<II", type_bloc, longueur) + corps + struct.pack("<I", longueur)
+
+    def option(code, valeur):
+        return struct.pack("<HH", code, len(valeur)) + valeur + b"\x00" * (-len(valeur) % 4)
+
+    sortie = bloc(0x0A0D0D0A, struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1))
+    sortie += bloc(1, struct.pack("<HHI", 1, 0, 65535))
+    rangs = {}
+
+    def rang(programme):
+        nonlocal sortie
+        if programme not in rangs:
+            rangs[programme] = len(rangs)
+            sortie += bloc(0x80000001, struct.pack("<I", programme[0]) + option(2, programme[1].encode()) + option(0, b""))
+        return rangs[programme]
+
+    for donnees, programme, pour_qui, sens in paquets:
+        options = b""
+        if programme is not None:
+            options += option(0x8001, struct.pack("<I", rang(programme)))
+        if pour_qui is not None:
+            options += option(0x8003, struct.pack("<I", rang(pour_qui)))
+        options += option(2, struct.pack("<I", sens)) + option(0, b"")
+        corps = struct.pack("<IIIII", 0, 0, 0, len(donnees), len(donnees)) + donnees + b"\x00" * (-len(donnees) % 4)
+        sortie += bloc(6, corps + options)
+    return sortie
+
+
+HOTE_KUA = (501, "Kua Helper")
+MOTEUR = (502, "kua")
+DNS_MAC = (300, "mDNSResponder")
+BOUTIQUE = (310, "storekitagent")
+DEBUT, FIN = (900, "curl"), (901, "curl")
+
+
+def question(nom, programme=DNS_MAC, pour_qui=None, port=50000):
+    return (ethernet(paquet_ipv4(KUA, DNS, 17, udp(port, 53, dns_question(nom)))), programme, pour_qui, SORTANT)
+
+
+def reponse(nom, ip, port=50000):
+    return (ethernet(paquet_ipv4(DNS, KUA, 17, udp(53, port, dns_reponse(nom, [ip])))), DNS_MAC, None, ENTRANT)
+
+
+def joint(programme, ip, sni=None, port=52000, pour_qui=None):
+    """SYN sortant puis, si `sni`, son ClientHello."""
+    paquets = [(ethernet(paquet_ipv4(KUA, ip, 6, tcp(port, 443, 99, SYN))), programme, pour_qui, SORTANT)]
+    if sni:
+        paquets.append((ethernet(paquet_ipv4(KUA, ip, 6, tcp(port, 443, 100, ACK | PSH, client_hello(sni)))),
+                        programme, pour_qui, SORTANT))
+    return paquets
+
+
+def sentinelles(debut=True, fin=True):
+    return (joint(DEBUT, "203.0.113.1", "example.org", port=40001) if debut else []) + (
+        joint(FIN, "203.0.113.1", "example.org", port=40002) if fin else [])
+
+
+class Verdict(unittest.TestCase):
+    REQUISES = "kua_lance bonjour_marqueur"
+
+    def jouer(self, paquets, kua=(501, 502), vus=(0, 1, 300, 310), verifications=None, capture=None):
+        d = tempfile.mkdtemp()
+        seance = ecrire(d, "seance.pcapng", capture if capture is not None else apple(paquets))
+        processus = ecrire(d, "processus.tsv", "".join(f"{p}\t1\t0.0\tx\n" for p in kua).encode())
+        connus = ecrire(d, "vus.txt", "".join(f"{p}\n" for p in tuple(vus) + tuple(kua)).encode())
+        if verifications is None:
+            verifications = [("kua_lance", "ok"), ("bonjour_marqueur", "ok")]
+        verifs = ecrire(d, "verifications.tsv", "".join(f"{n}\t{e}\tx\n" for n, e in verifications).encode())
+        sortie = os.path.join(d, "resultats")
+        code = analyser.main(["--seance", seance, "--processus", processus, "--vus", connus,
+                              "--sentinelles", "900,901", "--verifications", verifs, "--requises", self.REQUISES,
+                              "--sortie", sortie])
 
         def lire(nom):
             with open(os.path.join(sortie, nom)) as f:
                 return f.read()
 
-        self.assertEqual(lire("domaines-kua.txt"), "api.exemple.com\n")
-        self.assertIn("bruit.github.com", lire("temoin.txt"))
-        bruts = lire("domaines-seance-bruts.txt")
-        ligne_api = [l for l in bruts.splitlines() if l.startswith("api.exemple.com\t")][0]
-        self.assertIn("dns,sni", ligne_api)
-        self.assertIn("93.184.216.34", ligne_api)
-        self.assertIn("\toui\t", ligne_api)  # attribué à Kua par lsof
-        self.assertIn("1.0.0.10.in-addr.arpa", bruts)
-        ip_sans_nom = lire("ip-sans-nom.txt")
-        self.assertIn("198.51.100.7", ip_sans_nom)
-        self.assertNotIn("93.184.216.34", ip_sans_nom)
+        return code, lire
 
-    def test_aucune_capture_de_seance_est_un_echec(self):
-        dossier = tempfile.mkdtemp()
-        temoin = ecrire(dossier, "temoin.pcap", pcap([]))
-        sortie = os.path.join(dossier, "resultats")
-        code = analyser.main(["--temoin", temoin, "--seance", os.path.join(dossier, "absent.pcap"),
-                              "--sortie", sortie])
-        self.assertNotEqual(code, 0)
+    def test_rien_d_autre_joint_les_sites_de_macos_ne_sont_pas_a_kua(self):
+        code, lire = self.jouer(sentinelles() + [question("bag.itunes.apple.com"),
+                                                 reponse("bag.itunes.apple.com", "203.0.113.9")]
+                                + joint(BOUTIQUE, "203.0.113.9", "bag.itunes.apple.com"))
+        self.assertEqual(code, 0)
+        self.assertEqual(lire("domaines-kua.txt"), "")
+        self.assertIn("RIEN D'AUTRE", lire("verdict.txt"))
+        ligne = [l for l in lire("domaines-seance-bruts.txt").splitlines() if l.startswith("bag.itunes")][0].split("\t")
+        self.assertEqual((ligne[3], ligne[4], ligne[5]), ("non", "storekitagent", "non"))
+
+    def test_site_inattendu_nomme_avec_son_programme(self):
+        code, lire = self.jouer(sentinelles() + joint(MOTEUR, "203.0.113.20", "api.kilo.ai"))
+        self.assertEqual(code, 1)
+        self.assertIn("INATTENDU : api.kilo.ai, par kua", lire("verdict.txt"))
+        self.assertEqual(lire("domaines-kua.txt"), "api.kilo.ai\n")
+
+    def test_un_site_de_kua_aussi_joint_par_macos_n_est_pas_excuse(self):
+        code, lire = self.jouer(sentinelles() + joint(BOUTIQUE, "203.0.113.9", "github.com", port=52001)
+                                + joint(HOTE_KUA, "203.0.113.9", "github.com", port=52002))
+        self.assertEqual(code, 1)
+        self.assertIn("github.com, par Kua Helper", lire("verdict.txt"))
+
+    def test_nom_demande_par_macos_pour_kua(self):
+        code, lire = self.jouer(sentinelles() + [question("events.example.net", pour_qui=HOTE_KUA)])
+        self.assertEqual(code, 1)
+        self.assertIn("events.example.net, par Kua Helper", lire("verdict.txt"))
+
+    def test_adresse_sans_nom(self):
+        code, lire = self.jouer(sentinelles() + joint(MOTEUR, "198.51.100.7"))
+        self.assertEqual(code, 1)
+        self.assertIn("198.51.100.7, par kua", lire("verdict.txt"))
+
+    def test_sites_gardes_par_le_porteur_permis_et_listes(self):
+        code, lire = self.jouer(sentinelles() + joint(HOTE_KUA, "203.0.113.30", "open-vsx.org")
+                                + joint(HOTE_KUA, "203.0.113.31", "raw.githubusercontent.com", port=52001))
+        self.assertEqual(code, 0)
+        self.assertEqual(lire("domaines-kua.txt"), "open-vsx.org\nraw.githubusercontent.com\n")
+        self.assertIn("open-vsx.org", lire("verdict.txt"))
+
+    def test_programme_jamais_releve_pas_pu_verifier(self):
+        code, lire = self.jouer(sentinelles() + joint((777, "git-remote-https"), "203.0.113.40", "github.com"))
+        self.assertEqual(code, 2)
+        self.assertIn("PAS PU VÉRIFIER", lire("verdict.txt"))
+        self.assertIn("github.com, par git-remote-https", lire("verdict.txt"))
+
+    def test_capture_vide_jamais_vert(self):
+        self.assertEqual(self.jouer([])[0], 2)
+
+    def test_sentinelle_de_fin_absente(self):
+        self.assertEqual(self.jouer(sentinelles(fin=False))[0], 2)
+
+    def test_capture_sans_programme(self):
+        self.assertEqual(self.jouer([], capture=pcap(seance_type()))[0], 2)
+
+    def test_capture_illisible(self):
+        self.assertEqual(self.jouer([], capture=b"ceci n'est pas une capture, mais assez long")[0], 2)
+
+    def test_agent_muet_jamais_vert(self):
+        code, lire = self.jouer(sentinelles(), verifications=[("kua_lance", "ok"), ("bonjour_marqueur", "echec")])
+        self.assertEqual(code, 2)
+        self.assertIn("bonjour_marqueur", lire("verdict.txt"))
+
+    def test_verification_absente_jamais_vert(self):
+        self.assertEqual(self.jouer(sentinelles(), verifications=[("kua_lance", "ok")])[0], 2)
+
+    def test_kua_jamais_releve(self):
+        self.assertEqual(self.jouer(sentinelles(), kua=())[0], 2)
+
+    def test_inattendu_l_emporte_sur_pas_pu_verifier(self):
+        code, _ = self.jouer(joint(MOTEUR, "203.0.113.20", "api.kilo.ai"), verifications=[])
+        self.assertEqual(code, 1)
+
+    def test_voit_le_programme_dans_une_capture(self):
+        d = tempfile.mkdtemp()
+        capture = ecrire(d, "c.pcapng", apple(sentinelles(fin=False)))
+        self.assertEqual(analyser.main(["--voit", "900", "--seance", capture]), 0)
+        self.assertEqual(analyser.main(["--voit", "901", "--seance", capture]), 1)
 
 
 if __name__ == "__main__":
