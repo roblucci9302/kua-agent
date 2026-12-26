@@ -47,6 +47,11 @@ Ajouté :
   GitHub (Intel), date chaque étape entre le lancement et le champ de saisie utilisable (premier
   lancement, deuxième, sans l'agent, profil neuf, application déplacée ; avec quarantaine, moteur
   préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
+  `chaud+<variante>+…`, `froid+…`, `pages+…` et `premier+…` comparent des variantes tour à tour sur la même machine (application déjà
+  ouverte, ou copie neuve) ; les variantes changent la copie mesurée, jamais ce qui est livré.
+  `avant-sans-fichier` pose la page d'un autre run de `kua-extension.yml` (entrée `avant_run`), pour un avant/après.
+  Chaque lancement relève aussi la plus longue pause de la page dans les 5 s qui suivent la saisie.
+  L'indexation de Spotlight est coupée avant de mesurer : elle prenait jusqu'aux trois quarts du processeur de ces Mac neufs.
   Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `<moteur> serve --port 0` (`bin/kua` pour le nôtre depuis M1, `bin/kilo` pour
@@ -180,9 +185,30 @@ Ajouté :
   `versions` (préparer, valider et pousser vers un distant nu jetable, jugé par son `git log`). Le banc règle le profil
   jetable pour que la boîte « enregistrer » et les confirmations soient dessinées par l'éditeur. Chaque mode a son témoin
   `-temoin` qui doit sortir rouge (un scénario chacun, `temoin-*.json` : le compte rendu s'arrête à la première étape rouge).
+  Deuxième série (`kua/ecran/capacites-2.mjs`, que `mesurer-coque.mjs` importe ; scénario `capacites-2.json`, essais
+  `capacites-2.test.mjs`) : `agent-diagrammes` (diagramme Mermaid et équations en clair puis en sombre, diagramme
+  invalide), `agent-contexte` (jauge, détail, compactage, jauge qui baisse ; le faux modèle annonce un usage
+  proportionnel à ce qu'il reçoit), `agent-arriere-plan` (commande longue lancée, lue, arrêtée ; processus comptés par
+  `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
+  scénario `temoin-*.json` par mode.
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
   modèle reçoit.
+- Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
+  `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
+  par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
+  (`kua_change`) : la barre de la jauge, de largeur nulle chez Kilo, prend sa place. `context/session.tsx` et
+  `ContextProgress.tsx` (`kua_change`) : après un résumé, la jauge n'annonce pas l'ancienne taille, elle attend la
+  demande suivante. `VscodeUserMessage.tsx`
+  (`kua_change`) : le message de compactage montre un repère (`kua/compactage-repere.tsx`), qui dit le
+  résumé en cours, fait ou raté d'après le message de résumé (`kua/compactage.ts`). Un résumé refusé par le modèle
+  n'est plus retenté à la place de la demande suivante, qui restait sans réponse (`opencode/src/session/prompt.ts`). Les états des commandes en
+  arrière-plan sont traduits et leur durée de vie n'est pas montrée (`kua/arriere.ts`). Comptes à la française
+  (`kua/compte.ts`), « Jetons » (`TaskUsage.tsx`), lignes du tableau dans la carte d'un sous-agent
+  (`kua/tableau.ts`, `TaskToolExpanded.tsx`), « Commande » et message d'échec d'un diagramme (`kua/textes.ts` ; le
+  message du moteur de dessin va au journal, `packages/ui/.../markdown-mermaid.ts`).
+  Le même fichier redessine les diagrammes affichés quand le thème change. Essais :
+  `tests/unit/kua/capacites.test.ts` et `capacites-etats.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
@@ -1153,6 +1179,20 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
+  La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
+  jeton (la règle des scripts ne change pas) : les diagrammes, les grammaires et thèmes de coloration dans
+  `dist/kua-suite.js`, demandé au repos une fois la saisie là ou dès qu'un module est réclamé ; les dictionnaires des
+  langues autres que l'anglais et le français dans un `dist/kua-langue-<code>.js` chacun, demandé quand la langue l'est.
+  Un fichier qui manque est redemandé deux fois (après 1 s puis 4 s). Au-delà : le texte et les modifications de fichier
+  se lisent sans couleur, un diagramme reste en source, la langue reste l'anglais, et le prochain besoin redemande.
+  Pour qu'une modification de fichier se lise avant sa grammaire, `webview-ui/src/kua/lisible.ts` entoure les deux
+  rendus de `@pierre/diffs` (la bibliothèque n'est pas modifiée ; à revérifier à chaque nouvelle version). `fast-check`,
+  bibliothèque d'essais importée par `effect`, est remplacée par un module vide : la page ne fabrique pas de valeurs
+  d'essai. Un module à état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`).
+  Ajouté, sous `kilo-vscode/` : `script/kua-differe.js`, `script/kua-partage.js`, `script/kua-depart.ts`,
+  `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
+  `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est
+  plus gardé), `kua/construire-extension.sh`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

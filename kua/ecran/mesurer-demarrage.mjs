@@ -3,15 +3,19 @@
 // seuil, aucun verdict. Une seule horloge (Date.now de la machine) : instant du lancement, horodatages de la console de
 // l'hôte d'extensions (débogueur de Node), marques de VS Code et de la page (performance.timeOrigin + startTime).
 // Usage : node kua/ecran/mesurer-demarrage.mjs <Kua.app> <sortie> <preparation>
-//   preparation : sans | quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
-//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) | essai-playwright
-//   (même machine, application déjà ouverte, profil neuf à chaque fois : en alternance telle quelle, puis avec
-//   playwright-core remplacé par un module vide, pour mesurer ce que coûte son chargement)
+//   preparation : sans | indexation (Spotlight laissé en marche : témoin de la machine) |
+//   quarantaine | moteur-prechauffe | francais | editeur-seul | sans-debogueur (rien n'est attaché à
+//   l'hôte d'extensions : témoin de l'instrument) | profil (profil CPU de l'hôte d'extensions : ses temps sont à part) |
+//   chaud+<variante>+… (même machine, application déjà ouverte : chaque variante à son tour, profil neuf puis deuxième
+//   lancement, en changeant l'ordre à chaque passage) | froid+<variante>+… (de même, mais chaque fois sur une copie neuve de
+//   l'application : un premier lancement rejoué) | pages+<variante>+… (profils CPU de la fenêtre et de la vue) |
+//   premier+<variante> (une variante, sur une application jamais ouverte : le vrai premier lancement, puis le deuxième)
+//   Les variantes (VARIANTES) changent une seule chose, dans la copie mesurée seulement : jamais dans ce qui est livré.
 // Lancements, dans l'ordre : premier (copie jamais ouverte, profil neuf), deuxieme, sans-agent (--disable-extension),
 // profil-neuf (application déjà ouverte), deplace (même premier profil, application renommée).
 
-import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { argumentsKua, connecter, langueDuSysteme, preparerEspace } from "./mesurer-coque.mjs";
@@ -20,6 +24,8 @@ const ID_AGENT = "kua.agent";
 const DELAI_MS = 90_000;
 const DELAI_SANS_AGENT_MS = 20_000;
 const PAS_MS = 50;
+const PAUSES_MS = 5_000;
+const DEPART = Date.now();
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
 const [cheminApp, dossierSortie, preparation] = process.argv.slice(2);
@@ -28,6 +34,9 @@ mkdirSync(dossierSortie, { recursive: true });
 let app = realpathSync(resolve(cheminApp));
 const agentLa = existsSync(join(app, "Contents", "Resources", "app", "extensions", ID_AGENT));
 const TSV = join(dossierSortie, "etapes.tsv");
+
+const [COMPARAISON, ...CHOISIES] = /^(chaud|froid|pages|premier)\+/.test(preparation) ? preparation.split("+") : [null];
+const AVEC_PAGES = COMPARAISON === "pages";
 
 const portLibre = () => new Promise((fin) => {
   const serveur = createServer();
@@ -66,7 +75,14 @@ const EXPR_VUE = `(() => {
   const texte = d.body.innerText.replace(/\\s+/g, ' ').trim();
   const saisie = [...d.querySelectorAll('textarea, input[type=email], input[type=text]')]
     .find((e) => vu(e) && !e.disabled && !e.readOnly && !e.closest('[inert]'));
+  // Les tâches longues de la page, relevées dès qu'elle existe (les précédentes comprises).
+  if (!w.__kuaPauses) {
+    w.__kuaPauses = [];
+    new w.PerformanceObserver((l) => w.__kuaPauses.push(...l.getEntries().map((e) => [e.startTime, e.duration])))
+      .observe({ type: 'longtask', buffered: true });
+  }
   return { texte: texte.slice(0, 160), saisie: saisie ? saisie.tagName.toLowerCase() : null,
+    maintenant: w.performance.now(), pauses: w.__kuaPauses,
     origine: w.performance.timeOrigin,
     ressources: w.performance.getEntriesByType('resource').filter((r) => /\\.(js|css)(\\?|$)/.test(r.name))
       .map((r) => ({ nom: r.name.split('/').pop().slice(0, 60), debut: r.startTime, fin: r.responseEnd, octets: r.decodedBodySize })) };
@@ -99,13 +115,46 @@ async function suivreHote(port, fin) {
   return { client, evaluer, demarre: lu.maintenant - lu.uptime * 1000, connecte: Date.now() };
 }
 
+async function demarrerProfil(client) {
+  await client.envoyer("Profiler.enable");
+  await client.envoyer("Profiler.setSamplingInterval", { interval: 1000 });
+  await client.envoyer("Profiler.start");
+  client.profilA = Date.now();
+}
+
+async function garderProfil(client, nom, debut) {
+  const { profile } = await client.envoyer("Profiler.stop");
+  writeFileSync(join(dossierSortie, `${nom}.cpuprofile`), JSON.stringify({ ...profile, kuaDebut: (client.profilA - debut) / 1000 }));
+}
+
+// Processeur pris par chaque programme de la machine, relevé chaque seconde : [seconde, { programme: secondes de calcul cumulées }].
+function suivreProcesseur(debut) {
+  const releves = [];
+  const relever = () => execFile("ps", ["-Ac", "-o", "pid=", "-o", "time=", "-o", "comm="], { maxBuffer: 1 << 22 }, (e, sortie) => {
+    if (e) return;
+    const cumul = {};
+    for (const l of sortie.split("\n")) {
+      const lu = l.match(/^\s*(\d+)\s+(?:(\d+):)?(\d+):([\d.]+)\s+(.+)$/);
+      if (!lu) continue;
+      const s = Number(lu[2] ?? 0) * 3600 + Number(lu[3]) * 60 + Number(lu[4]);
+      if (s >= 0.05) cumul[`${lu[5].trim()}#${lu[1]}`] = Number(s.toFixed(2));
+    }
+    releves.push([(Date.now() - debut) / 1000, cumul]);
+  });
+  relever();
+  const minuterie = setInterval(relever, 1000);
+  return { releves, arreter: () => clearInterval(minuterie) };
+}
+
 async function suivreVue(port, t, fin) {
   const trouvee = await cible(port, (c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView"), fin);
   if (!trouvee) return null;
   t("vue créée", Date.now());
   const client = await connecter(trouvee.webSocketDebuggerUrl);
+  if (AVEC_PAGES) await demarrerProfil(client);
   let dernier = null;
   const textes = [];
+  let saisieA = null;
   while (Date.now() < fin) {
     const lu = await Promise.race([client.evaluer(EXPR_VUE).catch(() => null), attendre(3000).then(() => null)]);
     const a = Date.now();
@@ -117,11 +166,24 @@ async function suivreVue(port, t, fin) {
         if (!/Initiali[sz]/.test(lu.texte)) t("page complète (plus d'« Initialisation »)", a);
       }
       if (lu.saisie) t("saisie utilisable", a);
+      if (lu.saisie) saisieA ??= lu.maintenant;
       if (lu.saisie && !/Initiali[sz]/.test(lu.texte)) break;
     }
     await attendre(PAS_MS);
   }
-  return { client, dernier, textes };
+  // La suite de la page arrive après la saisie : la plus longue pause des cinq secondes qui suivent dit si la frappe
+  // accroche. Zéro : aucune tâche de plus de 50 ms.
+  let pause = null;
+  if (saisieA !== null) {
+    await attendre(PAUSES_MS);
+    const lu = await Promise.race([client.evaluer(EXPR_VUE).catch(() => null), attendre(3000).then(() => null)]);
+    if (lu) {
+      dernier = lu;
+      const durees = lu.pauses.filter(([debut, duree]) => debut + duree > saisieA && debut < saisieA + PAUSES_MS).map(([, d]) => d);
+      pause = Math.max(0, ...durees) / 1000;
+    }
+  }
+  return { client, dernier, textes, pause };
 }
 
 const restes = (chemin) => {
@@ -172,12 +234,13 @@ function datesDesJournaux(profil, debut) {
   return dates;
 }
 
-async function lancer(situation, profil, options = [], attendreAgent = agentLa) {
+async function lancer(situation, profil, options = [], attendreAgent = agentLa, { avecDebogueur = preparation !== "sans-debogueur", avecFichier = true, rang = "" } = {}) {
   const port = await portLibre();
   const portHote = await portLibre();
-  const debogueur = preparation === "sans-debogueur" ? [] : [`--inspect-extensions=${portHote}`];
-  const args = [...argumentsKua(profil.espace, port, true), ...debogueur, ...options];
+  const debogueur = avecDebogueur ? [`--inspect-extensions=${portHote}`] : [];
+  const args = [...argumentsKua(profil.espace, port, avecFichier), ...debogueur, ...options];
   const debut = Date.now();
+  const processeur = suivreProcesseur(debut);
   const processus = spawn(join(app, "Contents", "MacOS", "Kua"), args, { stdio: "ignore", env: profil.env });
   let sortie = null;
   processus.on("exit", (code, signal) => { sortie = `${code ?? signal}`; });
@@ -196,10 +259,15 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     if (trouvee) {
       t("processus : page annoncée au débogueur", Date.now());
       page = await connecter(trouvee.webSocketDebuggerUrl);
+      if (AVEC_PAGES) await demarrerProfil(page);
     }
     hote = await suiviHote;
     vue = await suiviVue;
     if (!attendreAgent) await attendre(Math.max(0, fin - Date.now()));
+    processeur.arreter();
+    detail.processeur = processeur.releves;
+    if (AVEC_PAGES && page) await garderProfil(page, `${situation}-fenetre${rang}`, debut);
+    if (AVEC_PAGES && vue) await garderProfil(vue.client, `${situation}-vue${rang}`, debut);
     if (page) {
       const lu = await page.evaluer(EXPR_PAGE);
       t("page de la fenêtre créée", lu.origine);
@@ -233,8 +301,10 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
         .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ")]);
     }
     detail.vue = vue && { textes: vue.textes.map((x) => [(x.a - debut) / 1000, x.texte]), saisie: vue.dernier?.saisie,
-      origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources };
+      origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources,
+      pause: vue.pause };
   } finally {
+    processeur.arreter();
     detail.sortie = sortie;
     page?.fermer();
     hote?.client.fermer();
@@ -246,8 +316,9 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa) 
     const js = detail.vue.ressources.find((r) => r.nom === "webview.js");
     if (js) etapes.set("durée : lecture de webview.js par la vue", (js.fin - js.debut) / 1000);
   }
+  if (detail.vue?.pause != null) etapes.set("durée : plus longue pause de la page, 5 s après la saisie", detail.vue.pause);
   detail.etapes = [...etapes].sort((a, b) => a[1] - b[1]);
-  writeFileSync(join(dossierSortie, `${situation}.json`), JSON.stringify(detail, null, 1));
+  writeFileSync(join(dossierSortie, `${situation}${rang}.json`), JSON.stringify(detail, null, 1));
   console.log(`\n== ${preparation} / ${situation}${sortie ? ` (sorti : ${sortie})` : ""}`);
   for (const [nom, s] of detail.etapes) {
     console.log(`${s.toFixed(2).padStart(7)} s  ${nom}`);
@@ -273,10 +344,127 @@ const chrono = (nom, commande, args) => {
   appendFileSync(TSV, `${preparation}\tbinaire\t${nom}\t${s.toFixed(3)}\n`);
 };
 
+// Remplace dans un fichier de l'application, à un seul endroit, et rend de quoi remettre l'original.
+function remplacer(chemin, motif, par) {
+  const avant = readFileSync(chemin, "utf8");
+  const lus = [...avant.matchAll(motif)];
+  if (lus.length !== 1) {
+    const repere = avant.indexOf(motif.source.match(/[\w\\.]{12,}/)[0].replaceAll("\\", ""));
+    throw new Error(`${lus.length} endroits au lieu d'un dans ${chemin} ; autour : ${repere < 0 ? "repère absent" : avant.slice(repere - 200, repere + 3500)}`);
+  }
+  console.log(`remplacé : …${lus[0][0].slice(-60)}`);
+  writeFileSync(chemin, avant.replace(motif, par));
+  return () => writeFileSync(chemin, avant);
+}
+
+const ressource = (racine, ...reste) => join(racine, "Contents", "Resources", "app", ...reste);
+// La contribution qui ouvre l'agent à droite, créée avec la fenêtre (BlockRestore) et non au premier moment libre (AfterRestored).
+const agentTot = (racine) => remplacer(ressource(racine, "out", "vs", "workbench", "workbench.desktop.main.js"),
+  /(workbench\.contrib\.kuaAgentADroite"(?:(?!workbench\.contrib\.)[^])*?[\w$]+\(([\w$]+)\.ID,\2,[\w$]+\.)AfterRestored\)/g, "$1BlockRestore)");
+// Le moteur ne part qu'une minute plus tard : ce que coûte sa concurrence pendant l'ouverture.
+const moteurTard = (racine) => {
+  const chemin = ressource(racine, "extensions", ID_AGENT, "bin", "kua");
+  renameSync(chemin, `${chemin}-reel`);
+  writeFileSync(chemin, `#!/bin/sh\nsleep 60\nexec "$0-reel" "$@"\n`, { mode: 0o755 });
+  return () => renameSync(`${chemin}-reel`, chemin);
+};
+// La page de l'agent d'avant, pour comparer les deux sur la même machine : ses fichiers sont lus dans KUA_AVANT (le `dist`
+// d'un autre run de l'extension) et posés à la place des livrés dans la copie mesurée.
+const pageAvant = (racine) => {
+  const source = process.env.KUA_AVANT;
+  if (!source) throw new Error("variante « avant » sans KUA_AVANT");
+  const remises = ["webview.js", "webview.css", "agent-manager.js", "agent-manager.css"].map((nom) => {
+    const chemin = ressource(racine, "extensions", ID_AGENT, "dist", nom);
+    const livre = readFileSync(chemin);
+    writeFileSync(chemin, readFileSync(join(source, nom)));
+    console.log(`${nom} : ${livre.length} octets livrés, ${statSync(chemin).size} posés`);
+    return () => writeFileSync(chemin, livre);
+  });
+  return () => remises.forEach((remettre) => remettre());
+};
+const VARIANTES = {
+  "avant-sans-fichier": { poser: [pageAvant], suivi: { avecFichier: false } },
+  "tel-quel": {},
+  "agent-tot": { poser: [agentTot] },
+  "moteur-tard": { poser: [moteurTard] },
+  "tot-et-tard": { poser: [agentTot, moteurTard] },
+  "sans-git": { options: ["vscode.git", "vscode.github", "vscode.git-base"].flatMap((id) => ["--disable-extension", id]) },
+  "sans-debogueur": { suivi: { avecDebogueur: false } },
+  // Aucun fichier TypeScript ouvert avec le dossier : ses deux serveurs ne partent pas.
+  "sans-fichier": { suivi: { avecFichier: false } },
+  "tot-sans-fichier": { poser: [agentTot], suivi: { avecFichier: false } },
+  // Profil neuf, mais caches de code de la fenêtre déjà faits par un lancement précédent de la même application.
+  "caches-faits": { caches: true },
+};
+
+// Une machine de GitHub indexe son disque pendant ses premières minutes (Spotlight) : jusqu'aux trois quarts du processeur,
+// pris à l'application mesurée. L'indexation est coupée, puis on attend que la machine soit au repos.
+async function calmerLaMachine() {
+  const occupation = async () => {
+    const releve = suivreProcesseur(Date.now());
+    await attendre(5500);
+    releve.arreter();
+    const [avant, apres] = [releve.releves[0], releve.releves.at(-1)];
+    const pris = Object.entries(apres[1]).reduce((somme, [nom, s]) => somme + Math.max(0, s - (avant[1][nom] ?? s)), 0);
+    return pris / (apres[0] - avant[0]);
+  };
+  const noter = (nom, s) => { console.log(`${nom} : ${s.toFixed(2)}`); appendFileSync(TSV, `${preparation}\tmachine\t${nom}\t${s.toFixed(3)}\n`); };
+  noter("cœurs occupés sans Kua, à l'arrivée", await occupation());
+  if (preparation === "indexation") return;
+  execFileSync("sudo", ["-n", "mdutil", "-a", "-i", "off"], { stdio: "ignore" });
+  const fin = Date.now() + 120_000;
+  let pris = await occupation();
+  while (pris > 0.4 && Date.now() < fin) pris = await occupation();
+  noter("cœurs occupés sans Kua, indexation coupée", pris);
+}
+
+async function comparer() {
+  const inconnues = CHOISIES.filter((v) => !VARIANTES[v]);
+  if (!CHOISIES.length || inconnues.length) throw new Error(`variantes inconnues : ${inconnues.join(", ")}`);
+  const originale = app;
+  if (COMPARAISON === "premier") {
+    // Une seule variante par machine : elle est posée avant que l'application ait jamais été ouverte.
+    const v = VARIANTES[CHOISIES[0]];
+    for (const poser of v.poser ?? []) poser(app);
+    const profil = profilNeuf();
+    await lancer("premier", profil, v.options, agentLa, v.suivi);
+    await lancer("deuxieme", profil, v.options, agentLa, v.suivi);
+    return;
+  }
+  const temoin = profilNeuf();
+  await lancer("premier", temoin);
+  await lancer("deuxieme", temoin);
+  for (let passage = 0; Date.now() - DEPART < 17 * 60_000 && passage < 6; passage++) {
+    for (const nom of CHOISIES.map((_, i) => CHOISIES[(i + passage) % CHOISIES.length])) {
+      const v = VARIANTES[nom];
+      const ailleurs = join(originale, "..", "..", `copie-${Date.now()}`);
+      if (COMPARAISON === "froid") {
+        mkdirSync(ailleurs);
+        execFileSync("ditto", [originale, join(ailleurs, "Kua.app")]);
+        app = realpathSync(join(ailleurs, "Kua.app"));
+      }
+      const remettre = (v.poser ?? []).map((poser) => poser(app));
+      if (COMPARAISON === "froid") await attendre(10_000);
+      try {
+        const profil = profilNeuf();
+        if (v.caches) cpSync(join(temoin.espace.profil, "CachedData"), join(profil.espace.profil, "CachedData"), { recursive: true, preserveTimestamps: true });
+        const suivi = { ...v.suivi, rang: `-${passage}` };
+        await lancer(`${nom} neuf`, profil, v.options, agentLa, suivi);
+        await lancer(`${nom} deuxieme`, profil, v.options, agentLa, suivi);
+      } finally {
+        for (const refaire of remettre.reverse()) refaire();
+        app = originale;
+        rmSync(ailleurs, { recursive: true, force: true });
+      }
+    }
+  }
+}
+
 const moteur = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT, "bin", "kua");
 const systeme = preparation === "francais" ? langueDuSysteme() : null;
 try {
   systeme?.regler("fr-FR");
+  await calmerLaMachine();
   if (preparation === "quarantaine") {
     const marque = `0083;${Math.floor(Date.now() / 1000).toString(16)};Safari;`;
     execFileSync("xattr", ["-r", "-w", "com.apple.quarantine", marque, app]);
@@ -286,16 +474,8 @@ try {
     chrono("moteur --version, 1re fois", moteur, ["--version"]);
     chrono("moteur --version, 2e fois", moteur, ["--version"]);
   }
-  if (preparation === "essai-playwright") {
-    const entree = join(app, "Contents", "Resources", "app", "extensions", ID_AGENT, "dist", "node_modules", "playwright-core", "index.js");
-    const entier = readFileSync(entree, "utf8");
-    await lancer("chauffe", profilNeuf());
-    for (let rang = 1; rang <= 5; rang++) {
-      writeFileSync(entree, entier);
-      await lancer("tel-quel", profilNeuf());
-      writeFileSync(entree, "module.exports = { chromium: {}, firefox: {}, webkit: {} }\n");
-      await lancer("sans-playwright", profilNeuf());
-    }
+  if (COMPARAISON) {
+    await comparer();
     process.exit(0);
   }
   const premierProfil = profilNeuf();

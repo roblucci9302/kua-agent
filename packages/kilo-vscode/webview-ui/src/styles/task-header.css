@@ -198,6 +198,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* kua_change: le déclencheur de l'info-bulle prend la place de la barre ; sinon la barre a une largeur nulle */
+.context-progress > [data-component="tooltip-trigger"] {
+  flex: 1;
+  min-width: 0;
+}
+
 .context-progress-bar {
   flex: 1;
   display: flex;
