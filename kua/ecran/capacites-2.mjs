@@ -100,7 +100,7 @@ export function installerCapacites2(banc) {
     const panneau = p.querySelector('[data-component="markdown-mermaid"]');
     const svg = panneau?.querySelector('svg:not([data-component="icon"] svg)');
     const dessin = [...(panneau?.querySelectorAll('svg') ?? [])].find((s) => s.querySelector('g.node')) ?? svg;
-    const boite = dessin?.getBoundingClientRect();
+    const cadreDessin = dessin?.getBoundingClientRect();
     const libelles = ${JSON.stringify(LIBELLES_SCHEMA)}.map((texte) => {
       const e = [...(dessin?.querySelectorAll('*') ?? [])].filter((x) => x.textContent.trim() === texte).at(-1);
       if (!e) return { texte, absent: true };
@@ -121,8 +121,8 @@ export function installerCapacites2(banc) {
     const fil = p.getBoundingClientRect();
     return {
       etat: panneau?.getAttribute('data-state') ?? null,
-      svg: boite ? { largeur: Math.round(boite.width), hauteur: Math.round(boite.height), noeuds: dessin.querySelectorAll('g.node').length,
-        deborde: boite.right > fil.right + 1 } : null,
+      svg: cadreDessin ? { largeur: Math.round(cadreDessin.width), hauteur: Math.round(cadreDessin.height), noeuds: dessin.querySelectorAll('g.node').length,
+        deborde: cadreDessin.right > fil.right + 1 } : null,
       libelles,
       sourceCachee: [...p.querySelectorAll('pre code[data-lang="mermaid"]')].every((e) => !visible(e.parentElement)),
       enLigne: composee(enLigne), bloc: composee(bloc),
