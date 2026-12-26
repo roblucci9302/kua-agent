@@ -198,6 +198,11 @@ test("serveurs : l'avis du fichier de l'utilisateur abîmé est jugé sur son te
 });
 
 test("serveurs : le réglage d'avant est en vigueur quand la page du serveur le montre encore", () => {
-  assert.deepEqual(rouges(serveurs.jugerEnVigueur({ valeurs: ["kua-banc-commande-absente", NOUVEAU] })), []);
-  for (const vue of [null, { valeurs: [] }, { valeurs: [ANCIEN] }]) assert.equal(rouges(serveurs.jugerEnVigueur(vue)).length, 1);
+  const bonne = { valeurs: ["kua-banc-commande-absente", NOUVEAU], phrase: "Ce réglage est défini dans ~/.config/kua/kilo.jsonc : c'est là qu'il se modifie.", ouvrir: true };
+  const noms = ["fichier abîmé : le dernier réglage enregistré reste en vigueur", "la page du serveur nomme le fichier abîmé, et l'ouvre"];
+  assert.deepEqual(rouges(serveurs.jugerEnVigueur(bonne, FICHIER_A_MOI)), []);
+  assert.deepEqual(rouges(serveurs.jugerEnVigueur(null, FICHIER_A_MOI)), noms);
+  for (const valeurs of [[], [ANCIEN]]) assert.deepEqual(rouges(serveurs.jugerEnVigueur({ ...bonne, valeurs }, FICHIER_A_MOI)), noms.slice(0, 1));
+  for (const faux of [{ phrase: "Ce serveur MCP est réglé par ton organisation ou l'administrateur de ton Mac." }, { phrase: "" }, { ouvrir: false }])
+    assert.deepEqual(rouges(serveurs.jugerEnVigueur({ ...bonne, ...faux }, FICHIER_A_MOI)), noms.slice(1));
 });

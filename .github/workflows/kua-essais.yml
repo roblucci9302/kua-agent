@@ -275,7 +275,7 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
-        kua reglages : fichier casse >=35
+        kua reglages : fichier casse >=38
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42

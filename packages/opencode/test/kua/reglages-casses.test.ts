@@ -24,6 +24,8 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Agent } from "@/agent/agent"
 import { Config } from "@/config/config"
 import { ConfigValidation } from "@/kilocode/config-validation"
+import { KilocodeConfigOverlay } from "@/kilocode/config/overlay"
+import { KilocodeConfigSources } from "@/kilocode/config/sources"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { Permission } from "@/permission"
@@ -308,6 +310,28 @@ describe("kua reglages : fichier casse", () => {
       expect(await scene(projet, commande("ls -la"))).toBe("refus")
     }
   })
+
+  for (const nom of ["mal écrit", "d'un mauvais type", "illisible"])
+    essai(`${nom} : la page d'un serveur de l'utilisateur nomme son fichier, sa référence non remplacée, sans rien laisser modifier`, async () => {
+      const serveur = { type: "local", command: ["absent"], environment: { CLE: "{env:KUA_ESSAI_ABSENTE}" }, enabled: false }
+      const { projet } = monde({ "kilo.json": SAIN, "kilo.jsonc": { mcp: { mien: serveur } } })
+      await scene(projet, reglages)
+      PANNES[nom]!(fichier("kilo.jsonc"))
+      const vue = await scene(
+        projet,
+        Effect.gen(function* () {
+          const config = yield* Config.Service
+          const [effective, global] = [yield* config.get(), yield* config.getGlobal()]
+          return yield* Effect.promise(async () => {
+            const { sources } = await KilocodeConfigSources.list({ directory: projet })
+            return KilocodeConfigOverlay.resolve({ directory: projet, scope: "global", effective, global, sources })
+          })
+        }),
+      )
+      expect(vue.collections.mcp).toMatchObject([
+        { key: "mien", source: "global", editable: false, reason: fichier("kilo.jsonc"), global: serveur },
+      ])
+    })
 
   essai("l'erreur d'un enregistrement ne recopie pas le fichier", async () => {
     const issue = await scene(
