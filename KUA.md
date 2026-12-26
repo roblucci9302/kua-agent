@@ -1042,7 +1042,8 @@ Marqués `kua_change` :
   `projet-textes.ts`. Essais : `projet-commandes.test.ts`, `projet-commandes-reel.test.ts` (vrai bac, témoin bac éteint) ;
   le Mac sans bac n'est joué qu'avec un système simulé (`projet-commandes.test.ts`, `projet-reglages.test.ts`).
   Modifié, sous `opencode/src/` : `config/config.ts`, `config/command.ts`, `command/index.ts`, `session/prompt.ts`,
-  `skill/index.ts`, `lsp/launch.ts` et, sous `kilocode/`, `skill/trust.ts`, `workflows-migrator.ts`, `config/config.ts`, `command/override.ts`,
+  `skill/index.ts`, `lsp/launch.ts` et, sous `kilocode/`, `skill/trust.ts`, `workflows-migrator.ts`,
+  `config/config.ts`, `config/variable.ts`, `command/override.ts`,
   `command-timeout.ts`, `process/env.ts`, `skills/inject.ts`, `ts-check.ts`, `tui/config.ts`. `CommandTimeout.texts` n'a plus
   de lecteur ici ; il reste, c'est du code de Kilo que son essai tient.
   Limites. Un second clone du même dépôt n'est pas une de ses copies : un lien de l'utilisateur vers lui reste de confiance ; de

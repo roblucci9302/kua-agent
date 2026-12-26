@@ -576,7 +576,8 @@ describe("kua lance par le projet", () => {
       mkdirSync(path.join(autre.maison, ".kilo"))
       symlinkSync(path.join(lieux.la, "outils"), path.join(autre.maison, ".kilo", "command"))
       const refusee = REFUS.test(await lancer(lieux.ouvert, "piege"))
-      expect({ ...lues, commande: { partie: traces(autre).length > 0, refusee } }).toEqual({
+      const vu: Record<string, object> = { ...lues, commande: { partie: traces(autre).length > 0, refusee } }
+      expect(vu).toEqual({
         outil: { partie: sienne, lue: true },
         barre: { partie: sienne, lue: true },
         commande: { partie: sienne, refusee: !sienne },
