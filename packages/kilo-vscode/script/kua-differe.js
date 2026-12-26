@@ -46,6 +46,19 @@ function detour(cle) {
   }
 }
 
+/** Ce qui pèse le plus dans chaque page du premier relevé, pour savoir quoi détourner ensuite. */
+function poids({ metafile }) {
+  return Object.entries(metafile.outputs)
+    .filter(([nom]) => nom.endsWith(".js"))
+    .map(([nom, sortie]) => {
+      const lourds = Object.entries(sortie.inputs)
+        .map(([fichier, entree]) => [fichier.replace(/^.*node_modules\//, ""), entree.bytesInOutput])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 40)
+      return { nom, octets: sortie.bytes, lourds }
+    })
+}
+
 function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
   const retenus = new Map()
   const cle = (fichier) => path.relative(racine, fichier).split(path.sep).join("/")
@@ -115,10 +128,9 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
         const releve = path.join(racine, RELEVE)
         fs.mkdirSync(path.dirname(releve), { recursive: true })
         const entrees = (metafile) => Object.keys(metafile.inputs)
-        fs.writeFileSync(
-          releve,
-          JSON.stringify({ premier: entrees(result.metafile), suite: entrees(second.metafile) }),
-        )
+        // Un dictionnaire détourné garde son nom dans le premier relevé : ce n'est que son détour.
+        const premier = entrees(result.metafile).filter((fichier) => !retenus.has(cle(path.resolve(fichier))))
+        fs.writeFileSync(releve, JSON.stringify({ premier, suite: entrees(second.metafile), poids: poids(result) }))
       })
     },
   }

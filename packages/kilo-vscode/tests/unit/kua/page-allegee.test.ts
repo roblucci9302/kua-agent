@@ -23,7 +23,8 @@ function paquet() {
   return path.join(RACINE, "dist")
 }
 
-type Releve = { premier: string[]; suite: string[] }
+type Page = { nom: string; octets: number; lourds: [string, number][] }
+type Releve = { premier: string[]; suite: string[]; poids: Page[] }
 function releve(): Releve {
   paquet()
   return JSON.parse(fs.readFileSync(path.join(RACINE, "out", "kua-differe.json"), "utf8"))
@@ -145,7 +146,8 @@ describe("kua page allegee", () => {
   })
 
   it("le second fichier porte les gros morceaux et aucun exemplaire de solid", () => {
-    const { premier, suite } = releve()
+    const { premier, suite, poids } = releve()
+    for (const page of poids) console.log(`${page.nom} ${page.octets} : ${JSON.stringify(page.lourds)}`)
     expect(suite.filter((fichier) => /solid-js|solid-/.test(nomPaquet(fichier)))).toEqual([])
     for (const nom of ["mermaid", "@shikijs/langs", "@shikijs/themes"])
       expect(suite.map(nomPaquet), nom).toContain(nom)
