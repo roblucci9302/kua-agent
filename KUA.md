@@ -199,6 +199,9 @@ Ajouté :
   Réglages de l'éditeur (`kua/ecran/reglages-editeur.mjs`, que `mesurer-coque.mjs` importe ; scénario
   `reglages-editeur.json`, essais `reglages-editeur.test.mjs`) : `agent-reglages-editeur`, jugé sur le disque et sur ce
   que reçoit le faux modèle (carte à chaque fois malgré `edit: "allow"`, commande arrêtée devant `.vscode`).
+  Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
+  essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
+  réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
   `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
   par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
