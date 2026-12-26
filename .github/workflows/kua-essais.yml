@@ -52,7 +52,7 @@ jobs:
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
-        kua sans accord : ecran >=2
+        kua sans accord : ecran >=3
         kua editeur : ecran >=2
         kua projet : avertissement >=6
         kua projet : verificateurs >=2

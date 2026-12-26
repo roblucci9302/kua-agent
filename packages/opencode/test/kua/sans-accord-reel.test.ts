@@ -125,9 +125,10 @@ describe("kua sans accord reel", () => {
     expect([cliquee.demandes, cliquee.sortie]).toEqual([["external_directory"], "document autre\n"])
 
     const regle = { "*": "allow", external_directory: { "*": "ask", [`${path.dirname(ouvert!)}/*`]: "allow" } } as const
-    // L'autre dossier n'est pas nommé à la lecture du texte : il ne demande rien, et reste fermé.
+    // L'autre dossier n'est pas nommé à la lecture du texte : il ne demande rien, et reste fermé. Le dossier personnel, lui,
+    // est nommé et permis par une règle : elle ne l'ouvre pas.
     const cache = `/usr/bin/python3 -c 'print(open("${autre}").read())'`
-    const { sortie } = await bash(monde, `cat ${ouvert}; ${cache}; echo x >> ${ouvert}; cat ~/.npmrc; ls ~`, {
+    const { sortie } = await bash(monde, `cat ${ouvert}; ${cache}; echo x >> ${ouvert}; cat ${monde.maison}/.npmrc; ls ${monde.maison}`, {
       permission: { ...regle, external_directory: { ...regle.external_directory, [`${monde.maison}/*`]: "allow" } },
     })
     expect(sortie).toContain("document ouvert")

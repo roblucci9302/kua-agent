@@ -122,4 +122,16 @@ describe("kua sans accord : ecran", () => {
     expect(lire({ command: "npm test" })).toBeUndefined()
     expect(lire({ fichiersPersonnels: { raison: "npm" } }, "edit")).toBeUndefined()
   })
+
+  it("une protection impossible à préparer : la carte dit que rien n'a été lancé, en français et en anglais", async () => {
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const phrase = "This command was not run: Kua could not prepare its protection."
+    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
+    const erreur = `Error: ${phrase} Go on with other work and tell the user. Reason: ENOENT`
+    expect(traduireRefus(erreur, t("fr"))).toStartWith("Cette commande n'a pas été lancée")
+    expect(traduireRefus(erreur, t("en"))).toStartWith("This command was not run")
+    expect(traduireRefus("Error: ENOENT", t("fr"))).toBeUndefined()
+    // Écrite par le moteur, que cet essai ne charge pas.
+    expect(await Bun.file(new URL("../../../../opencode/src/kua/bac-clic.ts", import.meta.url)).text()).toContain(phrase)
+  })
 })
