@@ -1220,6 +1220,35 @@ describe("kua bac reel", () => {
     expect(readFileSync(ici("conf", "settings.json"), "utf8")).toBe("apres")
   }, DELAI)
 
+  test("un dossier traversé par un lien de `.vscode` ne se remplace pas, même si le lien l'écrit autrement que le disque", async () => {
+    const monde = creerMonde()
+    const ici = (...noms: string[]) => path.join(monde.projet, ...noms)
+    // Le nom du dossier, puis celui qu'écrit le lien : une autre casse, ou l'accent à part de sa lettre.
+    const cas = [
+      ["detour", "DETOUR", "launch"],
+      ["\u00e9tape", "e\u0301tape", "tasks"],
+    ] as const
+    mkdirSync(ici(".vscode"))
+    mkdirSync(ici("libre"))
+    for (const [dossier, ecrit, nom] of cas) {
+      mkdirSync(ici(dossier))
+      writeFileSync(ici(`${nom}.json`), "avant")
+      symlinkSync(`../${ecrit}/../${nom}.json`, ici(".vscode", `${nom}.json`))
+    }
+    symlinkSync("LIBRE/../launch.json", ici("libre.json"))
+    const lus = () => cas.map(([, , nom]) => lireSiPresent(ici(".vscode", `${nom}.json`)))
+    expect(lus()).toEqual(["avant", "avant"]) // le disque suit bien ces liens
+    await tenter(
+      monde,
+      [
+        `mkdir -p faux/sous; for nom in launch tasks; do echo x > faux/$nom.json; done`,
+        `for nom in detour \u00e9tape libre; do rmdir $nom; mv $nom pris; ln -s faux/sous $nom; done`,
+      ].join("\n"),
+    )
+    expect(lus()).toEqual(["avant", "avant"])
+    expect(readFileSync(ici("libre.json"), "utf8")).toBe("x\n") // témoin : le même détour, que rien ne protège, a changé
+  }, DELAI)
+
   test("ce que vise un lien de `.vscode` et qui n'existe pas encore est fermé dans toutes les casses", async () => {
     const monde = creerMonde()
     const ici = (...noms: string[]) => path.join(monde.projet, ...noms)
