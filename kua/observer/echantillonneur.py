@@ -1,13 +1,13 @@
-"""Relève chaque seconde les connexions réseau de l'arbre de processus de Kua (python3 standard).
+"""Relève cinq fois par seconde les programmes de la machine, et parmi eux l'arbre de Kua (python3 standard).
 
-Arbre : le processus principal (chemin exact de l'exécutable) et tous ses descendants (hôte
-d'extensions, moteur `kua serve`, assistants Electron, commandes lancées par l'agent).
+Arbre : le processus principal (chemin exact de l'exécutable), tout programme rangé dans l'application (un auxiliaire
+détaché reste Kua) et tous leurs descendants (hôte d'extensions, moteur `kua serve`, commandes lancées par l'agent).
 Sorties :
-  <sortie>            horodatage, pid, commande, proto, nom lsof (a:1->b:2), une ligne par connexion
-  <processus>         pid, ppid, première vue, commande : chaque processus de l'arbre vu une fois
+  <processus>  pid, ppid, première vue, commande : chaque programme de l'arbre, une fois ;
+  <vus>        le pid de chaque programme de la machine, une fois (sans sa commande : l'artefact est public).
 S'arrête quand le fichier <arret> existe.
 
-Usage : echantillonneur.py --executable <.../Contents/MacOS/Kua> --sortie <tsv> --processus <tsv> --arret <fichier>
+Usage : echantillonneur.py --application <.../Kua.app> --processus <tsv> --vus <txt> --arret <fichier>
 """
 
 import argparse
@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-PERIODE_S = 1.0
+PERIODE_S = 0.2
 
 
 def table_processus():
@@ -31,9 +31,12 @@ def table_processus():
     return table
 
 
-def arbre(table, executable):
-    """PID des processus principaux (commande == exécutable, avec ou sans arguments) et descendants."""
-    racines = {pid for pid, (_, cmd) in table.items() if cmd == executable or cmd.startswith(executable + " ")}
+def arbre(table, executable, application=None):
+    """PID de Kua : processus principaux, programmes sous `application`, et leurs descendants."""
+    def est_kua(cmd):
+        return cmd == executable or cmd.startswith(executable + " ") or bool(application) and cmd.startswith(application + "/")
+
+    racines = {pid for pid, (_, cmd) in table.items() if est_kua(cmd)}
     enfants = {}
     for pid, (ppid, _) in table.items():
         enfants.setdefault(ppid, []).append(pid)
@@ -48,51 +51,28 @@ def arbre(table, executable):
     return vus
 
 
-def lire_lsof_f(texte):
-    """Sortie de `lsof -F pcPn` -> [(pid, commande, proto, nom)]."""
-    lignes = []
-    pid, commande, proto = None, "", ""
-    for ligne in texte.splitlines():
-        if not ligne:
-            continue
-        cle, valeur = ligne[0], ligne[1:]
-        if cle == "p":
-            pid, commande, proto = valeur, "", ""
-        elif cle == "c":
-            commande = valeur
-        elif cle == "f":
-            proto = ""
-        elif cle == "P":
-            proto = valeur
-        elif cle == "n" and pid is not None:
-            lignes.append((pid, commande, proto, valeur))
-    return lignes
-
-
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--executable", required=True)
-    p.add_argument("--sortie", required=True)
+    p.add_argument("--application", required=True)
     p.add_argument("--processus", required=True)
+    p.add_argument("--vus", required=True)
     p.add_argument("--arret", required=True)
     a = p.parse_args(argv)
-    connus = set()
-    with open(a.sortie, "a") as sortie, open(a.processus, "a") as processus:
+    executable = os.path.join(a.application, "Contents", "MacOS", "Kua")
+    connus, vus = set(), set()
+    with open(a.processus, "a") as processus, open(a.vus, "a") as tous:
         while not os.path.exists(a.arret):
             debut = time.time()
             table = table_processus()
-            pids = arbre(table, a.executable)
-            for pid in sorted(pids - connus):
+            for pid in sorted(set(table) - vus):
+                tous.write(f"{pid}\n")
+                vus.add(pid)
+            tous.flush()
+            for pid in sorted(arbre(table, executable, a.application) - connus):
                 ppid, cmd = table[pid]
                 processus.write(f"{pid}\t{ppid}\t{debut:.3f}\t{cmd[:300]}\n")
                 connus.add(pid)
             processus.flush()
-            if pids:
-                r = subprocess.run(["sudo", "-n", "lsof", "-nP", "-a", "-p", ",".join(str(x) for x in sorted(pids)),
-                                    "-i", "-F", "pcPn"], capture_output=True, text=True)
-                for pid, cmd, proto, nom in lire_lsof_f(r.stdout):
-                    sortie.write(f"{debut:.3f}\t{pid}\t{cmd}\t{proto}\t{nom}\n")
-                sortie.flush()
             time.sleep(max(0.0, PERIODE_S - (time.time() - debut)))
     return 0
 

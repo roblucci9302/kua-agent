@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 # Séance observée de Kua sur un Mac de GitHub (kua-observer-reseau.yml), par phases :
-#   preparer  profil jetable, dossier ouvert, extension pilote installée dans le profil
-#   temoin    capture de DUREE_TEMOIN_S secondes, Kua fermé
-#   seance    faux modèle local, capture, Kua lancé et piloté, attentes bornées,
-#             Kua quitté
-#   analyser  analyser.py sur les captures : domaines-kua.txt et compagnie
-#   verifier  sort 1 si une vérification manque ou a échoué
+#   preparer  dossier des résultats, version observée
+#   seance    capture par programme, relevé des programmes, sentinelle de début, la séance (seance.mjs : passerelle
+#             locale, faux modèle, connexion, demande, fermeture), sentinelle de fin, arrêt
+#   analyser  analyser.py : qui a joint quoi, et le verdict
+#   verifier  sort 0 (rien d'autre joint), 1 (site inattendu) ou 2 (pas pu vérifier)
 #
-# Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée), ASSEMBLAGE
-# (facultatif : assemblage.json de l'assemblage, recopié dans les résultats). Aucune clé : un vrai modèle se
-# joue par kua-vrai-modele.yml.
+# Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée), ASSEMBLAGE (facultatif :
+# assemblage.json, recopié dans les résultats), TEMOIN_INATTENDU (« true » : séance témoin, qui doit sortir rouge).
+# Aucune clé : un vrai modèle se joue par kua-vrai-modele.yml.
 # Résultats : ${OBS}/resultats (l'artefact observation-reseau).
 #
-# Capture : `sudo tcpdump` sur chaque interface active non-boucle qui porte une adresse IPv4,
-# en pcap classique ; la boucle locale (faux modèle, moteur) n'est pas capturée.
+# Capture : `sudo tcpdump` sur `pktap` et chaque interface active non-boucle qui porte une adresse IPv4 : chaque paquet
+# porte son programme. La boucle locale (passerelle, faux modèle, moteur) n'est pas capturée.
 
 set -euo pipefail
 
@@ -23,38 +22,22 @@ set -euo pipefail
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 # shellcheck source=kua/identite_agent.sh
 source "${ICI}/../identite_agent.sh"
-DUREE_TEMOIN_S=330
-DUREE_SEANCE_S=300          # depuis le début de la capture jusqu'à la demande de fermeture
-ATTENTE_LANCEMENT_S=30      # apparition du processus principal
-ATTENTE_AGENT_S=240         # fichier écrit et commande lancée (le moteur met jusqu'à ~40 s)
-ATTENTE_SORTIE_S=60         # disparition du processus après la demande de fermeture
-ATTENTE_OSASCRIPT_S=20
-ATTENTE_PORT_S=10
+ATTENTE_CAPTURE_S=30        # tcpdump à l'écoute
+ATTENTE_SENTINELLE_S=60     # le paquet de la sentinelle visible dans le fichier
+TEMOIN_INATTENDU="${TEMOIN_INATTENDU:-false}"
 
-PROFIL="${OBS}/profil"
-UDD="${PROFIL}/donnees-utilisateur"
-EXT="${PROFIL}/extensions"
-XDG="${PROFIL}/xdg"
-DOSSIER="${OBS}/dossier"
 RES="${OBS}/resultats"
 CAPTURES="${RES}/captures"
 JOURNAUX="${RES}/journaux"
+CAPTURE="${CAPTURES}/seance.pcapng"
 SEANCE_TXT="${RES}/seance.txt"
 VERIFS="${RES}/verifications.tsv"
 EXECUTABLE="${APP}/Contents/MacOS/Kua"
-CLI="${APP}/Contents/Resources/app/bin/kua"
-VERIFS_REQUISES="kua_lance bonjour_marqueur commande_lancee faux_modele_requetes kua_quitte domaines_produits"
-
-maintenant() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+VERIFS_REQUISES="kua_lance connexion demande_envoyee bonjour_marqueur commande_lancee passerelle_demandes faux_modele_requetes kua_quitte"
 
 noter() {
   mkdir -p "${RES}"
   printf '%s %s\n' "$( date -u +%H:%M:%S )" "$*" | tee -a "${SEANCE_TXT}"
-}
-
-verif() { # nom ok|echec détail
-  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "${VERIFS}"
-  noter "verification ${1} : ${2} (${3})"
 }
 
 echec() {
@@ -86,48 +69,59 @@ vider_cache_dns() {
   sudo -n killall -HUP mDNSResponder || true
 }
 
-demarrer_capture() { # phase
-  local phase="$1" i n=0
+demarrer_capture() {
+  local liste attente=0
   mkdir -p "${CAPTURES}"
+  liste="$( interfaces | tr '\n' ',' )"
+  [[ -n "${liste}" ]] || echec "aucune interface active non-boucle avec une adresse IPv4"
   vider_cache_dns
-  for i in $( interfaces ); do
-    sudo -n tcpdump -i "${i}" -n -s 0 -U -w "${CAPTURES}/${phase}-${i}.pcap" \
-      2> "${CAPTURES}/${phase}-${i}.tcpdump.log" &
-    n=$(( n + 1 ))
+  sudo -n tcpdump -i "pktap,${liste%,}" -n -s 0 -U -w "${CAPTURE}" 2> "${CAPTURES}/tcpdump.log" &
+  until grep -q 'listening on' "${CAPTURES}/tcpdump.log" 2>/dev/null; do
+    [[ "${attente}" -lt "${ATTENTE_CAPTURE_S}" ]] || echec "tcpdump ne capture pas : $( cat "${CAPTURES}/tcpdump.log" )"
+    sleep 1
+    attente=$(( attente + 1 ))
   done
-  [[ "${n}" -gt 0 ]] || echec "aucune interface active non-boucle avec une adresse IPv4"
-  sleep 2
-  for i in $( interfaces ); do
-    grep -q 'listening on' "${CAPTURES}/${phase}-${i}.tcpdump.log" \
-      || echec "tcpdump ne capture pas sur ${i} : $( cat "${CAPTURES}/${phase}-${i}.tcpdump.log" )"
-  done
-  noter "capture ${phase} demarree sur : $( interfaces | tr '\n' ' ')"
+  noter "capture demarree sur : pktap,${liste%,}"
 }
 
-arreter_capture() { # phase
-  local phase="$1" attente=0
+# Un curl de pid connu joint example.org ; la capture doit le montrer avec ce pid. Au début, cela prouve que le relevé
+# attribue ; à la fin, que tout ce qui précède est écrit. Pid ajouté à ${OBS}/sentinelles.
+sentinelle() { # nom
+  local pid attente=0
+  curl -sS --max-time 20 -o /dev/null https://example.org/ &
+  pid=$!
+  wait "${pid}" || echec "sentinelle ${1} : example.org injoignable"
+  until python3 -I "${ICI}/analyser.py" --voit "${pid}" --seance "${CAPTURE}"; do
+    [[ "${attente}" -lt "${ATTENTE_SENTINELLE_S}" ]] || echec "sentinelle ${1} (pid ${pid}) absente de la capture"
+    sleep 1
+    attente=$(( attente + 1 ))
+  done
+  printf '%s,' "${pid}" >> "${OBS}/sentinelles"
+  noter "sentinelle ${1} vue dans la capture"
+}
+
+arreter_capture() {
   # pgrep sans sudo (aucun processus intermédiaire dont la ligne contiendrait le motif), puis
   # SIGINT par sudo : tcpdump vide son tampon et ferme le fichier.
-  local motif="tcpdump -i .* -w ${CAPTURES}/${phase}-" pids
+  local motif="tcpdump -i pktap.* -w ${CAPTURE}" pids attente=0
   pids="$( pgrep -f -- "${motif}" | tr '\n' ' ' || true )"
-  [[ -n "${pids// /}" ]] || echec "aucun tcpdump en cours pour la phase ${phase}"
+  [[ -n "${pids// /}" ]] || echec "aucun tcpdump en cours"
   # shellcheck disable=SC2086
   sudo -n kill -INT ${pids} || true
   while pgrep -f -- "${motif}" > /dev/null && [[ "${attente}" -lt 10 ]]; do
     sleep 1
     attente=$(( attente + 1 ))
   done
-  sudo -n chown "$( id -u )" "${CAPTURES}/${phase}-"*.pcap
-  noter "capture ${phase} arretee : $( cd "${CAPTURES}" && ls -l "${phase}-"*.pcap | awk '{ print $NF " " $5 " octets" }' | tr '\n' ';' )"
+  sudo -n chown "$( id -u )" "${CAPTURE}"
+  noter "capture arretee : $( wc -c < "${CAPTURE}" | tr -d ' ' ) octets"
 }
 
 # ---------- phases ----------
 
 preparer() {
-  mkdir -p "${UDD}/User" "${EXT}" "${XDG}/config" "${XDG}/data" "${XDG}/cache" "${XDG}/state" \
-    "${DOSSIER}" "${RES}" "${JOURNAUX}"
+  mkdir -p "${RES}" "${JOURNAUX}"
   : > "${VERIFS}"
-  noter "preparation : profil jetable ${PROFIL}"
+  : > "${OBS}/sentinelles"
   ifconfig > "${RES}/interfaces.txt"
   scutil --dns > "${RES}/resolveurs-dns.txt" || true
 
@@ -145,248 +139,64 @@ preparer() {
   else
     noter "assemblage.json absent (${ASSEMBLAGE:-ASSEMBLAGE non fourni})"
   fi
-
-  # Dossier ouvert : un petit projet git. bonjour.txt et commande-lancee.txt n'existent pas.
-  (
-    cd "${DOSSIER}"
-    git init -q -b main
-    printf '# Essai\n\nDossier ouvert pour la seance observee.\n' > README.md
-    printf 'export function somme(a: number, b: number) {\n  return a + b\n}\n' > exemple.ts
-    git add README.md exemple.*
-    git -c user.name=observation -c user.email=observation@example.invalid commit -q -m "essai"
-  )
-
-  # Réglage utilisateur du profil jetable seulement : le dossier ouvert est approuvé d'emblée.
-  printf '{\n  "security.workspace.trust.enabled": false\n}\n' > "${UDD}/User/settings.json"
-
-  # Extension pilote : une archive VSIX minimale, installée dans le dossier d'extensions jetable.
-  local paquet="${OBS}/pilote"
-  rm -rf "${paquet}"
-  mkdir -p "${paquet}/extension"
-  cp "${ICI}/extension-pilote/package.json" "${ICI}/extension-pilote/extension.js" "${paquet}/extension/"
-  ( cd "${paquet}" && zip -qr "${OBS}/pilote.vsix" extension )
-  "${CLI}" --user-data-dir "${UDD}" --extensions-dir "${EXT}" --install-extension "${OBS}/pilote.vsix" \
-    > "${JOURNAUX}/installation-pilote.log" 2>&1 || { cat "${JOURNAUX}/installation-pilote.log"; echec "installation du pilote"; }
-  "${CLI}" --user-data-dir "${UDD}" --extensions-dir "${EXT}" --list-extensions --show-versions \
-    > "${JOURNAUX}/extensions-profil.txt" 2>&1 || true
-  grep -q '^kua.kua-observer-pilote@' "${JOURNAUX}/extensions-profil.txt" \
-    || { cat "${JOURNAUX}/extensions-profil.txt"; echec "pilote absent du profil apres installation"; }
   [[ -z "$( pid_principal )" ]] || echec "un Kua tourne deja avant la seance"
-  noter "preparation terminee : pilote installe, aucun Kua lance"
-}
-
-temoin() {
-  [[ -z "$( pid_principal )" ]] || echec "Kua tourne pendant le temoin"
-  demarrer_capture temoin
-  sleep "${DUREE_TEMOIN_S}"
-  arreter_capture temoin
-  noter "temoin : ${DUREE_TEMOIN_S} s sans Kua"
-}
-
-ecrire_configuration_moteur() { # port
-  mkdir -p "${XDG}/config/kua"
-  cat > "${XDG}/config/kua/kilo.jsonc" <<EOF
-// Profil jetable de la seance observee : un faux modele local, aucune cle, aucun vrai modele.
-{
-  "model": "faux/faux-modele",
-  "small_model": "faux/faux-modele",
-  "provider": {
-    "faux": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Faux modele local",
-      "options": { "baseURL": "http://127.0.0.1:$1/v1", "apiKey": "aucune" },
-      "models": {
-        "faux-modele": { "name": "Faux modele", "tool_call": true, "limit": { "context": 128000, "output": 4096 } }
-      }
-    }
-  },
-  "permission": { "edit": "allow", "bash": "allow" }
-}
-EOF
-  cp "${XDG}/config/kua/kilo.jsonc" "${JOURNAUX}/kilo.jsonc"
-}
-
-etat_faux_modele() { # port
-  curl -fsS --max-time 5 "http://127.0.0.1:$1/etat" || echo '{}'
 }
 
 seance() {
-  local port pid attente debut ecoule etat requetes methode restant p
+  local p commande options=()
   [[ -z "$( pid_principal )" ]] || echec "Kua tourne avant la seance"
+  [[ "${TEMOIN_INATTENDU}" != "true" ]] || options=( --temoin-inattendu )
 
-  python3 -I "${ICI}/faux_modele.py" --dossier "${DOSSIER}" --journal "${JOURNAUX}/faux-modele.jsonl" \
-    --fichier-port "${OBS}/faux-modele.port" > "${JOURNAUX}/faux-modele.log" 2>&1 &
-  echo $! > "${OBS}/faux-modele.pid"
-  attente=0
-  until [[ -s "${OBS}/faux-modele.port" ]]; do
-    if [[ "${attente}" -ge "${ATTENTE_PORT_S}" ]]; then
-      ps -o pid,stat,etime,command -p "$( cat "${OBS}/faux-modele.pid" )" > "${JOURNAUX}/faux-modele-bloque.txt" 2>&1 || true
-      sample "$( cat "${OBS}/faux-modele.pid" )" 1 -file "${JOURNAUX}/faux-modele-pile.txt" > /dev/null 2>&1 || true
-      echec "le faux modele n'a pas annonce son port"
-    fi
-    sleep 1
-    attente=$(( attente + 1 ))
-  done
-  port="$( cat "${OBS}/faux-modele.port" )"
-  ecrire_configuration_moteur "${port}"
-  noter "faux modele sur 127.0.0.1:${port}"
-
-  demarrer_capture seance
-  debut="$( maintenant )"
   rm -f "${OBS}/arret-echantillonneur"
-  python3 -I "${ICI}/echantillonneur.py" --executable "${EXECUTABLE}" --sortie "${RES}/lsof-kua.tsv" \
-    --processus "${RES}/processus-kua.tsv" --arret "${OBS}/arret-echantillonneur" \
-    > "${JOURNAUX}/echantillonneur.log" 2>&1 &
+  : > "${RES}/processus-kua.tsv"
+  python3 -I "${ICI}/echantillonneur.py" --application "${APP}" --processus "${RES}/processus-kua.tsv" \
+    --vus "${RES}/programmes-vus.txt" --arret "${OBS}/arret-echantillonneur" > "${JOURNAUX}/echantillonneur.log" 2>&1 &
   echo $! > "${OBS}/echantillonneur.pid"
+  demarrer_capture
+  sentinelle debut
 
-  # Kua par son outil en ligne de commande : l'environnement passe à l'application, puis à
-  # l'hôte d'extensions et au moteur (server-manager.ts reprend process.env).
-  env XDG_CONFIG_HOME="${XDG}/config" XDG_DATA_HOME="${XDG}/data" XDG_CACHE_HOME="${XDG}/cache" \
-    XDG_STATE_HOME="${XDG}/state" \
-    KUA_OBSERVER_JOURNAL="${JOURNAUX}/pilote.log" \
-    KUA_OBSERVER_ETAT_URL="http://127.0.0.1:${port}/etat" \
-    KUA_OBSERVER_FICHIER="${DOSSIER}/exemple.ts" \
-    "${CLI}" --user-data-dir "${UDD}" --extensions-dir "${EXT}" --new-window "${DOSSIER}" \
-    > "${JOURNAUX}/lancement.log" 2>&1 || noter "l'outil en ligne de commande a rendu une erreur"
-  noter "Kua lance sur ${DOSSIER}"
-
-  attente=0
-  pid=""
-  while [[ -z "${pid}" && "${attente}" -lt "${ATTENTE_LANCEMENT_S}" ]]; do
-    sleep 1
-    attente=$(( attente + 1 ))
-    pid="$( pid_principal )"
-  done
-  if [[ -n "${pid}" ]]; then
-    verif kua_lance ok "processus ${pid} apres ${attente} s"
-  else
-    verif kua_lance echec "aucun processus ${EXECUTABLE} en ${ATTENTE_LANCEMENT_S} s"
-  fi
-
-  # Attente bornée du travail de l'agent.
-  attente=0
-  while [[ -n "${pid}" && "${attente}" -lt "${ATTENTE_AGENT_S}" ]]; do
-    if grep -qF "kua-observation : fichier ecrit par l'agent" "${DOSSIER}/bonjour.txt" 2>/dev/null \
-      && [[ -f "${DOSSIER}/commande-lancee.txt" ]]; then
-      break
-    fi
-    sleep 2
-    attente=$(( attente + 2 ))
-  done
-  ecoule="$( perl -e "printf '%.0f', $( maintenant ) - ${debut}" )"
-  noter "travail de l'agent observe a ${ecoule} s de la capture"
-  if grep -qF "kua-observation : fichier ecrit par l'agent" "${DOSSIER}/bonjour.txt" 2>/dev/null; then
-    verif bonjour_marqueur ok "bonjour.txt porte le marqueur"
-  else
-    verif bonjour_marqueur echec "bonjour.txt absent ou sans marqueur"
-  fi
-  if [[ -f "${DOSSIER}/commande-lancee.txt" ]]; then
-    verif commande_lancee ok "commande-lancee.txt cree par la commande"
-  else
-    verif commande_lancee echec "commande-lancee.txt absent"
-  fi
-  etat="$( etat_faux_modele "${port}" )"
-  requetes="$( printf '%s' "${etat}" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("requetes_outils", 0))' )"
-  if [[ "${requetes}" -ge 2 ]]; then
-    verif faux_modele_requetes ok "${etat}"
-  else
-    verif faux_modele_requetes echec "${etat}"
-  fi
-
-  # Kua reste ouvert jusqu'à DUREE_SEANCE_S : ce qu'il joint au repos compte aussi.
-  restant="$( perl -e "printf '%.0f', ${DUREE_SEANCE_S} - ($( maintenant ) - ${debut})" )"
-  if [[ "${restant}" -gt 0 ]]; then
-    noter "Kua reste ouvert ${restant} s de plus"
-    sleep "${restant}"
-  fi
-
-  # Fermeture comme un utilisateur : osascript (borné), puis disparition du processus.
-  methode="osascript"
-  noter "demande de fermeture"
-  osascript -e 'quit app "Kua"' > "${JOURNAUX}/osascript.log" 2>&1 &
-  p=$!
-  attente=0
-  while kill -0 "${p}" 2>/dev/null && [[ "${attente}" -lt "${ATTENTE_OSASCRIPT_S}" ]]; do
-    sleep 1
-    attente=$(( attente + 1 ))
-  done
-  if kill -0 "${p}" 2>/dev/null; then
-    kill "${p}" 2>/dev/null || true
-    methode="osascript sans reponse en ${ATTENTE_OSASCRIPT_S} s"
-  elif ! wait "${p}"; then
-    methode="osascript refuse ($( tr '\n' ' ' < "${JOURNAUX}/osascript.log" ))"
-  fi
-  attente=0
-  while [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null && [[ "${attente}" -lt "${ATTENTE_SORTIE_S}" ]]; do
-    sleep 1
-    attente=$(( attente + 1 ))
-  done
-  if [[ -z "${pid}" ]]; then
-    verif kua_quitte echec "Kua n'a jamais ete lance"
-  elif kill -0 "${pid}" 2>/dev/null; then
-    verif kua_quitte echec "${methode} ; processus ${pid} encore la apres ${ATTENTE_SORTIE_S} s, arrete de force"
-    kill -TERM "${pid}" 2>/dev/null || true
-    sleep 5
-    kill -KILL "${pid}" 2>/dev/null || true
-  elif [[ "${methode}" == "osascript" ]]; then
-    verif kua_quitte ok "osascript, processus disparu en ${attente} s"
-  else
-    verif kua_quitte echec "${methode} ; processus disparu quand meme en ${attente} s"
-  fi
+  noter "seance de Kua${options[*]:+ (temoin : une adresse inattendue est jointe expres)}"
+  node "${ICI}/seance.mjs" "${APP}" "${RES}" ${options[@]+"${options[@]}"} 2>&1 | tee -a "${SEANCE_TXT}"
 
   # Restes de l'arbre (moteur orphelin ?) : notés, puis arrêtés.
-  sleep 3
-  if [[ -s "${RES}/processus-kua.tsv" ]]; then
-    while IFS=$'\t' read -r p _ _ commande; do
-      if kill -0 "${p}" 2>/dev/null; then
-        noter "reste apres fermeture : ${p} ${commande}"
-        kill -TERM "${p}" 2>/dev/null || true
-      fi
-    done < "${RES}/processus-kua.tsv"
-  fi
+  while IFS=$'\t' read -r p _ _ commande; do
+    if kill -0 "${p}" 2>/dev/null; then
+      noter "reste apres fermeture : ${p} ${commande}"
+      kill -TERM "${p}" 2>/dev/null || true
+    fi
+  done < "${RES}/processus-kua.tsv"
 
+  sentinelle fin
   touch "${OBS}/arret-echantillonneur"
-  wait "$( cat "${OBS}/echantillonneur.pid" )" 2>/dev/null || true
-  arreter_capture seance
-  kill "$( cat "${OBS}/faux-modele.pid" )" 2>/dev/null || true
-  noter "seance : capture de $( perl -e "printf '%.0f', $( maintenant ) - ${debut}" ) s"
-
-  # Journaux : ceux de Kua (profil jetable) et du moteur (XDG jetable).
-  [[ -d "${UDD}/logs" ]] && cp -R "${UDD}/logs" "${JOURNAUX}/kua-logs"
-  [[ -d "${XDG}/data/kua/log" ]] && cp -R "${XDG}/data/kua/log" "${JOURNAUX}/moteur-log"
-  ls -la "${DOSSIER}" > "${JOURNAUX}/dossier-ouvert.txt"
-  return 0
+  wait "$( cat "${OBS}/echantillonneur.pid" )"
+  arreter_capture
 }
 
 analyser() {
-  local temoins seances
-  temoins=( "${CAPTURES}"/temoin-*.pcap )
-  seances=( "${CAPTURES}"/seance-*.pcap )
-  if python3 -I "${ICI}/analyser.py" --temoin "${temoins[@]}" --seance "${seances[@]}" \
-    --lsof "${RES}/lsof-kua.tsv" --sortie "${RES}" | tee -a "${SEANCE_TXT}" \
-    && [[ -f "${RES}/domaines-kua.txt" ]]; then
-    verif domaines_produits ok "$( wc -l < "${RES}/domaines-kua.txt" | tr -d ' ' ) domaine(s) pour Kua"
-  else
-    verif domaines_produits echec "analyse des captures en echec"
-  fi
+  local requises="${VERIFS_REQUISES}" code=0
+  [[ "${TEMOIN_INATTENDU}" != "true" ]] || requises="${requises} temoin_execute"
+  python3 -I "${ICI}/analyser.py" --seance "${CAPTURE}" --processus "${RES}/processus-kua.tsv" \
+    --vus "${RES}/programmes-vus.txt" --sentinelles "$( cat "${OBS}/sentinelles" )" --verifications "${VERIFS}" \
+    --requises "${requises}" --sortie "${RES}" | tee -a "${SEANCE_TXT}" || code=$?
+  printf '%s\n' "${code}" > "${RES}/code-verdict.txt"
 }
 
 verifier() {
-  local nom manque=0
-  for nom in ${VERIFS_REQUISES}; do
-    if ! grep -q "^${nom}"$'\t'"ok"$'\t' "${VERIFS}" 2>/dev/null; then
-      noter "verification manquee : ${nom}"
-      manque=$(( manque + 1 ))
-    fi
-  done
-  if grep -q $'\t'"echec"$'\t' "${VERIFS}" 2>/dev/null; then
-    manque=$(( manque + 1 ))
+  local code
+  code="$( cat "${RES}/code-verdict.txt" 2>/dev/null || true )"
+  if [[ ! -s "${RES}/verdict.txt" || ! "${code}" =~ ^[012]$ ]]; then
+    echo "::error::PAS PU VERIFIER : l'analyse n'a pas rendu de verdict"
+    exit 2
   fi
-  [[ "${manque}" -eq 0 ]] || echec "${manque} verification(s) en echec, voir seance.txt"
-  noter "toutes les verifications passent"
+  cat "${RES}/verdict.txt"
+  case "${code}" in
+    1) echo "::error::SITE INATTENDU : voir le verdict ci-dessus" ;;
+    2) echo "::error::PAS PU VERIFIER : voir le verdict ci-dessus" ;;
+  esac
+  exit "${code}"
 }
 
 case "${1:-}" in
-  preparer | temoin | seance | analyser | verifier) "$1" ;;
-  *) echo "usage : $0 preparer|temoin|seance|analyser|verifier" >&2; exit 2 ;;
+  preparer | seance | analyser | verifier) "$1" ;;
+  *) echo "usage : $0 preparer|seance|analyser|verifier" >&2; exit 2 ;;
 esac
