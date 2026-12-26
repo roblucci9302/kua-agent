@@ -40,10 +40,8 @@ export function liensDeLEditeur(dossier: string): { readonly liens: string[]; re
   const ici = path.join(dossier, DOSSIER)
   const entrees = [ici, ...entreesLiees(suivre(ici, canonicalize))]
   const vues = [...new Set(entrees.flatMap(traversees))]
-  const traverses = vues.filter(estUnDossier)
-  // Au nom du disque : le lien peut écrire celui de ce dossier dans une autre casse, et le bac le compare à la lettre.
-  const passages = [...new Set(traverses.map((dossier) => suivre(dossier, canonicalize)))]
-  const remplacables = vues.filter((etape) => !traverses.includes(etape))
+  const passages = vues.filter(estUnDossier)
+  const remplacables = vues.filter((etape) => !passages.includes(etape))
   const arrivees = entrees.map((entree) => suivre(entree, canonicalize))
   return { liens: [...new Set([...remplacables, ...arrivees])].filter((place) => !sous(ici, place)), passages }
 }
