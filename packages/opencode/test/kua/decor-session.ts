@@ -1,0 +1,156 @@
+// kua_change: décor des essais du bac à sable (M12a, M12c-a) : la chaîne entière du moteur, comme quand le modèle appelle
+// ses outils. `SessionTools.resolve` donne les outils, l'état de la session donne le bac, le vrai service des permissions
+// pose la question. L'essai répond comme l'écran.
+import { Effect, Layer } from "effect"
+import type { Tool as AITool } from "ai"
+import type { ChildProcessSpawner } from "effect/unstable/process/ChildProcessSpawner"
+import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
+import { ProjectV2 } from "@opencode-ai/core/project"
+import { Agent } from "@/agent/agent"
+import type { Info as Reglages } from "@/config/config"
+import { InstanceState } from "@/effect/instance-state"
+import { builtin } from "@/kilocode/sandbox/network"
+import { LieuxCourants } from "@/kua/bac"
+import { MCP } from "@/mcp"
+import { Permission } from "@/permission"
+import { Session } from "@/session/session"
+import { MessageID, SessionID } from "@/session/schema"
+import { SessionTools } from "@/session/tools"
+import { ToolRegistry } from "@/tool/registry"
+import { ShellTool } from "@/tool/shell"
+import * as Tool from "@/tool/tool"
+import { WriteTool } from "@/tool/write"
+import { ProviderTest } from "../fake/provider"
+import { TestConfig } from "../fixture/config"
+import { provideInstance } from "../fixture/fixture"
+import type { Monde } from "./decor-bac"
+import { couche } from "./decor-outils"
+
+const modele = ProviderTest.model()
+
+/** Ce qu'un essai change au moteur ordinaire de l'application. */
+export interface Options {
+  /** Les permissions de l'agent ; sans elles, tout lui est permis. */
+  readonly permission?: Parameters<typeof Permission.fromConfig>[0]
+  readonly reglages?: Reglages
+  /** La conversation d'un sous-agent nomme celle qui l'a lancé. */
+  readonly parent?: SessionID
+  /** Le dossier ouvert, quand ce n'est pas le projet du décor. */
+  readonly dossier?: string
+  /** Celui qui lance vraiment les commandes ; sans lui, celui du moteur. */
+  readonly lanceur?: Layer.Layer<ChildProcessSpawner>
+}
+
+function agentDe({ permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
+  return { name: "code", mode: "primary", permission: Permission.fromConfig(permission), options: {} }
+}
+
+function sessionDe(id: SessionID, dossier: string, { parent }: Options): Session.Info {
+  return {
+    id,
+    slug: "kua-bac",
+    projectID: ProjectV2.ID.make("kua-bac"),
+    directory: dossier,
+    title: "Bac",
+    version: "essai",
+    time: { created: 0, updated: 0 },
+    ...(parent ? { parentID: parent } : {}),
+  }
+}
+
+function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lanceur }: Options) {
+  const base = Layer.mergeAll(
+    couche,
+    AppNodeBuilder.build(Permission.node),
+    TestConfig.layer({ get: () => Effect.succeed(reglages) }),
+    Layer.mock(Agent.Service)({ get: () => Effect.succeed(agent) }),
+    Layer.mock(Session.Service)({ get: () => Effect.succeed(session) }),
+    Layer.mock(MCP.Service)({ tools: () => Effect.succeed({}), clients: () => Effect.succeed({}) }),
+    lanceur ?? Layer.empty,
+  )
+  return Layer.effect(
+    ToolRegistry.Service,
+    Effect.gen(function* () {
+      const outils = [
+        builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init))),
+        builtin(yield* WriteTool.pipe(Effect.flatMap(Tool.init))),
+      ]
+      return ToolRegistry.Service.of({
+        ids: () => Effect.succeed(outils.map((outil) => outil.id)),
+        all: () => Effect.succeed(outils),
+        named: () => Effect.die(new Error("inutile ici")),
+        tools: () => Effect.succeed(outils),
+      })
+    }),
+  ).pipe(Layer.provideMerge(base))
+}
+
+const inutile = () => Effect.die(new Error("inutile ici"))
+
+const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.Info) {
+  const ici = yield* InstanceState.context
+  const outils = yield* SessionTools.resolve({
+    agent,
+    model: modele,
+    session,
+    processor: {
+      message: {
+        id: MessageID.make("msg_kua_bac"),
+        role: "assistant",
+        parentID: MessageID.make("msg_kua_bac_parent"),
+        sessionID: session.id,
+        mode: agent.name,
+        agent: agent.name,
+        path: { cwd: ici.directory, root: ici.worktree },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        modelID: modele.id,
+        providerID: modele.providerID,
+        time: { created: 0 },
+      },
+      metadata: () => Effect.void,
+      completeToolCall: () => Effect.void,
+    },
+    namedAgentTypes: [],
+    messages: [],
+    promptOps: { cancel: inutile, resolvePromptParts: inutile, prompt: inutile },
+    memoryCache: {},
+  })
+  const { bash, write } = outils
+  if (!bash || !write) return yield* Effect.die(new Error("outil absent"))
+  return { bash, write }
+})
+
+export function lancer(outil: AITool, id: string, appel: Record<string, string>) {
+  return Effect.tryPromise(async () =>
+    outil.execute?.(appel, { toolCallId: id, messages: [], abortSignal: new AbortController().signal }),
+  )
+}
+
+export const enAttente = Effect.fn(function* (nombre: number) {
+  const permission = yield* Permission.Service
+  for (let essai = 0; essai < 500; essai++) {
+    const liste = yield* permission.list()
+    if (liste.length === nombre) return liste
+    yield* Effect.sleep("20 millis")
+  }
+  return yield* Effect.die(new Error(`jamais ${nombre} demande(s) en attente`))
+})
+
+/** Une conversation dans ce monde : `corps` y appelle les outils et répond aux questions. */
+export function scene<A, E>(
+  monde: Monde,
+  nom: string,
+  corps: (bash: AITool, write: AITool) => Effect.Effect<A, E, Permission.Service>,
+  options: Options = {},
+) {
+  process.env.HOME = monde.maison
+  const dossier = options.dossier ?? monde.projet
+  const session = sessionDe(SessionID.make(`ses_kua_bac_${nom}`), dossier, options)
+  const agent = agentDe(options)
+  return Effect.runPromise(
+    provideInstance(dossier)(
+      Effect.flatMap(outilsDuMoteur(session, agent), ({ bash, write }) => corps(bash, write)),
+    ).pipe(Effect.provide(moteur(session, agent, options)), Effect.provideService(LieuxCourants, monde.lieux)),
+  )
+}

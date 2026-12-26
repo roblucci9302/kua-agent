@@ -108,3 +108,18 @@ describe("kua bac : sortie ecran", () => {
     expect(reponses).toEqual(["ordinaire", "ancienne"])
   })
 })
+
+describe("kua sans accord : ecran", () => {
+  it("la carte qui demande les fichiers personnels : ce qui s'ouvre, la commande entière, la raison de l'agent", async () => {
+    await jouerCarte("carte-sortie", ["fichiers"])
+  })
+
+  it("mal formée, la demande reste une demande de fichiers personnels ; une commande ordinaire n'en est pas une", () => {
+    const lire = (args: Record<string, unknown>, toolName = "bash") => lireSortie({ toolName, args })
+    for (const fichiersPersonnels of [null, true, "x", {}, { raison: 3 }])
+      expect(lire({ fichiersPersonnels })).toMatchObject({ fichiers: true, raison: undefined })
+    expect(lire({ fichiersPersonnels: { raison: "npm" } })?.raison).toBe("npm")
+    expect(lire({ command: "npm test" })).toBeUndefined()
+    expect(lire({ fichiersPersonnels: { raison: "npm" } }, "edit")).toBeUndefined()
+  })
+})
