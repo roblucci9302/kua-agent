@@ -454,6 +454,9 @@ Modifié :
   `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
+- La langue dès l'ouverture : `buildWebviewHtml` (`src/utils.ts`) écrit la langue dans la page (`KUA_LANGUE`), et
+  `webview-ui/src/context/server.tsx` en part (`webview-ui/src/kua/langue.ts`). Sans elle, chaque vue paraissait en
+  anglais jusqu'à la réponse du moteur. `tests/unit/kua/langue-ouverture.test.ts` (`kua langue a l'ouverture`).
 - Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
   Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
   `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle

@@ -15,6 +15,7 @@ import type {
   ExtensionMessage,
 } from "../types/messages"
 import { applyFontSize } from "../font-size"
+import { langueDeLaPage } from "../kua/langue" // kua_change: la langue dès l'ouverture
 
 interface ServerContextValue {
   connectionState: Accessor<ConnectionState>
@@ -57,7 +58,7 @@ export const ServerProvider: ParentComponent = (props) => {
   const [providerUsageLoading, setProviderUsageLoading] = createSignal(false)
   const [providerUsageError, setProviderUsageError] = createSignal<string>()
   const [deviceAuth, setDeviceAuth] = createSignal<DeviceAuthState>(initialDeviceAuth)
-  const [vscodeLanguage, setVscodeLanguage] = createSignal<string | undefined>()
+  const [vscodeLanguage, setVscodeLanguage] = createSignal<string | undefined>(langueDeLaPage()) // kua_change
   const [languageOverride, setLanguageOverride] = createSignal<string | undefined>()
   const [workspaceDirectory, setWorkspaceDirectory] = createSignal<string>("")
   const [gitInstalled, setGitInstalled] = createSignal<boolean>(false)
