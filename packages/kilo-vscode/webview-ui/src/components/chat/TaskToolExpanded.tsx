@@ -21,6 +21,7 @@ import { useI18n } from "@kilocode/kilo-ui/context/i18n"
 import { createAutoScroll } from "@kilocode/kilo-ui/hooks"
 import { useSession } from "../../context/session"
 import { useVSCode } from "../../context/vscode"
+import { titreAgent } from "../../kua/agent" // kua_change
 import { useWorktreeMode } from "../../context/worktree-mode"
 import { childID, latestTaskPart } from "../../context/session-utils"
 import { useConfig } from "../../context/config"
@@ -146,11 +147,12 @@ const TaskToolRenderer: Component<ToolProps> = (props) => {
     if (synced) session.unsyncSession(synced)
   })
 
-  const title = createMemo(() =>
-    props.input.subagent_type
-      ? i18n.t("ui.tool.agent", { type: props.input.subagent_type })
-      : i18n.t("ui.tool.agent.default"),
-  )
+  const title = createMemo(() => {
+    const type = props.input.subagent_type
+    if (!type) return i18n.t("ui.tool.agent.default")
+    // kua_change: les agents fournis par Kua sont nommés dans sa langue
+    return titreAgent(language.locale(), session.allAgents(), String(type)) ?? i18n.t("ui.tool.agent", { type })
+  })
 
   const description = createMemo(() => {
     const val = props.input.description
