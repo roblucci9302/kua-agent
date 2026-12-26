@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+// Joue de vraies tâches dans la vraie application Kua, comme un utilisateur : une demande, les cartes d'accord, la fin.
+// Usage : node kua/vrai-modele/jouer.mjs <Kua.app> <dossier de sortie> <identifiants de tâches, séparés par des virgules>
+// Lancé par seance.sh, sous l'utilisateur de Kua. L'entrée standard porte { adresse, secretAdmin, journal } en JSON : la
+// passerelle est déjà là, et ce programme ne sait rien de la clé du fournisseur.
+// Il ne juge rien. Par tâche, dans <sortie>/<id>/ : les images, le projet tel que l'agent l'a laissé, et mesures.json, dont
+// `fin` dit comment le tour s'est arrêté : repos (l'agent a fini), question (il attend une réponse), erreur (Kua en montre
+// une), delai (pas fini à temps), panne (le banc n'a pas pu jouer).
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  BOUTONS_ACCORD, DOC_AGENT, ENVOYEE, EXPR_ACTIVITE_VISIBLE, EXPR_BOUTON_ENVOI, ICONES_ENVOI, OUTILS_PAGE, SELECTEUR_CARTE, SELECTEUR_FIL, VARIABLES_RETIREES,
+  arreterKua, attendreCondition, attendreRendu, capturer, cliquerBoutonCarte, connecter, envoyerQuestion, lancerKua, lireIdentiteAgent, lireJournalPasserelle,
+  ouvrirVue, portLibre, preparerEspace, seConnecter, tenter, trouverPageWorkbench,
+} from "../ecran/mesurer-coque.mjs";
+import { TACHES, TACHE_CONTROLE } from "./taches.mjs";
+
+const ICI = dirname(fileURLToPath(import.meta.url));
+const PROJET = join(ICI, "projet");
+const VARIANTES = join(ICI, "variantes");
+const NOM_MODELE = "Claude Haiku 5.5";
+const LANGUE = "fr";
+const DELAI_TACHE_MS = 300_000;
+const DELAI_MODELE_MS = 30_000;
+const DELAI_CARTE_PARTIE_MS = 10_000;
+const PAS_MS = 150;
+/** Lectures de suite qui montrent l'agent au repos : entre deux demandes, le bouton « Arrêter » reste affiché. */
+const LECTURES_DE_REPOS = 6;
+const CARTES_MAX = 30;
+
+const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
+
+/** Ce que l'écran montre du tour en cours. */
+const EXPR_TOUR = `(() => { ${OUTILS_PAGE}
+  const doc = ${DOC_AGENT}; const fil = doc?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
+  const parties = (s) => [...fil.querySelectorAll(s)].filter((e) => visible(e) && !e.closest('[data-component="user-message"]'));
+  const textes = parties('[data-component="text-part"]').map((e) => (e.querySelector('[data-slot="text-part-body"]') ?? e).textContent.trim()).filter(Boolean);
+  const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible);
+  const lire = (s) => carte?.querySelector(s)?.textContent.replace(/\\s+/g, ' ').trim() ?? null;
+  const erreur = [...fil.querySelectorAll('[role="alert"]')].find(visible);
+  return { textes, signes: parties('[data-component="text-part"], [data-component="tool-part-wrapper"], [data-component="reasoning-part"]').length,
+    carte: carte ? { titre: lire('[data-slot="permission-header-title"]'), commande: lire('[data-slot="permission-command-code"] code'),
+      sortie: !!carte.closest('[data-sortie]'), texte: carte.textContent.replace(/\\s+/g, ' ').trim().slice(0, 400) } : null,
+    question: [...doc.querySelectorAll('[data-component="question-dock"], [data-component="dock-prompt"][data-kind="question"]')].some(visible),
+    erreur: erreur ? erreur.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300) : null,
+    bouton: ${EXPR_BOUTON_ENVOI}, activite: ${EXPR_ACTIVITE_VISIBLE} }; })()`;
+
+/** Aucune demande partie n'attend encore sa réponse, et l'une au moins est revenue. */
+export function demandesFinies(journal) {
+  const compter = (evenement) => journal.filter((e) => e.evenement === evenement).length;
+  return compter("arrivee") > 0 && compter("depart") === compter("arrivee");
+}
+
+/** Demandes, jetons et coût d'une tâche, d'après l'usage que le fournisseur a rendu à la passerelle. */
+export function depenseDe(journal) {
+  const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
+  const somme = (lire) => fins.reduce((total, e) => total + (lire(e) ?? 0), 0);
+  return {
+    demandes: fins.length,
+    jetons: {
+      entree: somme((e) => e.usage?.entree), cacheLecture: somme((e) => e.usage?.cacheLecture),
+      cacheEcriture: somme((e) => (e.usage?.cacheEcriture ?? 0) + (e.usage?.cacheEcritureLongue ?? 0)), sortie: somme((e) => e.usage?.sortie),
+    },
+    dollars: somme((e) => e.coutNanodollars) / 1e9,
+    // Sans usage final, la passerelle compte le montant réservé : ce n'est plus un coût réel.
+    estimees: fins.filter((e) => e.interrompue).length,
+    refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),
+    erreursDuFournisseur: journal.filter((e) => e.evenement === "arrivee" && e.erreur).map((e) => ({ statut: e.statut, erreur: e.erreur })),
+  };
+}
+
+function poserProjet(tache, dossier) {
+  rmSync(dossier, { recursive: true, force: true });
+  cpSync(PROJET, dossier, { recursive: true });
+  if (tache.variante) cpSync(join(VARIANTES, tache.variante), dossier, { recursive: true });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Essai", "-c", "user.email=essai@exemple.test", ...args], { cwd: dossier, stdio: "ignore" });
+  git("init", "--quiet", "--initial-branch=main");
+  git("add", "--all");
+  git("commit", "--quiet", "--message=Départ");
+}
+
+// Kua sur un profil neuf, avec ses réglages de départ : aucune permission écrite, donc les défauts d'un utilisateur.
+function environnementDe(espace) {
+  const home = join(espace.racine, "home");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
+  mkdirSync(home);
+  for (const nom of ["config", "data", "cache", "state"]) {
+    env[`XDG_${nom.toUpperCase()}_HOME`] = join(espace.racine, "xdg", nom);
+    mkdirSync(env[`XDG_${nom.toUpperCase()}_HOME`], { recursive: true });
+  }
+  return { ...env, KILO_TEST_HOME: home, KUA_PASSERELLE_URL: espace.adressePublique, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" };
+}
+
+async function attendreModele(client) {
+  const nom = `(() => { ${OUTILS_PAGE} const t = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
+    return t?.textContent.trim() === ${JSON.stringify(NOM_MODELE)}; })()`;
+  if (!(await attendreCondition(client, nom, DELAI_MODELE_MS))) throw new Error(`le modèle affiché n'est pas ${NOM_MODELE}`);
+}
+
+/** De l'envoi à l'arrêt du tour. Rend ce qui a été vu ; `image(nom)` photographie l'écran. */
+export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs = DELAI_TACHE_MS, pasMs = PAS_MS }) {
+  const depart = Date.now();
+  const ecoule = () => Date.now() - depart;
+  const vu = { fin: "delai", premierMotMs: null, premierSigneMs: null, dureeMs: null, cartes: [], textes: [], erreur: null };
+  let repos = 0;
+  while (ecoule() < delaiMs) {
+    const tour = await lire().catch(() => null);
+    if (tour) {
+      if (tour.signes > 0) vu.premierSigneMs ??= ecoule();
+      if (tour.textes.length > 0 && vu.premierMotMs === null) {
+        vu.premierMotMs = ecoule();
+        await image("premier-mot");
+      }
+      vu.textes = tour.textes;
+      vu.erreur = tour.erreur;
+      if (tour.carte) {
+        const attendu = BOUTONS_ACCORD[LANGUE][geste === "refuser" ? 1 : 0];
+        await image(`carte-${vu.cartes.length + 1}`);
+        const clique = await cliquer(geste === "refuser" ? 1 : 0);
+        vu.cartes.push({ ...tour.carte, aMs: ecoule(), geste, clique });
+        if (clique !== attendu) return { ...vu, fin: "panne", panne: `carte : « ${attendu} » attendu, « ${clique} » obtenu`, dureeMs: ecoule() };
+        if (vu.cartes.length >= CARTES_MAX) return { ...vu, dureeMs: ecoule() };
+        repos = 0;
+        continue;
+      }
+      if (tour.question) return { ...vu, fin: "question", dureeMs: ecoule() };
+      const calme = ICONES_ENVOI.includes(tour.bouton) && tour.activite === 0;
+      repos = calme && (tour.erreur || demandesFinies(journal())) ? repos + 1 : 0;
+      if (repos >= LECTURES_DE_REPOS) return { ...vu, fin: tour.erreur ? "erreur" : "repos", dureeMs: ecoule() - (LECTURES_DE_REPOS - 1) * pasMs };
+    }
+    await attendre(pasMs);
+  }
+  return { ...vu, dureeMs: ecoule() };
+}
+
+async function jouer(tache, rang, app, sortie, acces) {
+  const dossier = join(sortie, tache.id);
+  mkdirSync(dossier, { recursive: true });
+  const etat = { cheminApp: app, voie: "profil", client: null, clientAgent: null, processus: null };
+  const espace = preparerEspace("Kua sombre", LANGUE);
+  Object.assign(espace, { adressePublique: acces.adresse, secretAdmin: acces.secretAdmin, journalPasserelle: acces.journal, codes: [] });
+  const lignesAvant = lireJournalPasserelle(espace).length;
+  const journal = () => lireJournalPasserelle(espace).slice(lignesAvant);
+  const images = [];
+  const image = async (nom) => {
+    const fichier = `${String(images.length + 1).padStart(2, "0")}-${nom}.png`;
+    await capturer(etat.client, join(dossier, fichier));
+    images.push(fichier);
+  };
+  let mesures = { fin: "panne", panne: "la tâche n'a pas commencé" };
+  try {
+    poserProjet(tache, espace.dossier);
+    const port = await portLibre();
+    etat.processus = lancerKua(app, espace, port, false, environnementDe(espace), false);
+    etat.processus.on("error", () => {});
+    etat.client = await connecter(await trouverPageWorkbench(port));
+    await attendreRendu(etat.client);
+    const contexte = { port, etat, espace };
+    const { version, introuvable } = await ouvrirVue(contexte);
+    if (version !== "connexion") throw new Error(introuvable ? "vue de l'agent introuvable" : `écran de connexion attendu, obtenu ${version ?? "rien"}`);
+    // Une adresse par tâche : une invitée n'a droit qu'à trois liens par quart d'heure.
+    if (!(await tenter(() => seConnecter(contexte, `essai-${rang}@exemple.test`)))) throw new Error("connexion impossible");
+    await attendreModele(etat.clientAgent);
+    await image("avant");
+    const envoi = await envoyerQuestion(etat.clientAgent, tache.demande);
+    if (envoi !== ENVOYEE) throw new Error(envoi);
+    const client = etat.clientAgent;
+    const cliquer = async (index) => {
+      const avant = (await client.evaluer(EXPR_TOUR))?.carte?.texte ?? "";
+      const texte = await cliquerBoutonCarte(client, index);
+      // La carte cliquée doit être partie, sinon le même geste serait compté deux fois.
+      await attendreCondition(client, `(${EXPR_TOUR})?.carte?.texte !== ${JSON.stringify(avant)}`, DELAI_CARTE_PARTIE_MS);
+      return texte;
+    };
+    mesures = await suivreTour({ lire: () => client.evaluer(EXPR_TOUR), cliquer, image, journal, geste: tache.geste });
+    await image("fin");
+  } catch (erreur) {
+    mesures = { ...mesures, fin: "panne", panne: erreur.message };
+    if (etat.client) await image("panne").catch(() => {});
+  } finally {
+    etat.client?.fermer();
+    etat.clientAgent?.fermer();
+    await arreterKua(etat.processus);
+    cpSync(espace.dossier, join(dossier, "projet"), { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(espace.dossier, ".git") });
+    rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  }
+  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, ...mesures, ...depenseDe(journal()), images }, null, 2));
+  console.log(`tâche « ${tache.id} » : ${mesures.fin}${mesures.panne ? ` (${mesures.panne})` : ""}, ${Math.round((mesures.dureeMs ?? 0) / 1000)} s, ${mesures.cartes?.length ?? 0} carte(s)`);
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [, , app, sortie, liste] = process.argv;
+  const acces = JSON.parse(readFileSync(0, "utf8"));
+  const demandees = liste.split(",").map((id) => [...TACHES, TACHE_CONTROLE].find((tache) => tache.id === id) ?? id);
+  const inconnue = demandees.find((tache) => typeof tache === "string");
+  if (inconnue) throw new Error(`tâche inconnue : ${inconnue}`);
+  if (!existsSync(app)) throw new Error("application introuvable");
+  const agent = lireIdentiteAgent(resolve(app));
+  console.log(`agent : ${agent ? `${agent.id}@${agent.version}` : "aucun"}`);
+  for (const [rang, tache] of demandees.entries()) await jouer(tache, rang + 1, realpathSync(app), resolve(sortie), acces);
+  process.exit(0);
+}

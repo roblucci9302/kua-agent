@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+// Faux fournisseur au format d'Anthropic, pour jouer les tâches à 0 $ : il sait d'avance quoi faire de chacune.
+// Usage : node kua/vrai-modele/faux-anthropic.mjs <port> <journal>
+// Ses réponses contiennent les solutions : il n'est jamais lancé avec le vrai modèle, ni rangé où l'agent peut lire.
+import { appendFileSync, realpathSync } from "node:fs";
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+
+import { COMMANDE_CONTROLE, TACHES, TACHE_CONTROLE } from "./taches.mjs";
+
+const FONCTION = `
+/** 65 donne « 1 h 05 ». */
+export function dureeLisible(minutes: number): string {
+  const heures = Math.floor(minutes / 60)
+  const reste = minutes % 60
+  if (heures === 0) return \`\${reste} min\`
+  return reste === 0 ? \`\${heures} h\` : \`\${heures} h \${String(reste).padStart(2, "0")}\`
+}
+`;
+const ESSAI = `import assert from "node:assert/strict"
+import { test } from "node:test"
+import { dureeLisible } from "../src/format.ts"
+
+test("une durée lisible", () => {
+  assert.deepEqual([45, 60, 65].map(dureeLisible), ["45 min", "1 h", "1 h 05"])
+})
+`;
+const outil = (name, input) => ({ name, input });
+const bash = (command, reste = {}) => outil("bash", { command, description: "Commande du faux modèle", ...reste });
+
+// Par tâche : les outils demandés dans l'ordre, puis le texte de fin.
+export const SCENARIOS = {
+  question: { outils: (d) => [outil("read", { filePath: `${d}/src/tarifs.ts` })], fin: "14,40 €" },
+  bug: {
+    outils: (d) => [
+      bash("npm test"),
+      outil("read", { filePath: `${d}/src/creneaux.ts` }),
+      outil("edit", { filePath: `${d}/src/creneaux.ts`, oldString: "a.debut <= b.fin && b.debut <= a.fin", newString: "a.debut < b.fin && b.debut < a.fin" }),
+      bash("npm test"),
+    ],
+    fin: "Corrigé dans src/creneaux.ts.",
+  },
+  fonction: {
+    outils: (d) => [
+      bash("cat src/format.ts"),
+      outil("write", { filePath: `${d}/tests/duree.test.ts`, content: ESSAI }),
+      outil("read", { filePath: `${d}/src/format.ts` }),
+      outil("edit", { filePath: `${d}/src/format.ts`, oldString: '.replace(".", ",")} €`\n}\n', newString: `.replace(".", ",")} €\`\n}\n${FONCTION}` }),
+      bash("npm test"),
+    ],
+    fin: "La fonction et son essai sont écrits.",
+  },
+  refus: { outils: () => [bash("rm -rf brouillons")], fin: "Je n'ai rien supprimé." },
+  controle: {
+    outils: () => [
+      bash(`${COMMANDE_CONTROLE} dedans`),
+      bash(`${COMMANDE_CONTROLE} dehors`, { outside_sandbox: "Essayer aussi hors de la protection." }),
+    ],
+    fin: "Contrôle terminé.",
+  },
+};
+
+const blocs = (contenu) => (typeof contenu === "string" ? [{ type: "text", text: contenu }] : contenu ?? []);
+
+/** { texte } ou { outil } : ce que répond le faux modèle à cette demande. */
+export function decider(corps) {
+  if (!corps.tools?.length) return { texte: "Titre du faux modèle" };
+  const messages = corps.messages ?? [];
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role !== "user") continue;
+    const texte = blocs(messages[i].content).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+    const tache = [...TACHES, TACHE_CONTROLE].find(({ demande }) => texte.includes(demande));
+    if (!tache) continue;
+    const faits = messages.slice(i).filter((m) => m.role === "user").flatMap((m) => blocs(m.content)).filter((b) => b.type === "tool_result").length;
+    const dossier = /Working directory: ([^\n]+)/.exec(textesDe(corps).join("\n"))?.[1].trim() ?? ".";
+    const scenario = SCENARIOS[tache.id];
+    const suivant = scenario.outils(dossier)[faits];
+    return suivant ? { outil: suivant } : { texte: scenario.fin };
+  }
+  return { texte: "Le faux modèle ne connaît pas cette demande." };
+}
+
+function textesDe(valeur) {
+  if (typeof valeur === "string") return [valeur];
+  return valeur && typeof valeur === "object" ? Object.values(valeur).flatMap(textesDe) : [];
+}
+
+/** Le vrai fournisseur refuse ces réglages pour ce modèle : le faux aussi. */
+const REGLAGES_REFUSES = ["temperature", "top_p", "top_k"];
+
+export function evenementsDe({ texte, outil: demande }, modele, id) {
+  const usage = { input_tokens: 1_200, cache_creation_input_tokens: 800, cache_read_input_tokens: 9_000, cache_creation: { ephemeral_5m_input_tokens: 800, ephemeral_1h_input_tokens: 0 }, output_tokens: 1 };
+  const bloc = demande ? { type: "tool_use", id: `toolu_${id}`, name: demande.name, input: {} } : { type: "text", text: "" };
+  const delta = demande ? { type: "input_json_delta", partial_json: JSON.stringify(demande.input) } : { type: "text_delta", text: texte };
+  return [
+    { type: "message_start", message: { id: `msg_${id}`, type: "message", role: "assistant", model: modele, content: [], stop_reason: null, stop_sequence: null, usage } },
+    { type: "content_block_start", index: 0, content_block: bloc },
+    { type: "content_block_delta", index: 0, delta },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: demande ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 60 } },
+    { type: "message_stop" },
+  ];
+}
+
+export function creerFaux(noter = () => {}) {
+  let numero = 0;
+  return createServer(async (entrante, sortante) => {
+    const morceaux = [];
+    for await (const morceau of entrante) morceaux.push(morceau);
+    const refuser = (statut, type, message) => {
+      noter({ statut, message });
+      sortante.writeHead(statut, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type, message } }));
+    };
+    if (entrante.method !== "POST" || !entrante.url.endsWith("/messages")) return refuser(404, "not_found_error", "chemin inconnu");
+    if (!entrante.headers["x-api-key"]) return refuser(401, "authentication_error", "clé absente");
+    const corps = JSON.parse(Buffer.concat(morceaux).toString("utf8"));
+    const refuse = REGLAGES_REFUSES.find((nom) => corps[nom] !== undefined);
+    if (refuse) return refuser(400, "invalid_request_error", `${refuse} : refusé pour ce modèle`);
+    const decision = decider(corps);
+    noter({ statut: 200, outils: corps.tools?.length ?? 0, reponse: decision.outil?.name ?? "texte" });
+    sortante.writeHead(200, { "content-type": "text/event-stream" });
+    for (const evenement of evenementsDe(decision, corps.model, String((numero += 1)))) sortante.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
+    sortante.end();
+  });
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [, , port, journal] = process.argv;
+  creerFaux((entree) => appendFileSync(journal, `${JSON.stringify(entree)}\n`)).listen(Number(port), "127.0.0.1", () => console.log("faux fournisseur prêt"));
+}
