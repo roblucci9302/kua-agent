@@ -44,6 +44,10 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.projet.autres": "(et {{nombre}} de plus)",
     "kua.projet.details": "Voir les détails",
     "kua.projet.compris": "Compris",
+    "kua.reglages.avis": "Réglages : {{texte}}",
+    "kua.reglages.illisible":
+      "le fichier {{fichier}} est mal écrit : Kua l'ignore pour l'instant. Ouvre-le, corrige-le (souvent une virgule, un guillemet ou une accolade manque), puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.ouvrir": "Ouvrir le fichier",
     "kua.script.question": "Lancer le script de préparation de ce projet ?",
     "kua.script.risque":
       "Ce projet fournit un script qui prépare chaque nouvelle copie de travail. Il part avec tes droits, hors de la protection : il peut lire et modifier tes fichiers, et utiliser le réseau. Lance-le seulement si tu fais confiance à ce projet.",
@@ -126,6 +130,10 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.projet.autres": "(and {{nombre}} more)",
     "kua.projet.details": "Show Details",
     "kua.projet.compris": "Got it",
+    "kua.reglages.avis": "Settings: {{texte}}",
+    "kua.reglages.illisible":
+      "the file {{fichier}} is badly written: Kua ignores it for now. Open it, fix it (often a comma, a quote or a brace is missing), then click “Reload” at the top of Settings.",
+    "kua.reglages.ouvrir": "Open the file",
     "kua.script.question": "Run this project's setup script?",
     "kua.script.risque":
       "This project comes with a script that prepares every new working copy. It runs with your rights, outside the protection: it can read and change your files, and use the network. Run it only if you trust this project.",

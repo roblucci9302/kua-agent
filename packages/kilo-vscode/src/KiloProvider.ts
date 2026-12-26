@@ -91,8 +91,7 @@ import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
 import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
-import { sansLien } from "./kua/messages" // kua_change: M12b-1
-import { direLesVerificateurs, traduireAvertissements } from "./kua/projet" // kua_change: les programmes d'un projet (M12b-1)
+import { direLesVerificateurs, montrerAvertissements, traduireAvertissements } from "./kua/projet" // kua_change: les programmes d'un projet (M12b-1)
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -3813,31 +3812,16 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       const dir = this.getWorkspaceDirectory()
       console.log("[Kilo New] KiloProvider: checking config warnings", { from, dir })
       const result = await this.client.config.warnings({ directory: dir })
-      const list = traduireAvertissements(result?.data ?? [], phrase) // kua_change: M12b-1
+      // kua_change: start - dans la langue de l'utilisateur, avec des chemins courts (M12b-1, kua/projet.ts)
+      const lieux = { projet: dir, maison: homedir() }
+      const list = traduireAvertissements(result?.data ?? [], phrase, lieux)
+      // kua_change: end
       console.log("[Kilo New] KiloProvider: config warnings fetched", { from, count: list.length })
       if (list.length === 0) return
       this.configWarningsShown = true
 
-      const first = list[0]!
-      // kua_change: start - M12b-1, dans la langue de l'utilisateur
-      const more = list.length === 1 ? "" : ` ${phrase("kua.projet.autres", { nombre: list.length - 1 })}`
-      const summary = first.message + more
-      const details = phrase("kua.projet.details")
-      // kua_change: end
-      console.warn("[Kilo New] KiloProvider: showing config warnings", { from, count: list.length, path: first.path })
-
-      const action = await vscode.window.showWarningMessage(sansLien(`Config: ${summary}`), details) // kua_change: ces textes citent le projet
-      if (action === details) {
-        // kua_change
-        const lines = list.map((w) => {
-          const base = `${w.path}\n  ${w.message}`
-          return w.detail ? `${base}\n  ${w.detail}` : base
-        })
-        const channel = vscode.window.createOutputChannel("Kua Config Warnings") // kua_change: nom affiché
-        channel.clear()
-        channel.appendLine(lines.join("\n\n"))
-        channel.show()
-      }
+      console.warn("[Kilo New] KiloProvider: showing config warnings", { from, count: list.length, path: list[0]?.path })
+      await montrerAvertissements(list, phrase) // kua_change
     } catch (err) {
       console.warn("[Kilo New] KiloProvider: checkConfigWarnings failed:", { from, err })
     }

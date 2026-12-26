@@ -1387,6 +1387,10 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   la compétence `kilo-config.md`, sans marqueur : il irait au modèle). Un `$schema` déjà écrit reste. Essais :
   `opencode/test/kua/schema.test.ts` ; ceux de Kilo qui attendaient l'ajout (`config/config.test.ts`,
   `open-config.test.ts`) disent l'inverse.
+- Fichier de réglages mal écrit : l'avis dit, en français ou en anglais, quel fichier (chemin raccourci par
+  `kilo-vscode/src/kua/chemin.ts`), qu'il est ignoré et comment en sortir, avec « Ouvrir le fichier ». Le détail
+  du moteur, qui recopie le fichier entier, n'est gardé nulle part (`src/kua/projet.ts`, qui montre désormais
+  l'avis à la place de `KiloProvider.ts`).
 
 ## Construire puis assembler
 

@@ -2,6 +2,8 @@
 // l'utilisateur. Le moteur écrit une phrase en anglais et, dans `detail`, ce qu'elle raconte
 // (`opencode/src/kua/projet-textes.ts`) : seul ce détail est lu ici. Ces avertissements passent avant les autres.
 import * as vscode from "vscode"
+import { cheminCourt } from "./chemin"
+import { sansLien } from "./messages"
 import type { ConfigWarningsResponse, KiloClient } from "@kilocode/sdk/v2/client"
 
 type Avertissement = ConfigWarningsResponse[number]
@@ -72,8 +74,22 @@ export async function direLesVerificateurs(client: KiloClient, directory: string
   }
 }
 
+/** La phrase du moteur pour un fichier qu'il ne sait pas lire (`kilocode/config/config.ts`, `toWarning`). */
+const MAL_ECRIT = /^Config file at .+ is not valid JSON\(C\)$/
+
+/** Un avertissement prêt à montrer ; `ouvrir` : le fichier que l'utilisateur doit corriger. */
+type Montre = Avertissement & { ouvrir?: string }
+
+export type Lieux = { projet?: string; maison?: string }
+
+/** Le détail du moteur recopie tout le fichier, clés comprises : il n'est pas gardé. */
+function malEcrit({ path }: Avertissement, t: Traduire, lieux: Lieux): Montre {
+  const fichier = cheminCourt(path, lieux.projet, lieux.maison)
+  return { path, message: t("kua.reglages.illisible", { fichier }), ouvrir: path }
+}
+
 /** Les avertissements de l'ouverture, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */
-export function traduireAvertissements(recus: readonly Avertissement[], t: Traduire): Avertissement[] {
+export function traduireAvertissements(recus: readonly Avertissement[], t: Traduire, lieux: Lieux): Montre[] {
   const liste = recus.filter((un) => !deVerificateur(un))
   const deKua = liste.filter(({ detail }) => detail?.startsWith(MARQUE))
   const autres = liste.filter((un) => !deKua.includes(un))
@@ -82,6 +98,29 @@ export function traduireAvertissements(recus: readonly Avertissement[], t: Tradu
       const avis = lire(detail)
       return { path, message: (avis && phrase(avis, t)) ?? message }
     }),
-    ...autres,
+    ...autres.map((un) => (MAL_ECRIT.test(un.message) ? malEcrit(un, t, lieux) : un)),
   ]
+}
+
+/** Un seul avis pour toute la liste : le premier en clair, le fichier à ouvrir s'il y en a un, le reste sur demande. */
+export async function montrerAvertissements(liste: readonly Montre[], t: Traduire) {
+  const [premier, ...reste] = liste
+  if (!premier) return
+  const suite = reste.length === 0 ? "" : ` ${t("kua.projet.autres", { nombre: reste.length })}`
+  const ouvrir = premier.ouvrir ? t("kua.reglages.ouvrir") : undefined
+  const details = ouvrir && reste.length === 0 ? undefined : t("kua.projet.details")
+  const boutons = [ouvrir, details].filter((bouton) => bouton !== undefined)
+  const texte = t("kua.reglages.avis", { texte: premier.message + suite })
+  const choix = await vscode.window.showWarningMessage(sansLien(texte), ...boutons) // ces textes citent le projet
+  if (ouvrir && choix === ouvrir && premier.ouvrir) {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(premier.ouvrir))
+    await vscode.window.showTextDocument(document, { preview: false })
+  }
+  if (details && choix === details) {
+    const lignes = liste.map(({ path, message, detail }) => [path, message, detail].filter(Boolean).join("\n  "))
+    const sortie = vscode.window.createOutputChannel("Kua Config Warnings") // nom que Kilo donnait, renommé
+    sortie.clear()
+    sortie.appendLine(lignes.join("\n\n"))
+    sortie.show()
+  }
 }
