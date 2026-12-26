@@ -1127,6 +1127,17 @@ async function mesurerAgentCode(_client, { port, etat, espace, modeAgent }) {
   const suite = await client.evaluer(`!!${DOC_AGENT}?.defaultView.performance.getEntriesByType('resource')
     .some((r) => r.name.includes('/dist/kua-suite.js'))`).catch(() => false);
   resultats.push(ligne("second fichier de la page", "chargé", suite ? "chargé" : "jamais demandé", suite));
+  if (!colore) {
+    // La console de la vue, messages déjà écrits compris : un second débogueur les reçoit à son activation.
+    const ecoute = await connecter(etat.urlVue, ({ method, params }) => {
+      if (method === "Runtime.consoleAPICalled" && /warning|error/.test(params.type)) console.log(`console ${params.type} : ${params.args.map((a) => a.value ?? a.description ?? a.type).join(" ").slice(0, 900)}`);
+      if (method === "Log.entryAdded") console.log(`journal ${params.entry.level} : ${params.entry.text.slice(0, 900)}`);
+      if (method === "Runtime.exceptionThrown") console.log(`exception : ${params.exceptionDetails.exception?.description?.slice(0, 900)}`);
+    });
+    await Promise.all([ecoute.envoyer("Runtime.enable"), ecoute.envoyer("Log.enable")]);
+    await attendre(3000);
+    ecoute.fermer();
+  }
   // Ce que la page montre et ce que rend le second fichier : pour lire un écart sans rouvrir l'application.
   if (!colore) console.log(`bloc de code : ${await client.evaluer(`(async () => {
     const vue = ${DOC_AGENT}?.defaultView; const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
