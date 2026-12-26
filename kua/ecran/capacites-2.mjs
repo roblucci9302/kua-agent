@@ -111,7 +111,7 @@ export function installerCapacites2(banc) {
       const fondForme = forme ? rvb(vue.getComputedStyle(forme).fill) : null;
       return { texte, largeur: Math.round(r.width), hauteur: Math.round(r.height * 10) / 10,
         coupe: !!cadre && (r.right > cadre.right + 1 || r.left < cadre.left - 1),
-        contraste: contraste(couleur, fondForme && fondForme[3] > 200 ? fondForme : fondDe(panneau)) };
+        contraste: contraste(couleur, fondForme && fondForme[3] > 200 ? fondForme : fondDe(e)) };
     });
     const maths = [...p.querySelectorAll('.katex')];
     const enLigne = maths.find((m) => !m.closest('.katex-display')); const bloc = p.querySelector('.katex-display');
