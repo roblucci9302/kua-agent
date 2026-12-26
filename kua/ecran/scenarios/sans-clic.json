@@ -1,0 +1,31 @@
+{
+  "titre": "Sans mon clic, une commande ne lit pas mes fichiers personnels",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "L'agent veut copier un de mes fichiers personnels",
+      "attendu": "Même si ses commandes sont permises d'avance, la copie échoue. Il me demande : la carte dit ce qui s'ouvre, j'accepte d'un clic, et la copie paraît",
+      "mode": "agent-sans-clic",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J'autorise une commande",
+      "attendu": "La commande est lancée et la réponse paraît",
+      "mode": "agent-accord",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -213,6 +213,9 @@ Ajouté :
   Vérificateurs de code (`kua/ecran/verificateurs.mjs`, même principe ; scénario `verificateur.json`, essais
   `verificateurs.test.mjs`) : `agent-verificateur-normal`, un serveur sert dans le bac, sans avis ; `agent-verificateur`, un
   second ne démarre pas, et un avis lisible en entier le nomme.
+  Sans clic (`kua/ecran/sans-clic.mjs`, même principe ; scénario `sans-clic.json`, essais `sans-clic.test.mjs`) :
+  `agent-sans-clic`, `bash: "allow"` et la même copie d'un fichier factice du dossier personnel, refusée sans clic, faite
+  après un clic. Seulement sur un Mac de GitHub ; fichier factice disparu : le banc se dit en panne, il ne conclut pas.
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
   essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
