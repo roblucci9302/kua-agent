@@ -14,6 +14,20 @@ export function sienne(config: Recue, attente: Partial<Config>): Config {
   return { ...config, permission, agent, tools, skills }
 }
 
+/**
+ * Ce que l'utilisateur a écrit dans ses propres fichiers, en entier, avec ses modifications en attente. Pour les réglages
+ * hors de `siens` : une liste ou une variante du projet ne part pas d'ici vers chez lui.
+ */
+export function personnelle(globale: Config, attente: Partial<Config>): Config {
+  return stripNulls(deepMerge(globale, attente))
+}
+
+/** La variante des sous-agents dans cette configuration : celle de leur modèle, sinon la générale. */
+export function varianteSousAgents({ subagent_model, subagent_variant, subagent_variant_overrides }: Config) {
+  if (!subagent_model) return undefined
+  return subagent_variant_overrides?.[subagent_model] ?? subagent_variant ?? undefined
+}
+
 /** Comme dans le moteur (`opencode/src/kua/autorisations.ts`) : les agents de Kua qu'un projet ne cache pas. */
 const FERMES = new Set(["ask", "plan", "orchestrator"])
 

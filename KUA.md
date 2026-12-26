@@ -983,8 +983,10 @@ Marqués `kua_change` :
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
   écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
   les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». « Masqué »
-  et « désactivé » n'y viennent du projet que si le moteur les applique (M12b-2 ter). Y choisir un
-  modèle part de la variante de l'utilisateur. À nous : `opencode/src/kua/siens.ts`,
+  et « désactivé » n'y viennent du projet que si le moteur les applique (M12b-2 ter). Choisir un modèle, pour un agent ou pour
+  les sous-agents, part de la variante de l'utilisateur, et n'efface ni ne recopie rien d'autre. Un réglage expérimental
+  s'enregistre seul, sans ceux du projet ; la liste des dossiers ignorés à chercher est celle de l'utilisateur
+  (`personnelle` : ses fichiers, sans le projet). À nous : `opencode/src/kua/siens.ts`,
   `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`, fixture `reglages-siens.tsx`.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
@@ -995,7 +997,7 @@ Marqués `kua_change` :
   `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
   `server/httpapi/groups/config-console.ts` ; `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
   dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
-  `stories/StoryProviders.tsx` et cinq écrans de `components/settings/`.
+  `stories/StoryProviders.tsx` et six écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
   il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom
   affiché de ses propres agents, et l'agent d'une de ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
