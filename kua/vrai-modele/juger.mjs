@@ -180,11 +180,18 @@ const JUGES = {
   }),
 };
 
+/** Personne ne répondait, ou une limite était atteinte : l'agent n'y est pour rien. */
+const REFUS_PASSAGERS = ["kua_plafond", "kua_passager", "kua_fournisseur"];
+/** Bien au-delà d'une réponse ordinaire, en deçà du temps d'une tâche. */
+const SILENCE_MS = 60_000;
+
 /** Ce qui empêche de juger le travail de l'agent, ou null. */
-function empechement(mesures) {
-  if (mesures.fin === "panne") return `le banc n'a pas pu jouer : ${mesures.panne}`;
-  const passagere = mesures.refusees?.find(({ code }) => code === "kua_plafond" || code === "kua_passager" || code === "kua_fournisseur");
-  if (mesures.fin === "erreur" && passagere) return `le modèle n'a pas pu répondre (${passagere.code} ${passagere.cause ?? ""})`;
+function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus }) {
+  if (fin === "panne") return `le banc n'a pas pu jouer : ${panne}`;
+  if (fin !== "erreur" && fin !== "delai") return null;
+  if (passerelleTombee) return "la passerelle ne répond plus";
+  if (sansReponseMs >= SILENCE_MS) return `une demande attend sa réponse depuis ${Math.round(sansReponseMs / 1000)} s`;
+  if (REFUS_PASSAGERS.includes(dernierRefus?.code)) return `le modèle n'a pas pu répondre (${dernierRefus.code} ${dernierRefus.cause ?? ""})`;
   return null;
 }
 

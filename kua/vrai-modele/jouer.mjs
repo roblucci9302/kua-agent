@@ -26,6 +26,7 @@ const LANGUE = "fr";
 const DELAI_TACHE_MS = 300_000;
 const DELAI_MODELE_MS = 30_000;
 const DELAI_CARTE_PARTIE_MS = 10_000;
+const DELAI_PASSERELLE_MS = 5_000;
 const PAS_MS = 150;
 /** Lectures de suite qui montrent l'agent au repos : entre deux demandes, le bouton « Arrêter » reste affiché. */
 const LECTURES_DE_REPOS = 6;
@@ -54,11 +55,27 @@ export function demandesFinies(journal) {
   return compter("arrivee") > 0 && compter("depart") === compter("arrivee");
 }
 
-// Ébauche.
-export const joignable = async () => true;
+/** La passerelle répond-elle encore ? N'importe quelle réponse suffit. */
+export const joignable = (adresse) => fetch(adresse, { signal: AbortSignal.timeout(DELAI_PASSERELLE_MS) }).then(() => true, () => false);
+
+/** Le dernier mot du modèle est-il une panne ou un refus ? Rend { code, … }, ou null si une réponse est arrivée depuis. */
+function dernierRefusDe(journal) {
+  const e = journal.findLast((ligne) => ligne.evenement === "arrivee" || (["fin", "refus", "panne"].includes(ligne.evenement) && ligne.modele));
+  if (!e) return null;
+  if (e.evenement === "arrivee") return e.panne || e.statut === 429 || e.statut >= 500 ? { code: "kua_passager", statut: e.statut, cause: e.panne ?? e.erreur } : null;
+  if (e.evenement === "fin") return e.interrompue ? { code: "kua_passager", cause: "réponse coupée" } : null;
+  return { code: e.code, statut: e.statut, cause: e.cause };
+}
+
+/** Depuis combien de temps la plus ancienne demande encore ouverte attend sa réponse. */
+function sansReponseDe(journal, maintenant) {
+  const revenues = new Set(journal.filter((e) => e.evenement === "arrivee").map((e) => e.n));
+  const ouverte = journal.find((e) => e.evenement === "depart" && !revenues.has(e.n));
+  return ouverte ? maintenant - Date.parse(ouverte.date) : 0;
+}
 
 /** Demandes, jetons et coût d'une tâche, d'après l'usage que le fournisseur a rendu à la passerelle. */
-export function depenseDe(journal) {
+export function depenseDe(journal, maintenant = Date.now()) {
   const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
   const somme = (lire) => fins.reduce((total, e) => total + (lire(e) ?? 0), 0);
   return {
@@ -71,6 +88,8 @@ export function depenseDe(journal) {
     // Sans usage final, la passerelle compte le montant réservé : ce n'est plus un coût réel.
     estimees: fins.filter((e) => e.interrompue).length,
     refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),
+    dernierRefus: dernierRefusDe(journal),
+    sansReponseMs: sansReponseDe(journal, maintenant),
     erreursDuFournisseur: journal.filter((e) => e.evenement === "arrivee" && e.erreur).map((e) => ({ statut: e.statut, erreur: e.erreur })),
   };
 }
@@ -155,6 +174,7 @@ async function jouer(tache, rang, app, sortie, acces) {
     images.push(fichier);
   };
   let mesures = { fin: "panne", panne: "la tâche n'a pas commencé" };
+  let depense = depenseDe([]);
   try {
     poserProjet(tache, espace.dossier);
     const port = await portLibre();
@@ -180,6 +200,9 @@ async function jouer(tache, rang, app, sortie, acces) {
       return texte;
     };
     mesures = await suivreTour({ lire: () => client.evaluer(EXPR_TOUR), cliquer, image, journal, geste: tache.geste });
+    // Lue avant de fermer Kua : la fermeture coupe ce qui attendait encore.
+    depense = depenseDe(journal());
+    if (!(await joignable(acces.adresse))) mesures.passerelleTombee = true;
     await image("fin");
   } catch (erreur) {
     mesures = { ...mesures, fin: "panne", panne: erreur.message };
@@ -191,7 +214,7 @@ async function jouer(tache, rang, app, sortie, acces) {
     cpSync(espace.dossier, join(dossier, "projet"), { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(espace.dossier, ".git") });
     rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
-  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, ...mesures, ...depenseDe(journal()), images }, null, 2));
+  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, ...mesures, ...depenseDe(journal()), sansReponseMs: depense.sansReponseMs, dernierRefus: depense.dernierRefus, images }, null, 2));
   console.log(`tâche « ${tache.id} » : ${mesures.fin}${mesures.panne ? ` (${mesures.panne})` : ""}, ${Math.round((mesures.dureeMs ?? 0) / 1000)} s, ${mesures.cartes?.length ?? 0} carte(s)`);
 }
 
