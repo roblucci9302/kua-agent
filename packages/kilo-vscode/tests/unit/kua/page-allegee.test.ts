@@ -1,0 +1,148 @@
+// Essais de Kua (chantier « page allégée ») : la page de l'agent tient en un premier fichier léger et un second chargé
+// ensuite, sans rien changer à la règle des scripts. Le paquet est construit pour de vrai ; le détour des `import()` est
+// joué sur un petit paquet d'essai, avec le greffon et le chargeur livrés.
+import { describe, expect, it } from "bun:test"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import vm from "node:vm"
+import { build } from "esbuild"
+import { buildCspString } from "../../../src/webview-html-utils"
+
+const RACINE = path.resolve(import.meta.dir, "../../..")
+/** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
+const LIMITE_GESTIONNAIRE = 6_500_000
+
+let construit: boolean | undefined
+function paquet() {
+  if (!construit) {
+    const lu = Bun.spawnSync(["node", "esbuild.js", "--production"], { cwd: RACINE, stdout: "pipe", stderr: "pipe" })
+    expect(lu.exitCode, lu.stdout.toString() + lu.stderr.toString()).toBe(0)
+    construit = true
+  }
+  return path.join(RACINE, "dist")
+}
+
+type Releve = { premier: string[]; suite: string[] }
+function releve(): Releve {
+  paquet()
+  return JSON.parse(fs.readFileSync(path.join(RACINE, "out", "kua-differe.json"), "utf8"))
+}
+
+/** Le nom du paquet npm d'un fichier, ou le fichier lui-même s'il est à nous. */
+const nomPaquet = (fichier: string) => fichier.match(/.*node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1] ?? fichier
+
+/** Ce qui peut exister en deux exemplaires : des données et des fonctions qui ne retiennent rien d'un appel à l'autre. */
+const SANS_ETAT = [/^@shikijs\/(langs|themes)$/, /^lodash-es$/, /^katex$/, /(^|\/)i18n\//]
+
+const FAUX_MODULE = `export const nom = "vrai"; export default { valeur: 42 }`
+
+/** Un paquet d'essai : deux modules détournés, construits avec le greffon de l'extension. */
+async function essai() {
+  const dossier = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kua-differe-")))
+  const faux = path.join(dossier, "node_modules", "@shikijs", "langs")
+  fs.mkdirSync(faux, { recursive: true })
+  fs.writeFileSync(path.join(faux, "package.json"), `{"name":"@shikijs/langs","type":"module","exports":{"./*":"./*.js"}}`)
+  fs.writeFileSync(path.join(faux, "faux.js"), FAUX_MODULE)
+  fs.writeFileSync(path.join(dossier, "entree.js"), `window.demander = () => import("@shikijs/langs/faux")`)
+  const { kuaDiffere } = require(path.join(RACINE, "script", "kua-differe.js"))
+  await build({
+    absWorkingDir: dossier,
+    entryPoints: ["entree.js"],
+    outfile: "dist/webview.js",
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    logLevel: "silent",
+    plugins: [kuaDiffere({ racine: dossier })],
+  })
+  const lire = (nom: string) => fs.readFileSync(path.join(dossier, "dist", nom), "utf8")
+  const [premier, suite] = [lire("webview.js"), lire("kua-suite.js")]
+  fs.rmSync(dossier, { recursive: true, force: true })
+  return { premier, suite }
+}
+
+type Balise = { src: string; nonce: string; onload?: () => void; onerror?: () => void; remove: () => void }
+
+/** Une page réduite à ce que le chargeur touche : la balise en cours et celles qu'il ajoute. */
+function page(code: { premier: string; suite: string }, presente: () => boolean) {
+  const ajoutees: Balise[] = []
+  const erreurs: unknown[] = []
+  const contexte = vm.createContext({ URL, setTimeout, console: { error: (...tout: unknown[]) => erreurs.push(tout) } })
+  const document = {
+    currentScript: { src: "https://hote/dist/webview.js", nonce: "jeton-essai" },
+    createElement: () => ({ src: "", nonce: "", remove: () => {} }),
+    head: {
+      appendChild: (balise: Balise) => {
+        ajoutees.push(balise)
+        queueMicrotask(() => {
+          if (!presente()) return balise.onerror?.()
+          vm.runInContext(code.suite, contexte)
+          balise.onload?.()
+        })
+      },
+    },
+  }
+  Object.assign(contexte, { window: contexte, document })
+  vm.runInContext(code.premier, contexte)
+  const demander = () => (contexte as unknown as { demander: () => Promise<{ nom: string; default: unknown }> }).demander()
+  return { ajoutees, erreurs, demander }
+}
+
+describe("kua page allegee", () => {
+  it("la règle des scripts du panneau et de la fenêtre « Agents » est celle d'avant", () => {
+    expect(buildCspString("source:", "jeton", 4096)).toBe(
+      "default-src 'none'; style-src 'unsafe-inline' source:; script-src 'nonce-jeton' 'wasm-unsafe-eval'; " +
+        "worker-src source:; font-src source:; connect-src source: http://127.0.0.1:4096 http://localhost:4096 " +
+        "ws://127.0.0.1:4096 ws://localhost:4096; img-src source: data: https:",
+    )
+    const hote = fs.readFileSync(path.join(RACINE, "src/agent-manager/vscode-host.ts"), "utf8")
+    expect(hote).not.toContain("module:")
+  })
+
+  it("un import() détourné rend le vrai module, chargé par une seule balise qui porte le même jeton", async () => {
+    const code = await essai()
+    expect(code.premier).not.toContain('"vrai"')
+    const { demander, ajoutees } = page(code, () => true)
+    const [un, deux] = await Promise.all([demander(), demander()])
+    expect([un.nom, un.default, deux.nom]).toEqual(["vrai", { valeur: 42 }, "vrai"])
+    expect(ajoutees.map((balise) => [balise.src, balise.nonce])).toEqual([
+      ["https://hote/dist/kua-suite.js", "jeton-essai"],
+    ])
+  })
+
+  it("le second fichier en échec est dit au journal, ne casse rien, et il est redemandé ensuite", async () => {
+    let la = false
+    const { demander, ajoutees, erreurs } = page(await essai(), () => la)
+    await expect(demander()).rejects.toThrow("kua-suite.js")
+    expect(erreurs.length).toBe(1)
+    la = true
+    expect((await demander()).nom).toBe("vrai")
+    expect(ajoutees.length).toBe(2)
+  })
+
+  it("le second fichier porte les gros morceaux et aucun exemplaire de solid", () => {
+    const { premier, suite } = releve()
+    expect(suite.filter((fichier) => /solid-js|solid-/.test(nomPaquet(fichier)))).toEqual([])
+    for (const nom of ["mermaid", "@shikijs/langs", "@shikijs/themes"])
+      expect(suite.map(nomPaquet), nom).toContain(nom)
+    const solid = premier.filter((fichier) => /node_modules\/solid-js\//.test(fichier))
+    expect(solid.length).toBeGreaterThan(0)
+    expect(new Set(solid.map((fichier) => fichier.slice(0, fichier.lastIndexOf("solid-js/")))).size).toBe(1)
+  }, 300_000)
+
+  it("rien de ce qui retient un état n'existe en deux exemplaires", () => {
+    const { premier, suite } = releve()
+    const deja = new Set(premier)
+    const doubles = [...new Set(suite.filter((fichier) => deja.has(fichier)).map(nomPaquet))]
+    console.log(`présents dans les deux fichiers : ${doubles.join(", ")}`)
+    expect(doubles.filter((nom) => !SANS_ETAT.some((motif) => motif.test(nom)))).toEqual([])
+  }, 300_000)
+
+  it("la fenêtre « Agents » est allégée elle aussi, et le second fichier est là", () => {
+    const octets = (nom: string) => fs.statSync(path.join(paquet(), nom)).size
+    console.log(`agent-manager.js : ${octets("agent-manager.js")} octets ; kua-suite.js : ${octets("kua-suite.js")} octets`)
+    expect(octets("agent-manager.js")).toBeLessThanOrEqual(LIMITE_GESTIONNAIRE)
+    expect(octets("kua-suite.js")).toBeGreaterThan(5_000_000)
+  }, 300_000)
+})
