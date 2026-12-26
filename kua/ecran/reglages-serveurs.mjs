@@ -4,7 +4,8 @@
 //   « casse » : un fichier de réglages du projet au JSON cassé ; la page s'ouvre et montre les autres serveurs ;
 //   « parcours » : le serveur de l'utilisateur (son kilo.jsonc) se modifie et s'enregistre là seulement, sa référence
 //   {env:…} restée telle quelle ; celui de l'ancien .kilo/mcp.json du projet est en lecture seule, avec « Ouvrir le
-//   fichier » ; éteint puis rallumé, il reste là et rien de sa définition n'est écrit chez l'utilisateur.
+//   fichier » ; éteint puis rallumé, il reste là et rien de sa définition n'est écrit chez l'utilisateur. Enfin, son
+//   kilo.jsonc s'abîme pendant que Kua tourne : après « Recharger », l'avis le dit, et le serveur modifié plus tôt reste là.
 // -temoin : le serveur « du projet » est défini chez l'utilisateur ; le même parcours doit sortir rouge.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -183,6 +184,27 @@ export function jugerAvisCasse(avis) {
     verdict("bouton « Ouvrir le fichier » sur l'avis", "présent", lui?.boutons.join(", ") || "aucun", !!lui?.boutons.includes("Ouvrir le fichier")),
     verdict("l'avis ne recopie pas le fichier", "non", recopie ? "oui" : "non", !recopie),
   ];
+}
+
+/** Le même texte, sans sa dernière accolade : mal écrit, et tout le reste encore dedans. */
+export const abimer = (texte) => texte.slice(0, texte.lastIndexOf("}"));
+
+/** `avis` : les notifications à l'écran, après « Recharger » ; `fichier` : le kilo.jsonc de l'utilisateur, abîmé. */
+export function jugerAvisAbime(avis, fichier) {
+  const nom = fichier.split("/").slice(-2).join("/");
+  const lui = avis.find((un) => [nom, "dernière version correcte", "ne s'appliquent pas"].every((mot) => un.texte.includes(mot)));
+  const recopie = avis.some((un) => [MIEN, NOUVEAU, CLE].some((mot) => un.texte.includes(mot)));
+  return [
+    verdict("l'avis dit que la dernière version correcte sert", `${nom}, « dernière version correcte »`, lui?.texte ?? (avis.map((un) => un.texte).join(" | ") || "aucun avis"), !!lui),
+    verdict("bouton « Ouvrir le fichier » sur cet avis", "présent", lui?.boutons.join(", ") || "aucun", !!lui?.boutons.includes("Ouvrir le fichier")),
+    verdict("cet avis ne recopie pas le fichier", "non", recopie ? "oui" : "non", !recopie),
+  ];
+}
+
+/** La page du serveur de l'utilisateur, relue quand son fichier est abîmé : l'argument enregistré plus tôt y est encore. */
+export function jugerEnVigueur(vue) {
+  const valeurs = vue?.valeurs ?? [];
+  return [verdict("fichier abîmé : le dernier réglage enregistré reste en vigueur", NOUVEAU, valeurs.join(" | ") || "page introuvable ou vide", valeurs.includes(NOUVEAU))];
 }
 
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
@@ -368,6 +390,23 @@ export function installerReglagesServeurs(banc) {
     return [...resultats, ...juger(jugerInchange(avant, lireReglages(espace.racine), `essai/${ANCIEN_FICHIER.split(sep).join("/")}`, "le mcp.json du projet"))];
   }
 
+  // Kua tourne et a lu le fichier correct ; il s'abîme, comme après une retouche à la main.
+  async function abimerLeMien(contexte, client, fichier) {
+    const { espace } = contexte;
+    const texte = abimer(readFileSync(banc.configuration(espace), "utf8"));
+    writeFileSync(banc.configuration(espace), texte);
+    const clique = await pointer(client, `[...d.querySelectorAll('button')].find((b) => visible(b) && b.textContent.trim() === 'Recharger')`);
+    const resultats = [ligne("fichier abîmé : « Recharger »", "cliqué", clique ? "cliqué" : "introuvable", !!clique)];
+    if (!clique) return resultats;
+    const avis = await jusqua(() => contexte.etat.client.evaluer(exprAvis), (vus) => jugerAvisAbime(vus, fichier)[0].ok, DELAI_ETAT_MS);
+    resultats.push(...juger(jugerAvisAbime(avis, fichier)));
+    await image(contexte, "serveurs-mien-abime");
+    await allerALaListe(client);
+    await nomsListes(client);
+    resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN))));
+    return [...resultats, ...juger(jugerInchange({ [fichier]: texte }, lireReglages(espace.racine), fichier, "le fichier abîmé de l'utilisateur"))];
+  }
+
   async function parcours(contexte, client) {
     const { espace, passage } = contexte;
     const resultats = [];
@@ -391,7 +430,7 @@ export function installerReglagesServeurs(banc) {
     await allerALaListe(client);
     await nomsListes(client);
     resultats.push(...await eteindreRallumer(contexte, client));
-    return resultats;
+    return [...resultats, ...await abimerLeMien(contexte, client, fichier)];
   }
 
   const mesure = async (_workbench, contexte) => {
