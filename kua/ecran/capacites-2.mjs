@@ -137,7 +137,8 @@ export function installerCapacites2(banc) {
       sombre: p.ownerDocument.body.classList.contains('vscode-dark'),
     }; })()`;
 
-  function jugerDessin(juger, lu, ou) {
+  function jugerDessin(juger, lu, ou, sombre) {
+    juger(`${ou} : le thème affiché`, sombre ? "sombre" : "clair", lu ? (lu.sombre ? "sombre" : "clair") : "rien lu", lu && lu.sombre === sombre);
     juger(`${ou} : diagramme dessiné (SVG, 3 boîtes, dimensions)`, "rendu, 3 boîtes, au moins 80 × 100 px, dans le panneau",
       lu?.svg ? `${lu.etat}, ${lu.svg.noeuds} boîte(s), ${lu.svg.largeur} × ${lu.svg.hauteur} px${lu.svg.deborde ? ", dépasse du panneau" : ""}` : `aucun dessin (${lu?.etat ?? "pas de panneau"})`,
       lu?.etat === "rendered" && lu.svg?.noeuds === 3 && lu.svg.largeur >= 80 && lu.svg.hauteur >= 100 && !lu.svg.deborde);
@@ -173,7 +174,7 @@ export function installerCapacites2(banc) {
 
     if (!await envoyer(contexte, juger, "clair", `${mot} Montre le parcours en clair.`, "FIN-DIAG")) return resultats;
     const clair = await lireDessin(client);
-    jugerDessin(juger, clair, "thème clair");
+    jugerDessin(juger, clair, "thème clair", false);
     await image(contexte, "clair-diagramme", schema);
     await image(contexte, "clair-equations", equations);
 
@@ -182,12 +183,12 @@ export function installerCapacites2(banc) {
     const sombre = await attendreCondition(client, `!!${DOC_AGENT}?.body.classList.contains('vscode-dark')`, DELAI_DESSIN_MS);
     if (!juger("thème sombre appliqué sans relancer", "oui", sombre ? "oui" : "non", sombre)) return resultats;
     await attendre(3_000);
-    jugerDessin(juger, await client.evaluer(EXPR_DESSIN), "déjà affiché, après passage au sombre");
+    jugerDessin(juger, await client.evaluer(EXPR_DESSIN), "déjà affiché, après passage au sombre", true);
     await image(contexte, "sombre-deja-affiche", schema);
 
     if (!await envoyer(contexte, juger, "sombre", `${mot} Montre le parcours en sombre.`, "FIN-DIAG")) return resultats;
     const neuf = await lireDessin(client);
-    jugerDessin(juger, neuf, "thème sombre");
+    jugerDessin(juger, neuf, "thème sombre", true);
     await image(contexte, "sombre-diagramme", schema);
     await image(contexte, "sombre-equations", equations);
 
