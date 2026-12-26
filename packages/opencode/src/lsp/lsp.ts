@@ -221,8 +221,13 @@ const layer = Layer.effect(
       if (!containsPath(file, ctx)) return [] as LSPClient.Info[]
       // kua_change: start - M12b-3b: `garde` runs the servers in the sandbox; the copy leaves a stopped start on its own
       if (Object.keys((yield* InstanceState.get(state)).servers).length === 0) return [] as LSPClient.Info[]
-      const garde = yield* gardeDuProjet(yield* config.get())
-      const s = { ...(yield* InstanceState.get(state)) }
+      let garde = yield* gardeDuProjet(yield* config.get())
+      let s = { ...(yield* InstanceState.get(state)) }
+      while (garde.relevee) {
+        // The rule changed in between: what starts under the old one would stay stopped under the new one.
+        garde = yield* gardeDuProjet(yield* config.get())
+        s = { ...(yield* InstanceState.get(state)) }
+      }
       // kua_change: end
       const clients = yield* Effect.promise(async () => {
         const extension = path.parse(file).ext || file

@@ -7,7 +7,7 @@
 //
 // « kua verificateurs vrais » : les vrais programmes que le dépôt installe déjà (`tsc`, `tsgo`, `oxlint`), sur un projet qui
 // porte une faute ; ce qu'ils trouvent doit être le même, bac allumé ou éteint.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -41,11 +41,13 @@ beforeAll(async () => {
   passerelle = await servirPasserelle()
 })
 
-afterAll(async () => {
-  await Promise.all(moteurs.map((moteur) => moteur.arreter()))
-  passerelle?.fermer()
-  await Promise.all(dossiers.map((dossier) => dossier.supprimer()))
+// Chaque essai arrête ses moteurs : gardés jusqu'à la fin du fichier, ils étouffent le Mac.
+afterEach(async () => {
+  await Promise.all(moteurs.splice(0).map((moteur) => moteur.arreter()))
+  await Promise.all(dossiers.splice(0).map((dossier) => dossier.supprimer()))
 }, 30_000)
+
+afterAll(() => passerelle?.fermer())
 
 const executable = (racine: string, nom: string, contenu: string) => {
   poser(racine, { [nom]: contenu })
@@ -257,10 +259,7 @@ describe("kua verificateurs reel", () => {
     expect(monde.traces()).toEqual([])
   }, DELAI)
 
-  test.each([
-    ["un sous-dossier", "la racine"],
-    ["la racine", "un sous-dossier"],
-  ])("bac allumé pour une conversation dans %s : les vérificateurs de %s, ouvert à part, y passent aussi ; un projet sans rapport, non", async (ici) => {
+  test.each(["un sous-dossier", "la racine"])("un dépôt ouvert deux fois, bac allumé pour une conversation dans %s : les vérificateurs de l'autre y passent aussi ; ceux d'un projet sans rapport, non", async (ici) => {
     const monde = await monter(() => ({ sandbox: ETEINT, lsp: true }))
     const [sous, tard] = ["un", "deux"].map((nom) => path.join(monde.projet, "paquets", nom))
     const ailleurs = path.join(monde.maison, "ailleurs")
