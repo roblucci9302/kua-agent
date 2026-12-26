@@ -8,6 +8,7 @@ import { Bus } from "../bus"
 import { GlobalBus, type GlobalEvent } from "../bus/global"
 import { BusEvent } from "../bus/bus-event"
 import { TsCheck } from "./ts-check"
+import { lanceur } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import { Filesystem } from "../util/filesystem"
 import * as Log from "@opencode-ai/core/util/log"
 import { withTimeout } from "../util/timeout"
@@ -28,6 +29,7 @@ export namespace TsClient {
   )
 
   export function create(input: { root: string; ctx?: InstanceContext }): LSPClient.Info {
+    const lancer = lanceur() // kua_change: M12b-3b, a check starts under the rule of the moment this client was made
     const diagnostics = new Map<string, LSPClient.Diagnostic[]>()
     const ctx = input.ctx ?? capture()
     let revision = 0
@@ -60,7 +62,7 @@ export namespace TsClient {
       const controller = new AbortController()
       const start = Date.now()
       const clock = performance.now()
-      const promise = TsCheck.run(client.root, controller.signal)
+      const promise = lancer(() => TsCheck.run(client.root, controller.signal)) // kua_change: M12b-3b
         .then(async (result) => {
           if (closed || current !== revision || result === undefined) return
           diagnostics.clear()

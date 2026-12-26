@@ -35,11 +35,15 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "Ce projet définit des serveurs MCP dont le nom peut se confondre avec un des tiens : {{serveurs}}. Kua les a ignorés. Pour en utiliser un, renomme-le.",
     "kua.projet.reference":
       "Un fichier de ce projet demande {{nom}}, une variable ou un fichier de ton ordinateur. Kua ne donne ni l'une ni l'autre à un projet, et a ignoré ce qui le demandait. Si c'est un serveur MCP en qui tu as confiance, mets-le dans tes propres réglages ({{reglages}}).",
+    "kua.projet.verificateur":
+      "Un vérificateur de code n'a pas démarré dans la protection : {{nom}}. Kua ne le lance jamais en dehors, car il exécute ce que contient le projet. L'agent continue sans ses remarques. Il lui faut peut-être le réseau, ou un dossier hors du projet.",
     "kua.projet.nomDeProgramme": "un programme au nom inhabituel",
+    "kua.projet.nomDeVerificateur": "un vérificateur au nom inhabituel",
     "kua.projet.nomDeServeur": "un serveur au nom inhabituel",
     "kua.projet.nomDeValeur": "une valeur au nom inhabituel",
     "kua.projet.autres": "(et {{nombre}} de plus)",
     "kua.projet.details": "Voir les détails",
+    "kua.projet.compris": "Compris",
     "kua.script.question": "Lancer le script de préparation de ce projet ?",
     "kua.script.risque":
       "Ce projet fournit un script qui prépare chaque nouvelle copie de travail. Il part avec tes droits, hors de la protection : il peut lire et modifier tes fichiers, et utiliser le réseau. Lance-le seulement si tu fais confiance à ce projet.",
@@ -113,11 +117,15 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "This project defines MCP servers whose names can be mistaken for one of yours: {{serveurs}}. Kua ignored them. To use one, rename it.",
     "kua.projet.reference":
       "A file of this project asks for {{nom}}, a variable or a file of your computer. Kua gives neither to a project, and ignored what asked for it. If it is an MCP server that you trust, put it in your own settings ({{reglages}}).",
+    "kua.projet.verificateur":
+      "A code checker did not start inside the protection: {{nom}}. Kua never starts it outside, because it runs what the project contains. The agent keeps working without its remarks. It may need the network, or a folder outside the project.",
     "kua.projet.nomDeProgramme": "a program with an unusual name",
+    "kua.projet.nomDeVerificateur": "a checker with an unusual name",
     "kua.projet.nomDeServeur": "a server with an unusual name",
     "kua.projet.nomDeValeur": "a value with an unusual name",
     "kua.projet.autres": "(and {{nombre}} more)",
     "kua.projet.details": "Show Details",
+    "kua.projet.compris": "Got it",
     "kua.script.question": "Run this project's setup script?",
     "kua.script.risque":
       "This project comes with a script that prepares every new working copy. It runs with your rights, outside the protection: it can read and change your files, and use the network. Run it only if you trust this project.",

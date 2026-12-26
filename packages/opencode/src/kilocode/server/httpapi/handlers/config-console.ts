@@ -11,6 +11,8 @@ import { KilocodeModelState } from "@/kilocode/config/model-state"
 import { ConfigRules } from "@/kilocode/server/routes/config-rules"
 import { KilocodeKeybinds } from "@/kilocode/tui/keybinds"
 import { KilocodeTuiConfig } from "@/kilocode/tui/config"
+import { eteintLeBac } from "@/kua/bac-reglage" // kua_change: M12b-3b
+import { oublier } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { Event } from "@/server/event"
 import { InstanceHttpApi } from "@/server/routes/instance/httpapi/api"
@@ -145,6 +147,7 @@ export const configConsoleHandlers = HttpApiBuilder.group(InstanceHttpApi, "conf
           return new ConfigOverlayWriteError({ message: `Failed to write config: ${message}` })
         },
       })
+      const eteint = yield* Effect.promise(() => eteintLeBac(body.scope, patch)) // kua_change: M12b-3b
       const result = yield* flock.withLock(writing, `config:${body.scope}:${expected?.path ?? "target"}`)
       if (!result.ok) {
         if (result.code === "target-not-writable") {
@@ -154,6 +157,7 @@ export const configConsoleHandlers = HttpApiBuilder.group(InstanceHttpApi, "conf
           new ConfigOverlayConflictError({ code: result.code, message: result.message, target: result.target }),
         )
       }
+      if (eteint && result.changed) oublier() // kua_change: M12b-3b, the user turned the sandbox off: release the code checkers
       const hot = body.scope === "global" && Object.keys(patch).every((key) => key === "console")
       if (body.scope === "global") {
         yield* config.invalidate()

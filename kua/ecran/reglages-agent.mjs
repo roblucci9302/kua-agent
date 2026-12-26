@@ -53,7 +53,7 @@ const PAS_MS = 500;
 
 // --- Ce qui se lit -----------------------------------------------------------------------------------------------------
 
-const MOTIF_AUTRE_PRODUIT = /(?<![\p{L}\p{N}])kilo(?:code)?(?![\p{L}\p{N}]|-(?:octet|byte))|vscodium|vs[\s-]?code|visual studio code/iu;
+const MOTIF_AUTRE_PRODUIT = /(?<![\p{L}\p{N}])kilo(?:code)?(?![\p{L}\p{N}]|-(?:octet|byte))|opencode|vscodium|vs[\s-]?code|visual studio code/iu;
 const CITATION = 90;
 const citer = ({ source, texte }) => {
   const debut = Math.max(0, texte.search(MOTIF_AUTRE_PRODUIT) - CITATION / 2);
@@ -67,7 +67,8 @@ const MOTS_FRANCAIS = /[àâçéèêëîïôûùœ]|\b(le|la|les|de|des|du|un|un
 const LIBELLES_ANGLAIS = new Set(["reload", "save", "edit", "delete", "add", "remove", "search", "default", "cancel", "close", "open",
   "name", "none", "custom", "enable", "disable", "enabled", "disabled", "skills", "rules", "workflows", "browse", "create", "import",
   "export", "refresh", "discard", "copy", "install", "configure", "settings", "allow", "ask", "deny", "back", "reset", "read", "storage",
-  "external directory", "doom loop", "browser open", "commit message", "reset read notifications"]);
+  "external directory", "doom loop", "browser open", "commit message", "reset read notifications",
+  "bash", "edit", "glob", "grep", "list", "task", "skill", "lsp", "todoread / todowrite", "websearch", "webfetch", "swarm", "mode headless"]);
 // Ce qu'on a saisi n'est pas un texte de Kua ; un chemin ou un motif sans espace n'est pas une phrase.
 const enAnglaisSeul = ({ source, texte }) => source !== "valeur" && !(!/\s/.test(texte) && /[./_*\\]/.test(texte))
   && (LIBELLES_ANGLAIS.has(texte.toLowerCase().replace(/[.…:]+$/, "")) || ((MOTS_ANGLAIS.test(texte) || TOUR_ANGLAIS.test(texte)) && !MOTS_FRANCAIS.test(texte)));
@@ -81,7 +82,7 @@ export function jugerPage(nom, lu) {
     { nom: `${nom} : titre`, attendu: "présent", obtenu: lu.titre ? `« ${lu.titre} »` : "aucun", ok: !!lu.titre },
     { nom: `${nom} : contenu`, attendu: "présent", obtenu: `${lu.controles} commande(s), ${lu.contenu} caractère(s)`, ok: contenu },
     { nom: `${nom} : rien ne déborde du panneau`, attendu: "rien", obtenu: lu.deborde.join(", ") || "rien", ok: lu.deborde.length === 0 },
-    { nom: `${nom} : aucun nom d'un autre produit`, attendu: "aucun « Kilo », « VSCodium » ni « VS Code »",
+    { nom: `${nom} : aucun nom d'un autre produit`, attendu: "aucun « Kilo », « OpenCode », « VSCodium » ni « VS Code »",
       obtenu: lu.textes.length === 0 ? "aucun texte lu" : interdits.join(", ") || "aucun", ok: lu.textes.length > 0 && interdits.length === 0 },
   ];
 }

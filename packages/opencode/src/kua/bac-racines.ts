@@ -80,6 +80,10 @@ export function figerProjet(chemin: string): Racine {
 /** Les vrais dossiers des projets que ce moteur a ouverts. */
 export const projetsOuverts = () => [...new Set(connues[PROJETS].values())]
 
+/** L'un de ces dossiers est l'autre, ou le contient. */
+export const seRecouvrent = (un: string, autre: string) =>
+  segments(un, autre) !== undefined || segments(autre, un) !== undefined
+
 /** Un autre dossier ouvert (temporaire, caches, ajouté par l'utilisateur), et l'endroit où il menait pour ce moteur. */
 export function figerDossier(chemin: string, maisons: readonly string[]): Racine {
   const ecrit = path.resolve(chemin)

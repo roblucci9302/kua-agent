@@ -17,6 +17,8 @@ export type Avis =
   | { readonly sorte: "dossier"; readonly serveurs: readonly string[] }
   /** Des noms choisis par le projet. */
   | { readonly sorte: "confusion"; readonly serveurs: readonly string[] }
+  /** Un vérificateur de code de l'utilisateur (serveur de langage, `typescript`) qui n'a pas démarré dans le bac. */
+  | { readonly sorte: "verificateur"; readonly nom: string }
   /** Un réglage du projet demande une variable, ou un fichier hors du projet. */
   | { readonly sorte: "reference"; readonly reglages: string; readonly nom: string }
 
@@ -36,6 +38,7 @@ function nommer(noms: readonly string[], inhabituel: string, forme = SUR) {
 
 const PROGRAMME = "a program with an unusual name"
 const SERVEUR = "a server with an unusual name"
+const VERIFICATEUR = "one with an unusual name"
 
 function phrase(avis: Avis) {
   if (avis.sorte === "memeNom")
@@ -46,6 +49,8 @@ function phrase(avis: Avis) {
     return `This project defines MCP servers whose names can be mistaken for one of yours: ${nommer(avis.serveurs, SERVEUR)}. Kua ignored them. To use one, rename it.`
   if (avis.sorte === "reference")
     return `A file of this project asks for ${nommer([avis.nom], "a value with an unusual name")}, a variable or a file of your computer. Kua gives neither to a project, and ignored what asked for it. If it is an MCP server that you trust, put it in your own settings (${avis.reglages}).`
+  if (avis.sorte === "verificateur")
+    return `A code checker did not start in the sandbox: ${nommer([avis.nom], VERIFICATEUR)}. Kua never starts it outside: it runs what the project contains. The agent keeps working without its remarks. It may need the network, or a folder outside the project.`
   const listes = [
     ...(avis.greffons.length ? [`plugins ${nommer(avis.greffons, PROGRAMME)}`] : []),
     ...(avis.outils.length ? [`tools ${nommer(avis.outils, PROGRAMME)}`] : []),

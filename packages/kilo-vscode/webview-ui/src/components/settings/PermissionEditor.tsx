@@ -123,15 +123,8 @@ const TRAILING_TOOLS: ToolDef[] = [
   { id: "doom_loop", descriptionKey: "settings.autoApprove.tool.doom_loop" },
 ]
 
-function toolTitle(id: string): string {
-  return id
-    .split("_")
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(" ")
-    .split(" / ")
-    .map((part) => part[0].toUpperCase() + part.slice(1))
-    .join(" / ")
-}
+// kua_change: le titre d'un outil vient du dictionnaire de Kua ; l'identifiant envoyé au moteur ne change pas
+const cleTitre = (id: string) => `kua.outil.${id.replace(" / ", "_")}`
 
 const PermissionEditor: Component<{
   permissions?: PermissionConfig
@@ -286,7 +279,7 @@ const SimpleToolRow: Component<{
     >
       <div style={{ flex: 1, "min-width": 0 }}>
         <div style={{ "font-size": "var(--kilo-font-size-13)", color: "var(--text-base, var(--vscode-foreground))" }}>
-          {toolTitle(props.id)}
+          {language.t(cleTitre(props.id)) /* kua_change */}
         </div>
         <div
           style={{
@@ -354,7 +347,7 @@ const GranularToolRow: Component<{
       <div style={{ display: "flex", gap: "24px", "align-items": "flex-start", "justify-content": "space-between" }}>
         <div style={{ flex: 1, "min-width": 0 }}>
           <div style={{ "font-size": "var(--kilo-font-size-13)", color: "var(--text-base, var(--vscode-foreground))" }}>
-            {toolTitle(props.tool.id)}
+            {language.t(cleTitre(props.tool.id)) /* kua_change */}
           </div>
           <div
             style={{
