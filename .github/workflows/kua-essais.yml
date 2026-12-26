@@ -50,7 +50,7 @@ jobs:
         kua editeur : ecran >=2
         kua projet : avertissement >=6
         kua projet : messages >=3
-        kua projet : reglages de l'utilisateur >=22
+        kua projet : reglages de l'utilisateur >=28
         kua projet : reglages de l'utilisateur, hote >=3
         kua racine : extension >=4
         kua tutoiement >=8
@@ -252,10 +252,11 @@ jobs:
         kua bac : lecture >=4
         kua editeur >=13
         kua projet : reglages >=23
+        kua projet : reglages de l'utilisateur >=9
         kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
-        kua projet : autorisations >=84
+        kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42
         kua racine : ordinaires >=3

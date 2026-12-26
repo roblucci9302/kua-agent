@@ -75,6 +75,13 @@ describe("kua projet : reglages de l'utilisateur", () => {
     for (const nom of ["pirate", "debug"]) expect(voir({}, ote(nom), nom, false)).toEqual({ hidden: true, disable: true })
   })
 
+  it("« build », l'ancien nom de « code » : l'agent que l'utilisateur a réglé ainsi ne se montre pas masqué", () => {
+    const siens: Config = { agent: { build: { model: "a/b" } } }
+    const config = { ...deepMerge(siens, { agent: { code: { hidden: true, disable: true } } }), siens }
+    const { hidden, disable } = agentMontre(config, sienne(config, {}), "code", true)
+    expect({ hidden, disable }).toEqual({ hidden: undefined, disable: undefined })
+  })
+
   for (const [cas, titre] of [
     ["experimental", "réglages expérimentaux : seul ce que l'utilisateur change s'enregistre"],
     ["dictee", "modèle de dictée : seul ce que l'utilisateur change s'enregistre"],
@@ -90,6 +97,11 @@ describe("kua projet : reglages de l'utilisateur", () => {
     ["fournisseurs", "fournisseurs désactivés : la liste modifiée est celle de l'utilisateur"],
     ["agent-de-depart", "masquer l'agent de départ du projet n'efface pas celui de l'utilisateur"],
     ["agent-de-depart-sien", "masquer l'agent de départ de l'utilisateur l'efface, quel que soit celui du projet"],
+    ["serveur-projet", "serveur MCP du projet : la modification s'écrit dans le projet, sans rien de l'utilisateur"],
+    ["serveur-projet-retrait", "serveur MCP du projet : une variable retirée s'efface du projet, et de l'écran"],
+    ["serveur-sien", "serveur MCP de l'utilisateur : la modification s'écrit chez lui, variable retirée comprise"],
+    ["serveur-allume", "serveur MCP du projet : allumé ou éteint, seul ce choix s'écrit, là où il compte"],
+    ["commande", "commande : la variante du projet ne s'enregistre pas chez l'utilisateur"],
   ] as const)
     it(titre, async () => {
       const menus = { modules: /shared\/(ModelSelector|ThinkingSelector)$/, par: "doublure-choix" }
