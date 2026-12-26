@@ -237,6 +237,7 @@ jobs:
         kua bac : sortie >=12
         kua bac : lecture >=4
         kua projet : reglages >=23
+        kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
         kua projet : autorisations >=74

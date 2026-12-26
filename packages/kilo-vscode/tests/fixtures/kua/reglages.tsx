@@ -53,12 +53,22 @@ const { ImageModelsContext } = await import("../../../webview-ui/src/context/ima
 const { default: ExperimentalTab } = await import("../../../webview-ui/src/components/settings/ExperimentalTab")
 
 type Reglages = Record<string, unknown>
+/** Comme l'enregistreur du moteur (`kilocode/config/writer.ts`) : un objet vide n'a rien à écrire. */
+const ecrire = (avant: Reglages, partie: Reglages): Reglages => {
+  const apres = { ...avant }
+  for (const [cle, valeur] of Object.entries(partie)) {
+    if (typeof valeur !== "object" || valeur === null) apres[cle] = valeur
+    else if (Object.keys(valeur).length > 0) apres[cle] = ecrire((avant[cle] || {}) as Reglages, valeur as Reglages)
+    else if (cle in avant && typeof avant[cle] !== "object") apres[cle] = valeur
+  }
+  return apres
+}
 const [sienne, setSienne] = createSignal<Reglages>({})
 const config = {
   config: sienne,
   sienne,
   settings: () => ({}),
-  updateConfig: (partie: Reglages) => setSienne((avant) => ({ ...avant, ...partie })),
+  updateConfig: (partie: Reglages) => setSienne((avant) => ecrire(avant, partie)),
   applySetting: () => {},
 }
 const language = { locale: () => "fr", setLocale: () => {}, userOverride: () => "", t: (cle: string) => cle }
@@ -97,7 +107,7 @@ if (cas === "interrupteurs") {
     }
     setSienne({})
     interrupteur(nom).click()
-    assert(sienne()[nom], `${nom} : un clic allume`)
+    assert.equal(sienne()[nom], true, `${nom} : un clic allume, et cela s'enregistre`)
     assert.equal(interrupteur(nom).checked, true)
     interrupteur(nom).click()
     assert.equal(sienne()[nom], false, `${nom} : un second clic éteint`)

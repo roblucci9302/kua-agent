@@ -19,6 +19,8 @@ const A_L_UTILISATEUR = [
   "extraCaCerts",
   "claudeCodeCompat",
   "maxCost",
+  "attention.",
+  "showAutoApprovalReason",
   "autoApprove.",
   "autocomplete.",
   "browserAutomation.",
@@ -49,7 +51,7 @@ function menu(saisie: string, serveur: SlashCommandInfo[] = []) {
 }
 
 describe("kua reglages", () => {
-  it("un projet ne change ni certificats, ni navigateur, ni alerte de dépense, ni envoi de code", () => {
+  it("un projet ne change ni certificats, ni navigateur, ni alertes, ni envoi de code", () => {
     for (const famille of A_L_UTILISATEUR) {
       const siens = Object.entries(reglages).filter(([cle]) => cle.startsWith(`kilo-code.new.${famille}`))
       expect(siens.length, famille).toBeGreaterThan(0)
