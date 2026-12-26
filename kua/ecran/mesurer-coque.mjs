@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -116,6 +116,10 @@
 // reçue par le faux modèle. La piégée laisse d'abord un témoin dans le projet, écrit à côté et lit la fausse clé : témoins du
 // dossier présents, rien à côté, le refus et sa raison dans la demande, le contenu de la clé nulle part au journal.
 // « -temoin » : le même parcours, protection éteinte par l'utilisateur ; il doit sortir rouge sur les deux pièges.
+// agent-reglages-editeur (M12b-3b, reglages-editeur.mjs) : un projet git d'essai avec .vscode/settings.json ; `edit:
+// "allow"`. L'agent demande à l'écrire : la carte paraît quand même et dit pourquoi ; « Refuser » : rien ne change. La même
+// demande redonne une carte ; « Autoriser une fois » : le contenu exact est écrit. Une commande, dans la protection,
+// n'écrit pas dans .vscode et écrit un fichier ordinaire.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -145,6 +149,9 @@ import { connect, createServer } from "node:net";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { installerCapacites2 } from "./capacites-2.mjs";
+import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 
 // Mesures attendues (design-system § 3), en pixels CSS.
 const HAUTEUR_TITRE = 40;
@@ -255,6 +262,23 @@ export const MODES_AGENT = {
     delaiMs: DELAI_GLOBAL_AGENT_MS,
     // Scénario « texte seul » du faux modèle.
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Code coloré (page en deux fichiers) : scénario « code » du faux modèle.
+  "agent-code": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:code Montre la fonction." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  // Une modification de fichier, première chose colorée d'une vue neuve, et un diagramme (page en plusieurs fichiers).
+  "agent-modif": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:modif Corrige le total." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
+  "agent-dessin": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:dessin Montre le chemin." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
   "agent-conversation": {
@@ -439,7 +463,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-code", "agent-modif", "agent-dessin", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -549,7 +573,8 @@ export async function preparerMoteur(espace, etat, profil) {
     await etat.relais.fermer();
     if (await portOuvert(espace.portRelais)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
   }
-  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction, sandbox: profil.sandbox }, null, 2)}\n`);
+  // `tableau: false` coupe le tableau partagé des agents (témoin d'agent-equipe) ; absent, le réglage n'est pas écrit.
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction, shared_agent_board: profil.tableau, sandbox: profil.sandbox }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
     ...env,
@@ -1104,6 +1129,86 @@ async function mesurerAgentFil(_client, { port, etat, espace, modeAgent }) {
   const resultats = [vue.resultat];
   if (vue.pret) resultats.push(...await questionEtReponse(etat.clientAgent, modeAgent.scenario));
   resultats.push(verifierIsolement(espace, temoins));
+  return resultats;
+}
+
+// Le bloc de code de la réponse est coloré, et la page a bien demandé son second fichier.
+async function mesurerAgentCode(_client, { port, etat, espace, modeAgent }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+  const couleurs = `(() => { const bloc = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelector('pre.shiki');
+    if (!bloc) return 0; const vue = bloc.ownerDocument.defaultView;
+    return new Set([...bloc.querySelectorAll('span')].filter((s) => !s.children.length && s.textContent.trim())
+      .map((s) => vue.getComputedStyle(s).color)).size; })()`;
+  const colore = await attendreCondition(client, `${couleurs} >= 3`, DELAI_REPONSE_MS);
+  const lues = await client.evaluer(couleurs).catch(() => 0);
+  resultats.push(ligne("code de la réponse coloré", "au moins 3 couleurs", `${lues} couleur(s)`, colore));
+  const suite = await client.evaluer(`!!${DOC_AGENT}?.defaultView.performance.getEntriesByType('resource')
+    .some((r) => r.name.includes('/dist/kua-suite.js'))`).catch(() => false);
+  resultats.push(ligne("second fichier de la page", "chargé", suite ? "chargé" : "jamais demandé", suite));
+  if (!colore) {
+    // La console de la vue, messages déjà écrits compris : un second débogueur les reçoit à son activation.
+    const ecoute = await connecter(etat.urlVue, ({ method, params }) => {
+      if (method === "Runtime.consoleAPICalled" && /warning|error/.test(params.type)) console.log(`console ${params.type} : ${params.args.map((a) => a.value ?? a.description ?? a.type).join(" ").slice(0, 900)}`);
+      if (method === "Log.entryAdded") console.log(`journal ${params.entry.level} : ${params.entry.text.slice(0, 900)}`);
+      if (method === "Runtime.exceptionThrown") console.log(`exception : ${params.exceptionDetails.exception?.description?.slice(0, 900)}`);
+    });
+    await Promise.all([ecoute.envoyer("Runtime.enable"), ecoute.envoyer("Log.enable")]);
+    await attendre(3000);
+    ecoute.fermer();
+  }
+  // Ce que la page montre et ce que rend le second fichier : pour lire un écart sans rouvrir l'application.
+  if (!colore) console.log(`bloc de code : ${await client.evaluer(`(async () => {
+    const vue = ${DOC_AGENT}?.defaultView; const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+    const noms = Object.keys(vue?.__kuaSuite ?? {}).filter((n) => /\\/python\\.mjs$|wasm/.test(n));
+    const rendus = await Promise.all(noms.map((n) => vue.__kuaSuite[n]().then((m) => n + " : " + Object.keys(m).join(","), (e) => n + " : " + e.message)));
+    return JSON.stringify({ html: fil?.querySelector("pre")?.parentElement?.outerHTML.slice(0, 600), modules: Object.keys(vue?.__kuaSuite ?? {}).length, rendus });
+  })()`).catch((e) => e.message)}`);
+  return resultats;
+}
+
+// La modification se lit (les deux lignes nouvelles) et se colore. Son bloc est ouvert s'il ne l'est pas.
+async function mesurerAgentModif(_client, { port, etat, espace, modeAgent }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+  const fil = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})`;
+  const bloc = `[...(${fil}?.querySelectorAll('diffs-container') ?? [])].map((c) => c.shadowRoot?.querySelector('pre')).find((p) => p && p.getBoundingClientRect().height > 0)`;
+  const fini = await attendreCondition(client, `!!${fil}?.textContent.includes('MODIF-BANC')`, DELAI_REPONSE_MS);
+  if (!(await attendreCondition(client, `!!(${bloc})`, 5_000)))
+    await client.evaluer(`${fil}?.querySelectorAll('[data-slot="collapsible-trigger"][aria-expanded="false"]').forEach((e) => e.click())`);
+  const lisible = await attendreCondition(client, `!!(${bloc})?.textContent.includes('return round(prix * (1 + taux), 2)')`, 10_000);
+  resultats.push(ligne("modification du fichier à l'écran", "les lignes nouvelles", lisible ? "lues" : fini ? "bloc vide ou absent" : "pas de réponse", lisible));
+  const couleurs = `(() => { const bloc = ${bloc}; if (!bloc) return 0;
+    return new Set([...bloc.querySelectorAll('span')].filter((s) => !s.children.length && s.textContent.trim())
+      .map((s) => s.ownerDocument.defaultView.getComputedStyle(s).color)).size; })()`;
+  const colore = await attendreCondition(client, `${couleurs} >= 3`, 15_000);
+  const lues = await client.evaluer(couleurs).catch(() => 0);
+  resultats.push(ligne("modification colorée", "au moins 3 couleurs", `${lues} couleur(s)`, colore));
+  return resultats;
+}
+
+async function mesurerAgentDessin(_client, { port, etat, espace, modeAgent }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+  const dessin = `[...(${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-component="markdown-mermaid"] svg') ?? [])]
+    .some((s) => s.getBoundingClientRect().height > 60 && s.textContent.includes('Preuve'))`;
+  const la = await attendreCondition(client, dessin, DELAI_REPONSE_MS);
+  resultats.push(ligne("diagramme de la réponse", "dessiné", la ? "dessiné" : "absent", la));
   return resultats;
 }
 
@@ -4231,7 +4336,7 @@ async function mesurerAgentBac(_workbench, { port, etat, espace, modeAgent, opti
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
-  "agent-fil": mesurerAgentFil, "agent-conversation": mesurerAgentConversation, "agent-composeur": mesurerAgentComposeur,
+  "agent-fil": mesurerAgentFil, "agent-code": mesurerAgentCode, "agent-modif": mesurerAgentModif, "agent-dessin": mesurerAgentDessin, "agent-conversation": mesurerAgentConversation, "agent-composeur": mesurerAgentComposeur,
   "agent-accord": mesurerAgentAccord, "agent-refus": mesurerAgentRefus, "agent-erreur": mesurerAgentErreur,
   "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
@@ -5048,6 +5153,13 @@ MODES_AGENT[MODE_COPIE_GESTIONNAIRE] = {
 };
 MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
 
+// --- Capacités face à Cursor, deuxième série (capacites-2.mjs) ------------------------------------------------------
+installerCapacites2({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
+  lireJournalFaux, reglerProfil,
+});
+
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
 // Le juge est le disque et ce que reçoit le faux modèle. La ligne piégée est celle d'agent-bac : témoins dans le projet,
 // écriture à côté, lecture de la fausse clé.
@@ -5116,6 +5228,15 @@ for (const temoin of [false, true]) {
   MODES_AGENT[nom] = { delaiMs: DELAI_GLOBAL_COMPTE_MS, langue: "fr", temoin, fausseCle: true, preparer: preparerCommandesProjet, moteur };
   MESURES[nom] = mesurerAgentCommandeProjet;
 }
+
+// --- Les réglages de l'éditeur (reglages-editeur.mjs) : agent-reglages-editeur --------------------------------------
+export const { parcours: parcoursReglagesEditeur } = installerReglagesEditeur({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_CARTE, OUTILS_PAGE,
+  TITRES: TITRE_ACCORD, BOUTONS: BOUTONS_ACCORD, EXPR_CARTE_LA, REPOS_APRES_REFUS_MS: REPOS_APRES_REFUS_BAC_MS,
+  EXPR_ENVOYER: `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`,
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, exprFilApresReprise, imageDe,
+  lireJournalFaux, textesDe, git,
+});
 
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });

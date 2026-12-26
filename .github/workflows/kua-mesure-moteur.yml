@@ -30,6 +30,10 @@ on:
         description: "Demarrage : run reussi de kua-macos.yml dans roblucci9302/kua (temoin sans agent)"
         required: false
         type: string
+      avant_run:
+        description: "Demarrage : run de kua-extension.yml dont la page sert a la variante « avant »"
+        required: false
+        type: string
       preparations:
         description: "Demarrage : liste JSON des preparations"
         required: false
@@ -380,7 +384,7 @@ jobs:
       run:
         shell: bash
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -407,7 +411,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ && "${EDITEUR_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
-          [[ "${PREPARATION}" =~ ^(sans|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|essai-playwright)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
+          [[ "${PREPARATION}" =~ ^(sans|indexation|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|(chaud|froid|pages|premier)([+][a-z-]+)+)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
           verifier() {
             local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path] | join(" ")' )"
             [[ "${info}" == "success $3" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
@@ -434,8 +438,29 @@ jobs:
           rm "${RUNNER_TEMP}/demarrage/kua.zip"
           [[ ! -f "${RUNNER_TEMP}/demarrage/app/assemblage.json" ]] || cat "${RUNNER_TEMP}/demarrage/app/assemblage.json"
 
+      - name: Page d'avant (variante « avant »)
+        if: ${{ inputs.avant_run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AVANT_RUN: ${{ inputs.avant_run }}
+        run: |
+          [[ "${AVANT_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
+          info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}" --jq '[.conclusion, .path] | join(" ")' )"
+          [[ "${info}" == "success .github/workflows/kua-extension.yml" ]] || { echo "::error::run ${AVANT_RUN} : ${info}"; exit 1; }
+          ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}/artifacts" \
+            --jq '[.artifacts[] | select(.name == "kua-agent-darwin-x64" and .expired == false)] | if length == 1 then .[0].id else empty end' )"
+          [[ -n "${ID}" ]] || { echo "::error::artefact absent ou expire dans le run ${AVANT_RUN}"; exit 1; }
+          AVANT="${RUNNER_TEMP}/demarrage/avant"
+          mkdir -p "${AVANT}"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${AVANT}/kua.zip"
+          ditto -x -k "${AVANT}/kua.zip" "${AVANT}"
+          ( cd "${AVANT}" && shasum -a 256 -c kilo-vscode-darwin-x64.vsix.sha256 )
+          unzip -q "${AVANT}/kilo-vscode-darwin-x64.vsix" 'extension/dist/*' -d "${AVANT}"
+          rm "${AVANT}/kua.zip" "${AVANT}/kilo-vscode-darwin-x64.vsix"
+          echo "KUA_AVANT=${AVANT}/extension/dist" >> "${GITHUB_ENV}"
+
       - name: Mesurer
-        timeout-minutes: 15
+        timeout-minutes: 35
         run: |
           sleep 30 # laisse retomber la decompression et l'indexation de Spotlight
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string

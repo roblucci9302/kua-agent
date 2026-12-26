@@ -1673,6 +1673,8 @@ export const layer = Layer.effect(
           // setting a terminal error on the summary message: either a
           // ContextOverflowError or the empty-summary APIError; surface as turn error
           if (result === "stop") {
+            // kua_change: un résumé refusé par le modèle n'est plus à faire ; sinon chaque demande suivante le retentait
+            yield* KiloSessionPrompt.settleCompaction({ sessions, sessionID, parentID: task.messageID })
             closeReasons.set(sessionID, "error")
             break
           }

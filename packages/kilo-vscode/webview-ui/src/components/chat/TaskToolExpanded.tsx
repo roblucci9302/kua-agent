@@ -16,6 +16,7 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { Markdown } from "@kilocode/kilo-ui/markdown"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useLanguage } from "../../context/language"
+import { ligneTableau } from "../../kua/tableau" // kua_change
 import { useI18n } from "@kilocode/kilo-ui/context/i18n"
 import { createAutoScroll } from "@kilocode/kilo-ui/hooks"
 import { useSession } from "../../context/session"
@@ -322,8 +323,15 @@ const TaskToolRenderer: Component<ToolProps> = (props) => {
             <Show when={result()}>{(text) => <Markdown text={text()} />}</Show>
             <Index each={childToolParts()}>
               {(item) => {
-                const info = createMemo(() => getToolInfo(item().tool, item().state?.input))
+                // kua_change: start - les outils du tableau partagé dans la langue de Kua
+                const tableau = createMemo(() => ligneTableau(language.locale(), item().tool, item().state?.input))
+                const info = createMemo(() => {
+                  const vu = getToolInfo(item().tool, item().state?.input)
+                  return tableau() ? { ...vu, title: tableau()!.titre } : vu
+                })
+                // kua_change: end
                 const subtitle = createMemo(() => {
+                  if (tableau()) return tableau()!.sous // kua_change
                   if (info().subtitle) return info().subtitle
                   const state = item().state as { status: string; title?: string }
                   if (state.status === "completed" || state.status === "running") return state.title

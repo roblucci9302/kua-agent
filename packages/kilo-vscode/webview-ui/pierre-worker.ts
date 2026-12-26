@@ -15,6 +15,7 @@
 import { LINE_DIFF_TYPE } from "@kilocode/kilo-ui/pierre"
 import { WorkerPoolManager } from "@pierre/diffs/worker"
 import { ensureKiloDiffTheme, KILO_DIFF_THEME } from "@opencode-ai/ui/pierre/kilo-diff-theme"
+import "./src/kua/lisible" // kua_change: le texte se lit avant que sa grammaire soit là
 
 // Register the "Kilo" theme before any pool initializes. resolveThemes([theme])
 // runs on the main thread during initialize() and throws "resolveTheme: No valid

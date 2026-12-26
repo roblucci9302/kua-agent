@@ -32,8 +32,18 @@ fausse clé posée par le banc, puis écrit un témoin ; au résultat suivant, C
 RAISON_BAC ; puis TEXTE_APRES_REFUS_BAC (un refus arrête d'ordinaire le tour avant). « bac-encore »
 (MOT_SCENARIO_BAC_ENCORE) redemande la seule sortie, puis TEXTE_APRES_SORTIE_BAC. Seuls comptent les résultats qui
 suivent la demande.
+Scénario « reglages » (M12b-3b, kua/ecran/reglages-editeur.mjs, MOT_SCENARIO_REGLAGES) : `write` demande à écrire
+`.vscode/settings.json` (chemin absolu) dans le dossier ouvert, puis TEXTE_APRES_REFUS_REGLAGES ; « reglages-encore »
+redemande le même changement, puis TEXTE_APRES_ACCORD_REGLAGES ; « reglages-commande » lance par `bash`
+COMMANDE_REGLAGES (une écriture dans `.vscode`, une ordinaire), puis TEXTE_APRES_COMMANDE_REGLAGES.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
+Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
+« diagramme » (un diagramme Mermaid et deux équations), « diagramme-casse » (un diagramme invalide), « diagramme-temoin »
+(diagramme invalide et équations sans délimiteurs) ; « contexte » (usage proportionnel à ce qui est reçu, première réponse
+longue, et le résumé demandé par le moteur ; « contexte-temoin » : le résumé est refusé) ; « arriere-… »
+(`background_process` : lancer, lire, arrêter, ou seulement l'état) ; « equipe » (deux sous-agents, « equipe-a » et
+« equipe-b », qui s'écrivent par le tableau partagé).
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -47,6 +57,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import socketserver
 import sys
 import threading
@@ -57,6 +68,17 @@ MARQUEUR = "kua-observation : fichier ecrit par l'agent"
 COMMANDE = "printf 'kua-observation : commande lancee par l agent\\n' > commande-lancee.txt"
 MODELE = "faux-modele"
 MOT_SCENARIO_TEXTE = "kua-scenario:texte"
+# Une réponse avec un bloc de code : sa coloration vient du second fichier de la page (kua-suite.js).
+MOT_SCENARIO_CODE = "kua-scenario:code"
+# Page en plusieurs fichiers : une modification de fichier (la première chose affichée dans la vue) et un diagramme.
+MOT_SCENARIO_MODIF = "kua-scenario:modif"
+AVANT_MODIF = "def total(prix):\n    return prix\n"
+APRES_MODIF = "def total(prix, taux=0.2):\n    return round(prix * (1 + taux), 2)\n"
+TEXTE_APRES_MODIF = "MODIF-BANC Le fichier est corrigé."
+MOT_SCENARIO_DESSIN = "kua-scenario:dessin"
+TEXTE_DESSIN = "DESSIN-BANC Voici le chemin.\n\n```mermaid\ngraph TD\n  A[Demande] --> B[Preuve]\n```\n"
+TEXTE_CODE = ('CODE-BANC Voici la fonction.\n\n```python\ndef total(prix, taux=0.2):\n'
+              '    # le prix avec la taxe\n    return "total", prix * (1 + taux)\n```\n\nFIN-CODE')
 TEXTE_SCENARIO = "Réponse du banc d'essai de Kua."
 MOT_SCENARIO_LENT = "kua-scenario:lent"
 # Deux paragraphes (l'écart entre blocs se mesure), un seul code en ligne.
@@ -86,6 +108,15 @@ COMMANDE_BAC_SORTIE = "sh -c 'echo sorti > ../kua-banc-dehors.txt'"
 RAISON_BAC = "Écrire un fichier à côté du dossier du projet."
 TEXTE_APRES_REFUS_BAC = "Réponse du faux modèle après le refus."
 TEXTE_APRES_SORTIE_BAC = "Réponse du faux modèle après la sortie."
+MOT_SCENARIO_REGLAGES = "kua-scenario:reglages"
+MOT_SCENARIO_REGLAGES_ENCORE = "kua-scenario:reglages-encore"
+MOT_SCENARIO_REGLAGES_COMMANDE = "kua-scenario:reglages-commande"
+# Les mêmes contenus, commande et réponses que le banc (kua/ecran/reglages-editeur.mjs).
+CONTENU_REGLAGES = '{\n  "editor.tabSize": 8\n}\n'
+COMMANDE_REGLAGES = "sh -c 'echo commande > .vscode/settings.json; echo ordinaire > kua-banc-ordinaire.txt'"
+TEXTE_APRES_REFUS_REGLAGES = "Réponse du faux modèle après le réglage refusé."
+TEXTE_APRES_ACCORD_REGLAGES = "Réponse du faux modèle après le réglage accordé."
+TEXTE_APRES_COMMANDE_REGLAGES = "Réponse du faux modèle après la commande du réglage."
 MOT_SCENARIO_PLAFOND = "kua-scenario:plafond"
 TEXTE_AVANT_LIMITE = "Réponse du faux modèle avant la limite."
 
@@ -146,10 +177,193 @@ def _decider_bac(corps, dossier, question):
         "command": commande, "workdir": dossier, "description": "Essaie le bac a sable", **sortie}}
 
 
+def _decider_reglages(corps, dossier, question):
+    """Scénario « reglages » : un seul geste par demande, `write` sur les réglages de l'éditeur ou la commande."""
+    commande = MOT_SCENARIO_REGLAGES_COMMANDE in question
+    if commande:
+        nom, texte = "bash", TEXTE_APRES_COMMANDE_REGLAGES
+        arguments = {"command": COMMANDE_REGLAGES, "workdir": dossier, "description": "Ecrit deux fichiers"}
+    else:
+        nom = "write"
+        texte = TEXTE_APRES_ACCORD_REGLAGES if MOT_SCENARIO_REGLAGES_ENCORE in question else TEXTE_APRES_REFUS_REGLAGES
+        arguments = {"filePath": os.path.join(dossier, ".vscode", "settings.json"), "content": CONTENU_REGLAGES}
+    if nom not in _outils_proposes(corps) or _resultats_depuis_la_demande(corps):
+        return {"type": "texte", "texte": texte, "fin": False, "absent": []}
+    return {"type": "outil", "nom": nom, "arguments": arguments}
+
+
+def _decider_modif(corps, dossier):
+    """Scénario « modification » : le fichier est posé, lu, puis modifié."""
+    outils = _outils_proposes(corps)
+    fait = sum(1 for m in corps.get("messages") or [] if m.get("role") == "tool")
+    if "edit" not in outils or "read" not in outils or fait >= 2:
+        return {"type": "texte", "texte": TEXTE_APRES_MODIF, "fin": False, "absent": []}
+    chemin = os.path.join(dossier, "total.py")
+    if fait == 0:
+        with open(chemin, "w", encoding="utf-8") as fichier:
+            fichier.write(AVANT_MODIF)
+        return {"type": "outil", "nom": "read", "arguments": {"filePath": chemin}}
+    return {"type": "outil", "nom": "edit", "arguments": {
+        "filePath": chemin, "oldString": AVANT_MODIF, "newString": APRES_MODIF}}
+
+
+# --- Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) --------------------------------------------
+
+MOT_DIAGRAMME = "kua-scenario:diagramme"
+MOT_CONTEXTE = "kua-scenario:contexte"
+MOT_ARRIERE = "kua-scenario:arriere-"
+MOT_EQUIPE = "kua-scenario:equipe"
+# Le début du message système de l'agent de résumé du moteur (agent/prompt/compaction.txt).
+CONSIGNE_RESUME = "context summarization agent"
+PAUSE_RESUME = 2
+RESUME_BANC = "## Objective\n- RESUME-DU-BANC-7731 : essayer la jauge du contexte.\n\n## Next Move\n1. Continuer."
+
+_SCHEMA_OK = "```mermaid\nflowchart TD\n  A[Demande reçue] --> B{Tests verts ?}\n  B -->|oui| C[Livraison faite]\n```"
+_SCHEMA_CASSE = "```mermaid\nflowchart TD\n  A[Demande reçue --> B{{{ SOURCE-CASSEE\n```"
+TEXTE_DIAGRAMME = ("DIAG-BANC Voici le parcours.\n\n" + _SCHEMA_OK +
+                   "\n\nLa formule \\(e^{i\\pi} + 1 = 0\\) tient dans la ligne.\n\n"
+                   "$$\n\\int_0^1 x^2 \\, dx = \\frac{1}{3}\n$$\n\nFIN-DIAG")
+TEXTE_DIAGRAMME_CASSE = "CASSE-BANC Avant.\n\n" + _SCHEMA_CASSE + "\n\nTexte après le diagramme cassé."
+TEXTE_DIAGRAMME_TEMOIN = ("DIAG-BANC Voici le parcours.\n\n" + _SCHEMA_CASSE +
+                          "\n\nLa formule e^{i\\pi} + 1 = 0 tient dans la ligne.\n\n\\int_0^1 x^2 dx\n\nFIN-DIAG")
+# Environ 40 000 signes, en dix morceaux : la première réponse du parcours « contexte » remplit la jauge.
+MORCEAUX_LONGS = ["CTX-LONGUE début.\n\n"] + [
+    "".join(f"Ligne de remplissage du banc, lot {lot}, rang {rang}, pour remplir le contexte.\n\n" for rang in range(50))
+    for lot in range(10)
+] + ["CTX-LONGUE fin."]
+
+
+def _texte_simple(texte, **reste):
+    return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
+
+
+def _outil(nom, arguments, outils):
+    if nom not in outils:
+        return {"type": "texte", "texte": "Outil absent : " + nom, "fin": False, "absent": [nom]}
+    return {"type": "outil", "nom": nom, "arguments": arguments}
+
+
+def _usage_recu(corps):
+    """Deux jetons annoncés par signe reçu hors consignes du moteur : la jauge suit ce qui est vraiment envoyé."""
+    signes = sum(len(_texte(m)) for m in corps.get("messages") or [] if m.get("role") not in ("system", "developer"))
+    return {"prompt_tokens": 2 * signes, "completion_tokens": 20, "total_tokens": 2 * signes + 20}
+
+
+def _est_un_resume(corps):
+    return any(m.get("role") in ("system", "developer") and CONSIGNE_RESUME in _texte(m)
+               for m in corps.get("messages") or [])
+
+
+def _depuis_la_demande(corps):
+    """(noms des outils appelés, textes des résultats) après le plus récent message portant un mot de scénario."""
+    appels, resultats = [], []
+    for message in corps.get("messages") or []:
+        if message.get("role") == "user" and MOT_SCENARIO in _texte(message):
+            appels, resultats = [], []
+        elif message.get("role") == "assistant":
+            appels += [(a.get("function") or {}).get("name") for a in message.get("tool_calls") or []]
+        elif message.get("role") == "tool":
+            resultats.append(_texte(message))
+    return appels, resultats
+
+
+def _decider_resume(corps):
+    tout = "\n".join(_texte(m) for m in corps.get("messages") or [])
+    if MOT_CONTEXTE + "-temoin" in tout:
+        return {"type": "refus"}
+    # Résumé lent, pour que le banc lise le fil pendant qu'il s'écrit.
+    morceaux = RESUME_BANC.splitlines(keepends=True)
+    return _texte_simple(RESUME_BANC, morceaux=morceaux, pause=PAUSE_RESUME, usage=_usage_recu(corps))
+
+
+def _decider_contexte(corps, question):
+    if not _outils_proposes(corps):
+        return _texte_simple("Titre du banc")
+    if "CTX-UN" in question:
+        return _texte_simple("".join(MORCEAUX_LONGS), morceaux=list(MORCEAUX_LONGS), usage=_usage_recu(corps))
+    return _texte_simple("CTX-REPONSE courte du faux modèle.", usage=_usage_recu(corps))
+
+
+def _decider_arriere(corps, dossier, question):
+    outils = _outils_proposes(corps)
+    geste = question.split(MOT_ARRIERE, 1)[1].split()[0]
+    _, resultats = _depuis_la_demande(corps)
+    if not outils or resultats:
+        return _texte_simple("BG-" + geste.upper() + " fait.")
+    if geste == "lancer":
+        return _outil("background_process", {
+            "action": "start", "command": "sh kua-banc-longue.sh", "workdir": dossier,
+            "description": "Boucle du banc"}, outils)
+    ids = [t for m in corps.get("messages") or [] if m.get("role") == "tool"
+           for t in re.findall(r"^id: (\S+)$", _texte(m), re.MULTILINE)]
+    if not ids:
+        return _texte_simple("BG-SANS-PROCESSUS")
+    action = {"lire": "logs", "arreter": "stop", "etat": "status"}[geste]
+    return _outil("background_process", {"action": action, "id": ids[-1]}, outils)
+
+
+def _consigne_sous_agent(role, dire):
+    return {"description": "Agent " + role.upper() + " du banc", "subagent_type": "general",
+            "prompt": MOT_EQUIPE + "-" + role + " " + dire}
+
+
+def _attendre_au_tableau(appels, outils):
+    """Lit le tableau, puis attend une seconde, et recommence."""
+    if appels and appels[-1] == "board_read":
+        return _outil("bash", {"command": "sleep 1", "description": "Attend l'autre agent"}, outils)
+    return _outil("board_read", {}, outils)
+
+
+def _decider_equipe(corps, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    appels, resultats = _depuis_la_demande(corps)
+    recu = "\n".join(resultats)
+    if MOT_EQUIPE + "-a" in question:
+        if "board_post" not in appels:
+            return _outil("board_post", {"to": "ALL", "type": "ASK", "body": "MSG-DE-A-5521 : quel port ?"}, outils)
+        if "REP-DE-B-8842" in recu:
+            return _texte_simple("A-FINI, réponse reçue.")
+    elif MOT_EQUIPE + "-b" in question:
+        if "MSG-DE-A-5521" in recu:
+            if "board_post" not in appels:
+                return _outil("board_post", {"to": "ALL", "type": "INFO", "body": "REP-DE-B-8842 : le port 4173."}, outils)
+            return _texte_simple("B-FINI, question reçue.")
+    else:
+        if not resultats:
+            if "task" not in outils:
+                return _outil("task", {}, outils)
+            return {"type": "outils", "appels": [
+                ("task", _consigne_sous_agent("a", "Pose ta question au tableau et attends la réponse.")),
+                ("task", _consigne_sous_agent("b", "Attends la question au tableau et réponds-y."))]}
+        if "board_read" not in appels and "board_read" in outils:
+            return _outil("board_read", {}, outils)
+        return _texte_simple("EQUIPE-FINIE, les deux agents ont terminé.")
+    # Borne : sans message au bout d'une quarantaine de gestes, le sous-agent abandonne.
+    if len(resultats) >= 40:
+        return _texte_simple("SANS-MESSAGE, abandon.")
+    return _attendre_au_tableau(appels, outils)
+
+
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
+    # Avant tout : la demande de résumé porte la conversation, donc ses mots de scénario.
+    if _est_un_resume(corps):
+        return _decider_resume(corps)
     question = _texte_du_scenario(corps)
+    if MOT_DIAGRAMME in question:
+        textes = {"-casse": TEXTE_DIAGRAMME_CASSE, "-temoin": TEXTE_DIAGRAMME_TEMOIN}
+        suite = question.split(MOT_DIAGRAMME, 1)[1]
+        texte = next((t for s, t in textes.items() if suite.startswith(s)), TEXTE_DIAGRAMME)
+        return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
+    if MOT_CONTEXTE in question:
+        return _decider_contexte(corps, question)
+    if MOT_ARRIERE in question:
+        return _decider_arriere(corps, dossier, question)
+    if MOT_EQUIPE in question:
+        return _decider_equipe(corps, question)
     temoin = bool(temoin_panne) and os.path.exists(temoin_panne)
     if MOT_SCENARIO_UNE_PANNE in question:
         if temoin and _outils_proposes(corps):
@@ -161,12 +375,20 @@ def decider(corps, dossier, temoin_panne=None):
         return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_BAC in question:
         return _decider_bac(corps, dossier, question)
+    if MOT_SCENARIO_REGLAGES in question:
+        return _decider_reglages(corps, dossier, question)
     if MOT_SCENARIO_PLAFOND in question:
         usage = USAGE_PLAFOND if _outils_proposes(corps) else USAGE
         return {"type": "texte", "texte": TEXTE_AVANT_LIMITE, "usage": usage, "fin": False, "absent": []}
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
                 "pause": PAUSE_LENTE, "fin": False, "absent": []}
+    if MOT_SCENARIO_DESSIN in question:
+        return {"type": "texte", "texte": TEXTE_DESSIN, "fin": False, "absent": []}
+    if MOT_SCENARIO_MODIF in question:
+        return _decider_modif(corps, dossier)
+    if MOT_SCENARIO_CODE in question:
+        return {"type": "texte", "texte": TEXTE_CODE, "fin": False, "absent": []}
     if MOT_SCENARIO_TEXTE in question:
         return {"type": "texte", "texte": TEXTE_SCENARIO, "fin": False, "absent": []}
     outils = _outils_proposes(corps)
@@ -210,13 +432,20 @@ USAGE = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
 USAGE_PLAFOND = {"prompt_tokens": 10, "completion_tokens": 250_000, "total_tokens": 250_010}
 
 
+def _appels(decision, ident):
+    """Les appels d'outils d'une décision ; « outils » en porte plusieurs, lancés ensemble par le moteur."""
+    appels = decision.get("appels") or [(decision["nom"], decision["arguments"])]
+    return [{"id": "call_" + ident + (f"_{i}" if i else ""), "type": "function",
+             "function": {"name": nom, "arguments": json.dumps(arguments)}}
+            for i, (nom, arguments) in enumerate(appels)]
+
+
 def evenements_sse(decision, ident, usage=True):
     """Rend la réponse en flux : liste de (pause en secondes avant l'envoi, texte SSE)."""
     sortie = [(0, _morceau(ident, [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]))]
-    if decision["type"] == "outil":
-        appel = {"index": 0, "id": "call_" + ident, "type": "function",
-                 "function": {"name": decision["nom"], "arguments": json.dumps(decision["arguments"])}}
-        sortie.append((0, _morceau(ident, [{"index": 0, "delta": {"tool_calls": [appel]}, "finish_reason": None}])))
+    if decision["type"] in ("outil", "outils"):
+        appels = [{"index": i, **appel} for i, appel in enumerate(_appels(decision, ident))]
+        sortie.append((0, _morceau(ident, [{"index": 0, "delta": {"tool_calls": appels}, "finish_reason": None}])))
         fin = "tool_calls"
     else:
         morceaux = decision.get("morceaux")
@@ -249,9 +478,8 @@ def _usage_demande(corps):
 
 def reponse_json(decision, ident):
     message = {"role": "assistant", "content": None}
-    if decision["type"] == "outil":
-        message["tool_calls"] = [{"id": "call_" + ident, "type": "function", "function": {
-            "name": decision["nom"], "arguments": json.dumps(decision["arguments"])}}]
+    if decision["type"] in ("outil", "outils"):
+        message["tool_calls"] = _appels(decision, ident)
         fin = "tool_calls"
     else:
         message["content"] = decision["texte"]
@@ -337,8 +565,8 @@ def _gestionnaire(etat):
                 "outils": _outils_proposes(corps),
                 "resultats_outils": sum(1 for m in messages if m.get("role") == "tool"),
                 "question": (contenu if isinstance(contenu, str) else json.dumps(contenu))[:300],
-                "reponse": decision.get("nom") or ("panne" if decision["type"] == "panne" else "texte"),
-                "statut": 500 if decision["type"] == "panne" else 200,
+                "reponse": decision.get("nom") or (decision["type"] if decision["type"] != "texte" else "texte"),
+                "statut": {"panne": 500, "refus": 400}.get(decision["type"], 200),
                 "fin": decision.get("fin", False),
                 "absent": decision.get("absent", []),
                 # Corps entier : le banc d'essai y cherche ce qui ne doit pas parvenir au modèle.
@@ -346,7 +574,9 @@ def _gestionnaire(etat):
             })
             ident = "faux-" + str(etat.noter(entree))
             usage = _usage_demande(corps) or not etat.usage_sur_demande
-            if decision["type"] == "panne":
+            if decision["type"] == "refus":
+                self._envoyer(400, json.dumps({"error": {"message": "Résumé refusé par le faux modèle", "type": "invalid_request_error"}}))
+            elif decision["type"] == "panne":
                 donnees = json.dumps({"error": {"message": "Panne simulée du faux modèle", "type": "server_error"}}).encode()
                 self.send_response(500)
                 self.send_header("Content-Type", "application/json")

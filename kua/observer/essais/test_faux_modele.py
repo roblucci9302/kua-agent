@@ -590,6 +590,46 @@ class TestScenarioBac(unittest.TestCase):
         self.assertEqual(self.decider(self.question(), outils=False)["type"], "texte")
 
 
+class TestScenarioReglages(unittest.TestCase):
+    """Les réglages de l'éditeur vus du banc (agent-reglages-editeur) : un geste par demande, puis un texte."""
+
+    def decider(self, messages, outils=True):
+        return faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+
+    def question(self, mot="kua-scenario:reglages"):
+        return [{"role": "system", "content": "..."}, {"role": "user", "content": mot + " Change ce réglage."}]
+
+    def test_demande_a_ecrire_les_reglages_par_un_chemin_absolu_puis_un_texte(self):
+        r = self.decider(self.question())
+        self.assertEqual((r["type"], r["nom"]), ("outil", "write"))
+        self.assertEqual(r["arguments"], {"filePath": os.path.join(DOSSIER, ".vscode", "settings.json"),
+                                          "content": faux_modele.CONTENU_REGLAGES})
+        suite = self.decider(self.question() + [RESULTAT_OUTIL])
+        self.assertEqual((suite["type"], suite["texte"]), ("texte", faux_modele.TEXTE_APRES_REFUS_REGLAGES))
+
+    def test_la_seconde_demande_redemande_sans_compter_les_resultats_d_avant(self):
+        messages = self.question() + [RESULTAT_OUTIL] + self.question("kua-scenario:reglages-encore")[1:]
+        self.assertEqual(self.decider(messages)["nom"], "write")
+        self.assertEqual(self.decider(messages + [RESULTAT_OUTIL])["texte"], faux_modele.TEXTE_APRES_ACCORD_REGLAGES)
+
+    def test_la_commande(self):
+        r = self.decider(self.question("kua-scenario:reglages-commande"))
+        self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", faux_modele.COMMANDE_REGLAGES))
+        self.assertEqual(r["arguments"]["workdir"], DOSSIER)
+        suite = self.decider(self.question("kua-scenario:reglages-commande") + [RESULTAT_OUTIL])
+        self.assertEqual(suite["texte"], faux_modele.TEXTE_APRES_COMMANDE_REGLAGES)
+
+    def test_le_mot_ne_contient_aucun_autre_scenario(self):
+        autres = [v for n, v in vars(faux_modele).items() if n.startswith(("MOT_SCENARIO_", "MOT_"))
+                  and isinstance(v, str) and "reglages" not in v and v != faux_modele.MOT_SCENARIO]
+        for mot in (faux_modele.MOT_SCENARIO_REGLAGES, faux_modele.MOT_SCENARIO_REGLAGES_ENCORE,
+                    faux_modele.MOT_SCENARIO_REGLAGES_COMMANDE):
+            self.assertEqual([a for a in autres if a in mot], [], mot)
+
+    def test_sans_outils_un_texte(self):
+        self.assertEqual(self.decider(self.question(), outils=False)["type"], "texte")
+
+
 class Demarrage(unittest.TestCase):
     def test_ne_resout_pas_le_nom_de_l_adresse_locale(self):
         # Sur un Mac de GitHub au cache DNS vide, la resolution inverse de 127.0.0.1
@@ -605,6 +645,79 @@ class Demarrage(unittest.TestCase):
         finally:
             socket.getfqdn = origine
         self.assertEqual(appels, [])
+
+
+
+class CapacitesDeux(unittest.TestCase):
+    """Scénarios de kua/ecran/capacites-2.mjs : ce que le faux modèle décide, sans serveur."""
+
+    def decider(self, messages, noms=("bash", "background_process", "task", "board_post", "board_read")):
+        corps = {"messages": messages, "tools": [{"type": "function", "function": {"name": n}} for n in noms]}
+        return faux_modele.decider(corps, DOSSIER)
+
+    def demande(self, texte):
+        return {"role": "user", "content": texte}
+
+    def appel(self, nom, resultat):
+        return [{"role": "assistant", "tool_calls": [{"function": {"name": nom}}]}, {"role": "tool", "content": resultat}]
+
+    def test_diagramme_et_equations(self):
+        r = self.decider([self.demande("kua-scenario:diagramme Montre.")])["texte"]
+        for morceau in ("```mermaid", "\\(e^{i\\pi}", "$$\n\\int", "FIN-DIAG"):
+            self.assertIn(morceau, r)
+        self.assertIn("SOURCE-CASSEE", self.decider([self.demande("kua-scenario:diagramme-casse X")])["texte"])
+        temoin = self.decider([self.demande("kua-scenario:diagramme-temoin X")])["texte"]
+        self.assertIn("SOURCE-CASSEE", temoin)
+        self.assertNotIn("$$", temoin)
+
+    def test_l_usage_suit_ce_qui_est_recu(self):
+        court = self.decider([self.demande("kua-scenario:contexte CTX-DEUX")])
+        long = self.decider([self.demande("kua-scenario:contexte CTX-UN")])
+        self.assertGreater(len(long["texte"]), 30_000)
+        suite = self.decider([self.demande("kua-scenario:contexte CTX-UN"), {"role": "assistant", "content": long["texte"]},
+                              self.demande("kua-scenario:contexte CTX-DEUX")])
+        self.assertGreater(suite["usage"]["prompt_tokens"], court["usage"]["prompt_tokens"] + 60_000)
+
+    def test_le_resume_demande_par_le_moteur(self):
+        consigne = {"role": "system", "content": "You are a context summarization agent. ..."}
+        r = self.decider([consigne, self.demande("[User]: kua-scenario:contexte CTX-UN")], noms=())
+        self.assertIn("RESUME-DU-BANC-7731", r["texte"])
+        self.assertEqual("".join(r["morceaux"]), r["texte"])
+        self.assertGreaterEqual(r["pause"] * len(r["morceaux"]), 8)
+        r = self.decider([consigne, self.demande("[User]: kua-scenario:contexte-temoin CTX-UN")], noms=())
+        self.assertEqual(r["type"], "refus")
+
+    def test_arriere_plan_lance_puis_arrete_le_bon_processus(self):
+        lancer = self.demande("kua-scenario:arriere-lancer")
+        r = self.decider([lancer])
+        self.assertEqual((r["nom"], r["arguments"]["action"]), ("background_process", "start"))
+        fait = [lancer, *self.appel("background_process", "id: bg_42\nstatus: running")]
+        self.assertEqual(self.decider(fait)["type"], "texte")
+        for geste, action in (("lire", "logs"), ("arreter", "stop"), ("etat", "status")):
+            r = self.decider(fait + [self.demande("kua-scenario:arriere-" + geste)])
+            self.assertEqual(r["arguments"], {"action": action, "id": "bg_42"})
+
+    def test_equipe_deux_sous_agents_ensemble(self):
+        r = self.decider([self.demande("kua-scenario:equipe Lance.")])
+        self.assertEqual([nom for nom, _ in r["appels"]], ["task", "task"])
+        flux = faux_modele.flux_sse(r, "faux-1")
+        self.assertIn('"index": 1', flux)
+
+    def test_equipe_le_message_passe_de_l_un_a_l_autre(self):
+        a = self.demande("kua-scenario:equipe-a Demande.")
+        b = self.demande("kua-scenario:equipe-b Réponds.")
+        self.assertEqual(self.decider([a])["arguments"]["to"], "ALL")
+        self.assertEqual(self.decider([b])["nom"], "board_read")
+        self.assertEqual(self.decider([b, *self.appel("board_read", "[]")])["nom"], "bash")
+        r = self.decider([b, *self.appel("board_read", "MSG-DE-A-5521")])
+        self.assertEqual(r["nom"], "board_post")
+        self.assertIn("REP-DE-B-8842", r["arguments"]["body"])
+        r = self.decider([a, *self.appel("board_post", "{}"), *self.appel("board_read", "REP-DE-B-8842")])
+        self.assertEqual(r["type"], "texte")
+
+    def test_equipe_sans_tableau(self):
+        r = self.decider([self.demande("kua-scenario:equipe-a X")], noms=("bash",))
+        self.assertEqual(r["absent"], ["board_post"])
 
 
 if __name__ == "__main__":
