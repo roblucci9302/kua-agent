@@ -141,6 +141,8 @@ export const VOCABULAIRE: Record<string, string> = {
     "Ouvre le navigateur depuis une conversation pour prévisualiser une application locale ou une page HTTPS publique.",
 
   // Panneau Agents : pull requests
+  "agentManager.project.new": "Nouveau",
+  "agentManager.project.add": "Ajouter...",
   "agentManager.pr.review.apply": "Appliquer à la copie de travail",
   "agentManager.pr.review.noPush": "Appliquer uniquement à cette copie de travail. Aucun commit ni push.",
   "agentManager.pr.review.applied": "Suggestion appliquée à la copie de travail. La discussion reste inchangée.",

@@ -94,6 +94,18 @@ describe("kua vocabulaire", () => {
     expect(new Map(panneau("en")).get(carte)).toStartWith("The command stays protected.")
   })
 
+  it("les deux boutons sous la liste des projets tiennent dans leur colonne", () => {
+    // 120 px chacun à la largeur d'ouverture, icône comprise : au-delà de dix signes, le libellé est coupé.
+    const textes = new Map(panneau("fr"))
+    for (const cle of ["agentManager.project.new", "agentManager.project.add"])
+      expect(textes.get(cle)?.length, `${cle} : ${textes.get(cle)}`).toBeLessThanOrEqual(10)
+  })
+
+  it("le texte se lit pendant que la police charge", () => {
+    const polices = lire("../kilo-ui/src/styles/kua/kua-polices.css")
+    expect(polices.match(/font-display: \w+/g)).toEqual(["font-display: swap", "font-display: swap"])
+  })
+
   it("chaque exception sert encore", () => {
     const textes = new Map(panneau("fr"))
     expect(Object.keys(PERMIS).filter((cle) => !MOTS.test(textes.get(cle) ?? ""))).toEqual([])

@@ -56,7 +56,7 @@ jobs:
         kua finitions >=26
         kua copies >=18
         kua script de preparation >=40
-        kua vocabulaire >=13
+        kua vocabulaire >=15
         kua lancement >=10
         kua infobulles >=10
     steps:

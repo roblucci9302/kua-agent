@@ -317,7 +317,8 @@ Ajouté :
   kilo-ui lisent. `kua-polices.css` déclare Geist et Geist Mono (`@font-face`, graisses 100 à
   900) depuis `polices/` (WOFF2 variables du paquet npm `geist` 1.9.2, licence SIL OFL 1.1 dans
   `polices/LICENSE.txt`) ; l'esbuild de l'extension copie les `.woff2` dans `dist/` (chargeur
-  `file`), la webview les charge sous sa CSP `font-src`. `kua-fil.css` donne au fil de conversation
+  `file`), la webview les charge sous sa CSP `font-src`, et le texte se lit
+  dans la police du système en attendant (`swap`). `kua-fil.css` donne au fil de conversation
   la forme de la maquette `Page-Agent-Etats` (2e colonne) : bulle de l'utilisateur (`--kua-relief`,
   rayon 16 16 6 16, 10 × 13, 272 px au plus, 13 px, interligne 1,45, sans bord), réponse
   (`--kua-texte-2`, 13 px, interligne 1,5, 14 px entre paragraphes), code en ligne (Geist Mono
