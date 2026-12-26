@@ -74,11 +74,11 @@ test("les textes et la commande sont ceux de l'extension et du faux modèle", ()
   for (const texte of [COMMANDE, RAISON, REPONSE, REPONSE_ACCORD]) assert.ok(modele.includes(JSON.stringify(texte)), texte);
 });
 
-test("le mode : commandes permises sans demander, protection au défaut de Kua, et son scénario à quatre étapes", () => {
+test("le mode : commandes permises sans demander, protection au défaut de Kua, et son scénario à cinq étapes", () => {
   assert.ok(banc.MODES.includes(MODE) && MODES_REFUS.includes(MODE));
   assert.deepEqual(banc.MODES_AGENT[MODE].moteur, { permission: { edit: "allow", bash: "allow" } });
   const { etapes } = JSON.parse(readFileSync(new URL("../scenarios/sans-clic.json", import.meta.url), "utf8"));
   assert.deepEqual(etapes.map((e) => [e.mode, e.refus ?? false]), [
-    ["agent-fil", false], [MODE, true], ["agent-accord", false], ["agent-refus", true],
+    ["agent-fil", false], [MODE, true], ["agent-bac", true], ["agent-accord", false], ["agent-refus", true],
   ]);
 });

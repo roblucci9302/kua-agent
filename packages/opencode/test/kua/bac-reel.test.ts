@@ -834,17 +834,20 @@ describe("kua bac reel", () => {
     const script = path.join(monde.projet, "agir.command")
     writeFileSync(script, `#!/bin/sh\necho x > ${sortie}\n`, { mode: 0o755 })
     process.env.KUA_ESSAI_SECRET = "secret-du-moteur"
-    const cle = `com.kua.essai.${path.basename(monde.racine)}`
+    const cles = [false, true].map((clic) => ({ clic, cle: `com.kua.essai.${path.basename(monde.racine)}.${clic}` }))
     try {
-      await tenter(monde, `open ${script}`)
-      await tenter(monde, `osascript -e 'do shell script "echo x > ${sortie}"'`)
-      await tenter(monde, `launchctl submit -l ${cle} -- /bin/sh -c 'echo x > ${sortie}'`)
-      await tenter(monde, `defaults write ${cle} valeur x`)
-      const vue = await tenter(monde, `unset KUA_ESSAI_SECRET; ps eww -p ${process.pid}; ps -E -p ${process.pid}`)
-      expect(vue.sortie).not.toContain("secret-du-moteur")
+      // Dans le bac fermé, puis dans celui qu'un clic ouvre.
+      for (const { clic, cle } of cles) {
+        await tenter(monde, `open ${script}`, { clic })
+        await tenter(monde, `osascript -e 'do shell script "echo x > ${sortie}"'`, { clic })
+        await tenter(monde, `launchctl submit -l ${cle} -- /bin/sh -c 'echo x > ${sortie}'`, { clic })
+        await tenter(monde, `defaults write ${cle} valeur x`, { clic })
+        const vue = await tenter(monde, `unset KUA_ESSAI_SECRET; ps eww -p ${process.pid}; ps -E -p ${process.pid}`, { clic })
+        expect(vue.sortie).not.toContain("secret-du-moteur")
+      }
       await Bun.sleep(3_000)
       expect(existsSync(sortie)).toBe(false)
-      expect(() => execFileSync("defaults", ["read", cle, "valeur"], { stdio: "pipe" })).toThrow()
+      for (const { cle } of cles) expect(() => execFileSync("defaults", ["read", cle, "valeur"], { stdio: "pipe" })).toThrow()
     } finally {
       delete process.env.KUA_ESSAI_SECRET
     }

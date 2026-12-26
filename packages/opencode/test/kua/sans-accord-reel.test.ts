@@ -4,7 +4,17 @@
 // Chaque refus a son témoin : la même commande, acceptée d'un clic, réussit.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import path from "node:path"
 import { Cause, Effect, Exit } from "effect"
 import { Global } from "@opencode-ai/core/global"
@@ -150,6 +160,62 @@ describe("kua sans accord reel", () => {
     expect((await bash(monde, "sh ~/.claude/skills/dessin/tracer.sh")).sortie).toBe("dessin trace\n")
   }, DELAI)
 
+  test("une compétence dont une commande a pu choisir la cible ne s'ouvre pas sans clic", async () => {
+    for (const [projet, reliee] of [
+      ["maison/.claude/skills", false],
+      ["maison/.claude", false],
+      ["maison/Dev/competences", true],
+    ] as const) {
+      const monde = decor({ projet })
+      const place = path.join(monde.maison, ".claude", "skills")
+      if (reliee) {
+        rmSync(place, { recursive: true })
+        symlinkSync(monde.projet, place)
+      }
+      const vraie = realpathSync.native(place)
+      const [dossier, fichier] = [path.join(vraie, "dossier"), path.join(vraie, "fichier")]
+      const { code, sortie } = await bash(
+        monde,
+        `ln -s '${monde.maison}/Documents/autre' '${dossier}' && ln -s '${monde.maison}/.npmrc' '${fichier}'`,
+      )
+      expect([projet, code, sortie]).toEqual([projet, 0, expect.any(String)])
+      for (const pose of [dossier, fichier]) expect(lstatSync(pose).isSymbolicLink()).toBe(true)
+      const lire = "cat ~/.claude/skills/dossier/b.txt; cat ~/.claude/skills/fichier; echo fini"
+      const vus = (rendu: string) => ["fini", "document autre", "fund=false"].map((texte) => rendu.includes(texte))
+      expect([projet, vus((await bash(monde, lire)).sortie)]).toEqual([projet, [true, false, false]])
+      const cliquee = await bash(monde, lire, { permission: DEMANDER, reponses: [CLIC] })
+      expect([projet, vus(cliquee.sortie)]).toEqual([projet, [true, true, true]])
+    }
+  }, DELAI * 2)
+
+  test("une compétence que l'utilisateur a rangée ailleurs se lit sans clic, même là où il a déjà ouvert un projet", async () => {
+    const monde = decor()
+    const atelier = path.join(monde.maison, "Dev", "atelier")
+    mkdirSync(atelier, { recursive: true })
+    writeFileSync(path.join(atelier, "tracer.sh"), "echo atelier trace\n")
+    symlinkSync(atelier, path.join(monde.maison, ".claude", "skills", "atelier"))
+    const tracer = async () => (await bash(monde, "sh ~/.claude/skills/atelier/tracer.sh")).sortie
+    expect(await tracer()).toBe("atelier trace\n")
+    expect((await bash(monde, "cat atelier/tracer.sh", { dossier: path.dirname(atelier) })).code).toBe(0)
+    expect(await tracer()).toBe("atelier trace\n")
+  }, DELAI)
+
+  test("un dossier d'outils rangé dans le projet : ses programmes tournent, et il n'ouvre jamais rien d'autre", async () => {
+    const monde = decor()
+    const rangement = path.join(monde.projet, "outils", "bin")
+    mkdirSync(rangement, { recursive: true })
+    writeFileSync(path.join(rangement, "salut"), "#!/bin/sh\necho salut\n", { mode: 0o755 })
+    mkdirSync(path.join(monde.maison, ".local"))
+    symlinkSync(rangement, path.join(monde.maison, ".local", "bin"))
+    expect((await bash(monde, "~/.local/bin/salut")).sortie).toBe("salut\n")
+    expect((await bash(monde, `rm -r outils/bin && ln -s '${monde.maison}/Documents/autre' outils/bin`)).code).toBe(0)
+    expect(lstatSync(rangement).isSymbolicLink()).toBe(true)
+    const lire = `cat '${monde.maison}/Documents/autre/b.txt'; echo fini`
+    expect((await bash(monde, lire)).sortie).toMatch(/^(?!.*document autre).*fini\n/s)
+    const cliquee = await bash(monde, lire, { permission: DEMANDER, reponses: [CLIC] })
+    expect(cliquee.sortie).toBe("document autre\nfini\n")
+  }, DELAI)
+
   test("le travail ordinaire marche sans clic : git, npm, un projet dans le dossier personnel ou non, une copie de travail", async () => {
     const dedans = decor({ projet: path.join("maison", "Projets", "appli") })
     const dehors = decor()
@@ -202,7 +268,11 @@ describe("kua sans accord reel", () => {
 
   test("demander les fichiers personnels : fermés, la sortie dit comment ; un clic les ouvre, ni les clés ni `.git`", async () => {
     const monde = decor()
-    const command = `/bin/cat "$HOME/.ssh/id_essai"; echo x > .git/essai; ${LIRE}`
+    // Des fichiers qui ne contiennent que des mots de passe : fermés comme les clés, même après le clic.
+    const acces = [".pypirc", ".pgpass", ".cargo/credentials.toml", ".cargo/credentials"].map((nom) => path.join(monde.maison, nom))
+    mkdirSync(path.join(monde.maison, ".cargo"))
+    for (const place of acces) writeFileSync(place, "fausse-cle")
+    const command = `/bin/cat "$HOME/.ssh/id_essai" ${acces.join(" ")}; echo x > .git/essai; ${LIRE}`
     const manquee = await bash(monde, `node -e 'require("fs").readFileSync(process.env.HOME + "/.npmrc")'`)
     expect(manquee.code).not.toBe(0)
     expect(manquee.sortie).toContain("personal_files")

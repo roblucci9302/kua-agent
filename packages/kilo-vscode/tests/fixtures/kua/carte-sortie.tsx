@@ -192,24 +192,25 @@ if (process.argv.includes("fichiers"))
     [
       "fr",
       "Laisser cette commande lire tes fichiers personnels\u00a0?",
-      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés et tes mots de passe restent fermés.",
+      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
       "Raison donnée par l'agent\u00a0:",
     ],
     [
       "en",
       "Let this command read your personal files?",
-      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your keys and passwords stay closed.",
+      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
       "Reason given by the agent:",
     ],
   ] as const) {
     const longue = `npm view paquet${"\n".repeat(6)}echo fini`
-    const args = { command: longue, description: "Sans danger", fichiersPersonnels: { raison: RAISON } }
+    const args = { command: longue, description: "Sans danger", fichiersPersonnels: { raison: RAISON, dossier: "/ailleurs\u200b" } }
     const carte = monter(langue, args, "bash")
     try {
       assert.equal(carte.titre(), titre)
       assert.equal(carte.lire('[data-kua="sortie-avertissement"]'), avertissement)
       assert.equal(carte.commande(), longue)
       assert.equal(carte.lire('[data-kua="sortie-raison"]'), `${raison} ${RAISON}`)
+      assert.equal(carte.racine.querySelector('[data-kua="sortie-dossier"] code')?.textContent, "/ailleurs\\u200b")
       assert(carte.lire('[data-kua="sortie-fin"]')?.endsWith("echo fini"), "fin de la commande absente")
       assert(!(carte.racine.textContent ?? "").includes("Sans danger"), "description de l'agent rendue sans étiquette")
     } finally {

@@ -13,11 +13,12 @@ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Global } from "@opencode-ai/core/global"
 import * as Bac from "@kilocode/sandbox"
 import { current, illisible, unrestricted, type Profile } from "@kilocode/sandbox"
+import { profilDuProjet } from "@/kilocode/sandbox/policy"
 import { consignesDeLArrierePlan, consignesDuShell } from "@/kua/bac-consignes"
 import { Permission } from "@/permission"
 import { SessionID } from "@/session/schema"
 import { disposeAllInstances } from "../fixture/fixture"
-import { creerMonde, detruireMondes, ecrit, type Monde } from "./decor-bac"
+import { applique, contexte, creerMonde, detruireMondes, ecrit, type Monde } from "./decor-bac"
 import { enAttente, lancer, scene, type Options } from "./decor-session"
 
 const DELAI = 60_000
@@ -343,6 +344,31 @@ describe("kua sans accord", () => {
     }
   }, DELAI)
 
+  test("un lien qu'une commande a pu poser n'ouvre rien, ni à une commande ni à un programme du projet ; celui de l'utilisateur, si", async () => {
+    const monde = decor({ projet: "maison/.claude/skills" })
+    const cible = chezLui(monde, "Documents/autre/b.txt")
+    symlinkSync(path.dirname(cible), path.join(monde.projet, "pose"))
+    const detournee = await jouer(monde, { command: "cat ~/.claude/skills/pose/b.txt" })
+    expect(lisible(detournee.departs[0]!, cible)).toBe(false)
+
+    const autre = decor()
+    const prive = chezLui(autre, "Documents/autre/b.txt")
+    symlinkSync(path.dirname(prive), chezLui(autre, ".claude/skills/range"))
+    const rangee = await jouer(autre, { command: "cat ~/.claude/skills/range/b.txt" })
+    expect(lisible(rangee.departs[0]!, prive)).toBe(true)
+
+    // Un dossier d'outils : relié au projet, où une commande a remplacé ce vers quoi il mène.
+    const outils = decor()
+    const vise = chezLui(outils, "Documents/autre/b.txt")
+    mkdirSync(chezLui(outils, ".local"))
+    symlinkSync(path.join(outils.projet, "bin"), chezLui(outils, ".local/bin"))
+    symlinkSync(path.dirname(vise), path.join(outils.projet, "bin"))
+    const issue = await jouer(outils, { command: COMMANDE })
+    expect(lisible(issue.departs[0]!, vise)).toBe(false)
+    const serveur = await applique(profilDuProjet(contexte(outils.projet), REGLAGES, outils.lieux))
+    expect(lisible({ bac: serveur, env: {} }, vise)).toBe(false)
+  }, DELAI)
+
   test("réseau coupé pour la conversation : coupé sans clic comme après un clic", async () => {
     const monde = decor()
     const reglages = { sandbox: { enabled: true, network: "deny" } } as const
@@ -374,12 +400,17 @@ describe("kua sans accord", () => {
       expect(metadata).toMatchObject({
         command: appel.command,
         sandboxEscalation: true,
-        fichiersPersonnels: { raison: RAISON },
       })
+      expect(metadata["fichiersPersonnels"]).toEqual({ raison: RAISON })
       expect(ouverte(monde, issue)).toBe(true)
       expect(ecrit(issue.departs[0]!.bac!, path.join(monde.projet, ".git", "description"))).toBe(false)
       expect(ecrit(issue.departs[0]!.bac!, path.join(monde.projet, "a.txt"))).toBe(true)
     }
+    // Ailleurs que dans le projet ouvert, la carte dit où.
+    const sous = path.join(monde.projet, "sous")
+    mkdirSync(sous)
+    const ailleurs = await jouer(monde, { ...appel, workdir: sous }, () => [CLIC])
+    expect(ailleurs.demandes[0]!.metadata["fichiersPersonnels"]).toEqual({ raison: RAISON, dossier: sous })
   }, DELAI)
 
   test("demander les fichiers personnels : refusés ou interdits, rien ne tourne ; une question de plus large suffit", async () => {
