@@ -94,6 +94,62 @@ describe("kua verificateurs", () => {
     }
   }, DELAI)
 
+  test("éteindre le réglage du bac oublie ce qu'un outil fini y a écrit ; rien d'autre ne l'oublie", async () => {
+    const { projet } = monde({ enabled: false })
+    const [fini, enCours] = [projet, creerMonde().projet]
+    const scene = Effect.gen(function* () {
+      const config = yield* Config.Service
+      const { worktree } = yield* InstanceState.context
+      /** Les projets dont les vérificateurs partiraient dehors, réglage lu éteint. */
+      const libres = Effect.fnUntraced(function* () {
+        yield* config.get()
+        const gardes = yield* Effect.promise(() =>
+          Promise.all([
+            Postes.garder({ directory: fini, worktree }, Postes.LIBRE),
+            Postes.garder({ directory: enCours, worktree: enCours }, Postes.LIBRE),
+          ]),
+        )
+        return ["fini", "en cours"].filter((_, rang) => gardes[rang])
+      })
+      const servir = (dossier: string) => Effect.sync(() => Postes.tenir([dossier]))
+      const vus: Record<string, string[]> = { "moteur parti éteint": yield* libres() }
+
+      ;(yield* servir(fini)).lacher()
+      const outil = yield* servir(enCours)
+      vus["une conversation au bouton allumé"] = yield* libres()
+      yield* config.invalidate()
+      vus["relu, toujours éteint"] = yield* libres()
+      yield* config.updateGlobal({ sandbox: { enabled: true } })
+      vus["allumé"] = yield* libres()
+      yield* config.updateGlobal({ username: "essai" })
+      vus["un autre réglage"] = yield* libres()
+      yield* config.update({ sandbox: { enabled: false } })
+      vus["éteint par le projet"] = yield* libres()
+      yield* config.updateGlobal({ sandbox: { enabled: false } })
+      vus["éteint par l'utilisateur"] = yield* libres()
+      outil.lacher()
+      ;(yield* servir(fini)).lacher()
+      vus["une conversation au bouton resté allumé"] = yield* libres()
+      yield* config.updateGlobal({ sandbox: { enabled: true } })
+      yield* config.get()
+      yield* config.updateGlobal({ sandbox: { enabled: false } })
+      vus["éteint une seconde fois, plus rien en cours"] = yield* libres()
+      return vus
+    })
+    const vus = await Effect.runPromise(provideInstance(projet)(scene).pipe(Effect.provide(couche)))
+    expect(vus).toEqual({
+      "moteur parti éteint": ["fini", "en cours"],
+      "une conversation au bouton allumé": [],
+      "relu, toujours éteint": [],
+      allumé: [],
+      "un autre réglage": [],
+      "éteint par le projet": [],
+      "éteint par l'utilisateur": ["fini"],
+      "une conversation au bouton resté allumé": [],
+      "éteint une seconde fois, plus rien en cours": ["fini", "en cours"],
+    })
+  }, DELAI)
+
   test("un paquet `biome` rangé dans le projet ne fait rien télécharger", async () => {
     const { projet } = monde({ enabled: true })
     poser(projet, { "node_modules/biome/package.json": { name: "biome", main: "index.js" }, "node_modules/biome/index.js": "" })

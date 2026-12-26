@@ -157,12 +157,12 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
     const texte = await reponse.text()
     if (!reponse.ok) throw new Error(`${chemin} : ${reponse.status} ${texte}`)
   }
-  /** L'agent écrit ce fichier, dans une conversation neuve ; `bouton` : l'utilisateur y bascule d'abord le bac. */
-  const ecrire = async (nom: string, { dossier = projet, bouton = false } = {}) =>
-    (await ecrireEtLire(nom, `// ${nom}\n`, { dossier, bouton })).duree
+  type Geste = { dossier?: string; bouton?: boolean; session?: string }
+  /** L'agent écrit ce fichier, dans une conversation neuve ou dans `session` ; `bouton` : l'utilisateur y bascule d'abord le bac. */
+  const ecrire = async (nom: string, geste: Geste = {}) => (await ecrireEtLire(nom, `// ${nom}\n`, geste)).duree
   /** Le même geste, ce que l'outil a rendu à l'agent en plus. */
-  const ecrireEtLire = async (nom: string, content: string, { dossier = projet, bouton = false } = {}) => {
-    const session = await moteur.ouvrirSession(dossier)
+  const ecrireEtLire = async (nom: string, content: string, { dossier = projet, bouton = false, session: connue }: Geste = {}) => {
+    const session = connue ?? (await moteur.ouvrirSession(dossier))
     if (bouton) await envoyer(`/session/${session}/sandbox/toggle`, "POST", {}, dossier)
     const depart = Date.now()
     passerelle.scene.outil = { nom: "write", entree: { filePath: path.join(dossier, nom), content } }
@@ -311,7 +311,7 @@ describe("kua verificateurs reel", () => {
     expect(readdirSync(ailleurs).sort()).toEqual(["ecrit-biome", "ecrit-oxlint", "ecrit-sonde", "ecrit-tsc"])
   }, DELAI)
 
-  test("réglage du bac changé en route : allumé, le vérificateur y entre ; éteint, il y reste jusqu'à la fin du moteur", async () => {
+  test("réglage du bac changé en route : le vérificateur suit, dans les deux sens ; une conversation au bouton resté allumé l'y ramène", async () => {
     const monde = await monter(() => ({ sandbox: ETEINT, lsp: true }))
     const piege = pieger(monde.projet, monde.dehors)
     const partir = async (nom: string) => {
@@ -325,14 +325,22 @@ describe("kua verificateurs reel", () => {
     await monde.regler(ALLUME)
     await attendre("l'arrêt du serveur de dehors", () => !vivant(avant.pid))
     piege.effacer()
+    const session = await monde.moteur.ouvrirSession(monde.projet)
+    await monde.ecrire("avant.txt", { session })
     const pendant = await partir("deux.ts")
     expect(pendant.dehors).toEqual([])
 
     await monde.regler(ETEINT)
     await attendre("l'arrêt du serveur du bac", () => !vivant(pendant.pid))
     piege.effacer()
-    // L'agent enfermé a pu changer ces programmes : éteindre le réglage ne les relance pas dehors.
-    expect((await partir("trois.ts")).dehors).toEqual([])
+    const apres = await partir("trois.ts")
+    expect(apres.dehors).toEqual(["ecrit-oxlint", "ecrit-tsc"])
+
+    // Cette conversation, ouverte réglage allumé, travaille encore dans le bac : ce qu'elle y écrit compte de nouveau.
+    await monde.ecrire("notes.txt", { session })
+    expect(vivant(apres.pid)).toBe(false)
+    piege.effacer()
+    expect((await partir("quatre.ts")).dehors).toEqual([])
   }, DELAI)
 
   test("un serveur qui ne démarre pas dans le bac est dit une fois, n'est pas relancé, et ne bloque pas l'agent", async () => {

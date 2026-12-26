@@ -296,12 +296,13 @@ const memeRegle = (une: Regle, autre: Regle) => JSON.stringify(une) === JSON.str
 
 /**
  * Un outil va servir dans un bac qui laisse écrire dans ces dossiers : ce qu'il y prépare ne doit réveiller aucun vérificateur
- * parti dehors, dans aucun projet ouvert de ce moteur. Rend la main quand ceux-ci sont arrêtés.
+ * parti dehors, dans aucun projet ouvert de ce moteur. `arretes` : quand ceux-ci le sont ; `lacher` : quand l'outil a fini.
  */
-export async function tenir(inscriptibles: readonly string[]) {
+export function tenir(inscriptibles: readonly string[]) {
   for (const dossier of inscriptibles) ecrits.add(dossier)
   const touches = [...postes.values()].filter(({ lieux }) => atteint(lieux, inscriptibles))
-  await Promise.all(touches.map((poste) => (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)))
+  const arretes = Promise.all(touches.map((poste) => (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)))
+  return { arretes, lacher: () => {} }
 }
 
 /** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */

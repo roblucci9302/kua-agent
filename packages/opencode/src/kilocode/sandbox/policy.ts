@@ -654,9 +654,12 @@ function execute<A, E, R>(sessionID: SessionID, effect: Effect.Effect<A, E, R>) 
           active.state.allowedHosts,
           yield* Bac.LieuxCourants, // M12a
         )
-        if (bac.filesystem.kua)
-          yield* Effect.promise(() => tenir(bac.filesystem.allowWrite.map((regle) => regle.path)))
-        return yield* runSandbox(bac, effect)
+        if (!bac.filesystem.kua) return yield* runSandbox(bac, effect)
+        return yield* Effect.acquireUseRelease(
+          Effect.sync(() => tenir(bac.filesystem.allowWrite.map((regle) => regle.path))),
+          (tenu) => Effect.promise(() => tenu.arretes).pipe(Effect.andThen(runSandbox(bac, effect))),
+          (tenu) => Effect.sync(tenu.lacher),
+        )
         // kua_change: end
       }),
     )
