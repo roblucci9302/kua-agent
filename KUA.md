@@ -1026,7 +1026,14 @@ Marqués `kua_change` :
   `projet-autorisations.test.ts`, `projet-autorisations-moteur.test.ts`.
   Un agent redéfini par le projet garde ses consignes et son modèle, avec les droits de l'utilisateur. Un agent que seul le
   projet définit a les droits de l'utilisateur, plus ce que l'utilisateur a écrit pour « code » ; depuis un agent en lecture
-  seule, l'appeler pose une question. Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
+  seule, l'appeler pose une question. Tant que l'utilisateur n'a pas écrit lui-même d'autorisation pour cet agent, en régler le
+  modèle, le mode ou les consignes ne lui donne aucun droit : il garde la question, et n'a ni plus de droits qu'il n'en aurait
+  sans le projet, ni plus que « code ». Il peut en perdre : ce que l'utilisateur permet à « code » seul lui redemande alors. Même
+  règle pour un agent que l'utilisateur a écrit sans autorisation, dès que le projet ouvert en change un champ. Pour cela, `Droits.projet` porte des listes lues chacune seule, la plus stricte l'emporte : celle
+  du projet, puis celle de l'utilisateur pour « code ». Cette dernière garde les questions que Kilo pose malgré un `allow` large
+  (un fichier `.env`, agir sur une autre conversation) : lue seule, elle doit les porter elle-même.
+  Un agent dont l'utilisateur a écrit les autorisations reste le sien ; ceux que Kua fournit gardent leurs propres règles.
+  Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
   « demander », « plan » ou « orchestrateur », n'en prend pas le nom, même à la casse près, n'en fait pas un sous-agent, et ne
   les retire ni ne les cache ; un agent que l'utilisateur a retiré ne revient pas. Il peut encore retirer ou
   renommer les autres agents de Kua (« code », « debug »…) que l'utilisateur n'a pas réglés, comme chez Kilo : il ne reste alors que
@@ -1034,11 +1041,24 @@ Marqués `kua_change` :
   `references` et `skills` d'un projet n'ouvrent sans question qu'un dossier dont le chemin écrit et le vrai chemin sont dans
   le projet, ou, pour les compétences, là où l'utilisateur les range : ses `skills.paths`, et les seuls dossiers que Kilo lit de
   lui-même. `experimental.primary_tools`, les outils refusés aux sous-agents : la liste du projet s'ajoute à la sienne.
+  La suppression des vieilles conversations (`retention`) efface celles de toute la machine : elle ne suit que les réglages de
+  l'utilisateur et de l'administrateur. Un projet ne l'allume, ne l'éteint, ni n'en change la durée ; la configuration que le
+  moteur donne ne porte plus ce qu'il en dit. Chaque passage relit d'abord les réglages : éteinte dans une autre fenêtre, elle
+  l'est partout.
+  Kilo refuse d'enregistrer un réglage de l'utilisateur qu'un fichier du projet recouvre. Il ne le refuse plus pour `retention`,
+  `permission` et `instructions`, où le projet ne recouvre rien.
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
   écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
-  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». À nous : `opencode/src/kua/siens.ts`,
-  `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`.
+  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». « Masqué »
+  et « désactivé » n'y viennent du projet que si le moteur les applique (M12b-2 ter). Choisir un modèle, pour un agent ou pour
+  les sous-agents, part de la variante de l'utilisateur, et n'efface ni ne recopie rien d'autre. Un réglage expérimental
+  s'enregistre seul, sans ceux du projet ; la liste des dossiers ignorés à chercher est celle de l'utilisateur
+  (`personnelle` : ses fichiers, sans le projet). De même pour les conversations à supprimer et la compaction, dont seule la clé
+  changée s'enregistre, et pour les listes des dossiers ignorés, des consignes et des fournisseurs désactivés, qui ne montrent
+  plus celles du projet, ni celles que l'utilisateur range ailleurs que dans `~/.config/kua` : elles s'appliquent toujours.
+  Masquer ou désactiver un agent n'efface l'agent de départ de l'utilisateur que si c'est celui-là.
+  À nous : `opencode/src/kua/siens.ts`, `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`, fixture `reglages-siens.tsx`.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
   Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,
@@ -1046,9 +1066,10 @@ Marqués `kua_change` :
   `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
   `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
-  `server/httpapi/groups/config-console.ts` ; `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
+  `server/httpapi/groups/config-console.ts`, `server/httpapi/handlers/kilocode.ts` ;
+  `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
   dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
-  `stories/StoryProviders.tsx` et cinq écrans de `components/settings/`.
+  `stories/StoryProviders.tsx` et neuf écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :
   il se met chez l'utilisateur. Un projet choisit encore l'agent de départ (`default_agent`), les consignes et le nom
   affiché de ses propres agents, et l'agent d'une de ses commandes `/`. Les outils d'un serveur MCP du projet suivent la règle générale de « code » : sans question tant que
@@ -1056,6 +1077,13 @@ Marqués `kua_change` :
   aussi pour les serveurs du projet. Un projet choisit encore le modèle, le fournisseur et son adresse, la profondeur des
   sous-agents, le tableau partagé, et les dépôts git de référence, qui se téléchargent sans question. Le second lecteur de
   réglages (`core/src/config`) mêle encore les règles : elles ne valent que pour des conversations que l'application n'ouvre pas.
+  Un projet peut encore, pour ses propres conversations, couper les points de retour (`snapshot`) et régler la compaction. Hors
+  de l'application, où le partage, les traces et la passerelle de Kilo sont coupés, il peut aussi allumer le partage automatique
+  (`share`, `autoshare`), en choisir l'adresse (`enterprise.url`), allumer les traces (`experimental.openTelemetry`), et lever
+  chez cette passerelle le refus que ses demandes servent à l'entraînement (`hide_prompt_training_models`).
+  Un autre réglage que le projet écrit aussi (sa liste de dossiers ignorés, sa limite de compaction) ne s'enregistre toujours pas
+  chez l'utilisateur tant que ce projet est ouvert : l'écran nomme le fichier en cause.
+  La page des fournisseurs, fermée dans Kua, enregistrerait chez l'utilisateur un fournisseur du projet qu'on y modifie.
   La raison affichée d'un accord peut nommer le projet quand les deux ont écrit la même règle.
 - **Le script de préparation d'un projet demande toujours (M12b-2 bis)**. Un projet peut fournir un script
   (`.kilo/setup-script`, `.sh` ; `.ps1`, `.cmd`, `.bat` sous Windows) que Kilo lance dans chaque nouvelle copie de travail, avec

@@ -9,8 +9,16 @@ import { solidPlugin } from "esbuild-plugin-solid"
 const root = path.resolve(import.meta.dir, "../../..")
 const webview = path.join(root, "webview-ui")
 
-/** Joue `tests/fixtures/kua/<nom>.tsx` avec `args` ; `env` s'ajoute à celui de l'essai (le fuseau). */
-export async function jouerCarte(nom: string, args: string[], env: Record<string, string> = {}) {
+/**
+ * Joue `tests/fixtures/kua/<nom>.tsx` avec `args` ; `env` s'ajoute à celui de l'essai (le fuseau). `doublure` : les modules
+ * que remplace une fixture (`tests/fixtures/kua/<par>.tsx`).
+ */
+export async function jouerCarte(
+  nom: string,
+  args: string[],
+  env: Record<string, string> = {},
+  doublure?: { modules: RegExp; par: string },
+) {
   const solid = path.dirname(Bun.resolveSync("solid-js/package.json", webview))
   const aliases: Record<string, string> = {
     "solid-js": path.join(solid, "dist/solid.js"),
@@ -21,6 +29,10 @@ export async function jouerCarte(nom: string, args: string[], env: Record<string
     name: "solid-dedupe",
     setup(ctx: Parameters<NonNullable<Parameters<typeof build>[0]["plugins"]>[number]["setup"]>[0]) {
       ctx.onResolve({ filter: /^solid-js(\/web|\/store)?$/ }, (args) => ({ path: aliases[args.path] }))
+      if (doublure)
+        ctx.onResolve({ filter: doublure.modules }, () => ({
+          path: path.join(root, "tests/fixtures/kua", `${doublure.par}.tsx`),
+        }))
       ctx.onResolve({ filter: /\?worker&url$/ }, (args) => ({ path: args.path, namespace: "worker-url" }))
       ctx.onLoad({ filter: /.*/, namespace: "worker-url" }, () => ({
         contents: "export default undefined",

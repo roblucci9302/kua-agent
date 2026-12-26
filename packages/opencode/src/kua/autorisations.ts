@@ -8,12 +8,15 @@ import path from "node:path"
 import { isDeepEqual } from "remeda"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
+import { Wildcard } from "@opencode-ai/core/util/wildcard"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
 import type { Info as Agent } from "@/agent/agent"
 import type { Info } from "@/config/config"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { preprocessConfig, resolveKey } from "@/kilocode/agent"
 import { ClaudeMigration } from "@/kilocode/config/claude-migration"
+import { AgentManagerPermission } from "@/kilocode/permission/agent-manager"
+import { ReadPermission } from "@/kilocode/permission/read"
 import { resolveAll } from "@/kilocode/reference"
 import { Permission } from "@/permission"
 import type { InstanceContext } from "@/project/instance-context"
@@ -122,11 +125,44 @@ function avecSorties(regles: Permission.Ruleset): Permission.Ruleset {
   return [...regles, { permission: "external_directory", pattern: Truncate.GLOB, action: "allow" }]
 }
 
+/**
+ * La même liste, où un `allow` large laisse la question que Kilo garde alors : sur un fichier `.env`, et avant d'agir sur une
+ * autre conversation. Kilo la pose en lisant toutes les règles ensemble ; une liste lue seule doit la porter elle-même.
+ */
+function prudente(liste: Permission.Ruleset): Permission.Ruleset {
+  return liste.flatMap((regle) => {
+    if (regle.action !== "allow") return [regle]
+    const { permission, pattern } = regle
+    const env = pattern.endsWith("*") ? [".env", ".env.*", ".env.example"].map((fin) => pattern + fin) : [pattern]
+    const lus = Wildcard.match("read", permission) ? env : []
+    const gestes = ["prompt", "stop", "move", "answer"].filter((geste) => Wildcard.match(geste, pattern))
+    return [
+      regle,
+      ...lus.map((motif) => ({ ...ReadPermission.harden("read", motif, regle), permission: "read", pattern: motif })),
+      ...(Wildcard.match("agent_manager", permission) ? gestes : []).map((geste) => ({
+        ...AgentManagerPermission.harden("agent_manager", geste, regle),
+        permission: "agent_manager",
+        pattern: geste,
+      })),
+    ]
+  })
+}
+
 /** Donne ses droits à chaque agent de `construits`. `siens` : les mêmes, construits sans le projet. */
 export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Record<string, Agent>) {
   if (!cfg.autorisations) return
   const { permission = {}, agent = {} } = cfg.autorisations.projet
+  const reglages = cfg.autorisations.utilisateur.agent ?? {}
   const ecrits = agents(cfg)
+  // Écrit en partie par le projet, et sans autorisation de la main de l'utilisateur (il n'en a réglé que le modèle ou les
+  // consignes, ou le projet touche à un agent à lui) : il n'a ni plus que cet agent sans le projet, ni plus que « code ».
+  // Ceux de Kua ont déjà leurs règles.
+  const emprunte = (nom: string) =>
+    siens[nom] !== undefined &&
+    !siens[nom].native &&
+    agent[nom] !== undefined &&
+    !Permission.fromConfig(reglages[nom]?.permission ?? {}).length
+  const pourCode = prudente(avecSorties(Permission.fromConfig(preprocessConfig(reglages).code?.permission ?? {})))
   const regles = (nom: string): Permission.Ruleset => {
     const sien = siens[nom]
     if (sien) return sien.permission
@@ -136,7 +172,7 @@ export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Rec
   }
   // Ceux que le projet ajoute, ou rend appelables : un agent en lecture seule leur déléguerait ce qu'il ne peut pas faire.
   const ajoutes = Object.entries(construits)
-    .filter(([nom, un]) => !siens[nom] || (siens[nom].mode === "primary" && un.mode !== "primary"))
+    .filter(([nom, un]) => !siens[nom] || emprunte(nom) || (siens[nom].mode === "primary" && un.mode !== "primary"))
     .flatMap(([nom]) => (nom === "code" ? ["code", "build"] : [nom]))
   for (const [nom, un] of Object.entries(construits)) {
     const accordees = regles(nom)
@@ -148,9 +184,9 @@ export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Rec
     ])
     const ferme = Permission.evaluate("task", "general", accordees).action === "deny"
     const questions = ajoutes
-      .filter((autre) => ferme && Permission.avis("task", autre, lues)?.action !== "deny")
+      .filter((autre) => ferme && !Permission.avis("task", autre, [lues]).some((regle) => regle.action === "deny"))
       .map((autre): Permission.Rule => ({ permission: "task", pattern: autre, action: "ask" }))
-    un.droits = { regles: accordees, projet: [...lues, ...questions] }
+    un.droits = { regles: accordees, projet: [[...lues, ...questions], ...(emprunte(nom) ? [pourCode] : [])] }
   }
 }
 

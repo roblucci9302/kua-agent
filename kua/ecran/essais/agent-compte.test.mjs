@@ -146,7 +146,7 @@ test("relais : une longue réponse passe entière et dans l'ordre, dans les deux
   const echo = createServer({ allowHalfOpen: true }, (s) => { s.pipe(s); });
   await new Promise((fin) => echo.listen(0, "127.0.0.1", fin));
   arrets.push(() => echo.close());
-  const relais = banc.creerRelais(echo.address().port);
+  const relais = banc.creerRelais(() => echo.address().port);
   arrets.push(() => relais.fermer());
   const port = await relais.ouvrir();
   const envoye = randomBytes(3_000_000);
@@ -156,6 +156,16 @@ test("relais : une longue réponse passe entière et dans l'ordre, dans les deux
     client.on("data", (m) => morceaux.push(m)).on("end", () => fin(Buffer.concat(morceaux))).on("error", echec);
   });
   assert.ok(recu.equals(envoye));
+});
+
+test("la passerelle prend son port elle-même et l'annonce ; d'ici là, le relais ferme au lieu de chercher", async () => {
+  assert.equal(banc.portAnnonce("autre ligne\npasserelle sur 127.0.0.1:43210\n"), 43210);
+  assert.equal(banc.portAnnonce("passerelle arrêtée : EADDRINUSE\n"), null);
+  assert.equal(banc.portAnnonce("passerelle sur 127.0.0.1:432"), null); // ligne pas encore finie
+  const relais = banc.creerRelais(() => null);
+  arrets.push(() => relais.fermer());
+  const client = connect({ host: "127.0.0.1", port: await relais.ouvrir() });
+  assert.equal(await new Promise((fin) => client.once("close", () => fin("fermée")).on("error", () => {})), "fermée");
 });
 
 test("Kua ne reçoit que l'adresse du relais ; le secret d'administration change à chaque lancement et ne lui est pas donné", async () => {

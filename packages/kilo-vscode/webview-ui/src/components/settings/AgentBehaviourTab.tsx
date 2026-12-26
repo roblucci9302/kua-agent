@@ -201,7 +201,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
     ]
   })
 
-  const instructions = () => config().instructions ?? []
+  const instructions = () => reglages.personnelle().instructions ?? [] // kua_change: the user's own list, the one saved
 
   const addInstruction = () => {
     const value = newInstruction().trim()
@@ -490,7 +490,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                 const agent = () => session.allAgents().find((a) => a.name === name)
                 const isCustom = () => !agent()?.native
                 const allowed = () => removable(agent())
-                const agentCfg = () => agentMontre(reglages.config(), config(), name) // kua_change
+                const agentCfg = () => agentMontre(reglages.config(), config(), name, !!agent()) // kua_change
                 const disabled = () => agentCfg().disable ?? false
                 const hidden = () => agentCfg().hidden ?? false
                 const deprecated = () => agent()?.deprecated ?? false

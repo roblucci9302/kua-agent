@@ -1095,6 +1095,10 @@ const layer = Layer.effect(
         if (autorisations) result.autorisations = autorisations
         const principaux = droits.principaux()
         if (principaux && result.experimental) result.experimental = { ...result.experimental, primary_tools: principaux }
+        // A machine-wide deletion: the user's own policy, never the project's
+        const conservation = droits.conservation()
+        if (conservation) result.retention = conservation
+        else delete result.retention
         // kua_change: end
 
         if (!result.username) {

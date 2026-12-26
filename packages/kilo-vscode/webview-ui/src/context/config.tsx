@@ -31,7 +31,7 @@ import {
   resolveConfig,
 } from "../utils/config-utils"
 import { splitConfigByScope } from "../utils/config-scope"
-import { sienne } from "../kua/siens" // kua_change
+import { personnelle, sienne } from "../kua/siens" // kua_change
 
 function has(value: Record<string, unknown>) {
   return Object.keys(value).length > 0
@@ -185,6 +185,8 @@ interface ConfigContextValue {
   config: Accessor<Config>
   /** kua_change: `config`, with the user's own permissions: what the settings page shows and edits. */
   sienne: Accessor<Config>
+  /** kua_change: what the user's own files say, project left out: a list or a variant is copied from here. */
+  personnelle: Accessor<Config>
   /** Raw primary global config file — the file a settings write targets. */
   globalConfig: Accessor<Config>
   /** Merged global scope: every global config file combined. */
@@ -274,6 +276,7 @@ export const ConfigProvider: ParentComponent = (props) => {
   const [settingsDraft, setSettingsDraft] = createSignal<Record<string, unknown>>({})
   const [bindings, setBindings] = createSignal<{ global?: SettingsConfigBinding; project?: SettingsConfigBinding }>({})
   const siens = createMemo(() => sienne(config(), draft())) // kua_change
+  const perso = createMemo(() => personnelle(mergedGlobalConfig(), draft())) // kua_change
   const isDirty = createMemo(
     () =>
       has(draft() as Record<string, unknown>) ||
@@ -956,6 +959,7 @@ export const ConfigProvider: ParentComponent = (props) => {
   const value: ConfigContextValue = {
     config,
     sienne: siens, // kua_change
+    personnelle: perso, // kua_change
     globalConfig,
     mergedGlobalConfig,
     homeDir,

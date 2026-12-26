@@ -74,15 +74,16 @@ const CheckpointsTab: Component = () => {
     })
   }
 
+  // kua_change: below, only the changed key is saved, never a project's own
   const updateDays = (key: (typeof DAY_FIELDS)[number]["key"]) => (value: string) => {
     const trimmed = value.trim()
     if (!trimmed) return
     if (!/^\d+$/.test(trimmed)) return
     const next = Number(trimmed)
-    if (Number.isInteger(next) && next >= 1) updateConfig({ retention: { ...policy(), [key]: next } })
+    if (Number.isInteger(next) && next >= 1) updateConfig({ retention: { [key]: next } })
   }
 
-  const toggle = (checked: boolean) => updateConfig({ retention: { ...policy(), enabled: checked } })
+  const toggle = (checked: boolean) => updateConfig({ retention: { enabled: checked } })
 
   const confirmRun = () => {
     dialog.show(() => (

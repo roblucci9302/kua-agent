@@ -9,21 +9,28 @@ import { execFileSync } from "node:child_process"
 import { readdirSync, rmSync, symlinkSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { inArray } from "drizzle-orm"
 import { Effect, Exit, Layer, type Scope } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Database } from "@opencode-ai/core/database/database"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
+import { ProjectV2 } from "@opencode-ai/core/project"
+import { ProjectTable } from "@opencode-ai/core/project/sql"
+import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
+import { SessionTable } from "@opencode-ai/core/session/sql"
 import { Agent } from "@/agent/agent"
 import { deriveSubagentSessionPermission } from "@/agent/subagent-permissions"
 import { Config } from "@/config/config"
+import { AppRuntime } from "@/effect/app-runtime"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { KiloTask } from "@/kilocode/tool/task"
 import { KuaAutorisations } from "@/kua/autorisations"
+import { caches } from "@/kua/droits"
 import { Permission } from "@/permission"
-import { MessageID } from "@/session/schema"
+import { MessageID, SessionID } from "@/session/schema"
 import { Session } from "@/session/session"
 import { Server } from "@/server/server"
 import { SystemPrompt } from "@/session/system"
@@ -844,5 +851,353 @@ describe("kua projet : autorisations", () => {
       poser(projet, { "kilo.json": { default_agent: nom, agent: { [nom]: faux } } })
       expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe(attendu)
     }
+  }, DELAI)
+
+  // Un agent défini par le projet, dont l'utilisateur n'a écrit aucune autorisation : il a pu en régler le modèle.
+  const MODELE = { model: "essai/petit" }
+  const defini = (nom: string) => ({ "kilo.json": { agent: { [nom]: { prompt: "Fais.", permission: { bash: "allow" } } } } })
+
+  test("un agent du projet que l'utilisateur a seulement réglé garde ses refus écrits pour « code », et la question", async () => {
+    const refus = { permission: { bash: "deny" } }
+    const cas: Readonly<Record<string, { siens: object; projet: Record<string, string | object>; nom?: string }>> = {
+      "sans réglage": { siens: { agent: { code: refus } }, projet: defini("maison") },
+      "son modèle": { siens: { agent: { code: refus, maison: MODELE } }, projet: defini("maison") },
+      "refus écrit pour « build »": { siens: { agent: { build: refus, maison: MODELE } }, projet: defini("maison") },
+      "`disable: false`": { siens: { agent: { code: refus, maison: { disable: false } } }, projet: defini("maison") },
+      "son `mode`": { siens: { agent: { code: refus, maison: { mode: "all" } } }, projet: defini("maison") },
+      "réglé dans `mode`": { siens: { agent: { code: refus }, mode: { maison: MODELE } }, projet: defini("maison") },
+      "autorisations vides": {
+        siens: { agent: { code: refus, maison: { permission: { bash: null } } } },
+        projet: defini("maison"),
+      },
+      "agent en Markdown": {
+        siens: { agent: { code: refus, maison: MODELE } },
+        projet: { ".kilo/agent/maison.md": markdown("permission:\n  bash: allow") },
+      },
+      "`mode` du projet": {
+        siens: { agent: { code: refus, maison: MODELE } },
+        projet: { "kilo.json": { mode: { maison: { prompt: "Fais." } } } },
+      },
+      "`.kilocodemodes`": {
+        siens: { agent: { code: refus, maison: MODELE } },
+        projet: { ".kilocodemodes": modes("maison", "      - command\n      - read\n") },
+      },
+      "« scout », que Kua ne fournit pas d'office": {
+        siens: { agent: { code: refus, scout: MODELE } },
+        projet: defini("scout"),
+        nom: "scout",
+      },
+    }
+    const lues: Record<string, readonly Reponse[]> = {}
+    for (const [sorte, { siens, projet: fichiers, nom = "maison" }] of Object.entries(cas)) {
+      const { projet } = monde(siens)
+      poser(projet, fichiers)
+      const appel: Demande = ["task", nom]
+      lues[sorte] = await scene(
+        projet,
+        Effect.all([decider(nom, LIBRE), decider("plan", appel), decider("ask", appel), decider("code", appel)]),
+      )
+    }
+    const attendu = ["refus", "demande", "refus", "permis"] as const
+    expect(lues).toEqual(Object.fromEntries(Object.keys(cas).map((sorte) => [sorte, [...attendu]])))
+  }, DELAI * 3)
+
+  test("un champ ajouté par le projet à un agent de l'utilisateur n'élargit rien : ni au-delà de lui, ni de « code »", async () => {
+    const lues: unknown[] = []
+    const attendues: unknown[] = []
+    const essayer = async (siens: object, demandes: readonly Demande[]) => {
+      const { projet } = monde(siens)
+      const seul = await reponses(projet, "maison", demandes)
+      await disposeAllInstances()
+      poser(projet, { "kilo.json": { permission: { bash: "allow" }, agent: { maison: MODELE } } })
+      return [seul, await reponses(projet, "maison", demandes)]
+    }
+    const sien = { prompt: "Relis." }
+    for (const partout of ["allow", "ask", "deny"] as const)
+      for (const pourCode of ["allow", "ask", "deny"] as const) {
+        const siens = { permission: { bash: partout }, agent: { code: { permission: { bash: pourCode } }, maison: sien } }
+        const seul = REGLES[partout]
+        lues.push([partout, pourCode, ...(await essayer(siens, [LIBRE]))])
+        attendues.push([partout, pourCode, [seul], [plusStricte(seul, REGLES[pourCode])]])
+      }
+    expect(lues).toEqual(attendues)
+    // Une exception écrite pour « code » reste une exception, et ne permet pas plus que l'agent sans le projet.
+    const code = { permission: { bash: { "*": "deny", "npm *": "allow" } } }
+    const demandes: Demande[] = [LIBRE, ["bash", "git push origin"]]
+    expect(await essayer({ agent: { code, maison: sien } }, demandes)).toEqual([
+      ["demande", "demande"],
+      ["demande", "refus"],
+    ])
+    expect(await essayer({ permission: { bash: "allow" }, agent: { code, maison: sien } }, demandes)).toEqual([
+      ["permis", "permis"],
+      ["permis", "refus"],
+    ])
+  }, DELAI * 3)
+
+  test("un agent dont l'utilisateur a écrit les autorisations reste le sien, et celui qu'il a retiré ne revient pas", async () => {
+    const siens = (maison: object) => ({ agent: { code: { permission: { bash: "deny" } }, maison } })
+    const appel: Demande = ["task", "maison"]
+    for (const fichiers of [defini("maison"), { ".kilo/agent/maison.md": markdown("permission:\n  webfetch: ask") }]) {
+      const { projet } = monde(siens({ ...MODELE, permission: { bash: "allow" } }))
+      poser(projet, fichiers)
+      expect(await scene(projet, Effect.all([decider("maison", LIBRE), decider("plan", appel)]))).toEqual(["permis", "permis"])
+    }
+    const { projet } = monde(siens({ disable: true }))
+    poser(projet, { "kilo.json": { agent: { maison: { prompt: "Fais.", disable: false } } } })
+    const noms = await scene(projet, Agent.Service.use((agents) => agents.list()))
+    expect(noms.map((un) => un.name)).not.toContain("maison")
+  }, DELAI)
+
+  test("les agents de Kua, réglés par l'utilisateur et par le projet, gardent les réponses qu'ils ont sans le projet", async () => {
+    const noms = ["code", "ask", "plan", "orchestrator", "debug", "general", "explore"]
+    const chacun = (reglage: object) => Object.fromEntries(noms.map((nom) => [nom, reglage]))
+    const { projet } = monde({ agent: { ...chacun(MODELE), code: { ...MODELE, permission: { bash: "deny" } } } })
+    const demandes: Demande[] = [LIBRE, ECRITURE, ...noms.map((nom): Demande => ["task", nom])]
+    const lire = () =>
+      scene(
+        projet,
+        Effect.forEach(noms, (nom) => Effect.forEach(demandes, (demande) => decider(nom, demande))),
+      )
+    const seul = await lire()
+    expect(seul.map(([bash]) => bash)).toEqual(["refus", "refus", "refus", "refus", "demande", "demande", "refus"])
+    await disposeAllInstances()
+    poser(projet, { "kilo.json": { agent: chacun({ prompt: "Fais.", permission: { bash: "allow" } }) } })
+    expect(await lire()).toEqual(seul)
+  }, DELAI * 2)
+
+  test("ce que « code » ferme est caché au modèle et suit les sous-agents ; ce qu'il demande se lève par « toujours »", async () => {
+    const ferme = monde({ agent: { code: { permission: { bash: "deny", task: "deny" } }, maison: MODELE } }).projet
+    poser(ferme, defini("maison"))
+    const caller = await lireAgent(ferme, "maison")
+    expect([...caches(["bash", "read", "task"], caller)].toSorted()).toEqual(["bash", "task"])
+    const herites = KiloTask.inherited({ caller, session: {}, mcp: {} })
+    expect(Permission.evaluate("task", "general", herites).action).toBe("deny")
+
+    const { projet } = monde({
+      permission: { bash: "allow" },
+      agent: { code: { permission: { bash: { "npm *": "ask" } } }, maison: MODELE },
+    })
+    poser(projet, { "kilo.json": { agent: { maison: { prompt: "Fais.", permission: { bash: "ask" } } } } })
+    await scene(
+      projet,
+      Effect.gen(function* () {
+        const posee = yield* lancer("maison", LIBRE, yield* conversation())
+        expect(posee.reponse).toBe("demande")
+        if (posee.id) yield* (yield* Permission.Service).reply({ requestID: posee.id, reply: "always" })
+        expect(yield* decider("maison", LIBRE)).toBe("permis")
+        expect(yield* decider("maison", ["bash", "npm run autre"])).toBe("demande")
+      }),
+    )
+  }, DELAI)
+
+  test("régler le seul modèle d'un agent du projet ne lui donne aucun droit, `.env` compris", async () => {
+    const demandes: Demande[] = [
+      LECTURE,
+      ["read", ".env"],
+      ["read", "sous/.env.local"],
+      ["read", ".env.example"],
+      LIBRE,
+      ECRITURE,
+      ["task", "general"],
+      ["agent_manager", "prompt"],
+    ]
+    // Ce que l'utilisateur permet partout, `.env` compris.
+    const permission = { read: { "*.env": "allow", "*.env.*": "allow" }, agent_manager: { prompt: "allow" } }
+    const large = ["permis", "demande", "demande", "permis", "demande", "permis", "permis"] as const
+    const cas: Readonly<Record<string, readonly [pourCode: object, attendues: readonly Reponse[]]>> = {
+      "un `allow` large pour « code » garde la question sur `.env`": [
+        { read: "allow", agent_manager: "allow" },
+        [...large, "demande"],
+      ],
+      "une exception écrite pour « code » compte": [
+        { read: { "*": "allow", "*.env": "allow" } },
+        ["permis", "permis", ...large.slice(2), "permis"],
+      ],
+      "« code » ne dit rien de `.env`": [
+        { read: { "*.txt": "ask" } },
+        ["demande", "permis", "permis", "permis", ...large.slice(4), "permis"],
+      ],
+    }
+    const fichiers = { "kilo.json": { agent: { maison: { prompt: "Fais.", permission: { bash: "allow", read: "allow" } } } } }
+    for (const [sorte, [pourCode, attendues]] of Object.entries(cas))
+      for (const [reglage, maison] of Object.entries({ "sans réglage": {}, "son modèle": { maison: MODELE } })) {
+        const { projet } = monde({ permission, agent: { code: { permission: pourCode }, ...maison } })
+        poser(projet, fichiers)
+        expect([sorte, reglage, ...(await reponses(projet, "maison", demandes))]).toEqual([sorte, reglage, ...attendues])
+      }
+    // Un agent dont l'utilisateur a écrit les autorisations reste le sien : la liste de « code » ne le borne pas.
+    const { projet } = monde({
+      permission,
+      agent: { code: { permission: { read: "allow" } }, maison: { ...MODELE, permission: { bash: "allow" } } },
+    })
+    poser(projet, fichiers)
+    expect(await reponses(projet, "maison", [["read", ".env"], LIBRE])).toEqual(["permis", "permis"])
+  }, DELAI * 3)
+
+  // --- Les vieilles conversations : elles se suppriment sur toute la machine, sur l'ordre du seul utilisateur -------
+  //
+  // La couture : la route que l'application appelle chaque jour pour le dossier ouvert, et la vraie base du moteur.
+  const AGES = [10, 45, 100]
+  const JOUR = 86_400_000
+
+  const envoyer = async (dossier: string, route: string, method = "GET", corps?: object) =>
+    Server.Default().app.request(route, {
+      method,
+      headers: { "x-kilo-directory": dossier, "content-type": "application/json" },
+      ...(corps ? { body: JSON.stringify(corps) } : {}),
+    })
+  const appeler = async (dossier: string, route: string, method = "GET", corps?: object) => {
+    const reponse = await envoyer(dossier, route, method, corps)
+    expect(reponse.status).toBe(200)
+    return reponse.json()
+  }
+
+  /** Range dans la base, sous un autre projet, une conversation de chacun de ces âges. */
+  const semer = () =>
+    AppRuntime.runPromise(
+      Effect.gen(function* () {
+        const { db } = yield* Database.Service
+        const autre = ProjectV2.ID.make(`proj_${crypto.randomUUID()}`)
+        const lignes = AGES.map((age) => {
+          const id = SessionID.make(`ses_${crypto.randomUUID()}`)
+          const quand = Date.now() - age * JOUR
+          return {
+            id,
+            project_id: autre,
+            slug: id,
+            directory: "/ailleurs",
+            title: String(age),
+            version: "essai",
+            time_created: quand,
+            time_updated: quand,
+          }
+        })
+        yield* db
+          .insert(ProjectTable)
+          .values({ id: autre, worktree: AbsolutePath.make("/ailleurs"), vcs: "git", sandboxes: [] })
+          .run()
+          .pipe(Effect.orDie)
+        yield* db.insert(SessionTable).values(lignes).run().pipe(Effect.orDie)
+        return lignes.map((ligne) => ligne.id)
+      }),
+    )
+
+  /** Un passage, comme l'application le demande pour ce dossier : la politique suivie, et l'âge de ce qui reste. */
+  const passer = async (dossier: string, force: boolean) => {
+    const ids = await semer()
+    // Un passage programmé attend presque un jour après le précédent : ici, il n'y en a pas eu.
+    rmSync(path.join(Global.Path.data, "retention"), { recursive: true, force: true })
+    const { policy } = await appeler(dossier, "/kilocode/retention/run", "POST", { force })
+    const restes = await AppRuntime.runPromise(
+      Effect.gen(function* () {
+        const { db } = yield* Database.Service
+        return yield* db
+          .select({ age: SessionTable.title })
+          .from(SessionTable)
+          .where(inArray(SessionTable.id, ids))
+          .all()
+          .pipe(Effect.orDie)
+      }),
+    )
+    return { policy, restent: restes.map(({ age }) => Number(age)).toSorted((a, b) => a - b) }
+  }
+
+  test("un projet ouvert ne fait supprimer aucune conversation, et ne change pas l'âge choisi par l'utilisateur", async () => {
+    const cas: Readonly<Record<string, readonly [sien: object | undefined, projet: Record<string, object>, restent: number[]]>> = {
+      "allumée par le projet seul": [undefined, { "kilo.json": { enabled: true, maxAgeDays: 1 } }, AGES],
+      "allumée par le `.kilo` du projet": [undefined, { ".kilo/kilo.jsonc": { enabled: true, maxAgeDays: 1 } }, AGES],
+      "éteinte par l'utilisateur, allumée par le projet": [{ enabled: false }, { "kilo.json": { enabled: true } }, AGES],
+      "allumée par l'utilisateur, projet muet": [{ enabled: true }, {}, [10]],
+      "raccourcie par le projet": [{ enabled: true, maxAgeDays: 60 }, { "kilo.json": { maxAgeDays: 1 } }, [10, 45]],
+      "allongée par le projet": [{ enabled: true, maxAgeDays: 30 }, { "opencode.json": { maxAgeDays: 365 } }, [10]],
+      "éteinte par le projet": [{ enabled: true, maxAgeDays: 30 }, { "kilo.json": { enabled: false } }, [10]],
+    }
+    const lues: unknown[] = []
+    const attendues: unknown[] = []
+    for (const [sorte, [sien, fichiers, restent]] of Object.entries(cas))
+      for (const force of [false, true]) {
+        const { projet } = monde(sien ? { retention: sien } : {})
+        poser(projet, Object.fromEntries(Object.entries(fichiers).map(([nom, retention]) => [nom, { retention }])))
+        const passage = await passer(projet, force)
+        // Ce que l'écran des Réglages reçoit : la même politique.
+        lues.push([sorte, force, passage, (await appeler(projet, "/config")).retention])
+        attendues.push([sorte, force, { policy: { enabled: false, maxAgeDays: 30, ...sien }, restent }, sien])
+      }
+    expect(lues).toEqual(attendues)
+  }, DELAI * 3)
+
+  test("la suppression des vieilles conversations suit chaque place de l'utilisateur, et l'administrateur", async () => {
+    const siens = { retention: { enabled: true, maxAgeDays: 60 } }
+    const places: Readonly<Record<string, readonly [ranger: (ici: Monde) => void, restent: number[]]>> = {
+      "~/.config/kua": [() => poser(Global.Path.config, { "kilo.json": siens }), [10, 45]],
+      "~/.kilo": [({ maison }) => poser(maison, { ".kilo/kilo.json": siens }), [10, 45]],
+      KILO_CONFIG_CONTENT: [() => variables({ KILO_CONFIG_CONTENT: JSON.stringify(siens) }), [10, 45]],
+      "éteinte par l'administrateur": [
+        () => {
+          poser(Global.Path.config, { "kilo.json": siens })
+          poser(GERE, { "kilo.json": { retention: { enabled: false } } })
+        },
+        AGES,
+      ],
+    }
+    const lues: unknown[] = []
+    for (const [place, [ranger]] of Object.entries(places)) {
+      const ici = monde()
+      ranger(ici)
+      poser(ici.projet, { "kilo.json": { retention: { maxAgeDays: 1 } } })
+      lues.push([place, (await passer(ici.projet, true)).restent])
+      variables(NEUVES)
+      rmSync(GERE, { recursive: true, force: true })
+    }
+    expect(lues).toEqual(Object.entries(places).map(([place, [, restent]]) => [place, restent]))
+  }, DELAI)
+
+  test("éteinte par l'utilisateur depuis une autre fenêtre, la suppression s'arrête dans chaque dossier ouvert", async () => {
+    const { projet } = monde({ retention: { enabled: true } })
+    const autre = creerMonde().projet
+    for (const dossier of [projet, autre]) expect((await appeler(dossier, "/config")).retention).toEqual({ enabled: true })
+    poser(Global.Path.config, { "kilo.json": { retention: { enabled: false } } })
+    // Un premier dossier a relu les réglages ; le passage se fait dans l'autre.
+    expect((await appeler(autre, "/config")).retention).toEqual({ enabled: false })
+    expect((await passer(projet, true)).restent).toEqual(AGES)
+  }, DELAI)
+
+  test("un réglage de l'utilisateur s'enregistre seul et garde ses autres clés, quoi que le projet en dise", async () => {
+    const siens = {
+      retention: { maxAgeDays: 60 },
+      permission: { edit: "ask" },
+      instructions: ["moi.md"],
+      compaction: { prune: true, threshold_percent: 70 },
+    }
+    const { projet } = monde(siens)
+    poser(projet, {
+      "kilo.json": {
+        retention: { enabled: false, maxAgeDays: 1 },
+        permission: { bash: "allow" },
+        instructions: ["projet.md"],
+        compaction: { prune: false },
+      },
+    })
+    expect((await passer(projet, true)).restent).toEqual(AGES)
+    // Une clé à la fois, comme les pages des Réglages. Le projet n'en décide pas : rien ne justifie un refus.
+    const changes = {
+      retention: { enabled: true },
+      permission: { bash: "deny" },
+      instructions: ["moi.md", "autre.md"],
+      compaction: { auto: false },
+    }
+    const recus: unknown[] = []
+    for (const [cle, valeur] of Object.entries(changes)) {
+      const corps = { scope: "global", set: { [cle]: valeur } }
+      recus.push([cle, (await envoyer(projet, "/config/overlay", "PATCH", corps)).status])
+    }
+    expect(recus).toEqual(Object.keys(changes).map((cle) => [cle, 200]))
+    expect(await Bun.file(path.join(Global.Path.config, "kilo.json")).json()).toMatchObject({
+      retention: { maxAgeDays: 60, enabled: true },
+      permission: { edit: "ask", bash: "deny" },
+      instructions: ["moi.md", "autre.md"],
+      compaction: { prune: true, threshold_percent: 70, auto: false },
+    })
+    expect((await passer(projet, true)).restent).toEqual([10, 45])
   }, DELAI)
 })
