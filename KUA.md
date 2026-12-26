@@ -188,8 +188,8 @@ Ajouté :
   Deuxième série (`kua/ecran/capacites-2.mjs`, que `mesurer-coque.mjs` importe ; scénario `capacites-2.json`, essais
   `capacites-2.test.mjs`) : `agent-diagrammes` (diagramme Mermaid et équations en clair puis en sombre, diagramme
   invalide), `agent-contexte` (jauge, détail, compactage, jauge qui baisse ; le faux modèle annonce un usage
-  proportionnel à ce qu'il reçoit), `agent-arriere-plan` (commande longue lancée, lue, arrêtée ; processus comptés par
-  `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
+  proportionnel à ce qu'il reçoit), `agent-arriere-plan` (commande longue lancée, lue, arrêtée par l'agent, puis relancée et arrêtée
+  par le bouton « Arrêter » de sa carte ; processus comptés par `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
   scénario `temoin-*.json` par mode.
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
