@@ -129,7 +129,6 @@ jobs:
 
   essais:
     name: essais
-    if: ${{ !inputs.mesure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -173,6 +172,7 @@ jobs:
         ./test/kua/bac-git.test.ts
         ./test/kua/bac-sortie.test.ts
         ./test/kua/bac-lecture.test.ts
+        ./test/kua/bac-https.test.ts
         ./test/kua/editeur.test.ts
         ./test/kua/projet-reglages.test.ts
         ./test/kua/interrupteurs.test.ts
@@ -254,7 +254,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "116"
+      FICHIERS_MOTEUR_ATTENDUS: "117"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -272,6 +272,7 @@ jobs:
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
+        kua bac : https >=2
         kua editeur >=13
         kua projet : reglages >=23
         kua projet : reglages de l'utilisateur >=24
@@ -446,7 +447,6 @@ jobs:
 
   essais-mac:
     name: essais-mac
-    if: ${{ !inputs.mesure }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
