@@ -74,8 +74,8 @@ const oublier = (fichier: string) =>
     Effect.catch(() => Effect.logWarning("kua: settings copy not removed", { path: fichier })),
   )
 
-const gardee = (fichier: string) =>
-  Effect.promise(() => fs.readFile(garde(fichier), "utf8").catch(() => undefined))
+/** La dernière version correcte de ce fichier, s'il y en a une. À vérifier comme le fichier avant de s'en servir. */
+export const gardee = (fichier: string) => fs.readFile(garde(fichier), "utf8").catch(() => undefined)
 
 interface Lecteur<E, R> {
   /** Le texte du fichier ; rien s'il est absent. */
@@ -110,7 +110,7 @@ export function lire<E, R>(fichier: string, lecteur: Lecteur<E, R>, avis: Warnin
       return lu.info
     }
     yield* Effect.logWarning("kua: damaged settings file", { path: fichier })
-    const copie = yield* essayer(gardee(fichier))
+    const copie = yield* essayer(Effect.promise(() => gardee(fichier)))
     const sert = "info" in copie && copie.texte ? copie.info : undefined
     const suite = sert ? "its last correct version is used" : "the agent can only read until it is fixed"
     avis.push({ path: fichier, message: `${phrase(fichier, lu.cause)}: ${suite}`, detail: sert ? COPIE : PERDU })

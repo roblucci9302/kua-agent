@@ -201,10 +201,13 @@ export function jugerAvisAbime(avis, fichier) {
   ];
 }
 
-/** La page du serveur de l'utilisateur, relue quand son fichier est abîmé : l'argument enregistré plus tôt y est encore. */
-export function jugerEnVigueur(vue) {
+/** La page du serveur de l'utilisateur, relue quand son fichier est abîmé : l'argument enregistré plus tôt, et où corriger. */
+export function jugerEnVigueur(vue, fichier) {
   const valeurs = vue?.valeurs ?? [];
-  return [verdict("fichier abîmé : le dernier réglage enregistré reste en vigueur", NOUVEAU, valeurs.join(" | ") || "page introuvable ou vide", valeurs.includes(NOUVEAU))];
+  const nom = fichier.split("/").slice(-2).join("/");
+  const mene = !!vue?.ouvrir && !!vue.phrase?.startsWith("Ce réglage est défini dans ") && vue.phrase.includes(nom);
+  return [verdict("fichier abîmé : le dernier réglage enregistré reste en vigueur", NOUVEAU, valeurs.join(" | ") || "page introuvable ou vide", valeurs.includes(NOUVEAU)),
+    verdict("la page du serveur nomme le fichier abîmé, et l'ouvre", `${nom}, avec « Ouvrir le fichier »`, vue?.phrase || "aucune phrase", mene)];
 }
 
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
@@ -403,7 +406,7 @@ export function installerReglagesServeurs(banc) {
     await image(contexte, "serveurs-mien-abime");
     await allerALaListe(client);
     await nomsListes(client);
-    resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN))));
+    resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN), fichier)));
     return [...resultats, ...juger(jugerInchange({ [fichier]: texte }, lireReglages(espace.racine), fichier, "le fichier abîmé de l'utilisateur"))];
   }
 

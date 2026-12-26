@@ -1369,6 +1369,8 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   que les derniers changements ne s'appliquent pas. Sans copie, l'agent ne peut que lire, lister et chercher : le reste
   est refusé sans carte (`permission/index.ts`, `raison` de `DeniedError` dans `core/src/v1/permission.ts`, traduite par
   `kilo-ui/src/kua/refus.ts`). Un fichier supprimé ou vidé n'est pas une panne : sa copie est effacée.
+- Pendant ce temps, la page d'un serveur MCP montre ce que dit la copie, sans rien laisser modifier, et mène au fichier
+  (`lisibles` dans `kilocode/config/overlay.ts`, `kua/siens.ts`).
 - Les copies (`kua-sandbox-preference/reglages-corrects`, à côté de l'état du moteur) portent les mêmes clés que les
   réglages : 0600, dossier 0700, fermées en lecture et en écriture aux commandes de l'agent (`kua/bac.ts`).
 - Un enregistrement ne réécrit jamais un fichier abîmé, même pour retirer un réglage ou reprendre l'ancien format TOML ;

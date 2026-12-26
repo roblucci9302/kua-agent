@@ -14,6 +14,7 @@ import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
 import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-2
+import { gardee } from "@/kua/reglages-illisibles" // kua_change
 import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
@@ -255,7 +256,7 @@ export namespace KilocodeConfigOverlay {
     const later = at < 0 ? files.filter((item) => item.kind === "managed-file") : files.slice(at + 1)
     const lus = await lisibles(later, input) // kua_change: M12b-2, a file that the loader skips holds nothing back
     for (const item of lus.reverse()) {
-      const text = await Bun.file(item.path).text()
+      const text = item.garde ?? (await Bun.file(item.path).text()) // kua_change
       // kua_change: M12b-2, a project does not hold back what it has no say in
       const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : parse(text)
       if (clashes(lu, input.patch)) return { target, path: item.path }
@@ -315,16 +316,21 @@ export namespace KilocodeConfigOverlay {
     })
   }
 
-  // kua_change: start - M12b-2, the config files that the loader reads; it skips the others, so the settings page does too
+  // kua_change: start - M12b-2, the config files that the loader reads; it skips the others, so the settings page does too.
+  // `garde`: the user's damaged file, with its last correct version, which the loader uses (kua/reglages-illisibles.ts)
   export async function lisibles<Un extends KilocodeConfigSources.Source>(
     sources: Un[],
     input: { directory: string; worktree?: string },
-  ): Promise<Un[]> {
+  ): Promise<(Un & { garde?: string })[]> {
     const root = input.worktree && input.worktree !== "/" ? input.worktree : input.directory
     const lus = sources.map(async (un) => {
       if (!un.exists || !un.path || !/\.jsonc?$/.test(un.path)) return []
       const borne = origine(un.path) === "projet" ? { root, source: un.path } : undefined
-      return loadUnsafe(un.path, borne).then(() => [un], () => [])
+      const chemin = un.path
+      const sain = (texte?: string) => loadUnsafe(chemin, borne, texte).then(() => true, () => false)
+      if (await sain()) return [un]
+      const garde = borne ? undefined : await gardee(chemin)
+      return garde && (await sain(garde)) ? [{ ...un, garde }] : []
     })
     return (await Promise.all(lus)).flat()
   }

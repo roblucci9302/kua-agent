@@ -54,15 +54,17 @@ interface Affiche {
 }
 
 /** Les réglages lus, leurs fichiers, et les deux où la page des Réglages écrit. */
-type Lieu = Pick<KilocodeConfigOverlay.Input, "directory" | "sources" | "effective"> & {
+type Lieu = Pick<KilocodeConfigOverlay.Input, "directory" | "effective"> & {
+  /** `garde` : la dernière version correcte d'un fichier abîmé de l'utilisateur, celle que le moteur applique. */
+  readonly sources: readonly { readonly exists: boolean; readonly path?: string; readonly garde?: string }[]
   readonly targets: Readonly<Record<KilocodeConfigOverlay.Scope, KilocodeConfigOverlay.Target>>
 }
 
 const reel = (fichier: string) => (existsSync(fichier) ? realpathSync(fichier) : fichier)
 /** Ce que ce fichier dit de ce serveur, au caractère près : aucune référence `{file:…}` ou `{env:…}` n'y est remplacée. */
-function brut(fichier: string, nom: string): unknown {
+function brut(fichier: string, nom: string, garde?: string): unknown {
   try {
-    const texte = readFileSync(fichier, "utf8")
+    const texte = garde ?? readFileSync(fichier, "utf8")
     if (path.basename(fichier) === "mcp.json") {
       const lu: { mcpServers?: Record<string, unknown> } | null = JSON.parse(texte)
       const ancien = lu?.mcpServers?.[nom]
@@ -82,16 +84,17 @@ function definition(nom: string, { effective, directory, sources, targets }: Lie
   const lus = [...anciens, ...sources.flatMap((un) => (un.exists && un.path ? [un.path] : []))]
   const siens = lus.filter((un) => (origine(un) === "projet") === !!duProjet).concat(duProjet?.source ?? [])
   // Un lien compte dans le dossier où il est posé : c'est là que le moteur le lit.
-  const poses = siens.map((un) => path.join(reel(path.dirname(un)), path.basename(un)))
-  const morceaux = [...new Set(poses)].flatMap((pose) => {
-    const ecrit = brut(pose, nom)
+  const posee = (un: string) => path.join(reel(path.dirname(un)), path.basename(un))
+  const gardes = new Map(sources.flatMap((un) => (un.path && un.garde ? [[posee(un.path), un.garde] as const] : [])))
+  const morceaux = [...new Set(siens.map(posee))].flatMap((pose) => {
+    const ecrit = brut(pose, nom, gardes.get(pose))
     const parle = isRecord(ecrit) && Object.keys(ecrit).some((cle) => cle !== "enabled")
-    return parle ? [{ dossier: path.dirname(pose), fichier: reel(pose), ecrit }] : []
+    return parle ? [{ dossier: path.dirname(pose), fichier: reel(pose), ecrit, abime: gardes.has(pose) }] : []
   })
-  const { dossier, fichier, ecrit } = morceaux.findLast((un) => definit(un.ecrit)) ?? {}
+  const { dossier, fichier, ecrit, abime } = morceaux.findLast((un) => definit(un.ecrit)) ?? {}
   const { path: cible, writable, raw } = targets[duProjet ? "project" : "global"]
   const seul = morceaux.filter((un) => un.dossier === dossier).length === 1
-  const modifiable = fichier === cible && writable && seul && isRecord(raw.mcp) && definit(raw.mcp[nom])
+  const modifiable = fichier === cible && !abime && writable && seul && isRecord(raw.mcp) && definit(raw.mcp[nom])
   return { duProjet: !!duProjet, fichier, ecrit, modifiable }
 }
 
