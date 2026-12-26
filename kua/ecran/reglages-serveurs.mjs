@@ -7,7 +7,7 @@
 //   fichier » ; éteint puis rallumé, il reste là et rien de sa définition n'est écrit chez l'utilisateur.
 // -temoin : le serveur « du projet » est défini chez l'utilisateur ; le même parcours doit sortir rouge.
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 import { enAnglais, feuilles, lireJsonc } from "./reglages-agent.mjs";
@@ -351,11 +351,6 @@ export function installerReglagesServeurs(banc) {
     resultats.push(...juger(jugerBascule("au départ", depart, true)));
     await regarder(contexte, client, "serveurs-liste");
     if (!depart?.allume) return resultats;
-    // TÉMOIN PROVISOIRE : le projet devient non modifiable, l'enregistrement doit sortir rouge.
-    for (const dossier of [join(espace.dossier, ".kilo"), espace.dossier]) {
-      for (const nom of readdirSync(dossier)) if (FICHIER_DE_REGLAGES.test(nom)) chmodSync(join(dossier, nom), 0o444);
-      chmodSync(dossier, 0o555);
-    }
     for (const [moment, allume, nom] of [["éteint", false, "serveurs-projet-eteint"], ["rallumé", true, "serveurs-projet-rallume"]]) {
       const clique = await pointer(client, `(() => { const r = ${rangee(DU_PROJET)}; return r && r.querySelector('[data-slot="switch-control"]'); })()`);
       resultats.push(ligne(`${moment} : interrupteur cliqué`, "oui", clique ? "oui" : "introuvable", !!clique));
