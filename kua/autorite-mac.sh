@@ -12,7 +12,6 @@ DOSSIER="${2:?dossier manquant}"
 
 readonly OPENSSL=/usr/bin/openssl
 readonly TROUSSEAU=/Library/Keychains/System.keychain
-readonly DROIT=com.apple.trust-settings.admin
 
 autorite() { # <nom> <sujet>
   "${OPENSSL}" req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -subj "/CN=$2" -config openssl.cnf -extensions autorite \
@@ -70,9 +69,6 @@ FIN
   certificat inconnu localhost ignoree "${hier}" "${demain}"
   # Plus personne ne signe avec elles.
   rm reconnue.key ignoree.key
-  # Sans personne devant l'ecran, macOS refuse ce changement a un administrateur ; le droit d'origine est rendu ensuite.
-  security authorizationdb read "${DROIT}" > droit.plist
-  sudo security authorizationdb write "${DROIT}" allow
   sudo security add-trusted-cert -d -r trustRoot -k "${TROUSSEAU}" reconnue.crt
 }
 
@@ -82,7 +78,6 @@ retirer() {
     sudo security remove-trusted-cert -d reconnue.crt || true
     sudo security delete-certificate -c "Kua essai reconnue" "${TROUSSEAU}" || true
   fi
-  if [[ -f droit.plist ]]; then sudo security authorizationdb write "${DROIT}" < droit.plist; fi
 }
 
 case "${GESTE}" in

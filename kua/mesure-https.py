@@ -42,28 +42,18 @@ def dehors(commande):
     return (r.stdout + r.stderr).strip()
 
 
-titre("npm se plante dans le bac ferme : ou")
-print(lancer("node --version; npm --version; echo code=$?", "ferme"))
-print(lancer("lldb -b -o run -o 'bt 25' -- \"$(which node)\" \"$(which npm)\" --version", None)[1][-3500:])
-print(dehors("sudo log show --last 3m --style compact --predicate 'eventMessage CONTAINS \"deny(1)\"' | grep -E 'npm|node' | sed -E 's/.*Sandbox: //; s/\\([0-9]+\\)//' | sort | uniq -c | sort -rn | head -40"))
-import time
-for _ in range(60):
-    if glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/*.ips")):
-        break
-    time.sleep(0.5)
-for f in sorted(glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/*.ips")))[:2]:
-    print(f)
-    corps = json.loads(open(f).read().split("\n", 1)[1])
-    print(corps.get("exception"), corps.get("termination"))
-    for cadre in corps["threads"][corps["faultingThread"]]["frames"][:18]:
-        print("  ", corps["usedImages"][cadre["imageIndex"]].get("name"), cadre.get("symbol"))
-for nom, ajout in {
-    "lecture+ecriture": "(allow file-read*)(allow file-write*)",
-    "lecture+prefs": '(allow file-read*)(allow user-preference-read)(allow mach-lookup)(allow ipc-posix-shm*)',
-    "sysctl": "(allow sysctl*)", "process": "(allow process*)", "lecture+prefs+ecriture+sysctl": '(allow file-read*)(allow file-write*)(allow user-preference-read)(allow mach-lookup)(allow ipc-posix-shm*)(allow sysctl*)',
-}.items():
-    print(nom, lancer("npm --version; echo code=$?", "ferme", ajout), flush=True)
-print("ordinaire", lancer("npm --version; echo code=$?", "ordinaire"))
-print("ordinaire GIT_CONFIG_GLOBAL", lancer("GIT_CONFIG_GLOBAL=/dev/null npm --version; echo code=$?", "ordinaire"))
-print("ferme sans NPM_CONFIG", lancer("NPM_CONFIG_USERCONFIG=/dev/null npm --version; echo code=$?", "ferme"))
-print("ferme HOME ailleurs", lancer("HOME=/tmp npm --version; echo code=$?", "ferme"))
+titre("racines du Mac absentes de cert.pem, jugees sans reseau")
+import re
+os.makedirs("/tmp/racines", exist_ok=True)
+pems = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+                  dehors("security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain"), re.S)
+connues = "".join(open("/etc/ssl/cert.pem").read().split())
+absentes = [p for p in pems if "".join(p.split("-----")[2].split()) not in connues]
+print(len(pems), "racines,", len(absentes), "absentes de cert.pem")
+for rang, pem in enumerate(absentes):
+    f = f"/tmp/racines/{rang}.pem"
+    open(f, "w").write(pem + "\n")
+    nom = dehors(f"/usr/bin/openssl x509 -noout -subject -enddate -in {f}").replace("\n", " ")
+    rendus = [lancer(f"/usr/bin/openssl verify {f}", bac, ajout)[1].strip().replace("\n", " ")[-70:]
+              for bac, ajout in ((None, ""), ("ordinaire", ""), ("ordinaire", SERVICE), ("ferme", ""), ("ferme", SERVICE))]
+    print(nom, rendus, lancer(f"OPENSSL_X509_TEA_DISABLE=1 /usr/bin/openssl verify {f}")[1].strip()[-60:], flush=True)
