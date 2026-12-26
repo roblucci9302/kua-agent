@@ -7,3 +7,10 @@ export const rangeesArriere = (rangees: [string, string][]) => rangees.filter(([
 /** La valeur à l'écran : un état du moteur est traduit, le reste est montré tel quel. */
 export const valeurArriere = (langue: string, champ: string, valeur: string) =>
   (champ === "Status" ? texteKua(langue, `kua.arriere.etat.${valeur}`) : undefined) ?? valeur
+
+export const SUIVI_VIDE = {}
+export const derniereCarte = (_cartes: object[], _processus: string) => undefined as string | undefined
+export const recevoir = (suivi: object, _reponse: object) => suivi
+export const cliquer = (suivi: object) => suivi
+export const ligneArret = (_suivi: object, _derniere: boolean) => ({})
+export const aSurveiller = (_suivi: object, _derniere: boolean) => false
