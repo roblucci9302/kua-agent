@@ -1,7 +1,7 @@
 // La séance observée de Kua (kua-observer-reseau.yml), comme un utilisateur, avec les outils du banc d'écran : profil
 // jetable, passerelle locale de kua/passerelle/ avec le faux modèle derrière elle, connexion d'une personne invitée par
 // l'écran de connexion, une demande, puis fermeture. Kua n'a aucun réglage propre à cet outil.
-// Usage : node kua/observer/seance.mjs <Kua.app> <dossier des résultats> [--temoin-inattendu]
+// Usage : node kua/observer/seance.mjs <Kua.app> <dossier des résultats> [--temoin-inattendu | --temoin-detache]
 // Écrit verifications.tsv (nom, ok|echec, détail) ; la capture et le verdict sont l'affaire de observer.sh.
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -17,6 +17,7 @@ import {
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DEMANDE = "Écris le fichier de bonjour, puis lance la commande de preuve.";
 const DEMANDE_TEMOIN = "kua-scenario:temoin-reseau Lance le témoin.";
+const DEMANDE_DETACHE = "kua-scenario:temoin-reseau-detache Lance le témoin.";
 const MARQUEUR = "kua-observation : fichier ecrit par l'agent";
 /** Depuis le lancement jusqu'à la demande de fermeture : ce que Kua joint au repos compte aussi. */
 const DUREE_SEANCE_MS = 300_000;
@@ -36,7 +37,8 @@ async function attendreFait(fait, delaiMs) {
 }
 
 const [app, resultats, option] = [process.argv[2], process.argv[3], process.argv[4]];
-const temoin = option === "--temoin-inattendu";
+const detache = option === "--temoin-detache";
+const temoin = detache || option === "--temoin-inattendu";
 const journaux = join(resultats, "journaux");
 mkdirSync(journaux, { recursive: true });
 
@@ -68,13 +70,13 @@ async function seance() {
   git("init", "--quiet", "--initial-branch=main");
   git("add", "--all");
   git("commit", "--quiet", "--message=essai");
-  if (temoin) {
+  if (detache) copyFileSync(join(ICI, "temoin_detache.py"), join(espace.dossier, "temoin_detache.py"));
+  else if (temoin) {
     copyFileSync(join(ICI, "temoin_inattendu.py"), join(espace.dossier, "temoin_inattendu.py"));
     writeFileSync(join(espace.dossier, "temoin-processus.txt"), join(resolve(resultats), "processus-kua.tsv"));
   }
   try {
-    // Le bac à sable refuse le réseau aux commandes de l'agent : la séance témoin l'éteint, pour que la sienne sorte.
-    const env = await preparerMoteur(espace, etat, { permission: { edit: "allow", bash: "allow" }, sandbox: temoin ? { enabled: false } : undefined });
+    const env = await preparerMoteur(espace, etat, { permission: { edit: "allow", bash: "allow" } });
     const port = await portLibre();
     const debut = Date.now();
     etat.processus = lancerKua(etat.cheminApp, espace, port, true, env, false);
@@ -101,7 +103,7 @@ async function seance() {
     if (temoin && connecte) {
       const fini = `!!${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent.includes("fichier ecrit et commande lancee")`;
       const repos = await attendreCondition(etat.clientAgent, fini, ATTENTE_AGENT_MS);
-      const envoi = repos ? await envoyerQuestion(etat.clientAgent, DEMANDE_TEMOIN) : "le premier tour n'a pas fini";
+      const envoi = repos ? await envoyerQuestion(etat.clientAgent, detache ? DEMANDE_DETACHE : DEMANDE_TEMOIN) : "le premier tour n'a pas fini";
       const joint = envoi === ENVOYEE && await attendreFait(() => existsSync(join(espace.dossier, "temoin-fini")), ATTENTE_AGENT_MS);
       verif("temoin_execute", joint, joint ? "le témoin a joint son adresse" : envoi);
     }

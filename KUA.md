@@ -102,17 +102,25 @@ Ajouté :
   `kua/ecran/mesurer-coque.mjs` : profil jetable, passerelle locale de `kua/passerelle/`, faux modèle `faux_modele.py`
   derrière elle, connexion d'une personne invitée, une demande, fermeture ; Kua n'a aucun réglage propre à l'outil.
   `observer.sh` capture sur `pktap` (chaque paquet porte son programme), entre deux sentinelles (un `curl` vers
-  `example.org`, qui doit paraître dans la capture avec son pid) ; `echantillonneur.py` relève l'arbre de processus de
-  Kua ; `analyser.py` attribue chaque nom DNS et chaque connexion, et rend un verdict (`verdict.txt`) : rien d'autre
-  joint ; un site inattendu, avec son programme ; pas pu vérifier (agent qui n'a pas travaillé, capture sans
-  programmes, sentinelle absente, programme jamais relevé). La passerelle est sur la boucle locale, non capturée :
-  seuls sont permis les deux sites gardés par le porteur (`open-vsx.org`, `raw.githubusercontent.com`, magasin
-  d'extensions), toujours listés. Séance témoin (`temoin_inattendu=true`) : `temoin_inattendu.py`, lancé par l'agent
-  (bac à sable éteint pour elle), joint `example.com` et le run doit sortir rouge en le nommant.
-  Ne voit pas : le contenu des envois, le nom TLS de QUIC, ICMP, un site joint par un service de macOS pour Kua sans
-  que la capture le dise, les gestes hors de la séance (magasin ouvert, partage).
-  Dépose `domaines-kua.txt`, `domaines-seance-bruts.txt`, `version-agent.txt`, `assemblage.json`, la capture, les
-  journaux et le relevé des programmes (artefact `observation-reseau`, 30 jours).
+  `example.org`, qui doit paraître dans la capture avec son pid) ; `echantillonneur.py` relève les programmes et dit
+  lesquels sont à Kua : l'arbre de processus, la variable jetable de la séance dans l'environnement (un orphelin passé
+  sous launchd la garde ; aucun environnement n'est écrit), le groupe de processus mené par un programme de Kua.
+  `analyser.py` attribue chaque nom DNS et chaque connexion (y compris le port 53 hors des résolveurs de la machine) et
+  rend un verdict (`verdict.txt`) : rien d'autre joint pendant cette séance ; un site inattendu, avec son programme ; pas
+  pu vérifier (agent qui n'a pas travaillé, capture sans programmes, sentinelle absente, paquets perdus par la capture,
+  paquet d'un programme de Kua non lu, programme jamais relevé ou que rien ne rattache, hors services de macOS, runner
+  et outil). La passerelle est sur la boucle locale, non capturée : seuls sont permis les deux sites gardés par le
+  porteur (`open-vsx.org`, `raw.githubusercontent.com`, magasin d'extensions), aux seuls programmes de l'éditeur (ni le
+  moteur, ni une commande de l'agent), et toujours listés.
+  Séances témoins, bac à sable allumé comme chez l'utilisateur : `temoin_inattendu=true` (`temoin_inattendu.py`, lancé
+  par l'agent, joint `example.com` ; le run doit sortir rouge en le nommant) et `temoin_detache=true`
+  (`temoin_detache.py`, parent mort tout de suite ; rouge ou « pas pu vérifier »).
+  Ne voit pas : le contenu des envois, le nom TLS de QUIC, un site joint par un service de macOS pour Kua sans que la
+  capture le dise, un programme détaché qui s'exécuterait depuis un dossier du système (`/System`, `/usr/libexec`,
+  `/usr/sbin`), les gestes hors de la séance (magasin ouvert, partage).
+  Dépose `domaines-kua.txt`, `domaines-seance-bruts.txt` (7e colonne : d'où vient la demande), `version-agent.txt`,
+  `assemblage.json`, `tcpdump.log`, les journaux et le relevé des programmes (artefact `observation-reseau`, 30 jours) ;
+  la capture brute n'est pas déposée.
   Aucune clé : un vrai modèle se joue par `kua-vrai-modele.yml` (plus bas).
   `faux_modele.py` note l'empreinte de l'autorisation reçue ; `--usage-sur-demande` (essais de la
   passerelle) ne rend l'usage d'un flux que s'il est demandé.
@@ -1376,6 +1384,7 @@ Observer ce que Kua joint (`<assembler>` : run réussi de `kua-assembler.yml`, a
 ```bash
 gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>
 gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f temoin_inattendu=true   # doit sortir rouge
+gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f temoin_detache=true     # rouge ou « pas pu vérifier »
 ```
 
 Vérifier un changement à l'écran, sur un Mac de GitHub (construit et assemble ce qui manque, puis

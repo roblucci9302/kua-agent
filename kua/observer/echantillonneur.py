@@ -1,10 +1,9 @@
-"""Relève cinq fois par seconde les programmes de la machine, et parmi eux l'arbre de Kua (python3 standard).
+"""Relève cinq fois par seconde les programmes de la machine, et parmi eux ceux de Kua (python3 standard).
 
-Arbre : le processus principal (chemin exact de l'exécutable), tout programme rangé dans l'application (un auxiliaire
-détaché reste Kua) et tous leurs descendants (hôte d'extensions, moteur `kua serve`, commandes lancées par l'agent).
+À Kua : voir la classe Suivi (arbre, variable jetable de la séance, groupe de processus). Aucun environnement n'est écrit.
 Sorties :
-  <processus>  pid, ppid, première vue, commande : chaque programme de l'arbre, une fois ;
-  <vus>        le pid de chaque programme de la machine, une fois (sans sa commande : l'artefact est public).
+  <processus>  pid, ppid, première vue, commande : chaque programme de Kua, une fois ;
+  <vus>        pid et catégorie de chaque programme de la machine, une fois (sans sa commande : l'artefact est public).
 S'arrête quand le fichier <arret> existe.
 
 Usage : echantillonneur.py --application <.../Kua.app> --processus <tsv> --vus <txt> --arret <fichier>
@@ -12,23 +11,41 @@ Usage : echantillonneur.py --application <.../Kua.app> --processus <tsv> --vus <
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import time
 
 PERIODE_S = 0.2
+# La variable que preparerMoteur (kua/ecran/mesurer-coque.mjs) pose pour Kua : ses enfants en héritent.
+MARQUE = re.compile(r"\bKILO_TEST_HOME=\S*/kua-coque-")
+CHEMINS_MACOS = ("/System/", "/usr/libexec/", "/usr/sbin/")
 
 
 def table_processus():
-    """{pid: (ppid, commande)} depuis ps."""
-    sortie = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True).stdout
+    """{pid: (ppid, groupe, commande)} depuis ps."""
+    sortie = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,command="], capture_output=True, text=True).stdout
     table = {}
     for ligne in sortie.splitlines():
-        champs = ligne.strip().split(None, 2)
-        if len(champs) < 2 or not champs[0].isdigit() or not champs[1].isdigit():
+        champs = ligne.strip().split(None, 3)
+        if len(champs) < 3 or not all(c.isdigit() for c in champs[:3]):
             continue
-        table[int(champs[0])] = (int(champs[1]), champs[2] if len(champs) > 2 else "")
+        table[int(champs[0])] = (int(champs[1]), int(champs[2]), champs[3] if len(champs) > 3 else "")
     return table
+
+
+def environnements(pids):
+    """{pid: commande et environnement}, pour chercher la variable de la séance. Lu en mémoire, jamais écrit."""
+    if not pids:
+        return {}
+    sortie = subprocess.run(["ps", "eww", "-o", "pid=,command=", "-p", ",".join(str(p) for p in sorted(pids))],
+                            capture_output=True, text=True, errors="replace").stdout
+    lus = {}
+    for ligne in sortie.splitlines():
+        champs = ligne.strip().split(None, 1)
+        if len(champs) == 2 and champs[0].isdigit():
+            lus[int(champs[0])] = champs[1]
+    return lus
 
 
 def arbre(table, executable, application=None):
@@ -36,10 +53,13 @@ def arbre(table, executable, application=None):
     def est_kua(cmd):
         return cmd == executable or cmd.startswith(executable + " ") or bool(application) and cmd.startswith(application + "/")
 
-    racines = {pid for pid, (_, cmd) in table.items() if est_kua(cmd)}
+    return _descendants(table, {pid for pid, ligne in table.items() if est_kua(ligne[-1])})
+
+
+def _descendants(table, racines):
     enfants = {}
-    for pid, (ppid, _) in table.items():
-        enfants.setdefault(ppid, []).append(pid)
+    for pid, ligne in table.items():
+        enfants.setdefault(ligne[0], []).append(pid)
     vus = set()
     pile = list(racines)
     while pile:
@@ -51,6 +71,69 @@ def arbre(table, executable, application=None):
     return vus
 
 
+class Suivi:
+    """D'un relevé à l'autre : qui est à Kua, et ce que sont les autres programmes.
+
+    À Kua : l'arbre ; tout programme qui porte la variable jetable de la séance dans son environnement (un orphelin passé
+    sous launchd la garde, sauf si macOS masque son environnement) ; tout membre d'un groupe de processus mené par un
+    programme de Kua ; et leurs descendants. Les autres : « macos » (service du système), « hors » (là avant la séance, ou
+    né d'un tel programme : le runner et l'outil), « autre » (rien ne le rattache)."""
+
+    def __init__(self, application):
+        self.application = application
+        self.executable = os.path.join(application, "Contents", "MacOS", "Kua")
+        self.avant = None  # programmes du premier relevé
+        self.categories = {}
+        self.kua = set()
+
+    def tour(self, table, lire_environnements):
+        """Rend ({pid: catégorie} des programmes nouveaux, {pid} nouvellement à Kua)."""
+        premier = self.avant is None
+        if premier:
+            self.avant = set(table)
+        nouveaux = set(table) - set(self.categories)
+        lus = {} if premier else lire_environnements(nouveaux)
+        racines = arbre(table, self.executable, self.application)
+        racines |= {p for p in nouveaux if MARQUE.search(lus.get(p, ""))}
+        racines |= self.kua & set(table)
+        while True:
+            membres = _descendants(table, racines)
+            meneurs = membres | self.kua
+            groupes = {p for p, ligne in table.items() if ligne[1] in meneurs and p not in self.avant}
+            if groupes <= membres:
+                break
+            racines = membres | groupes
+        a_kua = membres - self.kua
+        self.kua |= a_kua
+        categories = {}
+        for pid in sorted(nouveaux):
+            commande = table[pid][-1]
+            # Le lanceur de launchd n'est pas encore le programme qu'il lance : relu au tour suivant.
+            if commande.startswith("/usr/libexec/xpcproxy"):
+                continue
+            if MARQUE.search(lus.get(pid, "")):
+                categorie = "marque"
+            elif commande.startswith(CHEMINS_MACOS):
+                categorie = "macos"
+            elif pid in self.avant or self._ne_d_avant(table, pid):
+                categorie = "hors"
+            else:
+                categorie = "autre"
+            categories[pid] = self.categories[pid] = categorie
+        return categories, a_kua
+
+    def _ne_d_avant(self, table, pid):
+        vus = set()
+        while pid in table and pid not in vus:
+            vus.add(pid)
+            pid = table[pid][0]
+            if pid <= 1:
+                return False
+            if pid in self.avant:
+                return True
+        return False
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--application", required=True)
@@ -58,20 +141,18 @@ def main(argv=None):
     p.add_argument("--vus", required=True)
     p.add_argument("--arret", required=True)
     a = p.parse_args(argv)
-    executable = os.path.join(a.application, "Contents", "MacOS", "Kua")
-    connus, vus = set(), set()
+    suivi = Suivi(a.application)
     with open(a.processus, "a") as processus, open(a.vus, "a") as tous:
         while not os.path.exists(a.arret):
             debut = time.time()
             table = table_processus()
-            for pid in sorted(set(table) - vus):
-                tous.write(f"{pid}\n")
-                vus.add(pid)
+            categories, a_kua = suivi.tour(table, environnements)
+            for pid, categorie in sorted(categories.items()):
+                tous.write(f"{pid}\t{categorie}\n")
             tous.flush()
-            for pid in sorted(arbre(table, executable, a.application) - connus):
-                ppid, cmd = table[pid]
+            for pid in sorted(a_kua):
+                ppid, _, cmd = table[pid]
                 processus.write(f"{pid}\t{ppid}\t{debut:.3f}\t{cmd[:300]}\n")
-                connus.add(pid)
             processus.flush()
             time.sleep(max(0.0, PERIODE_S - (time.time() - debut)))
     return 0

@@ -7,9 +7,10 @@
 #   verifier  sort 0 (rien d'autre joint), 1 (site inattendu) ou 2 (pas pu vérifier)
 #
 # Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée), ASSEMBLAGE (facultatif :
-# assemblage.json, recopié dans les résultats), TEMOIN_INATTENDU (« true » : séance témoin, qui doit sortir rouge).
+# assemblage.json, recopié dans les résultats), TEMOIN_INATTENDU (« true » : séance témoin, qui doit sortir rouge),
+# TEMOIN_DETACHE (« true » : témoin dont le parent meurt tout de suite, qui doit sortir rouge ou « pas pu vérifier »).
 # Aucune clé : un vrai modèle se joue par kua-vrai-modele.yml.
-# Résultats : ${OBS}/resultats (l'artefact observation-reseau).
+# Résultats : ${OBS}/resultats (l'artefact observation-reseau). La capture brute reste à côté, dans ${OBS}/captures.
 #
 # Capture : `sudo tcpdump` sur `pktap` et chaque interface active non-boucle qui porte une adresse IPv4 : chaque paquet
 # porte son programme. La boucle locale (passerelle, faux modèle, moteur) n'est pas capturée.
@@ -24,12 +25,15 @@ ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "${ICI}/../identite_agent.sh"
 ATTENTE_CAPTURE_S=30        # tcpdump à l'écoute
 ATTENTE_SENTINELLE_S=60     # le paquet de la sentinelle visible dans le fichier
+TAMPON_CAPTURE_KIO=65536    # tampon du noyau pour la capture : une perte rend la séance « pas pu vérifier »
 TEMOIN_INATTENDU="${TEMOIN_INATTENDU:-false}"
+TEMOIN_DETACHE="${TEMOIN_DETACHE:-false}"
 
 RES="${OBS}/resultats"
-CAPTURES="${RES}/captures"
+CAPTURES="${OBS}/captures"
 JOURNAUX="${RES}/journaux"
 CAPTURE="${CAPTURES}/seance.pcapng"
+JOURNAL_CAPTURE="${RES}/tcpdump.log"
 SEANCE_TXT="${RES}/seance.txt"
 VERIFS="${RES}/verifications.tsv"
 EXECUTABLE="${APP}/Contents/MacOS/Kua"
@@ -75,9 +79,9 @@ demarrer_capture() {
   liste="$( interfaces | tr '\n' ',' )"
   [[ -n "${liste}" ]] || echec "aucune interface active non-boucle avec une adresse IPv4"
   vider_cache_dns
-  sudo -n tcpdump -i "pktap,${liste%,}" -n -s 0 -U -w "${CAPTURE}" 2> "${CAPTURES}/tcpdump.log" &
-  until grep -q 'listening on' "${CAPTURES}/tcpdump.log" 2>/dev/null; do
-    [[ "${attente}" -lt "${ATTENTE_CAPTURE_S}" ]] || echec "tcpdump ne capture pas : $( cat "${CAPTURES}/tcpdump.log" )"
+  sudo -n tcpdump -i "pktap,${liste%,}" -n -s 0 -B "${TAMPON_CAPTURE_KIO}" -U -w "${CAPTURE}" 2> "${JOURNAL_CAPTURE}" &
+  until grep -q 'listening on' "${JOURNAL_CAPTURE}" 2>/dev/null; do
+    [[ "${attente}" -lt "${ATTENTE_CAPTURE_S}" ]] || echec "tcpdump ne capture pas : $( cat "${JOURNAL_CAPTURE}" )"
     sleep 1
     attente=$(( attente + 1 ))
   done
@@ -146,6 +150,7 @@ seance() {
   local p commande options=()
   [[ -z "$( pid_principal )" ]] || echec "Kua tourne avant la seance"
   [[ "${TEMOIN_INATTENDU}" != "true" ]] || options=( --temoin-inattendu )
+  [[ "${TEMOIN_DETACHE}" != "true" ]] || options=( --temoin-detache )
 
   rm -f "${OBS}/arret-echantillonneur"
   : > "${RES}/processus-kua.tsv"
@@ -155,7 +160,7 @@ seance() {
   demarrer_capture
   sentinelle debut
 
-  noter "seance de Kua${options[*]:+ (temoin : une adresse inattendue est jointe expres)}"
+  noter "seance de Kua${options[*]:+ (temoin ${options[*]:-})}"
   node "${ICI}/seance.mjs" "${APP}" "${RES}" ${options[@]+"${options[@]}"} 2>&1 | tee -a "${SEANCE_TXT}"
 
   # Restes de l'arbre (moteur orphelin ?) : notés, puis arrêtés.
@@ -174,10 +179,11 @@ seance() {
 
 analyser() {
   local requises="${VERIFS_REQUISES}" code
-  [[ "${TEMOIN_INATTENDU}" != "true" ]] || requises="${requises} temoin_execute"
+  [[ "${TEMOIN_INATTENDU}" != "true" && "${TEMOIN_DETACHE}" != "true" ]] || requises="${requises} temoin_execute"
   mkdir -p "${RES}"
   set +e
-  python3 -I "${ICI}/analyser.py" --seance "${CAPTURE}" --processus "${RES}/processus-kua.tsv" \
+  python3 -I "${ICI}/analyser.py" --seance "${CAPTURE}" --application "${APP}" --processus "${RES}/processus-kua.tsv" \
+    --journal-capture "${JOURNAL_CAPTURE}" --resolveurs "${RES}/resolveurs-dns.txt" \
     --vus "${RES}/programmes-vus.txt" --sentinelles "$( cat "${OBS}/sentinelles" )" --verifications "${VERIFS}" \
     --requises "${requises}" --sortie "${RES}" | tee -a "${SEANCE_TXT}"
   # Le code de l'analyse seule : une panne de « tee » ne doit pas se lire « site inattendu ».

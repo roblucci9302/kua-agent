@@ -1,4 +1,4 @@
-"""Essais de kua/observer/echantillonneur.py : arbre de processus de Kua.
+"""Essais de kua/observer/echantillonneur.py : arbre de processus de Kua, et rattachement des programmes détachés.
 
 Lancement : python3 -I kua/observer/essais/test_echantillonneur.py
 """
