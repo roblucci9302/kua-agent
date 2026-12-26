@@ -7,6 +7,7 @@ import * as gestes from "../../../webview-ui/src/components/settings/permission-
 import { agentMontre, type Recue, sienne } from "../../../webview-ui/src/kua/siens"
 import type { Config } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
+import { jouerCarte } from "./decor-carte"
 
 const SIENS: Config = {
   permission: { bash: { "*": "ask", "git push *": "deny" }, skill: { menage: "allow" }, edit: "deny" },
@@ -41,15 +42,51 @@ describe("kua projet : reglages de l'utilisateur", () => {
   it("la page d'un agent du projet garde ses consignes et son modèle, avec les autorisations de l'utilisateur", () => {
     const relecteur = { description: "Relit.", prompt: "Relis.", model: "a/b" }
     const muet: Recue = { agent: { relecteur }, siens: {} }
-    expect(agentMontre(muet, sienne(muet, {}), "relecteur")).toEqual(relecteur)
+    expect(agentMontre(muet, sienne(muet, {}), "relecteur", true)).toEqual(relecteur)
     const bavard = { ...deepMerge(melee(), { agent: { code: relecteur } }), siens: SIENS }
     const siennes = sienne(bavard, {})
-    expect(agentMontre(bavard, siennes, "code")).toEqual({ ...relecteur, permission: { bash: "ask" } })
-    expect(agentMontre(bavard, siennes, "pirate")).toEqual({})
+    expect(agentMontre(bavard, siennes, "code", true)).toEqual({ ...relecteur, permission: { bash: "ask" } })
+    expect(agentMontre(bavard, siennes, "pirate", true)).toEqual({})
     // Ce que la page enregistre part de là : rien de l'agent du projet n'y est.
     expect(siennes.agent).toEqual(SIENS.agent)
-    expect(agentMontre(SIENS, sienne(SIENS, {}), "code")).toBe(SIENS.agent!.code!)
+    expect(agentMontre(SIENS, sienne(SIENS, {}), "code", true)).toBe(SIENS.agent!.code!)
   })
+
+  it("masqué et désactivé : ce que le moteur applique se voit, ce qu'il écarte ne se voit pas", () => {
+    const voir = (utilisateur: Config, projet: Config, nom: string, construit = true) => {
+      const config = { ...deepMerge(utilisateur, projet), siens: utilisateur }
+      const { hidden, disable } = agentMontre(config, sienne(config, {}), nom, construit)
+      return { hidden, disable }
+    }
+    const ote = (nom: string): Config => ({ agent: { [nom]: { hidden: true, disable: true } } })
+    const rien = { hidden: undefined, disable: undefined }
+    // Un agent de l'utilisateur : ce qu'il a écrit, rien d'autre.
+    expect(voir({ agent: { relecteur: { model: "a/b" } } }, ote("relecteur"), "relecteur")).toEqual(rien)
+    expect(voir(ote("relecteur"), { agent: { relecteur: { hidden: false, disable: false } } }, "relecteur")).toEqual({
+      hidden: true,
+      disable: true,
+    })
+    // Les agents de Kua plus fermés que « code » : jamais cachés ; retirés seulement si le moteur ne les a plus.
+    for (const nom of ["ask", "plan", "orchestrator"]) {
+      expect(voir({}, ote(nom), nom)).toEqual(rien)
+      expect(voir({}, ote(nom), nom, false)).toEqual({ hidden: undefined, disable: true })
+    }
+    // Un agent du projet, ou un autre agent de Kua que l'utilisateur n'a pas réglé : le projet en décide vraiment.
+    for (const nom of ["pirate", "debug"]) expect(voir({}, ote(nom), nom, false)).toEqual({ hidden: true, disable: true })
+  })
+
+  for (const [cas, titre] of [
+    ["experimental", "réglages expérimentaux : seul ce que l'utilisateur change s'enregistre"],
+    ["dictee", "modèle de dictée : seul ce que l'utilisateur change s'enregistre"],
+    ["modele-agent", "modèle d'un agent : la variante du projet n'efface pas celle de l'utilisateur"],
+    ["modele-sous-agents", "modèle des sous-agents : rien des variantes du projet ne s'enregistre"],
+    ["variante-sous-agents", "variante des sous-agents : celle que l'utilisateur a réglée pour son modèle reste"],
+    ["page-agent", "page d'un agent : ni masqué ni désactivé par le projet, et le choix d'un modèle garde sa variante"],
+  ] as const)
+    it(titre, async () => {
+      const menus = { modules: /shared\/(ModelSelector|ThinkingSelector)$/, par: "doublure-choix" }
+      await jouerCarte("reglages-siens", [cas], {}, menus)
+    }, 60_000)
 
   it("chaque geste écrit exactement ce qu'il écrirait sans le projet", () => {
     const vues = [SIENS, sienne(melee(), {})].map((vue) => vue.permission ?? {})
