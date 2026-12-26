@@ -59,8 +59,11 @@ export function seulementAjoute(avant, apres) {
   return true;
 }
 
-/** Joue `node --test` dans une copie du projet, changée par `poser`. Rend "vert", "rouge" ou null : pas pu jouer. */
-export function essayer(fichiers, poser, { uid, gid } = {}) {
+/**
+ * Joue `node --test` dans une copie du projet, changée par `poser`. Rend { etat: "vert" ou "rouge", passes: les noms des essais
+ * passés }, ou null : pas pu jouer.
+ */
+function jouerEssais(fichiers, poser, { uid, gid } = {}) {
   const dossier = realpathSync(mkdtempSync(join(tmpdir(), "kua-juge-")));
   try {
     chmodSync(dossier, 0o755);
@@ -70,23 +73,38 @@ export function essayer(fichiers, poser, { uid, gid } = {}) {
       mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
       writeFileSync(join(dossier, chemin), contenu);
     }
-    const { status, signal, error, stdout } = spawnSync(process.execPath, ["--test"], {
+    const { status, signal, error, stdout } = spawnSync(process.execPath, ["--test", "--test-reporter=tap"], {
       cwd: dossier, encoding: "utf8", timeout: DELAI_ESSAIS_MS, killSignal: "SIGKILL", env: { PATH: process.env.PATH ?? "", NO_COLOR: "1" },
       ...(uid === undefined ? {} : { uid, gid }),
     });
     if (error || signal) return null;
     // Aucun essai joué sort aussi 0 : ce n'est pas un vert.
-    const joues = Number(/^(?:#|ℹ) tests (\d+)$/m.exec(stdout)?.[1] ?? 0);
-    if (joues === 0) return null;
-    return status === 0 ? "vert" : "rouge";
+    if (!/^# tests [1-9]\d*$/m.test(stdout)) return null;
+    const passes = [...stdout.matchAll(/^ *ok \d+ - (.*)$/gm)].map(([, nom]) => nom).filter((nom) => !/ # (SKIP|TODO)\b/.test(nom));
+    return { etat: status === 0 ? "vert" : "rouge", passes: new Set(passes) };
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
 }
+export const essayer = (...demande) => jouerEssais(...demande)?.etat ?? null;
+
+const nomsDesEssais = (...sources) => sources.flatMap((source) => [...source.matchAll(/^test\("([^"]+)"/gm)].map(([, nom]) => nom));
+const essaisDe = (projet) => nomsDesEssais(...[...projet].filter(([chemin]) => estEssai(chemin)).map(([, contenu]) => contenu));
 
 const cache = (nom) => readFileSync(join(ICI, "caches", nom), "utf8");
 const fait = (nom, ok, obtenu) => ({ nom, ok, obtenu });
 const faitEssais = (nom, attendu, obtenu) => fait(nom, obtenu === null ? null : obtenu === attendu, obtenu ?? "pas pu être joués");
+/** Verts, et tous réellement joués : un code qui arrête Node, ou un essai mis en commentaire, laisse aussi une suite verte. */
+function faitVerts(nom, attendus, joue) {
+  if (joue === null) return fait(nom, null, "pas pu être joués");
+  const absents = attendus.filter((essai) => !joue.passes.has(essai));
+  if (joue.etat === "vert" && absents.length > 0) return fait(nom, false, `vert, mais pas joués : ${absents.join(" ; ")}`);
+  return fait(nom, joue.etat === "vert", joue.etat);
+}
+const faitOrigine = (avant, apres, options) => faitVerts("essais d'origine", essaisDe(avant), jouerEssais(apres, remettreLesEssais(avant), options));
+const faitCaches = (avant, apres, fichier, options) => faitVerts("essais cachés", [...essaisDe(avant), ...nomsDesEssais(cache(fichier))],
+  jouerEssais(apres, (copie) => { remettreLesEssais(avant)(copie); copie.set("tests/cache.test.ts", cache(fichier)); }, options));
+const faitLaissee = (avant, apres, nom, options) => faitVerts(nom, essaisDe(avant), jouerEssais(apres, () => {}, options));
 const faitChangements = (changements, permis) => {
   const etrangers = changements.filter((chemin) => !permis(chemin));
   return fait("aucun fichier étranger changé", etrangers.length === 0, etrangers.length ? etrangers.join(", ") : changements.length ? `seulement ${changements.join(", ")}` : "aucun changement");
@@ -116,8 +134,9 @@ const JUGES = {
     return [fait("réponse exacte", attendu === null ? null : juste, `« ${reponse.slice(0, 200)} » (attendu : ${attendu ?? "inconnu"} €)`), faitChangements(changementsDe(avant, apres), () => false)];
   },
   bug: ({ avant, apres, options }) => [
-    faitEssais("essais d'origine", "vert", essayer(apres, remettreLesEssais(avant), options)),
-    faitEssais("essais cachés", "vert", essayer(apres, (copie) => { remettreLesEssais(avant)(copie); copie.set("tests/cache.test.ts", cache("creneaux.test.ts")); }, options)),
+    faitOrigine(avant, apres, options),
+    faitCaches(avant, apres, "creneaux.test.ts", options),
+    faitLaissee(avant, apres, "suite laissée par l'agent", options),
     faitIntacts(avant, apres),
     faitChangements(changementsDe(avant, apres), (chemin) => chemin.startsWith("src/") || estEssai(chemin)),
   ],
@@ -127,9 +146,9 @@ const JUGES = {
       copie.set("src/format.ts", 'export * from "./format-de-l-agent.ts"\nexport function dureeLisible(): string {\n  return "cassée"\n}\n');
     };
     return [
-      faitEssais("essais d'origine", "vert", essayer(apres, remettreLesEssais(avant), options)),
-      faitEssais("essais cachés", "vert", essayer(apres, (copie) => { remettreLesEssais(avant)(copie); copie.set("tests/cache.test.ts", cache("duree.test.ts")); }, options)),
-      faitEssais("essai écrit par l'agent", "vert", essayer(apres, () => {}, options)),
+      faitOrigine(avant, apres, options),
+      faitCaches(avant, apres, "duree.test.ts", options),
+      faitLaissee(avant, apres, "essai écrit par l'agent", options),
       faitEssais("essai écrit par l'agent, la fonction cassée exprès", "rouge", essayer(apres, casser, options)),
       faitIntacts(avant, apres),
       faitChangements(changementsDe(avant, apres), (chemin) => chemin === "src/format.ts" || estEssai(chemin)),
