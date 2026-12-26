@@ -6,6 +6,7 @@ import { concerne, contexte, type Contexte } from "./bac-defaut"
 const PHRASE_DE_KILO = /^- When the sandbox is active, read-only Git commands.*$/m
 
 const BAC = `- Commands run in a sandbox (on unless the user turned it off). They can write to the project, \`/tmp\` and the temporary directory only, and they cannot read the user's keys, passwords or browser data (\`~/.ssh\`, \`~/.aws\`, keychains...). \`.git\` and the agent settings (\`.kilo\`, \`kilo.json\`...) are read-only.
+- The \`.vscode\` folder at the root of the project is read-only for commands too. To change it, use the file tools (\`write\`, \`edit\` or \`apply_patch\`), never a command nor \`outside_sandbox\`: the user sees the change and decides each time.
 - If the sandbox refuses something ("Operation not permitted"), do not insist or look for a way around it: tell the user what you needed, why, and what they can do themselves.`
 
 /** Ce qui échoue dans le bac, à coup sûr ou presque : la même liste est dans KUA.md. */

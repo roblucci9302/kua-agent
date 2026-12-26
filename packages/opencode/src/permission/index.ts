@@ -20,6 +20,7 @@ import { drainCovered } from "@/kilocode/permission/drain"
 import { ReadPermission } from "@/kilocode/permission/read"
 import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // kilocode_change
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
+import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -312,6 +313,7 @@ const layer = Layer.effect(
           ...(isProtected && skill === undefined
             ? { [ConfigProtection.DISABLE_ALWAYS_KEY]: true, [ConfigProtection.CONFIG_PROTECTED_KEY]: true }
             : {}),
+          ...(regleLEditeur(request) ? { [REGLAGES_DE_L_EDITEUR]: true } : {}), // kua_change: M12b-3b
         },
         // kilocode_change end
         always: skill ? [skill] : request.always, // kilocode_change - persist only the exact global skill subtree
@@ -343,7 +345,9 @@ const layer = Layer.effect(
       // Log rather than fail silently: a genuine human client sets `interactive`, so a refused reply here
       // means an auto-approver tried to answer — the request intentionally stays pending for a human.
       if (
-        (existing.info.metadata?.["skillShell"] === true || existing.info.metadata?.["sandboxEscalation"] === true) &&
+        (existing.info.metadata?.["skillShell"] === true ||
+          existing.info.metadata?.["sandboxEscalation"] === true ||
+          existing.info.metadata?.[REGLAGES_DE_L_EDITEUR] === true) && // kua_change: M12b-3b, only a click answers
         input.reply !== "reject" &&
         input.interactive !== true
       ) {

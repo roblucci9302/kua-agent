@@ -354,6 +354,18 @@ const BAC: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La carte d'une demande sur les réglages de l'éditeur (M12b-3b ; kua/editeur.tsx).
+const EDITEUR: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.editeur.pourquoi":
+      "Ces fichiers règlent l'éditeur, qui peut s'en servir pour lancer des programmes hors de la protection. Relis ce changement : Kua te demande à chaque fois.",
+  },
+  en: {
+    "kua.editeur.pourquoi":
+      "These files configure the editor, which can use them to start programs outside the protection. Check this change: Kua asks you every time.",
+  },
+}
+
 // La carte d'une commande qui demande à sortir du bac (M12a, partie F ; kua/sortie.tsx).
 const SORTIE: Record<Langue, Record<string, string>> = {
   fr: {
@@ -492,6 +504,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUS.fr,
     ...BAC.fr,
     ...insecables(SORTIE.fr),
+    ...insecables(EDITEUR.fr),
     ...SERVEUR.fr,
     ...MENU.fr,
     ...COPIE.fr,
@@ -512,6 +525,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUS.en,
     ...BAC.en,
     ...SORTIE.en,
+    ...EDITEUR.en,
     ...SERVEUR.en,
     ...MENU.en,
     ...COPIE.en,

@@ -2,6 +2,7 @@ import path from "path"
 import { existsSync, realpathSync } from "fs"
 import { Global } from "@opencode-ai/core/global"
 import { KilocodePaths } from "@/kilocode/paths"
+import { regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 
 export namespace ConfigProtection {
   /**
@@ -196,6 +197,7 @@ export namespace ConfigProtection {
     }
 
     if (request.permission !== "edit") return false
+    if (regleLEditeur(request)) return true // kua_change: M12b-3b, `.vscode` and `*.code-workspace`
 
     // Check patterns — handle both relative and absolute
     for (const pattern of request.patterns) {

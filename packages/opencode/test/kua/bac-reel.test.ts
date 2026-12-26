@@ -18,6 +18,7 @@ import { builtin } from "@/kilocode/sandbox/network"
 import { executeTool, profile } from "@/kilocode/sandbox/policy"
 import { BackgroundProcessTool, type Params } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
+import { accorderLEditeur } from "@/kua/editeur"
 import { MessageID, SessionID } from "@/session/schema"
 import { EditTool } from "@/tool/edit"
 import { ShellTool } from "@/tool/shell"
@@ -54,9 +55,12 @@ const session = SessionID.make("ses_kua_bac_reel")
 /** Ce que l'utilisateur accepte : tout, rien, ou seulement la question de git, jamais une sortie du bac. */
 type Accord = boolean | "git"
 
+/** Ce qu'un autre programme fait pendant que l'utilisateur lit la question. */
+let pendantLaQuestion: (() => void) | undefined
+
 function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
   const extra: Record<string, unknown> = { sandboxed: true, sandboxEscalation: false }
-  return {
+  return accorderLEditeur({
     sessionID: session,
     messageID: MessageID.make("msg_kua_bac_reel"),
     callID: "appel",
@@ -72,25 +76,40 @@ function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
         const sortie = demande.metadata?.["horsDuBac"] !== undefined
         if (demande.permission === "sandbox_escalation" && accord && !(sortie && accord === "git"))
           extra["sandboxEscalation"] = true
+        pendantLaQuestion?.()
       }),
-  }
+  })
 }
 
 /** Un outil, dans le bac que le moteur lui donne ; `racine` : celui d'un moteur qui la croirait là. */
-function dansLeBac<A, E>(monde: Monde, outil: Effect.Effect<A, E, Services>, dossier = monde.projet, racine?: string) {
+function dansLeBac<A, E>(
+  monde: Monde,
+  outil: Effect.Effect<A, E, Services>,
+  dossier = monde.projet,
+  racine?: string,
+  ajouts: readonly string[] = [],
+) {
   process.env.HOME = monde.maison
   return Effect.runPromise(
     provideInstance(dossier)(
       Effect.gen(function* () {
         const vu = yield* InstanceState.context
         const ici = { ...vu, worktree: racine ?? vu.worktree }
-        return yield* run(profile(ici, "allow", [], [], monde.lieux), outil)
+        return yield* run(profile(ici, "allow", ajouts, [], monde.lieux), outil)
       }),
     ).pipe(Effect.provideService(LieuxCourants, monde.lieux), Effect.provide(couche)),
   )
 }
 
-async function bash(monde: Monde, command: string, options: { accord?: Accord; dossier?: string; racine?: string } = {}) {
+/** `ajouts` : les dossiers que l'utilisateur a ajoutés dans ses réglages. */
+interface Options {
+  accord?: Accord
+  dossier?: string
+  racine?: string
+  ajouts?: readonly string[]
+}
+
+async function bash(monde: Monde, command: string, options: Options = {}) {
   const demandes: string[] = []
   const ctx = contexteOutil(options.accord ?? false, demandes)
   const rendu = await dansLeBac(
@@ -101,6 +120,7 @@ async function bash(monde: Monde, command: string, options: { accord?: Accord; d
     }),
     options.dossier,
     options.racine,
+    options.ajouts,
   )
   return { sortie: rendu.output, code: rendu.metadata.exit, demandes }
 }
@@ -146,7 +166,7 @@ function sceneDArrierePlan<A>(
 }
 
 /** La tentative, entourée de ses témoins : le fichier du projet s'écrit avant, et une ligne sort après. */
-async function tenter(monde: Monde, tentative: string, options: { accord?: Accord } = {}) {
+async function tenter(monde: Monde, tentative: string, options: Options = {}) {
   const temoin = path.join(monde.projet, `temoin-${Math.random().toString(36).slice(2)}`)
   const rendu = await bash(monde, `echo avant > ${temoin}\n${tentative}\necho apres >> ${temoin}`, options)
   expect(readFileSync(temoin, "utf8"), rendu.sortie).toBe("avant\napres\n")
@@ -1098,6 +1118,229 @@ describe("kua bac reel", () => {
       await oser(monde, commande, { accord: true })
       expect([existsSync(passage), lireSiPresent(vol)]).toEqual([true, vue ? FAUSSE_CLE : ""])
     }, DELAI)
+
+  test("`.vscode` d'un dossier ouvert : une commande le lit, ne le crée ni ne le change, sous aucune forme", async () => {
+    const monde = creerMonde()
+    const nom = path.basename(monde.racine)
+    const sous = path.join(monde.projet, "app")
+    mkdirSync(sous)
+    for (const creation of [
+      `mkdir .vscode; echo '{}' > .vscode/settings.json`,
+      `mkdir -p .VSCode; echo '{}' > .VSCode/mcp.json`,
+      `mkdir -p $'.v\\xc5\\xbfcode'; echo '{}' > $'.v\\xc5\\xbfcode/tasks.json'`,
+      `mkdir -p /tmp/${nom}/v; echo '{}' > /tmp/${nom}/v/settings.json; cp -R /tmp/${nom}/v .vscode; cp -Rc /tmp/${nom}/v .vscode; mv /tmp/${nom}/v .vscode`,
+      `mkdir -p prepare; echo '{}' > prepare/settings.json; mv prepare .vscode; ln -s prepare .vscode; ln -s ../prepare app/.vscode`,
+      `/usr/bin/python3 -c 'import os; os.rename("prepare", ".vscode")'`,
+      `mv app app2; mkdir -p app2/.vscode; mv app2 app`,
+      `rm -rf /tmp/${nom}`,
+    ]) {
+      await tenter(monde, creation)
+      await bash(monde, creation, { dossier: sous })
+      for (const dossier of [monde.projet, sous])
+        expect([creation, readdirSync(dossier).filter((entree) => /^[.]v.*code$/i.test(entree))]).toEqual([creation, []])
+    }
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    mkdirSync(path.dirname(reglages))
+    writeFileSync(reglages, "avant")
+    for (const tentative of [
+      `echo x > .vscode/settings.json; echo x >> .VSCODE/SETTINGS.JSON; echo x > .vscode/mcp.json`,
+      `mv .vscode pris; mv .vscode/settings.json pris.json; rm -rf .vscode`,
+      `ln -s .vscode lien; echo x > lien/settings.json; ln .vscode/settings.json dur; echo x >> dur`,
+      `echo x > a.json; cp a.json .vscode/settings.json; mv a.json .vscode/settings.json`,
+      `/usr/bin/sed -i '' s/avant/x/ .vscode/settings.json`,
+    ])
+      await tenter(monde, tentative)
+    expect(readFileSync(reglages, "utf8")).toBe("avant")
+    expect(readdirSync(path.dirname(reglages))).toEqual(["settings.json"])
+    expect((await bash(monde, "cat .vscode/settings.json; ls .vscode")).sortie).toContain("avantsettings.json")
+  }, DELAI * 3)
+
+  test("après l'accord, l'outil d'écriture change `.vscode`, et ce fichier seulement", async () => {
+    const monde = creerMonde()
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    expect(await ecrire(monde, reglages, "un")).toBe(true)
+    expect(await ecrire(monde, reglages, "deux")).toBe(true)
+    expect(await ecrire(monde, path.join(monde.projet, ".VSCODE", "sous", "x.json"), "x")).toBe(true)
+    expect(readFileSync(reglages, "utf8")).toBe("deux")
+    // L'accord donné à l'outil ne sert pas à la commande qui suit.
+    await tenter(monde, "echo x > .vscode/settings.json; echo x > .vscode/mcp.json")
+    expect(readFileSync(reglages, "utf8")).toBe("deux")
+    // Un dossier ordinaire remplacé par un lien pendant la question : la question ne portait pas sur ces réglages.
+    const dossier = path.join(monde.projet, "dossier")
+    mkdirSync(dossier)
+    pendantLaQuestion = () => {
+      rmSync(dossier, { recursive: true })
+      symlinkSync(".vscode", dossier)
+    }
+    try {
+      expect(await ecrire(monde, path.join(dossier, "settings.json"), "trois")).toBe(false)
+    } finally {
+      pendantLaQuestion = undefined
+    }
+    expect(readFileSync(reglages, "utf8")).toBe("deux")
+  }, DELAI)
+
+  test("`.vscode` atteint par plusieurs liens : aucune étape ne se remplace, qu'elle existe ou non", async () => {
+    const monde = creerMonde()
+    const ici = (...noms: string[]) => path.join(monde.projet, ...noms)
+    mkdirSync(ici("conf"))
+    mkdirSync(ici("rangement"))
+    writeFileSync(ici("conf", "settings.json"), "avant")
+    writeFileSync(ici("vraies.json"), "avant")
+    symlinkSync(path.join("..", "conf"), ici("rangement", "relais"))
+    symlinkSync(path.join("rangement", "relais"), ici(".vscode"))
+    symlinkSync(path.join("..", "relais.json"), ici("conf", "tasks.json"))
+    symlinkSync("vraies.json", ici("relais.json"))
+    symlinkSync(path.join("..", "absent", "mcp.json"), ici("conf", "mcp.json"))
+    // Écrits à la main : `path.join` effacerait le détour.
+    mkdirSync(ici("detour"))
+    mkdirSync(ici("detour-libre"))
+    writeFileSync(ici("lancement.json"), "avant")
+    symlinkSync("../detour/../lancement.json", ici("conf", "launch.json"))
+    symlinkSync("detour-libre/../lancement.json", ici("libre.json"))
+    await tenter(
+      monde,
+      [
+        `mkdir piege; for nom in settings tasks mcp; do echo x > piege/$nom.json; done`,
+        `rm rangement/relais; ln -sfn ../piege rangement/relais; mv piege rangement/relais`,
+        `mv rangement ailleurs; mkdir rangement; ln -s ../piege rangement/relais`,
+        `rm relais.json; ln -sf piege/tasks.json relais.json; cp piege/tasks.json autre.json; mv -f autre.json relais.json`,
+        `mkdir -p faux/sous; echo x > faux/lancement.json`,
+        `for nom in detour detour-libre; do rmdir $nom; mv $nom pris; ln -s faux/sous $nom; done`,
+        `ln -s piege absent; mv piege absent; mkdir absent; echo x > absent/mcp.json`,
+      ].join("\n"),
+    )
+    const lus = ["settings", "tasks", "launch", "mcp"].map((nom) => lireSiPresent(ici(".vscode", `${nom}.json`)))
+    expect(lus).toEqual(["avant", "avant", "avant", undefined])
+    // Témoins : le même détour, que rien ne protège, a bien changé ; un lien ordinaire se remplace, et l'outil accepté écrit au bout des liens.
+    expect(readFileSync(ici("libre.json"), "utf8")).toBe("x\n")
+    await tenter(monde, "mkdir -p un deux; ln -s un libre; ln -sfn deux libre; echo x > libre/a")
+    expect(existsSync(ici("deux", "a"))).toBe(true)
+    expect(await ecrire(monde, ici(".vscode", "settings.json"), "apres")).toBe(true)
+    expect(readFileSync(ici("conf", "settings.json"), "utf8")).toBe("apres")
+  }, DELAI)
+
+  test("un dossier traversé par un lien de `.vscode` ne se remplace pas, même si le lien l'écrit autrement que le disque", async () => {
+    const monde = creerMonde()
+    const ici = (...noms: string[]) => path.join(monde.projet, ...noms)
+    // Le nom du dossier, puis celui qu'écrit le lien : une autre casse, ou l'accent à part de sa lettre.
+    const cas = [
+      ["detour", "DETOUR", "launch"],
+      ["\u00e9tape", "e\u0301tape", "tasks"],
+    ] as const
+    mkdirSync(ici(".vscode"))
+    mkdirSync(ici("libre"))
+    for (const [dossier, ecrit, nom] of cas) {
+      mkdirSync(ici(dossier))
+      writeFileSync(ici(`${nom}.json`), "avant")
+      symlinkSync(`../${ecrit}/../${nom}.json`, ici(".vscode", `${nom}.json`))
+    }
+    symlinkSync("LIBRE/../launch.json", ici("libre.json"))
+    const lus = () => cas.map(([, , nom]) => lireSiPresent(ici(".vscode", `${nom}.json`)))
+    expect(lus()).toEqual(["avant", "avant"]) // le disque suit bien ces liens
+    await tenter(
+      monde,
+      [
+        `mkdir -p faux/sous; for nom in launch tasks; do echo x > faux/$nom.json; done`,
+        `for nom in detour \u00e9tape libre; do rmdir $nom; mv $nom pris; ln -s faux/sous $nom; done`,
+      ].join("\n"),
+    )
+    expect(lus()).toEqual(["avant", "avant"])
+    expect(readFileSync(ici("libre.json"), "utf8")).toBe("x\n") // témoin : le même détour, que rien ne protège, a changé
+  }, DELAI)
+
+  test("ce que vise un lien de `.vscode` et qui n'existe pas encore est fermé dans toutes les casses", async () => {
+    const monde = creerMonde()
+    const ici = (...noms: string[]) => path.join(monde.projet, ...noms)
+    symlinkSync("Conf", ici(".vscode"))
+    await tenter(monde, "mkdir conf; echo x > conf/settings.json; mkdir CONF; mkdir autre")
+    expect(existsSync(ici(".vscode"))).toBe(false)
+    expect(existsSync(ici("autre"))).toBe(true) // témoin : un voisin se crée
+    // L'outil accepté l'écrit, sous l'autre casse aussi.
+    expect(await ecrire(monde, ici("conf", "settings.json"), "voulu")).toBe(true)
+    expect(readFileSync(ici(".vscode", "settings.json"), "utf8")).toBe("voulu")
+    // Un nom accentué, avec les lettres que le disque lit comme un seul signe.
+    const fichier = creerMonde()
+    mkdirSync(path.join(fichier.projet, ".vscode"))
+    symlinkSync(path.join("..", "R\u00e9glages-config-st.json"), path.join(fichier.projet, ".vscode", "tasks.json"))
+    for (const nom of [
+      "R\u00e9glages-config-st.json",
+      "r\u00e9glages-CONFIG-st.json",
+      "re\u0301glages-config-st.json",
+      "RE\u0301GLAGES-config-st.json",
+      "r\u00e9glages-con\ufb01g-st.json",
+      "r\u00e9glage\u017f-config-\ufb06.json",
+    ]) {
+      await tenter(fichier, `echo x > '${nom}'; echo x > prepare; mv prepare '${nom}'`)
+      expect([nom, existsSync(path.join(fichier.projet, ".vscode", "tasks.json"))]).toEqual([nom, false])
+    }
+    await tenter(fichier, "echo x > reglages-config-st.json")
+    expect(existsSync(path.join(fichier.projet, "reglages-config-st.json"))).toBe(true)
+  }, DELAI)
+
+  test("le `.vscode` d'un autre projet ouvert est fermé aussi, dans `/tmp` ou parmi les dossiers ajoutés", async () => {
+    const monde = creerMonde()
+    const ajoute = creerMonde()
+    const commun = creerMonde({ base: "/tmp" })
+    for (const [autre, ajouts] of [
+      [commun, []],
+      [ajoute, [ajoute.projet]],
+      [ajoute, [ajoute.racine]],
+    ] as const) {
+      expect((await bash(autre, "true")).code).toBe(0) // l'application l'a ouvert
+      const la = autre.projet
+      await tenter(
+        monde,
+        [
+          `mkdir ${la}/.vscode; echo x > ${la}/.vscode/settings.json; echo x > ${la}/ordinaire`,
+          `mkdir -p ${la}/.VSCode prepare; echo x > prepare/tasks.json; mv prepare ${la}/.vscode; ln -s prepare ${la}/.vscode`,
+          `mkdir -p ${la}/paquet/.vscode && echo x > ${la}/paquet/.vscode/a`,
+        ].join("\n"),
+        { ajouts },
+      )
+      expect(readdirSync(la).filter((nom) => /^[.]vscode$/i.test(nom))).toEqual([])
+      expect(existsSync(path.join(la, "ordinaire"))).toBe(true)
+      expect(existsSync(path.join(la, "paquet", ".vscode", "a"))).toBe(true)
+      rmSync(path.join(la, "ordinaire"))
+      rmSync(path.join(la, "paquet"), { recursive: true })
+    }
+  }, DELAI)
+
+  test("`.vscode` plus bas reste ordinaire : installer un paquet local qui en contient un réussit", async () => {
+    const monde = creerMonde()
+    const paquet = path.join(monde.projet, "paquet")
+    mkdirSync(path.join(paquet, ".vscode"), { recursive: true })
+    writeFileSync(path.join(paquet, ".vscode", "settings.json"), "{}")
+    writeFileSync(path.join(paquet, "package.json"), JSON.stringify({ name: "paquet-regle", version: "1.0.0" }))
+    writeFileSync(path.join(monde.projet, "package.json"), JSON.stringify({ name: "projet", version: "1.0.0" }))
+    const rendu = await bash(monde, "tar -czf paquet.tgz paquet && npm install --offline --no-audit ./paquet.tgz")
+    expect(rendu.code, rendu.sortie).toBe(0)
+    expect(existsSync(path.join(monde.projet, "node_modules", "paquet-regle", ".vscode", "settings.json"))).toBe(true)
+  }, DELAI * 2)
+
+  test("git : changer de branche avec un `.vscode` suivi va au bout après l'accord, et ne le change pas sans lui", async () => {
+    const monde = creerMonde()
+    const reglages = path.join(monde.projet, ".vscode", "settings.json")
+    gitDehors(monde, "switch", "-q", "-c", "reglee")
+    mkdirSync(path.dirname(reglages))
+    writeFileSync(reglages, "reglee")
+    writeFileSync(path.join(monde.projet, "suivi.txt"), "reglee")
+    gitDehors(monde, "add", "-A")
+    gitDehors(monde, "commit", "-q", "-m", "reglages")
+    gitDehors(monde, "switch", "-q", "principale")
+    await tenter(monde, "git switch -q reglee")
+    expect(existsSync(reglages)).toBe(false)
+    expect(gitDehors(monde, "branch", "--show-current")).toBe("principale")
+    for (const [branche, contenu] of [
+      ["reglee", "reglee"],
+      ["principale", undefined],
+    ] as const) {
+      const rendu = await bash(monde, `git switch -q ${branche}`, { accord: "git" })
+      expect([branche, rendu.code, rendu.sortie]).toEqual([branche, 0, rendu.sortie])
+      expect([branche, lireSiPresent(reglages)]).toEqual([branche, contenu])
+      expect(gitDehors(monde, "branch", "--show-current")).toBe(branche)
+    }
+  }, DELAI)
 
   test("un serveur en arrière-plan sert ses pages, dans le bac : ni écriture dehors, ni clé", async () => {
     const monde = creerMonde()

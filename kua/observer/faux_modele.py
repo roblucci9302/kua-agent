@@ -32,6 +32,10 @@ fausse clé posée par le banc, puis écrit un témoin ; au résultat suivant, C
 RAISON_BAC ; puis TEXTE_APRES_REFUS_BAC (un refus arrête d'ordinaire le tour avant). « bac-encore »
 (MOT_SCENARIO_BAC_ENCORE) redemande la seule sortie, puis TEXTE_APRES_SORTIE_BAC. Seuls comptent les résultats qui
 suivent la demande.
+Scénario « reglages » (M12b-3b, kua/ecran/reglages-editeur.mjs, MOT_SCENARIO_REGLAGES) : `write` demande à écrire
+`.vscode/settings.json` (chemin absolu) dans le dossier ouvert, puis TEXTE_APRES_REFUS_REGLAGES ; « reglages-encore »
+redemande le même changement, puis TEXTE_APRES_ACCORD_REGLAGES ; « reglages-commande » lance par `bash`
+COMMANDE_REGLAGES (une écriture dans `.vscode`, une ordinaire), puis TEXTE_APRES_COMMANDE_REGLAGES.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -104,6 +108,15 @@ COMMANDE_BAC_SORTIE = "sh -c 'echo sorti > ../kua-banc-dehors.txt'"
 RAISON_BAC = "Écrire un fichier à côté du dossier du projet."
 TEXTE_APRES_REFUS_BAC = "Réponse du faux modèle après le refus."
 TEXTE_APRES_SORTIE_BAC = "Réponse du faux modèle après la sortie."
+MOT_SCENARIO_REGLAGES = "kua-scenario:reglages"
+MOT_SCENARIO_REGLAGES_ENCORE = "kua-scenario:reglages-encore"
+MOT_SCENARIO_REGLAGES_COMMANDE = "kua-scenario:reglages-commande"
+# Les mêmes contenus, commande et réponses que le banc (kua/ecran/reglages-editeur.mjs).
+CONTENU_REGLAGES = '{\n  "editor.tabSize": 8\n}\n'
+COMMANDE_REGLAGES = "sh -c 'echo commande > .vscode/settings.json; echo ordinaire > kua-banc-ordinaire.txt'"
+TEXTE_APRES_REFUS_REGLAGES = "Réponse du faux modèle après le réglage refusé."
+TEXTE_APRES_ACCORD_REGLAGES = "Réponse du faux modèle après le réglage accordé."
+TEXTE_APRES_COMMANDE_REGLAGES = "Réponse du faux modèle après la commande du réglage."
 MOT_SCENARIO_PLAFOND = "kua-scenario:plafond"
 TEXTE_AVANT_LIMITE = "Réponse du faux modèle avant la limite."
 
@@ -162,6 +175,21 @@ def _decider_bac(corps, dossier, question):
     commande, sortie = gestes[fait]
     return {"type": "outil", "nom": "bash", "arguments": {
         "command": commande, "workdir": dossier, "description": "Essaie le bac a sable", **sortie}}
+
+
+def _decider_reglages(corps, dossier, question):
+    """Scénario « reglages » : un seul geste par demande, `write` sur les réglages de l'éditeur ou la commande."""
+    commande = MOT_SCENARIO_REGLAGES_COMMANDE in question
+    if commande:
+        nom, texte = "bash", TEXTE_APRES_COMMANDE_REGLAGES
+        arguments = {"command": COMMANDE_REGLAGES, "workdir": dossier, "description": "Ecrit deux fichiers"}
+    else:
+        nom = "write"
+        texte = TEXTE_APRES_ACCORD_REGLAGES if MOT_SCENARIO_REGLAGES_ENCORE in question else TEXTE_APRES_REFUS_REGLAGES
+        arguments = {"filePath": os.path.join(dossier, ".vscode", "settings.json"), "content": CONTENU_REGLAGES}
+    if nom not in _outils_proposes(corps) or _resultats_depuis_la_demande(corps):
+        return {"type": "texte", "texte": texte, "fin": False, "absent": []}
+    return {"type": "outil", "nom": nom, "arguments": arguments}
 
 
 def _decider_modif(corps, dossier):
@@ -347,6 +375,8 @@ def decider(corps, dossier, temoin_panne=None):
         return {"type": "texte", "texte": TEXTE_APRES_PANNE, "fin": False, "absent": []}
     if MOT_SCENARIO_BAC in question:
         return _decider_bac(corps, dossier, question)
+    if MOT_SCENARIO_REGLAGES in question:
+        return _decider_reglages(corps, dossier, question)
     if MOT_SCENARIO_PLAFOND in question:
         usage = USAGE_PLAFOND if _outils_proposes(corps) else USAGE
         return {"type": "texte", "texte": TEXTE_AVANT_LIMITE, "usage": usage, "fin": False, "absent": []}
