@@ -519,7 +519,7 @@ const PROTECTION: Record<Langue, Record<string, string>> = {
     "settings.sandboxing.title": "Protection",
     "settings.sandboxing.enabled.title": "Protection",
     "settings.sandboxing.writablePaths.description":
-      "Autres dossiers que la protection laisse modifier (par ex. /tmp, /var/log). Ils s'ajoutent à ceux permis par défaut quand la protection est activée.",
+      "Autres dossiers que la protection laisse modifier (par ex. /tmp, /var/log). Ils s'ajoutent à ceux permis par défaut.",
   },
   en: {
     "prompt.action.autoApprove.sandboxExcluded": "Requests to leave the protection are never auto-approved.",
@@ -535,7 +535,7 @@ const PROTECTION: Record<Langue, Record<string, string>> = {
     "settings.sandboxing.allowedHosts.description":
       "DNS host and port destinations for protected HTTP and HTTPS proxy traffic. GitHub CLI and HTTPS Git commonly need github.com:443 and api.github.com:443.",
     "settings.sandboxing.writablePaths.description":
-      "Extra filesystem paths the protection allows writes to (e.g. /tmp, /var/log). These are merged with the default writable paths when the protection is on.",
+      "Extra filesystem paths the protection allows writes to (e.g. /tmp, /var/log). These are merged with the default writable paths.",
   },
 }
 

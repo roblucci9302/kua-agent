@@ -1250,26 +1250,16 @@ Marqués `kua_change` :
   « allumé » quand rien n'était réglé, alors que le moteur est éteint ; les allumer s'enregistre (`true` ; un objet vide, non). Contrôle à distance, coupé dans Kua : son bloc et la
   commande « /remote » (`useSlashCommand.ts`) ne sont plus proposés, ni trouvés par la recherche (`settings-search.ts`). Essais : `tests/unit/kua/reglages.test.ts`,
   `opencode/test/kua/interrupteurs.test.ts` ; la recherche : `tests/unit/settings-search.test.ts`, de Kilo.
-- **Les vérificateurs de code tournent dans la protection (M12b-3b, lot C)**. Un serveur de langage, ou le vérificateur
-  TypeScript, exécute ce que range le projet (`node_modules`, environnements, greffons). Éteints d'origine ; quand
-  l'utilisateur les allume et que le bac est en vigueur sur Mac, dans l'application, ils tournent dans le bac des commandes de
-  l'agent, réseau coupé quel que soit le réglage du réseau, avec les mêmes variables que ces commandes. Les programmes lancés
-  avant eux (chercher un outil, lire sa version) y sont aussi. Un bac qui ne se prépare pas : rien ne part.
-  Qui décide : le réglage du bac. Éteint, une règle de plus : ce qu'un bac a laissé écrire, ne serait-ce que pour une seule
-  conversation, reste connu. Tout projet de la même fenêtre que cela touche (le même dépôt ouvert par
-  sa racine ou par un sous-dossier, un dossier ajouté, `/tmp`), ouvert avant ou après, garde ses vérificateurs dans le bac ;
-  ceux qui tournaient dehors s'arrêtent avant l'outil suivant. Ni le bouton, ni un projet, ni une relecture des réglages, ni un
-  projet fermé puis rouvert ne les en sortent. Un réglage changé, un dossier ajouté ou un autre projet ouvert les relance dans
-  le bac du moment.
-  Éteindre le réglage vaut accord : quand l'utilisateur enregistre, à la page « Protection » des Réglages, un bac qui passe
-  d'allumé à éteint, Kua oublie ce qu'il avait retenu, et les vérificateurs repartent dehors au prochain fichier, sans relancer
-  Kua. La raison : dès cet instant, les commandes des conversations tournent elles aussi sans protection, avec les mêmes
-  programmes. L'oubli vient de ce geste (`kua/bac-reglage.ts`, appelé par la route `PATCH /config/overlay`, que protège le mot
-  de passe du moteur), jamais d'une lecture des réglages. Une conversation dont le bouton est resté allumé garde son bac : là
-  où écrivent encore son outil en cours ou ses serveurs en arrière-plan, rien n'est oublié, et son prochain outil retient de
-  nouveau. Un serveur persistant compte tant qu'il vit, Kua relancé compris : sa fiche garde les dossiers où son bac laisse
-  écrire (`kua/bac-persistants.ts`) ; une fiche ancienne ou illisible compte pour tous les dossiers. Un serveur du bac ne part
-  qu'une fois les vérificateurs de dehors arrêtés. Moteur parti réglage éteint, sans un tel serveur : il n'y a rien à oublier.
+- **Les vérificateurs de code tournent toujours dans la protection (M12b-3b, lot C)**. Un serveur de langage, ou le
+  vérificateur TypeScript, exécute ce que range le projet (`node_modules`, environnements, greffons). Éteints d'origine ;
+  allumés par l'utilisateur ou, bac éteint, par les réglages du projet, ils tournent, dans l'application sur Mac, dans le bac des
+  commandes de l'agent, réseau coupé, avec les mêmes variables que ces commandes. Les programmes lancés avant eux (chercher un outil, lire sa version) y sont aussi. Ni le réglage du bac, ni
+  le bouton d'une conversation n'y changent rien : un vérificateur est commun à tout le projet, et ce qu'il exécute a pu être
+  changé par n'importe quelle conversation. Kua n'a donc rien à retenir de ce qui a été écrit avant. Le bac ne se prépare pas,
+  ou ce Mac ne sait pas le tenir : rien ne part. Un réglage changé, un dossier ajouté ou un autre projet ouvert les relance dans
+  le bac du moment ; les dossiers que l'utilisateur ajoute à la page « Protection » leur sont ouverts, bac éteint compris.
+  Ce que cela coûte : bac éteint, un vérificateur qui a besoin d'internet ou d'écrire hors du projet (Go, Rust, Java) ne démarre
+  plus comme avant. C'est accepté : leurs besoins seront ouverts un par un, plus tard.
   Un vérificateur qui ne démarre pas dans le bac est dit une fois, en français ou en anglais, dans un avis à bouton (sans bouton,
   l'éditeur le réduit à une ligne où le nom est coupé), et n'est pas relancé tant que rien
   n'a changé. Cela vaut aussi quand la sonde qui le cherche échoue, et quand le vérificateur TypeScript s'arrête sans un mot ou
@@ -1277,29 +1267,24 @@ Marqués `kua_change` :
   erreur de type ou de réglage : aucun avis. L'agent attend au plus 5 s un serveur qui démarre ; il le retrouve quand il est prêt.
   Biome demandait encore son paquet à npm quand un projet en rangeait un sans programme : c'est coupé, comme pour les autres.
   À nous, dans `opencode/src/kua/` : `verificateurs-postes.ts` (qui tourne, sous quelle règle), `verificateurs.ts` (la règle),
-  `bac-reglage.ts`, `bac-persistants.ts`,
   une phrase de `projet-textes.ts` ; `kilo-vscode/src/kua/projet.ts` et `textes-hote.ts`.
   Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `lsp/server.ts` (Biome ; Java et Swift absents),
   `util/process.ts` (l'unique passage des programmes que lance un serveur, sondes comprises), `config/config.ts` et, sous `kilocode/`, `ts-check.ts`, `ts-client.ts`,
-  `sandbox/policy.ts`, `background-process/index.ts`, `server/httpapi/handlers/config-console.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
-  témoin bac éteint ; serveurs inventés, puis les vrais `tsc`, `tsgo` et `oxlint` du dépôt, sans rien ouvrir de plus dans
-  le bac), `verificateurs.test.ts` (système simulé), `kilo-vscode/tests/unit/kua/projet.test.ts`.
+  `sandbox/policy.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
+  réglage allumé et éteint ; témoin : le même moteur hors de l'application ; serveurs inventés, puis les vrais `tsc`, `tsgo` et
+  `oxlint` du dépôt, sans rien ouvrir de plus dans le bac), `verificateurs.test.ts` (système simulé),
+  `kilo-vscode/tests/unit/kua/projet.test.ts`.
   Limites. Le contrôle TypeScript de Kilo ne rend ses remarques à l'agent que s'il dure moins de 100 ms : `tsc` n'y arrive
-  pas, bac éteint compris ; `tsgo` y arrive ou non (un relevé : 62 et 81 ms sans bac, 92 à 124 ms dedans) ; en serveur de langage, il les rend. Seuls
+  pas, même sans bac ; `tsgo` y arrive ou non (un relevé : 62 et 81 ms sans bac, 92 à 124 ms dedans) ; en serveur de langage, il les rend. Seuls
   `tsc`, `tsgo` et `oxlint` ont été essayés dans le bac. Les serveurs qui écrivent hors du projet ou demandent le réseau
   (`gopls`, Rust et Cargo, conda, Java) peuvent ne pas démarrer, ou servir à moitié sans que Kua le sache ; ouvrir leurs caches
   à tous les projets laisserait l'un préparer ce que l'autre exécutera. Le service commun de Biome passe par une prise
-  locale, que le bac sans réseau ferme. Un serveur parti dehors avant que le bac s'allume est arrêté, mais pas un programme qu'il
-  aurait détaché de lui. De même, un programme qu'une commande du bac a détaché d'elle n'est plus compté une fois le réglage
-  éteint. Comme pour les commandes : le reste du dossier personnel, hors secrets connus, se lit, et les
-  variables que l'utilisateur a posées lui-même sont transmises. Ailleurs que sur Mac dans l'application, rien ne change.
-  Quand le bac est éteint dans les réglages, deux projets échappent à la règle « reste connu » : celui d'une autre fenêtre,
-  qui a son propre moteur, et celui dont les programmes sont des liens vers un autre projet. C'est accepté : dans ce réglage,
-  les commandes des autres conversations tournent déjà sans bac, avec ces mêmes programmes. Un `oxlint` fourni par un
-  gestionnaire de versions sans version choisie peut encore être annoncé à tort comme arrêté par le bac.
-  Un fichier de réglages changé à la main, ou le bac éteint depuis une autre fenêtre, ne relâche rien avant de relancer Kua. Un
-  autre fichier de réglages de l'utilisateur vide ou mal écrit à ce moment : rien n'est relâché non plus. Un `PATH` qui contient
-  un dossier relatif : la recherche d'un programme absent (`introuvable`) le lit depuis le dossier du moteur, pas du projet.
+  locale, que le bac sans réseau ferme. Comme pour les commandes : le reste du dossier personnel, hors secrets connus, se lit, et
+  les variables que l'utilisateur a posées lui-même sont transmises. Les formateurs que l'utilisateur allume ne sont pas des
+  vérificateurs : ils suivent la conversation dont l'agent vient d'écrire le fichier, comme ses commandes. Ailleurs que sur Mac
+  dans l'application, rien ne change. Un `oxlint` fourni par un gestionnaire de versions sans version choisie peut encore être
+  annoncé à tort comme arrêté par le bac. Un `PATH` qui contient un dossier relatif : la recherche d'un programme absent
+  (`introuvable`) le lit depuis le dossier du moteur, pas du projet.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les
