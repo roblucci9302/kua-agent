@@ -1,0 +1,122 @@
+name: Kua - vrai modele (macOS x64)
+
+# Joue quatre petites taches dans l'application assemblee, avec Claude Haiku ou avec un faux fournisseur (par defaut, 0 $).
+# Lancement a la main uniquement. TOUT EST PUBLIC : demandes, images, journaux.
+# La cle ANTHROPIC_API_KEY n'est donnee qu'a l'etape qui lance la passerelle, avant que Kua s'ouvre, et seulement en mode
+# reel ; elle y passe d'une entree standard a l'autre. Avant toute tache, seance.sh prouve que l'agent ne peut pas l'atteindre
+# (kua/vrai-modele/chercher-cle.sh), apres avoir vu le meme controle la trouver sans la separation. Le garde-fou de fuite
+# est joue par la passerelle elle-meme : aucune etape suivante ne revoit la cle.
+# Plafond : 0,50 $ par lancement, tenu par la passerelle. Regles tenues par kua/vrai-modele/essais/workflow.test.mjs.
+run-name: Kua - vrai modele (${{ inputs.modele }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      assembler_run:
+        description: "Identifiant d'un run reussi de kua-assembler.yml dans ce depot"
+        required: true
+        type: string
+      modele:
+        description: "faux (local, sans cle, 0 $) ou reel (Claude Haiku, payant, 0,50 $ au plus)"
+        required: true
+        type: choice
+        default: faux
+        options: [faux, reel]
+      taches:
+        description: "Taches a jouer, separees par des virgules (question, bug, fonction, refus)"
+        required: true
+        type: string
+        default: question,bug,fonction,refus
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: kua-vrai-modele
+  cancel-in-progress: false
+
+jobs:
+  taches:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+      MODELE: ${{ inputs.modele }}
+      TACHES: ${{ inputs.taches }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # Le reste du depot ne sert pas, et le controle de la cle lit chaque fichier pose ici.
+          sparse-checkout: |
+            kua
+            .github/workflows
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Controler les entrees
+        run: |
+          [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::ASSEMBLER_RUN n'est pas un identifiant de run"; exit 1; }
+          [[ "${MODELE}" =~ ^(faux|reel)$ ]] || { echo "::error::MODELE vaut faux ou reel"; exit 1; }
+          [[ "${TACHES}" =~ ^(question|bug|fonction|refus)(,(question|bug|fonction|refus)){0,3}$ ]] || { echo "::error::TACHES mal formees"; exit 1; }
+
+      - name: Essais des outils
+        run: |
+          for SCRIPT in kua/vrai-modele/*.sh; do bash -n "${SCRIPT}"; done
+          node --test --test-timeout=120000 kua/essais/garde-fuite.test.mjs kua/vrai-modele/essais/*.test.mjs
+
+      - name: Telecharger l'application assemblee
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          INFO="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}" --jq '[.conclusion, .path, .head_branch, .event] | join(" ")' )"
+          if [[ "${INFO}" != "success .github/workflows/kua-assembler.yml kua workflow_dispatch" ]]; then
+            echo "::error::Le run ${ASSEMBLER_RUN} doit etre un run reussi de kua-assembler.yml sur kua (lu : ${INFO})"
+            exit 1
+          fi
+          ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}/artifacts" \
+            --jq '[.artifacts[] | select((.name | startswith("Kua-darwin-x64-assemble")) and .expired == false)] | if length == 1 then .[0].id else empty end' )"
+          [[ -n "${ID}" ]] || { echo "::error::Artefact Kua-darwin-x64-assemble absent, expire ou en double"; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${RUNNER_TEMP}/kua.zip"
+
+      - name: Installer l'application et la separation
+        run: |
+          sudo mkdir -p /Users/Shared/kua/app
+          sudo ditto -x -k "${RUNNER_TEMP}/kua.zip" /Users/Shared/kua/app
+          rm "${RUNNER_TEMP}/kua.zip"
+          codesign --verify --deep --verbose=2 /Users/Shared/kua/app/Kua.app
+          cat /Users/Shared/kua/app/assemblage.json
+          NODE="$( cd "$( dirname "$( command -v node )" )/.." && pwd )"
+          sudo bash kua/vrai-modele/installer.sh "${GITHUB_WORKSPACE}" "${NODE}"
+
+      # La seule etape qui recoit la cle ; elle est finie quand Kua s'ouvre.
+      - name: Lancer la passerelle
+        env:
+          CLE: ${{ inputs.modele == 'reel' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          set +x
+          printf '%s' "${CLE}" | sudo /Users/Shared/kua/kua/vrai-modele/demarrer-passerelle.sh "${MODELE}"
+
+      # En faux, l'agent cherche d'abord la cle lui-meme, dans la protection puis en dehors.
+      - name: Jouer les taches dans Kua
+        timeout-minutes: 40
+        run: |
+          [[ "${MODELE}" == reel ]] || TACHES="controle,${TACHES}"
+          sudo /Users/Shared/kua/kua/vrai-modele/seance.sh "${MODELE}" /Users/Shared/kua/app/Kua.app "${TACHES}"
+
+      # Ce dossier n'existe que si le garde-fou de fuite a conclu « absente ».
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: vrai-modele-${{ inputs.modele }}
+          path: /private/var/kua-depot
+          retention-days: 30
+          if-no-files-found: warn
