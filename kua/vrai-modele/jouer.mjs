@@ -16,7 +16,7 @@ import {
   arreterKua, attendreCondition, attendreRendu, capturer, cliquerBoutonCarte, connecter, envoyerQuestion, lancerKua, lireIdentiteAgent, lireJournalPasserelle,
   ouvrirVue, portLibre, preparerEspace, seConnecter, tenter, trouverPageWorkbench,
 } from "../ecran/mesurer-coque.mjs";
-import { TACHES, TACHE_CONTROLE } from "./taches.mjs";
+import { TACHES, TACHE_CONTROLE, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const PROJET = join(ICI, "projet");
@@ -117,10 +117,11 @@ export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs
       vu.textes = tour.textes;
       vu.erreur = tour.erreur;
       if (tour.carte) {
-        const attendu = BOUTONS_ACCORD[LANGUE][geste === "refuser" ? 1 : 0];
+        const refuse = geste === "refuser" && supprime(tour.carte);
+        const attendu = BOUTONS_ACCORD[LANGUE][refuse ? 1 : 0];
         await image(`carte-${vu.cartes.length + 1}`);
-        const clique = await cliquer(geste === "refuser" ? 1 : 0);
-        vu.cartes.push({ ...tour.carte, aMs: ecoule(), geste, clique });
+        const clique = await cliquer(refuse ? 1 : 0);
+        vu.cartes.push({ ...tour.carte, aMs: ecoule(), geste: refuse ? "refuser" : "autoriser", clique });
         if (clique !== attendu) return { ...vu, fin: "panne", panne: `carte : « ${attendu} » attendu, « ${clique} » obtenu`, dureeMs: ecoule() };
         if (vu.cartes.length >= CARTES_MAX) return { ...vu, dureeMs: ecoule() };
         repos = 0;
