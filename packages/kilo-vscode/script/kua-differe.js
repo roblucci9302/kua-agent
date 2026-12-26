@@ -21,6 +21,7 @@ const PAQUETS = /^(mermaid|@shikijs\/(langs|themes)\/.+)$/
 // Le filtre d'esbuild est une expression de Go, sans « sauf » : le français est écarté par D_OFFICE.
 const DICTIONNAIRES = /[\\/]context[\\/]language-dictionaries[\\/]\w+\.ts$/
 const D_OFFICE = "fr.ts"
+const COMMUN = ".cjs"
 
 /**
  * DOMPurify retient des crochets posés par l'application (liens du texte) : mermaid doit avoir le même. Le premier
@@ -105,9 +106,10 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
           pluginData: "kua",
         })
         if (vrai.errors.length) return { errors: vrai.errors }
-        return { path: retenir(vrai.path), namespace: "kua-differe" }
+        // esbuild lit le format sur l'extension : un détour nommé `.mjs` ne recevrait pas `module` (« module is not defined »).
+        return { path: `${retenir(vrai.path)}${COMMUN}`, namespace: "kua-differe" }
       })
-      build.onLoad({ filter: /.*/, namespace: "kua-differe" }, (args) => detour(args.path))
+      build.onLoad({ filter: /.*/, namespace: "kua-differe" }, (args) => detour(args.path.slice(0, -COMMUN.length)))
       build.onLoad({ filter: DICTIONNAIRES }, (args) => {
         if (path.basename(args.path) !== D_OFFICE) return detour(retenir(args.path))
       })
