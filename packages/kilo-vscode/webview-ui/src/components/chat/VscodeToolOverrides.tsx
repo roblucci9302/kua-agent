@@ -11,19 +11,14 @@ import { createMemo, For, Show } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { BasicTool } from "@kilocode/kilo-ui/basic-tool"
 import { ToolRegistry, type ToolProps } from "@kilocode/kilo-ui/message-part"
+import { useLanguage } from "../../context/language" // kua_change
+import { texteKua } from "../../kua/textes" // kua_change
 
 /** Tools that should be open by default in the VS Code sidebar. */
 const DEFAULT_OPEN_TOOLS = ["bash"]
 const registered = new Set<string>()
 
-const TITLE: Record<string, string> = {
-  start: "Start background process",
-  list: "List background processes",
-  status: "Check background process",
-  logs: "View background logs",
-  stop: "Stop background process",
-  restart: "Restart background process",
-}
+const ACTIONS = new Set(["start", "list", "status", "logs", "stop", "restart"]) // kua_change: titres traduits
 const STRUCTURED_ACTIONS = new Set(["start", "status", "stop", "restart"])
 const STRUCTURED_KEYS = new Set(["id", "status", "pid", "cwd", "command", "last_output"])
 const LABEL: Record<string, string> = {
@@ -93,7 +88,13 @@ function expanded(status?: string, open?: boolean) {
 
 function BackgroundProcessTool(props: ToolProps) {
   const act = createMemo(() => action(props.input))
-  const title = createMemo(() => TITLE[act()] ?? "Background process")
+  // kua_change: start - titres et champs dans la langue de Kua
+  const language = useLanguage()
+  const title = createMemo(
+    () => texteKua(language.locale(), `kua.arriere.${ACTIONS.has(act()) ? act() : "autre"}`) ?? "",
+  )
+  const champ = (nom: string) => texteKua(language.locale(), `kua.arriere.champ.${nom}`) ?? nom
+  // kua_change: end
   const data = createMemo(() => structured(props.output, props.status === "completed" && STRUCTURED_ACTIONS.has(act())))
   const id = createMemo(() => find(data().rows, "Process id") ?? text(props.metadata.processID) ?? text(props.input.id))
   const status = createMemo(() => find(data().rows, "Status") ?? text(props.metadata.status))
@@ -131,7 +132,8 @@ function BackgroundProcessTool(props: ToolProps) {
               <For each={rows()}>
                 {(row) => (
                   <div data-slot="background-process-field">
-                    <span data-slot="background-process-label">{row[0]}</span>
+                    {/* kua_change */}
+                    <span data-slot="background-process-label">{champ(row[0])}</span>
                     <span data-slot="background-process-value">{row[1]}</span>
                   </div>
                 )}

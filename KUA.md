@@ -185,6 +185,10 @@ Ajouté :
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
   modèle reçoit.
+- Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
+  `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
+  par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. Essai :
+  `tests/unit/kua/capacites.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
