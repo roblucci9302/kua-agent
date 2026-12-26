@@ -548,13 +548,6 @@ const MARQUES_ECRITES: Record<string, { raison: string; textes: string[] }> = {
       "Kilo",
     ],
   },
-  "kilo-vscode/src/agent-manager/setup-script-template.ts": {
-    raison: "filtré à la lecture (nomsKua, SetupScriptService.ts)",
-    textes: [
-      "# Kilo Code Worktree Setup Script # This script runs before ",
-      "#!/bin/sh # Kilo Code Worktree Setup Script # This script ru",
-    ],
-  },
   "kilo-vscode/src/agent-manager/continue-cloud.ts": {
     raison: "nuage de Kilo, qui demande un compte que Kua n'a pas (KUA.md)",
     textes: [
@@ -628,8 +621,8 @@ describe("kua textes titres de session", () => {
     expect(firstOrderedTitle(sessions.slice(0, 1), undefined, "ma-branche")).toBe("ma-branche")
   })
 
-  it("la notification de l'hôte a son texte, et le panneau écrit « Nouvelle session »", () => {
-    expect(translate("fr", "kua.session.nouvelle")).toBe("Nouvelle session")
+  it("la notification de l'hôte a son texte, et l'hôte écrit « Nouvelle conversation »", () => {
+    expect(translate("fr", "kua.session.nouvelle")).toBe("Nouvelle conversation")
     expect(translate("de", "kua.session.nouvelle")).toBe("New session")
     expect(appFr["sidebar.session.newSession"]).toBe("Nouvelle session")
   })

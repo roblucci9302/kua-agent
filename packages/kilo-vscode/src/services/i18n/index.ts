@@ -1,4 +1,4 @@
-import { nomsKua } from "../../kua/marque" // kua_change: noms affichés
+import { nomAgents, nomsKua } from "../../kua/marque" // kua_change: noms affichés
 import { texteHoteKua } from "../../kua/textes-hote" // kua_change: phrases réécrites par Kua
 import { dict as ar } from "./ar"
 import { dict as br } from "./br"
@@ -85,7 +85,7 @@ export function translate(
   const translations: Record<string, string> = { ...en, ...(bundles[resolveLocale(locale)] ?? {}) }
   // kua_change: start - phrase de Kua d'abord, noms filtrés avant l'insertion des paramètres
   const brut = texteHoteKua(resolveLocale(locale), key) ?? translations[key]
-  let text = brut === undefined ? key : nomsKua(brut)
+  let text = brut === undefined ? key : nomAgents(nomsKua(brut))
   // L'icône de police « kilo-logo » (barre d'état) est le logo de Kilo et ne se redessine pas ici : le nom à sa place.
   text = text.replace(/\$\(kilo-logo\)/g, "Kua ·")
   // kua_change: end

@@ -5,7 +5,6 @@
  * Setup scripts run before an agent starts in a worktree (new sessions only).
  */
 
-import { nomsKua } from "../kua/marque" // kua_change: noms affichés
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { SETUP_SCRIPT_TEMPLATE, SETUP_SCRIPT_TEMPLATE_POWERSHELL } from "./setup-script-template"
@@ -100,7 +99,7 @@ export class SetupScriptService {
   }
 
   private defaultTemplate(kind: SetupScriptDefaultKind): string {
-    if (kind === "powershell") return nomsKua(SETUP_SCRIPT_TEMPLATE_POWERSHELL) // kua_change: nom affiché
-    return nomsKua(SETUP_SCRIPT_TEMPLATE) // kua_change: nom affiché
+    if (kind === "powershell") return SETUP_SCRIPT_TEMPLATE_POWERSHELL
+    return SETUP_SCRIPT_TEMPLATE
   }
 }

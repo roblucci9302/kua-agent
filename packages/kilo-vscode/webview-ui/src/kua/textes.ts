@@ -2,8 +2,9 @@
 // Dictionnaire de Kua : les textes qui remplacent ceux de Kilo, lus avant eux par `t` (context/language.tsx).
 // Kua parle français et anglais : le français pour la langue « fr », l'anglais pour toutes les autres.
 
-import { nomsKua } from "../../../src/kua/marque"
+import { nomAgents, nomsKua } from "../../../src/kua/marque"
 import { TUTOIEMENT } from "./tutoiement"
+import { VOCABULAIRE } from "./vocabulaire"
 
 type Langue = "fr" | "en"
 
@@ -170,7 +171,7 @@ const VITESSE: Record<Langue, Record<string, string>> = {
 const DURS: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.veille.commande": "Garder l'ordinateur éveillé pendant que les agents de Kua travaillent",
-    "kua.message.autreSession": "Envoyé par Kua depuis une autre session",
+    "kua.message.autreSession": "Envoyé par Kua depuis une autre conversation",
     "kua.indexation.fournie": "Fournie par la passerelle",
   },
   en: {
@@ -366,8 +367,9 @@ const insecables = (textes: Record<string, string>) =>
 
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
-    // En premier : un texte de Kua pour la même clé l'emporte sur le tutoiement d'un texte de Kilo.
+    // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
     ...TUTOIEMENT,
+    ...VOCABULAIRE,
     ...COMMANDE.fr,
     ...SANS_MODELE.fr,
     "prompt.placeholder.default": INVITE.fr,
@@ -433,7 +435,7 @@ const REECRITS: Record<Langue, Record<string, string>> = {
       "Aucun serveur de transcription n'est réglé : indique son adresse pour utiliser la saisie vocale.",
     "settings.models.speechToTextBaseUrl.description":
       "Adresse d'une API de transcription compatible OpenAI. Les modèles sont lus depuis /models et l'audio est envoyé à /audio/transcriptions. Sans elle, la saisie vocale n'est pas disponible.",
-    "settings.experimental.remote.description": "Le contrôle à distance des sessions n'est pas disponible dans Kua.",
+    "settings.experimental.remote.description": "Le contrôle à distance des conversations n'est pas disponible dans Kua.",
     "settings.models.hidePromptTraining.description":
       "Ce réglage ne concerne que les modèles d'une passerelle, que Kua ne propose pas.",
     "settings.notifications.workbench.description":
@@ -508,7 +510,7 @@ export function modeleKua(
   anglais: Record<string, string>,
 ): string | undefined {
   const brut = texteKua(langue, cle) ?? lire(dictionnaire, cle) ?? lire(anglais, cle)
-  return brut === undefined ? undefined : nomsKua(brut)
+  return brut === undefined ? undefined : nomAgents(nomsKua(brut))
 }
 
 // Clés de Kilo que Kua n'emploie plus : la carte d'accord depuis le refus en un clic (N4) (le bouton Reject de
