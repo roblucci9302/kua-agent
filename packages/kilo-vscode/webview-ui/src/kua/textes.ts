@@ -489,6 +489,60 @@ const PROTECTION: Record<Langue, Record<string, string>> = {
 const insecables = (textes: Record<string, string>) =>
   Object.fromEntries(Object.entries(textes).map(([cle, texte]) => [cle, texte.replace(/ (?=[?!:;])/g, "\u00a0")]))
 
+// La règle qui a permis une action, en une phrase simple (kua/regle.ts).
+const REGLES: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.regle.edit.tout": "(règle : toute modification de fichier)",
+    "kua.regle.edit.motif": "(règle : modification de fichiers « {{pattern}} »)",
+    "kua.regle.bash.tout": "(règle : toute commande)",
+    "kua.regle.bash.motif": "(règle : commandes « {{pattern}} »)",
+    "kua.regle.read.tout": "(règle : toute lecture de fichier)",
+    "kua.regle.read.motif": "(règle : lecture de fichiers « {{pattern}} »)",
+    "kua.regle.glob.tout": "(règle : toute recherche de fichiers par nom)",
+    "kua.regle.glob.motif": "(règle : recherche de fichiers « {{pattern}} »)",
+    "kua.regle.grep.tout": "(règle : toute recherche dans les fichiers)",
+    "kua.regle.grep.motif": "(règle : recherche du texte « {{pattern}} »)",
+    "kua.regle.list.tout": "(règle : tout affichage de dossier)",
+    "kua.regle.list.motif": "(règle : affichage des dossiers « {{pattern}} »)",
+    "kua.regle.webfetch.tout": "(règle : toute lecture de page web)",
+    "kua.regle.webfetch.motif": "(règle : lecture des pages « {{pattern}} »)",
+    "kua.regle.websearch.tout": "(règle : toute recherche sur le web)",
+    "kua.regle.websearch.motif": "(règle : recherches web « {{pattern}} »)",
+    "kua.regle.task.tout": "(règle : tout lancement de sous-agent)",
+    "kua.regle.task.motif": "(règle : lancement des sous-agents « {{pattern}} »)",
+    "kua.regle.external_directory.tout": "(règle : tout accès hors du projet)",
+    "kua.regle.external_directory.motif": "(règle : accès hors du projet à « {{pattern}} »)",
+    "kua.regle.autre.tout": "(règle « {{permission}} », sans restriction)",
+    "kua.regle.autre.motif": "(règle « {{permission}} » limitée à « {{pattern}} »)",
+    "kua.regle.toutes.motif": "(règle : toute action sur « {{pattern}} »)",
+  },
+  en: {
+    "kua.regle.edit.tout": "(rule: any file edit)",
+    "kua.regle.edit.motif": "(rule: file edits matching “{{pattern}}”)",
+    "kua.regle.bash.tout": "(rule: any command)",
+    "kua.regle.bash.motif": "(rule: commands matching “{{pattern}}”)",
+    "kua.regle.read.tout": "(rule: any file read)",
+    "kua.regle.read.motif": "(rule: file reads matching “{{pattern}}”)",
+    "kua.regle.glob.tout": "(rule: any search for files by name)",
+    "kua.regle.glob.motif": "(rule: file searches matching “{{pattern}}”)",
+    "kua.regle.grep.tout": "(rule: any search inside files)",
+    "kua.regle.grep.motif": "(rule: text searches matching “{{pattern}}”)",
+    "kua.regle.list.tout": "(rule: any folder listing)",
+    "kua.regle.list.motif": "(rule: folder listings matching “{{pattern}}”)",
+    "kua.regle.webfetch.tout": "(rule: any web page read)",
+    "kua.regle.webfetch.motif": "(rule: web pages matching “{{pattern}}”)",
+    "kua.regle.websearch.tout": "(rule: any web search)",
+    "kua.regle.websearch.motif": "(rule: web searches matching “{{pattern}}”)",
+    "kua.regle.task.tout": "(rule: any subagent launch)",
+    "kua.regle.task.motif": "(rule: subagents matching “{{pattern}}”)",
+    "kua.regle.external_directory.tout": "(rule: any access outside the project)",
+    "kua.regle.external_directory.motif": "(rule: access outside the project to “{{pattern}}”)",
+    "kua.regle.autre.tout": "(rule “{{permission}}”, unrestricted)",
+    "kua.regle.autre.motif": "(rule “{{permission}}” limited to “{{pattern}}”)",
+    "kua.regle.toutes.motif": "(rule: any action on “{{pattern}}”)",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
@@ -512,6 +566,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...MENU.fr,
     ...COPIE.fr,
     ...PROTECTION.fr,
+    ...REGLES.fr,
   },
   en: {
     ...COMMANDE.en,
@@ -532,6 +587,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...MENU.en,
     ...COPIE.en,
     ...PROTECTION.en,
+    ...REGLES.en,
   },
 }
 

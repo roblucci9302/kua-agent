@@ -224,6 +224,9 @@ Ajouté :
   par `AssistantMessage.tsx`, `kua_change`), dans le seul message de résumé. La consigne du modèle
   (`packages/core/src/session/compaction.ts`) et le message gardé restent en anglais : le moteur les relit. Essai :
   `tests/unit/kua/resume-titres.test.ts`.
+- Ligne « Approuvé automatiquement » d'une carte : la règle se dit en une phrase (`webview-ui/src/kua/regle.ts`, appelé
+  par `context/language.tsx`, `kua_change`, à la place de `ui.approval.rule`). Motif « * » d'une action connue : « toute
+  modification de fichier » ; autre motif : il reste affiché. Essai : `tests/unit/kua/regle-accord.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
