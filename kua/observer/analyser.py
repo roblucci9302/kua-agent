@@ -1,26 +1,43 @@
-"""Analyse des captures de kua-observer-reseau.yml (python3 standard, aucune dépendance).
+"""Analyse de la séance de kua-observer-reseau.yml (python3 standard, aucune dépendance) : qui a joint quoi.
 
-Lit des captures tcpdump (pcap classique ou pcapng ; liens Ethernet, NULL/LOOP, IP brut, Linux
-SLL) et en tire :
-  (a) les noms des requêtes DNS (UDP ou TCP, port 53) et les adresses de leurs réponses A/AAAA ;
-  (b) les noms SNI des ClientHello TLS (TCP, tout port ; flux réassemblé sur ses 64 premiers Kio) ;
-  (c) les destinations des SYN TCP sortants et des flux UDP (hors 53 et multidiffusion).
-Le relevé lsof (échantillonneur.py) attribue des adresses distantes aux processus de Kua.
+Lit les captures du tcpdump de macOS prises sur `pktap` (pcapng), où chaque paquet porte son programme (et, pour un
+programme qui travaille pour un autre, comme mDNSResponder, celui pour qui il travaille). En tire les noms DNS demandés,
+les connexions TCP et UDP sortantes avec leur nom TLS (SNI, flux réassemblé sur ses 64 premiers Kio), et attribue chacun :
+  Kua       un des programmes du paquet est rattaché à Kua (echantillonneur.py) ;
+  autre     tous sont des services de macOS, ou des programmes du runner et de l'outil ;
+  inconnu   un programme n'a jamais été relevé (mort trop vite), ou n'est rattaché à rien de connu : ni accusé, ni excusé.
+Aucun témoin « sans Kua » n'est retiré : un site que macOS joint aussi reste nommé quand c'est Kua qui le joint.
 
-Non lu : le SNI de QUIC (chiffré par les clés Initial : il faudrait AES, absent de la bibliothèque
-standard) ; un flux QUIC apparaît dans ip-sans-nom.txt si son adresse n'a pas de nom DNS.
+Trois verdicts (verdict.txt et code de sortie) : 0 rien d'autre joint ; 1 un site inattendu (lequel, par quel
+programme) ; 2 pas pu vérifier (agent qui n'a pas travaillé, relevé vide ou sans programmes, sentinelle absente,
+paquets perdus ou ignorés, programme non identifié, outil en panne). La passerelle est sur la boucle locale, qui n'est pas
+capturée : tout ce qui est ici en est sorti, et seuls les SITES_GARDES sont attendus, des seuls programmes de l'éditeur.
 
-Usage : analyser.py --temoin <pcap>... --seance <pcap>... [--lsof <tsv>] --sortie <dossier>
+Non lu : le SNI de QUIC (chiffré ; le flux est nommé par le DNS ou son adresse), ICMP, et le contenu des envois.
+
+Usage : analyser.py --seance <pcapng>... --application <.../Kua.app> --processus <tsv> --vus <txt>
+                    --sentinelles <pid,pid> --verifications <tsv> --requises "<noms>" --journal-capture <tcpdump.log>
+                    --resolveurs <scutil --dns> --sortie <dossier>
+        analyser.py --voit <pid> --seance <pcapng>...    sort 0 si ce programme a un paquet sortant dans la capture
 """
 
 import argparse
 import ipaddress
 import os
+import re
 import struct
 import sys
 
 LIMITE_FLUX = 65536
 EXCLUS_SUFFIXES = (".arpa", ".local")
+# Décision du porteur du 09/12/2026 : le magasin d'extensions Open VSX et sa liste de contrôle sont gardés.
+SITES_GARDES = ("open-vsx.org", "raw.githubusercontent.com")
+VERT, ROUGE, INDETERMINE = 0, 1, 2
+# pktap de macOS : bloc « processus » de pcapng, puis options de paquet (programme, programme servi, sens).
+BLOC_PROCESSUS = 0x80000001
+OPTION_PROGRAMME, OPTION_POUR, OPTION_SENS = 0x8001, 0x8003, 2
+SORTANT = 2
+AUCUN_PROGRAMME = (0, 0xFFFFFFFF)  # le noyau
 
 
 class CaptureIllisible(Exception):
@@ -28,25 +45,43 @@ class CaptureIllisible(Exception):
 
 
 class Releve:
-    def __init__(self):
-        self.questions_dns = set()
+    def __init__(self, resolveurs=None):
+        self.resolveurs = resolveurs  # adresses des résolveurs de la machine ; None : lecture seule, sans les juger
+        self.demandes = {}  # nom DNS demandé -> {(pid, programme)}
         self.noms_par_ip = {}  # ip -> {noms}
-        self.sni = set()
-        self.sni_par_ip = {}  # ip -> {noms}
-        self.syn = set()  # (ip, port)
-        self.udp = set()  # (ip, port)
+        self.connexions = {}  # (proto, src, sport, dst, dport) -> {"qui": set, "neuve": bool, "sni": str|None}
+        self.syn = set()  # (ip, port) des SYN, dans toute capture
         self.paquets = 0
-        self.ignores = 0
+        self.ignores = {}  # (cause, frozenset des programmes) -> nombre de paquets
+        self.attribues = 0  # paquets sortants portant un programme
         self._flux = {}  # (src, sport, dst, dport) -> {"isn": int|None, "segments": {seq: bytes}}
+
+    @property
+    def questions_dns(self):
+        return set(self.demandes)
+
+    @property
+    def sni(self):
+        return {c["sni"] for c in self.connexions.values() if c["sni"]}
+
+    def ignorer(self, cause, qui):
+        cle = (cause, frozenset(qui))
+        self.ignores[cle] = self.ignores.get(cle, 0) + 1
 
     def nommer(self, ip, nom):
         self.noms_par_ip.setdefault(ip, set()).add(nom)
+
+    def connexion(self, cle, qui, neuve):
+        c = self.connexions.setdefault(cle, {"qui": set(), "neuve": False, "sni": None})
+        c["qui"].update(qui)
+        c["neuve"] = c["neuve"] or neuve
 
 
 # ---------- lecture des fichiers ----------
 
 def lire_paquets(chemin):
-    """Rend (lien, octets) pour chaque paquet d'un pcap ou d'un pcapng."""
+    """Rend (lien, octets, programmes, sortant) pour chaque paquet d'un pcap ou d'un pcapng. `programmes` : {(pid, nom)},
+    vide hors de pktap ; `sortant` : None si la capture ne le dit pas."""
     with open(chemin, "rb") as f:
         donnees = f.read()
     if len(donnees) < 24:
@@ -69,32 +104,53 @@ def lire_paquets(chemin):
         pos += 16
         if pos + longueur > len(donnees):
             break  # dernier paquet coupé par l'arrêt de tcpdump
-        yield lien, donnees[pos:pos + longueur]
+        yield lien, donnees[pos:pos + longueur], (), None
         pos += longueur
+
+
+def _options(corps, pos, o):
+    while pos + 4 <= len(corps):
+        code, taille = struct.unpack(o + "HH", corps[pos:pos + 4])
+        if code == 0:
+            return
+        yield code, corps[pos + 4:pos + 4 + taille]
+        pos += 4 + taille + (-taille % 4)
 
 
 def _lire_pcapng(chemin, donnees):
     pos = 0
     o = "<"
-    liens = []
+    liens, programmes = [], []
     while pos + 12 <= len(donnees):
         type_bloc = struct.unpack(o + "I", donnees[pos:pos + 4])[0]
         if type_bloc == 0x0A0D0D0A:
             ordre = donnees[pos + 8:pos + 12]
             o = "<" if ordre == b"\x4d\x3c\x2b\x1a" else ">"
-            liens = []
+            liens, programmes = [], []
         longueur = struct.unpack(o + "I", donnees[pos + 4:pos + 8])[0]
         if longueur < 12 or pos + longueur > len(donnees):
             break
         corps = donnees[pos + 8:pos + longueur - 4]
         if type_bloc == 1 and len(corps) >= 2:
             liens.append(struct.unpack(o + "H", corps[:2])[0])
+        elif type_bloc == BLOC_PROCESSUS and len(corps) >= 4:
+            noms = [v.rstrip(b"\x00").decode("utf-8", "replace") for c, v in _options(corps, 4, o) if c == 2]
+            programmes.append((struct.unpack(o + "I", corps[:4])[0], noms[0] if noms else "?"))
         elif type_bloc == 6 and len(corps) >= 20:
             interface, _, _, capture, _ = struct.unpack(o + "IIIII", corps[:20])
             if interface < len(liens):
-                yield liens[interface], corps[20:20 + capture]
+                qui, sortant = set(), None
+                for code, valeur in _options(corps, 20 + capture + (-capture % 4), o):
+                    if len(valeur) != 4:
+                        continue
+                    nombre = struct.unpack(o + "I", valeur)[0]
+                    if code in (OPTION_PROGRAMME, OPTION_POUR) and nombre < len(programmes):
+                        qui.add(programmes[nombre])
+                    elif code == OPTION_SENS:
+                        sortant = nombre & 3 == SORTANT
+                yield liens[interface], corps[20:20 + capture], qui, sortant
         elif type_bloc == 3 and len(corps) >= 4 and liens:
-            yield liens[0], corps[4:]
+            yield liens[0], corps[4:], (), None
         pos += longueur
 
 
@@ -203,7 +259,7 @@ def _lire_nom(msg, pos, profondeur=0):
     return ".".join(etiquettes).lower().rstrip("."), (fin if fin is not None else pos)
 
 
-def _dns(releve, msg):
+def _dns(releve, msg, qui):
     if len(msg) < 12:
         return
     _, drapeaux, nq, nr, _, _ = struct.unpack("!HHHHHH", msg[:12])
@@ -217,7 +273,9 @@ def _dns(releve, msg):
         questions.append(nom)
     reponse = bool(drapeaux & 0x8000)
     if not reponse:
-        releve.questions_dns.update(n for n in questions if n)
+        for nom in questions:
+            if nom:
+                releve.demandes.setdefault(nom, set()).update(qui)
         return
     # Réponse : chaque adresse est rattachée au nom demandé (la chaîne CNAME est suivie).
     alias = {}
@@ -300,33 +358,52 @@ def _reassembler(etat):
 
 # ---------- analyse ----------
 
-def _paquet(releve, lien, d):
-    couche = _ip_depuis_lien(lien, d)
-    if couche is None:
-        releve.ignores += 1
+def _port_53(releve, proto, src, sport, dst, dport, message, qui, sortant):
+    """Un envoi vers le port 53 d'une autre adresse qu'un résolveur de la machine est une connexion comme une autre."""
+    hors_resolveurs = sortant and dport == 53 and releve.resolveurs is not None and dst not in releve.resolveurs
+    if hors_resolveurs:
+        releve.connexion((proto, src, sport, dst, dport), qui, True)
+    if not message:
         return
-    ip = _decoder_ip(*couche)
+    try:
+        _dns(releve, message, qui)
+    except (ValueError, struct.error, IndexError):
+        releve.ignorer("dns illisible", qui)
+
+
+def _paquet(releve, lien, d, qui, sortant):
+    couche = _ip_depuis_lien(lien, d)
+    ip = _decoder_ip(*couche) if couche is not None else None
     if ip is None:
-        releve.ignores += 1
+        type_trame = f" 0x{d[12:14].hex()}" if lien == 1 and len(d) >= 14 else ""
+        releve.ignorer(f"trame non lue{type_trame}" if couche is None else "paquet IP non lu", qui)
         return
     src, dst, proto, charge = ip
+    if sortant and qui:
+        releve.attribues += 1
     if proto == 17 and len(charge) >= 8:
         sport, dport = struct.unpack("!HH", charge[:4])
         if 53 in (sport, dport):
-            _dns(releve, charge[8:])
-        elif not _multidiffusion(dst) and dport != 5353:
-            releve.udp.add((dst, dport))
+            _port_53(releve, "udp", src, sport, dst, dport, charge[8:], qui, sortant)
+        elif sortant and not _multidiffusion(dst) and dport != 5353:
+            releve.connexion(("udp", src, sport, dst, dport), qui, True)
         return
     if proto == 6 and len(charge) >= 20:
         sport, dport, seq = struct.unpack("!HHI", charge[:8])
         decalage = (charge[12] >> 4) * 4
         drapeaux = charge[13]
         donnees = charge[decalage:]
+        if 53 in (sport, dport):
+            message = donnees[2:2 + struct.unpack("!H", donnees[:2])[0]] if len(donnees) > 2 else b""
+            _port_53(releve, "tcp", src, sport, dst, dport, message, qui, sortant)
+            return
         if drapeaux & 0x02 and not drapeaux & 0x10:
             releve.syn.add((dst, dport))
-        if 53 in (sport, dport) and len(donnees) > 2:
-            _dns(releve, donnees[2:2 + struct.unpack("!H", donnees[:2])[0]])
+        # Une capture sans sens (hors pktap) se lit encore pour ses noms ; elle n'attribue rien.
+        if sortant is False:
             return
+        if sortant:
+            releve.connexion(("tcp", src, sport, dst, dport), qui, bool(drapeaux & 0x02 and not drapeaux & 0x10))
         cle = (src, sport, dst, dport)
         etat = releve._flux.setdefault(cle, {"isn": None, "segments": {}})
         if drapeaux & 0x02:
@@ -336,61 +413,137 @@ def _paquet(releve, lien, d):
             if ((seq - base) & 0xFFFFFFFF) < LIMITE_FLUX:
                 etat["segments"].setdefault(seq, donnees)
         return
-    releve.ignores += 1
+    releve.ignorer("paquet TCP ou UDP coupé" if proto in (6, 17) else f"protocole {proto}", qui)
 
 
-def analyser_captures(chemins):
-    releve = Releve()
+def analyser_captures(chemins, resolveurs=None):
+    releve = Releve(resolveurs)
     for chemin in chemins:
-        for lien, d in lire_paquets(chemin):
+        for lien, d, qui, sortant in lire_paquets(chemin):
             releve.paquets += 1
             try:
-                _paquet(releve, lien, d)
+                _paquet(releve, lien, d, qui, sortant)
             except (ValueError, struct.error, IndexError):
-                releve.ignores += 1
-    for (_, _, dst, _), etat in releve._flux.items():
+                releve.ignorer("paquet illisible", qui)
+    for (src, sport, dst, dport), etat in releve._flux.items():
         nom = _sni(_reassembler(etat))
         if nom:
-            releve.sni.add(nom)
-            releve.sni_par_ip.setdefault(dst, set()).add(nom)
+            releve.connexion(("tcp", src, sport, dst, dport), (), False)
+            releve.connexions[("tcp", src, sport, dst, dport)]["sni"] = nom
     releve._flux = {}
     return releve
 
 
-def _ip_distante(nom):
-    """« a:1->b:2 (ETAT) » ou « [x]:1->[y]:2 » -> adresse distante, ou None."""
-    if "->" not in nom:
-        return None
-    distante = nom.split("->", 1)[1].split(" ", 1)[0]
-    if distante.startswith("["):
-        return distante[1:distante.find("]")]
-    return distante.rsplit(":", 1)[0]
+def _programmes(qui):
+    return {pid for pid, _ in qui if pid not in AUCUN_PROGRAMME}
 
 
-def lire_lsof(chemin):
-    """Relevé de echantillonneur.py (horodatage, pid, commande, proto, nom) -> {ip: {commandes}}."""
-    kua = {}
-    if not chemin or not os.path.exists(chemin):
-        return kua
-    with open(chemin, encoding="utf-8", errors="replace") as f:
-        for ligne in f:
-            champs = ligne.rstrip("\n").split("\t")
-            if len(champs) != 5:
-                continue
-            ip = _ip_distante(champs[4])
-            if not ip:
-                continue
-            try:
-                if ipaddress.ip_address(ip).is_loopback:
-                    continue
-            except ValueError:
-                continue
-            kua.setdefault(ip, set()).add(champs[2])
-    return kua
+def attribuer(qui, kua, categories):
+    """« oui » (Kua), « non » (macOS, runner, outil) ou « inconnu »."""
+    pids = _programmes(qui)
+    if pids & kua:
+        return "oui"
+    return "non" if pids and all(categories.get(p) in ("macos", "hors") for p in pids) else "inconnu"
 
 
-def _domaines(releve):
-    return releve.questions_dns | releve.sni
+def releve_des_sites(releve, kua, categories, sentinelles):
+    """{nom: {"a": {attributions}, "par": {programmes}, "pids": {pid: programme}, "ip": {adresses}, "src": {...}}}."""
+    sites = {}
+
+    def noter(nom, qui, source, ip=None):
+        if _programmes(qui) & sentinelles:
+            return
+        s = sites.setdefault(nom, {"a": set(), "par": set(), "pids": {}, "ip": set(), "src": set()})
+        s["a"].add(attribuer(qui, kua, categories))
+        s["pids"].update({p: n for p, n in qui if p not in AUCUN_PROGRAMME})
+        s["par"].update(n for p, n in qui if p not in AUCUN_PROGRAMME and n not in ("", "?"))
+        s["src"].add(source)
+        if ip:
+            s["ip"].add(ip)
+
+    for nom, qui in releve.demandes.items():
+        if not nom.endswith(EXCLUS_SUFFIXES):
+            noter(nom, qui, "dns")
+    for (_, _, _, dst, _), c in releve.connexions.items():
+        # Les suites d'une connexion ouverte avant la capture, envoyées par le noyau seul, ne sont à personne.
+        if not c["neuve"] and not _programmes(c["qui"]):
+            continue
+        if c["sni"]:
+            noter(c["sni"], c["qui"], "sni", dst)
+        else:
+            for nom in releve.noms_par_ip.get(dst) or {dst}:
+                noter(nom, c["qui"], "adresse", dst)
+    for nom, s in sites.items():
+        s["ip"].update(ip for ip, noms in releve.noms_par_ip.items() if nom in noms)
+    return sites
+
+
+def _attribution(s):
+    return "oui" if "oui" in s["a"] else "inconnu" if "inconnu" in s["a"] else "non"
+
+
+def _nommer(nom, s):
+    return f"{nom}, par {', '.join(sorted(s['par'])) or 'un programme non dit'}"
+
+
+def editeur(application, commande):
+    """Vrai pour un programme de l'éditeur : ni le moteur, ni une commande de l'agent."""
+    return commande.startswith((f"{application}/Contents/MacOS/", f"{application}/Contents/Frameworks/"))
+
+
+def pertes(journal):
+    """Doutes tirés du journal de tcpdump : la ligne du noyau doit être là, et toutes les pertes à zéro."""
+    perdus = re.findall(r"^(\d+) packets? dropped by (kernel|interface)", journal, re.M)
+    if not any(qui == "kernel" for _, qui in perdus):
+        return ["perte de la capture inconnue : tcpdump n'a pas dit ce que le noyau a perdu"]
+    return [f"{n} paquet(s) perdu(s) par la capture ({qui})" for n, qui in perdus if int(n)]
+
+
+def resolveurs_de(texte):
+    """Adresses des résolveurs dans la sortie de « scutil --dns »."""
+    return {a.split("%")[0] for a in re.findall(r"^\s*nameserver\[\d+\] : (\S+)", texte, re.M)}
+
+
+def juger(releve, sites, sentinelles, verifications, requises, kua, commandes, application):
+    """Rend (code, lignes du verdict)."""
+    # Un site gardé n'est permis qu'aux programmes de l'éditeur : le moteur ou une commande qui le joint est inattendu.
+    hors_editeur = {n: {nom for p, nom in s["pids"].items()
+                        if p in kua and not editeur(application, commandes.get(p, ""))}
+                    for n, s in sites.items()}
+    inattendus, gardes = [], []
+    for n, s in sorted(sites.items()):
+        if _attribution(s) != "oui":
+            continue
+        if n in SITES_GARDES and not hors_editeur[n]:
+            gardes.append(f"permis (gardé par le porteur) : {_nommer(n, s)}")
+        else:
+            inattendus.append(f"INATTENDU : {_nommer(n, s)}")
+    doutes = [f"vérification « {n} » : {verifications.get(n, 'absente')}" for n in requises
+              if verifications.get(n) != "ok"]
+    doutes += [f"vérification « {n} » : {e}" for n, e in verifications.items() if n not in requises and e != "ok"]
+    if not releve.attribues:
+        doutes.append("capture vide ou sans programme : rien à attribuer")
+    vus = {pid for c in releve.connexions.values() for pid in _programmes(c["qui"])}
+    if len(sentinelles) != 2 or not sentinelles <= vus:
+        doutes.append("sentinelle de début ou de fin absente : la capture ne couvre pas toute la séance")
+    if not commandes:
+        doutes.append("aucun programme de Kua relevé")
+    # Un programme non identifié à côté d'un programme permis ne l'est pas pour autant.
+    doutes += [f"programme non identifié : {_nommer(n, s)}" for n, s in sorted(sites.items())
+               if "inconnu" in s["a"]]
+    causes = {}
+    for (cause, qui), n in releve.ignores.items():
+        total, de_kua = causes.get(cause, (0, 0))
+        causes[cause] = total + n, de_kua + (n if _programmes(qui) & kua else 0)
+    doutes += [f"paquet(s) d'un programme de Kua ignoré(s), {c} : {k}" for c, (_, k) in sorted(causes.items()) if k]
+    ignores = [f"paquets ignorés : {c} : {n}" for c, (n, _) in sorted(causes.items())]
+    if inattendus:
+        return ROUGE, ["SITE INATTENDU : Kua a joint autre chose que sa passerelle.", *inattendus,
+                       *(f"et aussi, pas pu vérifier : {d}" for d in doutes), *gardes, *ignores]
+    if doutes:
+        return INDETERMINE, ["PAS PU VÉRIFIER : ce run ne dit rien de ce que Kua joint.", *doutes, *gardes, *ignores]
+    return VERT, ["RIEN D'AUTRE JOINT pendant cette séance : hors sa passerelle locale, Kua n'a joint que les sites "
+                  "permis ci-dessous.", *(gardes or ["(aucun)"]), *ignores]
 
 
 def _ecrire(chemin, lignes):
@@ -399,72 +552,78 @@ def _ecrire(chemin, lignes):
             f.write(ligne + "\n")
 
 
+def _lire_lignes(chemin):
+    with open(chemin, encoding="utf-8", errors="replace") as f:
+        return [ligne.rstrip("\n") for ligne in f if ligne.strip()]
+
+
+def _lire_texte(chemin):
+    with open(chemin, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def _analyse(a):
+    resolveurs = resolveurs_de(_lire_texte(a.resolveurs))
+    releve = analyser_captures(a.seance, resolveurs)
+    commandes = {int(l.split("\t")[0]): l.split("\t", 3)[-1] for l in _lire_lignes(a.processus)}
+    categories = {int(l.split("\t")[0]): l.split("\t")[1] for l in _lire_lignes(a.vus)}
+    marques = {p for p, c in categories.items() if c == "marque"}
+    kua = set(commandes) | marques
+    sentinelles = {int(x) for x in a.sentinelles.split(",") if x}
+    verifications = {}
+    for ligne in _lire_lignes(a.verifications):
+        nom, etat = ligne.split("\t")[:2]
+        verifications[nom] = etat if verifications.get(nom) in (None, "ok") else verifications[nom]
+    sites = releve_des_sites(releve, kua, categories, sentinelles)
+    code, verdict = juger(releve, sites, sentinelles, verifications, a.requises.split(), kua, commandes, a.application)
+    doutes = pertes(_lire_texte(a.journal_capture))
+    if not marques:
+        doutes.append("aucun programme reconnu à la variable de la séance : un orphelin passerait inaperçu")
+    if not resolveurs:
+        doutes.append("résolveurs de la machine inconnus")
+    if doutes:
+        if code == VERT:
+            code = INDETERMINE
+            verdict[0] = "PAS PU VÉRIFIER : ce run ne dit rien de ce que Kua joint."
+        verdict[1:1] = [f"et aussi, pas pu vérifier : {d}" if code == ROUGE else d for d in doutes]
+
+    # Colonnes lues par outils/domaines-couverts.sh : 4e = attribué à Kua, 6e = retenu ; 7e = d'où vient la demande.
+    bruts = ["# domaine\tsources\tadresses\tkua\tprogrammes\tretenu\torigine"]
+    for nom, s in sorted(sites.items()):
+        attribution = _attribution(s)
+        origine = {"oui": "kua", "inconnu": "non-rattache"}.get(attribution) or (
+            "hors" if any(categories.get(p) == "hors" for p in s["pids"]) else "macos")
+        bruts.append("\t".join([nom, ",".join(sorted(s["src"])), ",".join(sorted(s["ip"])) or "-", attribution,
+                                ",".join(sorted(s["par"])) or "-", "non" if attribution == "non" else "oui", origine]))
+    _ecrire(os.path.join(a.sortie, "domaines-seance-bruts.txt"), bruts)
+    _ecrire(os.path.join(a.sortie, "domaines-kua.txt"),
+            [n for n, s in sorted(sites.items()) if _attribution(s) == "oui"])
+    verdict.append(f"capture : {releve.paquets} paquets ({sum(releve.ignores.values())} ignorés), {len(sites)} sites")
+    return code, verdict
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--temoin", nargs="+", required=True)
     p.add_argument("--seance", nargs="+", required=True)
-    p.add_argument("--lsof")
-    p.add_argument("--sortie", required=True)
+    p.add_argument("--voit", type=int)
+    for option in ("--application", "--processus", "--vus", "--sentinelles", "--verifications", "--requises",
+                   "--journal-capture", "--resolveurs", "--sortie"):
+        p.add_argument(option)
     a = p.parse_args(argv)
-    for chemin in a.temoin + a.seance:
-        if not os.path.isfile(chemin):
-            print(f"ECHEC : capture absente : {chemin}", file=sys.stderr)
+    if a.voit is not None:
+        try:
+            releve = analyser_captures(a.seance)
+        except (CaptureIllisible, OSError, struct.error):
             return 1
-    try:
-        temoin = analyser_captures(a.temoin)
-        seance = analyser_captures(a.seance)
-    except CaptureIllisible as e:
-        print(f"ECHEC : {e}", file=sys.stderr)
-        return 1
-    kua = lire_lsof(a.lsof)
+        return 0 if any(a.voit in _programmes(c["qui"]) for c in releve.connexions.values()) else 1
     os.makedirs(a.sortie, exist_ok=True)
-
-    vus_temoin = _domaines(temoin)
-    ips_temoin = {ip for ip, _ in temoin.syn | temoin.udp}
-    _ecrire(os.path.join(a.sortie, "temoin.txt"), sorted(vus_temoin))
-
-    ips_par_nom = {}
-    for source in (seance.noms_par_ip, seance.sni_par_ip):
-        for ip, noms in source.items():
-            for nom in noms:
-                ips_par_nom.setdefault(nom, set()).add(ip)
-
-    retenus = []
-    bruts = ["# domaine\tsources\tadresses\tkua_lsof\tdans_temoin\tretenu"]
-    for nom in sorted(_domaines(seance)):
-        sources = ",".join(s for s, ens in (("dns", seance.questions_dns), ("sni", seance.sni)) if nom in ens)
-        ips = sorted(ips_par_nom.get(nom, ()))
-        attribue = "oui" if any(ip in kua for ip in ips) else ("non" if ips else "inconnu")
-        dans_temoin = nom in vus_temoin
-        if dans_temoin:
-            retenu = "non (temoin)"
-        elif nom.endswith(EXCLUS_SUFFIXES):
-            retenu = "non (resolution locale)"
-        else:
-            retenu = "oui"
-            retenus.append(nom)
-        bruts.append("\t".join([nom, sources, ",".join(ips) or "-", attribue,
-                                "oui" if dans_temoin else "non", retenu]))
-    _ecrire(os.path.join(a.sortie, "domaines-seance-bruts.txt"), bruts)
-    _ecrire(os.path.join(a.sortie, "domaines-kua.txt"), retenus)
-
-    nommees = set(seance.noms_par_ip) | set(seance.sni_par_ip)
-    sans_nom = ["# adresse\tproto\tports\tkua_lsof\tprocessus\tvue_au_temoin"]
-    destinations = {}
-    for proto, ens in (("tcp", seance.syn), ("udp", seance.udp)):
-        for ip, port in ens:
-            if ip not in nommees:
-                destinations.setdefault((ip, proto), set()).add(port)
-    for (ip, proto), ports in sorted(destinations.items()):
-        sans_nom.append("\t".join([ip, proto, ",".join(str(x) for x in sorted(ports)),
-                                   "oui" if ip in kua else "non", ",".join(sorted(kua.get(ip, ()))) or "-",
-                                   "oui" if ip in ips_temoin else "non"]))
-    _ecrire(os.path.join(a.sortie, "ip-sans-nom.txt"), sans_nom)
-
-    print(f"temoin : {temoin.paquets} paquets, {len(vus_temoin)} domaines ; "
-          f"seance : {seance.paquets} paquets ({seance.ignores} ignores), {len(_domaines(seance))} domaines, "
-          f"{len(retenus)} retenus pour Kua, {len(sans_nom) - 1} adresses sans nom")
-    return 0
+    try:
+        code, verdict = _analyse(a)
+    except Exception as e:  # une panne de l'outil n'est ni un succès ni un site inattendu
+        code, verdict = INDETERMINE, ["PAS PU VÉRIFIER : l'analyse a échoué.", f"{type(e).__name__} : {e}"]
+    _ecrire(os.path.join(a.sortie, "verdict.txt"), verdict)
+    print("\n".join(verdict))
+    return code
 
 
 if __name__ == "__main__":

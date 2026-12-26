@@ -435,6 +435,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I kua/observer/essais/test_faux_modele.py
 
+      - name: Essais de l'observation du reseau
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I kua/observer/essais/test_analyser.py
+          python3 -I kua/observer/essais/test_echantillonneur.py
+
   essais-mac:
     name: essais-mac
     runs-on: macos-15

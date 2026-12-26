@@ -13,6 +13,8 @@ de l'utilisateur, du plus récent au plus ancien : le plus récent qui en porte 
 ajoute « [TASK RESUMPTION] » après la demande, sans mot ; le scénario de la demande vaut encore).
 Scénario « texte seul » (MOT_SCENARIO_TEXTE) : la réponse est TEXTE_SCENARIO, sans outil, quel que
 soit le nombre de résultats.
+Scénario « temoin-reseau » (observation du réseau) : COMMANDE_TEMOIN_RESEAU, puis un texte ; « temoin-reseau-detache » :
+COMMANDE_TEMOIN_DETACHE.
 Scénario « réponse lente » (fiche N2, MOT_SCENARIO_LENT) : MORCEAUX_LENTS, chacun envoyé après
 PAUSE_LENTE secondes (flux seulement), dont un code en ligne ; de quoi voir le signe « en cours »
 pendant la réponse.
@@ -68,6 +70,12 @@ MARQUEUR = "kua-observation : fichier ecrit par l'agent"
 COMMANDE = "printf 'kua-observation : commande lancee par l agent\\n' > commande-lancee.txt"
 MODELE = "faux-modele"
 MOT_SCENARIO_TEXTE = "kua-scenario:texte"
+# Séance témoin de l'observation du réseau : la commande lance temoin_inattendu.py, posé dans le dossier ouvert.
+MOT_SCENARIO_TEMOIN_RESEAU = "kua-scenario:temoin-reseau"
+COMMANDE_TEMOIN_RESEAU = "python3 -I temoin_inattendu.py && touch temoin-fini"
+# Témoin détaché : son parent rend la main tout de suite ; l'enfant, hors de l'arbre, joint puis crée temoin-fini.
+MOT_SCENARIO_TEMOIN_DETACHE = "kua-scenario:temoin-reseau-detache"
+COMMANDE_TEMOIN_DETACHE = "python3 -I temoin_detache.py"
 # Une réponse avec un bloc de code : sa coloration vient du second fichier de la page (kua-suite.js).
 MOT_SCENARIO_CODE = "kua-scenario:code"
 # Page en plusieurs fichiers : une modification de fichier (la première chose affichée dans la vue) et un diagramme.
@@ -353,6 +361,11 @@ def decider(corps, dossier, temoin_panne=None):
     if _est_un_resume(corps):
         return _decider_resume(corps)
     question = _texte_du_scenario(corps)
+    if MOT_SCENARIO_TEMOIN_RESEAU in question:
+        if "bash" not in _outils_proposes(corps) or _resultats_depuis_la_demande(corps):
+            return _texte_simple("Témoin lancé.")
+        return {"type": "outil", "nom": "bash", "arguments": {
+            "command": COMMANDE_TEMOIN_DETACHE if MOT_SCENARIO_TEMOIN_DETACHE in question else COMMANDE_TEMOIN_RESEAU, "workdir": dossier, "description": "Joint une adresse temoin"}}
     if MOT_DIAGRAMME in question:
         textes = {"-casse": TEXTE_DIAGRAMME_CASSE, "-temoin": TEXTE_DIAGRAMME_TEMOIN}
         suite = question.split(MOT_DIAGRAMME, 1)[1]

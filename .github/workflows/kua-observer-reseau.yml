@@ -1,10 +1,10 @@
 name: Kua - observer le reseau (macOS x64)
 
-# Seance type de Kua sur un Mac de GitHub, relevee au niveau du systeme : noms DNS demandes,
-# noms TLS (SNI) et connexions, captures par tcpdump ; un temoin de meme duree sans Kua est
-# retire. Kua (application assemblee par kua-assembler.yml) s'ouvre sur un dossier jetable avec
-# un profil jetable ; un faux modele local fait ecrire un fichier et lancer une commande par
-# l'agent ; Kua est ensuite quitte. Code : kua/observer/.
+# Seance type de Kua sur un Mac de GitHub : qui joint quoi, programme par programme (tcpdump sur
+# pktap). Kua (application assemblee par kua-assembler.yml) parle a la passerelle locale de
+# kua/passerelle/, derriere laquelle un faux modele lui fait ecrire un fichier et lancer une
+# commande ; la connexion est celle d'une personne invitee. Trois verdicts : rien d'autre joint
+# (vert), un site inattendu, ou pas pu verifier (rouges, message distinct). Code : kua/observer/.
 # Aucune cle : un vrai modele se joue par kua-vrai-modele.yml.
 # Lancement a la main uniquement.
 on:
@@ -15,6 +15,16 @@ on:
         required: true
         default: "48301832523"
         type: string
+      temoin_inattendu:
+        description: "Seance temoin : un programme joint expres example.com (le run DOIT sortir rouge)"
+        required: false
+        default: false
+        type: boolean
+      temoin_detache:
+        description: "Seance temoin detachee : le meme, son parent mort tout de suite (le run DOIT sortir rouge)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -31,11 +41,19 @@ jobs:
     timeout-minutes: 30
     env:
       ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+      TEMOIN_INATTENDU: ${{ inputs.temoin_inattendu }}
+      TEMOIN_DETACHE: ${{ inputs.temoin_detache }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+
+      # Le banc d'ecran et la passerelle (fichiers .ts executes tels quels).
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
 
       # Le contexte runner n'est pas lisible dans l'env du job : chemins poses ici.
       - name: Chemins de travail
@@ -49,12 +67,15 @@ jobs:
       - name: Essais des outils d'observation
         run: |
           bash -n kua/observer/observer.sh
+          node --check kua/observer/seance.mjs
           for f in kua/observer/*.py kua/observer/essais/*.py; do
             python3 -I -m py_compile "${f}"
           done
+          CODE=0
           for f in kua/observer/essais/test_*.py; do
-            python3 -I "${f}"
+            python3 -I "${f}" || CODE=1
           done
+          exit "${CODE}"
 
       - name: Verifier le run d'assemblage
         env:
@@ -99,13 +120,11 @@ jobs:
           test -d "${APP}"
           codesign --verify --deep --verbose=2 "${APP}"
 
-      - name: Preparer le profil jetable et le dossier ouvert
+      - name: Preparer les resultats
         run: kua/observer/observer.sh preparer
 
-      - name: Temoin sans Kua
-        run: kua/observer/observer.sh temoin
-
-      - name: Seance de Kua
+      - name: Seance de Kua observee
+        timeout-minutes: 15
         run: kua/observer/observer.sh seance
 
       - name: Analyser les captures
@@ -121,6 +140,6 @@ jobs:
           if-no-files-found: error
 
       # Apres le depot de l'artefact : un run rouge garde ses preuves.
-      - name: Verifications
+      - name: Verdict
         if: ${{ !cancelled() }}
         run: kua/observer/observer.sh verifier
