@@ -48,8 +48,11 @@ export function preparerReglages(environnement, cle) {
   return configuration;
 }
 
-// Ébauche : celui du service, dont le plafond repart chaque jour.
-export const magasinDuLancement = (jetons) => creerMagasinMemoire(jetons);
+/** Celui du service, où le plafond repart chaque jour ; ici un lancement entier compte pour un seul jour, même à cheval sur deux. */
+export function magasinDuLancement(jetons) {
+  const magasin = creerMagasinMemoire(jetons);
+  return { ...magasin, reserver: (demande) => magasin.reserver({ ...demande, jour: "lancement" }) };
+}
 
 /** Ce qu'une demande a de particulier, sans un mot de son texte. */
 export function formeDe(corps) {
@@ -132,7 +135,7 @@ function demarrer(dossier, cle) {
   const journal = (entree) => process.stdout.write(`${JSON.stringify({ date: new Date().toISOString(), ...entree })}\n`);
   const connexion = { ...comptes, comptes: creerComptesMemoire(), service: creerFauxService(), apresReponse: () => undefined };
   const appeler = suivre((adresse, options) => fetch(adresse, options), journal);
-  const serveur = creerServeur(creerPasserelle({ reglages, magasin: creerMagasinMemoire(jetons), journal, connexion, appeler, table: TABLE_OUVERTE }));
+  const serveur = creerServeur(creerPasserelle({ reglages, magasin: magasinDuLancement(jetons), journal, connexion, appeler, table: TABLE_OUVERTE }));
   serveur.on("error", (erreur) => {
     process.stderr.write(`passerelle arrêtée : ${erreur.code ?? erreur.name}\n`);
     process.exit(1);
