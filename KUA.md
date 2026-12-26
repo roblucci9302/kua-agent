@@ -106,24 +106,12 @@ Ajouté :
   `domaines-kua.txt`, `domaines-seance-bruts.txt`, `version-agent.txt` (version de l'agent de
   l'application observée), `assemblage.json` (repris de l'assemblage) et les captures brutes (artefact `observation-reseau`, gardé
   30 jours).
-  Entrée `modele` : `faux` (défaut, ci-dessus) ou `anthropic` (vrai modèle `claude-haiku-5-5`,
-  payant, pour les essais avec la clé du porteur seulement). En `anthropic` : le secret
-  `ANTHROPIC_API_KEY` n'est donné qu'à l'étape de séance et au garde-fou ; `observer.sh` le retire
-  de son environnement dès le départ et ne le donne qu'à Kua, lancé par son exécutable (l'outil
-  en ligne de commande le passerait à `open` en argument `--env`) ; le profil du moteur refuse
-  modifications, commandes et pages web ; le dossier ouvert ne porte qu'un code tiré au hasard
-  (`KUA` + 16 chiffres hexadécimaux) écrit à l'envers, avec la consigne de le rendre à l'endroit ;
-  le pilote pose UNE question, après la connexion de l'extension au moteur (journal du moteur) ;
-  `extraire_reponse.py` lit ensuite dans `kua.db` (lecture seule) les messages de l'assistant
-  (fournisseur, modèle, parties texte) vers `reponse-modele.json`, et `code-attendu.txt` (le code
-  à l'endroit) n'est écrit qu'après la séance. Vérifications : `kua_lance`, `reponse_modele`,
-  `kua_quitte`, `domaines_produits`. Garde-fou : si la valeur de la clé se trouve dans les
-  résultats, ils sont détruits avant le dépôt et le run échoue.
+  Aucune clé : un vrai modèle se joue par `kua-vrai-modele.yml` (plus bas).
   `faux_modele.py` note l'empreinte de l'autorisation reçue ; `--usage-sur-demande` (essais de la
   passerelle) ne rend l'usage d'un flux que s'il est demandé.
   Essais sans réseau : `kua/observer/essais/test_*.py`.
-  **À reprendre depuis M4b-1** : les deux séances donnent encore leur modèle par un fournisseur écrit dans le profil
-  (`faux`, `anthropic`), que Kua écarte désormais ; elles échoueront tant qu'elles ne passent pas par la passerelle.
+  **À reprendre depuis M4b-1** : la séance donne encore son modèle par un fournisseur écrit dans le profil
+  (`faux`), que Kua écarte désormais ; elle échouera tant qu'elle ne passe pas par la passerelle.
 - `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
   `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
   `mesurer-coque.mjs` (passerelle locale de `kua/passerelle/`, faux modèle de `kua/observer/` à la place du
@@ -1412,8 +1400,6 @@ Observer ce que Kua joint (`<assembler>` : run réussi de `kua-assembler.yml`, a
 
 ```bash
 gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>
-# vrai modèle (payant, accord du porteur) : la réponse rend-elle le code ? (outils/agent-a-repondu.sh du projet)
-gh workflow run kua-observer-reseau.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=anthropic
 ```
 
 Vérifier un changement à l'écran, sur un Mac de GitHub (construit et assemble ce qui manque, puis
@@ -1425,6 +1411,16 @@ lire le compte rendu, puis relancer si besoin.
 ```bash
 kua/ecran/verifier-sur-github.sh <branche> kua/ecran/scenarios/question-et-refus.json --sortie <dossier>
 kua/ecran/verifier-sur-github.sh --dernier <branche> [mode...]   # 0 si la tête de la branche a déjà un compte rendu vert (avec ces modes)
+```
+
+Jouer quatre petites tâches (question, bug, fonction, refus) dans la vraie application, jugées sur les fichiers laissés et
+par des essais que l'agent ne voit pas (`kua/vrai-modele/`). Par défaut un faux fournisseur ; avec `modele=reel`, Claude Haiku,
+0,50 $ au plus, tenu par la passerelle. La clé n'est donnée qu'à la passerelle, sous un utilisateur à part, et le run s'arrête
+avant toute tâche si elle n'est pas prouvée hors de portée de l'agent. `kua/garde-fuite.mjs` contrôle tout dépôt :
+
+```bash
+gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>            # 0 $
+gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=reel
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :
