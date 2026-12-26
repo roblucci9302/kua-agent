@@ -52,14 +52,15 @@ for PID in ${OUVRIERS} ${LANCEURS}; do ps -o pid=,user=,comm= -p "${PID}"; done
 # Ce dont le job se sert encore après Kua : le programme de GitHub, les actions téléchargées, et nos scripts.
 LIEUX=( /Users/runner/actions-runner /Users/runner/work )
 SAUF=( /Users/runner/work/_temp )
-# Un lanceur rangé ailleurs compte aussi ; ceux du système sont déjà hors d'atteinte.
+RACINES=( /Users /private/tmp /private/var/tmp "${PRIVE}" /private/var/folders )
+# Un lanceur rangé ailleurs compte aussi, ses journaux compris ; ceux du système sont déjà hors d'atteinte.
 for PID in ${OUVRIERS} ${LANCEURS}; do
   LIEU="$( dirname "$( ps -o comm= -p "${PID}" )" )"
-  case "${LIEU}/" in /Users/runner/actions-runner/* | /bin/ | /sbin/ | /usr/bin/ | /usr/sbin/ | /usr/libexec/) ;; /*) LIEUX+=( "${LIEU}" ); ls -la "${LIEU}" ;; *) echec "emplacement d'un lanceur inconnu" 3 ;; esac
+  case "${LIEU}/" in /Users/runner/actions-runner/* | /bin/ | /sbin/ | /usr/bin/ | /usr/sbin/ | /usr/libexec/) ;; /*) LIEUX+=( "${LIEU}" ); RACINES+=( "${LIEU}" ); ls -la "${LIEU}" ;; *) echec "emplacement d'un lanceur inconnu" 3 ;; esac
 done
 while IFS= read -r DOSSIER; do SAUF+=( "${DOSSIER}" ); done < <( find /Users/runner/actions-runner -maxdepth 3 -type d -name _diag )
 {
-  for DOSSIER in /Users /private/tmp /private/var/tmp "${PRIVE}" /private/var/folders; do echo "racine ${DOSSIER}"; done
+  for DOSSIER in "${RACINES[@]}"; do echo "racine ${DOSSIER}"; done
   for DOSSIER in /private/tmp /private/var/folders; do echo "prises ${DOSSIER}"; done
   for PID in ${PASSERELLES}; do echo "programme passerelle ${PID}"; done
   for PID in ${OUVRIERS}; do echo "programme Runner.Worker ${PID}"; done
