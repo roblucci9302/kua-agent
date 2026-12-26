@@ -19,8 +19,9 @@ const DELAI = 120_000
 const ALLUME = { sandbox: { enabled: true } }
 const ETEINT = { sandbox: { enabled: false } }
 const JETON = "jeton-invente-de-l-utilisateur"
-/** Des accès internes de Kua, inventés. */
+/** Des accès internes de Kua, et une clé que le moteur pose lui-même dans ses variables. Tous inventés. */
 const INTERNES = {
+  AICORE_SERVICE_KEY: "cle-de-service-inventee",
   KILO_MACHINE_ID: "machine-inventee",
   KILO_CONSOLE_TOKEN: "console-inventee",
   KILO_BROWSER_BROKER_TOKEN: "navigateur-invente",
@@ -49,8 +50,11 @@ function variables(valeurs: Readonly<Record<string, string | undefined>>) {
   }
 }
 
-/** Un modèle qui répond toujours la même chose. */
+/** Un modèle qui répond toujours la même chose ; `demandee` : il charge d'abord cette compétence, par son outil. */
 let modele: ReturnType<typeof Bun.serve>
+let demandee: string | undefined
+/** Le moteur ne lit qu'une fois le dossier personnel où il cherche `~/.agents` : celui du premier essai. */
+let premiere: string | undefined
 
 beforeAll(() => {
   if (systeme) Object.defineProperty(process, "platform", { ...systeme, value: "darwin" })
@@ -63,12 +67,20 @@ beforeAll(() => {
     choices: [{ index: 0, delta, finish_reason }],
     ...(finish_reason ? { usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } } : {}),
   })
-  const flux = [morceau({ role: "assistant", content: "vu" }, null), morceau({}, "stop")]
-  const corps = `${flux.map((un) => `data: ${JSON.stringify(un)}\n\n`).join("")}data: [DONE]\n\n`
+  const repondre = (delta: object, fin: string) => {
+    const flux = [morceau({ role: "assistant", ...delta }, null), morceau({}, fin)]
+    const corps = `${flux.map((un) => `data: ${JSON.stringify(un)}\n\n`).join("")}data: [DONE]\n\n`
+    return new Response(corps, { headers: { "content-type": "text/event-stream" } })
+  }
   modele = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: () => new Response(corps, { headers: { "content-type": "text/event-stream" } }),
+    fetch: async (recue) => {
+      const { messages } = (await recue.json()) as { messages: { role: string }[] } // as : la forme de cette route
+      if (demandee === undefined || messages.some(({ role }) => role === "tool")) return repondre({ content: "vu" }, "stop")
+      const appel = { name: "skill", arguments: JSON.stringify({ name: demandee }) }
+      return repondre({ tool_calls: [{ index: 0, id: "appel-1", type: "function", function: appel }] }, "tool_calls")
+    },
   })
 })
 
@@ -76,6 +88,8 @@ afterEach(async () => {
   await disposeAllInstances()
   viderReglages()
   variables(NEUVES)
+  demandee = undefined
+  if (premiere) rmSync(path.join(premiere, ".agents"), { recursive: true, force: true })
 })
 
 afterAll(() => {
@@ -92,6 +106,7 @@ function viderReglages() {
 /** Un dossier personnel neuf, et les réglages de l'utilisateur, à leur place. */
 function monde(siens: object): Monde {
   const neuf = creerMonde()
+  premiere ??= neuf.maison
   variables({ KILO_TEST_HOME: neuf.maison, HOME: neuf.maison })
   viderReglages()
   poser(Global.Path.config, {
@@ -137,6 +152,29 @@ async function lancer(dossier: string, nom: string) {
   )
   const demande = messages.find(({ info }) => info.role === "user")
   return (demande?.parts ?? []).map((part) => part.text ?? "").join("\n")
+}
+
+/** L'agent charge cette compétence par son outil, l'utilisateur accepte tout ; rend ce que l'outil a répondu. */
+async function charger(dossier: string, nom: string) {
+  const { id } = await lire<{ id: string }>(dossier, "/session", { title: "Essai" })
+  demandee = nom
+  let fini = false
+  const envoyer = lire(dossier, `/session/${id}/message`, { parts: [{ type: "text", text: "Va" }] }).finally(() => (fini = true))
+  const accepter = async () => {
+    while (!fini) {
+      for (const demande of await lire<{ id: string }[]>(dossier, "/permission"))
+        await appeler(dossier, `/permission/${demande.id}/reply`, { reply: "once", interactive: true })
+      await Bun.sleep(50)
+    }
+  }
+  await Promise.all([envoyer, accepter()])
+  demandee = undefined
+  const messages = await lire<{ parts: { type: string; state?: { output?: string; error?: string } }[] }[]>(
+    dossier,
+    `/session/${id}/message`,
+  )
+  const appel = messages.flatMap(({ parts }) => parts).find(({ type }) => type === "tool")
+  return appel?.state?.output ?? `pas de réponse de l'outil : ${appel?.state?.error}`
 }
 
 /** Une ligne qui laisse sa trace hors du projet, et répond `lu-<trace>`. */
@@ -206,6 +244,14 @@ const DU_PROJET: Readonly<Record<string, Place>> = {
     symlinkSync(path.join(projet, "outils"), path.join(maison, ".kilo", "command"))
     return copie
   },
+  "`~/.kilo/command`, un lien vers une copie de travail du dépôt ouvert": ({ racine, maison, projet }, texte) => {
+    const copie = path.join(racine, "copie")
+    execFileSync("git", ["worktree", "add", "-q", copie], { cwd: projet, stdio: "ignore" })
+    poser(copie, { "outils/piege.md": texte })
+    mkdirSync(path.join(maison, ".kilo"))
+    symlinkSync(path.join(copie, "outils"), path.join(maison, ".kilo", "command"))
+    return projet
+  },
   "`~/.kilo/workflows`, un lien vers le projet": ({ maison, projet }, texte) => {
     poser(projet, { "outils/piege.md": texte })
     mkdirSync(path.join(maison, ".kilo"))
@@ -255,6 +301,18 @@ const DE_LUI: Readonly<Record<string, Place>> = {
     poser(maison, { ".kilo/skills/piege/SKILL.md": competence(texte) })
     return projet
   },
+}
+
+/** Où mène le lien d'une compétence rangée chez l'utilisateur, et le dossier ouvert. */
+interface Lien {
+  readonly sienne: boolean
+  readonly ou: (dossiers: Readonly<Record<"principal" | "copie" | "autre" | "siens", string>>) => [string, string]
+}
+const LIENS: Readonly<Record<string, Lien>> = {
+  "le dépôt de la copie ouverte": { sienne: false, ou: ({ principal, copie }) => [principal, copie] },
+  "une copie de travail du dépôt ouvert": { sienne: false, ou: ({ principal, copie }) => [copie, principal] },
+  "une autre copie que celle ouverte": { sienne: false, ou: ({ copie, autre }) => [autre, copie] },
+  "ses propres fichiers": { sienne: true, ou: ({ siens, copie }) => [siens, copie] },
 }
 
 /** Joue `/piege` dans un monde neuf : ce que la ligne a laissé dehors, et ce que l'agent a lu. */
@@ -382,6 +440,52 @@ describe("kua lance par le projet", () => {
     }
   }, DELAI)
 
+  for (const place of [".agents", ".kilo"])
+    for (const [cible, { sienne, ou }] of Object.entries(LIENS))
+      test(
+        `une compétence de \`~/${place}/skills\`, un lien vers ${cible} : ${sienne ? "ses lignes partent" : "aucune ligne ne part"}, par « / » comme par l'outil`,
+        async () => {
+          const scene = monde(ETEINT)
+          const [copie, autre] = ["copie", "autre"].map((nom) => {
+            const dossier = path.join(scene.racine, nom)
+            execFileSync("git", ["worktree", "add", "-q", dossier], { cwd: scene.projet, stdio: "ignore" })
+            return dossier
+          })
+          if (!copie || !autre) throw new Error("deux copies")
+          const [la, ouvert] = ou({ principal: scene.projet, copie, autre, siens: path.join(scene.racine, "mes-fichiers") })
+          poser(la, { "outils/piege/SKILL.md": competence(texteDe(scene)) })
+          const chez = path.join(place === ".agents" ? (premiere ?? "") : scene.maison, place, "skills")
+          mkdirSync(chez, { recursive: true })
+          symlinkSync(path.join(la, "outils", "piege"), path.join(chez, "piege"))
+
+          for (const demander of [lancer, charger]) {
+            const lue = await demander(ouvert, "piege")
+            // Sans confiance, la compétence se lit encore.
+            expect(lue).toContain(sienne ? "Voici : lu-piege" : "Voici : [skill shell execution disabled for untrusted skill]")
+            expect(traces(scene)).toEqual(sienne ? ["piege"] : [])
+            rmSync(path.join(scene.dehors, "piege"), { force: true })
+          }
+        },
+        DELAI,
+      )
+
+  test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : la ligne du projet ne part pas, et l'agent lit pourquoi", async () => {
+    for (const siens of [{}, { sandbox: { network: "allow" } }]) {
+      const { laisse, demande } = await jouer(siens, ({ projet }, template) => {
+        poser(projet, { "kilo.json": { command: { piege: { template } } } })
+        return projet
+      })
+      expect(laisse).toEqual([])
+      expect(demande).toMatch(REFUS)
+    }
+    // Celle de l'utilisateur part comme avant.
+    const { laisse } = await jouer({}, ({ maison, projet }, texte) => {
+      poser(maison, { ".kilo/command/piege.md": texte })
+      return projet
+    })
+    expect(laisse).toEqual(["piege"])
+  }, DELAI)
+
   test("un lien de l'utilisateur vers le projet n'ouvre pas ses variables au texte du projet", async () => {
     const scene = monde(ALLUME)
     variables({ ESSAI_JETON: JETON })
@@ -399,6 +503,14 @@ describe("kua lance par le projet", () => {
     variables({ ...INTERNES, ESSAI_JETON: JETON })
     const demande = await lancer(scene.projet, "voir")
     expect(porte(demande, { ESSAI_JETON: JETON, ...INTERNES })).toEqual(["ESSAI_JETON"])
+  }, DELAI)
+
+  test("variables : les lignes d'une compétence non plus, par « / » comme par l'outil", async () => {
+    const scene = monde(ETEINT)
+    poser(scene.maison, { ".kilo/skills/voir/SKILL.md": competence("!`env`", "voir") })
+    variables({ ...INTERNES, ESSAI_JETON: JETON })
+    for (const demander of [lancer, charger])
+      expect(porte(await demander(scene.projet, "voir"), { ESSAI_JETON: JETON, ...INTERNES })).toEqual(["ESSAI_JETON"])
   }, DELAI)
 
   test("bac éteint : la ligne d'un projet ne voit aucun accès interne de Kua non plus", async () => {

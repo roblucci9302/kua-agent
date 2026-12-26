@@ -232,9 +232,9 @@ jobs:
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
-        kua projet : reglages >=22
+        kua projet : reglages >=23
         kua projet : outils >=2
-        kua lance par le projet >=29
+        kua lance par le projet >=40
         kua projet : autorisations >=74
         kua racine >=13
         kua racine : formes >=42
