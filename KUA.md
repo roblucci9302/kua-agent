@@ -197,7 +197,8 @@ Ajouté :
   demande suivante. `VscodeUserMessage.tsx`
   (`kua_change`) : le message de compactage montre un repère (`kua/compactage-repere.tsx`), qui dit le
   résumé en cours, fait ou raté d'après le message de résumé (`kua/compactage.ts`). Un résumé refusé par le modèle
-  n'est plus retenté à la place de la demande suivante, qui restait sans réponse (`opencode/src/session/prompt.ts`). Les états des commandes en
+  n'est plus retenté à la place de la demande suivante, qui restait sans réponse
+  (`opencode/src/session/prompt.ts`, `opencode/src/kilocode/session/prompt.ts` ; essai : `opencode/test/kua/reprise.test.ts`). Les états des commandes en
   arrière-plan sont traduits et leur durée de vie n'est pas montrée (`kua/arriere.ts`). Comptes à la française
   (`kua/compte.ts`), « Jetons » (`TaskUsage.tsx`), lignes du tableau dans la carte d'un sous-agent
   (`kua/tableau.ts`, `TaskToolExpanded.tsx`), « Commande » et message d'échec d'un diagramme (`kua/textes.ts` ; le
