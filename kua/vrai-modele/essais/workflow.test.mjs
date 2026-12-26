@@ -67,7 +67,7 @@ for (const [regle, de, vers] of [
 }
 
 test("aucun autre workflow de Kua ne reçoit la clé, sauf l'observation du réseau, qui passe par le même garde-fou", () => {
-  const autres = readdirSync(DOSSIER).filter((nom) => /^kua-.*\.yml$/.test(nom) && nom !== "kua-vrai-modele.yml" && /secrets/.test(sansCommentaires(lire(nom))));
+  const autres = readdirSync(DOSSIER).filter((nom) => /^kua-.*\.yml$/.test(nom) && nom !== "kua-vrai-modele.yml" && /\$\{\{[^}]*secrets|secrets: *inherit/.test(sansCommentaires(lire(nom))));
   assert.deepEqual(autres, ["kua-observer-reseau.yml"]);
   assert.match(lire(autres[0]), /node kua\/garde-fuite\.mjs "\$\{OBS\}\/resultats"/);
   assert.doesNotMatch(lire(autres[0]), /grep -rqaF/);
