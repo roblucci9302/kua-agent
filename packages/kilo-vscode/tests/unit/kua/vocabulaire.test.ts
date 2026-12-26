@@ -56,6 +56,8 @@ const MOTS = /(?<![\p{L}\p{N}_])(?:worktrees?|sessions?)(?![\p{L}\p{N}_])/iu
 // Les seuls textes où « session » ne désigne pas une conversation.
 const PERMIS: Record<string, string> = {
   "kua.connexion.raison.fermee": "la session de connexion au compte, pas une conversation",
+  "provider.connect.bedrock.sessionToken.label": "le « session token » d'AWS, un jeton de connexion",
+  "provider.connect.bedrock.sessionToken.placeholder": "le « session token » d'AWS, un jeton de connexion",
 }
 const fautifs = (textes: Textes, motif: RegExp) =>
   textes
@@ -123,39 +125,27 @@ describe("kua vocabulaire", () => {
     expect(translate("fr", "kua.script.tache", { dossier: "lion" })).toBe("Préparation (lion)")
     expect(translate("en", "kua.script.tache", { dossier: "lion" })).toBe("Setup (lion)")
 
-    // Le décor partagé n'a pas de tâches : posées le temps d'un lancement, puis retirées.
-    const vscode: Record<string, unknown> = require("vscode")
+    // Le décor partagé a des tâches vides (tests/setup/vscode-mock.ts) : les fonctions sont posées le temps d'un lancement.
+    const taches: Record<string, unknown> = require("vscode").tasks
     const noms: string[] = []
     let finir = (_evenement: { execution: unknown; exitCode: number }) => {}
     const execution = {}
-    const poses = {
-      ProcessExecution: class {},
-      Task: class {
-        constructor(_definition: unknown, _portee: unknown, nom: string) {
-          noms.push(nom)
-        }
+    Object.assign(taches, {
+      executeTask: async (tache: { name: string }) => {
+        noms.push(tache.name)
+        setTimeout(() => finir({ execution, exitCode: 0 }), 0)
+        return execution
       },
-      TaskScope: { Workspace: 2 },
-      TaskRevealKind: { Always: 1 },
-      TaskPanelKind: { Dedicated: 2 },
-      tasks: {
-        executeTask: async () => {
-          setTimeout(() => finir({ execution, exitCode: 0 }), 0)
-          return execution
-        },
-        onDidEndTaskProcess: (suite: typeof finir) => {
-          finir = suite
-          return { dispose: () => {} }
-        },
-        onDidEndTask: () => ({ dispose: () => {} }),
+      onDidEndTaskProcess: (suite: typeof finir) => {
+        finir = suite
+        return { dispose: () => {} }
       },
-    }
-    const avant = Object.fromEntries(Object.keys(poses).map((cle) => [cle, vscode[cle]]))
-    Object.assign(vscode, poses)
+      onDidEndTask: () => ({ dispose: () => {} }),
+    })
     try {
       expect(await executeVscodeTask({ command: "sh", args: [], cwd: "/depot/.kilo/worktrees/lion", env: {} })).toBe(0)
     } finally {
-      Object.assign(vscode, avant)
+      for (const cle of Object.keys(taches)) delete taches[cle]
     }
     expect(noms).toEqual(["Setup (lion)"])
   })

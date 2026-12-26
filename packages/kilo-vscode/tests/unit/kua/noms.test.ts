@@ -621,8 +621,8 @@ describe("kua textes titres de session", () => {
     expect(firstOrderedTitle(sessions.slice(0, 1), undefined, "ma-branche")).toBe("ma-branche")
   })
 
-  it("la notification de l'hôte a son texte, et le panneau écrit « Nouvelle session »", () => {
-    expect(translate("fr", "kua.session.nouvelle")).toBe("Nouvelle session")
+  it("la notification de l'hôte a son texte, et l'hôte écrit « Nouvelle conversation »", () => {
+    expect(translate("fr", "kua.session.nouvelle")).toBe("Nouvelle conversation")
     expect(translate("de", "kua.session.nouvelle")).toBe("New session")
     expect(appFr["sidebar.session.newSession"]).toBe("Nouvelle session")
   })

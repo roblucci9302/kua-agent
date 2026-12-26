@@ -17,6 +17,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.panneau.reglages": "Réglages de Kua",
     "kua.panneau.profil": "Compte",
     "kua.session.nouvelle": "Nouvelle conversation",
+    "kilocode:attention.session": "Conversation",
     "kua.reinit.question": "Remettre tous les réglages de l'extension Kua à leurs valeurs par défaut ?",
     "kua.reinit.bouton": "Réinitialiser",
     "kua.reinit.fait": "Les réglages de Kua sont revenus à leurs valeurs par défaut.",

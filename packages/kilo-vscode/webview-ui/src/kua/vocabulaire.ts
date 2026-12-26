@@ -27,7 +27,7 @@ export const VOCABULAIRE: Record<string, string> = {
   "sidebar.session.newSession.tooltip": "Démarrer une nouvelle conversation en gardant celle-ci intacte.",
   "sidebar.session.newWorktree": "Nouvelle copie de travail",
   "sidebar.session.newWorktree.tooltip":
-    "Créer une copie de travail à part (git worktree) : tu essaies sans risque, tes modifications restent séparées, et plusieurs conversations avancent en parallèle sans toucher à ta branche actuelle.",
+    "Créer avec git une copie de travail à part : tu essaies sans risque, tes modifications restent séparées, et plusieurs conversations avancent en parallèle sans toucher à ta branche actuelle.",
   "sidebar.session.configureWorktree.tooltip":
     "Choisir les réglages d'une nouvelle copie de travail avant de la créer, dans le panneau Agents.",
   "sidebar.session.newWorktree.from": "Nouvelle copie de travail depuis",
