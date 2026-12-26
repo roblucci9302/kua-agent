@@ -19,6 +19,7 @@ import { RulesMigrator } from "../rules-migrator"
 import { WorkflowsMigrator } from "../workflows-migrator"
 import { McpMigrator } from "../mcp-migrator"
 import { IgnoreMigrator } from "../ignore-migrator"
+import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 
@@ -368,8 +369,8 @@ export namespace KilocodeConfig {
     // kua_change: M12b-1, `serveurs`
     const { mcp, available, skippedGlobalServers, serveurs } = await McpMigrator.loadMcpConfig(
       input.projectDir,
-      skipGlobal,
-      true,
+      skipGlobal || concerneIci(), // kua_change: M12b-2, never the MCP store kept in another editor
+      !concerneIci(), // kua_change
     )
     if (Object.keys(mcp).length > 0) {
       result = input.merge(result, { mcp })

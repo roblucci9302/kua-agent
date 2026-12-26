@@ -1057,6 +1057,7 @@ Marqués `kua_change` :
   Dans le projet, la dernière définition entière (celle qui a un `type`) remplace celle d'un autre dossier ou d'un ancien
   `mcp.json`, sauf `enabled`. Deux fichiers d'un même dossier (`kilo.json` et `kilo.jsonc`) se complètent, comme chez Kilo. Même
   nom des deux côtés : c'est celui de l'utilisateur que l'écran montre. Retirer une variable d'un serveur l'efface pour de bon.
+  Kua ne lit plus les serveurs MCP que l'ancien Kilo rangeait dans l'éditeur de Microsoft ; les reprendre sera un import voulu.
   Choisir le modèle d'une commande « / » n'enregistre plus la variante que le projet lui donne.
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
