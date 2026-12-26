@@ -10,6 +10,7 @@ import { join } from "node:path";
 export const NOMS = ["agent-diagrammes", "agent-contexte", "agent-arriere-plan", "agent-equipe"];
 
 const DELAI_REPONSE_MS = 90_000;
+const DELAI_BULLE_MS = 15_000;
 const DELAI_DESSIN_MS = 30_000;
 const DELAI_MORT_MS = 15_000;
 const CONTRASTE_MIN = 3;
@@ -54,6 +55,17 @@ export function processusDeLaBoucle(ps, pid, script = SCRIPT_LONG) {
   return table.filter((p) => pris.has(p.pid));
 }
 
+// Le fil retire de la page les messages sortis de l'écran : compter les réponses ne dit rien dans une longue conversation.
+// `fil` : l'expression du fil.
+const exprBulleDe = (fil, question) => `[...(${fil}?.querySelectorAll('[data-component="user-message"]') ?? [])]
+  .filter((b) => b.textContent.includes(${JSON.stringify(question)})).at(-1)`;
+/** Vrai quand la bulle de cette demande est dans le fil. */
+export const exprBulle = (fil, question) => `!!(${exprBulleDe(fil, question)})`;
+/** Vrai quand une réponse portant `marque` est sous cette demande, ou dans le fil quand la demande en est déjà sortie. */
+export const exprReponse = (fil, question, marque) => `(() => { const bulle = ${exprBulleDe(fil, question)};
+  return [...(${fil}?.querySelectorAll('[data-component="text-part"]') ?? [])].some((p) =>
+    p.textContent.includes(${JSON.stringify(marque)}) && (!bulle || !!(bulle.compareDocumentPosition(p) & 4))); })()`;
+
 export function installerCapacites2(banc) {
   const { ligne, attendre, attendreCondition, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE } = banc;
   const rouges = new Set();
@@ -83,14 +95,15 @@ export function installerCapacites2(banc) {
     return { pret: vue.pret, resultats: [vue.resultat] };
   }
 
-  // La demande part par Entrée ; attend la réponse (la dernière partie de texte porte `marque` une fois de plus) et le repos.
+  // La demande part par Entrée ; attend sa bulle, puis la réponse sous elle (`exprBulle`, `exprReponse`) et le repos.
   async function envoyer(contexte, juger, nom, question, marque, delaiMs = DELAI_REPONSE_MS) {
     const client = contexte.etat.clientAgent;
-    const compte = `${PARTIES}.filter((p) => p.textContent.includes(${JSON.stringify(marque)})).length`;
-    const avant = await client.evaluer(compte);
+    if (await client.evaluer(exprBulle(FIL, question))) return juger(`${nom} : demande`, "jamais posée avant", "déjà dans le fil", false);
     const envoi = await banc.envoyerQuestion(client, question);
     if (envoi !== ENVOYEE) return juger(`${nom} : envoi`, ENVOYEE, envoi, false);
-    const vue = await attendreCondition(client, `${compte} > ${avant}`, delaiMs) && await banc.auRepos(client);
+    const posee = await attendreCondition(client, exprBulle(FIL, question), DELAI_BULLE_MS);
+    if (!posee) return juger(`${nom} : demande dans le fil`, "visible", `absente après ${DELAI_BULLE_MS / 1000} s`, false);
+    const vue = await attendreCondition(client, exprReponse(FIL, question, marque), delaiMs) && await banc.auRepos(client);
     return juger(`${nom} : réponse dans le fil, session au repos`, `« ${marque} »`, vue ? "oui" : `absente après ${delaiMs / 1000} s`, vue);
   }
 

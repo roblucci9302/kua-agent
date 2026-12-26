@@ -7,8 +7,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ANGLAIS_CARTES, ANGLAIS_DIAGRAMME, ANGLAIS_TABLEAU, ANGLAIS_JAUGE, LIGNES_TEMOIN, lireCompte, NOMS, processusDeLaBoucle } from "../capacites-2.mjs";
+import { ANGLAIS_CARTES, ANGLAIS_DIAGRAMME, ANGLAIS_TABLEAU, ANGLAIS_JAUGE, exprBulle, exprReponse, LIGNES_TEMOIN, lireCompte, NOMS, processusDeLaBoucle } from "../capacites-2.mjs";
 import * as banc from "../mesurer-coque.mjs";
+import { document, evaluer, h } from "./document.mjs";
 
 test("capacités 2 : quatre modes et leurs quatre témoins", () => {
   for (const nom of NOMS) {
@@ -39,6 +40,22 @@ test("capacités 2 : le compte de la jauge et l'anglais écrit en dur", () => {
   assert.match("board_post ASK to ALL", ANGLAIS_TABLEAU);
   assert.doesNotMatch("Écrire aux agents question à tous", ANGLAIS_TABLEAU);
   assert.match("Parse error on line 2", ANGLAIS_DIAGRAMME);
+});
+
+test("capacités 2 : une réponse compte sous sa demande, même quand le fil a retiré les messages d'avant", () => {
+  const FIL = "document.getElementById('active-frame').contentDocument.querySelector('[data-fil]')";
+  const bulle = (texte) => h("div", { "data-component": "user-message" }, texte);
+  const partie = (texte) => h("div", { "data-component": "text-part" }, texte);
+  const fil = (...messages) => document(h("body", {}, h("div", { "data-fil": "" }, ...messages)));
+  const posee = (...messages) => evaluer(exprBulle(FIL, "Relance"), fil(...messages));
+  const repondue = (...messages) => evaluer(exprReponse(FIL, "Relance", "fait."), fil(...messages));
+  assert.equal(posee(bulle("Lance"), partie("fait.")), false);
+  assert.equal(posee(bulle("Lance"), partie("fait."), bulle("Relance")), true);
+  assert.equal(repondue(bulle("Lance"), partie("fait."), bulle("Relance")), false); // la réponse d'avant ne compte pas
+  assert.equal(repondue(bulle("Lance"), partie("fait."), bulle("Relance"), partie("fait.")), true);
+  assert.equal(repondue(bulle("Relance"), partie("fait.")), true); // le premier échange est sorti de la page
+  assert.equal(repondue(partie("fait.")), true); // une longue réponse a fait sortir sa demande
+  assert.equal(repondue(bulle("Relance"), partie("autre chose")), false);
 });
 
 test("capacités 2 : les processus de la boucle, descendants compris, et rien d'autre", () => {
