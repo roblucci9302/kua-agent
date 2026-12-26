@@ -11,6 +11,7 @@ import * as fs from "fs"
 import { createHash, randomUUID } from "crypto"
 import type { SimpleGit } from "simple-git" // kua_change
 import { dossiersGit, ouvrirGit } from "../kua/git" // kua_change
+import { listeDesCopies } from "../kua/liste-copies" // kua_change
 import { generateBranchName, sanitizeBranchName } from "./branch-name"
 import { type GitOps, isKiloOwnedSshCommand, nonInteractiveEnv } from "./GitOps"
 import { execWithShellEnv } from "./shell-env"
@@ -656,7 +657,8 @@ export class WorktreeManager {
    */
   private async worktreeRegistered(wtPath: string): Promise<boolean> {
     const registered = await this.registeredPaths()
-    return registered?.has(pathKey(wtPath)) ?? false
+    // kua_change - liste illisible : après un crochet en échec, la copie que git a posée sur le disque est là
+    return registered?.has(pathKey(wtPath)) ?? fs.existsSync(path.join(wtPath, ".git"))
   }
 
   /**
@@ -666,13 +668,13 @@ export class WorktreeManager {
    * what keeps discovery from spawning a `rev-parse` per directory.
    */
   async registeredPaths(): Promise<Set<string> | undefined> {
-    try {
-      const raw = await this.git.raw(["worktree", "list", "--porcelain"])
-      return new Set(parseWorktreeList(raw).map((entry) => pathKey(entry.path)))
-    } catch (err) {
-      this.log(`registeredPaths: worktree list failed: ${err}`)
-      return undefined
-    }
+    // kua_change: start - une relecture avant de dire « pas pu lire »
+    const raw = await listeDesCopies(
+      () => this.git.raw(["worktree", "list", "--porcelain"]),
+      (msg) => this.log(`registeredPaths: ${msg}`),
+    )
+    return raw === undefined ? undefined : new Set(parseWorktreeList(raw).map((entry) => pathKey(entry.path)))
+    // kua_change: end
   }
 
   /** Drop git metadata for worktrees whose directory is gone. */
@@ -1485,19 +1487,20 @@ export class WorktreeManager {
   }
 
   async checkedOutBranches(): Promise<Set<string>> {
+    // kua_change: start - une relecture ; git reste le garde-fou contre une branche prise deux fois
+    const raw = await listeDesCopies(
+      () => this.git.raw(["worktree", "list", "--porcelain"]),
+      (msg) => this.log(`Failed to list worktree branches: ${msg}`),
+    )
+    if (raw !== undefined) return checkedOutBranchesFromWorktreeList(raw)
+    const result = new Set<string>()
     try {
-      const raw = await this.git.raw(["worktree", "list", "--porcelain"])
-      return checkedOutBranchesFromWorktreeList(raw)
-    } catch (error) {
-      this.log(`Failed to list worktree branches: ${error}`)
-      const result = new Set<string>()
-      try {
-        result.add(await this.currentBranch())
-      } catch (inner) {
-        this.log(`Failed to get current branch: ${inner}`)
-      }
-      return result
+      result.add(await this.currentBranch())
+    } catch (inner) {
+      this.log(`Failed to get current branch: ${inner}`)
     }
+    return result
+    // kua_change: end
   }
 
   async createFromPR(url: string): Promise<CreateWorktreeResult> {

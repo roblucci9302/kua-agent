@@ -105,9 +105,12 @@ if ((m = /\\/actions\\/artifacts\\/(\\d+)\\/zip$/.exec(chemin))) {
   const dossier = mkdtempSync(FICHIER + ".zip-");
   writeFileSync(join(dossier, "rapport.json"), JSON.stringify(etat.rapports[m[1]]));
   writeFileSync(join(dossier, "rapport.html"), "<p>rapport</p>");
-  writeFileSync(join(dossier, "etape-1.png"), "png");
-  execFileSync("zip", ["-q", "-r", "a.zip", "."], { cwd: dossier });
-  process.stdout.write(readFileSync(join(dossier, "a.zip")));
+  if (!etat.zipSansImage) writeFileSync(join(dossier, "etape-1.png"), "image-a-abimer");
+  // Sans compression, pour pouvoir abîmer l'image : unzip sort alors le reste, puis signale l'erreur.
+  execFileSync("zip", ["-q", "-0", "-r", "a.zip", "."], { cwd: dossier });
+  const octets = readFileSync(join(dossier, "a.zip"));
+  if (etat.zipAbime) octets.write("X", octets.indexOf("image-a-abimer"));
+  process.stdout.write(octets);
   process.exit(0);
 }
 refuser("adresse inattendue " + chemin);
@@ -303,6 +306,27 @@ test("attente bornée : un run qui ne finit jamais rend INDÉTERMINÉ", () => {
   const r = jouer(etat, undefined, { KUA_SONDAGES_MAX: "3" });
   assert.equal(r.code, 3, r.texte);
   assert.match(r.texte, /sans fin/);
+});
+
+// Un compte rendu sorti en partie n'est pas un compte rendu ; un compte rendu sans image (refus avant l'ouverture) en est un.
+for (const [nom, args] of [["une vérification lancée", null], ["--dernier", ["--dernier", BRANCHE]]]) {
+  test(`compte rendu extrait en partie, ${nom} : jamais un succès`, () => {
+    const etat = args ? avecDernier() : etatDeBase();
+    etat.zipAbime = true;
+    const racine = mkdtempSync(join(tmpdir(), "essai-partiel-"));
+    racines.push(racine);
+    const r = jouer(etat, args ?? [BRANCHE, SCENARIO, "--sortie", racine]);
+    assert.equal(r.code, 3, r.texte);
+    assert.match(r.texte, /compte rendu/);
+    assert.ok(!existsSync(join(racine, "rapport.json")), "un compte rendu incomplet est resté");
+  });
+}
+
+test("--dernier : un compte rendu sans image est accepté", () => {
+  const etat = avecDernier();
+  etat.zipSansImage = true;
+  const r = jouer(etat, ["--dernier", BRANCHE]);
+  assert.equal(r.code, 0, r.texte);
 });
 
 // --dernier : ne lance rien, juge le dernier run d'écran de la tête actuelle.

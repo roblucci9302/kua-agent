@@ -1,7 +1,7 @@
 // kua_change: module propre à Kua (M12b-2). Les Réglages modifient les autorisations de l'utilisateur : ils partent donc
 // des siennes. Kilo y montrait la configuration mêlée ; ce qu'un projet avait écrit s'enregistrait alors chez lui, et ce
 // que le projet cachait s'effaçait. Le moteur envoie les siennes à part (`siens`) dès qu'un projet en écrit.
-import type { AgentConfig, Config } from "../types/messages"
+import type { AgentConfig, Config, ConfigCollections, McpConfig } from "../types/messages"
 import { deepMerge, stripNulls } from "../utils/config-utils"
 
 /** Ce que l'hôte envoie. `siens` n'est pas un réglage : il reste hors de `Config`, dont l'import et l'export lisent les clés. */
@@ -40,11 +40,34 @@ export function agentMontre(melee: Config, siennes: Config, nom: string, constru
   const agent = melee.agent?.[nom] ?? {}
   if (melee === siennes) return agent
   const sien = siennes.agent?.[nom]
+  // « build » est l'ancien nom de « code » : le moteur y lit aussi ce que l'utilisateur a réglé.
+  const regle = sien ?? (nom === "code" ? siennes.agent?.build : undefined)
   const { permission: _permission, hidden, disable, ...reste } = agent
   return {
     ...reste,
     permission: sien?.permission,
-    hidden: sien || FERMES.has(nom) ? sien?.hidden : hidden,
-    disable: sien || (FERMES.has(nom) && construit) ? sien?.disable : disable,
+    hidden: regle || FERMES.has(nom) ? regle?.hidden : hidden,
+    disable: regle || (FERMES.has(nom) && construit) ? regle?.disable : disable,
   }
+}
+
+/** Un serveur MCP défini ailleurs que là où la page écrit (`lecture`) : ce fichier, et ce qu'il en dit au caractère près. */
+export function horsDePage(nom: string, collections: ConfigCollections) {
+  const un = collections.mcp?.find((une) => une.key === nom)
+  const ecrit = (un?.source === "project" ? un.local : un?.global) as McpConfig | undefined // as : lu par le moteur
+  return { lecture: un?.editable === false, fichier: un?.reason, ecrit }
+}
+
+/**
+ * Une variable de moins. `null` l'efface du fichier : absente, elle y resterait, car un enregistrement s'ajoute à ce qui est
+ * écrit. `env` est l'autre nom d'`environment`.
+ */
+export function sansVariable({ environment, env }: McpConfig, nom: string): Partial<McpConfig> {
+  return { ...(env ? { env: { ...env, [nom]: null } } : {}), environment: { ...(environment ?? env), [nom]: null } }
+}
+
+/** L'utilisateur a-t-il allumé ou éteint lui-même ce serveur du projet ? Son choix l'emporte : c'est lui qui change. */
+export function allumeChezLui(nom: string, globale: Config): boolean {
+  const sien = globale.mcp?.[nom]
+  return sien?.enabled !== undefined && sien.type === undefined
 }

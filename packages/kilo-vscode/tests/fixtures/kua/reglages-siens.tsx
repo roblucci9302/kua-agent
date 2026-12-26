@@ -3,7 +3,7 @@
 // et lit ce qui part vers le moteur. Seuls les menus de choix sont doublés. Un cas par lancement (premier argument).
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
-import type { Config, WebviewMessage } from "../../../webview-ui/src/types/messages"
+import type { Config, ConfigCollections, McpConfig, WebviewMessage } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
 
 const window = new Window({ url: "http://localhost" })
@@ -62,6 +62,8 @@ const { default: CheckpointsTab } = await import("../../../webview-ui/src/compon
 const { default: ContextTab } = await import("../../../webview-ui/src/components/settings/ContextTab")
 const { default: ExperimentalTab } = await import("../../../webview-ui/src/components/settings/ExperimentalTab")
 const { default: ModelsTab } = await import("../../../webview-ui/src/components/settings/ModelsTab")
+const { default: McpEditView } = await import("../../../webview-ui/src/components/settings/McpEditView")
+const { default: WorkflowsTab } = await import("../../../webview-ui/src/components/settings/agent-behaviour/WorkflowsTab")
 const { default: ModeEditView } = await import("../../../webview-ui/src/components/settings/ModeEditView")
 const { default: ProvidersTab } = await import("../../../webview-ui/src/components/settings/ProvidersTab")
 const { post } = await import("../../../webview-ui/src/utils/webview-message")
@@ -81,7 +83,19 @@ const provider = {
   providers: () => Object.fromEntries(["a", "b", "c"].map((id) => [id, { id, name: id, models: {} }])),
 }
 const agents = () => [{ name: "relecteur", mode: "all", native: false, permission: [] }]
-const session = { agents, allAgents: agents, skills: () => [], mcpBundles: () => [], refreshMcpBundles: () => {} }
+const session = {
+  agents,
+  allAgents: agents,
+  skills: () => [],
+  mcpBundles: () => [],
+  refreshMcpBundles: () => {},
+  mcpStatus: () => ({ s: { status: "connected" } }),
+  mcpAuth: () => ({ busy: [] }),
+  mcpRemoving: () => [],
+  mcpLoading: () => undefined,
+  connectMcp: () => {},
+  disconnectMcp: () => {},
+}
 const memoire = {
   status: () => undefined,
   error: () => undefined,
@@ -97,7 +111,13 @@ const settle = async () => {
 }
 
 /** Ouvre une page des Réglages, comme le moteur l'envoie : la configuration mêlée, et ce que l'utilisateur a écrit. */
-async function ouvrir(Page: () => unknown, utilisateur: Config, projet: Config, siens?: Config) {
+async function ouvrir(
+  Page: () => unknown,
+  utilisateur: Config,
+  projet: Config,
+  siens?: Config,
+  { collections, melee }: { collections?: ConfigCollections; melee?: Config } = {},
+) {
   const racine = document.createElement("div")
   document.body.append(racine)
   const prise: { config?: ReturnType<typeof useConfig> } = {}
@@ -133,11 +153,12 @@ async function ouvrir(Page: () => unknown, utilisateur: Config, projet: Config, 
   await settle()
   post({
     type: "configLoaded",
-    config: { ...deepMerge(utilisateur, projet), ...(siens ? { siens } : {}) },
+    config: { ...(melee ?? deepMerge(utilisateur, projet)), ...(siens ? { siens } : {}) },
     globalConfig: utilisateur,
     mergedGlobalConfig: utilisateur,
     projectConfig: projet,
     workspaceConfig: projet,
+    collections,
     features: { indexing: false, sandboxControls: false, backgroundSubagents: false, speechToText: true },
   })
   await settle()
@@ -174,13 +195,18 @@ async function ouvrir(Page: () => unknown, utilisateur: Config, projet: Config, 
       bouton.click()
       await settle()
     },
-    /** Enregistre, et rend ce qui part : ce qui s'écrit, et ce qui s'efface, chez l'utilisateur. */
+    /** Enregistre, et rend ce qui part : ce qui s'écrit, et ce qui s'efface, chez l'utilisateur et dans le projet. */
     enregistrer: async () => {
       prise.config!.saveConfig()
       await settle()
       const parti = sent.filter((message) => message.type === "updateConfig").at(-1)
       assert(parti?.type === "updateConfig", "rien n'est parti vers le moteur")
-      return { ecrit: parti.config, efface: parti.globalUnset }
+      return {
+        ecrit: parti.config,
+        efface: parti.globalUnset,
+        projet: parti.projectConfig,
+        effaceProjet: parti.projectUnset,
+      }
     },
   }
 }
@@ -196,6 +222,23 @@ async function masquer(utilisateur: string, projet: string) {
   assert.deepEqual(ecrit, { agent: { relecteur: { model: "a/un", hidden: true, disable: true } } })
   return efface
 }
+
+/** Le serveur `s`, tel que le projet l'a écrit dans le fichier que l'écran modifie, une référence comprise. */
+const SERVEUR: McpConfig = { type: "local", command: ["prog", "a"], environment: { UN: "1", DEUX: "{file:./jeton}" } }
+
+/** La page d'un serveur du projet. L'utilisateur l'a seulement éteint : le moteur le lui montre éteint. */
+const ouvrirServeur = () =>
+  ouvrir(
+    () => <McpEditView name="s" onBack={() => {}} onRemove={() => {}} />,
+    { mcp: { s: { enabled: false } } },
+    { mcp: { s: SERVEUR } },
+    undefined,
+    {
+      // La configuration qui s'applique porte ce que la référence désigne.
+      melee: { mcp: { s: { ...SERVEUR, environment: { UN: "1", DEUX: "resolu" }, enabled: false } } },
+      collections: { mcp: [{ key: "s", source: "project", local: SERVEUR, editable: true }] },
+    },
+  )
 
 const cas = process.argv[2]
 if (cas === "experimental") {
@@ -299,7 +342,7 @@ if (cas === "experimental") {
     { instructions: ["au/projet.md"] },
   )
   assert(!page.racine.textContent!.includes("au/projet.md"), "la liste modifiée est celle de l'utilisateur")
-  await page.ecrire(page.trouver('input[placeholder="e.g. ./INSTRUCTIONS.md"]'), "c/moi.md")
+  await page.ecrire(page.trouver('input[placeholder="ex. ./INSTRUCTIONS.md"]'), "c/moi.md")
   page.bouton("common.add").click()
   await settle()
   await page.retirer("a/moi.md")
@@ -319,6 +362,116 @@ if (cas === "experimental") {
   assert.deepEqual(await masquer("code", "relecteur"), [], "l'agent de départ de l'utilisateur reste")
 } else if (cas === "agent-de-depart-sien") {
   assert.deepEqual(await masquer("relecteur", "code"), [["default_agent"]], "le sien, masqué, ne peut plus servir")
+} else if (cas === "serveur-projet") {
+  const page = await ouvrirServeur()
+  await page.ecrire(page.trouver('input[placeholder="KEY"]'), "TROIS")
+  await page.ecrire(page.trouver('input[placeholder="value"]'), "3")
+  page.bouton("common.add").click()
+  await settle()
+  const parti = await page.enregistrer()
+  assert.deepEqual([parti.ecrit, parti.efface], [{}, []], "rien ne part chez l'utilisateur")
+  assert(!page.racine.textContent!.includes("resolu"), "le jeton ne se montre pas")
+  assert.deepEqual(parti.projet, {
+    mcp: { s: { ...SERVEUR, environment: { UN: "1", DEUX: "{file:./jeton}", TROIS: "3" } } },
+  })
+  assert.deepEqual(parti.effaceProjet, [])
+} else if (cas === "serveur-projet-retrait") {
+  const page = await ouvrirServeur()
+  await page.retirer("UN=1")
+  assert(!page.racine.textContent!.includes("UN=1"), "le retrait se voit avant d'enregistrer")
+  assert(page.racine.textContent!.includes("DEUX={file:./jeton}"), "l'autre variable reste")
+  const parti = await page.enregistrer()
+  assert.deepEqual([parti.ecrit, parti.efface], [{}, []], "rien ne part chez l'utilisateur")
+  assert.deepEqual(parti.projet, { mcp: { s: { ...SERVEUR, environment: { DEUX: "{file:./jeton}" } } } })
+  assert.deepEqual(parti.effaceProjet, [["mcp", "s", "environment", "UN"]])
+} else if (cas === "serveur-lecture") {
+  // Un autre fichier le définit : la page montre ce qui y est écrit, sans rien pouvoir y changer, et l'ouvre.
+  const melee = { mcp: { s: { ...SERVEUR, environment: { UN: "1", DEUX: "resolu" } } } }
+  for (const [source, reason] of [
+    ["project", "/projet/.kilo/mcp.json"],
+    ["global", "/moi/kilo.json"],
+    ["system", "/admin/kilo.json"],
+    ["system", undefined],
+  ] as const) {
+    const ecrit = source === "project" ? { local: SERVEUR } : { global: SERVEUR }
+    const entree = { key: "s", source, ...ecrit, editable: false, reason }
+    const page = await ouvrir(
+      () => <McpEditView name="s" onBack={() => {}} onRemove={() => {}} />,
+      {},
+      {},
+      undefined,
+      { melee, collections: { mcp: [entree] } },
+    )
+    const texte = page.racine.textContent!
+    assert(!texte.includes("resolu"), "le jeton ne se montre pas")
+    assert(texte.includes("DEUX={file:./jeton}"), "la référence se montre")
+    const champs = [...page.racine.querySelectorAll("input, textarea")]
+    assert(champs.length > 0, "les champs restent visibles")
+    assert(champs.every((un) => un.closest("fieldset[disabled]")), "aucun champ ne se modifie")
+    const boutons = [...page.racine.querySelectorAll("button")].filter((un) => !un.closest("fieldset[disabled]"))
+    const phrase = page.trouver('[data-kua="serveur-lecture"]').textContent!
+    if (reason) {
+      assert(phrase.includes(reason), "le fichier est nommé")
+      page.bouton("Ouvrir le fichier").click()
+      await settle()
+      assert.deepEqual(sent.at(-1), { type: "openFile", filePath: reason })
+    } else assert(phrase.includes("organisation"), "la raison est dite")
+    // Revenir en arrière, en haut et en bas, et ouvrir le fichier quand il y en a un. Rien pour retirer.
+    assert.equal(boutons.length, reason ? 3 : 2)
+    page.racine.remove()
+  }
+} else if (cas === "serveur-sien") {
+  // Écrit avec `env`, l'autre nom que Kilo accepte : la variable s'efface des deux.
+  const { environment, ...reste } = SERVEUR
+  const sien = { ...reste, env: environment }
+  const page = await ouvrir(
+    () => <McpEditView name="s" onBack={() => {}} onRemove={() => {}} />,
+    { mcp: { s: sien } },
+    {},
+    undefined,
+    { collections: { mcp: [{ key: "s", source: "global", global: sien, editable: true }] } },
+  )
+  await page.retirer("UN=1")
+  assert(!page.racine.textContent!.includes("UN=1"), "le retrait se voit avant d'enregistrer")
+  const parti = await page.enregistrer()
+  const garde = { DEUX: "{file:./jeton}" }
+  assert.deepEqual(parti.ecrit, { mcp: { s: { ...reste, env: garde, environment: garde } } })
+  assert.deepEqual(new Set(parti.efface?.map(String)), new Set(["mcp,s,env,UN", "mcp,s,environment,UN"]))
+  assert.deepEqual([parti.projet, parti.effaceProjet], [{}, []], "rien ne part dans le projet")
+} else if (cas === "serveur-allume") {
+  const eteindre = async (utilisateur: Config) => {
+    const page = await ouvrir(() => <AgentBehaviourTab subtab="mcpServers" />, utilisateur, {}, undefined, {
+      melee: { mcp: { s: SERVEUR } },
+      collections: { mcp: [{ key: "s", source: "project", local: SERVEUR, editable: false, reason: "/projet/kilo.json" }] },
+    })
+    const retirer = [...page.racine.querySelectorAll("button")].filter((un) => un.disabled)
+    assert.equal(retirer.length, 1, "un serveur qu'un autre fichier définit ne se retire pas d'ici")
+    page.trouver("input").click()
+    await settle()
+    const { ecrit, projet } = await page.enregistrer()
+    return { ecrit, projet }
+  }
+  const eteint = { mcp: { s: { enabled: false } } }
+  assert.deepEqual(await eteindre({}), { ecrit: {}, projet: eteint })
+  // Celui de l'utilisateur l'emporte sur celui du projet : c'est lui qui change.
+  assert.deepEqual(await eteindre({ mcp: { s: { enabled: true } } }), { ecrit: eteint, projet: {} })
+} else if (cas === "commande") {
+  const choisir = async (utilisateur: Config) => {
+    const page = await ouvrir(WorkflowsTab, utilisateur, {
+      command: { relire: { template: "Relis.", model: "a/un", variant: "max" } },
+    })
+    page.trouver("button").click()
+    await settle()
+    await page.choisir('[data-modele="relire settings.agentBehaviour.workflows.model"]', "a/deux")
+    const { ecrit, efface } = await page.enregistrer()
+    return { ecrit, efface }
+  }
+  assert.deepEqual(await choisir({}), { ecrit: { command: { relire: { model: "a/deux" } } }, efface: [] })
+  // La sienne, que le nouveau modèle ne connaît pas, suit comme avant.
+  assert.deepEqual(await choisir({ command: { relire: { variant: "max" } } }), {
+    ecrit: { command: { relire: { model: "a/deux", variant: "high" } } },
+    efface: [],
+  })
 } else assert.fail(`cas inconnu : ${cas}`)
 
 process.exit(0)

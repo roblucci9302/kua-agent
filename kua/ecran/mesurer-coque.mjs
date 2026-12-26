@@ -4,6 +4,7 @@
 // Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-reglages-pages|agent-reglages-projet|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
+// Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
 // sur un dossier personnel et des dossiers XDG jetables. Ses demandes passent par la passerelle locale (kua/passerelle/),
 // lancée ici avec une clé factice de Qwen et le faux modèle (kua/observer/faux_modele.py) à la place de Qwen ; Kua ne
@@ -155,6 +156,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { installerCapacites2 } from "./capacites-2.mjs";
+import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
@@ -491,6 +493,8 @@ function lireArguments(argv) {
   if (!cheminApp || !MODES.includes(mode) || (options.langue !== null && !LANGUES.includes(options.langue))) {
     throw new Error(`usage : node outils/mesurer-coque.mjs <Kua.app> <${MODES.join("|")}> [--capture <f.png>] [--theme <nom>] [--langue ${LANGUES.join("|")}]`);
   }
+  const sansEffet = reglageSansEffet(options);
+  if (sansEffet) throw new Error(sansEffet);
   return options;
 }
 
@@ -1509,7 +1513,7 @@ const MODELE = { hauteur: 30, marges: [0, 11, 0, 11], texte: 12.5, nom: MODELES_
 const ENVOI = { taille: 32, fleche: { taille: 13, viewBox: "0 0 12 12", d: "M6 10V2M2.5 5.5L6 2l3.5 3.5", trait: 1.6 },
   arret: { taille: 10, rayon: 2 } };
 // Libellés de Kilo des boutons masqués (webview-ui/src/i18n/en.ts et fr.ts), cherchés dans le menu replié.
-const LIBELLES_MASQUES = ["Enhance prompt", "Améliorer le prompt", "Indexing settings", "Paramètres d'indexation"];
+const LIBELLES_MASQUES = ["Enhance prompt", "Améliorer le prompt", "Indexing settings", "Paramètres d'indexation", "Réglages d'indexation"];
 // Largeur de la vue de l'agent qui force le menu replié : la barre n'a plus la place de l'autorisation.
 const LARGEUR_ETROITE = 260;
 const TABULATIONS_MAX = 60;
@@ -2203,6 +2207,12 @@ const exprFilApresReprise = (reponse) => `(() => { ${OUTILS_PAGE} const fil = ${
   return { bulles: bulles.length, reponse: !!reponse, apres }; })()`;
 
 // Parcours d'agent-erreur ; `formeCarte(client)`, s'il est donné, rend les lignes de la carte quand elle est là.
+/** La carte attendue n'est pas venue : la demande est-elle seulement revenue dans la saisie ? Null si rien ne le montre. */
+export function ligneDemandeRevenue(saisie, question) {
+  if (!saisie?.includes(question)) return null;
+  return ligne("panne : envoi de la demande", "partie", "revenue dans la saisie : l'envoi a échoué avant la panne jouée", false);
+}
+
 async function mesurerAgentErreur(_workbench, { port, etat, espace, modeAgent, options }, formeCarte) {
   const langue = options.langue ?? "fr";
   const { question, reponse: attendue } = modeAgent.scenario;
@@ -2219,7 +2229,11 @@ async function mesurerAgentErreur(_workbench, { port, etat, espace, modeAgent, o
   const debutPanne = Date.now();
   const carte = await attendreCondition(client, EXPR_CARTE_ERREUR, DELAI_CARTE_ERREUR_MS);
   resultats.push(ligne("panne : carte d'erreur dans le fil", "visible", carte ? `visible après ${Math.round((Date.now() - debutPanne) / 1000)} s` : `absente après ${DELAI_CARTE_ERREUR_MS / 1000} s`, carte));
-  if (!carte) return resultats;
+  if (!carte) {
+    const revenue = ligneDemandeRevenue(await client.evaluer(EXPR_TEXTE_COMPOSEUR), question);
+    if (revenue !== null) resultats.push(revenue);
+    return resultats;
+  }
   await attendre(REPOS_APRES_CLIC_MS);
   if (formeCarte) resultats.push(...await formeCarte(client));
   const libelle = await client.evaluer(EXPR_REESSAYER);
@@ -5505,6 +5519,15 @@ async function mesurerLangue(options, etat) {
     // fermerSeance ne range que le dernier espace.
     if (premierEspace && premierEspace !== etat.espace) rmSync(premierEspace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: PAS_SONDAGE_MS });
   }
+  return sortieMesures(resultats);
+}
+
+// Aucune mesure n'est pas un succès : « pas pu vérifier ».
+export function sortieMesures(resultats, ecrire = console.error) {
+  if (resultats.length === 0) {
+    ecrire("erreur : aucune mesure : le parcours n'a rien vérifié");
+    return SORTIE_DEMARRAGE;
+  }
   return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
 }
 
@@ -5567,7 +5590,7 @@ async function mesurer(options, etat) {
     await attendre(REPOS_AVANT_CAPTURE_MS);
     await capturer(etat.client, options.capture);
   }
-  return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
+  return sortieMesures(resultats);
 }
 
 async function principal() {

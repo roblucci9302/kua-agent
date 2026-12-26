@@ -18,6 +18,7 @@
 import * as path from "path"
 import * as fs from "fs"
 import type { SimpleGit } from "simple-git"
+import { listeDesCopies } from "../../kua/liste-copies" // kua_change
 import { generateBranchName } from "../branch-name"
 import { normalizePath, parseWorktreeList } from "../git-import"
 import { locate, poolDir } from "./home"
@@ -436,7 +437,7 @@ export class WorktreePool {
         async () => (await this.deps.client(slotPath).raw(["rev-parse", "--verify", "HEAD^{commit}"])).trim(),
         `resolve HEAD ${slotPath}`,
       )
-      const usable = head !== undefined && head !== "" && (await this.registered(slotPath))
+      const usable = head !== undefined && head !== "" && (await this.registered(slotPath)) !== false // kua_change - liste illisible : la copie est gardée
       if (!usable || this.slots.length >= this.size()) {
         await this.removePath(slotPath)
         continue
@@ -480,7 +481,7 @@ export class WorktreePool {
   private async prune(): Promise<void> {
     const kept: PoolSlot[] = []
     for (const slot of this.slots) {
-      if (await this.registered(slot.path)) {
+      if ((await this.registered(slot.path)) !== false) { // kua_change - liste illisible : la copie est gardée
         kept.push(slot)
         continue
       }
@@ -489,12 +490,15 @@ export class WorktreePool {
     this.slots = kept
   }
 
-  private async registered(wtPath: string): Promise<boolean> {
+  // kua_change: start - « undefined » : git n'a pas pu répondre. Une copie disparue du disque se voit sans lui.
+  private async registered(wtPath: string): Promise<boolean | undefined> {
     if (!fs.existsSync(path.join(wtPath, ".git"))) return false
-    const raw = await this.raw(["worktree", "list", "--porcelain"]).catch((e) => {
-      this.deps.log(`worktree pool: worktree list failed: ${e}`)
-      return ""
-    })
+    const raw = await listeDesCopies(
+      () => this.raw(["worktree", "list", "--porcelain"]),
+      (msg) => this.deps.log(`worktree pool: ${msg}`),
+    )
+    if (raw === undefined) return undefined
+    // kua_change: end
     const target = await this.canonical(wtPath)
     for (const entry of parseWorktreeList(raw)) {
       if ((await this.canonical(entry.path)) === target) return true

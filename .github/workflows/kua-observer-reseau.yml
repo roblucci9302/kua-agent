@@ -20,6 +20,11 @@ permissions:
   contents: read
   actions: read
 
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   observer:
     runs-on: macos-15-intel

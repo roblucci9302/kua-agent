@@ -10,7 +10,8 @@ import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { Effect, Queue } from "effect"
 import * as Stream from "effect/Stream"
 import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http" // kilocode_change - raw request needed for Kilo SSE
-import { HttpApiBuilder } from "effect/unstable/httpapi"
+import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi" // kua_change: HttpApiError
+import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change
 import * as Sse from "effect/unstable/encoding/Sse"
 import { RootHttpApi } from "../api"
 import { GlobalUpgradeInput } from "../groups/global"
@@ -91,6 +92,7 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
     })
 
     const configUpdate = Effect.fn("GlobalHttpApi.configUpdate")(function* (ctx) {
+      if (concerneIci() && ctx.payload.mcp) return yield* new HttpApiError.BadRequest({}) // kua_change: kua/siens.ts
       const result = yield* config.updateGlobal(ctx.payload)
       // kilocode_change start
       if (result.changed) {

@@ -213,6 +213,11 @@
   }
 }
 
+/* kua_change: un bouton ou un choix au libellé long n'est pas rogné par la colonne étroite ; il passe à la ligne */
+[data-slot="settings-row-input"]:has([data-kua="entier"]) {
+  max-width: 100%;
+}
+
 .settings-branch-trigger {
   max-width: 160px;
 }

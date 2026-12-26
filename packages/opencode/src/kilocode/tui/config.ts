@@ -122,6 +122,7 @@ export namespace KilocodeTuiConfig {
     delete result.skill_path_origins
     delete result.permission_origins
     delete result.mcp_du_projet // kua_change: M12b-1
+    delete result.serveurs_du_projet // kua_change: M12b-2
     delete result.autorisations // kua_change: M12b-2
     delete result.commandes_siennes // kua_change: M12b-3a
     const keybinds: Record<string, string> = defaults

@@ -1200,4 +1200,22 @@ describe("kua projet : autorisations", () => {
     })
     expect((await passer(projet, true)).restent).toEqual([10, 45])
   }, DELAI)
+
+  test("l'utilisateur durcit « code » ou « build » même si le projet ouvert les permet, et sa règle vaut aussitôt", async () => {
+    for (const cle of ["agent", "mode"])
+      for (const nom of ["code", "build"]) {
+        const { projet } = monde({})
+        poser(projet, { "kilo.json": { [cle]: { [nom]: { model: "a/projet", permission: { bash: "allow" } } } } })
+        expect(await reponses(projet, "code", [LIBRE])).toEqual(["demande"])
+        const enregistrer = async (reglage: object) => {
+          const corps = { scope: "global", set: { [cle]: { [nom]: reglage } } }
+          return (await envoyer(projet, "/config/overlay", "PATCH", corps)).status
+        }
+        expect([cle, nom, await enregistrer({ permission: { bash: "deny" } })]).toEqual([cle, nom, 200])
+        expect(await reponses(projet, "code", [LIBRE])).toEqual(["refus"])
+        // Le modèle, lui, est bien recouvert : l'écran nomme toujours le fichier en cause.
+        expect(await enregistrer({ model: "a/moi" })).toBe(409)
+        await disposeAllInstances()
+      }
+  }, DELAI)
 })

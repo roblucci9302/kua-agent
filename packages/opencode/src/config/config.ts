@@ -175,6 +175,7 @@ export type Info = ConfigV1.Info & {
   permission_origins?: Record<string, Record<string, "global" | "local">>
   // kilocode_change end
   mcp_du_projet?: readonly string[] // kua_change: M12b-1, derived: the MCP servers that the project defines
+  serveurs_du_projet?: KuaProjet.ServeursDuProjet // kua_change: M12b-2, derived: what the project wrote of them, sandbox on or off
   autorisations?: Autorisations // kua_change: M12b-2, derived: who wrote what of the permissions; absent when the project wrote nothing
   commandes_siennes?: Readonly<Record<string, string>> // kua_change: M12b-3a, derived: the command templates that the user wrote
 }
@@ -281,6 +282,7 @@ function writable(info: Info) {
     skill_path_origins: _skill_path_origins,
     permission_origins: _permission_origins,
     mcp_du_projet: _mcp_du_projet, // kua_change: M12b-1
+    serveurs_du_projet: _serveurs_du_projet, // kua_change: M12b-2
     autorisations: _autorisations, // kua_change: M12b-2
     commandes_siennes: _commandes_siennes, // kua_change: M12b-3a
     ...next
@@ -696,7 +698,7 @@ const layer = Layer.effect(
           const scope = kind ?? (yield* pluginScopeForSource(source))
           const trusted = sourceTrusted ?? scope === "global"
           const scoped = KilocodeConfig.scopeIndexing(SandboxConfig.scope(next, scope), scope)
-          result = mergeConfigConcatArrays(result, scoped, trusted) // kilocode_change
+          result = mergeConfigConcatArrays(tri.ceder(source, result, scoped), scoped, trusted) // kilocode_change // kua_change: M12b-2, a project's server defined again replaces the earlier one
           tri.reglages(source, scoped, scope, trusted) // kua_change: M12b-1
           droits.reglages(source, scoped, trusted) // kua_change: M12b-2
           commandes.reglages(source, scoped.command) // kua_change: M12b-3a

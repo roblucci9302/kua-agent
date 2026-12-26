@@ -11,8 +11,7 @@
     {
       "nom": "Dépôt distant qui refuse (témoin)",
       "attendu": "Doit sortir rouge : la modification n’arrive pas",
-      "mode": "versions-temoin",
-      "langue": "fr"
+      "mode": "versions-temoin"
     }
   ]
 }

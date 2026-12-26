@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # Toute la suite de l'extension, celle que Kilo joue chez lui : une liste de fichiers a tenir
   # laisserait passer un essai casse par un texte ou un nom change ailleurs.
@@ -51,12 +56,13 @@ jobs:
         kua projet : avertissement >=6
         kua projet : verificateurs >=2
         kua projet : messages >=3
-        kua projet : reglages de l'utilisateur >=22
+        kua projet : reglages de l'utilisateur >=30
         kua projet : reglages de l'utilisateur, hote >=3
         kua racine : extension >=4
         kua tutoiement >=8
         kua finitions >=26
         kua copies >=18
+        kua copie oubliee >=9
         kua script de preparation >=40
         kua vocabulaire >=15
         kua lancement >=10
@@ -64,6 +70,7 @@ jobs:
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5
+        kua pages de Réglages >=17
         kua arret : page >=10
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
@@ -260,11 +267,12 @@ jobs:
         kua bac : lecture >=4
         kua editeur >=13
         kua projet : reglages >=23
+        kua projet : reglages de l'utilisateur >=24
         kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
         kua verificateurs >=6
-        kua projet : autorisations >=84
+        kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42
         kua racine : ordinaires >=3
