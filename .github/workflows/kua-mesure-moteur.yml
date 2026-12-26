@@ -6,13 +6,40 @@ name: Kua - mesure du demarrage du moteur (macOS x64)
 # l'environnement que leur donne server-manager.ts (dossier ouvert : un petit depot git).
 # Situations : premier lancement en quarantaine, a chaud, reseau muet, memoire saturee.
 # C'est une mesure : aucun seuil. Lancement a la main uniquement.
+#
+# Second usage, avec `assembler_run` et `editeur_run` : les travaux `demarrage` et `resumer` datent
+# chaque etape entre le lancement de l'application et le champ de saisie utilisable, un Mac par
+# preparation et par repetition (outil : kua/ecran/mesurer-demarrage.mjs). Range ici parce que
+# GitHub ne lance un workflow nouveau qu'une fois present sur la branche par defaut.
 on:
   workflow_dispatch:
     inputs:
       extension_run:
-        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot"
-        required: true
+        description: "Moteur : identifiant d'un run reussi de kua-extension.yml dans ce depot"
+        required: false
         type: string
+      assembler_run:
+        description: "Demarrage : identifiant d'un run reussi de kua-assembler.yml dans ce depot"
+        required: false
+        type: string
+      assembler_runs:
+        description: "Demarrage : liste JSON d'assemblages compares dans le meme run (sinon assembler_run seul)"
+        required: false
+        type: string
+      editeur_run:
+        description: "Demarrage : run reussi de kua-macos.yml dans roblucci9302/kua (temoin sans agent)"
+        required: false
+        type: string
+      preparations:
+        description: "Demarrage : liste JSON des preparations"
+        required: false
+        type: string
+        default: '["sans","quarantaine","moteur-prechauffe","francais","editeur-seul","sans-debogueur","profil"]'
+      repetitions:
+        description: "Demarrage : liste JSON des repetitions"
+        required: false
+        type: string
+        default: '[1,2,3]'
 
 permissions:
   contents: read
@@ -20,6 +47,7 @@ permissions:
 
 jobs:
   mesurer:
+    if: ${{ inputs.extension_run != '' }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     env:
@@ -345,3 +373,102 @@ jobs:
             ${{ runner.temp }}/mesure/stderr-*.txt
           retention-days: 7
           if-no-files-found: error
+
+  demarrage:
+    if: ${{ inputs.assembler_run != '' }}
+    defaults:
+      run:
+        shell: bash
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        preparation: ${{ fromJSON(inputs.preparations) }}
+        repetition: ${{ fromJSON(inputs.repetitions) }}
+        assembler: ${{ fromJSON(inputs.assembler_runs || format('["{0}"]', inputs.assembler_run)) }}
+    env:
+      ASSEMBLER_RUN: ${{ matrix.assembler }}
+      EDITEUR_RUN: ${{ inputs.editeur_run }}
+      PREPARATION: ${{ matrix.preparation }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Controler les entrees et les runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ && "${EDITEUR_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
+          [[ "${PREPARATION}" =~ ^(sans|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|essai-playwright)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
+          verifier() {
+            local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path] | join(" ")' )"
+            [[ "${info}" == "success $3" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
+          }
+          verifier "${GITHUB_REPOSITORY}" "${ASSEMBLER_RUN}" .github/workflows/kua-assembler.yml
+          verifier roblucci9302/kua "${EDITEUR_RUN}" .github/workflows/kua-macos.yml
+
+      # Aucune verification de signature avant la mesure : elle lirait tous les fichiers.
+      - name: Telecharger l'application
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${PREPARATION}" == editeur-seul ]]; then
+            DEPOT=roblucci9302/kua; RUN="${EDITEUR_RUN}"; FILTRE='.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64"'
+          else
+            DEPOT="${GITHUB_REPOSITORY}"; RUN="${ASSEMBLER_RUN}"; FILTRE='.name | startswith("Kua-darwin-x64-assemble")'
+          fi
+          ID="$( gh api "repos/${DEPOT}/actions/runs/${RUN}/artifacts" \
+            --jq "[.artifacts[] | select((${FILTRE}) and .expired == false)] | if length == 1 then .[0].id else empty end" )"
+          [[ -n "${ID}" ]] || { echo "::error::artefact absent, expire ou en double dans le run ${RUN}"; exit 1; }
+          mkdir -p "${RUNNER_TEMP}/demarrage/app" "${RUNNER_TEMP}/demarrage/sortie"
+          gh api "repos/${DEPOT}/actions/artifacts/${ID}/zip" > "${RUNNER_TEMP}/demarrage/kua.zip"
+          ditto -x -k "${RUNNER_TEMP}/demarrage/kua.zip" "${RUNNER_TEMP}/demarrage/app"
+          rm "${RUNNER_TEMP}/demarrage/kua.zip"
+          [[ ! -f "${RUNNER_TEMP}/demarrage/app/assemblage.json" ]] || cat "${RUNNER_TEMP}/demarrage/app/assemblage.json"
+
+      - name: Mesurer
+        timeout-minutes: 15
+        run: |
+          sleep 30 # laisse retomber la decompression et l'indexation de Spotlight
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          node kua/ecran/mesurer-demarrage.mjs "${RUNNER_TEMP}/demarrage/app/Kua.app" \
+            "${RUNNER_TEMP}/demarrage/sortie" "${PREPARATION}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: demarrage-${{ matrix.preparation }}-${{ matrix.repetition }}-${{ matrix.assembler }}
+          path: ${{ runner.temp }}/demarrage/sortie
+          retention-days: 14
+          if-no-files-found: warn
+
+  resumer:
+    needs: demarrage
+    if: ${{ always() && inputs.assembler_run != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Medianes et etendues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir lus
+          gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -D lus
+          # Le bras (l'assemblage mesure) prefixe la preparation : chaque bras a ses medianes.
+          for DOSSIER in lus/demarrage-*; do
+            [[ ! -f "${DOSSIER}/etapes.tsv" ]] || awk -v bras="${DOSSIER##*-}" 'BEGIN { FS = OFS = "\t" } { $1 = bras ":" $1; print }' \
+              "${DOSSIER}/etapes.tsv" > "${DOSSIER}/bras.tsv"
+          done
+          node kua/ecran/resumer-demarrage.mjs lus/*/bras.tsv | tee resume.tsv

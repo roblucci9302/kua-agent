@@ -3,14 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Socket } from "node:net"
 import { URL } from "node:url"
 import { stripVTControlCharacters } from "node:util"
-import {
-  chromium,
-  type BrowserContext,
-  type BrowserContextOptions,
-  type CDPSession,
-  type LaunchOptions,
-  type Page,
-} from "playwright-core"
+import type { BrowserContext, BrowserContextOptions, CDPSession, LaunchOptions, Page } from "playwright-core" // kua_change: types seuls, playwright-core se charge au premier lancement du navigateur
 import { BrowserDevtools } from "./browser-devtools"
 import { capture as element, locate } from "./browser-element"
 import { options } from "./browser-runtime"
@@ -862,8 +855,14 @@ export class BrowserBroker {
           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         ],
       }
-      const launch = (config: LaunchOptions): Promise<BrowserContextFactory> =>
-        this.opts.launch?.(config) ?? chromium.launch(config)
+      // kua_change start: playwright-core n'est lu qu'ici, pas à l'activation (le navigateur est éteint par défaut). Par
+      // `require`, comme avant : dans le paquet, un `import()` passerait par le chargeur ESM, que l'éditeur n'encadre pas.
+      const launch = async (config: LaunchOptions): Promise<BrowserContextFactory> => {
+        if (this.opts.launch) return this.opts.launch(config)
+        const playwright: typeof import("playwright-core") = require("playwright-core")
+        return playwright.chromium.launch(config)
+      }
+      // kua_change end
       const browser = await launch(config).catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error)
         if (!system || !this.opts.fallback?.() || !MISSING.test(detail)) throw error

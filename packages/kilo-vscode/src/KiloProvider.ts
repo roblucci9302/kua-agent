@@ -862,8 +862,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       post: (msg: { type: "error"; message: string }) => this.postMessage(msg),
       register: (session: Session) => this.registerSession(session),
       // kua_change: le message d'origine repart avec l'annonce, pour revenir dans la zone de saisie de la copie
-      forked: (session: Session, sourceID: string) =>
-        this.postMessage({ type: "sessionForked", sessionID: session.id, forkedFromID: sourceID, messageID }),
+      forked: (session: Session, sourceID: string, remis = messageID) =>
+        this.postMessage({ type: "sessionForked", sessionID: session.id, forkedFromID: sourceID, messageID: remis }),
       status: (sessionID: string) => this.sessionStatusMap.get(sessionID),
       directory: (sessionID: string) => this.getWorkspaceDirectory(sessionID),
     }

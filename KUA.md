@@ -43,6 +43,11 @@ Ajouté :
   exclus comme le fait `codesign --deep` ; la signature se vérifie sur Mac. Seul écart avec
   l'assemblage macOS : `CFBundleExecutable` est écrit dans l'`Info.plist` des quatre applications
   d'aide d'Electron (modèle d'Electron sans la clé ; `codesign` la déduit du nom, `rcodesign` non).
+- Travaux `demarrage` et `resumer` de `kua-mesure-moteur.yml` et `kua/ecran/mesurer-demarrage.mjs` : sur des Mac de
+  GitHub (Intel), date chaque étape entre le lancement et le champ de saisie utilisable (premier
+  lancement, deuxième, sans l'agent, profil neuf, application déplacée ; avec quarantaine, moteur
+  préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
+  Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
   entre le lancement de `<moteur> serve --port 0` (`bin/kua` pour le nôtre depuis M1, `bin/kilo` pour
   l'officiel) et l'annonce du port, pour notre moteur (artefact
@@ -456,14 +461,21 @@ Modifié :
   - En-tête « Envoyé par Kua » (`libelleInjecte`, `components/chat/VscodeUserMessage.tsx`).
   - Export (`src/kilo-provider/export-transcript.ts`, `src/KiloProvider.ts`, `kua_change`) : avis, titres et dates du
     fichier dans la langue de Kua, même format Markdown.
-  - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation ». Partie d'un message, la copie s'arrête
-    avant lui et il l'attend dans la zone de saisie, avec ses images et ses fichiers, sans partir : `webview-ui/src/kua/copie.ts`,
-    appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle
-    `remettreMessage` de `kua/copie.ts`, sorti du retour en arrière), `src/KiloProvider.ts`,
-    `src/kilo-provider/fork-session.ts` et `types/messages/extension-messages.ts` portent le message jusqu'au panneau
-    (`kua_change`). Le gestionnaire d'agents ne le remet pas. Le moteur numérote d'après le seul titre de
-    l'original ; `src/kua/copie.ts`, appelé par `src/kilo-provider/fork-session.ts` (`kua_change`), renomme la copie
-    « (copie) », « (copie 2) »… d'après les titres pris, une copie à la fois. Le gestionnaire d'agents garde le nom du moteur.
+  - Copies : « Repartir d'ici dans une copie » et « Dupliquer la conversation », dans la barre latérale comme dans la
+    fenêtre à plusieurs agents. Partie d'un message, la copie s'arrête avant lui et il l'attend dans la zone de saisie,
+    avec ses images et ses fichiers, sans partir. `src/kua/copie.ts` (`copierConversation`), appelé par
+    `src/kilo-provider/fork-session.ts` et `src/agent-manager/AgentManagerProvider.ts`, fait la copie par le
+    `forkSession` de Kilo, inchangé. Pendant une réponse (moteur inchangé : sa copie ne fait que lire l'original), la
+    coupe est au début de la réponse en cours et la demande en cours revient dans la zone de saisie de la copie ; les
+    messages en attente ne sont pas copiés. Une copie qui échoue se dit par un avis d'une phrase ;
+    pendant une réponse, si l'historique ne se lit pas, rien n'est copié et l'avis demande d'attendre la fin. La copie est renommée
+    « (copie) », « (copie 2) »… d'après les titres pris, une à la fois. Côté panneau : `webview-ui/src/kua/copie.ts`,
+    appelé par `App.tsx` ; `context/session.tsx` (`restorePrompt`, qui appelle `remettreMessage`, sorti du retour en
+    arrière) ; `agent-manager/AgentManagerApp.tsx` (le même `restorePrompt`) ; `src/KiloProvider.ts`,
+    `src/agent-manager/types.ts` et `types/messages/extension-messages.ts` portent le message (`kua_change`).
+  - Avis de l'éditeur en bas à gauche par défaut, pour ne pas couvrir la zone de saisie de l'agent :
+    `contributes.configurationDefaults` de `package.json` (`workbench.notifications.position`, fichier de Kilo sans
+    commentaire possible). L'utilisateur garde le choix dans ses réglages ; l'éditeur n'est pas reconstruit.
   - Une seule conversation dans la barre latérale : la copie entière est dans la rangée d'actions
     (`components/chat/ChatView.tsx`), et `App.tsx` la branche à la barre latérale (`kua_change`).
 - Les textes écrits en dur et le manifeste (chantier 1.6, `kua_change`). `package.json` n'est pas modifié
@@ -1046,6 +1058,19 @@ Marqués `kua_change` :
   dessus ; et, quand git est imposé, un dépôt qui appartient à un autre compte, même permis par `safe.directory`. Un dépôt
   dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas par cet ailleurs. Un dossier
   modifié entre la lecture de Kua et celle de git n'est pas couvert.
+- **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
+  `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
+  `playwright-core` ne se lit plus à l'activation (navigateur intégré éteint par défaut) mais à son premier lancement.
+  Modifié : `kilo-vscode/src/services/browser-automation/browser-broker.ts`.
+  Les tables du tokeniseur se décodent au premier comptage, une fois. Modifié, sous
+  `kilo-vscode/src/services/autocomplete/continuedev/core/llm/` : `llamaTokenizer.js` et son `.d.ts`.
+  Au tout premier lancement, l'accueil paraît sans attendre le moteur ; seul le choix du style de travail l'attend (il
+  dépend du compte des conversations), et ne paraît jamais à qui l'a déjà fait. L'hôte envoie `workStylePending`.
+  Ajouté : `kilo-vscode/webview-ui/src/kua/accueil.ts`. Modifié, sous `kilo-vscode/` : `src/kilo-provider/work-style.ts`
+  et, sous `webview-ui/src/`, `context/work-style.tsx`, `components/chat/SidebarEmptyState.tsx`,
+  `types/messages/extension-messages.ts`.
+  `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
+  Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
