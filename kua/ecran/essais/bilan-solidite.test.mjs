@@ -73,21 +73,23 @@ const RUNS = [
   { conclusion: "cancelled" },
   { status: "in_progress", conclusion: null },
   { branche: "essai/banc", rapport: rouge("travail") },
+  // La signature peut être cassée par ce qu'on a assemblé : rien ne prouve que l'outil ou la machine y sont pour quelque chose.
+  { etape: "Decompresser et controler la signature" },
 ];
 
 test("une ligne par cause, les anciens comptes rendus non classés, jamais devinés", () => {
   const r = jouer(preparer(RUNS), "20", "kua");
   assert.equal(r.code, 0, r.texte);
-  assert.match(r.texte, /11 vérifications lues \(branche kua\) : 8 en échec, 1 vertes, 2 annulées ou en cours/);
+  assert.match(r.texte, /12 vérifications lues \(branche kua\) : 9 en échec, 1 vertes, 2 annulées ou en cours/);
   assert.match(r.texte, /^travail jugé : 1 \(1\)$/m);
   assert.match(r.texte, /^outil : 2 \(3 5\)$/m);
   assert.match(r.texte, /^machine : 2 \(2 6\)$/m);
-  assert.match(r.texte, /^non classé : 3 \(4 7 8\)$/m);
-  assert.match(r.texte, /Échecs qui ne venaient pas du travail jugé : 4 sur 8 \(3 non classés\)/);
+  assert.match(r.texte, /^non classé : 4 \(4 7 8 13\)$/m);
+  assert.match(r.texte, /^Sur 9 échecs : 4 prouvés hors du travail jugé \(outil ou machine\), 1 du travail jugé, 4 non classés$/m);
 });
 
 test("sans branche : toutes ; n borne le nombre de runs lus", () => {
-  assert.match(jouer(preparer(RUNS), "20").texte, /12 vérifications lues \(toutes les branches\) : 9 en échec/);
+  assert.match(jouer(preparer(RUNS), "20").texte, /13 vérifications lues \(toutes les branches\) : 10 en échec/);
   assert.match(jouer(preparer(RUNS), "2").texte, /2 vérifications lues .* : 2 en échec/);
 });
 

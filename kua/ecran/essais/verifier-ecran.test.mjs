@@ -483,25 +483,47 @@ test("verdict : jamais vert par défaut", () => {
   assert.equal(verdictDe({ indetermine: null, etapes: [{ statut: "reussi" }, { statut: "non-jouee" }] }).code, 3);
 });
 
-// Chaque échec dit d'où il vient : le travail jugé, l'outil, la machine, ou « non classé » quand on ne sait pas.
-for (const [nom, plan, cause] of [
+// Chaque échec dit d'où il vient. « machine » ou « outil » demandent un fait qui le prouve ; tout ce que Kua peut avoir
+// causé (ne pas démarrer, un délai, une exception du banc devant un élément absent) reste « non classé ».
+const PHRASES_CAUSE = { travail: "travail jugé", outil: "outil", machine: "machine", "non-classe": "non classé" };
+for (const [nom, plan, cause, deps] of [
   ["un écart du banc : le travail jugé", { code: 1, lignes: ["ÉCART  bulle : attendu 2, obtenu 3"] }, "travail"],
-  ["la vue de l'agent introuvable, seule : non classé", { code: 1, lignes: ["ÉCART  vue : attendu là, obtenu vue de l'agent introuvable"] }, "non-classe"],
-  ["Kua ne démarre pas : la machine", { code: 2, lignes: ["démarrage : délai global de 180 s dépassé"] }, "machine"],
-  ["le banc plante : l'outil", { code: 2, lignes: ["erreur : x is not a function"] }, "outil"],
-  ["le banc se dit bon sans rien montrer : l'outil", { lignes: ["rien"] }, "outil"],
-  ["image absente : l'outil", { capture: "absente" }, "outil"],
-  ["banc arrêté par un signal : la machine", { signal: "SIGKILL" }, "machine"],
+  ["la vue de l'agent introuvable, seule", { code: 1, lignes: ["ÉCART  vue : attendu là, obtenu vue de l'agent introuvable"] }, "non-classe"],
+  ["Kua dépasse le délai global du parcours", { code: 2, lignes: ["démarrage : délai global de 180 s dépassé"] }, "non-classe"],
+  ["le workbench ne se rend pas", { code: 2, lignes: ["démarrage : le workbench ne s'est pas rendu"] }, "non-classe"],
+  ["agent inattendu dans l'application", { code: 2, lignes: ["démarrage : agent inattendu dans extensions/kua.agent : x.y@1 (attendu autre chose)"] }, "non-classe"],
+  ["aucun agent dans l'application", { code: 2, lignes: ["démarrage : aucun agent connu dans l'application (kua.agent)"] }, "non-classe"],
+  ["le banc plante devant un élément absent", { code: 2, lignes: ["erreur : Cannot read properties of null"] }, "non-classe"],
+  ["le banc se dit bon sans rien montrer", { lignes: ["rien"] }, "non-classe"],
+  ["image absente", { capture: "absente" }, "non-classe"],
+  ["banc arrêté par un signal", { signal: "SIGKILL" }, "non-classe"],
+  ["délai de garde dépassé", { attendre: 5_000 }, "non-classe", { delaiGardeMs: 200 }],
+  ["un port déjà pris : la machine", { code: 2, lignes: ["erreur : listen EADDRINUSE: address already in use"] }, "machine"],
+  ["plus de place sur le disque : la machine", { code: 2, lignes: ["erreur : ENOSPC: no space left on device, write"] }, "machine"],
+  ["un fichier du banc manque : l'outil", { code: 2, lignes: ["démarrage : introuvable : /x/faux_modele.py"] }, "outil"],
+  ["le banc refuse ses arguments : l'outil", { code: 2, lignes: ["usage : node outils/mesurer-coque.mjs <Kua.app>"] }, "outil"],
+  ["un écart qui cite ENOSPC reste un écart", { code: 1, lignes: ["ÉCART  message : attendu rien, obtenu ENOSPC"] }, "travail"],
 ]) {
   test(`cause d'un échec : ${nom}`, async () => {
     const cas = preparer({ plan: { "agent-fil": plan } });
-    const r = await jouer(cas);
+    const r = await jouer(cas, { ...deps });
     assert.notEqual(r.code, 0, r.texte);
     assert.equal(r.rapport.etapes[0].cause, cause, r.texte);
     const html = readFileSync(join(cas.sortie, "rapport.html"), "utf8");
-    assert.match(html, new RegExp(`Cause : ${{ travail: "travail jugé", outil: "outil", machine: "machine", "non-classe": "non classé" }[cause]}`));
+    assert.match(html, new RegExp(`Cause : ${PHRASES_CAUSE[cause]}`));
+    // Une étape non vérifiée dit aussi pourquoi, à côté de sa cause.
+    if (r.code === 3) assert.match(html, new RegExp(`Cause : ${PHRASES_CAUSE[cause]}\\. \\S`));
   });
 }
+
+test("cause d'une vérification interrompue : non classé (un Kua figé mène aussi à l'arrêt)", async () => {
+  const signaux = new EventEmitter();
+  const cas = preparer({ plan: { "agent-fil": { attendre: 300 } } });
+  const fin = jouer(cas, { signaux });
+  setTimeout(() => signaux.emit("SIGTERM"), 100);
+  const r = await fin;
+  assert.deepEqual([r.code, r.rapport.cause], [3, "non-classe"]);
+});
 
 test("cause d'un indéterminé sans étape jouée : machine pour un Kua déjà ouvert, outil pour une application pas à jour", async () => {
   const ouvert = await jouer(preparer(), { listerProcessus: () => [KUA] });
