@@ -65,6 +65,7 @@ jobs:
         working-directory: packages/opencode
         env:
           KILO_CLIENT: vscode
+          MESURE_PARTIE: "2"
         run: |
           export MESURE_TS="${RUNNER_TEMP}/kua-ts/node_modules/typescript"
           export MESURE_NODE="$( command -v node )"

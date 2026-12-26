@@ -448,6 +448,120 @@ dire("versions", {
 mkdirSync(BASE, { recursive: true })
 await essai("bac", temoinDuBac)
 
+
+/** Que faut-il faire pour qu'un changement fait par une commande soit vu ? */
+async function remedes(exe: Executant, dehors: boolean) {
+  for (const remede of ["rien", "fermer apres chaque reponse", "reloadProjects avant de demander", "rouvrir la dependance avec le texte du disque"] as const) {
+    const racine = projet({ "tsconfig.json": TSCONFIG, "src/dep.ts": "export const valeur = 1\n", "src/a.ts": "export {}\n" })
+    const a = path.join(racine, "src/a.ts")
+    const dep = path.join(racine, "src/dep.ts")
+    const s = await lancer({ projet: racine, exe, dehors })
+    let n = 0
+    const voir = async () => {
+      if (remede === "reloadProjects avant de demander") s.notifier("reloadProjects", {})
+      await s.ouvrir([{ file: a, texte: `import { valeur } from "./dep"\nexport const x: number = valeur // ${++n}\n` }])
+      const d = codes(await s.diags(a))
+      if (remede === "fermer apres chaque reponse") await s.ouvrir([], [a])
+      return d
+    }
+    // La dependance a d'abord ete ecrite par l'agent : ouverte avec son texte.
+    await s.ouvrir([{ file: dep, texte: "export const valeur = 1\n" }])
+    await s.diags(dep)
+    if (remede === "fermer apres chaque reponse") await s.ouvrir([], [dep])
+    await voir()
+    writeFileSync(dep, 'export const valeur = "texte"\n')
+    await dodo(1500)
+    if (remede === "rouvrir la dependance avec le texte du disque") await s.ouvrir([{ file: dep, texte: readFileSync(dep, "utf8") }])
+    const t = performance.now()
+    const d = await voir()
+    dire(`${exe.nom} remede${dehors ? " HORS bac" : ""} : ${remede}`, { vu: d.includes(2322), ms: ms(performance.now() - t) })
+    await s.arreter()
+  }
+}
+
+/** Un projet reel : froid, puis des ecritures, syntaxe et types chronometres a part. */
+async function reel(exe: Executant, quoi: string, racine: string, fichiers: string[], tours: number, args = ARGS) {
+  const chemins = fichiers.map((f) => path.join(racine, f)).filter(existsSync)
+  const textes = new Map(chemins.map((f) => [f, readFileSync(f, "utf8")]))
+  const syntaxeSeule = args.includes("syntactic")
+  const s = await lancer({ projet: racine, exe, args })
+  const voir = async (file: string) => {
+    const t = performance.now()
+    const syn = (await s.demander("syntacticDiagnosticsSync", { file })).body
+    const milieu = performance.now()
+    const sem = syntaxeSeule ? [] : (await s.demander("semanticDiagnosticsSync", { file })).body
+    return { syn, sem, tSyn: milieu - t, tSem: performance.now() - milieu }
+  }
+  try {
+    const t = performance.now()
+    await s.ouvrir([{ file: chemins[0]!, texte: textes.get(chemins[0]!)! }])
+    const ouvert = performance.now()
+    const premier = await voir(chemins[0]!)
+    dire(`${quoi} froid ms`, { depuis_lancement: ms(performance.now() - s.depart), ouvrir: ms(ouvert - t), syntaxe: ms(premier.tSyn), types: ms(premier.tSem) })
+    for (const f of chemins.slice(1)) {
+      await s.ouvrir([{ file: f, texte: textes.get(f)! }])
+      const r = await voir(f)
+      dire(`${quoi} premiere visite ${path.basename(f)} ms`, { types: ms(r.tSem), erreurs_fichier_sain: r.sem.length })
+    }
+    const ouvrir: number[] = [], syn: number[] = [], sem: number[] = [], total: number[] = []
+    let justes = 0
+    for (let i = 0; i < tours; i++) {
+      const f = chemins[i % chemins.length]!
+      const texte = `${textes.get(f)}\nexport const faute_${i}: number = absent_${i}\n${syntaxeSeule ? "const = (\n" : ""}`
+      const debut = performance.now()
+      poser(f, texte)
+      await s.ouvrir([{ file: f, texte }])
+      const apres = performance.now()
+      const r = await voir(f)
+      ouvrir.push(apres - debut)
+      syn.push(r.tSyn)
+      sem.push(r.tSem)
+      total.push(performance.now() - debut)
+      if (syntaxeSeule ? r.syn.length > 0 : r.sem.some((d: any) => d.text.includes(`absent_${i}'`))) justes++
+      poser(f, textes.get(f)!)
+      await s.ouvrir([{ file: f, texte: textes.get(f)! }])
+    }
+    const info = syntaxeSeule ? undefined : (await s.demander("projectInfo", { file: chemins[0], needFileNameList: true })).body
+    await s.memoire()
+    dire(`${quoi} chaud ms`, { fichiers_du_projet: info?.fileNames.length, justes, ouvrir: stats(ouvrir), syntaxe: stats(syn), types: stats(sem), total: stats(total) })
+    dire(`${quoi} memoire Mo`, { fin: await s.memoire(), pic: s.pic() })
+  } finally {
+    await s.arreter()
+    for (const [f, t] of textes) writeFileSync(f, t)
+  }
+}
+
+const sources = (racine: string) =>
+  (readdirSync(path.join(racine, "src"), { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"))
+    .sort()
+    .slice(0, 4)
+    .map((f) => `src/${f}`)
+
+if (process.env.MESURE_PARTIE === "2") {
+  const moteur = executant("moteur")
+  const node = executant("node")
+  for (const exe of [moteur, node]) {
+    await essai(`${exe.nom} difficiles`, () => difficiles(exe))
+    await essai(`${exe.nom} remedes`, () => remedes(exe, false))
+  }
+  await essai("moteur remedes hors bac", () => remedes(moteur, true))
+  await essai("moteur fraicheur", () => fraicheur(moteur))
+  for (const exe of [moteur, node]) await essai(`${exe.nom} modules`, () => modules(exe))
+  await essai("moteur traces", () => traces(moteur))
+  await essai("moteur bunfig", () => prechargement(moteur))
+  for (const paquet of ["kilo-sandbox", "core"]) {
+    const racine = path.join(DEPOT, "packages", paquet)
+    for (const exe of [moteur, node]) await essai(`${exe.nom} moyen ${paquet}`, () => reel(exe, `${exe.nom} moyen ${paquet}`, racine, sources(racine), 20))
+  }
+  const syntaxe = [...ARGS, "--serverMode", "syntactic"]
+  for (const exe of [moteur, node]) await essai(`${exe.nom} gros syntaxe seule`, () => reel(exe, `${exe.nom} gros syntaxe seule`, OPENCODE, GROS, 20, syntaxe))
+  for (const exe of [moteur, node]) await essai(`${exe.nom} acquisition`, () => acquisition(exe))
+  const large = executant("node", ["--max-old-space-size=6144"])
+  if (process.arch === "x64") await essai("node gros 6 Go", () => reel(large, "node gros 6 Go", DEPOT, DIX.slice(0, 5).map((f) => `packages/opencode/${f}`), 10))
+  process.exit(0)
+}
+
 const exes = [executant("moteur"), executant("node")]
 const smol = { ...executant("moteur", ["--smol"]), nom: "moteur-smol" }
 for (const exe of exes) {
