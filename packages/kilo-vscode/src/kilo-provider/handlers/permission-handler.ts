@@ -197,7 +197,8 @@ export async function handlePermissionResponse(
     return { kind: "resolved", sessionID: target, response }
   }
 
-  const result = await run(permissionId, target, action).catch((error: unknown) => {
+  // kua_change: le type, pour lire `message`
+  const result: PermissionResponseResult = await run(permissionId, target, action).catch((error: unknown) => {
     console.error("[Kilo New] KiloProvider: Failed to process permission response:", error)
     return { kind: "error" } as const
   })
