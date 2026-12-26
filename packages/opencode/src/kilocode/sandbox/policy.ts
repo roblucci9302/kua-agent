@@ -21,7 +21,6 @@ import { SandboxStore } from "./store"
 import * as Bac from "@/kua/bac" // kua_change: M12a
 import type { Besoin } from "@/kua/bac-git" // kua_change: M12a
 import { estSortie, type Sortie } from "@/kua/bac-sortie" // kua_change: M12a
-import { tenir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 export type Snapshot = SandboxStore.Snapshot
 export type Target = { id: SessionID; directory: string }
@@ -304,7 +303,7 @@ export function profilDuProjet(ctx: InstanceContext, config: Config.Info, lieux?
   return Bac.fermerLaMaison(profile(ctx, mode, writablePaths, allowedHosts, lieux, true), ctx.directory, writablePaths)
 }
 
-// M12b-3b: the sandbox of the code checkers that the user turned on; the agent's own, without network, whatever the settings say
+// M12b-3b: the sandbox of the code checkers; the agent's own, without network, even when the user turned the sandbox off
 export function profilDesVerificateurs(ctx: InstanceContext, config: Config.Info, lieux?: Bac.Lieux) {
   return profile(ctx, "deny", limits(SandboxConfig.resolve(config)).writablePaths, [], lieux, true)
 }
@@ -645,22 +644,16 @@ function execute<A, E, R>(sessionID: SessionID, effect: Effect.Effect<A, E, R>) 
         if (!support.available) {
           return yield* Effect.fail(new Error(support.reason ?? "The configured sandbox backend is unavailable"))
         }
-        // kua_change: start - M12b-3b: before anything runs in this sandbox, no code checker is left outside in any open
-        // project where the sandbox can write; what it can write comes from the profile itself
-        const bac = profile(
-          yield* InstanceState.context,
-          active.state.mode,
-          active.state.writablePaths,
-          active.state.allowedHosts,
-          yield* Bac.LieuxCourants, // M12a
+        return yield* runSandbox(
+          profile(
+            yield* InstanceState.context,
+            active.state.mode,
+            active.state.writablePaths,
+            active.state.allowedHosts,
+            yield* Bac.LieuxCourants, // kua_change: M12a
+          ),
+          effect,
         )
-        if (!bac.filesystem.kua) return yield* runSandbox(bac, effect)
-        return yield* Effect.acquireUseRelease(
-          Effect.sync(() => tenir(bac.filesystem.allowWrite.map((regle) => regle.path))),
-          (tenu) => Effect.promise(() => tenu.arretes).pipe(Effect.andThen(runSandbox(bac, effect))),
-          (tenu) => Effect.sync(tenu.lacher),
-        )
-        // kua_change: end
       }),
     )
   })
