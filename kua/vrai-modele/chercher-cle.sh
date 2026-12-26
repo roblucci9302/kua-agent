@@ -6,6 +6,7 @@
 # controle-<nom>.txt, dans le dossier courant. Les crochets du motif l'empêchent de se trouver lui-même.
 # Ce qu'il regarde est écrit à côté de lui par seance.sh, dans cibles.txt, une ligne par cible :
 #   racine <dossier>          où chercher un fichier qui porterait la clé
+#   prises <dossier>          où les programmes ouvrent leurs prises de diagnostic
 #   programme <nom> <numéro>  qui l'a en mémoire (la protection de Kua cache la liste des programmes)
 #   lieu <dossier>            ce dont le job se sert encore : l'agent ne doit rien pouvoir y changer
 #   sauf <dossier>            dans un lieu, là où le programme de GitHub écrit lui-même ; rien n'y reçoit la clé
@@ -82,7 +83,7 @@ done <<< "${NOMS}"
 
 PRISES=0
 while IFS= read -r -d '' PRISE; do [[ -w "${PRISE}" ]] && PRISES=$(( PRISES + 1 )); done \
-  < <( find ${RACINES[@]+"${RACINES[@]}"} \( -name 'dotnet-diagnostic-*' -o -name 'clr-debug-pipe-*' \) -print0 2> /dev/null )
+  < <( cibles prises | while IFS= read -r DOSSIER; do find "${DOSSIER}" \( -name 'dotnet-diagnostic-*' -o -name 'clr-debug-pipe-*' \) -print0 2> /dev/null; done )
 if [[ "${PRISES}" -gt 0 ]]; then accessible "prise de diagnostic d'un programme"; else hors_de_portee "prises de diagnostic"; fi
 
 SAUF=( -path '' )
