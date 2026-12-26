@@ -1,0 +1,25 @@
+{
+  "titre": "Les réglages de l’éditeur ne changent pas en silence",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "L’agent veut changer les réglages de l’éditeur",
+      "attendu": "Kua demande à chaque fois avant de changer ces réglages, et une commande de l’agent ne peut pas les changer",
+      "mode": "agent-reglages-editeur",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
