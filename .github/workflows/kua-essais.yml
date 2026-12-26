@@ -252,7 +252,7 @@ jobs:
         kua bac : lecture >=4
         kua editeur >=13
         kua projet : reglages >=23
-        kua projet : reglages de l'utilisateur >=15
+        kua projet : reglages de l'utilisateur >=24
         kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55

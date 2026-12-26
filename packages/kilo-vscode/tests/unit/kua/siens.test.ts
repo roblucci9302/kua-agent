@@ -99,9 +99,10 @@ describe("kua projet : reglages de l'utilisateur", () => {
       expect.stringContaining("organisation"),
       expect.stringContaining("organization"),
     ])
-    const variable = 'environment references are not allowed in project config: "{env:X}"'
-    expect(dire(variable, "fr")).toStartWith("{env:X} ne peut pas être lu ici")
-    expect(dire(variable, "en")).toStartWith("{env:X} cannot be read here")
+    const relu = "Not saved: /a/kilo.json could not be read back: its JSON is invalid, or a {env:…} or {file:…} reference in it"
+    expect(lire("../opencode/src/kilocode/config/writer.ts")).toContain("could not be read back: its JSON is invalid")
+    expect(dire(relu, "fr")).toStartWith("/a/kilo.json ne se lirait plus")
+    expect(dire(relu, "en")).toStartWith("/a/kilo.json could no longer be read")
     expect(dire("autre chose", "fr")).toBe("autre chose")
   })
 

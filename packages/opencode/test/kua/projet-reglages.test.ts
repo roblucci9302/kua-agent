@@ -5,7 +5,7 @@
 // refusé, jamais lancé dehors. Le bac tenu pour de vrai : `projet-reel.test.ts`. Chaque piège a son témoin, bac éteint.
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs"
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Global } from "@opencode-ai/core/global"
@@ -897,6 +897,106 @@ describe("kua projet : reglages de l'utilisateur", () => {
         body: JSON.stringify({ mcp: { s: DEFINI } }),
       })
       expect([directe.status, siens()]).toEqual([400, avant])
+    }
+  }, DELAI)
+
+  /** Un fichier que le moteur saute, à côté de celui qui définit `s` : son contenu, et s'il est interdit de lecture. */
+  const SAUTES: Readonly<Record<string, readonly [string, string | object, boolean?]>> = {
+    "réglages d'une version suivante": ["kilo.json", { permissions: [], username: "contenu-factice-66" }],
+    "ancien fichier de serveurs mal rempli": [".kilo/mcp.json", { mcpServers: { casse: { command: "contenu-factice-66", args: 5 } } }],
+    "JSON coupé": ["kilo.json", '{ "username": "contenu-factice-66", "mcp": { "s": '],
+    "fichier interdit de lecture": ["kilo.json", { username: "contenu-factice-66" }, true],
+    "JSON coupé, là où la page écrit": [".kilo/kilo.jsonc", '{ "username": "contenu-factice-66", "mcp": { "s": '],
+    "fichier interdit de lecture, là où la page écrit": [".kilo/kilo.jsonc", { username: "contenu-factice-66" }, true],
+  }
+
+  for (const [cas, [fichier, contenu, interdit]] of Object.entries(SAUTES))
+    test(`${cas} : les Réglages s'ouvrent quand même, et le serveur du fichier voisin s'y voit`, async () => {
+      const scene = monde(ALLUME)
+      poser(scene.projet, { ".kilo/kilo.json": { mcp: { s: DEFINI } }, [fichier]: contenu })
+      const saute = path.join(scene.projet, fichier)
+      const texte = readFileSync(saute, "utf8")
+      if (interdit) chmodSync(saute, 0o000)
+      const definition = realpathSync(path.join(scene.projet, ".kilo", "kilo.json"))
+      const ailleurs = fichier === ".kilo/kilo.jsonc"
+      const montre = { source: "project", local: DEFINI, editable: !ailleurs, ...(ailleurs ? { reason: definition } : {}) }
+      expect(await entree(scene.projet)).toMatchObject(montre)
+      expect((await enregistrer(scene.projet, "global", { username: "essai" })).status).toBe(200)
+      const eteint = await enregistrer(scene.projet, "project", { mcp: { s: { enabled: false } } })
+      if (ailleurs) {
+        expect(eteint.status).toBe(400)
+        const refus = await eteint.text()
+        expect(refus).toContain("kilo.jsonc")
+        expect(refus).not.toContain("contenu-factice-66")
+      } else expect(eteint.status).toBe(200)
+      expect(await entree(scene.projet)).toMatchObject({ ...montre, local: ailleurs ? DEFINI : { ...DEFINI, enabled: false } })
+      if (interdit) chmodSync(saute, 0o600)
+      expect(readFileSync(saute, "utf8")).toBe(texte)
+    }, DELAI)
+
+  test("un lien vers un autre dossier compte là où il est posé : à deux fichiers pour un serveur, il se lit seulement", async () => {
+    for (const lien of ["kilo.json", "kilo.jsonc"]) {
+      for (const seul of [true, false]) {
+        const scene = monde(ALLUME)
+        const autre = lien === "kilo.json" ? "kilo.jsonc" : "kilo.json"
+        poser(scene.projet, { "rangement/reglages.json": { mcp: { s: DEFINI } }, ...(seul ? {} : { [autre]: { mcp: { s: DEFINI } } }) })
+        symlinkSync(path.join(scene.projet, "rangement", "reglages.json"), path.join(scene.projet, lien))
+        expect(await entree(scene.projet)).toMatchObject({ source: "project", editable: seul })
+        const reponse = await enregistrer(scene.projet, "project", { mcp: { s: { command: ["autre-kua"] } } })
+        expect(reponse.status).toBe(seul ? 200 : 409)
+        await disposeAllInstances()
+      }
+    }
+  }, DELAI)
+
+  test("un serveur écrit sous `mcp.servers` s'éteint et se rallume là où il est écrit, sans rien perdre", async () => {
+    for (const s of [DEFINI, { ...DEFINI, enabled: true }, { ...DEFINI, disabled: false, timeout: { catalog: 9, execution: 9 } }])
+      for (const scope of ["project", "global"] as const) {
+        const scene = monde(ALLUME)
+        const dossier = scope === "project" ? path.join(scene.projet, ".kilo") : Global.Path.config
+        poser(dossier, { "kilo.json": { ...ALLUME, mcp: { servers: { s, voisin: DEFINI } } } })
+        const lire = async () => (await ouvrir(scene.projet)).reglages.mcp
+        const avant = await lire()
+        expect(avant?.s).toMatchObject(DEFINI)
+        for (const enabled of [false, true]) {
+          expect((await enregistrer(scene.projet, scope, { mcp: { s: { enabled } } })).status).toBe(200)
+          expect(await lire()).toEqual({ ...avant, s: { ...avant?.s, enabled } })
+          expect(await entree(scene.projet)).toMatchObject({ source: scope, editable: false })
+        }
+        const { mcp } = JSON.parse(readFileSync(path.join(dossier, "kilo.json"), "utf8"))
+        expect(Object.keys(mcp)).toEqual(["servers"])
+        expect(mcp.servers).toMatchObject({ s: DEFINI, voisin: DEFINI })
+        await disposeAllInstances()
+      }
+  }, DELAI)
+
+  test("un enregistrement refusé ne redit jamais ce que valent les références du fichier, ni à la page ni aux journaux", async () => {
+    const scene = monde(ALLUME)
+    process.env.ESSAI_JETON = 'debut-factice-7310"fin-factice-7311'
+    const s = { type: "local", command: ["inexistant-kua"], environment: { A: "{file:.jeton}" } }
+    poser(Global.Path.config, { ".jeton": "jeton-factice-5528", "kilo.json": { ...ALLUME, mcp: { s } } })
+    await entree(scene.projet)
+    const avant = siens()
+    const dits: string[] = []
+    const noter = (...un: unknown[]) => (dits.push(un.map((mot) => (mot instanceof Error ? Bun.inspect(mot) : String(mot))).join(" ")), true)
+    const espions = [
+      spyOn(process.stderr, "write").mockImplementation(noter),
+      spyOn(process.stdout, "write").mockImplementation(noter),
+      ...(["log", "info", "warn", "error"] as const).map((nom) => spyOn(console, nom).mockImplementation(noter)),
+    ]
+    try {
+      const set = { mcp: { s: { ...s, command: ["inexistant-kua", "{env:ESSAI_JETON}"] } } }
+      const reponse = await enregistrer(scene.projet, "global", set)
+      const refus = await reponse.text()
+      expect(reponse.status).toBe(400)
+      expect(refus).toContain(path.join(Global.Path.config, "kilo.json"))
+      const journal = path.join(Global.Path.log, "opencode.log")
+      const ecrit = existsSync(journal) ? readFileSync(journal, "utf8") : ""
+      for (const secret of ["debut-factice", "fin-factice", "jeton-factice-5528"])
+        expect([refus, dits.join("\n"), ecrit].map((texte) => texte.includes(secret))).toEqual([false, false, false])
+      expect(siens()).toBe(avant)
+    } finally {
+      for (const espion of espions) espion.mockRestore()
     }
   }, DELAI)
 })
