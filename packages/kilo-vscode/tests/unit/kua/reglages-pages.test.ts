@@ -150,4 +150,53 @@ describe("kua pages de Réglages", () => {
       fs.rmSync(dossier, { recursive: true, force: true })
     }
   })
+
+  it("un bouton plein et un interrupteur allumé se lisent, en clair comme en sombre", () => {
+    const css = (fichier: string) => lire(`packages/kilo-ui/src/${fichier}`)
+    const variables = (texte: string) =>
+      Object.fromEntries([...texte.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((un) => [un[1]!, un[2]!.trim()]))
+    const [clair, sombre] = css("styles/kua/kua-tokens.css").split("\nbody.vscode-dark,")
+    const pont = variables(css("styles/kua/kua-kilo-ui.css"))
+    const themes = {
+      clair: { ...pont, ...variables(clair!) },
+      sombre: { ...pont, ...variables(clair!), ...variables(sombre!.split("\n}")[0]!) },
+    }
+    /** La valeur de cette propriété dans la règle qui commence là. */
+    const valeur = (fichier: string, regle: string, propriete: string) => {
+      const corps = css(fichier).split(`${regle} {`)[1]!.split("}")[0]!
+      return new RegExp(`(?:^|\\s)${propriete}:\\s*([^;]+);`).exec(corps)![1]!
+    }
+    const couleur = (lue: string, theme: Record<string, string>): string => {
+      const nom = /^var\((--[\w-]+)/.exec(lue)?.[1]
+      return nom ? couleur(theme[nom]!, theme) : lue
+    }
+    const clarte = (hexa: string) => {
+      expect(hexa).toMatch(/^#[0-9a-f]{6}$/i)
+      const [r, v, b] = [1, 3, 5].map((debut) => {
+        const canal = Number.parseInt(hexa.slice(debut, debut + 2), 16) / 255
+        return canal <= 0.04045 ? canal / 12.92 : ((canal + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * v! + 0.0722 * b!
+    }
+    const contraste = (une: string, autre: string) => {
+      const [fort, faible] = [clarte(une), clarte(autre)].sort((a, b) => b - a)
+      return (fort! + 0.05) / (faible! + 0.05)
+    }
+    const bouton = '&[data-variant="primary"]'
+    const allume = (partie: string) => `&[data-checked] [data-slot="switch-${partie}"]`
+    const paires = {
+      bouton: [valeur("components/button.css", bouton, "color"), valeur("components/button.css", bouton, "background-color"), 4.5],
+      interrupteur: [
+        valeur("components/switch.css", allume("thumb"), "background"),
+        valeur("components/switch.css", allume("control"), "background-color"),
+        3,
+      ],
+    } as const
+    const illisibles = Object.entries(themes).flatMap(([nom, theme]) =>
+      Object.entries(paires)
+        .filter(([, [dessus, fond, seuil]]) => contraste(couleur(dessus, theme), couleur(fond, theme)) < seuil)
+        .map(([quoi]) => `${quoi}, ${nom}`),
+    )
+    expect(illisibles).toEqual([])
+  })
 })
