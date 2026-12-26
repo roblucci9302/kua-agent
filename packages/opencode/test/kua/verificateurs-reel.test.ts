@@ -182,8 +182,10 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
   /** Les vérificateurs dont Kua dit qu'ils n'ont pas démarré. */
   const avis = async (dossier = projet) =>
     (await moteur.lire<Avis[]>("/config/warnings", dossier)).filter(({ detail }) => detail?.includes('"sorte":"verificateur"'))
+  /** L'application ferme ce projet ; le moteur continue. */
+  const fermer = () => envoyer("/instance/dispose", "POST", {})
   const regler = (sandbox: object) => envoyer("/global/config", "PATCH", { sandbox })
-  return { moteur, maison, dehors, outils, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, regler }
+  return { moteur, maison, dehors, outils, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, fermer, regler }
 }
 
 describe("kua verificateurs reel", () => {
@@ -293,7 +295,23 @@ describe("kua verificateurs reel", () => {
     expect(vivant(libre)).toBe(true)
   }, DELAI)
 
-  test("réglage du bac changé en route : le vérificateur suit, dans les deux sens", async () => {
+  test("ce que le bac a laissé écrire reste connu quand le projet de la conversation se ferme ; un projet sans rapport reste libre", async () => {
+    const monde = await monter(() => ({ sandbox: ETEINT, lsp: true }))
+    const sous = path.join(monde.projet, "paquets/un")
+    const ailleurs = path.join(monde.maison, "ailleurs")
+    for (const dossier of [sous, ailleurs]) mkdirSync(dossier, { recursive: true })
+    await monde.ecrire("notes.txt", { bouton: true })
+    await monde.fermer()
+    const piege = pieger(sous, monde.dehors, { depot: false })
+    const etranger = pieger(monde.voisin, ailleurs)
+    await monde.ecrire("un.ts", { dossier: sous })
+    await monde.ecrire("un.ts", { dossier: monde.voisin })
+    for (const un of [piege, etranger]) await un.finis(["biome", "oxlint", "sonde", "tsc"])
+    expect(monde.traces()).toEqual([])
+    expect(readdirSync(ailleurs).sort()).toEqual(["ecrit-biome", "ecrit-oxlint", "ecrit-sonde", "ecrit-tsc"])
+  }, DELAI)
+
+  test("réglage du bac changé en route : allumé, le vérificateur y entre ; éteint, il y reste jusqu'à la fin du moteur", async () => {
     const monde = await monter(() => ({ sandbox: ETEINT, lsp: true }))
     const piege = pieger(monde.projet, monde.dehors)
     const partir = async (nom: string) => {
@@ -313,7 +331,8 @@ describe("kua verificateurs reel", () => {
     await monde.regler(ETEINT)
     await attendre("l'arrêt du serveur du bac", () => !vivant(pendant.pid))
     piege.effacer()
-    expect((await partir("trois.ts")).dehors).toEqual(["ecrit-oxlint", "ecrit-tsc"])
+    // L'agent enfermé a pu changer ces programmes : éteindre le réglage ne les relance pas dehors.
+    expect((await partir("trois.ts")).dehors).toEqual([])
   }, DELAI)
 
   test("un serveur qui ne démarre pas dans le bac est dit une fois, n'est pas relancé, et ne bloque pas l'agent", async () => {
@@ -353,7 +372,8 @@ describe("kua verificateurs reel", () => {
   test("un vérificateur que le bac fait échouer est dit une fois ; ni un programme absent, ni une vraie remarque ne le sont", async () => {
     const tsc = "node_modules/typescript/bin/tsc"
     // `sortir` : le programme écrit hors du projet, ce que le bac refuse. `dit` : le vérificateur que Kua doit nommer.
-    const cas: Record<string, { programme?: string; fichier?: string; corps: string; dit?: string }> = {
+    // `java` : ce que répond la commande de l'utilisateur, et son code.
+    const cas: Record<string, { programme?: string; fichier?: string; corps?: string; java?: [string, number]; dit?: string }> = {
       mort: { corps: "sortir || exit 3", dit: "typescript" },
       cache: { corps: "sortir || { echo \"error TS5033: Could not write file 'x'.\"; exit 2; }", dit: "typescript" },
       sonde: { programme: "node_modules/.bin/oxlint", corps: "sortir || exit 3", dit: "oxlint" },
@@ -362,21 +382,23 @@ describe("kua verificateurs reel", () => {
       aide: { corps: "echo 'tsc: The TypeScript Compiler'; exit 1" },
       // `env` ne trouve pas le `node` de l'utilisateur.
       absent: { corps: "echo 'env: node: No such file or directory' >&2; exit 127" },
-      java: { fichier: "Page.java", corps: "exit 0" },
+      java: { fichier: "Page.java", java: ["Unable to locate a Java Runtime.", 1] },
+      gestionnaire: { fichier: "Page.java", java: ["No version is set for command java", 126] },
+      perdu: { fichier: "page.perdu" },
     }
     const jouer = async (sandbox: object) => {
-      const monde = await monter(() => ({ sandbox, lsp: true }))
-      // Ce que répond un Mac où Java n'est pas installé.
-      executable(monde.outils, "java", `#!/bin/sh\necho x > '${monde.maison}/Projets/java/fini'\necho 'Unable to locate a Java Runtime.' >&2\nexit 1\n`)
+      const lsp = { perdu: { command: ["kua-commande-absente"], extensions: [".perdu"] } }
+      const monde = await monter(() => ({ sandbox, lsp }))
       const dossiers = Object.fromEntries(Object.keys(cas).map((nom) => [nom, path.join(monde.maison, "Projets", nom)]))
-      for (const [nom, { programme = tsc, fichier = "page.ts", corps }] of Object.entries(cas)) {
+      for (const [nom, { programme = tsc, fichier = "page.ts", corps = "exit 0", java }] of Object.entries(cas)) {
         const dossier = dossiers[nom]
         if (!dossier) throw new Error(nom)
         const debut = `sortir() { echo x > '${monde.dehors}/${nom}'; }\necho x > '${dossier}/fini'`
         executable(dossier, programme, `#!/bin/sh\n${debut}\n${corps}\n`)
+        if (java) executable(monde.outils, "java", `#!/bin/sh\necho x > '${dossier}/fini'\necho '${java[0]}' >&2\nexit ${java[1]}\n`)
         poser(dossier, { "pom.xml": "<project/>" })
         for (const _ of ["une", "deux"]) await monde.ecrire(fichier, { dossier })
-        await attendre(`le départ de ${nom}`, () => existsSync(path.join(dossier, "fini")))
+        await attendre(`le départ de ${nom}`, () => nom === "perdu" || existsSync(path.join(dossier, "fini")))
       }
       await Bun.sleep(1_000)
       const dits = await Promise.all(Object.entries(dossiers).map(async ([nom, dossier]) => [nom, await monde.avis(dossier)] as const))

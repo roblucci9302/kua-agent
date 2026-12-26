@@ -22,7 +22,7 @@ GROUPES=(
   "kua bac reel : sortie=3"
   "kua projet reel=10"
   "kua lance par le projet=9"
-  "kua verificateurs reel=9"
+  "kua verificateurs reel=10"
   "kua verificateurs vrais=4"
   "real macOS sandbox confinement=8"
 )
