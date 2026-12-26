@@ -201,7 +201,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
     ]
   })
 
-  const instructions = () => config().instructions ?? []
+  const instructions = () => reglages.personnelle().instructions ?? [] // kua_change: the user's own list, the one saved
 
   const addInstruction = () => {
     const value = newInstruction().trim()
