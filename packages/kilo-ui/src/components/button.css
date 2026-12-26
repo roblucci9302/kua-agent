@@ -30,13 +30,13 @@
 
   &[data-variant="primary"] {
     background-color: var(--surface-brand-base);
-    color: #ffffff;
+    color: var(--text-on-brand-base); /* kua_change: the filled button is light in the dark theme */
     border-color: transparent;
     box-shadow: none;
     font-weight: 400;
 
     [data-slot="icon-svg"] {
-      color: #ffffff;
+      color: var(--text-on-brand-base); /* kua_change: the filled button is light in the dark theme */
     }
 
     &:hover:not(:disabled) {

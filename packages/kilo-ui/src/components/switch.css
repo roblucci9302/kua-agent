@@ -56,7 +56,7 @@
   &[data-checked] [data-slot="switch-thumb"] {
     border: none;
     transform: translateX(16px);
-    background: #ffffff;
+    background: var(--text-on-brand-base); /* kua_change: the track is light in the dark theme */
   }
 
   &[data-checked]:hover:not([data-disabled], [data-readonly]) [data-slot="switch-control"] {

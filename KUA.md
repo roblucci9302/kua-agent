@@ -202,6 +202,8 @@ Ajouté :
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
   essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
+- Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
+  leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
 - Réglages propres (`kua_change` dans `webview-ui/src/components/settings/`) : `AboutKiloCodeTab.tsx` (carte de
   télémétrie non affichée, export sous `kua-reglages.json` / `kua-settings.json` ; l'import lit tout fichier JSON),
   `settings-search.ts` (la télémétrie n'est plus cherchable), `AgentBehaviourTab.tsx` (boutons du catalogue non
