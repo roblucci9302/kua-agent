@@ -280,6 +280,8 @@ export namespace KiloSessionPrompt {
     if (!tail.info.error) return
     // A user Stop is not a failure. Its record is what clients read back to show "Stopped", so it stays.
     if (MessageV2.AbortedError.isInstance(tail.info.error)) return
+    // kua_change: a refused summary stays: without it, its compaction task is pending again and takes the next prompt's turn
+    if (tail.info.summary) return
     if (!tail.parts.every((part) => part.type === "step-start" || part.type === "step-finish")) return
 
     const prev = msgs.at(-2)

@@ -15,6 +15,7 @@ import { useSession } from "../../context/session"
 import { calcTokenUsage, collapseCostBreakdown, sessionCost } from "../../context/session-utils"
 import { useLanguage } from "../../context/language"
 import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
+import { texteKua } from "../../kua/textes" // kua_change: jauge traduite
 import { useVSCode } from "../../context/vscode"
 import { TaskTimeline } from "./TaskTimeline"
 import { ContextProgress } from "./ContextProgress"
@@ -248,7 +249,10 @@ export const TaskHeader: Component<TaskHeaderProps> = (props) => {
           <Show when={context()}>
             {(ctx) => (
               <Tooltip
-                value={ctx().pct ? `${ctx().tokens} tokens (${ctx().pct} of context)` : `${ctx().tokens} tokens`}
+                // kua_change: info-bulle traduite
+                value={(texteKua(language.locale(), ctx().pct ? "kua.contexte.part" : "kua.contexte.jetons") ?? "")
+                  .replace("{{tokens}}", ctx().tokens)
+                  .replace("{{pct}}", ctx().pct ?? "")}
                 placement="bottom"
               >
                 <span>{ctx().pct ?? ctx().tokens}</span>
@@ -287,7 +291,7 @@ export const TaskHeader: Component<TaskHeaderProps> = (props) => {
               data-slot="task-header-expand"
               onClick={toggle}
               aria-expanded={expanded()}
-              aria-label="Toggle timeline"
+              aria-label={texteKua(language.locale(), "kua.contexte.frise")} // kua_change
             />
           </Show>
         </div>

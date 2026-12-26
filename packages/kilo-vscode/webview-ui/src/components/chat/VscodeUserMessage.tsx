@@ -5,6 +5,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { partFeedback } from "../../../../src/shared/browser-feedback"
 import { injectedView } from "../../../../src/shared/injected-prompt"
 import { libelleInjecte } from "../../kua/commandes" // kua_change
+import { RepereCompactage } from "../../kua/compactage-repere" // kua_change
 import { imageMime } from "../../../../src/shared/image-data-url"
 import type { Message, Part, TextPart } from "../../types/messages"
 import { BrowserReferences } from "./BrowserReferences"
@@ -121,7 +122,10 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
     )
   })
 
-  return (
+  // kua_change: start - le message de compactage n'a pas de texte : montrer son repère, que Kilo n'affichait pas.
+  // Mémo : la partie peut arriver après la création de la ligne.
+  const compaction = createMemo(() => props.parts.find((part) => part.type === "compaction"))
+  const bulle = () => (
     <UserMessageDisplay
       message={props.message as unknown as Parameters<typeof UserMessageDisplay>[0]["message"]}
       parts={props.parts as unknown as Parameters<typeof UserMessageDisplay>[0]["parts"]}
@@ -151,4 +155,11 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
       }}
     />
   )
+
+  return (
+    <Show when={compaction()} fallback={bulle()}>
+      <RepereCompactage message={props.message} />
+    </Show>
+  )
+  // kua_change: end
 }

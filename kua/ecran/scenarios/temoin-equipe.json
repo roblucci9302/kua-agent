@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (equipe) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : le tableau partagé est coupé",
+      "attendu": "ROUGE sur « le message de A arrive chez B (reçu par le faux modèle) »",
+      "mode": "agent-equipe-temoin",
+      "langue": "fr"
+    }
+  ]
+}

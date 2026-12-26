@@ -16,6 +16,8 @@ import { MemoryService } from "@kilocode/kilo-memory/effect/service"
 import { BackgroundJob } from "@/background/job"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { KiloSessionContinuation } from "@/kilocode/session/continuation"
+import { KiloSessionMessageOrder } from "@/kilocode/session/message-order"
+import { SessionCompaction } from "@/session/compaction"
 import { MessageV2 } from "@/session/message-v2"
 import { SessionPrompt } from "@/session/prompt"
 import { Session } from "@/session/session"
@@ -133,6 +135,7 @@ const it = testEffect(
   LayerNode.compile(
     LayerNode.group([
       SessionPrompt.node,
+      SessionCompaction.node,
       SessionProjector.node,
       Session.node,
       SessionStatus.node,
@@ -219,6 +222,55 @@ describe("kua reprise moteur", () => {
             const requete = JSON.stringify((yield* llm.inputs).at(-1))
             expect(requete).toContain("DEMANDE_PANNE")
             expect(requete).toContain("[TASK RESUMPTION]")
+          }),
+        { config },
+      ),
+    30000,
+  )
+
+  it.live(
+    "boucle : après un résumé refusé par le modèle, la demande suivante a sa réponse, sans retenter le résumé",
+    () =>
+      provideTmpdirServer(
+        ({ llm }) =>
+          Effect.gen(function* () {
+            const prompt = yield* SessionPrompt.Service
+            const sessions = yield* Session.Service
+            const session = yield* sessions.create({ title: "Résumé refusé" })
+            yield* llm.text("PREMIERE_REPONSE")
+            const premier = yield* prompt.prompt({
+              sessionID: session.id,
+              parts: [{ type: "text", text: "PREMIERE_DEMANDE" }],
+            })
+            if (premier.info.role !== "assistant") throw new Error("réponse attendue")
+
+            yield* (yield* SessionCompaction.Service).create({
+              sessionID: session.id,
+              agent: premier.info.agent,
+              model: { providerID: premier.info.providerID, modelID: premier.info.modelID },
+              auto: false,
+            })
+            yield* llm.error(400, { error: { message: "Bad Request" } })
+            yield* prompt.loop({ sessionID: session.id })
+            const refuse = yield* sessions.messages({ sessionID: session.id })
+            const resume = refuse.find((message) => message.info.role === "assistant" && message.info.summary)
+            // L'erreur du modèle reste celle que l'utilisateur lit.
+            expect(resume?.info).toMatchObject({ error: { name: "APIError" } })
+            expect(KiloSessionMessageOrder.latest(refuse).tasks).toHaveLength(0)
+
+            const avant = (yield* llm.inputs).length
+            yield* llm.text("REPONSE_APRES_RESUME")
+            const suite = yield* prompt.prompt({
+              sessionID: session.id,
+              parts: [{ type: "text", text: "DEMANDE_SUIVANTE" }],
+            })
+            expect(suite.parts.some((part) => part.type === "text" && part.text === "REPONSE_APRES_RESUME")).toBe(true)
+            expect(suite.info).not.toMatchObject({ summary: true })
+            const requetes = (yield* llm.inputs).slice(avant)
+            expect(requetes).toHaveLength(1)
+            // Rien n'est perdu : le modèle reçoit encore toute la conversation.
+            for (const texte of ["PREMIERE_DEMANDE", "PREMIERE_REPONSE", "DEMANDE_SUIVANTE"])
+              expect(JSON.stringify(requetes[0])).toContain(texte)
           }),
         { config },
       ),

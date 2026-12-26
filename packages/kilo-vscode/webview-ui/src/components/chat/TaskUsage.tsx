@@ -1,4 +1,6 @@
 import type { Component } from "solid-js"
+import { compteKua } from "../../kua/compte" // kua_change
+import { texteKua } from "../../kua/textes" // kua_change
 import { For, Show, createMemo } from "solid-js"
 import { Collapsible } from "@kilocode/kilo-ui/collapsible"
 import { Icon } from "@kilocode/kilo-ui/icon"
@@ -6,7 +8,6 @@ import { useLanguage } from "../../context/language"
 import { useProvider } from "../../context/provider"
 import type { SessionModelUsage } from "../../types/messages"
 import { cacheRate, groupModelUsage, modelUsageName, type TokenSummary } from "../../context/model-usage"
-import { formatCompactCount } from "../../utils/format"
 
 interface TaskUsageProps {
   tokens: TokenSummary
@@ -28,7 +29,7 @@ export const TaskUsage: Component<TaskUsageProps> = (props) => {
       }),
   )
 
-  const number = formatCompactCount
+  const number = (value: number) => compteKua(value, language.locale()) // kua_change
   const count = (value: number) => value.toLocaleString(language.locale())
   const cost = (input: number) => {
     const value = Math.max(0, Number.isFinite(input) ? input : 0)
@@ -37,7 +38,7 @@ export const TaskUsage: Component<TaskUsageProps> = (props) => {
   }
   const renderSummary = () => (
     <>
-      <span class="task-header-tokens-label">Tokens</span>
+      <span class="task-header-tokens-label">{texteKua(language.locale(), "kua.jetons.titre")}</span>{/* kua_change */}
       <Show when={props.tokens.input > 0}>
         <span class="task-header-tokens-value">
           <Icon name="arrow-up" size="small" />
