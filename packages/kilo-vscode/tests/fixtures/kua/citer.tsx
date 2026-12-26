@@ -61,6 +61,11 @@ const { post } = await import("../../../webview-ui/src/utils/webview-message")
 
 // Un raccourci connu pour revenir au composeur : composeur sans focus, Kilo le suggère dans son invite
 // (`prompt.placeholder.hint`) et le dessine en touches. L'indexation est offerte, comme quand elle est en marche.
+// Voir copie.tsx : le `postMessage` de la page à elle-même est tenu pour sûr par le navigateur, pas par happy-dom.
+Object.defineProperty(window, "postMessage", {
+  value: (message: unknown) => window.setTimeout(() => post(message), 0),
+})
+
 const config = {
   config: () => ({}),
   globalConfig: () => ({}),

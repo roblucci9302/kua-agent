@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (citer) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : la zone de saisie ne reçoit plus la citation",
+      "attendu": "ROUGE sur « le passage est cité dans le composeur, le brouillon gardé »",
+      "mode": "agent-citer-temoin",
+      "langue": "fr"
+    }
+  ]
+}

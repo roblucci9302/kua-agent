@@ -1,0 +1,18 @@
+{
+  "titre": "Citer un passage d'une réponse",
+  "etapes": [
+    {
+      "nom": "Je sélectionne un passage d'une réponse et je le cite",
+      "attendu": "Un bouton « Citer » paraît ; le passage arrive dans la zone de saisie sans partir, puis part avec ma question",
+      "mode": "agent-citer",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

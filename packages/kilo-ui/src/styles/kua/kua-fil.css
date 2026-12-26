@@ -101,3 +101,30 @@ body .working-indicator [data-component="text-shimmer"] [data-slot="text-shimmer
     animation: none;
   }
 }
+
+/* Bouton « Citer » près d'une sélection (webview-ui/src/kua/citer.ts) : une pilule posée au-dessus de la page */
+body [data-kua="citer"] {
+  position: fixed;
+  z-index: 100;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  background: var(--kua-surface);
+  color: var(--kua-encre);
+  box-shadow: var(--kua-ombre-flottante);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-base);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+body [data-kua="citer"][hidden] {
+  display: none;
+}
+
+body [data-kua="citer"]:focus-visible {
+  outline: 2px solid var(--kua-anneau);
+  outline-offset: 2px;
+}

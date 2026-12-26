@@ -191,6 +191,8 @@ Ajouté :
   proportionnel à ce qu'il reçoit), `agent-arriere-plan` (commande longue lancée, lue, arrêtée par l'agent, puis relancée et arrêtée
   par le bouton « Arrêter » de sa carte ; processus comptés par `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
   scénario `temoin-*.json` par mode.
+  `agent-citer` (même fichier, scénario `citer.json`) : vraie sélection à la souris, vrai clic, composeur relu, rien reçu par
+  le faux modèle avant l'envoi puis la citation reçue, clair et sombre ; témoin : le composeur n'entend plus l'ajout.
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
   modèle reçoit.
@@ -1229,6 +1231,14 @@ Marqués `kua_change` :
   `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
   `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est
   plus gardé), `kua/construire-extension.sh`.
+- **Citer un passage** : sélectionner du texte d'une demande ou d'une réponse fait paraître « Citer » près de la sélection ;
+  le clic ajoute le passage en lignes « > » au brouillon, sans rien envoyer. Pas de bouton sur une carte d'outil (réponse d'un
+  sous-agent comprise), la réflexion, une sélection à cheval sur deux messages, ni un panneau en lecture seule ; il disparaît
+  au défilement (celui d'une réponse en cours compris) et à Échap, et se rejoint par Tab. Modules
+  `webview-ui/src/kua/citer.ts` et `citer-bouton.tsx`, style dans `kilo-ui/src/styles/kua/kua-fil.css`, textes dans
+  `kua/textes.ts`. Modifié : `components/chat/ChatView.tsx` (le monte à côté du composeur, barre latérale et fenêtre à
+  plusieurs agents). L'ajout passe par `appendChatBoxMessage`, le chemin de Kilo, inchangé. Essais :
+  `tests/unit/kua/citer.test.ts`, fixture `tests/fixtures/kua/citer.tsx` ; à l'écran : `agent-citer`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

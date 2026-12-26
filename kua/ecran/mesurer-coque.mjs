@@ -5157,7 +5157,7 @@ MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
 installerCapacites2({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
   ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
-  lireJournalFaux, reglerProfil,
+  lireJournalFaux, reglerProfil, toucher,
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------

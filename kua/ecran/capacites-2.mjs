@@ -1,5 +1,5 @@
 // Capacités face à Cursor, deuxième série, jouées par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-diagrammes, agent-contexte, agent-arriere-plan, agent-equipe. Chaque mode juge le résultat réel (dessin dans la
+// agent-diagrammes, agent-contexte, agent-arriere-plan, agent-equipe, agent-citer. Chaque mode juge le résultat réel (dessin dans la
 // page, requêtes reçues par le faux modèle, processus comptés par le système) et a son témoin « -temoin », le même
 // parcours avec la chose vérifiée cassée, qui DOIT sortir rouge. Les scénarios du faux modèle : kua/observer/faux_modele.py.
 
@@ -28,7 +28,19 @@ export const LIGNES_TEMOIN = {
   "agent-contexte": LIGNE_REPERE,
   "agent-arriere-plan": "le processus est mort (compté par le système)",
   "agent-equipe": "le message de A arrive chez B (reçu par le faux modèle)",
+  "agent-citer": "le passage est cité dans le composeur, le brouillon gardé",
 };
+export const BROUILLON_CITER = "Mon brouillon";
+// Les lignes de la réponse « code » du faux modèle, telles que citées : la première, le code avec son retrait, la dernière.
+const MORCEAUX_CITES = ["> CODE-BANC Voici la fonction.", "> def total(prix, taux=0.2):", ">     return", "> FIN-CODE"];
+const BOUTON_CITER = 'button[data-kua="citer"]';
+
+/** Ce que le composeur porte après le clic : le brouillon, une ligne vide, le passage entier en citation, une ligne vide. */
+export function citationJuste(valeur, brouillon = BROUILLON_CITER) {
+  if (!valeur?.startsWith(`${brouillon}\n\n> `) || !valeur.endsWith("\n\n")) return false;
+  const lignes = valeur.slice(brouillon.length + 2, -2).split("\n");
+  return lignes.every((l) => l.startsWith(">")) && MORCEAUX_CITES.every((m) => lignes.some((l) => l.startsWith(m)));
+}
 const ATTENTE_JAUGE = "Taille connue à ta prochaine demande";
 export const ANGLAIS_TABLEAU = /board_post|board_read|Shared agent board|\b(ASK|INFO|RESULT|HOLD|VETO|ALL|Shell)\b/;
 export const ANGLAIS_DIAGRAMME = /Mermaid|Parse error|Expecting/i;
@@ -495,11 +507,119 @@ export function installerCapacites2(banc) {
     return resultats;
   }
 
+  // --- Citer un passage d'une réponse -------------------------------------------------------------------------------
+  const COMPOSEUR = `${DOC_AGENT}?.querySelector('textarea.prompt-input')`;
+  const BOUTON = `${DOC_AGENT}?.querySelector('${BOUTON_CITER}')`;
+  // Ce que le bouton montre : son texte, son nom, et s'il est entier dans la fenêtre et au-dessus de tout.
+  const lireBouton = (client) => client.evaluer(`(() => { const b = ${BOUTON}; if (!b || b.hidden) return null;
+    const d = b.ownerDocument; const r = b.getBoundingClientRect(); const vue = d.defaultView;
+    const dessus = d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { texte: b.textContent, nom: b.getAttribute('aria-label'), largeur: Math.round(r.width), hauteur: Math.round(r.height),
+      dedans: r.left >= 0 && r.top >= 0 && r.right <= vue.innerWidth && r.bottom <= vue.innerHeight, dessus: dessus === b }; })()`);
+  const selection = (client) => client.evaluer(`${DOC_AGENT}?.getSelection()?.toString() ?? ''`);
+
+  // Une vraie sélection à la souris, du début du texte de `de` à la fin du texte de `a` (expressions d'éléments du fil).
+  async function glisser(client, de, a) {
+    // Une sélection restée là ferait glisser son texte au lieu d'en commencer une autre.
+    await client.evaluer(`${DOC_AGENT}?.getSelection()?.removeAllRanges()`);
+    await amener(client, de);
+    await attendre(700);
+    const points = await client.evaluer(`(() => { const cadre = document.getElementById('active-frame'); const o = cadre.getBoundingClientRect();
+      const bord = (e, dernier) => { const r = e.ownerDocument.createRange(); r.selectNodeContents(e);
+        const rects = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0); const x = dernier ? rects.at(-1) : rects[0];
+        return { x: o.left + (dernier ? x.right - 1 : x.left + 1), y: o.top + x.top + x.height / 2 }; };
+      const de = (${de}); const a = (${a}); return de && a ? [bord(de, false), bord(a, true)] : null; })()`);
+    if (!points) return false;
+    const [debut, fin] = points;
+    const souris = (type, point, buttons) => client.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", buttons, clickCount: 1 });
+    await souris("mousePressed", debut, 1);
+    for (const part of [0.34, 0.67, 1]) await souris("mouseMoved", { x: debut.x + (fin.x - debut.x) * part, y: debut.y + (fin.y - debut.y) * part }, 1);
+    await souris("mouseReleased", fin, 0);
+    await attendre(500);
+    return true;
+  }
+
+  async function mesurerCiter(_workbench, contexte) {
+    const { resultats, pret } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const juger = juge(resultats);
+    const { etat, espace, modeAgent } = contexte;
+    const client = etat.clientAgent;
+    if (!await envoyer(contexte, juger, "réponse", "kua-scenario:code CITER-UN Montre la fonction.", "FIN-CODE")) return resultats;
+
+    await client.evaluer(`${COMPOSEUR}?.focus()`);
+    await client.envoyer("Input.insertText", { text: BROUILLON_CITER });
+    const blocs = `[...(${partie("CODE-BANC")}?.querySelectorAll('p') ?? [])]`;
+    const premier = `${blocs}.find((p) => p.textContent.includes('CODE-BANC'))`;
+    const dernier = `${blocs}.find((p) => p.textContent.includes('FIN-CODE'))`;
+    const bulle = `[...(${FIL}?.querySelectorAll('[data-slot="user-message-text"]') ?? [])].at(-1)`;
+
+    // Une sélection à cheval sur la demande et la réponse n'offre rien.
+    await glisser(client, bulle, premier);
+    const chevauche = { texte: await selection(client), bouton: await lireBouton(client) };
+    juger("à cheval sur deux messages : pas de bouton", "une sélection, aucun bouton",
+      `${chevauche.texte.length} caractère(s), ${chevauche.bouton ? "bouton" : "aucun bouton"}`, chevauche.texte.includes("CITER-UN") && !chevauche.bouton);
+
+    const glissee = await glisser(client, premier, dernier);
+    if (!juger("sélection à la souris dans la réponse", "faite", glissee ? "faite" : "réponse introuvable", glissee)) return resultats;
+    const choisi = await selection(client);
+    const bouton = await lireBouton(client);
+    juger("le bouton « Citer » paraît près de la sélection, entier et au-dessus de tout", "« Citer », nommé, dans la fenêtre",
+      bouton ? `« ${bouton.texte} » (${bouton.nom}), ${bouton.largeur} × ${bouton.hauteur} px${bouton.dedans ? "" : ", DÉPASSE"}${bouton.dessus ? "" : ", COUVERT"}` : "aucun bouton",
+      bouton?.texte === "Citer" && !!bouton.nom && bouton.dedans && bouton.dessus);
+    juger("la sélection reste entière sous le bouton", "de CODE-BANC à FIN-CODE", choisi.replace(/\s+/g, " ") || "rien",
+      choisi.includes("CODE-BANC") && choisi.includes("FIN-CODE"));
+    await image(contexte, "selection");
+
+    // Témoin : le composeur ne reçoit plus le texte qu'on lui ajoute.
+    if (modeAgent.temoin) {
+      await client.evaluer(`${DOC_AGENT}?.defaultView.addEventListener('message', (e) => { if (e.data?.type === 'appendChatBoxMessage') e.stopImmediatePropagation(); }, true)`);
+    }
+    const avant = requetes(espace).length;
+    const clic = await banc.pointer(client, `d.querySelector('${BOUTON_CITER}')`);
+    if (!juger("clic sur « Citer »", "cliqué", clic ? "cliqué" : "bouton introuvable", clic)) return resultats;
+    await attendre(3_000);
+    const lu = await client.evaluer(`(() => { const c = ${COMPOSEUR}; return c ? { valeur: c.value, curseur: c.selectionStart, pris: c.ownerDocument.activeElement === c } : null; })()`);
+    console.log(`composeur après le clic : ${JSON.stringify(lu?.valeur)}`);
+    if (!juger(LIGNES_TEMOIN["agent-citer"], "brouillon, ligne vide, lignes « > », ligne vide", JSON.stringify(lu?.valeur ?? null), citationJuste(lu?.valeur))) return resultats;
+    juger("le curseur est après la citation, dans le composeur", `position ${lu.valeur.length}, composeur actif`,
+      `position ${lu.curseur}, ${lu.pris ? "actif" : "inactif"}`, lu.curseur === lu.valeur.length && lu.pris);
+    juger("le bouton a disparu après le clic", "aucun", await lireBouton(client) ? "encore là" : "aucun", !await lireBouton(client));
+    juger("rien n'est envoyé au modèle", "aucune requête", `${requetes(espace).length - avant} requête(s)`, requetes(espace).length === avant);
+    await image(contexte, "citee");
+
+    await client.envoyer("Input.insertText", { text: "kua-scenario:texte CITER-SUITE Pourquoi ?" });
+    await banc.toucher(client, "Enter", "Enter", 13);
+    const recue = await valeur(() => requetes(espace).flatMap((r) => recus(r, "user")).find((t) => t.includes("CITER-SUITE")), DELAI_REPONSE_MS);
+    juger("à l'envoi, le faux modèle reçoit la citation et la question", "les lignes citées puis la question",
+      recue ? JSON.stringify(recue.slice(0, 400)) : "rien reçu",
+      !!recue && MORCEAUX_CITES.every((m) => recue.includes(m)) && recue.indexOf("> FIN-CODE") < recue.indexOf("CITER-SUITE"));
+    await attendreCondition(client, exprReponse(FIL, "CITER-SUITE", "Réponse du banc d'essai de Kua."), DELAI_REPONSE_MS);
+    await banc.auRepos(client);
+    await image(contexte, "envoyee", exprBulleDe(FIL, "CITER-SUITE"));
+
+    // En sombre, sur un seul paragraphe.
+    banc.reglerProfil(espace, { "workbench.colorTheme": THEME_SOMBRE });
+    const sombre = await attendreCondition(client, `!!${DOC_AGENT}?.body.classList.contains('vscode-dark')`, DELAI_DESSIN_MS);
+    if (!juger("thème sombre appliqué sans relancer", "oui", sombre ? "oui" : "non", sombre)) return resultats;
+    await attendre(3_000);
+    await glisser(client, premier, premier);
+    const nuit = await lireBouton(client);
+    juger("en sombre aussi, le bouton est dans la fenêtre", "« Citer », entier",
+      nuit ? `« ${nuit.texte} »${nuit.dedans ? "" : ", DÉPASSE"}` : "aucun bouton", !!nuit?.dedans);
+    await image(contexte, "sombre");
+    await client.envoyer("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    juger("Échap retire le bouton", "aucun", await lireBouton(client) ? "encore là" : "aucun", !await lireBouton(client));
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
       "agent-diagrammes": { mesure: mesurerDiagrammes, preparer: (espace) => banc.reglerProfil(espace, { "workbench.colorTheme": "Kua clair" }) },
       "agent-contexte": { mesure: mesurerContexte },
+      "agent-citer": { mesure: mesurerCiter, preparer: (espace) => banc.reglerProfil(espace, { "workbench.colorTheme": "Kua clair" }) },
       "agent-arriere-plan": { mesure: mesurerArrierePlan, preparer: poserBoucle },
       // Témoin : le tableau partagé coupé par la configuration.
       "agent-equipe": { mesure: mesurerEquipe, moteur: temoin ? { ...SANS_ACCORD, tableau: false } : SANS_ACCORD },

@@ -456,6 +456,12 @@ const MENU: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Citer un passage du fil (kua/citer-bouton.tsx).
+const CITER: Record<Langue, Record<string, string>> = {
+  fr: { "kua.citer.bouton": "Citer", "kua.citer.nom": "Citer ce passage dans ta demande" },
+  en: { "kua.citer.bouton": "Quote", "kua.citer.nom": "Quote this passage in your request" },
+}
+
 // Copies d'une conversation : le même geste, sous un message ou pour le tout.
 const COPIE: Record<Langue, Record<string, string>> = {
   fr: { "ui.message.forkMessage": "Repartir d'ici dans une copie", "agentManager.tab.forkSession": "Dupliquer la conversation" },
@@ -561,6 +567,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...TUTOIEMENT,
     ...VOCABULAIRE,
     ...COMMANDE.fr,
+    ...CITER.fr,
     ...SANS_MODELE.fr,
     "prompt.placeholder.default": INVITE.fr,
     "prompt.placeholder.hint": INVITE.fr,
@@ -583,6 +590,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
   },
   en: {
     ...COMMANDE.en,
+    ...CITER.en,
     ...SANS_MODELE.en,
     "prompt.placeholder.default": INVITE.en,
     "prompt.placeholder.hint": INVITE.en,
