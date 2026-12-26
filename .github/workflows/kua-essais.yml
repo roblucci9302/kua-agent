@@ -231,7 +231,7 @@ jobs:
         kua reprise moteur >=17
         kua limite moteur >=2
         kua bac : defaut >=6
-        kua bac : profil >=19
+        kua bac : profil >=20
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
