@@ -1,0 +1,100 @@
+name: Kua - vrai modele (macOS x64)
+
+# AMORCE PROVISOIRE, sans aucun secret : GitHub ne laisse lancer a la main un fichier neuf qu'apres un premier passage.
+# Elle releve aussi si Kua s'ouvre sous un utilisateur systeme a part. Le declencheur push part au commit suivant.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [feature/vrai-modele]
+    paths: [.github/workflows/kua-vrai-modele.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  amorce:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Relever la machine
+        run: |
+          csrutil status || true
+          DevToolsSecurity -status || true
+          id
+          ls -ld /Users/* "${HOME}" "${RUNNER_TEMP}" "${TMPDIR}" /bin/ps
+          sudo ls -l /etc/sudoers.d
+          sudo grep -rnE 'NOPASSWD|runner|admin' /etc/sudoers /etc/sudoers.d || true
+          command -v node; node --version; ls -l /usr/local/bin/node || true
+          launchctl managername; stat -f '%Su' /dev/console
+
+      - name: Telecharger l'application assemblee
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/17923729521/zip" > "${RUNNER_TEMP}/kua.zip"
+          sudo mkdir -p /Users/Shared/kua/app
+          sudo ditto -x -k "${RUNNER_TEMP}/kua.zip" /Users/Shared/kua/app
+          rm "${RUNNER_TEMP}/kua.zip"
+
+      - name: Creer l'utilisateur
+        run: |
+          sudo sysadminctl -addUser kua-essai -password "$( openssl rand -hex 24 )" -home /Users/kua-essai
+          sudo createhomedir -c -u kua-essai || true
+          id kua-essai
+          NODE="$( cd "$( dirname "$( command -v node )" )/.." && pwd )"
+          sudo ditto "${NODE}" /Users/Shared/kua/node
+          sudo ditto kua /Users/Shared/kua/kua
+          sudo chown -R root:wheel /Users/Shared/kua
+          sudo chmod -R go+rX,go-w /Users/Shared/kua
+          sudo -u kua-essai mkdir -p /Users/kua-essai/tmp /Users/kua-essai/images
+
+      - name: Ce que voit cet utilisateur
+        run: |
+          env TEMOIN_ENV=temoin-visible sleep 300 &
+          PID=$!
+          comme() { sudo -u kua-essai -H env -i HOME=/Users/kua-essai USER=kua-essai LOGNAME=kua-essai SHELL=/bin/bash TMPDIR=/Users/kua-essai/tmp PATH=/Users/Shared/kua/node/bin:/usr/bin:/bin:/usr/sbin:/sbin "$@"; }
+          echo "--- environnement d'un autre utilisateur"; comme ps eww -p "${PID}" || true
+          echo "--- le sien vu par runner"; ps eww -p "${PID}" | grep -c temoin-visible || true
+          echo "--- sudo"; comme sudo -n true || true
+          echo "--- dossier de runner"; comme ls "${HOME}" "${RUNNER_TEMP}" "${GITHUB_WORKSPACE}" 2>&1 | head -5 || true
+          echo "--- application ouverte par le systeme"
+          comme bash -c 'mkdir -p ~/tmp/T.app/Contents/MacOS; printf "#!/bin/bash\nid -un > /private/tmp/ouvert-par.txt\n" > ~/tmp/T.app/Contents/MacOS/T; chmod -R 755 ~/tmp/T.app ~/tmp; open -n ~/tmp/T.app' || true
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s /private/tmp/ouvert-par.txt ]] && break; sleep 1; done
+          cat /private/tmp/ouvert-par.txt || echo "rien ne s'est ouvert"
+          kill "${PID}"
+
+      - name: Ouvrir Kua sous cet utilisateur
+        run: |
+          cd /Users/kua-essai || cd /
+          sudo -u kua-essai -H env -i HOME=/Users/kua-essai USER=kua-essai LOGNAME=kua-essai SHELL=/bin/bash LANG=fr_FR.UTF-8 \
+            TMPDIR=/Users/kua-essai/tmp PATH=/Users/Shared/kua/node/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+            node /Users/Shared/kua/kua/ecran/mesurer-coque.mjs /Users/Shared/kua/app/Kua.app agent-fil --langue fr --capture /Users/kua-essai/images/fil.png
+
+      - name: Rassembler
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/sortie"
+          sudo ditto /Users/kua-essai/images "${RUNNER_TEMP}/sortie"
+          sudo chown -R "$( id -un )" "${RUNNER_TEMP}/sortie"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: amorce
+          path: ${{ runner.temp }}/sortie
+          retention-days: 3
+          if-no-files-found: warn
