@@ -30,13 +30,16 @@ const A_L_UTILISATEUR = [
 function menu(saisie: string, serveur: SlashCommandInfo[] = []) {
   const recevoir = new Set<(message: ExtensionMessage) => void>()
   return createRoot((fin) => {
-    const slash = useSlashCommand({
-      postMessage: () => {},
-      onMessage: (suite) => {
-        recevoir.add(suite)
-        return () => recevoir.delete(suite)
+    const slash = useSlashCommand(
+      {
+        postMessage: () => {},
+        onMessage: (suite) => {
+          recevoir.add(suite)
+          return () => recevoir.delete(suite)
+        },
       },
-    })
+      { action: () => {}, enabled: () => true },
+    )
     for (const suite of recevoir) suite({ type: "commandsLoaded", commands: serveur } as ExtensionMessage)
     slash.onInput(saisie, saisie.length)
     const rendu = { connues: slash.commands(), noms: slash.results().map((c) => c.name) }
