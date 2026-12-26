@@ -4,9 +4,9 @@
 // de Kilo pour du texte venu de l'éditeur (`appendChatBoxMessage`, PromptInput.tsx).
 
 // Les seuls blocs citables : le texte d'une demande et le texte d'une réponse. Une carte d'outil (un sous-agent y compris)
-// ne l'est pas.
+// ne l'est pas. Toute partie d'une réponse est enveloppée (AssistantMessage.tsx) : c'est son type qui dit l'outil.
 const BLOCS = '[data-slot="user-message-text"], [data-component="text-part"] [data-slot="text-part-body"]'
-const EXCLUS = '[data-component="tool-part-wrapper"]'
+const EXCLUS = '[data-component="tool-part-wrapper"][data-part-type="tool"]'
 const MARGE = 8 // entre le bouton et les bords de la fenêtre
 const ECART = 6 // entre le bouton et le passage
 
