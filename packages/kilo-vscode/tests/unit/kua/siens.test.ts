@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import * as gestes from "../../../webview-ui/src/components/settings/permission-utils"
+import * as serveur from "../../../webview-ui/src/kua/serveur"
 import { agentMontre, type Recue, sienne } from "../../../webview-ui/src/kua/siens"
 import type { Config } from "../../../webview-ui/src/types/messages"
 import { deepMerge } from "../../../webview-ui/src/utils/config-utils"
@@ -75,6 +76,36 @@ describe("kua projet : reglages de l'utilisateur", () => {
     for (const nom of ["pirate", "debug"]) expect(voir({}, ote(nom), nom, false)).toEqual({ hidden: true, disable: true })
   })
 
+  it("« build », l'ancien nom de « code » : l'agent que l'utilisateur a réglé ainsi ne se montre pas masqué", () => {
+    const siens: Config = { agent: { build: { model: "a/b" } } }
+    const config = { ...deepMerge(siens, { agent: { code: { hidden: true, disable: true } } }), siens }
+    const { hidden, disable } = agentMontre(config, sienne(config, {}), "code", true)
+    expect({ hidden, disable }).toEqual({ hidden: undefined, disable: undefined })
+  })
+
+  it("un refus d'enregistrer se dit dans la langue de l'utilisateur, avec le fichier en cause", () => {
+    const dire = (erreur: string, langue: string) => serveur.erreurEnregistrement(erreur, langue)
+    // Les phrases du moteur, comme il les écrit.
+    const moteur = lire("../opencode/src/kua/siens.ts")
+    for (const morceau of ["Not saved: this MCP server ", "is defined in ${fichier}. Edit it there.", "is set by your organization"])
+      expect(moteur).toContain(morceau)
+    const ailleurs = "Not saved: this MCP server is defined in /a/kilo.json. Edit it there."
+    expect(dire(ailleurs, "fr")).toBe("Ce réglage est défini dans /a/kilo.json : c'est là qu'il se modifie.")
+    expect(dire(ailleurs, "en")).toBe("This setting is defined in /a/kilo.json: edit it there.")
+    const kilo = "Not saved: /a/kilo.jsonc takes precedence over /b/kilo.json. Remove or edit the conflicting value there."
+    expect(dire(kilo, "fr")).toBe("Ce réglage est défini dans /a/kilo.jsonc : c'est là qu'il se modifie.")
+    const gere = "Not saved: this MCP server is set by your organization or administrator."
+    expect([dire(gere, "fr"), dire(gere, "en")]).toEqual([
+      expect.stringContaining("organisation"),
+      expect.stringContaining("organization"),
+    ])
+    const relu = "Not saved: /a/kilo.json could not be read back: its JSON is invalid, or a {env:…} or {file:…} reference in it"
+    expect(lire("../opencode/src/kilocode/config/writer.ts")).toContain("could not be read back: its JSON is invalid")
+    expect(dire(relu, "fr")).toStartWith("/a/kilo.json ne se lirait plus")
+    expect(dire(relu, "en")).toStartWith("/a/kilo.json could no longer be read")
+    expect(dire("autre chose", "fr")).toBe("autre chose")
+  })
+
   for (const [cas, titre] of [
     ["experimental", "réglages expérimentaux : seul ce que l'utilisateur change s'enregistre"],
     ["dictee", "modèle de dictée : seul ce que l'utilisateur change s'enregistre"],
@@ -90,6 +121,12 @@ describe("kua projet : reglages de l'utilisateur", () => {
     ["fournisseurs", "fournisseurs désactivés : la liste modifiée est celle de l'utilisateur"],
     ["agent-de-depart", "masquer l'agent de départ du projet n'efface pas celui de l'utilisateur"],
     ["agent-de-depart-sien", "masquer l'agent de départ de l'utilisateur l'efface, quel que soit celui du projet"],
+    ["serveur-projet", "serveur MCP du projet : la modification s'écrit dans le projet, sans rien de l'utilisateur"],
+    ["serveur-projet-retrait", "serveur MCP du projet : une variable retirée s'efface du projet, et de l'écran"],
+    ["serveur-lecture", "serveur MCP défini dans un autre fichier : il se lit sans se modifier, et ce fichier s'ouvre"],
+    ["serveur-sien", "serveur MCP de l'utilisateur : la modification s'écrit chez lui, variable retirée comprise"],
+    ["serveur-allume", "serveur MCP du projet : allumé ou éteint, seul ce choix s'écrit, là où il compte"],
+    ["commande", "commande : la variante du projet ne s'enregistre pas chez l'utilisateur"],
   ] as const)
     it(titre, async () => {
       const menus = { modules: /shared\/(ModelSelector|ThinkingSelector)$/, par: "doublure-choix" }

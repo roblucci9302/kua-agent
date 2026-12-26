@@ -288,6 +288,7 @@ type ConfigSnapshot = {
   project?: Config
   /** Home directory of the machine that runs the rules. */
   homeDir?: string
+  collections?: unknown // kua_change: whose each MCP server is, and where it is edited
 }
 
 /**
@@ -300,8 +301,10 @@ function fromOverlay(data: {
   global: Config
   project: Config
   targets: { global: ConfigTarget; project: ConfigTarget }
+  collections?: unknown // kua_change
 }): ConfigSnapshot {
   return {
+    collections: data.collections, // kua_change
     effective: data.effective,
     targets: data.targets,
     mergedGlobal: data.global,
@@ -4307,6 +4310,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         projectConfig,
         workspaceConfig,
         bindings,
+        collections: snapshot.collections, // kua_change
         settings: this.configSettings(),
         features,
       }
@@ -4320,6 +4324,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         projectConfig,
         workspaceConfig,
         bindings,
+        collections: snapshot.collections, // kua_change
         settings: this.configSettings(),
         features,
         ...(requestId !== undefined ? { requestId } : {}),

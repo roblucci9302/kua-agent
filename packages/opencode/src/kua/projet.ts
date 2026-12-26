@@ -22,11 +22,19 @@ import type { Info, Warning } from "@/config/config"
 import { ConfigPlugin } from "@/config/plugin"
 import { sanitize } from "@/kilocode/mcp/tool-id"
 import { SandboxConfig } from "@/kilocode/sandbox/config"
+import { origine } from "./autorisations-reglages"
 import { concerne, contexte } from "./bac-defaut"
 import { avertir, direLaReference, type Avis } from "./projet-textes"
 
 export type ServeursHerites = Readonly<Record<"utilisateur" | "projet", Record<string, ConfigMCPV1.Info>>>
 type Serveur = NonNullable<Info["mcp"]>[string]
+
+/**
+ * Les noms des serveurs qu'un projet définit et que l'utilisateur ne définit pas. Tenus même bac éteint : l'écran des
+ * réglages et le moteur s'en servent pour ne rien en recopier chez l'utilisateur (`siens.ts`).
+ * `source` : le fichier de réglages qui les définit ; absent pour un ancien `mcp.json`.
+ */
+export type ServeursDuProjet = Readonly<Record<string, { readonly source?: string }>>
 
 /**
  * Le bac de Kua est-il en vigueur, d'après les réglages ? Le bouton d'une conversation ne compte pas. Seul un bac éteint par
@@ -41,7 +49,7 @@ export const dossiersDOutils = (dossiers: readonly string[], reglages: Info) =>
 /** Un nom que le projet définit reste au projet, même redonné par la route d'ajout : dans le doute, le bac. */
 export const serveurDuProjet = (reglages: Info, nom: string) => reglages.mcp_du_projet?.includes(nom) ?? false
 
-const definit = (serveur: Serveur | null | undefined): serveur is ConfigMCPV1.Info =>
+export const definit = (serveur: unknown): serveur is ConfigMCPV1.Info =>
   typeof serveur === "object" && serveur !== null && "type" in serveur
 
 /**
@@ -59,6 +67,24 @@ export function confondus(reglages: Info, ajoutes: readonly string[]) {
   const regles = Object.entries(reglages.mcp ?? {}).flatMap(([nom, serveur]) => (definit(serveur) ? [nom] : []))
   const siens = [...regles, ...ajoutes].filter((nom) => !duProjet.includes(nom))
   return duProjet.filter((nom) => siens.some((sien) => seConfondent(nom, sien)))
+}
+
+/**
+ * Ces réglages, sans les serveurs que `suivant` définit à son tour, sauf leur `enabled` : dans un projet, la dernière
+ * définition entière remplace celle d'un autre dossier ou d'un ancien `mcp.json`. Mêlées champ par champ, une variable retirée
+ * dans l'écran des réglages reviendrait du fichier d'avant. Deux fichiers d'un même dossier se complètent, comme chez Kilo.
+ */
+function ceder(avant: Info, suivant: Info, concerne: (nom: string) => boolean): Info {
+  const mcp = avant.mcp ?? {}
+  const repris = new Set(
+    Object.entries(suivant.mcp ?? {}).flatMap(([nom, un]) => (definit(un) && definit(mcp[nom]) && concerne(nom) ? [nom] : [])),
+  )
+  if (!repris.size) return avant
+  const restes = Object.entries(mcp).flatMap(([nom, un]): [string, Serveur][] => {
+    if (!repris.has(nom)) return [[nom, un]]
+    return un.enabled === undefined ? [] : [[nom, { enabled: un.enabled }]]
+  })
+  return { ...avant, mcp: Object.fromEntries(restes) }
 }
 
 /** Ce que ces réglages disent des programmes ; rien d'autre n'est gardé. */
@@ -92,6 +118,17 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
   let autres: Info = { mcp: herites.projet }
   let bac: Info = {}
   const etrangers = new Set<string>()
+  // Qui a écrit chaque serveur, bac éteint compris. Un dossier parent hors de git compte ici toujours comme le projet.
+  const ecrits: Record<keyof ServeursHerites, Info> = {
+    utilisateur: { mcp: herites.utilisateur },
+    projet: { mcp: herites.projet },
+  }
+  const sources = new Map<string, string>()
+  const aLUtilisateur = (nom: string) => definit(ecrits.utilisateur.mcp?.[nom])
+  const ailleurs = (source: string) => (nom: string) => {
+    const avant = sources.get(nom)
+    return avant === undefined || path.dirname(avant) !== path.dirname(source)
+  }
   const greffons: Record<"siens" | "autres", ConfigPlugin.Origin[]> = { siens: [], autres: [] }
 
   const nommer = (spec: ConfigPluginV1.Spec | string) => {
@@ -102,12 +139,34 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
     return relatif.startsWith("..") ? fichier : relatif
   }
 
+  const serveurs = (): ServeursDuProjet =>
+    Object.fromEntries(
+      Object.entries(ecrits.projet.mcp ?? {}).flatMap(([nom, definition]) => {
+        if (!definit(definition) || aLUtilisateur(nom)) return []
+        const source = sources.get(nom)
+        return [[nom, source === undefined ? {} : { source }]]
+      }),
+    )
+
   return {
+    /** La pile du moteur, prête à recevoir cette source : à appeler avant de l'y fusionner, et avant `reglages`. */
+    ceder(source: string, pile: Info, suivant: Info) {
+      if (origine(source) !== "projet") return pile
+      const autre = ailleurs(source)
+      return ceder(pile, suivant, (nom) => !aLUtilisateur(nom) && autre(nom))
+    },
+
     /** Une source de réglages, dans l'ordre où le moteur les empile. */
     reglages(source: string, suivant: Info, portee: ConfigPlugin.Scope, confiance: boolean) {
       const lus = programmes(suivant)
       if (personnel(source, portee)) siens = fusionner(siens, lus, confiance)
-      else autres = fusionner(autres, lus, confiance)
+      else autres = fusionner(ceder(autres, lus, ailleurs(source)), lus, confiance)
+      if (suivant.mcp) {
+        const a = origine(source)
+        const { mcp } = suivant
+        ecrits[a] = fusionner(a === "projet" ? ceder(ecrits[a], { mcp }, ailleurs(source)) : ecrits[a], { mcp }, confiance)
+        if (a === "projet") for (const [nom, un] of Object.entries(mcp)) if (definit(un)) sources.set(nom, source)
+      }
       // Un dossier parent hors de git peut allumer le bac, jamais l'éteindre.
       const { sandbox } = etrangers.has(path.dirname(source)) ? SandboxConfig.scope(suivant, "local") : suivant
       if (sandbox) bac = fusionner(bac, { sandbox }, confiance)
@@ -133,10 +192,12 @@ export function trier({ directory, racine, fusionner, herites, strict }: Decor) 
 
     /** Les réglages tels que le moteur les applique, et tout ce qu'il faut en dire. */
     async finir(
-      reglages: Info,
+      lus: Info,
       dossiers: readonly string[],
       deKilo: readonly Warning[],
     ): Promise<{ reglages: Info; avertissements: Warning[] }> {
+      const ceuxDuProjet = serveurs()
+      const reglages = Object.keys(ceuxDuProjet).length ? { ...lus, serveurs_du_projet: ceuxDuProjet } : lus
       const dits = concerne(contexte()) ? deKilo.map((un) => direLaReference(un, Global.Path.config)) : [...deKilo]
       if (!enVigueur(reglages)) return { reglages, avertissements: dits }
       const origines = ConfigPlugin.deduplicatePluginOrigins(greffons.siens)

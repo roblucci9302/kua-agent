@@ -4,6 +4,7 @@ import { GlobalBus } from "@/bus/global"
 import { Config } from "@/config/config"
 import * as InstanceState from "@/effect/instance-state"
 import { KilocodeConfigOverlay } from "@/kilocode/config/overlay"
+import { refusDeServeur } from "@/kua/siens" // kua_change: M12b-2
 import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { KilocodeConfigSources } from "@/kilocode/config/sources"
 import { KilocodeModelState } from "@/kilocode/config/model-state"
@@ -104,6 +105,17 @@ export const configConsoleHandlers = HttpApiBuilder.group(InstanceHttpApi, "conf
           }),
         )
       }
+      // kua_change: start - M12b-2: an MCP server is only written in the file that defines it, whoever asks
+      const effective = yield* config.get()
+      const refus = yield* Effect.promise(async () => {
+        if (!patch.mcp) return undefined
+        const sources = await KilocodeConfigOverlay.lisibles((await KilocodeConfigSources.list(instance)).sources, instance)
+        const global = await KilocodeConfigOverlay.target({ ...instance, scope: "global" })
+        const project = await KilocodeConfigOverlay.target({ ...instance, scope: "project" })
+        return refusDeServeur(body.scope, patch, { ...instance, effective, sources, targets: { global, project } })
+      })
+      if (refus) return yield* Effect.fail(new ConfigOverlayShadowedError(refus))
+      // kua_change: end
       const writing = Effect.tryPromise({
         try: () =>
           KilocodeConfigWriter.write({

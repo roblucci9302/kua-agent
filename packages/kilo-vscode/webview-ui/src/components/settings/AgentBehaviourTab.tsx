@@ -11,7 +11,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { Spinner } from "@kilocode/kilo-ui/spinner"
 
 import { useConfig } from "../../context/config"
-import { agentMontre } from "../../kua/siens" // kua_change
+import { agentMontre, allumeChezLui, horsDePage } from "../../kua/siens" // kua_change
 import { agentEmploye, agentMasque, descriptionAgent, SANS_CHOIX } from "../../kua/agents-fournis" // kua_change
 import { exemple, texteReglages } from "../../kua/textes-reglages" // kua_change
 import { useSession } from "../../context/session"
@@ -899,7 +899,9 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                               onChange={(enabled: boolean) => {
                                 const scope = mcpConfigScope(name, collections())
                                 if (scope) {
-                                  const update = scope === "project" ? updateProjectConfig : updateGlobalConfig
+                                  // kua_change: the user's own choice wins over the project's, so it is the one that changes
+                                  const projet = scope === "project" && !allumeChezLui(name, reglages.globalConfig())
+                                  const update = projet ? updateProjectConfig : updateGlobalConfig // kua_change
                                   update(mcpEnabledPatch(name, enabled))
                                 }
                                 if (!enabled) {
@@ -931,7 +933,7 @@ const AgentBehaviourTab: Component<Props> = (props) => {
                           size="small"
                           variant="ghost"
                           icon="close"
-                          disabled={isRemoving(name)}
+                          disabled={isRemoving(name) || horsDePage(name, collections()).lecture} // kua_change
                           onClick={(e: MouseEvent) => {
                             e.stopPropagation()
                             confirmRemoveMcp(name)
