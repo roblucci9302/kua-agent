@@ -566,7 +566,7 @@ def _analyse(a):
     resolveurs = resolveurs_de(_lire_texte(a.resolveurs))
     releve = analyser_captures(a.seance, resolveurs)
     commandes = {int(l.split("\t")[0]): l.split("\t", 3)[-1] for l in _lire_lignes(a.processus)}
-    categories = {int(p): c for p, c in (l.split("\t") for l in _lire_lignes(a.vus))}
+    categories = {int(l.split("\t")[0]): l.split("\t")[1] for l in _lire_lignes(a.vus)}
     marques = {p for p, c in categories.items() if c == "marque"}
     kua = set(commandes) | marques
     sentinelles = {int(x) for x in a.sentinelles.split(",") if x}

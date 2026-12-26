@@ -3,13 +3,15 @@
 À Kua : voir la classe Suivi (arbre, variable jetable de la séance, groupe de processus). Aucun environnement n'est écrit.
 Sorties :
   <processus>  pid, ppid, première vue, commande : chaque programme de Kua, une fois ;
-  <vus>        pid et catégorie de chaque programme de la machine, une fois (sans sa commande : l'artefact est public).
+  <vus>        pid et catégorie de chaque programme de la machine, une fois, et le nom de l'exécutable des « autre »
+               (sans commande ni dossier : l'artefact est public).
 S'arrête quand le fichier <arret> existe.
 
 Usage : echantillonneur.py --application <.../Kua.app> --processus <tsv> --vus <txt> --arret <fichier>
 """
 
 import argparse
+import ctypes
 import os
 import re
 import subprocess
@@ -46,6 +48,16 @@ def environnements(pids):
         if len(champs) == 2 and champs[0].isdigit():
             lus[int(champs[0])] = champs[1]
     return lus
+
+
+def executable_de(pid):
+    """Chemin de l'exécutable selon le noyau (libproc), ou None. Le nom d'appel affiché par ps ne le donne pas toujours."""
+    tampon = ctypes.create_string_buffer(4096)
+    try:
+        lu = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(pid, tampon, len(tampon))
+    except OSError:
+        return None
+    return tampon.value.decode("utf-8", "replace") if lu > 0 else None
 
 
 def arbre(table, executable, application=None):
@@ -86,7 +98,7 @@ class Suivi:
         self.categories = {}
         self.kua = set()
 
-    def tour(self, table, lire_environnements):
+    def tour(self, table, lire_environnements, chemin=lambda pid: None):
         """Rend ({pid: catégorie} des programmes nouveaux, {pid} nouvellement à Kua)."""
         premier = self.avant is None
         if premier:
@@ -107,7 +119,7 @@ class Suivi:
         self.kua |= a_kua
         categories = {}
         for pid in sorted(nouveaux):
-            commande = table[pid][-1]
+            commande = chemin(pid) or table[pid][-1]
             # Le lanceur de launchd n'est pas encore le programme qu'il lance : relu au tour suivant.
             if commande.startswith("/usr/libexec/xpcproxy"):
                 continue
@@ -146,9 +158,11 @@ def main(argv=None):
         while not os.path.exists(a.arret):
             debut = time.time()
             table = table_processus()
-            categories, a_kua = suivi.tour(table, environnements)
+            categories, a_kua = suivi.tour(table, environnements, executable_de)
             for pid, categorie in sorted(categories.items()):
-                tous.write(f"{pid}\t{categorie}\n")
+                # Pour un programme que rien ne rattache, le seul nom du fichier exécuté, sans dossier ni arguments.
+                nom = os.path.basename((executable_de(pid) or table[pid][-1].split(" ")[0])) if categorie == "autre" else ""
+                tous.write(f"{pid}\t{categorie}\t{nom}\n")
             tous.flush()
             for pid in sorted(a_kua):
                 ppid, _, cmd = table[pid]
