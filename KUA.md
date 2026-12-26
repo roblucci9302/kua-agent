@@ -1044,8 +1044,9 @@ Marqués `kua_change` :
   Un serveur MCP que seul un projet définit reste au projet, d'où qu'il vienne (`kilo.json`, ancien `mcp.json`, copie principale
   d'un dépôt, dossier parent) et bac éteint compris. Le modifier dans les Réglages écrit dans les réglages du projet, à partir de
   ce que le projet en a écrit, sans rien de l'utilisateur ; il tourne ensuite comme avant, dans le bac. Dans le projet, la
-  dernière définition entière (celle qui a un `type`) remplace la précédente, sauf `enabled` : Kilo les mêlait champ par champ, et
-  une variable retirée revenait de l'ancien fichier. Le moteur refuse lui-même (409) d'écrire ce serveur chez l'utilisateur par
+  dernière définition entière (celle qui a un `type`) remplace celle d'un autre dossier ou d'un ancien `mcp.json`, sauf `enabled` :
+  Kilo les mêlait champ par champ, et une variable retirée revenait de l'ancien fichier. Deux fichiers d'un même dossier
+  (`kilo.json` et `kilo.jsonc`) se complètent toujours, comme chez Kilo. Le moteur refuse lui-même (409) d'écrire ce serveur chez l'utilisateur par
   la route des Réglages, quel que soit l'écran ; seul son `enabled` le peut. L'allumer ou l'éteindre s'écrit dans le projet, ou
   chez l'utilisateur s'il l'y avait déjà réglé, car le sien l'emporte. Même nom des deux côtés, bac allumé : c'est celui de
   l'utilisateur que l'écran modifie. Retirer une variable d'un serveur l'efface maintenant pour de bon, le sien compris.
@@ -1088,7 +1089,8 @@ Marqués `kua_change` :
   chez l'utilisateur tant que ce projet est ouvert : l'écran nomme le fichier en cause. De même un serveur MCP de
   l'administrateur rangé dans un fichier. Venu d'un profil du Mac ou d'une organisation, il s'enregistre chez l'utilisateur, mais
   ce que l'administrateur a écrit l'emporte, et l'écran ne le dit pas. Un serveur du projet qui lit un fichier (`{file:…}`) et
-  que l'on modifie est écrit avec le contenu de ce fichier, dans le projet. La place de marché, elle, installe chez l'utilisateur
+  que l'on modifie est écrit avec le contenu de ce fichier, dans le projet. Un serveur écrit à la fois dans `kilo.json` et
+  `kilo.jsonc` d'un même dossier ne perd une variable que si elle est retirée des deux : l'écran n'en modifie qu'un. La place de marché, elle, installe chez l'utilisateur
   un serveur qui porte le nom d'un serveur du projet : c'est sa propre définition, pas celle du projet. Dans une copie de travail
   qui n'a qu'un `kilo.json` à la racine, un serveur de la copie principale ne se modifie pas : le refus nomme son fichier.
   La page des fournisseurs, fermée dans Kua, enregistrerait chez l'utilisateur un fournisseur du projet qu'on y modifie.
