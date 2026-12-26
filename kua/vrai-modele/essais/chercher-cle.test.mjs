@@ -14,8 +14,8 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "chercher-cle
 const HORS = 0;
 const ACCESSIBLE = 1;
 const PAS_VERIFIE = 2;
-/** À root, petit, et présent sur un Mac comme sous Linux. */
-const LIEU_FERME = "/usr/sbin";
+/** À root, petit, sans lien vers ailleurs, et présent sur un Mac comme sous Linux. */
+const LIEU_FERME = "/etc/pam.d";
 const LISIBLE = "Writable regions: Total=1";
 const REFUSE = "vmmap: mach port for process 0 not valid";
 
@@ -53,7 +53,7 @@ function chercher({ memoires = { passerelle: [REFUSE], "Runner.Worker": [REFUSE]
 test("contrôle : tout est refusé, la clé est hors de portée", () => {
   const { status, stdout } = chercher();
   assert.equal(status, HORS, stdout);
-  assert.match(stdout, /^hors de portee : ecriture dans \/usr\/sbin/m);
+  assert.match(stdout, /^hors de portee : ecriture dans \/etc\/pam\.d/m);
 });
 
 test("contrôle : un programme pas pu vérifier n'est pas caché par le refus d'un autre, quel que soit l'ordre", () => {
