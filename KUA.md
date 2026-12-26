@@ -1024,8 +1024,9 @@ Marqués `kua_change` :
   Un agent redéfini par le projet garde ses consignes et son modèle, avec les droits de l'utilisateur. Un agent que seul le
   projet définit a les droits de l'utilisateur, plus ce que l'utilisateur a écrit pour « code » ; depuis un agent en lecture
   seule, l'appeler pose une question. Tant que l'utilisateur n'a pas écrit lui-même d'autorisation pour cet agent, en régler le
-  modèle, le mode ou les consignes n'y change rien : il garde la question, et n'a ni plus de droits qu'il n'en aurait sans le
-  projet, ni plus que « code ». Pour cela, `Droits.projet` porte des listes lues chacune seule, la plus stricte l'emporte : celle
+  modèle, le mode ou les consignes ne lui donne aucun droit : il garde la question, et n'a ni plus de droits qu'il n'en aurait
+  sans le projet, ni plus que « code ». Il peut en perdre : ce que l'utilisateur permet à « code » seul lui redemande alors. Même
+  règle pour un agent que l'utilisateur a écrit sans autorisation, dès que le projet ouvert en change un champ. Pour cela, `Droits.projet` porte des listes lues chacune seule, la plus stricte l'emporte : celle
   du projet, puis celle de l'utilisateur pour « code ». Cette dernière garde les questions que Kilo pose malgré un `allow` large
   (un fichier `.env`, agir sur une autre conversation) : lue seule, elle doit les porter elle-même.
   Un agent dont l'utilisateur a écrit les autorisations reste le sien ; ceux que Kua fournit gardent leurs propres règles.

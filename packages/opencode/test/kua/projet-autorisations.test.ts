@@ -990,7 +990,7 @@ describe("kua projet : autorisations", () => {
     )
   }, DELAI)
 
-  test("régler le seul modèle d'un agent du projet ne change aucune réponse, `.env` compris", async () => {
+  test("régler le seul modèle d'un agent du projet ne lui donne aucun droit, `.env` compris", async () => {
     const demandes: Demande[] = [
       LECTURE,
       ["read", ".env"],

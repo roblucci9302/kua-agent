@@ -154,8 +154,9 @@ export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Rec
   const { permission = {}, agent = {} } = cfg.autorisations.projet
   const reglages = cfg.autorisations.utilisateur.agent ?? {}
   const ecrits = agents(cfg)
-  // Défini par le projet, et seulement réglé par l'utilisateur (son modèle, ses consignes) : sans autorisation de sa main,
-  // il n'a ni plus que cet agent sans le projet, ni plus que « code ». Ceux de Kua ont déjà leurs règles.
+  // Écrit en partie par le projet, et sans autorisation de la main de l'utilisateur (il n'en a réglé que le modèle ou les
+  // consignes, ou le projet touche à un agent à lui) : il n'a ni plus que cet agent sans le projet, ni plus que « code ».
+  // Ceux de Kua ont déjà leurs règles.
   const emprunte = (nom: string) =>
     siens[nom] !== undefined &&
     !siens[nom].native &&
