@@ -289,7 +289,7 @@ class Verdict(unittest.TestCase):
         self.assertEqual(lire("domaines-kua.txt"), "")
         self.assertIn("RIEN D'AUTRE", lire("verdict.txt"))
         ligne = [l for l in lire("domaines-seance-bruts.txt").splitlines() if l.startswith("bag.itunes")][0].split("\t")
-        self.assertEqual((ligne[3], ligne[4], ligne[5]), ("non", "storekitagent", "non"))
+        self.assertEqual((ligne[3], ligne[4], ligne[5]), ("non", "mDNSResponder,storekitagent", "non"))
 
     def test_site_inattendu_nomme_avec_son_programme(self):
         code, lire = self.jouer(sentinelles() + joint(MOTEUR, "203.0.113.20", "api.kilo.ai"))

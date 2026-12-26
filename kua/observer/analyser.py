@@ -52,6 +52,14 @@ class Releve:
         self.attribues = 0  # paquets sortants portant un programme
         self._flux = {}  # (src, sport, dst, dport) -> {"isn": int|None, "segments": {seq: bytes}}
 
+    @property
+    def questions_dns(self):
+        return set(self.demandes)
+
+    @property
+    def sni(self):
+        return {c["sni"] for c in self.connexions.values() if c["sni"]}
+
     def nommer(self, ip, nom):
         self.noms_par_ip.setdefault(ip, set()).add(nom)
 
