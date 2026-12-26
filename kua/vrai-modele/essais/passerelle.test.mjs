@@ -121,7 +121,9 @@ test("programme : Haiku répond par la passerelle, la dépense vient de l'usage 
 
 test("programme : sans plafond, il ne démarre pas", async () => {
   const { KUA_PLAFOND_JOUR_DOLLARS: _, ...sans } = REGLAGES;
-  const processus = spawn(process.execPath, [PROGRAMME, tmpdir()], { env: { PATH: process.env.PATH, ...sans, KUA_AMONT_ANTHROPIC: LOCAL }, stdio: ["pipe", "ignore", "pipe"] });
+  const processus = spawn(process.execPath, [PROGRAMME, tmpdir()], { env: { PATH: process.env.PATH, ...sans, KUA_AMONT_ANTHROPIC: LOCAL }, stdio: ["pipe", "pipe", "pipe"] });
+  // S'il démarre quand même, l'essai est rouge sans attendre.
+  processus.stdout.once("data", () => processus.kill("SIGKILL"));
   let erreurs = "";
   processus.stderr.setEncoding("utf8").on("data", (bloc) => { erreurs += bloc; });
   processus.stdin.end(CLE);

@@ -71,7 +71,7 @@ jobs:
       - name: Essais des outils
         run: |
           for SCRIPT in kua/vrai-modele/*.sh; do bash -n "${SCRIPT}"; done
-          node --test kua/essais/garde-fuite.test.mjs kua/vrai-modele/essais/*.test.mjs
+          node --test --test-timeout=120000 kua/essais/garde-fuite.test.mjs kua/vrai-modele/essais/*.test.mjs
 
       - name: Telecharger l'application assemblee
         env:
