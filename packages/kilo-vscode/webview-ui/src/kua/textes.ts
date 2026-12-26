@@ -367,8 +367,9 @@ const insecables = (textes: Record<string, string>) =>
 
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
-    // En premier : un texte de Kua pour la même clé l'emporte sur le tutoiement d'un texte de Kilo.
+    // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
     ...TUTOIEMENT,
+    ...VOCABULAIRE,
     ...COMMANDE.fr,
     ...SANS_MODELE.fr,
     "prompt.placeholder.default": INVITE.fr,
@@ -386,8 +387,6 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...MENU.fr,
     ...COPIE.fr,
     ...PROTECTION.fr,
-    // En dernier : les mots de Kua (copie de travail, conversation) l'emportent.
-    ...VOCABULAIRE,
   },
   en: {
     ...COMMANDE.en,

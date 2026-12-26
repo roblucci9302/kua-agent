@@ -15,8 +15,6 @@ export const VOCABULAIRE: Record<string, string> = {
   "prompt.shortcutHint.pr": "pour ouvrir la pull request",
   "prompt.issues.title": "Problèmes de la conversation",
   "toast.session.rename.invalid.title": "Titre de conversation non valide",
-  "notification.permission.descriptionSandboxEscalation":
-    "Cette action exécute toute la commande hors de la protection, sans ses limites sur les fichiers et le réseau, pour cette commande uniquement. Git doit écrire dans .git, que la protection laisse en lecture seule et qui se trouve hors du dossier d’une copie de travail liée. Les règles d’autorisation Bash et l’approbation automatique n’approuvent jamais cette demande à ta place.",
   "ui.approval.source.session": "par une règle d'approbation automatique de la conversation",
   "ui.sessionReview.title": "Modifications de la conversation",
   "ui.messagePart.compaction": "Conversation compactée",
@@ -45,6 +43,7 @@ export const VOCABULAIRE: Record<string, string> = {
   // Conversations
   "session.delete.title": "Supprimer la conversation",
   "session.delete.confirm": "Supprimer la conversation « {{name}} » ?",
+  "session.tab.worktree": "Copies de travail",
   "session.delete.button": "Supprimer la conversation",
   "session.current": "Conversation actuelle",
   "session.search.placeholder": "Rechercher des conversations...",
@@ -66,7 +65,7 @@ export const VOCABULAIRE: Record<string, string> = {
   "settings.browser.description":
     "Configure l'automatisation de navigateur intégrée, propulsée par Playwright. Kua peut naviguer, interagir et prendre des captures d'écran de pages web dans tes conversations.",
   "settings.browser.enable.description":
-    "Activer, dans le panneau Agents, un navigateur propre à chaque conversation pour les applications locales et les pages HTTPS publiques.",
+    "Ajouter au moteur le serveur Playwright, qui permet à l'agent de piloter un navigateur.",
   "settings.notifications.enable.description":
     "Lire des sons lorsque les conversations se terminent, rencontrent une erreur ou ont besoin de toi",
   "settings.notifications.sound.description":
@@ -76,16 +75,16 @@ export const VOCABULAIRE: Record<string, string> = {
   "settings.experimental.agentManagerSplash.description":
     "Essaie la nouvelle présentation du panneau Agents, avec des exemples d'usage. S'applique immédiatement.",
   "settings.experimental.browserAutomation.description":
-    "Affiche des aperçus d'applications locales dans le panneau Agents et donne l'outil browser_open à ses conversations.",
+    "Affiche des applications locales et des pages HTTPS publiques dans le panneau Agents et dans l'onglet du navigateur intégré, et donne l'outil browser_open aux conversations.",
   "settings.agentBehaviour.sharedAgentBoard.description":
     "Partage un tableau entre une conversation principale et ses sous-agents chargés de tâches, y compris les sous-agents imbriqués. Utilise-le pour des tentatives de résolution en parallèle ou des travaux complémentaires, pas pour toutes les tâches.",
   "settings.agentBehaviour.pushFixes.description":
-    "Quand tu envoies à l'agent des échecs de CI ou des commentaires de revue d'une pull request, ou que tu mets à jour une copie de travail depuis sa base, lui demander de commiter et de pousser pour que la pull request soit mise à jour. Les demandes d'autorisation restent actives. Désactive pour commiter toi-même.",
+    "Quand tu envoies à l'agent des échecs de CI ou des commentaires de revue d'une pull request, ou que tu mets à jour une copie de travail depuis sa base, Kua lui demande de commiter et de pousser pour que la pull request soit mise à jour. Les demandes d'autorisation restent actives. Désactive pour commiter toi-même.",
   "settings.agentBehaviour.claudeCompat.description":
     "Charge dans les conversations les instructions et les compétences de CLAUDE.md depuis ton dossier de configuration Claude Code. Active cette option si tu veux que Kua les utilise. Nécessite un redémarrage.",
   "settings.autoApprove.maxCost.title": "Alerte sur le coût d'une conversation",
   "settings.autoApprove.maxCost.description":
-    "Alerter avant de continuer une conversation lorsque sa dépense dépasse ce montant en USD. Utilise des dollars entiers ; laisse vide pour désactiver.",
+    "Afficher une alerte, sans arrêter le travail, quand une conversation dépasse ce montant en USD. Utilise des dollars entiers ; laisse vide pour désactiver.",
   "settings.autoCleanup.enable.title": "Activer le nettoyage automatique des conversations",
   "settings.autoCleanup.enable.description":
     "Supprime automatiquement l'ancien historique des conversations après un nombre de jours fixe, dans tous les projets et tous les clients Kua de cette machine, pas seulement dans cette fenêtre. Les conversations en cours et celles copiées récemment ne sont jamais supprimées. La suppression est définitive.",
@@ -120,7 +119,7 @@ export const VOCABULAIRE: Record<string, string> = {
   "migration.migrate.chatHistory": "Conversations et historique",
   "migration.migrate.sessionsDetected": "{{count}} conversations détectées",
   "migration.forceReimport.description":
-    "Réimporter {{target}} les écrasera et supprimera tous les nouveaux messages déjà créés dans ces conversations.",
+    "Réimporter {{target}} écrasera ce qui a déjà été repris et supprimera les nouveaux messages ajoutés depuis.",
   "migration.forceReimport.target.one": "cette conversation",
   "migration.forceReimport.target.many": "ces {{count}} conversations",
   "migration.running.description.line1":
@@ -200,7 +199,7 @@ export const VOCABULAIRE: Record<string, string> = {
   "agentManager.setup.error.worktree_missing":
     "Le dossier de cette copie de travail n'existe plus. Restaure-la depuis sa branche, ou supprime-la.",
   "agentManager.setup.error.worktree_unregistered":
-    "Git ne suit plus ce dossier comme copie de travail. Supprime-le et crée une nouvelle copie.",
+    "Git ne suit plus ce dossier comme copie de travail. Supprime-le et crée une nouvelle copie de travail.",
   "agentManager.shortcuts.newWorktree": "Nouvelle copie de travail",
   "agentManager.shortcuts.advancedWorktree": "Configurer une nouvelle copie de travail",
   "agentManager.shortcuts.openWorktree": "Ouvrir la copie de travail",
@@ -256,16 +255,16 @@ export const VOCABULAIRE: Record<string, string> = {
   // Panneau Agents : santé des copies et dossiers restés sur le disque
   "agentManager.worktree.health.absent-goneNote":
     "Ni le dossier ni la branche n'existent plus. Supprime l'entrée pour faire le ménage ; les conversations sont conservées dans Local.",
-  "agentManager.worktree.health.unregistered": "Pas une copie git",
+  "agentManager.worktree.health.unregistered": "Pas une copie de travail",
   "agentManager.worktree.health.unregisteredNote":
     "Le dossier existe, mais git ne le suit plus comme copie de travail. Son état est illisible.",
   "agentManager.worktree.health.unavailableNote":
     "Git ou GitHub CLI n'a pas répondu à temps. L'interrogation de cette copie de travail est suspendue et sera réessayée.",
   "agentManager.worktree.restore": "Restaurer la copie de travail",
   "agentManager.worktree.removeKeepSessions": "Supprimer en gardant les conversations",
-  "agentManager.orphans.summaryCount": "{{count}} dossier(s) de copie resté(s) sur le disque",
-  "agentManager.orphans.summarySize": "{{count}} dossier(s) de copie resté(s) sur le disque · {{size}}",
-  "agentManager.orphans.dialogTitle": "Dossiers de copies restés sur le disque",
+  "agentManager.orphans.summaryCount": "{{count}} dossier(s) de copie de travail resté(s) sur le disque",
+  "agentManager.orphans.summarySize": "{{count}} dossier(s) de copie de travail resté(s) sur le disque · {{size}}",
+  "agentManager.orphans.dialogTitle": "Dossiers de copies de travail restés sur le disque",
   "agentManager.orphans.helpIntro":
     "Kua place chaque copie de travail qu'il crée dans le dossier .kilo/worktrees de ce dépôt. Les dossiers ci-dessous s'y trouvent, mais git n'en connaît aucun comme copie de travail : plus rien ne les utilise.",
   "agentManager.orphans.helpCauses":

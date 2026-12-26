@@ -450,7 +450,7 @@ Modifié :
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
 - Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
-  Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu en dernier par
+  Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
   `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle
   « Agents » dans toutes les langues : `nomAgents` (`src/kua/marque.ts`) remplace « Agent Manager » aux mêmes points de
   lecture que le filtre des noms et dans `kua/filtrer-manifeste.ts`. Fichiers de Kilo (`kua_change`) dans
