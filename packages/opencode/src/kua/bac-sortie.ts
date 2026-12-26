@@ -10,7 +10,7 @@
 // Une demande plus étroite passe par la même porte (M12c-a) : lire les fichiers personnels, sans sortir du bac.
 import { Effect, Option, Schema } from "effect"
 import { current } from "@kilocode/sandbox"
-import type { Parameters } from "@/tool/shell/prompt"
+import type { Parameters as ChampsDuShell } from "@/tool/shell/prompt"
 import { ShellID } from "@/tool/shell/id"
 import type * as Tool from "@/tool/tool"
 import { concerne, type Contexte } from "./bac-defaut"
@@ -42,12 +42,12 @@ export interface Sortie {
 
 /** Le paramètre n'existe que là où le bac de Kua s'applique : ailleurs, l'outil hérité ne change pas. */
 export function parametresDuShell(
-  parametres: typeof Parameters,
+  parametres: typeof ChampsDuShell,
   ici: Pick<Contexte, "plateforme" | "client">,
-): typeof Parameters {
+): typeof ChampsDuShell {
   if (!concerne(ici)) return parametres
   // as : deux champs facultatifs de plus ; ce module est seul à les lire, par son propre schéma.
-  return Schema.Struct({ ...parametres.fields, ...Champ }) as unknown as typeof Parameters
+  return Schema.Struct({ ...parametres.fields, ...Champ }) as unknown as typeof ChampsDuShell
 }
 
 /** La raison écrite dans ce champ ; `undefined` s'il est vide, ou sans bac de Kua en vigueur : il n'y a rien à ouvrir. */
