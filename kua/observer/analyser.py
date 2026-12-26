@@ -434,7 +434,7 @@ def releve_des_sites(releve, kua, connus, sentinelles):
             return
         s = sites.setdefault(nom, {"a": set(), "par": set(), "ip": set(), "src": set()})
         s["a"].add(attribuer(qui, kua, connus))
-        s["par"].update(n for p, n in qui if p not in AUCUN_PROGRAMME)
+        s["par"].update(n for p, n in qui if p not in AUCUN_PROGRAMME and n not in ("", "?"))
         s["src"].add(source)
         if ip:
             s["ip"].add(ip)

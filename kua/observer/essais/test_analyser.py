@@ -308,6 +308,11 @@ class Verdict(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("events.example.net, par Kua Helper", lire("verdict.txt"))
 
+    def test_un_programme_sans_nom_ne_laisse_pas_de_trou_dans_la_liste(self):
+        code, lire = self.jouer(sentinelles() + joint((502, ""), "203.0.113.20", "api.kilo.ai", pour_qui=HOTE_KUA))
+        self.assertEqual(code, 1)
+        self.assertIn("INATTENDU : api.kilo.ai, par Kua Helper\n", lire("verdict.txt"))
+
     def test_adresse_sans_nom(self):
         code, lire = self.jouer(sentinelles() + joint(MOTEUR, "198.51.100.7"))
         self.assertEqual(code, 1)
