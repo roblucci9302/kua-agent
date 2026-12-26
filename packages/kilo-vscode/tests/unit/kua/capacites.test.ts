@@ -31,7 +31,7 @@ describe("kua jauge et compactage à l'écran", () => {
   })
 
   it("le message de compactage montre le repère « Conversation compactée »", () => {
-    expect(source("components/chat/VscodeUserMessage.tsx")).toContain('part.type === "compaction"')
+    expect(source("components/chat/VscodeUserMessage.tsx")).toContain('createMemo(() => props.parts.find((part) => part.type === "compaction"))')
     expect(texteKua("fr", "ui.messagePart.compaction")).toBe("Conversation compactée")
   })
 })

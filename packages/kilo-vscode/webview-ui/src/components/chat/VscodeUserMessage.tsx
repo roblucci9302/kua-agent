@@ -121,19 +121,10 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
     )
   })
 
-  // kua_change: start - le message de compactage n'a pas de texte : montrer son repère, que Kilo n'affichait pas
-  const compaction = props.parts.find((part) => part.type === "compaction")
-  if (compaction) {
-    return (
-      <MessagePart
-        part={compaction as unknown as Parameters<typeof MessagePart>[0]["part"]} // mêmes formes, types de l'hôte
-        message={props.message as unknown as Parameters<typeof MessagePart>[0]["message"]} // idem
-      />
-    )
-  }
-  // kua_change: end
-
-  return (
+  // kua_change: start - le message de compactage n'a pas de texte : montrer son repère, que Kilo n'affichait pas.
+  // Mémo : la partie peut arriver après la création de la ligne.
+  const compaction = createMemo(() => props.parts.find((part) => part.type === "compaction"))
+  const bulle = () => (
     <UserMessageDisplay
       message={props.message as unknown as Parameters<typeof UserMessageDisplay>[0]["message"]}
       parts={props.parts as unknown as Parameters<typeof UserMessageDisplay>[0]["parts"]}
@@ -163,4 +154,16 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
       }}
     />
   )
+
+  return (
+    <Show when={compaction()} fallback={bulle()}>
+      {(part) => (
+        <MessagePart
+          part={part() as unknown as Parameters<typeof MessagePart>[0]["part"]} // mêmes formes, types de l'hôte
+          message={props.message as unknown as Parameters<typeof MessagePart>[0]["message"]} // idem
+        />
+      )}
+    </Show>
+  )
+  // kua_change: end
 }
