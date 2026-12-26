@@ -58,7 +58,7 @@ jobs:
         kua script de preparation >=40
         kua vocabulaire >=15
         kua lancement >=10
-        kua page allegee >=7
+        kua page allegee >=15
         kua infobulles >=10
         kua langue a l'ouverture >=5
     steps:

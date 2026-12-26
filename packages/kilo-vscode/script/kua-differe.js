@@ -132,7 +132,11 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
         const entrees = (metafile) => Object.keys(metafile.inputs)
         // Un dictionnaire détourné garde son nom dans le premier relevé : ce n'est que son détour.
         const premier = entrees(result.metafile).filter((fichier) => !retenus.has(cle(path.resolve(fichier))))
-        fs.writeFileSync(releve, JSON.stringify({ premier, suite: entrees(second.metafile), poids: poids(result) }))
+        // Relevé provisoire : qui importe la bibliothèque d'essais.
+        const parents = (cible) => Object.entries(result.metafile.inputs).find(([, e]) => e.imports.some((i) => i.path === cible))?.[0]
+        const chaine = [Object.keys(result.metafile.inputs).find((f) => /node_modules\/fast-check\//.test(f))]
+        while (chaine.at(-1) && chaine.length < 14) chaine.push(parents(chaine.at(-1)))
+        fs.writeFileSync(releve, JSON.stringify({ premier, suite: entrees(second.metafile), poids: poids(result), chaine }))
       })
     },
   }

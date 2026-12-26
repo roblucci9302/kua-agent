@@ -24,7 +24,7 @@ function paquet() {
 }
 
 type Page = { nom: string; octets: number; lourds: [string, number][] }
-type Releve = { premier: string[]; suite: string[]; poids: Page[] }
+type Releve = { premier: string[]; suite: string[]; langues: Record<string, string[]>; poids: Page[]; chaine?: string[] }
 function releve(): Releve {
   paquet()
   return JSON.parse(fs.readFileSync(path.join(RACINE, "out", "kua-differe.json"), "utf8"))
@@ -35,6 +35,15 @@ const nomPaquet = (fichier: string) => fichier.match(/.*node_modules\/((?:@[^/]+
 
 /** Ce qui peut exister en deux exemplaires : des données et des fonctions qui ne retiennent rien d'un appel à l'autre. */
 const SANS_ETAT = [/^@shikijs\/(langs|themes)$/, /^lodash-es$/, /^katex$/, /(^|\/)i18n\//]
+
+function jouer(...arguments_: string[]) {
+  const fixture = path.join(import.meta.dir, "page-allegee.fixture.ts")
+  const lu = Bun.spawnSync([process.execPath, fixture, ...arguments_], { cwd: RACINE, stdout: "pipe", stderr: "pipe" })
+  const sortie = lu.stdout.toString()
+  const ligne = sortie.split("\n").find((l) => l.startsWith("RESULTAT:"))
+  expect(ligne, (sortie + lu.stderr.toString()).slice(-3000)).toBeDefined()
+  return JSON.parse(ligne!.slice("RESULTAT:".length))
+}
 
 const FAUX_MODULE = `export const nom = "vrai"; export default { valeur: 42 }`
 
@@ -98,8 +107,19 @@ function page(code: { premier: string; suite: string }, presente: () => boolean)
   // Comme dans un navigateur : la balise en cours ne se lit plus une fois le fichier exécuté.
   document.currentScript = null
   const passer = () => attentes.splice(0).forEach((suite) => suite())
+  /** Laisse passer les minuteries jusqu'à ce que la promesse soit réglée. */
+  const jusquAuBout = async <T>(promesse: Promise<T>) => {
+    let reglee = false
+    const fin = () => void (reglee = true)
+    promesse.then(fin, fin)
+    for (let i = 0; i < 20 && !reglee; i++) {
+      await new Promise((suite) => setImmediate(suite))
+      passer()
+    }
+    return promesse
+  }
   const demander = () => (contexte as unknown as { demander: () => Promise<{ nom: string; default: unknown }> }).demander()
-  return { ajoutees, erreurs, demander, passer, saisie }
+  return { ajoutees, erreurs, demander, passer, jusquAuBout, saisie }
 }
 
 describe("kua page allegee", () => {
@@ -135,14 +155,21 @@ describe("kua page allegee", () => {
     expect(ajoutees.map((balise) => balise.src)).toEqual(["https://hote/dist/kua-suite.js"])
   })
 
-  it("le second fichier en échec est dit au journal, ne casse rien, et il est redemandé ensuite", async () => {
+  it("un échec passager est rattrapé seul : ce qui attendait reçoit le module", async () => {
+    let essais = 0
+    const { demander, ajoutees, jusquAuBout } = page(await essai(), () => ++essais > 2)
+    expect((await jusquAuBout(demander())).nom).toBe("vrai")
+    expect(ajoutees.length).toBe(3)
+  })
+
+  it("après trois essais, l'échec est dit au journal, ne casse rien, et le prochain besoin redemande", async () => {
     let la = false
-    const { demander, ajoutees, erreurs } = page(await essai(), () => la)
-    await expect(demander()).rejects.toThrow("kua-suite.js")
-    expect(erreurs.length).toBe(1)
+    const { demander, ajoutees, erreurs, jusquAuBout } = page(await essai(), () => la)
+    await expect(jusquAuBout(demander())).rejects.toThrow("kua-suite.js")
+    expect([ajoutees.length, erreurs.length]).toEqual([3, 1])
     la = true
-    expect((await demander()).nom).toBe("vrai")
-    expect(ajoutees.length).toBe(2)
+    expect((await jusquAuBout(demander())).nom).toBe("vrai")
+    expect(ajoutees.length).toBe(4)
   })
 
   it("le second fichier porte les gros morceaux et aucun exemplaire de solid", () => {
@@ -157,9 +184,10 @@ describe("kua page allegee", () => {
   }, 300_000)
 
   it("rien de ce qui retient un état n'existe en deux exemplaires", () => {
-    const { premier, suite } = releve()
+    const { premier, suite, langues } = releve()
     const deja = new Set(premier)
-    const doubles = [...new Set(suite.filter((fichier) => deja.has(fichier)).map(nomPaquet))]
+    const ensuite = [...suite, ...Object.values(langues ?? {}).flat()]
+    const doubles = [...new Set(ensuite.filter((fichier) => deja.has(fichier)).map(nomPaquet))]
     console.log(`présents dans les deux fichiers : ${doubles.join(", ")}`)
     expect(doubles.filter((nom) => !SANS_ETAT.some((motif) => motif.test(nom)))).toEqual([])
   }, 300_000)
@@ -170,4 +198,36 @@ describe("kua page allegee", () => {
     expect(octets("agent-manager.js")).toBeLessThanOrEqual(LIMITE_GESTIONNAIRE)
     expect(octets("kua-suite.js")).toBeGreaterThan(5_000_000)
   }, 300_000)
+
+  it("les dictionnaires des autres langues ont chacun leur fichier, hors du second", () => {
+    const { suite, langues } = releve()
+    expect(suite.filter((fichier) => fichier.includes("language-dictionaries"))).toEqual([])
+    const fichiers = Object.keys(langues ?? {}).sort()
+    expect(fichiers).toContain("kua-langue-de.js")
+    expect(fichiers.length).toBeGreaterThanOrEqual(15)
+    for (const nom of fichiers) expect(fs.statSync(path.join(paquet(), nom)).size, nom).toBeLessThan(1_000_000)
+  }, 300_000)
+
+  it("le premier fichier ne porte pas de bibliothèque d'essais", () => {
+    const { premier, chaine } = releve()
+    console.log(`fast-check arrive par : ${JSON.stringify(chaine)}`)
+    expect(premier.filter((fichier) => /node_modules\/fast-check\//.test(fichier)).slice(0, 3)).toEqual([])
+  }, 300_000)
+
+  it("sur le paquet construit : mermaid s'exécute avec le DOMPurify du premier fichier, un dictionnaire se lit", () => {
+    paquet()
+    const lu = jouer("paquet")
+    expect(lu.diagramme).toContain("flowchart")
+    expect(lu.passages).toBeGreaterThan(0)
+    expect(lu.phrases).toBeGreaterThan(300)
+  }, 300_000)
+
+  for (const [sorte, nom] of [["diff", "la première modification de fichier"], ["fichier", "le premier fichier"]])
+    for (const panne of [false, true])
+      it(`${nom} d'une vue neuve se lit sans attendre, ${panne ? "même sans second fichier" : "puis se colore"}`, () => {
+        const { avant, apres } = jouer("diff", sorte, panne ? "panne" : "")
+        expect(avant.texte).toContain("return prix * 2")
+        expect(apres.texte).toContain("return prix * 2")
+        if (!panne) expect(apres.couleurs).toBeGreaterThanOrEqual(3)
+      }, 300_000)
 })
