@@ -164,7 +164,10 @@ async function signaler(langue: string, dossier: string, liste: readonly { path:
     getConfiguration: () => ({ get: (cle: string) => (cle === "language" ? langue : undefined) }),
   })
   Object.assign(vscode.window, { showWarningMessage: async (texte: string) => void annonces.push(texte) })
-  const service = { getClient: () => ({ config: { warnings: async () => ({ data: liste }) } }) }
+  const service = {
+    getClient: () => ({ config: { warnings: async () => ({ data: liste }) } }),
+    resolveEventSessionId: () => undefined,
+  }
   const panneaux = [1, 2].map(
     // as : seuls le client, la lecture des avertissements et l'arrivée d'un événement servent ici.
     () => new KiloProvider({} as never, service as never, undefined, { rootDirectory: () => dossier }) as unknown as Interne,
@@ -173,7 +176,7 @@ async function signaler(langue: string, dossier: string, liste: readonly { path:
     panneau.handleEvent({ type: "lsp.updated", properties: {} }, dossier)
     await Bun.sleep(0)
   }
-  return { annonces, panneaux }
+  return annonces
 }
 
 const refuse = (dossier: string, nom: string) => ({
@@ -189,7 +192,7 @@ describe("kua projet : verificateurs", () => {
       ["en", ["code checker", "protection", "network"]],
     ] as const) {
       const dossier = `/projet-${langue}`
-      const { annonces } = await signaler(langue, dossier, [
+      const annonces = await signaler(langue, dossier, [
         { path: `${dossier}/kilo.json`, message: "Unknown key" },
         moteur(PROGRAMMES),
         refuse(dossier, "oxlint"),
@@ -204,7 +207,7 @@ describe("kua projet : verificateurs", () => {
 
   it("à l'ouverture d'un panneau, il n'est pas redit ; un nom piégé ne s'affiche jamais", async () => {
     const piege = "[Voir](command:workbench.action.terminal.new)"
-    const { annonces } = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])
+    const annonces = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])
     expect(annonces).toHaveLength(1)
     expect(annonces[0]).toContain("au nom inhabituel")
     expect(annonces[0]).not.toContain("command:")
