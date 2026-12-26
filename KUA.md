@@ -1396,6 +1396,9 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   d'une variable et les boutons à croix des Réglages sont nommés (`webview-ui/src/kua/serveur.ts`,
   `components/settings/`).
 - Le curseur de la taille du texte prend la couleur des boutons du thème (`webview-ui/src/styles/settings.css`).
+- En français, les Réglages disent « Réglages de ce projet », « Mes réglages », « consignes », « demandes » et
+  « jetons » à la place de « config », « prompt » et « tokens » (`webview-ui/src/kua/textes-reglages.ts`) ;
+  l'anglais est inchangé.
 
 ## Construire puis assembler
 
