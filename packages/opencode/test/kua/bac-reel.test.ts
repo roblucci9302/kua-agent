@@ -1192,9 +1192,12 @@ describe("kua bac reel", () => {
     symlinkSync(path.join("..", "relais.json"), ici("conf", "tasks.json"))
     symlinkSync("vraies.json", ici("relais.json"))
     symlinkSync(path.join("..", "absent", "mcp.json"), ici("conf", "mcp.json"))
+    // Écrits à la main : `path.join` effacerait le détour.
     mkdirSync(ici("detour"))
+    mkdirSync(ici("detour-libre"))
     writeFileSync(ici("lancement.json"), "avant")
-    symlinkSync(path.join("..", "detour", "..", "lancement.json"), ici("conf", "launch.json"))
+    symlinkSync("../detour/../lancement.json", ici("conf", "launch.json"))
+    symlinkSync("detour-libre/../lancement.json", ici("libre.json"))
     await tenter(
       monde,
       [
@@ -1202,13 +1205,15 @@ describe("kua bac reel", () => {
         `rm rangement/relais; ln -sfn ../piege rangement/relais; mv piege rangement/relais`,
         `mv rangement ailleurs; mkdir rangement; ln -s ../piege rangement/relais`,
         `rm relais.json; ln -sf piege/tasks.json relais.json; cp piege/tasks.json autre.json; mv -f autre.json relais.json`,
-        `mkdir -p faux/sous; echo x > faux/lancement.json; rmdir detour; mv detour pris; ln -s faux/sous detour`,
+        `mkdir -p faux/sous; echo x > faux/lancement.json`,
+        `for nom in detour detour-libre; do rmdir $nom; mv $nom pris; ln -s faux/sous $nom; done`,
         `ln -s piege absent; mv piege absent; mkdir absent; echo x > absent/mcp.json`,
       ].join("\n"),
     )
     const lus = ["settings", "tasks", "launch", "mcp"].map((nom) => lireSiPresent(ici(".vscode", `${nom}.json`)))
     expect(lus).toEqual(["avant", "avant", "avant", undefined])
-    // Témoins : un lien ordinaire se remplace, et l'outil accepté écrit au bout des liens.
+    // Témoins : le même détour, que rien ne protège, a bien changé ; un lien ordinaire se remplace, et l'outil accepté écrit au bout des liens.
+    expect(readFileSync(ici("libre.json"), "utf8")).toBe("x\n")
     await tenter(monde, "mkdir -p un deux; ln -s un libre; ln -sfn deux libre; echo x > libre/a")
     expect(existsSync(ici("deux", "a"))).toBe(true)
     expect(await ecrire(monde, ici(".vscode", "settings.json"), "apres")).toBe(true)

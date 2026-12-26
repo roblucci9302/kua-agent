@@ -338,7 +338,7 @@ describe("kua editeur", () => {
     symlinkSync("boucle-a", ici("boucle-b"))
     symlinkSync(path.join("..", "boucle-a"), ici("conf", "launch.json"))
     mkdirSync(ici("detour"))
-    symlinkSync(path.join("..", "detour", "..", "taches.json"), ici("conf", "tasks.json"))
+    symlinkSync("../detour/../taches.json", ici("conf", "tasks.json")) // `path.join` effacerait le détour
     const bac = await applique(profilDe(monde))
     for (const nom of ["relais", "conf/settings.json", "absent", "absent/sous", "absent/sous/mcp.json", "boucle-a", "boucle-b"])
       expect([nom, ecrit(bac, ici(nom))]).toEqual([nom, false])
@@ -374,7 +374,8 @@ describe("kua editeur", () => {
       ["config-st", "CON\ufb01G-\ufb06", true],
       ["masse", "ma\u00dfe", true],
       ["ma\u1e9ee", "MASSE", true],
-      ["\u1ebf", "e\u0301\u0302", true],
+      ["\u1ebf", "E\u0302\u0301", true],
+      ["\u1ebf", "e\u0301\u0302", false], // ces deux accents-là ne s'échangent pas
       ["\u1ead", "a\u0302\u0323", true],
       ["R\u00e9glages.json", "reglages.json", false],
       ["masse", "mase", false],
