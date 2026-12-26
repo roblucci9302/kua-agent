@@ -10,7 +10,7 @@ import { Flag } from "@opencode-ai/core/flag/flag"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
-import { dossierDuProjet, reel } from "@opencode-ai/core/kua/racine"
+import { dossierDuProjet, parcours, reel } from "@opencode-ai/core/kua/racine"
 import type { Info } from "@/config/config"
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import { origine } from "./autorisations-reglages"
@@ -33,14 +33,29 @@ function places() {
 /**
  * Pour un fichier rangé à une place de l'utilisateur : le dossier du projet où il mène, ou `undefined` s'il est bien à lui.
  * Seul juge pour les commandes, les compétences et les anciens `workflows`.
- * Son dossier personnel, ouvert comme projet, ne lui retire pas ses propres places.
+ *
+ * Chaque lien suivi compte, pas seulement l'arrivée : un lien du projet en chemin, et c'est le projet qui choisit le texte.
+ * Un chemin qui ne se suit pas jusqu'au bout est du projet. Son dossier personnel, ouvert comme projet, ne retire pas à
+ * l'utilisateur ses propres places ; un dossier ouvert rangé dans l'une d'elles est le projet.
  */
 export function versLeProjet(directory: string) {
-  const [siennes, projet] = [places(), dossierDuProjet(directory)]
+  const [siennes, { dossiers, situer }] = [places(), dossierDuProjet(directory)]
+  const juger = (etape: string) => {
+    const place = siennes.find((une) => FSUtil.contains(une, etape))
+    if (place === undefined) return situer(etape)
+    return dossiers.find((ouvert) => ouvert !== place && FSUtil.contains(place, ouvert) && FSUtil.contains(ouvert, etape))
+  }
   return (fichier: string) => {
-    const vrai = reel(fichier)
-    if (siennes.some((place) => FSUtil.contains(place, vrai))) return undefined
-    return projet(vrai)
+    // Ce qui mène au dossier personnel lui-même n'est au choix d'aucun projet.
+    const { home } = Global.Path
+    const suivi = parcours(fichier, FSUtil.contains(home, fichier) ? home : undefined)
+    if (suivi === undefined) return path.dirname(path.resolve(fichier))
+    // L'arrivée d'abord : dans le projet, le texte se lit encore. Atteint par un lien du projet, il est hors de sa portée.
+    for (const etape of [suivi.arrivee, ...suivi.liens]) {
+      const mene = juger(etape)
+      if (mene !== undefined) return mene
+    }
+    return undefined
   }
 }
 

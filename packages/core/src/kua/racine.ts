@@ -6,7 +6,7 @@
 // autre, et toute erreur de lecture, n'est un dépôt ni pour Kua, ni pour git, lancé alors de façon à n'en trouver aucun.
 // Dès que le dépôt n'est pas un `.git` ordinaire, git ne cherche plus : son dossier et son dossier de travail lui sont
 // donnés ensemble (`environnementGit`). Lu par le moteur et par l'extension, sans dépendance.
-import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs"
+import { accessSync, constants, lstatSync, readFileSync, readlinkSync, realpathSync, statSync, type Stats } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
@@ -238,6 +238,46 @@ function depotsAutour(ici: string): Exclude<Lecture, { etat: "aucun" }>[] {
   return dessus === racine ? [lecture] : [lecture, ...depotsAutour(dessus)]
 }
 
+/** Aucun chemin honnête n'en suit autant ; macOS s'arrête lui aussi à 32. */
+const LIENS_MAX = 32
+
+const segments = (chemin: string) =>
+  chemin.split(path.sep === "/" ? "/" : /[\\/]/).filter((segment) => segment !== "" && segment !== ".")
+
+/**
+ * Tous les liens suivis pour atteindre ce chemin à partir de `depuis`, dossiers compris, chacun à sa vraie place, puis
+ * l'arrivée. `undefined` : une boucle, trop de liens, ou une étape qui ne se lit pas.
+ */
+export function parcours(chemin: string, depuis = path.parse(chemin).root): { liens: string[]; arrivee: string } | undefined {
+  const liens: string[] = []
+  const reste = segments(path.relative(depuis, chemin))
+  try {
+    let ici = realpathSync.native(depuis)
+    for (let segment = reste.shift(); segment !== undefined; segment = reste.shift()) {
+      if (segment === "..") {
+        ici = path.dirname(ici)
+        continue
+      }
+      const vise = path.join(ici, segment)
+      const vu = entree(vise)
+      if (vu === undefined) return { liens, arrivee: path.join(realpathSync.native(ici), segment, ...reste) }
+      if (!vu.isSymbolicLink()) {
+        ici = vise
+        continue
+      }
+      liens.push(path.join(realpathSync.native(ici), segment))
+      if (liens.length > LIENS_MAX) return undefined
+      const cible = readlinkSync(vise)
+      const { root } = path.parse(cible)
+      if (root !== "") ici = root
+      reste.unshift(...segments(cible.slice(root.length)))
+    }
+    return { liens, arrivee: realpathSync.native(ici) }
+  } catch {
+    return undefined
+  }
+}
+
 /** Un même dossier git, ou l'un rangé dans l'autre : un sous-module, et le projet qui le contient. */
 function apparentes(un: Depot, autre: Depot) {
   const [a, b] = [un.commun ?? un.git, autre.commun ?? autre.git]
@@ -245,16 +285,17 @@ function apparentes(un: Depot, autre: Depot) {
 }
 
 /**
- * Pour le vrai chemin d'un fichier : le dossier du projet ouvert où il est rangé, ou `undefined` s'il est ailleurs. Une
- * autre copie du même dépôt est encore le projet, où qu'elle soit. La question part du fichier : aucune liste de copies à
- * tenir. Dans le doute (l'un des dépôts ne se lit pas), c'est le projet : ce que le projet écrit dans un `.git` peut donc
- * retirer la confiance, pas la donner. Tous les dépôts autour du fichier comptent, sinon un dépôt rangé dans le projet la rendrait.
+ * `dossiers` : le dossier ouvert, et la racine de son dépôt. `situer` : pour un vrai chemin, le dossier du projet où il est
+ * rangé, ou `undefined` s'il est ailleurs. Une autre copie du même dépôt est encore le projet, où qu'elle soit. La question
+ * part du fichier : aucune liste de copies à tenir. Dans le doute (l'un des dépôts ne se lit pas), c'est le projet : ce que
+ * le projet écrit dans un `.git` peut donc retirer la confiance, pas la donner. Tous les dépôts autour du fichier comptent,
+ * sinon un dépôt rangé dans le projet la rendrait.
  */
 export function dossierDuProjet(ouvert: string) {
   const lecture = lireDepot(ouvert)
   const projet = lecture.etat === "depot" ? lecture.depot : undefined
   const dossiers = [reel(ouvert), ...(projet ? [projet.racine] : [])]
-  return (vrai: string) => {
+  const situer = (vrai: string) => {
     const dedans = dossiers.find((dossier) => contient(dossier, vrai))
     if (dedans !== undefined) return dedans
     if (lecture.etat === "refus") return path.dirname(vrai)
@@ -264,6 +305,7 @@ export function dossierDuProjet(ouvert: string) {
     }
     return undefined
   }
+  return { dossiers, situer }
 }
 
 /** Ce qui tient git, lancé dans `ici`, au dépôt que Kua y a lu. Vide pour un `.git` ordinaire, et loin de tout dépôt. */
