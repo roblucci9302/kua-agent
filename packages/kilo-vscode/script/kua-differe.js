@@ -158,9 +158,9 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
         const entrees = (metafile) => Object.keys(metafile.inputs)
         // Un dictionnaire détourné garde son nom dans le premier relevé : ce n'est que son détour.
         const premier = entrees(result.metafile).filter((fichier) => !retenus.has(cle(path.resolve(fichier))))
-        const langues = Object.fromEntries(seconds.filter(([nom]) => nom !== SUITE).map(([nom, lu]) => [nom, entrees(lu)]))
+        const langues = Object.fromEntries(seconds.filter(([nom]) => nom !== SUITE).map(([nom, lu]) => [nom, entrees(lu.metafile)]))
         const principal = seconds.find(([nom]) => nom === SUITE)
-        const dans = principal ? entrees(principal[1]) : []
+        const dans = principal ? entrees(principal[1].metafile) : []
         fs.writeFileSync(releve, JSON.stringify({ premier, suite: dans, langues, poids: poids(result) }))
       })
     },
