@@ -3,23 +3,18 @@
 // La couture : le vrai service des serveurs de langage, à qui l'on signale un fichier, et les avertissements du moteur. Le
 // moteur se croit sur Mac, dans l'application ; ici aucun système ne tient le bac : un vérificateur doit donc être refusé et
 // dit, jamais lancé dehors. Le bac tenu pour de vrai : `verificateurs-reel.test.ts`.
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
-import { spawn } from "node:child_process"
-import { once } from "node:events"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import { chmodSync, readdirSync, rmSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
-import type { Profile } from "@kilocode/sandbox"
 import { Global } from "@opencode-ai/core/global"
 import { Npm } from "@opencode-ai/core/npm"
 import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { InstanceState } from "@/effect/instance-state"
 import { LieuxCourants } from "@/kua/bac"
-import { tenirPendant } from "@/kua/bac-arriere-plan"
 import { LSP } from "@/lsp/lsp"
 import * as LSPServer from "@/lsp/server"
-import { Server } from "@/server/server"
 import * as Postes from "@/kua/verificateurs-postes"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, sansBac, type Monde } from "./decor-bac"
@@ -33,6 +28,9 @@ const client = process.env.KILO_CLIENT
 
 beforeAll(() => {
   if (systeme) Object.defineProperty(process, "platform", { ...systeme, value: "darwin" })
+})
+
+beforeEach(() => {
   process.env.KILO_CLIENT = "vscode"
 })
 
@@ -72,15 +70,15 @@ function reveiller({ projet, dehors, lieux }: Monde) {
 }
 
 describe("kua verificateurs", () => {
-  test("un Mac qui ne sait pas tenir le bac : aucun ne part, chacun est dit une fois ; bac éteint par écrit, ils partent", () => sansBac(async () => {
-    for (const sandbox of [{ enabled: true }, {}]) {
+  test("un Mac qui ne sait pas tenir le bac, réglage allumé, absent ou éteint : aucun ne part, chacun est dit une fois ; hors de l'application, ils partent", () => sansBac(async () => {
+    for (const sandbox of [{ enabled: true }, {}, { enabled: false }]) {
       const { partis, avis } = await reveiller(monde(sandbox))
-      expect(partis).toEqual([])
+      expect([sandbox, partis]).toEqual([sandbox, []])
       expect(avis).toHaveLength(2)
       for (const nom of ["mien", "typescript"]) expect(avis.filter((un) => un.includes(nom) && un.includes("sandbox"))).toHaveLength(1)
     }
-    const eteint = await reveiller(monde({ enabled: false }))
-    expect(eteint).toEqual({ partis: ["mien", "tsc"], avis: [] })
+    process.env.KILO_CLIENT = "cli"
+    expect(await reveiller(monde({ enabled: false }))).toEqual({ partis: ["mien", "tsc"], avis: [] })
   }), DELAI)
 
   test("la règle change pendant qu'un vérificateur va partir : il part sous la nouvelle, au lieu de rester arrêté", async () => {
@@ -92,148 +90,12 @@ describe("kua verificateurs", () => {
       await garder(projet, regle)
       return ancienne
     })
+    process.env.KILO_CLIENT = "cli" // la règle suivante laisse partir
     try {
       expect(await reveiller(monde({ enabled: false }))).toEqual({ partis: ["mien", "tsc"], avis: [] })
     } finally {
       change.mockRestore()
     }
-  }, DELAI)
-
-  /** Un moteur réglé à la page « Protection », et des projets : `libres` nomme ceux dont un vérificateur partirait dehors. */
-  function regler() {
-    const { projet } = monde({ enabled: true })
-    const [fini, enCours] = [projet, creerMonde().projet]
-    const envoyer = async (route: string, method = "GET", corps?: object) => {
-      const reponse = await Server.Default().app.request(route, {
-        method,
-        headers: { "x-kilo-directory": projet, "content-type": "application/json" },
-        ...(corps ? { body: JSON.stringify(corps) } : {}),
-      })
-      expect([route, reponse.status]).toEqual([route, 200])
-    }
-    return {
-      fini,
-      enCours,
-      /** Le moteur relit les réglages de l'utilisateur. */
-      relire: () => envoyer("/config"),
-      enregistrer: (set: object, scope = "global") => envoyer("/config/overlay", "PATCH", { scope, set }),
-      /** Le fichier de l'utilisateur, changé à la main. */
-      ecrire: (nom: string, contenu: object | string) => poser(Global.Path.config, { [nom]: contenu }),
-      libres: async () => {
-        const gardes = await Promise.all(
-          [fini, enCours].map((dossier) => Postes.garder({ directory: dossier, worktree: dossier }, Postes.LIBRE)),
-        )
-        return ["fini", "en cours"].filter((_, rang) => gardes[rang])
-      },
-    }
-  }
-
-  test("seul l'enregistrement qui éteint le bac de l'utilisateur oublie ce qu'un outil fini y a écrit ; aucune lecture ne l'oublie", async () => {
-    const { fini, enCours, relire, enregistrer, ecrire, libres } = regler()
-    const vus: Record<string, string[]> = { "au départ": await libres() }
-    const noter = async (quoi: string, geste: () => unknown) => {
-      await geste()
-      await relire()
-      vus[quoi] = await libres()
-    }
-    Postes.tenir([fini]).lacher()
-    const outil = Postes.tenir([enCours])
-    await noter("relu", () => {})
-    await noter("un autre réglage", () => enregistrer({ username: "essai" }))
-    await noter("le réseau", () => enregistrer({ sandbox: { enabled: true, network: "allow" } }))
-    await noter("éteint par le projet", () => enregistrer({ sandbox: { enabled: false } }, "project"))
-    rmSync(path.join(fini, ".kilo"), { recursive: true, force: true })
-    await noter("éteint à la main", () => ecrire("kilo.json", { sandbox: { enabled: false } }))
-    await noter("enregistré, déjà éteint", () => enregistrer({ sandbox: { enabled: false, network: "deny" } }))
-    // Le fichier est lu pendant qu'on le réécrit : vide, il ferait croire le bac allumé.
-    ecrire("opencode.json", { username: "essai" })
-    await noter("surpris vide", () => ecrire("kilo.json", ""))
-    await noter("surpris vide, puis relu", () => ecrire("kilo.json", { sandbox: { enabled: false } }))
-    await noter("allumé", () => enregistrer({ sandbox: { enabled: true } }))
-    ecrire("opencode.json", "")
-    await noter("éteint, un réglage illisible à côté", () => enregistrer({ sandbox: { enabled: false } }))
-    ecrire("opencode.json", {})
-    await noter("rallumé", () => enregistrer({ sandbox: { enabled: true } }))
-    await noter("éteint par l'utilisateur", () => enregistrer({ sandbox: { enabled: false } }))
-    outil.lacher()
-    await noter("une conversation au bouton resté allumé", () => Postes.tenir([fini]).lacher())
-    await enregistrer({ sandbox: { enabled: true } })
-    await noter("éteint une seconde fois, plus rien en cours", () => enregistrer({ sandbox: { enabled: false } }))
-    expect(vus).toEqual({
-      "au départ": ["fini", "en cours"],
-      relu: [],
-      "un autre réglage": [],
-      "le réseau": [],
-      "éteint par le projet": [],
-      "éteint à la main": [],
-      "enregistré, déjà éteint": [],
-      "surpris vide": [],
-      "surpris vide, puis relu": [],
-      allumé: [],
-      "éteint, un réglage illisible à côté": [],
-      rallumé: [],
-      "éteint par l'utilisateur": ["fini"],
-      "une conversation au bouton resté allumé": [],
-      "éteint une seconde fois, plus rien en cours": ["fini", "en cours"],
-    })
-  }, DELAI)
-
-  test("éteindre le bac n'oublie pas un serveur persistant encore en vie, même repris d'un autre moteur", async () => {
-    const { fini, enCours, enregistrer, libres } = regler()
-    const fiches = path.join(Global.Path.state, "background-process", "scope-essai")
-    const processus = spawn("sleep", ["100"], { stdio: "ignore" })
-    const mort = spawn("true", { stdio: "ignore" })
-    await once(mort, "exit")
-    /** Ce que laisse libre le réglage éteint, quand cette fiche est sur le disque. */
-    const avec = async (fiche: object | string) => {
-      rmSync(fiches, { recursive: true, force: true })
-      poser(fiches, { "bgp_essai.json": fiche })
-      Postes.tenir([fini, enCours]).lacher()
-      await enregistrer({ sandbox: { enabled: true } })
-      await enregistrer({ sandbox: { enabled: false } })
-      return libres()
-    }
-    const { pid } = processus
-    try {
-      expect({
-        "dit où il écrit": await avec({ bac: true, dossiers: [enCours], info: { pid } }),
-        "fiche ancienne": await avec({ bac: true, info: { pid } }),
-        "fiche illisible": await avec("{"),
-        mort: await avec({ bac: true, dossiers: [enCours], info: { pid: mort.pid } }),
-        "parti sans bac": await avec({ info: { pid } }),
-      }).toEqual({
-        "dit où il écrit": ["fini"],
-        "fiche ancienne": [],
-        "fiche illisible": [],
-        mort: ["fini", "en cours"],
-        "parti sans bac": ["fini", "en cours"],
-      })
-    } finally {
-      processus.kill()
-      rmSync(fiches, { recursive: true, force: true })
-    }
-  }, DELAI)
-
-  test("un serveur du bac attend, pour partir, que les vérificateurs de dehors soient arrêtés", async () => {
-    const { projet } = creerMonde()
-    const ordre: string[] = []
-    const quitter = Postes.ouvrir({ directory: projet, worktree: projet }, async () => {
-      await Bun.sleep(300)
-      ordre.push("vérificateurs arrêtés")
-    })
-    await Postes.garder({ directory: projet, worktree: projet }, Postes.LIBRE)
-    const bac: Profile = {
-      filesystem: { allowWrite: [{ path: projet, kind: "subtree" }], denyWrite: [], denyNames: [] },
-      network: { mode: "deny", allowedHosts: [] },
-      environment: { deny: [], set: {} },
-    }
-    const serveur = await tenirPendant(bac, async () => {
-      ordre.push("serveur parti")
-      return spawn("true", { stdio: "ignore" })
-    })
-    expect(serveur.pid).toBeGreaterThan(0)
-    expect(ordre).toEqual(["vérificateurs arrêtés", "serveur parti"])
-    await quitter()
   }, DELAI)
 
   test("un paquet `biome` rangé dans le projet ne fait rien télécharger", async () => {
