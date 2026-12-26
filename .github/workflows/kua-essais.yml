@@ -150,6 +150,7 @@ jobs:
         ./test/kua/bac-sortie.test.ts
         ./test/kua/bac-lecture.test.ts
         ./test/kua/projet-reglages.test.ts
+        ./test/kua/interrupteurs.test.ts
         ./test/kua/projet-outils.test.ts
         ./test/kua/projet-commandes.test.ts
         ./test/kua/racine.test.ts
