@@ -4,6 +4,7 @@
 import { onCleanup, onMount } from "solid-js"
 import { useLanguage } from "../context/language"
 import { installerCiter } from "./citer"
+import { texteKua } from "./textes"
 
 export function CiterKua() {
   const language = useLanguage()
@@ -11,9 +12,9 @@ export function CiterKua() {
   onMount(() => {
     const vue = repere?.closest<HTMLElement>(".chat-view")
     if (!vue) return
-    onCleanup(
-      installerCiter(vue, () => ({ texte: language.t("kua.citer.bouton"), nom: language.t("kua.citer.nom") })),
-    )
+    // Les clés « kua. » sont propres à Kua : lues par texteKua, jamais par le `t` de Kilo, dont un essai cherche les clés.
+    const dire = (cle: string) => texteKua(language.locale(), cle) ?? ""
+    onCleanup(installerCiter(vue, () => ({ texte: dire("kua.citer.bouton"), nom: dire("kua.citer.nom") })))
   })
   return <span ref={repere} hidden data-kua="citer-repere" />
 }
