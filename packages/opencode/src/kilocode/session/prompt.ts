@@ -384,7 +384,8 @@ export namespace KiloSessionPrompt {
       origins: input.origins,
     })
     // kua_change: start - M12b-2: the project's own rules go apart, they can only ask or refuse on top
-    const projet = droits(agent).projet.map((rule) => ({ ...rule, source: "project" as const }))
+    const [lues = [], ...autres] = droits(agent).projet
+    const projet = [lues.map((rule) => ({ ...rule, source: "project" as const })), ...autres]
     // kua_change: end
     const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset, projet }) // kua_change: M12b-2
 

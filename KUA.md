@@ -998,7 +998,11 @@ Marqués `kua_change` :
   `projet-autorisations.test.ts`, `projet-autorisations-moteur.test.ts`.
   Un agent redéfini par le projet garde ses consignes et son modèle, avec les droits de l'utilisateur. Un agent que seul le
   projet définit a les droits de l'utilisateur, plus ce que l'utilisateur a écrit pour « code » ; depuis un agent en lecture
-  seule, l'appeler pose une question. Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
+  seule, l'appeler pose une question. Tant que l'utilisateur n'a pas écrit lui-même d'autorisation pour cet agent, en régler le
+  modèle, le mode ou les consignes n'y change rien : il garde la question, et n'a ni plus de droits qu'il n'en aurait sans le
+  projet, ni plus que « code ». Pour cela, `Droits.projet` porte des listes lues chacune seule, la plus stricte l'emporte : celle
+  du projet, puis celle de l'utilisateur pour « code ». Un agent dont l'utilisateur a écrit les autorisations reste le sien ;
+  ceux que Kua fournit gardent leurs propres règles. Un projet ne change ni le nom ni le nom affiché d'un agent de l'utilisateur, de
   « demander », « plan » ou « orchestrateur », n'en prend pas le nom, même à la casse près, n'en fait pas un sous-agent, et ne
   les retire ni ne les cache ; un agent que l'utilisateur a retiré ne revient pas. Il peut encore retirer ou
   renommer les autres agents de Kua (« code », « debug »…) que l'utilisateur n'a pas réglés, comme chez Kilo : il ne reste alors que

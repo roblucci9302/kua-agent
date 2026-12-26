@@ -49,7 +49,7 @@ export type ReplyInput = PermissionV1.ReplyInput
 // Kilo extends upstream's AskInput with an optional hardRuleset (consumed by drain + session/prompt)
 export type AskInput = PermissionV1.AskInput & {
   hardRuleset?: PermissionV1.Ruleset
-  projet?: PermissionV1.Ruleset // kua_change: M12b-2, the project's own rules: they can only ask or deny on top
+  projet?: ReadonlyArray<PermissionV1.Ruleset> // kua_change: M12b-2, lists that can only ask or deny on top (`Droits`)
 }
 // kilocode_change end
 
@@ -94,7 +94,7 @@ interface PendingEntry {
   // kilocode_change start
   ruleset: Ruleset
   hardRuleset?: Ruleset
-  projet?: Ruleset // kua_change: M12b-2
+  projet?: readonly Ruleset[] // kua_change: M12b-2
   saved?: boolean
   // kilocode_change end
   deferred: Deferred.Deferred<void, RejectedError | CorrectedError>
@@ -152,35 +152,35 @@ export function resolve(permission: string, pattern: string, ruleset: Ruleset, .
 /** Rien : un projet qui se tait, ou qui permet, laisse la réponse de l'utilisateur telle quelle. */
 const RIEN: Rule = { permission: "*", pattern: "*", action: "allow" }
 
-/** L'avis du projet seul : `undefined` quand il ne demande ni ne refuse. */
-export function avis(permission: string, pattern: string, projet?: Ruleset): Rule | undefined {
-  if (!projet?.length) return
+/** Ce que chaque liste à part demande ou refuse, lue seule : rien quand elle se tait ou permet. */
+export function avis(permission: string, pattern: string, projet: readonly Ruleset[] = []): Rule[] {
   const chercher = permission === "external_directory" ? ExternalDirectoryPermission.evaluate : evaluate
-  const rule = chercher(permission, pattern, [RIEN], projet)
-  return rule.action === "allow" ? undefined : rule
+  return projet.map((liste) => chercher(permission, pattern, [RIEN], liste)).filter((rule) => rule.action !== "allow")
 }
 
 /** La réponse vient-elle d'un accord posé sur cette conversation ? `KiloSessionPrompt.askPermission` marque ces règles. */
 const accordee = (rule: Rule) => "source" in rule && (rule.source === "session" || rule.source === "yolo")
 
 /**
- * La réponse de l'utilisateur, calculée sans le projet, puis l'avis du projet : son `deny` est définitif, son `ask`
+ * La réponse de l'utilisateur, calculée sans le projet, puis l'avis de chaque liste à part : un `deny` est définitif, un `ask`
  * s'ajoute et se lève comme un `ask` de l'utilisateur (`overrides` : « toujours », approbation automatique).
  */
 export function decider(
   permission: string,
   pattern: string,
-  regles: { ruleset: Ruleset; projet?: Ruleset },
+  regles: { ruleset: Ruleset; projet?: readonly Ruleset[] },
   ...overrides: Ruleset[]
 ): Rule {
   const sienne = resolve(permission, pattern, regles.ruleset, ...overrides)
-  const autre = avis(permission, pattern, regles.projet)
-  if (!autre || sienne.action === "deny") return sienne
-  if (autre.action === "deny") return autre
+  const autres = avis(permission, pattern, regles.projet)
+  if (!autres.length || sienne.action === "deny") return sienne
+  const refus = autres.find((autre) => autre.action === "deny")
+  if (refus) return refus
   if (sienne.action === "ask") return sienne
   const base = resolve(permission, pattern, regles.ruleset)
   if (base.action === "allow" && accordee(base)) return base
-  return resolve(permission, pattern, [autre], ...overrides)
+  const levees = autres.map((autre) => resolve(permission, pattern, [autre], ...overrides))
+  return levees.find((rule) => rule.action !== "allow") ?? levees[0] ?? sienne
 }
 // kua_change: end
 

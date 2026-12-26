@@ -14,10 +14,10 @@ export namespace KiloWorkflowTools {
   export function gate(input: {
     tools: Record<string, { execute?: unknown }>
     ruleset: PermissionV1.Ruleset
-    projet?: PermissionV1.Ruleset
+    projet?: ReadonlyArray<PermissionV1.Ruleset>
   }) {
     const names = Object.keys(input.tools)
-    const sets = [input.ruleset, input.projet ?? []]
+    const sets = [input.ruleset, ...(input.projet ?? [])]
     const refused = (name: string) => sets.some((set) => Permission.disabled([name], set).has(name))
     // kua_change: end
 

@@ -126,7 +126,16 @@ function avecSorties(regles: Permission.Ruleset): Permission.Ruleset {
 export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Record<string, Agent>) {
   if (!cfg.autorisations) return
   const { permission = {}, agent = {} } = cfg.autorisations.projet
+  const reglages = cfg.autorisations.utilisateur.agent ?? {}
   const ecrits = agents(cfg)
+  // Défini par le projet, et seulement réglé par l'utilisateur (son modèle, ses consignes) : sans autorisation de sa main,
+  // il n'a ni plus que cet agent sans le projet, ni plus que « code ». Ceux de Kua ont déjà leurs règles.
+  const emprunte = (nom: string) =>
+    siens[nom] !== undefined &&
+    !siens[nom].native &&
+    agent[nom] !== undefined &&
+    !Permission.fromConfig(reglages[nom]?.permission ?? {}).length
+  const pourCode = avecSorties(Permission.fromConfig(preprocessConfig(reglages).code?.permission ?? {}))
   const regles = (nom: string): Permission.Ruleset => {
     const sien = siens[nom]
     if (sien) return sien.permission
@@ -136,7 +145,7 @@ export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Rec
   }
   // Ceux que le projet ajoute, ou rend appelables : un agent en lecture seule leur déléguerait ce qu'il ne peut pas faire.
   const ajoutes = Object.entries(construits)
-    .filter(([nom, un]) => !siens[nom] || (siens[nom].mode === "primary" && un.mode !== "primary"))
+    .filter(([nom, un]) => !siens[nom] || emprunte(nom) || (siens[nom].mode === "primary" && un.mode !== "primary"))
     .flatMap(([nom]) => (nom === "code" ? ["code", "build"] : [nom]))
   for (const [nom, un] of Object.entries(construits)) {
     const accordees = regles(nom)
@@ -148,9 +157,9 @@ export function marquer(cfg: Info, construits: Record<string, Agent>, siens: Rec
     ])
     const ferme = Permission.evaluate("task", "general", accordees).action === "deny"
     const questions = ajoutes
-      .filter((autre) => ferme && Permission.avis("task", autre, lues)?.action !== "deny")
+      .filter((autre) => ferme && !Permission.avis("task", autre, [lues]).some((regle) => regle.action === "deny"))
       .map((autre): Permission.Rule => ({ permission: "task", pattern: autre, action: "ask" }))
-    un.droits = { regles: accordees, projet: [...lues, ...questions] }
+    un.droits = { regles: accordees, projet: [[...lues, ...questions], ...(emprunte(nom) ? [pourCode] : [])] }
   }
 }
 

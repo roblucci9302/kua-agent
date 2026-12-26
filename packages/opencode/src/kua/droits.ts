@@ -9,8 +9,11 @@ import { Permission } from "@/permission"
 export interface Droits {
   /** Les règles de l'agent, calculées sans le projet. */
   readonly regles: Permission.Ruleset
-  /** Celles du projet : elles ne peuvent que demander ou refuser en plus. */
-  readonly projet: Permission.Ruleset
+  /**
+   * Des listes qui ne peuvent que demander ou refuser en plus, chacune lue seule : celle du projet, puis, pour un agent du
+   * projet que l'utilisateur a seulement réglé, celle qu'il a écrite pour « code » (`marquer`).
+   */
+  readonly projet: readonly Permission.Ruleset[]
 }
 
 /** Sans `droits`, le projet n'a rien écrit : les règles de l'agent sont celles de l'utilisateur. */
@@ -35,7 +38,7 @@ export function caches(outils: string[], agent: Porteur, session: Permission.Rul
   const { regles, projet } = droits(agent)
   return new Set([
     ...Permission.disabled(outils, Permission.merge(regles, session)),
-    ...Permission.disabled(outils, projet),
+    ...projet.flatMap((liste) => [...Permission.disabled(outils, liste)]),
   ])
 }
 
