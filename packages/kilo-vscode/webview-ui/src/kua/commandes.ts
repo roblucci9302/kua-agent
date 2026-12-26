@@ -47,7 +47,6 @@ const DESCRIPTIONS: Record<string, readonly [string, string, string?]> = {
     "Export the current conversation as Markdown",
   ],
   settings: ["Open settings", "Ouvrir les réglages"],
-  remote: ["Toggle remote control", "Activer ou couper le contrôle à distance"],
   sandbox: ["Toggle sandbox", "Activer ou couper la protection", "Turn protection on or off"],
   reload: [
     "Reload config, skills, agents, and commands from disk",

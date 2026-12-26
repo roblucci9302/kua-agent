@@ -840,8 +840,10 @@ Marqués `kua_change` :
   `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
-  Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et les plans du moteur,
-  hors de git). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…, toutes casses, toute profondeur ;
+  Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et, hors de git,
+  les plans du moteur, dossier commun à tous ces projets : fermé aux lignes des commandes « / » et aux serveurs d'un projet,
+  ouvert aux commandes de l'agent, `npm test` compris). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…,
+  toutes casses, toute profondeur ;
   `.kilo/plans` s'écrit, le moteur le crée), les données du moteur, un fichier nommé `HEAD` (sans lui, git et l'éditeur
   ne prennent pas un dossier pour un dépôt dont ils liraient les réglages). Jamais lus : clés, trousseaux, navigateurs,
   accès du moteur, et les fichiers vers lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
@@ -1052,8 +1054,8 @@ Marqués `kua_change` :
   fichier rangé à une place de l'utilisateur mais qui mène dans le projet, ou une autre copie du même dépôt, par un lien ; en
   Markdown et en `workflows`, ce dernier se lit aussi comme le projet, sans `{env:…}`.
   Toutes les lignes partent du dossier de la conversation (Kilo les lançait du dossier du moteur), et sans aucun accès interne de
-  Kua. Une ligne qui échoue ou ne répond rien rend son erreur et son code ; dans le bac, l'agent lit aussi pourquoi, et qu'il
-  peut la relancer par son outil `bash`, qui demande à l'utilisateur.
+  Kua. Une ligne qui échoue rend son erreur et son code, une ligne réussie mais muette son erreur s'il y en a une ;
+  dans le bac, l'agent lit aussi pourquoi, et qu'il peut la relancer par son outil `bash`, qui demande à l'utilisateur.
   Compétences : celles d'un `.kilo` d'un dossier parent hors de git, ou d'un dossier que ce parent nomme, ne sont plus de
   confiance ; leurs lignes ne partent pas, bac allumé ou non. De même une compétence rangée chez l'utilisateur mais liée vers
   une copie quelconque du dépôt ouvert, principale ou de travail ; elle se lit encore. Une seule règle dit ce qu'est « le
@@ -1088,6 +1090,18 @@ Marqués `kua_change` :
   un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet. Le
   vérificateur TypeScript du projet tourne encore hors du bac. Les autorisations écrites dans le `.kilo` d'un dossier parent
   hors de git comptent, elles aussi, comme celles du projet (M12b-2), même si l'utilisateur les y a mises lui-même.
+- **Les réglages de Kua qu'un projet ne change pas (M12b-3b, lot B)**. Un `.vscode/settings.json` de projet l'emporte sur les
+  réglages de l'utilisateur, sauf ceux de portée « application ». Kilo ne la donnait pas à tous : un projet pouvait ajouter
+  un certificat accepté par le moteur (`extraCaCerts`), allumer le navigateur de l'agent (`browserAutomation.*`), taire
+  l'alerte de dépense (`maxCost`), charger les consignes de Claude Code (`claudeCodeCompat`), choisir ou allumer
+  l'autocomplétion (`autocomplete.*`), permettre l'envoi des corrections (`agentManager.pushFixes`), taire les
+  alertes de l'agent (`attention.*`) ou la raison d'une approbation automatique (`showAutoApprovalReason`). `package.json` leur
+  donne cette portée (dix-sept lignes `"scope"`, sans marqueur : JSON). Les préférences d'affichage restent réglables par projet ;
+  une valeur déjà écrite dans un `.vscode/settings.json` pour ces dix-sept réglages n'est plus lue.
+  Page « Expérimental » (`ExperimentalTab.tsx`) : les interrupteurs des formateurs et des serveurs de langage disaient
+  « allumé » quand rien n'était réglé, alors que le moteur est éteint ; les allumer s'enregistre (`true` ; un objet vide, non). Contrôle à distance, coupé dans Kua : son bloc et la
+  commande « /remote » (`useSlashCommand.ts`) ne sont plus proposés, ni trouvés par la recherche (`settings-search.ts`). Essais : `tests/unit/kua/reglages.test.ts`,
+  `opencode/test/kua/interrupteurs.test.ts` ; la recherche : `tests/unit/settings-search.test.ts`, de Kilo.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

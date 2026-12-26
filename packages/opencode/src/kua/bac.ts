@@ -262,8 +262,11 @@ function strictementSous(racine: string, cible: string) {
 export interface DemandeDeProfil {
   /** Les dossiers du projet, tels que le bac hérité les choisit (dossier de travail lié : lui seul). */
   readonly projets: readonly string[]
-  /** Faux hors de git : les plans vont alors dans les données du moteur. */
-  readonly depot: boolean
+  /**
+   * Vrai pour l'agent hors de git : ses plans vont alors dans les données du moteur, dans un dossier commun à tous ces
+   * projets. Jamais pour ce qu'un projet fait lancer : il écrirait dans les plans des autres.
+   */
+  readonly plansCommuns: boolean
   readonly reseau: Profile["network"]
   /** Dossiers que l'utilisateur a ajoutés lui-même dans les réglages. */
   readonly supplement: readonly string[]
@@ -281,7 +284,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
     tmp: preparer(Global.Path.tmp, lieux.maisons),
     commun: figerDossier(TEMPORAIRE_COMMUN, lieux.maisons),
     caches: preparer(lieux.caches, lieux.maisons),
-    plans: demande.depot ? [] : [preparer(plans, lieux.maisons)],
+    plans: demande.plansCommuns ? [preparer(plans, lieux.maisons)] : [],
     supplement: demande.supplement.map((ajout) => figerDossier(ajout, lieux.maisons)),
   }
   const racines = [
@@ -317,7 +320,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
         maisons: lieux.maisons,
         rouverts: [
           ...projets.map((projet) => ({ depuis: projet, chemin: PLANS_DU_PROJET })),
-          ...(demande.depot ? [] : [{ depuis: data, chemin: path.relative(data, plans) }]),
+          ...(demande.plansCommuns ? [{ depuis: data, chemin: path.relative(data, plans) }] : []),
           { depuis: path.dirname(caches), chemin: path.basename(caches) },
           { depuis: path.dirname(tmp), chemin: path.basename(tmp) },
           // Un projet rangé dans un dossier fermé (copie de travail du moteur, dossier caché) reste un projet.
