@@ -62,7 +62,7 @@ jobs:
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5
-        kua arret : page >=7
+        kua arret : page >=10
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
         kua titres du résumé >=4
@@ -123,6 +123,7 @@ jobs:
       ESSAIS_MOTEUR: >-
         ./test/kua/sans-npm.test.ts
         ./test/kua/sonde-reseau.test.ts
+        ./test/kua/arriere-surveillance.test.ts
         ./test/provider/provider.test.ts
         ./test/plugin/loader-shared.test.ts
         ./test/session/network.test.ts
@@ -226,10 +227,11 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "105"
+      FICHIERS_MOTEUR_ATTENDUS: "106"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
+        kua surveillance d'une commande >=2
         kua noms moteur >=11
         passerelle moteur >=5
         kua fournisseur unique >=14

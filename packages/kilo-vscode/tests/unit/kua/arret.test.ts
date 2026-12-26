@@ -27,6 +27,10 @@ describe("kua arret : page", () => {
     expect(derniereCarte(cartes, "bgp_c")).toBeUndefined()
     expect(ligneArret(tourne, false)).toEqual({})
   })
+  it("une carte en erreur, que le fil remplace, ne prend pas le bouton", () => {
+    const ratee = { id: "prt_5", tool: "background_process", state: { status: "error", input: { action: "logs", id: "bgp_a" } } }
+    expect(derniereCarte([...cartes, ratee], "bgp_a")).toBe("prt_3")
+  })
   it("le bouton n'existe que tant que la commande tourne, dans sa conversation", () => {
     expect(ligneArret(tourne, true)).toEqual({ bouton: "arreter" })
     expect(ligneArret(SUIVI_VIDE, true)).toEqual({})
@@ -47,6 +51,21 @@ describe("kua arret : page", () => {
   it("échec : une phrase et le bouton revient", () => {
     const rate = recevoir(cliquer(tourne), { geste: "arreter", etat: "running", arretable: true, echec: true })
     expect(ligneArret(rate, true)).toEqual({ bouton: "arreter", note: "kua.arriere.arret.echec" })
+  })
+  it("échec d'une commande restée « en arrêt » : l'échec reste dit, et le bouton se reclique", () => {
+    const rate = recevoir(cliquer(tourne), { geste: "arreter", etat: "running", arretable: true, echec: true })
+    const relu = recevoir(rate, { geste: "etat", etat: "stopping", arretable: true })
+    expect(ligneArret(relu, true)).toEqual({ bouton: "arreter", note: "kua.arriere.arret.echec" })
+    // Un arrêt en cours, sans échec, garde le bouton grisé.
+    expect(ligneArret(recevoir(tourne, { geste: "etat", etat: "stopping", arretable: true }), true)).toEqual({ bouton: "encours" })
+  })
+  it("la carte du fil porte la ligne d'arrêt", () => {
+    const carteDuFil = fs.readFileSync(
+      path.resolve(import.meta.dir, "../../../webview-ui/src/components/chat/VscodeToolOverrides.tsx"),
+      "utf8",
+    )
+    expect(carteDuFil).toContain("suivreArriere(props, () => id())")
+    expect(carteDuFil).toContain("<ArretArriere suivi={suivi}")
   })
   it("commande déjà finie au clic : la carte dit son vrai état", () => {
     const fini = recevoir(cliquer(tourne), { geste: "arreter", etat: "exited", arretable: true })
