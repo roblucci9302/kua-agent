@@ -23,7 +23,7 @@ import { isRecord } from "@/util/record"
 import type { ConsoleState } from "@opencode-ai/core/v1/config/console-state"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { InstanceState } from "@/effect/instance-state"
-import { Context, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect" // kua_change: `Exit`
+import { Context, Duration, Effect, Exit, Fiber, Layer, Option, References, Schema } from "effect" // kua_change: `Exit`, `References`
 import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { EffectFlock } from "@opencode-ai/core/util/effect-flock"
 import { containsPath, type InstanceContext } from "../project/instance-context"
@@ -445,7 +445,11 @@ const layer = Layer.effect(
       const charger = (texte: string, avis: Warning[]) => lireFichier(filepath, env, trusted, fileScope, avis, texte)
       return KuaReglages.lire(filepath, { texte: readConfigFile(filepath), charger }, configWarnings)
     }
-    const exigerSain = (file: string) => KuaReglages.exigerSain(file, lireFichier(file, undefined, true))
+    // Sans journal : la vraie lecture dit déjà ce qu'elle trouve.
+    const exigerSain = (file: string) =>
+      KuaReglages.exigerSain(file, lireFichier(file, undefined, true)).pipe(
+        Effect.provideService(References.MinimumLogLevel, "None"),
+      )
     // kua_change: end
 
     let globalStamp = "" // kilocode_change
@@ -1245,7 +1249,7 @@ const layer = Layer.effect(
             // kua_change: start - rien n'est écrit dans un fichier abîmé, ni ailleurs quand c'est le fichier principal
             yield* exigerSain(file)
             const files = yield* Effect.filter(
-              KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)),
+              KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)).filter((un) => un !== file),
               (un) => exigerSain(un).pipe(Effect.exit, Effect.map(Exit.isSuccess)),
             )
             // kua_change: end
