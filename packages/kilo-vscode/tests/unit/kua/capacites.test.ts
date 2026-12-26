@@ -21,6 +21,21 @@ const CLES = [
   ),
 ]
 
+const source = (fichier: string) => fs.readFileSync(path.join(racine, "webview-ui/src", fichier), "utf8")
+
+describe("kua jauge et compactage à l'écran", () => {
+  it("le déclencheur de l'info-bulle prend la place de la barre, qui sinon a une largeur nulle", () => {
+    expect(source("styles/task-header.css")).toMatch(
+      /\.context-progress > \[data-component="tooltip-trigger"\] \{[^}]*flex: 1;/,
+    )
+  })
+
+  it("le message de compactage montre le repère « Conversation compactée »", () => {
+    expect(source("components/chat/VscodeUserMessage.tsx")).toContain('part.type === "compaction"')
+    expect(texteKua("fr", "ui.messagePart.compaction")).toBe("Conversation compactée")
+  })
+})
+
 describe("kua textes du contexte et de l'arrière-plan", () => {
   it("chaque texte existe en français et en anglais", () => {
     expect(CLES.filter((cle) => !texteKua("fr", cle) || !texteKua("en", cle))).toEqual([])

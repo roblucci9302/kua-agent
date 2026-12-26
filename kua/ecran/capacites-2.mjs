@@ -241,6 +241,8 @@ export function installerCapacites2(banc) {
       signes > 0 && Math.abs(trois.jetons - (2 * signes + 20)) <= (2 * signes) * 0.02 + 100);
     await image(contexte, "jauge-haute");
 
+    const largeurs = await client.evaluer(`[...['.context-progress-bar', '.context-progress-used']].map((s) => Math.round(${DOC_AGENT}?.querySelector(s)?.getBoundingClientRect().width ?? 0))`);
+    juger("la barre de la jauge se voit", "barre d'au moins 60 px, partie utilisée dessinée", `barre ${largeurs[0]} px, utilisé ${largeurs[1]} px`, largeurs[0] >= 60 && largeurs[1] > 0);
     const barre = await banc.pointer(client, `d.querySelector('.context-progress-bar')`, { geste: "survol" });
     const bulle = barre && await valeur(() => client.evaluer(`(() => { ${OUTILS_PAGE} const b = [...(${DOC_AGENT}?.querySelectorAll('[data-component="tooltip"]') ?? [])].filter(visible).at(-1);
       return b ? b.innerText.replace(/\\s+/g, ' ').trim() : null; })()`), 5_000);
