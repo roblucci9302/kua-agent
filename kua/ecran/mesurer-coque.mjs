@@ -4,6 +4,7 @@
 // Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-reglages-pages|agent-reglages-projet|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
+// Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
 // sur un dossier personnel et des dossiers XDG jetables. Ses demandes passent par la passerelle locale (kua/passerelle/),
 // lancée ici avec une clé factice de Qwen et le faux modèle (kua/observer/faux_modele.py) à la place de Qwen ; Kua ne
@@ -155,6 +156,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { installerCapacites2 } from "./capacites-2.mjs";
+import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
@@ -491,6 +493,8 @@ function lireArguments(argv) {
   if (!cheminApp || !MODES.includes(mode) || (options.langue !== null && !LANGUES.includes(options.langue))) {
     throw new Error(`usage : node outils/mesurer-coque.mjs <Kua.app> <${MODES.join("|")}> [--capture <f.png>] [--theme <nom>] [--langue ${LANGUES.join("|")}]`);
   }
+  const sansEffet = reglageSansEffet(options);
+  if (sansEffet) throw new Error(sansEffet);
   return options;
 }
 

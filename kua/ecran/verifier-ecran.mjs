@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { rendreHtml, verdictDe } from "./verifier-ecran-rapport.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -129,6 +130,8 @@ function validerScenario(scenario, modes) {
     if (!modes.includes(etape.mode)) refuser(`${ou} : mode inconnu « ${etape.mode} » (modes : ${modes.join(", ")})`);
     if (etape.theme !== undefined && !THEMES.includes(etape.theme)) refuser(`${ou} : thème « ${THEMES.join(" » ou « ")} », écrit exactement ainsi`);
     if (etape.langue !== undefined && !["fr", "en"].includes(etape.langue)) refuser(`${ou} : langue « fr » ou « en »`);
+    const sansEffet = reglageSansEffet(etape);
+    if (sansEffet) refuser(`${ou} : ${sansEffet}`);
     if (etape.refus !== undefined && typeof etape.refus !== "boolean") refuser(`${ou} : « refus » vaut true ou false`);
     if (etape.refus && !MODES_REFUS.includes(etape.mode)) refuser(`${ou} : le mode « ${etape.mode} » ne joue ni refus ni panne (${MODES_REFUS.join(", ")})`);
   });

@@ -16,8 +16,7 @@
     {
       "nom": "J’envoie un fichier modifié depuis « Versions »",
       "attendu": "Ma modification arrive dans le dépôt distant",
-      "mode": "versions",
-      "langue": "fr"
+      "mode": "versions"
     },
     {
       "nom": "Je refuse une commande",

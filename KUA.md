@@ -125,7 +125,9 @@ Ajouté :
   rouge (artefact `ecran-kua`, 14 jours). Le run échoue sur ROUGE et sur INDÉTERMINÉ. L'étape qui
   ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
-  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas). Parcours
+  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas).
+  Un réglage sans effet (« langue » sur un parcours qui ne regarde pas l'agent, « theme » sur un parcours qui choisit
+  le sien) est refusé avant tout lancement, par le contrôle des scénarios et par le banc (`reglages-sans-effet.mjs`). Parcours
   `agent-extension` (M2) : dans la liste des extensions intégrées, l'agent s'appelle « Kua Agent »,
   identifiant `kua.agent` ; scénario `kua/ecran/scenarios/identifiant-agent.json`. Parcours
   `agent-textes` (1.6) : à l'accueil, après une réponse et après un refus, tous les textes affichés du panneau et de
