@@ -134,7 +134,7 @@ async function ouvrir(
             <ProviderContext.Provider value={provider as never}>
               <SessionContext.Provider value={session as never}>
                 <ImageModelsContext.Provider value={{ models: () => [] }}>
-                  <ServerContext.Provider value={{ goToLogin: () => {} } as never}>
+                  <ServerContext.Provider value={{ goToLogin: () => {}, workspaceDirectory: () => "/projet" } as never}>
                     <MemoryContext.Provider value={memoire as never}>
                       <DialogProvider>
                         <Page />
@@ -364,8 +364,8 @@ if (cas === "experimental") {
   assert.deepEqual(await masquer("relecteur", "code"), [["default_agent"]], "le sien, masqué, ne peut plus servir")
 } else if (cas === "serveur-projet") {
   const page = await ouvrirServeur()
-  await page.ecrire(page.trouver('input[placeholder="KEY"]'), "TROIS")
-  await page.ecrire(page.trouver('input[placeholder="value"]'), "3")
+  await page.ecrire(page.trouver('input[placeholder="NOM"]'), "TROIS")
+  await page.ecrire(page.trouver('input[placeholder="valeur"]'), "3")
   page.bouton("common.add").click()
   await settle()
   const parti = await page.enregistrer()
@@ -377,6 +377,8 @@ if (cas === "experimental") {
   assert.deepEqual(parti.effaceProjet, [])
 } else if (cas === "serveur-projet-retrait") {
   const page = await ouvrirServeur()
+  assert(page.trouver('[aria-label="Retirer s"]'), "le bouton du serveur dit ce qu'il retire")
+  assert(page.trouver('[aria-label="Retirer UN"]'), "celui d'une variable aussi")
   await page.retirer("UN=1")
   assert(!page.racine.textContent!.includes("UN=1"), "le retrait se voit avant d'enregistrer")
   assert(page.racine.textContent!.includes("DEUX={file:./jeton}"), "l'autre variable reste")
@@ -387,11 +389,11 @@ if (cas === "experimental") {
 } else if (cas === "serveur-lecture") {
   // Un autre fichier le définit : la page montre ce qui y est écrit, sans rien pouvoir y changer, et l'ouvre.
   const melee = { mcp: { s: { ...SERVEUR, environment: { UN: "1", DEUX: "resolu" } } } }
-  for (const [source, reason] of [
-    ["project", "/projet/.kilo/mcp.json"],
-    ["global", "/moi/kilo.json"],
-    ["system", "/admin/kilo.json"],
-    ["system", undefined],
+  for (const [source, reason, court] of [
+    ["project", "/projet/.kilo/mcp.json", ".kilo/mcp.json"],
+    ["global", "/Users/moi/kilo.json", "~/kilo.json"],
+    ["system", "/admin/kilo.json", "/admin/kilo.json"],
+    ["system", undefined, undefined],
   ] as const) {
     const ecrit = source === "project" ? { local: SERVEUR } : { global: SERVEUR }
     const entree = { key: "s", source, ...ecrit, editable: false, reason }
@@ -411,11 +413,13 @@ if (cas === "experimental") {
     const boutons = [...page.racine.querySelectorAll("button")].filter((un) => !un.closest("fieldset[disabled]"))
     const phrase = page.trouver('[data-kua="serveur-lecture"]').textContent!
     if (reason) {
-      assert(phrase.includes(reason), "le fichier est nommé")
+      assert(phrase.includes(`dans ${court}`), `le fichier est nommé court : ${phrase}`)
+      assert.equal(page.trouver('[data-kua="serveur-lecture"] p').title, reason, "le chemin complet au survol")
       page.bouton("Ouvrir le fichier").click()
       await settle()
       assert.deepEqual(sent.at(-1), { type: "openFile", filePath: reason })
     } else assert(phrase.includes("organisation"), "la raison est dite")
+    assert(!page.racine.querySelector('[aria-label="Retirer s"]'), "rien pour retirer")
     // Revenir en arrière, en haut et en bas, et ouvrir le fichier quand il y en a un. Rien pour retirer.
     assert.equal(boutons.length, reason ? 3 : 2)
     page.racine.remove()

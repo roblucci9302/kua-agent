@@ -80,12 +80,12 @@ test("serveurs, point 1 : changé là et là seulement", () => {
   assert.equal(enregistre("{ cassé").length, 1);
 });
 
-const BONNE_VUE = { phrase: "Ce réglage est défini dans /tmp/essai/.kilo/mcp.json : c'est là qu'il se modifie.", champs: 4, actifs: 0,
+const BONNE_VUE = { phrase: "Ce réglage est défini dans .kilo/mcp.json : c'est là qu'il se modifie.", survol: "/tmp/essai/.kilo/mcp.json", champs: 4, actifs: 0,
   valeurs: [`/x/serveur.mjs\n${MARQUE_PROJET}`], retraits: 0, ouvrir: true };
 
 test("serveurs, point 2 : la lecture seule sait dire non", () => {
   assert.deepEqual(rouges(jugerLectureSeule(BONNE_VUE, true)), []);
-  for (const [modif, nom] of [[{ phrase: "" }, "phrase claire avec le nom du fichier"], [{ phrase: "Ce réglage est défini dans un fichier." }, "phrase claire avec le nom du fichier"],
+  for (const [modif, nom] of [[{ survol: "" }, "le chemin complet au survol"], [{ phrase: "" }, "phrase claire avec le chemin depuis le projet"], [{ phrase: "Ce réglage est défini dans un fichier." }, "phrase claire avec le chemin depuis le projet"],
     [{ actifs: 1 }, "tous les champs sont grisés"], [{ champs: 0 }, "tous les champs sont grisés"], [{ valeurs: [] }, "la définition du projet est montrée"],
     [{ retraits: 1 }, "pas de bouton de retrait sur sa page"], [{ ouvrir: false }, "bouton « Ouvrir le fichier »"]]) {
     assert.deepEqual(rouges(jugerLectureSeule({ ...BONNE_VUE, ...modif }, true)), [nom], nom);

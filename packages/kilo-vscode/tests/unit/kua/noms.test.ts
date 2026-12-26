@@ -424,10 +424,6 @@ const MARQUES_PERMISES: Record<string, string> = {
 const COMPOSANTS_MASQUES = ["FeedbackDialog", "MarketplaceContribute"]
 
 const LIENS_PERMIS: Record<string, { raison: string; liens: string[] }> = {
-  "src/kilo-provider/config-file.ts": {
-    raison: "identifiant du schéma de configuration, pas un lien montré",
-    liens: ["https://app.kilo.ai/config.json"],
-  },
   "src/services/autocomplete/AutocompleteServiceManager.ts": {
     raison: "crédits du compte (argent) : se traite avec les comptes",
     liens: ["https://app.kilo.ai/credits"],

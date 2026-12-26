@@ -118,9 +118,10 @@ export function jugerEnregistrement(avant, apres, fichier) {
 export function jugerLectureSeule(vue, retraitListe) {
   if (!vue) return [verdict("page du serveur du projet", "ouverte", "introuvable", false)];
   const fichier = ANCIEN_FICHIER.split(sep).join("/");
-  const phrase = !!vue.phrase && vue.phrase.startsWith("Ce réglage est défini dans ") && vue.phrase.includes(`/${fichier}`);
+  const phrase = !!vue.phrase && vue.phrase.startsWith(`Ce réglage est défini dans ${fichier} `);
   return [
-    verdict("phrase claire avec le nom du fichier", `« Ce réglage est défini dans …/${fichier} »`, vue.phrase ? `« ${vue.phrase} »` : "aucune", phrase),
+    verdict("phrase claire avec le chemin depuis le projet", `« Ce réglage est défini dans ${fichier} »`, vue.phrase ? `« ${vue.phrase} »` : "aucune", phrase),
+    verdict("le chemin complet au survol", `/…/${fichier}`, vue.survol || "aucun", !!vue.survol && vue.survol.startsWith("/") && vue.survol.endsWith(`/${fichier}`)),
     verdict("tous les champs sont grisés", "aucun champ actif", `${vue.actifs} actif(s) sur ${vue.champs}`, vue.champs > 0 && vue.actifs === 0),
     verdict("la définition du projet est montrée", MARQUE_PROJET, vue.valeurs.join(" | ") || "rien", vue.valeurs.some((v) => v.includes(MARQUE_PROJET))),
     verdict("pas de bouton de retrait sur sa page", "aucun", `${vue.retraits}`, vue.retraits === 0),
@@ -191,7 +192,7 @@ export const exprVue = (doc, outils) => `(() => { ${debut(doc, outils)}
   const champs = [...panneau.querySelectorAll('input, textarea')].filter(visible);
   const actifs = champs.filter((c) => c.disabled !== true && !c.closest('fieldset[disabled]'));
   const phrase = carte && carte.querySelector('p');
-  return { phrase: phrase ? net(phrase.textContent) : '', champs: champs.length, actifs: actifs.length,
+  return { phrase: phrase ? net(phrase.textContent) : '', survol: phrase ? phrase.title : '', champs: champs.length, actifs: actifs.length,
     valeurs: champs.map((c) => c.value ?? '').filter(Boolean),
     retraits: [...panneau.querySelectorAll('[data-icon="close"]')].filter(visible).length,
     ouvrir: !!carte && [...carte.querySelectorAll('button')].some((b) => net(b.textContent) === 'Ouvrir le fichier'),
