@@ -37,7 +37,7 @@ import { Database } from "@opencode-ai/core/database/database"
 import type { Node } from "web-tree-sitter"
 import { concerne } from "./bac-defaut"
 import { besoinDeGit, lire, type Besoin } from "./bac-git"
-import { detours, figerDossier, figerProjet, noterOuverture, projetsOuverts } from "./bac-racines"
+import { detours, figerDossier, figerProjet, noterOuverture, projetsOuverts, suivreSansDetour } from "./bac-racines"
 import { liensDeLEditeur } from "./editeur"
 
 /** Où vit l'utilisateur. Les essais en donnent un faux ; le produit prend les vrais. */
@@ -174,6 +174,12 @@ export function secrets(lieux: Lieux): PathRule[] {
         ".config/git/credentials",
         ".netrc",
         ".docker/config.json",
+        // Rien que des mots de passe, pour publier un paquet ou joindre une base. `~/.m2/settings.xml` se lit : sans lui,
+        // Maven ne connaît plus les dépôts de l'utilisateur.
+        ".pypirc",
+        ".pgpass",
+        ".cargo/credentials.toml",
+        ".cargo/credentials",
         `${application}/Kua/Cookies`,
         `${application}/Kua/Cookies-journal`,
         // Le coffre de Kua : les clés que l'éditeur garde pour ses extensions.
@@ -362,28 +368,31 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
  * Le même bac, pour un serveur du projet et pour une commande sans clic (`bac-clic.ts`) : le dossier personnel ne s'y lit
  * plus, sauf le projet et son dépôt, ce que le bac ouvre déjà en écriture, ce que l'utilisateur a ouvert (`choisis`), et
  * les `OUTILS`. Il part sans un clic, avec le réseau : le shell de l'utilisateur ou `~/.npmrc` lui rendraient les jetons
- * que ses variables n'ont plus.
+ * que ses variables n'ont plus. Un lien qu'une commande a pu poser n'y ouvre rien (`suivreSansDetour`).
  */
 export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonly string[]): SealedProfile {
   const regles = bac.filesystem.kua
   if (!regles) return bac
   const maisons = [...new Set(regles.maisons.map(reel))]
+  const suivre = suivreSansDetour(regles.maisons)
+  const suivis = (ecrits: readonly string[]) =>
+    ecrits.flatMap((ecrit) => {
+      const vrai = suivre(ecrit)
+      return vrai === undefined ? [] : [{ ecrit, vrai }]
+    })
   // Ouvert comme projet, le dossier personnel reste fermé.
-  const depot = racineGit(ici)
+  const projet = figerProjet(ici).reel
+  const depot = racineGit(projet)
   const lie = depot && depotCommun(depot, maisons)
-  const duProjet = [reel(ici), depot, ...(lie ? partiesLues(lie) : [])].filter(
+  const duProjet = [projet, depot, ...(lie ? partiesLues(lie) : [])].filter(
     (place): place is string => place !== undefined && !contient(place, maisons),
   )
   const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
-  const siens = choisis.filter(path.isAbsolute)
-  const outils = regles.maisons.flatMap((maison) =>
-    OUTILS.map((nom) => ({ ecrit: path.join(maison, nom), direct: path.join(reel(maison), nom), cache: nom.startsWith(".") }))
-      .filter(({ ecrit }) => existsSync(ecrit))
-      .map((outil) => ({ ...outil, vrai: reel(outil.ecrit) }))
-      // Un lien rangé là par l'utilisateur se suit ; à une place non cachée, une commande de l'agent a pu le poser.
-      .filter(({ vrai, direct, cache }) => !contient(vrai, maisons) && (cache || vrai === direct)),
-  )
-  const ecrits = [ici, ...duProjet, ...regles.racines.map((racine) => racine.ecrit), ...siens, ...outils.map((o) => o.ecrit)]
+  const siens = suivis(choisis.filter(path.isAbsolute))
+  const outils = suivis(
+    regles.maisons.flatMap((maison) => OUTILS.map((nom) => path.join(maison, nom))).filter((ecrit) => existsSync(ecrit)),
+  ).filter(({ vrai }) => !contient(vrai, maisons))
+  const ecrits = [ici, ...duProjet, ...[...regles.racines, ...siens, ...outils].map((place) => place.ecrit)]
   return {
     ...bac,
     filesystem: {
@@ -392,7 +401,7 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
         ...regles,
         lecture: {
           maisons,
-          ouverts: [...new Set([...duProjet, ...aNous, ...siens.map(reel)])],
+          ouverts: [...new Set([...duProjet, ...aNous, ...siens.map((sien) => sien.vrai)])],
           outils: [...new Set(outils.map((outil) => outil.vrai))],
           passages: [...new Set(ecrits.flatMap(etapes))].filter((etape) =>
             maisons.some((m) => m === etape || strictementSous(m, etape)),

@@ -899,7 +899,8 @@ Marqués `kua_change` :
   toutes casses, toute profondeur ;
   `.kilo/plans` s'écrit, le moteur le crée), les données du moteur, un fichier nommé `HEAD` (sans lui, git et l'éditeur
   ne prennent pas un dossier pour un dépôt dont ils liraient les réglages). Jamais lus : clés, trousseaux, navigateurs,
-  accès du moteur, et les fichiers vers lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
+  accès du moteur, fichiers de mots de passe (`~/.netrc`, `~/.pypirc`, `~/.pgpass`, ceux de Cargo), et les fichiers vers
+  lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
   moteur (`read`, `edit`, `write`, `apply_patch`, `send_file`, `generate_image`) refusent les mêmes. Prises locales
   fermées, sauf celles du projet. Réseau ouvert, sauf choix contraire de l'utilisateur.
   Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
@@ -971,17 +972,22 @@ Marqués `kua_change` :
   (`executeEscalated`), `PermissionDock.tsx`.
   Se lisent aussi sans clic : un dossier extérieur que la commande nomme et qu'une règle `external_directory` permet, lui
   seul (jamais le dossier personnel, ce qui le contient, ni les réglages et données de Kua ; pas à travers un lien) ; la
-  suite d'une longue sortie (`tool-output`) et une compétence de l'utilisateur, quand la commande les nomme. Le dossier
-  personnel ouvert comme projet reste fermé sans clic, et la sortie le dit.
+  suite d'une longue sortie (`tool-output`) et une compétence de l'utilisateur, quand la commande les nomme. Un lien se
+  suit si l'utilisateur seul a pu le poser : un lien rangé dans un dossier que Kua a un jour ouvert à des commandes
+  n'ouvre rien, compétence ou dossier d'outils, serveur d'un projet compris (`suivreSansDetour`, `bac-racines.ts`) ; une
+  compétence reliée ainsi demande donc un clic. Le dossier personnel ouvert comme projet reste fermé sans clic, et la
+  sortie le dit.
   Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
   `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
-  commande reste dans le bac, `.git` et les clés fermés. Une carte déjà cliquée, une sortie du bac ou une commande git la
+  commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.
+  Une carte déjà cliquée, une sortie du bac ou une commande git la
   remplacent. Une commande fermée qui échoue avec un signe de fermeture reçoit une phrase qui dit comment demander.
   Bac fermé impossible à préparer : la commande ne part pas, la raison est dite, l'agent continue ; la carte le dit dans la
   langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). Jamais de repli ouvert.
   Limites connues. Pas encore concernés : les processus en arrière-plan (`background_process`), les fichiers `.env*` du
   projet, les lignes `!` d'une compétence et des commandes « / » de l'utilisateur. Le bac fermé ferme le dossier personnel, pas un
-  autre dossier ordinaire (`/tmp`, un disque externe), ni le réseau, ni les secrets rangés dans le projet. Un outil qui
+  autre dossier ordinaire (`/tmp`, `/private/var/folders`, un disque externe), ni le réseau, ni les secrets rangés dans
+  le projet. Un outil qui
   a besoin de ses réglages personnels (`~/.npmrc` d'un registre privé, `~/.m2`, `~/.cargo/config.toml`) ou d'une variable
   (`JAVA_HOME`, `NODE_ENV`, un mandataire réseau) échoue ou change de réglage sans clic.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en

@@ -14,6 +14,7 @@ import { current, run, type Profile, type SealedProfile } from "@kilocode/sandbo
 import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome } from "@/permission"
 import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
+import { suivreSansDetour } from "./bac-racines"
 
 const DOSSIER_EXTERIEUR = "external_directory"
 
@@ -90,6 +91,7 @@ function ouverts(appel: Appel, lieux: Lieux): string[] {
   const maisons = lieux.maisons.map((ecrit) => ({ ecrit, vrai: reel(ecrit) }))
   const vraies = maisons.map(({ vrai }) => vrai)
   const fermes = reserves(lieux.maisons)
+  const suivre = suivreSansDetour(lieux.maisons)
   const permis = appel.accords.dossiers.filter((dossier) => {
     const vrai = reel(dossier)
     if (contient(vrai, vraies)) return false
@@ -100,8 +102,11 @@ function ouverts(appel: Appel, lieux: Lieux): string[] {
         plier(vrai) === plier(dossier) || plier(vrai) === plier(path.join(maison, path.relative(ecrit, dossier))),
     )
   })
-  // Ces places-là sont fermées aux commandes : un lien y a été rangé par l'utilisateur, et se suit.
-  const nommes = nommees(appel, lieux).filter((place) => existsSync(place) && !contient(reel(place), vraies))
+  // Un lien rangé là par l'utilisateur se suit ; un lien qu'une commande a pu y poser, non.
+  const nommes = nommees(appel, lieux).filter((place) => {
+    const vrai = existsSync(place) ? suivre(place) : undefined
+    return vrai !== undefined && !contient(vrai, vraies)
+  })
   return [...permis, ...nommes]
 }
 

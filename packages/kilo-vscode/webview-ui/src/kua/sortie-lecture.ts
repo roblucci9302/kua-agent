@@ -47,7 +47,7 @@ export function lireSortie(demande: Pick<PermissionRequest, "toolName" | "args">
   const args: Record<string, unknown> = demande.args ?? {}
   if (demande.toolName === "bash" && "fichiersPersonnels" in args) {
     const lue: Record<string, unknown> = { ...(typeof args.fichiersPersonnels === "object" ? args.fichiersPersonnels : {}) }
-    return { fichiers: true, raison: texte(lue.raison) }
+    return { fichiers: true, raison: texte(lue.raison), dossier: texte(lue.dossier) }
   }
   if (demande.toolName !== "sandbox_escalation" || !("horsDuBac" in args)) return undefined
   // Mal formée, elle reste une sortie : l'avertissement paraît, sans la raison.

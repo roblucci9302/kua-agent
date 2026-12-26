@@ -307,7 +307,7 @@ const ask = Effect.fn("ShellTool.ask")(function* (
   command: string,
   metadata: ReturnType<typeof heredocs>, // kilocode_change
   description?: string, // kilocode_change
-  fichiers?: Fichiers, // kua_change: M12c-a
+  fichiers?: Fichiers & { readonly dossier: string }, // kua_change: M12c-a
 ) {
   // kilocode_change
   if (scan.dirs.size > 0) {
@@ -335,7 +335,9 @@ const ask = Effect.fn("ShellTool.ask")(function* (
 
   // kua_change: start - M12c-a: asked whatever the rules say, unless the user just clicked for this very command
   if (fichiers && !accordsDe(ctx.extra).clic) {
-    yield* ctx.ask(questionDesFichiers(fichiers, { commande: command, motifs: Array.from(scan.patterns) }))
+    const { directory: projet } = yield* InstanceState.context
+    const motifs = Array.from(scan.patterns)
+    yield* ctx.ask(questionDesFichiers(fichiers, { commande: command, motifs, dossier: fichiers.dossier, projet }))
     return
   }
   // kua_change: end
@@ -464,7 +466,7 @@ export const ShellPermission = Effect.gen(function* () {
           commands(tree.rootNode).some((node) => mutatesGit(node.text)),
         )
         // M12c-a: git asks its own question below, and a click there is worth this one
-        const fichiers = accord ? undefined : input.fichiers
+        const fichiers = accord || !input.fichiers ? undefined : { ...input.fichiers, dossier: input.cwd }
         yield* ask(ctx, scan, input.command, metadata, input.description, fichiers) // kilocode_change
         // To contact a server, the command must leave the sandbox: the caller asks that wider question instead
         if (input.escalate && accord === "git") {

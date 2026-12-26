@@ -76,13 +76,22 @@ export const fichiersDemandes = Effect.fn("KuaBac.fichiersDemandes")(
  */
 export function questionDesFichiers(
   { raison }: Fichiers,
-  demande: { readonly commande: string; readonly motifs: readonly string[] },
+  demande: {
+    readonly commande: string
+    readonly motifs: readonly string[]
+    readonly dossier: string
+    readonly projet: string
+  },
 ): Parameters<Tool.Context["ask"]>[0] {
   return {
     permission: ShellID.ToolID,
     patterns: demande.motifs.length > 0 ? [...demande.motifs] : [demande.commande],
     always: [],
-    metadata: { command: demande.commande, sandboxEscalation: true, fichiersPersonnels: { raison } },
+    metadata: {
+      command: demande.commande,
+      sandboxEscalation: true,
+      fichiersPersonnels: { raison, ...(demande.dossier === demande.projet ? {} : { dossier: demande.dossier }) },
+    },
   }
 }
 

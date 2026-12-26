@@ -399,7 +399,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
       "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
     "kua.sortie.titreFichiers": "Laisser cette commande lire tes fichiers personnels ?",
     "kua.sortie.avertissementFichiers":
-      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés et tes mots de passe restent fermés.",
+      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
     "kua.sortie.motif":
       "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
     "kua.sortie.raison": "Raison donnée par l'agent :",
@@ -414,7 +414,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
       "This command leaves the protection: it can change anything on your computer and read your keys.",
     "kua.sortie.titreFichiers": "Let this command read your personal files?",
     "kua.sortie.avertissementFichiers":
-      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your keys and passwords stay closed.",
+      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
     "kua.sortie.motif":
       "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection. The project's Git scripts (hooks), if it has any, will also run outside the protection.",
     "kua.sortie.raison": "Reason given by the agent:",
