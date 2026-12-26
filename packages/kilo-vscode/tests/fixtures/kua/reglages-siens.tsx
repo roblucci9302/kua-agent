@@ -48,15 +48,22 @@ Object.assign(globalThis, {
 
 // Les modules de la vue lisent `window` à l'import : ils se chargent après l'installation de happy-dom.
 const { render } = await import("solid-js/web")
+const { DialogProvider } = await import("@kilocode/kilo-ui/context/dialog")
 const { VSCodeProvider } = await import("../../../webview-ui/src/context/vscode")
 const { ConfigProvider, useConfig } = await import("../../../webview-ui/src/context/config")
 const { LanguageContext } = await import("../../../webview-ui/src/context/language")
 const { ImageModelsContext } = await import("../../../webview-ui/src/context/image-models")
+const { MemoryContext } = await import("../../../webview-ui/src/context/memory")
 const { ProviderContext } = await import("../../../webview-ui/src/context/provider")
+const { ServerContext } = await import("../../../webview-ui/src/context/server")
 const { SessionContext } = await import("../../../webview-ui/src/context/session")
+const { default: AgentBehaviourTab } = await import("../../../webview-ui/src/components/settings/AgentBehaviourTab")
+const { default: CheckpointsTab } = await import("../../../webview-ui/src/components/settings/CheckpointsTab")
+const { default: ContextTab } = await import("../../../webview-ui/src/components/settings/ContextTab")
 const { default: ExperimentalTab } = await import("../../../webview-ui/src/components/settings/ExperimentalTab")
 const { default: ModelsTab } = await import("../../../webview-ui/src/components/settings/ModelsTab")
 const { default: ModeEditView } = await import("../../../webview-ui/src/components/settings/ModeEditView")
+const { default: ProvidersTab } = await import("../../../webview-ui/src/components/settings/ProvidersTab")
 const { post } = await import("../../../webview-ui/src/utils/webview-message")
 
 const VARIANTES: Record<string, Record<string, object>> = {
@@ -67,9 +74,22 @@ const language = { locale: () => "fr", setLocale: () => {}, userOverride: () => 
 const provider = {
   findModel: (choix: { modelID: string } | null) => choix && { variants: VARIANTES[choix.modelID] },
   authStates: () => ({}),
+  authMethods: () => ({}),
+  connected: () => [],
+  failures: () => ({}),
+  loadFailed: () => false,
+  providers: () => Object.fromEntries(["a", "b", "c"].map((id) => [id, { id, name: id, models: {} }])),
 }
 const agents = () => [{ name: "relecteur", mode: "all", native: false, permission: [] }]
-const session = { agents, allAgents: agents }
+const session = { agents, allAgents: agents, skills: () => [], mcpBundles: () => [], refreshMcpBundles: () => {} }
+const memoire = {
+  status: () => undefined,
+  error: () => undefined,
+  loading: () => false,
+  pending: () => false,
+  enabled: () => false,
+  totalTokens: () => 0,
+}
 
 const settle = async () => {
   await Promise.resolve()
@@ -94,7 +114,13 @@ async function ouvrir(Page: () => unknown, utilisateur: Config, projet: Config, 
             <ProviderContext.Provider value={provider as never}>
               <SessionContext.Provider value={session as never}>
                 <ImageModelsContext.Provider value={{ models: () => [] }}>
-                  <Page />
+                  <ServerContext.Provider value={{ goToLogin: () => {} } as never}>
+                    <MemoryContext.Provider value={memoire as never}>
+                      <DialogProvider>
+                        <Page />
+                      </DialogProvider>
+                    </MemoryContext.Provider>
+                  </ServerContext.Provider>
                 </ImageModelsContext.Provider>
               </SessionContext.Provider>
             </ProviderContext.Provider>
@@ -124,6 +150,24 @@ async function ouvrir(Page: () => unknown, utilisateur: Config, projet: Config, 
     racine,
     trouver,
     ligne: (titre: string, dedans = "input") => trouver(`[data-search-label="${titre}"] ${dedans}`),
+    ecrire: async (element: HTMLInputElement, valeur: string) => {
+      element.value = valeur
+      element.dispatchEvent(new window.Event("input", { bubbles: true }) as never)
+      await settle()
+    },
+    /** Le dernier bouton de la ligne d'une liste : celui qui la retire. */
+    retirer: async (texte: string) => {
+      const ligne = [...racine.querySelectorAll("span")].find((un) => un.textContent === texte)?.parentElement
+      const bouton = [...(ligne?.querySelectorAll("button") ?? [])].at(-1)
+      assert(bouton, `absent de la liste : ${texte}`)
+      bouton.click()
+      await settle()
+    },
+    bouton: (texte: string) => {
+      const bouton = [...racine.querySelectorAll("button")].find((un) => un.textContent === texte)
+      assert(bouton, `aucun bouton : ${texte}`)
+      return bouton
+    },
     choisir: async (selecteur: string, valeur: string) => {
       const bouton = trouver(selecteur)
       bouton.value = valeur
@@ -139,6 +183,18 @@ async function ouvrir(Page: () => unknown, utilisateur: Config, projet: Config, 
       return { ecrit: parti.config, efface: parti.globalUnset }
     },
   }
+}
+
+/** Masque « relecteur » sur sa page, et rend ce qui s'efface chez l'utilisateur. */
+async function masquer(utilisateur: string, projet: string) {
+  const siens: Config = { default_agent: utilisateur, agent: { relecteur: { model: "a/un" } } }
+  const Page = () => <ModeEditView name="relecteur" onBack={() => {}} onRemove={() => {}} />
+  const page = await ouvrir(Page, siens, { default_agent: projet }, siens)
+  for (const nom of ["hidden", "disable"]) page.ligne(`settings.agentBehaviour.${nom}.title`).click()
+  await settle()
+  const { ecrit, efface } = await page.enregistrer()
+  assert.deepEqual(ecrit, { agent: { relecteur: { model: "a/un", hidden: true, disable: true } } })
+  return efface
 }
 
 const cas = process.argv[2]
@@ -203,6 +259,66 @@ if (cas === "experimental") {
   const { ecrit, efface } = await page.enregistrer()
   assert.deepEqual(ecrit, { agent: { relecteur: { model: "a/deux", variant: "low" } } })
   assert.deepEqual(efface, [])
+} else if (cas === "conservation") {
+  // Le moteur écarte la politique d'un projet : les 90 jours viennent d'une autre place de l'utilisateur (`~/.kilo`).
+  const page = await ouvrir(CheckpointsTab, { retention: { enabled: true } }, { retention: { maxAgeDays: 90 } })
+  assert.equal(page.ligne("settings.autoCleanup.defaultRetention.title").value, "90", "la durée qui s'applique se voit")
+  page.ligne("settings.autoCleanup.enable.title").click()
+  await settle()
+  assert.deepEqual((await page.enregistrer()).ecrit, { retention: { enabled: false } })
+} else if (cas === "conservation-duree") {
+  const page = await ouvrir(CheckpointsTab, { retention: { maxAgeDays: 60 } }, { retention: { enabled: true } })
+  await page.ecrire(page.ligne("settings.autoCleanup.defaultRetention.title"), "45")
+  assert.deepEqual((await page.enregistrer()).ecrit, { retention: { maxAgeDays: 45 } })
+} else if (cas === "contexte") {
+  const page = await ouvrir(
+    ContextTab,
+    { compaction: { prune: true }, watcher: { ignore: ["a/moi", "b/moi"] } },
+    { compaction: { auto: false, prune: false }, watcher: { ignore: ["au/projet"] } },
+  )
+  assert.equal(page.ligne("settings.context.autoCompaction.title").checked, false, "ce qui s'applique se voit")
+  assert(!page.racine.textContent!.includes("au/projet"), "la liste modifiée est celle de l'utilisateur")
+  page.ligne("settings.context.autoCompaction.title").click()
+  await page.ecrire(page.ligne("settings.context.compactionLimit.title"), "70")
+  await page.retirer("a/moi")
+  assert.deepEqual((await page.enregistrer()).ecrit, {
+    compaction: { auto: true, threshold_percent: 70 },
+    watcher: { ignore: ["b/moi"] },
+  })
+} else if (cas === "contexte-elagage") {
+  const page = await ouvrir(ContextTab, { compaction: { threshold_percent: 60 } }, { compaction: { auto: false } })
+  page.ligne("settings.context.prune.title").click()
+  await page.ecrire(page.ligne("settings.context.compactionLimit.title"), "")
+  const { ecrit, efface } = await page.enregistrer()
+  assert.deepEqual(ecrit, { compaction: { prune: false } })
+  assert.deepEqual(efface, [["compaction", "threshold_percent"]])
+} else if (cas === "consignes") {
+  const page = await ouvrir(
+    () => <AgentBehaviourTab subtab="rules" />,
+    { instructions: ["a/moi.md", "b/moi.md"] },
+    { instructions: ["au/projet.md"] },
+  )
+  assert(!page.racine.textContent!.includes("au/projet.md"), "la liste modifiée est celle de l'utilisateur")
+  await page.ecrire(page.trouver('input[placeholder="e.g. ./INSTRUCTIONS.md"]'), "c/moi.md")
+  page.bouton("common.add").click()
+  await settle()
+  await page.retirer("a/moi.md")
+  assert.deepEqual((await page.enregistrer()).ecrit, { instructions: ["b/moi.md", "c/moi.md"] })
+} else if (cas === "fournisseurs") {
+  const page = await ouvrir(ProvidersTab, { disabled_providers: ["a", "b"] }, { disabled_providers: ["c"] })
+  page.bouton("settings.providers.disabled").click()
+  await settle()
+  const rendre = [...page.racine.querySelectorAll("button")].filter(
+    (un) => un.textContent === "settings.providers.disabled.enable",
+  )
+  assert.equal(rendre.length, 2, "la liste modifiée est celle de l'utilisateur")
+  rendre[0]!.click()
+  await settle()
+  assert.deepEqual((await page.enregistrer()).ecrit, { disabled_providers: ["b"] })
+} else if (cas === "agent-de-depart") {
+  assert.deepEqual(await masquer("code", "relecteur"), [], "l'agent de départ de l'utilisateur reste")
+} else if (cas === "agent-de-depart-sien") {
+  assert.deepEqual(await masquer("relecteur", "code"), [["default_agent"]], "le sien, masqué, ne peut plus servir")
 } else assert.fail(`cas inconnu : ${cas}`)
 
 process.exit(0)

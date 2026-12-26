@@ -50,7 +50,7 @@ jobs:
         kua editeur : ecran >=2
         kua projet : avertissement >=6
         kua projet : messages >=3
-        kua projet : reglages de l'utilisateur >=14
+        kua projet : reglages de l'utilisateur >=22
         kua projet : reglages de l'utilisateur, hote >=3
         kua racine : extension >=4
         kua tutoiement >=8
@@ -223,13 +223,14 @@ jobs:
         ./test/kilocode/permission/provenance.test.ts
         ./test/kilocode/permission/skill-shell.test.ts
         ./test/kilocode/session/workflow-tools.test.ts
+        ./test/kilocode/session/retention.test.ts
         ./test/kilocode/command-timeout.test.ts
         ./test/kilocode/command/override.test.ts
         ./test/kilocode/skill-command-autocomplete.test.ts
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "107"
+      FICHIERS_MOTEUR_ATTENDUS: "108"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -252,7 +253,7 @@ jobs:
         kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
-        kua projet : autorisations >=79
+        kua projet : autorisations >=84
         kua racine >=13
         kua racine : formes >=42
         kua racine : ordinaires >=3

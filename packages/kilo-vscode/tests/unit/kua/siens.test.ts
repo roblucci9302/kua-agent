@@ -82,6 +82,14 @@ describe("kua projet : reglages de l'utilisateur", () => {
     ["modele-sous-agents", "modèle des sous-agents : rien des variantes du projet ne s'enregistre"],
     ["variante-sous-agents", "variante des sous-agents : celle que l'utilisateur a réglée pour son modèle reste"],
     ["page-agent", "page d'un agent : ni masqué ni désactivé par le projet, et le choix d'un modèle garde sa variante"],
+    ["conservation", "vieilles conversations : la politique qui s'applique se voit, seul l'interrupteur s'enregistre"],
+    ["conservation-duree", "vieilles conversations : changer la durée n'allume rien"],
+    ["contexte", "contexte : ni la compaction ni les dossiers ignorés du projet ne s'enregistrent"],
+    ["contexte-elagage", "contexte : élagage et limite effacée s'enregistrent seuls"],
+    ["consignes", "consignes : la liste modifiée est celle de l'utilisateur"],
+    ["fournisseurs", "fournisseurs désactivés : la liste modifiée est celle de l'utilisateur"],
+    ["agent-de-depart", "masquer l'agent de départ du projet n'efface pas celui de l'utilisateur"],
+    ["agent-de-depart-sien", "masquer l'agent de départ de l'utilisateur l'efface, quel que soit celui du projet"],
   ] as const)
     it(titre, async () => {
       const menus = { modules: /shared\/(ModelSelector|ThinkingSelector)$/, par: "doublure-choix" }
