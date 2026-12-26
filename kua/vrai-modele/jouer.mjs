@@ -64,7 +64,8 @@ function dernierRefusDe(journal) {
   if (!e) return null;
   if (e.evenement === "arrivee") return e.panne || e.statut === 429 || e.statut >= 500 ? { code: "kua_passager", statut: e.statut, cause: e.panne ?? e.erreur } : null;
   if (e.evenement === "fin") return e.interrompue ? { code: "kua_passager", cause: "réponse coupée" } : null;
-  return { code: e.code, statut: e.statut, cause: e.cause };
+  // Une connexion cassée laisse deux lignes, « arrivee » puis « panne » ; la seconde n'a pas toujours de code.
+  return { code: e.code ?? (e.evenement === "panne" ? "kua_passager" : undefined), statut: e.statut, cause: e.cause };
 }
 
 /** Depuis combien de temps la plus ancienne demande encore ouverte attend sa réponse. */

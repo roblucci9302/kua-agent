@@ -29,7 +29,8 @@ comme_kua() {
 garder_releve() { cp -RP "$1/controle-$2.txt" "${RESULTATS}/" 2> /dev/null || true; }
 controler() { # nom, code attendu
   local code=0
-  comme_kua "${CONTROLE}" "$1" || code=$?
+  # /usr/local/bin est peut-être à l'agent : le contrôle ne prend ses outils que chez le système.
+  comme_kua env PATH=/usr/bin:/bin:/usr/sbin:/sbin "${CONTROLE}" "$1" || code=$?
   garder_releve "${TRAVAIL}" "$1"
   [[ "${code}" == "$2" ]]
 }
