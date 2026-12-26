@@ -1040,12 +1040,14 @@ describe("kua projet : autorisations", () => {
   const AGES = [10, 45, 100]
   const JOUR = 86_400_000
 
-  const appeler = async (dossier: string, route: string, method = "GET", corps?: object) => {
-    const reponse = await Server.Default().app.request(route, {
+  const envoyer = async (dossier: string, route: string, method = "GET", corps?: object) =>
+    Server.Default().app.request(route, {
       method,
       headers: { "x-kilo-directory": dossier, "content-type": "application/json" },
       ...(corps ? { body: JSON.stringify(corps) } : {}),
     })
+  const appeler = async (dossier: string, route: string, method = "GET", corps?: object) => {
+    const reponse = await envoyer(dossier, route, method, corps)
     expect(reponse.status).toBe(200)
     return reponse.json()
   }
@@ -1160,15 +1162,40 @@ describe("kua projet : autorisations", () => {
     expect((await passer(projet, true)).restent).toEqual(AGES)
   }, DELAI)
 
-  test("un réglage enregistré seul garde les autres clés de l'utilisateur, et vaut dès le passage suivant", async () => {
-    const siens = { retention: { maxAgeDays: 60 }, compaction: { prune: true, threshold_percent: 70 } }
+  test("un réglage de l'utilisateur s'enregistre seul et garde ses autres clés, quoi que le projet en dise", async () => {
+    const siens = {
+      retention: { maxAgeDays: 60 },
+      permission: { edit: "ask" },
+      instructions: ["moi.md"],
+      compaction: { prune: true, threshold_percent: 70 },
+    }
     const { projet } = monde(siens)
-    poser(projet, { "kilo.json": { retention: { enabled: false, maxAgeDays: 1 }, compaction: { auto: true } } })
+    poser(projet, {
+      "kilo.json": {
+        retention: { enabled: false, maxAgeDays: 1 },
+        permission: { bash: "allow" },
+        instructions: ["projet.md"],
+        compaction: { prune: false },
+      },
+    })
     expect((await passer(projet, true)).restent).toEqual(AGES)
-    const set = { retention: { enabled: true }, compaction: { auto: false } }
-    await appeler(projet, "/config/overlay", "PATCH", { scope: "global", set })
+    // Une clé à la fois, comme les pages des Réglages. Le projet n'en décide pas : rien ne justifie un refus.
+    const changes = {
+      retention: { enabled: true },
+      permission: { bash: "deny" },
+      instructions: ["moi.md", "autre.md"],
+      compaction: { auto: false },
+    }
+    const recus: unknown[] = []
+    for (const [cle, valeur] of Object.entries(changes)) {
+      const corps = { scope: "global", set: { [cle]: valeur } }
+      recus.push([cle, (await envoyer(projet, "/config/overlay", "PATCH", corps)).status])
+    }
+    expect(recus).toEqual(Object.keys(changes).map((cle) => [cle, 200]))
     expect(await Bun.file(path.join(Global.Path.config, "kilo.json")).json()).toMatchObject({
       retention: { maxAgeDays: 60, enabled: true },
+      permission: { edit: "ask", bash: "deny" },
+      instructions: ["moi.md", "autre.md"],
       compaction: { prune: true, threshold_percent: 70, auto: false },
     })
     expect((await passer(projet, true)).restent).toEqual([10, 45])

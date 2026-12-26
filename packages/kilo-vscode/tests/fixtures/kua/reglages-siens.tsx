@@ -76,7 +76,7 @@ const provider = {
   authStates: () => ({}),
   authMethods: () => ({}),
   connected: () => [],
-  failures: () => ({}),
+  failures: () => [],
   loadFailed: () => false,
   providers: () => Object.fromEntries(["a", "b", "c"].map((id) => [id, { id, name: id, models: {} }])),
 }

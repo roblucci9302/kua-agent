@@ -168,6 +168,7 @@ jobs:
         ./test/config/config.test.ts
         ./test/config/plugin.test.ts
         ./test/kilocode/config/config.test.ts
+        ./test/kilocode/server/config-overlay.test.ts
         ./test/kilocode/mcp-migrator.test.ts
         ./test/mcp/lifecycle.test.ts
         ./test/kilocode/sandbox/config-network.test.ts
@@ -230,7 +231,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "108"
+      FICHIERS_MOTEUR_ATTENDUS: "109"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
