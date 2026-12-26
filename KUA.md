@@ -1068,6 +1068,16 @@ Marqués `kua_change` :
   un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet. Le
   vérificateur TypeScript du projet tourne encore hors du bac. Les autorisations écrites dans le `.kilo` d'un dossier parent
   hors de git comptent, elles aussi, comme celles du projet (M12b-2), même si l'utilisateur les y a mises lui-même.
+- **Les réglages de Kua qu'un projet ne change pas (M12b-3b, lot B)**. Un `.vscode/settings.json` de projet l'emporte sur les
+  réglages de l'utilisateur, sauf ceux de portée « application ». Kilo ne la donnait pas à tous : un projet pouvait ajouter
+  un certificat accepté par le moteur (`extraCaCerts`), allumer le navigateur de l'agent (`browserAutomation.*`), taire
+  l'alerte de dépense (`maxCost`), charger les consignes de Claude Code (`claudeCodeCompat`), choisir ou allumer
+  l'autocomplétion (`autocomplete.*`), permettre l'envoi des corrections (`agentManager.pushFixes`). `package.json` leur donne
+  cette portée (douze lignes `"scope"`, sans marqueur : JSON). Les préférences d'affichage restent réglables par projet ;
+  une valeur déjà écrite dans un `.vscode/settings.json` pour ces douze réglages n'est plus lue.
+  Page « Expérimental » (`ExperimentalTab.tsx`) : les interrupteurs des formateurs et des serveurs de langage disaient
+  « allumé » quand rien n'était réglé, alors que le moteur est éteint. Contrôle à distance, coupé dans Kua : son bloc et la
+  commande « /remote » (`useSlashCommand.ts`) ne sont plus proposés. Essais : `tests/unit/kua/reglages.test.ts`.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les
