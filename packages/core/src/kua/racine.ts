@@ -285,8 +285,8 @@ function apparentes(un: Depot, autre: Depot) {
 }
 
 /**
- * `dossiers` : le dossier ouvert, et la racine de son dépôt. `situer` : pour un vrai chemin, le dossier du projet où il est
- * rangé, ou `undefined` s'il est ailleurs. Une autre copie du même dépôt est encore le projet, où qu'elle soit. La question
+ * `dossiers` : le dossier ouvert, et la racine de son dépôt. `situer` : pour un fichier ou un lien, à sa vraie place, le
+ * dossier du projet où il est rangé, ou `undefined` s'il est ailleurs. Une autre copie du même dépôt est encore le projet, où qu'elle soit. La question
  * part du fichier : aucune liste de copies à tenir. Dans le doute (l'un des dépôts ne se lit pas), c'est le projet : ce que
  * le projet écrit dans un `.git` peut donc retirer la confiance, pas la donner. Tous les dépôts autour du fichier comptent,
  * sinon un dépôt rangé dans le projet la rendrait.
@@ -299,7 +299,8 @@ export function dossierDuProjet(ouvert: string) {
     const dedans = dossiers.find((dossier) => contient(dossier, vrai))
     if (dedans !== undefined) return dedans
     if (lecture.etat === "refus") return path.dirname(vrai)
-    for (const autour of depotsAutour(vrai)) {
+    // Depuis le dossier qui le porte : lire à partir d'un lien le suivrait, et trouverait les dépôts de sa cible.
+    for (const autour of depotsAutour(path.dirname(vrai))) {
       if (autour.etat === "refus") return path.dirname(vrai)
       if (projet && apparentes(projet, autour.depot)) return autour.depot.racine
     }
