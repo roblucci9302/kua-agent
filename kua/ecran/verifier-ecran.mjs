@@ -53,6 +53,7 @@ const PANNE_PASSAGERE = "La vue de l’agent ne s’est pas affichée. Cela arri
 const KUA_OUVERT = "Un Kua est peut-être resté ouvert : fermez-le à la main.";
 
 class ErreurUsage extends Error {}
+const INTERROMPUE = { raison: "interrompue avant la fin.", cause: "machine" };
 
 export const kuaOuvert = (commandes) => commandes.some((c) => c.trim().endsWith("/Contents/MacOS/Kua"));
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
@@ -161,16 +162,16 @@ function ecartsAttendus(notes, versions, attendu) {
   return ecarts;
 }
 
-// Ce qui empêche de commencer : un Kua déjà ouvert, ou une application pas prouvée à jour.
+// Ce qui empêche de commencer : un Kua déjà ouvert, ou une application pas prouvée à jour. Null, ou { raison, cause }.
 function empechement(app, github, deps, versions) {
   try {
-    if (kuaOuvert(deps.listerProcessus())) return "un Kua est déjà ouvert : fermez-le, puis relancez.";
+    if (kuaOuvert(deps.listerProcessus())) return { raison: "un Kua est déjà ouvert : fermez-le, puis relancez.", cause: "machine" };
   } catch (erreur) {
-    return `la liste des programmes ouverts est illisible (${erreur.message}).`;
+    return { raison: `la liste des programmes ouverts est illisible (${erreur.message}).`, cause: "machine" };
   }
   const notes = lireJson(join(dirname(app), "assemblage.json")) ?? {};
   const ecarts = ecartsAttendus(notes, versions, github);
-  return ecarts.length === 0 ? null : `l’application n’est pas prouvée à jour (${ecarts.join(" ; ")}) : il faut la reconstruire.`;
+  return ecarts.length === 0 ? null : { raison: `l’application n’est pas prouvée à jour (${ecarts.join(" ; ")}) : il faut la reconstruire.`, cause: "outil" };
 }
 
 const environnementSansCles = () => Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_SENSIBLES.test(nom)));
@@ -225,22 +226,27 @@ function lancerBanc(args, env, deps, etat) {
   });
 }
 
-// Statut d'une étape d'après le banc ; une raison = la vérification n'a pas eu lieu.
+// Statut d'une étape d'après le banc ; une raison = la vérification n'a pas eu lieu. Un échec ou une étape non vérifiée
+// porte sa cause : « travail » (le banc a mesuré un écart), « outil », « machine », ou « non-classe ».
 function juger({ code, signal, delaiDepasse, journal }, capture) {
   const commence = (debut) => journal.some((l) => l.startsWith(debut));
-  const non = (raison) => ({ statut: "indeterminee", raison });
-  if (delaiDepasse) return non("le banc a dépassé le délai de garde");
-  if (signal) return non(`le banc a été arrêté par le signal ${signal}`);
-  if (code !== 0 && code !== 1) return non(`le banc n’a pas pu jouer le parcours (sortie ${code})`);
-  if (code === 0 && (!commence("OK ") || commence("ÉCART "))) return non("le banc dit « bon » sans le montrer (aucune ligne OK, ou un écart)");
-  if (code === 1 && !commence("ÉCART ")) return non("le banc s’est arrêté en erreur sans nommer d’écart");
-  try { if (statSync(capture).size === 0) return non("l’image de l’écran est vide"); } catch { return non("l’image de l’écran manque"); }
-  return { statut: code === 0 ? "reussi" : "echec" };
+  const non = (cause, raison) => ({ statut: "indeterminee", cause, raison });
+  if (delaiDepasse) return non("machine", "le banc a dépassé le délai de garde");
+  if (signal) return non("machine", `le banc a été arrêté par le signal ${signal}`);
+  // « démarrage : » est le mot du banc pour une application qui ne s'est pas lancée ou a dépassé son délai.
+  if (code !== 0 && code !== 1) return non(commence("démarrage : ") ? "machine" : "outil", `le banc n’a pas pu jouer le parcours (sortie ${code})`);
+  if (code === 0 && (!commence("OK ") || commence("ÉCART "))) return non("outil", "le banc dit « bon » sans le montrer (aucune ligne OK, ou un écart)");
+  if (code === 1 && !commence("ÉCART ")) return non("outil", "le banc s’est arrêté en erreur sans nommer d’écart");
+  try { if (statSync(capture).size === 0) return non("outil", "l’image de l’écran est vide"); } catch { return non("outil", "l’image de l’écran manque"); }
+  if (code === 0) return { statut: "reussi" };
+  // La panne passagère connue, seule : le changement y est peut-être pour rien, on ne tranche pas.
+  const passagere = journal.filter((l) => l.startsWith("ÉCART ")).every((l) => l.includes(VUE_INTROUVABLE));
+  return { statut: "echec", cause: passagere ? "non-classe" : "travail" };
 }
 
 async function jouerEtapes(app, resultat, sortie, deps, etat) {
   for (const [i, etape] of resultat.etapes.entries()) {
-    if (etat.interrompu) return "interrompue avant la fin.";
+    if (etat.interrompu) return INTERROMPUE;
     const image = `etape-${i + 1}.png`;
     const capture = join(sortie, image);
     const args = [app, etape.mode, "--capture", capture];
@@ -258,14 +264,14 @@ async function jouerEtapes(app, resultat, sortie, deps, etat) {
       }
     }
     banc.journal.forEach(deps.ecrire);
-    const { statut, raison } = juger(banc, capture);
-    Object.assign(etape, { statut, journal: banc.journal, capture: null });
+    const { statut, raison, cause } = juger(banc, capture);
+    Object.assign(etape, { statut, journal: banc.journal, capture: null, ...(cause && { cause }) });
     try { if (statSync(capture).size > 0) etape.capture = image; } catch { /* pas d'image */ }
     if (banc.delaiDepasse || banc.signal) noterKua(resultat.remarques);
     if (statut === "echec" && banc.journal.some((l) => l.includes(VUE_INTROUVABLE))) resultat.remarques.push(PANNE_PASSAGERE);
     if (statut !== "reussi") await verifierKuaFerme(resultat.remarques, deps);
-    if (etat.interrompu) return "interrompue avant la fin.";
-    if (raison) return `étape « ${etape.nom} » : ${raison}.`;
+    if (etat.interrompu) return INTERROMPUE;
+    if (raison) return { raison: `étape « ${etape.nom} » : ${raison}.`, cause };
     if (statut === "echec") return null;
   }
   return null;
@@ -291,7 +297,7 @@ async function verifier(argv, deps) {
     versions: { agent: null, editeur: null }, etapes: [],
   };
   if (modes) validerScenario(scenario, modes);
-  else resultat.indetermine = "la liste des parcours du banc est illisible.";
+  else Object.assign(resultat, { indetermine: "la liste des parcours du banc est illisible.", cause: "outil" });
   resultat.etapes = (scenario?.etapes ?? []).map((e) => ({ ...e, statut: "non-jouee", journal: [], capture: null }));
 
   const sortie = options.sortie ?? mkdtempSync(join(tmpdir(), "kua-verif-"));
@@ -309,8 +315,9 @@ async function verifier(argv, deps) {
   }]);
   for (const [signal, ecouteur] of ecouteurs) deps.signaux.on(signal, ecouteur);
   try {
-    resultat.indetermine ??= empechement(app, options.github, deps, resultat.versions);
-    resultat.indetermine ??= await jouerEtapes(app, resultat, sortie, deps, etat);
+    const arreter = (arret) => { if (arret) Object.assign(resultat, { indetermine: arret.raison, cause: arret.cause }); };
+    if (!resultat.indetermine) arreter(empechement(app, options.github, deps, resultat.versions));
+    if (!resultat.indetermine) arreter(await jouerEtapes(app, resultat, sortie, deps, etat));
   } finally {
     for (const [signal, ecouteur] of ecouteurs) deps.signaux.off(signal, ecouteur);
     if (etat.lance) await verifierKuaFerme(resultat.remarques, deps);
