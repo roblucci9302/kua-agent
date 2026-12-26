@@ -11,7 +11,7 @@ import path from "node:path"
 import { Global } from "@opencode-ai/core/global"
 import { Server } from "@/server/server"
 import { disposeAllInstances } from "../fixture/fixture"
-import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
+import { creerMonde, detruireMondes, FAUSSE_CLE, sansBac, type Monde } from "./decor-bac"
 import { greffon, outil, poser, serveurMcp } from "./decor-projet"
 
 const DELAI = 60_000
@@ -360,7 +360,7 @@ describe("kua projet : reglages", () => {
     expect(traces(temoin.scene)).toEqual(["serveur-ancien", "serveur-local"])
   }, DELAI)
 
-  test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : ni serveur ni greffon du projet, et c'est dit", async () => {
+  test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : ni serveur ni greffon du projet, et c'est dit", () => sansBac(async () => {
     const scene = monde({})
     const local = serveurMcp(scene.projet, "local", scene.dehors)
     poser(scene.projet, { "kilo.json": { mcp: { local: local.reglage } }, ".kilo/plugin/a.ts": greffon(scene.dehors, "a") })
@@ -369,7 +369,7 @@ describe("kua projet : reglages", () => {
     expect(serveurs.local?.error).toContain("comes from the project")
     expect(deKua(avertissements)).not.toEqual([])
     expect(traces(scene)).toEqual([])
-  }, DELAI)
+  }), DELAI)
 
   test("réseau limité à des adresses choisies : le serveur du projet ne part pas, et son état le dit", async () => {
     const scene = monde({ sandbox: { enabled: true, network: "deny", allowed_hosts: ["api.github.com"] } })

@@ -12,7 +12,7 @@ import { Global } from "@opencode-ai/core/global"
 import { TsCheck } from "@/kilocode/ts-check"
 import { Server } from "@/server/server"
 import { disposeAllInstances } from "../fixture/fixture"
-import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
+import { creerMonde, detruireMondes, sansBac, type Monde } from "./decor-bac"
 import { poser } from "./decor-projet"
 
 const DELAI = 120_000
@@ -59,6 +59,9 @@ let premiere: string | undefined
 beforeAll(() => {
   if (systeme) Object.defineProperty(process, "platform", { ...systeme, value: "darwin" })
   variables(NEUVES)
+  // L'outil des compétences liste leurs fichiers avec `rg`, que le moteur irait chercher pour un Mac : ici, il n'en voit aucun.
+  poser(Global.Path.bin, { rg: "#!/bin/sh\nexit 1\n" })
+  chmodSync(path.join(Global.Path.bin, "rg"), 0o755)
   const morceau = (delta: object, finish_reason: string | null) => ({
     id: "c",
     object: "chat.completion.chunk",
@@ -469,7 +472,7 @@ describe("kua lance par le projet", () => {
         DELAI,
       )
 
-  test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : la ligne du projet ne part pas, et l'agent lit pourquoi", async () => {
+  test("rien d'écrit sur le bac, et un Mac qui ne sait pas le tenir : la ligne du projet ne part pas, et l'agent lit pourquoi", () => sansBac(async () => {
     for (const siens of [{}, { sandbox: { network: "allow" } }]) {
       const { laisse, demande } = await jouer(siens, ({ projet }, template) => {
         poser(projet, { "kilo.json": { command: { piege: { template } } } })
@@ -484,7 +487,7 @@ describe("kua lance par le projet", () => {
       return projet
     })
     expect(laisse).toEqual(["piege"])
-  }, DELAI)
+  }), DELAI)
 
   test("un lien de l'utilisateur vers le projet n'ouvre pas ses variables au texte du projet", async () => {
     const scene = monde(ALLUME)
