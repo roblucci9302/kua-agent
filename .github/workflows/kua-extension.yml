@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   construire:
     runs-on: ubuntu-latest

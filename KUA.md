@@ -60,6 +60,8 @@ Ajouté :
   avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
+- Chaque workflow `kua-*.yml` règle `defaults: run: shell: bash` : GitHub ajoute alors `pipefail`, et un échec avant un
+  tuyau rend l'étape rouge. Tenu par `kua/essais/workflows-bash.test.mjs`.
 - `.github/workflows/kua-essais.yml` : lancement à la main, trois travaux en parallèle.
   `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
   panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
