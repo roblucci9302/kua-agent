@@ -45,7 +45,7 @@ export namespace TsCheck {
     // reuse the cache and typically finish in ~200-400ms.
     const proc = (() => {
       try {
-        // kua_change: start - M12b-3b: in the sandbox when it is on; `modelEnv`: none of Kua's internal access (M12b-3a)
+        // kua_change: start - M12b-3b: in the sandbox; `modelEnv`: none of Kua's internal access (M12b-3a)
         const args = ["--noEmit", "--pretty", "false", "--incremental"]
         const lance = preparer({ commande: bin, args, cwd: root, env: modelEnv() })
         const check = Bun.spawn([lance.commande, ...lance.args], {

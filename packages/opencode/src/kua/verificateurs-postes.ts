@@ -5,10 +5,6 @@
 // moment, et tout ce qui a été lancé sous elle. Quand la règle change, la garde est relevée : ses programmes s'arrêtent, rien
 // de ce qu'elle avait commencé ne part plus, et le prochain fichier signalé les relance sous la nouvelle.
 //
-// Une commande qui a servi dans un bac a pu changer ce qu'exécutent les vérificateurs de tout projet où ce bac laisse écrire (un
-// même dépôt s'ouvre par sa racine et par ses sous-dossiers) : aucun ne part plus dehors (`tenir`), jusqu'à la fin du moteur ou
-// jusqu'à ce que l'utilisateur éteigne le bac à la page « Protection » (`oublier`).
-//
 // Un vérificateur lance ses programmes par `Process.spawn` (`util/process.ts`), sondes comprises, ou par `ts-check.ts` : les
 // deux passent par `preparer`, qui lit la garde du lancement en cours. Hors d'un vérificateur, elle ne change rien.
 // Qui choisit la règle : `verificateurs.ts`.
@@ -16,14 +12,12 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import type { ChildProcess } from "node:child_process"
 import path from "node:path"
 import { Effect } from "effect"
-import { canonicalize, confine, type Profile } from "@kilocode/sandbox"
+import { confine, type Profile } from "@kilocode/sandbox"
 import * as Log from "@opencode-ai/core/util/log"
 import { which } from "@opencode-ai/core/util/which"
 import { GlobalBus } from "@/bus/global"
 import { model as modelEnv } from "@/kilocode/process/env"
 import type { InstanceContext } from "@/project/instance-context"
-import { dossiersDesPersistants } from "./bac-persistants"
-import { seRecouvrent } from "./bac-racines"
 import { avertir } from "./projet-textes"
 
 const log = Log.create({ service: "kua-verificateurs" })
@@ -35,7 +29,7 @@ const PATIENCE_MS = 5_000
 /** Ce qu'un programme a pour s'arrêter de lui-même. */
 const ARRET_MS = 1_500
 
-/** `refus` : le bac ne se prépare pas ; rien ne part, surtout pas dehors. */
+/** `libre` : ailleurs que dans l'application sur Mac. `refus` : le bac ne se prépare pas ; rien ne part, surtout pas dehors. */
 export type Regle =
   | { readonly sorte: "libre" }
   | { readonly sorte: "bac"; readonly bac: Profile }
@@ -65,12 +59,10 @@ const COMMANDE_ABSENTE = 127
 
 const enCours = new AsyncLocalStorage<Lancement>()
 
-export type Projet = Pick<InstanceContext, "directory" | "worktree">
+export type Projet = Pick<InstanceContext, "directory">
 
 interface Poste {
   readonly dossier: string
-  /** Le projet et son dépôt : là où il range d'ordinaire ce que ses vérificateurs exécutent (un lien peut mener ailleurs). */
-  readonly lieux: readonly string[]
   garde?: Garde
   /** Oublie les vérificateurs connus, tout de suite, puis les ferme. */
   readonly detacher: Set<() => Promise<unknown>>
@@ -79,25 +71,11 @@ interface Poste {
 }
 
 const postes = new Map<string, Poste>()
-/** Tout dossier où un bac a laissé écrire depuis le départ de ce moteur, ou depuis que l'utilisateur a éteint le réglage. */
-const ecrits = new Set<string>()
-/** Ce que laissent écrire les bacs qui servent en ce moment. */
-const ouverts = new Set<readonly string[]>()
-/** Les serveurs persistants d'un moteur d'avant ont-ils été comptés ? */
-let repris = false
 
-const vrai = (dossier: string) =>
-  Effect.runSync(canonicalize(dossier).pipe(Effect.orElseSucceed(() => path.resolve(dossier))))
-
-const atteint = (lieux: readonly string[], dossiers: Iterable<string>) =>
-  [...dossiers].some((dossier) => lieux.some((lieu) => seRecouvrent(dossier, lieu)))
-
-function posteDe({ directory: dossier, worktree }: Projet): Poste {
+function posteDe({ directory: dossier }: Projet): Poste {
   const connu = postes.get(dossier)
   if (connu) return connu
-  // Hors d'un dépôt, le moteur donne la racine du disque.
-  const lieux = [dossier, ...(path.parse(worktree).root === worktree ? [] : [worktree])].map(vrai)
-  const neuf: Poste = { dossier, lieux, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
+  const neuf: Poste = { dossier, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
   postes.set(dossier, neuf)
   return neuf
 }
@@ -128,7 +106,7 @@ export class Garde {
     readonly regle: Regle,
   ) {}
 
-  /** Lance un vérificateur : tout programme qu'il démarre suit la règle. Bac éteint : comme avant. */
+  /** Lance un vérificateur : tout programme qu'il démarre suit la règle. */
   lancer<T>(nom: string, agir: () => Promise<T>): Promise<T> {
     return this.partir({ garde: this, nom, programmes: new Set(), clos: false }, agir)
   }
@@ -287,12 +265,9 @@ function relever(poste: Poste) {
   return poste.releve
 }
 
-/** La garde de ce projet sous cette règle. `undefined` : la règle est libre, mais un bac a laissé écrire dans ce projet. */
-export async function garder(projet: Projet, regle: Regle): Promise<Garde | undefined> {
+/** La garde de ce projet sous cette règle. */
+export async function garder(projet: Projet, regle: Regle): Promise<Garde> {
   const poste = posteDe(projet)
-  if (!repris) for (const dossier of dossiersDesPersistants()) ecrits.add(dossier)
-  repris = true
-  if (regle.sorte === "libre" && atteint(poste.lieux, ecrits)) return undefined
   if (poste.garde && !memeRegle(poste.garde.regle, regle)) void relever(poste)
   const garde = (poste.garde ??= new Garde(poste, regle))
   await poste.releve
@@ -301,28 +276,6 @@ export async function garder(projet: Projet, regle: Regle): Promise<Garde | unde
 
 /** Un bac se compare en entier : un dossier ajouté, un autre projet ouvert ou un lien de l'éditeur en font un autre. */
 const memeRegle = (une: Regle, autre: Regle) => JSON.stringify(une) === JSON.stringify(autre)
-
-/**
- * Un outil va servir dans un bac qui laisse écrire dans ces dossiers : ce qu'il y prépare ne doit réveiller aucun vérificateur
- * parti dehors, dans aucun projet ouvert de ce moteur. `arretes` : quand ceux-ci le sont ; `lacher` : quand l'outil a fini.
- */
-export function tenir(inscriptibles: readonly string[]) {
-  for (const dossier of inscriptibles) ecrits.add(dossier)
-  const touches = [...postes.values()].filter(({ lieux }) => atteint(lieux, inscriptibles))
-  const arretes = Promise.all(touches.map((poste) => (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)))
-  const bac = [...inscriptibles]
-  ouverts.add(bac)
-  return { arretes, lacher: () => ouverts.delete(bac) }
-}
-
-/**
- * L'utilisateur vient d'éteindre le bac : ce qui était retenu s'oublie, sauf là où écrivent encore un outil ou un serveur du
- * bac. Le seul appelant est l'enregistrement de ce réglage : une lecture des réglages n'oublie rien.
- */
-export function oublier() {
-  ecrits.clear()
-  for (const dossier of [...[...ouverts].flat(), ...dossiersDesPersistants()]) ecrits.add(dossier)
-}
 
 /** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */
 export function ouvrir(projet: Projet, detacher: () => Promise<unknown>) {
