@@ -59,6 +59,7 @@ import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
 import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import * as KuaReglages from "@/kua/reglages-illisibles" // kua_change
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -402,7 +403,7 @@ const layer = Layer.effect(
       return data
     })
 
-    const loadFile = Effect.fnUntraced(function* (
+    const lireFichier = Effect.fnUntraced(function* ( // kua_change: appelé par `loadFile`, plus bas
       filepath: string,
       env?: Record<string, string>,
       trusted?: boolean, // kilocode_change
@@ -428,6 +429,11 @@ const layer = Layer.effect(
       // kilocode_change end
       return data
     })
+
+    // kua_change: start - un fichier de l'utilisateur mal écrit ou illisible n'emporte que lui
+    const loadFile = (...args: Parameters<typeof lireFichier>) =>
+      args[2] ? KuaReglages.lire(args[0], lireFichier(...args), args[4]) : lireFichier(...args)
+    // kua_change: end
 
     let globalStamp = "" // kilocode_change
 

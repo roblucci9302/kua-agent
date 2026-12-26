@@ -162,6 +162,7 @@ describe("kua reglages : serveurs et textes", () => {
 
   it("après « Recharger », un fichier toujours cassé est annoncé de nouveau", async () => {
     const annonces: string[] = []
+    Object.assign(vscode.workspace, { getConfiguration: () => ({ get: () => undefined }) })
     Object.assign(vscode.window, { showWarningMessage: async (texte: string) => void annonces.push(texte) })
     const client = {
       config: { warnings: async () => ({ data: [casse("/projet/kilo.json")] }) },

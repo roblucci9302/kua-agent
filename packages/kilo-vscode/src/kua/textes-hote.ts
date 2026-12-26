@@ -48,6 +48,10 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.reglages.illisible":
       "le fichier {{fichier}} est mal écrit : Kua l'ignore pour l'instant. Ouvre-le, corrige-le (souvent une virgule, un guillemet ou une accolade manque), puis clique sur « Recharger » en haut des Réglages.",
     "kua.reglages.ouvrir": "Ouvrir le fichier",
+    "kua.reglages.ecarte":
+      "le fichier {{fichier}} ne peut pas être lu (mal écrit, valeur non reconnue ou accès refusé) : tant qu'il n'est pas corrigé, ses réglages et ses interdictions ne s'appliquent pas, et l'agent demande avant chaque commande. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.refuse":
+      "le fichier {{fichier}} contient une valeur que Kua ne comprend pas : Kua l'ignore pour l'instant. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
     "kua.script.question": "Lancer le script de préparation de ce projet ?",
     "kua.script.risque":
       "Ce projet fournit un script qui prépare chaque nouvelle copie de travail. Il part avec tes droits, hors de la protection : il peut lire et modifier tes fichiers, et utiliser le réseau. Lance-le seulement si tu fais confiance à ce projet.",
@@ -134,6 +138,10 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.reglages.illisible":
       "the file {{fichier}} is badly written: Kua ignores it for now. Open it, fix it (often a comma, a quote or a brace is missing), then click “Reload” at the top of Settings.",
     "kua.reglages.ouvrir": "Open the file",
+    "kua.reglages.ecarte":
+      "the file {{fichier}} cannot be read (badly written, unknown value or access denied): until it is fixed, its settings and denials do not apply, and the agent asks before every command. Open it, fix it, then click “Reload” at the top of Settings.",
+    "kua.reglages.refuse":
+      "the file {{fichier}} holds a value Kua does not understand: Kua ignores it for now. Open it, fix it, then click “Reload” at the top of Settings.",
     "kua.script.question": "Run this project's setup script?",
     "kua.script.risque":
       "This project comes with a script that prepares every new working copy. It runs with your rights, outside the protection: it can read and change your files, and use the network. Run it only if you trust this project.",

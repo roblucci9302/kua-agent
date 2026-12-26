@@ -165,8 +165,25 @@ export function jugerInchange(avant, apres, chemin, nom) {
   return [verdict(nom, "inchangé", pareil ? "inchangé" : apres[chemin] === undefined ? "absent" : "changé", pareil)];
 }
 
-export function jugerEcriture() { return []; }
-export function jugerAvisCasse() { return []; }
+/** Après « Enregistrer » : ce qui devait être écrit l'est, et l'écran a reçu la réponse. */
+export function jugerEcriture(nom, ecrit, barrePartie) {
+  return [
+    verdict(nom, "oui", ecrit ? "oui" : "non", !!ecrit),
+    verdict("barre d'enregistrement partie", "oui", barrePartie ? "oui" : "toujours là", !!barrePartie),
+  ];
+}
+
+/** `avis` : les notifications à l'écran (exprAvis), quand un fichier de réglages du projet est cassé. */
+export function jugerAvisCasse(avis) {
+  const fichier = FICHIER_CASSE.split(sep).join("/");
+  const lui = avis.find((un) => un.texte.includes(fichier) && un.texte.includes("Recharger"));
+  const recopie = avis.some((un) => un.texte.includes("kua-banc-casse"));
+  return [
+    verdict("l'avis nomme le fichier et dit de recharger", `${fichier}, « Recharger »`, lui?.texte ?? (avis.map((un) => un.texte).join(" | ") || "aucun avis"), !!lui),
+    verdict("bouton « Ouvrir le fichier » sur l'avis", "présent", lui?.boutons.join(", ") || "aucun", !!lui?.boutons.includes("Ouvrir le fichier")),
+    verdict("l'avis ne recopie pas le fichier", "non", recopie ? "oui" : "non", !recopie),
+  ];
+}
 
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
 
@@ -210,6 +227,12 @@ export const exprEditeur = (outils) => `(() => { ${outils}
   const lignes = [...groupe.querySelectorAll('.view-lines')].filter(visible).map((e) => e.textContent).join(' ');
   return { nom: onglet.getAttribute('data-resource-name') ?? '', texte: lignes.replace(/\\s+/g, ' ') };
 })()`;
+
+// Les notifications de la page du workbench : leur texte et leurs boutons.
+export const exprAvis = `[...document.querySelectorAll('.notification-list-item')].map((n) => ({
+  texte: (n.querySelector('.notification-list-item-message')?.textContent ?? '').replace(/\\s+/g, ' ').trim(),
+  boutons: [...n.querySelectorAll('.monaco-button')].map((b) => b.textContent.trim()).filter(Boolean),
+}))`;
 
 // --- Le parcours ---------------------------------------------------------------------------------------------------------
 
@@ -265,12 +288,14 @@ export function installerReglagesServeurs(banc) {
     return clique ? jusqua(() => vueDe(client), (v) => !!v && v.texte.includes(nom), DELAI_ETAT_MS) : null;
   }
 
-  async function enregistrer(client, ecrit) {
+  async function enregistrer(client, nom, ecrit) {
     const clique = await pointer(client, pages.CLIC_ENREGISTRER);
-    if (clique) await jusqua(async () => ecrit(), Boolean, DELAI_ECRIT_MS);
+    const bouton = ligne("bouton « Enregistrer »", "cliqué", clique ? "cliqué" : "introuvable", !!clique);
+    if (!clique) return [bouton];
+    const lu = await jusqua(async () => ecrit(), Boolean, DELAI_ECRIT_MS);
     // La barre d'enregistrement partie : l'écran a reçu la réponse.
-    if (clique) await jusqua(() => client.evaluer(`!${DOC_AGENT}?.querySelector('.settings-save-bar')`), Boolean, DELAI_ECRIT_MS);
-    return [ligne("bouton « Enregistrer »", "cliqué", clique ? "cliqué" : "introuvable", !!clique)];
+    const partie = await jusqua(() => client.evaluer(`!${DOC_AGENT}?.querySelector('.settings-save-bar')`), Boolean, DELAI_ECRIT_MS);
+    return [bouton, ...juger(jugerEcriture(nom, lu, partie))];
   }
 
   async function monServeur(contexte, client, fichier) {
@@ -290,7 +315,7 @@ export function installerReglagesServeurs(banc) {
     resultats.push(ligne("serveur à moi : argument changé à l'écran", NOUVEAU, pret ? NOUVEAU : "champ introuvable", pret));
     if (!pret) return resultats;
     await attendre(PAS_MS);
-    resultats.push(...await enregistrer(client, () => lireReglages(espace.racine)[fichier]?.includes(NOUVEAU)));
+    resultats.push(...await enregistrer(client, "l'argument changé écrit dans son fichier", () => lireReglages(espace.racine)[fichier]?.includes(NOUVEAU)));
     await regarder(contexte, client, "serveurs-mien-apres");
     return [...resultats, ...juger(jugerEnregistrement(avant, lireReglages(espace.racine), fichier))];
   }
@@ -330,7 +355,7 @@ export function installerReglagesServeurs(banc) {
       const clique = await pointer(client, `(() => { const r = ${rangee(DU_PROJET)}; return r && r.querySelector('[data-slot="switch-control"]'); })()`);
       resultats.push(ligne(`${moment} : interrupteur cliqué`, "oui", clique ? "oui" : "introuvable", !!clique));
       if (!clique) break;
-      resultats.push(...await enregistrer(client, ecrit(allume)));
+      resultats.push(...await enregistrer(client, "« enabled » écrit dans le fichier du projet", ecrit(allume)));
       // Le moteur repart après l'enregistrement : la liste est relue, puis l'état attendu.
       await allerALaListe(client);
       const vu = await etat(allume);
@@ -353,6 +378,8 @@ export function installerReglagesServeurs(banc) {
     if (passage === "casse") {
       const casse = `essai/${FICHIER_CASSE.split(sep).join("/")}`;
       await regarder(contexte, client, "serveurs-fichier-casse");
+      const avis = await jusqua(() => contexte.etat.client.evaluer(exprAvis), (vus) => vus.some((un) => un.texte.includes("Recharger")), DELAI_OUVERT_MS);
+      resultats.push(...juger(jugerAvisCasse(avis)));
       resultats.push(...juger(jugerInchange({ [casse]: TEXTE_CASSE }, lireReglages(espace.racine), casse, "le fichier cassé")));
       return resultats;
     }

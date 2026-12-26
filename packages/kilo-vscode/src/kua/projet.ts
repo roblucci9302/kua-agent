@@ -1,6 +1,7 @@
 // kua_change: fichier propre à Kua (M12b-1). Ce que le moteur dit des programmes fournis par un projet, dans la langue de
 // l'utilisateur. Le moteur écrit une phrase en anglais et, dans `detail`, ce qu'elle raconte
 // (`opencode/src/kua/projet-textes.ts`) : seul ce détail est lu ici. Ces avertissements passent avant les autres.
+import { isAbsolute } from "node:path"
 import * as vscode from "vscode"
 import { cheminCourt } from "./chemin"
 import { sansLien } from "./messages"
@@ -74,18 +75,31 @@ export async function direLesVerificateurs(client: KiloClient, directory: string
   }
 }
 
-/** La phrase du moteur pour un fichier qu'il ne sait pas lire (`kilocode/config/config.ts`, `toWarning`). */
+/** Les phrases du moteur pour un fichier qu'il écarte (`kilocode/config/config.ts`, `toWarning`). */
 const MAL_ECRIT = /^Config file at .+ is not valid JSON\(C\)$/
+/** Sans détail, la valeur refusée écarte le fichier ; avec, ce n'est qu'une clé inconnue, et le fichier s'applique. */
+const REFUSE = /^Configuration is invalid at /
+/** Un fichier de l'utilisateur écarté (`opencode/src/kua/reglages-illisibles.ts`). */
+const A_LUI = "kua:reglages"
 
 /** Un avertissement prêt à montrer ; `ouvrir` : le fichier que l'utilisateur doit corriger. */
 type Montre = Avertissement & { ouvrir?: string }
 
 export type Lieux = { projet?: string; maison?: string }
 
-/** Le détail du moteur recopie tout le fichier, clés comprises : il n'est pas gardé. */
-function malEcrit({ path, detail }: Avertissement, t: Traduire, lieux: Lieux): Montre {
-  const fichier = cheminCourt(path, lieux.projet, lieux.maison)
-  return { path, detail, message: t("kua.reglages.illisible", { fichier }), ouvrir: path }
+function raison({ message, detail }: Avertissement) {
+  if (detail === A_LUI) return "kua.reglages.ecarte"
+  if (MAL_ECRIT.test(message)) return "kua.reglages.illisible"
+  return !detail && REFUSE.test(message) ? "kua.reglages.refuse" : undefined
+}
+
+/** Ni le détail ni la phrase du moteur ne sont gardés : ils peuvent recopier le fichier, clés comprises. */
+function enClair(un: Avertissement, t: Traduire, lieux: Lieux): Montre {
+  const cle = raison(un)
+  if (!cle) return un
+  const fichier = cheminCourt(un.path, lieux.projet, lieux.maison)
+  const ouvrir = isAbsolute(un.path) ? un.path : undefined
+  return { path: un.path, message: t(cle, { fichier }), ouvrir }
 }
 
 /** Les avertissements de l'ouverture, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */
@@ -98,22 +112,23 @@ export function traduireAvertissements(recus: readonly Avertissement[], t: Tradu
       const avis = lire(detail)
       return { path, message: (avis && phrase(avis, t)) ?? message }
     }),
-    ...autres.map((un) => (MAL_ECRIT.test(un.message) ? malEcrit(un, t, lieux) : un)),
+    ...autres.map((un) => enClair(un, t, lieux)),
   ]
 }
 
-/** Un seul avis pour toute la liste : le premier en clair, le fichier à ouvrir s'il y en a un, le reste sur demande. */
+/** Un seul avis pour toute la liste : le premier en clair, le premier fichier à ouvrir, le reste sur demande. */
 export async function montrerAvertissements(liste: readonly Montre[], t: Traduire) {
   const [premier, ...reste] = liste
   if (!premier) return
   const suite = reste.length === 0 ? "" : ` ${t("kua.projet.autres", { nombre: reste.length })}`
-  const ouvrir = premier.ouvrir ? t("kua.reglages.ouvrir") : undefined
+  const cible = liste.find((un) => un.ouvrir)?.ouvrir
+  const ouvrir = cible ? t("kua.reglages.ouvrir") : undefined
   const details = ouvrir && reste.length === 0 ? undefined : t("kua.projet.details")
   const boutons = [ouvrir, details].filter((bouton) => bouton !== undefined)
   const texte = t("kua.reglages.avis", { texte: premier.message + suite })
   const choix = await vscode.window.showWarningMessage(sansLien(texte), ...boutons) // ces textes citent le projet
-  if (ouvrir && choix === ouvrir && premier.ouvrir) {
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(premier.ouvrir))
+  if (cible && choix === ouvrir) {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(cible))
     await vscode.window.showTextDocument(document, { preview: false })
   }
   if (details && choix === details) {

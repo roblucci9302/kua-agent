@@ -1372,10 +1372,15 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   la compétence `kilo-config.md`, sans marqueur : il irait au modèle). Un `$schema` déjà écrit reste. Essais :
   `opencode/test/kua/schema.test.ts` ; ceux de Kilo qui attendaient l'ajout (`config/config.test.ts`,
   `open-config.test.ts`) disent l'inverse.
-- Fichier de réglages mal écrit : l'avis dit, en français ou en anglais, quel fichier (chemin raccourci par
-  `kilo-vscode/src/kua/chemin.ts`), qu'il est ignoré et comment en sortir, avec « Ouvrir le fichier ». Le détail
-  du moteur, qui recopie le fichier entier, n'est gardé nulle part (`src/kua/projet.ts`, qui montre désormais
+- Fichier de réglages mal écrit, avec une valeur refusée ou sans droit de lecture : l'avis dit, en français ou en
+  anglais, quel fichier (chemin raccourci par `kilo-vscode/src/kua/chemin.ts`) et comment en sortir, avec « Ouvrir
+  le fichier » ; il revient après « Recharger » tant que le fichier reste cassé (`src/kua/projet.ts`, qui montre
   l'avis à la place de `KiloProvider.ts`).
+- Un fichier de l'utilisateur cassé n'emporte que lui : les autres gardent leurs réglages et leurs interdictions.
+  Tant qu'il en reste un, chaque commande de l'agent demande (`opencode/src/kua/reglages-illisibles.ts`, une ligne
+  dans `permission/index.ts`). Un enregistrement ne le réécrit jamais, même pour retirer un réglage.
+- Une erreur de lecture ne porte plus ni le fichier, ni sa ligne, ni la valeur refusée (`config/parse.ts`) : elle
+  partait à l'écran et dans les journaux, clés comprises.
 - Serveur MCP qui ne démarre pas : une phrase (programme introuvable, sinon le détail technique après une phrase
   claire) ; « Ouvrir le fichier » est un bouton cerné, à gauche, chemin court et complet au survol ; les champs
   d'une variable et les boutons à croix des Réglages sont nommés (`webview-ui/src/kua/serveur.ts`,
