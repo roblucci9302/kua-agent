@@ -325,7 +325,8 @@ Ajouté :
   kilo-ui lisent. `kua-polices.css` déclare Geist et Geist Mono (`@font-face`, graisses 100 à
   900) depuis `polices/` (WOFF2 variables du paquet npm `geist` 1.9.2, licence SIL OFL 1.1 dans
   `polices/LICENSE.txt`) ; l'esbuild de l'extension copie les `.woff2` dans `dist/` (chargeur
-  `file`), la webview les charge sous sa CSP `font-src`. `kua-fil.css` donne au fil de conversation
+  `file`), la webview les charge sous sa CSP `font-src`, et le texte se lit
+  dans la police du système en attendant (`swap`). `kua-fil.css` donne au fil de conversation
   la forme de la maquette `Page-Agent-Etats` (2e colonne) : bulle de l'utilisateur (`--kua-relief`,
   rayon 16 16 6 16, 10 × 13, 272 px au plus, 13 px, interligne 1,45, sans bord), réponse
   (`--kua-texte-2`, 13 px, interligne 1,5, 14 px entre paragraphes), code en ligne (Geist Mono
@@ -461,6 +462,9 @@ Modifié :
   `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
+- La langue dès l'ouverture : `buildWebviewHtml` (`src/utils.ts`) écrit la langue dans la page (`KUA_LANGUE`), et
+  `webview-ui/src/context/server.tsx` en part (`webview-ui/src/kua/langue.ts`). Sans elle, chaque vue paraissait en
+  anglais jusqu'à la réponse du moteur. `tests/unit/kua/langue-ouverture.test.ts` (`kua langue a l'ouverture`).
 - Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
   Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
   `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle
