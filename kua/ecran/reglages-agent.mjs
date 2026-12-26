@@ -16,7 +16,7 @@ export const MODE_PAGES = "agent-reglages-pages";
 export const MODE_PROJET = "agent-reglages-projet";
 // Sans elles, la liste n'est pas la bonne. Les autres pages, selon l'application, sont parcourues aussi.
 export const PAGES_ATTENDUES = ["models", "agentBehaviour", "autoApprove", "browser", "checkpoints", "display", "notifications",
-  "context", "commitMessage", "experimental", "language", "aboutKiloCode"];
+  "context", "commitMessage", "experimental", "sandboxing", "language", "aboutKiloCode"];
 export const pagesManquantes = (lues) => PAGES_ATTENDUES.filter((page) => !lues.includes(page));
 
 export const CHANGEMENTS = { seuil: 42, jours: 21 };
@@ -276,9 +276,13 @@ export function installerReglagesAgent(banc) {
     return resultats;
   }
 
-  async function parcoursPages(contexte, client) {
-    const pages = await dans(client, `const liste = racine && racine.querySelector('[data-slot="tabs-list"]');
+  const listeDesPages = (client) => dans(client, `const liste = racine && racine.querySelector('[data-slot="tabs-list"]');
       return liste ? [...liste.querySelectorAll('[data-slot="tabs-trigger"]')].map((t) => t.getAttribute('data-value')) : [];`);
+
+  async function parcoursPages(contexte, client) {
+    // « Protection » n'entre dans la liste qu'après le reste : on attend les pages attendues avant de la lire.
+    await attendreCondition(client, `${JSON.stringify(PAGES_ATTENDUES)}.every((p) => ${DOC_AGENT}?.querySelector('${RACINE} [data-slot="tabs-trigger"][data-value="' + p + '"]'))`, DELAI_PAGE_MS);
+    const pages = await listeDesPages(client);
     const manquantes = pagesManquantes(pages);
     const resultats = [ligne("liste des pages", `au moins ${PAGES_ATTENDUES.length}`, manquantes.length ? `manquent : ${manquantes.join(", ")}` : pages.join(", "), manquantes.length === 0)];
     const dejaDits = new Set();
@@ -290,6 +294,8 @@ export function installerReglagesAgent(banc) {
       }
       resultats.push(...await examiner(contexte, client, page, dejaDits));
       if (page === "agentBehaviour") resultats.push(...await sousPages(contexte, client, dejaDits));
+      // Une page arrivée en route est parcourue à son tour.
+      for (const autre of await listeDesPages(client)) if (!pages.includes(autre)) pages.push(autre);
     }
     return resultats;
   }

@@ -55,6 +55,8 @@ test("réglages : une page jugée, et chacun de ses rouges", () => {
 test("réglages : une page absente de la liste est rouge", () => {
   assert.deepEqual(pagesManquantes(PAGES_ATTENDUES), []);
   assert.deepEqual(pagesManquantes(PAGES_ATTENDUES.filter((p) => p !== "context")), ["context"]);
+  // Arrivée après les autres dans l'application, elle avait été oubliée sans que rien ne sorte rouge.
+  assert.deepEqual(pagesManquantes(PAGES_ATTENDUES.filter((p) => p !== "sandboxing")), ["sandboxing"]);
 });
 
 const panneau = (...enfants) => document(h("body", {}, h("div", { "data-component": "tabs", "data-variant": "settings", large: 300 },
