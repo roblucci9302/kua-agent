@@ -5,8 +5,8 @@
 // prépare pas : la ligne ne part pas, et l'agent lit pourquoi ; jamais de repli dehors. Celles de l'utilisateur, et toutes si
 // le bac est éteint ou ailleurs que dans l'application sur Mac, partent sans bac, sans les accès internes de Kua.
 //
-// Toutes partent du dossier de la conversation. Une ligne qui échoue, ou ne répond rien, rend son erreur et son code : un vide
-// laissait l'agent répondre à côté.
+// Toutes partent du dossier de la conversation. Une ligne qui échoue rend son erreur et son code ; une ligne réussie mais
+// muette rend son erreur s'il y en a une, sinon un vide.
 import { Cause, Effect, Stream } from "effect"
 import { current, run } from "@kilocode/sandbox"
 import type { Info } from "@/config/config"
