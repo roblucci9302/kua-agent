@@ -4,8 +4,7 @@
     {
       "nom": "Je regarde la liste des extensions",
       "attendu": "L’agent s’y appelle « Kua Agent »",
-      "mode": "agent-extension",
-      "langue": "fr"
+      "mode": "agent-extension"
     },
     {
       "nom": "Je pose une question, puis on regarde les noms employés sur le Mac",

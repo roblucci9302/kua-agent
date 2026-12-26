@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # Toute la suite de l'extension, celle que Kilo joue chez lui : une liste de fichiers a tenir
   # laisserait passer un essai casse par un texte ou un nom change ailleurs.

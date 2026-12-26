@@ -60,6 +60,8 @@ Ajouté :
   avec l'environnement de `server-manager.ts` dans un petit dépôt git : premier lancement en
   quarantaine, cinq à chaud, réseau muet, mémoire saturée ; borne de 120 s par lancement.
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
+- Chaque workflow `kua-*.yml` règle `defaults: run: shell: bash` : GitHub ajoute alors `pipefail`, et un échec avant un
+  tuyau rend l'étape rouge. Tenu par `kua/essais/workflows-bash.test.mjs`.
 - `.github/workflows/kua-essais.yml` : lancement à la main, trois travaux en parallèle.
   `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
   panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
@@ -125,7 +127,12 @@ Ajouté :
   rouge (artefact `ecran-kua`, 14 jours). Le run échoue sur ROUGE et sur INDÉTERMINÉ. L'étape qui
   ouvre Kua n'a ni clé ni jeton ; les commits de l'application sont résolus avant elle
   (`resoudre-versions.mjs`) puis comparés à ceux demandés ; le scénario est du JSON, jamais exécuté.
-  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas). Parcours
+  Commande qui enchaîne tout depuis un poste : `verifier-sur-github.sh` (plus bas).
+  Le compte rendu donne à chaque échec sa cause (travail jugé, outil, machine, non classé ; « outil » et « machine »
+  seulement sur une panne que Kua n'a pas pu causer) ; `bilan-solidite.sh [n]
+  [branche]` compte, sur les derniers runs, les échecs qui ne venaient pas du travail jugé.
+  Un réglage sans effet (« langue » sur un parcours qui ne regarde pas l'agent, « theme » sur un parcours qui choisit
+  le sien) est refusé avant tout lancement, par le contrôle des scénarios et par le banc (`reglages-sans-effet.mjs`). Parcours
   `agent-extension` (M2) : dans la liste des extensions intégrées, l'agent s'appelle « Kua Agent »,
   identifiant `kua.agent` ; scénario `kua/ecran/scenarios/identifiant-agent.json`. Parcours
   `agent-textes` (1.6) : à l'accueil, après une réponse et après un refus, tous les textes affichés du panneau et de

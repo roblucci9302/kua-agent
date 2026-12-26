@@ -18,7 +18,8 @@ while IFS= read -r LIGNE; do
   LUS="$( grep -acF -- "${MOTIF}" "${JOURNAL}" || true )"
   echo "Essais « ${MOTIF} » lus : ${LUS} (attendus : ${ATTENDUS})"
   if [[ "${LUS}" != "${ATTENDUS}" ]]; then
-    echo "::error::Les essais « ${MOTIF} » n'ont pas tous tourne"
+    SENS="trop"; (( LUS > ATTENDUS )) || SENS="pas assez"
+    echo "::error::Les essais « ${MOTIF} » : ${SENS} d'essais lus (${LUS} au lieu de ${ATTENDUS})"
     exit 1
   fi
 done

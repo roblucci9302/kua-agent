@@ -49,6 +49,11 @@ permissions:
   contents: read
   actions: read
 
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   mesurer:
     if: ${{ inputs.extension_run != '' }}
@@ -380,9 +385,6 @@ jobs:
 
   demarrage:
     if: ${{ inputs.assembler_run != '' }}
-    defaults:
-      run:
-        shell: bash
     runs-on: macos-15-intel
     timeout-minutes: 45
     strategy:
