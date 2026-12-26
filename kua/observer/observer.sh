@@ -173,11 +173,16 @@ seance() {
 }
 
 analyser() {
-  local requises="${VERIFS_REQUISES}" code=0
+  local requises="${VERIFS_REQUISES}" code
   [[ "${TEMOIN_INATTENDU}" != "true" ]] || requises="${requises} temoin_execute"
+  mkdir -p "${RES}"
+  set +e
   python3 -I "${ICI}/analyser.py" --seance "${CAPTURE}" --processus "${RES}/processus-kua.tsv" \
     --vus "${RES}/programmes-vus.txt" --sentinelles "$( cat "${OBS}/sentinelles" )" --verifications "${VERIFS}" \
-    --requises "${requises}" --sortie "${RES}" | tee -a "${SEANCE_TXT}" || code=$?
+    --requises "${requises}" --sortie "${RES}" | tee -a "${SEANCE_TXT}"
+  # Le code de l'analyse seule : une panne de « tee » ne doit pas se lire « site inattendu ».
+  code="${PIPESTATUS[0]}"
+  set -e
   printf '%s\n' "${code}" > "${RES}/code-verdict.txt"
 }
 
@@ -189,6 +194,8 @@ verifier() {
     exit 2
   fi
   cat "${RES}/verdict.txt"
+  # Un interpréteur en panne sort aussi 1 : « inattendu » n'est dit que si le verdict le dit.
+  if [[ "${code}" == 1 ]] && ! grep -q '^SITE INATTENDU' "${RES}/verdict.txt"; then code=2; fi
   case "${code}" in
     1) echo "::error::SITE INATTENDU : voir le verdict ci-dessus" ;;
     2) echo "::error::PAS PU VERIFIER : voir le verdict ci-dessus" ;;

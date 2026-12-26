@@ -47,6 +47,7 @@ class Releve:
         self.demandes = {}  # nom DNS demandé -> {(pid, programme)}
         self.noms_par_ip = {}  # ip -> {noms}
         self.connexions = {}  # (proto, src, sport, dst, dport) -> {"qui": set, "neuve": bool, "sni": str|None}
+        self.syn = set()  # (ip, port) des SYN, dans toute capture
         self.paquets = 0
         self.ignores = 0
         self.attribues = 0  # paquets sortants portant un programme
@@ -375,6 +376,8 @@ def _paquet(releve, lien, d, qui, sortant):
             if len(donnees) > 2:
                 _dns(releve, donnees[2:2 + struct.unpack("!H", donnees[:2])[0]], qui)
             return
+        if drapeaux & 0x02 and not drapeaux & 0x10:
+            releve.syn.add((dst, dport))
         # Une capture sans sens (hors pktap) se lit encore pour ses noms ; elle n'attribue rien.
         if sortant is False:
             return
