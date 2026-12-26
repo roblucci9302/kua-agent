@@ -1199,7 +1199,8 @@ export const JDTLS: Info = {
       return
     }
     const javaMajorVersion = await run(["java", "-version"]).then((result) => {
-      if (/no java runtime present|unable to locate a java runtime/i.test(result.stderr.toString())) noterAbsent() // kua_change: M12b-3b, a Mac without Java still has the command
+      // kua_change: M12b-3b, the command exists on a Mac without Java, and in a version manager without a chosen version
+      if (/unable to locate a java runtime|no (java runtime present|version is set|preset version)|not installed/i.test(result.stderr.toString())) noterAbsent()
       const m = /"(\d+)\.\d+\.\d+"/.exec(result.stderr.toString())
       return !m ? undefined : parseInt(m[1])
     })

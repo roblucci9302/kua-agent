@@ -5,8 +5,8 @@
 // moment, et tout ce qui a été lancé sous elle. Quand la règle change, la garde est relevée : ses programmes s'arrêtent, rien
 // de ce qu'elle avait commencé ne part plus, et le prochain fichier signalé les relance sous la nouvelle.
 //
-// Un même dépôt peut être ouvert plusieurs fois, par sa racine et par ses sous-dossiers. Une commande qui a servi dans un bac a
-// pu changer ce qu'exécutent les vérificateurs de tout projet où ce bac laisse écrire : aucun ne part plus dehors (`tenir`).
+// Une commande qui a servi dans un bac a pu changer ce qu'exécutent les vérificateurs de tout projet où ce bac laisse écrire (un
+// même dépôt s'ouvre par sa racine et par ses sous-dossiers) : jusqu'à la fin du moteur, aucun ne part plus dehors (`tenir`).
 //
 // Un vérificateur lance ses programmes par `Process.spawn` (`util/process.ts`), sondes comprises, ou par `ts-check.ts` : les
 // deux passent par `preparer`, qui lit la garde du lancement en cours. Hors d'un vérificateur, elle ne change rien.
@@ -17,6 +17,7 @@ import path from "node:path"
 import { Effect } from "effect"
 import { canonicalize, confine, type Profile } from "@kilocode/sandbox"
 import * as Log from "@opencode-ai/core/util/log"
+import { which } from "@opencode-ai/core/util/which"
 import { GlobalBus } from "@/bus/global"
 import { model as modelEnv } from "@/kilocode/process/env"
 import type { InstanceContext } from "@/project/instance-context"
@@ -66,10 +67,8 @@ export type Projet = Pick<InstanceContext, "directory" | "worktree">
 
 interface Poste {
   readonly dossier: string
-  /** Le projet et son dépôt : c'est là qu'il range ce que ses vérificateurs exécutent. */
+  /** Le projet et son dépôt : là où il range d'ordinaire ce que ses vérificateurs exécutent (un lien peut mener ailleurs). */
   readonly lieux: readonly string[]
-  /** Un bac a laissé écrire dans ce projet : ses vérificateurs n'en sortent plus avant qu'il soit rouvert. */
-  tenu: boolean
   garde?: Garde
   /** Oublie les vérificateurs connus, tout de suite, puis les ferme. */
   readonly detacher: Set<() => Promise<unknown>>
@@ -78,8 +77,8 @@ interface Poste {
 }
 
 const postes = new Map<string, Poste>()
-/** Où les conversations de chaque projet ouvert ont pu écrire dans leur bac : un projet ouvert ensuite est tenu aussi. */
-const ecrits = new Map<string, Set<string>>()
+/** Tout dossier où un bac a laissé écrire depuis le départ de ce moteur. Jamais vidé. */
+const ecrits = new Set<string>()
 
 const vrai = (dossier: string) =>
   Effect.runSync(canonicalize(dossier).pipe(Effect.orElseSucceed(() => path.resolve(dossier))))
@@ -92,8 +91,7 @@ function posteDe({ directory: dossier, worktree }: Projet): Poste {
   if (connu) return connu
   // Hors d'un dépôt, le moteur donne la racine du disque.
   const lieux = [dossier, ...(path.parse(worktree).root === worktree ? [] : [worktree])].map(vrai)
-  const tenu = [...ecrits.values()].some((dossiers) => atteint(lieux, dossiers))
-  const neuf: Poste = { dossier, lieux, tenu, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
+  const neuf: Poste = { dossier, lieux, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
   postes.set(dossier, neuf)
   return neuf
 }
@@ -256,6 +254,13 @@ export function signalerArret(code: number) {
   if (code !== COMMANDE_ABSENTE) lancement?.garde.dire(lancement.nom, `it stopped (${code})`)
 }
 
+/** Vrai, dans un bac seulement, si la commande que l'utilisateur a réglée pour ce serveur est introuvable depuis `dossier`. */
+export function introuvable(commande: string, dossier: string, env: NodeJS.ProcessEnv) {
+  const lancement = enCours.getStore()
+  if (!lancement || lancement.garde.regle.sorte === "libre") return false
+  return which(commande.includes(path.sep) ? path.resolve(dossier, commande) : commande, env) === null
+}
+
 /** Le serveur en cours de départ n'est pas installé : l'échec de sa sonde n'est pas une panne. */
 export function noterAbsent(): undefined {
   const lancement = enCours.getStore()
@@ -276,10 +281,10 @@ function relever(poste: Poste) {
   return poste.releve
 }
 
-/** La garde de ce projet sous cette règle. `undefined` : la règle est libre, mais ce projet est tenu. */
+/** La garde de ce projet sous cette règle. `undefined` : la règle est libre, mais un bac a laissé écrire dans ce projet. */
 export async function garder(projet: Projet, regle: Regle): Promise<Garde | undefined> {
   const poste = posteDe(projet)
-  if (regle.sorte === "libre" && poste.tenu) return undefined
+  if (regle.sorte === "libre" && atteint(poste.lieux, ecrits)) return undefined
   if (poste.garde && !memeRegle(poste.garde.regle, regle)) void relever(poste)
   const garde = (poste.garde ??= new Garde(poste, regle))
   await poste.releve
@@ -290,30 +295,23 @@ export async function garder(projet: Projet, regle: Regle): Promise<Garde | unde
 const memeRegle = (une: Regle, autre: Regle) => JSON.stringify(une) === JSON.stringify(autre)
 
 /**
- * Une conversation du projet `dossier` va servir dans un bac qui laisse écrire dans `inscriptibles` : ce qu'elle y prépare ne
- * doit réveiller aucun vérificateur parti dehors, dans aucun projet ouvert. Rend la main quand ceux-ci sont arrêtés.
+ * Un outil va servir dans un bac qui laisse écrire dans ces dossiers : ce qu'il y prépare ne doit réveiller aucun vérificateur
+ * parti dehors, dans aucun projet ouvert de ce moteur. Rend la main quand ceux-ci sont arrêtés.
  */
-export async function tenir(dossier: string, inscriptibles: readonly string[]) {
-  ecrits.set(dossier, new Set([...(ecrits.get(dossier) ?? []), ...inscriptibles]))
+export async function tenir(inscriptibles: readonly string[]) {
+  for (const dossier of inscriptibles) ecrits.add(dossier)
   const touches = [...postes.values()].filter(({ lieux }) => atteint(lieux, inscriptibles))
-  await Promise.all(
-    touches.map((poste) => {
-      poste.tenu = true
-      return poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve
-    }),
-  )
+  await Promise.all(touches.map((poste) => (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)))
 }
 
 /** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */
 export function ouvrir(projet: Projet, detacher: () => Promise<unknown>) {
   const poste = posteDe(projet)
-  const { dossier } = poste
   poste.detacher.add(detacher)
   return async () => {
     if (poste.detacher.size === 1) {
       const arret = relever(poste)
-      postes.delete(dossier)
-      ecrits.delete(dossier)
+      postes.delete(poste.dossier)
       await arret
     }
     poste.detacher.delete(detacher)

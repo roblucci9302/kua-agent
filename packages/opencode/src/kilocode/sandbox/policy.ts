@@ -655,7 +655,7 @@ function execute<A, E, R>(sessionID: SessionID, effect: Effect.Effect<A, E, R>) 
           yield* Bac.LieuxCourants, // M12a
         )
         if (bac.filesystem.kua)
-          yield* Effect.promise(() => tenir(active.directory, bac.filesystem.allowWrite.map((regle) => regle.path)))
+          yield* Effect.promise(() => tenir(bac.filesystem.allowWrite.map((regle) => regle.path)))
         return yield* runSandbox(bac, effect)
         // kua_change: end
       }),

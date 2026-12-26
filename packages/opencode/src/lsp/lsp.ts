@@ -16,7 +16,7 @@ import { NonNegativeInt } from "@opencode-ai/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LspEvent } from "@opencode-ai/schema/lsp-event"
 import { gardeDuProjet } from "@/kua/verificateurs" // kua_change: M12b-3b
-import { ouvrir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import { introuvable, ouvrir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 export const Event = LspEvent
 
@@ -173,13 +173,16 @@ const layer = Layer.effect(
                 id: name,
                 root: existing?.root ?? (async (_file, ctx) => ctx.directory),
                 extensions: item.extensions ?? existing?.extensions ?? [],
-                spawn: async (root) => ({
-                  process: lspspawn(item.command[0], item.command.slice(1), {
-                    cwd: root,
-                    env: { ...process.env, ...item.env },
-                  }),
-                  initialization: item.initialization,
-                }),
+                // kua_change: start - M12b-3b: in the sandbox, a missing command is not reported as stopped by the sandbox
+                spawn: async (root) => {
+                  const env = { ...process.env, ...item.env }
+                  if (introuvable(item.command[0], root, env)) return undefined
+                  return {
+                    process: lspspawn(item.command[0], item.command.slice(1), { cwd: root, env }),
+                    initialization: item.initialization,
+                  }
+                },
+                // kua_change: end
               }
             }
           }
