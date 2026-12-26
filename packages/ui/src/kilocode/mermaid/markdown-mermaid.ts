@@ -389,9 +389,27 @@ async function svg(renderer: Mermaid, source: string, cfg: ReturnType<typeof con
   })
 }
 
+// kua_change: start - un diagramme déjà affiché est redessiné quand le thème change
+const redraws = new WeakMap<Element, () => void>()
+let watching = false
+
+function watchTheme(root: HTMLDivElement, labels: MermaidLabels) {
+  root.setAttribute("data-mermaid-watch", "")
+  redraws.set(root, () => void renderMermaid(root, { aborted: false }, labels))
+  if (watching) return
+  watching = true
+  const observer = new MutationObserver(() => {
+    for (const el of document.querySelectorAll("[data-mermaid-watch]")) redraws.get(el)?.()
+  })
+  observer.observe(document.body, { attributes: true, attributeFilter: ["class", "data-vscode-theme-id"] })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] })
+}
+// kua_change: end
+
 export async function renderMermaid(root: HTMLDivElement, signal: { aborted: boolean }, labels: MermaidLabels) {
   const blocks = Array.from(root.querySelectorAll('pre > code[data-lang="mermaid"]'))
   if (blocks.length === 0) return
+  watchTheme(root, labels) // kua_change
 
   const renderer = await load().catch((err) => {
     for (const block of blocks) {

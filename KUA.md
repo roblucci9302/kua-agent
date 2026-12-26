@@ -200,7 +200,8 @@ Ajouté :
   arrière-plan sont traduits et leur durée de vie n'est pas montrée (`kua/arriere.ts`). Comptes à la française
   (`kua/compte.ts`), « Jetons » (`TaskUsage.tsx`), lignes du tableau dans la carte d'un sous-agent
   (`kua/tableau.ts`, `TaskToolExpanded.tsx`), « Commande » et message d'échec d'un diagramme (`kua/textes.ts` ; le
-  message du moteur de dessin va au journal, `packages/ui/.../markdown-mermaid.ts`). Essais :
+  message du moteur de dessin va au journal, `packages/ui/.../markdown-mermaid.ts`).
+  Le même fichier redessine les diagrammes affichés quand le thème change. Essais :
   `tests/unit/kua/capacites.test.ts` et `capacites-etats.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent

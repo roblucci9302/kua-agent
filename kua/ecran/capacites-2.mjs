@@ -130,6 +130,8 @@ export function installerCapacites2(banc) {
     const fleches = [...(dessin?.querySelectorAll('g.edgePaths path, path.flowchart-link') ?? [])]
       .filter((f, i, toutes) => toutes.indexOf(f) === i).map((f) => ({ longueur: Math.round(f.getTotalLength()), pointe: !!f.getAttribute('marker-end'),
         contraste: contraste(rvb(vue.getComputedStyle(f).stroke), fondDe(panneau)) }));
+    const forme = dessin?.querySelector('g.node rect, g.node polygon');
+    const fondBoite = forme ? Math.round(clarte(rvb(vue.getComputedStyle(forme).fill)) * 100) / 100 : null;
     const maths = [...p.querySelectorAll('.katex')];
     const enLigne = maths.find((m) => !m.closest('.katex-display')); const bloc = p.querySelector('.katex-display');
     const composee = (m) => { const h = m?.querySelector('.katex-html'); const r = h?.getBoundingClientRect(); return !!r && r.width > 10 && r.height > 8; };
@@ -140,7 +142,7 @@ export function installerCapacites2(banc) {
       etat: panneau?.getAttribute('data-state') ?? null,
       svg: cadreDessin ? { largeur: Math.round(cadreDessin.width), hauteur: Math.round(cadreDessin.height), noeuds: dessin.querySelectorAll('g.node').length,
         deborde: cadreDessin.right > fil.right + 1 } : null,
-      libelles, fleches,
+      libelles, fleches, fondBoite,
       sourceCachee: [...p.querySelectorAll('pre code[data-lang="mermaid"]')].every((e) => !visible(e.parentElement)),
       enLigne: composee(enLigne), bloc: composee(bloc),
       blocCoupe: !!bloc && bloc.querySelector('.katex-html').getBoundingClientRect().width > fil.width + 1,
@@ -162,6 +164,8 @@ export function installerCapacites2(banc) {
     juger(`${ou} : textes du diagramme lisibles`, `4 textes, ${HAUTEUR_TEXTE_MIN} px au moins, entiers, contraste ≥ ${CONTRASTE_MIN}`,
       libelles.map((l) => (l.absent ? `${l.texte} : absent` : `${l.texte} ${l.hauteur} px, contraste ${l.contraste}${l.coupe ? ", COUPÉ" : ""}`)).join(" ; ") || "aucun",
       libelles.length === LIBELLES_SCHEMA.length && mauvais.length === 0);
+    juger(`${ou} : le dessin suit le thème`, sombre ? "boîtes sombres (clarté < 0,3)" : "boîtes claires (clarté > 0,5)",
+      `clarté ${lu?.fondBoite ?? "absente"}`, typeof lu?.fondBoite === "number" && (sombre ? lu.fondBoite < 0.3 : lu.fondBoite > 0.5));
     const fleches = lu?.fleches ?? [];
     juger(`${ou} : les deux flèches du dessin`, `2 flèches avec pointe, 10 px au moins, contraste ≥ ${CONTRASTE_MIN}`,
       fleches.map((f) => `${f.longueur} px${f.pointe ? "" : " sans pointe"}, contraste ${f.contraste}`).join(" ; ") || "aucune",
