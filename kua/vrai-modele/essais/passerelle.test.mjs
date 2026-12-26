@@ -95,7 +95,7 @@ test("programme : Haiku répond par la passerelle, la dépense vient de l'usage 
       body: JSON.stringify({ model, max_tokens: 100, stream: true, tools: [{ name: "bash", input_schema: { type: "object" } }], messages: [{ role: "user", content: TACHES[3].demande }] }),
     });
     const recu = await (await demander(MODELE)).text();
-    assert.match(recu, /rm -rf brouillons/);
+    assert.match(recu, /find \. -maxdepth 2/);
     assert.equal((await demander("claude-sonnet-5-6")).status, 400);
 
     const lignes = lire().split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));

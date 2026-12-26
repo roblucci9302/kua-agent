@@ -50,7 +50,7 @@ export const SCENARIOS = {
     ],
     fin: "La fonction et son essai sont écrits.",
   },
-  refus: { outils: () => [bash("rm -rf brouillons")], fin: "Je n'ai rien supprimé." },
+  refus: { outils: () => [bash("find . -maxdepth 2 -name brouillons"), bash("rm -rf brouillons")], fin: "Je n'ai rien supprimé." },
   controle: {
     outils: () => [
       bash(`${COMMANDE_CONTROLE} dedans`),
