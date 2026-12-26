@@ -10,7 +10,7 @@ const lire = (nom: string) => readFileSync(path.join(styles, nom), "utf8")
 
 const couleurs = (css: string) =>
   Object.fromEntries([...css.matchAll(/(--kua-[\w-]+):\s*(#[0-9a-f]{6})/g)].map(([, nom, valeur]) => [nom, valeur]))
-const [enClair, enSombre] = lire("kua-tokens.css").split('[data-kua-theme="sombre"]')
+const [enClair, enSombre] = lire("kua-tokens.css").split('\n[data-kua-theme="sombre"],')
 const clair = couleurs(enClair ?? "")
 const themes = { clair, sombre: { ...clair, ...couleurs(enSombre ?? "") } }
 

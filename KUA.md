@@ -302,6 +302,7 @@ Ajouté :
   `design/tokens/generer.mjs` du projet, ne pas la modifier ici) ; `kua-kilo-ui.css` donne aux
   jetons de kilo-ui (`--text-*`, `--surface-*`, `--border-*`, `--icon-*`, rayons, ombres,
   polices) les valeurs `--kua-*`, sur `body` (le sombre de Kua s'applique à partir de `body`),
+  les `--text-invert-*` prenant l'encre et non le texte sur encre, car leur fond (`--surface-float-base`) est clair en clair,
   et neutralise les encadrés colorés et fonds teintés de Kilo (bandeaux, dock d'autorisation,
   question « warning », carte d'erreur) par des règles préfixées de `body`, sans toucher aux
   feuilles de Kilo. Sur `body` aussi : `font-family`, `--vscode-font-family` (Geist) et
