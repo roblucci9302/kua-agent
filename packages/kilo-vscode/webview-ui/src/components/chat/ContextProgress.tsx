@@ -16,6 +16,7 @@ import { useProvider } from "../../context/provider"
 import { formatCompactCount as fmt } from "../../utils/format"
 import { useLanguage } from "../../context/language" // kua_change: détail de la jauge traduit
 import { texteKua } from "../../kua/textes" // kua_change
+import { attendDemande } from "../../kua/compactage" // kua_change
 
 export const ContextProgress: Component = () => {
   const session = useSession()
@@ -70,7 +71,11 @@ export const ContextProgress: Component = () => {
     <Show
       when={data()}
       fallback={
-        <div class="context-progress" aria-hidden="true">
+        <div class="context-progress">
+          {/* kua_change: après un résumé, dire quand la taille sera connue */}
+          <Show when={!pending() && attendDemande(session.visibleMessages())}>
+            <span data-slot="context-progress-attente">{texteKua(language.locale(), "kua.contexte.attente")}</span>
+          </Show>
           <Show when={pending()}>
             <div class="task-header-skeleton" style={{ width: "32px" }} />
             <div class="task-header-skeleton" style={{ flex: 1, height: "4px" }} />

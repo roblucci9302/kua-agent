@@ -210,11 +210,13 @@ const REFUS: Record<Langue, Record<string, string>> = {
 const COMPACTAGE: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.compactage.encours": "Résumé de la conversation en cours",
+    "kua.contexte.attente": "Taille connue à ta prochaine demande",
     "kua.compactage.faite": "Conversation compactée",
     "kua.compactage.echec": "La conversation n'a pas pu être résumée",
   },
   en: {
     "kua.compactage.encours": "Summarizing the conversation",
+    "kua.contexte.attente": "Size known after your next request",
     "kua.compactage.faite": "Conversation compacted",
     "kua.compactage.echec": "The conversation could not be summarized",
   },

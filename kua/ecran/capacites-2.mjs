@@ -28,6 +28,7 @@ export const LIGNES_TEMOIN = {
   "agent-arriere-plan": "le processus est mort (compté par le système)",
   "agent-equipe": "le message de A arrive chez B (reçu par le faux modèle)",
 };
+const ATTENTE_JAUGE = "Taille connue à ta prochaine demande";
 export const ANGLAIS_JAUGE = /tokens used|reserved for output|available|of context/i;
 export const ANGLAIS_CARTES = /\b(Start|List|Check|View|Stop|Restart) (background|process)|\b(running|stopped|stopping|starting|exited|failed|lifetime|Shell|Status|Command|Process id|Last output)\b/;
 
@@ -228,6 +229,7 @@ export function installerCapacites2(banc) {
   const lireJauge = (client) => client.evaluer(`(() => { const d = ${DOC_AGENT}; if (!d) return null;
     const comptes = [...d.querySelectorAll('.context-progress-count')].map((e) => e.textContent);
     return { compte: comptes[0] ?? null, total: comptes[1] ?? null,
+      attente: d.querySelector('[data-slot="context-progress-attente"]')?.textContent ?? null,
       part: d.querySelector('[data-slot="task-header-stats"]')?.textContent.match(/\\d+%/)?.[0] ?? null,
       barre: d.querySelector('.context-progress-used')?.style.width ?? null }; })()`);
   const direJauge = (j) => `${j?.compte ?? "rien"} (${j?.part ?? "sans %"}, barre ${j?.barre ?? "absente"})`;
@@ -291,7 +293,10 @@ export function installerCapacites2(banc) {
       return resultats;
     }
     const apresResume = await jauge(client);
-    console.log(`jauge juste après le résumé, avant la demande suivante : ${direJauge(apresResume)}`);
+    juger("après le résumé, la jauge n'annonce pas l'ancienne taille", `aucun compte ni pourcentage, « ${ATTENTE_JAUGE} »`,
+      `${direJauge(apresResume)}, ${apresResume.attente ?? "sans texte d'attente"}`,
+      apresResume.compte === null && apresResume.part === null && apresResume.attente === ATTENTE_JAUGE);
+    await image(contexte, "jauge-attente");
 
     if (!await envoyer(contexte, juger, "après le compactage", `${mot} CTX-QUATRE quatrième demande`, "CTX-REPONSE")) return resultats;
     const suite = requetes(espace).filter((r) => r.outils?.length && recus(r, "user").some((t) => t.includes("CTX-QUATRE"))).at(-1);

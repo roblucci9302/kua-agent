@@ -192,7 +192,9 @@ Ajouté :
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
   `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
   par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
-  (`kua_change`) : la barre de la jauge, de largeur nulle chez Kilo, prend sa place. `VscodeUserMessage.tsx`
+  (`kua_change`) : la barre de la jauge, de largeur nulle chez Kilo, prend sa place. `context/session.tsx` et
+  `ContextProgress.tsx` (`kua_change`) : après un résumé, la jauge n'annonce pas l'ancienne taille, elle attend la
+  demande suivante. `VscodeUserMessage.tsx`
   (`kua_change`) : le message de compactage montre un repère (`kua/compactage-repere.tsx`), qui dit le
   résumé en cours, fait ou raté d'après le message de résumé (`kua/compactage.ts`). Essai :
   `tests/unit/kua/capacites.test.ts`.

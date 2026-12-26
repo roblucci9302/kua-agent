@@ -9,7 +9,7 @@
     },
     {
       "nom": "Je suis la place qui reste, puis je compacte",
-      "attendu": "La jauge monte, son détail s’ouvre, le résumé la fait baisser et la conversation continue",
+      "attendu": "La jauge monte ; le fil dit le résumé en cours puis fait ; la jauge attend la demande suivante, puis baisse",
       "mode": "agent-contexte",
       "langue": "fr"
     },
