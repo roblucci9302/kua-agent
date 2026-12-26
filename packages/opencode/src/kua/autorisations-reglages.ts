@@ -90,6 +90,7 @@ export function cumuler({ herites, fusionner, fusionnerMarkdown }: Decor) {
   const piles: Record<Origine, Info> = { utilisateur: { ...herites.utilisateur }, projet: { ...herites.projet } }
   const regles: Record<Origine, Agents> = { utilisateur: { ...piles.utilisateur.agent }, projet: { ...piles.projet.agent } }
   const principaux: Partial<Record<Origine, readonly string[]>> = {}
+  const siennes: { conservation: Info } = { conservation: {} }
 
   const ajouter = (a: Origine, suivant: Info, confiance: boolean) => {
     piles[a] = fusionner(piles[a], garder(suivant), confiance)
@@ -102,6 +103,8 @@ export function cumuler({ herites, fusionner, fusionnerMarkdown }: Decor) {
       const a = origine(source)
       ajouter(a, suivant, confiance)
       principaux[a] = suivant.experimental?.primary_tools ?? principaux[a]
+      if (a === "utilisateur" && suivant.retention)
+        siennes.conservation = fusionner(siennes.conservation, { retention: suivant.retention }, confiance)
     },
     markdown(dossier: string, agents: Agents) {
       const a = deConfiance(dossier) ? "utilisateur" : "projet"
@@ -109,6 +112,11 @@ export function cumuler({ herites, fusionner, fusionnerMarkdown }: Decor) {
     },
     /** Les outils refusés aux sous-agents (`primary_tools`) : le projet en ajoute, il n'en retire pas à l'utilisateur. */
     principaux: () => principaux.projet && unique([...(principaux.utilisateur ?? []), ...principaux.projet]),
+    /**
+     * La suppression des vieilles conversations (`retention`), telle que l'utilisateur l'a réglée, ou rien. Elle vaut pour
+     * toute la machine : un projet ne l'allume, ne l'éteint, ni n'en change la durée.
+     */
+    conservation: () => siennes.conservation.retention,
     /** Les deux piles, encore à convertir comme la pile commune : `mode` devient `agent`, `tools` devient `permission`. */
     piles,
     finir: (): Autorisations | undefined => {

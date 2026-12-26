@@ -1035,6 +1035,12 @@ Marqués `kua_change` :
   lui-même. `experimental.primary_tools`, les outils refusés aux sous-agents : la liste du projet s'ajoute à la sienne.
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
+  La suppression des vieilles conversations (`retention`) efface celles de toute la machine : elle ne suit que les réglages de
+  l'utilisateur et de l'administrateur. Un projet ne l'allume, ne l'éteint, ni n'en change la durée ; la configuration que le
+  moteur donne ne porte plus ce qu'il en dit. Chaque passage relit d'abord les réglages : éteinte dans une autre fenêtre, elle
+  l'est partout.
+  Kilo refuse d'enregistrer un réglage de l'utilisateur qu'un fichier du projet recouvre. Il ne le refuse plus pour `retention`,
+  `permission` et `instructions`, où le projet ne recouvre rien.
   écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
   les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». « Masqué »
   et « désactivé » n'y viennent du projet que si le moteur les applique (M12b-2 ter). Choisir un modèle, pour un agent ou pour
@@ -1049,7 +1055,8 @@ Marqués `kua_change` :
   `registry.ts`, `code-mode.ts`, `read.ts`, `truncate.ts`), `cli/cmd/debug/agent.handler.ts` et, sous `kilocode/`,
   `permission/drain.ts`, `config/config.ts`, `tui/config.ts`, `agent/index.ts`, `session/prompt.ts`, `session/mode-reminders.ts`,
   `session/workflow-tools.ts`, `board/context.ts`, `tool/task.ts`, `config/overlay.ts`,
-  `server/httpapi/groups/config-console.ts` ; `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
+  `server/httpapi/groups/config-console.ts`, `server/httpapi/handlers/kilocode.ts` ;
+  `server/routes/instance/httpapi/` (`groups/config.ts`, `handlers/config.ts`) ;
   dans `kilo-vscode/`, `src/kilo-provider/work-style-apply-handler.ts` et, sous `webview-ui/src/`, `context/config.tsx`,
   `stories/StoryProviders.tsx` et six écrans de `components/settings/`.
   Limites connues. Un `allow` honnête d'un projet ne compte plus, même écrit par l'utilisateur dans les réglages de ce projet :

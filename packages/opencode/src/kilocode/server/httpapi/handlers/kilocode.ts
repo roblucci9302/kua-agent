@@ -592,6 +592,7 @@ export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode"
     const retentionRun = Effect.fn("KilocodeHttpApi.retentionRun")(function* (ctx: {
       payload: typeof RetentionRunPayload.Type
     }) {
+      yield* config.invalidate() // kua_change: another window may just have turned it off, and this folder not know yet
       const outcome = yield* KiloSessionRetention.run({ force: ctx.payload.force === true })
       if (!outcome.ran) return yield* retentionStatus()
       return { ...(yield* retentionActive()), last: outcome.result }
