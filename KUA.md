@@ -49,6 +49,7 @@ Ajouté :
   préchauffé, système en français, éditeur public seul). Médianes par `resumer-demarrage.mjs`.
   `chaud+<variante>+…`, `froid+…`, `pages+…` et `premier+…` comparent des variantes tour à tour sur la même machine (application déjà
   ouverte, ou copie neuve) ; les variantes changent la copie mesurée, jamais ce qui est livré.
+  `avant-sans-fichier` pose la page d'un autre run de `kua-extension.yml` (entrée `avant_run`), pour un avant/après.
   L'indexation de Spotlight est coupée avant de mesurer : elle prenait jusqu'aux trois quarts du processeur de ces Mac neufs.
   Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps

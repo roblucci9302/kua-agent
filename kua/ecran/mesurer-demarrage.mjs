@@ -344,7 +344,22 @@ const moteurTard = (racine) => {
   writeFileSync(chemin, `#!/bin/sh\nsleep 60\nexec "$0-reel" "$@"\n`, { mode: 0o755 });
   return () => renameSync(`${chemin}-reel`, chemin);
 };
+// La page de l'agent d'avant, pour comparer les deux sur la même machine : ses fichiers sont lus dans KUA_AVANT (le `dist`
+// d'un autre run de l'extension) et posés à la place des livrés dans la copie mesurée.
+const pageAvant = (racine) => {
+  const source = process.env.KUA_AVANT;
+  if (!source) throw new Error("variante « avant » sans KUA_AVANT");
+  const remises = ["webview.js", "webview.css", "agent-manager.js", "agent-manager.css"].map((nom) => {
+    const chemin = ressource(racine, "extensions", ID_AGENT, "dist", nom);
+    const livre = readFileSync(chemin);
+    writeFileSync(chemin, readFileSync(join(source, nom)));
+    console.log(`${nom} : ${livre.length} octets livrés, ${statSync(chemin).size} posés`);
+    return () => writeFileSync(chemin, livre);
+  });
+  return () => remises.forEach((remettre) => remettre());
+};
 const VARIANTES = {
+  "avant-sans-fichier": { poser: [pageAvant], suivi: { avecFichier: false } },
   "tel-quel": {},
   "agent-tot": { poser: [agentTot] },
   "moteur-tard": { poser: [moteurTard] },
