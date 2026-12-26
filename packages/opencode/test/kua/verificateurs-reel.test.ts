@@ -325,8 +325,10 @@ describe("kua verificateurs reel", () => {
     await monde.regler(ALLUME)
     await attendre("l'arrêt du serveur de dehors", () => !vivant(avant.pid))
     piege.effacer()
+    // Une conversation ouverte réglage allumé : l'application lit son bouton, le moteur le retient.
     const session = await monde.moteur.ouvrirSession(monde.projet)
-    await monde.ecrire("avant.txt", { session })
+    const bouton = async () => (await monde.moteur.lire<{ enabled: boolean }>(`/session/${session}/sandbox`, monde.projet)).enabled
+    expect(await bouton()).toBe(true)
     const pendant = await partir("deux.ts")
     expect(pendant.dehors).toEqual([])
 
@@ -336,7 +338,8 @@ describe("kua verificateurs reel", () => {
     const apres = await partir("trois.ts")
     expect(apres.dehors).toEqual(["ecrit-oxlint", "ecrit-tsc"])
 
-    // Cette conversation, ouverte réglage allumé, travaille encore dans le bac : ce qu'elle y écrit compte de nouveau.
+    // Son bouton est resté allumé : elle travaille encore dans le bac, et ce qu'elle y écrit compte de nouveau.
+    expect(await bouton()).toBe(true)
     await monde.ecrire("notes.txt", { session })
     expect(vivant(apres.pid)).toBe(false)
     piege.effacer()
