@@ -982,8 +982,10 @@ Marqués `kua_change` :
   L'écran des réglages montre et modifie les réglages de l'utilisateur, pas la liste mêlée, pour `permission`, `agent`, `tools`
   et `skills`. Le moteur les joint à la configuration qu'il donne (`siens` : `/config`, `/config/overlay`) dès qu'un projet
   écrit une autorisation, un agent, des compétences ou des références ; sinon rien ne change. La page d'un agent montre encore
-  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». À nous : `opencode/src/kua/siens.ts`,
-  `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`.
+  les consignes et le modèle qu'un projet lui donne ; ce qu'il durcit se lit dans son bloc « Permissions calculées ». « Masqué »
+  et « désactivé » n'y viennent du projet que si le moteur les applique (M12b-2 ter). Y choisir un
+  modèle part de la variante de l'utilisateur. À nous : `opencode/src/kua/siens.ts`,
+  `kilo-vscode/webview-ui/src/kua/siens.ts` ; essais `siens*.test.ts`, fixture `reglages-siens.tsx`.
   « Toujours » et l'approbation automatique lèvent la question du projet, jamais son refus. « Toujours » vaut jusqu'au
   rechargement du moteur ; l'approbation automatique d'une conversation reste avec elle.
   Modifié : `opencode/src/` `permission/index.ts`, `config/config.ts`, `agent/agent.ts`, `agent/subagent-permissions.ts`,

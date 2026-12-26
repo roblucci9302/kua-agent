@@ -14,14 +14,23 @@ export function sienne(config: Recue, attente: Partial<Config>): Config {
   return { ...config, permission, agent, tools, skills }
 }
 
+/** Comme dans le moteur (`opencode/src/kua/autorisations.ts`) : les agents de Kua qu'un projet ne cache pas. */
+const FERMES = new Set(["ask", "plan", "orchestrator"])
+
 /**
  * Un agent, tel que sa page le montre : ses consignes, son modèle et le reste comme il s'applique, projet compris, avec les
- * seules autorisations de l'utilisateur. Ce que la page enregistre part de `siennes`, jamais d'ici.
+ * seules autorisations de l'utilisateur. « Masqué » et « désactivé » : ceux du projet se taisent quand le moteur les écarte.
+ * `construit` : le moteur a cet agent dans sa liste. Ce que la page enregistre part de `siennes`, jamais d'ici.
  */
-export function agentMontre(melee: Config, siennes: Config, nom: string): AgentConfig {
+export function agentMontre(melee: Config, siennes: Config, nom: string, construit: boolean): AgentConfig {
   const agent = melee.agent?.[nom] ?? {}
   if (melee === siennes) return agent
-  const { permission: _permission, ...reste } = agent
-  const permission = siennes.agent?.[nom]?.permission
-  return permission === undefined ? reste : { ...reste, permission }
+  const sien = siennes.agent?.[nom]
+  const { permission: _permission, hidden, disable, ...reste } = agent
+  return {
+    ...reste,
+    permission: sien?.permission,
+    hidden: sien || FERMES.has(nom) ? sien?.hidden : hidden,
+    disable: sien || (FERMES.has(nom) && construit) ? sien?.disable : disable,
+  }
 }

@@ -39,7 +39,7 @@ const ModeEditView: Component<Props> = (props) => {
   const native = () => agent()?.native ?? false
   const [expanded, setExpanded] = createSignal(false)
 
-  const cfg = createMemo<AgentConfig>(() => agentMontre(melee(), config(), props.name)) // kua_change
+  const cfg = createMemo<AgentConfig>(() => agentMontre(melee(), config(), props.name, !!agent())) // kua_change
   const model = createMemo(() => parseModelString(cfg().model ?? undefined))
   const variants = createMemo(() => {
     const sel = model()
@@ -62,7 +62,8 @@ const ModeEditView: Component<Props> = (props) => {
   const selectModel = (providerID: string, modelID: string) => {
     const sel = { providerID, modelID }
     const list = Object.keys(provider.findModel(sel)?.variants ?? {})
-    update(modelPatch(providerID, modelID, list, cfg().variant))
+    // kua_change: the user's own variant, never the project's
+    update(modelPatch(providerID, modelID, list, config().agent?.[props.name]?.variant))
   }
 
   const selectVariant = (value: string) => {
