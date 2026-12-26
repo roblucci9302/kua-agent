@@ -1,5 +1,6 @@
 // kilocode_change - new file
 import { model as modelEnv } from "@/kilocode/process/env" // kua_change: M12b-3a
+import { preparer, suivre } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import type { Diagnostic } from "vscode-languageserver-types"
 import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
@@ -43,13 +44,18 @@ export namespace TsCheck {
     // reuse the cache and typically finish in ~200-400ms.
     const proc = (() => {
       try {
-        return Bun.spawn([bin, "--noEmit", "--pretty", "false", "--incremental"], {
+        // kua_change: start - M12b-3b: in the sandbox when it is on; `modelEnv`: none of Kua's internal access (M12b-3a)
+        const args = ["--noEmit", "--pretty", "false", "--incremental"]
+        const lance = preparer({ commande: bin, args, cwd: root, env: modelEnv() })
+        const check = Bun.spawn([lance.commande, ...lance.args], {
           cwd: root,
           stdout: "pipe",
           stderr: "pipe",
           windowsHide: true,
-          env: modelEnv(), // kua_change: M12b-3a, a project's checker sees none of Kua's internal access
+          env: lance.env,
         })
+        return suivre(check)
+        // kua_change: end
       } catch (error) {
         log.error("failed to spawn typescript checker", { root, bin, error })
         return undefined

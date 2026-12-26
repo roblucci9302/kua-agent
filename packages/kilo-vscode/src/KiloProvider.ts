@@ -92,7 +92,7 @@ import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
 import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
 import { sansLien } from "./kua/messages" // kua_change: M12b-1
-import { traduireAvertissements } from "./kua/projet" // kua_change: les programmes d'un projet (M12b-1)
+import { direLesVerificateurs, traduireAvertissements } from "./kua/projet" // kua_change: les programmes d'un projet (M12b-1)
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -5716,6 +5716,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       this.postMessage(message)
       return
     }
+
+    // kua_change: start - M12b-3b, un vérificateur de code n'a pas démarré dans la protection
+    if (event.type === "lsp.updated" && this.client && directory) {
+      void direLesVerificateurs(this.client, directory, phrase).catch((erreur: unknown) =>
+        console.warn("[Kilo New] KiloProvider: code checker notices not read", erreur),
+      )
+      return
+    }
+    // kua_change: end
 
     if (event.type === "kilo-sessions.remote-status-changed") {
       this.remoteService?.updateFromEvent({ enabled: event.properties.enabled, connected: event.properties.connected })

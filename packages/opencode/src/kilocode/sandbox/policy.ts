@@ -21,6 +21,8 @@ import { SandboxStore } from "./store"
 import * as Bac from "@/kua/bac" // kua_change: M12a
 import type { Besoin } from "@/kua/bac-git" // kua_change: M12a
 import { estSortie, type Sortie } from "@/kua/bac-sortie" // kua_change: M12a
+import { concerne } from "@/kua/bac-defaut" // kua_change: M12b-3b
+import { tenir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 export type Snapshot = SandboxStore.Snapshot
 export type Target = { id: SessionID; directory: string }
@@ -302,6 +304,11 @@ export function profilDuProjet(ctx: InstanceContext, config: Config.Info, lieux?
   const { mode, allowedHosts, writablePaths } = limits(SandboxConfig.resolve(config))
   return Bac.fermerLaMaison(profile(ctx, mode, writablePaths, allowedHosts, lieux, true), ctx.directory, writablePaths)
 }
+
+// M12b-3b: the sandbox of the code checkers that the user turned on; the agent's own, without network, whatever the settings say
+export function profilDesVerificateurs(ctx: InstanceContext, config: Config.Info, lieux?: Bac.Lieux) {
+  return profile(ctx, "deny", limits(SandboxConfig.resolve(config)).writablePaths, [], lieux, true)
+}
 // kua_change: end
 
 const read = Effect.fn("SandboxPolicy.read")(function* (directory: string, sessionID: SessionID) {
@@ -348,7 +355,11 @@ function current(
     const id = key(state.directory, sessionID)
     if (synced.get(id) !== expected) yield* inside ? reconcile(sessionID, expected) : refresh(sessionID, expected)
     if (revision !== expected) return yield* current(sessionID, inside)
-    return yield* snapshot(sessionID)
+    // kua_change: start - M12b-3b: before anything runs in the sandbox, no code checker of this project is left outside
+    const active = yield* snapshot(sessionID)
+    if (active.state.enabled && concerne(yield* Bac.LieuxCourants)) yield* Effect.promise(() => tenir(active.directory))
+    return active
+    // kua_change: end
   })
 }
 

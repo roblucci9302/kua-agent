@@ -907,8 +907,8 @@ Marqués `kua_change` :
   commits (ils écrivent `sequencer/head`), une branche dont le nom finit par `/head`, commits signés, dépendances npm
   prises sur git, un paquet ou une archive qui contient un fichier nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
   dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
-  Limites connues. Tournent hors du bac : les serveurs MCP, les greffons et les serveurs de langage que l'utilisateur a
-  réglés ; les lignes `!` d'une compétence de l'utilisateur, après un clic, et celles de ses commandes « / ». Restent ouverts les services de
+  Limites connues. Tournent hors du bac : les serveurs MCP et les greffons que l'utilisateur a réglés (ses serveurs de
+  langage y sont : M12b-3b, lot C) ; les lignes `!` d'une compétence de l'utilisateur, après un clic, et celles de ses commandes « / ». Restent ouverts les services de
   `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`,
   `node_modules` ; pour `.vscode`, voir M12b-3b, lot A), les secrets du projet et ceux déjà dans les variables de l'utilisateur, un autre dossier ordinaire (en
   lecture). Côté git : un sous-dossier ouvert rend tout son dépôt inscriptible après un accord ; un dépôt nu déjà présent
@@ -1097,8 +1097,8 @@ Marqués `kua_change` :
   en anglais comme tout ce que dit le moteur. Une commande de l'utilisateur
   qui appelle un programme du projet (`npm test`) le lance hors du bac, comme lui. Une commande de l'utilisateur dont le texte vient d'un
   `{file:…}` du projet reste la sienne. Un réglage JSON de l'utilisateur qui est un lien vers le projet garde ses `{env:…}` ;
-  un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet. Le
-  vérificateur TypeScript du projet tourne encore hors du bac. Les autorisations écrites dans le `.kilo` d'un dossier parent
+  un seul lien parmi ses réglages généraux, et toutes les commandes de ces réglages passent pour celles du projet.
+  Les autorisations écrites dans le `.kilo` d'un dossier parent
   hors de git comptent, elles aussi, comme celles du projet (M12b-2), même si l'utilisateur les y a mises lui-même.
 - **Les réglages de l'éditeur ne changent pas en silence (M12b-3b, lot A)**. Le dossier `.vscode` d'un projet et ses fichiers
   `*.code-workspace` peuvent faire lancer des programmes par l'éditeur, hors du bac.
@@ -1148,6 +1148,30 @@ Marqués `kua_change` :
   « allumé » quand rien n'était réglé, alors que le moteur est éteint ; les allumer s'enregistre (`true` ; un objet vide, non). Contrôle à distance, coupé dans Kua : son bloc et la
   commande « /remote » (`useSlashCommand.ts`) ne sont plus proposés, ni trouvés par la recherche (`settings-search.ts`). Essais : `tests/unit/kua/reglages.test.ts`,
   `opencode/test/kua/interrupteurs.test.ts` ; la recherche : `tests/unit/settings-search.test.ts`, de Kilo.
+- **Les vérificateurs de code tournent dans la protection (M12b-3b, lot C)**. Un serveur de langage, ou le vérificateur
+  TypeScript, exécute ce que range le projet (`node_modules`, environnements, greffons). Éteints d'origine ; quand
+  l'utilisateur les allume et que le bac est en vigueur sur Mac, dans l'application, ils tournent dans le bac des commandes de
+  l'agent, réseau coupé quel que soit le réglage du réseau, avec les mêmes variables que ces commandes. Les programmes lancés
+  avant eux (chercher un outil, lire sa version) y sont aussi. Un bac qui ne se prépare pas : rien ne part.
+  Qui décide : le réglage du bac. Allumé par le bouton d'une seule conversation, aussi : ces programmes sont communs à tout le
+  projet ; ceux qui tournaient dehors s'arrêtent avant l'outil suivant, et ils restent dans le bac jusqu'à ce que le projet soit
+  rouvert. Éteindre le bouton d'une conversation ne les en sort pas. Un réglage changé, un dossier ajouté ou un autre projet
+  ouvert les relance dans le bac du moment. Bac éteint par l'utilisateur : rien ne change.
+  Un vérificateur qui ne démarre pas dans le bac est dit une fois, en français ou en anglais, et n'est pas relancé tant que rien
+  n'a changé. L'agent attend au plus 5 s un serveur qui démarre ; il le retrouve quand il est prêt.
+  Biome demandait encore son paquet à npm quand un projet en rangeait un sans programme : c'est coupé, comme pour les autres.
+  À nous, dans `opencode/src/kua/` : `verificateurs-postes.ts` (qui tourne, sous quelle règle), `verificateurs.ts` (la règle),
+  une phrase de `projet-textes.ts` ; `kilo-vscode/src/kua/projet.ts` et `textes-hote.ts`.
+  Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `lsp/server.ts` (Biome), `util/process.ts` (l'unique passage des programmes que
+  lance un serveur, sondes comprises), `config/config.ts` et, sous `kilocode/`, `ts-check.ts`, `ts-client.ts`,
+  `sandbox/policy.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
+  témoin bac éteint, serveurs inventés), `verificateurs.test.ts` (système simulé), `kilo-vscode/tests/unit/kua/projet.test.ts`.
+  Limites. Aucun vrai serveur de langage n'a été essayé dans le bac. Ceux qui écrivent hors du projet ou demandent le réseau
+  (`gopls`, Rust et Cargo, conda, Java) peuvent ne pas démarrer, ou servir à moitié sans que Kua le sache ; ouvrir leurs caches
+  à tous les projets laisserait l'un préparer ce que l'autre exécutera. Le service commun de Biome passe par une prise
+  locale, que le bac sans réseau ferme. Un serveur parti dehors avant que le bac s'allume est arrêté, mais pas un programme qu'il
+  aurait détaché de lui. Comme pour les commandes : le reste du dossier personnel, hors secrets connus, se lit, et les
+  variables que l'utilisateur a posées lui-même sont transmises. Ailleurs que sur Mac dans l'application, rien ne change.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens
   suivis ; jamais la réponse de git, que les réglages du projet décident. Elle dit ce que le bac ouvre, ce que les outils
   tiennent pour « dans le projet » et où un `{file:…}` peut lire. Un seul lecteur, `core/src/kua/racine.ts`, n'accepte que les

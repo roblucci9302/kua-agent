@@ -58,6 +58,7 @@ import { garderChoixGlobal } from "@/kua/choix-modele" // kua_change
 import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
+import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -1208,7 +1209,8 @@ const layer = Layer.effect(
     })
 
     const warnings = Effect.fn("Config.warnings")(function* () {
-      return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command)])
+      const verificateurs = avisDe(yield* InstanceState.directory) // kua_change: M12b-3b
+      return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command), ...verificateurs]) // kua_change
     })
     // kilocode_change end
 

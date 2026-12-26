@@ -4,6 +4,7 @@ import launch from "cross-spawn"
 import { buffer } from "node:stream/consumers"
 import { errorMessage } from "./error"
 import { environnementGit, estGit } from "@opencode-ai/core/kua/racine" // kua_change
+import { preparer, suivre } from "@/kua/verificateurs-postes" // kua_change
 
 export type Stdio = "inherit" | "pipe" | "ignore" | number | Stream
 export type Shell = boolean | string
@@ -63,10 +64,13 @@ export function spawn(cmd: string[], opts: Options = {}): Child {
   opts.abort?.throwIfAborted()
 
   const env = opts.env === null ? {} : opts.env ? (opts.extendEnv === false ? opts.env : { ...process.env, ...opts.env }) : undefined // kilocode_change
-  const proc = launch(cmd[0], cmd.slice(1), {
+  // kua_change: start - M12b-3b: what a code checker starts, probes included, runs in the sandbox
+  const lance = preparer({ commande: cmd[0], args: cmd.slice(1), cwd: opts.cwd, env, shell: opts.shell })
+  const proc = launch(lance.commande, lance.args, {
     cwd: opts.cwd,
-    shell: opts.shell,
-    env: estGit(cmd[0]) ? environnementGit(cmd.slice(1), opts.cwd ?? process.cwd(), env) : env, // kua_change - la racine du projet
+    shell: lance.shell,
+    env: estGit(cmd[0]) ? environnementGit(cmd.slice(1), opts.cwd ?? process.cwd(), lance.env) : lance.env, // la racine du projet
+    // kua_change: end
     stdio: [opts.stdin ?? "ignore", opts.stdout ?? "ignore", opts.stderr ?? "ignore"],
     windowsHide: process.platform === "win32",
   })
@@ -111,7 +115,7 @@ export function spawn(cmd: string[], opts: Options = {}): Child {
 
   const child = proc as Child
   child.exited = exited
-  return child
+  return suivre(child) // kua_change: M12b-3b
 }
 
 export async function run(cmd: string[], opts: RunOptions = {}): Promise<Result> {

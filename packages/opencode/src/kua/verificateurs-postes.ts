@@ -1,0 +1,250 @@
+// kua_change: module de Kua (M12b-3b, lot C) : dans quel bac tournent les vérificateurs de code d'un projet.
+//
+// Serveurs de langage et vérificateur TypeScript servent toutes les conversations d'un projet, et vivent plus longtemps
+// qu'un outil : aucun bac d'outil ne les tient. Chaque projet ouvert a donc un poste, et le poste une garde : la règle du
+// moment, et tout ce qui a été lancé sous elle. Quand la règle change, la garde est relevée : ses programmes s'arrêtent, rien
+// de ce qu'elle avait commencé ne part plus, et le prochain fichier signalé les relance sous la nouvelle.
+//
+// Un vérificateur lance ses programmes par `Process.spawn` (`util/process.ts`), sondes comprises, ou par `ts-check.ts` : les
+// deux passent par `preparer`, qui lit la garde du lancement en cours. Hors d'un vérificateur, elle ne change rien.
+// Qui choisit la règle : `verificateurs.ts`.
+import { AsyncLocalStorage } from "node:async_hooks"
+import type { ChildProcess } from "node:child_process"
+import { Effect } from "effect"
+import { confine, type Profile } from "@kilocode/sandbox"
+import * as Log from "@opencode-ai/core/util/log"
+import { GlobalBus } from "@/bus/global"
+import { model as modelEnv } from "@/kilocode/process/env"
+import { avertir } from "./projet-textes"
+
+const log = Log.create({ service: "kua-verificateurs" })
+
+/** Le temps d'un départ, sondes comprises ; ensuite, le serveur a encore 45 s pour répondre (`lsp/client.ts`). */
+const DEPART_MS = 45_000
+/** Ce que l'agent attend d'un serveur qui démarre. Il continue sans lui, et le retrouve quand il est prêt. */
+const PATIENCE_MS = 5_000
+/** Ce qu'un programme a pour s'arrêter de lui-même. */
+const ARRET_MS = 1_500
+
+/** `refus` : le bac ne se prépare pas ; rien ne part, surtout pas dehors. */
+export type Regle =
+  | { readonly sorte: "libre" }
+  | { readonly sorte: "bac"; readonly bac: Profile }
+  | { readonly sorte: "refus"; readonly raison: string }
+
+export const LIBRE: Regle = { sorte: "libre" }
+
+interface Programme {
+  kill(signal?: NodeJS.Signals): unknown
+  readonly exited: Promise<number>
+}
+
+/** Un vérificateur en train de partir : ce qu'il lance est tenu par la même garde, du premier au dernier programme. */
+interface Lancement {
+  readonly garde: Garde
+  readonly nom: string
+  readonly programmes: Set<Programme>
+  clos: boolean
+}
+
+const enCours = new AsyncLocalStorage<Lancement>()
+
+interface Poste {
+  readonly dossier: string
+  /** Une conversation de ce projet a servi dans le bac : ses vérificateurs n'en sortent plus avant qu'il soit rouvert. */
+  tenu: boolean
+  garde?: Garde
+  /** Oublie les vérificateurs connus, tout de suite, puis les ferme. */
+  readonly detacher: Set<() => Promise<unknown>>
+  releve: Promise<unknown>
+  readonly avis: Map<string, { path: string; message: string; detail: string }>
+}
+
+const postes = new Map<string, Poste>()
+
+function posteDe(dossier: string): Poste {
+  const connu = postes.get(dossier)
+  if (connu) return connu
+  const neuf: Poste = { dossier, tenu: false, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
+  postes.set(dossier, neuf)
+  return neuf
+}
+
+const erreur = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+function dansLeTemps<T>(attendu: Promise<T>, delai: number, trop: () => T | Promise<T>): Promise<T> {
+  const { promise, resolve, reject } = Promise.withResolvers<T>()
+  const minuterie = setTimeout(() => {
+    try {
+      resolve(trop())
+    } catch (cause) {
+      reject(cause)
+    }
+  }, delai)
+  attendu.then(resolve, reject).finally(() => clearTimeout(minuterie))
+  return promise
+}
+
+export class Garde {
+  private relevee = false
+  private readonly programmes = new Set<Programme>()
+  private readonly attentes = new WeakMap<Promise<unknown>, Promise<unknown>>()
+
+  constructor(
+    private readonly poste: Poste,
+    readonly regle: Regle,
+  ) {}
+
+  /** Lance un vérificateur : tout programme qu'il démarre suit la règle. Bac éteint : comme avant. */
+  lancer<T>(nom: string, agir: () => Promise<T>): Promise<T> {
+    const lancement: Lancement = { garde: this, nom, programmes: new Set(), clos: false }
+    const depart = enCours.run(lancement, agir)
+    if (this.regle.sorte === "libre") return depart
+    return dansLeTemps(depart, DEPART_MS, () => {
+      lancement.clos = true
+      for (const programme of lancement.programmes) programme.kill("SIGKILL")
+      throw new Error("it did not start in time")
+    })
+  }
+
+  /** Le serveur est prêt, ou il s'est arrêté : inutile alors d'attendre sa réponse. */
+  pret<T>(processus: ChildProcess, reponse: Promise<T>): Promise<T> {
+    if (this.regle.sorte === "libre") return reponse
+    const arrete = new Promise<never>((_, refuser) => {
+      const dire = () => refuser(new Error(`it stopped (${processus.exitCode ?? processus.signalCode ?? "not started"})`))
+      processus.once("exit", dire)
+      processus.once("error", dire)
+      if (processus.exitCode !== null || processus.signalCode !== null) dire()
+    })
+    return Promise.race([reponse, arrete])
+  }
+
+  /** Ce que l'agent attend de ce départ ; la même attente pour tous ceux qui le demandent. */
+  attendre<T>(depart: Promise<T | undefined>): Promise<T | undefined> {
+    if (this.regle.sorte === "libre") return depart
+    const connue = this.attentes.get(depart)
+    if (connue) return connue as Promise<T | undefined> // as : rangée ci-dessous sous cette même clé
+    const attente = dansLeTemps(depart, PATIENCE_MS, () => undefined)
+    this.attentes.set(depart, attente)
+    return attente
+  }
+
+  /** Ce vérificateur n'a pas démarré dans le bac : l'utilisateur l'apprend, une fois. */
+  dire(nom: string, cause: unknown) {
+    if (this.regle.sorte === "libre" || this.relevee) return
+    log.warn("code checker did not start in the sandbox", { nom, raison: erreur(cause) })
+    const { avis, dossier } = this.poste
+    if (avis.has(nom)) return
+    // Un nom ne s'affiche que sans espace (`projet-textes.ts`) ; un de ceux de Kilo en porte une.
+    avis.set(nom, { path: dossier, ...avertir({ sorte: "verificateur", nom: nom.replaceAll(" ", "-") }) })
+    GlobalBus.emit("event", { directory: dossier, payload: { type: "lsp.updated", properties: {} } })
+  }
+
+  /** Le programme, prêt à partir sous la règle. Lève plutôt que de laisser partir dehors. */
+  preparer(lancement: Lancement, demande: Demande): Demande {
+    if (this.relevee || lancement.clos) throw new Error("this code checker was stopped")
+    if (this.regle.sorte === "libre") return demande
+    try {
+      if (this.regle.sorte === "refus") throw new Error(this.regle.raison)
+      const { commande, args, cwd, env, shell } = demande
+      const confinee = Effect.runSync(
+        Effect.scoped(confine(this.regle.bac, { command: commande, args, cwd, shell, environment: modelEnv(env) })),
+      )
+      return { commande: confinee.command, args: [...confinee.args], cwd, env: { ...confinee.environment }, shell: false }
+    } catch (cause) {
+      this.dire(lancement.nom, cause)
+      throw cause
+    }
+  }
+
+  suivre(lancement: Lancement, programme: Programme) {
+    const oublier = () => {
+      this.programmes.delete(programme)
+      lancement.programmes.delete(programme)
+    }
+    this.programmes.add(programme)
+    lancement.programmes.add(programme)
+    programme.exited.then(oublier, oublier)
+  }
+
+  /** Arrête tout ce qui tourne sous cette garde. `detacher` est appelé avant la première attente. */
+  async relever() {
+    this.relevee = true
+    const fermetures = [...this.poste.detacher].map((detacher) => detacher())
+    const programmes = [...this.programmes]
+    for (const programme of programmes) programme.kill("SIGTERM")
+    const arrets = Promise.allSettled([...fermetures, ...programmes.map(({ exited }) => exited)])
+    await dansLeTemps<unknown>(arrets, ARRET_MS, () => undefined)
+    for (const programme of this.programmes) programme.kill("SIGKILL")
+  }
+}
+
+/** Un programme sur le point de partir. */
+export interface Demande {
+  readonly commande: string
+  readonly args: string[]
+  readonly cwd?: string | undefined
+  readonly env?: NodeJS.ProcessEnv | undefined
+  readonly shell?: boolean | string | undefined
+}
+
+/** À appeler juste avant de lancer un programme : le même, dans le bac si un vérificateur le lance. */
+export function preparer(demande: Demande): Demande {
+  const lancement = enCours.getStore()
+  return lancement ? lancement.garde.preparer(lancement, demande) : demande
+}
+
+/** À appeler juste après : la garde saura l'arrêter. */
+export function suivre<P extends Programme>(programme: P): P {
+  const lancement = enCours.getStore()
+  lancement?.garde.suivre(lancement, programme)
+  return programme
+}
+
+function relever(poste: Poste) {
+  const ancienne = poste.garde
+  poste.garde = undefined
+  poste.avis.clear()
+  if (ancienne) poste.releve = Promise.all([poste.releve, ancienne.relever()])
+  return poste.releve
+}
+
+/** La garde de ce projet sous cette règle. `undefined` : la règle est libre, mais ce projet est tenu. */
+export async function garder(dossier: string, regle: Regle): Promise<Garde | undefined> {
+  const poste = posteDe(dossier)
+  if (regle.sorte === "libre" && poste.tenu) return undefined
+  if (poste.garde && !memeRegle(poste.garde.regle, regle)) void relever(poste)
+  const garde = (poste.garde ??= new Garde(poste, regle))
+  await poste.releve
+  return garde
+}
+
+/** Un bac se compare en entier : un dossier ajouté, un autre projet ouvert ou un lien de l'éditeur en font un autre. */
+const memeRegle = (une: Regle, autre: Regle) => JSON.stringify(une) === JSON.stringify(autre)
+
+/**
+ * Une conversation de ce projet sert dans le bac : ce que l'agent y prépare ne doit réveiller aucun vérificateur parti dehors.
+ * Rend la main quand ceux-ci sont arrêtés.
+ */
+export async function tenir(dossier: string) {
+  const poste = posteDe(dossier)
+  poste.tenu = true
+  await (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)
+}
+
+/** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */
+export function ouvrir(dossier: string, detacher: () => Promise<unknown>) {
+  const poste = posteDe(dossier)
+  poste.detacher.add(detacher)
+  return async () => {
+    if (poste.detacher.size === 1) {
+      const arret = relever(poste)
+      postes.delete(dossier)
+      await arret
+    }
+    poste.detacher.delete(detacher)
+  }
+}
+
+/** Ce qu'il faut dire à l'utilisateur de ce projet. */
+export const avisDe = (dossier: string) => [...(postes.get(dossier)?.avis.values() ?? [])]

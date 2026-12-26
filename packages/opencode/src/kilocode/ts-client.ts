@@ -27,7 +27,10 @@ export namespace TsClient {
     Schema.Struct({ serverID: Schema.String, path: Schema.String }),
   )
 
-  export function create(input: { root: string; ctx?: InstanceContext }): LSPClient.Info {
+  // kua_change: M12b-3b, `lancer`: how a check starts, in the sandbox or not
+  type Lancer = (check: () => ReturnType<typeof TsCheck.run>) => ReturnType<typeof TsCheck.run>
+  export function create(input: { root: string; ctx?: InstanceContext; lancer?: Lancer }): LSPClient.Info {
+    const lancer: Lancer = input.lancer ?? ((check) => check()) // kua_change
     const diagnostics = new Map<string, LSPClient.Diagnostic[]>()
     const ctx = input.ctx ?? capture()
     let revision = 0
@@ -60,7 +63,7 @@ export namespace TsClient {
       const controller = new AbortController()
       const start = Date.now()
       const clock = performance.now()
-      const promise = TsCheck.run(client.root, controller.signal)
+      const promise = lancer(() => TsCheck.run(client.root, controller.signal)) // kua_change: M12b-3b
         .then(async (result) => {
           if (closed || current !== revision || result === undefined) return
           diagnostics.clear()

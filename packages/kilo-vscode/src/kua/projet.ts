@@ -1,7 +1,8 @@
 // kua_change: fichier propre à Kua (M12b-1). Ce que le moteur dit des programmes fournis par un projet, dans la langue de
 // l'utilisateur. Le moteur écrit une phrase en anglais et, dans `detail`, ce qu'elle raconte
 // (`opencode/src/kua/projet-textes.ts`) : seul ce détail est lu ici. Ces avertissements passent avant les autres.
-import type { ConfigWarningsResponse } from "@kilocode/sdk/v2/client"
+import * as vscode from "vscode"
+import type { ConfigWarningsResponse, KiloClient } from "@kilocode/sdk/v2/client"
 
 type Avertissement = ConfigWarningsResponse[number]
 type Traduire = (cle: string, valeurs?: Record<string, string | number>) => string
@@ -43,6 +44,8 @@ function phrase(avis: Record<string, unknown>, t: Traduire): string | undefined 
     const nom = nommer([avis.nom], t("kua.projet.nomDeValeur"))
     return t("kua.projet.reference", { nom, reglages: String(avis.reglages) })
   }
+  if (avis.sorte === "verificateur")
+    return t("kua.projet.verificateur", { nom: nommer([avis.nom], t("kua.projet.nomDeVerificateur")) })
   if (avis.sorte !== "programmes") return undefined
   const liste = [
     ["greffons", nommer(avis.greffons, programme)],
@@ -52,8 +55,25 @@ function phrase(avis: Record<string, unknown>, t: Traduire): string | undefined 
   return t("kua.projet.programmes", { reglages: String(avis.reglages), liste: liste.join(" ; ") })
 }
 
-/** Les avertissements à montrer, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */
-export function traduireAvertissements(liste: readonly Avertissement[], t: Traduire): Avertissement[] {
+const deVerificateur = ({ detail }: Avertissement) => lire(detail)?.sorte === "verificateur"
+
+/** Déjà dits dans cette fenêtre : plusieurs panneaux écoutent le même moteur, qui redit sa liste à chaque changement. */
+const dits = new Set<string>()
+
+/** Montre les vérificateurs de code qui n'ont pas démarré : ils se réveillent en plein travail, bien après l'ouverture. */
+export async function direLesVerificateurs(client: KiloClient, directory: string, t: Traduire) {
+  const { data } = await client.config.warnings({ directory })
+  for (const avis of (data ?? []).filter(deVerificateur)) {
+    const cle = `${avis.path}\0${avis.detail}`
+    if (dits.has(cle)) continue
+    dits.add(cle)
+    void vscode.window.showWarningMessage(phrase(lire(avis.detail) ?? {}, t) ?? avis.message)
+  }
+}
+
+/** Les avertissements de l'ouverture, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */
+export function traduireAvertissements(recus: readonly Avertissement[], t: Traduire): Avertissement[] {
+  const liste = recus.filter((un) => !deVerificateur(un))
   const deKua = liste.filter(({ detail }) => detail?.startsWith(MARQUE))
   const autres = liste.filter((un) => !deKua.includes(un))
   return [
