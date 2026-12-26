@@ -52,7 +52,7 @@ const extension = (langue: "fr" | "en"): Textes => [
 
 // Un paramètre {{…}}, une adresse ou le dossier des copies sur le disque ne sont pas des mots.
 const HORS_MOTS = /\{\{[^}]*\}\}|https?:\/\/\S+|\.kilo\/worktrees/g
-const MOTS = /(?<![\p{L}\p{N}_])(?:worktrees?|sessions?)(?![\p{L}\p{N}_])/iu
+const MOTS = /(?<![\p{L}\p{N}_])(?:worktrees?|sessions?|arbres? de travail)(?![\p{L}\p{N}_])/iu
 // Les seuls textes où « session » ne désigne pas une conversation.
 const PERMIS: Record<string, string> = {
   "kua.connexion.raison.fermee": "la session de connexion au compte, pas une conversation",
@@ -67,7 +67,7 @@ const fautifs = (textes: Textes, motif: RegExp) =>
 describe("kua vocabulaire", () => {
   it("le motif voit « worktree » et « session », pas les noms de fichiers ni d'outils", () => {
     const voit = (texte: string) => fautifs([["cle", texte]], MOTS).length === 1
-    for (const texte of ["Nouveau Worktree", "des worktrees", "LOCAL ET WORKTREES", "la session", "2 Sessions", "l'ID de session"])
+    for (const texte of ["Nouveau Worktree", "des worktrees", "LOCAL ET WORKTREES", "Arbre de travail", "la session", "2 Sessions", "l'ID de session"])
       expect(voit(texte), texte).toBe(true)
     for (const texte of ["dans .kilo/worktrees", "{{session}}", "browser_open", "session_id", "possession"])
       expect(voit(texte), texte).toBe(false)
@@ -81,6 +81,17 @@ describe("kua vocabulaire", () => {
 
   it("aucun texte français de l'extension ne dit « worktree » ni « session »", () => {
     expect(fautifs(extension("fr"), MOTS)).toEqual([])
+  })
+
+  it("une réécriture de Kilo ne remplace jamais un texte écrit par Kua", () => {
+    const siens = new Set(clesDe("webview-ui/src/kua/textes.ts"))
+    expect(clesDe("webview-ui/src/kua/vocabulaire.ts").filter((cle) => siens.has(cle))).toEqual([])
+  })
+
+  it("la carte qui ouvre le dossier .git dit que la commande reste sous protection", () => {
+    const carte = "notification.permission.descriptionSandboxEscalation"
+    expect(new Map(panneau("fr")).get(carte)).toStartWith("La commande reste sous protection.")
+    expect(new Map(panneau("en")).get(carte)).toStartWith("The command stays protected.")
   })
 
   it("chaque exception sert encore", () => {
