@@ -179,6 +179,9 @@ Ajouté :
   `versions` (préparer, valider et pousser vers un distant nu jetable, jugé par son `git log`). Le banc règle le profil
   jetable pour que la boîte « enregistrer » et les confirmations soient dessinées par l'éditeur. Chaque mode a son témoin
   `-temoin` qui doit sortir rouge (un scénario chacun, `temoin-*.json` : le compte rendu s'arrête à la première étape rouge).
+  Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
+  essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
+  modèle reçoit.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le
@@ -305,6 +308,7 @@ Ajouté :
   `design/tokens/generer.mjs` du projet, ne pas la modifier ici) ; `kua-kilo-ui.css` donne aux
   jetons de kilo-ui (`--text-*`, `--surface-*`, `--border-*`, `--icon-*`, rayons, ombres,
   polices) les valeurs `--kua-*`, sur `body` (le sombre de Kua s'applique à partir de `body`),
+  les `--text-invert-*` prenant l'encre et non le texte sur encre, car leur fond (`--surface-float-base`) est clair en clair,
   et neutralise les encadrés colorés et fonds teintés de Kilo (bandeaux, dock d'autorisation,
   question « warning », carte d'erreur) par des règles préfixées de `body`, sans toucher aux
   feuilles de Kilo. Sur `body` aussi : `font-family`, `--vscode-font-family` (Geist) et
@@ -312,7 +316,8 @@ Ajouté :
   kilo-ui lisent. `kua-polices.css` déclare Geist et Geist Mono (`@font-face`, graisses 100 à
   900) depuis `polices/` (WOFF2 variables du paquet npm `geist` 1.9.2, licence SIL OFL 1.1 dans
   `polices/LICENSE.txt`) ; l'esbuild de l'extension copie les `.woff2` dans `dist/` (chargeur
-  `file`), la webview les charge sous sa CSP `font-src`. `kua-fil.css` donne au fil de conversation
+  `file`), la webview les charge sous sa CSP `font-src`, et le texte se lit
+  dans la police du système en attendant (`swap`). `kua-fil.css` donne au fil de conversation
   la forme de la maquette `Page-Agent-Etats` (2e colonne) : bulle de l'utilisateur (`--kua-relief`,
   rayon 16 16 6 16, 10 × 13, 272 px au plus, 13 px, interligne 1,45, sans bord), réponse
   (`--kua-texte-2`, 13 px, interligne 1,5, 14 px entre paragraphes), code en ligne (Geist Mono
@@ -448,6 +453,18 @@ Modifié :
   `webview-ui/src/kua/tutoiement.ts` et `src/kua/tutoiement-hote.ts`, lus par `textes.ts` et `textes-hote.ts` ; la carte de
   commande muette dit « (aucune sortie) » (`kilo-ui/src/kua/sortie-vide.ts`, `kua_change` dans `message-part.tsx`). Essai :
   `tests/unit/kua/tutoiement.test.ts` (`kua tutoiement`), qui nomme tout « vous » rapporté par une reprise de Kilo.
+- Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
+  Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
+  `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle
+  « Agents » dans toutes les langues : `nomAgents` (`src/kua/marque.ts`) remplace « Agent Manager » aux mêmes points de
+  lecture que le filtre des noms et dans `kua/filtrer-manifeste.ts`. Fichiers de Kilo (`kua_change`) dans
+  `src/agent-manager/` : `vscode-host.ts` (onglet, dialogues), `AgentManagerProvider.ts`, `worktree-doctor.ts` et
+  `worktree-diagnostics.ts` (canal « Kua Agents »), `task-runner.ts` (tâche « Préparation (…) » ; la définition de la
+  tâche ne change pas), `setup-script-template.ts` (le script proposé ne nomme plus Kilo). Essai :
+  `tests/unit/kua/vocabulaire.test.ts` (`kua vocabulaire` ; le double `tests/setup/vscode-mock.ts` porte des
+  tâches vides, `kua_change`), qui nomme tout « worktree » ou « session » (conversation)
+  qu'une reprise de Kilo ferait paraître en français. Restent en anglais, écrits en dur par Kilo : descriptions de
+  commandes, quelques libellés d'accessibilité et messages d'erreur.
 - Les finitions du panneau (essai `tests/unit/kua/finitions.test.ts`, `kua finitions`) :
   - « La protection » remplace « sandbox » et « bac à sable » dans tout texte affiché, en français et en anglais
     (`webview-ui/src/kua/textes.ts`, `src/kua/textes-hote.ts`) ; `kua/filtrer-manifeste.ts` fait de même pour la seule

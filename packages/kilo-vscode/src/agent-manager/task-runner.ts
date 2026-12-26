@@ -2,7 +2,9 @@
  * VS Code adapter implementing the RunTask callback via vscode.tasks API.
  */
 
+import * as path from "node:path" // kua_change: nom de tâche
 import * as vscode from "vscode"
+import { t } from "../services/i18n" // kua_change: nom de tâche traduit
 import { setupTaskIdentity, type SetupTaskConfig } from "./SetupScriptRunner"
 
 const GRACE_MS = 250
@@ -14,7 +16,9 @@ export async function executeVscodeTask(config: SetupTaskConfig): Promise<number
     env: config.env,
   })
   const identity = setupTaskIdentity(config)
-  const task = new vscode.Task(identity.definition, vscode.TaskScope.Workspace, identity.name, "Kua", proc, []) // kua_change: nom affiché
+  // kua_change: nom affiché de la tâche, dans la langue de l'utilisateur (le code ne se fie qu'à la définition)
+  const name = t("kua.script.tache", { dossier: path.basename(config.cwd) })
+  const task = new vscode.Task(identity.definition, vscode.TaskScope.Workspace, name, "Kua", proc, []) // kua_change: nom affiché
   task.presentationOptions = {
     reveal: vscode.TaskRevealKind.Always,
     panel: vscode.TaskPanelKind.Dedicated,

@@ -208,6 +208,20 @@ const mockVscode = {
   },
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
   ViewColumn: { One: 1, Two: 2, Three: 3 },
+  // kua_change: start - le nom de la tâche du script de préparation (kua vocabulaire) ; l'essai pose les fonctions
+  tasks: {} as Record<string, unknown>,
+  ProcessExecution: class {},
+  Task: class {
+    constructor(
+      public definition: unknown,
+      public scope: unknown,
+      public name: string,
+    ) {}
+  },
+  TaskScope: { Workspace: 2 },
+  TaskRevealKind: { Always: 1 },
+  TaskPanelKind: { Dedicated: 2 },
+  // kua_change: end
 }
 
 mock.module("vscode", () => mockVscode)

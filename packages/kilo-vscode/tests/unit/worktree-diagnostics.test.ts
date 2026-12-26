@@ -141,7 +141,7 @@ describe("runDoctor", () => {
     })
 
     // A command that reveals nothing looks like a command that did nothing.
-    expect(lines).toEqual(["Kua Agent Manager — no project is open."]) // kua_change: nom affiché
+    expect(lines).toEqual(["Kua Agents — no project is open."]) // kua_change: nom affiché
     expect(revealed).toBe(1)
   })
 

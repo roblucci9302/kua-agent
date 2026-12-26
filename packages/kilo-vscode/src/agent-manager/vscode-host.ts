@@ -72,7 +72,7 @@ export class VscodeHost implements Host {
   }): PanelContext {
     const panel = vscode.window.createWebviewPanel(
       "kilo-code.new.AgentManagerPanel",
-      "Agent Manager",
+      "Agents", // kua_change: nom affiché
       vscode.ViewColumn.One,
       {
         enableScripts: true,
@@ -125,7 +125,7 @@ export class VscodeHost implements Host {
       styleUri: panel.webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "agent-manager.css")),
       iconsBaseUri: panel.webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "assets", "icons")),
       workerUri: panel.webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "shiki-worker.js")),
-      title: "Agent Manager",
+      title: "Agents", // kua_change: nom affiché
       port,
       browserAutomation: this.browserAutomation(),
       agentManagerSplash: buildChatSettingsMessage().settings.agentManagerSplash,
@@ -138,7 +138,7 @@ export class VscodeHost implements Host {
       tabTitle: (title) => {
         panel.title = title
       },
-      tabLabel: "Agent Manager",
+      tabLabel: "Agents", // kua_change: nom affiché
       platform: PLATFORM,
       snapshotInitialization: SNAPSHOT_INITIALIZATION,
       slimEditMetadata: true,
@@ -300,7 +300,8 @@ export class VscodeHost implements Host {
       canSelectFolders: true,
       canSelectMany: false,
       openLabel: vscode.l10n.t("Select Folder"),
-      title: opts?.title ?? vscode.l10n.t("Add Project to Agent Manager"),
+      // kua_change: nom affiché
+      title: opts?.title ?? vscode.l10n.t("Add Project to Agents"),
       defaultUri: opts?.defaultPath ? vscode.Uri.file(opts.defaultPath) : undefined,
     })
     return uris?.at(0)?.fsPath
@@ -434,7 +435,8 @@ export class VscodeHost implements Host {
 
   async approveBrowserNavigation(origin: string): Promise<boolean> {
     const answer = await vscode.window.showWarningMessage(
-      `Allow the Agent Manager browser to navigate to ${origin}?`,
+      // kua_change: nom affiché
+      `Allow the Agents browser to navigate to ${origin}?`,
       { modal: true },
       "Allow",
     )
