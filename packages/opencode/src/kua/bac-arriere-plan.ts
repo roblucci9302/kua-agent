@@ -42,13 +42,26 @@ export function confiner(bac: Profile, lancement: Lancement): Promise<Lancement>
   )
 }
 
-/** Ce processus écrit dans son bac après la fin de l'outil qui l'a lancé : il compte tant qu'il vit (M12b-3b). */
-export async function tenirPendant<P extends ChildProcess>(bac: Profile, lancer: () => Promise<P>): Promise<P> {
-  const { lacher } = tenir(bac.filesystem.allowWrite.map((regle) => regle.path))
-  const processus = await lancer()
-  processus.once("exit", lacher)
-  processus.once("error", lacher)
-  return processus
+/** Les dossiers où ce bac laisse écrire. */
+export const inscriptibles = (bac: Profile) => bac.filesystem.allowWrite.map((regle) => regle.path)
+
+/**
+ * Lance un processus qui écrira dans son bac après la fin de l'outil : il compte tant qu'il vit, et ne part qu'une fois arrêtés
+ * les vérificateurs de dehors (M12b-3b). Hors du bac, rien ne change.
+ */
+export async function tenirPendant<P extends ChildProcess>(bac: Profile | undefined, lancer: () => Promise<P>): Promise<P> {
+  if (!bac) return lancer()
+  const { arretes, lacher } = tenir(inscriptibles(bac))
+  try {
+    await arretes
+    const processus = await lancer()
+    processus.once("exit", lacher)
+    processus.once("error", lacher)
+    return processus
+  } catch (cause) {
+    lacher()
+    throw cause
+  }
 }
 
 /** Un processus lancé dans le bac ne repart jamais dehors, même demandé par l'écran ou après un redémarrage. */

@@ -7,7 +7,7 @@
 //
 // Une commande qui a servi dans un bac a pu changer ce qu'exécutent les vérificateurs de tout projet où ce bac laisse écrire (un
 // même dépôt s'ouvre par sa racine et par ses sous-dossiers) : aucun ne part plus dehors (`tenir`), jusqu'à la fin du moteur ou
-// jusqu'à ce que l'utilisateur éteigne le réglage du bac (`lireLeReglage`).
+// jusqu'à ce que l'utilisateur éteigne le bac à la page « Protection » (`oublier`).
 //
 // Un vérificateur lance ses programmes par `Process.spawn` (`util/process.ts`), sondes comprises, ou par `ts-check.ts` : les
 // deux passent par `preparer`, qui lit la garde du lancement en cours. Hors d'un vérificateur, elle ne change rien.
@@ -21,10 +21,9 @@ import * as Log from "@opencode-ai/core/util/log"
 import { which } from "@opencode-ai/core/util/which"
 import { GlobalBus } from "@/bus/global"
 import { model as modelEnv } from "@/kilocode/process/env"
-import type { Info } from "@/config/config"
 import type { InstanceContext } from "@/project/instance-context"
+import { dossiersDesPersistants } from "./bac-persistants"
 import { seRecouvrent } from "./bac-racines"
-import { enVigueur } from "./projet"
 import { avertir } from "./projet-textes"
 
 const log = Log.create({ service: "kua-verificateurs" })
@@ -84,9 +83,8 @@ const postes = new Map<string, Poste>()
 const ecrits = new Set<string>()
 /** Ce que laissent écrire les bacs qui servent en ce moment. */
 const ouverts = new Set<readonly string[]>()
-let lectures = 0
-/** La dernière lecture des réglages de l'utilisateur ; `allume` : le bac y était en vigueur. */
-let connu = { rang: 0, allume: false }
+/** Les serveurs persistants d'un moteur d'avant ont-ils été comptés ? */
+let repris = false
 
 const vrai = (dossier: string) =>
   Effect.runSync(canonicalize(dossier).pipe(Effect.orElseSucceed(() => path.resolve(dossier))))
@@ -292,6 +290,8 @@ function relever(poste: Poste) {
 /** La garde de ce projet sous cette règle. `undefined` : la règle est libre, mais un bac a laissé écrire dans ce projet. */
 export async function garder(projet: Projet, regle: Regle): Promise<Garde | undefined> {
   const poste = posteDe(projet)
+  if (!repris) for (const dossier of dossiersDesPersistants()) ecrits.add(dossier)
+  repris = true
   if (regle.sorte === "libre" && atteint(poste.lieux, ecrits)) return undefined
   if (poste.garde && !memeRegle(poste.garde.regle, regle)) void relever(poste)
   const garde = (poste.garde ??= new Garde(poste, regle))
@@ -316,21 +316,12 @@ export function tenir(inscriptibles: readonly string[]) {
 }
 
 /**
- * Le moteur commence à lire les réglages de l'utilisateur, sans ceux d'aucun projet ; rend de quoi dire ce qu'il y a lu. Le bac
- * passe d'allumé à éteint : ce qui était retenu s'oublie, sauf ce que tiennent les bacs encore ouverts. Une lecture dépassée
- * par une plus récente ne dit rien, ni un fichier vide, surpris pendant qu'on l'écrit.
+ * L'utilisateur vient d'éteindre le bac : ce qui était retenu s'oublie, sauf là où écrivent encore un outil ou un serveur du
+ * bac. Le seul appelant est l'enregistrement de ce réglage : une lecture des réglages n'oublie rien.
  */
-export function lireLeReglage() {
-  const rang = ++lectures
-  return (reglages: Info) => {
-    if (rang < connu.rang || (connu.rang > 0 && Object.keys(reglages).length === 0)) return
-    const allume = enVigueur(reglages)
-    if (connu.allume && !allume) {
-      ecrits.clear()
-      for (const dossier of [...ouverts].flat()) ecrits.add(dossier)
-    }
-    connu = { rang, allume }
-  }
+export function oublier() {
+  ecrits.clear()
+  for (const dossier of [...[...ouverts].flat(), ...dossiersDesPersistants()]) ecrits.add(dossier)
 }
 
 /** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */
