@@ -40,11 +40,13 @@ export function agentMontre(melee: Config, siennes: Config, nom: string, constru
   const agent = melee.agent?.[nom] ?? {}
   if (melee === siennes) return agent
   const sien = siennes.agent?.[nom]
+  // « build » est l'ancien nom de « code » : le moteur y lit aussi ce que l'utilisateur a réglé.
+  const regle = sien ?? (nom === "code" ? siennes.agent?.build : undefined)
   const { permission: _permission, hidden, disable, ...reste } = agent
   return {
     ...reste,
     permission: sien?.permission,
-    hidden: sien || FERMES.has(nom) ? sien?.hidden : hidden,
-    disable: sien || (FERMES.has(nom) && construit) ? sien?.disable : disable,
+    hidden: regle || FERMES.has(nom) ? regle?.hidden : hidden,
+    disable: regle || (FERMES.has(nom) && construit) ? regle?.disable : disable,
   }
 }

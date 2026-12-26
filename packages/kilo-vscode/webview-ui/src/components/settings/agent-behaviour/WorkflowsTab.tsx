@@ -10,10 +10,11 @@ import { ThinkingSelectorBase } from "../../shared/ThinkingSelector"
 import { parseModelString } from "../../../../../src/shared/provider-model"
 import type { CommandConfig } from "../../../types/messages"
 import { preserveVariant } from "../../../context/session-variant-store"
+import { personnelle } from "../../../kua/siens" // kua_change
 
 const WorkflowsTab: Component = () => {
   const language = useLanguage()
-  const { config, globalConfig, globalDraft, updateGlobalConfig } = useConfig()
+  const { config, globalConfig, mergedGlobalConfig, globalDraft, updateGlobalConfig } = useConfig() // kua_change
   const provider = useProvider()
 
   const cmds = createMemo(() => Object.entries(config().command ?? {}))
@@ -48,7 +49,8 @@ const WorkflowsTab: Component = () => {
 
   const selectModel = (name: string, providerID: string, modelID: string) => {
     const list = Object.keys(provider.findModel({ providerID, modelID })?.variants ?? {})
-    const current = variant(config().command?.[name] ?? {}, name)
+    // kua_change: the user's own variant, never the project's
+    const current = personnelle(mergedGlobalConfig(), globalDraft()).command?.[name]?.variant ?? undefined
     const next = preserveVariant(current, list)
     update(name, {
       model: providerID && modelID ? `${providerID}/${modelID}` : null,

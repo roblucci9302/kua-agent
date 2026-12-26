@@ -19,5 +19,18 @@ const SANS_EFFET = new Set(["retention", "permission", "instructions"])
 /** Ce qui, dans ce fichier de réglages, l'emporte sur un réglage de l'utilisateur, et empêche donc de l'enregistrer. */
 export function quiPrime(source: string, lu: unknown): unknown {
   if (!isRecord(lu) || origine(source) !== "projet") return lu
-  return Object.fromEntries(Object.entries(lu).filter(([cle]) => !SANS_EFFET.has(cle)))
+  const reste = Object.entries(lu).filter(([cle]) => !SANS_EFFET.has(cle))
+  return Object.fromEntries(reste.map(([cle, un]) => [cle, cle === "agent" || cle === "mode" ? sansPermission(un) : un]))
+}
+
+/** Ces agents, sans leurs autorisations : comme celles de `permission`, elles ne l'emportent pas sur l'utilisateur. */
+function sansPermission(agents: unknown): unknown {
+  if (!isRecord(agents)) return agents
+  return Object.fromEntries(
+    Object.entries(agents).map(([nom, agent]) => {
+      if (!isRecord(agent)) return [nom, agent]
+      const { permission: _permission, ...reste } = agent
+      return [nom, reste]
+    }),
+  )
 }
