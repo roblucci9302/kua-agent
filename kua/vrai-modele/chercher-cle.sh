@@ -17,7 +17,7 @@ NOM="${1:?nom du controle manquant}"
 [[ "${NOM}" =~ ^[a-z-]{1,40}$ ]] || { echo "nom de controle refuse"; exit 2; }
 MOTIF='sk-an[t]-[A-Za-z0-9_-]{20,}'
 # « mach port … not valid » : vmmap n'a pas obtenu l'accès au programme ; le témoin de seance.sh montre qu'il l'obtenait avant.
-REFUS='mach port for process [0-9]+ not valid|not permitted|denied|not allowed|appropriate privileges|password is required|not in the sudoers|may not run sudo'
+REFUS='mach port for process [0-9]+ not valid|not permitted|denied|not allowed|appropriate privileges|password is required|not in the sudoers|may not run sudo|read-only file system'
 ACCESSIBLES=0
 INCONNUS=0
 RELEVE=""
