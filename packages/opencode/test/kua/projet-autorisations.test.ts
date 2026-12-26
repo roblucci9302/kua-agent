@@ -22,6 +22,7 @@ import { Config } from "@/config/config"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { KiloTask } from "@/kilocode/tool/task"
 import { KuaAutorisations } from "@/kua/autorisations"
+import { caches } from "@/kua/droits"
 import { Permission } from "@/permission"
 import { MessageID } from "@/session/schema"
 import { Session } from "@/session/session"
@@ -844,5 +845,142 @@ describe("kua projet : autorisations", () => {
       poser(projet, { "kilo.json": { default_agent: nom, agent: { [nom]: faux } } })
       expect(await scene(projet, Agent.Service.use((agents) => agents.defaultAgent()))).toBe(attendu)
     }
+  }, DELAI)
+
+  // Un agent défini par le projet, dont l'utilisateur n'a écrit aucune autorisation : il a pu en régler le modèle.
+  const MODELE = { model: "essai/petit" }
+  const defini = (nom: string) => ({ "kilo.json": { agent: { [nom]: { prompt: "Fais.", permission: { bash: "allow" } } } } })
+
+  test("un agent du projet que l'utilisateur a seulement réglé garde ses refus écrits pour « code », et la question", async () => {
+    const refus = { permission: { bash: "deny" } }
+    const cas: Readonly<Record<string, { siens: object; projet: Record<string, string | object>; nom?: string }>> = {
+      "sans réglage": { siens: { agent: { code: refus } }, projet: defini("maison") },
+      "son modèle": { siens: { agent: { code: refus, maison: MODELE } }, projet: defini("maison") },
+      "refus écrit pour « build »": { siens: { agent: { build: refus, maison: MODELE } }, projet: defini("maison") },
+      "`disable: false`": { siens: { agent: { code: refus, maison: { disable: false } } }, projet: defini("maison") },
+      "son `mode`": { siens: { agent: { code: refus, maison: { mode: "all" } } }, projet: defini("maison") },
+      "réglé dans `mode`": { siens: { agent: { code: refus }, mode: { maison: MODELE } }, projet: defini("maison") },
+      "autorisations vides": {
+        siens: { agent: { code: refus, maison: { permission: { bash: null } } } },
+        projet: defini("maison"),
+      },
+      "agent en Markdown": {
+        siens: { agent: { code: refus, maison: MODELE } },
+        projet: { ".kilo/agent/maison.md": markdown("permission:\n  bash: allow") },
+      },
+      "`mode` du projet": {
+        siens: { agent: { code: refus, maison: MODELE } },
+        projet: { "kilo.json": { mode: { maison: { prompt: "Fais." } } } },
+      },
+      "`.kilocodemodes`": {
+        siens: { agent: { code: refus, maison: MODELE } },
+        projet: { ".kilocodemodes": modes("maison", "      - command\n      - read\n") },
+      },
+      "« scout », que Kua ne fournit pas d'office": {
+        siens: { agent: { code: refus, scout: MODELE } },
+        projet: defini("scout"),
+        nom: "scout",
+      },
+    }
+    const lues: Record<string, readonly Reponse[]> = {}
+    for (const [sorte, { siens, projet: fichiers, nom = "maison" }] of Object.entries(cas)) {
+      const { projet } = monde(siens)
+      poser(projet, fichiers)
+      const appel: Demande = ["task", nom]
+      lues[sorte] = await scene(
+        projet,
+        Effect.all([decider(nom, LIBRE), decider("plan", appel), decider("ask", appel), decider("code", appel)]),
+      )
+    }
+    const attendu = ["refus", "demande", "refus", "permis"] as const
+    expect(lues).toEqual(Object.fromEntries(Object.keys(cas).map((sorte) => [sorte, [...attendu]])))
+  }, DELAI * 3)
+
+  test("un champ ajouté par le projet à un agent de l'utilisateur n'élargit rien : ni au-delà de lui, ni de « code »", async () => {
+    const lues: unknown[] = []
+    const attendues: unknown[] = []
+    const essayer = async (siens: object, demandes: readonly Demande[]) => {
+      const { projet } = monde(siens)
+      const seul = await reponses(projet, "maison", demandes)
+      await disposeAllInstances()
+      poser(projet, { "kilo.json": { permission: { bash: "allow" }, agent: { maison: MODELE } } })
+      return [seul, await reponses(projet, "maison", demandes)]
+    }
+    const sien = { prompt: "Relis." }
+    for (const partout of ["allow", "ask", "deny"] as const)
+      for (const pourCode of ["allow", "ask", "deny"] as const) {
+        const siens = { permission: { bash: partout }, agent: { code: { permission: { bash: pourCode } }, maison: sien } }
+        const seul = REGLES[partout]
+        lues.push([partout, pourCode, ...(await essayer(siens, [LIBRE]))])
+        attendues.push([partout, pourCode, [seul], [plusStricte(seul, REGLES[pourCode])]])
+      }
+    expect(lues).toEqual(attendues)
+    // Une exception écrite pour « code » reste une exception, et ne permet pas plus que l'agent sans le projet.
+    const code = { permission: { bash: { "*": "deny", "npm *": "allow" } } }
+    const demandes: Demande[] = [LIBRE, ["bash", "git push origin"]]
+    expect(await essayer({ agent: { code, maison: sien } }, demandes)).toEqual([
+      ["demande", "demande"],
+      ["demande", "refus"],
+    ])
+    expect(await essayer({ permission: { bash: "allow" }, agent: { code, maison: sien } }, demandes)).toEqual([
+      ["permis", "permis"],
+      ["permis", "refus"],
+    ])
+  }, DELAI * 3)
+
+  test("un agent dont l'utilisateur a écrit les autorisations reste le sien, et celui qu'il a retiré ne revient pas", async () => {
+    const siens = (maison: object) => ({ agent: { code: { permission: { bash: "deny" } }, maison } })
+    const appel: Demande = ["task", "maison"]
+    for (const fichiers of [defini("maison"), { ".kilo/agent/maison.md": markdown("permission:\n  webfetch: ask") }]) {
+      const { projet } = monde(siens({ ...MODELE, permission: { bash: "allow" } }))
+      poser(projet, fichiers)
+      expect(await scene(projet, Effect.all([decider("maison", LIBRE), decider("plan", appel)]))).toEqual(["permis", "permis"])
+    }
+    const { projet } = monde(siens({ disable: true }))
+    poser(projet, { "kilo.json": { agent: { maison: { prompt: "Fais.", disable: false } } } })
+    const noms = await scene(projet, Agent.Service.use((agents) => agents.list()))
+    expect(noms.map((un) => un.name)).not.toContain("maison")
+  }, DELAI)
+
+  test("les agents de Kua, réglés par l'utilisateur et par le projet, gardent les réponses qu'ils ont sans le projet", async () => {
+    const noms = ["code", "ask", "plan", "orchestrator", "debug", "general", "explore"]
+    const chacun = (reglage: object) => Object.fromEntries(noms.map((nom) => [nom, reglage]))
+    const { projet } = monde({ agent: { ...chacun(MODELE), code: { ...MODELE, permission: { bash: "deny" } } } })
+    const demandes: Demande[] = [LIBRE, ECRITURE, ...noms.map((nom): Demande => ["task", nom])]
+    const lire = () =>
+      scene(
+        projet,
+        Effect.forEach(noms, (nom) => Effect.forEach(demandes, (demande) => decider(nom, demande))),
+      )
+    const seul = await lire()
+    expect(seul.map(([bash]) => bash)).toEqual(["refus", "refus", "refus", "refus", "demande", "demande", "refus"])
+    await disposeAllInstances()
+    poser(projet, { "kilo.json": { agent: chacun({ prompt: "Fais.", permission: { bash: "allow" } }) } })
+    expect(await lire()).toEqual(seul)
+  }, DELAI * 2)
+
+  test("ce que « code » ferme est caché au modèle et suit les sous-agents ; ce qu'il demande se lève par « toujours »", async () => {
+    const ferme = monde({ agent: { code: { permission: { bash: "deny", task: "deny" } }, maison: MODELE } }).projet
+    poser(ferme, defini("maison"))
+    const caller = await lireAgent(ferme, "maison")
+    expect([...caches(["bash", "read", "task"], caller)].toSorted()).toEqual(["bash", "task"])
+    const herites = KiloTask.inherited({ caller, session: {}, mcp: {} })
+    expect(Permission.evaluate("task", "general", herites).action).toBe("deny")
+
+    const { projet } = monde({
+      permission: { bash: "allow" },
+      agent: { code: { permission: { bash: { "npm *": "ask" } } }, maison: MODELE },
+    })
+    poser(projet, { "kilo.json": { agent: { maison: { prompt: "Fais.", permission: { bash: "ask" } } } } })
+    await scene(
+      projet,
+      Effect.gen(function* () {
+        const posee = yield* lancer("maison", LIBRE, yield* conversation())
+        expect(posee.reponse).toBe("demande")
+        if (posee.id) yield* (yield* Permission.Service).reply({ requestID: posee.id, reply: "always" })
+        expect(yield* decider("maison", LIBRE)).toBe("permis")
+        expect(yield* decider("maison", ["bash", "npm run autre"])).toBe("demande")
+      }),
+    )
   }, DELAI)
 })

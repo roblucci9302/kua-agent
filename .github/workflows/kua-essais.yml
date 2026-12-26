@@ -242,7 +242,7 @@ jobs:
         kua interrupteurs >=2
         kua projet : outils >=2
         kua lance par le projet >=55
-        kua projet : autorisations >=74
+        kua projet : autorisations >=79
         kua racine >=13
         kua racine : formes >=42
         kua racine : ordinaires >=3
