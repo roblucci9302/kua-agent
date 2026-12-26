@@ -1380,6 +1380,14 @@ Les actions locales de Kilo (`.github/actions/*`) restent, inchangées ; `kua-ex
 utilise `setup-bun` ; `kua/construire-extension.sh` installe Syft à la version et à l'empreinte
 de `setup-sbom` (à garder égales à chaque reprise de Kilo).
 
+## Réglages : ce qui se lisait mal
+
+- Aucune adresse de Kilo écrite dans les fichiers de l'utilisateur : plus de `$schema` ajouté ni créé
+  (`opencode/src/config/config.ts`, `tui-migrate.ts`, `kilo-vscode/src/kilo-provider/config-file.ts`, exemple de
+  la compétence `kilo-config.md`, sans marqueur : il irait au modèle). Un `$schema` déjà écrit reste. Essais :
+  `opencode/test/kua/schema.test.ts` ; ceux de Kilo qui attendaient l'ajout (`config/config.test.ts`,
+  `open-config.test.ts`) disent l'inverse.
+
 ## Construire puis assembler
 
 Les workflows `kua-*.yml` ne se lancent qu'à la main, depuis la branche par défaut `kua`.
