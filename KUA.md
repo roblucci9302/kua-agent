@@ -927,7 +927,11 @@ Marqués `kua_change` :
   `tool/registry.ts`, `session/tools.ts`, `mcp/index.ts`, `kilocode/mcp-migrator.ts`, `kilocode/config/config.ts`, `kilocode/tui/config.ts`,
   `kilocode/sandbox/policy.ts` ; `kilo-vscode/` `src/KiloProvider.ts`, `src/extension.ts`, `AutocompleteStatusBar.ts`,
   `AgentBehaviourTab.tsx`, et nos textes.
-  Limites connues. Un réglage de l'utilisateur qui nomme lui-même un fichier du projet (greffon, serveur, `cwd` dans le
+  Limites connues. Une place de l'utilisateur (`~/.kilo`, `~/.kilocode`, `~/.config/kua`) qui est elle-même un lien vers un dossier
+  du dépôt ouvert compte encore pour la sienne : serveurs MCP, greffons, outils, `shell`, `lsp`, `formatter` et autorisations
+  qu'elle porte sont pris pour les siens, hors du bac. Ses commandes « / » et ses compétences, non (M12b-3a). Fermer ce cas
+  demande que les deux lecteurs de réglages connaissent le dossier ouvert (`deConfiance` ne le reçoit pas).
+  Un réglage de l'utilisateur qui nomme lui-même un fichier du projet (greffon, serveur, `cwd` dans le
   projet) lance ce que l'agent a pu y changer. Un serveur du projet que l'utilisateur modifie dans l'écran des
   réglages peut être recopié dans les siens (serveur hérité de `.kilo/mcp.json`, serveur venu de la copie principale d'un
   dépôt) : il devient le sien, donc hors du bac, avec toutes ses variables, et un `{env:…}` qu'il porte y est alors lu. Un
@@ -1026,19 +1030,24 @@ Marqués `kua_change` :
   Compétences : celles d'un `.kilo` d'un dossier parent hors de git, ou d'un dossier que ce parent nomme, ne sont plus de
   confiance ; leurs lignes ne partent pas, bac allumé ou non. De même une compétence rangée chez l'utilisateur mais liée vers
   une copie quelconque du dépôt ouvert, principale ou de travail ; elle se lit encore. Une seule règle dit ce qu'est « le
-  projet » pour les commandes et les compétences : `racinesDuProjet` (`core/src/kua/racine.ts`).
+  projet » pour les commandes, les compétences et les anciens `workflows` : `versLeProjet` (`commandes.ts`). Elle part du vrai
+  fichier. À l'utilisateur s'il est vraiment dans une de ses places, ou ailleurs hors du projet ; au projet s'il est dans le
+  dossier ouvert, ou si un dépôt autour de lui a le même dossier git que le dossier ouvert (l'un rangé dans l'autre compris :
+  sous-modules). Un de ces dépôts ne se lit pas (copie déplacée, par exemple) : c'est le projet. Un lien vers un autre dépôt
+  sain de l'utilisateur garde la confiance. La règle de Kilo (`kilocode/skill/trust.ts`) reste en plus pour les compétences.
   Variables : l'identité de la machine et l'accès à la console d'une organisation ne vont plus à aucune commande (`modelEnv`) ; le
   vérificateur TypeScript et les lignes d'une compétence passent maintenant par la même liste. `AICORE_SERVICE_KEY`, que le
-  moteur pose lui-même et relit seul, n'y va plus non plus, même si c'est l'utilisateur qui l'a définie.
+  moteur pose lui-même et relit seul, n'est plus transmise par héritage ; écrite dans les réglages d'un serveur, elle lui arrive.
   À nous, dans `opencode/src/kua/` : `commandes.ts` (l'origine), `lignes.ts` (le lancement), et des phrases de
   `projet-textes.ts`. Essais : `projet-commandes.test.ts`, `projet-commandes-reel.test.ts` (vrai bac, témoin bac éteint) ;
   le Mac sans bac n'est joué qu'avec un système simulé (`projet-commandes.test.ts`, `projet-reglages.test.ts`).
   Modifié, sous `opencode/src/` : `config/config.ts`, `config/command.ts`, `command/index.ts`, `session/prompt.ts`,
-  `skill/index.ts` et, sous `kilocode/`, `workflows-migrator.ts`, `config/config.ts`, `command/override.ts`,
+  `skill/index.ts`, `lsp/launch.ts` et, sous `kilocode/`, `skill/trust.ts`, `workflows-migrator.ts`, `config/config.ts`, `command/override.ts`,
   `command-timeout.ts`, `process/env.ts`, `skills/inject.ts`, `ts-check.ts`, `tui/config.ts`. `CommandTimeout.texts` n'a plus
   de lecteur ici ; il reste, c'est du code de Kilo que son essai tient.
-  Limites. Un second clone du même dépôt n'est pas une de ses copies : un lien de l'utilisateur vers lui reste de confiance.
-  Ouvrir une copie du dépôt où l'utilisateur range ses propres compétences leur retire la confiance, comme ouvrir ce dépôt.
+  Limites. Un second clone du même dépôt n'est pas une de ses copies : un lien de l'utilisateur vers lui reste de confiance ; de
+  même si la copie ouverte a perdu son `.git`. Tant qu'un dépôt illisible est ouvert, tous les liens de l'utilisateur vers
+  l'extérieur de ses places perdent la confiance, honnêtes compris.
   Le bac laisse écrire dans les dossiers temporaires et les caches de Kua. `git fetch`, `gh`, Docker et Playwright
   échouent dans une ligne d'un projet : l'agent le lit et peut demander. Ce qu'il lit paraît aussi dans la bulle de la demande,
   en anglais comme tout ce que dit le moteur. Une commande de l'utilisateur

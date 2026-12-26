@@ -24,5 +24,6 @@ export function trustedInProject(match: string, projectRoot: string | undefined)
     }
   })()
   const rel = path.relative(root, real)
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+  // kua_change: M12b-3a: a project folder may be named "..tools"
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
 }

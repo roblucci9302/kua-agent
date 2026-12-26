@@ -10,7 +10,7 @@ import { Flag } from "@opencode-ai/core/flag/flag"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
 import { deConfiance } from "@opencode-ai/core/kua/projet"
-import { racinesDuProjet, reel } from "@opencode-ai/core/kua/racine"
+import { dossierDuProjet, reel } from "@opencode-ai/core/kua/racine"
 import type { Info } from "@/config/config"
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import { origine } from "./autorisations-reglages"
@@ -21,25 +21,26 @@ type Commandes = NonNullable<Info["command"]>
 /** Les fichiers que Kilo réunit sous le nom du dossier de réglages de l'utilisateur (`loadGlobal`, `config.ts`). */
 const REGLAGES = ["config.json", "kilo.json", "kilo.jsonc", "opencode.json", "opencode.jsonc", "config"]
 
-/** Les places fixes de l'utilisateur, là où elles sont vraiment si aucune n'est un lien. */
+/** Les places fixes de l'utilisateur, commandes et compétences, là où elles sont vraiment si aucune n'est un lien. */
 function places() {
   const { config, home } = Global.Path
-  return [config, path.join(home, ".kilo"), path.join(home, ".kilocode")].map((place) => {
+  return [config, ...[".kilo", ".kilocode", ".agents", ".claude"].map((nom) => path.join(home, nom))].map((place) => {
     const depuis = FSUtil.contains(home, place) ? home : path.dirname(place)
     return path.join(reel(depuis), path.relative(depuis, place))
   })
 }
 
 /**
- * Pour un fichier rangé à une place de l'utilisateur : la racine du projet où il mène, ou `undefined` s'il est bien à lui.
+ * Pour un fichier rangé à une place de l'utilisateur : le dossier du projet où il mène, ou `undefined` s'il est bien à lui.
+ * Seul juge pour les commandes, les compétences et les anciens `workflows`.
  * Son dossier personnel, ouvert comme projet, ne lui retire pas ses propres places.
  */
 export function versLeProjet(directory: string) {
-  const [siennes, projet] = [places(), racinesDuProjet(directory)]
+  const [siennes, projet] = [places(), dossierDuProjet(directory)]
   return (fichier: string) => {
     const vrai = reel(fichier)
     if (siennes.some((place) => FSUtil.contains(place, vrai))) return undefined
-    return projet.find((racine) => FSUtil.contains(racine, vrai))
+    return projet(vrai)
   }
 }
 
