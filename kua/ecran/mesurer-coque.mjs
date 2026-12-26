@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-copie-gestionnaire|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-copie-gestionnaire|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Modes de l'agent (table MODES_AGENT) : délai global, et pour ceux qui ont un profil du moteur, le moteur tourne
@@ -252,6 +252,12 @@ export const MODES_AGENT = {
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Code coloré (page en deux fichiers) : scénario « code » du faux modèle.
+  "agent-code": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: { question: "kua-scenario:code Montre la fonction." },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
   "agent-conversation": {
     delaiMs: DELAI_GLOBAL_AGENT_MS,
     // Scénario « réponse lente » du faux modèle : quatre morceaux à 1,5 s, deux paragraphes, un code en ligne.
@@ -434,7 +440,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-code", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -1099,6 +1105,28 @@ async function mesurerAgentFil(_client, { port, etat, espace, modeAgent }) {
   const resultats = [vue.resultat];
   if (vue.pret) resultats.push(...await questionEtReponse(etat.clientAgent, modeAgent.scenario));
   resultats.push(verifierIsolement(espace, temoins));
+  return resultats;
+}
+
+// Le bloc de code de la réponse est coloré, et la page a bien demandé son second fichier.
+async function mesurerAgentCode(_client, { port, etat, espace, modeAgent }) {
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  const envoi = await envoyerQuestion(client, modeAgent.scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+  const couleurs = `(() => { const bloc = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelector('pre.shiki');
+    if (!bloc) return 0; const vue = bloc.ownerDocument.defaultView;
+    return new Set([...bloc.querySelectorAll('span')].filter((s) => !s.children.length && s.textContent.trim())
+      .map((s) => vue.getComputedStyle(s).color)).size; })()`;
+  const colore = await attendreCondition(client, `${couleurs} >= 3`, DELAI_REPONSE_MS);
+  const lues = await client.evaluer(couleurs).catch(() => 0);
+  resultats.push(ligne("code de la réponse coloré", "au moins 3 couleurs", `${lues} couleur(s)`, colore));
+  const suite = await client.evaluer(`!!${DOC_AGENT}?.defaultView.performance.getEntriesByType('resource')
+    .some((r) => r.name.includes('/dist/kua-suite.js'))`).catch(() => false);
+  resultats.push(ligne("second fichier de la page", "chargé", suite ? "chargé" : "jamais demandé", suite));
   return resultats;
 }
 
@@ -4226,7 +4254,7 @@ async function mesurerAgentBac(_workbench, { port, etat, espace, modeAgent, opti
 const MESURES = {
   hauteurs: mesurerHauteurs, onglets: mesurerOnglets, agent: mesurerAgent, accueil: mesurerAccueil,
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
-  "agent-fil": mesurerAgentFil, "agent-conversation": mesurerAgentConversation, "agent-composeur": mesurerAgentComposeur,
+  "agent-fil": mesurerAgentFil, "agent-code": mesurerAgentCode, "agent-conversation": mesurerAgentConversation, "agent-composeur": mesurerAgentComposeur,
   "agent-accord": mesurerAgentAccord, "agent-refus": mesurerAgentRefus, "agent-erreur": mesurerAgentErreur,
   "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,

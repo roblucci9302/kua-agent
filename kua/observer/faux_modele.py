@@ -57,6 +57,10 @@ MARQUEUR = "kua-observation : fichier ecrit par l'agent"
 COMMANDE = "printf 'kua-observation : commande lancee par l agent\\n' > commande-lancee.txt"
 MODELE = "faux-modele"
 MOT_SCENARIO_TEXTE = "kua-scenario:texte"
+# Une réponse avec un bloc de code : sa coloration vient du second fichier de la page (kua-suite.js).
+MOT_SCENARIO_CODE = "kua-scenario:code"
+TEXTE_CODE = ('CODE-BANC Voici la fonction.\n\n```python\ndef total(prix, taux=0.2):\n'
+              '    # le prix avec la taxe\n    return "total", prix * (1 + taux)\n```\n\nFIN-CODE')
 TEXTE_SCENARIO = "Réponse du banc d'essai de Kua."
 MOT_SCENARIO_LENT = "kua-scenario:lent"
 # Deux paragraphes (l'écart entre blocs se mesure), un seul code en ligne.
@@ -167,6 +171,8 @@ def decider(corps, dossier, temoin_panne=None):
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
                 "pause": PAUSE_LENTE, "fin": False, "absent": []}
+    if MOT_SCENARIO_CODE in question:
+        return {"type": "texte", "texte": TEXTE_CODE, "fin": False, "absent": []}
     if MOT_SCENARIO_TEXTE in question:
         return {"type": "texte", "texte": TEXTE_SCENARIO, "fin": False, "absent": []}
     outils = _outils_proposes(corps)

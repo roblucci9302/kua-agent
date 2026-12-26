@@ -1,0 +1,24 @@
+{
+  "titre": "La page de l'agent en deux fichiers : réponse, code coloré, refus",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je demande une fonction",
+      "attendu": "Le code de la réponse est en couleurs",
+      "mode": "agent-code",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
