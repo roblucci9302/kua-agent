@@ -67,7 +67,8 @@ export async function direLesVerificateurs(client: KiloClient, directory: string
     const cle = `${avis.path}\0${avis.detail}`
     if (dits.has(cle)) continue
     dits.add(cle)
-    void vscode.window.showWarningMessage(phrase(lire(avis.detail) ?? {}, t) ?? avis.message)
+    // Sans bouton, l'éditeur réduit l'avis à une ligne, où le nom est coupé, puis le retire.
+    void vscode.window.showWarningMessage(phrase(lire(avis.detail) ?? {}, t) ?? avis.message, t("kua.projet.compris"))
   }
 }
 

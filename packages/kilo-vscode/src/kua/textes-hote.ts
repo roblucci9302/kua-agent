@@ -43,6 +43,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.projet.nomDeValeur": "une valeur au nom inhabituel",
     "kua.projet.autres": "(et {{nombre}} de plus)",
     "kua.projet.details": "Voir les détails",
+    "kua.projet.compris": "Compris",
     "kua.script.question": "Lancer le script de préparation de ce projet ?",
     "kua.script.risque":
       "Ce projet fournit un script qui prépare chaque nouvelle copie de travail. Il part avec tes droits, hors de la protection : il peut lire et modifier tes fichiers, et utiliser le réseau. Lance-le seulement si tu fais confiance à ce projet.",
@@ -124,6 +125,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.projet.nomDeValeur": "a value with an unusual name",
     "kua.projet.autres": "(and {{nombre}} more)",
     "kua.projet.details": "Show Details",
+    "kua.projet.compris": "Got it",
     "kua.script.question": "Run this project's setup script?",
     "kua.script.risque":
       "This project comes with a script that prepares every new working copy. It runs with your rights, outside the protection: it can read and change your files, and use the network. Run it only if you trust this project.",

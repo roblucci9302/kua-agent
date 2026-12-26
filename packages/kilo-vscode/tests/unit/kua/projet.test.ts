@@ -160,10 +160,16 @@ describe("kua projet : avertissement", () => {
 /** Deux panneaux ouverts face au même moteur, qui signale plusieurs fois que ses vérificateurs ont changé. */
 async function signaler(langue: string, dossier: string, liste: readonly { path: string; message: string; detail?: string }[]) {
   const annonces: string[] = []
+  const boutons: string[][] = []
   Object.assign(vscode.workspace, {
     getConfiguration: () => ({ get: (cle: string) => (cle === "language" ? langue : undefined) }),
   })
-  Object.assign(vscode.window, { showWarningMessage: async (texte: string) => void annonces.push(texte) })
+  Object.assign(vscode.window, {
+    showWarningMessage: async (texte: string, ...siens: string[]) => {
+      annonces.push(texte)
+      boutons.push(siens)
+    },
+  })
   const service = {
     getClient: () => ({ config: { warnings: async () => ({ data: liste }) } }),
     resolveEventSessionId: () => undefined,
@@ -176,7 +182,7 @@ async function signaler(langue: string, dossier: string, liste: readonly { path:
     panneau.handleEvent({ type: "lsp.updated", properties: {} }, dossier)
     await Bun.sleep(0)
   }
-  return annonces
+  return { annonces, boutons }
 }
 
 const refuse = (dossier: string, nom: string) => ({
@@ -187,18 +193,20 @@ const refuse = (dossier: string, nom: string) => ({
 
 describe("kua projet : verificateurs", () => {
   it("un vérificateur de code qui n'a pas démarré est dit dès que le moteur le signale, une seule fois, dans la langue de l'utilisateur", async () => {
-    for (const [langue, attendus] of [
-      ["fr", ["vérificateur de code", "protection", "réseau"]],
-      ["en", ["code checker", "protection", "network"]],
+    for (const [langue, attendus, bouton] of [
+      ["fr", ["vérificateur de code", "protection", "réseau"], "Compris"],
+      ["en", ["code checker", "protection", "network"], "Got it"],
     ] as const) {
       const dossier = `/projet-${langue}`
-      const annonces = await signaler(langue, dossier, [
+      const { annonces, boutons } = await signaler(langue, dossier, [
         { path: `${dossier}/kilo.json`, message: "Unknown key" },
         moteur(PROGRAMMES),
         refuse(dossier, "oxlint"),
         refuse(dossier, "biome"),
       ])
       expect(annonces).toHaveLength(2)
+      // Un avis sans bouton est réduit à une ligne par l'éditeur : le nom y est coupé.
+      expect(boutons).toEqual([[bouton], [bouton]])
       for (const [rang, nom] of ["oxlint", "biome"].entries())
         for (const texte of [...attendus, nom]) expect(annonces[rang]).toContain(texte)
     }
@@ -207,7 +215,7 @@ describe("kua projet : verificateurs", () => {
 
   it("à l'ouverture d'un panneau, il n'est pas redit ; un nom piégé ne s'affiche jamais", async () => {
     const piege = "[Voir](command:workbench.action.terminal.new)"
-    const annonces = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])
+    const { annonces } = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])
     expect(annonces).toHaveLength(1)
     expect(annonces[0]).toContain("au nom inhabituel")
     expect(annonces[0]).not.toContain("command:")

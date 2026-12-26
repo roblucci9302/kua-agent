@@ -331,38 +331,43 @@ describe("kua verificateurs reel", () => {
 
 const FAUTE_DE_TYPE = 'export const nombre: number = "texte"\n'
 const ERREUR_DE_TYPE = "Type 'string' is not assignable to type 'number'."
-/** Le moteur ne rend une remarque que si le programme l'a trouvée à temps ; chaque écriture redonne une chance. */
-const ESSAIS = 8
-const REPOS_MS = 2_000
-
 const depuis = createRequire(import.meta.url)
 /** Le dossier d'un paquet que le dépôt installe ; `par` : le paquet dont il dépend. */
 const paquet = (nom: string, par?: string) =>
   path.dirname(realpathSync((par ? createRequire(depuis.resolve(par)) : depuis).resolve(`${nom}/package.json`)))
 const TSGO = `@typescript/native-preview-${process.platform}-${process.arch}`
 
-/** L'agent écrit la faute ; rend ce qu'il en apprend, ce que `tsc` a rangé dans le projet, et ce que Kua en dit. */
+/** L'agent écrit la faute, une fois ; rend ce qu'il en apprend, ce que le moteur en reçoit et ce que Kua en dit. */
 async function controler(options: {
   sandbox: object
   lsp?: object | true
   env?: Record<string, string>
   faute: string
   erreur: string
+  /** Attendre que le moteur annonce la remarque, même si l'agent n'en a rien su. */
+  annonce?: boolean
   installer: (projet: string) => void
 }) {
   const monde = await monter(() => ({ sandbox: options.sandbox, lsp: options.lsp ?? true }), options.env)
   options.installer(monde.projet)
-  const rendus: string[] = []
-  for (let essai = 0; essai < ESSAIS && !rendus.at(-1)?.includes(options.erreur); essai++) {
-    if (essai > 0) await Bun.sleep(REPOS_MS)
-    rendus.push((await monde.ecrireEtLire("page.ts", options.faute)).rendu)
-  }
+  let evenements = ""
+  const { body } = await monde.moteur.appeler("/global/event")
+  if (!body) throw new Error("les événements du moteur")
+  const lecture = (async () => {
+    const decodeur = new TextDecoder()
+    for await (const morceau of body) evenements += decodeur.decode(morceau, { stream: true })
+  })()
+  lecture.catch(() => {}) // le moteur arrêté à la fin de l'essai coupe ce flux
+  await attendre("les événements du moteur", async () => evenements.includes("server.connected"))
+  const { rendu } = await monde.ecrireEtLire("page.ts", options.faute)
+  /** Le moteur n'annonce un fichier que si un vérificateur y a trouvé quelque chose. */
+  const recue = () => evenements.split("\n").some((ligne) => ligne.includes("lsp.client.diagnostics") && ligne.includes("page.ts"))
+  if (options.annonce) await attendre("la remarque du vérificateur", async () => recue())
   const cache = path.join(monde.projet, "tsconfig.tsbuildinfo")
-  const notes = monde.moteur.sortie().split("\n").filter((ligne) => /ts-check|ts check|did not start/.test(ligne))
-  console.log([`bac ${JSON.stringify(options.sandbox)}, ${rendus.length} écriture(s)`, ...notes.map((note) => note.slice(0, 300))].join("\n"))
   return {
-    agent: rendus.at(-1)?.includes(options.erreur) ?? false,
-    trouvee: existsSync(cache) && readFileSync(cache, "utf8").includes(options.erreur.replace(/\.$/, "")),
+    agent: rendu.includes(options.erreur),
+    /** Le texte exact, que `tsc` range dans le projet. */
+    rangee: existsSync(cache) && readFileSync(cache, "utf8").includes(options.erreur.replace(/\.$/, "")),
     connectes: await monde.connectes(),
     avis: await monde.avis(),
   }
@@ -370,26 +375,31 @@ async function controler(options: {
 
 const PROJET_TYPE = { "tsconfig.json": { compilerOptions: { strict: true, types: [] }, files: ["page.ts"] } }
 
+const typer = (nom: string, source: string) => (projet: string) => {
+  poser(projet, PROJET_TYPE)
+  cpSync(source, path.join(projet, "node_modules", nom), { recursive: true })
+}
+
 describe("kua verificateurs vrais", () => {
-  test("le vrai `tsc` rangé dans le projet trouve la même faute, bac allumé ou éteint", async () => {
-    const installer = (projet: string) => {
-      poser(projet, PROJET_TYPE)
-      cpSync(paquet("typescript"), path.join(projet, "node_modules/typescript"), { recursive: true })
+  // Kilo ne rend la remarque de ce contrôle à l'agent que s'il a duré moins de 100 ms, bac allumé ou éteint : `agent` n'est donc
+  // pas jugé ici. Le moteur, lui, la reçoit toujours.
+  test.each([
+    ["tsc", () => typer("typescript", paquet("typescript"))],
+    ["tsgo", () => typer(TSGO, paquet(TSGO, "@typescript/native-preview/package.json"))],
+  ] as const)("contrôle TypeScript par le vrai `%s` du projet : le moteur reçoit l'erreur, bac allumé ou éteint", async (nom, installer) => {
+    const jouer = async (sandbox: object) => {
+      const { agent: _, ...reste } = await controler({ sandbox, faute: FAUTE_DE_TYPE, erreur: ERREUR_DE_TYPE, annonce: true, installer: installer() })
+      return reste
     }
-    const jouer = (sandbox: object) => controler({ sandbox, faute: FAUTE_DE_TYPE, erreur: ERREUR_DE_TYPE, installer })
     const libre = await jouer(ETEINT)
-    expect(libre).toMatchObject({ trouvee: true, connectes: ["typescript"], avis: [] })
+    expect(libre).toMatchObject({ connectes: ["typescript"], avis: [] })
+    if (nom === "tsc") expect(libre.rangee).toBe(true)
     expect(await jouer(ALLUME)).toEqual(libre)
   }, DELAI)
 
-  test.each([
-    ["contrôle", {}],
-    ["serveur de langage", { KILO_EXPERIMENTAL_LSP_TOOL: "true" }],
-  ])("le vrai `tsgo` rangé dans le projet, en %s : l'agent reçoit l'erreur exacte, bac allumé ou éteint", async (_forme, env) => {
-    const installer = (projet: string) => {
-      poser(projet, PROJET_TYPE)
-      cpSync(paquet(TSGO, "@typescript/native-preview/package.json"), path.join(projet, "node_modules", TSGO), { recursive: true })
-    }
+  test("le vrai `tsgo` du projet, en serveur de langage : l'agent reçoit l'erreur exacte, bac allumé ou éteint", async () => {
+    const installer = typer(TSGO, paquet(TSGO, "@typescript/native-preview/package.json"))
+    const env = { KILO_EXPERIMENTAL_LSP_TOOL: "true" }
     const jouer = (sandbox: object) => controler({ sandbox, env, faute: FAUTE_DE_TYPE, erreur: ERREUR_DE_TYPE, installer })
     const libre = await jouer(ETEINT)
     expect(libre).toMatchObject({ agent: true, connectes: ["typescript"], avis: [] })

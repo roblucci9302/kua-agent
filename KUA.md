@@ -197,6 +197,9 @@ Ajouté :
   Réglages de l'éditeur (`kua/ecran/reglages-editeur.mjs`, que `mesurer-coque.mjs` importe ; scénario
   `reglages-editeur.json`, essais `reglages-editeur.test.mjs`) : `agent-reglages-editeur`, jugé sur le disque et sur ce
   que reçoit le faux modèle (carte à chaque fois malgré `edit: "allow"`, commande arrêtée devant `.vscode`).
+  Vérificateurs de code (`kua/ecran/verificateurs.mjs`, même principe ; scénario `verificateur.json`, essais
+  `verificateurs.test.mjs`) : `agent-verificateur-normal`, un serveur sert dans le bac, sans avis ; `agent-verificateur`, un
+  second ne démarre pas, et un avis lisible en entier le nomme.
 - Jauge du contexte et commandes en arrière-plan : `ContextProgress.tsx`, `TaskHeader.tsx` et
   `VscodeToolOverrides.tsx` (`packages/kilo-vscode/webview-ui/src/components/chat/`, `kua_change`) lisent leurs textes
   par `texteKua` (`kua.contexte.*`, `kua.arriere.*`), que Kilo écrivait en dur en anglais. `styles/task-header.css`
@@ -1177,7 +1180,8 @@ Marqués `kua_change` :
   projet ; ceux qui tournaient dehors s'arrêtent avant l'outil suivant, et ils restent dans le bac jusqu'à ce que le projet soit
   rouvert. Éteindre le bouton d'une conversation ne les en sort pas. Un réglage changé, un dossier ajouté ou un autre projet
   ouvert les relance dans le bac du moment. Bac éteint par l'utilisateur : rien ne change.
-  Un vérificateur qui ne démarre pas dans le bac est dit une fois, en français ou en anglais, et n'est pas relancé tant que rien
+  Un vérificateur qui ne démarre pas dans le bac est dit une fois, en français ou en anglais, dans un avis à bouton (sans bouton,
+  l'éditeur le réduit à une ligne où le nom est coupé), et n'est pas relancé tant que rien
   n'a changé. L'agent attend au plus 5 s un serveur qui démarre ; il le retrouve quand il est prêt.
   Biome demandait encore son paquet à npm quand un projet en rangeait un sans programme : c'est coupé, comme pour les autres.
   À nous, dans `opencode/src/kua/` : `verificateurs-postes.ts` (qui tourne, sous quelle règle), `verificateurs.ts` (la règle),
@@ -1185,8 +1189,11 @@ Marqués `kua_change` :
   Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `lsp/server.ts` (Biome), `util/process.ts` (l'unique passage des programmes que
   lance un serveur, sondes comprises), `config/config.ts` et, sous `kilocode/`, `ts-check.ts`, `ts-client.ts`,
   `sandbox/policy.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
-  témoin bac éteint, serveurs inventés), `verificateurs.test.ts` (système simulé), `kilo-vscode/tests/unit/kua/projet.test.ts`.
-  Limites. Aucun vrai serveur de langage n'a été essayé dans le bac. Ceux qui écrivent hors du projet ou demandent le réseau
+  témoin bac éteint ; serveurs inventés, puis les vrais `tsc`, `tsgo` et `oxlint` du dépôt, sans rien ouvrir de plus dans
+  le bac), `verificateurs.test.ts` (système simulé), `kilo-vscode/tests/unit/kua/projet.test.ts`.
+  Limites. Le contrôle TypeScript de Kilo ne rend ses remarques à l'agent que s'il dure moins de 100 ms : `tsc` n'y arrive
+  pas, bac éteint compris ; `tsgo` y arrive ou non (un relevé : 62 et 81 ms sans bac, 92 à 124 ms dedans) ; en serveur de langage, il les rend. Seuls
+  `tsc`, `tsgo` et `oxlint` ont été essayés dans le bac. Les serveurs qui écrivent hors du projet ou demandent le réseau
   (`gopls`, Rust et Cargo, conda, Java) peuvent ne pas démarrer, ou servir à moitié sans que Kua le sache ; ouvrir leurs caches
   à tous les projets laisserait l'un préparer ce que l'autre exécutera. Le service commun de Biome passe par une prise
   locale, que le bac sans réseau ferme. Un serveur parti dehors avant que le bac s'allume est arrêté, mais pas un programme qu'il
