@@ -11,4 +11,4 @@ os.setsid()
 nul = os.open(os.devnull, os.O_RDWR)
 for flux in (0, 1, 2):
     os.dup2(nul, flux)
-os.execv("/bin/sh", ["sh", "-c", "/usr/bin/curl -sS --max-time 20 -o /dev/null https://example.com/; touch temoin-fini"])
+os.execv("/bin/sh", ["sh", "-c", "/usr/bin/curl -sS --insecure --max-time 20 -o /dev/null https://example.com/; touch temoin-fini"])

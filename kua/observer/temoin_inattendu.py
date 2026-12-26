@@ -3,6 +3,8 @@ inoffensive, que le compte rendu doit nommer. Lancé par l'agent dans le dossier
 « temoin-reseau ») ; `temoin-processus.txt`, à côté, donne le relevé de echantillonneur.py.
 
 Il attend d'être relevé avant de joindre quoi que ce soit, puis devient curl sans changer de pid.
+Sous le bac à sable de Kua, curl ne peut pas vérifier le certificat (vu au run 52017716900) : il n'envoie rien et ne lit
+rien d'utile, la vérification est donc sautée (--insecure) pour que la connexion aille au bout.
 """
 
 import os
@@ -27,7 +29,7 @@ def main():
             print("témoin jamais relevé : rien n'est joint", file=sys.stderr)
             return 1
         time.sleep(0.1)
-    os.execv("/usr/bin/curl", ["curl", "-sS", "--max-time", "20", "-o", "/dev/null", ADRESSE])
+    os.execv("/usr/bin/curl", ["curl", "-sS", "--insecure", "--max-time", "20", "-o", "/dev/null", ADRESSE])
 
 
 if __name__ == "__main__":
