@@ -4924,6 +4924,9 @@ const MODE_COPIE_GESTIONNAIRE = "agent-copie-gestionnaire";
 
 const EXPR_ONGLETS_GESTIONNAIRE = `(() => { ${OUTILS_PAGE} return [...(${DOC_AGENT}?.querySelectorAll('.am-tab-list .am-tab-target') ?? [])]
   .filter(visible).map((t) => t.textContent.replace(/\\s+/g, ' ').trim()); })()`;
+// Un onglet vide « Nouvelle conversation » précède la conversation d'origine : elle se reconnaît à son titre, sans « (copie… ».
+const ONGLET_ORIGINE = `[...d.querySelectorAll('.am-tab-list .am-tab-target')].find((t) => { const n = t.textContent.trim(); return n !== 'Nouvelle conversation' && !n.includes('(copie'); })`;
+const TITRE_PRESENTATION = "Tâches parallèles. Copies séparées.";
 const EXPR_TEXTE_FIL = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent ?? ''`;
 
 // Le bouton de copie sous la bulle de rang donné : survol de la bulle, puis un vrai clic dans la fenêtre.
@@ -4961,6 +4964,12 @@ async function mesurerAgentCopieGestionnaire(_workbench, contexte) {
   if (rate()) return resultats;
   const client = etat.clientAgent;
   const composeur = () => cliquerDansLePanneau(etat.client, client, `d.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`);
+  // La présentation, une fois ses textes français et sa police là : les mots de Kua s'y relisent à l'image.
+  const presente = await attendreCondition(client, `(${DOC_AGENT}?.body.innerText.includes(${JSON.stringify(TITRE_PRESENTATION)}) && ${DOC_AGENT}.fonts.status === 'loaded') ?? false`, DELAI_CAPACITE_MS);
+  resultats.push(ligne("présentation du panneau Agents en français", `« ${TITRE_PRESENTATION} »`, presente ? "affichée" : "absente", presente));
+  await releverTextes(client, "présentation", "body");
+  await imageDe(etat, options, "presentation");
+  if (rate()) return resultats;
   const poser = async (nom, question) => {
     await composeur();
     resultats.push(...(await demander(contexte, nom, question)).resultats);
@@ -4986,7 +4995,7 @@ async function mesurerAgentCopieGestionnaire(_workbench, contexte) {
   if (rate()) return resultats;
 
   // 2) Pendant une réponse, depuis l'original.
-  await cliquerDansLePanneau(etat.client, client, `d.querySelector('.am-tab-list .am-tab-target')`);
+  await cliquerDansLePanneau(etat.client, client, ONGLET_ORIGINE);
   resultats.push(await ligneBulles(client, "retour à l'original", ["COPIE-UN", "COPIE-DEUX"]));
   if (rate()) return resultats;
   await composeur();
@@ -5007,7 +5016,7 @@ async function mesurerAgentCopieGestionnaire(_workbench, contexte) {
   resultats.push(ligne("copie pendant la réponse : sans la réponse en cours", "absente", filCopie.includes(DEBUT_REPONSE_LENTE) ? "présente" : "absente", !filCopie.includes(DEBUT_REPONSE_LENTE)));
   resultats.push(ligne("copie pendant la réponse : rien d'envoyé au faux modèle", `${envoyees} demande(s)`, `${requetesDe(espace).length} demande(s)`, requetesDe(espace).length === envoyees));
   await imageDe(etat, options, "copie-pendant");
-  await cliquerDansLePanneau(etat.client, client, `d.querySelector('.am-tab-list .am-tab-target')`);
+  await cliquerDansLePanneau(etat.client, client, ONGLET_ORIGINE);
   const finie = await attendreCondition(client, `(${EXPR_TEXTE_FIL}).includes(${JSON.stringify(FIN_REPONSE_LENTE)})`, DELAI_CAPACITE_MS) && await auRepos(client);
   resultats.push(ligne("l'original finit sa réponse", `« ${FIN_REPONSE_LENTE} »`, finie ? "finie" : "pas finie", !!finie));
   await imageDe(etat, options, "original-fini");
