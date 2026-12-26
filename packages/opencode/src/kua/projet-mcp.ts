@@ -18,8 +18,9 @@ import { enVigueur } from "./projet"
 import { REFUS } from "./projet-textes"
 
 /**
- * Tout ce qu'un serveur ou une ligne de commande du projet reçoit de l'environnement de l'utilisateur : ils partent sans un
- * accord, avec le réseau. Pour confier un jeton à un serveur, l'utilisateur le met dans ses propres réglages.
+ * Tout ce qu'un serveur, une ligne de commande du projet ou une commande sans clic (M12c-a) reçoit de l'environnement de
+ * l'utilisateur : ils partent sans un accord, avec le réseau. Pour confier un jeton à un serveur, l'utilisateur le met dans
+ * ses propres réglages.
  */
 const ORDINAIRE = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_[A-Z]+|TZ|TMPDIR)$/
 export const ordinaires = () => Object.fromEntries(Object.entries(process.env).filter(([nom]) => ORDINAIRE.test(nom)))

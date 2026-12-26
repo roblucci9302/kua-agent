@@ -252,10 +252,10 @@ const OUTILS = [
 ]
 
 /** Ce dossier est l'un de ces dossiers personnels, ou en contient un. */
-const contient = (cible: string, maisons: readonly string[]) =>
+export const contient = (cible: string, maisons: readonly string[]) =>
   maisons.some((m) => m === cible || strictementSous(cible, m))
 
-function strictementSous(racine: string, cible: string) {
+export function strictementSous(racine: string, cible: string) {
   const relatif = path.relative(racine, cible)
   return relatif !== "" && relatif !== ".." && !relatif.startsWith(`..${path.sep}`) && !path.isAbsolute(relatif)
 }
@@ -359,9 +359,10 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
 }
 
 /**
- * Le même bac, pour un serveur du projet : le dossier personnel ne s'y lit plus, sauf le projet et son dépôt, ce que le bac
- * ouvre déjà en écriture, ce que l'utilisateur a ouvert dans ses réglages (`choisis`), et les `OUTILS`. Il part sans un
- * clic, avec le réseau : le shell de l'utilisateur ou `~/.npmrc` lui rendraient les jetons que ses variables n'ont plus.
+ * Le même bac, pour un serveur du projet et pour une commande sans clic (`bac-clic.ts`) : le dossier personnel ne s'y lit
+ * plus, sauf le projet et son dépôt, ce que le bac ouvre déjà en écriture, ce que l'utilisateur a ouvert (`choisis`), et
+ * les `OUTILS`. Il part sans un clic, avec le réseau : le shell de l'utilisateur ou `~/.npmrc` lui rendraient les jetons
+ * que ses variables n'ont plus.
  */
 export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonly string[]): SealedProfile {
   const regles = bac.filesystem.kua

@@ -76,6 +76,12 @@ export interface AskOutcome {
   manual: boolean
   /** The winning rule (carries an optional `source` marker set at ruleset-build time). */
   rule?: Rule
+  // kua_change: start - M12c-a
+  /** Set only when the reply is a click in the app: `manual` is also true for auto-approval, "always" and drained asks. */
+  clic?: true
+  /** For external folders only: the rule that let each pattern through, in order. */
+  regles?: Rule[]
+  // kua_change: end
 }
 // kilocode_change end
 
@@ -98,6 +104,7 @@ interface PendingEntry {
   projet?: readonly Ruleset[] // kua_change: M12b-2
   saved?: boolean
   // kilocode_change end
+  clic?: true // kua_change: M12c-a, the user clicked on this very card
   deferred: Deferred.Deferred<void, RejectedError | CorrectedError>
 }
 
@@ -244,6 +251,7 @@ const layer = Layer.effect(
       // kilocode_change end
       let needsAsk = false
       let approvedRule: Rule | undefined // kilocode_change - remember the rule that auto-approved
+      const regles: Rule[] = [] // kua_change: M12c-a
 
       // kilocode_change start - protect config access while honoring explicit global skill trust
       const isProtected = ConfigProtection.isRequest(request)
@@ -286,12 +294,16 @@ const layer = Layer.effect(
         // kilocode_change start - override "allow" to "ask" for protected config paths
         if (rule.action === "allow" && (!isProtected || trusted)) {
           approvedRule = rule // remember the winning rule so callers can explain the auto-approval
+          regles.push(rule) // kua_change: M12c-a
           continue
         }
         // kilocode_change end
         needsAsk = true
       }
 
+      // kua_change: start - M12c-a: one rule per folder, only where a folder may open on its own
+      if (!needsAsk && request.permission === "external_directory") return { manual: false, rule: approvedRule, regles }
+      // kua_change: end
       if (!needsAsk) return { manual: false, rule: approvedRule } // kilocode_change - report auto-approval
 
       // kilocode_change start - headless subagent asks fail instead of queuing for a reply that never comes (#11903)
@@ -322,7 +334,8 @@ const layer = Layer.effect(
       yield* Effect.logInfo("asking", { id, permission: info.permission, patterns: info.patterns })
 
       const deferred = yield* Deferred.make<void, RejectedError | CorrectedError>()
-      pending.set(id, { info, ruleset, hardRuleset, projet, deferred }) // kilocode_change // kua_change: M12b-2, `projet`
+      const attente: PendingEntry = { info, ruleset, hardRuleset, projet, deferred } // kua_change: M12c-a, read back below
+      pending.set(id, attente) // kilocode_change // kua_change: M12b-2, `projet`
       yield* events.publish(Event.Asked, info) // kilocode_change - was bus.publish
       // kilocode_change start - was `return yield* Effect.ensuring(...)`; report the manual decision to callers
       yield* Effect.ensuring(
@@ -331,7 +344,7 @@ const layer = Layer.effect(
           pending.delete(id)
         }),
       )
-      return { manual: true } // the user was prompted and replied
+      return { manual: true, ...(attente.clic ? { clic: attente.clic } : {}) } // the user was prompted and replied // kua_change: M12c-a, `clic`
       // kilocode_change end
     })
 
@@ -386,6 +399,7 @@ const layer = Layer.effect(
         return
       }
 
+      if (input.interactive === true) existing.clic = true // kua_change: M12c-a, no other path sets it
       yield* Deferred.succeed(existing.deferred, undefined)
       if (input.reply === "once") return
 

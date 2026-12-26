@@ -6,9 +6,12 @@
 // la permission `sandbox_escalation` ignore les réglages `allow`, « toujours » et l'approbation automatique
 // (`permission/index.ts`), et ce module refuse tout accord qui ne vient pas d'un clic. L'accord vit dans le contexte de
 // cet appel d'outil : il ne sert qu'à lui, une fois.
+//
+// Une demande plus étroite passe par la même porte (M12c-a) : lire les fichiers personnels, sans sortir du bac.
 import { Effect, Option, Schema } from "effect"
 import { current } from "@kilocode/sandbox"
 import type { Parameters } from "@/tool/shell/prompt"
+import { ShellID } from "@/tool/shell/id"
 import type * as Tool from "@/tool/tool"
 import { concerne, type Contexte } from "./bac-defaut"
 import type { Besoin } from "./bac-git"
@@ -22,6 +25,10 @@ const Champ = {
   outside_sandbox: Schema.optional(Schema.String).annotate({
     description:
       "Leave empty in almost all cases. Only after the sandbox refused this exact command, or for a known case listed in the tool description: one sentence, in the user's language, saying why it must run outside the sandbox. The user is asked every time and may refuse.",
+  }),
+  personal_files: Schema.optional(Schema.String).annotate({
+    description:
+      "Leave empty in almost all cases. Only when this exact command failed because it needs a file of the user's home folder outside the project (`~/.npmrc`, a shell profile...) or one of the user's own environment variables: one sentence, in the user's language, saying what it needs. It stays in the sandbox. The user is asked every time and may refuse.",
   }),
 }
 const lireChamp = Schema.decodeUnknownOption(Schema.Struct(Champ))
@@ -39,17 +46,45 @@ export function parametresDuShell(
   ici: Pick<Contexte, "plateforme" | "client">,
 ): typeof Parameters {
   if (!concerne(ici)) return parametres
-  // as : un champ facultatif de plus ; `sortieDemandee` est seule à le lire, par son propre schéma.
+  // as : deux champs facultatifs de plus ; ce module est seul à les lire, par son propre schéma.
   return Schema.Struct({ ...parametres.fields, ...Champ }) as unknown as typeof Parameters
 }
 
-/** La sortie que cet appel demande ; `undefined` sans bac de Kua en vigueur : il n'y a rien dont sortir. */
-export const sortieDemandee = Effect.fn("KuaBac.sortieDemandee")(function* (parametres: unknown) {
+/** La raison écrite dans ce champ ; `undefined` s'il est vide, ou sans bac de Kua en vigueur : il n'y a rien à ouvrir. */
+const demandee = Effect.fnUntraced(function* (parametres: unknown, champ: keyof typeof Champ) {
   if (!(yield* current)?.filesystem.kua) return undefined
-  const raison = Option.getOrUndefined(lireChamp(parametres))?.outside_sandbox?.trim() ?? ""
-  if (SANS_DEMANDE.test(raison)) return undefined
-  return { raison: raison.slice(0, RAISON_MAX) } satisfies Sortie
+  const raison = Option.getOrUndefined(lireChamp(parametres))?.[champ]?.trim() ?? ""
+  return SANS_DEMANDE.test(raison) ? undefined : { raison: raison.slice(0, RAISON_MAX) }
 })
+
+/** La sortie que cet appel demande. */
+export const sortieDemandee = Effect.fn("KuaBac.sortieDemandee")(
+  (parametres: unknown): Effect.Effect<Sortie | undefined> => demandee(parametres, "outside_sandbox"),
+)
+
+/** Les fichiers personnels que cet appel demande à lire, avec la raison de l'agent (M12c-a). */
+export interface Fichiers {
+  readonly raison: string
+}
+export const fichiersDemandes = Effect.fn("KuaBac.fichiersDemandes")(
+  (parametres: unknown): Effect.Effect<Fichiers | undefined> => demandee(parametres, "personal_files"),
+)
+
+/**
+ * La question : celle de la commande, posée quoi que disent les réglages. `sandboxEscalation` : seul un clic y répond, et
+ * « toujours » ne s'y garde pas. Elle n'ouvre ni `.git` ni la sortie du bac (`session/tools.ts`).
+ */
+export function questionDesFichiers(
+  { raison }: Fichiers,
+  demande: { readonly commande: string; readonly motifs: readonly string[] },
+): Parameters<Tool.Context["ask"]>[0] {
+  return {
+    permission: ShellID.ToolID,
+    patterns: demande.motifs.length > 0 ? [...demande.motifs] : [demande.commande],
+    always: [],
+    metadata: { command: demande.commande, sandboxEscalation: true, fichiersPersonnels: { raison } },
+  }
+}
 
 /** La sortie à demander : celle de l'agent, celle qu'il faut pour joindre un serveur, ou les deux en une question. */
 export function sortieRequise(demandee: Sortie | undefined, besoin: Besoin | undefined): Sortie | undefined {

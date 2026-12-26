@@ -36,6 +36,7 @@ import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 // kilocode_change end
 import { isRecord } from "@/util/record"
 import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
+import { Accords } from "@/kua/bac-clic" // kua_change: M12c-a
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
 const MCP_RESOURCE_TOOLS = {
@@ -107,6 +108,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       goalOps: input.goalOps, // kilocode_change
       sandboxed, // kilocode_change
       sandboxEscalation: false,
+      accords: new Accords(), // kua_change: M12c-a, what the user clicked on for this very call
     }
     // kua_change: M12b-3b, a click on the editor settings opens the sandbox to those files only
     return accorderLEditeur({
@@ -132,11 +134,17 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             sessionID: input.session.id,
             tool: { messageID: input.processor.message.id, callID: options.toolCallId },
           },
+          noter: (issue) => extra.accords.noter(req, issue), // kua_change: M12c-a
         }).pipe(
           // record why the call was allowed onto the tool part, then discard the outcome for the tool-facing ask
           Effect.tap((approval) =>
             Effect.gen(function* () {
-              if (req.metadata?.["sandboxEscalation"] === true && approval.source === "manual") {
+              // kua_change: M12c-a, only that question opens `.git` or leaves the sandbox; `personal_files` does not
+              if (
+                req.permission === "sandbox_escalation" &&
+                req.metadata?.["sandboxEscalation"] === true &&
+                approval.source === "manual"
+              ) {
                 extra.sandboxEscalation = true
               }
               yield* input.processor.metadata(options.toolCallId, {

@@ -192,6 +192,8 @@ const REFUS: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.refus.seul": "Tu as refusé cette action.",
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
+    "kua.refus.ferme":
+      "Cette commande n'a pas été lancée : Kua n'a pas pu préparer sa protection. L'agent peut continuer.",
     "kua.refus.deplace.projet":
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Dans Kua, ouvre le vrai dossier au lieu d'un lien vers lui, ou remets le dossier d'origine à sa place.",
     "kua.refus.deplace.moteur":
@@ -202,6 +204,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
   en: {
     "kua.refus.seul": "You denied this action.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
+    "kua.refus.ferme": "This command was not run: Kua could not prepare its protection. The agent can go on.",
     "kua.refus.deplace.projet":
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. In Kua, open the real folder instead of a link to it, or put the original folder back.",
     "kua.refus.deplace.moteur":
@@ -394,6 +397,9 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.titre": "Laisser cette commande sortir de la protection ?",
     "kua.sortie.avertissement":
       "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
+    "kua.sortie.titreFichiers": "Laisser cette commande lire tes fichiers personnels ?",
+    "kua.sortie.avertissementFichiers":
+      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés et tes mots de passe restent fermés.",
     "kua.sortie.motif":
       "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
     "kua.sortie.raison": "Raison donnée par l'agent :",
@@ -406,6 +412,9 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.titre": "Let this command out of the protection?",
     "kua.sortie.avertissement":
       "This command leaves the protection: it can change anything on your computer and read your keys.",
+    "kua.sortie.titreFichiers": "Let this command read your personal files?",
+    "kua.sortie.avertissementFichiers":
+      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your keys and passwords stay closed.",
     "kua.sortie.motif":
       "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection. The project's Git scripts (hooks), if it has any, will also run outside the protection.",
     "kua.sortie.raison": "Reason given by the agent:",

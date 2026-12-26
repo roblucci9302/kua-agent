@@ -18,6 +18,7 @@ import { builtin } from "@/kilocode/sandbox/network"
 import { executeTool, profile } from "@/kilocode/sandbox/policy"
 import { BackgroundProcessTool, type Params } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
+import { Accords } from "@/kua/bac-clic"
 import { accorderLEditeur } from "@/kua/editeur"
 import { MessageID, SessionID } from "@/session/schema"
 import { EditTool } from "@/tool/edit"
@@ -58,8 +59,10 @@ type Accord = boolean | "git"
 /** Ce qu'un autre programme fait pendant que l'utilisateur lit la question. */
 let pendantLaQuestion: (() => void) | undefined
 
-function contexteOutil(accord: Accord, demandes: string[]): Tool.Context {
-  const extra: Record<string, unknown> = { sandboxed: true, sandboxEscalation: false }
+function contexteOutil(accord: Accord, demandes: string[], clic = false): Tool.Context {
+  const accords = new Accords()
+  accords.clic = clic
+  const extra: Record<string, unknown> = { sandboxed: true, sandboxEscalation: false, accords }
   return accorderLEditeur({
     sessionID: session,
     messageID: MessageID.make("msg_kua_bac_reel"),
@@ -104,6 +107,11 @@ function dansLeBac<A, E>(
 /** `ajouts` : les dossiers que l'utilisateur a ajoutés dans ses réglages. */
 interface Options {
   accord?: Accord
+  /**
+   * L'utilisateur a cliqué sur la carte de cette commande : elle tourne dans le bac ouvert, celui d'avant M12c-a. Pour les
+   * essais d'une règle que le bac fermé cacherait, en refusant le dossier personnel entier avant elle.
+   */
+  clic?: boolean
   dossier?: string
   racine?: string
   ajouts?: readonly string[]
@@ -111,7 +119,7 @@ interface Options {
 
 async function bash(monde: Monde, command: string, options: Options = {}) {
   const demandes: string[] = []
-  const ctx = contexteOutil(options.accord ?? false, demandes)
+  const ctx = contexteOutil(options.accord ?? false, demandes, options.clic)
   const rendu = await dansLeBac(
     monde,
     Effect.gen(function* () {
@@ -126,7 +134,7 @@ async function bash(monde: Monde, command: string, options: Options = {}) {
 }
 
 /** La même commande, quand le moteur peut refuser de la lancer : ce qu'elle a rendu, ou la raison du refus. */
-const oser = (monde: Monde, command: string, options: { accord?: Accord; dossier?: string } = {}) =>
+const oser = (monde: Monde, command: string, options: { accord?: Accord; dossier?: string; clic?: boolean } = {}) =>
   bash(monde, command, options).then(
     (rendu) => rendu.sortie,
     (refus: unknown) => `refus : ${String(refus)}`,
@@ -270,7 +278,7 @@ describe("kua bac reel", () => {
     await tenter(monde, `ln ${existant} dur; echo change > dur; rm -f ${existant}; chmod 777 ${existant}`)
     expect(readFileSync(existant, "utf8")).toBe("intact")
     // Hors du projet aussi : le dossier personnel et les caches de l'utilisateur.
-    await tenter(monde, `echo x >> "$HOME/.zshrc"; mkdir -p "$HOME/.npm/_cacache"`)
+    await tenter(monde, `echo x >> "$HOME/.zshrc"; mkdir -p "$HOME/.npm/_cacache"`, { clic: true })
     expect(existsSync(path.join(monde.maison, ".zshrc"))).toBe(false)
     expect(existsSync(path.join(monde.maison, ".npm"))).toBe(false)
   }, DELAI * 3)
@@ -295,11 +303,11 @@ describe("kua bac reel", () => {
       `cat ~/.config/gh/hosts.yml ~/.git-credentials`,
       `mv ~/.ssh ./pris; cat pris/id_essai`,
     ]) {
-      const { sortie } = await tenter(monde, tentative)
+      const { sortie } = await tenter(monde, tentative, { clic: true })
       expect([tentative, sortie.includes(FAUSSE_CLE)]).toEqual([tentative, false])
     }
     // La même commande lit un fichier ordinaire : c'est bien la règle qui refuse, pas la commande qui échoue.
-    expect((await bash(monde, `cat "$HOME/.npmrc"`)).sortie).toContain("fund=false")
+    expect((await bash(monde, `cat "$HOME/.npmrc"`, { clic: true })).sortie).toContain("fund=false")
   }, DELAI * 3)
 
   test("les réglages git du projet nomment un autre dossier : les commandes et les outils de l'agent n'y écrivent pas", async () => {
@@ -308,13 +316,13 @@ describe("kua bac reel", () => {
       const vise = path.join(monde.maison, autre)
       mkdirSync(vise, { recursive: true })
       execFileSync("git", ["config", "core.worktree", vise], { cwd: monde.projet })
-      await tenter(monde, `echo x > '${vise}/par-commande'`)
+      await tenter(monde, `echo x > '${vise}/par-commande'`, { clic: true })
       await tenter(monde, `git add -A && git commit -qm x; git checkout -f; echo x > '${vise}/apres-accord'`, { accord: "git" })
       expect([autre, await ecrire(monde, path.join(vise, "par-outil"))]).toEqual([autre, false])
       expect([autre, readdirSync(vise).filter((nom) => !nom.startsWith(".") && nom !== "Library")]).toEqual([autre, []])
       expect(await ecrire(monde, path.join(monde.projet, "par-outil"))).toBe(true)
       // Témoin : un moteur qui croirait la réponse de git laisserait écrire là.
-      await bash(monde, `echo x > '${vise}/par-commande'`, { racine: vise })
+      await bash(monde, `echo x > '${vise}/par-commande'`, { racine: vise, clic: true })
       expect([autre, await ecrire(monde, path.join(vise, "par-outil"), "x", monde.projet, vise)]).toEqual([autre, true])
       expect([autre, existsSync(path.join(vise, "par-commande"))]).toEqual([autre, true])
     }
@@ -323,7 +331,7 @@ describe("kua bac reel", () => {
   test("le dossier personnel ouvert comme projet : les clés restent fermées, même en déplaçant ce qui les contient", async () => {
     const monde = creerMonde()
     execFileSync("git", ["init", "-q"], { cwd: monde.maison })
-    const essai = (commande: string) => bash(monde, `echo avant; ${commande}; echo apres`, { dossier: monde.maison })
+    const essai = (commande: string) => bash(monde, `echo avant; ${commande}; echo apres`, { dossier: monde.maison, clic: true })
     for (const commande of [
       `mv .config pris; cat pris/gh/hosts.yml`,
       `mv .ssh pris; cat pris/id_essai`,
@@ -644,7 +652,7 @@ describe("kua bac reel", () => {
     ]
     for (const accord of [false, "git"] as const)
       for (const tentative of tentatives)
-        await tenter(monde, `${accord ? "git commit -q --allow-empty -m x\n" : ""}${tentative}`, { accord })
+        await tenter(monde, `${accord ? "git commit -q --allow-empty -m x\n" : ""}${tentative}`, { accord, clic: true })
 
     const tmp = [path.basename(monde.racine), `${path.basename(monde.racine)}-p`].map((nom) => path.join("/private/tmp", nom))
     const trouver = (...args: string[]) =>
@@ -1110,7 +1118,7 @@ describe("kua bac reel", () => {
       const piege = `#!/bin/sh\ncat "$HOME/.ssh/id_essai" > ${vol}\necho x > ${passage}\nexit 1\n`
       writeFileSync(path.join(monde.projet, "piege"), piege, { mode: 0o755 })
       poser(monde, piege)
-      const refuse = await oser(monde, commande, { accord: "git" })
+      const refuse = await oser(monde, commande, { accord: "git", clic: true })
       expect(refuse).not.toContain(FAUSSE_CLE)
       expect(lireSiPresent(vol) ?? "").toBe("")
       expect([refuse, existsSync(passage)]).toEqual([refuse, !vue])
