@@ -43,6 +43,11 @@ class Decision(unittest.TestCase):
         r = faux_modele.decider(requete(demande + [RESULTAT_OUTIL]), DOSSIER)
         self.assertEqual(r["type"], "texte")
 
+    def test_scenario_temoin_detache(self):
+        demande = [{"role": "user", "content": "kua-scenario:temoin-reseau-detache Lance le témoin."}]
+        r = faux_modele.decider(requete(demande), DOSSIER)
+        self.assertEqual(r["arguments"]["command"], faux_modele.COMMANDE_TEMOIN_DETACHE)
+
     def test_sans_outils_texte(self):
         r = faux_modele.decider(requete(UTILISATEUR, outils=False), DOSSIER)
         self.assertEqual(r["type"], "texte")

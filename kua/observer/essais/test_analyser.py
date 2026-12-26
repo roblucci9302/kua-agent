@@ -259,21 +259,36 @@ def sentinelles(debut=True, fin=True):
         joint(FIN, "203.0.113.1", "example.org", port=40002) if fin else [])
 
 
+APP = "/x/Kua.app"
+# pid -> commande, comme echantillonneur.py les relève : 501 est l'éditeur, 502 le moteur, 503 une commande de l'agent.
+COMMANDES_KUA = {
+    501: APP + "/Contents/Frameworks/Kua Helper.app/Contents/MacOS/Kua Helper --type=utility",
+    502: APP + "/Contents/Resources/app/extensions/kua.agent/bin/kua serve --port 0",
+    503: "/bin/bash -c curl",
+}
+CATEGORIES = {0: "hors", 1: "macos", 300: "macos", 310: "macos", 502: "marque"}
+AUCUNE_PERTE = "tcpdump: listening on pktap,en0\n10 packets captured\n10 packets received by filter\n0 packets dropped by kernel\n"
+RESOLVEURS = f"resolver #1\n  nameserver[0] : {DNS}\n  if_index : 11 (en0)\n"
+
+
 class Verdict(unittest.TestCase):
     REQUISES = "kua_lance bonjour_marqueur"
 
-    def jouer(self, paquets, kua=(501, 502), vus=(0, 1, 300, 310), verifications=None, capture=None):
+    def jouer(self, paquets, kua=(501, 502, 503), categories=None, verifications=None, capture=None,
+              journal=AUCUNE_PERTE, resolveurs=RESOLVEURS):
         d = tempfile.mkdtemp()
         seance = ecrire(d, "seance.pcapng", capture if capture is not None else apple(paquets))
-        processus = ecrire(d, "processus.tsv", "".join(f"{p}\t1\t0.0\tx\n" for p in kua).encode())
-        connus = ecrire(d, "vus.txt", "".join(f"{p}\n" for p in tuple(vus) + tuple(kua)).encode())
+        processus = ecrire(d, "processus.tsv", "".join(f"{p}\t1\t0.0\t{COMMANDES_KUA[p]}\n" for p in kua).encode())
+        connus = ecrire(d, "vus.txt", "".join(f"{p}\t{c}\n" for p, c in (categories or CATEGORIES).items()).encode())
         if verifications is None:
             verifications = [("kua_lance", "ok"), ("bonjour_marqueur", "ok")]
         verifs = ecrire(d, "verifications.tsv", "".join(f"{n}\t{e}\tx\n" for n, e in verifications).encode())
+        pertes = ecrire(d, "tcpdump.log", journal.encode())
+        dns = ecrire(d, "resolveurs.txt", resolveurs.encode())
         sortie = os.path.join(d, "resultats")
-        code = analyser.main(["--seance", seance, "--processus", processus, "--vus", connus,
+        code = analyser.main(["--seance", seance, "--application", APP, "--processus", processus, "--vus", connus,
                               "--sentinelles", "900,901", "--verifications", verifs, "--requises", self.REQUISES,
-                              "--sortie", sortie])
+                              "--journal-capture", pertes, "--resolveurs", dns, "--sortie", sortie])
 
         def lire(nom):
             with open(os.path.join(sortie, nom)) as f:
@@ -324,6 +339,71 @@ class Verdict(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(lire("domaines-kua.txt"), "open-vsx.org\nraw.githubusercontent.com\n")
         self.assertIn("open-vsx.org", lire("verdict.txt"))
+        self.assertIn("pendant cette séance", lire("verdict.txt"))
+
+    def test_site_garde_joint_par_le_moteur_ou_une_commande_de_l_agent(self):
+        for programme in (MOTEUR, (503, "curl")):
+            code, lire = self.jouer(sentinelles() + joint(programme, "203.0.113.31", "raw.githubusercontent.com"))
+            self.assertEqual(code, 1)
+            self.assertIn(f"INATTENDU : raw.githubusercontent.com, par {programme[1]}", lire("verdict.txt"))
+
+    def test_site_garde_joint_aussi_par_un_programme_inconnu(self):
+        code, _ = self.jouer(sentinelles() + joint(HOTE_KUA, "203.0.113.30", "open-vsx.org", port=52001)
+                             + joint((777, "x"), "203.0.113.30", "open-vsx.org", port=52002))
+        self.assertEqual(code, 2)
+
+    def test_programme_vu_mais_non_rattache_jamais_vert(self):
+        code, lire = self.jouer(sentinelles() + joint((600, "curl"), "203.0.113.40", "example.com"),
+                                categories={**CATEGORIES, 600: "autre"})
+        self.assertEqual(code, 2)
+        self.assertIn("example.com, par curl", lire("verdict.txt"))
+
+    def test_aucun_programme_reconnu_par_la_variable_de_seance(self):
+        self.assertEqual(self.jouer(sentinelles(), categories={0: "hors", 300: "macos"})[0], 2)
+
+    def test_port_53_hors_des_resolveurs_de_la_machine(self):
+        paquet = (ethernet(paquet_ipv4(KUA, "198.51.100.53", 17, udp(50100, 53, b"ceci n'est pas du DNS"))),
+                  MOTEUR, None, SORTANT)
+        code, lire = self.jouer(sentinelles() + [paquet])
+        self.assertEqual(code, 1)
+        self.assertIn("INATTENDU : 198.51.100.53, par kua", lire("verdict.txt"))
+
+    def test_dns_illisible_de_kua_vers_un_resolveur(self):
+        paquet = (ethernet(paquet_ipv4(KUA, DNS, 17, udp(50100, 53, struct.pack("!HHHHHH", 1, 0x0100, 3, 0, 0, 0)))),
+                  MOTEUR, None, SORTANT)
+        code, lire = self.jouer(sentinelles() + [paquet])
+        self.assertEqual(code, 2)
+        self.assertIn("dns illisible", lire("verdict.txt"))
+
+    def test_resolveurs_inconnus(self):
+        self.assertEqual(self.jouer(sentinelles(), resolveurs="")[0], 2)
+
+    def test_paquets_perdus_par_la_capture(self):
+        code, lire = self.jouer(sentinelles(), journal=AUCUNE_PERTE.replace("0 packets dropped", "1594 packets dropped"))
+        self.assertEqual(code, 2)
+        self.assertIn("1594", lire("verdict.txt"))
+
+    def test_ligne_des_pertes_absente(self):
+        self.assertEqual(self.jouer(sentinelles(), journal="tcpdump: listening on pktap,en0\n")[0], 2)
+
+    def test_paquet_ignore_d_un_programme_de_kua(self):
+        def icmp(programme):
+            return [(ethernet(paquet_ipv4(KUA, "198.51.100.9", 1, b"\x08\x00" + b"\x00" * 6)), programme, None, SORTANT)]
+
+        code, lire = self.jouer(sentinelles() + icmp(MOTEUR))
+        self.assertEqual(code, 2)
+        self.assertIn("protocole 1", lire("verdict.txt"))
+        code, lire = self.jouer(sentinelles() + icmp(BOUTIQUE))
+        self.assertEqual(code, 0)
+        self.assertIn("protocole 1 : 1", lire("verdict.txt"))
+
+    def test_origine_de_chaque_site_pour_le_controle_des_familles(self):
+        _, lire = self.jouer(sentinelles() + joint(BOUTIQUE, "203.0.113.9", "a.exemple.com")
+                             + joint((1000, "Runner"), "203.0.113.8", "b.exemple.com", port=52001),
+                             categories={**CATEGORIES, 1000: "hors"})
+        lignes = {l.split("\t")[0]: l.split("\t") for l in lire("domaines-seance-bruts.txt").splitlines()}
+        self.assertEqual(lignes["a.exemple.com"][6], "macos")
+        self.assertEqual(lignes["b.exemple.com"][6], "hors")
 
     def test_programme_jamais_releve_pas_pu_verifier(self):
         code, lire = self.jouer(sentinelles() + joint((777, "git-remote-https"), "203.0.113.40", "github.com"))
