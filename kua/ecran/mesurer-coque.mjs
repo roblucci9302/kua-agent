@@ -141,6 +141,8 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { installerCapacites2 } from "./capacites-2.mjs";
+
 // Mesures attendues (design-system § 3), en pixels CSS.
 const HAUTEUR_TITRE = 40;
 const HAUTEUR_ONGLETS_LATERAUX = 36;
@@ -544,7 +546,8 @@ export async function preparerMoteur(espace, etat, profil) {
     await etat.relais.fermer();
     if (await portOuvert(espace.portRelais)) throw new EchecDemarrage("la passerelle répond encore : le serveur n'est pas absent");
   }
-  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction }, null, 2)}\n`);
+  // `tableau: false` coupe le tableau partagé des agents (témoin d'agent-equipe) ; absent, le réglage n'est pas écrit.
+  writeFileSync(join(xdg.config, NOM_MOTEUR, FICHIER_CONFIGURATION), `// Profil jetable du banc d'essai : les modèles viennent de la passerelle.\n${JSON.stringify({ permission: profil.permission, compaction: profil.compaction, shared_agent_board: profil.tableau }, null, 2)}\n`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   return {
     ...env,
@@ -5035,6 +5038,13 @@ MODES_AGENT[MODE_COPIE_GESTIONNAIRE] = {
   },
 };
 MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
+
+// --- Capacités face à Cursor, deuxième série (capacites-2.mjs) ------------------------------------------------------
+installerCapacites2({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
+  lireJournalFaux, reglerProfil,
+});
 
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });

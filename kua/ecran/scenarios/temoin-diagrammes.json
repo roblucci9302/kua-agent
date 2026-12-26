@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (diagrammes) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : un diagramme cassé et des équations sans délimiteurs",
+      "attendu": "ROUGE",
+      "mode": "agent-diagrammes-temoin",
+      "langue": "fr"
+    }
+  ]
+}
