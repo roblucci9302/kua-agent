@@ -47,7 +47,16 @@ const actions = new WeakMap<HTMLElement, () => void>()
 
 async function load() {
   if (!cache.promise) {
-    cache.promise = import("mermaid").then((mod) => mod.default)
+    // kua_change: start - un chargement raté (second fichier de la page absent) n'est pas gardé : le prochain
+    // diagramme le redemande
+    cache.promise = import("mermaid").then(
+      (mod) => mod.default,
+      (err: unknown) => {
+        cache.promise = undefined
+        throw err
+      },
+    )
+    // kua_change: end
   }
   return cache.promise
 }

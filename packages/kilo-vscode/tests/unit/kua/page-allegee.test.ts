@@ -68,9 +68,18 @@ type Balise = { src: string; nonce: string; onload?: () => void; onerror?: () =>
 function page(code: { premier: string; suite: string }, presente: () => boolean) {
   const ajoutees: Balise[] = []
   const erreurs: unknown[] = []
-  const contexte = vm.createContext({ URL, setTimeout, console: { error: (...tout: unknown[]) => erreurs.push(tout) } })
+  const attentes: (() => void)[] = []
+  const saisie = { la: false }
+  const contexte = vm.createContext({
+    URL,
+    console: { error: (...tout: unknown[]) => erreurs.push(tout) },
+    // Les minuteries et le repos de la page ne passent que quand l'essai le dit.
+    setTimeout: (suite: () => void) => void attentes.push(suite),
+    requestIdleCallback: (suite: () => void) => void attentes.push(suite),
+  })
   const document = {
-    currentScript: { src: "https://hote/dist/webview.js", nonce: "jeton-essai" },
+    currentScript: { src: "https://hote/dist/webview.js", nonce: "jeton-essai" } as unknown,
+    querySelector: () => (saisie.la ? {} : null),
     createElement: () => ({ src: "", nonce: "", remove: () => {} }),
     head: {
       appendChild: (balise: Balise) => {
@@ -85,8 +94,11 @@ function page(code: { premier: string; suite: string }, presente: () => boolean)
   }
   Object.assign(contexte, { window: contexte, document })
   vm.runInContext(code.premier, contexte)
+  // Comme dans un navigateur : la balise en cours ne se lit plus une fois le fichier exécuté.
+  document.currentScript = null
+  const passer = () => attentes.splice(0).forEach((suite) => suite())
   const demander = () => (contexte as unknown as { demander: () => Promise<{ nom: string; default: unknown }> }).demander()
-  return { ajoutees, erreurs, demander }
+  return { ajoutees, erreurs, demander, passer, saisie }
 }
 
 describe("kua page allegee", () => {
@@ -109,6 +121,17 @@ describe("kua page allegee", () => {
     expect(ajoutees.map((balise) => [balise.src, balise.nonce])).toEqual([
       ["https://hote/dist/kua-suite.js", "jeton-essai"],
     ])
+  })
+
+  it("le second fichier est demandé au repos une fois la saisie là, sans qu'aucun module le réclame", async () => {
+    const { ajoutees, passer, saisie } = page(await essai(), () => true)
+    passer()
+    expect(ajoutees).toEqual([])
+    saisie.la = true
+    passer()
+    expect(ajoutees).toEqual([])
+    passer()
+    expect(ajoutees.map((balise) => balise.src)).toEqual(["https://hote/dist/kua-suite.js"])
   })
 
   it("le second fichier en échec est dit au journal, ne casse rien, et il est redemandé ensuite", async () => {

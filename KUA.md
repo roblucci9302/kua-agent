@@ -1054,6 +1054,13 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
+  La page de l'agent et la fenêtre « Agents » sont en deux fichiers classiques : les diagrammes, les grammaires et thèmes
+  de coloration et les dictionnaires des autres langues (l'anglais et le français restent d'office) sont dans
+  `dist/kua-suite.js`, demandé au repos une fois la saisie là, ou dès qu'un module est réclamé, avec le même jeton :
+  la règle des scripts ne change pas. Absent, le texte reste lisible et le prochain besoin le redemande. Un module à état
+  partagé n'y va pas (essai `tests/unit/kua/page-allegee.test.ts`). Ajouté, sous `kilo-vscode/` : `script/kua-differe.js`,
+  `script/kua-partage.js`, `script/kua-depart.ts`, `webview-ui/src/kua/differe.ts`. Modifié : `kilo-vscode/esbuild.js`,
+  `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est plus gardé), `kua/construire-extension.sh`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

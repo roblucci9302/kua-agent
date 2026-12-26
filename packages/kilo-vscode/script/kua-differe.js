@@ -1,0 +1,123 @@
+// kua_change: fichier de Kua. Greffon esbuild de la page de l'agent : les `import()` des gros modules feuilles (dessins,
+// grammaires et thèmes de coloration, dictionnaires des autres langues) ne sont plus dans le premier fichier. Ils sont
+// construits dans un second fichier classique, `dist/kua-suite.js`, que la page charge ensuite avec le même jeton de
+// sécurité (webview-ui/src/kua/differe.ts) : la règle des scripts ne change pas, ce qu'un découpage en modules demandait.
+//
+// Un module mis dans le second fichier ne doit retenir aucun état partagé avec le premier : il en existerait deux
+// exemplaires. L'essai tests/unit/kua/page-allegee.test.ts le vérifie sur le relevé écrit ici.
+
+const fs = require("fs")
+const path = require("path")
+
+const SUITE = "dist/kua-suite.js"
+const RELEVE = "out/kua-differe.json"
+const CHARGEUR = path.join(__dirname, "..", "webview-ui", "src", "kua", "differe.ts")
+/** Exécutés en tête de chaque page : le chargeur y lit la balise en cours, qui ne se lit plus ensuite. */
+const DE_TETE = ["kua-partage.js", "kua-depart.ts"].map((nom) => path.join(__dirname, nom))
+
+/** Les paquets détournés. `shiki/wasm` n'y est pas : Pierre garderait un moteur de coloration raté jusqu'à la fermeture. */
+const PAQUETS = /^(mermaid|@shikijs\/(langs|themes)\/.+)$/
+/** L'anglais est lu d'office et le français, langue de Kua, ne doit pas arriver en retard : les autres attendent. */
+const DICTIONNAIRES = /[\\/]context[\\/]language-dictionaries[\\/](?!fr\.ts$)\w+\.ts$/
+
+/**
+ * DOMPurify retient des crochets posés par l'application (liens du texte) : mermaid doit avoir le même. Le premier
+ * fichier le range sur `window` (kua-partage.js), le second l'y reprend au lieu d'en embarquer un autre.
+ */
+const partage = {
+  name: "kua-partage",
+  setup(build) {
+    build.onResolve({ filter: /^dompurify$/ }, () => ({ path: "dompurify", namespace: "kua-partage" }))
+    build.onLoad({ filter: /.*/, namespace: "kua-partage" }, () => ({
+      contents: "module.exports = window.__kuaPartage.dompurify",
+      loader: "js",
+    }))
+  },
+}
+
+/** Le module que le premier fichier met à la place : `import()` attend son `then`, donc le second fichier. */
+function detour(cle) {
+  return {
+    contents: `const { attendre } = require(${JSON.stringify(CHARGEUR)}); module.exports = attendre(${JSON.stringify(cle)})`,
+    loader: "js",
+    resolveDir: path.dirname(CHARGEUR),
+  }
+}
+
+function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
+  const retenus = new Map()
+  const cle = (fichier) => path.relative(racine, fichier).split(path.sep).join("/")
+  const retenir = (fichier) => {
+    retenus.set(cle(fichier), fichier)
+    return cle(fichier)
+  }
+
+  async function suite(build) {
+    const { minify, sourcemap, loader, absWorkingDir } = build.initialOptions
+    const lignes = [...retenus.keys()].sort().map((nom) => {
+      return `${JSON.stringify(nom)}: () => import(${JSON.stringify(retenus.get(nom))}),`
+    })
+    return build.esbuild.build({
+      absWorkingDir,
+      stdin: { contents: `window.__kuaSuite = {\n${lignes.join("\n")}\n}`, resolveDir: racine, loader: "js" },
+      outfile: path.join(racine, SUITE),
+      bundle: true,
+      format: "iife",
+      platform: "browser",
+      minify,
+      sourcemap,
+      sourcesContent: false,
+      loader,
+      logLevel: "silent",
+      metafile: true,
+      plugins: [partage],
+    })
+  }
+
+  return {
+    name: "kua-differe",
+    setup(build) {
+      build.initialOptions.metafile = true
+      build.initialOptions.inject = [...(build.initialOptions.inject ?? []), ...DE_TETE]
+      build.onStart(() => retenus.clear())
+
+      build.onResolve({ filter: PAQUETS }, async (args) => {
+        if (args.kind !== "dynamic-import" || args.pluginData === "kua") return
+        const vrai = await build.resolve(args.path, {
+          kind: args.kind,
+          importer: args.importer,
+          resolveDir: args.resolveDir,
+          pluginData: "kua",
+        })
+        if (vrai.errors.length) return { errors: vrai.errors }
+        return { path: retenir(vrai.path), namespace: "kua-differe" }
+      })
+      build.onLoad({ filter: /.*/, namespace: "kua-differe" }, (args) => detour(args.path))
+      build.onLoad({ filter: DICTIONNAIRES }, (args) => detour(retenir(args.path)))
+
+      build.onResolve({ filter: /^dompurify$/ }, (args) => {
+        if (!args.importer.endsWith("kua-partage.js") || args.pluginData === "kua") return
+        // Celui que lit le texte de la conversation, rangé chez le paquet d'interface partagé.
+        return build.resolve(args.path, {
+          kind: args.kind,
+          resolveDir: path.join(__dirname, "..", "..", "ui"),
+          pluginData: "kua",
+        })
+      })
+
+      build.onEnd(async (result) => {
+        if (result.errors.length) return
+        const second = await suite(build)
+        const releve = path.join(racine, RELEVE)
+        fs.mkdirSync(path.dirname(releve), { recursive: true })
+        const entrees = (metafile) => Object.keys(metafile.inputs)
+        fs.writeFileSync(
+          releve,
+          JSON.stringify({ premier: entrees(result.metafile), suite: entrees(second.metafile) }),
+        )
+      })
+    },
+  }
+}
+
+module.exports = { kuaDiffere }

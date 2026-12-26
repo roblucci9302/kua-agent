@@ -7,6 +7,7 @@ const core = require("@babel/core")
 const solid = require("babel-preset-solid")
 const ts = require("@babel/preset-typescript")
 const playwright = require("./script/playwright-runtime")
+const { kuaDiffere } = require("./script/kua-differe") // kua_change
 
 const production = process.argv.includes("--production")
 const watch = process.argv.includes("--watch")
@@ -531,6 +532,16 @@ async function main() {
   fs.rmSync(path.join(__dirname, "dist", "settings"), { recursive: true, force: true })
   const extensionConfig = getExtensionConfig()
   const webviewsConfig = getWebviewsConfig()
+  // kua_change: start - la page de l'agent et la fenêtre « Agents » : un premier fichier léger, les gros modules dans
+  // dist/kua-suite.js, chargé ensuite (script/kua-differe.js)
+  const { webview, "agent-manager": manager, ...others } = webviewsConfig.entryPoints
+  webviewsConfig.entryPoints = others
+  const chatConfig = {
+    ...webviewsConfig,
+    entryPoints: { webview, "agent-manager": manager },
+    plugins: [kuaDiffere(), ...webviewsConfig.plugins],
+  }
+  // kua_change: end
   const settingsConfig = {
     ...webviewsConfig,
     entryPoints: { settings: "webview-ui/settings/index.tsx" },
@@ -564,12 +575,13 @@ async function main() {
   const markdownShikiWorkerConfig = getMarkdownShikiWorkerConfig()
 
   if (watch) {
-    const [extensionCtx, webviewsCtx, settingsCtx, shikiWorkerCtx, markdownShikiWorkerCtx] = await Promise.all([
+    const [extensionCtx, webviewsCtx, settingsCtx, shikiWorkerCtx, markdownShikiWorkerCtx, chatCtx] = await Promise.all([
       esbuild.context(extensionConfig),
       esbuild.context(webviewsConfig),
       esbuild.context(settingsConfig),
       esbuild.context(shikiWorkerConfig),
       esbuild.context(markdownShikiWorkerConfig),
+      esbuild.context(chatConfig), // kua_change
     ])
 
     await Promise.all([
@@ -578,6 +590,7 @@ async function main() {
       settingsCtx.watch(),
       shikiWorkerCtx.watch(),
       markdownShikiWorkerCtx.watch(),
+      chatCtx.watch(), // kua_change
     ])
   } else {
     await Promise.all([
@@ -586,6 +599,7 @@ async function main() {
       esbuild.build(settingsConfig),
       esbuild.build(shikiWorkerConfig),
       esbuild.build(markdownShikiWorkerConfig),
+      esbuild.build(chatConfig), // kua_change
     ])
   }
 }
