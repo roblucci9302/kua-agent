@@ -1,15 +1,16 @@
 // kua_change: fichier de Kua. Greffon esbuild de la page de l'agent : les `import()` des gros modules feuilles (dessins,
 // grammaires et thèmes de coloration, dictionnaires des autres langues) ne sont plus dans le premier fichier. Ils sont
-// construits dans un second fichier classique, `dist/kua-suite.js`, que la page charge ensuite avec le même jeton de
-// sécurité (webview-ui/src/kua/differe.ts) : la règle des scripts ne change pas, ce qu'un découpage en modules demandait.
+// construits dans des fichiers classiques (`dist/kua-suite.js`, un `kua-langue-<code>.js` par dictionnaire), que la page
+// charge ensuite avec le même jeton de sécurité (webview-ui/src/kua/differe.ts) : la règle des scripts ne change pas,
+// ce qu'un découpage en modules demandait.
 //
-// Un module mis dans le second fichier ne doit retenir aucun état partagé avec le premier : il en existerait deux
+// Un module mis dans un de ces fichiers ne doit retenir aucun état partagé avec le premier : il en existerait deux
 // exemplaires. L'essai tests/unit/kua/page-allegee.test.ts le vérifie sur le relevé écrit ici.
 
 const fs = require("fs")
 const path = require("path")
 
-const SUITE = "dist/kua-suite.js"
+const SUITE = "kua-suite.js"
 const RELEVE = "out/kua-differe.json"
 const CHARGEUR = path.join(__dirname, "..", "webview-ui", "src", "kua", "differe.ts")
 /** Exécutés en tête de chaque page : le chargeur y lit la balise en cours, qui ne se lit plus ensuite. */
@@ -38,10 +39,25 @@ const partage = {
   },
 }
 
-/** Le module que le premier fichier met à la place : `import()` attend son `then`, donc le second fichier. */
+/** Où va un module détourné : un fichier par dictionnaire, les autres dans la suite. */
+function fichierDe(cle) {
+  const langue = cle.match(/language-dictionaries\/(\w+)\.ts$/)
+  return langue ? `kua-langue-${langue[1]}.js` : SUITE
+}
+
+/**
+ * `fast-check` fabrique des valeurs d'essai. La bibliothèque `effect` l'importe pour ses schémas (`Schema.toArbitrary`),
+ * que la page n'appelle jamais : elle pesait 0,16 Mo dans le premier fichier. Un module vide prend sa place.
+ */
+function sansEssais(build) {
+  build.onResolve({ filter: /^fast-check$/ }, () => ({ path: "fast-check", namespace: "kua-sans-essais" }))
+  build.onLoad({ filter: /.*/, namespace: "kua-sans-essais" }, () => ({ contents: "module.exports = {}", loader: "js" }))
+}
+
+/** Le module que le premier fichier met à la place : `import()` attend son `then`, donc l'autre fichier. */
 function detour(cle) {
   return {
-    contents: `const { attendre } = require(${JSON.stringify(CHARGEUR)}); module.exports = attendre(${JSON.stringify(cle)})`,
+    contents: `const { attendre } = require(${JSON.stringify(CHARGEUR)}); module.exports = attendre(${JSON.stringify(cle)}, ${JSON.stringify(fichierDe(cle))})`,
     loader: "js",
     resolveDir: path.dirname(CHARGEUR),
   }
@@ -68,26 +84,35 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
     return cle(fichier)
   }
 
-  async function suite(build) {
+  /** Construit chaque fichier chargé ensuite : il ajoute ses modules à `window.__kuaSuite`. */
+  async function suites(build) {
     const { minify, sourcemap, loader, absWorkingDir } = build.initialOptions
-    const lignes = [...retenus.keys()].sort().map((nom) => {
-      return `${JSON.stringify(nom)}: () => import(${JSON.stringify(retenus.get(nom))}),`
-    })
-    return build.esbuild.build({
-      absWorkingDir,
-      stdin: { contents: `window.__kuaSuite = {\n${lignes.join("\n")}\n}`, resolveDir: racine, loader: "js" },
-      outfile: path.join(racine, SUITE),
-      bundle: true,
-      format: "iife",
-      platform: "browser",
-      minify,
-      sourcemap,
-      sourcesContent: false,
-      loader,
-      logLevel: "silent",
-      metafile: true,
-      plugins: [partage],
-    })
+    const lots = new Map()
+    for (const nom of [...retenus.keys()].sort()) {
+      const ligne = `${JSON.stringify(nom)}: () => import(${JSON.stringify(retenus.get(nom))}),`
+      lots.set(fichierDe(nom), [...(lots.get(fichierDe(nom)) ?? []), ligne])
+    }
+    return Promise.all(
+      [...lots].map(async ([fichier, lignes]) => {
+        const contents = `window.__kuaSuite = Object.assign(window.__kuaSuite ?? {}, {\n${lignes.join("\n")}\n})`
+        const lu = await build.esbuild.build({
+          absWorkingDir,
+          stdin: { contents, resolveDir: racine, loader: "js" },
+          outfile: path.join(racine, "dist", fichier),
+          bundle: true,
+          format: "iife",
+          platform: "browser",
+          minify,
+          sourcemap,
+          sourcesContent: false,
+          loader,
+          logLevel: "silent",
+          metafile: true,
+          plugins: [partage],
+        })
+        return [fichier, lu]
+      }),
+    )
   }
 
   return {
@@ -96,6 +121,7 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
       build.initialOptions.metafile = true
       build.initialOptions.inject = [...(build.initialOptions.inject ?? []), ...DE_TETE]
       build.onStart(() => retenus.clear())
+      sansEssais(build)
 
       build.onResolve({ filter: PAQUETS }, async (args) => {
         if (args.kind !== "dynamic-import" || args.pluginData === "kua") return
@@ -126,17 +152,16 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
 
       build.onEnd(async (result) => {
         if (result.errors.length) return
-        const second = await suite(build)
+        const seconds = await suites(build)
         const releve = path.join(racine, RELEVE)
         fs.mkdirSync(path.dirname(releve), { recursive: true })
         const entrees = (metafile) => Object.keys(metafile.inputs)
         // Un dictionnaire détourné garde son nom dans le premier relevé : ce n'est que son détour.
         const premier = entrees(result.metafile).filter((fichier) => !retenus.has(cle(path.resolve(fichier))))
-        // Relevé provisoire : qui importe la bibliothèque d'essais.
-        const parents = (cible) => Object.entries(result.metafile.inputs).find(([, e]) => e.imports.some((i) => i.path === cible))?.[0]
-        const chaine = [Object.keys(result.metafile.inputs).find((f) => /node_modules\/fast-check\//.test(f))]
-        while (chaine.at(-1) && chaine.length < 14) chaine.push(parents(chaine.at(-1)))
-        fs.writeFileSync(releve, JSON.stringify({ premier, suite: entrees(second.metafile), poids: poids(result), chaine }))
+        const langues = Object.fromEntries(seconds.filter(([nom]) => nom !== SUITE).map(([nom, lu]) => [nom, entrees(lu)]))
+        const principal = seconds.find(([nom]) => nom === SUITE)
+        const dans = principal ? entrees(principal[1]) : []
+        fs.writeFileSync(releve, JSON.stringify({ premier, suite: dans, langues, poids: poids(result) }))
       })
     },
   }

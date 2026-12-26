@@ -24,7 +24,7 @@ function paquet() {
 }
 
 type Page = { nom: string; octets: number; lourds: [string, number][] }
-type Releve = { premier: string[]; suite: string[]; langues: Record<string, string[]>; poids: Page[]; chaine?: string[] }
+type Releve = { premier: string[]; suite: string[]; langues: Record<string, string[]>; poids: Page[] }
 function releve(): Releve {
   paquet()
   return JSON.parse(fs.readFileSync(path.join(RACINE, "out", "kua-differe.json"), "utf8"))
@@ -209,8 +209,7 @@ describe("kua page allegee", () => {
   }, 300_000)
 
   it("le premier fichier ne porte pas de bibliothèque d'essais", () => {
-    const { premier, chaine } = releve()
-    console.log(`fast-check arrive par : ${JSON.stringify(chaine)}`)
+    const { premier } = releve()
     expect(premier.filter((fichier) => /node_modules\/fast-check\//.test(fichier)).slice(0, 3)).toEqual([])
   }, 300_000)
 

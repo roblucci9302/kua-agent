@@ -50,6 +50,7 @@ Ajouté :
   `chaud+<variante>+…`, `froid+…`, `pages+…` et `premier+…` comparent des variantes tour à tour sur la même machine (application déjà
   ouverte, ou copie neuve) ; les variantes changent la copie mesurée, jamais ce qui est livré.
   `avant-sans-fichier` pose la page d'un autre run de `kua-extension.yml` (entrée `avant_run`), pour un avant/après.
+  Chaque lancement relève aussi la plus longue pause de la page dans les 5 s qui suivent la saisie.
   L'indexation de Spotlight est coupée avant de mesurer : elle prenait jusqu'aux trois quarts du processeur de ces Mac neufs.
   Une mesure : aucun seuil.
 - `.github/workflows/kua-mesure-moteur.yml` : sur un Mac de GitHub (Intel), mesure le temps
@@ -1119,13 +1120,20 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
-  La page de l'agent et la fenêtre « Agents » sont en deux fichiers classiques : les diagrammes, les grammaires et thèmes
-  de coloration et les dictionnaires des autres langues (l'anglais et le français restent d'office) sont dans
-  `dist/kua-suite.js`, demandé au repos une fois la saisie là, ou dès qu'un module est réclamé, avec le même jeton :
-  la règle des scripts ne change pas. Absent, le texte reste lisible et le prochain besoin le redemande. Un module à état
-  partagé n'y va pas (essai `tests/unit/kua/page-allegee.test.ts`). Ajouté, sous `kilo-vscode/` : `script/kua-differe.js`,
-  `script/kua-partage.js`, `script/kua-depart.ts`, `webview-ui/src/kua/differe.ts`. Modifié : `kilo-vscode/esbuild.js`,
-  `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est plus gardé), `kua/construire-extension.sh`.
+  La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
+  jeton (la règle des scripts ne change pas) : les diagrammes, les grammaires et thèmes de coloration dans
+  `dist/kua-suite.js`, demandé au repos une fois la saisie là ou dès qu'un module est réclamé ; les dictionnaires des
+  langues autres que l'anglais et le français dans un `dist/kua-langue-<code>.js` chacun, demandé quand la langue l'est.
+  Un fichier qui manque est redemandé deux fois (après 1 s puis 4 s). Au-delà : le texte et les modifications de fichier
+  se lisent sans couleur, un diagramme reste en source, la langue reste l'anglais, et le prochain besoin redemande.
+  Pour qu'une modification de fichier se lise avant sa grammaire, `webview-ui/src/kua/lisible.ts` entoure les deux
+  rendus de `@pierre/diffs` (la bibliothèque n'est pas modifiée ; à revérifier à chaque nouvelle version). `fast-check`,
+  bibliothèque d'essais importée par `effect`, est remplacée par un module vide : la page ne fabrique pas de valeurs
+  d'essai. Un module à état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`).
+  Ajouté, sous `kilo-vscode/` : `script/kua-differe.js`, `script/kua-partage.js`, `script/kua-depart.ts`,
+  `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
+  `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est
+  plus gardé), `kua/construire-extension.sh`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

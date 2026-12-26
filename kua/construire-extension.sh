@@ -154,6 +154,7 @@ grep -q ' extension/bin/kua$' <<< "${LISTE}" || erreur "La VSIX n'a pas extensio
 ! grep -q ' extension/bin/kilo$' <<< "${LISTE}" || erreur "La VSIX a encore extension/bin/kilo"
 # La page de l'agent est en deux fichiers (script/kua-differe.js) : sans le second, ni couleur ni dessin.
 grep -q ' extension/dist/kua-suite.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-suite.js"
+grep -q ' extension/dist/kua-langue-de.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-langue-de.js"
 # La piece du dossier non approuve (M6c) voyage dans la VSIX, donc du meme commit que l'agent.
 for FICHIER in package.json icons/kua-light.png icons/kua-dark.png; do
   grep -q " extension/${CHEMIN_DOSSIER}/${FICHIER}\$" <<< "${LISTE}" \

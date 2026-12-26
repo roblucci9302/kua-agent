@@ -24,6 +24,7 @@ const ID_AGENT = "kua.agent";
 const DELAI_MS = 90_000;
 const DELAI_SANS_AGENT_MS = 20_000;
 const PAS_MS = 50;
+const PAUSES_MS = 5_000;
 const DEPART = Date.now();
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
@@ -74,7 +75,14 @@ const EXPR_VUE = `(() => {
   const texte = d.body.innerText.replace(/\\s+/g, ' ').trim();
   const saisie = [...d.querySelectorAll('textarea, input[type=email], input[type=text]')]
     .find((e) => vu(e) && !e.disabled && !e.readOnly && !e.closest('[inert]'));
+  // Les tâches longues de la page, relevées dès qu'elle existe (les précédentes comprises).
+  if (!w.__kuaPauses) {
+    w.__kuaPauses = [];
+    new w.PerformanceObserver((l) => w.__kuaPauses.push(...l.getEntries().map((e) => [e.startTime, e.duration])))
+      .observe({ type: 'longtask', buffered: true });
+  }
   return { texte: texte.slice(0, 160), saisie: saisie ? saisie.tagName.toLowerCase() : null,
+    maintenant: w.performance.now(), pauses: w.__kuaPauses,
     origine: w.performance.timeOrigin,
     ressources: w.performance.getEntriesByType('resource').filter((r) => /\\.(js|css)(\\?|$)/.test(r.name))
       .map((r) => ({ nom: r.name.split('/').pop().slice(0, 60), debut: r.startTime, fin: r.responseEnd, octets: r.decodedBodySize })) };
@@ -146,6 +154,7 @@ async function suivreVue(port, t, fin) {
   if (AVEC_PAGES) await demarrerProfil(client);
   let dernier = null;
   const textes = [];
+  let saisieA = null;
   while (Date.now() < fin) {
     const lu = await Promise.race([client.evaluer(EXPR_VUE).catch(() => null), attendre(3000).then(() => null)]);
     const a = Date.now();
@@ -157,11 +166,24 @@ async function suivreVue(port, t, fin) {
         if (!/Initiali[sz]/.test(lu.texte)) t("page complète (plus d'« Initialisation »)", a);
       }
       if (lu.saisie) t("saisie utilisable", a);
+      if (lu.saisie) saisieA ??= lu.maintenant;
       if (lu.saisie && !/Initiali[sz]/.test(lu.texte)) break;
     }
     await attendre(PAS_MS);
   }
-  return { client, dernier, textes };
+  // La suite de la page arrive après la saisie : la plus longue pause des cinq secondes qui suivent dit si la frappe
+  // accroche. Zéro : aucune tâche de plus de 50 ms.
+  let pause = null;
+  if (saisieA !== null) {
+    await attendre(PAUSES_MS);
+    const lu = await Promise.race([client.evaluer(EXPR_VUE).catch(() => null), attendre(3000).then(() => null)]);
+    if (lu) {
+      dernier = lu;
+      const durees = lu.pauses.filter(([debut, duree]) => debut + duree > saisieA && debut < saisieA + PAUSES_MS).map(([, d]) => d);
+      pause = Math.max(0, ...durees) / 1000;
+    }
+  }
+  return { client, dernier, textes, pause };
 }
 
 const restes = (chemin) => {
@@ -279,7 +301,8 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa, 
         .map((m) => [(m.a - debut) / 1000, m.texte.replace(/\s+/g, " ")]);
     }
     detail.vue = vue && { textes: vue.textes.map((x) => [(x.a - debut) / 1000, x.texte]), saisie: vue.dernier?.saisie,
-      origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources };
+      origine: vue.dernier && (vue.dernier.origine - debut) / 1000, ressources: vue.dernier?.ressources,
+      pause: vue.pause };
   } finally {
     processeur.arreter();
     detail.sortie = sortie;
@@ -293,6 +316,7 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa, 
     const js = detail.vue.ressources.find((r) => r.nom === "webview.js");
     if (js) etapes.set("durée : lecture de webview.js par la vue", (js.fin - js.debut) / 1000);
   }
+  if (detail.vue?.pause != null) etapes.set("durée : plus longue pause de la page, 5 s après la saisie", detail.vue.pause);
   detail.etapes = [...etapes].sort((a, b) => a[1] - b[1]);
   writeFileSync(join(dossierSortie, `${situation}${rang}.json`), JSON.stringify(detail, null, 1));
   console.log(`\n== ${preparation} / ${situation}${sortie ? ` (sorti : ${sortie})` : ""}`);

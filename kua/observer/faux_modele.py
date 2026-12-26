@@ -59,6 +59,13 @@ MODELE = "faux-modele"
 MOT_SCENARIO_TEXTE = "kua-scenario:texte"
 # Une réponse avec un bloc de code : sa coloration vient du second fichier de la page (kua-suite.js).
 MOT_SCENARIO_CODE = "kua-scenario:code"
+# Page en plusieurs fichiers : une modification de fichier (la première chose affichée dans la vue) et un diagramme.
+MOT_SCENARIO_MODIF = "kua-scenario:modif"
+AVANT_MODIF = "def total(prix):\n    return prix\n"
+APRES_MODIF = "def total(prix, taux=0.2):\n    return round(prix * (1 + taux), 2)\n"
+TEXTE_APRES_MODIF = "MODIF-BANC Le fichier est corrigé."
+MOT_SCENARIO_DESSIN = "kua-scenario:dessin"
+TEXTE_DESSIN = "DESSIN-BANC Voici le chemin.\n\n```mermaid\ngraph TD\n  A[Demande] --> B[Preuve]\n```\n"
 TEXTE_CODE = ('CODE-BANC Voici la fonction.\n\n```python\ndef total(prix, taux=0.2):\n'
               '    # le prix avec la taxe\n    return "total", prix * (1 + taux)\n```\n\nFIN-CODE')
 TEXTE_SCENARIO = "Réponse du banc d'essai de Kua."
@@ -150,6 +157,21 @@ def _decider_bac(corps, dossier, question):
         "command": commande, "workdir": dossier, "description": "Essaie le bac a sable", **sortie}}
 
 
+def _decider_modif(corps, dossier):
+    """Scénario « modification » : le fichier est posé, lu, puis modifié."""
+    outils = _outils_proposes(corps)
+    fait = sum(1 for m in corps.get("messages") or [] if m.get("role") == "tool")
+    if "edit" not in outils or "read" not in outils or fait >= 2:
+        return {"type": "texte", "texte": TEXTE_APRES_MODIF, "fin": False, "absent": []}
+    chemin = os.path.join(dossier, "total.py")
+    if fait == 0:
+        with open(chemin, "w", encoding="utf-8") as fichier:
+            fichier.write(AVANT_MODIF)
+        return {"type": "outil", "nom": "read", "arguments": {"filePath": chemin}}
+    return {"type": "outil", "nom": "edit", "arguments": {
+        "filePath": chemin, "oldString": AVANT_MODIF, "newString": APRES_MODIF}}
+
+
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
@@ -171,6 +193,10 @@ def decider(corps, dossier, temoin_panne=None):
     if MOT_SCENARIO_LENT in question:
         return {"type": "texte", "texte": "".join(MORCEAUX_LENTS), "morceaux": list(MORCEAUX_LENTS),
                 "pause": PAUSE_LENTE, "fin": False, "absent": []}
+    if MOT_SCENARIO_DESSIN in question:
+        return {"type": "texte", "texte": TEXTE_DESSIN, "fin": False, "absent": []}
+    if MOT_SCENARIO_MODIF in question:
+        return _decider_modif(corps, dossier)
     if MOT_SCENARIO_CODE in question:
         return {"type": "texte", "texte": TEXTE_CODE, "fin": False, "absent": []}
     if MOT_SCENARIO_TEXTE in question:
