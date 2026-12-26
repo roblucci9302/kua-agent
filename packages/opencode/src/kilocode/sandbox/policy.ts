@@ -21,7 +21,6 @@ import { SandboxStore } from "./store"
 import * as Bac from "@/kua/bac" // kua_change: M12a
 import type { Besoin } from "@/kua/bac-git" // kua_change: M12a
 import { estSortie, type Sortie } from "@/kua/bac-sortie" // kua_change: M12a
-import { concerne } from "@/kua/bac-defaut" // kua_change: M12b-3b
 import { tenir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 export type Snapshot = SandboxStore.Snapshot
@@ -355,11 +354,7 @@ function current(
     const id = key(state.directory, sessionID)
     if (synced.get(id) !== expected) yield* inside ? reconcile(sessionID, expected) : refresh(sessionID, expected)
     if (revision !== expected) return yield* current(sessionID, inside)
-    // kua_change: start - M12b-3b: before anything runs in the sandbox, no code checker of this project is left outside
-    const active = yield* snapshot(sessionID)
-    if (active.state.enabled && concerne(yield* Bac.LieuxCourants)) yield* Effect.promise(() => tenir(active.directory))
-    return active
-    // kua_change: end
+    return yield* snapshot(sessionID)
   })
 }
 
@@ -650,16 +645,19 @@ function execute<A, E, R>(sessionID: SessionID, effect: Effect.Effect<A, E, R>) 
         if (!support.available) {
           return yield* Effect.fail(new Error(support.reason ?? "The configured sandbox backend is unavailable"))
         }
-        return yield* runSandbox(
-          profile(
-            yield* InstanceState.context,
-            active.state.mode,
-            active.state.writablePaths,
-            active.state.allowedHosts,
-            yield* Bac.LieuxCourants, // kua_change: M12a
-          ),
-          effect,
+        // kua_change: start - M12b-3b: before anything runs in this sandbox, no code checker is left outside in any open
+        // project where the sandbox can write; what it can write comes from the profile itself
+        const bac = profile(
+          yield* InstanceState.context,
+          active.state.mode,
+          active.state.writablePaths,
+          active.state.allowedHosts,
+          yield* Bac.LieuxCourants, // M12a
         )
+        if (bac.filesystem.kua)
+          yield* Effect.promise(() => tenir(active.directory, bac.filesystem.allowWrite.map((regle) => regle.path)))
+        return yield* runSandbox(bac, effect)
+        // kua_change: end
       }),
     )
   })

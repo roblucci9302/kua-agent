@@ -1176,17 +1176,20 @@ Marqués `kua_change` :
   l'utilisateur les allume et que le bac est en vigueur sur Mac, dans l'application, ils tournent dans le bac des commandes de
   l'agent, réseau coupé quel que soit le réglage du réseau, avec les mêmes variables que ces commandes. Les programmes lancés
   avant eux (chercher un outil, lire sa version) y sont aussi. Un bac qui ne se prépare pas : rien ne part.
-  Qui décide : le réglage du bac. Allumé par le bouton d'une seule conversation, aussi : ces programmes sont communs à tout le
-  projet ; ceux qui tournaient dehors s'arrêtent avant l'outil suivant, et ils restent dans le bac jusqu'à ce que le projet soit
-  rouvert. Éteindre le bouton d'une conversation ne les en sort pas. Un réglage changé, un dossier ajouté ou un autre projet
-  ouvert les relance dans le bac du moment. Bac éteint par l'utilisateur : rien ne change.
+  Qui décide : le réglage du bac. Allumé par le bouton d'une seule conversation, aussi : ces programmes sont communs, dans tout
+  projet ouvert où le bac de cette conversation laisse écrire (le même dépôt ouvert par sa racine ou par un sous-dossier, un
+  dossier ajouté, `/tmp`), qu'il soit déjà ouvert ou qu'il le soit ensuite. Ceux qui tournaient dehors s'arrêtent avant
+  l'outil suivant, et ils restent dans le bac jusqu'à ce que leur projet soit rouvert. Éteindre le bouton d'une conversation
+  ne les en sort pas. Un réglage changé, un dossier ajouté ou un autre projet ouvert les relance dans le bac du moment. Bac éteint par l'utilisateur : rien ne change.
   Un vérificateur qui ne démarre pas dans le bac est dit une fois, en français ou en anglais, dans un avis à bouton (sans bouton,
   l'éditeur le réduit à une ligne où le nom est coupé), et n'est pas relancé tant que rien
-  n'a changé. L'agent attend au plus 5 s un serveur qui démarre ; il le retrouve quand il est prêt.
+  n'a changé. Cela vaut aussi quand la sonde qui le cherche échoue, et quand le vérificateur TypeScript s'arrête sans un mot ou
+  sans pouvoir écrire son cache (lui repart à chaque écriture, sans autre avis). Un programme qui n'est pas installé, une vraie
+  erreur de type ou de réglage : aucun avis. L'agent attend au plus 5 s un serveur qui démarre ; il le retrouve quand il est prêt.
   Biome demandait encore son paquet à npm quand un projet en rangeait un sans programme : c'est coupé, comme pour les autres.
   À nous, dans `opencode/src/kua/` : `verificateurs-postes.ts` (qui tourne, sous quelle règle), `verificateurs.ts` (la règle),
   une phrase de `projet-textes.ts` ; `kilo-vscode/src/kua/projet.ts` et `textes-hote.ts`.
-  Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `lsp/server.ts` (Biome), `util/process.ts` (l'unique passage des programmes que
+  Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `lsp/server.ts` (Biome ; Java et Swift absents), `util/process.ts` (l'unique passage des programmes que
   lance un serveur, sondes comprises), `config/config.ts` et, sous `kilocode/`, `ts-check.ts`, `ts-client.ts`,
   `sandbox/policy.ts` ; `kilo-vscode/src/KiloProvider.ts`. Essais : `opencode/test/kua/verificateurs-reel.test.ts` (vrai bac,
   témoin bac éteint ; serveurs inventés, puis les vrais `tsc`, `tsgo` et `oxlint` du dépôt, sans rien ouvrir de plus dans

@@ -5,16 +5,22 @@
 // moment, et tout ce qui a été lancé sous elle. Quand la règle change, la garde est relevée : ses programmes s'arrêtent, rien
 // de ce qu'elle avait commencé ne part plus, et le prochain fichier signalé les relance sous la nouvelle.
 //
+// Un même dépôt peut être ouvert plusieurs fois, par sa racine et par ses sous-dossiers. Une commande qui a servi dans un bac a
+// pu changer ce qu'exécutent les vérificateurs de tout projet où ce bac laisse écrire : aucun ne part plus dehors (`tenir`).
+//
 // Un vérificateur lance ses programmes par `Process.spawn` (`util/process.ts`), sondes comprises, ou par `ts-check.ts` : les
 // deux passent par `preparer`, qui lit la garde du lancement en cours. Hors d'un vérificateur, elle ne change rien.
 // Qui choisit la règle : `verificateurs.ts`.
 import { AsyncLocalStorage } from "node:async_hooks"
 import type { ChildProcess } from "node:child_process"
+import path from "node:path"
 import { Effect } from "effect"
-import { confine, type Profile } from "@kilocode/sandbox"
+import { canonicalize, confine, type Profile } from "@kilocode/sandbox"
 import * as Log from "@opencode-ai/core/util/log"
 import { GlobalBus } from "@/bus/global"
 import { model as modelEnv } from "@/kilocode/process/env"
+import type { InstanceContext } from "@/project/instance-context"
+import { seRecouvrent } from "./bac-racines"
 import { avertir } from "./projet-textes"
 
 const log = Log.create({ service: "kua-verificateurs" })
@@ -45,13 +51,24 @@ interface Lancement {
   readonly nom: string
   readonly programmes: Set<Programme>
   clos: boolean
+  /** Le code du premier programme qui a échoué. */
+  echec?: number
+  /** Il n'est pas installé : son échec ne doit rien au bac. */
+  absent?: boolean
 }
+
+/** Ce que répond un système à qui il manque la commande, ou `env` à qui il manque l'interprète. */
+const COMMANDE_ABSENTE = 127
 
 const enCours = new AsyncLocalStorage<Lancement>()
 
+export type Projet = Pick<InstanceContext, "directory" | "worktree">
+
 interface Poste {
   readonly dossier: string
-  /** Une conversation de ce projet a servi dans le bac : ses vérificateurs n'en sortent plus avant qu'il soit rouvert. */
+  /** Le projet et son dépôt : c'est là qu'il range ce que ses vérificateurs exécutent. */
+  readonly lieux: readonly string[]
+  /** Un bac a laissé écrire dans ce projet : ses vérificateurs n'en sortent plus avant qu'il soit rouvert. */
   tenu: boolean
   garde?: Garde
   /** Oublie les vérificateurs connus, tout de suite, puis les ferme. */
@@ -61,11 +78,22 @@ interface Poste {
 }
 
 const postes = new Map<string, Poste>()
+/** Où les conversations de chaque projet ouvert ont pu écrire dans leur bac : un projet ouvert ensuite est tenu aussi. */
+const ecrits = new Map<string, Set<string>>()
 
-function posteDe(dossier: string): Poste {
+const vrai = (dossier: string) =>
+  Effect.runSync(canonicalize(dossier).pipe(Effect.orElseSucceed(() => path.resolve(dossier))))
+
+const atteint = (lieux: readonly string[], dossiers: Iterable<string>) =>
+  [...dossiers].some((dossier) => lieux.some((lieu) => seRecouvrent(dossier, lieu)))
+
+function posteDe({ directory: dossier, worktree }: Projet): Poste {
   const connu = postes.get(dossier)
   if (connu) return connu
-  const neuf: Poste = { dossier, tenu: false, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
+  // Hors d'un dépôt, le moteur donne la racine du disque.
+  const lieux = [dossier, ...(path.parse(worktree).root === worktree ? [] : [worktree])].map(vrai)
+  const tenu = [...ecrits.values()].some((dossiers) => atteint(lieux, dossiers))
+  const neuf: Poste = { dossier, lieux, tenu, detacher: new Set(), releve: Promise.resolve(), avis: new Map() }
   postes.set(dossier, neuf)
   return neuf
 }
@@ -86,7 +114,8 @@ function dansLeTemps<T>(attendu: Promise<T>, delai: number, trop: () => T | Prom
 }
 
 export class Garde {
-  private relevee = false
+  /** La règle a changé : plus rien ne part sous cette garde. */
+  relevee = false
   private readonly programmes = new Set<Programme>()
   private readonly attentes = new WeakMap<Promise<unknown>, Promise<unknown>>()
 
@@ -97,7 +126,19 @@ export class Garde {
 
   /** Lance un vérificateur : tout programme qu'il démarre suit la règle. Bac éteint : comme avant. */
   lancer<T>(nom: string, agir: () => Promise<T>): Promise<T> {
+    return this.partir({ garde: this, nom, programmes: new Set(), clos: false }, agir)
+  }
+
+  /** Lance un serveur ; s'il n'y en a pas parce qu'une sonde a échoué dans le bac, l'utilisateur l'apprend. */
+  async demarrer<T>(nom: string, agir: () => Promise<T | undefined>): Promise<T | undefined> {
     const lancement: Lancement = { garde: this, nom, programmes: new Set(), clos: false }
+    const serveur = await this.partir(lancement, agir)
+    if (serveur === undefined && lancement.echec !== undefined && !lancement.absent)
+      this.dire(nom, `a probe stopped (${lancement.echec})`)
+    return serveur
+  }
+
+  private partir<T>(lancement: Lancement, agir: () => Promise<T>): Promise<T> {
     const depart = enCours.run(lancement, agir)
     if (this.regle.sorte === "libre") return depart
     return dansLeTemps(depart, DEPART_MS, () => {
@@ -169,7 +210,10 @@ export class Garde {
     }
     this.programmes.add(programme)
     lancement.programmes.add(programme)
-    programme.exited.then(oublier, oublier)
+    programme.exited.then((code) => {
+      oublier()
+      if (code !== 0 && code !== COMMANDE_ABSENTE) lancement.echec ??= code
+    }, oublier)
   }
 
   /** Arrête tout ce qui tourne sous cette garde. `detacher` est appelé avant la première attente. */
@@ -206,6 +250,18 @@ export function suivre<P extends Programme>(programme: P): P {
   return programme
 }
 
+/** Le vérificateur en cours s'est arrêté avec ce code sans rien rendre : l'utilisateur l'apprend, s'il est installé. */
+export function signalerArret(code: number) {
+  const lancement = enCours.getStore()
+  if (code !== COMMANDE_ABSENTE) lancement?.garde.dire(lancement.nom, `it stopped (${code})`)
+}
+
+/** Le serveur en cours de départ n'est pas installé : l'échec de sa sonde n'est pas une panne. */
+export function noterAbsent(): undefined {
+  const lancement = enCours.getStore()
+  if (lancement) lancement.absent = true
+}
+
 /** Pour un vérificateur en cours de création : comment lancer, plus tard, sous la garde qui l'a créé. */
 export function lanceur() {
   const creation = enCours.getStore()
@@ -221,8 +277,8 @@ function relever(poste: Poste) {
 }
 
 /** La garde de ce projet sous cette règle. `undefined` : la règle est libre, mais ce projet est tenu. */
-export async function garder(dossier: string, regle: Regle): Promise<Garde | undefined> {
-  const poste = posteDe(dossier)
+export async function garder(projet: Projet, regle: Regle): Promise<Garde | undefined> {
+  const poste = posteDe(projet)
   if (regle.sorte === "libre" && poste.tenu) return undefined
   if (poste.garde && !memeRegle(poste.garde.regle, regle)) void relever(poste)
   const garde = (poste.garde ??= new Garde(poste, regle))
@@ -234,23 +290,30 @@ export async function garder(dossier: string, regle: Regle): Promise<Garde | und
 const memeRegle = (une: Regle, autre: Regle) => JSON.stringify(une) === JSON.stringify(autre)
 
 /**
- * Une conversation de ce projet sert dans le bac : ce que l'agent y prépare ne doit réveiller aucun vérificateur parti dehors.
- * Rend la main quand ceux-ci sont arrêtés.
+ * Une conversation du projet `dossier` va servir dans un bac qui laisse écrire dans `inscriptibles` : ce qu'elle y prépare ne
+ * doit réveiller aucun vérificateur parti dehors, dans aucun projet ouvert. Rend la main quand ceux-ci sont arrêtés.
  */
-export async function tenir(dossier: string) {
-  const poste = posteDe(dossier)
-  poste.tenu = true
-  await (poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve)
+export async function tenir(dossier: string, inscriptibles: readonly string[]) {
+  ecrits.set(dossier, new Set([...(ecrits.get(dossier) ?? []), ...inscriptibles]))
+  const touches = [...postes.values()].filter(({ lieux }) => atteint(lieux, inscriptibles))
+  await Promise.all(
+    touches.map((poste) => {
+      poste.tenu = true
+      return poste.garde?.regle.sorte === "libre" ? relever(poste) : poste.releve
+    }),
+  )
 }
 
 /** Le service des serveurs de langage ouvre ce projet ; rend de quoi le quitter. */
-export function ouvrir(dossier: string, detacher: () => Promise<unknown>) {
-  const poste = posteDe(dossier)
+export function ouvrir(projet: Projet, detacher: () => Promise<unknown>) {
+  const poste = posteDe(projet)
+  const { dossier } = poste
   poste.detacher.add(detacher)
   return async () => {
     if (poste.detacher.size === 1) {
       const arret = relever(poste)
       postes.delete(dossier)
+      ecrits.delete(dossier)
       await arret
     }
     poste.detacher.delete(detacher)

@@ -2,7 +2,8 @@
 //
 // Un serveur de langage ou `tsc` exécute ce que range le projet (`node_modules`, `.venv`, greffons). Le réglage du bac en
 // décide : allumé, ils tournent dans le bac des commandes, sans réseau. Allumé pour une seule conversation, aussi : ils sont
-// communs au projet (`tenir`). Un bac qui ne se prépare pas : ils ne partent pas, et l'utilisateur l'apprend.
+// communs à tout projet ouvert où elle peut écrire (`tenir`). Un bac qui ne se prépare pas : ils ne partent pas, et
+// l'utilisateur l'apprend.
 // Bac éteint, ou ailleurs que dans l'application sur Mac : rien ne change. Le reste est dans `verificateurs-postes.ts`.
 import { Cause, Effect } from "effect"
 import { run } from "@kilocode/sandbox"
@@ -20,7 +21,7 @@ const refuser = (raison: string): Regle => ({ sorte: "refus", raison })
 export const gardeDuProjet = Effect.fn("KuaVerificateurs.gardeDuProjet")(function* (reglages: Info) {
   const projet = yield* InstanceState.context
   if (!enVigueur(reglages)) {
-    const libre = yield* Effect.promise(() => garder(projet.directory, LIBRE))
+    const libre = yield* Effect.promise(() => garder(projet, LIBRE))
     if (libre) return libre
   }
   const lieux = yield* LieuxCourants
@@ -31,7 +32,7 @@ export const gardeDuProjet = Effect.fn("KuaVerificateurs.gardeDuProjet")(functio
     ),
   )
   return yield* Effect.promise(async (): Promise<Garde> => {
-    const garde = await garder(projet.directory, regle)
+    const garde = await garder(projet, regle)
     if (!garde) throw new Error("only a free rule is refused")
     return garde
   })

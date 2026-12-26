@@ -1,6 +1,6 @@
 // kilocode_change - new file
 import { model as modelEnv } from "@/kilocode/process/env" // kua_change: M12b-3a
-import { preparer, suivre } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import { preparer, signalerArret, suivre } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import type { Diagnostic } from "vscode-languageserver-types"
 import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
@@ -13,6 +13,7 @@ export namespace TsCheck {
   // Match: file(line,col): error TSxxxx: message
   const DIAG_RE = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.*)$/
   const GLOBAL_RE = /\b(?:error|fatal)\s+TS\d+:/m
+  const REFUS_RE = /\berror\s+TS5033:/ // kua_change: M12b-3b, "Could not write file"
 
   export async function run(root: string, signal?: AbortSignal): Promise<Map<string, Diagnostic[]> | undefined> {
     if (signal?.aborted) {
@@ -179,6 +180,9 @@ export namespace TsCheck {
       arr.push(diag)
       result.set(normalized, arr)
     }
+
+    // kua_change: M12b-3b, it died without a word, or could not write its cache: in the sandbox, the user is told
+    if (code !== 0 && result.size === 0 && (!stdout.trim() || REFUS_RE.test(text))) signalerArret(code)
 
     if (result.size === 0 && GLOBAL_RE.test(text)) {
       log.warn("ts check reported a global compiler error", {

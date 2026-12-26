@@ -78,17 +78,17 @@ describe("kua verificateurs", () => {
     expect(eteint).toEqual({ partis: ["mien", "tsc"], avis: [] })
   }), DELAI)
 
-  test("la règle change pendant qu'un vérificateur va partir : il part ensuite sous la nouvelle, sans être tenu pour cassé", async () => {
+  test("la règle change pendant qu'un vérificateur va partir : il part sous la nouvelle, au lieu de rester arrêté", async () => {
     const { garder } = Postes
-    let changements = 0
+    let demandes = 0
     const change = spyOn(Postes, "garder").mockImplementation(async (projet, regle) => {
-      const garde = await garder(projet, regle)
-      if (changements++ === 0) await garder(projet, { sorte: "refus", raison: "essai" })
-      return garde
+      if (demandes++ > 0) return garder(projet, regle)
+      const ancienne = await garder(projet, { sorte: "refus", raison: "essai" })
+      await garder(projet, regle)
+      return ancienne
     })
     try {
       expect(await reveiller(monde({ enabled: false }))).toEqual({ partis: ["mien", "tsc"], avis: [] })
-      expect(changements).toBeGreaterThan(1)
     } finally {
       change.mockRestore()
     }

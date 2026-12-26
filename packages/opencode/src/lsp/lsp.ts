@@ -204,7 +204,7 @@ const layer = Layer.effect(
           }),
         )
         // kua_change: start - M12b-3b: when the sandbox changes, every server stops, and the next file starts it again
-        const quitter = ouvrir(ctx.directory, () => {
+        const quitter = ouvrir(ctx, () => {
           const { clients } = s
           Object.assign(s, { clients: [], broken: new Set(), spawning: new Map() } satisfies Omit<State, "servers">)
           return Promise.allSettled(clients.map((client) => client.shutdown()))
@@ -231,7 +231,7 @@ const layer = Layer.effect(
 
         async function schedule(server: LSPServer.Info, root: string, key: string) {
           const handle = await garde
-            .lancer(server.id, () => server.spawn(root, ctx, flags)) // kua_change: M12b-3b
+            .demarrer(server.id, () => server.spawn(root, ctx, flags)) // kua_change: M12b-3b
             .then((value) => {
               if (!value) s.broken.add(key)
               return value

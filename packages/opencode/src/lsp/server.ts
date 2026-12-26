@@ -16,6 +16,7 @@ import { spawn } from "./launch"
 import { Npm } from "@opencode-ai/core/npm"
 import { TsCheck } from "../kilocode/ts-check" // kilocode_change
 import type { RuntimeFlags } from "@/effect/runtime-flags"
+import { noterAbsent } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 
 const log = Log.create({ service: "lsp.server" }) // kilocode_change
 const pathExists = async (p: string) =>
@@ -878,7 +879,7 @@ export const SourceKit: Info = {
 
     const lspLoc = await output(["xcrun", "--find", "sourcekit-lsp"])
 
-    if (lspLoc.code !== 0) return
+    if (lspLoc.code !== 0) return noterAbsent() // kua_change: M12b-3b, "not found" is not a failure of the sandbox
 
     const bin = lspLoc.text.trim()
 
@@ -1198,6 +1199,7 @@ export const JDTLS: Info = {
       return
     }
     const javaMajorVersion = await run(["java", "-version"]).then((result) => {
+      if (/no java runtime present|unable to locate a java runtime/i.test(result.stderr.toString())) noterAbsent() // kua_change: M12b-3b, a Mac without Java still has the command
       const m = /"(\d+)\.\d+\.\d+"/.exec(result.stderr.toString())
       return !m ? undefined : parseInt(m[1])
     })
