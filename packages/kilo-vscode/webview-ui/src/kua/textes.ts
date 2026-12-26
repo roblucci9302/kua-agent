@@ -198,6 +198,8 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Redémarre Kua, ou remets le dossier d'origine à sa place.",
     "kua.refus.deplace.reglage":
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Remets le dossier d'origine à sa place ou, si tu l'as ajouté dans les réglages, ajoutes-y le vrai dossier au lieu d'un lien vers lui.",
+    "kua.refus.reglages":
+      "Rien n'a été fait : le fichier de réglages {{fichier}} est abîmé et Kua n'en a aucune version correcte. Il ne sait donc plus ce que tu avais interdit, et l'agent ne peut que lire. Corrige ce fichier, puis clique sur « Recharger » en haut des Réglages.",
   },
   en: {
     "kua.refus.seul": "You denied this action.",
@@ -208,6 +210,8 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. Restart Kua, or put the original folder back.",
     "kua.refus.deplace.reglage":
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. Put the original folder back or, if you added it in the settings, add the real folder there instead of a link to it.",
+    "kua.refus.reglages":
+      "Nothing was done: the settings file {{fichier}} is damaged and Kua has no correct version of it. It no longer knows what you had denied, so the agent can only read. Fix this file, then click “Reload” at the top of Settings.",
   },
 }
 

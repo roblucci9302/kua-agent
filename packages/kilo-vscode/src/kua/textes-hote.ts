@@ -48,8 +48,12 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.reglages.illisible":
       "le fichier {{fichier}} est mal écrit : Kua l'ignore pour l'instant. Ouvre-le, corrige-le (souvent une virgule, un guillemet ou une accolade manque), puis clique sur « Recharger » en haut des Réglages.",
     "kua.reglages.ouvrir": "Ouvrir le fichier",
-    "kua.reglages.ecarte":
-      "le fichier {{fichier}} ne peut pas être lu (mal écrit, valeur non reconnue ou accès refusé) : tant qu'il n'est pas corrigé, ses réglages et ses interdictions ne s'appliquent pas, et l'agent demande avant chaque commande. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.copie":
+      "le fichier {{fichier}} est abîmé (mal écrit, valeur non reconnue ou accès refusé) : Kua utilise sa dernière version correcte, et tes derniers changements ne s'appliquent pas. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.perdu":
+      "le fichier {{fichier}} est abîmé (mal écrit, valeur non reconnue ou accès refusé), et Kua n'en a aucune version correcte : il ne sait pas ce que tu y interdisais, donc l'agent ne peut que lire. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.regle":
+      "Cette règle n'a pas pu être enregistrée : ton fichier de réglages est abîmé. Retire la règle et choisis « Autoriser une fois », ou corrige le fichier.",
     "kua.reglages.refuse":
       "le fichier {{fichier}} contient une valeur que Kua ne comprend pas : Kua l'ignore pour l'instant. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
     "kua.script.question": "Lancer le script de préparation de ce projet ?",
@@ -138,8 +142,12 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.reglages.illisible":
       "the file {{fichier}} is badly written: Kua ignores it for now. Open it, fix it (often a comma, a quote or a brace is missing), then click “Reload” at the top of Settings.",
     "kua.reglages.ouvrir": "Open the file",
-    "kua.reglages.ecarte":
-      "the file {{fichier}} cannot be read (badly written, unknown value or access denied): until it is fixed, its settings and denials do not apply, and the agent asks before every command. Open it, fix it, then click “Reload” at the top of Settings.",
+    "kua.reglages.copie":
+      "the file {{fichier}} is damaged (badly written, unknown value or access denied): Kua uses its last correct version, and your latest changes do not apply. Open it, fix it, then click “Reload” at the top of Settings.",
+    "kua.reglages.perdu":
+      "the file {{fichier}} is damaged (badly written, unknown value or access denied), and Kua has no correct version of it: it does not know what you denied there, so the agent can only read. Open it, fix it, then click “Reload” at the top of Settings.",
+    "kua.reglages.regle":
+      "This rule could not be saved: your settings file is damaged. Remove the rule and choose “Allow once”, or fix the file.",
     "kua.reglages.refuse":
       "the file {{fichier}} holds a value Kua does not understand: Kua ignores it for now. Open it, fix it, then click “Reload” at the top of Settings.",
     "kua.script.question": "Run this project's setup script?",

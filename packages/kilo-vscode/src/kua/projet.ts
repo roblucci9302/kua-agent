@@ -79,8 +79,11 @@ export async function direLesVerificateurs(client: KiloClient, directory: string
 const MAL_ECRIT = /^Config file at .+ is not valid JSON\(C\)$/
 /** Sans détail, la valeur refusée écarte le fichier ; avec, ce n'est qu'une clé inconnue, et le fichier s'applique. */
 const REFUSE = /^Configuration is invalid at /
-/** Un fichier de l'utilisateur écarté (`opencode/src/kua/reglages-illisibles.ts`). */
-const A_LUI = "kua:reglages"
+/** Un fichier de l'utilisateur abîmé (`opencode/src/kua/reglages-illisibles.ts`) : sa dernière version correcte sert, ou non. */
+const A_LUI: Readonly<Record<string, string>> = {
+  "kua:reglages:copie": "kua.reglages.copie",
+  "kua:reglages:perdu": "kua.reglages.perdu",
+}
 
 /** Un avertissement prêt à montrer ; `ouvrir` : le fichier que l'utilisateur doit corriger. */
 type Montre = Avertissement & { ouvrir?: string }
@@ -88,7 +91,8 @@ type Montre = Avertissement & { ouvrir?: string }
 export type Lieux = { projet?: string; maison?: string }
 
 function raison({ message, detail }: Avertissement) {
-  if (detail === A_LUI) return "kua.reglages.ecarte"
+  const sien = detail === undefined ? undefined : A_LUI[detail]
+  if (sien) return sien
   if (MAL_ECRIT.test(message)) return "kua.reglages.illisible"
   return !detail && REFUSE.test(message) ? "kua.reglages.refuse" : undefined
 }
@@ -138,4 +142,11 @@ export async function montrerAvertissements(liste: readonly Montre[], t: Traduir
     sortie.appendLine(lignes.join("\n\n"))
     sortie.show()
   }
+}
+
+/** Le moteur a refusé d'écrire dans un fichier de réglages abîmé : sa réponse est dans `cause.body` de l'erreur du client. */
+export function reglagesAbimes(erreur: unknown) {
+  // as : l'erreur vient du client, chaque étage est facultatif
+  const nom = (erreur as { cause?: { body?: { name?: unknown } } } | undefined)?.cause?.body?.name
+  return nom === "ConfigJsonError" || nom === "ConfigInvalidError"
 }

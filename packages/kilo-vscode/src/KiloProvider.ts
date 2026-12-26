@@ -5283,6 +5283,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       clearPermissionDirectory: (id) => this.connectionService.clearPermissionDirectory(id),
       getPermissionRevision: () => this.connectionService.getPermissionRevision(),
       prunePermissionDirectories: (active, dirs) => this.connectionService.prunePermissionDirectories(active, dirs),
+      phrase, // kua_change
       runPermissionResponse: (id, sid, action) => this.connectionService.runPermissionResponse(id, sid, action),
       isPermissionResponseClaimed: (id) => this.connectionService.isPermissionResponseClaimed(id),
       clearPermissionResponse: (id) => this.connectionService.clearPermissionResponse(id),

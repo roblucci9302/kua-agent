@@ -9,6 +9,7 @@ import type { KiloClient, PermissionRequest } from "@kilocode/sdk/v2/client"
 import { permissionSettled, respondToPermission } from "@kilocode/sdk/permission"
 import { retry } from "../../services/cli-backend/retry"
 import { isNotFoundError } from "./not-found"
+import { reglagesAbimes } from "../../kua/projet" // kua_change
 import { SESSION_ROUTE_UNRESOLVED } from "../../shared/session-route-error"
 
 export type RecoverablePermission = PermissionRequest
@@ -16,7 +17,7 @@ export type PermissionResponse = "once" | "always" | "reject"
 export type PermissionResponseResult =
   | { kind: "resolved"; sessionID: string; response: PermissionResponse }
   | { kind: "stale" }
-  | { kind: "error" }
+  | { kind: "error"; message?: string } // kua_change: `message`
 
 const CANCELLED = "permission reply cancelled"
 
@@ -43,6 +44,7 @@ export interface PermissionContext {
   clearPermissionResponse?: (requestID: string) => void
   /** Whether a raw session id has no single project directory (Agent Manager). */
   isSessionAmbiguous?(sessionId: string): boolean
+  readonly phrase?: (cle: string) => string // kua_change: une phrase de Kua, dans la langue de l'utilisateur
 }
 
 export function recoveryDirs(workspace: string, dirs: ReadonlyMap<string, string>, extra: string[] = []) {
@@ -188,6 +190,7 @@ export async function handlePermissionResponse(
         return { kind: "stale" }
       }
       console.error("[Kilo New] KiloProvider: Failed to respond to permission:", error)
+      if (saved && reglagesAbimes(error)) return { kind: "error", message: ctx.phrase?.("kua.reglages.regle") } // kua_change
       return { kind: "error" }
     }
     ctx.clearPermissionDirectory(permissionId)
@@ -200,7 +203,12 @@ export async function handlePermissionResponse(
   })
   if (result.kind === "error") {
     ctx.clearPermissionResponse?.(permissionId)
-    ctx.postMessage({ type: "permissionError", permissionID: permissionId })
+    // kua_change: `message`
+    ctx.postMessage({
+      type: "permissionError",
+      permissionID: permissionId,
+      ...(result.message ? { message: result.message } : {}),
+    })
     return
   }
   if (result.kind === "stale") {
