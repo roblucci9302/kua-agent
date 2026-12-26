@@ -11,7 +11,7 @@ import { buildCspString } from "../../../src/webview-html-utils"
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
 /** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
-const LIMITE_GESTIONNAIRE = 8_200_000
+const LIMITE_GESTIONNAIRE = 8_000_000
 
 let construit: boolean | undefined
 function paquet() {
