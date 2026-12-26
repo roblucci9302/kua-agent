@@ -196,8 +196,9 @@ Ajouté :
   `ContextProgress.tsx` (`kua_change`) : après un résumé, la jauge n'annonce pas l'ancienne taille, elle attend la
   demande suivante. `VscodeUserMessage.tsx`
   (`kua_change`) : le message de compactage montre un repère (`kua/compactage-repere.tsx`), qui dit le
-  résumé en cours, fait ou raté d'après le message de résumé (`kua/compactage.ts`). Essai :
-  `tests/unit/kua/capacites.test.ts`.
+  résumé en cours, fait ou raté d'après le message de résumé (`kua/compactage.ts`). Les états des commandes en
+  arrière-plan sont traduits et leur durée de vie n'est pas montrée (`kua/arriere.ts`). Essais :
+  `tests/unit/kua/capacites.test.ts` et `capacites-etats.test.ts`.
 - `packages/opencode/src/kua/sans-npm.ts` : npm coupé (`KUA_SANS_NPM=1`, posée par
   `coupures.ts`) pour le SDK d'un fournisseur non embarqué et pour les extensions de l'agent
   (décision 13 du plan ; npm reste permis pour les formateurs et les serveurs de langage). Le

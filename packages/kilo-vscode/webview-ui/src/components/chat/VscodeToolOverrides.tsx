@@ -13,6 +13,7 @@ import { BasicTool } from "@kilocode/kilo-ui/basic-tool"
 import { ToolRegistry, type ToolProps } from "@kilocode/kilo-ui/message-part"
 import { useLanguage } from "../../context/language" // kua_change
 import { texteKua } from "../../kua/textes" // kua_change
+import { rangeesArriere, valeurArriere } from "../../kua/arriere" // kua_change
 
 /** Tools that should be open by default in the VS Code sidebar. */
 const DEFAULT_OPEN_TOOLS = ["bash"]
@@ -20,7 +21,7 @@ const registered = new Set<string>()
 
 const ACTIONS = new Set(["start", "list", "status", "logs", "stop", "restart"]) // kua_change: titres traduits
 const STRUCTURED_ACTIONS = new Set(["start", "status", "stop", "restart"])
-const STRUCTURED_KEYS = new Set(["id", "status", "pid", "cwd", "command", "last_output"])
+const STRUCTURED_KEYS = new Set(["id", "status", "pid", "cwd", "command", "last_output", "lifetime"]) // kua_change: `lifetime`
 const LABEL: Record<string, string> = {
   command: "Command",
   id: "Process id",
@@ -66,7 +67,7 @@ function structured(raw: string | undefined, enabled: boolean) {
   })
 
   return {
-    rows: rows.map((row): [string, string] => [LABEL[row[0]] ?? row[0], row[1]]),
+    rows: rangeesArriere(rows).map((row): [string, string] => [LABEL[row[0]] ?? row[0], row[1]]), // kua_change
     output: output(rest.join("\n")),
   }
 }
@@ -134,7 +135,7 @@ function BackgroundProcessTool(props: ToolProps) {
                   <div data-slot="background-process-field">
                     {/* kua_change */}
                     <span data-slot="background-process-label">{champ(row[0])}</span>
-                    <span data-slot="background-process-value">{row[1]}</span>
+                    <span data-slot="background-process-value">{valeurArriere(language.locale(), row[0], row[1])}</span>
                   </div>
                 )}
               </For>
