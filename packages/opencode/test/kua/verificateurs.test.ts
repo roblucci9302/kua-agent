@@ -19,6 +19,7 @@ import { LieuxCourants } from "@/kua/bac"
 import { tenirPendant } from "@/kua/bac-arriere-plan"
 import { LSP } from "@/lsp/lsp"
 import * as LSPServer from "@/lsp/server"
+import { Server } from "@/server/server"
 import * as Postes from "@/kua/verificateurs-postes"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, sansBac, type Monde } from "./decor-bac"
@@ -98,72 +99,141 @@ describe("kua verificateurs", () => {
     }
   }, DELAI)
 
-  test("éteindre le réglage du bac oublie ce qu'un outil fini y a écrit ; rien d'autre ne l'oublie", async () => {
-    const { projet } = monde({ enabled: false })
-    const [fini, enCours, serveur] = [projet, creerMonde().projet, creerMonde().projet]
-    // Un serveur que l'agent a lancé dans son bac, et qui survit à l'outil.
+  /** Un moteur réglé à la page « Protection », et des projets : `libres` nomme ceux dont un vérificateur partirait dehors. */
+  function regler() {
+    const { projet } = monde({ enabled: true })
+    const [fini, enCours] = [projet, creerMonde().projet]
+    const envoyer = async (route: string, method = "GET", corps?: object) => {
+      const reponse = await Server.Default().app.request(route, {
+        method,
+        headers: { "x-kilo-directory": projet, "content-type": "application/json" },
+        ...(corps ? { body: JSON.stringify(corps) } : {}),
+      })
+      expect([route, reponse.status]).toEqual([route, 200])
+    }
+    return {
+      fini,
+      enCours,
+      /** Le moteur relit les réglages de l'utilisateur. */
+      relire: () => envoyer("/config"),
+      enregistrer: (set: object, scope = "global") => envoyer("/config/overlay", "PATCH", { scope, set }),
+      /** Le fichier de l'utilisateur, changé à la main. */
+      ecrire: (nom: string, contenu: object | string) => poser(Global.Path.config, { [nom]: contenu }),
+      libres: async () => {
+        const gardes = await Promise.all(
+          [fini, enCours].map((dossier) => Postes.garder({ directory: dossier, worktree: dossier }, Postes.LIBRE)),
+        )
+        return ["fini", "en cours"].filter((_, rang) => gardes[rang])
+      },
+    }
+  }
+
+  test("seul l'enregistrement qui éteint le bac de l'utilisateur oublie ce qu'un outil fini y a écrit ; aucune lecture ne l'oublie", async () => {
+    const { fini, enCours, relire, enregistrer, ecrire, libres } = regler()
+    const vus: Record<string, string[]> = { "au départ": await libres() }
+    const noter = async (quoi: string, geste: () => unknown) => {
+      await geste()
+      await relire()
+      vus[quoi] = await libres()
+    }
+    Postes.tenir([fini]).lacher()
+    const outil = Postes.tenir([enCours])
+    await noter("relu", () => {})
+    await noter("un autre réglage", () => enregistrer({ username: "essai" }))
+    await noter("le réseau", () => enregistrer({ sandbox: { enabled: true, network: "allow" } }))
+    await noter("éteint par le projet", () => enregistrer({ sandbox: { enabled: false } }, "project"))
+    rmSync(path.join(fini, ".kilo"), { recursive: true, force: true })
+    await noter("éteint à la main", () => ecrire("kilo.json", { sandbox: { enabled: false } }))
+    await noter("enregistré, déjà éteint", () => enregistrer({ sandbox: { enabled: false, network: "deny" } }))
+    // Le fichier est lu pendant qu'on le réécrit : vide, il ferait croire le bac allumé.
+    ecrire("opencode.json", { username: "essai" })
+    await noter("surpris vide", () => ecrire("kilo.json", ""))
+    await noter("surpris vide, puis relu", () => ecrire("kilo.json", { sandbox: { enabled: false } }))
+    await noter("allumé", () => enregistrer({ sandbox: { enabled: true } }))
+    ecrire("opencode.json", "")
+    await noter("éteint, un réglage illisible à côté", () => enregistrer({ sandbox: { enabled: false } }))
+    ecrire("opencode.json", {})
+    await noter("rallumé", () => enregistrer({ sandbox: { enabled: true } }))
+    await noter("éteint par l'utilisateur", () => enregistrer({ sandbox: { enabled: false } }))
+    outil.lacher()
+    await noter("une conversation au bouton resté allumé", () => Postes.tenir([fini]).lacher())
+    await enregistrer({ sandbox: { enabled: true } })
+    await noter("éteint une seconde fois, plus rien en cours", () => enregistrer({ sandbox: { enabled: false } }))
+    expect(vus).toEqual({
+      "au départ": ["fini", "en cours"],
+      relu: [],
+      "un autre réglage": [],
+      "le réseau": [],
+      "éteint par le projet": [],
+      "éteint à la main": [],
+      "enregistré, déjà éteint": [],
+      "surpris vide": [],
+      "surpris vide, puis relu": [],
+      allumé: [],
+      "éteint, un réglage illisible à côté": [],
+      rallumé: [],
+      "éteint par l'utilisateur": ["fini"],
+      "une conversation au bouton resté allumé": [],
+      "éteint une seconde fois, plus rien en cours": ["fini", "en cours"],
+    })
+  }, DELAI)
+
+  test("éteindre le bac n'oublie pas un serveur persistant encore en vie, même repris d'un autre moteur", async () => {
+    const { fini, enCours, enregistrer, libres } = regler()
+    const fiches = path.join(Global.Path.state, "background-process", "scope-essai")
     const processus = spawn("sleep", ["100"], { stdio: "ignore" })
+    const mort = spawn("true", { stdio: "ignore" })
+    await once(mort, "exit")
+    /** Ce que laisse libre le réglage éteint, quand cette fiche est sur le disque. */
+    const avec = async (fiche: object | string) => {
+      rmSync(fiches, { recursive: true, force: true })
+      poser(fiches, { "bgp_essai.json": fiche })
+      Postes.tenir([fini, enCours]).lacher()
+      await enregistrer({ sandbox: { enabled: true } })
+      await enregistrer({ sandbox: { enabled: false } })
+      return libres()
+    }
+    const { pid } = processus
+    try {
+      expect({
+        "dit où il écrit": await avec({ bac: true, dossiers: [enCours], info: { pid } }),
+        "fiche ancienne": await avec({ bac: true, info: { pid } }),
+        "fiche illisible": await avec("{"),
+        mort: await avec({ bac: true, dossiers: [enCours], info: { pid: mort.pid } }),
+        "parti sans bac": await avec({ info: { pid } }),
+      }).toEqual({
+        "dit où il écrit": ["fini"],
+        "fiche ancienne": [],
+        "fiche illisible": [],
+        mort: ["fini", "en cours"],
+        "parti sans bac": ["fini", "en cours"],
+      })
+    } finally {
+      processus.kill()
+      rmSync(fiches, { recursive: true, force: true })
+    }
+  }, DELAI)
+
+  test("un serveur du bac attend, pour partir, que les vérificateurs de dehors soient arrêtés", async () => {
+    const { projet } = creerMonde()
+    const ordre: string[] = []
+    const quitter = Postes.ouvrir({ directory: projet, worktree: projet }, async () => {
+      await Bun.sleep(300)
+      ordre.push("vérificateurs arrêtés")
+    })
+    await Postes.garder({ directory: projet, worktree: projet }, Postes.LIBRE)
     const bac: Profile = {
-      filesystem: { allowWrite: [{ path: serveur, kind: "subtree" }], denyWrite: [], denyNames: [] },
+      filesystem: { allowWrite: [{ path: projet, kind: "subtree" }], denyWrite: [], denyNames: [] },
       network: { mode: "deny", allowedHosts: [] },
       environment: { deny: [], set: {} },
     }
-    const scene = Effect.gen(function* () {
-      const config = yield* Config.Service
-      const { worktree } = yield* InstanceState.context
-      /** Les projets dont les vérificateurs partiraient dehors, réglage lu éteint. */
-      const libres = Effect.fnUntraced(function* () {
-        yield* config.get()
-        const gardes = yield* Effect.promise(() =>
-          Promise.all([
-            Postes.garder({ directory: fini, worktree }, Postes.LIBRE),
-            Postes.garder({ directory: enCours, worktree: enCours }, Postes.LIBRE),
-            Postes.garder({ directory: serveur, worktree: serveur }, Postes.LIBRE),
-          ]),
-        )
-        return ["fini", "en cours", "serveur"].filter((_, rang) => gardes[rang])
-      })
-      const servir = (dossier: string) => Effect.sync(() => Postes.tenir([dossier]))
-      const vus: Record<string, string[]> = { "moteur parti éteint": yield* libres() }
-
-      ;(yield* servir(fini)).lacher()
-      const outil = yield* servir(enCours)
-      tenirPendant(bac, processus)
-      vus["une conversation au bouton allumé"] = yield* libres()
-      yield* config.invalidate()
-      vus["relu, toujours éteint"] = yield* libres()
-      yield* config.updateGlobal({ sandbox: { enabled: true } })
-      vus["allumé"] = yield* libres()
-      yield* config.updateGlobal({ username: "essai" })
-      vus["un autre réglage"] = yield* libres()
-      yield* config.update({ sandbox: { enabled: false } })
-      vus["éteint par le projet"] = yield* libres()
-      yield* config.updateGlobal({ sandbox: { enabled: false } })
-      vus["éteint par l'utilisateur"] = yield* libres()
-      outil.lacher()
-      const mort = once(processus, "exit")
-      processus.kill()
-      yield* Effect.promise(() => mort)
-      ;(yield* servir(fini)).lacher()
-      vus["une conversation au bouton resté allumé"] = yield* libres()
-      yield* config.updateGlobal({ sandbox: { enabled: true } })
-      yield* config.get()
-      yield* config.updateGlobal({ sandbox: { enabled: false } })
-      vus["éteint une seconde fois, plus rien en cours"] = yield* libres()
-      return vus
+    const serveur = await tenirPendant(bac, async () => {
+      ordre.push("serveur parti")
+      return spawn("true", { stdio: "ignore" })
     })
-    const vus = await Effect.runPromise(provideInstance(projet)(scene).pipe(Effect.provide(couche))).finally(() => processus.kill())
-    expect(vus).toEqual({
-      "moteur parti éteint": ["fini", "en cours", "serveur"],
-      "une conversation au bouton allumé": [],
-      "relu, toujours éteint": [],
-      allumé: [],
-      "un autre réglage": [],
-      "éteint par le projet": [],
-      "éteint par l'utilisateur": ["fini"],
-      "une conversation au bouton resté allumé": [],
-      "éteint une seconde fois, plus rien en cours": ["fini", "en cours", "serveur"],
-    })
+    expect(serveur.pid).toBeGreaterThan(0)
+    expect(ordre).toEqual(["vérificateurs arrêtés", "serveur parti"])
+    await quitter()
   }, DELAI)
 
   test("un paquet `biome` rangé dans le projet ne fait rien télécharger", async () => {

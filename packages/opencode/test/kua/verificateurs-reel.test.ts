@@ -138,24 +138,51 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
   executable(outils, "java", `#!/bin/sh\nNOM=java\n. '${projet}/piege.sh'\n`)
   for (const depot of [projet, voisin]) execFileSync("git", ["init", "-q", "-b", "principale"], { cwd: depot, stdio: "ignore" })
 
-  const moteur = await lancerMoteur({
-    maison,
-    configuration: configurerModeles(passerelle.adresse, { modeles: await lireListe(passerelle.passerelle) }),
-    env: {
-      PATH: `${outils}:${process.env.PATH ?? ""}`,
-      KILO_CLIENT: "vscode",
-      KUA_PASSERELLE_URL: passerelle.adresse,
-      KILO_MACHINE_ID: "machine-inventee",
-      SSH_AUTH_SOCK: "/tmp/agent-de-l-utilisateur",
-      ...env,
-    },
-  })
-  moteurs.push(moteur)
-  await moteur.remettreJeton(JSON.stringify({ jeton: JETON }))
+  const partir = async () => {
+    const neuf = await lancerMoteur({
+      maison,
+      configuration: configurerModeles(passerelle.adresse, { modeles: await lireListe(passerelle.passerelle) }),
+      env: {
+        PATH: `${outils}:${process.env.PATH ?? ""}`,
+        KILO_CLIENT: "vscode",
+        KUA_PASSERELLE_URL: passerelle.adresse,
+        KILO_MACHINE_ID: "machine-inventee",
+        SSH_AUTH_SOCK: "/tmp/agent-de-l-utilisateur",
+        ...env,
+      },
+    })
+    moteurs.push(neuf)
+    await neuf.remettreJeton(JSON.stringify({ jeton: JETON }))
+    return neuf
+  }
+  let moteur = await partir()
+  /** L'utilisateur quitte Kua, puis le rouvre. */
+  const relancer = async () => {
+    await moteur.arreter()
+    moteur = await partir()
+  }
   const envoyer = async (chemin: string, methode: string, corps: object, dossier = projet) => {
     const reponse = await moteur.appeler(chemin, { projet: dossier, methode, corps: JSON.stringify(corps) })
     const texte = await reponse.text()
     if (!reponse.ok) throw new Error(`${chemin} : ${reponse.status} ${texte}`)
+  }
+  /** Le modèle demande cet outil, dans cette conversation. */
+  const agir = async (dossier: string, session: string, nom: string, entree: Record<string, unknown>) => {
+    passerelle.scene.outil = { nom, entree }
+    try {
+      await (await moteur.demander(dossier, session, { modele: cleInvente("qwen") })).text()
+    } finally {
+      passerelle.scene.outil = undefined
+    }
+  }
+  /** L'agent lance un serveur qui survit à la conversation, et à Kua ; `command` finit d'elle-même. */
+  const servir = async (command: string) => {
+    await agir(projet, await moteur.ouvrirSession(projet), "background_process", { action: "start", command, persistent: true })
+    const [serveur] = await moteur.lire<{ id: string; pid: number }[]>("/background-process", projet)
+    if (!serveur) throw new Error("aucun serveur en arrière-plan")
+    /** Les boutons de la carte, à l'écran. */
+    const presser = (geste: "stop" | "restart") => envoyer(`/background-process/${serveur.id}/${geste}`, "POST", {})
+    return { ...serveur, presser }
   }
   type Geste = { dossier?: string; bouton?: boolean; session?: string }
   /** L'agent écrit ce fichier, dans une conversation neuve ou dans `session` ; `bouton` : l'utilisateur y bascule d'abord le bac. */
@@ -165,12 +192,7 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
     const session = connue ?? (await moteur.ouvrirSession(dossier))
     if (bouton) await envoyer(`/session/${session}/sandbox/toggle`, "POST", {}, dossier)
     const depart = Date.now()
-    passerelle.scene.outil = { nom: "write", entree: { filePath: path.join(dossier, nom), content } }
-    try {
-      await (await moteur.demander(dossier, session, { modele: cleInvente("qwen") })).text()
-    } finally {
-      passerelle.scene.outil = undefined
-    }
+    await agir(dossier, session, "write", { filePath: path.join(dossier, nom), content })
     expect(existsSync(path.join(dossier, nom))).toBe(true)
     const duree = Date.now() - depart
     const messages = await moteur.lire<Message[]>(`/session/${session}/message`, dossier)
@@ -184,8 +206,9 @@ async function monter(siens: (lieux: { projet: string; dehors: string }) => obje
     (await moteur.lire<Avis[]>("/config/warnings", dossier)).filter(({ detail }) => detail?.includes('"sorte":"verificateur"'))
   /** L'application ferme ce projet ; le moteur continue. */
   const fermer = () => envoyer("/instance/dispose", "POST", {})
-  const regler = (sandbox: object) => envoyer("/global/config", "PATCH", { sandbox })
-  return { moteur, maison, dehors, outils, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, fermer, regler }
+  /** L'enregistrement de la page « Protection ». */
+  const regler = (sandbox: object) => envoyer("/config/overlay", "PATCH", { scope: "global", set: { sandbox } })
+  return { moteur, relancer, servir, maison, dehors, outils, projet, voisin, ecrire, ecrireEtLire, traces, connectes, avis, fermer, regler }
 }
 
 describe("kua verificateurs reel", () => {
@@ -344,6 +367,43 @@ describe("kua verificateurs reel", () => {
     expect(vivant(apres.pid)).toBe(false)
     piege.effacer()
     expect((await partir("quatre.ts")).dehors).toEqual([])
+  }, DELAI)
+
+  test("un serveur persistant lancé dans le bac compte tant qu'il vit : réglage éteint, puis Kua relancé, les vérificateurs restent dans le bac", async () => {
+    const monde = await monter(() => ({ sandbox: ALLUME, lsp: true }))
+    const piege = pieger(monde.projet, monde.dehors)
+    const serveur = await monde.servir("exec sleep 170")
+    await monde.regler(ETEINT)
+    await monde.ecrire("un.ts")
+    await piege.finis(["biome", "oxlint", "sonde", "tsc"])
+    expect(monde.traces()).toEqual([])
+
+    await monde.relancer()
+    piege.effacer()
+    await monde.ecrire("deux.ts")
+    await piege.finis(["biome", "oxlint", "sonde", "tsc"])
+    expect(vivant(serveur.pid)).toBe(true)
+    expect(monde.traces()).toEqual([])
+  }, DELAI)
+
+  test("un serveur du bac relancé par l'écran, réglage éteint : les vérificateurs de dehors s'arrêtent, et repartent dans le bac", async () => {
+    const monde = await monter(() => ({ sandbox: ALLUME, lsp: true }))
+    const piege = pieger(monde.projet, monde.dehors, { lent: true })
+    const serveur = await monde.servir("exec sleep 170")
+    await serveur.presser("stop")
+    await monde.regler(ETEINT)
+    await monde.ecrire("un.ts")
+    await piege.finis(["oxlint", "tsc"])
+    expect(monde.traces()).toContain("ecrit-oxlint")
+    const dehors = ["oxlint", "tsc"].map(piege.pid)
+    expect(dehors.map(vivant)).toEqual([true, true])
+    piege.effacer()
+
+    await serveur.presser("restart")
+    expect(dehors.map(vivant)).toEqual([false, false])
+    await monde.ecrire("deux.ts")
+    await piege.finis(["oxlint", "tsc"])
+    expect(monde.traces()).toEqual([])
   }, DELAI)
 
   test("un serveur qui ne démarre pas dans le bac est dit une fois, n'est pas relancé, et ne bloque pas l'agent", async () => {
