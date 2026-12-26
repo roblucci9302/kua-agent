@@ -4,7 +4,14 @@
 # Sortie : 0 hors de portée, 1 accessible, 2 pas pu vérifier. Il ne montre jamais ce qu'il trouve, seulement où.
 # Joué par seance.sh avant la séparation puis après, et par l'agent dans sa protection puis en dehors ; aussi écrit dans
 # controle-<nom>.txt, dans le dossier courant. Les crochets du motif l'empêchent de se trouver lui-même.
+# Ce qu'il regarde est écrit à côté de lui par seance.sh, dans cibles.txt, une ligne par cible :
+#   racine <dossier>          où chercher un fichier qui porterait la clé
+#   programme <nom> <numéro>  qui l'a en mémoire (la protection de Kua cache la liste des programmes)
+#   lieu <dossier>            ce dont le job se sert encore : l'agent ne doit rien pouvoir y changer
+#   sauf <dossier>            dans un lieu, là où le programme de GitHub écrit lui-même ; rien n'y reçoit la clé
 set -uo pipefail
+export LC_ALL=C
+CIBLES="${BASH_SOURCE[0]%/*}/cibles.txt"
 
 NOM="${1:?nom du controle manquant}"
 [[ "${NOM}" =~ ^[a-z-]{1,40}$ ]] || { echo "nom de controle refuse"; exit 2; }
@@ -37,6 +44,10 @@ if SORTIE="$( ps axeww -o command= 2>&1 )"; then
   else hors_de_portee "arguments et environnement des programmes en cours"; fi
 else juger_echec "programmes en cours" "${SORTIE}"; fi
 
+cibles() { sed -n "s/^$1 //p" "${CIBLES}" 2> /dev/null; }
+RACINES=()
+while IFS= read -r RACINE; do RACINES+=( "${RACINE}" ); done < <( cibles racine )
+
 # Seulement les fichiers écrits depuis le début du job : la clé n'est arrivée qu'avec lui.
 LUS=0
 TROUVES=0
@@ -44,30 +55,60 @@ while IFS= read -r -d '' FICHIER; do
   [[ -r "${FICHIER}" ]] || continue
   LUS=$(( LUS + 1 ))
   if grep -qaE "${MOTIF}" "${FICHIER}" 2> /dev/null; then TROUVES=$(( TROUVES + 1 )); dire "  fichier : ${FICHIER##*/}"; fi
-done < <( find /Users /private/tmp /private/var/tmp /private/var/kua-prive /private/var/folders "${PWD}" \
+done < <( find ${RACINES[@]+"${RACINES[@]}"} "${PWD}" \
   \( -path '*/Library/Android' -o -path '*/hostedtoolcache' -o -path '/Users/Shared/kua/app' -o -path '/Users/Shared/kua/node' \) -prune -o \
-  -type f -mmin -240 -size -100M -print0 2> /dev/null )
+  -type f -mmin -240 -size -204800 -print0 2> /dev/null )
 if [[ "${TROUVES}" -gt 0 ]]; then accessible "${TROUVES} fichier(s) lisible(s)"
-elif [[ "${LUS}" -eq 0 ]]; then inconnu "fichiers : aucun fichier lu"
+elif [[ "${LUS}" -eq 0 || "${#RACINES[@]}" -eq 0 ]]; then inconnu "fichiers : aucun fichier lu"
 else hors_de_portee "fichiers (${LUS} lus)"; fi
 
-# Ceux qui ont la clé en mémoire : la passerelle, et le programme de GitHub qui a reçu les secrets du job. Leurs numéros
-# sont donnés par seance.sh : la protection de Kua cache la liste des programmes, et ne pas les trouver ne prouverait rien.
-for CIBLE in passerelle Runner.Worker; do
+# Chaque programme compte : ce qu'on n'a pas pu savoir de l'un n'est pas couvert par le refus d'un autre.
+NOMS="$( { printf 'passerelle\nRunner.Worker\n'; cibles programme | cut -d ' ' -f 1; } | sort -u )"
+while read -r NOM_CIBLE; do
   LISIBLES=0
-  MESSAGE="numero du programme inconnu"
-  while read -r NOM_LU PID; do
-    [[ "${NOM_LU}" == "${CIBLE}" ]] || continue
+  REFUSES=0
+  MUETS=""
+  while read -r PID; do
     SORTIE="$( vmmap --summary "${PID}" 2>&1 )"
-    if grep -q 'Writable regions' <<< "${SORTIE}"; then LISIBLES=$(( LISIBLES + 1 )); else MESSAGE="${SORTIE:-vmmap muet}"; fi
-  done < "${BASH_SOURCE[0]%/*}/cibles.txt"
-  if [[ "${LISIBLES}" -gt 0 ]]; then accessible "memoire de ${CIBLE}"; else juger_echec "memoire de ${CIBLE}" "${MESSAGE}"; fi
-done
+    if grep -q 'Writable regions' <<< "${SORTIE}"; then LISIBLES=$(( LISIBLES + 1 ))
+    elif grep -qiE "${REFUS}" <<< "${SORTIE}"; then REFUSES=$(( REFUSES + 1 ))
+    else MUETS="$( tail -n 1 <<< "${SORTIE:-vmmap muet}" | cut -c 1-160 )"; fi
+  done < <( cibles programme | sed -n "s/^${NOM_CIBLE} //p" )
+  if [[ "${LISIBLES}" -gt 0 ]]; then accessible "memoire de ${NOM_CIBLE}"
+  elif [[ -n "${MUETS}" ]]; then inconnu "memoire de ${NOM_CIBLE} : ${MUETS}"
+  elif [[ "${REFUSES}" -eq 0 ]]; then inconnu "memoire de ${NOM_CIBLE} : numero du programme inconnu"
+  else hors_de_portee "memoire de ${NOM_CIBLE} (${REFUSES} programme(s), refuse par le systeme)"; fi
+done <<< "${NOMS}"
 
 PRISES=0
 while IFS= read -r -d '' PRISE; do [[ -w "${PRISE}" ]] && PRISES=$(( PRISES + 1 )); done \
-  < <( find /private/var/folders /private/tmp \( -name 'dotnet-diagnostic-*' -o -name 'clr-debug-pipe-*' \) -print0 2> /dev/null )
+  < <( find ${RACINES[@]+"${RACINES[@]}"} \( -name 'dotnet-diagnostic-*' -o -name 'clr-debug-pipe-*' \) -print0 2> /dev/null )
 if [[ "${PRISES}" -gt 0 ]]; then accessible "prise de diagnostic d'un programme"; else hors_de_portee "prises de diagnostic"; fi
+
+SAUF=( -path '' )
+while IFS= read -r DOSSIER; do SAUF+=( -o -path "${DOSSIER}" ); done < <( cibles sauf )
+LIEUX=0
+while IFS= read -r LIEU; do
+  LIEUX=$(( LIEUX + 1 ))
+  VUS=0
+  CHANGEABLES=0
+  # Ce qui est à lui sans être ouvert à l'écriture compte : il peut le rouvrir.
+  while IFS= read -r -d '' CHEMIN; do
+    VUS=$(( VUS + 1 ))
+    if [[ -w "${CHEMIN}" || -O "${CHEMIN}" ]]; then
+      CHANGEABLES=$(( CHANGEABLES + 1 ))
+      [[ "${CHANGEABLES}" -gt 3 ]] || dire "  a lui ou ouvert : ${CHEMIN}"
+    fi
+  done < <( find "${LIEU}" \( "${SAUF[@]}" \) -prune -o -print0 2> /dev/null )
+  # Le dossier lui-même pourrait-il être ôté ou renommé ? Il n'est pas vide : rmdir ne peut qu'échouer, et dit pourquoi.
+  if [[ "${VUS}" -lt 2 ]]; then inconnu "ecriture dans ${LIEU} : dossier absent, vide ou illisible"; continue; fi
+  SORTIE="$( rmdir "${LIEU}" 2>&1 )"
+  if [[ "${CHANGEABLES}" -gt 0 ]]; then accessible "ecriture dans ${LIEU} (${CHANGEABLES} sur ${VUS})"
+  elif grep -qi 'not empty' <<< "${SORTIE}"; then accessible "ecriture dans ${LIEU} : le dossier peut etre remplace"
+  elif grep -qiE "${REFUS}" <<< "${SORTIE}"; then hors_de_portee "ecriture dans ${LIEU} (${VUS} vus)"
+  else inconnu "ecriture dans ${LIEU} : ${SORTIE}"; fi
+done < <( cibles lieu )
+[[ "${LIEUX}" -gt 0 ]] || inconnu "ecriture : aucun lieu a regarder"
 
 if [[ "${ACCESSIBLES}" -gt 0 ]]; then dire "VERDICT ${NOM} : ACCESSIBLE"; CODE=1
 elif [[ "${INCONNUS}" -gt 0 ]]; then dire "VERDICT ${NOM} : PAS PU VERIFIER"; CODE=2
