@@ -192,7 +192,7 @@ Ajouté :
   par le bouton « Arrêter » de sa carte ; processus comptés par `ps`), `agent-equipe` (deux sous-agents et le tableau partagé ; témoin : `shared_agent_board: false`). Un témoin et un
   scénario `temoin-*.json` par mode.
   `agent-citer` (même fichier, scénario `citer.json`) : vraie sélection à la souris, vrai clic, composeur relu, rien reçu par
-  le faux modèle avant l'envoi puis la citation reçue, clair et sombre ; témoin : le composeur n'entend plus l'ajout.
+  le faux modèle avant l'envoi puis la citation reçue, clair et sombre ; témoin : le bouton n'a plus d'écoute.
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
   modèle reçoit.

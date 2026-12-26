@@ -9,7 +9,7 @@
       "refus": true
     },
     {
-      "nom": "Témoin : la zone de saisie ne reçoit plus la citation",
+      "nom": "Témoin : le bouton ne fait plus rien",
       "attendu": "ROUGE sur « le passage est cité dans le composeur, le brouillon gardé »",
       "mode": "agent-citer-temoin",
       "langue": "fr"

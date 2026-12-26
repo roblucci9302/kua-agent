@@ -575,10 +575,8 @@ export function installerCapacites2(banc) {
       choisi.includes("CODE-BANC") && choisi.includes("FIN-CODE"));
     await image(contexte, "selection");
 
-    // Témoin : le composeur ne reçoit plus le texte qu'on lui ajoute.
-    if (modeAgent.temoin) {
-      await client.evaluer(`${DOC_AGENT}?.defaultView.addEventListener('message', (e) => { if (e.data?.type === 'appendChatBoxMessage') e.stopImmediatePropagation(); }, true)`);
-    }
+    // Témoin : le bouton est remplacé par sa copie, qui a son allure et aucune écoute : le clic ne cite plus rien.
+    if (modeAgent.temoin) await client.evaluer(`${BOUTON}?.replaceWith(${BOUTON}.cloneNode(true))`);
     const avant = requetes(espace).length;
     const clic = await banc.pointer(client, `d.querySelector('${BOUTON_CITER}')`);
     if (!juger("clic sur « Citer »", "cliqué", clic ? "cliqué" : "bouton introuvable", clic)) return resultats;
