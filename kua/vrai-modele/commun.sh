@@ -1,6 +1,8 @@
 # Chemins et gestes partagés par installer.sh, demarrer-passerelle.sh et seance.sh, tous lancés par root sur un Mac de
 # GitHub. Rien ici n'est modifiable par l'utilisateur de Kua une fois installé.
 # shellcheck shell=bash disable=SC2034
+# Root ne lance rien que l'utilisateur de Kua puisse remplacer : sudo garde ici le PATH de l'appelant.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 PUBLIC=/Users/Shared/kua              # ce que Kua et l'agent peuvent lire
 PRIVE=/private/var/kua-prive          # à root seul : essais cachés, juge, faux fournisseur, accès
 ECHANGES=/private/var/kua-echanges    # entre root et la passerelle

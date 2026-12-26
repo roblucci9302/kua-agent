@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Lance la passerelle sous son propre utilisateur, devant Anthropic ou devant le faux fournisseur.
 # Usage : sudo demarrer-passerelle.sh <faux|reel>   (en réel, la clé sur l'entrée standard)
 # La clé ne passe que d'une entrée standard à l'autre. En faux, une clé factice reconnaissable est tirée ici : le reste du

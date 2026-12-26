@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Prépare la machine, sans aucune clé : l'utilisateur de la passerelle, les outils que Kua peut lire, ce qu'il ne doit pas lire.
 # Usage : sudo bash kua/vrai-modele/installer.sh <dépôt> <dossier de Node>
 set -euo pipefail

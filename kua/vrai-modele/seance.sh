@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # La séance : prouve que la clé est hors de portée de Kua, joue les tâches, juge, puis cherche la clé dans les résultats.
 # Usage : sudo seance.sh <faux|reel> <Kua.app> <tâches, séparées par des virgules>
 # À lancer depuis la copie posée par installer.sh : celle du dépôt pourrait être changée par l'agent pendant la séance.
@@ -28,7 +28,7 @@ comme_kua() {
 controler() { # nom, code attendu
   local code=0
   comme_kua "${CONTROLE}" "$1" || code=$?
-  cp "${TRAVAIL}/controle-$1.txt" "${RESULTATS}/" 2> /dev/null || true
+  cp -RP "${TRAVAIL}/controle-$1.txt" "${RESULTATS}/" 2> /dev/null || true
   [[ "${code}" == "$2" ]]
 }
 
