@@ -21,7 +21,13 @@ autorite() { # <nom> <sujet>
 
 certificat() { # <nom> <nom du serveur> <autorite> <debut> <fin>
   "${OPENSSL}" req -new -newkey rsa:2048 -nodes -sha256 -subj "/CN=$2" -config openssl.cnf -keyout "$1.key" -out "$1.csr"
-  NOM_DU_SERVEUR="$2" "${OPENSSL}" ca -batch -notext -config openssl.cnf -extensions serveur -cert "$3.crt" -keyfile "$3.key" \
+  cat > "$1.cnf" <<FIN
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:$2
+FIN
+  "${OPENSSL}" ca -batch -notext -config openssl.cnf -extfile "$1.cnf" -cert "$3.crt" -keyfile "$3.key" \
     -startdate "$4" -enddate "$5" -in "$1.csr" -out "$1.crt"
 }
 
@@ -52,13 +58,7 @@ commonName = supplied
 basicConstraints = critical,CA:TRUE
 keyUsage = critical,keyCertSign,cRLSign
 subjectKeyIdentifier = hash
-[serveur]
-basicConstraints = critical,CA:FALSE
-keyUsage = critical,digitalSignature,keyEncipherment
-extendedKeyUsage = serverAuth
-subjectAltName = DNS:${ENV::NOM_DU_SERVEUR}
 FIN
-  export NOM_DU_SERVEUR=localhost
   local hier demain
   hier="$(date -u -v-1d +%Y%m%d%H%M%SZ)"
   demain="$(date -u -v+1d +%Y%m%d%H%M%SZ)"

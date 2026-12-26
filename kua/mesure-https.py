@@ -42,92 +42,28 @@ def dehors(commande):
     return (r.stdout + r.stderr).strip()
 
 
-titre("outils, avant et apres l'ouverture")
-for nom, c in [
-    ("curl", "/usr/bin/curl -sS -m 30 -o /dev/null -w '%{http_code}' https://example.com"),
-    ("python3 Apple", "/usr/bin/python3 -c \"import urllib.request as u; print(u.urlopen('https://example.com').status)\" 2>&1 | tail -1"),
-    ("ruby Apple", "/usr/bin/ruby -ropen-uri -e 'puts URI.open(\"https://example.com\").status' 2>&1 | head -1"),
-    ("git Apple (pas un depot : 404 = TLS bon)", "GIT_TERMINAL_PROMPT=0 /usr/bin/git ls-remote https://example.com/x.git 2>&1 | tail -1"),
-]:
-    for bac, ajout in ((None, ""), ("ordinaire", ""), ("ordinaire", SERVICE), ("ferme", ""), ("ferme", SERVICE)):
-        code, sortie = lancer(c, bac, ajout)
-        print(f"| {nom} | {bac} | {'ouvert' if ajout else 'sans'} | {code} | {sortie.strip()[-160:]} |", flush=True)
-
-titre("trousseau et reglages, avant et apres")
-print(dehors("security default-keychain; security unlock-keychain -p '' login.keychain-db; "
-             "security add-generic-password -a essai -s kua-essai -w mot-invente -A; "
-             "security add-internet-password -a essai -s kua.example.invalid -w mot-internet -A; "
-             "defaults write com.kua.essai cle reglage-invente"))
-for c, secrets in [
-    ("security find-generic-password -s kua-essai -w", ["mot-invente"]),
-    ("security find-internet-password -s kua.example.invalid -w", ["mot-internet"]),
-    ("security dump-keychain", ["kua-essai", "kua.example.invalid"]),
-    ("security dump-keychain ~/Library/Keychains/login.keychain-db", ["kua-essai"]),
-    ("security list-keychains", ["login.keychain"]),
-    ("security find-certificate -a /Library/Keychains/System.keychain", ["alis"]),
-    ("security dump-trust-settings; security dump-trust-settings -d", ["Cert "]),
-    ("defaults read com.kua.essai cle", ["reglage-invente"]),
-    ("defaults read -g", ["Apple"]),
-]:
-    for bac, ajout in ((None, ""), ("ordinaire", ""), ("ordinaire", SERVICE), ("ferme", ""), ("ferme", SERVICE)):
-        code, sortie = lancer(c, bac, ajout, 20)
-        vu = [s for s in secrets if s in sortie]
-        print(f"| {c} | {bac} | {'ouvert' if ajout else 'sans'} | {code} | {'LU ' + str(vu) if vu else 'ferme'} | {sortie.strip()[:80]!r} |", flush=True)
-
-titre("le service fait-il sortir une demande, reseau du bac coupe ? (adresse ecrite dans le certificat)")
-recues = []
-
-
-class Ecoute(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        recues.append((self.path, self.headers.get("User-Agent")))
-        self.send_error(404)
-
-    do_POST = do_GET
-
-    def log_message(self, *a):
-        pass
-
-
-serveur = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ecoute)
-threading.Thread(target=serveur.serve_forever, daemon=True).start()
-port = serveur.server_address[1]
-os.makedirs("/tmp/aia", exist_ok=True)
-subprocess.run("/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=racine-invente -keyout r.key -out r.crt 2>/dev/null",
-               shell=True, cwd="/tmp/aia", check=True)
-COUPE = "(deny network*)(deny mach-lookup (global-name \"com.apple.networkd\"))"
-SANS_TRUSTD = '(deny mach-lookup (global-name "com.apple.trustd.agent"))'
-rang = 0
-for moyen, c in (("openssl verify", "/usr/bin/openssl verify /tmp/aia/%s.crt"), ("security verify-cert", "/usr/bin/security verify-cert -p ssl -n localhost -c /tmp/aia/%s.crt")):
-    for bac, ajout in ((None, ""), ("ordinaire", COUPE), ("ordinaire", COUPE + SERVICE), ("ordinaire", COUPE + SANS_TRUSTD), ("ordinaire", COUPE + SANS_TRUSTD + SERVICE),
-                       ("ferme", COUPE), ("ferme", COUPE + SERVICE)):
-        rang += 1
-        nom = f"f{rang}"
-        ext = f"subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nauthorityInfoAccess=caIssuers;URI:http://127.0.0.1:{port}/{nom}.crt,OCSP;URI:http://127.0.0.1:{port}/ocsp-{nom}\n"
-        open(f"/tmp/aia/{nom}.ext", "w").write(ext)
-        subprocess.run(f"/usr/bin/openssl req -new -newkey rsa:2048 -nodes -subj /CN={nom} -keyout {nom}.key -out {nom}.csr 2>/dev/null && "
-                       f"/usr/bin/openssl x509 -req -sha256 -days 2 -in {nom}.csr -CA r.crt -CAkey r.key -set_serial {rang} -extfile {nom}.ext -out {nom}.crt 2>/dev/null",
-                       shell=True, cwd="/tmp/aia", check=True)
-        recues.clear()
-        code, sortie = lancer(c % nom, bac, ajout)
-        print(f"| {moyen} | {bac} | {'service' if SERVICE in ajout else ''} {'sans trustd.agent' if SANS_TRUSTD in ajout else ''} | {code} | recues : {recues} | {sortie.strip()[-90:]!r}", flush=True)
-
-titre("qui sert ce service")
-print(dehors("grep -rl TrustEvaluationAgent /System/Library/LaunchAgents /System/Library/LaunchDaemons; "
-             "plutil -p /System/Library/LaunchAgents/com.apple.trustevaluationagent.plist; ps aux | grep -i trusteval | grep -v grep; "
-             "codesign -d --entitlements - /System/Library/PrivateFrameworks/TrustEvaluationAgent.framework/Resources/trustevaluationagent"))
-
-titre("npm se plante dans le bac ferme : autre defaut")
-TITRE = "node -e 'process.title=\"npm\"; console.log(\"vivant\")'"
-for nom, ajout in {
-    "rien": "", "service": SERVICE, "prefs": "(allow user-preference-read)",
-    "cfprefsd": '(allow mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent"))',
-    "shm": '(allow ipc-posix-shm-read* (ipc-posix-name-prefix "apple.cfprefs."))',
-    "tout mach": "(allow mach-lookup)", "tout file-read": "(allow file-read*)", "tout": "(allow default)",
-}.items():
-    print(nom, lancer(TITRE, "ferme", ajout), "npm view :", lancer("npm view left-pad version >/dev/null 2>&1; echo $?", "ferme", ajout), flush=True)
-for f in sorted(glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/node*.ips")))[:1]:
+titre("npm se plante dans le bac ferme : ou")
+print(lancer("node --version; npm --version; echo code=$?", "ferme"))
+print(lancer("lldb -b -o run -o 'bt 25' -- \"$(which node)\" \"$(which npm)\" --version", None)[1][-3500:])
+print(dehors("sudo log show --last 3m --style compact --predicate 'eventMessage CONTAINS \"deny(1)\"' | grep -E 'npm|node' | sed -E 's/.*Sandbox: //; s/\\([0-9]+\\)//' | sort | uniq -c | sort -rn | head -40"))
+import time
+for _ in range(60):
+    if glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/*.ips")):
+        break
+    time.sleep(0.5)
+for f in sorted(glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/*.ips")))[:2]:
+    print(f)
     corps = json.loads(open(f).read().split("\n", 1)[1])
-    fil = corps["threads"][corps["faultingThread"]]
-    for cadre in fil["frames"][:16]:
-        print(corps["usedImages"][cadre["imageIndex"]].get("name"), cadre.get("symbol"))
+    print(corps.get("exception"), corps.get("termination"))
+    for cadre in corps["threads"][corps["faultingThread"]]["frames"][:18]:
+        print("  ", corps["usedImages"][cadre["imageIndex"]].get("name"), cadre.get("symbol"))
+for nom, ajout in {
+    "lecture+ecriture": "(allow file-read*)(allow file-write*)",
+    "lecture+prefs": '(allow file-read*)(allow user-preference-read)(allow mach-lookup)(allow ipc-posix-shm*)',
+    "sysctl": "(allow sysctl*)", "process": "(allow process*)", "lecture+prefs+ecriture+sysctl": '(allow file-read*)(allow file-write*)(allow user-preference-read)(allow mach-lookup)(allow ipc-posix-shm*)(allow sysctl*)',
+}.items():
+    print(nom, lancer("npm --version; echo code=$?", "ferme", ajout), flush=True)
+print("ordinaire", lancer("npm --version; echo code=$?", "ordinaire"))
+print("ordinaire GIT_CONFIG_GLOBAL", lancer("GIT_CONFIG_GLOBAL=/dev/null npm --version; echo code=$?", "ordinaire"))
+print("ferme sans NPM_CONFIG", lancer("NPM_CONFIG_USERCONFIG=/dev/null npm --version; echo code=$?", "ferme"))
+print("ferme HOME ailleurs", lancer("HOME=/tmp npm --version; echo code=$?", "ferme"))

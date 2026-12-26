@@ -129,6 +129,7 @@ jobs:
 
   essais:
     name: essais
+    if: ${{ !inputs.mesure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -447,6 +448,7 @@ jobs:
 
   essais-mac:
     name: essais-mac
+    if: ${{ !inputs.mesure }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -476,7 +478,16 @@ jobs:
       - uses: ./.github/actions/setup-bun
         with:
           cache: false
+      - name: Essai seul
+        run: |
+          export KUA_ESSAI_AUTORITE="${RUNNER_TEMP}/autorite-essai"
+          kua/autorite-mac.sh poser "${KUA_ESSAI_AUTORITE}"
+          CODE=0
+          (cd packages/opencode && bun test --timeout 60000 ./test/kua/bac-https-reel.test.ts) || CODE=1
+          kua/autorite-mac.sh retirer "${KUA_ESSAI_AUTORITE}"
+          exit "${CODE}"
       - name: Mesure
+        if: ${{ !cancelled() }}
         run: |
           (cd packages/opencode && bun run test/kua/mesure-https.ts "${RUNNER_TEMP}/bacs.json")
           python3 -I kua/mesure-https.py "${RUNNER_TEMP}/bacs.json"
