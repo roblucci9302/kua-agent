@@ -1445,7 +1445,11 @@ Marqués `kua_change` :
   Pour qu'une modification de fichier se lise avant sa grammaire, `webview-ui/src/kua/lisible.ts` entoure les deux
   rendus de `@pierre/diffs` (la bibliothèque n'est pas modifiée ; à revérifier à chaque nouvelle version). `fast-check`,
   bibliothèque d'essais importée par `effect`, est remplacée par un module vide : la page ne fabrique pas de valeurs
-  d'essai. Un module à état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`).
+  d'essai. `@lottiefiles/dotlottie-web`, qui ne joue que l'animation (masquée) du logo de Kilo, est remplacé de même :
+  à retirer de `script/kua-differe.js` si le logo animé est un jour remonté, avec la copie de son moteur
+  `dotlottie-player.wasm` dans `dist/` (retirée d'`esbuild.js`). `zod` est résolu depuis `packages/kilo-vscode` pour toute
+  la page, qui l'embarquait en deux versions identiques au numéro près (4.6.6 et 4.6.7). Un module à
+  état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`).
   Ajouté, sous `kilo-vscode/` : `script/kua-differe.js`, `script/kua-partage.js`, `script/kua-depart.ts`,
   `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
   `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est
