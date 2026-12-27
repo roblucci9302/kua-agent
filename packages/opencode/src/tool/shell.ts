@@ -34,11 +34,16 @@ import { accordDemande, LieuxCourants, suiteDeSortie } from "@/kua/bac" // kua_c
 // kua_change: M12a, one command at a time may leave the sandbox, when the user accepts it on screen
 import {
   demanderLaSortie,
+  fichiersDemandes,
   parametresDuShell,
+  questionDesFichiers,
   REFUS_DE_SORTIE,
   sortieDemandee,
   sortieRequise,
+  type Fichiers,
 } from "@/kua/bac-sortie"
+import { accordsDe, avecAide } from "@/kua/bac-clic" // kua_change: M12c-a
+import { ordinaires } from "@/kua/projet-mcp" // kua_change: M12c-a
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
 export { Parameters } from "./shell/prompt"
@@ -302,6 +307,7 @@ const ask = Effect.fn("ShellTool.ask")(function* (
   command: string,
   metadata: ReturnType<typeof heredocs>, // kilocode_change
   description?: string, // kilocode_change
+  fichiers?: Fichiers & { readonly dossier: string }, // kua_change: M12c-a
 ) {
   // kilocode_change
   if (scan.dirs.size > 0) {
@@ -327,6 +333,14 @@ const ask = Effect.fn("ShellTool.ask")(function* (
     })
   }
 
+  // kua_change: start - M12c-a: asked whatever the rules say, unless the user just clicked for this very command
+  if (fichiers && !accordsDe(ctx.extra).clic) {
+    const { directory: projet } = yield* InstanceState.context
+    const motifs = Array.from(scan.patterns)
+    yield* ctx.ask(questionDesFichiers(fichiers, { commande: command, motifs, dossier: fichiers.dossier, projet }))
+    return
+  }
+  // kua_change: end
   if (scan.patterns.size === 0) return
   yield* ctx.ask({
     permission: ShellID.ToolID,
@@ -343,6 +357,7 @@ type PermissionInput = {
   shell: string
   description?: string
   escalate?: boolean // kilocode_change
+  fichiers?: Fichiers // kua_change: M12c-a
 }
 
 export const ShellPermission = Effect.gen(function* () {
@@ -446,11 +461,13 @@ export const ShellPermission = Effect.gen(function* () {
           scan.dirs.add(input.cwd)
           scan.access = "unknown"
         }
-        yield* ask(ctx, scan, input.command, metadata, input.description) // kilocode_change
         // kua_change: start - M12a: in Kua's sandbox, the parsed commands decide, not the text (multi-line messages)
         const accord = yield* accordDemande(tree.rootNode, () =>
           commands(tree.rootNode).some((node) => mutatesGit(node.text)),
         )
+        // M12c-a: git asks its own question below, and a click there is worth this one
+        const fichiers = accord || !input.fichiers ? undefined : { ...input.fichiers, dossier: input.cwd }
+        yield* ask(ctx, scan, input.command, metadata, input.description, fichiers) // kilocode_change
         // To contact a server, the command must leave the sandbox: the caller asks that wider question instead
         if (input.escalate && accord === "git") {
           // kua_change: end
@@ -780,6 +797,7 @@ export const ShellTool = Tool.define(
                 shell,
                 description: params.description,
                 escalate: sandboxed && !demandee, // kilocode_change // kua_change: M12a, one question, the wider one
+                fichiers: demandee ? undefined : yield* fichiersDemandes(params), // kua_change: M12c-a, same
               }) // kilocode_change
               // kua_change: start - M12a
               const sortie = sortieRequise(demandee, accord)
@@ -794,21 +812,26 @@ export const ShellTool = Tool.define(
               const approved = ctx.extra?.["sandboxEscalation"] === true
               if (ctx.extra) ctx.extra["sandboxEscalation"] = false
               if (sortie && !approved) throw new Error(REFUS_DE_SORTIE) // kua_change: M12a, never on a mere rule
+              // kua_change: start - M12c-a: without a click, a closed sandbox and the ordinary variables only
+              const env = yield* shellEnv(ctx, cwd)
               return yield* SandboxPolicy.executeEscalated(
                 approved,
-                run(
-                  {
-                    shell,
-                    command: params.command,
-                    cwd,
-                    env: yield* shellEnv(ctx, cwd),
-                    timeout,
-                    description: params.description ?? params.command, // kilocode_change
-                  },
-                  ctx,
-                ),
+                (ferme) =>
+                  run(
+                    {
+                      shell,
+                      command: params.command,
+                      cwd,
+                      env: ferme ? ordinaires() : env,
+                      timeout,
+                      description: params.description ?? params.command, // kilocode_change
+                    },
+                    ctx,
+                  ).pipe(Effect.flatMap((rendu) => (ferme ? avecAide(rendu) : Effect.succeed(rendu)))),
+                { accords: accordsDe(ctx.extra), commande: params.command, dossier: cwd },
                 sortie ?? accord, // kua_change: M12a
               )
+              // kua_change: end
             }).pipe(Effect.orDie), // kua_change: M12a, the wider sandbox can refuse a path
         }
       })

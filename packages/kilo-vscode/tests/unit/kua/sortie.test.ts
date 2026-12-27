@@ -108,3 +108,30 @@ describe("kua bac : sortie ecran", () => {
     expect(reponses).toEqual(["ordinaire", "ancienne"])
   })
 })
+
+describe("kua sans accord : ecran", () => {
+  it("la carte qui demande les fichiers personnels : ce qui s'ouvre, la commande entière, la raison de l'agent", async () => {
+    await jouerCarte("carte-sortie", ["fichiers"])
+  })
+
+  it("mal formée, la demande reste une demande de fichiers personnels ; une commande ordinaire n'en est pas une", () => {
+    const lire = (args: Record<string, unknown>, toolName = "bash") => lireSortie({ toolName, args })
+    for (const fichiersPersonnels of [null, true, "x", {}, { raison: 3 }])
+      expect(lire({ fichiersPersonnels })).toMatchObject({ fichiers: true, raison: undefined })
+    expect(lire({ fichiersPersonnels: { raison: "npm" } })?.raison).toBe("npm")
+    expect(lire({ command: "npm test" })).toBeUndefined()
+    expect(lire({ fichiersPersonnels: { raison: "npm" } }, "edit")).toBeUndefined()
+  })
+
+  it("une protection impossible à préparer : la carte dit que rien n'a été lancé, en français et en anglais", async () => {
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const phrase = "This command was not run: Kua could not prepare its protection."
+    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
+    const erreur = `Error: ${phrase} Go on with other work and tell the user. Reason: ENOENT`
+    expect(traduireRefus(erreur, t("fr"))).toStartWith("Cette commande n'a pas été lancée")
+    expect(traduireRefus(erreur, t("en"))).toStartWith("This command was not run")
+    expect(traduireRefus("Error: ENOENT", t("fr"))).toBeUndefined()
+    // Écrite par le moteur, que cet essai ne charge pas.
+    expect(await Bun.file(new URL("../../../../opencode/src/kua/bac-clic.ts", import.meta.url)).text()).toContain(phrase)
+  })
+})

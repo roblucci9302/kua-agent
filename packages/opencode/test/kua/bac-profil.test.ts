@@ -205,6 +205,10 @@ describe("kua bac : profil", () => {
       ".docker/config.json",
       ".git-credentials",
       ".config/git/credentials",
+      ".pypirc",
+      ".pgpass",
+      ".cargo/credentials.toml",
+      ".cargo/credentials",
       "Library/Keychains/login.keychain-db",
       "Library/Cookies/x",
       "Library/Safari/x",
@@ -218,7 +222,7 @@ describe("kua bac : profil", () => {
       expect([nom, illisible(bac, path.join(monde.maison, nom))]).toEqual([nom, true])
     for (const nom of ["auth.json", "mcp-auth.json", "account.json", "kua.db", "kua.db-wal"])
       expect([nom, illisible(bac, path.join(Global.Path.data, nom))]).toEqual([nom, true])
-    for (const nom of [".npmrc", ".gitconfig", "Documents/x", ".sshx/id"])
+    for (const nom of [".npmrc", ".gitconfig", "Documents/x", ".sshx/id", ".cargo/config.toml", ".m2/settings.xml"])
       expect([nom, illisible(bac, path.join(monde.maison, nom))]).toEqual([nom, false])
   })
 

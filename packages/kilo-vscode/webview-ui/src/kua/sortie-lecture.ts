@@ -1,4 +1,4 @@
-// kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F).
+// kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F ; M12c-a, les fichiers personnels).
 // Ce que la carte d'une sortie du bac lit dans la demande, et la fin d'une commande trop longue pour un coup d'œil.
 import { displayText } from "../components/chat/permission-dock-utils"
 import { normalizeUrls } from "../../../../opencode/src/kilocode/util/url"
@@ -11,6 +11,8 @@ export interface Sortie {
   dossier?: string
   /** Kua a posé la question de lui-même : la commande joint un serveur git. */
   motif?: "serveur"
+  /** La commande reste dans le bac : elle demande seulement à lire les fichiers personnels. */
+  fichiers?: true
 }
 
 const LIGNES_COURTES = 4
@@ -19,7 +21,17 @@ const SIGNES_DE_FIN = 160
 /** Des blancs d'affilée, ou des lignes vides, servent à pousser une suite hors de la vue. */
 const BLANCS = /[^\S\n]{4,}|\s*\n\s*\n\s*/g
 
-type Cle = "titre" | "avertissement" | "motif" | "raison" | "sansRaison" | "description" | "dossier" | "fin"
+type Cle =
+  | "titre"
+  | "titreFichiers"
+  | "avertissement"
+  | "avertissementFichiers"
+  | "motif"
+  | "raison"
+  | "sansRaison"
+  | "description"
+  | "dossier"
+  | "fin"
 
 /** Un texte de cette carte. Il n'existe que chez Kua : le dictionnaire hérité ne connaît pas ces clés. */
 export function texteSortie(langue: string, cle: Cle, valeurs?: Record<string, string | number>) {
@@ -30,9 +42,13 @@ function texte(valeur: unknown) {
   return typeof valeur === "string" && valeur.trim() !== "" ? valeur : undefined
 }
 
-/** La demande de sortie que porte cette carte ; `undefined` pour toute autre, git compris. */
+/** La demande que porte cette carte : sortir du bac, ou lire les fichiers personnels ; `undefined` pour toute autre. */
 export function lireSortie(demande: Pick<PermissionRequest, "toolName" | "args">): Sortie | undefined {
   const args: Record<string, unknown> = demande.args ?? {}
+  if (demande.toolName === "bash" && "fichiersPersonnels" in args) {
+    const lue: Record<string, unknown> = { ...(typeof args.fichiersPersonnels === "object" ? args.fichiersPersonnels : {}) }
+    return { fichiers: true, raison: texte(lue.raison), dossier: texte(lue.dossier) }
+  }
   if (demande.toolName !== "sandbox_escalation" || !("horsDuBac" in args)) return undefined
   // Mal formée, elle reste une sortie : l'avertissement paraît, sans la raison.
   const lue: Record<string, unknown> = { ...(typeof args.horsDuBac === "object" ? args.horsDuBac : {}) }

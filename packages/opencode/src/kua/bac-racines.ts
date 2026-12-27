@@ -102,13 +102,43 @@ function retenir(ecrit: string, vrai: string, maisons: readonly string[]) {
  */
 function detournable(ecrit: string, maisons: readonly string[]): boolean {
   try {
-    const zones = [PROJETS, DOSSIERS].flatMap(dejaOuverts)
-    const chezLui = maisons.map(mener)
-    return [...etapes(ecrit)].some((etape) =>
-      zones.some((zone) => (segments(zone, etape)?.length ?? 0) > 0 && !cachee(chezLui, zone, etape)),
-    )
+    return [...etapes(ecrit)].some(remplacable(maisons))
   } catch {
     return true
+  }
+}
+
+/** Dit si une commande enfermée a pu créer ou remplacer cette entrée : elle est dans un dossier que Kua a ouvert un jour. */
+function remplacable(maisons: readonly string[]) {
+  const zones = [PROJETS, DOSSIERS].flatMap(dejaOuverts)
+  const chezLui = maisons.map(mener)
+  return (etape: string) =>
+    zones.some((zone) => (segments(zone, etape)?.length ?? 0) > 0 && !cachee(chezLui, zone, etape))
+}
+
+/**
+ * Le vrai chemin de ce qu'on veut ouvrir en lecture, ou `undefined` si un lien suivi pour l'atteindre a pu être posé par une
+ * commande : elle choisirait ce que la suivante lit. Un vrai dossier, même rangé dans un projet, n'est que lui-même.
+ * L'arrivée vient de la même lecture que les liens jugés : rien ne se remplace entre les deux.
+ */
+export function suivreSansDetour(maisons: readonly string[]): (chemin: string) => string | undefined {
+  try {
+    const douteux = remplacable(maisons)
+    return (chemin) => {
+      try {
+        const parcours = etapes(path.resolve(chemin), (lien) => {
+          if (douteux(lien)) throw new Error("une commande a pu poser ce lien")
+        })
+        let pas = parcours.next()
+        while (!pas.done) pas = parcours.next()
+        const vrai = mener(pas.value)
+        return plier(vrai) === plier(pas.value) ? vrai : undefined
+      } catch {
+        return undefined
+      }
+    }
+  } catch {
+    return () => undefined // sans savoir ce que Kua a déjà ouvert, rien ne s'ouvre de plus
   }
 }
 
@@ -132,8 +162,11 @@ function cachee(maisons: readonly string[], zone: string, etape: string) {
   })
 }
 
-/** Chaque entrée que le système traverse pour suivre ce chemin, liens compris. Lève là où il s'arrêterait. */
-export function* etapes(chemin: string): Generator<string, void> {
+/**
+ * Chaque entrée que le système traverse pour suivre ce chemin, liens compris ; rend l'arrivée. Lève là où il s'arrêterait.
+ * `auLien` apprend chaque lien, avant qu'il soit suivi.
+ */
+export function* etapes(chemin: string, auLien?: (entree: string) => void): Generator<string, string> {
   const { root } = path.parse(chemin)
   const decouper = (texte: string) => texte.split(path.sep).filter((nom) => nom !== "" && nom !== ".")
   const reste = decouper(chemin.slice(root.length))
@@ -152,9 +185,11 @@ export function* etapes(chemin: string): Generator<string, void> {
       continue
     }
     if (++liens > LIENS_MAX) throw new Error("trop de liens")
+    auLien?.(entree)
     if (path.isAbsolute(cible)) ici = root
     reste.unshift(...decouper(cible))
   }
+  return ici
 }
 
 /** Où mène ce lien ; `undefined` si ce n'en est pas un, ou s'il n'y a rien. */

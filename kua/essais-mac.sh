@@ -11,6 +11,7 @@ FICHIERS=(
   ./test/kua/bac-reel.test.ts
   ./test/kua/bac-https-reel.test.ts
   ./test/kua/bac-sortie-reel.test.ts
+  ./test/kua/sans-accord-reel.test.ts
   ./test/kua/projet-reel.test.ts
   ./test/kua/projet-commandes-reel.test.ts
   ./test/kua/verificateurs-reel.test.ts
@@ -22,6 +23,7 @@ GROUPES=(
   "kua bac reel=48"
   "kua bac reel : https=3"
   "kua bac reel : sortie=3"
+  "kua sans accord reel=11"
   "kua projet reel=10"
   "kua lance par le projet=9"
   "kua verificateurs reel=12"
