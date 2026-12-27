@@ -160,7 +160,7 @@ describe("kua sans accord : ecran", () => {
     const phrase = /`(This command was not run: the folder [^`]+)`/.exec(moteur)?.[1]?.replace("${nu.cwd}", "/projet/site")
     if (!phrase) throw new Error("pas pu vérifier : la phrase du moteur a changé de place")
     expect(traduireRefus(`Error: ${phrase}`, t("fr"))).toBe(
-      "Cette commande n'a pas été lancée\u00a0: son dossier, /projet/site, n'existe plus.",
+      "Cette commande n'a pas été lancée : son dossier, /projet/site, n'existe plus.",
     )
     expect(traduireRefus(`Error: ${phrase}`, t("en"))).toBe("This command was not run: its folder, /projet/site, no longer exists.")
   })
