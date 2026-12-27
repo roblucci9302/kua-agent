@@ -31,7 +31,7 @@ GROUPES=(
   "kua lance par le projet=9"
   "kua verificateurs reel=12"
   "kua verificateurs vrais=4"
-  "kua surveillance reel=4"
+  "kua surveillance reel=5"
   "real macOS sandbox confinement=8"
 )
 

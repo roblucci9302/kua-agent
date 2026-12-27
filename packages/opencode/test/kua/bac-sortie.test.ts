@@ -355,6 +355,11 @@ describe("kua bac : sortie", () => {
       expect(texte).toContain("To change it, use the file tools (`write`, `edit` or `apply_patch`)")
     for (const nom of ["git init", "git worktree add", "git revert", "/head", "signed commits", "Docker", "Homebrew", "Cargo"])
       expect(CAS_CONNUS.join("; ")).toContain(nom)
+    // Ce qui ne voit pas les fichiers changer dans le bac a un remède nommé, jamais un silence.
+    for (const texte of [shell, consignesDeLArrierePlan("Run a process.", MAC)])
+      for (const remede of ["`next dev --webpack`", "`--poll`", "`node --watch`", "TypeScript 7"]) expect(texte).toContain(remede)
+    expect(CAS_CONNUS.join("; ")).toContain("node --watch")
+    expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("in their own terminal")
     expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("never leaves the sandbox")
     expect(consignesDuShell("Run a command.", { ...MAC, client: "cli" })).toBe("Run a command.")
   })

@@ -32,10 +32,19 @@ require("@parcel/watcher")
   .then(() => dire("PRET"), (e) => dire("ERREUR " + e.message))
 setInterval(() => {}, 1000)
 `,
-  // Comme chokidar et Vite : le module est facultatif.
-  "module.cjs": `let module
-try { module = require("fsevents") } catch {}
-console.log(module ? "CHARGE" : "ABSENT")
+  "chokidar.cjs": `import("chokidar").then(({ watch }) => watch(process.argv[2], { ignoreInitial: true })
+  .on("all", (_, chemin) => console.log("VU " + chemin)).on("error", (e) => console.log("ERREUR " + e.message)))
+`,
+  // L'observateur de webpack et de `next dev --webpack`.
+  "watchpack.cjs": `const observateur = new (require("watchpack"))({ aggregateTimeout: 20 })
+observateur.on("change", (chemin) => console.log("VU " + chemin))
+observateur.watch({ files: [], directories: [process.argv[2]], startTime: Date.now() })
+setInterval(() => {}, 1000)
+`,
+  // Comme chokidar 3 et Vite : le module est facultatif.
+  "module.cjs": `let natif
+try { natif = require("fsevents") } catch {}
+console.log(natif ? "CHARGE" : "ABSENT")
 console.log("LU " + (require("fs").readFileSync(require.resolve("fsevents/fsevents.node")).length > 0))
 `,
 }
@@ -168,6 +177,24 @@ describe("kua surveillance reel", () => {
         if (lieu === "hors") exiger(vu, "même hors du bac, Vite n'a rien vu")
         expect([lieu, main, vu]).toEqual([lieu, main, true])
         expect([lieu, main, await lire("/main.js")]).toEqual([lieu, main, expect.stringContaining(`${main}-`)])
+      }
+    }
+  }, DELAI)
+
+  test("chokidar et watchpack (webpack) voient les mêmes changements", async () => {
+    const monde = appli()
+    // Un dossier à part : les paquets installés ne sont pas à surveiller.
+    const source = path.join(monde.projet, "src")
+    mkdirSync(source)
+    for (const observateur of ["chokidar.cjs", "watchpack.cjs"]) {
+      for (const lieu of ["hors", ...BACS] as const) {
+        const programme = await node(monde, lieu, observateur, source)
+        for (const [main, ecrire] of Object.entries(MAINS)) {
+          const nom = (rang: number) => path.join("src", `${observateur}-${lieu}-${main}-${rang}.txt`)
+          const vu = await jusquaVu((rang) => ecrire(monde, lieu, nom(rang), "x"), (rang) => programme.sortie.includes(nom(rang)))
+          if (lieu === "hors") exiger(vu, `même hors du bac, ${observateur} n'a rien vu`)
+          expect([observateur, lieu, main, vu]).toEqual([observateur, lieu, main, true])
+        }
       }
     }
   }, DELAI)
