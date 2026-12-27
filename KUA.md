@@ -996,6 +996,7 @@ Marqués `kua_change` :
   `bac-arriere-plan.ts`, `arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
+  L'agent est guidé vers `$TMPDIR` pour ses fichiers provisoires : `/tmp`, que le bac laisse écrire, pose une carte.
   Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et, hors de git,
   les plans du moteur, dossier commun à tous ces projets : fermé aux lignes des commandes « / » et aux serveurs d'un projet,
   ouvert aux commandes de l'agent, `npm test` compris). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…,
