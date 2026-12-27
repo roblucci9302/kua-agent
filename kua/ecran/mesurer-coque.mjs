@@ -135,6 +135,8 @@
 // passer chez lui ; un fichier de réglages du projet cassé n'empêche pas la page. -temoin : doit sortir rouge.
 // agent-reglages-perdus (reglages-perdus.mjs) : un fichier de réglages de l'utilisateur abîmé pendant que Kua tourne.
 // L'agent veut écrire puis lancer une commande : rien n'est fait, aucune carte, et l'écran dit pourquoi, en français.
+// agent-registre-abime (M12c-b2, registre-abime.mjs) : la même commande dans trois ouvertures de Kua sur un même profil. Entre
+// elles, Kua fermé, un exemplaire du registre des dossiers ouverts est abîmé, puis les deux : elle marche à chaque fois.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
 // petit message ; serveur revenu, sa réponse dans le fil, le même processus du moteur du début à la fin, une seule demande
@@ -165,10 +167,12 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { attendreSansRestes } from "./calme.mjs";
 import { installerCapacites2 } from "./capacites-2.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerReglagesPerdus } from "./reglages-perdus.mjs";
+import { installerRegistreAbime } from "./registre-abime.mjs";
 import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 import { installerArriereSansClic } from "./arriere-sans-clic.mjs";
@@ -5356,6 +5360,12 @@ export const {
   imageDe, lireJournalFaux, textesDe,
 });
 
+// --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
+export const { juger: jugerRegistreAbime } = installerRegistreAbime({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS, ENVOYEE, EXPR_REFUS,
+  ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, imageDe,
+});
+
 // --- Le même, pour un serveur en arrière-plan (arriere-sans-clic.mjs) : agent-arriere-sans-clic ----------------------
 export const { juger: jugerArriereSansClic, parcours: parcoursArriereSansClic, direPourquoi: direPourquoiArriere, cartePartie } = installerArriereSansClic({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
@@ -5716,16 +5726,43 @@ async function ouvrirSeance(options, etat, modeAgent) {
   // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).
   etat.lancement = Date.now();
   etat.tmpKiloAvant = new Set(entreesTmpKilo());
-  // Délai global dépassé pendant la préparation : plus personne ne refermerait ce Kua.
-  if (etat.fini) throw new EchecDemarrage("séance abandonnée");
-  etat.processus = lancerKua(resolve(options.cheminApp), espace, port, options.mode !== "accueil", env, modeAgent?.confiance);
-  etat.processus.on("error", () => {});
-  const client = await connecter(await trouverPageWorkbench(port));
-  etat.client = client;
-  await attendreRendu(client);
+  etat.lancer = (ici) => {
+    // Délai global dépassé pendant la préparation : plus personne ne refermerait ce Kua.
+    if (etat.fini) throw new EchecDemarrage("séance abandonnée");
+    return lancerKua(etat.cheminApp, espace, ici, options.mode !== "accueil", env, modeAgent?.confiance);
+  };
+  const client = await ouvrirFenetre(etat);
   const fenetre = await client.evaluer("`${innerWidth} × ${innerHeight}`");
   console.log(`fenêtre : ${fenetre} ; mode : ${options.mode}${options.theme ? ` ; thème : ${options.theme}` : ""}${langue ? ` ; langue : ${langue}` : ""}`);
   return { client, port, espace };
+}
+
+/** Lance Kua sur le profil de la séance, au port `etat.port`, et attend sa fenêtre. */
+async function ouvrirFenetre(etat) {
+  etat.processus = etat.lancer(etat.port);
+  etat.processus.on("error", () => {});
+  const client = await connecter(await trouverPageWorkbench(etat.port));
+  etat.client = client;
+  await attendreRendu(client);
+  return client;
+}
+
+/**
+ * Ferme Kua et le rouvre sur le même profil, comme l'utilisateur ; les serveurs du banc restent. `entre` est joué une fois Kua
+ * et ses moteurs arrêtés : ce qu'il change sur le disque, seul le moteur suivant le lit.
+ */
+async function rouvrirKua(contexte, entre) {
+  const { etat } = contexte;
+  const moteurs = moteursDe(etat);
+  if (moteurs.length === 0) throw new EchecDemarrage("aucun moteur trouvé avant la fermeture : rien ne dirait qu'il s'est arrêté");
+  etat.client?.fermer();
+  etat.client = null;
+  fermerVueAgent(etat);
+  await arreterKua(etat.processus);
+  await attendreSansRestes({ restes: () => { const table = lireProcessus(); return moteurs.filter((pid) => table.has(pid)); }, attendre, delaiMs: DELAI_ARRET_MS });
+  await entre();
+  contexte.port = etat.port = await portLibre();
+  await ouvrirFenetre(etat);
 }
 
 async function fermerSeance(etat) {

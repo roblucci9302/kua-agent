@@ -1,0 +1,24 @@
+{
+  "titre": "La mémoire des dossiers ouverts s'abîme, l'agent continue de travailler",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je ferme Kua, sa mémoire des dossiers ouverts s'abîme (un exemplaire, puis les deux), et je le rouvre",
+      "attendu": "La même commande de l'agent marche à chaque ouverture, sans demande ni refus, et Kua répare sa mémoire",
+      "mode": "agent-registre-abime",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

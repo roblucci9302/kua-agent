@@ -105,7 +105,8 @@ const fichier = (chemin: string): PathRule => ({ path: chemin, kind: "literal" }
 
 /** L'application ouvre ce dossier : retenir où il mène. Appelé par `InstanceStore`, seul à voir le chemin tel qu'écrit. */
 export const noterProjet = Effect.fn("KuaBac.noterProjet")(function* (chemin: string) {
-  if (concerne(yield* LieuxCourants)) noterOuverture(chemin)
+  const lieux = yield* LieuxCourants
+  if (concerne(lieux)) noterOuverture(chemin, lieux.maisons)
 })
 
 /** Un dossier à nous, créé s'il manque : une commande ne le pourrait pas, ce qui le contient lui est fermé. */
@@ -302,7 +303,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   const { data, cache, config, state, log, repos, bin } = Global.Path
   const plans = path.join(data, "plans")
   const ouverts = {
-    projets: demande.projets.map((projet) => figerProjet(projet)),
+    projets: demande.projets.map((projet) => figerProjet(projet, lieux.maisons)),
     tmp: preparer(Global.Path.tmp, lieux.maisons),
     commun: figerDossier(TEMPORAIRE_COMMUN, lieux.maisons),
     caches: preparer(lieux.caches, lieux.maisons),
@@ -341,7 +342,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
       temporaryDirectory: tmp,
       denyRead: secrets(lieux),
       kua: {
-        racines: [...racines, ...detours(ouverts.projets)],
+        racines: [...racines, ...detours(ouverts.projets, lieux.maisons)],
         noms: [GIT, ...REGLAGES],
         projets,
         verrous: verrous.map(dossier),
@@ -457,7 +458,7 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
       return vrai === undefined ? [] : [{ ecrit, vrai }]
     })
   // Ouvert comme projet, le dossier personnel reste fermé.
-  const projet = figerProjet(ici).reel
+  const projet = figerProjet(ici, regles.maisons).reel
   const depot = racineGit(projet)
   const lie = depot && depotCommun(depot, maisons)
   const duProjet = [projet, depot, ...(lie ? partiesLues(lie) : [])].filter(

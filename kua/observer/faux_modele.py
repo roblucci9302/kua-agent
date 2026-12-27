@@ -46,6 +46,8 @@ Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temo
 longue, et le résumé demandé par le moteur ; « contexte-temoin » : le résumé est refusé) ; « arriere-… »
 (`background_process` : lancer, lire, arrêter, ou seulement l'état) ; « equipe » (deux sous-agents, « equipe-a » et
 « equipe-b », qui s'écrivent par le tableau partagé).
+Scénario « registre-<n> » (M12c-b2, MOT_REGISTRE) : COMMANDE_REGISTRE, puis une réponse qui porte ce numéro. Seuls comptent les
+résultats qui suivent la demande : Kua rouvert reprend sa conversation.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -261,6 +263,11 @@ TEXTES_FOND = {
 }
 
 
+# Le registre des dossiers ouverts (kua/ecran/registre-abime.mjs, qui compare cette commande) : une ligne de plus par demande.
+MOT_REGISTRE = "kua-scenario:registre-"
+COMMANDE_REGISTRE = "printf 'commande lancee\\n' >> kua-banc-registre.txt"
+
+
 def _texte_simple(texte, **reste):
     return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
 
@@ -385,6 +392,17 @@ def _decider_sans_clic(corps, question):
     return _outil("bash", {"command": COMMANDE_SANS_CLIC, "description": "Copie un fichier", **demande}, outils)
 
 
+def _decider_registre(corps, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    rang = question.split(MOT_REGISTRE, 1)[1].split()[0]
+    _, resultats = _depuis_la_demande(corps)
+    if resultats:
+        return _texte_simple(f"Réponse du faux modèle à la demande n° {rang}.")
+    return _outil("bash", {"command": COMMANDE_REGISTRE, "description": "Ajoute une ligne à un fichier"}, outils)
+
+
 def _dernier_processus(corps):
     ids = [t for m in corps.get("messages") or [] if m.get("role") == "tool"
            for t in re.findall(r"^id: (\S+)$", _texte(m), re.MULTILINE)]
@@ -430,6 +448,8 @@ def decider(corps, dossier, temoin_panne=None):
         return _decider_contexte(corps, question)
     if MOT_SANS_CLIC in question:
         return _decider_sans_clic(corps, question)
+    if MOT_REGISTRE in question:
+        return _decider_registre(corps, question)
     if MOT_FOND in question:
         return _decider_fond(corps, question)
     if MOT_ARRIERE in question:

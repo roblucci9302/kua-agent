@@ -229,7 +229,9 @@ Ajouté :
   Réglages abîmés sans version correcte (`kua/ecran/reglages-perdus.mjs`, essais `reglages-perdus.test.mjs`, scénario
   `reglages-abimes.json`, après le cas avec version correcte) : `agent-reglages-perdus`, une faute est écrite pendant que
   Kua tourne, sans « Recharger », puis l'agent veut écrire et lancer une commande ; l'avis paraît, rien n'est fait, sans
-  carte, et l'écran dit pourquoi. L'info-bulle du débit sous une
+  carte, et l'écran dit pourquoi. Registre des dossiers ouverts abîmé (`kua/ecran/registre-abime.mjs`, essais
+  `registre-abime.test.mjs`, scénario `registre-abime.json`) : `agent-registre-abime`, Kua fermé puis rouvert deux fois
+  sur le même profil (`rouvrirKua`), la même commande à chaque ouverture. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
@@ -930,7 +932,15 @@ Marqués `kua_change` :
   Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
   eux ni leurs parents ouverts ne se renomment ou ne se suppriment, et si l'un ne mène plus au même endroit, plus aucune
   commande ne tourne (`verifierRacines`) ; le refus nomme le dossier et le remède. L'endroit où chacun menait la première
-  fois est gardé dans l'état du moteur, fermé au bac (`bac-racines.ts`).
+  fois est gardé en deux exemplaires, dans l'état et dans les données du moteur, fermés au bac (`bac-racines.ts`).
+  L'exemplaire absent ou abîmé est réécrit d'après l'autre. Abîmés tous les deux, ou contradictoires, ils ne disent plus
+  rien : le dossier s'ouvre et se note de nouveau si son chemin ne passe par aucun lien qu'une commande a pu poser ; sinon,
+  plus aucune commande ne tourne, et le refus demande le vrai dossier au lieu du raccourci. Un seul exemplaire qui s'écrit
+  suffit ; si aucun ne s'écrit pour un dossier à noter, le refus demande de libérer de la place. Essais :
+  `opencode/test/kua/registre-dossiers.test.ts` et, dans le vrai bac, `registre-dossiers-reel.test.ts`.
+  Limites : les deux exemplaires effacés ensemble, Kua repart comme au premier jour, et un lien posé avant s'ouvrirait ;
+  un dossier dont les deux exemplaires sont abîmés ne compte plus parmi ceux où un lien est mis en doute, jusqu'à ce qu'il
+  soit rouvert. Une commande de l'agent ne peut provoquer ni cette perte ni un abîme : les deux rangements lui sont fermés.
   Un projet reste figé après un redémarrage. Il se note à son ouverture (`project/instance-store.ts`), seul endroit qui
   voit le chemin tel qu'écrit. Pour en sortir : ouvrir le vrai dossier, ou remettre celui d'origine. Un projet ouvert par
   un lien dès la première fois est permis ; un lien posé avant cette première ouverture ne se voit donc pas.
