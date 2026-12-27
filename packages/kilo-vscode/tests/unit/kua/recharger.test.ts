@@ -117,10 +117,12 @@ async function ouvrir() {
     return { lui, messages }
   }
   const [chat, pageReglages] = [panneau("chat"), panneau("réglages")]
-  const arret = new AbortController()
-  const { stream } = await client.global.event({ signal: arret.signal })
+  // Le flux s'éteint avec le moteur : l'abandonner lèverait une erreur dans l'essai.
+  const vue = { fermee: false }
+  const { stream } = await client.global.event()
   void (async () => {
     for await (const { payload, directory } of stream) {
+      if (vue.fermee) return
       if (payload.type === "sync" || payload.type === "server.heartbeat") continue
       noter(`événement ${payload.type} ${directory ?? ""}`)
       if (directory && directory !== "global" && directory !== projet) continue
@@ -144,7 +146,7 @@ async function ouvrir() {
     },
     journal: () => journal.join("\n"),
     fermer: () => {
-      arret.abort()
+      vue.fermee = true
       chat.lui.dispose()
       pageReglages.lui.dispose()
     },
