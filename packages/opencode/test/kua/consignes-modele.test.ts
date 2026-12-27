@@ -125,7 +125,7 @@ async function dansKua<T>(corps: () => T | Promise<T>) {
 }
 
 /** Outils de Kilo pour des services que Kua n'a pas, ou des réglages d'essai : ils ne partent pas. */
-const JAMAIS_PARTIS = ["suggest", "notify_user", "send_file", "generate_image", "board_read", "board_post"]
+const JAMAIS_PARTIS = ["suggest", "notify_user", "send_file", "generate_image"]
 
 const fois = (texte: string, morceau: string) => texte.split(morceau).length - 1
 
@@ -398,7 +398,9 @@ describe("kua consignes du modele", () => {
       const dossier = ailleurs.projet("ailleurs")
       const plan = await ailleurs.envoyer(dossier, await ailleurs.session(dossier), "Bonjour", undefined, "plan")
       expect(texteParti(plan)).toContain("You are Kilo Code, an experienced technical leader")
-      expect(texteParti(plan)).toContain("after the session or Kilo exits")
+      // Le mode plan ne propose pas l'arrière-plan : son champ se lit dans une demande ordinaire.
+      const code = await ailleurs.envoyer(dossier, await ailleurs.session(dossier))
+      expect(texteParti(code)).toContain("after the session or Kilo exits")
       const review = await ailleurs.commander(dossier, await ailleurs.session(dossier), "review")
       expect(texteParti(review)).toContain("You are Kilo Code, an expert code reviewer")
     },
