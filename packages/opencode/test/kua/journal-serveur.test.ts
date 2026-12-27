@@ -93,6 +93,24 @@ setInterval(() => {}, 1000)
   )
 
   it.instance(
+    "les accents arrivent entiers, même en gros blocs",
+    () =>
+      avec(
+        `${DEBIT}
+await dire(("é".repeat(999) + "\\n").repeat(90))
+await dire("fin")
+setInterval(() => {}, 1000)
+`,
+        async (_, journal) => {
+          const recu = await journal()
+          expect(recu).not.toContain("\uFFFD")
+          expect(recu.match(/é/g)?.length).toBe(90 * 999)
+        },
+      ),
+    DELAI,
+  )
+
+  it.instance(
     "un serveur mort au départ laisse tout ce qu'il a dit, une fois",
     () =>
       avec(

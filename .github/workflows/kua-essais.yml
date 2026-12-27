@@ -286,7 +286,7 @@ jobs:
         kua bac : https >=2
         kua sans accord >=18
         kua arriere-plan ferme >=15
-        kua journal d'un serveur >=3
+        kua journal d'un serveur >=4
         kua editeur >=13
         kua projet : reglages >=23
         kua projet : reglages de l'utilisateur >=24
