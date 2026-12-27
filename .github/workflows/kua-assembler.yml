@@ -57,7 +57,7 @@ jobs:
             exit 1
           fi
           if ! jq -e '.agent != null' "${RUNNER_TEMP}/versions.json" > /dev/null; then
-            echo "::error::Le run ${EXTENSION_RUN} doit etre lisible, et un run reussi de kua-extension.yml"
+            echo "::error::Le run ${EXTENSION_RUN} doit etre lisible, et un run reussi de kua-extension.yml, lance a la main"
             exit 1
           fi
 

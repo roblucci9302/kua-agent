@@ -415,8 +415,8 @@ jobs:
           [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ && "${EDITEUR_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
           [[ "${PREPARATION}" =~ ^(sans|indexation|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|(chaud|froid|pages|premier)([+][a-z-]+)+)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
           verifier() {
-            local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path] | join(" ")' )"
-            [[ "${info}" == "success $3" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
+            local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path, .head_branch, .event] | join(" ")' )"
+            [[ "${info}" == "success $3 kua workflow_dispatch" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
           }
           verifier "${GITHUB_REPOSITORY}" "${ASSEMBLER_RUN}" .github/workflows/kua-assembler.yml
           # La meme regle que l'ecran, en un seul exemplaire ; la raison d'un refus est dite au-dessus.
@@ -451,8 +451,8 @@ jobs:
           AVANT_RUN: ${{ inputs.avant_run }}
         run: |
           [[ "${AVANT_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
-          info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}" --jq '[.conclusion, .path] | join(" ")' )"
-          [[ "${info}" == "success .github/workflows/kua-extension.yml" ]] || { echo "::error::run ${AVANT_RUN} : ${info}"; exit 1; }
+          info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}" --jq '[.conclusion, .path, .event] | join(" ")' )"
+          [[ "${info}" == "success .github/workflows/kua-extension.yml workflow_dispatch" ]] || { echo "::error::run ${AVANT_RUN} : ${info}"; exit 1; }
           ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}/artifacts" \
             --jq '[.artifacts[] | select(.name == "kua-agent-darwin-x64" and .expired == false)] | if length == 1 then .[0].id else empty end' )"
           [[ -n "${ID}" ]] || { echo "::error::artefact absent ou expire dans le run ${AVANT_RUN}"; exit 1; }

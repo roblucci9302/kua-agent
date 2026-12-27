@@ -85,14 +85,13 @@ jobs:
             echo "::error::assembler_run n'est pas un identifiant de run : ${ASSEMBLER_RUN}"
             exit 1
           fi
-          if ! info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}" --jq '[.conclusion, .path, .head_branch, .head_sha] | @tsv' )"; then
+          if ! info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ASSEMBLER_RUN}" --jq '[.conclusion, .path, .head_branch, .event] | join(" ")' )"; then
             echo "::error::L'API refuse de lire le run ${ASSEMBLER_RUN}"
             exit 1
           fi
           echo "run ${ASSEMBLER_RUN} : ${info}"
-          IFS=$'\t' read -r conclusion path _ _ <<< "${info}"
-          if [[ "${conclusion}" != "success" || "${path}" != ".github/workflows/kua-assembler.yml" ]]; then
-            echo "::error::Le run ${ASSEMBLER_RUN} doit etre un run reussi de kua-assembler.yml (lu : ${conclusion} ${path})"
+          if [[ "${info}" != "success .github/workflows/kua-assembler.yml kua workflow_dispatch" ]]; then
+            echo "::error::Le run ${ASSEMBLER_RUN} doit etre un run reussi de kua-assembler.yml sur kua (lu : ${info})"
             exit 1
           fi
 

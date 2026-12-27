@@ -10,14 +10,19 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const DEPOT = "roblucci9302/kua-agent";
-const AGENT = { chemin: ".github/workflows/kua-extension.yml", commitDe: ({ head_sha }) => /^[0-9a-f]{40}$/.exec(head_sha)?.[0] };
+// Lancé à la main, un run vient de ce dépôt ; une demande de fusion venue d'une copie peut changer n'importe quel workflow.
+const A_LA_MAIN = "workflow_dispatch";
+const AGENT = {
+  chemin: ".github/workflows/kua-extension.yml",
+  commitDe: ({ event, head_sha }) => (event === A_LA_MAIN ? /^[0-9a-f]{40}$/.exec(head_sha)?.[0] : undefined),
+};
 // L'éditeur vient de roblucci9302/kua mais se construit ici : head_sha n'est pas son commit, le nom du run le porte.
-// Ce nom n'est de confiance que donné par le workflow de kua, lancé à la main (une demande de fusion venue d'une
-// copie choisit le sien) ; la recette refuse ensuite ce qui n'est pas un commit complet d'une branche de l'éditeur.
+// Ce nom n'est de confiance que donné par le workflow de kua ; la recette refuse ensuite ce qui n'est pas un
+// commit complet d'une branche de l'éditeur.
 const EDITEUR = {
   chemin: ".github/workflows/kua-editeur.yml",
   commitDe: ({ head_branch, event, display_title }) =>
-    (head_branch === "kua" && event === "workflow_dispatch" ? /^Kua - editeur ([0-9a-f]{40})$/.exec(display_title)?.[1] : undefined),
+    (head_branch === "kua" && event === A_LA_MAIN ? /^Kua - editeur ([0-9a-f]{40})$/.exec(display_title)?.[1] : undefined),
 };
 
 const lireRun = (depot, run) => JSON.parse(execFileSync("gh", ["api", `repos/${depot}/actions/runs/${run}`, "--jq", "{conclusion, path, head_sha, head_branch, event, display_title}"],
@@ -29,7 +34,7 @@ export function resoudre(notes, lire = lireRun) {
     try {
       const lu = lire(DEPOT, run);
       const commit = lu.conclusion === "success" && lu.path === chemin ? commitDe(lu) : undefined;
-      if (!commit) console.error(`run ${run} : pas un run réussi de ${chemin} qui dise son commit (lu : ${JSON.stringify(lu)})`);
+      if (!commit) console.error(`run ${run} : pas un run réussi de ${chemin}, lancé à la main, qui dise son commit (lu : ${JSON.stringify(lu)})`);
       return commit ?? null;
     } catch (erreur) {
       console.error(`run ${run} de ${DEPOT} illisible : ${erreur.message}`);
