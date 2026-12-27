@@ -58,6 +58,8 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "dans le fichier {{fichier}}, la référence à {{cible}} est introuvable : la valeur qui en dépend reste vide, et tout le reste s'applique. Remets {{cible}} en place ou corrige la référence, puis clique sur « Recharger » en haut des Réglages.",
     "kua.reglages.sansReference":
       "dans le fichier {{fichier}}, une référence {file:…} est introuvable : la valeur qui en dépend reste vide, et tout le reste s'applique. Corrige-la, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.occupe":
+      "Impossible de recharger les réglages de Kua pendant qu'une conversation est en cours. Attends la fin de la réponse ou arrête-la, puis clique de nouveau sur « Recharger ».",
     "kua.reglages.regle":
       "Cette règle n'a pas pu être enregistrée : ton fichier de réglages est abîmé. Retire la règle et choisis « Autoriser une fois », ou corrige le fichier.",
     "kua.reglages.refuse":
@@ -158,6 +160,8 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "in the file {{fichier}}, the reference to {{cible}} cannot be found: the value that depends on it stays empty, and everything else applies. Put {{cible}} back or fix the reference, then click “Reload” at the top of Settings.",
     "kua.reglages.sansReference":
       "in the file {{fichier}}, a {file:…} reference cannot be found: the value that depends on it stays empty, and everything else applies. Fix it, then click “Reload” at the top of Settings.",
+    "kua.reglages.occupe":
+      "Cannot reload Kua's settings while a conversation is in progress. Wait for the answer to finish or stop it, then click “Reload” again.",
     "kua.reglages.regle":
       "This rule could not be saved: your settings file is damaged. Remove the rule and choose “Allow once”, or fix the file.",
     "kua.reglages.refuse":

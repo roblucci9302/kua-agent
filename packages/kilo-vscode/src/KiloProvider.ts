@@ -91,7 +91,16 @@ import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
 import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
-import { direLesVerificateurs, montrerAvertissements, traduireAvertissements } from "./kua/projet" // kua_change: les programmes d'un projet (M12b-1)
+// kua_change: start - les programmes d'un projet (M12b-1), les fichiers de réglages abîmés
+import {
+  aMontrer,
+  aRedire,
+  auxReglagesEnregistres,
+  direLesVerificateurs,
+  montrerAvertissements,
+  traduireAvertissements,
+} from "./kua/projet"
+// kua_change: end
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -507,7 +516,6 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private cachedMcpBundlesMessage: unknown = null
   /** Ref-count of in-flight handleUpdateConfig calls; prevents fetchAndSendConfig from sending stale data */
   private pending = 0
-  private configWarningsShown = false
   /** Cached notificationsLoaded payload */
   private cachedNotificationsMessage: NotificationsMessage | null = null
   /** Cached provider usage payload for profile view remounts and temporary disconnects. */
@@ -593,6 +601,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private workspaceFoldersDisposable: vscode.Disposable | null = null
   private shortcutContextDisposable: vscode.Disposable | null = null
   private kuaConnexion: vscode.Disposable | null = null // kua_change: l'écran de connexion (M6a)
+  private readonly kuaReglages: vscode.Disposable // kua_change: un fichier de réglages enregistré dans l'éditeur
   private viewStateDisposable: vscode.Disposable | null = null
   private visibilityDisposable: vscode.Disposable | null = null
   private view: vscode.WebviewView | undefined
@@ -668,6 +677,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       }
       this.postMessage({ type: "mcpRemovalState", name: event.name, removing: event.phase === "removing" })
     })
+    this.kuaReglages = auxReglagesEnregistres(() => void this.checkConfigWarnings("saved")) // kua_change
     const telemetry = TelemetryProxy.getInstance()
     telemetry.setProvider(this)
     this.telemetryDisposable = telemetry.onChange(() => void this.syncTelemetryState())
@@ -3797,13 +3807,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   /**
    * Fetch config warnings from the server and display a single consolidated
    * VS Code warning with a "Show Details" action button.
-   * Only shown once per provider lifecycle (flag resets on dispose/re-create, not on SSE reconnect).
+   * kua_change: shown when the list changes, once for all the panels (kua/projet.ts, aMontrer), not once per provider.
    */
   private async checkConfigWarnings(from: string): Promise<void> {
-    if (this.configWarningsShown) {
-      console.log("[Kilo New] KiloProvider: config warnings already shown", { from })
-      return
-    }
     if (!this.client) {
       console.log("[Kilo New] KiloProvider: config warnings skipped (no client)", { from })
       return
@@ -3817,8 +3823,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       const list = traduireAvertissements(result?.data ?? [], phrase, lieux)
       // kua_change: end
       console.log("[Kilo New] KiloProvider: config warnings fetched", { from, count: list.length })
-      if (list.length === 0) return
-      this.configWarningsShown = true
+      if (!aMontrer(this.connectionService, dir, list)) return // kua_change
 
       console.warn("[Kilo New] KiloProvider: showing config warnings", { from, count: list.length, path: list[0]?.path })
       await montrerAvertissements(list, phrase) // kua_change
@@ -5555,6 +5560,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       return
     }
     const dir = this.getWorkspaceDirectory(this.currentSession?.id)
+    const redire = aRedire(this.connectionService, this.getWorkspaceDirectory()) // kua_change
     try {
       await this.client.instance.reload({ directory: dir }, { throwOnError: true })
     } catch (err) {
@@ -5563,9 +5569,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       const status =
         cause && typeof cause === "object" && "status" in cause ? (cause as { status?: number }).status : undefined
       if (status === 409) {
-        vscode.window.showWarningMessage(
-          "Cannot reload while a session is running in this project. Wait for it to finish or abort it first.",
-        )
+        vscode.window.showWarningMessage(phrase("kua.reglages.occupe")) // kua_change
         return
       }
       console.error("[Kilo New] handleReload: reload endpoint failed:", err)
@@ -5575,7 +5579,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
     this.clearCommandsCache()
     // kua_change: start - après « Recharger », un fichier toujours écarté est annoncé de nouveau
-    this.configWarningsShown = false
+    redire()
     void this.checkConfigWarnings("reload")
     // kua_change: end
     if (!sameDirectory(dir, this.getWorkspaceDirectory())) {
@@ -5889,6 +5893,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     // Fetch and push the updated config + refresh agents and providers so the
     // Settings panel and mode/model pickers reflect the change.
     if (event.type === "global.config.updated") {
+      void this.checkConfigWarnings("config-updated") // kua_change: le moteur a relu, un fichier a pu s'abîmer
       void Promise.all([
         this.fetchAndSendConfigUpdated(),
         this.fetchAndSendAgents(),
@@ -6651,6 +6656,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.workspaceFoldersDisposable?.dispose()
     this.shortcutContextDisposable?.dispose()
     this.kuaConnexion?.dispose() // kua_change: l'écran de connexion (M6a)
+    this.kuaReglages.dispose() // kua_change
     this.autoApproveBridge?.dispose()
     this.visibleTaskStreams.clear()
     this.inputs.dispose()

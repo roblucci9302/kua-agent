@@ -105,8 +105,8 @@ function raison({ message, detail }: Avertissement) {
 /** Ni le détail ni la phrase du moteur ne sont gardés : ils peuvent recopier le fichier, clés comprises. */
 function enClair(un: Avertissement, t: Traduire, lieux: Lieux): Montre {
   const cle = raison(un)
-  if (!cle) return un
   const fichier = cheminCourt(un.path, lieux.projet, lieux.maison)
+  if (!cle) return { ...un, message: un.message.replaceAll(un.path, fichier) }
   const cible = cheminCourt(un.detail?.startsWith(REFERENCE) ? un.detail.slice(REFERENCE.length) : "", lieux.projet, lieux.maison)
   const ouvrir = isAbsolute(un.path) ? un.path : undefined
   return { path: un.path, message: t(cle, { fichier, cible }), ouvrir }
@@ -125,6 +125,41 @@ export function traduireAvertissements(recus: readonly Avertissement[], t: Tradu
     ...autres.map((un) => enClair(un, t, lieux)),
   ]
 }
+
+/** Par moteur, puis par dossier : la dernière liste lue. Plusieurs panneaux écoutent le même moteur. */
+const lues = new WeakMap<object, Map<string, string>>()
+
+function listesDe(moteur: object) {
+  const siennes = lues.get(moteur) ?? new Map<string, string>()
+  lues.set(moteur, siennes)
+  return siennes
+}
+
+/** Cette liste est-elle à montrer ? Pas si c'est la dernière lue ; vide, elle ne montre rien, mais la suivante reparaîtra. */
+export function aMontrer(moteur: object, dossier: string, liste: readonly Montre[]) {
+  const cle = JSON.stringify(liste.map(({ path, message }) => `${path}\0${message}`).toSorted())
+  const listes = listesDe(moteur)
+  const change = listes.get(dossier) !== cle
+  listes.set(dossier, cle)
+  return change && liste.length > 0
+}
+
+/** À prendre avant « Recharger », à appeler après : la même liste se redit, sauf si elle a changé, donc paru, entre-temps. */
+export function aRedire(moteur: object, dossier: string) {
+  const listes = listesDe(moteur)
+  const avant = listes.get(dossier)
+  return () => {
+    if (listes.get(dossier) === avant) listes.delete(dossier)
+  }
+}
+
+const FICHIER_DE_REGLAGES = /[\\/](kilo|opencode|config)\.jsonc?$/
+
+/** Un fichier de réglages enregistré dans l'éditeur ; le moteur dira si c'est l'un des siens. */
+export const auxReglagesEnregistres = (relire: () => void) =>
+  vscode.workspace.onDidSaveTextDocument(({ uri }) => {
+    if (FICHIER_DE_REGLAGES.test(uri.fsPath)) relire()
+  })
 
 /** Un seul avis pour toute la liste : le premier en clair, le premier fichier à ouvrir, le reste sur demande. */
 export async function montrerAvertissements(liste: readonly Montre[], t: Traduire) {

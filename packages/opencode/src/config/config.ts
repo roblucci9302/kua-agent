@@ -191,6 +191,7 @@ type State = {
   directories: string[]
   deps: Fiber.Fiber<void>[]
   warnings: Warning[] // kilocode_change
+  empreinte: string // kua_change: celle des réglages globaux dont cet état vient
   consoleState: ConsoleState
 }
 
@@ -457,6 +458,16 @@ const layer = Layer.effect(
     // kua_change: end
 
     let globalStamp = "" // kilocode_change
+    // kua_change: start - relus parce que leur texte a changé, les réglages globaux s'annoncent, une fois par changement :
+    // l'application redemande alors les avis. Vide : rien à comparer, ou l'enregistrement qui vient d'écrire s'annonce lui-même.
+    let annoncee = ""
+    const annoncer = Effect.sync(() => {
+      const change = annoncee !== "" && annoncee !== globalStamp
+      annoncee = globalStamp
+      if (change)
+        GlobalBus.emit("event", { directory: "global", payload: { type: Event.ConfigUpdated.type, properties: {} } })
+    })
+    // kua_change: end
 
     const loadGlobal = Effect.fnUntraced(function* (
       env?: Record<string, string>,
@@ -544,6 +555,7 @@ const layer = Layer.effect(
         { readFileStringSafe: (file) => Effect.succeed(lus.get(file)) },
         Global.Path.config,
       )
+      yield* annoncer // kua_change
       return result
     })
 
@@ -830,6 +842,7 @@ const layer = Layer.effect(
           }),
         )
         // kilocode_change end
+        const empreinte = globalStamp // kua_change
 
         yield* merge(Global.Path.config, global, "global")
 
@@ -1165,6 +1178,7 @@ const layer = Layer.effect(
           directories,
           deps,
           warnings: fini.avertissements, // kilocode_change // kua_change: M12b-1
+          empreinte, // kua_change
           consoleState: {
             consoleManagedProviders: Array.from(consoleManagedProviders),
             activeOrgName,
@@ -1186,12 +1200,16 @@ const layer = Layer.effect(
       }),
     )
 
+    // kua_change: start - un autre lecteur a pu relire les réglages globaux avant : ceux de ce dossier, et ses avis, suivent aussi
+    const suivre = Effect.fnUntraced(function* () {
+      const relu = yield* refreshGlobal()
+      if (!relu && (yield* InstanceState.use(state, (s) => s.empreinte)) === globalStamp) return
+      yield* InstanceState.invalidate(state).pipe(Effect.catchCause(() => Effect.void))
+    })
+    // kua_change: end
+
     const get = Effect.fn("Config.get")(function* () {
-      // kilocode_change start - reload instance config when global config changed elsewhere
-      if (yield* refreshGlobal()) {
-        yield* InstanceState.invalidate(state).pipe(Effect.catchCause(() => Effect.void))
-      }
-      // kilocode_change end
+      yield* suivre() // kilocode_change - reload instance config when global config changed elsewhere // kua_change
       return yield* InstanceState.use(state, (s) => s.config)
     })
 
@@ -1242,6 +1260,7 @@ const layer = Layer.effect(
     })
 
     const warnings = Effect.fn("Config.warnings")(function* () {
+      yield* suivre() // kua_change
       const verificateurs = avisDe(yield* InstanceState.directory) // kua_change: M12b-3b
       return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command), ...verificateurs]) // kua_change
     })
@@ -1304,6 +1323,7 @@ const layer = Layer.effect(
       const sandboxChanged = changed && Object.hasOwn(config, "sandbox")
       // kilocode_change end
 
+      if (changed || !dispose) annoncee = "" // kua_change
       // kilocode_change start - skip dispose when caller opts out
       if (!dispose) {
         yield* invalidateGlobal
