@@ -5339,7 +5339,7 @@ const pagesDeReglages = installerReglagesAgent({
   configuration,
 });
 installerReglagesServeurs({
-  MODES, MODES_AGENT, MESURES, DOC_AGENT, OUTILS_PAGE, pages: pagesDeReglages, ligne, attendre, ouvrirVueAgent, pointer, imageDe,
+  MODES, MODES_AGENT, MESURES, MODELES_ANNONCES, DOC_AGENT, OUTILS_PAGE, pages: pagesDeReglages, ligne, attendre, ouvrirVueAgent, pointer, imageDe,
   configuration,
 });
 

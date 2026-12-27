@@ -5,7 +5,8 @@
 //   « parcours » : le serveur de l'utilisateur (son kilo.jsonc) se modifie et s'enregistre là seulement, sa référence
 //   {env:…} restée telle quelle ; celui de l'ancien .kilo/mcp.json du projet est en lecture seule, avec « Ouvrir le
 //   fichier » ; éteint puis rallumé, il reste là et rien de sa définition n'est écrit chez l'utilisateur. Enfin, son
-//   kilo.jsonc s'abîme pendant que Kua tourne : après « Recharger », l'avis le dit, et le serveur modifié plus tôt reste là.
+//   kilo.jsonc s'abîme pendant que Kua tourne : après « Recharger », l'avis le dit, le serveur modifié plus tôt reste là, et
+//   le composeur montre toujours le même modèle.
 // -temoin : le serveur « du projet » est défini chez l'utilisateur ; le même parcours doit sortir rouge.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -210,6 +211,14 @@ export function jugerEnVigueur(vue, fichier) {
     verdict("la page du serveur nomme le fichier abîmé, et l'ouvre", `${nom}, avec « Ouvrir le fichier »`, vue?.phrase || "aucune phrase", mene)];
 }
 
+/** `vus` : les modèles que le composeur a montrés, dans l'ordre (exprModelesVus) ; `annonces` : ceux du serveur. */
+export function jugerModele(vus, annonces) {
+  const avant = vus?.[0];
+  const connu = annonces.includes(avant);
+  return [verdict("le composeur montre le même modèle pendant et après « Recharger »", connu ? `${avant}, seul` : `un modèle du serveur : ${annonces.join(", ")}`,
+    vus?.length ? vus.map((nom) => nom ?? "aucun composeur").join(" → ") : "composeur jamais lu", connu && vus.length === 1)];
+}
+
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
 
 const RACINE = '[data-component="tabs"][data-variant="settings"]';
@@ -243,6 +252,18 @@ export const exprVue = (doc, outils) => `(() => { ${debut(doc, outils)}
     ouvrir: !!carte && [...carte.querySelectorAll('button')].some((b) => net(b.textContent) === 'Ouvrir le fichier'),
     texte: net(panneau.textContent) };
 })()`;
+
+// Le modèle que montre le composeur, dans la vue de l'agent : celui du départ, puis chaque changement, même d'un instant.
+export const exprSuivreModele = (doc, outils) => `(() => { ${outils}
+  const doc = ${doc}; if (!doc) return false;
+  const lire = () => { const lui = [...doc.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label')].find(visible);
+    return lui ? lui.textContent.trim() : null; };
+  const vus = doc.defaultView.__kuaModelesVus = [lire()];
+  new doc.defaultView.MutationObserver(() => { const nom = lire(); if (nom !== vus.at(-1)) vus.push(nom); })
+    .observe(doc.body, { subtree: true, childList: true, characterData: true });
+  return true;
+})()`;
+export const exprModelesVus = (doc) => `(${doc}?.defaultView.__kuaModelesVus ?? null)`;
 
 // L'onglet actif de l'éditeur et son texte, dans la page du workbench.
 export const exprEditeur = (outils) => `(() => { ${outils}
@@ -412,6 +433,7 @@ export function installerReglagesServeurs(banc) {
   // Kua tourne et a lu le fichier correct ; il s'abîme, comme après une retouche à la main.
   async function abimerLeMien(contexte, client, fichier) {
     const { espace } = contexte;
+    await contexte.etat.clientAgent.evaluer(exprSuivreModele(DOC_AGENT, OUTILS_PAGE));
     const texte = abimer(readFileSync(banc.configuration(espace), "utf8"));
     writeFileSync(banc.configuration(espace), texte);
     const clique = await pointer(client, `[...d.querySelectorAll('button')].find((b) => visible(b) && b.textContent.trim() === 'Recharger')`);
@@ -423,6 +445,9 @@ export function installerReglagesServeurs(banc) {
     await allerALaListe(client);
     await nomsListes(client);
     resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN), fichier)));
+    // Lu en dernier : l'avis et les serveurs viennent du moteur redémarré.
+    const vus = await contexte.etat.clientAgent.evaluer(exprModelesVus(DOC_AGENT));
+    resultats.push(...juger(jugerModele(vus, banc.MODELES_ANNONCES)));
     return [...resultats, ...juger(jugerInchange({ [fichier]: texte }, lireReglages(espace.racine), fichier, "le fichier abîmé de l'utilisateur"))];
   }
 

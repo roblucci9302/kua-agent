@@ -241,3 +241,23 @@ test("avis : la cloche introuvable se cherche encore à la lecture suivante", as
   for (let i = 0; i < 4; i++) await lire();
   assert.equal(clics, 2);
 });
+
+test("serveurs : le modèle du composeur ne change pas, même un instant, pendant « Recharger »", () => {
+  const nom = "le composeur montre le même modèle pendant et après « Recharger »";
+  const [MODELE, AUTRE] = banc.MODELES_ANNONCES;
+  const AUCUN = "Sélectionner un modèle";
+  const juger = (vus) => rouges(serveurs.jugerModele(vus, banc.MODELES_ANNONCES));
+  assert.deepEqual(juger([MODELE]), []);
+  for (const vus of [[MODELE, AUCUN, MODELE], [MODELE, AUTRE], [MODELE, null], [AUCUN], [null], [], null]) assert.deepEqual(juger(vus), [nom], JSON.stringify(vus));
+
+  const etiquette = h("span", { class: "model-selector-trigger-label" }, ` ${MODELE} `);
+  const corps = h("body", {}, h("div", { class: "prompt-selector", "data-part": "model" }, etiquette));
+  let change;
+  corps.defaultView = { MutationObserver: class { constructor(suite) { change = suite; } observe() {} } };
+  const page = document(corps);
+  const vus = () => evaluer(serveurs.exprModelesVus(DOC), page);
+  assert.equal(vus(), null, "jamais suivi");
+  assert.equal(evaluer(serveurs.exprSuivreModele(DOC, banc.OUTILS_PAGE), page), true);
+  change();
+  assert.deepEqual(vus(), [MODELE]);
+});
