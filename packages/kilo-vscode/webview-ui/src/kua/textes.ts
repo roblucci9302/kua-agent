@@ -190,6 +190,8 @@ const DURS: Record<Langue, Record<string, string>> = {
 // Carte d'un outil refusé (kilo-ui/src/kua/refus.ts) : le moteur écrit son refus en anglais, pour le modèle aussi.
 const REFUS: Record<Langue, Record<string, string>> = {
   fr: {
+    // Une commande ordinaire, partie sans carte dans le bac fermé (M12c-c) : aucune règle ne l'a permise.
+    "ui.approval.source.protection": "parce que la protection de Kua l'entoure",
     "kua.refus.seul": "Tu as refusé cette action.",
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
     "kua.refus.ferme":
@@ -209,6 +211,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Rien n'a été fait : le fichier de réglages {{fichier}} est abîmé et Kua n'en a aucune version correcte. Il ne sait donc plus ce que tu avais interdit, et l'agent ne peut que lire. Corrige ce fichier, puis clique sur « Recharger » en haut des Réglages.",
   },
   en: {
+    "ui.approval.source.protection": "because Kua's protection surrounds it",
     "kua.refus.seul": "You denied this action.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
     "kua.refus.ferme": "This command was not run: Kua could not prepare its protection. The agent can go on.",

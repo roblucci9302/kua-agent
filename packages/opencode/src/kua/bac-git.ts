@@ -79,7 +79,7 @@ export function besoinDeGit(commandes: readonly Commande[]): Besoin | undefined 
 }
 
 /** Tous les mots d'une commande : une variable ou un `$(…)` compte, sinon il passerait inaperçu. */
-function motsDe(commande: Node) {
+export function motsDe(commande: Node) {
   return commande.namedChildren
     .filter((enfant): enfant is Node => enfant !== null)
     .filter((enfant) => enfant.type !== "variable_assignment" && !enfant.type.endsWith("_redirect"))

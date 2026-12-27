@@ -15,6 +15,7 @@ import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome } from "@/permission"
 import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
 import { suivreSansDetour } from "./bac-racines"
+import { attester, motifsOrdinaires, toujours, type Ligne } from "./sans-carte"
 
 const DOSSIER_EXTERIEUR = "external_directory"
 
@@ -22,11 +23,14 @@ const DOSSIER_EXTERIEUR = "external_directory"
 export class Accords {
   /** Il a cliqué sur une carte de cet appel. */
   clic = false
+  /** Une commande ordinaire est partie sans carte parce que le bac fermé l'entoure (M12c-c) : ce n'est pas un clic. */
+  sansCarte = false
   /** Dossiers hors du projet que la commande nomme et que ses propres règles permettent. */
   readonly dossiers: string[] = []
 
   noter(demande: { readonly permission: string; readonly patterns: readonly string[] }, issue: AskOutcome) {
     if (issue.clic) this.clic = true
+    if (issue.sansCarte) this.sansCarte = true
     if (demande.permission !== DOSSIER_EXTERIEUR) return
     for (const [rang, motif] of demande.patterns.entries())
       // « Tout permettre » n'est pas une règle sur les dossiers : elle n'en ouvre aucun.
@@ -39,6 +43,18 @@ export function accordsDe(extra: Record<string, unknown> | undefined): Accords {
   const accords = extra?.["accords"]
   return accords instanceof Accords ? accords : new Accords()
 }
+
+/**
+ * La question que pose une commande, avec ce que ce bac atteste d'elle (M12c-c). Après un clic, elle ne partirait plus dans le
+ * bac fermé : rien n'est attesté. Sans bac de Kua, la question ne change pas.
+ */
+export const questionDeLaCommande = Effect.fn("KuaBac.questionDeLaCommande")(function* <
+  T extends { readonly always: readonly string[] },
+>(extra: Record<string, unknown> | undefined, ligne: Ligne, demande: T) {
+  if (!(yield* current)?.filesystem.kua) return demande
+  const question = { ...demande, always: toujours(ligne, demande.always) }
+  return accordsDe(extra).clic ? question : attester(question, motifsOrdinaires(ligne))
+})
 
 interface Appel {
   readonly accords: Accords
@@ -144,11 +160,14 @@ export const pasPrepare = (cause: unknown) =>
 
 /**
  * Lance `effet` dans le bac que cet appel mérite : fermé sans clic, tel quel après un clic, ou s'il n'y a pas de bac de Kua.
- * `effet` apprend s'il est fermé. Un bac fermé qui ne se prépare pas : rien ne part, jamais de repli ouvert.
+ * `effet` apprend s'il est fermé. Un bac fermé qui ne se prépare pas : rien ne part, jamais de repli ouvert. Une commande
+ * partie sans carte ne part qu'avec lui : jamais ni carte, ni bac (M12c-c).
  */
 export function selonLeClic<A, E, R>(appel: Appel, effet: (ferme: boolean) => Effect.Effect<A, E, R>) {
   return Effect.gen(function* () {
     const bac = yield* current
+    if (!bac?.filesystem.kua && appel.accords.sansCarte && !appel.accords.clic)
+      return yield* Effect.fail(pasPrepare("no sandbox holds this command any more"))
     if (!bac?.filesystem.kua || appel.accords.clic) return yield* effet(false)
     const ferme = yield* fermer(bac, appel).pipe(Effect.mapError(pasPrepare))
     // Seule la préparation du bac peut échouer ici : ce qui arrive à la commande passe tel quel.

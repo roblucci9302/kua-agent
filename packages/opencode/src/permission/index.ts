@@ -22,6 +22,7 @@ import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // 
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
+import { permisSansCarte } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -82,6 +83,8 @@ export interface AskOutcome {
   clic?: true
   /** For external folders only: the rule that let each pattern through, in order. */
   regles?: Rule[]
+  /** M12c-c: no rule allowed it, the closed sandbox around an ordinary command did. The launch must still find it there. */
+  sansCarte?: true
   // kua_change: end
 }
 // kilocode_change end
@@ -257,6 +260,7 @@ const layer = Layer.effect(
       let needsAsk = false
       let approvedRule: Rule | undefined // kilocode_change - remember the rule that auto-approved
       const regles: Rule[] = [] // kua_change: M12c-a
+      let sansCarte = false // kua_change: M12c-c
 
       // kilocode_change start - protect config access while honoring explicit global skill trust
       const isProtected = ConfigProtection.isRequest(request)
@@ -303,12 +307,23 @@ const layer = Layer.effect(
           continue
         }
         // kilocode_change end
+        // kua_change: start - M12c-c: our own "ask for any command", an ordinary command, and nobody else who asks
+        if (
+          !isProtected &&
+          permisSansCarte(rule, request, pattern) &&
+          avis(request.permission, pattern, projet).length === 0
+        ) {
+          sansCarte = true
+          continue
+        }
+        // kua_change: end
         needsAsk = true
       }
 
       // kua_change: start - M12c-a: one rule per folder, only where a folder may open on its own
       if (!needsAsk && request.permission === "external_directory") return { manual: false, rule: approvedRule, regles }
       // kua_change: end
+      if (!needsAsk && sansCarte) return { manual: false, sansCarte: true as const } // kua_change: M12c-c
       if (!needsAsk) return { manual: false, rule: approvedRule } // kilocode_change - report auto-approval
 
       // kilocode_change start - headless subagent asks fail instead of queuing for a reply that never comes (#11903)

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "bun:test"
 import * as fs from "node:fs"
 import * as path from "node:path"
+import { resolveToolApproval } from "../../../../kilo-ui/src/components/tool-approval"
 import { cleRegle } from "../../../webview-ui/src/kua/regle"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 
@@ -35,6 +36,15 @@ describe("kua règle d'un accord", () => {
     expect(dire("fr", "mcp_x", "a")).toBe("(règle « mcp_x » limitée à « a »)")
     expect(dire("fr", "*", "src/*")).toBe("(règle : toute action sur « src/* »)")
     expect(dire("fr", "constructor", "*")).toBe("(règle « constructor », sans restriction)")
+  })
+  it("une commande partie sans carte dans la protection : la vraie raison, et aucune règle", () => {
+    for (const [langue, source] of [
+      ["fr", "parce que la protection de Kua l'entoure"],
+      ["en", "because Kua's protection surrounds it"],
+    ] as const) {
+      const vue = resolveToolApproval({ approval: { source: "protection" } }, (cle) => texteKua(langue, cle) ?? cle)
+      expect([vue?.source, vue?.rule]).toEqual([source, undefined])
+    }
   })
   it("le panneau s'en sert", () => {
     const fichier = path.resolve(import.meta.dir, "../../../webview-ui/src/context/language.tsx")
