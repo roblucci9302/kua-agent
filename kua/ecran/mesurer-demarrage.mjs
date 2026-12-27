@@ -268,6 +268,7 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa, 
     }
     hote = await suiviHote;
     vue = await suiviVue;
+    // Repos voulu, objet de la mesure : sans l'agent, le processeur est relevé sur toute la fenêtre.
     if (!attendreAgent) await attendre(Math.max(0, fin - Date.now()));
     processeur.arreter();
     detail.processeur = processeur.releves;
