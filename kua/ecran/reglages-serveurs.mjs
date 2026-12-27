@@ -258,22 +258,6 @@ export const exprModele = (doc, outils) => `(() => { ${outils}
   return lui ? lui.textContent.trim() : null;
 })()`;
 
-// [DEBUG-r3ch] trace provisoire : ce que la page du composeur reçoit, sans valeur de réglage, clé ni adresse.
-const exprTracer = (doc) => `(() => { const doc = ${doc}; const w = doc.defaultView; const depart = Date.now(); const t = w.__r3ch = [];
-  const noter = (x) => t.push((Date.now() - depart) + ' ' + x);
-  const suivis = /^(providers|config|agents|connection|extensionDataReady|workspace|session(Created|Loaded|s)|agentBehaviour|kua|error|ready|draft|variants|recents)/;
-  w.addEventListener('message', ({ data: m }) => { if (!m || !suivis.test(m.type || '')) return;
-    if (m.type === 'providersLoaded') noter('providersLoaded ' + JSON.stringify({ modeles: Object.fromEntries(Object.entries(m.providers || {}).map(([k, v]) => [k, Object.keys(v.models || {}).length])),
-      connected: m.connected, ready: m.ready, loadFailed: m.loadFailed, defaut: m.defaultSelection, org: m.organizationId === undefined ? 'absent' : m.organizationId === null ? 'nul' : 'posé', panne: !!m.kuaPanne, echecs: (m.failures || []).length }));
-    else if (/^config/.test(m.type)) noter(m.type + ' ' + JSON.stringify({ model: (m.config || {}).model ?? null, cles: Object.keys(m.config || {}).length }));
-    else if (m.type === 'agentsLoaded') noter('agentsLoaded ' + JSON.stringify({ nombre: (m.agents || []).length, defaut: m.defaultAgent }));
-    else noter(m.type + (m.state ? ' ' + m.state : ''));
-  });
-  const lire = () => [...doc.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label')].map((e) => e.textContent.trim()).join('|');
-  let avant = null; const voir = () => { const n = lire(); if (n !== avant) { avant = n; noter('AFFICHE ' + n); } };
-  voir(); new w.MutationObserver(voir).observe(doc.body, { subtree: true, childList: true, characterData: true }); return true; })()`;
-const exprTraceLue = (doc) => `(() => { const t = ${doc}.defaultView.__r3ch; return t.splice(0).join(' ;; ') || 'rien'; })()`;
-
 // L'onglet actif de l'éditeur et son texte, dans la page du workbench.
 export const exprEditeur = (outils) => `(() => { ${outils}
   const groupe = document.querySelector('.editor-group-container.active');
@@ -444,18 +428,6 @@ export function installerReglagesServeurs(banc) {
     const { espace } = contexte;
     const modele = () => contexte.etat.clientAgent.evaluer(exprModele(DOC_AGENT, OUTILS_PAGE));
     const modeleAvant = await modele();
-    // [DEBUG-r3ch] trace provisoire, retirée avant la fin : types, heures et comptes seulement.
-    const page = contexte.etat.clientAgent;
-    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    const trace = [];
-    const relever = async (nom) => trace.push(ligne(`[DEBUG-r3ch] ${nom}`, "trace", await page.evaluer(exprTraceLue(DOC_AGENT)), true));
-    await page.evaluer(exprTracer(DOC_AGENT));
-    const bouton = `[...d.querySelectorAll('button')].find((b) => visible(b) && b.textContent.trim() === 'Recharger')`;
-    for (const tour of [1, 2]) {
-      await pointer(client, bouton);
-      await pause(15_000);
-      await relever(`fichier sain, tour ${tour}`);
-    }
     const texte = abimer(readFileSync(banc.configuration(espace), "utf8"));
     writeFileSync(banc.configuration(espace), texte);
     const clique = await pointer(client, `[...d.querySelectorAll('button')].find((b) => visible(b) && b.textContent.trim() === 'Recharger')`);
@@ -468,8 +440,6 @@ export function installerReglagesServeurs(banc) {
     await nomsListes(client);
     resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN), fichier)));
     // Lu en dernier : l'avis et les serveurs viennent du moteur redémarré.
-    await relever("fichier abîmé");
-    resultats.push(...trace);
     const modeleApres = await jusqua(modele, (nom) => nom === modeleAvant, DELAI_ETAT_MS);
     resultats.push(...juger(jugerModele(modeleAvant, modeleApres, banc.MODELES_ANNONCES)));
     return [...resultats, ...juger(jugerInchange({ [fichier]: texte }, lireReglages(espace.racine), fichier, "le fichier abîmé de l'utilisateur"))];
