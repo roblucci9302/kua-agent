@@ -306,7 +306,7 @@ describe("kua bac : profil", () => {
   })
 
   test("surveillance de fichiers : sondage par défaut dans les deux bacs, le réglage de l'utilisateur l'emporte", () => {
-    const reglages = { CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "1000", WATCHPACK_POLLING: "1000" }
+    const reglages = { CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "500", WATCHPACK_POLLING: "500" }
     const avant = Object.keys(reglages).map((nom) => [nom, process.env[nom]] as const)
     const monde = creerMonde()
     const bacs = () => [profilDe(monde), fermerLaMaison(profilDe(monde), monde.projet, [])]

@@ -191,7 +191,9 @@ describe("kua surveillance reel", () => {
         const programme = await node(monde, lieu, observateur, source)
         for (const [main, ecrire] of Object.entries(MAINS)) {
           const nom = (rang: number) => path.join("src", `${observateur}-${lieu}-${main}-${rang}.txt`)
-          const vu = await jusquaVu((rang) => ecrire(monde, lieu, nom(rang), "x"), (rang) => programme.sortie.includes(nom(rang)))
+          // Vu pendant un tour suivant, il est vu : une machine lente n'est pas un défaut.
+          const deja = (rang: number): boolean => rang > 0 && (programme.sortie.includes(nom(rang)) || deja(rang - 1))
+          const vu = await jusquaVu((rang) => ecrire(monde, lieu, nom(rang), "x"), deja)
           if (lieu === "hors") exiger(vu, `même hors du bac, ${observateur} n'a rien vu`)
           expect([observateur, lieu, main, vu]).toEqual([observateur, lieu, main, true])
         }

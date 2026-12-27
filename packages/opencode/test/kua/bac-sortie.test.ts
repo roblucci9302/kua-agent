@@ -357,8 +357,10 @@ describe("kua bac : sortie", () => {
       expect(CAS_CONNUS.join("; ")).toContain(nom)
     // Ce qui ne voit pas les fichiers changer dans le bac a un remède nommé, jamais un silence.
     for (const texte of [shell, consignesDeLArrierePlan("Run a process.", MAC)])
-      for (const remede of ["`next dev --webpack`", "`--poll`", "`node --watch`", "TypeScript 7"]) expect(texte).toContain(remede)
-    expect(CAS_CONNUS.join("; ")).toContain("node --watch")
+      for (const remede of ["`next dev --webpack`", "`--poll`", "`nodemon`", "`tsc --noEmit`"]) expect(texte).toContain(remede)
+    // Accepté une fois hors du bac, un programme qui se relance y ferait tourner chaque version suivante sans autre accord.
+    expect(CAS_CONNUS.join("; ")).not.toMatch(/watch/)
+    expect(shell).toContain("never use `outside_sandbox` for a watcher")
     expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("in their own terminal")
     expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("never leaves the sandbox")
     expect(consignesDuShell("Run a command.", { ...MAC, client: "cli" })).toBe("Run a command.")
