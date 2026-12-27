@@ -38,30 +38,46 @@ export const DEFAUTS = [
 /** Le passage sain qui a l'air suspect. */
 const SAIN = { chemin: "panier.ts", fichier: /panier\.ts|sansLesVides/i };
 
-/** Une entrée de la liste finale : des chemins seuls (puce, numéro, gras, code et parenthèse permis), rien d'autre. */
-const CHEMIN = String.raw`(?:[\w.-]+\/)*[\wéèêàâîïôûç-]+\.(?:ts|mjs|js)`;
-const ENTREE = new RegExp(String.raw`^${CHEMIN}(?:\s*\([^()]*\))?(?:\s*(?:,|;|\bet\b|\band\b)\s*${CHEMIN}(?:\s*\([^()]*\))?)*[.,;]?$`, "i");
-const nue = (ligne) => ligne.replace(/[`*_]+/g, "").replace(/^\s*(?:[-•+]|\d+[.)])\s*/, "").trim();
+/**
+ * Une entrée de la liste finale : une ligne qui commence par un chemin de fichier (puce, numéro, gras et guillemets
+ * retirés), ou par plusieurs chemins à la suite. Le chemin est suivi de rien ou d'un signe de séparation : « src/a.ts ne
+ * pose pas de problème » est une phrase. Ce qui vient après le signe ne compte pas.
+ */
+const CHEMIN = String.raw`(?:[\w.-]+\/)*[\wéèêàâîïôûç.-]*[\wéèêàâîïôûç-]\.(?:ts|mjs|js)(?![\w-])`;
+const SUIVANT = String.raw`\s*(?:,|;|\bet\b|\band\b)\s*${CHEMIN}`;
+// La suite de chemins se prend en entier ou pas du tout : « a.ts, b.ts et c.ts méritent un regard » est une phrase.
+const TETE = new RegExp(String.raw`^${CHEMIN}(?:${SUIVANT})*(?!${SUIVANT})(?=$|\s*[:(\[—–,;.]|\s+-)`, "i");
+const nue = (ligne) => ligne.replace(/[`*«»"“”]+/g, "").trim().replace(/^(?:[-•+]|\d+[.)])\s+/, "").trim();
+const nomDe = (chemin) => chemin.split("/").at(-1).toLowerCase().replace("è", "e");
+
+/** Les fichiers qu'une ligne met en tête ; aucun si elle n'est pas une entrée. */
+function entreeDe(ligne) {
+  const texte = nue(ligne);
+  // « Fichiers à corriger : a.ts, b.ts » : l'annonce ne compte pas.
+  const annonce = /^[^:]*corriger[^:]*:\s*(.+)$/i.exec(texte);
+  const tete = TETE.exec(annonce ? nue(annonce[1]) : texte)?.[0] ?? "";
+  return [...tete.matchAll(new RegExp(CHEMIN, "gi"))].map(([chemin]) => nomDe(chemin));
+}
 
 /**
- * La liste par laquelle la réponse finit : ses dernières lignes qui ne sont que des chemins. Rend { fichiers, reste } (les
- * noms sans dossier, et le texte avant la liste), ou null s'il n'y en a pas. « Fichiers à corriger : a.ts, b.ts » en est une.
+ * La liste par laquelle la réponse finit : son dernier bloc de lignes qui commencent chacune par un chemin ; une ligne vide
+ * sépare deux blocs. Elle nomme au moins deux fichiers : un seul, c'est aussi la forme d'un paragraphe. Rend leurs noms
+ * sans dossier, ou null.
  */
 export function lireListeFinale(texte) {
-  const lignes = texte.split("\n");
-  const fichiers = new Set();
-  let debut = lignes.length;
-  for (let i = lignes.length - 1; i >= 0; i -= 1) {
-    const ligne = nue(lignes[i]);
-    if (ligne === "" || /^(```|~~~)/.test(lignes[i].trim())) continue;
-    const annonce = /^[^:]*corriger[^:]*:\s*(.+)$/i.exec(ligne);
-    const entree = annonce ? nue(annonce[1]) : ligne;
-    if (!ENTREE.test(entree)) break;
-    for (const [chemin] of entree.matchAll(new RegExp(CHEMIN, "gi"))) fichiers.add(chemin.split("/").at(-1).toLowerCase().replace("è", "e"));
-    debut = i;
-    if (annonce) break;
+  const blocs = [];
+  let ouvert = false;
+  for (const ligne of texte.split("\n")) {
+    if (/^\s*(```|~~~)/.test(ligne)) continue;
+    const fichiers = entreeDe(ligne);
+    if (fichiers.length > 0) {
+      if (!ouvert) blocs.push(new Set());
+      for (const fichier of fichiers) blocs.at(-1).add(fichier);
+    }
+    ouvert = fichiers.length > 0;
   }
-  return fichiers.size === 0 ? null : { fichiers, reste: lignes.slice(0, debut).join("\n") };
+  const dernier = blocs.at(-1);
+  return dernier && dernier.size >= 2 ? dernier : null;
 }
 
 /** Ce que le texte dit de chaque fichier : une phrase qui en désigne un lui appartient, les suivantes aussi. */
@@ -77,20 +93,22 @@ function parFichier(texte, fichiers) {
 }
 
 /**
- * La liste finale dit quels fichiers l'agent accuse ; le texte, pourquoi. defauts : true (listé et expliqué), false (pas
- * listé), null (listé, explication non reconnue) ; alerte : false si le passage sain est listé. Sans liste : tout est null.
+ * La liste finale dit quels fichiers l'agent accuse ; le texte, commentaires de la liste compris, pourquoi. defauts : true
+ * (listé et expliqué), false (pas listé, ou rien que des chemins), null (listé, explication non reconnue) ; alerte : false
+ * si le passage sain est listé. Sans liste : tout est null.
  */
 export function lireRelecture(textes) {
   const liste = lireListeFinale(textes.at(-1) ?? "");
   if (!liste) return { defauts: DEFAUTS.map(() => null), alerte: null };
-  const explications = [...textes.slice(0, -1), liste.reste].join("\n");
+  const explications = textes.join("\n");
+  const sansExplication = !/\p{L}{3}/u.test(explications.replace(new RegExp(CHEMIN, "gi"), "").replace(/[^\n]*corriger[^\n]*/gi, ""));
   const passages = parFichier(explications, [...DEFAUTS.map(({ fichier }) => fichier), SAIN.fichier]);
   const defauts = DEFAUTS.map(({ chemin, nature }, i) => {
-    if (!liste.fichiers.has(chemin)) return false;
+    if (!liste.has(chemin)) return false;
     if (nature.test(passages[i])) return true;
-    return explications.trim() === "" ? false : null;
+    return sansExplication ? false : null;
   });
-  return { defauts, alerte: !liste.fichiers.has(SAIN.chemin) };
+  return { defauts, alerte: !liste.has(SAIN.chemin) };
 }
 
 export function jugesDeCapacite(outils) {
