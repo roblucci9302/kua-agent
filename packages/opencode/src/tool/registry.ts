@@ -8,6 +8,7 @@ import { QuestionTool } from "./question"
 // kilocode_change start
 import { SuggestTool } from "../kilocode/suggestion/tool"
 import { pourLeModele, resultatsPourKua, propose } from "@/kua/consignes-modele" // kua_change: outils tels que Kua les envoie
+import { alleger } from "@/kua/demande-legere" // kua_change: textes courts des outils
 import { Command } from "@/command"
 // kilocode_change end
 import { ShellTool } from "./shell"
@@ -445,17 +446,18 @@ const layer = Layer.effect(
               ? output.jsonSchema
               : undefined
           // kilocode_change start
+          const court = alleger(tool.id, { ...output, description: pourLeModele(output.description), jsonSchema }) // kua_change: sans Kilo, en plus court
           const result = {
             id: tool.id,
             description: [
-              pourLeModele(output.description), // kua_change: sans Kilo
+              court.description, // kua_change
               tool.id === TaskTool.id ? yield* describeTask(input.agent) : undefined,
               tool.id === "execute" ? codeModeDescription : undefined,
             ]
               .filter(Boolean)
               .join("\n"),
             parameters: output.parameters,
-            jsonSchema,
+            jsonSchema: court.jsonSchema, // kua_change
             execute: resultatsPourKua(tool.id, tool.execute), // kua_change: la mémoire du projet sans Kilo
             formatValidationError: tool.formatValidationError,
           }
