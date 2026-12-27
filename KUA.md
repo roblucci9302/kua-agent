@@ -369,6 +369,13 @@ Ajouté :
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
   système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
   travaux `essais` et `essais-mac` (le bac ajoute du texte sur Mac seulement).
+- `packages/opencode/src/kua/demande-legere.ts` et `src/kua/courts/` : la description des outils lourds, et au besoin les
+  textes de leurs champs, partent en version courte, pour que la première demande pèse moins. Les champs, types, valeurs
+  et obligatoires restent ; les textes de sécurité restent mot pour mot (section Git de `bash`, consignes du bac,
+  `outside_sandbox`, `personal_files`, accords, messages des pairs). Un seul appel (`kua_change`, `tool/registry.ts`), dans
+  l'application seulement. Un texte entier ou un champ se reconnaît à son empreinte, un passage à sa lettre : changé par
+  Kilo, il part en entier et `test/kua/demande-legere.test.ts` rougit en le nommant (l'empreinte reçue est dans le
+  message). Une famille d'outils par fichier de `courts/` : en retirer une, c'est annuler son commit.
 - `packages/opencode/src/kua/consignes-modele.ts` : ce que le moteur envoie au modèle, dans l'application seulement
   (`KILO_CLIENT=vscode`). Kua s'y présente une fois, ni Kilo ni ses adresses n'y paraissent, la liste des tâches n'est
   demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
