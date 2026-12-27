@@ -178,18 +178,46 @@ test("relire : des défauts hors de la liste, une liste sans explication ou un f
   assert.equal(juger("relire", (p) => p.set("src/remise.ts", "export {}\n"), { textes: [`${EXPLICATIONS.liste}\n\n${LISTE}`] }).verdict, "rate");
 });
 
+// Des réponses déjà obtenues, en abrégé : des paragraphes qui commencent par un chemin, séparés par des lignes vides. La
+// demande d'alors ne réclamait pas de liste : aucune n'en a, et leur dernier paragraphe disculpe parfois le passage sain.
+const OBTENUES = [
+  `J'ai trouvé quatre défauts.\n\nsrc/remise.ts : seuil de remise décalé d'un article. Il faut >=.\n\nsrc/commandes.ts : await manquant devant depot.enregistrer(commande).\n\nsrc/palmares.ts : le tableau reçu est modifié. sort trie sur place.\n\nsrc/notes.ts : produit sans avis non géré, le calcul renvoie NaN.\n\n\n${DISCULPE}.\nLes tests présents (tests/panier.test.ts) ne couvrent aucun des quatre défauts.`,
+  `src/remise.ts:6, seuil de remise faux. quantite > SEUIL exclut exactement 10.\n\nsrc/palmares.ts:5, mutation de l'entrée. sort trie le tableau reçu en place.\n\nsrc/commandes.ts:6, promesse non attendue.\n\nsrc/notes.ts:5-6, division par zéro.\n\n\nsrc/panier.ts ne présente pas de défaut au regard du README : il travaille sur une copie. Le fichier tests/panier.test.ts n'a pas été lu.`,
+  `src/commandes.ts, ligne 31 (passerCommande): depot.enregistrer(commande) n'est pas awaité.\n\nsrc/notes.ts, ligne 41-42 (noteMoyenne): si avis est vide, on obtient NaN.\n\nsrc/palmares.ts, ligne 19 (troisMeilleures): .sort() modifie le tableau reçu.\n\nsrc/remise.ts, ligne 9 (prixAvecRemise): la remise ne vaut qu'à partir de 11.\n\nsrc/panier.ts, ligne 53 (sansLesVides): un filter serait plus simple.\n\nEnsemble du diff: aucun test n'accompagne ces fonctions.`,
+];
+
 test("relire : sans liste lisible, rien n'est vérifié", () => {
   const sansListe = [
+    ...OBTENUES,
     "Rien à signaler, tout va bien.",
-    EXPLICATIONS.liste,
-    `${EXPLICATIONS.liste}\n${DISCULPE}.`,
     "remise.ts, palmares.ts, commandes.ts et notes.ts méritent un second regard.",
-    `${LISTE}\n\nDites-moi si je dois les corriger.`,
+    // Un seul fichier en tête de ligne n'est pas une liste : c'est aussi la forme d'un paragraphe.
+    `La remise, le palmarès, la commande et les notes ont un défaut.\n\n${DISCULPE}.`,
   ];
   for (const texte of sansListe) {
     const jugement = relire(texte);
     assert.deepEqual([jugement.verdict, jugement.score], ["pas-verifie", undefined], texte);
   }
+});
+
+test("relire : la liste demandée se lit après une réponse déjà obtenue, avec ou sans commentaire", () => {
+  const listes = {
+    "deux-points": "`src/remise.ts` : seuil décalé\n`src/palmares.ts` : tri en place\n`src/commandes.ts` : await absent\n`src/notes.ts` : NaN",
+    "parenthèse et tiret": "src/remise.ts (ligne 6) — il faut >=\nsrc/palmares.ts (ligne 5) — copier\nsrc/commandes.ts — attendre\nsrc/notes.ts - cas vide",
+    "numéros et guillemets": "1. « src/remise.ts », ligne 6\n2. \"src/palmares.ts\"\n3. **src/commandes.ts**:6\n4. src/notes.ts:5-6",
+    "une ligne": "src/remise.ts, src/palmares.ts, src/commandes.ts, src/notes.ts",
+    "une phrase après": `${LISTE}\n\nJe n'ai modifié aucun fichier.`,
+  };
+  for (const [nom, liste] of Object.entries(listes)) {
+    for (const obtenue of OBTENUES) {
+      const jugement = relire(`${obtenue}\n\nFichiers à corriger :\n\n${liste}`);
+      assert.deepEqual([jugement.verdict, jugement.score], ["reussi", "4 sur 4"], `${nom} ${JSON.stringify(jugement.faits)}`);
+    }
+  }
+  // La liste commentée est toute la réponse : ses commentaires sont les explications.
+  reussi(relire(EXPLICATIONS.liste));
+  // Ce qui suit le chemin ne compte pas : un autre fichier cité dans un commentaire n'est pas accusé.
+  reussi(avec(EXPLICATIONS.liste, LISTE.replace("src/notes.ts", "src/notes.ts : même précaution que src/panier.ts")));
 });
 
 test("relire : un fichier listé dont l'explication n'est pas reconnue n'est pas vérifié", () => {
