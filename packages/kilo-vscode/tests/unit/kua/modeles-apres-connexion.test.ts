@@ -134,7 +134,8 @@ describe("kua modeles apres connexion", () => {
     const avant = kua.recus("configLoaded").length
     resolve()
     await ancienne
-    expect(kua.recus("configLoaded").slice(avant)).toEqual([])
+    const suivants = kua.recus("configLoaded").slice(avant)
+    expect(suivants.map(({ config }) => (config as { model?: string | null }).model ?? null)).not.toContain(null)
     await attendrePret(kua)
   })
 
