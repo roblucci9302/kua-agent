@@ -12,6 +12,7 @@ import { after, mock, test } from "node:test";
 import { COMMANDE, ETAT, MODE, PAGE, PRET, RAISON, REPONSES, SCRIPT, TEXTES } from "../arriere-sans-clic.mjs";
 import * as banc from "../mesurer-coque.mjs";
 import { MODES_REFUS } from "../verifier-ecran.mjs";
+import { document, evaluer, h } from "./document.mjs";
 
 const lire = (chemin) => readFileSync(new URL(`../../../${chemin}`, import.meta.url), "utf8");
 const dossier = mkdtempSync(join(tmpdir(), "kua-arriere-sans-clic-"));
@@ -40,6 +41,32 @@ for (const [nom, cas] of [
   ["la relance n'a rien relancé", { ...ferme, avant: 2, avantVit: true }],
   ["l'ancien serveur tourne encore", { ...ferme, avant: 1, avantVit: true }],
 ]) test(`rouge si ${nom}`, () => assert.ok(!juger(() => banc.jugerArriereSansClic("essai", cas))));
+
+// La carte de l'outil, qui met `lenteur` lectures à montrer son contenu après un clic, et que chaque clic bascule.
+async function lirePourquoi({ aide = TEXTES.fr.aide, sortie = "", ouverte = false, lenteur = 3 } = {}) {
+  const journalFaux = join(dossier, "journal.jsonl");
+  writeFileSync(journalFaux, `${JSON.stringify({ corps: { messages: [{ role: "tool", content: "Demande avec `personal_files`." }] } })}\n`);
+  const vu = { clics: 0, ouverte, reste: 0 };
+  const page = () => {
+    const contenu = h("div", { "data-component": "background-process-details" }, h("div", { "data-kua": "arriere-aide" }, aide), sortie);
+    const bouton = h("button", { "data-component": "tool-trigger" }, "Lancer");
+    bouton.click = () => { vu.clics++; vu.ouverte = !vu.ouverte; vu.reste = lenteur; };
+    const montre = vu.ouverte && vu.reste-- <= 0;
+    return document(h("body", {}, h("div", { class: "message-list" }, h("div", { "data-component": "tool-part-wrapper" }, bouton, ...(montre ? [contenu] : [])))));
+  };
+  const contexte = { etat: { clientAgent: { evaluer: async (expression) => evaluer(expression, page()) } }, espace: { journalFaux }, options: {}, delaiEtapeMs: 2_500 };
+  const ecrit = mock.method(console, "log", () => {});
+  try { return { vert: (await banc.direPourquoiArriere(contexte, "fr")).every(Boolean), clics: vu.clics }; } finally { ecrit.mock.restore(); }
+}
+
+test("la carte dit pourquoi : ouverte d'un seul clic, même lente, et laissée telle quelle si elle l'est déjà", async () => {
+  assert.deepEqual(await lirePourquoi(), { vert: true, clics: 1 });
+  assert.deepEqual(await lirePourquoi({ ouverte: true }), { vert: true, clics: 0 });
+});
+test("la carte dit pourquoi : rouge si la phrase est une autre, ou si la consigne de l'agent paraît", async () => {
+  assert.equal((await lirePourquoi({ aide: "Operation not permitted" })).vert, false);
+  assert.equal((await lirePourquoi({ sortie: "use `personal_files`" })).vert, false);
+});
 
 test("le fichier factice disparu : le banc se dit en panne, et n'oublie pas le serveur qui tourne", async () => {
   const serveur = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });

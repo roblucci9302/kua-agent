@@ -63,8 +63,15 @@ export function installerArriereSansClic(banc) {
   const { ligne, ENVOYEE } = banc;
   const delai = (contexte, defaut) => contexte.delaiEtapeMs ?? defaut;
   const place = (contexte, nom) => join(contexte.espace.dossier, nom);
-  const FIL = `d.querySelector(${JSON.stringify(banc.SELECTEUR_FIL)})`;
   const dansLaPage = (corps) => `(() => { const d = ${banc.DOC_AGENT}; if (!d) return null; ${banc.OUTILS_PAGE} ${corps} })()`;
+  // La carte du dernier outil du fil : l'ouvrir d'un seul clic, et seulement si elle est fermée ; puis la lire sans y toucher.
+  // Un clic à chaque lecture la refermerait avant que son contenu ne paraisse.
+  const DERNIERE = `const c = [...(d.querySelector(${JSON.stringify(banc.SELECTEUR_FIL)})?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])].at(-1); if (!c) return null;`;
+  const EXPR_OUVRIR = dansLaPage(`${DERNIERE} if (c.querySelector('[data-component="background-process-details"]')) return false;
+    c.querySelector('[data-component="tool-trigger"]')?.click(); return true;`);
+  const EXPR_AIDE = dansLaPage(`${DERNIERE} const e = c.querySelector('[data-kua="arriere-aide"]'); if (!e || !visible(e)) return null;
+    e.scrollIntoView({ block: 'center' });
+    return { aide: e.textContent, brut: c.textContent.includes('personal_files') };`);
 
   /** Ce que le serveur dit de lui, sa page, et la copie qu'il a pu faire. */
   async function observer(contexte) {
@@ -122,13 +129,9 @@ export function installerArriereSansClic(banc) {
     const recu = banc.lireJournalFaux(espace).flatMap((r) => r.corps?.messages ?? []).filter((m) => m.role === "tool").at(-1);
     const resultat = recu ? banc.textesDe(recu.content).join("\n") : "";
     const dit = resultat.includes("personal_files");
-    const lire = dansLaPage(`const c = [...(${FIL}?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])].at(-1); if (!c) return null;
-      if (!c.querySelector('[data-component="background-process-details"]')) c.querySelector('[data-component="tool-trigger"]')?.click();
-      const e = c.querySelector('[data-kua="arriere-aide"]'); if (!e || !visible(e)) return null;
-      e.scrollIntoView({ block: 'center' });
-      return { aide: e.textContent, brut: c.textContent.includes('personal_files') };`);
-    await banc.attendreCondition(etat.clientAgent, `!!${lire}`, delai(contexte, DELAI_AIDE_MS));
-    const lu = await etat.clientAgent.evaluer(lire);
+    await etat.clientAgent.evaluer(EXPR_OUVRIR);
+    await banc.attendreCondition(etat.clientAgent, `!!${EXPR_AIDE}`, delai(contexte, DELAI_AIDE_MS));
+    const lu = await etat.clientAgent.evaluer(EXPR_AIDE);
     await banc.imageDe(etat, options, "refus");
     return [
       ligne("sans clic : ce que l'agent reçoit", "comment demander", dit ? "comment demander" : "rien", dit),
@@ -202,5 +205,5 @@ export function installerArriereSansClic(banc) {
     },
   };
   banc.MESURES[MODE] = mesurer;
-  return { parcours, juger };
+  return { parcours, juger, direPourquoi };
 }
