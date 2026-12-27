@@ -387,6 +387,24 @@ describe("kua arriere-plan ferme", () => {
     }
   }, DELAI)
 
+  test("protection éteinte, la relance hors du projet ne pose pas de question de plus", async () => {
+    const monde = decor()
+    const workdir = path.join(monde.maison, "Documents", "atelier")
+    const [lance, relance] = await parler(
+      monde,
+      (fond) =>
+        Effect.gen(function* () {
+          const lance = yield* appeler(fond, { ...DEMARRER, workdir }, () => [CLIC])
+          return [lance, yield* appeler(fond, { action: "restart", id: idDe(lance) }, () => [CLIC])] as const
+        }),
+      { reglages: ETEINT, permission: { "*": "allow", external_directory: "ask" } },
+    )
+    expect(lance.demandes.map(({ permission }) => permission)).toEqual(["external_directory"])
+    expect(relance.demandes).toEqual([])
+    expect(vivant(pidDe(relance)), relance.texte).toBe(true)
+    expect(pidDe(relance)).not.toBe(pidDe(lance))
+  }, DELAI)
+
   test("un serveur qui bute sur la fermeture, mort ou vivant : l'agent apprend comment demander ; sinon, rien", async () => {
     const monde = decor()
     const refuse = "echo 'cat: .npmrc: Operation not permitted'"
