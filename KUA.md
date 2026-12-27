@@ -1149,18 +1149,22 @@ Marqués `kua_change` :
   écrire, et elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Toute
   autre règle garde son sens : celle de l'utilisateur, d'un mode, de la conversation, et le projet qui demande.
   Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
-  publish, release, nom d'un script compris) ou cache une ligne (`sh -c`, `eval`). Un argument est lu mot à mot : il peut porter
-  une ligne entière. Une seule liste y échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran
-  (`cat`, `head`, `tail`, `wc`, `ls`, `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`,
-  `sort`, `sed` et `awk` n'y sont pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et
-  un mode de construction (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand
-  l'analyseur ou le shell nous échappe, quand seul le shell saura nommer le programme, et pour tout appel où l'utilisateur
-  a déjà cliqué (il ne partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne
-  garde que `rm`, `rmdir` et `unlink`.
+  publish, release, nom d'un script compris) ou cache une ligne : `eval`, ou un shell qui n'est pas lancé sur un fichier de
+  script (`sh -c`, `… | bash -s`). Un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
+  échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
+  `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
+  pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
+  (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
+  nous échappe, quand seul le shell saura nommer le programme, et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
+  `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
   Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
-  plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`, et `CI=1 npm install x` se demande avec et sans
-  ses variables.
+  plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
+  Avant de laisser partir une commande sans carte, Kua la relit à partir de chacun de ses mots, chemin réduit au nom du
+  programme. Si une règle que quelqu'un a écrite demande ou refuse l'une de ces lectures (la dernière qui correspond gagne),
+  la carte paraît : `npm install *` vaut pour `CI=1 npm install x`, `env CI=1 npm install x` et `… | xargs npm install`. Sans
+  règle écrite, rien n'est relu et aucune carte ne s'ajoute.
   Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles que
   quelqu'un a écrites pour l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
   demande (`kua_bash_de_l_appelant`) : elles ne permettent et ne refusent rien, elles empêchent la règle d'origine de
@@ -1184,10 +1188,12 @@ Marqués `kua_change` :
   jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
   ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
   Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. Une règle
-  écrite sur un programme ne vaut que s'il commence la commande : `env` ou `timeout` devant lui la cachent.
-  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message de
-  commit ou un texte passé à `node -e` qui contient `rm` ; un sous-agent lancé par un mode en lecture seule (Plan) demande
-  ce que ce mode refuse.
+  écrite nomme une commande par son texte : `npm i x` et `npm --prefix app install x` ne sont pas nommés par `npm install *`.
+  Un refus écrit, trouvé derrière un autre programme, montre une carte au lieu de refuser.
+  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
+  de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `kubectl get deployments` ; `npm
+  install curl` quand une règle écrite parle de `curl *`. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
+  n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.

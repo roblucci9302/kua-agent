@@ -28,19 +28,91 @@ const estDOrigine = ({ permission, pattern, action }: Permission.Rule) =>
 export const marquer = (regles: Permission.Ruleset): Permission.Ruleset =>
   regles.map((regle) => (regle.permission === "bash" ? { ...regle, [MARQUE]: true } : regle))
 
+/** Ce que l'outil atteste : chaque motif ordinaire, avec les commandes qu'il couvre. */
+export type Attestes = ReadonlyMap<string, readonly Commande[]>
+
 /** Joint à la demande les motifs que l'outil atteste. Seuls `bash` et `background_process` l'appellent. */
-export const attester = <T extends object>(demande: T, motifs: ReadonlySet<string>): T =>
+export const attester = <T extends object>(demande: T, motifs: Attestes): T =>
   motifs.size > 0 ? { ...demande, [ATTESTE]: motifs } : demande
 
+// --- Les règles que quelqu'un a écrites -----------------------------------------------------------------------------
+
 /**
- * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? `regles` : toutes celles qui s'appliquent, où un
- * sous-agent trouve ce que son appelant devait demander.
+ * Le nom sous lequel la conversation d'un sous-agent garde ce que son appelant devait demander pour `bash`. Aucun outil ne
+ * demande sous ce nom : ces règles ne permettent ni ne refusent rien, elles empêchent seulement de partir sans carte. Elles
+ * s'écrivent dans la base, où nos clés n'existent plus.
  */
-export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, regles: Permission.Ruleset) {
+const DE_L_APPELANT = "kua_bash_de_l_appelant"
+export const deLAppelant = ({ permission }: Permission.Rule) => permission === DE_L_APPELANT
+
+const pourBash = ({ permission }: Permission.Rule) => Wildcard.match("bash", permission)
+const rangDOrigine = (regles: Permission.Ruleset) =>
+  regles.findLastIndex((regle) => MARQUE in regle && estDOrigine(regle))
+/** Celles qui suivent la règle d'origine sur les commandes, et que le moteur n'a pas posées avec elle. */
+const ecrites = (regles: Permission.Ruleset) =>
+  regles.slice(rangDOrigine(regles) + 1).filter((regle) => pourBash(regle) && !(MARQUE in regle))
+
+/** Tout ce qui s'applique à cet appel. */
+export interface EnVigueur {
+  /** L'agent, puis la conversation ; un sous-agent y trouve ce que son appelant devait demander. */
+  readonly regles: Permission.Ruleset
+  /** Chacune lue seule : le projet demande en plus, sans rien permettre. */
+  readonly projet?: readonly Permission.Ruleset[]
+  /** Les « toujours » de l'utilisateur : ils lèvent toute autre règle. */
+  readonly accords: Permission.Ruleset
+}
+
+/**
+ * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil l'atteste, et si aucune règle écrite ne
+ * demande ni ne refuse la commande, lue à partir de n'importe lequel de ses mots.
+ */
+export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: EnVigueur) {
   if (!(MARQUE in regle) || !estDOrigine(regle)) return false
-  const motifs = ATTESTE in demande ? demande[ATTESTE] : undefined
-  if (!(motifs instanceof Set) || !motifs.has(motif)) return false
-  return regles.findLast((une) => deLAppelant(une) && Wildcard.match(motif, une.pattern))?.action !== "ask"
+  // as : `attester` est seul à tenir cette clé, et n'y range que cela.
+  const attestes = ATTESTE in demande ? (demande[ATTESTE] as Attestes) : undefined
+  const commandes = attestes?.get(motif)
+  if (!commandes) return false
+  const { regles, projet = [], accords } = enVigueur
+  const listes = [[...regles.filter(deLAppelant), ...ecrites(regles)], ...projet.map((liste) => liste.filter(pourBash))].filter(
+    (liste) => liste.some(({ action }) => action !== "allow"),
+  )
+  // Personne n'a rien demandé : rien à relire.
+  if (listes.length === 0) return true
+  const lectures = [motif, ...commandes.flatMap(lecturesDe)]
+  return listes.every((liste) => {
+    const toutes = [...liste, ...accords.filter(pourBash)]
+    return lectures.every((lecture) => {
+      const derniere = toutes.findLast((une) => Wildcard.match(lecture, une.pattern))
+      return !derniere || derniere.action === "allow"
+    })
+  })
+}
+
+// --- Lire une commande mot à mot ------------------------------------------------------------------------------------
+
+const nu = (mot: string) => mot.replace(/["'\\]/g, "")
+/** `/bin/rm`, `RM` (le disque d'un Mac ignore la casse) et `rimraf@5` nomment le même programme. */
+const nomDe = (mot: string) => (mot.split("/").at(-1) ?? "").replace(/(.)@.*$/, "$1").toLowerCase()
+/** Un mot, ou un signe qui en sépare deux. */
+const MOT_OU_SIGNE = /[^\s;&|()<>`$={},:!]+|[;&|()<>`$={},:!]/g
+/** Un argument peut porter une ligne entière (`trap 'rm x' EXIT`) : on le lit mot à mot. */
+const decouper = (mot: string) => nu(mot).match(MOT_OU_SIGNE) ?? []
+
+/**
+ * La commande, lue à partir de chacun de ses mots : `env CI=1 /usr/bin/npm install x` se lit aussi `npm install x`. Une ligne
+ * portée par un argument s'arrête où elle s'arrête : `'npm test; ls'` se lit `npm test`.
+ */
+function lecturesDe({ mots }: Commande): string[] {
+  const nus = mots.map(nu)
+  const lectures = nus.flatMap((mot, rang) => {
+    const suite = nus.slice(rang + 1).map((autre) => ` ${autre}`).join("")
+    return [...mot.matchAll(MOT_OU_SIGNE)].flatMap(({ 0: premier, index }) => {
+      const reste = mot.slice(index + premier.length)
+      const fin = /\s/.test(mot) ? reste.split(/[;&|()`\n]/, 1)[0]! : reste + suite
+      return [premier + fin, nomDe(premier) + fin]
+    })
+  })
+  return [...new Set(lectures.map((lecture) => lecture.replace(/\s+/g, " ").trim()))]
 }
 
 // --- Ce qui n'est pas ordinaire -------------------------------------------------------------------------------------
@@ -57,17 +129,13 @@ const EFFACER_EN_CLAIR = new Set(["rm", "rmdir", "unlink"])
 const EFFACER = new Set([...EFFACER_EN_CLAIR, "shred", "truncate", "rimraf", "-delete"])
 const OPTION_QUI_EFFACE = /^--del(?:ete(?:-.*)?)?$/
 /** `Release` en capitale (Xcode, CMake) et `--release` (Cargo) nomment un mode de construction, pas un envoi. */
-const PUBLIER = /(?:(?<![a-z])(?:deploy|publish|release)|Deploy|Publish)(?![a-z])/
+const PUBLIER = /[Dd]eploy|[Pp]ublish|(?<![a-z])release(?![a-z])/
 const FICHIER_D_ESSAI = /\.(?:test|spec)\.[a-z]+$/i
 const SHELL = /^(?:ba|z|da|k|c|tc|fi)?sh$/
-const AVEC_UNE_LIGNE = /^-[a-z]*c[a-z]*$/i
-
-const nu = (mot: string) => mot.replace(/["'\\]/g, "")
-/** Un argument peut porter une ligne entière (`trap 'rm x' EXIT`) : on le lit mot à mot. */
-const decouper = (mot: string) => nu(mot).split(/[\s;&|()<>`$={},:!]+/).filter(Boolean)
-/** `/bin/rm`, `RM` (le disque d'un Mac ignore la casse) et `rimraf@5` nomment le même programme. */
-const nomDe = (mot: string) => (mot.split("/").at(-1) ?? "").replace(/(.)@.*$/, "$1").toLowerCase()
-const option = (mot: string) => mot.startsWith("-")
+/** Une option courte et sans valeur (`-x`), ou `--` : ni `-c`, ni `-s`, ni `-o`, qui prend le mot suivant. */
+const OPTION_SIMPLE = /^-(?:-|[^-cso]+)$/i
+/** Un chemin qui se lit d'ici ; ce qui vient de `/dev` n'est pas un fichier de script. */
+const SCRIPT = /^(?!\/dev\/)[\w.~/][\w.~/@%+-]*$/
 
 const efface = (mots: readonly string[], noms: readonly string[]) =>
   noms.some((nom) => EFFACER.has(nom)) ||
@@ -77,14 +145,12 @@ const efface = (mots: readonly string[], noms: readonly string[]) =>
 const publie = (mots: readonly string[]) =>
   mots.some((mot) => mot !== "--release" && !FICHIER_D_ESSAI.test(mot) && PUBLIER.test(mot))
 
+/** Un shell lancé sur un fichier de script. Sinon, il exécute une ligne reçue : son argument, ou ce qu'on lui envoie. */
+const surUnScript = (suite: readonly string[]) => SCRIPT.test(suite.find((mot) => !OPTION_SIMPLE.test(mot)) ?? "")
+
 /** Une ligne cachée dans une autre : ce qui se fera ne se lit pas ici. */
-function cache(mots: readonly string[], noms: readonly string[]) {
-  if (noms.includes("eval")) return true
-  const shell = noms.findIndex((nom) => SHELL.test(nom))
-  if (shell < 0) return false
-  const suite = mots.slice(shell + 1)
-  return suite.some((mot) => AVEC_UNE_LIGNE.test(mot)) || suite.every(option)
-}
+const cache = (mots: readonly string[], noms: readonly string[]) =>
+  noms.includes("eval") || noms.some((nom, rang) => SHELL.test(nom) && !surUnScript(mots.slice(rang + 1)))
 
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {
@@ -103,7 +169,7 @@ export const nommeUnSecret = (ligne: string) => SECRETS.test(nu(ligne))
 
 // --- Le jugement d'une ligne ----------------------------------------------------------------------------------------
 
-/** Une commande de la ligne, et les motifs sous lesquels l'outil la demande : ils partent ensemble, ou pas du tout. */
+/** Une commande de la ligne, et les motifs sous lesquels l'outil la demande. */
 export interface Lue extends Commande {
   readonly motifs: readonly string[]
 }
@@ -114,27 +180,21 @@ export interface Ligne {
   readonly perdus: readonly string[]
 }
 
-/**
- * Une commande, telle que Kilo la demande, et sans ce qui précède son nom : une règle sur `npm install *` vaut aussi pour
- * `CI=1 npm install x`.
- */
+/** Une commande, telle que Kilo la demande. */
 export function lireCommande(noeud: Node): Lue {
   const racine = noeud.parent?.type === "redirected_statement" ? noeud.parent : noeud
-  // Le motif masque des signes un pour un : les places du texte y sont les mêmes.
-  const motif = pattern(noeud, "bash", racine.text.trim())
-  const nom = noeud.namedChildren.find((enfant) => enfant?.type === "command_name")
-  const sansPrefixe = nom ? motif.slice(nom.startIndex - racine.startIndex) : motif
-  return { mots: motsDe(noeud), motifs: [...new Set([motif, sansPrefixe])] }
+  return { mots: motsDe(noeud), motifs: [pattern(noeud, "bash", racine.text.trim())] }
 }
 
 /** Tout ce que cette ligne demande. */
 export const motifsDe = ({ commandes, perdus }: Ligne) => [...commandes.flatMap(({ motifs }) => motifs), ...perdus]
 
 /** Les motifs qui partent sans carte : ceux dont toutes les commandes sont ordinaires, si la ligne ne nomme aucun secret. */
-export function motifsOrdinaires({ texte, commandes, perdus }: Ligne): Set<string> {
-  if (nommeUnSecret(texte)) return new Set()
+export function motifsOrdinaires({ texte, commandes, perdus }: Ligne): Attestes {
+  if (nommeUnSecret(texte)) return new Map()
   const reserves = new Set([...perdus, ...commandes.filter((une) => !ordinaire(une)).flatMap(({ motifs }) => motifs)])
-  return new Set(commandes.flatMap(({ motifs }) => motifs).filter((motif) => !reserves.has(motif)))
+  const ordinaires = [...new Set(commandes.flatMap(({ motifs }) => motifs))].filter((motif) => !reserves.has(motif))
+  return new Map(ordinaires.map((motif) => [motif, commandes.filter(({ motifs }) => motifs.includes(motif))]))
 }
 
 /** Ce que « toujours » peut garder : tout si la ligne est ordinaire ; sinon, seulement effacer en clair. */
@@ -167,25 +227,17 @@ export const proposesEnFond = ({ commandes }: Ligne, deLaLigne: string) => [
 // --- Un sous-agent --------------------------------------------------------------------------------------------------
 
 /**
- * Le nom sous lequel la conversation d'un sous-agent garde ce que son appelant devait demander pour `bash`. Aucun outil ne
- * demande sous ce nom : ces règles ne permettent ni ne refusent rien, elles empêchent seulement de partir sans carte. Elles
- * s'écrivent dans la base, où nos clés n'existent plus.
- */
-const DE_L_APPELANT = "kua_bash_de_l_appelant"
-export const deLAppelant = ({ permission }: Permission.Rule) => permission === DE_L_APPELANT
-
-const pourBash = ({ permission }: Permission.Rule) => Wildcard.match("bash", permission)
-
-/**
  * Ce que le sous-agent de cet appelant suivra : les règles que quelqu'un a écrites pour l'appelant, et celles que l'appelant
  * suit déjà. Un refus y devient une question : l'appelant n'aurait pas lancé cette commande, son sous-agent la demande.
  */
 export function reglesASuivre(appelant: Droits, conversation: Permission.Ruleset): Permission.Rule[] {
-  const siennes = appelant.regles.filter(pourBash)
-  const origine = siennes.findLastIndex((regle) => MARQUE in regle && estDOrigine(regle))
-  const ecrites = [
-    ...(origine < 0 ? [{ permission: DE_L_APPELANT, pattern: "*", action: "ask" as const }] : conversation.filter(deLAppelant)),
-    ...siennes.slice(origine + 1).filter((regle) => !(MARQUE in regle)),
+  const enTete =
+    rangDOrigine(appelant.regles) < 0
+      ? [{ permission: DE_L_APPELANT, pattern: "*", action: "ask" as const }]
+      : conversation.filter(deLAppelant)
+  const suivies = [
+    ...enTete,
+    ...ecrites(appelant.regles),
     ...conversation.filter(pourBash),
     // Le projet peut demander en plus, jamais permettre.
     ...appelant.projet.flat().filter((regle) => pourBash(regle) && regle.action !== "allow"),
@@ -197,8 +249,8 @@ export function reglesASuivre(appelant: Droits, conversation: Permission.Ruleset
     }),
   )
   // La dernière gagne : de deux règles égales, la seconde reste. Avant la première question, rien ne sert.
-  const uniques = ecrites.filter(
-    (regle, rang) => !ecrites.slice(rang + 1).some((autre) => autre.pattern === regle.pattern && autre.action === regle.action),
+  const uniques = suivies.filter(
+    (regle, rang) => !suivies.slice(rang + 1).some((autre) => autre.pattern === regle.pattern && autre.action === regle.action),
   )
   const premiere = uniques.findIndex(({ action }) => action === "ask")
   return premiere < 0 ? [] : uniques.slice(premiere)
