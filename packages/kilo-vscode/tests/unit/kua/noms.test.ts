@@ -262,10 +262,12 @@ describe("kua textes", () => {
     const horsMotsCles = (lues: ReturnType<typeof feuilles>) => lues.filter((f) => !f.cle.startsWith("keywords."))
     // M4b-3 : les entrées d'autocomplétion tombent à la construction (« kua restes de kilo ») ; le reste est comparé.
     const saisie = "kilo-code.new.autocomplete."
+    // M12c-c : le réglage d'approbation automatique aussi (« kua raccourci d'approbation »).
+    const approbation = "kilo-code.new.autoApprove.enabled"
     const sansSaisie = JSON.parse(JSON.stringify(origine), (_, valeur: unknown) => {
       if (Array.isArray(valeur)) return valeur.filter((v) => !String(v?.command ?? "").startsWith(saisie))
       if (typeof valeur !== "object" || valeur === null) return valeur
-      return Object.fromEntries(Object.entries(valeur).filter(([cle]) => !cle.startsWith(saisie)))
+      return Object.fromEntries(Object.entries(valeur).filter(([cle]) => !cle.startsWith(saisie) && cle !== approbation))
     })
     const avant = horsMotsCles(feuilles(sansSaisie))
     const apres = horsMotsCles(feuilles(JSON.parse(fs.readFileSync(copie, "utf8"))))

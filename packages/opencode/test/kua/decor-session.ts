@@ -33,6 +33,14 @@ const modele = ProviderTest.model()
 export interface Options {
   /** Les permissions de l'agent ; sans elles, tout lui est permis. */
   readonly permission?: Parameters<typeof Permission.fromConfig>[0]
+  /** L'agent que donne le vrai `Agent.Service` (M12c-c), à la place de celui du décor ; `permission` ne sert plus alors. */
+  readonly agent?: Agent.Info
+  /** Les règles que porte cette conversation. */
+  readonly conversation?: Permission.Ruleset
+  /** Un outil de plus, tel qu'un greffon l'ajoute. */
+  readonly ajoute?: Tool.Def
+  /** Reçoit ce que le fil montre de chaque appel. */
+  readonly fil?: (metadata: unknown) => void
   readonly reglages?: Reglages
   /** La conversation d'un sous-agent nomme celle qui l'a lancé. */
   readonly parent?: SessionID
@@ -42,11 +50,11 @@ export interface Options {
   readonly lanceur?: Layer.Layer<ChildProcessSpawner>
 }
 
-function agentDe({ permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
-  return { name: "code", mode: "primary", permission: Permission.fromConfig(permission), options: {} }
+function agentDe({ agent, permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
+  return agent ?? { name: "code", mode: "primary", permission: Permission.fromConfig(permission), options: {} }
 }
 
-function sessionDe(id: SessionID, dossier: string, { parent }: Options): Session.Info {
+function sessionDe(id: SessionID, dossier: string, { parent, conversation }: Options): Session.Info {
   return {
     id,
     slug: "kua-bac",
@@ -56,10 +64,11 @@ function sessionDe(id: SessionID, dossier: string, { parent }: Options): Session
     version: "essai",
     time: { created: 0, updated: 0 },
     ...(parent ? { parentID: parent } : {}),
+    ...(conversation ? { permission: [...conversation] } : {}),
   }
 }
 
-function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lanceur }: Options) {
+function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lanceur, ajoute }: Options) {
   const base = Layer.mergeAll(
     couche,
     AppNodeBuilder.build(Permission.node),
@@ -76,6 +85,7 @@ function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lance
         builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init))),
         builtin(yield* WriteTool.pipe(Effect.flatMap(Tool.init))),
         builtin(yield* BackgroundProcessTool.pipe(Effect.flatMap(Tool.init))),
+        ...(ajoute ? [ajoute] : []),
       ]
       return ToolRegistry.Service.of({
         ids: () => Effect.succeed(outils.map((outil) => outil.id)),
@@ -92,7 +102,7 @@ const inutile = () => Effect.die(new Error("inutile ici"))
 /** Ce que ce moteur met à la portée d'un essai. */
 export type Services = Layer.Success<ReturnType<typeof moteur>>
 
-const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.Info) {
+const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.Info, { fil }: Options) {
   const ici = yield* InstanceState.context
   const outils = yield* SessionTools.resolve({
     agent,
@@ -113,7 +123,7 @@ const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.
         providerID: modele.providerID,
         time: { created: 0 },
       },
-      metadata: () => Effect.void,
+      metadata: (_, change) => Effect.sync(() => fil?.(change)),
       completeToolCall: () => Effect.void,
     },
     namedAgentTypes: [],
@@ -123,7 +133,7 @@ const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.
   })
   const { bash, write, background_process: fond } = outils
   if (!bash || !write || !fond) return yield* Effect.die(new Error("outil absent"))
-  return { bash, write, fond }
+  return { bash, write, fond, tous: outils }
 })
 
 export function lancer(outil: AITool, id: string, appel: Record<string, unknown>) {
@@ -143,7 +153,8 @@ export const enAttente = Effect.fn(function* (nombre: number) {
 })
 
 export type Demande = Permission.Request
-export type Reponse = Omit<Permission.ReplyInput, "requestID">
+/** `jamais` : les motifs que l'utilisateur refuse pour toujours, sur la même carte. */
+export type Reponse = Omit<Permission.ReplyInput, "requestID"> & { readonly jamais?: string[] }
 export const CLIC: Reponse = { reply: "once", interactive: true }
 
 /** `Effect.tryPromise` range l'erreur de l'outil dans la sienne. */
@@ -165,7 +176,10 @@ export const dialoguer = Effect.fn(function* (
           demandes.push(demande)
           const reponses = repondre(demande)
           if (reponses.length === 0) return yield* Effect.die(new Error(`question inattendue : ${demande.permission}`))
-          for (const reponse of reponses) yield* permission.reply({ requestID: demande.id, ...reponse })
+          for (const { jamais, ...reponse } of reponses) {
+            if (jamais) yield* permission.saveAlwaysRules({ requestID: demande.id, deniedAlways: jamais })
+            yield* permission.reply({ requestID: demande.id, ...reponse })
+          }
         }
         yield* Effect.sleep("10 millis")
       }
@@ -190,7 +204,7 @@ export const dialoguer = Effect.fn(function* (
 export function scene<A, E>(
   monde: Monde,
   nom: string,
-  corps: (bash: AITool, write: AITool, fond: AITool) => Effect.Effect<A, E, Services>,
+  corps: (bash: AITool, write: AITool, fond: AITool, tous: Readonly<Record<string, AITool>>) => Effect.Effect<A, E, Services>,
   options: Options = {},
 ) {
   process.env.HOME = monde.maison
@@ -199,7 +213,7 @@ export function scene<A, E>(
   const agent = agentDe(options)
   return Effect.runPromise(
     provideInstance(dossier)(
-      Effect.flatMap(outilsDuMoteur(session, agent), ({ bash, write, fond }) => corps(bash, write, fond)),
+      Effect.flatMap(outilsDuMoteur(session, agent, options), ({ bash, write, fond, tous }) => corps(bash, write, fond, tous)),
     ).pipe(Effect.provide(moteur(session, agent, options)), Effect.provideService(LieuxCourants, monde.lieux)),
   )
 }

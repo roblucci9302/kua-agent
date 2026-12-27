@@ -238,7 +238,12 @@ Ajouté :
   carte, et l'écran dit pourquoi. Registre des dossiers ouverts abîmé (`kua/ecran/registre-abime.mjs`, essais
   `registre-abime.test.mjs`, scénario `registre-abime.json`) : `agent-registre-abime`, Kua fermé puis rouvert deux fois
   sur le même profil (`rouvrirKua`), la même commande à chaque ouverture ; `agent-registre-raccourci`, le projet ouvert par
-  un raccourci, refusé, puis le vrai dossier ouvert dans la même fenêtre (`ouvrirDansLaFenetre`). L'info-bulle du débit sous une
+  un raccourci, refusé, puis le vrai dossier ouvert dans la même fenêtre (`ouvrirDansLaFenetre`). Une commande ordinaire
+  sans carte (`kua/ecran/sans-carte.mjs`, essais `sans-carte.test.mjs`, scénario `sans-carte.json`), avec des réglages qui
+  ne disent rien des commandes, relus à la fin : `agent-sans-carte`, un petit travail entier (lire, chercher, lancer les
+  essais) ; `agent-efface-refus`, une commande ordinaire puis `rm`, refusé, redemandé et accepté ; tous
+  deux attendent, dans la fenêtre, que la liste des fichiers suive ce que l'agent a écrit ou effacé, et disent en combien de
+  temps. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
@@ -1150,6 +1155,64 @@ Marqués `kua_change` :
   mandataire réseau, posés dans le terminal de l'utilisateur, ne passent pas sans clic : l'agent les écrit dans la commande.
   Un dossier extérieur nommé dans la commande ne s'ouvre pas, seul `workdir` est demandé. Un programme qui survit à Kua et
   que Kua retrouve après un redémarrage est traité comme fermé : l'aide peut paraître à tort s'il avait été accepté.
+- **Une commande ordinaire ne demande plus d'accord (M12c-c)**. Mac, application, protection allumée : dans le bac fermé, une
+  commande `bash` ou un programme en arrière-plan part sans carte. Une seule règle change de sens, celle que le moteur écrit
+  d'origine (`bash`, `*`, « demander ») : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut
+  écrire, et elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Toute
+  autre règle garde son sens : celle de l'utilisateur, d'un mode, de la conversation, et le projet qui demande.
+  Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
+  publish, release, nom d'un script compris) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
+  sur un fichier de script (`bash x.sh`). Un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
+  échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
+  `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
+  pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
+  (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
+  nous échappe, quand seul le shell saura nommer le programme, et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
+  `rmdir` et `unlink`.
+  Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
+  Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
+  plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
+  La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la ligne, où qu'ils soient : jokers retirés,
+  chemin réduit à son dernier morceau, sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x` et
+  `npm --prefix app install x`, pas pour `npm test`. La ligne est lue entière, telle que l'outil l'a reçue : variables,
+  boucles et commentaires compris. Une règle qui touche une de ses commandes fait donc demander toutes celles qu'aucune
+  permission ne nomme. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
+  partir, avant, la commande qu'ils nomment telle qu'elle est écrite. Sans règle qui demande ou refuse, rien ne s'ajoute.
+  Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
+  demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
+  demande (`kua_bash_de_l_appelant`) : elles ne permettent et ne refusent rien, elles empêchent la règle d'origine de
+  laisser partir. Un refus fait à l'appelant y devient une question. Elles passent d'un niveau à l'autre, et une reprise les
+  remplace. Un sous-agent qui a sa propre règle la garde, comme le veut Kilo.
+  Le fil dit pourquoi c'est parti : « parce que la protection de Kua l'entoure » (origine `protection`).
+  `migrateBashPermission` (Kilo) écrivait `bash: "allow"` dans les réglages d'un utilisateur qui en avait déjà : jamais pour
+  Kua, qui a toujours demandé. Un `allow` écrit par une version d'avant ne se distingue pas d'un choix : il reste.
+  Sur Mac, le raccourci qui approuve tout (Cmd+Alt+A), son entrée de palette et son réglage ne font plus rien et ne se
+  voient plus : le raccourci et l'entrée par `when`, le réglage à la construction (`kua/filtrer-manifeste.ts`).
+  À nous : `opencode/src/kua/sans-carte.ts` (la règle), `kilo-vscode/src/kua/approbation.ts` ; essais
+  `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
+  `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.
+  Modifié : `opencode/src/` `permission/index.ts`, `tool/shell.ts`, `kilocode/agent/index.ts`, `kilocode/config/config.ts`,
+  `kilocode/permission/provenance.ts`, `kilocode/session/prompt.ts`, `kilocode/tool/background-process.ts`,
+  `kilocode/tool/task.ts` ;
+  `kilo-ui/src/components/tool-approval.tsx` ; `kilo-vscode/` `package.json`, `src/commands/toggle-auto-approve.ts`.
+  Limites connues. C'est un garde-fou contre l'accident, pas une barrière : la liste reconnaît des mots, pas des intentions.
+  Un script du projet, `node -e` ou `python -c` peuvent encore effacer ou changer des fichiers **dans le projet**, sans
+  carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
+  jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
+  ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
+  Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. De
+  même, qui a aussi écrit `"*": "allow"` ou `bash: "allow"` a tout permis avant nous : ses autres règles ne valent que pour la
+  commande telle qu'elles l'écrivent, pas derrière un autre programme. Une règle nomme une commande par son texte : `npm i x`
+  n'a pas les mots de `npm install *`. Une règle écrite par un chemin qui contient une espace ne vaut que si la commande
+  nomme ce chemin.
+  Un refus écrit, trouvé derrière un autre programme, montre une carte au lieu de refuser.
+  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
+  de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
+  deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
+  format` pour `rm *`) ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
+  appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
+  n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.

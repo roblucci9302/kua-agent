@@ -54,6 +54,7 @@ jobs:
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
         kua sans accord : ecran >=6
+        kua raccourci d'approbation >=5
         kua editeur : ecran >=2
         kua projet : avertissement >=6
         kua projet : verificateurs >=2
@@ -78,7 +79,7 @@ jobs:
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
         kua titres du résumé >=4
-        kua règle d'un accord >=4
+        kua règle d'un accord >=5
         kua citer >=17
         kua lot de détails >=2
     steps:
@@ -173,6 +174,7 @@ jobs:
         ./test/kua/bac-lecture.test.ts
         ./test/kua/bac-https.test.ts
         ./test/kua/sans-accord.test.ts
+        ./test/kua/sans-carte.test.ts
         ./test/kua/arriere-plan-ferme.test.ts
         ./test/kua/journal-serveur.test.ts
         ./test/kua/editeur.test.ts
@@ -291,6 +293,7 @@ jobs:
         kua bac : lecture >=4
         kua bac : https >=2
         kua sans accord >=18
+        kua sans carte >=33
         kua arriere-plan ferme >=15
         kua journal d'un serveur >=4
         kua editeur >=13

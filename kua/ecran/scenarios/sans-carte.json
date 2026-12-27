@@ -1,0 +1,31 @@
+{
+  "titre": "L'agent travaille sans me demander à chaque commande, et me demande avant d'effacer",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je lui confie un petit travail : lire le projet, chercher, lancer les essais",
+      "attendu": "Il le fait en entier et répond, sans aucune demande d'accord",
+      "mode": "agent-sans-carte",
+      "langue": "fr"
+    },
+    {
+      "nom": "Il note une ligne, puis veut effacer un fichier",
+      "attendu": "La première commande passe sans rien demander. Avant d'effacer, il me demande : je refuse, le fichier est toujours là ; il redemande, j'accepte, le fichier est effacé",
+      "mode": "agent-efface-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J'ai choisi moi-même qu'il demande pour toute commande",
+      "attendu": "Ma règle gagne : la demande paraît, je la refuse, la commande n'est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

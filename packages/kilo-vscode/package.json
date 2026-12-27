@@ -505,6 +505,10 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "kilo-code.new.toggleAutoApprove",
+          "when": "!isMac"
+        },
+        {
           "command": "kilo-code.new.sidebarTitle.plusButtonClicked",
           "when": "false"
         },
@@ -660,7 +664,8 @@
       {
         "command": "kilo-code.new.toggleAutoApprove",
         "key": "ctrl+alt+a",
-        "mac": "cmd+alt+a"
+        "mac": "cmd+alt+a",
+        "when": "!isMac"
       },
       {
         "command": "kilo-code.new.generateTerminalCommand",

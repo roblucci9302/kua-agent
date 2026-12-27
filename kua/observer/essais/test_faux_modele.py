@@ -722,6 +722,21 @@ class CapacitesDeux(unittest.TestCase):
             self.assertEqual(self.decider(messages)["texte"], f"Réponse du faux modèle à la demande n° {rang}.")
         self.assertEqual(self.decider(messages, noms=())["type"], "texte")
 
+    def test_un_travail_entier_puis_effacer(self):
+        for question, commandes, texte in (
+            ("travail", faux_modele.COMMANDES_TRAVAIL, faux_modele.TEXTE_TRAVAIL),
+            ("efface", [faux_modele.COMMANDE_AVANT_EFFACER, faux_modele.COMMANDE_EFFACER], faux_modele.TEXTE_EFFACE),
+            ("efface-encore", [faux_modele.COMMANDE_EFFACER], faux_modele.TEXTE_EFFACE),
+        ):
+            # Une conversation déjà commencée : ce qui précède la demande ne compte pas.
+            messages = [self.demande("kua-scenario:travail Avant."), *self.appel("bash", ""), self.demande(f"kua-scenario:{question} Va.")]
+            for commande in commandes:
+                r = self.decider(messages)
+                self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", commande))
+                messages += self.appel("bash", "")
+            self.assertEqual(self.decider(messages)["texte"], texte)
+            self.assertEqual(self.decider(messages, noms=())["type"], "texte")
+
     def test_serveur_de_fond_lance_puis_relance_avec_et_sans_demande(self):
         lancer = self.demande("kua-scenario:fond-lancer Lance.")
         r = self.decider([lancer])

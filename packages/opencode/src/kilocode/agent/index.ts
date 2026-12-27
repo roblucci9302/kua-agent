@@ -14,6 +14,7 @@ import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
 import { ecrire, ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
+import { marquer } from "@/kua/sans-carte" // kua_change: M12c-c
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -394,7 +395,7 @@ export interface KiloData {
 export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experimentalSharedAgentBoard">): KiloData {
   const mcpRules = getMcpRules(cfg)
   const enabled = BoardEnabled.on(cfg, flags)
-  const defaultsPatch = Permission.fromConfig({
+  const defaultsPatch = marquer(Permission.fromConfig({ // kua_change: M12c-c, the rules on commands are ours, and only here
     bash,
     ...board(enabled),
     recall: "ask",
@@ -408,7 +409,7 @@ export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experi
     ...(Flag.KILO_CLIENT === "jetbrains" ? { edit: "ask" as const } : {}),
     kilo_memory_recall: "ask",
     kilo_memory_save: "ask",
-  })
+  })) // kua_change: M12c-c
   return { mcpRules, defaultsPatch, board: enabled }
 }
 

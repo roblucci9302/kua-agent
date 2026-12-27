@@ -42,7 +42,8 @@ import {
   sortieRequise,
   type Fichiers,
 } from "@/kua/bac-sortie"
-import { accordsDe, avecAide } from "@/kua/bac-clic" // kua_change: M12c-a
+import { accordsDe, avecAide, questionDeLaCommande } from "@/kua/bac-clic" // kua_change: M12c-a, M12c-c
+import { lireCommande, type Lue } from "@/kua/sans-carte" // kua_change: M12c-c
 import { ordinaires } from "@/kua/projet-mcp" // kua_change: M12c-a
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
@@ -107,6 +108,10 @@ type Scan = {
   patterns: Set<string>
   always: Set<string>
   access: Access // kilocode_change
+  // kua_change: start - M12c-c: the commands behind the patterns, and what could not be parsed; empty for other grammars
+  lues: Lue[]
+  perdus: string[]
+  // kua_change: end
 }
 
 type Chunk = {
@@ -342,13 +347,33 @@ const ask = Effect.fn("ShellTool.ask")(function* (
   }
   // kua_change: end
   if (scan.patterns.size === 0) return
-  yield* ctx.ask({
+  // kua_change: start - M12c-c: an ordinary command in the closed sandbox needs no card
+  const ligne = { texte: command, commandes: scan.lues, perdus: scan.perdus }
+  const question = yield* questionDeLaCommande(ctx.extra, ligne, {
+    // kua_change: end
     permission: ShellID.ToolID,
     patterns: Array.from(scan.patterns),
     always: Array.from(scan.always),
     metadata: { command: normalizeUrls(command), ...(description ? { description } : {}), ...metadata }, // kilocode_change
   })
+  yield* ctx.ask(question) // kua_change: M12c-c
 })
+
+// kua_change: start - M12c-c: parsing only, for a background process
+/** Les commandes d'une ligne, telles que `bash` les demanderait. */
+export const lireLigne = Effect.fn("ShellTool.lireLigne")(function* (command: string) {
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const tree = yield* Effect.acquireRelease(parse(command, false), (tree) => Effect.sync(() => tree.delete()))
+      const nodes = commands(tree.rootNode)
+      const commandes = nodes.map(lireCommande).filter(({ mots }) => !CWD.has(mots[0] ?? ""))
+      // Read with the wrong grammar, nothing is known of the line.
+      const perdus = Shell.posix(Shell.acceptable()) ? unparsed(tree.rootNode, nodes.length) : [command]
+      return { texte: command, commandes, perdus }
+    }),
+  )
+})
+// kua_change: end
 
 // kilocode_change start
 type PermissionInput = {
@@ -405,6 +430,8 @@ export const ShellPermission = Effect.gen(function* () {
       patterns: new Set<string>(),
       always: new Set<string>(),
       access: "read",
+      lues: [], // kua_change: M12c-c
+      perdus: [], // kua_change: M12c-c
     }
     const kind = ShellID.toKind(Shell.name(shell))
 
@@ -434,6 +461,7 @@ export const ShellPermission = Effect.gen(function* () {
       if (tokens.length && (!cmd || !CWD.has(cmd))) {
         scan.patterns.add(pattern(node, kind, source(node))) // kilocode_change - mask inert operators (quoted, /dev/null) for read-only rules
         scan.always.add(BashArity.prefix(tokens).join(" ") + " *")
+        if (kind === "bash") scan.lues.push(lireCommande(node)) // kua_change: M12c-c
       }
     }
 
@@ -442,6 +470,7 @@ export const ShellPermission = Effect.gen(function* () {
     if (lost.length > 0) scan.access = "unknown"
     for (const pattern of lost) {
       scan.patterns.add(pattern)
+      scan.perdus.push(pattern) // kua_change: M12c-c
     }
     // kilocode_change end
 

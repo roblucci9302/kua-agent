@@ -15,8 +15,11 @@ import path from "path"
 import { avecAideDeFond, dansUnBac, demanderLesFichiers, lancer } from "@/kua/arriere-plan"
 import { LieuxCourants } from "@/kua/bac"
 import { bacDuProcessus } from "@/kua/bac-arriere-plan"
+import { questionDeLaCommande } from "@/kua/bac-clic"
 import { consignesDeLArrierePlan } from "@/kua/bac-consignes"
 import { parametresDuFond } from "@/kua/bac-sortie"
+import { ligneEntiere, proposesEnFond } from "@/kua/sans-carte"
+import { lireLigne } from "@/tool/shell"
 // kua_change: end
 
 const Action = Schema.Literals(["start", "monitor", "list", "status", "logs", "stop", "restart"])
@@ -247,6 +250,25 @@ const askDirectory = Effect.fn("BackgroundProcessTool.askDirectory")(function* (
   })
 })
 
+// kua_change: start - M12c-c: the same question as before, unless Kua's closed sandbox holds this process
+const askCommand = Effect.fn("BackgroundProcessTool.askCommand")(function* (
+  ctx: Tool.Context,
+  command: string,
+  metadata: Record<string, unknown>,
+) {
+  const demande = {
+    permission: "bash",
+    patterns: [command],
+    always: [command.split(/\s+/, 1)[0] + " *"],
+    metadata: { command, ...metadata, backgroundProcess: true },
+  }
+  if (!(yield* bacDuProcessus)) return yield* ctx.ask(demande)
+  const ligne = ligneEntiere(yield* lireLigne(command))
+  const always = proposesEnFond(ligne, demande.always[0]!)
+  yield* ctx.ask(yield* questionDeLaCommande(ctx.extra, ligne, { ...demande, always }))
+})
+// kua_change: end
+
 // kua_change: start - M12c-b1: a new launch, judged on its own: the same questions as starting it, today's sandbox,
 // closed without a click for this call
 function restart(params: Params, ctx: Tool.Context<Meta>, found: BackgroundProcess.Info) {
@@ -260,12 +282,7 @@ function restart(params: Params, ctx: Tool.Context<Meta>, found: BackgroundProce
         if (yield* bacDuProcessus) yield* askDirectory(ctx, found.command, found.cwd)
         const persistant = found.lifetime === "persistent"
         if (!(yield* demanderLesFichiers(ctx, params, { ...programme, persistant })))
-          yield* ctx.ask({
-            permission: "bash",
-            patterns: [found.command],
-            always: [found.command.split(/\s+/, 1)[0] + " *"],
-            metadata: { command: found.command, description: found.description, action: "restart", backgroundProcess: true },
-          })
+          yield* askCommand(ctx, found.command, { description: found.description, action: "restart" })
         return yield* lancer(ctx, programme, (place) => BackgroundProcess.restart(found.id, place))
       }),
     )
@@ -348,13 +365,8 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
         const programme = { commande: command, dossier: cwd }
         const persistant = params.persistent === true
         if (!(yield* demanderLesFichiers(ctx, params, { ...programme, persistant })))
-          // kua_change: end
-        yield* ctx.ask({
-          permission: "bash",
-          patterns: [command],
-          always: [command.split(/\s+/, 1)[0] + " *"],
-          metadata: { command, description: params.description, action: "start", backgroundProcess: true },
-        })
+          yield* askCommand(ctx, command, { description: params.description, action: "start" }) // M12c-c
+        // kua_change: end
 
         // kua_change: M12c-b1, in the sandbox that this very call deserves
         const info = yield* lancer(ctx, programme, (place) =>

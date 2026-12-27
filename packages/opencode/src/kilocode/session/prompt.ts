@@ -392,6 +392,7 @@ export namespace KiloSessionPrompt {
     const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset, projet }) // kua_change: M12b-2
     input.noter?.(outcome) // kua_change: M12c-a
 
+    if (outcome.sansCarte) return { source: "protection" } satisfies PermissionProvenance.Approval // kua_change: M12c-c
     if (outcome.manual) return { source: "manual" } satisfies PermissionProvenance.Approval
     return PermissionProvenance.classify({ rule: outcome.rule, agent: agent.name, origins: input.origins })
   })
