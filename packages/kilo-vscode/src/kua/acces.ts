@@ -271,6 +271,7 @@ async function faireOublier(moteur: Moteur): Promise<void> {
   throw new Error("le moteur n'a pas oublié le jeton : il est arrêté")
 }
 
+/** Le moteur a ses modèles : il vient de les prendre, ou les avait déjà (un don dont la réponse s'était perdue). */
 async function donnerModeles(modeles: ConfigurationModeles, moteur: Moteur): Promise<void> {
   const signal = AbortSignal.timeout(DON_DELAI_MS)
   const statut = await envoyer(moteur, "PUT", "/kua/modeles", { corps: modeles, signal })

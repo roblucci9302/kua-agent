@@ -22,16 +22,19 @@ import { texteKua } from "./textes"
 const REDEMANDE_MS = 10_000
 
 /**
- * Vrai pendant la panne. Elle commence quand tout est reçu et qu'il n'y a aucun modèle ; elle finit quand il y en a, et que
- * le modèle des réglages est l'un d'eux : vide pendant la panne, il prouve que les réglages ont été relus depuis, dans un
- * ordre comme dans l'autre.
+ * Vrai pendant la panne. Elle commence quand tout est reçu et qu'il n'y a aucun modèle, ou que l'extension dit une panne
+ * et que la liste est là sans son modèle par défaut (sans raison dite, les réglages sont en chemin). Elle finit quand il y
+ * a des modèles, et que celui des réglages est l'un d'eux : vide pendant la panne, il prouve que les réglages ont été relus
+ * depuis, dans un ordre comme dans l'autre.
  */
 export function utiliserSansModeles(): Accessor<boolean> {
   const server = useServer()
   const provider = useProvider()
   const { config, loading } = useConfig()
   const vide = () => provider.models().length === 0
-  const commence = () => server.isConnected() && provider.loaded() && !provider.loadFailed() && !loading() && vide()
+  const sansDefaut = () => provider.kuaPanne() !== undefined && !config().model
+  const recus = () => server.isConnected() && provider.loaded() && !provider.loadFailed() && !loading()
+  const commence = () => recus() && (vide() || sansDefaut())
   const finit = () => !vide() && provider.isModelValid(parseModelString(config().model))
   return createMemo<boolean>((avant) => commence() || (avant && !finit()), false)
 }

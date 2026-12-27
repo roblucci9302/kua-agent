@@ -4,8 +4,9 @@
 // - `DELETE /kua/jeton` (M6b, « se déconnecter ») : le jeton est oublié, puis le travail en cours arrêté (arret.ts) ;
 //   `true` une fois tout arrêté. Rejouable.
 // - `PUT /kua/modeles` (M4b-2), corps : la liste traduite par l'extension (liste.ts), pour un moteur parti sans modèle.
-//   `true`, et chaque projet relit sa configuration ; 400 sans détail ; 409 si la liste en place n'est pas vide, ou si une
-//   session travaille, dans n'importe quel projet : la relecture arrêterait son travail.
+//   `true`, et chaque projet relit sa configuration ; `false` si le moteur a déjà ses modèles, que rien ne remplace : un don
+//   dont l'extension n'a pas eu la réponse n'est pas une panne ; 400 sans détail ; 409 si une session travaille, dans
+//   n'importe quel projet : la relecture arrêterait son travail.
 //
 // - Une API à part, comme celle des événements : ajoutée à RootHttpApi, elle obligerait les essais de Kilo à la servir.
 // - `Authorization` exige le mot de passe du serveur quand il existe ; sans lui, remise et retrait sont refusés ici. La liste
@@ -69,6 +70,7 @@ const handlers = HttpApiBuilder.group(JetonApi, "kua", (handlers) =>
           if (!liste) return yield* new HttpApiError.BadRequest({})
           // D'un seul tenant : la liste posée, chaque projet la relit, même si l'extension n'attend plus la réponse.
           return yield* Effect.gen(function* () {
+            if (KuaListe.pourvue()) return HttpServerResponse.jsonUnsafe(false)
             const occupees = yield* SessionStatus.busyAll()
             if (occupees.size > 0 || !KuaListe.poser(liste)) return yield* new HttpApiError.Conflict({})
             yield* disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true })

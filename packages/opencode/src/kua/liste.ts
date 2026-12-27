@@ -76,6 +76,13 @@ const sansModele = z.looseObject({
   provider: z.looseObject({ [FOURNISSEUR]: z.looseObject({ whitelist: z.tuple([]) }) }),
 })
 
+const avecModeles = z.looseObject({
+  provider: z.looseObject({ [FOURNISSEUR]: z.looseObject({ whitelist: z.array(z.string()).min(1) }) }),
+})
+
+/** Ce moteur a déjà ses modèles, du lancement ou d'un don dont l'extension n'a pas eu la réponse. */
+export const pourvue = () => avecModeles.safeParse(lireJson(process.env.KILO_CONFIG_CONTENT ?? "")).success
+
 /** Met la liste à la place de la liste VIDE du lancement ; faux, sans rien changer, si elle n'y est pas. */
 export function poser(recue: Liste): boolean {
   const enPlace = sansModele.safeParse(lireJson(process.env.KILO_CONFIG_CONTENT ?? ""))

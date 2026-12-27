@@ -35,6 +35,8 @@ export type PanneauDesModeles = {
   relireFournisseurs: () => Promise<void>
   relireReglages: () => Promise<void>
   relireTout: () => Promise<void>
+  /** Redit la dernière liste montrée, avec une raison de panne : la carte paraît, et redemande. */
+  direPanne: () => void
 }
 
 /**
@@ -53,22 +55,23 @@ export async function relireModeles(
 }
 
 /**
- * Ce panneau montre ce que sait l'accès : la même raison de panne ; et, le moteur pourvu, la liste de Kua et son modèle par
- * défaut. La liste vient des fournisseurs, le modèle des réglages : deux lectures, et l'une sans l'autre laisse le composeur
- * sans modèle, sans carte et sans recours.
+ * Ce panneau montre ce que sait l'accès : la même raison de panne ; la liste de Kua si le moteur est pourvu ; et jamais
+ * cette liste sans son modèle par défaut, même si l'accès ignore que le moteur l'a prise. La liste vient des fournisseurs,
+ * le modèle des réglages : deux lectures, et l'une sans l'autre laisse le composeur sans modèle et sans recours.
  */
 function aJour(acces: AccesDesPanneaux, panneau: PanneauDesModeles): boolean {
   const liste = panneau.fournisseurs() as { kuaPanne?: unknown; connected?: string[] } | null // as : le message `providersLoaded`
   if (liste?.kuaPanne !== acces.etat().kuaPanne) return false
-  if (!acces.pleine()) return true
+  if (!liste?.connected?.includes(FOURNISSEUR_KUA)) return !acces.pleine()
   const reglages = panneau.reglages() as { config?: { model?: unknown } } | null // as : le message `configLoaded`
-  return !!liste?.connected?.includes(FOURNISSEUR_KUA) && typeof reglages?.config?.model === "string"
+  return typeof reglages?.config?.model === "string"
 }
 
 /**
  * Juge un panneau sur ce qu'il montre, jamais sur les annonces reçues : le moteur peut changer pendant une lecture, une
  * lecture échouer, une annonce se perdre. `suivre` joue une relecture, ou aucune ; quand plus aucune ne tourne, un panneau
- * qui n'est pas à jour relit une fois, et une seule : une lecture qui échoue toujours ne tourne pas en boucle.
+ * qui n'est pas à jour relit une fois, et une seule : une lecture qui échoue toujours ne tourne pas en boucle. Le panneau
+ * dit alors la panne, et sa carte prend la suite.
  */
 export function tenirModeles(acces: () => AccesDesPanneaux | undefined, panneau: PanneauDesModeles) {
   let enCours = 0
@@ -87,9 +90,12 @@ export function tenirModeles(acces: () => AccesDesPanneaux | undefined, panneau:
     const source = acces()
     while (source && due && enCours === 0 && !aJour(source, panneau)) {
       due = false
-      await jouer(() =>
-        Promise.all([panneau.relireFournisseurs(), source.pleine() ? panneau.relireReglages() : undefined]),
-      )
+      await jouer(async () => {
+        const pourvu = source.pleine()
+        await Promise.all([panneau.relireFournisseurs(), pourvu ? panneau.relireReglages() : undefined])
+        if (!pourvu && !aJour(source, panneau)) await panneau.relireReglages()
+      })
+      if (!due && enCours === 0 && !aJour(source, panneau)) panneau.direPanne()
     }
   }
   return { suivre }

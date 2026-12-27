@@ -356,9 +356,10 @@ Ajouté :
 - `packages/opencode/src/kua/liste.ts`, servi par `jeton-route.ts` (M4b-2, voie stricte) : `PUT /kua/modeles`, la liste
   donnée à un moteur parti sans modèle. Corps : la configuration de `configurerModeles`, rien d'autre (256 Ko au plus,
   aucune référence `{file:…}` ni `{env:…}`). Elle prend la place de la liste VIDE dans `KILO_CONFIG_CONTENT`, puis
-  chaque projet ouvert relit sa configuration et tous les panneaux sont prévenus. Réponses : `true` ; 401 sans le mot de
-  passe, ou si le serveur du moteur n'en a pas ; 400 si le corps est autre chose ; 409 si la liste en place n'est pas
-  vide, ou si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
+  chaque projet ouvert relit sa configuration et tous les panneaux sont prévenus. Réponses : `true` ; `false` si le
+  moteur a déjà ses modèles, que rien ne remplace (l'extension sait alors qu'il est pourvu, même si la réponse à son premier
+  envoi s'est perdue) ; 401 sans le mot de passe, ou si le serveur du moteur n'en a pas ; 400 si le corps est autre chose ;
+  409 si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
@@ -757,9 +758,12 @@ Modifié :
   retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
   Connecté, un panneau montre ses modèles quel que soit l'ordre des événements : `tenirModeles` (`src/kua/connexion.ts`) le
   juge sur ce qu'il montre (liste, modèle par défaut des réglages, raison de la panne) après chaque relecture et après le
-  don de la liste, et le fait relire une fois s'il n'est pas à jour ; `creerOrdre` écarte des réglages lus avant ceux déjà
-  rendus. `src/KiloProvider.ts` les branche (`kua_change`) dans `reloadAfterAuthChange`, `refreshConfig`, à la fin de
-  `doInitializeConnection` et au retour du flux du moteur : sur une machine lente, la surveillance de Kilo le coupe, et
+  don de la liste, et le fait relire une fois s'il n'est pas à jour. Toujours pas : il dit une panne (`direPanne`), et la
+  carte, qui paraît aussi pour une liste sans son modèle par défaut, prend la suite. `creerOrdre` écarte des réglages que
+  `refreshConfig` a lus avant ceux déjà rendus, par lui ou par un enregistrement (`handleUpdateConfig`) ; les actions de
+  fournisseur de Kilo (`provider-actions.ts`), dont nos Réglages n'ouvrent plus l'écran, n'ont pas ce rang.
+  `src/KiloProvider.ts` les branche (`kua_change`) dans `reloadAfterAuthChange`, `refreshConfig`, à la fin de
+  `doInitializeConnection`, après un enregistrement, qui fait sauter les relectures, et au retour du flux du moteur : sur une machine lente, la surveillance de Kilo le coupe, et
   l'annonce de la liste (`global.disposed`) se perd. Essais : `tests/unit/kua/modeles-apres-connexion.test.ts`.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
 
