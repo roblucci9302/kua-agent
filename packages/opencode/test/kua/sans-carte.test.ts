@@ -26,13 +26,14 @@ import * as Bac from "@kilocode/sandbox"
 import { current, illisible, unrestricted, type Profile } from "@kilocode/sandbox"
 import { BackgroundProcess } from "@/kilocode/background-process"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy"
+import { KiloTask } from "@/kilocode/tool/task"
 import { Accords, selonLeClic } from "@/kua/bac-clic"
 import { consignesDuShell } from "@/kua/bac-consignes"
 import { Permission } from "@/permission"
 import { SessionID } from "@/session/schema"
 import type * as Tool from "@/tool/tool"
 import { disposeAllInstances } from "../fixture/fixture"
-import { agentDuMoteur, reglerLUtilisateur, rendreLaMachine, TEMOIN_DE_REPRISE } from "./decor-agent"
+import { agentDuMoteur, deleguer, reglerLUtilisateur, rendreLaMachine, TEMOIN_DE_REPRISE } from "./decor-agent"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
 import { poser } from "./decor-projet"
 import { CLIC, dialoguer, scene, type Demande, type Options, type Reponse } from "./decor-session"
@@ -186,9 +187,29 @@ const ORDINAIRES = [
   "zsh -n verifier.sh || sh -n verifier.sh",
   "node -e 'console.log(process.env.HOME)'",
   "node essai.js .env.example",
-  "node essai.js src/deploy.ts src/release.test.ts",
-  "node essai.js Release alarm firm",
+  "node essai.js src/release.test.ts src/deploy.spec.ts",
+  "node essai.js Release alarm firm --delimiter x",
+  // Chercher ou lire un mot n'est pas le faire.
+  'grep -rn "rm -rf" .',
+  "rg deploy src",
+  "cat scripts/deploy.ts",
+  "echo 'npm publish, puis rm -rf dist'",
+  "git status",
+  // Ceux-là ne sont pas sur la machine des essais : jugés, jamais lancés.
+  "true || npm test",
+  "true || npx vitest",
+  "true || eslint src",
+  "true || tsc --noEmit",
+  "true || cargo build --release",
+]
+/** Des cartes de trop, connues et acceptées : le mot est là, et seul un lecteur de la liste est cru sur parole. */
+const DE_TROP = [
   "node essai.js 'on peut rm ici'",
+  "node essai.js src/deploy.ts",
+  "find . -name 'deploy*'",
+  "sed -n 1,5p scripts/release.ts",
+  "sort src/deploy.ts",
+  "git log --grep deploy",
 ]
 const EFFACENT = [
   EFFACER,
@@ -212,6 +233,11 @@ const EFFACENT = [
   "npx rimraf@5 src",
   "rsync -a --delete src/ copie/",
   "rsync -a --delete-after src/ copie/",
+  "rsync -a --del src/ copie/",
+  "trap 'rm -rf src' EXIT",
+  'npx concurrently "rm -rf src" "vite"',
+  'npx concurrently "vite" "git clean -fd"',
+  "env FORCE=1 rm a.txt",
   "git rm a.txt",
   "git -C . clean -fd",
 ]
@@ -224,6 +250,11 @@ const PUBLIENT = [
   "./deploy.sh",
   "scripts/release.sh --vite",
   "node scripts/deploy.js",
+  "node -r dotenv/config scripts/deploy.js",
+  "npx zx scripts/deploy.mjs",
+  "npx tsx scripts/autoDeploy.ts",
+  "ansible-playbook deploy.yml",
+  'npx concurrently "npm publish" "vite"',
   "gh release create v1",
 ]
 const CACHEES = [
@@ -235,6 +266,7 @@ const CACHEES = [
   "eval ls",
   "$OUTIL a.txt",
   "$(echo rm) a.txt",
+  "npx concurrently \"sh -c 'ls'\" vite",
 ]
 const SECRETS = [
   "node essai.js .env",
@@ -254,6 +286,7 @@ describe("kua sans carte", () => {
     ["publier ou mettre en ligne", PUBLIENT],
     ["une ligne cachée dans une autre", CACHEES],
     ["nommer un fichier de secrets", SECRETS],
+    ["une carte de trop connue", DE_TROP],
   ] as const)
     test(`${quoi} : une question, où que ce soit dans la ligne ; refusée, rien ne part`, async () => {
       const ici = monde()
@@ -411,6 +444,95 @@ describe("kua sans carte", () => {
     expect(await lancerSansBac(sansCarte)).toEqual([false, expect.stringContaining("This command was not run")])
     expect(await lancerSansBac({ ...sansCarte, clic: true })).toEqual([true, ""])
     expect(await lancerSansBac({ manual: false })).toEqual([true, ""])
+  }, DELAI)
+
+  test("une règle écrite vaut pour chaque commande de la ligne, précédée de variables ou non, en arrière-plan aussi", async () => {
+    // Sans réseau : si une ligne part à tort, elle ne fait rien.
+    const LIGNES = ["npm install --offline x", "curl file:///absent"].flatMap((commande) => [
+      commande,
+      `cd src && ${commande}`,
+      `CI=1 ${commande}`,
+      `cd src && A=1 CI=1 ${commande} 2>&1 | tail -5`,
+    ])
+    const ici = monde({ permission: { bash: { "npm install *": "ask", "curl *": "deny" } } })
+    const issues = await parler(ici, (bash, _write, fond) =>
+      Effect.forEach(LIGNES, (command) =>
+        Effect.all([
+          appeler(bash, { command, description: "essai" }),
+          appeler(fond, { action: "monitor", command }),
+        ]),
+      ),
+    )
+    expect(issues.map((deux, n) => [LIGNES[n], ...deux.map((une) => [questions(une), une.departs.length])])).toEqual(
+      LIGNES.map((ligne) => {
+        const attendu = [ligne.includes("curl") ? [] : ["bash"], 0]
+        return [ligne, attendu, attendu]
+      }),
+    )
+    // Des variables devant une commande ordinaire ne coûtent pas de carte.
+    await sansQuestion(ici, [`CI=1 ${ORDINAIRE}`, `cd src && CI=1 node ../essai.js`])
+  }, DELAI)
+
+  test("en arrière-plan, une ligne qui commence par une commande permise n'emporte pas un fichier de secrets", async () => {
+    const LIGNES = ["ls && source .env && npm start", "ls; node essai.js .env"]
+    const issues = await parler(monde(), (_bash, _write, fond) =>
+      Effect.forEach(LIGNES, (command) => appeler(fond, { action: "monitor", command })),
+    )
+    expect(issues.map((issue, n) => [LIGNES[n], questions(issue), issue.departs.length])).toEqual(
+      LIGNES.map((ligne) => [ligne, ["bash"], 0]),
+    )
+  }, DELAI)
+
+  /** Ce que demande un sous-agent, dans la conversation que l'outil `task` lui a ouverte. */
+  const chezLeSousAgent = async (ici: Monde, chaine: readonly string[], ligne: string, conversation?: Permission.Ruleset) => {
+    const { permission } = await deleguer(ici, chaine, conversation)
+    const options = { nom: chaine.at(-1)!, parent: SessionID.make("ses_kua_bac_parent"), conversation: permission }
+    const issue = await une(ici, ligne, refuser, options)
+    return [questions(issue), issue.departs.length]
+  }
+  const DEUX_NIVEAUX = [
+    ["code", "general"],
+    ["code", "general", "general"],
+  ] as const
+  const PART = [[], 1]
+  const DEMANDE = [["bash"], 0]
+  const profond = (siens: object = {}) => monde({ subagent_depth: 4, ...siens })
+  const pourCode = (bash: object | string) => profond({ agent: { code: { permission: { bash } } } })
+
+  test("un vrai sous-agent, sur deux niveaux, demande ce que son appelant devait demander", async () => {
+    for (const chaine of DEUX_NIVEAUX) {
+      for (const [regle, ligne, attendu] of [
+        ["ask", ORDINAIRE, DEMANDE],
+        [{ "npm *": "ask" }, "npm test", DEMANDE],
+        [{ "npm *": "ask" }, "cd src && CI=1 npm test", DEMANDE],
+        [{ "npm *": "ask" }, ORDINAIRE, PART],
+        [{ "npm *": "ask", "npm test": "allow" }, "npm test", PART],
+        // Interdit à l'appelant : son sous-agent garde sa propre règle, mais il ne part pas sans rien dire.
+        [{ "node *": "deny" }, ORDINAIRE, DEMANDE],
+      ] as const)
+        expect([chaine, regle, ligne, await chezLeSousAgent(pourCode(regle), chaine, ligne)]).toEqual([chaine, regle, ligne, attendu])
+      const conversation = Permission.fromConfig({ bash: "ask" })
+      expect([chaine, await chezLeSousAgent(profond(), chaine, ORDINAIRE, conversation)]).toEqual([chaine, DEMANDE])
+      const ici = profond()
+      poser(ici.projet, { "kilo.json": { agent: { code: { permission: { bash: "ask" } } } } })
+      expect([chaine, "projet", await chezLeSousAgent(ici, chaine, ORDINAIRE)]).toEqual([chaine, "projet", DEMANDE])
+    }
+  }, DELAI)
+
+  test("sans règle écrite, rien ne change ; un sous-agent qui a la sienne la garde ; reprise, il suit les règles du jour", async () => {
+    for (const chaine of DEUX_NIVEAUX) expect(await chezLeSousAgent(profond(), chaine, ORDINAIRE)).toEqual(PART)
+    const sien = { code: { permission: { bash: "ask" } }, general: { permission: { bash: { "node *": "allow" } } } }
+    expect(await chezLeSousAgent(profond({ agent: sien }), DEUX_NIVEAUX[0], ORDINAIRE)).toEqual(PART)
+    const [libre, tenue] = [await deleguer(profond(), DEUX_NIVEAUX[0]), await deleguer(pourCode("ask"), DEUX_NIVEAUX[0])]
+    const ici = monde()
+    for (const [avant, apres, attendu] of [
+      [libre, tenue, DEMANDE],
+      [tenue, libre, PART],
+    ] as const) {
+      const conversation = KiloTask.refresh(avant.permission ?? [], apres.permission ?? [])
+      const issue = await une(ici, ORDINAIRE, refuser, { nom: "general", conversation })
+      expect([questions(issue), issue.departs.length]).toEqual([...attendu])
+    }
   }, DELAI)
 
   test("un sous-agent suit la même règle", async () => {

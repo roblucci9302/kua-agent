@@ -208,7 +208,10 @@ describe("kua arriere-plan ferme", () => {
         }),
       { permission: DEMANDER },
     )
-    expect(redemandee.demandes.map(({ permission, patterns }) => [permission, patterns])).toEqual([["bash", [SERVEUR]]])
+    expect(redemandee.demandes.map(({ permission, patterns }) => [permission, patterns])).toEqual([
+      // La ligne, puis chacune de ses commandes (M12c-c) : une règle écrite sur l'une d'elles vaut ici aussi.
+      ["bash", [SERVEUR, "echo pret", "exec sleep 300"]],
+    ])
     expect(ouvert(monde, redemandee)).toBe(true)
   }, DELAI)
 
