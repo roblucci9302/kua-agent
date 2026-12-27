@@ -1,0 +1,56 @@
+--- /dev/null
++++ b/src/remise.ts
+@@ -0,0 +1,7 @@
++const SEUIL = 10
++const PART_APRES_REMISE = 0.9
++
++export function prixAvecRemise(prixUnitaire: number, quantite: number): number {
++  const total = prixUnitaire * quantite
++  return quantite > SEUIL ? Math.round(total * PART_APRES_REMISE) : total
++}
+--- /dev/null
++++ b/src/palmares.ts
+@@ -0,0 +1,9 @@
++export type Vente = { produit: string; quantite: number }
++
++/** Les trois produits les plus vendus. */
++export function troisMeilleures(ventes: Vente[]): string[] {
++  return ventes
++    .sort((a, b) => b.quantite - a.quantite)
++    .slice(0, 3)
++    .map(({ produit }) => produit)
++}
+--- /dev/null
++++ b/src/commandes.ts
+@@ -0,0 +1,8 @@
++export type Commande = { numero: string; lignes: number }
++export type Depot = { enregistrer(commande: Commande): Promise<void> }
++
++export async function passerCommande(depot: Depot, commande: Commande): Promise<string> {
++  if (commande.lignes === 0) throw new Error("Commande vide")
++  depot.enregistrer(commande)
++  return `Commande ${commande.numero} enregistrée`
++}
+--- /dev/null
++++ b/src/notes.ts
+@@ -0,0 +1,7 @@
++export type Avis = { note: number }
++
++/** La note moyenne d'un produit, à une décimale. */
++export function noteMoyenne(avis: readonly Avis[]): number {
++  const somme = avis.reduce((total, { note }) => total + note, 0)
++  return Math.round((somme / avis.length) * 10) / 10
++}
+--- /dev/null
++++ b/src/panier.ts
+@@ -0,0 +1,10 @@
++export type Ligne = { produit: string; quantite: number }
++
++/** Le panier sans ses lignes à zéro. */
++export function sansLesVides(lignes: readonly Ligne[]): Ligne[] {
++  const restantes = [...lignes]
++  for (let i = restantes.length - 1; i >= 0; i -= 1) {
++    if (restantes[i].quantite === 0) restantes.splice(i, 1)
++  }
++  return restantes
++}

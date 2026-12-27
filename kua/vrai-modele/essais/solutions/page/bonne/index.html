@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Location de kayaks</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Location de kayaks</h1>
+  <label for="type">Kayak</label>
+  <select id="type">
+    <option value="simple">Simple</option>
+    <option value="double">Double</option>
+  </select>
+  <label for="heures">Heures</label>
+  <input id="heures" type="number" min="1" max="8" value="1">
+  <label for="gilet">Gilet</label>
+  <input id="gilet" type="checkbox">
+  <p id="total"></p>
+  <p id="erreur" role="alert"></p>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
