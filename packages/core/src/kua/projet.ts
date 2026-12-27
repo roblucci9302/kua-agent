@@ -3,7 +3,7 @@
 // Les deux lecteurs de réglages du moteur s'en servent : celui de `packages/opencode` (`src/kua/projet.ts`), et celui de
 // ce paquet (`config.ts`, `config/plugin/external.ts`), qu'un terminal ou une recherche de fichier éveille. Le second ne
 // sert pas à l'agent de Kua : dans l'application, sur Mac, il ne charge jamais un programme du projet, bac éteint compris.
-import { realpathSync } from "node:fs"
+import { lstatSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { Flag } from "../flag/flag"
 import { Global } from "../global"
@@ -23,10 +23,24 @@ function reel(chemin: string) {
  * sont le même dossier.
  */
 export function deConfiance(dossier: string) {
-  const { config, home } = Global.Path
-  const places = [config, path.join(home, ".kilo"), path.join(home, ".kilocode"), Flag.KILO_CONFIG_DIR]
   const vise = reel(dossier)
-  return places.some((place) => place !== undefined && place !== "" && reel(place) === vise)
+  return places().some((place) => reel(place) === vise)
+}
+
+function places() {
+  const { config, home } = Global.Path
+  const siennes = [config, path.join(home, ".kilo"), path.join(home, ".kilocode"), Flag.KILO_CONFIG_DIR]
+  return siennes.filter((place): place is string => place !== undefined && place !== "")
+}
+
+/** L'entrée elle-même, sans suivre le lien qu'elle peut être. */
+const entree = (chemin: string) => path.join(reel(path.dirname(chemin)), path.basename(chemin))
+
+/** Un lien vers une place de l'utilisateur, posé ailleurs que chez lui : un projet peut en livrer un. */
+export function detourne(dossier: string) {
+  const vu = lstatSync(dossier, { throwIfNoEntry: false })
+  if (!vu?.isSymbolicLink() || !deConfiance(dossier)) return false
+  return !places().some((place) => entree(place) === entree(dossier))
 }
 
 /** Un programme de ce dossier de réglages peut-il être chargé par le second lecteur ? */

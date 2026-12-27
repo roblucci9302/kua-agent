@@ -3,6 +3,11 @@
 // l'utilisateur doit encore corriger, ou lever une interdiction qu'il y a mise.
 import { constants } from "node:fs"
 import fs from "node:fs/promises"
+import path from "node:path"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { Global } from "@opencode-ai/core/global"
+import { detourne } from "@opencode-ai/core/kua/projet"
+import { dossierDuProjet } from "@opencode-ai/core/kua/racine"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
@@ -35,18 +40,45 @@ export const sain = (fichier: string) =>
     () => false,
   )
 
-/**
- * Un fichier de projet qui est un lien ne s'écrit pas : le suivre changerait un fichier d'ailleurs, le remplacer recopierait
- * dans le projet ce qu'il vise, clés comprises. Le catalogue de Kilo refuse déjà de même.
- */
-async function exigerSansLien(fichier: string) {
-  const vu = await fs.lstat(fichier).catch(() => undefined)
-  if (vu?.isSymbolicLink()) throw refuse(fichier, "this project file is a link; edit the file it points to")
+/** Les dossiers où un projet range ses réglages. */
+const RANGEMENTS = [".kilo", ".kilocode", ".opencode"]
+
+/** Le vrai chemin d'un fichier, qu'il existe ou non. */
+async function vraiChemin(fichier: string): Promise<string> {
+  const parent = path.dirname(fichier)
+  return fs.realpath(fichier).catch(async () => (parent === fichier ? fichier : path.join(await vraiChemin(parent), path.basename(fichier))))
 }
+
+const duProjet = (fichier: string) => origine(fichier) === "projet" || detourne(path.dirname(fichier))
+
+/**
+ * Où s'écrit un fichier de projet : dans ce projet, et nulle part ailleurs, que le lien soit le fichier ou son dossier. Sinon
+ * échoue : le suivre changerait un fichier d'ailleurs, le remplacer recopierait dans le projet ce qu'il vise, clés comprises.
+ */
+async function placeDansLeProjet(fichier: string) {
+  const vrai = await vraiChemin(fichier)
+  const dossier = path.dirname(fichier)
+  const ouvert = RANGEMENTS.includes(path.basename(dossier)) ? path.dirname(dossier) : dossier
+  const [ici, ...autour] = dossierDuProjet(ouvert).dossiers
+  // Le dossier personnel peut être un dépôt : il n'est pas pour autant le projet reçu dedans.
+  const maison = await vraiChemin(Global.Path.home)
+  const siens = [ici, ...autour.filter((un) => !FSUtil.contains(un, maison))]
+  const entree = await fs.lstat(fichier).catch(() => undefined)
+  const rompu = entree?.isSymbolicLink() && vrai === path.join(await vraiChemin(dossier), path.basename(fichier))
+  if (!rompu && origine(vrai) === "projet" && siens.some((un) => un !== undefined && FSUtil.contains(un, vrai))) return vrai
+  throw refuse(fichier, "this project file is a link that leaves the project; edit the file it points to")
+}
+
+/**
+ * Ce fichier peut-il recevoir un réglage du projet ouvert dans `dossier` ? Hors de git, la recherche remonte jusqu'aux
+ * réglages de l'utilisateur : y écrire « pour ce projet » vaudrait pour tous les autres.
+ */
+export const recoitDuProjet = (dossier: string, fichier: string) =>
+  duProjet(fichier) || FSUtil.contains(dossier, fichier)
 
 /** Pour qui réécrit des fichiers de toute origine : ceux d'un projet ont leurs propres règles. */
 export async function exigerSienSain(fichier: string) {
-  await (origine(fichier) === "utilisateur" ? exigerSain : exigerSansLien)(fichier)
+  await (duProjet(fichier) ? placeDansLeProjet : exigerSain)(fichier)
 }
 
 /** Le texte où écrire un réglage : un fichier vide, ou réduit à des commentaires, gagne un objet où le mettre. */
@@ -55,12 +87,17 @@ export function aCompleter(texte: string) {
   return queDesCommentaires(texte) ? `${texte.trimEnd()}\n{}\n` : texte
 }
 
+/** L'état d'un fichier à remplacer. Échoue s'il est protégé en écriture : un renommage passerait outre. */
+async function modifiable(fichier: string) {
+  const avant = await fs.stat(fichier).catch(() => undefined)
+  if (avant) await fs.access(fichier, constants.W_OK)
+  return avant
+}
+
 /** Remplace le fichier d'un coup : personne ne le lit à moitié écrit. Un lien reste un lien, les droits restent les mêmes. */
 export async function ecrire(fichier: string, texte: string) {
   const cible = await fs.realpath(fichier).catch(() => fichier)
-  const avant = await fs.stat(cible).catch(() => undefined)
-  // Un renommage passerait outre un fichier protégé en écriture.
-  if (avant) await fs.access(cible, constants.W_OK)
+  const avant = await modifiable(cible)
   const droits = avant ? avant.mode & 0o777 : 0o600
   await Filesystem.write(cible, texte, droits)
   // Le masque du système a pu en retirer.
@@ -69,8 +106,8 @@ export async function ecrire(fichier: string, texte: string) {
 
 /** Pour qui réécrit des fichiers de toute origine. */
 export async function ecrireSien(fichier: string, texte: string) {
-  if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
-  await exigerSansLien(fichier)
-  const avant = await fs.stat(fichier).catch(() => undefined)
-  await Filesystem.write(fichier, texte, avant && avant.mode & 0o777)
+  if (!duProjet(fichier)) return ecrire(fichier, texte)
+  const cible = await placeDansLeProjet(fichier)
+  const avant = await modifiable(cible)
+  await Filesystem.write(cible, texte, avant && avant.mode & 0o777)
 }

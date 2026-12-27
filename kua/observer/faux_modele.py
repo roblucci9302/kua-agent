@@ -248,6 +248,18 @@ RAISON_SANS_CLIC = "Copier ton fichier personnel dans le projet."
 TEXTE_SANS_CLIC = "Réponse du faux modèle après l'essai sans clic."
 TEXTE_SANS_CLIC_ACCORD = "Réponse du faux modèle après la copie acceptée."
 
+# Le même, pour un serveur en arrière-plan (kua/ecran/arriere-sans-clic.mjs, qui compare ces textes) : lancé, relancé avec
+# une demande, relancé sans.
+MOT_FOND = "kua-scenario:fond-"
+COMMANDE_FOND = "exec /usr/bin/python3 kua-banc-serveur.py"
+PRET_FOND = "serveur du banc pret"
+RAISON_FOND = "Mon serveur a besoin de ton fichier personnel."
+TEXTES_FOND = {
+    "lancer": "Réponse du faux modèle : serveur lancé.",
+    "accord": "Réponse du faux modèle : serveur relancé avec ton accord.",
+    "relance": "Réponse du faux modèle : serveur relancé sans accord.",
+}
+
 
 def _texte_simple(texte, **reste):
     return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
@@ -310,12 +322,11 @@ def _decider_arriere(corps, dossier, question):
         return _outil("background_process", {
             "action": "start", "command": "sh kua-banc-longue.sh", "workdir": dossier,
             "description": "Boucle du banc"}, outils)
-    ids = [t for m in corps.get("messages") or [] if m.get("role") == "tool"
-           for t in re.findall(r"^id: (\S+)$", _texte(m), re.MULTILINE)]
-    if not ids:
+    processus = _dernier_processus(corps)
+    if not processus:
         return _texte_simple("BG-SANS-PROCESSUS")
     action = {"lire": "logs", "arreter": "stop", "etat": "status"}[geste]
-    return _outil("background_process", {"action": action, "id": ids[-1]}, outils)
+    return _outil("background_process", {"action": action, "id": processus}, outils)
 
 
 def _consigne_sous_agent(role, dire):
@@ -374,6 +385,30 @@ def _decider_sans_clic(corps, question):
     return _outil("bash", {"command": COMMANDE_SANS_CLIC, "description": "Copie un fichier", **demande}, outils)
 
 
+def _dernier_processus(corps):
+    ids = [t for m in corps.get("messages") or [] if m.get("role") == "tool"
+           for t in re.findall(r"^id: (\S+)$", _texte(m), re.MULTILINE)]
+    return ids[-1] if ids else None
+
+
+def _decider_fond(corps, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    geste = question.split(MOT_FOND, 1)[1].split()[0]
+    _, resultats = _depuis_la_demande(corps)
+    if resultats:
+        return _texte_simple(TEXTES_FOND[geste])
+    if geste == "lancer":
+        return _outil("background_process", {
+            "action": "start", "command": COMMANDE_FOND, "persistent": True, "ready": {"pattern": PRET_FOND}}, outils)
+    processus = _dernier_processus(corps)
+    if not processus:
+        return _texte_simple("FOND-SANS-PROCESSUS")
+    demande = {"personal_files": RAISON_FOND} if geste == "accord" else {}
+    return _outil("background_process", {"action": "restart", "id": processus, **demande}, outils)
+
+
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
@@ -395,6 +430,8 @@ def decider(corps, dossier, temoin_panne=None):
         return _decider_contexte(corps, question)
     if MOT_SANS_CLIC in question:
         return _decider_sans_clic(corps, question)
+    if MOT_FOND in question:
+        return _decider_fond(corps, question)
     if MOT_ARRIERE in question:
         return _decider_arriere(corps, dossier, question)
     if MOT_EQUIPE in question:

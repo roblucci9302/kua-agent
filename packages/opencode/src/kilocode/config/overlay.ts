@@ -14,8 +14,9 @@ import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
 import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-2
+import { recoitDuProjet } from "@/kua/reglages-ecriture" // kua_change
 import { gardee, queDesCommentaires } from "@/kua/reglages-illisibles" // kua_change
-import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
+import { avecSiens, quiPrime, quiPrimeSurProjet, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfig } from "./config"
@@ -149,7 +150,9 @@ export namespace KilocodeConfigOverlay {
     const found = await Filesystem.findUp(dirs.toReversed(), input.directory, input.worktree)
     const roots = await Filesystem.findUp([...files], input.directory, input.worktree)
     const candidates = [...found.flatMap((dir) => files.map((file) => path.join(dir, file))), ...roots]
-    return candidates.find((file) => existsSync(file)) ?? path.join(input.directory, ".kilo", "kilo.jsonc")
+    // kua_change: outside git, the search also finds the user's own files
+    const siens = candidates.filter((file) => recoitDuProjet(input.directory, file))
+    return siens.find((file) => existsSync(file)) ?? path.join(input.directory, ".kilo", "kilo.jsonc") // kua_change
   }
 
   export function globalTarget() {
@@ -253,12 +256,16 @@ export namespace KilocodeConfigOverlay {
     const paths = await Promise.all(files.map((item) => canonicalize(item.path)))
     const at = paths.lastIndexOf(target)
     // A target that is not created yet is not listed; managed files still outrank it.
-    const later = at < 0 ? files.filter((item) => item.kind === "managed-file") : files.slice(at + 1)
+    // kua_change: so do the user's own config directories over a project's new file, except the one that loads first
+    const dessus = (item: (typeof files)[number]) =>
+      item.kind === "managed-file" ||
+      (input.scope === "project" && item.kind === "config-dir-file" && path.dirname(item.path) !== Global.Path.config)
+    const later = at < 0 ? files.filter(dessus) : files.slice(at + 1) // kua_change
     const lus = await lisibles(later, input) // kua_change: M12b-2, a file that the loader skips holds nothing back
     for (const item of lus.reverse()) {
       const text = item.garde ?? (await Bun.file(item.path).text()) // kua_change
       // kua_change: M12b-2, a project does not hold back what it has no say in
-      const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : parse(text)
+      const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : quiPrimeSurProjet(parse(text))
       if (clashes(lu, input.patch)) return { target, path: item.path }
     }
     return undefined

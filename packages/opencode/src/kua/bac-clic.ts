@@ -137,7 +137,7 @@ const fermer = Effect.fn("KuaBac.fermer")(function* (bac: Profile, appel: Appel)
 })
 
 /** Sur une seule ligne : la carte y retrouve la raison (`kilo-ui/src/kua/refus.ts`). */
-const pasPrepare = (cause: unknown) =>
+export const pasPrepare = (cause: unknown) =>
   new Error(
     `This command was not run: Kua could not prepare its protection. Go on with other work and tell the user. Reason: ${cause instanceof Error ? cause.message : String(cause)}`,
   )
@@ -164,6 +164,17 @@ const AIDE =
   "Nobody clicked to accept this command, so it could not read the user's home folder (outside the project) nor the user's own environment variables. If that is why it failed, run this one command again with `personal_files` and your reason: the user sees it and decides. If not, ignore this note."
 const AIDE_MAISON =
   "The open project is the user's home folder: without a click, commands cannot read its files. Suggest that the user opens the folder of the project itself, or run this one command again with `personal_files` and your reason: the user sees it and decides."
+
+/**
+ * En tête de ce que rend un programme en arrière-plan (M12c-b1). La carte la reconnaît à ses premiers mots et la dit dans la
+ * langue de l'utilisateur (`kilo-vscode/webview-ui/src/kua/arriere.ts`).
+ */
+export const AIDE_DE_FOND =
+  "Without a click from the user, a background process cannot read the user's home folder (outside the project) nor the user's own environment variables. If that is why this one fails, use `start` or `restart` again with `personal_files` and your reason: the user sees it and decides. If not, ignore this note."
+
+/** Un serveur parle longtemps : une seule ligne suffit, et une panne du réseau sur une autre ne la cache pas. */
+export const aButeSurLaFermeture = (journal: string) =>
+  journal.split("\n").some((ligne) => FERMETURE.test(ligne) && !RESEAU.test(ligne))
 
 /** Ce que rend une commande fermée, avec, si la fermeture a pu la faire échouer, comment demander. */
 export const avecAide = Effect.fn("KuaBac.avecAide")(function* <

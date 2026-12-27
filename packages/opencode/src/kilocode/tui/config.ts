@@ -14,6 +14,7 @@ import { GlobalBus } from "@/bus/global"
 import { Event } from "@/server/event"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { AppRuntime } from "@/effect/app-runtime"
+import { ecrireSien, recoitDuProjet } from "@/kua/reglages-ecriture" // kua_change
 
 export namespace KilocodeTuiConfig {
   export const Scope = z.enum(["project", "global"])
@@ -47,7 +48,7 @@ export namespace KilocodeTuiConfig {
     const next = merge(existing, input.patch)
     const output = file.endsWith(".jsonc") ? patchJsonc(before, next) : JSON.stringify(next, null, 2)
 
-    await Filesystem.write(file, output)
+    await ecrireSien(file, output) // kua_change
     // Notify connected TUIs so they hot-reload keybinds/theme/ui settings. Mirrors
     // Config.updateGlobal; directory "global" routes it to the TUI's global event handler.
     GlobalBus.emit("event", {
@@ -75,6 +76,7 @@ export namespace KilocodeTuiConfig {
     for (const dir of found) {
       for (const name of files) {
         const file = path.join(dir, name)
+        if (!recoitDuProjet(input.directory, file)) continue // kua_change: outside git, the search reaches the user's own
         if (await Bun.file(file).exists()) return file
       }
     }

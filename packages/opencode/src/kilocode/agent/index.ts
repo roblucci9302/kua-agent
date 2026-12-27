@@ -784,7 +784,7 @@ export async function remove(input: {
 
 // kua_change: start
 const nonRecrit = (name: string, file: string) => () => {
-  throw new RemoveError({ name, message: `the settings file ${file} is damaged, protected or a link; fix it first` })
+  throw new RemoveError({ name, message: `the settings file ${file} is damaged, protected or a link that leaves the project; fix it first` })
 }
 // kua_change: end
 

@@ -19,6 +19,11 @@ export function RaisonDeSortie(props: { sortie: Sortie }) {
           </div>
         )}
       </Show>
+      <Show when={props.sortie.persistant}>
+        <div data-slot="permission-hint" data-wrap data-kua="sortie-persistant">
+          {texteSortie(language.locale(), "persistant")}
+        </div>
+      </Show>
       <Show when={props.sortie.motif}>
         <div data-slot="permission-hint" data-wrap data-kua="sortie-motif">
           {texteSortie(language.locale(), "motif")}

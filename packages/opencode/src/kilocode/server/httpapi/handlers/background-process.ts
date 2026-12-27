@@ -1,7 +1,9 @@
 import { BackgroundProcess } from "@/kilocode/background-process"
 import { InstanceHttpApi } from "@/server/routes/instance/httpapi/api"
+import { refusDeRelancer } from "@/kua/arriere-plan" // kua_change: M12c-b1
 import { SessionID } from "@/session/schema"
 import { Effect } from "effect"
+import { HttpServerResponse } from "effect/unstable/http" // kua_change: M12c-b1
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 
 const missing = () => new HttpApiError.NotFound({})
@@ -39,6 +41,10 @@ export const backgroundProcessHandlers = HttpApiBuilder.group(InstanceHttpApi, "
     const restart = Effect.fn("BackgroundProcessHttpApi.restart")(function* (ctx: {
       params: { processID: BackgroundProcess.ID }
     }) {
+      // kua_change: start - M12c-b1: only the agent can start it again, in a sandbox judged for that launch
+      const message = yield* refusDeRelancer(ctx.params.processID)
+      if (message) return HttpServerResponse.jsonUnsafe({ _tag: "InvalidRequestError", message }, { status: 400 })
+      // kua_change: end
       const info = yield* Effect.promise(() => BackgroundProcess.restart(ctx.params.processID))
       if (!info) return yield* missing()
       return info

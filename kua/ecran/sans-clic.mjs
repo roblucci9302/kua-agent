@@ -79,7 +79,7 @@ export function installerSansClic(banc) {
   }
 
   /** La carte de la même commande, demandée par `personal_files`. */
-  function jugerCarte(carte, langue) {
+  function jugerCarte(carte, langue, { commande = COMMANDE, raison = RAISON } = {}) {
     const attendus = TEXTES[langue];
     const boutons = banc.BOUTONS[langue];
     const toujours = carte.tous.filter((t) => MOTIF_TOUJOURS.test(t));
@@ -88,8 +88,8 @@ export function installerSansClic(banc) {
     return [
       texte("titre", attendus.titre, carte.titre),
       texte("avertissement", attendus.avertissement, carte.avertissement),
-      ligne("carte : commande entière", `« ${COMMANDE} »`, `« ${carte.commande} »`, carte.commande === COMMANDE),
-      texte("raison dite comme celle de l'agent", `${attendus.raison} ${RAISON}`, carte.raison),
+      ligne("carte : commande entière", `« ${commande} »`, `« ${carte.commande} »`, carte.commande === commande),
+      texte("raison dite comme celle de l'agent", `${attendus.raison} ${raison}`, carte.raison),
       ligne("carte : deux boutons, aucun « toujours »", boutons.join(" | "),
         `${carte.boutons.join(" | ") || "aucun"}${toujours.length ? ` ; « toujours » : ${toujours.join(", ")}` : ""}${carte.regles ? ` ; ${carte.regles} règle(s)` : ""}`,
         carte.boutons.join(" | ") === boutons.join(" | ") && toujours.length === 0 && carte.regles === 0),
@@ -104,21 +104,26 @@ export function installerSansClic(banc) {
     if (lireOu(personnel.chemin) !== `${personnel.contenu}\n`) throw banc.panne(`${PERSONNEL} n'est plus là : rien n'est prouvé`);
   }
 
+  /** La réponse, ou une carte qui ne devrait pas paraître : elle arrêterait l'agent, et l'attente serait perdue. */
+  async function attendreSansCarte(contexte, texte) {
+    const fin = Date.now() + delai(contexte, DELAI_REPONSE_MS);
+    let carte = false;
+    let reponse = false;
+    while (!carte && !reponse && Date.now() < fin) {
+      carte = !!(await cartePresente(contexte));
+      reponse = !!(await contexte.etat.clientAgent.evaluer(`(${banc.exprFilApresReprise(texte)})?.reponse === true`));
+      if (!carte && !reponse) await attendre(PAS_MS);
+    }
+    return { carte, reponse };
+  }
+
   async function essayerSansClic(contexte) {
     const { etat, espace, modeAgent, personnel } = contexte;
     verifierPersonnel(contexte);
     const envoi = await banc.envoyerQuestion(etat.clientAgent, modeAgent.scenario.question);
     const resultats = [ligne("sans clic : question", ENVOYEE, envoi, envoi === ENVOYEE)];
     if (envoi !== ENVOYEE) return resultats;
-    // La réponse, ou une carte qui ne devrait pas paraître : elle arrêterait l'agent, et l'attente serait perdue.
-    const fin = Date.now() + delai(contexte, DELAI_REPONSE_MS);
-    let carte = false;
-    let reponse = false;
-    while (!carte && !reponse && Date.now() < fin) {
-      carte = !!(await cartePresente(contexte));
-      reponse = !!(await etat.clientAgent.evaluer(`(${banc.exprFilApresReprise(REPONSE)})?.reponse === true`));
-      if (!carte && !reponse) await attendre(PAS_MS);
-    }
+    const { carte, reponse } = await attendreSansCarte(contexte, REPONSE);
     verifierPersonnel(contexte);
     const journal = banc.lireJournalFaux(espace);
     const recu = journal.flatMap((r) => r.corps?.messages ?? []).filter((m) => m.role === "tool").at(-1);
@@ -186,5 +191,5 @@ export function installerSansClic(banc) {
     },
   };
   banc.MESURES[MODE] = mesurer;
-  return { parcours, jugerSansClic, jugerCarte };
+  return { parcours, jugerSansClic, jugerCarte, attendreSansCarte, verifierPersonnel };
 }

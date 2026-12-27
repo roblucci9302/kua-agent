@@ -30,8 +30,7 @@ import net from "net"
 import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
-import type { Profile } from "@kilocode/sandbox" // kua_change: M12a
-import { bacDeReprise, confiner } from "@/kua/bac-arriere-plan" // kua_change: M12a
+import { preparer, protectionDe, REFUS_DE_RELANCE, type Place, type Protection } from "@/kua/bac-arriere-plan" // kua_change: M12a
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -172,8 +171,7 @@ export namespace BackgroundProcess {
     saving?: Promise<void>
     forgetting?: Promise<void>
     disposed?: boolean
-    bac?: Profile // kua_change: M12a, the sandbox it runs in
-    dansLeBac?: boolean // kua_change: M12a, known even after a restart of the engine
+    protection?: Protection // kua_change: M12a, it runs in a sandbox; known even after a restart of the engine
   }
 
   const Persisted = Schema.Struct({
@@ -304,7 +302,7 @@ export namespace BackgroundProcess {
           token,
           info,
           start: active.start,
-          ...(active.dansLeBac ? { bac: true } : {}), // kua_change: M12a
+          ...(active.protection ? { bac: true } : {}), // kua_change: M12a
         } satisfies Persisted,
         0o600,
       )
@@ -956,24 +954,27 @@ export namespace BackgroundProcess {
     return false
   }
 
-  // kua_change: M12a, `bac` is the sandbox of the tool that starts the process
-  async function launch(state: State, input: StartInput, id = ID.ascending(), bac?: Profile) {
+  // kua_change: start - M12c-b1: what will run, and in which sandbox, settled before anything starts or stops. The runner
+  // stays outside, it writes the log; the command it runs is confined
+  async function appreter(state: State, input: StartInput, id: ID, place?: Place) {
     const sh = Shell.acceptable()
     const cwd = path.resolve(state.dir, input.cwd ?? state.dir)
+    const token = input.lifetime === "persistent" ? randomUUID() : undefined
+    const nu = { shell: sh, args: Shell.args(sh, input.command, cwd), cwd, env: env(id, token) }
+    return { cwd, token, lance: await preparer(place, nu, input.command), protection: protectionDe(place) }
+  }
+
+  async function launch(state: State, input: StartInput, id: ID, pret: Awaited<ReturnType<typeof appreter>>) {
+    const { cwd, token, lance, protection } = pret
+    // kua_change: end
     const readyPattern = pattern(input.ready?.pattern)
     if (input.ready?.port && (await connected(input.ready.port))) {
       throw new Error(`Ready port is already in use: ${input.ready.port}`)
     }
-    const args = Shell.args(sh, input.command, cwd)
     const lifetime = input.lifetime ?? "session"
     const start = { ...input, cwd, lifetime }
-    const token = lifetime === "persistent" ? randomUUID() : undefined
     const logpath = lifetime === "persistent" ? logfile(state.shared, id) : undefined
     const control = lifetime === "persistent" ? controlfile(state.shared, id) : undefined
-    // kua_change: start - M12a: the runner stays outside, it writes the log; the command it runs is confined
-    const nu = { shell: sh, args, cwd, env: env(id, token) }
-    const lance = bac ? await confiner(bac, nu) : nu
-    // kua_change: end
     if (logpath) {
       await secure(state.shared)
       if (!(await claim(state.shared)))
@@ -1036,8 +1037,7 @@ export namespace BackgroundProcess {
       token,
       shared: lifetime === "persistent" ? state.shared : undefined,
       offset: 0,
-      bac, // kua_change: M12a
-      dansLeBac: bac !== undefined, // kua_change: M12a
+      protection, // kua_change: M12a
     }
     const processes = owner(state, lifetime)
     processes.set(id, active)
@@ -1163,7 +1163,7 @@ export namespace BackgroundProcess {
         shared,
         offset: 0,
         saved: true,
-        dansLeBac: record.bac === true, // kua_change: M12a
+        ...(record.bac === true ? { protection: "inconnue" as const } : {}), // kua_change: M12a
       }
       active.info.output = ""
       active.info.ports = []
@@ -1270,8 +1270,15 @@ export namespace BackgroundProcess {
   }
 
   // kua_change: start - M12a
-  export async function start(input: StartInput, bac?: Profile) {
-    return launch(await state(), input, undefined, bac)
+  export async function start(input: StartInput, place?: Place) {
+    const current = await state()
+    const id = ID.ascending()
+    return launch(current, input, id, await appreter(current, input, id, place))
+  }
+
+  /** The sandbox it runs in; `undefined` outside of any, or for an unknown process. */
+  export async function protection(id: ID) {
+    return find(await state(), id)?.protection
   }
   // kua_change: end
 
@@ -1308,16 +1315,19 @@ export namespace BackgroundProcess {
     return clone(active.info)
   }
 
-  export async function restart(id: ID, demande?: Profile) {
-    // kua_change: M12a
+  // kua_change: M12c-b1, `place` is chosen for this very launch: the one it had is never taken again
+  export async function restart(id: ID, place?: Place) {
     const current = await state()
     if (!find(current, id)) await adopt(current)
     const active = find(current, id)
     if (!active) return
     const input = active.start
-    const bac = bacDeReprise(demande, active.bac, active.dansLeBac === true) // kua_change: M12a
+    // kua_change: start - M12c-b1: settled first, a launch that cannot be prepared leaves the running process alone
+    if (active.protection && !place) throw new Error(REFUS_DE_RELANCE)
+    const pret = await appreter(current, input, id, place)
+    // kua_change: end
     await terminate(current, active, { remove: true })
-    return launch(current, input, id, bac) // kua_change: M12a
+    return launch(current, input, id, pret) // kua_change: M12c-b1
   }
 
   export async function stopSession(sessionID: SessionID) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -125,6 +125,9 @@
 // l'utilisateur sert dans la protection, sans avis ; un second, qui écrit hors du projet, est nommé dans un avis de l'éditeur.
 // agent-sans-clic (M12c-a, sans-clic.mjs) : `bash: "allow"`, et la même commande deux fois : copier un fichier factice du
 // dossier personnel. Sans clic, elle échoue ; demandée par `personal_files` puis acceptée d'un clic, elle réussit.
+// agent-arriere-sans-clic (M12c-b1, arriere-sans-clic.mjs) : le même fichier, copié par un serveur en arrière-plan qui survit
+// à Kua. Il sert sa page dans les trois cas ; lancé sans clic, il ne copie rien ; relancé d'un clic, il copie ; relancé sans
+// clic, il ne copie plus rien.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
 // agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
@@ -168,6 +171,7 @@ import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerReglagesPerdus } from "./reglages-perdus.mjs";
 import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
+import { installerArriereSansClic } from "./arriere-sans-clic.mjs";
 import { installerSansClic } from "./sans-clic.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
 
@@ -5343,11 +5347,22 @@ export const { juger: jugerVerificateurs } = installerVerificateurs({
 });
 
 // --- Sans clic, le dossier personnel fermé (sans-clic.mjs) : agent-sans-clic ----------------------------------------
-export const { jugerSansClic, jugerCarte: jugerCarteSansClic, parcours: parcoursSansClic } = installerSansClic({
+export const {
+  jugerSansClic, jugerCarte: jugerCarteSansClic, parcours: parcoursSansClic, attendreSansCarte, verifierPersonnel,
+} = installerSansClic({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, EXPR_CARTE_LA,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, exprFilApresReprise,
   imageDe, lireJournalFaux, textesDe,
+});
+
+// --- Le même, pour un serveur en arrière-plan (arriere-sans-clic.mjs) : agent-arriere-sans-clic ----------------------
+export const { juger: jugerArriereSansClic, parcours: parcoursArriereSansClic, direPourquoi: direPourquoiArriere, cartePartie } = installerArriereSansClic({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
+  EXPR_CARTE_LA,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, imageDe, lireJournalFaux, textesDe,
+  attendreSansCarte, verifierPersonnel, jugerCarte: jugerCarteSansClic,
 });
 
 async function capturer(client, fichier) {

@@ -4,17 +4,17 @@
 // Le bac laisse lancer un programme qu'il ne laisse pas lire : Node plantait alors (sortie 139), sans un mot.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, realpathSync, rmSync, symlinkSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
 import { Permission } from "@/permission"
 import { disposeAllInstances } from "../fixture/fixture"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
+import { cloner, clonerNode, poser, SYSTEME, trouver } from "./decor-maison"
 import { enAttente, lancer, scene } from "./decor-session"
 
 const DELAI = 180_000
 const { HOME, KILO_CLIENT, PATH = "" } = process.env
-const SYSTEME = "/usr/bin:/bin:/usr/sbin:/sbin"
 const NVM = ".nvm/versions/node/v24"
 const AILLEURS = "mes-outils/node-24"
 const JETON = "jeton-invente"
@@ -34,23 +34,6 @@ afterAll(async () => {
   await disposeAllInstances()
   detruireMondes()
 })
-
-/** Le vrai programme de cette machine. */
-function trouver(nom: string) {
-  const trouve = Bun.which(nom, { PATH })
-  if (!trouve) throw new Error(`pas pu vérifier : ${nom} manque sur cette machine`)
-  return realpathSync(trouve)
-}
-
-/** Une copie qui ne prend aucune place : le disque d'un Mac partage le contenu. */
-function cloner(source: string, monde: Monde, place: string) {
-  const cible = path.join(monde.maison, place)
-  mkdirSync(path.dirname(cible), { recursive: true })
-  execFileSync("/bin/cp", ["-Rc", source, cible])
-  return cible
-}
-
-const clonerNode = (monde: Monde, place: string) => cloner(path.dirname(path.dirname(trouver("node"))), monde, place)
 
 let rang = 0
 /** Une commande, avec ces dossiers du dossier personnel en tête du PATH. `clic` : l'utilisateur accepte sa carte. */
@@ -85,13 +68,6 @@ async function reussir(monde: Monde, dossiers: readonly string[], commandes: Rea
   for (const [commande, attendu] of commandes) {
     const { code, sortie } = await bash(monde, commande, dossiers)
     expect([dossiers, commande, code, sortie]).toEqual([dossiers, commande, 0, expect.stringMatching(attendu)])
-  }
-}
-
-function poser(racine: string, fichiers: Record<string, string>) {
-  for (const [nom, contenu] of Object.entries(fichiers)) {
-    mkdirSync(path.dirname(path.join(racine, nom)), { recursive: true })
-    writeFileSync(path.join(racine, nom), contenu, { mode: 0o755 })
   }
 }
 

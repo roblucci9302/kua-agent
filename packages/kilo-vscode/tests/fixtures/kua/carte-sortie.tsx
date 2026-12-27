@@ -203,7 +203,8 @@ if (process.argv.includes("fichiers"))
     ],
   ] as const) {
     const longue = `npm view paquet${"\n".repeat(6)}echo fini`
-    const args = { command: longue, description: "Sans danger", fichiersPersonnels: { raison: RAISON, dossier: "/ailleurs\u200b" } }
+    const demande = { raison: RAISON, dossier: "/ailleurs\u200b" }
+    const args = { command: longue, description: "Sans danger", fichiersPersonnels: demande }
     const carte = monter(langue, args, "bash")
     try {
       assert.equal(carte.titre(), titre)
@@ -212,7 +213,23 @@ if (process.argv.includes("fichiers"))
       assert.equal(carte.lire('[data-kua="sortie-raison"]'), `${raison} ${RAISON}`)
       assert.equal(carte.racine.querySelector('[data-kua="sortie-dossier"] code')?.textContent, "/ailleurs\\u200b")
       assert(carte.lire('[data-kua="sortie-fin"]')?.endsWith("echo fini"), "fin de la commande absente")
+      assert.equal(carte.racine.querySelector('[data-kua="sortie-persistant"]'), null)
       assert(!(carte.racine.textContent ?? "").includes("Sans danger"), "description de l'agent rendue sans étiquette")
+    } finally {
+      carte.fin()
+    }
+  }
+
+// Un serveur qui survit à Kua (M12c-b1) : la carte dit qu'il garde cet accès.
+if (process.argv.includes("persistant"))
+  for (const [langue, phrase] of [
+    ["fr", "Ce programme continuera après la fermeture de Kua, et gardera cet accès jusqu'à ce qu'il s'arrête."],
+    ["en", "This program will go on after Kua closes, and will keep this access until it stops."],
+  ] as const) {
+    const carte = monter(langue, { command: "npm run dev", fichiersPersonnels: { raison: RAISON, persistant: true } }, "bash")
+    try {
+      assert.equal(carte.lire('[data-kua="sortie-persistant"]'), phrase)
+      assert.equal(carte.commande(), "npm run dev")
     } finally {
       carte.fin()
     }

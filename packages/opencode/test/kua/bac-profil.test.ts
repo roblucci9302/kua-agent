@@ -12,7 +12,6 @@ import { InstanceState } from "@/effect/instance-state"
 import { profile, profilDuProjet } from "@/kilocode/sandbox/policy"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { SandboxStore } from "@/kilocode/sandbox/store"
-import { bacDeReprise } from "@/kua/bac-arriere-plan"
 import { estSecret, fermerLaMaison, LieuxCourants, refuserLecture } from "@/kua/bac"
 import { TRUNCATION_DIR } from "@/tool/truncation-dir"
 import { provideInstance, testInstanceStoreLayer } from "../fixture/fixture"
@@ -557,13 +556,5 @@ describe("kua bac : profil", () => {
     symlinkSync(monde.maison, chez(".deno/bin"))
     expect(await lisible("rangement/bin/x", contexte(a))).toBe(true)
     expect(await lisible("Documents/x", contexte(a))).toBe(false)
-  })
-
-  test("un serveur lancé dans le bac ne repart jamais dehors", () => {
-    const bac = profilDe(creerMonde())
-    expect(() => bacDeReprise(undefined, undefined, true)).toThrow("sandbox")
-    expect(bacDeReprise(undefined, bac, true)).toBe(bac)
-    expect(bacDeReprise(bac, undefined, true)).toBe(bac)
-    expect(bacDeReprise(undefined, undefined, false)).toBeUndefined()
   })
 })

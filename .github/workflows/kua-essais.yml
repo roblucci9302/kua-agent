@@ -52,7 +52,7 @@ jobs:
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
-        kua sans accord : ecran >=3
+        kua sans accord : ecran >=6
         kua editeur : ecran >=2
         kua projet : avertissement >=6
         kua projet : verificateurs >=2
@@ -171,6 +171,7 @@ jobs:
         ./test/kua/bac-lecture.test.ts
         ./test/kua/bac-https.test.ts
         ./test/kua/sans-accord.test.ts
+        ./test/kua/arriere-plan-ferme.test.ts
         ./test/kua/editeur.test.ts
         ./test/kua/projet-reglages.test.ts
         ./test/kua/interrupteurs.test.ts
@@ -198,6 +199,9 @@ jobs:
         ./test/kilocode/marketplace-plugin.test.ts
         ./test/kilocode/config/config.test.ts
         ./test/kilocode/server/config-overlay.test.ts
+        ./test/kilocode/server/config-sources.test.ts
+        ./test/kilocode/server/tui-config.test.ts
+        ./test/kilocode/snapshot-track-timeout.test.ts
         ./test/kilocode/mcp-migrator.test.ts
         ./test/mcp/lifecycle.test.ts
         ./test/kilocode/sandbox/config-network.test.ts
@@ -260,7 +264,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "128"
+      FICHIERS_MOTEUR_ATTENDUS: "132"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -274,12 +278,13 @@ jobs:
         kua reprise moteur >=18
         kua limite moteur >=2
         kua bac : defaut >=6
-        kua bac : profil >=22
+        kua bac : profil >=21
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
         kua bac : https >=2
         kua sans accord >=18
+        kua arriere-plan ferme >=14
         kua editeur >=13
         kua projet : reglages >=23
         kua projet : reglages de l'utilisateur >=24
@@ -288,8 +293,8 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
-        kua reglages : fichier casse >=65
-        kua reglages : ecriture >=15
+        kua reglages : fichier casse >=77
+        kua reglages : ecriture >=21
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42

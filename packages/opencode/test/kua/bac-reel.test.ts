@@ -1402,9 +1402,12 @@ describe("kua bac reel", () => {
             yield* Effect.promise(() => controler(journal))
           })
           yield* verifier
-          // Relancé par l'écran, sans outil ni bac autour : il repart dans le même bac.
+          // Sans outil ni bac autour, comme le demanderait l'écran : refusé, et il sert toujours. L'agent, lui, le relance.
+          const refus = yield* Effect.promise(() => BackgroundProcess.restart(id).then(() => "relancé", String))
+          expect(refus).toContain("Ask the agent")
+          yield* verifier
           rmSync(port)
-          yield* Effect.promise(() => BackgroundProcess.restart(id))
+          yield* outil({ action: "restart", id })
           yield* verifier
           rmSync(port)
           yield* outil({ action: "stop", id })

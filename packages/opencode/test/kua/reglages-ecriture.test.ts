@@ -1,6 +1,7 @@
 // kua_change: essais de Kua. Réécrire un fichier de réglages de l'utilisateur, qui peut porter des clés : ses droits et son lien
 // restent, et personne ne le lit à moitié écrit. La couture : chaque geste qui le réécrit, sur de vrais fichiers. Un fichier
-// d'un projet garde ses droits ; s'il est un lien, Kua n'écrit ni là où il mène, ni une copie dans le projet.
+// d'un projet garde ses droits ; s'il est un lien qui sort du projet, Kua n'écrit ni là où il mène, ni une copie dans le
+// projet.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
   chmodSync,
@@ -10,6 +11,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -20,9 +22,10 @@ import { Effect } from "effect"
 import { Global } from "@opencode-ai/core/global"
 import { migrateTuiConfig } from "@/config/tui-migrate"
 import * as AgentsDeKilo from "@/kilocode/agent"
+import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { remove } from "@/kilocode/marketplace/installer"
 import { patchPlugin } from "@/kilocode/marketplace/plugin-config"
-import { ecrire } from "@/kua/reglages-ecriture"
+import { ecrire, ecrireSien } from "@/kua/reglages-ecriture"
 import { patchPluginConfig } from "@/plugin/install"
 import { cliIt } from "../lib/cli-process"
 import { creerMonde, detruireMondes } from "./decor-bac"
@@ -147,6 +150,15 @@ describe("kua reglages : ecriture", () => {
     expect([readFileSync(ou, "utf8"), droits(ou)]).toEqual([REGLAGES, 0o400])
   })
 
+  test("un fichier d'un projet protégé en écriture n'est pas remplacé, et l'échec se dit", async () => {
+    const { projet } = creerMonde()
+    const ou = path.join(projet, ".kilo", "opencode.json")
+    poser(projet, { ".kilo/opencode.json": REGLAGES })
+    chmodSync(ou, 0o400)
+    expect(await patchPluginConfig(greffon(projet, false))).toMatchObject({ ok: false, code: "patch_failed" })
+    expect([readFileSync(ou, "utf8"), droits(ou)]).toEqual([REGLAGES, 0o400])
+  })
+
   test("un fichier d'un projet garde ses droits ; neuf, il a ceux de la machine", async () => {
     const { projet } = creerMonde()
     const ou = path.join(projet, ".kilo", "opencode.json")
@@ -191,5 +203,56 @@ describe("kua reglages : ecriture", () => {
       // Le geste peut échouer en disant pourquoi ; seul compte ce qu'il laisse sur le disque.
       await Promise.resolve(faire(projet)).catch(() => {})
       expect(etat()).toEqual(avant)
+      // Le même lien, resté dans le projet, est suivi : le projet range ses réglages où il veut.
+      const range = path.join(projet, "rangement", "reglages")
+      poser(projet, { "rangement/reglages": contenu })
+      rmSync(lien)
+      symlinkSync(range, lien)
+      await faire(projet)
+      expect([readFileSync(range, "utf8") === contenu, lstatSync(lien).isSymbolicLink()]).toEqual([false, true])
     })
+
+  for (const [geste, nom, contenu, faire] of [
+    ["installer un greffon", "opencode.json", REGLAGES, (projet: string) => patchPluginConfig(greffon(projet, false))],
+    ["retirer un agent", "kilo.jsonc", REGLAGES, (projet: string) => retirerAgent(projet, "project")],
+  ] as const)
+    for (const [ou, dossier] of [
+      ["les réglages de l'utilisateur", () => Global.Path.config],
+      ["un autre dossier à lui", () => path.join(Global.Path.config, "ailleurs")],
+    ] as const)
+      test(`${geste} : le dossier de réglages du projet, relié à ${ou}, n'y laisse rien écrire`, async () => {
+        const { projet } = creerMonde()
+        poser(dossier(), { [nom]: contenu })
+        symlinkSync(dossier(), path.join(projet, ".kilo"))
+        await Promise.resolve(faire(projet)).catch(() => {})
+        expect(readFileSync(path.join(dossier(), nom), "utf8")).toBe(contenu)
+      })
+
+  test("un dossier personnel qui est un dépôt n'est pas le projet reçu dedans", async () => {
+    const { projet, maison } = creerMonde({ projet: "maison/recu" })
+    const avant = process.env.KILO_TEST_HOME
+    process.env.KILO_TEST_HOME = maison
+    try {
+      renameSync(path.join(projet, ".git"), path.join(maison, ".git"))
+      poser(maison, { "a-moi.json": REGLAGES, "recu/.kilo/lisez.txt": "", "rangement/kilo.jsonc": REGLAGES })
+      symlinkSync(path.join(maison, "a-moi.json"), path.join(projet, ".kilo", "opencode.json"))
+      expect(await patchPluginConfig(greffon(projet, false))).toMatchObject({ ok: false, code: "patch_failed" })
+      expect(readFileSync(path.join(maison, "a-moi.json"), "utf8")).toBe(REGLAGES)
+      // La page des Réglages, elle, suit le lien d'elle-même avant d'écrire.
+      const page = { directory: projet, worktree: maison, scope: "project", set: { username: "autre" } } as const
+      const refus = await KilocodeConfigWriter.write(page).then(
+        () => undefined,
+        (cause: unknown) => JSON.stringify(cause),
+      )
+      expect(refus).toContain("leaves the project")
+      expect(readFileSync(path.join(maison, "a-moi.json"), "utf8")).toBe(REGLAGES)
+      // L'utilisateur, lui, relie son dossier de réglages où il veut.
+      symlinkSync(path.join(maison, "rangement"), path.join(maison, ".kilo"))
+      await ecrireSien(path.join(maison, ".kilo", "kilo.jsonc"), "{}")
+      expect(readFileSync(path.join(maison, "rangement", "kilo.jsonc"), "utf8")).toBe("{}")
+    } finally {
+      if (avant === undefined) delete process.env.KILO_TEST_HOME
+      else process.env.KILO_TEST_HOME = avant
+    }
+  })
 })

@@ -308,6 +308,13 @@ export function profilDuProjet(ctx: InstanceContext, config: Config.Info, lieux?
 export function profilDesVerificateurs(ctx: InstanceContext, config: Config.Info, lieux?: Bac.Lieux) {
   return profile(ctx, "deny", limits(SandboxConfig.resolve(config)).writablePaths, [], lieux, true)
 }
+
+// M12c-b1: the sandbox of a background process born in one, when the user has turned the sandbox off since
+export function profilDeReprise(ctx: InstanceContext, config: Config.Info, lieux?: Bac.Lieux) {
+  const allume = SandboxConfig.resolve({ sandbox: { ...config.sandbox, enabled: undefined } })
+  const { mode, allowedHosts, writablePaths } = limits(allume)
+  return profile(ctx, mode, writablePaths, allowedHosts, lieux)
+}
 // kua_change: end
 
 const read = Effect.fn("SandboxPolicy.read")(function* (directory: string, sessionID: SessionID) {

@@ -13,7 +13,7 @@ import { BasicTool } from "@kilocode/kilo-ui/basic-tool"
 import { ToolRegistry, type ToolProps } from "@kilocode/kilo-ui/message-part"
 import { useLanguage } from "../../context/language" // kua_change
 import { texteKua } from "../../kua/textes" // kua_change
-import { rangeesArriere, valeurArriere } from "../../kua/arriere" // kua_change
+import { rangeesArriere, separerLAide, valeurArriere } from "../../kua/arriere" // kua_change
 import { ArretArriere, suivreArriere } from "../../kua/arriere-arret" // kua_change
 
 /** Tools that should be open by default in the VS Code sidebar. */
@@ -97,7 +97,8 @@ function BackgroundProcessTool(props: ToolProps) {
   )
   const champ = (nom: string) => texteKua(language.locale(), `kua.arriere.champ.${nom}`) ?? nom
   // kua_change: end
-  const data = createMemo(() => structured(props.output, props.status === "completed" && STRUCTURED_ACTIONS.has(act())))
+  const separe = createMemo(() => separerLAide(props.output)) // kua_change: M12c-b1
+  const data = createMemo(() => structured(separe().reste, props.status === "completed" && STRUCTURED_ACTIONS.has(act())))
   const id = createMemo(() => find(data().rows, "Process id") ?? text(props.metadata.processID) ?? text(props.input.id))
   // kua_change: start - l'état lu au moteur passe avant celui écrit dans la carte, qui a pu changer depuis
   const suivi = suivreArriere(props, () => id())
@@ -134,6 +135,12 @@ function BackgroundProcessTool(props: ToolProps) {
     >
       <Show when={rows().length > 0 || data().output}>
         <div data-component="background-process-details">
+          {/* kua_change: M12c-b1, what the engine tells the agent in English, in the user's language */}
+          <Show when={separe().aide}>
+            <div data-component="background-process-fields" data-kua="arriere-aide">
+              <div data-slot="background-process-label">{texteKua(language.locale(), "kua.arriere.aide")}</div>
+            </div>
+          </Show>
           <Show when={rows().length > 0}>
             <div data-component="background-process-fields">
               <For each={rows()}>
