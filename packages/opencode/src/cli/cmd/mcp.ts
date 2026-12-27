@@ -429,7 +429,7 @@ async function resolveConfigPath(baseDir: string, global = false) {
 async function addMcpToConfig(name: string, mcpConfig: ConfigMCPV1.Info, configPath: string) {
   let text = "{}"
   // kua_change: start - lazy, as below
-  const { aCompleter, exigerSienSain } = await import("@/kua/reglages-ecriture")
+  const { aCompleter, ecrireSien, exigerSienSain } = await import("@/kua/reglages-ecriture")
   await exigerSienSain(configPath)
   // kua_change: end
   if (await Filesystem.exists(configPath)) {
@@ -445,7 +445,7 @@ async function addMcpToConfig(name: string, mcpConfig: ConfigMCPV1.Info, configP
   const result = KilocodeMcpConfig.format(configPath, applyEdits(text, edits))
   // kilocode_change end
 
-  await Filesystem.write(configPath, result)
+  await ecrireSien(configPath, result) // kua_change
 
   return configPath
 }

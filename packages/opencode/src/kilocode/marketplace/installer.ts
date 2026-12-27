@@ -28,7 +28,7 @@ import type {
 } from "./schema"
 import * as Paths from "./paths"
 import { buildMcpEntry } from "./mcp-entry"
-import { exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
+import { ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 
 export { isSafeId } from "./paths"
 export { buildMcpEntry, normalizeMcpEntry, substituteParams } from "./mcp-entry"
@@ -304,7 +304,7 @@ async function stripPluginFromFile(file: string, identity: string) {
     text,
     modify(text, ["plugin"], next, { formattingOptions: { tabSize: 2, insertSpaces: true } }),
   )
-  await Filesystem.write(file, out)
+  await ecrireSien(file, out) // kua_change
   return "removed"
 }
 

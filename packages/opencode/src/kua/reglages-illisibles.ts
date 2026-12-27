@@ -1,16 +1,17 @@
 // kua_change: module de Kua. Un fichier de réglages de l'utilisateur mal écrit, refusé ou illisible n'emporte que lui : sa
 // dernière version correcte, gardée à part, reste en vigueur, interdictions comprises. Sans elle, ce qu'il interdisait est
-// inconnu : l'agent ne peut que lire, sans carte, donc sans accord possible. Un fichier supprimé, `{}` ou réduit à des
-// commentaires est un choix : sa version gardée part avec lui. À 0 octet, ou rien que des espaces, c'est une écriture
-// interrompue : la version gardée sert. Réécrire un fichier : `reglages-ecriture.ts`.
+// inconnu : l'agent ne peut que lire, sans carte, donc sans accord possible. Un fichier supprimé ou réduit à des commentaires
+// est un choix : sa version gardée part avec lui ; un vrai `{}` la remplace, comme toute version correcte. À 0 octet, ou rien
+// que des espaces, c'est une écriture interrompue : la version gardée sert. Réécrire un fichier : `reglages-ecriture.ts`.
 import { createHash, randomUUID } from "node:crypto"
 import { accessSync, constants, lstatSync } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
+import { Global } from "@opencode-ai/core/global"
 import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Effect } from "effect"
-import { parse, stripComments } from "jsonc-parser"
+import { parse, stripComments, type ParseError } from "jsonc-parser"
 import type { Info, Warning } from "@/config/config"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { isRecord } from "@/util/record"
@@ -57,11 +58,12 @@ export const blanc = (texte: string) => texte.trim() === ""
 /** Des commentaires et rien d'autre : l'utilisateur a tout retiré. */
 export const queDesCommentaires = (texte: string) => !blanc(texte) && blanc(stripComments(texte))
 
-/** Ce texte ne règle rien, et c'est voulu. */
-function sansReglage(texte: string) {
-  if (queDesCommentaires(texte)) return true
-  const lu: unknown = parse(texte)
-  return isRecord(lu) && Object.keys(lu).length === 0
+/** Aucune version gardée, ou un vrai `{}`, qui ne disait rien : un fichier vidé ne perd rien. */
+export function rienAPerdre(copie: string | undefined) {
+  if (copie === undefined) return true
+  const fautes: ParseError[] = []
+  const lu: unknown = parse(copie, fautes)
+  return fautes.length === 0 && isRecord(lu) && Object.keys(lu).length === 0
 }
 
 /** L'avis d'une référence `{file:…}` qui ne mène à rien. `cible` : jamais une valeur, seulement ce que le fichier écrit. */
@@ -130,13 +132,13 @@ export function lire<E, R>(fichier: string, lecteur: Lecteur<E, R>, avis: Warnin
     }
     const lu = ou === "ferme" ? { cause: refusDuSysteme(fichier) } : yield* essayer(lecteur.texte)
     if ("info" in lu && !blanc(lu.texte)) {
-      yield* sansReglage(lu.texte) ? oublier(fichier) : garder(fichier, lu.texte)
+      // Des commentaires seuls ressemblent à un fichier coupé après son en-tête : ce n'est pas une version à garder.
+      yield* queDesCommentaires(lu.texte) ? oublier(fichier) : garder(fichier, lu.texte)
       avis.push(...lu.notes)
       return lu.info
     }
     const ancien = yield* Effect.promise(() => gardee(fichier))
-    // Vide depuis toujours : rien n'est perdu.
-    if ("info" in lu && ancien === undefined) return vide
+    if ("info" in lu && rienAPerdre(ancien)) return vide
     yield* Effect.logWarning("kua: damaged settings file", { path: fichier })
     const copie = yield* essayer(Effect.succeed(ancien))
     const sert = "info" in copie && !blanc(copie.texte) ? copie : undefined
@@ -179,6 +181,13 @@ const SANS_EFFET = new Set([
   "todowrite",
 ])
 
+/** « ~/ » dans le dossier personnel, sinon en entier : ce texte va au modèle et à l'écran. */
+function court(fichier: string) {
+  const dedans = path.relative(Global.Path.home, fichier)
+  const dehors = dedans === "" || dedans.split(path.sep)[0] === ".." || path.isAbsolute(dedans)
+  return dehors ? fichier : `~/${dedans.replaceAll(path.sep, "/")}`
+}
+
 /**
  * Le refus d'une demande tant que des interdictions sont inconnues. Un refus, pas une question : rien ne peut l'accepter à
  * la place de l'utilisateur. Hors du projet, seuls les outils de fichiers (`filepath`) passent : ceux qui écrivent demandent
@@ -188,13 +197,14 @@ export function refus(
   demande: Pick<PermissionV1.Request, "permission" | "patterns"> & { readonly metadata?: Readonly<Record<string, unknown>> },
   fichiers: readonly string[] | undefined,
 ) {
-  if (!fichiers?.length) return undefined
+  const [premier] = fichiers ?? []
+  if (premier === undefined) return undefined
   // Une ressource MCP se demande comme une lecture (`session/tools.ts`), mais c'est le serveur qui répond.
   const mcp = demande.patterns.some((motif) => motif.startsWith("mcp:"))
   if (!mcp && SANS_EFFET.has(demande.permission)) return undefined
   if (demande.permission === "external_directory" && typeof demande.metadata?.filepath === "string") return undefined
   const raison =
-    `The settings file ${JSON.stringify(fichiers[0])} is damaged and Kua has no correct version of it: until it is fixed, ` +
+    `The settings file ${JSON.stringify(court(premier))} is damaged and Kua has no correct version of it: until it is fixed, ` +
     `you can only read, list and search. Do not try another way. Ask the user to fix this file, then to click "Reload" at the top of Settings.`
   return new PermissionV1.DeniedError({ ruleset: [], raison })
 }

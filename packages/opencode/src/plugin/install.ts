@@ -15,7 +15,7 @@ import { isRecord } from "@/util/record"
 
 import { parsePluginSpecifier, readPackageThemes, readPluginPackage, resolvePluginTarget } from "./shared"
 import { pluginIdentity } from "@/kilocode/marketplace/plugin-spec" // kilocode_change
-import { exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
+import { ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 
 type Mode = "noop" | "add" | "replace"
 type Kind = "server" | "tui"
@@ -84,7 +84,7 @@ const defaultInstallDeps: InstallDeps = {
 const defaultPatchDeps: PatchDeps = {
   readText: (file) => Filesystem.readText(file),
   write: async (file, text) => {
-    await Filesystem.write(file, text)
+    await ecrireSien(file, text) // kua_change
   },
   exists: (file) => Filesystem.exists(file),
   files: (dir, name) => ConfigPaths.fileInDirectory(dir, name),

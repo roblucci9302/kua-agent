@@ -13,7 +13,7 @@ import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
-import { exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
+import { ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -806,7 +806,7 @@ async function removeConfigAgent(name: string, sources: KilocodeConfigSources.So
     const parsed = parseJsonc(next)
     const final =
       parsed.default_agent === name ? applyEdits(next, modify(next, ["default_agent"], undefined, opts)) : next
-    await Bun.write(file, final)
+    await ecrireSien(file, final, (ou, dit) => Bun.write(ou, dit)) // kua_change
     found = true
   }
 

@@ -10,7 +10,7 @@ import { ConfigVariable } from "@/config/variable"
 import { ProviderModels } from "@/kilocode/config/provider-models"
 import { Filesystem } from "@/util/filesystem"
 import { origine } from "./autorisations-reglages"
-import { blanc, etat, gardee, queDesCommentaires, refuse } from "./reglages-illisibles"
+import { blanc, etat, gardee, queDesCommentaires, refuse, rienAPerdre } from "./reglages-illisibles"
 
 /** Échoue, avec la raison, si le moteur écarte ce fichier de l'utilisateur. Un fichier absent peut s'écrire. */
 export async function exigerSain(fichier: string) {
@@ -19,7 +19,7 @@ export async function exigerSain(fichier: string) {
   if (ou === "ferme") throw refuse(fichier, "this file cannot be read")
   const text = (await fs.readFile(fichier, "utf8")).replace(/^\uFEFF/, "")
   if (blanc(text)) {
-    if ((await gardee(fichier)) === undefined) return
+    if (rienAPerdre(await gardee(fichier))) return
     throw refuse(fichier, "this file is empty; delete it or write {} in it to start over")
   }
   if (queDesCommentaires(text)) return
@@ -52,5 +52,22 @@ export async function ecrire(fichier: string, texte: string) {
   const avant = await fs.stat(cible).catch(() => undefined)
   // Un renommage passerait outre un fichier protégé en écriture.
   if (avant) await fs.access(cible, constants.W_OK)
-  await Filesystem.write(cible, texte, avant ? avant.mode & 0o777 : 0o600)
+  const droits = avant ? avant.mode & 0o777 : 0o600
+  await Filesystem.write(cible, texte, droits)
+  // Le masque du système a pu en retirer.
+  if (((await fs.stat(cible)).mode & 0o777) !== droits) await fs.chmod(cible, droits)
+}
+
+/**
+ * Pour qui réécrit des fichiers de toute origine. Le lien d'un fichier de projet n'est pas suivi : il pourrait mener aux
+ * réglages de l'utilisateur. `duProjet` : comment ce fichier-là s'écrit.
+ */
+export async function ecrireSien(
+  fichier: string,
+  texte: string,
+  duProjet: (fichier: string, texte: string, droits?: number) => Promise<unknown> = Filesystem.write,
+) {
+  if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
+  const avant = await fs.stat(fichier).catch(() => undefined)
+  await duProjet(fichier, texte, avant && avant.mode & 0o777)
 }
