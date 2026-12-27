@@ -24,10 +24,17 @@ const node = path.dirname(path.dirname(realpathSync(execFileSync("/usr/bin/which
 cloner(node, path.join(maison, ".nvm/versions/node/v24"))
 cloner(node, path.join(maison, "mes-outils/node-24"))
 cloner(realpathSync(process.execPath), path.join(maison, ".bun/bin/bun"))
-cloner(path.join(vraie, ".cargo/bin"), path.join(maison, ".cargo/bin"))
+// Sur cette machine, `cargo` et `rustc` sont le même programme, `rustup`, qui choisit selon son nom.
+for (const nom of ["cargo", "rustc"]) {
+  const trouve = Bun.which(nom)
+  if (trouve) cloner(realpathSync(trouve), path.join(maison, ".cargo/bin", nom))
+  else console.log("absent :", nom)
+}
 cloner(path.join(vraie, ".rustup"), path.join(maison, ".rustup"))
 mkdirSync(path.join(maison, ".pyenv/versions"), { recursive: true })
-execFileSync("/usr/bin/python3", ["-m", "venv", "--copies", path.join(maison, ".pyenv/versions/essai")], { stdio: "inherit" })
+const python = Bun.which("python3") ?? "/usr/bin/python3"
+console.log("python :", python, realpathSync(python))
+execFileSync(python, ["-m", "venv", path.join(maison, ".pyenv/versions/essai")], { stdio: "inherit" })
 writeFileSync(path.join(maison, ".npmrc"), "fund=false\n")
 execFileSync("git", ["init", "-q"], { cwd: projet })
 const lieux = { plateforme: "darwin" as const, client: "vscode", maisons: [maison], caches: path.join(maison, ".cache/kua-bac-caches") }
