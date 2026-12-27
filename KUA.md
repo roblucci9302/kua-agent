@@ -986,6 +986,9 @@ Marqués `kua_change` :
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans un bac, fermé sans clic (M12c-b1, plus bas). Un réseau filtré par
   adresse les refuse encore.
+  Leur journal n'a qu'une source, le fichier écrit par leur relais (`opencode/src/kua/journal-serveur.ts`, appelé par
+  `output` dans `background-process/index.ts`, à la place de `offset` et `file`) ; la sortie du relais dit seulement que le
+  fichier a grandi. Lus tous les deux, une ligne paraissait deux fois, ou manquait jusqu'à la lecture suivante.
   Sortir du bac, une commande à la fois (partie F ; `opencode/src/kua/bac-sortie.ts`, appelé par `tool/shell.ts` et
   `executeEscalated`) : l'agent remplit `outside_sandbox`, un paramètre facultatif de `bash` dont le texte est sa raison.
   La question passe par `sandbox_escalation`, après celle de `bash` : aucun réglage `allow`, « toujours » ni approbation
