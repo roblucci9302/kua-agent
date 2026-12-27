@@ -1,5 +1,5 @@
 import type { Message, Part } from "../types/messages"
-import { repriseApresErreur } from "../kua/reprise" // kua_change: reprise après une panne du modèle (N5a)
+import { arreteParUnRefus, repriseApresErreur } from "../kua/reprise" // kua_change: reprise après une panne du modèle (N5a), jamais après un refus
 
 export function continuation(input: {
   id?: string
@@ -39,6 +39,7 @@ export function continuation(input: {
       )
   )
     return
+  if (arreteParUnRefus(input.parts(assistant.id))) return // kua_change: un refus ne se reprend pas, même après Stop
   if (repriseApresErreur(assistant.error, input.parts(user.id))) return assistant.id // kua_change: abandon, panne épuisée (N5a) ou accès refusé (M6b-2)
   if (assistant.error) return
   if (!assistant.finish || assistant.finish === "tool-calls") return assistant.id

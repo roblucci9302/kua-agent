@@ -1124,6 +1124,8 @@ const layer = Layer.effect(
           yield* recover().pipe(Effect.catch(halt), Effect.ensuring(cleanup()))
           // kilocode_change end
 
+          // kua_change: un refus arrête le tour même en conversation pleine ; le résumé attend le message suivant
+          if (ctx.blocked && !ctx.assistantMessage.error) return "stop"
           if (ctx.needsCompaction) return "compact"
           if (ctx.blocked || ctx.assistantMessage.error) return "stop"
           return "continue"

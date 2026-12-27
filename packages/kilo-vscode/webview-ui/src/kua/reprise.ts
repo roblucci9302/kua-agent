@@ -5,12 +5,21 @@
 // puisqu'une session fermée ramène à l'écran de connexion (M6b). Jamais un 402 (la limite du jour), un
 // ProviderAuthError ni une autre 4xx non réessayable ; jamais un tour de mission (/goal), dont la demande n'a aucun
 // texte écrit par l'utilisateur.
+// Un tour que l'utilisateur a arrêté par un refus sans message ne se reprend jamais, même après Stop : il écrit ce qu'il veut.
 // Les deux côtés jouent la même table d'essais (tests/unit/kua/reprise.test.ts et test/kua/reprise.test.ts).
+import { formeDuRefus } from "../../../../kilo-ui/src/kua/refus"
 import type { Message, Part } from "../types/messages"
 
 const PREMIER_STATUT_SERVEUR = 500
 const STATUT_PAIEMENT = 402
 const STATUTS_ACCES_REFUSE = [401, 403]
+
+/** Vrai si un outil de ce message de l'assistant porte un refus sans message de l'utilisateur : le tour s'est arrêté là. */
+export function arreteParUnRefus(parts: Part[]) {
+  return parts.some(
+    (part) => part.type === "tool" && part.state.status === "error" && formeDuRefus(part.state.error) === "seul",
+  )
+}
 
 const statut = (error: Message["error"]) => (error?.name === "APIError" ? error.data?.statusCode : undefined)
 

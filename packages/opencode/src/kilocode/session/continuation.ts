@@ -34,6 +34,7 @@ export namespace KiloSessionContinuation {
         )
     )
       return undefined
+    if (KuaReprise.arreteParUnRefus(assistant.parts)) return undefined // kua_change: un refus ne se reprend pas, même après Stop
     if (MessageV2.AbortedError.isInstance(assistant.info.error)) return assistant.info.id
     if (KuaReprise.apresPanne(assistant.info.error, user.parts)) return assistant.info.id // kua_change: panne épuisée (N5a) ou accès refusé (M6b-2)
     if (assistant.info.error) return undefined

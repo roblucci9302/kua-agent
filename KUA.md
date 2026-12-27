@@ -535,6 +535,10 @@ Ajouté :
   (`kua reprise panneau`, avec la fixture `tests/fixtures/kua/reprise.tsx` : vraie carte et vrai
   `SessionProvider` sous happy-dom) et `packages/opencode/test/kua/reprise.test.ts`
   (`kua reprise moteur`, dont la vraie boucle du moteur reprise face au faux fournisseur).
+  Un refus sans message arrête l'agent : le tour dont le dernier message de l'assistant en porte un ne se reprend pas, même
+  après Stop (`arreteParUnRefus`, des deux côtés ; le moteur compare au texte de `PermissionV1.RejectedError`, le panneau
+  lit `formeDuRefus`). Donc ni « Continuer », ni Entrée à vide : l'utilisateur écrit ce qu'il veut. Un refus avec message
+  ou une question écartée se reprennent comme avant. Essais, des deux côtés : `kua refus arrete`.
 - Carte d'erreur (N5b) : `packages/kilo-vscode/webview-ui/src/kua/erreur.ts` classe l'erreur d'un tour
   (accès refusé, cas `cle` : `APIError` 401 ou 403, ou `ProviderAuthError` ; limite du jour, `plafond` : 402 qui porte
   `x-kua-erreur: kua_plafond`, jamais reconnu à son texte ; modèle très demandé, `sature` : tout 429 ; panne :
@@ -716,7 +720,12 @@ Modifié :
   `resume()` cache les erreurs de la session (`hideErrors`) ; `webview-ui/src/components/chat/ErrorDisplay.tsx` :
   propriété `messageID` et `ReessayerErreur` dans la carte ; `TranscriptRow.tsx` lui passe le message
   (`kua_change`). La reprise passe donc aussi par le bouton « Continuer » et Entrée à vide, comme après
-  un abandon. Les fichiers de `/goal` ne sont pas touchés.
+  un abandon. Les fichiers de `/goal` ne sont pas touchés. Les deux fichiers écartent d'abord un tour arrêté par un refus
+  (`arreteParUnRefus`, `kua_change`).
+
+- Un refus en conversation pleine : `packages/opencode/src/session/processor.ts`, à la fin de `process` (`kua_change`).
+  Un tour bloqué sans erreur (refus, question ou proposition écartée) rend « stop » avant de regarder si la conversation est
+  pleine : ni résumé, ni suite du même tour. Le résumé se fait au message suivant, par le chemin ordinaire de Kilo.
 
 - Carte d'erreur (N5b) : `webview-ui/src/components/chat/ErrorDisplay.tsx` rend `CarteErreurKua` comme carte
   de repli, à la place de la carte de Kilo (texte brut, repli « Détails ») ; les cas propres à Kilo (`Match`,
@@ -1167,7 +1176,7 @@ Marqués `kua_change` :
   d'origine cèdent devant une règle écrite (plus bas). Toute autre règle garde son sens : celle de l'utilisateur, d'un mode,
   de la conversation, et le projet qui demande.
   Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
-  publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts de la commande, pas d'un texte cité :
+  publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts de la commande (un script nommé `docker:push` n'est donc pas reconnu), pas d'un texte cité :
   `git commit -m "fix push"` ne publie rien ; limite : une ligne citée à un lanceur qui n'est pas un shell, comme `concurrently`) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
   sur un fichier de script (`bash x.sh`). Pour le reste, un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
   échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
