@@ -1185,7 +1185,7 @@ Marqués `kua_change` :
   ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
   Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. Une règle
   écrite sur un programme ne vaut que s'il commence la commande : `env` ou `timeout` devant lui la cachent.
-  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `sort` sur `release.ts`, `eslint src/deploy.ts`, un message de
+  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message de
   commit ou un texte passé à `node -e` qui contient `rm` ; un sous-agent lancé par un mode en lecture seule (Plan) demande
   ce que ce mode refuse.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en

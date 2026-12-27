@@ -208,7 +208,7 @@ const DE_TROP = [
   "node essai.js src/deploy.ts",
   "find . -name 'deploy*'",
   "sed -n 1,5p scripts/release.ts",
-  "sort src/deploy.ts",
+  "awk '/deploy/' a.txt",
   "git log --grep deploy",
 ]
 const EFFACENT = [
