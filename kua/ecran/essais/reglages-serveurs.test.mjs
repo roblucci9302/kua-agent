@@ -206,3 +206,38 @@ test("serveurs : le réglage d'avant est en vigueur quand la page du serveur le 
   for (const faux of [{ phrase: "Ce serveur MCP est réglé par ton organisation ou l'administrateur de ton Mac." }, { phrase: "" }, { ouvrir: false }])
     assert.deepEqual(rouges(serveurs.jugerEnVigueur({ ...bonne, ...faux }, FICHIER_A_MOI)), noms.slice(1));
 });
+
+// L'éditeur retire un avis de l'écran au bout de 12 s et le garde dans la cloche : une machine lente y arrive trop tard.
+const AVIS_RECHARGER = { texte: "Réglages : .kilo/kilo.jsonc est mal écrit. « Recharger »", boutons: ["Ouvrir le fichier"] };
+const recharger = (vus) => vus.some((un) => un.texte.includes("Recharger"));
+/** L'éditeur : ce qui est à l'écran, ce que la cloche garde, et les clics sur la cloche. */
+const editeurAvec = ({ ecran = [], cloche = [] }) => {
+  const vu = { clics: 0, ouverte: false };
+  return { vu, lire: async () => (vu.ouverte ? [...ecran, ...cloche] : ecran), ouvrirCloche: async () => { vu.clics++; vu.ouverte = !vu.ouverte; return {}; } };
+};
+
+test("avis : rangé dans la cloche, il y est cherché, et la cloche n'est ouverte qu'une fois", async () => {
+  const e = editeurAvec({ cloche: [AVIS_RECHARGER] });
+  const lire = serveurs.avisOuCloche(e.lire, e.ouvrirCloche, recharger);
+  assert.deepEqual(await lire(), [AVIS_RECHARGER]);
+  assert.deepEqual(await lire(), [AVIS_RECHARGER]);
+  assert.equal(e.vu.clics, 1);
+});
+test("avis : encore à l'écran, la cloche n'est pas touchée", async () => {
+  const e = editeurAvec({ ecran: [AVIS_RECHARGER] });
+  assert.deepEqual(await serveurs.avisOuCloche(e.lire, e.ouvrirCloche, recharger)(), [AVIS_RECHARGER]);
+  assert.equal(e.vu.clics, 0);
+});
+test("avis : ni à l'écran ni dans la cloche, le jugement reste rouge", async () => {
+  const e = editeurAvec({});
+  const lire = serveurs.avisOuCloche(e.lire, e.ouvrirCloche, recharger);
+  await lire();
+  assert.equal(jugerAvisCasse(await lire())[0].ok, false);
+  assert.equal(e.vu.clics, 1);
+});
+test("avis : la cloche introuvable se cherche encore à la lecture suivante", async () => {
+  let clics = 0;
+  const lire = serveurs.avisOuCloche(async () => [], async () => (++clics < 2 ? null : {}), recharger);
+  for (let i = 0; i < 4; i++) await lire();
+  assert.equal(clics, 2);
+});
