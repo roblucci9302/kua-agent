@@ -61,7 +61,15 @@ const COMMANDES = `  - Avoid using the shell with the \`find\`, \`grep\`, \`cat\
     cd /foo/bar && pytest tests
     </bad-example>`
 
-const COMMANDES_COURTES = `  - Use Glob, Grep, Read, Edit and Write rather than \`find\`, \`grep\`, \`cat\`, \`head\`, \`tail\`, \`sed\`, \`awk\` or \`echo\`, unless truly necessary; answer the user in text, not with \`echo\`.
+// La liste outil par outil reste : resserrée en une phrase, les modèles lisaient plus souvent les fichiers par `cat`, et chaque
+// commande est une question de plus (mesuré le 27/12/2026 : 27,5 accords demandés au lieu de 19 sur onze tâches).
+const COMMANDES_COURTES = `  - Do not use the shell for what a dedicated tool does, unless truly necessary:
+    - File search: Use Glob (NOT find or ls)
+    - Content search: Use Grep (NOT grep or rg)
+    - Read files: Use Read (NOT cat/head/tail)
+    - Edit files: Use Edit (NOT sed/awk)
+    - Write files: Use Write (NOT echo >/cat <<EOF)
+    - Communication: Output text directly (NOT echo/printf)
   - Independent commands: several bash calls in one message. Dependent ones: one call chained with '&&' (';' only if earlier failures do not matter). No newlines between commands.
   - Change directory with \`workdir\`, not \`cd <directory> && <command>\`.`
 
