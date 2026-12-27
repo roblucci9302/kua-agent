@@ -309,7 +309,7 @@ jobs:
         kua racine : ordinaires >=3
         kua lanceurs de git >=2
         kua premiere demande >=4
-        kua demande legere >=6
+        kua demande legere >=7
         kua consignes du modele >=34
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-

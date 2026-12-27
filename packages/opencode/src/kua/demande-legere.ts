@@ -22,7 +22,7 @@ import { PROGRAMMATION } from "./courts/programmation"
 import { SHELL } from "./courts/shell"
 import { SOUS_AGENTS } from "./courts/sous-agents"
 import { SUIVI } from "./courts/suivi"
-import { TABLEAU } from "./courts/tableau"
+import { CONSIGNE_DU_TABLEAU, TABLEAU } from "./courts/tableau"
 
 export interface Court {
   /** La description entière : [empreinte du texte de Kilo, version courte]. */
@@ -82,4 +82,10 @@ export function alleger(
       ? champs(entier.jsonSchema ?? ToolJsonSchema.fromSchema(entier.parameters), court.champs)
       : entier.jsonSchema,
   }
+}
+
+/** Les consignes du tableau partagé, telles que Kua les envoie (`session/prompt.ts`). */
+export function consigneDuTableau(texte: string, client = Flag.KILO_CLIENT) {
+  const [connue, court] = CONSIGNE_DU_TABLEAU
+  return client === CLIENT_DE_KUA && empreinte(texte) === connue ? court : texte
 }

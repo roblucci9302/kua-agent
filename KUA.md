@@ -376,6 +376,7 @@ Ajouté :
   l'application seulement. Un texte entier ou un champ se reconnaît à son empreinte, un passage à sa lettre : changé par
   Kilo, il part en entier et `test/kua/demande-legere.test.ts` rougit en le nommant (l'empreinte reçue est dans le
   message). Une famille d'outils par fichier de `courts/` : en retirer une, c'est annuler son commit.
+  Les consignes du tableau partagé partent aussi en court (`kua_change`, `session/prompt.ts`).
 - `packages/opencode/src/kua/consignes-modele.ts` : ce que le moteur envoie au modèle, dans l'application seulement
   (`KILO_CLIENT=vscode`). Kua s'y présente une fois, ni Kilo ni ses adresses n'y paraissent, la liste des tâches n'est
   demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
