@@ -1101,12 +1101,9 @@ async function envoyerQuestion(client, question) {
   return `Entrée n'a pas envoyé : composeur encore plein après ${DELAI_ENVOI_MS / 1000} s`;
 }
 
-function verifierIsolement(espace, temoins) {
+export function verifierIsolement(espace, temoins) {
   const nom = "isolement de la vraie configuration";
-  let requetes = [];
-  try {
-    requetes = readFileSync(espace.journalFaux, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  } catch { /* aucun journal */ }
+  const requetes = lireJournalFaux(espace); // illisible : « pas pu vérifier »
   const corps = requetes.filter((r) => r.corps);
   if (corps.length === 0) return ligne(nom, "requêtes relues, aucun témoin", `aucune requête relue (${requetes.length} au journal)`, false);
   if (temoins.length === 0) return ligne(nom, "aucun témoin dans les requêtes", `sans objet : aucun témoin trouvé ; ${corps.length} requête(s) relue(s)`, true);
@@ -3220,10 +3217,11 @@ const echouer = (raison) => { throw new Error(raison); };
 
 // Joue une étape et la dit ; manquée, dit aussi où en étaient l'écran et le serveur. `jouer` rend ce qu'on a obtenu s'il y a
 // mieux à dire que l'attendu.
-async function franchir(contexte, nom, attendu, jouer) {
+export async function franchir(contexte, nom, attendu, jouer) {
   try {
     ligne(`connexion : ${nom}`, attendu, await jouer() ?? attendu, true);
   } catch (erreur) {
+    if (erreur instanceof EchecDemarrage) throw erreur; // « pas pu vérifier » n'est pas un écart
     ligne(`connexion : ${nom}`, attendu, masquer(erreur.message), false);
     await decrireConnexion(contexte);
     throw new ParcoursArrete();
@@ -4444,11 +4442,17 @@ export const manquantsExport = (texte) => [
   ["les deux réponses", texte.split(REPONSE_BANC).length >= 3],
 ].filter(([, la]) => !la).map(([nom]) => nom);
 
-async function attendreValeur(lire, delaiMs = DELAI_CAPACITE_MS) {
+export async function attendreValeur(lire, delaiMs = DELAI_CAPACITE_MS) {
   const fin = Date.now() + delaiMs;
   for (;;) {
-    const valeur = await Promise.resolve().then(lire).catch(() => null);
-    if (valeur || Date.now() > fin) return valeur || null;
+    let panne = null;
+    const valeur = await Promise.resolve().then(lire).catch((erreur) => { panne = erreur; return null; });
+    if (valeur) return valeur;
+    if (Date.now() > fin) {
+      // « Absent » seulement si la dernière lecture a réussi.
+      if (panne) throw new EchecDemarrage(`pas pu vérifier : lecture impossible (${panne.message.split("\n")[0]})`);
+      return null;
+    }
     await attendre(PAS_SONDAGE_MS);
   }
 }
@@ -4485,12 +4489,12 @@ async function toucher(client, key, code, windowsVirtualKeyCode) {
 }
 
 // Les textes d'une partie de l'écran, dits au journal : l'anglais et les marques s'y relisent.
-async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
+export async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
   const textes = await client.evaluer(`(() => { ${OUTILS_PAGE}
     const d = ${dansAgent} ? ${DOC_AGENT} : document;
     return [...(d?.querySelectorAll(${JSON.stringify(selecteur)}) ?? [])].filter(visible)
       .flatMap((e) => [e.innerText, ...[e, ...e.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((x) => ['aria-label', 'title', 'placeholder'].map((a) => x.getAttribute(a)))])
-      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`).catch(() => []);
+      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`);
   const uniques = [...new Set(textes)];
   console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
   const marques = uniques.filter((t) => t.match(RE_MARQUES));
@@ -5210,7 +5214,7 @@ MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
 // --- Capacités face à Cursor, deuxième série (capacites-2.mjs) ------------------------------------------------------
 installerCapacites2({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
-  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
+  ligne, attendre, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
   lireJournalFaux, reglerProfil, toucher,
 });
 
