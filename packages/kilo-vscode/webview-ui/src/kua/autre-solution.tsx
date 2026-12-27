@@ -7,10 +7,12 @@ import { createMemo, Show } from "solid-js"
 import { formeDuRefus } from "../../../../kilo-ui/src/kua/refus"
 import { useSession } from "../context/session"
 import { useLanguage } from "../context/language"
+import { texteKua } from "./textes"
 
 export function AutreSolution(props: { readonly?: boolean }) {
   const session = useSession()
   const language = useLanguage()
+  const dire = (cle: string) => texteKua(language.locale(), `kua.apresRefus.${cle}`) ?? ""
 
   // Un tour de mission (/goal) n'a aucun texte écrit par l'utilisateur dans sa demande (même règle que kua/reprise.ts).
   const enMission = () => {
@@ -27,24 +29,24 @@ export function AutreSolution(props: { readonly?: boolean }) {
     if (dernier?.role !== "assistant" || enMission()) return
     const outils = session.getParts(dernier.id).flatMap((part) => (part.type === "tool" ? [part] : []))
     const formes = outils.map((part) => (part.state.status === "error" ? formeDuRefus(part.state.error) : undefined))
-    // Un refus avec un message dit déjà quoi faire : l'agent l'a reçu.
-    if (formes.includes("message") || !formes.includes("seul")) return
+    // Un refus avec un message n'arrête pas l'agent ; un seul refus sans message l'arrête (deux cartes refusées ensemble).
+    if (!formes.includes("seul")) return
     const rienLance = outils.every((part, rang) => part.tool === "bash" && formes[rang] === "seul")
     return rienLance ? "commande" : "outil"
   })
 
   // Le second clic d'un double clic trouve le message déjà parti.
   const demander = () => {
-    if (refus()) session.sendMessage(language.t("kua.apresRefus.demande"))
+    if (refus()) session.sendMessage(dire("demande"))
   }
 
   return (
     <Show when={refus()}>
       {(cas) => (
         <div data-kua="apres-refus">
-          <p>{language.t(`kua.apresRefus.${cas()}`)}</p>
+          <p>{dire(cas())}</p>
           <button type="button" data-kua="autre-solution" data-variante="secondaire" onClick={demander}>
-            {language.t("kua.apresRefus.bouton")}
+            {dire("bouton")}
           </button>
         </div>
       )}

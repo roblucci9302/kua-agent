@@ -9,7 +9,7 @@ import { preparerFixture } from "./fixture"
 const jouer = preparerFixture("apres-refus")
 
 describe("kua après un refus", () => {
-  it("commande refusée : « Rien n'a été lancé » et le bouton, une seule fois pour plusieurs refus", () => jouer("commande"), 30_000)
+  it("commande refusée : elle n'a pas été lancée, dit la phrase, et le bouton, une seule fois pour plusieurs refus", () => jouer("commande"), 30_000)
   it("autre outil refusé : « L'agent s'est arrêté là »", () => jouer("outil"), 30_000)
   it("ni avec un message, ni sans refus, ni ailleurs que sous le dernier message", () => jouer("aucun"), 30_000)
   it("seulement le tour fini ; le bouton disparaît dès qu'un message part", () => jouer("tour"), 30_000)

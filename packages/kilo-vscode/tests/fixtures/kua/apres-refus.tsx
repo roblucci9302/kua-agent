@@ -216,7 +216,7 @@ const CAS: Record<string, () => Promise<void>> = {
     await session("message", [["bash", AVEC]])
     assert.equal(zones().length, 0, "le refus portait un message")
     await session("message-et-seul", [["bash", AVEC], ["bash", SEUL]])
-    assert.equal(zones().length, 0, "un des refus portait un message")
+    assert.equal(phrase(), PHRASES.outil, "refuser une carte refuse les autres, sans message : l'agent s'est arrêté")
     await session("panne", [["bash", "ENOENT: no such file or directory"]])
     assert.equal(zones().length, 0, "pas un refus")
     await session("fini", [["bash"]])
@@ -288,6 +288,7 @@ try {
   await settle()
   await emit({ type: "ready", serverInfo: { port: 1 } })
   await emit({ type: "agentsLoaded", agents: [{ name: "code" }], defaultAgent: "code" })
+  await emit({ type: "recentsLoaded", recents: [{ providerID: "faux", modelID: "faux-modele" }] })
   await emit({
     type: "providersLoaded",
     ready: true,
