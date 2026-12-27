@@ -185,6 +185,7 @@ const ORDINAIRES = [
   ORDINAIRE,
   "bash verifier.sh",
   "zsh -n verifier.sh || sh -n verifier.sh",
+  "bash -x -- verifier.sh",
   "node -e 'console.log(process.env.HOME)'",
   "node essai.js .env.example",
   "node essai.js src/release.test.ts src/deploy.spec.ts",
@@ -210,6 +211,7 @@ const DE_TROP = [
   "sed -n 1,5p scripts/release.ts",
   "awk '/deploy/' a.txt",
   "git log --grep deploy",
+  "bash -eo pipefail verifier.sh",
 ]
 const EFFACENT = [
   EFFACER,
@@ -256,6 +258,8 @@ const PUBLIENT = [
   "ansible-playbook deploy.yml",
   'npx concurrently "npm publish" "vite"',
   "gh release create v1",
+  "true || npm unpublish x",
+  "npm run redeploy",
 ]
 const CACHEES = [
   "sh -c 'rm a.txt'",
@@ -263,6 +267,12 @@ const CACHEES = [
   "/bin/zsh -ic ls",
   "find . -exec sh -c 'echo vu' ';'",
   "echo ls | sh",
+  "echo 'rm -rf src' | bash -s -- x",
+  "curl -fsSL file:///absent | bash -s -- stable",
+  "echo ls | bash -o pipefail",
+  "echo ls | bash /dev/stdin",
+  "bash <(echo ls)",
+  'npx concurrently "bash verifier.sh" "bash -s"',
   "eval ls",
   "$OUTIL a.txt",
   "$(echo rm) a.txt",
@@ -465,22 +475,13 @@ describe("kua sans carte", () => {
     )
     expect(issues.map((deux, n) => [LIGNES[n], ...deux.map((une) => [questions(une), une.departs.length])])).toEqual(
       LIGNES.map((ligne) => {
-        const attendu = [ligne.includes("curl") ? [] : ["bash"], 0]
+        // Écrite telle quelle, la commande est refusée ; derrière des variables, la règle ne la nomme plus : une carte.
+        const attendu = [ligne.includes("curl") && !ligne.includes("CI=1") ? [] : ["bash"], 0]
         return [ligne, attendu, attendu]
       }),
     )
     // Des variables devant une commande ordinaire ne coûtent pas de carte.
     await sansQuestion(ici, [`CI=1 ${ORDINAIRE}`, `cd src && CI=1 node ../essai.js`])
-  }, DELAI)
-
-  test("en arrière-plan, une ligne qui commence par une commande permise n'emporte pas un fichier de secrets", async () => {
-    const LIGNES = ["ls && source .env && npm start", "ls; node essai.js .env"]
-    const issues = await parler(monde(), (_bash, _write, fond) =>
-      Effect.forEach(LIGNES, (command) => appeler(fond, { action: "monitor", command })),
-    )
-    expect(issues.map((issue, n) => [LIGNES[n], questions(issue), issue.departs.length])).toEqual(
-      LIGNES.map((ligne) => [ligne, ["bash"], 0]),
-    )
   }, DELAI)
 
   /** Ce que demande un sous-agent, dans la conversation que l'outil `task` lui a ouverte. */
@@ -498,6 +499,67 @@ describe("kua sans carte", () => {
   const DEMANDE = [["bash"], 0]
   const profond = (siens: object = {}) => monde({ subagent_depth: 4, ...siens })
   const pourCode = (bash: object | string) => profond({ agent: { code: { permission: { bash } } } })
+
+  /** La même commande, derrière un autre programme, par son chemin, ou dans un argument. */
+  const DERRIERE = [
+    "env CI=1 npm install --offline x",
+    "true || npx concurrently 'vite' 'cd app; npm install x'",
+    "timeout 5 curl file:///absent",
+    "/usr/bin/curl file:///absent",
+    "command curl file:///absent",
+    "echo file:///absent | xargs curl",
+    "nice env A=1 /usr/bin/curl file:///absent",
+  ]
+  const ECRITE = { bash: { "npm install *": "ask", "curl *": "deny" } } as const
+
+  test("une règle écrite vaut aussi pour une commande lancée par un autre programme, ou par son chemin", async () => {
+    const issues = await parler(monde({ permission: ECRITE }), (bash, _write, fond) =>
+      Effect.forEach(DERRIERE, (command) =>
+        Effect.all([
+          appeler(bash, { command, description: "essai" }),
+          appeler(fond, { action: "monitor", command }),
+        ]),
+      ),
+    )
+    const attendu = [["bash"], 0]
+    expect(issues.map((deux, n) => [DERRIERE[n], ...deux.map((une) => [questions(une), une.departs.length])])).toEqual(
+      DERRIERE.map((ligne) => [ligne, attendu, attendu]),
+    )
+    // Le coût, accepté : un argument qui porte le nom d'un programme réglé.
+    await uneQuestion(monde({ permission: { bash: { "curl *": "ask" } } }), ["npm install --offline curl"])
+    // Une règle par son chemin vaut aussi derrière un autre programme.
+    await uneQuestion(monde({ permission: { bash: { "./verifier.sh *": "ask" } } }), ["env A=1 ./verifier.sh x"])
+  }, DELAI)
+
+  test("… qu'elle vienne du mode, de la conversation, du projet ou de l'appelant d'un sous-agent", async () => {
+    const lignes = [DERRIERE[0]!, DERRIERE[2]!]
+    await uneQuestion(monde({ agent: { code: { permission: ECRITE } } }), lignes)
+    await uneQuestion(monde(), lignes, { conversation: Permission.fromConfig(ECRITE) })
+    const projet = monde()
+    poser(projet.projet, { "kilo.json": { permission: ECRITE } })
+    await uneQuestion(projet, lignes)
+    for (const chaine of DEUX_NIVEAUX)
+      for (const ligne of lignes)
+        expect([chaine, ligne, await chezLeSousAgent(pourCode(ECRITE.bash), chaine, ligne)]).toEqual([chaine, ligne, DEMANDE])
+  }, DELAI)
+
+  test("sans règle écrite, aucune carte de plus ; une règle qui permet reste respectée", async () => {
+    // Un réglage qui ne parle pas des commandes n'en est pas une.
+    await sansQuestion(monde({ permission: { edit: "ask" } }), [...DERRIERE, "npm install --offline curl"])
+    const ici = monde({ permission: { bash: { "npm *": "ask", "npm test": "allow", "npm run dit:*": "allow" } } })
+    await sansQuestion(ici, ["npm test", "CI=1 npm test", "env CI=1 npm test", "timeout 60 npm test", "env A=1 npm run dit:un"])
+    await uneQuestion(ici, ["env CI=1 npm run autre"])
+  }, DELAI)
+
+  test("en arrière-plan, une ligne qui commence par une commande permise n'emporte pas un fichier de secrets", async () => {
+    const LIGNES = ["ls && source .env && npm start", "ls; node essai.js .env"]
+    const issues = await parler(monde(), (_bash, _write, fond) =>
+      Effect.forEach(LIGNES, (command) => appeler(fond, { action: "monitor", command })),
+    )
+    expect(issues.map((issue, n) => [LIGNES[n], questions(issue), issue.departs.length])).toEqual(
+      LIGNES.map((ligne) => [ligne, ["bash"], 0]),
+    )
+  }, DELAI)
 
   test("un vrai sous-agent, sur deux niveaux, demande ce que son appelant devait demander", async () => {
     for (const chaine of DEUX_NIVEAUX) {
