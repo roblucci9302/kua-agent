@@ -64,9 +64,9 @@ export function installerArriereSansClic(banc) {
   const delai = (contexte, defaut) => contexte.delaiEtapeMs ?? defaut;
   const place = (contexte, nom) => join(contexte.espace.dossier, nom);
   const dansLaPage = (corps) => `(() => { const d = ${banc.DOC_AGENT}; if (!d) return null; ${banc.OUTILS_PAGE} ${corps} })()`;
-  // La carte du dernier outil du fil : l'ouvrir d'un seul clic, et seulement si elle est fermée ; puis la lire sans y toucher.
-  // Un clic à chaque lecture la refermerait avant que son contenu ne paraisse.
-  const DERNIERE = `const c = [...(d.querySelector(${JSON.stringify(banc.SELECTEUR_FIL)})?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])].at(-1); if (!c) return null;`;
+  // La carte du dernier outil du fil (la réponse de l'agent, après elle, a la même enveloppe) : l'ouvrir d'un seul clic, et
+  // seulement si elle est fermée ; puis la lire sans y toucher.
+  const DERNIERE = `const c = [...(d.querySelector(${JSON.stringify(banc.SELECTEUR_FIL)})?.querySelectorAll('[data-component="tool-part-wrapper"][data-part-type="tool"]') ?? [])].at(-1); if (!c) return null;`;
   const EXPR_OUVRIR = dansLaPage(`${DERNIERE} if (c.querySelector('[data-component="background-process-details"]')) return false;
     c.querySelector('[data-component="tool-trigger"]')?.click(); return true;`);
   const EXPR_AIDE = dansLaPage(`${DERNIERE} const e = c.querySelector('[data-kua="arriere-aide"]'); if (!e || !visible(e)) return null;

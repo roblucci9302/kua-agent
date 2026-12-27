@@ -52,7 +52,10 @@ async function lirePourquoi({ aide = TEXTES.fr.aide, sortie = "", ouverte = fals
     const bouton = h("button", { "data-component": "tool-trigger" }, "Lancer");
     bouton.click = () => { vu.clics++; vu.ouverte = !vu.ouverte; vu.reste = lenteur; };
     const montre = vu.ouverte && vu.reste-- <= 0;
-    return document(h("body", {}, h("div", { class: "message-list" }, h("div", { "data-component": "tool-part-wrapper" }, bouton, ...(montre ? [contenu] : [])))));
+    return document(h("body", {}, h("div", { class: "message-list" },
+      h("div", { "data-component": "tool-part-wrapper", "data-part-type": "tool" }, bouton, ...(montre ? [contenu] : [])),
+      // La réponse de l'agent, dans la même enveloppe : ce n'est pas la carte.
+      h("div", { "data-component": "tool-part-wrapper", "data-part-type": "text" }, REPONSES.lancer))));
   };
   const contexte = { etat: { clientAgent: { evaluer: async (expression) => evaluer(expression, page()) } }, espace: { journalFaux }, options: {}, delaiEtapeMs: 2_500 };
   const ecrit = mock.method(console, "log", () => {});
