@@ -1163,12 +1163,14 @@ Marqués `kua_change` :
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
   Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
   plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
-  La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la ligne, où qu'ils soient : jokers retirés,
-  chemin réduit à son dernier morceau, sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x` et
-  `npm --prefix app install x`, pas pour `npm test`. La ligne est lue entière, telle que l'outil l'a reçue : variables,
-  boucles et commentaires compris. Une règle qui touche une de ses commandes fait donc demander toutes celles qu'aucune
-  permission ne nomme. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
-  partir, avant, la commande qu'ils nomment telle qu'elle est écrite. Sans règle qui demande ou refuse, rien ne s'ajoute.
+  La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la ligne, où qu'ils soient : jokers
+  retirés, chemin réduit à son dernier nom, sans casse ni guillemets. Un mot se cherche entier, sauf du côté où la règle
+  lui colle un joker : `rm *` ne voit pas `format`, `*prod*` voit `preproduction`. `npm install *` vaut pour `env CI=1
+  npm install x` et `npm --prefix app install x`, pas pour `npm test`. Les programmes que le moteur permet d'origine
+  (`cp`, `mv`, `cat`…) suivent la même règle. La ligne est lue entière, telle que l'outil l'a reçue : variables, boucles
+  et commentaires compris. Une règle qui touche une de ses commandes fait donc demander toutes celles qu'aucune
+  permission ne nomme. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent partir, avant, la commande
+  qu'ils nomment telle qu'elle est écrite. Sans règle qui demande ou refuse, rien ne s'ajoute.
   Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
   demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
   demande (`kua_bash_de_l_appelant`) : elles ne permettent et ne refusent rien, elles empêchent la règle d'origine de
@@ -1191,17 +1193,19 @@ Marqués `kua_change` :
   carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
   jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
   ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
-  Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. De
-  même, qui a aussi écrit `"*": "allow"` ou `bash: "allow"` a tout permis avant nous : ses autres règles ne valent que pour la
-  commande telle qu'elles l'écrivent, pas derrière un autre programme. Une règle nomme une commande par son texte : `npm i x`
-  n'a pas les mots de `npm install *`. Une règle écrite par un chemin qui contient une espace ne vaut que si la commande
-  nomme ce chemin.
+  Sans règle écrite qui vise la ligne, ce que le moteur permet d'origine part : `cp .env .env.bak` part par `cp *`, comme
+  avant M12c-c. Une règle voit ce que la ligne écrit, pas ce que le shell en fera : `curl "$URL"` avec une adresse posée
+  ailleurs, ou un nom recomposé (`"$e.exemple.com"` pour `*prod.exemple.com*`), lui échappent. Qui a aussi écrit `"*":
+  "allow"` ou `bash: "allow"` a tout permis avant nous : ses autres règles ne valent que pour la commande telle qu'elles
+  l'écrivent, pas derrière un autre programme. Une règle nomme une commande par son texte : `npm i x` n'a pas les mots
+  de `npm install *`. Une règle écrite par un chemin qui contient une espace ne vaut que si la commande nomme ce chemin.
   Un refus écrit, trouvé derrière un autre programme, montre une carte au lieu de refuser.
-  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
-  de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
-  deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
-  format` pour `rm *`) ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
-  appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
+  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un
+  message de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`,
+  `kubectl get deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour
+  `curl *`, `node essai.js 'git x'` pour `git *`) ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ;
+  chez un sous-agent, ce que son appelant avait permis au milieu d'une règle qui demande.
+  Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
   n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte

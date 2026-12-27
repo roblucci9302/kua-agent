@@ -22,7 +22,7 @@ import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // 
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
-import { permisSansCarte } from "@/kua/sans-carte" // kua_change: M12c-c
+import { cede, permisSansCarte } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -261,6 +261,7 @@ const layer = Layer.effect(
       let approvedRule: Rule | undefined // kilocode_change - remember the rule that auto-approved
       const regles: Rule[] = [] // kua_change: M12c-a
       let sansCarte = false // kua_change: M12c-c
+      const toutes = [...ruleset, ...(projet ?? []).flat(), ...approved, ...local] // kua_change: M12c-c
 
       // kilocode_change start - protect config access while honoring explicit global skill trust
       const isProtected = ConfigProtection.isRequest(request)
@@ -301,14 +302,14 @@ const layer = Layer.effect(
         }
         // kilocode_change end
         // kilocode_change start - override "allow" to "ask" for protected config paths
-        if (rule.action === "allow" && (!isProtected || trusted)) {
+        // kua_change - M12c-c: an engine default ("cp *") yields to a written rule that names this line
+        if (rule.action === "allow" && (!isProtected || trusted) && !cede(rule, request, toutes)) {
           approvedRule = rule // remember the winning rule so callers can explain the auto-approval
           regles.push(rule) // kua_change: M12c-a
           continue
         }
         // kilocode_change end
         // kua_change: start - M12c-c: our own "ask for any command", an ordinary command, and nobody else who asks
-        const toutes = [...ruleset, ...(projet ?? []).flat(), ...approved, ...local]
         if (!isProtected && permisSansCarte(rule, request, pattern, toutes)) {
           sansCarte = true
           continue
