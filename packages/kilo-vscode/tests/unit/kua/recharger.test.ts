@@ -19,6 +19,9 @@ const MODELE = { providerID: "kua", modelID: "qwen/zorglub-9" }
 const DELAI = 60_000
 /** Sans rien de neuf pendant ce temps, et aucune demande en route : tout est arrivé. */
 const CALME_MS = 1_000
+// [DEBUG-r3ch] mesure provisoire
+const RETARD = Number(process.env.DEBUG_RETARD ?? 0)
+const TOURS = Number(process.env.DEBUG_TOURS ?? 0)
 
 const SAIN = `{\n  "username": "avant",\n  "mcp": { "absent": { "type": "local", "command": ["kua-commande-absente"] } }\n}\n`
 const CHANGE = SAIN.replace("avant", "apres")
@@ -73,7 +76,9 @@ async function ouvrir() {
     if (nom.endsWith("/global/event")) return fetch(demande)
     enRoute++
     const debut = Date.now()
+    noter(`${nom} part`)
     try {
+      await Bun.sleep(Math.random() * RETARD)
       const reponse = await fetch(demande)
       noter(`${nom} : ${reponse.status} en ${Date.now() - debut} ms`)
       if (!reponse.ok) noter(await reponse.clone().text())
@@ -93,7 +98,12 @@ async function ouvrir() {
   })
   const panneau = (nom: string) => {
     const messages: Message[] = []
-    const service = { getClient: () => client, resolveEventSessionId: () => undefined }
+    const service = {
+      getClient: () => client,
+      resolveEventSessionId: () => undefined,
+      unregisterVisible: () => {},
+      unregisterAttached: () => {},
+    }
     // as : l'essai lit et remplace des membres privés, comme ceux de Kilo
     const lui = new KiloProvider({} as never, service as never, undefined, { rootDirectory: () => projet }) as unknown as Interne
     lui.connectionState = "connected"
@@ -176,3 +186,22 @@ describe("kua modele apres Recharger", () => {
       }
     }, DELAI)
 })
+
+// [DEBUG-r3ch] mesure provisoire : combien de fois, et avec quel journal
+if (TOURS > 0)
+  it("mesure", async () => {
+    const comptes: Record<string, number> = {}
+    for (let i = 0; i < TOURS; i++) {
+      const cas = ["inchange", "change", "abime"][i % 3]!
+      const vue = await ouvrir()
+      const texte = cas === "inchange" ? await Bun.file(reglages).text() : cas === "change" ? SAIN.replace("avant", `tour-${i}`) : SAIN.replace("avant", `tour-${i}`).slice(0, -3)
+      await writeFile(reglages, texte)
+      await vue.recharger()
+      const bon = JSON.stringify(affiche(vue.chat)) === JSON.stringify(MODELE)
+      comptes[`${cas} ${bon ? "gardé" : "PERDU"}`] = (comptes[`${cas} ${bon ? "gardé" : "PERDU"}`] ?? 0) + 1
+      if (!bon || i < 3) console.log(`[DEBUG-r3ch] tour ${i} ${cas} ${bon ? "gardé" : "PERDU"}\n${vue.journal()}`)
+      vue.fermer()
+    }
+    console.log("[DEBUG-r3ch] bilan", JSON.stringify(comptes))
+    console.log(moteur.sortie().split("\n").filter((l) => /ERROR|WARN|valid effect/.test(l)).slice(-60).join("\n"))
+  }, 1_200_000)
