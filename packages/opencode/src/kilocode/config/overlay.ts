@@ -14,7 +14,7 @@ import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
 import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-2
-import { gardee } from "@/kua/reglages-illisibles" // kua_change
+import { gardee, queDesCommentaires } from "@/kua/reglages-illisibles" // kua_change
 import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
@@ -339,7 +339,10 @@ export namespace KilocodeConfigOverlay {
   // kua_change: M12b-2, `next`: a text not saved yet; without a scope, the user's own file
   export async function loadUnsafe(file: string, fileScope?: ConfigVariable.FileScope, next = ""): Promise<Config.Info> {
     // kilocode_change end
-    const text = next || (await Bun.file(file).text()) // kua_change
+    // kua_change: start - the user's own file, as the loader reads it (kua/reglages-illisibles.ts)
+    const text = next || (await Bun.file(file).text())
+    if (!fileScope && queDesCommentaires(text)) return {}
+    // kua_change: end
     // kilocode_change start - remove variable-bearing MCP headers before resolving other project file references
     const sanitized = sanitizeProjectMcpHeaders(ConfigParse.jsonc(text, file), file)
     const content = JSON.stringify(sanitized.config) ?? text
@@ -349,6 +352,7 @@ export namespace KilocodeConfigOverlay {
       path: file,
       trusted: !fileScope, // kua_change
       fileScope,
+      absente: fileScope ? undefined : () => {}, // kua_change
     })
     const parsed = ConfigParse.jsonc(expanded, file)
     if (!isRecord(parsed)) return {}

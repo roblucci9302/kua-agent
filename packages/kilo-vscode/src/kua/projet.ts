@@ -83,7 +83,10 @@ const REFUSE = /^Configuration is invalid at /
 const A_LUI: Readonly<Record<string, string>> = {
   "kua:reglages:copie": "kua.reglages.copie",
   "kua:reglages:perdu": "kua.reglages.perdu",
+  "kua:reglages:vide": "kua.reglages.vide",
 }
+/** Suivi du fichier visé par une référence `{file:…}` introuvable, s'il peut être nommé. */
+const REFERENCE = "kua:reglages:reference:"
 
 /** Un avertissement prêt à montrer ; `ouvrir` : le fichier que l'utilisateur doit corriger. */
 type Montre = Avertissement & { ouvrir?: string }
@@ -93,6 +96,8 @@ export type Lieux = { projet?: string; maison?: string }
 function raison({ message, detail }: Avertissement) {
   const sien = detail === undefined ? undefined : A_LUI[detail]
   if (sien) return sien
+  if (detail === REFERENCE) return "kua.reglages.sansReference"
+  if (detail?.startsWith(REFERENCE)) return "kua.reglages.reference"
   if (MAL_ECRIT.test(message)) return "kua.reglages.illisible"
   return !detail && REFUSE.test(message) ? "kua.reglages.refuse" : undefined
 }
@@ -102,8 +107,9 @@ function enClair(un: Avertissement, t: Traduire, lieux: Lieux): Montre {
   const cle = raison(un)
   if (!cle) return un
   const fichier = cheminCourt(un.path, lieux.projet, lieux.maison)
+  const cible = cheminCourt(un.detail?.startsWith(REFERENCE) ? un.detail.slice(REFERENCE.length) : "", lieux.projet, lieux.maison)
   const ouvrir = isAbsolute(un.path) ? un.path : undefined
-  return { path: un.path, message: t(cle, { fichier }), ouvrir }
+  return { path: un.path, message: t(cle, { fichier, cible }), ouvrir }
 }
 
 /** Les avertissements de l'ouverture, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */

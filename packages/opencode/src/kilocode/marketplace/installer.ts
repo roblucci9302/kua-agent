@@ -28,6 +28,7 @@ import type {
 } from "./schema"
 import * as Paths from "./paths"
 import { buildMcpEntry } from "./mcp-entry"
+import { exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 
 export { isSafeId } from "./paths"
 export { buildMcpEntry, normalizeMcpEntry, substituteParams } from "./mcp-entry"
@@ -298,6 +299,7 @@ async function stripPluginFromFile(file: string, identity: string) {
   if (!list) return "missing"
   const next = list.filter((entry) => pluginIdentity(entry) !== identity)
   if (next.length === list.length) return "missing"
+  if (!path.basename(file).startsWith("tui.")) await exigerSienSain(file) // kua_change
   const out = applyEdits(
     text,
     modify(text, ["plugin"], next, { formattingOptions: { tabSize: 2, insertSpaces: true } }),

@@ -22,6 +22,8 @@ import { IgnoreMigrator } from "../ignore-migrator"
 import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
+import { aCompleter, ecrire, sain } from "@/kua/reglages-ecriture" // kua_change
+import { absent } from "@/kua/reglages-illisibles" // kua_change
 
 export namespace KilocodeConfig {
   const log = Log.create({ service: "kilocode.config" })
@@ -168,7 +170,7 @@ export namespace KilocodeConfig {
           text,
         )
         if (updated === text) continue
-        yield* input.fs.writeFileString(file, updated).pipe(Effect.orDie)
+        yield* Effect.promise(() => ecrire(file, updated)) // kua_change
         changed = true
         continue
       }
@@ -180,7 +182,7 @@ export namespace KilocodeConfig {
         {} as Record<string, unknown>,
       )
       const next = mergeConfig(parsed as Config.Info, patch as Config.Info)
-      yield* input.fs.writeFileString(file, JSON.stringify(next, null, 2)).pipe(Effect.orDie)
+      yield* Effect.promise(() => ecrire(file, JSON.stringify(next, null, 2))) // kua_change
       changed = true
     }
     return changed
@@ -526,7 +528,7 @@ export namespace KilocodeConfig {
       )
     const files = GLOBAL_CONFIG_FILES.map((f) => path.join(Global.Path.config, f))
     const legacy = path.join(Global.Path.config, "config")
-    const existing = files.filter((f) => existsSync(f))
+    const existing = files.filter((f) => !absent(f)) // kua_change: a broken link is a file that cannot be read
     const hasLegacy = existsSync(legacy)
 
     // no global config → new user, they'll get the new bash:ask default
@@ -536,6 +538,13 @@ export namespace KilocodeConfig {
     let hasFailure = false
     // check if any config file already has an explicit bash permission
     for (const file of existing) {
+      // kua_change: start - a file that the engine sets aside may deny bash: nothing is allowed until it is fixed
+      if (!(await sain(file))) {
+        hasFailure = true
+        log.warn("skipping bash permission migration due to a damaged config", { file })
+        continue
+      }
+      // kua_change: end
       let text: string
       try {
         text = await Bun.file(file).text()
@@ -544,7 +553,7 @@ export namespace KilocodeConfig {
         log.warn("skipping bash permission migration due to unreadable config", { file, err })
         continue
       }
-      if (text.trim() === "") {
+      if (aCompleter(text) !== text) { // kua_change: empty, or only comments
         const data: Record<string, unknown> = {}
         configs.push({ file, data })
         continue
@@ -587,10 +596,11 @@ export namespace KilocodeConfig {
       .catch(() => "{}")
 
     if (target.endsWith(".jsonc")) {
-      const edits = modify(text, ["permission", "bash"], "allow", {
+      const base = aCompleter(text) // kua_change
+      const edits = modify(base, ["permission", "bash"], "allow", { // kua_change
         formattingOptions: { insertSpaces: true, tabSize: 2 },
       })
-      await Bun.write(target, applyEdits(text, edits))
+      await ecrire(target, applyEdits(base, edits)) // kua_change
       await done()
       log.info("migrated bash permission to allow for existing user", { path: target })
       return
@@ -598,7 +608,7 @@ export namespace KilocodeConfig {
 
     const data = parseJsonc(text) ?? {}
     const merged = { ...data, permission: { ...data.permission, bash: "allow" } }
-    await Bun.write(target, JSON.stringify(merged, null, 2))
+    await ecrire(target, JSON.stringify(merged, null, 2)) // kua_change
     await done()
     log.info("migrated bash permission to allow for existing user", { path: target })
   }

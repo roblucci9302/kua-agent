@@ -1,7 +1,8 @@
 // kua_change: module de Kua. Un fichier de réglages de l'utilisateur mal écrit, refusé ou illisible n'emporte que lui : sa
 // dernière version correcte, gardée à part, reste en vigueur, interdictions comprises. Sans elle, ce qu'il interdisait est
-// inconnu : l'agent ne peut que lire, sans carte, donc sans accord possible. Un fichier supprimé ou vidé n'est pas une
-// panne : sa version gardée part avec lui.
+// inconnu : l'agent ne peut que lire, sans carte, donc sans accord possible. Un fichier supprimé, `{}` ou réduit à des
+// commentaires est un choix : sa version gardée part avec lui. À 0 octet, ou rien que des espaces, c'est une écriture
+// interrompue : la version gardée sert. Réécrire un fichier : `reglages-ecriture.ts`.
 import { createHash, randomUUID } from "node:crypto"
 import { accessSync, constants, lstatSync } from "node:fs"
 import fs from "node:fs/promises"
@@ -9,6 +10,7 @@ import path from "node:path"
 import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Effect } from "effect"
+import { parse, stripComments } from "jsonc-parser"
 import type { Info, Warning } from "@/config/config"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { isRecord } from "@/util/record"
@@ -16,6 +18,9 @@ import { isRecord } from "@/util/record"
 /** Ce que l'application reconnaît dans le détail d'un avis (`kilo-vscode/src/kua/projet.ts`). */
 const COPIE = "kua:reglages:copie"
 const PERDU = "kua:reglages:perdu"
+const VIDE = "kua:reglages:vide"
+/** Suivi du fichier visé, sauf si son chemin vient d'une variable. */
+const REFERENCE = "kua:reglages:reference:"
 const ABSENT = new Set<unknown>(["ENOENT", "ENOTDIR"])
 
 /**
@@ -27,7 +32,7 @@ export const coffre = path.join(SandboxPreference.root, "reglages-corrects")
 const garde = (fichier: string) => path.join(coffre, createHash("sha256").update(fichier).digest("hex") + ".json")
 
 /** Le moteur prend un fichier sans droit de lecture, ou un lien rompu, pour un fichier absent : on le demande au système. */
-function etat(fichier: string): "absent" | "ferme" | "lisible" {
+export function etat(fichier: string): "absent" | "ferme" | "lisible" {
   try {
     accessSync(fichier, constants.R_OK)
     return "lisible"
@@ -44,8 +49,27 @@ function etat(fichier: string): "absent" | "ferme" | "lisible" {
 
 export const absent = (fichier: string) => etat(fichier) === "absent"
 
-const refusDuSysteme = (fichier: string) =>
-  new ConfigErrorV1.InvalidError({ path: fichier, message: "this file cannot be read" })
+export const refuse = (fichier: string, message: string) => new ConfigErrorV1.InvalidError({ path: fichier, message })
+const refusDuSysteme = (fichier: string) => refuse(fichier, "this file cannot be read")
+
+/** 0 octet, ou rien que des espaces. */
+export const blanc = (texte: string) => texte.trim() === ""
+/** Des commentaires et rien d'autre : l'utilisateur a tout retiré. */
+export const queDesCommentaires = (texte: string) => !blanc(texte) && blanc(stripComments(texte))
+
+/** Ce texte ne règle rien, et c'est voulu. */
+function sansReglage(texte: string) {
+  if (queDesCommentaires(texte)) return true
+  const lu: unknown = parse(texte)
+  return isRecord(lu) && Object.keys(lu).length === 0
+}
+
+/** L'avis d'une référence `{file:…}` qui ne mène à rien. `cible` : jamais une valeur, seulement ce que le fichier écrit. */
+export const introuvable = (fichier: string, cible?: string): Warning => ({
+  path: fichier,
+  message: `A {file:...} reference in ${fichier} cannot be found${cible ? `: ${cible}` : ""}`,
+  detail: REFERENCE + (cible ?? ""),
+})
 
 /** La phrase de l'avis : jamais le contenu du fichier, ni la valeur refusée. */
 function phrase(fichier: string, cause: unknown) {
@@ -90,8 +114,9 @@ export function lire<E, R>(fichier: string, lecteur: Lecteur<E, R>, avis: Warnin
   const essayer = (source: Effect.Effect<string | undefined, E, R>) =>
     Effect.gen(function* () {
       const notes: Warning[] = []
-      const texte = yield* source
-      return { texte, notes, info: texte ? yield* lecteur.charger(texte, notes) : vide }
+      const texte = (yield* source) ?? ""
+      const info = blanc(texte) || queDesCommentaires(texte) ? vide : yield* lecteur.charger(texte, notes)
+      return { texte, notes, info }
     }).pipe(
       Effect.catch((cause) => Effect.succeed({ cause })),
       Effect.catchDefect((cause) => Effect.succeed({ cause })),
@@ -104,33 +129,30 @@ export function lire<E, R>(fichier: string, lecteur: Lecteur<E, R>, avis: Warnin
       return vide
     }
     const lu = ou === "ferme" ? { cause: refusDuSysteme(fichier) } : yield* essayer(lecteur.texte)
-    if ("info" in lu) {
-      yield* lu.texte ? garder(fichier, lu.texte) : oublier(fichier)
+    if ("info" in lu && !blanc(lu.texte)) {
+      yield* sansReglage(lu.texte) ? oublier(fichier) : garder(fichier, lu.texte)
       avis.push(...lu.notes)
       return lu.info
     }
+    const ancien = yield* Effect.promise(() => gardee(fichier))
+    // Vide depuis toujours : rien n'est perdu.
+    if ("info" in lu && ancien === undefined) return vide
     yield* Effect.logWarning("kua: damaged settings file", { path: fichier })
-    const copie = yield* essayer(Effect.promise(() => gardee(fichier)))
-    const sert = "info" in copie && copie.texte ? copie.info : undefined
+    const copie = yield* essayer(Effect.succeed(ancien))
+    const sert = "info" in copie && !blanc(copie.texte) ? copie : undefined
     const suite = sert ? "its last correct version is used" : "the agent can only read until it is fixed"
-    avis.push({ path: fichier, message: `${phrase(fichier, lu.cause)}: ${suite}`, detail: sert ? COPIE : PERDU })
-    return sert ?? vide
+    const dit = "info" in lu ? `Config file at ${fichier} is empty` : phrase(fichier, lu.cause)
+    avis.push({ path: fichier, message: `${dit}: ${suite}`, detail: !sert ? PERDU : "info" in lu ? VIDE : COPIE })
+    avis.push(...(sert?.notes ?? []).filter((un) => un.detail?.startsWith(REFERENCE)))
+    return sert?.info ?? vide
   })
 }
-
-/** Ce fichier est abîmé, que sa version gardée serve ou non : il ne se réécrit pas. */
-export const abime = (fichier: string, avis: readonly Warning[] = []) =>
-  avis.some((un) => un.path === fichier && (un.detail === COPIE || un.detail === PERDU))
 
 /** Les fichiers dont les interdictions sont inconnues. */
 export function perdus(avis: readonly Warning[]) {
   const liste = avis.filter((un) => un.detail === PERDU).map((un) => un.path)
   return liste.length > 0 ? liste : undefined
 }
-
-/** Un enregistrement ne touche pas un fichier abîmé : la raison remonte, et rien n'est écrit. */
-export const exigerSain = <A, E, R>(fichier: string, charger: Effect.Effect<A, E, R>) =>
-  Effect.suspend(() => (etat(fichier) === "ferme" ? Effect.die(refusDuSysteme(fichier)) : Effect.asVoid(charger)))
 
 /** Ce qui lit, cherche, ou ne touche qu'à la conversation. Tout le reste, outils MCP compris, modifie, exécute ou sort. */
 const SANS_EFFET = new Set([
@@ -163,10 +185,13 @@ const SANS_EFFET = new Set([
  * ensuite `edit`.
  */
 export function refus(
-  demande: { readonly permission: string; readonly metadata?: Readonly<Record<string, unknown>> },
+  demande: Pick<PermissionV1.Request, "permission" | "patterns"> & { readonly metadata?: Readonly<Record<string, unknown>> },
   fichiers: readonly string[] | undefined,
 ) {
-  if (!fichiers?.length || SANS_EFFET.has(demande.permission)) return undefined
+  if (!fichiers?.length) return undefined
+  // Une ressource MCP se demande comme une lecture (`session/tools.ts`), mais c'est le serveur qui répond.
+  const mcp = demande.patterns.some((motif) => motif.startsWith("mcp:"))
+  if (!mcp && SANS_EFFET.has(demande.permission)) return undefined
   if (demande.permission === "external_directory" && typeof demande.metadata?.filepath === "string") return undefined
   const raison =
     `The settings file ${JSON.stringify(fichiers[0])} is damaged and Kua has no correct version of it: until it is fixed, ` +

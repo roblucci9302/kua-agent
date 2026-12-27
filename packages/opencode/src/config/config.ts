@@ -23,7 +23,7 @@ import { isRecord } from "@/util/record"
 import type { ConsoleState } from "@opencode-ai/core/v1/config/console-state"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { InstanceState } from "@/effect/instance-state"
-import { Context, Duration, Effect, Exit, Fiber, Layer, Option, References, Schema } from "effect" // kua_change: `Exit`, `References`
+import { Context, Duration, Effect, Fiber, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { EffectFlock } from "@opencode-ai/core/util/effect-flock"
 import { containsPath, type InstanceContext } from "../project/instance-context"
@@ -60,6 +60,7 @@ import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // ku
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
 import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
 import * as KuaReglages from "@/kua/reglages-illisibles" // kua_change
+import { aCompleter, ecrire, exigerSain, sain } from "@/kua/reglages-ecriture" // kua_change
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -365,13 +366,18 @@ const layer = Layer.effect(
       // kilocode_change end
     ) {
       const source = "path" in options ? options.path : options.source
+      // kua_change: start - a missing {file:} reference in the user's file leaves the rest of it in force
+      const absentes = new Set<string | undefined>()
+      const absente = trusted ? (cible?: string) => void absentes.add(cible) : undefined
+      // kua_change: end
       const expanded = yield* Effect.promise(() =>
         ConfigVariable.substitute(
           "path" in options
-            ? { text, type: "path", path: options.path, env, trusted, fileScope } // kilocode_change
+            ? { text, type: "path", path: options.path, env, trusted, fileScope, absente } // kilocode_change // kua_change
             : { text, type: "virtual", ...options, env, trusted, fileScope }, // kilocode_change
         ),
       )
+      configWarnings?.push(...[...absentes].map((cible) => KuaReglages.introuvable(source, cible))) // kua_change
       const parsed = ConfigParse.jsonc(expanded, source)
       const sanitized = ProviderModels.sanitize(parsed, source) // kilocode_change
       if (configWarnings) configWarnings.push(...sanitized.warnings) // kilocode_change
@@ -434,7 +440,8 @@ const layer = Layer.effect(
     })
 
     // kua_change: start - un fichier de l'utilisateur abîmé laisse la place à sa dernière version correcte
-    const loadFile = (
+    // `lus` : les textes vraiment lus, dont vient l'empreinte des réglages globaux ; un changement fait entre-temps se voit.
+    const lecteur = (lus: Map<string, string | undefined>) => (
       filepath: string,
       env?: Record<string, string>,
       trusted?: boolean,
@@ -443,13 +450,10 @@ const layer = Layer.effect(
     ) => {
       if (!trusted) return lireFichier(filepath, env, trusted, fileScope, configWarnings)
       const charger = (texte: string, avis: Warning[]) => lireFichier(filepath, env, trusted, fileScope, avis, texte)
-      return KuaReglages.lire(filepath, { texte: readConfigFile(filepath), charger }, configWarnings)
+      const texte = Effect.tap(readConfigFile(filepath), (lu) => Effect.sync(() => lus.set(filepath, lu)))
+      return KuaReglages.lire(filepath, { texte, charger }, configWarnings)
     }
-    // Sans journal : la vraie lecture dit déjà ce qu'elle trouve.
-    const exigerSain = (file: string) =>
-      KuaReglages.exigerSain(file, lireFichier(file, undefined, true)).pipe(
-        Effect.provideService(References.MinimumLogLevel, "None"),
-      )
+    const loadFile = lecteur(new Map())
     // kua_change: end
 
     let globalStamp = "" // kilocode_change
@@ -476,6 +480,10 @@ const layer = Layer.effect(
       }
       globalStamp = yield* KilocodeGlobalConfigStamp.read(fs, Global.Path.config)
       // kilocode_change end
+      // kua_change: start
+      const lus = new Map<string, string | undefined>()
+      const loadFile = lecteur(lus)
+      // kua_change: end
       let result: Info = {}
       // Seed the default global config, but avoid writing when the user
       // explicitly routes config through env-provided paths or content.
@@ -513,6 +521,7 @@ const layer = Layer.effect(
 
       const legacy = path.join(Global.Path.config, "config")
       if (existsSync(legacy)) {
+        lus.set(legacy, yield* readConfigFile(legacy)) // kua_change
         yield* Effect.promise(() =>
           import(pathToFileURL(legacy).href, { with: { type: "toml" } })
             .then(async (mod) => {
@@ -520,15 +529,21 @@ const layer = Layer.effect(
               if (provider && model) result.model = `${provider}/${model}`
               // kua_change: pas de `$schema` de Kilo dans le fichier repris
               result = mergeConfig(result, rest)
-              if (KuaReglages.abime(path.join(Global.Path.config, "config.json"), configWarnings)) return // kua_change: ne pas écrire par-dessus
-              await fsNode.writeFile(path.join(Global.Path.config, "config.json"), JSON.stringify(result, null, 2))
+              // kua_change: start - ne pas écrire par-dessus un fichier abîmé, ni à moitié
+              if (!(await sain(path.join(Global.Path.config, "config.json")))) return
+              await ecrire(path.join(Global.Path.config, "config.json"), JSON.stringify(result, null, 2))
+              // kua_change: end
               await fsNode.unlink(legacy)
             })
             .catch(() => {}),
         )
       }
 
-      globalStamp = yield* KilocodeGlobalConfigStamp.read(fs, Global.Path.config) // kilocode_change
+      // kilocode_change // kua_change: ce qui a été lu, pas une seconde lecture
+      globalStamp = yield* KilocodeGlobalConfigStamp.read(
+        { readFileStringSafe: (file) => Effect.succeed(lus.get(file)) },
+        Global.Path.config,
+      )
       return result
     })
 
@@ -1247,13 +1262,13 @@ const layer = Layer.effect(
         .withLock(
           Effect.gen(function* () {
             // kua_change: start - rien n'est écrit dans un fichier abîmé, ni ailleurs quand c'est le fichier principal
-            yield* exigerSain(file)
+            yield* Effect.promise(() => exigerSain(file))
             const files = yield* Effect.filter(
               KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)).filter((un) => un !== file),
-              (un) => exigerSain(un).pipe(Effect.exit, Effect.map(Exit.isSuccess)),
+              (un) => Effect.promise(() => sain(un)),
             )
+            const before = aCompleter((yield* readConfigFile(file)) ?? "")
             // kua_change: end
-            const before = (yield* readConfigFile(file)) || "{}" // kua_change: un fichier vide s'enregistre
             const patch = writableGlobal(config)
             // Reads merge every global config file, so delete sentinels must be
             // removed from all of them, not just the primary write target.
@@ -1271,14 +1286,14 @@ const layer = Layer.effect(
               const next = yield* decodeConfig(merged, file)
               const serialized = JSON.stringify(merged, null, 2)
               const changed = serialized !== before || propagated
-              if (serialized !== before) yield* fs.writeFileString(file, serialized).pipe(Effect.orDie)
+              if (serialized !== before) yield* Effect.promise(() => ecrire(file, serialized)) // kua_change
               return { next, changed }
             }
 
             const updated = patchJsonc(before, patch)
             const next = yield* decodeConfig(ConfigParse.jsonc(updated, file), file) // Lower V2 native settings for the returned info.
             const changed = updated !== before || propagated
-            if (updated !== before) yield* fs.writeFileString(file, updated).pipe(Effect.orDie)
+            if (updated !== before) yield* Effect.promise(() => ecrire(file, updated)) // kua_change
             return { next, changed }
           }),
           `config:global:${path.resolve(Global.Path.config)}`,

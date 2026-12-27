@@ -11,6 +11,7 @@ import { Filesystem } from "@/util/filesystem"
 import * as Paths from "./paths"
 import { OWNER, stageSkill } from "./skill-archive"
 import type { McpSkill, Scope } from "./schema"
+import { exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 
 type Input = { scope: Scope; directory: string; worktree?: string }
 
@@ -217,6 +218,7 @@ async function config(input: Input, file: string) {
 
 async function patch(input: Input, file: string, id: string, entry?: Record<string, unknown>) {
   const before = await config(input, file)
+  await exigerSienSain(file) // kua_change
   const present = isRecord(before.data.mcp) && Object.hasOwn(before.data.mcp, id) && before.data.mcp[id] != null
   if (entry && present) throw new Error("MCP server already installed. Remove it first.")
   if (!entry && !present) return

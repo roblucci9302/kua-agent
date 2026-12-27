@@ -13,6 +13,7 @@ import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
+import { exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -794,6 +795,11 @@ async function removeConfigAgent(name: string, sources: KilocodeConfigSources.So
     const text = await cfg.text()
     const root = parseJsonc(text)
     if (!root?.agent || !Object.hasOwn(root.agent, name)) continue
+    // kua_change: start
+    await exigerSienSain(file).catch(() => {
+      throw new RemoveError({ name, message: `the settings file ${file} is damaged; fix it first` })
+    })
+    // kua_change: end
 
     const opts = { formattingOptions: { insertSpaces: true, tabSize: 2 } }
     const next = applyEdits(text, modify(text, ["agent", name], undefined, opts))

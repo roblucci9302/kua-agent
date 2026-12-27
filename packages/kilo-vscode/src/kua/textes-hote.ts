@@ -52,6 +52,12 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "le fichier {{fichier}} est abîmé (mal écrit, valeur non reconnue ou accès refusé) : Kua utilise sa dernière version correcte, et tes derniers changements ne s'appliquent pas. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
     "kua.reglages.perdu":
       "le fichier {{fichier}} est abîmé (mal écrit, valeur non reconnue ou accès refusé), et Kua n'en a aucune version correcte : il ne sait pas ce que tu y interdisais, donc l'agent ne peut que lire. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.vide":
+      "le fichier {{fichier}} est vide, comme après une écriture interrompue : Kua utilise sa dernière version correcte. Pour repartir de zéro, supprime-le ou écris {} dedans, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.reference":
+      "dans le fichier {{fichier}}, la référence à {{cible}} est introuvable : la valeur qui en dépend reste vide, et tout le reste s'applique. Remets {{cible}} en place ou corrige la référence, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.reglages.sansReference":
+      "dans le fichier {{fichier}}, une référence {file:…} est introuvable : la valeur qui en dépend reste vide, et tout le reste s'applique. Corrige-la, puis clique sur « Recharger » en haut des Réglages.",
     "kua.reglages.regle":
       "Cette règle n'a pas pu être enregistrée : ton fichier de réglages est abîmé. Retire la règle et choisis « Autoriser une fois », ou corrige le fichier.",
     "kua.reglages.refuse":
@@ -146,6 +152,12 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "the file {{fichier}} is damaged (badly written, unknown value or access denied): Kua uses its last correct version, and your latest changes do not apply. Open it, fix it, then click “Reload” at the top of Settings.",
     "kua.reglages.perdu":
       "the file {{fichier}} is damaged (badly written, unknown value or access denied), and Kua has no correct version of it: it does not know what you denied there, so the agent can only read. Open it, fix it, then click “Reload” at the top of Settings.",
+    "kua.reglages.vide":
+      "the file {{fichier}} is empty, as after an interrupted save: Kua uses its last correct version. To start over, delete it or write {} in it, then click “Reload” at the top of Settings.",
+    "kua.reglages.reference":
+      "in the file {{fichier}}, the reference to {{cible}} cannot be found: the value that depends on it stays empty, and everything else applies. Put {{cible}} back or fix the reference, then click “Reload” at the top of Settings.",
+    "kua.reglages.sansReference":
+      "in the file {{fichier}}, a {file:…} reference cannot be found: the value that depends on it stays empty, and everything else applies. Fix it, then click “Reload” at the top of Settings.",
     "kua.reglages.regle":
       "This rule could not be saved: your settings file is damaged. Remove the rule and choose “Allow once”, or fix the file.",
     "kua.reglages.refuse":
