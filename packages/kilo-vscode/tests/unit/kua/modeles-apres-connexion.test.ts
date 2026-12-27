@@ -63,6 +63,13 @@ async function fenetre({ sansJeton = true, arrete = false } = {}) {
     montre,
     connecter: poserJeton,
     demarrer: () => depart.remettre(moteur.port, "mot-de-passe-d-essai"),
+    /** Le vrai branchement du panneau au moteur, sans ce qui ne regarde pas les modèles. */
+    initialiser: () => {
+      for (const nom of ["checkConfigWarnings", "syncWebviewState", "flushPendingSessionRefresh", "seedSessionStatusMap"])
+        panneau[nom] = async () => {}
+      // as : une méthode privée, celle qui ouvre le panneau
+      return (panneau as unknown as { doInitializeConnection: () => Promise<void> }).doInitializeConnection()
+    },
     /** La page qui s'ouvre demande tout. */
     ouvrir: () => Promise.all([panneau.fetchAndSendProviders(), panneau.fetchAndSendConfig()]),
     donnee: () => jusqua(() => moteur.demandes.some(({ chemin }) => chemin === "/kua/modeles"), "la liste donnée au moteur"),
@@ -92,11 +99,8 @@ describe("kua modeles apres connexion", () => {
   for (const quoi of ["reglages", "liste"] as const) {
     it(`connecté avant le démarrage du moteur, et la première lecture (${quoi}) échoue`, async () => {
       const kua = await fenetre({ sansJeton: false })
-      for (const nom of ["checkConfigWarnings", "syncWebviewState", "flushPendingSessionRefresh", "seedSessionStatusMap"])
-        kua.panneau[nom] = async () => {}
       kua.scene[quoi].push("panne")
-      // as : une méthode privée, celle qui ouvre le panneau
-      await (kua.panneau as unknown as { doInitializeConnection: () => Promise<void> }).doInitializeConnection()
+      await kua.initialiser()
       await attendrePret(kua)
     })
   }
@@ -143,6 +147,17 @@ describe("kua modeles apres connexion", () => {
     const kua = await fenetre()
     await kua.ouvrir()
     await kua.connecter()
+    await attendrePret(kua)
+  })
+
+  it("le flux du moteur est coupé pendant toute la connexion, et l'annonce perdue : relu quand il revient", async () => {
+    const kua = await fenetre()
+    await kua.initialiser()
+    await kua.passer("connecting")
+    await kua.connecter()
+    await jusqua(() => kua.acces.pleine(), "le moteur pourvu")
+    await repit()
+    await kua.passer("connected")
     await attendrePret(kua)
   })
 

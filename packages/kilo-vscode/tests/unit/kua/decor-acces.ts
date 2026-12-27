@@ -134,13 +134,17 @@ export async function fauxPanneau(
     ...lectures,
   }
   const rien = () => () => undefined
+  const etats: ((etat: string) => Promise<void>)[] = []
   const connexion = {
     // Un faux accès n'a pas à dire ce qu'un essai ne regarde pas.
     kuaAcces: kuaAcces ? { surPanne: rien, ...kuaAcces } : kuaAcces,
     connect: async () => {},
     getClient: () => client,
     onEventFiltered: rien,
-    onStateChange: rien,
+    onStateChange: (suivre: (etat: string) => Promise<void>) => {
+      etats.push(suivre)
+      return () => undefined
+    },
     onSessionAcknowledged: rien,
     onNotificationDismissed: rien,
     onClearPendingPrompts: rien,
@@ -183,5 +187,7 @@ export async function fauxPanneau(
   const recus = (type: string) => messages.filter((message) => message.type === type)
   /** Le panneau envoie ce message à l'extension. */
   const recevoir = await recepteur.promise
-  return { panneau, recevoir, relus, messages, recus, dernier: (type: string) => recus(type).at(-1) }
+  /** La connexion au moteur se coupe ou revient. */
+  const passer = (etat: "connecting" | "connected") => Promise.all(etats.map((suivre) => suivre(etat)))
+  return { panneau, recevoir, relus, messages, recus, dernier: (type: string) => recus(type).at(-1), passer }
 }
