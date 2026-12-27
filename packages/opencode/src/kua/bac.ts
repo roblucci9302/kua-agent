@@ -7,6 +7,7 @@
 // Limites connues : KUA.md, « M12a ».
 import { execFileSync } from "node:child_process"
 import {
+  accessSync,
   constants,
   createWriteStream,
   existsSync,
@@ -14,6 +15,7 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  statSync,
 } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -247,6 +249,9 @@ const OUTILS = [
   ".local/bin",
   // rust, go, ruby, java
   ".cargo/bin",
+  ".cargo/registry/index", // les dépendances déjà téléchargées
+  ".cargo/registry/cache",
+  ".cargo/registry/src",
   ".rustup/toolchains",
   ".rustup/update-hashes", // sans le voir, `rustup` veut le créer, et s'arrête
   ".rustup/settings.toml",
@@ -365,22 +370,46 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   }
 }
 
+/** Un fichier ordinaire que l'on peut lancer : ni un dossier de ce nom, ni ce qu'on n'arrive pas à regarder. */
+function lancable(chemin: string) {
+  try {
+    accessSync(chemin, constants.X_OK)
+    return statSync(chemin).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** Les liens de ce dossier ; aucun s'il ne se liste pas. */
+function liensDe(dossier: string): string[] {
+  try {
+    return readdirSync(dossier, { withFileTypes: true })
+      .filter((entree) => entree.isSymbolicLink())
+      .map((entree) => path.join(dossier, entree.name))
+  } catch {
+    return []
+  }
+}
+
 /**
  * Le Node que l'utilisateur a mis dans son `PATH`, où qu'il l'ait rangé chez lui : le bac laisse lancer un programme qu'il
- * ne laisse pas lire, et Node plante alors. S'ouvrent son dossier `bin` et ses paquets ; à défaut, ou s'il est à même le
- * dossier personnel, le programme seul. Rien d'autre du `PATH` ne s'ouvre : un script de l'utilisateur peut porter un jeton.
+ * ne laisse pas lire, et Node plante alors. S'ouvrent le programme, ses paquets, et les liens qui y mènent (`npm`, `npx`),
+ * à côté de lui ou dans le dossier du `PATH`. Jamais un dossier `bin` : un script rangé là peut porter un jeton.
  */
 function nodesDuPath(maisons: readonly string[], suivre: (chemin: string) => string | undefined): string[] {
   return (process.env.PATH ?? "").split(path.delimiter).flatMap((entree) => {
     const node = path.join(entree, "node")
     if (!path.isAbsolute(entree) || !existsSync(node)) return []
     const vrai = suivre(node)
-    if (vrai === undefined || !maisons.some((maison) => strictementSous(maison, vrai))) return []
+    if (vrai === undefined || !maisons.some((maison) => strictementSous(maison, vrai)) || !lancable(vrai)) return []
     const bin = path.dirname(vrai)
-    const installation = path.dirname(bin)
-    const paquets = path.join(installation, "lib", "node_modules")
-    if (path.basename(bin) !== "bin" || contient(installation, maisons) || !existsSync(paquets)) return [node]
-    return [node, bin, paquets]
+    const range = path.join(path.dirname(bin), "lib", "node_modules")
+    const paquets = path.basename(bin) === "bin" && existsSync(range) ? suivre(range) : undefined
+    if (paquets === undefined) return [node]
+    const mene = (arrivee: string | undefined) => arrivee !== undefined && strictementSous(paquets, arrivee)
+    // `reel` d'abord : `suivre` coûte plus, et un `bin` peut compter des centaines de liens qui n'y mènent pas.
+    const liens = [...new Set([entree, bin])].flatMap(liensDe).filter((lien) => mene(reel(lien)) && mene(suivre(lien)))
+    return [node, range, ...liens]
   })
 }
 

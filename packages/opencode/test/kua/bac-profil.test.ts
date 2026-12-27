@@ -428,6 +428,8 @@ describe("kua bac : profil", () => {
     symlinkSync("../lib/node_modules/npm/cli.js", chez("outils/node/bin/npm"))
     // Un lien rangé à côté de Node, qui ne mène pas à ses paquets.
     symlinkSync(chez("prive/jeton.txt"), chez("outils/node/bin/jeton"))
+    // Un vrai `bin` en compte parfois des centaines.
+    for (let rang = 0; rang < 400; rang++) symlinkSync("../etc/npmrc", chez(`outils/node/bin/autre-${rang}`))
     mkdirSync(chez("liens"))
     for (const nom of ["node", "npm"]) symlinkSync(chez(`outils/node/bin/${nom}`), chez(`liens/${nom}`))
     // Posé par une commande, dans un projet ouvert : il choisirait ce que la suivante lit.
