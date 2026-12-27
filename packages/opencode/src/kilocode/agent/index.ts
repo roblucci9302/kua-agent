@@ -14,7 +14,7 @@ import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
 import { ecrire, ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
-import { marquer, permisDOrigine } from "@/kua/sans-carte" // kua_change: M12c-c
+import { marquer, motifsDOrigine } from "@/kua/sans-carte" // kua_change: M12c-c
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -115,7 +115,7 @@ const gitReads: Record<string, "allow"> = {
   "git remote -v *": "allow",
 }
 
-permisDOrigine(bash, gitReads, gh) // kua_change: M12c-c, these allows yield to a rule someone wrote; `bash` holds `readable`
+motifsDOrigine(bash, gitReads, gh) // kua_change: M12c-c, these allows yield to a rule someone wrote; `bash` holds `readable`
 
 // The commands `envGuards` derives from: the plain readers plus the git readers.
 const guardedReads: Record<string, "allow"> = { ...readable, ...gitReads }

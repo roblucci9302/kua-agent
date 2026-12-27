@@ -34,12 +34,16 @@ export const marquer = (regles: Permission.Ruleset): Permission.Ruleset =>
 /** Atteste que cette ligne, lue par l'outil, partira dans le bac fermé. Seuls `bash` et `background_process` l'appellent. */
 export const attester = <T extends object>(demande: T, ligne: Ligne): T => ({ ...demande, [ATTESTE]: ligne })
 
-/** Les motifs larges que le moteur permet d'origine (`cat *`). Donnés à son chargement par le module qui les écrit. */
+/** Les motifs larges que le moteur permet d'origine (`cat *`), et ceux qu'il y garde par une question (`cat *.env*`). */
 const LARGES = new Set<string>()
-export function permisDOrigine(...listes: readonly Readonly<Record<string, Permission.Action>>[]) {
-  for (const [motif, action] of listes.flatMap((liste) => Object.entries(liste)))
+const GARDES = new Set<string>()
+/** Donnés à son chargement par le module qui les écrit. */
+export function motifsDOrigine(...listes: readonly Readonly<Record<string, Permission.Action>>[]) {
+  for (const [motif, action] of listes.flatMap((liste) => Object.entries(liste))) {
+    if (action === "ask") GARDES.add(motif)
     // `cat .env.example` nomme une commande précise : ce n'est pas une permission large.
     if (action === "allow" && motif.endsWith(" *")) LARGES.add(motif)
+  }
 }
 
 // --- Les règles que quelqu'un a écrites -----------------------------------------------------------------------------
@@ -85,12 +89,27 @@ const nommee = (ligne: string | undefined, enVigueur: Permission.Ruleset) =>
   ligne !== undefined &&
   quiNomment(ligne, enVigueur).some((une) => motsDeLaRegle(une).some((mot) => UNE_LETTRE.test(mot)))
 
+/** Une garde du moteur, recopiée telle quelle par un style de travail : pas une règle de plus. */
+const recopiee = (regle: Permission.Rule) =>
+  regle.action === "ask" && GARDES.has(regle.pattern) && !deLAppelant(regle)
+
+/**
+ * Cette permission lève-t-elle cette règle ? Oui si quelqu'un l'a écrite après elle, et aussi précise ou plus : `git log *`
+ * après `git *`, ou un « toujours ». `cp *` ne lève pas `cp *prod*`. Une permission absente de la liste ne lève rien.
+ */
+const leve = (permission: Permission.Rule, regle: Permission.Rule, enVigueur: Permission.Ruleset) =>
+  !(MARQUE in permission) &&
+  Wildcard.match(permission.pattern, regle.pattern) &&
+  enVigueur.lastIndexOf(regle) < enVigueur.lastIndexOf(permission)
+
 /**
  * La réponse à une commande, une fois lue la ligne d'où elle vient : une permission large d'origine, quel que soit celui qui
  * l'a écrite (les styles de travail la recopient), devient la même avec « demander » si une règle écrite nomme la ligne.
+ * `enVigueur` : toutes les règles qui s'appliquent, dans leur ordre.
  */
 export function ceder(regle: Permission.Rule, ligne: string | undefined, enVigueur: Permission.Ruleset): Permission.Rule {
-  if (regle.action !== "allow" || !LARGES.has(regle.pattern) || !nommee(ligne, enVigueur)) return regle
+  if (regle.action !== "allow" || !LARGES.has(regle.pattern)) return regle
+  if (!nommee(ligne, enVigueur.filter((une) => !recopiee(une) && !leve(regle, une, enVigueur)))) return regle
   const cedee = { ...regle, action: "ask" as const, [CEDEE]: true }
   return cedee
 }

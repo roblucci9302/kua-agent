@@ -182,8 +182,11 @@ export function decider(
   regles: { ruleset: Ruleset; projet?: readonly Ruleset[]; ligne?: string },
   ...overrides: Ruleset[]
 ): Rule {
-  const enVigueur = [regles.ruleset, ...(regles.projet ?? []), ...overrides].flat()
-  return ceder(repondre(permission, pattern, regles, ...overrides), regles.ligne, enVigueur)
+  const reponse = repondre(permission, pattern, regles, ...overrides)
+  const { ruleset, projet = [], ligne } = regles
+  // Le projet se lit après l'utilisateur, dont une permission de base ne le lève pas ; un accord de la conversation, si.
+  const ecrites = accordee(reponse) ? [...projet, ruleset] : [ruleset, ...projet]
+  return ceder(reponse, ligne, [...ecrites, ...overrides].flat())
 }
 
 /**

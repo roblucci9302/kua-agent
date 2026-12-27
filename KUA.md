@@ -1185,6 +1185,10 @@ Marqués `kua_change` :
   de travail la recopient), protection allumée ou non, après un clic aussi, et dans Plan, Ask et Explore, dont les règles
   portent la marque du moteur. Un seul endroit en décide, `Permission.decider` : une carte en attente ne se lève donc pas quand
   une autre réponse vide la file. La ligne entière suit la question dans le moteur (`ligne`) et n'en sort jamais.
+  Une règle ne fait pas céder une permission que quelqu'un a écrite après elle, aussi précise ou plus : `git log *` permis
+  après `git *` qui demande, ou un « toujours ». `cp *` permis ne lève pas `cp *prod*`, dans aucun ordre. La règle d'un projet
+  ne se lève que par « toujours » ou par la conversation. Une garde du moteur (`cat *.env*`, « demander ») recopiée telle
+  quelle par un style de travail n'est pas une règle de plus.
   « Toujours » n'est pas proposé sur une question née d'une règle écrite plus précise : il la remplacerait.
   Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
   demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
@@ -1222,8 +1226,8 @@ Marqués `kua_change` :
   Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
   de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
   deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
-  format` ou `cat format.ts` pour `rm *`, `grep process.env src` pour la règle sur `.env` d'un style de travail) ; `git log`
-  permis à côté de `git *` qui demande, même par « toujours » ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
+  format` ou `cat format.ts` pour `rm *`) ; chez un sous-agent, `grep process.env src` si son appelant suit un style de
+  travail qui garde les `.env`, et `git log` si son appelant doit demander pour `git *` ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
   appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
   n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
