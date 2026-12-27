@@ -266,6 +266,15 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
               metadata: { processID: found.id, status: found.status },
             }
           }
+          // kua_change: start - restarting runs the command again: same gate as starting it
+          if (params.action === "restart")
+            yield* ctx.ask({
+              permission: "bash",
+              patterns: [found.command],
+              always: [found.command.split(/\s+/, 1)[0] + " *"],
+              metadata: { command: found.command, description: found.description, action: "restart", backgroundProcess: true },
+            })
+          // kua_change: end
           const info =
             params.action === "stop"
               ? yield* Effect.promise(() => BackgroundProcess.stop(id))

@@ -464,21 +464,6 @@ const layer = Layer.effect(
           !deniedSet.has(pattern) &&
           (!SCALAR_ONLY_PERMISSIONS.has(permission) || pattern === "*"),
       )
-      s.approved.push(...newRules)
-      existing.saved = true
-
-      if (removed.length > 0) {
-        // The running instance resolves against its in-memory approvals as well as
-        // config, so drop the removed rules here and the next matching call is
-        // evaluated against the new state.
-        const drop = new Set(removed)
-        s.approved.splice(
-          0,
-          s.approved.length,
-          ...s.approved.filter((rule) => !(rule.permission === permission && drop.has(rule.pattern))),
-        )
-      }
-
       if (newRules.length > 0 || removed.length > 0) {
         // Start from what the additions can express, so a rule `toConfig` leaves out (a
         // scalar-only permission with a concrete pattern) writes no entry, as before.
@@ -501,6 +486,23 @@ const layer = Layer.effect(
           yield* config.updateGlobal({ permission: patch }, { dispose: false })
         }
       }
+
+      // kua_change: start - moved after the save: a rule that could not be saved is not in force either
+      s.approved.push(...newRules)
+      existing.saved = true
+
+      if (removed.length > 0) {
+        // The running instance resolves against its in-memory approvals as well as
+        // config, so drop the removed rules here and the next matching call is
+        // evaluated against the new state.
+        const drop = new Set(removed)
+        s.approved.splice(
+          0,
+          s.approved.length,
+          ...s.approved.filter((rule) => !(rule.permission === permission && drop.has(rule.pattern))),
+        )
+      }
+      // kua_change: end
 
       // kilocode_change - drain publishes replies through the same EventV2Bridge channel (was DeniedError)
       yield* drainCovered(
