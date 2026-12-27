@@ -70,7 +70,7 @@ const COMMANDES_COURTES = `  - Do not use the shell for what a dedicated tool do
     - Edit files: Use Edit (NOT sed/awk)
     - Write files: Use Write (NOT echo >/cat <<EOF)
     - Communication: Output text directly (NOT echo/printf)
-  - Independent commands: several bash calls in one message. Dependent ones: one call chained with '&&' (';' only if earlier failures do not matter). No newlines between commands.
+  - Independent commands: several bash calls in one message. Dependent ones: one call chained with '&&' (';' only if earlier failures do not matter). No newlines between commands (fine inside quotes).
   - Change directory with \`workdir\`, not \`cd <directory> && <command>\`.`
 
 export const SHELL: Courts = {

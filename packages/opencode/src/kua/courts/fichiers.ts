@@ -10,7 +10,7 @@ const LIRE = `Read a file or directory; \`filePath\` is absolute, and a missing 
 
 const MODIFIER = `Replace an exact string in a file.
 - Read the file with \`Read\` first, or the edit fails.
-- \`oldString\` must match exactly, indentation included, without the \`<line>: \` prefix of Read output.
+- \`oldString\` must match exactly, indentation included. Never put the \`<line>: \` prefix of Read output in \`oldString\` or \`newString\`.
 - Fails if \`oldString\` is not found, or found several times: add surrounding lines, or set \`replaceAll\` to change every instance (e.g. a rename).
 - Prefer editing existing files; never write new files unless required. No emojis unless the user asks.`
 

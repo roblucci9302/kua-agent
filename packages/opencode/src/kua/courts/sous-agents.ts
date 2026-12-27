@@ -5,7 +5,7 @@ import type { Courts } from "../demande-legere"
 const TACHE = `Launch a subagent to handle a complex, multistep task autonomously; \`subagent_type\` selects the agent type. Not for reading a known file, finding a definition such as "class Foo" or searching 2-3 files (use Read, Glob, Grep), nor when no agent type fits.
 
 - Launch independent agents concurrently (several calls in one message). Do not redo delegated work.
-- Each call starts fresh unless \`task_id\` resumes a previous one: write a detailed, self-contained prompt, say whether to write code or only research, how to verify, and what to report.
+- Each call starts fresh unless \`task_id\` (given in its result) resumes a previous one: write a detailed, self-contained prompt, say whether to write code or only research, how to verify, and what to report.
 - The agent returns one message, seen only by you: relay a summary to the user. Trust its output in general. Use an agent proactively when its description says so.
 
 Subagents are internal to this session (no worktrees or visible sessions); use \`agent_manager\` for visible sessions only when the user explicitly asks.

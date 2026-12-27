@@ -1,5 +1,6 @@
 // kua_change: module de Kua : la première demande pèse moins. La description des outils lourds, et au besoin les textes de
-// leurs champs, partent en version courte. Un seul appel, dans `tool/registry.ts`.
+// leurs champs, partent en version courte. Deux appels : `tool/registry.ts`, et
+// `session/prompt.ts` pour les consignes du tableau partagé.
 //
 // Seuls les textes changent : les champs, leurs types, leurs valeurs et les champs obligatoires restent ceux de Kilo. Une
 // version courte garde ce que le modèle ne peut pas deviner, et les textes de sécurité mot pour mot.
