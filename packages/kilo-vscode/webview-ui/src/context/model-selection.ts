@@ -1,5 +1,4 @@
 import type { ModelSelection, Provider } from "../types/messages"
-import { listeDeKua } from "../kua/fournisseur" // kua_change
 import { isModelValid } from "./provider-utils"
 
 export function resolveModelSelection(input: {
@@ -14,11 +13,7 @@ export function resolveModelSelection(input: {
   recent?: ModelSelection[]
   fallback?: ModelSelection | null
 }): ModelSelection | null {
-  // kua_change start: « Recharger » relit la liste, et la nôtre reste celle de la page : le modèle ne disparaît pas
-  const pending =
-    !listeDeKua(input.connected) &&
-    (input.ready === false || (input.ready !== undefined && input.organizationId === undefined))
-  // kua_change end
+  const pending = input.ready === false || (input.ready !== undefined && input.organizationId === undefined)
   const validate = (selection: ModelSelection | null | undefined) => {
     if (!selection || (pending && selection.providerID === "kilo")) return null
     return isModelValid(input.providers, input.connected, selection) ? selection : null
