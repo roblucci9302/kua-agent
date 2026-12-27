@@ -8,6 +8,7 @@
 import type { KiloClient } from "@kilocode/sdk/v2/client"
 import type { SSEPayload } from "../services/cli-backend/sdk-sse-adapter"
 import type { AccesDesPanneaux } from "./acces"
+import { FOURNISSEUR_KUA } from "./modeles"
 
 /** Répond aux attentes réseau de la session ; rend leur nombre. */
 export async function reessayerConnexion(client: KiloClient | null, sessionID: string, directory: string): Promise<number> {
@@ -30,26 +31,83 @@ export function routerReessayerConnexion(message: { sessionID?: unknown }, repon
 /** Ce que ce panneau a montré en dernier, et ce qu'il peut relire au moteur. */
 export type PanneauDesModeles = {
   fournisseurs: () => unknown
+  reglages: () => unknown
   relireFournisseurs: () => Promise<void>
+  relireReglages: () => Promise<void>
   relireTout: () => Promise<void>
 }
 
 /**
  * Un panneau sans modèle demande de relire la liste. Une fois donnée au moteur, celui-ci prévient tous les panneaux
- * (`global.disposed`) : rien à faire de plus. Moteur déjà pourvu alors que ce panneau demande encore : il a manqué cette
- * annonce, et relit tout. Sinon, il n'est prévenu que si la raison de la panne a changé.
+ * (`global.disposed`). Moteur déjà pourvu alors que ce panneau demande encore : il relit tout.
  */
-export async function relireModeles(acces: AccesDesPanneaux | undefined, panneau: PanneauDesModeles): Promise<void> {
+export async function relireModeles(
+  acces: AccesDesPanneaux | undefined,
+  panneau: PanneauDesModeles,
+  tenue: Tenue,
+): Promise<void> {
   if (!acces) return
   if (acces.pleine()) return panneau.relireTout()
   await acces.relire()
-  await annoncerPanne(acces, panneau)
+  await tenue.suivre()
 }
 
-/** Sans modèle, et pour une autre raison que celle que ce panneau montre : il relit les fournisseurs, qui la portent. */
-export async function annoncerPanne(acces: AccesDesPanneaux, panneau: PanneauDesModeles): Promise<void> {
-  const montree = (panneau.fournisseurs() as { kuaPanne?: unknown } | null)?.kuaPanne // as : le message `providersLoaded`
-  if (!acces.pleine() && acces.etat().kuaPanne !== montree) await panneau.relireFournisseurs()
+/**
+ * Ce panneau montre ce que sait l'accès : la même raison de panne ; et, le moteur pourvu, la liste de Kua et son modèle par
+ * défaut. La liste vient des fournisseurs, le modèle des réglages : deux lectures, et l'une sans l'autre laisse le composeur
+ * sans modèle, sans carte et sans recours.
+ */
+function aJour(acces: AccesDesPanneaux, panneau: PanneauDesModeles): boolean {
+  const liste = panneau.fournisseurs() as { kuaPanne?: unknown; connected?: string[] } | null // as : le message `providersLoaded`
+  if (liste?.kuaPanne !== acces.etat().kuaPanne) return false
+  if (!acces.pleine()) return true
+  const reglages = panneau.reglages() as { config?: { model?: unknown } } | null // as : le message `configLoaded`
+  return !!liste?.connected?.includes(FOURNISSEUR_KUA) && typeof reglages?.config?.model === "string"
+}
+
+/**
+ * Juge un panneau sur ce qu'il montre, jamais sur les annonces reçues : le moteur peut changer pendant une lecture, une
+ * lecture échouer, une annonce se perdre. `suivre` joue une relecture, ou aucune ; quand plus aucune ne tourne, un panneau
+ * qui n'est pas à jour relit une fois, et une seule : une lecture qui échoue toujours ne tourne pas en boucle.
+ */
+export function tenirModeles(acces: () => AccesDesPanneaux | undefined, panneau: PanneauDesModeles) {
+  let enCours = 0
+  let due = false
+  async function jouer(lecture: () => Promise<unknown>): Promise<void> {
+    enCours++
+    try {
+      await lecture()
+    } finally {
+      enCours--
+    }
+  }
+  async function suivre(lecture?: () => Promise<unknown>): Promise<void> {
+    due = true
+    if (lecture) await jouer(lecture)
+    const source = acces()
+    while (source && due && enCours === 0 && !aJour(source, panneau)) {
+      due = false
+      await jouer(() =>
+        Promise.all([panneau.relireFournisseurs(), source.pleine() ? panneau.relireReglages() : undefined]),
+      )
+    }
+  }
+  return { suivre }
+}
+export type Tenue = ReturnType<typeof tenirModeles>
+
+/** Des lectures qui se croisent : la réponse d'une lecture partie avant celle déjà rendue est périmée. */
+export function creerOrdre() {
+  let parties = 0
+  let rendue = 0
+  return () => {
+    const rang = ++parties
+    return () => {
+      if (rang < rendue) return false
+      rendue = rang
+      return true
+    }
+  }
 }
 
 const REFUSE = 401

@@ -28,6 +28,8 @@ export const annonce = (ecart: Record<string, unknown> = {}) => ({
   vitesse: 1,
   ...ecart,
 })
+/** Les fournisseurs d'un moteur pourvu. */
+export const POURVU = { all: [], connected: ["kua"], default: {} }
 export const liste = (...modeles: unknown[]) => JSON.stringify({ modeles })
 
 const fermetures: (() => void)[] = []
@@ -171,7 +173,11 @@ export async function fauxPanneau(
   /** Les réglages relus : seul leur nombre compte ici. */
   const relus = { reglages: 0 }
   if (lectures) panneau.connectionState = "connected"
-  else panneau.fetchAndSendConfig = async () => void relus.reglages++
+  else
+    panneau.fetchAndSendConfig = async () => {
+      relus.reglages++
+      panneau.cachedConfigMessage = { config: { model: "kua/qwen/zorglub-9" } }
+    }
   for (const nom of ["Agents", "Skills", "Commands", "IndexingStatus", "Notifications"])
     panneau[`fetchAndSend${nom}`] = async () => {}
   const recus = (type: string) => messages.filter((message) => message.type === type)
