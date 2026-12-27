@@ -142,7 +142,7 @@ async function ouvrir(Page: () => unknown, utilisateur: Config = {}, projet: Con
             <ProviderContext.Provider value={provider as never}>
               <SessionContext.Provider value={session as never}>
                 <ImageModelsContext.Provider value={{ models: () => [] }}>
-                  <ServerContext.Provider value={{ goToLogin: () => {} } as never}>
+                  <ServerContext.Provider value={{ goToLogin: () => {}, workspaceDirectory: () => "/projet" } as never}>
                     <MemoryContext.Provider value={memoire as never}>
                       <DialogProvider>
                         <Page />

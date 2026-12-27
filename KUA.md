@@ -219,7 +219,15 @@ Ajouté :
   `agent-sans-clic`, `bash: "allow"` et la même copie d'un fichier factice du dossier personnel, refusée sans clic, faite
   après un clic. Seulement sur un Mac de GitHub ; fichier factice disparu : le banc se dit en panne, il ne conclut pas.
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
-  essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
+  essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. Page « Serveurs MCP »
+  (`kua/ecran/reglages-serveurs.mjs` ; scénario `reglages-serveurs.json`, essais `reglages-serveurs.test.mjs`) :
+  `agent-reglages-serveurs`, en deux lancements (un fichier de réglages du projet cassé ; puis le serveur de
+  l'utilisateur modifié et relu sur le disque, celui de l'ancien `.kilo/mcp.json` en lecture seule, éteint puis rallumé).
+  Témoin `agent-reglages-serveurs-temoin` (`temoin-reglages-serveurs.json`), qui doit sortir rouge.
+  Réglages abîmés sans version correcte (`kua/ecran/reglages-perdus.mjs`, essais `reglages-perdus.test.mjs`, scénario
+  `reglages-abimes.json`, après le cas avec version correcte) : `agent-reglages-perdus`, une faute est écrite pendant que
+  Kua tourne, sans « Recharger », puis l'agent veut écrire et lancer une commande ; l'avis paraît, rien n'est fait, sans
+  carte, et l'écran dit pourquoi. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
@@ -1435,6 +1443,64 @@ Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 Les actions locales de Kilo (`.github/actions/*`) restent, inchangées ; `kua-extension.yml`
 utilise `setup-bun` ; `kua/construire-extension.sh` installe Syft à la version et à l'empreinte
 de `setup-sbom` (à garder égales à chaque reprise de Kilo).
+
+## Réglages : ce qui se lisait mal
+
+- Aucune adresse de Kilo écrite dans les fichiers de l'utilisateur : plus de `$schema` ajouté ni créé
+  (`opencode/src/config/config.ts`, `tui-migrate.ts`, `kilo-vscode/src/kilo-provider/config-file.ts`, exemple de
+  la compétence `kilo-config.md`, sans marqueur : il irait au modèle). Un `$schema` déjà écrit reste. Essais :
+  `opencode/test/kua/schema.test.ts` ; ceux de Kilo qui attendaient l'ajout (`config/config.test.ts`,
+  `open-config.test.ts`) disent l'inverse.
+- Fichier de réglages mal écrit, avec une valeur refusée ou sans droit de lecture : l'avis dit, en français ou en
+  anglais, quel fichier (chemin raccourci par `kilo-vscode/src/kua/chemin.ts`) et comment en sortir, avec « Ouvrir
+  le fichier » ; il revient après « Recharger » tant que le fichier reste cassé (`src/kua/projet.ts`, qui montre
+  l'avis à la place de `KiloProvider.ts`).
+- Un fichier de l'utilisateur abîmé n'emporte que lui (`opencode/src/kua/reglages-illisibles.ts`). Chaque lecture
+  correcte en garde une copie, qui prend sa place, interdictions comprises, tant qu'il n'est pas corrigé ; l'avis dit
+  que les derniers changements ne s'appliquent pas. Sans copie, l'agent ne peut que lire, lister et chercher : le reste
+  est refusé sans carte (`permission/index.ts`, `raison` de `DeniedError` dans `core/src/v1/permission.ts`, traduite par
+  `kilo-ui/src/kua/refus.ts`) : ressources MCP comprises, bien qu'elles se demandent comme une lecture (`session/tools.ts`).
+  Relancer une commande de l'arrière-plan demande le même accord que la lancer (`kilocode/tool/background-process.ts`).
+- Fichier supprimé ou réduit à des commentaires : un choix, réglages vides, copie effacée. Un vrai `{}`, celui que Kua crée
+  compris, est une version correcte et devient la copie : une faute à la première retouche laisse l'agent travailler.
+  Fichier à 0 octet ou rien que des espaces : une écriture interrompue. Avec une copie, elle sert, et l'avis dit comment
+  repartir de zéro ; sans copie, ou avec `{}`, rien n'est bloqué ni dit, et il s'enregistre.
+- Abîmé pendant que Kua tourne : le moteur dit `global.config.updated` dès qu'il a relu un réglage global changé, une fois par
+  changement (`annoncer`, `config/config.ts`), et les réglages de chaque dossier suivent, même relus d'abord pour un autre
+  (`relireSiChange`). L'extension redemande alors les avis, comme après l'enregistrement d'un fichier de réglages dans l'éditeur ;
+  elle les montre quand leur liste change, une fois pour tous les panneaux (`aMontrer`, `kilo-vscode/src/kua/projet.ts`).
+- Référence `{file:…}` introuvable dans un fichier de l'utilisateur : la valeur est vide, le reste s'applique, et l'avis
+  nomme le fichier visé, sauf si son chemin vient d'une variable (`absente` dans `config/variable.ts`). Dans un projet, elle
+  écarte toujours le fichier.
+- « Recharger » relit aussi les réglages globaux (`httpapi/handlers/instance-reload.ts`) : une référence, un lien ou un
+  droit de lecture change sans que le texte change. L'empreinte gardée est celle des textes vraiment lus, pas d'une
+  seconde lecture (`loadGlobal`).
+- Pendant ce temps, la page d'un serveur MCP montre ce que dit la copie, sans rien laisser modifier, et mène au fichier
+  (`lisibles` dans `kilocode/config/overlay.ts`, `kua/siens.ts`).
+- Les copies (`kua-sandbox-preference/reglages-corrects`, à côté de l'état du moteur) portent les mêmes clés que les
+  réglages : 0600, dossier 0700, fermées en lecture et en écriture aux commandes de l'agent (`kua/bac.ts`).
+- Kua ne réécrit jamais un fichier de l'utilisateur que le moteur écarte. Un seul contrôle, `opencode/src/kua/reglages-ecriture.ts`,
+  avant chaque réécriture : enregistrement et retrait d'un réglage, page des Réglages, ancien format TOML, ancienne
+  autorisation `bash` (qui attend alors la correction), retrait d'un agent, thème rangé dans `tui.json`, `kua mcp add`,
+  greffons et serveurs du catalogue. Les fichiers d'un projet gardent leurs propres règles.
+- `updateGlobal`, l'autorisation `bash`, la reprise du TOML, `kua mcp add`, les greffons, le retrait d'un agent (ancien format
+  `.kilocodemodes` compris) et le thème rangé dans `tui.json` écrivent d'un coup, par renommage (`ecrire`) : un lien reste un
+  lien, les droits restent les mêmes, masque du système compris. Un fichier de projet qui
+  est un lien ne s'écrit pas (`exigerSansLien`) : ni là où il mène, ni une copie dans le projet. La copie
+  `.tui-migration.bak` porte les mêmes clés que les réglages : 0600. Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
+- « Toujours » : la règle s'enregistre d'abord et ne vaut qu'ensuite (`saveAlwaysRules`) ; si elle ne s'enregistre pas, la
+  carte dit pourquoi (`permission-handler.ts`).
+- Une erreur de lecture ne porte plus ni le fichier, ni sa ligne, ni la valeur refusée (`config/parse.ts`) : elle
+  partait à l'écran et dans les journaux, clés comprises. Ce que l'agent reçoit après avoir écrit un fichier de réglages
+  n'en cite plus la ligne (`kilocode/config-validation.ts`).
+- Serveur MCP qui ne démarre pas : une phrase (programme introuvable, sinon le détail technique après une phrase
+  claire) ; « Ouvrir le fichier » est un bouton cerné, à gauche, chemin court et complet au survol ; les champs
+  d'une variable et les boutons à croix des Réglages sont nommés (`webview-ui/src/kua/serveur.ts`,
+  `components/settings/`).
+- Le curseur de la taille du texte prend la couleur des boutons du thème (`webview-ui/src/styles/settings.css`).
+- En français, les Réglages disent « Réglages de ce projet », « Mes réglages », « consignes », « demandes » et
+  « jetons » à la place de « config », « prompt » et « tokens » (`webview-ui/src/kua/textes-reglages.ts`) ;
+  l'anglais est inchangé.
 
 ## Construire puis assembler
 

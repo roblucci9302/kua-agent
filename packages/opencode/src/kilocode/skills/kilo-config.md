@@ -222,7 +222,6 @@ For example, this configuration will hide all models from the built-in Kilo Gate
 
 ```jsonc
 {
-  "$schema": "https://app.kilo.ai/config.json",
   "disabled_providers": ["kilo", "openai"],
 }
 ```

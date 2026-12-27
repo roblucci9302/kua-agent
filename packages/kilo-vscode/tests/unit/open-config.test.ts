@@ -190,10 +190,7 @@ describe("openConfig", () => {
     await openConfig("local", labels, root)
 
     expect(win.showQuickPick).toHaveBeenCalled()
-    expect(await Bun.file(cfg).text()).toBe(`{
-  "$schema": "https://app.kilo.ai/config.json"
-}
-`)
+    expect(await Bun.file(cfg).text()).toBe("{}\n") // kua_change: plus d'adresse de Kilo dans le fichier créé
     expect(workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ fsPath: cfg }))
   })
 

@@ -125,6 +125,7 @@ export namespace KilocodeTuiConfig {
     delete result.serveurs_du_projet // kua_change: M12b-2
     delete result.autorisations // kua_change: M12b-2
     delete result.commandes_siennes // kua_change: M12b-3a
+    delete result.reglages_perdus // kua_change
     const keybinds: Record<string, string> = defaults
       ? Object.fromEntries(KilocodeKeybinds.list().map((item) => [item.id, item.default]))
       : {}

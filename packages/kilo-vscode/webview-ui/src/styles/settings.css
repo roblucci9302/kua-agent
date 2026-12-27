@@ -243,6 +243,7 @@
   input {
     flex: 1;
     min-width: 0;
+    accent-color: var(--vscode-button-background); /* kua_change: noir et blanc, pas le bleu du navigateur */
   }
 
   span {

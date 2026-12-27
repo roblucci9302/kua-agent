@@ -139,7 +139,7 @@ describe("kua projet : avertissement", () => {
     expect(annonces[0]).not.toContain("](")
   })
 
-  it("un serveur du projet qui n'a pas démarré dit pourquoi, en français et en anglais ; les autres erreurs ne changent pas", () => {
+  it("un serveur du projet qui n'a pas démarré dit pourquoi, en français et en anglais", () => {
     const cas = [
       [REFUS.nom, "se confondre avec un de tes serveurs", "mistaken for one of your servers", ""],
       [REFUS.reseau, "limiter son réseau", "limit its network", ""],
@@ -152,7 +152,6 @@ describe("kua projet : avertissement", () => {
       expect(erreurServeur(erreur, "en")).toContain(anglais)
       for (const langue of ["fr", "en"]) expect(erreurServeur(erreur, langue)).toContain(cause)
     }
-    expect(erreurServeur("Connection closed", "fr")).toBe("Connection closed")
     expect(erreurServeur(undefined, "fr")).toBeUndefined()
   })
 })

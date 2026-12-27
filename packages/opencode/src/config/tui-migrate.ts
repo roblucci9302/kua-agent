@@ -8,8 +8,7 @@ import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
 import { Filesystem } from "@/util/filesystem"
 import * as ConfigPaths from "@/config/paths"
-
-const TUI_SCHEMA_URL = "https://app.kilo.ai/tui.json" // kilocode_change
+import { ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 
 const decodeTheme = Schema.decodeUnknownOption(Schema.String)
 const decodeRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
@@ -46,14 +45,13 @@ export async function migrateTuiConfig(input: MigrateInput) {
     }
     const tui = extracted.tui ? normalizeTui(extracted.tui) : undefined
     if (extracted.theme === undefined && extracted.keybinds === undefined && !tui) continue
+    if (!(await exigerSienSain(file).then(() => true, () => false))) continue // kua_change
 
     const target = path.join(path.dirname(file), "tui.json")
     const targetExists = await Filesystem.exists(target)
     if (targetExists) continue
 
-    const payload: Record<string, unknown> = {
-      $schema: TUI_SCHEMA_URL,
-    }
+    const payload: Record<string, unknown> = {} // kua_change: sans adresse de Kilo
     if (extracted.theme !== undefined) payload.theme = extracted.theme
     if (extracted.keybinds !== undefined) payload.keybinds = extracted.keybinds
     if (tui) Object.assign(payload, tui)
@@ -102,7 +100,7 @@ async function backupAndStripLegacy(file: string, source: string) {
   const hasBackup = await Filesystem.exists(backup)
   const backed = hasBackup
     ? true
-    : await Filesystem.write(backup, source)
+    : await Filesystem.write(backup, source, 0o600) // kua_change: elle porte les mêmes clés que les réglages
         .then(() => true)
         .catch(() => false)
   if (!backed) return false
@@ -118,7 +116,7 @@ async function backupAndStripLegacy(file: string, source: string) {
     return applyEdits(acc, edits)
   }, source)
 
-  return Filesystem.write(file, text)
+  return ecrireSien(file, text) // kua_change
     .then(() => true)
     .catch(() => false)
 }

@@ -6,6 +6,7 @@ import { Button } from "@kilocode/kilo-ui/button"
 import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { useConfig } from "../../context/config"
 import { useLanguage } from "../../context/language"
+import { retirer } from "../../kua/serveur" // kua_change
 import SettingsRow from "./SettingsRow"
 import { avecBac } from "../../../../src/shared/bac" // kua_change: M12a
 import type { SandboxConfig } from "../../types/messages" // kua_change: M12a
@@ -188,6 +189,7 @@ const SandboxingTab: Component = () => {
                     size="small"
                     variant="ghost"
                     icon="close"
+                    aria-label={retirer(language.locale(), host)} // kua_change
                     disabled={sandbox().enabled !== true || sandbox().network === "allow"}
                     onClick={() => removeHost(index())}
                   />
@@ -257,6 +259,7 @@ const SandboxingTab: Component = () => {
                     size="small"
                     variant="ghost"
                     icon="close"
+                    aria-label={retirer(language.locale(), path)} // kua_change
                     disabled={sandbox().enabled !== true}
                     onClick={() => removePath(index())}
                   />

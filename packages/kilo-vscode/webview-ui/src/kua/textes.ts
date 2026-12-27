@@ -200,6 +200,8 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Redémarre Kua, ou remets le dossier d'origine à sa place.",
     "kua.refus.deplace.reglage":
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Remets le dossier d'origine à sa place ou, si tu l'as ajouté dans les réglages, ajoutes-y le vrai dossier au lieu d'un lien vers lui.",
+    "kua.refus.reglages":
+      "Rien n'a été fait : le fichier de réglages {{fichier}} est abîmé et Kua n'en a aucune version correcte. Il ne sait donc plus ce que tu avais interdit, et l'agent ne peut que lire. Corrige ce fichier, puis clique sur « Recharger » en haut des Réglages.",
   },
   en: {
     "kua.refus.seul": "You denied this action.",
@@ -211,6 +213,8 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. Restart Kua, or put the original folder back.",
     "kua.refus.deplace.reglage":
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. Put the original folder back or, if you added it in the settings, add the real folder there instead of a link to it.",
+    "kua.refus.reglages":
+      "Nothing was done: the settings file {{fichier}} is damaged and Kua has no correct version of it. It no longer knows what you had denied, so the agent can only read. Fix this file, then click “Reload” at the top of Settings.",
   },
 }
 
@@ -441,6 +445,16 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
     "kua.serveur.relu":
       "{{fichier}} ne se lirait plus : son JSON est mal écrit, ou une de ses références {env:…} ou {file:…} ne peut pas servir. Rien n'est enregistré.",
     "kua.serveur.ouvrir": "Ouvrir le fichier",
+    "kua.serveur.absent":
+      "Le programme « {{programme}} » est introuvable sur ton ordinateur. Installe-le, ou corrige la commande de ce serveur.",
+    "kua.serveur.technique": "Ce serveur n'a pas pu se connecter. Détail technique : {{cause}}",
+    "kua.serveur.cle": "NOM",
+    "kua.serveur.valeur": "valeur",
+    "kua.serveur.retirer": "Retirer {{nom}}",
+    "kua.serveur.fermer": "Fermer",
+    "kua.serveur.retour": "Retour à la liste",
+    "kua.serveur.deplier": "Voir {{nom}}",
+    "kua.serveur.modifier": "Modifier {{nom}}",
   },
   en: {
     "kua.serveur.nom":
@@ -456,6 +470,16 @@ const SERVEUR: Record<Langue, Record<string, string>> = {
     "kua.serveur.relu":
       "{{fichier}} could no longer be read: its JSON is invalid, or one of its {env:…} or {file:…} references cannot be used. Nothing was saved.",
     "kua.serveur.ouvrir": "Open the file",
+    "kua.serveur.absent":
+      "The program “{{programme}}” was not found on your computer. Install it, or fix this server's command.",
+    "kua.serveur.technique": "This server could not connect. Technical detail: {{cause}}",
+    "kua.serveur.cle": "NAME",
+    "kua.serveur.valeur": "value",
+    "kua.serveur.retirer": "Remove {{nom}}",
+    "kua.serveur.fermer": "Close",
+    "kua.serveur.retour": "Back to the list",
+    "kua.serveur.deplier": "Show {{nom}}",
+    "kua.serveur.modifier": "Edit {{nom}}",
   },
 }
 

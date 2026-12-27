@@ -319,13 +319,13 @@ it.instance("falls back to generic username when system user info is unavailable
   }),
 )
 
-it.effect("creates global jsonc config with schema when no global configs exist", () =>
+it.effect("creates an empty global jsonc config when no global configs exist", () => // kua_change: sans schéma
   withGlobalConfig({}, ({ dir }) =>
     Effect.gen(function* () {
       yield* Config.use.get().pipe(provideInstanceEffect(dir))
 
       const content = yield* FSUtil.use.readFileString(path.join(dir, "kilo.jsonc")) // kilocode_change
-      expect(content).toContain('"$schema": "https://app.kilo.ai/config.json"') // kilocode_change
+      expect(JSON.parse(content)).toEqual({}) // kua_change: plus d'adresse de Kilo
     }).pipe(Effect.provide(testInstanceStoreLayer), Effect.provide(LayerNode.compile(CrossSpawnSpawner.node))),
   ),
 )
@@ -758,43 +758,28 @@ it.instance("rejects environment variable substitution in project config", () =>
   ),
 )
 
-it.instance("injects $schema into config without existing schema", () =>
+// kua_change: les deux essais de Kilo qui vérifiaient l'ajout d'un schéma disent maintenant l'inverse.
+it.instance("does not inject $schema into config without existing schema", () =>
   Effect.gen(function* () {
     const test = yield* TestInstance
-    // Config without $schema - should trigger auto-add
-    yield* FSUtil.use.writeWithDirs(path.join(test.directory, "kilo.json"), JSON.stringify({ username: "test-user" }))
+    const text = JSON.stringify({ username: "test-user" })
+    yield* FSUtil.use.writeWithDirs(path.join(test.directory, "kilo.json"), text)
     const config = yield* Config.use.get()
     expect(config.username).toBe("test-user")
-    expect(config.$schema).toBe("https://app.kilo.ai/config.json")
-
-    // Read the file to verify $schema was injected
-    const content = yield* FSUtil.use.readFileString(path.join(test.directory, "kilo.json"))
-    expect(content).toContain('"$schema": "https://app.kilo.ai/config.json"')
-    const schemaIndex = content.indexOf('"$schema"')
-    const usernameIndex = content.indexOf('"username"')
-    expect(schemaIndex).toBeLessThan(usernameIndex)
+    expect(config.$schema).toBeUndefined()
+    expect(yield* FSUtil.use.readFileString(path.join(test.directory, "kilo.json"))).toBe(text)
   }),
 )
 
-it.instance("injects $schema into comment-first JSONC config", () =>
+it.instance("does not inject $schema into comment-first JSONC config", () =>
   Effect.gen(function* () {
     const test = yield* TestInstance
-    // Config with leading comment - regex-based injection would fail
-    yield* FSUtil.use.writeWithDirs(
-      path.join(test.directory, "kilo.jsonc"),
-      '// project config\n{\n  "model": "test/model"\n}\n',
-    )
+    const text = '// project config\n{\n  "model": "test/model"\n}\n'
+    yield* FSUtil.use.writeWithDirs(path.join(test.directory, "kilo.jsonc"), text)
     const config = yield* Config.use.get()
     expect(config.model).toBe("test/model")
-    expect(config.$schema).toBe("https://app.kilo.ai/config.json")
-
-    // Read the file to verify $schema was injected correctly
-    const content = yield* FSUtil.use.readFileString(path.join(test.directory, "kilo.jsonc"))
-    expect(content).toContain('"$schema": "https://app.kilo.ai/config.json"')
-    expect(content).toContain("// project config")
-    const schemaIndex = content.indexOf('"$schema"')
-    const modelIndex = content.indexOf('"model"')
-    expect(schemaIndex).toBeLessThan(modelIndex)
+    expect(config.$schema).toBeUndefined()
+    expect(yield* FSUtil.use.readFileString(path.join(test.directory, "kilo.jsonc"))).toBe(text)
   }),
 )
 

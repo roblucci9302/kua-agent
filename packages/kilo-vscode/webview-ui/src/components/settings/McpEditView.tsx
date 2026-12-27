@@ -12,7 +12,9 @@ import { mcpConfigScope, mcpEditPatch } from "./agent-behaviour-patches"
 import { oauthMode, oauthPatch, validateOauth, type OauthFields, type OauthMode } from "./mcp-oauth-config"
 import SettingsRow from "./SettingsRow"
 import { useVSCode } from "../../context/vscode" // kua_change
-import { texteServeur } from "../../kua/serveur" // kua_change
+import { useServer } from "../../context/server" // kua_change
+import { cheminCourt } from "../../../../src/kua/chemin" // kua_change
+import { retirer, texteServeur } from "../../kua/serveur" // kua_change
 import { horsDePage, sansVariable } from "../../kua/siens" // kua_change
 
 interface Props {
@@ -44,7 +46,15 @@ const McpEditView: Component<Props> = (props) => {
   // kua_change: a server that another file defines is shown as written there, and edited there
   const ailleurs = createMemo(() => horsDePage(props.name, collections()))
   const vscode = useVSCode() // kua_change
-  const dire = (cas: string) => texteServeur(language.locale(), cas, ailleurs().fichier) // kua_change
+  // kua_change: start - le fichier se lit court, en entier au survol
+  const server = useServer()
+  const court = () => {
+    const fichier = ailleurs().fichier
+    return fichier && cheminCourt(fichier, server.workspaceDirectory())
+  }
+  const dire = (cas: string) => texteServeur(language.locale(), cas, court())
+  const nommer = (cas: string) => texteServeur(language.locale(), cas)
+  // kua_change: end
   const ouvrir = () => vscode.postMessage({ type: "openFile", filePath: ailleurs().fichier ?? "" }) // kua_change
   const cfg = createMemo<McpConfig>(() => {
     if (ailleurs().lecture) return ailleurs().ecrit ?? config().mcp?.[props.name] ?? {} // kua_change
@@ -148,22 +158,42 @@ const McpEditView: Component<Props> = (props) => {
         }}
       >
         <div style={{ display: "flex", "align-items": "center" }}>
-          <IconButton size="small" variant="ghost" icon="arrow-left" onClick={props.onBack} />
+          <IconButton
+            size="small"
+            variant="ghost"
+            icon="arrow-left"
+            aria-label={nommer("retour")} // kua_change
+            onClick={props.onBack}
+          />
           <span style={{ "font-weight": "600", "font-size": "var(--kilo-font-size-14)", "margin-left": "8px" }}>
             {language.t("settings.agentBehaviour.editMcp")} — {props.name}
           </span>
         </div>
         <Show when={!ailleurs().lecture} /* kua_change */>
-          <IconButton size="small" variant="ghost" icon="close" onClick={() => props.onRemove(props.name)} />
+          <IconButton
+            size="small"
+            variant="ghost"
+            icon="close"
+            aria-label={retirer(language.locale(), props.name)} // kua_change
+            onClick={() => props.onRemove(props.name)}
+          />
         </Show>
       </div>
 
       {/* kua_change: start */}
       <Show when={ailleurs().lecture}>
         <Card data-kua="serveur-lecture" style={{ "margin-bottom": "12px" }}>
-          <p>{dire(ailleurs().fichier ? "ailleurs" : "administrateur")}</p>
+          <p title={ailleurs().fichier}>{dire(ailleurs().fichier ? "ailleurs" : "administrateur")}</p>
           <Show when={ailleurs().fichier}>
-            <Button onClick={ouvrir}>{dire("ouvrir")}</Button>
+            {/* à gauche et cerné : sur une carte, le fond secondaire seul ne se voit pas */}
+            <Button
+              variant="secondary"
+              size="small"
+              style={{ "align-self": "flex-start", border: "1px solid var(--border-weak-base)" }}
+              onClick={ouvrir}
+            >
+              {dire("ouvrir")}
+            </Button>
           </Show>
         </Card>
       </Show>
@@ -330,12 +360,16 @@ const McpEditView: Component<Props> = (props) => {
             }}
           >
             <div style={{ flex: 1 }}>
-              <TextField value={envKey()} placeholder="KEY" onChange={(val) => setEnvKey(val)} />
+              <TextField
+                value={envKey()}
+                placeholder={nommer("cle")} // kua_change
+                onChange={(val) => setEnvKey(val)}
+              />
             </div>
             <div style={{ flex: 1 }}>
               <TextField
                 value={envVal()}
-                placeholder="value"
+                placeholder={nommer("valeur")} // kua_change
                 onChange={(val) => setEnvVal(val)}
                 onKeyDown={(e: KeyboardEvent) => {
                   if (e.key === "Enter") addEnv()
@@ -366,7 +400,13 @@ const McpEditView: Component<Props> = (props) => {
                 >
                   {key}={val}
                 </span>
-                <IconButton size="small" variant="ghost" icon="close" onClick={() => removeEnv(key)} />
+                <IconButton
+                  size="small"
+                  variant="ghost"
+                  icon="close"
+                  aria-label={retirer(language.locale(), key)} // kua_change
+                  onClick={() => removeEnv(key)}
+                />
               </div>
             )}
           </For>

@@ -1,0 +1,18 @@
+{
+  "titre": "La page des serveurs MCP, avec un projet qui a le sien",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je règle mes serveurs dans un projet qui fournit le sien",
+      "attendu": "Le mien se modifie chez moi ; celui du projet se lit, s’éteint et se rallume sans rien recopier chez moi",
+      "mode": "agent-reglages-serveurs",
+      "langue": "fr"
+    }
+  ]
+}

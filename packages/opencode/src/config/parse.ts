@@ -9,24 +9,16 @@ export function jsonc(text: string, filepath: string): unknown {
   const errors: JsoncParseError[] = []
   const data = parseJsoncImpl(text, errors, { allowTrailingComma: true })
   if (errors.length) {
-    const lines = text.split("\n")
     const issues = errors
       .map((e) => {
         const beforeOffset = text.substring(0, e.offset).split("\n")
         const line = beforeOffset.length
         const column = beforeOffset[beforeOffset.length - 1].length + 1
-        const problemLine = lines[line - 1]
-
-        const error = `${printParseErrorCode(e.error)} at line ${line}, column ${column}`
-        if (!problemLine) return error
-
-        return `${error}\n   Line ${line}: ${problemLine}\n${"".padStart(column + 9)}^`
+        // kua_change: ni le fichier ni sa ligne : ils portent des clés, et cette erreur part à l'écran et dans les journaux
+        return `${printParseErrorCode(e.error)} at line ${line}, column ${column}`
       })
       .join("\n")
-    throw new JsonError({
-      path: filepath,
-      message: `\n--- JSONC Input ---\n${text}\n--- Errors ---\n${issues}\n--- End ---`,
-    })
+    throw new JsonError({ path: filepath, message: `\n--- Errors ---\n${issues}\n--- End ---` }) // kua_change
   }
 
   return data
@@ -51,11 +43,16 @@ export function schema<S extends EffectSchema.Decoder<unknown, never>>(
       issues: EffectSchema.isSchemaError(error)
         ? SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues.map((issue) => ({
             ...issue,
-            message: issue.message,
+            message: sansValeur(issue.message), // kua_change
             path: issue.path?.map(String) ?? [],
           }))
-        : [{ message: String(error), path: [] }],
-    },
-    { cause: error },
+        : [{ message: sansValeur(String(error)), path: [] }], // kua_change
+    }, // kua_change: sans `cause`, qui porte la valeur refusée
   )
 }
+
+// kua_change: start - « Expected string, got … » recopie la valeur, qui peut être une clé
+function sansValeur(message: string) {
+  return message.replace(/,? got [\s\S]*$/, "")
+}
+// kua_change: end

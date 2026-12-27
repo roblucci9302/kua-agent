@@ -4,10 +4,11 @@ import { parse, type ParseError } from "jsonc-parser"
 import { ConfigPaths } from "@/config/paths"
 import { patchPluginConfig, type PatchDeps, type PatchInput } from "@/plugin/install"
 import { Filesystem } from "@/util/filesystem"
+import { ecrireSien } from "@/kua/reglages-ecriture" // kua_change
 
 // Keep upstream config selection, JSONC editing, identity rules, and locks. Its
 // writes are sequential, so a failure must report the changes already made.
-export async function patchPlugin(input: PatchInput, write: PatchDeps["write"] = Filesystem.write) {
+export async function patchPlugin(input: PatchInput, write: PatchDeps["write"] = ecrireSien) { // kua_change
   const attempted: string[] = []
   const completed: string[] = []
   try {

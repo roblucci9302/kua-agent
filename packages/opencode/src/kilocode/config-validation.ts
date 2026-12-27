@@ -34,15 +34,13 @@ export namespace ConfigValidation {
     const data = parse(text, errors, { allowTrailingComma: true })
 
     if (errors.length > 0) {
-      const lines = text.split("\n")
       const detail = errors
         .map((e) => {
           const before = text.substring(0, e.offset).split("\n")
           const line = before.length
           const col = before[before.length - 1].length + 1
-          const src = lines[line - 1]
-          const msg = `${printParseErrorCode(e.error)} at line ${line}, column ${col}`
-          return src ? `${msg}\n   Line ${line}: ${src}` : msg
+          // kua_change: la ligne n'est pas recopiée : elle peut porter une clé, et ce texte part au modèle
+          return `${printParseErrorCode(e.error)} at line ${line}, column ${col}`
         })
         .join("\n")
       return `\n\n<config_validation>\nERROR: Config file at ${label(filepath)} is not valid JSON(C)\n  ${detail}\n</config_validation>`
