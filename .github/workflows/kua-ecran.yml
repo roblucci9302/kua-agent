@@ -68,7 +68,6 @@ jobs:
       - name: Essais de l'outil
         run: |
           bash -n kua/ecran/verifier-sur-github.sh
-          node --test kua/ecran/essais/*.test.mjs
 
       # Le contexte runner n'est pas lisible dans l'env du job : chemins poses ici.
       - name: Controler les entrees

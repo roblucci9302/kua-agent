@@ -2,6 +2,7 @@
  * Provider action handlers extracted from KiloProvider to stay under max-lines.
  * These are pure async functions that operate on the SDK client — no vscode dependency.
  */
+import { m0dLire } from "./kua/m0d" // kua_change: provisoire
 import type { Config, KiloClient } from "@kilocode/sdk/v2"
 import { validateProviderID as validateProviderIDShared } from "./shared/custom-provider"
 import {
@@ -65,7 +66,7 @@ export async function fetchProviderData(client: KiloClient, dir: string) {
     .catch(() => undefined)
 
   const [{ data: response }, authMethods, kiloAuth] = await Promise.all([
-    client.provider.list({ directory: dir }, { throwOnError: true }),
+    m0dLire("fournisseurs", () => client.provider.list({ directory: dir }, { throwOnError: true }), (r) => `connectes=${r.data?.connected.join(",")}`),
     authRequest,
     kiloRequest,
   ])

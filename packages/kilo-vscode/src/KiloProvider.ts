@@ -89,6 +89,7 @@ import {
 import { childID } from "./kilo-provider/task-session"
 import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
+import { m0d, m0dMessage } from "./kua/m0d" // kua_change: provisoire
 import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
 // kua_change: start - les programmes d'un projet (M12b-1), les fichiers de réglages abîmés
@@ -3093,6 +3094,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           const last = this.cachedProvidersMessage as { kiloUnavailable?: boolean } | null
           this.catalogRetry.update(last?.kiloUnavailable === true)
           console.error("[Kilo New] KiloProvider: Failed to fetch providers:", error)
+          m0d(`panneau ${this.instanceId} fournisseurs en échec : ${String(error).slice(0, 300)}`)
         }
         if (!this.providersQueued) return
         generation = this.providersGeneration
@@ -3449,6 +3451,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
    * Fetch backend config and send to webview.
    */
   private async fetchAndSendConfig(): Promise<void> {
+    m0d(`panneau ${this.instanceId} fetchAndSendConfig client=${!!this.client} etat=${this.connectionState} enCours=${this.pending}`)
     if (!this.client || this.connectionState !== "connected") {
       if (this.cachedConfigMessage) {
         this.postMessage(this.cachedConfigMessage)
@@ -3466,6 +3469,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       await this.refreshConfig("configLoaded")
     } catch (error) {
       console.error("[Kilo New] KiloProvider: Failed to fetch config:", error)
+      m0d(`panneau ${this.instanceId} réglages en échec : ${String(error).slice(0, 300)}`)
     }
   }
 
@@ -5876,11 +5880,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
     // Refresh provider and agent lists when the server signals a state disposal
     if (event.type === "global.disposed") {
+      m0d(`panneau ${this.instanceId} <- global.disposed`)
       void this.reloadAfterAuthChange()
       return
     }
 
     if (event.type === "server.instance.disposed") {
+      m0d(`panneau ${this.instanceId} <- server.instance.disposed`)
       const props = event.properties as Record<string, unknown> | null
       const dir = typeof props?.directory === "string" ? props.directory : undefined
       if (dir) for (const sid of this.aborts.dispose(dir)) this.sessionStatusMap.set(sid, "idle")
@@ -5893,6 +5899,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     // Fetch and push the updated config + refresh agents and providers so the
     // Settings panel and mode/model pickers reflect the change.
     if (event.type === "global.config.updated") {
+      m0d(`panneau ${this.instanceId} <- global.config.updated`)
       void this.checkConfigWarnings("config-updated") // kua_change: le moteur a relu, un fichier a pu s'abîmer
       void Promise.all([
         this.fetchAndSendConfigUpdated(),
@@ -6020,6 +6027,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   /** Post a message to the webview. Public so toolbar button commands can send messages. */
   public postMessage(message: unknown): void {
     const payload = withGlobalSpeechToTextMessage(message)
+    m0dMessage(`panneau ${this.instanceId}${this.webview ? "" : " (sans vue)"}`, message)
     if (!this.webview) {
       const type =
         typeof payload === "object" &&

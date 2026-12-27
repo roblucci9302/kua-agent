@@ -120,6 +120,33 @@ export function installerRegistreAbime(banc) {
     return resultats;
   }
 
+  // [DEBUG-m0d] le même changement de dossier, dix fois au plus ; les traces de l'extension à chaque tour.
+  async function parcoursM0d(contexte) {
+    const { espace, etat, options } = contexte;
+    const releve = join(espace.racine, "xdg", "state", "m0d.txt");
+    const fin = Date.now() + 235_000;
+    const verdicts = [];
+    let lues = 0;
+    const dire = (tour, pret) => {
+      const lignes = (lireOu(releve) ?? "").split("\n").filter(Boolean);
+      const neuves = lignes.slice(lues);
+      lues = lignes.length;
+      const depart = Number(neuves[0]?.split(" ")[0] ?? 0);
+      console.log(`[DEBUG-m0d] ===== tour ${tour} : ${pret ? "modèles montrés" : "MODÈLES ABSENTS"} ; ${neuves.length} traces`);
+      for (const l of neuves) console.log(`[DEBUG-m0d] ${tour} +${Number(l.split(" ")[0]) - depart} ${l.slice(l.indexOf("]") + 2).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (id) => id.slice(0, 4))}`);
+    };
+    for (let tour = 1; tour <= 10 && Date.now() < fin; tour++) {
+      if (tour > 1) await banc.ouvrirDansLaFenetre(contexte, tour % 2 ? espace.ouvert : espace.dossier);
+      const vue = await banc.ouvrirVueAgent(contexte);
+      verdicts.push(vue.pret);
+      if (!vue.pret) await banc.imageDe(etat, options, `m0d-${tour}`);
+      await banc.attendre(1500);
+      dire(tour, vue.pret);
+    }
+    console.log(`[DEBUG-m0d] bilan : ${verdicts.filter(Boolean).length} montrés sur ${verdicts.length}`);
+    return [ligne("m0d", "toujours", verdicts.join(","), verdicts.every(Boolean))];
+  }
+
   async function parcoursRaccourci(contexte) {
     const { espace, etat, options } = contexte;
     const resultats = [];
@@ -148,6 +175,6 @@ export function installerRegistreAbime(banc) {
   banc.MODES_AGENT[MODE] = { delaiMs: banc.delaiMs, langue: "fr", moteur };
   banc.MODES_AGENT[MODE_RACCOURCI] = { delaiMs: banc.delaiMs, langue: "fr", moteur, preparer: poserRaccourci };
   banc.MESURES[MODE] = (_workbench, contexte) => parcours(contexte);
-  banc.MESURES[MODE_RACCOURCI] = (_workbench, contexte) => parcoursRaccourci(contexte);
+  banc.MESURES[MODE_RACCOURCI] = (_workbench, contexte) => parcoursM0d(contexte);
   return { juger, jugerRefus, parcours, parcoursRaccourci };
 }

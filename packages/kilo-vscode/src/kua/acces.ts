@@ -13,6 +13,7 @@
 // Il peut aussi s'en aller (M6b) : `accorder` met le moteur d'accord avec le jeton du moment, présent ou absent. Un moteur
 // qui n'oublie pas est arrêté, puis relancé au jeton suivant. `verifierSession` demande à notre serveur si elle est fermée.
 import { creerCompte } from "./compte"
+import { m0d, m0dLire } from "./m0d"
 import type { Secrets } from "./compte-coffre"
 import { configurerModeles, FOURNISSEUR_KUA, lireAdresse, vitessesDe, type ConfigurationModeles } from "./modeles"
 import { appelerServeur } from "./reseau"
@@ -101,7 +102,10 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
   let verification: Promise<void> | undefined
   let etat: EtatAcces = { vitesses: {} }
   const abonnes = new Set<() => void>()
-  compte.surJeton(() => void suivreJeton())
+  compte.surJeton(() => {
+    m0d(`jeton du compte : ${compte.jeton() ? "présent" : "absent"} ; moteur ${courant?.moteur ? "prêt" : courant ? "en démarrage" : "absent"}`)
+    void suivreJeton()
+  })
 
   /** Relit la liste avec le jeton du moment ; rend la configuration, vide si rien n'en sort, et ce qu'en dit l'état. */
   async function consulter() {
@@ -177,13 +181,16 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
     const { pris, modeles, panne, vitesses } = await consulter()
     const demarrage: Demarrage = { pleine: !sansModele(modeles) }
     courant = demarrage
+    m0d(`---- moteur préparé : jeton ${pris ? "présent" : "absent"}, pleine=${demarrage.pleine}`)
     arrete = false
     etat = demarrage.pleine ? { vitesses } : { vitesses, kuaPanne: panne }
     return {
       adresse,
       modeles,
       remettre: async (port, motDePasse) => {
+        m0d("port connu, accord")
         await accorder(demarrage, { port, motDePasse })
+        m0d("moteur prêt")
         // Connecté ou déconnecté pendant que le moteur démarrait : la liste reste à lire, et l'état à dire.
         if (compte.jeton() !== pris) void suivreJeton()
       },
@@ -205,7 +212,7 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
     if (compte.jeton() !== pris) return // cette liste n'est plus celle du jeton du moment
     // Avant l'envoi : le moteur annonce sa nouvelle liste aux panneaux avant de répondre ici.
     etat = { ...etat, vitesses }
-    await donnerModeles(modeles, moteur)
+    await m0dLire("DON de la liste", () => donnerModeles(modeles, moteur))
     demarrage.pleine = true
     if (courant === demarrage) etat = { vitesses }
   }
@@ -234,6 +241,7 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
     // Connecté, mais le moteur n'a pas pris la liste : une panne comme une autre, avec sa carte.
     if (compte.jeton() !== undefined && courant?.moteur && etat.kuaPanne === "connexion")
       etat = { ...etat, kuaPanne: "acces" }
+    m0d(`suite du jeton finie : pleine=${courant?.pleine} panne=${etat.kuaPanne} abonnés=${abonnes.size}`)
     for (const prevenir of abonnes) prevenir()
   }
 

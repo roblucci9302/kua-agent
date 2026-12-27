@@ -7,6 +7,7 @@ import { createDuplicateEventFilter, resolveEventSessionId as resolveEventSessio
 import { SandboxPreference } from "../sandbox-preference"
 import { ExplicitAbortState } from "./explicit-abort"
 import type { AccesDesPanneaux } from "../../kua/acces" // kua_change
+import { m0d } from "../../kua/m0d" // kua_change: provisoire
 import { suivreRefus } from "../../kua/connexion" // kua_change
 import type { PermissionResponseResult } from "../../kilo-provider/handlers/permission-handler"
 
@@ -1027,6 +1028,7 @@ export class KiloConnectionService {
       if (this.sseClient !== sse) return
       // EventV2Bridge also emits these durable compatibility envelopes after their normal live events.
       if (duplicateEvent(event)) return
+      if (/disposed|server.connected|config.updated/.test(event.type)) m0d(`flux : ${event.type}, écouté par ${this.filteredListeners.size}`)
       this.broadcast(event, directory)
     })
 

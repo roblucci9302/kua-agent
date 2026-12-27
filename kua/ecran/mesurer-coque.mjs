@@ -3408,8 +3408,9 @@ const attendreModeles = (contexte) => franchir(contexte, "modèles du serveur", 
     return !!t && t.textContent.trim() === ${JSON.stringify(MODELE.nom)}; })()`;
   if (!(await attendreCondition(contexte.etat.clientAgent, nom, DELAI_MODELE_MS))) echouer(`absents après ${DELAI_MODELE_MS / 1000} s`);
 });
+let rangM0d = 0;
 async function connecterEtCharger(contexte) {
-  await seConnecter(contexte);
+  await seConnecter(contexte, `invitee${++rangM0d}@exemple.test`); // [DEBUG-m0d] 3 liens par adresse et par quart d'heure
   await attendreModeles(contexte);
 }
 
@@ -5381,7 +5382,7 @@ export const {
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
 export const { juger: jugerRegistreAbime, jugerRefus: jugerRegistreRefuse } = installerRegistreAbime({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS, ENVOYEE, EXPR_REFUS,
-  ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, ouvrirDansLaFenetre, moteursDe, imageDe,
+  attendre, ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, ouvrirDansLaFenetre, moteursDe, imageDe,
 });
 
 // --- Le même, pour un serveur en arrière-plan (arriere-sans-clic.mjs) : agent-arriere-sans-clic ----------------------
