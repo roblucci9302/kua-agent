@@ -284,6 +284,49 @@ describe("kua modeles apres connexion", () => {
     expect(kua.panneau.cachedConfigMessage).toMatchObject({ config: { share: "disabled" } })
   })
 
+  /** Ce que dit un panneau qui a relu et n'a toujours pas ses modèles : la carte s'en sert pour paraître. */
+  const attendreEchecDit = async (kua: Fenetre) => {
+    await jusqua(() => kua.dernier("providersLoaded")?.kuaEchec === true, "l'échec dit au panneau")
+    await repit()
+    expect(kua.dernier("providersLoaded")).toMatchObject({ kuaPanne: "acces", kuaEchec: true })
+  }
+
+  it("panneau invalidé, puis la lecture et la relecture de la liste échouent : la panne est dite, et Réessayer répare", async () => {
+    const kua = await fenetre({ sansJeton: false })
+    await kua.initialiser()
+    await attendrePret(kua)
+    kua.scene.liste.push("panne", "panne")
+    kua.annoncer()
+    await attendreEchecDit(kua)
+    expect(kua.dernier("providersLoaded")).toMatchObject({ loadFailed: true, connected: [] })
+    expect(kua.panneau.cachedProvidersMessage).toBeNull() // jamais gardée comme une vraie liste
+    await kua.recevoir({ type: "kuaRelireModeles" })
+    await attendrePret(kua)
+    expect(kua.dernier("providersLoaded")).not.toHaveProperty("kuaEchec")
+  })
+
+  it("les réglages n'ont jamais pu être lus : la panne est dite, et Réessayer répare", async () => {
+    const kua = await fenetre({ sansJeton: false })
+    kua.scene.reglages.push(...Array<"panne">(1000).fill("panne"))
+    await kua.initialiser()
+    await attendreEchecDit(kua)
+    expect(kua.recus("configLoaded")).toHaveLength(0)
+    kua.scene.reglages.length = 0
+    await kua.recevoir({ type: "kuaRelireModeles" })
+    await attendrePret(kua)
+    expect(kua.dernier("providersLoaded")).not.toHaveProperty("kuaEchec")
+  })
+
+  it("ouverture normale, connectée ou non : aucun échec n'est jamais dit", async () => {
+    for (const sansJeton of [false, true]) {
+      const kua = await fenetre({ sansJeton })
+      await kua.initialiser()
+      await repit()
+      expect(kua.recus("providersLoaded").length).toBeGreaterThan(0)
+      expect(kua.recus("providersLoaded").filter((message) => message.kuaEchec || message.loadFailed)).toEqual([])
+    }
+  })
+
   it("déconnecté pendant que la liste est donnée : le moteur n'a plus d'accès, et n'en reçoit pas d'autre", async () => {
     const kua = await fenetre()
     await kua.ouvrir()

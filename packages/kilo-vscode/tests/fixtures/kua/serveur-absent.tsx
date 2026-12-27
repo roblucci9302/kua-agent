@@ -240,7 +240,52 @@ const gardee = (texte: string) => {
 }
 const CONTEXTE = { id: "c1", filePath: "src/a.ts", startLine: 1, endLine: 2, text: "code-du-contexte" }
 
+/** La liste que l'extension envoie quand elle a relu sans succès et n'en garde aucune. */
+const echecSansListe = () => vide("acces", { ready: false, loadFailed: true, kuaEchec: true })
+
 const CAS: Record<string, () => Promise<void>> = {
+  "liste-en-echec": async () => {
+    await ouvrir()
+    await emit(pleine())
+    await emit(reglages(DEFAUT))
+    await emit({ type: "providersLoading" })
+    await emit(vide(undefined, { ready: false, loadFailed: true }))
+    assert.equal(cartes().length, 0, "une lecture ratée, avant la relecture : pas encore de carte")
+    await emit(echecSansListe())
+    assert.equal(cartes().length, 1, "l'extension dit la panne : la carte")
+    assert.equal(phrase(), "Le service ne répond pas comme prévu.")
+    assert.equal(battements().length, 1, "et sa redemande")
+    battements()[0]!.battre()
+    assert.equal(relectures().length, 1)
+    await emit(pleine())
+    assert.equal(cartes().length, 0, "la liste relue : la carte part, le modèle est là")
+    assert.equal(battements().length, 0)
+  },
+
+  "reglages-jamais-lus": async () => {
+    await ouvrir()
+    await emit(pleine())
+    assert.equal(cartes().length, 0, "les réglages sont en chemin : pas de carte")
+    await emit({ ...pleine(), kuaPanne: "acces", kuaEchec: true })
+    assert.equal(cartes().length, 1, "l'extension dit la panne : la carte, réglages jamais lus")
+    assert.equal(battements().length, 1, "et sa redemande")
+    await emit(pleine())
+    assert.equal(cartes().length, 1, "toujours sans réglages : la carte reste")
+    await emit(reglages(DEFAUT))
+    assert.equal(cartes().length, 0, "les réglages lus : la carte part, le modèle est là")
+  },
+
+  "ouverture-normale": async () => {
+    await ouvrir()
+    for (const liste of [{ type: "providersLoading" }, pleine(), { ...pleine(), kuaPanne: "acces" }, pleine()]) {
+      await emit(liste)
+      assert.equal(cartes().length, 0, "avant les réglages : pas de carte")
+    }
+    await emit(reglages(DEFAUT))
+    assert.equal(cartes().length, 0, "tout est là : pas de carte")
+    assert.equal(relectures().length, 0)
+  },
+
   carte: async () => {
     await ouvrir()
     assert.equal(cartes().length, 0, "pas de carte avant la liste")

@@ -40,8 +40,8 @@ jobs:
         kua acces du moteur >=14
         kua choix du modele >=4
         kua vitesse du modele >=8
-        kua serveur absent >=31
-        kua modeles apres connexion >=19
+        kua serveur absent >=34
+        kua modeles apres connexion >=22
         kua compte connexion >=18
         kua compte refus >=25
         kua compte retrait >=33
