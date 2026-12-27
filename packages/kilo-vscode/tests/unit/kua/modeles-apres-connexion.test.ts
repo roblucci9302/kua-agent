@@ -89,6 +89,18 @@ describe("kua modeles apres connexion", () => {
     expect(kua.lectures).toEqual({ reglages: 1, liste: 1 })
   })
 
+  for (const quoi of ["reglages", "liste"] as const) {
+    it(`connecté avant le démarrage du moteur, et la première lecture (${quoi}) échoue`, async () => {
+      const kua = await fenetre({ sansJeton: false })
+      for (const nom of ["checkConfigWarnings", "syncWebviewState", "flushPendingSessionRefresh", "seedSessionStatusMap"])
+        kua.panneau[nom] = async () => {}
+      kua.scene[quoi].push("panne")
+      // as : une méthode privée, celle qui ouvre le panneau
+      await (kua.panneau as unknown as { doInitializeConnection: () => Promise<void> }).doInitializeConnection()
+      await attendrePret(kua)
+    })
+  }
+
   it("connecté pendant le démarrage du moteur", async () => {
     const kua = await fenetre({ arrete: true })
     await kua.connecter()
