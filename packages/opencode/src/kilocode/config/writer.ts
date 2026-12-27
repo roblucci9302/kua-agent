@@ -5,7 +5,7 @@ import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
-import { aCompleter, exigerSain } from "@/kua/reglages-ecriture" // kua_change
+import { aCompleter, exigerSain, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 import { sousServers } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
@@ -100,6 +100,8 @@ export namespace KilocodeConfigWriter {
     const sien = checked.scope === "global"
     // Under its own name: a link has another path, and its last correct version is kept under the first one.
     if (sien) await sansLeCiter(() => exigerSain(KilocodeConfigOverlay.globalTarget()))
+    // Same for a project: the resolved path no longer tells that a link led there. This refusal quotes nothing.
+    else await exigerSienSain(await KilocodeConfigOverlay.projectTarget(input))
     const depart = sien ? aCompleter(before) : before
     await sansLeCiter(() => ConfigParse.jsonc(depart, checked.path))
     const updated = patchJsonc(depart, sousServers(patch, checked.raw))

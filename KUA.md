@@ -1512,8 +1512,12 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   greffons et serveurs du catalogue. Les fichiers d'un projet gardent leurs propres règles.
 - `updateGlobal`, l'autorisation `bash`, la reprise du TOML, `kua mcp add`, les greffons, le retrait d'un agent (ancien format
   `.kilocodemodes` compris) et le thème rangé dans `tui.json` écrivent d'un coup, par renommage (`ecrire`) : un lien reste un
-  lien, les droits restent les mêmes, masque du système compris. Un fichier de projet qui
-  est un lien ne s'écrit pas (`exigerSansLien`) : ni là où il mène, ni une copie dans le projet. La copie
+  lien, les droits restent les mêmes, masque du système compris. Les mêmes gestes,
+  un réglage de projet (`updateProjectConfig`, `propagateUnset`, page des Réglages) et ceux du terminal
+  (`KilocodeTuiConfig.update`) n'écrivent
+  un fichier de projet que dans ce projet (`placeDansLeProjet`) : si lui ou son dossier est un lien qui en sort, rien n'est
+  écrit, ni là où il mène, ni une copie ; un lien qui y reste est suivi. Hors de git, la recherche remonte jusqu'à
+  `~/.kilo` : un réglage ou un agent demandé pour un projet ne s'y écrit ni ne s'y retire (`recoitDuProjet`). La copie
   `.tui-migration.bak` porte les mêmes clés que les réglages : 0600. Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
 - « Toujours » : la règle s'enregistre d'abord et ne vaut qu'ensuite (`saveAlwaysRules`) ; si elle ne s'enregistre pas, la
   carte dit pourquoi (`permission-handler.ts`).

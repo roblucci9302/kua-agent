@@ -22,7 +22,7 @@ import { IgnoreMigrator } from "../ignore-migrator"
 import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
-import { aCompleter, ecrire, sain } from "@/kua/reglages-ecriture" // kua_change
+import { aCompleter, ecrire, ecrireSien, exigerSienSain, recoitDuProjet, sain } from "@/kua/reglages-ecriture" // kua_change
 import { absent } from "@/kua/reglages-illisibles" // kua_change
 
 export namespace KilocodeConfig {
@@ -77,8 +77,10 @@ export namespace KilocodeConfig {
     patch: (input: string, config: Config.Info) => string
     writable: (config: Config.Info) => Config.Info
   }) {
-    const files = yield* projectConfigFiles(input)
+    // kua_change: hors de git, la recherche trouve aussi les réglages de l'utilisateur
+    const files = (yield* projectConfigFiles(input)).filter((item) => recoitDuProjet(input.directory, item))
     const file = files.find((item) => existsSync(item)) ?? path.join(input.directory, ".kilo", "kilo.jsonc")
+    yield* Effect.promise(() => exigerSienSain(file)) // kua_change
     const source = yield* input.read(file)
     const before = source ?? "{}"
     const patch = input.writable(input.config)
@@ -86,15 +88,14 @@ export namespace KilocodeConfig {
     if (file.endsWith(".jsonc")) {
       if (!(source === undefined && Object.keys(mergeConfig({}, patch)).length === 0)) {
         const updated = input.patch(before, patch)
-        yield* input.fs.writeWithDirs(file, updated).pipe(Effect.orDie)
+        yield* Effect.promise(() => ecrireSien(file, updated)) // kua_change
       }
     } else {
       const existing = input.parse(before, file)
       const merged = mergeConfig(input.writable(existing), patch)
       if (!(source === undefined && Object.keys(merged).length === 0)) {
-        yield* input.fs
-          .writeWithDirs(file, JSON.stringify(preserve(parseJsonc(before), patch, file), null, 2))
-          .pipe(Effect.orDie)
+        const updated = JSON.stringify(preserve(parseJsonc(before), patch, file), null, 2) // kua_change
+        yield* Effect.promise(() => ecrireSien(file, updated)) // kua_change
       }
     }
 
@@ -163,6 +164,7 @@ export namespace KilocodeConfig {
       const parsed = parseJsonc(text)
       const hits = paths.filter((parts) => has(parsed, parts))
       if (hits.length === 0) continue
+      yield* Effect.promise(() => exigerSienSain(file)) // kua_change
       if (file.endsWith(".jsonc")) {
         const updated = hits.reduce(
           (acc, parts) =>
@@ -170,7 +172,7 @@ export namespace KilocodeConfig {
           text,
         )
         if (updated === text) continue
-        yield* Effect.promise(() => ecrire(file, updated)) // kua_change
+        yield* Effect.promise(() => ecrireSien(file, updated)) // kua_change
         changed = true
         continue
       }
@@ -182,7 +184,7 @@ export namespace KilocodeConfig {
         {} as Record<string, unknown>,
       )
       const next = mergeConfig(parsed as Config.Info, patch as Config.Info)
-      yield* Effect.promise(() => ecrire(file, JSON.stringify(next, null, 2))) // kua_change
+      yield* Effect.promise(() => ecrireSien(file, JSON.stringify(next, null, 2))) // kua_change
       changed = true
     }
     return changed

@@ -32,6 +32,11 @@ export function quiPrime(source: string, lu: unknown): unknown {
   return Object.fromEntries(reste.map(([cle, un]) => [cle, cle === "agent" || cle === "mode" ? sansPermission(un) : un]))
 }
 
+/** Ce qui, dans ce fichier, l'emporte sur un réglage de projet : les consignes, elles, s'ajoutent les unes aux autres. */
+export function quiPrimeSurProjet(lu: unknown): unknown {
+  return isRecord(lu) ? Object.fromEntries(Object.entries(lu).filter(([cle]) => cle !== "instructions")) : lu
+}
+
 /** Ces agents, sans leurs autorisations : comme celles de `permission`, elles ne l'emportent pas sur l'utilisateur. */
 function sansPermission(agents: unknown): unknown {
   if (!isRecord(agents)) return agents

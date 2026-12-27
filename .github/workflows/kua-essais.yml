@@ -199,6 +199,9 @@ jobs:
         ./test/kilocode/marketplace-plugin.test.ts
         ./test/kilocode/config/config.test.ts
         ./test/kilocode/server/config-overlay.test.ts
+        ./test/kilocode/server/config-sources.test.ts
+        ./test/kilocode/server/tui-config.test.ts
+        ./test/kilocode/snapshot-track-timeout.test.ts
         ./test/kilocode/mcp-migrator.test.ts
         ./test/mcp/lifecycle.test.ts
         ./test/kilocode/sandbox/config-network.test.ts
@@ -261,7 +264,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "129"
+      FICHIERS_MOTEUR_ATTENDUS: "132"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -290,8 +293,8 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
-        kua reglages : fichier casse >=65
-        kua reglages : ecriture >=15
+        kua reglages : fichier casse >=77
+        kua reglages : ecriture >=21
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42

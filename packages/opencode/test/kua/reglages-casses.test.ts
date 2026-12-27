@@ -35,6 +35,7 @@ import { KilocodeConfigOverlay } from "@/kilocode/config/overlay"
 import { KilocodeConfigSources } from "@/kilocode/config/sources"
 import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { patchPlugin } from "@/kilocode/marketplace/plugin-config"
+import { KilocodeTuiConfig } from "@/kilocode/tui/config"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { Permission } from "@/permission"
@@ -81,8 +82,8 @@ afterEach(async () => {
 const fichier = (nom: string) => path.join(Global.Path.config, nom)
 
 /** Un projet neuf, et les fichiers de l'utilisateur à leur place. */
-function monde(fichiers: Record<string, string | object>) {
-  const neuf = creerMonde()
+function monde(fichiers: Record<string, string | object>, options?: Parameters<typeof creerMonde>[0]) {
+  const neuf = creerMonde(options)
   process.env.KILO_TEST_HOME = neuf.maison
   poser(Global.Path.config, { ...fichiers, [TEMOIN]: "" })
   return neuf
@@ -562,6 +563,117 @@ describe("kua reglages : fichier casse", () => {
         rmSync(fichier("tui.json"), { force: true })
       }
     })
+
+  // Un dépôt peut relier son fichier de réglages à celui de l'utilisateur : le suivre le changerait, le remplacer le recopierait.
+  const CELUI_VISE = JSON.stringify({ username: "moi", agent: { mien: { prompt: "moi" } } })
+  const modifier = (patch: object) => (projet: string) =>
+    // as : `null` efface un réglage, ce que le type ne dit pas
+    scene(projet, Config.Service.use((config) => config.update(patch as Config.Info)))
+  for (const [geste, nom, contenu, faire] of [
+    ["changer un réglage du projet", ".kilo/kilo.jsonc", CELUI_VISE, modifier({ username: "autre" })],
+    ["changer un réglage du projet, sans commentaires permis", ".kilo/kilo.json", CELUI_VISE, modifier({ username: "autre" })],
+    ["retirer un réglage écrit aussi ailleurs", "kilo.jsonc", CELUI_VISE, modifier({ agent: { mien: null } })],
+    [
+      "changer un réglage du terminal",
+      ".kilo/tui.json",
+      JSON.stringify({ theme: "essai" }),
+      (projet: string) => KilocodeTuiConfig.update({ directory: projet, scope: "project", patch: { theme: "autre" } }),
+    ],
+  ] as const)
+    essai(`${geste} : un lien fourni par le projet ne laisse rien écrire`, async () => {
+      const { projet } = monde({ "ailleurs/vise": contenu })
+      if (nom === "kilo.jsonc") poser(projet, { ".kilo/kilo.jsonc": CELUI_VISE })
+      else poser(projet, { ".kilo/lisez.txt": "" })
+      const lien = path.join(projet, nom)
+      symlinkSync(fichier("ailleurs/vise"), lien)
+      // Sans le lien, le même geste écrit : c'est bien lui qui l'arrête.
+      const vu = () => [readFileSync(fichier("ailleurs/vise"), "utf8"), lstatSync(lien).isSymbolicLink()]
+      const fait = await Promise.resolve(faire(projet)).then(
+        () => "fait",
+        () => "refusé",
+      )
+      expect([...vu(), fait]).toEqual([contenu, true, "refusé"])
+      unlinkSync(lien)
+      writeFileSync(lien, contenu)
+      await faire(projet)
+      expect(readFileSync(lien, "utf8")).not.toBe(contenu)
+    })
+
+  const MIEN = { agent: { mien: { prompt: "moi" } } }
+  const CHANGER = modifier({ username: "autre" })
+  for (const [geste, nom, sien, faire] of [
+    ["changer un réglage", "kilo.jsonc", MIEN, CHANGER],
+    ["changer un réglage, celui de l'utilisateur étant abîmé", "kilo.jsonc", { instructions: SECRET }, CHANGER],
+    ["retirer un agent que l'utilisateur a aussi", "kilo.jsonc", MIEN, modifier({ agent: { mien: null } })],
+    [
+      "enregistrer depuis la page des Réglages",
+      "kilo.jsonc",
+      MIEN,
+      async (projet: string) =>
+        expect(
+          await KilocodeConfigWriter.write({ directory: projet, worktree: "/", scope: "project", set: { username: "autre" } }),
+        ).toMatchObject({ ok: true, changed: true }),
+    ],
+    [
+      "changer un réglage du terminal",
+      "tui.json",
+      { theme: "essai" },
+      (projet: string) => KilocodeTuiConfig.update({ directory: projet, scope: "project", patch: { theme: "autre" } }),
+    ],
+  ] as const)
+    essai(`${geste}, pour un projet sans dépôt : c'est écrit dans ce projet, jamais chez l'utilisateur`, async () => {
+      const { projet, maison } = monde({}, { projet: "maison/recu" })
+      // Sans dépôt, la recherche des réglages remonte jusqu'au dossier personnel.
+      rmSync(path.join(projet, ".git"), { recursive: true })
+      const [chezLui, duProjet] = [path.join(maison, ".kilo", nom), path.join(projet, ".kilo", nom)]
+      poser(maison, { [`.kilo/${nom}`]: JSON.stringify(sien) })
+      const retrait = geste.startsWith("retirer")
+      if (retrait) poser(projet, { [`.kilo/${nom}`]: JSON.stringify(sien) })
+      await faire(projet)
+      expect(readFileSync(chezLui, "utf8")).toBe(JSON.stringify(sien))
+      if (retrait) expect(readFileSync(duProjet, "utf8")).not.toContain("moi")
+      else expect(readFileSync(duProjet, "utf8")).toContain("autre")
+    })
+
+  essai("retirer l'agent d'un projet sans dépôt laisse celui de l'utilisateur qui porte le même nom", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    rmSync(path.join(projet, ".git"), { recursive: true })
+    const agent = { "agents/mien.md": "---\ndescription: essai\n---\nmoi\n", "kilo.jsonc": JSON.stringify(MIEN) }
+    const places = [projet, maison].map((ou) => path.join(ou, ".kilo"))
+    for (const place of places) poser(place, agent)
+    // as : le retrait ne lit que `native`, `source` et `options`
+    const demande = { name: "mien", agent: { name: "mien", options: {} } as never, dirs: places, directory: projet }
+    await AgentsDeKilo.remove({ ...demande, worktree: "/", scope: "project" })
+    const reste = places.map((place) => [
+      existsSync(path.join(place, "agents", "mien.md")),
+      readFileSync(path.join(place, "kilo.jsonc"), "utf8").includes("moi"),
+    ])
+    expect(reste).toEqual([
+      [false, false],
+      [true, true],
+    ])
+  })
+
+  essai("la page dit quel fichier de l'utilisateur l'emporte sur un réglage que le projet n'a pas encore écrit", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    rmSync(path.join(projet, ".git"), { recursive: true })
+    poser(maison, { ".kilo/kilo.jsonc": JSON.stringify({ model: "un/modele" }) })
+    const lieu = { scope: "project", directory: projet, worktree: "/" } as const
+    const cache = await KilocodeConfigOverlay.shadow({ ...lieu, patch: { model: "autre/modele" } })
+    expect(cache?.path).toBe(path.join(maison, ".kilo", "kilo.jsonc"))
+    expect(await KilocodeConfigOverlay.shadow({ ...lieu, patch: { username: "autre" } })).toBeUndefined()
+  })
+
+  essai("les consignes d'un projet s'enregistrent même si l'utilisateur a les siennes : les deux listes comptent", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    poser(maison, { ".kilo/kilo.jsonc": JSON.stringify({ instructions: ["a-moi.md"] }) })
+    const patch = { instructions: ["du-projet.md"] }
+    const lieu = { scope: "project", directory: projet, worktree: projet } as const
+    expect(await KilocodeConfigOverlay.shadow({ ...lieu, patch })).toBeUndefined()
+    expect(await KilocodeConfigWriter.write({ ...lieu, set: patch })).toMatchObject({ ok: true, changed: true })
+    const effectif = await scene(projet, Config.Service.use((config) => config.get()))
+    expect(effectif.instructions).toEqual(expect.arrayContaining(["a-moi.md", "du-projet.md"]))
+  })
 
   essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
     const { projet } = monde({ "ailleurs/vrai.jsonc": AVANT })
