@@ -82,8 +82,8 @@ afterEach(async () => {
 const fichier = (nom: string) => path.join(Global.Path.config, nom)
 
 /** Un projet neuf, et les fichiers de l'utilisateur à leur place. */
-function monde(fichiers: Record<string, string | object>) {
-  const neuf = creerMonde()
+function monde(fichiers: Record<string, string | object>, options?: Parameters<typeof creerMonde>[0]) {
+  const neuf = creerMonde(options)
   process.env.KILO_TEST_HOME = neuf.maison
   poser(Global.Path.config, { ...fichiers, [TEMOIN]: "" })
   return neuf
@@ -598,6 +598,17 @@ describe("kua reglages : fichier casse", () => {
       await faire(projet)
       expect(readFileSync(lien, "utf8")).not.toBe(contenu)
     })
+
+  essai("un réglage de projet qui s'écrirait dans un fichier abîmé de l'utilisateur ne l'écrase pas", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    // Sans dépôt, la recherche des réglages remonte jusqu'au dossier personnel.
+    rmSync(path.join(projet, ".git"), { recursive: true })
+    const sien = path.join(maison, ".kilo", "kilo.jsonc")
+    poser(maison, { ".kilo/kilo.jsonc": JSON.stringify({ instructions: SECRET }) })
+    const avant = readFileSync(sien, "utf8")
+    await expect(modifier({ username: "autre" })(projet)).rejects.toThrow()
+    expect(readFileSync(sien, "utf8")).toBe(avant)
+  })
 
   essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
     const { projet } = monde({ "ailleurs/vrai.jsonc": AVANT })
