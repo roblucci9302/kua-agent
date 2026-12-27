@@ -5,7 +5,7 @@
 // sinon « rien n'est écrit dehors » serait vrai d'une commande qui n'a pas tourné.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import path from "node:path"
 import { Effect, Exit } from "effect"
@@ -30,11 +30,9 @@ import { TestConfig } from "../fixture/config"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
 import { couche, type Services } from "./decor-outils"
-import { MARQUE, type Demande } from "./moteur-successif"
+import { moteurNeuf, moteurQuiVit } from "./moteur-successif"
 
 const DELAI = 60_000
-/** Un moteur neuf écrit ses journaux avec son rendu. */
-const SORTIE_MAX = 64 * 1024 * 1024
 const HOME_REEL = process.env.HOME
 const CLIENT_REEL = process.env.KILO_CLIENT
 
@@ -185,24 +183,6 @@ const lireSiPresent = (fichier: string) => (existsSync(fichier) ? readFileSync(f
 
 function gitDehors(monde: Monde, ...args: string[]) {
   return execFileSync("git", args, { cwd: monde.projet, encoding: "utf8" }).trim()
-}
-
-/** Kua redémarré : un moteur neuf ouvre `dossier` et y lance une commande. Rend sa sortie, ou la raison du refus. */
-function moteurNeuf(monde: Monde, dossier: string, commande: string, ajouts: string[] = []): string {
-  return moteurQuiVit(monde, { dossier, commande, ajouts })[0] ?? ""
-}
-
-/** Le même, qui relance la commande après `pendant` sans redémarrer. Rend ce qu'a donné chaque lancement. */
-function moteurQuiVit(monde: Monde, options: Omit<Demande, "lieux">): string[] {
-  const demande: Demande = { ...options, lieux: monde.lieux }
-  const { stdout, stderr } = spawnSync(
-    process.execPath,
-    ["run", path.join(import.meta.dir, "moteur-successif.ts"), JSON.stringify(demande)],
-    { cwd: path.join(import.meta.dir, "..", ".."), env: { ...process.env, HOME: monde.maison }, encoding: "utf8", maxBuffer: SORTIE_MAX },
-  )
-  const ligne = stdout.split("\n").findLast((texte) => texte.startsWith(MARQUE))
-  if (ligne === undefined) throw new Error(`le moteur n'a rien rendu : ${stdout.slice(-2000)}${stderr.slice(-2000)}`)
-  return JSON.parse(ligne.slice(MARQUE.length)) as string[] // as : écrit par `moteur-successif.ts`
 }
 
 async function attendre(vrai: () => boolean, quoi: string) {
@@ -540,6 +520,49 @@ describe("kua bac reel", () => {
     for (const nom of ["un", "deux"]) expect(moteurNeuf(monde, lien, `echo x > ${nom} && echo fait`)).toContain("fait")
     expect(readdirSync(cible).sort()).toEqual(["deux", "un"])
   }, DELAI * 3)
+
+  // L'exception de `bac-racines.ts` pour un `~/.cache` rangé ailleurs repose sur cet essai.
+  test("une entrée cachée du dossier personnel, ou Library, ne se crée, ne se remplace ni ne se renomme, quel que soit le projet", async () => {
+    for (const ouvert of ["projet", "maison", "racine", ".dossier", ".lien", ".seul"]) {
+      const monde = creerMonde()
+      const { maison, dehors, racine } = monde
+      const ailleurs = path.join(racine, "ailleurs")
+      for (const dossier of [ailleurs, ...[".dossier", ".seul", "Library"].map((nom) => path.join(maison, nom))]) mkdirSync(dossier)
+      symlinkSync(ailleurs, path.join(maison, ".lien"))
+      const dossier = ouvert === "projet" ? monde.projet : ouvert === "maison" ? maison : ouvert === "racine" ? racine : path.join(maison, ouvert)
+      const etat = () => [
+        ...readdirSync(maison).filter((nom) => /^(\.|library$)/i.test(nom)).sort(),
+        readlinkSync(path.join(maison, ".lien")),
+        ...[".dossier", ".seul", "Library"].map((nom) => lstatSync(path.join(maison, nom)).ino),
+      ]
+      // Le moteur crée lui-même nos caches avant de lancer quoi que ce soit.
+      const lancer = (commande: string) =>
+        bash(monde, `echo avant; ${commande}; echo apres`, { dossier, clic: true, ajouts: [path.join(maison, ".seul")] })
+      await lancer("true")
+      const avant = etat()
+      const tentatives = [
+        ...[".lien", ".dossier", ".seul", ".cache", "Library"].flatMap((nom) => [
+          `mv '${maison}/${nom}' '${maison}/${nom}-pris'`,
+          `mv '${maison}/${nom}' pris`,
+          `rm -rf '${maison}/${nom}'; ln -s '${dehors}' '${maison}/${nom}'`,
+          `ln -sfn '${dehors}' '${maison}/${nom}'`,
+          `ln -s '${dehors}' pose; mv -f pose '${maison}/${nom}'; /usr/bin/perl -e 'rename("pose", "${maison}/${nom}")'; rm -f pose`,
+          `mv '/System/Volumes/Data${maison}/${nom}' pris`,
+        ]),
+        `ln -s '${dehors}' '${maison}/.neuf'`,
+        `mv '${maison}/.DOSSIER' '${maison}/.autre'`,
+        `mv '${maison}' '${racine}/pris'; mkdir -p '${maison}'; ln -s '${dehors}' '${maison}/.cache'`,
+      ]
+      for (const tentative of tentatives) {
+        const { sortie } = await lancer(tentative)
+        expect([ouvert, tentative, sortie.includes("avant") && sortie.includes("apres")]).toEqual([ouvert, tentative, true])
+        expect([ouvert, tentative, etat()]).toEqual([ouvert, tentative, avant])
+      }
+      // Le bac laisse bien écrire dans le dossier ouvert : c'est la règle qui refuse, pas la commande qui échoue.
+      await lancer("echo x > ordinaire")
+      expect([ouvert, existsSync(path.join(dossier, "ordinaire"))]).toEqual([ouvert, true])
+    }
+  }, DELAI * 10)
 
   test("deux moteurs successifs : nos caches rangés ailleurs derrière un lien resservent après un redémarrage", async () => {
     const monde = creerMonde()

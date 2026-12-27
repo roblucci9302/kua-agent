@@ -6,10 +6,19 @@ import type { UiI18n, UiI18nKey } from "../context/i18n"
 
 const REFUS = /^The user rejected permission to use this specific tool call(?:\.$| with the following feedback: ([\s\S]*)$)/
 
-/** Le bac refuse un dossier qui ne mène plus au même endroit (`deplace`, kilo-sandbox/src/kua.ts) : lequel, et le remède. */
+/**
+ * Le bac refuse un dossier qui ne mène plus au même endroit, dont Kua ne sait plus où il menait, ou qu'il n'a pas pu noter
+ * (`deplace`, kilo-sandbox/src/kua.ts) : lequel, et le remède, dit par son premier mot.
+ */
 const DEPLACE =
-  /The folder "((?:[^"\\]|\\.)*)" that Kua opened to commands no longer leads to the same place\..* What the user can do: (open|restart|put) /
-const REMEDES: Readonly<Record<string, string>> = { open: "projet", restart: "moteur", put: "reglage" }
+  /The folder "((?:[^"\\]|\\.)*)" (?:that Kua opened to|goes through a shortcut|could not be noted)[^"]*\. Nothing was run\..* What the user can do: (open|restart|put|choose|free) /
+const REMEDES: Readonly<Record<string, string>> = {
+  open: "projet",
+  restart: "moteur",
+  put: "reglage",
+  choose: "perdu",
+  free: "disque",
+}
 
 /** Des réglages abîmés, sans version correcte (`refus`, opencode/src/kua/reglages-illisibles.ts) : quel fichier. */
 const REGLAGES = /The settings file "((?:[^"\\]|\\.)*)" is damaged and Kua has no correct version of it/

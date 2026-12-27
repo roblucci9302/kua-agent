@@ -27,8 +27,11 @@ export interface Racine {
   readonly nom?: string
 }
 
-/** Un projet ; un dossier que le prochain moteur reprendra ; un dossier qu'une commande a pu détourner. */
-export type Remede = "projet" | "moteur" | "reglage"
+/**
+ * Un projet ; un dossier que le prochain moteur reprendra ; un dossier qu'une commande a pu détourner. Et deux refus, où que
+ * mène le dossier : un raccourci dont Kua ne sait plus où il menait ; un dossier que Kua n'a pas pu noter.
+ */
+export type Remede = "projet" | "moteur" | "reglage" | "perdu" | "disque"
 
 /** Le dossier personnel fermé en lecture, sauf ces places (le serveur d'un projet). Chemins réels. */
 export interface Lecture {
@@ -326,15 +329,27 @@ export function indeplacable(profil: Profile, cible: string): boolean {
   return regles !== undefined && dansGit(regles, cible).some((segments) => correspond(segments, PORTEURS_DE_TETE))
 }
 
+const DEPLACE = "that Kua opened to commands no longer leads to the same place"
+const RAISONS: Readonly<Record<Remede, string>> = {
+  projet: DEPLACE,
+  moteur: DEPLACE,
+  reglage: DEPLACE,
+  perdu: "goes through a shortcut, and Kua no longer knows where it led",
+  disque: "could not be noted: Kua cannot write in its own data folders",
+}
+
+/** Le premier mot dit à la carte de quel remède il s'agit. */
 const REMEDES: Readonly<Record<Remede, string>> = {
   projet: "open the real folder in Kua, not a link to it, or put the original folder back",
   moteur: "restart Kua, or put the original folder back",
   reglage: "put the original folder back or, if they added this folder in the settings, add the real folder there, not a link to it",
+  perdu: "choose the real folder instead of a shortcut to it: open it in a Kua window (adding it to the projects of the Agents window is not enough) or, if the shortcut is in the settings, replace the shortcut there",
+  disque: "free some disk space, then try again",
 }
 
 /** Lue par le modèle ; la carte la dit dans la langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). */
 export function deplace(dossier: string, remede: Remede) {
-  return `The folder ${JSON.stringify(dossier)} that Kua opened to commands no longer leads to the same place. Nothing was run. Do not look for a way around it. What the user can do: ${REMEDES[remede]}`
+  return `The folder ${JSON.stringify(dossier)} ${RAISONS[remede]}. Nothing was run. Do not look for a way around it. What the user can do: ${REMEDES[remede]}`
 }
 
 /** Un dossier ouvert remplacé par un lien ouvrirait ce que vise ce lien. */
@@ -343,7 +358,7 @@ function verifierRacines(racines: ReadonlyArray<Racine>, canoniser: Canoniser) {
     racines,
     ({ ecrit, reel, remede, nom }) =>
       Effect.flatMap(canoniser(ecrit), (vrai) =>
-        vrai === reel
+        vrai === reel && remede !== "perdu" && remede !== "disque"
           ? Effect.void
           : Effect.fail(
               PlatformError.systemError({
