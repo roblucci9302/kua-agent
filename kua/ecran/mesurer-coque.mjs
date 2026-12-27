@@ -279,6 +279,8 @@ export const MODES_AGENT = {
     // Scénario « texte seul » du faux modèle.
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
+    // La réponse se lit avant la fin de son écriture : l'image attend que le signe « en cours » soit parti.
+    reponseFinie: true,
   },
   // Code coloré (page en deux fichiers) : scénario « code » du faux modèle.
   "agent-code": {
@@ -5602,7 +5604,7 @@ async function sousDelai(lecture, delaiMs, raison) {
 
 // Avant la capture : la vue de l'agent à l'écran est dessinée (une vue que le parcours a lue l'est déjà), et plus rien ne
 // bouge. Rend ce qui manquait au bout du délai, ou null : une lecture en erreur ou muette manque aussi, sans rien jeter.
-export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_CAPTURE_MS, agent, connecterAgent = ouvrirCibleAgent }) {
+export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_CAPTURE_MS, agent, finie = false, connecterAgent = ouvrirCibleAgent }) {
   const fin = Date.now() + delaiMs;
   const apres = `après ${delaiMs / 1000} s`;
   let lu = "l'écran";
@@ -5619,9 +5621,14 @@ export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_C
       const dessinee = { evaluer: async () => choisirVersion(await lire("la vue de l'agent", etat.clientAgent, EXPR_CONNEXION)) !== null };
       if (!(await attendreCondition(dessinee, null, fin - Date.now()))) return `la vue de l'agent ne montrait ni écran de connexion ni chat ${apres}`;
     }
-    const immobile = { evaluer: async () => await lire("l'écran", etat.client, EXPR_IMMOBILE)
-      && (!etat.clientAgent || await lire("la vue de l'agent", etat.clientAgent, EXPR_AGENT_IMMOBILE)) };
-    return await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS)) ? null : `${lu} bouge encore ${apres}`;
+    let enCours = false;
+    const immobile = { evaluer: async () => {
+      enCours = !!(finie && etat.clientAgent && await lire("la vue de l'agent", etat.clientAgent, EXPR_ACTIVITE_VISIBLE));
+      return !enCours && await lire("l'écran", etat.client, EXPR_IMMOBILE)
+        && (!etat.clientAgent || await lire("la vue de l'agent", etat.clientAgent, EXPR_AGENT_IMMOBILE));
+    } };
+    if (await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS))) return null;
+    return enCours ? `la réponse est encore en cours ${apres}` : `${lu} bouge encore ${apres}`;
   };
   try {
     // La marge d'une lecture : la dernière commencée avant la fin dit elle-même ce qui n'a pas répondu.
@@ -5650,11 +5657,11 @@ export function sortieSurErreur(erreur, ecrire = console.error) {
 }
 
 // La fin d'une séance : l'image, puis la sortie.
-export async function conclureSeance(etat, options, resultats, { agent, attendreImage = attendreAvantCapture, prendre = capturer, ecrire = console.error }) {
+export async function conclureSeance(etat, options, resultats, { agent, finie = false, attendreImage = attendreAvantCapture, prendre = capturer, ecrire = console.error }) {
   let manque = null;
   if (options.capture) {
     try {
-      manque = await attendreImage(etat, etat.port, { agent });
+      manque = await attendreImage(etat, etat.port, { agent, finie });
       if (manque) ecrire(`erreur : capture : ${manque}`);
       await prendre(etat.client, options.capture);
     } catch (erreur) {
@@ -5721,7 +5728,7 @@ async function mesurer(options, etat) {
     resultats.push(...await MESURES[options.mode](client, { port, etat, espace, modeAgent, options, passage }));
     if (!resultats.every(Boolean)) break;
   }
-  return conclureSeance(etat, options, resultats, { agent: !!agent });
+  return conclureSeance(etat, options, resultats, { agent: !!agent, finie: !!modeAgent?.reponseFinie });
 }
 
 async function principal() {
