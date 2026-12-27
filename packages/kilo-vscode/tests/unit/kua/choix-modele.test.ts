@@ -28,6 +28,10 @@ describe("kua choix du modele", () => {
   it("le choix global passe avant le dernier choix, qui passe avant le défaut", async () => {
     await jouer("global")
   }, 30_000)
+
+  it("le modèle reste affiché pendant que « Recharger » relit la liste", async () => {
+    await jouer("relecture")
+  }, 30_000)
 })
 
 /** Construit la fixture et la joue dans un processus à part ; `cas` : son argument. */

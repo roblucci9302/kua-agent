@@ -856,6 +856,9 @@ Modifié :
   `webview-ui/src/context/session.tsx`, l'ordre est : choix de la conversation, modèle du mode, choix global de
   l'utilisateur (`globalConfig`), dernier choix, puis modèle de la configuration : chez Kilo ce dernier passait devant le
   dernier choix, et le nôtre est toujours posé.
+- Modèle gardé pendant une relecture : `webview-ui/src/context/model-selection.ts` ne vide plus le choix pendant que la
+  liste est relue (« Recharger »), quand elle est celle de Kua (`webview-ui/src/kua/fournisseur.ts`) ; l'attente de Kilo,
+  dont une organisation peut changer le modèle, reste pour les autres.
 
 Les noms du moteur (M1) : le moteur s'appelle « kua » et range tout sous « kua » ; les anciens
 dossiers `kilo` de l'utilisateur ne sont ni lus, ni déplacés, ni effacés (aucune migration).
