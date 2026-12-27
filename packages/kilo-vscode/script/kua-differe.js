@@ -86,6 +86,16 @@ function copies(inputs) {
   return Object.fromEntries(Object.entries(paquets).filter(([, dossiers]) => Object.keys(dossiers).length > 1))
 }
 
+/** Qui, dans la page, importe un paquet embarqué en double : « demandeur -> fichier reçu ». */
+function demandeurs(inputs, metafile, doubles) {
+  const paquet = (fichier) => fichier.match(/^.*node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1]
+  return Object.keys(inputs).flatMap((fichier) =>
+    (metafile.inputs[fichier]?.imports ?? [])
+      .filter(({ path: recu }) => inputs[recu] && doubles[paquet(recu)] && paquet(fichier) !== paquet(recu))
+      .map(({ path: recu }) => `${fichier} -> ${recu}`),
+  )
+}
+
 /** Ce qui pèse le plus dans chaque page du premier relevé, pour savoir quoi détourner ensuite. */
 function poids({ metafile }) {
   return Object.entries(metafile.outputs)
@@ -95,7 +105,8 @@ function poids({ metafile }) {
         .map(([fichier, entree]) => [fichier.replace(/^.*node_modules\//, ""), entree.bytesInOutput])
         .sort((a, b) => b[1] - a[1])
         .slice(0, 40)
-      return { nom, octets: sortie.bytes, lourds, copies: copies(sortie.inputs) }
+      const doubles = copies(sortie.inputs)
+      return { nom, octets: sortie.bytes, lourds, copies: doubles, demandeurs: demandeurs(sortie.inputs, metafile, doubles) }
     })
 }
 

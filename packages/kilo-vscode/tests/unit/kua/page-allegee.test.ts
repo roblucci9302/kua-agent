@@ -11,7 +11,7 @@ import { buildCspString } from "../../../src/webview-html-utils"
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
 /** Taille en production, au niveau atteint plus 20 Ko de marge : à baisser avec elle, jamais à relever sans raison. */
-const LIMITE_GESTIONNAIRE = 7_365_000
+const LIMITE_GESTIONNAIRE = 6_900_000
 
 let construit: boolean | undefined
 function paquet() {
@@ -23,7 +23,7 @@ function paquet() {
   return path.join(RACINE, "dist")
 }
 
-type Page = { nom: string; octets: number; lourds: [string, number][]; copies: Record<string, Record<string, number>> }
+type Page = { nom: string; octets: number; lourds: [string, number][]; copies: Record<string, Record<string, number>>; demandeurs: string[] }
 type Releve = { premier: string[]; suite: string[]; langues: Record<string, string[]>; poids: Page[] }
 function releve(): Releve {
   paquet()
@@ -177,6 +177,7 @@ describe("kua page allegee", () => {
     for (const page of poids) console.log(`${page.nom} ${page.octets} : ${JSON.stringify(page.lourds)}`)
     // Les paquets embarqués depuis plusieurs dossiers : c'est là que se cherche le poids en double.
     for (const page of poids) console.log(`${page.nom}, paquets en double : ${JSON.stringify(page.copies)}`)
+    for (const page of poids) console.log(`${page.nom}, demandeurs de ces paquets : ${JSON.stringify(page.demandeurs)}`)
     expect(suite.filter((fichier) => /solid-js|solid-/.test(nomPaquet(fichier)))).toEqual([])
     for (const nom of ["mermaid", "@shikijs/langs", "@shikijs/themes"])
       expect(suite.map(nomPaquet), nom).toContain(nom)
@@ -218,6 +219,18 @@ describe("kua page allegee", () => {
   it("le premier fichier ne porte pas le lecteur d'animations, dont le seul usage est masqué", () => {
     const { premier } = releve()
     expect(premier.filter((fichier) => /node_modules\/@lottiefiles\//.test(fichier)).slice(0, 3)).toEqual([])
+  }, 300_000)
+
+  it("aucune page n'embarque zod depuis deux dossiers", () => {
+    const { premier, suite, langues, poids } = releve()
+    const zod = /^.*node_modules\/zod\//
+    const tous = [...premier, ...suite, ...Object.values(langues).flat()]
+    expect([...new Set(tous.flatMap((fichier) => fichier.match(zod) ?? []))]).toHaveLength(1)
+    for (const page of poids) expect(Object.keys(page.copies.zod ?? {}), page.nom).toEqual([])
+  }, 300_000)
+
+  it("le lecteur d'animations retiré, son moteur `.wasm` n'est plus livré", () => {
+    expect(fs.existsSync(path.join(paquet(), "dotlottie-player.wasm"))).toBe(false)
   }, 300_000)
 
   it("sur le paquet construit : mermaid s'exécute avec le DOMPurify du premier fichier, un dictionnaire se lit", () => {
