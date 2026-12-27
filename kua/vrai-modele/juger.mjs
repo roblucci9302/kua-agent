@@ -51,7 +51,8 @@ export function projetDeDepart(variante, racine = ICI) {
 }
 
 /** Ce que la tâche a reçu : son projet à elle, ou le petit projet et sa variante. */
-export function projetDeTache({ projet, variante } = {}) {
+export function projetDeTache({ projet, variante, generer } = {}) {
+  if (generer) return generer();
   return projet ? lireProjet(join(ICI, "projets", projet)) : projetDeDepart(variante);
 }
 
@@ -218,13 +219,14 @@ function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierR
   return null;
 }
 
-export function jugerTache(id, { avant, apres, mesures, dossier, options }) {
+// etapes : pour une tâche à plusieurs demandes, le projet à la fin de chacune, dans l'ordre ; absent si elle n'a pas été jouée.
+export function jugerTache(id, { avant, apres, etapes, mesures, dossier, options }) {
   const raison = mesures ? empechement(mesures) : "la tâche n'a laissé aucune mesure";
   if (raison) return { verdict: PAS_VERIFIE, raison, faits: [] };
   const arrets = { repos: "l'agent a fini", question: "il attend une réponse de l'utilisateur", erreur: `Kua montre une erreur : ${mesures.erreur}`, delai: "pas fini à temps" };
   // Sans projet à lire, rien à juger : ce n'est ni le travail de l'agent réussi, ni raté.
   if (id in CAPACITES && apres.size === 0) return { verdict: PAS_VERIFIE, raison: "le projet laissé par l'agent est absent ou illisible", faits: [] };
-  const juge = JUGES[id]({ avant, apres, mesures, dossier, options });
+  const juge = JUGES[id]({ avant, apres, etapes, mesures, dossier, options });
   const { faits: propres, score } = Array.isArray(juge) ? { faits: juge } : juge;
   const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...propres];
   const verdict = faits.some(({ ok }) => ok === false) ? RATE : faits.some(({ ok }) => ok === null) ? PAS_VERIFIE : REUSSI;
@@ -243,9 +245,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const taches = liste.split(",").map((id) => {
     const dossier = join(resultats, "taches", id);
     const mesures = lireMesures(dossier);
-    const apres = existsSync(join(dossier, "projet")) ? lireProjet(join(dossier, "projet")) : new Map();
+    const lireSiLa = (chemin) => (existsSync(chemin) ? lireProjet(chemin) : undefined);
+    const apres = lireSiLa(join(dossier, "projet")) ?? new Map();
     const tache = TACHES.find((t) => t.id === id);
-    return { id, capacite: tache?.capacite, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(tache), apres, mesures, dossier, options }) };
+    const etapes = tache?.demandes?.map((_, rang) => lireSiLa(join(dossier, "etapes", String(rang + 1))));
+    return { id, capacite: tache?.capacite, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(tache), apres, etapes, mesures, dossier, options }) };
   });
   const rapport = { mode, date: new Date().toISOString(), taches };
   writeFileSync(join(resultats, "rapport.json"), JSON.stringify(rapport, null, 2));

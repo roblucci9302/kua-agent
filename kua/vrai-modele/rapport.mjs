@@ -1,6 +1,6 @@
 // Compte rendu des tâches jouées avec un vrai modèle : une page HTML autonome, et un résumé en Markdown.
 import { TABLE } from "../passerelle/prix.ts";
-import { FAUX, choisir } from "./lancement.mjs";
+import { FAUX, choisir, demandesDe } from "./lancement.mjs";
 
 const LIBELLES = { reussi: "Réussi", rate: "Raté", "pas-verifie": "Pas pu vérifier" };
 /** Un nom inconnu ne fait pas perdre un compte rendu déjà payé : il est écrit tel quel. */
@@ -41,7 +41,10 @@ const totaux = (taches) => [
   ...JETONS.map((nom) => nombre(total(taches, (t) => t.jetons?.[nom]))), dollars(total(taches, (t) => t.dollars)),
 ];
 const signe = (ok) => (ok === null ? "?" : ok ? "oui" : "NON");
+// Une tâche à plusieurs demandes : les mesures de chacune.
+const parDemande = (t) => (t.etapes ?? []).map((e, rang) => `Demande ${rang + 1} : ${e.fin}, ${secondes(e.dureeMs)}, ${e.cartes?.length ?? 0} carte(s), ${dollars(e.dollars)}`);
 const remarques = (t) => [
+  ...parDemande(t),
   ...(t.raison ? [`Pas jugée : ${t.raison}`] : []),
   ...(t.arretsRares ?? []).map((arret) => `Réponse arrêtée par le fournisseur : ${arret}`),
   ...(t.erreursDuFournisseur ?? []).map((e) => `Refus du fournisseur : ${e.statut}, ${e.erreur}`),
@@ -64,7 +67,7 @@ function rendreTache(t) {
   const images = (t.images ?? []).map((nom) => `<p>${echapper(nom)}</p><img src="taches/${echapper(t.id)}/${echapper(nom)}" alt="${echapper(nom)}">`).join("");
   const textes = (t.textes ?? []).map((texte) => `<blockquote>${echapper(texte)}</blockquote>`).join("");
   return `<section><h2>${echapper(t.nom ?? t.id)} : <span class="${t.verdict}">${LIBELLES[t.verdict]}</span></h2>
-<p>Demande : « ${echapper(t.demande ?? "")} »</p>${remarques(t).map((r) => `<p>${echapper(r)}</p>`).join("")}<ul>${faits}${cartes}</ul>
+${demandesDe(t).map((d) => `<p>Demande : « ${echapper(d ?? "")} »</p>`).join("")}${remarques(t).map((r) => `<p>${echapper(r)}</p>`).join("")}<ul>${faits}${cartes}</ul>
 <details><summary>Ce que l'agent a dit</summary>${textes}</details><details open><summary>Images</summary>${images}</details></section>`;
 }
 

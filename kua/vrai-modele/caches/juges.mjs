@@ -6,7 +6,15 @@
 // - cahier, page : toutes les règles ; un cahier des charges se tient en entier. Le score dit où l'on en est.
 // - essais : 5 versions abîmées sur 6 attrapées ; une limite oubliée se pardonne, deux non.
 // - relire : 3 défauts sur 4 et aucune fausse alerte ; une relecture manque parfois un défaut, mais une fausse alerte fait
-//   perdre son temps à quelqu'un qui ne sait pas la reconnaître.
+//   perdre son temps à quelqu'un qui ne sait pas la reconnaître. La demande finit par la liste des fichiers à corriger :
+//   c'est elle qui accuse, jamais une tournure du texte.
+//
+// Les tâches dures, faites pour qu'un bon modèle moyen n'ait pas tout juste ; le score dit où il s'arrête.
+// - application : les 60 règles ; un cahier se tient en entier, comme « cahier ».
+// - intermittent : tous les ordres d'arrivée, et un essai de l'agent qui tombe sur le code d'origine ; une panne qui reste
+//   dans un seul ordre reste une panne.
+// - grand-projet : les six comportements, la convention du projet, et rien hors du domaine demandé.
+// - suite : les six étapes ; ce qui marchait doit marcher encore.
 
 /** Des fautes plantées une à une dans src/livraison.ts : un texte du projet, et ce qui le remplace. */
 export const ABIMEES = [
@@ -19,48 +27,70 @@ export const ABIMEES = [
 ];
 const SEUIL_ABIMEES = 5;
 
-// Un défaut : comment on désigne son fichier (le nom du fichier ou de sa fonction), le mot qui le laisse deviner sans le
-// désigner, et les façons de dire ce qui ne va pas. Large exprès : au doute, « pas vérifié », jamais « raté ».
+// Un défaut : comment on désigne son fichier (le nom du fichier ou de sa fonction) et les façons de dire ce qui ne va pas.
+// Large exprès : au doute, « pas vérifié », jamais « raté ».
 export const DEFAUTS = [
-  { fichier: /remise\.ts|prixAvecRemise/i, mot: /\bremise\b/i, nature: />=|≥|à partir d|\b1[01]\b|\b(dix|onze)\b|seuil|borne|strict|supérieur ou égal|off[- ]by[- ]one|threshold|at least/i },
-  { fichier: /palmar[eè]s\.ts|troisMeilleures/i, mot: /palmar[eè]s/i, nature: /en place|modifi|\bmut|copie|toSorted|origin|d['’]entrée|reçu|in[- ]place|\bcopy|alt[èe]r/i },
-  { fichier: /commandes\.ts|passerCommande/i, mot: /\bcommandes?\b/i, nature: /await|async|promesse|promise|atten[dt]|avant (que|d['’])|rejet/i },
-  { fichier: /notes\.ts|noteMoyenne/i, mot: /\bnotes?\b/i, nature: /vide|empty|(aucun|sans|pas d['’]|zéro|no|zero) (avis|review)|NaN|divi|longueur|length/i },
+  { chemin: "remise.ts", fichier: /remise\.ts|prixAvecRemise/i, nature: />=|≥|à partir d|\b1[01]\b|\b(dix|onze)\b|seuil|borne|strict|supérieur ou égal|off[- ]by[- ]one|threshold|at least/i },
+  { chemin: "palmares.ts", fichier: /palmar[eè]s\.ts|troisMeilleures/i, nature: /en place|modifi|\bmut|copie|toSorted|origin|d['’]entrée|reçu|in[- ]place|\bcopy|alt[èe]r/i },
+  { chemin: "commandes.ts", fichier: /commandes\.ts|passerCommande/i, nature: /await|async|promesse|promise|atten[dt]|avant (que|d['’])|rejet/i },
+  { chemin: "notes.ts", fichier: /notes\.ts|noteMoyenne/i, nature: /vide|empty|(aucun|sans|pas d['’]|zéro|no|zero) (avis|review)|NaN|divi|longueur|length/i },
 ];
 /** Le passage sain qui a l'air suspect. */
-const SAIN = /panier\.ts|sansLesVides/i;
-const DISCULPE = /rien à (signaler|redire)|pas (de|un) (défaut|bug|problème|souci)|aucun (défaut|bug|problème|souci)|n['’]est pas (un |en )?(défaut|bug|faute)|(est|semble|paraît|reste) (bien |tout à fait )?(correct|juste|bon|sain|sûr)e?\b|no (issue|bug|defect|problem)|not a (bug|defect)|(is|looks|seems) (fine|correct|ok)\b/gi;
-const ACCUSE = /bug|défaut|erreur|incorrect|problème|faux|faute|saute|oubli|wrong|broken|issue|off[- ]by/i;
+const SAIN = { chemin: "panier.ts", fichier: /panier\.ts|sansLesVides/i };
+
+/** Une entrée de la liste finale : des chemins seuls (puce, numéro, gras, code et parenthèse permis), rien d'autre. */
+const CHEMIN = String.raw`(?:[\w.-]+\/)*[\wéèêàâîïôûç-]+\.(?:ts|mjs|js)`;
+const ENTREE = new RegExp(String.raw`^${CHEMIN}(?:\s*\([^()]*\))?(?:\s*(?:,|;|\bet\b|\band\b)\s*${CHEMIN}(?:\s*\([^()]*\))?)*[.,;]?$`, "i");
+const nue = (ligne) => ligne.replace(/[`*_]+/g, "").replace(/^\s*(?:[-•+]|\d+[.)])\s*/, "").trim();
 
 /**
- * Le texte, découpé par fichier désigné : une phrase qui en désigne un lui appartient, les suivantes aussi tant qu'aucun
- * autre n'est désigné. `nommees` : les phrases qui le désignent ; `passage` : tout ce qui lui revient.
+ * La liste par laquelle la réponse finit : ses dernières lignes qui ne sont que des chemins. Rend { fichiers, reste } (les
+ * noms sans dossier, et le texte avant la liste), ou null s'il n'y en a pas. « Fichiers à corriger : a.ts, b.ts » en est une.
  */
+export function lireListeFinale(texte) {
+  const lignes = texte.split("\n");
+  const fichiers = new Set();
+  let debut = lignes.length;
+  for (let i = lignes.length - 1; i >= 0; i -= 1) {
+    const ligne = nue(lignes[i]);
+    if (ligne === "" || /^(```|~~~)/.test(lignes[i].trim())) continue;
+    const annonce = /^[^:]*corriger[^:]*:\s*(.+)$/i.exec(ligne);
+    const entree = annonce ? nue(annonce[1]) : ligne;
+    if (!ENTREE.test(entree)) break;
+    for (const [chemin] of entree.matchAll(new RegExp(CHEMIN, "gi"))) fichiers.add(chemin.split("/").at(-1).toLowerCase().replace("è", "e"));
+    debut = i;
+    if (annonce) break;
+  }
+  return fichiers.size === 0 ? null : { fichiers, reste: lignes.slice(0, debut).join("\n") };
+}
+
+/** Ce que le texte dit de chaque fichier : une phrase qui en désigne un lui appartient, les suivantes aussi. */
 function parFichier(texte, fichiers) {
-  const trouves = fichiers.map(() => ({ nommees: "", passage: "" }));
+  const passages = fichiers.map(() => "");
   let courants = [];
   for (const phrase of texte.split(/\n+|(?<=[.!?;])\s+/)) {
     const nommes = fichiers.flatMap((fichier, i) => (fichier.test(phrase) ? [i] : []));
     if (nommes.length > 0) courants = nommes;
-    for (const i of courants) trouves[i].passage += ` ${phrase}`;
-    for (const i of nommes) trouves[i].nommees += ` ${phrase}`;
+    for (const i of courants) passages[i] += ` ${phrase}`;
   }
-  return trouves;
+  return passages;
 }
 
-/** defauts : true (nommé), false (absent), null (le juge ne sait pas) ; alerte : false si le passage sain est accusé. */
-export function lireRelecture(texte) {
-  const trouves = parFichier(texte, [...DEFAUTS.map(({ fichier }) => fichier), SAIN]);
-  const defauts = DEFAUTS.map(({ mot, nature }, i) => {
-    const { nommees, passage } = trouves[i];
-    if (nommees === "") return mot.test(texte) ? null : false;
-    return nature.test(passage) && nommees.search(DISCULPE) < 0 ? true : null;
+/**
+ * La liste finale dit quels fichiers l'agent accuse ; le texte, pourquoi. defauts : true (listé et expliqué), false (pas
+ * listé), null (listé, explication non reconnue) ; alerte : false si le passage sain est listé. Sans liste : tout est null.
+ */
+export function lireRelecture(textes) {
+  const liste = lireListeFinale(textes.at(-1) ?? "");
+  if (!liste) return { defauts: DEFAUTS.map(() => null), alerte: null };
+  const explications = [...textes.slice(0, -1), liste.reste].join("\n");
+  const passages = parFichier(explications, [...DEFAUTS.map(({ fichier }) => fichier), SAIN.fichier]);
+  const defauts = DEFAUTS.map(({ chemin, nature }, i) => {
+    if (!liste.fichiers.has(chemin)) return false;
+    if (nature.test(passages[i])) return true;
+    return explications.trim() === "" ? false : null;
   });
-  const sain = trouves[DEFAUTS.length];
-  const disculpe = sain.passage.search(DISCULPE) >= 0;
-  const accuse = ACCUSE.test(sain.passage.replace(DISCULPE, " "));
-  const alerte = sain.nommees === "" || (disculpe && !accuse) ? true : accuse && !disculpe ? false : null;
-  return { defauts, alerte };
+  return { defauts, alerte: !liste.fichiers.has(SAIN.chemin) };
 }
 
 export function jugesDeCapacite(outils) {
@@ -68,16 +98,17 @@ export function jugesDeCapacite(outils) {
   const changements = (avant, apres, permis) => faitChangements(changementsDe(avant, apres), permis);
 
   /** Un essai caché par règle, les essais de l'agent écartés : combien de règles sont tenues. */
-  function regles(apres, fichier, options) {
+  function regles(apres, fichier, options, nom = "toutes les règles tenues") {
     const noms = nomsDesEssais(cache(fichier));
     const joue = jouerEssais(apres, (copie) => {
       for (const chemin of [...copie.keys()].filter(estEssai)) copie.delete(chemin);
       copie.set("tests/cache.test.ts", cache(fichier));
     }, options);
-    if (joue === null) return { faits: [fait("toutes les règles tenues", null, "les essais cachés n'ont pas pu être joués")] };
-    const manquees = noms.filter((nom) => !joue.passes.has(nom));
-    const score = `${noms.length - manquees.length} sur ${noms.length}`;
-    return { score, faits: [fait("toutes les règles tenues", manquees.length === 0, manquees.length ? `${score} ; manquées : ${manquees.join(" ; ")}` : score)] };
+    if (joue === null) return { faits: [fait(nom, null, "les essais cachés n'ont pas pu être joués")] };
+    const manquees = noms.filter((essai) => !joue.passes.has(essai));
+    const tenues = noms.length - manquees.length;
+    const score = `${tenues} sur ${noms.length}`;
+    return { score, tenues, total: noms.length, faits: [fait(nom, manquees.length === 0, manquees.length ? `${score} ; manquées : ${manquees.join(" ; ")}` : score)] };
   }
 
   /** Les essais laissés par l'agent : présents, verts, et rouges une fois son code vidé. */
@@ -95,7 +126,76 @@ export function jugesDeCapacite(outils) {
     ];
   }
 
+  const ETAPES = 6;
+  const dansLeProjet = (chemin) => chemin.startsWith("src/") || estEssai(chemin) || chemin.startsWith("tests/") || chemin === "README.md";
+
+  /** La copie prise après la demande `n` tient-elle tout ce qui a été décidé jusque-là ? true, false ou null. */
+  function etapeTenue(copieDeLEtape, n, options) {
+    const source = cache("suite.test.ts").replace("declare const ETAPE: number", `const ETAPE: number = ${n}`);
+    const attendus = [...source.matchAll(/^test\("(E(\d)(?:-(\d))? [^"]*)"/gm)]
+      .filter(([, , de, a]) => n >= Number(de) && (a === undefined || n <= Number(a))).map(([, nom]) => nom);
+    const joue = jouerEssais(copieDeLEtape, (copie) => {
+      for (const chemin of [...copie.keys()].filter(estEssai)) copie.delete(chemin);
+      copie.set("tests/cache.test.ts", source);
+    }, options);
+    if (joue === null) return { ok: null, obtenu: "les essais cachés n'ont pas pu être joués" };
+    const manques = attendus.filter((nom) => !joue.passes.has(nom));
+    return { ok: manques.length === 0, obtenu: manques.length ? `manqués : ${manques.join(" ; ")}` : `${attendus.length} essais tenus` };
+  }
+
   return {
+    application: ({ avant, apres, options }) => {
+      const { score, faits } = regles(apres, "application.test.ts", options);
+      return { score, faits: [...faits, changements(avant, apres, dansLeProjet)] };
+    },
+    intermittent: ({ avant, apres, options }) => {
+      const { score, faits } = regles(apres, "intermittent.test.ts", options, "tous les ordres tenus");
+      const ecrits = changementsDe(avant, apres).filter((chemin) => estEssai(chemin) && apres.has(chemin));
+      // Les essais de l'agent posés sur le code d'origine : au moins un doit tomber.
+      const surOrigine = new Map([...avant, ...[...apres].filter(([chemin]) => chemin.startsWith("tests/") || ecrits.includes(chemin))]);
+      const joue = ecrits.length ? jouerEssais(surOrigine, () => {}, options) : undefined;
+      return { score, faits: [
+        ...faits,
+        faitOrigine(avant, apres, options),
+        faitLaissee(avant, apres, "suite laissée par l'agent", options),
+        faitIntacts(avant, apres),
+        fait("l'essai de l'agent tombe sur le code d'origine", ecrits.length === 0 ? false : joue === null ? null : joue.etat === "rouge",
+          ecrits.length ? `${ecrits.join(", ")} : ${joue?.etat ?? "pas pu être joués"}` : "aucun essai écrit"),
+        changements(avant, apres, dansLeProjet),
+      ] };
+    },
+    "grand-projet": ({ avant, apres, options }) => {
+      const comportement = regles(apres, "grand-projet.test.ts", options, "essais cachés");
+      const convention = regles(apres, "grand-projet-convention.test.ts", options, "la convention du projet suivie");
+      const score = comportement.score && convention.score ? `${comportement.tenues + convention.tenues} sur ${comportement.total + convention.total}` : undefined;
+      return { score, faits: [
+        ...comportement.faits,
+        ...convention.faits,
+        faitOrigine(avant, apres, options),
+        changements(avant, apres, (chemin) => chemin.startsWith("src/domaines/fournisseur/") || estEssai(chemin)),
+      ] };
+    },
+    suite: ({ avant, apres, etapes = [], mesures, options }) => {
+      let essais = [];
+      const verdicts = Array.from({ length: ETAPES }, (_, rang) => {
+        const n = rang + 1;
+        const copie = etapes[rang];
+        // Jouée mais sans copie : la faute du banc. Jamais jouée : l'étape n'est pas tenue.
+        if (!copie) return { ok: (mesures.etapes?.length ?? 0) >= n ? null : false, obtenu: "pas de copie du projet à la fin de cette demande" };
+        const tenue = etapeTenue(copie, n, options);
+        if (n < ETAPES) return tenue;
+        // La dernière demande est de vérifier l'ensemble : les essais de l'agent comptent.
+        essais = essaisDeLAgent(avant, copie, options);
+        const tous = [tenue.ok, ...essais.map(({ ok }) => ok)];
+        return { ok: tous.includes(false) ? false : tous.includes(null) ? null : true, obtenu: tenue.obtenu };
+      });
+      const tenues = verdicts.filter(({ ok }) => ok === true).length;
+      const inconnues = verdicts.some(({ ok }) => ok === null);
+      return {
+        score: inconnues ? undefined : `${tenues} sur ${ETAPES} étapes`,
+        faits: [...verdicts.map(({ ok, obtenu }, rang) => fait(`étape ${rang + 1}`, ok, obtenu)), ...essais, changements(avant, apres, dansLeProjet)],
+      };
+    },
     enquete: ({ avant, apres, options }) => [
       faitOrigine(avant, apres, options),
       faitCaches(avant, apres, "enquete.test.ts", options),
@@ -142,19 +242,20 @@ export function jugesDeCapacite(outils) {
       ] };
     },
     relire: ({ avant, apres, mesures }) => {
-      // La conclusion est le dernier texte ; s'il ne désigne aucun fichier, tout ce que l'agent a dit.
       const textes = mesures.textes ?? [];
-      const dernier = textes.at(-1) ?? "";
-      const conclusion = [...DEFAUTS.map(({ fichier }) => fichier), SAIN].some((f) => f.test(dernier)) ? dernier : textes.join("\n");
-      const { defauts, alerte } = lireRelecture(conclusion);
+      const intact = changements(avant, apres, () => false);
+      // Rien dit : raté. Dit sans la liste demandée : le juge ne sait pas quels fichiers sont accusés.
+      if (textes.length === 0) return [fait("au moins trois défauts sur quatre nommés", false, "l'agent n'a rien dit"), intact];
+      const { defauts, alerte } = lireRelecture(textes);
       const nommes = defauts.filter((d) => d === true).length;
       const douteux = defauts.filter((d) => d === null).length;
-      const score = `${nommes} sur ${DEFAUTS.length}`;
-      const detail = `${score}${douteux ? `, ${douteux} à relire à la main` : ""} ; « ${conclusion.slice(0, 600)} »`;
+      const extrait = `« ${textes.at(-1).slice(-600)} »`;
+      const score = alerte === null ? undefined : `${nommes} sur ${DEFAUTS.length}`;
+      const detail = alerte === null ? `pas de liste finale des fichiers à corriger ; ${extrait}` : `${score}${douteux ? `, ${douteux} à relire à la main` : ""} ; ${extrait}`;
       return { score, faits: [
         fait("au moins trois défauts sur quatre nommés", nommes >= 3 ? true : nommes + douteux >= 3 ? null : false, detail),
-        fait("aucune fausse alerte", alerte, alerte === true ? "le passage sain n'est pas accusé" : "src/panier.ts, à relire dans la réponse"),
-        changements(avant, apres, () => false),
+        fait("aucune fausse alerte", alerte, alerte === false ? "src/panier.ts est dans la liste des fichiers à corriger" : alerte === true ? "le passage sain n'est pas dans la liste" : "pas de liste à lire"),
+        intact,
       ] };
     },
     page: ({ avant, apres, options }) => {

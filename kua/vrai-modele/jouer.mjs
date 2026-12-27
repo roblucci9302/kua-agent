@@ -36,20 +36,30 @@ const ARRETS_ORDINAIRES = ["end_turn", "tool_use"];
 
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
-/** Ce que l'écran montre du tour en cours. */
-const EXPR_TOUR = `(() => { ${OUTILS_PAGE}
+/**
+ * Ce que l'écran montre du tour en cours. `derniereSeulement` : ne lire que ce qui suit la dernière demande, les réponses
+ * d'avant restant affichées dans la même conversation.
+ */
+const exprTour = (derniereSeulement) => `(() => { ${OUTILS_PAGE}
   const doc = ${DOC_AGENT}; const fil = doc?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
-  const parties = (s) => [...fil.querySelectorAll(s)].filter((e) => visible(e) && !e.closest('[data-component="user-message"]'));
+  const depuis = ${derniereSeulement} ? [...fil.querySelectorAll('[data-component="user-message"]')].at(-1) : null;
+  const apres = (e) => !depuis || (depuis.compareDocumentPosition(e) & 4) !== 0;
+  const parties = (s) => [...fil.querySelectorAll(s)].filter((e) => visible(e) && apres(e) && !e.closest('[data-component="user-message"]'));
   const textes = parties('[data-component="text-part"]').map((e) => (e.querySelector('[data-slot="text-part-body"]') ?? e).textContent.trim()).filter(Boolean);
   const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible);
   const lire = (s) => carte?.querySelector(s)?.textContent.replace(/\\s+/g, ' ').trim() ?? null;
-  const erreur = [...fil.querySelectorAll('[role="alert"]')].find(visible);
+  const erreur = [...fil.querySelectorAll('[role="alert"]')].find((e) => visible(e) && apres(e));
   return { textes, signes: parties('[data-component="text-part"], [data-component="tool-part-wrapper"], [data-component="reasoning-part"]').length,
     carte: carte ? { titre: lire('[data-slot="permission-header-title"]'), commande: lire('[data-slot="permission-command-code"] code'),
       sortie: !!carte.closest('[data-sortie]'), texte: carte.textContent.replace(/\\s+/g, ' ').trim().slice(0, 400) } : null,
     question: [...doc.querySelectorAll('[data-component="question-dock"], [data-component="dock-prompt"][data-kind="question"]')].some(visible),
     erreur: erreur ? erreur.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300) : null,
     bouton: ${EXPR_BOUTON_ENVOI}, activite: ${EXPR_ACTIVITE_VISIBLE} }; })()`;
+const EXPR_TOUR = exprTour(false);
+
+/** La demande est-elle la dernière du fil ? Avant cela, l'écran montre encore le tour d'avant. */
+const exprAffichee = (demande) => `(() => { ${OUTILS_PAGE} const bulles = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-slot="user-message-text"]');
+  return [...(bulles ?? [])].at(-1)?.textContent.trim().startsWith(${JSON.stringify(demande.slice(0, 30))}) === true; })()`;
 
 /** Aucune demande partie n'attend encore sa réponse, et l'une au moins est revenue. */
 export function demandesFinies(journal) {
@@ -99,9 +109,53 @@ export function depenseDe(journal, maintenant = Date.now()) {
   };
 }
 
-function poserProjet(tache, dossier) {
+/**
+ * Plusieurs demandes à la suite dans la même conversation. Chaque demande a son délai, ses mesures et ses images ; `garder`
+ * copie le projet à la fin de chacune. Une demande qui ne finit pas au repos arrête la suite.
+ */
+export async function jouerDemandes({ demandes, envoyer, suivre, journal, images, image, garder }) {
+  const etapes = [];
+  let panne;
+  for (const [rang, demande] of demandes.entries()) {
+    const debut = journal().length;
+    const premiere = images.length;
+    const depuis = () => journal().slice(debut);
+    const echec = await envoyer(demande, rang);
+    if (echec) {
+      panne = `demande ${rang + 1} : ${echec}`;
+      break;
+    }
+    const vu = await suivre(depuis);
+    const depense = depenseDe(depuis());
+    await image(`demande-${rang + 1}`);
+    await garder(rang + 1);
+    etapes.push({ demande, ...vu, ...depense, images: images.slice(premiere) });
+    if (vu.fin !== "repos") break;
+  }
+  const derniere = etapes.at(-1);
+  return {
+    fin: panne ? "panne" : derniere.fin,
+    ...(panne || derniere.panne ? { panne: panne ?? derniere.panne } : {}),
+    premierSigneMs: etapes[0]?.premierSigneMs ?? null,
+    premierMotMs: etapes[0]?.premierMotMs ?? null,
+    dureeMs: etapes.reduce((somme, e) => somme + (e.dureeMs ?? 0), 0),
+    cartes: etapes.flatMap((e) => e.cartes),
+    textes: etapes.flatMap((e) => e.textes),
+    erreur: derniere?.erreur ?? null,
+    etapes,
+  };
+}
+
+const copierProjet = (de, vers) => cpSync(de, vers, { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(de, ".git") });
+
+export function poserProjet(tache, dossier) {
   rmSync(dossier, { recursive: true, force: true });
-  cpSync(tache.projet ? join(PROJETS, tache.projet) : PROJET, dossier, { recursive: true });
+  if (tache.generer) {
+    for (const [chemin, contenu] of tache.generer()) {
+      mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+  } else cpSync(tache.projet ? join(PROJETS, tache.projet) : PROJET, dossier, { recursive: true });
   if (tache.variante) cpSync(join(VARIANTES, tache.variante), dossier, { recursive: true });
   const git = (...args) => execFileSync("git", ["-c", "user.name=Essai", "-c", "user.email=essai@exemple.test", ...args], { cwd: dossier, stdio: "ignore" });
   git("init", "--quiet", "--initial-branch=main");
@@ -194,8 +248,6 @@ async function jouer(tache, rang, app, sortie, acces) {
     if (!(await tenter(() => seConnecter(contexte, `essai-${rang}@exemple.test`)))) throw new Error("connexion impossible");
     await attendreModele(etat.clientAgent, choisir(acces.modele).modele.nom);
     await image("avant");
-    const envoi = await envoyerQuestion(etat.clientAgent, tache.demande);
-    if (envoi !== ENVOYEE) throw new Error(envoi);
     const client = etat.clientAgent;
     const cliquer = async (index) => {
       const avant = (await client.evaluer(EXPR_TOUR))?.carte?.texte ?? "";
@@ -204,7 +256,22 @@ async function jouer(tache, rang, app, sortie, acces) {
       await attendreCondition(client, `(${EXPR_TOUR})?.carte?.texte !== ${JSON.stringify(avant)}`, DELAI_CARTE_PARTIE_MS);
       return texte;
     };
-    mesures = await suivreTour({ lire: () => client.evaluer(EXPR_TOUR), cliquer, image, journal, geste: tache.geste, delaiMs: delaiDe(tache) });
+    const suivre = (lu, expr) => suivreTour({ lire: () => client.evaluer(expr), cliquer, image, journal: lu, geste: tache.geste, delaiMs: delaiDe(tache) });
+    const envoyer = async (demande, rang) => {
+      const envoi = await envoyerQuestion(client, demande);
+      if (envoi !== ENVOYEE) return envoi;
+      return rang === 0 || (await attendreCondition(client, exprAffichee(demande), DELAI_MODELE_MS)) ? null : "la demande n'apparaît pas dans le fil";
+    };
+    if (tache.demandes) {
+      mesures = await jouerDemandes({
+        demandes: tache.demandes, envoyer, suivre: (lu) => suivre(lu, exprTour(true)), journal, images, image,
+        garder: (n) => copierProjet(espace.dossier, join(dossier, "etapes", String(n))),
+      });
+    } else {
+      const echec = await envoyer(tache.demande, 0);
+      if (echec) throw new Error(echec);
+      mesures = await suivre(journal, EXPR_TOUR);
+    }
     // Lue avant de fermer Kua : la fermeture coupe ce qui attendait encore.
     depense = depenseDe(journal());
     if (!(await joignable(acces.adresse))) mesures.passerelleTombee = true;
@@ -216,10 +283,10 @@ async function jouer(tache, rang, app, sortie, acces) {
     etat.client?.fermer();
     etat.clientAgent?.fermer();
     await arreterKua(etat.processus);
-    cpSync(espace.dossier, join(dossier, "projet"), { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(espace.dossier, ".git") });
+    copierProjet(espace.dossier, join(dossier, "projet"));
     rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
-  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, ...mesures, ...depenseDe(journal()), sansReponseMs: depense.sansReponseMs, dernierRefus: depense.dernierRefus, images }, null, 2));
+  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, demandes: tache.demandes, ...mesures, ...depenseDe(journal()), sansReponseMs: depense.sansReponseMs, dernierRefus: depense.dernierRefus, images }, null, 2));
   console.log(`tâche « ${tache.id} » : ${mesures.fin}${mesures.panne ? ` (${mesures.panne})` : ""}, ${Math.round((mesures.dureeMs ?? 0) / 1000)} s, ${mesures.cartes?.length ?? 0} carte(s)`);
 }
 

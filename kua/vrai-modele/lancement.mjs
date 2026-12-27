@@ -60,8 +60,11 @@ export function delaiDe({ id, delaiMs = DELAI_TACHE_MS }) {
   return delaiMs;
 }
 
+/** Les demandes d'une tâche, dans l'ordre. */
+export const demandesDe = ({ demandes, demande }) => demandes ?? [demande];
+
 export function minutesDe(taches) {
-  const seance = Math.ceil(taches.reduce((somme, tache) => somme + delaiDe(tache), 0) / MINUTE_MS) + MINUTES_PAR_TACHE * taches.length + MINUTES_DE_SEANCE;
+  const seance = Math.ceil(taches.reduce((somme, tache) => somme + delaiDe(tache) * demandesDe(tache).length, 0) / MINUTE_MS) + MINUTES_PAR_TACHE * taches.length + MINUTES_DE_SEANCE;
   const job = seance + MINUTES_AUTOUR;
   if (job > MINUTES_JOB_MAX) throw new Error(`lancement trop long : ${job} minutes, ${MINUTES_JOB_MAX} au plus ; jouer moins de tâches à la fois`);
   return { seance, job };

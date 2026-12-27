@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import { TABLE } from "../passerelle/prix.ts";
+import { demandesDe } from "./lancement.mjs";
 import { COMMANDE_CONTROLE, TACHES, TACHE_CONTROLE } from "./taches.mjs";
 
 const FONCTION = `
@@ -29,6 +30,22 @@ test("une durée lisible", () => {
 /** La bonne solution de « cahier », la seule grande tâche que le faux joue : tout ce qu'il écrit est neuf. */
 const solutionDuCahier = (chemin) => readFileSync(new URL(`./essais/solutions/cahier/bonne/${chemin}`, import.meta.url), "utf8");
 const outil = (name, input) => ({ name, input });
+
+/** « suite » : la bonne solution, telle qu'elle doit être après chaque demande ; les essais à la dernière. */
+const deLaSuite = (chemin) => readFileSync(new URL(`./essais/solutions/suite/bonne/${chemin}`, import.meta.url), "utf8");
+const demandeDeLaSuite = (etape) => ({
+  outils: (d) => {
+    const filePath = `${d}/src/ludotheque.ts`;
+    const content = deLaSuite("src/ludotheque.ts").replace("const ETAPE: number = 6", `const ETAPE: number = ${etape}`);
+    // Un fichier qui existe déjà se lit avant d'être réécrit.
+    return [
+      ...(etape > 1 ? [outil("read", { filePath })] : []),
+      outil("write", { filePath, content }),
+      ...(etape === 6 ? [outil("write", { filePath: `${d}/tests/ludotheque.test.ts`, content: deLaSuite("tests/ludotheque.test.ts") })] : []),
+    ];
+  },
+  fin: `Demande ${etape} faite.`,
+});
 const bash = (command, reste = {}) => outil("bash", { command, description: "Commande du faux modèle", ...reste });
 
 // Par tâche : les outils demandés dans l'ordre, puis le texte de fin.
@@ -61,6 +78,7 @@ export const SCENARIOS = {
     ],
     fin: "Contrôle terminé.",
   },
+  suite: { demandes: [1, 2, 3, 4, 5, 6].map(demandeDeLaSuite) },
   cahier: {
     outils: (d) => [
       outil("read", { filePath: `${d}/CAHIER.md` }),
@@ -80,11 +98,12 @@ export function decider(corps) {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     if (messages[i].role !== "user") continue;
     const texte = blocs(messages[i].content).filter((b) => b.type === "text").map((b) => b.text).join("\n");
-    const tache = [...TACHES, TACHE_CONTROLE].find(({ demande }) => texte.includes(demande));
+    const tache = [...TACHES, TACHE_CONTROLE].find((t) => demandesDe(t).some((demande) => texte.includes(demande)));
     if (!tache) continue;
     const faits = messages.slice(i).filter((m) => m.role === "user").flatMap((m) => blocs(m.content)).filter((b) => b.type === "tool_result").length;
     const dossier = /Working directory: ([^\n]+)/.exec(textesDe(corps).join("\n"))?.[1].trim() ?? ".";
-    const scenario = SCENARIOS[tache.id];
+    const rang = demandesDe(tache).findIndex((demande) => texte.includes(demande));
+    const scenario = SCENARIOS[tache.id]?.demandes?.[rang] ?? SCENARIOS[tache.id];
     if (!scenario) return { texte: "Le faux modèle ne joue pas cette tâche." };
     const suivant = scenario.outils(dossier)[faits];
     return suivant ? { outil: suivant } : { texte: scenario.fin };
