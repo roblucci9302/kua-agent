@@ -153,7 +153,8 @@ export const enAttente = Effect.fn(function* (nombre: number) {
 })
 
 export type Demande = Permission.Request
-export type Reponse = Omit<Permission.ReplyInput, "requestID">
+/** `jamais` : les motifs que l'utilisateur refuse pour toujours, sur la même carte. */
+export type Reponse = Omit<Permission.ReplyInput, "requestID"> & { readonly jamais?: string[] }
 export const CLIC: Reponse = { reply: "once", interactive: true }
 
 /** `Effect.tryPromise` range l'erreur de l'outil dans la sienne. */
@@ -175,7 +176,10 @@ export const dialoguer = Effect.fn(function* (
           demandes.push(demande)
           const reponses = repondre(demande)
           if (reponses.length === 0) return yield* Effect.die(new Error(`question inattendue : ${demande.permission}`))
-          for (const reponse of reponses) yield* permission.reply({ requestID: demande.id, ...reponse })
+          for (const { jamais, ...reponse } of reponses) {
+            if (jamais) yield* permission.saveAlwaysRules({ requestID: demande.id, deniedAlways: jamais })
+            yield* permission.reply({ requestID: demande.id, ...reponse })
+          }
         }
         yield* Effect.sleep("10 millis")
       }

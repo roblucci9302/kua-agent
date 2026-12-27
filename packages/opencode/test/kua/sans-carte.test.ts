@@ -212,6 +212,8 @@ const DE_TROP = [
   "awk '/deploy/' a.txt",
   "git log --grep deploy",
   "bash -eo pipefail verifier.sh",
+  "timeout 5 bash verifier.sh",
+  "env A=1 bash verifier.sh",
 ]
 const EFFACENT = [
   EFFACER,
@@ -277,6 +279,8 @@ const CACHEES = [
   "$OUTIL a.txt",
   "$(echo rm) a.txt",
   "npx concurrently \"sh -c 'ls'\" vite",
+  'npx concurrently "echo ls | bash" "npm start"',
+  "trap 'echo ls | sh' EXIT",
 ]
 const SECRETS = [
   "node essai.js .env",
@@ -509,6 +513,7 @@ describe("kua sans carte", () => {
     "command curl file:///absent",
     "echo file:///absent | xargs curl",
     "nice env A=1 /usr/bin/curl file:///absent",
+    "npm --prefix app install --offline x",
   ]
   const ECRITE = { bash: { "npm install *": "ask", "curl *": "deny" } } as const
 
@@ -527,8 +532,16 @@ describe("kua sans carte", () => {
     )
     // Le coût, accepté : un argument qui porte le nom d'un programme réglé.
     await uneQuestion(monde({ permission: { bash: { "curl *": "ask" } } }), ["npm install --offline curl"])
-    // Une règle par son chemin vaut aussi derrière un autre programme.
-    await uneQuestion(monde({ permission: { bash: { "./verifier.sh *": "ask" } } }), ["env A=1 ./verifier.sh x"])
+    // Un programme par son chemin, dans la règle ou dans la commande : une espace, une majuscule, le dossier personnel.
+    const chemins = { "./verifier.sh *": "ask", "prisma migrate *": "ask", "PlistBuddy *": "ask", "~/outils/x.sh *": "deny" }
+    await uneQuestion(monde({ permission: { bash: chemins } }), [
+      "env A=1 ./verifier.sh x",
+      '"./Mon Projet/.bin/prisma" migrate dev',
+      "Mon\\ Projet/.bin/prisma migrate dev",
+      "/usr/libexec/PlistBuddy -c Print x.plist",
+      "~/outils/x.sh a",
+      "cd src && env A=1 ~/outils/x.sh a",
+    ])
   }, DELAI)
 
   test("… qu'elle vienne du mode, de la conversation, du projet ou de l'appelant d'un sous-agent", async () => {
@@ -543,12 +556,42 @@ describe("kua sans carte", () => {
         expect([chaine, ligne, await chezLeSousAgent(pourCode(ECRITE.bash), chaine, ligne)]).toEqual([chaine, ligne, DEMANDE])
   }, DELAI)
 
-  test("sans règle écrite, aucune carte de plus ; une règle qui permet reste respectée", async () => {
+  test("un « toujours » large ne lève pas une règle plus précise ; un « jamais » compte comme une règle écrite", async () => {
+    const curl = (fichier: string) => `curl file:///${fichier}`
+    const suite = (ici: Monde, reponse: Reponse, lignes: readonly string[]) =>
+      parler(ici, (bash) =>
+        Effect.gen(function* () {
+          const premiere = yield* appeler(bash, { command: curl("absent"), description: "essai" }, () => [reponse])
+          const autres = yield* Effect.forEach(lignes, (command) => appeler(bash, { command, description: "essai" }))
+          return [premiere, ...autres].map((issue) => [questions(issue), issue.departs.length])
+        }),
+      )
+    const precise = monde({ permission: { bash: { "curl *": "ask", "curl *prod*": "deny" } } })
+    const derriere = [`timeout 5 ${curl("prod")}`, `A=1 ${curl("prod")}`]
+    expect(await suite(precise, { reply: "always", interactive: true }, [curl("autre"), curl("prod"), ...derriere])).toEqual([
+      [["bash"], 1],
+      // Le « toujours » vaut pour la commande telle qu'il la nomme ; le refus écrit reste un refus.
+      PART,
+      [[], 0],
+      DEMANDE,
+      DEMANDE,
+    ])
+    const refusee = monde({ permission: { bash: { "curl *absent*": "ask" } } })
+    expect(await suite(refusee, { ...REFUS, jamais: ["curl *"] }, [curl("autre"), `timeout 5 ${curl("autre")}`])).toEqual([
+      DEMANDE,
+      [[], 0],
+      DEMANDE,
+    ])
+  }, DELAI)
+
+  test("sans règle écrite, aucune carte de plus ; une règle qui permet vaut pour la commande telle qu'elle l'écrit", async () => {
     // Un réglage qui ne parle pas des commandes n'en est pas une.
     await sansQuestion(monde({ permission: { edit: "ask" } }), [...DERRIERE, "npm install --offline curl"])
     const ici = monde({ permission: { bash: { "npm *": "ask", "npm test": "allow", "npm run dit:*": "allow" } } })
-    await sansQuestion(ici, ["npm test", "CI=1 npm test", "env CI=1 npm test", "timeout 60 npm test", "env A=1 npm run dit:un"])
-    await uneQuestion(ici, ["env CI=1 npm run autre"])
+    await sansQuestion(ici, ["npm test", "cd src && npm test", "npm run dit:un"])
+    await uneQuestion(ici, ["env CI=1 npm run autre", "CI=1 npm test", "timeout 60 npm test"])
+    // Une règle ne prend que les commandes qui ont tous ses mots.
+    await sansQuestion(monde({ permission: { bash: { "npm install *": "ask" } } }), ["CI=1 npm test", "timeout 60 npm test"])
   }, DELAI)
 
   test("en arrière-plan, une ligne qui commence par une commande permise n'emporte pas un fichier de secrets", async () => {
@@ -568,7 +611,8 @@ describe("kua sans carte", () => {
         [{ "npm *": "ask" }, "npm test", DEMANDE],
         [{ "npm *": "ask" }, "cd src && CI=1 npm test", DEMANDE],
         [{ "npm *": "ask" }, ORDINAIRE, PART],
-        [{ "npm *": "ask", "npm test": "allow" }, "npm test", PART],
+        // Ce que l'appelant permet ne lève rien chez son sous-agent.
+        [{ "npm *": "ask", "npm test": "allow" }, "npm test", DEMANDE],
         // Interdit à l'appelant : son sous-agent garde sa propre règle, mais il ne part pas sans rien dire.
         [{ "node *": "deny" }, ORDINAIRE, DEMANDE],
       ] as const)
