@@ -27,11 +27,12 @@ const RACINE = path.resolve(import.meta.dir, "../../../..")
 const lire = (chemin: string) => readFileSync(path.join(RACINE, chemin), "utf8")
 
 /**
- * Plafonds du corps entier, en caractères, au niveau mesuré plus 2 % (les chemins du dossier jetable et du dossier de
+ * Plafonds du corps entier, en caractères : mesurés le 27/12/2026 (85 009 sur Linux, 91 139 sur Mac, où le bac ajoute
+ * ses consignes), plus 2 % (les chemins du dossier jetable et du dossier de
  * réglages y entrent). À BAISSER, jamais à relever sans raison écrite ici : chaque caractère ajouté se paie à chaque
  * conversation.
  */
-const PLAFONDS: Partial<Record<NodeJS.Platform, number>> = { linux: 1_000, darwin: 1_000 }
+const PLAFONDS: Partial<Record<NodeJS.Platform, number>> = { linux: 86_700, darwin: 92_900 }
 const PLAFOND = PLAFONDS[process.platform] ?? 0
 
 /** Ce que `server-manager.ts` pose sur le moteur et qui peut changer la demande. */
@@ -95,6 +96,8 @@ function morceauxDuSysteme(texte: string) {
   entre("références du projet", "Project references provide", "</available_references>")
   entre("consignes des serveurs MCP", "<mcp_instructions>", "</mcp_instructions>")
   entre("liste des skills", "Skills provide specialized instructions", "</available_skills>")
+  const tableau = texte.indexOf("You share a persistent board")
+  if (tableau >= 0) trouves.push({ nom: "consignes du tableau partagé", debut: tableau })
   for (const { index } of texte.matchAll(/^Instructions from: /gm)) trouves.push({ nom: "consignes du projet", debut: index })
 
   const tries = trouves.toSorted((a, b) => a.debut - b.debut)
