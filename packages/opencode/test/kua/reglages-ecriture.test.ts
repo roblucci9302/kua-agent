@@ -18,6 +18,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { Effect } from "effect"
 import { Global } from "@opencode-ai/core/global"
+import { migrateTuiConfig } from "@/config/tui-migrate"
 import * as AgentsDeKilo from "@/kilocode/agent"
 import { remove } from "@/kilocode/marketplace/installer"
 import { patchPlugin } from "@/kilocode/marketplace/plugin-config"
@@ -82,6 +83,13 @@ const greffon = (projet: string, global = true) => ({
   directory: projet,
 })
 
+const retirerAgent = (projet: string, scope: "global" | "project") =>
+  // as : le retrait ne lit que `native`, `source` et `options`
+  AgentsDeKilo.remove({ name: "mien", agent: { name: "mien", options: {} } as never, dirs: [], directory: projet, worktree: projet, scope })
+
+const AVEC_THEME = JSON.stringify({ theme: "essai", agent: { mien: { prompt: "moi" } } })
+const ANCIENS_MODES = "customModes:\n  - slug: mien\n    name: Mien\n    roleDefinition: moi\n    groups: [read]\n"
+
 const GESTES: readonly (readonly [string, string, (projet: string) => Promise<unknown>])[] = [
   ["un enregistrement", "kilo.jsonc", () => ecrire(path.join(Global.Path.config, "kilo.jsonc"), "{}")],
   ["installer un greffon", "opencode.jsonc", (projet) => patchPluginConfig(greffon(projet))],
@@ -93,13 +101,7 @@ const GESTES: readonly (readonly [string, string, (projet: string) => Promise<un
       // as : le retrait d'un greffon ne lit que ces deux dossiers
       Effect.runPromise(remove({ directory: projet, worktree: projet } as never, { id: "ancien-greffon", type: "plugin" }, "global")),
   ],
-  [
-    "retirer un agent",
-    "kilo.jsonc",
-    (projet) =>
-      // as : le retrait ne lit que `native`, `source` et `options`
-      AgentsDeKilo.remove({ name: "mien", agent: { name: "mien", options: {} } as never, dirs: [], directory: projet, scope: "global" }),
-  ],
+  ["retirer un agent", "kilo.jsonc", (projet) => retirerAgent(projet, "global")],
 ]
 
 describe("kua reglages : ecriture", () => {
@@ -156,14 +158,36 @@ describe("kua reglages : ecriture", () => {
     expect([readFileSync(ou, "utf8") === REGLAGES, droits(ou)]).toEqual([false, 0o600])
   })
 
-  test("un lien fourni par un projet ne fait pas écrire dans les réglages de l'utilisateur", async () => {
+  test("ranger le thème à part : les droits et le lien restent, et la copie d'avant n'est lisible que par l'utilisateur", async () => {
     const { projet } = creerMonde()
-    const sien = path.join(Global.Path.config, "kilo.jsonc")
-    poser(Global.Path.config, { "kilo.jsonc": REGLAGES })
-    poser(projet, { ".kilo/lisez.txt": "" })
-    symlinkSync(sien, path.join(projet, ".kilo", "opencode.json"))
-    expect(await patchPluginConfig(greffon(projet, false))).toMatchObject({ ok: true })
-    expect(readFileSync(sien, "utf8")).toBe(REGLAGES)
-    expect(existsSync(path.join(projet, ".kilo", "opencode.json"))).toBe(true)
+    const copie = path.join(Global.Path.config, "kilo.jsonc.tui-migration.bak")
+    for (const mode of [0o600, 0o664]) {
+      const ranger = () => migrateTuiConfig({ cwd: projet, directories: [] })
+      expect(await auBoutDUnLien(Global.Path.config, "kilo.jsonc", mode, ranger, AVEC_THEME)).toEqual(attendu(mode))
+      expect([readFileSync(copie, "utf8"), droits(copie)]).toEqual([AVEC_THEME, 0o600])
+      for (const reste of [copie, path.join(Global.Path.config, "tui.json")]) rmSync(reste)
+    }
   })
+
+  for (const [geste, nom, contenu, faire] of [
+    ["installer un greffon", ".kilo/opencode.json", REGLAGES, (projet: string) => patchPluginConfig(greffon(projet, false))],
+    ["retirer un agent", ".kilo/kilo.jsonc", REGLAGES, (projet: string) => retirerAgent(projet, "project")],
+    ["retirer un agent d'un ancien format", ".kilocodemodes", ANCIENS_MODES, (projet: string) => retirerAgent(projet, "project")],
+    [
+      "ranger le thème à part",
+      ".kilo/kilo.jsonc",
+      AVEC_THEME,
+      (projet: string) => migrateTuiConfig({ cwd: projet, directories: [path.join(projet, ".kilo")] }),
+    ],
+  ] as const)
+    test(`${geste} : un lien fourni par un projet ne fait pas écrire dans les réglages de l'utilisateur`, async () => {
+      const { projet } = creerMonde()
+      const [lien, sien] = [path.join(projet, nom), path.join(Global.Path.config, "ailleurs", "sien")]
+      poser(Global.Path.config, { "ailleurs/sien": contenu })
+      poser(projet, { ".kilo/lisez.txt": "" })
+      symlinkSync(sien, lien)
+      await faire(projet)
+      expect(readFileSync(sien, "utf8")).toBe(contenu)
+      expect(readFileSync(lien, "utf8")).not.toBe(contenu)
+    })
 })

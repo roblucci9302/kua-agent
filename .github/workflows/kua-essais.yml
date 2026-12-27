@@ -289,7 +289,7 @@ jobs:
         kua verificateurs >=3
         kua schema >=7
         kua reglages : fichier casse >=65
-        kua reglages : ecriture >=11
+        kua reglages : ecriture >=15
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42
