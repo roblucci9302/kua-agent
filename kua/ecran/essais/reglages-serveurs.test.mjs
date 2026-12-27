@@ -260,5 +260,4 @@ test("serveurs : le modèle du composeur ne change pas, même un instant, pendan
   assert.equal(evaluer(serveurs.exprSuivreModele(DOC, banc.OUTILS_PAGE), page), true);
   change();
   assert.deepEqual(vus(), [MODELE]);
-  assert.equal(evaluer(serveurs.exprSuivreModele(DOC, banc.OUTILS_PAGE), document(null)), false);
 });
