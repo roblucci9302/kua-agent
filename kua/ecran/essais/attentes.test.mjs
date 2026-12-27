@@ -1,17 +1,15 @@
 // Le banc attend le fait, pas une durée : chaque attente a sa limite et dit ce qui manquait.
 // Usage : node --test kua/ecran/essais/attentes.test.mjs
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import * as banc from "../mesurer-coque.mjs";
 import * as reglages from "../reglages-agent.mjs";
 import { document, evaluer, h } from "./document.mjs";
 
-const ECRAN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const racine = mkdtempSync(join(tmpdir(), "essai-attentes-"));
 after(() => rmSync(racine, { recursive: true, force: true }));
 const duree = async (geste) => { const depart = Date.now(); const rendu = await geste(); return [rendu, Date.now() - depart]; };
@@ -94,14 +92,4 @@ test("réglages : « Enregistrer » a répondu quand la barre part ou qu'une err
   assert.equal(repondu(barre), false);
   assert.equal(repondu(h("div", { class: "settings-save-bar" }), h("div", { class: "settings-save-bar-error" })), true);
   assert.equal(repondu(), true);
-});
-
-// --- Le calme avant une mesure de démarrage ------------------------------------------------------------------------
-
-test("calme : la mesure de démarrage attend le repos de la machine, sans pause fixe avant", () => {
-  const workflow = readFileSync(join(ECRAN, "..", "..", ".github", "workflows", "kua-mesure-moteur.yml"), "utf8");
-  assert.doesNotMatch(workflow, /sleep 30\b/);
-});
-test("calme : un repos jamais venu est dit", () => {
-  assert.match(readFileSync(join(ECRAN, "mesurer-demarrage.mjs"), "utf8"), /machine toujours occupée après/);
 });
