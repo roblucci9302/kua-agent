@@ -35,9 +35,18 @@ export const sain = (fichier: string) =>
     () => false,
   )
 
+/**
+ * Un fichier de projet qui est un lien ne s'écrit pas : le suivre changerait un fichier d'ailleurs, le remplacer recopierait
+ * dans le projet ce qu'il vise, clés comprises. Le catalogue de Kilo refuse déjà de même.
+ */
+async function exigerSansLien(fichier: string) {
+  const vu = await fs.lstat(fichier).catch(() => undefined)
+  if (vu?.isSymbolicLink()) throw refuse(fichier, "this project file is a link; edit the file it points to")
+}
+
 /** Pour qui réécrit des fichiers de toute origine : ceux d'un projet ont leurs propres règles. */
 export async function exigerSienSain(fichier: string) {
-  if (origine(fichier) === "utilisateur") await exigerSain(fichier)
+  await (origine(fichier) === "utilisateur" ? exigerSain : exigerSansLien)(fichier)
 }
 
 /** Le texte où écrire un réglage : un fichier vide, ou réduit à des commentaires, gagne un objet où le mettre. */
@@ -58,12 +67,10 @@ export async function ecrire(fichier: string, texte: string) {
   if (((await fs.stat(cible)).mode & 0o777) !== droits) await fs.chmod(cible, droits)
 }
 
-/**
- * Pour qui réécrit des fichiers de toute origine. Le lien d'un fichier de projet n'est pas suivi mais remplacé : il pourrait
- * mener aux réglages de l'utilisateur.
- */
+/** Pour qui réécrit des fichiers de toute origine. */
 export async function ecrireSien(fichier: string, texte: string) {
   if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
+  await exigerSansLien(fichier)
   const avant = await fs.stat(fichier).catch(() => undefined)
   await Filesystem.write(fichier, texte, avant && avant.mode & 0o777)
 }

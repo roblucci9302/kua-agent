@@ -1472,8 +1472,9 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   greffons et serveurs du catalogue. Les fichiers d'un projet gardent leurs propres règles.
 - `updateGlobal`, l'autorisation `bash`, la reprise du TOML, `kua mcp add`, les greffons, le retrait d'un agent (ancien format
   `.kilocodemodes` compris) et le thème rangé dans `tui.json` écrivent d'un coup, par renommage (`ecrire`) : un lien reste un
-  lien, les droits restent les mêmes, masque du système compris. Le lien d'un fichier de projet n'est pas suivi mais remplacé
-  (`ecrireSien`). La copie `.tui-migration.bak` porte les mêmes clés que les réglages : 0600. Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
+  lien, les droits restent les mêmes, masque du système compris. Un fichier de projet qui
+  est un lien ne s'écrit pas (`exigerSansLien`) : ni là où il mène, ni une copie dans le projet. La copie
+  `.tui-migration.bak` porte les mêmes clés que les réglages : 0600. Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
 - « Toujours » : la règle s'enregistre d'abord et ne vaut qu'ensuite (`saveAlwaysRules`) ; si elle ne s'enregistre pas, la
   carte dit pourquoi (`permission-handler.ts`).
 - Une erreur de lecture ne porte plus ni le fichier, ni sa ligne, ni la valeur refusée (`config/parse.ts`) : elle

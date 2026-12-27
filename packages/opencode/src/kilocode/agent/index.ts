@@ -775,12 +775,18 @@ export async function remove(input: {
       .stringify("", { customModes: filtered })
       .replace(/^---\n/, "")
       .replace(/\n---\n?$/, "")
-    await (item.scope === "global" ? ecrire : ecrireSien)(item.file, yaml) // kua_change: le lien d'un projet n'est pas suivi
+    await (item.scope === "global" ? ecrire : ecrireSien)(item.file, yaml).catch(nonRecrit(input.name, item.file)) // kua_change
     found = true
   }
 
   if (!found) throw new RemoveError({ name: input.name, message: "no agent file found on disk" })
 }
+
+// kua_change: start
+const nonRecrit = (name: string, file: string) => () => {
+  throw new RemoveError({ name, message: `the settings file ${file} is damaged, protected or a link; fix it first` })
+}
+// kua_change: end
 
 async function removeConfigAgent(name: string, sources: KilocodeConfigSources.Source[]) {
   const files = sources
@@ -795,11 +801,7 @@ async function removeConfigAgent(name: string, sources: KilocodeConfigSources.So
     const text = await cfg.text()
     const root = parseJsonc(text)
     if (!root?.agent || !Object.hasOwn(root.agent, name)) continue
-    // kua_change: start
-    await exigerSienSain(file).catch(() => {
-      throw new RemoveError({ name, message: `the settings file ${file} is damaged; fix it first` })
-    })
-    // kua_change: end
+    await exigerSienSain(file).catch(nonRecrit(name, file)) // kua_change
 
     const opts = { formattingOptions: { insertSpaces: true, tabSize: 2 } }
     const next = applyEdits(text, modify(text, ["agent", name], undefined, opts))
