@@ -13,6 +13,10 @@ const DELAI_REPONSE_MS = 90_000;
 const DELAI_BULLE_MS = 15_000;
 const DELAI_DESSIN_MS = 30_000;
 const DELAI_MORT_MS = 15_000;
+const DELAI_POSE_MS = 5_000;
+const DELAI_ETAT_MS = 10_000; // la jauge ou les cartes rejoignent l'état attendu
+// L'objet d'une mesure : le temps pendant lequel un envoi indu aurait dû paraître.
+const REPOS_SANS_ENVOI_MS = 3_000;
 const CONTRASTE_MIN = 3;
 const HAUTEUR_TEXTE_MIN = 9;
 const THEME_SOMBRE = "Kua sombre";
@@ -113,8 +117,12 @@ export function installerCapacites2(banc) {
   }
 
   const amener = (client, expression) => client.evaluer(`(() => { const e = (${expression}); if (!e) return false; e.scrollIntoView({ block: 'start' }); return true; })()`).catch(() => false);
+  // L'élément a fini de défiler et de se redessiner : même place deux fois, polices chargées, plus d'animation qui finit.
+  const pose = (client, expression) => banc.attendreStable(() => client.evaluer(`(() => { const e = (${expression}); if (!e) return null;
+    const r = e.getBoundingClientRect(); return { immobile: ${banc.immobile.replaceAll("document", "e.ownerDocument")},
+      place: [r.x, r.y, r.width, r.height].map(Math.round) }; })()`), { voulu: (lu) => !!lu?.immobile, delaiMs: DELAI_POSE_MS });
   const image = async (contexte, suffixe, expression) => {
-    if (expression) { await amener(contexte.etat.clientAgent, expression); await attendre(700); }
+    if (expression && await amener(contexte.etat.clientAgent, expression)) await pose(contexte.etat.clientAgent, expression);
     await banc.imageDe(contexte.etat, contexte.options, suffixe);
   };
 
@@ -199,8 +207,7 @@ export function installerCapacites2(banc) {
   const lireDessin = async (client) => {
     await valeur(() => client.evaluer(`(() => { const d = ${partie("DIAG-BANC")}?.querySelector('[data-component="markdown-mermaid"]')?.getAttribute('data-state'); return d === 'rendered' || d === 'error'; })()`));
     await valeur(() => client.evaluer(`${DOC_AGENT}?.fonts.status === 'loaded'`), 5_000);
-    await attendre(1_000);
-    return client.evaluer(EXPR_DESSIN);
+    return banc.attendreStable(() => client.evaluer(EXPR_DESSIN), { delaiMs: DELAI_DESSIN_MS });
   };
 
   async function mesurerDiagrammes(_workbench, contexte) {
@@ -223,8 +230,10 @@ export function installerCapacites2(banc) {
     banc.reglerProfil(espace, { "workbench.colorTheme": THEME_SOMBRE });
     const sombre = await attendreCondition(client, `!!${DOC_AGENT}?.body.classList.contains('vscode-dark')`, DELAI_DESSIN_MS);
     if (!juger("thème sombre appliqué sans relancer", "oui", sombre ? "oui" : "non", sombre)) return resultats;
-    await attendre(3_000);
-    jugerDessin(juger, await client.evaluer(EXPR_DESSIN), "déjà affiché, après passage au sombre", true);
+    // Le dessin déjà affiché est refait dans le nouveau thème.
+    const redessine = await banc.attendreStable(() => client.evaluer(EXPR_DESSIN),
+      { voulu: (lu) => !!lu?.sombre && typeof lu.fondBoite === "number" && lu.fondBoite < 0.3, delaiMs: DELAI_DESSIN_MS });
+    jugerDessin(juger, redessine, "déjà affiché, après passage au sombre", true);
     await image(contexte, "sombre-deja-affiche", schema);
 
     if (!await envoyer(contexte, juger, "sombre", `${mot} Montre le parcours en sombre.`, "FIN-DIAG")) return resultats;
@@ -260,9 +269,10 @@ export function installerCapacites2(banc) {
       part: d.querySelector('[data-slot="task-header-stats"]')?.textContent.match(/\\d+%/)?.[0] ?? null,
       barre: d.querySelector('.context-progress-used')?.style.width ?? null }; })()`);
   const direJauge = (j) => `${j?.compte ?? "rien"} (${j?.part ?? "sans %"}, barre ${j?.barre ?? "absente"})`;
-  const jauge = async (client) => {
-    await attendre(1_500);
-    const lue = await lireJauge(client);
+  // `voulu` : ce que la jauge doit montrer une fois à jour ; au bout du délai, ce qu'elle montre est jugé tel quel.
+  const jauge = async (client, voulu) => {
+    const lue = await banc.attendreStable(() => lireJauge(client),
+      { voulu: (j) => !!j && voulu(lireCompte(j.compte), j), delaiMs: DELAI_ETAT_MS });
     console.log(`jauge : ${direJauge(lue)}`);
     return { ...lue, jetons: lireCompte(lue?.compte) };
   };
@@ -276,18 +286,18 @@ export function installerCapacites2(banc) {
     const mot = modeAgent.temoin ? "kua-scenario:contexte-temoin" : "kua-scenario:contexte";
 
     if (!await envoyer(contexte, juger, "tour 1", `${mot} CTX-UN première demande`, "CTX-LONGUE fin.")) return resultats;
-    const un = await jauge(client);
+    const un = await jauge(client, (jetons, j) => jetons !== null && !!j.part);
     if (!await envoyer(contexte, juger, "tour 2", `${mot} CTX-DEUX deuxième demande`, "CTX-REPONSE")) return resultats;
-    const deux = await jauge(client);
+    const deux = await jauge(client, (jetons) => jetons > un.jetons);
     if (!await envoyer(contexte, juger, "tour 3", `${mot} CTX-TROIS troisième demande`, "CTX-REPONSE")) return resultats;
-    const trois = await jauge(client);
-    juger("la jauge monte avec la conversation", "tour 1 < tour 2 ≤ tour 3", `${direJauge(un)} ; ${direJauge(deux)} ; ${direJauge(trois)}`,
-      un.jetons !== null && deux.jetons > un.jetons && trois.jetons >= deux.jetons && !!trois.part);
     const annonces = requetes(espace).filter((r) => recus(r, "user").some((t) => t.includes("CTX-TROIS")) && r.outils?.length).at(-1);
     const signes = (annonces?.corps?.messages ?? []).filter((m) => m.role !== "system" && m.role !== "developer")
       .reduce((s, m) => s + (Array.isArray(m.content) ? m.content.map((p) => p.text ?? "").join("\n") : String(m.content ?? "")).length, 0);
-    juger("la jauge dit ce que le modèle annonce", `≈ ${2 * signes + 20} jetons`, String(trois.jetons),
-      signes > 0 && Math.abs(trois.jetons - (2 * signes + 20)) <= (2 * signes) * 0.02 + 100);
+    const annoncee = (jetons) => signes > 0 && Math.abs(jetons - (2 * signes + 20)) <= (2 * signes) * 0.02 + 100;
+    const trois = await jauge(client, annoncee);
+    juger("la jauge monte avec la conversation", "tour 1 < tour 2 ≤ tour 3", `${direJauge(un)} ; ${direJauge(deux)} ; ${direJauge(trois)}`,
+      un.jetons !== null && deux.jetons > un.jetons && trois.jetons >= deux.jetons && !!trois.part);
+    juger("la jauge dit ce que le modèle annonce", `≈ ${2 * signes + 20} jetons`, String(trois.jetons), annoncee(trois.jetons));
     await image(contexte, "jauge-haute");
 
     const largeurs = await client.evaluer(`[...['.context-progress-bar', '.context-progress-used']].map((s) => Math.round(${DOC_AGENT}?.querySelector(s)?.getBoundingClientRect().width ?? 0))`);
@@ -331,7 +341,7 @@ export function installerCapacites2(banc) {
       juger("résumé refusé : le fil le dit", `« ${ETATS_RESUME.echec} »`, fini ?? "aucun repère", fini === ETATS_RESUME.echec);
       return resultats;
     }
-    const apresResume = await jauge(client);
+    const apresResume = await jauge(client, (_jetons, j) => j.compte === null && j.part === null && j.attente === ATTENTE_JAUGE);
     juger("après le résumé, la jauge n'annonce pas l'ancienne taille", `aucun compte ni pourcentage, « ${ATTENTE_JAUGE} »`,
       `${direJauge(apresResume)}, ${apresResume.attente ?? "sans texte d'attente"}`,
       apresResume.compte === null && apresResume.part === null && apresResume.attente === ATTENTE_JAUGE);
@@ -343,7 +353,7 @@ export function installerCapacites2(banc) {
     juger("la demande suivante porte le résumé à la place du début", "résumé présent, premier message et longue réponse absents",
       !suite ? "aucune demande" : `résumé ${corps.includes("RESUME-DU-BANC-7731") ? "présent" : "absent"}, CTX-UN ${corps.includes("CTX-UN ") ? "présent" : "absent"}, longue réponse ${corps.includes("CTX-LONGUE") ? "présente" : "absente"}`,
       suite && corps.includes("RESUME-DU-BANC-7731") && !corps.includes("CTX-UN ") && !corps.includes("CTX-LONGUE"));
-    const quatre = await jauge(client);
+    const quatre = await jauge(client, (jetons) => jetons !== null && jetons < trois.jetons / 2);
     juger("la jauge baisse", `moins de la moitié de ${trois.compte}`, direJauge(quatre), quatre.jetons !== null && quatre.jetons < trois.jetons / 2);
     await image(contexte, "jauge-basse");
     return resultats;
@@ -394,15 +404,19 @@ export function installerCapacites2(banc) {
 
       // Toutes les cartes, ouvertes, avec tous leurs textes.
       const CARTES = `[...(${FIL}?.querySelectorAll('[data-component="tool-part-wrapper"]') ?? [])]`;
-      const textesCartes = async () => {
+      // `voulu` : ce que les cartes ouvertes doivent dire une fois l'état du moteur arrivé jusqu'à elles.
+      const textesCartes = async (voulu) => {
         await client.evaluer(`${CARTES}.filter((c) => !c.querySelector('[data-component="background-process-details"]'))
           .forEach((c) => c.querySelector('[data-component="tool-trigger"]')?.click())`);
-        await attendre(1_500);
-        return client.evaluer(`${CARTES}.map((c) => c.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
+        const lu = await banc.attendreStable(() => client.evaluer(`(() => { const cartes = ${CARTES}; return {
+          ouvertes: cartes.every((c) => !c.querySelector('[data-component="tool-trigger"]') || !!c.querySelector('[data-component="background-process-details"]')),
+          boutons: ${BOUTONS}.length, textes: cartes.map((c) => c.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean) }; })()`),
+          { voulu: (l) => l.ouvertes && voulu(l.textes.join(" "), l.boutons), delaiMs: DELAI_ETAT_MS });
+        return lu.textes;
       };
       const BOUTONS = `[...(${FIL}?.querySelectorAll('[data-slot="kua-arriere-arreter"]') ?? [])]`;
       const boutons = () => client.evaluer(`${BOUTONS}.length`);
-      const tournant = await textesCartes();
+      const tournant = await textesCartes((texte, nombre) => texte.includes("en cours") && nombre === 1);
       juger("tant que la commande tourne : « en cours », et un seul bouton « Arrêter »", "« en cours », 1 bouton",
         `${tournant.join(" ").includes("en cours") ? "« en cours »" : "sans « en cours »"}, ${await boutons()} bouton(s)`,
         tournant.join(" ").includes("en cours") && (await boutons()) === 1);
@@ -414,7 +428,7 @@ export function installerCapacites2(banc) {
       juger("le processus est mort (compté par le système)", "aucun processus de la boucle",
         morts ? "aucun" : `${restes.length} encore là : ${restes.map((p) => p.pid).join(", ")}`, morts);
       await image(contexte, "arretee");
-      const textes = await textesCartes();
+      const textes = await textesCartes((texte, nombre) => texte.includes("arrêtée") && !texte.includes("en cours") && nombre === 0);
       console.log(`cartes d'arrière-plan : ${textes.join(" | ")}`);
       juger("les cartes d'arrière-plan sont en français", "3 cartes au moins, aucun mot anglais, « arrêtée »",
         textes.map((t) => ANGLAIS_CARTES.exec(t)?.[0]).filter(Boolean).join(", ") || `${textes.length} carte(s), aucun mot anglais`,
@@ -516,19 +530,20 @@ export function installerCapacites2(banc) {
     // Une sélection restée là ferait glisser son texte au lieu d'en commencer une autre.
     await client.evaluer(`${DOC_AGENT}?.getSelection()?.removeAllRanges()`);
     await amener(client, de);
-    await attendre(700);
-    const points = await client.evaluer(`(() => { const cadre = document.getElementById('active-frame'); const o = cadre.getBoundingClientRect();
+    // Le défilement est fini quand les deux bouts restent à la même place.
+    const points = await banc.attendreStable(() => client.evaluer(`(() => { const cadre = document.getElementById('active-frame'); const o = cadre.getBoundingClientRect();
       const bord = (e, dernier) => { const r = e.ownerDocument.createRange(); r.selectNodeContents(e);
         const rects = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0); const x = dernier ? rects.at(-1) : rects[0];
         return { x: o.left + (dernier ? x.right - 1 : x.left + 1), y: o.top + x.top + x.height / 2 }; };
-      const de = (${de}); const a = (${a}); return de && a ? [bord(de, false), bord(a, true)] : null; })()`);
+      const de = (${de}); const a = (${a}); return de && a ? [bord(de, false), bord(a, true)] : null; })()`), { voulu: (p) => !!p, delaiMs: DELAI_POSE_MS });
     if (!points) return false;
     const [debut, fin] = points;
     const souris = (type, point, buttons) => client.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", buttons, clickCount: 1 });
     await souris("mousePressed", debut, 1);
     for (const part of [0.34, 0.67, 1]) await souris("mouseMoved", { x: debut.x + (fin.x - debut.x) * part, y: debut.y + (fin.y - debut.y) * part }, 1);
     await souris("mouseReleased", fin, 0);
-    await attendre(500);
+    // La page pose ou non son bouton dans la tâche qui suit le relâchement : une tâche mise après la sienne le dit fait.
+    await client.evaluer(`new Promise((suite) => ${DOC_AGENT}.defaultView.setTimeout(() => suite(true)))`);
     return true;
   }
 
@@ -573,7 +588,10 @@ export function installerCapacites2(banc) {
     const avant = requetes(espace).length;
     const clic = await banc.pointer(client, `d.querySelector('${BOUTON_CITER}')`);
     if (!juger("clic sur « Citer »", "cliqué", clic ? "cliqué" : "bouton introuvable", clic)) return resultats;
-    await attendre(3_000);
+    const clique = Date.now();
+    await attendreCondition(client, `!!${COMPOSEUR}?.value.includes('> FIN-CODE')`, DELAI_ETAT_MS);
+    // Repos voulu, objet de la mesure : « rien n'est envoyé au modèle » est une absence, qu'aucun fait n'annonce.
+    await attendre(Math.max(0, REPOS_SANS_ENVOI_MS - (Date.now() - clique)));
     const lu = await client.evaluer(`(() => { const c = ${COMPOSEUR}; return c ? { valeur: c.value, curseur: c.selectionStart, pris: c.ownerDocument.activeElement === c } : null; })()`);
     console.log(`composeur après le clic : ${JSON.stringify(lu?.valeur)}`);
     if (!juger(LIGNES_TEMOIN["agent-citer"], "brouillon, ligne vide, lignes « > », ligne vide", JSON.stringify(lu?.valeur ?? null), citationJuste(lu?.valeur))) return resultats;
@@ -597,7 +615,7 @@ export function installerCapacites2(banc) {
     banc.reglerProfil(espace, { "workbench.colorTheme": THEME_SOMBRE });
     const sombre = await attendreCondition(client, `!!${DOC_AGENT}?.body.classList.contains('vscode-dark')`, DELAI_DESSIN_MS);
     if (!juger("thème sombre appliqué sans relancer", "oui", sombre ? "oui" : "non", sombre)) return resultats;
-    await attendre(3_000);
+    await pose(client, partie("CODE-BANC")); // le code est recoloré dans le nouveau thème
     await glisser(client, premier, premier);
     const nuit = await lireBouton(client);
     juger("en sombre aussi, le bouton est dans la fenêtre", "« Citer », entier",

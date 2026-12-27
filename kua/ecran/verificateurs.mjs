@@ -24,6 +24,7 @@ const QUESTION = "kua-scenario:outils Écris le fichier de bonjour, puis lance l
 const FIN = "fichier ecrit et commande lancee";
 const DELAI_MS = 60_000;
 const PAS_MS = 200;
+const DELAI_GLISSEMENT_MS = 5_000;
 /** Pause qui mesure : « aucun avis de trop » ne se dit qu'après avoir laissé ce temps à un avis de paraître. */
 const REPOS_MS = 5_000;
 
@@ -59,7 +60,7 @@ process.stdin.on("data", (morceau) => {
 `;
 
 export function installerVerificateurs(banc) {
-  const { ligne, attendre, OUTILS_PAGE } = banc;
+  const { ligne, attendre, attendreCondition, OUTILS_PAGE } = banc;
   // Les avis de l'éditeur ; `entier` : son texte n'est ni rogné ni hors de la fenêtre.
   const EXPR_AVIS = `(() => { ${OUTILS_PAGE}
     return [...document.querySelectorAll('.notifications-toasts .notification-list-item-message')].filter(visible).map((e) => {
@@ -109,7 +110,7 @@ export function installerVerificateurs(banc) {
       for (const lu of lus) {
         if (avis.has(lu.texte)) continue;
         avis.set(lu.texte, lu);
-        await attendre(PAS_MS * 3); // la fin de son glissement
+        await attendreCondition(etat.client, banc.immobile, DELAI_GLISSEMENT_MS); // la fin de son glissement
         await banc.imageDe(etat, options, `avis-${avis.size}`);
         const pose = (await etat.client.evaluer(EXPR_AVIS)).find(({ texte }) => texte === lu.texte);
         if (pose) avis.set(lu.texte, pose);
@@ -123,6 +124,7 @@ export function installerVerificateurs(banc) {
       fini ||= await etat.clientAgent.evaluer(exprFini);
       await attendre(PAS_MS);
     }
+    // Repos voulu, objet de la mesure : « aucun autre avis » est une absence, qu'aucun fait n'annonce.
     const repos = Date.now() + REPOS_MS;
     while (Date.now() < repos) {
       await relever();

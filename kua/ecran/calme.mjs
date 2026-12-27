@@ -1,6 +1,17 @@
 // Une machine de GitHub indexe son disque pendant ses premières minutes (Spotlight) : jusqu'aux trois quarts du processeur,
 // pris à l'application mesurée. L'indexation est coupée, puis on attend que la machine soit au repos.
 
+// Après l'arrêt : plus aucun processus de l'application, sinon le lancement suivant serait mesuré à côté du précédent.
+export async function attendreSansRestes({ restes, attendre, delaiMs, maintenant = Date.now }) {
+  const fin = maintenant() + delaiMs;
+  let la = restes();
+  while (la.length && maintenant() < fin) {
+    await attendre(200);
+    la = restes();
+  }
+  if (la.length) throw new Error(`pas pu vérifier : ${la.length} processus de l'application encore là après ${delaiMs / 1000} s`);
+}
+
 export async function calmer({ preparation, occupation, couper, attendre, noter, dire, maintenant = Date.now }) {
   // « indexation » mesure avec Spotlight en marche : attendre son repos effacerait ce qu'on mesure, et son processeur ne
   // dit pas quand la décompression est finie. Une pause, pour elle seule, la laisse retomber.

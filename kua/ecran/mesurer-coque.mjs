@@ -4458,6 +4458,21 @@ export async function attendreValeur(lire, delaiMs = DELAI_CAPACITE_MS) {
   }
 }
 
+// Le fait attendu : `voulu`, et la même lecture deux fois de suite (plus rien ne bouge). Au bout du délai, rend la dernière
+// lecture, que l'appelant juge ; illisible jusque-là : « pas pu vérifier ».
+export async function attendreStable(lire, { voulu = () => true, delaiMs } = {}) {
+  let avant;
+  let derniere = null;
+  const posee = await attendreValeur(async () => {
+    derniere = await lire();
+    const texte = JSON.stringify(derniere ?? null);
+    const meme = texte === avant;
+    avant = texte;
+    return meme && voulu(derniere) ? { lu: derniere } : null;
+  }, delaiMs);
+  return posee ? posee.lu : derniere;
+}
+
 // Clic (ou survol, ou clic droit) sur l'élément que rend `trouver`, une expression qui lit `d` (le document visé) et `visible`.
 async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {}) {
   const lire = () => client.evaluer(`(() => { ${OUTILS_PAGE}
@@ -5222,7 +5237,8 @@ MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
 installerCapacites2({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
   ligne, attendre, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
-  lireJournalFaux, reglerProfil, toucher,
+  lireJournalFaux, reglerProfil, toucher, attendreStable,
+  get immobile() { return EXPR_IMMOBILE; }, // déclarée plus bas : lue au moment du parcours
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
@@ -5322,7 +5338,8 @@ export const { juger: jugerReglagesPerdus } = installerReglagesPerdus({
 // --- Un vérificateur de code qui ne démarre pas (verificateurs.mjs) : agent-verificateur ----------------------------
 export const { juger: jugerVerificateurs } = installerVerificateurs({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
-  ligne, attendre, ouvrirVueAgent, envoyerQuestion, imageDe, lireJournalFaux, textesDe,
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, imageDe, lireJournalFaux, textesDe,
+  get immobile() { return EXPR_IMMOBILE; }, // déclarée plus bas : lue au moment du parcours
 });
 
 // --- Sans clic, le dossier personnel fermé (sans-clic.mjs) : agent-sans-clic ----------------------------------------
