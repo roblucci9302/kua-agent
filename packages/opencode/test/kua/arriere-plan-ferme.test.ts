@@ -40,6 +40,7 @@ interface Depart {
   readonly env: Readonly<Record<string, string | undefined>>
 }
 
+/** Les programmes en arrière-plan partis ; pas les outils du moteur, comme le `git` d'une relecture des réglages. */
 const departs: Depart[] = []
 /** La prochaine préparation du bac échoue. */
 let enPanne = false
@@ -54,7 +55,7 @@ beforeAll(() => {
         if (enPanne) throw new Error("essai : le bac ne se prépare pas")
         const env: Record<string, string | undefined> = { ...lancement.environment, ...bac.environment.set }
         for (const nom of bac.environment.deny) delete env[nom]
-        departs.push({ bac, args: lancement.args, env })
+        if (lancement.environment?.["KILO_BACKGROUND_PROCESS_ID"]) departs.push({ bac, args: lancement.args, env })
         return { ...lancement, environment: env }
       }),
     ),
