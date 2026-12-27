@@ -36,7 +36,7 @@ import { disposeAllInstances } from "../fixture/fixture"
 import { agentDuMoteur, deleguer, reglerLUtilisateur, rendreLaMachine, TEMOIN_DE_REPRISE } from "./decor-agent"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
 import { poser } from "./decor-projet"
-import { CLIC, dialoguer, scene, type Demande, type Options, type Reponse } from "./decor-session"
+import { CLIC, dialoguer, enAttente, lancer, scene, type Demande, type Options, type Reponse } from "./decor-session"
 
 const DELAI = 120_000
 const ORDINAIRE = "node essai.js"
@@ -290,6 +290,24 @@ const SECRETS = [
   "node essai.js < prod.env",
 ]
 
+// --- Un sous-agent --------------------------------------------------------------------------------------------------
+
+/** Ce que demande un sous-agent, dans la conversation que l'outil `task` lui a ouverte. */
+const chezLeSousAgent = async (ici: Monde, chaine: readonly string[], ligne: string, conversation?: Permission.Ruleset) => {
+  const { permission } = await deleguer(ici, chaine, conversation)
+  const options = { nom: chaine.at(-1)!, parent: SessionID.make("ses_kua_bac_parent"), conversation: permission }
+  const issue = await une(ici, ligne, refuser, options)
+  return [questions(issue), issue.departs.length]
+}
+const DEUX_NIVEAUX = [
+  ["code", "general"],
+  ["code", "general", "general"],
+] as const
+const PART = [[], 1]
+const DEMANDE = [["bash"], 0]
+const profond = (siens: object = {}) => monde({ subagent_depth: 4, ...siens })
+const pourCode = (bash: object | string) => profond({ agent: { code: { permission: { bash } } } })
+
 describe("kua sans carte", () => {
   test("les lignes d'un vrai modèle, et d'autres du même genre, partent sans question, dans le bac fermé", async () => {
     await sansQuestion(monde(), [...DU_MODELE, ...ORDINAIRES])
@@ -487,22 +505,6 @@ describe("kua sans carte", () => {
     // Des variables devant une commande ordinaire ne coûtent pas de carte.
     await sansQuestion(ici, [`CI=1 ${ORDINAIRE}`, `cd src && CI=1 node ../essai.js`])
   }, DELAI)
-
-  /** Ce que demande un sous-agent, dans la conversation que l'outil `task` lui a ouverte. */
-  const chezLeSousAgent = async (ici: Monde, chaine: readonly string[], ligne: string, conversation?: Permission.Ruleset) => {
-    const { permission } = await deleguer(ici, chaine, conversation)
-    const options = { nom: chaine.at(-1)!, parent: SessionID.make("ses_kua_bac_parent"), conversation: permission }
-    const issue = await une(ici, ligne, refuser, options)
-    return [questions(issue), issue.departs.length]
-  }
-  const DEUX_NIVEAUX = [
-    ["code", "general"],
-    ["code", "general", "general"],
-  ] as const
-  const PART = [[], 1]
-  const DEMANDE = [["bash"], 0]
-  const profond = (siens: object = {}) => monde({ subagent_depth: 4, ...siens })
-  const pourCode = (bash: object | string) => profond({ agent: { code: { permission: { bash } } } })
 
   /** La même commande, derrière un autre programme, par son chemin, ou dans un argument. */
   const DERRIERE = [
@@ -749,4 +751,142 @@ describe("kua sans carte", () => {
     expect(dit).toContain("run without asking the user")
     expect(dit).toContain("`rm`")
   })
+})
+
+// --- Une règle écrite, face à ce que le moteur permet d'origine -----------------------------------------------------
+
+describe("kua regle ecrite", () => {
+  const REGLE = { "cp *prod*": "deny", "cat secrets/*": "deny" } as const
+  /** Le moteur permet `cp` et `cat` : ces lignes ont tous les mots d'une règle, sans l'écrire telle quelle. */
+  const VISEES = ['D=prod; cp a.txt "$D"', 'for f in secrets/*; do cat "$f"; done', "cd secrets && cat x.txt"]
+  const AUTRES = ["cat a.txt", "cp a.txt c.txt", "ls src", "echo prod"]
+  const avecRegle = () => monde({ permission: { bash: REGLE } })
+
+  test("elle vaut aussi pour les programmes permis d'origine, en arrière-plan aussi, sans gêner leurs autres usages", async () => {
+    const jouees = async (ici: Monde) => {
+      const issues = await parler(ici, (bash, _write, fond) =>
+        Effect.forEach([...VISEES, ...AUTRES], (command) =>
+          Effect.all([
+            appeler(bash, { command, description: "essai" }),
+            appeler(fond, { action: "monitor", command }),
+          ]),
+        ),
+      )
+      return issues.map((deux) => deux.map((une) => [questions(une), une.departs.length]))
+    }
+    const visees = VISEES.map(() => [DEMANDE, DEMANDE])
+    expect(await jouees(avecRegle())).toEqual([...visees, ...AUTRES.map(() => [PART, PART])])
+    // Sans règle écrite, aucune question de plus.
+    await sansQuestion(monde(), [...VISEES, ...AUTRES])
+  }, DELAI)
+
+  test("… qu'elle vienne du mode, de la conversation, du projet ou de l'appelant d'un sous-agent", async () => {
+    await uneQuestion(monde({ agent: { code: { permission: { bash: REGLE } } } }), VISEES)
+    await uneQuestion(monde(), VISEES, { conversation: Permission.fromConfig({ bash: REGLE }) })
+    const projet = monde()
+    poser(projet.projet, { "kilo.json": { permission: { bash: REGLE } } })
+    await uneQuestion(projet, VISEES)
+    await sansQuestion(projet, AUTRES)
+    for (const chaine of DEUX_NIVEAUX)
+      for (const [ligne, attendu] of [...VISEES.map((une) => [une, DEMANDE] as const), [AUTRES[0]!, PART] as const])
+        expect([chaine, ligne, await chezLeSousAgent(pourCode(REGLE), chaine, ligne)]).toEqual([chaine, ligne, attendu])
+  }, DELAI)
+
+  test("la protection éteinte, ou le bac ouvert par un clic : la même question", async () => {
+    const ici = avecRegle()
+    const id = `regle_ecrite_${rang++}`
+    const { libre, visees, fond } = await parler(
+      ici,
+      (bash, _write, fond) =>
+        Effect.gen(function* () {
+          yield* appeler(bash, { command: ORDINAIRE, description: "essai" })
+          yield* SandboxPolicy.toggle(SessionID.make(`ses_kua_bac_${id}`))
+          return {
+            libre: yield* appeler(bash, { command: "cp a.txt c.txt", description: "essai" }),
+            visees: yield* Effect.forEach(VISEES, (command) => appeler(bash, { command, description: "essai" })),
+            fond: yield* appeler(fond, { action: "monitor", command: "cat a.txt; cd secrets && cat x.txt" }),
+          }
+        }),
+      { id },
+    )
+    // Elle est bien éteinte : la commande est partie sans le bac de Kua.
+    expect([questions(libre), libre.departs.map(({ bac }) => Boolean(bac?.filesystem.kua))]).toEqual([[], [false]])
+    expect([...visees, fond].map((issue) => [questions(issue), issue.departs.length])).toEqual(
+      [...visees, fond].map(() => DEMANDE),
+    )
+    const dehors = `D=prod; cp ${path.join(ici.dehors, "c.txt")} "$D"`
+    const cliquee = await une(ici, dehors, ({ permission }) => [permission === "external_directory" ? CLIC : REFUS])
+    expect([questions(cliquee), cliquee.departs.length]).toEqual([["external_directory", "bash"], 0])
+  }, DELAI)
+
+  test("une carte en attente ne se lève pas quand un « toujours », sur une autre, vide la file", async () => {
+    const { visee, restent } = await parler(avecRegle(), (bash) =>
+      Effect.gen(function* () {
+        const permission = yield* Permission.Service
+        const demander = (nom: string, command: string) =>
+          Effect.forkChild(Effect.exit(lancer(bash, nom, { command, description: "essai" })))
+        const premiere = yield* demander("visee", VISEES[0]!)
+        const visee = (yield* enAttente(1))[0]!.id
+        const seconde = yield* demander("autre", EFFACER)
+        const autre = (yield* enAttente(2)).find(({ id }) => id !== visee)!.id
+        yield* permission.reply({ requestID: autre, reply: "always", interactive: true })
+        yield* Fiber.join(seconde)
+        const restent = (yield* permission.list()).map(({ id }) => id)
+        // Levée à tort, elle n'attend plus de réponse : l'attendu ci-dessous le dit.
+        yield* Effect.ignore(permission.reply({ requestID: visee, reply: "reject", interactive: true }))
+        yield* Fiber.join(premiere)
+        return { visee, restent }
+      }),
+    )
+    expect(restent).toEqual([visee])
+  }, DELAI)
+
+  test("« toujours » n'est pas proposé sur une question née d'une règle écrite plus précise", async () => {
+    const proposes = async (bash: object, lignes: readonly string[]) =>
+      (await jouer(monde({ permission: { bash } }), lignes)).map(({ demandes }) => demandes.map(({ always }) => always))
+    const precises = { "cp *prod*": "deny", "curl *prod*": "deny" }
+    expect(await proposes(precises, [VISEES[0]!, 'URL=file:///prod; curl -s "$URL"'])).toEqual([[[]], [[]]])
+    // La règle nomme la commande telle qu'elle est écrite : « toujours » la remplace, comme avant.
+    const larges = { "cp *": "ask", "curl *": "ask" }
+    expect(await proposes(larges, ["cp a.txt c.txt", "curl file:///absent"])).toEqual([[["cp *"]], [["curl *"]]])
+  }, DELAI)
+
+  test("une permission d'origine recopiée dans les réglages cède aussi ; une autre permission nomme la commande et part", async () => {
+    const regler = (permise: object) => monde({ permission: { bash: { ...permise, "cp *prod*": "deny" } } })
+    await uneQuestion(regler({ "cp *": "allow" }), [VISEES[0]!])
+    await sansQuestion(regler({ "cp a.txt *": "allow" }), [VISEES[0]!])
+    await sansQuestion(regler({ "*": "allow" }), [VISEES[0]!])
+  }, DELAI)
+
+  test("Plan, Ask et Explore : rien ne change sans règle écrite, ni avec une règle sans aucun mot ; une vraie règle y vaut", async () => {
+    const LECTURES = ["cat a.txt", "cat a.txt 2>/dev/null", "cat a.txt | head -1", "git log --oneline"]
+    for (const nom of ["code", "plan", "ask", "explore"]) {
+      for (const siens of [{}, { permission: { bash: { "*>*": "ask" } } }]) {
+        const ici = monde(siens)
+        await sansQuestion(ici, LECTURES, { nom })
+        if (nom === "code") continue
+        const refusee = await une(ici, "npm test", refuser, { nom })
+        expect([nom, questions(refusee), refusee.departs.length]).toEqual([nom, [], 0])
+      }
+      await uneQuestion(avecRegle(), VISEES.slice(1), { nom })
+    }
+  }, DELAI)
+
+  test("le sous-agent de Plan lit sans question, et demande pour le reste", async () => {
+    for (const siens of [{}, { permission: { bash: { "*>*": "ask" } } }])
+      for (const [ligne, attendu] of [
+        ["cat a.txt | head -1", PART],
+        ["npm test", DEMANDE],
+      ] as const)
+        expect([siens, ligne, await chezLeSousAgent(profond(siens), ["plan", "general"], ligne)]).toEqual([siens, ligne, attendu])
+  }, DELAI)
+
+  test("`push` et `vercel`, mots exacts, mettent en ligne : une question", async () => {
+    // Jamais lancés : ces programmes ne sont pas sur la machine des essais.
+    await uneQuestion(
+      monde(),
+      ["docker push x", "npx vercel@latest --prod", "./node_modules/.bin/vercel dev", "npm run push"].map((une) => `true || ${une}`),
+    )
+    await sansQuestion(monde(), ['node -e "const a = []; a.push(1)"', "node essai.js pushed vercel.json"])
+  }, DELAI)
 })
