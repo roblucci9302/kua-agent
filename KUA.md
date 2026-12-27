@@ -1450,7 +1450,7 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   repartir de zéro ; sans copie, ou avec `{}`, rien n'est bloqué ni dit, et il s'enregistre.
 - Abîmé pendant que Kua tourne : le moteur dit `global.config.updated` dès qu'il a relu un réglage global changé, une fois par
   changement (`annoncer`, `config/config.ts`), et les réglages de chaque dossier suivent, même relus d'abord pour un autre
-  (`suivre`). L'extension redemande alors les avis, comme après l'enregistrement d'un fichier de réglages dans l'éditeur ;
+  (`relireSiChange`). L'extension redemande alors les avis, comme après l'enregistrement d'un fichier de réglages dans l'éditeur ;
   elle les montre quand leur liste change, une fois pour tous les panneaux (`aMontrer`, `kilo-vscode/src/kua/projet.ts`).
 - Référence `{file:…}` introuvable dans un fichier de l'utilisateur : la valeur est vide, le reste s'applique, et l'avis
   nomme le fichier visé, sauf si son chemin vient d'une variable (`absente` dans `config/variable.ts`). Dans un projet, elle

@@ -1201,7 +1201,7 @@ const layer = Layer.effect(
     )
 
     // kua_change: start - un autre lecteur a pu relire les réglages globaux avant : ceux de ce dossier, et ses avis, suivent aussi
-    const suivre = Effect.fnUntraced(function* () {
+    const relireSiChange = Effect.fnUntraced(function* () {
       const relu = yield* refreshGlobal()
       if (!relu && (yield* InstanceState.use(state, (s) => s.empreinte)) === globalStamp) return
       yield* InstanceState.invalidate(state).pipe(Effect.catchCause(() => Effect.void))
@@ -1209,7 +1209,7 @@ const layer = Layer.effect(
     // kua_change: end
 
     const get = Effect.fn("Config.get")(function* () {
-      yield* suivre() // kilocode_change - reload instance config when global config changed elsewhere // kua_change
+      yield* relireSiChange() // kilocode_change - reload instance config when global config changed elsewhere // kua_change
       return yield* InstanceState.use(state, (s) => s.config)
     })
 
@@ -1260,7 +1260,7 @@ const layer = Layer.effect(
     })
 
     const warnings = Effect.fn("Config.warnings")(function* () {
-      yield* suivre() // kua_change
+      yield* relireSiChange() // kua_change
       const verificateurs = avisDe(yield* InstanceState.directory) // kua_change: M12b-3b
       return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command), ...verificateurs]) // kua_change
     })
