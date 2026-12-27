@@ -520,6 +520,13 @@ function reglesEditeur(editeur: Editeur, texte: Redaction) {
   ]
 }
 
+/**
+ * Le service de macOS qui annonce les changements de fichiers reste fermé : il en dirait trop. Le module `fsevents` se
+ * chargeait pourtant, et attendait en silence : un site Vite ne se rechargeait plus. Refusé au chargement, il est « absent »
+ * pour les outils, qui le savent facultatif et regardent les fichiers eux-mêmes. Il se lit et se copie toujours.
+ */
+const SANS_FSEVENTS = String.raw`(deny file-map-executable (regex #"/fsevents\.node$"))`
+
 /** Règles de fichiers de Kua, à écrire après celles de Kilo : la dernière qui convient l'emporte. */
 export function reglesFichiers(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
   const texte = new Redaction()
@@ -575,6 +582,7 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
     for (const racine of racines) refuser("file-clone", texte.suite(racine, nommes(regles.noms)))
     for (const { depot } of regles.git?.communs ?? []) refuser("file-clone", texte.chemin(arbre(depot)))
   }
+  if (regles) value.push(SANS_FSEVENTS)
   if (regles?.lecture) value.push(...reglesLecture(regles.lecture, texte))
   // En dernier : ces refus-là gagnent sur tout ce qui est ouvert.
   const illisibles = profil.filesystem.denyRead ?? []

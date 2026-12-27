@@ -93,6 +93,12 @@ const VARIABLES_FERMEES = [
 const AGENT_SSH = "SSH_AUTH_SOCK"
 /** Un dépôt « nu » déjà dans le projet apporterait ses réglages, donc ses programmes, à une commande git accordée. */
 const SANS_DEPOT_NU = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepository", GIT_CONFIG_VALUE_0: "explicit" }
+/**
+ * Le bac refuse le service de macOS qui annonce les changements de fichiers (`SANS_FSEVENTS`, kilo-sandbox). Chokidar (Vite,
+ * nodemon) et watchpack (webpack) regardent alors les fichiers eux-mêmes, deux fois par seconde : au repos, 4 à
+ * 9 % d'un cœur pour 2 000 fichiers, contre 17 % au rythme de chokidar (mesuré sur un Mac de GitHub).
+ */
+const SONDAGE = { CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "500", WATCHPACK_POLLING: "500" }
 
 const dossier = (chemin: string): PathRule => ({ path: chemin, kind: "subtree" })
 const fichier = (chemin: string): PathRule => ({ path: chemin, kind: "literal" })
@@ -127,6 +133,9 @@ function variablesDesCaches(caches: string) {
     PLAYWRIGHT_BROWSERS_PATH: path.join(caches, "playwright"),
   }
 }
+
+/** Ce que l'utilisateur a réglé l'emporte ; dit ici, car le bac fermé retire ses variables. */
+const sondage = () => Object.fromEntries(Object.entries(SONDAGE).map(([nom, valeur]) => [nom, process.env[nom] ?? valeur]))
 
 /** Les dossiers de clés. `Library` a ses propres gardes, et demander sa liste ferait paraître une question de macOS. */
 const DOSSIERS_DE_CLES = [".ssh", ".aws", ".gnupg", ".kube", ".config/gh", ".config/gcloud"]
@@ -365,7 +374,7 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
     network: demande.reseau,
     environment: {
       deny: [...VARIABLES_FERMEES, AGENT_SSH],
-      set: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...variablesDesCaches(caches), ...SANS_DEPOT_NU },
+      set: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...variablesDesCaches(caches), ...SANS_DEPOT_NU, ...sondage() },
     },
   }
 }

@@ -16,6 +16,7 @@ FICHIERS=(
   ./test/kua/projet-reel.test.ts
   ./test/kua/projet-commandes-reel.test.ts
   ./test/kua/verificateurs-reel.test.ts
+  ./test/kua/surveillance-reel.test.ts
   ./test/kilocode/sandbox/macos-confinement.test.ts
   ./test/kilocode/sandbox/session-tools.test.ts
 )
@@ -30,6 +31,7 @@ GROUPES=(
   "kua lance par le projet=9"
   "kua verificateurs reel=12"
   "kua verificateurs vrais=4"
+  "kua surveillance reel=5"
   "real macOS sandbox confinement=8"
 )
 

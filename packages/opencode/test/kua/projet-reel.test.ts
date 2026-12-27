@@ -18,7 +18,7 @@ const PAQUET = "kua-essai-local"
 const JETON_PERSONNEL = "jeton-invente-de-l-utilisateur"
 /** Les variables ordinaires, puis celles que le bac pose lui-même (dossier temporaire, caches, git). */
 const PERMISES =
-  /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|__CF_USER_TEXT_ENCODING|XDG_CACHE_HOME|GIT_CONFIG_\w+|npm_config_(cache|store_dir|devdir)|YARN_\w+|BUN_INSTALL_CACHE_DIR|PIP_CACHE_DIR|GOMODCACHE|GOCACHE|PLAYWRIGHT_BROWSERS_PATH)$/
+  /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|__CF_USER_TEXT_ENCODING|XDG_CACHE_HOME|GIT_CONFIG_\w+|npm_config_(cache|store_dir|devdir)|YARN_\w+|BUN_INSTALL_CACHE_DIR|PIP_CACHE_DIR|GOMODCACHE|GOCACHE|PLAYWRIGHT_BROWSERS_PATH|CHOKIDAR_(USEPOLLING|INTERVAL)|WATCHPACK_POLLING)$/
 /** Le second lecteur charge ses greffons en arrière-plan. */
 const ARRIERE_PLAN_MS = 1_500
 
