@@ -20,7 +20,7 @@ const JETON_PERSONNEL = "jeton-invente-de-l-utilisateur"
 const MOT_DE_PASSE = "mot-de-passe-du-moteur"
 /** Les variables ordinaires, puis celles que le shell et le bac posent eux-mêmes. */
 const PERMISES =
-  /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|PWD|OLDPWD|SHLVL|_|__CF_USER_TEXT_ENCODING|XDG_CACHE_HOME|GIT_CONFIG_\w+|npm_config_(cache|store_dir|devdir)|YARN_\w+|BUN_INSTALL_CACHE_DIR|PIP_CACHE_DIR|GOMODCACHE|GOCACHE|PLAYWRIGHT_BROWSERS_PATH)$/
+  /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LC_\w+|TZ|TMPDIR|TMP|TEMP|PWD|OLDPWD|SHLVL|_|__CF_USER_TEXT_ENCODING|XDG_CACHE_HOME|GIT_CONFIG_\w+|npm_config_(cache|store_dir|devdir)|YARN_\w+|BUN_INSTALL_CACHE_DIR|PIP_CACHE_DIR|GOMODCACHE|GOCACHE|PLAYWRIGHT_BROWSERS_PATH|CHOKIDAR_(USEPOLLING|INTERVAL)|WATCHPACK_POLLING)$/
 
 const dossiers: Awaited<ReturnType<typeof dossierJetable>>[] = []
 const moteurs: Moteur[] = []

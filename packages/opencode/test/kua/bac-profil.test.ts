@@ -12,7 +12,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { profile, profilDuProjet } from "@/kilocode/sandbox/policy"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { SandboxStore } from "@/kilocode/sandbox/store"
-import { estSecret, LieuxCourants, refuserLecture } from "@/kua/bac"
+import { estSecret, fermerLaMaison, LieuxCourants, refuserLecture } from "@/kua/bac"
 import { TRUNCATION_DIR } from "@/tool/truncation-dir"
 import { provideInstance, testInstanceStoreLayer } from "../fixture/fixture"
 import { applique, contexte, creerMonde, detruireMondes, ecrit, profilDe } from "./decor-bac"
@@ -302,6 +302,24 @@ describe("kua bac : profil", () => {
       "PLAYWRIGHT_BROWSERS_PATH",
     ])
       expect([nom, profil.environment.set[nom]?.startsWith(monde.lieux.caches + path.sep)]).toEqual([nom, true])
+  })
+
+  test("surveillance de fichiers : sondage par défaut dans les deux bacs, le réglage de l'utilisateur l'emporte", () => {
+    const reglages = { CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "500", WATCHPACK_POLLING: "500" }
+    const avant = Object.keys(reglages).map((nom) => [nom, process.env[nom]] as const)
+    const monde = creerMonde()
+    const bacs = () => [profilDe(monde), fermerLaMaison(profilDe(monde), monde.projet, [])]
+    try {
+      for (const nom of Object.keys(reglages)) delete process.env[nom]
+      for (const bac of bacs()) expect(bac.environment.set).toMatchObject(reglages)
+      process.env.CHOKIDAR_INTERVAL = "50"
+      for (const bac of bacs()) expect(bac.environment.set).toMatchObject({ ...reglages, CHOKIDAR_INTERVAL: "50" })
+    } finally {
+      for (const [nom, valeur] of avant) {
+        if (valeur === undefined) delete process.env[nom]
+        else process.env[nom] = valeur
+      }
+    }
   })
 
   test("ailleurs que sur Mac dans l'application, le profil hérité ; et le bac de Linux refuse celui de Kua", async () => {

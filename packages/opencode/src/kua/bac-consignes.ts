@@ -7,6 +7,7 @@ const PHRASE_DE_KILO = /^- When the sandbox is active, read-only Git commands.*$
 
 const BAC = `- Commands run in a sandbox (on unless the user turned it off). They can write to the project, \`/tmp\` and the temporary directory only, and they cannot read the user's keys, passwords or browser data (\`~/.ssh\`, \`~/.aws\`, keychains...). \`.git\` and the agent settings (\`.kilo\`, \`kilo.json\`...) are read-only.
 - The \`.vscode\` folder at the root of the project is read-only for commands too. To change it, use the file tools (\`write\`, \`edit\` or \`apply_patch\`), never a command nor \`outside_sandbox\`: the user sees the change and decides each time.
+- Commands do not get the file change events of macOS. Vite, webpack and other tools built on chokidar or watchpack still reload, within about half a second; another watcher may stop or see nothing: this is the sandbox, not a bug in the project. \`next dev\` stops with Turbopack: with Next 16, use \`next dev --webpack\`; before, drop \`--turbopack\`. The Tailwind command line needs \`--poll\`. Instead of \`node --watch\`, use \`nodemon\` if the project has it, or run the program again after a change. Instead of \`tsc --watch\` (TypeScript 7), run \`tsc --noEmit\`. But never use \`outside_sandbox\` for a watcher: every later change would run outside without the user being asked.
 - If the sandbox refuses something ("Operation not permitted"), do not insist or look for a way around it: tell the user what you needed, why, and what they can do themselves.`
 
 /** Ce qui échoue dans le bac, à coup sûr ou presque : la même liste est dans KUA.md. */
@@ -26,7 +27,7 @@ const FICHIERS = `- Unless the user accepted a command on screen, it cannot read
 const GIT = `- Git commands that change the local repository (\`git add\`, \`git commit\`...) ask the user once each time, then can write to \`.git\` (never to its config or hooks) and stay in the sandbox: do not use \`outside_sandbox\` for them before they fail.
 - Git commands that contact a server (\`git push\`, \`git pull\`, \`git fetch\`, \`git clone\`, \`git submodule\`...) and \`gh\` need the user's credentials. The sandbox never gives them the user's credentials, so Kua itself asks the user to run the whole line outside the sandbox: write them plainly, in a command of their own, without anything else on the line.`
 
-const ARRIERE_PLAN = `- A background process never leaves the sandbox. If a server cannot run in it, tell the user.
+const ARRIERE_PLAN = `- A background process never leaves the sandbox. If a server cannot run in it, tell the user. If it cannot see files change and no option above helps, the last resort is the command to start in their own terminal.
 - Each \`start\`, \`monitor\` and \`restart\` is judged on its own. Unless the user accepted it on screen, the process cannot read the user's home folder outside the project (\`~/.npmrc\`, shell profiles, documents...), and it gets no environment variable of the user (tokens, \`PORT\`, \`NODE_ENV\`...), only \`PATH\`, \`HOME\` and the like: write the ordinary ones in the command itself. If it really needs one of the others, run that one action again with \`personal_files\` and your reason: it stays in the sandbox, and the user decides each time.`
 
 export function consignesDuShell(description: string, ici: Pick<Contexte, "plateforme" | "client"> = contexte()) {

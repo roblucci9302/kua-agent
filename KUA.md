@@ -957,6 +957,20 @@ Marqués `kua_change` :
   mauvais certificat reste refusé. Une commande peut apprendre par lui si ce Mac reconnaît une autorité (celle d'une
   entreprise), et le système pourrait joindre pour la vérifier une adresse écrite dans le certificat : rien que
   `com.apple.trustd.agent`, déjà ouvert par Kilo, ne permette. Essais : `bac-https.test.ts`, `bac-https-reel.test.ts`.
+  Fichiers surveillés (`SANS_FSEVENTS`, `kilo-sandbox/src/kua.ts` ; `SONDAGE`, `opencode/src/kua/bac.ts`) : le service de
+  macOS qui annonce les changements de fichiers reste fermé dans les deux bacs, avec ou sans clic, car il en dirait trop.
+  Le module `fsevents` attendait alors en silence, et un site Vite ne se rechargeait plus. Le bac refuse de le charger :
+  les outils, qui le savent facultatif, s'en passent ; il se lit et se copie toujours. Chokidar (Vite, nodemon) et
+  watchpack (webpack, `next dev --webpack`) regardent les fichiers eux-mêmes, deux fois par seconde
+  (`CHOKIDAR_USEPOLLING`, `CHOKIDAR_INTERVAL`, `WATCHPACK_POLLING` ; ce que l'utilisateur a réglé l'emporte). Mesuré sur un
+  Mac de GitHub, 2 000 fichiers, au repos : 4 à 9 % d'un cœur ; le coût suit le nombre de fichiers. Sans remède vérifié
+  dans le bac, et l'agent le sait (`bac-consignes.ts`) : `next dev` avec Turbopack s'arrête, `node --watch` ne voit rien,
+  `tsc --watch` de TypeScript 7 et ce qui passe par `@parcel/watcher` échouent en le disant (la ligne de commande de
+  Tailwind marche avec `--poll`). Pour eux : un équivalent (`next dev --webpack` de Next 16, `nodemon`, `tsc --noEmit`),
+  sinon le terminal de l'utilisateur. Jamais la sortie de la protection : acceptée une fois, elle ferait tourner dehors
+  chaque changement suivant.
+  Essais : `surveillance-reel.test.ts` (Mac), `bac-profil.test.ts`, `bac-sortie.test.ts` ; les programmes surveillés sont
+  figés dans `kua/surveillance/`, installés par le workflow seul, jamais dans le produit.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
