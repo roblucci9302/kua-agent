@@ -8,6 +8,7 @@ import { test } from "node:test";
 async function jouer({ places, recoit = () => true, illisible = false, delaiMs = 1_000 }) {
   const { viser } = await import("../viser.mjs");
   const clics = [];
+  const dits = [];
   let horloge = 0;
   let ici = places[0];
   let temoin = null;
@@ -21,20 +22,23 @@ async function jouer({ places, recoit = () => true, illisible = false, delaiMs =
     },
     recu: async () => { if (illisible) throw new Error("page partie"); return temoin; },
     attendreValeur: async (lire) => (await lire()) ?? lire(),
+    dire: (texte) => dits.push(texte),
     maintenant: () => (horloge += 100),
     delaiMs,
   });
-  return { rendu, clics };
+  return { rendu, clics, dits };
 }
 const a = (y) => ({ x: 10, y });
 
 test("viser : une cible immobile reçoit un seul clic", async () => {
-  const { rendu, clics } = await jouer({ places: [a(50)] });
+  const { rendu, clics, dits } = await jouer({ places: [a(50)] });
+  assert.deepEqual(dits, []);
   assert.deepEqual(clics, [50]);
   assert.deepEqual(rendu, { point: a(50), recu: { touche: true } });
 });
 test("viser : une cible qui a bougé avant de recevoir le clic est visée de nouveau", async () => {
-  const { rendu, clics } = await jouer({ places: [a(50), a(80)] });
+  const { rendu, clics, dits } = await jouer({ places: [a(50), a(80)] });
+  assert.deepEqual(dits, ["clic manqué : la cible a bougé de 30 px, visée de nouveau"]);
   assert.deepEqual(clics, [50, 80]);
   assert.equal(rendu.recu.touche, true);
 });
@@ -57,7 +61,7 @@ test("viser : la page partie avec le clic, il ne se refait pas", async () => {
   assert.deepEqual((await jouer({ places: [a(50), null], illisible: true })).clics, [50]);
 });
 test("viser : cible absente, aucun clic", async () => {
-  assert.deepEqual(await jouer({ places: [null] }), { rendu: null, clics: [] });
+  assert.deepEqual(await jouer({ places: [null] }), { rendu: null, clics: [], dits: [] });
 });
 test("viser : une cible qui bouge sans arrêt donne « pas pu vérifier », jamais un défaut de Kua", async () => {
   await assert.rejects(jouer({ places: Array.from({ length: 99 }, (_, i) => a(i)) }), /pas pu vérifier : la cible bouge/);

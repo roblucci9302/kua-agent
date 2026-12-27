@@ -4481,7 +4481,7 @@ export async function attendreStable(lire, { voulu = () => true, delaiMs } = {})
 // Un clic gauche qui sait s'il a touché sa cible (viser.mjs) ; null si elle est absente.
 function cliquerVise(client, document, trouver, temoin, lire, cliquer) {
   return viser({
-    lire, cliquer, delaiMs: DELAI_CAPACITE_MS, attendreValeur: (faire) => attendreValeur(faire, DELAI_MENU_MS),
+    lire, cliquer, dire: console.log, delaiMs: DELAI_CAPACITE_MS, attendreValeur: (faire) => attendreValeur(faire, DELAI_MENU_MS),
     armer: () => client.evaluer(armer(document, `(() => { ${OUTILS_PAGE} return (${trouver}); })()`, temoin)), recu: () => client.evaluer(RECU),
   }).catch((erreur) => { throw erreur.message.startsWith("pas pu vérifier") ? new EchecDemarrage(erreur.message) : erreur; });
 }

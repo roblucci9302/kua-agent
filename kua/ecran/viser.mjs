@@ -10,7 +10,7 @@ export const armer = (document, trouver, temoin = "null") => `(() => { const d =
   d.addEventListener('click', (e) => { const lu = (${temoin}); const el = (${trouver});
     globalThis.__kuaClicRecu = { touche: !!el && el.contains(e.target), temoin: lu }; }, { capture: true, once: true }); })()`;
 
-export async function viser({ lire, armer: guetter, cliquer, recu, attendreValeur, delaiMs, maintenant = Date.now }) {
+export async function viser({ lire, armer: guetter, cliquer, recu, attendreValeur, delaiMs, dire = () => {}, maintenant = Date.now }) {
   const fin = maintenant() + delaiMs;
   for (;;) {
     // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
@@ -28,6 +28,7 @@ export async function viser({ lire, armer: guetter, cliquer, recu, attendreValeu
     const ici = await lire().catch(() => null);
     const note = await recu().catch(() => ({ touche: true, temoin: null })); // la page est partie avec le clic
     if (note?.touche || !ici || (ici.x === point.x && ici.y === point.y)) return { point, recu: note };
+    dire(`clic manqué : la cible a bougé de ${Math.ceil(Math.hypot(ici.x - point.x, ici.y - point.y))} px, visée de nouveau`);
     if (maintenant() > fin) throw new Error("pas pu vérifier : la cible bouge sans arrêt, aucun clic ne l'a touchée");
   }
 }
