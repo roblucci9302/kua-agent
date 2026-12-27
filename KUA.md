@@ -238,7 +238,10 @@ Ajouté :
   carte, et l'écran dit pourquoi. Registre des dossiers ouverts abîmé (`kua/ecran/registre-abime.mjs`, essais
   `registre-abime.test.mjs`, scénario `registre-abime.json`) : `agent-registre-abime`, Kua fermé puis rouvert deux fois
   sur le même profil (`rouvrirKua`), la même commande à chaque ouverture ; `agent-registre-raccourci`, le projet ouvert par
-  un raccourci, refusé, puis le vrai dossier ouvert dans la même fenêtre (`ouvrirDansLaFenetre`). L'info-bulle du débit sous une
+  un raccourci, refusé, puis le vrai dossier ouvert dans la même fenêtre (`ouvrirDansLaFenetre`). Une commande ordinaire
+  sans carte (`kua/ecran/sans-carte.mjs`, essais `sans-carte.test.mjs`, scénario `sans-carte.json`), avec des réglages qui
+  ne disent rien des commandes, relus à la fin : `agent-sans-carte`, un petit travail entier (lire, chercher, lancer les
+  essais) ; `agent-efface-refus`, une commande ordinaire puis `rm`, refusé, redemandé et accepté. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
@@ -1140,6 +1143,35 @@ Marqués `kua_change` :
   mandataire réseau, posés dans le terminal de l'utilisateur, ne passent pas sans clic : l'agent les écrit dans la commande.
   Un dossier extérieur nommé dans la commande ne s'ouvre pas, seul `workdir` est demandé. Un programme qui survit à Kua et
   que Kua retrouve après un redémarrage est traité comme fermé : l'aide peut paraître à tort s'il avait été accepté.
+- **Une commande ordinaire ne demande plus d'accord (M12c-c)**. Mac, application, protection allumée : dans le bac fermé, une
+  commande `bash` ou un programme en arrière-plan part sans carte. Une seule règle change de sens, celle que le moteur écrit
+  d'origine (`bash`, `*`, « demander ») : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut
+  écrire, et elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Toute
+  autre règle garde son sens : celle de l'utilisateur, d'un mode, de la conversation, et le projet qui demande.
+  La carte reste pour : effacer (`rm`, `find -delete`, `git clean`…), publier ou déployer, une ligne cachée dans une autre
+  (`sh -c`, `eval`, un programme que seul le shell saura nommer), un `.env` nommé, ce que l'analyseur ne sait pas lire, un shell
+  qui n'est pas de la famille de `sh`, et tout appel où l'utilisateur a déjà cliqué (il ne partirait plus fermé). Un doute
+  donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`, `rmdir` et `unlink`.
+  Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
+  En arrière-plan, chaque commande non ordinaire de la ligne se demande aussi par son propre motif : une règle qui permet
+  `ls *` ne permet plus `ls` suivi d'autre chose.
+  Le fil dit pourquoi c'est parti : « parce que la protection de Kua l'entoure » (origine `protection`).
+  `migrateBashPermission` (Kilo) écrivait `bash: "allow"` dans les réglages d'un utilisateur qui en avait déjà : jamais pour
+  Kua, qui a toujours demandé. Un `allow` écrit par une version d'avant ne se distingue pas d'un choix : il reste.
+  Sur Mac, le raccourci qui approuve tout (Cmd+Alt+A), son entrée de palette et son réglage ne font plus rien et ne se
+  voient plus : le raccourci et l'entrée par `when`, le réglage à la construction (`kua/filtrer-manifeste.ts`).
+  À nous : `opencode/src/kua/sans-carte.ts` (la règle), `kilo-vscode/src/kua/approbation.ts` ; essais
+  `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
+  `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.
+  Modifié : `opencode/src/` `permission/index.ts`, `tool/shell.ts`, `kilocode/agent/index.ts`, `kilocode/config/config.ts`,
+  `kilocode/permission/provenance.ts`, `kilocode/session/prompt.ts`, `kilocode/tool/background-process.ts` ;
+  `kilo-ui/src/components/tool-approval.tsx` ; `kilo-vscode/` `package.json`, `src/commands/toggle-auto-approve.ts`.
+  Limites connues. C'est un garde-fou contre l'accident, pas une barrière : la liste reconnaît des mots, pas des intentions.
+  Un script du projet, `node -e` ou `python -c` peuvent encore effacer ou changer des fichiers **dans le projet**, sans
+  carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
+  jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
+  ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée. À l'inverse,
+  chercher le mot « deploy » montre une carte de trop.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.
