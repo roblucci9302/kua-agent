@@ -63,6 +63,18 @@ function detour(cle) {
   }
 }
 
+/** Les paquets qu'une page embarque depuis plusieurs dossiers, avec ce que pèse chacun de ces dossiers. */
+function copies(inputs) {
+  const paquets = {}
+  for (const [fichier, { bytesInOutput }] of Object.entries(inputs)) {
+    const [, dossier, nom] = fichier.match(/^(.*node_modules\/((?:@[^/]+\/)?[^/]+)\/)/) ?? []
+    if (!nom) continue
+    const dossiers = (paquets[nom] ??= {})
+    dossiers[dossier] = (dossiers[dossier] ?? 0) + bytesInOutput
+  }
+  return Object.fromEntries(Object.entries(paquets).filter(([, dossiers]) => Object.keys(dossiers).length > 1))
+}
+
 /** Ce qui pèse le plus dans chaque page du premier relevé, pour savoir quoi détourner ensuite. */
 function poids({ metafile }) {
   return Object.entries(metafile.outputs)
@@ -72,7 +84,7 @@ function poids({ metafile }) {
         .map(([fichier, entree]) => [fichier.replace(/^.*node_modules\//, ""), entree.bytesInOutput])
         .sort((a, b) => b[1] - a[1])
         .slice(0, 40)
-      return { nom, octets: sortie.bytes, lourds }
+      return { nom, octets: sortie.bytes, lourds, copies: copies(sortie.inputs) }
     })
 }
 
