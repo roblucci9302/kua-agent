@@ -10,7 +10,7 @@ defaults:
 jobs:
   mesure:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -26,9 +26,11 @@ jobs:
         working-directory: ./packages/opencode
         run: |
           for i in $(seq ${{ matrix.charge }}); do (while :; do :; done) & done
-          for i in $(seq 40); do
-            bun test --timeout 180000 ./test/kua/arriere-plan-ferme-reel.test.ts -t "ne relance pas un serveur" > "${RUNNER_TEMP}/un.txt" 2>&1 || echo "tour ${i} rouge" >> "${RUNNER_TEMP}/tout.txt"
+          for i in $(seq 45); do
+            bun test --timeout 180000 ./test/kua/arriere-plan-ferme-reel.test.ts > "${RUNNER_TEMP}/un.txt" 2>&1 || echo "tour ${i} rouge" >> "${RUNNER_TEMP}/tout.txt"
+            grep -a "^(fail)" "${RUNNER_TEMP}/un.txt" >> "${RUNNER_TEMP}/tout.txt" || true
+            [ "${SECONDS}" -gt 1300 ] && break
             grep -a "DEBUG-g1t" "${RUNNER_TEMP}/un.txt" >> "${RUNNER_TEMP}/tout.txt" || echo "tour ${i} sans mesure" >> "${RUNNER_TEMP}/tout.txt"
           done
           kill $(jobs -p) 2>/dev/null || true
-          sort "${RUNNER_TEMP}/tout.txt" | uniq -c | sort -rn | head -60
+          echo "tours : ${i}"; sort "${RUNNER_TEMP}/tout.txt" | uniq -c | sort -rn | head -60

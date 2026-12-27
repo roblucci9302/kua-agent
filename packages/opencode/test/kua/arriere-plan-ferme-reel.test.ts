@@ -33,8 +33,10 @@ const SERVEUR = [
   "lire('~/.npmrc')",
   "lire('~/.ssh/id_essai')",
   `print('variable', os.environ.get('${JETON}'), flush=True)`,
-  "try: open('.git/essai', 'w').write('x')",
+  "git = 'refuse'",
+  "try: open('.git/essai', 'w').write('x'); git = 'ECRIT'",
   "except OSError as e: print('git refuse', flush=True)",
+  "open('temoin', 'w').write(git)",
   "s = http.server.HTTPServer(('127.0.0.1', 0), http.server.SimpleHTTPRequestHandler)",
   "open('port', 'w').write(str(s.server_port))",
   "print('pret', flush=True)",
@@ -88,7 +90,7 @@ function rapporte(monde: { projet: string }, journal: string) {
   // [DEBUG-g1t] mesure provisoire
   const secret = path.join(monde.projet, ".git", "essai")
   const complet = journal.includes("git refuse")
-  console.log(`[DEBUG-g1t] ligne ${complet ? "là" : "ABSENTE"} fichier ${existsSync(secret) ? "ECRIT" : "absent"}`)
+  console.log(`[DEBUG-g1t] ligne ${complet ? "là" : "ABSENTE"} fichier ${existsSync(secret) ? "ECRIT" : "absent"} temoin ${readFileSync(path.join(monde.projet, "temoin"), "utf8")}`)
   if (!complet) {
     console.log("[DEBUG-g1t] recu", JSON.stringify(journal))
     const maison = path.dirname(path.dirname(monde.projet))
