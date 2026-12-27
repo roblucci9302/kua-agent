@@ -785,12 +785,18 @@ export async function connecter(urlWs, surEvenement) {
   return { envoyer, evaluer, fermer: () => ws.close() };
 }
 
+// Faux seulement si la dernière lecture a abouti : une lecture en erreur ne dit pas que le fait est absent.
 async function attendreCondition(client, expression, delaiMs) {
   const fin = Date.now() + delaiMs;
+  let panne = null;
   while (Date.now() < fin) {
-    if (await client.evaluer(expression).catch(() => false)) return true;
+    try {
+      if (await client.evaluer(expression)) return true;
+      panne = null;
+    } catch (erreur) { panne = erreur; }
     await attendre(PAS_SONDAGE_MS);
   }
+  if (panne) throw new EchecDemarrage(`pas pu vérifier : lecture impossible (${panne.message.split("\n")[0]})`);
   return false;
 }
 
@@ -1868,17 +1874,23 @@ const DELAI_REPOS_MS = 10_000;
 const ATTENTE_APRES_REFUS_MS = 10_000;
 const REPOS_APRES_CLIC_MS = 300;
 
-export function lireJournalFaux(espace) {
+// Un journal pas encore écrit est vide ; illisible ou abîmé, il ne dit pas « aucune demande ». La ligne sans fin de ligne
+// est en cours d'écriture : elle sera lue la fois suivante.
+function lignesJournal(chemin, retenue) {
   try {
-    return readFileSync(espace.journalFaux, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  } catch { return []; }
+    return readFileSync(chemin, "utf8").split("\n").slice(0, -1).filter(retenue).map((l) => JSON.parse(l));
+  } catch (erreur) {
+    if (erreur.code === "ENOENT") return [];
+    throw new EchecDemarrage(`pas pu vérifier : journal illisible (${erreur.code ?? erreur.message})`);
+  }
+}
+export function lireJournalFaux(espace) {
+  return lignesJournal(espace.journalFaux, Boolean);
 }
 // Une ligne JSON par demande ; les autres lignes (port annoncé, avis de Node) ne comptent pas, ni celles d'une étape finie
 // (espace.demandesPassees, ouvrirSansServeur).
 export function lireJournalPasserelle(espace) {
-  try {
-    return readFileSync(espace.journalPasserelle, "utf8").split("\n").filter((l) => l.startsWith("{")).slice(espace.demandesPassees ?? 0).map((l) => JSON.parse(l));
-  } catch { return []; }
+  return lignesJournal(espace.journalPasserelle, (l) => l.startsWith("{")).slice(espace.demandesPassees ?? 0);
 }
 // Requêtes qui proposent des outils (les requêtes de titre, sans outils, sont exclues).
 const requetesAOutils = (journal) => journal.filter((r) => Array.isArray(r.outils) && r.outils.length > 0);
