@@ -19,7 +19,8 @@ import { RulesMigrator } from "../rules-migrator"
 import { WorkflowsMigrator } from "../workflows-migrator"
 import { McpMigrator } from "../mcp-migrator"
 import { IgnoreMigrator } from "../ignore-migrator"
-import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2
+import { Flag } from "@opencode-ai/core/flag/flag" // kua_change: M12c-c
+import { CLIENT_DE_KUA, concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2, M12c-c
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { aCompleter, ecrire, ecrireSien, exigerSienSain, recoitDuProjet, sain } from "@/kua/reglages-ecriture" // kua_change
@@ -528,6 +529,8 @@ export namespace KilocodeConfig {
         () => undefined,
         (err) => log.warn("failed to record bash permission migration", { path: marker, err }),
       )
+    // kua_change: Kua always asked before a command: there is no older behaviour to keep, and `allow` would delete without asking
+    if (Flag.KILO_CLIENT === CLIENT_DE_KUA) return done()
     const files = GLOBAL_CONFIG_FILES.map((f) => path.join(Global.Path.config, f))
     const legacy = path.join(Global.Path.config, "config")
     const existing = files.filter((f) => !absent(f)) // kua_change: a broken link is a file that cannot be read
