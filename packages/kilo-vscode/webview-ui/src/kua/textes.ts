@@ -356,11 +356,11 @@ const BAC: Record<Langue, Record<string, string>> = {
     "prompt.action.sandbox.disabled":
       "La protection est désactivée. Clique pour que les commandes de l'agent n'écrivent que dans le projet et ne lisent pas tes clés.",
     "prompt.action.sandbox.description.enabled":
-      "Les commandes n'écrivent que dans le projet et les dossiers temporaires. Tes clés et tes mots de passe ne se lisent pas.",
+      "Les commandes n'écrivent que dans le projet et les dossiers temporaires. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
     "prompt.action.sandbox.description.escalation":
       "Tes règles d'autorisation valent aussi sous protection. Quand git doit écrire dans le dépôt, ou qu'une commande doit sortir de la protection, Kua te demande toujours.",
     "settings.sandboxing.enabled.description":
-      "Les commandes de l'agent n'écrivent que dans le projet et les dossiers temporaires, et ne lisent ni tes clés ni tes mots de passe. Activé par défaut sur Mac.",
+      "Les commandes de l'agent n'écrivent que dans le projet et les dossiers temporaires. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés. Activé par défaut sur Mac.",
   },
   en: {
     "notification.permission.titleSandboxEscalation": "Let git write to the repository?",
@@ -371,11 +371,11 @@ const BAC: Record<Langue, Record<string, string>> = {
     "prompt.action.sandbox.disabled":
       "Protection is off. Click so that agent commands only write to the project and can't read your keys.",
     "prompt.action.sandbox.description.enabled":
-      "Commands only write to the project and temporary folders. Your keys and passwords can't be read.",
+      "Commands only write to the project and temporary folders. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
     "prompt.action.sandbox.description.escalation":
       "Your permission rules also apply under protection. When git must write to the repository, or a command must leave the protection, Kua always asks.",
     "settings.sandboxing.enabled.description":
-      "Agent commands only write to the project and temporary folders, and can't read your keys or passwords. On by default on Mac.",
+      "Agent commands only write to the project and temporary folders. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed. On by default on Mac.",
   },
 }
 
