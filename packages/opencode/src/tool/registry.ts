@@ -7,7 +7,7 @@ import { SessionCompaction } from "@/session/compaction" // kilocode_change - co
 import { QuestionTool } from "./question"
 // kilocode_change start
 import { SuggestTool } from "../kilocode/suggestion/tool"
-import { pourLeModele, propose } from "@/kua/consignes-modele" // kua_change: outils tels que Kua les envoie
+import { pourLeModele, resultatsPourKua, propose } from "@/kua/consignes-modele" // kua_change: outils tels que Kua les envoie
 import { Command } from "@/command"
 // kilocode_change end
 import { ShellTool } from "./shell"
@@ -456,7 +456,7 @@ const layer = Layer.effect(
               .join("\n"),
             parameters: output.parameters,
             jsonSchema,
-            execute: tool.execute,
+            execute: resultatsPourKua(tool.id, tool.execute), // kua_change: la mémoire du projet sans Kilo
             formatValidationError: tool.formatValidationError,
           }
           return ToolNetwork.isBuiltin(tool) ? ToolNetwork.builtin(result) : result

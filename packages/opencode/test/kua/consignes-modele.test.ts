@@ -5,6 +5,9 @@
 // Les consignes qu'aucun nom ne choisit (`model.prompt`) passent par la fonction publique `SystemPrompt.provider`.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { MockLanguageModelV3 } from "ai/test"
+import { mkdirSync, rmSync } from "node:fs"
+import path from "node:path"
+import { z } from "zod"
 import { IDENTITE, RETOUCHES, pourLeModele, propose, type Retouche } from "@/kua/consignes-modele"
 import { MemoryModel } from "@/kilocode/memory/ports"
 import { BUILTIN_SKILLS } from "@/kilocode/skills/builtin"
@@ -165,6 +168,56 @@ beforeAll(async () => {
 }, DELAI)
 
 afterAll(toutFermer, 30_000)
+
+/** Un souvenir de l'utilisateur qui porte les mots que Kua retire : il doit ressortir tel quel. */
+const SOUVENIR = "Le prototype Kilo memory garde ce nom."
+const ACCORDS = { permission: { kilo_memory_recall: "allow", kilo_memory_save: "allow", bash: "allow" } }
+
+const Partie = z.object({
+  type: z.string(),
+  tool: z.string().optional(),
+  state: z.object({ status: z.string(), title: z.string().optional(), output: z.string().optional() }).optional(),
+})
+const Messages = z.array(z.object({ parts: z.array(Partie) }))
+
+/** Un projet à la mémoire allumée, avec le souvenir, et de quoi faire appeler un outil au modèle. */
+async function memoire(moteur: Awaited<ReturnType<typeof monter>>, nom: string) {
+  const dossier = moteur.projet(nom)
+  const route = async (chemin: string, corps?: object) => {
+    const reponse = await moteur.appeler(chemin, {
+      projet: dossier,
+      methode: "POST",
+      corps: corps && JSON.stringify(corps),
+    })
+    const rendu = await reponse.text()
+    if (!reponse.ok) throw new Error(`pas pu vérifier : ${chemin} ${reponse.status} ${rendu}`)
+    return rendu
+  }
+  const { root } = z.object({ root: z.string() }).parse(JSON.parse(await route("/memory/enable")))
+  await route("/memory/remember", { text: SOUVENIR })
+
+  /** Le titre et la sortie que le fil affiche ; la sortie est aussi celle qui repart au modèle. */
+  const jouer = async (outil: string, entree: Record<string, unknown>) => {
+    const session = await moteur.session(dossier)
+    moteur.scene.outil = { nom: outil, entree }
+    try {
+      const [, suite] = await moteur.message(dossier, session)
+      const reponse = await moteur.appeler(`/session/${session}/message`, { projet: dossier })
+      const rendu = Messages.parse(await reponse.json())
+        .flatMap((message) => message.parts)
+        .find((partie) => partie.type === "tool" && partie.tool === outil)?.state
+      const { title, output } = rendu ?? {}
+      if (rendu?.status !== "completed" || title === undefined || output === undefined)
+        throw new Error(`pas pu vérifier : ${outil} n'a pas rendu de résultat : ${JSON.stringify(rendu)}`)
+      if (suite) expect(texteParti(suite)).toContain(output)
+      else throw new Error(`pas pu vérifier : le résultat de ${outil} n'est pas reparti au modèle`)
+      return { title, output }
+    } finally {
+      moteur.scene.outil = undefined
+    }
+  }
+  return { root, route, jouer }
+}
 
 async function demande(modele: string) {
   const dossier = tenu.projet(modele)
@@ -406,6 +459,106 @@ describe("kua consignes du modele", () => {
       expect(texteParti(code)).toContain("after the session or Kilo exits")
       const review = await ailleurs.commander(dossier, await ailleurs.session(dossier), "review")
       expect(texteParti(review)).toContain("You are Kilo Code, an expert code reviewer")
+    },
+    DELAI,
+  )
+
+  test(
+    "nominal : mémoire : recherche et catalogue disent Project memory, le souvenir et la demande restent intacts",
+    async () => {
+      const { jouer } = await memoire(await monter({ reglages: ACCORDS }), "rappel")
+
+      const trouve = await jouer("kilo_memory_recall", { mode: "search", query: "prototype" })
+      expect(trouve.title).toMatch(/^Project memory search: \d+ hits?$/)
+      expect(trouve.output).toContain(SOUVENIR)
+
+      const rien = await jouer("kilo_memory_recall", { mode: "typed", query: "zorglub" })
+      expect(rien).toEqual({ title: "Project memory typed: no results", output: "No typed memory matched the query." })
+
+      const sans = await jouer("kilo_memory_recall", { mode: "search" })
+      expect(sans.title).toBe("Project memory search: no query")
+
+      const catalogue = await jouer("kilo_memory_recall", { mode: "catalog", query: "Kilo memory" })
+      expect(catalogue.title).toMatch(/^Project memory catalog: \d+ entr(y|ies)$/)
+      expect(catalogue.output).toContain("# Project Memory Catalog (")
+      expect(catalogue.output).not.toContain("# Kilo Memory Catalog")
+      expect(catalogue.output).toContain('filter "Kilo memory"')
+      expect(catalogue.output).toContain(SOUVENIR)
+    },
+    DELAI,
+  )
+
+  test(
+    "nominal : mémoire : enregistrement, correction, oubli et abstention disent Project memory",
+    async () => {
+      const { jouer } = await memoire(await monter({ reglages: ACCORDS }), "ecriture")
+      const titre = async (entree: Record<string, unknown>) => (await jouer("kilo_memory_save", entree)).title
+
+      expect(await titre({ action: "remember", text: "Les essais tournent en ligne." })).toBe("Project memory saved: 1 op")
+      expect(await titre({ action: "correct", text: "Les constructions aussi." })).toBe(
+        "Project memory correction saved: 1 op",
+      )
+      expect(await titre({ action: "forget", query: SOUVENIR })).toMatch(/^Project memory updated: \d+ removed$/)
+      expect(await titre({ action: "forget" })).toBe("Project memory forget: no query")
+      expect(await titre({ action: "remember" })).toBe("Project memory remember: no text")
+      expect(await titre({ action: "skip" })).toBe("Project memory skipped: out of scope")
+    },
+    DELAI,
+  )
+
+  test(
+    "limite : mémoire éteinte pendant que le modèle répond : le refus dit Project memory",
+    async () => {
+      const moteur = await monter({ reglages: ACCORDS })
+      const { route, jouer } = await memoire(moteur, "eteinte")
+      for (const [outil, entree] of [
+        ["kilo_memory_recall", { mode: "catalog" }],
+        ["kilo_memory_save", { action: "remember", text: "x" }],
+      ] as const) {
+        await route("/memory/enable")
+        moteur.arrivee.jouer = async () => void (await route("/memory/disable"))
+        expect(await jouer(outil, entree)).toEqual({
+          title: "Project memory: disabled",
+          output: "Project memory is disabled for this project.",
+        })
+      }
+    },
+    DELAI,
+  )
+
+  test(
+    "échec : mémoire illisible : l'erreur dit Project memory",
+    async () => {
+      const { root, jouer } = await memoire(await monter({ reglages: ACCORDS }), "illisible")
+      // Un dossier à la place d'un fichier de mémoire : la lecture échoue pour de vrai.
+      rmSync(path.join(root, "project.md"), { force: true })
+      mkdirSync(path.join(root, "project.md"))
+      const rendu = await jouer("kilo_memory_recall", { mode: "catalog" })
+      expect(rendu.title).toBe("Project memory: error")
+      expect(rendu.output).toStartWith("Project memory recall failed: ")
+    },
+    DELAI,
+  )
+
+  test(
+    "limite : un autre outil que ceux de la mémoire n'est pas retouché",
+    async () => {
+      const { jouer } = await memoire(await monter({ reglages: ACCORDS }), "autre")
+      const rendu = await jouer("bash", { command: "echo 'Kilo memory: intact'", description: "Kilo memory: essai" })
+      expect(rendu.title).toBe("Kilo memory: essai")
+      expect(rendu.output).toStartWith("Kilo memory: intact")
+    },
+    DELAI,
+  )
+
+  test(
+    "limite : hors de l'application, les résultats de la mémoire restent ceux de Kilo",
+    async () => {
+      const ailleurs = await monter({ reglages: ACCORDS, environnement: { KILO_CLIENT: AILLEURS } })
+      const { jouer } = await memoire(ailleurs, "ailleurs-memoire")
+      const rendu = await jouer("kilo_memory_recall", { mode: "catalog" })
+      expect(rendu.title).toStartWith("Kilo memory catalog: ")
+      expect(rendu.output).toContain("# Kilo Memory Catalog (")
     },
     DELAI,
   )

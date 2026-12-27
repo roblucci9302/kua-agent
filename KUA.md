@@ -370,7 +370,7 @@ Ajouté :
   demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
   reviendraient à chaque reprise, et un marqueur dans un `.txt` partirait au modèle) : le module remplace ou retire des
   passages exacts. Modifiés (`kua_change`), dans le moteur : `session/system.ts` (âme, consignes par famille, liste des
-  skills), `tool/registry.ts` (descriptions, `suggest`), `skill/index.ts` (contenu du skill `kilo-config`),
+  skills), `tool/registry.ts` (descriptions, `suggest`, résultats de la mémoire), `skill/index.ts` (contenu du skill `kilo-config`),
   `command/index.ts` (`/init`), et sous `kilocode/` : `review/command.ts` (`/review`), `session/prompt.ts` (mode plan),
   `system-prompt.ts` (consignes de la mémoire), `memory/ports.ts` (résumé et tri de la mémoire), `tool/task.ts` et
   `tool/background-process.ts` (champs de schéma), `tool/agent-manager.ts` (résultat d'une ouverture de session).
@@ -379,8 +379,10 @@ Ajouté :
   `beast.txt` imposait des recherches web à chaque demande et la création d'un fichier `.env`.
   Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de modèles et par chemin ; décor partagé avec la
   pesée : `test/kua/demande-kua.ts`.
-  Restent : les résultats et titres des outils de mémoire (« Kilo memory … »), et les descriptions des outils que Kua
-  ne propose pas (`notify_user`, `send_file`, `generate_image`).
+  Les titres et résultats des outils de mémoire (lus dans le fil, envoyés au modèle) disent « Project memory » :
+  `tool/registry.ts` retouche l'en-tête de ce que ces deux outils rendent, jamais la suite, où viennent les souvenirs et
+  la demande de l'utilisateur. `packages/kilo-memory` ne change pas.
+  Restent : les descriptions des outils que Kua ne propose pas (`notify_user`, `send_file`, `generate_image`).
   À chaque reprise de Kilo : l'essai rouge nomme le passage changé (`<fichier> : <début>`) ; relire le texte neuf et
   ajuster sa ligne. Lire aussi les fichiers de consignes neufs ou modifiés (un nouveau nom de Kilo n'est vu que dans ceux
   que l'essai choisit) et ajouter une famille à l'essai si `system.ts` choisit un fichier de plus.

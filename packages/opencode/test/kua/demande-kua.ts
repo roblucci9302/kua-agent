@@ -71,11 +71,23 @@ export async function monter({
     table: [haiku, ...inventes.map((id) => ({ ...haiku, id, nom: id }))],
   })
   const corps: string[] = []
+  // Un geste à jouer quand la prochaine demande avec des outils arrive, avant que le modèle réponde : ses outils sont
+  // déjà proposés, aucun n'est encore exécuté.
+  const arrivee: { jouer?: () => Promise<void> } = {}
+  const avecOutils = (un: string) => Array.isArray((JSON.parse(un) as { tools?: unknown }).tools) // as : lu
   const relais = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: async (requete) => {
-      if (requete.method === "POST") corps.push(await requete.clone().text())
+      if (requete.method === "POST") {
+        const recu = await requete.clone().text()
+        corps.push(recu)
+        const jouer = avecOutils(recu) ? arrivee.jouer : undefined
+        if (jouer) {
+          arrivee.jouer = undefined
+          await jouer()
+        }
+      }
       return passerelle.passerelle(requete)
     },
   })
@@ -105,7 +117,6 @@ export async function monter({
     for (const [fichier, contenu] of Object.entries(fichiers)) writeFileSync(path.join(dossier, fichier), contenu)
     return dossier
   }
-  const avecOutils = (un: string) => Array.isArray((JSON.parse(un) as { tools?: unknown }).tools) // as : lu
   const reference = (modele: string) => `${haiku.fournisseur}/${modele}`
   /** Envoie au moteur et rend les corps des demandes avec outils parties depuis, dans l'ordre. */
   const demandes = async (chemin: string, dossier: string, demande: object) => {
@@ -137,6 +148,7 @@ export async function monter({
     commander,
     appeler: moteur.appeler,
     scene: passerelle.scene,
+    arrivee,
     session: (dossier: string) => moteur.ouvrirSession(dossier),
   }
 }
