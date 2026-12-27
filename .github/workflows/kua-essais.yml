@@ -198,6 +198,7 @@ jobs:
         ./test/kilocode/marketplace-plugin.test.ts
         ./test/kilocode/config/config.test.ts
         ./test/kilocode/server/config-overlay.test.ts
+        ./test/kilocode/server/config-sources.test.ts
         ./test/kilocode/server/tui-config.test.ts
         ./test/kilocode/snapshot-track-timeout.test.ts
         ./test/kilocode/mcp-migrator.test.ts
@@ -290,7 +291,7 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
-        kua reglages : fichier casse >=74
+        kua reglages : fichier casse >=76
         kua reglages : ecriture >=21
         kua projet : autorisations >=85
         kua racine >=13

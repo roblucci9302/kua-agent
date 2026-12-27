@@ -635,6 +635,35 @@ describe("kua reglages : fichier casse", () => {
       else expect(readFileSync(duProjet, "utf8")).toContain("autre")
     })
 
+  essai("retirer l'agent d'un projet sans dépôt laisse celui de l'utilisateur qui porte le même nom", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    rmSync(path.join(projet, ".git"), { recursive: true })
+    const agent = { "agents/mien.md": "---\ndescription: essai\n---\nmoi\n", "kilo.jsonc": JSON.stringify(MIEN) }
+    const places = [projet, maison].map((ou) => path.join(ou, ".kilo"))
+    for (const place of places) poser(place, agent)
+    // as : le retrait ne lit que `native`, `source` et `options`
+    const demande = { name: "mien", agent: { name: "mien", options: {} } as never, dirs: places, directory: projet }
+    await AgentsDeKilo.remove({ ...demande, worktree: "/", scope: "project" })
+    const reste = places.map((place) => [
+      existsSync(path.join(place, "agents", "mien.md")),
+      readFileSync(path.join(place, "kilo.jsonc"), "utf8").includes("moi"),
+    ])
+    expect(reste).toEqual([
+      [false, false],
+      [true, true],
+    ])
+  })
+
+  essai("la page dit quel fichier de l'utilisateur l'emporte sur un réglage que le projet n'a pas encore écrit", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    rmSync(path.join(projet, ".git"), { recursive: true })
+    poser(maison, { ".kilo/kilo.jsonc": JSON.stringify({ model: "un/modele" }) })
+    const lieu = { scope: "project", directory: projet, worktree: "/" } as const
+    const cache = await KilocodeConfigOverlay.shadow({ ...lieu, patch: { model: "autre/modele" } })
+    expect(cache?.path).toBe(path.join(maison, ".kilo", "kilo.jsonc"))
+    expect(await KilocodeConfigOverlay.shadow({ ...lieu, patch: { username: "autre" } })).toBeUndefined()
+  })
+
   essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
     const { projet } = monde({ "ailleurs/vrai.jsonc": AVANT })
     const vrai = fichier("ailleurs/vrai.jsonc")
