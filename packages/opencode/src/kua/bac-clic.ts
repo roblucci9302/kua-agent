@@ -15,7 +15,7 @@ import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome } from "@/permission"
 import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
 import { suivreSansDetour } from "./bac-racines"
-import { attester, motifsDe, motifsOrdinaires, toujours, type Ligne } from "./sans-carte"
+import { attester, motifsDe, toujours, type Ligne } from "./sans-carte"
 
 const DOSSIER_EXTERIEUR = "external_directory"
 
@@ -54,7 +54,7 @@ export const questionDeLaCommande = Effect.fn("KuaBac.questionDeLaCommande")(fun
   if (!(yield* current)?.filesystem.kua) return demande
   const patterns = [...new Set([...demande.patterns, ...motifsDe(ligne)])]
   const question = { ...demande, patterns, always: toujours(ligne, demande.always) }
-  return accordsDe(extra).clic ? question : attester(question, motifsOrdinaires(ligne))
+  return accordsDe(extra).clic ? question : attester(question, ligne)
 })
 
 interface Appel {

@@ -28,12 +28,8 @@ const estDOrigine = ({ permission, pattern, action }: Permission.Rule) =>
 export const marquer = (regles: Permission.Ruleset): Permission.Ruleset =>
   regles.map((regle) => (regle.permission === "bash" ? { ...regle, [MARQUE]: true } : regle))
 
-/** Ce que l'outil atteste : chaque motif ordinaire, avec les commandes qu'il couvre. */
-export type Attestes = ReadonlyMap<string, readonly Commande[]>
-
-/** Joint à la demande les motifs que l'outil atteste. Seuls `bash` et `background_process` l'appellent. */
-export const attester = <T extends object>(demande: T, motifs: Attestes): T =>
-  motifs.size > 0 ? { ...demande, [ATTESTE]: motifs } : demande
+/** Joint à la demande la ligne que l'outil a reçue et lue. Seuls `bash` et `background_process` l'appellent. */
+export const attester = <T extends object>(demande: T, ligne: Ligne): T => ({ ...demande, [ATTESTE]: ligne })
 
 // --- Les règles que quelqu'un a écrites -----------------------------------------------------------------------------
 
@@ -62,17 +58,17 @@ const motsDeLaRegle = ({ pattern }: Permission.Rule) =>
     .filter((mot) => mot !== "")
 
 /**
- * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil l'atteste, et si aucune règle écrite qui
- * demande ou refuse n'a tous ses mots dans la commande. Rien ne lève cela : une permission ou un « toujours » a déjà répondu
- * quand il nomme la commande telle qu'elle est écrite. `enVigueur` : toutes les règles qui s'appliquent, sans ordre.
+ * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil atteste qu'il est ordinaire, et si aucune
+ * règle écrite qui demande ou refuse n'a tous ses mots dans la ligne entière, telle que l'outil l'a reçue. Rien ne lève
+ * cela : une permission ou un « toujours » a déjà répondu quand il nomme la commande telle qu'elle est écrite. `enVigueur` :
+ * toutes les règles qui s'appliquent, sans ordre.
  */
 export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: Permission.Ruleset) {
   if (!(MARQUE in regle) || !estDOrigine(regle)) return false
   // as : `attester` est seul à tenir cette clé, et n'y range que cela.
-  const attestes = ATTESTE in demande ? (demande[ATTESTE] as Attestes) : undefined
-  const commandes = attestes?.get(motif)
-  if (!commandes) return false
-  const texte = nu([motif, ...commandes.flatMap(({ mots }) => mots)].join(" ")).toLowerCase()
+  const ligne = ATTESTE in demande ? (demande[ATTESTE] as Ligne) : undefined
+  if (!ligne || !motifsOrdinaires(ligne).includes(motif)) return false
+  const texte = nu(ligne.texte).toLowerCase()
   return !quiDemandent(enVigueur).some((une) => motsDeLaRegle(une).every((mot) => texte.includes(mot)))
 }
 
@@ -155,11 +151,10 @@ export function lireCommande(noeud: Node): Lue {
 export const motifsDe = ({ commandes, perdus }: Ligne) => [...commandes.flatMap(({ motifs }) => motifs), ...perdus]
 
 /** Les motifs qui partent sans carte : ceux dont toutes les commandes sont ordinaires, si la ligne ne nomme aucun secret. */
-export function motifsOrdinaires({ texte, commandes, perdus }: Ligne): Attestes {
-  if (nommeUnSecret(texte)) return new Map()
+function motifsOrdinaires({ texte, commandes, perdus }: Ligne): string[] {
+  if (nommeUnSecret(texte)) return []
   const reserves = new Set([...perdus, ...commandes.filter((une) => !ordinaire(une)).flatMap(({ motifs }) => motifs)])
-  const ordinaires = [...new Set(commandes.flatMap(({ motifs }) => motifs))].filter((motif) => !reserves.has(motif))
-  return new Map(ordinaires.map((motif) => [motif, commandes.filter(({ motifs }) => motifs.includes(motif))]))
+  return commandes.flatMap(({ motifs }) => motifs).filter((motif) => !reserves.has(motif))
 }
 
 /** Ce que « toujours » peut garder : tout si la ligne est ordinaire ; sinon, seulement effacer en clair. */

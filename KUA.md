@@ -1163,9 +1163,11 @@ Marqués `kua_change` :
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
   Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
   plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
-  La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la commande, où qu'ils soient : jokers
-  retirés, chemin réduit à son dernier morceau, sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x`
-  et `npm --prefix app install x`, pas pour `npm test`. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
+  La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la ligne, où qu'ils soient : jokers retirés,
+  chemin réduit à son dernier morceau, sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x` et
+  `npm --prefix app install x`, pas pour `npm test`. La ligne est lue entière, telle que l'outil l'a reçue : variables,
+  boucles et commentaires compris. Une règle qui touche une de ses commandes fait donc demander toutes celles qu'aucune
+  permission ne nomme. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
   partir, avant, la commande qu'ils nomment telle qu'elle est écrite. Sans règle qui demande ou refuse, rien ne s'ajoute.
   Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
   demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
