@@ -18,6 +18,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
+import { calmer } from "./calme.mjs";
 import { argumentsKua, connecter, langueDuSysteme, preparerEspace } from "./mesurer-coque.mjs";
 
 const ID_AGENT = "kua.agent";
@@ -397,8 +398,6 @@ const VARIANTES = {
   "caches-faits": { caches: true },
 };
 
-// Une machine de GitHub indexe son disque pendant ses premières minutes (Spotlight) : jusqu'aux trois quarts du processeur,
-// pris à l'application mesurée. L'indexation est coupée, puis on attend que la machine soit au repos.
 async function calmerLaMachine() {
   const occupation = async () => {
     const releve = suivreProcesseur(Date.now());
@@ -409,14 +408,9 @@ async function calmerLaMachine() {
     return pris / (apres[0] - avant[0]);
   };
   const noter = (nom, s) => { console.log(`${nom} : ${s.toFixed(2)}`); appendFileSync(TSV, `${preparation}\tmachine\t${nom}\t${s.toFixed(3)}\n`); };
-  noter("cœurs occupés sans Kua, à l'arrivée", await occupation());
-  if (preparation === "indexation") return;
-  execFileSync("sudo", ["-n", "mdutil", "-a", "-i", "off"], { stdio: "ignore" });
-  const fin = Date.now() + 120_000;
-  let pris = await occupation();
-  while (pris > 0.4 && Date.now() < fin) pris = await occupation();
-  if (pris > 0.4) console.log(`::warning::machine toujours occupée après 120 s (${pris.toFixed(2)} cœur(s)) : mesure à lire avec ce bruit`);
-  noter("cœurs occupés sans Kua, indexation coupée", pris);
+  await calmer({ preparation, occupation, noter, attendre,
+    couper: () => execFileSync("sudo", ["-n", "mdutil", "-a", "-i", "off"], { stdio: "ignore" }),
+    dire: (texte) => console.log(texte) });
 }
 
 async function comparer() {
