@@ -17,7 +17,7 @@ import {
 } from "node:fs"
 import path from "node:path"
 import type { Tool as AITool } from "ai"
-import { Effect, Exit, Layer, Schema } from "effect"
+import { Effect, Exit, Fiber, Layer, Schema } from "effect"
 import { ChildProcessSpawner, make as faireUnLanceur } from "effect/unstable/process/ChildProcessSpawner"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
@@ -944,5 +944,46 @@ describe("kua regle ecrite", () => {
       ["docker push x", "npx vercel@latest --prod", "./node_modules/.bin/vercel dev", "npm run push"].map((une) => `true || ${une}`),
     )
     await sansQuestion(monde(), ['node -e "const a = []; a.push(1)"', "node essai.js pushed vercel.json"])
+  }, DELAI)
+
+  test("… mais pas au milieu d'un texte ; une ligne cachée qui met en ligne demande toujours", async () => {
+    await sansQuestion(monde(), ['node essai.js "fix push"', 'git log --grep "fix push"'])
+    // Écrire dans l'historique a sa propre question : celle de la commande n'a plus lieu d'être.
+    expect(questions(await une(monde(), 'git commit -m "fix push"'))).not.toContain("bash")
+    await uneQuestion(monde(), ['bash -c "docker push x"', "true || vercel --prod", 'true || docker "push" x'])
+  }, DELAI)
+
+  test("une règle sur un dossier : son programme demande hors de la liste d'origine, et part s'il y est", async () => {
+    const ici = monde({ permission: { bash: { "node /ailleurs/appli/*": "deny", "cat secrets/*": "deny" } } })
+    const [issue] = await uneQuestion(ici, [ORDINAIRE])
+    // « Toujours » s'écrirait après la règle, et la lèverait.
+    expect(issue!.demandes[0]!.always).toEqual([])
+    await sansQuestion(ici, ["cat a.txt", "npm test"])
+  }, DELAI)
+
+  test("en Ask et en Plan, une règle de l'utilisateur que le moteur écrit aussi vaut encore", async () => {
+    const ici = monde({ permission: { bash: { "git *": "deny", "gh *": "ask" } } })
+    for (const nom of ["ask", "plan"]) {
+      await uneQuestion(ici, ["git log --oneline", "gh pr view 1"], { nom })
+      await sansQuestion(ici, ["cat a.txt"], { nom })
+    }
+  }, DELAI)
+
+  test("en arrière-plan, protection éteinte : une permission ne vaut que pour sa commande, pas pour la suite de la ligne", async () => {
+    const id = `regle_ecrite_${rang++}`
+    const ici = monde({ permission: { bash: { "git *": "ask", "git log *": "allow" } } })
+    const issues = await parler(
+      ici,
+      (bash, _write, fond) =>
+        Effect.gen(function* () {
+          yield* appeler(bash, { command: "cat a.txt", description: "essai" })
+          yield* SandboxPolicy.toggle(SessionID.make(`ses_kua_bac_${id}`))
+          return yield* Effect.forEach(["git log --oneline", "git log --oneline; git status"], (command) =>
+            appeler(fond, { action: "monitor", command }),
+          )
+        }),
+      { id },
+    )
+    expect(issues.map(questions)).toEqual([[], ["bash"]])
   }, DELAI)
 })
