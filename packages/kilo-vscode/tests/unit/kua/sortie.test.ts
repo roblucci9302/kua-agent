@@ -49,6 +49,9 @@ describe("kua bac : sortie ecran", () => {
       ["projet", "ouvre le vrai dossier", "open the real folder"],
       ["moteur", "Redémarre Kua", "Restart Kua"],
       ["reglage", "dans les réglages", "in the settings"],
+      ["perdu", "ne sait plus où menait", "no longer knows where"],
+      ["perdu", "le vrai dossier, pas un raccourci", "the real folder instead of a shortcut"],
+      ["disque", "ibère de la place sur le disque", "ree some disk space"],
     ] as const
     for (const [remede, francais, anglais] of cas) {
       // La phrase exacte du moteur, précédée de ce que son erreur ajoute.

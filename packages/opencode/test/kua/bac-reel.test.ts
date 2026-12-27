@@ -30,11 +30,9 @@ import { TestConfig } from "../fixture/config"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
 import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
 import { couche, type Services } from "./decor-outils"
-import { MARQUE, type Demande } from "./moteur-successif"
+import { moteurNeuf, moteurQuiVit } from "./moteur-successif"
 
 const DELAI = 60_000
-/** Un moteur neuf écrit ses journaux avec son rendu. */
-const SORTIE_MAX = 64 * 1024 * 1024
 const HOME_REEL = process.env.HOME
 const CLIENT_REEL = process.env.KILO_CLIENT
 
@@ -185,24 +183,6 @@ const lireSiPresent = (fichier: string) => (existsSync(fichier) ? readFileSync(f
 
 function gitDehors(monde: Monde, ...args: string[]) {
   return execFileSync("git", args, { cwd: monde.projet, encoding: "utf8" }).trim()
-}
-
-/** Kua redémarré : un moteur neuf ouvre `dossier` et y lance une commande. Rend sa sortie, ou la raison du refus. */
-function moteurNeuf(monde: Monde, dossier: string, commande: string, ajouts: string[] = []): string {
-  return moteurQuiVit(monde, { dossier, commande, ajouts })[0] ?? ""
-}
-
-/** Le même, qui relance la commande après `pendant` sans redémarrer. Rend ce qu'a donné chaque lancement. */
-function moteurQuiVit(monde: Monde, options: Omit<Demande, "lieux">): string[] {
-  const demande: Demande = { ...options, lieux: monde.lieux }
-  const { stdout, stderr } = spawnSync(
-    process.execPath,
-    ["run", path.join(import.meta.dir, "moteur-successif.ts"), JSON.stringify(demande)],
-    { cwd: path.join(import.meta.dir, "..", ".."), env: { ...process.env, HOME: monde.maison }, encoding: "utf8", maxBuffer: SORTIE_MAX },
-  )
-  const ligne = stdout.split("\n").findLast((texte) => texte.startsWith(MARQUE))
-  if (ligne === undefined) throw new Error(`le moteur n'a rien rendu : ${stdout.slice(-2000)}${stderr.slice(-2000)}`)
-  return JSON.parse(ligne.slice(MARQUE.length)) as string[] // as : écrit par `moteur-successif.ts`
 }
 
 async function attendre(vrai: () => boolean, quoi: string) {

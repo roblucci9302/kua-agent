@@ -9,6 +9,7 @@ JOURNAL="${1:?journal manquant}"
 
 FICHIERS=(
   ./test/kua/bac-reel.test.ts
+  ./test/kua/registre-dossiers-reel.test.ts
   ./test/kua/bac-https-reel.test.ts
   ./test/kua/bac-sortie-reel.test.ts
   ./test/kua/sans-accord-reel.test.ts
@@ -24,6 +25,7 @@ FICHIERS=(
 # « <describe>=<nombre minimal d'essais passes> »
 GROUPES=(
   "kua bac reel=48"
+  "kua registre des dossiers reel=4"
   "kua bac reel : https=3"
   "kua bac reel : sortie=3"
   "kua sans accord reel=11"

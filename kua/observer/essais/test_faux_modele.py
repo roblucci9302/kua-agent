@@ -712,6 +712,16 @@ class CapacitesDeux(unittest.TestCase):
         self.assertEqual(seconde, premiere)
         self.assertEqual(self.decider(suite + self.appel("bash", ""))["texte"], faux_modele.TEXTE_SANS_CLIC_ACCORD)
 
+    def test_registre_une_commande_par_demande_meme_dans_une_conversation_reprise(self):
+        messages = []
+        for rang in ("1", "2", "3"):
+            messages.append(self.demande(f"kua-scenario:registre-{rang} Lance la commande."))
+            r = self.decider(messages)
+            self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", faux_modele.COMMANDE_REGISTRE))
+            messages += self.appel("bash", "")
+            self.assertEqual(self.decider(messages)["texte"], f"Réponse du faux modèle à la demande n° {rang}.")
+        self.assertEqual(self.decider(messages, noms=())["type"], "texte")
+
     def test_serveur_de_fond_lance_puis_relance_avec_et_sans_demande(self):
         lancer = self.demande("kua-scenario:fond-lancer Lance.")
         r = self.decider([lancer])
