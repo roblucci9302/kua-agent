@@ -1,0 +1,27 @@
+name: Kua - editeur (macOS x64, sans agent)
+run-name: Kua - editeur ${{ inputs.commit }}
+
+# Construit l'editeur public roblucci9302/kua, a un commit donne. La recette reste dans son depot
+# (kua-macos.yml, appelee telle quelle, epinglee par empreinte) ; elle refuse un commit incomplet.
+# Elle part d'ici parce que GitHub ne donne plus de Mac a l'autre depot depuis le 27/12/2026.
+# Recette changee la-bas : mettre l'empreinte a jour ici. Lancement a la main uniquement.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit de roblucci9302/kua a construire (40 caracteres)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  editeur:
+    uses: roblucci9302/kua/.github/workflows/kua-macos.yml@93000449b709c4938874874041405c19b57706f7
+    with:
+      commit: ${{ inputs.commit }}
