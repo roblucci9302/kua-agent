@@ -95,10 +95,10 @@ const AGENT_SSH = "SSH_AUTH_SOCK"
 const SANS_DEPOT_NU = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.bareRepository", GIT_CONFIG_VALUE_0: "explicit" }
 /**
  * Le bac refuse le service de macOS qui annonce les changements de fichiers (`SANS_FSEVENTS`, kilo-sandbox). Chokidar (Vite,
- * nodemon) et watchpack (webpack) regardent alors les fichiers eux-mêmes, une fois par seconde : au repos, 2 à
- * 5 % d'un cœur pour 2 000 fichiers, contre 17 % au rythme de chokidar (mesuré sur un Mac de GitHub).
+ * nodemon) et watchpack (webpack) regardent alors les fichiers eux-mêmes, deux fois par seconde : au repos, 4 à
+ * 9 % d'un cœur pour 2 000 fichiers, contre 17 % au rythme de chokidar (mesuré sur un Mac de GitHub).
  */
-const SONDAGE = { CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "1000", WATCHPACK_POLLING: "1000" }
+const SONDAGE = { CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "500", WATCHPACK_POLLING: "500" }
 
 const dossier = (chemin: string): PathRule => ({ path: chemin, kind: "subtree" })
 const fichier = (chemin: string): PathRule => ({ path: chemin, kind: "literal" })

@@ -959,12 +959,14 @@ Marqués `kua_change` :
   macOS qui annonce les changements de fichiers reste fermé dans les deux bacs, avec ou sans clic, car il en dirait trop.
   Le module `fsevents` attendait alors en silence, et un site Vite ne se rechargeait plus. Le bac refuse de le charger :
   les outils, qui le savent facultatif, s'en passent ; il se lit et se copie toujours. Chokidar (Vite, nodemon) et
-  watchpack (webpack, `next dev --webpack`) regardent les fichiers eux-mêmes, une fois par seconde
+  watchpack (webpack, `next dev --webpack`) regardent les fichiers eux-mêmes, deux fois par seconde
   (`CHOKIDAR_USEPOLLING`, `CHOKIDAR_INTERVAL`, `WATCHPACK_POLLING` ; ce que l'utilisateur a réglé l'emporte). Mesuré sur un
-  Mac de GitHub, 2 000 fichiers, au repos : 2 à 5 % d'un cœur ; le coût suit le nombre de fichiers. Restent sans remède
+  Mac de GitHub, 2 000 fichiers, au repos : 4 à 9 % d'un cœur ; le coût suit le nombre de fichiers. Sans remède vérifié
   dans le bac, et l'agent le sait (`bac-consignes.ts`) : `next dev` avec Turbopack s'arrête, `node --watch` ne voit rien,
   `tsc --watch` de TypeScript 7 et ce qui passe par `@parcel/watcher` échouent en le disant (la ligne de commande de
-  Tailwind marche avec `--poll`). Pour eux : la sortie de la protection, sur accord, ou le terminal de l'utilisateur.
+  Tailwind marche avec `--poll`). Pour eux : un équivalent (`next dev --webpack` de Next 16, `nodemon`, `tsc --noEmit`),
+  sinon le terminal de l'utilisateur. Jamais la sortie de la protection : acceptée une fois, elle ferait tourner dehors
+  chaque changement suivant.
   Essais : `surveillance-reel.test.ts` (Mac), `bac-profil.test.ts`, `bac-sortie.test.ts` ; les programmes surveillés sont
   figés dans `kua/surveillance/`, installés par le workflow seul, jamais dans le produit.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
@@ -992,8 +994,7 @@ Marqués `kua_change` :
   `bac-consignes.ts`) : `git init`, `git worktree add` et `remove`, `git cherry-pick` ou `git revert` de plusieurs
   commits (ils écrivent `sequencer/head`), une branche dont le nom finit par `/head`, commits signés, dépendances npm
   prises sur git, un paquet ou une archive qui contient un fichier nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
-  dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew), et ceux qui surveillent des fichiers sans savoir les
-  regarder eux-mêmes (`node --watch`, `tsc --watch` de TypeScript 7, `@parcel/watcher`).
+  dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
   Limites connues. Tournent hors du bac : les serveurs MCP et les greffons que l'utilisateur a réglés (ses serveurs de
   langage y sont : M12b-3b, lot C) ; les lignes `!` d'une compétence de l'utilisateur, après un clic, et celles de ses commandes « / ». Restent ouverts les services de
   `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`,
