@@ -283,6 +283,8 @@ export const MODES_AGENT = {
     // Scénario « texte seul » du faux modèle.
     scenario: { question: "kua-scenario:texte Bonjour", reponse: "Réponse du banc d'essai de Kua." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
+    // La réponse se lit avant la fin de son écriture : l'image attend que le signe « en cours » soit parti.
+    reponseFinie: true,
   },
   // Code coloré (page en deux fichiers) : scénario « code » du faux modèle.
   "agent-code": {
@@ -1046,15 +1048,10 @@ async function decrireVueAbsente(port, espace) {
 
 // `urlPerdue` : la vue d'avant un redémarrage de l'hôte d'extensions, qui peut rester annoncée un instant.
 async function trouverCibleAgent(port, delaiMs, urlPerdue = null) {
-  const fin = Date.now() + delaiMs;
-  while (Date.now() < fin) {
-    const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
-    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView")
-      && c.webSocketDebuggerUrl !== urlPerdue);
-    if (vue) return vue.webSocketDebuggerUrl;
-    await attendre(PAS_SONDAGE_MS);
-  }
-  return null;
+  // Introuvable seulement si la liste des pages a été lue : sinon « pas pu vérifier ».
+  return attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
+    .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView")
+      && c.webSocketDebuggerUrl !== urlPerdue)?.webSocketDebuggerUrl, delaiMs);
 }
 
 const VUE_INTROUVABLE = "vue de l'agent introuvable";
@@ -1124,21 +1121,18 @@ export function verifierIsolement(espace, temoins) {
 }
 
 // Ouvre la vue de l'agent et attend qu'elle montre l'écran de connexion ou un chat utilisable (choisirVersion).
-async function ouvrirVue({ port, etat, espace }, urlPerdue) {
-  const fin = Date.now() + DELAI_CONTENU_AGENT_MS;
-  const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS, urlPerdue);
+async function ouvrirVue({ port, etat, espace }, urlPerdue, { delaiMs = DELAI_CONTENU_AGENT_MS, connecterClient = connecter } = {}) {
+  const fin = Date.now() + delaiMs;
+  const urlVue = await trouverCibleAgent(port, delaiMs, urlPerdue);
   if (!urlVue) {
     await decrireVueAbsente(port, espace);
     return { version: null, introuvable: true };
   }
   etat.urlVue = urlVue;
-  etat.clientAgent = await connecter(urlVue, journalConsole());
+  etat.clientAgent = await connecterClient(urlVue, journalConsole());
   if (process.env.KUA_MESURE_CONSOLE) await Promise.all([etat.clientAgent.envoyer("Runtime.enable"), etat.clientAgent.envoyer("Log.enable")]);
-  let version = null;
-  while (version === null && Date.now() < fin) {
-    version = choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null));
-    if (version === null) await attendre(PAS_SONDAGE_MS);
-  }
+  // Lue mais jamais prête : null, un défaut de l'application. Illisible jusqu'au délai : « pas pu vérifier ».
+  const version = await attendreValeur(async () => choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION)), fin - Date.now());
   return { version, introuvable: false };
 }
 // Un chat utilisable alors que le banc ne s'est pas connecté : l'écran de connexion manque.
@@ -4468,6 +4462,21 @@ export async function attendreValeur(lire, delaiMs = DELAI_CAPACITE_MS) {
   }
 }
 
+// Le fait attendu : `voulu`, et la même lecture deux fois de suite (plus rien ne bouge). Au bout du délai, rend la dernière
+// lecture, que l'appelant juge ; illisible jusque-là : « pas pu vérifier ».
+export async function attendreStable(lire, { voulu = () => true, delaiMs } = {}) {
+  let avant;
+  let derniere = null;
+  const posee = await attendreValeur(async () => {
+    derniere = await lire();
+    const texte = JSON.stringify(derniere ?? null);
+    const meme = texte === avant;
+    avant = texte;
+    return meme && voulu(derniere) ? { lu: derniere } : null;
+  }, delaiMs);
+  return posee ? posee.lu : derniere;
+}
+
 // Clic (ou survol, ou clic droit) sur l'élément que rend `trouver`, une expression qui lit `d` (le document visé) et `visible`.
 async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {}) {
   const lire = () => client.evaluer(`(() => { ${OUTILS_PAGE}
@@ -4500,12 +4509,13 @@ async function toucher(client, key, code, windowsVirtualKeyCode) {
 }
 
 // Les textes d'une partie de l'écran, dits au journal : l'anglais et les marques s'y relisent.
-export async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
-  const textes = await client.evaluer(`(() => { ${OUTILS_PAGE}
+export async function releverTextes(client, ou, selecteur, { dansAgent = true, delaiMs = 2 * DELAI_MENU_MS } = {}) {
+  // Une liste vide est lue : elle est rendue tout de suite. Une erreur est retentée.
+  const textes = await attendreValeur(() => client.evaluer(`(() => { ${OUTILS_PAGE}
     const d = ${dansAgent} ? ${DOC_AGENT} : document;
     return [...(d?.querySelectorAll(${JSON.stringify(selecteur)}) ?? [])].filter(visible)
       .flatMap((e) => [e.innerText, ...[e, ...e.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((x) => ['aria-label', 'title', 'placeholder'].map((a) => x.getAttribute(a)))])
-      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`);
+      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`), delaiMs);
   const uniques = [...new Set(textes)];
   console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
   const marques = uniques.filter((t) => t.match(RE_MARQUES));
@@ -4913,9 +4923,14 @@ const dossiersDeTravail = (espace) => git(espace.dossier, "worktree", "list", "-
 const temoinsEcrits = (espace) => [...new Set([espace.dossier, ...dossiersDeTravail(espace)])]
   .filter((d) => existsSync(join(d, TEMOIN_SCRIPT))).map((d) => ({ dossier: d, contenu: readFileSync(join(d, TEMOIN_SCRIPT), "utf8") }));
 
-const etatDuGestionnaire = (espace) => {
-  try { return JSON.parse(readFileSync(join(espace.dossier, ".kilo", "agent-manager.json"), "utf8")); } catch { return {}; }
-};
+// Absent : aucun état. Illisible ou à moitié écrit (l'agent l'écrit pendant que le banc le lit) : une erreur, à retenter.
+export function etatDuGestionnaire(espace) {
+  try { return JSON.parse(readFileSync(join(espace.dossier, ".kilo", "agent-manager.json"), "utf8")); } catch (erreur) {
+    if (erreur.code === "ENOENT") return {};
+    throw new Error(`.kilo/agent-manager.json illisible : ${erreur.message}`);
+  }
+}
+export const lireGestionnaire = (espace, delaiMs = DELAI_MENU_MS) => attendreValeur(() => etatDuGestionnaire(espace), delaiMs);
 
 // Aucun témoin attendu ailleurs que dans les copies dont le script a été lancé, et chacun au caractère près.
 function ligneTemoins(espace, nom, lancees) {
@@ -4989,7 +5004,7 @@ async function lireClavier(wb, panneau) {
 async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   const { etat, espace, options } = contexte;
   const [wb, panneau] = [etat.client, etat.clientAgent];
-  const avant = new Set(Object.keys(etatDuGestionnaire(espace).worktrees ?? {}));
+  const avant = new Set(Object.keys((await lireGestionnaire(espace)).worktrees ?? {}));
   const dejaEcrits = temoinsEcrits(espace).map((e) => e.dossier);
   const fleche = await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-arrow')`);
   const entree = fleche && await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-menu .am-worktree-menu-label')`);
@@ -5226,7 +5241,8 @@ MESURES[MODE_COPIE_GESTIONNAIRE] = mesurerAgentCopieGestionnaire;
 installerCapacites2({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
   ligne, attendre, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
-  lireJournalFaux, reglerProfil, toucher,
+  lireJournalFaux, reglerProfil, toucher, attendreStable,
+  get immobile() { return EXPR_IMMOBILE; }, // déclarée plus bas : lue au moment du parcours
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
@@ -5326,7 +5342,8 @@ export const { juger: jugerReglagesPerdus } = installerReglagesPerdus({
 // --- Un vérificateur de code qui ne démarre pas (verificateurs.mjs) : agent-verificateur ----------------------------
 export const { juger: jugerVerificateurs } = installerVerificateurs({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
-  ligne, attendre, ouvrirVueAgent, envoyerQuestion, imageDe, lireJournalFaux, textesDe,
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, imageDe, lireJournalFaux, textesDe,
+  get immobile() { return EXPR_IMMOBILE; }, // déclarée plus bas : lue au moment du parcours
 });
 
 // --- Sans clic, le dossier personnel fermé (sans-clic.mjs) : agent-sans-clic ----------------------------------------
@@ -5619,7 +5636,7 @@ async function sousDelai(lecture, delaiMs, raison) {
 
 // Avant la capture : la vue de l'agent à l'écran est dessinée (une vue que le parcours a lue l'est déjà), et plus rien ne
 // bouge. Rend ce qui manquait au bout du délai, ou null : une lecture en erreur ou muette manque aussi, sans rien jeter.
-export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_CAPTURE_MS, agent, connecterAgent = ouvrirCibleAgent }) {
+export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_CAPTURE_MS, agent, finie = false, connecterAgent = ouvrirCibleAgent }) {
   const fin = Date.now() + delaiMs;
   const apres = `après ${delaiMs / 1000} s`;
   let lu = "l'écran";
@@ -5636,9 +5653,14 @@ export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_C
       const dessinee = { evaluer: async () => choisirVersion(await lire("la vue de l'agent", etat.clientAgent, EXPR_CONNEXION)) !== null };
       if (!(await attendreCondition(dessinee, null, fin - Date.now()))) return `la vue de l'agent ne montrait ni écran de connexion ni chat ${apres}`;
     }
-    const immobile = { evaluer: async () => await lire("l'écran", etat.client, EXPR_IMMOBILE)
-      && (!etat.clientAgent || await lire("la vue de l'agent", etat.clientAgent, EXPR_AGENT_IMMOBILE)) };
-    return await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS)) ? null : `${lu} bouge encore ${apres}`;
+    let enCours = false;
+    const immobile = { evaluer: async () => {
+      enCours = !!(finie && etat.clientAgent && await lire("la vue de l'agent", etat.clientAgent, EXPR_ACTIVITE_VISIBLE));
+      return !enCours && await lire("l'écran", etat.client, EXPR_IMMOBILE)
+        && (!etat.clientAgent || await lire("la vue de l'agent", etat.clientAgent, EXPR_AGENT_IMMOBILE));
+    } };
+    if (await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS))) return null;
+    return enCours ? `la réponse est encore en cours ${apres}` : `${lu} bouge encore ${apres}`;
   };
   try {
     // La marge d'une lecture : la dernière commencée avant la fin dit elle-même ce qui n'a pas répondu.
@@ -5667,11 +5689,11 @@ export function sortieSurErreur(erreur, ecrire = console.error) {
 }
 
 // La fin d'une séance : l'image, puis la sortie.
-export async function conclureSeance(etat, options, resultats, { agent, attendreImage = attendreAvantCapture, prendre = capturer, ecrire = console.error }) {
+export async function conclureSeance(etat, options, resultats, { agent, finie = false, attendreImage = attendreAvantCapture, prendre = capturer, ecrire = console.error }) {
   let manque = null;
   if (options.capture) {
     try {
-      manque = await attendreImage(etat, etat.port, { agent });
+      manque = await attendreImage(etat, etat.port, { agent, finie });
       if (manque) ecrire(`erreur : capture : ${manque}`);
       await prendre(etat.client, options.capture);
     } catch (erreur) {
@@ -5738,7 +5760,7 @@ async function mesurer(options, etat) {
     resultats.push(...await MESURES[options.mode](client, { port, etat, espace, modeAgent, options, passage }));
     if (!resultats.every(Boolean)) break;
   }
-  return conclureSeance(etat, options, resultats, { agent: !!agent });
+  return conclureSeance(etat, options, resultats, { agent: !!agent, finie: !!modeAgent?.reponseFinie });
 }
 
 async function principal() {

@@ -93,3 +93,34 @@ test("réglages : « Enregistrer » a répondu quand la barre part ou qu'une err
   assert.equal(repondu(h("div", { class: "settings-save-bar" }), h("div", { class: "settings-save-bar-error" })), true);
   assert.equal(repondu(), true);
 });
+
+// --- Avant une capture : la réponse finie --------------------------------------------------------------------------
+
+// `signes` : lectures où le signe « en cours » (« Rédaction de la réponse… ») est encore là ; Infinity : toujours.
+function reponse(signes, options = { finie: true }) {
+  const vu = { lectures: 0 };
+  const agent = { evaluer: async (expression) => (expression.includes("working-indicator") ? (++vu.lectures > signes ? 0 : 1) : true), fermer: () => {} };
+  const etat = { client: { evaluer: async () => true }, clientAgent: agent };
+  return { vu, attendre: (delaiMs = 5_000) => banc.attendreAvantCapture(etat, 1, { delaiMs, agent: true, ...options }) };
+}
+
+test("capture : le signe « en cours » est attendu jusqu'à sa disparition", async () => {
+  const s = reponse(2);
+  assert.equal(await s.attendre(), null);
+  assert.equal(s.vu.lectures, 3);
+});
+test("capture : un signe « en cours » qui reste au bout du délai est dit", async () => {
+  assert.match(await reponse(Infinity).attendre(700), /réponse est encore en cours/);
+});
+test("capture : un mode qui ne le demande pas est photographié avec son signe", async () => {
+  const s = reponse(Infinity, {});
+  assert.equal(await s.attendre(), null);
+  assert.equal(s.vu.lectures, 0);
+});
+test("capture : agent-fil demande la réponse finie, et la fin de séance le transmet", async () => {
+  assert.equal(banc.MODES_AGENT["agent-fil"].reponseFinie, true);
+  let recu;
+  await banc.conclureSeance({ client: {} }, { capture: "x.png" }, [true],
+    { agent: true, finie: true, attendreImage: async (_etat, _port, options) => { recu = options; return null; }, prendre: async () => {} });
+  assert.deepEqual(recu, { agent: true, finie: true });
+});

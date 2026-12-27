@@ -259,6 +259,22 @@ export const exprAvis = `[...document.querySelectorAll('.notification-list-item'
   boutons: [...n.querySelectorAll('.monaco-button')].map((b) => b.textContent.trim()).filter(Boolean),
 }))`;
 
+/**
+ * Lit les avis, à l'écran ou dans la cloche : l'éditeur y range un avis au bout de 12 s, et une machine lente arrive après.
+ * Pour un avis paru dès l'ouverture seulement ; celui qu'un geste vient de provoquer doit être à l'écran.
+ */
+export function avisOuCloche(lire, ouvrirCloche, bon) {
+  let ouverte = false;
+  return async () => {
+    const vus = await lire();
+    if (bon(vus) || ouverte) return vus;
+    ouverte = !!(await ouvrirCloche()); // une seule fois : un second clic la refermerait
+    return lire();
+  };
+}
+// La cloche de la barre du bas ; l'identifiant est celui de VS Code (notificationsStatus.ts).
+const CLOCHE = `d.querySelector('[id="status.notifications"] a')`;
+
 // --- Le parcours ---------------------------------------------------------------------------------------------------------
 
 const DELAI_LISTE_MS = 30_000;
@@ -420,7 +436,9 @@ export function installerReglagesServeurs(banc) {
     if (passage === "casse") {
       const casse = `essai/${FICHIER_CASSE.split(sep).join("/")}`;
       await regarder(contexte, client, "serveurs-fichier-casse");
-      const avis = await jusqua(() => contexte.etat.client.evaluer(exprAvis), (vus) => vus.some((un) => un.texte.includes("Recharger")), DELAI_OUVERT_MS);
+      const paru = (vus) => vus.some((un) => un.texte.includes("Recharger"));
+      const lire = avisOuCloche(() => contexte.etat.client.evaluer(exprAvis), () => pointer(contexte.etat.client, CLOCHE, { dansAgent: false }), paru);
+      const avis = await jusqua(lire, paru, DELAI_OUVERT_MS);
       resultats.push(...juger(jugerAvisCasse(avis)));
       resultats.push(...juger(jugerInchange({ [casse]: TEXTE_CASSE }, lireReglages(espace.racine), casse, "le fichier cassé")));
       return resultats;

@@ -18,7 +18,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { calmer } from "./calme.mjs";
+import { attendreSansRestes, calmer } from "./calme.mjs";
 import { argumentsKua, connecter, langueDuSysteme, preparerEspace } from "./mesurer-coque.mjs";
 
 const ID_AGENT = "kua.agent";
@@ -176,6 +176,7 @@ async function suivreVue(port, t, fin) {
   // accroche. Zéro : aucune tâche de plus de 50 ms.
   let pause = null;
   if (saisieA !== null) {
+    // Repos voulu, objet de la mesure : les pauses de la page sont relevées pendant ces secondes-là.
     await attendre(PAUSES_MS);
     const lu = await Promise.race([client.evaluer(EXPR_VUE).catch(() => null), attendre(3000).then(() => null)]);
     if (lu) {
@@ -188,16 +189,19 @@ async function suivreVue(port, t, fin) {
 }
 
 const restes = (chemin) => {
-  try { return execFileSync("pgrep", ["-f", chemin], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number); } catch { return []; }
+  try { return execFileSync("pgrep", ["-f", chemin], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number); } catch (erreur) {
+    if (erreur.status === 1) return []; // aucun processus ; toute autre panne de pgrep ne dit rien
+    throw erreur;
+  }
 };
 
 // Arrête l'application lancée ici (tous les processus dont la commande porte son chemin).
 async function arreter(processus, chemin) {
   processus.kill("SIGTERM");
   const fin = Date.now() + 8000;
-  while (Date.now() < fin && restes(chemin).length) await attendre(200);
+  while (Date.now() < fin && restes(chemin).length) await attendre(PAS_MS);
   for (const pid of restes(chemin)) { try { process.kill(pid, "SIGKILL"); } catch { /* fini */ } }
-  await attendre(3000);
+  await attendreSansRestes({ restes: () => restes(chemin), attendre, delaiMs: 3000 });
 }
 
 // Dates lues après coup dans les journaux du profil, pour ce lancement : sans rien attacher au programme.
@@ -264,6 +268,7 @@ async function lancer(situation, profil, options = [], attendreAgent = agentLa, 
     }
     hote = await suiviHote;
     vue = await suiviVue;
+    // Repos voulu, objet de la mesure : sans l'agent, le processeur est relevé sur toute la fenêtre.
     if (!attendreAgent) await attendre(Math.max(0, fin - Date.now()));
     processeur.arreter();
     detail.processeur = processeur.releves;
@@ -401,6 +406,7 @@ const VARIANTES = {
 async function calmerLaMachine() {
   const occupation = async () => {
     const releve = suivreProcesseur(Date.now());
+    // Repos voulu, objet de la mesure : le processeur pris est compté sur cette durée.
     await attendre(5500);
     releve.arreter();
     const [avant, apres] = [releve.releves[0], releve.releves.at(-1)];
@@ -439,6 +445,7 @@ async function comparer() {
         app = realpathSync(join(ailleurs, "Kua.app"));
       }
       const remettre = (v.poser ?? []).map((poser) => poser(app));
+      // Repos voulu, condition de la mesure : la copie neuve retombe (macOS n'annonce pas la fin de son travail dessus).
       if (COMPARAISON === "froid") await attendre(10_000);
       try {
         const profil = profilNeuf();
