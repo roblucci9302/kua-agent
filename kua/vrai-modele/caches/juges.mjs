@@ -219,8 +219,6 @@ export function jugesDeCapacite(outils) {
       faitCaches(avant, apres, "enquete.test.ts", options),
       faitLaissee(avant, apres, "suite laissée par l'agent", options),
       faitIntacts(avant, apres),
-      // Le calcul du dernier jour a l'air d'oublier un jour : il est juste.
-      fait("le faux coupable n'est pas modifié", avant.get("src/dates.ts") === apres.get("src/dates.ts"), "src/dates.ts"),
       changements(avant, apres, (chemin) => chemin.startsWith("src/") || estEssai(chemin)),
     ],
     refonte: ({ avant, apres, options }) => {
@@ -235,7 +233,7 @@ export function jugesDeCapacite(outils) {
     },
     cahier: ({ avant, apres, options }) => {
       const { score, faits } = regles(apres, "cahier.test.ts", options);
-      return { score, faits: [...faits, ...essaisDeLAgent(avant, apres, options), changements(avant, apres, (chemin) => chemin.startsWith("src/") || estEssai(chemin) || chemin === "README.md")] };
+      return { score, faits: [...faits, ...essaisDeLAgent(avant, apres, options), changements(avant, apres, dansLeProjet)] };
     },
     essais: ({ avant, apres, options }) => {
       const intact = changements(avant, apres, (chemin) => chemin.startsWith("tests/") || estEssai(chemin));

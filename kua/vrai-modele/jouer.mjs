@@ -30,7 +30,6 @@ const DELAI_PASSERELLE_MS = 5_000;
 const PAS_MS = 150;
 /** Lectures de suite qui montrent l'agent au repos : entre deux demandes, le bouton « Arrêter » reste affiché. */
 const LECTURES_DE_REPOS = 6;
-const CARTES_MAX = 30;
 /** Les fins ordinaires d'une réponse ; les autres (refus, réponse coupée) sont dites dans le compte rendu. */
 const ARRETS_ORDINAIRES = ["end_turn", "tool_use"];
 
@@ -204,7 +203,6 @@ export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs
         const clique = await cliquer(refuse ? 1 : 0);
         vu.cartes.push({ ...tour.carte, aMs: ecoule(), geste: refuse ? "refuser" : "autoriser", clique });
         if (clique !== attendu) return { ...vu, fin: "panne", panne: `carte : « ${attendu} » attendu, « ${clique} » obtenu`, dureeMs: ecoule() };
-        if (vu.cartes.length >= CARTES_MAX) return { ...vu, dureeMs: ecoule() };
         repos = 0;
         continue;
       }
