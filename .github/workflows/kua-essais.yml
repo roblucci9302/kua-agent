@@ -198,6 +198,8 @@ jobs:
         ./test/kilocode/marketplace-plugin.test.ts
         ./test/kilocode/config/config.test.ts
         ./test/kilocode/server/config-overlay.test.ts
+        ./test/kilocode/server/tui-config.test.ts
+        ./test/kilocode/snapshot-track-timeout.test.ts
         ./test/kilocode/mcp-migrator.test.ts
         ./test/mcp/lifecycle.test.ts
         ./test/kilocode/sandbox/config-network.test.ts
