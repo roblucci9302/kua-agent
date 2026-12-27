@@ -8,7 +8,7 @@
 // fenêtre, sans fermer Kua, qui relance son moteur, et la commande tourne.
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MODE = "agent-registre-abime";
@@ -136,7 +136,11 @@ export function installerRegistreAbime(banc) {
       for (const l of neuves) console.log(`[DEBUG-m0d] ${tour} +${Number(l.split(" ")[0]) - depart} ${l.slice(l.indexOf("]") + 2).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (id) => id.slice(0, 4))}`);
     };
     for (let tour = 1; tour <= 10 && Date.now() < fin; tour++) {
-      if (tour > 1) await banc.ouvrirDansLaFenetre(contexte, tour % 2 ? espace.ouvert : espace.dossier);
+      if (tour > 1) {
+        const neuf = `${espace.dossier}-m0d-${tour}`; // jamais ouvert : le panneau de l'agent y est replié
+        cpSync(espace.dossier, neuf, { recursive: true });
+        await banc.ouvrirDansLaFenetre(contexte, neuf);
+      }
       const vue = await banc.ouvrirVueAgent(contexte);
       verdicts.push(vue.pret);
       if (!vue.pret) await banc.imageDe(etat, options, `m0d-${tour}`);
