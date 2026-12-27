@@ -5400,7 +5400,7 @@ export const {
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
 export const { juger: jugerRegistreAbime, jugerRefus: jugerRegistreRefuse } = installerRegistreAbime({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS, ENVOYEE, EXPR_REFUS,
-  attendre, ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, ouvrirDansLaFenetre, moteursDe, imageDe,
+  decrireHote, attendre, ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, ouvrirDansLaFenetre, moteursDe, imageDe,
 });
 
 // --- Le même, pour un serveur en arrière-plan (arriere-sans-clic.mjs) : agent-arriere-sans-clic ----------------------

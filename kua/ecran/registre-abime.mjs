@@ -142,6 +142,7 @@ export function installerRegistreAbime(banc) {
       if (!vue.pret) await banc.imageDe(etat, options, `m0d-${tour}`);
       await banc.attendre(1500);
       dire(tour, vue.pret);
+      if (tour === 2 || !vue.pret) await banc.decrireHote(contexte); // [DEBUG-m0d]
     }
     console.log(`[DEBUG-m0d] bilan : ${verdicts.filter(Boolean).length} montrés sur ${verdicts.length}`);
     return [ligne("m0d", "toujours", verdicts.join(","), verdicts.every(Boolean))];
