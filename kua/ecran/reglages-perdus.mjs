@@ -27,7 +27,8 @@ export function installerReglagesPerdus(banc) {
   /** `vu` : { avis, refus, cartes, traces } ; `fichier` : le chemin complet du fichier abîmé. */
   function juger(vu, fichier) {
     const attendue = PHRASE.replace("{{fichier}}", fichier);
-    const lui = vu.avis.find(({ texte }) => [`kua/${FICHIER}`, "aucune version correcte", "l'agent ne peut que lire"].every((mot) => texte.includes(mot)));
+    const lui = vu.avis.find(({ texte }) => texte.split(/[\s:,]+/).some((mot) => mot.endsWith(`kua/${FICHIER}`))
+      && ["aucune version correcte", "l'agent ne peut que lire"].every((mot) => texte.includes(mot)));
     const autres = vu.refus.filter((texte) => texte !== attendue);
     const recopie = [...vu.avis.map(({ texte }) => texte), ...vu.refus].some((texte) => texte.includes("kua-banc-"));
     return [
