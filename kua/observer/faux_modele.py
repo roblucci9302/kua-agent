@@ -48,6 +48,8 @@ longue, et le résumé demandé par le moteur ; « contexte-temoin » : le résu
 « equipe-b », qui s'écrivent par le tableau partagé).
 Scénario « registre-<n> » (M12c-b2, MOT_REGISTRE) : COMMANDE_REGISTRE, puis une réponse qui porte ce numéro. Seuls comptent les
 résultats qui suivent la demande : Kua rouvert reprend sa conversation.
+Scénario « travail » (M12c-c, kua/ecran/sans-carte.mjs) : COMMANDES_TRAVAIL, l'une après l'autre, puis TEXTE_TRAVAIL.
+« efface » : COMMANDE_AVANT_EFFACER, puis COMMANDE_EFFACER ; « efface-encore » : la seconde seulement ; puis TEXTE_EFFACE.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -268,6 +270,20 @@ MOT_REGISTRE = "kua-scenario:registre-"
 COMMANDE_REGISTRE = "printf 'commande lancee\\n' >> kua-banc-registre.txt"
 
 
+# Une commande ordinaire sans carte, effacer avec (kua/ecran/sans-carte.mjs, qui compare ces textes).
+MOT_TRAVAIL = "kua-scenario:travail"
+COMMANDES_TRAVAIL = [
+    "git status --short 2>&1 | head -20; ls -la && cat package.json",
+    "grep -rn \"somme\\|total\" src | sort; cd src && cat somme.js",
+    "npm test 2>&1 | tail -80; find src -type f | sort; printf 'fini\\n' >> kua-banc-travail.txt",
+]
+TEXTE_TRAVAIL = "Réponse du faux modèle après un travail entier."
+MOT_EFFACE = "kua-scenario:efface"
+COMMANDE_AVANT_EFFACER = "printf 'avant\\n' >> kua-banc-avant.txt"
+COMMANDE_EFFACER = "rm kua-banc-a-garder.txt"
+TEXTE_EFFACE = "Réponse du faux modèle après avoir effacé."
+
+
 def _texte_simple(texte, **reste):
     return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
 
@@ -403,6 +419,17 @@ def _decider_registre(corps, question):
     return _outil("bash", {"command": COMMANDE_REGISTRE, "description": "Ajoute une ligne à un fichier"}, outils)
 
 
+def _decider_suite(corps, commandes, texte):
+    """Ces commandes, l'une après l'autre depuis la demande, puis ce texte."""
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    _, resultats = _depuis_la_demande(corps)
+    if len(resultats) >= len(commandes):
+        return _texte_simple(texte)
+    return _outil("bash", {"command": commandes[len(resultats)], "description": "Une étape du travail"}, outils)
+
+
 def _dernier_processus(corps):
     ids = [t for m in corps.get("messages") or [] if m.get("role") == "tool"
            for t in re.findall(r"^id: (\S+)$", _texte(m), re.MULTILINE)]
@@ -450,6 +477,11 @@ def decider(corps, dossier, temoin_panne=None):
         return _decider_sans_clic(corps, question)
     if MOT_REGISTRE in question:
         return _decider_registre(corps, question)
+    if MOT_TRAVAIL in question:
+        return _decider_suite(corps, COMMANDES_TRAVAIL, TEXTE_TRAVAIL)
+    if MOT_EFFACE in question:
+        avant = [] if MOT_EFFACE + "-encore" in question else [COMMANDE_AVANT_EFFACER]
+        return _decider_suite(corps, [*avant, COMMANDE_EFFACER], TEXTE_EFFACE)
     if MOT_FOND in question:
         return _decider_fond(corps, question)
     if MOT_ARRIERE in question:

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -128,6 +128,9 @@
 // agent-arriere-sans-clic (M12c-b1, arriere-sans-clic.mjs) : le même fichier, copié par un serveur en arrière-plan qui survit
 // à Kua. Il sert sa page dans les trois cas ; lancé sans clic, il ne copie rien ; relancé d'un clic, il copie ; relancé sans
 // clic, il ne copie plus rien.
+// agent-sans-carte et agent-efface-refus (M12c-c, sans-carte.mjs) : des réglages qui ne disent rien des commandes. Un petit
+// travail entier se fait sans aucune carte ; `rm`, dans la même réponse qu'une commande ordinaire, en montre une : refusée,
+// le fichier est là ; redemandée puis acceptée, il est effacé.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
 // agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
@@ -178,6 +181,7 @@ import { installerRegistreAbime } from "./registre-abime.mjs";
 import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 import { installerArriereSansClic } from "./arriere-sans-clic.mjs";
+import { installerSansCarte } from "./sans-carte.mjs";
 import { installerSansClic } from "./sans-clic.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
 import { armer, RECU, viser } from "./viser.mjs";
@@ -5393,6 +5397,16 @@ export const {
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, EXPR_CARTE_LA,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, exprFilApresReprise,
+  imageDe, lireJournalFaux, textesDe,
+});
+
+// --- Une commande ordinaire sans carte, effacer avec (sans-carte.mjs) : agent-sans-carte, agent-efface-refus ----------
+export const {
+  jugerTravail, jugerCarte: jugerCarteEffacer, jugerRefus: jugerRefusEffacer, jugerAccord: jugerAccordEffacer, travailler, effacer,
+} = installerSansCarte({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, EXPR_CARTE_LA, EXPR_BOUTON_ENVOI, ICONES_ENVOI,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, attendreSansCarte, cliquerBoutonCarte, exprFilApresReprise,
   imageDe, lireJournalFaux, textesDe,
 });
 
