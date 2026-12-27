@@ -22,11 +22,11 @@ type PermissionContext = Parameters<typeof handlePermissionResponse>[0]
 const racine = path.resolve(import.meta.dir, "../../..")
 const lire = (fichier: string) => fs.readFileSync(path.join(racine, fichier), "utf8")
 
-const { getConfiguration, openTextDocument } = vscode.workspace
+const { getConfiguration, openTextDocument, onDidSaveTextDocument } = vscode.workspace
 const { showWarningMessage, showTextDocument, createOutputChannel } = vscode.window
 
 afterEach(() => {
-  Object.assign(vscode.workspace, { getConfiguration, openTextDocument })
+  Object.assign(vscode.workspace, { getConfiguration, openTextDocument, onDidSaveTextDocument })
   Object.assign(vscode.window, { showWarningMessage, showTextDocument, createOutputChannel })
 })
 
@@ -70,6 +70,69 @@ const casse = (fichier: string): Avertissement => ({
   message: `Config file at ${fichier} is not valid JSON(C)`,
   detail: '--- JSONC Input ---\n{ "cle": "SECRET-DU-FICHIER",\n--- Errors ---',
 })
+
+/** Un fichier de l'utilisateur abîmé, dont la dernière version correcte sert. */
+const abime: Avertissement = {
+  path: "/maison/.config/kua/kilo.jsonc",
+  message: "Config file at /maison/.config/kua/kilo.jsonc is not valid JSON(C): its last correct version is used",
+  detail: "kua:reglages:copie",
+}
+
+interface EnMarche {
+  handleReload: () => Promise<void>
+  handleEvent: (evenement: { type: string; properties: object }, dossier: string) => void
+}
+
+/** Des panneaux ouverts face au même moteur, dont la liste d'avis change ; `relu` : il dit qu'il a relu les réglages. */
+async function enMarche(langue: string, nombre: number) {
+  const annonces: string[] = []
+  const abonnes: ((document: { uri: { fsPath: string } }) => void)[] = []
+  const moteur = { liste: [] as Avertissement[], panne: false, recharger: async () => {} }
+  Object.assign(vscode.workspace, {
+    getConfiguration: () => ({ get: (cle: string) => (cle === "language" ? langue : undefined) }),
+    onDidSaveTextDocument: (abonne: (typeof abonnes)[number]) => {
+      abonnes.push(abonne)
+      return { dispose: () => {} }
+    },
+  })
+  Object.assign(vscode.window, { showWarningMessage: async (texte: string) => void annonces.push(texte) })
+  const warnings = async () => {
+    if (moteur.panne) throw new Error("connexion perdue")
+    return { data: moteur.liste }
+  }
+  const service = {
+    getClient: () => ({ config: { warnings }, instance: { reload: () => moteur.recharger() } }),
+    resolveEventSessionId: () => undefined,
+  }
+  const rien = async () => {}
+  const panneaux = Array.from({ length: nombre }, () => {
+    const panneau = new KiloProvider({} as never, service as never, undefined, { rootDirectory: () => "/projet" })
+    // Ce que ces gestes relisent d'autre ne sert pas ici.
+    Object.assign(panneau, {
+      fetchAndSendConfig: rien,
+      fetchAndSendConfigUpdated: rien,
+      fetchAndSendAgents: rien,
+      fetchAndSendProviders: rien,
+      fetchAndSendSkills: rien,
+      fetchAndSendCommands: rien,
+    })
+    // as : ces deux méthodes sont privées ; le service ne porte que ce que l'essai appelle.
+    return panneau as unknown as EnMarche
+  })
+  const relu = async () => {
+    for (const panneau of panneaux) panneau.handleEvent({ type: "global.config.updated", properties: {} }, "global")
+    await Bun.sleep(0)
+  }
+  const enregistre = async (fsPath: string) => {
+    for (const abonne of abonnes) abonne({ uri: { fsPath } })
+    await Bun.sleep(0)
+  }
+  const recharge = async () => {
+    await panneaux[0]?.handleReload()
+    await Bun.sleep(0)
+  }
+  return { annonces, moteur, relu, enregistre, recharge }
+}
 
 const anglais: Record<string, string> = { ...appEn, ...uiEn, ...kiloEn }
 const francais = dictionnaireFr(anglais)
@@ -248,6 +311,89 @@ describe("kua reglages : serveurs et textes", () => {
     expect(annonces).toHaveLength(1)
     await panneau.handleReload()
     expect(annonces).toHaveLength(2)
+  })
+
+  it("abîmé pendant que Kua tourne : l'avis paraît dès que le moteur a relu, une fois par changement, tous panneaux ouverts", async () => {
+    const { annonces, moteur, relu } = await enMarche("fr", 2)
+    await relu()
+    expect(annonces).toEqual([])
+    moteur.liste = [abime]
+    await relu()
+    await relu()
+    expect(annonces).toHaveLength(1)
+    expect(annonces[0]).toContain("derniers changements ne s'appliquent pas")
+    // Réparé, puis abîmé de nouveau.
+    moteur.liste = []
+    await relu()
+    moteur.liste = [abime]
+    await relu()
+    expect(annonces).toHaveLength(2)
+    // Un second fichier s'abîme : la liste change. Dans un autre ordre, c'est la même.
+    moteur.liste = [abime, casse("/projet/kilo.json")]
+    await relu()
+    expect(annonces).toHaveLength(3)
+    moteur.liste = moteur.liste.toReversed()
+    await relu()
+    expect(annonces).toHaveLength(3)
+  })
+
+  it("un fichier de réglages enregistré dans l'éditeur : les avis sont demandés tout de suite, pas pour un autre fichier", async () => {
+    const { annonces, moteur, enregistre } = await enMarche("fr", 1)
+    moteur.liste = [abime]
+    await enregistre("/projet/src/kilo.ts")
+    expect(annonces).toEqual([])
+    await enregistre(abime.path)
+    await enregistre(abime.path)
+    expect(annonces).toHaveLength(1)
+  })
+
+  it("le moteur ne répond pas : rien ne casse, et l'avis paraît à la relecture suivante", async () => {
+    const { annonces, moteur, relu } = await enMarche("fr", 1)
+    moteur.panne = true
+    moteur.liste = [abime]
+    await relu()
+    expect(annonces).toEqual([])
+    moteur.panne = false
+    await relu()
+    expect(annonces).toHaveLength(1)
+  })
+
+  it("« Recharger » : l'avis déjà paru pendant la relecture ne se répète pas ; le même qu'avant se redit", async () => {
+    const { annonces, moteur, relu, recharge } = await enMarche("fr", 1)
+    moteur.recharger = async () => {
+      moteur.liste = [abime]
+      await relu()
+    }
+    await recharge()
+    expect(annonces).toHaveLength(1)
+    await recharge()
+    expect(annonces).toHaveLength(2)
+  })
+
+  it("« Recharger » pendant que l'agent travaille : refusé en français ou en anglais, sans redire l'avis ensuite", async () => {
+    for (const [langue, mots] of [
+      ["fr", ["Impossible de recharger", "en cours"]],
+      ["en", ["Cannot reload", "in progress"]],
+    ] as const) {
+      const { annonces, moteur, relu, recharge } = await enMarche(langue, 1)
+      moteur.liste = [abime]
+      await relu()
+      moteur.recharger = async () => {
+        throw new Error("409", { cause: { status: 409 } })
+      }
+      await recharge()
+      await relu()
+      expect(annonces).toHaveLength(2)
+      for (const mot of mots) expect(annonces[1]).toContain(mot)
+      expect(annonces[1]).toContain("Kua")
+    }
+  })
+
+  it("une clé inconnue dans un fichier du dossier personnel : la phrase du moteur écrit « ~/ »", async () => {
+    const chez = path.join(os.homedir(), ".config", "kua", "kilo.jsonc")
+    const vu = await ouvrir("fr", [{ path: chez, message: `Configuration is invalid at ${chez}: x`, detail: "x" }], "aucun")
+    expect(vu.annonces[0]).toContain("invalid at ~/.config/kua/kilo.jsonc: x")
+    expect(vu.annonces[0]).not.toContain(os.homedir())
   })
 
   it("un programme introuvable se dit en clair ; une autre cause garde son détail après une phrase", () => {
