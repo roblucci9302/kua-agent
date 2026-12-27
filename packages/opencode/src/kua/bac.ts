@@ -248,6 +248,7 @@ const OUTILS = [
   // rust, go, ruby, java
   ".cargo/bin",
   ".rustup/toolchains",
+  ".rustup/update-hashes", // sans le voir, `rustup` veut le créer, et s'arrête
   ".rustup/settings.toml",
   "go/bin",
   ".rbenv/versions",
@@ -365,6 +366,25 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
 }
 
 /**
+ * Le Node que l'utilisateur a mis dans son `PATH`, où qu'il l'ait rangé chez lui : le bac laisse lancer un programme qu'il
+ * ne laisse pas lire, et Node plante alors. S'ouvrent son dossier `bin` et ses paquets ; à défaut, ou s'il est à même le
+ * dossier personnel, le programme seul. Rien d'autre du `PATH` ne s'ouvre : un script de l'utilisateur peut porter un jeton.
+ */
+function nodesDuPath(maisons: readonly string[], suivre: (chemin: string) => string | undefined): string[] {
+  return (process.env.PATH ?? "").split(path.delimiter).flatMap((entree) => {
+    const node = path.join(entree, "node")
+    if (!path.isAbsolute(entree) || !existsSync(node)) return []
+    const vrai = suivre(node)
+    if (vrai === undefined || !maisons.some((maison) => strictementSous(maison, vrai))) return []
+    const bin = path.dirname(vrai)
+    const installation = path.dirname(bin)
+    const paquets = path.join(installation, "lib", "node_modules")
+    if (path.basename(bin) !== "bin" || contient(installation, maisons) || !existsSync(paquets)) return [node]
+    return [node, bin, paquets]
+  })
+}
+
+/**
  * Le même bac, pour un serveur du projet et pour une commande sans clic (`bac-clic.ts`) : le dossier personnel ne s'y lit
  * plus, sauf le projet et son dépôt, ce que le bac ouvre déjà en écriture, ce que l'utilisateur a ouvert (`choisis`), et
  * les `OUTILS`. Il part sans un clic, avec le réseau : le shell de l'utilisateur ou `~/.npmrc` lui rendraient les jetons
@@ -390,7 +410,10 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
   const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
   const siens = suivis(choisis.filter(path.isAbsolute))
   const outils = suivis(
-    regles.maisons.flatMap((maison) => OUTILS.map((nom) => path.join(maison, nom))).filter((ecrit) => existsSync(ecrit)),
+    regles.maisons
+      .flatMap((maison) => OUTILS.map((nom) => path.join(maison, nom)))
+      .filter((ecrit) => existsSync(ecrit))
+      .concat(nodesDuPath(maisons, suivre)),
   ).filter(({ vrai }) => !contient(vrai, maisons))
   const ecrits = [ici, ...duProjet, ...[...regles.racines, ...siens, ...outils].map((place) => place.ecrit)]
   return {

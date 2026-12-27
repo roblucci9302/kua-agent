@@ -1000,6 +1000,12 @@ Marqués `kua_change` :
   ouvert à des commandes n'ouvre rien, compétence ou dossier d'outils, serveur d'un projet compris (`suivreSansDetour`,
   `bac-racines.ts`) : une compétence reliée ainsi demande un clic. Le dossier personnel ouvert
   comme projet reste fermé sans clic, et la sortie le dit.
+  Le Node du `PATH` de l'utilisateur, rangé chez lui ailleurs que dans la liste `OUTILS`, se lit aussi (`nodesDuPath`,
+  `bac.ts`) : son dossier `bin` et ses paquets (`lib/node_modules`), ou le programme seul s'il n'a pas de paquets à côté ou
+  s'il est à même le dossier personnel. Le bac laisse lancer un programme qu'il ne laisse pas lire ; Node plantait alors
+  sans un mot, faute de voir sa propre place sur le disque. Des dossiers qui mènent à un outil, une commande apprend le nom,
+  la taille et les dates, jamais la liste. Essai : `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
+  Reste : tout autre programme du `PATH` rangé hors de la liste demande un clic (conda, un dossier de scripts personnel).
   Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
   `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
   commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.

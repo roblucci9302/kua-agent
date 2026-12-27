@@ -6,12 +6,7 @@ name: Kua - essais
 # Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
 # dans les check-runs du dernier commit de kua.
 on:
-  workflow_dispatch:
-    inputs:
-      mesure:
-        description: "Provisoire : ne joue que la mesure des outils du dossier personnel"
-        default: false
-        type: boolean
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -26,7 +21,6 @@ jobs:
   # laisserait passer un essai casse par un texte ou un nom change ailleurs.
   extension:
     name: extension
-    if: ${{ !inputs.mesure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -130,7 +124,6 @@ jobs:
 
   essais:
     name: essais
-    if: ${{ !inputs.mesure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -451,7 +444,6 @@ jobs:
 
   essais-mac:
     name: essais-mac
-    if: ${{ !inputs.mesure }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -468,22 +460,3 @@ jobs:
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
         run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"
-
-  mesure:
-    name: mesure
-    if: ${{ inputs.mesure }}
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun
-        with:
-          cache: false
-      - name: Essais rouges
-        run: |
-          cd packages/opencode
-          CODE=0
-          for F in ./test/kua/outils-maison-reel.test.ts ./test/kua/bac-profil.test.ts; do bun test --timeout 60000 "${F}" || CODE=1; done
-          exit "${CODE}"
