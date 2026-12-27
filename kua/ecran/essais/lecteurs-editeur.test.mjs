@@ -48,7 +48,7 @@ function jouer(script, api, cwd = RACINE) {
     cwd: cwd ?? dossier, encoding: "utf8", timeout: 60_000,
     env: {
       PATH: [join(dossier, "bin"), dirname(process.execPath), process.env.PATH].join(delimiter), HOME: dossier, RUNNER_TEMP: dossier, FAUX_ETAT: etat,
-      GITHUB_REPOSITORY: DEPOT, EDITEUR_RUN: "42", EXTENSION_RUN: "43", ASSEMBLER_RUN: "44", PREPARATION: "editeur-seul",
+      GITHUB_REPOSITORY: DEPOT, EDITEUR_RUN: "42", EXTENSION_RUN: "43", ASSEMBLER_RUN: "44", AVANT_RUN: "43", PREPARATION: "editeur-seul",
     },
   });
   return { code: r.status, texte: r.stdout + r.stderr, dossier, appels: existsSync(`${etat}.log`) ? readFileSync(`${etat}.log`, "utf8").trim().split("\n") : [] };
@@ -89,6 +89,30 @@ test("kua-assembler.yml refuse encore une extension échouée", () => {
   const r = jouer(etape("kua-assembler.yml", "Verifier les deux runs"), { ...avec(EDITEUR), [extension]: { ...autres[extension], conclusion: "failure" } });
   assert.notEqual(r.code, 0, r.texte);
   assert.match(r.texte, /::error::.*\b43\b/);
+});
+
+// Les autres runs lus : une demande de fusion venue d'une copie peut modifier n'importe quel workflow et réussir.
+for (const [fichier, nom, run, cas, ecart] of [
+  ["kua-assembler.yml", "Verifier les deux runs", 43, "une extension venue d'une demande de fusion", { event: "pull_request" }],
+  ["kua-mesure-moteur.yml", "Controler les entrees et les runs", 44, "un assemblage venu d'une demande de fusion", { event: "pull_request" }],
+  ["kua-mesure-moteur.yml", "Controler les entrees et les runs", 44, "un assemblage d'une autre branche que kua", { head_branch: "feature/essai" }],
+  ["kua-mesure-moteur.yml", "Page d'avant (variante « avant »)", 43, "une extension venue d'une demande de fusion", { event: "pull_request" }],
+  ["kua-observer-reseau.yml", "Verifier le run d'assemblage", 44, "un assemblage venu d'une demande de fusion", { event: "pull_request" }],
+  ["kua-observer-reseau.yml", "Verifier le run d'assemblage", 44, "un assemblage d'une autre branche que kua", { head_branch: "feature/essai" }],
+]) {
+  test(`${fichier} refuse ${cas}`, () => {
+    const lu = `repos/${DEPOT}/actions/runs/${run}`;
+    const api = avec(EDITEUR);
+    const r = jouer(etape(fichier, nom), { ...api, [lu]: { ...api[lu], ...ecart } });
+    assert.notEqual(r.code, 0, r.texte);
+    assert.match(r.texte, new RegExp(`::error::.*\\b${run}\\b`));
+    assert.ok(!r.appels.some((appel) => appel.includes("/artifacts")), "rien n'est téléchargé");
+  });
+}
+
+test("kua-observer-reseau.yml accepte un assemblage lancé sur kua", () => {
+  const r = jouer(etape("kua-observer-reseau.yml", "Verifier le run d'assemblage"), avec(EDITEUR));
+  assert.equal(r.code, 0, r.texte);
 });
 
 test("kua-assembler.yml télécharge l'éditeur de ce dépôt", () => {

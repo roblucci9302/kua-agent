@@ -40,6 +40,8 @@ test("run d'éditeur d'un autre commit : c'est ce commit-là qui est rendu, jama
 for (const [nom, notes, runs] of [
   ["run d'un autre workflow", { editeur_run: 42, extension_run: 43 }, { ...RUNS, "roblucci9302/kua-agent 43": { ...EXTENSION, path: ".github/workflows/x.yml" } }],
   ["run échoué", { editeur_run: 42, extension_run: 43 }, { ...RUNS, "roblucci9302/kua-agent 43": { ...EXTENSION, conclusion: "failure" } }],
+  // Une demande de fusion venue d'une copie peut changer kua-extension.yml, et son extension serait assemblée sur kua.
+  ["demande de fusion", { editeur_run: 42, extension_run: 43 }, { ...RUNS, "roblucci9302/kua-agent 43": { ...EXTENSION, event: "pull_request" } }],
   ["commit illisible", { editeur_run: 42, extension_run: 43 }, { ...RUNS, "roblucci9302/kua-agent 43": { ...EXTENSION, head_sha: "main" } }],
   ["numéro de run qui n'en est pas un", { editeur_run: 42, extension_run: "43/../1" }, RUNS],
   ["API qui refuse", { editeur_run: 42, extension_run: 43 }, { ...RUNS, get "roblucci9302/kua-agent 43"() { throw new Error("404"); } }],
