@@ -441,6 +441,7 @@ jobs:
         run: |
           python3 -I kua/observer/essais/test_analyser.py
           python3 -I kua/observer/essais/test_echantillonneur.py
+          python3 -I kua/observer/essais/test_temoin_detache.py
 
   essais-mac:
     name: essais-mac

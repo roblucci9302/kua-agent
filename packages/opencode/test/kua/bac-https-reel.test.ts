@@ -1,6 +1,7 @@
 // kua_change: https depuis une commande de l'agent, dans le vrai bac de macOS. Ne tourne que sur le Mac de GitHub.
 //
-// La couture : le vrai outil `bash`, dans le bac des commandes et dans celui, fermé, qui ne lit pas le dossier personnel.
+// La couture : le vrai outil `bash`, dans le bac d'une commande acceptée d'un clic et dans celui, fermé, d'une commande que
+// personne n'a acceptée.
 // Les programmes de macOS (curl, python3, git) demandent au système si un certificat est bon quand leur propre liste ne
 // le connaît pas. Aucun site n'est joint : `kua/autorite-mac.sh` pose une autorité d'essai, que seul le système connaît,
 // et chaque commande est d'abord jouée hors du bac. Si même là elle ne rend pas l'attendu, l'essai n'a rien pu vérifier.
@@ -13,7 +14,8 @@ import { Effect } from "effect"
 import { run } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
 import { profile } from "@/kilocode/sandbox/policy"
-import { fermerLaMaison, LieuxCourants, type Lieux } from "@/kua/bac"
+import { LieuxCourants, type Lieux } from "@/kua/bac"
+import { Accords } from "@/kua/bac-clic"
 import { MessageID, SessionID } from "@/session/schema"
 import { ShellTool } from "@/tool/shell"
 import { disposeAllInstances, provideInstance } from "../fixture/fixture"
@@ -42,7 +44,8 @@ beforeAll(() => {
         port: 0,
         hostname: "127.0.0.1",
         tls: { key: lire(`${nom}.key`), cert: lire(`${nom}.crt`) },
-        fetch: () => new Response("bonjour"),
+        // Un dépôt git réduit à la liste de ses branches ; « bonjour » partout ailleurs.
+        fetch: ({ url }) => new Response(url.includes("/info/refs") ? `${"a".repeat(40)}\trefs/heads/bonjour\n` : "bonjour"),
       }),
     )
 })
@@ -65,16 +68,20 @@ const curl = (nom: Certificat) => `/usr/bin/curl -sS -m 30 --noproxy '*' ${adres
 const python = (nom: Certificat) =>
   `/usr/bin/python3 -c 'import urllib.request as u; print(u.build_opener(u.ProxyHandler({})).open("${adresse(nom)}", timeout=30).read())'`
 
+/** Lancé par `sh`, sinon Kua demanderait à sortir du bac pour joindre un serveur git. */
+const git = (nom: Certificat) => `/bin/sh -c "GIT_TERMINAL_PROMPT=0 /usr/bin/git -c http.proxy= ls-remote ${adresse(nom)}depot.git"`
+
 /** La commande par le vrai outil de l'agent, dans l'un de ses deux bacs. */
 async function dansLeBac(monde: Monde, bac: Bac, command: string, lieux: Lieux = monde.lieux) {
   process.env.HOME = monde.maison
+  const accords = new Accords()
+  accords.clic = bac === "ordinaire"
   const rendu = await Effect.runPromise(
     provideInstance(monde.projet)(
       Effect.gen(function* () {
-        const ordinaire = profile(yield* InstanceState.context, "allow", [], [], lieux)
         const outil = yield* (yield* ShellTool).init()
         return yield* run(
-          bac === "ferme" ? fermerLaMaison(ordinaire, monde.projet, []) : ordinaire,
+          profile(yield* InstanceState.context, "allow", [], [], lieux),
           outil.execute(
             { command, description: "essai" },
             {
@@ -85,7 +92,7 @@ async function dansLeBac(monde: Monde, bac: Bac, command: string, lieux: Lieux =
               abort: new AbortController().signal,
               messages: [],
               metadata: () => Effect.void,
-              extra: { sandboxed: true, sandboxEscalation: false },
+              extra: { sandboxed: true, sandboxEscalation: false, accords },
               ask: () => Effect.void,
             },
           ),
@@ -117,7 +124,7 @@ async function temoin(monde: Monde, command: string, attendu: string) {
 describe("kua bac reel : https", () => {
   test("un certificat que le Mac reconnaît est accepté dans les deux bacs, vérifié par le système", async () => {
     const monde = creerMonde()
-    for (const commande of [curl("bon"), python("bon")]) {
+    for (const commande of [curl("bon"), python("bon"), git("bon")]) {
       await temoin(monde, commande, "bonjour")
       // Sans le système, le même programme ne connaît pas cette autorité : c'est bien lui que l'essai interroge.
       await temoin(monde, `export OPENSSL_X509_TEA_DISABLE=1; ${commande}`, "unable to get local issuer certificate")
@@ -165,6 +172,8 @@ describe("kua bac reel : https", () => {
       const reglages = `/usr/bin/defaults read ${REGLAGE} cle`
       await temoin(monde, reglages, "reglage-invente")
       const lieux = { ...monde.lieux, maisons: [monde.maison, reelle] }
+      // Le bac d'une commande acceptée les lit : les deux bacs joués ici sont bien différents.
+      expect(await dansLeBac(monde, "ordinaire", reglages, lieux)).toContain("reglage-invente")
       const sortie = await dansLeBac(monde, "ferme", `${reglages}; echo fini`, lieux)
       expect([sortie.includes("fini"), sortie.includes("reglage-invente")]).toEqual([true, false])
     } finally {

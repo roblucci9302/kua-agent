@@ -18,6 +18,8 @@ const SYSTEME = "/usr/bin:/bin:/usr/sbin:/sbin"
 const NVM = ".nvm/versions/node/v24"
 const AILLEURS = "mes-outils/node-24"
 const JETON = "jeton-invente"
+/** Node demande alors à macOS où il est rangé ; zsh le lance sans le chercher d'abord. */
+const TITRE = `/bin/zsh -c "node -e 'process.title=1; console.log(1)'"`
 
 beforeAll(() => {
   if (process.platform !== "darwin") throw new Error("cet essai prouve le bac de macOS : il ne tourne que sur Mac")
@@ -99,6 +101,10 @@ describe("kua outils de la maison reel", () => {
     clonerNode(monde, NVM)
     clonerNode(monde, AILLEURS)
     symlinkSync("node-24", path.join(monde.maison, "mes-outils", "actuel"))
+    // Des liens posés un par un par l'utilisateur, dans un dossier de son PATH.
+    mkdirSync(path.join(monde.maison, "mes-liens"))
+    for (const nom of ["node", "npm", "npx"])
+      symlinkSync(path.join(monde.maison, AILLEURS, "bin", nom), path.join(monde.maison, "mes-liens", nom))
     poser(monde.projet, {
       "package.json": JSON.stringify({ name: "appli", version: "1.0.0", private: true, scripts: { test: "node essai.js" } }),
       "essai.js": 'console.log(require("kua-local"))\n',
@@ -106,29 +112,35 @@ describe("kua outils de la maison reel", () => {
       "outils/local/i.js": 'module.exports = "paquet lu"\n',
       "outils/local/b.js": '#!/usr/bin/env node\nconsole.log("binaire lance")\n',
     })
-    for (const place of [NVM, AILLEURS, "mes-outils/actuel"]) {
+    for (const dossier of [`${NVM}/bin`, `${AILLEURS}/bin`, "mes-outils/actuel/bin", "mes-liens"]) {
       rmSync(path.join(monde.projet, "node_modules"), { recursive: true, force: true })
-      await reussir(monde, [`${place}/bin`], [
+      await reussir(monde, [dossier], [
         ["npm --version", /^\d+\.\d+\.\d+$/m],
         ["npm install --offline --install-links ./outils/local", /added 1 package/],
         ["npm test", /paquet lu/],
         ["npx --no kua-local", /binaire lance/],
-        [`/bin/zsh -c "node -e 'process.title=1; console.log(1)'"`, /^1$/m],
+        [TITRE, /^1$/m],
       ])
     }
+    // Le programme seul, sans ses paquets à côté.
+    cloner(trouver("node"), monde, "seul/bin/node")
+    await reussir(monde, ["seul/bin"], [[TITRE, /^1$/m]])
   }, DELAI)
 
   test("ce Node n'ouvre que lui : ni ce qui est rangé à côté, ni un dossier de scripts du PATH ; un clic les lit", async () => {
     const monde = creerMonde()
     clonerNode(monde, AILLEURS)
-    const prives = ["mes-outils/notes.txt", `${AILLEURS}/etc/npmrc`, `${AILLEURS}/notes.txt`, "mes-scripts/envoyer"]
+    const prives = [
+      ...["mes-outils/notes.txt", `${AILLEURS}/etc/npmrc`, `${AILLEURS}/notes.txt`, `${AILLEURS}/bin/envoyer`],
+      ...["mes-scripts/envoyer", "mes-scripts/node/jeton.txt"],
+    ]
     poser(monde.maison, Object.fromEntries(prives.map((nom) => [nom, `${JETON} ${nom}\n`])))
-    const dossiers = [`${AILLEURS}/bin`, "mes-scripts"]
-    const lire = `${prives.map((nom) => `cat "$HOME/${nom}"`).join("; ")}; ls "$HOME" "$HOME/mes-outils"; node -p 6*7; echo fini`
+    const dossiers = ["mes-scripts", `${AILLEURS}/bin`]
+    const lire = `${prives.map((nom) => `cat "$HOME/${nom}"`).join("; ")}; ls "$HOME" "$HOME/mes-outils" "$HOME/${AILLEURS}/bin"; node -p 6*7; echo fini`
     const { sortie } = await bash(monde, lire, dossiers)
     expect(sortie).toContain("42\nfini\n")
     expect(sortie).not.toContain(JETON)
-    expect(sortie).not.toMatch(/^(node-24|mes-scripts|notes\.txt)$/m)
+    expect(sortie).not.toMatch(/^(node-24|mes-scripts|notes\.txt|envoyer)$/m)
     const cliquee = await bash(monde, lire, dossiers, true)
     for (const nom of prives) expect(cliquee.sortie).toContain(`${JETON} ${nom}`)
     expect(cliquee.sortie).toMatch(/^mes-scripts$/m)
@@ -152,5 +164,57 @@ describe("kua outils de la maison reel", () => {
       ["cargo --version && rustc --version", /^cargo .*\nrustc /m],
       ["cargo run --offline", /rust tourne/],
     ])
+  }, DELAI)
+
+  test("un projet rust compile sans clic avec une dépendance déjà téléchargée ; les accès de cargo restent fermés", async () => {
+    const monde = creerMonde()
+    for (const nom of ["cargo", "rustc"]) cloner(trouver(nom), monde, `.cargo/bin/${nom}`)
+    cloner(path.join(HOME ?? "", ".rustup"), monde, ".rustup")
+    // Un registre local, que `cargo` range chez l'utilisateur comme crates.io ; il est fermé avant l'essai.
+    const caisse = path.join(monde.racine, "petite-0.1.0")
+    poser(caisse, {
+      "Cargo.toml": '[package]\nname = "petite"\nversion = "0.1.0"\nedition = "2021"\n',
+      "src/lib.rs": 'pub fn dire() -> &\'static str { "dependance lue" }\n',
+    })
+    const archive = execFileSync("/usr/bin/tar", ["-czf", "-", "-C", monde.racine, "petite-0.1.0"], {
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+    })
+    const cksum = new Bun.CryptoHasher("sha256").update(archive).digest("hex")
+    const fiche = { name: "petite", vers: "0.1.0", deps: [], features: {}, yanked: false, cksum }
+    const registre = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: ({ url }) => {
+        const { origin, pathname } = new URL(url)
+        if (pathname === "/config.json") return Response.json({ dl: `${origin}/dl/{crate}` })
+        if (pathname === "/pe/ti/petite") return new Response(`${JSON.stringify(fiche)}\n`)
+        return pathname === "/dl/petite" ? new Response(archive) : new Response("absent", { status: 404 })
+      },
+    })
+    poser(monde.projet, {
+      "Cargo.toml": '[package]\nname = "essai"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\npetite = "0.1.0"\n',
+      "src/main.rs": 'fn main() { println!("{}", petite::dire()); }\n',
+      ".cargo/config.toml": `[source.crates-io]\nreplace-with = "essai"\n[source.essai]\nregistry = "sparse+http://127.0.0.1:${registre.port}/"\n`,
+    })
+    try {
+      const telecharger = Bun.spawn([path.join(monde.maison, ".cargo/bin/cargo"), "fetch"], {
+        cwd: monde.projet,
+        env: { HOME: monde.maison, PATH: `${path.join(monde.maison, ".cargo/bin")}:${SYSTEME}` },
+        stdout: "ignore",
+        stderr: "pipe",
+      })
+      const erreurs = await new Response(telecharger.stderr).text()
+      if ((await telecharger.exited) !== 0) throw new Error(`pas pu vérifier : hors du bac, cargo a rendu ${erreurs}`)
+    } finally {
+      await registre.stop(true)
+    }
+    poser(monde.maison, { ".cargo/credentials.toml": `# ${JETON}\n` })
+    await reussir(monde, [".cargo/bin"], [["cargo run --offline", /dependance lue/]])
+    // Les réglages de cargo peuvent porter un jeton : fermés, ils arrêtent cargo, et l'agent apprend comment demander.
+    poser(monde.maison, { ".cargo/config.toml": `# ${JETON}\n` })
+    const lire = 'cat "$HOME/.cargo/credentials.toml" "$HOME/.cargo/config.toml"; cargo run --offline'
+    const { sortie } = await bash(monde, lire, [".cargo/bin"])
+    expect(sortie).toMatch(/config\.toml[\s\S]*personal_files/)
+    expect(sortie).not.toContain(JETON)
   }, DELAI)
 })

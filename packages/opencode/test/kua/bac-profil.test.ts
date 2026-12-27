@@ -361,6 +361,9 @@ describe("kua bac : profil", () => {
       ".bun/bin/bun",
       ".deno/bin/deno",
       ".cargo/bin/x",
+      ".cargo/registry/index/x",
+      ".cargo/registry/cache/x",
+      ".cargo/registry/src/x",
       ".rustup/toolchains/x",
       ".rustup/update-hashes/x",
       "go/bin/x",
@@ -376,6 +379,7 @@ describe("kua bac : profil", () => {
       ".config/x/reglages.json",
       ".cargo/credentials.toml",
       ".cargo/config.toml",
+      ".cargo/registry/x",
       ".local/share/uv/credentials/x",
       ".local/share/autre/x",
       ".nvm/versions/node/v24/etc/npmrc",
@@ -407,18 +411,25 @@ describe("kua bac : profil", () => {
   test("bac fermé : le Node que l'utilisateur a dans son PATH se lit où qu'il soit rangé, et lui seul", async () => {
     const monde = creerMonde()
     const chez = (nom: string) => path.join(monde.maison, nom)
+    const installation = ["outils/node/bin/node", "outils/node/lib/node_modules/npm/cli.js"]
     const noms = [
-      ...["outils/node/bin/node", "outils/node/bin/npm", "outils/node/lib/node_modules/npm/index.js"],
-      ...["seul/bin/node", "bin/node", "lib/node_modules/npm/index.js"],
-      ...["outils/node/etc/npmrc", "outils/node/lib/node_modules/npm/npmrc", "outils/node/notes.txt", "outils/notes.txt"],
-      ...["seul/bin/script", "bin/script", "scripts/envoyer", "ailleurs/bin/node", "ailleurs/lib/node_modules/x"],
-      "Documents/lib/node_modules/x",
+      ...installation,
+      ...["seul/bin/node", "bin/node", "lib/node_modules/npm/cli.js"],
+      ...["outils/node/bin/envoyer", "outils/node/etc/npmrc", "outils/node/lib/node_modules/npm/npmrc", "outils/notes.txt"],
+      ...["seul/bin/envoyer", "bin/envoyer", "ailleurs/bin/node", "ailleurs/lib/node_modules/x", "prive/jeton.txt"],
+      // Un dossier nommé `node`, puis un fichier qui n'est pas un programme.
+      ...["scripts/node/jeton.txt", "notes/node"],
     ]
     for (const nom of noms) {
       mkdirSync(path.dirname(chez(nom)), { recursive: true })
-      writeFileSync(chez(nom), "x")
+      writeFileSync(chez(nom), "x", { mode: nom === "notes/node" ? 0o644 : 0o755 })
     }
     symlinkSync(chez("outils/node"), chez("outils/actuel"))
+    symlinkSync("../lib/node_modules/npm/cli.js", chez("outils/node/bin/npm"))
+    // Un lien rangé à côté de Node, qui ne mène pas à ses paquets.
+    symlinkSync(chez("prive/jeton.txt"), chez("outils/node/bin/jeton"))
+    mkdirSync(chez("liens"))
+    for (const nom of ["node", "npm"]) symlinkSync(chez(`outils/node/bin/${nom}`), chez(`liens/${nom}`))
     // Posé par une commande, dans un projet ouvert : il choisirait ce que la suivante lit.
     mkdirSync(path.join(monde.projet, "outil", "bin"), { recursive: true })
     symlinkSync(chez("ailleurs/bin/node"), path.join(monde.projet, "outil", "bin", "node"))
@@ -432,12 +443,12 @@ describe("kua bac : profil", () => {
     }
     try {
       expect(await lus()).toEqual([])
-      expect(await lus(chez("outils/node/bin"))).toEqual(noms.slice(0, 3))
-      expect(await lus(chez("outils/actuel/bin"))).toEqual(noms.slice(0, 3))
-      // Sans ses paquets à côté, ou rangé à même le dossier personnel : le programme, pas ce qui l'entoure.
+      for (const dossier of ["outils/node/bin", "outils/actuel/bin", "liens"])
+        expect([dossier, await lus(chez(dossier))]).toEqual([dossier, installation])
       expect(await lus(chez("seul/bin"))).toEqual(["seul/bin/node"])
-      expect(await lus(chez("bin"))).toEqual(["bin/node"])
-      expect(await lus(chez("scripts"), path.join(monde.projet, "outil/bin"), chez("absent"))).toEqual([])
+      expect(await lus(chez("bin"))).toEqual(["bin/node", "lib/node_modules/npm/cli.js"])
+      for (const dossier of [chez("scripts"), chez("notes"), path.join(monde.projet, "outil/bin"), chez("absent")])
+        expect([dossier, await lus(dossier)]).toEqual([dossier, []])
     } finally {
       if (PATH === undefined) delete process.env.PATH
       else process.env.PATH = PATH
