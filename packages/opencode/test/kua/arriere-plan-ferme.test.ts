@@ -401,7 +401,8 @@ describe("kua arriere-plan ferme", () => {
     )
     expect(lance.demandes.map(({ permission }) => permission)).toEqual(["external_directory"])
     expect(relance.demandes).toEqual([])
-    expect(vivant(pidDe(relance)), relance.texte).toBe(true)
+    // La fin de la conversation l'arrête : c'est ce que l'outil a répondu qui dit qu'il est reparti.
+    expect(relance.texte).toContain("status: ready")
     expect(pidDe(relance)).not.toBe(pidDe(lance))
   }, DELAI)
 
