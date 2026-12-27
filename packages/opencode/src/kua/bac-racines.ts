@@ -6,8 +6,10 @@
 // dont l'un répare l'autre. Après un redémarrage, elle vaut encore pour un projet, et pour tout autre dossier qu'une
 // commande a pu détourner ; sinon, c'est l'utilisateur qui a rangé ce dossier ailleurs, et la nouvelle place est retenue.
 // Les deux exemplaires abîmés ou contradictoires, un chemin s'ouvre s'il ne passe par aucun lien qu'une commande a pu poser.
+// Tant qu'une fiche ne se lit dans aucun exemplaire, on ne sait plus tout ce qui a été ouvert : tout lien est mis en doute,
+// sauf là où aucune commande n'écrit jamais (`horsDePortee`).
 import { createHash, randomUUID } from "node:crypto"
-import { linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Schema } from "effect"
 import { Global } from "@opencode-ai/core/global"
@@ -20,6 +22,10 @@ const PROJETS: Registre = "bac-racines"
 const DOSSIERS: Registre = "bac-dossiers"
 /** Comme le système : au-delà, un chemin tourne en rond. */
 const LIENS_MAX = 32
+/** Le propriétaire des dossiers du système ; aucun si le moteur est lui-même cet utilisateur, ou si le disque n'en a pas. */
+const SYSTEME = process.getuid?.() ? 0 : undefined
+/** Écrire pour le groupe, ou pour tous. */
+const ECRIT_PAR_D_AUTRES = 0o022
 
 /** Ce que ce moteur a déjà lu ou écrit. */
 const connues: Record<Registre, Map<string, string>> = { [PROJETS]: new Map(), [DOSSIERS]: new Map() }
@@ -41,10 +47,10 @@ const nomDeFiche = (ecrit: string) => `${createHash("sha256").update(ecrit).dige
 /** Ce que dit une fiche : où menait le chemin, `absente`, ou `abimee` (illisible, mal formée). */
 type Fiche = { readonly ecrit: string; readonly reel: string } | "absente" | "abimee"
 
-function ouvrir(fichier: string): Fiche {
+function ouvrir(dossier: string, nom: string): Fiche {
   try {
-    const lue = lire(JSON.parse(readFileSync(fichier, "utf8")))
-    return path.isAbsolute(lue.reel) ? lue : "abimee"
+    const lue = lire(JSON.parse(readFileSync(path.join(dossier, nom), "utf8")))
+    return path.isAbsolute(lue.reel) && nomDeFiche(lue.ecrit) === nom ? lue : "abimee"
   } catch (cause) {
     return code(cause) === "ENOENT" ? "absente" : "abimee"
   }
@@ -97,11 +103,7 @@ interface Place {
  * première ouverture : `vrai` est noté, jamais par-dessus la réponse d'un autre moteur, qui est alors relue (`encore`).
  */
 function garder(registre: Registre, ecrit: string, vrai: string, maisons: readonly string[], encore = true): Place {
-  const fiches = rangements(registre).map((dossier) => {
-    const brute = ouvrir(path.join(dossier, nomDeFiche(ecrit)))
-    const lue: Fiche = typeof brute === "string" || brute.ecrit === ecrit ? brute : "abimee"
-    return { dossier, lue }
-  })
+  const fiches = rangements(registre).map((dossier) => ({ dossier, lue: ouvrir(dossier, nomDeFiche(ecrit)) }))
   const places = [...new Set(fiches.flatMap(({ lue }) => (typeof lue === "string" ? [] : [lue.reel])))]
   const [connue] = places
   if (connue !== undefined && places.length === 1) {
@@ -165,12 +167,41 @@ function detournable(ecrit: string, maisons: readonly string[]): boolean {
   }
 }
 
-/** Dit si une commande enfermée a pu créer ou remplacer cette entrée : elle est dans un dossier que Kua a ouvert un jour. */
+/**
+ * Dit si une commande enfermée a pu créer ou remplacer cette entrée : elle est dans un dossier que Kua a ouvert un jour. Si
+ * l'on ne sait plus tout ce qu'il a ouvert, tout lien compte ; un vrai dossier, lui, ne mène qu'à lui-même.
+ */
 function remplacable(maisons: readonly string[]) {
-  const zones = [PROJETS, DOSSIERS].flatMap(dejaOuverts)
+  const listes = [PROJETS, DOSSIERS].map(dejaOuverts)
+  const inconnues = listes.includes(undefined)
+  const zones = listes.flatMap((liste) => liste ?? [])
   const chezLui = maisons.map(mener)
-  return (etape: string) =>
-    zones.some((zone) => (segments(zone, etape)?.length ?? 0) > 0 && !cachee(chezLui, zone, etape))
+  return (etape: string) => {
+    if (horsDePortee(chezLui, etape)) return false
+    if (inconnues && lien(etape) !== undefined) return true
+    return zones.some((zone) => (segments(zone, etape)?.length ?? 0) > 0 && !cachee(chezLui, zone, etape))
+  }
+}
+
+/**
+ * Là où aucune commande n'écrit jamais, quoi que Kua ait ouvert : un dossier du système, et les entrées cachées posées
+ * directement dans le dossier personnel (`~/.cache` rangé ailleurs). Plus bas, l'utilisateur a pu ouvrir `~/.cache` lui-même.
+ */
+function horsDePortee(chezLui: readonly string[], etape: string): boolean {
+  const dossier = path.dirname(etape)
+  if (chezLui.some((maison) => plier(maison) === plier(dossier)) && cachee(chezLui, path.parse(etape).root, etape)) return true
+  return duSysteme(dossier)
+}
+
+/**
+ * Ce dossier et tous ceux qui le contiennent sont au système, qui seul y écrit. Le propriétaire compte, pas les seuls droits :
+ * une commande change ceux de ses dossiers. Et toute la chaîne : un dossier du système rangé chez l'utilisateur se déplace.
+ */
+function duSysteme(dossier: string): boolean {
+  const { uid, mode } = lstatSync(dossier)
+  if (uid !== SYSTEME || (mode & ECRIT_PAR_D_AUTRES) !== 0) return false
+  const parent = path.dirname(dossier)
+  return parent === dossier || duSysteme(parent)
 }
 
 /**
@@ -196,24 +227,30 @@ export function suivreSansDetour(maisons: readonly string[]): (chemin: string) =
 }
 
 /**
- * Tout ce que Kua a un jour ouvert à des commandes : ce que dit l'un ou l'autre exemplaire, et ce que ce moteur sait. Une
- * fiche abîmée des deux côtés ne compte plus : tout fermer pour elle ne dirait à personne pourquoi.
+ * Tout ce que Kua a un jour ouvert à des commandes : ce que dit l'un ou l'autre exemplaire, et ce que ce moteur sait.
+ * `undefined` si une fiche ne se lit dans aucun exemplaire, ou si aucun ne se liste : il en manque, sans qu'on sache quoi.
  */
-function dejaOuverts(registre: Registre): string[] {
-  const lues = rangements(registre).flatMap((dossier) =>
-    fichesDe(dossier).flatMap((nom) => {
-      const lue = ouvrir(path.join(dossier, nom))
+function dejaOuverts(registre: Registre): string[] | undefined {
+  const listes = rangements(registre).map((dossier) => ({ dossier, noms: fichesDe(dossier) }))
+  const lus = listes.flatMap(({ noms }) => (typeof noms === "string" ? [] : [noms]))
+  if (lus.length === 0 && listes.some(({ noms }) => noms === "abimee")) return undefined
+  const zones = new Set(connues[registre].values())
+  for (const nom of new Set(lus.flat())) {
+    const lues = listes.flatMap(({ dossier }) => {
+      const lue = ouvrir(dossier, nom)
       return typeof lue === "string" ? [] : [lue.reel]
-    }),
-  )
-  return [...new Set([...connues[registre].values(), ...lues])]
+    })
+    if (lues.length === 0) return undefined
+    lues.forEach((zone) => zones.add(zone))
+  }
+  return [...zones]
 }
 
-function fichesDe(dossier: string): string[] {
+function fichesDe(dossier: string): string[] | "absente" | "abimee" {
   try {
     return readdirSync(dossier).filter((nom) => nom.endsWith(".json"))
-  } catch {
-    return [] // absent ou illisible : l'autre exemplaire répond
+  } catch (cause) {
+    return code(cause) === "ENOENT" ? "absente" : "abimee"
   }
 }
 

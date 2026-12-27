@@ -202,7 +202,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.deplace.reglage":
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Remets le dossier d'origine à sa place ou, si tu l'as ajouté dans les réglages, ajoutes-y le vrai dossier au lieu d'un lien vers lui.",
     "kua.refus.deplace.perdu":
-      "Rien n'a été lancé : Kua ne sait plus où menait le dossier {{dossier}}, qui passe par un raccourci. Ouvre le vrai dossier, pas un raccourci vers lui ; si tu l'as ajouté dans les réglages, ajoutes-y le vrai dossier.",
+      "Rien n'a été lancé : Kua ne sait plus où menait le dossier {{dossier}}, qui passe par un raccourci. Ouvre le vrai dossier dans une fenêtre de Kua : l'ajouter aux projets de la fenêtre « Agents » ne suffit pas. Si le raccourci vient de tes réglages, remplaces-y le raccourci par le vrai dossier.",
     "kua.refus.deplace.disque":
       "Rien n'a été lancé : Kua n'a pas pu noter où mène le dossier {{dossier}}, car il n'arrive pas à écrire dans ses propres données. Libère de la place sur le disque, puis réessaie.",
     "kua.refus.reglages":
@@ -220,7 +220,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.deplace.reglage":
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. Put the original folder back or, if you added it in the settings, add the real folder there instead of a link to it.",
     "kua.refus.deplace.perdu":
-      "Nothing was run: Kua no longer knows where the folder {{dossier}} led, because it goes through a shortcut. Choose the real folder instead of a shortcut to it: open it in Kua or, if you added it in the settings, add it there.",
+      "Nothing was run: Kua no longer knows where the folder {{dossier}} led, because it goes through a shortcut. Open the real folder in a Kua window: adding it to the projects of the Agents window is not enough. If the shortcut is in your settings, replace the shortcut there with the real folder.",
     "kua.refus.deplace.disque":
       "Nothing was run: Kua could not note where the folder {{dossier}} leads, because it cannot write in its own data. Free some disk space, then try again.",
     "kua.refus.reglages":

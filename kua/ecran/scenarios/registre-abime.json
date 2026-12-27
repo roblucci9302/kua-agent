@@ -14,6 +14,12 @@
       "langue": "fr"
     },
     {
+      "nom": "J'ouvre le projet par un raccourci, sa mémoire s'abîme, puis j'ouvre le vrai dossier dans la fenêtre",
+      "attendu": "Par le raccourci, rien n'est lancé et l'écran dit pourquoi et quoi faire ; le vrai dossier ouvert, la commande marche",
+      "mode": "agent-registre-raccourci",
+      "langue": "fr"
+    },
+    {
       "nom": "Je refuse une commande",
       "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
       "mode": "agent-refus",

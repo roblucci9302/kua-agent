@@ -343,7 +343,7 @@ const REMEDES: Readonly<Record<Remede, string>> = {
   projet: "open the real folder in Kua, not a link to it, or put the original folder back",
   moteur: "restart Kua, or put the original folder back",
   reglage: "put the original folder back or, if they added this folder in the settings, add the real folder there, not a link to it",
-  perdu: "choose the real folder instead of a shortcut to it: open it in Kua or, if they added it in the settings, add it there",
+  perdu: "choose the real folder instead of a shortcut to it: open it in a Kua window (adding it to the projects of the Agents window is not enough) or, if the shortcut is in the settings, replace the shortcut there",
   disque: "free some disk space, then try again",
 }
 

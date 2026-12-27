@@ -233,7 +233,8 @@ Ajouté :
   Kua tourne, sans « Recharger », puis l'agent veut écrire et lancer une commande ; l'avis paraît, rien n'est fait, sans
   carte, et l'écran dit pourquoi. Registre des dossiers ouverts abîmé (`kua/ecran/registre-abime.mjs`, essais
   `registre-abime.test.mjs`, scénario `registre-abime.json`) : `agent-registre-abime`, Kua fermé puis rouvert deux fois
-  sur le même profil (`rouvrirKua`), la même commande à chaque ouverture. L'info-bulle du débit sous une
+  sur le même profil (`rouvrirKua`), la même commande à chaque ouverture ; `agent-registre-raccourci`, le projet ouvert par
+  un raccourci, refusé, puis le vrai dossier ouvert dans la même fenêtre (`ouvrirDansLaFenetre`). L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
@@ -937,12 +938,18 @@ Marqués `kua_change` :
   fois est gardé en deux exemplaires, dans l'état et dans les données du moteur, fermés au bac (`bac-racines.ts`).
   L'exemplaire absent ou abîmé est réécrit d'après l'autre. Abîmés tous les deux, ou contradictoires, ils ne disent plus
   rien : le dossier s'ouvre et se note de nouveau si son chemin ne passe par aucun lien qu'une commande a pu poser ; sinon,
-  plus aucune commande ne tourne, et le refus demande le vrai dossier au lieu du raccourci. Un seul exemplaire qui s'écrit
+  plus aucune commande ne tourne, et le refus demande d'ouvrir le vrai dossier dans une fenêtre de Kua, qui relance alors
+  son moteur (l'ajouter aux projets de la fenêtre « Agents » garde le même, et le refus). Tant qu'une fiche ne se lit dans
+  aucun exemplaire, Kua ne sait plus tout ce qu'il a ouvert : tout lien est mis en doute. Deux places ne le sont jamais, quoi
+  que dise le registre : un dossier du système (lui et tous ceux qui le contiennent sont à root, fermés au groupe et aux
+  autres : `/tmp`, `/var`) ; une entrée cachée ou `Library` posée directement dans le dossier personnel (`~/.cache` rangé
+  ailleurs), que le bac ferme même quand ce dossier est le projet (essai `une entrée cachée du dossier personnel`,
+  `bac-reel.test.ts`). Une fiche qui se lit et dont la place n'a pas changé fait toujours foi. Un seul exemplaire qui s'écrit
   suffit ; si aucun ne s'écrit pour un dossier à noter, le refus demande de libérer de la place. Essais :
   `opencode/test/kua/registre-dossiers.test.ts` et, dans le vrai bac, `registre-dossiers-reel.test.ts`.
   Limites : les deux exemplaires effacés ensemble, Kua repart comme au premier jour, et un lien posé avant s'ouvrirait ;
-  un dossier dont les deux exemplaires sont abîmés ne compte plus parmi ceux où un lien est mis en doute, jusqu'à ce qu'il
-  soit rouvert. Une commande de l'agent ne peut provoquer ni cette perte ni un abîme : les deux rangements lui sont fermés.
+  une fiche illisible des deux côtés laisse tous les liens de l'utilisateur en doute jusqu'à ce que son dossier soit rouvert
+  (un outil ou une compétence reliés demandent un clic, un dossier ajouté rangé ailleurs est refusé). Une commande de l'agent ne peut provoquer ni cette perte ni un abîme : les deux rangements lui sont fermés.
   Un projet reste figé après un redémarrage. Il se note à son ouverture (`project/instance-store.ts`), seul endroit qui
   voit le chemin tel qu'écrit. Pour en sortir : ouvrir le vrai dossier, ou remettre celui d'origine. Un projet ouvert par
   un lien dès la première fois est permis ; un lien posé avant cette première ouverture ne se voit donc pas.
