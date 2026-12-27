@@ -22,6 +22,6 @@ defaults:
 
 jobs:
   editeur:
-    uses: roblucci9302/kua/.github/workflows/kua-macos.yml@93000449b709c4938874874041405c19b57706f7
+    uses: roblucci9302/kua/.github/workflows/kua-macos.yml@08f89df5fbbb7a285a27dfa4d57fa021fea49d7e
     with:
       commit: ${{ inputs.commit }}
