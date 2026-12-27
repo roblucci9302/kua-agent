@@ -7,6 +7,7 @@ import { SessionCompaction } from "@/session/compaction" // kilocode_change - co
 import { QuestionTool } from "./question"
 // kilocode_change start
 import { SuggestTool } from "../kilocode/suggestion/tool"
+import { pourLeModele, propose } from "@/kua/consignes-modele" // kua_change: outils tels que Kua les envoie
 import { Command } from "@/command"
 // kilocode_change end
 import { ShellTool } from "./shell"
@@ -411,6 +412,7 @@ const layer = Layer.effect(
       const cfg = yield* config.get() // kilocode_change
       const filtered = (yield* all()).filter((tool) => {
         if (!KiloToolRegistry.available(tool)) return false // kilocode_change
+        if (!propose(tool.id)) return false // kua_change: suggest ne sert pas dans Kua
         if (tool.id === WebSearchTool.id) {
           if (cfg.web_search === true) return true // kilocode_change
           return webSearchEnabled(input.providerID, { exa: flags.enableExa, parallel: flags.enableParallel })
@@ -446,7 +448,7 @@ const layer = Layer.effect(
           const result = {
             id: tool.id,
             description: [
-              output.description,
+              pourLeModele(output.description), // kua_change: sans Kilo
               tool.id === TaskTool.id ? yield* describeTask(input.agent) : undefined,
               tool.id === "execute" ? codeModeDescription : undefined,
             ]

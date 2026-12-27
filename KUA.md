@@ -361,6 +361,19 @@ Ajouté :
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
   système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
   travaux `essais` et `essais-mac` (le bac ajoute du texte sur Mac seulement).
+- `packages/opencode/src/kua/consignes-modele.ts` : ce que le moteur envoie au modèle, dans l'application seulement
+  (`KILO_CLIENT=vscode`). Kua s'y présente une fois, ni Kilo ni ses adresses n'y paraissent, la liste des tâches n'est
+  demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
+  reviendraient à chaque reprise, et un marqueur dans un `.txt` partirait au modèle) : le module remplace ou retire des
+  passages exacts. Modifiés (`kua_change`) : `session/system.ts` (âme, consignes par famille, liste des skills) et
+  `tool/registry.ts` (descriptions, `suggest`). Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de
+  modèles ; décor partagé avec la pesée : `test/kua/demande-kua.ts`.
+  Restent : `background_process` (« Kilo exits »), la consigne du mode plan (`kilocode/session/native-plan-prompt.txt`),
+  la commande de relecture (`kilocode/review/review.txt`), les consignes de la mémoire du projet (`system-prompt.ts`) et le
+  contenu du skill `kilo-config`.
+  À chaque reprise de Kilo : l'essai rouge nomme le passage changé (`<fichier> : <début>`) ; relire le texte neuf et
+  ajuster sa ligne. Lire aussi les fichiers de consignes neufs ou modifiés (un nouveau nom de Kilo n'est vu que dans ceux
+  que l'essai choisit) et ajouter une famille à l'essai si `system.ts` choisit un fichier de plus.
 - `packages/opencode/src/kua/sonde-reseau.ts` : après une coupure, le retour du réseau se lit sur
   les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
   kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.

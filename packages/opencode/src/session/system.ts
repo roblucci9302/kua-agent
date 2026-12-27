@@ -31,6 +31,7 @@ import { isLing } from "../kilocode/model-match"
 import { Config } from "@/config/config"
 import * as KiloReference from "@/kilocode/reference"
 import { caches } from "@/kua/droits" // kua_change: M12b-2
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: les consignes de Kilo telles que Kua les envoie
 // kilocode_change end
 
 // kilocode_change start
@@ -39,11 +40,15 @@ export function instructions() {
 }
 
 export function soul() {
-  return SOUL.trim()
+  return pourLeModele(SOUL.trim()) // kua_change
 }
 // kilocode_change end
 
-export function provider(model: Provider.Model) {
+// kua_change: start - chaque texte de Kilo passe par Kua (une seule identité, plus de Kilo)
+export const provider = (model: Provider.Model) => deKilo(model).map((texte) => pourLeModele(texte))
+
+function deKilo(model: Provider.Model) {
+  // kua_change: end
   // kilocode_change start
   function prompt() {
     switch (model.prompt) {
@@ -155,13 +160,14 @@ const layer = Layer.effect(
 
         const list = yield* skill.available(agent)
 
-        return [
+        const catalogue = [
           "Skills provide specialized instructions and workflows for specific tasks.",
           "Use the skill tool to load a skill when a task matches its description.",
           // the agents seem to ingest the information about skills a bit better if we present a more verbose
           // version of them here and a less verbose version in tool description, rather than vice versa.
           Skill.fmt(list, { verbose: true }),
         ].join("\n")
+        return pourLeModele(catalogue) // kua_change: la description du skill intégré nomme Kilo
       }),
 
       mcp: Effect.fn("SystemPrompt.mcp")(function* (agent: Agent.Info, permission?: PermissionV1.Ruleset) {

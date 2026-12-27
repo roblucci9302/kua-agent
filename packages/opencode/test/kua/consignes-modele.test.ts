@@ -83,7 +83,7 @@ const DESTRUCTIF = "**NEVER** use destructive commands"
 const ADRESSES = "NEVER generate or guess URLs"
 
 /** Une famille par fichier de consignes que `system.ts` choisit, et les règles de sécurité qu'il porte. */
-const FAMILLES = [
+const FAMILLES: { modele: string; fichier: string; securite: string[] }[] = [
   { modele: "claude-haiku", fichier: "anthropic.txt", securite: [ADRESSES] },
   { modele: "zz-gpt-4", fichier: "beast.txt", securite: ["You are NEVER allowed to stage and commit files automatically."] },
   { modele: "zz-gpt-codex", fichier: "codex.txt", securite: [DESTRUCTIF] },
@@ -98,7 +98,7 @@ const FAMILLES = [
   { modele: "zz-ling-7", fichier: "ling.txt", securite: [ADRESSES, "Never expose or commit secrets and keys."] },
   { modele: "zz-muse-glimmer", fichier: "meta.txt", securite: [ADRESSES] },
   { modele: "zz-inconnu", fichier: "default.txt", securite: [ADRESSES, "Never commit secrets or keys to the repository."] },
-] as const
+]
 
 const INVENTES = FAMILLES.map(({ modele }) => modele).filter((modele) => modele.startsWith("zz-"))
 
