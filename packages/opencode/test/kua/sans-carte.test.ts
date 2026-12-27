@@ -28,7 +28,7 @@ import { BackgroundProcess } from "@/kilocode/background-process"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy"
 import { KiloTask } from "@/kilocode/tool/task"
 import { Accords, selonLeClic } from "@/kua/bac-clic"
-import { consignesDuShell } from "@/kua/bac-consignes"
+import { consignesDeLArrierePlan, consignesDuShell } from "@/kua/bac-consignes"
 import { Permission } from "@/permission"
 import { SessionID } from "@/session/schema"
 import type * as Tool from "@/tool/tool"
@@ -750,6 +750,15 @@ describe("kua sans carte", () => {
     const dit = consignesDuShell("Outil.", { plateforme: "darwin", client: "vscode" })
     expect(dit).toContain("run without asking the user")
     expect(dit).toContain("`rm`")
+  })
+
+  test("l'agent écrit ses fichiers provisoires dans le dossier déjà ouvert, jamais dans `/tmp`, qui demande", () => {
+    const mac = { plateforme: "darwin", client: "vscode" } as const
+    for (const dit of [consignesDuShell("Outil.", mac), consignesDeLArrierePlan("Outil.", mac)]) {
+      expect(dit).toContain("scratch files in `$TMPDIR`")
+      expect(dit).toContain("never in `/tmp`")
+      expect(dit).not.toContain("project, `/tmp`")
+    }
   })
 })
 
