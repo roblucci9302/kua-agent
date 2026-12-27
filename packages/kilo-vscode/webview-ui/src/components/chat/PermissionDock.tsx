@@ -195,7 +195,7 @@ export const PermissionDock: Component<{
   }
 
   const title = () => {
-    if (sortie()) return texteSortie(language.locale(), "titre") // kua_change: M12a
+    if (sortie()) return texteSortie(language.locale(), sortie()?.fichiers ? "titreFichiers" : "titre") // kua_change: M12a, M12c-a
     if (sandboxEscalation()) return language.t("notification.permission.titleSandboxEscalation")
     const skill = props.request.args?.skill
     if (skillShell() && typeof skill === "string" && skill.length > 0)
@@ -406,7 +406,8 @@ export const PermissionDock: Component<{
                       </Show>
                     )}
                   </Show>
-                  <Show when={sandboxEscalation()}>
+                  {/* kua_change: M12c-a, lire les fichiers personnels a son avertissement aussi */}
+                  <Show when={sandboxEscalation() || sortie()}>
                     {/* kua_change: M12a, l'avertissement d'une sortie du bac remplace la phrase de git */}
                     <Show
                       when={sortie()}
@@ -417,7 +418,7 @@ export const PermissionDock: Component<{
                       }
                     >
                       <div data-slot="permission-hint" data-wrap data-kua="sortie-avertissement">
-                        {texteSortie(language.locale(), "avertissement")}
+                        {texteSortie(language.locale(), sortie()?.fichiers ? "avertissementFichiers" : "avertissement")}
                       </div>
                     </Show>
                   </Show>

@@ -1,0 +1,176 @@
+// kua_change: module de Kua (M12c-a, « sans clic, bac fermé ») : ce que le clic de l'utilisateur ouvre à une commande.
+//
+// Une commande que personne n'a acceptée d'un clic tourne dans le bac fermé (`fermerLaMaison`) : le dossier personnel ne
+// s'y lit pas, sauf le projet, son dépôt et les outils, et elle n'a que les variables ordinaires. Un clic sur n'importe
+// quelle carte de cet appel vaut pour la commande entière, cette fois seulement : elle tourne alors dans le bac d'avant.
+// Une règle, un « toujours » enregistré, un préréglage ou une réponse automatique ne sont pas un clic.
+// Limites connues : KUA.md, « M12c ».
+import { existsSync } from "node:fs"
+import path from "node:path"
+import { Effect } from "effect"
+import { Global } from "@opencode-ai/core/global"
+import { reel } from "@opencode-ai/core/kua/racine"
+import { current, run, type Profile, type SealedProfile } from "@kilocode/sandbox"
+import { InstanceState } from "@/effect/instance-state"
+import type { AskOutcome } from "@/permission"
+import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
+import { suivreSansDetour } from "./bac-racines"
+
+const DOSSIER_EXTERIEUR = "external_directory"
+
+/** Ce que l'utilisateur a accepté pour un appel d'outil. Neuf à chaque appel, et écrit par le seul service des permissions. */
+export class Accords {
+  /** Il a cliqué sur une carte de cet appel. */
+  clic = false
+  /** Dossiers hors du projet que la commande nomme et que ses propres règles permettent. */
+  readonly dossiers: string[] = []
+
+  noter(demande: { readonly permission: string; readonly patterns: readonly string[] }, issue: AskOutcome) {
+    if (issue.clic) this.clic = true
+    if (demande.permission !== DOSSIER_EXTERIEUR) return
+    for (const [rang, motif] of demande.patterns.entries())
+      // « Tout permettre » n'est pas une règle sur les dossiers : elle n'en ouvre aucun.
+      if (issue.regles?.[rang]?.permission === DOSSIER_EXTERIEUR) this.dossiers.push(path.dirname(motif))
+  }
+}
+
+/** Les accords de cet appel ; sans eux, personne n'a rien accepté. */
+export function accordsDe(extra: Record<string, unknown> | undefined): Accords {
+  const accords = extra?.["accords"]
+  return accords instanceof Accords ? accords : new Accords()
+}
+
+interface Appel {
+  readonly accords: Accords
+  readonly commande: string
+  readonly dossier: string
+}
+
+/** Où sont rangées les compétences de l'utilisateur, dans son dossier personnel. */
+const COMPETENCES = [".claude/skills", ".agents/skills", ".kilo/skill", ".kilo/skills", ".kilocode/skills"]
+/** Une place sous ces dossiers, telle qu'une commande l'écrit ; jamais une entrée cachée, ni `..`. */
+const PLACE = /^\w[\w.@+-]*(?:\/\w[\w.@+-]*)*/
+
+const plier = (chemin: string) => chemin.normalize("NFC").toLowerCase()
+
+/**
+ * Le dossier de la compétence nommée, le premier qui porte `SKILL.md` ; rien d'autre ne s'ouvre. Ce dossier de rangement a pu
+ * venir d'un paquet téléchargé, liens compris : ni « Documents », ni un fichier d'accès, n'est une compétence.
+ */
+function competence(racine: string, place: string): string[] {
+  const noms = place.split("/")
+  const trouve = noms
+    .map((_, rang) => path.join(racine, ...noms.slice(0, rang + 1)))
+    .find((dossier) => existsSync(path.join(dossier, "SKILL.md")))
+  return trouve ? [trouve] : []
+}
+
+/** Ce que la commande nomme et qui se lit sans clic : la suite d'une longue sortie, le dossier d'une compétence. */
+function nommees({ commande, dossier }: Appel, { maisons }: Lieux): string[] {
+  const { data, config } = Global.Path
+  const sorties = path.join(data, "tool-output")
+  const racines = [
+    sorties,
+    path.join(config, "skill"),
+    path.join(config, "skills"),
+    ...maisons.flatMap((maison) => COMPETENCES.map((nom) => path.join(maison, nom))),
+  ]
+  const texte = `${commande}\n${dossier}/`
+    .replace(/["'\\]/g, "")
+    .replace(/(^|[\s=:(;|&<>,])(?:~|\$HOME|\$\{HOME\})\//g, (_, avant: string) => `${avant}${maisons[0]}/`)
+  return racines.flatMap((racine) =>
+    texte
+      .split(`${racine}/`)
+      .slice(1)
+      .flatMap((suite) => PLACE.exec(suite)?.[0] ?? [])
+      .flatMap((place) => (racine === sorties ? [path.join(racine, place)] : competence(racine, place))),
+  )
+}
+
+/** Les réglages et les données de Kua : une règle sur un dossier ne les ouvre pas. */
+function reserves(maisons: readonly string[]): string[] {
+  const { data, cache, config, state, log, repos, bin } = Global.Path
+  return [
+    ...[data, cache, config, state, log, repos, bin],
+    ...(process.env.KILO_CONFIG_DIR ? [process.env.KILO_CONFIG_DIR] : []),
+    ...maisons.flatMap((maison) =>
+      [".kua", ".kilo", ".kilocode", "Library/Application Support/Kua"].map((nom) => path.join(maison, nom)),
+    ),
+  ].map(reel)
+}
+
+/** Ce que cette commande lit du dossier personnel sans clic, en plus du projet et des outils. Chemins tels qu'écrits. */
+function ouverts(appel: Appel, lieux: Lieux): string[] {
+  const maisons = lieux.maisons.map((ecrit) => ({ ecrit, vrai: reel(ecrit) }))
+  const vraies = maisons.map(({ vrai }) => vrai)
+  const fermes = reserves(lieux.maisons)
+  const suivre = suivreSansDetour(lieux.maisons)
+  const permis = appel.accords.dossiers.filter((dossier) => {
+    const vrai = reel(dossier)
+    if (contient(vrai, vraies)) return false
+    if (fermes.some((ferme) => ferme === vrai || strictementSous(ferme, vrai) || strictementSous(vrai, ferme))) return false
+    // Un lien, qu'une commande de l'agent a pu poser, mènerait la règle ailleurs que là où l'utilisateur l'a écrite.
+    return maisons.some(
+      ({ ecrit, vrai: maison }) =>
+        plier(vrai) === plier(dossier) || plier(vrai) === plier(path.join(maison, path.relative(ecrit, dossier))),
+    )
+  })
+  // Un lien qu'une commande a pu poser ne se suit pas.
+  const nommes = nommees(appel, lieux).filter((place) => {
+    const vrai = existsSync(place) ? suivre(place) : undefined
+    return vrai !== undefined && !contient(vrai, vraies)
+  })
+  return [...permis, ...nommes]
+}
+
+const fermer = Effect.fn("KuaBac.fermer")(function* (bac: Profile, appel: Appel) {
+  const lieux = yield* LieuxCourants
+  const { directory } = yield* InstanceState.context
+  return yield* Effect.try({
+    try: (): SealedProfile => {
+      const { denyRead } = bac.filesystem
+      if (!denyRead) throw new Error("the sandbox does not say which files are closed")
+      return fermerLaMaison({ ...bac, filesystem: { ...bac.filesystem, denyRead } }, directory, ouverts(appel, lieux))
+    },
+    catch: (cause) => cause,
+  })
+})
+
+/** Sur une seule ligne : la carte y retrouve la raison (`kilo-ui/src/kua/refus.ts`). */
+const pasPrepare = (cause: unknown) =>
+  new Error(
+    `This command was not run: Kua could not prepare its protection. Go on with other work and tell the user. Reason: ${cause instanceof Error ? cause.message : String(cause)}`,
+  )
+
+/**
+ * Lance `effet` dans le bac que cet appel mérite : fermé sans clic, tel quel après un clic, ou s'il n'y a pas de bac de Kua.
+ * `effet` apprend s'il est fermé. Un bac fermé qui ne se prépare pas : rien ne part, jamais de repli ouvert.
+ */
+export function selonLeClic<A, E, R>(appel: Appel, effet: (ferme: boolean) => Effect.Effect<A, E, R>) {
+  return Effect.gen(function* () {
+    const bac = yield* current
+    if (!bac?.filesystem.kua || appel.accords.clic) return yield* effet(false)
+    const ferme = yield* fermer(bac, appel).pipe(Effect.mapError(pasPrepare))
+    // Seule la préparation du bac peut échouer ici : ce qui arrive à la commande passe tel quel.
+    return yield* run(ferme, Effect.orDie(effet(true))).pipe(Effect.mapError(pasPrepare))
+  })
+}
+
+/** Ce que rend une commande qui a buté sur un fichier, un accès ou un programme que la fermeture a pu lui retirer. */
+const FERMETURE = /not permitted|\bEPERM\b|\bEACCES\b|\bE40[134]\b|\bENEEDAUTH\b|command not found/i
+const RESEAU = /\b(?:ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET)\b|could not resolve/i
+
+const AIDE =
+  "Nobody clicked to accept this command, so it could not read the user's home folder (outside the project) nor the user's own environment variables. If that is why it failed, run this one command again with `personal_files` and your reason: the user sees it and decides. If not, ignore this note."
+const AIDE_MAISON =
+  "The open project is the user's home folder: without a click, commands cannot read its files. Suggest that the user opens the folder of the project itself, or run this one command again with `personal_files` and your reason: the user sees it and decides."
+
+/** Ce que rend une commande fermée, avec, si la fermeture a pu la faire échouer, comment demander. */
+export const avecAide = Effect.fn("KuaBac.avecAide")(function* <
+  T extends { readonly output: string; readonly metadata: { readonly exit: number | null } },
+>(rendu: T) {
+  if (rendu.metadata.exit === 0 || !FERMETURE.test(rendu.output) || RESEAU.test(rendu.output)) return rendu
+  const { directory } = yield* InstanceState.context
+  const maisons = (yield* LieuxCourants).maisons.map(reel)
+  return { ...rendu, output: `${rendu.output}\n\n${contient(reel(directory), maisons) ? AIDE_MAISON : AIDE}` }
+})

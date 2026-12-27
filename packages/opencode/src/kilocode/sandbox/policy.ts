@@ -21,6 +21,7 @@ import { SandboxStore } from "./store"
 import * as Bac from "@/kua/bac" // kua_change: M12a
 import type { Besoin } from "@/kua/bac-git" // kua_change: M12a
 import { estSortie, type Sortie } from "@/kua/bac-sortie" // kua_change: M12a
+import { selonLeClic } from "@/kua/bac-clic" // kua_change: M12c-a
 
 export type Snapshot = SandboxStore.Snapshot
 export type Target = { id: SessionID; directory: string }
@@ -664,17 +665,18 @@ export function executeTool<A, E, R>(sessionID: SessionID, tool: { id: string },
 }
 
 // kua_change: start - M12a: in Kua an approved git command runs in a wider sandbox; only a command whose exit the user
-// accepted on screen (`Sortie`) runs outside of it
+// accepted on screen (`Sortie`) runs outside of it. M12c-a: without any click, the sandbox is closed (`bac-clic.ts`)
 export function executeEscalated<A, E, R>(
   approved: boolean,
-  effect: Effect.Effect<A, E, R>,
+  effect: (ferme: boolean) => Effect.Effect<A, E, R>,
+  appel: Parameters<typeof selonLeClic>[0],
   accord?: Besoin | Sortie,
 ) {
-  if (!approved) return effect
-  if (estSortie(accord)) return unrestricted(effect)
+  if (!approved) return selonLeClic(appel, effect)
+  if (estSortie(accord)) return unrestricted(effect(false))
   return Effect.gen(function* () {
     const elargi = yield* Bac.pourGit
-    return yield* elargi ? elargi(effect) : unrestricted(effect)
+    return yield* elargi ? elargi(effect(false)) : unrestricted(effect(false))
   })
 }
 // kua_change: end

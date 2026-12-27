@@ -21,6 +21,8 @@ export const CAS_CONNUS = [
 
 const SORTIE = `- Always try in the sandbox first. If the sandbox refused the command, or for these known cases (${CAS_CONNUS.join("; ")}), you may run that one command again with \`outside_sandbox\`: the user sees the whole command and your reason, and decides each time. Ask for the smallest command that does the job, never to read keys or passwords, and never again after a refusal.`
 
+const FICHIERS = `- Unless the user accepted a command on screen, it cannot read the user's home folder outside the project (\`~/.npmrc\`, shell profiles, documents...), and it gets no environment variable of the user (tokens...), only \`PATH\`, \`HOME\` and the like. If a command really needs one of these, run that one command again with \`personal_files\` and your reason, not \`outside_sandbox\`: it stays in the sandbox, and the user decides each time.`
+
 const GIT = `- Git commands that change the local repository (\`git add\`, \`git commit\`...) ask the user once each time, then can write to \`.git\` (never to its config or hooks) and stay in the sandbox: do not use \`outside_sandbox\` for them before they fail.
 - Git commands that contact a server (\`git push\`, \`git pull\`, \`git fetch\`, \`git clone\`, \`git submodule\`...) and \`gh\` need the user's credentials. The sandbox never gives them the user's credentials, so Kua itself asks the user to run the whole line outside the sandbox: write them plainly, in a command of their own, without anything else on the line.`
 
@@ -28,7 +30,7 @@ const ARRIERE_PLAN = `- A background process never leaves the sandbox. If a serv
 
 export function consignesDuShell(description: string, ici: Pick<Contexte, "plateforme" | "client"> = contexte()) {
   if (!concerne(ici)) return description
-  const consignes = `${BAC}\n${SORTIE}\n${GIT}`
+  const consignes = `${BAC}\n${FICHIERS}\n${SORTIE}\n${GIT}`
   if (PHRASE_DE_KILO.test(description)) return description.replace(PHRASE_DE_KILO, () => consignes)
   return `${description}\n\n${consignes}`
 }

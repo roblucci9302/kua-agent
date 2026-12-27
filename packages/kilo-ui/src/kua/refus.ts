@@ -11,12 +11,20 @@ const DEPLACE =
   /The folder "((?:[^"\\]|\\.)*)" that Kua opened to commands no longer leads to the same place\..* What the user can do: (open|restart|put) /
 const REMEDES: Readonly<Record<string, string>> = { open: "projet", restart: "moteur", put: "reglage" }
 
+/** Le bac fermé d'une commande sans clic ne se prépare pas (`pasPrepare`, opencode/src/kua/bac-clic.ts). */
+const PAS_PREPARE = "This command was not run: Kua could not prepare its protection."
+
 /** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
 export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
   const [, dossier, remede] = DEPLACE.exec(erreur) ?? []
   if (dossier !== undefined && remede !== undefined) {
     const cle = `kua.refus.deplace.${REMEDES[remede]}` as UiI18nKey // as : même raison que plus bas
     const texte = t(cle, { dossier })
+    return texte === cle ? undefined : texte
+  }
+  if (erreur.includes(PAS_PREPARE)) {
+    const cle = "kua.refus.ferme" as UiI18nKey // as : même raison que plus bas
+    const texte = t(cle)
     return texte === cle ? undefined : texte
   }
   const refus = REFUS.exec(erreur)
