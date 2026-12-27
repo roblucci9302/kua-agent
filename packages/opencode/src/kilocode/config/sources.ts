@@ -6,6 +6,7 @@ import { Flag } from "@opencode-ai/core/flag/flag"
 import { Global } from "@opencode-ai/core/global"
 import { Auth } from "@/auth"
 import { ConfigManaged } from "@/config/managed"
+import { recoitDuProjet } from "@/kua/reglages-ecriture" // kua_change
 import { Filesystem } from "@/util/filesystem"
 import { KilocodeConfig } from "./config"
 
@@ -140,9 +141,11 @@ export namespace KilocodeConfigSources {
       KilocodeConfig.isConfigDir(dir, Flag.KILO_CONFIG_DIR),
     )
 
+    // kua_change: outside git, the search also finds the user's own directories
+    const siens = project.filter((dir) => recoitDuProjet(input.directory, path.join(dir, "kilo.jsonc")))
     const result: Pending[] = []
     for (const dir of dirs) {
-      const scope = dirScope(dir, { project, home })
+      const scope = dirScope(dir, { project: siens, home }) // kua_change
       result.push({
         kind: "config-dir",
         scope,

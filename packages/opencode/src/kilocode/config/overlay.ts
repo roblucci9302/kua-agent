@@ -256,7 +256,11 @@ export namespace KilocodeConfigOverlay {
     const paths = await Promise.all(files.map((item) => canonicalize(item.path)))
     const at = paths.lastIndexOf(target)
     // A target that is not created yet is not listed; managed files still outrank it.
-    const later = at < 0 ? files.filter((item) => item.kind === "managed-file") : files.slice(at + 1)
+    // kua_change: so do the user's own config directories over a project's new file, except the one that loads first
+    const dessus = (item: (typeof files)[number]) =>
+      item.kind === "managed-file" ||
+      (input.scope === "project" && item.kind === "config-dir-file" && path.dirname(item.path) !== Global.Path.config)
+    const later = at < 0 ? files.filter(dessus) : files.slice(at + 1) // kua_change
     const lus = await lisibles(later, input) // kua_change: M12b-2, a file that the loader skips holds nothing back
     for (const item of lus.reverse()) {
       const text = item.garde ?? (await Bun.file(item.path).text()) // kua_change
