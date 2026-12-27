@@ -193,11 +193,17 @@ describe("kua sans accord reel", () => {
     const atelier = path.join(monde.maison, "Dev", "atelier")
     mkdirSync(atelier, { recursive: true })
     writeFileSync(path.join(atelier, "tracer.sh"), "echo atelier trace\n")
+    writeFileSync(path.join(atelier, "SKILL.md"), "# Atelier\n")
     symlinkSync(atelier, path.join(monde.maison, ".claude", "skills", "atelier"))
     const tracer = async () => (await bash(monde, "sh ~/.claude/skills/atelier/tracer.sh")).sortie
     expect(await tracer()).toBe("atelier trace\n")
     expect((await bash(monde, "cat atelier/tracer.sh", { dossier: path.dirname(atelier) })).code).toBe(0)
     expect(await tracer()).toBe("atelier trace\n")
+    // Un lien venu d'un paquet téléchargé, sans compétence au bout, n'ouvre rien.
+    symlinkSync("../../Documents", path.join(monde.maison, ".claude", "skills", "notes"))
+    symlinkSync("../../.npmrc", path.join(monde.maison, ".claude", "skills", "reglage"))
+    const { sortie } = await bash(monde, "cat ~/.claude/skills/notes/autre/b.txt ~/.claude/skills/reglage; echo fini")
+    expect(["fini", "document autre", "fund=false"].map((texte) => sortie.includes(texte))).toEqual([true, false, false])
   }, DELAI)
 
   test("un dossier d'outils rangé dans le projet : ses programmes tournent, et il n'ouvre jamais rien d'autre", async () => {

@@ -353,9 +353,14 @@ describe("kua sans accord", () => {
 
     const autre = decor()
     const prive = chezLui(autre, "Documents/autre/b.txt")
+    writeFileSync(path.join(path.dirname(prive), "SKILL.md"), "# Range\n")
     symlinkSync(path.dirname(prive), chezLui(autre, ".claude/skills/range"))
     const rangee = await jouer(autre, { command: "cat ~/.claude/skills/range/b.txt" })
     expect(lisible(rangee.departs[0]!, prive)).toBe(true)
+    // Un paquet téléchargé peut porter un lien : sans compétence au bout, il n'ouvre rien.
+    symlinkSync("../../Documents", chezLui(autre, ".claude/skills/notes"))
+    const paquet = await jouer(autre, { command: "cat ~/.claude/skills/notes/autre/b.txt" })
+    expect(lisible(paquet.departs[0]!, prive)).toBe(false)
 
     // Un dossier d'outils : relié au projet, où une commande a remplacé ce vers quoi il mène.
     const outils = decor()
