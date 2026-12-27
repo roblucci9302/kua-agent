@@ -270,10 +270,12 @@ test("plusieurs demandes : une qui ne finit pas arrête la suite ; un envoi manq
 });
 
 test("le compte rendu dit le score et les mesures de chaque demande", () => {
-  const etape = { fin: "repos", dureeMs: 61_000, cartes: [{}], dollars: 0.5 };
-  const tache = { id: "suite", capacite: tacheDe("suite").capacite, verdict: "rate", score: "3 sur 6 étapes", faits: [], demandes: ["une", "deux"], etapes: [etape, etape] };
+  const etape = (demande) => ({ demande, fin: "repos", dureeMs: 61_000, cartes: [{}], dollars: 0.5, demandes: 3 });
+  // Comme dans mesures.json : « demandes » y est le nombre de demandes au fournisseur.
+  const tache = { id: "suite", capacite: tacheDe("suite").capacite, verdict: "rate", score: "3 sur 6 étapes", faits: [], demandes: 6, etapes: [etape("la première"), etape("la seconde")] };
   for (const rendu of [rendreResume({ mode: "faux", taches: [tache] }), rendreHtml({ mode: "faux", date: "d", taches: [tache] })]) {
     assert.match(rendu, /3 sur 6 étapes/);
     assert.match(rendu, /Demande 2 : repos, 61,0 s, 1 carte\(s\), 0,50000 \$/);
   }
+  assert.match(rendreHtml({ mode: "faux", date: "d", taches: [tache] }), /la première[\s\S]*la seconde/);
 });

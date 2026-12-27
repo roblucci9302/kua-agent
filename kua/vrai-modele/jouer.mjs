@@ -286,7 +286,7 @@ async function jouer(tache, rang, app, sortie, acces) {
     copierProjet(espace.dossier, join(dossier, "projet"));
     rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
-  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, demandes: tache.demandes, ...mesures, ...depenseDe(journal()), sansReponseMs: depense.sansReponseMs, dernierRefus: depense.dernierRefus, images }, null, 2));
+  writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, ...mesures, ...depenseDe(journal()), sansReponseMs: depense.sansReponseMs, dernierRefus: depense.dernierRefus, images }, null, 2));
   console.log(`tâche « ${tache.id} » : ${mesures.fin}${mesures.panne ? ` (${mesures.panne})` : ""}, ${Math.round((mesures.dureeMs ?? 0) / 1000)} s, ${mesures.cartes?.length ?? 0} carte(s)`);
 }
 
