@@ -21,7 +21,7 @@ import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { BackgroundProcessRunner } from "./runner"
 import { BackgroundProcessWindows } from "./windows"
-import { chmod, mkdir, readFile, readdir, rm, stat } from "fs/promises"
+import { chmod, mkdir, readFile, readdir, rm } from "fs/promises"
 import { randomUUID } from "crypto"
 import { hostname } from "os"
 import { spawn, type ChildProcess } from "child_process"
@@ -31,6 +31,7 @@ import path from "path"
 import z from "zod"
 import * as Ports from "./ports"
 import { preparer, protectionDe, REFUS_DE_RELANCE, type Place, type Protection } from "@/kua/bac-arriere-plan" // kua_change: M12a
+import { suivreJournal } from "@/kua/journal-serveur" // kua_change
 
 export namespace BackgroundProcess {
   const log = Log.create({ service: "background-process" })
@@ -165,8 +166,7 @@ export namespace BackgroundProcess {
     control?: string
     token?: string
     shared?: Shared
-    offset?: number
-    file?: string
+    journal?: () => Promise<void> // kua_change: reads what the log file gained; replaces `offset` and `file`
     saved?: boolean
     saving?: Promise<void>
     forgetting?: Promise<void>
@@ -861,30 +861,16 @@ export namespace BackgroundProcess {
     )
   }
 
+  // kua_change: start - one reader for the log file, one read at a time
   async function output(active: Active) {
     if (!active.log) return
-    const meta = await stat(active.log).catch(() => undefined)
-    if (!meta) return
-    const key = `${meta.dev}:${meta.ino}`
-    if (active.file && active.file !== key) {
-      active.offset = 0
-      active.info.output = ""
-    }
-    active.file = key
-    const size = meta.size
-    const offset = active.offset ?? 0
-    const start = size < offset ? Math.max(0, size - MAX) : offset
-    const next = await Bun.file(active.log)
-      .slice(start, size)
-      .text()
-      .catch((err) => {
-        if (isRecord(err) && err.code === "ENOENT") return undefined
-        throw err
-      })
-    if (next === undefined) return
-    active.offset = size
-    if (next) append(active, next)
+    active.journal ??= suivreJournal(active.log, ({ texte, reprend }) => {
+      if (reprend) active.info.output = ""
+      append(active, texte)
+    })
+    await active.journal()
   }
+  // kua_change: end
 
   function watch(shared: Shared, active: Active) {
     if (active.disposed || terminal(active.info.status) || active.watch) return
@@ -1036,12 +1022,16 @@ export namespace BackgroundProcess {
       control,
       token,
       shared: lifetime === "persistent" ? state.shared : undefined,
-      offset: 0,
       protection, // kua_change: M12a
     }
     const processes = owner(state, lifetime)
     processes.set(id, active)
-    proc.stdout?.on("data", (chunk) => append(active, chunk.toString("utf-8")))
+    // kua_change: start - the runner writes the log file, then its stdout: here stdout only tells that the file has grown
+    proc.stdout?.on("data", (chunk) => {
+      if (!logpath) return append(active, chunk.toString("utf-8"))
+      void output(active).catch((err) => log.warn("failed to read persistent process output", { err, id }))
+    })
+    // kua_change: end
     proc.stderr?.on("data", (chunk) => append(active, chunk.toString("utf-8")))
     proc.once("error", (err) => failed(active, err))
     proc.once("exit", (code, signal) => {
@@ -1161,7 +1151,6 @@ export namespace BackgroundProcess {
         control: controlfile(shared, record.info.id),
         token: record.token,
         shared,
-        offset: 0,
         saved: true,
         ...(record.bac === true ? { protection: "inconnue" as const } : {}), // kua_change: M12a
       }

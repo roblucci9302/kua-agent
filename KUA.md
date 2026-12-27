@@ -360,6 +360,23 @@ Ajouté :
   vide, ou si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
+- `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
+  (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
+  système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
+  travaux `essais` et `essais-mac` (le bac ajoute du texte sur Mac seulement).
+- `packages/opencode/src/kua/consignes-modele.ts` : ce que le moteur envoie au modèle, dans l'application seulement
+  (`KILO_CLIENT=vscode`). Kua s'y présente une fois, ni Kilo ni ses adresses n'y paraissent, la liste des tâches n'est
+  demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
+  reviendraient à chaque reprise, et un marqueur dans un `.txt` partirait au modèle) : le module remplace ou retire des
+  passages exacts. Modifiés (`kua_change`) : `session/system.ts` (âme, consignes par famille, liste des skills) et
+  `tool/registry.ts` (descriptions, `suggest`). Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de
+  modèles ; décor partagé avec la pesée : `test/kua/demande-kua.ts`.
+  Restent : `background_process` (« Kilo exits »), le champ `provider` de `task` (« Kilo Gateway »), la consigne du mode plan (`kilocode/session/native-plan-prompt.txt`),
+  la commande de relecture (`kilocode/review/review.txt`), les consignes de la mémoire du projet (`system-prompt.ts`) et le
+  contenu du skill `kilo-config`.
+  À chaque reprise de Kilo : l'essai rouge nomme le passage changé (`<fichier> : <début>`) ; relire le texte neuf et
+  ajuster sa ligne. Lire aussi les fichiers de consignes neufs ou modifiés (un nouveau nom de Kilo n'est vu que dans ceux
+  que l'essai choisit) et ajouter une famille à l'essai si `system.ts` choisit un fichier de plus.
 - `packages/opencode/src/kua/sonde-reseau.ts` : après une coupure, le retour du réseau se lit sur
   les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
   kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.
@@ -842,6 +859,9 @@ Modifié :
   `webview-ui/src/context/session.tsx`, l'ordre est : choix de la conversation, modèle du mode, choix global de
   l'utilisateur (`globalConfig`), dernier choix, puis modèle de la configuration : chez Kilo ce dernier passait devant le
   dernier choix, et le nôtre est toujours posé.
+- Modèle gardé pendant une relecture : `webview-ui/src/context/model-selection.ts` ne vide plus le choix pendant que la
+  liste est relue (« Recharger »), quand elle est celle de Kua (`webview-ui/src/kua/fournisseur.ts`) ; l'attente de Kilo,
+  dont une organisation peut changer le modèle, reste pour les autres.
 
 Les noms du moteur (M1) : le moteur s'appelle « kua » et range tout sous « kua » ; les anciens
 dossiers `kilo` de l'utilisateur ne sont ni lus, ni déplacés, ni effacés (aucune migration).
@@ -1003,6 +1023,9 @@ Marqués `kua_change` :
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/sandbox/network.ts`) : lancés et relancés dans un bac, fermé sans clic (M12c-b1, plus bas). Un réseau filtré par
   adresse les refuse encore.
+  Leur journal n'a qu'une source, le fichier écrit par leur relais (`opencode/src/kua/journal-serveur.ts`, appelé par
+  `output` dans `background-process/index.ts`, à la place de `offset` et `file`) ; la sortie du relais dit seulement que le
+  fichier a grandi. Lus tous les deux, une ligne paraissait deux fois, ou manquait jusqu'à la lecture suivante.
   Sortir du bac, une commande à la fois (partie F ; `opencode/src/kua/bac-sortie.ts`, appelé par `tool/shell.ts` et
   `executeEscalated`) : l'agent remplit `outside_sandbox`, un paramètre facultatif de `bash` dont le texte est sa raison.
   La question passe par `sandbox_escalation`, après celle de `bash` : aucun réglage `allow`, « toujours » ni approbation

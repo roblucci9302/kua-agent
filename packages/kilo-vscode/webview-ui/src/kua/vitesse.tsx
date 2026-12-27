@@ -7,9 +7,8 @@ import { Show } from "solid-js"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useLanguage } from "../context/language"
 import { useProvider } from "../context/provider"
+import { FOURNISSEUR_KUA } from "./fournisseur"
 import { texteKua } from "./textes"
-
-const FOURNISSEUR_KUA = "kua"
 
 /** Le signe et sa phrase, dans la langue de Kua : au dixième, et sans « ,0 ». */
 function texteVitesse(langue: string, vitesse: number): { signe: string; phrase: string } {
