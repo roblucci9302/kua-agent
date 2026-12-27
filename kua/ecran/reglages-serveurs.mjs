@@ -5,7 +5,8 @@
 //   « parcours » : le serveur de l'utilisateur (son kilo.jsonc) se modifie et s'enregistre là seulement, sa référence
 //   {env:…} restée telle quelle ; celui de l'ancien .kilo/mcp.json du projet est en lecture seule, avec « Ouvrir le
 //   fichier » ; éteint puis rallumé, il reste là et rien de sa définition n'est écrit chez l'utilisateur. Enfin, son
-//   kilo.jsonc s'abîme pendant que Kua tourne : après « Recharger », l'avis le dit, et le serveur modifié plus tôt reste là.
+//   kilo.jsonc s'abîme pendant que Kua tourne : après « Recharger », l'avis le dit, le serveur modifié plus tôt reste là, et
+//   le composeur montre toujours le même modèle.
 // -temoin : le serveur « du projet » est défini chez l'utilisateur ; le même parcours doit sortir rouge.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -210,6 +211,13 @@ export function jugerEnVigueur(vue, fichier) {
     verdict("la page du serveur nomme le fichier abîmé, et l'ouvre", `${nom}, avec « Ouvrir le fichier »`, vue?.phrase || "aucune phrase", mene)];
 }
 
+/** `avant`, `apres` : le modèle que montre le composeur (exprModele) autour de « Recharger » ; `annonces` : ceux du serveur. */
+export function jugerModele(avant, apres, annonces) {
+  const connu = annonces.includes(avant);
+  return [verdict("le composeur montre le même modèle après « Recharger »", connu ? avant : `un modèle du serveur : ${annonces.join(", ")}`,
+    connu ? (apres ?? "composeur illisible") : `avant « Recharger » : ${avant ?? "composeur illisible"}`, connu && apres === avant)];
+}
+
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
 
 const RACINE = '[data-component="tabs"][data-variant="settings"]';
@@ -242,6 +250,12 @@ export const exprVue = (doc, outils) => `(() => { ${debut(doc, outils)}
     retraits: [...panneau.querySelectorAll('[data-icon="close"]')].filter(visible).length,
     ouvrir: !!carte && [...carte.querySelectorAll('button')].some((b) => net(b.textContent) === 'Ouvrir le fichier'),
     texte: net(panneau.textContent) };
+})()`;
+
+// Le modèle que montre le composeur, dans la vue de l'agent.
+export const exprModele = (doc, outils) => `(() => { ${outils}
+  const lui = [...(${doc}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
+  return lui ? lui.textContent.trim() : null;
 })()`;
 
 // L'onglet actif de l'éditeur et son texte, dans la page du workbench.
@@ -412,6 +426,8 @@ export function installerReglagesServeurs(banc) {
   // Kua tourne et a lu le fichier correct ; il s'abîme, comme après une retouche à la main.
   async function abimerLeMien(contexte, client, fichier) {
     const { espace } = contexte;
+    const modele = () => contexte.etat.clientAgent.evaluer(exprModele(DOC_AGENT, OUTILS_PAGE));
+    const modeleAvant = await modele();
     const texte = abimer(readFileSync(banc.configuration(espace), "utf8"));
     writeFileSync(banc.configuration(espace), texte);
     const clique = await pointer(client, `[...d.querySelectorAll('button')].find((b) => visible(b) && b.textContent.trim() === 'Recharger')`);
@@ -423,6 +439,9 @@ export function installerReglagesServeurs(banc) {
     await allerALaListe(client);
     await nomsListes(client);
     resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN), fichier)));
+    // Lu en dernier : l'avis et les serveurs viennent du moteur redémarré.
+    const modeleApres = await jusqua(modele, (nom) => nom === modeleAvant, DELAI_ETAT_MS);
+    resultats.push(...juger(jugerModele(modeleAvant, modeleApres, banc.MODELES_ANNONCES)));
     return [...resultats, ...juger(jugerInchange({ [fichier]: texte }, lireReglages(espace.racine), fichier, "le fichier abîmé de l'utilisateur"))];
   }
 

@@ -241,3 +241,17 @@ test("avis : la cloche introuvable se cherche encore à la lecture suivante", as
   for (let i = 0; i < 4; i++) await lire();
   assert.equal(clics, 2);
 });
+
+test("serveurs : le modèle du composeur est lu, et jugé pareil avant et après « Recharger »", () => {
+  const nom = "le composeur montre le même modèle après « Recharger »";
+  const [MODELE, AUTRE] = banc.MODELES_ANNONCES;
+  const juger = (avant, apres) => rouges(serveurs.jugerModele(avant, apres, banc.MODELES_ANNONCES));
+  assert.deepEqual(juger(MODELE, MODELE), []);
+  for (const apres of ["Sélectionner un modèle", AUTRE, "", null]) assert.deepEqual(juger(MODELE, apres), [nom]);
+  for (const avant of ["Sélectionner un modèle", null]) assert.deepEqual(juger(avant, avant), [nom], "rien de lu avant ne prouve rien");
+
+  const composeur = (texte) => panneau(h("div", { class: "prompt-selector", "data-part": "model" }, h("span", { class: "model-selector-trigger-label" }, texte)));
+  const lire = (page) => evaluer(serveurs.exprModele(DOC, banc.OUTILS_PAGE), page);
+  assert.equal(lire(composeur(` ${MODELE} `)), MODELE);
+  assert.equal(lire(panneau()), null);
+});
