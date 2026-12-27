@@ -1,5 +1,5 @@
-// kua_change: textes courts de Kua (voir ../demande-legere.ts) : lire, modifier, écrire, chercher sur le web. `glob` et
-// `grep` restent ceux de Kilo, qui y ajoute une ligne selon l'indexation.
+// kua_change: textes courts de Kua (voir ../demande-legere.ts) : lire, modifier, écrire, chercher sur le web. Les
+// descriptions de `glob` et `grep` restent celles de Kilo, qui y ajoute une ligne selon l'indexation.
 import type { Courts } from "../demande-legere"
 
 const LIRE = `Read a file or directory; \`filePath\` is absolute, and a missing path is an error.
@@ -25,4 +25,7 @@ export const FICHIERS: Courts = {
   edit: { entier: ["4426ccf60241", MODIFIER] },
   write: { entier: ["8b7197b6e3a8", ECRIRE] },
   webfetch: { entier: ["0da3ec7c3f6b", WEB] },
+  glob: {
+    champs: { "a16520cd828f": 'Directory to search in. Omit it for the current working directory; never "undefined" or "null".' },
+  },
 }

@@ -29,9 +29,19 @@ The result gives the wakeup \`id\`, due time and delay.`
 const ANNULER = `List or cancel this session's wakeups: action "list" (id, due time, reason or prompt), then "cancel" with the id. Cancelling a wakeup already gone or already fired is a harmless no-op. Never use it to poll while waiting. In a session goal, cancelling the awaited wakeup resumes the goal, or settles it with a reason the user can read.`
 
 export const PROGRAMMATION: Courts = {
-  cron_create: { entier: ["5e044fbed1a8", CRON] },
+  cron_create: {
+    entier: ["5e044fbed1a8", CRON],
+    champs: {
+      "258d9455b84e": "5-field cron expression.",
+      cd71bcebb2cc: "One-shot ISO-8601 date-time.",
+      b19da06482b8: "One-shot relative span.",
+    },
+  },
   cron_list: { entier: ["b7ccd395d6a9", LISTE] },
   cron_delete: { entier: ["f62f0431a382", SUPPRIMER] },
-  schedule_wakeup: { entier: ["6adb55fdf361", REVEIL] },
+  schedule_wakeup: {
+    entier: ["6adb55fdf361", REVEIL],
+    champs: { a137bbe4c0a2: "Relative span from now.", "082608a563a4": "Absolute ISO-8601 date-time." },
+  },
   cancel_wakeup: { entier: ["9b9ab1b9bfb0", ANNULER] },
 }
