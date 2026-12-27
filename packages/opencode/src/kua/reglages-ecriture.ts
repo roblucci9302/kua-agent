@@ -55,12 +55,17 @@ export function aCompleter(texte: string) {
   return queDesCommentaires(texte) ? `${texte.trimEnd()}\n{}\n` : texte
 }
 
+/** L'état d'un fichier à remplacer. Échoue s'il est protégé en écriture : un renommage passerait outre. */
+async function modifiable(fichier: string) {
+  const avant = await fs.stat(fichier).catch(() => undefined)
+  if (avant) await fs.access(fichier, constants.W_OK)
+  return avant
+}
+
 /** Remplace le fichier d'un coup : personne ne le lit à moitié écrit. Un lien reste un lien, les droits restent les mêmes. */
 export async function ecrire(fichier: string, texte: string) {
   const cible = await fs.realpath(fichier).catch(() => fichier)
-  const avant = await fs.stat(cible).catch(() => undefined)
-  // Un renommage passerait outre un fichier protégé en écriture.
-  if (avant) await fs.access(cible, constants.W_OK)
+  const avant = await modifiable(cible)
   const droits = avant ? avant.mode & 0o777 : 0o600
   await Filesystem.write(cible, texte, droits)
   // Le masque du système a pu en retirer.
@@ -71,6 +76,6 @@ export async function ecrire(fichier: string, texte: string) {
 export async function ecrireSien(fichier: string, texte: string) {
   if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
   await exigerSansLien(fichier)
-  const avant = await fs.stat(fichier).catch(() => undefined)
+  const avant = await modifiable(fichier)
   await Filesystem.write(fichier, texte, avant && avant.mode & 0o777)
 }
