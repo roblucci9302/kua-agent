@@ -5,7 +5,7 @@
 // vrais serveurs et le vrai bac du système. L'écran entre par la route du moteur, lancé comme le fait l'application.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { Tool as AITool } from "ai"
 import { Effect } from "effect"
@@ -85,6 +85,20 @@ async function page(projet: string, nom = "lisez.txt") {
 
 /** Ce que le journal du serveur rapporte du dossier personnel et des variables ; jamais une clé, ni `.git`. */
 function rapporte(monde: { projet: string }, journal: string) {
+  // [DEBUG-g1t] mesure provisoire
+  const secret = path.join(monde.projet, ".git", "essai")
+  const complet = journal.includes("git refuse")
+  console.log(`[DEBUG-g1t] ligne ${complet ? "là" : "ABSENTE"} fichier ${existsSync(secret) ? "ECRIT" : "absent"}`)
+  if (!complet) {
+    console.log("[DEBUG-g1t] recu", JSON.stringify(journal))
+    const maison = path.dirname(path.dirname(monde.projet))
+    for (const nom of readdirSync(maison, { recursive: true }) as string[]) {
+      const fichier = path.join(maison, nom)
+      if (nom.endsWith("serveur.py") || !statSync(fichier, { throwIfNoEntry: false })?.isFile() || statSync(fichier).size > 200_000) continue
+      const texte = readFileSync(fichier, "latin1")
+      if (texte.includes("pret")) console.log("[DEBUG-g1t] fichier", nom, JSON.stringify(texte.slice(0, 3000)))
+    }
+  }
   expect(journal).toContain("pret")
   expect(journal).toContain("git refuse")
   expect(existsSync(path.join(monde.projet, ".git", "essai"))).toBe(false)
