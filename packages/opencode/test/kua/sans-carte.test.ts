@@ -858,6 +858,62 @@ describe("kua regle ecrite", () => {
     await sansQuestion(regler({ "*": "allow" }), [VISEES[0]!])
   }, DELAI)
 
+  /** La première ligne reçoit un « toujours » ; ce que demandent les suivantes. */
+  const apresToujours = (ici: Monde, premiere: string, suivantes: readonly string[]) =>
+    parler(ici, (bash) =>
+      Effect.gen(function* () {
+        const TOUJOURS: Reponse = { reply: "always", interactive: true }
+        const gardee = yield* appeler(bash, { command: premiere, description: "essai" }, () => [TOUJOURS])
+        const autres = yield* Effect.forEach(suivantes, (command) => appeler(bash, { command, description: "essai" }))
+        return [gardee, ...autres].map((issue) => [questions(issue), issue.departs.length])
+      }),
+    )
+
+  test("une permission plus précise ou identique, écrite après la règle, la lève ; « toujours » aussi", async () => {
+    const exception = monde({ permission: { bash: { "git *": "ask", "git log *": "allow" } } })
+    await sansQuestion(exception, ["git log --oneline"])
+    await uneQuestion(exception, ["git status"])
+    const reglee = () => monde({ permission: { bash: { "git *": "ask", "cp *": "ask" } } })
+    expect(await apresToujours(reglee(), "git log --oneline", ["git log --oneline -1", "git status"])).toEqual([
+      [["bash"], 1],
+      PART,
+      DEMANDE,
+    ])
+    expect(await apresToujours(reglee(), "cp a.txt c.txt", ["cp a.txt d.txt"])).toEqual([[["bash"], 1], PART])
+  }, DELAI)
+
+  test("une règle plus précise que la permission fait demander, dans un ordre comme dans l'autre", async () => {
+    for (const bash of [
+      { "cp *": "allow", "cp *prod*": "deny" },
+      { "cp *prod*": "deny", "cp *": "allow" },
+    ]) {
+      const ici = monde({ permission: { bash } })
+      await uneQuestion(ici, [VISEES[0]!])
+      await sansQuestion(ici, ["cp a.txt c.txt"])
+    }
+  }, DELAI)
+
+  test("une garde du moteur recopiée telle quelle n'est pas une règle de plus ; changée en refus, elle en est une", async () => {
+    const recopiees = { "*": "ask", "cat *": "allow", "grep *": "allow", "cat *.env*": "ask", "grep * *.env": "ask" }
+    const LIGNES = ["grep -rn process.env src", "cat a.txt # voir .env"]
+    await sansQuestion(monde({ permission: { bash: recopiees } }), LIGNES)
+    await uneQuestion(monde({ permission: { bash: { ...recopiees, "cat *.env*": "deny" } } }), [LIGNES[1]!])
+  }, DELAI)
+
+  test("la règle d'un projet ne se lève pas par une permission de base, mais par « toujours » ou par la conversation", async () => {
+    const bash = { "cp *": "allow", "git log *": "allow" }
+    const avecProjet = (sienne: object) => {
+      const ici = monde({ permission: { bash } })
+      poser(ici.projet, { "kilo.json": { permission: { bash: sienne } } })
+      return ici
+    }
+    const demande = { "cp *": "ask" }
+    expect(await apresToujours(avecProjet(demande), "cp a.txt c.txt", ["cp a.txt d.txt"])).toEqual([[["bash"], 1], PART])
+    await sansQuestion(avecProjet(demande), ["cp a.txt c.txt"], { conversation: Permission.fromConfig({ bash }) })
+    // Le projet permet ce que l'utilisateur permet déjà : sa propre règle large n'est pas levée pour autant.
+    await uneQuestion(avecProjet({ "git *": "ask", "git log *": "allow" }), ["git log --oneline"])
+  }, DELAI)
+
   test("Plan, Ask et Explore : rien ne change sans règle écrite, ni avec une règle sans aucun mot ; une vraie règle y vaut", async () => {
     const LECTURES = ["cat a.txt", "cat a.txt 2>/dev/null", "cat a.txt | head -1", "git log --oneline"]
     for (const nom of ["code", "plan", "ask", "explore"]) {
