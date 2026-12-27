@@ -1,12 +1,14 @@
 name: Kua - vrai modele (macOS x64)
 
-# Joue quatre petites taches dans l'application assemblee, avec Claude Haiku ou avec un faux fournisseur (par defaut, 0 $).
+# Joue des taches (kua/vrai-modele/taches.mjs) dans l'application assemblee, avec un modele de kua/vrai-modele/choix.json ou
+# avec un faux fournisseur (par defaut, 0 $).
 # Lancement a la main uniquement. TOUT EST PUBLIC : demandes, images, journaux.
-# La cle ANTHROPIC_API_KEY n'est donnee qu'a l'etape qui lance la passerelle, avant que Kua s'ouvre, et seulement en mode
-# reel ; elle y passe d'une entree standard a l'autre. Avant toute tache, seance.sh prouve que l'agent ne peut pas l'atteindre
+# La cle ANTHROPIC_API_KEY n'est donnee qu'a l'etape qui lance la passerelle, avant que Kua s'ouvre, et seulement pour un
+# vrai modele ; elle y passe d'une entree standard a l'autre. Avant toute tache, seance.sh prouve que l'agent ne peut pas l'atteindre
 # (kua/vrai-modele/chercher-cle.sh), apres avoir vu le meme controle la trouver sans la separation. Le garde-fou de fuite
 # est joue par la passerelle elle-meme : aucune etape suivante ne revoit la cle.
-# Plafond : 0,50 $ par lancement, tenu par la passerelle. Regles tenues par kua/vrai-modele/essais/workflow.test.mjs.
+# Plafond par lancement : celui du modele dans choix.json, tenu par la passerelle ; l'entree « plafond » ne peut que
+# l'abaisser. Entrees controlees sur Linux par kua/vrai-modele/lancement.mjs, avant de prendre un Mac. Regles tenues par kua/vrai-modele/essais/workflow.test.mjs.
 run-name: Kua - vrai modele (${{ inputs.modele }})
 
 on:
@@ -17,13 +19,18 @@ on:
         required: true
         type: string
       modele:
-        description: "faux (local, sans cle, 0 $) ou reel (Claude Haiku, payant, 0,50 $ au plus)"
+        description: "faux (local, sans cle, 0 $), ou un vrai modele, payant (plafonds : kua/vrai-modele/choix.json)"
         required: true
         type: choice
         default: faux
-        options: [faux, reel]
+        options: [faux, haiku, sonnet, opus, fable]
+      plafond:
+        description: "Facultatif : plafond plus bas pour ce lancement, en dollars (exemple : 0.25)"
+        required: false
+        type: string
+        default: ""
       taches:
-        description: "Taches a jouer, separees par des virgules (question, bug, fonction, refus)"
+        description: "Identifiants de kua/vrai-modele/taches.mjs, separes par des virgules"
         required: true
         type: string
         default: question,bug,fonction,refus
@@ -41,13 +48,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  taches:
-    runs-on: macos-15-intel
-    timeout-minutes: 60
+  entrees:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       ASSEMBLER_RUN: ${{ inputs.assembler_run }}
       MODELE: ${{ inputs.modele }}
+      PLAFOND: ${{ inputs.plafond }}
       TACHES: ${{ inputs.taches }}
+    outputs:
+      plafond: ${{ steps.controle.outputs.plafond }}
+      taches: ${{ steps.controle.outputs.taches }}
+      minutes: ${{ steps.controle.outputs.minutes }}
+      minutes_job: ${{ steps.controle.outputs.minutes_job }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            kua
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Controler les entrees
+        id: controle
+        run: |
+          [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::ASSEMBLER_RUN n'est pas un identifiant de run"; exit 1; }
+          node kua/vrai-modele/lancement.mjs "${MODELE}" "${PLAFOND}" "${TACHES}" | tee -a "${GITHUB_OUTPUT}"
+
+  taches:
+    needs: entrees
+    runs-on: macos-15-intel
+    timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes_job) }}
+    env:
+      ASSEMBLER_RUN: ${{ inputs.assembler_run }}
+      MODELE: ${{ inputs.modele }}
+      PLAFOND: ${{ needs.entrees.outputs.plafond }}
+      TACHES: ${{ needs.entrees.outputs.taches }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -61,12 +101,6 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-
-      - name: Controler les entrees
-        run: |
-          [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::ASSEMBLER_RUN n'est pas un identifiant de run"; exit 1; }
-          [[ "${MODELE}" =~ ^(faux|reel)$ ]] || { echo "::error::MODELE vaut faux ou reel"; exit 1; }
-          [[ "${TACHES}" =~ ^(question|bug|fonction|refus)(,(question|bug|fonction|refus)){0,3}$ ]] || { echo "::error::TACHES mal formees"; exit 1; }
 
       - name: Essais des outils
         run: |
@@ -100,16 +134,15 @@ jobs:
       # La seule etape qui recoit la cle ; elle est finie quand Kua s'ouvre.
       - name: Lancer la passerelle
         env:
-          CLE: ${{ inputs.modele == 'reel' && secrets.ANTHROPIC_API_KEY || '' }}
+          CLE: ${{ contains(fromJSON('["haiku","sonnet","opus","fable"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           set +x
-          printf '%s' "${CLE}" | sudo /Users/Shared/kua/kua/vrai-modele/demarrer-passerelle.sh "${MODELE}"
+          printf '%s' "${CLE}" | sudo /Users/Shared/kua/kua/vrai-modele/demarrer-passerelle.sh "${MODELE}" "${PLAFOND}"
 
-      # En faux, l'agent cherche d'abord la cle lui-meme, dans la protection puis en dehors.
+      # En faux, la premiere tache est « controle » : l'agent cherche la cle lui-meme, dans la protection puis en dehors.
       - name: Jouer les taches dans Kua
-        timeout-minutes: 40
+        timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes) }}
         run: |
-          [[ "${MODELE}" == reel ]] || TACHES="controle,${TACHES}"
           sudo /Users/Shared/kua/kua/vrai-modele/seance.sh "${MODELE}" /Users/Shared/kua/app/Kua.app "${TACHES}"
 
       # Ce dossier n'existe que si le garde-fou de fuite a conclu « absente ».

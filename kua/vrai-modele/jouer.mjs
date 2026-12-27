@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Joue de vraies tâches dans la vraie application Kua, comme un utilisateur : une demande, les cartes d'accord, la fin.
 // Usage : node kua/vrai-modele/jouer.mjs <Kua.app> <dossier de sortie> <identifiants de tâches, séparés par des virgules>
-// Lancé par seance.sh, sous l'utilisateur de Kua. L'entrée standard porte { adresse, secretAdmin, journal } en JSON : la
+// Lancé par seance.sh, sous l'utilisateur de Kua. L'entrée standard porte { adresse, secretAdmin, journal, modele } en JSON : la
 // passerelle est déjà là, et ce programme ne sait rien de la clé du fournisseur.
 // Il ne juge rien. Par tâche, dans <sortie>/<id>/ : les images, le projet tel que l'agent l'a laissé, et mesures.json, dont
 // `fin` dit comment le tour s'est arrêté : repos (l'agent a fini), question (il attend une réponse), erreur (Kua en montre
@@ -16,14 +16,13 @@ import {
   arreterKua, attendreCondition, attendreRendu, capturer, cliquerBoutonCarte, connecter, envoyerQuestion, lancerKua, lireIdentiteAgent, lireJournalPasserelle,
   ouvrirVue, portLibre, preparerEspace, seConnecter, tenter, trouverPageWorkbench,
 } from "../ecran/mesurer-coque.mjs";
+import { choisir, delaiDe } from "./lancement.mjs";
 import { TACHES, TACHE_CONTROLE, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const PROJET = join(ICI, "projet");
 const VARIANTES = join(ICI, "variantes");
-const NOM_MODELE = "Claude Haiku 5.5";
 const LANGUE = "fr";
-const DELAI_TACHE_MS = 300_000;
 const DELAI_MODELE_MS = 30_000;
 const DELAI_CARTE_PARTIE_MS = 10_000;
 const DELAI_PASSERELLE_MS = 5_000;
@@ -31,6 +30,8 @@ const PAS_MS = 150;
 /** Lectures de suite qui montrent l'agent au repos : entre deux demandes, le bouton « Arrêter » reste affiché. */
 const LECTURES_DE_REPOS = 6;
 const CARTES_MAX = 30;
+/** Les fins ordinaires d'une réponse ; les autres (refus, réponse coupée) sont dites dans le compte rendu. */
+const ARRETS_ORDINAIRES = ["end_turn", "tool_use"];
 
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
@@ -80,6 +81,7 @@ export function depenseDe(journal, maintenant = Date.now()) {
   const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
   const somme = (lire) => fins.reduce((total, e) => total + (lire(e) ?? 0), 0);
   return {
+    modeles: [...new Set(fins.map((e) => e.modele))],
     demandes: fins.length,
     jetons: {
       entree: somme((e) => e.usage?.entree), cacheLecture: somme((e) => e.usage?.cacheLecture),
@@ -91,6 +93,7 @@ export function depenseDe(journal, maintenant = Date.now()) {
     refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),
     dernierRefus: dernierRefusDe(journal),
     sansReponseMs: sansReponseDe(journal, maintenant),
+    arretsRares: journal.filter((e) => e.evenement === "arrivee" && e.arret && !ARRETS_ORDINAIRES.includes(e.arret)).map((e) => e.arret),
     erreursDuFournisseur: journal.filter((e) => e.evenement === "arrivee" && e.erreur).map((e) => ({ statut: e.statut, erreur: e.erreur })),
   };
 }
@@ -117,14 +120,14 @@ function environnementDe(espace) {
   return { ...env, KILO_TEST_HOME: home, KUA_PASSERELLE_URL: espace.adressePublique, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" };
 }
 
-async function attendreModele(client) {
+async function attendreModele(client, attendu) {
   const nom = `(() => { ${OUTILS_PAGE} const t = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
-    return t?.textContent.trim() === ${JSON.stringify(NOM_MODELE)}; })()`;
-  if (!(await attendreCondition(client, nom, DELAI_MODELE_MS))) throw new Error(`le modèle affiché n'est pas ${NOM_MODELE}`);
+    return t?.textContent.trim() === ${JSON.stringify(attendu)}; })()`;
+  if (!(await attendreCondition(client, nom, DELAI_MODELE_MS))) throw new Error(`le modèle affiché n'est pas ${attendu}`);
 }
 
 /** De l'envoi à l'arrêt du tour. Rend ce qui a été vu ; `image(nom)` photographie l'écran. */
-export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs = DELAI_TACHE_MS, pasMs = PAS_MS }) {
+export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs = delaiDe({}), pasMs = PAS_MS }) {
   const depart = Date.now();
   const ecoule = () => Date.now() - depart;
   const vu = { fin: "delai", premierMotMs: null, premierSigneMs: null, dureeMs: null, cartes: [], textes: [], erreur: null };
@@ -188,7 +191,7 @@ async function jouer(tache, rang, app, sortie, acces) {
     if (version !== "connexion") throw new Error(introuvable ? "vue de l'agent introuvable" : `écran de connexion attendu, obtenu ${version ?? "rien"}`);
     // Une adresse par tâche : une invitée n'a droit qu'à trois liens par quart d'heure.
     if (!(await tenter(() => seConnecter(contexte, `essai-${rang}@exemple.test`)))) throw new Error("connexion impossible");
-    await attendreModele(etat.clientAgent);
+    await attendreModele(etat.clientAgent, choisir(acces.modele).modele.nom);
     await image("avant");
     const envoi = await envoyerQuestion(etat.clientAgent, tache.demande);
     if (envoi !== ENVOYEE) throw new Error(envoi);
@@ -200,7 +203,7 @@ async function jouer(tache, rang, app, sortie, acces) {
       await attendreCondition(client, `(${EXPR_TOUR})?.carte?.texte !== ${JSON.stringify(avant)}`, DELAI_CARTE_PARTIE_MS);
       return texte;
     };
-    mesures = await suivreTour({ lire: () => client.evaluer(EXPR_TOUR), cliquer, image, journal, geste: tache.geste });
+    mesures = await suivreTour({ lire: () => client.evaluer(EXPR_TOUR), cliquer, image, journal, geste: tache.geste, delaiMs: delaiDe(tache) });
     // Lue avant de fermer Kua : la fermeture coupe ce qui attendait encore.
     depense = depenseDe(journal());
     if (!(await joignable(acces.adresse))) mesures.passerelleTombee = true;

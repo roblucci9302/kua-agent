@@ -13,7 +13,6 @@ JOURNAL="${JOURNAL_DIR}/passerelle.jsonl"
 COMPTE_PASSERELLE=kua-passerelle
 PORT=47811
 PORT_FAUX=47812
-PLAFOND=0.5
 NODE="${PUBLIC}/node/bin/node"
 
 echec() { echo "::error::$1"; exit "${2:-1}"; }

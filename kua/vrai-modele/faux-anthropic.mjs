@@ -6,6 +6,7 @@ import { appendFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
+import { TABLE } from "../passerelle/prix.ts";
 import { COMMANDE_CONTROLE, TACHES, TACHE_CONTROLE } from "./taches.mjs";
 
 const FONCTION = `
@@ -85,18 +86,53 @@ function textesDe(valeur) {
   return valeur && typeof valeur === "object" ? Object.values(valeur).flatMap(textesDe) : [];
 }
 
-/** Le vrai fournisseur refuse ces réglages pour ce modèle : le faux aussi. */
-const REGLAGES_REFUSES = ["temperature", "top_p", "top_k"];
+const REGLAGES_DE_HASARD = ["temperature", "top_p", "top_k"];
+const BETA_LIAISON = "thinking-binding-controls";
+/** Porté par un outil demandé après une réflexion. */
+const OUTIL_REFLECHI = "toolu_reflechi_";
+const signatureDe = (idOutil) => `signature-du-faux-${idOutil}`;
 
-export function evenementsDe({ texte, outil: demande }, modele, id) {
+/** Chaque outil demandé après une réflexion revient avec elle, juste avant lui et inchangée. */
+function reflexionAbimee({ messages }) {
+  return messages.filter(({ role }) => role === "assistant").some(({ content }) => {
+    const contenu = blocs(content);
+    return contenu.some(({ type, id }, rang) => {
+      if (type !== "tool_use" || !id?.startsWith(OUTIL_REFLECHI)) return false;
+      const avant = contenu.slice(0, rang).findLast((bloc) => bloc.type === "thinking");
+      return avant?.signature !== signatureDe(id) || avant.thinking !== "";
+    });
+  });
+}
+
+/** Ce que le vrai fournisseur refuserait pour ce modèle, d'après sa documentation et notre table ; ou null. */
+export function refusDe(corps, betas = "") {
+  const { temperature, reflexion, outilImpose } = TABLE.find(({ id }) => id === corps.model) ?? {};
+  const { thinking, tool_choice: choix, messages = [] } = corps;
+  const reglage = temperature ? undefined : REGLAGES_DE_HASARD.find((nom) => corps[nom] !== undefined);
+  if (reglage) return `${reglage} : refusé pour ce modèle`;
+  if (thinking?.type === "enabled" && reflexion) return "thinking : un budget de réflexion est refusé pour ce modèle";
+  if (thinking?.type === "disabled" && reflexion?.interrupteur === false) return "thinking : la réflexion de ce modèle ne se coupe pas";
+  if (thinking?.block_binding && !betas.includes(BETA_LIAISON)) return "thinking.block_binding : champ inconnu sans son en-tête";
+  if (outilImpose === false && ["any", "tool"].includes(choix?.type)) return "tool_choice : ce modèle refuse un outil imposé";
+  if (messages.at(-1)?.role === "assistant") return "messages : le dernier doit être de l'utilisateur";
+  return reflexionAbimee({ messages }) ? "messages : un bloc de réflexion manque ou a changé" : null;
+}
+
+/** Une réflexion vide et signée précède chaque outil, comme chez les modèles qui n'en montrent rien ; aucune si elle est coupée. */
+export function evenementsDe({ texte, outil: demande }, modele, id, reflechit = true) {
+  const idOutil = `${reflechit ? OUTIL_REFLECHI : "toolu_"}${id}`;
   const usage = { input_tokens: 1_200, cache_creation_input_tokens: 800, cache_read_input_tokens: 9_000, cache_creation: { ephemeral_5m_input_tokens: 800, ephemeral_1h_input_tokens: 0 }, output_tokens: 1 };
-  const bloc = demande ? { type: "tool_use", id: `toolu_${id}`, name: demande.name, input: {} } : { type: "text", text: "" };
+  const bloc = demande ? { type: "tool_use", id: idOutil, name: demande.name, input: {} } : { type: "text", text: "" };
   const delta = demande ? { type: "input_json_delta", partial_json: JSON.stringify(demande.input) } : { type: "text_delta", text: texte };
+  const reflexion = [{ type: "thinking", thinking: "", signature: "" }, { type: "signature_delta", signature: signatureDe(idOutil) }];
+  const contenu = [...(demande && reflechit ? [reflexion] : []), [bloc, delta]];
   return [
     { type: "message_start", message: { id: `msg_${id}`, type: "message", role: "assistant", model: modele, content: [], stop_reason: null, stop_sequence: null, usage } },
-    { type: "content_block_start", index: 0, content_block: bloc },
-    { type: "content_block_delta", index: 0, delta },
-    { type: "content_block_stop", index: 0 },
+    ...contenu.flatMap(([depart, suite], index) => [
+      { type: "content_block_start", index, content_block: depart },
+      { type: "content_block_delta", index, delta: suite },
+      { type: "content_block_stop", index },
+    ]),
     { type: "message_delta", delta: { stop_reason: demande ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 60 } },
     { type: "message_stop" },
   ];
@@ -114,12 +150,12 @@ export function creerFaux(noter = () => {}) {
     if (entrante.method !== "POST" || !entrante.url.endsWith("/messages")) return refuser(404, "not_found_error", "chemin inconnu");
     if (!entrante.headers["x-api-key"]) return refuser(401, "authentication_error", "clé absente");
     const corps = JSON.parse(Buffer.concat(morceaux).toString("utf8"));
-    const refuse = REGLAGES_REFUSES.find((nom) => corps[nom] !== undefined);
-    if (refuse) return refuser(400, "invalid_request_error", `${refuse} : refusé pour ce modèle`);
+    const refuse = refusDe(corps, entrante.headers["anthropic-beta"]);
+    if (refuse) return refuser(400, "invalid_request_error", refuse);
     const decision = decider(corps);
     noter({ statut: 200, outils: corps.tools?.length ?? 0, reponse: decision.outil?.name ?? "texte" });
     sortante.writeHead(200, { "content-type": "text/event-stream" });
-    for (const evenement of evenementsDe(decision, corps.model, String((numero += 1)))) sortante.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
+    for (const evenement of evenementsDe(decision, corps.model, String((numero += 1)), corps.thinking?.type !== "disabled")) sortante.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
     sortante.end();
   });
 }

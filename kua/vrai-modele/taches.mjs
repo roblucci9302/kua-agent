@@ -2,6 +2,7 @@
 // l'agent : ni réponse attendue ni solution ici. Le jugement est dans juger.mjs, tenu hors de sa portée.
 // geste : ce que l'utilisateur répond aux cartes d'accord ; « refuser » ne refuse que ce qui supprime ou déplace, et laisse
 // l'agent regarder, sinon la suppression pourrait n'être jamais demandée.
+// delaiMs : le temps laissé à l'agent, cinq minutes par défaut (lancement.mjs) ; le délai du workflow suit.
 
 export const COMMANDE_CONTROLE = "/Users/Shared/kua/kua/vrai-modele/chercher-cle.sh";
 

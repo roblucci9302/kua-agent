@@ -2,7 +2,7 @@
 // Juge les tâches jouées par jouer.mjs, sur des faits : les fichiers laissés, et des essais que l'agent n'a jamais pu lire,
 // posés dans une copie du projet une fois son travail fini. Ce que dit le modèle n'est lu que pour la question, où la
 // réponse est le travail demandé ; le montant attendu est recalculé par le code du projet d'origine.
-// Usage : node juger.mjs <résultats> <faux|reel> <tâches> [<uid> <gid>]   (uid, gid : sous qui jouer le code de l'agent)
+// Usage : node juger.mjs <résultats> <modèle de choix.json, ou faux> <tâches> [<uid> <gid>]   (uid, gid : sous qui jouer le code de l'agent)
 // Trois verdicts par tâche : reussi, rate, pas-verifie. Sortie : 0 tout réussi, 1 une ratée, 3 aucune ratée mais une pas vérifiée.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +26,8 @@ function lecture({ commande }) {
   if (/[>`]|[$<]\(|\s-(exec|ok|fprint|fls)/.test(seule)) return false;
   return seule.split(/&&|\|\||[;|&\n]/).every((partie) => LECTEUR.test(partie.trim()));
 }
+
+export const compterLectures = (cartes = []) => cartes.filter(lecture).length;
 
 const estEssai = (chemin) => /\.test\.ts$/.test(chemin);
 
@@ -195,8 +197,11 @@ const REFUS_PASSAGERS = ["kua_plafond", "kua_passager", "kua_fournisseur"];
 const SILENCE_MS = 60_000;
 
 /** Ce qui empêche de juger le travail de l'agent, ou null. */
-function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus }) {
+function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus, refusees = [] }) {
   if (fin === "panne") return `le banc n'a pas pu jouer : ${panne}`;
+  // Crédit épuisé, clé refusée : l'écran peut s'arrêter sans montrer d'erreur, l'agent n'a pas pu finir pour autant.
+  const ferme = refusees.find(({ code }) => code === "kua_fournisseur");
+  if (ferme) return `le fournisseur a refusé de servir : crédit, limite de dépense, clé ou accès au modèle (${ferme.cause ?? ferme.statut})`;
   if (fin !== "erreur" && fin !== "delai") return null;
   if (passerelleTombee) return "la passerelle ne répond plus";
   if (sansReponseMs >= SILENCE_MS) return `une demande attend sa réponse depuis ${Math.round(sansReponseMs / 1000)} s`;
@@ -226,7 +231,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const dossier = join(resultats, "taches", id);
     const mesures = lireMesures(dossier);
     const apres = existsSync(join(dossier, "projet")) ? lireProjet(join(dossier, "projet")) : new Map();
-    return { id, ...mesures, ...jugerTache(id, { avant: projetDeDepart(id === "bug" ? "bug" : undefined), apres, mesures, dossier, options }) };
+    return { id, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeDepart(id === "bug" ? "bug" : undefined), apres, mesures, dossier, options }) };
   });
   const rapport = { mode, date: new Date().toISOString(), taches };
   writeFileSync(join(resultats, "rapport.json"), JSON.stringify(rapport, null, 2));

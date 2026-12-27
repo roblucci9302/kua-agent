@@ -1,7 +1,14 @@
 // Compte rendu des tâches jouées avec un vrai modèle : une page HTML autonome, et un résumé en Markdown.
+import { TABLE } from "../passerelle/prix.ts";
+import { FAUX, choisir } from "./lancement.mjs";
 
 const LIBELLES = { reussi: "Réussi", rate: "Raté", "pas-verifie": "Pas pu vérifier" };
-const MODES = { reel: "Vrai modèle : Claude Haiku 5.5.", faux: "Faux fournisseur local : ces mesures ne disent rien d'un vrai modèle." };
+/** Un nom inconnu ne fait pas perdre un compte rendu déjà payé : il est écrit tel quel. */
+function modeDe(mode) {
+  if (mode === FAUX) return "Faux fournisseur local : ces mesures ne disent rien d'un vrai modèle.";
+  try { return `Vrai modèle : ${choisir(mode).modele.nom}.`; } catch { return `Modèle inconnu : ${mode}.`; }
+}
+const nomsDe = (ids = []) => ids.map((id) => TABLE.find((modele) => modele.id === id)?.nom ?? id).join(", ") || "—";
 const STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:.4rem .6rem;text-align:left}
 img{max-width:100%;border:1px solid #ccc;border-radius:8px;margin:.3rem 0}blockquote{margin:.5rem 0;padding:.5rem 1rem;background:#f5f5f7;white-space:pre-wrap}
@@ -14,26 +21,35 @@ const nombre = (valeur) => (typeof valeur === "number" ? String(valeur).replace(
 export const dollars = (valeur) => (typeof valeur === "number" ? `${valeur.toFixed(5).replace(".", ",")} $` : "—");
 export const total = (taches, lire) => taches.reduce((somme, tache) => somme + (lire(tache) ?? 0), 0);
 
-const TITRES = ["Tâche", "Verdict", "Durée", "Premier signe", "Premier mot", "Demandes", "Entrée", "Cache lu", "Cache écrit", "Sortie", "Coût"];
+const TITRES = ["Tâche", "Verdict", "Modèle", "Durée", "Premier signe", "Premier mot", "Cartes", "Demandes", "Entrée", "Cache lu", "Cache écrit", "Sortie", "Coût"];
+const cartesDe = (cartes, lectures) => `${cartes}${lectures ? ` (dont ${lectures} lecture${lectures > 1 ? "s" : ""})` : ""}`;
 const colonnes = (t) => [
-  t.nom ?? t.id, LIBELLES[t.verdict], secondes(t.dureeMs), secondes(t.premierSigneMs), secondes(t.premierMotMs), nombre(t.demandes),
+  t.nom ?? t.id, LIBELLES[t.verdict], nomsDe(t.modeles), secondes(t.dureeMs), secondes(t.premierSigneMs), secondes(t.premierMotMs),
+  cartesDe(t.cartes?.length ?? 0, t.lectures), nombre(t.demandes),
   nombre(t.jetons?.entree), nombre(t.jetons?.cacheLecture), nombre(t.jetons?.cacheEcriture), nombre(t.jetons?.sortie),
   `${dollars(t.dollars)}${t.estimees ? ` (dont ${t.estimees} demande(s) coupée(s), comptées au maximum)` : ""}`,
+];
+const JETONS = ["entree", "cacheLecture", "cacheEcriture", "sortie"];
+const totaux = (taches) => [
+  "Total", `${taches.filter((t) => t.verdict === "reussi").length} sur ${taches.length}`, "", secondes(total(taches, (t) => t.dureeMs)), "", "",
+  cartesDe(total(taches, (t) => t.cartes?.length), total(taches, (t) => t.lectures)), nombre(total(taches, (t) => t.demandes)),
+  ...JETONS.map((nom) => nombre(total(taches, (t) => t.jetons?.[nom]))), dollars(total(taches, (t) => t.dollars)),
 ];
 const signe = (ok) => (ok === null ? "?" : ok ? "oui" : "NON");
 const remarques = (t) => [
   ...(t.raison ? [`Pas jugée : ${t.raison}`] : []),
+  ...(t.arretsRares ?? []).map((arret) => `Réponse arrêtée par le fournisseur : ${arret}`),
   ...(t.erreursDuFournisseur ?? []).map((e) => `Refus du fournisseur : ${e.statut}, ${e.erreur}`),
   ...(t.refusees ?? []).map((e) => `Refus de la passerelle : ${e.statut} ${e.code} ${e.cause ?? ""}`),
 ];
 
 export function rendreResume({ mode, taches }) {
   const propre = (texte) => String(texte).replace(/[|\n]/g, " ");
-  const lignes = taches.map((t) => `| ${colonnes(t).map(propre).join(" | ")} |`);
+  const lignes = [...taches.map(colonnes), totaux(taches)].map((cellules) => `| ${cellules.map(propre).join(" | ")} |`);
   const details = taches.map((t) => [`### ${t.nom ?? t.id} : ${LIBELLES[t.verdict]}`, "",
     ...remarques(t).map((r) => `- ${propre(r)}`), ...t.faits.map((f) => `- ${signe(f.ok)} : ${f.nom} (${propre(f.obtenu)})`),
     ...(t.cartes ?? []).map((c, i) => `- carte ${i + 1} : ${propre(c.commande ?? c.titre ?? c.texte)} → ${propre(c.clique)}`), ""].join("\n"));
-  return [`# Tâches jouées dans Kua`, "", MODES[mode] ?? mode, "", `| ${TITRES.join(" | ")} |`, `|${TITRES.map(() => "---").join("|")}|`, ...lignes, "",
+  return [`# Tâches jouées dans Kua`, "", modeDe(mode), "", `| ${TITRES.join(" | ")} |`, `|${TITRES.map(() => "---").join("|")}|`, ...lignes, "",
     `Coût total, d'après l'usage rendu par le fournisseur : ${dollars(total(taches, (t) => t.dollars))}.`, "", ...details].join("\n");
 }
 
@@ -50,7 +66,7 @@ function rendreTache(t) {
 export function rendreHtml(rapport) {
   const { mode, date, taches } = rapport;
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tâches jouées dans Kua</title><style>${STYLE}</style></head>
-<body><h1>Tâches jouées dans Kua</h1><p>${echapper(MODES[mode] ?? mode)} ${echapper(date)}</p>
-<table><tr>${TITRES.map((t) => `<th>${t}</th>`).join("")}</tr>${taches.map((t) => `<tr>${colonnes(t).map((c, i) => `<td${i === 1 ? ` class="${t.verdict}"` : ""}>${echapper(c)}</td>`).join("")}</tr>`).join("")}</table>
+<body><h1>Tâches jouées dans Kua</h1><p>${echapper(modeDe(mode))} ${echapper(date)}</p>
+<table><tr>${TITRES.map((t) => `<th>${t}</th>`).join("")}</tr>${taches.map((t) => `<tr>${colonnes(t).map((c, i) => `<td${i === 1 ? ` class="${t.verdict}"` : ""}>${echapper(c)}</td>`).join("")}</tr>`).join("")}<tr>${totaux(taches).map((c) => `<th>${echapper(c)}</th>`).join("")}</tr></table>
 <p>Coût total, d'après l'usage rendu par le fournisseur : ${dollars(total(taches, (t) => t.dollars))}.</p>${taches.map(rendreTache).join("")}</body></html>`;
 }

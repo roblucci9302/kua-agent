@@ -1642,14 +1642,15 @@ kua/ecran/verifier-sur-github.sh <branche> kua/ecran/scenarios/question-et-refus
 kua/ecran/verifier-sur-github.sh --dernier <branche> [mode...]   # 0 si la tête de la branche a déjà un compte rendu vert (avec ces modes)
 ```
 
-Jouer quatre petites tâches (question, bug, fonction, refus) dans la vraie application, jugées sur les fichiers laissés et
-par des essais que l'agent ne voit pas (`kua/vrai-modele/`). Par défaut un faux fournisseur ; avec `modele=reel`, Claude Haiku,
-0,50 $ au plus, tenu par la passerelle. La clé n'est donnée qu'à la passerelle, sous un utilisateur à part, et le run s'arrête
+Jouer des tâches (question, bug, fonction, refus…) dans la vraie application, jugées sur les fichiers laissés et
+par des essais que l'agent ne voit pas (`kua/vrai-modele/`). Par défaut un faux fournisseur ; avec
+`modele=haiku`, `sonnet`, `opus` ou `fable`, le vrai modèle, sous le plafond par lancement écrit dans
+`kua/vrai-modele/choix.json` et tenu par la passerelle ; `plafond` ne peut que l'abaisser. La clé n'est donnée qu'à la passerelle, sous un utilisateur à part, et le run s'arrête
 avant toute tâche si elle n'est pas prouvée hors de portée de l'agent. `kua/garde-fuite.mjs` contrôle tout dépôt :
 
 ```bash
 gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>            # 0 $
-gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=reel
+gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=haiku
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :
