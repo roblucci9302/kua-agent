@@ -54,6 +54,17 @@ function sansEssais(build) {
   build.onLoad({ filter: /.*/, namespace: "kua-sans-essais" }, () => ({ contents: "module.exports = {}", loader: "js" }))
 }
 
+/**
+ * `@lottiefiles/dotlottie-web` joue l'animation du logo de Kilo, que Kua ne monte nulle part (WelcomeEmptyState.tsx ;
+ * l'essai « logo » de tests/unit/kua/noms.test.ts le vérifie). Elle pesait 0,65 Mo dans chaque page. Seul reste le
+ * réglage que AnimatedKiloLogo.tsx pose dès son chargement : monter le logo échouerait aussitôt.
+ */
+function sansAnimations(build) {
+  const filtre = { filter: /.*/, namespace: "kua-sans-animations" }
+  build.onResolve({ filter: /^@lottiefiles\/dotlottie-web$/ }, (args) => ({ path: args.path, namespace: filtre.namespace }))
+  build.onLoad(filtre, () => ({ contents: "module.exports = { DotLottie: { setWasmUrl() {} } }", loader: "js" }))
+}
+
 /** Le module que le premier fichier met à la place : `import()` attend son `then`, donc l'autre fichier. */
 function detour(cle) {
   return {
@@ -134,6 +145,7 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
       build.initialOptions.inject = [...(build.initialOptions.inject ?? []), ...DE_TETE]
       build.onStart(() => retenus.clear())
       sansEssais(build)
+      sansAnimations(build)
 
       build.onResolve({ filter: PAQUETS }, async (args) => {
         if (args.kind !== "dynamic-import" || args.pluginData === "kua") return
