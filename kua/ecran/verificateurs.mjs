@@ -24,7 +24,7 @@ const QUESTION = "kua-scenario:outils Écris le fichier de bonjour, puis lance l
 const FIN = "fichier ecrit et commande lancee";
 const DELAI_MS = 60_000;
 const PAS_MS = 200;
-/** Un avis qui ne devait pas venir a le temps de paraître. */
+/** Pause qui mesure : « aucun avis de trop » ne se dit qu'après avoir laissé ce temps à un avis de paraître. */
 const REPOS_MS = 5_000;
 
 // Un serveur de langage réduit : il note son départ dans le projet, puis fait une remarque sur chaque fichier ouvert.

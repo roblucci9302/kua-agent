@@ -48,6 +48,7 @@ const IMAGES_PAR_PAGE_MAX = 8;
 const DELAI_PAGE_MS = 15_000;
 const DELAI_STABLE_MS = 12_000;
 const DELAI_ENREGISTREMENT_MS = 20_000;
+// Pause qui mesure : « rien d'autre n'a bougé » ne se dit qu'après avoir laissé à une écriture de trop le temps d'arriver.
 const REPOS_APRES_ENREGISTREMENT_MS = 3_000;
 const PAS_MS = 500;
 
@@ -184,6 +185,10 @@ export const exprLecture = (doc, outils) => `(() => { ${debut(doc, outils)}
     controles: [...panneau.querySelectorAll(CONTROLES)].filter(visible).length,
     deborde: [...new Set(deborde)].slice(0, 8), coupes: [...new Set(coupes)].slice(0, 8), textes };
 })()`;
+
+/** L'écran a répondu à « Enregistrer » : la barre est partie, ou une erreur y paraît. */
+export const exprEnregistrementRepondu = (doc, outils) => `(() => { ${outils} const d = ${doc};
+  return !!d && (!!d.querySelector('.settings-save-bar-error') || !d.querySelector('.settings-save-bar')); })()`;
 
 export function installerReglagesAgent(banc) {
   const { ligne, attendre, attendreCondition, pointer, OUTILS_PAGE, DOC_AGENT } = banc;
@@ -328,16 +333,25 @@ export function installerReglagesAgent(banc) {
     return (await etatPage(client)).nombre;
   }
 
+  async function attendreReponse(client, ou) {
+    if (!(await attendreCondition(client, exprEnregistrementRepondu(DOC_AGENT, OUTILS_PAGE), DELAI_ENREGISTREMENT_MS)))
+      console.log(`À lire (${ou}) : ${DELAI_ENREGISTREMENT_MS / 1000} s après « Enregistrer », ni barre partie ni erreur affichée`);
+  }
+
   // Le projet se met à écrire le seuil lui-même : ce que l'écran dit à qui essaie d'enregistrer le sien. Rien n'est jugé.
   async function releverCleImposee(contexte, client, lireUtilisateur) {
     const impose = { ...PROJET, compaction: { ...PROJET.compaction, threshold_percent: SEUIL_IMPOSE } };
     writeFileSync(join(contexte.espace.dossier, FICHIER_PROJET), `${JSON.stringify(impose, null, 2)}\n`);
     await pointer(client, "[...d.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Recharger')");
-    await attendre(REPOS_APRES_ENREGISTREMENT_MS * 2);
+    // Le rechargement se voit quand la page montre le seuil que le projet impose.
+    await allerA(client, "context");
+    const relu = `(() => { ${debut(DOC_AGENT, OUTILS_PAGE)} ${CHAMP} return champ?.value === ${JSON.stringify(String(SEUIL_IMPOSE))}; })()`;
+    if (!(await attendreCondition(client, relu, DELAI_ENREGISTREMENT_MS)))
+      console.log(`À lire (même clé) : ${DELAI_ENREGISTREMENT_MS / 1000} s après « Recharger », la page ne montre pas le seuil du projet (${SEUIL_IMPOSE})`);
     const montre = await montrer(contexte, client, "context", "meme-cle-avant");
     await saisir(client, SEUIL_REFUSE);
     const enregistrer = await pointer(client, CLIC_ENREGISTRER);
-    await attendre(REPOS_APRES_ENREGISTREMENT_MS);
+    if (enregistrer) await attendreReponse(client, "même clé");
     const dit = await dans(client, "return [...doc.querySelectorAll('.settings-save-bar-wrap')].filter(visible).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()).join(' ');");
     await image(contexte.etat, contexte.options, "meme-cle-apres");
     console.log(`À lire (même clé) : le projet impose ${SEUIL_IMPOSE}, la page montrait ${montre?.nombre} ; après « Enregistrer » ${SEUIL_REFUSE}`
@@ -377,6 +391,7 @@ export function installerReglagesAgent(banc) {
     const fin = Date.now() + (contexte.delaiEtapeMs ?? DELAI_ENREGISTREMENT_MS);
     const ecrit = () => { try { const c = lireUtilisateur(); return c.compaction?.threshold_percent === CHANGEMENTS.seuil && c.retention?.maxAgeDays === CHANGEMENTS.jours; } catch { return false; } };
     while (enregistrer && !ecrit() && Date.now() < fin) await attendre(PAS_MS);
+    if (enregistrer) await attendreReponse(client, "enregistrement");
     await attendre(REPOS_APRES_ENREGISTREMENT_MS);
     const apres = lireUtilisateur();
     console.log(`utilisateur après : ${JSON.stringify(apres)}`);
