@@ -41,6 +41,7 @@ jobs:
         kua choix du modele >=4
         kua vitesse du modele >=8
         kua serveur absent >=30
+        kua modeles apres connexion >=10
         kua compte connexion >=18
         kua compte refus >=25
         kua compte retrait >=33
