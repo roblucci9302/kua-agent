@@ -7,10 +7,10 @@
 #
 # LE SCÉNARIO, LES IMAGES ET LES JOURNAUX SONT PUBLICS : rien de personnel dedans.
 #
-# Premier usage : extension (kua-extension.yml) de la tête de la branche et éditeur (kua-macos.yml) de la tête de
-# `kua`, réutilisés si leur run a réussi pour ce commit exact et que leur artefact est encore là, attendus s'ils
-# tournent, lancés sinon ; pareil pour l'assemblage de ces deux runs ; puis kua-ecran.yml, retrouvé par
-# l'identifiant de ce lancement. Une étape rouge n'est pas rejouée : à vous de relancer.
+# Premier usage : extension (kua-extension.yml) de la tête de la branche et éditeur (kua-editeur.yml) de la tête de
+# `kua` dans roblucci9302/kua, réutilisés si leur run a réussi pour ce commit exact et que leur artefact est encore
+# là, attendus s'ils tournent, lancés sinon ; pareil pour l'assemblage de ces deux runs ; puis kua-ecran.yml,
+# retrouvé par l'identifiant de ce lancement. Une étape rouge n'est pas rejouée : à vous de relancer.
 # --dernier : ne lance rien ; 0 seulement si le dernier run d'écran de la tête actuelle a un compte rendu VERT avec
 # la question simple (agent-fil), un refus, et chaque mode nommé.
 # KUA_BANC_LOCAL (facultatif) : un exemplaire local de mesurer-coque.mjs, qui doit être identique au banc publié.
@@ -20,7 +20,7 @@
 set -euo pipefail
 
 AGENT="roblucci9302/kua-agent"
-EDITEUR="roblucci9302/kua"
+EDITEUR="roblucci9302/kua" # ses sources ; il se construit dans le dépôt de l'agent
 REF="kua"
 SONDAGE_S="${KUA_SONDAGE_S:-60}"
 SONDAGES_MAX="${KUA_SONDAGES_MAX:-180}" # 3 h par attente : plus que le plus long des workflows et sa file
@@ -93,17 +93,21 @@ lire_artefact() { # dépôt run filtre-jq → ARTEFACT (vide si absent, expiré 
     || echec "artefacts du run $2 illisibles"
 }
 
-lister_runs() { # dépôt workflow filtre → LISTE : « id statut conclusion » par ligne, du plus récent au plus ancien
+lister_runs() { # dépôt workflow filtre [nom exact] → LISTE : « id statut conclusion » par ligne, du plus récent au plus ancien
+  local choix=""
+  [[ -z "${4:-}" ]] || choix=" | select(.display_title == \"$4\")"
   LISTE="$( gh api "repos/$1/actions/workflows/$2/runs?per_page=50&event=workflow_dispatch&$3" \
-    --jq '.workflow_runs[] | [.id, .status, (.conclusion // "aucune")] | join(" ")' )"
+    --jq ".workflow_runs[]${choix} | [.id, .status, (.conclusion // \"aucune\")] | join(\" \")" )"
 }
 
-# Run du workflow pour ce commit exact : réussi avec son artefact, sinon en cours, sinon lancé → RUN.
+# Run du workflow pour ce commit exact : réussi avec son artefact, sinon en cours, sinon lancé → RUN. Le filtre de l'API
+# et le nom (vide : n'importe lequel) disent quels runs sont de ce commit.
 RUN=""
-obtenir_run() { # dépôt workflow commit ref filtre-artefact quoi
-  local depot="$1" workflow="$2" commit="$3" ref="$4" filtre="$5" quoi="$6"
+obtenir_run() { # dépôt workflow ref filtre-api nom filtre-artefact quoi [options du lancement...]
+  local depot="$1" workflow="$2" ref="$3" runs="$4" nom="$5" filtre="$6" quoi="$7"
+  shift 7
   local LISTE="" connus="" en_cours="" id statut conclusion tours=0
-  lister_runs "${depot}" "${workflow}" "head_sha=${commit}" || echec "runs de ${workflow} illisibles"
+  lister_runs "${depot}" "${workflow}" "${runs}" "${nom}" || echec "runs de ${workflow} illisibles"
   while read -r id statut conclusion; do
     [[ -n "${id}" ]] || continue
     connus="${connus} ${id} "
@@ -123,11 +127,11 @@ obtenir_run() { # dépôt workflow commit ref filtre-artefact quoi
     dire "${quoi} : construction déjà en cours, $( adresse "${depot}" "${RUN}" )"
     return 0
   fi
-  gh workflow run "${workflow}" -R "${depot}" --ref "${ref}" > /dev/null || echec "lancement de ${workflow} refusé"
+  gh workflow run "${workflow}" -R "${depot}" --ref "${ref}" "$@" > /dev/null || echec "lancement de ${workflow} refusé"
   while [[ "${tours}" -lt "${APPARITION_MAX}" ]]; do
     tours=$(( tours + 1 ))
     sleep "${SONDAGE_S}"
-    lister_runs "${depot}" "${workflow}" "head_sha=${commit}" || continue
+    lister_runs "${depot}" "${workflow}" "${runs}" "${nom}" || continue
     while read -r id statut conclusion; do
       if [[ -n "${id}" && "${connus}" != *" ${id} "* ]]; then
         RUN="${id}"
@@ -136,7 +140,7 @@ obtenir_run() { # dépôt workflow commit ref filtre-artefact quoi
       fi
     done <<< "${LISTE}"
   done
-  echec "le run lancé de ${workflow} est introuvable pour ${commit} (poussée entre-temps ?)"
+  echec "le run lancé de ${workflow} est introuvable pour ${nom:-${runs}} (poussée entre-temps ?)"
 }
 
 # L'assemblage a-t-il pris ces deux runs ? Lu dans son journal, où assembler.sh écrit assemblage.json : l'archive
@@ -266,12 +270,14 @@ verifier() { # branche scenario sortie
   rm -f "${sortie}/rapport.html" "${sortie}/rapport.json" "${sortie}"/etape-*.png
 
   # Les deux constructions tournent en même temps.
-  obtenir_run "${AGENT}" kua-extension.yml "${commit_agent}" "${branche}" '.name == "kua-agent-darwin-x64"' "Agent"
+  obtenir_run "${AGENT}" kua-extension.yml "${branche}" "head_sha=${commit_agent}" "" '.name == "kua-agent-darwin-x64"' "Agent"
   run_extension="${RUN}"
-  obtenir_run "${EDITEUR}" kua-macos.yml "${commit_editeur}" "${REF}" '.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64"' "Éditeur"
+  # head_sha y est celui de l'agent : le commit de l'éditeur n'est que dans le nom, de confiance sur kua seulement.
+  obtenir_run "${AGENT}" kua-editeur.yml "${REF}" "branch=${REF}" "Kua - editeur ${commit_editeur}" \
+    '.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64"' "Éditeur" -f "commit=${commit_editeur}"
   run_editeur="${RUN}"
   exiger_reussite "${AGENT}" "${run_extension}" "la construction de l'agent"
-  exiger_reussite "${EDITEUR}" "${run_editeur}" "la construction de l'éditeur"
+  exiger_reussite "${AGENT}" "${run_editeur}" "la construction de l'éditeur"
   obtenir_assemblage "${run_editeur}" "${run_extension}"
   run_assemblage="${RUN}"
 

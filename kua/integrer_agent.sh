@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Intègre notre extension de l'agent comme extension d'office d'une application Kua construite
-# sans agent (dépôt public roblucci9302/kua, workflow kua-macos.yml).
+# sans agent (workflow kua-editeur.yml).
 #
 # Usage : kua/integrer_agent.sh <chemin de Kua.app> <chemin de la VSIX>
 # Aucun téléchargement : la VSIX vient du workflow kua-extension.yml de ce dépôt.

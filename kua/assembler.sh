@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Assemble Kua sous Linux : application sans agent (depot public, kua-macos.yml) + notre
+# Assemble Kua sous Linux : application sans agent (kua-editeur.yml) + notre
 # extension (kua-extension.yml), signature ad hoc par rcodesign, archive pour Mac.
 # Appele par .github/workflows/kua-assembler.yml et, hors Actions, dans un codespace.
 #
 # Usage : kua/assembler.sh <archive de l'editeur> <archive de l'extension> <archive produite>
-# Environnement : EDITEUR_RUN (run de kua-macos.yml) et, pour l'extension, exactement un de
+# Environnement : EDITEUR_RUN (run de kua-editeur.yml) et, pour l'extension, exactement un de
 # EXTENSION_RUN (run de kua-extension.yml) ou EXTENSION_COMMIT (empreinte git de 40 caracteres
 # de la version construite par kua/construire-extension.sh, dans un codespace) ; tous notes
 # dans assemblage.json. GITHUB_RUN_ID (Actions) ou CODESPACE_NAME (codespace) dit ou

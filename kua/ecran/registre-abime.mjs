@@ -137,6 +137,8 @@ export function installerRegistreAbime(banc) {
     resultats.push(await rouvrirAbime(contexte, nom, EXEMPLAIRES));
     if (!(await tour(nom, "raccourci-refuse", 2, 1, jugerRefus, espace.ouvert))) return resultats;
     const avant = await banc.ouvrirDansLaFenetre(contexte, espace.dossier);
+    resultats.push(await banc.jugerBarreDroite(contexte));
+    if (!resultats.every(Boolean)) return resultats;
     await tour("vrai dossier ouvert dans la fenêtre", "vrai-dossier", 3, 2, juger, espace.dossier);
     const neufs = banc.moteursDe(etat).filter((pid) => !avant.includes(pid));
     resultats.push(ligne("vrai dossier ouvert dans la fenêtre : moteur", "relancé, Kua resté ouvert", neufs.length > 0 ? "relancé, Kua resté ouvert" : "le même", neufs.length > 0));

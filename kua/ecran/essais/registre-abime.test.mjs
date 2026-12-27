@@ -132,7 +132,7 @@ for (const [nom, defauts] of [
 ]) test(`raccourci : rouge si ${nom}`, async () => assert.ok(!await jugerRefus(defauts)));
 
 /** Un faux Kua ouvert par le raccourci : `refuse`, il refuse un raccourci au registre abîmé ; `relance`, un dossier ouvert lui donne un moteur neuf. */
-function fauxKuaRaccourci({ refuse: sait = true, relance = true, note = true }) {
+function fauxKuaRaccourci({ refuse: sait = true, relance = true, note = true, barre = true }) {
   const espace = profil([]);
   poserRaccourci(espace);
   assert.equal(realpathSync(espace.ouvert), realpathSync(espace.dossier));
@@ -160,6 +160,7 @@ function fauxKuaRaccourci({ refuse: sait = true, relance = true, note = true }) 
       if (relance) Object.assign(vu, { moteurs: [3], bloque: false });
       return avant;
     },
+    jugerBarreDroite: async () => barre,
     moteursDe: () => vu.moteurs,
     imageDe: async () => {},
   });
@@ -172,6 +173,7 @@ test("raccourci : vert si le registre abîmé fait refuser, et si le vrai dossie
 for (const [nom, defaut] of [
   ["Kua lance quand même la commande", { refuse: false }],
   ["la fenêtre garde son moteur", { relance: false }],
+  ["le panneau de l'agent reste caché dans le dossier ouvert", { barre: false }],
   ["Kua ne note pas le raccourci : rien ne serait prouvé", { note: false }],
 ]) test(`raccourci : rouge si ${nom}`, async () => assert.ok(!(await fauxKuaRaccourci(defaut)()).every(Boolean)));
 

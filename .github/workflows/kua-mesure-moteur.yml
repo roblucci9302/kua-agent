@@ -27,7 +27,7 @@ on:
         required: false
         type: string
       editeur_run:
-        description: "Demarrage : run reussi de kua-macos.yml dans roblucci9302/kua (temoin sans agent)"
+        description: "Demarrage : run reussi de kua-editeur.yml dans ce depot (temoin sans agent)"
         required: false
         type: string
       avant_run:
@@ -415,11 +415,15 @@ jobs:
           [[ "${ASSEMBLER_RUN}" =~ ^[1-9][0-9]{0,15}$ && "${EDITEUR_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
           [[ "${PREPARATION}" =~ ^(sans|indexation|quarantaine|moteur-prechauffe|francais|editeur-seul|sans-debogueur|profil|(chaud|froid|pages|premier)([+][a-z-]+)+)$ ]] || { echo "::error::preparation inconnue"; exit 1; }
           verifier() {
-            local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path] | join(" ")' )"
-            [[ "${info}" == "success $3" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
+            local info; info="$( gh api "repos/$1/actions/runs/$2" --jq '[.conclusion, .path, .head_branch, .event] | join(" ")' )"
+            [[ "${info}" == "success $3 kua workflow_dispatch" ]] || { echo "::error::run $2 de $1 : ${info}"; exit 1; }
           }
           verifier "${GITHUB_REPOSITORY}" "${ASSEMBLER_RUN}" .github/workflows/kua-assembler.yml
-          verifier roblucci9302/kua "${EDITEUR_RUN}" .github/workflows/kua-macos.yml
+          # La meme regle que l'ecran, en un seul exemplaire ; la raison d'un refus est dite au-dessus.
+          jq -n --argjson editeur "${EDITEUR_RUN}" '{editeur_run: $editeur}' > "${RUNNER_TEMP}/runs.json"
+          node kua/ecran/resoudre-versions.mjs "${RUNNER_TEMP}/runs.json" "${RUNNER_TEMP}/versions.json"
+          jq -e '.editeur != null' "${RUNNER_TEMP}/versions.json" > /dev/null \
+            || { echo "::error::Le run ${EDITEUR_RUN} doit etre lisible, et un run reussi de kua-editeur.yml sur kua qui nomme son commit"; exit 1; }
 
       # Aucune verification de signature avant la mesure : elle lirait tous les fichiers.
       - name: Telecharger l'application
@@ -427,15 +431,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "${PREPARATION}" == editeur-seul ]]; then
-            DEPOT=roblucci9302/kua; RUN="${EDITEUR_RUN}"; FILTRE='.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64"'
+            RUN="${EDITEUR_RUN}"; FILTRE='.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64"'
           else
-            DEPOT="${GITHUB_REPOSITORY}"; RUN="${ASSEMBLER_RUN}"; FILTRE='.name | startswith("Kua-darwin-x64-assemble")'
+            RUN="${ASSEMBLER_RUN}"; FILTRE='.name | startswith("Kua-darwin-x64-assemble")'
           fi
-          ID="$( gh api "repos/${DEPOT}/actions/runs/${RUN}/artifacts" \
+          ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/artifacts" \
             --jq "[.artifacts[] | select((${FILTRE}) and .expired == false)] | if length == 1 then .[0].id else empty end" )"
           [[ -n "${ID}" ]] || { echo "::error::artefact absent, expire ou en double dans le run ${RUN}"; exit 1; }
           mkdir -p "${RUNNER_TEMP}/demarrage/app" "${RUNNER_TEMP}/demarrage/sortie"
-          gh api "repos/${DEPOT}/actions/artifacts/${ID}/zip" > "${RUNNER_TEMP}/demarrage/kua.zip"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > "${RUNNER_TEMP}/demarrage/kua.zip"
           ditto -x -k "${RUNNER_TEMP}/demarrage/kua.zip" "${RUNNER_TEMP}/demarrage/app"
           rm "${RUNNER_TEMP}/demarrage/kua.zip"
           [[ ! -f "${RUNNER_TEMP}/demarrage/app/assemblage.json" ]] || cat "${RUNNER_TEMP}/demarrage/app/assemblage.json"
@@ -447,8 +451,8 @@ jobs:
           AVANT_RUN: ${{ inputs.avant_run }}
         run: |
           [[ "${AVANT_RUN}" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "::error::identifiant de run attendu"; exit 1; }
-          info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}" --jq '[.conclusion, .path] | join(" ")' )"
-          [[ "${info}" == "success .github/workflows/kua-extension.yml" ]] || { echo "::error::run ${AVANT_RUN} : ${info}"; exit 1; }
+          info="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}" --jq '[.conclusion, .path, .event] | join(" ")' )"
+          [[ "${info}" == "success .github/workflows/kua-extension.yml workflow_dispatch" ]] || { echo "::error::run ${AVANT_RUN} : ${info}"; exit 1; }
           ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${AVANT_RUN}/artifacts" \
             --jq '[.artifacts[] | select(.name == "kua-agent-darwin-x64" and .expired == false)] | if length == 1 then .[0].id else empty end' )"
           [[ -n "${ID}" ]] || { echo "::error::artefact absent ou expire dans le run ${AVANT_RUN}"; exit 1; }

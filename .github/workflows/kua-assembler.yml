@@ -1,6 +1,6 @@
 name: Kua - assembler (application macOS x64, sur Linux)
 
-# Ajoute notre extension de l'agent a l'application construite sans agent par le depot public,
+# Ajoute notre extension de l'agent a l'application construite sans agent par kua-editeur.yml,
 # signe ad hoc et depose l'application assemblee. Lancement a la main uniquement.
 # Sur Linux (une minute macOS coute dix fois plus) : zip/unzip au lieu de ditto, rcodesign au
 # lieu de codesign ; la signature est verifiee sur Mac (application telechargee, observation).
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       editeur_run:
-        description: "Identifiant d'un run reussi de kua-macos.yml dans roblucci9302/kua"
+        description: "Identifiant d'un run reussi de kua-editeur.yml, lance sur kua, dans ce depot"
         required: true
         type: string
       extension_run:
@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
-      EDITEUR_DEPOT: roblucci9302/kua
       EDITEUR_RUN: ${{ inputs.editeur_run }}
       EXTENSION_RUN: ${{ inputs.extension_run }}
       ZIP_NAME: Kua-darwin-x64-assemble.zip
@@ -44,42 +43,39 @@ jobs:
       - name: Verifier les deux runs
         run: |
           for NOM in EDITEUR_RUN EXTENSION_RUN; do
-            if [[ ! "${!NOM}" =~ ^[0-9]+$ ]]; then
+            if [[ ! "${!NOM}" =~ ^[1-9][0-9]{0,15}$ ]]; then
               echo "::error::${NOM} n'est pas un identifiant de run : ${!NOM}"
               exit 1
             fi
           done
-          verifier() {
-            local depot="$1" run="$2" chemin="$3" info
-            if ! info="$( gh api "repos/${depot}/actions/runs/${run}" --jq '[.conclusion, .path, .head_branch, .head_sha] | @tsv' )"; then
-              echo "::error::L'API refuse de lire le run ${run} de ${depot}"
-              exit 1
-            fi
-            echo "${depot} run ${run} : ${info}"
-            IFS=$'\t' read -r conclusion path _ _ <<< "${info}"
-            if [[ "${conclusion}" != "success" || "${path}" != "${chemin}" ]]; then
-              echo "::error::Le run ${run} de ${depot} doit etre un run reussi de ${chemin} (lu : ${conclusion} ${path})"
-              exit 1
-            fi
-          }
-          verifier "${EDITEUR_DEPOT}" "${EDITEUR_RUN}" .github/workflows/kua-macos.yml
-          verifier "${GITHUB_REPOSITORY}" "${EXTENSION_RUN}" .github/workflows/kua-extension.yml
+          # La meme regle que l'ecran, en un seul exemplaire ; la raison d'un refus est dite au-dessus.
+          jq -n --argjson editeur "${EDITEUR_RUN}" --argjson extension "${EXTENSION_RUN}" \
+            '{editeur_run: $editeur, extension_run: $extension}' > "${RUNNER_TEMP}/runs.json"
+          node kua/ecran/resoudre-versions.mjs "${RUNNER_TEMP}/runs.json" "${RUNNER_TEMP}/versions.json"
+          if ! jq -e '.editeur != null' "${RUNNER_TEMP}/versions.json" > /dev/null; then
+            echo "::error::Le run ${EDITEUR_RUN} doit etre lisible, et un run reussi de kua-editeur.yml sur kua qui nomme son commit"
+            exit 1
+          fi
+          if ! jq -e '.agent != null' "${RUNNER_TEMP}/versions.json" > /dev/null; then
+            echo "::error::Le run ${EXTENSION_RUN} doit etre lisible, et un run reussi de kua-extension.yml, lance a la main"
+            exit 1
+          fi
 
       # Archives brutes par l'API ; kua/assembler.sh les decompresse et compte les liens.
       - name: Telecharger l'application sans agent
         run: |
           mkdir -p assemblage
-          if ! ID="$( gh api "repos/${EDITEUR_DEPOT}/actions/runs/${EDITEUR_RUN}/artifacts" \
+          if ! ID="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EDITEUR_RUN}/artifacts" \
             --jq '[.artifacts[] | select((.name == "Kua-darwin-x64.zip" or .name == "Kua-darwin-x64") and .expired == false)] | if length == 1 then .[0].id else empty end' )"; then
-            echo "::error::L'API refuse de lister les artefacts du run ${EDITEUR_RUN} de ${EDITEUR_DEPOT}"
+            echo "::error::L'API refuse de lister les artefacts du run ${EDITEUR_RUN}"
             exit 1
           fi
           if [[ -z "${ID}" ]]; then
-            echo "::error::Artefact Kua-darwin-x64 absent, expire ou en double dans le run ${EDITEUR_RUN} de ${EDITEUR_DEPOT}"
+            echo "::error::Artefact Kua-darwin-x64 absent, expire ou en double dans le run ${EDITEUR_RUN}"
             exit 1
           fi
-          if ! gh api "repos/${EDITEUR_DEPOT}/actions/artifacts/${ID}/zip" > assemblage/editeur.zip; then
-            echo "::error::L'API refuse le telechargement de l'artefact ${ID} de ${EDITEUR_DEPOT}"
+          if ! gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > assemblage/editeur.zip; then
+            echo "::error::L'API refuse le telechargement de l'artefact ${ID}"
             exit 1
           fi
 

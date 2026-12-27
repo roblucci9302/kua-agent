@@ -5399,7 +5399,7 @@ export const {
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
 export const { juger: jugerRegistreAbime, jugerRefus: jugerRegistreRefuse } = installerRegistreAbime({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_DEUX_LANCEMENTS_MS, ENVOYEE, EXPR_REFUS,
-  ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, ouvrirDansLaFenetre, moteursDe, imageDe,
+  ligne, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, rouvrirKua, ouvrirDansLaFenetre, jugerBarreDroite, moteursDe, imageDe,
 });
 
 // --- Le même, pour un serveur en arrière-plan (arriere-sans-clic.mjs) : agent-arriere-sans-clic ----------------------
@@ -5826,19 +5826,15 @@ async function ouvrirDansLaFenetre(contexte, dossier) {
     else { client?.fermer(); await attendre(PAS_SONDAGE_MS); }
   }
   await attendreRendu(etat.client);
-  await deplierPanneauDroit(etat.client);
   return moteurs;
 }
 
-// Un autre dossier ouvert dans la même fenêtre laisse replié le panneau de droite, où vit l'agent : l'utilisateur le rouvre
-// par son bouton, dans la barre du haut.
-const BOUTON_PANNEAU_DROIT = `[...d.querySelectorAll('.part.titlebar .action-label')].find((b) => /secondary side ?bar|latérale secondaire/i.test(b.getAttribute('aria-label') ?? '') || /auxiliarybar|layout-sidebar-right/.test(b.className))`;
-async function deplierPanneauDroit(client) {
-  const deplie = `(() => { ${OUTILS_PAGE} return !!visible(sel('.part.auxiliarybar')); })()`;
-  if (await client.evaluer(deplie)) return;
-  const bouton = await pointer(client, BOUTON_PANNEAU_DROIT, { dansAgent: false });
-  console.log(`panneau de droite replié après l'ouverture du dossier : ${bouton ? `« ${bouton.nom} » cliqué` : "bouton introuvable"}`);
-  if (!bouton || !(await attendreCondition(client, deplie, DELAI_PANNEAU_MS))) throw new EchecDemarrage("pas pu vérifier : le panneau de droite ne se rouvre pas");
+// Un autre dossier ouvert dans la même fenêtre montre l'agent sans un clic : VS Code cache la barre de droite dans un dossier
+// neuf s'il l'a vue vide avant l'arrivée de l'agent.
+const EXPR_BARRE_DROITE = `(() => { ${OUTILS_PAGE} return !!visible(sel('.part.auxiliarybar')); })()`;
+async function jugerBarreDroite({ etat }) {
+  const la = await attendreCondition(etat.client, EXPR_BARRE_DROITE, DELAI_DEMARRAGE_MS);
+  return ligne("dossier ouvert dans la fenêtre : panneau de l'agent", "ouvert sans un clic", la ? "ouvert sans un clic" : "caché", la);
 }
 
 async function fermerSeance(etat) {
