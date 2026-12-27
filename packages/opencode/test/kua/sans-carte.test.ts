@@ -584,11 +584,50 @@ describe("kua sans carte", () => {
     ])
   }, DELAI)
 
+  test("une règle écrite se compare à toute la ligne : une variable, une boucle, un tuyau, un commentaire", async () => {
+    const LIGNES = [
+      'URL=file:///prod; curl -s "$URL/health"',
+      'for e in staging prod; do curl "file:///$e"; done',
+      "echo file:///prod | xargs curl",
+      "node essai.js # curl prod",
+      // La règle ne touche que la seconde : la première demande aussi.
+      "node essai.js; echo curl prod",
+    ]
+    const regle = { "curl *prod*": "deny" } as const
+    const jouees = async (ici: Monde) => {
+      const issues = await parler(ici, (bash, _write, fond) =>
+        Effect.forEach(LIGNES, (command) =>
+          Effect.all([
+            appeler(bash, { command, description: "essai" }),
+            appeler(fond, { action: "monitor", command }),
+          ]),
+        ),
+      )
+      return issues.map((deux, n) => [LIGNES[n], ...deux.map((une) => [questions(une), une.departs.length])])
+    }
+    const chezLui = async (ici: Monde) => {
+      const issues: unknown[] = []
+      for (const ligne of LIGNES) issues.push([ligne, await chezLeSousAgent(ici, DEUX_NIVEAUX[1], ligne)])
+      return issues
+    }
+    const [tenue, sousAgent] = [await jouees(monde({ permission: { bash: regle } })), await chezLui(pourCode(regle))]
+    expect({ tenue, sousAgent }).toEqual({
+      tenue: LIGNES.map((ligne) => [ligne, DEMANDE, DEMANDE]),
+      sousAgent: LIGNES.map((ligne) => [ligne, DEMANDE]),
+    })
+    // Sans règle écrite, les mêmes lignes partent.
+    const [libre, sousAgentLibre] = [await jouees(monde()), await chezLui(profond())]
+    expect({ libre, sousAgentLibre }).toEqual({
+      libre: LIGNES.map((ligne) => [ligne, PART, PART]),
+      sousAgentLibre: LIGNES.map((ligne) => [ligne, PART]),
+    })
+  }, DELAI)
+
   test("sans règle écrite, aucune carte de plus ; une règle qui permet vaut pour la commande telle qu'elle l'écrit", async () => {
     // Un réglage qui ne parle pas des commandes n'en est pas une.
     await sansQuestion(monde({ permission: { edit: "ask" } }), [...DERRIERE, "npm install --offline curl"])
     const ici = monde({ permission: { bash: { "npm *": "ask", "npm test": "allow", "npm run dit:*": "allow" } } })
-    await sansQuestion(ici, ["npm test", "cd src && npm test", "npm run dit:un"])
+    await sansQuestion(ici, ["npm test", "cd src && npm test", "npm run dit:un", "npm test && npm run dit:un"])
     await uneQuestion(ici, ["env CI=1 npm run autre", "CI=1 npm test", "timeout 60 npm test"])
     // Une règle ne prend que les commandes qui ont tous ses mots.
     await sansQuestion(monde({ permission: { bash: { "npm install *": "ask" } } }), ["CI=1 npm test", "timeout 60 npm test"])
