@@ -14,6 +14,7 @@ import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
 import { ConfigVariable } from "@/config/variable"
 import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-2
+import { recoitDuProjet } from "@/kua/reglages-ecriture" // kua_change
 import { gardee, queDesCommentaires } from "@/kua/reglages-illisibles" // kua_change
 import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
@@ -149,7 +150,9 @@ export namespace KilocodeConfigOverlay {
     const found = await Filesystem.findUp(dirs.toReversed(), input.directory, input.worktree)
     const roots = await Filesystem.findUp([...files], input.directory, input.worktree)
     const candidates = [...found.flatMap((dir) => files.map((file) => path.join(dir, file))), ...roots]
-    return candidates.find((file) => existsSync(file)) ?? path.join(input.directory, ".kilo", "kilo.jsonc")
+    // kua_change: outside git, the search also finds the user's own files
+    const siens = candidates.filter((file) => recoitDuProjet(input.directory, file))
+    return siens.find((file) => existsSync(file)) ?? path.join(input.directory, ".kilo", "kilo.jsonc") // kua_change
   }
 
   export function globalTarget() {

@@ -14,7 +14,7 @@ import { GlobalBus } from "@/bus/global"
 import { Event } from "@/server/event"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { AppRuntime } from "@/effect/app-runtime"
-import { ecrireSien } from "@/kua/reglages-ecriture" // kua_change
+import { ecrireSien, recoitDuProjet } from "@/kua/reglages-ecriture" // kua_change
 
 export namespace KilocodeTuiConfig {
   export const Scope = z.enum(["project", "global"])
@@ -76,6 +76,7 @@ export namespace KilocodeTuiConfig {
     for (const dir of found) {
       for (const name of files) {
         const file = path.join(dir, name)
+        if (!recoitDuProjet(input.directory, file)) continue // kua_change: outside git, the search reaches the user's own
         if (await Bun.file(file).exists()) return file
       }
     }

@@ -69,6 +69,13 @@ async function placeDansLeProjet(fichier: string) {
   throw refuse(fichier, "this project file is a link that leaves the project; edit the file it points to")
 }
 
+/**
+ * Ce fichier peut-il recevoir un réglage du projet ouvert dans `dossier` ? Hors de git, la recherche remonte jusqu'aux
+ * réglages de l'utilisateur : y écrire « pour ce projet » vaudrait pour tous les autres.
+ */
+export const recoitDuProjet = (dossier: string, fichier: string) =>
+  duProjet(fichier) || FSUtil.contains(dossier, fichier)
+
 /** Pour qui réécrit des fichiers de toute origine : ceux d'un projet ont leurs propres règles. */
 export async function exigerSienSain(fichier: string) {
   await (duProjet(fichier) ? placeDansLeProjet : exigerSain)(fichier)

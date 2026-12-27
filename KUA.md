@@ -1490,7 +1490,8 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   un réglage de projet (`updateProjectConfig`, `propagateUnset`, page des Réglages) et ceux du terminal
   (`KilocodeTuiConfig.update`) n'écrivent
   un fichier de projet que dans ce projet (`placeDansLeProjet`) : si lui ou son dossier est un lien qui en sort, rien n'est
-  écrit, ni là où il mène, ni une copie ; un lien qui y reste est suivi. La copie
+  écrit, ni là où il mène, ni une copie ; un lien qui y reste est suivi. Hors de git, la recherche remonte jusqu'à
+  `~/.kilo` : un réglage demandé pour un projet ne s'y écrit ni ne s'y retire (`recoitDuProjet`). La copie
   `.tui-migration.bak` porte les mêmes clés que les réglages : 0600. Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
 - « Toujours » : la règle s'enregistre d'abord et ne vaut qu'ensuite (`saveAlwaysRules`) ; si elle ne s'enregistre pas, la
   carte dit pourquoi (`permission-handler.ts`).
