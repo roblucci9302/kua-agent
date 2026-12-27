@@ -1,7 +1,7 @@
 // kua_change: essais de Kua. Réécrire un fichier de réglages de l'utilisateur, qui peut porter des clés : ses droits et son lien
 // restent, et personne ne le lit à moitié écrit. La couture : chaque geste qui le réécrit, sur de vrais fichiers. Un fichier
-// d'un projet garde ses droits ; s'il est un lien qui sort du projet, Kua n'écrit ni là où il
-// mène, ni une copie dans le projet.
+// d'un projet garde ses droits ; s'il est un lien qui sort du projet, Kua n'écrit ni là où il mène, ni une copie dans le
+// projet.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
   chmodSync,
@@ -22,6 +22,7 @@ import { Effect } from "effect"
 import { Global } from "@opencode-ai/core/global"
 import { migrateTuiConfig } from "@/config/tui-migrate"
 import * as AgentsDeKilo from "@/kilocode/agent"
+import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { remove } from "@/kilocode/marketplace/installer"
 import { patchPlugin } from "@/kilocode/marketplace/plugin-config"
 import { ecrire, ecrireSien } from "@/kua/reglages-ecriture"
@@ -236,6 +237,14 @@ describe("kua reglages : ecriture", () => {
       poser(maison, { "a-moi.json": REGLAGES, "recu/.kilo/lisez.txt": "", "rangement/kilo.jsonc": REGLAGES })
       symlinkSync(path.join(maison, "a-moi.json"), path.join(projet, ".kilo", "opencode.json"))
       expect(await patchPluginConfig(greffon(projet, false))).toMatchObject({ ok: false, code: "patch_failed" })
+      expect(readFileSync(path.join(maison, "a-moi.json"), "utf8")).toBe(REGLAGES)
+      // La page des Réglages, elle, suit le lien d'elle-même avant d'écrire.
+      const page = { directory: projet, worktree: maison, scope: "project", set: { username: "autre" } } as const
+      const refus = await KilocodeConfigWriter.write(page).then(
+        () => undefined,
+        (cause: unknown) => JSON.stringify(cause),
+      )
+      expect(refus).toContain("leaves the project")
       expect(readFileSync(path.join(maison, "a-moi.json"), "utf8")).toBe(REGLAGES)
       // L'utilisateur, lui, relie son dossier de réglages où il veut.
       symlinkSync(path.join(maison, "rangement"), path.join(maison, ".kilo"))
