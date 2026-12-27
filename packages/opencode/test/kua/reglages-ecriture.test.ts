@@ -147,6 +147,15 @@ describe("kua reglages : ecriture", () => {
     expect([readFileSync(ou, "utf8"), droits(ou)]).toEqual([REGLAGES, 0o400])
   })
 
+  test("un fichier d'un projet protégé en écriture n'est pas remplacé, et l'échec se dit", async () => {
+    const { projet } = creerMonde()
+    const ou = path.join(projet, ".kilo", "opencode.json")
+    poser(projet, { ".kilo/opencode.json": REGLAGES })
+    chmodSync(ou, 0o400)
+    expect(await patchPluginConfig(greffon(projet, false))).toMatchObject({ ok: false, code: "patch_failed" })
+    expect([readFileSync(ou, "utf8"), droits(ou)]).toEqual([REGLAGES, 0o400])
+  })
+
   test("un fichier d'un projet garde ses droits ; neuf, il a ceux de la machine", async () => {
     const { projet } = creerMonde()
     const ou = path.join(projet, ".kilo", "opencode.json")
