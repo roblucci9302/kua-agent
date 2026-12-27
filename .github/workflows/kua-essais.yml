@@ -271,7 +271,7 @@ jobs:
         kua reprise moteur >=18
         kua limite moteur >=2
         kua bac : defaut >=6
-        kua bac : profil >=20
+        kua bac : profil >=21
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
@@ -481,8 +481,9 @@ jobs:
       - uses: ./.github/actions/setup-bun
         with:
           cache: false
-      - name: Mesure
+      - name: Essais rouges
         run: |
-          MONDE="$( mktemp -d )"
-          (cd packages/opencode && bun run test/kua/mesure-outils.ts "${MONDE}" "${RUNNER_TEMP}/bacs.json")
-          python3 -I kua/mesure-outils.py "${RUNNER_TEMP}/bacs.json"
+          cd packages/opencode
+          CODE=0
+          for F in ./test/kua/outils-maison-reel.test.ts ./test/kua/bac-profil.test.ts; do bun test --timeout 60000 "${F}" || CODE=1; done
+          exit "${CODE}"
