@@ -10,8 +10,8 @@ import { build } from "esbuild"
 import { buildCspString } from "../../../src/webview-html-utils"
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
-/** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
-const LIMITE_GESTIONNAIRE = 7_370_000
+/** Taille en production, au niveau atteint plus 20 Ko de marge : à baisser avec elle, jamais à relever sans raison. */
+const LIMITE_GESTIONNAIRE = 7_365_000
 
 let construit: boolean | undefined
 function paquet() {
