@@ -12,6 +12,7 @@ import { apply as applyOverride, type Override } from "@/kilocode/command/overri
 import { marquer } from "@/kua/commandes" // kua_change: M12b-3a
 import * as Reserved from "@/kilocode/command/reserved" // kilocode_change
 import PROMPT_INITIALIZE from "./template/initialize.txt"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 import { SessionResume } from "@/kilocode/session-resume" // kilocode_change
 
@@ -114,7 +115,7 @@ const layer = Layer.effect(
         description: "guided AGENTS.md setup",
         source: "command",
         get template() {
-          return PROMPT_INITIALIZE.replace("${path}", ctx.worktree)
+          return pourLeModele(PROMPT_INITIALIZE).replace("${path}", ctx.worktree) // kua_change: sans Kilo
         },
         hints: hints(PROMPT_INITIALIZE),
       }

@@ -1,5 +1,6 @@
 import type { Command } from "@/command"
 import type { ReviewCommand } from "@kilocode/kilo-telemetry"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import REVIEW from "./review.txt"
 
 export function isReviewCommand(command: string | undefined): command is ReviewCommand {
@@ -20,7 +21,7 @@ export function reviewCommand(): Command.Info {
   return {
     name: "review",
     description: "review changes [uncommitted|staged|unpushed|branch|commit|pr]",
-    template: REVIEW,
+    template: pourLeModele(REVIEW), // kua_change: sans Kilo
     hints: ["$ARGUMENTS"],
   }
 }

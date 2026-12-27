@@ -4,6 +4,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { containsPath } from "@/project/instance-context"
 import { InstanceState } from "@/effect/instance-state"
 import { KiloSession } from "@/kilocode/session"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import { SessionID } from "@/session/schema"
 import { PositiveInt } from "@opencode-ai/core/schema"
 import { Effect, Schema } from "effect"
@@ -54,7 +55,7 @@ export const Params = Schema.Struct({
     description: "For subagents only: transfer the process to the parent session when this session ends",
   }),
   persistent: Schema.optional(Schema.Boolean).annotate({
-    description: "Keep the process running and manageable after the session or Kilo exits",
+    description: pourLeModele("Keep the process running and manageable after the session or Kilo exits"), // kua_change: sans Kilo
   }),
 }).check(
   Schema.makeFilter(

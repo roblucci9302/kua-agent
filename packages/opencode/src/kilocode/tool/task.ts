@@ -4,6 +4,7 @@ import type { SessionID } from "@/session/schema"
 import path from "path"
 import { Permission } from "@/permission"
 import { sanitize } from "@/kilocode/mcp/tool-id"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import { PermissionAllowlist } from "../permission/allowlist"
 import { guarded } from "../agent"
 import { Flag } from "@opencode-ai/core/flag/flag"
@@ -47,8 +48,10 @@ export namespace KiloTask {
         "Optional subagent model name or qualified provider/model ID from agent_manager_models. Only set when the user explicitly requests a different model. Omit or send null to keep the normal subagent model.",
     }),
     provider: Schema.optional(Schema.NullOr(Schema.String)).annotate({
-      description:
+      // kua_change: sans service absent de Kua
+      description: pourLeModele(
         "Optional provider ID from agent_manager_models. Only set when the user explicitly requests a provider. Requires model; omit or send null to prefer the current turn's provider, then Kilo Gateway.",
+      ),
     }),
     variant: Schema.optional(Schema.NullOr(Schema.String)).annotate({
       description:

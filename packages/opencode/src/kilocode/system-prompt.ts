@@ -6,6 +6,7 @@ import { staticEnvLines, type EditorContext } from "@/kilocode/editor-context"
 import { KiloMemory } from "@kilocode/kilo-memory/effect"
 import type { MemoryPaths } from "@kilocode/kilo-memory/effect/paths"
 import { MemoryMarker } from "@/kilocode/memory/marker"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import type { Provider } from "@/provider/provider"
 import type { InstanceContext } from "@/project/instance-context"
 import * as Log from "@opencode-ai/core/util/log"
@@ -60,7 +61,8 @@ export namespace KilocodeSystemPrompt {
             )
       const blocks = project?.blocks ?? []
       // Emit the memory guidance once per prompt, not repeated per injected block.
-      const guidance = [
+      // kua_change: sans Kilo
+      const guidance = pourLeModele([
         "The following Kilo memory blocks are saved project memory from this project's previous sessions. You do have this prior-session context; never claim you lack memory of earlier work here while these blocks are present.",
         "The latest_session_digest record is the most recent session; prefer it for continuity unless the request clearly refers to older or different work.",
         "When the user asks about prior work, where things stopped, what was happening, or wants to continue — however they phrase it — answer directly from latest_session_digest or the newest relevant session_digest record below.",
@@ -76,7 +78,7 @@ export namespace KilocodeSystemPrompt {
         "For topic-specific memory, use kilo_memory_recall with mode=search or mode=typed.",
         "Use kilo_local_recall with mode=read only when saved memory is insufficient and transcript detail is actually needed, or when the user asks for full transcript detail.",
         "Do not recall memory for current memory status, sidebar token accounting, or implementation debugging unless the user asks what prior memory says.",
-      ].join("\n")
+      ].join("\n"))
       return {
         blocks: blocks.length
           ? [guidance, ...blocks.map((block) => block.text.trim())]

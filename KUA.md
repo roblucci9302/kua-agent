@@ -365,12 +365,18 @@ Ajouté :
   (`KILO_CLIENT=vscode`). Kua s'y présente une fois, ni Kilo ni ses adresses n'y paraissent, la liste des tâches n'est
   demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
   reviendraient à chaque reprise, et un marqueur dans un `.txt` partirait au modèle) : le module remplace ou retire des
-  passages exacts. Modifiés (`kua_change`) : `session/system.ts` (âme, consignes par famille, liste des skills) et
-  `tool/registry.ts` (descriptions, `suggest`). Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de
-  modèles ; décor partagé avec la pesée : `test/kua/demande-kua.ts`.
-  Restent : `background_process` (« Kilo exits »), le champ `provider` de `task` (« Kilo Gateway »), la consigne du mode plan (`kilocode/session/native-plan-prompt.txt`),
-  la commande de relecture (`kilocode/review/review.txt`), les consignes de la mémoire du projet (`system-prompt.ts`) et le
-  contenu du skill `kilo-config`.
+  passages exacts. Modifiés (`kua_change`), dans le moteur : `session/system.ts` (âme, consignes par famille, liste des
+  skills), `tool/registry.ts` (descriptions, `suggest`), `skill/index.ts` (contenu du skill `kilo-config`),
+  `command/index.ts` (`/init`), et sous `kilocode/` : `review/command.ts` (`/review`), `session/prompt.ts` (mode plan),
+  `system-prompt.ts` (consignes de la mémoire), `memory/ports.ts` (résumé et tri de la mémoire), `tool/task.ts` et
+  `tool/background-process.ts` (champs de schéma), `tool/agent-manager.ts` (résultat d'une ouverture de session).
+  Les chemins et noms de fichiers vrais restent (`kilo.json`, `.kilo/`, `kilo_local_recall`, variables `KILO_…`).
+  Deux consignes fausses dans Kua sont aussi retirées : `kimi.txt` disait au modèle qu'il n'est pas dans un bac ;
+  `beast.txt` imposait des recherches web à chaque demande et la création d'un fichier `.env`.
+  Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de modèles et par chemin ; décor partagé avec la
+  pesée : `test/kua/demande-kua.ts`.
+  Restent : les résultats et titres des outils de mémoire (« Kilo memory … »), et les descriptions des outils que Kua
+  ne propose pas (`notify_user`, `send_file`, `generate_image`).
   À chaque reprise de Kilo : l'essai rouge nomme le passage changé (`<fichier> : <début>`) ; relire le texte neuf et
   ajuster sa ligne. Lire aussi les fichiers de consignes neufs ou modifiés (un nouveau nom de Kilo n'est vu que dans ceux
   que l'essai choisit) et ajouter une famille à l'essai si `system.ts` choisit un fichier de plus.

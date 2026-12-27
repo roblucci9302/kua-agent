@@ -16,6 +16,7 @@ import type { Snapshot } from "@/snapshot"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { SessionID } from "@/session/schema"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import { opencodeSessionHeaders } from "@/kilocode/provider/opencode-session-headers"
 
 const log = Log.create({ service: "memory.ports" })
@@ -324,7 +325,7 @@ export namespace MemoryModel {
           source: resolved.source,
           language: resolved.language,
           options: resolved.options,
-          system,
+          system: pourLeModele(system), // kua_change: les consignes de la mémoire, sans Kilo
           prompt,
           timeoutMs,
           sessionID,

@@ -14,6 +14,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Glob } from "@opencode-ai/core/util/glob"
 import { Discovery } from "./discovery"
 import { BUILTIN_SKILLS } from "../kilocode/skills/builtin" // kilocode_change
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import { primaryPaths } from "../kilocode/primary-worktree" // kilocode_change
 import { Git } from "@/git" // kilocode_change
 import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode_change
@@ -327,7 +328,7 @@ const loadSkills = Effect.fnUntraced(function* (
       name: skill.name,
       description: skill.description,
       location: BUILTIN_LOCATION,
-      content: skill.content,
+      content: pourLeModele(skill.content), // kua_change: le contenu du skill intégré, sans Kilo
       trusted: true, // kilocode_change - builtin skills ship in the binary
     }
   }

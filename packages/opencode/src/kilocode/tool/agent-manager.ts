@@ -12,6 +12,7 @@ import * as ToolJsonSchema from "@/tool/json-schema"
 import { Tool } from "@/tool/tool"
 import { Effect, Schema } from "effect"
 import { selectModel } from "./model-selection"
+import { pourLeModele } from "@/kua/consignes-modele" // kua_change: textes de Kilo tels que Kua les envoie
 import { runner } from "./host"
 import DESCRIPTION from "./agent-manager.txt"
 
@@ -541,7 +542,7 @@ export const AgentManagerTool = Tool.define<
               `request_id: ${requestID}`,
               ...(params.worktreeID != null ? [`Existing managed worktree: ${params.worktreeID}`] : []),
               ...(resolved.length ? ["Resolved models:", ...resolved] : []),
-              "The VS Code extension will create the sessions asynchronously and show progress in Agent Manager.",
+              pourLeModele("The VS Code extension will create the sessions asynchronously and show progress in Agent Manager."), // kua_change: sans VS Code
             ].join("\n"),
             metadata: { action: "start", requestID, count: tasks.length },
           }

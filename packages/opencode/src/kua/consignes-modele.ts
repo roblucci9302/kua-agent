@@ -5,7 +5,9 @@
 // partirait au modèle) : chaque retouche remplace ou retire un passage exact. Un passage que Kilo a changé ne bloque rien,
 // la demande part avec son texte ; test/kua/consignes-modele.test.ts rougit et le nomme.
 //
-// Appelé par `session/system.ts` (le texte système) et `tool/registry.ts` (les outils). Hors de l'application, rien ne change.
+// Appelé là où chaque texte part : `session/system.ts` (texte système), `tool/registry.ts` (descriptions d'outils), le mode
+// plan, `/review`, `/init`, la mémoire du projet, le contenu du skill intégré, et pour les textes écrits dans un `.ts`
+// (champs de schéma, résultat de `agent_manager`), sur la ligne même. Hors de l'application, rien ne change.
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { CLIENT_DE_KUA } from "@opencode-ai/core/kua/client"
 
@@ -101,7 +103,25 @@ const PASSAGES: Record<string, readonly Passage[]> = {
     [AFFICHAGE, MARKDOWN],
     COURT,
   ],
-  "beast.txt": [["You are Kilo, an agent - please keep going", "Please keep going"]],
+  "beast.txt": [
+    ["You are Kilo, an agent - please keep going", "Please keep going"],
+    // Les recherches web imposées à chaque demande : elles deviennent un moyen, quand la demande en a besoin.
+    ["THE PROBLEM CAN NOT BE SOLVED WITHOUT EXTENSIVE INTERNET RESEARCH.\n\n", ""],
+    [
+      "You CANNOT successfully complete this task without using Google to verify your\nunderstanding of third party packages and dependencies is up to date. You must use the webfetch tool to search google for how to properly use libraries, packages, frameworks, dependencies, etc. every single time you install or implement one. It is not enough to just search, you must also read the  content of the pages you find and recursively gather all relevant information by fetching additional links until you have all the information you need.\n\n",
+      "",
+    ],
+    ["4. Research the problem on the internet", "4. When the problem needs it, research it on the internet"],
+    [
+      "## 4. Internet Research\n- Use the `webfetch` tool to search google by fetching the URL `https://www.google.com/search?q=your+search+query`.\n- After fetching, review the content returned by the fetch tool.\n- You MUST fetch the contents of the most relevant links to gather information. Do not rely on the summary that you find in the search results.\n- As you fetch each link, read the content thoroughly and fetch any additional links that you find within the content that are relevant to the problem.\n- Recursively gather all relevant information by fetching links until you have all the information you need.",
+      "## 4. Internet Research\n- When needed, use the `webfetch` tool to search google by fetching the URL `https://www.google.com/search?q=your+search+query`.",
+    ],
+    // Un fichier `.env` créé d'office dans le projet de l'utilisateur.
+    [
+      "- Whenever you detect that a project requires an environment variable (such as an API key or secret), always check if a .env file exists in the project root. If it does not exist, automatically create a .env file with a placeholder for the required variable(s) and inform the user. Do this proactively, without waiting for the user to request it.\n",
+      "",
+    ],
+  ],
   "gemini.txt": [
     [
       "You are Kilo, an interactive CLI agent specializing in software engineering tasks.",
@@ -124,7 +144,11 @@ const PASSAGES: Record<string, readonly Passage[]> = {
     BANDEAU,
     MISE_EN_FORME,
   ],
-  "kimi.txt": [["You are Kilo, an interactive general AI agent running on a user's computer.\n\n", ""]],
+  "kimi.txt": [
+    ["You are Kilo, an interactive general AI agent running on a user's computer.\n\n", ""],
+    // Faux dans Kua : le bac existe, et la description de l'outil `bash` dit la vérité. La prudence qui suit reste.
+    ["The operating environment is not in a sandbox. ", ""],
+  ],
   "meta.txt": [
     ["You are Kilo, a coding agent that helps users with software engineering tasks. ", ""],
     [
@@ -144,6 +168,7 @@ const PASSAGES: Record<string, readonly Passage[]> = {
     ],
   ],
   "agent-manager.txt": [
+    ["in the VS Code extension.", "in the editor."],
     [
       "preferring the provider used by the current turn and falling back to the Kilo Gateway.",
       "preferring the provider used by the current turn.",
@@ -158,6 +183,58 @@ const PASSAGES: Record<string, readonly Passage[]> = {
   "skill kilo-config": [
     ["Guide for Kilo configuration:", "Guide for Kua configuration:"],
     ["Use for Kilo config questions", "Use for Kua config questions"],
+    // Son contenu : les chemins et les noms de fichiers sont vrais et restent ; les services absents de Kua se retirent.
+    ["# Kilo CLI Configuration Reference", "# Kua Configuration Reference"],
+    ["This also covers where Kilo looks for", "This also covers where Kua looks for"],
+    ["scripts in the VS Code extension.", "scripts in the editor."],
+    [
+      "For the full product guidance, use the canonical [Agent Manager reference](https://kilo.ai/docs/automate/agent-manager) and [Agent Manager Workflows guide](https://kilo.ai/docs/automate/agent-manager-workflows). Prefer these links instead of guessing documentation paths.\n\n",
+      "",
+    ],
+    ["inspect how VS Code was launched", "inspect how the editor was launched"],
+    ["write to VS Code task terminals", "write to the editor's task terminals"],
+    ["all models from the built-in Kilo Gateway as well as any from the OpenAI provider", "all models from the OpenAI provider"],
+    ['"disabled_providers": ["kilo", "openai"],', '"disabled_providers": ["openai"],'],
+    ["(e.g., `kilo`, `openai`,", "(e.g., `openai`,"],
+    ["(kilo, catppuccin,", "(catppuccin,"],
+    ["| Share session | — | `/share` |\n", ""],
+    ['| `share` | `"manual"\\|"auto"\\|"disabled"` | Session sharing mode |\n', ""],
+  ],
+  "background-process.txt": [
+    ["the user switches session groups, or Kilo exits.", "the user switches session groups, or Kua exits."],
+    ["both session closure and Kilo shutdown.", "both session closure and Kua shutdown."],
+    ["including after Kilo starts again.", "including after Kua starts again."],
+  ],
+  "background-process.ts": [["after the session or Kilo exits", "after the session or Kua exits"]],
+  "task.ts": [["prefer the current turn's provider, then Kilo Gateway.", "prefer the current turn's provider."]],
+  "agent-manager.ts": [["The VS Code extension will create", "The editor will create"]],
+  "notebook-host.ts": [["VS Code notebook", "notebook in the editor"]],
+  "repo_clone.txt": [["into Kilo's managed cache", "into Kua's managed cache"]],
+  // Kua est déjà présenté par `soul.txt` : ces deux consignes ne le présentent pas une seconde fois.
+  "native-plan-prompt.txt": [["You are Kilo Code, an experienced technical leader", "Act as an experienced technical leader"]],
+  "review.txt": [["You are Kilo Code, an expert code reviewer", "Act as an expert code reviewer"]],
+  "initialize.txt": [
+    ["helps future Kilo sessions", "helps future Kua sessions"],
+    ["repo-local Kilo config", "repo-local Kua config"],
+  ],
+  "system-prompt.ts": [["The following Kilo memory blocks", "The following Kua memory blocks"]],
+  "tool-memory-recall.txt": [
+    ["from Kilo's local memory files", "from Kua's local memory files"],
+    ["reads only Kilo memory files", "reads only Kua memory files"],
+  ],
+  "tool-memory-save.txt": [
+    ["to Kilo's local memory files", "to Kua's local memory files"],
+    ["writes only Kilo memory files", "writes only Kua memory files"],
+  ],
+  // Deux demandes à part, sans `soul.txt` : Kua s'y nomme une fois.
+  "session-digest.txt": [
+    ["You are Kilo's session digest updater.", "You are Kua's session digest updater."],
+    ["a future Kilo turn", "a future Kua turn"],
+  ],
+  "typed-consolidation.txt": [
+    ["You are Kilo's typed memory consolidation step.", "You are Kua's typed memory consolidation step."],
+    ["future Kilo sessions", "future Kua sessions"],
+    ["how Kilo should understand", "how Kua should understand"],
   ],
 }
 
