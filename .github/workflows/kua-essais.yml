@@ -40,8 +40,10 @@ jobs:
           sw_vers
           # fsevents vient-il avec Vite, comme chez un utilisateur ? Sinon on l'ajoute, pour mesurer avec et sans.
           if [ -d node_modules/fsevents ]; then echo "FSEVENTS|installe avec vite"; else echo "FSEVENTS|absent apres npm install"; fi
-          npm install --no-audit --no-fund fsevents@2.3.3
-          test -d node_modules/fsevents
+          node -p "'FSEVENTS|vite declare ' + JSON.stringify(require('./node_modules/vite/package.json').optionalDependencies)"
+          # Le module arrive deja compile ; sans ignore-scripts, npm tente de le reconstruire et echoue.
+          npm install --no-audit --no-fund --ignore-scripts fsevents@2.3.3
+          node -e "require('fsevents'); console.log('FSEVENTS|se charge')"
 
       - name: Mesure
         working-directory: ./packages/opencode
