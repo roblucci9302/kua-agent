@@ -193,12 +193,14 @@ test("le faux fournisseur joue la tâche « cahier » de bout en bout", () => {
 
 test("le compte rendu dit ce que Kua sait faire, pas encore, et ce qui n'a pas été vérifié", () => {
   const tache = (id, verdict, score) => ({ id, capacite: tacheDe(id).capacite, verdict, score, faits: [] });
-  const rapport = { mode: "faux", date: "d", taches: [tache("cahier", "rate", "17 sur 20"), tache("page", "reussi", "16 sur 16"), tache("relire", "pas-verifie")] };
+  const rapport = { mode: "faux", date: "d", taches: [tache("cahier", "rate", "17 sur 20"), tache("page", "reussi", "16 sur 16"), tache("relire", "pas-verifie"), { id: "controle", nom: "Chercher la clé", verdict: "reussi", faits: [] }] };
   for (const rendu of [rendreResume(rapport), rendreHtml(rapport)]) {
     assert.match(rendu, /Ce que Kua sait faire/);
     assert.match(rendu, /Pas encore[^\n]*cahier des charges[^\n]*17 sur 20/);
     assert.match(rendu, /Sait faire[^\n]*page web[^\n]*16 sur 16/);
     assert.match(rendu, /Pas pu vérifier[^\n]*défauts/);
+    // Le contrôle de la clé vérifie le banc : ce n'est pas une capacité de Kua.
+    assert.doesNotMatch(rendu, /Sait faire : Chercher la clé/);
   }
 });
 
