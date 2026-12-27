@@ -699,6 +699,19 @@ class CapacitesDeux(unittest.TestCase):
         r = self.decider([consigne, self.demande("[User]: kua-scenario:contexte-temoin CTX-UN")], noms=())
         self.assertEqual(r["type"], "refus")
 
+    def test_sans_clic_la_meme_commande_puis_demandee(self):
+        sans = self.demande("kua-scenario:sans-clic Copie.")
+        premiere = self.decider([sans])
+        self.assertEqual(premiere["nom"], "bash")
+        self.assertNotIn("personal_files", premiere["arguments"])
+        fait = [sans, *self.appel("bash", "cp: Operation not permitted")]
+        self.assertEqual(self.decider(fait)["texte"], faux_modele.TEXTE_SANS_CLIC)
+        suite = fait + [self.demande("kua-scenario:sans-clic-accord Encore.")]
+        seconde = self.decider(suite)
+        self.assertEqual(seconde["arguments"].pop("personal_files"), faux_modele.RAISON_SANS_CLIC)
+        self.assertEqual(seconde, premiere)
+        self.assertEqual(self.decider(suite + self.appel("bash", ""))["texte"], faux_modele.TEXTE_SANS_CLIC_ACCORD)
+
     def test_arriere_plan_lance_puis_arrete_le_bon_processus(self):
         lancer = self.demande("kua-scenario:arriere-lancer")
         r = self.decider([lancer])

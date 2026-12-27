@@ -137,6 +137,7 @@ describe("kua bac : sortie", () => {
     expect(Object.keys(parametresDuShell(Herites, MAC).fields)).toEqual([
       ...Object.keys(Herites.fields),
       "outside_sandbox",
+      "personal_files",
     ])
   })
 

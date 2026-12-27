@@ -241,6 +241,14 @@ MORCEAUX_LONGS = ["CTX-LONGUE début.\n\n"] + [
 ] + ["CTX-LONGUE fin."]
 
 
+# Sans clic, le dossier personnel fermé (kua/ecran/sans-clic.mjs, qui compare ces textes) : la même commande, deux fois.
+MOT_SANS_CLIC = "kua-scenario:sans-clic"
+COMMANDE_SANS_CLIC = "sh -c 'cp \"$HOME/kua-banc-personnel.txt\" kua-banc-copie.txt; echo fini > kua-banc-fin.txt'"
+RAISON_SANS_CLIC = "Copier ton fichier personnel dans le projet."
+TEXTE_SANS_CLIC = "Réponse du faux modèle après l'essai sans clic."
+TEXTE_SANS_CLIC_ACCORD = "Réponse du faux modèle après la copie acceptée."
+
+
 def _texte_simple(texte, **reste):
     return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
 
@@ -354,6 +362,18 @@ def _decider_equipe(corps, question):
     return _attendre_au_tableau(appels, outils)
 
 
+def _decider_sans_clic(corps, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    accord = MOT_SANS_CLIC + "-accord" in question
+    _, resultats = _depuis_la_demande(corps)
+    if resultats:
+        return _texte_simple(TEXTE_SANS_CLIC_ACCORD if accord else TEXTE_SANS_CLIC)
+    demande = {"personal_files": RAISON_SANS_CLIC} if accord else {}
+    return _outil("bash", {"command": COMMANDE_SANS_CLIC, "description": "Copie un fichier", **demande}, outils)
+
+
 def decider(corps, dossier, temoin_panne=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
@@ -373,6 +393,8 @@ def decider(corps, dossier, temoin_panne=None):
         return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
     if MOT_CONTEXTE in question:
         return _decider_contexte(corps, question)
+    if MOT_SANS_CLIC in question:
+        return _decider_sans_clic(corps, question)
     if MOT_ARRIERE in question:
         return _decider_arriere(corps, dossier, question)
     if MOT_EQUIPE in question:

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -123,6 +123,8 @@
 // n'écrit pas dans .vscode et écrit un fichier ordinaire.
 // agent-verificateur-normal et agent-verificateur (M12b-3b, verificateurs.mjs) : un serveur de langage allumé par
 // l'utilisateur sert dans la protection, sans avis ; un second, qui écrit hors du projet, est nommé dans un avis de l'éditeur.
+// agent-sans-clic (M12c-a, sans-clic.mjs) : `bash: "allow"`, et la même commande deux fois : copier un fichier factice du
+// dossier personnel. Sans clic, elle échoue ; demandée par `personal_files` puis acceptée d'un clic, elle réussit.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
 // agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
@@ -166,6 +168,7 @@ import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerReglagesPerdus } from "./reglages-perdus.mjs";
 import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
 import { installerReglagesEditeur } from "./reglages-editeur.mjs";
+import { installerSansClic } from "./sans-clic.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
 
 // Mesures attendues (design-system § 3), en pixels CSS.
@@ -5294,6 +5297,14 @@ export const { juger: jugerVerificateurs } = installerVerificateurs({
   ligne, attendre, ouvrirVueAgent, envoyerQuestion, imageDe, lireJournalFaux, textesDe,
 });
 
+// --- Sans clic, le dossier personnel fermé (sans-clic.mjs) : agent-sans-clic ----------------------------------------
+export const { jugerSansClic, jugerCarte: jugerCarteSansClic, parcours: parcoursSansClic } = installerSansClic({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, EXPR_CARTE_LA,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendre, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, exprFilApresReprise,
+  imageDe, lireJournalFaux, textesDe,
+});
+
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });
   writeFileSync(fichier, Buffer.from(data, "base64"));
@@ -5596,6 +5607,7 @@ async function mesurer(options, etat) {
   const resultats = [];
   // Avant tout lancement : hors d'un Mac de GitHub, le mode est refusé sans avoir rien ouvert.
   if (options.mode === "agent-bac" || modeAgent?.fausseCle) etat.fausseCle = poserFausseCle();
+  if (modeAgent?.poser) etat.fausseCle = modeAgent.poser(); // sans-clic.mjs
   // Un lancement de Kua par passage ; la plupart des modes n'en ont qu'un. Un passage en écart est le dernier : son écran
   // est celui de la capture.
   for (const [rang, passage] of (modeAgent?.passages ?? [null]).entries()) {

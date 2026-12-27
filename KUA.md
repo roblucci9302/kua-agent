@@ -214,6 +214,9 @@ Ajouté :
   Vérificateurs de code (`kua/ecran/verificateurs.mjs`, même principe ; scénario `verificateur.json`, essais
   `verificateurs.test.mjs`) : `agent-verificateur-normal`, un serveur sert dans le bac, sans avis ; `agent-verificateur`, un
   second ne démarre pas, et un avis lisible en entier le nomme.
+  Sans clic (`kua/ecran/sans-clic.mjs`, même principe ; scénario `sans-clic.json`, essais `sans-clic.test.mjs`) :
+  `agent-sans-clic`, `bash: "allow"` et la même copie d'un fichier factice du dossier personnel, refusée sans clic, faite
+  après un clic. Seulement sur un Mac de GitHub ; fichier factice disparu : le banc se dit en panne, il ne conclut pas.
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
   essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. Page « Serveurs MCP »
   (`kua/ecran/reglages-serveurs.mjs` ; scénario `reglages-serveurs.json`, essais `reglages-serveurs.test.mjs`) :
@@ -916,7 +919,8 @@ Marqués `kua_change` :
   toutes casses, toute profondeur ;
   `.kilo/plans` s'écrit, le moteur le crée), les données du moteur, un fichier nommé `HEAD` (sans lui, git et l'éditeur
   ne prennent pas un dossier pour un dépôt dont ils liraient les réglages). Jamais lus : clés, trousseaux, navigateurs,
-  accès du moteur, et les fichiers vers lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
+  accès du moteur, fichiers de mots de passe (`~/.netrc`, `~/.pypirc`, `~/.pgpass`, ceux de Cargo), et les fichiers vers
+  lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
   moteur (`read`, `edit`, `write`, `apply_patch`, `send_file`, `generate_image`) refusent les mêmes. Prises locales
   fermées, sauf celles du projet. Réseau ouvert, sauf choix contraire de l'utilisateur.
   Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
@@ -974,6 +978,39 @@ Marqués `kua_change` :
   lecture). Côté git : un sous-dossier ouvert rend tout son dépôt inscriptible après un accord ; un dépôt nu déjà présent
   dans le projet n'est pas protégé ; dans un dépôt sans aucun commit, `.git/logs` n'existe pas encore et peut être
   préparé ; une ligne `exec` glissée dans un `rebase` en cours tournerait si l'utilisateur le reprenait lui-même.
+- **Sans clic, le bac fermé (M12c-a)**. Sur Mac, dans l'application, protection allumée : une commande `bash` que personne
+  n'a acceptée d'un clic tourne dans le bac d'un serveur de projet (`fermerLaMaison`, M12b-1). Le dossier personnel ne s'y lit pas,
+  sauf le projet, son dépôt et les outils ; elle n'a que les variables ordinaires et celles que le bac pose. Un clic sur
+  n'importe quelle carte de cet appel (commande, dossier extérieur, git) vaut pour la commande entière, cette fois
+  seulement : elle tourne dans le bac d'avant. Une règle `allow`, un « toujours » enregistré, un préréglage, « tout
+  autoriser » ou une réponse automatique ne sont pas un clic ; « toujours », cliqué, n'ouvre que la commande en cours.
+  À nous : `opencode/src/kua/bac-clic.ts` ; essais `opencode/test/kua/sans-accord.test.ts`, `sans-accord-reel.test.ts` (Mac)
+  et leur décor `decor-session.ts`, `kilo-vscode/tests/unit/kua/sortie.test.ts`.
+  Modifié : `permission/index.ts` (`clic`, posé par la seule réponse `interactive`, et `regles`, une par dossier
+  extérieur), `kilocode/session/prompt.ts` (`noter`), `session/tools.ts` (les accords de l'appel, neufs à chaque fois ; le
+  drapeau d'une sortie ne vient plus que de `sandbox_escalation`), `tool/shell.ts`, `kilocode/sandbox/policy.ts`
+  (`executeEscalated`), `PermissionDock.tsx`.
+  Se lisent aussi sans clic : un dossier extérieur que la commande nomme et qu'une règle `external_directory` permet, lui
+  seul (jamais le dossier personnel, ce qui le contient, ni les réglages et données de Kua ; pas à travers un lien) ; la
+  suite d'une longue sortie (`tool-output`) et une compétence de l'utilisateur, quand la commande les nomme. D'une
+  compétence ne s'ouvre que son dossier, celui qui porte `SKILL.md`, relié ou non, seul ou dans une collection : le reste du
+  rangement, qu'un paquet téléchargé a pu relier ailleurs, demande un clic. Un lien rangé dans un dossier que Kua a un jour
+  ouvert à des commandes n'ouvre rien, compétence ou dossier d'outils, serveur d'un projet compris (`suivreSansDetour`,
+  `bac-racines.ts`) : une compétence reliée ainsi demande un clic. Le dossier personnel ouvert
+  comme projet reste fermé sans clic, et la sortie le dit.
+  Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
+  `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
+  commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.
+  Une carte déjà cliquée, une sortie du bac ou une commande git la
+  remplacent. Une commande fermée qui échoue avec un signe de fermeture reçoit une phrase qui dit comment demander.
+  Bac fermé impossible à préparer : la commande ne part pas, la raison est dite, l'agent continue ; la carte le dit dans la
+  langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). Jamais de repli ouvert.
+  Limites connues. Pas encore concernés : les processus en arrière-plan (`background_process`), les fichiers `.env*` du
+  projet, les lignes `!` d'une compétence et des commandes « / » de l'utilisateur. Le bac fermé ferme le dossier personnel, pas un
+  autre dossier ordinaire (`/tmp`, `/private/var/folders`, un disque externe), ni le réseau, ni les secrets rangés dans
+  le projet. Un outil qui
+  a besoin de ses réglages personnels (`~/.npmrc` d'un registre privé, `~/.m2`, `~/.cargo/config.toml`) ou d'une variable
+  (`JAVA_HOME`, `NODE_ENV`, un mandataire réseau) échoue ou change de réglage sans clic.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.
@@ -1004,7 +1041,7 @@ Marqués `kua_change` :
   `writable_paths`, et une liste ouverte de dossiers d'outils (`OUTILS` dans `opencode/src/kua/bac.ts` : nvm, volta, fnm,
   asdf, mise, pyenv, uv, bun, deno, cargo, rustup, go, `~/.local/bin`…), sans leurs `npmrc` ni `pip.conf`. Les clés
   restent fermées même là. `git` y tourne sans `~/.gitconfig`. La règle est `lecture` dans `kilo-sandbox/src/kua.ts` ;
-  le bac des commandes de l'agent ne l'a pas. `{env:…}` et `{file:…}` hors du projet : Kilo les refusait déjà à tout
+  une commande de l'agent l'a aussi, tant que personne n'a cliqué (M12c-a). `{env:…}` et `{file:…}` hors du projet : Kilo les refusait déjà à tout
   réglage de projet (`config/variable.ts`, `kilocode/config/mcp-headers.ts`) et ignore alors le fichier entier, ou le seul
   serveur quand la demande est dans un en-tête ; l'avertissement nomme maintenant la demande et dit quoi faire. Les
   réglages hérités (`mcp.json`) et le second lecteur ne remplacent rien.

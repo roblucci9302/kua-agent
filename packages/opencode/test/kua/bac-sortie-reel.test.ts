@@ -1,32 +1,16 @@
 // kua_change: sortir du bac, une commande à la fois, tenu pour de vrai par macOS (M12a, partie F). Ne tourne que sur Mac.
 //
-// La couture : la chaîne entire du moteur, comme quand le modèle appelle ses outils. `SessionTools.resolve` donne `bash`,
-// l'état de la session donne le bac, le vrai service des permissions pose la question. L'essai répond comme l'écran.
+// La couture : la chaîne entière du moteur, comme quand le modèle appelle ses outils (decor-session.ts). L'essai répond
+// comme l'écran.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { Effect, Exit, Layer } from "effect"
+import { Effect, Exit } from "effect"
 import type { Tool as AITool } from "ai"
-import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
-import { ProjectV2 } from "@opencode-ai/core/project"
-import { Agent } from "@/agent/agent"
-import { InstanceState } from "@/effect/instance-state"
-import { builtin } from "@/kilocode/sandbox/network"
-import { LieuxCourants } from "@/kua/bac"
-import { MCP } from "@/mcp"
 import { Permission } from "@/permission"
-import { Session } from "@/session/session"
-import { MessageID, SessionID } from "@/session/schema"
-import { SessionTools } from "@/session/tools"
-import { ToolRegistry } from "@/tool/registry"
-import { ShellTool } from "@/tool/shell"
-import * as Tool from "@/tool/tool"
-import { WriteTool } from "@/tool/write"
-import { ProviderTest } from "../fake/provider"
-import { TestConfig } from "../fixture/config"
-import { disposeAllInstances, provideInstance } from "../fixture/fixture"
-import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
-import { couche } from "./decor-outils"
+import { disposeAllInstances } from "../fixture/fixture"
+import { creerMonde, detruireMondes } from "./decor-bac"
+import { enAttente, lancer, scene } from "./decor-session"
 
 const DELAI = 60_000
 const RAISON = "Le bac refuse d'écrire dans l'autre dossier."
@@ -47,123 +31,8 @@ afterAll(async () => {
   detruireMondes()
 })
 
-const modele = ProviderTest.model()
-const agent: Agent.Info = {
-  name: "code",
-  mode: "primary",
-  permission: Permission.fromConfig({ "*": "allow", sandbox_escalation: "allow" }),
-  options: {},
-}
-
-function sessionDe(monde: Monde, id: SessionID): Session.Info {
-  return {
-    id,
-    slug: "kua-bac-sortie",
-    projectID: ProjectV2.ID.make("kua-bac"),
-    directory: monde.projet,
-    title: "Sortie du bac",
-    version: "essai",
-    time: { created: 0, updated: 0 },
-  }
-}
-
-function moteur(session: Session.Info) {
-  const base = Layer.mergeAll(
-    couche,
-    AppNodeBuilder.build(Permission.node),
-    TestConfig.layer({ get: () => Effect.succeed({}) }),
-    Layer.mock(Agent.Service)({ get: () => Effect.succeed(agent) }),
-    Layer.mock(Session.Service)({ get: () => Effect.succeed(session) }),
-    Layer.mock(MCP.Service)({ tools: () => Effect.succeed({}), clients: () => Effect.succeed({}) }),
-  )
-  return Layer.effect(
-    ToolRegistry.Service,
-    Effect.gen(function* () {
-      const outils = [
-        builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init))),
-        builtin(yield* WriteTool.pipe(Effect.flatMap(Tool.init))),
-      ]
-      return ToolRegistry.Service.of({
-        ids: () => Effect.succeed(outils.map((outil) => outil.id)),
-        all: () => Effect.succeed(outils),
-        named: () => Effect.die(new Error("inutile ici")),
-        tools: () => Effect.succeed(outils),
-      })
-    }),
-  ).pipe(Layer.provideMerge(base))
-}
-
-const inutile = () => Effect.die(new Error("inutile ici"))
-
-const outilsDuMoteur = Effect.fn(function* (session: Session.Info) {
-  const ici = yield* InstanceState.context
-  const outils = yield* SessionTools.resolve({
-    agent,
-    model: modele,
-    session,
-    processor: {
-      message: {
-        id: MessageID.make("msg_kua_bac_sortie"),
-        role: "assistant",
-        parentID: MessageID.make("msg_kua_bac_sortie_parent"),
-        sessionID: session.id,
-        mode: agent.name,
-        agent: agent.name,
-        path: { cwd: ici.directory, root: ici.worktree },
-        cost: 0,
-        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-        modelID: modele.id,
-        providerID: modele.providerID,
-        time: { created: 0 },
-      },
-      metadata: () => Effect.void,
-      completeToolCall: () => Effect.void,
-    },
-    namedAgentTypes: [],
-    messages: [],
-    promptOps: { cancel: inutile, resolvePromptParts: inutile, prompt: inutile },
-    memoryCache: {},
-  })
-  const { bash, write } = outils
-  if (!bash || !write) return yield* Effect.die(new Error("outil absent"))
-  return { bash, write }
-})
-
 function appeler(outil: AITool, id: string, command: string, raison?: string) {
   return lancer(outil, id, { command, description: "essai", ...(raison ? { outside_sandbox: raison } : {}) })
-}
-
-function lancer(outil: AITool, id: string, appel: Record<string, string>) {
-  return Effect.tryPromise(async () =>
-    outil.execute?.(appel, { toolCallId: id, messages: [], abortSignal: new AbortController().signal }),
-  )
-}
-
-const enAttente = Effect.fn(function* (nombre: number) {
-  const permission = yield* Permission.Service
-  for (let essai = 0; essai < 500; essai++) {
-    const liste = yield* permission.list()
-    if (liste.length === nombre) return liste
-    yield* Effect.sleep("20 millis")
-  }
-  return yield* Effect.die(new Error(`jamais ${nombre} demande(s) en attente`))
-})
-
-function scene<A, E>(
-  monde: Monde,
-  nom: string,
-  corps: (bash: AITool, write: AITool) => Effect.Effect<A, E, Permission.Service>,
-) {
-  process.env.HOME = monde.maison
-  const session = sessionDe(monde, SessionID.make(`ses_kua_bac_sortie_${nom}`))
-  return Effect.runPromise(
-    provideInstance(monde.projet)(
-      Effect.flatMap(outilsDuMoteur(session), ({ bash, write }) => corps(bash, write)),
-    ).pipe(
-      Effect.provide(moteur(session)),
-      Effect.provideService(LieuxCourants, monde.lieux),
-    ),
-  )
 }
 
 describe("kua bac reel : sortie", () => {
