@@ -1005,8 +1005,9 @@ Marqués `kua_change` :
   à côté de lui ou dans le dossier du `PATH`. Jamais un dossier `bin` en entier : un script rangé là reste fermé. Le bac
   laisse lancer un programme qu'il ne laisse pas lire ; Node plantait alors sans un mot, faute de voir sa propre
   place sur le disque. Des dossiers qui mènent à un outil, une commande apprend le nom, la taille et les dates, jamais la
-  liste. De cargo se lisent les dépendances déjà téléchargées (`~/.cargo/registry`), jamais ses accès ni ses
-  réglages. Essai : `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
+  liste. De cargo se lisent les dépendances de crates.io déjà téléchargées (`~/.cargo/registry`), jamais ses accès, ses
+  réglages, ni ce qui vient d'un autre registre, dont l'adresse peut porter un jeton. Essai :
+  `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
   Reste : tout autre programme du `PATH` rangé hors de la liste demande un clic (conda, Homebrew installé chez l'utilisateur,
   un dossier de scripts personnel). `~/.cargo/config.toml` peut porter un jeton : cargo tourne sans lui, et ce qu'il règle
   (un registre privé, un autre éditeur de liens) demande un clic.

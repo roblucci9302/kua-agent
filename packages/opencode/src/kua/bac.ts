@@ -249,9 +249,6 @@ const OUTILS = [
   ".local/bin",
   // rust, go, ruby, java
   ".cargo/bin",
-  ".cargo/registry/index", // les dépendances déjà téléchargées
-  ".cargo/registry/cache",
-  ".cargo/registry/src",
   ".rustup/toolchains",
   ".rustup/update-hashes", // sans le voir, `rustup` veut le créer, et s'arrête
   ".rustup/settings.toml",
@@ -380,16 +377,34 @@ function lancable(chemin: string) {
   }
 }
 
-/** Les liens de ce dossier ; aucun s'il ne se liste pas. */
-function liensDe(dossier: string): string[] {
+/** Ce que contient ce dossier ; rien s'il ne se liste pas. */
+function entrees(dossier: string) {
   try {
     return readdirSync(dossier, { withFileTypes: true })
-      .filter((entree) => entree.isSymbolicLink())
-      .map((entree) => path.join(dossier, entree.name))
   } catch {
     return []
   }
 }
+
+const liensDe = (dossier: string) =>
+  entrees(dossier)
+    .filter((entree) => entree.isSymbolicLink())
+    .map((entree) => path.join(dossier, entree.name))
+
+/** Le nom que cargo donne au dossier de crates.io : son adresse, puis une empreinte. */
+const CRATES_IO = /^index\.crates\.io-[0-9a-f]{16}$/
+
+/**
+ * Les dépendances de crates.io que cargo a déjà téléchargées. Celles d'un autre registre restent fermées : son adresse peut
+ * porter un jeton, que cargo recopie dans ces dossiers.
+ */
+const dependancesDeCargo = (maison: string) =>
+  ["index", "cache", "src"].flatMap((nom) => {
+    const dossier = path.join(maison, ".cargo", "registry", nom)
+    return entrees(dossier)
+      .filter((entree) => CRATES_IO.test(entree.name))
+      .map((entree) => path.join(dossier, entree.name))
+  })
 
 /**
  * Le Node que l'utilisateur a mis dans son `PATH`, où qu'il l'ait rangé chez lui : le bac laisse lancer un programme qu'il
@@ -405,7 +420,7 @@ function nodesDuPath(maisons: readonly string[], suivre: (chemin: string) => str
     const bin = path.dirname(vrai)
     const range = path.join(path.dirname(bin), "lib", "node_modules")
     const paquets = path.basename(bin) === "bin" && existsSync(range) ? suivre(range) : undefined
-    if (paquets === undefined) return [node]
+    if (paquets === undefined || contient(paquets, maisons)) return [node]
     const mene = (arrivee: string | undefined) => arrivee !== undefined && strictementSous(paquets, arrivee)
     // `reel` d'abord : `suivre` coûte plus, et un `bin` peut compter des centaines de liens qui n'y mènent pas.
     const liens = [...new Set([entree, bin])].flatMap(liensDe).filter((lien) => mene(reel(lien)) && mene(suivre(lien)))
@@ -442,7 +457,7 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
     regles.maisons
       .flatMap((maison) => OUTILS.map((nom) => path.join(maison, nom)))
       .filter((ecrit) => existsSync(ecrit))
-      .concat(nodesDuPath(maisons, suivre)),
+      .concat(regles.maisons.flatMap(dependancesDeCargo), nodesDuPath(maisons, suivre)),
   ).filter(({ vrai }) => !contient(vrai, maisons))
   const ecrits = [ici, ...duProjet, ...[...regles.racines, ...siens, ...outils].map((place) => place.ecrit)]
   return {
