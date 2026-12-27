@@ -120,7 +120,7 @@ const FAITS: Record<string, RegExp[]> = {
     /Read/,
     /'&&'/,
     /quote/i,
-    /description/i,
+    /5-10 words/,
     /\bls\b/,
   ],
   background_process: [
