@@ -1042,15 +1042,10 @@ async function decrireVueAbsente(port, espace) {
 
 // `urlPerdue` : la vue d'avant un redémarrage de l'hôte d'extensions, qui peut rester annoncée un instant.
 async function trouverCibleAgent(port, delaiMs, urlPerdue = null) {
-  const fin = Date.now() + delaiMs;
-  while (Date.now() < fin) {
-    const cibles = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
-    const vue = cibles.find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView")
-      && c.webSocketDebuggerUrl !== urlPerdue);
-    if (vue) return vue.webSocketDebuggerUrl;
-    await attendre(PAS_SONDAGE_MS);
-  }
-  return null;
+  // Introuvable seulement si la liste des pages a été lue : sinon « pas pu vérifier ».
+  return attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
+    .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && c.url.includes("purpose=webviewView")
+      && c.webSocketDebuggerUrl !== urlPerdue)?.webSocketDebuggerUrl, delaiMs);
 }
 
 const VUE_INTROUVABLE = "vue de l'agent introuvable";
@@ -1120,21 +1115,18 @@ export function verifierIsolement(espace, temoins) {
 }
 
 // Ouvre la vue de l'agent et attend qu'elle montre l'écran de connexion ou un chat utilisable (choisirVersion).
-async function ouvrirVue({ port, etat, espace }, urlPerdue) {
-  const fin = Date.now() + DELAI_CONTENU_AGENT_MS;
-  const urlVue = await trouverCibleAgent(port, DELAI_CONTENU_AGENT_MS, urlPerdue);
+async function ouvrirVue({ port, etat, espace }, urlPerdue, { delaiMs = DELAI_CONTENU_AGENT_MS, connecterClient = connecter } = {}) {
+  const fin = Date.now() + delaiMs;
+  const urlVue = await trouverCibleAgent(port, delaiMs, urlPerdue);
   if (!urlVue) {
     await decrireVueAbsente(port, espace);
     return { version: null, introuvable: true };
   }
   etat.urlVue = urlVue;
-  etat.clientAgent = await connecter(urlVue, journalConsole());
+  etat.clientAgent = await connecterClient(urlVue, journalConsole());
   if (process.env.KUA_MESURE_CONSOLE) await Promise.all([etat.clientAgent.envoyer("Runtime.enable"), etat.clientAgent.envoyer("Log.enable")]);
-  let version = null;
-  while (version === null && Date.now() < fin) {
-    version = choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null));
-    if (version === null) await attendre(PAS_SONDAGE_MS);
-  }
+  // Lue mais jamais prête : null, un défaut de l'application. Illisible jusqu'au délai : « pas pu vérifier ».
+  const version = await attendreValeur(async () => choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION)), fin - Date.now());
   return { version, introuvable: false };
 }
 // Un chat utilisable alors que le banc ne s'est pas connecté : l'écran de connexion manque.
@@ -4496,12 +4488,13 @@ async function toucher(client, key, code, windowsVirtualKeyCode) {
 }
 
 // Les textes d'une partie de l'écran, dits au journal : l'anglais et les marques s'y relisent.
-export async function releverTextes(client, ou, selecteur, { dansAgent = true } = {}) {
-  const textes = await client.evaluer(`(() => { ${OUTILS_PAGE}
+export async function releverTextes(client, ou, selecteur, { dansAgent = true, delaiMs = 2 * DELAI_MENU_MS } = {}) {
+  // Une liste vide est lue : elle est rendue tout de suite. Une erreur est retentée.
+  const textes = await attendreValeur(() => client.evaluer(`(() => { ${OUTILS_PAGE}
     const d = ${dansAgent} ? ${DOC_AGENT} : document;
     return [...(d?.querySelectorAll(${JSON.stringify(selecteur)}) ?? [])].filter(visible)
       .flatMap((e) => [e.innerText, ...[e, ...e.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap((x) => ['aria-label', 'title', 'placeholder'].map((a) => x.getAttribute(a)))])
-      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`);
+      .filter(Boolean).map((t) => t.replace(/\\s+/g, ' ').trim()); })()`), delaiMs);
   const uniques = [...new Set(textes)];
   console.log(`textes (${ou}) : ${uniques.join(" | ").slice(0, 1500) || "aucun"}`);
   const marques = uniques.filter((t) => t.match(RE_MARQUES));
