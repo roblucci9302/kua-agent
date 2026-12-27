@@ -19,12 +19,12 @@ import { Corps, ENV_DE_L_EXTENSION, lire, monter, texteSysteme, toutFermer } fro
 
 const DELAI = 180_000
 /**
- * Plafonds du corps entier, en caractères : mesurés le 27/12/2026 (80 399 sur Linux, 86 529 sur Mac, où le bac ajoute
+ * Plafonds du corps entier, en caractères : mesurés le 27/12/2026 (80 365 sur Linux, 86 495 sur Mac, où le bac ajoute
  * ses consignes), plus 2 % (les chemins du dossier jetable et du dossier de
  * réglages y entrent). À BAISSER, jamais à relever sans raison écrite ici : chaque caractère ajouté se paie à chaque
  * conversation.
  */
-const PLAFONDS: Partial<Record<NodeJS.Platform, number>> = { linux: 82_000, darwin: 88_200 }
+const PLAFONDS: Partial<Record<NodeJS.Platform, number>> = { linux: 81_950, darwin: 88_200 }
 const PLAFOND = PLAFONDS[process.platform] ?? 0
 
 /** Posées aussi par l'extension, sans effet sur la demande (ou seulement sans dossier ouvert). */
