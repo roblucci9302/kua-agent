@@ -198,7 +198,8 @@ const modeleEnvoye = async (
 }
 
 /** Le modèle écrit sur le bouton du composeur. */
-const affiche = () => host.querySelector(".model-selector-trigger-label")?.textContent?.trim()
+const affiche = () =>
+  host.querySelector('.prompt-selector[data-part="model"] .model-selector-trigger-label')?.textContent?.trim()
 
 try {
   if (process.argv[2] === "relecture") {
