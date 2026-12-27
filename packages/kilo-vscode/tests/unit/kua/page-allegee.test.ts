@@ -227,6 +227,9 @@ describe("kua page allegee", () => {
     const tous = [...premier, ...suite, ...Object.values(langues).flat()]
     expect([...new Set(tous.flatMap((fichier) => fichier.match(zod) ?? []))]).toHaveLength(1)
     for (const page of poids) expect(Object.keys(page.copies.zod ?? {}), page.nom).toEqual([])
+    // MESURE PASSAGÈRE : les exemplaires de zod dans le code de l'extension côté Node.
+    const hote = fs.readFileSync(path.join(paquet(), "extension.js"), "utf8")
+    console.log(`MESURE zod extension.js : ${JSON.stringify(hote.match(/major:\s*4,\s*minor:\s*\d+,\s*patch:\s*\d+/g))} ${hote.length}`)
   }, 300_000)
 
   it("le lecteur d'animations retiré, son moteur `.wasm` n'est plus livré", () => {

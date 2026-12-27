@@ -65,6 +65,21 @@ function sansAnimations(build) {
   build.onLoad(filtre, () => ({ contents: "module.exports = { DotLottie: { setWasmUrl() {} } }", loader: "js" }))
 }
 
+/**
+ * La page embarquait zod deux fois (0,46 Mo chacun) : 4.6.6, l'épingle du dépôt, et 4.6.7, celui de l'extension, qui ne
+ * diffèrent que par leur numéro. Tous les demandeurs d'une page reçoivent celui que résout `packages/kilo-vscode` ;
+ * s'il est introuvable, la construction échoue. Ni `package.json` ni `bun.lock` ne changent.
+ */
+const unSeulZod = {
+  name: "kua-un-seul-zod",
+  setup(build) {
+    build.onResolve({ filter: /^zod(\/.*)?$/ }, (args) => {
+      if (args.pluginData === "kua") return
+      return build.resolve(args.path, { kind: args.kind, resolveDir: path.join(__dirname, ".."), pluginData: "kua" })
+    })
+  },
+}
+
 /** Le module que le premier fichier met à la place : `import()` attend son `then`, donc l'autre fichier. */
 function detour(cle) {
   return {
@@ -142,7 +157,7 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
           loader,
           logLevel: "silent",
           metafile: true,
-          plugins: [partage],
+          plugins: [partage, unSeulZod],
         })
         return [fichier, lu]
       }),
@@ -157,6 +172,7 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
       build.onStart(() => retenus.clear())
       sansEssais(build)
       sansAnimations(build)
+      unSeulZod.setup(build)
 
       build.onResolve({ filter: PAQUETS }, async (args) => {
         if (args.kind !== "dynamic-import" || args.pluginData === "kua") return
