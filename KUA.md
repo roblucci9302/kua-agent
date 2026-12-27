@@ -758,8 +758,9 @@ Modifié :
   Connecté, un panneau montre ses modèles quel que soit l'ordre des événements : `tenirModeles` (`src/kua/connexion.ts`) le
   juge sur ce qu'il montre (liste, modèle par défaut des réglages, raison de la panne) après chaque relecture et après le
   don de la liste, et le fait relire une fois s'il n'est pas à jour ; `creerOrdre` écarte des réglages lus avant ceux déjà
-  rendus. `src/KiloProvider.ts` les branche (`kua_change`) dans `reloadAfterAuthChange`, `refreshConfig` et à la fin de
-  `doInitializeConnection`. Essais : `tests/unit/kua/modeles-apres-connexion.test.ts`.
+  rendus. `src/KiloProvider.ts` les branche (`kua_change`) dans `reloadAfterAuthChange`, `refreshConfig`, à la fin de
+  `doInitializeConnection` et au retour du flux du moteur : sur une machine lente, la surveillance de Kilo le coupe, et
+  l'annonce de la liste (`global.disposed`) se perd. Essais : `tests/unit/kua/modeles-apres-connexion.test.ts`.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
 
 - L'écran de connexion (M6a, voie stricte) : `webview-ui/src/kua/connexion.tsx` enveloppe `<AppContent />` dans
