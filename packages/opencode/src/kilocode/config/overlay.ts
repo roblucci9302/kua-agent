@@ -16,7 +16,7 @@ import { ConfigVariable } from "@/config/variable"
 import { origine } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { recoitDuProjet } from "@/kua/reglages-ecriture" // kua_change
 import { gardee, queDesCommentaires } from "@/kua/reglages-illisibles" // kua_change
-import { avecSiens, quiPrime, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
+import { avecSiens, quiPrime, quiPrimeSurProjet, serveursAffiches } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfig } from "./config"
@@ -265,7 +265,7 @@ export namespace KilocodeConfigOverlay {
     for (const item of lus.reverse()) {
       const text = item.garde ?? (await Bun.file(item.path).text()) // kua_change
       // kua_change: M12b-2, a project does not hold back what it has no say in
-      const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : parse(text)
+      const lu = input.scope === "global" ? quiPrime(item.path, parse(text)) : quiPrimeSurProjet(parse(text))
       if (clashes(lu, input.patch)) return { target, path: item.path }
     }
     return undefined
