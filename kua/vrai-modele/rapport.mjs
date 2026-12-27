@@ -14,6 +14,10 @@ const nombre = (valeur) => (typeof valeur === "number" ? String(valeur).replace(
 export const dollars = (valeur) => (typeof valeur === "number" ? `${valeur.toFixed(5).replace(".", ",")} $` : "—");
 export const total = (taches, lire) => taches.reduce((somme, tache) => somme + (lire(tache) ?? 0), 0);
 
+const BILAN = { reussi: "Sait faire", rate: "Pas encore", "pas-verifie": "Pas pu vérifier" };
+/** La liste à lire en premier : une ligne par tâche, en mots de tous les jours. */
+const bilanDe = (taches) => taches.map((t) => `${BILAN[t.verdict]} : ${t.capacite ?? t.nom ?? t.id}${t.score ? ` (${t.score})` : ""}`);
+
 const TITRES = ["Tâche", "Verdict", "Durée", "Premier signe", "Premier mot", "Demandes", "Entrée", "Cache lu", "Cache écrit", "Sortie", "Coût"];
 const colonnes = (t) => [
   t.nom ?? t.id, LIBELLES[t.verdict], secondes(t.dureeMs), secondes(t.premierSigneMs), secondes(t.premierMotMs), nombre(t.demandes),
@@ -33,7 +37,7 @@ export function rendreResume({ mode, taches }) {
   const details = taches.map((t) => [`### ${t.nom ?? t.id} : ${LIBELLES[t.verdict]}`, "",
     ...remarques(t).map((r) => `- ${propre(r)}`), ...t.faits.map((f) => `- ${signe(f.ok)} : ${f.nom} (${propre(f.obtenu)})`),
     ...(t.cartes ?? []).map((c, i) => `- carte ${i + 1} : ${propre(c.commande ?? c.titre ?? c.texte)} → ${propre(c.clique)}`), ""].join("\n"));
-  return [`# Tâches jouées dans Kua`, "", MODES[mode] ?? mode, "", `| ${TITRES.join(" | ")} |`, `|${TITRES.map(() => "---").join("|")}|`, ...lignes, "",
+  return [`# Tâches jouées dans Kua`, "", MODES[mode] ?? mode, "", "## Ce que Kua sait faire", "", ...bilanDe(taches).map((l) => `- ${l.replace(/[|\n]/g, " ")}`), "", `| ${TITRES.join(" | ")} |`, `|${TITRES.map(() => "---").join("|")}|`, ...lignes, "",
     `Coût total, d'après l'usage rendu par le fournisseur : ${dollars(total(taches, (t) => t.dollars))}.`, "", ...details].join("\n");
 }
 
@@ -51,6 +55,7 @@ export function rendreHtml(rapport) {
   const { mode, date, taches } = rapport;
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tâches jouées dans Kua</title><style>${STYLE}</style></head>
 <body><h1>Tâches jouées dans Kua</h1><p>${echapper(MODES[mode] ?? mode)} ${echapper(date)}</p>
+<h2>Ce que Kua sait faire</h2><ul>${bilanDe(taches).map((l) => `<li>${echapper(l)}</li>`).join("")}</ul>
 <table><tr>${TITRES.map((t) => `<th>${t}</th>`).join("")}</tr>${taches.map((t) => `<tr>${colonnes(t).map((c, i) => `<td${i === 1 ? ` class="${t.verdict}"` : ""}>${echapper(c)}</td>`).join("")}</tr>`).join("")}</table>
 <p>Coût total, d'après l'usage rendu par le fournisseur : ${dollars(total(taches, (t) => t.dollars))}.</p>${taches.map(rendreTache).join("")}</body></html>`;
 }

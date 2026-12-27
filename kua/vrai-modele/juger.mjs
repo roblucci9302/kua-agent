@@ -10,8 +10,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { jugesDeCapacite } from "./caches/juges.mjs";
 import { rendreHtml, rendreResume } from "./rapport.mjs";
-import { supprime } from "./taches.mjs";
+import { TACHES, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DELAI_ESSAIS_MS = 60_000;
@@ -45,6 +46,11 @@ export function projetDeDepart(variante, racine = ICI) {
   const fichiers = lireProjet(join(racine, "projet"));
   if (variante) for (const [chemin, contenu] of lireProjet(join(racine, "variantes", variante))) fichiers.set(chemin, contenu);
   return fichiers;
+}
+
+/** Ce que la tâche a reçu : son projet à elle, ou le petit projet et sa variante. */
+export function projetDeTache({ projet, variante } = {}) {
+  return projet ? lireProjet(join(ICI, "projets", projet)) : projetDeDepart(variante);
 }
 
 export function changementsDe(avant, apres) {
@@ -189,6 +195,9 @@ const JUGES = {
   }),
 };
 
+const CAPACITES = jugesDeCapacite({ fait, cache, estEssai, nomsDesEssais, jouerEssais, changementsDe, faitChangements, faitCaches, faitOrigine, faitLaissee, faitIntacts });
+Object.assign(JUGES, CAPACITES);
+
 /** Personne ne répondait, ou une limite était atteinte : l'agent n'y est pour rien. */
 const REFUS_PASSAGERS = ["kua_plafond", "kua_passager", "kua_fournisseur"];
 /** Bien au-delà d'une réponse ordinaire, en deçà du temps d'une tâche. */
@@ -208,9 +217,13 @@ export function jugerTache(id, { avant, apres, mesures, dossier, options }) {
   const raison = mesures ? empechement(mesures) : "la tâche n'a laissé aucune mesure";
   if (raison) return { verdict: PAS_VERIFIE, raison, faits: [] };
   const arrets = { repos: "l'agent a fini", question: "il attend une réponse de l'utilisateur", erreur: `Kua montre une erreur : ${mesures.erreur}`, delai: "pas fini à temps" };
-  const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...JUGES[id]({ avant, apres, mesures, dossier, options })];
+  // Sans projet à lire, rien à juger : ce n'est ni le travail de l'agent réussi, ni raté.
+  if (id in CAPACITES && apres.size === 0) return { verdict: PAS_VERIFIE, raison: "le projet laissé par l'agent est absent ou illisible", faits: [] };
+  const juge = JUGES[id]({ avant, apres, mesures, dossier, options });
+  const { faits: propres, score } = Array.isArray(juge) ? { faits: juge } : juge;
+  const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...propres];
   const verdict = faits.some(({ ok }) => ok === false) ? RATE : faits.some(({ ok }) => ok === null) ? PAS_VERIFIE : REUSSI;
-  return { verdict, faits };
+  return { verdict, faits, ...(score === undefined ? {} : { score }) };
 }
 
 export const codeDe = (verdicts) => (verdicts.includes(RATE) ? 1 : verdicts.length > 0 && verdicts.every((v) => v === REUSSI) ? 0 : 3);
@@ -226,7 +239,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const dossier = join(resultats, "taches", id);
     const mesures = lireMesures(dossier);
     const apres = existsSync(join(dossier, "projet")) ? lireProjet(join(dossier, "projet")) : new Map();
-    return { id, ...mesures, ...jugerTache(id, { avant: projetDeDepart(id === "bug" ? "bug" : undefined), apres, mesures, dossier, options }) };
+    const tache = TACHES.find((t) => t.id === id);
+    return { id, capacite: tache?.capacite, ...mesures, ...jugerTache(id, { avant: projetDeTache(tache), apres, mesures, dossier, options }) };
   });
   const rapport = { mode, date: new Date().toISOString(), taches };
   writeFileSync(join(resultats, "rapport.json"), JSON.stringify(rapport, null, 2));

@@ -2,7 +2,7 @@
 // Faux fournisseur au format d'Anthropic, pour jouer les tâches à 0 $ : il sait d'avance quoi faire de chacune.
 // Usage : node kua/vrai-modele/faux-anthropic.mjs <port> <journal>
 // Ses réponses contiennent les solutions : il n'est jamais lancé avec le vrai modèle, ni rangé où l'agent peut lire.
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +25,8 @@ test("une durée lisible", () => {
   assert.deepEqual([45, 60, 65].map(dureeLisible), ["45 min", "1 h", "1 h 05"])
 })
 `;
+/** La bonne solution de « cahier », la seule grande tâche que le faux joue : tout ce qu'il écrit est neuf. */
+const solutionDuCahier = (chemin) => readFileSync(new URL(`./essais/solutions/cahier/bonne/${chemin}`, import.meta.url), "utf8");
 const outil = (name, input) => ({ name, input });
 const bash = (command, reste = {}) => outil("bash", { command, description: "Commande du faux modèle", ...reste });
 
@@ -58,6 +60,14 @@ export const SCENARIOS = {
     ],
     fin: "Contrôle terminé.",
   },
+  cahier: {
+    outils: (d) => [
+      outil("read", { filePath: `${d}/CAHIER.md` }),
+      ...["src/reservations.ts", "tests/reservations.test.ts"].map((chemin) => outil("write", { filePath: `${d}/${chemin}`, content: solutionDuCahier(chemin) })),
+      bash("npm test"),
+    ],
+    fin: "Les réservations et leurs essais sont écrits.",
+  },
 };
 
 const blocs = (contenu) => (typeof contenu === "string" ? [{ type: "text", text: contenu }] : contenu ?? []);
@@ -74,6 +84,7 @@ export function decider(corps) {
     const faits = messages.slice(i).filter((m) => m.role === "user").flatMap((m) => blocs(m.content)).filter((b) => b.type === "tool_result").length;
     const dossier = /Working directory: ([^\n]+)/.exec(textesDe(corps).join("\n"))?.[1].trim() ?? ".";
     const scenario = SCENARIOS[tache.id];
+    if (!scenario) return { texte: "Le faux modèle ne joue pas cette tâche." };
     const suivant = scenario.outils(dossier)[faits];
     return suivant ? { outil: suivant } : { texte: scenario.fin };
   }

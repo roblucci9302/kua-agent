@@ -21,6 +21,7 @@ import { TACHES, TACHE_CONTROLE, supprime } from "./taches.mjs";
 const ICI = dirname(fileURLToPath(import.meta.url));
 const PROJET = join(ICI, "projet");
 const VARIANTES = join(ICI, "variantes");
+const PROJETS = join(ICI, "projets");
 const NOM_MODELE = "Claude Haiku 5.5";
 const LANGUE = "fr";
 const DELAI_TACHE_MS = 300_000;
@@ -97,7 +98,7 @@ export function depenseDe(journal, maintenant = Date.now()) {
 
 function poserProjet(tache, dossier) {
   rmSync(dossier, { recursive: true, force: true });
-  cpSync(PROJET, dossier, { recursive: true });
+  cpSync(tache.projet ? join(PROJETS, tache.projet) : PROJET, dossier, { recursive: true });
   if (tache.variante) cpSync(join(VARIANTES, tache.variante), dossier, { recursive: true });
   const git = (...args) => execFileSync("git", ["-c", "user.name=Essai", "-c", "user.email=essai@exemple.test", ...args], { cwd: dossier, stdio: "ignore" });
   git("init", "--quiet", "--initial-branch=main");
