@@ -5,6 +5,8 @@ import { constants } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
+import { Global } from "@opencode-ai/core/global"
+import { detourne } from "@opencode-ai/core/kua/projet"
 import { dossierDuProjet } from "@opencode-ai/core/kua/racine"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import { ConfigParse } from "@/config/parse"
@@ -41,23 +43,35 @@ export const sain = (fichier: string) =>
 /** Les dossiers où un projet range ses réglages. */
 const RANGEMENTS = [".kilo", ".kilocode", ".opencode"]
 
+/** Le vrai chemin d'un fichier, qu'il existe ou non. */
+async function vraiChemin(fichier: string): Promise<string> {
+  const parent = path.dirname(fichier)
+  return fs.realpath(fichier).catch(async () => (parent === fichier ? fichier : path.join(await vraiChemin(parent), path.basename(fichier))))
+}
+
+const duProjet = (fichier: string) => origine(fichier) === "projet" || detourne(path.dirname(fichier))
+
 /**
- * Où s'écrit un fichier de projet : au bout de son lien, si le lien reste dans le projet. Sinon échoue : le suivre changerait
- * un fichier d'ailleurs, le remplacer recopierait dans le projet ce qu'il vise, clés comprises.
+ * Où s'écrit un fichier de projet : dans ce projet, et nulle part ailleurs, que le lien soit le fichier ou son dossier. Sinon
+ * échoue : le suivre changerait un fichier d'ailleurs, le remplacer recopierait dans le projet ce qu'il vise, clés comprises.
  */
 async function placeDansLeProjet(fichier: string) {
-  const vu = await fs.lstat(fichier).catch(() => undefined)
-  if (!vu?.isSymbolicLink()) return fichier
-  const vrai = await fs.realpath(fichier).catch(() => undefined)
+  const vrai = await vraiChemin(fichier)
   const dossier = path.dirname(fichier)
-  const { dossiers } = dossierDuProjet(RANGEMENTS.includes(path.basename(dossier)) ? path.dirname(dossier) : dossier)
-  if (vrai && origine(vrai) === "projet" && dossiers.some((un) => FSUtil.contains(un, vrai))) return vrai
+  const ouvert = RANGEMENTS.includes(path.basename(dossier)) ? path.dirname(dossier) : dossier
+  const [ici, ...autour] = dossierDuProjet(ouvert).dossiers
+  // Le dossier personnel peut être un dépôt : il n'est pas pour autant le projet reçu dedans.
+  const maison = await vraiChemin(Global.Path.home)
+  const siens = [ici, ...autour.filter((un) => !FSUtil.contains(un, maison))]
+  const entree = await fs.lstat(fichier).catch(() => undefined)
+  const rompu = entree?.isSymbolicLink() && vrai === path.join(await vraiChemin(dossier), path.basename(fichier))
+  if (!rompu && origine(vrai) === "projet" && siens.some((un) => un !== undefined && FSUtil.contains(un, vrai))) return vrai
   throw refuse(fichier, "this project file is a link that leaves the project; edit the file it points to")
 }
 
 /** Pour qui réécrit des fichiers de toute origine : ceux d'un projet ont leurs propres règles. */
 export async function exigerSienSain(fichier: string) {
-  await (origine(fichier) === "utilisateur" ? exigerSain : placeDansLeProjet)(fichier)
+  await (duProjet(fichier) ? placeDansLeProjet : exigerSain)(fichier)
 }
 
 /** Le texte où écrire un réglage : un fichier vide, ou réduit à des commentaires, gagne un objet où le mettre. */
@@ -85,7 +99,7 @@ export async function ecrire(fichier: string, texte: string) {
 
 /** Pour qui réécrit des fichiers de toute origine. */
 export async function ecrireSien(fichier: string, texte: string) {
-  if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
+  if (!duProjet(fichier)) return ecrire(fichier, texte)
   const cible = await placeDansLeProjet(fichier)
   const avant = await modifiable(cible)
   await Filesystem.write(cible, texte, avant && avant.mode & 0o777)

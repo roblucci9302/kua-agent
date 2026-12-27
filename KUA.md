@@ -1474,8 +1474,8 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   `.kilocodemodes` compris) et le thème rangé dans `tui.json` écrivent d'un coup, par renommage (`ecrire`) : un lien reste un
   lien, les droits restent les mêmes, masque du système compris. Les mêmes gestes,
   un réglage de projet (`updateProjectConfig`, `propagateUnset`) et ceux du terminal (`KilocodeTuiConfig.update`) n'écrivent
-  pas un fichier de projet dont le lien sort du projet (`placeDansLeProjet`) : ni là où il mène, ni une copie dans le
-  projet ; un lien qui y reste est suivi. La copie
+  un fichier de projet que dans ce projet (`placeDansLeProjet`) : si lui ou son dossier est un lien qui en sort, rien n'est
+  écrit, ni là où il mène, ni une copie ; un lien qui y reste est suivi. La copie
   `.tui-migration.bak` porte les mêmes clés que les réglages : 0600. Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
 - « Toujours » : la règle s'enregistre d'abord et ne vaut qu'ensuite (`saveAlwaysRules`) ; si elle ne s'enregistre pas, la
   carte dit pourquoi (`permission-handler.ts`).

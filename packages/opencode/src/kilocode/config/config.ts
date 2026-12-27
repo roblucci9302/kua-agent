@@ -22,7 +22,7 @@ import { IgnoreMigrator } from "../ignore-migrator"
 import { concerneIci } from "@opencode-ai/core/kua/client" // kua_change: M12b-2
 import type { ServeursHerites } from "@/kua/projet" // kua_change: M12b-1
 import { heriter, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
-import { aCompleter, ecrire, ecrireSien, sain } from "@/kua/reglages-ecriture" // kua_change
+import { aCompleter, ecrire, ecrireSien, exigerSienSain, sain } from "@/kua/reglages-ecriture" // kua_change
 import { absent } from "@/kua/reglages-illisibles" // kua_change
 
 export namespace KilocodeConfig {
@@ -79,6 +79,7 @@ export namespace KilocodeConfig {
   }) {
     const files = yield* projectConfigFiles(input)
     const file = files.find((item) => existsSync(item)) ?? path.join(input.directory, ".kilo", "kilo.jsonc")
+    yield* Effect.promise(() => exigerSienSain(file)) // kua_change: hors de git, ce peut être celui de l'utilisateur
     const source = yield* input.read(file)
     const before = source ?? "{}"
     const patch = input.writable(input.config)
@@ -162,6 +163,7 @@ export namespace KilocodeConfig {
       const parsed = parseJsonc(text)
       const hits = paths.filter((parts) => has(parsed, parts))
       if (hits.length === 0) continue
+      yield* Effect.promise(() => exigerSienSain(file)) // kua_change
       if (file.endsWith(".jsonc")) {
         const updated = hits.reduce(
           (acc, parts) =>
