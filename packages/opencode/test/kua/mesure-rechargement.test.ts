@@ -304,12 +304,18 @@ async function surveillant(env: Env, s: (typeof SURVEILLANTS)[number], source: S
 async function voisinage(env: Env, m: Monde) {
   const prive = path.join(m.maison, "Documents")
   mkdirSync(prive, { recursive: true })
-  for (const [lieu, cible] of [["dossier personnel hors projet", m.maison], ["dossier hors du bac", m.dehors]] as const) {
-    for (const sujet of ["fsrec", "parcel"]) {
+  const lieux = [
+    ["dossier personnel hors projet", m.maison],
+    ["dossier hors du bac", m.dehors],
+    // Observe un dossier lisible qui contient le dossier ferme : le fichier est pose dans le dossier ferme.
+    ["parent lisible du dossier personnel", m.racine],
+  ] as const
+  for (const [lieu, cible] of lieux) {
+    for (const sujet of ["fsrec", "parcel", "fsevents"]) {
       const p = await demarrer(env, m, NODE, [path.join(m.projet, "sonde.cjs"), sujet, cible])
       await attendre(() => p.lignes.some((l) => l.pret) || p.fini, 20_000)
       const nom = `nom-invente-${rang++}.txt`
-      const place = path.join(cible === m.maison ? prive : cible, nom)
+      const place = path.join(cible === m.dehors ? cible : prive, nom)
       let vu = false
       for (let i = 0; i < 6 && !vu; i++) {
         writeFileSync(place, `contenu-invente-${i}\n`)
@@ -318,6 +324,8 @@ async function voisinage(env: Env, m: Monde) {
       const lecture = await demarrer(env, m, "/bin/cat", [place])
       await attendre(() => lecture.fini, 10_000)
       noter(env.nom, `voisinage ${sujet}`, lieu, "dehors", `nom ${vu ? "VU" : "non vu"} ; contenu ${lecture.enfant.exitCode === 0 ? "lisible" : "ferme"}`)
+      const erreur = p.lignes.find((l) => l.erreur)?.erreur
+      if (erreur) console.log(`ERREUR|${env.nom}|voisinage ${sujet}|${lieu}|${erreur}`)
       lecture.arreter()
       p.arreter()
     }
@@ -348,7 +356,8 @@ async function batterie(nom: string, sorte: Env["sorte"], regles: readonly strin
   process.env.HOME = m.maison
   process.env.PATH = PATH
   const env: Env = { nom, sorte, regles }
-  if (ETAPE === "1") {
+  if (ETAPE === "3") await voisinage(env, m)
+  else if (ETAPE === "1") {
     for (const source of SOURCES) {
       await dossier(env, m, "fsrec", source)
       await fichier(env, m, "fsun", source)
@@ -374,6 +383,11 @@ test("mesure du rechargement dans le bac", async () => {
   try {
     const sansFs = () => resultats.filter((r) => /\|(muet|pas pu)/.test(r) && /^RES\|(ordinaire|ferme)\|/.test(r))
     await batterie("hors", "hors", [])
+    if (ETAPE === "3") {
+      await batterie("ferme", "ferme", [])
+      await batterie("ferme+FSEvents", "ferme", ['(allow mach-lookup (global-name "com.apple.FSEvents"))'])
+      return
+    }
     const refuses = [...(await batterie("ordinaire", "ordinaire", [])), ...(await batterie("ferme", "ferme", []))]
     if (!sansFs().length) return
     const fsevents = '(allow mach-lookup (global-name "com.apple.FSEvents"))'

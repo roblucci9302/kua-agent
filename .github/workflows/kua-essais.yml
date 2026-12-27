@@ -49,5 +49,5 @@ jobs:
         working-directory: ./packages/opencode
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
-          KUA_MESURE_ETAPE: "2"
+          KUA_MESURE_ETAPE: "3"
         run: KUA_MESURE_GABARIT="${RUNNER_TEMP}/gabarit" bun test ./test/kua/mesure-rechargement.test.ts
