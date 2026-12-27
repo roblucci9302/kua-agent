@@ -2237,6 +2237,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           // A fetch that ran without a usable client set this flag. Fetch again
           // so the model picker does not stay on "No providers".
           if (this.providersRetry) void this.fetchAndSendProviders()
+          void this.kuaTenue.suivre() // kua_change: flux coupé pendant la connexion, l'annonce de la liste s'est perdue
           // Fire config warnings independently so a failure in the
           // sequential await chain doesn't prevent warnings from being shown
           void this.checkConfigWarnings("state")
