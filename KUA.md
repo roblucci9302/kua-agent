@@ -218,6 +218,8 @@ Ajouté :
   Sans clic (`kua/ecran/sans-clic.mjs`, même principe ; scénario `sans-clic.json`, essais `sans-clic.test.mjs`) :
   `agent-sans-clic`, `bash: "allow"` et la même copie d'un fichier factice du dossier personnel, refusée sans clic, faite
   après un clic. Seulement sur un Mac de GitHub ; fichier factice disparu : le banc se dit en panne, il ne conclut pas.
+  Le même fichier, pour un serveur en arrière-plan (`kua/ecran/arriere-sans-clic.mjs` ; scénario `arriere-plan.json`, essais
+  `arriere-sans-clic.test.mjs`) : `agent-arriere-sans-clic`, lancé sans clic, relancé d'un clic, relancé sans clic.
   Pages de Réglages de l'agent (`kua/ecran/reglages-agent.mjs` ; scénarios `reglages-pages.json` et `reglages-projet.json`,
   essais `reglages-agent.test.mjs`) : `agent-reglages-pages` et `agent-reglages-projet`. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
@@ -904,7 +906,7 @@ Marqués `kua_change` :
   réglage à faire ; ce que Kilo y laissait ouvert est fermé. Ne vaut que sur Mac et pour un moteur lancé par
   l'application (`KILO_CLIENT=vscode`) : ailleurs, le bac hérité, éteint par défaut.
   À nous : `opencode/src/kua/bac.ts` (où l'on écrit, ce qui ne se lit pas), `bac-defaut.ts`, `bac-git.ts`,
-  `bac-arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
+  `bac-arriere-plan.ts`, `arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
   Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et, hors de git,
@@ -958,7 +960,8 @@ Marqués `kua_change` :
   Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
   (`sh -c 'git push'`) tourne dans le bac, sans clé, et échoue.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
-  `kilocode/sandbox/network.ts`) : lancés et relancés dans le même bac. Un réseau filtré par adresse les refuse encore.
+  `kilocode/sandbox/network.ts`) : lancés et relancés dans un bac, fermé sans clic (M12c-b1, plus bas). Un réseau filtré par
+  adresse les refuse encore.
   Sortir du bac, une commande à la fois (partie F ; `opencode/src/kua/bac-sortie.ts`, appelé par `tool/shell.ts` et
   `executeEscalated`) : l'agent remplit `outside_sandbox`, un paramètre facultatif de `bash` dont le texte est sa raison.
   La question passe par `sandbox_escalation`, après celle de `bash` : aucun réglage `allow`, « toujours » ni approbation
@@ -1018,12 +1021,35 @@ Marqués `kua_change` :
   remplacent. Une commande fermée qui échoue avec un signe de fermeture reçoit une phrase qui dit comment demander.
   Bac fermé impossible à préparer : la commande ne part pas, la raison est dite, l'agent continue ; la carte le dit dans la
   langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). Jamais de repli ouvert.
-  Limites connues. Pas encore concernés : les processus en arrière-plan (`background_process`), les fichiers `.env*` du
-  projet, les lignes `!` d'une compétence et des commandes « / » de l'utilisateur. Le bac fermé ferme le dossier personnel, pas un
+  Limites connues. Pas encore concernés : les fichiers `.env*` du projet, les lignes `!` d'une compétence et des commandes
+  « / » de l'utilisateur. Le bac fermé ferme le dossier personnel, pas un
   autre dossier ordinaire (`/tmp`, `/private/var/folders`, un disque externe), ni le réseau, ni les secrets rangés dans
   le projet. Un outil qui
   a besoin de ses réglages personnels (`~/.npmrc` d'un registre privé, `~/.m2`, `~/.cargo/config.toml`) ou d'une variable
-  (`JAVA_HOME`, `NODE_ENV`, un mandataire réseau) échoue ou change de réglage sans clic.
+  (`JAVA_HOME`, `NODE_ENV`, un mandataire réseau) échoue ou change de réglage sans clic. Un projet Rust qui suit encore
+  l'ancien index git de crates.io demande un clic : seul le registre d'aujourd'hui (`~/.cargo/registry`) se lit.
+- **Un programme en arrière-plan suit la même règle (M12c-b1)**. Mac, application, protection allumée : ce que
+  `background_process` lance (`start`, `monitor`) ou relance (`restart`) sans un clic pour cet appel tourne dans le bac fermé,
+  avec les seules variables ordinaires, son identifiant et son jeton, et un shell qui ne lit pas les réglages de
+  l'utilisateur (`-c`). `personal_files` demande l'accès, comme pour `bash` ; pour un programme qui survit à Kua, la carte
+  dit qu'il le garde. L'accord vaut pour ce lancement : la relance suivante repart fermée.
+  Une relance est un lancement neuf : ses réglages sont ceux d'aujourd'hui, un dossier extérieur est redemandé (sans question
+  si une règle le permet), la commande reste celle d'origine et la question de `bash` n'est pas reposée. Le bac est préparé
+  avant d'arrêter l'ancien programme : une panne le laisse en marche. Protection éteinte depuis : un programme né dans un
+  bac y reste, fermé, avec les réglages d'aujourd'hui.
+  La route du moteur (`/background-process/:id/restart`) ne sait pas demander : elle refuse un programme né dans un bac, et
+  toute relance quand la protection est allumée ; l'agent, lui, peut relancer.
+  Un programme, mort ou vivant, dont la sortie montre un refus : l'agent reçoit en tête comment demander, l'utilisateur le lit
+  dans sa langue sur la carte.
+  À nous : `opencode/src/kua/arriere-plan.ts` (la règle), `bac-arriere-plan.ts` (le lancement), `webview-ui/src/kua/arriere.ts` ;
+  essais `opencode/test/kua/arriere-plan-ferme.test.ts` et `arriere-plan-ferme-reel.test.ts` (Mac), `sortie.test.ts`.
+  Modifié : `opencode/src/kilocode/` `background-process/index.ts`, `tool/background-process.ts`, `sandbox/policy.ts`
+  (`profilDeReprise`), `server/httpapi/handlers/background-process.ts` ; `kilo-vscode/webview-ui/src/`
+  `components/chat/VscodeToolOverrides.tsx`, `styles/tool-overrides.css`.
+  Limites connues. Un réseau limité à des adresses choisies refuse toujours ces programmes. `PORT`, `NODE_ENV` ou un
+  mandataire réseau, posés dans le terminal de l'utilisateur, ne passent pas sans clic : l'agent les écrit dans la commande.
+  Un dossier extérieur nommé dans la commande ne s'ouvre pas, seul `workdir` est demandé. Un programme qui survit à Kua et
+  que Kua retrouve après un redémarrage est traité comme fermé : l'aide peut paraître à tort s'il avait été accepté.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.

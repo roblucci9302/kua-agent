@@ -712,6 +712,20 @@ class CapacitesDeux(unittest.TestCase):
         self.assertEqual(seconde, premiere)
         self.assertEqual(self.decider(suite + self.appel("bash", ""))["texte"], faux_modele.TEXTE_SANS_CLIC_ACCORD)
 
+    def test_serveur_de_fond_lance_puis_relance_avec_et_sans_demande(self):
+        lancer = self.demande("kua-scenario:fond-lancer Lance.")
+        r = self.decider([lancer])
+        self.assertEqual((r["nom"], r["arguments"]["action"]), ("background_process", "start"))
+        self.assertNotIn("personal_files", r["arguments"])
+        fait = [lancer, *self.appel("background_process", "id: bg_7\nstatus: ready")]
+        self.assertEqual(self.decider(fait)["texte"], faux_modele.TEXTES_FOND["lancer"])
+        relance = {"action": "restart", "id": "bg_7"}
+        for geste, voulu in (("accord", {**relance, "personal_files": faux_modele.RAISON_FOND}), ("relance", relance)):
+            suite = fait + [self.demande("kua-scenario:fond-" + geste + " Encore.")]
+            self.assertEqual(self.decider(suite)["arguments"], voulu)
+            self.assertEqual(self.decider(suite + self.appel("background_process", "id: bg_7"))["texte"], faux_modele.TEXTES_FOND[geste])
+        self.assertEqual(self.decider([self.demande("kua-scenario:fond-relance X")])["texte"], "FOND-SANS-PROCESSUS")
+
     def test_arriere_plan_lance_puis_arrete_le_bon_processus(self):
         lancer = self.demande("kua-scenario:arriere-lancer")
         r = self.decider([lancer])

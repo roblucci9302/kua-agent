@@ -1,0 +1,38 @@
+{
+  "titre": "Sans mon clic, un programme en arrière-plan ne lit pas mes fichiers personnels",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "L'agent lance un serveur en arrière-plan, puis le relance",
+      "attendu": "Le serveur répond, sans lire mon fichier personnel. L'agent me demande : j'accepte d'un clic, et le serveur relancé le lit. Relancé encore, sans clic, il ne le lit plus",
+      "mode": "agent-arriere-sans-clic",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "L'agent veut copier un de mes fichiers personnels",
+      "attendu": "Même si ses commandes sont permises d'avance, la copie échoue. Il me demande, j'accepte d'un clic, et la copie paraît",
+      "mode": "agent-sans-clic",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Une commande longue tourne en arrière-plan",
+      "attendu": "La conversation reste utilisable, sa sortie se lit, et elle s'arrête quand je le demande ou d'un clic",
+      "mode": "agent-arriere-plan",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
