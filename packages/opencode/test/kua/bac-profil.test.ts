@@ -361,7 +361,11 @@ describe("kua bac : profil", () => {
       ".bun/bin/bun",
       ".deno/bin/deno",
       ".cargo/bin/x",
+      ".cargo/registry/index/index.crates.io-1949cf8c6b5b557f/x",
+      ".cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/x",
+      ".cargo/registry/src/index.crates.io-1949cf8c6b5b557f/x",
       ".rustup/toolchains/x",
+      ".rustup/update-hashes/x",
       "go/bin/x",
       "Library/pnpm/x",
       "Atelier/plan.txt",
@@ -375,6 +379,11 @@ describe("kua bac : profil", () => {
       ".config/x/reglages.json",
       ".cargo/credentials.toml",
       ".cargo/config.toml",
+      ".cargo/registry/x",
+      // Un registre privé peut porter un jeton dans son adresse, que cargo recopie dans ces dossiers.
+      ".cargo/registry/index/prive.exemple-1949cf8c6b5b557f/x",
+      ".cargo/registry/cache/index.crates.io-prive.exemple-1949cf8c6b5b557f/x",
+      ".cargo/registry/src/github.com-1949cf8c6b5b557f/x",
       ".local/share/uv/credentials/x",
       ".local/share/autre/x",
       ".nvm/versions/node/v24/etc/npmrc",
@@ -401,6 +410,55 @@ describe("kua bac : profil", () => {
     const agent = await applique(profilDe(monde))
     for (const nom of [".zshrc", ".npmrc", "Documents/x"]) expect([nom, illisible(agent, chez(nom))]).toEqual([nom, false])
     expect(agent.environment.set).not.toHaveProperty("GIT_CONFIG_GLOBAL")
+  })
+
+  test("bac fermé : le Node que l'utilisateur a dans son PATH se lit où qu'il soit rangé, et lui seul", async () => {
+    const monde = creerMonde()
+    const chez = (nom: string) => path.join(monde.maison, nom)
+    const installation = ["outils/node/bin/node", "outils/node/lib/node_modules/npm/cli.js"]
+    const noms = [
+      ...installation,
+      ...["seul/bin/node", "bin/node", "lib/node_modules/npm/cli.js"],
+      ...["outils/node/bin/envoyer", "outils/node/etc/npmrc", "outils/node/lib/node_modules/npm/npmrc", "outils/notes.txt"],
+      ...["seul/bin/envoyer", "bin/envoyer", "ailleurs/bin/node", "ailleurs/lib/node_modules/x", "prive/jeton.txt"],
+      // Un dossier nommé `node`, puis un fichier qui n'est pas un programme.
+      ...["scripts/node/jeton.txt", "notes/node"],
+    ]
+    for (const nom of noms) {
+      mkdirSync(path.dirname(chez(nom)), { recursive: true })
+      writeFileSync(chez(nom), "x", { mode: nom === "notes/node" ? 0o644 : 0o755 })
+    }
+    symlinkSync(chez("outils/node"), chez("outils/actuel"))
+    symlinkSync("../lib/node_modules/npm/cli.js", chez("outils/node/bin/npm"))
+    // Un lien rangé à côté de Node, qui ne mène pas à ses paquets.
+    symlinkSync(chez("prive/jeton.txt"), chez("outils/node/bin/jeton"))
+    // Un vrai `bin` en compte parfois des centaines.
+    for (let rang = 0; rang < 400; rang++) symlinkSync("../etc/npmrc", chez(`outils/node/bin/autre-${rang}`))
+    mkdirSync(chez("liens"))
+    for (const nom of ["node", "npm"]) symlinkSync(chez(`outils/node/bin/${nom}`), chez(`liens/${nom}`))
+    // Posé par une commande, dans un projet ouvert : il choisirait ce que la suivante lit.
+    mkdirSync(path.join(monde.projet, "outil", "bin"), { recursive: true })
+    symlinkSync(chez("ailleurs/bin/node"), path.join(monde.projet, "outil", "bin", "node"))
+    await applique(profilDe(monde))
+    const PATH = process.env.PATH
+    const lus = async (...dossiers: string[]) => {
+      process.env.PATH = [...dossiers, "relatif/bin", "", "/usr/bin"].join(path.delimiter)
+      const config = { sandbox: { enabled: true, network: "allow" as const } }
+      const ferme = await applique(profilDuProjet(contexte(monde.projet), config, monde.lieux))
+      return noms.filter((nom) => !illisible(ferme, chez(nom)))
+    }
+    try {
+      expect(await lus()).toEqual([])
+      for (const dossier of ["outils/node/bin", "outils/actuel/bin", "liens"])
+        expect([dossier, await lus(chez(dossier))]).toEqual([dossier, installation])
+      expect(await lus(chez("seul/bin"))).toEqual(["seul/bin/node"])
+      expect(await lus(chez("bin"))).toEqual(["bin/node", "lib/node_modules/npm/cli.js"])
+      for (const dossier of [chez("scripts"), chez("notes"), path.join(monde.projet, "outil/bin"), chez("absent")])
+        expect([dossier, await lus(dossier)]).toEqual([dossier, []])
+    } finally {
+      if (PATH === undefined) delete process.env.PATH
+      else process.env.PATH = PATH
+    }
   })
 
   test("serveur d'un projet : un projet ne rouvre que lui et son dépôt, quoi que disent ses fichiers git", async () => {
