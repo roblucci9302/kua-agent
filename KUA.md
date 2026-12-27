@@ -355,6 +355,10 @@ Ajouté :
   vide, ou si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
+- `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
+  (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
+  système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
+  travaux `essais` et `essais-mac` (le bac ajoute du texte sur Mac seulement).
 - `packages/opencode/src/kua/sonde-reseau.ts` : après une coupure, le retour du réseau se lit sur
   les interfaces de la machine (`KUA_SONDE_LOCALE=1`, posée par `coupures.ts`) au lieu de joindre
   kilo.ai, example.com et cloudflare.com. Ses essais : `packages/opencode/test/kua/sonde-reseau.test.ts`.

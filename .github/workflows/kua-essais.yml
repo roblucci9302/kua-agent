@@ -224,6 +224,7 @@ jobs:
         ./test/kua/projet-autorisations.test.ts
         ./test/kua/projet-autorisations-moteur.test.ts
         ./test/kua/projet-lecteurs.test.ts
+        ./test/kua/premiere-demande.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -264,7 +265,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "132"
+      FICHIERS_MOTEUR_ATTENDUS: "133"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -300,6 +301,7 @@ jobs:
         kua racine : formes >=42
         kua racine : ordinaires >=3
         kua lanceurs de git >=2
+        kua premiere demande >=4
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
