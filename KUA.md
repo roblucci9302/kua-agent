@@ -1434,6 +1434,10 @@ Marqués `kua_change` :
   `kua/textes.ts`. Modifié : `components/chat/ChatView.tsx` (le monte à côté du composeur, barre latérale et fenêtre à
   plusieurs agents). L'ajout passe par `appendChatBoxMessage`, le chemin de Kilo, inchangé. Essais :
   `tests/unit/kua/citer.test.ts`, fixture `tests/fixtures/kua/citer.tsx` ; à l'écran : `agent-citer`.
+- **Détails des fichiers modifiés en un lot** : `kilo-vscode/src/agent-manager/local-diff-cache.ts` vide le lot par une
+  minuterie au lieu de `setImmediate`, qui passait entre deux demandes dont les minuteries étaient déjà posées (l'essai
+  `coalesces requests delivered by separate source-controller timers` de Kilo échouait par moments). Essai :
+  `tests/unit/kua/lot-detail.test.ts`. À proposer à Kilo.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 
