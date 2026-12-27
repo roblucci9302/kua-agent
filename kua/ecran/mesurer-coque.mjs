@@ -3253,11 +3253,29 @@ const decrireEcran = (lu) => (!lu ? "panneau illisible"
 // Gestes de compte au journal de la passerelle, qui n'écrit jamais ni adresse, ni code, ni jeton.
 const gestesDeCompte = (espace) => lireJournalPasserelle(espace).filter((e) => e.action);
 const echangesDeCode = (espace) => gestesDeCompte(espace).filter((e) => e.action === "jeton");
+// Ce que l'extension a dit, lu dans la console de la fenêtre, où l'éditeur répète celle de l'hôte d'extensions. Une ligne qui
+// porte un secret est retirée en entier ; les autres passent par `masquer`. Illisible : dit, sans changer le verdict.
+const JOURNAL_HOTE_LIGNES = 60;
+export async function decrireHote({ etat, espace }, relever = async (recevoir) => releverConsole(await trouverPageWorkbench(etat.port), recevoir)) {
+  const lignes = [];
+  try {
+    await relever(({ method, params }) => {
+      if (method !== "Runtime.consoleAPICalled") return;
+      const texte = params.args.map((a) => a.value ?? a.description ?? a.type).join(" ").replaceAll("\n", " ");
+      if (!/\[(Kua|Kilo New)\]/.test(texte)) return;
+      const dite = porteSecret(texte, secretsConnus(espace)) ? "ligne retirée : elle porte un secret" : masquer(texte.slice(texte.search(/\[(Kua|Kilo New)\]/))).slice(0, 300);
+      lignes.push(`  ${new Date(params.timestamp).toISOString().slice(11, 23)} ${params.type} ${dite}`);
+    });
+  } catch (erreur) { return void console.log(`extension, à l'échec : journal illisible (${masquer(erreur.message.split("\n")[0])})`); }
+  console.log(`extension, à l'échec : ${lignes.length === 0 ? "aucune ligne" : `${Math.min(lignes.length, JOURNAL_HOTE_LIGNES)} dernières lignes sur ${lignes.length}`}`);
+  for (const l of lignes.slice(-JOURNAL_HOTE_LIGNES)) console.log(l);
+}
 async function decrireConnexion({ etat, espace }) {
   const lu = await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null);
   const gestes = gestesDeCompte(espace).map((e) => [e.action, e.evenement, e.statut, e.cause].filter((v) => v !== undefined).join(" "));
   const question = await etat.client?.evaluer(`(() => { ${OUTILS_PAGE} return visible(sel('.monaco-dialog-box')); })()`).catch(() => false);
   console.log(`connexion, à l'échec : ${masquer(decrireEcran(lu))} ; passerelle : ${gestes.join(", ") || "aucun geste"}${question ? " ; une question de l'éditeur est ouverte par-dessus (autoriser l'adresse kua:// ?)" : ""}`);
+  if (etat.port) await decrireHote({ etat, espace });
 }
 
 // Sans bloquer : le relais vit dans ce processus. Rien de la commande n'est écrit, elle peut porter un code.
