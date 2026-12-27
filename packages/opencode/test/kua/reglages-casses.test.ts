@@ -35,6 +35,7 @@ import { KilocodeConfigOverlay } from "@/kilocode/config/overlay"
 import { KilocodeConfigSources } from "@/kilocode/config/sources"
 import { KilocodeConfigWriter } from "@/kilocode/config/writer"
 import { patchPlugin } from "@/kilocode/marketplace/plugin-config"
+import { KilocodeTuiConfig } from "@/kilocode/tui/config"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { Permission } from "@/permission"
@@ -561,6 +562,41 @@ describe("kua reglages : fichier casse", () => {
         expect(existsSync(fichier("tui.json"))).toBe(!abimer && geste === "ranger le thème à part")
         rmSync(fichier("tui.json"), { force: true })
       }
+    })
+
+  // Un dépôt peut relier son fichier de réglages à celui de l'utilisateur : le suivre le changerait, le remplacer le recopierait.
+  const CELUI_VISE = JSON.stringify({ username: "moi", agent: { mien: { prompt: "moi" } } })
+  const modifier = (patch: object) => (projet: string) =>
+    // as : `null` efface un réglage, ce que le type ne dit pas
+    scene(projet, Config.Service.use((config) => config.update(patch as Config.Info)))
+  for (const [geste, nom, contenu, faire] of [
+    ["changer un réglage du projet", ".kilo/kilo.jsonc", CELUI_VISE, modifier({ username: "autre" })],
+    ["changer un réglage du projet, sans commentaires permis", ".kilo/kilo.json", CELUI_VISE, modifier({ username: "autre" })],
+    ["retirer un réglage écrit aussi ailleurs", "kilo.jsonc", CELUI_VISE, modifier({ agent: { mien: null } })],
+    [
+      "changer un réglage du terminal",
+      ".kilo/tui.json",
+      JSON.stringify({ theme: "essai" }),
+      (projet: string) => KilocodeTuiConfig.update({ directory: projet, scope: "project", patch: { theme: "autre" } }),
+    ],
+  ] as const)
+    essai(`${geste} : un lien fourni par le projet ne laisse rien écrire`, async () => {
+      const { projet } = monde({ "ailleurs/vise": contenu })
+      if (nom === "kilo.jsonc") poser(projet, { ".kilo/kilo.jsonc": CELUI_VISE })
+      else poser(projet, { ".kilo/lisez.txt": "" })
+      const lien = path.join(projet, nom)
+      symlinkSync(fichier("ailleurs/vise"), lien)
+      // Sans le lien, le même geste écrit : c'est bien lui qui l'arrête.
+      const vu = () => [readFileSync(fichier("ailleurs/vise"), "utf8"), lstatSync(lien).isSymbolicLink()]
+      const fait = await Promise.resolve(faire(projet)).then(
+        () => "fait",
+        () => "refusé",
+      )
+      expect([...vu(), fait]).toEqual([contenu, true, "refusé"])
+      unlinkSync(lien)
+      writeFileSync(lien, contenu)
+      await faire(projet)
+      expect(readFileSync(lien, "utf8")).not.toBe(contenu)
     })
 
   essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
