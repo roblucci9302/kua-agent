@@ -5,7 +5,7 @@
 // vrais serveurs et le vrai bac du système. L'écran entre par la route du moteur, lancé comme le fait l'application.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { Tool as AITool } from "ai"
 import { Effect } from "effect"
@@ -19,7 +19,7 @@ import { CLIC, dialoguer, scene, type Reponse, type Services } from "./decor-ses
 import { cleInvente, dossierJetable, lancerMoteur, servirPasserelle } from "./moteur-kua"
 
 const DELAI = 180_000
-const { HOME, KILO_CLIENT, PATH } = process.env
+const { HOME, KILO_CLIENT, KUA_ESSAI_PAQUETS, PATH } = process.env
 const JETON = "ESSAI_JETON"
 const VALEUR = "jeton-invente-de-l-utilisateur"
 const REGLAGE = "fund=false"
@@ -39,6 +39,14 @@ const SERVEUR = [
   "open('port', 'w').write(str(s.server_port))",
   "print('pret', flush=True)",
   "s.serve_forever()",
+].join("\n")
+/** Comme chokidar : le module est facultatif, et ces variables disent de regarder les fichiers soi-même. */
+const SURVEILLANCE = [
+  "let natif",
+  'try { natif = require("fsevents") } catch {}',
+  "const { CHOKIDAR_USEPOLLING, CHOKIDAR_INTERVAL, WATCHPACK_POLLING } = process.env",
+  "const sondage = [CHOKIDAR_USEPOLLING, CHOKIDAR_INTERVAL, WATCHPACK_POLLING].filter(Boolean)",
+  'console.log(["fsevents " + (natif ? "charge" : "absent") + ", sondage", ...sondage].join(" "))',
 ].join("\n")
 const DEMARRER = { action: "start", command: "exec /usr/bin/python3 serveur.py", ready: { pattern: "pret" } } as const
 
@@ -111,7 +119,8 @@ describe("kua arriere-plan ferme reel", () => {
       )
   }, DELAI)
 
-  test("`npm run dev`, avec Node rangé chez l'utilisateur, démarre et répond sans clic", async () => {
+  test("`npm run dev`, avec Node rangé chez l'utilisateur, démarre et répond sans clic, sans le module `fsevents`", async () => {
+    if (!KUA_ESSAI_PAQUETS) throw new Error("pas pu vérifier : il faut les paquets de kua/surveillance (KUA_ESSAI_PAQUETS)")
     const monde = creerMonde()
     clonerNode(monde, ".nvm/versions/node/v24")
     process.env.PATH = `${path.join(monde.maison, ".nvm/versions/node/v24/bin")}:${SYSTEME}`
@@ -120,7 +129,9 @@ describe("kua arriere-plan ferme reel", () => {
         "package.json": JSON.stringify({ name: "appli", version: "1.0.0", private: true, scripts: { dev: "node serveur.js" } }),
         "node_modules/kua-local/package.json": JSON.stringify({ name: "kua-local", version: "1.0.0", main: "i.js" }),
         "node_modules/kua-local/i.js": 'module.exports = "paquet lu"\n',
+        "surveillance.js": SURVEILLANCE,
         "serveur.js": [
+          'require("./surveillance.js")',
           'const serveur = require("http").createServer((_, reponse) => reponse.end(require("kua-local")))',
           'serveur.listen(0, "127.0.0.1", () => {',
           '  require("fs").writeFileSync("port", String(serveur.address().port))',
@@ -129,12 +140,23 @@ describe("kua arriere-plan ferme reel", () => {
           "",
         ].join("\n"),
       })
+      cpSync(path.join(KUA_ESSAI_PAQUETS, "node_modules/fsevents"), path.join(monde.projet, "node_modules/fsevents"), {
+        recursive: true,
+      })
+      // Hors du bac, le même programme charge le module et ne regarde rien lui-même : c'est bien le bac qui change cela.
+      const dehors = execFileSync("node", ["surveillance.js"], { cwd: monde.projet, encoding: "utf8", env: { PATH: process.env.PATH } })
+      if (dehors !== "fsevents charge, sondage\n") throw new Error(`pas pu vérifier : hors du bac, ${dehors}`)
       await parler(monde, (fond) =>
         Effect.gen(function* () {
           const appel = { action: "start", command: "npm run dev", ready: { pattern: "serveur pret" } }
-          const { texte, demandes } = yield* dialoguer(fond, appel)
-          expect([texte, demandes]).toEqual([expect.stringContaining("status: ready"), []])
-          expect(yield* Effect.promise(() => page(monde.projet))).toBe("paquet lu")
+          const lance = yield* dialoguer(fond, appel)
+          const id = idDe(lance.texte)
+          for (const suite of [undefined, { action: "restart", id }]) {
+            const { texte, demandes } = suite ? yield* dialoguer(fond, suite) : lance
+            expect([texte, demandes]).toEqual([expect.stringContaining("status: ready"), []])
+            expect(yield* Effect.promise(() => page(monde.projet))).toBe("paquet lu")
+            expect((yield* dialoguer(fond, { action: "logs", id })).texte).toContain("fsevents absent, sondage 1 500 500\n")
+          }
         }),
       )
     } finally {

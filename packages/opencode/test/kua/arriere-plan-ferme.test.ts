@@ -136,7 +136,9 @@ function ouvert(monde: Monde, issue: Issue): boolean {
   const depart = issue.departs[0]!
   const vus = [lisible(depart, path.join(monde.maison, ".npmrc")), depart.env[JETON] !== undefined]
   expect(new Set(vus).size, `à moitié ouvert : ${vus}`).toBe(1)
-  // Dans tous les cas : le projet se lit, une clé non, et le gardien peut reconnaître son programme.
+  // Dans tous les cas : le projet se lit, une clé non, le gardien peut reconnaître son programme, et ce qui surveille des
+  // fichiers les regarde lui-même.
+  expect(depart.env).toMatchObject({ CHOKIDAR_USEPOLLING: "1", CHOKIDAR_INTERVAL: "500", WATCHPACK_POLLING: "500" })
   expect(lisible(depart, path.join(monde.projet, "lisez.txt"))).toBe(true)
   expect(lisible(depart, path.join(monde.maison, ".ssh/id_essai"))).toBe(false)
   expect(depart.bac.filesystem.denyNames).toContain(".git")
