@@ -7,9 +7,11 @@
 //
 // Appelé là où chaque texte part : `session/system.ts` (texte système), `tool/registry.ts` (descriptions d'outils), le mode
 // plan, `/review`, `/init`, la mémoire du projet, le contenu du skill intégré, et pour les textes écrits dans un `.ts`
-// (champs de schéma, résultat de `agent_manager`), sur la ligne même. Hors de l'application, rien ne change.
+// (champs de schéma, résultat de `agent_manager`), sur la ligne même. Les titres et sorties des outils de mémoire, écrits
+// par `kilo-memory`, sont retouchés à leur exécution. Hors de l'application, rien ne change.
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { CLIENT_DE_KUA } from "@opencode-ai/core/kua/client"
+import { Effect } from "effect"
 
 export const IDENTITE = "You are Kua, a coding agent working in the user's editor."
 const CAPACITES =
@@ -259,4 +261,26 @@ export const propose = (outil: string, client = Flag.KILO_CLIENT) =>
 export function pourLeModele(texte: string, client = Flag.KILO_CLIENT) {
   if (client !== CLIENT_DE_KUA) return texte
   return RETOUCHES.reduce((reste, { de, par }) => reste.replaceAll(de, () => par), texte)
+}
+
+const OUTILS_DE_MEMOIRE = new Set(["kilo_memory_recall", "kilo_memory_save"])
+// En tête seulement (avec, pour le catalogue, l'ouverture de son bloc) : plus loin viennent les souvenirs et la demande de
+// l'utilisateur, qui ne sont jamais retouchés.
+const EN_TETE_DE_MEMOIRE = /^((?:```kilo-memory-v1 [^\n]*\n)?(?:# )?)Kilo ([Mm])emory/
+const nommerLaMemoire = (texte: string) =>
+  texte.replace(EN_TETE_DE_MEMOIRE, (_, avant: string, m: string) => `${avant}Project ${m}emory`)
+
+/** L'exécution d'un outil de Kilo, telle que Kua la propose : la mémoire du projet titre et répond sans Kilo. */
+export function resultatsPourKua<A, C, R extends { title: string; output: string }, E, S>(
+  outil: string,
+  execute: (args: A, ctx: C) => Effect.Effect<R, E, S>,
+  client = Flag.KILO_CLIENT,
+): (args: A, ctx: C) => Effect.Effect<R, E, S> {
+  if (client !== CLIENT_DE_KUA || !OUTILS_DE_MEMOIRE.has(outil)) return execute
+  return (args, ctx) =>
+    Effect.map(execute(args, ctx), (rendu) => ({
+      ...rendu,
+      title: nommerLaMemoire(rendu.title),
+      output: nommerLaMemoire(rendu.output),
+    }))
 }
