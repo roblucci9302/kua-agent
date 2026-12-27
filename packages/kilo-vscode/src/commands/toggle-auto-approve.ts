@@ -3,6 +3,8 @@ import type { Event, KiloClient } from "@kilocode/sdk/v2/client"
 import { replyOnce } from "../kilo-provider/handlers/permission-handler"
 import { retry } from "../services/cli-backend/retry"
 import type { KiloConnectionService } from "../services/cli-backend/connection-service"
+import { bacParDefaut } from "../kua/bac-defaut" // kua_change: M12c-c
+import { sansApprobation } from "../kua/approbation" // kua_change: M12c-c
 
 /**
  * Callback that resolves the working directory of a session the extension tracks.
@@ -48,7 +50,10 @@ export function registerToggleAutoApprove(
   connectionService: KiloConnectionService,
   resolve: DirectoryResolver,
   directories: AllDirectories,
+  plateforme: NodeJS.Platform = process.platform, // kua_change: M12c-c
 ): AutoApproveController {
+  // kua_change: M12c-c, on a protected machine nobody answers for the user, whatever the saved setting says
+  if (bacParDefaut(plateforme)) return sansApprobation(context, "kilo-code.new.toggleAutoApprove")
   let active = readActive()
   // Bumped on disable to invalidate in-flight enable drains
   let generation = 0

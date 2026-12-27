@@ -4,6 +4,8 @@
 // de Kilo n'est pas modifié dans le dépôt : construire-extension.sh l'appelle puis remet l'original.
 // Les mots-clés qui nomment un autre produit tombent. Tant que l'autocomplétion est coupée (M4b-3,
 // packages/kilo-vscode/src/kua/autocompletion.ts), ses commandes, raccourcis, entrées de menu et réglages tombent aussi.
+// Le réglage d'approbation automatique tombe aussi (M12c-c) : Kua n'est construit que pour Mac, où il ne fait plus rien
+// (packages/kilo-vscode/src/kua/approbation.ts), et un réglage n'a pas de clause `when`.
 //
 // --verifier ne modifie rien : il relit les mêmes champs, plus le nom affiché et le dépôt, avec la règle large de
 // kua/noms-interdits.ts, et échoue en nommant chaque texte fautif. construire-extension.sh l'appelle sur le
@@ -73,24 +75,27 @@ function filtrer(manifeste: Manifeste): Manifeste {
     if (champ in manifeste) filtre[champ] = parcourir(manifeste[champ], [champ], affiche)
   }
   if ("keywords" in manifeste) filtre.keywords = motsCles(manifeste).filter((mot) => !fautif(mot))
-  if (!AUTOCOMPLETION && "contributes" in filtre) filtre.contributes = sansAutocompletion(filtre.contributes)
+  if ("contributes" in filtre) filtre.contributes = sansCoupees(filtre.contributes)
   return filtre
 }
 
-const deLAutocompletion = (nom: unknown) => typeof nom === "string" && nom.startsWith(PREFIXE_AUTOCOMPLETION)
+const REGLAGE_D_APPROBATION = "kilo-code.new.autoApprove.enabled"
+const coupee = (nom: unknown) =>
+  typeof nom === "string" &&
+  (nom === REGLAGE_D_APPROBATION || (!AUTOCOMPLETION && nom.startsWith(PREFIXE_AUTOCOMPLETION)))
 
-// Retire les entrées qui lancent une commande de l'autocomplétion (commandes, raccourcis, menus) et ses réglages.
-function sansAutocompletion(noeud: unknown): unknown {
+// Retire les entrées qui lancent une commande coupée (commandes, raccourcis, menus) et les réglages coupés.
+function sansCoupees(noeud: unknown): unknown {
   if (Array.isArray(noeud)) {
     return noeud
-      .filter((fils) => !(typeof fils === "object" && fils !== null && "command" in fils && deLAutocompletion(fils.command)))
-      .map(sansAutocompletion)
+      .filter((fils) => !(typeof fils === "object" && fils !== null && "command" in fils && coupee(fils.command)))
+      .map(sansCoupees)
   }
   if (typeof noeud !== "object" || noeud === null) return noeud
   return Object.fromEntries(
     Object.entries(noeud)
-      .filter(([cle]) => !deLAutocompletion(cle))
-      .map(([cle, fils]) => [cle, sansAutocompletion(fils)]),
+      .filter(([cle]) => !coupee(cle))
+      .map(([cle, fils]) => [cle, sansCoupees(fils)]),
   )
 }
 
@@ -105,6 +110,9 @@ function fautes(manifeste: Manifeste): string[] {
   for (const mot of motsCles(manifeste)) if (fautif(mot)) trouvees.push(`keywords : ${mot}`)
   if (!AUTOCOMPLETION && JSON.stringify(manifeste.contributes ?? {}).includes(PREFIXE_AUTOCOMPLETION)) {
     trouvees.push(`contributes : il reste une entrée ${PREFIXE_AUTOCOMPLETION}* de l'autocomplétion coupée`)
+  }
+  if (JSON.stringify(manifeste.contributes ?? {}).includes(REGLAGE_D_APPROBATION)) {
+    trouvees.push(`contributes : il reste le réglage ${REGLAGE_D_APPROBATION}, sans effet sur un Mac`)
   }
   // Le dépôt est montré comme un lien : tous ses textes comptent, qu'il soit une adresse ou un objet.
   const { repository } = manifeste
