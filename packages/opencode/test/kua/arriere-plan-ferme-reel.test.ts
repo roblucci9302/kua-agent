@@ -12,11 +12,10 @@ import { Effect } from "effect"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
 import { JETON as JETON_DE_LA_PASSERELLE, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
 import { BackgroundProcess } from "@/kilocode/background-process"
-import type { Permission } from "@/permission"
 import { disposeAllInstances } from "../fixture/fixture"
 import { creerMonde, detruireMondes, FAUSSE_CLE, type Monde } from "./decor-bac"
 import { clonerNode, poser, SYSTEME } from "./decor-maison"
-import { CLIC, dialoguer, scene, type Reponse } from "./decor-session"
+import { CLIC, dialoguer, scene, type Reponse, type Services } from "./decor-session"
 import { cleInvente, dossierJetable, lancerMoteur, servirPasserelle } from "./moteur-kua"
 
 const DELAI = 180_000
@@ -62,7 +61,7 @@ afterAll(async () => {
 })
 
 let rang = 0
-const parler = <A, E>(monde: Monde, corps: (fond: AITool) => Effect.Effect<A, E, Permission.Service>) =>
+const parler = <A, E>(monde: Monde, corps: (fond: AITool) => Effect.Effect<A, E, Services>) =>
   scene(monde, `arriere_reel_${rang++}`, (_bash, _write, fond) => corps(fond))
 
 function idDe(texte: string): string {

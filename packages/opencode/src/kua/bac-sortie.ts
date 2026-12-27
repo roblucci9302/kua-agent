@@ -10,6 +10,7 @@
 // Une demande plus étroite passe par la même porte (M12c-a) : lire les fichiers personnels, sans sortir du bac.
 import { Effect, Option, Schema } from "effect"
 import { current } from "@kilocode/sandbox"
+import type { Params as ChampsDuFond } from "@/kilocode/tool/background-process"
 import type { Parameters as ChampsDuShell } from "@/tool/shell/prompt"
 import { ShellID } from "@/tool/shell/id"
 import type * as Tool from "@/tool/tool"
@@ -50,6 +51,18 @@ export function parametresDuShell(
   return Schema.Struct({ ...parametres.fields, ...Champ }) as unknown as typeof ChampsDuShell
 }
 
+/** Un programme en arrière-plan ne sort jamais du bac : il ne peut demander que les fichiers personnels (M12c-b1). */
+export function parametresDuFond(
+  parametres: typeof ChampsDuFond,
+  ici: Pick<Contexte, "plateforme" | "client">,
+): typeof ChampsDuFond {
+  if (!concerne(ici)) return parametres
+  // as : un champ facultatif de plus ; ce module est seul à le lire, par son propre schéma.
+  return parametres.mapFields((champs) => ({ ...champs, personal_files: Champ.personal_files }), {
+    unsafePreserveChecks: true,
+  }) as unknown as typeof ChampsDuFond
+}
+
 /** La raison écrite dans ce champ ; `undefined` s'il est vide, ou sans bac de Kua en vigueur : il n'y a rien à ouvrir. */
 const demandee = Effect.fnUntraced(function* (parametres: unknown, champ: keyof typeof Champ) {
   if (!(yield* current)?.filesystem.kua) return undefined
@@ -81,6 +94,8 @@ export function questionDesFichiers(
     readonly motifs: readonly string[]
     readonly dossier: string
     readonly projet: string
+    /** Le programme survit à Kua, et garde cet accès : la carte le dit. */
+    readonly persistant?: boolean
   },
 ): Parameters<Tool.Context["ask"]>[0] {
   return {
@@ -90,7 +105,11 @@ export function questionDesFichiers(
     metadata: {
       command: demande.commande,
       sandboxEscalation: true,
-      fichiersPersonnels: { raison, ...(demande.dossier === demande.projet ? {} : { dossier: demande.dossier }) },
+      fichiersPersonnels: {
+        raison,
+        ...(demande.dossier === demande.projet ? {} : { dossier: demande.dossier }),
+        ...(demande.persistant ? { persistant: true } : {}),
+      },
     },
   }
 }

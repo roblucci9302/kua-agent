@@ -10,8 +10,13 @@ import { Effect, Schema } from "effect"
 import { enabled as sandboxed } from "@kilocode/sandbox"
 import DESCRIPTION from "./background-process.txt"
 import path from "path"
-import { bacDuProcessus } from "@/kua/bac-arriere-plan" // kua_change: M12a
-import { consignesDeLArrierePlan } from "@/kua/bac-consignes" // kua_change: M12a
+// kua_change: start - M12a, M12c-b1
+import { avecAideDeFond, dansUnBac, demanderLesFichiers, lancer } from "@/kua/arriere-plan"
+import { LieuxCourants } from "@/kua/bac"
+import { bacDuProcessus } from "@/kua/bac-arriere-plan"
+import { consignesDeLArrierePlan } from "@/kua/bac-consignes"
+import { parametresDuFond } from "@/kua/bac-sortie"
+// kua_change: end
 
 const Action = Schema.Literals(["start", "monitor", "list", "status", "logs", "stop", "restart"])
 type Action = Schema.Schema.Type<typeof Action>
@@ -225,12 +230,51 @@ function monitor(params: Params, ctx: Tool.Context<Meta>, info: BackgroundProces
   })
 }
 
+// kua_change: M12c-b1, a function: `restart` asks it again
+const askDirectory = Effect.fn("BackgroundProcessTool.askDirectory")(function* (
+  ctx: Tool.Context,
+  command: string,
+  cwd: string,
+) {
+  if (containsPath(cwd, yield* InstanceState.context)) return
+  const pattern = process.platform === "win32" ? FSUtil.normalizePathPattern(path.join(cwd, "*")) : path.join(cwd, "*")
+  yield* ctx.ask({
+    permission: "external_directory",
+    patterns: [pattern],
+    always: [pattern],
+    metadata: { command, access: "unknown" },
+  })
+})
+
+// kua_change: start - M12c-b1: a new launch, judged on its own: today's sandbox, closed without a click for this call
+function restart(params: Params, ctx: Tool.Context<Meta>, found: BackgroundProcess.Info) {
+  const programme = { commande: found.command, dossier: found.cwd }
+  return Effect.gen(function* () {
+    const inside = (yield* Effect.promise(() => BackgroundProcess.protection(found.id))) !== undefined
+    return yield* dansUnBac(
+      inside,
+      Effect.gen(function* () {
+        if (yield* bacDuProcessus) {
+          yield* askDirectory(ctx, found.command, found.cwd)
+          yield* demanderLesFichiers(ctx, params, { ...programme, persistant: found.lifetime === "persistent" })
+        }
+        return yield* lancer(ctx, programme, (place) => BackgroundProcess.restart(found.id, place))
+      }),
+    )
+  }).pipe(Effect.orDie)
+}
+// kua_change: end
+
 export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "background_process">(
   "background_process",
-  Effect.succeed({
-    description: consignesDeLArrierePlan(DESCRIPTION), // kua_change: M12a
-    parameters: Params,
-    execute: (params, ctx) =>
+  // kua_change: start - M12c-b1, `personal_files` only where Kua's sandbox applies
+  Effect.gen(function* () {
+    const lieux = yield* LieuxCourants
+    return {
+    description: consignesDeLArrierePlan(DESCRIPTION, lieux),
+    parameters: parametresDuFond(Params, lieux),
+    execute: (params: Params, ctx: Tool.Context<Meta>) =>
+      // kua_change: end
       Effect.gen(function* () {
         if (params.action === "list") {
           const list = yield* Effect.promise(() => BackgroundProcess.list({ sessionID: ctx.sessionID }))
@@ -260,24 +304,26 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
           if (params.action === "logs") {
             const logs = yield* Effect.promise(() => BackgroundProcess.logs(id))
             if (!logs) return missing(id)
-            return {
+            // kua_change: M12c-b1, avecAideDeFond
+            return yield* avecAideDeFond(id, {
               title: `Logs: ${title(found)}`,
               output: logs.output || "(no output)",
               metadata: { processID: found.id, status: found.status },
-            }
+            })
           }
           const info =
             params.action === "stop"
               ? yield* Effect.promise(() => BackgroundProcess.stop(id))
               : params.action === "restart"
-                ? yield* Effect.promise(() => BackgroundProcess.restart(id, bac)) // kua_change: M12a
+                ? yield* restart(params, ctx, found) // kua_change: M12c-b1
                 : found
           if (!info) return missing(id)
-          return {
+          const result = {
             title: `${params.action}: ${title(info)}`,
             output: format(info),
             metadata: { processID: info.id, status: info.status },
           }
+          return params.action === "stop" ? result : yield* avecAideDeFond(id, result) // kua_change: M12c-b1
         }
 
         const command = params.command?.trim()
@@ -289,16 +335,12 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
         if (err) return invalid(params.action, err)
         const inst = yield* InstanceState.context
         const cwd = path.resolve(inst.directory, params.workdir ?? inst.directory)
-        if (!containsPath(cwd, inst)) {
-          const pattern =
-            process.platform === "win32" ? FSUtil.normalizePathPattern(path.join(cwd, "*")) : path.join(cwd, "*")
-          yield* ctx.ask({
-            permission: "external_directory",
-            patterns: [pattern],
-            always: [pattern],
-            metadata: { command, access: "unknown" },
-          })
-        }
+        yield* askDirectory(ctx, command, cwd) // kua_change: M12c-b1
+        // kua_change: start - M12c-b1: one question, the wider one
+        const programme = { commande: command, dossier: cwd }
+        const persistant = params.persistent === true
+        if (!(yield* demanderLesFichiers(ctx, params, { ...programme, persistant })))
+          // kua_change: end
         yield* ctx.ask({
           permission: "bash",
           patterns: [command],
@@ -306,8 +348,8 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
           metadata: { command, description: params.description, action: "start", backgroundProcess: true },
         })
 
-        const info = yield* Effect.promise(() =>
-          // kua_change: M12a, started in the sandbox of this session
+        // kua_change: M12c-b1, in the sandbox that this very call deserves
+        const info = yield* lancer(ctx, programme, (place) =>
           BackgroundProcess.start(
             {
             sessionID: ctx.sessionID,
@@ -318,15 +360,18 @@ export const BackgroundProcessTool = Tool.define<typeof Params, Meta, never, "ba
             lifetime: params.persistent ? "persistent" : params.inherit ? "parent" : "session",
             parentID,
             },
-            bac, // kua_change: M12a
+            place, // kua_change: M12c-b1
           ),
-        )
-        if (params.action === "monitor") return yield* monitor(params, ctx, info)
-        return {
+        ).pipe(Effect.orDie)
+        // kua_change: start - M12c-b1, avecAideDeFond
+        if (params.action === "monitor") return yield* avecAideDeFond(info.id, yield* monitor(params, ctx, info))
+        return yield* avecAideDeFond(info.id, {
           title: `Started: ${title(info)}`,
           output: format(info),
           metadata: { processID: info.id, status: info.status },
-        }
+        })
+        // kua_change: end
       }),
-  }),
+    }
+  }), // kua_change: M12c-b1
 )

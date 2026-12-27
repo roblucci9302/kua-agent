@@ -14,11 +14,11 @@ import { Global } from "@opencode-ai/core/global"
 import * as Bac from "@kilocode/sandbox"
 import { illisible, type Profile } from "@kilocode/sandbox"
 import { BackgroundProcess } from "@/kilocode/background-process"
-import { Permission } from "@/permission"
+import { refusDeRelancer } from "@/kua/arriere-plan"
 import { SessionID } from "@/session/schema"
 import { disposeAllInstances } from "../fixture/fixture"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
-import { CLIC, dialoguer, scene, type Demande, type Options, type Reponse } from "./decor-session"
+import { CLIC, dialoguer, scene, type Demande, type Options, type Reponse, type Services } from "./decor-session"
 
 const DELAI = 60_000
 const HOME_REEL = process.env.HOME
@@ -102,7 +102,7 @@ let rang = 0
 /** Une conversation neuve ; `corps` y appelle l'outil. */
 function parler<A, E>(
   monde: Monde,
-  corps: (fond: AITool) => Effect.Effect<A, E, Permission.Service>,
+  corps: (fond: AITool) => Effect.Effect<A, E, Services>,
   options: Options = {},
 ) {
   return scene(monde, `arriere_${rang++}`, (_bash, _write, fond) => corps(fond), { reglages: ALLUME, ...options })
@@ -406,6 +406,24 @@ describe("kua arriere-plan ferme", () => {
     )
     expect(journal.texte).toContain("truncated")
     expect(journal.texte).toContain("personal_files")
+  }, DELAI)
+
+  test("l'écran ne relance rien de protégé : ni un serveur né dans un bac, ni un autre quand la protection est allumée", async () => {
+    const monde = decor()
+    const dehors = await demarrer(monde, { reglages: ETEINT })
+    const dedans = await demarrer(monde)
+    const refus = (issue: Issue, reglages: Options["reglages"]) =>
+      parler(monde, () => refusDeRelancer(idDe(issue)), { reglages })
+    expect(await refus(dehors, ETEINT)).toBeUndefined()
+    for (const [issue, reglages] of [[dehors, ALLUME], [dedans, ALLUME], [dedans, ETEINT]] as const)
+      expect(await refus(issue, reglages)).toContain("Ask the agent")
+    // Même sans passer par cette question, le moteur ne le relance pas sans une place neuve.
+    const force = await parler(monde, () =>
+      Effect.promise(() => BackgroundProcess.restart(idDe(dedans)).then(() => "relancé", String)),
+    )
+    expect(force).toContain("Ask the agent")
+    expect([vivant(pidDe(dehors)), vivant(pidDe(dedans))]).toEqual([true, true])
+    for (const issue of [dehors, dedans]) await arreter(monde, idDe(issue))
   }, DELAI)
 
   test("un sous-agent suit la même règle", async () => {

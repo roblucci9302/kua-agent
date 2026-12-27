@@ -89,6 +89,9 @@ function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lance
 
 const inutile = () => Effect.die(new Error("inutile ici"))
 
+/** Ce que ce moteur met à la portée d'un essai. */
+export type Services = Layer.Success<ReturnType<typeof moteur>>
+
 const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.Info) {
   const ici = yield* InstanceState.context
   const outils = yield* SessionTools.resolve({
@@ -187,7 +190,7 @@ export const dialoguer = Effect.fn(function* (
 export function scene<A, E>(
   monde: Monde,
   nom: string,
-  corps: (bash: AITool, write: AITool, fond: AITool) => Effect.Effect<A, E, Permission.Service>,
+  corps: (bash: AITool, write: AITool, fond: AITool) => Effect.Effect<A, E, Services>,
   options: Options = {},
 ) {
   process.env.HOME = monde.maison
