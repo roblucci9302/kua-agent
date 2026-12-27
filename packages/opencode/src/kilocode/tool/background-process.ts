@@ -255,7 +255,8 @@ function restart(params: Params, ctx: Tool.Context<Meta>, found: BackgroundProce
     return yield* dansUnBac(
       inside,
       Effect.gen(function* () {
-        yield* askDirectory(ctx, found.command, found.cwd)
+        // Without a Kua sandbox nothing is closed: a restart asks no more than it did.
+        if (yield* bacDuProcessus) yield* askDirectory(ctx, found.command, found.cwd)
         const persistant = found.lifetime === "persistent"
         if (!(yield* demanderLesFichiers(ctx, params, { ...programme, persistant })))
           yield* ctx.ask({
