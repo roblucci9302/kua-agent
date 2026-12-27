@@ -20,7 +20,7 @@ const SUPPRIMER = `Delete a scheduled task of this session, recurring or one-sho
 
 const REVEIL = `Schedule one wakeup that resumes this session with your \`prompt\`, when you cannot keep the turn open: a build, deploy or CI window, or a later check on something slow. Not for short waits (run a blocking shell command with a higher \`timeout\`), anything within seconds, or repetition (use \`cron_create\`).
 
-Give exactly one of \`when\` (ISO-8601; with \`Z\` or an offset it is absolute, otherwise host local time) or \`delay\` (\`30s\`, \`5m\`, \`2h\`, \`1d\`; bare number: seconds). Under 10 seconds is raised to 10; beyond 7 days is clamped to 7 days (the result says so); a past time is rejected. At most 10 pending per session (\`cancel_wakeup\` one when full).
+Give exactly one of \`when\` (ISO-8601; with \`Z\` or an offset it is absolute, otherwise host local time) or \`delay\` (\`30s\`, \`5m\`, \`2h\`, \`1d\`; bare number: seconds). Under 10 seconds is raised to 10; beyond 7 days is clamped to 7 days (the result says so); a past time is rejected. A session holds at most 10 pending wakeups (\`cancel_wakeup\` one when full).
 
 Goals: a wakeup suspends the session goal until it fires. Waiting is normal progress, not a blocker: to wait for a deploy, build or CI, call this tool immediately instead of exploring, searching or polling, and do not report blocked because no deploy is visible.
 
