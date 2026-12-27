@@ -5634,7 +5634,7 @@ async function principal() {
 // Les gestes communs, pour jouer de vraies tâches (kua/vrai-modele/jouer.mjs).
 export {
   portLibre, lireIdentiteAgent, lancerKua, arreterKua, trouverPageWorkbench, attendreRendu, attendreCondition, ouvrirVue, envoyerQuestion, cliquerBoutonCarte,
-  capturer, lireProcessus, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_BOUTON_ENVOI, EXPR_ACTIVITE_VISIBLE, ICONES_ENVOI, BOUTONS_ACCORD, VARIABLES_RETIREES,
+  capturer, lireProcessus, connecterEtCharger, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_BOUTON_ENVOI, EXPR_ACTIVITE_VISIBLE, ICONES_ENVOI, BOUTONS_ACCORD, VARIABLES_RETIREES,
 };
 
 // Importé par ses essais, le banc n'ouvre rien.
