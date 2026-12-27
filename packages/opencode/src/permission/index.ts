@@ -22,7 +22,7 @@ import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // 
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
-import { ceder, neeDUneRegle, permisSansCarte } from "@/kua/sans-carte" // kua_change: M12c-c
+import { ceder, neeDUneRegle, permisSansCarte, sansMarque } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -138,7 +138,13 @@ export function evaluate(permission: string, pattern: string, ...rulesets: Permi
 }
 
 // kilocode_change start
+// kua_change: start - M12c-c: the same answer, without the mark Kua keeps on its own rules
 export function resolve(permission: string, pattern: string, ruleset: Ruleset, ...overrides: Ruleset[]): Rule {
+  return sansMarque(resoudre(permission, pattern, ruleset, ...overrides))
+}
+
+function resoudre(permission: string, pattern: string, ruleset: Ruleset, ...overrides: Ruleset[]): Rule {
+  // kua_change: end
   const evalFn =
     permission === "external_directory"
       ? (permission: string, pattern: string, ...sets: Ruleset[]) =>
@@ -199,15 +205,15 @@ function repondre(
   regles: { ruleset: Ruleset; projet?: readonly Ruleset[] },
   ...overrides: Ruleset[]
 ): Rule {
-  const sienne = resolve(permission, pattern, regles.ruleset, ...overrides)
+  const sienne = resoudre(permission, pattern, regles.ruleset, ...overrides)
   const autres = avis(permission, pattern, regles.projet)
   if (!autres.length || sienne.action === "deny") return sienne
   const refus = autres.find((autre) => autre.action === "deny")
   if (refus) return refus
   if (sienne.action === "ask") return sienne
-  const base = resolve(permission, pattern, regles.ruleset)
+  const base = resoudre(permission, pattern, regles.ruleset)
   if (base.action === "allow" && accordee(base)) return base
-  const levees = autres.map((autre) => resolve(permission, pattern, [autre], ...overrides))
+  const levees = autres.map((autre) => resoudre(permission, pattern, [autre], ...overrides))
   return levees.find((rule) => rule.action !== "allow") ?? levees[0] ?? sienne
 }
 // kua_change: end

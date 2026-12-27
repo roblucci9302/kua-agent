@@ -964,7 +964,10 @@ describe("kua regle ecrite", () => {
   test("en Ask et en Plan, une règle de l'utilisateur que le moteur écrit aussi vaut encore", async () => {
     const ici = monde({ permission: { bash: { "git *": "deny", "gh *": "ask" } } })
     for (const nom of ["ask", "plan"]) {
-      await uneQuestion(ici, ["git log --oneline", "gh pr view 1"], { nom })
+      // Un refus écrit reste un refus net dans ces deux modes : ni question, ni départ.
+      const refusee = await une(ici, "git log --oneline", refuser, { nom })
+      expect([nom, questions(refusee), refusee.departs.length]).toEqual([nom, [], 0])
+      await uneQuestion(ici, ["gh pr view 1"], { nom })
       await sansQuestion(ici, ["cat a.txt"], { nom })
     }
   }, DELAI)
