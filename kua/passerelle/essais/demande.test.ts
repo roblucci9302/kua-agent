@@ -259,6 +259,29 @@ describe("passerelle demande", () => {
     expect(await recuPour({ temperature: true }, reglages)).toMatchObject(reglages)
   })
 
+  test("format anthropic : ce qui est adapté au modèle est compté au journal, sans être nommé ni confondu avec un champ retiré", async () => {
+    const strict: Partial<Modele> = {
+      reflexion: { niveaux: ["low"], interrupteur: false },
+      outilImpose: false,
+      temperature: false,
+    }
+    const cas: [Partial<Modele>, envoyee: Objet, adaptes: number][] = [
+      [strict, { thinking: { type: "disabled" }, tool_choice: { type: "any" }, temperature: 0.2, top_k: 20 }, 4],
+      [strict, { thinking: { type: "enabled", budget_tokens: 500 } }, 1],
+      [strict, { thinking: { type: "adaptive" }, tool_choice: { type: "auto" } }, 0],
+      [{ temperature: true }, { tool_choice: { type: "any" }, temperature: 0.2 }, 0],
+      [{}, {}, 0],
+    ]
+    for (const [ecart, envoyee, adaptes] of cas) {
+      const { passerelle, journal } = await creerBanc(amontNormal("anthropic"), { table: [{ ...TABLE_ESSAI[0]!, ...ecart }] })
+      const reponse = await passerelle(demande("anthropic", avec("anthropic", envoyee)))
+      expect(reponse.status).toBe(200)
+      await reponse.text()
+      expect(journal.at(-1)).toMatchObject({ champsAdaptes: adaptes, champsRetires: 0 })
+      expect(JSON.stringify(journal)).not.toContain("tool_choice")
+    }
+  })
+
   test("format anthropic : les blocs de réflexion repartent tels quels, même vides ; un arrêt « refusal » arrive entier et se règle", async () => {
     const reflexion = [
       { type: "thinking", thinking: "", signature: "c2lnbmF0dXJl" },
