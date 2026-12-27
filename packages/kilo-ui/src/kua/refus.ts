@@ -45,6 +45,12 @@ function lire(erreur: string): Lu | undefined {
   return refus[1] === undefined ? ["seul"] : ["message", { message: refus[1] }]
 }
 
+/** Un refus de l'utilisateur, sans message (« seul ») ou avec ; undefined pour toute autre erreur d'outil. */
+export function formeDuRefus(erreur: string): "seul" | "message" | undefined {
+  const cle = lire(erreur.replace("Error: ", ""))?.[0]
+  return cle === "seul" || cle === "message" ? cle : undefined
+}
+
 /** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
 export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
   const lu = lire(erreur)

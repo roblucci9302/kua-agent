@@ -741,6 +741,11 @@ Modifié :
   aiguillage de `KiloProvider` ni `routeEarlyMessage`, déjà à la complexité maximale du lint) et
   `src/KiloProvider.ts` donne ce rappel, qui appelle `reessayerConnexion` (`kua_change`).
 
+- Après un refus, le panneau parle : `webview-ui/src/components/chat/MessageList.tsx` monte `AutreSolution`
+  (`webview-ui/src/kua/autre-solution.tsx`) à la suite du fil, après la carte de connexion (`kua_change`) : sous un
+  refus sans message qui a arrêté l'agent, une phrase et « Une autre solution », qui envoie un message ordinaire.
+  Aucun appel au modèle sans ce clic.
+
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de
   `@kilocode/kilo-ui/spinner` deviennent le signe « en cours » de Kua. Le tourniquet de l'amont
@@ -1163,7 +1168,7 @@ Marqués `kua_change` :
   de la conversation, et le projet qui demande.
   Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
   publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts de la commande, pas d'un texte cité :
-  `git commit -m "fix push"` ne publie rien) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
+  `git commit -m "fix push"` ne publie rien ; limite : une ligne citée à un lanceur qui n'est pas un shell, comme `concurrently`) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
   sur un fichier de script (`bash x.sh`). Pour le reste, un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
   échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
   `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont

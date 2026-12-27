@@ -33,6 +33,7 @@ import { AccountSwitcher } from "../shared/AccountSwitcher"
 import { KiloNotifications } from "./KiloNotifications"
 import { TurnOutcome } from "../shared/TurnOutcome"
 import { CarteConnexionKua } from "../../kua/carte-connexion" // kua_change: carte de la panne A (N6)
+import { AutreSolution } from "../../kua/autre-solution" // kua_change: après un refus, le panneau parle
 import { QuestionDock } from "./QuestionDock"
 import { Virtualizer, type VirtualizerHandle } from "virtua/solid"
 import { SuggestBar } from "./SuggestBar"
@@ -994,6 +995,8 @@ export const MessageList: Component<MessageListProps> = (props) => {
             <Show when={props.interactivePrompts !== false}>
               {props.permission /* kua_change: carte d'accord dans le fil */}
               <CarteConnexionKua /> {/* kua_change: connexion perdue, carte de la panne A dans le fil (N6) */}
+              {/* kua_change: un refus arrête l'agent sans un mot ; la phrase et « Une autre solution » sous le fil */}
+              <AutreSolution readonly={props.readonly} />
               <For each={props.questions?.()}>{(req) => <QuestionDock request={req} />}</For>
               <For each={props.suggestions?.()}>{(req) => <SuggestBar request={req} />}</For>
             </Show>

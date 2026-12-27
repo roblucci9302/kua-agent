@@ -99,3 +99,45 @@ body [data-kua="carte-erreur"] [data-slot="kua-erreur-actions"] button:focus-vis
 body [data-component="tool-error"] > [data-slot="message-part-tool-error-message"] {
   flex: 1 1 0;
 }
+
+/* Après un refus (kilo-vscode/webview-ui/src/kua/autre-solution.tsx) : une phrase, puis un bouton secondaire. */
+body [data-kua="apres-refus"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kua-esp-3);
+  padding: var(--kua-esp-3) 0;
+  font-family: var(--kua-police);
+}
+
+body [data-kua="apres-refus"] p {
+  margin: 0;
+  color: var(--kua-texte-2);
+  font-size: var(--kua-texte-etat);
+  line-height: 1.5;
+}
+
+body [data-kua="apres-refus"] button[data-variante="secondaire"] {
+  box-sizing: border-box;
+  height: var(--kua-h-bouton);
+  margin: 0;
+  padding: 0 var(--kua-esp-7);
+  border: 0;
+  border-radius: var(--kua-rayon-pilule);
+  background: var(--kua-surface);
+  box-shadow: var(--kua-ombre-filet);
+  color: var(--kua-encre);
+  font-family: var(--kua-police);
+  font-size: var(--kua-texte-etat);
+  line-height: 1;
+  cursor: pointer;
+}
+
+body [data-kua="apres-refus"] button[data-variante="secondaire"]:hover {
+  background: var(--kua-survol);
+}
+
+body [data-kua="apres-refus"] button[data-variante="secondaire"]:focus-visible {
+  outline: 2px solid var(--kua-anneau);
+  outline-offset: 2px;
+}
