@@ -7,25 +7,17 @@
 // Unités : octets (UTF-8) et caractères, exacts ; « jetons_estimes » est une ESTIMATION (caractères / 4). Le poids d'une
 // partie est celui de son texte, avant l'échappement JSON ; « enveloppe » est le reste (clés, échappement, réglages).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { z } from "zod"
-import { appliquerCoupures } from "../../../kilo-vscode/src/kua/coupures"
-import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
-import { JETON, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
-import type { Modele } from "../../../../kua/passerelle/prix.ts"
 import { consignesDeLArrierePlan, consignesDuShell } from "@/kua/bac-consignes"
 import { parametresDuFond, parametresDuShell } from "@/kua/bac-sortie"
+import { pourLeModele } from "@/kua/consignes-modele"
 import { Params as ChampsDuFond } from "@/kilocode/tool/background-process"
 import { ToolJsonSchema } from "@/tool/json-schema"
 import { parameterSchema } from "@/tool/shell/prompt"
-import { dossierJetable, lancerMoteur, servirPasserelle, type Moteur } from "./moteur-kua"
+import { Corps, ENV_DE_L_EXTENSION, lire, monter, texteSysteme, toutFermer } from "./demande-kua"
 
 const DELAI = 180_000
-const RACINE = path.resolve(import.meta.dir, "../../../..")
-const lire = (chemin: string) => readFileSync(path.join(RACINE, chemin), "utf8")
-
 /**
  * Plafonds du corps entier, en caractères : mesurés le 27/12/2026 (85 009 sur Linux, 91 139 sur Mac, où le bac ajoute
  * ses consignes), plus 2 % (les chemins du dossier jetable et du dossier de
@@ -35,19 +27,6 @@ const lire = (chemin: string) => readFileSync(path.join(RACINE, chemin), "utf8")
 const PLAFONDS: Partial<Record<NodeJS.Platform, number>> = { linux: 86_700, darwin: 92_900 }
 const PLAFOND = PLAFONDS[process.platform] ?? 0
 
-/** Ce que `server-manager.ts` pose sur le moteur et qui peut changer la demande. */
-const ENV_DE_L_EXTENSION = {
-  KILO_CLIENT: "vscode",
-  KILO_ENABLE_QUESTION_TOOL: "true",
-  KILOCODE_FEATURE: "vscode-extension",
-  KILO_APP_NAME: "kilo-code",
-  KILO_EDITOR_NAME: "Kua",
-  KILO_PLATFORM: "vscode",
-  KILO_DISABLE_CLAUDE_CODE: "true",
-  KILO_DISABLE_CHANNEL_DB: "true",
-  KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true",
-  KILO_EXPERIMENTAL_CLAUDE_MIGRATION: "false",
-}
 /** Posées aussi par l'extension, sans effet sur la demande (ou seulement sans dossier ouvert). */
 const SANS_EFFET = [
   "KILO_SERVER_PASSWORD",
@@ -63,17 +42,7 @@ const SANS_EFFET = [
 
 // --- Le corps et ses parties ------------------------------------------------------------------------
 
-const Bloc = z.object({ type: z.string(), text: z.string().optional() })
-const Corps = z.object({
-  system: z.array(Bloc),
-  messages: z.array(z.object({ role: z.string(), content: z.union([z.string(), z.array(Bloc)]) })),
-  tools: z.array(z.object({ name: z.string(), description: z.string(), input_schema: z.unknown() })),
-})
-type Corps = z.infer<typeof Corps>
-
 const poids = (texte: string) => ({ car: texte.length, octets: Buffer.byteLength(texte) })
-
-const texteSysteme = (corps: Corps) => corps.system.map((bloc) => bloc.text ?? "").join("\n")
 
 /** Le texte système découpé en morceaux nommés ; ce qu'aucun nom ne couvre sort en « reste ». */
 function morceauxDuSysteme(texte: string) {
@@ -83,8 +52,8 @@ function morceauxDuSysteme(texte: string) {
     if (debut < 0) throw new Error(`pas pu mesurer : « ${nom} » n'est pas dans le texte système`)
     trouves.push({ nom, debut, fin: debut + morceau.length })
   }
-  exact("personnalité (soul.txt)", lire("packages/opencode/src/kilocode/soul.txt").trim())
-  exact("consignes du modèle (anthropic.txt)", lire("packages/opencode/src/session/prompt/anthropic.txt"))
+  exact("personnalité (soul.txt)", pourLeModele(lire("packages/opencode/src/kilocode/soul.txt").trim(), "vscode"))
+  exact("consignes du modèle (anthropic.txt)", pourLeModele(lire("packages/opencode/src/session/prompt/anthropic.txt"), "vscode"))
   const entre = (nom: string, ouvre: string, ferme: string) => {
     const debut = texte.indexOf(ouvre)
     if (debut < 0) return
@@ -199,75 +168,6 @@ const ecrireLigne = (nom: string, valeur: unknown) =>
 
 // --- Le moteur ----------------------------------------------------------------------------------
 
-const jetables: Awaited<ReturnType<typeof dossierJetable>>[] = []
-const moteurs: Moteur[] = []
-const fermetures: (() => void)[] = []
-
-async function monter(reglages?: object) {
-  const jetable = await dossierJetable()
-  jetables.push(jetable)
-  const maison = path.join(jetable.chemin, "maison")
-  mkdirSync(path.join(maison, ".config/kua"), { recursive: true })
-  if (reglages) writeFileSync(path.join(maison, ".config/kua/kilo.json"), JSON.stringify(reglages))
-
-  const table = (JSON.parse(lire("kua/passerelle/modeles.json")) as { modeles: Modele[] }).modeles // as : notre table
-  const haiku = table.find((modele) => modele.id.startsWith("claude-haiku"))
-  if (!haiku) throw new Error("pas pu mesurer : aucun Claude Haiku dans la table du serveur")
-  const passerelle = await servirPasserelle({ table: [haiku] })
-  const corps: string[] = []
-  const relais = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: async (requete) => {
-      if (requete.method === "POST") corps.push(await requete.clone().text())
-      return passerelle.passerelle(requete)
-    },
-  })
-  fermetures.push(() => passerelle.fermer(), () => relais.stop(true))
-  const adresse = `http://127.0.0.1:${relais.port}`
-  const modeles = configurerModeles(adresse, { modeles: await lireListe(passerelle.passerelle) })
-  const env = appliquerCoupures(
-    path.join(jetable.chemin, "bin"),
-    { PATH: process.env.PATH ?? "", ...ENV_DE_L_EXTENSION },
-    { adresse, modeles },
-  )
-  const moteur = await lancerMoteur({
-    maison,
-    configuration: modeles,
-    env: Object.fromEntries(Object.entries(env).flatMap(([nom, valeur]) => (valeur === undefined ? [] : [[nom, valeur]]))),
-  })
-  moteurs.push(moteur)
-  await moteur.remettreJeton(JSON.stringify({ jeton: JETON }))
-
-  const projet = (nom: string, fichiers: Record<string, string> = {}) => {
-    const dossier = path.join(jetable.chemin, nom)
-    mkdirSync(dossier, { recursive: true })
-    execFileSync("git", ["init", "-q"], { cwd: dossier, stdio: "ignore" })
-    for (const [fichier, contenu] of Object.entries(fichiers)) writeFileSync(path.join(dossier, fichier), contenu)
-    return dossier
-  }
-  /** Un message, envoyé comme le fait le panneau ; rend le corps de la demande qui porte les outils. */
-  const envoyer = async (dossier: string, session: string, texte = "Bonjour") => {
-    const avant = corps.length
-    const reponse = await moteur.appeler(`/session/${session}/message`, {
-      projet: dossier,
-      methode: "POST",
-      corps: JSON.stringify({
-        model: { providerID: "kua", modelID: `anthropic/${haiku.id}` },
-        agent: "code",
-        editorContext: { shell: "/bin/zsh", visibleFiles: [], openTabs: [] },
-        parts: [{ type: "text", text: texte }],
-      }),
-    })
-    const rendu = await reponse.text()
-    if (!reponse.ok) throw new Error(`pas pu mesurer : ${reponse.status} ${rendu}`)
-    const demande = corps.slice(avant).find((un) => Array.isArray((JSON.parse(un) as { tools?: unknown }).tools)) // as : lu
-    if (!demande) throw new Error(`pas pu mesurer : aucune demande avec des outils n'est partie : ${rendu.slice(0, 2000)}`)
-    return demande
-  }
-  return { projet, envoyer, session: (dossier: string) => moteur.ouvrirSession(dossier) }
-}
-
 let tenu: Awaited<ReturnType<typeof monter>>
 let vide: { brut: string; corps: Corps }
 
@@ -275,11 +175,7 @@ beforeAll(async () => {
   tenu = await monter()
 }, DELAI)
 
-afterAll(async () => {
-  await Promise.all(moteurs.map((moteur) => moteur.arreter()))
-  for (const fermer of fermetures) fermer()
-  await Promise.all(jetables.map((jetable) => jetable.supprimer()))
-}, 30_000)
+afterAll(toutFermer, 30_000)
 
 describe("kua premiere demande", () => {
   test("l'environnement joué est celui que l'extension pose", () => {
@@ -312,7 +208,7 @@ describe("kua premiere demande", () => {
       expect(suite.messages[0]).toEqual(corps.messages[0])
       expect(corps.tools.map(({ name }) => name)).toEqual(corps.tools.map(({ name }) => name).toSorted((a, b) => a.localeCompare(b)))
 
-      const eteinte = await monter({ sandbox: { enabled: false } })
+      const eteinte = await monter({ reglages: { sandbox: { enabled: false } } })
       const ailleurs = eteinte.projet("vide")
       const sansProtection = Corps.parse(JSON.parse(await eteinte.envoyer(ailleurs, await eteinte.session(ailleurs))))
       ecrireLigne("protection_eteinte", {
