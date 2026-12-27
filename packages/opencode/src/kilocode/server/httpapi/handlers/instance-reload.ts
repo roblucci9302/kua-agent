@@ -1,3 +1,4 @@
+import { Config } from "@/config/config" // kua_change
 import * as InstanceState from "@/effect/instance-state"
 import { reloadProject } from "@/kilocode/project/reload"
 import { InstanceStore } from "@/project/instance-store"
@@ -18,6 +19,7 @@ export function hasActiveSession(statuses: Map<SessionID, SessionStatus.Info>): 
 export const instanceReloadHandlers = HttpApiBuilder.group(InstanceHttpApi, "instance-reload", (handlers) =>
   Effect.gen(function* () {
     const store = yield* InstanceStore.Service
+    const config = yield* Config.Service // kua_change
 
     const reload = Effect.fn("InstanceReloadHttpApi.reload")(function* () {
       const ctx = yield* InstanceState.context
@@ -29,6 +31,8 @@ export const instanceReloadHandlers = HttpApiBuilder.group(InstanceHttpApi, "ins
           }),
         )
       }
+      // kua_change: "Reload" reads everything again: a reference, a link or an access right leaves the settings text unchanged
+      yield* config.invalidate()
       yield* reloadProject(store, String(ctx.project.id), ctx.directory)
       return true
     })
