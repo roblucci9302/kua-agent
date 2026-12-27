@@ -599,16 +599,41 @@ describe("kua reglages : fichier casse", () => {
       expect(readFileSync(lien, "utf8")).not.toBe(contenu)
     })
 
-  essai("un réglage de projet qui s'écrirait dans un fichier abîmé de l'utilisateur ne l'écrase pas", async () => {
-    const { projet, maison } = monde({}, { projet: "maison/recu" })
-    // Sans dépôt, la recherche des réglages remonte jusqu'au dossier personnel.
-    rmSync(path.join(projet, ".git"), { recursive: true })
-    const sien = path.join(maison, ".kilo", "kilo.jsonc")
-    poser(maison, { ".kilo/kilo.jsonc": JSON.stringify({ instructions: SECRET }) })
-    const avant = readFileSync(sien, "utf8")
-    await expect(modifier({ username: "autre" })(projet)).rejects.toThrow()
-    expect(readFileSync(sien, "utf8")).toBe(avant)
-  })
+  const MIEN = { agent: { mien: { prompt: "moi" } } }
+  const CHANGER = modifier({ username: "autre" })
+  for (const [geste, nom, sien, faire] of [
+    ["changer un réglage", "kilo.jsonc", MIEN, CHANGER],
+    ["changer un réglage, celui de l'utilisateur étant abîmé", "kilo.jsonc", { instructions: SECRET }, CHANGER],
+    ["retirer un agent que l'utilisateur a aussi", "kilo.jsonc", MIEN, modifier({ agent: { mien: null } })],
+    [
+      "enregistrer depuis la page des Réglages",
+      "kilo.jsonc",
+      MIEN,
+      async (projet: string) =>
+        expect(
+          await KilocodeConfigWriter.write({ directory: projet, worktree: "/", scope: "project", set: { username: "autre" } }),
+        ).toMatchObject({ ok: true, changed: true }),
+    ],
+    [
+      "changer un réglage du terminal",
+      "tui.json",
+      { theme: "essai" },
+      (projet: string) => KilocodeTuiConfig.update({ directory: projet, scope: "project", patch: { theme: "autre" } }),
+    ],
+  ] as const)
+    essai(`${geste}, pour un projet sans dépôt : c'est écrit dans ce projet, jamais chez l'utilisateur`, async () => {
+      const { projet, maison } = monde({}, { projet: "maison/recu" })
+      // Sans dépôt, la recherche des réglages remonte jusqu'au dossier personnel.
+      rmSync(path.join(projet, ".git"), { recursive: true })
+      const [chezLui, duProjet] = [path.join(maison, ".kilo", nom), path.join(projet, ".kilo", nom)]
+      poser(maison, { [`.kilo/${nom}`]: JSON.stringify(sien) })
+      const retrait = geste.startsWith("retirer")
+      if (retrait) poser(projet, { [`.kilo/${nom}`]: JSON.stringify(sien) })
+      await faire(projet)
+      expect(readFileSync(chezLui, "utf8")).toBe(JSON.stringify(sien))
+      if (retrait) expect(readFileSync(duProjet, "utf8")).not.toContain("moi")
+      else expect(readFileSync(duProjet, "utf8")).toContain("autre")
+    })
 
   essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
     const { projet } = monde({ "ailleurs/vrai.jsonc": AVANT })
