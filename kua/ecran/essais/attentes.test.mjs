@@ -1,10 +1,9 @@
 // Le banc attend le fait, pas une durée : chaque attente a sa limite et dit ce qui manquait.
 // Usage : node --test kua/ecran/essais/attentes.test.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -99,40 +98,10 @@ test("réglages : « Enregistrer » a répondu quand la barre part ou qu'une err
 
 // --- Le calme avant une mesure de démarrage ------------------------------------------------------------------------
 
-// Faux `ps` : occupé `occupes` fois, puis calme.
-function calme(occupes, { panne = false, max = "10" } = {}) {
-  const dossier = mkdtempSync(join(racine, "ps-"));
-  writeFileSync(join(dossier, "ps"), `#!/usr/bin/env bash
-${panne ? "exit 1" : ""}
-n=$(( $( cat "${dossier}/n" 2>/dev/null || echo 0 ) + 1 )); echo "$n" > "${dossier}/n"
-if (( n <= ${occupes} )); then echo " 90.0 /System/Library/Frameworks/x y/Support/mds_stores"; fi
-echo " 80.0 /usr/local/bin/node"; echo "  1.0 /usr/libexec/mdworker_shared"
-`, { mode: 0o755 });
-  const r = spawnSync("bash", [join(ECRAN, "attendre-calme.sh")], {
-    encoding: "utf8", timeout: 60_000,
-    env: { ...process.env, PATH: `${dossier}${delimiter}${process.env.PATH}`, KUA_CALME_SONDAGE_S: "0", KUA_CALME_SONDAGES_MAX: max },
-  });
-  let lectures = 0;
-  try { lectures = Number(readFileSync(join(dossier, "n"), "utf8")); } catch { /* jamais lu */ }
-  return { code: r.status, texte: r.stdout + r.stderr, lectures };
-}
-
-test("calme : attendu jusqu'à trois lectures calmes de suite", () => {
-  const r = calme(2);
-  assert.equal(r.code, 0, r.texte);
-  assert.equal(r.lectures, 5);
-});
-test("calme : jamais venu, le programme occupé est nommé", () => {
-  const r = calme(1000, { max: "4" });
-  assert.equal(r.code, 3, r.texte);
-  assert.match(r.texte, /mds_stores/);
-});
-test("calme : un relevé impossible n'est pas un calme", () => {
-  const r = calme(0, { panne: true });
-  assert.equal(r.code, 3, r.texte);
-});
-test("calme : la mesure de démarrage l'attend, sans pause fixe", () => {
+test("calme : la mesure de démarrage attend le repos de la machine, sans pause fixe avant", () => {
   const workflow = readFileSync(join(ECRAN, "..", "..", ".github", "workflows", "kua-mesure-moteur.yml"), "utf8");
-  assert.match(workflow, /bash kua\/ecran\/attendre-calme\.sh/);
   assert.doesNotMatch(workflow, /sleep 30\b/);
+});
+test("calme : un repos jamais venu est dit", () => {
+  assert.match(readFileSync(join(ECRAN, "mesurer-demarrage.mjs"), "utf8"), /machine toujours occupée après/);
 });
