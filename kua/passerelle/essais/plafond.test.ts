@@ -81,7 +81,7 @@ describe("passerelle plafond", () => {
     }
   })
 
-  test("aucune facture ne dépasse la réservation, pour les dix modèles et des demandes au hasard", async () => {
+  test("aucune facture ne dépasse la réservation, pour chaque modèle et des demandes au hasard", async () => {
     const hasard = creerHasard(20_261_223)
     for (const modele of TABLE)
       for (let tour = 0; tour < 8; tour += 1) {
@@ -173,7 +173,7 @@ describe("passerelle plafond", () => {
     expect(petite).toBeGreaterThan(16_000 * 20_000)
   })
 
-  test("les dix modèles réservent toujours 16 386 jetons par image, au jeton près", async () => {
+  test("chaque modèle réserve toujours 16 386 jetons par image, au jeton près", async () => {
     const IMAGES = 2
     for (const { fournisseur, id, sortieMax, paliers } of TABLE) {
       const { passerelle, magasin, appels } = await creerBanc(muet, { table: TABLE })

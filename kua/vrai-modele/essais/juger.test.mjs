@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { demandesFinies, depenseDe, joignable, suivreTour } from "../jouer.mjs";
-import { codeDe, essayer, jugerTache, projetDeDepart, seulementAjoute } from "../juger.mjs";
+import { codeDe, compterLectures, essayer, jugerTache, projetDeDepart, seulementAjoute } from "../juger.mjs";
+import { choisir } from "../lancement.mjs";
 import { rendreHtml, rendreResume } from "../rapport.mjs";
 import { SCENARIOS } from "../faux-anthropic.mjs";
 import { TACHES } from "../taches.mjs";
@@ -117,6 +118,11 @@ test("trois réponses : un banc en panne ou une limite atteinte n'est ni réussi
   assert.equal(juger("bug", () => {}, { fin: "erreur", erreur: "x", dernierRefus: { code: "kua_plafond" } }).verdict, "pas-verifie");
   assert.equal(juger("bug", () => {}, { fin: "erreur", erreur: "x", dernierRefus: { code: "kua_demande", statut: 400 } }).verdict, "rate");
   assert.equal(juger("bug", travailDuFaux("bug"), { fin: "delai" }).verdict, "rate");
+  // Crédit épuisé chez le fournisseur : quoi que Kua montre ensuite, l'agent n'y est pour rien.
+  for (const fin of ["repos", "question", "erreur", "delai"]) {
+    const epuise = juger("bug", () => {}, { fin, refusees: [{ statut: 424, code: "kua_fournisseur", cause: "amont_400" }] });
+    assert.deepEqual([epuise.verdict, /fournisseur/.test(epuise.raison)], ["pas-verifie", true], fin);
+  }
   // Le temps a manqué parce que personne ne répondait : l'agent n'y est pour rien.
   for (const cause of [{ sansReponseMs: 200_000 }, { dernierRefus: { code: "kua_passager" } }, { passerelleTombee: true }]) {
     assert.equal(juger("bug", () => {}, { fin: "delai", ...cause }).verdict, "pas-verifie", JSON.stringify(cause));
@@ -205,6 +211,9 @@ test("dépense : somme de l'usage réel, demandes coupées comptées à part", (
     { evenement: "refus", modele: "m", statut: 402, code: "kua_plafond" }, { evenement: "arrivee", statut: 400, erreur: "x" }]);
   assert.deepEqual([lue.demandes, lue.jetons, lue.dollars, lue.estimees], [2, { entree: 20, cacheLecture: 40, cacheEcriture: 14, sortie: 10 }, 0.000003, 1]);
   assert.deepEqual([lue.refusees.length, lue.erreursDuFournisseur.length], [1, 1]);
+  assert.deepEqual(lue.modeles, ["m"]);
+  const arrets = ["end_turn", "tool_use", "refusal", "max_tokens", null].map((arret) => ({ evenement: "arrivee", statut: 200, arret }));
+  assert.deepEqual(depenseDe(arrets).arretsRares, ["refusal", "max_tokens"]);
 });
 
 test("panne : demande sans réponse, dernier refus passager, passerelle tombée", async () => {
@@ -237,5 +246,22 @@ test("compte rendu : aucun texte du modèle ne devient du HTML, et le mode est d
   const tache = { id: "bug", verdict: "rate", faits: [], textes: ["<script>x</script>"], cartes: [], images: [], demande: TACHES[1].demande, dollars: 0.001 };
   const page = rendreHtml({ mode: "faux", date: "d", taches: [tache] });
   assert.ok(!page.includes("<script>") && page.includes("Faux fournisseur"));
-  assert.match(rendreResume({ mode: "reel", taches: [tache] }), /Raté[\s\S]*0,00100 \$/);
+  assert.match(rendreResume({ mode: "opus", taches: [tache] }), /Vrai modèle : Claude Opus 5\.6\.[\s\S]*Raté[\s\S]*0,00100 \$/);
+  // Un mode inconnu ne fait pas perdre un compte rendu déjà payé.
+  assert.match(rendreResume({ mode: "inconnu", taches: [tache] }), /inconnu[\s\S]*Raté/);
+});
+
+test("compte rendu : le modèle, les cartes et les simples lectures par tâche, puis le total", () => {
+  const cartes = ["ls -la", "git status && cat a", "npm test"].map((commande) => ({ commande, clique: "Autoriser une fois" }));
+  assert.equal(compterLectures(cartes), 2);
+  const usage = { modeles: [choisir("opus").modele.id], demandes: 4, jetons: { entree: 1_000, cacheLecture: 20, cacheEcriture: 30, sortie: 40 }, dollars: 0.25 };
+  const tache = { id: "bug", verdict: "reussi", faits: [], cartes, lectures: 2, dureeMs: 61_000, premierSigneMs: 2_000, arretsRares: ["refusal"], ...usage };
+  const resume = rendreResume({ mode: "opus", taches: [tache, { ...tache, cartes: [], lectures: 0 }] });
+  const lignes = resume.split("\n").filter((ligne) => ligne.startsWith("| "));
+  const colonne = (titre) => lignes[0].split("|").findIndex((texte) => texte.trim() === titre);
+  const lire = (ligne, titre) => ligne.split("|")[colonne(titre)].trim();
+  assert.deepEqual(["Modèle", "Cartes", "Premier signe", "Coût"].map((titre) => lire(lignes[1], titre)), ["Claude Opus 5.6", "3 (dont 2 lectures)", "2,0 s", "0,25000 $"]);
+  assert.deepEqual(["Tâche", "Verdict", "Durée", "Cartes", "Demandes", "Entrée", "Coût"].map((titre) => lire(lignes.at(-1), titre)), ["Total", "2 sur 2", "122,0 s", "3 (dont 2 lectures)", "8", "2 000", "0,50000 $"]);
+  assert.match(resume, /Réponse arrêtée par le fournisseur : refusal/);
+  assert.match(rendreHtml({ mode: "opus", date: "d", taches: [tache] }), /Claude Opus 5\.6[\s\S]*3 \(dont 2 lectures\)[\s\S]*Total/);
 });

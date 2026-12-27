@@ -240,7 +240,7 @@ describe("passerelle liste", () => {
   test("ce qui coûte plus cher consomme plus vite ; le moins cher vaut 1", async () => {
     const { passerelle } = await creerBanc(amontNormal("openai"), { table: TABLE, plafonds: await plafondsParDefaut() })
     const annonces = await lireListe(passerelle)
-    const couts = TABLE.map(coutType)
+    const couts = annonces.map(({ modele: id }) => coutType(TABLE.find((candidat) => candidat.id === id)!))
     const vitesses = annonces.map(({ vitesse }) => vitesse)
     // Relevé lisible dans le journal du run : ce que Kua montrera pour chaque modèle.
     for (const { modele: id, contexte, sortieMax, vitesse } of annonces)
@@ -250,6 +250,35 @@ describe("passerelle liste", () => {
     for (const [rang, cout] of couts.entries())
       for (const [autre, coutAutre] of couts.entries())
         if (cout > coutAutre) expect(vitesses[rang]!).toBeGreaterThanOrEqual(vitesses[autre]!)
+  })
+
+  test("une sortie pleine qui dépasse 0,25 $ : ni annoncé ni servi, sauf si le plafond la paie quatre fois", async () => {
+    const cher = { ...TABLE_ESSAI[0]!, sortieMax: 5_000 } // 0,50 $ au palier le plus cher
+    const juste = 2 * DOLLAR
+    for (const [compte, global, servi] of [
+      [juste, juste, true],
+      [juste - 1, 1000 * DOLLAR, false],
+      [1000 * DOLLAR, juste - 1, false],
+    ] as const) {
+      const { passerelle, appels } = await creerBanc(amontNormal("anthropic"), { table: [cher], plafonds: { compte, global } })
+      expect((await lireListe(passerelle)).length).toBe(servi ? 1 : 0)
+      const reponse = await passerelle(demande("anthropic", { corps: corpsCourt("anthropic") }))
+      await reponse.text()
+      expect([reponse.status, reponse.headers.get("x-kua-erreur")]).toEqual(servi ? [200, null] : [424, "kua_fournisseur"])
+      expect(appels.length).toBe(servi ? 1 : 0)
+    }
+  })
+
+  test("la vraie table : un compte neuf ne voit aucune sortie à plus de 0,25 $ ; Opus et Fable demandent un plafond plus haut", async () => {
+    const pleine = ({ sortieMax, paliers }: Modele) => (sortieMax * paliers.at(-1)!.sortie) / 1_000_000
+    const chers = TABLE.filter((candidat) => pleine(candidat) > 0.25).map(({ id }) => id)
+    expect(chers).toEqual(["claude-opus-5-6", "claude-fable-5-2"])
+    const annonces = async (plafonds: { compte: number; global: number }) =>
+      (await lireListe((await creerBanc(amontNormal("anthropic"), { table: TABLE, plafonds })).passerelle)).map(({ modele: id }) => id)
+    expect(await annonces(await plafondsParDefaut())).toEqual(TABLE.map(({ id }) => id).filter((id) => !chers.includes(id)))
+    expect(await annonces({ compte: 5 * DOLLAR, global: 5 * DOLLAR })).toContain("claude-opus-5-6")
+    expect(await annonces({ compte: 5 * DOLLAR, global: 5 * DOLLAR })).not.toContain("claude-fable-5-2")
+    expect(await annonces({ compte: 8 * DOLLAR, global: 8 * DOLLAR })).toContain("claude-fable-5-2")
   })
 
   test("une conversation aussi longue que le contexte annoncé est acceptée par un compte neuf", async () => {

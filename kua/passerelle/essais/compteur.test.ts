@@ -277,7 +277,7 @@ describe("passerelle compteur", () => {
     expect(coutReel(modele, usageDe({ cacheEcritureLongue: 10, sortie: 1 }))).toBe(40_000 + 10_000)
   })
 
-  test("table des modèles : complète, un modèle au moins par fournisseur, sortie pleine à 0,25 $ au plus", () => {
+  test("table des modèles : complète, un modèle au moins par fournisseur, sortie pleine à 0,25 $ au plus ou assez longue pour coder", () => {
     const entierPositif = (valeur: unknown) => Number.isInteger(valeur) && Number(valeur) > 0
     for (const fournisseur of FOURNISSEURS) expect(TABLE.some((modele) => modele.fournisseur === fournisseur)).toBe(true)
     expect(new Set(TABLE.map(({ fournisseur, id }) => `${fournisseur}/${id}`)).size).toBe(TABLE.length)
@@ -311,8 +311,10 @@ describe("passerelle compteur", () => {
           if (precedent) expect(palier[prix]).toBeGreaterThanOrEqual(precedent[prix])
         }
         if (precedent) expect(palier.jusqua ?? Infinity).toBeGreaterThan(precedent.jusqua ?? Infinity)
-        expect((modele.sortieMax * palier.sortie) / 1_000_000).toBeLessThanOrEqual(0.25)
       }
+      // Au-delà de 0,25 $, un petit compte ne voit pas le modèle (liste.test.ts) : autant qu'il serve à quelque chose.
+      const pleine = Math.max(...modele.paliers.map((palier) => (modele.sortieMax * palier.sortie) / 1_000_000))
+      if (pleine > 0.25) expect(modele.sortieMax).toBeGreaterThanOrEqual(32_000)
     }
     const sortie = TABLE.find((modele) => modele.fournisseur === "anthropic" && modele.role === "fort")!
     expect(coutReel(sortie, usageDe({ sortie: 1_000_000 }))).toBe(10 * NANODOLLARS)

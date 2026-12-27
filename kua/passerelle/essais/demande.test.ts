@@ -1,5 +1,6 @@
 // Couture : la passerelle ; on lit ce que l'amont reçoit, ou le refus rendu sans appel.
 import { describe, expect, test } from "bun:test"
+import type { Modele } from "../prix.ts"
 import type { NomFournisseur, Objet } from "../types.ts"
 import {
   CHEMINS,
@@ -217,6 +218,70 @@ describe("passerelle demande", () => {
     expect(recu(appels).corps.thinking).toEqual({ type: "enabled", budget_tokens: 12_500 })
     await (await passerelle(demande("anthropic", reflexion(16_000, 48_000)))).text()
     expect(recu(appels, 1).corps.thinking).toEqual({ type: "enabled", budget_tokens: 16_000 })
+  })
+
+  /** Le corps reçu par l'amont pour un modèle que la table décrit ainsi. */
+  async function recuPour(ecart: Partial<Modele>, corps: Objet): Promise<Objet> {
+    const { passerelle, appels } = await creerBanc(amontNormal("anthropic"), { table: [{ ...TABLE_ESSAI[0]!, ...ecart }] })
+    const reponse = await passerelle(demande("anthropic", avec("anthropic", corps)))
+    expect(reponse.status).toBe(200)
+    await reponse.text()
+    return recu(appels).corps
+  }
+
+  test("format anthropic : la réflexion part comme le modèle l'accepte, d'après la table", async () => {
+    const toujours = { reflexion: { niveaux: ["low"], interrupteur: false } }
+    const coupable = { reflexion: { niveaux: ["low"], interrupteur: true } }
+    const liaison = { block_binding: { prefix_mismatch_behavior: "drop_block" } }
+    const cas: [Partial<Modele>, envoyee: Objet, recue: Objet | undefined][] = [
+      [toujours, { type: "disabled" }, undefined],
+      [coupable, { type: "disabled" }, { type: "disabled" }],
+      [toujours, { type: "enabled", budget_tokens: 500, display: "summarized" }, { type: "adaptive", display: "summarized" }],
+      [coupable, { type: "enabled", budget_tokens: 500 }, { type: "adaptive" }],
+      [toujours, { type: "adaptive", ...liaison }, { type: "adaptive", ...liaison }],
+    ]
+    for (const [ecart, envoyee, recue] of cas)
+      expect((await recuPour(ecart, { thinking: envoyee })).thinking).toEqual(recue)
+  })
+
+  test("format anthropic : un outil imposé devient un choix libre pour un modèle qui le refuse", async () => {
+    const impose = { type: "tool", name: "read", disable_parallel_tool_use: true }
+    const refuse = { outilImpose: false } as const
+    expect((await recuPour(refuse, { tool_choice: { type: "any" } })).tool_choice).toEqual({ type: "auto" })
+    expect((await recuPour(refuse, { tool_choice: impose })).tool_choice).toEqual({ type: "auto", disable_parallel_tool_use: true })
+    expect((await recuPour(refuse, { tool_choice: { type: "none" } })).tool_choice).toEqual({ type: "none" })
+    expect((await recuPour({}, { tool_choice: impose })).tool_choice).toEqual(impose)
+  })
+
+  test("format anthropic : température et voisins ne partent pas vers un modèle qui les refuse", async () => {
+    const reglages = { temperature: 0.2, top_p: 0.9, top_k: 20 }
+    expect(await recuPour({ temperature: false }, reglages)).not.toContainAnyKeys(Object.keys(reglages))
+    expect(await recuPour({ temperature: true }, reglages)).toMatchObject(reglages)
+  })
+
+  test("format anthropic : les blocs de réflexion repartent tels quels, même vides ; un arrêt « refusal » arrive entier et se règle", async () => {
+    const reflexion = [
+      { type: "thinking", thinking: "", signature: "c2lnbmF0dXJl" },
+      { type: "redacted_thinking", data: "Y2FjaGU=" },
+    ]
+    const messages = [
+      { role: "user", content: "Lis." },
+      { role: "assistant", content: [...reflexion, { type: "tool_use", id: "a", name: "read", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: "x" }] },
+    ]
+    expect((await recuPour({}, { messages })).messages).toEqual(messages)
+
+    const usage = { input_tokens: 7, output_tokens: 1 }
+    const arret = { stop_reason: "refusal", stop_details: { type: "refusal", category: "cyber" }, stop_sequence: null }
+    const flux = [
+      { type: "message_start", message: { type: "message", content: [], stop_reason: null, usage } },
+      { type: "message_delta", delta: arret, usage: { output_tokens: 3 } },
+      { type: "message_stop" },
+    ].map((evenement) => `event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`)
+    const banc = await creerBanc(() => new Response(flux.join(""), { headers: { "content-type": "text/event-stream" } }))
+    const reponse = await banc.passerelle(demande("anthropic", { corps: corpsCourt("anthropic") }))
+    expect(await reponse.text()).toBe(flux.join(""))
+    expect(banc.journal.at(-1)).toMatchObject({ interrompue: false, usage: { entree: 7, sortie: 3 } })
   })
 
   test("outil hébergé par le fournisseur : refusé, même mêlé à des outils de fonction", async () => {

@@ -10,26 +10,37 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { obtenirJeton } from "../../ecran/mesurer-coque.mjs";
+import { FOURNISSEURS } from "../../passerelle/fournisseurs.ts";
+import { TABLE, coutReel } from "../../passerelle/prix.ts";
 import { creerFaux } from "../faux-anthropic.mjs";
-import { FOURNISSEUR_VRAI, MODELE, TABLE_OUVERTE, formeDe, magasinDuLancement, preparerReglages, suivre } from "../passerelle.mjs";
+import { DONNEES, choisir } from "../lancement.mjs";
+import { formeDe, magasinDuLancement, preparerReglages, suivre } from "../passerelle.mjs";
 import { TACHES } from "../taches.mjs";
 
 const PROGRAMME = join(dirname(fileURLToPath(import.meta.url)), "..", "passerelle.mjs");
 const CLE = `essai-${randomBytes(30).toString("base64url")}`;
 const LOCAL = "http://127.0.0.1:1";
-const REGLAGES = { KUA_PASSERELLE_PORT: "0", KUA_ADRESSE_PUBLIQUE: LOCAL, KUA_SECRET_ADMIN: "s".repeat(40), KUA_SERVICE_COMPTES: "faux", KUA_PLAFOND_JOUR_DOLLARS: "0.5", KUA_PLAFOND_COMPTE_DOLLARS: "0.5" };
+const MODELE = choisir("faux").modele.id;
+const REGLAGES = { KUA_BANC_MODELE: "faux", KUA_PASSERELLE_PORT: "0", KUA_ADRESSE_PUBLIQUE: LOCAL, KUA_SECRET_ADMIN: "s".repeat(40), KUA_SERVICE_COMPTES: "faux", KUA_PLAFOND_JOUR_DOLLARS: "0.5", KUA_PLAFOND_COMPTE_DOLLARS: "0.5" };
 
-test("réglages : Haiku seul, et 0,50 $ au plus, sinon rien ne démarre", () => {
-  assert.deepEqual(TABLE_OUVERTE.map(({ id }) => id), [MODELE]);
-  const faux = { ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL };
-  assert.equal(preparerReglages(faux, CLE).reglages.plafonds.global, 500_000_000);
-  for (const [nom, valeur] of [["KUA_PLAFOND_JOUR_DOLLARS", "0.51"], ["KUA_PLAFOND_COMPTE_DOLLARS", undefined], ["KUA_PLAFOND_JOUR_DOLLARS", "0"], ["KUA_PLAFOND_JOUR_DOLLARS", "x"]]) {
-    assert.throws(() => preparerReglages({ ...faux, [nom]: valeur }, CLE), new RegExp(nom));
+const plafonner = (dollars) => ({ KUA_PLAFOND_JOUR_DOLLARS: String(dollars), KUA_PLAFOND_COMPTE_DOLLARS: String(dollars) });
+
+test("réglages : le modèle choisi seul, et son plafond au plus, sinon rien ne démarre", () => {
+  for (const nom of ["faux", ...Object.keys(DONNEES.choix)]) {
+    const { modele, plafondDollars } = choisir(nom);
+    const reglages = { ...REGLAGES, KUA_BANC_MODELE: nom, KUA_AMONT_ANTHROPIC: LOCAL, ...plafonner(plafondDollars) };
+    const lue = preparerReglages(reglages, CLE);
+    assert.deepEqual([lue.table, lue.reglages.plafonds.global], [[modele], plafondDollars * 1e9]);
+    for (const [variable, valeur] of [["KUA_PLAFOND_JOUR_DOLLARS", String(plafondDollars + 0.01)], ["KUA_PLAFOND_COMPTE_DOLLARS", undefined], ["KUA_PLAFOND_JOUR_DOLLARS", "0"], ["KUA_PLAFOND_JOUR_DOLLARS", "x"]]) {
+      assert.throws(() => preparerReglages({ ...reglages, [variable]: valeur }, CLE), new RegExp(variable), `${nom} ${valeur}`);
+    }
   }
+  assert.throws(() => preparerReglages({ ...REGLAGES, KUA_BANC_MODELE: undefined, KUA_AMONT_ANTHROPIC: LOCAL }, CLE), /modèle inconnu/);
 });
 
 test("réglages : le vrai fournisseur seulement s'il est demandé, un faux seulement sur cette machine", () => {
-  assert.equal(preparerReglages({ ...REGLAGES, KUA_VRAI_MODELE: "oui" }, CLE).reglages.fournisseurs.anthropic.adresse, FOURNISSEUR_VRAI);
+  assert.equal(preparerReglages({ ...REGLAGES, KUA_BANC_MODELE: "haiku", KUA_VRAI_MODELE: "oui" }, CLE).reglages.fournisseurs.anthropic.adresse, FOURNISSEURS.anthropic.adresse);
+  assert.throws(() => preparerReglages({ ...REGLAGES, KUA_VRAI_MODELE: "oui" }, CLE), /faux/);
   assert.throws(() => preparerReglages(REGLAGES, CLE), /KUA_VRAI_MODELE/);
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_VRAI_MODELE: "oui", KUA_AMONT_ANTHROPIC: LOCAL }, CLE), /KUA_VRAI_MODELE/);
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: "https://exemple.test" }, CLE), /cette machine/);
@@ -63,7 +74,7 @@ test("suivi : un refus du fournisseur est noté avec sa raison et rendu tel quel
   assert.deepEqual(lignes.map((l) => [l.evenement, l.statut, l.erreur ?? l.panne]), [["depart", undefined, undefined], ["arrivee", 400, "invalid_request_error : champ refusé"], ["depart", undefined, undefined], ["arrivee", undefined, "TypeError"]]);
 });
 
-async function avecPasserelle(jouer) {
+async function avecPasserelle(jouer, reglages = REGLAGES) {
   const racine = mkdtempSync(join(tmpdir(), "kua-vrai-"));
   const echanges = join(racine, "echanges");
   mkdirSync(echanges);
@@ -72,7 +83,7 @@ async function avecPasserelle(jouer) {
   // Le lien d'une invitation porte l'adresse du serveur : son port est donc choisi avant lui.
   const port = await new Promise((fin) => { const s = creerFaux(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => fin(p)); }); });
   const adresse = `http://127.0.0.1:${port}`;
-  const env = { PATH: process.env.PATH, ...REGLAGES, KUA_PASSERELLE_PORT: String(port), KUA_ADRESSE_PUBLIQUE: adresse, KUA_AMONT_ANTHROPIC: `http://127.0.0.1:${faux.address().port}` };
+  const env = { PATH: process.env.PATH, ...reglages, KUA_PASSERELLE_PORT: String(port), KUA_ADRESSE_PUBLIQUE: adresse, KUA_AMONT_ANTHROPIC: `http://127.0.0.1:${faux.address().port}` };
   const processus = spawn(process.execPath, ["--disable-sigusr1", PROGRAMME, echanges], { env, stdio: ["pipe", "pipe", "pipe"] });
   let journal = "";
   const pret = new Promise((fin, echec) => {
@@ -125,6 +136,31 @@ test("programme : Haiku répond par la passerelle, la dépense vient de l'usage 
     assert.equal(await sortie, 0);
     assert.equal(JSON.parse(readFileSync(join(echanges, "verdict.json"), "utf8")).statut, "trouvee");
   });
+});
+
+test("programme : chaque modèle du banc répond, seul servi, avec une demande que son fabricant accepte, et se règle à son prix", async () => {
+  for (const nom of Object.keys(DONNEES.choix)) {
+    const { modele, plafondDollars } = choisir(nom);
+    await avecPasserelle(async ({ adresse, lire }) => {
+      const jeton = await obtenirJeton({ adressePublique: adresse, secretAdmin: REGLAGES.KUA_SECRET_ADMIN, codes: [] }, "essai@exemple.test");
+      const { modeles } = await (await fetch(`${adresse}/v1/modeles`, { headers: { authorization: `Bearer ${jeton}` } })).json();
+      assert.deepEqual(modeles.map((annonce) => [annonce.modele, annonce.sortieMax]), [[modele.id, modele.sortieMax]]);
+      const demander = (reste) => fetch(`${adresse}/v1/anthropic/messages`, {
+        method: "POST", headers: { "x-api-key": jeton, "content-type": "application/json", "anthropic-beta": "thinking-binding-controls-2026-08-01" },
+        body: JSON.stringify({ model: modele.id, max_tokens: 32_000, stream: true, tools: [{ name: "bash", input_schema: { type: "object" } }], messages: [{ role: "user", content: TACHES[3].demande }], ...reste }),
+      });
+      const refusees = { thinking: { type: "enabled", budget_tokens: 9_000, block_binding: { prefix_mismatch_behavior: "drop_block" } }, tool_choice: { type: "any" }, temperature: 0.3 };
+      for (const reste of [{}, refusees, { thinking: { type: "disabled" } }]) {
+        const reponse = await demander(reste);
+        assert.deepEqual([reponse.status, /find \. -maxdepth 2/.test(await reponse.text())], [200, true], `${nom} ${JSON.stringify(reste)}`);
+      }
+      const lignes = lire().split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+      const fins = lignes.filter((l) => l.evenement === "fin" && l.modele);
+      assert.deepEqual(fins.map((l) => [l.modele, l.coutNanodollars]), Array(3).fill([modele.id, coutReel(modele, fins[0].usage)]));
+      const autre = TABLE.find((voisin) => voisin.fournisseur === modele.fournisseur && voisin !== modele);
+      assert.equal((await demander({ model: autre.id })).status, 400);
+    }, { ...REGLAGES, KUA_BANC_MODELE: nom, ...plafonner(plafondDollars) });
+  }
 });
 
 test("programme : sans plafond, il ne démarre pas", async () => {
