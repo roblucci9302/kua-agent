@@ -72,7 +72,8 @@ Ajouté :
   la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus).
-  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`).
+  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
+  (`kua/autorite-mac.sh`), sans joindre aucun site.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -934,6 +935,14 @@ Marqués `kua_change` :
   lue), `tool/truncate.ts`, `config/config.ts`, `tool/task.ts` (la session d'un sous-agent n'est pas une commande) ;
   `kilo-vscode/` `src/features.ts`, `src/shared/sandbox-session.ts`, `webview-ui/src/types/messages/config.ts`,
   `SandboxingTab.tsx`, `PromptInput.tsx`, et nos textes.
+  https (`kilo-sandbox/src/seatbelt-network.ts`) : les programmes de macOS (`curl`, `git`, `python3`, `ruby`) lisent
+  `/etc/ssl/cert.pem`, puis demandent au service `com.apple.TrustEvaluationAgent` si le Mac reconnaît un certificat que ce
+  fichier ne suffit pas à juger. Fermé, ils refusaient des sites valables (« unable to get local issuer certificate »).
+  Il est ouvert dans tous les bacs qui ont un réseau, limité à des adresses choisies compris ; réseau coupé, il reste
+  fermé. Il juge un certificat et ne rend que sa réponse : ni le trousseau, ni les réglages du Mac ne s'ouvrent, et un
+  mauvais certificat reste refusé. Une commande peut apprendre par lui si ce Mac reconnaît une autorité (celle d'une
+  entreprise), et le système pourrait joindre pour la vérifier une adresse écrite dans le certificat : rien que
+  `com.apple.trustd.agent`, déjà ouvert par Kilo, ne permette. Essais : `bac-https.test.ts`, `bac-https-reel.test.ts`.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
