@@ -255,8 +255,6 @@ const DELAI_DEMARRAGE_MS = 60_000;
 const DELAI_AGENT_MS = 25_000;
 const REPOS_APRES_AGENT_MS = 3_000;
 const REPOS_ACCUEIL_MS = 5_000;
-// Avant une capture : le contenu de la vue de l'agent met une trentaine de secondes à s'afficher.
-const REPOS_AVANT_CAPTURE_MS = 40_000;
 const DELAI_PANNEAU_MS = 5_000;
 const DELAI_ARRET_MS = 8_000;
 const PAS_SONDAGE_MS = 300;
@@ -930,6 +928,7 @@ async function mesurerAgent(client) {
 }
 
 async function mesurerAccueil(client) {
+  // Pause qui mesure : « aucune page de bienvenue » ne se dit qu'après lui avoir laissé ce temps de paraître.
   await attendre(REPOS_ACCUEIL_MS);
   const ouverts = await client.evaluer(`(() => { ${OUTILS_PAGE}
     const libelles = ${JSON.stringify(LIBELLES_BIENVENUE)};
@@ -1175,15 +1174,11 @@ async function mesurerAgentCode(_client, { port, etat, espace, modeAgent }) {
     .some((r) => r.name.includes('/dist/kua-suite.js'))`).catch(() => false);
   resultats.push(ligne("second fichier de la page", "chargé", suite ? "chargé" : "jamais demandé", suite));
   if (!colore) {
-    // La console de la vue, messages déjà écrits compris : un second débogueur les reçoit à son activation.
-    const ecoute = await connecter(etat.urlVue, ({ method, params }) => {
+    await releverConsole(etat.urlVue, ({ method, params }) => {
       if (method === "Runtime.consoleAPICalled" && /warning|error/.test(params.type)) console.log(`console ${params.type} : ${params.args.map((a) => a.value ?? a.description ?? a.type).join(" ").slice(0, 900)}`);
       if (method === "Log.entryAdded") console.log(`journal ${params.entry.level} : ${params.entry.text.slice(0, 900)}`);
       if (method === "Runtime.exceptionThrown") console.log(`exception : ${params.exceptionDetails.exception?.description?.slice(0, 900)}`);
     });
-    await Promise.all([ecoute.envoyer("Runtime.enable"), ecoute.envoyer("Log.enable")]);
-    await attendre(3000);
-    ecoute.fermer();
   }
   // Ce que la page montre et ce que rend le second fichier : pour lire un écart sans rouvrir l'application.
   if (!colore) console.log(`bloc de code : ${await client.evaluer(`(async () => {
@@ -1193,6 +1188,15 @@ async function mesurerAgentCode(_client, { port, etat, espace, modeAgent }) {
     return JSON.stringify({ html: fil?.querySelector("pre")?.parentElement?.outerHTML.slice(0, 600), modules: Object.keys(vue?.__kuaSuite ?? {}).length, rendus });
   })()`).catch((e) => e.message)}`);
   return resultats;
+}
+
+// La console d'une vue, par un second débogueur. Les messages déjà écrits arrivent avant la réponse à l'activation :
+// l'aller-retour qui suit les a donc tous reçus.
+export async function releverConsole(url, surEvenement, connecterClient = connecter) {
+  const ecoute = await connecterClient(url, surEvenement);
+  await Promise.all([ecoute.envoyer("Runtime.enable"), ecoute.envoyer("Log.enable")]);
+  await ecoute.evaluer("1");
+  ecoute.fermer();
 }
 
 // La modification se lit (les deux lignes nouvelles) et se colore. Son bloc est ouvert s'il ne l'est pas.
@@ -4858,8 +4862,11 @@ const QUESTION_SCRIPT = {
 };
 const DELAI_QUESTION_MS = 30_000;
 const DELAI_COPIE_MS = 60_000;
-// Une commande partie à tort a eu le temps d'écrire son fichier.
+// Pause qui mesure : « rien n'est parti » ne se dit qu'après avoir laissé à une commande partie à tort le temps d'écrire.
 const REPOS_SCRIPT_MS = 4_000;
+// Le témoin d'un script qu'on vient de lancer, entier.
+export const attendreTemoin = (fichier, attendu, delaiMs) =>
+  attendreCondition({ evaluer: async () => existsSync(fichier) && readFileSync(fichier, "utf8") === attendu }, null, delaiMs);
 
 export function lignesQuestion(lu, ou, copie) {
   const detail = lu.detail ?? "";
@@ -5017,6 +5024,10 @@ async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   const git_ = dossiersDeTravail(espace).includes(dossier);
   resultats.push(ligne(`${ou} : la copie de travail et sa conversation existent`, "copie connue de git, conversation enregistrée, composeur affiché",
     `copie ${git_ ? "présente" : "absente"}, conversation ${conversation ? "enregistrée" : "absente"}, composeur ${composeur ? "affiché" : "absent"}`, git_ && !!conversation && composeur));
+  const attendu = temoinAttendu(join(espace.dossier, ...CHEMIN_SCRIPT), process.env.HOME);
+  if (reponse === "lancer" && !(await attendreTemoin(join(dossier, TEMOIN_SCRIPT), attendu, DELAI_COPIE_MS)))
+    console.log(`${ou} : le témoin attendu du script manque encore après ${DELAI_COPIE_MS / 1000} s`);
+  // Ensuite seulement : rien d'autre ne part (un refus, ou un second lancement).
   await attendre(REPOS_SCRIPT_MS);
   await releverTextes(panneau, `${ou}, après la réponse`, "body");
   await imageDe(etat, options, `${suffixe}-apres`);
@@ -5534,6 +5545,34 @@ async function mesurerLangue(options, etat) {
   return sortieMesures(resultats);
 }
 
+// Immobile : polices chargées, aucune animation qui doit finir encore en cours (les tourniquets, eux, ne finissent pas).
+export const EXPR_IMMOBILE = `document.fonts.status === 'loaded' && !document.getAnimations()
+  .some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)`;
+const EXPR_AGENT_IMMOBILE = `(() => { const d = ${DOC_AGENT}; return !d || (${EXPR_IMMOBILE.replaceAll("document", "d")}); })()`;
+const EXPR_AGENT_A_L_ECRAN = `(() => { ${OUTILS_PAGE} return visible(sel('.part.auxiliarybar')); })()`;
+
+async function ouvrirCibleAgent(port, delaiMs) {
+  const url = await trouverCibleAgent(port, delaiMs);
+  return url ? connecter(url) : null;
+}
+
+// Avant la capture : la vue de l'agent à l'écran est dessinée (une vue que le parcours a lue l'est déjà), et plus rien ne
+// bouge. Rend ce qui manquait au bout du délai, ou null.
+export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_CONTENU_AGENT_MS, agent, connecterAgent = ouvrirCibleAgent }) {
+  const fin = Date.now() + delaiMs;
+  const apres = `après ${delaiMs / 1000} s`;
+  if (agent && !etat.clientAgent && await etat.client.evaluer(EXPR_AGENT_A_L_ECRAN)) {
+    etat.clientAgent = await connecterAgent(port, delaiMs);
+    if (!etat.clientAgent) return `la vue de l'agent est à l'écran mais introuvable ${apres}`;
+    const dessinee = { evaluer: async () => choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null)) !== null };
+    if (!(await attendreCondition(dessinee, null, fin - Date.now()))) return `la vue de l'agent ne montrait ni écran de connexion ni chat ${apres}`;
+  }
+  // Une vue refaite en cours de parcours ne répond plus : elle n'est pas à l'écran, rien ne l'attend.
+  const vueImmobile = async () => !etat.clientAgent || Promise.race([etat.clientAgent.evaluer(EXPR_AGENT_IMMOBILE), attendre(1_000).then(() => true)]).catch(() => true);
+  const immobile = { evaluer: async () => await etat.client.evaluer(EXPR_IMMOBILE) && await vueImmobile() };
+  return await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS)) ? null : `l'écran bouge encore ${apres}`;
+}
+
 // Aucune mesure n'est pas un succès : « pas pu vérifier ».
 export function sortieMesures(resultats, ecrire = console.error) {
   if (resultats.length === 0) {
@@ -5550,7 +5589,7 @@ async function ouvrirSeance(options, etat, modeAgent) {
   etat.espace = espace;
   etat.cheminApp = resolve(options.cheminApp);
   modeAgent?.preparer?.(espace); // capacités : fichiers du projet et réglages du profil, avant le lancement
-  const port = await portLibre();
+  const port = etat.port = await portLibre();
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
   // Avant le lancement : les entrées « kilo* » de $TMPDIR déjà là (agent-noms).
   etat.lancement = Date.now();
@@ -5598,11 +5637,15 @@ async function mesurer(options, etat) {
     resultats.push(...await MESURES[options.mode](client, { port, etat, espace, modeAgent, options, passage }));
     if (!resultats.every(Boolean)) break;
   }
+  let manque = null;
   if (options.capture) {
-    await attendre(REPOS_AVANT_CAPTURE_MS);
+    manque = await attendreAvantCapture(etat, etat.port, { agent: !!agent });
+    if (manque) console.error(`erreur : capture : ${manque}`);
     await capturer(etat.client, options.capture);
   }
-  return sortieMesures(resultats);
+  const sortie = sortieMesures(resultats);
+  // Une image qui ne montre pas ce qu'elle devait ne prouve rien : « pas pu vérifier », jamais vert.
+  return manque && sortie === SORTIE_OK ? SORTIE_DEMARRAGE : sortie;
 }
 
 async function principal() {

@@ -415,6 +415,7 @@ async function calmerLaMachine() {
   const fin = Date.now() + 120_000;
   let pris = await occupation();
   while (pris > 0.4 && Date.now() < fin) pris = await occupation();
+  if (pris > 0.4) console.log(`::warning::machine toujours occupée après 120 s (${pris.toFixed(2)} cœur(s)) : mesure à lire avec ce bruit`);
   noter("cœurs occupés sans Kua, indexation coupée", pris);
 }
 
