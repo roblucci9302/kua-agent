@@ -10,6 +10,7 @@ import { illisible, run, type SealedProfile } from "@kilocode/sandbox"
 import { bubblewrap } from "../../../kilo-sandbox/src/bubblewrap"
 import { InstanceState } from "@/effect/instance-state"
 import { profile, profilDuProjet } from "@/kilocode/sandbox/policy"
+import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { SandboxStore } from "@/kilocode/sandbox/store"
 import { estSecret, LieuxCourants, refuserLecture } from "@/kua/bac"
 import { TRUNCATION_DIR } from "@/tool/truncation-dir"
@@ -30,6 +31,8 @@ describe("kua bac : profil", () => {
     const actif = await applique(profil)
     const chemins = actif.filesystem.denyRead?.map((regle) => regle.path)
     expect(chemins).toContain(path.join(monde.maison, ".ssh"))
+    // Les dernières versions correctes des réglages portent les mêmes clés que les réglages.
+    expect(chemins).toContain(path.join(SandboxPreference.root, "reglages-corrects"))
     expect(actif.filesystem.kua?.noms).toEqual(profil.filesystem.kua?.noms)
   })
 
@@ -39,7 +42,7 @@ describe("kua bac : profil", () => {
     for (const dossier of [monde.projet, Global.Path.tmp, "/private/tmp", monde.lieux.caches])
       expect([dossier, ecrit(bac, path.join(dossier, "a", "b.txt"))]).toEqual([dossier, true])
     const { data, cache, config, state, log, repos, bin } = Global.Path
-    const moteur = [data, cache, config, state, log, repos, bin, SandboxStore.root, TRUNCATION_DIR]
+    const moteur = [data, cache, config, state, log, repos, bin, SandboxStore.root, SandboxPreference.root, TRUNCATION_DIR]
     for (const dossier of [...moteur, monde.maison, monde.dehors, path.dirname(monde.lieux.caches)])
       expect([dossier, ecrit(bac, path.join(dossier, "b.txt"))]).toEqual([dossier, false])
   })

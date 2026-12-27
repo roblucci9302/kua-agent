@@ -21,6 +21,7 @@ import { ReadPermission } from "@/kilocode/permission/read"
 import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // kilocode_change
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
+import { refus } from "@/kua/reglages-illisibles" // kua_change
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -249,6 +250,10 @@ const layer = Layer.effect(
       const s = yield* InstanceState.get(state)
       const local = s.session[request.sessionID] ?? []
       // kilocode_change end
+      // kua_change: start - des interdictions de l'utilisateur sont inconnues : refuser, sans carte
+      const interdit = refus(request, (yield* config.get()).reglages_perdus)
+      if (interdit) return yield* interdit
+      // kua_change: end
       let needsAsk = false
       let approvedRule: Rule | undefined // kilocode_change - remember the rule that auto-approved
       const regles: Rule[] = [] // kua_change: M12c-a
@@ -473,21 +478,6 @@ const layer = Layer.effect(
           !deniedSet.has(pattern) &&
           (!SCALAR_ONLY_PERMISSIONS.has(permission) || pattern === "*"),
       )
-      s.approved.push(...newRules)
-      existing.saved = true
-
-      if (removed.length > 0) {
-        // The running instance resolves against its in-memory approvals as well as
-        // config, so drop the removed rules here and the next matching call is
-        // evaluated against the new state.
-        const drop = new Set(removed)
-        s.approved.splice(
-          0,
-          s.approved.length,
-          ...s.approved.filter((rule) => !(rule.permission === permission && drop.has(rule.pattern))),
-        )
-      }
-
       if (newRules.length > 0 || removed.length > 0) {
         // Start from what the additions can express, so a rule `toConfig` leaves out (a
         // scalar-only permission with a concrete pattern) writes no entry, as before.
@@ -510,6 +500,23 @@ const layer = Layer.effect(
           yield* config.updateGlobal({ permission: patch }, { dispose: false })
         }
       }
+
+      // kua_change: start - moved after the save: a rule that could not be saved is not in force either
+      s.approved.push(...newRules)
+      existing.saved = true
+
+      if (removed.length > 0) {
+        // The running instance resolves against its in-memory approvals as well as
+        // config, so drop the removed rules here and the next matching call is
+        // evaluated against the new state.
+        const drop = new Set(removed)
+        s.approved.splice(
+          0,
+          s.approved.length,
+          ...s.approved.filter((rule) => !(rule.permission === permission && drop.has(rule.pattern))),
+        )
+      }
+      // kua_change: end
 
       // kilocode_change - drain publishes replies through the same EventV2Bridge channel (was DeniedError)
       yield* drainCovered(

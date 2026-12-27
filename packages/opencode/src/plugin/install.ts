@@ -15,6 +15,7 @@ import { isRecord } from "@/util/record"
 
 import { parsePluginSpecifier, readPackageThemes, readPluginPackage, resolvePluginTarget } from "./shared"
 import { pluginIdentity } from "@/kilocode/marketplace/plugin-spec" // kilocode_change
+import { ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 
 type Mode = "noop" | "add" | "replace"
 type Kind = "server" | "tui"
@@ -83,7 +84,7 @@ const defaultInstallDeps: InstallDeps = {
 const defaultPatchDeps: PatchDeps = {
   readText: (file) => Filesystem.readText(file),
   write: async (file, text) => {
-    await Filesystem.write(file, text)
+    await ecrireSien(file, text) // kua_change
   },
   exists: (file) => Filesystem.exists(file),
   files: (dir, name) => ConfigPaths.fileInDirectory(dir, name),
@@ -387,6 +388,12 @@ async function patchOne(dir: string, target: Target, spec: string, force: boolea
       parse: printParseErrorCode(err.error),
     }
   }
+
+  // kua_change: start
+  const refus =
+    target.kind === "server" ? await exigerSienSain(cfg).then(() => undefined, (err: Error) => err) : undefined
+  if (refus) return { ok: false, code: "patch_failed", kind: target.kind, error: refus }
+  // kua_change: end
 
   const list = pluginList(data)
   const item = target.opts ? ([spec, target.opts] as const) : spec

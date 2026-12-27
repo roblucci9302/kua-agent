@@ -90,7 +90,7 @@ export function jugerPage(nom, lu) {
 
 const sansSchema = (objet) => Object.fromEntries(Object.entries(objet ?? {}).filter(([cle]) => cle !== "$schema"));
 // Chemin → valeur ; une liste est une valeur.
-const feuilles = (objet, chemin = "") => Object.entries(objet).flatMap(([cle, valeur]) => (valeur && typeof valeur === "object" && !Array.isArray(valeur)
+export const feuilles = (objet, chemin = "") => Object.entries(objet).flatMap(([cle, valeur]) => (valeur && typeof valeur === "object" && !Array.isArray(valeur)
   ? feuilles(valeur, `${chemin}${cle}.`) : [[`${chemin}${cle}`, JSON.stringify(valeur)]]));
 const CHEMINS_CHANGES = { "compaction.threshold_percent": String(CHANGEMENTS.seuil), "retention.maxAgeDays": String(CHANGEMENTS.jours) };
 
@@ -421,4 +421,6 @@ export function installerReglagesAgent(banc) {
   banc.MODES_AGENT[MODE_PROJET] = { delaiMs: banc.delaiMs, langue: "fr", preparer: preparerProjet, moteur: { permission, reglages: UTILISATEUR } };
   banc.MESURES[MODE_PAGES] = mesure(parcoursPages);
   banc.MESURES[MODE_PROJET] = mesure(parcoursProjet);
+  // Repris par reglages-serveurs.mjs.
+  return { ouvrirReglages, allerA, lectureStable, CLIC_ENREGISTRER };
 }

@@ -23,6 +23,7 @@ export type FileScope = ConfigVariableGuard.FileScope
 type SubstituteInput = ParseSource & {
   text: string
   missing?: "error" | "empty"
+  absente?: (cible?: string) => void // kua_change: a reference that leads nowhere is empty, and said here
   escapeJson?: boolean // kilocode_change
   // kilocode_change start - trust gates {env:}; untrusted project config may only read files inside fileScope.root
   trusted?: boolean
@@ -131,6 +132,12 @@ export async function substitute(input: SubstituteInput) {
           if (ConfigVariableGuard.isBlocked(error)) {
             throw new InvalidError({ path: configSource, message: error.message }, { cause: error })
           }
+          // kua_change: start - the path is given only as the file writes it: an {env:} in it may hold a secret
+          if (input.absente) {
+            input.absente(input.text.includes(token) ? resolvedPath : undefined)
+            return ""
+          }
+          // kua_change: end
           if (missing === "empty") return ""
 
           const errMsg = `bad file reference: "${token}"`

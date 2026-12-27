@@ -11,6 +11,7 @@ import { Process } from "@/util/process"
 import { UI } from "../ui"
 import { effectCmd } from "../effect-cmd"
 import { InstanceRef } from "@/effect/instance-ref"
+import { ecrireSien } from "@/kua/reglages-ecriture" // kua_change
 
 type Spin = {
   start: (msg: string) => void
@@ -54,7 +55,7 @@ const defaultPlugDeps: PlugDeps = {
   resolve: (spec) => resolvePluginTarget(spec),
   readText: (file) => Filesystem.readText(file),
   write: async (file, text) => {
-    await Filesystem.write(file, text)
+    await ecrireSien(file, text) // kua_change
   },
   exists: (file) => Filesystem.exists(file),
   files: (dir, name) => ConfigPaths.fileInDirectory(dir, name),

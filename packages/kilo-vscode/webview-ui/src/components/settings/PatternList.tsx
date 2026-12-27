@@ -4,6 +4,7 @@ import { Card } from "@kilocode/kilo-ui/card"
 import { Button } from "@kilocode/kilo-ui/button"
 import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { useLanguage } from "../../context/language"
+import { retirer } from "../../kua/serveur" // kua_change
 
 /** Editable list of glob patterns, used by settings that store a string array in config. */
 const PatternList: Component<{
@@ -82,7 +83,13 @@ const PatternList: Component<{
             >
               {pattern}
             </span>
-            <IconButton size="small" variant="ghost" icon="close" onClick={() => remove(index())} />
+            <IconButton
+              size="small"
+              variant="ghost"
+              icon="close"
+              aria-label={retirer(language.locale(), pattern)} // kua_change
+              onClick={() => remove(index())}
+            />
           </div>
         )}
       </For>

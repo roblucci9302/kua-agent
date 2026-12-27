@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : le serveur « du projet » défini chez moi doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : le serveur du projet est écrit chez moi",
+      "attendu": "Cette étape doit être rouge : la page le laisse modifier et sa définition est chez moi",
+      "mode": "agent-reglages-serveurs-temoin",
+      "langue": "fr"
+    }
+  ]
+}

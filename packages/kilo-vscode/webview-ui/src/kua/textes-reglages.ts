@@ -49,7 +49,7 @@ export const REGLAGES: Record<Langue, Record<string, string>> = {
       "Seuls les réglages de la fenêtre de Kua reviennent à leur valeur par défaut. Les agents et les règles d'approbation automatique sont rangés dans le fichier de réglages de Kua : ils ne bougent pas.",
     "settings.aboutKiloCode.resetSettings.notificationsButton": "Réafficher les notifications lues",
     "settings.agentBehaviour.mcpEmpty":
-      "Aucun serveur MCP pour l'instant. Demande à l'agent d'en ajouter un, ou écris-le dans le fichier de réglages de Kua (bouton « Config globale » en haut).",
+      "Aucun serveur MCP pour l'instant. Demande à l'agent d'en ajouter un, ou écris-le dans le fichier de réglages de Kua (bouton « Mes réglages » en haut).",
     "settings.agentBehaviour.workflows.description":
       "Les flux de travail sont des commandes « / » que tu écris toi-même. Tape /nom-de-la-commande dans la saisie pour en lancer une. Elles se rangent dans le fichier de réglages de Kua, à la section « command ».",
     "settings.agentBehaviour.workflows.empty":
@@ -67,6 +67,31 @@ export const REGLAGES: Record<Langue, Record<string, string>> = {
     "settings.context.memory.storage.title": "Emplacement",
     "settings.context.memory.storage.enable": "Active la mémoire pour créer les fichiers de mémoire du projet.",
     "settings.context.memory.status.enabledTokens": "Activée, environ {{tokens}} jetons gardés",
+    // Des mots simples à la place de « config », « prompt » et « tokens ».
+    "settings.openLocalConfig": "Réglages de ce projet",
+    "settings.openGlobalConfig": "Mes réglages",
+    "settings.models.hidePromptTraining.title": "Masquer les modèles qui apprennent de tes demandes",
+    "settings.experimental.conversationPromptHistory.title": "Historique de saisie par conversation",
+    "settings.experimental.conversationPromptHistory.description":
+      "Garde l'historique de ce que tu as tapé (flèches haut et bas) séparé pour chaque conversation, au lieu d'un seul historique pour toutes.",
+    "settings.agentBehaviour.createMode.prompt": "Consignes de l'agent",
+    "settings.agentBehaviour.editMode.prompt": "Consignes de l'agent",
+    "settings.agentBehaviour.editMode.promptOverride": "Tes consignes à la place de celles de cet agent fourni",
+    "settings.agentBehaviour.rules.description":
+      "Les règles sont des fichiers d'instructions qui guident le comportement de l'agent. Elles sont ajoutées aux consignes de chaque conversation. Ajoute des chemins de fichiers ci-dessous pour inclure des règles supplémentaires.",
+    "settings.commitMessage.override.title": "Utiliser tes propres consignes",
+    "settings.commitMessage.prompt.title": "Tes consignes",
+    "settings.commitMessage.prompt.description":
+      "Les consignes envoyées à l'IA pour écrire les messages de commit. Elles remplacent entièrement les consignes prévues.",
+    "settings.display.shiftTabCycle.description":
+      "Appuie sur Shift+Tab dans la zone de saisie pour passer au niveau d'effort de raisonnement suivant. Désactive cette option pour garder Shift+Tab pour la navigation au clavier.",
+    "settings.display.shortcutHints.description":
+      "Affiche dans la zone de saisie vide le raccourci clavier adapté à ce que tu fais, par exemple pour ajouter le code sélectionné ou revenir à la saisie.",
+    "settings.display.tokenThroughput.title": "Afficher la vitesse d'écriture",
+    "settings.display.tokenThroughput.description":
+      "Affiche à quelle vitesse le texte s'écrit (en jetons par seconde) dans le dernier message de l'agent et en haut de la tâche. Affichée par défaut ; désactive ce réglage pour la masquer.",
+    "settings.providers.smallModel.description":
+      "Modèle léger pour écrire les titres et les messages de commit, améliorer tes demandes et faire d'autres tâches rapides",
     "settings.saveBar.unconfirmedWrite": "Kua n'a pas confirmé la modification de « {{name}} ».",
     "settings.saveBar.unconfirmedSave": "Kua n'a pas confirmé l'enregistrement. Réessaie.",
   },

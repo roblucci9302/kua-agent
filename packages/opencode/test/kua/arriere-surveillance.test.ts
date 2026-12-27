@@ -1,4 +1,5 @@
 // kua_change: essai de Kua : pendant une surveillance, la carte sait déjà quelle commande tourne, donc peut l'arrêter.
+// Et une commande de l'arrière-plan ne se relance qu'avec l'accord qu'il a fallu pour la lancer.
 import { describe, expect } from "bun:test"
 import { Agent } from "@/agent/agent"
 import { BackgroundProcess } from "@/kilocode/background-process"
@@ -6,7 +7,7 @@ import { BackgroundProcessTool } from "@/kilocode/tool/background-process"
 import { MessageID, SessionID } from "@/session/schema"
 import type { Tool } from "@/tool/tool"
 import * as Truncate from "@/tool/truncate"
-import { Effect, Layer } from "effect"
+import { Effect, Exit, Layer } from "effect"
 import { it } from "../lib/effect"
 
 if (process.platform !== "win32") process.env.SHELL = "/bin/sh"
@@ -74,4 +75,40 @@ describe("kua surveillance d'une commande", () => {
       30_000,
     )
   }
+  it.instance(
+    "relancer demande le même accord que lancer ; refusé, rien n'est relancé",
+    () =>
+      Effect.gen(function* () {
+        const sessionID = SessionID.descending()
+        const demandes: { permission: string; patterns: readonly string[]; always: readonly string[] }[] = []
+        const ctx: Tool.Context = {
+          sessionID,
+          messageID: MessageID.make("msg_relance"),
+          callID: "call_relance",
+          agent: "code",
+          abort: new AbortController().signal,
+          messages: [],
+          metadata: () => Effect.void,
+          ask: ({ permission, patterns, always }) =>
+            Effect.suspend(() => {
+              demandes.push({ permission, patterns, always })
+              return demandes.length === 1 ? Effect.void : Effect.die(new Error("refusé"))
+            }),
+        }
+        const info = yield* BackgroundProcessTool.pipe(Effect.provide(services))
+        const outil = yield* info.init()
+        try {
+          const { metadata } = yield* outil.execute({ action: "start", command: "sleep 30" }, ctx)
+          const id = BackgroundProcess.ID.make(String(metadata.processID))
+          const avant = yield* Effect.promise(() => BackgroundProcess.get(id))
+          const relance = yield* Effect.exit(outil.execute({ action: "restart", id }, ctx))
+          expect(Exit.isFailure(relance)).toBe(true)
+          expect(demandes).toEqual([demandes[0]!, demandes[0]!])
+          expect((yield* Effect.promise(() => BackgroundProcess.get(id)))?.pid).toBe(avant?.pid)
+        } finally {
+          yield* Effect.promise(() => BackgroundProcess.stopSession(sessionID))
+        }
+      }),
+    30_000,
+  )
 })

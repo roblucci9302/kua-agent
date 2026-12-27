@@ -195,6 +195,18 @@ describe("kua arriere-plan ferme", () => {
       expect(issue.demandes).toEqual([])
       expect(ouvert(monde, issue)).toBe(false)
     }
+    // Sans « toujours », la relance repose la question du lancement, une seule, et un clic l'ouvre.
+    const redemandee = await parler(
+      monde,
+      (fond) =>
+        Effect.gen(function* () {
+          const lance = yield* appeler(fond, DEMARRER, () => [{ reply: "once" }])
+          return yield* appeler(fond, { action: "restart", id: idDe(lance) }, () => [CLIC])
+        }),
+      { permission: DEMANDER },
+    )
+    expect(redemandee.demandes.map(({ permission, patterns }) => [permission, patterns])).toEqual([["bash", [SERVEUR]]])
+    expect(ouvert(monde, redemandee)).toBe(true)
   }, DELAI)
 
   test("ni une règle, ni un « toujours », ni une réponse automatique n'ouvrent, même avec `personal_files`", async () => {

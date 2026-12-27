@@ -5,6 +5,7 @@ import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
+import { aCompleter, exigerSain } from "@/kua/reglages-ecriture" // kua_change
 import { sousServers } from "@/kua/siens" // kua_change: M12b-2
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
@@ -96,8 +97,12 @@ export namespace KilocodeConfigWriter {
         throw new ConfigErrorV1.InvalidError({ path: checked.path, message: `Not saved: ${checked.path} ${cause}` })
       }
     }
-    await sansLeCiter(() => ConfigParse.jsonc(before, checked.path))
-    const updated = patchJsonc(before, sousServers(patch, checked.raw))
+    const sien = checked.scope === "global"
+    // Under its own name: a link has another path, and its last correct version is kept under the first one.
+    if (sien) await sansLeCiter(() => exigerSain(KilocodeConfigOverlay.globalTarget()))
+    const depart = sien ? aCompleter(before) : before
+    await sansLeCiter(() => ConfigParse.jsonc(depart, checked.path))
+    const updated = patchJsonc(depart, sousServers(patch, checked.raw))
     const relu = await sansLeCiter(() => ConfigParse.jsonc(updated, checked.path))
     // kua_change: end
     // Validate the runtime representation, but write the original patched JSONC below.

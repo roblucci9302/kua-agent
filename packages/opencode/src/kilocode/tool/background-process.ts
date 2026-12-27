@@ -246,7 +246,8 @@ const askDirectory = Effect.fn("BackgroundProcessTool.askDirectory")(function* (
   })
 })
 
-// kua_change: start - M12c-b1: a new launch, judged on its own: today's sandbox, closed without a click for this call
+// kua_change: start - M12c-b1: a new launch, judged on its own: the same questions as starting it, today's sandbox,
+// closed without a click for this call
 function restart(params: Params, ctx: Tool.Context<Meta>, found: BackgroundProcess.Info) {
   const programme = { commande: found.command, dossier: found.cwd }
   return Effect.gen(function* () {
@@ -254,10 +255,15 @@ function restart(params: Params, ctx: Tool.Context<Meta>, found: BackgroundProce
     return yield* dansUnBac(
       inside,
       Effect.gen(function* () {
-        if (yield* bacDuProcessus) {
-          yield* askDirectory(ctx, found.command, found.cwd)
-          yield* demanderLesFichiers(ctx, params, { ...programme, persistant: found.lifetime === "persistent" })
-        }
+        yield* askDirectory(ctx, found.command, found.cwd)
+        const persistant = found.lifetime === "persistent"
+        if (!(yield* demanderLesFichiers(ctx, params, { ...programme, persistant })))
+          yield* ctx.ask({
+            permission: "bash",
+            patterns: [found.command],
+            always: [found.command.split(/\s+/, 1)[0] + " *"],
+            metadata: { command: found.command, description: found.description, action: "restart", backgroundProcess: true },
+          })
         return yield* lancer(ctx, programme, (place) => BackgroundProcess.restart(found.id, place))
       }),
     )

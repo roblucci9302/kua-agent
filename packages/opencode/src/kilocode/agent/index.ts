@@ -13,6 +13,7 @@ import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
+import { ecrire, ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -712,7 +713,7 @@ export async function remove(input: {
       message: "cannot remove organization agent — manage it from the cloud dashboard",
     })
 
-  const { unlink, writeFile } = await import("fs/promises")
+  const { unlink } = await import("fs/promises") // kua_change
   let found = false
   const result = await KilocodeConfigSources.list({ directory: input.directory, worktree: input.worktree })
   const sources = result.sources.filter((source) => !input.scope || source.scope === input.scope)
@@ -774,12 +775,18 @@ export async function remove(input: {
       .stringify("", { customModes: filtered })
       .replace(/^---\n/, "")
       .replace(/\n---\n?$/, "")
-    await writeFile(item.file, yaml)
+    await (item.scope === "global" ? ecrire : ecrireSien)(item.file, yaml).catch(nonRecrit(input.name, item.file)) // kua_change
     found = true
   }
 
   if (!found) throw new RemoveError({ name: input.name, message: "no agent file found on disk" })
 }
+
+// kua_change: start
+const nonRecrit = (name: string, file: string) => () => {
+  throw new RemoveError({ name, message: `the settings file ${file} is damaged, protected or a link; fix it first` })
+}
+// kua_change: end
 
 async function removeConfigAgent(name: string, sources: KilocodeConfigSources.Source[]) {
   const files = sources
@@ -794,13 +801,14 @@ async function removeConfigAgent(name: string, sources: KilocodeConfigSources.So
     const text = await cfg.text()
     const root = parseJsonc(text)
     if (!root?.agent || !Object.hasOwn(root.agent, name)) continue
+    await exigerSienSain(file).catch(nonRecrit(name, file)) // kua_change
 
     const opts = { formattingOptions: { insertSpaces: true, tabSize: 2 } }
     const next = applyEdits(text, modify(text, ["agent", name], undefined, opts))
     const parsed = parseJsonc(next)
     const final =
       parsed.default_agent === name ? applyEdits(next, modify(next, ["default_agent"], undefined, opts)) : next
-    await Bun.write(file, final)
+    await ecrireSien(file, final) // kua_change
     found = true
   }
 

@@ -20,8 +20,10 @@ export class CorrectedError extends Schema.TaggedErrorClass<CorrectedError>()("P
 
 export class DeniedError extends Schema.TaggedErrorClass<DeniedError>()("PermissionDeniedError", {
   ruleset: Schema.Any,
+  raison: Schema.optional(Schema.String), // kua_change: un refus de Kua, qui ne vient d'aucune règle (opencode/src/kua/reglages-illisibles.ts)
 }) {
   override get message() {
+    if (this.raison) return this.raison // kua_change
     return `The user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules ${JSON.stringify(this.ruleset)}`
   }
 }

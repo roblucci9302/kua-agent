@@ -59,6 +59,8 @@ import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
 import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import * as KuaReglages from "@/kua/reglages-illisibles" // kua_change
+import { aCompleter, ecrire, exigerSain, sain } from "@/kua/reglages-ecriture" // kua_change
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown"
 import {
@@ -178,6 +180,7 @@ export type Info = ConfigV1.Info & {
   serveurs_du_projet?: KuaProjet.ServeursDuProjet // kua_change: M12b-2, derived: what the project wrote of them, sandbox on or off
   autorisations?: Autorisations // kua_change: M12b-2, derived: who wrote what of the permissions; absent when the project wrote nothing
   commandes_siennes?: Readonly<Record<string, string>> // kua_change: M12b-3a, derived: the command templates that the user wrote
+  reglages_perdus?: readonly string[] // kua_change: derived: the user's damaged files with no correct version (kua/reglages-illisibles.ts)
 }
 
 // kilocode_change - value re-export for the call sites that pass Config.Info as a schema
@@ -188,6 +191,7 @@ type State = {
   directories: string[]
   deps: Fiber.Fiber<void>[]
   warnings: Warning[] // kilocode_change
+  empreinte: string // kua_change: celle des réglages globaux dont cet état vient
   consoleState: ConsoleState
 }
 
@@ -285,6 +289,7 @@ function writable(info: Info) {
     serveurs_du_projet: _serveurs_du_projet, // kua_change: M12b-2
     autorisations: _autorisations, // kua_change: M12b-2
     commandes_siennes: _commandes_siennes, // kua_change: M12b-3a
+    reglages_perdus: _reglages_perdus, // kua_change
     ...next
   } = info
   // kilocode_change end
@@ -353,7 +358,7 @@ const layer = Layer.effect(
 
     const loadConfig = Effect.fnUntraced(function* (
       text: string,
-      options: { path: string; original?: string } | { dir: string; source: string }, // kilocode_change
+      options: { path: string } | { dir: string; source: string }, // kilocode_change // kua_change
       env?: Record<string, string>,
       // kilocode_change start - trusted allows {env:}; fileScope confines untrusted {file:} reads to a root
       trusted?: boolean,
@@ -362,13 +367,18 @@ const layer = Layer.effect(
       // kilocode_change end
     ) {
       const source = "path" in options ? options.path : options.source
+      // kua_change: start - a missing {file:} reference in the user's file leaves the rest of it in force
+      const absentes = new Set<string | undefined>()
+      const absente = trusted ? (cible?: string) => void absentes.add(cible) : undefined
+      // kua_change: end
       const expanded = yield* Effect.promise(() =>
         ConfigVariable.substitute(
           "path" in options
-            ? { text, type: "path", path: options.path, env, trusted, fileScope } // kilocode_change
+            ? { text, type: "path", path: options.path, env, trusted, fileScope, absente } // kilocode_change // kua_change
             : { text, type: "virtual", ...options, env, trusted, fileScope }, // kilocode_change
         ),
       )
+      configWarnings?.push(...[...absentes].map((cible) => KuaReglages.introuvable(source, cible))) // kua_change
       const parsed = ConfigParse.jsonc(expanded, source)
       const sanitized = ProviderModels.sanitize(parsed, source) // kilocode_change
       if (configWarnings) configWarnings.push(...sanitized.warnings) // kilocode_change
@@ -398,32 +408,20 @@ const layer = Layer.effect(
       if (!("path" in options)) return data
 
       yield* Effect.promise(() => resolveLoadedPlugins(data, options.path))
-      if (!data.$schema) {
-        // kilocode_change start
-        data.$schema = "https://app.kilo.ai/config.json"
-        const original = options.original ?? text
-        const edits = modify(original, ["$schema"], "https://app.kilo.ai/config.json", {
-          formattingOptions: { insertSpaces: true, tabSize: 2 },
-          getInsertionIndex: () => 0,
-        })
-        const updated = applyEdits(original, edits)
-        if (updated !== original) {
-          yield* fs.writeFileString(options.path, updated).pipe(Effect.catch(() => Effect.void))
-        }
-        // kilocode_change end
-      }
+      // kua_change: aucun `$schema` ajouté au fichier de l'utilisateur (c'était une adresse de Kilo)
       return data
     })
 
-    const loadFile = Effect.fnUntraced(function* (
+    const lireFichier = Effect.fnUntraced(function* ( // kua_change: appelé par `loadFile`, plus bas
       filepath: string,
       env?: Record<string, string>,
       trusted?: boolean, // kilocode_change
       fileScope?: ConfigVariable.FileScope, // kilocode_change
       configWarnings?: Warning[], // kilocode_change - collect MCP header expansion warnings
+      texte?: string, // kua_change: déjà lu, ou la dernière version correcte de ce fichier
     ) {
       yield* Effect.logInfo("loading", { path: filepath })
-      const text = yield* readConfigFile(filepath)
+      const text = texte ?? (yield* readConfigFile(filepath)) // kua_change
       if (!text) return {} as Info
       // kilocode_change start - remove variable-bearing project MCP headers before generic substitution can read them
       const sanitized =
@@ -432,7 +430,7 @@ const layer = Layer.effect(
       if (sanitized && configWarnings) configWarnings.push(...sanitized.warnings)
       const data = yield* loadConfig(
         content,
-        { path: filepath, original: text },
+        { path: filepath }, // kua_change
         trusted === false ? undefined : env,
         trusted,
         fileScope,
@@ -442,7 +440,34 @@ const layer = Layer.effect(
       return data
     })
 
+    // kua_change: start - un fichier de l'utilisateur abîmé laisse la place à sa dernière version correcte
+    // `lus` : les textes vraiment lus, dont vient l'empreinte des réglages globaux ; un changement fait entre-temps se voit.
+    const lecteur = (lus: Map<string, string | undefined>) => (
+      filepath: string,
+      env?: Record<string, string>,
+      trusted?: boolean,
+      fileScope?: ConfigVariable.FileScope,
+      configWarnings?: Warning[],
+    ) => {
+      if (!trusted) return lireFichier(filepath, env, trusted, fileScope, configWarnings)
+      const charger = (texte: string, avis: Warning[]) => lireFichier(filepath, env, trusted, fileScope, avis, texte)
+      const texte = Effect.tap(readConfigFile(filepath), (lu) => Effect.sync(() => lus.set(filepath, lu)))
+      return KuaReglages.lire(filepath, { texte, charger }, configWarnings)
+    }
+    const loadFile = lecteur(new Map())
+    // kua_change: end
+
     let globalStamp = "" // kilocode_change
+    // kua_change: start - relus parce que leur texte a changé, les réglages globaux s'annoncent, une fois par changement :
+    // l'application redemande alors les avis. Vide : rien à comparer, ou l'enregistrement qui vient d'écrire s'annonce lui-même.
+    let annoncee = ""
+    const annoncer = Effect.sync(() => {
+      const change = annoncee !== "" && annoncee !== globalStamp
+      annoncee = globalStamp
+      if (change)
+        GlobalBus.emit("event", { directory: "global", payload: { type: Event.ConfigUpdated.type, properties: {} } })
+    })
+    // kua_change: end
 
     const loadGlobal = Effect.fnUntraced(function* (
       env?: Record<string, string>,
@@ -466,14 +491,18 @@ const layer = Layer.effect(
       }
       globalStamp = yield* KilocodeGlobalConfigStamp.read(fs, Global.Path.config)
       // kilocode_change end
+      // kua_change: start
+      const lus = new Map<string, string | undefined>()
+      const loadFile = lecteur(lus)
+      // kua_change: end
       let result: Info = {}
-      // Seed the default global config with the schema for editor completion, but avoid writing when the user
+      // Seed the default global config, but avoid writing when the user
       // explicitly routes config through env-provided paths or content.
       if (!Flag.KILO_CONFIG && !Flag.KILO_CONFIG_DIR && !Flag.KILO_CONFIG_CONTENT) {
         const file = globalConfigFile()
-        if (!existsSync(file)) {
+        if (KuaReglages.absent(file)) { // kua_change: un lien rompu n'est pas un fichier absent
           yield* fs
-            .writeWithDirs(file, JSON.stringify({ $schema: "https://app.kilo.ai/config.json" }, null, 2))
+            .writeWithDirs(file, "{}") // kua_change: sans adresse de Kilo
             .pipe(Effect.catch(() => Effect.void))
         }
       }
@@ -503,21 +532,30 @@ const layer = Layer.effect(
 
       const legacy = path.join(Global.Path.config, "config")
       if (existsSync(legacy)) {
+        lus.set(legacy, yield* readConfigFile(legacy)) // kua_change
         yield* Effect.promise(() =>
           import(pathToFileURL(legacy).href, { with: { type: "toml" } })
             .then(async (mod) => {
               const { provider, model, ...rest } = mod.default
               if (provider && model) result.model = `${provider}/${model}`
-              result["$schema"] = "https://app.kilo.ai/config.json" // kilocode_change
+              // kua_change: pas de `$schema` de Kilo dans le fichier repris
               result = mergeConfig(result, rest)
-              await fsNode.writeFile(path.join(Global.Path.config, "config.json"), JSON.stringify(result, null, 2))
+              // kua_change: start - ne pas écrire par-dessus un fichier abîmé, ni à moitié
+              if (!(await sain(path.join(Global.Path.config, "config.json")))) return
+              await ecrire(path.join(Global.Path.config, "config.json"), JSON.stringify(result, null, 2))
+              // kua_change: end
               await fsNode.unlink(legacy)
             })
             .catch(() => {}),
         )
       }
 
-      globalStamp = yield* KilocodeGlobalConfigStamp.read(fs, Global.Path.config) // kilocode_change
+      // kilocode_change // kua_change: ce qui a été lu, pas une seconde lecture
+      globalStamp = yield* KilocodeGlobalConfigStamp.read(
+        { readFileStringSafe: (file) => Effect.succeed(lus.get(file)) },
+        Global.Path.config,
+      )
+      yield* annoncer // kua_change
       return result
     })
 
@@ -760,7 +798,7 @@ const layer = Layer.effect(
                   })
                 : {}
               const remoteConfig = mergeConfig(isRecord(wellknown.config) ? wellknown.config : {}, fetchedConfig)
-              if (!remoteConfig.$schema) remoteConfig.$schema = "https://app.kilo.ai/config.json"
+              // kua_change: pas de `$schema` de Kilo ajouté
               const next = yield* loadConfig(
                 JSON.stringify(remoteConfig),
                 {
@@ -804,6 +842,7 @@ const layer = Layer.effect(
           }),
         )
         // kilocode_change end
+        const empreinte = globalStamp // kua_change
 
         yield* merge(Global.Path.config, global, "global")
 
@@ -1127,6 +1166,7 @@ const layer = Layer.effect(
         const fini = yield* Effect.promise(() => tri.finir(result, unique(directories), warnings))
         result = fini.reglages
         result.commandes_siennes = commandes.finir() // M12b-3a
+        result.reglages_perdus = KuaReglages.perdus(warnings)
         // kua_change: end
         // kilocode_change start — inject Kilo default plugins into both plugin list and origins
         KilocodeDefaultPlugins.apply(result, { disabled: Flag.KILO_DISABLE_DEFAULT_PLUGINS, log })
@@ -1138,6 +1178,7 @@ const layer = Layer.effect(
           directories,
           deps,
           warnings: fini.avertissements, // kilocode_change // kua_change: M12b-1
+          empreinte, // kua_change
           consoleState: {
             consoleManagedProviders: Array.from(consoleManagedProviders),
             activeOrgName,
@@ -1159,12 +1200,16 @@ const layer = Layer.effect(
       }),
     )
 
+    // kua_change: start - un autre lecteur a pu relire les réglages globaux avant : ceux de ce dossier, et ses avis, suivent aussi
+    const relireSiChange = Effect.fnUntraced(function* () {
+      const relu = yield* refreshGlobal()
+      if (!relu && (yield* InstanceState.use(state, (s) => s.empreinte)) === globalStamp) return
+      yield* InstanceState.invalidate(state).pipe(Effect.catchCause(() => Effect.void))
+    })
+    // kua_change: end
+
     const get = Effect.fn("Config.get")(function* () {
-      // kilocode_change start - reload instance config when global config changed elsewhere
-      if (yield* refreshGlobal()) {
-        yield* InstanceState.invalidate(state).pipe(Effect.catchCause(() => Effect.void))
-      }
-      // kilocode_change end
+      yield* relireSiChange() // kilocode_change - reload instance config when global config changed elsewhere // kua_change
       return yield* InstanceState.use(state, (s) => s.config)
     })
 
@@ -1215,6 +1260,7 @@ const layer = Layer.effect(
     })
 
     const warnings = Effect.fn("Config.warnings")(function* () {
+      yield* relireSiChange() // kua_change
       const verificateurs = avisDe(yield* InstanceState.directory) // kua_change: M12b-3b
       return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command), ...verificateurs]) // kua_change
     })
@@ -1234,13 +1280,20 @@ const layer = Layer.effect(
       const result = yield* flock
         .withLock(
           Effect.gen(function* () {
-            const before = (yield* readConfigFile(file)) ?? "{}"
+            // kua_change: start - rien n'est écrit dans un fichier abîmé, ni ailleurs quand c'est le fichier principal
+            yield* Effect.promise(() => exigerSain(file))
+            const files = yield* Effect.filter(
+              KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)).filter((un) => un !== file),
+              (un) => Effect.promise(() => sain(un)),
+            )
+            const before = aCompleter((yield* readConfigFile(file)) ?? "")
+            // kua_change: end
             const patch = writableGlobal(config)
             // Reads merge every global config file, so delete sentinels must be
             // removed from all of them, not just the primary write target.
             const propagated = yield* KilocodeConfig.propagateUnset({
               fs,
-              files: KilocodeConfig.GLOBAL_CONFIG_FILES.map((name) => path.join(Global.Path.config, name)),
+              files, // kua_change
               exclude: file,
               patch,
             })
@@ -1252,14 +1305,14 @@ const layer = Layer.effect(
               const next = yield* decodeConfig(merged, file)
               const serialized = JSON.stringify(merged, null, 2)
               const changed = serialized !== before || propagated
-              if (serialized !== before) yield* fs.writeFileString(file, serialized).pipe(Effect.orDie)
+              if (serialized !== before) yield* Effect.promise(() => ecrire(file, serialized)) // kua_change
               return { next, changed }
             }
 
             const updated = patchJsonc(before, patch)
             const next = yield* decodeConfig(ConfigParse.jsonc(updated, file), file) // Lower V2 native settings for the returned info.
             const changed = updated !== before || propagated
-            if (updated !== before) yield* fs.writeFileString(file, updated).pipe(Effect.orDie)
+            if (updated !== before) yield* Effect.promise(() => ecrire(file, updated)) // kua_change
             return { next, changed }
           }),
           `config:global:${path.resolve(Global.Path.config)}`,
@@ -1270,6 +1323,7 @@ const layer = Layer.effect(
       const sandboxChanged = changed && Object.hasOwn(config, "sandbox")
       // kilocode_change end
 
+      if (changed || !dispose) annoncee = "" // kua_change
       // kilocode_change start - skip dispose when caller opts out
       if (!dispose) {
         yield* invalidateGlobal
