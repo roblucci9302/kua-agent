@@ -72,7 +72,8 @@ Ajouté :
   la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus).
-  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`).
+  `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
+  (`kua/autorite-mac.sh`), sans joindre aucun site.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -114,7 +115,7 @@ Ajouté :
   moteur, ni une commande de l'agent), et toujours listés.
   Séances témoins, bac à sable allumé comme chez l'utilisateur : `temoin_inattendu=true` (`temoin_inattendu.py`, lancé
   par l'agent, joint `example.com` ; le run doit sortir rouge en le nommant) et `temoin_detache=true`
-  (`temoin_detache.py`, parent mort tout de suite ; rouge ou « pas pu vérifier »).
+  (`temoin_detache.py`, parent mort tout de suite ; rouge ou « pas pu vérifier », ce que rend aussi un `curl` qui échoue).
   Ne voit pas : le contenu des envois, le nom TLS de QUIC, un site joint par un service de macOS pour Kua sans que la
   capture le dise, un programme détaché qui s'exécuterait depuis un dossier du système (`/System`, `/usr/libexec`,
   `/usr/sbin`), les gestes hors de la séance (magasin ouvert, partage).
@@ -946,6 +947,14 @@ Marqués `kua_change` :
   lue), `tool/truncate.ts`, `config/config.ts`, `tool/task.ts` (la session d'un sous-agent n'est pas une commande) ;
   `kilo-vscode/` `src/features.ts`, `src/shared/sandbox-session.ts`, `webview-ui/src/types/messages/config.ts`,
   `SandboxingTab.tsx`, `PromptInput.tsx`, et nos textes.
+  https (`kilo-sandbox/src/seatbelt-network.ts`) : les programmes de macOS (`curl`, `git`, `python3`, `ruby`) lisent
+  `/etc/ssl/cert.pem`, puis demandent au service `com.apple.TrustEvaluationAgent` si le Mac reconnaît un certificat que ce
+  fichier ne suffit pas à juger. Fermé, ils refusaient des sites valables (« unable to get local issuer certificate »).
+  Il est ouvert dans tous les bacs qui ont un réseau, limité à des adresses choisies compris ; réseau coupé, il reste
+  fermé. Il juge un certificat et ne rend que sa réponse : ni le trousseau, ni les réglages du Mac ne s'ouvrent, et un
+  mauvais certificat reste refusé. Une commande peut apprendre par lui si ce Mac reconnaît une autorité (celle d'une
+  entreprise), et le système pourrait joindre pour la vérifier une adresse écrite dans le certificat : rien que
+  `com.apple.trustd.agent`, déjà ouvert par Kilo, ne permette. Essais : `bac-https.test.ts`, `bac-https-reel.test.ts`.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
@@ -999,6 +1008,17 @@ Marqués `kua_change` :
   ouvert à des commandes n'ouvre rien, compétence ou dossier d'outils, serveur d'un projet compris (`suivreSansDetour`,
   `bac-racines.ts`) : une compétence reliée ainsi demande un clic. Le dossier personnel ouvert
   comme projet reste fermé sans clic, et la sortie le dit.
+  Le Node du `PATH` de l'utilisateur, rangé chez lui ailleurs que dans la liste `OUTILS`, se lit aussi (`nodesDuPath`,
+  `bac.ts`) : le programme, ses paquets (`lib/node_modules`) et les liens qui y mènent (`npm`, `npx`, outils globaux), rangés
+  à côté de lui ou dans le dossier du `PATH`. Jamais un dossier `bin` en entier : un script rangé là reste fermé. Le bac
+  laisse lancer un programme qu'il ne laisse pas lire ; Node plantait alors sans un mot, faute de voir sa propre
+  place sur le disque. Des dossiers qui mènent à un outil, une commande apprend le nom, la taille et les dates, jamais la
+  liste. De cargo se lisent les dépendances de crates.io déjà téléchargées (`~/.cargo/registry`), jamais ses accès, ses
+  réglages, ni ce qui vient d'un autre registre, dont l'adresse peut porter un jeton. Essai :
+  `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
+  Reste : tout autre programme du `PATH` rangé hors de la liste demande un clic (conda, Homebrew installé chez l'utilisateur,
+  un dossier de scripts personnel). `~/.cargo/config.toml` peut porter un jeton : cargo tourne sans lui, et ce qu'il règle
+  (un registre privé, un autre éditeur de liens) demande un clic.
   Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
   `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
   commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.

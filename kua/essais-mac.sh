@@ -9,8 +9,10 @@ JOURNAL="${1:?journal manquant}"
 
 FICHIERS=(
   ./test/kua/bac-reel.test.ts
+  ./test/kua/bac-https-reel.test.ts
   ./test/kua/bac-sortie-reel.test.ts
   ./test/kua/sans-accord-reel.test.ts
+  ./test/kua/outils-maison-reel.test.ts
   ./test/kua/projet-reel.test.ts
   ./test/kua/projet-commandes-reel.test.ts
   ./test/kua/verificateurs-reel.test.ts
@@ -20,8 +22,10 @@ FICHIERS=(
 # « <describe>=<nombre minimal d'essais passes> »
 GROUPES=(
   "kua bac reel=48"
+  "kua bac reel : https=3"
   "kua bac reel : sortie=3"
   "kua sans accord reel=11"
+  "kua outils de la maison reel=4"
   "kua projet reel=10"
   "kua lance par le projet=9"
   "kua verificateurs reel=12"
@@ -31,6 +35,9 @@ GROUPES=(
 
 cd "$(dirname "$0")/../packages/opencode"
 CODE=0
+# L'autorite que bac-https-reel.test.ts fait juger par le Mac ; absente, seuls ses essais echouent, en le disant.
+POSEE="${RUNNER_TEMP:?}/autorite-essai"
+if ../../kua/autorite-mac.sh "${POSEE}"; then export KUA_ESSAI_AUTORITE="${POSEE}"; else CODE=1; fi
 : > "${JOURNAL}"
 # Un processus par fichier, comme kua-essais.yml.
 for FICHIER in "${FICHIERS[@]}"; do

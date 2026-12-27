@@ -7,6 +7,7 @@
 // Limites connues : KUA.md, « M12a ».
 import { execFileSync } from "node:child_process"
 import {
+  accessSync,
   constants,
   createWriteStream,
   existsSync,
@@ -14,6 +15,7 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  statSync,
 } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -251,6 +253,7 @@ const OUTILS = [
   // rust, go, ruby, java
   ".cargo/bin",
   ".rustup/toolchains",
+  ".rustup/update-hashes", // sans le voir, `rustup` veut le créer, et s'arrête
   ".rustup/settings.toml",
   "go/bin",
   ".rbenv/versions",
@@ -367,6 +370,67 @@ export function profil(demande: DemandeDeProfil, lieux: Lieux = lieuxReels()): S
   }
 }
 
+/** Un fichier ordinaire que l'on peut lancer : ni un dossier de ce nom, ni ce qu'on n'arrive pas à regarder. */
+function lancable(chemin: string) {
+  try {
+    accessSync(chemin, constants.X_OK)
+    return statSync(chemin).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** Ce que contient ce dossier ; rien s'il ne se liste pas. */
+function entrees(dossier: string) {
+  try {
+    return readdirSync(dossier, { withFileTypes: true })
+  } catch {
+    return []
+  }
+}
+
+const liensDe = (dossier: string) =>
+  entrees(dossier)
+    .filter((entree) => entree.isSymbolicLink())
+    .map((entree) => path.join(dossier, entree.name))
+
+/** Le nom que cargo donne au dossier de crates.io : son adresse, puis une empreinte. */
+const CRATES_IO = /^index\.crates\.io-[0-9a-f]{16}$/
+
+/**
+ * Les dépendances de crates.io que cargo a déjà téléchargées. Celles d'un autre registre restent fermées : son adresse peut
+ * porter un jeton, que cargo recopie dans ces dossiers.
+ */
+const dependancesDeCargo = (maison: string) =>
+  ["index", "cache", "src"].flatMap((nom) => {
+    const dossier = path.join(maison, ".cargo", "registry", nom)
+    return entrees(dossier)
+      .filter((entree) => CRATES_IO.test(entree.name))
+      .map((entree) => path.join(dossier, entree.name))
+  })
+
+/**
+ * Le Node que l'utilisateur a mis dans son `PATH`, où qu'il l'ait rangé chez lui : le bac laisse lancer un programme qu'il
+ * ne laisse pas lire, et Node plante alors. S'ouvrent le programme, ses paquets, et les liens qui y mènent (`npm`, `npx`),
+ * à côté de lui ou dans le dossier du `PATH`. Jamais un dossier `bin` : un script rangé là peut porter un jeton.
+ */
+function nodesDuPath(maisons: readonly string[], suivre: (chemin: string) => string | undefined): string[] {
+  return (process.env.PATH ?? "").split(path.delimiter).flatMap((entree) => {
+    const node = path.join(entree, "node")
+    if (!path.isAbsolute(entree) || !existsSync(node)) return []
+    const vrai = suivre(node)
+    if (vrai === undefined || !maisons.some((maison) => strictementSous(maison, vrai)) || !lancable(vrai)) return []
+    const bin = path.dirname(vrai)
+    const range = path.join(path.dirname(bin), "lib", "node_modules")
+    const paquets = path.basename(bin) === "bin" && existsSync(range) ? suivre(range) : undefined
+    if (paquets === undefined || contient(paquets, maisons)) return [node]
+    const mene = (arrivee: string | undefined) => arrivee !== undefined && strictementSous(paquets, arrivee)
+    // `reel` d'abord : `suivre` coûte plus, et un `bin` peut compter des centaines de liens qui n'y mènent pas.
+    const liens = [...new Set([entree, bin])].flatMap(liensDe).filter((lien) => mene(reel(lien)) && mene(suivre(lien)))
+    return [node, range, ...liens]
+  })
+}
+
 /**
  * Le même bac, pour un serveur du projet et pour une commande sans clic (`bac-clic.ts`) : le dossier personnel ne s'y lit
  * plus, sauf le projet et son dépôt, ce que le bac ouvre déjà en écriture, ce que l'utilisateur a ouvert (`choisis`), et
@@ -393,7 +457,10 @@ export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonl
   const aNous = bac.filesystem.allowWrite.map((regle) => regle.path).filter((place) => !regles.projets.includes(place))
   const siens = suivis(choisis.filter(path.isAbsolute))
   const outils = suivis(
-    regles.maisons.flatMap((maison) => OUTILS.map((nom) => path.join(maison, nom))).filter((ecrit) => existsSync(ecrit)),
+    regles.maisons
+      .flatMap((maison) => OUTILS.map((nom) => path.join(maison, nom)))
+      .filter((ecrit) => existsSync(ecrit))
+      .concat(regles.maisons.flatMap(dependancesDeCargo), nodesDuPath(maisons, suivre)),
   ).filter(({ vrai }) => !contient(vrai, maisons))
   const ecrits = [ici, ...duProjet, ...[...regles.racines, ...siens, ...outils].map((place) => place.ecrit)]
   return {
