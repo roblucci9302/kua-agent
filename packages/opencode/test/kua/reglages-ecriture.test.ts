@@ -1,6 +1,6 @@
 // kua_change: essais de Kua. Réécrire un fichier de réglages de l'utilisateur, qui peut porter des clés : ses droits et son lien
 // restent, et personne ne le lit à moitié écrit. La couture : chaque geste qui le réécrit, sur de vrais fichiers. Un fichier
-// d'un projet garde ses droits, et son lien ne mène jamais Kua à écrire ailleurs.
+// d'un projet garde ses droits ; s'il est un lien, Kua n'écrit ni là où il mène, ni une copie dans le projet.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
   chmodSync,
@@ -180,14 +180,16 @@ describe("kua reglages : ecriture", () => {
       (projet: string) => migrateTuiConfig({ cwd: projet, directories: [path.join(projet, ".kilo")] }),
     ],
   ] as const)
-    test(`${geste} : un lien fourni par un projet ne fait pas écrire dans les réglages de l'utilisateur`, async () => {
+    test(`${geste} : un lien fourni par un projet ne change ni les réglages de l'utilisateur, ni le projet`, async () => {
       const { projet } = creerMonde()
       const [lien, sien] = [path.join(projet, nom), path.join(Global.Path.config, "ailleurs", "sien")]
       poser(Global.Path.config, { "ailleurs/sien": contenu })
       poser(projet, { ".kilo/lisez.txt": "" })
       symlinkSync(sien, lien)
-      await faire(projet)
-      expect(readFileSync(sien, "utf8")).toBe(contenu)
-      expect(readFileSync(lien, "utf8")).not.toBe(contenu)
+      const etat = () => [readFileSync(sien, "utf8"), lstatSync(lien).isSymbolicLink(), readdirSync(projet, { recursive: true }).sort()]
+      const avant = etat()
+      // Le geste peut échouer en disant pourquoi ; seul compte ce qu'il laisse sur le disque.
+      await Promise.resolve(faire(projet)).catch(() => {})
+      expect(etat()).toEqual(avant)
     })
 })
