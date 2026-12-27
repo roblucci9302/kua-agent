@@ -2,7 +2,7 @@
 // Chaque champ est nommé ici : ni prix, ni note, ni réserve sur un modèle ne peuvent sortir de la table par recopie.
 import { contexteAccepte } from "./demande.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
-import { aPrixComplet, coutReel, estOuvert } from "./prix.ts"
+import { aPrixComplet, coutReel, estAbordable, estOuvert } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { NomFormat, NomFournisseur, Plafonds, Usage } from "./types.ts"
 
@@ -37,7 +37,8 @@ export function annoncerModeles(
   plafonds: Plafonds,
 ): ModeleAnnonce[] {
   const servis = table.filter(
-    (modele) => ouverts.includes(modele.fournisseur) && estOuvert(modele) && aPrixComplet(modele),
+    (modele) =>
+      ouverts.includes(modele.fournisseur) && estOuvert(modele) && aPrixComplet(modele) && estAbordable(modele, plafonds),
   )
   const reference = Math.min(...servis.map(coutType))
   return servis.map((modele) => {

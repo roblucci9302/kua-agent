@@ -221,7 +221,9 @@ describe("passerelle simultane", () => {
   test("trente petites demandes ensemble, outils et appels compris : jamais plus que le plafond", async () => {
     const hasard = creerHasard(4_104)
     const comptes = Object.fromEntries(Array.from({ length: 5 }, (_, rang) => [`jeton-numero-${rang}`, `compte-${rang}`]))
-    for (const modele of TABLE) {
+    // Une sortie d'un jeton, dans la table aussi : à ces petits plafonds, un modèle à la sortie chère ne serait pas servi.
+    const table = TABLE.map((modele) => ({ ...modele, sortieMax: 1 }))
+    for (const modele of table) {
       const { fournisseur } = modele
       // Au premier palier, 30 000 jetons d'entrée : deux ou trois petites demandes par compte, dix en tout.
       const compte = 30_000 * modele.paliers[0]!.cacheEcritureLongue * 1000
@@ -230,7 +232,7 @@ describe("passerelle simultane", () => {
         await new Promise((resoudre) => setTimeout(resoudre, 1))
         return reponseFacturee(fournisseur, appel, 1)
       }
-      const { passerelle, magasin, appels } = await creerBanc(amont, { table: TABLE, plafonds, comptes, magasin: lent })
+      const { passerelle, magasin, appels } = await creerBanc(amont, { table, plafonds, comptes, magasin: lent })
       const envois = Array.from({ length: 30 }, () =>
         demande(fournisseur, { ...tirerDemande(hasard, modele, 1, true), jeton: `jeton-numero-${hasard(5)}` }),
       )

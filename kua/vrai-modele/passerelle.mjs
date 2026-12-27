@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// La passerelle de Kua (kua/passerelle/) devant Anthropic, pour les essais avec un vrai modèle.
+// La passerelle de Kua (kua/passerelle/) devant le fabricant du modèle choisi, pour les essais avec un vrai modèle.
 // Usage : node --disable-sigusr1 kua/vrai-modele/passerelle.mjs <dossier d'échanges>   (la clé sur l'entrée standard)
 // Ce processus est le SEUL à recevoir la clé : ni argument, ni environnement, ni fichier. Il tourne sous son propre
 // utilisateur système (kua/vrai-modele/installer.sh).
-// Ne sert que claude-haiku-5-5, et refuse de démarrer si le plafond du lancement manque ou dépasse 0,50 $.
-// Variables : celles de kua/passerelle/config.ts, sans aucune clé, et KUA_VRAI_MODELE=oui pour joindre le vrai fournisseur ;
-// sans elle, l'amont doit être sur cette machine.
+// Ne sert que le modèle nommé par KUA_BANC_MODELE (choix.json), et refuse de démarrer si le plafond du lancement manque ou
+// dépasse celui de ce modèle.
+// Variables : celles de kua/passerelle/config.ts, sans aucune clé, KUA_BANC_MODELE, et KUA_VRAI_MODELE=oui pour joindre le
+// vrai fournisseur ; sans elle, l'amont doit être sur cette machine.
 // Il cherche aussi la clé dans les résultats avant leur dépôt : la redonner à une autre étape l'exposerait de nouveau.
 // Un fichier `controler` posé dans le dossier d'échanges porte le chemin à fouiller ; la réponse est écrite dans
 // `verdict.json`, puis la passerelle s'arrête.
@@ -17,35 +18,35 @@ import { chercherFuite } from "../garde-fuite.mjs";
 import { creerComptesMemoire } from "../passerelle/comptes.ts";
 import { lireConfiguration } from "../passerelle/config.ts";
 import { creerFauxService } from "../passerelle/faux-service.ts";
+import { FOURNISSEURS } from "../passerelle/fournisseurs.ts";
 import { creerMagasinMemoire } from "../passerelle/magasin.ts";
 import { creerPasserelle } from "../passerelle/passerelle.ts";
-import { TABLE } from "../passerelle/prix.ts";
 import { creerServeur } from "../passerelle/serveur.ts";
+import { choisir } from "./lancement.mjs";
 
-export const MODELE = "claude-haiku-5-5";
-export const PLAFOND_MAX_DOLLARS = 0.5;
-export const FOURNISSEUR_VRAI = "https://api.anthropic.com/v1";
 const PLAFONDS = ["KUA_PLAFOND_JOUR_DOLLARS", "KUA_PLAFOND_COMPTE_DOLLARS"];
 const HOTE = "127.0.0.1";
 const PAS_ECHANGE_MS = 200;
 const LONGUEUR_ERREUR = 400;
 const ERREUR_LUE_OCTETS = 16_384;
 
-export const TABLE_OUVERTE = TABLE.filter(({ fournisseur, id }) => fournisseur === "anthropic" && id === MODELE);
-
-/** La configuration de la passerelle, ou une erreur qui nomme la variable fautive, jamais son contenu. */
+/** La configuration de la passerelle et sa table, réduite au modèle choisi ; ou une erreur qui nomme la variable fautive. */
 export function preparerReglages(environnement, cle) {
   if (Object.keys(environnement).some((nom) => nom.startsWith("KUA_CLE_"))) throw new Error("une clé est dans l'environnement : elle se donne par l'entrée standard");
   if (!cle) throw new Error("aucune clé sur l'entrée standard");
-  if (TABLE_OUVERTE.length !== 1) throw new Error(`${MODELE} : absent de la table, ou en double`);
+  const { modele, plafondDollars, reel } = choisir(environnement.KUA_BANC_MODELE);
   for (const nom of PLAFONDS) {
-    if (!(Number(environnement[nom]) > 0 && Number(environnement[nom]) <= PLAFOND_MAX_DOLLARS)) throw new Error(`${nom} : un montant de ${PLAFOND_MAX_DOLLARS} $ au plus est obligatoire`);
+    if (!(Number(environnement[nom]) > 0 && Number(environnement[nom]) <= plafondDollars)) throw new Error(`${nom} : un montant de ${plafondDollars} $ au plus est obligatoire`);
   }
-  const configuration = lireConfiguration({ ...environnement, KUA_CLE_ANTHROPIC: cle });
-  const vrai = configuration.reglages.fournisseurs.anthropic.adresse === FOURNISSEUR_VRAI;
-  if (vrai !== (environnement.KUA_VRAI_MODELE === "oui")) throw new Error("KUA_VRAI_MODELE : « oui » avec le vrai fournisseur, absent avec un faux sur cette machine");
-  if (!vrai && new URL(configuration.reglages.fournisseurs.anthropic.adresse).hostname !== HOTE) throw new Error("KUA_AMONT_ANTHROPIC : le faux fournisseur doit être sur cette machine");
-  return configuration;
+  const { fournisseur } = modele;
+  const configuration = lireConfiguration({ ...environnement, [`KUA_CLE_${fournisseur.toUpperCase()}`]: cle });
+  const { adresse } = configuration.reglages.fournisseurs[fournisseur];
+  const demande = environnement.KUA_VRAI_MODELE === "oui";
+  if (demande && !reel) throw new Error("KUA_VRAI_MODELE : jamais avec le faux modèle");
+  const vrai = adresse === FOURNISSEURS[fournisseur].adresse;
+  if (vrai !== demande) throw new Error("KUA_VRAI_MODELE : « oui » avec le vrai fournisseur, absent avec un faux sur cette machine");
+  if (!vrai && new URL(adresse).hostname !== HOTE) throw new Error("adresse du fournisseur : le faux fournisseur doit être sur cette machine");
+  return { ...configuration, table: [modele] };
 }
 
 /** Celui du service, où le plafond repart chaque jour ; ici un lancement entier compte pour un seul jour, même à cheval sur deux. */
@@ -130,12 +131,12 @@ function attendreControle(dossier, cle, arreter) {
 }
 
 function demarrer(dossier, cle) {
-  const { port, jetons, reglages, comptes } = preparerReglages(process.env, cle);
+  const { port, jetons, reglages, comptes, table } = preparerReglages(process.env, cle);
   if (!comptes || process.env.KUA_SERVICE_COMPTES !== "faux") throw new Error("comptes sur invitation d'essai obligatoires");
   const journal = (entree) => process.stdout.write(`${JSON.stringify({ date: new Date().toISOString(), ...entree })}\n`);
   const connexion = { ...comptes, comptes: creerComptesMemoire(), service: creerFauxService(), apresReponse: () => undefined };
   const appeler = suivre((adresse, options) => fetch(adresse, options), journal);
-  const serveur = creerServeur(creerPasserelle({ reglages, magasin: magasinDuLancement(jetons), journal, connexion, appeler, table: TABLE_OUVERTE }));
+  const serveur = creerServeur(creerPasserelle({ reglages, magasin: magasinDuLancement(jetons), journal, connexion, appeler, table }));
   serveur.on("error", (erreur) => {
     process.stderr.write(`passerelle arrêtée : ${erreur.code ?? erreur.name}\n`);
     process.exit(1);

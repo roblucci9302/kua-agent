@@ -10,8 +10,8 @@
     "deepseek": "https://api-docs.deepseek.com/quick_start/pricing",
     "qwen": "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
   },
-  "regle": "En cas de doute ou d'écart entre deux sources, le prix le plus haut. sortieMax : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher.",
-  "capacites": "contexte, entreeMax, niveaux : ceux du fabricant. pdf : false, la passerelle refuse les documents. jetonsParImage : le plus qu'une image puisse coûter ; 16 386 est le maximum de Qwen, gardé pour tous.",
+  "regle": "En cas de doute ou d'écart entre deux sources, le prix le plus haut. sortieMax : une sortie pleine coûte 0,25 $ au plus, au palier le plus cher ; au-delà, elle laisse au moins 32 000 jetons, et le modèle n'est servi que si le plafond d'un compte paie quatre sorties pleines.",
+  "capacites": "contexte, entreeMax, niveaux : ceux du fabricant. pdf : false, la passerelle refuse les documents. jetonsParImage : le plus qu'une image puisse coûter ; 16 386 est le maximum de Qwen, gardé pour tous. outilImpose : false, le fabricant refuse une demande qui impose un outil.",
   "modeles": [
     {
       "fournisseur": "anthropic",
@@ -26,6 +26,7 @@
       "temperature": false,
       "poidsOuverts": false,
       "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "outilImpose": false,
       "jetonsParImage": 16386,
       "sortieBornee": "Écrit, lu le 24/12/2026 : `max_tokens` est la seule limite dure, réflexion comprise (platform.claude.com/docs/en/build-with-claude/extended-thinking). Essai réel à faire.",
       "note": "Recoupé avec la page du fournisseur.",
@@ -52,6 +53,48 @@
       "paliers": [
         { "jusqua": 100000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.2, "sortie": 0.5 },
         { "jusqua": null, "entree": 0.5, "cacheLecture": 0.05, "cacheEcriture": 0.625, "cacheEcritureLongue": 1, "sortie": 2.5 }
+      ]
+    },
+    {
+      "fournisseur": "anthropic",
+      "id": "claude-opus-5-6",
+      "nom": "Claude Opus 5.6",
+      "role": "fort",
+      "contexte": 1000000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "outilImpose": false,
+      "jetonsParImage": 16386,
+      "sortieBornee": "Écrit, lu le 27/12/2026 : `max_tokens` borne la réflexion et le texte ensemble (platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration). Essai réel à faire.",
+      "note": "Prix et capacités lus le 27/12/2026 sur la page du fournisseur (platform.claude.com/docs/en/models/opus-5-6/overview) et sur celle des prix. ÉCART AVEC LA PROMESSE DE CONFIDENTIALITÉ : ce modèle exige que le fabricant garde les demandes et les réponses 30 jours (platform.claude.com/docs/en/manage-claude/api-and-data-retention) ; à dire à l'utilisateur avant de le lui proposer.",
+      "paliers": [
+        { "jusqua": null, "entree": 4, "cacheLecture": 0.2, "cacheEcriture": 5, "cacheEcritureLongue": 8, "sortie": 20 }
+      ]
+    },
+    {
+      "fournisseur": "anthropic",
+      "id": "claude-fable-5-2",
+      "nom": "Claude Fable 5.2",
+      "role": "fort",
+      "contexte": 1000000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "outilImpose": false,
+      "jetonsParImage": 16386,
+      "sortieBornee": "Écrit, lu le 27/12/2026 : `max_tokens` borne la réflexion et le texte ensemble (platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration). Essai réel à faire.",
+      "note": "Prix et capacités lus le 27/12/2026 sur la page du fournisseur (platform.claude.com/docs/en/models/fable-5-2/overview) et sur celle des prix. ÉCART AVEC LA PROMESSE DE CONFIDENTIALITÉ : ce modèle exige que le fabricant garde les demandes et les réponses 30 jours (platform.claude.com/docs/en/manage-claude/api-and-data-retention) ; à dire à l'utilisateur avant de le lui proposer.",
+      "paliers": [
+        { "jusqua": null, "entree": 8, "cacheLecture": 0.2, "cacheEcriture": 10, "cacheEcritureLongue": 16, "sortie": 40 }
       ]
     },
     {

@@ -1,13 +1,13 @@
 #!/bin/bash
 # La séance : prouve que la clé est hors de portée de Kua, joue les tâches, juge, puis cherche la clé dans les résultats.
-# Usage : sudo seance.sh <faux|reel> <Kua.app> <tâches, séparées par des virgules>
+# Usage : sudo seance.sh <modèle de choix.json, ou faux> <Kua.app> <tâches, séparées par des virgules>
 # À lancer depuis la copie posée par installer.sh : celle du dépôt pourrait être changée par l'agent pendant la séance.
 # L'utilisateur de Kua est celui de la session, seul à pouvoir ouvrir une fenêtre. Avant que Kua s'ouvre, il perd ses droits
 # d'administration, celui de lire la mémoire d'un autre programme, et celui de changer ce dont le job se sert encore ; il ne
 # les retrouve pas.
 # Sortie : 0 toutes les tâches réussies, 1 une tâche ratée ou un défaut, 3 pas pu vérifier.
 set -euo pipefail
-MODE="${1:?faux ou reel}"
+MODELE="${1:?modele manquant}"
 APP="${2:?application manquante}"
 TACHES="${3:?taches manquantes}"
 # shellcheck source=kua/vrai-modele/commun.sh
@@ -128,7 +128,7 @@ echo "::endgroup::"
 cp -RP "${SORTIE}" "${RESULTATS}/taches"
 cp "${JOURNAL}" "${RESULTATS}/passerelle.jsonl"
 CODE_JUGE=0
-TMPDIR=/private/tmp "${NODE}" "${PRIVE}/kua/vrai-modele/juger.mjs" "${RESULTATS}" "${MODE}" "${TACHES}" "$( id -u "${UTILISATEUR}" )" "$( id -g "${UTILISATEUR}" )" || CODE_JUGE=$?
+TMPDIR=/private/tmp "${NODE}" "${PRIVE}/kua/vrai-modele/juger.mjs" "${RESULTATS}" "${MODELE}" "${TACHES}" "$( id -u "${UTILISATEUR}" )" "$( id -g "${UTILISATEUR}" )" || CODE_JUGE=$?
 find "${RESULTATS}" -type l -delete
 chmod -R a+rX "${RESULTATS}"
 

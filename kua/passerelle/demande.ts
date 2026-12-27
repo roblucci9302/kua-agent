@@ -28,10 +28,11 @@ const REGLES: Record<NomFormat, Regle> = {
   chat: corpsChat,
 }
 
-function finaliser(fournisseur: NomFournisseur, corps: Objet, sortieMax: number): { corps: Objet; sortie: number } {
+function finaliser(fournisseur: NomFournisseur, corps: Objet, modele: Modele): { corps: Objet; sortie: number } {
+  const { sortieMax } = modele
   const reglages = FOURNISSEURS[fournisseur]
   if (reglages.format === "chat") return finaliserChat(corps, sortieMax, reglages.champSortie)
-  if (reglages.format === "anthropic") return finaliserAnthropic(corps, sortieMax)
+  if (reglages.format === "anthropic") return finaliserAnthropic(corps, modele)
   if (reglages.format === "openai") return finaliserOpenai(corps, sortieMax)
   return finaliserGoogle(corps, sortieMax)
 }
@@ -78,7 +79,7 @@ export async function preparer(
     const propre = enregistrement(REGLES[FOURNISSEURS[fournisseur].format](recu, contexte))
     const modele = trouverModele(table, fournisseur, appel.modele ?? String(propre.model))
     if (!modele) throw new RefusKua(400, "kua_route", { motif: "modele" })
-    const { corps, sortie } = finaliser(fournisseur, propre, modele.sortieMax)
+    const { corps, sortie } = finaliser(fournisseur, propre, modele)
     const texte = JSON.stringify(corps)
     const montant = majorer(modele, corps, texte, sortie, contexte)
     const { champsRetires, cacheLong } = contexte

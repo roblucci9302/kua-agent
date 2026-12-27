@@ -158,6 +158,11 @@ describe("passerelle erreurs", () => {
       () => reponseJson(400, { error: { code: 400, message: TEXTE_AMONT, details: [{ reason: "API_KEY_INVALID" }] } }),
       () => reponseJson(400, { error: { message: `Your credit balance is too low ${TEXTE_AMONT}` } }),
       () => reponseJson(400, { error: { code: "Arrearage", message: TEXTE_AMONT } }),
+      // Limite de dépense réglée par nous, ou celle du palier ; compte sans la conservation que le modèle exige.
+      () => reponseJson(400, { error: { message: `You have reached your specified API usage limits. ${TEXTE_AMONT}` } }),
+      () => reponseJson(400, { error: { message: `You have reached your specified workspace API usage limits. ${TEXTE_AMONT}` } }),
+      () => reponseJson(429, { error: { message: TEXTE_AMONT, details: { error_code: "enforced_spend_limit_reached" } } }),
+      () => reponseJson(400, { error: { message: "In order to access this model, your organization or workspace must have data retention enabled." } }),
       () => new Response(null, { status: 302, headers: { location: "https://ailleurs.invalid/" } }),
       () => new Response(TEXTE_AMONT, { status: 307, headers: { location: "https://ailleurs.invalid/" } }),
     ]

@@ -22,7 +22,7 @@ export type Modele = {
   contexte: number
   entreeMax?: number
   sortieMax: number
-  /** Annonces, reprises dans la liste : la passerelle ne refuse rien de plus à cause d'elles. */
+  /** Annonces, reprises dans la liste : la passerelle ne refuse rien de plus à cause d'elles ; elle peut retirer un réglage. */
   outils: boolean
   images: boolean
   pdf: boolean
@@ -32,6 +32,8 @@ export type Modele = {
   champReflexion?: string
   /** Absent : il ne réfléchit pas. Les niveaux portent les noms du fabricant ; `interrupteur` : elle se coupe. */
   reflexion?: { niveaux: string[]; interrupteur: boolean }
+  /** `false` : le fabricant refuse une demande qui impose un outil ; elle part avec un choix libre. */
+  outilImpose?: boolean
   /** Le plus de jetons qu'une image puisse coûter : c'est ce qui est réservé pour chacune. */
   jetonsParImage: number
   /** Comment on sait que la sortie demandée borne toute la sortie facturée, réflexion comprise. Absent : pas servi. */
@@ -98,6 +100,19 @@ export function coutMajore(modele: Modele, { entree, sortie, cacheLong }: Demand
 
 /** Le plus qu'une demande puisse réserver, même pour un compte neuf. */
 export const plafondParDemande = ({ compte, global }: Plafonds): number => Math.min(compte, global)
+
+/** Ce qu'une sortie pleine coûte au plus pour être servie à tout le monde, petits comptes compris. */
+const SORTIE_PLEINE_MAX = 0.25 * NANODOLLARS
+/** Au-delà, le plafond doit en payer quatre : une seule réponse ne peut pas l'emporter, et il reste de quoi envoyer du texte. */
+const SORTIES_PLEINES_PAR_PLAFOND = 4
+
+/** Le plafond, en nanodollars, sous lequel ce modèle n'est ni servi ni annoncé. */
+export function plafondNecessaire({ sortieMax, paliers }: Modele): number {
+  const pleine = sortieMax * Math.max(...paliers.map((palier) => palier.sortie)) * NANODOLLARS_PAR_JETON
+  return pleine <= SORTIE_PLEINE_MAX ? 0 : pleine * SORTIES_PLEINES_PAR_PLAFOND
+}
+
+export const estAbordable = (modele: Modele, plafonds: Plafonds): boolean => plafondParDemande(plafonds) >= plafondNecessaire(modele)
 
 /** La plus longue entrée, `max` au plus, que ce montant paie avec cette sortie. Le coût ne baisse jamais quand elle grandit. */
 export function entreePayable(modele: Modele, sortie: number, montant: number, max: number): number {

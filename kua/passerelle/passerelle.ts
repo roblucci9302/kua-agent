@@ -10,7 +10,7 @@ import { FOURNISSEURS, OUVERTS, decouper, estListeModeles, trouverAppel } from "
 import { annoncerModeles } from "./liste.ts"
 import type { Compte, Magasin } from "./magasin.ts"
 import { lireAuPlus } from "./octets.ts"
-import { TABLE, coutReel, coutSortieSeule, estOuvert, plafondParDemande } from "./prix.ts"
+import { TABLE, coutReel, coutSortieSeule, estAbordable, estOuvert, plafondParDemande } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import { relayer } from "./relais.ts"
 import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
@@ -218,6 +218,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
   if (!estOuvert(prete.modele)) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
+  if (!estAbordable(prete.modele, outils.reglages.plafonds)) throw new RefusKua(424, "kua_fournisseur", { motif: "plafond_trop_bas" })
 
   verifierTaille(outils, prete)
   const coupure = lierCoupure(requete.signal)

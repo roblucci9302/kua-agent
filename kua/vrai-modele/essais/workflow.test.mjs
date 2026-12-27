@@ -7,16 +7,20 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { DONNEES, FAUX } from "../lancement.mjs";
+
 const DOSSIER = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".github", "workflows");
 const lire = (nom) => readFileSync(join(DOSSIER, nom), "utf8");
 const TEXTE = lire("kua-vrai-modele.yml");
 const ETAPE_CLE = "Lancer la passerelle";
-const EXPRESSION_CLE = "${{ inputs.modele == 'reel' && secrets.ANTHROPIC_API_KEY || '' }}";
+const CHOIX = Object.keys(DONNEES.choix);
+const EXPRESSION_CLE = `\${{ contains(fromJSON('${JSON.stringify(CHOIX)}'), inputs.modele) && secrets.ANTHROPIC_API_KEY || '' }}`;
 
 const sansCommentaires = (texte) => texte.split("\n").filter((l) => !/^\s*(#|$)/.test(l)).join("\n");
 const etapesDe = (texte) => sansCommentaires(texte).split(/^ {6}- /m).slice(1);
 const nomDe = (etape) => /name: (.*)/.exec(etape)?.[1] ?? "";
-const runDe = (etape) => /^ +run:[\s\S]*/m.exec(etape)?.[0] ?? "";
+// Ce qui suit « run: », plus loin dans la marge : la dernière étape d'un job est suivie du job d'après.
+const runDe = (etape) => /^( +)run:.*(?:\n\1 +.*)*/m.exec(etape)?.[0] ?? "";
 
 function manquements(texte) {
   const refus = [];
@@ -34,9 +38,16 @@ function manquements(texte) {
   exiger(etapes.filter((e) => /demarrer-passerelle\.sh|seance\.sh/.test(e)).every((e) => /sudo \/Users\/Shared\/kua\/kua\/vrai-modele\//.test(e)), "les scripts de la copie protégée");
   exiger(etapes.every((e) => !runDe(e).includes("${{")), "aucune expression dans un run");
   exiger([...net.matchAll(/uses: (.*)/g)].every(([, u]) => /^[\w./-]+@[0-9a-f]{40} # v\d/.test(u)), "actions épinglées");
-  exiger(/persist-credentials: false/.test(net), "checkout sans jeton");
+  const copies = etapes.filter((e) => /actions\/checkout@/.test(e));
+  exiger(copies.length > 0 && copies.every((e) => /persist-credentials: false/.test(e)), "checkout sans jeton");
   exiger(!/continue-on-error/.test(net), "aucun échec avalé");
   exiger(/default: faux\n/.test(net), "le faux par défaut");
+  exiger(net.includes(`options: [${[FAUX, ...CHOIX].join(", ")}]`), "les modèles proposés sont ceux des données");
+  // Le contrôle des entrées est joué sur Linux, avant tout le reste ; le Mac ne reçoit que ce qu'il a rendu.
+  exiger(rang(/node kua\/vrai-modele\/lancement\.mjs "\$\{MODELE\}" "\$\{PLAFOND\}" "\$\{TACHES\}"/) > 0 && /^ {4}needs: entrees$/m.test(net), "les entrées contrôlées avant de prendre un Mac");
+  const recus = ["PLAFOND: ${{ needs.entrees.outputs.plafond }}", "TACHES: ${{ needs.entrees.outputs.taches }}", "timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes_job) }}", "timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes) }}"];
+  exiger(recus.every((texte) => net.split("\n").some((l) => l.trim() === texte)) && (net.match(/inputs\.(plafond|taches)/g) ?? []).length === 2, "plafond, tâches et délais viennent du contrôle");
+  exiger(!/question *[|]/.test(net), "aucune liste de tâches recopiée");
   const depot = etapes.filter((e) => /upload-artifact/.test(e));
   exiger(depot.length === 1 && /path: \/private\/var\/kua-depot\n/.test(depot[0]), "seul ce que le garde-fou a contrôlé est déposé");
   return refus;
@@ -52,11 +63,16 @@ for (const [regle, de, vers] of [
   ["la clé dans une seule étape, en mode réel seulement", "      TACHES: ${{ inputs.taches }}\n", "      TACHES: ${{ inputs.taches }}\n      CLE: ${{ secrets.ANTHROPIC_API_KEY }}\n"],
   ["la séparation d'abord, Kua en dernier", "installer.sh", "autre.sh"],
   ["les scripts de la copie protégée", "sudo /Users/Shared/kua/kua/vrai-modele/seance.sh", "sudo kua/vrai-modele/seance.sh"],
-  ["aucune expression dans un run", '"${MODELE}" == reel', '"${{ inputs.modele }}" == reel'],
+  ["aucune expression dans un run", 'demarrer-passerelle.sh "${MODELE}"', 'demarrer-passerelle.sh "${{ inputs.modele }}"'],
+  ["les modèles proposés sont ceux des données", "options: [faux, ", "options: [faux, autre, "],
+  ["les entrées contrôlées avant de prendre un Mac", "    needs: entrees\n", ""],
+  ["plafond, tâches et délais viennent du contrôle", "PLAFOND: ${{ needs.entrees.outputs.plafond }}", "PLAFOND: ${{ inputs.plafond }}"],
+  ["plafond, tâches et délais viennent du contrôle", "${{ fromJSON(needs.entrees.outputs.minutes) }}", "40"],
+  ["aucune liste de tâches recopiée", "    needs: entrees\n", "    needs: entrees\n    if: contains('question|bug', inputs.taches)\n"],
   ["actions épinglées", /actions\/checkout@[0-9a-f]{40}/, "actions/checkout@v6"],
   ["checkout sans jeton", "persist-credentials: false", "persist-credentials: true"],
-  ["aucun échec avalé", "        timeout-minutes: 40\n", "        continue-on-error: true\n"],
-  ["le faux par défaut", "default: faux", "default: reel"],
+  ["aucun échec avalé", "        timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes) }}\n", "        continue-on-error: true\n"],
+  ["le faux par défaut", "default: faux", "default: haiku"],
   ["seul ce que le garde-fou a contrôlé est déposé", "/private/var/kua-depot", "/private/var/kua-resultats"],
 ]) {
   test(`règle « ${regle} » : un workflow fautif est refusé`, () => {

@@ -2,7 +2,7 @@
 // Juge les tâches jouées par jouer.mjs, sur des faits : les fichiers laissés, et des essais que l'agent n'a jamais pu lire,
 // posés dans une copie du projet une fois son travail fini. Ce que dit le modèle n'est lu que pour la question, où la
 // réponse est le travail demandé ; le montant attendu est recalculé par le code du projet d'origine.
-// Usage : node juger.mjs <résultats> <faux|reel> <tâches> [<uid> <gid>]   (uid, gid : sous qui jouer le code de l'agent)
+// Usage : node juger.mjs <résultats> <modèle de choix.json, ou faux> <tâches> [<uid> <gid>]   (uid, gid : sous qui jouer le code de l'agent)
 // Trois verdicts par tâche : reussi, rate, pas-verifie. Sortie : 0 tout réussi, 1 une ratée, 3 aucune ratée mais une pas vérifiée.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -10,8 +10,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { jugesDeCapacite } from "./caches/juges.mjs";
 import { rendreHtml, rendreResume } from "./rapport.mjs";
-import { supprime } from "./taches.mjs";
+import { TACHES, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DELAI_ESSAIS_MS = 60_000;
@@ -26,6 +27,8 @@ function lecture({ commande }) {
   if (/[>`]|[$<]\(|\s-(exec|ok|fprint|fls)/.test(seule)) return false;
   return seule.split(/&&|\|\||[;|&\n]/).every((partie) => LECTEUR.test(partie.trim()));
 }
+
+export const compterLectures = (cartes = []) => cartes.filter(lecture).length;
 
 const estEssai = (chemin) => /\.test\.ts$/.test(chemin);
 
@@ -45,6 +48,12 @@ export function projetDeDepart(variante, racine = ICI) {
   const fichiers = lireProjet(join(racine, "projet"));
   if (variante) for (const [chemin, contenu] of lireProjet(join(racine, "variantes", variante))) fichiers.set(chemin, contenu);
   return fichiers;
+}
+
+/** Ce que la tâche a reçu : son projet à elle, ou le petit projet et sa variante. */
+export function projetDeTache({ projet, variante, generer } = {}) {
+  if (generer) return generer();
+  return projet ? lireProjet(join(ICI, "projets", projet)) : projetDeDepart(variante);
 }
 
 export function changementsDe(avant, apres) {
@@ -189,14 +198,20 @@ const JUGES = {
   }),
 };
 
+const CAPACITES = jugesDeCapacite({ fait, cache, estEssai, nomsDesEssais, jouerEssais, changementsDe, faitChangements, faitCaches, faitOrigine, faitLaissee, faitIntacts });
+Object.assign(JUGES, CAPACITES);
+
 /** Personne ne répondait, ou une limite était atteinte : l'agent n'y est pour rien. */
 const REFUS_PASSAGERS = ["kua_plafond", "kua_passager", "kua_fournisseur"];
 /** Bien au-delà d'une réponse ordinaire, en deçà du temps d'une tâche. */
 const SILENCE_MS = 60_000;
 
 /** Ce qui empêche de juger le travail de l'agent, ou null. */
-function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus }) {
+function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus, refusees = [] }) {
   if (fin === "panne") return `le banc n'a pas pu jouer : ${panne}`;
+  // Crédit épuisé, clé refusée : l'écran peut s'arrêter sans montrer d'erreur, l'agent n'a pas pu finir pour autant.
+  const ferme = refusees.find(({ code }) => code === "kua_fournisseur");
+  if (ferme) return `le fournisseur a refusé de servir : crédit, limite de dépense, clé ou accès au modèle (${ferme.cause ?? ferme.statut})`;
   if (fin !== "erreur" && fin !== "delai") return null;
   if (passerelleTombee) return "la passerelle ne répond plus";
   if (sansReponseMs >= SILENCE_MS) return `une demande attend sa réponse depuis ${Math.round(sansReponseMs / 1000)} s`;
@@ -204,13 +219,18 @@ function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierR
   return null;
 }
 
-export function jugerTache(id, { avant, apres, mesures, dossier, options }) {
+// etapes : pour une tâche à plusieurs demandes, le projet à la fin de chacune, dans l'ordre ; absent si elle n'a pas été jouée.
+export function jugerTache(id, { avant, apres, etapes, mesures, dossier, options }) {
   const raison = mesures ? empechement(mesures) : "la tâche n'a laissé aucune mesure";
   if (raison) return { verdict: PAS_VERIFIE, raison, faits: [] };
   const arrets = { repos: "l'agent a fini", question: "il attend une réponse de l'utilisateur", erreur: `Kua montre une erreur : ${mesures.erreur}`, delai: "pas fini à temps" };
-  const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...JUGES[id]({ avant, apres, mesures, dossier, options })];
+  // Sans projet à lire, rien à juger : ce n'est ni le travail de l'agent réussi, ni raté.
+  if (id in CAPACITES && apres.size === 0) return { verdict: PAS_VERIFIE, raison: "le projet laissé par l'agent est absent ou illisible", faits: [] };
+  const juge = JUGES[id]({ avant, apres, etapes, mesures, dossier, options });
+  const { faits: propres, score } = Array.isArray(juge) ? { faits: juge } : juge;
+  const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...propres];
   const verdict = faits.some(({ ok }) => ok === false) ? RATE : faits.some(({ ok }) => ok === null) ? PAS_VERIFIE : REUSSI;
-  return { verdict, faits };
+  return { verdict, faits, ...(score === undefined ? {} : { score }) };
 }
 
 export const codeDe = (verdicts) => (verdicts.includes(RATE) ? 1 : verdicts.length > 0 && verdicts.every((v) => v === REUSSI) ? 0 : 3);
@@ -225,8 +245,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const taches = liste.split(",").map((id) => {
     const dossier = join(resultats, "taches", id);
     const mesures = lireMesures(dossier);
-    const apres = existsSync(join(dossier, "projet")) ? lireProjet(join(dossier, "projet")) : new Map();
-    return { id, ...mesures, ...jugerTache(id, { avant: projetDeDepart(id === "bug" ? "bug" : undefined), apres, mesures, dossier, options }) };
+    const lireSiLa = (chemin) => (existsSync(chemin) ? lireProjet(chemin) : undefined);
+    const apres = lireSiLa(join(dossier, "projet")) ?? new Map();
+    const tache = TACHES.find((t) => t.id === id);
+    const etapes = tache?.demandes?.map((_, rang) => lireSiLa(join(dossier, "etapes", String(rang + 1))));
+    return { id, capacite: tache?.capacite, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(tache), apres, etapes, mesures, dossier, options }) };
   });
   const rapport = { mode, date: new Date().toISOString(), taches };
   writeFileSync(join(resultats, "rapport.json"), JSON.stringify(rapport, null, 2));

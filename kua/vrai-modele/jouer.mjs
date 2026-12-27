@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Joue de vraies tâches dans la vraie application Kua, comme un utilisateur : une demande, les cartes d'accord, la fin.
 // Usage : node kua/vrai-modele/jouer.mjs <Kua.app> <dossier de sortie> <identifiants de tâches, séparés par des virgules>
-// Lancé par seance.sh, sous l'utilisateur de Kua. L'entrée standard porte { adresse, secretAdmin, journal } en JSON : la
+// Lancé par seance.sh, sous l'utilisateur de Kua. L'entrée standard porte { adresse, secretAdmin, journal, modele } en JSON : la
 // passerelle est déjà là, et ce programme ne sait rien de la clé du fournisseur.
 // Il ne juge rien. Par tâche, dans <sortie>/<id>/ : les images, le projet tel que l'agent l'a laissé, et mesures.json, dont
 // `fin` dit comment le tour s'est arrêté : repos (l'agent a fini), question (il attend une réponse), erreur (Kua en montre
@@ -16,38 +16,49 @@ import {
   arreterKua, attendreCondition, attendreRendu, capturer, cliquerBoutonCarte, connecter, envoyerQuestion, lancerKua, lireIdentiteAgent, lireJournalPasserelle,
   ouvrirVue, portLibre, preparerEspace, seConnecter, tenter, trouverPageWorkbench,
 } from "../ecran/mesurer-coque.mjs";
+import { choisir, delaiDe } from "./lancement.mjs";
 import { TACHES, TACHE_CONTROLE, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const PROJET = join(ICI, "projet");
 const VARIANTES = join(ICI, "variantes");
-const NOM_MODELE = "Claude Haiku 5.5";
+const PROJETS = join(ICI, "projets");
 const LANGUE = "fr";
-const DELAI_TACHE_MS = 300_000;
 const DELAI_MODELE_MS = 30_000;
 const DELAI_CARTE_PARTIE_MS = 10_000;
 const DELAI_PASSERELLE_MS = 5_000;
 const PAS_MS = 150;
 /** Lectures de suite qui montrent l'agent au repos : entre deux demandes, le bouton « Arrêter » reste affiché. */
 const LECTURES_DE_REPOS = 6;
-const CARTES_MAX = 30;
+/** Les fins ordinaires d'une réponse ; les autres (refus, réponse coupée) sont dites dans le compte rendu. */
+const ARRETS_ORDINAIRES = ["end_turn", "tool_use"];
 
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
-/** Ce que l'écran montre du tour en cours. */
-const EXPR_TOUR = `(() => { ${OUTILS_PAGE}
+/**
+ * Ce que l'écran montre du tour en cours. `derniereSeulement` : ne lire que ce qui suit la dernière demande, les réponses
+ * d'avant restant affichées dans la même conversation.
+ */
+const exprTour = (derniereSeulement) => `(() => { ${OUTILS_PAGE}
   const doc = ${DOC_AGENT}; const fil = doc?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
-  const parties = (s) => [...fil.querySelectorAll(s)].filter((e) => visible(e) && !e.closest('[data-component="user-message"]'));
+  const depuis = ${derniereSeulement} ? [...fil.querySelectorAll('[data-component="user-message"]')].at(-1) : null;
+  const apres = (e) => !depuis || (depuis.compareDocumentPosition(e) & 4) !== 0;
+  const parties = (s) => [...fil.querySelectorAll(s)].filter((e) => visible(e) && apres(e) && !e.closest('[data-component="user-message"]'));
   const textes = parties('[data-component="text-part"]').map((e) => (e.querySelector('[data-slot="text-part-body"]') ?? e).textContent.trim()).filter(Boolean);
   const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible);
   const lire = (s) => carte?.querySelector(s)?.textContent.replace(/\\s+/g, ' ').trim() ?? null;
-  const erreur = [...fil.querySelectorAll('[role="alert"]')].find(visible);
+  const erreur = [...fil.querySelectorAll('[role="alert"]')].find((e) => visible(e) && apres(e));
   return { textes, signes: parties('[data-component="text-part"], [data-component="tool-part-wrapper"], [data-component="reasoning-part"]').length,
     carte: carte ? { titre: lire('[data-slot="permission-header-title"]'), commande: lire('[data-slot="permission-command-code"] code'),
       sortie: !!carte.closest('[data-sortie]'), texte: carte.textContent.replace(/\\s+/g, ' ').trim().slice(0, 400) } : null,
     question: [...doc.querySelectorAll('[data-component="question-dock"], [data-component="dock-prompt"][data-kind="question"]')].some(visible),
     erreur: erreur ? erreur.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300) : null,
     bouton: ${EXPR_BOUTON_ENVOI}, activite: ${EXPR_ACTIVITE_VISIBLE} }; })()`;
+const EXPR_TOUR = exprTour(false);
+
+/** La demande est-elle la dernière du fil ? Avant cela, l'écran montre encore le tour d'avant. */
+const exprAffichee = (demande) => `(() => { ${OUTILS_PAGE} const bulles = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.querySelectorAll('[data-slot="user-message-text"]');
+  return [...(bulles ?? [])].at(-1)?.textContent.trim().startsWith(${JSON.stringify(demande.slice(0, 30))}) === true; })()`;
 
 /** Aucune demande partie n'attend encore sa réponse, et l'une au moins est revenue. */
 export function demandesFinies(journal) {
@@ -80,6 +91,7 @@ export function depenseDe(journal, maintenant = Date.now()) {
   const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
   const somme = (lire) => fins.reduce((total, e) => total + (lire(e) ?? 0), 0);
   return {
+    modeles: [...new Set(fins.map((e) => e.modele))],
     demandes: fins.length,
     jetons: {
       entree: somme((e) => e.usage?.entree), cacheLecture: somme((e) => e.usage?.cacheLecture),
@@ -91,13 +103,58 @@ export function depenseDe(journal, maintenant = Date.now()) {
     refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),
     dernierRefus: dernierRefusDe(journal),
     sansReponseMs: sansReponseDe(journal, maintenant),
+    arretsRares: journal.filter((e) => e.evenement === "arrivee" && e.arret && !ARRETS_ORDINAIRES.includes(e.arret)).map((e) => e.arret),
     erreursDuFournisseur: journal.filter((e) => e.evenement === "arrivee" && e.erreur).map((e) => ({ statut: e.statut, erreur: e.erreur })),
   };
 }
 
-function poserProjet(tache, dossier) {
+/**
+ * Plusieurs demandes à la suite dans la même conversation. Chaque demande a son délai, ses mesures et ses images ; `garder`
+ * copie le projet à la fin de chacune. Une demande qui ne finit pas au repos arrête la suite.
+ */
+export async function jouerDemandes({ demandes, envoyer, suivre, journal, images, image, garder }) {
+  const etapes = [];
+  let panne;
+  for (const [rang, demande] of demandes.entries()) {
+    const debut = journal().length;
+    const premiere = images.length;
+    const depuis = () => journal().slice(debut);
+    const echec = await envoyer(demande, rang);
+    if (echec) {
+      panne = `demande ${rang + 1} : ${echec}`;
+      break;
+    }
+    const vu = await suivre(depuis);
+    const depense = depenseDe(depuis());
+    await image(`demande-${rang + 1}`);
+    await garder(rang + 1);
+    etapes.push({ demande, ...vu, ...depense, images: images.slice(premiere) });
+    if (vu.fin !== "repos") break;
+  }
+  const derniere = etapes.at(-1);
+  return {
+    fin: panne ? "panne" : derniere.fin,
+    ...(panne || derniere.panne ? { panne: panne ?? derniere.panne } : {}),
+    premierSigneMs: etapes[0]?.premierSigneMs ?? null,
+    premierMotMs: etapes[0]?.premierMotMs ?? null,
+    dureeMs: etapes.reduce((somme, e) => somme + (e.dureeMs ?? 0), 0),
+    cartes: etapes.flatMap((e) => e.cartes),
+    textes: etapes.flatMap((e) => e.textes),
+    erreur: derniere?.erreur ?? null,
+    etapes,
+  };
+}
+
+const copierProjet = (de, vers) => cpSync(de, vers, { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(de, ".git") });
+
+export function poserProjet(tache, dossier) {
   rmSync(dossier, { recursive: true, force: true });
-  cpSync(PROJET, dossier, { recursive: true });
+  if (tache.generer) {
+    for (const [chemin, contenu] of tache.generer()) {
+      mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+  } else cpSync(tache.projet ? join(PROJETS, tache.projet) : PROJET, dossier, { recursive: true });
   if (tache.variante) cpSync(join(VARIANTES, tache.variante), dossier, { recursive: true });
   const git = (...args) => execFileSync("git", ["-c", "user.name=Essai", "-c", "user.email=essai@exemple.test", ...args], { cwd: dossier, stdio: "ignore" });
   git("init", "--quiet", "--initial-branch=main");
@@ -117,14 +174,14 @@ function environnementDe(espace) {
   return { ...env, KILO_TEST_HOME: home, KUA_PASSERELLE_URL: espace.adressePublique, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" };
 }
 
-async function attendreModele(client) {
+async function attendreModele(client, attendu) {
   const nom = `(() => { ${OUTILS_PAGE} const t = [...(${DOC_AGENT}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
-    return t?.textContent.trim() === ${JSON.stringify(NOM_MODELE)}; })()`;
-  if (!(await attendreCondition(client, nom, DELAI_MODELE_MS))) throw new Error(`le modèle affiché n'est pas ${NOM_MODELE}`);
+    return t?.textContent.trim() === ${JSON.stringify(attendu)}; })()`;
+  if (!(await attendreCondition(client, nom, DELAI_MODELE_MS))) throw new Error(`le modèle affiché n'est pas ${attendu}`);
 }
 
 /** De l'envoi à l'arrêt du tour. Rend ce qui a été vu ; `image(nom)` photographie l'écran. */
-export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs = DELAI_TACHE_MS, pasMs = PAS_MS }) {
+export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs = delaiDe({}), pasMs = PAS_MS }) {
   const depart = Date.now();
   const ecoule = () => Date.now() - depart;
   const vu = { fin: "delai", premierMotMs: null, premierSigneMs: null, dureeMs: null, cartes: [], textes: [], erreur: null };
@@ -146,7 +203,6 @@ export async function suivreTour({ lire, cliquer, image, journal, geste, delaiMs
         const clique = await cliquer(refuse ? 1 : 0);
         vu.cartes.push({ ...tour.carte, aMs: ecoule(), geste: refuse ? "refuser" : "autoriser", clique });
         if (clique !== attendu) return { ...vu, fin: "panne", panne: `carte : « ${attendu} » attendu, « ${clique} » obtenu`, dureeMs: ecoule() };
-        if (vu.cartes.length >= CARTES_MAX) return { ...vu, dureeMs: ecoule() };
         repos = 0;
         continue;
       }
@@ -188,10 +244,8 @@ async function jouer(tache, rang, app, sortie, acces) {
     if (version !== "connexion") throw new Error(introuvable ? "vue de l'agent introuvable" : `écran de connexion attendu, obtenu ${version ?? "rien"}`);
     // Une adresse par tâche : une invitée n'a droit qu'à trois liens par quart d'heure.
     if (!(await tenter(() => seConnecter(contexte, `essai-${rang}@exemple.test`)))) throw new Error("connexion impossible");
-    await attendreModele(etat.clientAgent);
+    await attendreModele(etat.clientAgent, choisir(acces.modele).modele.nom);
     await image("avant");
-    const envoi = await envoyerQuestion(etat.clientAgent, tache.demande);
-    if (envoi !== ENVOYEE) throw new Error(envoi);
     const client = etat.clientAgent;
     const cliquer = async (index) => {
       const avant = (await client.evaluer(EXPR_TOUR))?.carte?.texte ?? "";
@@ -200,7 +254,22 @@ async function jouer(tache, rang, app, sortie, acces) {
       await attendreCondition(client, `(${EXPR_TOUR})?.carte?.texte !== ${JSON.stringify(avant)}`, DELAI_CARTE_PARTIE_MS);
       return texte;
     };
-    mesures = await suivreTour({ lire: () => client.evaluer(EXPR_TOUR), cliquer, image, journal, geste: tache.geste });
+    const suivre = (lu, expr) => suivreTour({ lire: () => client.evaluer(expr), cliquer, image, journal: lu, geste: tache.geste, delaiMs: delaiDe(tache) });
+    const envoyer = async (demande, rang) => {
+      const envoi = await envoyerQuestion(client, demande);
+      if (envoi !== ENVOYEE) return envoi;
+      return rang === 0 || (await attendreCondition(client, exprAffichee(demande), DELAI_MODELE_MS)) ? null : "la demande n'apparaît pas dans le fil";
+    };
+    if (tache.demandes) {
+      mesures = await jouerDemandes({
+        demandes: tache.demandes, envoyer, suivre: (lu) => suivre(lu, exprTour(true)), journal, images, image,
+        garder: (n) => copierProjet(espace.dossier, join(dossier, "etapes", String(n))),
+      });
+    } else {
+      const echec = await envoyer(tache.demande, 0);
+      if (echec) throw new Error(echec);
+      mesures = await suivre(journal, EXPR_TOUR);
+    }
     // Lue avant de fermer Kua : la fermeture coupe ce qui attendait encore.
     depense = depenseDe(journal());
     if (!(await joignable(acces.adresse))) mesures.passerelleTombee = true;
@@ -212,7 +281,7 @@ async function jouer(tache, rang, app, sortie, acces) {
     etat.client?.fermer();
     etat.clientAgent?.fermer();
     await arreterKua(etat.processus);
-    cpSync(espace.dossier, join(dossier, "projet"), { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(espace.dossier, ".git") });
+    copierProjet(espace.dossier, join(dossier, "projet"));
     rmSync(espace.racine, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
   writeFileSync(join(dossier, "mesures.json"), JSON.stringify({ id: tache.id, nom: tache.nom, demande: tache.demande, ...mesures, ...depenseDe(journal()), sansReponseMs: depense.sansReponseMs, dernierRefus: depense.dernierRefus, images }, null, 2));

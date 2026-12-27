@@ -64,9 +64,9 @@ export function reponseErreur(format: NomFormat | undefined, refus: RefusKua): R
 }
 
 const ATTENTE_SIMPLE = /^(\d{1,6}(\.\d{1,3})?|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)$/
-/** Clé refusée ou solde vide, annoncés sous un statut qui dit autre chose. */
+/** Clé refusée, solde vide, limite de dépense atteinte ou compte sans la conservation exigée, annoncés sous un statut qui dit autre chose. */
 const SIGNES_PANNE =
-  /API_KEY_INVALID|credit balance|Arrearage|p(?:re|ost)paidBillOverdue|CommodityNotPurchased|BudgetLimitExceeded/i
+  /API_KEY_INVALID|credit balance|API usage limits|enforced_spend_limit_reached|data retention enabled|Arrearage|p(?:re|ost)paidBillOverdue|CommodityNotPurchased|BudgetLimitExceeded/i
 const QUOTA_EPUISE = /insufficient_quota/i
 export const SIGNES_CONTEXTE =
   /prompt is too long|context_length_exceeded|maximum context length|input token count.{0,40}exceeds|Range of input length/i

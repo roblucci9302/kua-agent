@@ -1,4 +1,5 @@
 // API Messages d'Anthropic, telle que l'écrit @ai-sdk/anthropic.
+import type { Modele } from "../prix.ts"
 import type { Objet } from "../types.ts"
 import {
   booleen,
@@ -107,12 +108,31 @@ export const corpsAnthropic = objet(
   { requis: ["model", "messages"] },
 )
 
-/** Le budget de réflexion se prend sur `max_tokens` : s'il ne laisse plus rien au texte, il descend à la moitié. */
-export function finaliserAnthropic(corps: Objet, sortieMax: number): { corps: Objet; sortie: number } {
-  const sortie = Math.min(Number(corps.max_tokens ?? sortieMax), sortieMax)
-  const reflexion = corps.thinking === undefined ? undefined : enregistrement(corps.thinking)
-  if (reflexion?.budget_tokens === undefined || Number(reflexion.budget_tokens) < sortie)
-    return { corps: { ...corps, max_tokens: sortie }, sortie }
-  const thinking = { ...reflexion, budget_tokens: Math.max(1, Math.floor(sortie / 2)) }
-  return { corps: { ...corps, max_tokens: sortie, thinking }, sortie }
+/** Un modèle dont la table donne les niveaux règle lui-même son budget : le fabricant refuse alors qu'on le lui impose. */
+function reflexionAcceptee(recue: Objet, { reflexion }: Modele, sortie: number): Objet | undefined {
+  if (recue.type === "disabled" && reflexion?.interrupteur === false) return undefined
+  if (recue.type === "enabled" && reflexion) return { ...recue, type: "adaptive", budget_tokens: undefined }
+  // Le budget se prend sur `max_tokens` : s'il ne laisse plus rien au texte, il descend à la moitié.
+  if (recue.budget_tokens === undefined || Number(recue.budget_tokens) < sortie) return recue
+  return { ...recue, budget_tokens: Math.max(1, Math.floor(sortie / 2)) }
+}
+
+const IMPOSE_UN_OUTIL: unknown[] = ["any", "tool"]
+const choixAccepte = (recu: Objet, { outilImpose }: Modele): Objet =>
+  outilImpose === false && IMPOSE_UN_OUTIL.includes(recu.type) ? { ...recu, type: "auto", name: undefined } : recu
+
+/** Ce que ce modèle refuserait, d'après la table, est traduit ou retiré. Un champ `undefined` ne part pas : JSON l'omet. */
+export function finaliserAnthropic(corps: Objet, modele: Modele): { corps: Objet; sortie: number } {
+  const sortie = Math.min(Number(corps.max_tokens ?? modele.sortieMax), modele.sortieMax)
+  const { thinking, tool_choice: choix } = corps
+  return {
+    corps: {
+      ...corps,
+      max_tokens: sortie,
+      ...(modele.temperature ? {} : { temperature: undefined, top_p: undefined, top_k: undefined }),
+      ...(thinking === undefined ? {} : { thinking: reflexionAcceptee(enregistrement(thinking), modele, sortie) }),
+      ...(choix === undefined ? {} : { tool_choice: choixAccepte(enregistrement(choix), modele) }),
+    },
+    sortie,
+  }
 }
