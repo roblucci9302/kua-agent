@@ -5,7 +5,7 @@
 // quelle carte de cet appel vaut pour la commande entière, cette fois seulement : elle tourne alors dans le bac d'avant.
 // Une règle, un « toujours » enregistré, un préréglage ou une réponse automatique ne sont pas un clic.
 // Limites connues : KUA.md, « M12c ».
-import { existsSync } from "node:fs"
+import { existsSync, lstatSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
 import { Global } from "@opencode-ai/core/global"
@@ -102,10 +102,12 @@ function ouverts(appel: Appel, lieux: Lieux): string[] {
         plier(vrai) === plier(dossier) || plier(vrai) === plier(path.join(maison, path.relative(ecrit, dossier))),
     )
   })
-  // Un lien rangé là par l'utilisateur se suit ; un lien qu'une commande a pu y poser, non.
+  // Un lien qu'une commande a pu poser ne se suit pas. Tout autre lien, venu d'un paquet téléchargé peut-être, ne se suit que
+  // jusqu'à une compétence : son dossier porte `SKILL.md`, pas « Documents » ni un fichier d'accès.
   const nommes = nommees(appel, lieux).filter((place) => {
     const vrai = existsSync(place) ? suivre(place) : undefined
-    return vrai !== undefined && !contient(vrai, vraies)
+    if (vrai === undefined || contient(vrai, vraies)) return false
+    return !lstatSync(place).isSymbolicLink() || existsSync(path.join(vrai, "SKILL.md"))
   })
   return [...permis, ...nommes]
 }
