@@ -10,6 +10,7 @@ import type { Node } from "web-tree-sitter"
 import { Wildcard } from "@opencode-ai/core/util/wildcard"
 import { pattern } from "@/kilocode/tool/shell-pattern"
 import type { Permission } from "@/permission"
+import { BashArity } from "@/permission/arity"
 import { besoinDeGit, motsDe, type Commande } from "./bac-git"
 import type { Droits } from "./droits"
 
@@ -151,6 +152,17 @@ export const ligneEntiere = ({ texte, commandes, perdus }: Ligne): Ligne => ({
   commandes: commandes.map(({ mots, motifs }) => ({ mots, motifs: [texte, ...motifs] })),
   perdus: besoinDeGit(commandes) ? [...perdus, texte] : perdus,
 })
+
+/**
+ * Ce que « toujours » propose pour elle : son début, qui vaut pour la ligne ; et, si elle est ordinaire, chacune de ses
+ * commandes, comme dans `bash`. Sans elles, la question reviendrait à chaque lancement.
+ */
+export const proposesEnFond = ({ commandes }: Ligne, deLaLigne: string) => [
+  ...new Set([
+    deLaLigne,
+    ...(commandes.every(ordinaire) ? commandes.map(({ mots }) => `${BashArity.prefix([...mots]).join(" ")} *`) : []),
+  ]),
+]
 
 // --- Un sous-agent --------------------------------------------------------------------------------------------------
 

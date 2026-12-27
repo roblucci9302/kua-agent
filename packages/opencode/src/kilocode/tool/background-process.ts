@@ -18,7 +18,7 @@ import { bacDuProcessus } from "@/kua/bac-arriere-plan"
 import { questionDeLaCommande } from "@/kua/bac-clic"
 import { consignesDeLArrierePlan } from "@/kua/bac-consignes"
 import { parametresDuFond } from "@/kua/bac-sortie"
-import { ligneEntiere } from "@/kua/sans-carte"
+import { ligneEntiere, proposesEnFond } from "@/kua/sans-carte"
 import { lireLigne } from "@/tool/shell"
 // kua_change: end
 
@@ -263,7 +263,9 @@ const askCommand = Effect.fn("BackgroundProcessTool.askCommand")(function* (
     metadata: { command, ...metadata, backgroundProcess: true },
   }
   if (!(yield* bacDuProcessus)) return yield* ctx.ask(demande)
-  yield* ctx.ask(yield* questionDeLaCommande(ctx.extra, ligneEntiere(yield* lireLigne(command)), demande))
+  const ligne = ligneEntiere(yield* lireLigne(command))
+  const always = proposesEnFond(ligne, demande.always[0]!)
+  yield* ctx.ask(yield* questionDeLaCommande(ctx.extra, ligne, { ...demande, always }))
 })
 // kua_change: end
 
