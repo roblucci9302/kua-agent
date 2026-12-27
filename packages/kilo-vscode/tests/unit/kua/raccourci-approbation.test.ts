@@ -129,7 +129,8 @@ describe("kua raccourci d'approbation", () => {
     const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "kua-raccourci-"))
     try {
       const copie = path.join(dossier, "package.json")
-      fs.copyFileSync(MANIFESTE, copie)
+      // Comme à la construction : l'identité de Kua, puis le filtre.
+      fs.writeFileSync(copie, JSON.stringify({ ...lire(MANIFESTE), ...lire(path.join(DEPOT, "kua/identite.json")) }))
       const filtrer = (...options: string[]) =>
         Bun.spawnSync([process.execPath, path.join(DEPOT, "kua/filtrer-manifeste.ts"), ...options, copie])
       const origine = lire(copie).contributes.configuration.properties[REGLAGE]
@@ -137,7 +138,8 @@ describe("kua raccourci d'approbation", () => {
       expect(filtrer().exitCode).toBe(0)
       const livre = lire(copie)
       expect(Object.keys(livre.contributes.configuration.properties)).not.toContain(REGLAGE)
-      expect(filtrer("--verifier").exitCode).toBe(0)
+      const juste = filtrer("--verifier")
+      expect([juste.exitCode, juste.stderr.toString()]).toEqual([0, ""])
       livre.contributes.configuration.properties[REGLAGE] = { type: "boolean", default: false }
       fs.writeFileSync(copie, JSON.stringify(livre))
       const verdict = filtrer("--verifier")
