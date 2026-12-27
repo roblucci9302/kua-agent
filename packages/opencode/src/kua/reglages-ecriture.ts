@@ -3,6 +3,9 @@
 // l'utilisateur doit encore corriger, ou lever une interdiction qu'il y a mise.
 import { constants } from "node:fs"
 import fs from "node:fs/promises"
+import path from "node:path"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { dossierDuProjet } from "@opencode-ai/core/kua/racine"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
@@ -35,18 +38,26 @@ export const sain = (fichier: string) =>
     () => false,
   )
 
+/** Les dossiers où un projet range ses réglages. */
+const RANGEMENTS = [".kilo", ".kilocode", ".opencode"]
+
 /**
- * Un fichier de projet qui est un lien ne s'écrit pas : le suivre changerait un fichier d'ailleurs, le remplacer recopierait
- * dans le projet ce qu'il vise, clés comprises. Le catalogue de Kilo refuse déjà de même.
+ * Où s'écrit un fichier de projet : au bout de son lien, si le lien reste dans le projet. Sinon échoue : le suivre changerait
+ * un fichier d'ailleurs, le remplacer recopierait dans le projet ce qu'il vise, clés comprises.
  */
-async function exigerSansLien(fichier: string) {
+async function placeDansLeProjet(fichier: string) {
   const vu = await fs.lstat(fichier).catch(() => undefined)
-  if (vu?.isSymbolicLink()) throw refuse(fichier, "this project file is a link; edit the file it points to")
+  if (!vu?.isSymbolicLink()) return fichier
+  const vrai = await fs.realpath(fichier).catch(() => undefined)
+  const dossier = path.dirname(fichier)
+  const { dossiers } = dossierDuProjet(RANGEMENTS.includes(path.basename(dossier)) ? path.dirname(dossier) : dossier)
+  if (vrai && origine(vrai) === "projet" && dossiers.some((un) => FSUtil.contains(un, vrai))) return vrai
+  throw refuse(fichier, "this project file is a link that leaves the project; edit the file it points to")
 }
 
 /** Pour qui réécrit des fichiers de toute origine : ceux d'un projet ont leurs propres règles. */
 export async function exigerSienSain(fichier: string) {
-  await (origine(fichier) === "utilisateur" ? exigerSain : exigerSansLien)(fichier)
+  await (origine(fichier) === "utilisateur" ? exigerSain : placeDansLeProjet)(fichier)
 }
 
 /** Le texte où écrire un réglage : un fichier vide, ou réduit à des commentaires, gagne un objet où le mettre. */
@@ -75,7 +86,7 @@ export async function ecrire(fichier: string, texte: string) {
 /** Pour qui réécrit des fichiers de toute origine. */
 export async function ecrireSien(fichier: string, texte: string) {
   if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
-  await exigerSansLien(fichier)
-  const avant = await modifiable(fichier)
-  await Filesystem.write(fichier, texte, avant && avant.mode & 0o777)
+  const cible = await placeDansLeProjet(fichier)
+  const avant = await modifiable(cible)
+  await Filesystem.write(cible, texte, avant && avant.mode & 0o777)
 }

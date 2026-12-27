@@ -1,6 +1,7 @@
 // kua_change: essais de Kua. Réécrire un fichier de réglages de l'utilisateur, qui peut porter des clés : ses droits et son lien
 // restent, et personne ne le lit à moitié écrit. La couture : chaque geste qui le réécrit, sur de vrais fichiers. Un fichier
-// d'un projet garde ses droits ; s'il est un lien, Kua n'écrit ni là où il mène, ni une copie dans le projet.
+// d'un projet garde ses droits ; s'il est un lien qui sort du projet, Kua n'écrit ni là où il
+// mène, ni une copie dans le projet.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
   chmodSync,
@@ -200,5 +201,12 @@ describe("kua reglages : ecriture", () => {
       // Le geste peut échouer en disant pourquoi ; seul compte ce qu'il laisse sur le disque.
       await Promise.resolve(faire(projet)).catch(() => {})
       expect(etat()).toEqual(avant)
+      // Le même lien, resté dans le projet, est suivi : le projet range ses réglages où il veut.
+      const range = path.join(projet, "rangement", "reglages")
+      poser(projet, { "rangement/reglages": contenu })
+      rmSync(lien)
+      symlinkSync(range, lien)
+      await faire(projet)
+      expect([readFileSync(range, "utf8") === contenu, lstatSync(lien).isSymbolicLink()]).toEqual([false, true])
     })
 })
