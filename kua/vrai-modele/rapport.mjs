@@ -16,7 +16,8 @@ export const total = (taches, lire) => taches.reduce((somme, tache) => somme + (
 
 const BILAN = { reussi: "Sait faire", rate: "Pas encore", "pas-verifie": "Pas pu vérifier" };
 /** La liste à lire en premier : une ligne par tâche, en mots de tous les jours. */
-const bilanDe = (taches) => taches.map((t) => `${BILAN[t.verdict]} : ${t.capacite ?? t.nom ?? t.id}${t.score ? ` (${t.score})` : ""}`);
+// « controle » vérifie le banc, pas Kua.
+const bilanDe = (taches) => taches.filter((t) => t.id !== "controle").map((t) => `${BILAN[t.verdict]} : ${t.capacite ?? t.nom ?? t.id}${t.score ? ` (${t.score})` : ""}`);
 
 const TITRES = ["Tâche", "Verdict", "Durée", "Premier signe", "Premier mot", "Demandes", "Entrée", "Cache lu", "Cache écrit", "Sortie", "Coût"];
 const colonnes = (t) => [
