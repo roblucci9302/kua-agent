@@ -28,6 +28,7 @@ interface ProviderContextValue {
   vitesses: Accessor<Record<string, number>>
   /** kua_change: why Kua has no model at all, for its card (M4b-2, kua/sans-modeles.tsx). */
   kuaPanne: Accessor<ProvidersLoadedMessage["kuaPanne"]>
+  kuaEchec: Accessor<boolean> // kua_change: the extension reread and still has no model
   defaultSelection: Accessor<ModelSelection>
   models: Accessor<EnrichedModel[]>
   findModel: (selection: ModelSelection | null) => EnrichedModel | undefined
@@ -59,6 +60,7 @@ export const ProviderProvider: ParentComponent = (props) => {
   // kua_change start: what our server says and the engine does not know (M4b-2)
   const [vitesses, setVitesses] = createSignal<Record<string, number>>({})
   const [kuaPanne, setKuaPanne] = createSignal<ProvidersLoadedMessage["kuaPanne"]>()
+  const [kuaEchec, setKuaEchec] = createSignal(false) // kua_change
   // kua_change end
   const [defaultSelection, setDefaultSelection] = createSignal<ModelSelection>(KILO_AUTO)
   const [authMethods, setAuthMethods] = createSignal<Record<string, ProviderAuthMethod[]>>({})
@@ -141,6 +143,7 @@ export const ProviderProvider: ParentComponent = (props) => {
       setProviders(message.providers)
       setVitesses(message.vitesses ?? {}) // kua_change: how fast models use the limit (M4b-2)
       setKuaPanne(message.kuaPanne) // kua_change: why there is no model (M4b-2)
+      setKuaEchec(message.kuaEchec === true) // kua_change
       setConnected(message.connected)
       setDefaults(message.defaults)
       setOrganizationId(message.ready === false ? undefined : (message.organizationId ?? null))
@@ -190,6 +193,7 @@ export const ProviderProvider: ParentComponent = (props) => {
     loaded, // kua_change: provider list arrived (N1)
     vitesses, // kua_change: how fast models use the limit (M4b-2)
     kuaPanne, // kua_change: why there is no model (M4b-2)
+    kuaEchec, // kua_change
     defaultSelection,
     models,
     findModel,

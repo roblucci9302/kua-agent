@@ -263,6 +263,9 @@ describe("kua serveur absent", () => {
     ["tache", "une tâche lancée depuis l'éditeur vient dans le composeur, puis part seule"],
     ["tache-tot", "une tâche lancée avant la liste, serveur absent : gardée elle aussi, puis part seule"],
     ["tache-tot-presente", "une tâche lancée avant la liste, serveur présent : elle attend, et part une fois"],
+    ["liste-en-echec", "l'extension n'a pas pu relire la liste : la carte, qui redemande, puis part"],
+    ["reglages-jamais-lus", "l'extension n'a jamais pu lire les réglages : la carte, jusqu'à leur lecture"],
+    ["ouverture-normale", "à l'ouverture normale, la carte ne paraît à aucun moment"],
   ] as const) {
     it(
       `composeur : ${regle}`,

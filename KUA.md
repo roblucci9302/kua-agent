@@ -769,8 +769,11 @@ Modifié :
   retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
   Connecté, un panneau montre ses modèles quel que soit l'ordre des événements : `tenirModeles` (`src/kua/connexion.ts`) le
   juge sur ce qu'il montre (liste, modèle par défaut des réglages, raison de la panne) après chaque relecture et après le
-  don de la liste, et le fait relire une fois s'il n'est pas à jour. Toujours pas : il dit une panne (`direPanne`), et la
-  carte, qui paraît aussi pour une liste sans son modèle par défaut, prend la suite. `creerOrdre` écarte des réglages que
+  don de la liste, et le fait relire une fois s'il n'est pas à jour. Toujours pas : il dit une panne (`direPanne` :
+  `kuaPanne` et `kuaEchec`, sur la liste gardée, ou, si sa lecture a échoué sans qu'aucune soit gardée, sur une liste
+  vide `loadFailed` jamais gardée ; rien si le flux du moteur est coupé ou si aucune lecture n'a échoué sans liste
+  gardée), et la carte prend la suite, même réglages jamais lus. Elle paraît aussi pour une liste sans son modèle par
+  défaut, une fois les réglages lus. `creerOrdre` écarte des réglages que
   `refreshConfig` a lus avant ceux déjà rendus, par lui ou par un enregistrement (`handleUpdateConfig`) ; les actions de
   fournisseur de Kilo (`provider-actions.ts`), dont nos Réglages n'ouvrent plus l'écran, n'ont pas ce rang.
   `src/KiloProvider.ts` les branche (`kua_change`) dans `reloadAfterAuthChange`, `refreshConfig`, à la fin de
