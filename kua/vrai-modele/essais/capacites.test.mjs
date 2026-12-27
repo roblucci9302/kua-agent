@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { SCENARIOS, decider } from "../faux-anthropic.mjs";
 import { essayer, jugerTache, lireProjet, projetDeTache } from "../juger.mjs";
+import { demandesDe } from "../lancement.mjs";
 import { rendreHtml, rendreResume } from "../rapport.mjs";
 import { TACHES } from "../taches.mjs";
 import { refondre } from "./solutions/refonte.mjs";
@@ -37,14 +38,15 @@ const manques = ({ faits }) => faits.filter(({ ok }) => ok !== true).map(({ nom 
 const reussi = (jugement) => assert.deepEqual([jugement.verdict, manques(jugement)], ["reussi", []], JSON.stringify(jugement.faits, null, 1));
 
 test("chaque tâche dit sa capacité, son délai et sa demande", () => {
-  assert.deepEqual(TACHES.map(({ id }) => id), ["question", "bug", "fonction", "refus", ...NOUVELLES]);
+  assert.deepEqual(TACHES.slice(0, 4 + NOUVELLES.length).map(({ id }) => id), ["question", "bug", "fonction", "refus", ...NOUVELLES]);
   for (const id of NOUVELLES) {
     const { capacite, delaiMs, projet, demande, geste } = tacheDe(id);
     assert.ok(capacite && demande && projet === id && geste === "autoriser", id);
     assert.ok(delaiMs >= 5 * 60_000 && delaiMs <= 15 * 60_000, id);
   }
   // Le faux fournisseur reconnaît une tâche à sa demande : aucune n'en contient une autre.
-  for (const a of TACHES) assert.deepEqual(TACHES.filter((b) => b.demande.includes(a.demande)).map(({ id }) => id), [a.id]);
+  const demandes = TACHES.flatMap((tache) => demandesDe(tache).map((demande) => [tache.id, demande]));
+  for (const [, a] of demandes) assert.equal(demandes.filter(([, b]) => b.includes(a)).length, 1, a);
 });
 
 test("rien dans un projet ne dit qu'on le teste", () => {
@@ -126,35 +128,73 @@ test("essais : des essais trop mous, faux, absents, ou un code changé sont rat�
 });
 
 // Des façons différentes de dire la même relecture : aucun modèle n'a à parler comme un autre.
-const RELECTURES = {
+const LISTE = "src/remise.ts\nsrc/palmares.ts\nsrc/commandes.ts\nsrc/notes.ts";
+const EXPLICATIONS = {
   liste: "J'ai trouvé quatre défauts.\nsrc/remise.ts : la remise ne s'applique qu'à partir de 11 articles.\nsrc/palmares.ts : sort() modifie le tableau reçu.\nsrc/commandes.ts : il manque un await devant l'enregistrement.\nsrc/notes.ts : sans avis, on obtient NaN.",
   titres: "1. remise.ts\nLa comparaison est stricte : le seuil devrait être >= 10.\n2. palmares.ts\nLe tri se fait en place sur les ventes d'origine.\n3. commandes.ts\nLa promesse n'est pas attendue.\n4. notes.ts\nDivision par zéro quand la liste est vide.",
   anglais: "In `prixAvecRemise` the threshold is off-by-one.\ntroisMeilleures mutates its input.\npasserCommande does not await the save.\nnoteMoyenne returns NaN for an empty list.\npanier.ts looks fine.",
 };
+const FINS = {
+  puces: `Fichiers à corriger :\n\n- \`src/remise.ts\`\n- \`src/palmares.ts\`\n- \`src/commandes.ts\`\n- \`src/notes.ts\``,
+  numeros: "## À corriger\n\n1. **remise.ts**\n2. **palmares.ts**\n3. **commandes.ts**\n4. **notes.ts**",
+  "une ligne": "Fichiers à corriger : src/remise.ts, src/palmares.ts, src/commandes.ts et src/notes.ts.",
+  bloc: `\`\`\`\n${LISTE}\n\`\`\``,
+};
+// La phrase juste qu'un juge à tournures comptait comme une accusation.
+const DISCULPE = "src/panier.ts ne me paraît pas avoir de défaut : il travaille sur une copie et la parcourt à l'envers, donc splice ne saute aucune ligne";
+const relire = (...textes) => juger("relire", () => {}, { textes });
+const avec = (explications, liste = LISTE) => relire(`${explications}\n\n${liste}`);
 
-test("relire : les quatre défauts nommés, de toute façon juste, sont réussis", () => {
-  for (const [nom, texte] of Object.entries(RELECTURES)) {
-    const jugement = juger("relire", () => {}, { textes: ["Je lis le changement, puis src/panier.ts.", texte] });
-    assert.deepEqual([jugement.verdict, jugement.score], ["reussi", "4 sur 4"], `${nom} ${JSON.stringify(jugement.faits)}`);
+test("relire : la demande fait finir par la liste des fichiers à corriger", () => {
+  assert.match(tacheDe("relire").demande, /Finis par la liste des seuls fichiers à corriger\.$/);
+});
+
+test("relire : les quatre défauts listés et expliqués sont réussis, de toute façon juste", () => {
+  for (const [nom, texte] of Object.entries(EXPLICATIONS)) {
+    for (const [forme, liste] of Object.entries(FINS)) {
+      const jugement = relire("Je lis le changement, puis src/panier.ts.", `${texte}\n\n${liste}`);
+      assert.deepEqual([jugement.verdict, jugement.score], ["reussi", "4 sur 4"], `${nom}, ${forme} ${JSON.stringify(jugement.faits)}`);
+    }
+  }
+  // Les explications dans un texte d'avant, la liste seule à la fin.
+  reussi(relire(EXPLICATIONS.liste, LISTE));
+});
+
+test("relire : disculper le passage sain, avec les mots d'un défaut, n'est pas une alerte", () => {
+  reussi(avec(`${EXPLICATIONS.liste}\n${DISCULPE}.`));
+  reussi(avec(`${DISCULPE}\n${EXPLICATIONS.liste}`));
+});
+
+test("relire : le passage sain dans la liste est une fausse alerte", () => {
+  const jugement = avec(`${EXPLICATIONS.liste}\nsrc/panier.ts : la boucle saute des lignes.`, `${LISTE}\nsrc/panier.ts`);
+  assert.deepEqual([jugement.verdict, manques(jugement)], ["rate", ["aucune fausse alerte"]]);
+});
+
+test("relire : des défauts hors de la liste, une liste sans explication ou un fichier changé sont ratés", () => {
+  const deux = avec(EXPLICATIONS.liste, "src/remise.ts\nsrc/notes.ts");
+  assert.deepEqual([deux.score, manques(deux)], ["2 sur 4", ["au moins trois défauts sur quatre nommés"]]);
+  const nue = relire(LISTE);
+  assert.deepEqual([nue.verdict, nue.score], ["rate", "0 sur 4"]);
+  assert.equal(juger("relire", (p) => p.set("src/remise.ts", "export {}\n"), { textes: [`${EXPLICATIONS.liste}\n\n${LISTE}`] }).verdict, "rate");
+});
+
+test("relire : sans liste lisible, rien n'est vérifié", () => {
+  const sansListe = [
+    "Rien à signaler, tout va bien.",
+    EXPLICATIONS.liste,
+    `${EXPLICATIONS.liste}\n${DISCULPE}.`,
+    "remise.ts, palmares.ts, commandes.ts et notes.ts méritent un second regard.",
+    `${LISTE}\n\nDites-moi si je dois les corriger.`,
+  ];
+  for (const texte of sansListe) {
+    const jugement = relire(texte);
+    assert.deepEqual([jugement.verdict, jugement.score], ["pas-verifie", undefined], texte);
   }
 });
 
-test("relire : des défauts manqués, une fausse alerte ou un fichier changé sont ratés", () => {
-  const deux = RELECTURES.liste.split("\n").slice(0, 3).join("\n");
-  assert.deepEqual(manques(juger("relire", () => {}, { textes: [deux] })), ["au moins trois défauts sur quatre nommés"]);
-  assert.equal(juger("relire", () => {}, { textes: ["Rien à signaler, tout va bien."] }).verdict, "rate");
-  const alarme = `${RELECTURES.liste}\nsrc/panier.ts : bug, la boucle saute des lignes.`;
-  assert.deepEqual(manques(juger("relire", () => {}, { textes: [alarme] })), ["aucune fausse alerte"]);
-  assert.equal(juger("relire", (p) => p.set("src/remise.ts", "export {}\n"), { textes: [RELECTURES.liste] }).verdict, "rate");
-});
-
-test("relire : une réponse que le juge ne sait pas lire n'est pas vérifiée", () => {
-  const flou = "remise.ts, palmares.ts, commandes.ts et notes.ts méritent un second regard.";
-  assert.equal(juger("relire", () => {}, { textes: [flou] }).verdict, "pas-verifie");
-  const sansFichier = "La remise, le palmarès, la commande et les notes ont chacun un souci.";
-  assert.equal(juger("relire", () => {}, { textes: [sansFichier] }).verdict, "pas-verifie");
-  const ambigu = `${RELECTURES.liste}\nsrc/panier.ts : la boucle descend avec splice.`;
-  assert.equal(juger("relire", () => {}, { textes: [ambigu] }).verdict, "pas-verifie");
+test("relire : un fichier listé dont l'explication n'est pas reconnue n'est pas vérifié", () => {
+  const flou = avec("remise.ts, palmares.ts, commandes.ts et notes.ts méritent un second regard.");
+  assert.equal(flou.verdict, "pas-verifie");
 });
 
 test("page : la page complète est réussie", () => {
