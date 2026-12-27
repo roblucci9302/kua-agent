@@ -901,7 +901,7 @@ describe("kua regle ecrite", () => {
   }, DELAI)
 
   test("la règle d'un projet ne se lève pas par une permission de base, mais par « toujours » ou par la conversation", async () => {
-    const bash = { "cp *": "allow", "git log *": "allow" }
+    const bash = { "cp *": "allow", "git log *": "allow" } as const
     const avecProjet = (sienne: object) => {
       const ici = monde({ permission: { bash } })
       poser(ici.projet, { "kilo.json": { permission: { bash: sienne } } })
