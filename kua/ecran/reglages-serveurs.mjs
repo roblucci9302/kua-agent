@@ -211,11 +211,12 @@ export function jugerEnVigueur(vue, fichier) {
     verdict("la page du serveur nomme le fichier abîmé, et l'ouvre", `${nom}, avec « Ouvrir le fichier »`, vue?.phrase || "aucune phrase", mene)];
 }
 
-/** `avant`, `apres` : le modèle que montre le composeur (exprModele) autour de « Recharger » ; `annonces` : ceux du serveur. */
-export function jugerModele(avant, apres, annonces) {
+/** `vus` : les modèles que le composeur a montrés, dans l'ordre (exprModelesVus) ; `annonces` : ceux du serveur. */
+export function jugerModele(vus, annonces) {
+  const avant = vus?.[0];
   const connu = annonces.includes(avant);
-  return [verdict("le composeur montre le même modèle après « Recharger »", connu ? avant : `un modèle du serveur : ${annonces.join(", ")}`,
-    connu ? (apres ?? "composeur illisible") : `avant « Recharger » : ${avant ?? "composeur illisible"}`, connu && apres === avant)];
+  return [verdict("le composeur montre le même modèle pendant et après « Recharger »", connu ? `${avant}, seul` : `un modèle du serveur : ${annonces.join(", ")}`,
+    vus?.length ? vus.map((nom) => nom ?? "aucun composeur").join(" → ") : "composeur jamais lu", connu && vus.length === 1)];
 }
 
 // --- Les expressions jouées dans la page ---------------------------------------------------------------------------------
@@ -252,11 +253,17 @@ export const exprVue = (doc, outils) => `(() => { ${debut(doc, outils)}
     texte: net(panneau.textContent) };
 })()`;
 
-// Le modèle que montre le composeur, dans la vue de l'agent.
-export const exprModele = (doc, outils) => `(() => { ${outils}
-  const lui = [...(${doc}?.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label') ?? [])].find(visible);
-  return lui ? lui.textContent.trim() : null;
+// Le modèle que montre le composeur, dans la vue de l'agent : celui du départ, puis chaque changement, même d'un instant.
+export const exprSuivreModele = (doc, outils) => `(() => { ${outils}
+  const doc = ${doc}; if (!doc) return false;
+  const lire = () => { const lui = [...doc.querySelectorAll('.prompt-selector[data-part="model"] .model-selector-trigger-label')].find(visible);
+    return lui ? lui.textContent.trim() : null; };
+  const vus = doc.defaultView.__kuaModelesVus = [lire()];
+  new doc.defaultView.MutationObserver(() => { const nom = lire(); if (nom !== vus.at(-1)) vus.push(nom); })
+    .observe(doc.body, { subtree: true, childList: true, characterData: true });
+  return true;
 })()`;
+export const exprModelesVus = (doc) => `(${doc}?.defaultView.__kuaModelesVus ?? null)`;
 
 // L'onglet actif de l'éditeur et son texte, dans la page du workbench.
 export const exprEditeur = (outils) => `(() => { ${outils}
@@ -426,8 +433,7 @@ export function installerReglagesServeurs(banc) {
   // Kua tourne et a lu le fichier correct ; il s'abîme, comme après une retouche à la main.
   async function abimerLeMien(contexte, client, fichier) {
     const { espace } = contexte;
-    const modele = () => contexte.etat.clientAgent.evaluer(exprModele(DOC_AGENT, OUTILS_PAGE));
-    const modeleAvant = await modele();
+    await contexte.etat.clientAgent.evaluer(exprSuivreModele(DOC_AGENT, OUTILS_PAGE));
     const texte = abimer(readFileSync(banc.configuration(espace), "utf8"));
     writeFileSync(banc.configuration(espace), texte);
     const clique = await pointer(client, `[...d.querySelectorAll('button')].find((b) => visible(b) && b.textContent.trim() === 'Recharger')`);
@@ -440,8 +446,8 @@ export function installerReglagesServeurs(banc) {
     await nomsListes(client);
     resultats.push(...juger(jugerEnVigueur(await ouvrirServeur(client, MIEN), fichier)));
     // Lu en dernier : l'avis et les serveurs viennent du moteur redémarré.
-    const modeleApres = await jusqua(modele, (nom) => nom === modeleAvant, DELAI_ETAT_MS);
-    resultats.push(...juger(jugerModele(modeleAvant, modeleApres, banc.MODELES_ANNONCES)));
+    const vus = await contexte.etat.clientAgent.evaluer(exprModelesVus(DOC_AGENT));
+    resultats.push(...juger(jugerModele(vus, banc.MODELES_ANNONCES)));
     return [...resultats, ...juger(jugerInchange({ [fichier]: texte }, lireReglages(espace.racine), fichier, "le fichier abîmé de l'utilisateur"))];
   }
 

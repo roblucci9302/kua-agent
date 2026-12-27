@@ -3,7 +3,7 @@
 // happy-dom ; décor de premier-envoi.tsx). Notre configuration pose toujours un modèle par défaut (`model`) : le dernier
 // choix de l'utilisateur, gardé par l'extension (`recentsLoaded`), passe avant lui s'il est encore proposé ; sinon le
 // défaut sert. Le choix global des réglages passe avant le dernier choix, et un modèle propre au mode reste devant.
-// L'argument `global` joue les cas du choix global.
+// L'argument `global` joue les cas du choix global ; `relecture`, « Recharger » : la liste est relue, le modèle reste affiché.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { WebviewMessage } from "../../../webview-ui/src/types/messages"
@@ -197,8 +197,25 @@ const modeleEnvoye = async (
   return `${envoi.providerID}/${envoi.modelID}`
 }
 
+/** Le modèle écrit sur le bouton du composeur. */
+const affiche = () => host.querySelector(".model-selector-trigger-label")?.textContent?.trim()
+
 try {
-  if (process.argv[2] === "global") {
+  if (process.argv[2] === "relecture") {
+    for (const [recents, nom] of [
+      [[], "Qwen4 Max"],
+      [[CHOISI], "Qwen3.8 Flash"],
+    ] as const) {
+      await modeleEnvoye([...recents])
+      assert.equal(affiche(), nom, "avant la relecture")
+      await emit({ type: "providersLoading" })
+      assert.equal(affiche(), nom, "pendant la relecture")
+      await emit(LISTE)
+      assert.equal(affiche(), nom, "après la relecture")
+    }
+    await emit({ type: "providersReset" })
+    assert.equal(affiche()?.includes("Qwen"), false, "un autre projet : plus aucun modèle de l'ancien")
+  } else if (process.argv[2] === "global") {
     assert.equal(
       await modeleEnvoye([DEFAUT], {}, CHOISI),
       reference(CHOISI),
