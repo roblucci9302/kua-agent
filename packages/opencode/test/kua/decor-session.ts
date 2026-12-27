@@ -1,7 +1,7 @@
 // kua_change: décor des essais du bac à sable (M12a, M12c-a) : la chaîne entière du moteur, comme quand le modèle appelle
 // ses outils. `SessionTools.resolve` donne les outils, l'état de la session donne le bac, le vrai service des permissions
 // pose la question. L'essai répond comme l'écran.
-import { Effect, Layer } from "effect"
+import { Cause, Effect, Exit, Fiber, Layer } from "effect"
 import type { Tool as AITool } from "ai"
 import type { ChildProcessSpawner } from "effect/unstable/process/ChildProcessSpawner"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
@@ -10,6 +10,7 @@ import { Agent } from "@/agent/agent"
 import type { Info as Reglages } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
 import { builtin } from "@/kilocode/sandbox/network"
+import { BackgroundProcessTool } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
 import { MCP } from "@/mcp"
 import { Permission } from "@/permission"
@@ -74,6 +75,7 @@ function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lance
       const outils = [
         builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init))),
         builtin(yield* WriteTool.pipe(Effect.flatMap(Tool.init))),
+        builtin(yield* BackgroundProcessTool.pipe(Effect.flatMap(Tool.init))),
       ]
       return ToolRegistry.Service.of({
         ids: () => Effect.succeed(outils.map((outil) => outil.id)),
@@ -116,12 +118,12 @@ const outilsDuMoteur = Effect.fn(function* (session: Session.Info, agent: Agent.
     promptOps: { cancel: inutile, resolvePromptParts: inutile, prompt: inutile },
     memoryCache: {},
   })
-  const { bash, write } = outils
-  if (!bash || !write) return yield* Effect.die(new Error("outil absent"))
-  return { bash, write }
+  const { bash, write, background_process: fond } = outils
+  if (!bash || !write || !fond) return yield* Effect.die(new Error("outil absent"))
+  return { bash, write, fond }
 })
 
-export function lancer(outil: AITool, id: string, appel: Record<string, string>) {
+export function lancer(outil: AITool, id: string, appel: Record<string, unknown>) {
   return Effect.tryPromise(async () =>
     outil.execute?.(appel, { toolCallId: id, messages: [], abortSignal: new AbortController().signal }),
   )
@@ -137,11 +139,55 @@ export const enAttente = Effect.fn(function* (nombre: number) {
   return yield* Effect.die(new Error(`jamais ${nombre} demande(s) en attente`))
 })
 
+export type Demande = Permission.Request
+export type Reponse = Omit<Permission.ReplyInput, "requestID">
+export const CLIC: Reponse = { reply: "once", interactive: true }
+
+/** `Effect.tryPromise` range l'erreur de l'outil dans la sienne. */
+const causeDe = (erreur: unknown) => (erreur instanceof Error && erreur.cause ? String(erreur.cause) : "")
+
+/** Un appel d'outil par le modèle ; `repondre` dit, à chaque question, les réponses qui arrivent, dans l'ordre. */
+export const dialoguer = Effect.fn(function* (
+  outil: AITool,
+  appel: Record<string, unknown>,
+  repondre: (demande: Demande) => readonly Reponse[] = () => [],
+) {
+  const permission = yield* Permission.Service
+  const demandes: Demande[] = []
+  const ecran = yield* Effect.forkChild(
+    Effect.gen(function* () {
+      while (true) {
+        for (const demande of yield* permission.list()) {
+          if (demandes.some(({ id }) => id === demande.id)) continue
+          demandes.push(demande)
+          const reponses = repondre(demande)
+          if (reponses.length === 0) return yield* Effect.die(new Error(`question inattendue : ${demande.permission}`))
+          for (const reponse of reponses) yield* permission.reply({ requestID: demande.id, ...reponse })
+        }
+        yield* Effect.sleep("10 millis")
+      }
+    }),
+  )
+  const issue = yield* Effect.raceFirst(
+    lancer(outil, `appel-${Math.random()}`, appel).pipe(Effect.exit),
+    Fiber.join(ecran),
+  )
+  yield* Fiber.interrupt(ecran)
+  const rendu: unknown = Exit.isSuccess(issue) ? issue.value : undefined
+  const texte = Exit.isFailure(issue)
+    ? `refus : ${String(Cause.squash(issue.cause))} ${causeDe(Cause.squash(issue.cause))}`
+    : typeof rendu === "object" && rendu !== null && "output" in rendu
+      ? String(rendu.output)
+      : JSON.stringify(rendu)
+  /** Ce que l'outil a rendu, ou la raison de son refus. */
+  return { demandes, texte }
+})
+
 /** Une conversation dans ce monde : `corps` y appelle les outils et répond aux questions. */
 export function scene<A, E>(
   monde: Monde,
   nom: string,
-  corps: (bash: AITool, write: AITool) => Effect.Effect<A, E, Permission.Service>,
+  corps: (bash: AITool, write: AITool, fond: AITool) => Effect.Effect<A, E, Permission.Service>,
   options: Options = {},
 ) {
   process.env.HOME = monde.maison
@@ -150,7 +196,7 @@ export function scene<A, E>(
   const agent = agentDe(options)
   return Effect.runPromise(
     provideInstance(dossier)(
-      Effect.flatMap(outilsDuMoteur(session, agent), ({ bash, write }) => corps(bash, write)),
+      Effect.flatMap(outilsDuMoteur(session, agent), ({ bash, write, fond }) => corps(bash, write, fond)),
     ).pipe(Effect.provide(moteur(session, agent, options)), Effect.provideService(LieuxCourants, monde.lieux)),
   )
 }

@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import { existsSync, mkdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { Cause, Effect, Exit, Fiber, Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { ChildProcessSpawner, make as faireUnLanceur } from "effect/unstable/process/ChildProcessSpawner"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
@@ -19,7 +19,7 @@ import { Permission } from "@/permission"
 import { SessionID } from "@/session/schema"
 import { disposeAllInstances } from "../fixture/fixture"
 import { applique, contexte, creerMonde, detruireMondes, ecrit, type Monde } from "./decor-bac"
-import { enAttente, lancer, scene, type Options } from "./decor-session"
+import { CLIC, dialoguer, enAttente, lancer, scene, type Demande, type Options, type Reponse } from "./decor-session"
 
 const DELAI = 60_000
 const HOME_REEL = process.env.HOME
@@ -28,10 +28,6 @@ const RAISON = "Il me faut ton jeton npm pour ce paquet."
 const COMMANDE = "echo bonjour"
 /** Comme l'application sur Mac : bac allumé, réseau ouvert. */
 const REGLAGES = { sandbox: { enabled: true, network: "allow" } } as const
-
-type Demande = Permission.Request
-type Reponse = Omit<Permission.ReplyInput, "requestID">
-const CLIC: Reponse = { reply: "once", interactive: true }
 
 interface Depart {
   readonly bac: Profile | undefined
@@ -105,41 +101,12 @@ interface Issue {
 const appeler = Effect.fn(function* (
   bash: Parameters<typeof lancer>[0],
   appel: Record<string, string>,
-  repondre: (demande: Demande) => readonly Reponse[] = () => [],
+  repondre?: (demande: Demande) => readonly Reponse[],
 ) {
-  const permission = yield* Permission.Service
-  const demandes: Demande[] = []
   const avant = departs.length
-  const ecran = yield* Effect.forkChild(
-    Effect.gen(function* () {
-      while (true) {
-        for (const demande of yield* permission.list()) {
-          if (demandes.some(({ id }) => id === demande.id)) continue
-          demandes.push(demande)
-          const reponses = repondre(demande)
-          if (reponses.length === 0) return yield* Effect.die(new Error(`question inattendue : ${demande.permission}`))
-          for (const reponse of reponses) yield* permission.reply({ requestID: demande.id, ...reponse })
-        }
-        yield* Effect.sleep("10 millis")
-      }
-    }),
-  )
-  const issue = yield* Effect.raceFirst(
-    lancer(bash, `appel-${avant}-${Math.random()}`, { description: "essai", ...appel }).pipe(Effect.exit),
-    Fiber.join(ecran),
-  )
-  yield* Fiber.interrupt(ecran)
-  const rendu = Exit.isSuccess(issue) ? issue.value : undefined
-  const texte = Exit.isFailure(issue)
-    ? `refus : ${String(Cause.squash(issue.cause))} ${causeDe(Cause.squash(issue.cause))}`
-    : typeof rendu === "object" && rendu !== null && "output" in rendu
-      ? String(rendu.output)
-      : JSON.stringify(rendu)
-  return { demandes, texte, departs: departs.slice(avant) } satisfies Issue
+  const issue = yield* dialoguer(bash, { description: "essai", ...appel }, repondre)
+  return { ...issue, departs: departs.slice(avant) } satisfies Issue
 })
-
-/** `Effect.tryPromise` range l'erreur de l'outil dans la sienne. */
-const causeDe = (erreur: unknown) => (erreur instanceof Error && erreur.cause ? String(erreur.cause) : "")
 
 let rang = 0
 /** Une conversation neuve, un seul appel. */
@@ -529,10 +496,11 @@ describe("kua sans accord", () => {
     expect(ouverte(monde, await jouer(monde, { command: COMMANDE }, () => [CLIC], options))).toBe(true)
   }, DELAI)
 
-  test("l'agent sait ce qu'une commande sans clic ne voit pas, et comment demander ; pas un processus de fond", () => {
+  test("l'agent sait ce qu'une commande sans clic ne voit pas, et comment demander ; un processus de fond, pareil", () => {
     const mac = { plateforme: "darwin", client: "vscode" } as const
     expect(consignesDuShell("Outil.", mac)).toContain("`personal_files`")
     expect(consignesDuShell("Outil.", { ...mac, client: "cli" })).toBe("Outil.")
-    expect(consignesDeLArrierePlan("Outil.", mac)).not.toContain("personal_files")
+    expect(consignesDeLArrierePlan("Outil.", mac)).toContain("`personal_files`")
+    expect(consignesDeLArrierePlan("Outil.", { ...mac, client: "cli" })).toBe("Outil.")
   })
 })
