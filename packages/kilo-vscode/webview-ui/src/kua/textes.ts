@@ -194,7 +194,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "ui.approval.source.protection": "parce que la protection de Kua l'entoure",
     "kua.refus.seul": "Tu as refusé cette action.",
     // Sous le refus qui a arrêté l'agent (kua/autre-solution.tsx). « demande » part comme un message de l'utilisateur.
-    "kua.apresRefus.commande": "Rien n'a été lancé. Dis-moi quoi faire à la place, ou demande une autre solution.",
+    "kua.apresRefus.commande": "Cette commande n'a pas été lancée. Dis-moi quoi faire à la place, ou demande une autre solution.",
     "kua.apresRefus.outil": "L'agent s'est arrêté là. Dis-moi quoi faire à la place, ou demande une autre solution.",
     "kua.apresRefus.bouton": "Une autre solution",
     "kua.apresRefus.demande":
@@ -219,7 +219,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
   en: {
     "ui.approval.source.protection": "because Kua's protection surrounds it",
     "kua.refus.seul": "You denied this action.",
-    "kua.apresRefus.commande": "Nothing was run. Tell me what to do instead, or ask for another solution.",
+    "kua.apresRefus.commande": "This command was not run. Tell me what to do instead, or ask for another solution.",
     "kua.apresRefus.outil": "The agent stopped there. Tell me what to do instead, or ask for another solution.",
     "kua.apresRefus.bouton": "Another solution",
     "kua.apresRefus.demande":

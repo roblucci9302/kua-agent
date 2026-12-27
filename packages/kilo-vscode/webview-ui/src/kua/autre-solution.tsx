@@ -19,7 +19,7 @@ export function AutreSolution(props: { readonly?: boolean }) {
     return !demande || !session.getParts(demande.id).some((part) => part.type === "text" && !part.synthetic)
   }
 
-  /** Ce que Kua dit sous le refus : « commande » (rien n'a été lancé), « outil », ou rien. */
+  /** Ce que Kua dit sous le refus : « commande » (elle n'a pas été lancée), « outil », ou rien. */
   const refus = createMemo(() => {
     if (props.readonly || session.currentSession()?.parentID) return
     if (session.status() !== "idle" || session.submitting() || session.revert()) return

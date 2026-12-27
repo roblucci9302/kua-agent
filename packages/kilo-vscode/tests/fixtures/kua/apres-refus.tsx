@@ -127,7 +127,7 @@ const emit = async (data: { type: string; [key: string]: unknown }) => {
 const SEUL = "The user rejected permission to use this specific tool call."
 const AVEC = "The user rejected permission to use this specific tool call with the following feedback: lance les essais"
 const PHRASES = {
-  commande: "Rien n'a été lancé. Dis-moi quoi faire à la place, ou demande une autre solution.",
+  commande: "Cette commande n'a pas été lancée. Dis-moi quoi faire à la place, ou demande une autre solution.",
   outil: "L'agent s'est arrêté là. Dis-moi quoi faire à la place, ou demande une autre solution.",
 }
 const DEMANDE =
@@ -270,7 +270,7 @@ const CAS: Record<string, () => Promise<void>> = {
   async anglais() {
     langue.value = "en"
     await session("english", [["bash", SEUL]])
-    assert.equal(phrase(), "Nothing was run. Tell me what to do instead, or ask for another solution.")
+    assert.equal(phrase(), "This command was not run. Tell me what to do instead, or ask for another solution.")
     assert.equal(bouton()?.textContent?.trim(), "Another solution")
     bouton()!.click()
     await settle()

@@ -8,8 +8,8 @@ import * as banc from "../mesurer-coque.mjs";
 import { document, evaluer, h } from "./document.mjs";
 
 const TEXTES = {
-  fr: { phrase: "Rien n'a été lancé. Dis-moi quoi faire à la place, ou demande une autre solution.", bouton: "Une autre solution" },
-  en: { phrase: "Nothing was run. Tell me what to do instead, or ask for another solution.", bouton: "Another solution" },
+  fr: { phrase: "Cette commande n'a pas été lancée. Dis-moi quoi faire à la place, ou demande une autre solution.", bouton: "Une autre solution" },
+  en: { phrase: "This command was not run. Tell me what to do instead, or ask for another solution.", bouton: "Another solution" },
 };
 
 async function jouer(langue, { phrase = TEXTES[langue].phrase, bouton = TEXTES[langue].bouton, zones = 1 } = {}) {

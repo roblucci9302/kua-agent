@@ -2182,8 +2182,8 @@ async function mesurerAgentAccord(_workbench, { port, etat, espace, modeAgent, o
 }
 
 const PHRASE_APRES_REFUS = {
-  fr: "Rien n'a été lancé. Dis-moi quoi faire à la place, ou demande une autre solution.",
-  en: "Nothing was run. Tell me what to do instead, or ask for another solution.",
+  fr: "Cette commande n'a pas été lancée. Dis-moi quoi faire à la place, ou demande une autre solution.",
+  en: "This command was not run. Tell me what to do instead, or ask for another solution.",
 };
 const BOUTON_APRES_REFUS = { fr: "Une autre solution", en: "Another solution" };
 const EXPR_APRES_REFUS = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
