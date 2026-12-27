@@ -32,6 +32,12 @@ export const marquer = (regles: Permission.Ruleset): Permission.Ruleset =>
   regles.map((regle) => (regle.permission === "bash" ? { ...regle, [MARQUE]: true } : regle))
 /** La même règle, écrite par le moteur et par quelqu'un, en fait deux : la seconde seule fait céder une permission. */
 export const estDuMoteur = (regle: Permission.Rule) => MARQUE in regle
+/** La règle telle que quelqu'un l'écrirait : notre marque ne sort pas du moteur. */
+export function sansMarque(regle: Permission.Rule): Permission.Rule {
+  if (!(MARQUE in regle)) return regle
+  const { [MARQUE]: _, ...nue } = regle
+  return nue
+}
 
 /** Atteste que cette ligne, lue par l'outil, partira dans le bac fermé. Seuls `bash` et `background_process` l'appellent. */
 export const attester = <T extends object>(demande: T, ligne: Ligne): T => ({ ...demande, [ATTESTE]: ligne })
