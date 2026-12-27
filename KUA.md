@@ -177,7 +177,8 @@ Ajouté :
   coupé pour ce seul mode. Repères de
   l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
-  fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
+  fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Une étape de la connexion manquée écrit aussi les
+  dernières lignes de l'extension (`decrireHote`), sans aucun secret. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
   Script de préparation d'un projet (M12b-2 bis, modes `agent-script` et `agent-script-tache`, scénario `script.json`,
