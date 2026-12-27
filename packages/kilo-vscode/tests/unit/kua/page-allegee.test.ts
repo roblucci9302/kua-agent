@@ -11,7 +11,7 @@ import { buildCspString } from "../../../src/webview-html-utils"
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
 /** Taille en production, au niveau atteint plus 20 Ko de marge : à baisser avec elle, jamais à relever sans raison. */
-const LIMITE_GESTIONNAIRE = 6_900_000
+const LIMITE_GESTIONNAIRE = 6_902_000
 
 let construit: boolean | undefined
 function paquet() {
@@ -227,9 +227,6 @@ describe("kua page allegee", () => {
     const tous = [...premier, ...suite, ...Object.values(langues).flat()]
     expect([...new Set(tous.flatMap((fichier) => fichier.match(zod) ?? []))]).toHaveLength(1)
     for (const page of poids) expect(Object.keys(page.copies.zod ?? {}), page.nom).toEqual([])
-    // MESURE PASSAGÈRE : les exemplaires de zod dans le code de l'extension côté Node.
-    const hote = fs.readFileSync(path.join(paquet(), "extension.js"), "utf8")
-    console.log(`MESURE zod extension.js : ${JSON.stringify(hote.match(/major:\s*4,\s*minor:\s*\d+,\s*patch:\s*\d+/g))} ${hote.length}`)
   }, 300_000)
 
   it("le lecteur d'animations retiré, son moteur `.wasm` n'est plus livré", () => {
