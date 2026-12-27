@@ -14,6 +14,9 @@ const REMEDES: Readonly<Record<string, string>> = { open: "projet", restart: "mo
 /** Le bac fermé d'une commande sans clic ne se prépare pas (`pasPrepare`, opencode/src/kua/bac-clic.ts). */
 const PAS_PREPARE = "This command was not run: Kua could not prepare its protection."
 
+/** Le dossier d'un programme en arrière-plan n'existe plus (`preparer`, opencode/src/kua/bac-arriere-plan.ts). */
+const DISPARU = /This command was not run: the folder "(.*)" it runs in no longer exists\./
+
 /** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
 export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
   const [, dossier, remede] = DEPLACE.exec(erreur) ?? []
@@ -25,6 +28,12 @@ export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefine
   if (erreur.includes(PAS_PREPARE)) {
     const cle = "kua.refus.ferme" as UiI18nKey // as : même raison que plus bas
     const texte = t(cle)
+    return texte === cle ? undefined : texte
+  }
+  const disparu = DISPARU.exec(erreur)?.[1]
+  if (disparu !== undefined) {
+    const cle = "kua.refus.disparu" as UiI18nKey // as : même raison que plus bas
+    const texte = t(cle, { dossier: disparu })
     return texte === cle ? undefined : texte
   }
   const refus = REFUS.exec(erreur)

@@ -194,6 +194,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
     "kua.refus.ferme":
       "Cette commande n'a pas été lancée : Kua n'a pas pu préparer sa protection. L'agent peut continuer.",
+    "kua.refus.disparu": "Cette commande n'a pas été lancée : son dossier, {{dossier}}, n'existe plus.",
     "kua.refus.deplace.projet":
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Dans Kua, ouvre le vrai dossier au lieu d'un lien vers lui, ou remets le dossier d'origine à sa place.",
     "kua.refus.deplace.moteur":
@@ -205,6 +206,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.seul": "You denied this action.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
     "kua.refus.ferme": "This command was not run: Kua could not prepare its protection. The agent can go on.",
+    "kua.refus.disparu": "This command was not run: its folder, {{dossier}}, no longer exists.",
     "kua.refus.deplace.projet":
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. In Kua, open the real folder instead of a link to it, or put the original folder back.",
     "kua.refus.deplace.moteur":
@@ -302,6 +304,8 @@ const CONTEXTE: Record<Langue, Record<string, string>> = {
     "kua.arriere.stop": "Arrêter la commande en arrière-plan",
     "kua.arriere.restart": "Relancer la commande en arrière-plan",
     "kua.arriere.autre": "Commande en arrière-plan",
+    "kua.arriere.aide":
+      "Sans ton accord, ce programme ne lit ni ton dossier personnel, hors du projet, ni les variables de ton terminal. S'il en a besoin, l'agent peut te le demander.",
     "kua.arriere.champ.Command": "Commande",
     "kua.arriere.champ.Description": "Description",
     "kua.arriere.champ.Process id": "Identifiant",
@@ -326,6 +330,8 @@ const CONTEXTE: Record<Langue, Record<string, string>> = {
     "kua.arriere.stop": "Stop background process",
     "kua.arriere.restart": "Restart background process",
     "kua.arriere.autre": "Background process",
+    "kua.arriere.aide":
+      "Without your approval, this program can read neither your home folder, outside the project, nor your terminal's variables. If it needs them, the agent can ask you.",
     "kua.arriere.champ.Command": "Command",
     "kua.arriere.champ.Description": "Description",
     "kua.arriere.champ.Process id": "Process id",
@@ -406,6 +412,8 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.sansRaison": "L'agent n'a pas donné de raison.",
     "kua.sortie.description": "Description donnée par l'agent :",
     "kua.sortie.dossier": "Elle tourne dans un autre dossier que ton projet :",
+    "kua.sortie.persistant":
+      "Ce programme continuera après la fermeture de Kua, et gardera cet accès jusqu'à ce qu'il s'arrête.",
     "kua.sortie.fin": "Commande longue ({{lignes}} lignes). Elle finit par :",
   },
   en: {
@@ -421,6 +429,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.sansRaison": "The agent gave no reason.",
     "kua.sortie.description": "Description given by the agent:",
     "kua.sortie.dossier": "It runs in a folder other than your project:",
+    "kua.sortie.persistant": "This program will go on after Kua closes, and will keep this access until it stops.",
     "kua.sortie.fin": "Long command ({{lignes}} lines). It ends with:",
   },
 }

@@ -5,6 +5,7 @@ import * as vscode from "vscode"
 import type { Event, KiloClient } from "@kilocode/sdk/v2/client"
 import { registerToggleAutoApprove } from "../../../src/commands/toggle-auto-approve"
 import type { KiloConnectionService } from "../../../src/services/cli-backend/connection-service"
+import { separerLAide } from "../../../webview-ui/src/kua/arriere"
 import { finDeCommande, lireSortie } from "../../../webview-ui/src/kua/sortie-lecture"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 import { jouerCarte } from "./decor-carte"
@@ -133,5 +134,34 @@ describe("kua sans accord : ecran", () => {
     expect(traduireRefus("Error: ENOENT", t("fr"))).toBeUndefined()
     // Écrite par le moteur, que cet essai ne charge pas.
     expect(await Bun.file(new URL("../../../../opencode/src/kua/bac-clic.ts", import.meta.url)).text()).toContain(phrase)
+  })
+
+  it("un serveur qui survit à Kua : la carte dit qu'il garde cet accès", async () => {
+    await jouerCarte("carte-sortie", ["persistant"])
+    for (const persistant of [false, "oui", undefined])
+      expect(lireSortie({ toolName: "bash", args: { fichiersPersonnels: { persistant } } })).not.toHaveProperty("persistant")
+  })
+
+  it("un programme en arrière-plan qui bute sur la fermeture : la carte garde sa sortie, sans la phrase du moteur", async () => {
+    const moteur = await Bun.file(new URL("../../../../opencode/src/kua/bac-clic.ts", import.meta.url)).text()
+    const aide = /AIDE_DE_FOND =\s+"([^"]+)"/.exec(moteur)?.[1]
+    if (!aide) throw new Error("pas pu vérifier : la phrase du moteur a changé de place")
+    expect(separerLAide(`${aide}\n\nid: bgp_1\n\nstatus: ready`)).toEqual({ aide: true, reste: "id: bgp_1\n\nstatus: ready" })
+    expect(separerLAide(`npm ERR!\n${aide}`)).toEqual({ aide: false, reste: `npm ERR!\n${aide}` })
+    expect(separerLAide(undefined)).toEqual({ aide: false, reste: undefined })
+    for (const langue of ["fr", "en"]) expect(texteKua(langue, "kua.arriere.aide")).toBeString()
+  })
+
+  it("le dossier d'un programme n'existe plus : la carte le nomme, en français et en anglais", async () => {
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const t = (langue: string) => (cle: string, valeurs?: Record<string, string | number | boolean>) =>
+      (texteKua(langue, cle) ?? cle).replace("{{dossier}}", String(valeurs?.dossier))
+    const moteur = await Bun.file(new URL("../../../../opencode/src/kua/bac-arriere-plan.ts", import.meta.url)).text()
+    const phrase = /`(This command was not run: the folder [^`]+)`/.exec(moteur)?.[1]?.replace("${nu.cwd}", "/projet/site")
+    if (!phrase) throw new Error("pas pu vérifier : la phrase du moteur a changé de place")
+    expect(traduireRefus(`Error: ${phrase}`, t("fr"))).toBe(
+      "Cette commande n'a pas été lancée\u00a0: son dossier, /projet/site, n'existe plus.",
+    )
+    expect(traduireRefus(`Error: ${phrase}`, t("en"))).toBe("This command was not run: its folder, /projet/site, no longer exists.")
   })
 })

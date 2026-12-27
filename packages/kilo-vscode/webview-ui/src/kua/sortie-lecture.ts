@@ -13,6 +13,8 @@ export interface Sortie {
   motif?: "serveur"
   /** La commande reste dans le bac : elle demande seulement à lire les fichiers personnels. */
   fichiers?: true
+  /** Ce programme survit à Kua, et garde cet accès. */
+  persistant?: true
 }
 
 const LIGNES_COURTES = 4
@@ -31,6 +33,7 @@ type Cle =
   | "sansRaison"
   | "description"
   | "dossier"
+  | "persistant"
   | "fin"
 
 /** Un texte de cette carte. Il n'existe que chez Kua : le dictionnaire hérité ne connaît pas ces clés. */
@@ -47,7 +50,8 @@ export function lireSortie(demande: Pick<PermissionRequest, "toolName" | "args">
   const args: Record<string, unknown> = demande.args ?? {}
   if (demande.toolName === "bash" && "fichiersPersonnels" in args) {
     const lue: Record<string, unknown> = { ...(typeof args.fichiersPersonnels === "object" ? args.fichiersPersonnels : {}) }
-    return { fichiers: true, raison: texte(lue.raison), dossier: texte(lue.dossier) }
+    const persistant = lue.persistant === true ? { persistant: true as const } : {}
+    return { fichiers: true, raison: texte(lue.raison), dossier: texte(lue.dossier), ...persistant }
   }
   if (demande.toolName !== "sandbox_escalation" || !("horsDuBac" in args)) return undefined
   // Mal formée, elle reste une sortie : l'avertissement paraît, sans la raison.

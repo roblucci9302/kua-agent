@@ -4,6 +4,18 @@ import { texteKua } from "./textes"
 // La durée de vie (« lifetime: session ») est un réglage du moteur, pas une information pour l'utilisateur.
 export const rangeesArriere = (rangees: [string, string][]) => rangees.filter(([champ]) => champ !== "lifetime")
 
+/**
+ * Ce que le moteur dit à l'agent quand un programme a buté sur la fermeture : en anglais, en tête de sa réponse
+ * (`AIDE_DE_FOND`, opencode/src/kua/bac-clic.ts). La carte le dit autrement à l'utilisateur, et montre le reste.
+ */
+const AIDE = "Without a click from the user, a background process cannot read"
+
+export function separerLAide(sortie: string | undefined): { aide: boolean; reste: string | undefined } {
+  if (!sortie?.startsWith(AIDE)) return { aide: false, reste: sortie }
+  const fin = sortie.indexOf("\n\n")
+  return { aide: true, reste: fin < 0 ? undefined : sortie.slice(fin + 2) }
+}
+
 /** La valeur à l'écran : un état du moteur est traduit, le reste est montré tel quel. */
 export const valeurArriere = (langue: string, champ: string, valeur: string) =>
   (champ === "Status" ? texteKua(langue, `kua.arriere.etat.${valeur}`) : undefined) ?? valeur
