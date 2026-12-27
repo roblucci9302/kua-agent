@@ -217,6 +217,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const prete = await preparer(requete, fournisseur, appel, outils.table)
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
+  suivi.connu.champsAdaptes = prete.champsAdaptes
   if (!estOuvert(prete.modele)) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
   if (!estAbordable(prete.modele, outils.reglages.plafonds)) throw new RefusKua(424, "kua_fournisseur", { motif: "plafond_trop_bas" })
 

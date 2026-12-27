@@ -339,7 +339,7 @@ jobs:
         passerelle compte refus >=21
         passerelle compte vol >=14
         passerelle compteur >=17
-        passerelle demande >=23
+        passerelle demande >=24
         passerelle erreurs >=17
         passerelle fuites >=5
         passerelle liste >=9

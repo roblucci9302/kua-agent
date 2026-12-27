@@ -107,7 +107,7 @@ Par modèle servi : `fournisseur`, `format`, `modele`, `nom`, `role`, `sortieMax
   types au coût réel (`USAGE_TYPE`, dans `liste.ts`). C'est une indication : la limite se décompte au coût réel.
 - `images`, `temperature` et `reflexion` sont des annonces : la passerelle ne refuse rien à cause d'elles. Au format
   d'Anthropic, elle traduit ou retire ce que le modèle refuserait d'après la table : température, budget de réflexion,
-  réflexion coupée, outil imposé (`outilImpose`).
+  réflexion coupée, outil imposé (`outilImpose`). Le journal dit combien de champs ont été adaptés (`champsAdaptes`).
 
 Les cinq octets par jeton et l'usage type sont des estimations, à remplacer par des mesures.
 

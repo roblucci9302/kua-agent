@@ -28,7 +28,7 @@ const REGLES: Record<NomFormat, Regle> = {
   chat: corpsChat,
 }
 
-function finaliser(fournisseur: NomFournisseur, corps: Objet, modele: Modele): { corps: Objet; sortie: number } {
+function finaliser(fournisseur: NomFournisseur, corps: Objet, modele: Modele): { corps: Objet; sortie: number; adaptes?: number } {
   const { sortieMax } = modele
   const reglages = FOURNISSEURS[fournisseur]
   if (reglages.format === "chat") return finaliserChat(corps, sortieMax, reglages.champSortie)
@@ -47,7 +47,7 @@ async function lireTexte(requete: Request): Promise<string> {
   return new TextDecoder("utf-8", { fatal: true }).decode(octets)
 }
 
-export type DemandePrete = { modele: Modele; corps: string; sortie: number; montant: number; champsRetires: number; cacheLong: boolean }
+export type DemandePrete = { modele: Modele; corps: string; sortie: number; montant: number; champsRetires: number; champsAdaptes: number; cacheLong: boolean }
 
 /** Le plus que la demande puisse coûter. Un jeton de texte couvre au moins un octet. */
 function majorer(modele: Modele, corps: Objet, texte: string, sortie: number, contexte: Contexte): number {
@@ -79,11 +79,11 @@ export async function preparer(
     const propre = enregistrement(REGLES[FOURNISSEURS[fournisseur].format](recu, contexte))
     const modele = trouverModele(table, fournisseur, appel.modele ?? String(propre.model))
     if (!modele) throw new RefusKua(400, "kua_route", { motif: "modele" })
-    const { corps, sortie } = finaliser(fournisseur, propre, modele)
+    const { corps, sortie, adaptes = 0 } = finaliser(fournisseur, propre, modele)
     const texte = JSON.stringify(corps)
     const montant = majorer(modele, corps, texte, sortie, contexte)
     const { champsRetires, cacheLong } = contexte
-    return { modele, corps: texte, sortie, montant, champsRetires, cacheLong }
+    return { modele, corps: texte, sortie, montant, champsRetires, champsAdaptes: adaptes, cacheLong }
   } catch (erreur) {
     if (erreur instanceof RefusKua) throw erreur
     // JSON ou UTF-8 illisible, imbrication trop profonde, client parti pendant l'envoi : même réponse.
