@@ -1008,7 +1008,8 @@ Marqués `kua_change` :
   liste. De cargo se lisent les dépendances déjà téléchargées (`~/.cargo/registry`), jamais ses accès ni ses
   réglages. Essai : `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
   Reste : tout autre programme du `PATH` rangé hors de la liste demande un clic (conda, Homebrew installé chez l'utilisateur,
-  un dossier de scripts personnel) ; cargo aussi, quand `~/.cargo/config.toml` existe, car ce fichier peut porter un jeton.
+  un dossier de scripts personnel). `~/.cargo/config.toml` peut porter un jeton : cargo tourne sans lui, et ce qu'il règle
+  (un registre privé, un autre éditeur de liens) demande un clic.
   Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
   `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
   commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.

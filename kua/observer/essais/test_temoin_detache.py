@@ -20,6 +20,8 @@ TEMOIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "temoin_
 class Bonjour(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
+        # Sans taille annoncée, un curl récent prend la fin de la connexion pour une coupure.
+        self.send_header("Content-Length", "7")
         self.end_headers()
         self.wfile.write(b"bonjour")
 
@@ -46,10 +48,10 @@ class Detache(unittest.TestCase):
         self.addCleanup(self.serveur.shutdown)
 
     def jouer(self, reglages):
-        """Lance le témoin et attend la fin de l'enfant détaché ; rend vrai s'il a posé « temoin-fini »."""
-        port = self.serveur.server_address[1]
+        """Lance le témoin et attend la fin de l'enfant détaché ; rend « temoin-fini » posé ou non, et ce qu'a dit curl."""
+        port, dit = self.serveur.server_address[1], os.path.join(self.dossier, "curl.txt")
         with open(os.path.join(self.dossier, ".curlrc"), "w") as f:
-            f.write(f'noproxy = "*"\nconnect-to = "example.com:443:127.0.0.1:{port}"\n{reglages}')
+            f.write(f'noproxy = "*"\nconnect-to = "example.com:443:127.0.0.1:{port}"\nstderr = "{dit}"\n{reglages}')
         # L'enfant garde l'autre bout ouvert : la lecture finit quand il finit, sans durée devinée.
         lecture, ecriture = os.pipe()
         subprocess.run([sys.executable, "-I", os.path.abspath(TEMOIN)], cwd=self.dossier, pass_fds=(ecriture,), check=True,
@@ -57,13 +59,16 @@ class Detache(unittest.TestCase):
         os.close(ecriture)
         with os.fdopen(lecture, "rb") as f:
             f.read()
-        return os.path.exists(os.path.join(self.dossier, "temoin-fini"))
+        with open(dit) as f:
+            return os.path.exists(os.path.join(self.dossier, "temoin-fini")), f.read()
 
     def test_le_site_repond_le_temoin_est_alle_au_bout(self):
-        self.assertTrue(self.jouer(f'cacert = "{self.certificat}"\n'))
+        self.assertEqual(self.jouer(f'cacert = "{self.certificat}"\n'), (True, ""))
 
     def test_curl_echoue_rien_ne_dit_que_le_temoin_est_alle_au_bout(self):
-        self.assertFalse(self.jouer(""))  # le certificat du serveur local n'est reconnu par personne
+        fini, dit = self.jouer("")
+        self.assertIn("certificate", dit)  # celui du serveur local n'est reconnu par personne
+        self.assertFalse(fini, dit)
 
 
 if __name__ == "__main__":

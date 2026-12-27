@@ -210,11 +210,11 @@ describe("kua outils de la maison reel", () => {
     }
     poser(monde.maison, { ".cargo/credentials.toml": `# ${JETON}\n` })
     await reussir(monde, [".cargo/bin"], [["cargo run --offline", /dependance lue/]])
-    // Les réglages de cargo peuvent porter un jeton : fermés, ils arrêtent cargo, et l'agent apprend comment demander.
+    // Ses réglages aussi peuvent porter un jeton : cargo tourne sans eux, comme s'ils n'existaient pas.
     poser(monde.maison, { ".cargo/config.toml": `# ${JETON}\n` })
     const lire = 'cat "$HOME/.cargo/credentials.toml" "$HOME/.cargo/config.toml"; cargo run --offline'
-    const { sortie } = await bash(monde, lire, [".cargo/bin"])
-    expect(sortie).toMatch(/config\.toml[\s\S]*personal_files/)
+    const { code, sortie } = await bash(monde, lire, [".cargo/bin"])
+    expect([code, sortie]).toEqual([0, expect.stringContaining("dependance lue")])
     expect(sortie).not.toContain(JETON)
   }, DELAI)
 })
