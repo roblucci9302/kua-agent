@@ -1,0 +1,10 @@
+{
+  "name": "kua-surveillance",
+  "description": "Programmes que surveillance-reel.test.ts lance dans le bac a sable ; rien n'en part dans le produit.",
+  "private": true,
+  "dependencies": {
+    "@parcel/watcher": "2.6.0",
+    "fsevents": "2.3.3",
+    "vite": "8.4.6"
+  }
+}

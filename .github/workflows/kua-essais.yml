@@ -457,7 +457,16 @@ jobs:
         with:
           cache: false
 
+      # Avant les essais, et hors du bac : eux ne joignent aucun site. Aucun script d'installation, versions et empreintes
+      # figees (kua/surveillance/). S'il manque, seuls les essais de surveillance echouent, en le disant.
+      - name: Paquets des essais de surveillance
+        run: |
+          cp -R kua/surveillance "${RUNNER_TEMP}/surveillance"
+          npm ci --prefix "${RUNNER_TEMP}/surveillance" --ignore-scripts --no-audit --no-fund
+          echo "KUA_ESSAI_PAQUETS=${RUNNER_TEMP}/surveillance" >> "${GITHUB_ENV}"
+
       - name: Essais du bac a sable
+        if: ${{ !cancelled() }}
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
         run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"
