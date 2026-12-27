@@ -174,6 +174,7 @@ import { installerReglagesEditeur } from "./reglages-editeur.mjs";
 import { installerArriereSansClic } from "./arriere-sans-clic.mjs";
 import { installerSansClic } from "./sans-clic.mjs";
 import { installerVerificateurs } from "./verificateurs.mjs";
+import { armer, RECU, viser } from "./viser.mjs";
 
 // Mesures attendues (design-system § 3), en pixels CSS.
 const HAUTEUR_TITRE = 40;
@@ -4477,6 +4478,14 @@ export async function attendreStable(lire, { voulu = () => true, delaiMs } = {})
   return posee ? posee.lu : derniere;
 }
 
+// Un clic gauche qui sait s'il a touché sa cible (viser.mjs) ; null si elle est absente.
+function cliquerVise(client, document, trouver, temoin, lire, cliquer) {
+  return viser({
+    lire, cliquer, dire: console.log, delaiMs: DELAI_CAPACITE_MS, attendreValeur: (faire) => attendreValeur(faire, DELAI_MENU_MS),
+    armer: () => client.evaluer(armer(document, `(() => { ${OUTILS_PAGE} return (${trouver}); })()`, temoin)), recu: () => client.evaluer(RECU),
+  }).catch((erreur) => { throw erreur.message.startsWith("pas pu vérifier") ? new EchecDemarrage(erreur.message) : erreur; });
+}
+
 // Clic (ou survol, ou clic droit) sur l'élément que rend `trouver`, une expression qui lit `d` (le document visé) et `visible`.
 async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {}) {
   const lire = () => client.evaluer(`(() => { ${OUTILS_PAGE}
@@ -4485,7 +4494,11 @@ async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {
     el.scrollIntoView({ block: 'nearest' }); const o = cadre ? cadre.getBoundingClientRect() : { left: 0, top: 0 }; const r = el.getBoundingClientRect();
     return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2,
       texte: (el.textContent || '').replace(/\\s+/g, ' ').trim(), nom: el.getAttribute('aria-label') }; })()`);
-  // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
+  if (geste === "clic") return (await cliquerVise(client, dansAgent ? DOC_AGENT : "document", trouver, undefined, lire, async ({ x, y }) => {
+    await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    for (const type of ["mousePressed", "mouseReleased"]) await client.envoyer("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  }))?.point ?? null;
+  // Deux lectures au même endroit : un menu qui glisse encore n'est pas visé.
   let avant = null;
   const centre = await attendreValeur(async () => {
     const lu = await lire();
@@ -4496,7 +4509,7 @@ async function pointer(client, trouver, { dansAgent = true, geste = "clic" } = {
   if (!centre) return null;
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", x: centre.x, y: centre.y });
   if (geste === "survol") return centre;
-  const souris = { x: centre.x, y: centre.y, button: geste === "droit" ? "right" : "left", clickCount: 1 };
+  const souris = { x: centre.x, y: centre.y, button: "right", clickCount: 1 };
   await client.envoyer("Input.dispatchMouseEvent", { type: "mousePressed", ...souris });
   await client.envoyer("Input.dispatchMouseEvent", { type: "mouseReleased", ...souris });
   return centre;
@@ -4970,26 +4983,21 @@ async function ouvrirGestionnaire({ etat, port, options }) {
 
 // Un clic sur un élément du panneau, envoyé à la FENÊTRE comme celui d'une personne : envoyé à la page du panneau, il ne
 // déplacerait pas le clavier comme un vrai, et la touche Entrée ne prouverait rien.
-async function cliquerDansLePanneau(wb, panneau, trouver) {
+// `temoin` : une expression lue dans le panneau à l'instant du clic, rendue avec lui.
+async function cliquerDansLePanneau(wb, panneau, trouver, temoin) {
   const lire = () => panneau.evaluer(`(() => { ${OUTILS_PAGE} const cadre = document.getElementById('${ID_CADRE_AGENT}'); const d = cadre?.contentDocument;
     const el = d && (${trouver}); if (!el || !visible(el)) return null; el.scrollIntoView({ block: 'nearest' });
     const o = cadre.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2 }; })()`);
-  // Deux lectures au même endroit : un menu qui glisse encore n'est pas cliqué.
-  let avant = null;
-  const dedans = await attendreValeur(async () => {
-    const lu = await lire();
-    const immobile = lu && avant && lu.x === avant.x && lu.y === avant.y;
-    avant = lu;
-    return immobile ? lu : null;
-  }, DELAI_MENU_MS);
-  const cadre = dedans && await wb.evaluer(`(() => { ${OUTILS_PAGE} const f = [...document.querySelectorAll('iframe')].find((i) => visible(i)
+  const cadre = await wb.evaluer(`(() => { ${OUTILS_PAGE} const f = [...document.querySelectorAll('iframe')].find((i) => visible(i)
     && i.src.includes('extensionId=${ID_AGENT}') && !i.src.includes('purpose=webviewView'));
     if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.left, y: r.top }; })()`);
   if (!cadre) return false;
-  const point = { x: cadre.x + dedans.x, y: cadre.y + dedans.y };
-  await wb.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
-  for (const type of ["mousePressed", "mouseReleased"]) await wb.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-  return true;
+  const vise = await cliquerVise(panneau, DOC_AGENT, trouver, temoin, lire, async (dedans) => {
+    const point = { x: cadre.x + dedans.x, y: cadre.y + dedans.y };
+    await wb.envoyer("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    for (const type of ["mousePressed", "mouseReleased"]) await wb.envoyer("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  });
+  return vise ? { temoin: vise.recu?.temoin ?? null } : false;
 }
 
 // Où est le clavier : dans la fenêtre, et dans le panneau du gestionnaire.
@@ -5131,13 +5139,13 @@ const TITRE_PRESENTATION = "Tâches parallèles. Copies séparées.";
 const EXPR_TEXTE_FIL = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent ?? ''`;
 
 // Le bouton de copie sous la bulle de rang donné : survol de la bulle, puis un vrai clic dans la fenêtre.
-async function copierDepuisBulle(contexte, rang) {
+async function copierDepuisBulle(contexte, rang, temoin) {
   const { etat } = contexte;
   const [wb, panneau] = [etat.client, etat.clientAgent];
   const bulle = `[...d.querySelectorAll('[data-component="user-message"]')][${rang}]`;
   await pointer(panneau, `${bulle}?.querySelector('[data-slot="user-message-text"]')`, { geste: "survol" });
   const bouton = `[...(${bulle}?.querySelectorAll('[data-slot="user-message-copy-wrapper"] button') ?? [])].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(COPIER_JUSQU_ICI)})`;
-  return cliquerDansLePanneau(wb, panneau, bouton);
+  return cliquerDansLePanneau(wb, panneau, bouton, temoin);
 }
 
 // Attend une copie de plus, puis juge son nom, son fil et sa zone de saisie.
@@ -5208,8 +5216,9 @@ async function mesurerAgentCopieGestionnaire(_workbench, contexte) {
   if (rate()) return resultats;
   envoyees = requetesDe(espace).length;
   avant = (await client.evaluer(EXPR_ONGLETS_GESTIONNAIRE)).length;
-  const enCours = !(await client.evaluer(EXPR_TEXTE_FIL)).includes(FIN_REPONSE_LENTE);
-  const pendant = await copierDepuisBulle(contexte, 2);
+  const pendant = await copierDepuisBulle(contexte, 2, EXPR_TEXTE_FIL); // le fil à l'instant du clic
+  const enCours = !!pendant && !!pendant.temoin && !pendant.temoin.includes(FIN_REPONSE_LENTE);
+  if (pendant?.temoin?.includes(FIN_REPONSE_LENTE)) throw new EchecDemarrage("pas pu vérifier : la réponse lente était finie avant le clic");
   resultats.push(ligne("copie pendant la réponse : bouton sous la demande en cours", "cliqué, réponse pas finie", !pendant ? "introuvable" : enCours ? "cliqué, réponse pas finie" : "réponse déjà finie", !!pendant && enCours));
   if (!pendant) return resultats;
   resultats.push(...await jugerCopie(contexte, "copie pendant la réponse", { avant, nom: "(copie 2)", bulles: ["COPIE-UN", "COPIE-DEUX"], saisie: Q_LENTE }));
