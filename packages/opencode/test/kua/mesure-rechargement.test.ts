@@ -17,8 +17,19 @@ const PATH = [path.dirname(NODE), path.dirname(BUN), "/usr/bin:/bin:/usr/sbin:/s
 
 interface Env {
   readonly nom: string
-  readonly bac?: Profile
+  readonly sorte: "hors" | "ordinaire" | "ferme"
   readonly regles: readonly string[]
+}
+
+/** 1 : `fs.watch` et Vite, pour repondre vite. 2 : tout le reste. */
+const ETAPE = process.env.KUA_MESURE_ETAPE ?? "1"
+const bacs = new Map<string, Promise<Profile>>()
+/** Le bac de ce monde-ci : celui du moteur, ordinaire ou ferme. */
+function bacDe(sorte: Env["sorte"], m: Monde) {
+  const cle = `${sorte} ${m.projet}`
+  const connu = bacs.get(cle) ?? applique(sorte === "ordinaire" ? profilDe(m) : fermerLaMaison(profilDe(m), m.projet, []))
+  bacs.set(cle, connu)
+  return connu
 }
 interface Ligne {
   t: number
@@ -39,9 +50,10 @@ function noter(env: string, sujet: string, geste: string, source: string, rendu:
 
 async function lancement(env: Env, monde: Monde, commande: string, args: string[]) {
   const environment = { ...process.env, PATH, HOME: monde.maison }
-  if (!env.bac) return { command: commande, args, env: environment }
+  if (env.sorte === "hors") return { command: commande, args, env: environment }
+  const bac = await bacDe(env.sorte, monde)
   const rendu = await Effect.runPromise(
-    Effect.scoped(confine(env.bac, { command: commande, args, cwd: monde.projet, environment })),
+    Effect.scoped(confine(bac, { command: commande, args, cwd: monde.projet, environment })),
   )
   const texte = [...rendu.args]
   if (texte[0] !== "-p") throw new Error("le texte du profil n'est plus ou on l'attend")
@@ -106,7 +118,7 @@ const GESTES: readonly Geste[] = ["modifier", "creer", "renommer", "supprimer"]
 
 /** Fait le geste, de l'exterieur (ce processus, comme l'editeur) ou par une commande dans le meme bac. */
 async function agir(env: Env, monde: Monde, source: Source, geste: Geste, cible: string, autre: string) {
-  const acteur = source === "dehors" ? { nom: "hors", regles: [] } : env
+  const acteur: Env = source === "dehors" ? { nom: "hors", sorte: "hors", regles: [] } : env
   const p = await demarrer(acteur, monde, NODE, [path.join(monde.projet, "sonde.cjs"), geste, cible, autre])
   await attendre(() => p.fini, 15_000)
   p.arreter()
@@ -172,8 +184,6 @@ async function fichier(env: Env, m: Monde, sujet: "fsun" | "sondage", source: So
     if (geste !== "creer") writeFileSync(cible, "depart\n")
     const p = await demarrer(env, m, NODE, [path.join(m.projet, "sonde.cjs"), sujet, cible])
     await attendre(() => p.lignes.some((l) => l.pret) || p.fini, 20_000)
-    // `watchFile` releve l'etat de depart apres son appel : on attend son premier releve.
-    if (sujet === "sondage") await Bun.sleep(300)
     const acte = await agir(env, m, source, geste, cible, `${cible}.neuf`)
     let rendu = `pas pu verifier : geste refuse (${acte.erreur})`
     if (acte.t !== undefined) {
@@ -324,32 +334,26 @@ function refus(env: string, debut: number) {
 
 const SOURCES: readonly Source[] = ["dehors", "dedans"]
 
-/** Toute la batterie dans ce bac. `ouvert` : la regle ajoutee. Rend les refus du journal. */
-async function batterie(nom: string, sorte: "hors" | "ordinaire" | "ferme", regles: readonly string[]) {
+/** La batterie de cette etape dans ce bac. `regles` : ce qui est rouvert. Rend les refus du journal. */
+async function batterie(nom: string, sorte: Env["sorte"], regles: readonly string[]) {
   const debut = Date.now()
   const m = monde()
   process.env.HOME = m.maison
   process.env.PATH = PATH
-  const bac = sorte === "hors" ? undefined : await applique(sorte === "ordinaire" ? profilDe(m) : fermerLaMaison(profilDe(m), m.projet, []))
-  const env: Env = { nom, bac, regles }
-  // Les bacs de chaque monde neuf sont refaits pour lui.
-  const pour = async (mm: Monde): Promise<Env> =>
-    sorte === "hors" ? env : { nom, regles, bac: await applique(sorte === "ordinaire" ? profilDe(mm) : fermerLaMaison(profilDe(mm), mm.projet, [])) }
-  const surMondeNeuf = async (agirDans: (e: Env) => Promise<void>) => {
-    const original = monde
-    const mm = original()
-    await agirDans(await pour(mm))
-  }
-  void surMondeNeuf
-  for (const source of SOURCES) {
-    for (const sujet of ["fsrec", "chokidar", "parcel"]) await dossier(env, m, sujet, source)
-    await fichier(env, m, "fsun", source)
-    await fichier(env, m, "sondage", source)
-  }
-  await voisinage(env, m)
-  for (const source of SOURCES) {
-    await vite(env, source)
-    for (const s of SURVEILLANTS) await surveillant(env, s, source)
+  const env: Env = { nom, sorte, regles }
+  if (ETAPE === "1") {
+    for (const source of SOURCES) {
+      await dossier(env, m, "fsrec", source)
+      await fichier(env, m, "fsun", source)
+      await vite(env, source)
+    }
+  } else {
+    for (const source of SOURCES) {
+      for (const sujet of ["chokidar", "parcel"]) await dossier(env, m, sujet, source)
+      await fichier(env, m, "sondage", source)
+      for (const s of SURVEILLANTS) await surveillant(env, s, source)
+    }
+    await voisinage(env, m)
   }
   for (const p of [...vivants]) p.arreter()
   return refus(nom, debut)
