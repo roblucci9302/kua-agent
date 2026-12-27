@@ -472,6 +472,7 @@ const REPOS_FIN_REPONSE_MS = 1_500;
 const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
+let ecartConstate = false; // vrai dès qu'une ligne « ÉCART » est dite
 export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-code", "agent-modif", "agent-dessin", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
@@ -835,6 +836,7 @@ async function attendreRendu(client) {
 }
 
 function ligne(nom, attendu, obtenu, ok) {
+  if (!ok) ecartConstate = true;
   console.log(`${ok ? "OK    " : "ÉCART "} ${nom} : attendu ${attendu}, obtenu ${obtenu}`);
   return ok;
 }
@@ -3397,7 +3399,7 @@ async function connecterEtCharger(contexte) {
 // Redémarre l'hôte d'extensions par la palette de commandes. Recharger la fenêtre effacerait les secrets, que le banc garde
 // en mémoire (lancerKua) ; eux vivent dans la fenêtre, pas dans l'hôte. La vue de l'agent est refaite : la rouvrir ensuite.
 const relancerHote = (contexte) => franchir(contexte, "hôte d'extensions redémarré", "commande lancée", async () => {
-  const { client, clientAgent } = contexte.etat;
+  const { client } = contexte.etat;
   const appuyer = async (touche) => {
     await client.envoyer("Input.dispatchKeyEvent", { type: touche.text ? "keyDown" : "rawKeyDown", ...touche });
     await client.envoyer("Input.dispatchKeyEvent", { type: "keyUp", ...touche, text: undefined });
@@ -3411,7 +3413,7 @@ const relancerHote = (contexte) => franchir(contexte, "hôte d'extensions redém
   const choisie = `[...document.querySelectorAll('.quick-input-list .monaco-list-row.focused')].some((r) => r.textContent.includes(${JSON.stringify(COMMANDE_HOTE)}))`;
   if (!(await attendreCondition(client, choisie, DELAI_PANNEAU_MS))) echouer(`« ${COMMANDE_HOTE} » introuvable dans la palette`);
   await appuyer({ key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-  clientAgent.fermer();
+  fermerVueAgent(contexte.etat);
 });
 
 function lignesEcranConnexion(lu, etape, langue, moment) {
@@ -4923,8 +4925,7 @@ function preparerProjetAScript(espace, tache) {
 // Le gestionnaire d'agents, ouvert par son raccourci : un panneau de l'éditeur, une autre page que la barre latérale.
 async function ouvrirGestionnaire({ etat, port, options }) {
   const wb = etat.client;
-  etat.clientAgent?.fermer();
-  etat.clientAgent = null;
+  fermerVueAgent(etat);
   await wb.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
   const touche = { key: "M", code: "KeyM", windowsVirtualKeyCode: 77, modifiers: MODIFICATEUR_CMD | MODIFICATEUR_MAJ };
   for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
@@ -5556,6 +5557,8 @@ async function mesurerLangue(options, etat) {
   return sortieMesures(resultats);
 }
 
+export const DELAI_AVANT_CAPTURE_MS = 40_000; // la limite totale, celle de la pause remplacée
+const DELAI_LECTURE_MS = 1_000;
 // Immobile : polices chargées, aucune animation qui doit finir encore en cours (les tourniquets, eux, ne finissent pas).
 export const EXPR_IMMOBILE = `document.fonts.status === 'loaded' && !document.getAnimations()
   .some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)`;
@@ -5567,30 +5570,79 @@ async function ouvrirCibleAgent(port, delaiMs) {
   return url ? connecter(url) : null;
 }
 
-// Avant la capture : la vue de l'agent à l'écran est dessinée (une vue que le parcours a lue l'est déjà), et plus rien ne
-// bouge. Rend ce qui manquait au bout du délai, ou null.
-export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_CONTENU_AGENT_MS, agent, connecterAgent = ouvrirCibleAgent }) {
-  const fin = Date.now() + delaiMs;
-  const apres = `après ${delaiMs / 1000} s`;
-  if (agent && !etat.clientAgent && await etat.client.evaluer(EXPR_AGENT_A_L_ECRAN)) {
-    etat.clientAgent = await connecterAgent(port, delaiMs);
-    if (!etat.clientAgent) return `la vue de l'agent est à l'écran mais introuvable ${apres}`;
-    const dessinee = { evaluer: async () => choisirVersion(await etat.clientAgent.evaluer(EXPR_CONNEXION).catch(() => null)) !== null };
-    if (!(await attendreCondition(dessinee, null, fin - Date.now()))) return `la vue de l'agent ne montrait ni écran de connexion ni chat ${apres}`;
-  }
-  // Une vue refaite en cours de parcours ne répond plus : elle n'est pas à l'écran, rien ne l'attend.
-  const vueImmobile = async () => !etat.clientAgent || Promise.race([etat.clientAgent.evaluer(EXPR_AGENT_IMMOBILE), attendre(1_000).then(() => true)]).catch(() => true);
-  const immobile = { evaluer: async () => await etat.client.evaluer(EXPR_IMMOBILE) && await vueImmobile() };
-  return await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS)) ? null : `l'écran bouge encore ${apres}`;
+// Trois réponses, tranchées ici seulement : un ÉCART constaté l'emporte sur « pas pu vérifier », qui l'emporte sur OK.
+const trancher = (ecart, inconnu) => (ecart ? SORTIE_ECART : inconnu ? SORTIE_DEMARRAGE : SORTIE_OK);
+
+// Sans réponse au bout du délai, une lecture est une erreur.
+async function sousDelai(lecture, delaiMs, raison) {
+  let minuterie;
+  const limite = new Promise((_, echec) => { minuterie = setTimeout(() => echec(new Error(raison)), delaiMs); });
+  try { return await Promise.race([lecture, limite]); } finally { clearTimeout(minuterie); }
 }
 
-// Aucune mesure n'est pas un succès : « pas pu vérifier ».
-export function sortieMesures(resultats, ecrire = console.error) {
-  if (resultats.length === 0) {
-    ecrire("erreur : aucune mesure : le parcours n'a rien vérifié");
-    return SORTIE_DEMARRAGE;
+// Avant la capture : la vue de l'agent à l'écran est dessinée (une vue que le parcours a lue l'est déjà), et plus rien ne
+// bouge. Rend ce qui manquait au bout du délai, ou null : une lecture en erreur ou muette manque aussi, sans rien jeter.
+export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_CAPTURE_MS, agent, connecterAgent = ouvrirCibleAgent }) {
+  const fin = Date.now() + delaiMs;
+  const apres = `après ${delaiMs / 1000} s`;
+  let lu = "l'écran";
+  const lire = (quoi, client, expression) => {
+    lu = quoi;
+    return sousDelai(client.evaluer(expression), DELAI_LECTURE_MS, `pas répondu en ${DELAI_LECTURE_MS / 1000} s`)
+      .catch((erreur) => { throw new Error(`${quoi} : ${erreur.message.split("\n")[0]}`); });
+  };
+  const guetter = async () => {
+    if (agent && !etat.clientAgent && await lire("l'écran", etat.client, EXPR_AGENT_A_L_ECRAN)) {
+      lu = "la vue de l'agent";
+      etat.clientAgent = await connecterAgent(port, delaiMs);
+      if (!etat.clientAgent) return `la vue de l'agent est à l'écran mais introuvable ${apres}`;
+      const dessinee = { evaluer: async () => choisirVersion(await lire("la vue de l'agent", etat.clientAgent, EXPR_CONNEXION)) !== null };
+      if (!(await attendreCondition(dessinee, null, fin - Date.now()))) return `la vue de l'agent ne montrait ni écran de connexion ni chat ${apres}`;
+    }
+    const immobile = { evaluer: async () => await lire("l'écran", etat.client, EXPR_IMMOBILE)
+      && (!etat.clientAgent || await lire("la vue de l'agent", etat.clientAgent, EXPR_AGENT_IMMOBILE)) };
+    return await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS)) ? null : `${lu} bouge encore ${apres}`;
+  };
+  try {
+    // La marge d'une lecture : la dernière commencée avant la fin dit elle-même ce qui n'a pas répondu.
+    return await sousDelai(guetter(), delaiMs + DELAI_LECTURE_MS, "délai");
+  } catch (erreur) {
+    return erreur.message === "délai" ? `${lu} n'a pas répondu ${apres}` : `${erreur.message.split("\n")[0]} (${apres})`;
   }
-  return resultats.every(Boolean) ? SORTIE_OK : SORTIE_ECART;
+}
+
+// La vue qu'on ferme soi-même est oubliée : une vue gardée qui ne répond pas, elle, se dit.
+export function fermerVueAgent(etat) {
+  etat.clientAgent?.fermer();
+  etat.clientAgent = null;
+}
+
+// Aucune mesure n'est pas un succès, une image qui ne montre pas ce qu'elle devait (`manque`) non plus.
+export function sortieMesures(resultats, ecrire = console.error, manque = null) {
+  if (resultats.length === 0) ecrire("erreur : aucune mesure : le parcours n'a rien vérifié");
+  return trancher(!resultats.every(Boolean), resultats.length === 0 || !!manque);
+}
+
+// Un parcours interrompu (erreur, délai global) n'efface pas un ÉCART déjà dit.
+export function sortieSurErreur(erreur, ecrire = console.error) {
+  ecrire(`${erreur instanceof EchecDemarrage ? "démarrage" : "erreur"} : ${erreur.message}`);
+  return trancher(ecartConstate, true);
+}
+
+// La fin d'une séance : l'image, puis la sortie.
+export async function conclureSeance(etat, options, resultats, { agent, attendreImage = attendreAvantCapture, prendre = capturer, ecrire = console.error }) {
+  let manque = null;
+  if (options.capture) {
+    try {
+      manque = await attendreImage(etat, etat.port, { agent });
+      if (manque) ecrire(`erreur : capture : ${manque}`);
+      await prendre(etat.client, options.capture);
+    } catch (erreur) {
+      manque = `image non prise (${erreur.message.split("\n")[0]})`;
+      ecrire(`erreur : capture : ${manque}`);
+    }
+  }
+  return sortieMesures(resultats, ecrire, manque);
 }
 
 // Une séance : un profil neuf, ses serveurs, Kua lancé dessus. Tout est noté dans `etat`, que fermerSeance range.
@@ -5618,9 +5670,9 @@ async function ouvrirSeance(options, etat, modeAgent) {
 }
 
 async function fermerSeance(etat) {
-  const { client, clientAgent, processus, espace } = etat;
+  const { client, processus, espace } = etat;
   client?.fermer();
-  clientAgent?.fermer();
+  fermerVueAgent(etat);
   etat.clientCompte?.fermer();
   await arreterKua(processus);
   await arreterServeurs(etat);
@@ -5649,15 +5701,7 @@ async function mesurer(options, etat) {
     resultats.push(...await MESURES[options.mode](client, { port, etat, espace, modeAgent, options, passage }));
     if (!resultats.every(Boolean)) break;
   }
-  let manque = null;
-  if (options.capture) {
-    manque = await attendreAvantCapture(etat, etat.port, { agent: !!agent });
-    if (manque) console.error(`erreur : capture : ${manque}`);
-    await capturer(etat.client, options.capture);
-  }
-  const sortie = sortieMesures(resultats);
-  // Une image qui ne montre pas ce qu'elle devait ne prouve rien : « pas pu vérifier », jamais vert.
-  return manque && sortie === SORTIE_OK ? SORTIE_DEMARRAGE : sortie;
+  return conclureSeance(etat, options, resultats, { agent: !!agent });
 }
 
 async function principal() {
@@ -5676,8 +5720,7 @@ async function principal() {
   try {
     return await Promise.race([mesurer(options, etat), delaiGlobal]);
   } catch (erreur) {
-    console.error(`${erreur instanceof EchecDemarrage ? "démarrage" : "erreur"} : ${erreur.message}`);
-    return SORTIE_DEMARRAGE;
+    return sortieSurErreur(erreur);
   } finally {
     clearTimeout(minuterie);
     etat.fini = true;
