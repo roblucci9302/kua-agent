@@ -160,9 +160,9 @@ const FAITS: Record<string, RegExp[]> = {
   kilo_local_recall: [/search/, /read/, /worktree/, /different project/],
   question: [/custom/, /multiple/, /\(Recommended\)/, /30/],
   board_read: [/since/, /cursor/, /hasMore/, /recovered/],
-  board_post: [/INFO/, /ASK/, /RESULT/, /HOLD/, /VETO/, /reply_to/, /4 KiB/, /ALL/],
+  board_post: [/communication limits/, /INFO/, /ASK/, /RESULT/, /HOLD/, /VETO/, /reply_to/, /4 KiB/, /ALL/],
   read: [/absolute/, /2000 lines/, /offset/, /2000 characters/, /PDF/, /image/],
-  edit: [/Read/, /indentation/, /replaceAll/, /emoji/],
+  edit: [/Read/, /prefix[^\n]{0,40}newString|newString[^\n]{0,40}prefix/, /indentation/, /replaceAll/, /emoji/],
   write: [/overwrit/, /Read/, /README/],
   webfetch: [/markdown/, /html/, /HTTPS/, /read-only/i],
 }
