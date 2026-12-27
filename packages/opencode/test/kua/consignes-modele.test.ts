@@ -83,6 +83,8 @@ const NOMS_REELS = [
   /\bkilo-config\b/g,
   /\bkilo-memory-v1\b/g, // le format des blocs de mémoire, lu par le moteur
   /\bkilo-agent-manager-metadata\.json\b/g,
+  // Chemins du dépôt du moteur écrits en exemple ou en note dans `/review` et le tri de la mémoire : pas un nom de produit.
+  /\bpackages\/opencode(?:\/src\/kilocode\/review\/review\.ts)?/g,
   /\bKILO_[A-Z_]+\b/g,
   /(?<=[\w~}]\/)kilo(?=\/|\s|`|"|$)/g,
 ]
@@ -312,7 +314,8 @@ describe("kua consignes du modele", () => {
     "nominal : carnets et clonage (réglages d'essai) : leurs descriptions disent l'éditeur",
     async () => {
       const essais = await monter({
-        reglages: { experimental: { native_notebook_tools: true } },
+        // `repo_clone` est refusé par défaut à l'agent « code » : sans cet accord, il ne part pas.
+        reglages: { experimental: { native_notebook_tools: true }, permission: { repo_clone: "allow" } },
         environnement: { KILO_EXPERIMENTAL_SCOUT: "true" },
       })
       const dossier = essais.projet("carnets")
