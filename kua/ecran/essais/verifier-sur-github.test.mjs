@@ -20,7 +20,7 @@ const TETE_KUA = "c".repeat(40);
 const TETE_EDITEUR = "e".repeat(40);
 const BRANCHE = "feature/essai";
 const EXT = `${AGENT}|kua-extension.yml`;
-const EDI = `${EDITEUR}|kua-macos.yml`;
+const EDI = `${AGENT}|kua-editeur.yml`;
 const ASS = `${AGENT}|kua-assembler.yml`;
 const ECR = `${AGENT}|kua-ecran.yml`;
 const racines = [];
@@ -56,7 +56,8 @@ if (args[0] === "workflow" && args[1] === "run") {
   const run = { id, status: "queued", conclusion: null, sondages: 1, fin: "success", event: "workflow_dispatch", head_branch: ref,
     head_sha: etat.refs[depot + " " + ref], path: ".github/workflows/" + wf, display_title: wf, ...prevu.run };
   if (wf === "kua-extension.yml") etat.artefacts[id] = [{ id: id + 1000, name: "kua-agent-darwin-x64", expired: false }];
-  if (wf === "kua-macos.yml") etat.artefacts[id] = [{ id: id + 1000, name: "Kua-darwin-x64.zip", expired: false }, { id: id + 2000, name: "controle-editeur", expired: false }];
+  if (wf === "kua-editeur.yml") run.display_title = prevu.run?.display_title ?? "Kua - editeur " + entrees.commit;
+  if (wf === "kua-editeur.yml") etat.artefacts[id] = [{ id: id + 1000, name: "Kua-darwin-x64.zip", expired: false }, { id: id + 2000, name: "controle-editeur", expired: false }];
   if (wf === "kua-assembler.yml") {
     etat.artefacts[id] = [{ id: id + 1000, name: "Kua-darwin-x64-assemble.zip", expired: false }];
     etat.journaux[id] = '2026-01-01T00:00:00Z   "editeur_run": ' + entrees.editeur_run + ',\\n2026-01-01T00:00:00Z   "extension_run": ' + entrees.extension_run + '\\n';
@@ -89,6 +90,7 @@ if ((m = /^repos\\/[^/]+\\/[^/]+\\/contents\\/(.+)$/.exec(chemin))) {
 }
 if ((m = /^repos\\/([^/]+\\/[^/]+)\\/actions\\/workflows\\/([^/]+)\\/runs$/.exec(chemin))) {
   const q = url.searchParams;
+  if (etat.illisible === m[2]) refuser("502");
   rendre({ workflow_runs: (etat.runs[m[1] + "|" + m[2]] ?? []).filter((r) => (!q.get("head_sha") || r.head_sha === q.get("head_sha")) && (!q.get("branch") || r.head_branch === q.get("branch")) && (!q.get("event") || r.event === q.get("event"))) });
 }
 if ((m = /\\/actions\\/runs\\/(\\d+)\\/artifacts$/.exec(chemin))) rendre({ artifacts: etat.artefacts[m[1]] ?? [] });
@@ -121,13 +123,16 @@ const enCours = (sondages = 1, fin = "success") => ({ status: "in_progress", con
 const artefact = (id, name, expired = false) => ({ id: id + 1000, name, expired });
 const notes = (editeur, extension) => `T   "editeur_run": ${editeur},\nT   "extension_run": ${extension}\n`;
 
+// L'éditeur se construit dans le dépôt de l'agent : son commit n'est que dans le nom du run.
+const editeur = (id, commit, plus = {}) => run(id, TETE_KUA, { head_branch: "kua", display_title: `Kua - editeur ${commit}`, ...plus });
+
 // Extension et éditeur déjà construits pour les têtes ; pas d'assemblage.
 function etatDeBase() {
   return {
     prochain: 500, lancements: {}, rapports: {}, journaux: {},
     refs: { [`${AGENT} ${BRANCHE}`]: TETE, [`${AGENT} kua`]: TETE_KUA, [`${EDITEUR} kua`]: TETE_EDITEUR },
     contenus: { [`packages/core/src/global.ts@${TETE}`]: 'const app = "kua" // kua_change\n', [`kua/ecran/mesurer-coque.mjs@${TETE_KUA}`]: readFileSync(BANC, "utf8") },
-    runs: { [EXT]: [run(100, TETE)], [EDI]: [run(200, TETE_EDITEUR, { head_branch: "kua" })], [ASS]: [], [ECR]: [] },
+    runs: { [EXT]: [run(100, TETE)], [EDI]: [editeur(200, TETE_EDITEUR)], [ASS]: [], [ECR]: [] },
     artefacts: { 100: [artefact(100, "kua-agent-darwin-x64")], 200: [artefact(200, "Kua-darwin-x64.zip"), artefact(201, "controle-editeur")] },
   };
 }
@@ -227,8 +232,72 @@ test("artefact expiré, ou controle-editeur seul : le run est relancé", () => {
   etat.artefacts[200] = [artefact(200, "controle-editeur")];
   const r = jouer(etat);
   assert.equal(r.code, 0, r.texte);
-  assert.deepEqual([...r.lancements].sort(), ["kua-assembler.yml", "kua-ecran.yml", "kua-extension.yml", "kua-macos.yml"]);
+  assert.deepEqual([...r.lancements].sort(), ["kua-assembler.yml", "kua-ecran.yml", "kua-editeur.yml", "kua-extension.yml"]);
 });
+
+test("éditeur jamais construit : lancé ici avec son commit, et son dépôt n'est lu que pour sa tête", () => {
+  const etat = etatDeBase();
+  etat.runs[EDI] = [];
+  const r = jouer(etat);
+  assert.equal(r.code, 0, r.texte);
+  assert.deepEqual(r.lancements, ["kua-editeur.yml", "kua-assembler.yml", "kua-ecran.yml"]);
+  const lancement = r.appels.find((a) => a[2] === "kua-editeur.yml");
+  assert.equal(lancement[lancement.indexOf("-R") + 1], AGENT);
+  assert.equal(lancement[lancement.indexOf("--ref") + 1], "kua");
+  assert.equal(entree(r, "kua-editeur.yml", "commit"), TETE_EDITEUR);
+  assert.equal(entree(r, "kua-assembler.yml", "editeur_run"), "500");
+  assert.deepEqual(r.appels.flat().filter((a) => a.startsWith(`repos/${EDITEUR}/`)), [`repos/${EDITEUR}/git/ref/heads/kua`]);
+});
+
+for (const [nom, autre] of [
+  ["d'un autre commit", editeur(200, "b".repeat(40))],
+  ["au nom sans commit complet", editeur(200, TETE_EDITEUR.slice(0, 10))],
+  ["au nom suivi d'autre chose", editeur(200, `${TETE_EDITEUR} bis`)],
+  ["d'une autre branche que kua", editeur(200, TETE_EDITEUR, { head_branch: "feature/x" })],
+  ["échoué", editeur(200, TETE_EDITEUR, { conclusion: "failure" })],
+]) {
+  test(`run d'éditeur ${nom} : jamais réutilisé, l'éditeur est construit`, () => {
+    const etat = etatDeBase();
+    etat.runs[EDI] = [autre];
+    const r = jouer(etat);
+    assert.equal(r.code, 0, r.texte);
+    assert.deepEqual(r.lancements, ["kua-editeur.yml", "kua-assembler.yml", "kua-ecran.yml"]);
+    assert.equal(entree(r, "kua-assembler.yml", "editeur_run"), "500");
+  });
+}
+
+test("run d'éditeur en cours pour ce commit : attendu, pas relancé", () => {
+  const etat = etatDeBase();
+  etat.runs[EDI] = [editeur(201, "b".repeat(40)), editeur(200, TETE_EDITEUR, enCours(2))];
+  const r = jouer(etat);
+  assert.equal(r.code, 0, r.texte);
+  assert.deepEqual(r.lancements, ["kua-assembler.yml", "kua-ecran.yml"]);
+  assert.equal(entree(r, "kua-assembler.yml", "editeur_run"), "200");
+});
+
+test("l'éditeur lancé par une autre session, pour un autre commit, n'est pas pris pour le sien", () => {
+  const etat = etatDeBase();
+  etat.runs[EDI] = [];
+  etat.lancements["kua-editeur.yml"] = { intrus: { id: 700, display_title: `Kua - editeur ${"b".repeat(40)}` } };
+  const r = jouer(etat);
+  assert.equal(r.code, 0, r.texte);
+  assert.equal(entree(r, "kua-assembler.yml", "editeur_run"), "500");
+});
+
+for (const [nom, preparer, mot] of [
+  ["liste illisible", (etat) => { etat.illisible = "kua-editeur.yml"; }, /runs de kua-editeur\.yml illisibles/],
+  ["run lancé au nom inattendu", (etat) => { etat.runs[EDI] = []; etat.lancements["kua-editeur.yml"] = { run: { display_title: "Kua - editeur kua" } }; }, /introuvable/],
+  ["construction échouée", (etat) => { etat.runs[EDI] = [editeur(200, TETE_EDITEUR, enCours(0, "failure"))]; }, new RegExp(`éditeur a échoué, run 200 .*${AGENT}/actions/runs/200`)],
+]) {
+  test(`éditeur, ${nom} : INDÉTERMINÉ, rien n'est assemblé`, () => {
+    const etat = etatDeBase();
+    preparer(etat);
+    const r = jouer(etat);
+    assert.equal(r.code, 3, r.texte);
+    assert.match(r.texte, mot);
+    assert.ok(!r.lancements.includes("kua-assembler.yml"));
+  });
+}
 
 test("construction qui échoue : INDÉTERMINÉ, rien d'autre n'est lancé", () => {
   const etat = etatDeBase();
