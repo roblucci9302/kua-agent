@@ -387,6 +387,8 @@ Ajouté :
   `system-prompt.ts` (consignes de la mémoire), `memory/ports.ts` (résumé et tri de la mémoire), `tool/task.ts` et
   `tool/background-process.ts` (champs de schéma), `tool/agent-manager.ts` (résultat d'une ouverture de session).
   Les chemins et noms de fichiers vrais restent (`kilo.json`, `.kilo/`, `kilo_local_recall`, variables `KILO_…`).
+  Les consignes de Claude (`anthropic.txt`) partent aussi sans leurs deux longs exemples de liste de tâches ni les redites
+  des descriptions d'outils (appels en parallèle, outils dédiés, exploration par `task`), pour peser moins.
   Deux consignes fausses dans Kua sont aussi retirées : `kimi.txt` disait au modèle qu'il n'est pas dans un bac ;
   `beast.txt` imposait des recherches web à chaque demande et la création d'un fichier `.env`.
   Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de modèles et par chemin ; décor partagé avec la
