@@ -1162,8 +1162,9 @@ Marqués `kua_change` :
   d'origine cèdent devant une règle écrite (plus bas). Toute autre règle garde son sens : celle de l'utilisateur, d'un mode,
   de la conversation, et le projet qui demande.
   Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
-  publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
-  sur un fichier de script (`bash x.sh`). Un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
+  publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts de la commande, pas d'un texte cité :
+  `git commit -m "fix push"` ne publie rien) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
+  sur un fichier de script (`bash x.sh`). Pour le reste, un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
   échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
   `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
@@ -1173,9 +1174,11 @@ Marqués `kua_change` :
   `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
   Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
-  plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
+  plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`. En arrière-plan, c'est vrai aussi sans le bac de
+  Kua, où rien n'est attesté : `git log *` permis ne permet pas ce qui suit `git log` sur la ligne.
   La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la ligne, où qu'ils soient : jokers retirés,
-  chemin réduit à son dernier morceau (`secrets` pour `cat secrets/*`), sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x` et
+  chemin réduit à son dernier morceau, sans casse ni guillemets. Une règle sur un dossier (`node appli/*`) s'y réduit à son
+  programme : toute commande `node` demande. `npm install *` vaut pour `env CI=1 npm install x` et
   `npm --prefix app install x`, pas pour `npm test`. La ligne est lue entière, telle que l'outil l'a reçue : variables,
   boucles et commentaires compris. Une règle qui touche une de ses commandes fait donc demander toutes celles qu'aucune
   permission ne nomme. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
@@ -1187,8 +1190,12 @@ Marqués `kua_change` :
   une autre réponse vide la file. La ligne entière suit la question dans le moteur (`ligne`) et n'en sort jamais.
   Une règle ne fait pas céder une permission que quelqu'un a écrite après elle, aussi précise ou plus : `git log *` permis
   après `git *` qui demande, ou un « toujours ». `cp *` permis ne lève pas `cp *prod*`, dans aucun ordre. La règle d'un projet
-  ne se lève que par « toujours » ou par la conversation. Une garde du moteur (`cat *.env*`, « demander ») recopiée telle
-  quelle par un style de travail n'est pas une règle de plus.
+  ne se lève que par « toujours » ou par la conversation. Une règle « demander » de même motif qu'une garde du moteur
+  (`cat *.env*`) ne fait rien céder, quel qu'en soit l'auteur : rien ne distingue celle qu'un style de travail recopie de
+  celle que l'utilisateur écrit. En refus, elle compte. En Ask et en Plan, une règle que l'utilisateur et le moteur ont
+  écrite tous deux (`gh *`, « demander ») reste en double : celle de l'utilisateur fait encore céder.
+  Ici, le dossier au bout d'un motif compte parmi ses mots (`cat` et `secrets` pour `cat secrets/*`), sinon tous les `cat`
+  demanderaient. Limite : une règle sur un dossier ne voit pas une ligne qui ne nomme pas ce dossier.
   « Toujours » n'est pas proposé sur une question née d'une règle écrite plus précise : il la remplacerait.
   Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
   demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne

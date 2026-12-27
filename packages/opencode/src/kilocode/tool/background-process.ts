@@ -18,7 +18,7 @@ import { bacDuProcessus } from "@/kua/bac-arriere-plan"
 import { questionDeLaCommande } from "@/kua/bac-clic"
 import { consignesDeLArrierePlan } from "@/kua/bac-consignes"
 import { parametresDuFond } from "@/kua/bac-sortie"
-import { ligneEntiere, proposesEnFond } from "@/kua/sans-carte"
+import { ligneEntiere, motifsDe, proposesEnFond } from "@/kua/sans-carte"
 import { lireLigne } from "@/tool/shell"
 // kua_change: end
 
@@ -250,7 +250,7 @@ const askDirectory = Effect.fn("BackgroundProcessTool.askDirectory")(function* (
   })
 })
 
-// kua_change: start - M12c-c: the same question as before, unless Kua's closed sandbox holds this process
+// kua_change: start - M12c-c: one question for the line and each of its commands, none if Kua's closed sandbox holds it
 const askCommand = Effect.fn("BackgroundProcessTool.askCommand")(function* (
   ctx: Tool.Context,
   command: string,
@@ -263,9 +263,12 @@ const askCommand = Effect.fn("BackgroundProcessTool.askCommand")(function* (
     metadata: { command, ...metadata, backgroundProcess: true },
     ligne: command, // a written rule is compared with the whole line, sandbox or not
   }
-  if (!(yield* bacDuProcessus)) return yield* ctx.ask(demande)
-  const ligne = ligneEntiere(yield* lireLigne(command))
-  const always = proposesEnFond(ligne, demande.always[0]!)
+  const lue = yield* lireLigne(command)
+  const always = proposesEnFond(lue, demande.always[0]!)
+  // Without Kua's sandbox nothing is attested, but each command is still judged: `git log *` does not allow what follows it
+  if (!(yield* bacDuProcessus))
+    return yield* ctx.ask({ ...demande, patterns: [...new Set([command, ...motifsDe(lue)])], always })
+  const ligne = ligneEntiere(lue)
   yield* ctx.ask(yield* questionDeLaCommande(ctx.extra, ligne, { ...demande, always }))
 })
 // kua_change: end

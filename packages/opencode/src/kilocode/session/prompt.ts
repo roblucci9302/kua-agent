@@ -33,6 +33,7 @@ import { KilocodeSystemPrompt } from "@/kilocode/system-prompt"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
 import { consumeAutoTitle, markAutoTitle } from "@/kilo-sessions/rename-adoptions"
 import { droits, sansProjet } from "@/kua/droits" // kua_change: M12b-2
+import { estDuMoteur } from "@/kua/sans-carte" // kua_change: M12c-c, a rule the user wrote is no copy of ours
 
 export namespace KiloSessionPrompt {
   const modes = ["ask", "plan", "architect"]
@@ -332,7 +333,7 @@ export namespace KiloSessionPrompt {
     const kept: Permission.Rule[] = []
     for (let i = rules.length - 1; i >= 0; i--) {
       const rule = rules[i] as PermissionProvenance.SourcedRule
-      const key = `${rule.permission}\u0000${rule.pattern}\u0000${rule.action}\u0000${rule.source ?? ""}`
+      const key = `${rule.permission}\u0000${rule.pattern}\u0000${rule.action}\u0000${rule.source ?? ""}\u0000${estDuMoteur(rule)}` // kua_change: M12c-c, `estDuMoteur`
       if (seen.has(key)) continue
       seen.add(key)
       kept.push(rule)
