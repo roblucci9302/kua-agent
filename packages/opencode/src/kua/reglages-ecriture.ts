@@ -59,15 +59,11 @@ export async function ecrire(fichier: string, texte: string) {
 }
 
 /**
- * Pour qui réécrit des fichiers de toute origine. Le lien d'un fichier de projet n'est pas suivi : il pourrait mener aux
- * réglages de l'utilisateur. `duProjet` : comment ce fichier-là s'écrit.
+ * Pour qui réécrit des fichiers de toute origine. Le lien d'un fichier de projet n'est pas suivi mais remplacé : il pourrait
+ * mener aux réglages de l'utilisateur.
  */
-export async function ecrireSien(
-  fichier: string,
-  texte: string,
-  duProjet: (fichier: string, texte: string, droits?: number) => Promise<unknown> = Filesystem.write,
-) {
+export async function ecrireSien(fichier: string, texte: string) {
   if (origine(fichier) === "utilisateur") return ecrire(fichier, texte)
   const avant = await fs.stat(fichier).catch(() => undefined)
-  await duProjet(fichier, texte, avant && avant.mode & 0o777)
+  await Filesystem.write(fichier, texte, avant && avant.mode & 0o777)
 }

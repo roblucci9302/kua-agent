@@ -13,7 +13,7 @@ import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
-import { ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
+import { ecrire, ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -713,7 +713,7 @@ export async function remove(input: {
       message: "cannot remove organization agent — manage it from the cloud dashboard",
     })
 
-  const { unlink, writeFile } = await import("fs/promises")
+  const { unlink } = await import("fs/promises") // kua_change
   let found = false
   const result = await KilocodeConfigSources.list({ directory: input.directory, worktree: input.worktree })
   const sources = result.sources.filter((source) => !input.scope || source.scope === input.scope)
@@ -775,7 +775,7 @@ export async function remove(input: {
       .stringify("", { customModes: filtered })
       .replace(/^---\n/, "")
       .replace(/\n---\n?$/, "")
-    await writeFile(item.file, yaml)
+    await (item.scope === "global" ? ecrire : ecrireSien)(item.file, yaml) // kua_change: le lien d'un projet n'est pas suivi
     found = true
   }
 
@@ -806,7 +806,7 @@ async function removeConfigAgent(name: string, sources: KilocodeConfigSources.So
     const parsed = parseJsonc(next)
     const final =
       parsed.default_agent === name ? applyEdits(next, modify(next, ["default_agent"], undefined, opts)) : next
-    await ecrireSien(file, final, (ou, dit) => Bun.write(ou, dit)) // kua_change
+    await ecrireSien(file, final) // kua_change
     found = true
   }
 
