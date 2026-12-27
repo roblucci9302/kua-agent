@@ -248,6 +248,7 @@ describe("kua serveur absent", () => {
 
   for (const [cas, regle] of [
     ["carte", "la carte : seulement moteur connecté, liste et réglages reçus, aucun modèle ; sa phrase selon la raison"],
+    ["sans-defaut", "la liste sans son modèle par défaut, et une raison de panne : la carte aussi ; sans raison, il arrive"],
     ["conversation", "la carte aussi dans une conversation, et jamais deux cartes de panne à la fois"],
     ["reessayer", "Réessayer relit la liste, puis toutes les 10 s tant que la carte est là ; ensuite, plus rien"],
     ["gardee", "envoyée sans modèle, la demande reste dans le composeur, sans message, et part seule une fois"],
