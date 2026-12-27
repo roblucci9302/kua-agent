@@ -50,12 +50,41 @@ const quiDemandent = (regles: Permission.Ruleset) =>
 
 const nu = (mot: string) => mot.replace(/["'\\]/g, "")
 const finDuChemin = (mot: string) => (mot.split("/").at(-1) ?? "").toLowerCase()
-/** Les mots d'une règle, sans jokers ni chemins : `~/outils/x.sh *` se réduit à `x.sh`, et `*` à rien. */
-const motsDeLaRegle = ({ pattern }: Permission.Rule) =>
-  nu(pattern)
-    .split(/[\s*?]+/)
-    .map(finDuChemin)
-    .filter((mot) => mot !== "")
+const LETTRE = "[\\p{L}\\p{N}]"
+const aUneLettre = new RegExp(LETTRE, "u")
+/**
+ * Les mots d'une règle, sans jokers ni chemins : `~/outils/x.sh *` se réduit à `x.sh`, `cat secrets/*` à `cat` et `secrets`,
+ * et `*` à rien. Un mot se cherche entier (`rm` n'est pas dans `format`), sauf du côté où la règle lui colle un joker.
+ */
+const motsDeLaRegle = ({ pattern }: Permission.Rule) => {
+  const texte = nu(pattern).toLowerCase()
+  return [...texte.matchAll(/[^\s*?]+/g)].flatMap(({ 0: morceau, index }) => {
+    const mot = morceau.split("/").findLast((partie) => aUneLettre.test(partie))
+    if (!mot) return []
+    const ouvertAvant = morceau.startsWith(mot) && /[*?]/.test(texte[index - 1] ?? "")
+    const ouvertApres = morceau.endsWith(mot) && /[*?]/.test(texte[index + morceau.length] ?? "")
+    const avant = ouvertAvant || !aUneLettre.test(mot.at(0)!) ? "" : `(?<!${LETTRE})`
+    const apres = ouvertApres || !aUneLettre.test(mot.at(-1)!) ? "" : `(?!${LETTRE})`
+    return [new RegExp(avant + mot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + apres, "u")]
+  })
+}
+
+/** La ligne que l'outil a reçue. as : `attester` est seul à tenir cette clé, et n'y range que cela. */
+const ligneDe = (demande: object) => (ATTESTE in demande ? (demande[ATTESTE] as Ligne) : undefined)
+/** Les règles écrites qui demandent ou refusent, et dont tous les mots sont dans la ligne entière. */
+const quiVisent = ({ texte }: Ligne, enVigueur: Permission.Ruleset) => {
+  const ligne = nu(texte).toLowerCase()
+  return quiDemandent(enVigueur).filter((une) => motsDeLaRegle(une).every((mot) => mot.test(ligne)))
+}
+
+/**
+ * Cette permission du moteur (`cp *`, `cat *`…) cède-t-elle devant une règle écrite qui vise la ligne ? Celle de
+ * l'utilisateur ne cède pas : elle nomme la commande telle qu'elle est écrite. Une règle sans mot (`*`) ne vise rien.
+ */
+export const cede = (regle: Permission.Rule, demande: object, enVigueur: Permission.Ruleset) => {
+  const ligne = MARQUE in regle ? ligneDe(demande) : undefined
+  return ligne !== undefined && quiVisent(ligne, enVigueur).some((une) => motsDeLaRegle(une).length > 0)
+}
 
 /**
  * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil atteste qu'il est ordinaire, et si aucune
@@ -65,11 +94,8 @@ const motsDeLaRegle = ({ pattern }: Permission.Rule) =>
  */
 export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: Permission.Ruleset) {
   if (!(MARQUE in regle) || !estDOrigine(regle)) return false
-  // as : `attester` est seul à tenir cette clé, et n'y range que cela.
-  const ligne = ATTESTE in demande ? (demande[ATTESTE] as Ligne) : undefined
-  if (!ligne || !motifsOrdinaires(ligne).includes(motif)) return false
-  const texte = nu(ligne.texte).toLowerCase()
-  return !quiDemandent(enVigueur).some((une) => motsDeLaRegle(une).every((mot) => texte.includes(mot)))
+  const ligne = ligneDe(demande)
+  return ligne !== undefined && motifsOrdinaires(ligne).includes(motif) && quiVisent(ligne, enVigueur).length === 0
 }
 
 // --- Ce qui n'est pas ordinaire -------------------------------------------------------------------------------------
