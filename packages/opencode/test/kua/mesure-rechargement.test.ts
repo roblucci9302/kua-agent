@@ -309,17 +309,29 @@ async function voisinage(env: Env, m: Monde) {
     ["dossier hors du bac", m.dehors],
     // Observe un dossier lisible qui contient le dossier ferme : le fichier est pose dans le dossier ferme.
     ["parent lisible du dossier personnel", m.racine],
+    // Le meme parent, le fichier pose dans un dossier de cles : ferme aussi dans le bac ordinaire.
+    ["parent, fichier dans un dossier de cles", m.racine],
   ] as const
   for (const [lieu, cible] of lieux) {
     for (const sujet of ["fsrec", "parcel", "fsevents"]) {
       const p = await demarrer(env, m, NODE, [path.join(m.projet, "sonde.cjs"), sujet, cible])
       await attendre(() => p.lignes.some((l) => l.pret) || p.fini, 20_000)
       const nom = `nom-invente-${rang++}.txt`
-      const place = path.join(cible === m.dehors ? cible : prive, nom)
+      const place = path.join(cible === m.dehors ? cible : lieu.includes("cles") ? path.join(m.maison, ".ssh") : prive, nom)
       let vu = false
       for (let i = 0; i < 6 && !vu; i++) {
         writeFileSync(place, `contenu-invente-${i}\n`)
         vu = !!(await attendre(() => p.lignes.some((l) => l.chemin?.endsWith(nom)), 500))
+      }
+      // Temoin du meme observateur : un fichier pose dans un dossier lisible sous lui. Sans lui, « non vu » ne dit rien.
+      if (cible === m.racine) {
+        const temoin = `temoin-${rang++}.txt`
+        let arrive = false
+        for (let i = 0; i < 6 && !arrive; i++) {
+          writeFileSync(path.join(m.dehors, temoin), `${i}\n`)
+          arrive = !!(await attendre(() => p.lignes.some((l) => l.chemin?.endsWith(temoin)), 500))
+        }
+        console.log(`TEMOIN|${env.nom}|voisinage ${sujet}|${lieu}|${arrive ? "vu" : "non vu"}`)
       }
       const lecture = await demarrer(env, m, "/bin/cat", [place])
       await attendre(() => lecture.fini, 10_000)
@@ -384,7 +396,7 @@ test("mesure du rechargement dans le bac", async () => {
     const sansFs = () => resultats.filter((r) => /\|(muet|pas pu)/.test(r) && /^RES\|(ordinaire|ferme)\|/.test(r))
     await batterie("hors", "hors", [])
     if (ETAPE === "3") {
-      await batterie("ferme", "ferme", [])
+      await batterie("ordinaire+FSEvents", "ordinaire", ['(allow mach-lookup (global-name "com.apple.FSEvents"))'])
       await batterie("ferme+FSEvents", "ferme", ['(allow mach-lookup (global-name "com.apple.FSEvents"))'])
       return
     }
