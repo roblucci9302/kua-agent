@@ -1156,12 +1156,13 @@ Marqués `kua_change` :
   Un dossier extérieur nommé dans la commande ne s'ouvre pas, seul `workdir` est demandé. Un programme qui survit à Kua et
   que Kua retrouve après un redémarrage est traité comme fermé : l'aide peut paraître à tort s'il avait été accepté.
 - **Une commande ordinaire ne demande plus d'accord (M12c-c)**. Mac, application, protection allumée : dans le bac fermé, une
-  commande `bash` ou un programme en arrière-plan part sans carte. Une seule règle change de sens, celle que le moteur écrit
-  d'origine (`bash`, `*`, « demander ») : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut
-  écrire, et elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Toute
-  autre règle garde son sens : celle de l'utilisateur, d'un mode, de la conversation, et le projet qui demande.
+  commande `bash` ou un programme en arrière-plan part sans carte. La règle que le moteur écrit d'origine (`bash`, `*`,
+  « demander ») change de sens : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut écrire, et
+  elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Les permissions larges
+  d'origine cèdent devant une règle écrite (plus bas). Toute autre règle garde son sens : celle de l'utilisateur, d'un mode,
+  de la conversation, et le projet qui demande.
   Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
-  publish, release, nom d'un script compris) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
+  publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
   sur un fichier de script (`bash x.sh`). Un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
   échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
   `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
@@ -1174,11 +1175,17 @@ Marqués `kua_change` :
   Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
   plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
   La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la ligne, où qu'ils soient : jokers retirés,
-  chemin réduit à son dernier morceau, sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x` et
+  chemin réduit à son dernier morceau (`secrets` pour `cat secrets/*`), sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x` et
   `npm --prefix app install x`, pas pour `npm test`. La ligne est lue entière, telle que l'outil l'a reçue : variables,
   boucles et commentaires compris. Une règle qui touche une de ses commandes fait donc demander toutes celles qu'aucune
   permission ne nomme. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
   partir, avant, la commande qu'ils nomment telle qu'elle est écrite. Sans règle qui demande ou refuse, rien ne s'ajoute.
+  Les permissions larges d'origine (`cat *`, `cp *`, `git log *`…) font exception : l'une d'elles devient une question quand
+  une règle écrite, d'au moins un mot, a tous ses mots dans la ligne. Cela vaut quel que soit celui qui l'a écrite (les styles
+  de travail la recopient), protection allumée ou non, après un clic aussi, et dans Plan, Ask et Explore, dont les règles
+  portent la marque du moteur. Un seul endroit en décide, `Permission.decider` : une carte en attente ne se lève donc pas quand
+  une autre réponse vide la file. La ligne entière suit la question dans le moteur (`ligne`) et n'en sort jamais.
+  « Toujours » n'est pas proposé sur une question née d'une règle écrite plus précise : il la remplacerait.
   Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
   demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
   demande (`kua_bash_de_l_appelant`) : elles ne permettent et ne refusent rien, elles empêchent la règle d'origine de
@@ -1192,19 +1199,21 @@ Marqués `kua_change` :
   À nous : `opencode/src/kua/sans-carte.ts` (la règle), `kilo-vscode/src/kua/approbation.ts` ; essais
   `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
   `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.
-  Modifié : `opencode/src/` `permission/index.ts`, `tool/shell.ts`, `kilocode/agent/index.ts`, `kilocode/config/config.ts`,
-  `kilocode/permission/provenance.ts`, `kilocode/session/prompt.ts`, `kilocode/tool/background-process.ts`,
+  Modifié : `opencode/src/` `permission/index.ts`, `tool/shell.ts`, `tool/tool.ts`, `kilocode/agent/index.ts`,
+  `kilocode/config/config.ts`, `kilocode/permission/drain.ts`, `kilocode/permission/provenance.ts`, `kilocode/session/prompt.ts`, `kilocode/tool/background-process.ts`,
   `kilocode/tool/task.ts` ;
   `kilo-ui/src/components/tool-approval.tsx` ; `kilo-vscode/` `package.json`, `src/commands/toggle-auto-approve.ts`.
   Limites connues. C'est un garde-fou contre l'accident, pas une barrière : la liste reconnaît des mots, pas des intentions.
   Un script du projet, `node -e` ou `python -c` peuvent encore effacer ou changer des fichiers **dans le projet**, sans
   carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
   jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
-  ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
-  Ce que le moteur permet d'origine (`cp`, `mv`, `cat`, `ls`, `tar`…) part comme avant M12c-c, chez un sous-agent aussi :
-  `cp .env .env.bak` part par `cp *`. Pour ces programmes, une règle écrite ne vaut que pour la commande telle qu'elle
-  l'écrit : avec `cp *prod*` refusé, `D=prod; cp x "$D"` part. Pour tous, une règle voit ce que la ligne écrit, pas ce que le
-  shell en fera : une adresse posée ailleurs, ou un nom recomposé par une variable, lui échappent.
+  ainsi n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
+  Sans règle écrite, ce que le moteur permet d'origine (`cp`, `mv`, `cat`, `ls`, `tar`…) part comme avant M12c-c, chez un
+  sous-agent aussi : `cp .env .env.bak` part par `cp *`. Une règle voit ce que la ligne écrit, pas ce que le shell en fera :
+  une adresse posée ailleurs, ou un mot que la commande recompose par morceaux, lui échappent.
+  Un mode ou une conversation qui demande pour **toute** commande (`bash: "ask"`) : son sous-agent lance encore `cp`, `mv`,
+  `cat` sans question. En Plan, Ask et Explore, la permission de Kilo passe après celle de l'utilisateur : une règle écrite
+  peut y faire demander un `cat` qu'il a permis.
   De même, qui a aussi écrit `"*": "allow"` ou `bash: "allow"` a tout permis avant nous : ses autres règles ne valent que pour la
   commande telle qu'elles l'écrivent, pas derrière un autre programme. Une règle nomme une commande par son texte : `npm i x`
   n'a pas les mots de `npm install *`. Une règle écrite par un chemin qui contient une espace ne vaut que si la commande
@@ -1213,7 +1222,8 @@ Marqués `kua_change` :
   Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
   de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
   deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
-  format` pour `rm *`) ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
+  format` ou `cat format.ts` pour `rm *`, `grep process.env src` pour la règle sur `.env` d'un style de travail) ; `git log`
+  permis à côté de `git *` qui demande, même par « toujours » ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
   appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
   n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en

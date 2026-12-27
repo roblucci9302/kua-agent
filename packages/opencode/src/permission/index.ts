@@ -22,7 +22,7 @@ import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // 
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
-import { permisSansCarte } from "@/kua/sans-carte" // kua_change: M12c-c
+import { ceder, neeDUneRegle, permisSansCarte } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
 
 export const Event = PermissionV1.Event
@@ -53,6 +53,7 @@ export type ReplyInput = PermissionV1.ReplyInput
 export type AskInput = PermissionV1.AskInput & {
   hardRuleset?: PermissionV1.Ruleset
   projet?: ReadonlyArray<PermissionV1.Ruleset> // kua_change: M12b-2, lists that can only ask or deny on top (`Droits`)
+  ligne?: string // kua_change: M12c-c, the whole line a command comes from
 }
 // kilocode_change end
 
@@ -106,6 +107,7 @@ interface PendingEntry {
   ruleset: Ruleset
   hardRuleset?: Ruleset
   projet?: readonly Ruleset[] // kua_change: M12b-2
+  ligne?: string // kua_change: M12c-c
   saved?: boolean
   // kilocode_change end
   clic?: true // kua_change: M12c-a, the user clicked on this very card
@@ -173,11 +175,22 @@ export function avis(permission: string, pattern: string, projet: readonly Rules
 /** La réponse vient-elle d'un accord posé sur cette conversation ? `KiloSessionPrompt.askPermission` marque ces règles. */
 const accordee = (rule: Rule) => "source" in rule && (rule.source === "session" || rule.source === "yolo")
 
+/** M12c-c : la réponse, puis ce qu'une règle écrite en fait quand elle nomme la ligne entière (`ligne`) d'où vient la commande. */
+export function decider(
+  permission: string,
+  pattern: string,
+  regles: { ruleset: Ruleset; projet?: readonly Ruleset[]; ligne?: string },
+  ...overrides: Ruleset[]
+): Rule {
+  const enVigueur = [regles.ruleset, ...(regles.projet ?? []), ...overrides].flat()
+  return ceder(repondre(permission, pattern, regles, ...overrides), regles.ligne, enVigueur)
+}
+
 /**
  * La réponse de l'utilisateur, calculée sans le projet, puis l'avis de chaque liste à part : un `deny` est définitif, un `ask`
  * s'ajoute et se lève comme un `ask` de l'utilisateur (`overrides` : « toujours », approbation automatique).
  */
-export function decider(
+function repondre(
   permission: string,
   pattern: string,
   regles: { ruleset: Ruleset; projet?: readonly Ruleset[] },
@@ -249,7 +262,7 @@ const layer = Layer.effect(
     const ask = Effect.fn("Permission.ask")(function* (input: AskInput) {
       const { approved, pending } = yield* InstanceState.get(state)
       // kilocode_change start
-      const { ruleset, hardRuleset, projet, ...request } = input // kua_change: M12b-2, `projet`
+      const { ruleset, hardRuleset, projet, ligne, ...request } = input // kua_change: M12b-2, `projet`; M12c-c, `ligne`
       const s = yield* InstanceState.get(state)
       const local = s.session[request.sessionID] ?? []
       // kilocode_change end
@@ -261,6 +274,7 @@ const layer = Layer.effect(
       let approvedRule: Rule | undefined // kilocode_change - remember the rule that auto-approved
       const regles: Rule[] = [] // kua_change: M12c-a
       let sansCarte = false // kua_change: M12c-c
+      let gardable = true // kua_change: M12c-c, may "always" be offered
 
       // kilocode_change start - protect config access while honoring explicit global skill trust
       const isProtected = ConfigProtection.isRequest(request)
@@ -283,7 +297,7 @@ const layer = Layer.effect(
 
       const forceAsk = request.metadata?.["skillShell"] === true || request.metadata?.["sandboxEscalation"] === true // kilocode_change
       for (const pattern of request.patterns) {
-        const rule = decider(request.permission, pattern, { ruleset, projet }, approved, local) // kilocode_change — include session-scoped rules // kua_change: M12b-2
+        const rule = decider(request.permission, pattern, { ruleset, projet, ligne }, approved, local) // kilocode_change — include session-scoped rules // kua_change: M12b-2
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
         // kilocode_change start — saved/session approvals cannot override hard Ask/Plan denials
         if (veto(request.permission, pattern, hardRuleset)) {
@@ -313,6 +327,7 @@ const layer = Layer.effect(
           sansCarte = true
           continue
         }
+        if (neeDUneRegle(rule, ligne, toutes)) gardable = false
         // kua_change: end
         needsAsk = true
       }
@@ -345,13 +360,13 @@ const layer = Layer.effect(
           ...(regleLEditeur(request) ? { [REGLAGES_DE_L_EDITEUR]: true } : {}), // kua_change: M12b-3b
         },
         // kilocode_change end
-        always: skill ? [skill] : request.always, // kilocode_change - persist only the exact global skill subtree
+        always: skill ? [skill] : gardable ? request.always : [], // kilocode_change - persist only the exact global skill subtree // kua_change: M12c-c, `gardable`
         tool: request.tool,
       }
       yield* Effect.logInfo("asking", { id, permission: info.permission, patterns: info.patterns })
 
       const deferred = yield* Deferred.make<void, RejectedError | CorrectedError>()
-      const attente: PendingEntry = { info, ruleset, hardRuleset, projet, deferred } // kua_change: M12c-a, read back below
+      const attente: PendingEntry = { info, ruleset, hardRuleset, projet, ligne, deferred } // kua_change: M12c-a, read back below
       pending.set(id, attente) // kilocode_change // kua_change: M12b-2, `projet`
       yield* events.publish(Event.Asked, info) // kilocode_change - was bus.publish
       // kilocode_change start - was `return yield* Effect.ensuring(...)`; report the manual decision to callers

@@ -261,6 +261,7 @@ const askCommand = Effect.fn("BackgroundProcessTool.askCommand")(function* (
     patterns: [command],
     always: [command.split(/\s+/, 1)[0] + " *"],
     metadata: { command, ...metadata, backgroundProcess: true },
+    ligne: command, // a written rule is compared with the whole line, sandbox or not
   }
   if (!(yield* bacDuProcessus)) return yield* ctx.ask(demande)
   const ligne = ligneEntiere(yield* lireLigne(command))

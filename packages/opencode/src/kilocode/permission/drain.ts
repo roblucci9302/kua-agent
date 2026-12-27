@@ -7,6 +7,7 @@ interface PendingEntry {
   ruleset: Permission.Ruleset
   hardRuleset?: Permission.Ruleset
   projet?: readonly Permission.Ruleset[] // kua_change: M12b-2, lists that can only ask or deny on top
+  ligne?: string // kua_change: M12c-c, the whole line, for the rules someone wrote
   deferred: Deferred.Deferred<void, Permission.RejectedError | Permission.CorrectedError>
 }
 

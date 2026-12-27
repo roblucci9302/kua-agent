@@ -14,7 +14,7 @@ import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
 import { ecrire, ecrireSien, exigerSienSain } from "@/kua/reglages-ecriture" // kua_change
-import { marquer } from "@/kua/sans-carte" // kua_change: M12c-c
+import { marquer, permisDOrigine } from "@/kua/sans-carte" // kua_change: M12c-c
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 
@@ -115,6 +115,8 @@ const gitReads: Record<string, "allow"> = {
   "git remote -v *": "allow",
 }
 
+permisDOrigine(bash, gitReads, gh) // kua_change: M12c-c, these allows yield to a rule someone wrote; `bash` holds `readable`
+
 // The commands `envGuards` derives from: the plain readers plus the git readers.
 const guardedReads: Record<string, "allow"> = { ...readable, ...gitReads }
 
@@ -177,7 +179,7 @@ function board(enabled: boolean): Record<string, "allow"> {
 }
 
 function askGuard(mcp: Record<string, "allow" | "ask" | "deny"> = {}, enabled = false) {
-  return Permission.fromConfig({
+  return marquer(Permission.fromConfig({ // kua_change: M12c-c, the rules on commands are ours
     "*": "deny",
     bash: readOnlyBash,
     read: {
@@ -203,7 +205,7 @@ function askGuard(mcp: Record<string, "allow" | "ask" | "deny"> = {}, enabled = 
     // which wildcard-match these tools and would otherwise reopen them.
     ...guardedDenies,
     task: "deny",
-  })
+  })) // kua_change: M12c-c
 }
 
 function denies(user: Permission.Ruleset) {
@@ -334,14 +336,15 @@ export function hardenExplore(
   if (key !== "explore") return
   item.permission = Permission.merge(
     item.permission,
-    Permission.fromConfig({ bash: exploreBash }),
+    marquer(Permission.fromConfig({ bash: exploreBash })), // kua_change: M12c-c
     // Hardening is a ceiling, so retain any stricter user-authored denies.
     ...explicit.map(denies),
   )
 }
 
 function planGuard(worktree: string, mcp: Record<string, "allow" | "ask" | "deny"> = {}, enabled = false) {
-  return Permission.fromConfig({
+  // kua_change: M12c-c, the rules on commands are ours; `"*": "deny"` stays unmarked, a subagent of Plan asks because of it
+  return marquer(Permission.fromConfig({
     "*": "deny",
     question: "allow",
     suggest: "allow",
@@ -373,7 +376,7 @@ function planGuard(worktree: string, mcp: Record<string, "allow" | "ask" | "deny
     ...mcp,
     ...board(enabled),
     ...guardedDenies,
-  })
+  })) // kua_change: M12c-c
 }
 
 // Generate per-server MCP wildcard rules that allow MCP tools with user approval.
@@ -395,7 +398,7 @@ export interface KiloData {
 export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experimentalSharedAgentBoard">): KiloData {
   const mcpRules = getMcpRules(cfg)
   const enabled = BoardEnabled.on(cfg, flags)
-  const defaultsPatch = marquer(Permission.fromConfig({ // kua_change: M12c-c, the rules on commands are ours, and only here
+  const defaultsPatch = marquer(Permission.fromConfig({ // kua_change: M12c-c, the rules on commands are ours
     bash,
     ...board(enabled),
     recall: "ask",
@@ -595,7 +598,7 @@ export function patchAgents(
         }),
         user,
         // Explore is always delegated, so user allows cannot make its shell writable.
-        Permission.fromConfig({ bash: exploreBash }),
+        marquer(Permission.fromConfig({ bash: exploreBash })), // kua_change: M12c-c
         denies(user),
       ),
       prompt: PROMPT_EXPLORE,

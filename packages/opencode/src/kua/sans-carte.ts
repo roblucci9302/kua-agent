@@ -1,8 +1,9 @@
 // kua_change: module de Kua (M12c-c, « plus de carte dans le bac fermé ») : quelles commandes partent sans demander.
 //
-// Une seule règle change : `bash`, motif `*`, « demander », celle que le moteur écrit d'origine pour l'agent. Elle permet
-// quand l'outil qui lance la commande atteste qu'elle partira dans le bac fermé et qu'elle est ordinaire. Toute autre règle,
-// de l'utilisateur, d'un mode, du projet ou de la conversation, garde son sens. Un doute donne la carte.
+// Deux règles d'origine changent de sens. `bash`, motif `*`, « demander » : elle permet quand l'outil qui lance la commande
+// atteste qu'elle partira dans le bac fermé et qu'elle est ordinaire. Une permission large (`cat *`, `cp *`…) : elle demande
+// quand une règle écrite, qui demande ou refuse, a tous ses mots dans la ligne entière. Toute autre règle, de l'utilisateur,
+// d'un mode, du projet ou de la conversation, garde son sens. Un doute donne la carte.
 //
 // C'est un garde-fou contre l'accident, pas une barrière : un script du projet peut encore effacer dans le projet. Ce qui
 // arrête une commande, c'est le bac. Limites connues : KUA.md, « M12c-c ».
@@ -15,21 +16,31 @@ import { besoinDeGit, motsDe, type Commande } from "./bac-git"
 import type { Droits } from "./droits"
 
 /**
- * Deux clés que ce module est seul à tenir : ni un réglage, ni un message, ni un outil ajouté ne peut les écrire. Elles
+ * Trois clés que ce module est seul à tenir : ni un réglage, ni un message, ni un outil ajouté ne peut les écrire. Elles
  * suivent la règle et la demande dans le moteur, et rien ne les écrit dans un événement, un journal ou la base.
  */
 const MARQUE = Symbol()
 const ATTESTE = Symbol()
+/** Sur une permission devenue une question. */
+const CEDEE = Symbol()
 
 const estDOrigine = ({ permission, pattern, action }: Permission.Rule) =>
   permission === "bash" && pattern === "*" && action === "ask"
 
-/** Marque les règles d'origine sur les commandes. À n'appeler que sur ce que le moteur écrit lui-même, avant toute autre. */
+/** Marque les règles d'origine sur les commandes. À n'appeler que sur ce que le moteur écrit lui-même. */
 export const marquer = (regles: Permission.Ruleset): Permission.Ruleset =>
   regles.map((regle) => (regle.permission === "bash" ? { ...regle, [MARQUE]: true } : regle))
 
-/** Joint à la demande la ligne que l'outil a reçue et lue. Seuls `bash` et `background_process` l'appellent. */
+/** Atteste que cette ligne, lue par l'outil, partira dans le bac fermé. Seuls `bash` et `background_process` l'appellent. */
 export const attester = <T extends object>(demande: T, ligne: Ligne): T => ({ ...demande, [ATTESTE]: ligne })
+
+/** Les motifs larges que le moteur permet d'origine (`cat *`). Donnés à son chargement par le module qui les écrit. */
+const LARGES = new Set<string>()
+export function permisDOrigine(...listes: readonly Readonly<Record<string, Permission.Action>>[]) {
+  for (const [motif, action] of listes.flatMap((liste) => Object.entries(liste)))
+    // `cat .env.example` nomme une commande précise : ce n'est pas une permission large.
+    if (action === "allow" && motif.endsWith(" *")) LARGES.add(motif)
+}
 
 // --- Les règles que quelqu'un a écrites -----------------------------------------------------------------------------
 
@@ -50,12 +61,46 @@ const quiDemandent = (regles: Permission.Ruleset) =>
 
 const nu = (mot: string) => mot.replace(/["'\\]/g, "")
 const finDuChemin = (mot: string) => (mot.split("/").at(-1) ?? "").toLowerCase()
-/** Les mots d'une règle, sans jokers ni chemins : `~/outils/x.sh *` se réduit à `x.sh`, et `*` à rien. */
+const UNE_LETTRE = /[\p{L}\p{N}]/u
+/** Le dernier dossier d'un chemin qui finit par `/`. */
+const dossierDuBout = (mot: string) => mot.toLowerCase().split("/").findLast((nom) => UNE_LETTRE.test(nom)) ?? ""
+/**
+ * Les mots d'une règle, sans jokers ni chemins : `~/outils/x.sh *` se réduit à `x.sh`, `cat secrets/*` à `cat` et `secrets`,
+ * et `*` à rien.
+ */
 const motsDeLaRegle = ({ pattern }: Permission.Rule) =>
   nu(pattern)
     .split(/[\s*?]+/)
-    .map(finDuChemin)
+    .map((mot) => finDuChemin(mot) || dossierDuBout(mot))
     .filter((mot) => mot !== "")
+
+/** Les règles écrites qui demandent ou refusent, et qui ont tous leurs mots dans la ligne entière, telle que l'outil l'a reçue. */
+function quiNomment(ligne: string, enVigueur: Permission.Ruleset) {
+  const texte = nu(ligne).toLowerCase()
+  return quiDemandent(enVigueur).filter((une) => motsDeLaRegle(une).every((mot) => texte.includes(mot)))
+}
+
+/** Une règle écrite nomme-t-elle cette ligne ? Une règle sans aucun mot (`*`, `*>*`) ne nomme rien. */
+const nommee = (ligne: string | undefined, enVigueur: Permission.Ruleset) =>
+  ligne !== undefined &&
+  quiNomment(ligne, enVigueur).some((une) => motsDeLaRegle(une).some((mot) => UNE_LETTRE.test(mot)))
+
+/**
+ * La réponse à une commande, une fois lue la ligne d'où elle vient : une permission large d'origine, quel que soit celui qui
+ * l'a écrite (les styles de travail la recopient), devient la même avec « demander » si une règle écrite nomme la ligne.
+ */
+export function ceder(regle: Permission.Rule, ligne: string | undefined, enVigueur: Permission.Ruleset): Permission.Rule {
+  if (regle.action !== "allow" || !LARGES.has(regle.pattern) || !nommee(ligne, enVigueur)) return regle
+  const cedee = { ...regle, action: "ask" as const, [CEDEE]: true }
+  return cedee
+}
+
+/**
+ * Cette question naît-elle d'une règle écrite qui nomme la ligne, et non de celle qui a répondu ? « Toujours » s'écrirait
+ * alors après la règle précise, et la dernière gagne : il ne se propose pas.
+ */
+export const neeDUneRegle = (regle: Permission.Rule, ligne: string | undefined, enVigueur: Permission.Ruleset) =>
+  CEDEE in regle || (MARQUE in regle && estDOrigine(regle) && nommee(ligne, enVigueur))
 
 /**
  * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil atteste qu'il est ordinaire, et si aucune
@@ -68,8 +113,7 @@ export function permisSansCarte(regle: Permission.Rule, demande: object, motif: 
   // as : `attester` est seul à tenir cette clé, et n'y range que cela.
   const ligne = ATTESTE in demande ? (demande[ATTESTE] as Ligne) : undefined
   if (!ligne || !motifsOrdinaires(ligne).includes(motif)) return false
-  const texte = nu(ligne.texte).toLowerCase()
-  return !quiDemandent(enVigueur).some((une) => motsDeLaRegle(une).every((mot) => texte.includes(mot)))
+  return quiNomment(ligne.texte, enVigueur).length === 0
 }
 
 // --- Ce qui n'est pas ordinaire -------------------------------------------------------------------------------------
@@ -87,6 +131,8 @@ const EFFACER = new Set([...EFFACER_EN_CLAIR, "shred", "truncate", "rimraf", "-d
 const OPTION_QUI_EFFACE = /^--del(?:ete(?:-.*)?)?$/
 /** `Release` en capitale (Xcode, CMake) et `--release` (Cargo) nomment un mode de construction, pas un envoi. */
 const PUBLIER = /[Dd]eploy|[Pp]ublish|(?<![a-z])release(?![a-z])/
+/** Ces mots-là, exacts (`docker push`, `npx vercel`) : `a.push(1)` n'envoie rien. */
+const PUBLIER_EN_CLAIR = new Set(["push", "vercel"])
 const FICHIER_D_ESSAI = /\.(?:test|spec)\.[a-z]+$/i
 const SHELL = /^(?:ba|z|da|k|c|tc|fi)?sh$/
 /** Une option courte et sans valeur (`-x`), ou `--` : ni `-c`, ni `-s`, ni `-o`, qui prend le mot suivant. */
@@ -99,7 +145,8 @@ const efface = (mots: readonly string[], noms: readonly string[]) =>
   mots.some((mot) => OPTION_QUI_EFFACE.test(mot)) ||
   (noms.includes("git") && noms.includes("clean"))
 
-const publie = (mots: readonly string[]) =>
+const publie = (mots: readonly string[], noms: readonly string[]) =>
+  noms.some((nom) => PUBLIER_EN_CLAIR.has(nom)) ||
   mots.some((mot) => mot !== "--release" && !FICHIER_D_ESSAI.test(mot) && PUBLIER.test(mot))
 
 /** Une ligne cachée dans une autre : `eval`, ou un shell, sauf en tête de la commande et lancé sur un fichier de script. */
@@ -121,7 +168,7 @@ export function ordinaire({ mots }: Commande) {
   if (LECTEURS.has(programme)) return true
   const lus = mots.flatMap(decouper)
   const noms = lus.map(nomDe)
-  return !efface(lus, noms) && !publie(lus) && !cache(lus, noms)
+  return !efface(lus, noms) && !publie(lus, noms) && !cache(lus, noms)
 }
 
 /** Un fichier de secrets nommé dans la ligne ; `process.env.X` n'en est pas un, ni un modèle à remplir. */
