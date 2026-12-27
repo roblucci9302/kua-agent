@@ -202,7 +202,7 @@ export namespace KiloTask {
   export function refresh(stale: Permission.Ruleset, fresh: Permission.Ruleset) {
     const mutation = mutations()
     const keep = (rule: Permission.Rule) =>
-      !deLAppelant(rule) && // kua_change: M12c-c, today's caller decides, and the order of these rules counts
+      !deLAppelant(rule) && // kua_change: M12c-c, today's caller decides
       !(
         rule.action === "deny" &&
         rule.pattern === "*" &&

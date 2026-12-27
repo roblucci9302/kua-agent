@@ -45,74 +45,35 @@ export const attester = <T extends object>(demande: T, motifs: Attestes): T =>
 const DE_L_APPELANT = "kua_bash_de_l_appelant"
 export const deLAppelant = ({ permission }: Permission.Rule) => permission === DE_L_APPELANT
 
-const pourBash = ({ permission }: Permission.Rule) => Wildcard.match("bash", permission)
-const rangDOrigine = (regles: Permission.Ruleset) =>
-  regles.findLastIndex((regle) => MARQUE in regle && estDOrigine(regle))
-/** Celles qui suivent la règle d'origine sur les commandes, et que le moteur n'a pas posées avec elle. */
-const ecrites = (regles: Permission.Ruleset) =>
-  regles.slice(rangDOrigine(regles) + 1).filter((regle) => pourBash(regle) && !(MARQUE in regle))
+/** Les règles écrites qui demandent ou refusent une commande ; celles du moteur portent la marque. */
+const quiDemandent = (regles: Permission.Ruleset) =>
+  regles.filter(
+    (regle) =>
+      regle.action !== "allow" && !(MARQUE in regle) && (deLAppelant(regle) || Wildcard.match("bash", regle.permission)),
+  )
 
-/** Tout ce qui s'applique à cet appel. */
-export interface EnVigueur {
-  /** L'agent, puis la conversation ; un sous-agent y trouve ce que son appelant devait demander. */
-  readonly regles: Permission.Ruleset
-  /** Chacune lue seule : le projet demande en plus, sans rien permettre. */
-  readonly projet?: readonly Permission.Ruleset[]
-  /** Les « toujours » de l'utilisateur : ils lèvent toute autre règle. */
-  readonly accords: Permission.Ruleset
-}
+const nu = (mot: string) => mot.replace(/["'\\]/g, "")
+const finDuChemin = (mot: string) => (mot.split("/").at(-1) ?? "").toLowerCase()
+/** Les mots d'une règle, sans jokers ni chemins : `~/outils/x.sh *` se réduit à `x.sh`, et `*` à rien. */
+const motsDeLaRegle = ({ pattern }: Permission.Rule) =>
+  nu(pattern)
+    .split(/[\s*?]+/)
+    .map(finDuChemin)
+    .filter((mot) => mot !== "")
 
 /**
- * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil l'atteste, et si aucune règle écrite ne
- * demande ni ne refuse la commande, lue à partir de n'importe lequel de ses mots.
+ * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil l'atteste, et si aucune règle écrite qui
+ * demande ou refuse n'a tous ses mots dans la commande. Rien ne lève cela : une permission ou un « toujours » a déjà répondu
+ * quand il nomme la commande telle qu'elle est écrite. `enVigueur` : toutes les règles qui s'appliquent, sans ordre.
  */
-export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: EnVigueur) {
+export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: Permission.Ruleset) {
   if (!(MARQUE in regle) || !estDOrigine(regle)) return false
   // as : `attester` est seul à tenir cette clé, et n'y range que cela.
   const attestes = ATTESTE in demande ? (demande[ATTESTE] as Attestes) : undefined
   const commandes = attestes?.get(motif)
   if (!commandes) return false
-  const { regles, projet = [], accords } = enVigueur
-  const listes = [[...regles.filter(deLAppelant), ...ecrites(regles)], ...projet.map((liste) => liste.filter(pourBash))].filter(
-    (liste) => liste.some(({ action }) => action !== "allow"),
-  )
-  // Personne n'a rien demandé : rien à relire.
-  if (listes.length === 0) return true
-  const lectures = [motif, ...commandes.flatMap(lecturesDe)]
-  return listes.every((liste) => {
-    const toutes = [...liste, ...accords.filter(pourBash)]
-    return lectures.every((lecture) => {
-      const derniere = toutes.findLast((une) => Wildcard.match(lecture, une.pattern))
-      return !derniere || derniere.action === "allow"
-    })
-  })
-}
-
-// --- Lire une commande mot à mot ------------------------------------------------------------------------------------
-
-const nu = (mot: string) => mot.replace(/["'\\]/g, "")
-/** `/bin/rm`, `RM` (le disque d'un Mac ignore la casse) et `rimraf@5` nomment le même programme. */
-const nomDe = (mot: string) => (mot.split("/").at(-1) ?? "").replace(/(.)@.*$/, "$1").toLowerCase()
-/** Un mot, ou un signe qui en sépare deux. */
-const MOT_OU_SIGNE = /[^\s;&|()<>`$={},:!]+|[;&|()<>`$={},:!]/g
-/** Un argument peut porter une ligne entière (`trap 'rm x' EXIT`) : on le lit mot à mot. */
-const decouper = (mot: string) => nu(mot).match(MOT_OU_SIGNE) ?? []
-
-/**
- * La commande, lue à partir de chacun de ses mots : `env CI=1 /usr/bin/npm install x` se lit aussi `npm install x`. Une ligne
- * portée par un argument s'arrête où elle s'arrête : `'npm test; ls'` se lit `npm test`.
- */
-function lecturesDe({ mots }: Commande): string[] {
-  const nus = mots.map(nu)
-  const lectures = nus.flatMap((mot, rang) => {
-    const suite = nus.slice(rang + 1).map((autre) => ` ${autre}`).join("")
-    return [...mot.matchAll(MOT_OU_SIGNE)].flatMap(({ 0: premier, index }) => {
-      const reste = mot.slice(index + premier.length)
-      const fin = /\s/.test(mot) ? reste.split(/[;&|()`\n]/, 1)[0]! : reste + suite
-      return [premier + fin, nomDe(premier) + fin]
-    })
-  })
-  return [...new Set(lectures.map((lecture) => lecture.replace(/\s+/g, " ").trim()))]
+  const texte = nu([motif, ...commandes.flatMap(({ mots }) => mots)].join(" ")).toLowerCase()
+  return !quiDemandent(enVigueur).some((une) => motsDeLaRegle(une).every((mot) => texte.includes(mot)))
 }
 
 // --- Ce qui n'est pas ordinaire -------------------------------------------------------------------------------------
@@ -145,12 +106,16 @@ const efface = (mots: readonly string[], noms: readonly string[]) =>
 const publie = (mots: readonly string[]) =>
   mots.some((mot) => mot !== "--release" && !FICHIER_D_ESSAI.test(mot) && PUBLIER.test(mot))
 
-/** Un shell lancé sur un fichier de script. Sinon, il exécute une ligne reçue : son argument, ou ce qu'on lui envoie. */
-const surUnScript = (suite: readonly string[]) => SCRIPT.test(suite.find((mot) => !OPTION_SIMPLE.test(mot)) ?? "")
-
-/** Une ligne cachée dans une autre : ce qui se fera ne se lit pas ici. */
+/** Une ligne cachée dans une autre : `eval`, ou un shell, sauf en tête de la commande et lancé sur un fichier de script. */
 const cache = (mots: readonly string[], noms: readonly string[]) =>
-  noms.includes("eval") || noms.some((nom, rang) => SHELL.test(nom) && !surUnScript(mots.slice(rang + 1)))
+  noms.includes("eval") ||
+  noms.slice(1).some((nom) => SHELL.test(nom)) ||
+  (SHELL.test(noms[0] ?? "") && !SCRIPT.test(mots.slice(1).find((mot) => !OPTION_SIMPLE.test(mot)) ?? ""))
+
+/** `/bin/rm`, `RM` (le disque d'un Mac ignore la casse) et `rimraf@5` nomment le même programme. */
+const nomDe = (mot: string) => finDuChemin(mot).replace(/(.)@.*$/, "$1")
+/** Un argument peut porter une ligne entière (`trap 'rm x' EXIT`) : on le lit mot à mot. */
+const decouper = (mot: string) => nu(mot).match(/[^\s;&|()<>`$={},:!]+|[;&|()<>`$={},:!]/g) ?? []
 
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {
@@ -227,31 +192,15 @@ export const proposesEnFond = ({ commandes }: Ligne, deLaLigne: string) => [
 // --- Un sous-agent --------------------------------------------------------------------------------------------------
 
 /**
- * Ce que le sous-agent de cet appelant suivra : les règles que quelqu'un a écrites pour l'appelant, et celles que l'appelant
- * suit déjà. Un refus y devient une question : l'appelant n'aurait pas lancé cette commande, son sous-agent la demande.
+ * Ce que le sous-agent de cet appelant suivra : les règles écrites qui demandent ou refusent à l'appelant, et celles que
+ * l'appelant suit déjà. Un refus y devient une question : l'appelant n'aurait pas lancé cette commande, son sous-agent la demande.
  */
 export function reglesASuivre(appelant: Droits, conversation: Permission.Ruleset): Permission.Rule[] {
-  const enTete =
-    rangDOrigine(appelant.regles) < 0
-      ? [{ permission: DE_L_APPELANT, pattern: "*", action: "ask" as const }]
-      : conversation.filter(deLAppelant)
-  const suivies = [
-    ...enTete,
-    ...ecrites(appelant.regles),
-    ...conversation.filter(pourBash),
-    // Le projet peut demander en plus, jamais permettre.
-    ...appelant.projet.flat().filter((regle) => pourBash(regle) && regle.action !== "allow"),
-  ].map(
-    ({ pattern, action }): Permission.Rule => ({
-      permission: DE_L_APPELANT,
-      pattern,
-      action: action === "allow" ? "allow" : "ask",
-    }),
-  )
-  // La dernière gagne : de deux règles égales, la seconde reste. Avant la première question, rien ne sert.
-  const uniques = suivies.filter(
-    (regle, rang) => !suivies.slice(rang + 1).some((autre) => autre.pattern === regle.pattern && autre.action === regle.action),
-  )
-  const premiere = uniques.findIndex(({ action }) => action === "ask")
-  return premiere < 0 ? [] : uniques.slice(premiere)
+  const sansOrigine = !appelant.regles.some((regle) => MARQUE in regle && estDOrigine(regle))
+  const motifs = quiDemandent([...appelant.regles, ...conversation, ...appelant.projet.flat()]).map(({ pattern }) => pattern)
+  return [...new Set(sansOrigine ? ["*", ...motifs] : motifs)].map((pattern) => ({
+    permission: DE_L_APPELANT,
+    pattern,
+    action: "ask",
+  }))
 }

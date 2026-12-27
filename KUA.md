@@ -1151,8 +1151,8 @@ Marqués `kua_change` :
   écrire, et elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Toute
   autre règle garde son sens : celle de l'utilisateur, d'un mode, de la conversation, et le projet qui demande.
   Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
-  publish, release, nom d'un script compris) ou cache une ligne : `eval`, ou un shell qui n'est pas lancé sur un fichier de
-  script (`sh -c`, `… | bash -s`). Un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
+  publish, release, nom d'un script compris) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
+  sur un fichier de script (`bash x.sh`). Un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
   échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran (`cat`, `head`, `tail`, `wc`, `ls`,
   `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
@@ -1163,12 +1163,12 @@ Marqués `kua_change` :
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
   Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
   plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`.
-  Avant de laisser partir une commande sans carte, Kua la relit à partir de chacun de ses mots, chemin réduit au nom du
-  programme. Si une règle que quelqu'un a écrite demande ou refuse l'une de ces lectures (la dernière qui correspond gagne),
-  la carte paraît : `npm install *` vaut pour `CI=1 npm install x`, `env CI=1 npm install x` et `… | xargs npm install`. Sans
-  règle écrite, rien n'est relu et aucune carte ne s'ajoute.
-  Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles que
-  quelqu'un a écrites pour l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
+  La carte paraît si une règle écrite qui demande ou refuse a tous ses mots dans la commande, où qu'ils soient : jokers
+  retirés, chemin réduit à son dernier morceau, sans casse ni guillemets. `npm install *` vaut pour `env CI=1 npm install x`
+  et `npm --prefix app install x`, pas pour `npm test`. Aucune permission ni aucun « toujours » ne lève cela ; ils laissent
+  partir, avant, la commande qu'ils nomment telle qu'elle est écrite. Sans règle qui demande ou refuse, rien ne s'ajoute.
+  Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles écrites qui
+  demandent ou refusent à l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
   demande (`kua_bash_de_l_appelant`) : elles ne permettent et ne refusent rien, elles empêchent la règle d'origine de
   laisser partir. Un refus fait à l'appelant y devient une question. Elles passent d'un niveau à l'autre, et une reprise les
   remplace. Un sous-agent qui a sa propre règle la garde, comme le veut Kilo.
@@ -1189,12 +1189,17 @@ Marqués `kua_change` :
   carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
   jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
   ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
-  Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. Une règle
-  écrite nomme une commande par son texte : `npm i x` et `npm --prefix app install x` ne sont pas nommés par `npm install *`.
+  Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. De
+  même, qui a aussi écrit `"*": "allow"` ou `bash: "allow"` a tout permis avant nous : ses autres règles ne valent que pour la
+  commande telle qu'elles l'écrivent, pas derrière un autre programme. Une règle nomme une commande par son texte : `npm i x`
+  n'a pas les mots de `npm install *`. Une règle écrite par un chemin qui contient une espace ne vaut que si la commande
+  nomme ce chemin.
   Un refus écrit, trouvé derrière un autre programme, montre une carte au lieu de refuser.
   Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
-  de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `kubectl get deployments` ; `npm
-  install curl` quand une règle écrite parle de `curl *`. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
+  de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
+  deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
+  format` pour `rm *`) ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
+  appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
   n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte

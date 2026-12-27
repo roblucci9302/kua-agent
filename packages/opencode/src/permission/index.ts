@@ -308,10 +308,8 @@ const layer = Layer.effect(
         }
         // kilocode_change end
         // kua_change: start - M12c-c: our own "ask for any command", an ordinary command, and nobody else who asks
-        if (
-          !isProtected &&
-          permisSansCarte(rule, request, pattern, { regles: ruleset, projet, accords: [...approved, ...local] })
-        ) {
+        const toutes = [...ruleset, ...(projet ?? []).flat(), ...approved, ...local]
+        if (!isProtected && permisSansCarte(rule, request, pattern, toutes)) {
           sansCarte = true
           continue
         }
