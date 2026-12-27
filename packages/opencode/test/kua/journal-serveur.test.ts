@@ -79,7 +79,8 @@ await dire("fin")
 for (let i = 301; i <= 500; i++) { await dire("ligne " + i); await pause(4) }
 await dire("termine")${RESTER}`,
         async ({ pret, jusqua }) => {
-          expect(lignes(pret.output)).toEqual(suite(1, 300))
+          // La lecture qui apporte « fin » peut porter aussi les lignes d'après.
+          expect(lignes(pret.output.split("fin")[0])).toEqual(suite(1, 300))
           expect(lignes((await jusqua((info) => info.output.includes("termine"))).output)).toEqual(suite(1, 500))
         },
       ),
