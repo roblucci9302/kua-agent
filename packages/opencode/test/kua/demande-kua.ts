@@ -53,7 +53,11 @@ export async function toutFermer() {
  * Un moteur et sa passerelle. `inventes` : des noms de modèles en plus du Claude Haiku de la table du serveur, à son prix
  * et dans son format ; c'est le nom qui choisit le texte système.
  */
-export async function monter({ reglages, inventes = [] }: { reglages?: object; inventes?: readonly string[] } = {}) {
+export async function monter({
+  reglages,
+  inventes = [],
+  environnement = {},
+}: { reglages?: object; inventes?: readonly string[]; environnement?: Record<string, string> } = {}) {
   const jetable = await dossierJetable()
   jetables.push(jetable)
   const maison = path.join(jetable.chemin, "maison")
@@ -86,7 +90,10 @@ export async function monter({ reglages, inventes = [] }: { reglages?: object; i
   const moteur = await lancerMoteur({
     maison,
     configuration: modeles,
-    env: Object.fromEntries(Object.entries(env).flatMap(([nom, valeur]) => (valeur === undefined ? [] : [[nom, valeur]]))),
+    env: {
+      ...Object.fromEntries(Object.entries(env).flatMap(([nom, valeur]) => (valeur === undefined ? [] : [[nom, valeur]]))),
+      ...environnement,
+    },
   })
   moteurs.push(moteur)
   await moteur.remettreJeton(JSON.stringify({ jeton: JETON }))
@@ -98,24 +105,38 @@ export async function monter({ reglages, inventes = [] }: { reglages?: object; i
     for (const [fichier, contenu] of Object.entries(fichiers)) writeFileSync(path.join(dossier, fichier), contenu)
     return dossier
   }
-  /** Un message, envoyé comme le fait le panneau ; rend le corps de la demande qui porte les outils. */
-  const envoyer = async (dossier: string, session: string, texte = "Bonjour", modele = haiku.id) => {
+  const avecOutils = (un: string) => Array.isArray((JSON.parse(un) as { tools?: unknown }).tools) // as : lu
+  const reference = (modele: string) => `${haiku.fournisseur}/${modele}`
+  /** Envoie au moteur et rend les corps des demandes avec outils parties depuis, dans l'ordre. */
+  const demandes = async (chemin: string, dossier: string, demande: object) => {
     const avant = corps.length
-    const reponse = await moteur.appeler(`/session/${session}/message`, {
-      projet: dossier,
-      methode: "POST",
-      corps: JSON.stringify({
-        model: { providerID: "kua", modelID: `${haiku.fournisseur}/${modele}` },
-        agent: "code",
-        editorContext: { shell: "/bin/zsh", visibleFiles: [], openTabs: [] },
-        parts: [{ type: "text", text: texte }],
-      }),
-    })
+    const reponse = await moteur.appeler(chemin, { projet: dossier, methode: "POST", corps: JSON.stringify(demande) })
     const rendu = await reponse.text()
     if (!reponse.ok) throw new Error(`pas pu mesurer : ${reponse.status} ${rendu}`)
-    const demande = corps.slice(avant).find((un) => Array.isArray((JSON.parse(un) as { tools?: unknown }).tools)) // as : lu
-    if (!demande) throw new Error(`pas pu mesurer : aucune demande avec des outils n'est partie : ${rendu.slice(0, 2000)}`)
-    return demande
+    const parties = corps.slice(avant).filter(avecOutils)
+    if (parties.length === 0) throw new Error(`pas pu mesurer : aucune demande avec des outils n'est partie : ${rendu.slice(0, 2000)}`)
+    return parties
   }
-  return { projet, envoyer, session: (dossier: string) => moteur.ouvrirSession(dossier) }
+  const message = (dossier: string, session: string, texte = "Bonjour", modele = haiku.id, agent = "code") =>
+    demandes(`/session/${session}/message`, dossier, {
+      model: { providerID: "kua", modelID: reference(modele) },
+      agent,
+      editorContext: { shell: "/bin/zsh", visibleFiles: [], openTabs: [] },
+      parts: [{ type: "text", text: texte }],
+    })
+  /** Un message, envoyé comme le fait le panneau ; rend le corps de la demande qui porte les outils. */
+  const envoyer = async (dossier: string, session: string, texte?: string, modele?: string, agent?: string) =>
+    (await message(dossier, session, texte, modele, agent))[0]!
+  /** Une commande (`/review`, `/init`), envoyée comme le fait le panneau. */
+  const commander = async (dossier: string, session: string, command: string) =>
+    (await demandes(`/session/${session}/command`, dossier, { command, arguments: "", model: `kua/${reference(haiku.id)}` }))[0]!
+  return {
+    projet,
+    envoyer,
+    message,
+    commander,
+    appeler: moteur.appeler,
+    scene: passerelle.scene,
+    session: (dossier: string) => moteur.ouvrirSession(dossier),
+  }
 }
