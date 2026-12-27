@@ -20,36 +20,28 @@ const PAS_PREPARE = "This command was not run: Kua could not prepare its protect
 /** Le dossier d'un programme en arrière-plan n'existe plus (`preparer`, opencode/src/kua/bac-arriere-plan.ts). */
 const DISPARU = /This command was not run: the folder "(.*)" it runs in no longer exists\./
 
-/** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
-export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
-  const [, dossier, remede] = DEPLACE.exec(erreur) ?? []
-  if (dossier !== undefined && remede !== undefined) {
-    const cle = `kua.refus.deplace.${REMEDES[remede]}` as UiI18nKey // as : même raison que plus bas
-    const texte = t(cle, { dossier })
-    return texte === cle ? undefined : texte
-  }
+type Lu = readonly [cle: string, valeurs?: Record<string, string>]
+
+/** La phrase de Kua pour cette erreur du moteur, et ce qu'elle nomme. */
+function lire(erreur: string): Lu | undefined {
+  const [, deplace, remede] = DEPLACE.exec(erreur) ?? []
+  if (deplace !== undefined && remede !== undefined) return [`deplace.${REMEDES[remede]}`, { dossier: deplace }]
   const fichier = REGLAGES.exec(erreur)?.[1]
-  if (fichier !== undefined) {
-    const cle = "kua.refus.reglages" as UiI18nKey // as : même raison que plus bas
-    const texte = t(cle, { fichier })
-    return texte === cle ? undefined : texte
-  }
-  if (erreur.includes(PAS_PREPARE)) {
-    const cle = "kua.refus.ferme" as UiI18nKey // as : même raison que plus bas
-    const texte = t(cle)
-    return texte === cle ? undefined : texte
-  }
-  const disparu = DISPARU.exec(erreur)?.[1]
-  if (disparu !== undefined) {
-    const cle = "kua.refus.disparu" as UiI18nKey // as : même raison que plus bas
-    const texte = t(cle, { dossier: disparu })
-    return texte === cle ? undefined : texte
-  }
+  if (fichier !== undefined) return ["reglages", { fichier }]
+  if (erreur.includes(PAS_PREPARE)) return ["ferme"]
+  const dossier = DISPARU.exec(erreur)?.[1]
+  if (dossier !== undefined) return ["disparu", { dossier }]
   const refus = REFUS.exec(erreur)
   if (!refus) return undefined
-  const message = refus[1]
+  return refus[1] === undefined ? ["seul"] : ["message", { message: refus[1] }]
+}
+
+/** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
+export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
+  const lu = lire(erreur)
+  if (!lu) return undefined
   // as : les clés « kua.refus. » ne sont pas dans le dictionnaire typé de l'amont.
-  const cle = (message === undefined ? "kua.refus.seul" : "kua.refus.message") as UiI18nKey
-  const texte = t(cle, message === undefined ? undefined : { message })
+  const cle = `kua.refus.${lu[0]}` as UiI18nKey
+  const texte = t(cle, lu[1])
   return texte === cle ? undefined : texte
 }

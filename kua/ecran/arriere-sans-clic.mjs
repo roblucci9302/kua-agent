@@ -26,11 +26,11 @@ export const REPONSES = {
 export const TEXTES = {
   fr: {
     persistant: "Ce programme continuera après la fermeture de Kua, et gardera cet accès jusqu'à ce qu'il s'arrête.",
-    aide: "Sans ton accord, ce programme ne lit ni ton dossier personnel, hors du projet, ni les variables de ton terminal. S'il en a besoin, l'agent peut te le demander.",
+    aide: "Sans ton accord, ce programme ne lit ni ton dossier personnel, hors du projet, ni les variables de ton terminal. L'agent peut te le demander.",
   },
   en: {
     persistant: "This program will go on after Kua closes, and will keep this access until it stops.",
-    aide: "Without your approval, this program can read neither your home folder, outside the project, nor your terminal's variables. If it needs them, the agent can ask you.",
+    aide: "Without your approval, this program can read neither your home folder, outside the project, nor your terminal's variables. The agent can ask you.",
   },
 };
 // L'état est écrit une fois le port ouvert : le lire, c'est savoir le serveur en marche.

@@ -309,7 +309,7 @@ const CONTEXTE: Record<Langue, Record<string, string>> = {
     "kua.arriere.restart": "Relancer la commande en arrière-plan",
     "kua.arriere.autre": "Commande en arrière-plan",
     "kua.arriere.aide":
-      "Sans ton accord, ce programme ne lit ni ton dossier personnel, hors du projet, ni les variables de ton terminal. S'il en a besoin, l'agent peut te le demander.",
+      "Sans ton accord, ce programme ne lit ni ton dossier personnel, hors du projet, ni les variables de ton terminal. L'agent peut te le demander.",
     "kua.arriere.champ.Command": "Commande",
     "kua.arriere.champ.Description": "Description",
     "kua.arriere.champ.Process id": "Identifiant",
@@ -335,7 +335,7 @@ const CONTEXTE: Record<Langue, Record<string, string>> = {
     "kua.arriere.restart": "Restart background process",
     "kua.arriere.autre": "Background process",
     "kua.arriere.aide":
-      "Without your approval, this program can read neither your home folder, outside the project, nor your terminal's variables. If it needs them, the agent can ask you.",
+      "Without your approval, this program can read neither your home folder, outside the project, nor your terminal's variables. The agent can ask you.",
     "kua.arriere.champ.Command": "Command",
     "kua.arriere.champ.Description": "Description",
     "kua.arriere.champ.Process id": "Process id",
