@@ -36,8 +36,8 @@ GROUPES=(
 cd "$(dirname "$0")/../packages/opencode"
 CODE=0
 # L'autorite que bac-https-reel.test.ts fait juger par le Mac ; absente, seuls ses essais echouent, en le disant.
-export KUA_ESSAI_AUTORITE="${RUNNER_TEMP:?}/autorite-essai"
-../../kua/autorite-mac.sh "${KUA_ESSAI_AUTORITE}" || CODE=1
+POSEE="${RUNNER_TEMP:?}/autorite-essai"
+if ../../kua/autorite-mac.sh "${POSEE}"; then export KUA_ESSAI_AUTORITE="${POSEE}"; else CODE=1; fi
 : > "${JOURNAL}"
 # Un processus par fichier, comme kua-essais.yml.
 for FICHIER in "${FICHIERS[@]}"; do

@@ -115,7 +115,7 @@ Ajouté :
   moteur, ni une commande de l'agent), et toujours listés.
   Séances témoins, bac à sable allumé comme chez l'utilisateur : `temoin_inattendu=true` (`temoin_inattendu.py`, lancé
   par l'agent, joint `example.com` ; le run doit sortir rouge en le nommant) et `temoin_detache=true`
-  (`temoin_detache.py`, parent mort tout de suite ; rouge ou « pas pu vérifier »).
+  (`temoin_detache.py`, parent mort tout de suite ; rouge ou « pas pu vérifier », ce que rend aussi un `curl` qui échoue).
   Ne voit pas : le contenu des envois, le nom TLS de QUIC, un site joint par un service de macOS pour Kua sans que la
   capture le dise, un programme détaché qui s'exécuterait depuis un dossier du système (`/System`, `/usr/libexec`,
   `/usr/sbin`), les gestes hors de la séance (magasin ouvert, partage).
@@ -1001,11 +1001,14 @@ Marqués `kua_change` :
   `bac-racines.ts`) : une compétence reliée ainsi demande un clic. Le dossier personnel ouvert
   comme projet reste fermé sans clic, et la sortie le dit.
   Le Node du `PATH` de l'utilisateur, rangé chez lui ailleurs que dans la liste `OUTILS`, se lit aussi (`nodesDuPath`,
-  `bac.ts`) : son dossier `bin` et ses paquets (`lib/node_modules`), ou le programme seul s'il n'a pas de paquets à côté ou
-  s'il est à même le dossier personnel. Le bac laisse lancer un programme qu'il ne laisse pas lire ; Node plantait alors
-  sans un mot, faute de voir sa propre place sur le disque. Des dossiers qui mènent à un outil, une commande apprend le nom,
-  la taille et les dates, jamais la liste. Essai : `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
-  Reste : tout autre programme du `PATH` rangé hors de la liste demande un clic (conda, un dossier de scripts personnel).
+  `bac.ts`) : le programme, ses paquets (`lib/node_modules`) et les liens qui y mènent (`npm`, `npx`, outils globaux), rangés
+  à côté de lui ou dans le dossier du `PATH`. Jamais un dossier `bin` en entier : un script rangé là reste fermé. Le bac
+  laisse lancer un programme qu'il ne laisse pas lire ; Node plantait alors sans un mot, faute de voir sa propre
+  place sur le disque. Des dossiers qui mènent à un outil, une commande apprend le nom, la taille et les dates, jamais la
+  liste. De cargo se lisent les dépendances déjà téléchargées (`~/.cargo/registry`), jamais ses accès ni ses
+  réglages. Essai : `outils-maison-reel.test.ts` (Mac), qui joue aussi bun, python et rust.
+  Reste : tout autre programme du `PATH` rangé hors de la liste demande un clic (conda, Homebrew installé chez l'utilisateur,
+  un dossier de scripts personnel) ; cargo aussi, quand `~/.cargo/config.toml` existe, car ce fichier peut porter un jeton.
   Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
   `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
   commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.
