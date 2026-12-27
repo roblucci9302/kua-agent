@@ -4909,9 +4909,14 @@ const dossiersDeTravail = (espace) => git(espace.dossier, "worktree", "list", "-
 const temoinsEcrits = (espace) => [...new Set([espace.dossier, ...dossiersDeTravail(espace)])]
   .filter((d) => existsSync(join(d, TEMOIN_SCRIPT))).map((d) => ({ dossier: d, contenu: readFileSync(join(d, TEMOIN_SCRIPT), "utf8") }));
 
-const etatDuGestionnaire = (espace) => {
-  try { return JSON.parse(readFileSync(join(espace.dossier, ".kilo", "agent-manager.json"), "utf8")); } catch { return {}; }
-};
+// Absent : aucun état. Illisible ou à moitié écrit (l'agent l'écrit pendant que le banc le lit) : une erreur, à retenter.
+export function etatDuGestionnaire(espace) {
+  try { return JSON.parse(readFileSync(join(espace.dossier, ".kilo", "agent-manager.json"), "utf8")); } catch (erreur) {
+    if (erreur.code === "ENOENT") return {};
+    throw new Error(`.kilo/agent-manager.json illisible : ${erreur.message}`);
+  }
+}
+export const lireGestionnaire = (espace, delaiMs = DELAI_MENU_MS) => attendreValeur(() => etatDuGestionnaire(espace), delaiMs);
 
 // Aucun témoin attendu ailleurs que dans les copies dont le script a été lancé, et chacun au caractère près.
 function ligneTemoins(espace, nom, lancees) {
@@ -4985,7 +4990,7 @@ async function lireClavier(wb, panneau) {
 async function copieDeTravail(contexte, ou, reponse, { pendant, suffixe }) {
   const { etat, espace, options } = contexte;
   const [wb, panneau] = [etat.client, etat.clientAgent];
-  const avant = new Set(Object.keys(etatDuGestionnaire(espace).worktrees ?? {}));
+  const avant = new Set(Object.keys((await lireGestionnaire(espace)).worktrees ?? {}));
   const dejaEcrits = temoinsEcrits(espace).map((e) => e.dossier);
   const fleche = await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-arrow')`);
   const entree = fleche && await cliquerDansLePanneau(wb, panneau, `d.querySelector('.am-split-menu .am-worktree-menu-label')`);
