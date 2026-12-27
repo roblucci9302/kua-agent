@@ -2,9 +2,10 @@
 // (compte.ts). Le panneau demande l'état en s'ouvrant, puis le reçoit à chaque changement ; ses gestes repartent d'ici.
 import type { AccesDesPanneaux } from "./acces"
 import type { EtatConnexion, MessageEtatConnexion } from "./compte-etat"
-import { annoncerPanne, type PanneauDesModeles } from "./connexion"
+import type { Tenue } from "./connexion"
 
-export type PanneauDeConnexion = PanneauDesModeles & {
+export type PanneauDeConnexion = {
+  tenue: Tenue
   /** Faux pour les panneaux à part (sous-agents, profil) : l'écran ne les couvre jamais. */
   ecran: boolean
   /** La langue réglée dans Kua, sinon celle de l'éditeur. */
@@ -19,7 +20,7 @@ export function brancherConnexion(acces: AccesDesPanneaux | undefined, panneau: 
     panneau.envoyer({ type: "kuaConnexionEtat", etat, langue: panneau.langue(), ecran: panneau.ecran })
   const envoyerEtat = () => envoyer(compte.etat())
   let quitter: (() => void) | undefined
-  const oublierPanne = acces.surPanne(() => void annoncerPanne(acces, panneau))
+  const oublierPanne = acces.surPanne(() => void panneau.tenue.suivre())
 
   /** L'état réel, maintenant puis à chaque changement ; un panneau qui ne demande rien ne reçoit rien. */
   function suivre() {

@@ -1,0 +1,206 @@
+// kua_change: essais propres à Kua. Connecté, le panneau montre ses modèles, quel que soit l'ordre des événements : la liste
+// ET le modèle par défaut, que portent les réglages. Sans lui, le composeur dit « Sélectionner un modèle » pour toujours.
+// Le vrai accès (acces.ts) entre un faux serveur de Kua et un faux moteur, et un vrai KiloProvider dont les lectures au
+// moteur, réglages compris, rendent ce que ce moteur sait au moment où elles partent.
+import { afterEach, describe, expect, it } from "bun:test"
+import { annonce, fauxMoteur, fauxPanneau, fauxServeur, fermerTout, liste, preparerAcces } from "./decor-acces"
+
+const MODELE = "kua/qwen/zorglub-9"
+const VIDE = { all: [], connected: [], default: {} }
+const PLEINE = {
+  all: [{ id: "kua", name: "Kua", models: { "qwen/zorglub-9": { id: "qwen/zorglub-9", name: "Zorglub 9" } } }],
+  connected: ["kua"],
+  default: {},
+}
+
+afterEach(fermerTout)
+
+async function jusqua(vrai: () => boolean, quoi: string) {
+  for (let essai = 0; essai < 150; essai++) {
+    if (vrai()) return
+    await Bun.sleep(20)
+  }
+  throw new Error(`jamais vu : ${quoi}`)
+}
+const repit = () => Bun.sleep(150)
+
+/** Une fenêtre dont le moteur vient de démarrer ; `sansJeton` : pas encore connectée. */
+async function fenetre({ sansJeton = true, arrete = false } = {}) {
+  const serveur = await fauxServeur(liste(annonce()))
+  const moteur = await fauxMoteur()
+  const { acces, depart, poserJeton } = await preparerAcces({ serveur, moteur: arrete ? undefined : moteur, sansJeton })
+  const servi = () => !sansJeton || moteur.demandes.some(({ chemin }) => chemin === "/kua/modeles")
+  /** Les lectures à venir : chacune prend la première consigne, et rien de spécial ensuite. */
+  const scene: { reglages: (Promise<void> | "panne")[]; liste: (Promise<void> | "panne")[] } = { reglages: [], liste: [] }
+  const lectures = { reglages: 0, liste: 0 }
+  async function lire<T>(quoi: "reglages" | "liste", data: T) {
+    lectures[quoi]++
+    const consigne = scene[quoi].shift()
+    if (consigne === "panne") throw new Error("lecture coupée")
+    await consigne // la réponse est déjà faite : elle dit ce que le moteur savait avant
+    return { data }
+  }
+  const vue = await fauxPanneau(acces, () => VIDE, {}, {
+    provider: { list: () => lire("liste", servi() ? PLEINE : VIDE) },
+    config: {
+      get: () => lire("reglages", { model: servi() ? MODELE : null }),
+      overlay: async () => ({ data: {} }),
+    },
+    global: { config: { get: async () => ({ data: {} }) } },
+  })
+  const { panneau, dernier } = vue
+  const montre = () => ({
+    liste: (dernier("providersLoaded")?.connected as string[] | undefined)?.includes("kua") ?? false,
+    modele: (dernier("configLoaded")?.config as { model?: string | null } | undefined)?.model ?? null,
+    panne: dernier("providersLoaded")?.kuaPanne,
+  })
+  return {
+    ...vue,
+    acces,
+    moteur,
+    scene,
+    lectures,
+    montre,
+    connecter: poserJeton,
+    demarrer: () => depart.remettre(moteur.port, "mot-de-passe-d-essai"),
+    /** La page qui s'ouvre demande tout. */
+    ouvrir: () => Promise.all([panneau.fetchAndSendProviders(), panneau.fetchAndSendConfig()]),
+    donnee: () => jusqua(() => moteur.demandes.some(({ chemin }) => chemin === "/kua/modeles"), "la liste donnée au moteur"),
+    annoncer: () => panneau.handleEvent({ type: "global.disposed", properties: {} }),
+  }
+}
+type Fenetre = Awaited<ReturnType<typeof fenetre>>
+
+const PRET = { liste: true, modele: MODELE, panne: undefined }
+const attendrePret = async (kua: Fenetre) => {
+  await jusqua(() => kua.acces.pleine(), "le moteur pourvu")
+  await jusqua(() => Bun.deepEquals(kua.montre(), PRET), `les modèles à l'écran, au lieu de ${JSON.stringify(kua.montre())}`).catch(
+    () => {},
+  )
+  await repit()
+  expect(kua.montre()).toEqual(PRET)
+}
+
+describe("kua modeles apres connexion", () => {
+  it("connecté avant le démarrage du moteur : la liste et son modèle, dès la première lecture", async () => {
+    const kua = await fenetre({ sansJeton: false })
+    await kua.ouvrir()
+    await attendrePret(kua)
+    expect(kua.lectures).toEqual({ reglages: 1, liste: 1 })
+  })
+
+  for (const quoi of ["reglages", "liste"] as const) {
+    it(`connecté avant le démarrage du moteur, et la première lecture (${quoi}) échoue`, async () => {
+      const kua = await fenetre({ sansJeton: false })
+      for (const nom of ["checkConfigWarnings", "syncWebviewState", "flushPendingSessionRefresh", "seedSessionStatusMap"])
+        kua.panneau[nom] = async () => {}
+      kua.scene[quoi].push("panne")
+      // as : une méthode privée, celle qui ouvre le panneau
+      await (kua.panneau as unknown as { doInitializeConnection: () => Promise<void> }).doInitializeConnection()
+      await attendrePret(kua)
+    })
+  }
+
+  it("connecté pendant le démarrage du moteur", async () => {
+    const kua = await fenetre({ arrete: true })
+    await kua.connecter()
+    await kua.demarrer()
+    await kua.ouvrir()
+    await kua.donnee()
+    kua.annoncer()
+    await attendrePret(kua)
+  })
+
+  it("connecté après le démarrage du moteur", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    expect(kua.montre()).toEqual({ liste: false, modele: null, panne: "connexion" })
+    await kua.connecter()
+    await kua.donnee()
+    kua.annoncer()
+    await attendrePret(kua)
+  })
+
+  it("des réglages lus avant la liste, et rendus après les nouveaux, ne les remplacent pas", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    kua.scene.reglages.push(promise)
+    const ancienne = kua.panneau.fetchAndSendConfig()
+    await kua.connecter()
+    await kua.donnee()
+    kua.annoncer()
+    await jusqua(() => kua.montre().modele === MODELE, "les nouveaux réglages")
+    const avant = kua.recus("configLoaded").length
+    resolve()
+    await ancienne
+    const suivants = kua.recus("configLoaded").slice(avant)
+    expect(suivants.map(({ config }) => (config as { model?: string | null }).model ?? null)).not.toContain(null)
+    await attendrePret(kua)
+  })
+
+  it("l'annonce du moteur est manquée : le panneau relit quand même", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    await kua.connecter()
+    await attendrePret(kua)
+  })
+
+  it("la liste arrive au panneau avant la fin du don : la raison de la panne d'avant ne reste pas", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    kua.moteur.scene.retenues = { "/kua/modeles": promise }
+    await kua.connecter()
+    await kua.donnee()
+    kua.annoncer()
+    await jusqua(() => kua.montre().liste, "la liste à l'écran")
+    resolve()
+    await attendrePret(kua)
+  })
+
+  for (const quoi of ["reglages", "liste"] as const) {
+    it(`${quoi} : la lecture qui suit l'annonce échoue une fois`, async () => {
+      const kua = await fenetre()
+      await kua.ouvrir()
+      await kua.connecter()
+      await jusqua(() => kua.acces.pleine(), "le moteur pourvu")
+      await repit()
+      kua.scene[quoi].push("panne")
+      kua.annoncer()
+      await attendrePret(kua)
+    })
+  }
+
+  it("des lectures qui échouent toujours : jamais de boucle", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    kua.scene.reglages.push(...Array<"panne">(1000).fill("panne"))
+    await kua.connecter()
+    await kua.donnee()
+    kua.annoncer()
+    await repit()
+    const { reglages } = kua.lectures
+    expect(reglages).toBeLessThan(8)
+    await repit()
+    expect(kua.lectures.reglages).toBe(reglages)
+  })
+
+  it("déconnecté pendant que la liste est donnée : le moteur n'a plus d'accès, et n'en reçoit pas d'autre", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    kua.moteur.scene.retenues = { "/kua/modeles": promise }
+    await kua.connecter()
+    await kua.donnee()
+    const retrait = kua.acces.compte.deconnecter()
+    kua.annoncer()
+    resolve()
+    await retrait
+    await jusqua(() => kua.moteur.jeton() === undefined, "l'accès oublié")
+    await repit()
+    expect(kua.moteur.jeton()).toBeUndefined()
+    expect(kua.acces.compte.jeton()).toBeUndefined()
+    expect(kua.moteur.demandes.at(-1)?.methode).toBe("DELETE")
+  })
+})

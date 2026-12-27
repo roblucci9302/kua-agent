@@ -11,6 +11,7 @@ import {
   AUTORISATION,
   JETON,
   MASQUE,
+  POURVU,
   annonce,
   fauxMoteur,
   fauxPanneau,
@@ -211,7 +212,7 @@ describe("kua serveur absent", () => {
   it("Réessayer alors que le moteur a déjà ses modèles : ce panneau relit les fournisseurs et les réglages", async () => {
     let relectures = 0
     const kuaAcces = { etat: () => ({ vitesses: {} }), pleine: () => true, relire: async () => void relectures++ }
-    const { recevoir, recus, relus } = await fauxPanneau(kuaAcces)
+    const { recevoir, recus, relus } = await fauxPanneau(kuaAcces, () => POURVU)
     const avant = { listes: recus("providersLoaded").length, reglages: relus.reglages }
     await recevoir({ type: "kuaRelireModeles" })
     for (let essai = 0; essai < 50 && recus("providersLoaded").length === avant.listes; essai++) await Bun.sleep(20)
@@ -224,7 +225,8 @@ describe("kua serveur absent", () => {
     const serveur = await fauxServeur(503)
     const moteur = await fauxMoteur()
     const { acces } = await preparerAcces({ serveur, moteur })
-    const panneaux = [await fauxPanneau(acces), await fauxPanneau(acces)]
+    const fournisseurs = () => (acces.pleine() ? POURVU : { all: [], connected: [], default: {} })
+    const panneaux = [await fauxPanneau(acces, fournisseurs), await fauxPanneau(acces, fournisseurs)]
     for (const { panneau } of panneaux) await panneau.fetchAndSendProviders()
     const { promise, resolve } = Promise.withResolvers<void>()
     Object.assign(serveur.scene, { repondre: LISTE, retenue: promise })
