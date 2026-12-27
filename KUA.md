@@ -33,8 +33,8 @@ Ajouté :
 - `.github/workflows/kua-editeur.yml` : construit l'éditeur public `roblucci9302/kua` à un commit donné, en appelant sa
   propre recette (`kua-macos.yml`, épinglée par empreinte). Il part d'ici parce que GitHub ne donne plus de Mac à l'autre
   dépôt depuis le 27/12/2026 ; le commit construit se lit dans le nom du run.
-- `.github/workflows/kua-assembler.yml` : prend l'application sans agent construite par le dépôt
-  public `roblucci9302/kua` (`kua-macos.yml`) et notre extension, vérifie la somme, intègre
+- `.github/workflows/kua-assembler.yml` : prend l'application sans agent construite par
+  `kua-editeur.yml` (run réussi, lancé sur `kua`) et notre extension, vérifie la somme, intègre
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
   l'application (artefact `Kua-darwin-x64-assemble.zip`, gardé 2 jours), avec à côté de
   `Kua.app` un `assemblage.json` qui nomme les runs assemblés (`editeur_run`, `extension_run`,
@@ -1590,7 +1590,8 @@ Les workflows `kua-*.yml` ne se lancent qu'à la main, depuis la branche par dé
 ```bash
 gh workflow run kua-extension.yml -R roblucci9302/kua-agent --ref kua
 gh run list -R roblucci9302/kua-agent --workflow kua-extension.yml --limit 3
-# <editeur> : run réussi de kua-macos.yml du dépôt public ; <extension> : run réussi ci-dessus
+gh workflow run kua-editeur.yml -R roblucci9302/kua-agent --ref kua -f commit=<commit de roblucci9302/kua, 40 caractères>
+# <editeur> : run réussi de kua-editeur.yml ; <extension> : run réussi de kua-extension.yml
 gh workflow run kua-assembler.yml -R roblucci9302/kua-agent --ref kua \
   -f editeur_run=<editeur> -f extension_run=<extension>
 ```
