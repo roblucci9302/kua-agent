@@ -71,6 +71,12 @@ test("la carte dit pourquoi : rouge si la phrase est une autre, ou si la consign
   assert.equal((await lirePourquoi({ sortie: "use `personal_files`" })).vert, false);
 });
 
+test("la carte acceptée met un instant à disparaître : elle n'est pas une seconde question ; restée là, c'est dit", async () => {
+  const attendre = (lectures) => banc.cartePartie({ etat: { clientAgent: { evaluer: async () => --lectures < 0 } }, delaiEtapeMs: 1_500 });
+  assert.equal(await attendre(2), true);
+  assert.equal(await attendre(Infinity), false);
+});
+
 test("le fichier factice disparu : le banc se dit en panne, et n'oublie pas le serveur qui tourne", async () => {
   const serveur = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   const fini = once(serveur, "exit");

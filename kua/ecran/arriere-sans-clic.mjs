@@ -52,6 +52,7 @@ const DELAI_REPONSE_MS = 60_000;
 const DELAI_CARTE_MS = 60_000;
 const DELAI_PAGE_MS = 10_000;
 const DELAI_AIDE_MS = 10_000;
+const DELAI_CARTE_PARTIE_MS = 10_000;
 
 const uni = (texte) => (texte ?? "").replace(/\s+/g, " ").trim();
 const lireOu = (chemin) => (existsSync(chemin) ? readFileSync(chemin, "utf8") : null);
@@ -141,6 +142,8 @@ export function installerArriereSansClic(banc) {
     ];
   }
 
+  const cartePartie = (contexte) => banc.attendreCondition(contexte.etat.clientAgent, `!(${banc.EXPR_CARTE_LA})`, delai(contexte, DELAI_CARTE_PARTIE_MS));
+
   const accepter = (contexte, langue) => async (nom) => {
     const { etat, options } = contexte;
     const client = etat.clientAgent;
@@ -158,6 +161,9 @@ export function installerArriereSansClic(banc) {
     const voulu = banc.BOUTONS[langue][0];
     const clique = await banc.cliquerBoutonCarte(client, 0);
     resultats.push(ligne(`${nom} : ${voulu}`, voulu, clique ?? "bouton introuvable", clique === voulu));
+    // Tant qu'elle est là, une carte de plus ne se distinguerait pas d'elle.
+    const partie = await cartePartie(contexte);
+    resultats.push(ligne(`${nom} : la carte acceptée`, "disparue", partie ? "disparue" : "encore là", partie));
     return resultats;
   };
 
@@ -205,5 +211,5 @@ export function installerArriereSansClic(banc) {
     },
   };
   banc.MESURES[MODE] = mesurer;
-  return { parcours, juger, direPourquoi };
+  return { parcours, juger, direPourquoi, cartePartie };
 }

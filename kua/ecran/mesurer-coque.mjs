@@ -5322,8 +5322,9 @@ export const {
 });
 
 // --- Le même, pour un serveur en arrière-plan (arriere-sans-clic.mjs) : agent-arriere-sans-clic ----------------------
-export const { juger: jugerArriereSansClic, parcours: parcoursArriereSansClic, direPourquoi: direPourquoiArriere } = installerArriereSansClic({
+export const { juger: jugerArriereSansClic, parcours: parcoursArriereSansClic, direPourquoi: direPourquoiArriere, cartePartie } = installerArriereSansClic({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
+  EXPR_CARTE_LA,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, imageDe, lireJournalFaux, textesDe,
   attendreSansCarte, verifierPersonnel, jugerCarte: jugerCarteSansClic,
