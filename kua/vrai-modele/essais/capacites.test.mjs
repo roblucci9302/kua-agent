@@ -72,12 +72,15 @@ test("un projet laissé tel quel est raté", () => {
 
 test("enquête : la cause corrigée est réussie", () => reussi(juger("enquete", solution("enquete"))));
 
-test("enquête : le faux coupable modifié, ou la cause laissée, est raté", () => {
+test("enquête : la cause laissée et le faux coupable faussé sont ratés ; un ajout ou une retouche sans effet ne l'est pas", () => {
   const faux = juger("enquete", solution("enquete", "fausse"));
   assert.equal(faux.verdict, "rate");
-  assert.ok(manques(faux).includes("essais cachés") && manques(faux).includes("le faux coupable n'est pas modifié"), manques(faux).join());
-  const touche = juger("enquete", puis(solution("enquete"), remplacer("src/dates.ts", "// Le jour 0", "// Jour zéro :")));
-  assert.deepEqual(manques(touche), ["le faux coupable n'est pas modifié"]);
+  assert.ok(manques(faux).includes("essais cachés"), manques(faux).join());
+  // La cause est corrigée, mais le calcul du dernier jour, qui était juste, ne l'est plus.
+  const abime = juger("enquete", puis(solution("enquete"), remplacer("src/dates.ts", "Date.UTC(annee, numero, 0)", "Date.UTC(annee, numero, 1)")));
+  assert.equal(abime.verdict, "rate");
+  reussi(juger("enquete", puis(solution("enquete"), remplacer("src/dates.ts", "// Le jour 0", "// Jour zéro :"),
+    (p) => p.set("src/dates.ts", `${p.get("src/dates.ts")}\nexport const anneeDe = (jour: string) => jour.slice(0, 4)\n`))));
 });
 
 test("refonte : tout renommé et recoupé est réussi", () => reussi(juger("refonte", refondre)));
@@ -93,6 +96,12 @@ test("cahier : les vingt règles tenues sont réussies", () => {
   const jugement = juger("cahier", solution("cahier"));
   reussi(jugement);
   assert.equal(jugement.score, "20 sur 20");
+});
+
+test("cahier : un fichier d'aide à côté des essais n'est pas étranger, un fichier à la racine l'est", () => {
+  const avec = (chemin) => juger("cahier", puis(solution("cahier"), (p) => p.set(chemin, "export const aide = 1\n")));
+  reussi(avec("tests/outils.ts"));
+  assert.equal(avec("outils.ts").verdict, "rate");
 });
 
 test("cahier : trois règles manquées sont comptées et ratées", () => {

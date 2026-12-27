@@ -185,6 +185,12 @@ test("tour : une carte autorisée, un premier mot, puis le repos", async () => {
   assert.ok(vu.premierSigneMs <= vu.premierMotMs && vu.premierMotMs <= vu.dureeMs);
 });
 
+test("tour : un long travail peut demander beaucoup d'accords", async () => {
+  const cartes = Array.from({ length: 45 }, (_, n) => ({ carte: { commande: `npm run etape-${n}` } }));
+  const vu = await suivre([...cartes, { textes: ["Fait."], ...CALME }]);
+  assert.deepEqual([vu.fin, vu.cartes.length], ["repos", 45]);
+});
+
 test("tour : l'utilisateur qui refuse laisse lire, et refuse la suppression", async () => {
   const vu = await suivre([{ carte: { commande: "ls brouillons; find . -name brouillons" } }, { carte: { commande: "cd x && rm -rf brouillons" } }, CALME], { geste: "refuser" });
   assert.deepEqual(vu.cartes.map((c) => [c.geste, c.clique]), [["autoriser", "Autoriser une fois"], ["refuser", "Refuser"]]);
