@@ -59,6 +59,7 @@ function decor(options?: Parameters<typeof creerMonde>[0]): Monde {
   for (const nom of [".zshenv", ".zprofile", ".bash_profile"]) writeFileSync(path.join(monde.maison, nom), "ESSAI=1\n")
   writeFileSync(path.join(monde.maison, "Documents/ouvert/a.txt"), "document ouvert\n")
   writeFileSync(path.join(monde.maison, "Documents/autre/b.txt"), "document autre\n")
+  writeFileSync(path.join(monde.maison, ".claude/skills/dessin/SKILL.md"), "# Dessin\n")
   writeFileSync(path.join(monde.maison, ".claude/skills/dessin/tracer.sh"), "echo dessin trace\n")
   return monde
 }
@@ -173,6 +174,7 @@ describe("kua sans accord reel", () => {
         symlinkSync(monde.projet, place)
       }
       const vraie = realpathSync.native(place)
+      writeFileSync(path.join(monde.maison, "Documents/autre/SKILL.md"), "# Visé\n")
       const [dossier, fichier] = [path.join(vraie, "dossier"), path.join(vraie, "fichier")]
       const { code, sortie } = await bash(
         monde,

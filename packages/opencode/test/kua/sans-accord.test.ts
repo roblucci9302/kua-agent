@@ -85,7 +85,9 @@ function decor(options?: Parameters<typeof creerMonde>[0]): Monde {
     "Documents/autre/b.txt",
     ".kilo/a.json",
     ".claude/settings.json",
+    ".claude/skills/dessin/SKILL.md",
     ".claude/skills/dessin/tracer.sh",
+    ".claude/skills/autre/SKILL.md",
     ".claude/skills/autre/autre.sh",
   ])
     writeFileSync(path.join(monde.maison, nom), "echo contenu\n")
@@ -347,6 +349,7 @@ describe("kua sans accord", () => {
   test("un lien qu'une commande a pu poser n'ouvre rien, ni à une commande ni à un programme du projet ; celui de l'utilisateur, si", async () => {
     const monde = decor({ projet: "maison/.claude/skills" })
     const cible = chezLui(monde, "Documents/autre/b.txt")
+    writeFileSync(path.join(path.dirname(cible), "SKILL.md"), "# Visé\n")
     symlinkSync(path.dirname(cible), path.join(monde.projet, "pose"))
     const detournee = await jouer(monde, { command: "cat ~/.claude/skills/pose/b.txt" })
     expect(lisible(detournee.departs[0]!, cible)).toBe(false)
@@ -357,10 +360,19 @@ describe("kua sans accord", () => {
     symlinkSync(path.dirname(prive), chezLui(autre, ".claude/skills/range"))
     const rangee = await jouer(autre, { command: "cat ~/.claude/skills/range/b.txt" })
     expect(lisible(rangee.departs[0]!, prive)).toBe(true)
-    // Un paquet téléchargé peut porter un lien : sans compétence au bout, il n'ouvre rien.
-    symlinkSync("../../Documents", chezLui(autre, ".claude/skills/notes"))
-    const paquet = await jouer(autre, { command: "cat ~/.claude/skills/notes/autre/b.txt" })
-    expect(lisible(paquet.departs[0]!, prive)).toBe(false)
+    // Un paquet téléchargé peut porter un lien, ou en être un : seul un dossier de compétence s'ouvre, où qu'il soit rangé.
+    const paquet = decor()
+    mkdirSync(chezLui(paquet, ".agents"))
+    symlinkSync("../Documents", chezLui(paquet, ".agents/skills"))
+    symlinkSync("../../Documents", chezLui(paquet, ".claude/skills/collection"))
+    mkdirSync(chezLui(paquet, "Documents/croquis"))
+    for (const nom of ["SKILL.md", "c.txt"]) writeFileSync(chezLui(paquet, `Documents/croquis/${nom}`), "croquis\n")
+    for (const place of ["~/.agents/skills", "~/.claude/skills/collection"])
+      for (const [nom, attendu] of [["autre/b.txt", [false, false]], ["croquis/c.txt", [false, true]]] as const) {
+        const { departs } = await jouer(paquet, { command: `cat ${place}/${nom}` })
+        const vus = ["autre/b.txt", "croquis/c.txt"].map((vu) => lisible(departs[0]!, chezLui(paquet, `Documents/${vu}`)))
+        expect([place, nom, vus]).toEqual([place, nom, [...attendu]])
+      }
 
     // Un dossier d'outils : relié au projet, où une commande a remplacé ce vers quoi il mène.
     const outils = decor()
