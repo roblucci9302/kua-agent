@@ -523,3 +523,31 @@ test("agent-compte-retrait est un mode du banc, qui joue un refus ; le scénario
     ["agent-compte-retrait", "fr", "Kua sombre", true],
   ]);
 });
+
+// --- À l'échec, ce que disait l'extension ---------------------------------------------------------------------------
+
+const dite = (type, ...textes) => ({ method: "Runtime.consoleAPICalled", params: { type, timestamp: 0, args: [{ value: "%c[Extension Host] %c" }, { value: "color: blue" }, { value: "color:" }, ...textes.map((value) => ({ value }))] } });
+const hote = (messages) => jouer(async () => {
+  const espace = { secretAdmin: "secret-du-banc", codes: ["code-du-lien"] };
+  await banc.decrireHote({ etat: {}, espace }, async (recevoir) => { if (messages instanceof Error) throw messages; messages.forEach(recevoir); });
+  return true;
+});
+
+test("à l'échec, le journal de l'extension est gardé, ses dernières lignes, sans celles des autres", async () => {
+  const { texte } = await hote([dite("log", "une autre extension"), { method: "Log.entryAdded", params: {} }, ...Array.from({ length: 70 }, (_, i) => dite("warn", "[Kua] modèles :", `ligne ${i}`))]);
+  assert.match(texte, /extension, à l'échec : 60 dernières lignes sur 70/);
+  assert.match(texte, /00:00:00\.000 warn \[Kua\] modèles : ligne 69$/);
+  assert.doesNotMatch(texte, /ligne 9$|une autre extension/m);
+});
+test("à l'échec, le journal de l'extension ne porte aucun secret", async () => {
+  const { texte } = await hote([
+    dite("error", `[Kua] jeton ${FAUX_JETON}`), dite("log", "[Kilo New] lien code-du-lien"), dite("log", "[Kilo New] secret-du-banc"),
+    dite("log", "[Kilo New] retour kua://x?code=abc&tentative=def"), dite("log", `[Kilo New] mot de passe ${"0a".repeat(32)}`),
+  ]);
+  assert.equal(texte.match(/ligne retirée : elle porte un secret/g)?.length, 3);
+  for (const secret of [FAUX_JETON, "code-du-lien", "secret-du-banc", "code=abc", "tentative=def", "0a0a0a"]) assert.ok(!texte.includes(secret), secret);
+});
+test("à l'échec, un journal illisible ou vide est dit, sans rien changer au verdict", async () => {
+  assert.match((await hote(new Error("connexion refusée"))).texte, /journal illisible \(connexion refusée\)/);
+  assert.match((await hote([])).texte, /aucune ligne/);
+});

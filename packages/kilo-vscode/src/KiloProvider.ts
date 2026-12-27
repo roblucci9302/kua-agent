@@ -89,7 +89,7 @@ import {
 import { childID } from "./kilo-provider/task-session"
 import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
-import { reessayerConnexion, relireModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2)
+import { creerOrdre, reessayerConnexion, relireModeles, tenirModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2), les modèles tenus à jour
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
 // kua_change: start - les programmes d'un projet (M12b-1), les fichiers de réglages abîmés
 import {
@@ -601,6 +601,17 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private workspaceFoldersDisposable: vscode.Disposable | null = null
   private shortcutContextDisposable: vscode.Disposable | null = null
   private kuaConnexion: vscode.Disposable | null = null // kua_change: l'écran de connexion (M6a)
+  // kua_change: start - connecté, le panneau montre ses modèles, quel que soit l'ordre des lectures (src/kua/connexion.ts)
+  private readonly kuaModeles = {
+    fournisseurs: () => this.cachedProvidersMessage,
+    reglages: () => this.cachedConfigMessage,
+    relireFournisseurs: () => this.fetchAndSendProviders(),
+    relireReglages: () => this.fetchAndSendConfig(),
+    relireTout: () => this.reloadAfterAuthChange(),
+  }
+  private readonly kuaTenue = tenirModeles(() => this.connectionService.kuaAcces, this.kuaModeles)
+  private readonly kuaOrdre = creerOrdre()
+  // kua_change: end
   private readonly kuaReglages: vscode.Disposable // kua_change: un fichier de réglages enregistré dans l'éditeur
   private viewStateDisposable: vscode.Disposable | null = null
   private visibilityDisposable: vscode.Disposable | null = null
@@ -1319,15 +1330,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.workspaceFoldersDisposable = vscode.workspace.onDidChangeWorkspaceFolders(() => this.sendWorkspaceScope())
     this.shortcutContextDisposable?.dispose()
     this.shortcutContextDisposable = watchShortcutContext(this.extensionContext, (msg) => this.postMessage(msg))
-    // kua_change: start - l'écran de connexion (M6a) ; `kuaModeles` sert aussi à Réessayer, plus bas (M4b-2)
-    const kuaModeles = {
-      fournisseurs: () => this.cachedProvidersMessage,
-      relireFournisseurs: () => this.fetchAndSendProviders(),
-      relireTout: () => this.reloadAfterAuthChange(),
-    }
+    // kua_change: start - l'écran de connexion (M6a)
     this.kuaConnexion?.dispose()
     const kuaConnexion = brancherConnexion(this.connectionService.kuaAcces, {
-      ...kuaModeles,
+      tenue: this.kuaTenue,
       ecran: !this.opts.hideTopBar,
       langue: () =>
         vscode.workspace.getConfiguration("kilo-code.new").get<string>("language") || vscode.env.language,
@@ -1378,7 +1384,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             ),
           // kua_change: Réessayer de la carte du serveur absent : relire la liste et la donner au moteur (M4b-2)
           kuaRelireModeles: () =>
-            void relireModeles(this.connectionService.kuaAcces, kuaModeles).catch((e) =>
+            void relireModeles(this.connectionService.kuaAcces, this.kuaModeles, this.kuaTenue).catch((e) =>
               console.error("[Kua] modèles : la relecture a échoué :", e),
             ),
           kuaConnexion: (msg) => kuaConnexion.recevoir(msg), // kua_change: l'écran de connexion (M6a)
@@ -2231,6 +2237,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           // A fetch that ran without a usable client set this flag. Fetch again
           // so the model picker does not stay on "No providers".
           if (this.providersRetry) void this.fetchAndSendProviders()
+          void this.kuaTenue.suivre() // kua_change: flux coupé pendant la connexion, l'annonce de la liste s'est perdue
           // Fire config warnings independently so a failure in the
           // sequential await chain doesn't prevent warnings from being shown
           void this.checkConfigWarnings("state")
@@ -2327,6 +2334,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         this.memory.fetch(),
         this.seedSessionStatusMap(),
       ])
+      void this.kuaTenue.suivre() // kua_change: une lecture échouée au démarrage laisserait Kua sans modèle
       await this.refreshGitStatus(this.getWorkspaceDirectory())
       this.sendNotificationSettings()
       this.sendTimelineSetting()
@@ -4335,8 +4343,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
   }
   private async refreshConfig(type: "configLoaded" | "configUpdated", dir = this.settingsDirectory()) {
+    const kuaALheure = this.kuaOrdre() // kua_change
     const snapshot = await fetchSnapshot(this.client!, dir, () => this.configSettings())
     if (dir !== this.settingsDirectory()) return
+    if (!kuaALheure()) return // kua_change: une lecture partie plus tard a déjà répondu, celle-ci est périmée
     const bindings = this.bindingsFor(dir, snapshot.targets)
     const globalConfig = (snapshot.targets?.global.raw ?? snapshot.globalConfig) as Config
     const projectConfig = bindings.project ? (snapshot.targets?.project.raw as Config) : undefined
@@ -5539,7 +5549,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private async reloadAfterAuthChange(): Promise<void> {
     this.invalidateProviderUsage()
     this.invalidateProviders()
-    await Promise.all([
+    const lecture = Promise.all([
       this.fetchAndSendProviders(),
       this.fetchAndSendConfig().then(() =>
         Promise.all([
@@ -5551,6 +5561,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         ]),
       ),
     ])
+    await this.kuaTenue.suivre(() => lecture) // kua_change: les modèles sont là à la fin
   }
 
   /** Reload config, skills, agents, and commands from disk by rebooting the project's instances. */

@@ -28,6 +28,8 @@ export const annonce = (ecart: Record<string, unknown> = {}) => ({
   vitesse: 1,
   ...ecart,
 })
+/** Les fournisseurs d'un moteur pourvu. */
+export const POURVU = { all: [], connected: ["kua"], default: {} }
 export const liste = (...modeles: unknown[]) => JSON.stringify({ modeles })
 
 const fermetures: (() => void)[] = []
@@ -58,10 +60,11 @@ export async function fauxServeur(repondre: string | number, port = 0) {
 
 /**
  * Le faux moteur note les demandes reçues, dans l'ordre. `statuts` : ses réponses, par « MÉTHODE chemin » ou par chemin,
- * 200 sinon ; une liste sert une fois chacun, dans l'ordre. `scene.retenue` : ce que ses réponses attendent.
+ * 200 sinon ; une liste sert une fois chacun, dans l'ordre. `scene.retenue` : ce que ses réponses attendent ;
+ * `scene.retenues` : la même chose, pour un seul chemin.
  */
 export async function fauxMoteur(statuts: Record<string, number | number[]> = {}) {
-  const scene: { retenue?: Promise<void> } = {}
+  const scene: { retenue?: Promise<void>; retenues?: Record<string, Promise<void>> } = {}
   /** Le jeton qu'il a, comme le vrai : pris dès la demande, oublié à `DELETE` ; un refus n'y change rien. */
   const etat: { jeton?: string; refus: number } = { refus: 0 }
   const demandes: { methode: string; chemin: string; autorisation: string; corps: string }[] = []
@@ -78,7 +81,7 @@ export async function fauxMoteur(statuts: Record<string, number | number[]> = {}
       const statut = typeof prevu === "number" ? prevu : (prevu.shift() ?? 200)
       if (statut !== 200) etat.refus++
       else if (chemin === "/kua/jeton") etat.jeton = demande.method === "PUT" ? JSON.parse(corps).jeton : undefined
-      await scene.retenue
+      await (scene.retenues?.[chemin] ?? scene.retenue)
       return statut === 200 ? Response.json(true) : new Response(null, { status: statut })
     },
   })
@@ -114,25 +117,34 @@ type Interne = {
   [cle: string]: unknown
 }
 
-/** Un vrai KiloProvider : ses fournisseurs viennent d'un faux moteur sans modèle, son accès et ses réglages de l'essai. */
+/**
+ * Un vrai KiloProvider : ses fournisseurs viennent d'un faux moteur sans modèle, son accès et ses réglages de l'essai.
+ * `lectures` : ce que le faux moteur répond à la place ; les réglages sont alors lus pour de vrai, chez lui.
+ */
 export async function fauxPanneau(
   kuaAcces: object | undefined,
   fournisseurs: () => unknown = () => ({ all: [], connected: [], default: {} }),
   reglages: { hideTopBar?: boolean } = {},
+  lectures?: object,
 ) {
   const messages: Message[] = []
   const client = {
     kilo: { authStatus: async () => ({ data: { authenticated: false } }), profile: async () => ({ data: null }) },
     provider: { list: async () => ({ data: fournisseurs() }) },
+    ...lectures,
   }
   const rien = () => () => undefined
+  const etats: ((etat: string) => Promise<void>)[] = []
   const connexion = {
     // Un faux accès n'a pas à dire ce qu'un essai ne regarde pas.
     kuaAcces: kuaAcces ? { surPanne: rien, ...kuaAcces } : kuaAcces,
     connect: async () => {},
     getClient: () => client,
     onEventFiltered: rien,
-    onStateChange: rien,
+    onStateChange: (suivre: (etat: string) => Promise<void>) => {
+      etats.push(suivre)
+      return () => undefined
+    },
     onSessionAcknowledged: rien,
     onNotificationDismissed: rien,
     onClearPendingPrompts: rien,
@@ -164,11 +176,18 @@ export async function fauxPanneau(
   })
   /** Les réglages relus : seul leur nombre compte ici. */
   const relus = { reglages: 0 }
-  panneau.fetchAndSendConfig = async () => void relus.reglages++
+  if (lectures) panneau.connectionState = "connected"
+  else
+    panneau.fetchAndSendConfig = async () => {
+      relus.reglages++
+      panneau.cachedConfigMessage = { config: { model: "kua/qwen/zorglub-9" } }
+    }
   for (const nom of ["Agents", "Skills", "Commands", "IndexingStatus", "Notifications"])
     panneau[`fetchAndSend${nom}`] = async () => {}
   const recus = (type: string) => messages.filter((message) => message.type === type)
   /** Le panneau envoie ce message à l'extension. */
   const recevoir = await recepteur.promise
-  return { panneau, recevoir, relus, messages, recus, dernier: (type: string) => recus(type).at(-1) }
+  /** La connexion au moteur se coupe ou revient. */
+  const passer = (etat: "connecting" | "connected") => Promise.all(etats.map((suivre) => suivre(etat)))
+  return { panneau, recevoir, relus, messages, recus, dernier: (type: string) => recus(type).at(-1), passer }
 }

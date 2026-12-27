@@ -177,7 +177,8 @@ Ajouté :
   coupé pour ce seul mode. Repères de
   l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
-  fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
+  fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Une étape de la connexion manquée écrit aussi les
+  dernières lignes de l'extension (`decrireHote`), sans aucun secret. Essais sans réseau extérieur ni Kua : `node --test kua/ecran/essais/*.test.mjs`.
   Essayer le banc d'une branche avant de le réunir : lancer `kua-ecran.yml` avec `--ref <branche>`, sur un assemblage
   de `kua` (`verifier-sur-github.sh` prend toujours le banc de `kua`).
   Script de préparation d'un projet (M12b-2 bis, modes `agent-script` et `agent-script-tache`, scénario `script.json`,
@@ -760,6 +761,12 @@ Modifié :
   une fois, quand un modèle valable est là et que les réglages ont été relus. Changée entre-temps, plusieurs réunies, ou
   une autre conversation affichée : elle reste en brouillon. Un objectif garde son texte et part à la main. Les envois
   retenus avant la liste (N1, ci-dessus) reviennent au composeur, pièces jointes comprises, si elle arrive vide.
+  Connecté, un panneau montre ses modèles quel que soit l'ordre des événements : `tenirModeles` (`src/kua/connexion.ts`) le
+  juge sur ce qu'il montre (liste, modèle par défaut des réglages, raison de la panne) après chaque relecture et après le
+  don de la liste, et le fait relire une fois s'il n'est pas à jour ; `creerOrdre` écarte des réglages lus avant ceux déjà
+  rendus. `src/KiloProvider.ts` les branche (`kua_change`) dans `reloadAfterAuthChange`, `refreshConfig`, à la fin de
+  `doInitializeConnection` et au retour du flux du moteur : sur une machine lente, la surveillance de Kilo le coupe, et
+  l'annonce de la liste (`global.disposed`) se perd. Essais : `tests/unit/kua/modeles-apres-connexion.test.ts`.
   Essais : `tests/unit/kua/serveur-absent.test.ts`.
 
 - L'écran de connexion (M6a, voie stricte) : `webview-ui/src/kua/connexion.tsx` enveloppe `<AppContent />` dans
