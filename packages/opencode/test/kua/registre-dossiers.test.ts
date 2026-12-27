@@ -326,6 +326,38 @@ describe("kua registre des dossiers", () => {
     expect(await suivre()).toEqual(attendu)
   }, DELAI)
 
+  test("un exemplaire qui ne se liste plus, l'autre incomplet : tout lien rangé chez l'utilisateur est mis en doute", async () => {
+    const monde = creerMonde()
+    const pose = path.join(monde.projet, "pose")
+    symlinkSync(monde.dehors, pose)
+    await moteur(monde, { ouvrir: monde.projet })
+    for (const [ferme, incomplet] of [EXEMPLAIRES, EXEMPLAIRES.toReversed()] as const) {
+      effacer(fiche(monde, incomplet!, "bac-racines", monde.projet))
+      const dossier = rangement(monde, ferme!, "bac-racines")
+      chmodSync(dossier, 0)
+      try {
+        expect([ferme, await moteur(monde, { suivre: pose })]).toEqual([ferme, [{ suivi: null }]])
+      } finally {
+        chmodSync(dossier, 0o700)
+      }
+      await moteur(monde, { ouvrir: monde.projet }) // l'exemplaire incomplet se répare
+    }
+  }, DELAI)
+
+  test("un dossier personnel rangé dans une entrée cachée d'un autre : un lien visible posé dedans reste mis en doute", async () => {
+    const monde = creerMonde()
+    const maison = path.join(monde.maison, ".essai", "maison")
+    const pose = path.join(maison, "pose")
+    const cache = path.join(maison, ".cache")
+    mkdirSync(maison, { recursive: true })
+    for (const lien of [pose, cache]) symlinkSync(monde.dehors, lien)
+    const deux = { ...monde, lieux: { ...monde.lieux, maisons: [maison, monde.maison] } }
+    expect(raison((await moteur(deux, { ouvrir: maison }))[0])).toStartWith("ouvert")
+    // Son entrée cachée à lui reste fermée au bac : ce lien-là, l'utilisateur seul a pu le poser.
+    const suivis = await moteur(deux, { suivre: pose }, { suivre: cache })
+    expect(suivis).toEqual([{ suivi: null }, { suivi: monde.dehors }])
+  }, DELAI)
+
   test("un dossier abîmé des deux côtés : le lien posé dedans reste refusé, qu'il ait changé de place ou qu'il s'ouvre en premier", async () => {
     for (const cas of CAS) {
       const { monde, sous } = await depart(cas)
