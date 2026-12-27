@@ -35,8 +35,20 @@ export type PanneauDesModeles = {
   relireFournisseurs: () => Promise<void>
   relireReglages: () => Promise<void>
   relireTout: () => Promise<void>
-  /** Redit la dernière liste montrée, avec une raison de panne : la carte paraît, et redemande. */
+  /** Redit la dernière liste montrée, ou une liste vide, avec `kuaEchec` et une raison : la carte paraît, et redemande. */
   direPanne: () => void
+}
+
+/** La liste dite quand sa lecture a échoué et qu'aucune n'est gardée : comme `providersLoaded` après un échec de Kilo. */
+export const SANS_LISTE = {
+  type: "providersLoaded",
+  providers: {},
+  connected: [],
+  defaults: {},
+  ready: false,
+  authMethods: {},
+  authStates: {},
+  loadFailed: true,
 }
 
 /**

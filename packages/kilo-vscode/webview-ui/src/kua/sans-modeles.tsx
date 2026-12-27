@@ -23,7 +23,8 @@ const REDEMANDE_MS = 10_000
 
 /**
  * Vrai pendant la panne. Elle commence quand tout est reçu et qu'il n'y a aucun modèle, ou que l'extension dit une panne
- * et que la liste est là sans son modèle par défaut (sans raison dite, les réglages sont en chemin). Elle finit quand il y
+ * et que la liste est là sans son modèle par défaut (sans raison dite, les réglages sont en chemin). Elle commence aussi
+ * quand l'extension dit avoir relu sans succès (`kuaEchec`), liste ratée ou réglages jamais lus. Elle finit quand il y
  * a des modèles, et que celui des réglages est l'un d'eux : vide pendant la panne, il prouve que les réglages ont été relus
  * depuis, dans un ordre comme dans l'autre.
  */
@@ -34,8 +35,9 @@ export function utiliserSansModeles(): Accessor<boolean> {
   const vide = () => provider.models().length === 0
   const sansDefaut = () => provider.kuaPanne() !== undefined && !config().model
   const recus = () => server.isConnected() && provider.loaded() && !provider.loadFailed() && !loading()
-  const commence = () => recus() && (vide() || sansDefaut())
   const finit = () => !vide() && provider.isModelValid(parseModelString(config().model))
+  const echec = () => server.isConnected() && provider.kuaEchec() && !finit()
+  const commence = () => (recus() && (vide() || sansDefaut())) || echec()
   return createMemo<boolean>((avant) => commence() || (avant && !finit()), false)
 }
 

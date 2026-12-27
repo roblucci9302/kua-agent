@@ -597,6 +597,7 @@ export interface ProvidersLoadedMessage {
   vitesses?: Record<string, number>
   /** kua_change: pourquoi Kua n'a aucun modèle : serveur injoignable ; accès refusé ou réponse inutilisable (M4b-2) ; pas connecté (M6a). */
   kuaPanne?: "reseau" | "acces" | "connexion"
+  kuaEchec?: boolean // kua_change: relu sans succès, ce panneau n'a toujours pas ses modèles
 }
 
 export interface AgentsLoadedMessage {

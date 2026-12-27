@@ -89,7 +89,7 @@ import {
 import { childID } from "./kilo-provider/task-session"
 import { VisibleTaskStreams } from "./kilo-provider/visible-task-streams"
 import { handleNetworkEvent, clearNetworkWaits } from "./kilo-provider/network"
-import { creerOrdre, reessayerConnexion, relireModeles, tenirModeles } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2), les modèles tenus à jour
+import { creerOrdre, reessayerConnexion, relireModeles, tenirModeles, SANS_LISTE } from "./kua/connexion" // kua_change: Réessayer des cartes de panne (N6, M4b-2), les modèles tenus à jour
 import { brancherConnexion } from "./kua/compte-panneau" // kua_change: l'écran de connexion (M6a)
 // kua_change: start - les programmes d'un projet (M12b-1), les fichiers de réglages abîmés
 import {
@@ -610,10 +610,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     relireTout: () => this.reloadAfterAuthChange(),
     direPanne: () => {
       const montree = this.retainedProviders() as object | null // as : le message `providersLoaded`
-      if (!montree || this.connectionState !== "connected") return // moteur coupé : tout est rejugé à son retour
+      if (this.connectionState !== "connected") return // moteur coupé : tout est rejugé à son retour
+      if (!montree && !this.providersRetry) return // aucune lecture n'a échoué : la liste est en chemin
       const kuaPanne = this.connectionService.kuaAcces?.etat().kuaPanne ?? "acces"
-      this.cachedProvidersMessage = { ...montree, kuaPanne }
-      this.postMessage(this.cachedProvidersMessage)
+      const vide = { ...SANS_LISTE, defaultSelection: computeDefaultSelection(null, "", "") }
+      const dite = { ...(montree ?? vide), kuaPanne, kuaEchec: true }
+      if (montree) this.cachedProvidersMessage = dite // la liste vide n'est jamais gardée comme une vraie
+      this.postMessage(dite)
     },
   }
   private readonly kuaTenue = tenirModeles(() => this.connectionService.kuaAcces, this.kuaModeles)
