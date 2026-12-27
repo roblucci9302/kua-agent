@@ -94,6 +94,23 @@ const TABLE: { cas: string; erreur: { name: string; data: Record<string, unknown
   { cas: "tour de mission en panne", erreur: { name: "APIError", data: PANNE }, ecrite: false, reprise: false },
 ]
 
+// Un refus arrête l'agent (« refus en conversation pleine »). Table partagée avec le moteur : nom du cas, erreur de chaque
+// outil du dernier message, abandon par Stop, reprise attendue. Les textes sont écrits en dur, comme le moteur les range : s'ils
+// changent d'un côté, les essais le disent.
+const SEUL = "The user rejected permission to use this specific tool call."
+const AVEC = `${SEUL.slice(0, -1)} with the following feedback: lance les essais`
+const REFUS: { cas: string; outils: string[]; stop?: boolean; reprise: boolean }[] = [
+  { cas: "refus sans message", outils: [SEUL], reprise: false },
+  { cas: "refus avec message", outils: [AVEC], reprise: true },
+  { cas: "refus avec message, l'autre carte refusée avec lui", outils: [AVEC, SEUL], reprise: false },
+  { cas: "commande ratée", outils: ["Command exited with code 1"], reprise: true },
+  { cas: "commande ratée dont l'erreur cite un refus", outils: [`make: ${SEUL}`], reprise: true },
+  { cas: "refus puis Stop", outils: [SEUL], stop: true, reprise: false },
+  { cas: "Stop sans refus", outils: ["Tool execution aborted"], stop: true, reprise: true },
+  { cas: "question écartée", outils: ["The user dismissed this question"], reprise: true },
+]
+const ABANDON = { name: "MessageAbortedError", data: { message: "Aborted" } }
+
 const user: Message = { id: "user", sessionID: "session", role: "user", createdAt: "2026-01-01" }
 const base = {
   id: "session",
@@ -104,14 +121,19 @@ const base = {
   reverted: false,
 }
 
-function entree(erreur: { name: string; data: Record<string, unknown> }, ecrite: boolean) {
+function entree(
+  erreur: { name: string; data: Record<string, unknown> } | undefined,
+  ecrite: boolean,
+  outils: string[] = [],
+) {
   const assistant: Message = {
     id: "assistant",
     sessionID: "session",
     role: "assistant",
     parentID: user.id,
     createdAt: "2026-01-01",
-    error: erreur,
+    ...(erreur ? { error: erreur } : {}),
+    ...(outils.length > 0 ? { finish: "tool-calls" } : {}),
   }
   const texte: Part = {
     id: "texte",
@@ -121,7 +143,17 @@ function entree(erreur: { name: string; data: Record<string, unknown> }, ecrite:
     text: ecrite ? "Explique ce code" : "Continue working toward the goal.",
     ...(ecrite ? {} : { synthetic: true }),
   }
-  return { ...base, messages: [user, assistant], parts: (id: string): Part[] => (id === user.id ? [texte] : []) }
+  const refus = outils.map(
+    (error, rang): Part => ({
+      id: `outil-${rang}`,
+      sessionID: "session",
+      messageID: assistant.id,
+      type: "tool",
+      tool: "bash",
+      state: { status: "error", input: {}, error },
+    }),
+  )
+  return { ...base, messages: [user, assistant], parts: (id: string): Part[] => (id === user.id ? [texte] : refus) }
 }
 
 describe("kua reprise panneau", () => {
@@ -178,4 +210,13 @@ describe("kua reprise panneau", () => {
       unlinkSync(file)
     }
   }, 30_000)
+})
+
+describe("kua refus arrete", () => {
+  for (const ligne of REFUS) {
+    it(`continuation() : ${ligne.cas} → ${ligne.reprise ? "reprise" : "arrêt"}`, () => {
+      const cible = continuation(entree(ligne.stop ? ABANDON : undefined, true, ligne.outils))
+      expect(cible).toBe(ligne.reprise ? "assistant" : undefined)
+    })
+  }
 })

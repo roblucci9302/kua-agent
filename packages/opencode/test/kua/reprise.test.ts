@@ -6,7 +6,9 @@
 // texte de l'utilisateur). Coutures : KiloSessionContinuation.target(), puis la vraie boucle du moteur
 // (SessionPrompt.loop avec `resume`) face au faux fournisseur de test.
 import { describe, expect, test } from "bun:test"
-import { Effect } from "effect"
+import { existsSync } from "node:fs"
+import path from "node:path"
+import { Effect, Fiber } from "effect"
 import { Permission } from "@/permission"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
@@ -23,8 +25,8 @@ import { SessionPrompt } from "@/session/prompt"
 import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { provideTmpdirServer } from "../fixture/fixture"
-import { testEffect } from "../lib/effect"
-import { TestLLMServer } from "../lib/llm-server"
+import { pollWithTimeout, testEffect } from "../lib/effect"
+import { reply, TestLLMServer } from "../lib/llm-server"
 
 // Table partagée avec le panneau : nom du cas, erreur du message de l'assistant, demande écrite par
 // l'utilisateur (sinon : seulement du texte synthétique, comme un tour de /goal), reprise attendue.
@@ -102,7 +104,28 @@ const TABLE: { cas: string; erreur: { name: string; data: Record<string, unknown
   { cas: "tour de mission en panne", erreur: { name: "APIError", data: PANNE }, ecrite: false, reprise: false },
 ]
 
-function tour(erreur: { name: string; data: Record<string, unknown> }, ecrite: boolean): MessageV2.WithParts[] {
+// Un refus arrête l'agent (« refus en conversation pleine »). Table partagée avec le panneau : nom du cas, erreur de chaque
+// outil du dernier message, abandon par Stop, reprise attendue. Les textes sont écrits en dur, comme le moteur les range : s'ils
+// changent d'un côté, les essais le disent.
+const SEUL = "The user rejected permission to use this specific tool call."
+const AVEC = `${SEUL.slice(0, -1)} with the following feedback: lance les essais`
+const REFUS: { cas: string; outils: string[]; stop?: boolean; reprise: boolean }[] = [
+  { cas: "refus sans message", outils: [SEUL], reprise: false },
+  { cas: "refus avec message", outils: [AVEC], reprise: true },
+  { cas: "refus avec message, l'autre carte refusée avec lui", outils: [AVEC, SEUL], reprise: false },
+  { cas: "commande ratée", outils: ["Command exited with code 1"], reprise: true },
+  { cas: "commande ratée dont l'erreur cite un refus", outils: [`make: ${SEUL}`], reprise: true },
+  { cas: "refus puis Stop", outils: [SEUL], stop: true, reprise: false },
+  { cas: "Stop sans refus", outils: ["Tool execution aborted"], stop: true, reprise: true },
+  { cas: "question écartée", outils: ["The user dismissed this question"], reprise: true },
+]
+const ABANDON = { name: "MessageAbortedError", data: { message: "Aborted" } }
+
+function tour(
+  erreur: { name: string; data: Record<string, unknown> } | undefined,
+  ecrite: boolean,
+  outils: string[] = [],
+): MessageV2.WithParts[] {
   const user = {
     info: { id: "msg_user", sessionID: "ses_kua", role: "user", time: { created: 1 } },
     parts: [
@@ -123,9 +146,18 @@ function tour(erreur: { name: string; data: Record<string, unknown> }, ecrite: b
       role: "assistant",
       parentID: "msg_user",
       time: { created: 2 },
-      error: erreur,
+      ...(erreur ? { error: erreur } : {}),
+      ...(outils.length > 0 ? { finish: "tool-calls" } : {}),
     },
-    parts: [],
+    parts: outils.map((error, rang) => ({
+      id: `prt_outil_${rang}`,
+      sessionID: "ses_kua",
+      messageID: "msg_assistant",
+      type: "tool",
+      tool: "bash",
+      callID: `call_${rang}`,
+      state: { status: "error", input: {}, error, time: { start: 1, end: 2 } },
+    })),
   }
   // as : messages réduits aux champs que lit target(), sans le reste du schéma
   return [user, assistant] as unknown as MessageV2.WithParts[]
@@ -273,6 +305,156 @@ describe("kua reprise moteur", () => {
               expect(JSON.stringify(requetes[0])).toContain(texte)
           }),
         { config },
+      ),
+    30000,
+  )
+})
+
+// La vraie boucle, face au faux modèle : une réponse demande une commande soumise à l'accord, l'essai répond comme l'écran.
+const TEMOIN = "temoin.txt"
+const PLEINE = { input: 95000, output: 10 }
+const ORDINAIRE = { input: 100, output: 10 }
+const avecAccord = (url: string) => ({
+  ...config(url),
+  permission: { "*": "allow" as const, bash: "ask" as const },
+})
+
+const demander = Effect.fn(function* (usage: typeof PLEINE, reponse: "once" | "reject") {
+  const llm = yield* TestLLMServer
+  const prompt = yield* SessionPrompt.Service
+  const permission = yield* Permission.Service
+  const status = yield* SessionStatus.Service
+  // Un titre donné : le moteur n'en demande pas un au modèle.
+  const session = yield* (yield* Session.Service).create({ title: "Refus" })
+  yield* llm.push(reply().tool("bash", { command: `touch ${TEMOIN}`, description: "Crée le témoin" }).usage(usage))
+  const tour = yield* prompt
+    .prompt({ sessionID: session.id, parts: [{ type: "text", text: "DEMANDE_AVEC_COMMANDE" }] })
+    .pipe(Effect.forkScoped)
+  const carte = yield* pollWithTimeout(
+    permission
+      .list()
+      .pipe(Effect.map((liste) => liste.find((item) => item.sessionID === session.id && item.permission === "bash"))),
+    "la commande n'a jamais demandé l'accord",
+    "15 seconds",
+  )
+  yield* permission.reply({ requestID: carte.id, reply: reponse, interactive: true })
+  yield* Fiber.join(tour)
+  yield* pollWithTimeout(
+    status.get(session.id).pipe(Effect.map((etat) => (etat.type === "idle" ? true : undefined))),
+    "la session n'est jamais revenue au repos",
+    "15 seconds",
+  )
+  return { id: session.id }
+})
+
+describe("kua refus arrete", () => {
+  for (const ligne of REFUS) {
+    test(`target() : ${ligne.cas} → ${ligne.reprise ? "reprise" : "arrêt"}`, () => {
+      const cible: string | undefined = KiloSessionContinuation.target(
+        tour(ligne.stop ? ABANDON : undefined, true, ligne.outils),
+      )
+      expect(cible).toBe(ligne.reprise ? "msg_assistant" : undefined)
+    })
+  }
+
+  it.live(
+    "boucle : un refus ordinaire finit le tour, et le moteur ne le reprend pas",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            const { id } = yield* demander(ORDINAIRE, "reject")
+            expect(yield* llm.calls).toBe(1)
+            // Le texte du refus est ici celui que le moteur a vraiment rangé.
+            const messages = yield* (yield* Session.Service).messages({ sessionID: id })
+            expect(KiloSessionContinuation.target(messages)).toBeUndefined()
+            expect(existsSync(path.join(dir, TEMOIN))).toBe(false)
+          }),
+        { config: avecAccord },
+      ),
+    30000,
+  )
+
+  it.live(
+    "boucle : conversation pleine, un refus finit le tour, sans résumé ni suite",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            const { id } = yield* demander(PLEINE, "reject")
+            expect(yield* llm.calls).toBe(1)
+            const messages = yield* (yield* Session.Service).messages({ sessionID: id })
+            expect(messages.map((message) => message.info.role)).toEqual(["user", "assistant"])
+            expect(existsSync(path.join(dir, TEMOIN))).toBe(false)
+          }),
+        { config: avecAccord },
+      ),
+    30000,
+  )
+
+  it.live(
+    "boucle, témoin : conversation pleine, la même commande acceptée tourne, puis résumé et suite",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            yield* demander(PLEINE, "once")
+            expect(yield* llm.calls).toBe(3)
+            expect(existsSync(path.join(dir, TEMOIN))).toBe(true)
+          }),
+        { config: avecAccord },
+      ),
+    30000,
+  )
+
+  it.live(
+    "boucle : après ce refus, le message suivant a son résumé puis sa réponse",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            const { id } = yield* demander(PLEINE, "reject")
+            const avant = yield* llm.calls
+            yield* llm.text("RESUME_DE_LA_CONVERSATION")
+            yield* llm.text("REPONSE_AU_MESSAGE_SUIVANT")
+            const suite = yield* (yield* SessionPrompt.Service).prompt({
+              sessionID: id,
+              parts: [{ type: "text", text: "MESSAGE_SUIVANT" }],
+            })
+            const requetes = (yield* llm.inputs).slice(avant)
+            expect(requetes).toHaveLength(2)
+            expect(JSON.stringify(requetes[1])).toContain("RESUME_DE_LA_CONVERSATION")
+            expect(JSON.stringify(requetes[1])).toContain("MESSAGE_SUIVANT")
+            expect(
+              suite.parts.some((part) => part.type === "text" && part.text === "REPONSE_AU_MESSAGE_SUIVANT"),
+            ).toBe(true)
+            expect(existsSync(path.join(dir, TEMOIN))).toBe(false)
+          }),
+        { config: avecAccord },
+      ),
+    30000,
+  )
+
+  it.live(
+    "boucle : si ce résumé échoue, l'erreur est gardée et la commande refusée n'est pas lancée",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            const { id } = yield* demander(PLEINE, "reject")
+            const avant = yield* llm.calls
+            yield* llm.error(400, { error: { message: "Bad Request" } })
+            yield* (yield* SessionPrompt.Service).prompt({
+              sessionID: id,
+              parts: [{ type: "text", text: "MESSAGE_SUIVANT" }],
+            })
+            expect((yield* llm.calls) - avant).toBe(1)
+            const messages = yield* (yield* Session.Service).messages({ sessionID: id })
+            const resume = messages.find((message) => message.info.role === "assistant" && message.info.summary)
+            expect(resume?.info).toMatchObject({ error: { name: "APIError" } })
+            expect(existsSync(path.join(dir, TEMOIN))).toBe(false)
+          }),
+        { config: avecAccord },
       ),
     30000,
   )
