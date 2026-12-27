@@ -30,6 +30,9 @@ Ajouté :
   est dans `kua/construire-extension.sh` (Zig 0.14.0, Syft 1.52.0 et ripgrep vérifiés par leur
   empreinte, `@vscode/vsce@4.1.1`), jouable aussi dans un codespace ; le workflow n'installe
   que Bun et ses dépendances (`setup-bun`) et Node 24, puis l'appelle.
+- `.github/workflows/kua-editeur.yml` : construit l'éditeur public `roblucci9302/kua` à un commit donné, en appelant sa
+  propre recette (`kua-macos.yml`, épinglée par empreinte). Il part d'ici parce que GitHub ne donne plus de Mac à l'autre
+  dépôt depuis le 27/12/2026 ; le commit construit se lit dans le nom du run.
 - `.github/workflows/kua-assembler.yml` : prend l'application sans agent construite par le dépôt
   public `roblucci9302/kua` (`kua-macos.yml`) et notre extension, vérifie la somme, intègre
   l'extension, signe ad hoc, vérifie que la signature n'a pas changé l'agent et dépose
