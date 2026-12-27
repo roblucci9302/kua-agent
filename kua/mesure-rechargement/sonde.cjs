@@ -24,7 +24,12 @@ async function observer() {
     fs.watchFile(cible, { interval: 100 }, (c, p) => {
       if (c.mtimeMs || p.mtimeMs) vu("change", cible)
     })
-    setTimeout(() => dire({ pret: true }), 0)
+    // Le premier releve part avant celui-ci, dans la meme file.
+    fs.stat(cible, () => setImmediate(() => dire({ pret: true })))
+  } else if (genre === "fsevents") {
+    // Le module natif, sans repli : celui de chokidar 3, donc de Vite.
+    require("fsevents").watch(cible, (chemin) => vu("fsevents", chemin))
+    pret()
   } else if (genre === "chokidar") {
     const chokidar = await import("chokidar")
     chokidar

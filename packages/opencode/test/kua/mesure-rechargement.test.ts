@@ -3,7 +3,7 @@
 // jugent rien : ils ecrivent une ligne « RES|... » par case. Une regle n'est rouverte qu'ici, au bout du texte du profil.
 import { test } from "bun:test"
 import { spawn, execFileSync, type ChildProcess } from "node:child_process"
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import { appendFileSync, copyFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
 import { confine, type Profile } from "@kilocode/sandbox"
@@ -197,10 +197,15 @@ async function fichier(env: Env, m: Monde, sujet: "fsun" | "sondage", source: So
 }
 
 let port = 5300
-async function vite(env: Env, source: Source) {
+async function vite(env: Env, source: Source, geste: "modifier" | "creer" = "modifier", natif = false) {
   const m = monde()
+  const sujet = natif ? "vite avec fsevents" : "vite sans fsevents"
+  if (!natif) rmSync(path.join(m.projet, "node_modules", "fsevents"), { recursive: true, force: true })
+  mkdirSync(path.join(m.projet, "pages"))
+  writeFileSync(path.join(m.projet, "pages", "p0.js"), "export default 0\n")
+  const contenu = (i: number) => `console.log("valeur-${i}", Object.keys(import.meta.glob("./pages/*.js")))\n`
   writeFileSync(path.join(m.projet, "index.html"), '<!doctype html><script type="module" src="/main.js"></script>\n')
-  writeFileSync(path.join(m.projet, "main.js"), 'console.log("valeur-0")\n')
+  writeFileSync(path.join(m.projet, "main.js"), contenu(0))
   const ici = port++
   const url = `http://127.0.0.1:${ici}`
   const npm = path.join(path.dirname(NODE), "npm")
@@ -229,9 +234,10 @@ async function vite(env: Env, source: Source) {
     valeur = i
     const avant = messages.length
     const t = Date.now()
-    if (source === "dehors") writeFileSync(path.join(m.projet, "main.js"), `console.log("valeur-${i}")\n`)
+    const [fichierEcrit, texte] = geste === "creer" ? [`pages/neuf-${i}.js`, "export default 1\n"] : ["main.js", contenu(i)]
+    if (source === "dehors") writeFileSync(path.join(m.projet, fichierEcrit), texte)
     else {
-      const a = await demarrer(env, m, NODE, ["-e", `require("fs").writeFileSync("main.js", 'console.log("valeur-${i}")\\n')`])
+      const a = await demarrer(env, m, NODE, ["-e", `require("fs").writeFileSync(${JSON.stringify(fichierEcrit)}, ${JSON.stringify(texte)})`])
       await attendre(() => a.fini, 15_000)
       a.arreter()
     }
@@ -243,7 +249,8 @@ async function vite(env: Env, source: Source) {
     }
   }
   const module = await lire("/main.js").catch(() => "")
-  noter(env.nom, "vite", "modifier", source, `${rendu} ; module servi ${module.includes(`valeur-${valeur}`) ? "a jour" : "perime"}`)
+  const attendu = geste === "creer" ? `neuf-${valeur}` : `valeur-${valeur}`
+  noter(env.nom, sujet, geste, source, `${rendu} ; module servi ${module.includes(attendu) ? "a jour" : "perime"}`)
   ws.close()
   p.arreter()
 }
@@ -349,7 +356,8 @@ async function batterie(nom: string, sorte: Env["sorte"], regles: readonly strin
     }
   } else {
     for (const source of SOURCES) {
-      for (const sujet of ["chokidar", "parcel"]) await dossier(env, m, sujet, source)
+      for (const natif of [true, false]) for (const geste of ["modifier", "creer"] as const) await vite(env, source, geste, natif)
+      for (const sujet of ["fsevents", "chokidar", "parcel"]) await dossier(env, m, sujet, source)
       await fichier(env, m, "sondage", source)
       for (const s of SURVEILLANTS) await surveillant(env, s, source)
     }

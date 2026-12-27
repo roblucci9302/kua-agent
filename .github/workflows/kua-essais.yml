@@ -33,14 +33,19 @@ jobs:
           cd "${RUNNER_TEMP}/gabarit"
           echo '{"name":"gabarit","private":true}' > package.json
           npm install --no-audit --no-fund chokidar @parcel/watcher vite typescript typescript5@npm:typescript@5
-          npm ls --all --depth=1
+          npm ls --depth=0
           node --version
+          npm --version
           bun --version
           sw_vers
+          # fsevents vient-il avec Vite, comme chez un utilisateur ? Sinon on l'ajoute, pour mesurer avec et sans.
+          if [ -d node_modules/fsevents ]; then echo "FSEVENTS|installe avec vite"; else echo "FSEVENTS|absent apres npm install"; fi
+          npm install --no-audit --no-fund fsevents@2.3.3
+          test -d node_modules/fsevents
 
       - name: Mesure
         working-directory: ./packages/opencode
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
-          KUA_MESURE_ETAPE: "1"
+          KUA_MESURE_ETAPE: "2"
         run: KUA_MESURE_GABARIT="${RUNNER_TEMP}/gabarit" bun test ./test/kua/mesure-rechargement.test.ts
