@@ -960,14 +960,15 @@ Marqués `kua_change` :
   rien : le dossier s'ouvre et se note de nouveau si son chemin ne passe par aucun lien qu'une commande a pu poser ; sinon,
   plus aucune commande ne tourne, et le refus demande d'ouvrir le vrai dossier dans une fenêtre de Kua, qui relance alors
   son moteur (l'ajouter aux projets de la fenêtre « Agents » garde le même, et le refus). Tant qu'une fiche ne se lit dans
-  aucun exemplaire, Kua ne sait plus tout ce qu'il a ouvert : tout lien est mis en doute. Deux places ne le sont jamais, quoi
+  aucun exemplaire, ou qu'un exemplaire ne se liste pas, Kua ne sait plus tout ce qu'il a ouvert : tout lien est mis en doute. Deux places ne le sont jamais, quoi
   que dise le registre : un dossier du système (lui et tous ceux qui le contiennent sont à root, fermés au groupe et aux
   autres : `/tmp`, `/var`) ; une entrée cachée ou `Library` posée directement dans le dossier personnel (`~/.cache` rangé
   ailleurs), que le bac ferme même quand ce dossier est le projet (essai `une entrée cachée du dossier personnel`,
   `bac-reel.test.ts`). Une fiche qui se lit et dont la place n'a pas changé fait toujours foi. Un seul exemplaire qui s'écrit
   suffit ; si aucun ne s'écrit pour un dossier à noter, le refus demande de libérer de la place. Essais :
   `opencode/test/kua/registre-dossiers.test.ts` et, dans le vrai bac, `registre-dossiers-reel.test.ts`.
-  Limites : les deux exemplaires effacés ensemble, Kua repart comme au premier jour, et un lien posé avant s'ouvrirait ;
+  Limites : les deux exemplaires effacés ensemble, Kua repart comme au premier jour, et un lien posé avant s'ouvrirait ; un
+  seul effacé en entier, seuls comptent les dossiers que l'autre a déjà notés ;
   une fiche illisible des deux côtés laisse tous les liens de l'utilisateur en doute jusqu'à ce que son dossier soit rouvert
   (un outil ou une compétence reliés demandent un clic, un dossier ajouté rangé ailleurs est refusé). Une commande de l'agent ne peut provoquer ni cette perte ni un abîme : les deux rangements lui sont fermés.
   Un projet reste figé après un redémarrage. Il se note à son ouverture (`project/instance-store.ts`), seul endroit qui

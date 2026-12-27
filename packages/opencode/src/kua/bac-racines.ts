@@ -186,10 +186,12 @@ function remplacable(maisons: readonly string[]) {
 /**
  * Là où aucune commande n'écrit jamais, quoi que Kua ait ouvert : un dossier du système, et les entrées cachées posées
  * directement dans le dossier personnel (`~/.cache` rangé ailleurs). Plus bas, l'utilisateur a pu ouvrir `~/.cache` lui-même.
+ * Un dossier personnel peut en contenir un autre : l'entrée est cachée dans celui où elle est posée, pas dans l'autre.
  */
 function horsDePortee(chezLui: readonly string[], etape: string): boolean {
   const dossier = path.dirname(etape)
-  if (chezLui.some((maison) => plier(maison) === plier(dossier)) && cachee(chezLui, path.parse(etape).root, etape)) return true
+  const chezElle = chezLui.filter((maison) => plier(maison) === plier(dossier))
+  if (cachee(chezElle, path.parse(etape).root, etape)) return true
   return duSysteme(dossier)
 }
 
@@ -228,14 +230,14 @@ export function suivreSansDetour(maisons: readonly string[]): (chemin: string) =
 
 /**
  * Tout ce que Kua a un jour ouvert à des commandes : ce que dit l'un ou l'autre exemplaire, et ce que ce moteur sait.
- * `undefined` si une fiche ne se lit dans aucun exemplaire, ou si aucun ne se liste : il en manque, sans qu'on sache quoi.
+ * `undefined` si une fiche ne se lit dans aucun exemplaire, ou si l'un d'eux ne se liste pas (l'autre peut être incomplet) : il
+ * en manque peut-être, sans qu'on sache quoi.
  */
 function dejaOuverts(registre: Registre): string[] | undefined {
   const listes = rangements(registre).map((dossier) => ({ dossier, noms: fichesDe(dossier) }))
-  const lus = listes.flatMap(({ noms }) => (typeof noms === "string" ? [] : [noms]))
-  if (lus.length === 0 && listes.some(({ noms }) => noms === "abimee")) return undefined
+  if (listes.some(({ noms }) => noms === "abimee")) return undefined
   const zones = new Set(connues[registre].values())
-  for (const nom of new Set(lus.flat())) {
+  for (const nom of new Set(listes.flatMap(({ noms }) => (typeof noms === "string" ? [] : noms)))) {
     const lues = listes.flatMap(({ dossier }) => {
       const lue = ouvrir(dossier, nom)
       return typeof lue === "string" ? [] : [lue.reel]
