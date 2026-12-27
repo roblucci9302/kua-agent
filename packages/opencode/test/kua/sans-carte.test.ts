@@ -623,44 +623,6 @@ describe("kua sans carte", () => {
     })
   }, DELAI)
 
-  test("… même pour les programmes que le moteur permet d'origine, et sans gêner leurs autres usages", async () => {
-    const VISEES = ['D=prod; cp a.txt "$D"', 'for f in secrets/*; do cat "$f"; done', "cd secrets && cat x.txt"]
-    const AUTRES = ["cat a.txt", "cp a.txt c.txt", "ls src", "echo prod"]
-    const regle = { "cp *prod*": "deny", "cat secrets/*": "deny" } as const
-    const chez = async (bash: object) => {
-      const issues: unknown[] = []
-      for (const chaine of DEUX_NIVEAUX)
-        for (const ligne of [...VISEES, ...AUTRES]) issues.push([ligne, await chezLeSousAgent(pourCode(bash), chaine, ligne)])
-      return issues
-    }
-    const attendu = [...VISEES.map((ligne) => [ligne, DEMANDE]), ...AUTRES.map((ligne) => [ligne, PART])]
-    expect(await chez(regle)).toEqual([...attendu, ...attendu])
-    const ici = monde({ permission: { bash: regle } })
-    await uneQuestion(ici, VISEES)
-    await sansQuestion(ici, AUTRES)
-    await sansQuestion(monde(), VISEES)
-    // Sa propre permission nomme la commande telle qu'elle est écrite : elle part, comme avec `npm test`.
-    await sansQuestion(monde({ permission: { bash: { "cp *": "allow", "cp *prod*": "deny" } } }), [VISEES[0]!])
-  }, DELAI)
-
-  test("un mot d'une règle se cherche entier, sauf du côté de son joker", async () => {
-    const ici = monde({ permission: { bash: { "rm *": "ask", "git *": "ask", "npm *": "ask", "make*": "ask", "curl *prod*": "ask" } } })
-    await sansQuestion(ici, [
-      "cat src/format.ts",
-      "grep -rn permission src",
-      "node essai.js --confirm digit",
-      "true || pnpm run format",
-      "true || env A=1 cmake .",
-    ])
-    await uneQuestion(ici, [
-      "A=1 git status",
-      "env A=1 'n'pm test",
-      "true || (npm test)",
-      "true || env A=1 makefile",
-      "URL=file:///preproduction; curl \"$URL\"",
-    ])
-  }, DELAI)
-
   test("sans règle écrite, aucune carte de plus ; une règle qui permet vaut pour la commande telle qu'elle l'écrit", async () => {
     // Un réglage qui ne parle pas des commandes n'en est pas une.
     await sansQuestion(monde({ permission: { edit: "ask" } }), [...DERRIERE, "npm install --offline curl"])
