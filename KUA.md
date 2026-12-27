@@ -985,12 +985,12 @@ Marqués `kua_change` :
   (`executeEscalated`), `PermissionDock.tsx`.
   Se lisent aussi sans clic : un dossier extérieur que la commande nomme et qu'une règle `external_directory` permet, lui
   seul (jamais le dossier personnel, ce qui le contient, ni les réglages et données de Kua ; pas à travers un lien) ; la
-  suite d'une longue sortie (`tool-output`) et une compétence de l'utilisateur, quand la commande les nomme. Un lien
-  rangé dans un dossier que Kua a un jour ouvert à des commandes n'ouvre rien, compétence ou dossier d'outils, serveur d'un
-  projet compris (`suivreSansDetour`, `bac-racines.ts`) : une compétence reliée ainsi demande un clic. Tout autre lien rangé
-  parmi les compétences ne se suit que jusqu'à une compétence (un dossier qui porte `SKILL.md`), car un paquet téléchargé peut
-  en contenir ; un lien vers un dossier qui en range plusieurs demande donc un clic. Le dossier personnel ouvert comme projet reste fermé sans clic, et la
-  sortie le dit.
+  suite d'une longue sortie (`tool-output`) et une compétence de l'utilisateur, quand la commande les nomme. D'une
+  compétence ne s'ouvre que son dossier, celui qui porte `SKILL.md`, relié ou non, seul ou dans une collection : le reste du
+  rangement, qu'un paquet téléchargé a pu relier ailleurs, demande un clic. Un lien rangé dans un dossier que Kua a un jour
+  ouvert à des commandes n'ouvre rien, compétence ou dossier d'outils, serveur d'un projet compris (`suivreSansDetour`,
+  `bac-racines.ts`) : une compétence reliée ainsi demande un clic. Le dossier personnel ouvert
+  comme projet reste fermé sans clic, et la sortie le dit.
   Demander : l'agent remplit `personal_files`, un paramètre facultatif de `bash` dont le texte est sa raison. La question de
   `bash` est alors posée quoi que disent les réglages, une fois par commande, sans « toujours », et seul un clic y répond ; la
   commande reste dans le bac, `.git` et les clés fermés ; la carte nomme le dossier de travail s'il n'est pas le projet.

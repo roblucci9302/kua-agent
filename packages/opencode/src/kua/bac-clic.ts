@@ -5,7 +5,7 @@
 // quelle carte de cet appel vaut pour la commande entière, cette fois seulement : elle tourne alors dans le bac d'avant.
 // Une règle, un « toujours » enregistré, un préréglage ou une réponse automatique ne sont pas un clic.
 // Limites connues : KUA.md, « M12c ».
-import { existsSync, lstatSync } from "node:fs"
+import { existsSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
 import { Global } from "@opencode-ai/core/global"
@@ -48,16 +48,29 @@ interface Appel {
 
 /** Où sont rangées les compétences de l'utilisateur, dans son dossier personnel. */
 const COMPETENCES = [".claude/skills", ".agents/skills", ".kilo/skill", ".kilo/skills", ".kilocode/skills"]
-/** Le nom d'une entrée, tel qu'une commande l'écrit ; jamais une entrée cachée, ni `..`. */
-const ENTREE = /^\w[\w.@+-]*/
+/** Une place sous ces dossiers, telle qu'une commande l'écrit ; jamais une entrée cachée, ni `..`. */
+const PLACE = /^\w[\w.@+-]*(?:\/\w[\w.@+-]*)*/
 
 const plier = (chemin: string) => chemin.normalize("NFC").toLowerCase()
 
-/** Les entrées de ces dossiers que la commande nomme : la suite d'une longue sortie, une compétence. */
+/**
+ * Le dossier de la compétence nommée, le premier qui porte `SKILL.md` ; rien d'autre ne s'ouvre. Ce dossier de rangement a pu
+ * venir d'un paquet téléchargé, liens compris : ni « Documents », ni un fichier d'accès, n'est une compétence.
+ */
+function competence(racine: string, place: string): string[] {
+  const noms = place.split("/")
+  const trouve = noms
+    .map((_, rang) => path.join(racine, ...noms.slice(0, rang + 1)))
+    .find((dossier) => existsSync(path.join(dossier, "SKILL.md")))
+  return trouve ? [trouve] : []
+}
+
+/** Ce que la commande nomme et qui se lit sans clic : la suite d'une longue sortie, le dossier d'une compétence. */
 function nommees({ commande, dossier }: Appel, { maisons }: Lieux): string[] {
   const { data, config } = Global.Path
+  const sorties = path.join(data, "tool-output")
   const racines = [
-    path.join(data, "tool-output"),
+    sorties,
     path.join(config, "skill"),
     path.join(config, "skills"),
     ...maisons.flatMap((maison) => COMPETENCES.map((nom) => path.join(maison, nom))),
@@ -69,8 +82,8 @@ function nommees({ commande, dossier }: Appel, { maisons }: Lieux): string[] {
     texte
       .split(`${racine}/`)
       .slice(1)
-      .flatMap((suite) => ENTREE.exec(suite)?.[0] ?? [])
-      .map((nom) => path.join(racine, nom)),
+      .flatMap((suite) => PLACE.exec(suite)?.[0] ?? [])
+      .flatMap((place) => (racine === sorties ? [path.join(racine, place)] : competence(racine, place))),
   )
 }
 
@@ -102,12 +115,10 @@ function ouverts(appel: Appel, lieux: Lieux): string[] {
         plier(vrai) === plier(dossier) || plier(vrai) === plier(path.join(maison, path.relative(ecrit, dossier))),
     )
   })
-  // Un lien qu'une commande a pu poser ne se suit pas. Tout autre lien, venu d'un paquet téléchargé peut-être, ne se suit que
-  // jusqu'à une compétence : son dossier porte `SKILL.md`, pas « Documents » ni un fichier d'accès.
+  // Un lien qu'une commande a pu poser ne se suit pas.
   const nommes = nommees(appel, lieux).filter((place) => {
     const vrai = existsSync(place) ? suivre(place) : undefined
-    if (vrai === undefined || contient(vrai, vraies)) return false
-    return !lstatSync(place).isSymbolicLink() || existsSync(path.join(vrai, "SKILL.md"))
+    return vrai !== undefined && !contient(vrai, vraies)
   })
   return [...permis, ...nommes]
 }
