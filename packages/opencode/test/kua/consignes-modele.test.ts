@@ -62,18 +62,19 @@ const NOMS_REELS = [
 ]
 
 /**
- * `background_process` nomme encore Kilo : ses consignes ne sont pas retouchées dans ce lot. Chaque passage doit encore y
- * être : quand il part, on le retire d'ici.
+ * `background_process` et `task` nomment encore Kilo : leurs textes ne sont pas retouchés dans ce lot. Chaque passage doit
+ * encore être chez son outil : quand il part, on le retire d'ici.
  */
 const PROCHAIN_LOT = [
-  "the user switches session groups, or Kilo exits.",
-  "both session closure and Kilo shutdown.",
-  "including after Kilo starts again.",
-  "after the session or Kilo exits",
+  { outil: "background_process", passage: "the user switches session groups, or Kilo exits." },
+  { outil: "background_process", passage: "both session closure and Kilo shutdown." },
+  { outil: "background_process", passage: "including after Kilo starts again." },
+  { outil: "background_process", passage: "after the session or Kilo exits" },
+  { outil: "task", passage: "prefer the current turn's provider, then Kilo Gateway." },
 ]
 
 function nomsDeKilo(texte: string) {
-  const sans = [...NOMS_REELS, ...PROCHAIN_LOT].reduce<string>((reste, nom) => reste.replaceAll(nom, ""), texte)
+  const sans = [...NOMS_REELS, ...PROCHAIN_LOT.map(({ passage }) => passage)].reduce<string>((reste, nom) => reste.replaceAll(nom, ""), texte)
   return [...sans.matchAll(/.{0,60}(?:kilo|opencode(?![\w/.-])).{0,60}/gi)].map(([extrait]) => extrait)
 }
 
@@ -168,9 +169,10 @@ describe("kua consignes du modele", () => {
       expect(systeme).not.toContain("Always use the TodoWrite tool")
       expect(systeme).not.toContain("Use these tools VERY frequently")
       expect(systeme).toContain("only when the task has several steps")
-      const fond = corps.tools.find(({ name }) => name === "background_process")
-      const tout = `${fond?.description}\n${JSON.stringify(fond?.input_schema)}`
-      for (const passage of PROCHAIN_LOT) expect(tout).toContain(passage)
+      for (const { outil, passage } of PROCHAIN_LOT) {
+        const lu = corps.tools.find(({ name }) => name === outil)
+        expect(`${lu?.description}\n${JSON.stringify(lu?.input_schema)}`).toContain(passage)
+      }
     },
     DELAI,
   )

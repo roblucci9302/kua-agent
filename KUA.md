@@ -368,7 +368,7 @@ Ajouté :
   passages exacts. Modifiés (`kua_change`) : `session/system.ts` (âme, consignes par famille, liste des skills) et
   `tool/registry.ts` (descriptions, `suggest`). Essai : `test/kua/consignes-modele.test.ts`, une demande par famille de
   modèles ; décor partagé avec la pesée : `test/kua/demande-kua.ts`.
-  Restent : `background_process` (« Kilo exits »), la consigne du mode plan (`kilocode/session/native-plan-prompt.txt`),
+  Restent : `background_process` (« Kilo exits »), le champ `provider` de `task` (« Kilo Gateway »), la consigne du mode plan (`kilocode/session/native-plan-prompt.txt`),
   la commande de relecture (`kilocode/review/review.txt`), les consignes de la mémoire du projet (`system-prompt.ts`) et le
   contenu du skill `kilo-config`.
   À chaque reprise de Kilo : l'essai rouge nomme le passage changé (`<fichier> : <début>`) ; relire le texte neuf et
