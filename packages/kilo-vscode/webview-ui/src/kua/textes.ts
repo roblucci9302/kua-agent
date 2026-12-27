@@ -193,6 +193,12 @@ const REFUS: Record<Langue, Record<string, string>> = {
     // Une commande ordinaire, partie sans carte dans le bac fermé (M12c-c) : aucune règle ne l'a permise.
     "ui.approval.source.protection": "parce que la protection de Kua l'entoure",
     "kua.refus.seul": "Tu as refusé cette action.",
+    // Sous le refus qui a arrêté l'agent (kua/autre-solution.tsx). « demande » part comme un message de l'utilisateur.
+    "kua.apresRefus.commande": "Rien n'a été lancé. Dis-moi quoi faire à la place, ou demande une autre solution.",
+    "kua.apresRefus.outil": "L'agent s'est arrêté là. Dis-moi quoi faire à la place, ou demande une autre solution.",
+    "kua.apresRefus.bouton": "Une autre solution",
+    "kua.apresRefus.demande":
+      "J'ai refusé cette action. Ne la fais pas, ni rien qui ait le même effet. Explique en deux phrases à quoi elle servait, puis propose une autre solution, sans rien lancer ni modifier.",
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
     "kua.refus.ferme":
       "Cette commande n'a pas été lancée : Kua n'a pas pu préparer sa protection. L'agent peut continuer.",
@@ -213,6 +219,11 @@ const REFUS: Record<Langue, Record<string, string>> = {
   en: {
     "ui.approval.source.protection": "because Kua's protection surrounds it",
     "kua.refus.seul": "You denied this action.",
+    "kua.apresRefus.commande": "Nothing was run. Tell me what to do instead, or ask for another solution.",
+    "kua.apresRefus.outil": "The agent stopped there. Tell me what to do instead, or ask for another solution.",
+    "kua.apresRefus.bouton": "Another solution",
+    "kua.apresRefus.demande":
+      "I denied this action. Do not do it, or anything with the same effect. Explain in two sentences what it was for, then suggest another solution, without running or changing anything.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
     "kua.refus.ferme": "This command was not run: Kua could not prepare its protection. The agent can go on.",
     "kua.refus.disparu": "This command was not run: its folder, {{dossier}}, no longer exists.",

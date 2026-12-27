@@ -2181,6 +2181,27 @@ async function mesurerAgentAccord(_workbench, { port, etat, espace, modeAgent, o
   return resultats;
 }
 
+const PHRASE_APRES_REFUS = {
+  fr: "Rien n'a été lancé. Dis-moi quoi faire à la place, ou demande une autre solution.",
+  en: "Nothing was run. Tell me what to do instead, or ask for another solution.",
+};
+const BOUTON_APRES_REFUS = { fr: "Une autre solution", en: "Another solution" };
+const EXPR_APRES_REFUS = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)});
+  const zones = [...(fil?.querySelectorAll('[data-kua="apres-refus"]') ?? [])].filter(visible);
+  const bouton = [...(zones[0]?.querySelectorAll('[data-kua="autre-solution"]') ?? [])].find(visible);
+  return { zones: zones.length, phrase: zones[0]?.querySelector('p')?.textContent.trim() ?? null, bouton: bouton?.textContent.trim() ?? null }; })()`;
+
+// Sous le refus d'une commande : une phrase et « Une autre solution », une seule fois.
+export async function lignesApresRefus(client, langue, delaiMs = DELAI_RETRAIT_MS) {
+  await attendreCondition(client, `${EXPR_APRES_REFUS}.bouton !== null`, delaiMs);
+  const lu = await client.evaluer(EXPR_APRES_REFUS);
+  return [
+    ligne("sous le refus : bloc de Kua", "1 visible", `${lu.zones} visible(s)`, lu.zones === 1),
+    ligne("sous le refus : phrase", `« ${PHRASE_APRES_REFUS[langue]} »`, lu.phrase ?? "absente", lu.phrase === PHRASE_APRES_REFUS[langue]),
+    ligne("sous le refus : bouton", `« ${BOUTON_APRES_REFUS[langue]} »`, lu.bouton ?? "absent", lu.bouton === BOUTON_APRES_REFUS[langue]),
+  ];
+}
+
 async function mesurerAgentRefus(_workbench, { port, etat, espace, modeAgent, options }) {
   const langue = options.langue ?? "fr";
   const avant = await avantClicAccord({ port, etat, espace, modeAgent });
@@ -2201,6 +2222,7 @@ async function mesurerAgentRefus(_workbench, { port, etat, espace, modeAgent, op
   resultats.push(ligne("après le clic : session au repos", "Envoyer revenu", envoi ? "Envoyer revenu" : `bouton « ${await client.evaluer(EXPR_BOUTON_ENVOI)} » après ${DELAI_REPOS_MS / 1000} s`, envoi));
   const activite = await client.evaluer(EXPR_ACTIVITE_VISIBLE);
   resultats.push(ligne("après le clic : ligne d'activité", "absente", `${activite} visible(s)`, activite === 0));
+  resultats.push(...await lignesApresRefus(client, langue));
 
   const reste = ATTENTE_APRES_REFUS_MS - (Date.now() - instant);
   if (reste > 0) await attendre(reste);

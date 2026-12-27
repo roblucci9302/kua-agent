@@ -741,6 +741,11 @@ Modifié :
   aiguillage de `KiloProvider` ni `routeEarlyMessage`, déjà à la complexité maximale du lint) et
   `src/KiloProvider.ts` donne ce rappel, qui appelle `reessayerConnexion` (`kua_change`).
 
+- Après un refus, le panneau parle : `webview-ui/src/components/chat/MessageList.tsx` monte `AutreSolution`
+  (`webview-ui/src/kua/autre-solution.tsx`) à la suite du fil, après la carte de connexion (`kua_change`) : sous un
+  refus sans message qui a arrêté l'agent, une phrase et « Une autre solution », qui envoie un message ordinaire.
+  Aucun appel au modèle sans ce clic.
+
 - `packages/kilo-ui/src/components/spinner.tsx` : réexporte le `Spinner` de `../kua/en-cours`
   au lieu de celui de `@opencode-ai/ui` (`kua_change`) : tous les tourniquets importés de
   `@kilocode/kilo-ui/spinner` deviennent le signe « en cours » de Kua. Le tourniquet de l'amont
