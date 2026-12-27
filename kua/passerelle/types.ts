@@ -63,6 +63,8 @@ export type EntreeJournal = {
   statut?: number
   code?: CodeErreur
   champsRetires?: number
+  /** Champs connus, traduits ou retirés parce que le modèle les refuserait. */
+  champsAdaptes?: number
   usage?: Usage
   coutNanodollars?: number
   interrompue?: boolean

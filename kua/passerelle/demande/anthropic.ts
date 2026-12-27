@@ -121,18 +121,20 @@ const IMPOSE_UN_OUTIL: unknown[] = ["any", "tool"]
 const choixAccepte = (recu: Objet, { outilImpose }: Modele): Objet =>
   outilImpose === false && IMPOSE_UN_OUTIL.includes(recu.type) ? { ...recu, type: "auto", name: undefined } : recu
 
-/** Ce que ce modèle refuserait, d'après la table, est traduit ou retiré. Un champ `undefined` ne part pas : JSON l'omet. */
-export function finaliserAnthropic(corps: Objet, modele: Modele): { corps: Objet; sortie: number } {
+/**
+ * Ce que ce modèle refuserait, d'après la table, est traduit ou retiré, et compté dans `adaptes`.
+ * Un champ `undefined` ne part pas : JSON l'omet.
+ */
+export function finaliserAnthropic(corps: Objet, modele: Modele): { corps: Objet; sortie: number; adaptes: number } {
   const sortie = Math.min(Number(corps.max_tokens ?? modele.sortieMax), modele.sortieMax)
   const { thinking, tool_choice: choix } = corps
-  return {
-    corps: {
-      ...corps,
-      max_tokens: sortie,
-      ...(modele.temperature ? {} : { temperature: undefined, top_p: undefined, top_k: undefined }),
-      ...(thinking === undefined ? {} : { thinking: reflexionAcceptee(enregistrement(thinking), modele, sortie) }),
-      ...(choix === undefined ? {} : { tool_choice: choixAccepte(enregistrement(choix), modele) }),
-    },
-    sortie,
+  const accepte: Objet = {
+    ...corps,
+    ...(modele.temperature ? {} : { temperature: undefined, top_p: undefined, top_k: undefined }),
+    ...(thinking === undefined ? {} : { thinking: reflexionAcceptee(enregistrement(thinking), modele, sortie) }),
+    ...(choix === undefined ? {} : { tool_choice: choixAccepte(enregistrement(choix), modele) }),
   }
+  // Un champ laissé tel quel garde la même valeur, objet compris : il n'est recopié que s'il change.
+  const adaptes = Object.keys(corps).filter((cle) => accepte[cle] !== corps[cle]).length
+  return { corps: { ...accepte, max_tokens: sortie }, sortie, adaptes }
 }
