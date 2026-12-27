@@ -5,7 +5,7 @@
 // Le système qui tient ces refus est essayé sur Mac (`registre-dossiers-reel.test.ts`).
 import { afterAll, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { accessSync, chmodSync, constants, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { accessSync, chmodSync, constants, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
 import { EXEMPLAIRES, moteur, rangement, type Geste, type Rendu } from "./moteur-registre"
@@ -56,6 +56,10 @@ const vider = (monde: Monde) =>
   EXEMPLAIRES.forEach((exemplaire) =>
     REGISTRES.forEach((registre) => rmSync(rangement(monde, exemplaire, registre), { recursive: true, force: true })),
   )
+
+/** Plus aucun exemplaire de cette fiche ne se lit. */
+const abimerPartout = (monde: Monde, registre: Registre, chemin: string) =>
+  EXEMPLAIRES.forEach((exemplaire) => abimer(fiche(monde, exemplaire, registre, chemin)))
 
 const raison = (rendu: Rendu | undefined) => rendu?.refus ?? `ouvert : ${rendu?.ouverts?.join(", ")}`
 
@@ -222,6 +226,7 @@ describe("kua registre des dossiers", () => {
       ["donnees effacé", () => partout(monde, "donnees", effacer)],
       ["les deux effacés", () => EXEMPLAIRES.forEach((exemplaire) => partout(monde, exemplaire, effacer))],
       ["contradictoires", () => partout(monde, "etat", contredire)],
+      ["une autre fiche abîmée des deux côtés", () => abimerPartout(monde, "bac-racines", monde.maison)],
       ["les deux abîmés", () => EXEMPLAIRES.forEach((exemplaire) => partout(monde, exemplaire, abimer))],
     ]
     for (const [perte, perdre] of pertes) {
@@ -232,6 +237,12 @@ describe("kua registre des dossiers", () => {
       expect([perte, rendu]).toEqual([perte, { ouverts: expect.arrayContaining([monde.projet, "/private/tmp", vrais]) }])
       expect([perte, places(monde, "bac-dossiers", caches)]).toEqual([perte, [vrais, vrais]])
     }
+    // Rangé encore ailleurs pendant qu'une fiche manque : aucune commande n'a pu poser ce lien-là.
+    abimerPartout(monde, "bac-racines", monde.maison)
+    rmSync(path.dirname(caches))
+    symlinkSync(monde.dehors, path.dirname(caches))
+    const [rendu] = await moteur(monde, { ouvrir: monde.projet })
+    expect(rendu?.ouverts).toContain(path.join(monde.dehors, path.basename(caches)))
   }, DELAI)
 
   test("un exemplaire impossible à écrire : la commande tourne, et il se crée dès qu'il peut", async () => {
@@ -279,7 +290,7 @@ describe("kua registre des dossiers", () => {
         for (const nom of readdirSync(rangement(monde, exemplaire, registre))) expect(nom).toMatch(/^[0-9a-f]{64}\.json$/)
   }, DELAI)
 
-  test("une fiche abîmée des deux côtés ne ferme plus tout ; lisible d'un seul, elle garde encore son dossier", async () => {
+  test("une fiche lisible d'un seul côté garde son dossier ; d'aucun, tout lien rangé chez l'utilisateur est mis en doute", async () => {
     const monde = creerMonde()
     const outil = path.join(monde.maison, "outil")
     const pose = path.join(monde.projet, "pose")
@@ -290,12 +301,75 @@ describe("kua registre des dossiers", () => {
     const suivre = () => moteur(monde, { suivre: outil }, { suivre: pose })
     const attendu = [{ suivi: monde.dehors }, { suivi: null }]
     expect(await suivre()).toEqual(attendu)
-    for (const exemplaire of EXEMPLAIRES) abimer(fiche(monde, exemplaire, "bac-racines", autre))
-    expect(await suivre()).toEqual(attendu)
     for (const exemplaire of EXEMPLAIRES) {
       abimer(fiche(monde, exemplaire, "bac-racines", monde.projet))
       expect([exemplaire, await suivre()]).toEqual([exemplaire, attendu])
       await moteur(monde, { ouvrir: monde.projet }) // l'autre exemplaire le répare
+    }
+    const doute = [{ suivi: null }, { suivi: null }]
+    abimerPartout(monde, "bac-racines", autre)
+    expect(await suivre()).toEqual(doute)
+    rmSync(fiche(monde, "etat", "bac-racines", autre))
+    expect(await suivre()).toEqual(doute)
+    // Le dossier rouvert, sa fiche se réécrit, et tout redevient clair.
+    await moteur(monde, { ouvrir: autre })
+    expect(await suivre()).toEqual(attendu)
+    // Un registre qui ne se lit plus du tout, des deux côtés.
+    const fermer = (droits: number) =>
+      EXEMPLAIRES.forEach((exemplaire) => chmodSync(rangement(monde, exemplaire, "bac-dossiers"), droits))
+    fermer(0)
+    try {
+      expect(await suivre()).toEqual(doute)
+    } finally {
+      fermer(0o700)
+    }
+    expect(await suivre()).toEqual(attendu)
+  }, DELAI)
+
+  test("un dossier abîmé des deux côtés : le lien posé dedans reste refusé, qu'il ait changé de place ou qu'il s'ouvre en premier", async () => {
+    for (const cas of CAS) {
+      const { monde, sous } = await depart(cas)
+      const autre = path.join(monde.racine, "autre")
+      mkdirSync(autre)
+      detourner(monde, sous)
+      // Sa propre fiche se lit encore : seule celle du projet qui le contient est perdue.
+      abimerPartout(monde, "bac-racines", monde.projet)
+      const geste = cas.registre === "bac-racines" ? { ouvrir: sous } : { ouvrir: autre, ajouts: [sous] }
+      expect([cas.nom, raison((await moteur(monde, geste))[0])]).toEqual([cas.nom, expect.stringContaining(DEPLACE)])
+      // Plus rien ne se lit, et il s'ouvre avant le projet.
+      for (const exemplaire of EXEMPLAIRES) partout(monde, exemplaire, abimer)
+      for (const _ of ["premier moteur", "moteur suivant"]) attendrePerdu((await moteur(monde, geste))[0], sous)
+    }
+  }, DELAI)
+
+  test("un lien du système n'est jamais mis en doute, même la racine du disque ouverte comme projet", async () => {
+    const monde = creerMonde()
+    const lien = "/bin"
+    expect([readlinkSync(lien).length > 0, lstatSync(path.dirname(lien)).uid]).toEqual([true, 0])
+    const attendu = [{ suivi: realpathSync.native(lien) }]
+    expect(raison((await moteur(monde, { ouvrir: "/" }))[0])).toStartWith("ouvert")
+    expect(await moteur(monde, { suivre: lien })).toEqual(attendu)
+    for (const exemplaire of EXEMPLAIRES) partout(monde, exemplaire, abimer)
+    expect(await moteur(monde, { suivre: lien })).toEqual(attendu)
+  }, DELAI)
+
+  test("fermer un dossier de l'utilisateur en écriture ne rend pas sûr un lien qu'il porte", async () => {
+    const monde = creerMonde()
+    const ferme = path.join(monde.projet, "ferme")
+    const lien = path.join(ferme, "lien")
+    const cache = path.join(monde.maison, ".cache")
+    const profond = path.join(cache, "lien")
+    for (const dossier of [ferme, cache]) mkdirSync(dossier, { recursive: true })
+    for (const chemin of [lien, profond]) symlinkSync(monde.dehors, chemin)
+    await moteur(monde, { ouvrir: monde.projet })
+    chmodSync(ferme, 0o555)
+    try {
+      expect(await moteur(monde, { suivre: lien })).toEqual([{ suivi: null }])
+      for (const exemplaire of EXEMPLAIRES) partout(monde, exemplaire, abimer)
+      // Le second est sous une entrée cachée du dossier personnel, que l'utilisateur a pu ouvrir elle-même.
+      expect(await moteur(monde, { suivre: lien }, { suivre: profond })).toEqual([{ suivi: null }, { suivi: null }])
+    } finally {
+      chmodSync(ferme, 0o755)
     }
   }, DELAI)
 

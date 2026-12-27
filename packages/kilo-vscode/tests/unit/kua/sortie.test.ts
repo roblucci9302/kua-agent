@@ -50,7 +50,9 @@ describe("kua bac : sortie ecran", () => {
       ["moteur", "Redémarre Kua", "Restart Kua"],
       ["reglage", "dans les réglages", "in the settings"],
       ["perdu", "ne sait plus où menait", "no longer knows where"],
-      ["perdu", "le vrai dossier, pas un raccourci", "the real folder instead of a shortcut"],
+      ["perdu", "le vrai dossier dans une fenêtre de Kua", "in a Kua window"],
+      ["perdu", "aux projets de la fenêtre « Agents » ne suffit pas", "the projects of the Agents window is not enough"],
+      ["perdu", "remplaces-y le raccourci", "replace the shortcut there"],
       ["disque", "ibère de la place sur le disque", "ree some disk space"],
     ] as const
     for (const [remede, francais, anglais] of cas) {

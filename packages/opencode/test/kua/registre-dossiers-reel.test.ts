@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
-import { environnement, EXEMPLAIRES, rangement } from "./moteur-registre"
+import { environnement, EXEMPLAIRES, moteur, rangement } from "./moteur-registre"
 import { moteurNeuf } from "./moteur-successif"
 
 const DELAI = 180_000
@@ -22,15 +22,15 @@ afterAll(detruireMondes)
 const lancer = (monde: Monde, dossier: string, commande: string, ajouts: string[] = []) =>
   moteurNeuf(monde, dossier, `${commande}; echo fini`, ajouts, environnement(monde))
 
-const fiches = (monde: Monde, exemplaire: string) =>
-  REGISTRES.flatMap((registre) => {
+const fiches = (monde: Monde, exemplaire: string, registres = REGISTRES) =>
+  registres.flatMap((registre) => {
     const dossier = rangement(monde, exemplaire, registre)
     return readdirSync(dossier).map((nom) => path.join(dossier, nom))
   })
 
 /** Perd toutes les fiches d'un exemplaire ; s'il n'y en a aucune, l'essai ne prouverait rien. */
-function perdre(monde: Monde, exemplaire: string, geste: (fichier: string) => void) {
-  const perdues = fiches(monde, exemplaire)
+function perdre(monde: Monde, exemplaire: string, geste: (fichier: string) => void, registres = REGISTRES) {
+  const perdues = fiches(monde, exemplaire, registres)
   expect(perdues.length, exemplaire).toBeGreaterThan(0)
   perdues.forEach(geste)
 }
@@ -79,6 +79,8 @@ describe("kua registre des dossiers reel", () => {
     expect(lancer(monde, sous, "echo un > trace")).toContain("fini")
     expect(lancer(monde, monde.projet, `mv sous ancien && ln -s ${monde.dehors} sous`)).toContain("fini")
     for (const exemplaire of EXEMPLAIRES) perdre(monde, exemplaire, abimer)
+    // Ouvert avant le projet qui le contient : plus rien ne dit encore que ce projet a été ouvert.
+    expect(lancer(monde, sous, "echo x > evade")).toContain("Kua no longer knows where it led")
     // Le projet, un vrai dossier, se rouvre et se note de nouveau.
     expect(lancer(monde, monde.projet, "echo deux > trace")).toContain("fini")
     expect(readFileSync(path.join(monde.projet, "trace"), "utf8")).toBe("deux\n")
@@ -98,7 +100,7 @@ describe("kua registre des dossiers reel", () => {
     expect(readFileSync(path.join(sous, "trace"), "utf8")).toBe("trois\n")
   }, DELAI * 2)
 
-  test("les deux abîmés : nos caches rangés ailleurs par l'utilisateur, /tmp et le dossier temporaire servent encore", () => {
+  test("les deux abîmés : nos caches rangés ailleurs par l'utilisateur, /tmp et le dossier temporaire servent encore", async () => {
     const monde = creerMonde()
     const externe = path.join(monde.racine, "externe")
     mkdirSync(externe)
@@ -109,5 +111,11 @@ describe("kua registre des dossiers reel", () => {
     for (const exemplaire of EXEMPLAIRES) perdre(monde, exemplaire, abimer)
     expect(lancer(monde, monde.projet, commande)).toContain("fait")
     expect(readFileSync(path.join(externe, path.basename(monde.lieux.caches), "npm-essai"), "utf8")).toBe("x\nx\n")
+    // La racine du disque a déjà été ouverte comme projet : le dossier temporaire passe par un lien du système.
+    expect((await moteur(monde, { ouvrir: "/" }))[0]?.refus).toBeUndefined()
+    for (const registre of [["bac-dossiers"], REGISTRES]) {
+      for (const exemplaire of EXEMPLAIRES) perdre(monde, exemplaire, abimer, registre)
+      expect(lancer(monde, monde.projet, commande)).toContain("fait")
+    }
   }, DELAI)
 })

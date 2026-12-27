@@ -280,7 +280,7 @@ jobs:
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=21
-        kua registre des dossiers >=20
+        kua registre des dossiers >=23
         kua bac : git >=10
         kua bac : sortie >=12
         kua bac : lecture >=4
