@@ -1038,7 +1038,7 @@ Marqués `kua_change` :
   avant d'arrêter l'ancien programme : une panne le laisse en marche. Protection éteinte depuis : un programme né dans un
   bac y reste, fermé, avec les réglages d'aujourd'hui.
   La route du moteur (`/background-process/:id/restart`) ne sait pas demander : elle refuse un programme né dans un bac, et
-  toute relance quand la protection est allumée ; l'agent, lui, peut relancer.
+  toute relance quand la protection de sa conversation est allumée ; l'agent, lui, peut relancer.
   Un programme, mort ou vivant, dont la sortie montre un refus : l'agent reçoit en tête comment demander, l'utilisateur le lit
   dans sa langue sur la carte.
   À nous : `opencode/src/kua/arriere-plan.ts` (la règle), `bac-arriere-plan.ts` (le lancement), `webview-ui/src/kua/arriere.ts` ;

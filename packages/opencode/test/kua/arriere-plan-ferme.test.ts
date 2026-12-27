@@ -14,6 +14,7 @@ import { Global } from "@opencode-ai/core/global"
 import * as Bac from "@kilocode/sandbox"
 import { illisible, type Profile } from "@kilocode/sandbox"
 import { BackgroundProcess } from "@/kilocode/background-process"
+import * as SandboxPolicy from "@/kilocode/sandbox/policy"
 import { refusDeRelancer } from "@/kua/arriere-plan"
 import { SessionID } from "@/session/schema"
 import { disposeAllInstances } from "../fixture/fixture"
@@ -414,9 +415,18 @@ describe("kua arriere-plan ferme", () => {
     const dedans = await demarrer(monde)
     const refus = (issue: Issue, reglages: Options["reglages"]) =>
       parler(monde, () => refusDeRelancer(idDe(issue)), { reglages })
+    for (const reglages of [ALLUME, ETEINT]) expect(await refus(dedans, reglages)).toContain("Ask the agent")
+    // La protection se règle par conversation : c'est celle où il est né qui compte, telle qu'elle est aujourd'hui.
     expect(await refus(dehors, ETEINT)).toBeUndefined()
-    for (const [issue, reglages] of [[dehors, ALLUME], [dedans, ALLUME], [dedans, ETEINT]] as const)
-      expect(await refus(issue, reglages)).toContain("Ask the agent")
+    const rallumee = await parler(monde, () =>
+      Effect.gen(function* () {
+        const vu = yield* Effect.promise(() => BackgroundProcess.get(idDe(dehors)))
+        if (!vu) throw new Error("le serveur du dehors n'est plus là")
+        return yield* SandboxPolicy.toggle(vu.sessionID)
+      }),
+    )
+    expect(rallumee.enabled).toBe(true)
+    expect(await refus(dehors, ETEINT)).toContain("Ask the agent")
     // Même sans passer par cette question, le moteur ne le relance pas sans une place neuve.
     const force = await parler(monde, () =>
       Effect.promise(() => BackgroundProcess.restart(idDe(dedans)).then(() => "relancé", String)),
