@@ -170,7 +170,8 @@ describe("kua outils de la maison reel", () => {
     const monde = creerMonde()
     for (const nom of ["cargo", "rustc"]) cloner(trouver(nom), monde, `.cargo/bin/${nom}`)
     cloner(path.join(HOME ?? "", ".rustup"), monde, ".rustup")
-    // Un registre local, que `cargo` range chez l'utilisateur comme crates.io ; il est fermé avant l'essai.
+    // Un relais local tient lieu de crates.io, sous son nom : `cargo` range la dépendance comme chez l'utilisateur. Il est
+    // fermé avant l'essai.
     const caisse = path.join(monde.racine, "petite-0.1.0")
     poser(caisse, {
       "Cargo.toml": '[package]\nname = "petite"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -185,8 +186,8 @@ describe("kua outils de la maison reel", () => {
       port: 0,
       hostname: "127.0.0.1",
       fetch: ({ url }) => {
-        const { origin, pathname } = new URL(url)
-        if (pathname === "/config.json") return Response.json({ dl: `${origin}/dl/{crate}` })
+        const { pathname } = new URL(url)
+        if (pathname === "/config.json") return Response.json({ dl: "http://index.crates.io/dl/{crate}" })
         if (pathname === "/pe/ti/petite") return new Response(`${JSON.stringify(fiche)}\n`)
         return pathname === "/dl/petite" ? new Response(archive) : new Response("absent", { status: 404 })
       },
@@ -194,12 +195,16 @@ describe("kua outils de la maison reel", () => {
     poser(monde.projet, {
       "Cargo.toml": '[package]\nname = "essai"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\npetite = "0.1.0"\n',
       "src/main.rs": 'fn main() { println!("{}", petite::dire()); }\n',
-      ".cargo/config.toml": `[source.crates-io]\nreplace-with = "essai"\n[source.essai]\nregistry = "sparse+http://127.0.0.1:${registre.port}/"\n`,
+      ".cargo/config.toml": `[source.crates-io]\nreplace-with = "essai"\n[source.essai]\nregistry = "sparse+http://index.crates.io/"\n`,
     })
     try {
       const telecharger = Bun.spawn([path.join(monde.maison, ".cargo/bin/cargo"), "fetch"], {
         cwd: monde.projet,
-        env: { HOME: monde.maison, PATH: `${path.join(monde.maison, ".cargo/bin")}:${SYSTEME}` },
+        env: {
+          HOME: monde.maison,
+          PATH: `${path.join(monde.maison, ".cargo/bin")}:${SYSTEME}`,
+          CARGO_HTTP_PROXY: `http://127.0.0.1:${registre.port}`,
+        },
         stdout: "ignore",
         stderr: "pipe",
       })
@@ -211,8 +216,9 @@ describe("kua outils de la maison reel", () => {
     poser(monde.maison, { ".cargo/credentials.toml": `# ${JETON}\n` })
     await reussir(monde, [".cargo/bin"], [["cargo run --offline", /dependance lue/]])
     // Ses réglages aussi peuvent porter un jeton : cargo tourne sans eux, comme s'ils n'existaient pas.
-    poser(monde.maison, { ".cargo/config.toml": `# ${JETON}\n` })
-    const lire = 'cat "$HOME/.cargo/credentials.toml" "$HOME/.cargo/config.toml"; cargo run --offline'
+    const prive = ".cargo/registry/index/prive.exemple-1949cf8c6b5b557f/FETCH_HEAD"
+    poser(monde.maison, { ".cargo/config.toml": `# ${JETON}\n`, [prive]: `# ${JETON}\n` })
+    const lire = `cat "$HOME/.cargo/credentials.toml" "$HOME/.cargo/config.toml" "$HOME/${prive}"; cargo run --offline`
     const { code, sortie } = await bash(monde, lire, [".cargo/bin"])
     expect([code, sortie]).toEqual([0, expect.stringContaining("dependance lue")])
     expect(sortie).not.toContain(JETON)
