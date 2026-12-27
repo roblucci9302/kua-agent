@@ -117,6 +117,7 @@ test("programme : Haiku répond par la passerelle, la dépense vient de l'usage 
     assert.match(recu, /find \. -maxdepth 2/);
     assert.equal((await demander("claude-sonnet-5-6")).status, 400);
 
+    await attendreFins(lire, 1);
     const lignes = lire().split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
     const fin = lignes.find((l) => l.evenement === "fin" && l.modele);
     assert.deepEqual(fin.usage, { entree: 1_200, cacheLecture: 9_000, cacheEcriture: 800, cacheEcritureLongue: 0, sortie: 60 });
@@ -138,6 +139,16 @@ test("programme : Haiku répond par la passerelle, la dépense vient de l'usage 
   });
 });
 
+/** Le coût est noté juste après le dernier octet rendu : attendre ces lignes. Elles manquent toujours à la limite : l'essai les compte. */
+async function attendreFins(lire, nombre) {
+  const limite = Date.now() + 10_000;
+  for (;;) {
+    const fins = lire().split("\n").slice(0, -1).filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).filter((l) => l.evenement === "fin" && l.modele);
+    if (fins.length >= nombre || Date.now() > limite) return fins;
+    await new Promise((fin) => setTimeout(fin, 20));
+  }
+}
+
 test("programme : chaque modèle du banc répond, seul servi, avec une demande que son fabricant accepte, et se règle à son prix", async () => {
   for (const nom of Object.keys(DONNEES.choix)) {
     const { modele, plafondDollars } = choisir(nom);
@@ -154,8 +165,7 @@ test("programme : chaque modèle du banc répond, seul servi, avec une demande q
         const reponse = await demander(reste);
         assert.deepEqual([reponse.status, /find \. -maxdepth 2/.test(await reponse.text())], [200, true], `${nom} ${JSON.stringify(reste)}`);
       }
-      const lignes = lire().split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
-      const fins = lignes.filter((l) => l.evenement === "fin" && l.modele);
+      const fins = await attendreFins(lire, 3);
       assert.deepEqual(fins.map((l) => [l.modele, l.coutNanodollars]), Array(3).fill([modele.id, coutReel(modele, fins[0].usage)]));
       const autre = TABLE.find((voisin) => voisin.fournisseur === modele.fournisseur && voisin !== modele);
       assert.equal((await demander({ model: autre.id })).status, 400);
