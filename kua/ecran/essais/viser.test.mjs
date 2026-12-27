@@ -20,7 +20,7 @@ async function jouer({ places, recoit = () => true, illisible = false, delaiMs =
       if (ici && ici.y === point.y && recoit()) temoin = { touche: true };
     },
     recu: async () => { if (illisible) throw new Error("page partie"); return temoin; },
-    attendreValeur: async (lire) => lire(),
+    attendreValeur: async (lire) => (await lire()) ?? lire(),
     maintenant: () => (horloge += 100),
     delaiMs,
   });
@@ -49,7 +49,7 @@ test("viser : reçu, le clic n'est jamais refait, même si la cible part ou boug
   let ici = a(50);
   await viser({
     lire: async () => ici, armer: async () => {}, cliquer: async (point) => { clics.push(point.y); ici = a(80); },
-    recu: async () => ({ touche: true }), attendreValeur: async (lire) => lire(), delaiMs: 1_000,
+    recu: async () => ({ touche: true }), attendreValeur: async (lire) => (await lire()) ?? lire(), delaiMs: 1_000,
   });
   assert.deepEqual(clics, [50]);
 });

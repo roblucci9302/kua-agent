@@ -209,6 +209,8 @@ Ajouté :
   Copie dans la fenêtre à plusieurs agents (`agent-copie-gestionnaire`, bloc à part, scénario `copie-gestionnaire.json`,
   essai `copie-gestionnaire.test.mjs`) : au repos puis pendant une réponse lente, jugée à l'écran et sur ce que le faux
   modèle reçoit.
+  Clics du banc (`kua/ecran/viser.mjs`, essai `viser.test.mjs`) : la page note qui a reçu le clic ; manqué parce que la cible a
+  bougé (fil qui défile), il est refait ; reçu, jamais ; une cible qui bouge sans arrêt donne « pas pu vérifier ».
   Réglages de l'éditeur (`kua/ecran/reglages-editeur.mjs`, que `mesurer-coque.mjs` importe ; scénario
   `reglages-editeur.json`, essais `reglages-editeur.test.mjs`) : `agent-reglages-editeur`, jugé sur le disque et sur ce
   que reçoit le faux modèle (carte à chaque fois malgré `edit: "allow"`, commande arrêtée devant `.vscode`).
