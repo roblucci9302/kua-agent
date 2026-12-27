@@ -54,6 +54,32 @@ function sansEssais(build) {
   build.onLoad({ filter: /.*/, namespace: "kua-sans-essais" }, () => ({ contents: "module.exports = {}", loader: "js" }))
 }
 
+/**
+ * `@lottiefiles/dotlottie-web` joue l'animation du logo de Kilo, que Kua ne monte nulle part (WelcomeEmptyState.tsx ;
+ * l'essai « logo » de tests/unit/kua/noms.test.ts le vérifie). Elle pesait 0,65 Mo dans chaque page. Seul reste le
+ * réglage que AnimatedKiloLogo.tsx pose dès son chargement : monter le logo échouerait aussitôt.
+ */
+function sansAnimations(build) {
+  const filtre = { filter: /.*/, namespace: "kua-sans-animations" }
+  build.onResolve({ filter: /^@lottiefiles\/dotlottie-web$/ }, (args) => ({ path: args.path, namespace: filtre.namespace }))
+  build.onLoad(filtre, () => ({ contents: "module.exports = { DotLottie: { setWasmUrl() {} } }", loader: "js" }))
+}
+
+/**
+ * La page embarquait zod deux fois (0,46 Mo chacun) : 4.6.6, l'épingle du dépôt, et 4.6.7, celui de l'extension, qui ne
+ * diffèrent que par leur numéro. Tous les demandeurs d'une page reçoivent celui que résout `packages/kilo-vscode` ;
+ * s'il est introuvable, la construction échoue. Ni `package.json` ni `bun.lock` ne changent.
+ */
+const unSeulZod = {
+  name: "kua-un-seul-zod",
+  setup(build) {
+    build.onResolve({ filter: /^zod(\/.*)?$/ }, (args) => {
+      if (args.pluginData === "kua") return
+      return build.resolve(args.path, { kind: args.kind, resolveDir: path.join(__dirname, ".."), pluginData: "kua" })
+    })
+  },
+}
+
 /** Le module que le premier fichier met à la place : `import()` attend son `then`, donc l'autre fichier. */
 function detour(cle) {
   return {
@@ -61,6 +87,28 @@ function detour(cle) {
     loader: "js",
     resolveDir: path.dirname(CHARGEUR),
   }
+}
+
+/** Les paquets qu'une page embarque depuis plusieurs dossiers, avec ce que pèse chacun de ces dossiers. */
+function copies(inputs) {
+  const paquets = {}
+  for (const [fichier, { bytesInOutput }] of Object.entries(inputs)) {
+    const [, dossier, nom] = fichier.match(/^(.*node_modules\/((?:@[^/]+\/)?[^/]+)\/)/) ?? []
+    if (!nom) continue
+    const dossiers = (paquets[nom] ??= {})
+    dossiers[dossier] = (dossiers[dossier] ?? 0) + bytesInOutput
+  }
+  return Object.fromEntries(Object.entries(paquets).filter(([, dossiers]) => Object.keys(dossiers).length > 1))
+}
+
+/** Qui, dans la page, importe un paquet embarqué en double : « demandeur -> fichier reçu ». */
+function demandeurs(inputs, metafile, doubles) {
+  const paquet = (fichier) => fichier.match(/^.*node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1]
+  return Object.keys(inputs).flatMap((fichier) =>
+    (metafile.inputs[fichier]?.imports ?? [])
+      .filter(({ path: recu }) => inputs[recu] && doubles[paquet(recu)] && paquet(fichier) !== paquet(recu))
+      .map(({ path: recu }) => `${fichier} -> ${recu}`),
+  )
 }
 
 /** Ce qui pèse le plus dans chaque page du premier relevé, pour savoir quoi détourner ensuite. */
@@ -72,7 +120,8 @@ function poids({ metafile }) {
         .map(([fichier, entree]) => [fichier.replace(/^.*node_modules\//, ""), entree.bytesInOutput])
         .sort((a, b) => b[1] - a[1])
         .slice(0, 40)
-      return { nom, octets: sortie.bytes, lourds }
+      const doubles = copies(sortie.inputs)
+      return { nom, octets: sortie.bytes, lourds, copies: doubles, demandeurs: demandeurs(sortie.inputs, metafile, doubles) }
     })
 }
 
@@ -108,7 +157,7 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
           loader,
           logLevel: "silent",
           metafile: true,
-          plugins: [partage],
+          plugins: [partage, unSeulZod],
         })
         return [fichier, lu]
       }),
@@ -122,6 +171,8 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
       build.initialOptions.inject = [...(build.initialOptions.inject ?? []), ...DE_TETE]
       build.onStart(() => retenus.clear())
       sansEssais(build)
+      sansAnimations(build)
+      unSeulZod.setup(build)
 
       build.onResolve({ filter: PAQUETS }, async (args) => {
         if (args.kind !== "dynamic-import" || args.pluginData === "kua") return
