@@ -664,6 +664,17 @@ describe("kua reglages : fichier casse", () => {
     expect(await KilocodeConfigOverlay.shadow({ ...lieu, patch: { username: "autre" } })).toBeUndefined()
   })
 
+  essai("les consignes d'un projet s'enregistrent même si l'utilisateur a les siennes : les deux listes comptent", async () => {
+    const { projet, maison } = monde({}, { projet: "maison/recu" })
+    poser(maison, { ".kilo/kilo.jsonc": JSON.stringify({ instructions: ["a-moi.md"] }) })
+    const patch = { instructions: ["du-projet.md"] }
+    const lieu = { scope: "project", directory: projet, worktree: projet } as const
+    expect(await KilocodeConfigOverlay.shadow({ ...lieu, patch })).toBeUndefined()
+    expect(await KilocodeConfigWriter.write({ ...lieu, set: patch })).toMatchObject({ ok: true, changed: true })
+    const effectif = await scene(projet, Config.Service.use((config) => config.get()))
+    expect(effectif.instructions).toEqual(expect.arrayContaining(["a-moi.md", "du-projet.md"]))
+  })
+
   essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
     const { projet } = monde({ "ailleurs/vrai.jsonc": AVANT })
     const vrai = fichier("ailleurs/vrai.jsonc")
