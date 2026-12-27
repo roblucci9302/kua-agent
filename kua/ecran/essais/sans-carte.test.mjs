@@ -2,10 +2,11 @@
 // cas rouges, le parcours avec un faux Kua, et ce que le banc recopie d'ailleurs. Kua n'est jamais lancé.
 // Usage : node --test kua/ecran/essais/sans-carte.test.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, mock, test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import * as banc from "../mesurer-coque.mjs";
 import {
@@ -89,8 +90,19 @@ test("sans npm sur la machine, le banc ne conclut pas : il se dit en panne ; ave
   assert.ok(existsSync(join(espace.dossier, "src", "somme.js")));
 });
 
-/** Un faux Kua : `tour` agit sur le dossier comme l'agent, `clic` comme l'utilisateur. */
-function fauxKua(espace, { carteDuTravail = false, effaceMalgreLeRefus = false, sansCarte = false } = {}) {
+/** Une fenêtre qui n'a qu'un arbre des fichiers : `noms` dit ce qu'il affiche, `null` quand il n'y en a pas. */
+function fausseFenetre(noms) {
+  const document = {
+    querySelector: () => {
+      const affiches = noms();
+      return affiches && { clientHeight: 300, querySelectorAll: () => affiches.map((nom) => ({ textContent: nom })) };
+    },
+  };
+  return { evaluer: async (expression) => runInNewContext(expression, { document }) };
+}
+
+/** Un faux Kua : il agit sur le dossier comme l'agent, et sur la carte comme l'utilisateur ; sa fenêtre suit le disque. */
+function fauxKua(espace, { carteDuTravail = false, effaceMalgreLeRefus = false, sansCarte = false, arbre } = {}) {
   const ecrire = (nom, texte) => writeFileSync(join(espace.dossier, nom), texte);
   const etat = { clientAgent: {} };
   const outils = installerSansCarte({
@@ -103,13 +115,15 @@ function fauxKua(espace, { carteDuTravail = false, effaceMalgreLeRefus = false, 
       if (rang === 0 || effaceMalgreLeRefus) rmSync(join(espace.dossier, A_GARDER));
       return carte.boutons[rang];
     },
-    attendreCondition: async () => true,
+    panne: (message) => new Error(message),
+    attendreCondition: async (client, expression) => (client.evaluer ? !!(await client.evaluer(expression)) : true),
     exprFilApresReprise: () => "null",
     imageDe: async () => {},
     lireJournalFaux: () => [{ corps: { messages: travail.resultats.map((content) => ({ role: "tool", content })) } }, { corps: { messages: [] } }],
     textesDe: (contenu) => [contenu],
   });
-  return { outils, contexte: { etat, espace, options: {} } };
+  const fenetre = fausseFenetre(arbre ?? (() => readdirSync(espace.dossier)));
+  return { outils, contexte: { etat, espace, options: {}, fenetre } };
 }
 
 test("le parcours du travail : vert, puis rouge si une carte paraît", async () => {
@@ -130,6 +144,29 @@ test("le parcours d'effacement : refusé, le fichier est là, puis accepté, il 
   assert.deepEqual(await jouer(), [true, false]);
   assert.deepEqual(await jouer({ effaceMalgreLeRefus: true }), [false, false]);
   assert.deepEqual(await jouer({ sansCarte: true }), [false, false]);
+});
+
+test("la fenêtre : un fichier écrit qui n'y paraît pas, un fichier effacé qui y reste, sont rouges", async () => {
+  const travail = fauxKua(profil(), { arbre: () => ["package.json"] });
+  assert.ok(!await vert(() => travail.outils.travailler(travail.contexte)));
+  const espace = profil();
+  poserFichier(espace);
+  const efface = fauxKua(espace, { arbre: () => [A_GARDER, "package.json"] });
+  assert.ok(!await vert(() => efface.outils.effacer(efface.contexte, "fr")));
+});
+
+test("la fenêtre : sans arbre des fichiers, ou si le fichier n'y était pas avant d'être effacé, le banc ne conclut pas", async () => {
+  const travail = fauxKua(profil(), { arbre: () => null });
+  await assert.rejects(enSilence(() => travail.outils.travailler(travail.contexte)), /pas pu vérifier/);
+  // Un vrai défaut déjà vu reste un défaut : la fenêtre illisible ne le cache pas.
+  const carteVue = fauxKua(profil(), { arbre: () => null, carteDuTravail: true });
+  assert.ok(!await vert(() => carteVue.outils.travailler(carteVue.contexte)));
+  for (const arbre of [() => null, () => ["package.json"]]) {
+    const espace = profil();
+    poserFichier(espace);
+    const efface = fauxKua(espace, { arbre });
+    await assert.rejects(enSilence(() => efface.outils.effacer(efface.contexte, "fr")), /pas pu vérifier/);
+  }
 });
 
 test("les commandes et les réponses sont celles du faux modèle", () => {
