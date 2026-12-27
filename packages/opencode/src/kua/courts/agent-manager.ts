@@ -50,7 +50,6 @@ export const AGENT_MANAGER: Courts = {
       "3c043a351604": "For prompt: the instruction. Start requests use tasks[].prompt, so send null.",
       a0b1a3ea4327: "For a reply to a peer request: its request ID. Else null.",
       de854a9eb0c6: "Section ID from action=list; null unassigns.",
-      f55d3807adae: "Pending question ID; omit only when exactly one is pending.",
       "27f5d7f3d126": "One array of option labels per question, in order, matching exactly.",
     },
   },
