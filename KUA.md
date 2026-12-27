@@ -947,6 +947,18 @@ Marqués `kua_change` :
   mauvais certificat reste refusé. Une commande peut apprendre par lui si ce Mac reconnaît une autorité (celle d'une
   entreprise), et le système pourrait joindre pour la vérifier une adresse écrite dans le certificat : rien que
   `com.apple.trustd.agent`, déjà ouvert par Kilo, ne permette. Essais : `bac-https.test.ts`, `bac-https-reel.test.ts`.
+  Fichiers surveillés (`SANS_FSEVENTS`, `kilo-sandbox/src/kua.ts` ; `SONDAGE`, `opencode/src/kua/bac.ts`) : le service de
+  macOS qui annonce les changements de fichiers reste fermé dans les deux bacs, avec ou sans clic, car il en dirait trop.
+  Le module `fsevents` attendait alors en silence, et un site Vite ne se rechargeait plus. Le bac refuse de le charger :
+  les outils, qui le savent facultatif, s'en passent ; il se lit et se copie toujours. Chokidar (Vite, nodemon) et
+  watchpack (webpack, `next dev --webpack`) regardent les fichiers eux-mêmes, une fois par seconde
+  (`CHOKIDAR_USEPOLLING`, `CHOKIDAR_INTERVAL`, `WATCHPACK_POLLING` ; ce que l'utilisateur a réglé l'emporte). Mesuré sur un
+  Mac de GitHub, 2 000 fichiers, au repos : 2 à 5 % d'un cœur ; le coût suit le nombre de fichiers. Restent sans remède
+  dans le bac, et l'agent le sait (`bac-consignes.ts`) : `next dev` avec Turbopack s'arrête, `node --watch` ne voit rien,
+  `tsc --watch` de TypeScript 7 et ce qui passe par `@parcel/watcher` échouent en le disant (la ligne de commande de
+  Tailwind marche avec `--poll`). Pour eux : la sortie de la protection, sur accord, ou le terminal de l'utilisateur.
+  Essais : `surveillance-reel.test.ts` (Mac), `bac-profil.test.ts`, `bac-sortie.test.ts` ; les programmes surveillés sont
+  figés dans `kua/surveillance/`, installés par le workflow seul, jamais dans le produit.
   `denyRead` reste facultatif dans le `Profile` de Kilo (ses essais construisent des profils sans lui) et obligatoire dans
   `SealedProfile`, le type de tout profil de Kua.
   Git (`tool/shell.ts`, `executeEscalated`) : après l'accord git, la commande tourne dans un bac élargi, pas dehors.
@@ -972,7 +984,8 @@ Marqués `kua_change` :
   `bac-consignes.ts`) : `git init`, `git worktree add` et `remove`, `git cherry-pick` ou `git revert` de plusieurs
   commits (ils écrivent `sequencer/head`), une branche dont le nom finit par `/head`, commits signés, dépendances npm
   prises sur git, un paquet ou une archive qui contient un fichier nommé `HEAD`, Docker, les programmes qui ont leur propre bac (Playwright et Chromium, `swift build`) ou qui écrivent
-  dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew).
+  dans le dossier personnel (Cargo, Gradle, CocoaPods, Homebrew), et ceux qui surveillent des fichiers sans savoir les
+  regarder eux-mêmes (`node --watch`, `tsc --watch` de TypeScript 7, `@parcel/watcher`).
   Limites connues. Tournent hors du bac : les serveurs MCP et les greffons que l'utilisateur a réglés (ses serveurs de
   langage y sont : M12b-3b, lot C) ; les lignes `!` d'une compétence de l'utilisateur, après un clic, et celles de ses commandes « / ». Restent ouverts les services de
   `127.0.0.1`, les scripts du projet que l'utilisateur ou ses extensions lanceront (`package.json`,
