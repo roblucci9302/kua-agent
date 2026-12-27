@@ -241,7 +241,9 @@ Ajouté :
   un raccourci, refusé, puis le vrai dossier ouvert dans la même fenêtre (`ouvrirDansLaFenetre`). Une commande ordinaire
   sans carte (`kua/ecran/sans-carte.mjs`, essais `sans-carte.test.mjs`, scénario `sans-carte.json`), avec des réglages qui
   ne disent rien des commandes, relus à la fin : `agent-sans-carte`, un petit travail entier (lire, chercher, lancer les
-  essais) ; `agent-efface-refus`, une commande ordinaire puis `rm`, refusé, redemandé et accepté. L'info-bulle du débit sous une
+  essais) ; `agent-efface-refus`, une commande ordinaire puis `rm`, refusé, redemandé et accepté ; tous
+  deux attendent, dans la fenêtre, que la liste des fichiers suive ce que l'agent a écrit ou effacé, et disent en combien de
+  temps. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.

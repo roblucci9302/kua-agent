@@ -5,6 +5,8 @@
 // que reçoit le faux modèle (scénario « travail » de kua/observer/faux_modele.py).
 // agent-efface-refus : une commande ordinaire part sans carte ; dans la même réponse, `rm` en montre une. Refusée, le fichier
 // est là. Témoin : redemandée puis acceptée, la même commande l'efface (scénario « efface »).
+// Les deux finissent dans la fenêtre principale : la liste des fichiers montre celui que l'agent a écrit, et plus celui qu'il
+// a effacé. Sans liste à lire, le banc ne conclut pas.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -33,6 +35,12 @@ export const QUESTIONS = {
 };
 const DELAI_CARTE_MS = 60_000;
 const DELAI_APRES_MS = 20_000;
+
+/** Les noms affichés par la liste des fichiers ; `null` : pas de liste à l'écran, ou rien dedans. */
+const EXPR_FICHIERS = `(() => { const arbre = document.querySelector('.part.sidebar .explorer-folders-view');
+  if (!arbre?.clientHeight) return null;
+  const noms = [...arbre.querySelectorAll('.monaco-list-row .label-name')].map((e) => e.textContent.trim());
+  return noms.length ? noms : null; })()`;
 
 const lireOu = (chemin) => (existsSync(chemin) ? readFileSync(chemin, "utf8") : null);
 
@@ -107,14 +115,31 @@ export function installerSansCarte(banc) {
     ];
   }
 
+  const affiche = (contexte, nom, voulu) => attendreCondition(contexte.fenetre, `${EXPR_FICHIERS}?.includes(${JSON.stringify(nom)}) === ${voulu}`, delai(contexte, DELAI_APRES_MS));
+
+  /** Attend que la liste des fichiers montre `nom` (`voulu`) ou ne le montre plus, et dit en combien de temps. */
+  async function suivreListe(contexte, etape, nom, voulu) {
+    const debut = Date.now();
+    const juste = await affiche(contexte, nom, voulu);
+    const duree = Date.now() - debut;
+    const noms = juste ? [] : await contexte.fenetre.evaluer(EXPR_FICHIERS);
+    if (!noms) throw banc.panne("pas pu vérifier : la liste des fichiers est introuvable dans la fenêtre");
+    const dit = (present) => (present ? "affiché" : "pas affiché");
+    return ligne(`${etape} : ${nom} dans la liste des fichiers`, dit(voulu),
+      juste ? `${dit(voulu)}, ${duree} ms après la réponse` : `${dit(!voulu)} après ${duree} ms ; la liste : ${noms.join(", ")}`, juste);
+  }
+
   async function travailler(contexte) {
     const { etat, espace, options } = contexte;
     const envoi = await banc.envoyerQuestion(etat.clientAgent, QUESTIONS.travail);
     const { carte, reponse } = envoi === ENVOYEE ? await banc.attendreSansCarte(contexte, REPONSE_TRAVAIL) : { carte: false, reponse: false };
-    await banc.imageDe(etat, options, "travail");
     const derniere = banc.lireJournalFaux(espace).map((r) => r.corps?.messages ?? []).filter((m) => m.some((un) => un.role === "tool")).at(-1) ?? [];
     const resultats = derniere.filter((m) => m.role === "tool").map((m) => banc.textesDe(m.content).join("\n"));
-    return jugerTravail({ envoi, carte, reponse, resultats, trace: lireOu(place(contexte, TRACE)), regles: regleSurLesCommandes(espace) });
+    const lignes = jugerTravail({ envoi, carte, reponse, resultats, trace: lireOu(place(contexte, TRACE)), regles: regleSurLesCommandes(espace) });
+    try {
+      if (lignes.every(Boolean)) lignes.push(await suivreListe(contexte, "travail", TRACE, true));
+    } finally { await banc.imageDe(etat, options, "travail"); }
+    return lignes;
   }
 
   /** Pose la question et attend sa carte. */
@@ -143,15 +168,18 @@ export function installerSansCarte(banc) {
     const seconde = await demander(contexte, langue, 2, QUESTIONS.encore);
     resultats.push(...seconde.lignes);
     if (!resultats.every(Boolean)) return resultats;
+    // Un fichier qui n'a jamais été affiché ne prouverait rien en ne l'étant plus.
+    if (!await affiche(contexte, A_GARDER, true)) throw banc.panne(`pas pu vérifier : ${A_GARDER} n'est pas dans la liste des fichiers avant d'être effacé`);
     const accord = await banc.cliquerBoutonCarte(client, seconde.carte.boutons.indexOf(accepter));
     const reponse = await attendreCondition(client, `(${banc.exprFilApresReprise(REPONSE_EFFACE)})?.reponse === true`, delai(contexte, DELAI_APRES_MS));
     resultats.push(...jugerAccord({ clique: accord, voulu: accepter, reponse: !!reponse, fichier: lireOu(place(contexte, A_GARDER)) }));
+    if (resultats.every(Boolean)) resultats.push(await suivreListe(contexte, "témoin, accepté", A_GARDER, false));
     return resultats;
   }
 
-  const mesurer = (parcours) => async (_workbench, contexte) => {
+  const mesurer = (parcours) => async (fenetre, contexte) => {
     const vue = await banc.ouvrirVueAgent(contexte);
-    return vue.pret ? [vue.resultat, ...await parcours(contexte, contexte.options.langue ?? "fr")] : [vue.resultat];
+    return vue.pret ? [vue.resultat, ...await parcours({ ...contexte, fenetre }, contexte.options.langue ?? "fr")] : [vue.resultat];
   };
   // Rien sur les commandes : ni règle, ni témoin de reprise. Kua ne doit pas en écrire une de lui-même.
   const moteur = { permission: { edit: "allow" } };
