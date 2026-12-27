@@ -2,7 +2,7 @@
 // dernière version correcte reste en vigueur ; sans elle, l'agent ne peut que lire. Aucune erreur ne recopie ce qu'il
 // contient. La couture : de vrais fichiers, et la vraie décision (`KiloSessionPrompt.askPermission`, puis le service des
 // permissions). Chaque `scene` part de zéro, comme Kua qui redémarre.
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import {
   chmodSync,
   closeSync,
@@ -57,6 +57,17 @@ const REFERENCE = "kua:reglages:reference:"
 const TEMOIN = ".bash-permission-migrated"
 /** Où Kua garde les dernières versions correctes. */
 const COFFRE = path.join(SandboxPreference.root, "reglages-corrects")
+
+// L'indexation d'un moteur laissé en marche relit les réglages après coup : l'essai suivant verrait son annonce.
+const INDEXATION = "KILO_DISABLE_CODEBASE_INDEXING"
+const avant = process.env[INDEXATION]
+beforeAll(() => {
+  process.env[INDEXATION] = "vscode-no-workspace"
+})
+afterAll(() => {
+  if (avant === undefined) delete process.env[INDEXATION]
+  else process.env[INDEXATION] = avant
+})
 
 afterEach(async () => {
   delete process.env.KILO_TEST_HOME
