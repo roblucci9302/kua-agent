@@ -5,7 +5,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import {
   chmodSync,
+  closeSync,
   existsSync,
+  lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -19,17 +22,23 @@ import { Cause, Effect, Exit, Layer, type Scope } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Database } from "@opencode-ai/core/database/database"
+import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Agent } from "@/agent/agent"
 import { Config } from "@/config/config"
+import { migrateTuiConfig } from "@/config/tui-migrate"
+import * as AgentsDeKilo from "@/kilocode/agent"
 import { ConfigValidation } from "@/kilocode/config-validation"
 import { KilocodeConfigOverlay } from "@/kilocode/config/overlay"
 import { KilocodeConfigSources } from "@/kilocode/config/sources"
+import { KilocodeConfigWriter } from "@/kilocode/config/writer"
+import { patchPlugin } from "@/kilocode/marketplace/plugin-config"
 import { SandboxPreference } from "@/kilocode/sandbox/preference"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { Permission } from "@/permission"
 import { InstanceStore } from "@/project/instance-store"
+import { Server } from "@/server/server"
 import { Session } from "@/session/session"
 import { disposeAllInstances, provideInstance, seedProject, testInstanceStoreLayer } from "../fixture/fixture"
 import { creerMonde, detruireMondes } from "./decor-bac"
@@ -37,14 +46,20 @@ import { poser } from "./decor-projet"
 
 const DELAI = 60_000
 const SECRET = "SECRET-A-NE-PAS-MONTRER"
-/** Le détail des deux avis, reconnu par l'application. */
+/** Le détail des avis, reconnu par l'application. */
 const COPIE = "kua:reglages:copie"
 const PERDU = "kua:reglages:perdu"
+const VIDE = "kua:reglages:vide"
+/** Suivi du fichier visé. */
+const REFERENCE = "kua:reglages:reference:"
+/** Kilo n'écrit qu'une fois `bash: allow` chez un ancien utilisateur ; ce témoin le retient. */
+const TEMOIN = ".bash-permission-migrated"
 /** Où Kua garde les dernières versions correctes. */
 const COFFRE = path.join(SandboxPreference.root, "reglages-corrects")
 
 afterEach(async () => {
   delete process.env.KILO_TEST_HOME
+  delete process.env.KUA_ESSAI_CHEMIN
   await disposeAllInstances()
   for (const nom of readdirSync(Global.Path.config)) rmSync(path.join(Global.Path.config, nom), { recursive: true, force: true })
   rmSync(COFFRE, { recursive: true, force: true })
@@ -57,8 +72,7 @@ const fichier = (nom: string) => path.join(Global.Path.config, nom)
 function monde(fichiers: Record<string, string | object>) {
   const neuf = creerMonde()
   process.env.KILO_TEST_HOME = neuf.maison
-  // Le témoin de migration : sans lui, Kilo écrit `bash: allow` chez un ancien utilisateur qui n'en dit rien.
-  poser(Global.Path.config, { ...fichiers, ".bash-permission-migrated": "" })
+  poser(Global.Path.config, { ...fichiers, [TEMOIN]: "" })
   return neuf
 }
 
@@ -116,6 +130,16 @@ const reglages = Config.Service.use((config) => config.get())
 const enregistrer = (patch: Config.Info) =>
   Effect.exit(Config.Service.use((config) => config.updateGlobal(patch, { dispose: false })))
 const recharger = (directory: string) => InstanceStore.Service.use((store) => store.reload({ directory }))
+
+/** Ce que montre la page des Réglages de l'utilisateur. */
+const pageServeurs = Effect.fnUntraced(function* (projet: string) {
+  const config = yield* Config.Service
+  const [effective, global] = [yield* config.get(), yield* config.getGlobal()]
+  return yield* Effect.promise(async () => {
+    const { sources } = await KilocodeConfigSources.list({ directory: projet })
+    return KilocodeConfigOverlay.resolve({ directory: projet, scope: "global", effective, global, sources })
+  })
+})
 
 const SAIN = { model: "test/model", permission: { bash: { "rm *": "deny" } } }
 /** Ce que `kilo.jsonc` disait avant d'être abîmé. */
@@ -188,11 +212,14 @@ describe("kua reglages : fichier casse", () => {
             lus.push([outil, (yield* demander(outil, "ls -la")).issue])
           for (const outil of ["read", "glob", "grep", "list", "todowrite", "task"])
             lus.push([outil, (yield* demander(outil, "lisez.txt")).issue])
+          lus.push(["ressource MCP", (yield* demander("read", "mcp:serveur:*")).issue])
           return lus
         }),
       )
       expect(issues.filter(([, issue]) => issue !== "permis").map(([outil, issue]) => `${outil} ${issue}`)).toEqual(
-        ["bash", "edit", "webfetch", "websearch", "notebook_execute", "agent_manager", "serveur_outil"].map((outil) => `${outil} refus`),
+        ["bash", "edit", "webfetch", "websearch", "notebook_execute", "agent_manager", "serveur_outil", "ressource MCP"].map(
+          (outil) => `${outil} refus`,
+        ),
       )
     })
 
@@ -277,7 +304,8 @@ describe("kua reglages : fichier casse", () => {
 
   for (const [geste, faire] of [
     ["supprimé", (ou: string) => unlinkSync(ou)],
-    ["vidé", (ou: string) => writeFileSync(ou, "")],
+    ["réduit à des commentaires", (ou: string) => writeFileSync(ou, "// plus rien ici\n/* ni là */\n")],
+    ["réduit à {}", (ou: string) => writeFileSync(ou, "{}\n")],
   ] as const)
     essai(`${geste} exprès : ses anciens réglages ne reviennent pas, même s'il est abîmé plus tard`, async () => {
       const projet = await abime(faire)
@@ -287,6 +315,240 @@ describe("kua reglages : fichier casse", () => {
       expect((await scene(projet, reglages)).username).not.toBe("avant")
       expect((await scene(projet, avis)).map((un) => un.detail)).toEqual([PERDU])
     })
+
+  for (const [nom, texte] of [
+    ["0 octet", ""],
+    ["des espaces seulement", " \n\n"],
+  ] as const) {
+    essai(`${nom}, avec une version correcte : une écriture interrompue ne lève aucune interdiction`, async () => {
+      const projet = await abime((ou) => writeFileSync(ou, texte))
+      await scene(
+        projet,
+        Effect.gen(function* () {
+          expect((yield* reglages).username).toBe("avant")
+          expect(yield* commande("curl x")).toBe("refus")
+          expect(yield* commande("ls -la")).toBe("permis")
+          expect((yield* avis).map((un) => [un.path, un.detail])).toEqual([[fichier("kilo.jsonc"), VIDE]])
+          expect(Exit.isFailure(yield* enregistrer({ username: "moi" }))).toBe(true)
+          expect(readFileSync(fichier("kilo.jsonc"), "utf8")).toBe(texte)
+          // La façon de repartir de zéro que dit l'avis.
+          writeFileSync(fichier("kilo.jsonc"), "{}")
+          yield* recharger(projet)
+          expect([(yield* reglages).username === "avant", yield* avis]).toEqual([false, []])
+        }),
+      )
+    })
+
+    essai(`${nom}, sans version correcte : rien de bloqué, pas d'avis, et il s'enregistre`, async () => {
+      const { projet } = monde({ "kilo.jsonc": texte })
+      await scene(
+        projet,
+        Effect.gen(function* () {
+          expect([yield* avis, yield* commande("ls -la")]).toEqual([[], "permis"])
+          expect(Exit.isSuccess(yield* enregistrer({ username: "moi" }))).toBe(true)
+          expect((yield* reglages).username).toBe("moi")
+        }),
+      )
+    })
+  }
+
+  essai("vide ou réduit à des commentaires : la page des Réglages y écrit aussi, et les commentaires restent", async () => {
+    const note = "// mes notes\n"
+    for (const depart of ["", note]) {
+      const ou = fichier("kilo.jsonc")
+      const { projet } = monde({ "kilo.jsonc": depart })
+      const ecrit = await KilocodeConfigWriter.write({ directory: projet, scope: "global", set: { username: "moi" } })
+      expect(ecrit).toMatchObject({ ok: true, changed: true })
+      expect(readFileSync(ou, "utf8")).toContain(depart.trim())
+      expect((await scene(projet, reglages)).username).toBe("moi")
+      writeFileSync(ou, depart)
+      rmSync(COFFRE, { recursive: true, force: true })
+      expect(Exit.isSuccess(await scene(projet, enregistrer({ username: "encore" })))).toBe(true)
+      expect(readFileSync(ou, "utf8")).toContain(depart.trim())
+      expect((await scene(projet, reglages)).username).toBe("encore")
+    }
+  })
+
+  essai("un fichier qui commence par une marque d'ordre des octets se lit et s'enregistre", async () => {
+    const mien = { mien: { type: "local", command: ["absent"], enabled: false } }
+    const { projet } = monde({ "kilo.jsonc": "\uFEFF" + JSON.stringify({ permission: { bash: { "curl *": "deny" } }, mcp: mien }) })
+    await scene(
+      projet,
+      Effect.gen(function* () {
+        expect([yield* avis, yield* commande("curl x")]).toEqual([[], "refus"])
+        expect((yield* pageServeurs(projet)).collections.mcp).toMatchObject([{ key: "mien", editable: true }])
+        expect(Exit.isSuccess(yield* enregistrer({ username: "moi" }))).toBe(true)
+        expect([(yield* reglages).username, yield* commande("curl x")]).toEqual(["moi", "refus"])
+      }),
+    )
+  })
+
+  /** Deux références qui ne mènent à rien ; le chemin de la seconde vient d'une variable, donc d'une valeur. */
+  const AVEC_REFERENCES = {
+    model: "{file:{env:KUA_ESSAI_CHEMIN}}",
+    permission: { bash: { "curl *": "deny" } },
+    mcp: { mien: { type: "local", command: ["absent"], environment: { CLE: "{file:./cle.txt}" }, enabled: false } },
+  }
+  const detailsReferences = () => [REFERENCE, REFERENCE + fichier("cle.txt")]
+
+  essai("référence {file:…} introuvable : le reste s'applique et s'enregistre, l'avis nomme le fichier visé, sans valeur", async () => {
+    process.env.KUA_ESSAI_CHEMIN = `/nulle-part/${SECRET}`
+    const { projet } = monde({ "kilo.jsonc": AVEC_REFERENCES })
+    await scene(
+      projet,
+      Effect.gen(function* () {
+        expect([yield* commande("curl x"), yield* commande("ls -la")]).toEqual(["refus", "permis"])
+        const lus = yield* avis
+        expect(lus.map((un) => un.path)).toEqual([fichier("kilo.jsonc"), fichier("kilo.jsonc")])
+        expect(lus.map((un) => un.detail).toSorted()).toEqual(detailsReferences())
+        expect(JSON.stringify(lus)).not.toContain(SECRET)
+        expect((yield* pageServeurs(projet)).collections.mcp).toMatchObject([{ key: "mien", editable: true }])
+        expect(Exit.isSuccess(yield* enregistrer({ username: "moi" }))).toBe(true)
+        expect(readFileSync(fichier("kilo.jsonc"), "utf8")).toContain("{file:./cle.txt}")
+      }),
+    )
+  })
+
+  essai("abîmé, et sa version correcte vise un fichier introuvable : elle sert quand même", async () => {
+    const cle = fichier("cle.txt")
+    process.env.KUA_ESSAI_CHEMIN = cle
+    const { projet } = monde({ "kilo.jsonc": AVEC_REFERENCES, "cle.txt": "test/model" })
+    await scene(projet, reglages)
+    unlinkSync(cle)
+    writeFileSync(fichier("kilo.jsonc"), CASSE)
+    await scene(
+      projet,
+      Effect.gen(function* () {
+        expect([yield* commande("curl x"), yield* commande("ls -la")]).toEqual(["refus", "permis"])
+        expect((yield* avis).map((un) => un.detail).toSorted()).toEqual([COPIE, ...detailsReferences()])
+      }),
+    )
+  })
+
+  essai("« toujours » qui ne s'enregistre pas ne vaut pas pour la suite", async () => {
+    const { projet } = monde({ "kilo.json": { permission: { bash: { "make *": "ask" } } }, "kilo.jsonc": AVANT })
+    await scene(projet, reglages)
+    writeFileSync(fichier("kilo.jsonc"), CASSE)
+    await scene(
+      projet,
+      Effect.gen(function* () {
+        const service = yield* Permission.Service
+        const session = yield* Session.Service.use((sessions) => sessions.create({ title: "Essai" }))
+        const demande = { sessionID: session.id, permission: "bash", patterns: ["make x"], always: ["make x"], metadata: {} }
+        const ruleset = [{ permission: "bash", pattern: "*", action: "ask" as const }]
+        yield* service.ask({ ...demande, ruleset }).pipe(Effect.exit, Effect.forkScoped)
+        while ((yield* service.list()).length === 0) yield* Effect.sleep("5 millis")
+        const [posee] = yield* service.list()
+        if (!posee) throw new Error("la demande devait attendre une réponse")
+        const garder = yield* Effect.exit(service.saveAlwaysRules({ requestID: posee.id, approvedAlways: ["make x"] }))
+        expect(Exit.isFailure(garder)).toBe(true)
+        yield* service.reply({ requestID: posee.id, reply: "reject" })
+        expect(yield* commande("make x")).toBe("demande")
+      }),
+    )
+  })
+
+  for (const nom of ["d'un mauvais type", "illisible", "au bout d'un lien rompu"])
+    essai(`${nom} : l'ancienne autorisation « bash » ne s'écrit nulle part avant qu'il soit corrigé`, async () => {
+      const { projet } = monde({ "kilo.json": { model: "test/model" } })
+      unlinkSync(fichier(TEMOIN))
+      const ou = fichier("kilo.jsonc")
+      if (nom === "d'un mauvais type") writeFileSync(ou, JSON.stringify({ instructions: SECRET }))
+      else PANNES[nom]!(ou)
+      const etat = () => [
+        readFileSync(fichier("kilo.json"), "utf8"),
+        lstatSync(ou).isSymbolicLink() ? "lien" : lireQuandMeme(ou),
+        existsSync(fichier(TEMOIN)),
+      ]
+      const avant = etat()
+      await scene(projet, reglages)
+      expect(etat()).toEqual(avant)
+      unlinkSync(ou)
+      writeFileSync(ou, "{}")
+      expect((await scene(projet, reglages)).permission).toEqual({ bash: "allow" })
+      expect(existsSync(fichier(TEMOIN))).toBe(true)
+    })
+
+  // Chaque geste réécrit un fichier sain (le témoin), et laisse intact le même fichier avec une valeur d'un mauvais type.
+  for (const [geste, nom, faire] of [
+    [
+      "retirer un agent",
+      "kilo.jsonc",
+      (projet: string) =>
+        // as : le retrait ne lit que `native`, `source` et `options`
+        AgentsDeKilo.remove({ name: "mien", agent: { name: "mien", options: {} } as never, dirs: [], directory: projet, scope: "global" }),
+    ],
+    ["ranger le thème à part", "kilo.jsonc", (projet: string) => migrateTuiConfig({ cwd: projet, directories: [] })],
+    [
+      "installer un greffon",
+      "opencode.jsonc",
+      async (projet: string) => {
+        const fait = await patchPlugin({ spec: "greffon-factice", targets: [{ kind: "server" }], global: true, worktree: projet, directory: projet })
+        if (!fait.success) throw new Error(fait.error)
+      },
+    ],
+  ] as const)
+    essai(`${geste} ne réécrit pas un fichier abîmé`, async () => {
+      for (const abimer of [false, true]) {
+        const contenu = { agent: { mien: { prompt: "moi" } }, theme: "essai", ...(abimer ? { instructions: SECRET } : {}) }
+        const { projet } = monde({ [nom]: contenu })
+        const avant = readFileSync(fichier(nom), "utf8")
+        await faire(projet).catch((err) => {
+          if (!abimer) throw err
+        })
+        expect(readFileSync(fichier(nom), "utf8") === avant).toBe(abimer)
+        expect(existsSync(fichier("tui.json"))).toBe(!abimer && geste === "ranger le thème à part")
+        rmSync(fichier("tui.json"), { force: true })
+      }
+    })
+
+  essai("un enregistrement remplace le fichier d'un coup, sans changer ses droits ni défaire un lien", async () => {
+    const { projet } = monde({ "ailleurs/vrai.jsonc": AVANT })
+    const vrai = fichier("ailleurs/vrai.jsonc")
+    chmodSync(vrai, 0o640)
+    symlinkSync(vrai, fichier("kilo.jsonc"))
+    // Un lecteur déjà ouvert : écrit sur place, le fichier lui arriverait changé, ou à moitié.
+    const ouvert = openSync(vrai, "r")
+    try {
+      expect(Exit.isSuccess(await scene(projet, enregistrer({ username: "moi" })))).toBe(true)
+      expect(readFileSync(ouvert, "utf8")).toBe(AVANT)
+    } finally {
+      closeSync(ouvert)
+    }
+    expect(JSON.parse(readFileSync(vrai, "utf8")).username).toBe("moi")
+    expect([lstatSync(fichier("kilo.jsonc")).isSymbolicLink(), statSync(vrai).mode & 0o777]).toEqual([true, 0o640])
+    expect(readdirSync(path.dirname(vrai))).toEqual(["vrai.jsonc"])
+  })
+
+  essai("un fichier changé pendant sa lecture est relu à la demande suivante", async () => {
+    const { projet } = monde({ "kilo.jsonc": AVANT })
+    const ou = fichier("kilo.jsonc")
+    // Changé dès que sa version lue est gardée, donc juste après la lecture qui sert à charger les réglages.
+    const fait = { change: false }
+    const disque = Layer.effect(
+      FSUtil.Service,
+      Effect.map(FSUtil.Service, (vrai) =>
+        FSUtil.Service.of({
+          ...vrai,
+          readFileStringSafe: (chemin) =>
+            Effect.suspend(() => {
+              if (chemin === ou && !fait.change && existsSync(COFFRE)) {
+                fait.change = true
+                writeFileSync(ou, JSON.stringify({ username: "apres" }))
+              }
+              return vrai.readFileStringSafe(chemin)
+            }),
+        }),
+      ),
+    ).pipe(Layer.provide(FSUtil.defaultLayer))
+    const lus = await Effect.runPromise(
+      Config.Service.use((config) => Effect.all([config.getGlobal(), config.getGlobal()])).pipe(
+        Effect.provide(AppNodeBuilder.build(Config.node, [[FSUtil.node, disque]])),
+        Effect.scoped,
+      ),
+    )
+    expect(lus.map((un) => un.username)).toEqual(["avant", "apres"])
+  })
 
   essai("la version gardée n'est lisible que par l'utilisateur, et suit chaque changement correct", async () => {
     const { projet } = monde({ "kilo.jsonc": AVANT })
@@ -317,17 +579,7 @@ describe("kua reglages : fichier casse", () => {
       const { projet } = monde({ "kilo.json": SAIN, "kilo.jsonc": { mcp: { mien: serveur } } })
       await scene(projet, reglages)
       PANNES[nom]!(fichier("kilo.jsonc"))
-      const vue = await scene(
-        projet,
-        Effect.gen(function* () {
-          const config = yield* Config.Service
-          const [effective, global] = [yield* config.get(), yield* config.getGlobal()]
-          return yield* Effect.promise(async () => {
-            const { sources } = await KilocodeConfigSources.list({ directory: projet })
-            return KilocodeConfigOverlay.resolve({ directory: projet, scope: "global", effective, global, sources })
-          })
-        }),
-      )
+      const vue = await scene(projet, pageServeurs(projet))
       expect(vue.collections.mcp).toMatchObject([
         { key: "mien", source: "global", editable: false, reason: fichier("kilo.jsonc"), global: serveur },
       ])
@@ -395,4 +647,30 @@ describe("kua reglages : fichier casse", () => {
       )
     }
   })
+
+  /** Le moteur entier, qui reste en marche, comme dans l'application. */
+  const demanderA = async (projet: string, chemin: string, method = "GET") => {
+    const reponse = await Server.Default().app.request(chemin, { method, headers: { "x-kilo-directory": projet } })
+    expect(reponse.status).toBe(200)
+    return reponse.json()
+  }
+  for (const [nom, panne, reparer, attendu] of [
+    [
+      "la référence remise en place",
+      (ou: string) => writeFileSync(ou, JSON.stringify({ username: "{file:./nom.txt}" })),
+      () => writeFileSync(fichier("nom.txt"), "revenu"),
+      "revenu",
+    ],
+    ["le lien rompu supprimé", PANNES["au bout d'un lien rompu"]!, () => unlinkSync(fichier("kilo.jsonc")), "le lien rompu supprimé"],
+    ["le droit de lecture rendu", PANNES.illisible!, () => chmodSync(fichier("kilo.jsonc"), 0o600), SECRET],
+  ] as const)
+    essai(`« Recharger » relit tout : ${nom}`, async () => {
+      const { projet } = monde({ "kilo.json": { model: "test/model", username: nom } })
+      panne(fichier("kilo.jsonc"))
+      expect(await demanderA(projet, "/config/warnings")).toHaveLength(1)
+      reparer()
+      expect(await demanderA(projet, "/instance/reload", "POST")).toBe(true)
+      expect(await demanderA(projet, "/config/warnings")).toEqual([])
+      expect((await demanderA(projet, "/config")).username).toBe(attendu)
+    })
 })

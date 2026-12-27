@@ -1,0 +1,18 @@
+{
+  "titre": "Un fichier de réglages abîmé, avec et sans version correcte",
+  "etapes": [
+    {
+      "nom": "Mon fichier de réglages s’abîme pendant que Kua tourne",
+      "attendu": "Mes derniers réglages corrects restent en vigueur, un avis le dit et mène au fichier",
+      "mode": "agent-reglages-serveurs",
+      "langue": "fr"
+    },
+    {
+      "nom": "Mon fichier est abîmé dès le premier lancement, et l’agent veut écrire puis lancer une commande",
+      "attendu": "Rien n’est fait, aucune demande d’accord, et Kua dit pourquoi et comment en sortir",
+      "mode": "agent-reglages-perdus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

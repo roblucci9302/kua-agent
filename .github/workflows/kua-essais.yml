@@ -70,7 +70,7 @@ jobs:
         kua infobulles >=10
         kua langue a l'ouverture >=5
         kua reglages >=5
-        kua reglages : serveurs et textes >=16
+        kua reglages : serveurs et textes >=17
         kua pages de Réglages >=17
         kua arret : page >=10
         kua arret : extension >=7
@@ -185,6 +185,13 @@ jobs:
         ./test/kua/lanceurs-git.test.ts
         ./test/config/config.test.ts
         ./test/config/plugin.test.ts
+        ./test/config/tui.test.ts
+        ./test/plugin/install.test.ts
+        ./test/kilocode/agent-remove.test.ts
+        ./test/kilocode/instance-reload.test.ts
+        ./test/kilocode/marketplace-companions.test.ts
+        ./test/kilocode/marketplace-installer.test.ts
+        ./test/kilocode/marketplace-plugin.test.ts
         ./test/kilocode/config/config.test.ts
         ./test/kilocode/server/config-overlay.test.ts
         ./test/kilocode/mcp-migrator.test.ts
@@ -249,11 +256,11 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "118"
+      FICHIERS_MOTEUR_ATTENDUS: "125"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
-        kua surveillance d'une commande >=2
+        kua surveillance d'une commande >=3
         kua noms moteur >=11
         passerelle moteur >=5
         kua fournisseur unique >=14
@@ -275,7 +282,7 @@ jobs:
         kua lance par le projet >=55
         kua verificateurs >=3
         kua schema >=7
-        kua reglages : fichier casse >=38
+        kua reglages : fichier casse >=59
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42

@@ -136,6 +136,25 @@ describe("kua reglages : serveurs et textes", () => {
     }
   })
 
+  it("un fichier de l'utilisateur vide, ou une référence introuvable : ce qui se passe, et comment en sortir", async () => {
+    const chez = path.join(os.homedir(), ".config", "kua", "kilo.jsonc")
+    const moteur = lire("../opencode/src/kua/reglages-illisibles.ts")
+    for (const [langue, detail, cible, mots] of [
+      ["fr", "kua:reglages:vide", "", ["est vide", "dernière version correcte", "supprime-le", "{}", "Recharger"]],
+      ["en", "kua:reglages:vide", "", ["is empty", "last correct version", "delete it", "{}", "Reload"]],
+      ["fr", "kua:reglages:reference:", "/projet/cles/jeton.txt", ["la référence à cles/jeton.txt est introuvable", "le reste", "Recharger"]],
+      ["en", "kua:reglages:reference:", "/projet/cles/jeton.txt", ["the reference to cles/jeton.txt cannot be found", "everything else", "Reload"]],
+      ["fr", "kua:reglages:reference:", "", ["une référence {file:…} est introuvable", "le reste", "Recharger"]],
+      ["en", "kua:reglages:reference:", "", ["a {file:…} reference cannot be found", "everything else", "Reload"]],
+    ] as const) {
+      expect(moteur).toContain(JSON.stringify(detail))
+      const vu = await ouvrir(langue, [{ path: chez, message: "texte du moteur", detail: detail + cible }])
+      for (const dit of ["~/.config/kua/kilo.jsonc", ...mots]) expect(vu.annonces[0]).toContain(dit)
+      for (const tu of ["kua:", "{{", "/projet/", "texte du moteur"]) expect(vu.annonces[0]).not.toContain(tu)
+      expect(vu.ouverts).toEqual([chez])
+    }
+  })
+
   it("une action refusée faute de réglages lisibles se dit en clair, avec le fichier", async () => {
     const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
     const debut = "The settings file "
