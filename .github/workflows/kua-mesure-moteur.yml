@@ -464,7 +464,6 @@ jobs:
       - name: Mesurer
         timeout-minutes: 35
         run: |
-          sleep 30 # laisse retomber la decompression et l'indexation de Spotlight
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
           node kua/ecran/mesurer-demarrage.mjs "${RUNNER_TEMP}/demarrage/app/Kua.app" \
             "${RUNNER_TEMP}/demarrage/sortie" "${PREPARATION}"

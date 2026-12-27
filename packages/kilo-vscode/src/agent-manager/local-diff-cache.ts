@@ -224,7 +224,9 @@ export function createDiffCache(load: Loader) {
   }
 
   const schedule = (key: string) => {
-    setImmediate(() => {
+    // kua_change: start — setImmediate passait entre deux demandes dont les minuteries étaient déjà posées, à une
+    // milliseconde près, et le lot partait en deux. Une minuterie de même durée passe après elles toutes.
+    setTimeout(() => {
       const queue = queues.get(key)
       if (!queue) return
       queues.delete(key)
@@ -234,7 +236,8 @@ export function createDiffCache(load: Loader) {
         load.log?.("Bulk diff detail scheduling failed", error)
         for (const item of items) item.reject(error)
       })
-    })
+    }, 0)
+    // kua_change: end
   }
 
   const queued = (id: string, dir: string, base: string, anc: string, meta: Meta, signal?: AbortSignal) => {

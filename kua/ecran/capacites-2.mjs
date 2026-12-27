@@ -93,14 +93,7 @@ export function installerCapacites2(banc) {
   const recus = (requete, role) => (requete?.corps?.messages ?? []).filter((m) => m.role === role)
     .map((m) => (Array.isArray(m.content) ? m.content.map((p) => p.text ?? "").join("\n") : String(m.content ?? "")));
 
-  async function valeur(lire, delaiMs = DELAI_DESSIN_MS) {
-    const fin = Date.now() + delaiMs;
-    for (;;) {
-      const lue = await Promise.resolve().then(lire).catch(() => null);
-      if (lue || Date.now() > fin) return lue || null;
-      await attendre(300);
-    }
-  }
+  const valeur = (lire, delaiMs = DELAI_DESSIN_MS) => banc.attendreValeur(lire, delaiMs);
 
   async function ouvrir(contexte) {
     const vue = await banc.ouvrirVueAgent(contexte);
