@@ -33,6 +33,8 @@ async function fenetre({ sansJeton = true, arrete = false } = {}) {
   /** Les lectures à venir : chacune prend la première consigne, et rien de spécial ensuite. */
   const scene: { reglages: (Promise<void> | "panne")[]; liste: (Promise<void> | "panne")[] } = { reglages: [], liste: [] }
   const lectures = { reglages: 0, liste: 0 }
+  /** Ce que le moteur répond à un enregistrement des réglages. */
+  const ecriture = { repondre: async (): Promise<unknown> => ({}) }
   async function lire<T>(quoi: "reglages" | "liste", data: T) {
     lectures[quoi]++
     const consigne = scene[quoi].shift()
@@ -45,6 +47,7 @@ async function fenetre({ sansJeton = true, arrete = false } = {}) {
     config: {
       get: () => lire("reglages", { model: servi() ? MODELE : null }),
       overlay: async () => ({ data: {} }),
+      overlayUpdate: () => ecriture.repondre(),
     },
     global: { config: { get: async () => ({ data: {} }) } },
   })
@@ -69,6 +72,23 @@ async function fenetre({ sansJeton = true, arrete = false } = {}) {
         panneau[nom] = async () => {}
       // as : une méthode privée, celle qui ouvre le panneau
       return (panneau as unknown as { doInitializeConnection: () => Promise<void> }).doInitializeConnection()
+    },
+    /** L'utilisateur enregistre un réglage ; le moteur répond après `retenue`, ou refuse. */
+    enregistrer: (config: object, retenue?: Promise<void>, refus = false) => {
+      const cible = { path: "/reglages.json", revision: "1", exists: true, writable: true, raw: {} }
+      const targets = { global: { ...cible, scope: "global" }, project: { ...cible, scope: "project" } }
+      ecriture.repondre = async () => {
+        await retenue
+        if (refus) throw new Error("écriture refusée")
+        return { data: { effective: config, targets } }
+      }
+      // as : deux méthodes privées, celle qui autorise l'enregistrement et celle qui le fait
+      const prive = panneau as unknown as {
+        bindingsFor: (dossier: string, cibles: object) => { global: { id: string } }
+        handleUpdateConfig: (...arguments_: unknown[]) => Promise<void>
+      }
+      const { id } = prive.bindingsFor("/projet", targets).global
+      return prive.handleUpdateConfig({ share: "disabled" }, {}, [], [], id)
     },
     /** La page qui s'ouvre demande tout. */
     ouvrir: () => Promise.all([panneau.fetchAndSendProviders(), panneau.fetchAndSendConfig()]),
@@ -199,6 +219,69 @@ describe("kua modeles apres connexion", () => {
     expect(reglages).toBeLessThan(8)
     await repit()
     expect(kua.lectures.reglages).toBe(reglages)
+  })
+
+  it("le don reste sans réponse mais la liste est dans le moteur, et l'annonce est perdue : elle vient avec son modèle", async () => {
+    const kua = await fenetre()
+    await kua.ouvrir()
+    kua.moteur.statuts["/kua/modeles"] = 504
+    await kua.connecter()
+    await jusqua(() => kua.montre().panne === "acces", "la raison « acces » au panneau")
+    await repit()
+    expect(kua.montre()).toEqual({ liste: true, modele: MODELE, panne: "acces" })
+  })
+
+  for (const quoi of ["reglages", "liste"] as const) {
+    it(`au retour du flux, ${quoi} : la lecture échoue encore ; la carte peut paraître, et Réessayer rend les modèles`, async () => {
+      const kua = await fenetre()
+      await kua.initialiser()
+      expect(kua.montre().panne).toBe("connexion")
+      await kua.passer("connecting")
+      await kua.connecter()
+      await jusqua(() => kua.acces.pleine(), "le moteur pourvu")
+      await repit()
+      kua.scene[quoi].push(...Array<"panne">(1000).fill("panne"))
+      await kua.passer("connected")
+      // « connexion », ou aucune raison, cacherait la carte, et avec elle Réessayer et sa redemande.
+      await jusqua(() => kua.montre().panne === "acces", "la raison « acces » au panneau")
+      await repit()
+      const lues = kua.lectures[quoi]
+      await repit()
+      expect(kua.lectures[quoi]).toBe(lues)
+      kua.scene[quoi].length = 0
+      await kua.recevoir({ type: "kuaRelireModeles" })
+      await attendrePret(kua)
+    })
+  }
+
+  for (const refus of [false, true]) {
+    it(`un enregistrement ${refus ? "refusé" : "réussi"} pendant la connexion : les réglages, pas relus pendant ce temps, le sont ensuite`, async () => {
+      const kua = await fenetre()
+      await kua.ouvrir()
+      const { promise, resolve } = Promise.withResolvers<void>()
+      const enregistrement = kua.enregistrer({ model: null }, promise, refus)
+      await kua.connecter()
+      await jusqua(() => kua.acces.pleine(), "le moteur pourvu")
+      kua.annoncer()
+      await repit()
+      expect(kua.montre().modele).toBeNull()
+      resolve()
+      await enregistrement
+      await attendrePret(kua)
+    })
+  }
+
+  it("des réglages lus avant un enregistrement, et rendus après lui, ne l'effacent pas", async () => {
+    const kua = await fenetre({ sansJeton: false })
+    await kua.ouvrir()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    kua.scene.reglages.push(promise)
+    const ancienne = kua.panneau.fetchAndSendConfig()
+    await kua.enregistrer({ model: MODELE, share: "disabled" })
+    resolve()
+    await ancienne
+    await repit()
+    expect(kua.panneau.cachedConfigMessage).toMatchObject({ config: { share: "disabled" } })
   })
 
   it("déconnecté pendant que la liste est donnée : le moteur n'a plus d'accès, et n'en reçoit pas d'autre", async () => {

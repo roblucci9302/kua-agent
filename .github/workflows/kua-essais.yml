@@ -40,8 +40,8 @@ jobs:
         kua acces du moteur >=14
         kua choix du modele >=4
         kua vitesse du modele >=8
-        kua serveur absent >=30
-        kua modeles apres connexion >=13
+        kua serveur absent >=31
+        kua modeles apres connexion >=19
         kua compte connexion >=18
         kua compte refus >=25
         kua compte retrait >=33
@@ -279,7 +279,7 @@ jobs:
         kua fournisseur unique >=14
         kua jeton >=16
         kua moteur retrait >=5
-        kua liste au moteur >=12
+        kua liste au moteur >=13
         kua reprise moteur >=18
         kua limite moteur >=2
         kua bac : defaut >=6

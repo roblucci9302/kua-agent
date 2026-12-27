@@ -287,6 +287,21 @@ const CAS: Record<string, () => Promise<void>> = {
     assert.equal(cartes().length, 0, "des modèles : pas de carte")
   },
 
+  "sans-defaut": async () => {
+    await ouvrir()
+    await emit(reglages())
+    await emit(pleine())
+    assert.equal(cartes().length, 0, "aucune raison de panne : les réglages arrivent")
+    await emit({ ...pleine(), kuaPanne: "connexion" })
+    assert.equal(cartes().length, 0, "pas connecté : l'écran de connexion, pas la carte")
+    await emit({ ...pleine(), kuaPanne: "acces" })
+    assert.equal(cartes().length, 1, "la carte, avec Réessayer")
+    assert.equal(battements().length, 1, "et sa redemande")
+    await reparer()
+    await emit({ ...pleine(), kuaPanne: "acces" })
+    assert.equal(cartes().length, 0, "le modèle est là : pas de carte, quelle que soit la raison")
+  },
+
   conversation: async () => {
     await ouvrirEnPanne()
     await creer("ses_a")

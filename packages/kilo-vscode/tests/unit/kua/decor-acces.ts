@@ -135,11 +135,16 @@ export async function fauxPanneau(
   }
   const rien = () => () => undefined
   const etats: ((etat: string) => Promise<void>)[] = []
+  const flux = { coupe: false }
   const connexion = {
     // Un faux accès n'a pas à dire ce qu'un essai ne regarde pas.
     kuaAcces: kuaAcces ? { surPanne: rien, ...kuaAcces } : kuaAcces,
     connect: async () => {},
-    getClient: () => client,
+    getClient: () => {
+      if (flux.coupe) throw new Error("Not connected")
+      return client
+    },
+    drainPendingPrompts: async () => {},
     onEventFiltered: rien,
     onStateChange: (suivre: (etat: string) => Promise<void>) => {
       etats.push(suivre)
@@ -188,6 +193,9 @@ export async function fauxPanneau(
   /** Le panneau envoie ce message à l'extension. */
   const recevoir = await recepteur.promise
   /** La connexion au moteur se coupe ou revient. */
-  const passer = (etat: "connecting" | "connected") => Promise.all(etats.map((suivre) => suivre(etat)))
+  const passer = (etat: "connecting" | "connected") => {
+    flux.coupe = etat === "connecting" // comme le vrai service : aucune lecture ne part
+    return Promise.all(etats.map((suivre) => suivre(etat)))
+  }
   return { panneau, recevoir, relus, messages, recus, dernier: (type: string) => recus(type).at(-1), passer }
 }

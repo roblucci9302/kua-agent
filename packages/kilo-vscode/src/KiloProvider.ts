@@ -608,6 +608,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     relireFournisseurs: () => this.fetchAndSendProviders(),
     relireReglages: () => this.fetchAndSendConfig(),
     relireTout: () => this.reloadAfterAuthChange(),
+    direPanne: () => {
+      const montree = this.retainedProviders() as object | null // as : le message `providersLoaded`
+      if (!montree || this.connectionState !== "connected") return // moteur coupé : tout est rejugé à son retour
+      const kuaPanne = this.connectionService.kuaAcces?.etat().kuaPanne ?? "acces"
+      this.cachedProvidersMessage = { ...montree, kuaPanne }
+      this.postMessage(this.cachedProvidersMessage)
+    },
   }
   private readonly kuaTenue = tenirModeles(() => this.connectionService.kuaAcces, this.kuaModeles)
   private readonly kuaOrdre = creerOrdre()
@@ -4275,8 +4282,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       }
       this.postConfigFailure(error, completed, snapshot, dir, requestId)
       this.pending--
+      void this.kuaTenue.suivre() // kua_change: une relecture a pu être sautée pendant l'enregistrement
       return
     }
+    const kuaRendre = this.kuaOrdre() // kua_change: ce qui a été lu avant l'enregistrement ne l'effacera pas
     if (globalBinding) this.configBindings.consume(globalBinding.id)
     if (projectBinding) this.configBindings.consume(projectBinding.id)
 
@@ -4298,6 +4307,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       // change still triggers a catalog refresh.
       const previousSpeech = this.speechToTextSource()
       this.cachedGlobalConfig = global
+      kuaRendre() // kua_change
       this.cachedConfigMessage = {
         type: "configLoaded",
         config: snapshot.effective,
@@ -4340,6 +4350,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       this.postConfigFailure(error, completed, snapshot, dir, requestId)
     } finally {
       this.pending--
+      void this.kuaTenue.suivre() // kua_change: une relecture a pu être sautée pendant l'enregistrement
     }
   }
   private async refreshConfig(type: "configLoaded" | "configUpdated", dir = this.settingsDirectory()) {

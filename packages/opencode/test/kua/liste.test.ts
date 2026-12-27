@@ -165,9 +165,9 @@ describe("kua liste au moteur", () => {
     expect(await enPlace()).toEqual([])
   })
 
-  test("pendant qu'une session travaille, dans n'importe quel projet : 409, et rien ne change ni ne s'arrête", async () => {
+  /** Une session travaille dans l'autre projet ; rend sa commande en cours, qui laisse ce témoin à la fin. */
+  async function travailler(temoin: string) {
     const session = await moteur.ouvrirSession(autre)
-    const temoin = path.join(autre, "fini")
     const commande = moteur.appeler(`/session/${session}/shell`, {
       projet: autre,
       methode: "POST",
@@ -181,6 +181,12 @@ describe("kua liste au moteur", () => {
       (await moteur.lire<Record<string, { type: string }>>("/session/status", autre))[session]?.type === "busy"
     for (let essai = 0; essai < 50 && !(await occupee()); essai++) await Bun.sleep(100)
     expect(await occupee()).toBe(true)
+    return { commande }
+  }
+
+  test("pendant qu'une session travaille, dans n'importe quel projet : 409, et rien ne change ni ne s'arrête", async () => {
+    const temoin = path.join(autre, "fini")
+    const { commande } = await travailler(temoin)
     expect((await moteur.donnerModeles(JSON.stringify(liste))).status).toBe(409)
     expect(await enPlace()).toEqual([])
     await (await commande).text()
@@ -234,13 +240,23 @@ describe("kua liste au moteur", () => {
     expect(config.permission).toMatchObject({ "*": "allow" })
   })
 
-  test("une liste déjà pleine n'est pas remplacée : 409, et rien ne change", async () => {
+  test("une liste déjà pleine n'est pas remplacée : « false » le dit, et rien ne change", async () => {
     const reduite = configurerModeles(passerelle.adresse, {
       modeles: (await lireListe(passerelle.passerelle)).filter(({ fournisseur }) => fournisseur === "qwen"),
     })
-    expect((await moteur.donnerModeles(JSON.stringify(reduite))).status).toBe(409)
+    const reponse = await moteur.donnerModeles(JSON.stringify(reduite))
+    expect([reponse.status, await reponse.text()]).toEqual([200, "false"])
     expect(await enPlace()).toEqual(liste.provider.kua.whitelist)
     expect(await proposes()).toEqual(CLES.map((cle) => `kua/${cle}`).sort())
+  })
+
+  test("une liste déjà pleine, une session travaille : « false » aussi, et son travail finit", async () => {
+    const temoin = path.join(autre, "fini-pourvu")
+    const { commande } = await travailler(temoin)
+    const reponse = await moteur.donnerModeles(JSON.stringify(liste))
+    expect([reponse.status, await reponse.text()]).toEqual([200, "false"])
+    await (await commande).text()
+    expect(await Bun.file(temoin).exists()).toBe(true)
   })
 
   test("un modèle à une autre adresse, ou d'un autre paquet, est refusé à l'appel : rien ne part", async () => {
