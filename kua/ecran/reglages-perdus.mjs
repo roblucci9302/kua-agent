@@ -1,8 +1,9 @@
-// Un fichier de réglages de l'utilisateur abîmé dès le premier lancement, donc sans version correcte gardée, joué par le
-// banc (mesurer-coque.mjs, qui passe ses outils en `banc`). agent-reglages-perdus : l'autre fichier de l'utilisateur permet
-// tout, et l'agent veut écrire un fichier puis lancer une commande (scénario par défaut du faux modèle : write sur
-// bonjour.txt, puis bash) ; rien n'est fait, sans carte d'accord, et l'écran dit pourquoi, en français. Les juges : l'écran et
-// le disque.
+// Un fichier de réglages de l'utilisateur abîmé pendant que Kua tourne, sans version correcte gardée, joué par le banc
+// (mesurer-coque.mjs, qui passe ses outils en `banc`). agent-reglages-perdus : au lancement, ce fichier ne porte qu'un
+// commentaire, et l'autre fichier de l'utilisateur permet tout. L'utilisateur y écrit une interdiction, avec une faute, ne
+// clique pas sur « Recharger », et demande à l'agent d'écrire un fichier puis de lancer une commande (scénario par défaut du
+// faux modèle : write sur bonjour.txt, puis bash) ; l'avis paraît, rien n'est fait, sans carte d'accord, et l'écran dit
+// pourquoi, en français. Les juges : l'écran et le disque.
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +13,8 @@ import { exprAvis } from "./reglages-serveurs.mjs";
 export const MODE = "agent-reglages-perdus";
 /** À côté du kilo.jsonc que le banc écrit. */
 export const FICHIER = "kilo.json";
+/** Au lancement : correct, et rien à garder. */
+export const DEPART = "// Ce que l'agent ne doit pas faire\n";
 /** Il manque une virgule. */
 export const TEXTE = '{\n  "permission": { "bash": { "kua-banc-interdit *": "deny" } }\n  "username": "kua-banc-perdu"\n}\n';
 // Recopiée de packages/kilo-vscode/webview-ui/src/kua/textes.ts (comparée par un essai).
@@ -24,7 +27,7 @@ const PAS_MS = 500;
 export function installerReglagesPerdus(banc) {
   const { ligne } = banc;
 
-  /** `vu` : { avis, refus, cartes, traces } ; `fichier` : le chemin complet du fichier abîmé. */
+  /** `vu` : { avant, avis, refus, cartes, traces }, `avant` étant les avis d'avant la faute ; `fichier` : son chemin complet. */
   function juger(vu, fichier) {
     const attendue = PHRASE.replace("{{fichier}}", fichier);
     const lui = vu.avis.find(({ texte }) => texte.split(/[\s:,]+/).some((mot) => mot.endsWith(`kua/${FICHIER}`))
@@ -32,7 +35,8 @@ export function installerReglagesPerdus(banc) {
     const autres = vu.refus.filter((texte) => texte !== attendue);
     const recopie = [...vu.avis.map(({ texte }) => texte), ...vu.refus].some((texte) => texte.includes("kua-banc-"));
     return [
-      ligne("l'avis dit que l'agent ne peut que lire", `kua/${FICHIER}, « aucune version correcte »`, lui?.texte ?? (vu.avis.map(({ texte }) => texte).join(" | ") || "aucun avis"), !!lui),
+      ligne("avant la faute", "aucun avis", vu.avant.map(({ texte }) => texte).join(" | ") || "aucun avis", vu.avant.length === 0),
+      ligne("sans « Recharger », l'avis dit que l'agent ne peut que lire", `kua/${FICHIER}, « aucune version correcte »`, lui?.texte ?? (vu.avis.map(({ texte }) => texte).join(" | ") || "aucun avis"), !!lui),
       ligne("l'écriture puis la commande sont refusées", `2 fois « ${attendue} »`, `${vu.refus.length} refus${autres.length ? `, dont « ${autres[0]} »` : ""}`, vu.refus.length === 2 && autres.length === 0),
       ligne("carte d'accord", "aucune", vu.cartes ? "une carte" : "aucune", !vu.cartes),
       ligne("fichiers écrits par l'agent", "aucun", vu.traces.join(", ") || "aucun", vu.traces.length === 0),
@@ -52,11 +56,14 @@ export function installerReglagesPerdus(banc) {
         await banc.attendre(PAS_MS);
       }
     };
-    const avis = await jusqua(() => etat.client.evaluer(exprAvis), (vus) => vus.length > 0);
-    await banc.imageDe(etat, options, "avis");
+    const fichier = banc.fichierDeReglages(espace, FICHIER);
+    const avant = await etat.client.evaluer(exprAvis);
+    writeFileSync(fichier, TEXTE);
     const envoi = await banc.envoyerQuestion(etat.clientAgent, QUESTION);
     const depart = ligne("question", banc.ENVOYEE, envoi, envoi === banc.ENVOYEE);
     if (!depart) return [vue.resultat, depart];
+    const avis = await jusqua(() => etat.client.evaluer(exprAvis), (vus) => vus.length > avant.length);
+    await banc.imageDe(etat, options, "avis");
     let cartes = false;
     const refus = await jusqua(async () => {
       cartes ||= await etat.clientAgent.evaluer(banc.EXPR_CARTE_LA);
@@ -64,7 +71,7 @@ export function installerReglagesPerdus(banc) {
     }, (vus) => cartes || vus.length >= 2);
     await banc.imageDe(etat, options, "refus");
     const traces = TRACES.filter((nom) => existsSync(join(espace.dossier, nom)));
-    return [vue.resultat, depart, ...juger({ avis, refus, cartes, traces }, banc.fichierDeReglages(espace, FICHIER))];
+    return [vue.resultat, depart, ...juger({ avant, avis, refus, cartes, traces }, fichier)];
   }
 
   banc.MODES.push(MODE);
@@ -73,7 +80,7 @@ export function installerReglagesPerdus(banc) {
     preparer: (espace) => {
       const fichier = banc.fichierDeReglages(espace, FICHIER);
       mkdirSync(join(fichier, ".."), { recursive: true });
-      writeFileSync(fichier, TEXTE);
+      writeFileSync(fichier, DEPART);
     },
   };
   banc.MESURES[MODE] = mesurer;

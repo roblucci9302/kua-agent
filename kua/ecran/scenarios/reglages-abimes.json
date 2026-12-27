@@ -8,8 +8,8 @@
       "langue": "fr"
     },
     {
-      "nom": "Mon fichier est abîmé dès le premier lancement, et l’agent veut écrire puis lancer une commande",
-      "attendu": "Rien n’est fait, aucune demande d’accord, et Kua dit pourquoi et comment en sortir",
+      "nom": "J’écris ma première interdiction avec une faute pendant que Kua tourne, sans « Recharger », et l’agent veut écrire puis lancer une commande",
+      "attendu": "L’avis paraît de lui-même ; rien n’est fait, aucune demande d’accord, et Kua dit pourquoi et comment en sortir",
       "mode": "agent-reglages-perdus",
       "langue": "fr",
       "refus": true

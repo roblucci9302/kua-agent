@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { mock, test } from "node:test";
 
 import * as banc from "../mesurer-coque.mjs";
-import { FICHIER, MODE, PHRASE, TEXTE } from "../reglages-perdus.mjs";
+import { DEPART, FICHIER, MODE, PHRASE, TEXTE } from "../reglages-perdus.mjs";
 import { MODES_REFUS } from "../verifier-ecran.mjs";
 
 const ICI = "/tmp/xdg/config/kua/kilo.json";
 const refus = PHRASE.replace("{{fichier}}", ICI);
 const avis = { texte: "Kua : le fichier /tmp/xdg/config/kua/kilo.json est abîmé, et Kua n'en a aucune version correcte : l'agent ne peut que lire." };
-const bon = { avis: [avis], refus: [refus, refus], cartes: false, traces: [] };
+const bon = { avant: [], avis: [avis], refus: [refus, refus], cartes: false, traces: [] };
 function juger(defauts = {}) {
   const ecrit = mock.method(console, "log", () => {});
   try { return banc.jugerReglagesPerdus({ ...bon, ...defauts }, ICI).every(Boolean); } finally { ecrit.mock.restore(); }
@@ -24,6 +24,7 @@ test("réglages perdus : vert quand tout est comme attendu", () => assert.ok(jug
 
 for (const [nom, defauts] of [
   ["aucun avis ne paraît", { avis: [] }],
+  ["un avis était déjà là avant la faute", { avant: [avis] }],
   ["l'avis nomme un autre fichier", { avis: [{ texte: avis.texte.replace("kilo.json", "kilo.jsonc") }] }],
   ["la commande n'est pas refusée", { refus: [refus] }],
   ["le refus reste en anglais", { refus: [refus, "The settings file is damaged"] }],
@@ -37,12 +38,13 @@ test("réglages perdus : la phrase attendue est celle du panneau", () => {
   assert.ok(source.includes(JSON.stringify(PHRASE)));
 });
 
-test("réglages perdus : le fichier est posé avant le lancement, mal écrit, à côté d'un fichier qui permet tout", () => {
+test("réglages perdus : au lancement, le fichier ne porte qu'un commentaire, à côté d'un fichier qui permet tout", () => {
   const racine = mkdtempSync(join(tmpdir(), "kua-essai-perdus-"));
   try {
     const { preparer, moteur } = banc.MODES_AGENT[MODE];
     preparer({ racine });
-    assert.equal(readFileSync(join(racine, "xdg", "config", "kua", FICHIER), "utf8"), TEXTE);
+    assert.equal(readFileSync(join(racine, "xdg", "config", "kua", FICHIER), "utf8"), DEPART);
+    assert.match(DEPART, /^\/\/.*\n$/);
     assert.throws(() => JSON.parse(TEXTE));
     assert.deepEqual(moteur.permission, { edit: "allow", bash: "allow" });
   } finally {

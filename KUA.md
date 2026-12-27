@@ -224,8 +224,9 @@ Ajouté :
   l'utilisateur modifié et relu sur le disque, celui de l'ancien `.kilo/mcp.json` en lecture seule, éteint puis rallumé).
   Témoin `agent-reglages-serveurs-temoin` (`temoin-reglages-serveurs.json`), qui doit sortir rouge.
   Réglages abîmés sans version correcte (`kua/ecran/reglages-perdus.mjs`, essais `reglages-perdus.test.mjs`, scénario
-  `reglages-abimes.json`, après le cas avec version correcte) : `agent-reglages-perdus`, l'agent veut écrire puis lancer
-  une commande ; rien n'est fait, sans carte, et l'écran dit pourquoi. L'info-bulle du débit sous une
+  `reglages-abimes.json`, après le cas avec version correcte) : `agent-reglages-perdus`, une faute est écrite pendant que
+  Kua tourne, sans « Recharger », puis l'agent veut écrire et lancer une commande ; l'avis paraît, rien n'est fait, sans
+  carte, et l'écran dit pourquoi. L'info-bulle du débit sous une
   réponse a les textes de Kua (`textes.ts`, essai `tests/unit/kua/debit.test.ts`).
 - Bouton plein et interrupteur allumé (`packages/kilo-ui/src/components/button.css`, `switch.css`, `kua_change`) :
   leur blanc écrit en dur devient `--text-on-brand-base`, illisible sinon en thème sombre.
@@ -1423,9 +1424,14 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   est refusé sans carte (`permission/index.ts`, `raison` de `DeniedError` dans `core/src/v1/permission.ts`, traduite par
   `kilo-ui/src/kua/refus.ts`) : ressources MCP comprises, bien qu'elles se demandent comme une lecture (`session/tools.ts`).
   Relancer une commande de l'arrière-plan demande le même accord que la lancer (`kilocode/tool/background-process.ts`).
-- Fichier supprimé, réduit à des commentaires ou `{}` : un choix, réglages vides, copie effacée. Fichier à 0 octet ou
-  rien que des espaces : une écriture interrompue. Avec une copie, elle sert, et l'avis dit comment repartir de zéro ;
-  sans copie, rien n'est bloqué ni dit, et il s'enregistre.
+- Fichier supprimé ou réduit à des commentaires : un choix, réglages vides, copie effacée. Un vrai `{}`, celui que Kua crée
+  compris, est une version correcte et devient la copie : une faute à la première retouche laisse l'agent travailler.
+  Fichier à 0 octet ou rien que des espaces : une écriture interrompue. Avec une copie, elle sert, et l'avis dit comment
+  repartir de zéro ; sans copie, ou avec `{}`, rien n'est bloqué ni dit, et il s'enregistre.
+- Abîmé pendant que Kua tourne : le moteur dit `global.config.updated` dès qu'il a relu un réglage global changé, une fois par
+  changement (`annoncer`, `config/config.ts`), et les réglages de chaque dossier suivent, même relus d'abord pour un autre
+  (`suivre`). L'extension redemande alors les avis, comme après l'enregistrement d'un fichier de réglages dans l'éditeur ;
+  elle les montre quand leur liste change, une fois pour tous les panneaux (`aMontrer`, `kilo-vscode/src/kua/projet.ts`).
 - Référence `{file:…}` introuvable dans un fichier de l'utilisateur : la valeur est vide, le reste s'applique, et l'avis
   nomme le fichier visé, sauf si son chemin vient d'une variable (`absente` dans `config/variable.ts`). Dans un projet, elle
   écarte toujours le fichier.
@@ -1440,8 +1446,9 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   avant chaque réécriture : enregistrement et retrait d'un réglage, page des Réglages, ancien format TOML, ancienne
   autorisation `bash` (qui attend alors la correction), retrait d'un agent, thème rangé dans `tui.json`, `kua mcp add`,
   greffons et serveurs du catalogue. Les fichiers d'un projet gardent leurs propres règles.
-- `updateGlobal`, l'autorisation `bash` et la reprise du TOML écrivent d'un coup, par renommage : un lien reste un lien, les
-  droits restent les mêmes.
+- `updateGlobal`, l'autorisation `bash`, la reprise du TOML, `kua mcp add`, les greffons et le retrait d'un agent écrivent d'un
+  coup, par renommage (`ecrire`) : un lien reste un lien, les droits restent les mêmes, masque du système compris. Le lien
+  d'un fichier de projet n'est pas suivi (`ecrireSien`). Essais : `opencode/test/kua/reglages-ecriture.test.ts`.
 - « Toujours » : la règle s'enregistre d'abord et ne vaut qu'ensuite (`saveAlwaysRules`) ; si elle ne s'enregistre pas, la
   carte dit pourquoi (`permission-handler.ts`).
 - Une erreur de lecture ne porte plus ni le fichier, ni sa ligne, ni la valeur refusée (`config/parse.ts`) : elle

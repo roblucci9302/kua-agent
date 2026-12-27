@@ -130,7 +130,7 @@
 // agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
 // s'enregistre chez lui seulement ; celui du .kilo/mcp.json du projet est en lecture seule, s'éteint et se rallume sans
 // passer chez lui ; un fichier de réglages du projet cassé n'empêche pas la page. -temoin : doit sortir rouge.
-// agent-reglages-perdus (reglages-perdus.mjs) : un fichier de réglages de l'utilisateur abîmé dès le premier lancement.
+// agent-reglages-perdus (reglages-perdus.mjs) : un fichier de réglages de l'utilisateur abîmé pendant que Kua tourne.
 // L'agent veut écrire puis lancer une commande : rien n'est fait, aucune carte, et l'écran dit pourquoi, en français.
 // agent-sans-serveur (M4b-2) : passerelle coupée AVANT le lancement de Kua. Deux passages, chacun sur une application et
 // un profil neufs. Dans les deux : carte à l'accueil, au-dessus du composeur ; la demande envoyée y reste écrite, sans
