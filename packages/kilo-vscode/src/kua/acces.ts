@@ -13,7 +13,7 @@
 // Il peut aussi s'en aller (M6b) : `accorder` met le moteur d'accord avec le jeton du moment, présent ou absent. Un moteur
 // qui n'oublie pas est arrêté, puis relancé au jeton suivant. `verifierSession` demande à notre serveur si elle est fermée.
 import { creerCompte } from "./compte"
-import { m0d, m0dLire } from "./m0d"
+import { m0d, m0dCouper, m0dLire } from "./m0d"
 import type { Secrets } from "./compte-coffre"
 import { configurerModeles, FOURNISSEUR_KUA, lireAdresse, vitessesDe, type ConfigurationModeles } from "./modeles"
 import { appelerServeur } from "./reseau"
@@ -212,6 +212,7 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
     if (compte.jeton() !== pris) return // cette liste n'est plus celle du jeton du moment
     // Avant l'envoi : le moteur annonce sa nouvelle liste aux panneaux avant de répondre ici.
     etat = { ...etat, vitesses }
+    m0dCouper()
     await m0dLire("DON de la liste", () => donnerModeles(modeles, moteur))
     demarrage.pleine = true
     if (courant === demarrage) etat = { vitesses }

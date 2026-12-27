@@ -2,6 +2,7 @@
 import { appendFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { workspace } from "vscode"
 
 export function m0d(texte: string) {
   try {
@@ -35,4 +36,13 @@ export async function m0dLire<T>(nom: string, lire: () => Promise<T>, dire: (ren
     m0d(`lecture ${nom} ÉCHOUE en ${Date.now() - debut} ms : ${String(erreur).slice(0, 200)}`)
     throw erreur
   }
+}
+
+/** Le déclencheur vu au run 52112149892, provoqué : le flux du moteur se coupe quand la liste lui est donnée. Un dossier sur deux. */
+export const m0dFlux = { couper: () => {} }
+export function m0dCouper() {
+  const nom = workspace.workspaceFolders?.[0]?.name ?? ""
+  if (!/-m0d-\d*[02468]$/.test(nom)) return
+  m0d("FLUX COUPÉ exprès")
+  m0dFlux.couper()
 }

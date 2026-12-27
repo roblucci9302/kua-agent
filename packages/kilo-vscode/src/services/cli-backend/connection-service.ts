@@ -7,7 +7,7 @@ import { createDuplicateEventFilter, resolveEventSessionId as resolveEventSessio
 import { SandboxPreference } from "../sandbox-preference"
 import { ExplicitAbortState } from "./explicit-abort"
 import type { AccesDesPanneaux } from "../../kua/acces" // kua_change
-import { m0d } from "../../kua/m0d" // kua_change: provisoire
+import { m0d, m0dFlux } from "../../kua/m0d" // kua_change: provisoire
 import { suivreRefus } from "../../kua/connexion" // kua_change
 import type { PermissionResponseResult } from "../../kilo-provider/handlers/permission-handler"
 
@@ -1011,6 +1011,7 @@ export class KiloConnectionService {
     const duplicateEvent = createDuplicateEventFilter()
     this.client = client
     this.sseClient = sse
+    m0dFlux.couper = () => sse.reconnect()
 
     // Wait until SSE yields its first server event before resolving connect().
     // Initial stream failures are handled by the adapter reconnect loop.
