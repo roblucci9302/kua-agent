@@ -43,8 +43,7 @@ import {
   type Fichiers,
 } from "@/kua/bac-sortie"
 import { accordsDe, avecAide, questionDeLaCommande } from "@/kua/bac-clic" // kua_change: M12c-a, M12c-c
-import { motsDe } from "@/kua/bac-git" // kua_change: M12c-c
-import type { Lue } from "@/kua/sans-carte" // kua_change: M12c-c
+import { lireCommande, type Lue } from "@/kua/sans-carte" // kua_change: M12c-c
 import { ordinaires } from "@/kua/projet-mcp" // kua_change: M12c-a
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
@@ -366,12 +365,10 @@ export const lireLigne = Effect.fn("ShellTool.lireLigne")(function* (command: st
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const tree = yield* Effect.acquireRelease(parse(command, false), (tree) => Effect.sync(() => tree.delete()))
-      const commandes: Lue[] = commands(tree.rootNode).map((node) => ({
-        mots: motsDe(node),
-        motif: pattern(node, "bash", source(node)),
-      }))
+      const nodes = commands(tree.rootNode)
+      const commandes = nodes.map(lireCommande).filter(({ mots }) => !CWD.has(mots[0] ?? ""))
       // Read with the wrong grammar, nothing is known of the line.
-      const perdus = Shell.posix(Shell.acceptable()) ? unparsed(tree.rootNode, commandes.length) : [command]
+      const perdus = Shell.posix(Shell.acceptable()) ? unparsed(tree.rootNode, nodes.length) : [command]
       return { texte: command, commandes, perdus }
     }),
   )
@@ -464,7 +461,7 @@ export const ShellPermission = Effect.gen(function* () {
       if (tokens.length && (!cmd || !CWD.has(cmd))) {
         scan.patterns.add(pattern(node, kind, source(node))) // kilocode_change - mask inert operators (quoted, /dev/null) for read-only rules
         scan.always.add(BashArity.prefix(tokens).join(" ") + " *")
-        if (kind === "bash") scan.lues.push({ mots: motsDe(node), motif: pattern(node, kind, source(node)) }) // kua_change: M12c-c
+        if (kind === "bash") scan.lues.push(lireCommande(node)) // kua_change: M12c-c
       }
     }
 

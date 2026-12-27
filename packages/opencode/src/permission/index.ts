@@ -310,7 +310,7 @@ const layer = Layer.effect(
         // kua_change: start - M12c-c: our own "ask for any command", an ordinary command, and nobody else who asks
         if (
           !isProtected &&
-          permisSansCarte(rule, request, pattern) &&
+          permisSansCarte(rule, request, pattern, ruleset) &&
           avis(request.permission, pattern, projet).length === 0
         ) {
           sansCarte = true

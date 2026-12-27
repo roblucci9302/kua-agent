@@ -263,8 +263,7 @@ const askCommand = Effect.fn("BackgroundProcessTool.askCommand")(function* (
     metadata: { command, ...metadata, backgroundProcess: true },
   }
   if (!(yield* bacDuProcessus)) return yield* ctx.ask(demande)
-  const { ligne, motifs } = ligneEntiere(yield* lireLigne(command))
-  yield* ctx.ask(yield* questionDeLaCommande(ctx.extra, ligne, { ...demande, patterns: motifs }))
+  yield* ctx.ask(yield* questionDeLaCommande(ctx.extra, ligneEntiere(yield* lireLigne(command)), demande))
 })
 // kua_change: end
 

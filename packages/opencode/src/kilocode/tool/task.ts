@@ -19,6 +19,8 @@ import { Provider } from "../../provider/provider"
 import z from "zod"
 import { selectModel } from "./model-selection"
 import { droits } from "@/kua/droits" // kua_change: M12b-2
+import { CLIENT_DE_KUA } from "@opencode-ai/core/kua/client" // kua_change: M12c-c
+import { deLAppelant, reglesASuivre } from "@/kua/sans-carte" // kua_change: M12c-c
 
 const log = Log.create({ service: "kilocode-task-model" })
 
@@ -142,6 +144,8 @@ export namespace KiloTask {
       ceilings({ ...input, caller: { native, permission: regles } }),
       ...projet.map((permission) => ceilings({ mcp: input.mcp, session: {}, caller: { native, permission } })),
       ceilings(input), // only refusals come out of here, so the mixed list can add some but lift none
+      // M12c-c: what this caller had to ask, its subagent does not run without asking
+      Flag.KILO_CLIENT === CLIENT_DE_KUA ? reglesASuivre(droits(input.caller), input.session.permission ?? []) : [],
     )
   }
 
@@ -198,6 +202,7 @@ export namespace KiloTask {
   export function refresh(stale: Permission.Ruleset, fresh: Permission.Ruleset) {
     const mutation = mutations()
     const keep = (rule: Permission.Rule) =>
+      !deLAppelant(rule) && // kua_change: M12c-c, today's caller decides, and the order of these rules counts
       !(
         rule.action === "deny" &&
         rule.pattern === "*" &&

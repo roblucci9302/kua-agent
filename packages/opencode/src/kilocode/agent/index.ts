@@ -395,7 +395,7 @@ export interface KiloData {
 export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experimentalSharedAgentBoard">): KiloData {
   const mcpRules = getMcpRules(cfg)
   const enabled = BoardEnabled.on(cfg, flags)
-  const defaultsPatch = marquer(Permission.fromConfig({ // kua_change: M12c-c, "ask for any command" is ours, and only here
+  const defaultsPatch = marquer(Permission.fromConfig({ // kua_change: M12c-c, the rules on commands are ours, and only here
     bash,
     ...board(enabled),
     recall: "ask",

@@ -15,7 +15,7 @@ import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome } from "@/permission"
 import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
 import { suivreSansDetour } from "./bac-racines"
-import { attester, motifsOrdinaires, toujours, type Ligne } from "./sans-carte"
+import { attester, motifsDe, motifsOrdinaires, toujours, type Ligne } from "./sans-carte"
 
 const DOSSIER_EXTERIEUR = "external_directory"
 
@@ -45,14 +45,15 @@ export function accordsDe(extra: Record<string, unknown> | undefined): Accords {
 }
 
 /**
- * La question que pose une commande, avec ce que ce bac atteste d'elle (M12c-c). Après un clic, elle ne partirait plus dans le
- * bac fermé : rien n'est attesté. Sans bac de Kua, la question ne change pas.
+ * La question que pose une ligne : un motif pour chacune de ses commandes, et ce que ce bac atteste d'elles (M12c-c). Après
+ * un clic, elle ne partirait plus dans le bac fermé : rien n'est attesté. Sans bac de Kua, la question ne change pas.
  */
 export const questionDeLaCommande = Effect.fn("KuaBac.questionDeLaCommande")(function* <
-  T extends { readonly always: readonly string[] },
+  T extends { readonly always: readonly string[]; readonly patterns: readonly string[] },
 >(extra: Record<string, unknown> | undefined, ligne: Ligne, demande: T) {
   if (!(yield* current)?.filesystem.kua) return demande
-  const question = { ...demande, always: toujours(ligne, demande.always) }
+  const patterns = [...new Set([...demande.patterns, ...motifsDe(ligne)])]
+  const question = { ...demande, patterns, always: toujours(ligne, demande.always) }
   return accordsDe(extra).clic ? question : attester(question, motifsOrdinaires(ligne))
 })
 

@@ -22,7 +22,7 @@ export const CAS_CONNUS = [
 
 const SORTIE = `- Always try in the sandbox first. If the sandbox refused the command, or for these known cases (${CAS_CONNUS.join("; ")}), you may run that one command again with \`outside_sandbox\`: the user sees the whole command and your reason, and decides each time. Ask for the smallest command that does the job, never to read keys or passwords, and never again after a refusal.`
 
-const SANS_CARTE = `- Ordinary commands (reading, searching, tests, builds, installs) run without asking the user. Deleting, publishing or deploying, \`sh -c\`, and naming a \`.env\` file ask each time. To delete, write a plain \`rm\`, never hidden in a script.`
+const SANS_CARTE = `- Most commands (reading, searching, tests, builds, installs) run without asking the user, unless their own rules say otherwise. A command that deletes, publishes, deploys, hides another one (\`sh -c\`) or names a \`.env\` file may ask first. To delete, write a plain \`rm\`, never hidden in a script.`
 
 const FICHIERS = `- Unless the user accepted a command on screen, it cannot read the user's home folder outside the project (\`~/.npmrc\`, shell profiles, documents...), and it gets no environment variable of the user (tokens...), only \`PATH\`, \`HOME\` and the like. If a command really needs one of these, run that one command again with \`personal_files\` and your reason, not \`outside_sandbox\`: it stays in the sandbox, and the user decides each time.`
 

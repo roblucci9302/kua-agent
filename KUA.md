@@ -1148,13 +1148,24 @@ Marqués `kua_change` :
   d'origine (`bash`, `*`, « demander ») : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut
   écrire, et elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Toute
   autre règle garde son sens : celle de l'utilisateur, d'un mode, de la conversation, et le projet qui demande.
-  La carte reste pour : effacer (`rm`, `find -delete`, `git clean`…), publier ou déployer, une ligne cachée dans une autre
-  (`sh -c`, `eval`, un programme que seul le shell saura nommer), un `.env` nommé, ce que l'analyseur ne sait pas lire, un shell
-  qui n'est pas de la famille de `sh`, et tout appel où l'utilisateur a déjà cliqué (il ne partirait plus fermé). Un doute
-  donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`, `rmdir` et `unlink`.
+  Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
+  publish, release, nom d'un script compris) ou cache une ligne (`sh -c`, `eval`). Un argument est lu mot à mot : il peut porter
+  une ligne entière. Une seule liste y échappe, celle des programmes qui ne font que lire, chercher ou écrire à l'écran
+  (`cat`, `head`, `tail`, `wc`, `ls`, `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`,
+  `sort`, `sed` et `awk` n'y sont pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et
+  un mode de construction (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand
+  l'analyseur ou le shell nous échappe, quand seul le shell saura nommer le programme, et pour tout appel où l'utilisateur
+  a déjà cliqué (il ne partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne
+  garde que `rm`, `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
-  En arrière-plan, chaque commande non ordinaire de la ligne se demande aussi par son propre motif : une règle qui permet
-  `ls *` ne permet plus `ls` suivi d'autre chose.
+  Une ligne se demande par chacune de ses commandes, dans `bash` comme en arrière-plan (où la ligne entière se demande en
+  plus) : une règle sur `npm install *` vaut dans `cd app && npm install x`, et `CI=1 npm install x` se demande avec et sans
+  ses variables.
+  Un sous-agent demande ce que son appelant devait demander. L'outil `task` écrit dans sa conversation les règles que
+  quelqu'un a écrites pour l'appelant (l'utilisateur, un mode, la conversation, le projet), sous un nom qu'aucun outil ne
+  demande (`kua_bash_de_l_appelant`) : elles ne permettent et ne refusent rien, elles empêchent la règle d'origine de
+  laisser partir. Un refus fait à l'appelant y devient une question. Elles passent d'un niveau à l'autre, et une reprise les
+  remplace. Un sous-agent qui a sa propre règle la garde, comme le veut Kilo.
   Le fil dit pourquoi c'est parti : « parce que la protection de Kua l'entoure » (origine `protection`).
   `migrateBashPermission` (Kilo) écrivait `bash: "allow"` dans les réglages d'un utilisateur qui en avait déjà : jamais pour
   Kua, qui a toujours demandé. Un `allow` écrit par une version d'avant ne se distingue pas d'un choix : il reste.
@@ -1164,14 +1175,19 @@ Marqués `kua_change` :
   `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
   `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.
   Modifié : `opencode/src/` `permission/index.ts`, `tool/shell.ts`, `kilocode/agent/index.ts`, `kilocode/config/config.ts`,
-  `kilocode/permission/provenance.ts`, `kilocode/session/prompt.ts`, `kilocode/tool/background-process.ts` ;
+  `kilocode/permission/provenance.ts`, `kilocode/session/prompt.ts`, `kilocode/tool/background-process.ts`,
+  `kilocode/tool/task.ts` ;
   `kilo-ui/src/components/tool-approval.tsx` ; `kilo-vscode/` `package.json`, `src/commands/toggle-auto-approve.ts`.
   Limites connues. C'est un garde-fou contre l'accident, pas une barrière : la liste reconnaît des mots, pas des intentions.
   Un script du projet, `node -e` ou `python -c` peuvent encore effacer ou changer des fichiers **dans le projet**, sans
   carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
   jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
-  ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée. À l'inverse,
-  chercher le mot « deploy » montre une carte de trop.
+  ainsi (`docker push`) n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
+  Une règle d'origine qui permet déjà garde son sens : `cp .env .env.bak` part par `cp *`, comme avant M12c-c. Une règle
+  écrite sur un programme ne vaut que s'il commence la commande : `env` ou `timeout` devant lui la cachent.
+  Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `sort` sur `release.ts`, `eslint src/deploy.ts`, un message de
+  commit ou un texte passé à `node -e` qui contient `rm` ; un sous-agent lancé par un mode en lecture seule (Plan) demande
+  ce que ce mode refuse.
 - **Les programmes fournis par un projet (M12b-1)**. Un dépôt téléchargé peut nommer des programmes dans ses réglages ou en
   ranger à côté. Sur Mac, dans l'application, quand les réglages allument le bac (le bouton d'une conversation ne compte
   pas) : ils tournent dans le bac, ou ne tournent pas. Bac éteint par l'utilisateur : le premier lecteur ne change rien.
