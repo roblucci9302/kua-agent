@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Une autorite de certificats inventee, que le Mac de GitHub reconnait le temps des essais : le bac se juge sans joindre
 # aucun site. Elle change la confiance de toute la machine : jamais ailleurs que sur une machine jetable de GitHub.
-# Usage : kua/autorite-mac.sh poser|retirer <dossier>
-# « poser » y range un certificat bon et trois mauvais : <nom>.crt et <nom>.key, pour bon, autre-nom, perime, inconnu.
+# Elle n'est pas retiree : macOS attendrait un clic, et la machine disparait avec le run.
+# Usage : kua/autorite-mac.sh <dossier>
+# Y range un certificat bon et trois mauvais : <nom>.crt et <nom>.key, pour bon, autre-nom, perime, inconnu.
 set -euo pipefail
 
-GESTE="${1:?geste manquant}"
-DOSSIER="${2:?dossier manquant}"
+DOSSIER="${1:?dossier manquant}"
 [[ "$(uname)" == "Darwin" && "${GITHUB_ACTIONS:-}" == "true" ]] \
   || { echo "::error::Cette autorite ne se pose que sur un Mac jetable de GitHub"; exit 1; }
 
@@ -30,13 +30,12 @@ FIN
     -startdate "$4" -enddate "$5" -in "$1.csr" -out "$1.crt"
 }
 
-poser() {
-  mkdir -p "${DOSSIER}"
-  cd "${DOSSIER}"
-  : > index.txt
-  echo 1000 > serial
-  # `openssl ca` : la seule commande du Mac qui date un certificat dans le passe.
-  cat > openssl.cnf <<'FIN'
+mkdir -p "${DOSSIER}"
+cd "${DOSSIER}"
+: > index.txt
+echo 1000 > serial
+# `openssl ca` : la seule commande du Mac qui date un certificat dans le passe.
+cat > openssl.cnf <<'FIN'
 [req]
 distinguished_name = sujet
 prompt = no
@@ -58,30 +57,14 @@ basicConstraints = critical,CA:TRUE
 keyUsage = critical,keyCertSign,cRLSign
 subjectKeyIdentifier = hash
 FIN
-  local hier demain
-  hier="$(date -u -v-1d +%Y%m%d%H%M%SZ)"
-  demain="$(date -u -v+1d +%Y%m%d%H%M%SZ)"
-  autorite reconnue "Kua essai reconnue"
-  autorite ignoree "Kua essai ignoree"
-  certificat bon localhost reconnue "${hier}" "${demain}"
-  certificat autre-nom autre.invalid reconnue "${hier}" "${demain}"
-  certificat perime localhost reconnue 20240101000000Z 20240201000000Z
-  certificat inconnu localhost ignoree "${hier}" "${demain}"
-  # Plus personne ne signe avec elles.
-  rm reconnue.key ignoree.key
-  sudo security add-trusted-cert -d -r trustRoot -k "${TROUSSEAU}" reconnue.crt
-}
-
-retirer() {
-  cd "${DOSSIER}"
-  if [[ -f reconnue.crt ]]; then
-    sudo security remove-trusted-cert -d reconnue.crt || true
-    sudo security delete-certificate -c "Kua essai reconnue" "${TROUSSEAU}" || true
-  fi
-}
-
-case "${GESTE}" in
-  poser) poser ;;
-  retirer) retirer ;;
-  *) echo "::error::Geste inconnu : ${GESTE}"; exit 1 ;;
-esac
+hier="$(date -u -v-1d +%Y%m%d%H%M%SZ)"
+demain="$(date -u -v+1d +%Y%m%d%H%M%SZ)"
+autorite reconnue "Kua essai reconnue"
+autorite ignoree "Kua essai ignoree"
+certificat bon localhost reconnue "${hier}" "${demain}"
+certificat autre-nom autre.invalid reconnue "${hier}" "${demain}"
+certificat perime localhost reconnue 20240101000000Z 20240201000000Z
+certificat inconnu localhost ignoree "${hier}" "${demain}"
+# Plus personne ne signe avec elles.
+rm reconnue.key ignoree.key
+sudo security add-trusted-cert -d -r trustRoot -k "${TROUSSEAU}" reconnue.crt
