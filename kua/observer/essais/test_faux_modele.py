@@ -243,6 +243,29 @@ MOT_PANNE = "kua-scenario:panne"
 CODE_EN_LIGNE = re.compile(r"`[^`\n]+`")
 
 
+class TestPagesServies(unittest.TestCase):
+    setUp = Serveur.setUp
+    tearDown = Serveur.tearDown
+
+    def lire(self, chemin):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", chemin)
+        r = c.getresponse()
+        return r.status, r.read().decode()
+
+    def test_chaque_demande_de_page_est_servie_et_journalisee(self):
+        for chemin, texte in faux_modele.PAGES.items():
+            self.assertEqual(self.lire(chemin), (200, texte))
+        with open(self.journal, encoding="utf-8") as f:
+            self.assertEqual([json.loads(ligne)["page"] for ligne in f], list(faux_modele.PAGES))
+
+    def test_les_autres_routes_ne_sont_pas_journalisees(self):
+        self.assertEqual(self.lire("/etat")[0], 200)
+        self.assertEqual(self.lire("/v1/models")[0], 200)
+        self.assertEqual(self.lire("/page-du-banc")[0], 404)
+        self.assertFalse(os.path.exists(self.journal))
+
+
 class TestScenarioLent(unittest.TestCase):
     """Scénario « réponse lente » du banc d'essai (fiche N2) : quatre morceaux espacés de 1,5 s,
     dont un code en ligne, choisi par un mot du dernier message de l'utilisateur seulement."""
@@ -740,6 +763,20 @@ class CapacitesDeux(unittest.TestCase):
                 messages += self.appel("bash", "")
             self.assertEqual(self.decider(messages)["texte"], texte)
             self.assertEqual(self.decider(messages, noms=())["type"], "texte")
+
+    def test_page_web_demandee_par_une_adresse_de_ce_serveur(self):
+        for question, url, texte in (
+            ("page-web", "http://0.0.0.0:4321/page-du-banc?essai=1", faux_modele.REPONSE_PAGE),
+            ("page-web-autre", "http://0.0.0.0:4321/autre-page-du-banc?essai=2", faux_modele.REPONSE_AUTRE),
+            ("page-web-temoin", "http://127.0.0.1:4321/page-du-banc?essai=1", faux_modele.REPONSE_PAGE),
+        ):
+            messages = [self.demande(f"kua-scenario:{question} Lis.")]
+            corps = requete(messages)
+            corps["tools"] = [{"type": "function", "function": {"name": "webfetch"}}]
+            r = faux_modele.decider(corps, DOSSIER, port=4321)
+            self.assertEqual((r["nom"], r["arguments"]["url"]), ("webfetch", url))
+            corps["messages"] = messages + self.appel("webfetch", "")
+            self.assertEqual(faux_modele.decider(corps, DOSSIER, port=4321)["texte"], texte)
 
     def test_serveur_de_fond_lance_puis_relance_avec_et_sans_demande(self):
         lancer = self.demande("kua-scenario:fond-lancer Lance.")

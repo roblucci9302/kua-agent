@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : une page de la machine se lit sans demande, la vérification doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d'accord disparaît et la commande n'est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : je lui demande une page qui ne demande aucun accord, en attendant la demande",
+      "attendu": "Aucune demande ne paraît : cette étape doit être rouge",
+      "mode": "agent-page-web-temoin",
+      "langue": "fr"
+    }
+  ]
+}

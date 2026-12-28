@@ -178,7 +178,11 @@ Ajouté :
   il ferait un second refus), une demande servie dont le faux modèle annonce
   une grosse dépense (`kua-scenario:plafond`), la suivante refusée ; la carte dit la limite et l'heure, sans bouton, ni
   couverte ni coupée, et rien de plus ne part au faux modèle. Kua y tourne à l'heure de Kolkata, résumé automatique
-  coupé pour ce seul mode. Repères de
+  coupé pour ce seul mode. Parcours
+  `agent-page-web` (M12c-2, scénario `page-web.json`, témoin `temoin-page-web.json`, qui doit sortir rouge) : le faux
+  modèle demande une page à son propre serveur par `0.0.0.0`, site inconnu pour la règle ; la carte nomme le site et
+  montre l'adresse entière, rien n'est parti ; refusée, rien ne part ; redemandée et acceptée, la page est lue une fois,
+  puis une autre adresse du même site sans carte. Repères de
   l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Une étape de la connexion manquée écrit aussi les

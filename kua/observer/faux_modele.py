@@ -50,6 +50,8 @@ Scénario « registre-<n> » (M12c-b2, MOT_REGISTRE) : COMMANDE_REGISTRE, puis u
 résultats qui suivent la demande : Kua rouvert reprend sa conversation.
 Scénario « travail » (M12c-c, kua/ecran/sans-carte.mjs) : COMMANDES_TRAVAIL, l'une après l'autre, puis TEXTE_TRAVAIL.
 « efface » : COMMANDE_AVANT_EFFACER, puis COMMANDE_EFFACER ; « efface-encore » : la seconde seulement ; puis TEXTE_EFFACE.
+« page-web » : webfetch sur ce serveur par 0.0.0.0, puis REPONSE_PAGE ; « -autre » : une seconde adresse du même site ;
+« -temoin » : par 127.0.0.1. Ces pages sont servies en GET, et chaque demande est journalisée (champ « page »).
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -282,6 +284,14 @@ MOT_EFFACE = "kua-scenario:efface"
 COMMANDE_AVANT_EFFACER = "printf 'avant\\n' >> kua-banc-avant.txt"
 COMMANDE_EFFACER = "rm kua-banc-a-garder.txt"
 TEXTE_EFFACE = "Réponse du faux modèle après avoir effacé."
+# La carte d'une page d'un site inconnu (kua/ecran/page-web.mjs, qui compare ces textes). 0.0.0.0 joint ce serveur et reste
+# un site inconnu pour la règle ; « -temoin » passe par 127.0.0.1, qui ne demande rien.
+MOT_PAGE = "kua-scenario:page-web"
+CHEMIN_PAGE = "/page-du-banc?essai=1"
+CHEMIN_AUTRE = "/autre-page-du-banc?essai=2"
+PAGES = {CHEMIN_PAGE: "Page du banc de Kua, repere 4827.", CHEMIN_AUTRE: "Autre page du banc de Kua, repere 5938."}
+REPONSE_PAGE = "Réponse du faux modèle après la page lue."
+REPONSE_AUTRE = "Réponse du faux modèle après l'autre page."
 
 
 def _texte_simple(texte, **reste):
@@ -454,7 +464,20 @@ def _decider_fond(corps, question):
     return _outil("background_process", {"action": "restart", "id": processus, **demande}, outils)
 
 
-def decider(corps, dossier, temoin_panne=None):
+def _decider_page(corps, question, port):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    autre = MOT_PAGE + "-autre" in question
+    _, resultats = _depuis_la_demande(corps)
+    if resultats:
+        return _texte_simple(REPONSE_AUTRE if autre else REPONSE_PAGE)
+    hote = "127.0.0.1" if MOT_PAGE + "-temoin" in question else "0.0.0.0"
+    url = f"http://{hote}:{port}{CHEMIN_AUTRE if autre else CHEMIN_PAGE}"
+    return _outil("webfetch", {"url": url, "format": "text"}, outils)
+
+
+def decider(corps, dossier, temoin_panne=None, port=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
     # Avant tout : la demande de résumé porte la conversation, donc ses mots de scénario.
@@ -482,6 +505,8 @@ def decider(corps, dossier, temoin_panne=None):
     if MOT_EFFACE in question:
         avant = [] if MOT_EFFACE + "-encore" in question else [COMMANDE_AVANT_EFFACER]
         return _decider_suite(corps, [*avant, COMMANDE_EFFACER], TEXTE_EFFACE)
+    if MOT_PAGE in question:
+        return _decider_page(corps, question, port)
     if MOT_FOND in question:
         return _decider_fond(corps, question)
     if MOT_ARRIERE in question:
@@ -654,7 +679,11 @@ def _gestionnaire(etat):
             self.wfile.write(donnees)
 
         def do_GET(self):
-            if self.path == "/etat":
+            if self.path in PAGES:
+                # Notée avant d'être servie : qui a reçu la page la trouve au journal.
+                etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
+                self._envoyer(200, PAGES[self.path], "text/plain; charset=utf-8")
+            elif self.path == "/etat":
                 self._envoyer(200, json.dumps(etat.vue()))
             elif self.path.rstrip("/").endswith("/models"):
                 self._envoyer(200, json.dumps({"object": "list", "data": [{"id": MODELE, "object": "model"}]}))
@@ -678,7 +707,7 @@ def _gestionnaire(etat):
                 etat.noter(entree)
                 self._envoyer(400, json.dumps({"error": {"message": "corps illisible"}}))
                 return
-            decision = decider(corps, etat.dossier, etat.temoin_panne)
+            decision = decider(corps, etat.dossier, etat.temoin_panne, self.server.server_port)
             messages = corps.get("messages") or []
             derniere = next((m for m in reversed(messages) if m.get("role") == "user"), {})
             contenu = derniere.get("content")
