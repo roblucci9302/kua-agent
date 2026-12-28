@@ -76,7 +76,8 @@ const projet = z.object({ configFileName: z.string().default(""), fileNames: z.a
 export type Faute = z.infer<typeof fautes>[number]
 export interface Texte {
   readonly file: string
-  readonly texte: string
+  /** Absent : le programme lit lui-même le disque, dans le bac. */
+  readonly texte?: string
 }
 
 /** Le programme a refusé une demande ; il sert encore. */
@@ -86,6 +87,7 @@ export class Tsserver {
   private readonly attentes = new Map<number, { rendre: (corps: unknown) => void; refuser: (cause: Error) => void }>()
   private recu: Buffer = Buffer.alloc(0)
   private numero = 0
+  private readonly ouverts = new Set<string>()
   private fin?: Error
 
   private constructor(private readonly programme: ReturnType<typeof spawn>) {
@@ -120,10 +122,24 @@ export class Tsserver {
     return serveur
   }
 
-  /** Donne ces textes, quel que soit le contenu du disque, et referme ceux de `fermer`. */
-  ouvrir(textes: readonly Texte[], dossier: string, fermer: readonly string[] = []) {
+  /** Un fichier déjà ouvert garderait son texte : `toutFermer` d'abord, pour le relire sur le disque. */
+  ouvrir(textes: readonly Texte[], dossier: string) {
+    for (const { file } of textes) this.ouverts.add(file)
     const openFiles = textes.map(({ file, texte }) => ({ file, fileContent: texte, projectRootPath: dossier }))
-    return this.demander("updateOpen", { openFiles, changedFiles: [], closedFiles: fermer })
+    return this.demander("updateOpen", { openFiles, changedFiles: [], closedFiles: [] })
+  }
+
+  /**
+   * Referme tout ; le prochain usage de ces fichiers les relit sur le disque. TypeScript ne relit pas de lui-même un texte qui
+   * en venait déjà (`ownFileText`, `server/scriptInfo.ts`, 5.8 et 6.0) : la retouche vide lui dit que ce n'est plus le sien.
+   */
+  async toutFermer() {
+    const files = [...this.ouverts]
+    this.ouverts.clear()
+    if (files.length === 0) return
+    const debut = { line: 1, offset: 1 }
+    const changedFiles = files.map((fileName) => ({ fileName, textChanges: [{ start: debut, end: debut, newText: "" }] }))
+    await this.demander("updateOpen", { openFiles: [], changedFiles, closedFiles: files })
   }
 
   syntaxe(file: string): Promise<Faute[]> {

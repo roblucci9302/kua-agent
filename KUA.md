@@ -1634,7 +1634,11 @@ Marqués `kua_change` :
   (`introuvable`) le lit depuis le dossier du moteur, pas du projet.
 - **L'agent voit les erreurs de code qu'il vient d'ajouter (M12b-3c)**. Après chaque écriture d'un fichier TypeScript ou
   JavaScript, il reçoit, sans réglage, les fautes d'écriture du fichier et ses erreurs de types NOUVELLES par rapport au texte
-  d'avant, que les trois outils passent à `lsp.diagnostics`. Le programme est le `tsserver` livré avec Kua, lancé par
+  d'avant, que les trois outils passent à `lsp.diagnostics`. Ce texte reste la référence jusqu'à ce que le fichier soit jugé sans
+  erreur nouvelle : une correction ratée est redite, une faute tue au premier chargement est dite à l'écriture suivante. Un import
+  dont le chemin désigne un fichier que l'agent a retiré du même geste est toujours une erreur nouvelle. Le moteur ne lit ici le
+  contenu d'aucun fichier (sa taille seule) : `tsserver` lit le disque lui-même, dans le bac. Un fichier qui aurait dû être vérifié
+  et ne l'a pas été est nommé à l'agent en une ligne, une seule fois si le vérificateur est coupé. Le programme est le `tsserver` livré avec Kua, lancé par
   l'exécutable de l'éditeur (`ELECTRON_RUN_AS_NODE=1`), un par projet ouvert, dans le bac des vérificateurs (lot C) : pas de
   réseau, aucun module de `tsconfig`, jamais le TypeScript du projet. Les deux chemins viennent de l'extension par
   `KUA_TSSERVER_EXECUTABLE` et `KUA_TSSERVER_SCRIPT`, retirées de ce que reçoivent les autres programmes. Rien ne part sans ces
@@ -1642,14 +1646,17 @@ Marqués `kua_change` :
   l'emporte : `lsp` à `false`, `typescript` désactivé, un serveur à lui pour ces fichiers ; seul `ts-check`, trop lent pour
   répondre, ne le remplace pas. Il démarre dès que l'agent lit un tel fichier.
   Bornes (`BORNES`, `erreurs-de-code.ts`) : l'agent attend 5 s au plus par appel, patch entier compris, et une réponse en retard
-  est jetée ; arrêt après 5 min sans usage ; 1 Go de mémoire ; au-delà de 4 000 fichiers, de trois retards de suite ou d'un second
+  est jetée ; arrêt après 5 min sans usage ; 1 Go de mémoire ; 200 textes de référence et 10 millions de caractères par projet, le
+  plus ancien oublié d'abord ; un fichier de plus d'un million de caractères n'est pas vérifié ; au-delà de 4 000 fichiers, de trois retards de suite ou d'un second
   arrêt, il est coupé pour ce projet et l'utilisateur l'apprend. Un message cite le projet : il tient sur une ligne de 400
   caractères, et ses chevrons deviennent `‹ ›`, pour ne fermer aucune balise.
   À nous : `opencode/src/kua/erreurs-de-code.ts` (les règles), `tsserver.ts` (le programme), une phrase de `projet-textes.ts`.
   Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `tool/write.ts`, `tool/edit.ts`, `tool/apply_patch.ts`, `kilocode/process/env.ts`.
   Essais : `opencode/test/kua/erreurs-de-code.test.ts` (faux programme, puis le vrai du dépôt), `erreurs-de-code-reel.test.ts` (vrai bac).
   Limites. TypeScript et JavaScript seulement, hors projets Deno ; les erreurs causées dans un fichier que l'agent n'a pas écrit
-  ne sont pas dites ; un fichier déplacé compte comme neuf. Un `tsconfig` écrit pour TypeScript 5 sans `strict` est jugé avec la
+  ne sont pas dites ; un fichier déplacé compte comme neuf. Une faute que l'utilisateur ajoute à la main entre deux écritures de
+  l'agent est dite aussi, tant que le fichier n'a pas été jugé sans erreur nouvelle. Un import par alias (`paths`) d'un fichier
+  retiré n'est pas reconnu. Un fichier que le bac ne laisse pas lire est jugé vide, donc sans erreur. Un `tsconfig` écrit pour TypeScript 5 sans `strict` est jugé avec la
   rigueur de TypeScript 6 : du code neuf et juste peut y recevoir une fausse erreur. Les types de Node absents (2580, 2591) ne sont
   jamais dits ; sans `node_modules`, les paquets introuvables non plus. Un gros projet peut n'être servi qu'après son chargement.
 - **La racine d'un projet (M12b-1)** est le dossier qui porte son `.git`, trouvé en remontant depuis le dossier ouvert, liens

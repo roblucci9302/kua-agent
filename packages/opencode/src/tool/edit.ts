@@ -19,6 +19,7 @@ import { assertExternalDirectoryEffect } from "./external-directory"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Bom from "@/util/bom"
 import { filterDiagnostics } from "./diagnostics" // kilocode_change
+import { nonVerifies } from "@/kua/erreurs-de-code" // kua_change: M12b-3c
 import { ConfigValidation } from "../kilocode/config-validation" // kilocode_change
 import * as EncodedIO from "../kilocode/tool/encoded-io" // kilocode_change
 import * as Encoding from "../kilocode/encoding" // kilocode_change
@@ -221,11 +222,12 @@ export const EditTool = Tool.define(
 
           let output = "Edit applied successfully."
           yield* lsp.touchFile(filePath, "document")
-          const diagnostics = yield* lsp.diagnostics([{ file: filePath, avant: contentOld }]) // kua_change: M12b-3c, the text before
+          const diagnostics = yield* lsp.diagnostics([{ file: filePath, avant: contentOld, apres: contentNew }]) // kua_change: M12b-3c, the text before and after
           const normalizedFilePath = FSUtil.normalizePath(filePath)
           const block = LSP.Diagnostic.report(filePath, diagnostics[normalizedFilePath] ?? [])
           if (block) output += `\n\nLSP errors detected in this file, please fix:\n${block}`
           output += yield* Effect.promise(() => ConfigValidation.check(filePath)) // kilocode_change
+          output += nonVerifies(diagnostics) // kua_change: M12b-3c
 
           return {
             metadata: {

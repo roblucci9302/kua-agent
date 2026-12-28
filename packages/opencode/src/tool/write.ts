@@ -14,6 +14,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { trimDiff, buildFileDiff } from "./edit" // kilocode_change
 import { assertExternalDirectoryEffect } from "./external-directory"
 import { filterDiagnostics } from "./diagnostics" // kilocode_change
+import { nonVerifies } from "@/kua/erreurs-de-code" // kua_change: M12b-3c
 import { ConfigValidation } from "../kilocode/config-validation" // kilocode_change
 import * as EncodedIO from "../kilocode/tool/encoded-io" // kilocode_change
 import { assertMutablePath } from "../kilocode/agent-manager/protection" // kilocode_change
@@ -84,7 +85,7 @@ export const WriteTool = Tool.define(
 
           let output = "Wrote file successfully."
           yield* lsp.touchFile(filepath, "document")
-          const diagnostics = yield* lsp.diagnostics([{ file: filepath, avant: contentOld }]) // kua_change: M12b-3c, the text before
+          const diagnostics = yield* lsp.diagnostics([{ file: filepath, avant: contentOld, apres: contentNew }]) // kua_change: M12b-3c, the text before and after
           const normalizedFilepath = FSUtil.normalizePath(filepath)
           let projectDiagnosticsCount = 0
           for (const [file, issues] of Object.entries(diagnostics)) {
@@ -100,6 +101,7 @@ export const WriteTool = Tool.define(
             output += `\n\nLSP errors detected in other files:\n${block}`
           }
           output += yield* Effect.promise(() => ConfigValidation.check(filepath)) // kilocode_change
+          output += nonVerifies(diagnostics) // kua_change: M12b-3c
 
           return {
             title: path.relative(instance.worktree, filepath),

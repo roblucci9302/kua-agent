@@ -127,7 +127,8 @@ export interface Interface {
   readonly hasClients: (file: string) => Effect.Effect<boolean>
   readonly touchFile: (input: string, diagnostics?: "document" | "full") => Effect.Effect<void>
   // kua_change: M12b-3c, `ecrits`: the files a tool has just written; their new code errors are added, for this call only
-  readonly diagnostics: (ecrits?: readonly Ecrit[]) => Effect.Effect<Record<string, LSPClient.Diagnostic[]>>
+  // kua_change: M12b-3c, `retires`: the files it has deleted or moved away in the same call
+  readonly diagnostics: (ecrits?: readonly Ecrit[], retires?: readonly string[]) => Effect.Effect<Record<string, LSPClient.Diagnostic[]>>
   readonly hover: (input: LocInput) => Effect.Effect<any>
   readonly definition: (input: LocInput) => Effect.Effect<any[]>
   readonly references: (input: LocInput) => Effect.Effect<any[]>
@@ -418,7 +419,7 @@ const layer = Layer.effect(
       if (!diagnostics) yield* chaufferLeCode(yield* etatDuCode(), input) // kua_change: M12b-3c, the agent reads this file
     })
 
-    const diagnostics = Effect.fn("LSP.diagnostics")(function* (ecrits: readonly Ecrit[] = []) { // kua_change: M12b-3c, `ecrits`
+    const diagnostics = Effect.fn("LSP.diagnostics")(function* (ecrits: readonly Ecrit[] = [], retires: readonly string[] = []) { // kua_change: M12b-3c, both arguments
       const results: Record<string, LSPClient.Diagnostic[]> = {}
       const all = yield* runAll(async (client) => client.diagnostics)
       for (const result of all) {
@@ -429,7 +430,7 @@ const layer = Layer.effect(
         }
       }
       // kua_change: start - M12b-3c
-      for (const [file, neuves] of yield* erreursDuCode(yield* etatDuCode(), ecrits)) {
+      for (const [file, neuves] of yield* erreursDuCode(yield* etatDuCode(), ecrits, retires)) {
         const p = FSUtil.normalizePath(file)
         results[p] = fondre(results[p], neuves)
       }

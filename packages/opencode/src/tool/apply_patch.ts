@@ -13,6 +13,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import DESCRIPTION from "./apply_patch.txt"
 import { FileSystem } from "@opencode-ai/core/filesystem"
 import { filterDiagnostics } from "./diagnostics" // kilocode_change
+import { nonVerifies } from "@/kua/erreurs-de-code" // kua_change: M12b-3c
 import { ConfigValidation } from "../kilocode/config-validation" // kilocode_change
 import * as EncodedIO from "../kilocode/tool/encoded-io" // kilocode_change
 import { Format } from "../format"
@@ -304,13 +305,17 @@ export const ApplyPatchTool = Tool.define(
         const target = change.movePath ?? change.filePath
         yield* lsp.touchFile(target, "document")
       }
-      // kua_change: start - M12b-3c, the texts before; a moved file counts as new, its old imports started elsewhere
+      // kua_change: start - M12b-3c, the texts before and after, then the files that are gone
+      // A moved file counts as new: its old imports started elsewhere
       const diagnostics = yield* lsp.diagnostics(
         fileChanges
           .filter(({ type }) => type !== "delete")
-          .map(({ filePath, movePath, oldContent }) =>
-            movePath ? { file: movePath, avant: "" } : { file: filePath, avant: oldContent },
-          ),
+          .map(({ filePath, movePath, oldContent, newContent }) => ({
+            file: movePath ?? filePath,
+            avant: movePath ? "" : oldContent,
+            apres: newContent,
+          })),
+        fileChanges.filter(({ type }) => type === "delete" || type === "move").map(({ filePath }) => filePath),
       )
       // kua_change: end
 
@@ -348,6 +353,7 @@ export const ApplyPatchTool = Tool.define(
         output += yield* Effect.promise(() => ConfigValidation.check(changed.movePath ?? changed.filePath))
       }
       // kilocode_change end
+      output += nonVerifies(diagnostics) // kua_change: M12b-3c
 
       return {
         title: output,
