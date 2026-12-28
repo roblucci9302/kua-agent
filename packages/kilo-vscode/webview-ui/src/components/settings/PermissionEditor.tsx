@@ -119,7 +119,8 @@ const GROUPED_TOOLS: GroupedToolDef[] = [
 
 const TRAILING_TOOLS: ToolDef[] = [
   { id: "websearch", descriptionKey: "settings.autoApprove.tool.websearch" },
-  { id: "webfetch", descriptionKey: "settings.autoApprove.tool.webfetch" },
+  // kua_change: changer le niveau garde les sites que l'utilisateur a nommés dans ses réglages
+  { id: "webfetch", descriptionKey: "settings.autoApprove.tool.webfetch", preserveExceptions: true },
   { id: "browser_open", descriptionKey: "settings.autoApprove.tool.browser_open", preserveExceptions: true },
   { id: "doom_loop", descriptionKey: "settings.autoApprove.tool.doom_loop" },
 ]

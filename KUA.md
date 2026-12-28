@@ -1222,7 +1222,9 @@ Marqués `kua_change` :
   comme une adresse neuve ; la question ne compte pas dans le délai de la lecture. Des lectures faites à la fois sur un même
   site ne posent qu'une carte.
   Un refus écrit gagne. Une permission large (`*`), un préréglage ou « Tout permettre » ne lève pas la carte ; une permission qui
-  nomme le site (`https://doc.exemple.com/*`) suffit, pour ce qu'elle couvre. Une adresse avec identifiants est refusée.
+  nomme le site (`https://doc.exemple.com/*`) suffit, pour ce qu'elle couvre. Les réglages acceptent maintenant une adresse sous
+  `webfetch`, comme sous `bash` (`core/src/v1/config/permission.ts`), et changer le niveau à l'écran la garde
+  (`PermissionEditor.tsx`). Une adresse avec identifiants est refusée.
   À nous : `opencode/src/kua/pages.ts` (la règle, la mémoire) et `pages-lecture.ts` (la question, les renvois) ;
   `kilo-vscode/webview-ui/src/kua/page-web.tsx` ; essais `pages-web.test.ts` (moteur et panneau).
   Modifié : `opencode/src/` `tool/webfetch.ts`, `tool/websearch.ts`, `permission/index.ts`, `session/tools.ts` (la conversation
