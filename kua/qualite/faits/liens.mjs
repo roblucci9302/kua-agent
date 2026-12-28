@@ -41,7 +41,19 @@ function atteints(liens, depart) {
   return vus
 }
 
+/** « require » ne se suit pas comme un import : un rond pourrait passer inaperçu. */
+function requiert({ source }) {
+  let oui = false
+  visiter(source, (n) => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "require") oui = true
+  })
+  return oui
+}
+
 export function cercles(projet) {
+  if (projet.fichiers.some((f) => !f.essai && /\.c?jsx?$/.test(f.chemin) && requiert(f))) {
+    return { raison: "du JavaScript charge ses fichiers par « require », qui n'est pas suivi" }
+  }
   const liens = graphe(projet)
   const portee = new Map([...liens.keys()].map((chemin) => [chemin, atteints(liens, chemin)]))
   const constats = new Map()

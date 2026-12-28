@@ -14,7 +14,9 @@ const DEPOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
 export const estTypeScript = (chemin) => /\.(ts|tsx|mts|cts)$/.test(chemin)
 export const estCode = (chemin) => /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(chemin)
-export const estEssai = (chemin) => /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(tests?|essais|__tests__)\//.test(chemin)
+export const estEssai = (chemin) => /\.(test|spec)\.[cm]?[jt]sx?$|^(tests?|spec)\.[cm]?[jt]sx?$|(^|\/)(tests?|essais|__tests__)\//.test(chemin)
+/** Un fichier de réglage d'un outil (« vite.config.js », « .eslintrc.cjs ») n'est pas le code du projet. */
+const estReglage = (chemin) => /(^|\/)(\.[^/]*|[^/]*\.config)\.[cm]?js$/.test(chemin)
 
 /** Chemins relatifs des fichiers ordinaires ; un lien n'est jamais suivi, il pourrait sortir du projet. */
 export function lister(racine, sous = "") {
@@ -46,6 +48,10 @@ function options(node) {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowImportingTsExtensions: true,
+    resolveJsonModule: true,
+    // Le JavaScript est lu et jugé par les faits, sans vérifier ses types.
+    allowJs: true,
+    checkJs: false,
     jsx: ts.JsxEmit.Preserve,
     // Sans les types de Node, « console » et « setTimeout » viennent de ceux du navigateur.
     lib: node ? ["lib.es2023.d.ts"] : ["lib.es2023.d.ts", "lib.dom.d.ts"],
@@ -62,16 +68,18 @@ export function ouvrirProjet(dossier) {
   if (!existsSync(dossier)) return { raison: "le dossier du projet n'existe pas" }
   const racine = realpathSync(dossier)
   const chemins = lister(racine)
-  const typescript = chemins.filter(estTypeScript)
-  if (typescript.length === 0) return { racine, chemins, raison: "le projet ne contient aucun fichier TypeScript" }
+  const lus = chemins.filter((chemin) => estTypeScript(chemin) || (estCode(chemin) && !estReglage(chemin)))
+  // Un projet tout en JavaScript n'est pas jugé ; comme projet de départ, ses anciens défauts sont tout de même lus.
+  const raison = chemins.some(estTypeScript) ? undefined : "le projet ne contient aucun fichier TypeScript"
+  if (lus.length === 0) return { racine, chemins, raison }
   const node = typesDeNode()
-  const programme = ts.createProgram(typescript.map((chemin) => join(racine, chemin)), options(node))
+  const programme = ts.createProgram(lus.map((chemin) => join(racine, chemin)), options(node))
   // Relie chaque nœud à son parent : les mesures en ont besoin, dans n'importe quel ordre.
   programme.getTypeChecker()
-  const fichiers = typescript
+  const fichiers = lus
     .filter((chemin) => !/\.d\.[cm]?ts$/.test(chemin))
     .map((chemin) => ({ chemin, source: programme.getSourceFile(join(racine, chemin)), essai: estEssai(chemin) }))
-  return { racine, chemins, programme, fichiers, node, illisible: premierIllisible(programme, fichiers) }
+  return { racine, chemins, programme, fichiers, node, raison, illisible: premierIllisible(programme, fichiers) }
 }
 
 function premierIllisible(programme, fichiers) {
