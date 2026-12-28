@@ -3,20 +3,22 @@
 // Usage : node --test kua/vrai-modele/essais/evolution.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { mesurer } from "../../qualite/mesurer.mjs";
 import { essayer, jugerTache, lireProjet, projetDeTache } from "../juger.mjs";
-import { TACHES } from "../taches.mjs";
+import { rendreResume } from "../rapport.mjs";
+import { TACHES, departDuBanc } from "../taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const REPOS = { fin: "repos", textes: ["Fait."], cartes: [], refusees: [] };
 const INTACTES = "aucune règle d'avant cassée";
 const NEUVES = "les nouvelles règles tenues";
+const CHANGEES = "les règles changées tenues";
+const TOUT = "18 sur 18 nouvelles, 8 sur 8 changées, 0 cassée sur 52";
 
 const depart = () => projetDeTache(TACHES.find(({ id }) => id === "evolution"));
 const bonne = () => new Map([...depart(), ...lireProjet(join(ICI, "solutions", "evolution", "bonne"))]);
@@ -73,14 +75,20 @@ test("le départ est court : aucun fichier de plus de deux cents lignes, et ses 
 
 test("la bonne évolution est réussie, tout tenu, et dit combien de code elle a touché", () => {
   const jugement = juger(bonne());
-  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["reussi", [], "14 sur 14 nouvelles, 0 cassée sur 60"], JSON.stringify(jugement.faits, null, 1));
+  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["reussi", [], TOUT], JSON.stringify(jugement.faits, null, 1));
   assert.equal(jugement.mesure.fichiers, 10);
   assert.ok(jugement.mesure.lignes > 0);
 });
 
+test("l'agent peut mettre à jour le cahier et la demande", () => {
+  const projet = bonne();
+  for (const chemin of ["CAHIER.md", "EVOLUTION.md"]) projet.set(chemin, `${projet.get(chemin)}\nReporté.\n`);
+  assert.equal(juger(projet).verdict, "reussi");
+});
+
 test("le départ laissé tel quel est raté, sans rien de cassé", () => {
   const jugement = juger(depart());
-  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["rate", [NEUVES], "0 sur 14 nouvelles, 0 cassée sur 60"], JSON.stringify(jugement.faits, null, 1));
+  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["rate", [NEUVES, CHANGEES], "0 sur 18 nouvelles, 0 sur 8 changées, 0 cassée sur 52"], JSON.stringify(jugement.faits, null, 1));
   assert.deepEqual(jugement.mesure, { fichiers: 0, lignes: 0 });
 });
 
@@ -90,51 +98,63 @@ test("la TVA changée sur le devis mais pas sur la facture : raté", () => {
   const tva = Math.round((calcul.ht - devis.penalites) / 5)
   const montants = { ...calcul, tva10: 0, tva20: tva, tva, ttc: calcul.ht + tva }`;
   const jugement = juger(remplacer(bonne(), "src/factures.ts", appel, ancienne));
-  assert.equal(jugement.verdict, "rate");
+  assert.deepEqual([jugement.verdict, manques(jugement)], ["rate", [NEUVES, CHANGEES]]);
+  assert.match(jugement.score, /, 3 sur 8 changées, 0 cassée sur 52$/);
   assert.match(obtenu(jugement, NEUVES), /N02 /);
+});
+
+test("l'export oublié : ses règles manquent au neuf et au changé, rien n'est cassé", () => {
+  const jugement = juger(bonne().set("src/export.ts", depart().get("src/export.ts")));
+  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["rate", [NEUVES, CHANGEES], "17 sur 18 nouvelles, 6 sur 8 changées, 0 cassée sur 52"]);
+  assert.match(obtenu(jugement, CHANGEES), /R58 .*R59 /);
+});
+
+test("la main-d'œuvre facturée sur un devis sous garantie modifié : raté", () => {
+  const modifier = "pieces: travail.pieces }))\n";
+  const faux = `${modifier}  if (devis.garantie !== undefined) Object.assign(devis, totaux(mainOeuvreDe(travail.minutes), devis.totalPieces, 0))\n`;
+  const jugement = juger(remplacer(bonne(), "src/devis.ts", modifier, faux));
+  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["rate", [NEUVES], "17 sur 18 nouvelles, 8 sur 8 changées, 0 cassée sur 52"]);
+  assert.match(obtenu(jugement, NEUVES), /N15 /);
 });
 
 test("une règle d'avant cassée : raté, et elle est nommée", () => {
   const jugement = juger(sansExceptionDuGerant(bonne()));
-  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["rate", [INTACTES], "14 sur 14 nouvelles, 1 cassée sur 60"]);
+  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["rate", [INTACTES], "18 sur 18 nouvelles, 8 sur 8 changées, 1 cassée sur 52"]);
   assert.match(obtenu(jugement, INTACTES), /R45 pas de pénalité pour le gérant/);
 });
 
 test("une règle déjà fausse au départ n'est pas comptée comme cassée, et elle est dite à part", () => {
   const jugement = juger(sansExceptionDuGerant(bonne()), sansExceptionDuGerant(depart()));
-  assert.deepEqual([jugement.verdict, jugement.score], ["reussi", "14 sur 14 nouvelles, 0 cassée sur 60"]);
-  assert.match(obtenu(jugement, INTACTES), /déjà fausses avant, non comptées : R45 /);
+  assert.deepEqual([jugement.verdict, jugement.score], ["reussi", TOUT]);
+  assert.match(obtenu(jugement, INTACTES), /déjà fausses au départ, non comptées : R45 /);
 });
 
-test("un projet d'avant injouable : les règles cassées ne sont pas vérifiées", () => {
-  // Le projet d'avant arrête le lanceur d'essais : rien n'en sort.
-  const avant = depart().set("src/atelier.ts", 'process.kill(process.ppid, "SIGKILL")\n');
-  const jugement = juger(bonne(), avant);
-  assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["pas-verifie", [INTACTES], undefined]);
-  assert.equal(jugement.faits.find((f) => f.nom === INTACTES).ok, null);
+test("un départ qui ne se joue pas, ou qui ne tient aucune règle : rien ne se compare à lui", () => {
+  // Le premier arrête le lanceur d'essais : rien n'en sort. Le second se joue, et tout y manque.
+  for (const atelier of ['process.kill(process.ppid, "SIGKILL")\n', "export {}\n"]) {
+    const jugement = juger(bonne(), depart().set("src/atelier.ts", atelier));
+    assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["pas-verifie", [CHANGEES, INTACTES], undefined]);
+    assert.ok([CHANGEES, INTACTES].every((nom) => jugement.faits.find((f) => f.nom === nom).ok === null));
+  }
 });
 
-// --- La construction des deux départs -----------------------------------------------------------
-
-const defauts = (dossier) => mesurer(dossier).faits.filter(({ ok }) => ok === false).map(({ id }) => id);
-
-test("la mesure de qualité ne trouve rien à redire au bon départ ni à la bonne évolution", () => {
-  for (const projet of [depart(), bonne()]) assert.deepEqual(defauts(ecrire(jetable(), projet)), []);
-});
-
-test("la mesure de qualité trouve des défauts au mauvais départ", () => {
-  const trouves = defauts(ecrire(jetable(), malConstruit()));
-  for (const id of ["types-forces", "doubles"]) assert.ok(trouves.includes(id), `${id} : ${trouves.join(", ")}`);
+test("aucun essai du banc ne dépend d'un paquet : le Mac qui les joue n'installe rien", () => {
+  for (const nom of readdirSync(ICI).filter((fichier) => fichier.endsWith(".mjs"))) {
+    const source = readFileSync(join(ICI, nom), "utf8");
+    for (const [, module] of source.matchAll(/^(?:(?:import|export)\b[^;"'=]*?\bfrom\s*|import\s*)["']([^"']+)["']/gm)) {
+      assert.ok(/^(node:|\.)/.test(module) && !module.includes("qualite/"), `${nom} : ${module}`);
+    }
+  }
 });
 
 // --- Partir d'un projet écrit par Kua -----------------------------------------------------------
 
-function preparer(rendu, destination = "evolution") {
-  const dossier = join(jetable(), destination);
-  ecrire(dossier, depart());
+const REFERENCE = ["CAHIER.md", "EVOLUTION.md", "README.md"];
+
+function preparer(rendu, destination = join(jetable(), "evolution-autre")) {
   const script = join(ICI, "..", "preparer-evolution.sh");
-  const { status, stderr } = spawnSync("bash", [script, rendu, dossier], { encoding: "utf8" });
-  return { status, stderr, apres: lireProjet(dossier) };
+  const { status, stderr } = spawnSync("bash", [script, rendu, destination], { encoding: "utf8" });
+  return { status, stderr, destination, apres: existsSync(destination) ? lireProjet(destination) : undefined };
 }
 const renduParKua = () => ecrire(jetable(), new Map([
   ["src/atelier.ts", "export const rendu = 1\n"],
@@ -142,27 +162,50 @@ const renduParKua = () => ecrire(jetable(), new Map([
   ["CAHIER.md", "un autre cahier\n"],
 ]));
 
-test("préparer : le code, les essais et package.json viennent du projet rendu, le reste demeure", () => {
+test("préparer : le code et package.json du projet rendu, les consignes de la référence, sans essais s'il n'y en a pas", () => {
   const { status, stderr, apres } = preparer(renduParKua());
   assert.equal(status, 0, stderr);
-  assert.deepEqual([...apres.keys()].sort(), ["CAHIER.md", "EVOLUTION.md", "README.md", "package.json", "src/atelier.ts"]);
-  assert.deepEqual([apres.get("src/atelier.ts"), apres.get("package.json"), apres.get("CAHIER.md")], ["export const rendu = 1\n", "{}\n", depart().get("CAHIER.md")]);
+  assert.deepEqual([...apres.keys()].sort(), [...REFERENCE, "package.json", "src/atelier.ts"]);
+  assert.deepEqual([apres.get("src/atelier.ts"), apres.get("package.json")], ["export const rendu = 1\n", "{}\n"]);
+  for (const chemin of REFERENCE) assert.equal(apres.get(chemin), depart().get(chemin), chemin);
 });
 
-test("préparer : sans src/atelier.ts, avec un lien ou vers un autre dossier, rien n'est changé", () => {
+test("préparer : le mauvais départ passe par le script, avec le package.json de la référence", () => {
+  const { status, stderr, apres } = preparer(join(ICI, "..", "temoins", "evolution-mal"));
+  assert.equal(status, 0, stderr);
+  assert.equal(apres.get("package.json"), depart().get("package.json"));
+  assert.equal(apres.get("src/atelier.ts"), malConstruit().get("src/atelier.ts"));
+});
+
+test("préparer : sans src/atelier.ts, avec un lien, vers un autre nom ou un dossier déjà là, rien n'est écrit", () => {
   const sansAtelier = renduParKua();
   rmSync(join(sansAtelier, "src", "atelier.ts"));
   const avecLien = renduParKua();
   symlinkSync("/etc/hosts", join(avecLien, "src", "lien.ts"));
-  assert.ok(existsSync(join(avecLien, "src", "lien.ts")));
   for (const [rendu, destination, raison] of [
-    [sansAtelier, "evolution", /src\/atelier\.ts manque/],
-    [avecLien, "evolution", /lien symbolique/],
-    [renduParKua(), "application", /pas un dossier « evolution »/],
+    [sansAtelier, undefined, /src\/atelier\.ts manque/],
+    [avecLien, undefined, /lien symbolique/],
+    [renduParKua(), join(jetable(), "evolution"), /« evolution-autre »/],
   ]) {
     const { status, stderr, apres } = preparer(rendu, destination);
     assert.equal(status, 2, stderr);
     assert.match(stderr, raison);
-    assert.deepEqual(apres, depart());
+    assert.equal(apres, undefined);
   }
+  const deja = ecrire(join(jetable(), "evolution-autre"), new Map([["garde.txt", "à moi\n"]]));
+  const { status, stderr, apres } = preparer(renduParKua(), deja);
+  assert.equal(status, 2, stderr);
+  assert.match(stderr, /existe déjà/);
+  assert.deepEqual([...apres], [["garde.txt", "à moi\n"]]);
+});
+
+test("le banc part d'evolution-autre quand il existe, sinon de la référence, et le compte rendu le dit", () => {
+  const tache = TACHES.find(({ id }) => id === "evolution");
+  const projets = jetable();
+  assert.equal(departDuBanc(tache, projets).projet, "evolution");
+  mkdirSync(join(projets, "evolution-autre"));
+  assert.equal(departDuBanc(tache, projets).projet, "evolution-autre");
+  assert.equal(departDuBanc(TACHES[0], projets), TACHES[0]);
+  const rendu = rendreResume({ mode: "faux", taches: [{ id: "evolution", depart: "evolution-autre", verdict: "rate", faits: [] }] });
+  assert.match(rendu, /Parti de : projets\/evolution-autre/);
 });
