@@ -39,6 +39,13 @@ const duDisque = new Map()
 const lire = (file) => {
   try { return fs.readFileSync(file, "utf8") } catch { return "" }
 }
+/** Comme le vrai : ouvrir un fichier charge aussi ceux du même projet, et rien ici ne lui dit quand l'un d'eux change. */
+const charger = (dossier) => {
+  for (const nom of fs.readdirSync(dossier)) {
+    const file = path.join(dossier, nom)
+    if (nom.endsWith(".ts") && !textes.has(file) && !duDisque.has(file)) duDisque.set(file, lire(file))
+  }
+}
 const ouvrir = ({ file, fileContent }) => {
   if (fileContent === undefined) {
     if (textes.has(file)) return // déjà ouvert, il garde son texte
@@ -59,6 +66,7 @@ const chercher = (file, mot, code, message) =>
 const repondre = ({ command, arguments: args }, conduite) => {
   if (command === "updateOpen") {
     args.openFiles.forEach(ouvrir)
+    for (const { file } of args.openFiles) charger(path.dirname(file))
     for (const { fileName } of args.changedFiles) duDisque.delete(fileName)
     for (const file of args.closedFiles) textes.delete(file)
     noter("ouverts", textes.size)
