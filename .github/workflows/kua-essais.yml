@@ -143,6 +143,7 @@ jobs:
       ESSAIS_MOTEUR: >-
         ./test/kua/sans-npm.test.ts
         ./test/kua/sonde-reseau.test.ts
+        ./test/kua/connexion.test.ts
         ./test/kua/arriere-surveillance.test.ts
         ./test/provider/provider.test.ts
         ./test/plugin/loader-shared.test.ts
@@ -286,10 +287,12 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "147"
+      FICHIERS_MOTEUR_ATTENDUS: "148"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
+        kua connexion moteur >=7
+        kua connexion isolement >=1
         kua surveillance d'une commande >=3
         kua noms moteur >=11
         passerelle moteur >=5
@@ -470,6 +473,11 @@ jobs:
       - name: Essais des outils du vrai modele (aucun vrai modele, aucune cle)
         if: ${{ !cancelled() }}
         run: node --test kua/vrai-modele/essais/chercher-cle.test.mjs kua/vrai-modele/essais/credit.test.mjs kua/vrai-modele/essais/juger.test.mjs kua/vrai-modele/essais/capacites.test.mjs kua/vrai-modele/essais/difficiles.test.mjs kua/vrai-modele/essais/lancement.test.mjs kua/vrai-modele/essais/passerelle.test.mjs kua/vrai-modele/essais/workflow.test.mjs
+
+      # Certains executent les projets temoins du depot, jamais un projet ecrit par une IA.
+      - name: Essais de la mesure de qualite
+        if: ${{ !cancelled() }}
+        run: node --test kua/qualite/essais/*.test.mjs
 
       - name: Essais de la passerelle
         if: ${{ !cancelled() }}

@@ -74,7 +74,7 @@ Ajouté :
   (`packages/kilo-sandbox`) ; le typage de chacun ; puis, sous Node 22, les essais et le typage de
   la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
-  nombre de fichiers lus).
+  nombre de fichiers lus) ; `kua/essais/aucun-oublie.test.mjs` refuse un fichier d'essais que la suite ne joue pas.
   `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
   (`kua/autorite-mac.sh`), sans joindre aucun site ; puis, dans une étape à part (`kua/essais-mac.sh <journal> internet`),
   le réseau filtré devant de vrais sites.
@@ -1985,6 +1985,16 @@ score avant leur verdict. `suite` envoie six demandes dans la même conversation
 ```bash
 gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>            # 0 $
 gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler> -f modele=haiku
+```
+
+Mesurer la construction d'un projet rendu par l'agent (`kua/qualite/`) : dix faits comptés par un programme, sans avis d'une IA
+(types, types forcés, fonctions et fichiers trop longs, copies, dépendances en rond, erreurs avalées, secrets, code mort,
+essais), plus les fautes plantées que les essais du projet doivent attraper. Chaque fait répond bon, mauvais ou « pas pu mesurer ».
+`--fautes` exécute du code écrit par une IA : seulement dans un travail GitHub Actions sans aucun secret, il refuse ailleurs.
+
+```bash
+node kua/qualite/mesurer.mjs <projet> --depart <projet d'avant>
+node kua/qualite/mesurer-seance.mjs <dossier de séances> <sortie> --fautes
 ```
 
 Mesurer le démarrage du moteur (même `<extension>`) :
