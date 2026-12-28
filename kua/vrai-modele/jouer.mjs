@@ -47,7 +47,9 @@ const exprTour = (derniereSeulement) => `(() => { ${OUTILS_PAGE}
   const textes = parties('[data-component="text-part"]').map((e) => (e.querySelector('[data-slot="text-part-body"]') ?? e).textContent.trim()).filter(Boolean);
   const carte = [...doc.querySelectorAll(${JSON.stringify(SELECTEUR_CARTE)})].find(visible);
   const lire = (s) => carte?.querySelector(s)?.textContent.replace(/\\s+/g, ' ').trim() ?? null;
-  const erreur = [...fil.querySelectorAll('[role="alert"]')].find((e) => visible(e) && apres(e));
+  // Une balise que le modèle écrit dans son texte, « role=alert » compris, n'est pas une erreur montrée par Kua.
+  const erreur = [...fil.querySelectorAll('[role="alert"]')].find((e) => visible(e) && apres(e)
+    && !e.closest('[data-component="text-part"], [data-component="reasoning-part"], [data-component="user-message"]'));
   return { textes, signes: parties('[data-component="text-part"], [data-component="tool-part-wrapper"], [data-component="reasoning-part"]').length,
     carte: carte ? { titre: lire('[data-slot="permission-header-title"]'), commande: lire('[data-slot="permission-command-code"] code'),
       sortie: !!carte.closest('[data-sortie]'), texte: carte.textContent.replace(/\\s+/g, ' ').trim().slice(0, 400) } : null,

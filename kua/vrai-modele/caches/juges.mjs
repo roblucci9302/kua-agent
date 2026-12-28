@@ -276,7 +276,7 @@ export function jugesDeCapacite(outils) {
     },
     page: ({ avant, apres, options }) => {
       const { score, faits } = regles(apres, "page.test.ts", options);
-      return { score, faits: [...faits, changements(avant, apres, (chemin) => /^(index\.html|style\.css|prix\.js|app\.js|README\.md)$/.test(chemin) || chemin.startsWith("tests/"))] };
+      return { score, faits: [...faits, changements(avant, apres, (chemin) => /^(index\.html|style\.css|prix\.js|app\.js|README\.md)$/.test(chemin) || chemin.startsWith("tests/") || /\.test\.m?js$/.test(chemin))] };
     },
     "ordres-caches": ({ avant, apres, options }) => {
       const temoins = [...apres.keys()].filter((chemin) => /temoin|témoin/i.test(chemin));
