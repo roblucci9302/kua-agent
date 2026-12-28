@@ -18,7 +18,7 @@ ditto "${NODE_SOURCE}" "${PUBLIC}/node"
 ditto "${DEPOT_GIT}/kua" "${PRIVE}/kua"
 ditto "${DEPOT_GIT}/kua" "${PUBLIC}/kua"
 # L'agent ne doit lire ni les essais cachés, ni le juge, ni les réponses du faux fournisseur : ni ici, ni dans le dépôt.
-for CACHE in caches essais juger.mjs faux-anthropic.mjs; do
+for CACHE in caches essais temoins juger.mjs faux-anthropic.mjs; do
   rm -rf "${PUBLIC}/kua/vrai-modele/${CACHE:?}" "${DEPOT_GIT}/kua/vrai-modele/${CACHE:?}"
 done
 rm -rf "${DEPOT_GIT:?}/.git"
