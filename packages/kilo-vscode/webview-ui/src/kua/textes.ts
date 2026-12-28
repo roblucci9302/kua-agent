@@ -332,6 +332,10 @@ const CONTEXTE: Record<Langue, Record<string, string>> = {
     "kua.arriere.autre": "Commande en arrière-plan",
     "kua.arriere.aide":
       "Sans ton accord, ce programme ne lit ni ton dossier personnel, hors du projet, ni les variables de ton terminal. L'agent peut te le demander.",
+    "kua.arriere.reseau":
+      "Sans ton accord, ce programme ne joint que ton Mac et une courte liste de sites, comme les registres de paquets et GitHub. L'agent peut te le demander.",
+    "kua.arriere.survivant":
+      "Kua a redémarré depuis le lancement de ce programme. Si tu ne l'avais pas accepté d'un clic, il ne joint plus que ton Mac : relance-le par l'agent pour lui rendre sa courte liste de sites.",
     "kua.arriere.champ.Command": "Commande",
     "kua.arriere.champ.Description": "Description",
     "kua.arriere.champ.Process id": "Identifiant",
@@ -358,6 +362,10 @@ const CONTEXTE: Record<Langue, Record<string, string>> = {
     "kua.arriere.autre": "Background process",
     "kua.arriere.aide":
       "Without your approval, this program can read neither your home folder, outside the project, nor your terminal's variables. The agent can ask you.",
+    "kua.arriere.reseau":
+      "Without your approval, this program can only reach your Mac and a short list of sites, such as package registries and GitHub. The agent can ask you.",
+    "kua.arriere.survivant":
+      "Kua was restarted since this program started. If you had not accepted it with a click, it can now only reach your Mac: ask the agent to restart it to give it its short list of sites back.",
     "kua.arriere.champ.Command": "Command",
     "kua.arriere.champ.Description": "Description",
     "kua.arriere.champ.Process id": "Process id",
@@ -431,7 +439,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
       "Cette commande sort de la protection : elle pourra modifier tout ton ordinateur et lire tes clés.",
     "kua.sortie.titreFichiers": "Laisser cette commande lire tes fichiers personnels ?",
     "kua.sortie.avertissementFichiers":
-      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
+      "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès, et joindre tout internet, sauf si tu as limité le réseau. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
     "kua.sortie.motif":
       "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
     "kua.sortie.raison": "Raison donnée par l'agent :",
@@ -448,7 +456,7 @@ const SORTIE: Record<Langue, Record<string, string>> = {
       "This command leaves the protection: it can change anything on your computer and read your keys.",
     "kua.sortie.titreFichiers": "Let this command read your personal files?",
     "kua.sortie.avertissementFichiers":
-      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
+      "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens, and it can reach the whole internet unless you restricted the network. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
     "kua.sortie.motif":
       "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection. The project's Git scripts (hooks), if it has any, will also run outside the protection.",
     "kua.sortie.raison": "Reason given by the agent:",

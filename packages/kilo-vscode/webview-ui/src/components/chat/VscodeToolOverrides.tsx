@@ -13,7 +13,7 @@ import { BasicTool } from "@kilocode/kilo-ui/basic-tool"
 import { ToolRegistry, type ToolProps } from "@kilocode/kilo-ui/message-part"
 import { useLanguage } from "../../context/language" // kua_change
 import { texteKua } from "../../kua/textes" // kua_change
-import { rangeesArriere, separerLAide, valeurArriere } from "../../kua/arriere" // kua_change
+import { phrasesDeLAide, rangeesArriere, separerLAide, valeurArriere } from "../../kua/arriere" // kua_change
 import { ArretArriere, suivreArriere } from "../../kua/arriere-arret" // kua_change
 
 /** Tools that should be open by default in the VS Code sidebar. */
@@ -135,12 +135,14 @@ function BackgroundProcessTool(props: ToolProps) {
     >
       <Show when={rows().length > 0 || data().output}>
         <div data-component="background-process-details">
-          {/* kua_change: M12c-b1, what the engine tells the agent in English, in the user's language */}
-          <Show when={separe().aide}>
-            <div data-component="background-process-fields" data-kua="arriere-aide">
-              <div data-slot="background-process-label">{texteKua(language.locale(), "kua.arriere.aide")}</div>
-            </div>
-          </Show>
+          {/* kua_change: M12c-b1, M12c-2, what the engine tells the agent in English, in the user's language */}
+          <For each={phrasesDeLAide(separe())}>
+            {(cle) => (
+              <div data-component="background-process-fields" data-kua="arriere-aide">
+                <div data-slot="background-process-label">{texteKua(language.locale(), cle)}</div>
+              </div>
+            )}
+          </For>
           <Show when={rows().length > 0}>
             <div data-component="background-process-fields">
               <For each={rows()}>

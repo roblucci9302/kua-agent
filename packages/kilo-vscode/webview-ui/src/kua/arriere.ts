@@ -5,16 +5,38 @@ import { texteKua } from "./textes"
 export const rangeesArriere = (rangees: [string, string][]) => rangees.filter(([champ]) => champ !== "lifetime")
 
 /**
- * Ce que le moteur dit à l'agent quand un programme a buté sur la fermeture : en anglais, en tête de sa réponse
- * (`AIDE_DE_FOND`, opencode/src/kua/bac-clic.ts). La carte le dit autrement à l'utilisateur, et montre le reste.
+ * Ce que le moteur dit à l'agent d'un programme fermé : en anglais, en tête de sa réponse (`AIDE_DE_FOND`,
+ * opencode/src/kua/bac-clic.ts ; `RESEAU_DE_FOND` et `AIDE_SURVIVANT`, opencode/src/kua/adresses.ts). La carte le dit
+ * autrement à l'utilisateur, et montre le reste.
  */
-const AIDE = "Without a click from the user, a background process cannot read"
-
-export function separerLAide(sortie: string | undefined): { aide: boolean; reste: string | undefined } {
-  if (!sortie?.startsWith(AIDE)) return { aide: false, reste: sortie }
-  const fin = sortie.indexOf("\n\n")
-  return { aide: true, reste: fin < 0 ? undefined : sortie.slice(fin + 2) }
+const AIDES = {
+  aide: "Without a click from the user, a background process cannot read",
+  reseau: "Without a click from the user, a background process only reaches",
+  survivant: "Kua was restarted since this process started",
 }
+type Aide = keyof typeof AIDES
+const NOMS: readonly Aide[] = ["aide", "survivant", "reseau"]
+
+interface Separee extends Partial<Record<Aide, boolean>> {
+  aide: boolean
+  reste: string | undefined
+}
+
+export function separerLAide(sortie: string | undefined): Separee {
+  const vues: Separee = { aide: false, reste: sortie }
+  // Le moteur les écrit une fois chacune, dans cet ordre ; plus loin, le texte est celui du programme.
+  for (const nom of NOMS) {
+    if (!vues.reste?.startsWith(AIDES[nom])) continue
+    const fin = vues.reste.indexOf("\n\n")
+    vues[nom] = true
+    vues.reste = fin < 0 ? undefined : vues.reste.slice(fin + 2)
+  }
+  return vues
+}
+
+/** Les phrases à montrer sur la carte, dans la langue de l'utilisateur. */
+export const phrasesDeLAide = (separee: Separee) =>
+  NOMS.filter((nom) => separee[nom]).map((nom) => `kua.arriere.${nom}` as const)
 
 /** La valeur à l'écran : un état du moteur est traduit, le reste est montré tel quel. */
 export const valeurArriere = (langue: string, champ: string, valeur: string) =>
