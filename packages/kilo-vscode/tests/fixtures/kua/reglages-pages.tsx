@@ -60,6 +60,7 @@ const { SessionContext } = await import("../../../webview-ui/src/context/session
 const { default: AboutKiloCodeTab } = await import("../../../webview-ui/src/components/settings/AboutKiloCodeTab")
 const { default: AgentBehaviourTab } = await import("../../../webview-ui/src/components/settings/AgentBehaviourTab")
 const { default: AutoApproveTab } = await import("../../../webview-ui/src/components/settings/AutoApproveTab")
+const { default: BrowserTab } = await import("../../../webview-ui/src/components/settings/BrowserTab")
 const { default: CheckpointsTab } = await import("../../../webview-ui/src/components/settings/CheckpointsTab")
 const { default: ContextTab } = await import("../../../webview-ui/src/components/settings/ContextTab")
 const { default: ModelsTab } = await import("../../../webview-ui/src/components/settings/ModelsTab")
@@ -243,6 +244,15 @@ if (cas === "a-propos") {
   absents(page.texte(), ["Storage", "Enable memory"])
   presents(page.texte(), ["Emplacement", "Active la mémoire"])
   presents(page.attributs(), ["ex. **/node_modules/**"])
+} else if (cas === "recherche-web") {
+  // La recherche est offerte tant que rien n'est écrit : l'interrupteur doit le dire.
+  const allume = async (utilisateur: Config) => {
+    const page = await ouvrir(BrowserTab, utilisateur)
+    const interrupteur = page.racine.querySelector<HTMLInputElement>('input[role="switch"]')
+    assert(interrupteur, "l'interrupteur de la recherche web manque")
+    return interrupteur.checked
+  }
+  assert.deepEqual([await allume({}), await allume({ web_search: true }), await allume({ web_search: false })], [true, true, false])
 } else assert.fail(`cas inconnu : ${cas}`)
 
 process.exit(0)

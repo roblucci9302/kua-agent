@@ -56,6 +56,10 @@ describe("kua pages de Réglages", () => {
     await page("competences")
   }, 60_000)
 
+  it("recherche web : offerte d'origine, l'interrupteur se montre allumé ; coupée, éteint", async () => {
+    await page("recherche-web")
+  }, 60_000)
+
   it("approbation automatique : les outils ont un nom français", async () => {
     await page("autorisations")
   }, 60_000)

@@ -75,7 +75,7 @@ jobs:
         kua langue a l'ouverture >=5
         kua reglages >=5
         kua reglages : serveurs et textes >=23
-        kua pages de Réglages >=17
+        kua pages de Réglages >=18
         kua arret : page >=10
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
@@ -305,7 +305,7 @@ jobs:
         kua arriere-plan ferme >=15
         kua reseau filtre >=16
         kua pages web >=23
-        kua recherche >=24
+        kua recherche >=27
         kua journal d'un serveur >=4
         kua editeur >=13
         kua projet : reglages >=23

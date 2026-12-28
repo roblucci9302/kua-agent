@@ -1,7 +1,7 @@
 // kua_change: décor des essais du bac à sable (M12a, M12c-a) : la chaîne entière du moteur, comme quand le modèle appelle
 // ses outils. `SessionTools.resolve` donne les outils, l'état de la session donne le bac, le vrai service des permissions
 // pose la question. L'essai répond comme l'écran.
-import { Cause, Effect, Exit, Fiber, Layer } from "effect"
+import { Cause, Effect, Exit, Fiber, Layer, Logger } from "effect"
 import type { Tool as AITool } from "ai"
 import { HttpClient } from "effect/unstable/http"
 import type { ChildProcessSpawner } from "effect/unstable/process/ChildProcessSpawner"
@@ -63,6 +63,8 @@ export interface Options {
     /** La clé Exa que l'utilisateur a posée lui-même. */
     readonly cleExa?: string
   }
+  /** Reçoit chaque ligne que le moteur écrit au journal pendant la scène. */
+  readonly journal?: unknown[]
 }
 
 function agentDe({ agent, permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
@@ -247,6 +249,11 @@ export function scene<A, E>(
       Effect.provide(moteur(session, agent, options)),
       Effect.provideService(LieuxCourants, monde.lieux),
       Effect.provideService(CurrentProxyFactory, options.relais ?? startProxy),
+      Effect.provide(
+        options.journal
+          ? Logger.layer([Logger.make<unknown, void>(({ message }) => void options.journal?.push(message))])
+          : Layer.empty,
+      ),
     ),
   )
 }

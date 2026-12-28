@@ -7,8 +7,8 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
-import { Effect, Exit } from "effect"
-import { HttpClient, HttpClientResponse } from "effect/unstable/http"
+import { Cause, Effect, Exit } from "effect"
+import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import { Agent } from "@/agent/agent"
 import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -19,7 +19,7 @@ import { TestConfig } from "../fixture/config"
 import { disposeAllInstances } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 import { creerMonde, detruireMondes } from "./decor-bac"
-import { dialoguer, scene } from "./decor-session"
+import { CLIC, dialoguer, scene } from "./decor-session"
 
 const DELAI = 60_000
 const HOME_REEL = process.env.HOME
@@ -209,6 +209,55 @@ describe("kua recherche", () => {
       const { rendu, partis } = await chercher({ parallel: vide, exa: PANNES["un statut HTTP"] })
       expect(partis).toEqual(["parallel", "exa"])
       expect(rendu).toMatchObject({ output: "No search results found. Please try a different query." })
+    },
+    DELAI,
+  )
+
+  test(
+    "Exa dit en une phrase qu'il n'a rien trouvé : Parallel essaie aussi",
+    async () => {
+      const vide = rend(flux(enveloppe("No search results found. Please try a different query.")))
+      const { rendu, partis } = await chercher({ exa: vide }, premier("exa"))
+      expect(partis).toEqual(["exa", "parallel"])
+      expect(rendu).toMatchObject(reponduPar("parallel"))
+    },
+    DELAI,
+  )
+
+  test(
+    "le réseau refusé par le bac : l'agent l'apprend sans la clé que porte l'adresse",
+    async () => {
+      const request = HttpClientRequest.post(`https://mcp.exa.ai/mcp?exaApiKey=${CLE}`)
+      const description = "Sandbox denied outbound network access"
+      const reason = new HttpClientError.TransportError({ request, description })
+      const refus = () => Effect.die(new HttpClientError.HttpClientError({ reason }))
+      const { issue, partis } = await chercher({ exa: refus }, premier("exa"))
+      expect(partis).toEqual(["exa"])
+      const dit = Exit.isFailure(issue) ? Bun.inspect(issue.cause) + Cause.pretty(issue.cause) : "aucun refus"
+      expect(dit).toContain(description)
+      expect(dit).not.toContain(CLE)
+    },
+    DELAI,
+  )
+
+  test(
+    "le journal du moteur ne porte jamais la question, avec ou sans carte",
+    async () => {
+      const question = "question-privee-7319"
+      const journal: unknown[] = []
+      const { http, partis } = internet({})
+      const { demandes } = await scene(
+        creerMonde(),
+        conversationDExa(),
+        (_bash, _write, _fond, tous) => dialoguer(tous.websearch!, { query: question }, () => [CLIC]),
+        { web: { http }, journal, permission: { websearch: "ask" } },
+      )
+      expect(demandes.map(({ patterns }) => patterns)).toEqual([[question]])
+      expect(partis).toEqual(["parallel"])
+      const ecrit = Bun.inspect(journal, { depth: 12 })
+      expect(ecrit).toContain("evaluated")
+      expect(ecrit).toContain("asking")
+      expect(ecrit).not.toContain(question)
     },
     DELAI,
   )
