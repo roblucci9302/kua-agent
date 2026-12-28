@@ -140,6 +140,17 @@ describe("kua refuser base", () => {
     expect(readdirSync(coffre)).toEqual([])
   })
 
+  it("annuler sert encore une fois la page fermée et son git arrêté", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    ecrire(dossier, "a.txt", "à moi\n")
+    const page = vraiGit()
+    const { fichier, annonces } = outils({ git: page, hote: { git: vraiGit() } })
+    await fichier(dossier, "a.txt")
+    page.dispose()
+    expect((await annonces[0]?.refus.annuler?.())?.cas).toBe("annule")
+    expect(lire(dossier, "a.txt")).toBe("à moi\n")
+  })
+
   it("un nom à crochets ne rétablit pas ses voisins", async () => {
     const dossier = depot({ "[id].txt": "départ\n", "i.txt": "départ\n" })
     ecrire(dossier, "[id].txt", "agent\n")

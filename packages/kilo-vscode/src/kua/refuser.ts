@@ -32,6 +32,8 @@ export interface HoteRefus {
   ouvert: (chemin: string) => boolean
   /** Le dit à l'utilisateur, avec « Annuler » si c'est fait ; rend la phrase. */
   annoncer: (refus: Refus, quoi: Quoi, fichier: string) => string
+  /** Un git qui survit à la page : « Annuler » peut servir une fois la page fermée, et le sien arrêté. */
+  git?: Pick<GitOps, "execGit">
   /** Le dossier des copies mises de côté ; sinon le dossier temporaire du système. */
   coffre?: string
 }
@@ -58,7 +60,8 @@ function viser(d: Demande, index: boolean): Cible | undefined {
   if (!chemin) return undefined
   for (let ici = path.dirname(chemin); ici !== path.dirname(ici); ici = path.dirname(ici))
     if (reel(ici) !== ici) return undefined
-  return { ...d, racine, chemin, relatif: path.relative(racine, chemin).split(path.sep).join("/"), index }
+  const git = d.hote?.git ?? d.git
+  return { ...d, git, racine, chemin, relatif: path.relative(racine, chemin).split(path.sep).join("/"), index }
 }
 
 async function git(c: Cible, args: string[], stdin?: string): Promise<string> {

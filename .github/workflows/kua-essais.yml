@@ -90,7 +90,7 @@ jobs:
         kua balises >=11
         kua refuser morceau >=21
         kua refuser demande >=4
-        kua refuser base >=13
+        kua refuser base >=14
         kua refuser ecran >=6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

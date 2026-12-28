@@ -143,7 +143,7 @@ export class DiffSourceCatalog implements vscode.Disposable {
 
   /** kua_change: le Gestionnaire d'agents (`strictDir`) montre déjà les échecs lui-même. */
   hote({ strictDir, apresAnnuler }: Pick<PanelContext, "strictDir" | "apresAnnuler">) {
-    return hoteRefus({ echecs: !strictDir, apresAnnuler })
+    return hoteRefus({ git: this.ensureAttributeGit(), echecs: !strictDir, apresAnnuler })
   }
 
   async listWorkspaceBranches(

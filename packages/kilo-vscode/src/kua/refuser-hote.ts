@@ -4,7 +4,7 @@ import * as path from "node:path"
 import * as vscode from "vscode"
 import { reel } from "@opencode-ai/core/kua/racine"
 import { t } from "../services/i18n"
-import type { HoteRefus, Refus } from "./refuser"
+import type { Cas, HoteRefus, Refus } from "./refuser"
 
 function phrase(refus: Refus, cle: string, fichier: string) {
   const dite = t(`kua.refuser.${cle}`, { nom: path.basename(fichier) })
@@ -12,8 +12,11 @@ function phrase(refus: Refus, cle: string, fichier: string) {
 }
 
 /** `echecs` : le Gestionnaire d'agents montre déjà les siens. `apresAnnuler` : la page se relit. */
-export function hoteRefus({ echecs, apresAnnuler }: { echecs: boolean; apresAnnuler?: () => void }): HoteRefus {
+type Reglages = Pick<HoteRefus, "git"> & { echecs: boolean; apresAnnuler?: () => void }
+
+export function hoteRefus({ git, echecs, apresAnnuler }: Reglages): HoteRefus {
   return {
+    git,
     ouvert: (chemin) =>
       [...vscode.workspace.textDocuments, ...vscode.workspace.notebookDocuments].some(
         (d) => d.isDirty && d.uri.scheme === "file" && reel(d.uri.fsPath) === chemin,
@@ -29,11 +32,15 @@ export function hoteRefus({ echecs, apresAnnuler }: { echecs: boolean; apresAnnu
   }
 }
 
-async function proposer(dite: string, fichier: string, annuler: () => Promise<Refus>, apres?: () => void) {
+const ENCORE: Cas[] = ["ouvert", "occupe", "echec"]
+
+async function proposer(dite: string, fichier: string, annuler: () => Promise<Refus>, apres?: () => void): Promise<void> {
   const bouton = t("kua.refuser.annuler")
   if ((await vscode.window.showInformationMessage(dite, bouton)) !== bouton) return
   const refus = await annuler()
   const issue = phrase(refus, refus.cas, fichier)
+  // Rien n'a été fait et rien n'a changé : le bouton doit rester à portée.
+  if (ENCORE.includes(refus.cas)) return proposer(issue, fichier, annuler, apres)
   if (!refus.ok) return void vscode.window.showWarningMessage(issue)
   apres?.()
   void vscode.window.showInformationMessage(issue)
