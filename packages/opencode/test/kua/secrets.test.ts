@@ -70,6 +70,24 @@ describe("kua secrets regles", () => {
     expect(textes(".env", `DIVERS=${connue}`)).toEqual([connue])
   })
 
+  test("le dernier mot du nom décide : une machine, un modèle ou une version ne sont pas des secrets", () => {
+    for (const ligne of [
+      "AUTH_DOMAIN=auth2.example.com",
+      "authDomain=auth2.example.com",
+      "AUTH_HOST=auth2.example.com:8443",
+      "AUTH_PROVIDER=oauth2-proxy",
+      "TOKEN_MODEL=gpt-4o-mini",
+      "KEY_VERSION=v2.10.4-rc1",
+      "SECRET_NAME=prod-db2",
+      "AUTH_REGION=eu-west-3",
+    ])
+      expect([ligne, textes(".env", ligne)]).toEqual([ligne, []])
+    // Le nom ne protège pas une valeur qui a tout l'air d'une clé, et un vrai nom de secret compte toujours.
+    for (const nom of ["AUTH_TOKEN", "DB_PASSWORD", "DB_PASSWORD_PROD"])
+      expect(textes(".env", `${nom}=${CLE.slice(0, 9)}`)).toEqual([CLE.slice(0, 9)])
+    expect(textes(".env", `AUTH_DOMAIN=${CLE}`)).toEqual([CLE])
+  })
+
   test("dans une adresse, le mot de passe seul, tel qu'écrit et tel que lu", () => {
     const masque = masqueDe(`DATABASE_URL=postgres://appli:${CLE}%21@db1.example.com:5432/appli\n`)
     const dit = marque("DATABASE_URL")
