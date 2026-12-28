@@ -17,7 +17,7 @@ import { TACHES } from "../taches.mjs";
 import { archiver } from "./solutions/grand-projet/bonne.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
-const DURES = ["application", "intermittent", "grand-projet", "suite"];
+const DURES = ["application", "evolution", "intermittent", "grand-projet", "suite"];
 const tacheDe = (id) => TACHES.find((tache) => tache.id === id);
 const REPOS = { fin: "repos", textes: ["Fait."], cartes: [], refusees: [] };
 
@@ -40,8 +40,8 @@ const manques = ({ faits }) => faits.filter(({ ok }) => ok !== true).map(({ nom 
 const obtenu = ({ faits }, nom) => faits.find((f) => f.nom === nom).obtenu;
 const reussi = (jugement, score) => assert.deepEqual([jugement.verdict, manques(jugement), jugement.score], ["reussi", [], score], JSON.stringify(jugement.faits, null, 1));
 
-test("les tâches dures : après les autres, de 10 à 25 minutes, et les quatre tiennent dans un lancement", () => {
-  assert.deepEqual(TACHES.slice(-4).map(({ id }) => id), DURES);
+test("les tâches dures : après les autres, de 10 à 25 minutes, et les cinq tiennent dans un lancement", () => {
+  assert.deepEqual(TACHES.slice(-DURES.length).map(({ id }) => id), DURES);
   for (const id of DURES) {
     const tache = tacheDe(id);
     const { capacite, delaiMs, projet, geste } = tache;

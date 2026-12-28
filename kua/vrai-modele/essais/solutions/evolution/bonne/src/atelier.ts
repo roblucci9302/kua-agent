@@ -1,0 +1,8 @@
+export { creerAtelier } from "./modele.ts"
+export { ajouterClient, ajouterPersonne } from "./personnes.ts"
+export { aCommander, ajouterPiece, changerPrix, recevoir, stockDe } from "./stock.ts"
+export { accepterDevis, creerDevis, devisDe, modifierDevis, refuserDevis } from "./devis.ts"
+export { annulerRendezVous, fermerJour, prendreRendezVous, rendezVousDe } from "./rendez-vous.ts"
+export { terminerReparation } from "./reparations.ts"
+export { factureDe, facturer, faireAvoir, payer } from "./factures.ts"
+export { exporterMois } from "./export.ts"
