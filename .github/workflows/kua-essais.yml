@@ -169,6 +169,7 @@ jobs:
         ./test/kua/fournisseur-unique.test.ts
         ./test/kua/jeton.test.ts
         ./test/kua/liste.test.ts
+        ./test/kua/reponse-coupee.test.ts
         ./test/kua/reprise.test.ts
         ./test/kua/refus-arrete-tout.test.ts
         ./test/kua/secrets.test.ts
