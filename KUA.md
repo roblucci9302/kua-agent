@@ -762,7 +762,8 @@ Modifié :
     un programme ; après les autres, seuls les fichiers connus sont regardés.
   - Un secret se reconnaît à son air : douze caractères qui mêlent lettres et chiffres (huit si le nom le dit, et si son dernier
     mot n'est pas une machine, un modèle, une version ou semblable), ni mots, ni version, ni adresse, ni chemin. Une valeur vue
-    reste masquée jusqu'à la fermeture de Kua.
+    reste masquée jusqu'à la fermeture de Kua. Coupée en fin de texte, elle l'est aussi, sauf si seul paraît le début que toutes
+    les clés de cette sorte partagent (`sb_publishable_`).
   - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
     qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux
     fichiers, ne laisse rien passer.

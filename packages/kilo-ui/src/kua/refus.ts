@@ -35,6 +35,9 @@ const ARRETES: Readonly<Record<string, string>> = {
   "Tool execution aborted": "arrete.outil",
 }
 
+/** Ce que le moteur ajoute à l'erreur d'un agent secondaire, pour le modèle seul (opencode/src/kilocode/task-resume.ts). */
+const POUR_LE_MODELE = /\nThis subagent session can be resumed: .*$/
+
 type Lu = readonly [cle: string, valeurs?: Record<string, string>]
 
 /** La phrase de Kua pour cette erreur du moteur, et ce qu'elle nomme. */
@@ -61,7 +64,7 @@ export function formeDuRefus(erreur: string): "seul" | "message" | undefined {
 
 /** Le refus dans la langue du panneau, ou undefined pour tout autre texte (et hors du panneau). */
 export function traduireRefus(erreur: string, t: UiI18n["t"]): string | undefined {
-  const lu = lire(erreur)
+  const lu = lire(erreur.replace(POUR_LE_MODELE, ""))
   if (!lu) return undefined
   // as : les clés « kua.refus. » ne sont pas dans le dictionnaire typé de l'amont.
   const cle = `kua.refus.${lu[0]}` as UiI18nKey
