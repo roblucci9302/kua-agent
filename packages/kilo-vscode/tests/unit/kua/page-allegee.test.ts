@@ -123,11 +123,12 @@ function page(code: { premier: string; suite: string }, presente: () => boolean)
 }
 
 describe("kua page allegee", () => {
-  it("la règle des scripts du panneau et de la fenêtre « Agents » est celle d'avant", () => {
+  // Une image d'internet dans une réponse de l'agent ferait partir ce que porte son adresse, sans rien demander : aucune.
+  it("la règle du panneau et de la fenêtre « Agents » : les scripts d'avant, et aucune image venue d'internet", () => {
     expect(buildCspString("source:", "jeton", 4096)).toBe(
       "default-src 'none'; style-src 'unsafe-inline' source:; script-src 'nonce-jeton' 'wasm-unsafe-eval'; " +
         "worker-src source:; font-src source:; connect-src source: http://127.0.0.1:4096 http://localhost:4096 " +
-        "ws://127.0.0.1:4096 ws://localhost:4096; img-src source: data: https:",
+        "ws://127.0.0.1:4096 ws://localhost:4096; img-src source: data:",
     )
     const hote = fs.readFileSync(path.join(RACINE, "src/agent-manager/vscode-host.ts"), "utf8")
     expect(hote).not.toContain("module:")
