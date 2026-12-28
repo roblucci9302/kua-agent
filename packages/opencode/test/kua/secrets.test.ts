@@ -189,4 +189,15 @@ describe("kua secrets regles", () => {
     expect(() => gardeDesMarques(avec, `${avec}PORT=3000\n`)).not.toThrow()
     expect(() => gardeDesMarques("a\n", "b\n")).not.toThrow()
   })
+
+  test("un appel qui contient la marque est refusé s'il lance, écrit un carnet ou part chez un outil MCP ; ailleurs, elle se cite", async () => {
+    // Chargé ici : sans la fonction, les autres essais tournent encore.
+    const { gardeDeLAppel } = await import("@/kua/secrets")
+    const args = { source: `cle = "${marque("API_KEY")}"` }
+    for (const outil of ["bash", "background_process", "execute", "notebook_edit", "notebook_execute", undefined]) {
+      expect(() => gardeDeLAppel(args, outil)).toThrow("placeholder")
+      expect(() => gardeDeLAppel({ source: "a = 1" }, outil)).not.toThrow()
+    }
+    for (const outil of ["question", "task", "notebook_read"]) expect(() => gardeDeLAppel(args, outil)).not.toThrow()
+  })
 })

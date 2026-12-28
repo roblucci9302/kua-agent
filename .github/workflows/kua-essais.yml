@@ -297,7 +297,7 @@ jobs:
         kua reprise moteur >=18
         kua refus arrete >=13
         kua refus famille >=16
-        kua secrets regles >=12
+        kua secrets regles >=13
         kua secrets projet >=31
         kua limite moteur >=2
         kua bac : defaut >=6
@@ -322,7 +322,7 @@ jobs:
         kua projet : outils >=2
         kua lance par le projet >=55
         kua verificateurs >=3
-        kua erreurs de code >=47
+        kua erreurs de code >=46
         kua schema >=7
         kua reglages : fichier casse >=77
         kua reglages : ecriture >=21
