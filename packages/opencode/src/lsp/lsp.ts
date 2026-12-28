@@ -17,6 +17,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LspEvent } from "@opencode-ai/schema/lsp-event"
 import { gardeDuProjet } from "@/kua/verificateurs" // kua_change: M12b-3b
 import { introuvable, ouvrir } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import { chaufferLeCode, erreursDuCode, fondre, ouvrirVerificateur, type Ecrit, type Verificateur } from "@/kua/erreurs-de-code" // kua_change: M12b-3c
 
 export const Event = LspEvent
 
@@ -117,6 +118,7 @@ interface State {
   servers: Record<string, LSPServer.Info>
   broken: Set<string>
   spawning: Map<string, Promise<LSPClient.Info | undefined>>
+  code: Verificateur | undefined // kua_change: M12b-3c, Kua's own TypeScript checker
 }
 
 export interface Interface {
@@ -124,7 +126,8 @@ export interface Interface {
   readonly status: () => Effect.Effect<Status[]>
   readonly hasClients: (file: string) => Effect.Effect<boolean>
   readonly touchFile: (input: string, diagnostics?: "document" | "full") => Effect.Effect<void>
-  readonly diagnostics: () => Effect.Effect<Record<string, LSPClient.Diagnostic[]>>
+  // kua_change: M12b-3c, `ecrits`: the files a tool has just written; their new code errors are added, for this call only
+  readonly diagnostics: (ecrits?: readonly Ecrit[]) => Effect.Effect<Record<string, LSPClient.Diagnostic[]>>
   readonly hover: (input: LocInput) => Effect.Effect<any>
   readonly definition: (input: LocInput) => Effect.Effect<any[]>
   readonly references: (input: LocInput) => Effect.Effect<any[]>
@@ -199,18 +202,20 @@ const layer = Layer.effect(
           servers,
           broken: new Set(),
           spawning: new Map(),
+          code: ouvrirVerificateur(ctx), // kua_change: M12b-3c
         }
 
         yield* Effect.addFinalizer(() =>
           Effect.promise(async () => {
             await Promise.all(s.clients.map((client) => client.shutdown()))
+            await s.code?.fermer() // kua_change: M12b-3c
           }),
         )
         // kua_change: start - M12b-3b: when the sandbox changes, every server stops, and the next file starts it again
         const quitter = ouvrir(ctx, () => {
           const { clients } = s
-          Object.assign(s, { clients: [], broken: new Set(), spawning: new Map() } satisfies Omit<State, "servers">)
-          return Promise.allSettled(clients.map((client) => client.shutdown()))
+          Object.assign(s, { clients: [], broken: new Set(), spawning: new Map() } satisfies Omit<State, "servers" | "code">)
+          return Promise.allSettled([...clients.map((client) => client.shutdown()), s.code?.fermer()]) // M12b-3c
         })
         yield* Effect.addFinalizer(() => Effect.promise(quitter))
         // kua_change: end
@@ -384,6 +389,14 @@ const layer = Layer.effect(
       })
     })
 
+    // kua_change: start - M12b-3c
+    const etatDuCode = Effect.fnUntraced(function* () {
+      const { code, servers } = yield* InstanceState.get(state)
+      const reglages = yield* config.get()
+      return { verificateur: code, reglages, serveurs: Object.values(servers), complet: flags.experimentalLspTool }
+    })
+    // kua_change: end
+
     const touchFile = Effect.fn("LSP.touchFile")(function* (input: string, diagnostics?: "document" | "full") {
       yield* Effect.logInfo("touching file", { file: input })
       const clients = yield* getClients(input)
@@ -402,9 +415,10 @@ const layer = Layer.effect(
           }),
         ).catch(() => {}),
       )
+      if (!diagnostics) yield* chaufferLeCode(yield* etatDuCode(), input) // kua_change: M12b-3c, the agent reads this file
     })
 
-    const diagnostics = Effect.fn("LSP.diagnostics")(function* () {
+    const diagnostics = Effect.fn("LSP.diagnostics")(function* (ecrits: readonly Ecrit[] = []) { // kua_change: M12b-3c, `ecrits`
       const results: Record<string, LSPClient.Diagnostic[]> = {}
       const all = yield* runAll(async (client) => client.diagnostics)
       for (const result of all) {
@@ -414,6 +428,12 @@ const layer = Layer.effect(
           results[p] = arr
         }
       }
+      // kua_change: start - M12b-3c
+      for (const [file, neuves] of yield* erreursDuCode(yield* etatDuCode(), ecrits)) {
+        const p = FSUtil.normalizePath(file)
+        results[p] = fondre(results[p], neuves)
+      }
+      // kua_change: end
       return results
     })
 

@@ -304,7 +304,15 @@ export const ApplyPatchTool = Tool.define(
         const target = change.movePath ?? change.filePath
         yield* lsp.touchFile(target, "document")
       }
-      const diagnostics = yield* lsp.diagnostics()
+      // kua_change: start - M12b-3c, the texts before; a moved file counts as new, its old imports started elsewhere
+      const diagnostics = yield* lsp.diagnostics(
+        fileChanges
+          .filter(({ type }) => type !== "delete")
+          .map(({ filePath, movePath, oldContent }) =>
+            movePath ? { file: movePath, avant: "" } : { file: filePath, avant: oldContent },
+          ),
+      )
+      // kua_change: end
 
       // Generate output summary
       const summaryLines = fileChanges.map((change) => {

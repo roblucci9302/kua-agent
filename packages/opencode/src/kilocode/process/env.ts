@@ -24,7 +24,8 @@ export function model(extra?: NodeJS.ProcessEnv | null): Record<string, string> 
   // ni de l'identité de la machine, ni de la console d'une organisation (M12b-3a)
   delete env.KILO_MACHINE_ID
   delete env.KILO_CONSOLE_TOKEN
-  for (const nom of Object.keys(env)) if (/^KUA_(JETON|PASSERELLE)/i.test(nom)) delete env[nom]
+  // ni du vérificateur de code que Kua lance de lui-même (M12b-3c)
+  for (const nom of Object.keys(env)) if (/^KUA_(JETON|PASSERELLE|TSSERVER)/i.test(nom)) delete env[nom]
   // kua_change end
   return env
 }

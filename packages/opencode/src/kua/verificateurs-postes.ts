@@ -82,7 +82,8 @@ function posteDe({ directory: dossier }: Projet): Poste {
 
 const erreur = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
-function dansLeTemps<T>(attendu: Promise<T>, delai: number, trop: () => T | Promise<T>): Promise<T> {
+/** Ce que rend `attendu`, ou `trop` passé ce délai. */
+export function dansLeTemps<T>(attendu: Promise<T>, delai: number, trop: () => T | Promise<T>): Promise<T> {
   const { promise, resolve, reject } = Promise.withResolvers<T>()
   const minuterie = setTimeout(() => {
     try {
@@ -157,14 +158,14 @@ export class Garde {
     return attente
   }
 
-  /** Ce vérificateur n'a pas démarré dans le bac : l'utilisateur l'apprend, une fois. */
-  dire(nom: string, cause: unknown) {
+  /** Ce vérificateur n'a pas démarré dans le bac, ou Kua l'a coupé (`arrete`) : l'utilisateur l'apprend, une fois. */
+  dire(nom: string, cause: unknown, arrete?: true) {
     if (this.regle.sorte === "libre" || this.relevee) return
-    log.warn("code checker did not start in the sandbox", { nom, raison: erreur(cause) })
+    log.warn(arrete ? "code checker stopped" : "code checker did not start in the sandbox", { nom, raison: erreur(cause) })
     const { avis, dossier } = this.poste
     if (avis.has(nom)) return
     // Un nom ne s'affiche que sans espace (`projet-textes.ts`) ; un de ceux de Kilo en porte une.
-    avis.set(nom, { path: dossier, ...avertir({ sorte: "verificateur", nom: nom.replaceAll(" ", "-") }) })
+    avis.set(nom, { path: dossier, ...avertir({ sorte: "verificateur", nom: nom.replaceAll(" ", "-"), arrete }) })
     GlobalBus.emit("event", { directory: dossier, payload: { type: "lsp.updated", properties: {} } })
   }
 
