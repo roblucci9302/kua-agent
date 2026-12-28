@@ -12,6 +12,7 @@ export const PARALLEL_URL = "https://search.parallel.ai/mcp"
 
 const McpResult = Schema.Struct({
   result: Schema.Struct({
+    isError: Schema.optional(Schema.Boolean), // kua_change: a refusal is announced inside a 200 answer
     content: Schema.Array(
       Schema.Struct({
         type: Schema.String,
@@ -28,6 +29,7 @@ const parsePayload = (payload: string) =>
     const trimmed = payload.trim()
     if (!trimmed.startsWith("{")) return undefined
     const data = yield* decode(trimmed)
+    if (data.result.isError) return yield* Effect.fail(new Error("the search service reported an error")) // kua_change
     return data.result.content.find((item) => item.text)?.text
   })
 

@@ -1781,6 +1781,21 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
   « jetons » à la place de « config », « prompt » et « tokens » (`webview-ui/src/kua/textes-reglages.ts`) ;
   l'anglais est inchangé.
 
+## La recherche web
+
+Sous le client de Kua, `websearch` est offert à tous les modèles (chez Kilo : sa passerelle, `opencode-go` ou un réglage
+d'environnement). `web_search: false` le retire ; `websearch: deny` le refuse. Deux adresses jointes, sans compte ni clé :
+`search.parallel.ai` et `mcp.exa.ai`. La recherche part par Parallel, qui rend chaque adresse dans un champ à part ; avec la
+clé Exa de l'utilisateur (`EXA_API_KEY`), par Exa. Refus annoncé dans la réponse, statut HTTP, délai, réponse illisible ou
+vide : la même recherche part une fois à l'autre service. Les deux en panne : l'outil dit que la recherche ne répond pas, sans
+le texte des services. Pas de bascule quand `KILO_WEBSEARCH_PROVIDER` fixe un service, quand l'agent est arrêté ou quand le
+bac refuse le réseau.
+À nous : `opencode/src/kua/recherche.ts` ; essais `recherche.test.ts`. Modifié : `opencode/src/tool/` `websearch.ts`,
+`mcp-websearch.ts` (`isError`), `registry.ts` ; textes courts dans `src/kua/courts/fichiers.ts`.
+Limites connues. La question est envoyée à ces services, et aux deux quand le premier est en panne. Ils sont gratuits et
+limitent le débit ; une recherche par notre serveur viendra plus tard. Au pire, deux délais de 25 secondes. L'interrupteur
+« websearch » des Réglages, hérité de Kilo, se montre éteint tant que rien n'est écrit, alors que l'outil est offert.
+
 ## Construire puis assembler
 
 Les workflows `kua-*.yml` ne se lancent qu'à la main, depuis la branche par défaut `kua`.

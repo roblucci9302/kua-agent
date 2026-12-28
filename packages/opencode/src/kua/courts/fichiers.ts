@@ -20,11 +20,30 @@ const ECRIRE = `Write a file, overwriting any existing one.
 
 const WEB = `Fetch a URL and return its content as markdown (default), text or html, to retrieve and analyze web content. Read-only. Prefer a more targeted or less restricted tool if one is present. The URL must be fully formed; use https when the site has it. Very large content may be summarized. The user is asked once per new site; exact \`websearch\` results are not asked.`
 
+// La description de `websearch` porte l'année du jour : une empreinte entière changerait chaque 1er janvier. Ses deux
+// passages fixes sont remplacés à la lettre ; test/kua/demande-legere.test.ts rougit si Kilo les change.
+const RECHERCHER: Court = {
+  passages: [
+    [
+      "- Search the web using the session's web search provider - performs real-time web searches and can scrape content from specific URLs\n- Provides up-to-date information for current events and recent data\n- Supports configurable result counts and returns the content from the most relevant websites\n- Use this tool for accessing information beyond knowledge cutoff\n- Searches are performed automatically within a single API call\n\nUsage notes:\n  - Supports live crawling modes when available: 'fallback' (backup if cached unavailable) or 'preferred' (prioritize live crawling)\n  - Search types when available: 'auto' (balanced), 'fast' (quick results), 'deep' (comprehensive search)\n  - Configurable context length for optimal LLM integration\n  - Domain filtering and advanced search options available\n",
+      "Search the web for current information, beyond your knowledge cutoff.\n",
+    ],
+    ["\n- Example: If the current year is 2026 and the user asks for \"latest AI news\", search for \"AI news 2026\", NOT \"AI news 2025\"", ""],
+  ],
+  champs: {
+    d950bda8bc52: "Number of results (default 8, max 10)",
+    ada030162c3a: "'fallback' (default) or 'preferred' live crawling",
+    "21f0e6c725f9": "'auto' (default), 'fast' or 'deep'",
+    "5db34cdeb8cf": "Max characters of context (default 10000)",
+  },
+}
+
 export const FICHIERS: Courts = {
   read: { entier: ["98ee843341c2", LIRE] },
   edit: { entier: ["4426ccf60241", MODIFIER] },
   write: { entier: ["8b7197b6e3a8", ECRIRE] },
   webfetch: { entier: ["0da3ec7c3f6b", WEB] },
+  websearch: RECHERCHER,
   glob: {
     champs: { "a16520cd828f": 'Directory to search in. Omit it for the current working directory; never "undefined" or "null".' },
   },

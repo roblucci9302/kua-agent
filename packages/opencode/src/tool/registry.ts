@@ -86,6 +86,7 @@ import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { McpCatalog } from "@/mcp/catalog"
 import { InstanceRef } from "@/effect/instance-ref" // kilocode_change
 import { refuse, visibles } from "@/kua/droits" // kua_change: M12b-2
+import { offerteParKua } from "@/kua/recherche" // kua_change: web search for every model
 
 export function webSearchEnabled(
   providerID: ProviderV2.ID,
@@ -416,6 +417,7 @@ const layer = Layer.effect(
         if (!propose(tool.id)) return false // kua_change: suggest ne sert pas dans Kua
         if (tool.id === WebSearchTool.id) {
           if (cfg.web_search === true) return true // kilocode_change
+          if (offerteParKua(cfg.web_search)) return true // kua_change: every model has web search in Kua
           return webSearchEnabled(input.providerID, { exa: flags.enableExa, parallel: flags.enableParallel })
         }
 
