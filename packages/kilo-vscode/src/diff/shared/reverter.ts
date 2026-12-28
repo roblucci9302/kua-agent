@@ -25,8 +25,8 @@ export class WorktreeDiffReverter {
   /**
    * Look up the diff status for a single file. Used by revert flows to pick
    * the right git strategy (added means delete, modified/deleted means checkout).
-   * kua_change: `undefined` on error or when git reports no change: the file is
-   * then left alone, a best-effort revert could erase work.
+   * Returns `undefined` on error so callers can still attempt a best-effort
+   * revert, `GitOps.revertFile` defaults to a modified-file strategy.
    */
   async fileStatus(target: DiffTarget, file: string): Promise<DiffStatus | undefined> {
     try {
@@ -38,19 +38,14 @@ export class WorktreeDiffReverter {
   }
 
   /**
-   * Revert a single file in the worktree. Composes `fileStatus` and `GitOps.revertFile`.
+   * Revert a single file in the worktree.
    * Returns a normalized result; callers handle UI/messaging.
-   * kua_change: l'état d'avant est d'abord mis de côté, et « Annuler » le remet (src/kua/refuser.ts).
+   * kua_change: ni `fileStatus` ni `GitOps.revertFile`, qui devine et écrit sans relire. Le commit de départ dit si le fichier
+   * y était ; l'état d'avant est mis de côté, et « Annuler » le remet (src/kua/refuser.ts).
    */
   async revertFile(target: DiffTarget, file: string): Promise<{ ok: boolean; message: string }> {
-    // kua_change: start - depuis la racine du dépôt, d'où git nomme les fichiers ; statut illisible, rien n'est touché
-    const refus = await retablir({
-      ...this.demande(target, file),
-      faire: async (directory, item) => {
-        const status = await this.fileStatus({ ...target, directory }, item)
-        return status && this.git.revertFile(directory, target.baseBranch, item, status)
-      },
-    })
+    // kua_change: start
+    const refus = await retablir({ ...this.demande(target, file), base: target.baseBranch })
     return rendre(refus, "base", file, { hote: this.hote, log: this.log })
   }
 

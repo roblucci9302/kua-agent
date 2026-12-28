@@ -1458,8 +1458,7 @@ describe("resolveLocalDiffTarget + revertFile", () => {
     })
   })
 
-  // kua_change: Kilo rétablissait quand même le fichier, au risque d'effacer un travail ; sans statut, Kua n'y touche pas
-  it("leaves the file alone when local status lookup fails", async () => {
+  it("falls back to modified-file revert when local status lookup fails", async () => {
     await withRepo(async (dir, base) => {
       await fs.writeFile(path.join(dir, "seed.txt"), "seed\nchanged\n")
       const ops = git()
@@ -1473,8 +1472,8 @@ describe("resolveLocalDiffTarget + revertFile", () => {
 
       const result = await diff.revertFile({ directory: dir, baseBranch: base }, "seed.txt")
 
-      expect(result.ok).toBe(false) // kua_change
-      expect(await fs.readFile(path.join(dir, "seed.txt"), "utf-8")).toBe("seed\nchanged\n") // kua_change
+      expect(result.ok).toBe(true)
+      expect(await fs.readFile(path.join(dir, "seed.txt"), "utf-8")).toBe("seed\n")
       ops.dispose()
     })
   })

@@ -5,17 +5,30 @@ import { chmodSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } f
 import * as path from "node:path"
 import type { GitOps } from "../../src/agent-manager/GitOps"
 import { diffFile } from "../../src/agent-manager/local-diff"
-import { WorktreeDiffReverter, type StatusResolver } from "../../src/diff/shared/reverter"
+import { WorktreeDiffReverter } from "../../src/diff/shared/reverter"
 import type { HoteRefus } from "../../src/kua/refuser"
 import { depot, dossierNeuf, ecrire, gitAbsent, hote, lancer, lire, morceauxDe, ranger, restes, vraiGit } from "./kua/decor-refuser"
 
-function outils(plus: { git?: GitOps; hote?: Partial<HoteRefus>; statut?: StatusResolver } = {}) {
+/** Un git pendant lequel il se passe autre chose : `geste` a lieu une fois, quand Kua cherche le départ de la branche. */
+function gitPendant(geste: () => void): GitOps {
+  const git = vraiGit()
+  const vrai = git.execGit.bind(git)
+  const reste = [geste]
+  git.execGit = async (args, cwd, options) => {
+    if (args.includes("merge-base")) reste.pop()?.()
+    return vrai(args, cwd, options)
+  }
+  return git
+}
+
+function outils(plus: { git?: GitOps; hote?: Partial<HoteRefus>; base?: string } = {}) {
   const git = plus.git ?? vraiGit()
   const { lui, annonces } = hote(plus.hote)
   const detail = (dossier: string, fichier: string) => diffFile(git, dossier, "base", fichier)
-  const statut: StatusResolver = async (cible, fichier) => (await detail(cible.directory, fichier))?.status
-  const lecteur = new WorktreeDiffReverter(git, plus.statut ?? statut, () => undefined, lui)
-  const cible = (directory: string) => ({ directory, baseBranch: "base" })
+  // Le statut n'est pas cru : une panne n'y change rien.
+  const statut = () => Promise.reject(new Error("statut en panne"))
+  const lecteur = new WorktreeDiffReverter(git, statut, () => undefined, lui)
+  const cible = (directory: string) => ({ directory, baseBranch: plus.base ?? "base" })
   return {
     annonces,
     fichier: (dossier: string, nom: string) => lecteur.revertFile(cible(dossier), nom),
@@ -85,25 +98,28 @@ describe("kua refuser base", () => {
     expect(lire(dossier, "a.txt")).toBe("départ\n")
   })
 
-  it("statut illisible, absent ou en panne : pas pu vérifier, rien n'est touché", async () => {
+  it("départ de la branche introuvable : rien n'est touché, même un fichier qui paraîtrait nouveau", async () => {
     const dossier = depot({ "a.txt": "départ\n" })
-    ecrire(dossier, "a.txt", "à moi\n")
-    const pannes: StatusResolver[] = [async () => undefined, () => Promise.reject(new Error("panne"))]
-    for (const statut of pannes) {
-      const { fichier, annonces } = outils({ statut })
-      expect((await fichier(dossier, "a.txt")).ok).toBe(false)
-      expect(annonces[0]?.refus.cas).toBe("illisible")
-    }
-    expect(lire(dossier, "a.txt")).toBe("à moi\n")
+    ecrire(dossier, "neuf.txt", "à moi\n")
+    const { fichier, annonces } = outils({ base: "branche-absente" })
+    expect((await fichier(dossier, "neuf.txt")).ok).toBe(false)
+    expect(annonces[0]?.refus.cas).toBe("echec")
+    expect(lire(dossier, "neuf.txt")).toBe("à moi\n")
+  })
+
+  it("un fichier déjà comme au départ : rien n'est écrit", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    const { fichier, annonces } = outils()
+    await fichier(dossier, "a.txt")
+    expect(annonces.map((a) => [a.refus.cas, !!a.refus.annuler])).toEqual([["deja", false]])
   })
 
   it("mise de côté impossible, git absent, fichier non enregistré : pas de rétablissement", async () => {
     const dossier = depot({ "a.txt": "départ\n" })
     ecrire(dossier, "a.txt", "à moi\n")
-    const statut: StatusResolver = async () => "modified"
     const cas = [
       [outils({ hote: { coffre: path.join(dossier, "absent") } }), "echec"],
-      [outils({ git: gitAbsent(), statut }), "echec"],
+      [outils({ git: gitAbsent() }), "echec"],
       [outils({ hote: { ouvert: () => true } }), "ouvert"],
     ] as const
     for (const [{ fichier, annonces }, attendu] of cas) {
@@ -135,33 +151,28 @@ describe("kua refuser base", () => {
     expect(etat(dossier, "sous/a.txt")).toEqual(avant)
   })
 
-  it("un enregistrement pendant la lecture du statut n'est jamais écrasé, que git soit libre ou occupé", async () => {
+  it("un enregistrement pendant que Kua lit n'est jamais écrasé, que git soit libre ou occupé", async () => {
     for (const occupe of [false, true]) {
       const dossier = depot({ "a.txt": "départ\n" })
       ecrire(dossier, "a.txt", "à moi\n")
-      const { fichier } = outils({
-        statut: async () => {
-          ecrire(dossier, "a.txt", "enregistré à l'instant\n")
-          if (occupe) ecrire(dossier, ".git/index.lock", "")
-          return "modified"
-        },
+      const git = gitPendant(() => {
+        ecrire(dossier, "a.txt", "enregistré à l'instant\n")
+        if (occupe) ecrire(dossier, ".git/index.lock", "")
       })
+      const { fichier } = outils({ git })
       expect((await fichier(dossier, "a.txt")).ok).toBe(false)
       expect(lire(dossier, "a.txt")).toBe("enregistré à l'instant\n")
     }
   })
 
-  it("le fichier devient non enregistré pendant la lecture du statut : rien n'est écrit", async () => {
+  it("le fichier devient non enregistré pendant que Kua lit : rien n'est écrit", async () => {
     const dossier = depot({ "a.txt": "départ\n" })
     ecrire(dossier, "a.txt", "à moi\n")
     const vu = { ouvert: false }
-    const { fichier, annonces } = outils({
-      hote: { ouvert: () => vu.ouvert },
-      statut: async () => {
-        vu.ouvert = true
-        return "modified"
-      },
+    const git = gitPendant(() => {
+      vu.ouvert = true
     })
+    const { fichier, annonces } = outils({ git, hote: { ouvert: () => vu.ouvert } })
     expect((await fichier(dossier, "a.txt")).ok).toBe(false)
     expect(annonces[0]?.refus.cas).toBe("ouvert")
     expect(lire(dossier, "a.txt")).toBe("à moi\n")
@@ -180,6 +191,15 @@ describe("kua refuser base", () => {
     expect((await fichier(dossier, "a.txt")).ok).toBe(true)
     expect((await annonces[0]?.refus.annuler?.())?.cas).toBe("change")
     expect(lire(dossier, "a.txt")).toBe("enregistré après\n")
+  })
+
+  it("ce que l'utilisateur prépare pendant que Kua lit reste préparé", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    ecrire(dossier, "a.txt", "à moi\n")
+    const { fichier, annonces } = outils({ git: gitPendant(() => lancer(dossier, "add", "a.txt")) })
+    expect((await fichier(dossier, "a.txt")).ok).toBe(false)
+    expect(annonces[0]?.refus.cas).toBe("change")
+    expect([lire(dossier, "a.txt"), lancer(dossier, "show", ":a.txt")]).toEqual(["à moi\n", "à moi\n"])
   })
 
   it("le fichier rétabli a les fins de ligne que git lui donne", async () => {
@@ -217,7 +237,7 @@ describe("kua refuser base", () => {
     const dossier = depot({ "[id].txt": "départ\n", "i.txt": "départ\n" })
     ecrire(dossier, "[id].txt", "agent\n")
     ecrire(dossier, "i.txt", "à moi\n")
-    const { fichier } = outils({ statut: async () => "modified" })
+    const { fichier } = outils()
     expect((await fichier(dossier, "[id].txt")).ok).toBe(true)
     expect([lire(dossier, "[id].txt"), lire(dossier, "i.txt")]).toEqual(["départ\n", "à moi\n"])
   })
@@ -242,7 +262,7 @@ describe("kua refuser base", () => {
     const dehors = ecrire(dossierNeuf(), "vrai.txt", "à moi\n")
     rmSync(path.join(dossier, "a.txt"))
     symlinkSync(dehors, path.join(dossier, "a.txt"))
-    const { fichier, annonces } = outils({ statut: async () => "modified" })
+    const { fichier, annonces } = outils()
     expect((await fichier(dossier, "a.txt")).ok).toBe(false)
     expect(annonces[0]?.refus.cas).toBe("interdit")
     expect(readFileSync(dehors, "utf8")).toBe("à moi\n")

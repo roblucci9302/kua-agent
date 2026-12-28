@@ -1,8 +1,10 @@
 // kua_change: fichier propre à Kua. Refuser un changement sans jamais rien perdre : celui d'une demande, ou d'un seul
-// morceau (`refuser`), et « Rétablir le fichier » dans la vue comparée à la base (`retablir`). L'état d'avant est mis de côté
-// avant d'écrire, et « Annuler » le remet à l'identique. Au moindre doute, rien n'est écrit. Sans `vscode` : l'éditeur est
-// derrière `HoteRefus` (refuser-hote.ts).
+// morceau (`refuser`), et « Rétablir le fichier » dans la vue comparée à la base (`retablir`). Une seule règle : l'état voulu
+// se calcule à part, puis `remplacer` le pose si le fichier n'a pas bougé depuis la première lecture. Git n'écrit jamais
+// lui-même dans le fichier. L'état d'avant est mis de côté, et « Annuler » le remet à l'identique, par le même chemin.
+// Sans `vscode` : l'éditeur est derrière `HoteRefus` (refuser-hote.ts).
 import { randomUUID } from "node:crypto"
+import { lstatSync } from "node:fs"
 import * as fs from "node:fs/promises"
 import * as os from "node:os"
 import * as path from "node:path"
@@ -23,9 +25,10 @@ export type Cas =
   | "illisible"
   | "interdit"
   | "echec"
-  | "abime"
-/** `copie` : le fichier d'avant, mis de côté. */
+/** `copie` : le fichier d'avant, mis de côté ; il y reste tant qu'« Annuler » n'a pas réussi. */
 export type Refus = { ok: boolean; cas: Cas; copie?: string; annuler?: () => Promise<Refus> }
+
+type Git = Pick<GitOps, "execGit" | "execGitBuffer">
 
 export interface HoteRefus {
   /** Ce fichier est ouvert avec des modifications non enregistrées. */
@@ -33,20 +36,21 @@ export interface HoteRefus {
   /** Le dit à l'utilisateur, avec « Annuler » si c'est fait ; rend la phrase. */
   annoncer: (refus: Refus, quoi: Quoi, fichier: string) => string
   /** Un git qui survit à la page : « Annuler » peut servir une fois la page fermée, et le sien arrêté. */
-  git?: Pick<GitOps, "execGit">
+  git?: Git
   /** Le dossier des copies mises de côté ; sinon le dossier temporaire du système. */
   coffre?: string
 }
-export type OutilsRefus = { git: Pick<GitOps, "execGit">; hote?: HoteRefus; log?: (...args: unknown[]) => void }
+export type OutilsRefus = { git: Git; hote?: HoteRefus; log?: (...args: unknown[]) => void }
 
 type Changement = { patch?: string; status?: "added" | "deleted" | "modified" }
 type Demande = OutilsRefus & { dossier: string; fichier: string }
 type Cible = Demande & { racine: string; chemin: string; relatif: string; index: boolean }
-/** `octets` absents : pas de fichier. `index` : ce que git a de préparé pour lui. */
+/** `octets` absents : pas de fichier. `index` : ce que git a de préparé pour lui, comme `ls-files --stage -z` le dit. */
 type Etat = { octets?: Buffer; mode: number; index: string }
 
 class Interdit extends Error {}
 const PREFIXE = "kua-refus-"
+const ABSENT: Etat = { mode: 0, index: "" }
 const enCours = new Set<string>()
 const non = (cas: Cas): Refus => ({ ok: false, cas })
 
@@ -58,8 +62,9 @@ function viser(d: Demande, index: boolean): Cible | undefined {
   const racine = racineGit(projet) ?? projet
   const chemin = [racine, projet].map((base) => path.join(base, d.fichier)).find((c) => c !== projet && contient(projet, c))
   if (!chemin) return undefined
-  for (let ici = path.dirname(chemin); ici !== path.dirname(ici); ici = path.dirname(ici))
-    if (reel(ici) !== ici) return undefined
+  // Par la nature de chaque dossier, pas par son nom : le disque peut écrire un accent autrement que git.
+  for (let ici = path.dirname(chemin); ici !== projet && ici !== path.dirname(ici); ici = path.dirname(ici))
+    if (lstatSync(ici, { throwIfNoEntry: false })?.isSymbolicLink()) return undefined
   const git = d.hote?.git ?? d.git
   return { ...d, git, racine, chemin, relatif: path.relative(racine, chemin).split(path.sep).join("/"), index }
 }
@@ -80,7 +85,7 @@ async function lireEtat(c: Cible): Promise<Etat> {
   })
   if (vu && !vu.isFile()) throw new Interdit()
   const index = c.index ? await git(c, ["ls-files", "--stage", "-z", "--", c.relatif]) : ""
-  return vu ? { octets: await fs.readFile(c.chemin), mode: vu.mode & 0o7777, index } : { mode: 0, index }
+  return vu ? { octets: await fs.readFile(c.chemin), mode: vu.mode & 0o7777, index } : { ...ABSENT, index }
 }
 
 function memes(a: Etat, b: Etat) {
@@ -102,12 +107,55 @@ async function ecrire(chemin: string, octets: Buffer, mode: number) {
   }
 }
 
-async function remettre(c: Cible, etat: Etat) {
-  if (etat.octets) await ecrire(c.chemin, etat.octets, etat.mode)
-  else await fs.rm(c.chemin, { force: true })
-  if ((await lireEtat(c)).index === etat.index) return
-  await git(c, ["update-index", "--force-remove", "--", c.relatif])
-  if (etat.index) await git(c, ["update-index", "-z", "--index-info"], etat.index)
+/** Seulement si la place est encore libre. */
+async function creer(chemin: string, octets: Buffer, mode: number): Promise<Cas> {
+  await fs.mkdir(path.dirname(chemin), { recursive: true })
+  const neuf = await fs.open(chemin, "wx", mode).catch((cause: unknown) => {
+    if (cause instanceof Error && "code" in cause && cause.code === "EEXIST") return undefined
+    throw cause
+  })
+  if (!neuf) return "present"
+  try {
+    await neuf.writeFile(octets)
+    await neuf.chmod(mode)
+    return "fait"
+  } catch (cause) {
+    await fs.rm(chemin, { force: true }).catch(() => undefined) // l'erreur qui compte est la première
+    throw cause
+  } finally {
+    await neuf.close()
+  }
+}
+
+/** En une seule commande : tout passe, ou rien. */
+async function changerIndex(c: Cible, de: string, vers: string) {
+  if (de === vers) return
+  const longueur = /[0-9a-f]{40,}/.exec(de + vers)?.[0].length ?? 0
+  const retrait = de ? `0 ${"0".repeat(longueur)}\t${c.relatif}\0` : ""
+  await git(c, ["update-index", "--add", "-z", "--index-info"], retrait + vers)
+}
+
+/** Le dernier geste : le fichier est relu juste avant, et rien n'est écrit s'il a bougé ou s'il est ouvert et modifié. */
+async function poser(c: Cible, vu: Etat, vers: Etat): Promise<Cas> {
+  if (!memes(await lireEtat(c), vu)) return "change"
+  if (c.hote?.ouvert(c.chemin)) return "ouvert"
+  if (vers.octets && !vu.octets) return creer(c.chemin, vers.octets, vers.mode)
+  if (vers.octets) await ecrire(c.chemin, vers.octets, vers.mode)
+  else if (vu.octets) await fs.rm(c.chemin)
+  return "fait"
+}
+
+/** L'index d'abord, le fichier ensuite : si le fichier n'a pas pu être posé, l'index revient, et rien n'a changé. */
+async function remplacer(c: Cible, de: Etat, vers: Etat): Promise<Cas> {
+  if (!memes(await lireEtat(c), de)) return "change"
+  await changerIndex(c, de.index, vers.index)
+  const rendreIndex = () => changerIndex(c, vers.index, de.index)
+  const cas = await poser(c, { ...de, index: vers.index }, vers).catch(async (cause: unknown) => {
+    await rendreIndex()
+    throw cause
+  })
+  if (cas !== "fait") await rendreIndex()
+  return cas
 }
 
 async function garder(c: Cible, { octets }: Etat): Promise<string | undefined> {
@@ -135,52 +183,62 @@ async function seul(c: Cible, geste: () => Promise<Refus>): Promise<Refus> {
   }
 }
 
-/** `faire` change le fichier, ou dit pourquoi il n'y touche pas. Seul git (`retablir`) peut s'arrêter au milieu. */
-const avecRetour = (c: Cible, faire: (avant: Etat) => Promise<Cas>) =>
+/** `calculer` dit l'état voulu, ou pourquoi il n'y en a pas ; il n'écrit rien dans le projet. */
+const avecRetour = (c: Cible, calculer: (avant: Etat) => Promise<Cas | Etat>) =>
   seul(c, async () => {
     const avant = await lireEtat(c)
+    const neuf = await calculer(avant)
+    if (typeof neuf === "string") return non(neuf)
     const copie = await garder(c, avant)
-    const cas = await faire(avant).catch((cause: unknown): Cas => {
-      c.log?.("Refus arrêté :", cause)
-      return cause instanceof Interdit ? "interdit" : "echec"
+    const cas = await remplacer(c, avant, neuf).catch(async (cause: unknown) => {
+      await jeter(copie)
+      throw cause
     })
-    try {
-      const apres = await lireEtat(c)
-      if (cas === "fait") return { ok: true, cas, copie, annuler: () => annuler(c, avant, apres, copie) }
-      // Nos propres écritures se font d'un coup : si le fichier a changé pendant un échec, c'est l'utilisateur, et on n'y touche pas.
-      if (cas === "echec" && c.index && !memes(apres, avant)) await remettre(c, avant)
-    } catch (cause) {
-      c.log?.("État d'avant non remis :", cause)
-      return { ok: false, cas: "abime", copie }
-    }
+    if (cas === "fait") return { ok: true, cas, copie, annuler: () => annuler(c, avant, neuf, copie) }
     await jeter(copie)
     return non(cas)
   })
 
-const annuler = (c: Cible, avant: Etat, apres: Etat, copie: string | undefined) =>
+const annuler = (c: Cible, avant: Etat, neuf: Etat, copie: string | undefined) =>
   seul(c, async () => {
-    if (!memes(await lireEtat(c), apres)) return non("change")
-    try {
-      await remettre(c, avant)
-    } catch (cause) {
-      c.log?.("Annulation arrêtée :", cause)
-      return { ok: false, cas: "abime", copie }
-    }
+    const cas = await remplacer(c, neuf, avant)
+    if (cas !== "fait") return { ok: false, cas, copie }
     await jeter(copie)
     return { ok: true, cas: "annule" }
   })
 
-/** « Rétablir le fichier » : `faire` lit le statut puis rétablit, depuis la racine du dépôt ; `undefined`, statut illisible. */
-export async function retablir(
-  d: Demande & { faire: (racine: string, relatif: string) => Promise<{ ok: boolean; message: string } | undefined> },
-): Promise<Refus> {
+/** Les droits d'un fichier neuf, comme git les donnerait. */
+const droitsNeufs = (executable: boolean) => (executable ? 0o777 : 0o666) & ~process.umask()
+const droits = (mode: number, executable: boolean) => (executable ? mode | 0o111 : mode & ~0o111)
+
+/** Ce que ce commit a pour ce fichier, comme `ls-files --stage -z` le dirait ; vide s'il n'y est pas. */
+async function dansLeCommit(c: Cible, commit: string): Promise<string> {
+  const lu = await git(c, ["ls-tree", "-z", commit, "--", c.relatif])
+  if (!lu) return ""
+  const [, mode, sorte, empreinte] = /^(\d{6}) (\w+) ([0-9a-f]+)\t/.exec(lu) ?? []
+  if (sorte !== "blob" || !mode?.startsWith("100")) throw new Interdit() // un lien, un dossier ou un autre dépôt
+  return `${mode} ${empreinte} 0\t${c.relatif}\0`
+}
+
+/** « Rétablir le fichier » : tel qu'il était au départ de la branche, ou absent s'il n'y était pas. Seul le commit le dit. */
+export async function retablir(d: Demande & { base: string }): Promise<Refus> {
   const c = viser(d, true)
   if (!c) return non("interdit")
-  return avecRetour(c, async () => {
-    const fait = await d.faire(c.racine, c.relatif)
-    if (!fait) return "illisible"
-    if (!fait.ok) throw new Error(fait.message)
-    return "fait"
+  return avecRetour(c, async (avant) => {
+    const depart = (await git(c, ["merge-base", "HEAD", d.base])).trim()
+    const entree = await dansLeCommit(c, depart)
+    if (!entree) return memes(avant, ABSENT) ? "deja" : ABSENT
+    // Tel que git le poserait : fins de ligne et filtres du projet compris.
+    const { code, stdout, stderr } = await c.git.execGitBuffer(["cat-file", "--filters", `${depart}:${c.relatif}`], c.racine)
+    if (code !== 0) throw new Error(stderr)
+    const executable = entree.startsWith("100755")
+    const neuf = {
+      octets: stdout,
+      mode: avant.octets ? droits(avant.mode, executable) : droitsNeufs(executable),
+      // Un fichier supprimé qui ne reviendrait pas dans l'index paraîtrait nouveau.
+      index: avant.octets ? await dansLeCommit(c, "HEAD") : entree,
+    }
+    return memes(neuf, avant) ? "deja" : neuf
   })
 }
 
@@ -212,37 +270,27 @@ export async function refuser(
     if (d.morceau !== undefined && status !== "modified") return "illisible"
     const texte = avant.octets?.toString("latin1")
     const correctif = lireCorrectif(auxFinsDuFichier(enOctets(patch), texte ?? "")) ?? vu
-    if (status === "added") return retirer(c, texte, correctif)
-    if (status === "deleted") return recreer(c, texte, correctif)
+    if (status === "added") return retirer(texte, correctif)
+    if (status === "deleted") return recreer(texte, correctif)
     if (status !== "modified") return "illisible"
     const rang = d.morceau === undefined ? undefined : vu.morceaux.findIndex((m) => m.texte === enOctets(d.morceau ?? ""))
     return reprendre(c, avant, correctif, rang)
   })
 }
 
-async function retirer(c: Cible, texte: string | undefined, { morceaux }: Correctif): Promise<Cas> {
+function retirer(texte: string | undefined, { morceaux }: Correctif): Cas | Etat {
   if (texte === undefined) return "deja"
-  if (texte !== morceaux.flatMap((m) => m.apres.lignes).join("")) return "change"
-  await fs.rm(c.chemin)
-  return "fait"
+  return texte === morceaux.flatMap((m) => m.apres.lignes).join("") ? ABSENT : "change"
 }
 
-async function recreer(c: Cible, texte: string | undefined, { entete, morceaux }: Correctif): Promise<Cas> {
+function recreer(texte: string | undefined, { entete, morceaux }: Correctif): Cas | Etat {
   const contenu = morceaux.flatMap((m) => m.avant.lignes).join("")
   if (texte !== undefined) return texte === contenu ? "deja" : "present"
-  await fs.mkdir(path.dirname(c.chemin), { recursive: true })
-  const mode = /^deleted file mode 100755$/m.test(entete) ? 0o755 : 0o644
-  try {
-    await fs.writeFile(c.chemin, contenu, { encoding: "latin1", flag: "wx", mode })
-    return "fait"
-  } catch (cause) {
-    if (cause instanceof Error && "code" in cause && cause.code === "EEXIST") return "present"
-    await fs.rm(c.chemin, { force: true })
-    throw cause
-  }
+  const mode = droitsNeufs(/^deleted file mode 100755$/m.test(entete))
+  return { octets: Buffer.from(contenu, "latin1"), mode, index: "" }
 }
 
-async function reprendre(c: Cible, avant: Etat, correctif: Correctif, rang: number | undefined): Promise<Cas> {
+async function reprendre(c: Cible, avant: Etat, correctif: Correctif, rang: number | undefined): Promise<Cas | Etat> {
   if (!avant.octets || rang === -1) return "change"
   const places = situer(couper(avant.octets.toString("latin1")), correctif.morceaux).filter((_, i) => rang === undefined || i === rang)
   const mode = rang === undefined ? modeDavant(correctif.entete, avant.mode) : avant.mode
@@ -252,17 +300,14 @@ async function reprendre(c: Cible, avant: Etat, correctif: Correctif, rang: numb
   const melees = la.some((p, i) => i > 0 && p.ligne < la[i - 1].ligne + la[i - 1].morceau.apres.lignes.length)
   if (melees || places.some((p) => p.etat === "ambigu")) return "ambigu"
   if (!la.length && mode === avant.mode) return "deja"
-  const octets = la.length ? await inverser(c, avant.octets, la) : avant.octets
-  if (!memes(await lireEtat(c), avant)) return "change"
-  await ecrire(c.chemin, octets, mode)
-  return "fait"
+  return { octets: la.length ? await inverser(c, avant.octets, la) : avant.octets, mode, index: "" }
 }
 
 /** Le droit d'exécuter, quand la demande l'a changé. */
 function modeDavant(entete: string, mode: number) {
   const lu = /^old mode 100(\d+)\r?\nnew mode 100\d+/m.exec(entete)
   if (!lu) return mode
-  return lu[1] === "755" ? mode | 0o111 : mode & ~0o111
+  return droits(mode, lu[1] === "755")
 }
 
 /**

@@ -1827,10 +1827,11 @@ Marqués `kua_change` :
   `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
   `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est
   plus gardé), `kua/construire-extension.sh`.
-- **Refuser sans perdre** : « Rétablir le fichier » effaçait sans retour ce que l'utilisateur n'avait pas validé dans git. Avant
-  d'écrire, l'état d'avant (octets, droits, présence, index) est mis de côté dans un dossier `kua-refus-*` du dossier temporaire ;
-  un message de l'éditeur dit ce qui est fait et porte « Annuler », qui le remet à l'identique, sauf si le fichier a changé
-  entre-temps. Statut illisible, mise de côté impossible, fichier non enregistré dans l'éditeur, lien ou chemin hors du projet :
+- **Refuser sans perdre** : « Rétablir le fichier » effaçait sans retour ce que l'utilisateur n'avait pas validé dans git. La
+  version à remettre se calcule à part ; Kua ne la pose que si le fichier n'a pas bougé depuis, relu juste avant d'écrire, et git
+  n'écrit plus lui-même dans le fichier. L'état d'avant (octets, droits, présence, index) est mis de côté dans un dossier
+  `kua-refus-*` du dossier temporaire ; un message de l'éditeur dit ce qui est fait et porte « Annuler », qui le remet à l'identique, sauf si le fichier a changé
+  entre-temps. Départ de la branche introuvable, mise de côté impossible, fichier non enregistré dans l'éditeur, lien ou chemin hors du projet :
   rien n'est touché, et on le dit. La page des changements d'une demande sait maintenant refuser : seul ce que l'agent a fait est
   retiré (`git apply --reverse`, sur une copie), dans le contenu actuel. « Refuser ce morceau », sous chaque morceau d'un fichier
   modifié, vaut aussi dans la vue comparée à la base. Un morceau retouché depuis, ou un passage en double déplacé : rien n'est écrit.
@@ -1838,14 +1839,14 @@ Marqués `kua_change` :
   `webview-ui/src/kua/refuser-morceau.ts` ; textes `kua.refuser.*` de `src/kua/textes-hote.ts` et `webview-ui/src/kua/textes.ts`
   (qui traduit aussi `revert.banner.hint`, resté en anglais chez Kilo). Modifié, sous `kilo-vscode/` : `src/diff/shared/reverter.ts`,
   `src/diff/SourceController.ts`, `src/diff/DiffViewerProvider.ts`, `src/diff/types.ts`, `src/diff/sources/` (`turn.ts`,
-  `worktree.ts`, `catalog.ts`, `types.ts`), `src/agent-manager/worktree-diff-controller.ts`, `src/agent-manager/GitOps.ts`
-  (`--literal-pathspecs` : « [id].ts » rétablissait aussi « i.ts »), `webview-ui/diff-viewer/` (`DiffViewerApp.tsx`,
+  `worktree.ts`, `catalog.ts`, `types.ts`), `src/agent-manager/worktree-diff-controller.ts` (`GitOps.revertFile`
+  ne sert plus : il écrit sans relire, et « [id].ts » y rétablit aussi « i.ts »), `webview-ui/diff-viewer/` (`DiffViewerApp.tsx`,
   `FullScreenDiffView.tsx`, `remote-comment-renderer.tsx`), `webview-ui/src/types/messages/webview-messages.ts`. Essais :
-  `tests/unit/kua-refuser-*.test.ts` ; essais de Kilo adaptés : `local-diff.test.ts` (statut illisible, le fichier reste),
+  `tests/unit/kua-refuser-*.test.ts` ; essai de Kilo adapté :
   `diff-source-catalog.test.ts` (une demande se refuse) ; à l'écran : `agent-refuser-morceau`.
   Limites : la vue « Session » et le Gestionnaire d'agents n'ont pas le refus par morceau ; ce qui est refusé dans une demande
   y reparaît après un redémarrage, et un second refus y répond « déjà refusé » ; une copie mise de côté reste dans le dossier
-  temporaire tant qu'« Annuler » n'a pas servi.
+  temporaire tant qu'« Annuler » n'a pas servi ; entre la dernière lecture et l'écriture, il reste quelques millisecondes.
 - **Citer un passage** : sélectionner du texte d'une demande ou d'une réponse fait paraître « Citer » près de la sélection ;
   le clic ajoute le passage en lignes « > » au brouillon, sans rien envoyer. Pas de bouton sur une carte d'outil (réponse d'un
   sous-agent comprise), la réflexion, une sélection à cheval sur deux messages, ni un panneau en lecture seule ; il disparaît

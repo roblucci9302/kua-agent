@@ -8,8 +8,11 @@ import type { Cas, HoteRefus, Refus } from "./refuser"
 
 function phrase(refus: Refus, cle: string, fichier: string) {
   const dite = t(`kua.refuser.${cle}`, { nom: path.basename(fichier) })
-  return refus.cas === "abime" && refus.copie ? `${dite} ${t("kua.refuser.copie", { copie: refus.copie })}` : dite
+  return !refus.ok && refus.copie ? `${dite} ${t("kua.refuser.copie", { copie: refus.copie })}` : dite
 }
+
+/** Le nom tel qu'il est sur le disque ; git, le disque et l'éditeur n'écrivent pas tous un accent de la même façon. */
+const nomReel = (chemin: string) => reel(chemin).normalize("NFC")
 
 /** `echecs` : le Gestionnaire d'agents montre déjà les siens. `apresAnnuler` : la page se relit. */
 type Reglages = Pick<HoteRefus, "git"> & { echecs: boolean; apresAnnuler?: () => void }
@@ -19,7 +22,7 @@ export function hoteRefus({ git, echecs, apresAnnuler }: Reglages): HoteRefus {
     git,
     ouvert: (chemin) =>
       [...vscode.workspace.textDocuments, ...vscode.workspace.notebookDocuments].some(
-        (d) => d.isDirty && d.uri.scheme === "file" && reel(d.uri.fsPath) === chemin,
+        (d) => d.isDirty && d.uri.scheme === "file" && nomReel(d.uri.fsPath) === nomReel(chemin),
       ),
     annoncer: (refus, quoi, fichier) => {
       const dite = phrase(refus, refus.cas === "fait" ? `fait.${quoi}` : refus.cas, fichier)

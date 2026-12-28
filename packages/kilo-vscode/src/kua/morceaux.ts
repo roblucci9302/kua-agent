@@ -23,29 +23,42 @@ const TITRE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 /** Les lignes inchangées que git met de chaque côté ; moins, c'est que le fichier commence ou finit là. */
 const CONTEXTE = 3
 
+type Ligne = { signe: string; contenu: string; pas: number }
+
+/** Une ligne d'un morceau ; `pas` : deux quand « \\ No newline at end of file » la suit. */
+function lireLigne(lignes: string[], i: number): Ligne | undefined {
+  const ligne = lignes[i]
+  if (ligne === undefined || (ligne === "" && i === lignes.length - 1)) return undefined
+  const signe = ligne[0] ?? " "
+  if (!" -+".includes(signe)) return undefined
+  const sansFin = lignes[i + 1]?.startsWith("\\") ?? false
+  return { signe, contenu: ligne.slice(1) + (sansFin ? "" : "\n"), pas: sansFin ? 2 : 1 }
+}
+
+/** Un côté du titre ; sans aucune ligne, git nomme celle d'avant. */
+function lireCote(debut: string | undefined, nombre: string | undefined): { cote: Cote; n: number } {
+  const n = Number(nombre ?? 1)
+  return { cote: { debut: Number(debut) - (n === 0 ? 0 : 1), lignes: [] }, n }
+}
+
 function lireMorceau(lignes: string[], debut: number): { morceau: Morceau; suite: number } | undefined {
   const titre = TITRE.exec(lignes[debut] ?? "")
   if (!titre) return undefined
-  const [nAvant, nApres] = [Number(titre[2] ?? 1), Number(titre[4] ?? 1)]
-  const depart = (ligne: string | undefined, n: number) => Number(ligne) - (n === 0 ? 0 : 1)
-  const avant: Cote = { debut: depart(titre[1], nAvant), lignes: [] }
-  const apres: Cote = { debut: depart(titre[3], nApres), lignes: [] }
+  const { cote: avant, n: nAvant } = lireCote(titre[1], titre[2])
+  const { cote: apres, n: nApres } = lireCote(titre[3], titre[4])
   let [i, tete, queue] = [debut + 1, 0, 0]
   let fin: Morceau["fin"] | undefined
   while (avant.lignes.length < nAvant || apres.lignes.length < nApres) {
-    const ligne = lignes[i]
-    if (ligne === undefined || (ligne === "" && i === lignes.length - 1)) return undefined
-    const sansFin = lignes[i + 1]?.startsWith("\\") ?? false
-    const contenu = ligne.slice(1) + (sansFin ? "" : "\n")
-    const signe = ligne[0] ?? " "
-    if (signe !== " " && signe !== "-" && signe !== "+") return undefined
+    const lue = lireLigne(lignes, i)
+    if (!lue) return undefined
+    const { signe, contenu, pas } = lue
     if (signe !== "+") avant.lignes.push(contenu)
     if (signe !== "-") apres.lignes.push(contenu)
     if (signe === "-") fin = { cote: "deletions", ligne: avant.debut + avant.lignes.length }
     if (signe === "+") fin = { cote: "additions", ligne: apres.debut + apres.lignes.length }
     queue = signe === " " ? queue + 1 : 0
     if (!fin) tete++
-    i += sansFin ? 2 : 1
+    i += pas
   }
   if (!fin || avant.lignes.length !== nAvant || apres.lignes.length !== nApres) return undefined
   const texte = lignes.slice(debut, i).join("\n")

@@ -131,7 +131,6 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.refuser.illisible": "Kua n'a pas pu vérifier les changements de « {{nom}} » (image, fichier trop gros ou lecture impossible) : il n'a rien touché.",
     "kua.refuser.interdit": "« {{nom}} » est un lien, ou se trouve hors du projet : Kua n'y touche pas.",
     "kua.refuser.echec": "Kua n'a pas pu aller au bout pour « {{nom}} » : il n'a rien changé au fichier.",
-    "kua.refuser.abime": "Kua n'a pas pu aller au bout pour « {{nom}} ». Vérifie ce fichier avant de continuer.",
     "kua.refuser.copie": "Une copie d'avant est ici : {{copie}}",
   },
   en: {
@@ -255,7 +254,6 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.refuser.illisible": "Kua could not check the changes of “{{nom}}” (image, file too large, or unreadable): it left it alone.",
     "kua.refuser.interdit": "“{{nom}}” is a link, or is outside the project: Kua does not touch it.",
     "kua.refuser.echec": "Kua could not finish with “{{nom}}”: it changed nothing in the file.",
-    "kua.refuser.abime": "Kua could not finish with “{{nom}}”. Check this file before you go on.",
     "kua.refuser.copie": "A copy from before is here: {{copie}}",
   },
 }

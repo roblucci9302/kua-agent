@@ -90,7 +90,7 @@ jobs:
         kua balises >=11
         kua refuser morceau >=23
         kua refuser demande >=4
-        kua refuser base >=18
+        kua refuser base >=20
         kua refuser ecran >=6
         kua refuser hote >=4
     steps:
