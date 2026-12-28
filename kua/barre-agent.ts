@@ -2,6 +2,7 @@
 // La barre de boutons de l'agent, dans le manifeste construit (après kua/filtrer-manifeste.ts) :
 // - le catalogue (Marketplace) est coupé dans Kua : son bouton quitte la barre et ses commandes la palette ; elles
 //   restent déclarées, le code les enregistre ;
+// - la commande « reprendre mes réglages » a son titre français, comme les info-bulles ;
 // - les info-bulles passent par package.nls.json et package.nls.fr.json, écrits à côté du manifeste : elles parlent la
 //   langue de l'éditeur.
 //
@@ -15,6 +16,11 @@ const EN_FRANCAIS: Record<string, string> = {
   agentManagerOpen: "Agents",
   profileButtonClicked: "Compte",
   settingsButtonClicked: "Réglages",
+}
+
+// Les commandes de la palette à traduire, hors de la barre.
+const PALETTE: Record<string, string> = {
+  "kilo-code.new.reprendreReglages": "Reprendre mes réglages d'un autre éditeur",
 }
 
 type Entree = { command?: string; title?: string; [cle: string]: unknown }
@@ -36,9 +42,10 @@ const en: Record<string, string> = {}
 const fr: Record<string, string> = {}
 const commands = manifeste.contributes.commands.map((entree) => {
   const nom = entree.command?.startsWith(BARRE) ? entree.command.slice(BARRE.length) : ""
-  const francais = EN_FRANCAIS[nom]
+  const palette = PALETTE[entree.command ?? ""]
+  const francais = palette ?? EN_FRANCAIS[nom]
   if (!francais || !entree.title) return entree
-  const cle = `kua.titre.${nom}`
+  const cle = `kua.titre.${palette ? entree.command?.split(".").at(-1) : nom}`
   en[cle] = entree.title
   fr[cle] = francais
   return { ...entree, title: `%${cle}%` }

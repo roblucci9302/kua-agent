@@ -16,6 +16,8 @@ const commandes = vscode.commands as unknown as Record<string, unknown>
 const travail = vscode.workspace as unknown as { textDocuments: unknown[] }
 const origines = { ...fenetre }
 const executer = commandes.executeCommand
+const catalogue = vscode.extensions as unknown as Record<string, unknown>
+const chercher = catalogue.getExtension
 
 let listes: Choix[][]
 let messages: string[]
@@ -43,6 +45,8 @@ beforeEach(() => {
   }
   fenetre.showInformationMessage = dire
   fenetre.showWarningMessage = dire
+  // Aucune extension n'est encore là.
+  catalogue.getExtension = () => undefined
   fenetre.showTextDocument = async (doc: { getText: () => string }) => void documents.push(doc.getText())
   fenetre.withProgress = async (_options: unknown, tache: (p: unknown, jeton: unknown) => Promise<unknown>) =>
     tache({ report: () => undefined }, { isCancellationRequested: false })
@@ -57,6 +61,7 @@ afterEach(() => {
   Object.assign(fenetre, origines)
   delete fenetre.withProgress
   commandes.executeCommand = executer
+  catalogue.getExtension = chercher
   travail.textDocuments.splice(0)
   ranger()
 })

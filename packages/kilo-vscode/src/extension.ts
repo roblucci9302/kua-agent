@@ -18,6 +18,7 @@ import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
 import { garderLesMessages } from "./kua/messages" // kua_change: aucun lien dans un message (M12b-1)
 import { recevoirAdresse } from "./kua/compte-lien" // kua_change: le lien de connexion (M6a)
+import { enregistrerRepriseReglages } from "./kua/reprise-reglages-hote" // kua_change: reprendre mes réglages
 import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { titreSession } from "../webview-ui/src/kua/titre" // kua_change: titre par défaut traduit
 import { KiloConnectionService } from "./services/cli-backend"
@@ -638,6 +639,8 @@ export async function activate(context: vscode.ExtensionContext) {
     })
     void vscode.commands.executeCommand(command)
   }
+
+  context.subscriptions.push(enregistrerRepriseReglages(context)) // kua_change: reprendre mes réglages
 
   // Register toolbar button command handlers
   context.subscriptions.push(

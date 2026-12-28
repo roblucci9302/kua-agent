@@ -89,6 +89,13 @@ Ajouté :
   relecture, les échecs au journal. Écarts (`kua_change`) dans `agent-manager/pool/pool.ts` (la copie préparée est
   gardée) et `agent-manager/WorktreeManager.ts` (copie créée malgré un crochet en échec, relevé, branches prises).
   Essais : `tests/unit/kua/copie-oubliee.test.ts` (« kua copie oubliee »).
+- `packages/kilo-vscode/src/kua/reprise-reglages/` et `reprise-reglages-hote.ts` (« reprendre mes réglages ») : réglages,
+  raccourcis, extraits, thème et extensions d'un autre éditeur, ajoutés sans rien écraser, avec copie d'avant et
+  « Annuler la reprise » (les extensions installées restent). Écarts (`kua_change`) : deux lignes dans `extension.ts`,
+  la commande dans `package.json` (titre français posé par `kua/barre-agent.ts`), le double de l'éditeur des essais.
+  Le détecteur de secrets est recopié en partie de `packages/opencode/src/kua/secrets.ts`. Non couvert : les profils
+  autres que celui par défaut, les installations portables, un dossier déplacé par `XDG_CONFIG_HOME` ou `APPDATA`.
+  Essais : « kua reprise reglages » et « kua reprise reglages hote ».
 - `packages/kilo-vscode/src/kua/coupures-hote.ts` : premier module chargé par `extension.ts` ;
   coupe les adresses de Kilo dans l'hôte d'extensions (`couperAdressesDuProcessus`) avant que
   `@kilocode/kilo-gateway` ne les fige (le panneau joignait `ai-gateway.kilo.ai`).
