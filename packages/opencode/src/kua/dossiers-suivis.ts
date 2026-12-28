@@ -14,7 +14,7 @@ const TRANSPARENTS = new Set(["list", "redirected_statement"])
 /** Un tour de boucle ou un appel de fonction rejoue un `cd` déjà lu : l'ordre du texte n'est plus celui des gestes. */
 const REJOUENT = ["for_statement", "c_style_for_statement", "while_statement", "function_definition"]
 /** Ce qui change le sens de `cd`, ou joue un texte que l'analyseur ne lit pas. */
-const CHANGENT_CD = /(?<![\w-])(?:CDPATH|alias|builtin|eval|source|trap|\.\s)/
+const CHANGENT_CD = /(?<![\w./-])(?:CDPATH|alias|builtin|eval|source|trap|\.\s)/
 
 export function suivreLesDossiers(depart: string, ligne: Node) {
   const vus = new Set([depart])
