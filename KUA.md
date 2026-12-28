@@ -1876,7 +1876,8 @@ de `setup-sbom` (à garder égales à chaque reprise de Kilo).
 Sous le client de Kua, `websearch` est offert à tous les modèles (chez Kilo : sa passerelle, `opencode-go` ou un réglage
 d'environnement). `web_search: false` le retire ; `websearch: deny` le refuse. Deux adresses jointes, sans compte ni clé :
 `search.parallel.ai` et `mcp.exa.ai`. La recherche part par Parallel, qui rend chaque adresse dans un champ à part ; avec la
-clé Exa de l'utilisateur (`EXA_API_KEY`), par Exa. Refus annoncé dans la réponse, statut HTTP, délai, réponse illisible ou
+clé Exa de l'utilisateur (`EXA_API_KEY`), par Exa. Parallel ne reçoit que la question : ni l'identifiant de la
+conversation, ni le nom du modèle, que Kilo envoyait. Refus annoncé dans la réponse, statut HTTP, délai, réponse illisible ou
 vide : la même recherche part une fois à l'autre service. Les deux en panne : l'outil dit que la recherche ne répond pas, sans
 le texte des services ; si l'un des deux a répondu sans rien trouver, il dit qu'il n'y a rien. Pas de bascule quand `KILO_WEBSEARCH_PROVIDER` fixe un service, quand l'agent est arrêté ou quand le
 bac refuse le réseau.

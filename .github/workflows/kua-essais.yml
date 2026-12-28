@@ -313,7 +313,7 @@ jobs:
         kua arriere-plan ferme >=15
         kua reseau filtre >=16
         kua pages web >=24
-        kua recherche >=27
+        kua recherche >=28
         kua journal d'un serveur >=4
         kua editeur >=13
         kua projet : reglages >=23
