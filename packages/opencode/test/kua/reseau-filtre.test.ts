@@ -364,6 +364,35 @@ describe("kua reseau filtre", () => {
     expect(texte).not.toContain(RESEAU)
   }, DELAI)
 
+  test("0.0.0.0 ou l'adresse du Mac : refaire avec localhost, sans la carte des fichiers ; une autre machine, comme avant", async () => {
+    const monde = creerMonde()
+    const carte = { netmask: "", mac: "00:00:00:00:00:00", internal: false, cidr: null }
+    const interfaces = spyOn(os, "networkInterfaces").mockReturnValue({
+      en0: [
+        { ...carte, address: "192.0.2.10", family: "IPv4" },
+        { ...carte, address: "2001:db8::10", family: "IPv6", scopeid: 0 },
+      ],
+    })
+    const joindre = async (...hotes: string[]) => {
+      const { texte } = await commande(monde, hotes.map((hote) => `curl -g -sS -m 20 'http://${hote}:3000/'`).join("; "))
+      return { texte, dit: [texte.includes("`localhost`"), texte.includes("personal_files")] }
+    }
+    try {
+      for (const hote of ["0.0.0.0", "[::]", "192.0.2.10", "[2001:db8::10]"]) {
+        const { texte, dit } = await joindre(hote)
+        expect(texte).toContain(`${REFUSEES} ${hote}:3000.`)
+        expect([hote, dit]).toEqual([hote, [true, false]])
+      }
+      expect((await joindre("192.0.2.11")).dit).toEqual([false, true])
+      const { texte, dit } = await joindre("192.0.2.11", "0.0.0.0")
+      expect(dit).toEqual([true, true])
+      expect(texte).toContain("0.0.0.0:3000 is this computer")
+      expect(texte).toContain("needs 192.0.2.11:3000,")
+    } finally {
+      interfaces.mockRestore()
+    }
+  }, DELAI)
+
   test("un programme qui ignore le relais : une phrase, sans conseil ; rien si la commande réussit ou si le Mac est hors ligne", async () => {
     const monde = creerMonde()
     const dit = async (texte: string, code = 1) => {
@@ -488,6 +517,45 @@ describe("kua reseau filtre", () => {
     expect(await dit({ ...surveiller(refuse), personal_files: RAISON }, [CLIC])).toEqual([false, false])
   }, DELAI)
 
+  test("en arrière-plan, l'adresse refusée est nommée, comme venant de tous ces programmes ; carnet vide ou relais fermé, non", async () => {
+    const monde = creerMonde()
+    const TOUS = "all background processes"
+    const refus = "echo 'curl: (56) CONNECT tunnel failed, response 403'; exit 1"
+    // Sinon le premier arrêt, plus bas, emporterait aussi les programmes.
+    await KiloShutdown.run()
+    const { vide, nomme, melange, ferme, machine } = await parler(monde, (_bash, fond) =>
+      Effect.gen(function* () {
+        const surveiller = (command: string) => appeler(fond, { action: "monitor", command })
+        const local = `curl -sS -m 20 http://0.0.0.0:3000/; ${refus}`
+        const vide = yield* surveiller(refus)
+        const nomme = yield* surveiller(`${JOINDRE}; exit 1`)
+        const melange = yield* surveiller(local)
+        yield* Effect.promise(() => KiloShutdown.run())
+        const ferme = yield* appeler(fond, { action: "status", id: idDe(nomme) })
+        expect(ouverts).toHaveLength(1)
+        return { vide, nomme, melange, ferme, machine: yield* surveiller(local) }
+      }),
+    )
+    /** La phrase seule, sans la commande ni sa sortie. */
+    const phrase = ({ texte }: { readonly texte: string }) => {
+      expect(texte).toStartWith("Without a click from the user, a background process only reaches")
+      return texte.slice(0, texte.indexOf("\n\n"))
+    }
+    for (const issue of [vide, ferme]) {
+      expect(phrase(issue)).toContain("Kua refused another one.")
+      expect(phrase(issue)).toContain("`personal_files`")
+      expect(phrase(issue)).not.toContain(INCONNUE)
+    }
+    expect(phrase(nomme)).toContain(`${INCONNUE}:443`)
+    expect(phrase(nomme)).toContain(TOUS)
+    expect(phrase(nomme)).toContain("`personal_files`")
+    expect(phrase(nomme)).not.toContain("`localhost`")
+    for (const morceau of [`${INCONNUE}:443`, "0.0.0.0:3000 is this computer", TOUS, "`localhost`", "`personal_files`"])
+      expect(phrase(melange)).toContain(morceau)
+    expect(phrase(machine)).toContain("0.0.0.0:3000 is this computer")
+    expect(phrase(machine)).not.toContain("personal_files")
+  }, DELAI)
+
   test("après un redémarrage du moteur, l'agent apprend qu'un programme survivant n'a plus que la machine ; relancé, plus rien à dire", async () => {
     const monde = creerMonde()
     const PERDU = "Kua was restarted"
@@ -518,6 +586,7 @@ describe("kua reseau filtre", () => {
   test("l'agent sait quel réseau il a sans clic, dans une commande comme en arrière-plan", () => {
     const mac = { plateforme: "darwin", client: "vscode" } as const
     for (const consignes of [consignesDuShell("Outil.", mac), consignesDeLArrierePlan("Outil.", mac)])
-      expect(consignes).toContain("no site but package registries and GitHub")
+      // Seulement sans réglage de l'utilisateur : il a pu couper ou limiter le réseau.
+      expect(consignes).toContain("With the default network setting, it only reaches localhost, package registries and GitHub.")
   })
 })

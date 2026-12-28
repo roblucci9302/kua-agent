@@ -300,7 +300,7 @@ jobs:
         kua sans carte >=34
         kua regle ecrite >=17
         kua arriere-plan ferme >=15
-        kua reseau filtre >=14
+        kua reseau filtre >=16
         kua journal d'un serveur >=4
         kua editeur >=13
         kua projet : reglages >=23
@@ -495,7 +495,7 @@ jobs:
         with:
           cache: false
 
-      # Avant les essais, et hors du bac : eux ne joignent aucun site. Aucun script d'installation, versions et empreintes
+      # Avant les essais, et hors du bac : ceux de l'etape suivante ne joignent aucun site. Aucun script d'installation, versions et empreintes
       # figees (kua/surveillance/). S'il manque, seuls les essais de surveillance echouent, en le disant.
       - name: Paquets des essais de surveillance
         run: |
@@ -508,3 +508,10 @@ jobs:
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
         run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"
+
+      # Les seuls essais du moteur qui joignent internet, a part : un registre en panne s'y lit « pas pu verifier ».
+      - name: Reseau filtre, devant de vrais sites
+        if: ${{ !cancelled() }}
+        env:
+          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
+        run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-internet.txt" internet

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Essais du bac a sable sur un Mac de GitHub (M12a, M12b), appeles par kua-essais.yml.
 # Echoue si un essai echoue, si un groupe compte moins d'essais PASSES que prevu, ou si l'un d'eux est saute.
-# Usage : kua/essais-mac.sh <journal>
+# Usage : kua/essais-mac.sh <journal> [internet]
+# « internet » : seulement les essais qui joignent de vrais sites, que l'autre lancement ne joue pas.
 set -euo pipefail
 
 JOURNAL="${1:?journal manquant}"
+LOT="${2:-}"
+[[ -z "${LOT}" || "${LOT}" == "internet" ]] || { echo "::error::Lot inconnu : ${LOT}"; exit 1; }
 [[ "$(uname)" == "Darwin" ]] || { echo "::error::Ces essais ne prouvent rien ailleurs que sur Mac"; exit 1; }
 
 FICHIERS=(
@@ -44,12 +47,18 @@ GROUPES=(
   "kua premiere demande=4"
   "real macOS sandbox confinement=8"
 )
+if [[ "${LOT}" == "internet" ]]; then
+  FICHIERS=(./test/kua/reseau-filtre-internet.test.ts)
+  GROUPES=("kua reseau filtre internet=3")
+fi
 
 cd "$(dirname "$0")/../packages/opencode"
 CODE=0
 # L'autorite que bac-https-reel.test.ts fait juger par le Mac ; absente, seuls ses essais echouent, en le disant.
 POSEE="${RUNNER_TEMP:?}/autorite-essai"
-if ../../kua/autorite-mac.sh "${POSEE}"; then export KUA_ESSAI_AUTORITE="${POSEE}"; else CODE=1; fi
+if [[ "${LOT}" != "internet" ]]; then
+  if ../../kua/autorite-mac.sh "${POSEE}"; then export KUA_ESSAI_AUTORITE="${POSEE}"; else CODE=1; fi
+fi
 : > "${JOURNAL}"
 # Un processus par fichier, comme kua-essais.yml.
 for FICHIER in "${FICHIERS[@]}"; do
