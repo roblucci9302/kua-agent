@@ -1,0 +1,132 @@
+name: Kua - relecture a l'aveugle
+
+# Fait relire par une IA, sans lui dire qui les a ecrits, les projets rendus par deux lancements de kua-vrai-modele.yml, ou les
+# deux projets temoins du depot (kua/qualite/relecture/). Rien d'un projet n'est execute.
+# Lancement a la main uniquement. TOUT EST PUBLIC : avis et journaux.
+# La cle du fournisseur choisi, et elle seule, n'est donnee qu'a l'etape qui appelle, d'une entree standard a l'autre. Plafond :
+# 1 $ au plus par lancement, tenu par la passerelle ; l'entree « plafond » ne peut que l'abaisser. Entrees controlees par
+# kua/qualite/relecture/lancement.mjs avant tout le reste. Regles tenues par kua/vrai-modele/essais/workflow.test.mjs.
+run-name: Kua - relecture (${{ inputs.modele }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      modele:
+        description: "faux (sans cle, 0 $), ou la vraie IA qui relit, payante, jamais de la famille d'un des auteurs"
+        required: true
+        type: choice
+        default: faux
+        options: [faux, haiku, sonnet, luna, gemini, deepseek, qwen, glm]
+      run_1:
+        description: "Identifiant d'un run de kua-vrai-modele.yml ; vide avec run_2 : les deux projets temoins"
+        required: false
+        type: string
+        default: ""
+      run_2:
+        description: "Identifiant d'un autre run de kua-vrai-modele.yml, qui a joue les memes taches"
+        required: false
+        type: string
+        default: ""
+      taches:
+        description: "application, suite, ou les deux separees par une virgule (sans effet sur les temoins)"
+        required: true
+        type: string
+        default: application
+      plafond:
+        description: "Facultatif : plafond plus bas pour ce lancement, en dollars (exemple : 0.25)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: kua-relecture
+  cancel-in-progress: false
+
+jobs:
+  relire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODELE: ${{ inputs.modele }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            kua
+            .github/workflows
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Controler les entrees
+        id: controle
+        env:
+          PLAFOND_DEMANDE: ${{ inputs.plafond }}
+          RUN_1: ${{ inputs.run_1 }}
+          RUN_2: ${{ inputs.run_2 }}
+          TACHES_DEMANDEES: ${{ inputs.taches }}
+        run: |
+          node kua/qualite/relecture/lancement.mjs "${MODELE}" "${PLAFOND_DEMANDE}" "${RUN_1}" "${RUN_2}" "${TACHES_DEMANDEES}" | tee -a "${GITHUB_OUTPUT}"
+
+      - name: Essais des outils
+        run: |
+          node --test --test-timeout=120000 kua/essais/garde-fuite.test.mjs kua/vrai-modele/essais/workflow.test.mjs kua/qualite/relecture/essais/*.test.mjs
+
+      # Range chaque compte rendu sous le nom de son modele : seances/1/<modele>/taches/<tache>/projet.
+      - name: Recuperer les projets
+        if: ${{ steps.controle.outputs.mode == 'seances' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_1: ${{ inputs.run_1 }}
+          RUN_2: ${{ inputs.run_2 }}
+        run: |
+          RANG=0
+          for RUN in "${RUN_1}" "${RUN_2}"; do
+            RANG=$(( RANG + 1 ))
+            INFO="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}" --jq '[.status, .path, .event, .head_repository.full_name] | join(" ")' )"
+            if [[ "${INFO}" != "completed .github/workflows/kua-vrai-modele.yml workflow_dispatch ${GITHUB_REPOSITORY}" ]]; then
+              echo "::error::Le run ${RUN} doit etre un run fini de kua-vrai-modele.yml dans ce depot"
+              exit 1
+            fi
+            ARTEFACT="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/artifacts" \
+              --jq '[.artifacts[] | select((.name | startswith("vrai-modele-")) and .expired == false)] | if length == 1 then "\(.[0].id) \(.[0].name)" else empty end' )"
+            [[ "${ARTEFACT}" =~ ^([0-9]+)\ vrai-modele-([a-z]+)$ ]] || { echo "::error::Compte rendu du run ${RUN} absent, expire ou en double"; exit 1; }
+            DOSSIER="${RUNNER_TEMP}/seances/${RANG}/${BASH_REMATCH[2]}"
+            mkdir -p "${DOSSIER}"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASH_REMATCH[1]}/zip" > "${RUNNER_TEMP}/seance.zip"
+            unzip -q -o "${RUNNER_TEMP}/seance.zip" 'taches/*/projet/*' -d "${DOSSIER}"
+            rm "${RUNNER_TEMP}/seance.zip"
+          done
+
+      # La seule etape qui recoit la cle. Le programme la refuse dans son environnement, et la cherche dans ce qu'il depose.
+      - name: Faire relire
+        env:
+          PLAFOND: ${{ steps.controle.outputs.plafond }}
+          TACHES: ${{ steps.controle.outputs.taches }}
+          MODE: ${{ steps.controle.outputs.mode }}
+          CLE: ${{ contains(fromJSON('["haiku","sonnet"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","glm"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
+        run: |
+          set +x
+          SEANCES=""
+          [[ "${MODE}" != seances ]] || SEANCES="${RUNNER_TEMP}/seances"
+          printf '%s' "${CLE}" | env -u CLE node --disable-sigusr1 kua/qualite/relecture/relire.mjs "${MODELE}" "${PLAFOND}" "${TACHES}" "${SEANCES}" "${RUNNER_TEMP}/relecture"
+
+      # Ce dossier n'existe que si le garde-fou de fuite a conclu « absente ».
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: relecture-${{ inputs.modele }}
+          path: ${{ runner.temp }}/relecture
+          retention-days: 30
+          if-no-files-found: warn

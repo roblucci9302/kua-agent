@@ -2013,6 +2013,21 @@ node kua/qualite/mesurer.mjs <projet> --depart <projet d'avant>
 node kua/qualite/mesurer-seance.mjs <dossier de séances> <sortie> --fautes
 ```
 
+Faire relire à l'aveugle deux projets écrits d'après la même demande (`kua/qualite/relecture/`, `kua-relecture.yml`) : une IA
+répond à cinq questions fixes (organisation, noms, fonctions, essais, facilité d'ajouter une règle), avec un fichier et une ligne
+à l'appui, sans savoir qui a écrit quoi. Chaque paire est jouée deux fois, dans les deux ordres : un avis qui change vaut « égal »
+et se compte comme instable, une preuve inventée annule sa question, une panne se dit « pas pu juger ». La relectrice n'est jamais
+de la famille d'un des auteurs. Elle passe par la passerelle, sous 1 $ au plus par lancement ; c'est, avec `kua-vrai-modele.yml`,
+le seul workflow qui reçoit une clé. Seules `application` et `suite` se relisent : l'IA y écrit tout le code. Sans numéro de run,
+elle compare les deux projets témoins, et le lancement est rouge si le bien construit ne gagne pas dans les deux ordres.
+Limite : une date écrite dans le code reste, c'est une donnée du métier ; seules celles des commentaires sont retirées.
+
+```bash
+gh workflow run kua-relecture.yml -R roblucci9302/kua-agent --ref kua                                  # témoins, 0 $
+gh workflow run kua-relecture.yml -R roblucci9302/kua-agent --ref kua -f modele=gemini -f plafond=0.25   # témoins, payant
+gh workflow run kua-relecture.yml -R roblucci9302/kua-agent --ref kua -f modele=gemini -f run_1=<run> -f run_2=<run>
+```
+
 Mesurer le démarrage du moteur (même `<extension>`) :
 
 ```bash

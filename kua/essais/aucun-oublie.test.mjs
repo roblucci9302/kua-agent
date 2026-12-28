@@ -35,6 +35,7 @@ for (const [dossier, prefixe, suite] of [
   ["packages/opencode/test/kua", "./test/kua", HORS_COEUR],
   ["packages/core/test/kua", "./test/kua", COEUR],
   ["kua/vrai-modele/essais", "kua/vrai-modele/essais", SUITE],
+  ["kua/qualite/relecture/essais", "kua/qualite/relecture/essais", SUITE],
 ])
   test(`tout fichier d'essais de ${dossier} est joué par la suite`, () => {
     const noms = essaisDe(dossier);
