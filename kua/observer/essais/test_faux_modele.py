@@ -778,6 +778,35 @@ class CapacitesDeux(unittest.TestCase):
             corps["messages"] = messages + self.appel("webfetch", "")
             self.assertEqual(faux_modele.decider(corps, DOSSIER, port=4321)["texte"], texte)
 
+    def test_erreurs_de_code_reecrit_jusqu_a_recevoir_l_erreur_puis_corrige(self):
+        for question, nom in (("erreurs-de-code", "erreurs-du-banc.ts"), ("erreurs-de-code-temoin", "erreurs-du-banc.txt")):
+            messages = [self.demande(f"kua-scenario:{question} Va.")]
+            decider = lambda suite, noms=("read", "write"): self.decider(suite, noms=noms)
+            r = decider(messages)
+            self.assertEqual((r["nom"], r["arguments"]["filePath"]), ("read", os.path.join(DOSSIER, "exemple.ts")))
+            messages += self.appel("read", "lu")
+            r = decider(messages)
+            self.assertEqual((r["nom"], r["arguments"]), ("write", {
+                "filePath": os.path.join(DOSSIER, nom), "content": faux_modele.CONTENU_DOUZE}))
+            self.assertNotIn("delai", r)
+            # Sans l'erreur dans le retour : encore fautif, jamais deux fois de suite le même, après une attente.
+            contenus = [faux_modele.CONTENU_DOUZE]
+            for _ in range(faux_modele.TENTATIVES_MAX - 1):
+                messages += self.appel("write", "Wrote file successfully.")
+                r = decider(messages)
+                self.assertEqual(r["delai"], faux_modele.ATTENTE_ERREUR_S)
+                self.assertNotEqual(r["arguments"]["content"], contenus[-1])
+                contenus.append(r["arguments"]["content"])
+            self.assertEqual(set(contenus), {faux_modele.CONTENU_DOUZE, faux_modele.CONTENU_TREIZE})
+            jamais = decider(messages + self.appel("write", "Wrote file successfully."))
+            self.assertEqual(jamais["texte"], faux_modele.REPONSE_JAMAIS)
+            # L'erreur reçue : la correction, puis la réponse finale, quel que soit le retour de la correction.
+            recue = messages + self.appel("write", "ERROR [2:14] " + faux_modele.MESSAGE_ERREUR)
+            self.assertEqual(decider(recue)["arguments"]["content"], faux_modele.CONTENU_CORRIGE)
+            fini = recue + self.appel("write", "Wrote file successfully.")
+            self.assertEqual(decider(fini)["texte"], faux_modele.REPONSE_CORRIGEE)
+            self.assertEqual(decider(messages, noms=())["type"], "texte")
+
     def test_serveur_de_fond_lance_puis_relance_avec_et_sans_demande(self):
         lancer = self.demande("kua-scenario:fond-lancer Lance.")
         r = self.decider([lancer])
