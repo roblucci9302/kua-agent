@@ -1644,6 +1644,11 @@ Marqués `kua_change` :
   minuterie au lieu de `setImmediate`, qui passait entre deux demandes dont les minuteries étaient déjà posées (l'essai
   `coalesces requests delivered by separate source-controller timers` de Kilo échouait par moments). Essai :
   `tests/unit/kua/lot-detail.test.ts`. À proposer à Kilo.
+- **Aucune image venue d'internet dans le panneau** : `kilo-vscode/src/webview-html-utils.ts`, `img-src` sans `https:`. Une image
+  écrite par l'agent dans sa réponse partait la chercher sans rien demander, avec tout ce que porte son adresse. Les images
+  jointes (`data:`) et celles de l'application s'affichent ; pour les autres, le texte de l'image à la place. Limite :
+  l'aperçu d'un fichier Markdown ouvert dans l'éditeur garde les règles de VS Code. Essais :
+  `tests/unit/kua/page-allegee.test.ts` ; essai de Kilo adapté : `tests/unit/webview-html.test.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

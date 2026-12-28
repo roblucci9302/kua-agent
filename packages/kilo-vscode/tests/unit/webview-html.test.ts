@@ -129,11 +129,11 @@ describe("buildCspString", () => {
     expect(result).not.toContain(`worker-src ${cspSource} blob:`)
   })
 
-  it("includes cspSource and https: in img-src", () => {
+  it("includes cspSource and data: in img-src, never https:", () => { // kua_change
     const result = buildCspString(cspSource, nonce)
     expect(result).toContain("img-src")
     expect(result).toContain(cspSource)
-    expect(result).toContain("https:")
+    expect(result).not.toContain("https:") // kua_change
     expect(result).toContain("data:")
   })
 

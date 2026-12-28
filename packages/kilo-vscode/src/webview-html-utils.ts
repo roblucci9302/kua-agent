@@ -36,7 +36,8 @@ export function buildCspString(
     `worker-src ${cspSource}`,
     `font-src ${cspSource}`,
     `connect-src ${cspSource} ${connectSrc}`,
-    `img-src ${cspSource} data: https:`,
+    // kua_change: no image from the internet, its address would carry out whatever the agent writes in it, unasked
+    `img-src ${cspSource} data:`,
     ...(frame ? [`frame-src ${frame}`] : []),
   ]
   return joinCspDirectives(directives)
