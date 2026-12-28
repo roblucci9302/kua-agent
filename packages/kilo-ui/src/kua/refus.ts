@@ -29,6 +29,12 @@ const PAS_PREPARE = "This command was not run: Kua could not prepare its protect
 /** Le dossier d'un programme en arrière-plan n'existe plus (`preparer`, opencode/src/kua/bac-arriere-plan.ts). */
 const DISPARU = /This command was not run: the folder "(.*)" it runs in no longer exists\./
 
+/** Arrêtés avec les autres, par Stop ou par un refus (opencode/src/tool/task.ts et session/processor.ts). */
+const ARRETES: Readonly<Record<string, string>> = {
+  "Task cancelled by the user": "arrete.agent",
+  "Tool execution aborted": "arrete.outil",
+}
+
 type Lu = readonly [cle: string, valeurs?: Record<string, string>]
 
 /** La phrase de Kua pour cette erreur du moteur, et ce qu'elle nomme. */
@@ -40,6 +46,8 @@ function lire(erreur: string): Lu | undefined {
   if (erreur.includes(PAS_PREPARE)) return ["ferme"]
   const dossier = DISPARU.exec(erreur)?.[1]
   if (dossier !== undefined) return ["disparu", { dossier }]
+  const arrete = ARRETES[erreur]
+  if (arrete !== undefined) return [arrete]
   const refus = REFUS.exec(erreur)
   if (!refus) return undefined
   return refus[1] === undefined ? ["seul"] : ["message", { message: refus[1] }]
