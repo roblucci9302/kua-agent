@@ -2,7 +2,8 @@
 
 Petit serveur entre l'agent de Kua et cinq fournisseurs (Anthropic, OpenAI, Google, DeepSeek, Qwen). L'agent
 n'a qu'un jeton de Kua ; la clé de chaque fournisseur reste ici. La passerelle relaie la réponse au fil de
-l'eau, compte la dépense et refuse avant d'appeler quand un plafond serait dépassé.
+l'eau, compte la dépense et refuse avant d'appeler quand la limite du compte est atteinte ou que le plafond de l'ensemble
+pourrait être dépassé.
 
 Sans dépendance : TypeScript que Node 22.18 ou plus exécute tel quel. Le cœur (`passerelle.ts`) ne connaît
 que les API `fetch` et `crypto` standard et les interfaces `Magasin`, `Comptes` et `ServiceComptes` ; il est fait pour tourner
@@ -40,7 +41,7 @@ si une variable est fautive.
 | `KUA_SERVICE_COMPTES` | `faux`, obligatoire avec les comptes : aucun e-mail ne part. Lue par `lancer.ts` seulement |
 | `KUA_CLE_<FOURNISSEUR>` | Clé du fournisseur (`ANTHROPIC`, `OPENAI`, `GOOGLE`, `DEEPSEEK`, `QWEN`) ; sans elle, 424, et ses modèles manquent à la liste |
 | `KUA_AMONT_<FOURNISSEUR>` | Autre adresse : `https`, ou `http` vers cette machine |
-| `KUA_PLAFOND_JOUR_DOLLARS`, `KUA_PLAFOND_COMPTE_DOLLARS` | 3,5 et 1 par défaut, par jour UTC |
+| `KUA_PLAFOND_JOUR_DOLLARS`, `KUA_PLAFOND_COMPTE_DOLLARS` | 3,5 pour l'ensemble et 1 par compte, par jour UTC. Régler l'ensemble bien plus haut que la limite d'un compte : voir « Ce qui borne la dépense » |
 | `KUA_DEMANDES_SIMULTANEES` | Demandes en cours au plus par compte ; 4 par défaut, de 1 à 99 |
 
 Adresse de base à donner au SDK : `http://127.0.0.1:<port>/v1/<fournisseur>`, avec le jeton comme clé.
@@ -100,9 +101,11 @@ Limites connues :
 Par modèle servi : `fournisseur`, `format`, `modele`, `nom`, `role`, `sortieMax`, `contexte`, `outils`, `images`, `pdf`,
 `temperature`, `vitesse` et, s'ils existent, `reflexion` et `champReflexion`. Ni prix, ni note, ni fermeture.
 
-- `contexte` n'est pas la fenêtre du fabricant : la réservation refuserait une conversation bien avant elle, et l'agent ne
-  la résumerait jamais. C'est la sortie permise, plus ce qu'un compte neuf peut envoyer sous le plafond, à cinq octets par
-  jeton ; il suit donc les plafonds réglés. Le code fait plutôt trois ou quatre octets par jeton : l'agent résume avant.
+- `contexte` n'est pas la fenêtre du fabricant : le plafond de l'ensemble refuserait une conversation bien avant elle, et
+  l'agent ne la résumerait jamais. C'est la sortie permise, plus l'entrée que ce plafond laisse envoyer d'un coup, à cinq
+  octets par jeton, sans dépasser celle du fabricant ni 200 000 jetons. La limite d'un compte n'y change rien. À 3,50 $ :
+  200 000 jetons d'entrée pour tous les modèles servis, sauf `gpt-6.2-sol`, 128 000. Le code fait plutôt trois ou quatre
+  octets par jeton : l'agent résume avant d'être refusé.
 - `vitesse` dit combien de fois plus vite que le modèle servi le moins cher un modèle consomme la limite, sur trois demandes
   types au coût réel (`USAGE_TYPE`, dans `liste.ts`). C'est une indication : la limite se décompte au coût réel.
 - `images`, `temperature` et `reflexion` sont des annonces : la passerelle ne refuse rien à cause d'elles. Au format
@@ -147,8 +150,8 @@ L'en-tête `x-kua-erreur` porte le code.
 | 401 | `kua_session` | Jeton absent, inconnu, échu, fermé ou révoqué : le seul code qui déconnecte |
 | 401 | `kua_connexion` | Échange refusé sur `/compte/jeton`, quelle qu'en soit la raison : il faut un autre lien |
 | 400 | `kua_demande`, `kua_route` | Demande, chemin ou modèle non permis |
-| 402 | `kua_plafond` | Plafond du compte ou plafond global atteint |
-| 413 | `kua_contexte` | Demande ou conversation trop longue, pour le modèle ou pour le plafond à elle seule |
+| 402 | `kua_plafond` | Limite du compte atteinte, ou plafond de l'ensemble que cette demande pourrait dépasser |
+| 413 | `kua_contexte` | Demande ou conversation trop longue, pour le modèle ou, à elle seule, pour le plafond de l'ensemble |
 | 424 | `kua_fournisseur` | Fournisseur fermé, clé absente ou refusée, solde vide : réessayer ne sert à rien |
 | 408, 429, 5xx | `kua_passager` | Panne passagère, ou trop de demandes à la fois pour le compte : l'agent réessaie |
 
@@ -177,12 +180,22 @@ Ce que ce filtre ne fait pas :
 
 ## Dépense
 
-Avant l'appel, le plus que la demande puisse coûter est réservé, d'un seul geste avec une place, sur le compte et sur
-l'ensemble. À la fin, le coût réel remplace la réservation. Si l'usage final manque (coupure, départ du client), le montant
-réservé reste compté, ou l'entrée annoncée au début par Anthropic si elle coûte plus.
+Avant l'appel, deux montants sont engagés d'un seul geste, avec une place :
+
+| Sur | Montant engagé | La demande passe si |
+|---|---|---|
+| L'ensemble | Le maximum : le plus qu'elle puisse coûter | dépensé + maximums en route + son maximum ≤ plafond de l'ensemble |
+| Le compte | L'estimation : le même calcul, le texte à deux octets par jeton | dépensé + estimations en route < limite du compte, sans la compter elle-même |
+
+À la fin, le coût réel remplace les deux. Si l'usage final manque (coupure, départ du client, règlement refusé, place échue),
+le maximum est compté sur les deux, ou l'entrée annoncée au début par Anthropic si elle coûte plus : tant que le maximum est
+vrai (exceptions ci-dessous), couper une réponse ne coûte pas moins que la laisser finir. Une longue demande coupée compte donc
+jusqu'à minuit UTC : à 3,50 $, une seule de Sonnet peut faire refuser tous les comptes pour la journée. Le journal note les deux montants (`maximumNanodollars`, `estimationNanodollars`).
 Un modèle à qui il manque un prix est refusé.
 
-Une seule grandeur d'entrée fait le montant et le palier de prix :
+Deux octets par jeton : le moins mesuré est 2,1, sur 2 245 demandes réelles de dix modèles ; la médiane va de 2,8 à 4,9.
+
+Pour le maximum, une seule grandeur d'entrée fait le montant et le palier de prix :
 
 | Compté | Jetons | Pourquoi c'est un maximum |
 |---|---|---|
@@ -200,12 +213,25 @@ Une image d'OpenAI part en détail « high » : en « auto », elle pourrait co�
 
 | Protection | Ce qu'elle borne |
 |---|---|
-| Réservation avant l'envoi | La dépense du jour, par compte et en tout, tant que les maximums ci-dessus sont vrais |
-| 4 demandes à la fois par compte | Le nombre de demandes qui peuvent se tromper ensemble, avant que leur coût réel ferme le compte |
+| Maximum engagé avant l'envoi | La dépense du jour de l'ensemble, tant que les maximums ci-dessus sont vrais |
+| Limite du compte | Le moment où un compte s'arrête ; ses dernières demandes peuvent la dépasser |
+| 4 demandes à la fois par compte | Ce dépassement, et le nombre de demandes qui peuvent se tromper ensemble |
 | DeepSeek et Google fermés | La réflexion qui dépasserait la sortie demandée |
 | Limite de dépense réglée chez chaque fournisseur | Tout le reste ; elle se règle dans son compte, pas ici |
 
-**Garanti** pour Qwen, d'après sa documentation et son gabarit public : aucune demande ne coûte plus que sa réservation.
+**Le dépassement d'un compte** arrive au plus une fois par jour : le coût réel ferme ensuite le compte. Il vaut au pire autant
+de demandes maximales que de demandes permises à la fois, quatre par défaut :
+
+| Modèle | Une demande : 200 000 jetons d'entrée, la mémoire annoncée | Quatre | Une demande : 1 000 000, cache d'une heure | Quatre |
+|---|---|---|---|---|
+| `claude-haiku-5-5` | 0,29 $ | 1,14 $ | 1,16 $ | 4,64 $ |
+| `claude-sonnet-5-6` | 0,75 $ | 3,00 $ | 4,25 $ | 17,00 $ |
+
+Toute l'entrée y est neuve et la sortie pleine. L'ensemble arrête tout avant, tant que les maximums sont vrais : à 3,50 $, un compte limité à 1 $ ne peut le
+dépasser que de 2,50 $. En contrepartie, un compte peut prendre presque tout l'ensemble, et les autres reçoivent alors 402 :
+**l'ensemble doit être réglé bien plus haut que la limite d'un compte.**
+
+**Garanti** pour Qwen, d'après sa documentation et son gabarit public : aucune demande ne coûte plus que son maximum.
 Pour Anthropic et OpenAI, la même chose est vraie sauf dans les cas suivants, **qui se multiplient entre eux** :
 
 - la réflexion chiffrée renvoyée au tour suivant est facturée à sa longueur d'origine ; nous comptons les octets du texte
@@ -221,19 +247,19 @@ Pour Anthropic et OpenAI, la même chose est vraie sauf dans les cas suivants, *
 
 **Le pire qui reste**, hors réglages du compte. Tous ces cas s'arrêtent à la fenêtre du modèle, ce qui donne un maximum :
 
-| Modèle fort | Une demande | Quatre à la fois, pour un plafond de 1 $ |
+| Modèle fort | Une demande | Quatre à la fois |
 |---|---|---|
 | `gpt-6.2-sol` (922 000 jetons d'entrée) | 4,85 $ | 19,40 $ |
 | `claude-sonnet-5-6` (1 000 000, cache d'une heure) | 4,25 $ | 17,00 $ |
-| `qwen4-max` | sa réservation | 1 $ |
+| `qwen4-max` | son maximum | leurs maximums, sous le plafond de l'ensemble |
 
 Ensuite le coût réel ferme le compte jusqu'au lendemain. Sauf si le client coupe chaque réponse : l'usage réel n'arrive
-alors jamais et seule la réservation compte. Avec des blocs chiffrés de 200 octets, une vingtaine de demandes coupées
-passeraient dans la journée, et 3,5 fois plus tous comptes réunis :
+alors jamais et seul le maximum compte. Avec des blocs chiffrés de 200 octets, un peu plus de vingt demandes coupées
+passeraient dans la journée pour un compte limité à 1 $, et environ 70 tous comptes réunis, sous 3,50 $ :
 
-- chez OpenAI, environ 92 $ pour un compte ;
+- chez OpenAI, environ 107 $ pour un compte ;
 - chez Anthropic, l'entrée annoncée au premier événement ferme cette voie, sauf si le client demande une réponse sans flux ou
-  coupe avant cet événement : de l'ordre de 70 $ pour un compte, si l'entrée d'une demande coupée est facturée.
+  coupe avant cet événement : de l'ordre de 80 $ pour un compte, si l'entrée d'une demande coupée est facturée.
 
 Il faut pour cela que la réflexion soit compressée et écrite exprès ; seule la limite réglée chez chacun des deux borne ce cas.
 
@@ -243,26 +269,28 @@ réflexion, répétitive comprise ; s'il en faut moins d'un, compter l'entrée c
 
 ### Une place n'est jamais perdue
 
-Une place est une réservation ouverte, pas un compteur : elle est prise et rendue avec le montant, et la rendre deux fois ne
-change rien. Si le magasin refuse le règlement, la place est rendue seule et le montant reste compté. S'il refuse encore,
-elle se rouvre au bout de 30 minutes, durée à laquelle tout appel est coupé.
+Une place est une réservation ouverte, pas un compteur : elle est prise et rendue avec les deux montants, et la rendre deux
+fois ne change rien. Si le magasin refuse le règlement, la place est rendue seule et le maximum reste compté. S'il refuse
+encore, elle se rouvre au bout de 30 minutes, durée à laquelle tout appel est coupé. Le maximum est porté sur
+le compte de cette place à la réservation suivante, d'où qu'elle vienne, et avant de la juger.
 
 ### Tailles
 
-Le maximum dépasse de loin le coût réel (le code fait environ un jeton pour trois à quatre octets) : une longue conversation
-peut donc être refusée alors qu'elle aurait coûté bien moins. Mesuré sur une session de 25 outils et 40 appels, cache de cinq
-minutes, sortie à sa borne, plafond de 1 $ par compte ; tailles du corps envoyé, sans image :
+Le maximum dépasse de loin le coût réel (le code fait environ un jeton pour trois à quatre octets) : l'ensemble peut donc
+refuser une longue conversation qui aurait coûté bien moins ; la limite d'un compte, non. Maximums d'une session de 25 outils
+et 40 appels, cache de cinq minutes, sortie à sa borne ; tailles du corps envoyé, sans image. La dernière colonne est
+calculée, pour un ensemble à 3,50 $ :
 
-| Modèle fort | Réservé à 100 Ko | à 200 Ko | Prix fort réservé dès | Demande refusée seule (plus de 1 $) dès |
+| Modèle fort | Maximum à 100 Ko | à 200 Ko | Prix fort dès | Demande refusée seule (plus de 3,50 $) dès |
 |---|---|---|---|---|
-| `claude-sonnet-5-6` | 0,53 $ | 0,78 $ | pas de prix fort | 291 Ko |
-| `gpt-6.2-sol` | 0,43 $ | 0,69 $ | 264 Ko | 264 Ko |
-| `gemini-4-neon` (fermé) | 0,66 $ | 1,04 $ | pas de prix fort | 193 Ko |
-| `deepseek-v4-pro` (fermé) | 0,27 $ | 0,41 $ | pas de prix fort | 653 Ko |
-| `qwen4-max` | 0,35 $ | 0,54 $ | pas de prix fort | 448 Ko |
+| `claude-sonnet-5-6` | 0,53 $ | 0,78 $ | pas de prix fort | 1,3 Mo |
+| `gpt-6.2-sol` | 0,43 $ | 0,69 $ | 264 Ko | 0,64 Mo |
+| `gemini-4-neon` (fermé) | 0,66 $ | 1,04 $ | pas de prix fort | 0,86 Mo |
+| `deepseek-v4-pro` (fermé) | 0,27 $ | 0,41 $ | pas de prix fort | 2,5 Mo |
+| `qwen4-max` | 0,35 $ | 0,54 $ | pas de prix fort | 1,8 Mo |
 
-Modèles économiques : prix fort dès 91 Ko pour `claude-haiku-5-5`, 264 Ko pour `gpt-6-luna` ; aucun n'atteint 1 $ avant
-1,3 Mo. Chaque image retire environ 16 Ko à ces tailles. Le reste du plafond compte aussi : à 0,50 $ déjà dépensés, une demande
-qui en réserve 0,53 est refusée (402).
+Modèles économiques : prix fort dès 91 Ko pour `claude-haiku-5-5`, 264 Ko pour `gpt-6-luna` ; aucun n'atteint 3,50 $ avant
+5,3 Mo. Chaque image retire environ 16 Ko à ces tailles. Ce qui reste à l'ensemble compte aussi : à 3 $ déjà dépensés par
+tous, une demande dont le maximum est de 0,53 $ est refusée (402).
 
 Limite connue : le magasin en mémoire oublie tout à l'arrêt, plafonds du jour et places compris.

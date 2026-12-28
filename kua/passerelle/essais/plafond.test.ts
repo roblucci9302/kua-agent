@@ -41,7 +41,8 @@ describe("passerelle plafond", () => {
   test("plafond atteint : 402 kua_plafond, sans appel, pour le compte comme pour l'ensemble", async () => {
     for (const fournisseur of FOURNISSEURS)
       for (const plafonds of [
-        { global: GRAND, compte: 1 },
+        // Une limite de zéro est atteinte avant toute dépense.
+        { global: GRAND, compte: 0 },
         { global: 1, compte: GRAND },
       ]) {
         const { passerelle, appels, magasin } = await creerBanc(amontNormal(fournisseur), { plafonds })
@@ -54,28 +55,23 @@ describe("passerelle plafond", () => {
       }
   })
 
-  test("demande plus chère à elle seule que le plafond : 413 kua_contexte, sans appel ni réservation", async () => {
+  test("demande plus chère à elle seule que le plafond de l'ensemble : 413 kua_contexte, sans appel ni réservation", async () => {
     for (const fournisseur of FOURNISSEURS) {
       const corps = corpsCourt(fournisseur)
       const trop = (await reservation(fournisseur, corps)) - 1
-      for (const plafonds of [
-        { global: GRAND, compte: trop },
-        { global: trop, compte: GRAND },
-      ]) {
-        const { passerelle, appels, magasin } = await creerBanc(muet, { plafonds })
-        const reponse = await passerelle(demande(fournisseur, { corps }))
-        expect(reponse.status).toBe(413)
-        expect(reponse.headers.get("x-kua-erreur")).toBe("kua_contexte")
-        expect(appels.length).toBe(0)
-        expect(await magasin.depense(JOUR)).toBe(0)
-      }
+      const { passerelle, appels, magasin } = await creerBanc(muet, { plafonds: { global: trop, compte: GRAND } })
+      const reponse = await passerelle(demande(fournisseur, { corps }))
+      expect(reponse.status).toBe(413)
+      expect(reponse.headers.get("x-kua-erreur")).toBe("kua_contexte")
+      expect(appels.length).toBe(0)
+      expect(await magasin.depense(JOUR)).toBe(0)
     }
   })
 
   test("sortie permise plus chère à elle seule que le plafond : 402, raccourcir n'y changerait rien", async () => {
     const sortieSeule = SORTIE_MAX * 10_000
-    for (const [compte, statut] of [[sortieSeule - 1, 402], [sortieSeule, 413]] as const) {
-      const { passerelle, appels } = await creerBanc(muet, { plafonds: { global: GRAND, compte } })
+    for (const [global, statut] of [[sortieSeule - 1, 402], [sortieSeule, 413]] as const) {
+      const { passerelle, appels } = await creerBanc(muet, { plafonds: { global, compte: GRAND } })
       expect((await passerelle(demande("openai", { corps: corpsCourt("openai") }))).status).toBe(statut)
       expect(appels.length).toBe(0)
     }
@@ -149,8 +145,8 @@ describe("passerelle plafond", () => {
       const large = await creerBanc(amontNormal(fournisseur))
       await (await large.passerelle(demande(fournisseur, { corps }))).text()
       expect(juste).toBe(montantReserve(recu(large.appels)))
-      for (const [compte, statut] of [[juste, 200], [juste - 1, 413]] as const) {
-        const banc = await creerBanc(amontNormal(fournisseur), { plafonds: { global: GRAND, compte } })
+      for (const [global, statut] of [[juste, 200], [juste - 1, 413]] as const) {
+        const banc = await creerBanc(amontNormal(fournisseur), { plafonds: { global, compte: GRAND } })
         expect((await banc.passerelle(demande(fournisseur, { corps }))).status).toBe(statut)
       }
     }
@@ -199,14 +195,19 @@ describe("passerelle plafond", () => {
   test("le coût réel remplace la réservation et libère le reste", async () => {
     const usage = USAGE_ATTENDU.openai
     const reserve = await reservation("openai", corpsCourt("openai"))
-    const plafonds = { global: GRAND, compte: reserve + coutDe(usage) }
-    const { passerelle, magasin } = await creerBanc(amontNormal("openai"), { plafonds })
-    for (const statut of [200, 200, 402]) {
-      const reponse = await passerelle(demande("openai", { corps: corpsCourt("openai") }))
-      await reponse.text()
-      expect(reponse.status).toBe(statut)
+    // L'ensemble juge le maximum de la demande suivante ; le compte, ce qu'il a déjà dépensé.
+    for (const plafonds of [
+      { global: reserve + coutDe(usage), compte: GRAND },
+      { global: GRAND, compte: 2 * coutDe(usage) },
+    ]) {
+      const { passerelle, magasin } = await creerBanc(amontNormal("openai"), { plafonds })
+      for (const statut of [200, 200, 402]) {
+        const reponse = await passerelle(demande("openai", { corps: corpsCourt("openai") }))
+        await reponse.text()
+        expect(reponse.status).toBe(statut)
+      }
+      expect(await magasin.depense(JOUR)).toBe(2 * coutDe(usage))
     }
-    expect(await magasin.depense(JOUR)).toBe(2 * coutDe(usage))
   })
 
   test("des erreurs de l'amont répétées ne consomment rien ; des coupures répétées finissent au plafond", async () => {

@@ -447,7 +447,9 @@ Ajouté :
   (utilisé par `kua-essais.yml`).
 - `kua/passerelle/` : la passerelle de modèles (M3, voie stricte), notre petit serveur entre l'agent et
   cinq fournisseurs : clé du serveur jamais donnée à l'agent, corps reconstruit par liste permise,
-  dépense réservée avant l'appel et plafonnée par compte et en tout. TypeScript sans dépendance, lancé
+  maximum réservé avant l'appel sur le plafond de l'ensemble, qui tient tant que ce maximum est vrai (exceptions
+  dans son `README.md`) ; un compte s'arrête quand sa limite est
+  atteinte, que ses dernières demandes peuvent dépasser. TypeScript sans dépendance, lancé
   par Node 22 (`lancer.ts`). Mode d'emploi : son `README.md`. Essais : `kua/passerelle/essais/` et
   `packages/opencode/test/kua/passerelle.test.ts` (les vrais SDK et la vraie décision de réessai du moteur).
   Depuis M5, elle tient aussi les comptes sur invitation (`comptes.ts`, `connexion.ts`, `service.ts`, `admin.ts`) : lien de
@@ -550,6 +552,9 @@ Ajouté :
 - Réponse coupée par sa longueur maximale : `packages/opencode/src/kua/reponse-coupee.ts`, appelé par `session/prompt.ts`
   (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
   sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
+- Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
+  `session/prompt.ts`, un pas fini remet ce compte à zéro : seuls trois résumés de suite qui ne libèrent rien arrêtent le
+  tour (essais `test/kua/longs-travaux.test.ts`).
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses
@@ -2005,7 +2010,8 @@ kua/ecran/verifier-sur-github.sh --dernier <branche> [mode...]   # 0 si la tête
 Jouer des tâches (question, bug, fonction, refus…) dans la vraie application, jugées sur les fichiers laissés et
 par des essais que l'agent ne voit pas (`kua/vrai-modele/`). Par défaut un faux fournisseur ; avec
 `modele=haiku`, `sonnet`, `opus` ou `fable`, le vrai modèle, sous le plafond par lancement écrit dans
-`kua/vrai-modele/choix.json` et tenu par la passerelle ; `plafond` ne peut que l'abaisser. La clé n'est donnée qu'à la passerelle, sous un utilisateur à part, et le run s'arrête
+`kua/vrai-modele/choix.json` (de 1 à 8 $) et tenu par la passerelle, qui l'applique à l'ensemble : un lancement ne le dépasse
+pas tant que ses maximums sont vrais ; `plafond` ne peut que l'abaisser. La clé n'est donnée qu'à la passerelle, sous un utilisateur à part, et le run s'arrête
 avant toute tâche si elle n'est pas prouvée hors de portée de l'agent.
 `modele=luna`, `gemini`, `deepseek`, `qwen`, `glm` ou `grok` joue les mêmes tâches avec d'autres modèles, par OpenRouter (secret
 `OPENROUTER_API_KEY`). Banc d'essai seulement : le service ne les annonce ni ne les sert (`kua/vrai-modele/modeles-openrouter.json`).

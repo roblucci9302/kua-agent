@@ -19,8 +19,8 @@ const idDe = (nom) => TABLE.find((modele) => modele.nom === nom).id;
 test("modèle : chaque choix vient de la table, avec son plafond ; le faux ne joint jamais un vrai fournisseur", () => {
   const lus = Object.keys(DONNEES.choix).map((nom) => { const { modele, plafondDollars, reel } = choisir(nom); return [nom, modele.nom, plafondDollars, reel]; });
   assert.deepEqual(lus, [
-    ["haiku", "Claude Haiku 5.5", 0.5, true], ["sonnet", "Claude Sonnet 5.6", 3, true], ["opus", "Claude Opus 5.6", 5, true], ["fable", "Claude Fable 5.2", 8, true],
-    ["luna", "GPT-6 Luna (OpenRouter)", 0.5, true], ["gemini", "Gemini 3.8 Flash (OpenRouter)", 2, true], ["deepseek", "DeepSeek V4.1 Flash (OpenRouter)", 0.5, true],
+    ["haiku", "Claude Haiku 5.5", 1, true], ["sonnet", "Claude Sonnet 5.6", 3, true], ["opus", "Claude Opus 5.6", 5, true], ["fable", "Claude Fable 5.2", 8, true],
+    ["luna", "GPT-6 Luna (OpenRouter)", 1, true], ["gemini", "Gemini 3.8 Flash (OpenRouter)", 2, true], ["deepseek", "DeepSeek V4.1 Flash (OpenRouter)", 1, true],
     ["qwen", "Qwen4 Max (OpenRouter)", 2, true], ["glm", "GLM 5.3 (OpenRouter)", 6, true], ["grok", "Grok 4.7 (OpenRouter)", 2.5, true],
   ]);
   assert.deepEqual([choisir(FAUX).reel, choisir(FAUX).modele.nom], [false, "Claude Haiku 5.5"]);
@@ -102,7 +102,7 @@ test("délais : cinq minutes, ou celui de la tâche ; le workflow suit, sans dé
 test("programme : il écrit ce que le workflow lit, ou refuse en disant pourquoi", () => {
   const lancer = (...args) => spawnSync(process.execPath, [join(OUTILS, "lancement.mjs"), ...args], { encoding: "utf8" });
   const bon = lancer("faux", "", "question,bug");
-  assert.deepEqual([bon.status, bon.stdout.split("\n").slice(0, 2)], [0, ["plafond=0.5", "taches=controle,question,bug"]]);
+  assert.deepEqual([bon.status, bon.stdout.split("\n").slice(0, 2)], [0, ["plafond=1", "taches=controle,question,bug"]]);
   assert.match(bon.stdout, /^minutes=\d+\nminutes_job=\d+\n$/m);
   for (const [args, raison] of [[["reel", "", "bug"], /modèle inconnu/], [["opus", "50", "bug"], /plafond/], [["opus", "", "x"], /tâches/]]) {
     const refus = lancer(...args);

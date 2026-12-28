@@ -177,6 +177,7 @@ jobs:
         ./test/kua/jeton.test.ts
         ./test/kua/liste.test.ts
         ./test/kua/reponse-coupee.test.ts
+        ./test/kua/longs-travaux.test.ts
         ./test/kua/reprise.test.ts
         ./test/kua/refus-arrete-tout.test.ts
         ./test/kua/secrets.test.ts
@@ -293,7 +294,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "148"
+      FICHIERS_MOTEUR_ATTENDUS: "149"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -308,6 +309,7 @@ jobs:
         kua liste au moteur >=13
         kua reprise moteur >=18
         kua reponse coupee >=7
+        kua longs travaux >=2
         kua refus arrete >=13
         kua refus famille >=16
         kua secrets regles >=14
@@ -365,7 +367,7 @@ jobs:
         ./test/seatbelt-network.test.ts
       FICHIERS_BAC_ATTENDUS: "6"
       # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
-      FICHIERS_PASSERELLE_ATTENDUS: "15"
+      FICHIERS_PASSERELLE_ATTENDUS: "17"
       ESSAIS_PASSERELLE_ATTENDUS: |
         passerelle acces >=10
         passerelle bout en bout >=4
@@ -378,10 +380,12 @@ jobs:
         passerelle fuites >=5
         passerelle intermediaire >=7
         passerelle liste >=9
+        passerelle memoire >=9
         passerelle modele inconnu >=5
         passerelle plafond >=15
         passerelle sans fabricant >=2
         passerelle simultane >=10
+        passerelle total garanti >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

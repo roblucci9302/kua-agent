@@ -174,7 +174,7 @@ describe("passerelle liste", () => {
       // Un oubli dans la table, que le type ne voit pas : elle vient d'un fichier JSON.
       modele("openai", "prix-oublie", { paliers: [sansLecture as Modele["paliers"][number]] }),
     ]
-    const plafonds = { global: 2 * DOLLAR, compte: 1_100_000_000 }
+    const plafonds = { global: 1_100_000_000, compte: DOLLAR }
     const { passerelle, appels } = await creerBanc(amontNormal("openai"), { table, plafonds, fermeturesDuCode: true })
     const communs = { pdf: false, outils: false, images: false, temperature: false, role: "economique" as const, sortieMax: 1_000 }
     expect(await lireListe(passerelle)).toStrictEqual([
@@ -196,7 +196,7 @@ describe("passerelle liste", () => {
         vitesse: 12.1, // 0,0860 $ contre 0,0071 $
       },
       { ...communs, fournisseur: "openai", format: "openai", modele: "a-paliers", nom: "Nom de a-paliers", contexte: 50_000, vitesse: 1.1 },
-      { ...communs, fournisseur: "qwen", format: "chat", modele: "entree-bornee", nom: "Nom de entree-bornee", contexte: 40_000, vitesse: 1 },
+      { ...communs, fournisseur: "qwen", format: "chat", modele: "entree-bornee", nom: "Nom de entree-bornee", contexte: 41_000, vitesse: 1 },
     ])
     // Sans tous ses prix, un modèle n'est pas servi non plus : son coût réel ne se calculerait pas.
     for (const id of ["sans-palier", "dernier-palier-borne", "prix-oublie"]) {
@@ -298,16 +298,19 @@ describe("passerelle liste", () => {
     }
   })
 
-  test("le contexte annoncé suit le plus bas des deux plafonds, jusqu'à ne laisser que la sortie", async () => {
+  test("le contexte annoncé suit le plafond de l'ensemble, jusqu'à ne laisser que la sortie ; jamais la limite du compte", async () => {
     const contexteSous = async (global: number, compte: number) => {
       const table = [TABLE_ESSAI[0]!]
       const { passerelle } = await creerBanc(amontNormal("anthropic"), { table, plafonds: { global, compte } })
       return (await lireListe(passerelle))[0]!.contexte
     }
     // Au second palier : 0,10 $ de sortie, puis 20 $ le million ; 50 000 jetons, dont 12 000 de consignes et de balises.
-    expect(await contexteSous(1000 * DOLLAR, 1_100_000_000)).toBe(1_000 + 38_000 / 5)
-    expect(await contexteSous(1_100_000_000, 1000 * DOLLAR)).toBe(1_000 + 38_000 / 5)
-    expect(await contexteSous(1000 * DOLLAR, 1)).toBe(1_000)
+    for (const compte of [1, 1_100_000_000, 1000 * DOLLAR]) {
+      expect(await contexteSous(1_100_000_000, compte)).toBe(1_000 + 38_000 / 5)
+      expect(await contexteSous(1, compte)).toBe(1_000)
+      // Un ensemble qui paierait bien plus : 200 000 jetons d'entrée, pas la fenêtre du fabricant.
+      expect(await contexteSous(1000 * DOLLAR, compte)).toBe(1_000 + 200_000)
+    }
   })
 
   test("un PDF est annoncé refusé, et il l'est dans chaque format", async () => {

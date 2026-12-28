@@ -50,7 +50,7 @@ export function annoncerModeles(
       nom: modele.nom,
       role: modele.role,
       sortieMax: modele.sortieMax,
-      contexte: Math.min(modele.entreeMax ?? modele.contexte, contexteAccepte(modele, plafonds)),
+      contexte: contexteAccepte(modele, plafonds),
       outils: modele.outils,
       images: modele.images,
       pdf: modele.pdf,

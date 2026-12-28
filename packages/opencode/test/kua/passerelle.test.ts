@@ -192,7 +192,7 @@ describe("passerelle moteur", () => {
   })
 
   test("plafond (402), panne du fournisseur (424), route et demande (400), session (401) : jamais réessayés", async () => {
-    const plein = { global: 1000 * DOLLAR, compte: 1 }
+    const plein = { global: 1000 * DOLLAR, compte: 0 } // la limite du compte est déjà atteinte
     for (const nom of FOURNISSEURS) {
       const normal = amontNormal(nom)
       const cas = [

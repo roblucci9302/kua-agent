@@ -10,7 +10,7 @@ import { FOURNISSEURS, OUVERTS, decouper, estListeModeles, trouverAppel } from "
 import { annoncerModeles } from "./liste.ts"
 import type { Compte, Magasin } from "./magasin.ts"
 import { lireAuPlus } from "./octets.ts"
-import { TABLE, coutReel, coutSortieSeule, estAbordable, estOuvert, plafondParDemande } from "./prix.ts"
+import { TABLE, coutReel, coutSortieSeule, estAbordable, estOuvert } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import { relayer } from "./relais.ts"
 import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
@@ -61,11 +61,11 @@ async function identifier(outils: Outils, requete: Request, fournisseur: NomFour
   return compte
 }
 
-/** Une demande que même un compte neuf ne pourrait pas payer : trop longue, ou plafond réglé trop bas. */
+/** Une demande que l'ensemble ne pourrait jamais payer : trop longue, ou plafond réglé trop bas. */
 function verifierTaille({ reglages }: Outils, { modele, montant, sortie }: DemandePrete): void {
-  const plafond = plafondParDemande(reglages.plafonds)
-  if (montant <= plafond) return
-  if (coutSortieSeule(modele, sortie) > plafond) throw new RefusKua(402, "kua_plafond", { motif: "sortie" })
+  const { global } = reglages.plafonds
+  if (montant <= global) return
+  if (coutSortieSeule(modele, sortie) > global) throw new RefusKua(402, "kua_plafond", { motif: "sortie" })
   throw new RefusKua(413, "kua_contexte", { motif: "plafond" })
 }
 
@@ -78,6 +78,7 @@ async function engager(outils: Outils, compte: Compte, fournisseur: NomFournisse
     fournisseur,
     modele: prete.modele.id,
     montant: prete.montant,
+    estimation: prete.estimation,
     plafonds: outils.reglages.plafonds,
     simultanees: outils.reglages.simultanees,
     instant,
@@ -93,7 +94,7 @@ async function engager(outils: Outils, compte: Compte, fournisseur: NomFournisse
 /** Une place perdue bloquerait le compte : si le magasin refuse encore, elle se rouvre à son échéance. */
 const libererPlace = ({ magasin }: Outils, id: string) => magasin.liberer(id).catch(() => undefined)
 
-/** Sans usage final : le montant réservé, ou l'entrée annoncée et toute la sortie permise si c'est plus. */
+/** Sans usage final, sur le compte comme sur l'ensemble : le maximum, ou l'entrée annoncée et toute la sortie permise si c'est plus. */
 function coutInterrompu({ modele, montant, sortie }: DemandePrete, annonce: EntreeJournal["usage"]): number {
   return annonce ? Math.max(montant, coutReel(modele, { ...annonce, sortie })) : montant
 }
@@ -129,7 +130,7 @@ async function regler(
     await outils.magasin.regler(id, { usage, cout: couts.coutNanodollars, interrompue })
     noter(entree)
   } catch (erreur) {
-    // Le montant reste engagé : la dépense est majorée, jamais oubliée.
+    // Le maximum reste compté : la dépense est majorée, jamais oubliée.
     await libererPlace(outils, id)
     noter({ ...entree, evenement: "panne", cause: `magasin_${codeDe(erreur)}` })
   }
@@ -234,6 +235,8 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
   suivi.connu.champsAdaptes = prete.champsAdaptes
+  suivi.connu.maximumNanodollars = prete.montant
+  suivi.connu.estimationNanodollars = prete.estimation
   if (!estOuvert(prete.modele)) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
   if (!estAbordable(prete.modele, outils.reglages.plafonds)) throw new RefusKua(424, "kua_fournisseur", { motif: "plafond_trop_bas" })
 

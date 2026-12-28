@@ -467,15 +467,39 @@ export async function lireListe(passerelle: (requete: Request) => Promise<Respon
 }
 
 /** Jetons réservés pour une demande courte, sans image ni outil : ses octets, 2 000 jetons, 16 par message et pièce. */
-export function jetonsReserves({ brut, corps }: Appel): number {
+export function jetonsReserves({ brut, corps }: Appel, octetsParJeton = 1): number {
   const messages = (corps.messages ?? corps.input ?? corps.contents) as Objet[]
   const pieces = messages.flatMap(({ content, parts }) => parts ?? (Array.isArray(content) ? content : []))
-  return octets(brut).length + 2000 + 16 * (messages.length + pieces.length)
+  return Math.ceil(octets(brut).length / octetsParJeton) + 2000 + 16 * (messages.length + pieces.length)
 }
 
 /** Montant réservé pour cette demande, au premier palier. */
 export function montantReserve(appel: Appel, sortie = SORTIE_MAX): number {
   return jetonsReserves(appel) * 2000 + sortie * 10_000
+}
+
+/** Ce que le compte porte tant que cette demande est en route, au premier palier : le texte à deux octets par jeton. */
+export function estimationReservee(appel: Appel, sortie = SORTIE_MAX): number {
+  return jetonsReserves(appel, 2) * 2000 + sortie * 10_000
+}
+
+/** Une dépense déjà réglée, avant ce que l'essai observe. */
+export async function depenser(magasin: Magasin, cout: number, compte = COMPTE): Promise<void> {
+  const reservation = {
+    compte,
+    jour: JOUR,
+    fournisseur: "openai" as const,
+    modele: "m",
+    montant: cout,
+    estimation: cout,
+    plafonds: { global: 1000 * DOLLAR, compte: 1000 * DOLLAR },
+    simultanees: 1,
+    instant: 0,
+    echeance: 1,
+  }
+  const accord = await magasin.reserver(reservation)
+  if (!accord.accordee) throw new Error("dépense d'avance refusée")
+  await magasin.regler(accord.id, { usage: USAGE_ATTENDU.openai, cout, interrompue: false })
 }
 
 /** Coût, au premier palier de TABLE_ESSAI. */
