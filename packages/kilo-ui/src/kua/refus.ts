@@ -33,10 +33,14 @@ const DISPARU = /This command was not run: the folder "(.*)" it runs in no longe
 const ARRETES: Readonly<Record<string, string>> = {
   "Task cancelled by the user": "arrete.agent",
   "Tool execution aborted": "arrete.outil",
+  Aborted: "arrete.outil",
 }
 
-/** Ce que le moteur ajoute à l'erreur d'un agent secondaire, pour le modèle seul (opencode/src/kilocode/task-resume.ts). */
-const POUR_LE_MODELE = /\nThis subagent session can be resumed: .*$/
+/**
+ * Ce que le moteur ajoute à l'erreur d'un agent secondaire, pour le modèle seul (opencode/src/kilocode/task-resume.ts) : une
+ * fois par agent traversé.
+ */
+const POUR_LE_MODELE = /(?:\nThis subagent session can be resumed: .*)+$/
 
 type Lu = readonly [cle: string, valeurs?: Record<string, string>]
 

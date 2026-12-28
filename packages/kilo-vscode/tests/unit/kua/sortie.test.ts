@@ -159,10 +159,12 @@ describe("kua sans accord : ecran", () => {
     // Un agent secondaire refusé : le moteur ajoute à son erreur de quoi le reprendre, pour le modèle seul.
     const { resumeHint } = await import("../../../../opencode/src/kilocode/task-resume")
     const refus = "The user rejected permission to use this specific tool call"
-    for (const erreur of [`${refus}.`, `${refus} with the following feedback: pas ce fichier`, "Task cancelled by the user"]) {
+    for (const erreur of [`${refus}.`, `${refus} with the following feedback: pas ce fichier`, "Task cancelled by the user", "Aborted"]) {
       const seule = traduireRefus(erreur, t("fr"))
       expect(seule).toBeString()
       expect(traduireRefus(`${erreur}\n${resumeHint("ses_1")}`, t("fr"))).toBe(seule!)
+      // Envoyé par un autre agent secondaire : chacun a ajouté la sienne.
+      expect(traduireRefus(`${erreur}\n${resumeHint("ses_1")}\n${resumeHint("ses_2")}`, t("fr"))).toBe(seule!)
     }
   })
 
