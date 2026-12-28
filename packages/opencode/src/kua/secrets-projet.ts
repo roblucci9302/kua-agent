@@ -13,6 +13,7 @@ import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
 import { contient, dossierDuProjet, reel } from "@opencode-ai/core/kua/racine"
+import type { GitContext } from "@/kilocode/commit-message/types"
 import { GlobalBus } from "@/bus/global"
 import { ConfigMarkdown } from "@/config/markdown"
 import { InstanceState } from "@/effect/instance-state"
@@ -388,3 +389,15 @@ export const porteDeLImport = (dossier: string) =>
     }
     return <P extends object>(partie: P) => masquer(partie) as P // as : mêmes clés, seuls des textes changent
   })
+
+/**
+ * Les changements envoyés pour rédiger un message de commit. D'un fichier de secrets, seul le nom part : ses lignes retirées
+ * portent d'anciennes valeurs, que Kua ne connaît pas. Du reste, les valeurs connues sont masquées.
+ */
+export async function porteDuCommit(dossier: string, changements: GitContext) {
+  const masquer = await Effect.runPromise(porteDeLImport(dossier))
+  // Git met entre guillemets un chemin qui porte des accents.
+  const secret = (chemin: string) => estFichierDeSecrets(path.basename(chemin.replace(/"$/, "")))
+  const files = changements.files.map((un) => (secret(un.path) ? { ...un, diff: "[content not shown: secrets file]" } : un))
+  return masquer({ ...changements, files })
+}

@@ -753,6 +753,8 @@ Modifié :
     d'une commande « / » ou d'une compétence. La provenance « utilisateur » est donnée par les routes de l'application ; sans
     elle, on masque. Un fichier ajouté à une commande « / » confiée à un agent secondaire perd cette provenance : il est masqué.
     Une conversation importée d'un autre outil (`/resume-claude`, `/resume-codex`) est masquée en entier.
+    Le bouton « message de commit » (`kilocode/commit-message/generate.ts`) passe par le même masque ; d'un fichier de secrets
+    modifié, il n'envoie que le nom.
     Une valeur tapée dans l'objectif de `/goal` est masquée quand le moteur répète cet objectif.
   - Les valeurs viennent de `.env*` (sauf les modèles à remplir), `credentials.json`, `service-account*.json`, `*.pem`, `*.key`
     et `.npmrc`, sous la racine du projet et le dossier de la conversation, à toute profondeur : 50 fichiers,
@@ -769,7 +771,7 @@ Modifié :
     fichiers, ne laisse rien passer.
   - `edit`, `write` et `apply_patch` refusent d'ajouter la marque ; une commande, un carnet ou un outil MCP dont l'appel la
     contient est refusé, sans carte. Une commande qui écrit autrement que par la marque n'est pas couverte.
-  - Modifié (`kua_change`) : `session/{processor,prompt,tools}.ts`, `kilocode/session/prompt.ts`, `kilocode/session-resume/import.ts` et `permission/index.ts`
+  - Modifié (`kua_change`) : `session/{processor,prompt,tools}.ts`, `kilocode/session/prompt.ts`, `kilocode/session-resume/import.ts`, `kilocode/commit-message/generate.ts` et `permission/index.ts`
     (l'accord, la provenance), `server/routes/instance/httpapi/handlers/session.ts` et `kilo-sessions/remote-sender.ts` (la
     provenance), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
   - Ce que cela ne promet pas : une valeur transformée (base64, lettre par lettre), une image, un PDF, une ancienne valeur dans

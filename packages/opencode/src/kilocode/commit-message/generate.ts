@@ -8,6 +8,7 @@ import * as Log from "@opencode-ai/core/util/log"
 import { errorMessage } from "@/util/error"
 import type { CommitMessageRequest, CommitMessageResponse, GitContext } from "./types"
 import { getGitContext } from "./git-context"
+import { porteDuCommit } from "@/kua/secrets-projet" // kua_change
 
 const log = Log.create({ service: "commit-message" })
 
@@ -179,7 +180,7 @@ export async function generateCommitMessage(request: CommitMessageRequest): Prom
     temperature: 0.3,
   }
 
-  let userMessage = buildUserMessage(ctx)
+  let userMessage = buildUserMessage(await porteDuCommit(request.path, ctx)) // kua_change: sans les secrets du projet
   if (request.previousMessage) {
     userMessage = `IMPORTANT: Generate a COMPLETELY DIFFERENT commit message from the previous one. The previous message was: "${request.previousMessage}". Use a different type, scope, or description approach.\n\n${userMessage}`
   }

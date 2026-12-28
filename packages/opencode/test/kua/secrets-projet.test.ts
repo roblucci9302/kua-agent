@@ -3,6 +3,7 @@
 // Les cartes reçoivent une réponse automatique, qui n'est pas un clic ; un clic se dit (`interactive`). Les fausses clés sont
 // fabriquées par morceaux.
 import { afterAll, afterEach, describe, expect, spyOn } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -16,6 +17,7 @@ import { BackgroundJob } from "@/background/job"
 import { Config } from "@/config/config"
 import { AppRuntime } from "@/effect/app-runtime"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
+import { CommitMessageRuntime, generateCommitMessage } from "@/kilocode/commit-message/generate"
 import { SessionResume } from "@/kilocode/session-resume"
 import { SessionResumeImport } from "@/kilocode/session-resume/import"
 import { attester, marquer } from "@/kua/sans-carte"
@@ -820,6 +822,33 @@ describe("kua secrets projet", () => {
         yield* Effect.promise(() => projet.regarder())
         expect(projet.aDire()).toBeUndefined()
       }
+    }),
+  )
+
+  it.live("le message de commit : ni la clé copiée dans un fichier suivi, ni l'ancienne clé du .env ; le reste oui", () =>
+    Effect.promise(async () => {
+      await using depot = await tmpdir({ git: true })
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=Essai", "-c", "user.email=essai@example.invalid", ...args], { cwd: depot.path })
+      poser(depot.path, { "sous/.env": `API_KEY=${AUTRE}\n`, "notes.txt": "un\n" })
+      git("add", "-A")
+      git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "depart")
+      poser(depot.path, { "sous/.env": ENV, "notes.txt": `un\nligne ordinaire\ncle ${CLE}\n` })
+      const envois: string[] = []
+      const modele = spyOn(CommitMessageRuntime, "model").mockResolvedValue({ providerID: "test", id: "petit" } as never)
+      const envoi = spyOn(CommitMessageRuntime, "generate").mockImplementation(async (demande) => {
+        envois.push(JSON.stringify(demande.messages))
+        return "chore: essai"
+      })
+      try {
+        await generateCommitMessage({ path: depot.path })
+      } finally {
+        modele.mockRestore()
+        envoi.mockRestore()
+      }
+      expect(envois).toHaveLength(1)
+      for (const valeur of [...MORCEAUX, AUTRE]) expect(envois[0]).not.toContain(valeur)
+      for (const attendu of ["sous/.env", "ligne ordinaire", DITE]) expect(envois[0]).toContain(attendu)
     }),
   )
 
