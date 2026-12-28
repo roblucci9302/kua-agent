@@ -76,7 +76,8 @@ Ajouté :
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus).
   `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
-  (`kua/autorite-mac.sh`), sans joindre aucun site.
+  (`kua/autorite-mac.sh`), sans joindre aucun site ; puis, dans une étape à part (`kua/essais-mac.sh <journal> internet`),
+  le réseau filtré devant de vrais sites.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -1184,9 +1185,14 @@ Marqués `kua_change` :
   Le relais retient les adresses refusées (vingt au plus, sans chemin ; `kilo-sandbox/src/kua-refus.ts`) : l'agent les apprend
   avec la sortie de sa commande, même réussie, et peut redemander avec `personal_files`, dont la carte dit qu'elle ouvre aussi
   internet. Un programme qui n'a pas trouvé un site sans passer par le relais : une phrase prudente, et rien si le Mac est hors
-  ligne. En arrière-plan, le relais étant commun, c'est la sortie du programme qui montre le refus.
+  ligne. En arrière-plan, le relais étant commun, c'est la sortie du programme qui montre le refus ; l'agent reçoit alors les
+  adresses que ce relais a refusées, dites comme venant de tous ces programmes, ou aucune s'il n'en retient pas (relais fermé).
+  Refusés aussi, `0.0.0.0`, `[::]` et l'adresse du Mac sur le réseau local, qui passent par le relais : le conseil est alors
+  `localhost`, sans demander l'accord de l'utilisateur.
   À nous : les fichiers ci-dessus, `bac-arriere-plan.ts`, `arriere-plan.ts`, `bac-consignes.ts`, `webview-ui/src/kua/arriere.ts` ;
-  essais `opencode/test/kua/reseau-filtre.test.ts` et `reseau-filtre-reel.test.ts` (Mac), `sortie.test.ts`.
+  essais `opencode/test/kua/reseau-filtre.test.ts` et `reseau-filtre-reel.test.ts` (Mac), `sortie.test.ts` ; à part, sur Mac,
+  `reseau-filtre-internet.test.ts`, le seul à joindre de vrais sites : si le registre de npm ne répond pas non plus hors du
+  bac, il échoue en disant « pas pu vérifier ».
   Modifié : `kilo-sandbox/src/` `proxy.ts` (noter une adresse refusée), `network.ts` (`NO_PROXY`), `index.ts` ;
   `kilo-vscode/webview-ui/src/components/chat/VscodeToolOverrides.tsx`.
   Limites connues. Le filtre réduit les fuites, il ne les empêche pas : une adresse permise reçoit aussi des envois (GitHub,
@@ -1194,7 +1200,11 @@ Marqués `kua_change` :
   données ou un tunnel compris ; ce qu'il peut faire, il le fait hors du filtre. Le jugement des certificats reste ouvert
   (`com.apple.TrustEvaluationAgent`, plus haut), et le système peut joindre pour lui une adresse que le relais ne voit pas.
   Un programme qui ignore `HTTPS_PROXY` (le `fetch` de Node, beaucoup d'outils) ne joint aucun site sans clic, même de la
-  liste. Derrière un relais d'entreprise, le nôtre sort en direct : là où seul celui de l'entreprise sort, rien ne se joint
+  liste. Un programme qui le suit ne joint la machine que par `localhost`, `127.0.0.1` et `::1` : son adresse sur le réseau
+  local, `0.0.0.0`, `[::]` ou un nom de `/etc/hosts` vont au relais, qui les refuse ; pour un tel nom, l'aide ne parle pas de
+  `localhost`. En arrière-plan, une adresse par son numéro se refuse sans le code 403 que l'aide cherche dans la sortie :
+  seule, elle ne la fait pas paraître. Passé vingt adresses, le relais commun n'en retient plus de nouvelle.
+  Derrière un relais d'entreprise, le nôtre sort en direct : là où seul celui de l'entreprise sort, rien ne se joint
   sans clic. L'entrée depuis une autre machine vers un serveur lancé sans clic n'a pas été essayée. Restent non filtrés : les
   serveurs d'outils d'un projet, les lignes « ! » et l'outil `webfetch`. Java (Maven, Gradle) n'est pas dans la liste. Un
   programme qui survit à un redémarrage de Kua garde la machine et perd la liste ; l'état et le journal le disent à l'agent,

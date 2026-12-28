@@ -495,8 +495,8 @@ jobs:
         with:
           cache: false
 
-      # Avant les essais, et hors du bac : ceux de l'etape suivante ne joignent aucun site. Aucun script d'installation, versions et empreintes
-      # figees (kua/surveillance/). S'il manque, seuls les essais de surveillance echouent, en le disant.
+      # Avant les essais, et hors du bac : ceux de l'etape suivante ne joignent aucun site. Aucun script d'installation,
+      # versions et empreintes figees (kua/surveillance/). S'il manque, seuls les essais de surveillance echouent, en le disant.
       - name: Paquets des essais de surveillance
         run: |
           cp -R kua/surveillance "${RUNNER_TEMP}/surveillance"

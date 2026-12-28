@@ -15,7 +15,7 @@ import { aButeSurLaFermeture, accordsDe, AIDE_DE_FOND, pasPrepare, selonLeClic }
 import { concerne } from "./bac-defaut"
 import { fichiersDemandes, questionDesFichiers } from "./bac-sortie"
 import { ordinaires } from "./projet-mcp"
-import { partager } from "./relais-fond"
+import { partager, refuseesEnFond } from "./relais-fond"
 
 type Contexte = Pick<Tool.Context, "ask" | "extra">
 
@@ -85,7 +85,7 @@ export const avecAideDeFond = Effect.fn("KuaArrierePlan.avecAideDeFond")(functio
   const aides = aButeSurLaFermeture(info.output) ? [AIDE_DE_FOND] : []
   // Un réseau coupé ou limité par l'utilisateur est son choix : ces phrases seraient fausses.
   const ouvert = ((yield* current)?.network.mode ?? "allow") === "allow"
-  const reseau = ouvert ? aideReseauDeFond(info.output) : undefined
+  const reseau = ouvert ? aideReseauDeFond(info.output, yield* Effect.promise(refuseesEnFond)) : undefined
   if (ouvert && protection === "inconnue" && EN_VIE.includes(info.status)) aides.push(AIDE_SURVIVANT)
   if (reseau) aides.push(reseau)
   return aides.length > 0 ? { ...rendu, output: [...aides, rendu.output].join("\n\n") } : rendu

@@ -444,8 +444,9 @@ function nodesDuPath(maisons: readonly string[], suivre: (chemin: string) => str
 /**
  * Le même bac, pour un serveur du projet et pour une commande sans clic (`bac-clic.ts`) : le dossier personnel ne s'y lit
  * plus, sauf le projet et son dépôt, ce que le bac ouvre déjà en écriture, ce que l'utilisateur a ouvert (`choisis`), et
- * les `OUTILS`. Il part sans un clic, avec le réseau : le shell de l'utilisateur ou `~/.npmrc` lui rendraient les jetons
- * que ses variables n'ont plus. Un lien qu'une commande a pu poser n'y ouvre rien (`suivreSansDetour`).
+ * les `OUTILS`. Il part sans un clic, avec un réseau, filtré pour une commande, qui laisse encore envoyer : le shell de
+ * l'utilisateur ou `~/.npmrc` lui rendraient les jetons que ses variables n'ont plus. Un lien qu'une commande a pu poser n'y
+ * ouvre rien (`suivreSansDetour`).
  */
 export function fermerLaMaison(bac: SealedProfile, ici: string, choisis: readonly string[]): SealedProfile {
   const regles = bac.filesystem.kua
