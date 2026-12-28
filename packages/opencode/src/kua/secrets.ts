@@ -56,8 +56,8 @@ function estParlant(nom: string) {
 
 const DEBUTS_CONNUS =
   /^(?:sk[-_]|rk_|gh[a-z]_|github_pat_|glpat-|AKIA|ASIA|xox[a-z]-|npm_|AIza|ya29\.|eyJ|SG\.|whsec_|hf_|shpat_)[\w./+=-]{12,}$/
-/** `$AUTRE`, `${AUTRE}` ; `<ta clé>`, `your-key`, `xxxxxx`. */
-const PAS_UNE_VALEUR = /^\$\{?\w+\}?$|^<.*>$|^your[-_ ]|^x{6,}/i
+/** `$AUTRE`, `${AUTRE}` ; `<ta clé>`, `v1,<ta_clé>`, `your-key`, `xxxxxx`, `0x000000000`. */
+const PAS_UNE_VALEUR = /^\$\{?\w+\}?$|^<.*>$|<[a-z]\w{0,20}[-_ ][\w -]{0,40}>$|^your[-_ ]|^x{6,}|^(?:0x)?(.)\1{7,}$/i
 
 const ABSOLU = /^(?:~|\.{0,2})\/|^[a-z]:[\\/]/i
 const AVEC_EXTENSION = /\/[^/]*\.[a-z]{1,5}$/
@@ -80,8 +80,8 @@ const FORMES_ORDINAIRES = [
   /^[\w.+-]+@[\w.-]+\.[a-z]{2,12}$/i, // adresse électronique
 ]
 const MOT = /^(?:[a-z]{1,15}|[A-Z]{1,15}|[A-Z][a-z]{1,14}|\d+)$/
-/** `s3`, `db1`, `4o`, `v20`. */
-const MOT_ET_CHIFFRES = /^(?:[a-z]{1,12}\d{1,4}|[A-Z]{1,8}\d{1,4}|v?\d{1,4}[a-z]{1,3})$/
+/** `s3`, `db1`, `4o`, `v20`, `k8s`, `e2e`. */
+const MOT_ET_CHIFFRES = /^(?:[a-z]\d{1,2}[a-z]|[a-z]{1,12}\d{1,4}|[A-Z]{1,8}\d{1,4}|v?\d{1,4}[a-z]{1,3})$/
 const MOTS_CHIFFRES_MAX = 2
 
 /** `eu-central-1`, `claude-sonnet-4-5-20250929` : des mots et des nombres. */
@@ -275,6 +275,9 @@ const AVANT_COUPURE = /(?:^|\.{3}|…|(?:saved to: [^\n]*|view specific sections
 const REGARD_MAX = 1_000
 /** Un mot ordinaire par lequel commence une valeur. */
 const MOT_SEUL = /^\p{Ll}{1,11}$/u
+/** Le début que partagent toutes les clés d'une sorte (`sb_publishable_`), ou l'en-tête d'un jeton : il ne dit rien de la valeur. */
+const DEBUT_COMMUN = /^(?:[a-z]{2,11}[-_]){1,2}$|^eyJ(?:hbGci|0eXAi)[A-Za-z0-9_-]{0,40}$/
+const ditPeu = (debut: string) => MOT_SEUL.test(debut) || DEBUT_COMMUN.test(debut)
 
 function finCoupee(texte: string, fin: number) {
   APRES_COUPURE.lastIndex = fin
@@ -329,7 +332,7 @@ export class Masque {
         let commun = MINIMUM
         while (commun < long && texte[ici + commun] === valeur.texte[commun]) commun++
         const fin = ici + commun
-        if (commun === long || (finCoupee(texte, fin) && !MOT_SEUL.test(texte.slice(ici, fin)))) noter(ici, fin, valeur)
+        if (commun === long || (finCoupee(texte, fin) && !ditPeu(texte.slice(ici, fin)))) noter(ici, fin, valeur)
       }
       for (const valeur of this.fins.get(huit) ?? []) {
         const long = valeur.texte.length
