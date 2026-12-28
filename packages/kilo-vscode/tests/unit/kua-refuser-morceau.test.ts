@@ -210,6 +210,13 @@ describe("kua refuser morceau", () => {
     const illisibles = ["", "Binary files a/a.txt and b/a.txt differ\n", `${vu.patch.slice(0, -40)}`, vu.patch.replace("agent un", "agent \uFFFD")]
     for (const patch of illisibles) expect((await demander(dossier, { ...vu, patch })).cas).toBe("illisible")
     expect((await demander(dossier, { ...vu, status: "added" }, { morceau: morceaux[0] })).cas).toBe("illisible")
+    // Une image supprimée ne revient pas en fichier vide, un lien ou un autre dépôt ne revient pas en fichier.
+    const partis = [["deleted file mode 100644", "Binary files a/x and /dev/null differ", "illisible"], ["deleted file mode 120000", "@@ -1 +0,0 @@\n-a.txt", "interdit"]] as const
+    for (const [mode, corps, cas] of partis) {
+      const patch = `diff --git a/x b/x\n${mode}\nindex 1111111..0000000\n--- a/x\n+++ /dev/null\n${corps}\n`
+      expect((await demander(dossier, { ...vu, file: "x", patch, status: "deleted" })).cas).toBe(cas)
+      expect(lire(dossier, "x")).toBeUndefined()
+    }
     expect(lire(dossier, "a.txt")).toBe(APRES)
   })
 
@@ -240,6 +247,18 @@ describe("kua refuser morceau", () => {
       expect((await demander(dossier, vu, { git })).cas).toBe(cas)
       expect(lire(dossier, "a.txt")).toBe("enregistré à l'instant\n")
     }
+  })
+
+  it("un fichier créé par l'agent, enregistré par l'utilisateur pendant la lecture : gardé", async () => {
+    const dossier = depot({})
+    const vu = changement("neuf.txt", undefined, "de l'agent\n")
+    ecrire(dossier, "neuf.txt", "de l'agent\n")
+    const lire_ = async () => {
+      ecrire(dossier, "neuf.txt", "de l'agent\net de moi\n")
+      return vu
+    }
+    expect((await refuser({ dossier, fichier: "neuf.txt", git: vraiGit(), lire: lire_ })).cas).toBe("change")
+    expect(lire(dossier, "neuf.txt")).toBe("de l'agent\net de moi\n")
   })
 
   it("mise de côté ou écriture impossible : l'original est intact", async () => {

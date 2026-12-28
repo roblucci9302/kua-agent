@@ -113,29 +113,91 @@ describe("kua refuser base", () => {
     expect(lire(dossier, "a.txt")).toBe("à moi\n")
   })
 
-  it("git qui s'arrête au milieu : le fichier et l'index sont remis comme avant", async () => {
-    const dossier = depot({ "a.txt": "départ\n" })
-    ecrire(dossier, "a.txt", "à moi\n")
-    const avant = etat(dossier, "a.txt")
-    const git = vraiGit()
-    git.revertFile = async (racine, _base, nom) => {
-      rmSync(path.join(racine, nom))
-      lancer(racine, "rm", "-q", "--cached", nom)
-      return { ok: false, message: "disque plein" }
-    }
-    const { fichier, annonces } = outils({ git })
-    expect((await fichier(dossier, "a.txt")).ok).toBe(false)
-    expect(annonces[0]?.refus.cas).toBe("echec")
-    expect(etat(dossier, "a.txt")).toEqual(avant)
+  it("index pris par un autre git, ou écriture impossible : le fichier et l'index restent comme avant", async () => {
+    const dossier = depot({ "sous/a.txt": "départ\n" })
+    ecrire(dossier, "sous/a.txt", "préparé\n")
+    lancer(dossier, "add", "-A")
+    ecrire(dossier, "sous/a.txt", "à moi\n")
+    const avant = etat(dossier, "sous/a.txt")
+    const verrou = ecrire(dossier, ".git/index.lock", "")
+    const premier = outils()
+    expect((await premier.fichier(dossier, "sous/a.txt")).ok).toBe(false)
+    expect(premier.annonces[0]?.refus.cas).toBe("echec")
+    rmSync(verrou)
+    expect(etat(dossier, "sous/a.txt")).toEqual(avant)
+    chmodSync(path.join(dossier, "sous"), 0o555)
+    const second = outils()
+    const { ok } = await second.fichier(dossier, "sous/a.txt")
+    chmodSync(path.join(dossier, "sous"), 0o755)
+    // Pour l'administrateur, aucun dossier n'est fermé : il n'y a rien à prouver ici.
+    if (process.getuid?.() === 0) return
+    expect([ok, second.annonces[0]?.refus.cas]).toEqual([false, "echec"])
+    expect(etat(dossier, "sous/a.txt")).toEqual(avant)
   })
 
-  it("la copie mise de côté est lisible, et retirée après l'annulation", async () => {
+  it("un enregistrement pendant la lecture du statut n'est jamais écrasé, que git soit libre ou occupé", async () => {
+    for (const occupe of [false, true]) {
+      const dossier = depot({ "a.txt": "départ\n" })
+      ecrire(dossier, "a.txt", "à moi\n")
+      const { fichier } = outils({
+        statut: async () => {
+          ecrire(dossier, "a.txt", "enregistré à l'instant\n")
+          if (occupe) ecrire(dossier, ".git/index.lock", "")
+          return "modified"
+        },
+      })
+      expect((await fichier(dossier, "a.txt")).ok).toBe(false)
+      expect(lire(dossier, "a.txt")).toBe("enregistré à l'instant\n")
+    }
+  })
+
+  it("le fichier devient non enregistré pendant la lecture du statut : rien n'est écrit", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    ecrire(dossier, "a.txt", "à moi\n")
+    const vu = { ouvert: false }
+    const { fichier, annonces } = outils({
+      hote: { ouvert: () => vu.ouvert },
+      statut: async () => {
+        vu.ouvert = true
+        return "modified"
+      },
+    })
+    expect((await fichier(dossier, "a.txt")).ok).toBe(false)
+    expect(annonces[0]?.refus.cas).toBe("ouvert")
+    expect(lire(dossier, "a.txt")).toBe("à moi\n")
+  })
+
+  it("un enregistrement juste après le rétablissement n'est pas pris pour l'œuvre de Kua", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    ecrire(dossier, "a.txt", "à moi\n")
+    const git = vraiGit()
+    const vrai = git.execGit.bind(git)
+    git.execGit = async (args, cwd, options) => {
+      if (lire(dossier, "a.txt") === "départ\n") ecrire(dossier, "a.txt", "enregistré après\n")
+      return vrai(args, cwd, options)
+    }
+    const { fichier, annonces } = outils({ git })
+    expect((await fichier(dossier, "a.txt")).ok).toBe(true)
+    expect((await annonces[0]?.refus.annuler?.())?.cas).toBe("change")
+    expect(lire(dossier, "a.txt")).toBe("enregistré après\n")
+  })
+
+  it("le fichier rétabli a les fins de ligne que git lui donne", async () => {
+    const dossier = depot({ ".gitattributes": "*.txt text eol=crlf\n", "a.txt": "a\nb\n" })
+    ecrire(dossier, "a.txt", "agent\r\n")
+    expect((await outils().fichier(dossier, "a.txt")).ok).toBe(true)
+    expect(lire(dossier, "a.txt")).toBe("a\r\nb\r\n")
+    expect(lancer(dossier, "status", "--short")).toBe("")
+  })
+
+  it("la copie mise de côté est lisible de l'utilisateur seul, et retirée après l'annulation", async () => {
     const dossier = depot({ "a.txt": "départ\n" })
     const coffre = dossierNeuf()
     ecrire(dossier, "a.txt", "à moi\n")
     const { fichier, annonces } = outils({ hote: { coffre } })
     await fichier(dossier, "a.txt")
     expect(readFileSync(annonces[0]?.refus.copie ?? "", "utf8")).toBe("à moi\n")
+    expect(statSync(annonces[0]?.refus.copie ?? "").mode & 0o777).toBe(0o600)
     await annonces[0]?.refus.annuler?.()
     expect(readdirSync(coffre)).toEqual([])
   })

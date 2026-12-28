@@ -101,7 +101,7 @@ describe("kua refuser ecran", () => {
   it("le bandeau du retour parle français, et chaque issue d'un refus a sa phrase dans les deux langues", () => {
     expect(modeleKua("fr", "revert.banner.hint", fr, en)).toBe("Tu peux rétablir ces modifications jusqu'à ton prochain message")
     const cas = ["fait.fichier", "fait.morceau", "fait.base", "annule", "annuler", "deja", "change", "ambigu", "present", "ouvert"]
-    for (const cle of [...cas, "occupe", "illisible", "interdit", "echec", "abime", "copie"])
+    for (const cle of [...cas, "occupe", "illisible", "interdit", "echec", "copie"])
       for (const langue of ["fr", "en"]) expect([cle, langue, !!texteHoteKua(langue, `kua.refuser.${cle}`)]).toEqual([cle, langue, true])
   })
 })
