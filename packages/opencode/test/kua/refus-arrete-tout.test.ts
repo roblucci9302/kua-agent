@@ -64,6 +64,7 @@ function config(url: string, plus: { bash?: Record<string, "ask" | "deny">; expe
     enabled_providers: ["test"],
     snapshot: false,
     subagent_depth: 2,
+    command: { suite: { template: SUIVANT, description: "Reprend le travail" } },
     permission: { "*": "allow" as const, bash: plus.bash ?? { "*": "ask" as const } },
     ...(plus.experimental ? { experimental: plus.experimental } : {}),
     provider: {
@@ -170,11 +171,14 @@ const erreursDe = Effect.fn(function* (id: SessionID) {
 })
 
 /** L'utilisateur écrit : sa demande a sa réponse, et elle est la seule arrivée au modèle depuis `avant`. */
-const ecrire = Effect.fn(function* (id: SessionID, avant: number) {
+const ecrire = Effect.fn(function* (id: SessionID, avant: number, commande = false) {
   const llm = yield* TestLLMServer
+  const prompt = yield* SessionPrompt.Service
   yield* llm.textMatch((demande) => JSON.stringify(demande.body).includes(SUIVANT), REPONSE)
   const suite = yield* awaitWithTimeout(
-    (yield* SessionPrompt.Service).prompt({ sessionID: id, parts: [{ type: "text", text: SUIVANT }] }),
+    commande
+      ? prompt.command({ sessionID: id, command: "suite", arguments: "" })
+      : prompt.prompt({ sessionID: id, parts: [{ type: "text", text: SUIVANT }] }),
     "le message suivant n'a jamais eu de réponse",
     DELAI,
   )
@@ -283,19 +287,24 @@ describe("kua refus famille", () => {
       provideTmpdirServer(
         ({ dir, llm }) =>
           Effect.gen(function* () {
-            yield* llm.push(ensemble(envoyer("TACHE_A"), envoyer("TACHE_C")))
+            yield* llm.push(ensemble(envoyer("TACHE_C")))
+            yield* llm.pushMatch(de("TACHE_C"), reply().hang())
             yield* llm.pushMatch(de("TACHE_A"), ensemble(envoyer("SOUS_TACHE")))
             yield* llm.pushMatch(de("SOUS_TACHE", [RACINE, "TACHE_A"]), ensemble(toucher("petit.txt")))
-            yield* llm.pushMatch(de("TACHE_C"), reply().hang())
             const { id, tour } = yield* demarrer()
+            // L'agent du milieu, posé à la main : un agent secondaire ordinaire n'a pas le droit d'en envoyer d'autres.
+            const sessions = yield* Session.Service
+            const milieu = yield* sessions.create({ parentID: id, title: "Milieu" })
+            const sien = yield* (yield* SessionPrompt.Service)
+              .prompt({ sessionID: milieu.id, parts: [{ type: "text", text: "TACHE_A" }] })
+              .pipe(Effect.forkScoped)
             const carte = yield* attendreLaCarte("petit.txt")
             yield* awaitWithTimeout(llm.wait(4), "un agent n'a rien demandé au modèle", DELAI)
-            const sessions = yield* Session.Service
-            const parent = (yield* sessions.get(carte.sessionID)).parentID
-            expect(parent).not.toBe(id)
+            expect((yield* sessions.get(carte.sessionID)).parentID).toBe(milieu.id)
             const avant = yield* llm.calls
             yield* refuser(carte.id)
             yield* awaitWithTimeout(Fiber.join(tour), "l'agent principal ne s'est pas arrêté", DELAI)
+            yield* awaitWithTimeout(Fiber.join(sien), "l'agent du milieu ne s'est pas arrêté", DELAI)
             for (const enfant of yield* sessions.children(id)) yield* auRepos(enfant.id)
             expect(yield* erreursDe(carte.sessionID)).toEqual({ outils: [REFUSE], messages: [] })
             expect(existsSync(path.join(dir, "petit.txt"))).toBe(false)
@@ -306,9 +315,38 @@ describe("kua refus famille", () => {
     DUREE_MAX,
   )
 
-  for (const secondaire of [true, false]) {
+  it.live(
+    "deux cartes et un agent secondaire en marche : un seul refus, et le fil dit le refus des deux",
+    () =>
+      provideTmpdirServer(
+        ({ llm }) =>
+          Effect.gen(function* () {
+            yield* llm.push(ensemble(toucher("un.txt"), toucher("deux.txt"), envoyer("TACHE_A")))
+            yield* llm.pushMatch(de("TACHE_A"), reply().hang())
+            const { id, tour } = yield* demarrer()
+            const carte = yield* attendreLaCarte("un.txt")
+            yield* attendreLaCarte("deux.txt")
+            yield* awaitWithTimeout(llm.wait(2), "l'agent secondaire n'a rien demandé au modèle", DELAI)
+            const avant = yield* llm.calls
+            yield* refuser(carte.id)
+            yield* awaitWithTimeout(Fiber.join(tour), "l'agent principal ne s'est pas arrêté", DELAI)
+            const { outils } = yield* erreursDe(id)
+            expect(outils.filter((erreur) => erreur === REFUSE)).toHaveLength(2)
+            yield* ecrire(id, avant)
+          }),
+        { config },
+      ),
+    DUREE_MAX,
+  )
+
+  for (const { secondaire, commande } of [
+    { secondaire: true, commande: false },
+    { secondaire: false, commande: false },
+    { secondaire: true, commande: true },
+    { secondaire: false, commande: true },
+  ]) {
     it.live(
-      `un message écrit juste après le refus part, jamais avalé par l'arrêt (agent ${secondaire ? "secondaire" : "principal"} refusé)`,
+      `${commande ? "une commande « / » envoyée" : "un message écrit"} juste après le refus part, jamais avalé par l'arrêt (agent ${secondaire ? "secondaire" : "principal"} refusé)`,
       () =>
         provideTmpdirServer(
           ({ llm }) =>
@@ -320,7 +358,7 @@ describe("kua refus famille", () => {
               const avant = yield* llm.calls
               yield* refuser(carte.id)
               // Rien n'est attendu entre les deux : l'arrêt est encore en route.
-              yield* ecrire(id, avant)
+              yield* ecrire(id, avant, commande)
               yield* awaitWithTimeout(Fiber.join(tour), "l'ancien tour ne s'est pas arrêté", DELAI)
               expect(yield* (yield* SessionPrompt.Service).paused(id)).toBe(false)
             }),
