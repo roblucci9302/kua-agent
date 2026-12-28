@@ -314,7 +314,7 @@ jobs:
         kua regle ecrite >=17
         kua arriere-plan ferme >=15
         kua reseau filtre >=16
-        kua sites demandes >=16
+        kua sites demandes >=15
         kua pages web >=24
         kua recherche >=28
         kua journal d'un serveur >=4

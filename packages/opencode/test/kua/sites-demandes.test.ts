@@ -18,7 +18,6 @@ import { current, illisible, startProxy, unrestricted, type Profile, type ProxyF
 import { assertProcessNetwork, networkEnvironment } from "../../../kilo-sandbox/src/network"
 import { currentProxy } from "../../../kilo-sandbox/src/proxy"
 import { Params as ChampsDuFond } from "@/kilocode/tool/background-process"
-import { Handler } from "@/acp/permission"
 import { ADRESSES } from "@/kua/adresses"
 import { Accords, selonLeClic } from "@/kua/bac-clic"
 import { consignesDeLArrierePlan, consignesDuShell } from "@/kua/bac-consignes"
@@ -388,32 +387,6 @@ describe("kua sites demandes", () => {
     expect(masque).not.toContain(cle)
     // Le même clic, sur la carte ordinaire de cette commande, la montre : c'est bien la carte du site qui ne suffit pas.
     expect(await recu({ personal_files: "Lire ta clé." })).toContain(cle)
-  }, DELAI)
-
-  test("un éditeur relié par ACP n'annonce pas une sortie du bac pour cette demande", async () => {
-    type Entree = ConstructorParameters<typeof Handler>[0]
-    /** Le titre que montre cet éditeur pour une question qui porte ces métadonnées. */
-    const titre = (metadata: Record<string, unknown>) =>
-      new Promise<string | null | undefined>((ok) => {
-        const requestPermission: Entree["connection"]["requestPermission"] = async ({ toolCall }) => {
-          ok(toolCall.title)
-          return { outcome: { outcome: "cancelled" } }
-        }
-        const handler = new Handler({
-          connection: { requestPermission },
-          // as : le gestionnaire ne se sert que de ces deux appels.
-          sdk: { permission: { reply: async () => ({ data: true }) } } as unknown as Entree["sdk"],
-          session: { tryGet: () => Effect.succeed({ id: "ses_acp", cwd: "/projet" }) } as unknown as Entree["session"],
-        })
-        const properties = { id: "per_1", sessionID: "ses_acp", permission: "bash", patterns: [COMMANDE], always: [] }
-        // as : les champs que lit le gestionnaire.
-        handler.handle({ type: "permission.asked", properties: { ...properties, metadata } } as unknown as Parameters<
-          Handler["handle"]
-        >[0])
-      })
-    const SORTIE = "Run outside the sandbox"
-    expect(await titre({ command: COMMANDE, sandboxEscalation: true })).toBe(SORTIE)
-    expect(await titre({ command: COMMANDE, sandboxEscalation: true, sitesDemandes: { sites: [SITE] } })).not.toBe(SORTIE)
   }, DELAI)
 
   test("l'agent connaît ce champ pour une commande ; un programme en arrière-plan ne l'a pas", () => {

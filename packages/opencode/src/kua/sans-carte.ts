@@ -202,17 +202,21 @@ const decouper = (mot: string) => nu(mot).match(/[^\s;&|()<>`$={},:!]+|[;&|()<>`
 const LANCEURS = new Set(["env", "command", "exec", "builtin", "nohup", "nice", "time", "timeout", "sudo", "xargs"])
 /** Une option, une variable posée ou un nombre (`-n 5`, `A=1`) : pas encore le programme lancé. */
 const AVANT_LE_PROGRAMME = /^-|^\w+=|^\d/
-/** `xargs -I {}`, `env -u NOM`, `sudo -u root`, `timeout -s KILL` : le mot suivant est la valeur de l'option. */
-const PREND_LE_SUIVANT = /^-[Iusg]$/
-/** `env A=1 $OUTIL` : le programme lancé est le mot qui suit, et seul le shell saura le nommer. */
-const lanceUnInconnu = (mots: readonly string[]) =>
-  LANCEURS.has(nomDe(mots[0] ?? "")) &&
-  /^[$`]/.test(
-    mots.find(
-      (mot, n) =>
-        !AVANT_LE_PROGRAMME.test(mot) && !PREND_LE_SUIVANT.test(mots[n - 1] ?? "") && !LANCEURS.has(nomDe(mot)),
-    ) ?? "",
-  )
+/** Une option dont on sait que le mot suivant n'est pas la valeur : `-0`, `-n1`, `-I{}`, `--a=b`. Toute autre laisse un doute. */
+const SANS_VALEUR = /^-(?:[^-]*[\d}rti]|-(?:null|no-run-if-empty|foreground|preserve-status)|.*=.*|-?)$/
+/**
+ * `env A=1 $OUTIL`, `xargs -I {} $OUTIL {}` : le programme lancé peut être un mot que seul le shell saura nommer. On s'arrête
+ * au premier mot qui est à coup sûr un programme ; après une option, il en est peut-être la valeur, et la lecture continue.
+ */
+function lanceUnInconnu(mots: readonly string[]) {
+  if (!LANCEURS.has(nomDe(mots[0] ?? ""))) return false
+  const programme = mots.findIndex((mot, n) => {
+    const avant = mots[n - 1] ?? ""
+    const valeur = avant.startsWith("-") && !SANS_VALEUR.test(avant)
+    return !valeur && !AVANT_LE_PROGRAMME.test(mot) && !LANCEURS.has(nomDe(mot))
+  })
+  return mots.slice(0, programme < 0 ? undefined : programme + 1).some((mot) => /^[$`]/.test(mot))
+}
 
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {

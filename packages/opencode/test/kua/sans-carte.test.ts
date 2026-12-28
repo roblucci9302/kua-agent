@@ -291,9 +291,19 @@ const PAR_UN_DETOUR = [
   "ls | xargs $OUTIL",
   "ls | xargs -I {} $OUTIL {}",
   "env -u NOM $OUTIL a.txt",
+  "env -C src $OUTIL x.ts",
+  "a=rm; ls | xargs -J % $a %",
+  "a=rm; exec -a nom $a a.txt",
+  "timeout --signal KILL 5 $OUTIL a.txt",
 ]
 /** Les mêmes lanceurs, une variable en argument seulement. */
-const SANS_DETOUR = ["env A=$HOME node essai.js $HOME", "nice -n 5 node essai.js $HOME", "ls | xargs -I {} echo {}"]
+const SANS_DETOUR = [
+  "env A=$HOME node essai.js $HOME",
+  "env -u NOM node essai.js $HOME",
+  "nice -n 5 node essai.js $HOME",
+  "ls | xargs -I {} echo {}",
+  "ls | xargs -0 -n1 echo $HOME",
+]
 const SECRETS = [
   "node essai.js .env",
   "source .env && npm test",

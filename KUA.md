@@ -1296,7 +1296,7 @@ Marqués `kua_change` :
   `bac-consignes.ts`, `secrets-projet.ts` ; `kilo-ui/src/kua/refus.ts` ; `webview-ui/src/kua/` `sortie-lecture.ts`,
   `sortie.tsx`, `textes.ts`. Essais : `sites-demandes.test.ts`, `sites-demandes-reel.test.ts` et
   `sites-demandes-internet.test.ts` (Mac), `sortie.test.ts`.
-  Modifié : `opencode/src/tool/shell.ts`, `opencode/src/acp/permission.ts` (un titre) ;
+  Modifié : `opencode/src/tool/shell.ts` ;
   `kilo-vscode/webview-ui/src/components/chat/PermissionDock.tsx`.
   Limites connues. Un site accordé reçoit ce que la commande lui envoie, donc ce qu'elle lit dans le projet. Un nom public qui
   mène à une adresse privée s'accorde mais ne se joint pas : le relais le refuse à ce moment-là. Un programme qui ignore le
@@ -1338,7 +1338,8 @@ Marqués `kua_change` :
   `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
   (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
-  nous échappe, quand seul le shell saura nommer le programme (`$OUTIL x`, `env $OUTIL x`), et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  nous échappe, quand seul le shell saura nommer le programme (`$OUTIL x`, `env $OUTIL x`, et après
+  un lanceur, une option dont on ne sait pas si elle prend le mot suivant), et pour tout appel où l'utilisateur a déjà cliqué (il ne
   partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
   `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).

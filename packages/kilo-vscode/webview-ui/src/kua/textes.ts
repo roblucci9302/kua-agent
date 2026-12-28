@@ -205,7 +205,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.ferme":
       "Cette commande n'a pas été lancée : Kua n'a pas pu préparer sa protection. L'agent peut continuer.",
     "kua.refus.site":
-      "Cette commande n'a pas été lancée : l'agent a mal écrit le site qu'il voulait te demander de joindre. Il peut recommencer.",
+      "Cette commande n'a pas été lancée : l'agent a demandé un site que Kua ne peut pas te proposer. Il peut recommencer autrement.",
     "kua.refus.reseau":
       "Cette commande n'a pas été lancée : elle demande un site, et tu as coupé ou limité le réseau dans les réglages.",
     "kua.refus.disparu": "Cette commande n'a pas été lancée : son dossier, {{dossier}}, n'existe plus.",
@@ -235,7 +235,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.message": "You denied this action with this message: {{message}}",
     "kua.refus.ferme": "This command was not run: Kua could not prepare its protection. The agent can go on.",
     "kua.refus.site":
-      "This command was not run: the agent misspelled the site it wanted to ask you for. It can try again.",
+      "This command was not run: the agent asked for a site that Kua cannot offer you. It can try another way.",
     "kua.refus.reseau":
       "This command was not run: it asks for a site, and you turned off or limited the network in the settings.",
     "kua.refus.disparu": "This command was not run: its folder, {{dossier}}, no longer exists.",

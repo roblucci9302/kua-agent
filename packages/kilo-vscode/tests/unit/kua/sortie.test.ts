@@ -232,7 +232,7 @@ describe("kua sites demandes : ecran", () => {
     // Écrites par le moteur, que cet essai ne charge pas.
     const moteur = await Bun.file(new URL("../../../../opencode/src/kua/bac-sortie.ts", import.meta.url)).text()
     for (const { phrase, fr, en } of [
-      { phrase: "This command was not run: `network_hosts` cannot be used as written", fr: "a mal écrit le site", en: "misspelled the site" },
+      { phrase: "This command was not run: `network_hosts` cannot be used as written", fr: "ne peut pas te proposer", en: "cannot offer you" },
       { phrase: "This command was not run: the user turned off or limited the network", fr: "tu as coupé ou limité", en: "you turned off or limited" },
     ]) {
       expect(moteur.replaceAll("\\`", "`")).toContain(phrase)
