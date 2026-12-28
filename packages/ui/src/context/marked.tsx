@@ -1,4 +1,4 @@
-import { marked, type MarkedExtension, type Tokens, type TokenizerAndRendererExtension } from "marked"
+import { marked, type MarkedExtension, type MarkedOptions /* kua_change */, type Tokens, type TokenizerAndRendererExtension } from "marked"
 // kilocode_change: marked-shiki highlighted code blocks synchronously during
 // parse, freezing the main thread on session switches with many code blocks
 // (issue #6221 / PR #7102). We render plain <pre><code data-lang="..."> here
@@ -18,6 +18,7 @@ import { createSimpleContext } from "./helper"
 import { markedCodeSpanBoundary } from "./marked-code-span"
 import { getSharedHighlighter, type ThemeRegistrationResolved } from "@pierre/diffs" // kilocode_change
 import { ensureKiloDiffTheme, KILO_DIFF_THEME } from "../pierre/kilo-diff-theme" // kilocode_change
+import { balisesEnTexte, nomDeLien } from "../kua/balises" // kua_change: « les balises dans le texte »
 
 // kilocode_change start: the "Kilo" diff/highlight theme registration moved to
 // ../pierre/kilo-diff-theme so the diff worker pool can register it without
@@ -707,9 +708,11 @@ export const createMarkedParser = (props: { nativeParser?: NativeMarkdownParser 
   // The Markdown component calls deferredHighlight() after DOM paint.
   const parser = marked.use(
     markedCodeSpanBoundary,
+    balisesEnTexte, // kua_change: balises écrites par l'IA montrées telles quelles, sur demande
     {
       renderer: {
-        link({ href, title, text }) {
+        link({ href, title, text: ecrit }) {
+          const text = nomDeLien(ecrit, this.options) // kua_change: une balise dans le nom du lien se voit aussi
           // kilocode_change start: escape href/title for the attribute context —
           // both come from raw model output, so a stray `"` must not break out of
           // the attribute (defense-in-depth alongside the DOMPurify pass). The
@@ -846,7 +849,7 @@ export const createMarkedParser = (props: { nativeParser?: NativeMarkdownParser 
   if (props.nativeParser) {
     const nativeParser = props.nativeParser
     return {
-      async parse(markdown: string): Promise<string> {
+      async parse(markdown: string, _options?: MarkedOptions): Promise<string> { // kua_change: même signature que marked
         const html = await nativeParser(markdown)
         const withMath = renderMathExpressions(html)
         return highlightCodeBlocks(withMath)
