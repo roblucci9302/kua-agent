@@ -57,6 +57,8 @@ const suite = (r: Objet) =>
     .map(accord)
 const identite = (r: Objet) => JSON.stringify([suite(r), String(r.when ?? ""), r.command, r.args ?? null])
 
+const action = (r: Objet) => JSON.stringify([r.command, r.args ?? null])
+
 /** La même suite de touches, ou le début de l'une : la plus courte empêcherait l'autre. */
 function seGenent(a: string[], b: string[]) {
   const [courte, longue] = a.length <= b.length ? [a, b] : [b, a]
@@ -68,10 +70,11 @@ function prise(neuf: Raccourci, existants: Objet[]) {
   const touches = suite(neuf)
   const inverse = neuf.command.startsWith("-") ? neuf.command.slice(1) : `-${neuf.command}`
   return existants.some((ancien) => {
-    if (!seGenent(suite(ancien), touches)) return false
+    // Sans touche, un retrait vaut pour toutes celles de la commande.
+    if (neuf.key !== undefined && !seGenent(suite(ancien), touches)) return false
     if (ancien.command === inverse) return true
     const poses = !neuf.command.startsWith("-") && !String(ancien.command).startsWith("-")
-    return poses && ancien.command !== neuf.command
+    return poses && action(ancien) !== action(neuf)
   })
 }
 
