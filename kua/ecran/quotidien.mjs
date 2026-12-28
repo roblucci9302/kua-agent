@@ -1,11 +1,12 @@
 // Gestes quotidiens, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) : agent-differences,
-// agent-retour. Chaque mode
+// agent-retour, agent-joindre. Chaque mode
 // agit par l'interface, juge sur le disque et sur ce qu'a reçu le faux modèle, et a son témoin « -temoin », le même parcours
 // avec la chose vérifiée cassée, qui DOIT sortir rouge. Les scénarios du faux modèle : kua/observer/faux_modele.py.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { exprBulle, exprReponse } from "./capacites-2.mjs";
 
 const DELAI_REPONSE_MS = 90_000;
@@ -15,6 +16,7 @@ const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : disque, liste
 export const LIGNES_TEMOIN = {
   "agent-differences": ["fichier refusé : son contenu d'avant est revenu sur le disque"],
   "agent-retour": ["au retour : le fichier modifié retrouve son contenu"],
+  "agent-joindre": ["la demande reçue porte le contenu du fichier choisi", "la demande reçue porte l'image"],
 };
 
 // Les contenus posés avant le lancement, et ceux que le faux modèle écrit (faux_modele.py, mêmes textes).
@@ -24,6 +26,22 @@ export const REFUSE = { nom: "refuse.py", avant: "def frais(prix):\n    return p
 export const TOTAL = { nom: "total.py", avant: "def total(prix):\n    return prix\n", apres: "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOUR-BANC\n" };
 export const NEUF = { nom: "neuf.py", contenu: "TAUX = 0.2  # NEUF-BANC\n" };
 export const NOTES = { nom: "notes.txt", avant: "Mes notes.\n", apres: "Mes notes.\nAjout fait à la main.\n" };
+
+export const JOINT = { nom: "notes-banc.txt", contenu: "Le code du coffre est CONTENU-JOINT-7f3a.\n" };
+
+/** Un carré uni de 16 × 16 points, assez petit pour partir sans être réduit. */
+export function imagePng(cote = 16, couleur = [200, 60, 60]) {
+  const bloc = (type, donnees) => {
+    const corps = Buffer.concat([Buffer.from(type), donnees]);
+    const entier = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; };
+    return Buffer.concat([entier(donnees.length), corps, entier(crc32(corps))]);
+  };
+  const entete = Buffer.alloc(13);
+  entete.writeUInt32BE(cote, 0); entete.writeUInt32BE(cote, 4); entete.set([8, 2, 0, 0, 0], 8); // 8 bits, rouge vert bleu
+  const rang = Buffer.from([0, ...Array.from({ length: cote }, () => couleur).flat()]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), bloc("IHDR", entete),
+    bloc("IDAT", deflateSync(Buffer.concat(Array.from({ length: cote }, () => rang)))), bloc("IEND", Buffer.alloc(0))]);
+}
 
 const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { stdio: "ignore" });
 const lire = (chemin) => (existsSync(chemin) ? readFileSync(chemin, "utf8") : null);
@@ -166,6 +184,86 @@ export function installerQuotidien(banc) {
     return resultats;
   }
 
+  // --- Joindre un fichier par « @ » et une image par glisser-déposer -------------------------------------------------
+  const COMPOSEUR = `${DOC_AGENT}?.querySelector('textarea.prompt-input')`;
+  const CHOIX = `[...d.querySelectorAll('.file-mention-item')].find((e) => e.querySelector('.file-mention-name')?.textContent.trim() === '${JOINT.nom}')`;
+  const imprevu = (quoi) => new banc.EchecDemarrage(`pas pu vérifier : ${quoi}`);
+
+  // Le dépôt d'un fichier du disque, joué par le navigateur lui-même (comme depuis le Finder). La page note ce qu'elle a
+  // reçu : sans dépôt reçu et lisible, rien n'est jugé.
+  async function deposer(client, fichier) {
+    const point = await client.evaluer(`(() => { const cadre = document.getElementById('active-frame'); const t = ${COMPOSEUR}; if (!cadre || !t) return null;
+      cadre.contentWindow.__kuaDepot = null;
+      t.ownerDocument.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (!f) return;
+        f.arrayBuffer().then((o) => { cadre.contentWindow.__kuaDepot = o.byteLength; }, () => { cadre.contentWindow.__kuaDepot = -1; }); }, { capture: true, once: true });
+      const o = cadre.getBoundingClientRect(); const r = t.getBoundingClientRect();
+      return { x: o.left + r.left + r.width / 2, y: o.top + r.top + r.height / 2 }; })()`);
+    if (!point) throw imprevu("composeur introuvable pour le dépôt");
+    const data = { items: [], files: [fichier], dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "drop"]) {
+      await client.envoyer("Input.dispatchDragEvent", { type, ...point, data })
+        .catch((e) => { throw imprevu(`le dépôt ne se simule pas (${e.message.split("\n")[0]})`); });
+    }
+    const recu = await attendreValeur(() => client.evaluer(`document.getElementById('active-frame')?.contentWindow.__kuaDepot`), DELAI_FAIT_MS);
+    if (!(recu > 0)) throw imprevu("le fichier déposé n'est pas arrivé lisible dans la page");
+  }
+
+  async function mesurerJoindre(_workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const image = join(espace.racine, "image-banc.png");
+    writeFileSync(image, imagePng());
+    const adresse = `data:image/png;base64,${readFileSync(image).toString("base64")}`;
+    const { pret, resultats } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const juger = juge(resultats);
+    const client = etat.clientAgent;
+
+    await client.evaluer(`(() => { const t = ${COMPOSEUR}; t.focus(); t.select(); return true; })()`);
+    // Témoin : le nom commencé n'est pas choisi dans la liste, et l'image est retirée avant l'envoi.
+    for (const lettre of "@notes-banc") await client.envoyer("Input.insertText", { text: lettre });
+    const propose = await attendreCondition(client, `(() => { const d = ${DOC_AGENT}; return !!(${CHOIX}); })()`, DELAI_FAIT_MS);
+    if (!juger("« @ » propose le fichier dans une liste", JOINT.nom, propose ? JOINT.nom : "pas proposé", propose)) return resultats;
+    await banc.imageDe(etat, contexte.options, "liste");
+    if (modeAgent.temoin) await banc.toucher(client, "Escape", "Escape", 27);
+    else {
+      const choisi = await banc.pointer(client, CHOIX);
+      const ecrit = !!choisi && await attendreCondition(client, `!!${COMPOSEUR}?.value.includes('@${JOINT.nom}')`, DELAI_FAIT_MS);
+      if (!juger("le fichier choisi est écrit dans la zone de saisie", `@${JOINT.nom}`, ecrit ? `@${JOINT.nom}` : "absent", ecrit)) return resultats;
+    }
+    await client.envoyer("Input.insertText", { text: " kua-scenario:texte DEMANDE-JOINTE Résume." });
+
+    await deposer(client, image);
+    const EXPR_VIGNETTE = `${DOC_AGENT}?.querySelector('.image-attachment img')`;
+    const vignette = await attendreCondition(client, `(${EXPR_VIGNETTE})?.src === ${JSON.stringify(adresse)}`, DELAI_FAIT_MS);
+    if (!juger("l'image déposée paraît sous la zone de saisie", "sa vignette", vignette ? "la vignette" : "aucune, ou une autre image", vignette)) return resultats;
+    await banc.imageDe(etat, contexte.options, "avant-envoi");
+    if (modeAgent.temoin) {
+      await banc.pointer(client, `d.querySelector('.image-attachment-remove')`);
+      await attendreCondition(client, `!(${EXPR_VIGNETTE})`, DELAI_FAIT_MS);
+    }
+
+    await banc.toucher(client, "Enter", "Enter", 13);
+    const requete = await attendreValeur(() => banc.lireJournalFaux(espace).find((r) => r.outils?.length
+      && JSON.stringify(r.corps).includes("DEMANDE-JOINTE")), DELAI_REPONSE_MS);
+    if (!juger("la demande arrive au faux modèle", "reçue", requete ? "reçue" : "rien reçu", requete)) return resultats;
+    const parties = (requete.corps.messages ?? []).filter((m) => m.role === "user" && Array.isArray(m.content)).flatMap((m) => m.content);
+    const textes = (requete.corps.messages ?? []).filter((m) => m.role === "user")
+      .map((m) => (Array.isArray(m.content) ? m.content.map((p) => p.text ?? "").join("\n") : String(m.content ?? ""))).join("\n");
+    const images = parties.filter((p) => p.type === "image_url").map((p) => p.image_url?.url ?? "");
+    juger(LIGNES_TEMOIN["agent-joindre"][0], `« ${JOINT.contenu.trim()} »`, textes.includes(JOINT.contenu.trim()) ? "présent" : "absent", textes.includes(JOINT.contenu.trim()));
+    juger(LIGNES_TEMOIN["agent-joindre"][1], "l'image déposée, octet pour octet",
+      images.length ? `${images.length} image(s), ${images.includes(adresse) ? "la bonne" : "une autre"}` : "aucune image", images.includes(adresse));
+
+    await attendreCondition(client, exprReponse(FIL, "DEMANDE-JOINTE", "Réponse du banc d'essai de Kua."), DELAI_REPONSE_MS);
+    await banc.auRepos(client);
+    const bulle = await client.evaluer(`(() => { ${OUTILS_PAGE} const b = [...(${FIL}?.querySelectorAll('[data-component="user-message"]') ?? [])].at(-1); if (!b) return null;
+      return { texte: b.textContent, images: [...b.querySelectorAll('[data-slot="user-message-attachment-image"]')].filter(visible).map((i) => i.src) }; })()`);
+    juger("le fil montre le fichier nommé dans ma demande", `@${JOINT.nom}`, bulle?.texte.includes(`@${JOINT.nom}`) ? "montré" : "absent", !!bulle?.texte.includes(`@${JOINT.nom}`));
+    juger("le fil montre l'image jointe", "sa vignette", `${bulle?.images.length ?? 0} image(s)`, !!bulle?.images.includes(adresse));
+    await banc.imageDe(etat, contexte.options, "envoyee");
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
@@ -175,6 +273,7 @@ export function installerQuotidien(banc) {
         mesure: mesurerRetour, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant, [NOTES.nom]: NOTES.avant }),
         moteur: temoin ? { ...SANS_ACCORD, reglages: { snapshot: false } } : SANS_ACCORD,
       },
+      "agent-joindre": { mesure: mesurerJoindre, preparer: (espace) => writeFileSync(join(espace.dossier, JOINT.nom), JOINT.contenu) },
     };
     for (const [nom, { mesure, preparer, moteur = SANS_ACCORD }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;
