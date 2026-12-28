@@ -69,8 +69,10 @@ export function cercles(projet) {
 
 const DECLARATIONS = [ts.isFunctionDeclaration, ts.isClassDeclaration, ts.isTypeAliasDeclaration, ts.isInterfaceDeclaration, ts.isEnumDeclaration]
 
+const IMPORTS = [ts.isImportSpecifier, ts.isNamespaceImport, ts.isImportClause]
+
 function estDeclaration(noeud) {
-  if (DECLARATIONS.some((est) => est(noeud))) return noeud.name !== undefined
+  if (DECLARATIONS.some((est) => est(noeud)) || IMPORTS.some((est) => est(noeud))) return noeud.name !== undefined
   if (ts.isVariableDeclaration(noeud)) return ts.isIdentifier(noeud.name) && !ts.isCatchClause(noeud.parent)
   // « const { a, ...reste } = o » nomme « a » pour l'écarter du reste.
   return ts.isBindingElement(noeud) && ts.isIdentifier(noeud.name) && !noeud.parent.elements.some((e) => e.dotDotDotToken)
@@ -100,6 +102,39 @@ function emplois(verificateur, fichiers) {
 
 const dedans = (noeud, declaration) => noeud.getSourceFile() === declaration.getSourceFile() && noeud.pos >= declaration.pos && noeud.end <= declaration.end
 
+/** « declare module » et « declare global » complètent ce qui existe ailleurs : rien n'y est mort. */
+function complete(noeud) {
+  for (let n = noeud.parent; n; n = n.parent) {
+    if (!ts.isModuleDeclaration(n)) continue
+    if (n.flags & ts.NodeFlags.GlobalAugmentation || ts.getCombinedModifierFlags(n) & ts.ModifierFlags.Ambient) return true
+  }
+  return false
+}
+
+const estPrivee = (noeud) => ts.isMethodDeclaration(noeud) && ts.isClassLike(noeud.parent) && !ts.getDecorators(noeud)
+  && (ts.isPrivateIdentifier(noeud.name) || (ts.getCombinedModifierFlags(noeud) & ts.ModifierFlags.Private) !== 0)
+
+/** Une méthode privée ne s'appelle que dans sa classe : son nom doit y reparaître hors d'elle-même. */
+function appelee(methode) {
+  let oui = false
+  visiter(methode.parent, (n) => {
+    if (n === methode.name || dedans(n, methode)) return
+    if ((ts.isIdentifier(n) || ts.isPrivateIdentifier(n) || ts.isStringLiteralLike(n)) && n.text === methode.name.text) oui = true
+  })
+  return oui
+}
+
+function inutile(noeud, chemin, verificateur, utilises) {
+  if (estPrivee(noeud)) return !appelee(noeud)
+  // Un « export » jamais importé n'est pas signalé : il peut être voulu (bibliothèque, point d'entrée).
+  if (!estDeclaration(noeud) || estExportee(noeud) || complete(noeud)) return false
+  // Un JSX à l'ancienne emploie « React » sans l'écrire.
+  if (noeud.name.text === "React" && /x$/.test(chemin)) return false
+  const symbole = verificateur.getSymbolAtLocation(noeud.name)
+  // Une fonction qui ne s'appelle qu'elle-même ne sert à personne.
+  return symbole !== undefined && !(utilises.get(symbole) ?? []).some((nom) => !dedans(nom, noeud))
+}
+
 export function codeMort({ programme, fichiers }) {
   const verificateur = programme.getTypeChecker()
   const utilises = emplois(verificateur, fichiers)
@@ -107,10 +142,7 @@ export function codeMort({ programme, fichiers }) {
   for (const { chemin, source, essai } of fichiers) {
     if (essai) continue
     visiter(source, (noeud) => {
-      if (!estDeclaration(noeud) || estExportee(noeud)) return
-      const symbole = verificateur.getSymbolAtLocation(noeud.name)
-      // Une fonction qui ne s'appelle qu'elle-même ne sert à personne.
-      if (!symbole || (utilises.get(symbole) ?? []).some((nom) => !dedans(nom, noeud))) return
+      if (!inutile(noeud, chemin, verificateur, utilises)) return
       constats.push({ ou: [endroit(chemin, source, noeud.name)], cle: `${chemin}|${noeud.name.text}` })
     })
   }

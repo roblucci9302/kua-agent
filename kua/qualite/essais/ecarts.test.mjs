@@ -55,3 +55,31 @@ test("les essais posés à la racine en sont", () => {
   for (const chemin of ["test.ts", "tests.ts", "spec.ts", "src/a.spec.tsx"]) assert.ok(estEssai(chemin), chemin)
   for (const chemin of ["src/test.ts", "latest.ts"]) assert.ok(!estEssai(chemin), chemin)
 })
+
+const lignes = (nombre, faire) => Array.from({ length: nombre }, (_, i) => faire(i)).join("\n")
+
+test("doubles : des instructions de même forme à la file ne sont pas des copies", () => {
+  const messages = (nom, mot) => `export function ${nom}() {\n${lignes(10, (i) => `  console.log("${mot} ${i}")`)}\n}\n`
+  attendu({ "a.ts": messages("un", "a") + messages("deux", "b") }, "doubles", true)
+  const fiches = lignes(10, (i) => `  liste.push({ id: ${i}, nom: String(${i}) })`)
+  attendu({ "a.ts": `export function f(liste: object[]) {\n${fiches}\n}\n` }, "doubles", true)
+})
+
+test("doubles : un fichier de petites fonctions recopié, ou un bloc recopié hors fonction, est une copie", () => {
+  const petites = lignes(6, (i) => `export function f${i}(x: number) {\n  return x + ${i}\n}`)
+  assert.deepEqual(attendu({ "a.ts": petites, "b.ts": petites }, "doubles", false).ou, ["a.ts:1", "b.ts:1"])
+  const bloc = (liste) => `for (const x of ${liste}) {\n  if (x > 1 && x < 9) console.log(x, x * 2, x - 3)\n  else if (x === 0) console.warn(String(x + 1))\n}\n`
+  const fichier = `export const l = [1]\n${bloc("l")}`
+  assert.deepEqual(attendu({ "a.ts": fichier, "b.ts": fichier }, "doubles", false).ou.length, 2)
+})
+
+test("code-mort : un import inutilisé et une méthode privée jamais appelée sont des défauts", () => {
+  const code = 'import { b, c } from "./b.ts"\nexport class K {\n  private jamais() { return 1 }\n  #seule(): number { return this.#seule() }\n  private servie() { return c }\n  lire() { return this.servie() }\n}\n'
+  const fait = attendu({ "a.ts": code, "b.ts": "export const b = 1\nexport const c = 2\n" }, "code-mort", false)
+  assert.deepEqual(fait.ou, ["a.ts:1", "a.ts:3", "a.ts:4"])
+})
+
+test("code-mort : un export jamais importé, « declare module » et « declare global » ne sont pas signalés", () => {
+  const code = 'export const jamais = 1\ndeclare global {\n  interface Window { kua: string }\n}\ndeclare module "*.svg" {\n  const adresse: string\n  export default adresse\n}\ndeclare module "autre" {\n  interface Ajout { a: number }\n}\n'
+  attendu({ "a.ts": code }, "code-mort", true)
+})
