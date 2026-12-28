@@ -53,7 +53,7 @@ jobs:
         kua dossier a approuver >=19
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
-        kua sans accord : ecran >=7
+        kua sans accord : ecran >=8
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5
         kua editeur : ecran >=2
@@ -322,7 +322,7 @@ jobs:
         kua projet : outils >=2
         kua lance par le projet >=55
         kua verificateurs >=3
-        kua erreurs de code >=45
+        kua erreurs de code >=47
         kua schema >=7
         kua reglages : fichier casse >=77
         kua reglages : ecriture >=21

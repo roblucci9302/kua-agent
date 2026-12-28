@@ -141,6 +141,23 @@ describe("kua sans accord : ecran", () => {
     expect(await Bun.file(new URL("../../../../opencode/src/kua/bac-clic.ts", import.meta.url)).text()).toContain(phrase)
   })
 
+  it("un agent ou un outil arrêté avec les autres : la carte le dit en français et en anglais", async () => {
+    const { formeDuRefus, traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
+    for (const { phrase, fichier, fr, en } of [
+      { phrase: "Task cancelled by the user", fichier: "tool/task.ts", fr: "Cet agent a été arrêté.", en: "This agent was stopped." },
+      { phrase: "Tool execution aborted", fichier: "session/processor.ts", fr: "Arrêté avant la fin.", en: "Stopped before the end." },
+    ]) {
+      expect(traduireRefus(phrase, t("fr"))).toBe(fr)
+      expect(traduireRefus(phrase, t("en"))).toBe(en)
+      expect(traduireRefus(`${phrase} : autre chose`, t("fr"))).toBeUndefined()
+      // Ce n'est pas un refus : ni « Une autre solution », ni la reprise n'en dépendent.
+      expect(formeDuRefus(phrase)).toBeUndefined()
+      // Écrite par le moteur, que cet essai ne charge pas.
+      expect(await Bun.file(new URL(`../../../../opencode/src/${fichier}`, import.meta.url)).text()).toContain(`"${phrase}"`)
+    }
+  })
+
   it("un serveur qui survit à Kua : la carte dit qu'il garde cet accès", async () => {
     await jouerCarte("carte-sortie", ["persistant"])
     for (const persistant of [false, "oui", undefined])

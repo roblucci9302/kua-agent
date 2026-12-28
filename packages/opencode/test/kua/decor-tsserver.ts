@@ -26,6 +26,8 @@ export interface Conduite {
   fichiers?: number
   /** Ce qu'il dit d'une ligne qui contient « faute ». */
   message?: string
+  /** Le numéro d'erreur de cette ligne. */
+  code?: number
 }
 
 // Une erreur de types par ligne qui contient « faute », une faute d'écriture par ligne qui contient « syntaxe ».
@@ -75,7 +77,7 @@ const repondre = ({ command, arguments: args }, conduite) => {
   if (command === "projectInfo")
     return { configFileName: "tsconfig.json", ...(args.needFileNameList ? { fileNames: Array(conduite.fichiers ?? 1).fill("x.ts") } : {}) }
   if (command === "syntacticDiagnosticsSync") return chercher(args.file, "syntaxe", 1005)
-  if (command === "semanticDiagnosticsSync") return chercher(args.file, "faute", 2304, conduite.message)
+  if (command === "semanticDiagnosticsSync") return chercher(args.file, "faute", conduite.code ?? 2304, conduite.message)
 }
 require("node:readline").createInterface({ input: process.stdin }).on("line", (ligne) => {
   const demande = JSON.parse(ligne)
