@@ -92,6 +92,14 @@ test("aucun autre workflow de Kua ne reçoit un secret", () => {
   assert.deepEqual(autres, []);
 });
 
+test("le départ d'« evolution », réponse complète à « application », n'est lisible que si on la joue", () => {
+  const lire = (nom) => readFileSync(join(DOSSIER, "..", "..", "kua", "vrai-modele", nom), "utf8");
+  assert.match(lire("installer.sh"), /^rm -rf .*"\$\{DEPOT_GIT:\?\}\/kua\/vrai-modele\/projets\/evolution"$/m);
+  const [avant, apres] = lire("seance.sh").split('"${PUBLIC}/kua/vrai-modele/jouer.mjs"');
+  assert.match(avant, /^\[\[ ",\$\{TACHES\}," == \*,evolution,\* \]\] \|\| rm -rf "\$\{PUBLIC:\?\}\/kua\/vrai-modele\/projets\/evolution"$/m);
+  assert.ok(apres);
+});
+
 test("rien de ce que l'agent peut lire ne porte la correction du bug", () => {
   const outils = join(DOSSIER, "..", "..", "kua", "vrai-modele");
   const retires = /^for CACHE in (.*); do$/m.exec(readFileSync(join(outils, "installer.sh"), "utf8"))[1].split(" ");

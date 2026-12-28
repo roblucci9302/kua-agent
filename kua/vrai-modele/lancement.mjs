@@ -54,6 +54,8 @@ export function lireTaches(liste, reel) {
   const demandees = liste.split(",");
   const taches = demandees.map((id) => TACHES.find((tache) => tache.id === id));
   if (taches.includes(undefined) || new Set(demandees).size !== demandees.length) throw new Error(`tâches refusées : ${liste} (permises, chacune une fois, séparées par des virgules : ${TACHES.map(({ id }) => id).join(", ")})`);
+  // Le départ d'« evolution » est une réponse complète à « application » : l'agent la lirait à côté de sa tâche.
+  if (["application", "evolution"].every((id) => demandees.includes(id))) throw new Error("tâches refusées : application et evolution se jouent dans deux lancements");
   return reel ? taches : [TACHE_CONTROLE, ...taches];
 }
 

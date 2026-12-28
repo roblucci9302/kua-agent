@@ -81,7 +81,9 @@ test("plafond : une entrée ne peut que l'abaisser, et jamais sous ce que la sor
 });
 
 test("tâches : celles de taches.mjs, chacune une fois, et le contrôle de la clé en plus avec le faux", () => {
-  assert.deepEqual(lireTaches(TACHES.map(({ id }) => id).join(","), true), TACHES);
+  const sans = (absente) => TACHES.filter(({ id }) => id !== absente);
+  for (const absente of ["application", "evolution"]) assert.deepEqual(lireTaches(sans(absente).map(({ id }) => id).join(","), true), sans(absente));
+  assert.throws(() => lireTaches("evolution,bug,application", true), /deux lancements/);
   assert.deepEqual(lireTaches("bug", false).map(({ id }) => id), ["controle", "bug"]);
   for (const liste of ["", "bug,", "bug,bug", "inconnue", "bug;ls", "controle"]) assert.throws(() => lireTaches(liste, true), /tâches/, liste);
 });
