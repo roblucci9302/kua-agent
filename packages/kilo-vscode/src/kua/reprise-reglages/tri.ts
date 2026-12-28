@@ -2,25 +2,36 @@
 import { ressembleASecret } from "./secrets"
 import { estObjet, type Laisse, type Objet, type Partie, type Raccourci, type Raison } from "./types"
 
-/** Des débuts de clés ou de commandes jamais repris : mesure, mises à jour, sécurité, réseau, autres assistants. */
+/** Des débuts de clés ou de commandes jamais repris : mesure, mises à jour, sécurité, réseau, autres assistants, et ce qui
+ * lance un programme ou change son environnement sans que l'utilisateur le voie. */
 const INTERDITS = [
   "telemetry.",
   "update.",
   "security.",
   "extensions.",
-  "http.proxy",
+  "http.",
   "remote.",
   "github.copilot",
   "cursor.",
   "kua.",
   "kilo-code.",
   "workbench.enterprise",
+  "workbench.enableExperiments",
+  "workbench.settings.enableNaturalLanguageSearch",
+  "chat.",
+  "mcp.",
+  "task.allowAutomaticTasks",
+  "terminal.integrated.env.",
+  "terminal.integrated.automationProfile.",
 ]
 
 const estInterdit = (nom: string) => INTERDITS.some((debut) => nom.startsWith(debut))
+/** `"security": { "workspace": … }` vaut `"security.workspace"` : un groupe qui peut porter un interdit est laissé entier. */
+const estGroupeInterdit = (nom: string, valeur: unknown) =>
+  estObjet(valeur) && INTERDITS.some((debut) => debut.startsWith(`${nom}.`))
 
 function refus(nom: string, valeur: unknown): Raison | undefined {
-  if (estInterdit(nom)) return "interdit"
+  if (estInterdit(nom) || estGroupeInterdit(nom, valeur)) return "interdit"
   return ressembleASecret(nom, valeur) ? "secret" : undefined
 }
 

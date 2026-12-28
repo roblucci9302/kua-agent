@@ -36,16 +36,42 @@ export function extraitsAAjouter(source: Objet, kua: Objet, laisses: Laisse[]): 
   })
 }
 
-const touche = (r: Objet) => [String(r.key ?? "").toLowerCase(), String(r.when ?? "")].join("\n")
-const identite = (r: Objet) => JSON.stringify([touche(r), r.command, r.args ?? null])
+const MODIFICATEUR = /^(ctrl|shift|alt|meta|cmd|win)[+-]/
 
-/** La même touche sert déjà à autre chose dans Kua, ou ce retrait déferait un raccourci posé dans Kua. */
+/** `Shift+Cmd+K` et `cmd+shift+k` sont la même touche : modificateurs rangés, `cmd` et `win` lus comme `meta`. */
+function accord(texte: string) {
+  const modificateurs: string[] = []
+  let reste = texte
+  for (let un = MODIFICATEUR.exec(reste); un; un = MODIFICATEUR.exec(reste)) {
+    modificateurs.push(un[1] === "cmd" || un[1] === "win" ? "meta" : un[1]!)
+    reste = reste.slice(un[0].length)
+  }
+  return [...modificateurs.sort(), reste].join("+")
+}
+
+const suite = (r: Objet) =>
+  String(r.key ?? "")
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .map(accord)
+const identite = (r: Objet) => JSON.stringify([suite(r), String(r.when ?? ""), r.command, r.args ?? null])
+
+/** La même suite de touches, ou le début de l'une : la plus courte empêcherait l'autre. */
+function seGenent(a: string[], b: string[]) {
+  const [courte, longue] = a.length <= b.length ? [a, b] : [b, a]
+  return courte.every((touche, n) => touche === longue[n])
+}
+
+/** Le dernier raccourci écrit l'emporte, quelle que soit sa condition : une touche que Kua règle déjà n'est pas reprise. */
 function prise(neuf: Raccourci, existants: Objet[]) {
-  const retire = neuf.command.startsWith("-") ? neuf.command.slice(1) : undefined
+  const touches = suite(neuf)
+  const inverse = neuf.command.startsWith("-") ? neuf.command.slice(1) : `-${neuf.command}`
   return existants.some((ancien) => {
-    if (touche(ancien) !== touche(neuf)) return false
-    if (retire !== undefined) return ancien.command === retire
-    return !String(ancien.command).startsWith("-") && ancien.command !== neuf.command
+    if (!seGenent(suite(ancien), touches)) return false
+    if (ancien.command === inverse) return true
+    const poses = !neuf.command.startsWith("-") && !String(ancien.command).startsWith("-")
+    return poses && ancien.command !== neuf.command
   })
 }
 

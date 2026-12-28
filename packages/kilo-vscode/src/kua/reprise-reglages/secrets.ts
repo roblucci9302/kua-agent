@@ -1,6 +1,6 @@
 // kua_change: fichier propre à Kua (« reprendre mes réglages »). Ce qui ressemble à un secret n'est pas repris. Le strict
 // nécessaire, recopié de packages/opencode/src/kua/secrets.ts : l'extension n'importe pas le moteur. Une règle changée
-// là-bas est à reporter ici.
+// là-bas est à reporter ici. Plus sévère que là-bas : un réglage laissé à tort est nommé et se recopie à la main.
 
 const MINIMUM = 8
 const SANS_NOM_PARLANT = 12
@@ -61,19 +61,33 @@ function aLAir(valeur: string, parlant: boolean) {
   return !/\s/.test(valeur) && !estDeMots(valeur) && !FORMES_ORDINAIRES.some((forme) => forme.test(valeur))
 }
 
+/** Le dernier mot du nom dit que la valeur est un secret, même courte ou sans chiffre. */
+const NOM_DE_SECRET =
+  /(?:^|[^a-z])(?:\w*passw(?:or)?d|passphrase|pwd|secret|token|credentials?|authorization|cookie|(?:api|access|private|secret)[-_]?key)$/i
+const VARIABLE = /^\$\{[^}]+\}$/
+const EN_TETE = /^(?:bearer|basic|digest|token)\s+\S{8,}$/i
+const COULEUR = /^#[0-9a-f]{3,8}$/i
+
 const CLE_PRIVEE = /-----BEGIN [A-Z0-9 ]*PRIVATE [A-Z0-9 ]*-----/
 const ADRESSE = /^[a-z][\w+.:-]*:\/\//i
 const ACCES = /^([^:@/?#\s]*)(?::(\S+))?@[^@\s]*$/
 const PARAMETRE = /[?&;]([\w.-]+)=([^&;#\s]+)/g
 
+const PORT = /^\d+\//
+
 function adresseSecrete(valeur: string) {
-  const [, utilisateur = "", passe = ""] = ACCES.exec(valeur.replace(ADRESSE, "")) ?? []
-  if (DEBUTS_CONNUS.test(utilisateur) || (!/^\d+(?:\/|$)/.test(passe) && aLAir(passe, true))) return true
+  const reste = valeur.replace(ADRESSE, "")
+  const [, utilisateur = "", passe = ""] = ACCES.exec(reste) ?? []
+  if (DEBUTS_CONNUS.test(utilisateur) || (passe && !PORT.test(passe) && !VARIABLE.test(passe))) return true
+  const chemin = reste.split(/[?#]/)[0]!.split("/").slice(1)
+  if (chemin.some((segment) => aLAir(segment, false))) return true
   return [...valeur.matchAll(PARAMETRE)].some(([, nom = "", donnee = ""]) => estParlant(nom) && aLAir(donnee, true))
 }
 
 function texteSecret(nom: string, brute: string) {
   const valeur = brute.trim()
+  if (!valeur || VARIABLE.test(valeur) || COULEUR.test(valeur)) return false
+  if (NOM_DE_SECRET.test(nom.replace(/([a-z0-9])([A-Z])/g, "$1_$2")) || EN_TETE.test(valeur)) return true
   if (CLE_PRIVEE.test(valeur)) return true
   // Une clé glissée au milieu d'une ligne de code ou d'une commande se reconnaît à son début.
   if (valeur.split(/[\s"'`]+/).some((mot) => DEBUTS_CONNUS.test(mot))) return true
@@ -81,13 +95,17 @@ function texteSecret(nom: string, brute: string) {
   return aLAir(valeur, estParlant(nom))
 }
 
-/** Vrai si une chaîne de cette valeur, à n'importe quelle profondeur, a l'air d'un secret. Sans récursion. */
+/** Une clé intérieure peut être une adresse ou porter elle-même un secret. */
+const cleSecrete = (cle: string) => DEBUTS_CONNUS.test(cle) || (ADRESSE.test(cle) && adresseSecrete(cle))
+
+/** Vrai si une chaîne ou une clé de cette valeur, à n'importe quelle profondeur, a l'air d'un secret. Sans récursion. */
 export function ressembleASecret(nom: string, valeur: unknown): boolean {
   const reste: [string, unknown][] = [[nom, valeur]]
   for (let un = reste.pop(); un !== undefined; un = reste.pop()) {
     const [cle, contenu] = un
     if (typeof contenu === "string" && texteSecret(cle, contenu)) return true
     if (typeof contenu !== "object" || contenu === null) continue
+    if (!Array.isArray(contenu) && Object.keys(contenu).some(cleSecrete)) return true
     const dedans = Array.isArray(contenu) ? contenu.map((v): [string, unknown] => [cle, v]) : Object.entries(contenu)
     for (const suivant of dedans) reste.push(suivant)
   }
