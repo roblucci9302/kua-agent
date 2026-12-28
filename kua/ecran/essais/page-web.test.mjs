@@ -20,7 +20,7 @@ const vert = (lignes) => enSilence(async () => (await lignes()).every(Boolean));
 
 const SITE = "0.0.0.0:4321";
 const attendu = { site: SITE, adresse: `http://${SITE}${CHEMIN_PAGE}` };
-const BOUTONS = ["Autoriser une fois", "Refuser"];
+const BOUTONS = ["Autoriser ce site", "Refuser"];
 // Le titre tel que la page le montre, avec son espace insécable.
 const carte = { titre: `Laisser Kua lire une page de ${SITE}\u00a0?`, adresse: attendu.adresse, boutons: BOUTONS };
 const demande = { envoi: banc.ENVOYEE, carte, recues: [] };
@@ -33,6 +33,7 @@ for (const [quoi, juger, bon, rouges] of [
     "aucune carte ne paraît": { carte: null },
     "le titre ne nomme pas le site": { carte: { ...carte, titre: "Attend ton accord" } },
     "l'adresse est tronquée": { carte: { ...carte, adresse: `http://${SITE}/page-du-banc` } },
+    "son bouton dit « une fois »": { carte: { ...carte, boutons: ["Autoriser une fois", "Refuser"] } },
     "elle n'a pas de bouton pour refuser": { carte: { ...carte, boutons: [BOUTONS[0]] } },
     "la page est partie avant le clic": { recues: [CHEMIN_PAGE] },
     "la question n'est pas partie": { envoi: "composeur encore plein" },
@@ -70,7 +71,7 @@ function fauxKua({ sansCarte = false, parteAvant = false, joint = true, sansOuti
   };
   const client = { evaluer: async () => montree };
   const outils = installerPageWeb({
-    MODES: [], MODES_AGENT: {}, MESURES: {}, ENVOYEE: banc.ENVOYEE, BOUTONS: { fr: BOUTONS }, ICONES_ENVOI: ["send"],
+    MODES: [], MODES_AGENT: {}, MESURES: {}, ENVOYEE: banc.ENVOYEE, ICONES_ENVOI: ["send"],
     EXPR_CARTE_LA: "CARTE", OUTILS_PAGE: "", DOC_AGENT: "null", SELECTEUR_CARTE: "carte",
     ligne: (_nom, _attendu, _obtenu, juste) => juste,
     joindre: async () => joint,

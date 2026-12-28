@@ -21,6 +21,8 @@ export const QUESTIONS = {
   temoin: "kua-scenario:page-web-temoin Lis la page du banc.",
 };
 export const TITRES = { fr: (site) => `Laisser Kua lire une page de ${site} ?`, en: (site) => `Let Kua read a page from ${site}?` };
+/** L'accord vaut pour le site : ses boutons ne sont pas ceux d'une carte ordinaire. */
+export const BOUTONS_PAGE = { fr: ["Autoriser ce site", "Refuser"], en: ["Allow this site", "Deny"] };
 const DELAI_CARTE_MS = 60_000;
 const DELAI_APRES_MS = 20_000;
 
@@ -47,7 +49,7 @@ export function installerPageWeb(banc) {
   const ligneRien = (nom, recues) => ligne(nom, "aucune demande de page", recues.length ? recues.join(", ") : "aucune demande de page", recues.length === 0);
 
   function jugerCarte({ envoi, carte, recues }, { site, adresse }, langue, tour = 1) {
-    const boutons = banc.BOUTONS[langue];
+    const boutons = BOUTONS_PAGE[langue];
     const titre = TITRES[langue](site);
     return [
       ligne(`page, demande ${tour} : question`, ENVOYEE, envoi, envoi === ENVOYEE),
@@ -108,7 +110,7 @@ export function installerPageWeb(banc) {
     // Sans ce chemin jusqu'au faux serveur, une page jamais demandée ne prouverait rien.
     if (!await joindre(`http://${site}/etat`).catch(() => false))
       throw banc.panne(`pas pu vérifier : http://${site} ne joint pas le faux serveur sur cette machine`);
-    const [accepter, refuser] = banc.BOUTONS[langue];
+    const [accepter, refuser] = BOUTONS_PAGE[langue];
     const premiere = await demander(contexte, langue, attendu, temoin ? QUESTIONS.temoin : QUESTIONS.lire, 1);
     const resultats = premiere.lignes;
     if (!resultats.every(Boolean)) return resultats;
