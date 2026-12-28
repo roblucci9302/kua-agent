@@ -226,6 +226,19 @@ describe("kua projet : verificateurs", () => {
     }
   })
 
+  it("un fichier de secrets que Kua n'a pas pu vérifier est dit une seule fois, dans la langue de l'utilisateur", async () => {
+    for (const [langue, attendus] of [
+      ["fr", ["masquer les secrets", ".env.local", "trop de dossiers"]],
+      ["en", ["hide this project's secrets", ".env.local", "too many folders"]],
+    ] as const) {
+      const dossier = `/projet-secrets-${langue}`
+      const avis = avertir({ sorte: "secrets", fichiers: [".env.local"], bornes: true })
+      const { annonces } = await signaler(langue, dossier, [{ path: dossier, ...avis }])
+      expect(annonces).toHaveLength(1)
+      for (const texte of attendus) expect(annonces[0]).toContain(texte)
+    }
+  })
+
   it("à l'ouverture d'un panneau, il n'est pas redit ; un nom piégé ne s'affiche jamais", async () => {
     const piege = "[Voir](command:workbench.action.terminal.new)"
     const { annonces } = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])

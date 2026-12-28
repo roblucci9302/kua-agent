@@ -58,7 +58,7 @@ jobs:
         kua raccourci d'approbation >=5
         kua editeur : ecran >=2
         kua projet : avertissement >=6
-        kua projet : verificateurs >=3
+        kua projet : verificateurs >=4
         kua erreurs de code : extension >=3
         kua projet : messages >=3
         kua projet : reglages de l'utilisateur >=30
@@ -170,6 +170,8 @@ jobs:
         ./test/kua/liste.test.ts
         ./test/kua/reprise.test.ts
         ./test/kua/refus-arrete-tout.test.ts
+        ./test/kua/secrets.test.ts
+        ./test/kua/secrets-projet.test.ts
         ./test/kua/limite.test.ts
         ./test/kua/bac-defaut.test.ts
         ./test/kua/bac-profil.test.ts
@@ -281,7 +283,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "143"
+      FICHIERS_MOTEUR_ATTENDUS: "145"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -295,6 +297,8 @@ jobs:
         kua reprise moteur >=18
         kua refus arrete >=13
         kua refus famille >=16
+        kua secrets regles >=11
+        kua secrets projet >=17
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=21
