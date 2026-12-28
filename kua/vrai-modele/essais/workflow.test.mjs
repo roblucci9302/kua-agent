@@ -7,14 +7,16 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { RELECTRICES } from "../../qualite/relecture/lancement.mjs";
-import { DONNEES, FAUX } from "../lancement.mjs";
+import { NANODOLLARS, plafondNecessaire } from "../../passerelle/prix.ts";
+import { DONNEES, FAUX, choisir } from "../lancement.mjs";
 
 const DOSSIER = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".github", "workflows");
 const lire = (nom) => readFileSync(join(DOSSIER, nom), "utf8");
 const TEXTE = lire("kua-vrai-modele.yml");
 const RELECTURE = lire("kua-relecture.yml");
 const CHOIX = Object.keys(DONNEES.choix);
+/** Celles qu'un plafond de 1 $ suffit à servir. Recalculé : ces essais n'importent rien de kua/qualite/, qui demande des paquets. */
+const RELECTRICES = CHOIX.filter((nom) => plafondNecessaire(choisir(nom).modele) <= NANODOLLARS);
 /** Les seuls workflows de Kua qui reçoivent un secret, l'étape qui le reçoit, et les modèles qu'ils proposent. */
 const AVEC_CLE = {
   "kua-relecture.yml": { etape: "Faire relire", choix: RELECTRICES },
