@@ -32,8 +32,11 @@ function jouerEssais(dossier, env) {
       }
     }
     const minuterie = setTimeout(() => {
-      depasse = true
+      depasse = fils.exitCode === null && fils.signalCode === null
       arreter()
+      // Un programme sorti du groupe peut garder la sortie ouverte : on ne l'attend pas.
+      fils.stdout.destroy()
+      fils.stderr.destroy()
     }, DELAI_ESSAIS_MS)
     fils.stdout.on("data", garder)
     fils.stderr.on("data", garder)
@@ -41,18 +44,14 @@ function jouerEssais(dossier, env) {
       clearTimeout(minuterie)
       rendre("panne")
     })
-    // « exit » et non « close » : un programme laissé derrière garderait la sortie ouverte.
-    fils.on("exit", (code) => {
+    // Ce que les essais ont laissé derrière eux est arrêté ; « close » attend ensuite toute la sortie.
+    fils.on("exit", arreter)
+    fils.on("close", (code) => {
       clearTimeout(minuterie)
-      arreter()
-      setImmediate(() => {
-        fils.stdout.destroy()
-        fils.stderr.destroy()
-        if (depasse) return rendre("delai")
-        // Zéro essai joué sort aussi 0 : ce n'est pas un vert.
-        if (/^(#|ℹ) tests 0$/m.test(sortie)) return rendre("aucun")
-        rendre(code === 0 ? "vert" : "rouge")
-      })
+      if (depasse) return rendre("delai")
+      // Zéro essai joué sort aussi 0 : ce n'est pas un vert.
+      if (/^(#|ℹ) tests 0$/m.test(sortie)) return rendre("aucun")
+      rendre(code === 0 ? "vert" : "rouge")
     })
   })
 }

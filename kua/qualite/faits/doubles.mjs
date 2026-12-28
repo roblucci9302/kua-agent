@@ -1,11 +1,15 @@
 // Le code recopié : des suites de jetons identiques une fois les noms et les valeurs effacés, pour qu'un renommage ne
-// cache pas une copie. Les imports, les tables de données et les essais ne comptent pas.
+// cache pas une copie. Les imports, les données (tables, constantes écrites) et les essais ne comptent pas.
 import ts from "typescript"
 
 import { JETONS_DOUBLE } from "../seuils.mjs"
-import { estTable, jetons, ligneDe } from "../projet.mjs"
+import { estTable, estValeur, jetons, ligneDe } from "../projet.mjs"
 
 const estImport = (noeud) => ts.isImportDeclaration(noeud) || (ts.isExportDeclaration(noeud) && noeud.moduleSpecifier !== undefined)
+
+/** Une suite de constantes écrites se ressemble forcément, sans que rien n'ait été recopié. */
+const estDonnee = (noeud) =>
+  ts.isVariableStatement(noeud) && noeud.declarationList.declarations.every((d) => d.initializer !== undefined && estValeur(d.initializer))
 
 function forme(jeton) {
   if (ts.isIdentifier(jeton) || ts.isPrivateIdentifier(jeton)) return "n"
@@ -13,7 +17,7 @@ function forme(jeton) {
 }
 
 function preparer({ chemin, source }) {
-  const liste = jetons(source, source, (noeud) => estImport(noeud) || estTable(noeud))
+  const liste = jetons(source, source, (noeud) => estImport(noeud) || estDonnee(noeud) || estTable(noeud))
   return { chemin, source, formes: liste.map(forme), positions: liste.map((j) => j.getStart(source)), pris: new Set() }
 }
 

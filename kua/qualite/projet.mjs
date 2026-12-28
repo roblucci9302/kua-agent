@@ -96,7 +96,7 @@ export function visiter(noeud, voir) {
   ts.forEachChild(noeud, (enfant) => visiter(enfant, voir))
 }
 
-function estValeur(noeud) {
+export function estValeur(noeud) {
   if (ts.isStringLiteralLike(noeud) || ts.isNumericLiteral(noeud)) return true
   if ([ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(noeud.kind)) return true
   if (ts.isPrefixUnaryExpression(noeud)) return estValeur(noeud.operand)
