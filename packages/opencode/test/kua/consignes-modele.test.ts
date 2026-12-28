@@ -266,6 +266,9 @@ describe("kua consignes du modele", () => {
       expect(proposes.filter((nom) => JAMAIS_PARTIS.includes(nom))).toEqual([])
       const outils = corps.tools.map((outil) => `${outil.name}\n${outil.description}\n${JSON.stringify(outil.input_schema)}`)
       expect(outils.flatMap(nomsDeKilo)).toEqual([])
+      // Un projet neuf est rangé en plusieurs fichiers, avec toutes les IA ; rien ne dit le contraire ailleurs.
+      expect(fois(systeme, "one responsibility per file")).toBe(1)
+      expect([systeme, ...outils].filter((texte) => /never (create|write)( new)? files/i.test(texte))).toEqual([])
     },
     DELAI,
   )
