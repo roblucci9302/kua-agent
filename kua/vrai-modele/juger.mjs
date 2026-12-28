@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { jugesDeCapacite } from "./caches/juges.mjs";
 import { rendreHtml, rendreResume } from "./rapport.mjs";
-import { TACHES, supprime } from "./taches.mjs";
+import { TACHES, departDuBanc, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DELAI_ESSAIS_MS = 60_000;
@@ -248,8 +248,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const lireSiLa = (chemin) => (existsSync(chemin) ? lireProjet(chemin) : undefined);
     const apres = lireSiLa(join(dossier, "projet")) ?? new Map();
     const tache = TACHES.find((t) => t.id === id);
+    const posee = tache && departDuBanc(tache, join(ICI, "projets"));
+    // Le compte rendu dit d'où l'agent est parti quand plusieurs départs sont possibles.
+    const depart = id === "evolution" ? { depart: posee.projet } : {};
     const etapes = tache?.demandes?.map((_, rang) => lireSiLa(join(dossier, "etapes", String(rang + 1))));
-    return { id, capacite: tache?.capacite, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(tache), apres, etapes, mesures, dossier, options }) };
+    return { id, capacite: tache?.capacite, ...depart, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(posee), apres, etapes, mesures, dossier, options }) };
   });
   const rapport = { mode, date: new Date().toISOString(), taches };
   writeFileSync(join(resultats, "rapport.json"), JSON.stringify(rapport, null, 2));

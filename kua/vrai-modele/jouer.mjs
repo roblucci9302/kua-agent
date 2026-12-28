@@ -17,7 +17,7 @@ import {
   ouvrirVue, portLibre, preparerEspace, seConnecter, tenter, trouverPageWorkbench,
 } from "../ecran/mesurer-coque.mjs";
 import { choisir, delaiDe } from "./lancement.mjs";
-import { TACHES, TACHE_CONTROLE, supprime } from "./taches.mjs";
+import { TACHES, TACHE_CONTROLE, departDuBanc, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const PROJET = join(ICI, "projet");
@@ -241,7 +241,7 @@ async function jouer(tache, rang, app, sortie, acces) {
   let mesures = { fin: "panne", panne: "la tâche n'a pas commencé" };
   let depense = depenseDe([]);
   try {
-    poserProjet(tache, espace.dossier);
+    poserProjet(departDuBanc(tache, PROJETS), espace.dossier);
     const port = await portLibre();
     etat.processus = lancerKua(app, espace, port, false, environnementDe(espace), false);
     etat.processus.on("error", () => {});

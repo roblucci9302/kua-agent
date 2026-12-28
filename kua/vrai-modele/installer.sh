@@ -22,7 +22,7 @@ for CACHE in caches essais temoins juger.mjs faux-anthropic.mjs; do
   rm -rf "${PUBLIC}/kua/vrai-modele/${CACHE:?}" "${DEPOT_GIT}/kua/vrai-modele/${CACHE:?}"
 done
 # Une réponse complète à « application » ; seance.sh retire aussi la copie de Kua quand « evolution » n'est pas jouée.
-rm -rf "${DEPOT_GIT:?}/.git" "${DEPOT_GIT:?}/kua/vrai-modele/projets/evolution"
+rm -rf "${DEPOT_GIT:?}/.git" "${DEPOT_GIT:?}/kua/vrai-modele/projets/evolution" "${DEPOT_GIT:?}/kua/vrai-modele/projets/evolution-autre"
 chown -R root:wheel "${PUBLIC}" "${PRIVE}" "${JOURNAL_DIR}" "${RESULTATS}"
 chmod -R go-w,go+rX "${PUBLIC}" "${JOURNAL_DIR}" "${RESULTATS}"
 chown "${COMPTE_PASSERELLE}" "${ECHANGES}"

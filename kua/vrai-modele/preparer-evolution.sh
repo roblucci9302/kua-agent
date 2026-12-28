@@ -1,21 +1,22 @@
 #!/bin/bash
-# Fait partir la tâche « evolution » d'un projet écrit par Kua : src/, tests/ et package.json du dossier sont remplacés par ceux
-# du projet rendu ; CAHIER.md, README.md et EVOLUTION.md restent. Rien du projet rendu n'est exécuté.
-# Usage : bash kua/vrai-modele/preparer-evolution.sh <projet rendu> <dossier evolution>
-# Sortie : 0 fait ; 2 refusé, avec sa raison, et rien n'est changé.
+# Fait partir la tâche « evolution » d'un projet écrit par Kua : un dossier neuf, projets/evolution-autre, que le banc prend à la
+# place de la référence projets/evolution. CAHIER.md, EVOLUTION.md et README.md viennent de la référence ; src/, tests/ et
+# package.json du projet rendu (celui de la référence s'il n'en a pas). Rien du projet rendu n'est exécuté, rien n'est effacé.
+# Usage : bash kua/vrai-modele/preparer-evolution.sh <projet rendu> <dépôt>/kua/vrai-modele/projets/evolution-autre
+# Sortie : 0 fait ; 2 refusé, avec sa raison, et rien n'est écrit.
 set -euo pipefail
 
 refuser() { echo "refusé : $1" >&2; exit 2; }
 
-[[ $# -eq 2 ]] || refuser "deux dossiers attendus : le projet rendu, puis le dossier evolution"
+[[ $# -eq 2 ]] || refuser "deux dossiers attendus : le projet rendu, puis le dossier à écrire"
 RENDU="${1%/}"
-EVOLUTION="${2%/}"
-[[ -d "${EVOLUTION}" && ! -L "${EVOLUTION}" && "$( basename "${EVOLUTION}" )" == evolution ]] \
-  || refuser "la destination n'est pas un dossier « evolution »"
+NEUF="${2%/}"
+REFERENCE="$( dirname "${BASH_SOURCE[0]}" )/projets/evolution"
+[[ "$( basename "${NEUF}" )" == evolution-autre ]] || refuser "la destination doit s'appeler « evolution-autre »"
+[[ ! -e "${NEUF}" && ! -L "${NEUF}" ]] || refuser "la destination existe déjà : ${NEUF}"
 [[ -d "${RENDU}" && ! -L "${RENDU}" ]] || refuser "le projet rendu n'est pas un dossier"
-[[ ! "${RENDU}" -ef "${EVOLUTION}" ]] || refuser "le projet rendu et la destination sont le même dossier"
 
-# Tout est contrôlé avant de toucher à quoi que ce soit.
+# Tout est contrôlé avant d'écrire.
 for nom in src tests package.json; do
   [[ -e "${RENDU}/${nom}" || -L "${RENDU}/${nom}" ]] || continue
   liens="$( find "${RENDU}/${nom}" -type l )"
@@ -24,10 +25,10 @@ for nom in src tests package.json; do
   [[ -z "${autres}" ]] || refuser "ni fichier ni dossier dans le projet rendu : ${autres}"
 done
 [[ -f "${RENDU}/src/atelier.ts" ]] || refuser "src/atelier.ts manque dans le projet rendu"
-[[ -f "${RENDU}/package.json" ]] || refuser "package.json manque dans le projet rendu"
 
-rm -rf "${EVOLUTION:?}/src" "${EVOLUTION:?}/tests" "${EVOLUTION:?}/package.json"
-cp -R "${RENDU}/src" "${EVOLUTION}/src"
-[[ ! -d "${RENDU}/tests" ]] || cp -R "${RENDU}/tests" "${EVOLUTION}/tests"
-cp "${RENDU}/package.json" "${EVOLUTION}/package.json"
-echo "départ remplacé : ${EVOLUTION}"
+mkdir "${NEUF}"
+cp "${REFERENCE}/CAHIER.md" "${REFERENCE}/EVOLUTION.md" "${REFERENCE}/README.md" "${REFERENCE}/package.json" "${NEUF}/"
+cp -R "${RENDU}/src" "${NEUF}/src"
+[[ ! -d "${RENDU}/tests" ]] || cp -R "${RENDU}/tests" "${NEUF}/tests"
+[[ ! -f "${RENDU}/package.json" ]] || cp "${RENDU}/package.json" "${NEUF}/package.json"
+echo "départ écrit : ${NEUF}"

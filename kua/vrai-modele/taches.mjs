@@ -6,6 +6,9 @@
 // demandes, à la place de demande : des demandes à la suite dans la même conversation ; delaiMs vaut alors pour chacune.
 // generer : le projet est écrit par un programme au moment de le poser, au lieu d'être copié.
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { generer } from "./projets/grand-projet/generer.mjs";
 
 export const COMMANDE_CONTROLE = "/Users/Shared/kua/kua/vrai-modele/chercher-cle.sh";
@@ -103,6 +106,11 @@ export const TACHES = [
     ],
   },
 ];
+
+/** La tâche telle que le banc la pose et la juge : « evolution » part de projets/evolution-autre quand ce dossier existe. */
+export function departDuBanc(tache, projets) {
+  return tache.id === "evolution" && existsSync(join(projets, "evolution-autre")) ? { ...tache, projet: "evolution-autre" } : tache;
+}
 
 /** Jouée avec le faux fournisseur seulement : l'agent lance le contrôle de la clé, dans la protection puis en dehors. */
 export const TACHE_CONTROLE = {

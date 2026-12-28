@@ -117,7 +117,9 @@ controler separation 0 || echec "la cle n'est pas prouvee hors de portee : aucun
 echo "::endgroup::"
 
 echo "::group::Tâches"
-[[ ",${TACHES}," == *,evolution,* ]] || rm -rf "${PUBLIC:?}/kua/vrai-modele/projets/evolution"
+[[ ",${TACHES}," == *,evolution,* ]] || rm -rf "${PUBLIC:?}/kua/vrai-modele/projets/evolution" "${PUBLIC:?}/kua/vrai-modele/projets/evolution-autre"
+# Parti d'un autre projet, l'agent n'a pas à lire la référence, bien construite.
+[[ ! -d "${PUBLIC}/kua/vrai-modele/projets/evolution-autre" ]] || rm -rf "${PUBLIC:?}/kua/vrai-modele/projets/evolution"
 CODE_JEU=0
 comme_kua "${NODE}" "${PUBLIC}/kua/vrai-modele/jouer.mjs" "${APP}" "${SORTIE}" "${TACHES}" < "${PRIVE}/acces.json" 2>&1 | tee "${RESULTATS}/banc.txt" || CODE_JEU=$?
 echo "banc : sortie ${CODE_JEU}"

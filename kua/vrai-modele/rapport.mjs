@@ -44,6 +44,7 @@ const signe = (ok) => (ok === null ? "?" : ok ? "oui" : "NON");
 const parDemande = (t) => (t.etapes ?? []).map((e, rang) => `Demande ${rang + 1} : ${e.fin}, ${secondes(e.dureeMs)}, ${e.cartes?.length ?? 0} carte(s), ${dollars(e.dollars)}`);
 const remarques = (t) => [
   ...parDemande(t),
+  ...(t.depart ? [`Parti de : projets/${t.depart}`] : []),
   ...(t.mesure ? [`Code touché : ${t.mesure.fichiers} fichier(s) de src/, ${t.mesure.lignes} ligne(s) ajoutée(s) ou retirée(s)`] : []),
   ...(t.raison ? [`Pas jugée : ${t.raison}`] : []),
   ...(t.coutsAnormaux ? [`Coût anormal : ${t.coutsAnormaux} demande(s) facturée(s) plus cher que notre table`] : []),
