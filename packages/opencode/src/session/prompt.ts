@@ -105,6 +105,7 @@ import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
+import { deLaCommande, ouvrirLaPorteDesMessages, type Provenance } from "@/kua/secrets-projet" // kua_change
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -155,7 +156,7 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
 export interface Interface {
   readonly cancel: (sessionID: SessionID, scope?: KiloSessionControl.AbortScope) => Effect.Effect<void> // kilocode_change
   readonly paused: (sessionID: SessionID) => Effect.Effect<boolean> // kilocode_change - wakeup resume refuses a paused session instead of dropping its turn
-  readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
+  readonly prompt: (input: PromptInput, provenance?: Provenance) => Effect.Effect<SessionV1.WithParts, Image.Error> // kua_change: `provenance`
   readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
   readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
   readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error | Error>
@@ -196,6 +197,7 @@ export const layer = Layer.effect(
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
     const database = yield* Database.Service
+    const entree = yield* ouvrirLaPorteDesMessages // kua_change: hides the project's secrets that the user did not give
     const cache = Option.getOrUndefined(yield* Effect.serviceOption(RepositoryCache.Service)) // kilocode_change
     const { db } = database
     // kilocode_change start
@@ -236,7 +238,7 @@ export const layer = Layer.effect(
     const goals = yield* Goal.make({
       control,
       cancel: (id, preserve) => cancel(id, "tree", preserve),
-      create: (input) => prepare(input, true).pipe(Effect.scoped),
+      create: (input) => prepare(input, true, "utilisateur").pipe(Effect.scoped), // kua_change: `/goal`, typed by the user
       prompt: (input, ticket) => prompt(input, ticket),
     })
     // kilocode_change end
@@ -846,8 +848,8 @@ export const layer = Layer.effect(
     })
 
     // kilocode_change start - prepare Goal admission without persisting or cancelling prior work
-    const prepare = Effect.fn("SessionPrompt.prepare")(function* (input: PromptInput, defer = false) {
-      // kilocode_change end
+    const prepare = Effect.fn("SessionPrompt.prepare")(function* (input: PromptInput, defer = false, provenance?: Provenance) {
+      // kilocode_change end // kua_change: `provenance`
       const agentName = input.agent ?? (yield* sessions.get(input.sessionID).pipe(Effect.orDie)).agent // kilocode_change
       const ag = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
       if (!ag) {
@@ -1395,7 +1397,7 @@ export const layer = Layer.effect(
       // kilocode_change end
 
       // kilocode_change start - asText relabels SVG as source text; it is not an image mime any provider accepts
-      const resolvedParts = yield* Effect.forEach(submittedParts.map(KiloAttachment.asText), resolvePart, {
+      const resolvedParts = yield* Effect.forEach(submittedParts.map(KiloAttachment.asText), entree.parties(provenance, resolvePart), { // kua_change
         concurrency: "unbounded",
       }).pipe(Effect.map((x) => x.flat().map(assign)))
       // kilocode_change end
@@ -1450,14 +1452,16 @@ export const layer = Layer.effect(
       // kilocode_change end
     }) // kilocode_change - scope preparation and persistence together for normal prompts
 
-    const createUserMessage = (input: PromptInput) => prepare(input).pipe(Effect.flatten, Effect.scoped) // kilocode_change
+    // kua_change: `provenance`
+    const createUserMessage = (input: PromptInput, provenance?: Provenance) => prepare(input, false, provenance).pipe(Effect.flatten, Effect.scoped) // kilocode_change
 
     // kilocode_change start
     const prompt: (
       input: PromptInput,
       prior?: KiloSessionControl.Ticket,
+      provenance?: Provenance, // kua_change
     ) => Effect.Effect<SessionV1.WithParts, Image.Error> = Effect.fn("SessionPrompt.prompt")(
-      function* (input: PromptInput, prior?: KiloSessionControl.Ticket) {
+      function* (input: PromptInput, prior?: KiloSessionControl.Ticket, provenance?: Provenance) { // kua_change
         const background = KiloSessionControl.background(input.parts)
         // kilocode_change - a real user message takes priority over an active goal
         // for its turn but must not pause the goal; the goal loop resumes after it.
@@ -1473,10 +1477,10 @@ export const layer = Layer.effect(
         // kilocode_change end
         // kilocode_change start
         const message = yield* background
-          ? createUserMessage(input)
+          ? createUserMessage(input, provenance) // kua_change
           : KiloSessionPrompt.intake(
               input.sessionID,
-              Effect.suspend(() => (ticket.current() ? createUserMessage(input) : Effect.interrupt)),
+              Effect.suspend(() => (ticket.current() ? createUserMessage(input, provenance) : Effect.interrupt)), // kua_change
             )
         // kilocode_change end
         yield* sessions.touch(input.sessionID)
@@ -2425,7 +2429,7 @@ export const layer = Layer.effect(
         let index = 0
         template = template.replace(bashRegex, () => results[index++])
       }
-      template = template.trim()
+      template = yield* entree.commande(template.trim(), input.arguments) // kua_change: what its lines printed
 
       const taskModel = yield* Effect.gen(function* () {
         if (cmd.model) return Provider.parseModel(cmd.model)
@@ -2507,6 +2511,7 @@ export const layer = Layer.effect(
           snapshotInitialization: input.snapshotInitialization, // kilocode_change
         },
         yield* control.begin(input.sessionID, true, ticket),
+        deLaCommande(input.arguments, input.parts ?? [], templateParts), // kua_change
       ) // kilocode_change
       yield* events.publish(Command.Event.Executed, {
         name: input.command,
@@ -2520,7 +2525,7 @@ export const layer = Layer.effect(
     return Service.of({
       cancel,
       paused: (id) => control.paused(id), // kilocode_change - wakeup resume reads it before forking a turn
-      prompt,
+      prompt: (input, provenance) => prompt(input, undefined, provenance), // kua_change
       loop: (input) => loop(input).pipe(Effect.orDie),
       shell,
       command,

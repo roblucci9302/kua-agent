@@ -740,22 +740,37 @@ Modifié :
   Un tour bloqué sans erreur (refus, question ou proposition écartée) rend « stop » avant de regarder si la conversation est
   pleine : ni résumé, ni suite du même tour. Le résumé se fait au message suivant, par le chemin ordinaire de Kilo.
 
-- **Secrets masqués** (voie stricte) : dans ce qu'un outil rend à l'agent, la valeur d'un secret du projet devient
+- **Secrets masqués** (voie stricte) : dans ce que l'agent reçoit, la valeur d'un secret du projet devient
   `[valeur de API_KEY masquée par Kua]`. Le but, exactement : la valeur ne part pas chez le fabricant du modèle ; le fil et la
   base, sur l'ordinateur de l'utilisateur, ne sont pas masqués pour eux-mêmes. Modules : `packages/opencode/src/kua/secrets.ts`
-  (ce qui est un secret, le masque, pur) et `secrets-projet.ts` (lecture des fichiers, porte). Les valeurs viennent de `.env*`
-  (sauf les modèles à remplir), `credentials.json`, `service-account*.json`, `*.pem`, `*.key` et `.npmrc`, sous la racine du
-  projet et le dossier de la conversation : quatre dossiers de profondeur, 50 fichiers, 256 Ko chacun. Un secret se reconnaît à
-  son air : douze caractères qui mêlent lettres et chiffres (huit si le nom le dit), ni mots, ni version, ni adresse, ni chemin.
-  Une valeur vue reste masquée jusqu'à la fermeture du projet. Elle passe, pour un seul appel, après un clic sur la carte `read`
-  ou `bash` qui nomme son fichier, ou par une règle écrite qui le nomme. `edit`, `write` et `apply_patch` refusent d'ajouter la
-  marque. Un fichier que Kua ne lit pas en entier se dit une fois à l'agent et à l'utilisateur ; les dossiers plus profonds, eux,
-  ne sont pas signalés. Modifié (`kua_change`) : `session/processor.ts` (la porte), `session/tools.ts` et `permission/index.ts`
-  (l'accord), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
-  Ce que cela ne promet pas : une valeur transformée (base64, lettre par lettre), une image, un PDF, une ancienne valeur dans
-  l'historique git. Ce que l'utilisateur donne lui-même : ligne « ! », fichier joint par `@`, texte collé. C'est une protection
-  contre l'accident ; contre un programme hostile, la barrière est le bac et le réseau filtré.
-  Essais : `kua secrets regles`, `kua secrets projet`, `kua projet : verificateurs`.
+  (ce qui est un secret, le masque, pur), `secrets-projet.ts` (lecture des fichiers, portes) et `secrets-accord.ts` (ce que
+  l'utilisateur accepte de laisser voir).
+  - Deux portes : ce qu'un outil rend (`session/processor.ts`), et ce qu'un message apporte sans que l'utilisateur l'ait tapé,
+    collé ou joint (`session/prompt.ts`) : fichier nommé par un agent dans la consigne d'un autre, lignes « ! » et fichiers
+    d'une commande « / » ou d'une compétence. La provenance « utilisateur » est donnée par les routes de l'application ; sans
+    elle, on masque. Un fichier ajouté à une commande « / » confiée à un agent secondaire perd cette provenance : il est masqué.
+  - Les valeurs viennent de `.env*` (sauf les modèles à remplir), `credentials.json`, `service-account*.json`, `*.pem`, `*.key`
+    et `.npmrc`, sous la racine du projet et le dossier de la conversation : quatre dossiers de profondeur, 50 fichiers,
+    256 Ko chacun, 50 000 entrées et deux secondes par parcours. Ce qui dépasse, un dossier qui ne se liste pas et un fichier
+    qui ne se lit pas ou n'est pas un texte (sauf `*.key`) se disent une fois à l'agent et à l'utilisateur ; ce qui est déjà
+    connu reste masqué. Les dossiers sont parcourus avant chaque demande au modèle et après un outil qui a pu écrire ou lancer
+    un programme ; après les autres, seuls les fichiers connus sont regardés.
+  - Un secret se reconnaît à son air : douze caractères qui mêlent lettres et chiffres (huit si le nom le dit, et si son dernier
+    mot n'est pas une machine, un modèle, une version ou semblable), ni mots, ni version, ni adresse, ni chemin. Une valeur vue
+    reste masquée jusqu'à la fermeture du projet.
+  - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
+    qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux
+    fichiers, ne laisse rien passer.
+  - `edit`, `write` et `apply_patch` refusent d'ajouter la marque ; une commande ou un outil MCP dont l'appel la contient est
+    refusé, sans carte. Une commande qui écrit autrement que par la marque n'est pas couverte.
+  - Modifié (`kua_change`) : `session/{processor,prompt,tools}.ts`, `kilocode/session/prompt.ts` et `permission/index.ts`
+    (l'accord, la provenance), `server/routes/instance/httpapi/handlers/session.ts` et `kilo-sessions/remote-sender.ts` (la
+    provenance), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
+  - Ce que cela ne promet pas : une valeur transformée (base64, lettre par lettre), une image, un PDF, une ancienne valeur dans
+    l'historique git. Ce que l'utilisateur donne lui-même reste en clair : ligne « ! » tapée dans la conversation, fichier joint
+    par `@`, texte collé. C'est une protection contre l'accident ; contre un programme hostile, la barrière est le bac et le
+    réseau filtré.
+  - Essais : `kua secrets regles`, `kua secrets projet`, `kua projet : verificateurs`.
 
 - Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent
   refusé, celui qui l'a envoyé et ses frères, à toute profondeur. Module : `packages/opencode/src/kua/refus-famille.ts`. La

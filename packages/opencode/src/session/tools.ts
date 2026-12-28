@@ -37,6 +37,7 @@ import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 import { isRecord } from "@/util/record"
 import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { Accords } from "@/kua/bac-clic" // kua_change: M12c-a
+import { gardeDeLAppel } from "@/kua/secrets" // kua_change
 import { noterLAccord } from "@/kua/secrets-projet" // kua_change
 import { racine } from "@/kua/pages" // kua_change: M12c-2
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -139,9 +140,9 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             tool: { messageID: input.processor.message.id, callID: options.toolCallId },
           },
           // kua_change: start - M12c-a, then the files of secrets that the user let this very call show
-          noter: (issue) => {
+          noter: (issue, regles) => {
             extra.accords.noter(req, issue)
-            noterLAccord({ messageID: input.processor.message.id, callID: options.toolCallId }, req, issue)
+            noterLAccord({ messageID: input.processor.message.id, callID: options.toolCallId }, req, issue, regles, args)
           },
           // kua_change: end
         }).pipe(
@@ -218,6 +219,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
               { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
               { args },
             )
+            gardeDeLAppel(args, item.id) // kua_change: a command cannot write a placeholder over a secret
             // kilocode_change start
             const result = yield* SandboxPolicy.executeTool(ctx.sessionID, item, item.execute(args, ctx))
             // kilocode_change end
@@ -514,6 +516,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             { tool: key, sessionID: ctx.sessionID, callID: opts.toolCallId },
             { args },
           )
+          gardeDeLAppel(args) // kua_change: nor can an MCP tool
           // kilocode_change start
           const result: Awaited<ReturnType<NonNullable<typeof execute>>> = yield* SandboxPolicy.executeMcp(
             ctx.sessionID,

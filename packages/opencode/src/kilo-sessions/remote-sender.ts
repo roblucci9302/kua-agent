@@ -321,7 +321,7 @@ export namespace RemoteSender {
       options.prompt ??
       (async (input: SessionPrompt.PromptInput) => {
         const { AppRuntime } = await import("@/effect/app-runtime")
-        return AppRuntime.runPromise(SessionPrompt.Service.use((svc) => svc.prompt(input)))
+        return AppRuntime.runPromise(SessionPrompt.Service.use((svc) => svc.prompt(input, "utilisateur"))) // kua_change
       })
     const cancel =
       options.cancel ??

@@ -1,5 +1,6 @@
 // kua_change: module de Kua (« les secrets d'un projet, masqués ») : les fichiers de secrets d'un projet, relus quand ils
-// changent, et la porte par où passe tout ce qu'un outil rend à l'agent (`session/processor.ts`).
+// changent, et les deux portes par où passe ce que l'agent reçoit : ce qu'un outil lui rend (`session/processor.ts`), et ce
+// qu'un message lui apporte sans que l'utilisateur l'ait tapé, collé ou joint (`session/prompt.ts`).
 //
 // Le but, exactement : la valeur ne part pas chez le fabricant du modèle. Elle est masquée quand le résultat s'enregistre, pas
 // à l'envoi : une valeur apprise plus tard changerait l'histoire déjà envoyée. Ce qui est un secret : `secrets.ts`.
@@ -13,19 +14,23 @@ import path from "node:path"
 import { Effect } from "effect"
 import { contient, dossierDuProjet, reel } from "@opencode-ai/core/kua/racine"
 import { GlobalBus } from "@/bus/global"
+import { ConfigMarkdown } from "@/config/markdown"
 import { InstanceState } from "@/effect/instance-state"
-import type { AskOutcome } from "@/permission"
+import type { AskOutcome, Permission } from "@/permission"
 import { avertir } from "./projet-textes"
-import { estFichierDeSecrets, lire, Masque, nomme } from "./secrets"
+import { estFichierDeSecrets, lire, Masque, type Valeur } from "./secrets"
+import { fichiersAcceptes } from "./secrets-accord"
 
 const PROFONDEUR = 4
 const FICHIERS_MAX = 50
 const TAILLE_MAX = 256 * 1024
-/** Au-delà, chaque fin d'outil attendrait le parcours. */
-const DOSSIERS_MAX = 5_000
+/** Au-delà, l'agent attendrait le parcours : les dossiers et fichiers rencontrés, et des millisecondes. */
+const PARCOURS_MAX = { entrees: 50_000, duree: 2_000 }
+/** Dossiers listés ensemble ; les bornes se vérifient entre deux lots. */
+const LOT = 64
 const EXCLUS = new Set(["node_modules", ".git"])
 const ABSENT = ["ENOENT", "ENOTDIR"]
-/** Ce que le projet a de trop, dit sans nommer un fichier. */
+/** Ce que le projet a de trop, ou de trop profond, dit sans nommer un fichier. */
 const BORNES = Symbol()
 type Souci = string | typeof BORNES
 
@@ -50,6 +55,8 @@ export const avisDesSecrets = (dossier: string): readonly Avertissement[] => avi
 export class SecretsDuProjet {
   /** Combien de fichiers ont été lus : un fichier inchangé ne l'est qu'une fois. */
   lectures = 0
+  /** Combien de fois les dossiers ont été parcourus. */
+  parcours = 0
   private readonly dossiers: readonly string[]
   private readonly masque = new Masque()
   /** Chaque fichier vu, et ce qui dit s'il a changé. */
@@ -58,24 +65,37 @@ export class SecretsDuProjet {
   private readonly dits = new Set<Souci>()
   private enCours: Promise<void> = Promise.resolve()
   private suivante: Promise<void> | undefined
+  /** La lecture suivante parcourt-elle les dossiers ? */
+  private suivanteComplete = false
+  private readonly bornes: typeof PARCOURS_MAX
 
-  constructor(private readonly dossier: string) {
+  constructor(
+    private readonly dossier: string,
+    bornes: Partial<typeof PARCOURS_MAX> = {},
+  ) {
     this.dossiers = [...new Set(dossierDuProjet(dossier).dossiers)]
+    this.bornes = { ...PARCOURS_MAX, ...bornes }
   }
 
-  /** Met les valeurs à jour ; ne lève jamais. Une lecture déjà commencée a pu manquer un changement : on attend la suivante. */
-  regarder(): Promise<void> {
+  /**
+   * Met les valeurs à jour ; ne lève jamais. Une lecture déjà commencée a pu manquer un changement : on attend la suivante.
+   * Sans `complet`, seuls les fichiers déjà connus sont regardés : aucun dossier n'est parcouru.
+   */
+  regarder(complet = true): Promise<void> {
+    this.suivanteComplete ||= complet
     this.suivante ??= this.enCours.then(() => {
+      const parcourir = this.suivanteComplete
       this.suivante = undefined
-      this.enCours = this.relire().catch(() => void this.soucis.add(BORNES))
+      this.suivanteComplete = false
+      this.enCours = this.relire(parcourir).catch(() => void this.soucis.add(BORNES))
       return this.enCours
     })
     return this.suivante
   }
 
-  /** `motifs` : ce que l'utilisateur a accepté pour cet appel ; les valeurs des fichiers qu'ils nomment passent. */
-  masquer(texte: string, motifs: readonly string[]) {
-    return this.masque.masquer(texte, (fichier) => motifs.some((motif) => nomme(motif, fichier)))
+  /** `passe` : les valeurs que l'utilisateur laisse voir cette fois. */
+  masquer(texte: string, passe?: (valeur: Valeur) => boolean) {
+    return this.masque.masquer(texte, passe)
   }
 
   /** Ce qui n'a pas pu être vérifié et n'a pas encore été dit : une phrase pour l'agent, et un avis pour l'utilisateur. */
@@ -95,40 +115,64 @@ export class SecretsDuProjet {
     avis.delete(this.dossier)
   }
 
-  private async relire() {
-    for (const chemin of await this.parcourir()) if (!this.connus.has(chemin)) this.connus.set(chemin, "")
+  private async relire(complet: boolean) {
+    for (const chemin of complet ? await this.parcourir() : []) if (!this.connus.has(chemin)) this.connus.set(chemin, "")
     for (const chemin of this.connus.keys()) await this.relireUn(chemin)
   }
 
-  /** Les fichiers de secrets, du plus proche au plus profond. Un dossier atteint par un lien n'est pas parcouru. */
+  /**
+   * Les fichiers de secrets, du plus proche au plus profond. Un dossier atteint par un lien n'est pas parcouru. Un disque qui
+   * ne répond pas n'arrête pas l'agent : passé le délai, ce qui est déjà trouvé sert, et le reste est dit.
+   */
   private async parcourir() {
+    this.parcours++
+    const fin = performance.now() + this.bornes.duree
     const maison = reel(os.homedir())
     const trouves: string[] = []
-    const vus = new Set<string>()
-    let etage: string[] = [...this.dossiers]
-    for (let profondeur = 0; etage.length > 0; profondeur++) {
-      const place = DOSSIERS_MAX - vus.size
-      if (etage.length > place) this.soucis.add(BORNES)
-      const ici = etage.slice(0, place)
-      for (const dossier of ici) vus.add(dossier)
-      // Illisible pour le moteur, un dossier l'est aussi pour l'agent.
-      const entrees = await Promise.all(ici.map((dossier) => readdir(dossier, { withFileTypes: true }).catch(() => [])))
-      etage = []
-      for (const [rang, dossier] of ici.entries())
-        for (const entree of entrees[rang] ?? []) {
-          const chemin = path.join(dossier, entree.name)
-          if (!entree.isDirectory()) {
-            if (estFichierDeSecrets(entree.name)) trouves.push(chemin)
-            continue
+    const vus = new Set(this.dossiers)
+    const file = this.dossiers.map((chemin) => ({ chemin, profondeur: 0 }))
+    let entrees = 0
+    let complet = false
+    const marcher = async () => {
+      for (let rang = 0; rang < file.length; ) {
+        if (entrees > this.bornes.entrees || performance.now() >= fin) return
+        const lot = file.slice(rang, rang + LOT)
+        rang += lot.length
+        const listes = await Promise.all(lot.map(({ chemin }) => this.lister(chemin)))
+        for (const [ici, { chemin: dossier, profondeur }] of lot.entries())
+          for (const entree of listes[ici] ?? []) {
+            entrees++
+            const chemin = path.join(dossier, entree.name)
+            if (!entree.isDirectory()) {
+              if (estFichierDeSecrets(entree.name)) trouves.push(chemin)
+              continue
+            }
+            if (EXCLUS.has(entree.name) || vus.has(chemin)) continue
+            vus.add(chemin)
+            // Ouvert sur le dossier personnel, Kua ferait demander par macOS l'accès à chacun de ses dossiers.
+            if (profondeur === PROFONDEUR || contient(dossier, maison)) this.soucis.add(BORNES)
+            else file.push({ chemin, profondeur: profondeur + 1 })
           }
-          if (profondeur === PROFONDEUR || EXCLUS.has(entree.name) || vus.has(chemin)) continue
-          // Ouvert sur le dossier personnel, Kua ferait demander par macOS l'accès à chacun de ses dossiers.
-          if (contient(dossier, maison)) this.soucis.add(BORNES)
-          else etage.push(chemin)
-        }
+      }
+      complet = true
     }
-    if (trouves.length > FICHIERS_MAX) this.soucis.add(BORNES)
+    let minuteur: ReturnType<typeof setTimeout> | undefined
+    const delai = new Promise<void>((passer) => {
+      minuteur = setTimeout(passer, this.bornes.duree)
+    })
+    await Promise.race([marcher(), delai]).finally(() => clearTimeout(minuteur))
+    if (!complet || trouves.length > FICHIERS_MAX) this.soucis.add(BORNES)
     return trouves.slice(0, FICHIERS_MAX)
+  }
+
+  /** Un dossier peut se traverser sans se lister : une commande y lirait un fichier dont elle connaît le nom. */
+  private async lister(dossier: string) {
+    try {
+      return await readdir(dossier, { withFileTypes: true })
+    } catch (cause) {
+      if (!absent(cause)) this.soucis.add(this.nommer(dossier))
+      return []
+    }
   }
 
   private async relireUn(chemin: string) {
@@ -137,10 +181,9 @@ export class SecretsDuProjet {
       const empreinte = [vu.dev, vu.ino, vu.size, vu.mtimeMs, vu.ctimeMs].join()
       if (this.connus.get(chemin) === empreinte) return
       // Un lien vers un dossier : ni lui ni ce qu'il contient ne sont un fichier du projet.
-      const texte = vu.isDirectory() ? undefined : await this.ouvrir(chemin)
+      const lu = vu.isDirectory() ? undefined : await this.ouvrir(chemin)
       this.connus.set(chemin, empreinte)
-      const fichier = path.basename(chemin)
-      if (texte !== undefined) this.masque.ajouter(fichier, lire(fichier, texte))
+      if (lu?.texte !== undefined) this.masque.ajouter(lu.vrai, lire(path.basename(chemin), lu.texte))
     } catch (cause) {
       // Parti depuis : ses valeurs restent masquées. Sinon il sera relu, et n'est dit qu'une fois.
       if (!absent(cause)) this.soucis.add(this.nommer(chemin))
@@ -149,10 +192,10 @@ export class SecretsDuProjet {
 
   private nommer(chemin: string) {
     const racine = this.dossiers.find((dossier) => contient(dossier, chemin)) ?? this.dossier
-    return path.relative(racine, chemin)
+    return path.relative(racine, chemin) || "."
   }
 
-  /** Le début du fichier ; `undefined` s'il n'est pas un texte. Lève s'il ne se lit pas, ou n'est pas à lire. */
+  /** Sa vraie place et le début du fichier ; `texte` manque s'il n'est pas un texte. Lève s'il ne se lit pas, ou n'est pas à lire. */
   private async ouvrir(chemin: string) {
     const vrai = await realpath(chemin)
     if (!this.dossiers.some((dossier) => contient(dossier, vrai))) throw new Error("outside the project")
@@ -175,40 +218,87 @@ export class SecretsDuProjet {
       }
       const texte = decoder(octets.subarray(0, Math.min(lus, TAILLE_MAX)))
       // Trop gros : son début sert quand même. Une présentation Keynote (`.key`) n'est pas un texte, et ne se dit pas.
-      if (texte !== undefined && lus > TAILLE_MAX) this.soucis.add(this.nommer(chemin))
-      return texte
+      const manque = texte === undefined ? !/\.key$/i.test(chemin) : lus > TAILLE_MAX
+      if (manque) this.soucis.add(this.nommer(chemin))
+      return { vrai, texte }
     } finally {
       await fichier.close()
     }
   }
 }
 
-// --- La porte -------------------------------------------------------------------------------------------------------
+/** Un seul par dossier ouvert : ce qu'une porte a appris, l'autre le sait. */
+const ouverts = new Map<string, { readonly projet: SecretsDuProjet; usages: number }>()
 
-/** Ce que l'utilisateur a accepté : par message de l'agent, puis par appel d'outil. */
-const accords = new Map<string, Map<string, string[]>>()
+const partager = (dossier: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const ouvert = ouverts.get(dossier) ?? { projet: new SecretsDuProjet(dossier), usages: 0 }
+      ouvert.usages++
+      ouverts.set(dossier, ouvert)
+      return ouvert
+    }),
+    (ouvert) =>
+      Effect.sync(() => {
+        ouvert.usages--
+        if (ouvert.usages > 0) return
+        ouverts.delete(dossier)
+        ouvert.projet.fermer()
+      }),
+  ).pipe(Effect.map(({ projet }) => projet))
+
+// --- L'accord -------------------------------------------------------------------------------------------------------
+
+/** Les messages de l'agent en cours : d'où leurs outils partent, et les fichiers que l'utilisateur a acceptés, par appel. */
+const messages = new Map<
+  string,
+  { readonly directory: string; readonly worktree: string; readonly acceptes: Map<string, Set<string>> }
+>()
 const LECTURES = new Set(["read", "bash"])
 
 /**
- * Note les motifs qu'un clic, ou une règle écrite, a permis pour cet appel. S'ils nomment un fichier de secrets, ses valeurs
- * passent, cette fois seulement. `Accords.clic` ne suffit pas : il vaut pour n'importe quelle carte de l'appel.
+ * Note les fichiers de secrets qu'un clic, ou une règle écrite, laisse voir à cet appel : leurs valeurs passent, cette fois
+ * seulement. `Accords.clic` ne suffit pas : il vaut pour n'importe quelle carte de l'appel. `regles` : toutes celles qui ont
+ * permis une partie de la demande, même si une autre partie est passée autrement.
  */
 export function noterLAccord(
   appel: { readonly messageID: string; readonly callID: string },
   demande: { readonly permission: string; readonly patterns: readonly string[] },
   issue: AskOutcome,
+  regles: readonly Permission.Rule[],
+  args: Readonly<Record<string, unknown>>,
 ) {
-  if (!LECTURES.has(demande.permission)) return
-  const regles = [...(issue.regles ?? []), ...(issue.rule ? [issue.rule] : [])].filter(({ action }) => action === "allow")
-  const motifs = issue.clic ? demande.patterns : regles.map(({ pattern }) => pattern)
-  if (motifs.length === 0) return
-  const duMessage = accords.get(appel.messageID) ?? new Map<string, string[]>()
-  accords.set(appel.messageID, duMessage)
-  duMessage.set(appel.callID, [...(duMessage.get(appel.callID) ?? []), ...motifs])
+  const message = messages.get(appel.messageID)
+  if (!message || !LECTURES.has(demande.permission)) return
+  const { directory, worktree, acceptes } = message
+  const dossier = typeof args.workdir === "string" ? args.workdir : ""
+  const fichiers = fichiersAcceptes({
+    permission: demande.permission,
+    motifs: demande.patterns,
+    commande: typeof args.command === "string" ? args.command : undefined,
+    // L'outil `read` nomme ses fichiers depuis la racine du dépôt.
+    depart: demande.permission === "read" ? worktree : path.resolve(directory, dossier),
+    clic: issue.clic === true,
+    regles,
+  })
+  acceptes.set(appel.callID, new Set([...(acceptes.get(appel.callID) ?? []), ...fichiers]))
 }
 
-/** Ces outils ne rendent rien qui vienne du disque du projet : leur fin n'a pas à l'attendre. */
-const SANS_DISQUE = new Set(["webfetch", "websearch", "codesearch", "todowrite", "todoread", "question", "suggest"])
+// --- La porte des outils --------------------------------------------------------------------------------------------
+
+/** Ces outils n'écrivent rien et ne lancent rien : après eux, les fichiers déjà connus suffisent. */
+const SANS_EFFET = new Set([
+  "read",
+  "grep",
+  "glob",
+  "webfetch",
+  "websearch",
+  "codesearch",
+  "todowrite",
+  "todoread",
+  "question",
+  "suggest",
+])
 
 interface Metadonnees {
   title?: string
@@ -217,18 +307,18 @@ interface Metadonnees {
 
 /** La porte d'un message de l'agent : tout ce que ses outils rendent y passe avant de s'enregistrer. */
 export const ouvrirLaPorte = Effect.gen(function* () {
-  const etat = yield* InstanceState.make((ctx) =>
-    Effect.acquireRelease(
-      Effect.sync(() => new SecretsDuProjet(ctx.directory)),
-      (projet) => Effect.sync(() => projet.fermer()),
-    ),
-  )
+  const etat = yield* InstanceState.make((ctx) => partager(ctx.directory))
   return Effect.fn("KuaSecrets.ouvrirLaPorte")(function* (messageID: string) {
     const projet = yield* InstanceState.get(etat)
-    const regarder = Effect.promise(() => projet.regarder())
+    const { directory, worktree } = yield* InstanceState.context
+    const regarder = (complet: boolean) => Effect.promise(() => projet.regarder(complet))
     // Avant tout outil : le premier peut renommer le fichier.
-    yield* regarder
-    const masquer = (callID: string, texte: string) => projet.masquer(texte, accords.get(messageID)?.get(callID) ?? [])
+    yield* regarder(true)
+    messages.set(messageID, { directory, worktree, acceptes: new Map() })
+    const masquer = (callID: string, texte: string) => {
+      const acceptes = messages.get(messageID)?.acceptes.get(callID)
+      return projet.masquer(texte, ({ fichiers }) => [...fichiers].some((fichier) => acceptes?.has(fichier)))
+    }
     /** Seul `output` est relu par le modèle, quand une commande est interrompue. */
     const metadonnees = <T extends Record<string, unknown>>(callID: string, recues: T): T =>
       typeof recues.output === "string" ? { ...recues, output: masquer(callID, recues.output) } : recues
@@ -238,15 +328,66 @@ export const ouvrirLaPorte = Effect.gen(function* () {
         recu.metadata ? { ...recu, metadata: metadonnees(callID, recu.metadata) } : recu,
       /** L'appel est fini : son texte, ou son erreur. */
       finir: Effect.fnUntraced(function* (outil: string, callID: string, texte: string) {
-        if (!SANS_DISQUE.has(outil)) yield* regarder
+        yield* regarder(!SANS_EFFET.has(outil))
         const dit = projet.aDire()
         return masquer(callID, texte) + (dit ? `\n\n[${dit}]` : "")
       }),
       /** L'appel est interrompu : ce qu'il avait affiché, avec les valeurs apparues depuis. */
       interrompre: <T extends Record<string, unknown>>(callID: string, recues: T) =>
-        Effect.map(regarder, () => metadonnees(callID, recues)),
+        Effect.map(regarder(true), () => metadonnees(callID, recues)),
       /** Le message est fini : ses accords ne valent plus. */
-      fermer: () => void accords.delete(messageID),
+      fermer: () => void messages.delete(messageID),
     }
   })
+})
+
+// --- La porte des messages ------------------------------------------------------------------------------------------
+
+interface Partie {
+  readonly type: string
+  readonly url?: string | undefined
+  readonly filename?: string | undefined
+}
+/** Ce que l'utilisateur a lui-même tapé, collé ou joint : tout le message, ou certaines parties. Sans provenance : rien. */
+export type Provenance = "utilisateur" | ((part: Partie) => boolean)
+
+/**
+ * D'une commande « / », viennent de l'utilisateur les fichiers joints et ceux que nomment ses arguments. Le texte est déjà
+ * passé par `commande`, plus bas.
+ */
+export function deLaCommande(tape: string, joints: readonly Partie[], lues: readonly Partie[]): Provenance {
+  const noms = new Set(ConfigMarkdown.files(tape).map(([, nom]) => nom))
+  const siens = new Set([...joints, ...lues.filter(({ filename }) => filename && noms.has(filename))].map(({ url }) => url))
+  return ({ type, url }) => type !== "file" || siens.has(url)
+}
+
+/** Ce qu'un message apporte à l'agent : sans provenance de l'utilisateur, c'est masqué comme le résultat d'un outil. */
+export const ouvrirLaPorteDesMessages = Effect.gen(function* () {
+  const etat = yield* InstanceState.make((ctx) => partager(ctx.directory))
+  const regarder = Effect.gen(function* () {
+    const projet = yield* InstanceState.get(etat)
+    yield* Effect.promise(() => projet.regarder())
+    return projet
+  })
+  return {
+    /** `lire` rend ce que devient une partie du message ; un fichier joint y est déjà lu. */
+    parties:
+      <P extends Partie, M extends object, E, R>(
+        provenance: Provenance | undefined,
+        lire: (part: P) => Effect.Effect<M[], E, R>,
+      ) =>
+      (part: P): Effect.Effect<M[], E, R> => {
+        if (provenance === "utilisateur" || provenance?.(part)) return lire(part)
+        return Effect.gen(function* () {
+          const recues = yield* lire(part)
+          const projet = yield* regarder
+          return recues.map((une): M =>
+            "text" in une && typeof une.text === "string" ? { ...une, text: projet.masquer(une.text) } : une,
+          )
+        })
+      },
+    /** Le texte d'une commande « / », ses lignes jouées : seule passe une valeur que l'utilisateur a tapée avec elle. */
+    commande: (texte: string, tape: string) =>
+      Effect.map(regarder, (projet) => projet.masquer(texte, (valeur) => tape.includes(valeur.texte))),
+  }
 })

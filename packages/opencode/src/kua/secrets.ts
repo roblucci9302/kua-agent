@@ -41,9 +41,9 @@ export function nomme(motif: string, fichier: string) {
 
 const PARLANTS =
   /^(?:secrets?|tokens?|pass(?:word|wd|phrase|code)?s?|\w*passw(?:or)?d|pwd|pw|keys?|credentials?|auth|salt|jwt|(?:auth|access|refresh)token|api(?:key|secret|token)|(?:access|secret|private|master)key)$/
-/** `AUTH_USER`, `KEY_FILE` : le dernier mot dit que ce n'est pas le secret lui-même. */
+/** `AUTH_USER`, `TOKEN_MODEL` : le dernier mot dit que ce n'est pas le secret lui-même. */
 const NEUTRES =
-  /^(?:id|ur[il]|host|port|path|file|dir|name|email|user(?:name)?|expiry|ttl|expires|version|region|type|alg(?:orithm)?|length|size|count|limit|max|timeout|header)$/
+  /^(?:id|ur[il]|(?:sub)?domains?|host(?:name)?|port|server|endpoint|region|zone|path|file|dir|name|label|email|user(?:name)?|provider|issuer|audience|realm|scopes?|driver|method|mode|model|type|version|env|alg(?:orithm)?|expiry|ttl|expires|length|size|count|limit|max|timeout|header|prefix)$/
 
 function estParlant(nom: string) {
   const mots = nom
@@ -251,13 +251,16 @@ export function lire(fichier: string, texte: string): Trouvee[] {
 
 // --- Masquer --------------------------------------------------------------------------------------------------------
 
-interface Valeur extends Trouvee {
+export interface Valeur extends Trouvee {
+  /** À leur vraie place. */
   readonly fichiers: Set<string>
 }
 interface Zone {
   readonly de: number
   readonly a: number
   readonly valeur: Valeur
+  /** La valeur est là tout entière, et non coupée par un bord. */
+  readonly entiere: boolean
 }
 
 /** Un nom vient d'un fichier : il ne s'affiche que court et sans rien qui fasse une phrase. */
@@ -312,13 +315,12 @@ export class Masque {
       }
   }
 
-  /** `accepte` : les fichiers dont l'utilisateur a accepté que les valeurs passent cette fois. */
-  masquer(texte: string, accepte: (fichier: string) => boolean = () => false) {
+  /** `passe` : les valeurs que l'utilisateur a accepté de laisser voir cette fois, ou données lui-même. */
+  masquer(texte: string, passe: (valeur: Valeur) => boolean = () => false) {
     if (this.valeurs.size === 0) return texte
-    const garder = ({ fichiers }: Valeur) => ![...fichiers].some(accepte)
     const zones: Zone[] = []
     const noter = (de: number, a: number, valeur: Valeur) => {
-      if (garder(valeur)) zones.push({ de, a, valeur })
+      if (!passe(valeur)) zones.push({ de, a, valeur, entiere: a - de === valeur.texte.length })
     }
     for (let ici = 0; ici + MINIMUM <= texte.length; ici++) {
       const huit = texte.slice(ici, ici + MINIMUM)
@@ -343,7 +345,11 @@ export class Masque {
   }
 }
 
-/** Des zones qui se chevauchent n'en font qu'une, au nom de la plus longue : aucun reste ne dépasse. */
+/** Une valeur entière est sûre, un morceau peut être le début d'une autre ; à égalité, la plus longue. */
+const plusSure = (une: Zone, autre: Zone) =>
+  une.entiere === autre.entiere ? une.valeur.texte.length > autre.valeur.texte.length : une.entiere
+
+/** Des zones qui se chevauchent n'en font qu'une, au nom de la plus sûre : aucun reste ne dépasse. */
 function remplacer(texte: string, zones: Zone[]) {
   if (zones.length === 0) return texte
   zones.sort((une, autre) => une.de - autre.de || autre.a - une.a)
@@ -354,8 +360,8 @@ function remplacer(texte: string, zones: Zone[]) {
       unies.push(zone)
       continue
     }
-    const plusLongue = zone.valeur.texte.length > avant.valeur.texte.length ? zone.valeur : avant.valeur
-    unies[unies.length - 1] = { de: avant.de, a: Math.max(avant.a, zone.a), valeur: plusLongue }
+    const { valeur, entiere } = plusSure(zone, avant) ? zone : avant
+    unies[unies.length - 1] = { de: avant.de, a: Math.max(avant.a, zone.a), valeur, entiere }
   }
   const morceaux: string[] = []
   let ici = 0
@@ -371,8 +377,21 @@ function remplacer(texte: string, zones: Zone[]) {
 const REFUS =
   "Kua hides the values of this project's secrets: what you wrote holds the placeholder that stands for one, not the value itself. Nothing was written. Leave the lines that hold a secret as they are, and change only the others."
 
+const APPEL_REFUSE =
+  "Kua hides the values of this project's secrets: this call holds the placeholder that stands for one, not the value itself. It was not run, because it could put the placeholder where the real value belongs. Leave the lines that hold a secret as they are, and change only the others."
+
+const compter = (texte: string) => texte.match(MARQUES)?.length ?? 0
+
 /** L'agent ne connaît pas la valeur : écrire la marque à sa place l'effacerait. Un fichier qui la contenait déjà s'édite. */
 export function gardeDesMarques(avant: string, propose: string) {
-  const compter = (texte: string) => texte.match(MARQUES)?.length ?? 0
   if (compter(propose) > compter(avant)) throw new Error(REFUS)
+}
+
+/** Les outils qui lancent une commande, ou appellent eux-mêmes un outil MCP. Les autres peuvent citer la marque. */
+const LANCEURS = new Set(["bash", "background_process", "execute"])
+
+/** Une commande, ou un outil MCP (sans nom ici) : Kua ne voit pas ce qu'ils écrivent, et refuse donc l'appel avant toute carte. */
+export function gardeDeLAppel(args: unknown, outil?: string) {
+  if (outil !== undefined && !LANCEURS.has(outil)) return
+  if (compter(JSON.stringify(args) ?? "") > 0) throw new Error(APPEL_REFUSE)
 }

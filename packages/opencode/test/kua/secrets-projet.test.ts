@@ -734,7 +734,7 @@ describe("kua secrets projet", () => {
   it.live("un dossier trop profond, un dossier qui ne se liste pas, un .env qui n'est pas un texte : dits une fois", () =>
     Effect.gen(function* () {
       for (const [fichiers, ferme, attendu] of [
-        [{ "a/b/c/d/e/.env": ENV }, undefined, "too deep"],
+        [{ "a/b/c/d/e/.env": ENV }, undefined, "folders too deep"],
         [{ "ferme/.env": ENV }, "ferme", "ferme"],
         [{ ".env.nul": "A=1\0\n", "presentation.key": "K\0\n" }, undefined, ".env.nul"],
       ] as const) {

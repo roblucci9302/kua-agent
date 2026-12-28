@@ -374,7 +374,7 @@ export namespace KiloSessionPrompt {
     agent: Agent.Info
     session: Session.Info
     request: Omit<Permission.AskInput, "ruleset" | "hardRuleset" | "projet"> // kua_change: M12b-2, `projet`
-    noter?: (issue: Permission.AskOutcome) => void // kua_change: M12c-a, what the approval below does not say
+    noter?: (issue: Permission.AskOutcome, regles: readonly Permission.Rule[]) => void // kua_change: M12c-a, what the approval below does not say
   }) {
     const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent
     const session = yield* input.sessions
@@ -390,8 +390,9 @@ export namespace KiloSessionPrompt {
     const [lues = [], ...autres] = droits(agent).projet
     const projet = [lues.map((rule) => ({ ...rule, source: "project" as const })), ...autres]
     // kua_change: end
-    const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset, projet }) // kua_change: M12b-2
-    input.noter?.(outcome) // kua_change: M12c-a
+    const regles: Permission.Rule[] = [] // kua_change: M12c-a
+    const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset, projet, regles }) // kua_change: M12b-2
+    input.noter?.(outcome, regles) // kua_change: M12c-a
 
     if (outcome.sansCarte) return { source: "protection" } satisfies PermissionProvenance.Approval // kua_change: M12c-c
     if (outcome.manual) return { source: "manual" } satisfies PermissionProvenance.Approval

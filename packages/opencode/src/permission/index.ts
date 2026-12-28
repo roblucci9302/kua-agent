@@ -57,6 +57,7 @@ export type AskInput = PermissionV1.AskInput & {
   hardRuleset?: PermissionV1.Ruleset
   projet?: ReadonlyArray<PermissionV1.Ruleset> // kua_change: M12b-2, lists that can only ask or deny on top (`Droits`)
   ligne?: string // kua_change: M12c-c, the whole line a command comes from
+  regles?: Rule[] // kua_change: filled with each rule that let a pattern through, whatever answers for the others
 }
 // kilocode_change end
 
@@ -85,7 +86,7 @@ export interface AskOutcome {
   // kua_change: start - M12c-a
   /** Set only when the reply is a click in the app: `manual` is also true for auto-approval, "always" and drained asks. */
   clic?: true
-  /** The rule that let each pattern through, in order: for external folders, and for a call with several patterns. */
+  /** For external folders only: the rule that let each pattern through, in order. */
   regles?: Rule[]
   /** M12c-c: no rule allowed it, the closed sandbox around an ordinary command did. The launch must still find it there. */
   sansCarte?: true
@@ -274,7 +275,7 @@ const layer = Layer.effect(
     const ask = Effect.fn("Permission.ask")(function* (input: AskInput) {
       const { approved, pending } = yield* InstanceState.get(state)
       // kilocode_change start
-      const { ruleset, hardRuleset, projet, ligne, ...request } = input // kua_change: M12b-2, `projet`; M12c-c, `ligne`
+      const { ruleset, hardRuleset, projet, ligne, regles = [], ...request } = input // kua_change: M12b-2, `projet`; M12c-a, `regles`; M12c-c, `ligne`
       const s = yield* InstanceState.get(state)
       const local = s.session[request.sessionID] ?? []
       // kilocode_change end
@@ -284,7 +285,6 @@ const layer = Layer.effect(
       // kua_change: end
       let needsAsk = false
       let approvedRule: Rule | undefined // kilocode_change - remember the rule that auto-approved
-      const regles: Rule[] = [] // kua_change: M12c-a
       let sansCarte = false // kua_change: M12c-c
       let gardable = true // kua_change: M12c-c, may "always" be offered
 
@@ -354,7 +354,6 @@ const layer = Layer.effect(
       if (!needsAsk && request.permission === "external_directory") return { manual: false, rule: approvedRule, regles }
       // kua_change: end
       if (!needsAsk && sansCarte) return { manual: false, sansCarte: true as const } // kua_change: M12c-c
-      if (!needsAsk && regles.length > 1) return { manual: false, rule: approvedRule, regles } // kua_change: one of them may name a file of secrets
       if (!needsAsk) return { manual: false, rule: approvedRule } // kilocode_change - report auto-approval
 
       // kilocode_change start - headless subagent asks fail instead of queuing for a reply that never comes (#11903)
