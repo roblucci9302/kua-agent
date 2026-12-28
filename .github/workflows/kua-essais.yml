@@ -88,7 +88,7 @@ jobs:
         kua après un refus >=8
         kua refus arrete >=8
         kua balises >=11
-        kua refuser morceau >=21
+        kua refuser morceau >=22
         kua refuser demande >=4
         kua refuser base >=14
         kua refuser ecran >=6

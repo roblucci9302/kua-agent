@@ -227,6 +227,21 @@ describe("kua refuser morceau", () => {
     expect(restes(dossier)).toEqual([])
   })
 
+  it("un enregistrement de l'utilisateur pendant que git travaille ou échoue n'est jamais écrasé", async () => {
+    for (const [code, cas] of [[0, "change"], [1, "echec"]] as const) {
+      const { dossier, vu } = scene()
+      const git = vraiGit()
+      const vrai = git.execGit.bind(git)
+      git.execGit = async (args, cwd, options) => {
+        const fait = await vrai(args, cwd, options)
+        ecrire(dossier, "a.txt", "enregistré à l'instant\n")
+        return { ...fait, code }
+      }
+      expect((await demander(dossier, vu, { git })).cas).toBe(cas)
+      expect(lire(dossier, "a.txt")).toBe("enregistré à l'instant\n")
+    }
+  })
+
   it("mise de côté ou écriture impossible : l'original est intact", async () => {
     const { dossier, vu } = scene()
     const { lui } = hote({ coffre: path.join(dossier, "absent") })

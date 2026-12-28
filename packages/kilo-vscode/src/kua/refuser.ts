@@ -135,7 +135,7 @@ async function seul(c: Cible, geste: () => Promise<Refus>): Promise<Refus> {
   }
 }
 
-/** `faire` change le fichier, ou dit pourquoi il n'y touche pas. S'il s'arrête au milieu, tout est remis. */
+/** `faire` change le fichier, ou dit pourquoi il n'y touche pas. Seul git (`retablir`) peut s'arrêter au milieu. */
 const avecRetour = (c: Cible, faire: (avant: Etat) => Promise<Cas>) =>
   seul(c, async () => {
     const avant = await lireEtat(c)
@@ -147,7 +147,8 @@ const avecRetour = (c: Cible, faire: (avant: Etat) => Promise<Cas>) =>
     try {
       const apres = await lireEtat(c)
       if (cas === "fait") return { ok: true, cas, copie, annuler: () => annuler(c, avant, apres, copie) }
-      if (cas === "echec" && !memes(apres, avant)) await remettre(c, avant)
+      // Nos propres écritures se font d'un coup : si le fichier a changé pendant un échec, c'est l'utilisateur, et on n'y touche pas.
+      if (cas === "echec" && c.index && !memes(apres, avant)) await remettre(c, avant)
     } catch (cause) {
       c.log?.("État d'avant non remis :", cause)
       return { ok: false, cas: "abime", copie }
@@ -231,8 +232,14 @@ async function recreer(c: Cible, texte: string | undefined, { entete, morceaux }
   if (texte !== undefined) return texte === contenu ? "deja" : "present"
   await fs.mkdir(path.dirname(c.chemin), { recursive: true })
   const mode = /^deleted file mode 100755$/m.test(entete) ? 0o755 : 0o644
-  await fs.writeFile(c.chemin, contenu, { encoding: "latin1", flag: "wx", mode })
-  return "fait"
+  try {
+    await fs.writeFile(c.chemin, contenu, { encoding: "latin1", flag: "wx", mode })
+    return "fait"
+  } catch (cause) {
+    if (cause instanceof Error && "code" in cause && cause.code === "EEXIST") return "present"
+    await fs.rm(c.chemin, { force: true })
+    throw cause
+  }
 }
 
 async function reprendre(c: Cible, avant: Etat, correctif: Correctif, rang: number | undefined): Promise<Cas> {
