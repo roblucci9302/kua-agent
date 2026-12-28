@@ -2,7 +2,7 @@
 // résumé d'une même demande, le moteur s'arrêtait sur une erreur alors que le travail avançait. Couture : la vraie boucle du
 // moteur (SessionPrompt.prompt) face au faux fournisseur de test, dont `usage` dit la mémoire pleine.
 import { describe, expect } from "bun:test"
-import { existsSync } from "node:fs"
+import { existsSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
@@ -61,6 +61,8 @@ const config = (url: string) => ({
 
 const ecrire = (dir: string, nom: string, usage: typeof PLEINE) =>
   reply().tool("write", { filePath: path.join(dir, nom), content: nom }).usage(usage)
+const relire = (dir: string, usage: typeof PLEINE) =>
+  reply().tool("read", { filePath: path.join(dir, "gros.txt") }).usage(usage)
 const resume = () => reply().text("RESUME").usage(COURTE).stop()
 
 /** Une seule demande, jusqu'à ce que le moteur rende la main. */
@@ -114,6 +116,29 @@ describe("kua longs travaux", () => {
             const vu = yield* jouer(
               Array.from({ length: DE_SUITE + 3 }, (_, n) => [ecrire(dir, `plein-${n}.txt`, PLEINE), resume()]).flat(),
             )
+            expect(vu.resumes).toBe(DE_SUITE)
+            expect(vu.erreurs).toEqual(["ContextOverflowError"])
+          }),
+        { config },
+      ),
+    60000,
+  )
+
+  it.live(
+    "le même geste refait après chaque résumé n'est pas une avance : le moteur s'arrête et le dit",
+    () =>
+      provideTmpdirServer(
+        ({ dir }) =>
+          Effect.gen(function* () {
+            writeFileSync(path.join(dir, "gros.txt"), "contenu")
+            const vu = yield* jouer([
+              ...Array.from({ length: DE_SUITE + 3 }, () => [
+                relire(dir, COURTE),
+                relire(dir, PLEINE),
+                resume(),
+              ]).flat(),
+              reply().text("FINI").usage(COURTE).stop(),
+            ])
             expect(vu.resumes).toBe(DE_SUITE)
             expect(vu.erreurs).toEqual(["ContextOverflowError"])
           }),

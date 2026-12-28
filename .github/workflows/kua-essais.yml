@@ -309,7 +309,7 @@ jobs:
         kua liste au moteur >=13
         kua reprise moteur >=18
         kua reponse coupee >=7
-        kua longs travaux >=2
+        kua longs travaux >=3
         kua refus arrete >=13
         kua refus famille >=16
         kua secrets regles >=14
