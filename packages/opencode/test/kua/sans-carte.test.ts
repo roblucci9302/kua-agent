@@ -342,6 +342,12 @@ const SORTENT = [
   "CDPATH=/ cd src; cat ../c.txt",
   "cd src && cd -; cat ../c.txt",
   "cd src; cd ..; cat ../c.txt",
+  "for d in 1 2; do cat ../c.txt; cd src; done",
+  "cd src/vide; while true; do cat ../c.txt; cd ..; done",
+  "cd() { true; }; cd src; cat ../c.txt",
+  "alias cd=true; cd src; cat ../c.txt",
+  "export CDPATH=/; cd src; cat ../c.txt",
+  "cd lien && cat ../c.txt",
 ]
 const SECRETS = [
   "node essai.js .env",
@@ -397,7 +403,9 @@ describe("kua sans carte", () => {
   }, DELAI)
 
   test("sortir du projet demande, quel que soit le chemin suivi", async () => {
-    const issues = await jouer(monde(), SORTENT)
+    const ici = monde()
+    symlinkSync(path.join(ici.projet, "src", "vide"), path.join(ici.projet, "lien"))
+    const issues = await jouer(ici, SORTENT)
     expect(issues.map((issue, n) => [SORTENT[n], questions(issue), issue.departs.length])).toEqual(
       SORTENT.map((ligne) => [ligne, ["external_directory"], 0]),
     )

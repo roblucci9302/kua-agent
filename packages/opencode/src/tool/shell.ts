@@ -436,7 +436,7 @@ export const ShellPermission = Effect.gen(function* () {
       perdus: [], // kua_change: M12c-c
     }
     const kind = ShellID.toKind(Shell.name(shell))
-    const lieux = suivreLesDossiers(cwd) // kua_change: paths are read from where the line's `cd` lead
+    const lieux = suivreLesDossiers(cwd, root) // kua_change: paths are read from where the line's `cd` lead
 
     const nodes = commands(root)
     if (root.descendantsOfType("file_redirect").length > 0) scan.access = "unknown"
@@ -467,8 +467,7 @@ export const ShellPermission = Effect.gen(function* () {
         }
         // kua_change start
         if (kind === "bash" && CWD.has(cmd)) {
-          const existent = yield* Effect.forEach(cibles, (cible) => fs.isDir(cible))
-          const sur = cmd === "cd" && joueASurement(node) && cibles.length === lus.length && existent.every(Boolean)
+          const sur = cmd === "cd" && joueASurement(node) && cibles.length === lus.length
           lieux.avancer(cibles, sur && cibles.length > 0)
         }
         // kua_change end
