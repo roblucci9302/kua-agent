@@ -105,6 +105,7 @@ import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
+import { avertissementsDeCoupure, suivreLesCoupures } from "@/kua/reponse-coupee" // kua_change
 import { deLaCommande, porteDesMessages, type Provenance } from "@/kua/secrets-projet" // kua_change
 
 // @ts-ignore
@@ -1565,6 +1566,7 @@ export const layer = Layer.effect(
       const board = BoardContext.cache() // kilocode_change
       closeReasons.delete(sessionID) // kilocode_change
       let compactionAttempts = 0 // kilocode_change - cap compaction attempts per turn to avoid infinite loops
+      const coupures = suivreLesCoupures() // kua_change: a reply cut by its maximum length is continued
       const ctx = yield* InstanceState.context
       let structured: unknown
       let step = 0
@@ -1636,6 +1638,7 @@ export const layer = Layer.effect(
           lastAssistant?.finish &&
           !["tool-calls"].includes(lastAssistant.finish) &&
           lastAssistant.id !== input.resume && // kilocode_change
+          !coupures.attendUneSuite(lastAssistant.id) && // kua_change
           !hasToolCalls &&
           lastAssistant.parentID === lastUser.id && // kilocode_change - unrelated later assistants do not answer this turn
           userBeforeAssistant // kilocode_change - compare chronology, not generated IDs
@@ -1886,6 +1889,7 @@ export const layer = Layer.effect(
             messages: [
               ...modelMsgs,
               ...KiloSessionContinuation.context(!!input.resume && step === 1), // kilocode_change
+              ...coupures.contexte(lastAssistant?.id), // kua_change
               ...(isLastStep ? [{ role: "user" as const, content: MAX_STEPS_PROMPT }] : []), // kilocode_change - avoid provider-incompatible assistant prefill
             ],
             tools,
@@ -1947,6 +1951,15 @@ export const layer = Layer.effect(
             return "break" as const
           }
           // kilocode_change end
+          // kua_change start - the cut reply will be continued: its warning no longer holds
+          if (coupures.noter(handle.message, isLastStep)) {
+            const ecrites = yield* MessageV2.parts(handle.message.id).pipe(
+              Effect.provideService(Database.Service, database),
+            )
+            for (const { id } of avertissementsDeCoupure(ecrites))
+              yield* sessions.removePart({ sessionID, messageID: handle.message.id, partID: id })
+          }
+          // kua_change end
           if (result === "compact") {
             // kilocode_change start
             const parts = yield* MessageV2.parts(handle.message.id).pipe(

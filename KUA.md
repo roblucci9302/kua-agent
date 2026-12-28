@@ -544,6 +544,9 @@ Ajouté :
   adaptés : `kilo-provider-memory`, `browser-broker`, `injected-prompt`, `git-executable`, `notebook-bridge`,
   `agent-project-clone`, `worktree-diagnostics`, et les fixtures `pr-comments-render`,
   `browser-network`.
+- Réponse coupée par sa longueur maximale : `packages/opencode/src/kua/reponse-coupee.ts`, appelé par `session/prompt.ts`
+  (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
+  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses
