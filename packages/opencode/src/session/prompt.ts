@@ -214,10 +214,12 @@ export const layer = Layer.effect(
       sessionID: SessionID,
       scope?: KiloSessionControl.AbortScope,
       preserve?: boolean,
+      stop?: KuaRefus.Arret, // kua_change: a refusal already holds the family
     ) => Effect.Effect<void> = Effect.fn("SessionPrompt.cancel")(function* (
       sessionID: SessionID,
       scope: KiloSessionControl.AbortScope = "tree",
       preserve = false,
+      stop: KuaRefus.Arret = control.stop, // kua_change
     ) {
       yield* Effect.logInfo("cancel", { "session.id": sessionID })
       yield* KiloSessionPrompt.cancelTree({
@@ -227,7 +229,8 @@ export const layer = Layer.effect(
         drain,
         events,
         cancel: state.cancel,
-        stop: (id, work) => control.stop(id, goals.pause(id, preserve && id === sessionID).pipe(Effect.andThen(work))),
+        // kua_change: `stop`
+        stop: (id, work) => stop(id, goals.pause(id, preserve && id === sessionID).pipe(Effect.andThen(work))),
       })
     })
     const goals = yield* Goal.make({
@@ -237,7 +240,9 @@ export const layer = Layer.effect(
       prompt: (input, ticket) => prompt(input, ticket),
     })
     // kilocode_change end
-    yield* KuaRefus.ecouter({ events, sessions, permission, config, control, cancel, scope }) // kua_change: a refusal is a Stop
+    // kua_change: a refusal is a Stop
+    const cancelFamily = (id: SessionID, stop: KuaRefus.Arret) => cancel(id, "tree", false, stop)
+    yield* KuaRefus.ecouter({ events, sessions, permission, config, control, cancel: cancelFamily, scope })
 
     // kilocode_change start - preserve configured reference mentions on the Core reference architecture
     const resolveReferenceParts = Effect.fnUntraced(function* (template: string, skip = new Set<string>()) {

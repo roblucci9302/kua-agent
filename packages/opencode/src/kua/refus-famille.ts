@@ -80,20 +80,22 @@ export function regler(sessionID: SessionID, messageID: string, callID: string) 
   return [...(tours.get(sessionID) ?? [])].filter((tour) => tour.refuses.delete(cle(messageID, callID))).length > 0
 }
 
-/** Reste-t-il un outil que l'utilisateur n'a pas refusé ? Un refus encore en route, lui, sera bientôt rangé. */
+/** Ne reste-t-il que des outils que l'utilisateur n'a pas refusés ? Un refus encore en route, lui, se range d'abord. */
 export function resteUnOutil(sessionID: SessionID, messageID: string, callIDs: string[]) {
   const ici = [...(tours.get(sessionID) ?? [])]
-  return callIDs.some((callID) => !ici.some((tour) => tour.refuses.has(cle(messageID, callID))))
+  return callIDs.length > 0 && !callIDs.some((callID) => ici.some((tour) => tour.refuses.has(cle(messageID, callID))))
 }
+
+export type Arret = (id: SessionID, travail: Effect.Effect<void>) => Effect.Effect<void>
 
 interface Moteur {
   readonly events: Pick<EventV2.Interface, "listen">
   readonly sessions: Pick<Session.Interface, "get" | "children">
   readonly permission: Pick<Permission.Interface, "list" | "reply">
   readonly config: Pick<Config.Interface, "get">
-  readonly control: { readonly stop: (id: SessionID, travail: Effect.Effect<void>) => Effect.Effect<void> }
-  /** Stop, tel que l'écran le demande : la conversation et toute sa descendance. */
-  readonly cancel: (id: SessionID) => Effect.Effect<void>
+  readonly control: { readonly stop: Arret }
+  /** Stop, tel que l'écran le demande : la conversation et toute sa descendance ; `stop` y remplace celui de `control`. */
+  readonly cancel: (id: SessionID, stop: Arret) => Effect.Effect<void>
   readonly scope: Scope.Scope
 }
 
@@ -120,9 +122,11 @@ export const ecouter = Effect.fn("KuaRefus.ecouter")(function* (moteur: Moteur) 
     const tete = yield* racine(moteur.sessions, yield* moteur.sessions.get(refusee))
     const famille = yield* descendance(tete)
     const pause = yield* Deferred.make<void>()
+    // La famille est déjà arrêtée plus bas : l'arrêter une seconde fois ferait oublier une commande envoyée entre les deux.
+    const stop: Arret = (id, travail) => (famille.includes(id) ? travail : moteur.control.stop(id, travail))
     const arret = Deferred.succeed(pause, undefined).pipe(
       Effect.andThen(finDuTour(refusee)),
-      Effect.andThen(moteur.cancel(tete)),
+      Effect.andThen(moteur.cancel(tete, stop)),
       Effect.andThen(fermerLesCartes(famille)),
     )
     // Chaque `stop` pose sa pause, puis joue la suite : la dernière venue, `arret`, les trouve toutes posées.
