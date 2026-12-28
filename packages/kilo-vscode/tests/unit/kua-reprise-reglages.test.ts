@@ -183,10 +183,13 @@ describe("kua reprise reglages", () => {
       { key: "cmd+shift+k", command: "b.moi" },
       { key: "ctrl+k ctrl+s", command: "c.moi" },
       { key: "cmd+u", command: "-d.retire" },
+      { key: "cmd+i", command: "g.texte", args: { texte: "à moi" } },
     ]
     ecrire(s.chez("keybindings.json"), [
       { key: "cmd+j", command: "autre.condition", when: "editorTextFocus" },
       { key: "cmd+j", command: "-a.moi" },
+      { command: "-b.moi" },
+      { key: "cmd+i", command: "g.texte", args: { texte: "autre" } },
       { key: "Shift+Meta+K", command: "autre.ordre" },
       { key: "ctrl+k", command: "autre.debut" },
       { key: "cmd+u", command: "d.retire" },
@@ -203,11 +206,13 @@ describe("kua reprise reglages", () => {
     ])
     expect(raisons(laisses)).toEqual([
       "-a.moi touche",
+      "-b.moi touche",
       "autre.condition touche",
       "autre.debut touche",
       "autre.ordre touche",
       "autre.suite touche",
       "d.retire touche",
+      "g.texte touche",
     ])
   })
 
