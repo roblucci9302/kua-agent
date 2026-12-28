@@ -736,6 +736,21 @@ Modifié :
   Un tour bloqué sans erreur (refus, question ou proposition écartée) rend « stop » avant de regarder si la conversation est
   pleine : ni résumé, ni suite du même tour. Le résumé se fait au message suivant, par le chemin ordinaire de Kilo.
 
+- Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent
+  refusé, celui qui l'a envoyé et ses frères, à toute profondeur. Module : `packages/opencode/src/kua/refus-famille.ts`. La
+  pause est posée sur la famille avant que l'agent n'apprenne le refus : un message écrit juste après part, une fois l'arrêt
+  fini. L'agent refusé range le refus et finit son tour de lui-même (jamais « interrompu ») ; le reste est arrêté par le Stop
+  de Kilo, et les cartes encore ouvertes se ferment. Résultat d'arrière-plan, réveil et cron ne relancent rien jusqu'au
+  prochain message, comme après Stop. Modifié (`kua_change`) : `permission/index.ts` (l'annonce de la réponse porte la
+  marque), `session/processor.ts` (le clic arrête aussi un agent secondaire ; un outil encore en marche n'est plus attendu),
+  `session/prompt.ts` (l'écoute, le suivi d'un tour, aucune demande au modèle pour une conversation en pause). Inchangés : un
+  refus avec un message, une règle qui interdit, `continue_loop_on_deny`, une question écartée, et une réponse automatique
+  (`interactive` absent : `kilo run`), après laquelle un agent secondaire continue comme chez Kilo. Essais :
+  `test/kua/refus-arrete-tout.test.ts` (`kua refus famille`).
+  **Limites connues.** Comme avec Stop, un message mis en file avant le refus reste dans le fil sans être traité, et un réveil
+  unique qui sonne pendant la pause est perdu. Les frères sont arrêtés une fois fini le tour de l'agent refusé : un outil qui
+  tarderait à rendre la main après un refus les retient d'autant ; Stop y met fin.
+
 - Carte d'erreur (N5b) : `webview-ui/src/components/chat/ErrorDisplay.tsx` rend `CarteErreurKua` comme carte
   de repli, à la place de la carte de Kilo (texte brut, repli « Détails ») ; les cas propres à Kilo (`Match`,
   dont `ProviderAuthError` avec `canAuth()`) ne changent pas. Ses imports devenus inutiles (`Card`,

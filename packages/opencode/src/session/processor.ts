@@ -37,6 +37,7 @@ import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
+import { KuaRefus } from "@/kua/refus-famille" // kua_change
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
 
@@ -161,6 +162,7 @@ const layer = Layer.effect(
         // kilocode_change end
       }
       let aborted = false
+      let refuse = false // kua_change: the user clicked "reject" on a tool of this step
       const ac = new AbortController() // kilocode_change — abort controller for offline handler
       let attempt = KiloSessionProcessor.attempt() // kilocode_change
 
@@ -179,6 +181,11 @@ const layer = Layer.effect(
       // kilocode_change end
 
       const settleToolCall = Effect.fn("SessionProcessor.settleToolCall")(function* (toolCallID: string) {
+        // kua_change: a click on "reject" stops this agent, sub-agent or not
+        if (KuaRefus.regler(ctx.sessionID, ctx.assistantMessage.id, toolCallID) && ctx.shouldBreak) {
+          ctx.blocked = true
+          refuse = true
+        }
         const done = ctx.toolcalls[toolCallID]?.done
         delete ctx.toolcalls[toolCallID]
         delete ctx.toolmeta[toolCallID] // kilocode_change
@@ -313,6 +320,7 @@ const layer = Layer.effect(
           },
         })
         // kilocode_change start
+        // kua_change: a sub-agent goes on only after a refusal nobody clicked; `settleToolCall` stops it after a click
         if (
           (error instanceof PermissionV1.RejectedError && !(yield* session.get(ctx.sessionID)).parentID) ||
           error instanceof Question.RejectedError ||
@@ -1033,7 +1041,13 @@ const layer = Layer.effect(
                   stream.pipe(
                     Stream.tap((event) => handleEvent(event)),
                     Stream.tap(() => Effect.sync(() => guard.touch())),
-                    Stream.takeUntil(() => ctx.needsCompaction),
+                    // kua_change: after a refusal, the tools still running are not waited for
+                    Stream.takeUntil(
+                      () =>
+                        ctx.needsCompaction ||
+                        (refuse &&
+                          KuaRefus.resteUnOutil(ctx.sessionID, ctx.assistantMessage.id, Object.keys(ctx.toolcalls))),
+                    ),
                     Stream.runDrain,
                   ),
                 ),

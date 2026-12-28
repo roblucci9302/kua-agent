@@ -104,6 +104,7 @@ import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
 import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
+import { KuaRefus } from "@/kua/refus-famille" // kua_change
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -236,6 +237,7 @@ export const layer = Layer.effect(
       prompt: (input, ticket) => prompt(input, ticket),
     })
     // kilocode_change end
+    yield* KuaRefus.ecouter({ events, sessions, permission, config, control, cancel, scope }) // kua_change: a refusal is a Stop
 
     // kilocode_change start - preserve configured reference mentions on the Core reference architecture
     const resolveReferenceParts = Effect.fnUntraced(function* (template: string, skip = new Set<string>()) {
@@ -1561,6 +1563,7 @@ export const layer = Layer.effect(
       const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
 
       while (true) {
+        if (yield* control.paused(sessionID)) break // kua_change: stopped by a refusal in the family, no further model call
         yield* status.set(sessionID, { type: "busy" })
         yield* Effect.logInfo("loop", { "session.id": sessionID, step })
 
@@ -2057,7 +2060,7 @@ export const layer = Layer.effect(
             }),
           })
         }),
-      )
+      ).pipe(KuaRefus.pendant(input.sessionID)) // kua_change
     })
     // kilocode_change end
 

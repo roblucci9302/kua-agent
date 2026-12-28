@@ -23,6 +23,7 @@ import { ExternalDirectoryPermission } from "@/kilocode/permission/external-dire
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
 import { suffit } from "@/kua/pages" // kua_change: M12c-2
+import { KuaRefus } from "@/kua/refus-famille" // kua_change: a click on "reject" stops the whole family
 import { pourLeJournal } from "@/kua/recherche" // kua_change: a search is not written to the log
 import { ceder, neeDUneRegle, permisSansCarte, sansMarque } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
@@ -422,11 +423,17 @@ const layer = Layer.effect(
       // kilocode_change end
 
       pending.delete(input.requestID)
-      yield* events.publish(Event.Replied, {
-        sessionID: existing.info.sessionID,
-        requestID: existing.info.id,
-        reply: input.reply,
-      })
+      // kua_change: `arret` marks a refusal that stops the whole family; its listener is done before the agent learns of it
+      const arret = KuaRefus.noter(input, existing.info, pending.values())
+      yield* events.publish(
+        Event.Replied,
+        {
+          sessionID: existing.info.sessionID,
+          requestID: existing.info.id,
+          reply: input.reply,
+        },
+        arret,
+      )
 
       if (input.reply === "reject") {
         yield* Deferred.fail(
