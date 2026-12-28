@@ -807,6 +807,36 @@ class CapacitesDeux(unittest.TestCase):
             self.assertEqual(decider(fini)["texte"], faux_modele.REPONSE_CORRIGEE)
             self.assertEqual(decider(messages, noms=())["type"], "texte")
 
+    def test_refus_famille_deux_agents_une_commande_et_un_travail_borne(self):
+        decider = lambda suite, noms=("task", "bash", "read"): self.decider(suite, noms=noms)
+        principal = [self.demande("kua-scenario:refus-famille Lance.")]
+        r = decider(principal)
+        self.assertEqual([nom for nom, _ in r["appels"]], ["task", "task"])
+        consignes = [a["prompt"].split()[0] for _, a in r["appels"]]
+        self.assertEqual(consignes, ["kua-scenario:refus-famille-a", "kua-scenario:refus-famille-b"])
+        a = [self.demande("kua-scenario:refus-famille-a Va.")]
+        r = decider(a)
+        self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", faux_modele.COMMANDE_FAMILLE))
+        self.assertIn(faux_modele.FICHIER_FAMILLE, faux_modele.COMMANDE_FAMILLE)
+        self.assertEqual(decider(a + self.appel("bash", "refusé"))["type"], "texte")
+        # Le second agent : un geste différent à chaque fois (trois pareils demanderaient un accord), puis il s'arrête.
+        b = [self.demande("kua-scenario:refus-famille-b Va.")]
+        gestes = []
+        for _ in range(faux_modele.GESTES_MAX):
+            r = decider(b)
+            self.assertEqual((r["nom"], r["arguments"]["filePath"]), ("read", os.path.join(DOSSIER, "exemple.ts")))
+            gestes.append(r["arguments"]["limit"])
+            b += self.appel("read", "lu")
+        self.assertEqual(len(set(gestes)), faux_modele.GESTES_MAX)
+        self.assertEqual(r["delai"], faux_modele.DELAI_GESTE_S)
+        self.assertEqual(decider(b)["type"], "texte")
+        # Toute demande qui viendrait ensuite a sa réponse ; celle du nouveau message laisse le temps d'un geste.
+        self.assertEqual(decider(principal + self.appel("task", "fini"))["type"], "texte")
+        r = decider(principal + [self.demande("kua-scenario:refus-famille-suite Et maintenant ?")])
+        self.assertEqual(r["texte"], faux_modele.REPONSE_SUITE)
+        self.assertGreater(r["delai"], 2 * faux_modele.DELAI_GESTE_S)
+        self.assertEqual(decider(principal, noms=())["type"], "texte")
+
     def test_serveur_de_fond_lance_puis_relance_avec_et_sans_demande(self):
         lancer = self.demande("kua-scenario:fond-lancer Lance.")
         r = self.decider([lancer])
