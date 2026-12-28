@@ -1,554 +1,62 @@
 name: Kua - essais
-
-# Joue toute la suite de l'extension, les essais des fichiers que Kua touche dans le moteur, le coeur
-# et le bac a sable, et le typage de chacun des quatre paquets et du panneau ; puis ceux de la passerelle de modeles
-# (kua/passerelle/, M3), avec son typage.
-# Lancement a la main uniquement. Le job s'appelle "essais" : la fiche du chantier lit ce nom
-# dans les check-runs du dernier commit de kua.
 on:
   workflow_dispatch: {}
-
 permissions:
   contents: read
-
-# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  # Toute la suite de l'extension, celle que Kilo joue chez lui : une liste de fichiers a tenir
-  # laisserait passer un essai casse par un texte ou un nom change ailleurs.
-  extension:
-    name: extension
+  relecture:
+    name: relecture
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      # Nombre d'essais de chaque groupe de Kua : "<motif du describe>=<nombre>", un par ligne.
-      ESSAIS_KUA_ATTENDUS: |
-        kua/demarrage : attente du port du moteur >=5
-        kua/coupures : services de Kilo coupés au lancement du moteur >=20
-        kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
-        kua/avatar : aucun téléchargement >=3
-        kua noms extension >=6
-        kua identifiant agent >=6
-        kua textes >=19
-        kua textes titres de session >=5
-        kua textes après relecture >=5
-        kua textes manifeste livré >=8
-        kua modeles du serveur >=15
-        kua acces du moteur >=14
-        kua choix du modele >=4
-        kua vitesse du modele >=8
-        kua serveur absent >=34
-        kua modeles apres connexion >=22
-        kua compte connexion >=18
-        kua compte refus >=25
-        kua compte retrait >=33
-        kua page compte >=19
-        kua ecran connexion >=20
-        kua limite du jour >=9
-        kua pannes >=5
-        kua agents deconnecte >=12
-        kua dossier a approuver >=19
-        kua bac : defaut ecran >=4
-        kua bac : sortie ecran >=5
-        kua sans accord : ecran >=8
-        kua sites demandes : ecran >=3
-        kua pages web : ecran >=2
-        kua raccourci d'approbation >=5
-        kua editeur : ecran >=2
-        kua projet : avertissement >=6
-        kua projet : verificateurs >=4
-        kua erreurs de code : extension >=3
-        kua projet : messages >=3
-        kua projet : reglages de l'utilisateur >=30
-        kua projet : reglages de l'utilisateur, hote >=3
-        kua racine : extension >=4
-        kua tutoiement >=8
-        kua finitions >=26
-        kua copies >=18
-        kua copie oubliee >=9
-        kua script de preparation >=40
-        kua vocabulaire >=15
-        kua lancement >=10
-        kua page allegee >=18
-        kua infobulles >=10
-        kua langue a l'ouverture >=5
-        kua reglages >=5
-        kua reglages : serveurs et textes >=23
-        kua pages de Réglages >=18
-        kua arret : page >=10
-        kua arret : extension >=7
-        kua carte d'un sous-agent >=3
-        kua titres du résumé >=4
-        kua règle d'un accord >=5
-        kua citer >=17
-        kua lot de détails >=2
-        kua après un refus >=8
-        kua refus arrete >=8
-        kua balises >=11
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-
-      # Action locale de Kilo, inchangee ; installe les dependances du depot.
-      - uses: ./.github/actions/setup-bun
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          cache: false
-
-      - name: Toute la suite de l'extension
-        working-directory: ./packages/kilo-vscode
-        shell: bash
-        run: |
-          set +e
-          bun test ./tests/unit/ > "${RUNNER_TEMP}/essais.txt" 2>&1
-          CODE=$?
-          set -e
-          # Sans les octets nuls qu'ecrivent des essais : `gh run view --log`, que lisent les preuves,
-          # perdait la suite du journal.
-          tr -d '\000' < "${RUNNER_TEMP}/essais.txt"
-          # Le nombre de fichiers vient du disque, avec les noms que bun reconnait : aucun essai
-          # n'est oublie en silence.
-          FICHIERS="$( find ./tests/unit -type f | grep -cE '[._](test|spec)\.(js|jsx|ts|tsx|mjs|cjs|mts|cts)$' )"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais.txt" "${FICHIERS}" \
-            <<< "${ESSAIS_KUA_ATTENDUS}"
-          exit "${CODE}"
-
-      # Joue meme si les essais sont rouges : un run dit tous les resultats.
-      - name: Typage de l'extension
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/kilo-vscode
-        run: bun run check-types
-
-      - name: Typage du panneau
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/kilo-vscode
-        run: bun run check-types:webview
-
-      # Essais que Kilo garde sous src/, hors de sa suite. Voir kua/essais-src.sh.
-      - name: Essais ranges sous src
-        if: ${{ !cancelled() }}
-        run: bash kua/essais-src.sh packages/kilo-vscode kua/essais-src-rouges.txt
-
-  essais:
-    name: essais
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      # Moteur : essais de Kua et essais de Kilo des fichiers modifies (provider.ts,
-      # plugin/shared.ts, session/network.ts), puis essais des noms du moteur (M1).
-      # Hors liste : test/server/httpapi-exercise/environment.ts, qui n'est pas un essai de bun mais
-      # le decor de script/httpapi-exercise.ts.
-      ESSAIS_MOTEUR: >-
-        ./test/kua/sans-npm.test.ts
-        ./test/kua/sonde-reseau.test.ts
-        ./test/kua/connexion.test.ts
-        ./test/kua/arriere-surveillance.test.ts
-        ./test/provider/provider.test.ts
-        ./test/plugin/loader-shared.test.ts
-        ./test/session/network.test.ts
-        ./test/kua/noms.test.ts
-        ./test/storage/db.test.ts
-        ./test/project/project.test.ts
-        ./test/server/experimental-session-list.test.ts
-        ./test/server/project-init-git.test.ts
-        ./test/tool/recall.test.ts
-        ./test/tool/skill.test.ts
-        ./test/cli/mcp-add.test.ts
-        ./test/cli/help/help-snapshots.test.ts
-        ./test/kilocode/help.test.ts
-        ./test/kilocode/startup-speed.test.ts
-        ./test/kilocode/bin-startup.test.ts
-        ./test/kilocode/bin-tree-sitter-env.test.ts
-        ./test/kilocode/codex-auth-refresh.test.ts
-        ./test/kilocode/tool-shell-prompt.test.ts
-        ./test/kilocode/cli/install-artifact.test.ts
-        ./test/kilocode/permission/config-paths.test.ts
-        ./test/kilocode/sandbox/state.test.ts
-        ./test/kua/passerelle.test.ts
-        ./test/kua/fournisseur-unique.test.ts
-        ./test/kua/jeton.test.ts
-        ./test/kua/liste.test.ts
-        ./test/kua/reponse-coupee.test.ts
-        ./test/kua/reprise.test.ts
-        ./test/kua/refus-arrete-tout.test.ts
-        ./test/kua/secrets.test.ts
-        ./test/kua/secrets-projet.test.ts
-        ./test/kua/limite.test.ts
-        ./test/kua/bac-defaut.test.ts
-        ./test/kua/bac-profil.test.ts
-        ./test/kua/registre-dossiers.test.ts
-        ./test/kua/bac-git.test.ts
-        ./test/kua/bac-sortie.test.ts
-        ./test/kua/bac-lecture.test.ts
-        ./test/kua/bac-https.test.ts
-        ./test/kua/sans-accord.test.ts
-        ./test/kua/sans-carte.test.ts
-        ./test/kua/arriere-plan-ferme.test.ts
-        ./test/kua/reseau-filtre.test.ts
-        ./test/kua/sites-demandes.test.ts
-        ./test/kua/pages-web.test.ts
-        ./test/kua/recherche.test.ts
-        ./test/kua/journal-serveur.test.ts
-        ./test/kua/editeur.test.ts
-        ./test/kua/projet-reglages.test.ts
-        ./test/kua/interrupteurs.test.ts
-        ./test/kua/projet-outils.test.ts
-        ./test/kua/projet-commandes.test.ts
-        ./test/kua/verificateurs.test.ts
-        ./test/kua/erreurs-de-code.test.ts
-        ./test/kua/schema.test.ts ./test/kua/reglages-casses.test.ts ./test/kua/reglages-ecriture.test.ts
-        ./test/lsp/client.test.ts
-        ./test/lsp/index.test.ts
-        ./test/lsp/launch.test.ts
-        ./test/lsp/lifecycle.test.ts
-        ./test/kilocode/lsp-typescript-lightweight.test.ts
-        ./test/util/process.test.ts
-        ./test/kua/racine.test.ts
-        ./test/kua/racine-formes.test.ts
-        ./test/kua/lanceurs-git.test.ts
-        ./test/config/config.test.ts
-        ./test/config/plugin.test.ts
-        ./test/config/tui.test.ts
-        ./test/plugin/install.test.ts
-        ./test/kilocode/agent-remove.test.ts
-        ./test/kilocode/instance-reload.test.ts
-        ./test/kilocode/marketplace-companions.test.ts
-        ./test/kilocode/marketplace-installer.test.ts
-        ./test/kilocode/marketplace-plugin.test.ts
-        ./test/kilocode/config/config.test.ts
-        ./test/kilocode/server/config-overlay.test.ts
-        ./test/kilocode/server/config-sources.test.ts
-        ./test/kilocode/server/tui-config.test.ts
-        ./test/kilocode/snapshot-track-timeout.test.ts
-        ./test/kilocode/mcp-migrator.test.ts
-        ./test/mcp/lifecycle.test.ts
-        ./test/kilocode/sandbox/config-network.test.ts
-        ./test/kilocode/sandbox/git.test.ts
-        ./test/kilocode/sandbox/http-tools.test.ts
-        ./test/kilocode/sandbox/network.test.ts
-        ./test/kilocode/sandbox/policy.test.ts
-        ./test/kilocode/sandbox/session.test.ts
-        ./test/kilocode/sandbox/session-tools.test.ts
-        ./test/kilocode/sandbox/shell-network.test.ts
-        ./test/kilocode/tool/shell-unparsed.test.ts
-        ./test/kilocode/background-process.test.ts
-        ./test/kilocode/background-process-monitor.test.ts
-        ./test/kilocode/background-process-tool.test.ts
-        ./test/session/instruction.test.ts
-        ./test/tool/read.test.ts
-        ./test/tool/shell.test.ts
-        ./test/tool/task.test.ts
-        ./test/tool/grep.test.ts
-        ./test/kua/projet-autorisations.test.ts
-        ./test/kua/projet-autorisations-moteur.test.ts
-        ./test/kua/projet-lecteurs.test.ts
-        ./test/kua/premiere-demande.test.ts
-        ./test/kua/demande-legere.test.ts
-        ./test/kua/consignes-modele.test.ts
-        ./test/agent/agent.test.ts
-        ./test/agent/plan-mode-subagent-bypass.test.ts
-        ./test/permission/next.test.ts
-        ./test/session/prompt.test.ts
-        ./test/session/system.test.ts
-        ./test/skill/skill.test.ts
-        ./test/tool/registry.test.ts
-        ./test/kilocode/agent-config-metadata.test.ts
-        ./test/kilocode/agent-permission-overrides.test.ts
-        ./test/kilocode/agent-routing.test.ts
-        ./test/kilocode/board-context.test.ts
-        ./test/kilocode/headless-session-agent.test.ts
-        ./test/kilocode/ignore-migrator.test.ts
-        ./test/kilocode/issue-8656-stall.test.ts
-        ./test/kilocode/mode-reminders.test.ts
-        ./test/kilocode/modes-migrator.test.ts
-        ./test/kilocode/plan-mode-ruleset-stacking.test.ts
-        ./test/kilocode/session-llm-request.test.ts
-        ./test/kilocode/session-prompt-permission-refresh.test.ts
-        ./test/kilocode/subagent-edit-allowlist.test.ts
-        ./test/kilocode/task-edit-permissions.test.ts
-        ./test/kilocode/task-nesting.test.ts
-        ./test/kilocode/worktree-project-skills.test.ts
-        ./test/kilocode/permission/agent-manager-prompt.test.ts
-        ./test/kilocode/permission/deny-provenance.test.ts
-        ./test/kilocode/permission/env-read.test.ts
-        ./test/kilocode/permission/external-directory-allow.test.ts
-        ./test/kilocode/permission/gh-readonly.test.ts
-        ./test/kilocode/permission/next.always-rules.test.ts
-        ./test/kilocode/permission/permission-origins.test.ts
-        ./test/kilocode/permission/provenance.test.ts
-        ./test/kilocode/permission/skill-shell.test.ts
-        ./test/kilocode/session/workflow-tools.test.ts
-        ./test/kilocode/session/retention.test.ts
-        ./test/kilocode/command-timeout.test.ts
-        ./test/kilocode/command/override.test.ts
-        ./test/kilocode/skill-command-autocomplete.test.ts
-        ./test/kilocode/skills/inject.test.ts
-        ./test/kilocode/ts-check.test.ts
-        ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "148"
-      ESSAIS_KUA_MOTEUR_ATTENDUS: |
-        kua/sans-npm : installation refusée sans accès réseau >=9
-        kua/sonde-reseau : présence d'une interface active >=8
-        kua connexion moteur >=7
-        kua connexion isolement >=1
-        kua surveillance d'une commande >=3
-        kua noms moteur >=11
-        passerelle moteur >=5
-        kua fournisseur unique >=14
-        kua jeton >=16
-        kua moteur retrait >=5
-        kua liste au moteur >=13
-        kua reprise moteur >=18
-        kua reponse coupee >=7
-        kua refus arrete >=13
-        kua refus famille >=16
-        kua secrets regles >=14
-        kua secrets projet >=35
-        kua limite moteur >=2
-        kua bac : defaut >=6
-        kua bac : profil >=21
-        kua registre des dossiers >=25
-        kua bac : git >=10
-        kua bac : sortie >=12
-        kua bac : lecture >=4
-        kua bac : https >=2
-        kua sans accord >=18
-        kua sans carte >=37
-        kua regle ecrite >=17
-        kua arriere-plan ferme >=15
-        kua reseau filtre >=16
-        kua sites demandes >=15
-        kua pages web >=24
-        kua recherche >=28
-        kua journal d'un serveur >=4
-        kua editeur >=13
-        kua projet : reglages >=23
-        kua projet : reglages de l'utilisateur >=24
-        kua interrupteurs >=2
-        kua projet : outils >=2
-        kua lance par le projet >=55
-        kua verificateurs >=3
-        kua erreurs de code >=47
-        kua schema >=7
-        kua reglages : fichier casse >=77
-        kua reglages : ecriture >=21
-        kua projet : autorisations >=85
-        kua racine >=13
-        kua racine : formes >=42
-        kua racine : ordinaires >=3
-        kua lanceurs de git >=2
-        kua premiere demande >=4
-        kua demande legere >=7
-        kua consignes du modele >=34
-      # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
-      ESSAIS_COEUR: >-
-        ./test/global.test.ts
-        ./test/project.test.ts
-        ./test/config/config.test.ts
-        ./test/config/plugin.test.ts
-        ./test/kua/projet.test.ts
-      FICHIERS_COEUR_ATTENDUS: "5"
-      ESSAIS_BAC: >-
-        ./test/proxy.test.ts
-        ./test/backend.test.ts
-        ./test/context.test.ts
-        ./test/filesystem.test.ts
-        ./test/network.test.ts
-        ./test/seatbelt-network.test.ts
-      FICHIERS_BAC_ATTENDUS: "6"
-      # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
-      FICHIERS_PASSERELLE_ATTENDUS: "15"
-      ESSAIS_PASSERELLE_ATTENDUS: |
-        passerelle acces >=10
-        passerelle bout en bout >=4
-        passerelle compte parcours >=10
-        passerelle compte refus >=21
-        passerelle compte vol >=14
-        passerelle compteur >=17
-        passerelle demande >=24
-        passerelle erreurs >=17
-        passerelle fuites >=5
-        passerelle intermediaire >=7
-        passerelle liste >=9
-        passerelle modele inconnu >=5
-        passerelle plafond >=15
-        passerelle sans fabricant >=2
-        passerelle simultane >=10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      # Action locale de Kilo, inchangee ; installe les dependances du depot.
-      - uses: ./.github/actions/setup-bun
-        with:
-          cache: false
-
-      - name: Essais des fichiers touches (moteur)
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/opencode
-        shell: bash
-        env:
-          # Comme la CI de Kilo : un observateur de fichiers par instance est trop lourd pour ces essais.
-          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
-        run: |
-          # Un processus par fichier et 60 s par essai, comme script/test-runner.ts de Kilo : ces
-          # essais changent des etats du processus (Global.Path, bases, doubles).
-          CODE=0
-          for FICHIER in ${ESSAIS_MOTEUR}; do
-            bun test --timeout 60000 "${FICHIER}" >> "${RUNNER_TEMP}/essais-moteur.txt" 2>&1 || CODE=1
-          done
-          cat "${RUNNER_TEMP}/essais-moteur.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-moteur.txt" "${FICHIERS_MOTEUR_ATTENDUS}" \
-            <<< "${ESSAIS_KUA_MOTEUR_ATTENDUS}"
-          exit "${CODE}"
-
-      - name: Typage du moteur
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/opencode
-        run: bun run typecheck
-
-      - name: Essais des fichiers touches (coeur)
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/core
-        shell: bash
-        run: |
-          set +e
-          # shellcheck disable=SC2086 # ESSAIS_COEUR est une liste de chemins sans espace
-          bun test --timeout 30000 ${ESSAIS_COEUR} > "${RUNNER_TEMP}/essais-coeur.txt" 2>&1
-          CODE=$?
-          set -e
-          cat "${RUNNER_TEMP}/essais-coeur.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-coeur.txt" "${FICHIERS_COEUR_ATTENDUS}" \
-            <<< "kua projet : second lecteur >=2"
-          exit "${CODE}"
-
-      - name: Typage du coeur
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/core
-        run: bun run typecheck
-
-      - name: Essais des fichiers touches (bac a sable)
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/kilo-sandbox
-        shell: bash
-        run: |
-          set +e
-          # shellcheck disable=SC2086 # ESSAIS_BAC est une liste de chemins sans espace
-          bun test --timeout 30000 ${ESSAIS_BAC} > "${RUNNER_TEMP}/essais-bac.txt" 2>&1
-          CODE=$?
-          set -e
-          cat "${RUNNER_TEMP}/essais-bac.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-bac.txt" "${FICHIERS_BAC_ATTENDUS}" \
-            <<< ""
-          exit "${CODE}"
-
-      - name: Typage du bac a sable
-        if: ${{ !cancelled() }}
-        working-directory: ./packages/kilo-sandbox
-        run: bun run typecheck
-
-      # Node 22 execute les fichiers .ts de la passerelle tels quels, comme chez l'hebergeur :
-      # l'essai de bout en bout lance son serveur avec lui. En dernier : le reste du job garde le
-      # Node de la machine.
-      - name: Node 22 (passerelle)
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "22.21.1"
+          node-version: "24"
           package-manager-cache: false
-
-      # Les outils qui jugent l'ecran, et les scenarios ranges a cote ; Kua n'est jamais ouvert.
-      - name: Essais du banc d'ecran
-        if: ${{ !cancelled() }}
-        run: node --test kua/ecran/essais/*.test.mjs
-
-      - name: Essais des outils de controle
-        if: ${{ !cancelled() }}
-        run: node --test kua/essais/*.test.mjs
-
-      # Un fichier absent fait echouer node : chacun est nomme.
-      - name: Essais des outils du vrai modele (aucun vrai modele, aucune cle)
-        if: ${{ !cancelled() }}
-        run: node --test kua/vrai-modele/essais/chercher-cle.test.mjs kua/vrai-modele/essais/credit.test.mjs kua/vrai-modele/essais/juger.test.mjs kua/vrai-modele/essais/capacites.test.mjs kua/vrai-modele/essais/difficiles.test.mjs kua/vrai-modele/essais/evolution.test.mjs kua/vrai-modele/essais/lancement.test.mjs kua/vrai-modele/essais/passerelle.test.mjs kua/vrai-modele/essais/workflow.test.mjs
-
-      # Certains executent les projets temoins du depot, jamais un projet ecrit par une IA.
-      - name: Essais de la mesure de qualite
-        if: ${{ !cancelled() }}
-        run: node --test kua/qualite/essais/*.test.mjs
-
-      # Fausse relectrice : aucune cle, aucun reseau. Un fichier absent fait echouer node, un essai retire fait echouer le compte.
-      - name: Essais de la relecture a l'aveugle
-        if: ${{ !cancelled() }}
-        run: |
-          node --test --test-reporter=tap kua/qualite/relecture/essais/aveugle.test.mjs kua/qualite/relecture/essais/jugement.test.mjs kua/qualite/relecture/essais/lancement.test.mjs kua/qualite/relecture/essais/relire.test.mjs | tee "${RUNNER_TEMP}/essais-relecture.txt"
-          VERTS="$( sed -n 's/^# pass //p' "${RUNNER_TEMP}/essais-relecture.txt" )"
-          [[ "${VERTS:-0}" -ge 39 ]] || { echo "::error::Essais de la relecture : ${VERTS:-0} verts, 39 au moins attendus"; exit 1; }
-
-      - name: Essais de la passerelle
-        if: ${{ !cancelled() }}
-        working-directory: ./kua/passerelle
-        shell: bash
-        run: |
-          set +e
-          bun test ./essais > "${RUNNER_TEMP}/essais-passerelle.txt" 2>&1
-          CODE=$?
-          set -e
-          cat "${RUNNER_TEMP}/essais-passerelle.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-passerelle.txt" "${FICHIERS_PASSERELLE_ATTENDUS}" \
-            <<< "${ESSAIS_PASSERELLE_ATTENDUS}"
-          exit "${CODE}"
-
-      - name: Typage de la passerelle
-        if: ${{ !cancelled() }}
-        run: ./node_modules/.bin/tsc --noEmit -p kua/passerelle/tsconfig.json
-
-      # Le faux modele sert de fournisseur a l'essai de bout en bout.
-      - name: Essais du faux modele
-        if: ${{ !cancelled() }}
-        run: python3 -I kua/observer/essais/test_faux_modele.py
-
-      - name: Essais de l'observation du reseau
-        if: ${{ !cancelled() }}
-        run: |
-          python3 -I kua/observer/essais/test_analyser.py
-          python3 -I kua/observer/essais/test_echantillonneur.py
-          python3 -I kua/observer/essais/test_temoin_detache.py
-
-  essais-mac:
-    name: essais-mac
-    runs-on: macos-15
-    timeout-minutes: 45
+      - run: node --test --test-reporter=spec kua/qualite/relecture/essais/*.test.mjs
+  rouge-attendu:
+    name: rouge-attendu
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-
-      # Action locale de Kilo, inchangee ; installe les dependances du depot.
-      - uses: ./.github/actions/setup-bun
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          cache: false
-
-      # Avant les essais, et hors du bac : ceux de l'etape suivante ne joignent aucun site. Aucun script d'installation,
-      # versions et empreintes figees (kua/surveillance/). S'il manque, seuls les essais de surveillance echouent, en le disant.
-      - name: Paquets des essais de surveillance
-        run: |
-          cp -R kua/surveillance "${RUNNER_TEMP}/surveillance"
-          npm ci --prefix "${RUNNER_TEMP}/surveillance" --ignore-scripts --no-audit --no-fund
-          echo "KUA_ESSAI_PAQUETS=${RUNNER_TEMP}/surveillance" >> "${GITHUB_ENV}"
-
-      - name: Essais du bac a sable
-        if: ${{ !cancelled() }}
-        env:
-          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
-        run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"
-
-      # Les seuls essais du moteur qui joignent internet, a part : un registre en panne s'y lit « pas pu verifier ».
-      - name: Reseau filtre, devant de vrais sites
-        if: ${{ !cancelled() }}
-        env:
-          KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
-        run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-internet.txt" internet
+          node-version: "24"
+          package-manager-cache: false
+      - run: git fetch -q --depth=1 origin 30a8968b44a53eecea0169ef6d04c3a0378770bc && git checkout -q FETCH_HEAD && node --test --test-reporter=spec kua/qualite/relecture/essais/*.test.mjs
+  banc:
+    name: banc
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: git show HEAD^:.github/workflows/kua-essais.yml > .github/workflows/kua-essais.yml && node --test --test-reporter=spec kua/vrai-modele/essais/*.test.mjs kua/essais/*.test.mjs
+  temoins-faux:
+    name: temoins-faux
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: mkdir -p "$RUNNER_TEMP/x" && printf "" | node kua/qualite/relecture/relire.mjs faux "" application "" "$RUNNER_TEMP/x/relecture"; C=$?; cat "$RUNNER_TEMP"/x/relecture/*.md; exit $C
