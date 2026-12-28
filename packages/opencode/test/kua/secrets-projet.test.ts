@@ -682,10 +682,11 @@ describe("kua secrets projet", () => {
   it.live("un fichier inchangé n'est lu qu'une fois ; changé, il l'est une fois de plus, et l'ancienne valeur reste masquée", () =>
     Effect.gen(function* () {
       const { dossier, projet } = yield* ouvrirProjet()
-      poser(dossier, { ".env": ENV, "node_modules/p/.env": ENV, "a/b/c/d/.env": "PORT=1\n" })
+      poser(dossier, { ".env": ENV, "node_modules/p/.env": ENV, "a/b/c/d/e/f/.env": `API_KEY=${AUTRE}\n` })
       for (let tour = 0; tour < 20; tour++) yield* Effect.promise(() => projet.regarder())
-      // Celui du projet et le quatrième dossier ; pas les paquets.
+      // Celui du projet et le plus profond ; pas les paquets.
       expect(projet.lectures).toBe(2)
+      expect(projet.masquer(AUTRE)).toBe(DITE)
       expect(projet.parcours).toBe(20)
       const neuve = [...MORCEAUX].reverse().join("")
       writeFileSync(path.join(dossier, ".env"), `API_KEY=${neuve}\n`)
@@ -694,9 +695,10 @@ describe("kua secrets projet", () => {
       expect(projet.lectures).toBe(3)
       expect(projet.masquer(`${CLE} ${neuve}`)).toBe(`${DITE} ${DITE}`)
       // Un regard léger voit le fichier connu changer, sans nouveau parcours.
-      writeFileSync(path.join(dossier, ".env"), `API_KEY=${AUTRE}\n`)
+      const derniere = `${AUTRE}7Lk`
+      writeFileSync(path.join(dossier, ".env"), `DERNIERE_KEY=${derniere}\n`)
       yield* Effect.promise(() => projet.regarder(false))
-      expect(projet.masquer(AUTRE)).toBe(DITE)
+      expect(projet.masquer(derniere)).toBe("[valeur de DERNIERE_KEY masquée par Kua]")
       expect(projet.parcours).toBe(21)
       expect(projet.aDire()).toBeUndefined()
     }),
@@ -731,10 +733,9 @@ describe("kua secrets projet", () => {
     }),
   )
 
-  it.live("un dossier trop profond, un dossier qui ne se liste pas, un .env qui n'est pas un texte : dits une fois", () =>
+  it.live("un dossier qui ne se liste pas, un .env qui n'est pas un texte : dits une fois", () =>
     Effect.gen(function* () {
       for (const [fichiers, ferme, attendu] of [
-        [{ "a/b/c/d/e/.env": ENV }, undefined, "folders too deep"],
         [{ "ferme/.env": ENV }, "ferme", "ferme"],
         [{ ".env.nul": "A=1\0\n", "presentation.key": "K\0\n" }, undefined, ".env.nul"],
       ] as const) {
