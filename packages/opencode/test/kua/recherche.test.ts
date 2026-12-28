@@ -1,4 +1,5 @@
-// kua_change: la recherche web passe à l'autre service gratuit quand le premier refuse, et tous les modèles l'ont dans Kua.
+// kua_change: la recherche web part par Parallel (Exa avec la clé de l'utilisateur), passe une fois à l'autre service gratuit
+// quand le premier refuse, et tous les modèles l'ont dans Kua.
 //
 // La couture : la chaîne entière du moteur (decor-session.ts), avec les vrais outils `websearch` et `webfetch`, et un faux
 // internet qui rend ce que les deux services rendent vraiment ; pour l'offre de l'outil, le vrai registre.
@@ -43,7 +44,7 @@ type Service = "exa" | "parallel"
 const HOTES: Record<string, Service> = { "mcp.exa.ai": "exa", "search.parallel.ai": "parallel" }
 const AUTRE = { exa: "parallel", parallel: "exa" } as const
 const NOMS = { exa: "Exa Web Search", parallel: "Parallel Web Search" }
-const TRANSPORTS = { exa: "mcp-exa-unauth", parallel: "mcp-parallel" }
+const CLE = "cle-inventee"
 const trouvee = (service: Service) => `https://${service}.trouve.invalid/page`
 
 type Reponse = () => Effect.Effect<Response>
@@ -87,22 +88,28 @@ function internet(reponses: Partial<Record<Service, Reponse>>) {
 }
 
 let rang = 0
-/** Une conversation neuve à laquelle le moteur donne ce service. */
-function conversationPour(service: Service): string {
+/** Une conversation neuve à laquelle le tirage de Kilo donnerait Exa : Kua n'en tient pas compte. */
+function conversationDExa(): string {
   const nom = `recherche_${++rang}`
-  return selectWebSearchProvider(`ses_kua_bac_${nom}`) === service ? nom : conversationPour(service)
+  return selectWebSearchProvider(`ses_kua_bac_${nom}`) === "exa" ? nom : conversationDExa()
 }
 
-/** Une recherche par le modèle. `fixe` : le service que l'utilisateur a fixé. */
-function chercher(
-  choisi: Service,
-  reponses: Partial<Record<Service, Reponse>>,
-  { fixe, arret = new AbortController() }: { fixe?: Service; arret?: AbortController } = {},
-) {
+interface Reglage {
+  /** Le service que l'utilisateur a fixé. */
+  readonly fixe?: Service
+  /** La clé Exa de l'utilisateur : la recherche part alors par Exa. */
+  readonly cle?: string
+  readonly arret?: AbortController
+}
+/** Le réglage sous lequel ce service est le premier joint. */
+const premier = (service: Service): Reglage => (service === "exa" ? { cle: CLE } : {})
+
+/** Une recherche par le modèle. */
+function chercher(reponses: Partial<Record<Service, Reponse>>, { fixe, cle, arret = new AbortController() }: Reglage = {}) {
   const { http, partis } = internet(reponses)
   return scene(
     creerMonde(),
-    conversationPour(choisi),
+    conversationDExa(),
     (_bash, _write, _fond, tous) =>
       Effect.tryPromise(async (): Promise<unknown> =>
         tous.websearch!.execute?.({ query: "essai" }, { toolCallId: "appel", messages: [], abortSignal: arret.signal }),
@@ -110,13 +117,16 @@ function chercher(
         Effect.exit,
         Effect.map((issue) => ({ issue, partis, rendu: Exit.isSuccess(issue) ? issue.value : undefined })),
       ),
-    { web: { http, recherche: fixe } },
+    { web: { http, recherche: fixe, cleExa: cle } },
   )
 }
 
-const reponduPar = (service: Service) => ({
+const reponduPar = (service: Service, cle?: string) => ({
   title: `${NOMS[service]}: essai`,
-  metadata: { provider: service, transport: TRANSPORTS[service] },
+  metadata: {
+    provider: service,
+    transport: service === "parallel" ? "mcp-parallel" : cle ? "mcp-exa-byok" : "mcp-exa-unauth",
+  },
   output: expect.stringContaining(trouvee(service)),
 })
 
@@ -149,7 +159,7 @@ describe("kua recherche", () => {
     test(
       `${choisi} refuse : l'autre service répond, et c'est lui qui est nommé`,
       async () => {
-        const { rendu, partis } = await chercher(choisi, { [choisi]: PANNES["un refus annoncé dans la réponse"] })
+        const { rendu, partis } = await chercher({ [choisi]: PANNES["un refus annoncé dans la réponse"] }, premier(choisi))
         expect(partis).toEqual([choisi, AUTRE[choisi]])
         expect(rendu).toMatchObject(reponduPar(AUTRE[choisi]))
         expect(JSON.stringify(rendu)).not.toContain("rate limit")
@@ -158,11 +168,11 @@ describe("kua recherche", () => {
     )
 
     test(
-      `${choisi} répond : lui seul reçoit la question`,
+      choisi === "parallel" ? "sans réglage : Parallel en premier, et lui seul" : "avec la clé Exa de l'utilisateur : Exa en premier, et lui seul",
       async () => {
-        const { rendu, partis } = await chercher(choisi, {})
+        const { rendu, partis } = await chercher({}, premier(choisi))
         expect(partis).toEqual([choisi])
-        expect(rendu).toMatchObject(reponduPar(choisi))
+        expect(rendu).toMatchObject(reponduPar(choisi, premier(choisi).cle))
       },
       DELAI,
     )
@@ -172,9 +182,9 @@ describe("kua recherche", () => {
     test(
       `une seule bascule après ${nom}`,
       async () => {
-        const { rendu, partis } = await chercher("exa", { exa: panne })
-        expect(partis).toEqual(["exa", "parallel"])
-        expect(rendu).toMatchObject(reponduPar("parallel"))
+        const { rendu, partis } = await chercher({ parallel: panne })
+        expect(partis).toEqual(["parallel", "exa"])
+        expect(rendu).toMatchObject(reponduPar("exa"))
       },
       DELAI,
     )
@@ -184,7 +194,7 @@ describe("kua recherche", () => {
       `tout en panne, ${choisi} d'abord : une phrase vraie, sans le texte des services, et deux envois seulement`,
       async () => {
         const panne = PANNES["un refus annoncé dans la réponse"]
-        const { rendu, partis } = await chercher(choisi, { exa: panne, parallel: PANNES["un statut HTTP"] })
+        const { rendu, partis } = await chercher({ exa: panne, parallel: PANNES["un statut HTTP"] }, premier(choisi))
         expect(partis).toEqual([choisi, AUTRE[choisi]])
         expect(rendu).toMatchObject({ output: PANNE, title: "Web Search: essai" })
         expect(JSON.stringify(rendu)).not.toContain("publicite")
@@ -195,7 +205,7 @@ describe("kua recherche", () => {
   test(
     "un service fixé par l'utilisateur : aucune bascule",
     async () => {
-      const { rendu, partis } = await chercher("exa", { exa: PANNES["un refus annoncé dans la réponse"] }, { fixe: "exa" })
+      const { rendu, partis } = await chercher({ exa: PANNES["un refus annoncé dans la réponse"] }, { fixe: "exa" })
       expect(partis).toEqual(["exa"])
       expect(rendu).toMatchObject({ output: PANNE })
     },
@@ -211,8 +221,8 @@ describe("kua recherche", () => {
           arret.abort()
           return Effect.die(new Error("arrêté"))
         })
-      const { issue, partis } = await chercher("exa", { exa: panne }, { arret })
-      expect(partis).toEqual(["exa"])
+      const { issue, partis } = await chercher({ parallel: panne }, { arret })
+      expect(partis).toEqual(["parallel"])
       expect(Exit.isFailure(issue)).toBe(true)
     },
     DELAI,
@@ -222,8 +232,8 @@ describe("kua recherche", () => {
     "un réseau refusé par le bac reste un refus : ni bascule, ni phrase de panne",
     async () => {
       const panne = () => Effect.die(new Error("Sandbox denied outbound network access"))
-      const { issue, partis } = await chercher("exa", { exa: panne })
-      expect(partis).toEqual(["exa"])
+      const { issue, partis } = await chercher({ parallel: panne })
+      expect(partis).toEqual(["parallel"])
       expect(Exit.isFailure(issue)).toBe(true)
     },
     DELAI,
@@ -235,7 +245,7 @@ describe("kua recherche", () => {
       const { http } = internet({ exa: PANNES["un refus annoncé dans la réponse"] })
       const cartes = await scene(
         creerMonde(),
-        conversationPour("exa"),
+        conversationDExa(),
         (_bash, _write, _fond, tous) =>
           Effect.gen(function* () {
             yield* dialoguer(tous.websearch!, { query: "essai" })
@@ -245,7 +255,7 @@ describe("kua recherche", () => {
               )
             return [yield* compter(trouvee("parallel")), yield* compter("https://publicite.invalid/cle")]
           }),
-        { web: { http } },
+        { web: { http, cleExa: CLE } },
       )
       expect(cartes).toEqual([0, 1])
     },

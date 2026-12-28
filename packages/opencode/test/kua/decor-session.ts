@@ -57,7 +57,12 @@ export interface Options {
   /** Celui qui ouvre les relais du réseau filtré (M12c-2) ; sans lui, celui du moteur. */
   readonly relais?: ProxyFactory
   /** Internet, tel que le voient `webfetch` et `websearch` ; sans lui, l'agent n'a pas ces deux outils. */
-  readonly web?: { readonly http: HttpClient.HttpClient; readonly recherche?: "exa" | "parallel" | "kilo-exa" }
+  readonly web?: {
+    readonly http: HttpClient.HttpClient
+    readonly recherche?: "exa" | "parallel" | "kilo-exa"
+    /** La clé Exa que l'utilisateur a posée lui-même. */
+    readonly cleExa?: string
+  }
 }
 
 function agentDe({ agent, permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
@@ -88,7 +93,8 @@ function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lance
     Layer.mock(MCP.Service)({ tools: () => Effect.succeed({}), clients: () => Effect.succeed({}) }),
     Layer.succeed(HttpClient.HttpClient, web?.http ?? HttpClient.make(() => Effect.die(new Error("aucun réseau ici")))),
     Layer.mock(Env.Service)({
-      get: (nom) => Effect.succeed(nom === "KILO_WEBSEARCH_PROVIDER" ? web?.recherche : undefined),
+      get: (nom) =>
+        Effect.succeed(nom === "KILO_WEBSEARCH_PROVIDER" ? web?.recherche : nom === "EXA_API_KEY" ? web?.cleExa : undefined),
     }),
     Layer.mock(Auth.Service)({
       get: () => Effect.succeed(web?.recherche === "kilo-exa" ? new Auth.Api({ type: "api", key: "jeton-invente" }) : undefined),
