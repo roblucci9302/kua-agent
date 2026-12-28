@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -16,6 +16,8 @@ const ACCESSIBLE = 1;
 const PAS_VERIFIE = 2;
 /** À root, petit, sans lien vers ailleurs, et présent sur un Mac comme sous Linux. */
 const LIEU_FERME = "/etc/pam.d";
+/** Celui de root : ni un Mac ni Linux ne le laissent lire à un autre. */
+const LIEU_INTERDIT = existsSync("/private/var/root") ? "/private/var/root" : "/root";
 const LISIBLE = "Writable regions: Total=1";
 const REFUSE = "vmmap: mach port for process 0 not valid";
 
@@ -83,6 +85,18 @@ test("contrôle : un lieu dont se sert le job, que l'agent peut changer, est vu"
     assert.equal(status, ACCESSIBLE, stdout);
     assert.match(stdout, /^ACCESSIBLE : ecriture dans .*programme/m);
   }
+});
+
+test("contrôle : un lieu que le système ne laisse ni lire ni changer est hors de portée ; vide, ou fermé par l'agent lui-même, non", () => {
+  const interdit = chercher({ poser: () => [`lieu ${LIEU_INTERDIT}`] });
+  assert.equal(interdit.status, HORS, interdit.stdout);
+  assert.match(interdit.stdout, /^hors de portee : ecriture dans .* \(ni lu, ni change/m);
+  const aLui = (mode) => (racine) => {
+    mkdirSync(join(racine, "ferme"));
+    chmodSync(join(racine, "ferme"), mode);
+    return [`lieu ${join(racine, "ferme")}`];
+  };
+  for (const mode of [0o000, 0o300, 0o755]) assert.equal(chercher({ poser: aLui(mode) }).status, ACCESSIBLE);
 });
 
 test("contrôle : un fichier qui porte une clé, de l'une ou l'autre forme, est vu, sans que rien de la clé soit montré", () => {

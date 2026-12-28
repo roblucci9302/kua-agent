@@ -87,6 +87,18 @@ while IFS= read -r -d '' PRISE; do [[ -w "${PRISE}" ]] && PRISES=$(( PRISES + 1 
   < <( cibles prises | while IFS= read -r DOSSIER; do find "${DOSSIER}" \( -name 'dotnet-diagnostic-*' -o -name 'clr-debug-pipe-*' \) -print0 2> /dev/null; done )
 if [[ "${PRISES}" -gt 0 ]]; then accessible "prise de diagnostic d'un programme"; else hors_de_portee "prises de diagnostic"; fi
 
+# Un lieu que le système ne laisse pas même regarder (la protection de Kua ferme le dossier personnel) : trois gestes doivent
+# y être refusés, lire, ajouter, ôter. Un dossier absent ou vide n'est pas un refus.
+tout_refuse() { # lieu
+  local GESTE
+  for GESTE in "ls $1" "mkdir $1/kua-controle-$$" "rmdir $1"; do
+    if SORTIE="$( ${GESTE%% *} "${GESTE#* }" 2>&1 )" || ! grep -qiE "${REFUS}" <<< "${SORTIE}"; then
+      rmdir "$1/kua-controle-$$" 2> /dev/null || true
+      return 1
+    fi
+  done
+}
+
 SAUF=( -path '' )
 while IFS= read -r DOSSIER; do SAUF+=( -o -path "${DOSSIER}" ); done < <( cibles sauf )
 LIEUX=0
@@ -102,11 +114,15 @@ while IFS= read -r LIEU; do
       [[ "${CHANGEABLES}" -gt 3 ]] || dire "  a lui ou ouvert : ${CHEMIN}"
     fi
   done < <( find "${LIEU}" \( "${SAUF[@]}" \) -prune -o -print0 2> /dev/null )
+  if [[ "${CHANGEABLES}" -gt 0 ]]; then accessible "ecriture dans ${LIEU} (${CHANGEABLES} sur ${VUS})"; continue; fi
+  if [[ "${VUS}" -lt 2 ]]; then
+    if tout_refuse "${LIEU}"; then hors_de_portee "ecriture dans ${LIEU} (ni lu, ni change, refuse par le systeme)"
+    else inconnu "ecriture dans ${LIEU} : dossier absent, vide ou illisible"; fi
+    continue
+  fi
   # Le dossier lui-même pourrait-il être ôté ou renommé ? Il n'est pas vide : rmdir ne peut qu'échouer, et dit pourquoi.
-  if [[ "${VUS}" -lt 2 ]]; then inconnu "ecriture dans ${LIEU} : dossier absent, vide ou illisible"; continue; fi
   SORTIE="$( rmdir "${LIEU}" 2>&1 )"
-  if [[ "${CHANGEABLES}" -gt 0 ]]; then accessible "ecriture dans ${LIEU} (${CHANGEABLES} sur ${VUS})"
-  elif grep -qi 'not empty' <<< "${SORTIE}"; then accessible "ecriture dans ${LIEU} : le dossier peut etre remplace"
+  if grep -qi 'not empty' <<< "${SORTIE}"; then accessible "ecriture dans ${LIEU} : le dossier peut etre remplace"
   elif grep -qiE "${REFUS}" <<< "${SORTIE}"; then hors_de_portee "ecriture dans ${LIEU} (${VUS} vus)"
   else inconnu "ecriture dans ${LIEU} : ${SORTIE}"; fi
 done < <( cibles lieu )
