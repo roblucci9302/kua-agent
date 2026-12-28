@@ -192,6 +192,7 @@ const ORDINAIRES = [
   "node essai.js Release alarm firm --delimiter x",
   "env A=$HOME node essai.js $HOME",
   "nice -n 5 node essai.js $HOME",
+  "ls | xargs -I {} echo {}",
   // Chercher ou lire un mot n'est pas le faire.
   'grep -rn "rm -rf" .',
   "rg deploy src",

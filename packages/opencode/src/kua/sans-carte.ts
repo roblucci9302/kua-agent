@@ -166,7 +166,7 @@ const LECTEURS = new Set(["cat", "head", "tail", "wc", "ls", "grep", "rg", "diff
 /** Ces mots seuls peuvent se garder par « toujours » : `find *` ou `xargs *` permettrait tout le reste. */
 const EFFACER_EN_CLAIR = new Set(["rm", "rmdir", "unlink"])
 const EFFACER = new Set([...EFFACER_EN_CLAIR, "shred", "truncate", "rimraf", "-delete"])
-const OPTION_QUI_EFFACE = /^--del(?:ete(?:-.*)?)?$/
+const OPTION_QUI_EFFACE = /^--(?:del(?:ete(?:-.*)?)?|remove-source-files)$/
 /** `Release` en capitale (Xcode, CMake) et `--release` (Cargo) nomment un mode de construction, pas un envoi. */
 const PUBLIER = /[Dd]eploy|[Pp]ublish|(?<![a-z])release(?![a-z])/
 /** Ces mots-là, exacts, tels que le shell les donne (`docker push`, `npx vercel`) : ni `a.push(1)`, ni `-m "fix push"`. */
@@ -198,11 +198,20 @@ const nomDe = (mot: string) => finDuChemin(mot).replace(/(.)@.*$/, "$1")
 /** Un argument peut porter une ligne entière (`trap 'rm x' EXIT`) : on le lit mot à mot. */
 const decouper = (mot: string) => nu(mot).match(/[^\s;&|()<>`$={},:!]+|[;&|()<>`$={},:!]/g) ?? []
 
+/** Ceux qui lancent le programme qu'on leur nomme. */
+const LANCEURS = new Set(["env", "command", "exec", "builtin", "nohup", "nice", "time", "timeout", "sudo", "xargs"])
+/** Une option, une variable posée ou un nombre (`-n 5`, `A=1`) : pas encore le programme lancé. */
+const AVANT_LE_PROGRAMME = /^-|^\w+=|^\d/
+/** `env A=1 $OUTIL` : le programme lancé est le mot qui suit, et seul le shell saura le nommer. */
+const lanceUnInconnu = (mots: readonly string[]) =>
+  LANCEURS.has(nomDe(mots[0] ?? "")) &&
+  /^[$`]/.test(mots.find((mot) => !AVANT_LE_PROGRAMME.test(mot) && !LANCEURS.has(nomDe(mot))) ?? "")
+
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {
   const programme = nu(mots[0] ?? "")
   // Un programme que seul le shell saura nommer.
-  if (!programme || /[$`*?{]/.test(programme)) return false
+  if (!programme || /[$`*?{]/.test(programme) || lanceUnInconnu(mots.map(nu))) return false
   if (LECTEURS.has(programme)) return true
   const lus = mots.flatMap(decouper)
   const noms = lus.map(nomDe)

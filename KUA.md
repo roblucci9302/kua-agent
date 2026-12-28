@@ -1305,7 +1305,7 @@ Marqués `kua_change` :
   elle permet quand l'outil atteste que la commande partira dans le bac fermé et qu'elle est ordinaire. Les permissions larges
   d'origine cèdent devant une règle écrite (plus bas). Toute autre règle garde son sens : celle de l'utilisateur, d'un mode,
   de la conversation, et le projet qui demande.
-  Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `git clean`…), publie (deploy,
+  Une commande n'est pas ordinaire quand un de ses mots efface (`rm`, `-delete`, `--delete`, `--remove-source-files`, `git clean`…), publie (deploy,
   publish, release, nom d'un script compris ; `push` et `vercel`, mots exacts de la commande (un script nommé `docker:push` n'est donc pas reconnu), pas d'un texte cité :
   `git commit -m "fix push"` ne publie rien ; limite : une ligne citée à un lanceur qui n'est pas un shell, comme `concurrently`) ou cache une ligne : `eval`, ou un shell, sauf en tête de la commande et lancé
   sur un fichier de script (`bash x.sh`). Pour le reste, un argument est lu mot à mot : il peut porter une ligne entière. Une seule liste y
@@ -1313,7 +1313,7 @@ Marqués `kua_change` :
   `grep`, `rg`, `diff`, `echo`, `printf`) : chercher « rm -rf » n'est pas effacer. `find`, `sort`, `sed` et `awk` n'y sont
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
   (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
-  nous échappe, quand seul le shell saura nommer le programme, et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  nous échappe, quand seul le shell saura nommer le programme (`$OUTIL x`, `env $OUTIL x`), et pour tout appel où l'utilisateur a déjà cliqué (il ne
   partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
   `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
