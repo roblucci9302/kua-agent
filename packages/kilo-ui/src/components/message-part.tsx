@@ -1803,7 +1803,14 @@ PART_MAPPING["text"] = function TextPartDisplay(props) {
     <Show when={throttledText() && showSyntheticPart()}>
       <div data-component="text-part">
         <div data-slot="text-part-body" ref={bodyRef}>
-          <Markdown text={throttledText()} cacheKey={part().id} streaming={streaming()} onClick={handleMarkdownClick} />
+          {/* kua_change: les balises écrites par l'agent se voient */}
+          <Markdown
+            text={throttledText()}
+            cacheKey={part().id}
+            streaming={streaming()}
+            balisesEnTexte
+            onClick={handleMarkdownClick}
+          />
         </div>
         <Show when={showCopy()}>
           <div data-slot="assistant-copy-wrapper">
@@ -2125,7 +2132,7 @@ PART_MAPPING["reasoning"] = function ReasoningPartDisplay(props: MessagePartProp
                   <div data-slot="reasoning-content" ref={ref} onScroll={onScroll} onWheel={onWheel}>
                     <div data-slot="reasoning-body" ref={body}>
                       <Show when={mounted()}>
-                        <Markdown text={view().body} cacheKey={id} streaming={!done()} />
+                        <Markdown text={view().body} cacheKey={id} streaming={!done()} balisesEnTexte /* kua_change */ />
                       </Show>
                     </div>
                   </div>

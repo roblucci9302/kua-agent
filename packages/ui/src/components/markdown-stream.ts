@@ -45,18 +45,19 @@ function closesFence(raw: string, suffix: string) {
   return `${raw.slice(-(mark.length - 1))}${suffix}`.includes(mark)
 }
 
-function heal(text: string) {
-  return remend(text, { linkMode: "text-only" })
+// kua_change: avec les balises montrées en texte, une balise à moitié arrivée n'est pas retirée.
+function heal(text: string, balises: boolean) {
+  return remend(text, { linkMode: "text-only", htmlTags: !balises })
 }
 
-export function stream(text: string, live: boolean): Block[] {
+export function stream(text: string, live: boolean, balises = false): Block[] { // kua_change
   if (!live) return [{ raw: text, src: text, mode: "full" }] satisfies Block[]
-  if (refs(text)) return [{ raw: text, src: heal(text), mode: "live" }] satisfies Block[]
+  if (refs(text)) return [{ raw: text, src: heal(text, balises), mode: "live" }] satisfies Block[]
   const tokens = marked.lexer(text)
   const tail = tokens.findLastIndex((token) => token.type !== "space")
-  if (tail < 0) return [{ raw: text, src: heal(text), mode: "live" }] satisfies Block[]
+  if (tail < 0) return [{ raw: text, src: heal(text, balises), mode: "live" }] satisfies Block[]
   const last = tokens[tail]
-  if (!last) return [{ raw: text, src: heal(text), mode: "live" }] satisfies Block[]
+  if (!last) return [{ raw: text, src: heal(text, balises), mode: "live" }] satisfies Block[]
 
   const result: Block[] = []
   for (let index = 0; index < tail; index++) {
@@ -76,7 +77,7 @@ export function stream(text: string, live: boolean): Block[] {
     .slice(tail)
     .map((token) => token.raw)
     .join("")
-  if (last.type !== "code") return [...result, { raw, src: heal(raw), mode: "live" }]
+  if (last.type !== "code") return [...result, { raw, src: heal(raw, balises), mode: "live" }]
 
   const code = last as Tokens.Code
   if (!open(code.raw))
@@ -90,7 +91,12 @@ export function canReusePendingBlock(current: Pick<Block, "mode" | "raw"> | unde
   return current.raw === next.raw
 }
 
-export function project(previous: Projection | undefined, text: string, live: boolean): Projection {
+export function project(
+  previous: Projection | undefined,
+  text: string,
+  live: boolean,
+  balises = false, // kua_change: voir heal
+): Projection {
   // kilocode_change start: keep the streamed block layout when a stream ends so
   // the finished message does not rebuild every paragraph and drop a selection.
   // Mirror session-ui's settle path: re-derive the layout when more text
@@ -101,9 +107,9 @@ export function project(previous: Projection | undefined, text: string, live: bo
       previous?.text === text
         ? previous
         : previous && text.startsWith(previous.text)
-          ? project(previous, text, true)
+          ? project(previous, text, true, balises) // kua_change
           : undefined
-    if (!current) return { text, blocks: stream(text, false) }
+    if (!current) return { text, blocks: stream(text, false, balises) } // kua_change
     return {
       text,
       blocks: current.blocks.map((block) => {
@@ -114,11 +120,11 @@ export function project(previous: Projection | undefined, text: string, live: bo
     }
   }
   // kilocode_change end
-  if (!live || !previous || !text.startsWith(previous.text)) return { text, blocks: stream(text, live) }
+  if (!live || !previous || !text.startsWith(previous.text)) return { text, blocks: stream(text, live, balises) } // kua_change
   const tail = previous.blocks.at(-1)
   const suffix = text.slice(previous.text.length)
   if (!suffix || tail?.mode !== "code" || tail.complete || closesFence(tail.raw, suffix))
-    return { text, blocks: stream(text, live) }
+    return { text, blocks: stream(text, live, balises) } // kua_change
   return {
     text,
     blocks: [

@@ -36,6 +36,7 @@ import {
 } from "../kilocode/mermaid/markdown-mermaid"
 import { preserveStreamingHighlight } from "../kilocode/markdown-stream-highlight"
 import { patchCodeTokens } from "../kilocode/markdown-code-tokens"
+import { BALISES_EN_TEXTE } from "../kua/balises" // kua_change
 // kilocode_change end
 
 type Entry = {
@@ -307,9 +308,21 @@ function touch(key: string, value: Entry) {
   cache.delete(first)
 }
 
-function initialResult(text: string, key: string | undefined, projection: Projection, owner: string): RenderResult {
-  if (!text) return { text, blocks: [] }
+// kua_change: le même texte rendu avec ou sans balises montrées ne partage pas son cache.
+function cacheBase(text: string, key: string | undefined, balises: boolean | undefined) {
   const base = key ?? checksum(text)
+  return base && balises ? `balises:${base}` : base
+}
+
+function initialResult(
+  text: string,
+  key: string | undefined,
+  projection: Projection,
+  owner: string,
+  balises: boolean | undefined, // kua_change
+): RenderResult {
+  if (!text) return { text, blocks: [] }
+  const base = cacheBase(text, key, balises) // kua_change
   if (base) {
     const blocks = projection.blocks.flatMap((block, index) => {
       if (block.mode === "code") return []
@@ -339,11 +352,12 @@ export function Markdown(
     text: string
     cacheKey?: string
     streaming?: boolean
+    balisesEnTexte?: boolean // kua_change: texte écrit par l'IA, ses balises HTML se voient
     class?: string
     classList?: Record<string, boolean>
   },
 ) {
-  const [local, others] = splitProps(props, ["text", "cacheKey", "streaming", "class", "classList"])
+  const [local, others] = splitProps(props, ["text", "cacheKey", "streaming", "balisesEnTexte", "class", "classList"]) // kua_change
   const marked = useMarked()
   const i18n = useI18n()
   const [root, setRoot] = createSignal<HTMLDivElement>()
@@ -351,8 +365,11 @@ export function Markdown(
   const activeCodeKeys = new Set<string>()
   const completedCode = new Map<string, Extract<RenderedBlock, { mode: "code" }>>()
   const projection = createMemo((previous: Projection | undefined) =>
-    project(previous, local.text, local.streaming ?? false),
+    project(previous, local.text, local.streaming ?? false, local.balisesEnTexte), // kua_change
   )
+  // kua_change: seul le texte de l'agent passe le réglage à l'analyseur.
+  const analyser = (markdown: string) =>
+    local.balisesEnTexte ? marked.parse(markdown, BALISES_EN_TEXTE) : marked.parse(markdown)
   const [html] = createResource(
     () => {
       return {
@@ -378,7 +395,7 @@ export function Markdown(
         } satisfies RenderResult
       if (!src.text) return { text: src.text, blocks: [] } satisfies RenderResult
 
-      const base = src.key ?? checksum(src.text)
+      const base = cacheBase(src.text, src.key, local.balisesEnTexte) // kua_change
       return Promise.all(
         src.projection.blocks.map(async (block, index) => {
           const key = base ? `${base}:${index}:${block.mode}` : undefined
@@ -409,7 +426,7 @@ export function Markdown(
             const result = await code(block.src, block.language, blockKey, block.complete)
             // kilocode_change start: defer failed worker highlights until the message settles.
             if (!src.streaming && result.generation === 0) {
-              const html = sanitize(await Promise.resolve(marked.parse(block.raw)))
+              const html = sanitize(await Promise.resolve(analyser(block.raw))) // kua_change
               return { key: blockKey, mode: "full" as const, raw: block.raw, hash: checksum(block.raw) ?? "", html }
             }
             // kilocode_change end
@@ -435,7 +452,7 @@ export function Markdown(
           }
 
           const hash = checksum(block.raw)
-          const safe = sanitize(await Promise.resolve(marked.parse(block.src)))
+          const safe = sanitize(await Promise.resolve(analyser(block.src))) // kua_change
           if (key && hash) touch(key, { raw: block.raw, hash, html: safe })
           return { key: blockKey, mode: block.mode, raw: block.raw, hash: hash ?? "", html: safe }
         }),
@@ -458,7 +475,7 @@ export function Markdown(
         )
     },
     {
-      initialValue: initialResult(local.text, local.cacheKey, projection(), owner),
+      initialValue: initialResult(local.text, local.cacheKey, projection(), owner, local.balisesEnTexte), // kua_change
     },
   )
 
