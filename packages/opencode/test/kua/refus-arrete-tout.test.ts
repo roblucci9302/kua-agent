@@ -287,19 +287,24 @@ describe("kua refus famille", () => {
       provideTmpdirServer(
         ({ dir, llm }) =>
           Effect.gen(function* () {
-            yield* llm.push(ensemble(envoyer("TACHE_A"), envoyer("TACHE_C")))
+            yield* llm.push(ensemble(envoyer("TACHE_C")))
+            yield* llm.pushMatch(de("TACHE_C"), reply().hang())
             yield* llm.pushMatch(de("TACHE_A"), ensemble(envoyer("SOUS_TACHE")))
             yield* llm.pushMatch(de("SOUS_TACHE", [RACINE, "TACHE_A"]), ensemble(toucher("petit.txt")))
-            yield* llm.pushMatch(de("TACHE_C"), reply().hang())
             const { id, tour } = yield* demarrer()
+            // L'agent du milieu, posé à la main : un agent secondaire ordinaire n'a pas le droit d'en envoyer d'autres.
+            const sessions = yield* Session.Service
+            const milieu = yield* sessions.create({ parentID: id, title: "Milieu" })
+            const sien = yield* (yield* SessionPrompt.Service)
+              .prompt({ sessionID: milieu.id, parts: [{ type: "text", text: "TACHE_A" }] })
+              .pipe(Effect.forkScoped)
             const carte = yield* attendreLaCarte("petit.txt")
             yield* awaitWithTimeout(llm.wait(4), "un agent n'a rien demandé au modèle", DELAI)
-            const sessions = yield* Session.Service
-            const parent = (yield* sessions.get(carte.sessionID)).parentID
-            expect(parent).not.toBe(id)
+            expect((yield* sessions.get(carte.sessionID)).parentID).toBe(milieu.id)
             const avant = yield* llm.calls
             yield* refuser(carte.id)
             yield* awaitWithTimeout(Fiber.join(tour), "l'agent principal ne s'est pas arrêté", DELAI)
+            yield* awaitWithTimeout(Fiber.join(sien), "l'agent du milieu ne s'est pas arrêté", DELAI)
             for (const enfant of yield* sessions.children(id)) yield* auRepos(enfant.id)
             expect(yield* erreursDe(carte.sessionID)).toEqual({ outils: [REFUSE], messages: [] })
             expect(existsSync(path.join(dir, "petit.txt"))).toBe(false)
