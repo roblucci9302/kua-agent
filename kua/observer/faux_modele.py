@@ -701,6 +701,12 @@ def _gestionnaire(etat):
             if decision["type"] == "refus":
                 self._envoyer(400, json.dumps({"error": {"message": "Résumé refusé par le faux modèle", "type": "invalid_request_error"}}))
             elif decision["type"] == "panne":
+                # Une seule panne : le témoin part avant la 500. Après elle, un client rapide en recevrait une deuxième.
+                if decision.get("lever") and etat.temoin_panne:
+                    try:
+                        os.remove(etat.temoin_panne)
+                    except FileNotFoundError:
+                        pass
                 donnees = json.dumps({"error": {"message": "Panne simulée du faux modèle", "type": "server_error"}}).encode()
                 self.send_response(500)
                 self.send_header("Content-Type", "application/json")
@@ -710,12 +716,6 @@ def _gestionnaire(etat):
                 self.end_headers()
                 self.wfile.write(donnees)
                 self.wfile.flush()
-                # Une seule panne : le témoin part dès la 500 envoyée.
-                if decision.get("lever") and etat.temoin_panne:
-                    try:
-                        os.remove(etat.temoin_panne)
-                    except FileNotFoundError:
-                        pass
             elif corps.get("stream") and decision.get("pause"):
                 # Réponse lente : envoyée morceau par morceau, sans longueur annoncée (HTTP/1.0 :
                 # la fermeture de la connexion termine le flux).

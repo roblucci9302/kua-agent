@@ -489,12 +489,16 @@ class TestScenarioUnePanne(unittest.TestCase):
             titre = poster(False)
             self.assertEqual(titre.status, 200)
             titre.read()
-            r = poster(True)
+            # Un disque lent, provoqué : l'ordre « témoin retiré, puis 500 » ne doit rien à la vitesse de la machine.
+            retirer = os.remove
+            with unittest.mock.patch.object(faux_modele.os, "remove", side_effect=lambda f: (time.sleep(0.3), retirer(f))):
+                r = poster(True)
+                corps_500 = r.read()
+                self.assertFalse(os.path.exists(self.temoin), "le témoin doit être retiré avant la première 500")
             self.assertEqual(r.status, 500)
             self.assertIsNone(r.getheader("retry-after-ms"))
             self.assertIsNone(r.getheader("retry-after"))
-            self.assertIn("error", json.loads(r.read()))
-            self.assertFalse(os.path.exists(self.temoin), "le témoin doit être retiré après la première 500")
+            self.assertIn("error", json.loads(corps_500))
             r = poster(True)
             self.assertEqual(r.status, 200)
             textes = [c["delta"].get("content") or "" for m in lire_flux(r) for c in m["choices"]]
