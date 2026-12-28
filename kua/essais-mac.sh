@@ -19,6 +19,7 @@ FICHIERS=(
   ./test/kua/sans-carte-reel.test.ts
   ./test/kua/arriere-plan-ferme-reel.test.ts
   ./test/kua/reseau-filtre-reel.test.ts
+  ./test/kua/sites-demandes-reel.test.ts
   ./test/kua/outils-maison-reel.test.ts
   ./test/kua/projet-reel.test.ts
   ./test/kua/projet-commandes-reel.test.ts
@@ -39,6 +40,7 @@ GROUPES=(
   "kua sans carte reel=3"
   "kua arriere-plan ferme reel=3"
   "kua reseau filtre reel=5"
+  "kua sites demandes reel=3"
   "kua outils de la maison reel=4"
   "kua projet reel=10"
   "kua lance par le projet=9"
@@ -50,8 +52,8 @@ GROUPES=(
   "real macOS sandbox confinement=8"
 )
 if [[ "${LOT}" == "internet" ]]; then
-  FICHIERS=(./test/kua/reseau-filtre-internet.test.ts)
-  GROUPES=("kua reseau filtre internet=3")
+  FICHIERS=(./test/kua/reseau-filtre-internet.test.ts ./test/kua/sites-demandes-internet.test.ts)
+  GROUPES=("kua reseau filtre internet=3" "kua sites demandes internet=2")
 fi
 
 cd "$(dirname "$0")/../packages/opencode"

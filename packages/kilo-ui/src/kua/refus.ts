@@ -26,6 +26,10 @@ const REGLAGES = /The settings file "((?:[^"\\]|\\.)*)" is damaged and Kua has n
 /** Le bac fermé d'une commande sans clic ne se prépare pas (`pasPrepare`, opencode/src/kua/bac-clic.ts). */
 const PAS_PREPARE = "This command was not run: Kua could not prepare its protection."
 
+/** Une demande de site qui ne peut pas se poser (`network_hosts`, opencode/src/kua/bac-sortie.ts). */
+const PAS_UN_SITE = "This command was not run: `network_hosts` cannot be used as written"
+const RESEAU_REGLE = "This command was not run: the user turned off or limited the network"
+
 /** Le dossier d'un programme en arrière-plan n'existe plus (`preparer`, opencode/src/kua/bac-arriere-plan.ts). */
 const DISPARU = /This command was not run: the folder "(.*)" it runs in no longer exists\./
 
@@ -51,6 +55,8 @@ function lire(erreur: string): Lu | undefined {
   const fichier = REGLAGES.exec(erreur)?.[1]
   if (fichier !== undefined) return ["reglages", { fichier }]
   if (erreur.includes(PAS_PREPARE)) return ["ferme"]
+  if (erreur.includes(PAS_UN_SITE)) return ["site"]
+  if (erreur.includes(RESEAU_REGLE)) return ["reseau"]
   const dossier = DISPARU.exec(erreur)?.[1]
   if (dossier !== undefined) return ["disparu", { dossier }]
   const arrete = ARRETES[erreur]

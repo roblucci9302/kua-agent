@@ -113,7 +113,7 @@ export function accepter(adresse: URL, conversation: string) {
 }
 
 /** Un nom que seul le réseau de l'utilisateur connaît, ou qui finit par un point. */
-const PRIVE = /\.(?:local|localhost|lan|internal|arpa)?$/
+export const PRIVE = /\.(?:local|localhost|lan|internal|arpa)?$/
 /** Une page réglée par n'importe qui peut figurer dans une recherche : ni la machine, ni un réseau privé, ni http. */
 function retenable(texte: string): string[] {
   if (!URL.canParse(texte)) return []

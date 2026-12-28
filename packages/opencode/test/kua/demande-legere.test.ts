@@ -297,7 +297,7 @@ describe("kua demande legere", () => {
           description: process.platform === "darwin" ? entier("bash") : consignesDuShell(entier("bash"), MAC),
           bac: consignesDuShell("", MAC).trim(),
           parametres: shell,
-          champs: ["outside_sandbox", "personal_files"],
+          champs: ["outside_sandbox", "personal_files", "network_hosts"],
         },
         {
           nom: "background_process",

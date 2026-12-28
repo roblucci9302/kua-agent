@@ -36,8 +36,8 @@ import { permissionDiffs } from "./permission-diff-utils"
 import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
-import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
-import { lireSortie, texteSortie } from "../../kua/sortie-lecture" // kua_change: M12a
+import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie, SitesDemandes } from "../../kua/sortie" // kua_change: M12a
+import { lireSortie, texteDeLaCarte } from "../../kua/sortie-lecture" // kua_change: M12a
 import { PourquoiLEditeur } from "../../kua/editeur" // kua_change: M12b-3b
 import { accepterPageWeb, AdresseDeLaPage, lirePageWeb, titrePageWeb } from "../../kua/page-web" // kua_change: M12c-2
 
@@ -197,7 +197,8 @@ export const PermissionDock: Component<{
   }
 
   const title = () => {
-    if (sortie()) return texteSortie(language.locale(), sortie()?.fichiers ? "titreFichiers" : "titre") // kua_change: M12a, M12c-a
+    const kua = sortie() // kua_change: M12a
+    if (kua) return texteDeLaCarte(language.locale(), "titre", kua) // kua_change: M12a, M12c-a, M12c-2
     const web = page() // kua_change: M12c-2
     if (web) return titrePageWeb(language.locale(), web) // kua_change: M12c-2
     if (sandboxEscalation()) return language.t("notification.permission.titleSandboxEscalation")
@@ -412,7 +413,7 @@ export const PermissionDock: Component<{
                   </Show>
                   {/* kua_change: M12c-a, lire les fichiers personnels a son avertissement aussi */}
                   <Show when={sandboxEscalation() || sortie()}>
-                    {/* kua_change: M12a, l'avertissement d'une sortie du bac remplace la phrase de git */}
+                    {/* kua_change: M12a, M12c-2, l'avertissement de Kua, et les sites, remplacent la phrase de git */}
                     <Show
                       when={sortie()}
                       fallback={
@@ -421,9 +422,14 @@ export const PermissionDock: Component<{
                         </div>
                       }
                     >
-                      <div data-slot="permission-hint" data-wrap data-kua="sortie-avertissement">
-                        {texteSortie(language.locale(), sortie()?.fichiers ? "avertissementFichiers" : "avertissement")}
-                      </div>
+                      {(demande) => (
+                        <>
+                          <div data-slot="permission-hint" data-wrap data-kua="sortie-avertissement">
+                            {texteDeLaCarte(language.locale(), "avertissement", demande())}
+                          </div>
+                          <SitesDemandes sortie={demande()} />
+                        </>
+                      )}
                     </Show>
                   </Show>
                   <Show when={command()}>

@@ -351,7 +351,9 @@ describe("kua reseau filtre", () => {
     for (const fin of ["", "; true", "; echo 'cat: .npmrc: Operation not permitted'; exit 1"]) {
       const { texte } = await commande(monde, `${JOINDRE}${fin}`)
       expect([fin, texte]).toEqual([fin, expect.stringContaining(`${REFUSEES} ${INCONNUE}:443.`)])
-      expect([fin, texte]).toEqual([fin, expect.stringContaining("`personal_files`")])
+      // Un site se demande par son nom : ni les fichiers personnels, ni tout internet.
+      expect([fin, texte]).toEqual([fin, expect.stringContaining(`\`network_hosts\` set to "${INCONNUE}"`)])
+      expect([fin, texte]).toEqual([fin, expect.not.stringContaining("personal_files")])
       // Ni l'adresse entière, qui peut porter un accès, ni la phrase sur les fichiers.
       expect(texte.slice(texte.indexOf("Nobody clicked"))).not.toMatch(/cle=valeur|home folder/)
     }

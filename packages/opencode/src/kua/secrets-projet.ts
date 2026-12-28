@@ -244,17 +244,22 @@ const LECTURES = new Set(["read", "bash"])
 /**
  * Note les fichiers de secrets qu'un clic, ou une règle écrite, laisse voir à cet appel : leurs valeurs passent, cette fois
  * seulement. `Accords.clic` ne suffit pas : il vaut pour n'importe quelle carte de l'appel. `regles` : toutes celles qui ont
- * permis une partie de la demande, même si une autre partie est passée autrement.
+ * permis une partie de la demande, même si une autre partie est passée autrement. La carte d'un site nommé (M12c-2) ne dit
+ * rien des secrets : elle n'en montre aucun.
  */
 export function noterLAccord(
   appel: { readonly messageID: string; readonly callID: string },
-  demande: { readonly permission: string; readonly patterns: readonly string[] },
+  demande: {
+    readonly permission: string
+    readonly patterns: readonly string[]
+    readonly metadata?: Readonly<Record<string, unknown>>
+  },
   issue: AskOutcome,
   regles: readonly Permission.Rule[],
   args: Readonly<Record<string, unknown>>,
 ) {
   const message = messages.get(appel.messageID)
-  if (!message || !LECTURES.has(demande.permission)) return
+  if (!message || !LECTURES.has(demande.permission) || demande.metadata?.["sitesDemandes"] !== undefined) return
   const { directory, worktree, acceptes } = message
   const dossier = typeof args.workdir === "string" ? args.workdir : ""
   const fichiers = fichiersAcceptes({

@@ -138,6 +138,7 @@ describe("kua bac : sortie", () => {
       ...Object.keys(Herites.fields),
       "outside_sandbox",
       "personal_files",
+      "network_hosts",
     ])
   })
 

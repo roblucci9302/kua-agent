@@ -1,11 +1,25 @@
 // kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F).
 // Ce que la carte d'accord ajoute quand l'agent demande à sortir du bac pour une commande : la raison de l'agent,
 // présentée comme la sienne, le dossier s'il n'est pas celui du projet, et, hors de la partie qui défile, la fin d'une
-// longue commande : elle ne peut pas se cacher sous le bord de la carte.
-import { Show } from "solid-js"
+// longue commande : elle ne peut pas se cacher sous le bord de la carte. Un site demandé s'y lit tel qu'il s'ouvrira (M12c-2).
+import { For, Show } from "solid-js"
 import { useLanguage } from "../context/language"
 import { displayText } from "../components/chat/permission-dock-utils"
 import { finDeCommande, texteSortie, type Sortie } from "./sortie-lecture"
+
+/** Avant la commande : ce que le clic ouvre, un site par ligne. */
+export function SitesDemandes(props: { sortie: Sortie }) {
+  const language = useLanguage()
+  return (
+    <For each={props.sortie.sites}>
+      {(site) => (
+        <div data-slot="permission-hint" data-wrap data-kua="sortie-site">
+          {texteSortie(language.locale(), "site")} <code>{displayText(site)}</code>
+        </div>
+      )}
+    </For>
+  )
+}
 
 /** Sous la commande : où elle tourne, si ce n'est pas le projet, puis pourquoi, selon Kua et selon l'agent. */
 export function RaisonDeSortie(props: { sortie: Sortie }) {
@@ -29,13 +43,13 @@ export function RaisonDeSortie(props: { sortie: Sortie }) {
           {texteSortie(language.locale(), "motif")}
         </div>
       </Show>
-      {/* Quand Kua demande de lui-même, l'agent n'avait pas de raison à donner : ne pas le lui reprocher. */}
-      <Show when={props.sortie.raison || !props.sortie.motif}>
+      {/* Quand Kua demande de lui-même, ou pour un site, l'agent n'avait pas de raison à donner : ne pas le lui reprocher. */}
+      <Show when={props.sortie.raison || !(props.sortie.motif || props.sortie.sites)}>
         <div data-slot="permission-hint" data-wrap data-kua="sortie-raison">
           <Show when={props.sortie.raison} fallback={texteSortie(language.locale(), "sansRaison")}>
             {(raison) => (
               <>
-                {texteSortie(language.locale(), "raison")} <q>{displayText(raison())}</q>
+                {texteSortie(language.locale(), props.sortie.sites ? "description" : "raison")} <q>{displayText(raison())}</q>
               </>
             )}
           </Show>

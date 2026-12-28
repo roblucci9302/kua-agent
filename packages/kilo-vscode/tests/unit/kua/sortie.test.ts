@@ -212,3 +212,32 @@ describe("kua sans accord : ecran", () => {
     expect(traduireRefus(`Error: ${phrase}`, t("en"))).toBe("This command was not run: its folder, /projet/site, no longer exists.")
   })
 })
+
+describe("kua sites demandes : ecran", () => {
+  it("la carte : un site par ligne, ce qui reste fermé, la commande entière, la description de l'agent", async () => {
+    await jouerCarte("carte-sortie", ["sites"])
+  })
+
+  it("mal formée, la demande reste une demande de site ; une commande ordinaire n'en est pas une", () => {
+    const lire = (sitesDemandes: unknown, toolName = "bash") => lireSortie({ toolName, args: { sitesDemandes } })
+    for (const mauvais of [null, true, "x", {}, { sites: "un.example" }, { sites: [3, ""] }])
+      expect(lire(mauvais)).toEqual({ sites: [], raison: undefined, dossier: undefined })
+    expect(lire({ sites: ["un.example"], raison: "doc" })).toMatchObject({ sites: ["un.example"], raison: "doc" })
+    expect(lire({ sites: ["un.example"] }, "edit")).toBeUndefined()
+  })
+
+  it("une demande de site qui ne se pose pas : la carte dit pourquoi, en français et en anglais", async () => {
+    const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
+    // Écrites par le moteur, que cet essai ne charge pas.
+    const moteur = await Bun.file(new URL("../../../../opencode/src/kua/bac-sortie.ts", import.meta.url)).text()
+    for (const { phrase, fr, en } of [
+      { phrase: "This command was not run: `network_hosts` cannot be used as written", fr: "a mal écrit le site", en: "misspelled the site" },
+      { phrase: "This command was not run: the user turned off or limited the network", fr: "tu as coupé ou limité", en: "you turned off or limited" },
+    ]) {
+      expect(moteur.replaceAll("\\`", "`")).toContain(phrase)
+      expect(traduireRefus(`Error: ${phrase}, suite.`, t("fr"))).toContain(fr)
+      expect(traduireRefus(`Error: ${phrase}, suite.`, t("en"))).toContain(en)
+    }
+  })
+})

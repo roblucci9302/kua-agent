@@ -3,7 +3,8 @@
 // Une commande que personne n'a acceptée d'un clic tourne dans le bac fermé (`fermerLaMaison`) : le dossier personnel ne
 // s'y lit pas, sauf le projet, son dépôt et les outils, et elle n'a que les variables ordinaires. Un clic sur n'importe
 // quelle carte de cet appel vaut pour la commande entière, cette fois seulement : elle tourne alors dans le bac d'avant.
-// Son réseau est filtré : la machine et une liste d'adresses (M12c-2).
+// Son réseau est filtré : la machine et une liste d'adresses (M12c-2). Le clic sur une carte qui nomme des sites n'ouvre
+// qu'eux : la commande reste dans le bac fermé.
 // Une règle, un « toujours » enregistré, un préréglage ou une réponse automatique ne sont pas un clic.
 // Limites connues : KUA.md, « M12c ».
 import { existsSync } from "node:fs"
@@ -14,9 +15,10 @@ import { reel } from "@opencode-ai/core/kua/racine"
 import { current, currentProxy, reseauFiltre, run, type Profile, type SealedProfile } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome } from "@/permission"
-import { ADRESSES, aideAdresses, aideSansRelais, sansRelais } from "./adresses"
+import { ADRESSES, aideAdresses, aideSansRelais, sansClic, sansRelais } from "./adresses"
 import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
 import { suivreSansDetour } from "./bac-racines"
+import { sitesPoses } from "./bac-sortie"
 import { attester, motifsDe, toujours, type Ligne } from "./sans-carte"
 
 const DOSSIER_EXTERIEUR = "external_directory"
@@ -29,9 +31,20 @@ export class Accords {
   sansCarte = false
   /** Dossiers hors du projet que la commande nomme et que ses propres règles permettent. */
   readonly dossiers: string[] = []
+  /** Les sites nommés par la carte où il a cliqué (M12c-2) : ce clic-là n'ouvre rien d'autre. */
+  readonly sites: string[] = []
 
-  noter(demande: { readonly permission: string; readonly patterns: readonly string[] }, issue: AskOutcome) {
-    if (issue.clic) this.clic = true
+  noter(
+    demande: {
+      readonly permission: string
+      readonly patterns: readonly string[]
+      readonly metadata?: Readonly<Record<string, unknown>>
+    },
+    issue: AskOutcome,
+  ) {
+    const sites = sitesPoses(demande.metadata)
+    if (issue.clic && sites) this.sites.push(...sites)
+    else if (issue.clic) this.clic = true
     if (issue.sansCarte) this.sansCarte = true
     if (demande.permission !== DOSSIER_EXTERIEUR) return
     for (const [rang, motif] of demande.patterns.entries())
@@ -145,16 +158,20 @@ function ouverts(appel: Appel, lieux: Lieux): string[] {
 }
 
 /**
- * Le réseau d'un bac fermé (M12c-2) : la machine et notre liste. Coupé ou limité par l'utilisateur, il reste comme il l'a
- * choisi. Les serveurs d'outils d'un projet et les lignes « ! » ne passent pas par ici.
+ * Le réseau d'un bac fermé (M12c-2) : la machine, notre liste, et les sites accordés à cette commande. Coupé ou limité par
+ * l'utilisateur, il reste comme il l'a choisi. Les serveurs d'outils d'un projet et les lignes « ! » ne passent pas par ici.
  */
-function filtrerLeReseau(bac: SealedProfile): SealedProfile {
+function filtrerLeReseau(bac: SealedProfile, sites: readonly string[]): SealedProfile {
   const { kua } = bac.filesystem
   if (!kua || bac.network.mode !== "allow") return bac
   return {
     ...bac,
     filesystem: { ...bac.filesystem, kua: { ...kua, reseauFiltre: true } },
-    network: { mode: "proxy", allowedHosts: ADRESSES },
+    network: { mode: "proxy", allowedHosts: [...ADRESSES, ...sites] },
+    // Sans elle, le `fetch` de Node ignore le relais, donc l'accord. Pas ailleurs : Node 22 écrit alors un avertissement.
+    ...(sites.length > 0
+      ? { environment: { ...bac.environment, set: { ...bac.environment.set, NODE_USE_ENV_PROXY: "1" } } }
+      : {}),
   }
 }
 
@@ -166,7 +183,7 @@ const fermer = Effect.fn("KuaBac.fermer")(function* (bac: Profile, appel: Appel)
       const { denyRead } = bac.filesystem
       if (!denyRead) throw new Error("the sandbox does not say which files are closed")
       const ferme = fermerLaMaison({ ...bac, filesystem: { ...bac.filesystem, denyRead } }, directory, ouverts(appel, lieux))
-      return filtrerLeReseau(ferme)
+      return filtrerLeReseau(ferme, appel.accords.sites)
     },
     catch: (cause) => cause,
   })
@@ -181,14 +198,15 @@ export const pasPrepare = (cause: unknown) =>
 /**
  * Lance `effet` dans le bac que cet appel mérite : fermé sans clic, tel quel après un clic, ou s'il n'y a pas de bac de Kua.
  * `effet` apprend s'il est fermé. Un bac fermé qui ne se prépare pas : rien ne part, jamais de repli ouvert. Une commande
- * partie sans carte ne part qu'avec lui : jamais ni carte, ni bac (M12c-c).
+ * partie sans carte, ou pour des sites nommés, ne part qu'avec lui : jamais sans bac sur la foi d'un accord étroit.
  */
 export function selonLeClic<A, E, R>(appel: Appel, effet: (ferme: boolean) => Effect.Effect<A, E, R>) {
   return Effect.gen(function* () {
     const bac = yield* current
-    if (!bac?.filesystem.kua && appel.accords.sansCarte && !appel.accords.clic)
+    const { clic, sansCarte, sites } = appel.accords
+    if (!bac?.filesystem.kua && (sansCarte || sites.length > 0) && !clic)
       return yield* Effect.fail(pasPrepare("no sandbox holds this command any more"))
-    if (!bac?.filesystem.kua || appel.accords.clic) return yield* effet(false)
+    if (!bac?.filesystem.kua || clic) return yield* effet(false)
     const ferme = yield* fermer(bac, appel).pipe(Effect.mapError(pasPrepare))
     // Seule la préparation du bac peut échouer ici : ce qui arrive à la commande passe tel quel.
     return yield* run(ferme, Effect.orDie(effet(true))).pipe(Effect.mapError(pasPrepare))
@@ -199,8 +217,8 @@ export function selonLeClic<A, E, R>(appel: Appel, effet: (ferme: boolean) => Ef
 const FERMETURE = /not permitted|\bEPERM\b|\bEACCES\b|\bE40[134]\b|\bENEEDAUTH\b|command not found/i
 const RESEAU = /\b(?:ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET)\b|could not resolve/i
 
-const AIDE =
-  "Nobody clicked to accept this command, so it could not read the user's home folder (outside the project) nor the user's own environment variables. If that is why it failed, run this one command again with `personal_files` and your reason: the user sees it and decides. If not, ignore this note."
+const aideDesFichiers = (accordes: readonly string[]) =>
+  `${sansClic(accordes)}, so it could not read the user's home folder (outside the project) nor the user's own environment variables. If that is why it failed, run this one command again with \`personal_files\` and your reason: the user sees it and decides. If not, ignore this note.`
 const AIDE_MAISON =
   "The open project is the user's home folder: without a click, commands cannot read its files. Suggest that the user opens the folder of the project itself, or run this one command again with `personal_files` and your reason: the user sees it and decides."
 
@@ -217,23 +235,24 @@ export const aButeSurLaFermeture = (journal: string) =>
 
 /**
  * Ce que rend une commande fermée, avec, si la fermeture a pu la faire échouer, comment demander. Une adresse refusée se dit
- * d'abord, et même quand la commande réussit : le relais l'a vue, ce n'est pas une supposition.
+ * d'abord, et même quand la commande réussit : le relais l'a vue, ce n'est pas une supposition. `accordes` : les sites que
+ * l'utilisateur vient de lui ouvrir.
  */
 export const avecAide = Effect.fn("KuaBac.avecAide")(function* <
   T extends { readonly output: string; readonly metadata: { readonly exit: number | null } },
->(rendu: T) {
+>(rendu: T, accordes: readonly string[] = []) {
   const avec = (aide: string) => ({ ...rendu, output: `${rendu.output}\n\n${aide}` })
   const bac = yield* current
   const filtre = bac !== undefined && reseauFiltre(bac)
   const refusees = filtre ? ((yield* currentProxy)?.refused?.() ?? []) : []
-  if (refusees.length > 0) return avec(aideAdresses(refusees))
+  if (refusees.length > 0) return avec(aideAdresses(refusees, accordes))
   if (rendu.metadata.exit === 0) return rendu
   if (filtre && sansRelais(rendu.output)) {
-    const aide = aideSansRelais()
+    const aide = aideSansRelais(accordes)
     return aide ? avec(aide) : rendu
   }
   if (!FERMETURE.test(rendu.output) || RESEAU.test(rendu.output)) return rendu
   const { directory } = yield* InstanceState.context
   const maisons = (yield* LieuxCourants).maisons.map(reel)
-  return avec(contient(reel(directory), maisons) ? AIDE_MAISON : AIDE)
+  return avec(contient(reel(directory), maisons) ? AIDE_MAISON : aideDesFichiers(accordes))
 })

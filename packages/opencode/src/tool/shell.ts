@@ -33,14 +33,15 @@ import * as SandboxPolicy from "@/kilocode/sandbox/policy" // kilocode_change
 import { accordDemande, LieuxCourants, suiteDeSortie } from "@/kua/bac" // kua_change: M12a
 // kua_change: M12a, one command at a time may leave the sandbox, when the user accepts it on screen
 import {
+  accesDemande,
   demanderLaSortie,
-  fichiersDemandes,
   parametresDuShell,
-  questionDesFichiers,
+  questionDeLAcces,
   REFUS_DE_SORTIE,
   sortieDemandee,
   sortieRequise,
   type Fichiers,
+  type Sites,
 } from "@/kua/bac-sortie"
 import { accordsDe, avecAide, questionDeLaCommande } from "@/kua/bac-clic" // kua_change: M12c-a, M12c-c
 import { lireCommande, type Lue } from "@/kua/sans-carte" // kua_change: M12c-c
@@ -312,7 +313,7 @@ const ask = Effect.fn("ShellTool.ask")(function* (
   command: string,
   metadata: ReturnType<typeof heredocs>, // kilocode_change
   description?: string, // kilocode_change
-  fichiers?: Fichiers & { readonly dossier: string }, // kua_change: M12c-a
+  acces?: { readonly demande: Fichiers | Sites; readonly dossier: string }, // kua_change: M12c-a, M12c-2
 ) {
   // kilocode_change
   if (scan.dirs.size > 0) {
@@ -339,10 +340,10 @@ const ask = Effect.fn("ShellTool.ask")(function* (
   }
 
   // kua_change: start - M12c-a: asked whatever the rules say, unless the user just clicked for this very command
-  if (fichiers && !accordsDe(ctx.extra).clic) {
+  if (acces && !accordsDe(ctx.extra).clic) {
     const { directory: projet } = yield* InstanceState.context
     const motifs = Array.from(scan.patterns)
-    yield* ctx.ask(questionDesFichiers(fichiers, { commande: command, motifs, dossier: fichiers.dossier, projet }))
+    yield* ctx.ask(questionDeLAcces(acces.demande, { commande: command, motifs, dossier: acces.dossier, projet }))
     return
   }
   // kua_change: end
@@ -382,7 +383,7 @@ type PermissionInput = {
   shell: string
   description?: string
   escalate?: boolean // kilocode_change
-  fichiers?: Fichiers // kua_change: M12c-a
+  acces?: ReturnType<typeof accesDemande> // kua_change: M12c-a, M12c-2, read once git has had its say
 }
 
 export const ShellPermission = Effect.gen(function* () {
@@ -495,8 +496,9 @@ export const ShellPermission = Effect.gen(function* () {
           commands(tree.rootNode).some((node) => mutatesGit(node.text)),
         )
         // M12c-a: git asks its own question below, and a click there is worth this one
-        const fichiers = accord || !input.fichiers ? undefined : { ...input.fichiers, dossier: input.cwd }
-        yield* ask(ctx, scan, input.command, metadata, input.description, fichiers) // kilocode_change
+        const demande = accord || !input.acces ? undefined : yield* input.acces
+        const acces = demande && { demande, dossier: input.cwd }
+        yield* ask(ctx, scan, input.command, metadata, input.description, acces) // kilocode_change
         // To contact a server, the command must leave the sandbox: the caller asks that wider question instead
         if (input.escalate && accord === "git") {
           // kua_change: end
@@ -826,7 +828,7 @@ export const ShellTool = Tool.define(
                 shell,
                 description: params.description,
                 escalate: sandboxed && !demandee, // kilocode_change // kua_change: M12a, one question, the wider one
-                fichiers: demandee ? undefined : yield* fichiersDemandes(params), // kua_change: M12c-a, same
+                acces: demandee ? undefined : accesDemande(params), // kua_change: M12c-a, M12c-2, same
               }) // kilocode_change
               // kua_change: start - M12a
               const sortie = sortieRequise(demandee, accord)
@@ -856,7 +858,11 @@ export const ShellTool = Tool.define(
                       description: params.description ?? params.command, // kilocode_change
                     },
                     ctx,
-                  ).pipe(Effect.flatMap((rendu) => (ferme ? avecAide(rendu) : Effect.succeed(rendu)))),
+                  ).pipe(
+                    Effect.flatMap((rendu) =>
+                      ferme ? avecAide(rendu, accordsDe(ctx.extra).sites) : Effect.succeed(rendu),
+                    ),
+                  ),
                 { accords: accordsDe(ctx.extra), commande: params.command, dossier: cwd },
                 sortie ?? accord, // kua_change: M12a
               )

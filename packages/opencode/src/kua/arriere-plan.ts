@@ -13,7 +13,7 @@ import { LieuxCourants } from "./bac"
 import { bacDuProcessus, REFUS_DE_RELANCE, type Place } from "./bac-arriere-plan"
 import { aButeSurLaFermeture, accordsDe, AIDE_DE_FOND, pasPrepare, selonLeClic } from "./bac-clic"
 import { concerne } from "./bac-defaut"
-import { fichiersDemandes, questionDesFichiers } from "./bac-sortie"
+import { fichiersDemandes, questionDeLAcces } from "./bac-sortie"
 import { ordinaires } from "./projet-mcp"
 import { partager, refuseesEnFond } from "./relais-fond"
 
@@ -49,7 +49,7 @@ export const demanderLesFichiers = Effect.fn("KuaArrierePlan.demanderLesFichiers
   const fichiers = yield* fichiersDemandes(parametres)
   if (!fichiers || accordsDe(ctx.extra).clic) return false
   const { directory: projet } = yield* InstanceState.context
-  yield* ctx.ask(questionDesFichiers(fichiers, { ...programme, motifs: [], projet }))
+  yield* ctx.ask(questionDeLAcces(fichiers, { ...programme, motifs: [], projet }))
   return true
 })
 

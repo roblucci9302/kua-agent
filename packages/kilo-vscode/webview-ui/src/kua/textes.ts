@@ -204,6 +204,10 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.message": "Tu as refusé cette action, avec ce message : {{message}}",
     "kua.refus.ferme":
       "Cette commande n'a pas été lancée : Kua n'a pas pu préparer sa protection. L'agent peut continuer.",
+    "kua.refus.site":
+      "Cette commande n'a pas été lancée : l'agent a mal écrit le site qu'il voulait te demander de joindre. Il peut recommencer.",
+    "kua.refus.reseau":
+      "Cette commande n'a pas été lancée : elle demande un site, et tu as coupé ou limité le réseau dans les réglages.",
     "kua.refus.disparu": "Cette commande n'a pas été lancée : son dossier, {{dossier}}, n'existe plus.",
     "kua.refus.deplace.projet":
       "Rien n'a été lancé : le dossier {{dossier}} ne mène plus au même endroit. Dans Kua, ouvre le vrai dossier au lieu d'un lien vers lui, ou remets le dossier d'origine à sa place.",
@@ -230,6 +234,10 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "I denied this action. Do not do it, or anything with the same effect. Explain in two sentences what it was for, then suggest another solution, without running or changing anything.",
     "kua.refus.message": "You denied this action with this message: {{message}}",
     "kua.refus.ferme": "This command was not run: Kua could not prepare its protection. The agent can go on.",
+    "kua.refus.site":
+      "This command was not run: the agent misspelled the site it wanted to ask you for. It can try again.",
+    "kua.refus.reseau":
+      "This command was not run: it asks for a site, and you turned off or limited the network in the settings.",
     "kua.refus.disparu": "This command was not run: its folder, {{dossier}}, no longer exists.",
     "kua.refus.deplace.projet":
       "Nothing was run: the folder {{dossier}} no longer leads to the same place. In Kua, open the real folder instead of a link to it, or put the original folder back.",
@@ -462,6 +470,10 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.titreFichiers": "Laisser cette commande lire tes fichiers personnels ?",
     "kua.sortie.avertissementFichiers":
       "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès, et joindre tout internet, sauf si tu as limité le réseau. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
+    "kua.sortie.titreSites": "L'agent veut joindre un site",
+    "kua.sortie.avertissementSites":
+      "Cette commande reste dans la protection et tes fichiers personnels restent fermés. Ton accord vaut pour elle en entier, cette fois seulement : elle pourra envoyer à tout site nommé ici ce qu'elle lit dans ton projet.",
+    "kua.sortie.site": "Site demandé :",
     "kua.sortie.motif":
       "Pourquoi Kua demande : cette commande joint un serveur git, qui a besoin de tes clés. Elles ne s'ouvrent jamais dans la protection. Les scripts git du projet (crochets), s'il en a, tourneront aussi hors de la protection.",
     "kua.sortie.raison": "Raison donnée par l'agent :",
@@ -479,6 +491,10 @@ const SORTIE: Record<Langue, Record<string, string>> = {
     "kua.sortie.titreFichiers": "Let this command read your personal files?",
     "kua.sortie.avertissementFichiers":
       "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens, and it can reach the whole internet unless you restricted the network. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
+    "kua.sortie.titreSites": "The agent wants to reach a site",
+    "kua.sortie.avertissementSites":
+      "This command stays inside the protection and your personal files stay closed. Your answer covers all of it, this time only: it can send any site named here what it reads in your project.",
+    "kua.sortie.site": "Requested site:",
     "kua.sortie.motif":
       "Why Kua asks: this command contacts a Git server, which needs your keys. They never open inside the protection. The project's Git scripts (hooks), if it has any, will also run outside the protection.",
     "kua.sortie.raison": "Reason given by the agent:",

@@ -1,4 +1,4 @@
-// kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F ; M12c-a, les fichiers personnels).
+// kua_change: fichier propre à Kua (M12a, « le bac à sable », partie F ; M12c-a, les fichiers personnels ; M12c-2, un site).
 // Ce que la carte d'une sortie du bac lit dans la demande, et la fin d'une commande trop longue pour un coup d'œil.
 import { displayText } from "../components/chat/permission-dock-utils"
 import { normalizeUrls } from "../../../../opencode/src/kilocode/util/url"
@@ -13,6 +13,8 @@ export interface Sortie {
   motif?: "serveur"
   /** La commande reste dans le bac : elle demande seulement à lire les fichiers personnels. */
   fichiers?: true
+  /** La commande reste dans le bac : elle demande seulement à joindre ces sites. Vide : une demande mal formée. */
+  sites?: string[]
   /** Ce programme survit à Kua, et garde cet accès. */
   persistant?: true
 }
@@ -26,8 +28,11 @@ const BLANCS = /[^\S\n]{4,}|\s*\n\s*\n\s*/g
 type Cle =
   | "titre"
   | "titreFichiers"
+  | "titreSites"
   | "avertissement"
   | "avertissementFichiers"
+  | "avertissementSites"
+  | "site"
   | "motif"
   | "raison"
   | "sansRaison"
@@ -41,13 +46,23 @@ export function texteSortie(langue: string, cle: Cle, valeurs?: Record<string, s
   return resolveTemplate(texteKua(langue, `kua.sortie.${cle}`) ?? "", valeurs)
 }
 
+/** Le titre et l'avertissement de cette carte disent ce que le clic ouvre. */
+export function texteDeLaCarte(langue: string, partie: "titre" | "avertissement", { sites, fichiers }: Sortie) {
+  return texteSortie(langue, `${partie}${sites ? "Sites" : fichiers ? "Fichiers" : ""}`)
+}
+
 function texte(valeur: unknown) {
   return typeof valeur === "string" && valeur.trim() !== "" ? valeur : undefined
 }
 
-/** La demande que porte cette carte : sortir du bac, ou lire les fichiers personnels ; `undefined` pour toute autre. */
+/** La demande que porte cette carte : sortir du bac, lire les fichiers personnels, ou joindre des sites ; `undefined` pour toute autre. */
 export function lireSortie(demande: Pick<PermissionRequest, "toolName" | "args">): Sortie | undefined {
   const args: Record<string, unknown> = demande.args ?? {}
+  if (demande.toolName === "bash" && "sitesDemandes" in args) {
+    const lue: Record<string, unknown> = { ...(typeof args.sitesDemandes === "object" ? args.sitesDemandes : {}) }
+    const sites = (Array.isArray(lue.sites) ? lue.sites : []).flatMap((site) => texte(site) ?? [])
+    return { sites, raison: texte(lue.raison), dossier: texte(lue.dossier) }
+  }
   if (demande.toolName === "bash" && "fichiersPersonnels" in args) {
     const lue: Record<string, unknown> = { ...(typeof args.fichiersPersonnels === "object" ? args.fichiersPersonnels : {}) }
     const persistant = lue.persistant === true ? { persistant: true as const } : {}

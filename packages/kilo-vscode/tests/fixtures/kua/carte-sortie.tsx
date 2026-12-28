@@ -235,4 +235,50 @@ if (process.argv.includes("persistant"))
     }
   }
 
+// Joindre des sites nommés (M12c-2) : chaque site sur sa ligne, tel qu'il s'ouvrira, signes cachés visibles.
+if (process.argv.includes("sites"))
+  for (const [langue, titre, avertissement, site, description] of [
+    [
+      "fr",
+      "L'agent veut joindre un site",
+      "Cette commande reste dans la protection et tes fichiers personnels restent fermés. Ton accord vaut pour elle en entier, cette fois seulement\u00a0: elle pourra envoyer à tout site nommé ici ce qu'elle lit dans ton projet.",
+      "Site demandé\u00a0:",
+      "Description donnée par l'agent\u00a0:",
+    ],
+    [
+      "en",
+      "The agent wants to reach a site",
+      "This command stays inside the protection and your personal files stay closed. Your answer covers all of it, this time only: it can send any site named here what it reads in your project.",
+      "Requested site:",
+      "Description given by the agent:",
+    ],
+  ] as const) {
+    const longue = `node lire.js${"\n".repeat(6)}echo fini`
+    const demande = { sites: ["un.example", "deux\u200b.example:80"], raison: "Lire la doc\u202e", dossier: "/ailleurs" }
+    const carte = monter(langue, { command: longue, description: "Sans danger", sitesDemandes: demande }, "bash")
+    try {
+      assert.equal(carte.titre(), titre)
+      assert.equal(carte.lire('[data-kua="sortie-avertissement"]'), avertissement)
+      const lignes = [...carte.racine.querySelectorAll('[data-kua="sortie-site"]')].map((ligne) => ligne.textContent?.trim())
+      assert.deepEqual(lignes, [`${site} un.example`, `${site} deux\\u200b.example:80`])
+      assert.equal(carte.commande(), longue)
+      assert.equal(carte.lire('[data-kua="sortie-raison"]'), `${description} Lire la doc\\u202e`)
+      assert.equal(carte.racine.querySelector('[data-kua="sortie-dossier"] code')?.textContent, "/ailleurs")
+      assert(carte.lire('[data-kua="sortie-fin"]')?.endsWith("echo fini"), "fin de la commande absente")
+      const tout = carte.racine.textContent ?? ""
+      assert.doesNotMatch(tout, /Sans danger|toujours|always|Kilo|VS ?Code|VSCodium/i)
+    } finally {
+      carte.fin()
+    }
+    // Mal formée, ou sans description : l'avertissement paraît, et rien n'est reproché à l'agent.
+    const muette = monter(langue, { command: "node lire.js", sitesDemandes: null }, "bash")
+    try {
+      assert.equal(muette.titre(), titre)
+      assert.equal(muette.lire('[data-kua="sortie-avertissement"]'), avertissement)
+      assert.equal(muette.racine.querySelector('[data-kua="sortie-site"], [data-kua="sortie-raison"]'), null)
+    } finally {
+      muette.fin()
+    }
+  }
+
 await window.happyDOM.close()

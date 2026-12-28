@@ -63,7 +63,8 @@ export class Handler {
     const temporary = skillShell || permission.metadata?.["sandboxEscalation"] === true // kilocode_change
     const title = skillShell
       ? SkillShellPrompt.title
-      : temporary && permission.metadata?.["siteInconnu"] !== true // kua_change: M12c-2, it reads a page
+      : // kua_change: M12c-2, it reads a page, or reaches the named sites from inside the sandbox
+        temporary && permission.metadata?.["siteInconnu"] !== true && permission.metadata?.["sitesDemandes"] === undefined
         ? "Run outside the sandbox" // kilocode_change
         : undefined // kilocode_change
     const result = await this.input.connection

@@ -7,13 +7,15 @@
 // (`permission/index.ts`), et ce module refuse tout accord qui ne vient pas d'un clic. L'accord vit dans le contexte de
 // cet appel d'outil : il ne sert qu'à lui, une fois.
 //
-// Une demande plus étroite passe par la même porte (M12c-a) : lire les fichiers personnels, sans sortir du bac.
+// Deux demandes plus étroites passent par la même porte, sans sortir du bac : lire les fichiers personnels (M12c-a), qui ouvre
+// aussi internet, ou joindre des sites nommés, et rien d'autre (M12c-2).
 import { Effect, Option, Schema } from "effect"
 import { current } from "@kilocode/sandbox"
 import type { Params as ChampsDuFond } from "@/kilocode/tool/background-process"
 import type { Parameters as ChampsDuShell } from "@/tool/shell/prompt"
 import { ShellID } from "@/tool/shell/id"
 import type * as Tool from "@/tool/tool"
+import { lireSites } from "./adresses"
 import { concerne, type Contexte } from "./bac-defaut"
 import type { Besoin } from "./bac-git"
 
@@ -22,17 +24,25 @@ const RAISON_MAX = 300
 /** Ce qu'un modèle écrit parfois dans un champ facultatif qu'il ne veut pas employer. */
 const SANS_DEMANDE = /^(false|no|none|null|undefined|n\/a)?$/i
 
+const fichiersPour = (besoins: string) =>
+  Schema.optional(Schema.String).annotate({
+    description: `Leave empty in almost all cases. Only when this exact command failed because it needs a file of the user's home folder outside the project${besoins}: one sentence, in the user's language, saying what it needs. The user is asked every time and may refuse.`,
+  })
+
 const Champ = {
   outside_sandbox: Schema.optional(Schema.String).annotate({
     description:
       "Leave empty in almost all cases. Only after the sandbox refused this exact command, or for a known case listed in the tool description: one sentence, in the user's language, saying why it must run outside the sandbox. The user is asked every time and may refuse.",
   }),
-  personal_files: Schema.optional(Schema.String).annotate({
+  personal_files: fichiersPour(" or one of the user's own environment variables"),
+  network_hosts: Schema.optional(Schema.String).annotate({
     description:
-      "Leave empty in almost all cases. Only when this exact command failed because it needs a file of the user's home folder outside the project (`~/.npmrc`, a shell profile...), one of the user's own environment variables or a refused site: one sentence, in the user's language, saying what it needs. It stays in the sandbox. The user is asked every time and may refuse.",
+      "Only when Kua refused a site to this exact command: up to 5 names (`api.example.com`), separated by commas. The user is asked every time and may refuse.",
   }),
 }
-const lireChamp = Schema.decodeUnknownOption(Schema.Struct(Champ))
+/** Un programme en arrière-plan ne sait pas nommer un site : il demande encore ses fichiers et internet ensemble. */
+const ChampDuFond = { personal_files: fichiersPour(", one of the user's own environment variables or a refused site") }
+const lireChamp = Schema.decodeUnknownOption(Schema.Struct({ ...Champ, description: Schema.optional(Schema.String) }))
 
 export interface Sortie {
   /** Écrite par l'agent : une donnée à montrer comme telle, jamais une preuve. */
@@ -47,7 +57,7 @@ export function parametresDuShell(
   ici: Pick<Contexte, "plateforme" | "client">,
 ): typeof ChampsDuShell {
   if (!concerne(ici)) return parametres
-  // as : deux champs facultatifs de plus ; ce module est seul à les lire, par son propre schéma.
+  // as : trois champs facultatifs de plus ; ce module est seul à les lire, par son propre schéma.
   return Schema.Struct({ ...parametres.fields, ...Champ }) as unknown as typeof ChampsDuShell
 }
 
@@ -58,17 +68,20 @@ export function parametresDuFond(
 ): typeof ChampsDuFond {
   if (!concerne(ici)) return parametres
   // as : un champ facultatif de plus ; ce module est seul à le lire, par son propre schéma.
-  return parametres.mapFields((champs) => ({ ...champs, personal_files: Champ.personal_files }), {
+  return parametres.mapFields((champs) => ({ ...champs, ...ChampDuFond }), {
     unsafePreserveChecks: true,
   }) as unknown as typeof ChampsDuFond
 }
 
-/** La raison écrite dans ce champ ; `undefined` s'il est vide, ou sans bac de Kua en vigueur : il n'y a rien à ouvrir. */
-const demandee = Effect.fnUntraced(function* (parametres: unknown, champ: keyof typeof Champ) {
+/** Le texte de ce champ ; `undefined` s'il est vide, ou sans bac de Kua en vigueur : il n'y a rien à ouvrir. */
+const ecrit = Effect.fnUntraced(function* (parametres: unknown, champ: keyof typeof Champ) {
   if (!(yield* current)?.filesystem.kua) return undefined
-  const raison = Option.getOrUndefined(lireChamp(parametres))?.[champ]?.trim() ?? ""
-  return SANS_DEMANDE.test(raison) ? undefined : { raison: raison.slice(0, RAISON_MAX) }
+  const texte = Option.getOrUndefined(lireChamp(parametres))?.[champ]?.trim() ?? ""
+  return SANS_DEMANDE.test(texte) ? undefined : texte
 })
+
+const demandee = (parametres: unknown, champ: keyof typeof Champ) =>
+  Effect.map(ecrit(parametres, champ), (raison) => (raison === undefined ? undefined : { raison: raison.slice(0, RAISON_MAX) }))
 
 /** La sortie que cet appel demande. */
 export const sortieDemandee = Effect.fn("KuaBac.sortieDemandee")(
@@ -83,12 +96,53 @@ export const fichiersDemandes = Effect.fn("KuaBac.fichiersDemandes")(
   (parametres: unknown): Effect.Effect<Fichiers | undefined> => demandee(parametres, "personal_files"),
 )
 
+/** Les sites que cet appel demande à joindre, tels que le relais les ouvrira (M12c-2). */
+export interface Sites {
+  readonly sites: readonly string[]
+  /** La description de la commande, écrite par l'agent. */
+  readonly raison?: string
+}
+
+// La carte les dit dans la langue de l'utilisateur, à leurs premiers mots (`kilo-ui/src/kua/refus.ts`).
+const pasUnSite = (refus: string) =>
+  new Error(
+    `This command was not run: \`network_hosts\` cannot be used as written, ${refus}. Give public site names only, 5 at most, like \`api.example.com\`, or \`example.com:80\` for plain http: no path, no address by number, no local name, no other port.`,
+  )
+const RESEAU_REGLE =
+  "This command was not run: the user turned off or limited the network, so `network_hosts` cannot open a site. Do not insist; tell the user which site you needed and why."
+
+/** Une demande qui ne peut pas se poser arrête la commande, sans carte. */
+const sitesDemandes = Effect.fn("KuaBac.sitesDemandes")(function* (parametres: unknown) {
+  const texte = yield* ecrit(parametres, "network_hosts")
+  if (texte === undefined) return undefined
+  if ((yield* current)?.network.mode !== "allow") return yield* Effect.die(new Error(RESEAU_REGLE))
+  const lus = lireSites(texte.split(/[\s,]+/).filter(Boolean))
+  if ("refus" in lus) return yield* Effect.die(pasUnSite(lus.refus))
+  if (lus.sites.length === 0) return undefined
+  const raison = Option.getOrUndefined(lireChamp(parametres))?.description?.trim().slice(0, RAISON_MAX)
+  return { sites: lus.sites, ...(raison ? { raison } : {}) }
+})
+
+/** Ce que cet appel demande à ouvrir sans sortir du bac : les fichiers personnels, et internet avec eux, ou des sites. */
+export const accesDemande = Effect.fn("KuaBac.accesDemande")(function* (parametres: unknown) {
+  const acces: Fichiers | Sites | undefined =
+    (yield* fichiersDemandes(parametres)) ?? (yield* sitesDemandes(parametres))
+  return acces
+})
+
+const lireSitesPoses = Schema.decodeUnknownOption(Schema.Struct({ sites: Schema.Array(Schema.String) }))
+/** Les sites que nomme cette question ; aucun si elle est mal formée ; `undefined` pour toute autre question. */
+export function sitesPoses(metadata: Readonly<Record<string, unknown>> | undefined): readonly string[] | undefined {
+  const posee = metadata?.["sitesDemandes"]
+  return posee === undefined ? undefined : (Option.getOrUndefined(lireSitesPoses(posee))?.sites ?? [])
+}
+
 /**
  * La question : celle de la commande, posée quoi que disent les réglages. `sandboxEscalation` : seul un clic y répond, et
  * « toujours » ne s'y garde pas. Elle n'ouvre ni `.git` ni la sortie du bac (`session/tools.ts`).
  */
-export function questionDesFichiers(
-  { raison }: Fichiers,
+export function questionDeLAcces(
+  acces: Fichiers | Sites,
   demande: {
     readonly commande: string
     readonly motifs: readonly string[]
@@ -105,8 +159,8 @@ export function questionDesFichiers(
     metadata: {
       command: demande.commande,
       sandboxEscalation: true,
-      fichiersPersonnels: {
-        raison,
+      ["sites" in acces ? "sitesDemandes" : "fichiersPersonnels"]: {
+        ...acces,
         ...(demande.dossier === demande.projet ? {} : { dossier: demande.dossier }),
         ...(demande.persistant ? { persistant: true } : {}),
       },

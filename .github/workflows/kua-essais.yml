@@ -54,6 +54,7 @@ jobs:
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
         kua sans accord : ecran >=8
+        kua sites demandes : ecran >=3
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5
         kua editeur : ecran >=2
@@ -184,6 +185,7 @@ jobs:
         ./test/kua/sans-carte.test.ts
         ./test/kua/arriere-plan-ferme.test.ts
         ./test/kua/reseau-filtre.test.ts
+        ./test/kua/sites-demandes.test.ts
         ./test/kua/pages-web.test.ts
         ./test/kua/recherche.test.ts
         ./test/kua/journal-serveur.test.ts
@@ -283,7 +285,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "145"
+      FICHIERS_MOTEUR_ATTENDUS: "146"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -312,6 +314,7 @@ jobs:
         kua regle ecrite >=17
         kua arriere-plan ferme >=15
         kua reseau filtre >=16
+        kua sites demandes >=16
         kua pages web >=24
         kua recherche >=28
         kua journal d'un serveur >=4
