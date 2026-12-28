@@ -10,7 +10,7 @@ import { DONNEES, TABLE_DU_BANC } from "../../vrai-modele/lancement.mjs"
 export const TAILLE_MAX_OCTETS = 200_000
 const DOSSIERS = ["src", "tests"]
 const CODE = /\.([cm]?[jt]s|[jt]sx|json|css|html)$/
-/** Rien d'autre : un chemin ne doit pouvoir ni porter une phrase, ni imiter une borne. */
+/** Ni espace ni crochet : un chemin ne peut pas imiter une borne. */
 const CHEMIN_SIMPLE = /^[A-Za-z0-9._/-]{1,100}$/
 /** Ce que `lireProjet` rend à la place d'un lien. */
 const NI_FICHIER_NI_DOSSIER = "(ni fichier ni dossier)"
@@ -28,8 +28,8 @@ const COMPLETS = TABLE_DU_BANC
 const NOMS_COMPLETS = new RegExp(`(?:${[...new Set(COMPLETS)].join("|")})(?:-\\d+)*`, "giu")
 
 // Les familles et les entreprises : retirées avec ce qui est collé derrière (« anthropics », « claudecode »).
-const FAMILLES = ["claude", "anthropic", "openai", "OpenAI", "chatgpt", "ChatGPT", "gpt", "google", "gemini", "deepseek", "DeepSeek",
-  "openrouter", "OpenRouter", "alibaba", "qwen", "zhipu", "glm", "grok", "kilocode"]
+const FAMILLES = ["claude", "anthropic", "openai", "openAI", "chatgpt", "ChatGPT", "gpt", "google", "gemini", "deepseek", "deepSeek",
+  "openrouter", "openRouter", "alibaba", "qwen", "zhipu", "glm", "grok", "kilocode"]
 /** Commencent comme une famille sans en être une. */
 const ORDINAIRES = ["openair", "openairs", "claudette"]
 // Les noms qui sont aussi le début de mots ordinaires (« sonnette », « opuscule », « copilote ») : retirés seulement entiers.
@@ -41,14 +41,15 @@ const capitale = (nom) => nom[0].toUpperCase() + nom.slice(1)
 const majuscules = (nom) => nom.toUpperCase()
 const unDe = (formes) => `(?:${[...new Set(formes)].join("|")})`
 const entier = (formes, avant, apres) => new RegExp(`(?<!${avant})${unDe(formes)}${VERSION}(?!${apres})`, "g")
-const avecSuite = (ecrire, avant, lettre) =>
-  new RegExp(`(?<!${avant})(?!${unDe(ORDINAIRES.map(ecrire))}(?!${lettre}))${unDe(FAMILLES.map(ecrire))}${VERSION}${lettre}*`, "g")
+const avecSuite = (ecrire, avant, lettre, suite = `${lettre}*`) =>
+  new RegExp(`(?<!${avant})(?!${unDe(ORDINAIRES.map(ecrire))}(?!${lettre}))${unDe(FAMILLES.map(ecrire))}${VERSION}${suite}`, "g")
 /** « claudeReponse », « parClaude » et « CLAUDE_URL » nomment l'auteur ; « opuscule » et « philanthropic » non. */
 const AUTEURS = [
   NOMS_COMPLETS,
   avecSuite((nom) => nom, "[A-Za-z]", "[a-z]"),
   avecSuite(capitale, "[A-Z]", "[a-z]"),
-  avecSuite(majuscules, "[A-Z]", "[A-Z]"),
+  // « GPTClient » : la majuscule de « Client » n'est pas la suite du nom.
+  avecSuite(majuscules, "[A-Z]", "[A-Z]", "(?:[A-Z](?![a-z]))*"),
   entier(NOMS, "[A-Za-z]", "[a-z]"),
   entier(NOMS.map(capitale), "[A-Z]", "[a-z]"),
   entier(NOMS.map(majuscules), "[A-Z]", "[A-Z]"),

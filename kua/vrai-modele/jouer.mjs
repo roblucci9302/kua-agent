@@ -89,10 +89,13 @@ function sansReponseDe(journal, maintenant) {
   return ouverte ? maintenant - Date.parse(ouverte.date) : 0;
 }
 
+const estRare = (arret) => !ARRETS_ORDINAIRES.includes(arret);
+
 /** Demandes, jetons et coût d'une tâche, d'après l'usage que le fournisseur a rendu à la passerelle. */
 export function depenseDe(journal, maintenant = Date.now()) {
   const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
   const somme = (lire) => fins.reduce((total, e) => total + (lire(e) ?? 0), 0);
+  const arrets = journal.filter((e) => e.evenement === "arrivee" && e.arret).map((e) => e.arret);
   return {
     modeles: [...new Set(fins.map((e) => e.modele))],
     demandes: fins.length,
@@ -111,7 +114,9 @@ export function depenseDe(journal, maintenant = Date.now()) {
     refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),
     dernierRefus: dernierRefusDe(journal),
     sansReponseMs: sansReponseDe(journal, maintenant),
-    arretsRares: journal.filter((e) => e.evenement === "arrivee" && e.arret && !ARRETS_ORDINAIRES.includes(e.arret)).map((e) => e.arret),
+    arretsRares: arrets.filter(estRare),
+    // La dernière réponse a été coupée : l'écran est au repos, mais le travail peut s'être arrêté au milieu.
+    finCoupee: arrets.length > 0 && estRare(arrets.at(-1)),
     erreursDuFournisseur: journal.filter((e) => e.evenement === "arrivee" && e.erreur).map((e) => ({ statut: e.statut, erreur: e.erreur })),
   };
 }

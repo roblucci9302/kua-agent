@@ -14,12 +14,16 @@ const COUPURES = {
   panne: "le banc est tombé en panne",
 }
 
+/** Sans `finCoupee`, des mesures plus anciennes ne disent pas si une réponse coupée était la dernière : on ne juge pas. */
+const surUneCoupure = ({ finCoupee, arretsRares = [] }) => finCoupee ?? arretsRares.length > 0
+
 /** Seulement nos mots : rien de ce que portent les mesures n'est recopié. */
 function coupureSelon(mesures, { demandes }) {
   const { fin, etapes } = mesures
   if (fin !== AU_REPOS) return `séance coupée : ${Object.hasOwn(COUPURES, fin) ? COUPURES[fin] : "fin inconnue"}`
   const toutesFinies = Array.isArray(etapes) && etapes.length === demandes?.length && etapes.every((etape) => etape?.fin === AU_REPOS)
   if (demandes && !toutesFinies) return "séance coupée : une des demandes n'a pas été menée à son terme"
+  if ([mesures, ...(etapes ?? [])].some(surUneCoupure)) return "séance coupée : une réponse de l'agent a pu être coupée sans être reprise"
   return empechement(mesures) ? "séance coupée : le fournisseur a refusé de servir" : undefined
 }
 
