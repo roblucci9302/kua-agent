@@ -27,6 +27,9 @@ export function titrePageWeb(langue: string, { site }: PageWeb) {
   return resolveTemplate(texteKua(langue, "kua.page.titre") ?? "", { site })
 }
 
+/** L'accord vaut pour le site jusqu'à la fin de la conversation : le bouton ne dit pas « une fois ». */
+export const accepterPageWeb = (langue: string) => texteKua(langue, "kua.page.accepter")
+
 /** Coupée au milieu quand elle est longue : ce qu'on y cache se met plutôt à la fin. */
 const coupee = (adresse: string) => `${adresse.slice(0, SIGNES_DU_DEBUT)} … ${adresse.slice(-SIGNES_DE_FIN)}`
 

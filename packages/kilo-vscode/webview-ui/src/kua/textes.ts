@@ -426,12 +426,14 @@ const PAGE: Record<Langue, Record<string, string>> = {
     "kua.page.suite":
       "Cette adresse part telle quelle sur internet. Si tu acceptes, Kua lira d'autres pages de ce site sans redemander, jusqu'à la fin de cette conversation.",
     "kua.page.entiere": "Voir l'adresse entière",
+    "kua.page.accepter": "Autoriser ce site",
   },
   en: {
     "kua.page.titre": "Let Kua read a page from {{site}}?",
     "kua.page.suite":
       "This address is sent to the internet as it is. If you accept, Kua will read other pages of this site without asking again, until the end of this conversation.",
     "kua.page.entiere": "See the whole address",
+    "kua.page.accepter": "Allow this site",
   },
 }
 

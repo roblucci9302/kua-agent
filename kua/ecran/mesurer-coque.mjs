@@ -5440,7 +5440,7 @@ export const {
 export const {
   jugerCarte: jugerCartePage, jugerRefus: jugerRefusPage, jugerAccord: jugerAccordPage, jugerAutre: jugerAutrePage, lire: lirePageWeb,
 } = installerPageWeb({
-  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, DOC_AGENT, SELECTEUR_CARTE, OUTILS_PAGE,
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_CARTE, OUTILS_PAGE,
   EXPR_CARTE_LA, EXPR_BOUTON_ENVOI, ICONES_ENVOI,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, cliquerBoutonCarte, exprFilApresReprise,

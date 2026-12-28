@@ -86,9 +86,9 @@ function monter(langue: string, url: string, marque: Record<string, unknown> = {
 const COURTE = "https://exemple.com:8443/guide?a=b"
 const LONGUE = `https://exemple.com/${"dossier/".repeat(40)}?fin=visible`
 
-for (const [langue, titre, suite] of [
-  ["fr", "Laisser Kua lire une page de exemple.com:8443\u00a0?", /conversation/],
-  ["en", "Let Kua read a page from exemple.com:8443?", /conversation/],
+for (const [langue, titre, suite, bouton] of [
+  ["fr", "Laisser Kua lire une page de exemple.com:8443\u00a0?", /conversation/, "Autoriser ce site"],
+  ["en", "Let Kua read a page from exemple.com:8443?", /conversation/, "Allow this site"],
 ] as const) {
   const carte = monter(langue, COURTE)
   try {
@@ -100,6 +100,7 @@ for (const [langue, titre, suite] of [
     assert.equal(tout.split(COURTE).length, 2, "l'adresse ne se répète pas")
     assert.doesNotMatch(tout, /Kilo|VS ?Code|VSCodium|webfetch/i)
     const [accepter, refuser] = carte.boutons()
+    assert.equal(accepter?.textContent?.trim(), bouton, "l'accord vaut pour le site, pas pour une fois")
     accepter?.click()
     refuser?.click()
     assert.deepEqual(carte.reponses, ["once", "reject"])
@@ -130,6 +131,7 @@ for (const [url, marque] of [
   try {
     assert.equal(carte.racine.querySelector('[data-kua="page-adresse"]'), null)
     assert((carte.racine.textContent ?? "").includes(url))
+    assert.equal(carte.boutons()[0]?.textContent?.trim(), "Autoriser une fois")
   } finally {
     carte.fin()
   }

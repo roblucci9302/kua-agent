@@ -10,7 +10,7 @@ describe("kua pages web : ecran", () => {
   })
 
   it("ses textes existent dans les deux langues et disent ce que vaut l'accord", () => {
-    for (const cle of ["titre", "suite", "entiere"]) {
+    for (const cle of ["titre", "suite", "entiere", "accepter"]) {
       expect(texteKua("fr", `kua.page.${cle}`)).toBeString()
       expect(texteKua("en", `kua.page.${cle}`)).toBeString()
     }
