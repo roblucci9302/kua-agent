@@ -64,9 +64,19 @@ if [[ "${LOT}" != "internet" ]]; then
   if ../../kua/autorite-mac.sh "${POSEE}"; then export KUA_ESSAI_AUTORITE="${POSEE}"; else CODE=1; fi
 fi
 : > "${JOURNAL}"
-# Un processus par fichier, comme kua-essais.yml.
+# Un processus par fichier, comme kua-essais.yml. Un fichier fige est arrete et nomme : sans cela, le Mac entier attend la
+# limite du travail, et GitHub ne garde aucun journal (52298464831, le 28/12/2026).
+PLAFOND_FICHIER=900
 for FICHIER in "${FICHIERS[@]}"; do
-  bun test --timeout 60000 "${FICHIER}" >> "${JOURNAL}" 2>&1 || CODE=1
+  DEBUT="${SECONDS}"
+  SORTIE=0
+  perl -e 'alarm shift; exec @ARGV' "${PLAFOND_FICHIER}" bun test --timeout 60000 "${FICHIER}" >> "${JOURNAL}" 2>&1 || SORTIE=$?
+  echo "${FICHIER} : $(( SECONDS - DEBUT )) s, sortie ${SORTIE}"
+  if (( SORTIE == 142 )); then
+    echo "::error::${FICHIER} s'est fige : arrete apres ${PLAFOND_FICHIER} s"
+    tail -40 "${JOURNAL}"
+  fi
+  if (( SORTIE != 0 )); then CODE=1; fi
 done
 cat "${JOURNAL}"
 
