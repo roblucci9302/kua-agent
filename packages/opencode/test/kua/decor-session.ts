@@ -3,13 +3,16 @@
 // pose la question. L'essai répond comme l'écran.
 import { Cause, Effect, Exit, Fiber, Layer } from "effect"
 import type { Tool as AITool } from "ai"
+import { HttpClient } from "effect/unstable/http"
 import type { ChildProcessSpawner } from "effect/unstable/process/ChildProcessSpawner"
 import { CurrentProxyFactory, startProxy, type ProxyFactory } from "@kilocode/sandbox"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { ProjectV2 } from "@opencode-ai/core/project"
 import { Agent } from "@/agent/agent"
+import { Auth } from "@/auth"
 import type { Info as Reglages } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
+import { Env } from "@/env"
 import { builtin } from "@/kilocode/sandbox/network"
 import { BackgroundProcessTool } from "@/kilocode/tool/background-process"
 import { LieuxCourants } from "@/kua/bac"
@@ -21,6 +24,8 @@ import { SessionTools } from "@/session/tools"
 import { ToolRegistry } from "@/tool/registry"
 import { ShellTool } from "@/tool/shell"
 import * as Tool from "@/tool/tool"
+import { WebFetchTool } from "@/tool/webfetch"
+import { WebSearchTool } from "@/tool/websearch"
 import { WriteTool } from "@/tool/write"
 import { ProviderTest } from "../fake/provider"
 import { TestConfig } from "../fixture/config"
@@ -51,6 +56,8 @@ export interface Options {
   readonly lanceur?: Layer.Layer<ChildProcessSpawner>
   /** Celui qui ouvre les relais du réseau filtré (M12c-2) ; sans lui, celui du moteur. */
   readonly relais?: ProxyFactory
+  /** Internet, tel que le voient `webfetch` et `websearch` ; sans lui, l'agent n'a pas ces deux outils. */
+  readonly web?: { readonly http: HttpClient.HttpClient; readonly recherche?: "exa" | "parallel" | "kilo-exa" }
 }
 
 function agentDe({ agent, permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
@@ -71,7 +78,7 @@ function sessionDe(id: SessionID, dossier: string, { parent, conversation }: Opt
   }
 }
 
-function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lanceur, ajoute }: Options) {
+function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lanceur, ajoute, web }: Options) {
   const base = Layer.mergeAll(
     couche,
     AppNodeBuilder.build(Permission.node),
@@ -79,6 +86,13 @@ function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lance
     Layer.mock(Agent.Service)({ get: () => Effect.succeed(agent) }),
     Layer.mock(Session.Service)({ get: () => Effect.succeed(session) }),
     Layer.mock(MCP.Service)({ tools: () => Effect.succeed({}), clients: () => Effect.succeed({}) }),
+    Layer.succeed(HttpClient.HttpClient, web?.http ?? HttpClient.make(() => Effect.die(new Error("aucun réseau ici")))),
+    Layer.mock(Env.Service)({
+      get: (nom) => Effect.succeed(nom === "KILO_WEBSEARCH_PROVIDER" ? web?.recherche : undefined),
+    }),
+    Layer.mock(Auth.Service)({
+      get: () => Effect.succeed(web?.recherche === "kilo-exa" ? new Auth.Api({ type: "api", key: "jeton-invente" }) : undefined),
+    }),
     lanceur ?? Layer.empty,
   )
   return Layer.effect(
@@ -88,6 +102,12 @@ function moteur(session: Session.Info, agent: Agent.Info, { reglages = {}, lance
         builtin(yield* ShellTool.pipe(Effect.flatMap(Tool.init))),
         builtin(yield* WriteTool.pipe(Effect.flatMap(Tool.init))),
         builtin(yield* BackgroundProcessTool.pipe(Effect.flatMap(Tool.init))),
+        ...(web
+          ? [
+              builtin(yield* WebFetchTool.pipe(Effect.flatMap(Tool.init))),
+              builtin(yield* WebSearchTool.pipe(Effect.flatMap(Tool.init))),
+            ]
+          : []),
         ...(ajoute ? [ajoute] : []),
       ]
       return ToolRegistry.Service.of({

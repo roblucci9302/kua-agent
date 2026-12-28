@@ -439,9 +439,11 @@ describe("kua consignes du modele", () => {
         "You CANNOT successfully complete this task without using Google",
         "You MUST fetch the contents",
         "create a .env file",
+        "google.com/search",
       ])
         expect(beast).not.toContain(obligation)
       expect(beast).toContain("You are NEVER allowed to stage and commit files automatically.")
+      expect(beast).toContain("use the `websearch` tool")
       expect(beast).toContain("Always read 2000 lines of code at a time")
     },
     DELAI,

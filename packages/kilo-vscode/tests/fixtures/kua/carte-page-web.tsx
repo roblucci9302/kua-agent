@@ -1,0 +1,138 @@
+// kua_change: fichier propre à Kua (M12c-2, partie c, « un site inconnu se demande une fois par conversation »).
+// La carte réelle (PermissionDock) quand l'agent veut lire une page d'un site inconnu, sous happy-dom, avec les textes de
+// Kua : le site dans le titre, l'adresse entière dessous, lisible jusqu'au bout. Acceptée, puis refusée.
+import assert from "node:assert/strict"
+import { Window } from "happy-dom"
+import type { PermissionRequest } from "../../../webview-ui/src/types/messages"
+
+const window = new Window()
+Object.assign(globalThis, {
+  window,
+  document: window.document,
+  Node: window.Node,
+  Element: window.Element,
+  HTMLElement: window.HTMLElement,
+  SVGElement: window.SVGElement,
+  customElements: window.customElements,
+  Event: window.Event,
+  MutationObserver: window.MutationObserver,
+  getComputedStyle: window.getComputedStyle.bind(window),
+  requestAnimationFrame: window.requestAnimationFrame.bind(window),
+  cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+})
+
+// Les modules de la vue lisent `window` à l'import : ils se chargent après l'installation de happy-dom.
+const { render } = await import("solid-js/web")
+const { SessionContext } = await import("../../../webview-ui/src/context/session")
+const { LanguageContext } = await import("../../../webview-ui/src/context/language")
+const { ConfigContext } = await import("../../../webview-ui/src/context/config")
+const { PermissionDock } = await import("../../../webview-ui/src/components/chat/PermissionDock")
+const { texteKua } = await import("../../../webview-ui/src/kua/textes")
+
+const vide = () => ({ permission: {} })
+const config = {
+  config: vide,
+  globalConfig: vide,
+  mergedGlobalConfig: vide,
+  workspaceConfig: vide,
+  homeDir: () => "/home/me",
+}
+
+function monter(langue: string, url: string, marque: Record<string, unknown> = { siteInconnu: true, sandboxEscalation: true }) {
+  const racine = document.createElement("div")
+  document.body.append(racine)
+  const reponses: string[] = []
+  const requete: PermissionRequest = {
+    id: "permission-1",
+    sessionID: "session-1",
+    toolName: "webfetch",
+    patterns: [url],
+    always: [],
+    args: { url, ...marque },
+  }
+  const language = { locale: () => langue, t: (cle: string) => texteKua(langue, cle) ?? cle }
+  const dispose = render(
+    () => (
+      // as never : la carte ne lit que ces quelques valeurs de chaque contexte.
+      <SessionContext.Provider value={{ currentSessionID: () => requete.sessionID } as never}>
+        <LanguageContext.Provider value={language as never}>
+          <ConfigContext.Provider value={config as never}>
+            <PermissionDock
+              request={requete}
+              responding={false}
+              showRules={false}
+              onDecide={(_id, reponse) => reponses.push(reponse)}
+            />
+          </ConfigContext.Provider>
+        </LanguageContext.Provider>
+      </SessionContext.Provider>
+    ),
+    racine,
+  )
+  const lire = (cible: string) => racine.querySelector(cible)?.textContent?.trim()
+  return {
+    racine,
+    lire,
+    reponses,
+    titre: () => lire('[data-slot="permission-header-title"]'),
+    boutons: () => [...racine.querySelectorAll<HTMLButtonElement>('[data-slot="permission-actions"] button')],
+    fin: () => {
+      dispose()
+      racine.remove()
+    },
+  }
+}
+
+const COURTE = "https://exemple.com:8443/guide?a=b"
+const LONGUE = `https://exemple.com/${"dossier/".repeat(40)}?fin=visible`
+
+for (const [langue, titre, suite] of [
+  ["fr", "Laisser Kua lire une page de exemple.com:8443\u00a0?", /conversation/],
+  ["en", "Let Kua read a page from exemple.com:8443?", /conversation/],
+] as const) {
+  const carte = monter(langue, COURTE)
+  try {
+    assert.equal(carte.titre(), titre)
+    assert.equal(carte.lire('[data-kua="page-adresse"]'), COURTE)
+    assert.equal(carte.racine.querySelector('[data-kua="page-entiere"]'), null, "une adresse courte se lit d'un coup")
+    assert.match(carte.lire('[data-kua="page-suite"]') ?? "", suite)
+    const tout = carte.racine.textContent ?? ""
+    assert.equal(tout.split(COURTE).length, 2, "l'adresse ne se répète pas")
+    assert.doesNotMatch(tout, /Kilo|VS ?Code|VSCodium|webfetch/i)
+    const [accepter, refuser] = carte.boutons()
+    accepter?.click()
+    refuser?.click()
+    assert.deepEqual(carte.reponses, ["once", "reject"])
+  } finally {
+    carte.fin()
+  }
+}
+
+// Une longue adresse se coupe au milieu : son début et sa fin se voient, et elle se lit en entier.
+{
+  const carte = monter("fr", LONGUE)
+  try {
+    const coupee = carte.lire('[data-kua="page-adresse"]') ?? ""
+    assert(coupee.length < LONGUE.length && coupee.includes("…"), coupee)
+    assert(coupee.startsWith("https://exemple.com/dossier/") && coupee.endsWith("?fin=visible"), coupee)
+    assert.equal(carte.lire('[data-kua="page-entiere"] code'), LONGUE)
+  } finally {
+    carte.fin()
+  }
+}
+
+// Un site connu garde la carte d'avant ; une demande mal formée aussi, avec son motif.
+for (const [url, marque] of [
+  [COURTE, {}],
+  ["pas une adresse", { siteInconnu: true }],
+] as const) {
+  const carte = monter("fr", url, marque)
+  try {
+    assert.equal(carte.racine.querySelector('[data-kua="page-adresse"]'), null)
+    assert((carte.racine.textContent ?? "").includes(url))
+  } finally {
+    carte.fin()
+  }
+}
+
+await window.happyDOM.close()
