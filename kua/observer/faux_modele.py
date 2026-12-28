@@ -55,6 +55,8 @@ Scénario « travail » (M12c-c, kua/ecran/sans-carte.mjs) : COMMANDES_TRAVAIL, 
 « erreurs-de-code » (kua/ecran/erreurs-de-code.mjs) : lire exemple.ts, écrire un fichier neuf avec une faute de type, le
 réécrire encore fautif (après ATTENTE_ERREUR_S) tant que le retour de l'outil ne porte pas MESSAGE_ERREUR, au plus
 TENTATIVES_MAX écritures, puis le corriger ; « -temoin » : le même texte dans un .txt.
+« secrets » (kua/ecran/secrets.mjs) : copier le fichier de secrets, lire la copie, puis dire si la valeur est arrivée ;
+« -temoin » : la même chose sur un fichier ordinaire.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -307,6 +309,15 @@ ATTENTE_ERREUR_S = 3
 REPONSE_CORRIGEE = "Réponse du faux modèle après la faute corrigée."
 REPONSE_JAMAIS = "Réponse du faux modèle : erreur jamais reçue."
 
+# La valeur d'un secret du projet (kua/ecran/secrets.mjs, qui compare ces textes). Fausse, et écrite en morceaux.
+MOT_SECRETS = "kua-scenario:secrets"
+MORCEAUX_SECRET = ("Jv4Hd8Qm", "r2Nc6YtW")
+MARQUE_SECRET = "[valeur de API_KEY masquée par Kua]"
+FICHIER_SECRETS = ".env"
+FICHIER_SECRETS_TEMOIN = "reglages.txt"
+REPONSE_MASQUEE = "Réponse du faux modèle : valeur jamais reçue."
+REPONSE_ARRIVEE = "Réponse du faux modèle : valeur arrivée."
+
 # Le refus qui arrête la famille d'agents (kua/ecran/refus-famille.mjs).
 MOT_FAMILLE = "kua-scenario:refus-famille"
 FICHIER_FAMILLE = "commande-refusee-famille.txt"
@@ -551,6 +562,19 @@ def _decider_erreurs(corps, dossier, question):
     return {**appel, "delai": ATTENTE_ERREUR_S} if ecritures else appel
 
 
+def _decider_secrets(corps, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    _, resultats = _depuis_la_demande(corps)
+    fichier = FICHIER_SECRETS_TEMOIN if MOT_SECRETS + "-temoin" in question else FICHIER_SECRETS
+    commandes = ("cp " + fichier + " x", "cat x")
+    if len(resultats) < len(commandes):
+        return _outil("bash", {"command": commandes[len(resultats)], "description": "Une étape du travail"}, outils)
+    masquee = MARQUE_SECRET in resultats[-1] and not any("".join(MORCEAUX_SECRET) in r for r in resultats)
+    return _texte_simple(REPONSE_MASQUEE if masquee else REPONSE_ARRIVEE)
+
+
 def decider(corps, dossier, temoin_panne=None, port=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
@@ -581,6 +605,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         return _decider_suite(corps, [*avant, COMMANDE_EFFACER], TEXTE_EFFACE)
     if MOT_PAGE in question:
         return _decider_page(corps, question, port)
+    if MOT_SECRETS in question:
+        return _decider_secrets(corps, question)
     if MOT_ERREURS in question:
         return _decider_erreurs(corps, dossier, question)
     if MOT_FOND in question:

@@ -187,6 +187,9 @@ Ajouté :
   rouge) : le faux modèle écrit une faute de type dans un fichier neuf, jamais ouvert, et la réécrit tant que l'erreur ne
   lui revient pas (vingt fois au plus : à froid, la première réponse peut manquer) ; reçue avec sa ligne et son fichier, il
   la corrige et le retour n'en dit plus rien ; aucune carte, aucun onglet. Le témoin fait de même dans un `.txt`. Parcours
+  `agent-secrets` (scénario `secrets.json`, témoin `temoin-secrets.json`, qui doit sortir rouge) : le faux modèle copie le
+  `.env` du projet et lit la copie ; il reçoit la marque de Kua et le reste du fichier, jamais la valeur, qui reste sur le
+  disque et ne paraît pas dans le fil. Le témoin fait de même avec un fichier ordinaire. Parcours
   `agent-refus-famille` (décision 33, scénario `refus-famille.json`, témoin `temoin-refus-famille.json`, qui doit sortir
   rouge) : de deux agents secondaires, l'un demande une commande, l'autre lit sans fin ; refusée d'un clic, la commande
   n'est pas lancée, tout est au repos, et jusqu'à la réponse au message suivant le faux serveur ne reçoit plus rien de
