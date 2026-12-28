@@ -190,9 +190,6 @@ const ORDINAIRES = [
   "node essai.js .env.example",
   "node essai.js src/release.test.ts src/deploy.spec.ts",
   "node essai.js Release alarm firm --delimiter x",
-  "env A=$HOME node essai.js $HOME",
-  "nice -n 5 node essai.js $HOME",
-  "ls | xargs -I {} echo {}",
   // Chercher ou lire un mot n'est pas le faire.
   'grep -rn "rm -rf" .',
   "rg deploy src",
@@ -241,7 +238,6 @@ const EFFACENT = [
   "rsync -a --delete src/ copie/",
   "rsync -a --delete-after src/ copie/",
   "rsync -a --del src/ copie/",
-  "rsync -a --remove-source-files src/ copie/",
   "trap 'rm -rf src' EXIT",
   'npx concurrently "rm -rf src" "vite"',
   'npx concurrently "vite" "git clean -fd"',
@@ -281,17 +277,23 @@ const CACHEES = [
   'npx concurrently "bash verifier.sh" "bash -s"',
   "eval ls",
   "$OUTIL a.txt",
+  "$(echo rm) a.txt",
+  "npx concurrently \"sh -c 'ls'\" vite",
+  'npx concurrently "echo ls | bash" "npm start"',
+  "trap 'echo ls | sh' EXIT",
+]
+/** Effacer sans que le mot se lise : une option de copie, ou un programme que seul le shell saura nommer. */
+const PAR_UN_DETOUR = [
+  "rsync -a --remove-source-files src/ copie/",
   "a=rm; env $a a.txt",
   'a=rm; env -i FORCE=1 "$a" a.txt',
   "a=rm; nice -n 5 env ${a} a.txt",
   "ls | xargs $OUTIL",
   "ls | xargs -I {} $OUTIL {}",
   "env -u NOM $OUTIL a.txt",
-  "$(echo rm) a.txt",
-  "npx concurrently \"sh -c 'ls'\" vite",
-  'npx concurrently "echo ls | bash" "npm start"',
-  "trap 'echo ls | sh' EXIT",
 ]
+/** Les mêmes lanceurs, une variable en argument seulement. */
+const SANS_DETOUR = ["env A=$HOME node essai.js $HOME", "nice -n 5 node essai.js $HOME", "ls | xargs -I {} echo {}"]
 const SECRETS = [
   "node essai.js .env",
   "source .env && npm test",
@@ -335,6 +337,13 @@ describe("kua sans carte", () => {
       await uneQuestion(ici, lignes)
       for (const nom of ["a.txt", "b.txt", "src/x.ts", "src/vide"]) expect(existsSync(path.join(ici.projet, nom))).toBe(true)
     }, DELAI)
+
+  test("effacer par un détour", async () => {
+    const ici = monde()
+    await uneQuestion(ici, PAR_UN_DETOUR)
+    for (const nom of ["a.txt", "b.txt", "src/x.ts"]) expect(existsSync(path.join(ici.projet, nom))).toBe(true)
+    await sansQuestion(ici, SANS_DETOUR)
+  }, DELAI)
 
   test("une ligne que l'analyseur ne sait pas découper en entier demande", async () => {
     await uneQuestion(monde(), ["npm test && echo 'jamais ferme", "npm test && ( echo ouvert"])
