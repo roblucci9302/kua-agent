@@ -37,6 +37,7 @@ import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 import { isRecord } from "@/util/record"
 import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { Accords } from "@/kua/bac-clic" // kua_change: M12c-a
+import { noterLAccord } from "@/kua/secrets-projet" // kua_change
 import { racine } from "@/kua/pages" // kua_change: M12c-2
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
@@ -137,7 +138,12 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             sessionID: input.session.id,
             tool: { messageID: input.processor.message.id, callID: options.toolCallId },
           },
-          noter: (issue) => extra.accords.noter(req, issue), // kua_change: M12c-a
+          // kua_change: start - M12c-a, then the files of secrets that the user let this very call show
+          noter: (issue) => {
+            extra.accords.noter(req, issue)
+            noterLAccord({ messageID: input.processor.message.id, callID: options.toolCallId }, req, issue)
+          },
+          // kua_change: end
         }).pipe(
           // record why the call was allowed onto the tool part, then discard the outcome for the tool-facing ask
           Effect.tap((approval) =>

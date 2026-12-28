@@ -22,6 +22,8 @@ export type Avis =
   | { readonly sorte: "verificateur"; readonly nom: string; readonly arrete?: true }
   /** Un réglage du projet demande une variable, ou un fichier hors du projet. */
   | { readonly sorte: "reference"; readonly reglages: string; readonly nom: string }
+  /** Des fichiers de secrets que Kua n'a pas pu lire en entier (`secrets-projet.ts`) ; `bornes` : le projet en a trop. */
+  | { readonly sorte: "secrets"; readonly fichiers: readonly string[]; readonly bornes: boolean }
 
 export const MARQUE = "kua:projet "
 
@@ -50,6 +52,11 @@ function phrase(avis: Avis) {
     return `This project defines MCP servers whose names can be mistaken for one of yours: ${nommer(avis.serveurs, SERVEUR)}. Kua ignored them. To use one, rename it.`
   if (avis.sorte === "reference")
     return `A file of this project asks for ${nommer([avis.nom], "a value with an unusual name")}, a variable or a file of your computer. Kua gives neither to a project, and ignored what asked for it. If it is an MCP server that you trust, put it in your own settings (${avis.reglages}).`
+  if (avis.sorte === "secrets") {
+    const bornes = avis.bornes ? ["the rest of this project, which has too many folders or files of secrets"] : []
+    const noms = avis.fichiers.length ? [nommer(avis.fichiers, "a file with an unusual name")] : []
+    return `Kua could not check everything for secrets to hide: ${[...noms, ...bornes].join("; ")}. A file it cannot read whole, or outside the project, is not checked: a value it holds is not hidden from the model.`
+  }
   if (avis.sorte === "verificateur" && avis.arrete)
     return "Kua no longer checks the TypeScript and JavaScript that the agent writes in this project: the checker stopped, or the project is too large for it. The agent keeps working without its remarks."
   if (avis.sorte === "verificateur")

@@ -51,6 +51,11 @@ function phrase(avis: Record<string, unknown>, t: Traduire): string | undefined 
   if (avis.sorte === "verificateur" && avis.arrete === true) return t("kua.projet.verificateurArrete")
   if (avis.sorte === "verificateur")
     return t("kua.projet.verificateur", { nom: nommer([avis.nom], t("kua.projet.nomDeVerificateur")) })
+  // Un fichier de secrets illisible ou trop gros (secrets-projet.ts) : ses valeurs ne sont pas masquées au modèle.
+  if (avis.sorte === "secrets") {
+    const noms = [nommer(avis.fichiers, t("kua.projet.nomDeFichier")), avis.bornes === true ? t("kua.projet.secretsBornes") : ""]
+    return t("kua.projet.secrets", { noms: noms.filter(Boolean).join(" ; ") })
+  }
   if (avis.sorte !== "programmes") return undefined
   const liste = [
     ["greffons", nommer(avis.greffons, programme)],
@@ -60,15 +65,17 @@ function phrase(avis: Record<string, unknown>, t: Traduire): string | undefined 
   return t("kua.projet.programmes", { reglages: String(avis.reglages), liste: liste.join(" ; ") })
 }
 
-const deVerificateur = ({ detail }: Avertissement) => lire(detail)?.sorte === "verificateur"
+/** Ceux qui naissent en plein travail, dits à part et une seule fois. */
+const TARDIFS: readonly unknown[] = ["verificateur", "secrets"]
+const estTardif = ({ detail }: Avertissement) => TARDIFS.includes(lire(detail)?.sorte)
 
 /** Déjà dits dans cette fenêtre : plusieurs panneaux écoutent le même moteur, qui redit sa liste à chaque changement. */
 const dits = new Set<string>()
 
-/** Montre les vérificateurs de code qui n'ont pas démarré : ils se réveillent en plein travail, bien après l'ouverture. */
+/** Montre les vérificateurs de code qui n'ont pas démarré, et les fichiers de secrets non lus : bien après l'ouverture. */
 export async function direLesVerificateurs(client: KiloClient, directory: string, t: Traduire) {
   const { data } = await client.config.warnings({ directory })
-  for (const avis of (data ?? []).filter(deVerificateur)) {
+  for (const avis of (data ?? []).filter(estTardif)) {
     const cle = `${avis.path}\0${avis.detail}`
     if (dits.has(cle)) continue
     dits.add(cle)
@@ -116,7 +123,7 @@ function enClair(un: Avertissement, t: Traduire, lieux: Lieux): Montre {
 
 /** Les avertissements de l'ouverture, ceux de Kua d'abord ; un détail illisible laisse la phrase du moteur. */
 export function traduireAvertissements(recus: readonly Avertissement[], t: Traduire, lieux: Lieux): Montre[] {
-  const liste = recus.filter((un) => !deVerificateur(un))
+  const liste = recus.filter((un) => !estTardif(un))
   const deKua = liste.filter(({ detail }) => detail?.startsWith(MARQUE))
   const autres = liste.filter((un) => !deKua.includes(un))
   return [

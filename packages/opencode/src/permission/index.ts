@@ -85,7 +85,7 @@ export interface AskOutcome {
   // kua_change: start - M12c-a
   /** Set only when the reply is a click in the app: `manual` is also true for auto-approval, "always" and drained asks. */
   clic?: true
-  /** For external folders only: the rule that let each pattern through, in order. */
+  /** The rule that let each pattern through, in order: for external folders, and for a call with several patterns. */
   regles?: Rule[]
   /** M12c-c: no rule allowed it, the closed sandbox around an ordinary command did. The launch must still find it there. */
   sansCarte?: true
@@ -354,6 +354,7 @@ const layer = Layer.effect(
       if (!needsAsk && request.permission === "external_directory") return { manual: false, rule: approvedRule, regles }
       // kua_change: end
       if (!needsAsk && sansCarte) return { manual: false, sansCarte: true as const } // kua_change: M12c-c
+      if (!needsAsk && regles.length > 1) return { manual: false, rule: approvedRule, regles } // kua_change: one of them may name a file of secrets
       if (!needsAsk) return { manual: false, rule: approvedRule } // kilocode_change - report auto-approval
 
       // kilocode_change start - headless subagent asks fail instead of queuing for a reply that never comes (#11903)

@@ -59,6 +59,7 @@ import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
 import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
+import { avisDesSecrets } from "@/kua/secrets-projet" // kua_change
 import * as KuaReglages from "@/kua/reglages-illisibles" // kua_change
 import { aCompleter, ecrire, exigerSain, sain } from "@/kua/reglages-ecriture" // kua_change
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
@@ -1261,8 +1262,9 @@ const layer = Layer.effect(
 
     const warnings = Effect.fn("Config.warnings")(function* () {
       yield* relireSiChange() // kua_change
-      const verificateurs = avisDe(yield* InstanceState.directory) // kua_change: M12b-3b
-      return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command), ...verificateurs]) // kua_change
+      const dossier = yield* InstanceState.directory // kua_change
+      const tardifs = [...avisDe(dossier), ...avisDesSecrets(dossier)] // kua_change: M12b-3b, and the files of secrets left unchecked
+      return yield* InstanceState.use(state, (s) => [...s.warnings, ...ReservedCommand.warnings(s.config.command), ...tardifs]) // kua_change
     })
     // kilocode_change end
 

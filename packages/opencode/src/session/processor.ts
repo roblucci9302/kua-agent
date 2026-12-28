@@ -38,6 +38,7 @@ import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
+import { ouvrirLaPorte } from "@/kua/secrets-projet" // kua_change
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
 
@@ -129,6 +130,7 @@ const layer = Layer.effect(
     const events = yield* EventV2Bridge.Service
     const database = yield* Database.Service
     const flags = yield* RuntimeFlags.Service // kilocode_change
+    const porte = yield* ouvrirLaPorte // kua_change: hides the values of the project's secrets from the model
 
     const create = Effect.fn("SessionProcessor.create")(function* (input: Input) {
       // Pre-capture snapshot before the LLM stream starts. The AI SDK
@@ -163,6 +165,7 @@ const layer = Layer.effect(
       }
       let aborted = false
       let refuse = false // kua_change: the user clicked "reject" on a tool of this step
+      const secrets = yield* porte(input.assistantMessage.id) // kua_change
       const ac = new AbortController() // kilocode_change — abort controller for offline handler
       let attempt = KiloSessionProcessor.attempt() // kilocode_change
 
@@ -244,6 +247,7 @@ const layer = Layer.effect(
         toolCallID: string,
         input: { title?: string; metadata?: Record<string, any> },
       ) {
+        input = secrets.pendant(toolCallID, input) // kua_change
         const match = yield* readToolCall(toolCallID)
         // approval provenance is written once during ask() and must survive later tool metadata writes
         if (!match || match.part.state.status !== "running") {
@@ -278,6 +282,11 @@ const layer = Layer.effect(
           attachments?: SessionV1.FilePart[]
         },
       ) {
+        // kua_change: start - read again below: the call may be settled while the files are read
+        const appel = yield* readToolCall(toolCallID)
+        if (!appel) return
+        const texte = yield* secrets.finir(appel.part.tool, toolCallID, output.output)
+        // kua_change: end
         const match = yield* readToolCall(toolCallID)
         if (!match || match.part.state.status !== "running") return
         // kilocode_change start - preserve approval provenance recorded during permission checks
@@ -289,7 +298,7 @@ const layer = Layer.effect(
           state: {
             status: "completed",
             input: match.part.state.input,
-            output: output.output,
+            output: texte, // kua_change
             metadata, // kilocode_change - merged to keep approval
             title: output.title,
             time: { start: match.part.state.time.start, end: Date.now() },
@@ -306,6 +315,11 @@ const layer = Layer.effect(
       })
 
       const failToolCall = Effect.fn("SessionProcessor.failToolCall")(function* (toolCallID: string, error: unknown) {
+        // kua_change: start - read again below, as above
+        const appel = yield* readToolCall(toolCallID)
+        if (!appel) return false
+        const texte = yield* secrets.finir(appel.part.tool, toolCallID, errorMessage(error))
+        // kua_change: end
         const match = yield* readToolCall(toolCallID)
         if (!match || match.part.state.status !== "running") return false
         yield* session.updatePart({
@@ -313,7 +327,7 @@ const layer = Layer.effect(
           state: {
             status: "error",
             input: match.part.state.input,
-            error: errorMessage(error),
+            error: texte, // kua_change
             // Keep metadata streamed while running so failures retain progress detail (e.g. execute's child calls).
             metadata: match.part.state.metadata,
             time: { start: match.part.state.time.start, end: Date.now() },
@@ -915,13 +929,14 @@ const layer = Layer.effect(
               ...part.state,
               status: "error",
               error: "Tool execution aborted",
-              metadata: { ...metadata, interrupted: true },
+              metadata: { ...(yield* secrets.interrompre(toolCallID, metadata)), interrupted: true }, // kua_change
               time: { start: "time" in part.state ? part.state.time.start : end, end },
             },
           })
         }
         ctx.toolcalls = {}
         ctx.toolmeta = {} // kilocode_change
+        secrets.fermer() // kua_change
         // kilocode_change start - read parts through the upstream Effect database
         KiloSessionProcessor.guardEmptyToolCalls(
           ctx.assistantMessage,

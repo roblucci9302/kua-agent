@@ -20,6 +20,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Bom from "@/util/bom"
 import { filterDiagnostics } from "./diagnostics" // kilocode_change
 import { nonVerifies } from "@/kua/erreurs-de-code" // kua_change: M12b-3c
+import { gardeDesMarques } from "@/kua/secrets" // kua_change
 import { ConfigValidation } from "../kilocode/config-validation" // kilocode_change
 import * as EncodedIO from "../kilocode/tool/encoded-io" // kilocode_change
 import * as Encoding from "../kilocode/encoding" // kilocode_change
@@ -128,6 +129,7 @@ export const EditTool = Tool.define(
                 const desiredBom = next.bom
                 contentOld = ""
                 contentNew = next.text
+                gardeDesMarques(contentOld, contentNew) // kua_change
                 diff = trimDiff(createTwoFilesPatch(filePath, filePath, contentOld, contentNew))
                 cachedFilediff = buildFileDiff(filePath, contentOld, contentNew) // kilocode_change
                 yield* ctx.ask({
@@ -166,9 +168,11 @@ export const EditTool = Tool.define(
               const old = convertToLineEnding(normalizeLineEndings(params.oldString), ending)
               const replacement = convertToLineEnding(normalizeLineEndings(params.newString), ending)
 
+              gardeDesMarques(contentOld, old) // kua_change: a line seen with the placeholder is not in the file
               const next = Bom.split(replace(contentOld, old, replacement, params.replaceAll))
               const desiredBom = source.bom || next.bom
               contentNew = next.text
+              gardeDesMarques(contentOld, contentNew) // kua_change
 
               diff = trimDiff(
                 createTwoFilesPatch(

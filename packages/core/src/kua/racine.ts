@@ -223,7 +223,8 @@ export function racineGit(ici: string) {
   return lecture.etat === "depot" ? lecture.depot.racine : undefined
 }
 
-const contient = (dossier: string, chemin: string) => {
+/** Ce chemin est-il ce dossier, ou dedans ? Les deux sont réels. */
+export const contient = (dossier: string, chemin: string) => {
   const relatif = path.relative(dossier, chemin)
   return relatif !== ".." && !relatif.startsWith(`..${path.sep}`) && !path.isAbsolute(relatif)
 }

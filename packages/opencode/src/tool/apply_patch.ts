@@ -14,6 +14,7 @@ import DESCRIPTION from "./apply_patch.txt"
 import { FileSystem } from "@opencode-ai/core/filesystem"
 import { filterDiagnostics } from "./diagnostics" // kilocode_change
 import { nonVerifies } from "@/kua/erreurs-de-code" // kua_change: M12b-3c
+import { gardeDesMarques } from "@/kua/secrets" // kua_change
 import { ConfigValidation } from "../kilocode/config-validation" // kilocode_change
 import * as EncodedIO from "../kilocode/tool/encoded-io" // kilocode_change
 import { Format } from "../format"
@@ -217,6 +218,8 @@ export const ApplyPatchTool = Tool.define(
           }
         }
       }
+
+      for (const change of fileChanges) gardeDesMarques(change.oldContent, change.newContent) // kua_change
 
       // Build per-file metadata for UI rendering (used for both permission and result)
       const files = fileChanges.map((change) => ({
