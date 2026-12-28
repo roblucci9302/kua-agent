@@ -1,5 +1,5 @@
 // Gestes quotidiens, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) : agent-differences,
-// agent-retour, agent-joindre. Chaque mode
+// agent-retour, agent-joindre, agent-refuser-morceau. Chaque mode
 // agit par l'interface, juge sur le disque et sur ce qu'a reçu le faux modèle, et a son témoin « -temoin », le même parcours
 // avec la chose vérifiée cassée, qui DOIT sortir rouge. Les scénarios du faux modèle : kua/observer/faux_modele.py.
 
@@ -8,6 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { exprBulle, exprReponse } from "./capacites-2.mjs";
+import { exprAvis } from "./reglages-serveurs.mjs";
 
 const DELAI_REPONSE_MS = 90_000;
 const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : disque, liste, bandeau
@@ -17,11 +18,20 @@ export const LIGNES_TEMOIN = {
   "agent-differences": ["fichier refusé : son contenu d'avant est revenu sur le disque"],
   "agent-retour": ["au retour : le fichier modifié retrouve son contenu"],
   "agent-joindre": ["la demande reçue porte le contenu du fichier choisi", "la demande reçue porte l'image"],
+  "agent-refuser-morceau": ["morceau refusé : son contenu d'avant est revenu sur le disque"],
 };
 
 // Les contenus posés avant le lancement, et ceux que le faux modèle écrit (faux_modele.py, mêmes textes).
 export const GARDE = { nom: "garde.py", avant: "def remise(prix):\n    return prix\n", apres: "def remise(prix):\n    return prix * 0.9  # GARDE-BANC\n" };
 export const REFUSE = { nom: "refuse.py", avant: "def frais(prix):\n    return prix\n", apres: "def frais(prix):\n    return prix + 5  # REFUSE-BANC\n" };
+
+// Un fichier validé, puis changé par l'utilisateur sans le valider (A-MOI), puis par l'agent à deux endroits.
+const remises = ({ un = "TAUX = 1", moi = "", deux = "    return prix" } = {}) =>
+  `${un}\n\ndef remise(prix):\n    return prix * TAUX\n\ndef frais(prix):\n    return prix + TAUX${moi}\n\ndef total(prix):\n${deux}\n\n# fin\n`;
+const [UN, MOI, DEUX] = ["TAUX = 2  # MORCEAU-UN", "  # A-MOI", "    return prix * 3  # MORCEAU-DEUX"];
+export const REMISES = {
+  nom: "remises.py", valide: remises(), avant: remises({ moi: MOI }), apres: remises({ un: UN, moi: MOI, deux: DEUX }), refuse: remises({ un: UN, moi: MOI }),
+};
 
 export const TOTAL = { nom: "total.py", avant: "def total(prix):\n    return prix\n", apres: "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOUR-BANC\n" };
 export const NEUF = { nom: "neuf.py", contenu: "TAUX = 0.2  # NEUF-BANC\n" };
@@ -137,6 +147,63 @@ export function installerQuotidien(banc) {
       const retire = await attendreCondition(page, `!${bloc(REFUSE.nom)} && !!${bloc(GARDE.nom)}`, DELAI_FAIT_MS);
       juger("la page ne montre plus que le fichier gardé", GARDE.nom, retire ? "oui" : "non", retire);
       await banc.imageDe(etat, contexte.options, "apres-refus");
+    } finally {
+      page.fermer();
+    }
+    return resultats;
+  }
+
+  // --- Refuser un seul morceau de ce que la demande a fait, puis annuler -------------------------------------------
+  async function mesurerMorceau(workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const { pret, resultats } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const juger = juge(resultats);
+    const client = etat.clientAgent;
+    if (!await envoyer(contexte, juger, "kua-scenario:quotidien-morceau Change le taux et le total.", "MORCEAU-BANC")) return resultats;
+    const disque = () => lire(join(espace.dossier, REMISES.nom));
+    const jugerDisque = async (nom, attendu) => {
+      await surDisque(() => disque() === attendu);
+      return juger(nom, JSON.stringify(attendu), JSON.stringify(disque()), disque() === attendu);
+    };
+    if (!await jugerDisque("l'agent a changé deux endroits, mon travail non validé est là", REMISES.apres)) return resultats;
+
+    const ouvre = await banc.pointer(client, `d.querySelector('.vscode-session-turn-diffs-trigger')`);
+    if (!juger("clic sur les changements de cette demande, dans le fil", "cliqué", ouvre ? "cliqué" : "bouton introuvable", ouvre)) return resultats;
+    const page = await ouvrirDifferences(contexte);
+    if (!juger("la page des changements de la demande s'ouvre", "une page", page ? "ouverte" : "aucune", page)) return resultats;
+    try {
+      const BOUTONS = `[...(d?.querySelectorAll('[data-file-path="${REMISES.nom}"] .kua-refuser-morceau') ?? [])]`;
+      const compte = `(() => { const d = ${DOC_AGENT}; return ${BOUTONS}.length; })()`;
+      const deux = await attendreCondition(page, `${compte} === 2`, DELAI_FAIT_MS);
+      if (!juger("un bouton « Refuser ce morceau » sous chacun des deux morceaux", "2", String(await page.evaluer(compte)), deux)) return resultats;
+      const lu = await page.evaluer(EXPR_LIGNES(REMISES.nom));
+      const montrees = [...(lu?.otees ?? []), ...(lu?.ajoutees ?? [])].join(" ; ");
+      juger("la page montre les deux changements de l'agent, et pas le mien", "MORCEAU-UN et MORCEAU-DEUX, sans A-MOI", montrees || "rien",
+        montrees.includes("MORCEAU-UN") && montrees.includes("MORCEAU-DEUX") && !montrees.includes("A-MOI"));
+      await banc.releverTextes(page, "boutons des morceaux", ".kua-refuser-morceau");
+      await banc.imageDe(etat, contexte.options, "morceaux");
+
+      // Témoin : le bouton est remplacé par sa copie, qui a son allure et aucune écoute.
+      if (modeAgent.temoin) await page.evaluer(`(() => { const d = ${DOC_AGENT}; const b = ${BOUTONS}[1]; b?.replaceWith(b.cloneNode(true)); })()`);
+      const clic = await banc.pointer(page, `${BOUTONS}[1]`);
+      if (!juger("clic sur « Refuser ce morceau » du second", "Refuser ce morceau", clic?.texte ?? "bouton introuvable", clic?.texte === "Refuser ce morceau")) return resultats;
+      // L'autre morceau de l'agent et mon travail d'avant la demande sont dans ce contenu, comparé en entier.
+      if (!await jugerDisque(LIGNES_TEMOIN["agent-refuser-morceau"][0], REMISES.refuse)) return resultats;
+      const reste = await attendreCondition(page, `${compte} === 1`, DELAI_FAIT_MS);
+      juger("la page ne montre plus que l'autre morceau", "1", String(await page.evaluer(compte)), reste);
+
+      const ANNULER = `[...d.querySelectorAll('.notification-list-item')].filter((n) => n.textContent.includes('${REMISES.nom}'))
+        .flatMap((n) => [...n.querySelectorAll('.monaco-button')]).find((b) => b.textContent.trim() === 'Annuler')`;
+      const avis = await attendreValeur(() => workbench.evaluer(exprAvis).then((l) => l.find((a) => a.texte.includes(REMISES.nom))), DELAI_FAIT_MS);
+      if (!juger("un message dit ce qui est refusé, avec « Annuler »", `${REMISES.nom}, « Annuler »`, avis ? `${avis.texte} [${avis.boutons.join(", ")}]` : "aucun message",
+        avis?.boutons.includes("Annuler"))) return resultats;
+      await banc.imageDe(etat, contexte.options, "morceau-refuse");
+      const annule = await banc.pointer(workbench, ANNULER, { dansAgent: false });
+      if (!juger("clic sur « Annuler »", "cliqué", annule ? "cliqué" : "bouton introuvable", annule)) return resultats;
+      await jugerDisque("annulé : le morceau est revenu, le reste n'a pas bougé", REMISES.apres);
+      const revenus = await attendreCondition(page, `${compte} === 2`, DELAI_FAIT_MS);
+      juger("annulé : la page montre de nouveau les deux morceaux", "2", String(await page.evaluer(compte)), revenus);
     } finally {
       page.fermer();
     }
@@ -268,6 +335,13 @@ export function installerQuotidien(banc) {
   for (const temoin of [false, true]) {
     const modes = {
       "agent-differences": { mesure: mesurerDifferences, preparer: (espace) => poserProjet(espace, { [GARDE.nom]: GARDE.avant, [REFUSE.nom]: REFUSE.avant }) },
+      "agent-refuser-morceau": {
+        mesure: mesurerMorceau,
+        preparer: (espace) => {
+          poserProjet(espace, { [REMISES.nom]: REMISES.valide });
+          writeFileSync(join(espace.dossier, REMISES.nom), REMISES.avant);
+        },
+      },
       // Témoin : les instantanés coupés par la configuration, il n'y a plus rien à remettre.
       "agent-retour": {
         mesure: mesurerRetour, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant, [NOTES.nom]: NOTES.avant }),

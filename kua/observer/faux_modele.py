@@ -39,7 +39,7 @@ Scénario « reglages » (M12b-3b, kua/ecran/reglages-editeur.mjs, MOT_SCENARIO_
 redemande le même changement, puis TEXTE_APRES_ACCORD_REGLAGES ; « reglages-commande » lance par `bash`
 COMMANDE_REGLAGES (une écriture dans `.vscode`, une ordinaire), puis TEXTE_APRES_COMMANDE_REGLAGES.
 Gestes quotidiens (kua/ecran/quotidien.mjs) : « quotidien-differences » (deux fichiers modifiés),
-« quotidien-retour » (un fichier modifié, un créé).
+« quotidien-retour » (un fichier modifié, un créé), « quotidien-morceau » (un fichier modifié à deux endroits).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -241,11 +241,15 @@ REFUSE_APRES = "def frais(prix):\n    return prix + 5  # REFUSE-BANC\n"
 TOTAL_AVANT = "def total(prix):\n    return prix\n"
 TOTAL_APRES = "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOUR-BANC\n"
 NEUF_CONTENU = "TAUX = 0.2  # NEUF-BANC\n"
+REMISES_AVANT = ("TAUX = 1\n\ndef remise(prix):\n    return prix * TAUX\n\ndef frais(prix):\n    return prix + TAUX  # A-MOI\n\n"
+                 "def total(prix):\n    return prix\n\n# fin\n")
+REMISES_APRES = (REMISES_AVANT.replace("TAUX = 1\n", "TAUX = 2  # MORCEAU-UN\n")
+                 .replace("    return prix\n", "    return prix * 3  # MORCEAU-DEUX\n"))
 
 
 def _decider_quotidien(corps, dossier, question):
-    """Scénarios « quotidien-differences » (lire puis modifier deux fichiers) et « quotidien-retour » (en modifier un, en
-    créer un), un geste par requête."""
+    """Scénarios « quotidien-differences » (lire puis modifier deux fichiers), « quotidien-retour » (en modifier un, en
+    créer un) et « quotidien-morceau » (en modifier un à deux endroits), un geste par requête."""
     chemin = lambda nom: os.path.join(dossier, nom)
     modifier = lambda nom, avant, apres: ("edit", {"filePath": chemin(nom), "oldString": avant, "newString": apres})
     lire = lambda nom: ("read", {"filePath": chemin(nom)})
@@ -256,6 +260,9 @@ def _decider_quotidien(corps, dossier, question):
         gestes = [lire("total.py"), modifier("total.py", TOTAL_AVANT, TOTAL_APRES),
                   ("write", {"filePath": chemin("neuf.py"), "content": NEUF_CONTENU})]
         fin = "RETOUR-BANC La taxe est ajoutée."
+    if MOT_QUOTIDIEN + "morceau" in question:
+        gestes = [lire("remises.py"), modifier("remises.py", REMISES_AVANT, REMISES_APRES)]
+        fin = "MORCEAU-BANC Le taux et le total sont changés."
     fait = _resultats_depuis_la_demande(corps)
     outils = _outils_proposes(corps)
     if not outils or fait >= len(gestes):

@@ -1,0 +1,18 @@
+{
+  "titre": "Refuser un seul morceau de ce que l'agent a fait, sans perdre mon travail",
+  "etapes": [
+    {
+      "nom": "Je refuse un morceau sur deux, puis j'annule",
+      "attendu": "Le morceau refusé retrouve son contenu ; l'autre morceau et mon travail non validé restent ; « Annuler » ramène le morceau",
+      "mode": "agent-refuser-morceau",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

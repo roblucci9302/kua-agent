@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (refuser un morceau) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : le bouton du morceau ne fait plus rien",
+      "attendu": "ROUGE sur « morceau refusé : son contenu d'avant est revenu sur le disque »",
+      "mode": "agent-refuser-morceau-temoin",
+      "langue": "fr"
+    }
+  ]
+}
