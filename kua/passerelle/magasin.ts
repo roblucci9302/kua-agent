@@ -9,7 +9,7 @@ export type DemandeReservation = {
   jour: string
   fournisseur: NomFournisseur
   modele: string
-  /** Le plus que la demande puisse coûter : engagé sur l'ensemble, qui ne dépasse donc jamais son plafond. */
+  /** Le plus que la demande puisse coûter : engagé sur l'ensemble, qui tient donc son plafond tant que ce maximum est vrai. */
   montant: number
   /** Le plus d'après nos mesures, jamais au-dessus de `montant` : engagé sur le compte, tant qu'elle est en route. */
   estimation: number

@@ -188,8 +188,9 @@ Avant l'appel, deux montants sont engagés d'un seul geste, avec une place :
 | Le compte | L'estimation : le même calcul, le texte à deux octets par jeton | dépensé + estimations en route < limite du compte, sans la compter elle-même |
 
 À la fin, le coût réel remplace les deux. Si l'usage final manque (coupure, départ du client, règlement refusé, place échue),
-le maximum est compté sur les deux, ou l'entrée annoncée au début par Anthropic si elle coûte plus : couper une réponse ne
-coûte jamais moins que la laisser finir. Le journal note les deux montants (`maximumNanodollars`, `estimationNanodollars`).
+le maximum est compté sur les deux, ou l'entrée annoncée au début par Anthropic si elle coûte plus : tant que le maximum est
+vrai (exceptions ci-dessous), couper une réponse ne coûte pas moins que la laisser finir. Une longue demande coupée compte donc
+jusqu'à minuit UTC : à 3,50 $, une seule de Sonnet peut faire refuser tous les comptes pour la journée. Le journal note les deux montants (`maximumNanodollars`, `estimationNanodollars`).
 Un modèle à qui il manque un prix est refusé.
 
 Deux octets par jeton : le moins mesuré est 2,1, sur 2 245 demandes réelles de dix modèles ; la médiane va de 2,8 à 4,9.
@@ -270,7 +271,7 @@ réflexion, répétitive comprise ; s'il en faut moins d'un, compter l'entrée c
 
 Une place est une réservation ouverte, pas un compteur : elle est prise et rendue avec les deux montants, et la rendre deux
 fois ne change rien. Si le magasin refuse le règlement, la place est rendue seule et le maximum reste compté. S'il refuse
-encore, elle se rouvre au bout de 30 minutes, durée à laquelle tout appel est coupé . Le maximum est porté sur
+encore, elle se rouvre au bout de 30 minutes, durée à laquelle tout appel est coupé. Le maximum est porté sur
 le compte de cette place à la réservation suivante, d'où qu'elle vienne, et avant de la juger.
 
 ### Tailles
