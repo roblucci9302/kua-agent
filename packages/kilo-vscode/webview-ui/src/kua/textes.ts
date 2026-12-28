@@ -419,6 +419,22 @@ const BAC: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La carte d'une page d'un site inconnu (M12c-2 ; kua/page-web.tsx).
+const PAGE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.page.titre": "Laisser Kua lire une page de {{site}} ?",
+    "kua.page.suite":
+      "Cette adresse part telle quelle sur internet. Si tu acceptes, Kua lira d'autres pages de ce site sans redemander, jusqu'à la fin de cette conversation.",
+    "kua.page.entiere": "Voir l'adresse entière",
+  },
+  en: {
+    "kua.page.titre": "Let Kua read a page from {{site}}?",
+    "kua.page.suite":
+      "This address is sent to the internet as it is. If you accept, Kua will read other pages of this site without asking again, until the end of this conversation.",
+    "kua.page.entiere": "See the whole address",
+  },
+}
+
 // La carte d'une demande sur les réglages de l'éditeur (M12b-3b ; kua/editeur.tsx).
 const EDITEUR: Record<Langue, Record<string, string>> = {
   fr: {
@@ -670,6 +686,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...BAC.fr,
     ...insecables(SORTIE.fr),
     ...insecables(EDITEUR.fr),
+    ...insecables(PAGE.fr),
     ...SERVEUR.fr,
     ...MENU.fr,
     ...COPIE.fr,
@@ -694,6 +711,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...BAC.en,
     ...SORTIE.en,
     ...EDITEUR.en,
+    ...PAGE.en,
     ...SERVEUR.en,
     ...MENU.en,
     ...COPIE.en,

@@ -39,6 +39,7 @@ import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Att
 import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
 import { lireSortie, texteSortie } from "../../kua/sortie-lecture" // kua_change: M12a
 import { PourquoiLEditeur } from "../../kua/editeur" // kua_change: M12b-3b
+import { AdresseDeLaPage, lirePageWeb, titrePageWeb } from "../../kua/page-web" // kua_change: M12c-2
 
 let rulesExpandedPreference = false
 
@@ -82,13 +83,14 @@ export const PermissionDock: Component<{
   const external = () => props.request.toolName === "external_directory"
   const sandboxEscalation = () => props.request.toolName === "sandbox_escalation"
   const sortie = () => lireSortie(props.request) // kua_change: M12a, la commande demande à sortir du bac
+  const page = createMemo(() => lirePageWeb(props.request)) // kua_change: M12c-2, une page d'un site inconnu
   const cmdDescription = () => {
     if (sortie()) return undefined // kua_change: M12a, un texte de l'agent n'y paraît que comme sa raison
     const val = props.request.args?.description
     return typeof val === "string" && val.length > 0 ? displayText(val) : undefined
   }
   const description = createMemo(() =>
-    command() ? null : describePatterns(props.request.toolName, props.request.patterns, language.t),
+    command() || page() ? null : describePatterns(props.request.toolName, props.request.patterns, language.t),
   )
 
   // Dynamic MCP tools send their resolved input as metadata.mcpInput so the full
@@ -196,6 +198,8 @@ export const PermissionDock: Component<{
 
   const title = () => {
     if (sortie()) return texteSortie(language.locale(), sortie()?.fichiers ? "titreFichiers" : "titre") // kua_change: M12a, M12c-a
+    const web = page() // kua_change: M12c-2
+    if (web) return titrePageWeb(language.locale(), web) // kua_change: M12c-2
     if (sandboxEscalation()) return language.t("notification.permission.titleSandboxEscalation")
     const skill = props.request.args?.skill
     if (skillShell() && typeof skill === "string" && skill.length > 0)
@@ -433,11 +437,13 @@ export const PermissionDock: Component<{
                   </Show>
                   {/* kua_change: M12a */}
                   <Show when={sortie()}>{(demande) => <RaisonDeSortie sortie={demande()} />}</Show>
+                  {/* kua_change: M12c-2 */}
+                  <Show when={page()}>{(web) => <AdresseDeLaPage page={web()} />}</Show>
 
                   {(() => {
                     const desc = description()
                     if (!desc)
-                      return !command() && toolDescription() ? (
+                      return !command() && !page() && toolDescription() ? ( // kua_change: M12c-2, `page`
                         <div data-slot="permission-hint">{toolDescription()}</div>
                       ) : null
                     if (desc.kind === "single")
