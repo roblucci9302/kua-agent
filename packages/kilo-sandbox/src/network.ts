@@ -1,5 +1,5 @@
-import { Effect, Layer, PlatformError, Stream } from "effect"
-import { HttpClient, HttpClientError, HttpClientResponse, type HttpClientRequest } from "effect/unstable/http"
+import { Effect, Layer, Option, PlatformError, Stream } from "effect" // kua_change: M12c-2, Option
+import { FetchHttpClient, HttpClient, HttpClientError, HttpClientResponse, type HttpClientRequest } from "effect/unstable/http" // kua_change: M12c-2, FetchHttpClient
 import { current } from "./context"
 import { horsRelais } from "./kua" // kua_change: M12c-2
 import type { Profile } from "./profile"
@@ -106,7 +106,7 @@ function requestError(request: HttpClientRequest.HttpClientRequest, description:
   })
 }
 
-function proxied(request: HttpClientRequest.HttpClientRequest, url: URL, signal: AbortSignal, runtime: ProxyRuntime) {
+function proxied(request: HttpClientRequest.HttpClientRequest, url: URL, signal: AbortSignal, runtime: ProxyRuntime, redirect?: RequestInit["redirect"]) { // kua_change: M12c-2, `redirect`
   const send = (body: BodyInit | undefined) =>
     Effect.tryPromise({
       try: () =>
@@ -116,6 +116,7 @@ function proxied(request: HttpClientRequest.HttpClientRequest, url: URL, signal:
           body,
           duplex: request.body._tag === "Stream" ? "half" : undefined,
           signal,
+          ...(redirect ? { redirect } : {}), // kua_change: M12c-2
           proxy: runtime.url,
         } as RequestInit),
       catch: (cause) => requestError(request, cause instanceof Error ? cause.message : "Sandbox proxy request failed"),
@@ -144,7 +145,9 @@ export function decorateHttpClient(http: HttpClient.HttpClient): HttpClient.Http
       if (!runtime || !matches(profile, runtime)) {
         return yield* Effect.fail(requestError(request, "Sandbox network proxy policy does not match the session"))
       }
-      return yield* proxied(request, url, signal, runtime)
+      // kua_change: M12c-2, follow redirects as the caller asked, like the ordinary client
+      const init = Option.getOrUndefined(yield* Effect.serviceOption(FetchHttpClient.RequestInit))
+      return yield* proxied(request, url, signal, runtime, init?.redirect)
     }),
   )
 }
