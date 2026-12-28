@@ -52,6 +52,9 @@ Scénario « travail » (M12c-c, kua/ecran/sans-carte.mjs) : COMMANDES_TRAVAIL, 
 « efface » : COMMANDE_AVANT_EFFACER, puis COMMANDE_EFFACER ; « efface-encore » : la seconde seulement ; puis TEXTE_EFFACE.
 « page-web » : webfetch sur ce serveur par 0.0.0.0, puis REPONSE_PAGE ; « -autre » : une seconde adresse du même site ;
 « -temoin » : par 127.0.0.1. Ces pages sont servies en GET, et chaque demande est journalisée (champ « page »).
+« erreurs-de-code » (kua/ecran/erreurs-de-code.mjs) : lire exemple.ts, écrire un fichier neuf avec une faute de type, le
+réécrire encore fautif (après ATTENTE_ERREUR_S) tant que le retour de l'outil ne porte pas MESSAGE_ERREUR, au plus
+TENTATIVES_MAX écritures, puis le corriger ; « -temoin » : le même texte dans un .txt.
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -292,6 +295,17 @@ CHEMIN_AUTRE = "/autre-page-du-banc?essai=2"
 PAGES = {CHEMIN_PAGE: "Page du banc de Kua, repere 4827.", CHEMIN_AUTRE: "Autre page du banc de Kua, repere 5938."}
 REPONSE_PAGE = "Réponse du faux modèle après la page lue."
 REPONSE_AUTRE = "Réponse du faux modèle après l'autre page."
+# L'erreur de code vue puis corrigée (kua/ecran/erreurs-de-code.mjs, qui compare ces textes).
+MOT_ERREURS = "kua-scenario:erreurs-de-code"
+MESSAGE_ERREUR = "Type 'string' is not assignable to type 'number'."
+CONTENU_DOUZE = "// kua-banc : une faute de type\nexport const total: number = \"douze\"\n"
+CONTENU_TREIZE = "// kua-banc : une faute de type\nexport const total: number = \"treize\"\n"
+CONTENU_CORRIGE = "// kua-banc : une faute de type\nexport const total: number = 12\n"
+TENTATIVES_MAX = 20
+# L'intervalle entre deux écritures : à froid, le vérificateur met jusqu'à une minute à répondre.
+ATTENTE_ERREUR_S = 3
+REPONSE_CORRIGEE = "Réponse du faux modèle après la faute corrigée."
+REPONSE_JAMAIS = "Réponse du faux modèle : erreur jamais reçue."
 
 
 def _texte_simple(texte, **reste):
@@ -477,6 +491,26 @@ def _decider_page(corps, question, port):
     return _outil("webfetch", {"url": url, "format": "text"}, outils)
 
 
+def _decider_erreurs(corps, dossier, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    _, resultats = _depuis_la_demande(corps)
+    if not resultats:
+        return _outil("read", {"filePath": os.path.join(dossier, "exemple.ts")}, outils)
+    nom = "erreurs-du-banc.txt" if MOT_ERREURS + "-temoin" in question else "erreurs-du-banc.ts"
+    ecrire = lambda contenu: _outil("write", {"filePath": os.path.join(dossier, nom), "content": contenu}, outils)
+    ecritures = resultats[1:]
+    recue = next((rang for rang, texte in enumerate(ecritures) if MESSAGE_ERREUR in texte), None)
+    if recue is not None:
+        return ecrire(CONTENU_CORRIGE) if recue == len(ecritures) - 1 else _texte_simple(REPONSE_CORRIGEE)
+    if len(ecritures) >= TENTATIVES_MAX:
+        return _texte_simple(REPONSE_JAMAIS)
+    # En alternance : trois appels identiques de suite, et le moteur demande un accord (doom_loop).
+    appel = ecrire((CONTENU_DOUZE, CONTENU_TREIZE)[len(ecritures) % 2])
+    return {**appel, "delai": ATTENTE_ERREUR_S} if ecritures else appel
+
+
 def decider(corps, dossier, temoin_panne=None, port=None):
     """Rend {"type": "outil", "nom", "arguments"}, {"type": "texte", "texte", "fin", "absent"} ou
     {"type": "panne", "attente": <retry-after ou None>, "lever": <retirer le témoin après l'envoi>}."""
@@ -507,6 +541,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         return _decider_suite(corps, [*avant, COMMANDE_EFFACER], TEXTE_EFFACE)
     if MOT_PAGE in question:
         return _decider_page(corps, question, port)
+    if MOT_ERREURS in question:
+        return _decider_erreurs(corps, dossier, question)
     if MOT_FOND in question:
         return _decider_fond(corps, question)
     if MOT_ARRIERE in question:
@@ -708,6 +744,8 @@ def _gestionnaire(etat):
                 self._envoyer(400, json.dumps({"error": {"message": "corps illisible"}}))
                 return
             decision = decider(corps, etat.dossier, etat.temoin_panne, self.server.server_port)
+            if decision.get("delai"):
+                time.sleep(decision["delai"])
             messages = corps.get("messages") or []
             derniere = next((m for m in reversed(messages) if m.get("role") == "user"), {})
             contenu = derniere.get("content")

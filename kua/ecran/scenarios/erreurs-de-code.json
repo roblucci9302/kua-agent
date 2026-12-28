@@ -1,0 +1,24 @@
+{
+  "titre": "L'agent voit la faute qu'il vient d'écrire et la corrige",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je lui demande d'écrire un nouveau fichier, et il y glisse une faute",
+      "attendu": "Il est prévenu de la faute à la bonne ligne, la corrige, n'en entend plus parler, sans rien me demander ni ouvrir le fichier",
+      "mode": "agent-erreurs-de-code",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d'accord disparaît et la commande n'est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

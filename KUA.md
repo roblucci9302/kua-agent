@@ -182,7 +182,11 @@ Ajouté :
   `agent-page-web` (M12c-2, scénario `page-web.json`, témoin `temoin-page-web.json`, qui doit sortir rouge) : le faux
   modèle demande une page à son propre serveur par `0.0.0.0`, site inconnu pour la règle ; la carte nomme le site et
   montre l'adresse entière, rien n'est parti ; refusée, rien ne part ; redemandée et acceptée, la page est lue une fois,
-  puis une autre adresse du même site sans carte. Repères de
+  puis une autre adresse du même site sans carte. Parcours
+  `agent-erreurs-de-code` (M12b-3c, scénario `erreurs-de-code.json`, témoin `temoin-erreurs-de-code.json`, qui doit sortir
+  rouge) : le faux modèle écrit une faute de type dans un fichier neuf, jamais ouvert, et la réécrit tant que l'erreur ne
+  lui revient pas (vingt fois au plus : à froid, la première réponse peut manquer) ; reçue avec sa ligne et son fichier, il
+  la corrige et le retour n'en dit plus rien ; aucune carte, aucun onglet. Le témoin fait de même dans un `.txt`. Repères de
   l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Une étape de la connexion manquée écrit aussi les
