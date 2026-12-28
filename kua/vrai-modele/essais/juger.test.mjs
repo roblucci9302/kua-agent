@@ -220,6 +220,9 @@ test("dépense : somme de l'usage réel, demandes coupées comptées à part", (
   assert.deepEqual(lue.modeles, ["m"]);
   const arrets = ["end_turn", "tool_use", "stop", "tool_calls", "refusal", "max_tokens", "length", null].map((arret) => ({ evenement: "arrivee", statut: 200, arret }));
   assert.deepEqual(depenseDe(arrets).arretsRares, ["refusal", "max_tokens", "length"]);
+  // Une réponse coupée puis reprise n'empêche pas de finir ; une séance qui s'arrête dessus n'est pas finie.
+  const finCoupee = (...rendus) => depenseDe(rendus.map((arret) => ({ evenement: "arrivee", statut: 200, arret }))).finCoupee;
+  assert.deepEqual([finCoupee("max_tokens", "end_turn"), finCoupee("end_turn", "length"), finCoupee("length", null), finCoupee()], [false, true, true, false]);
 });
 
 test("dépense : le coût écrit par le fournisseur est celui qu'on montre ; plus haut que la table, il se dit", () => {

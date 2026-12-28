@@ -41,6 +41,7 @@ test("aveugle : une famille ou une entreprise part aussi quand un mot est collé
   const colles = ["anthropics", "claudecode", "openaiclient", "openairequest", "OpenAIclient", "Claudecode", "CLAUDECODE", "googleapis", "deepseekchat", "gpt4client", "qwenlike"]
   for (const colle of colles) assert.equal(neutraliser(`avant ${colle} après`), "avant NOM_RETIRE après", colle)
   assert.equal(neutraliser("openAiClient + parClaudecode"), "NOM_RETIREClient + parNOM_RETIRE")
+  assert.equal(neutraliser("openAIKey, deepSeekClient, openRouterUrl, GPTClient"), "NOM_RETIREKey, NOM_RETIREClient, NOM_RETIREUrl, NOM_RETIREClient")
 })
 
 test("aveugle : un mot ordinaire qui contient ou commence comme un nom n'est pas abîmé", () => {

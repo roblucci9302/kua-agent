@@ -136,6 +136,17 @@ test("séance coupée : son projet inachevé n'est pas jugé, et le compte rendu
   }
   // L'écran peut s'arrêter sans montrer d'erreur quand le fournisseur ne sert plus.
   assert.match(await raisonAvec("application", mesures("application", { refusees: [{ code: "kua_fournisseur", statut: 402 }] })), /^projet 2 : séance coupée.*fournisseur/)
+  // Une dernière réponse coupée laisse l'écran au repos. D'anciennes mesures ne disent pas si la coupure était la dernière.
+  for (const reste of [{ finCoupee: true, arretsRares: ["length"] }, { arretsRares: ["max_tokens"] }]) assert.match(await raisonAvec("application", mesures("application", reste)), /^projet 2 : séance coupée.*réponse/)
+  const { etapes } = JSON.parse(mesures("suite"))
+  assert.match(await raisonAvec("suite", mesures("suite", { finCoupee: false, etapes: [{ ...etapes[0], finCoupee: true }, ...etapes.slice(1)] })), /^projet 2 : séance coupée.*réponse/)
+})
+
+test("séance reprise après une réponse coupée, puis finie : jugée", async () => {
+  const projet = { "application/projet/src/a.ts": "x" }
+  const reprise = mesures("application", { finCoupee: false, arretsRares: ["length"] })
+  const { lire } = await lancer(prefererLePlusDecoupe, { taches: "application", seances: seances(["haiku", projet], ["glm", { ...projet, "application/mesures.json": reprise }]) })
+  assert.notEqual(JSON.parse(lire("resultat.json")).paires[0].issue, "pas-juge")
 })
 
 test("séance coupée : des mesures absentes ou illisibles ne valent pas une séance finie", async () => {
