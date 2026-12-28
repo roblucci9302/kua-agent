@@ -61,8 +61,13 @@ const config = (url: string) => ({
 
 const ecrire = (dir: string, nom: string, usage: typeof PLEINE) =>
   reply().tool("write", { filePath: path.join(dir, nom), content: nom }).usage(usage)
-const relire = (dir: string, usage: typeof PLEINE) =>
-  reply().tool("read", { filePath: path.join(dir, "gros.txt") }).usage(usage)
+const relire = (dir: string, usage: typeof PLEINE, offset = 1) =>
+  reply().tool("read", { filePath: path.join(dir, "gros.txt"), offset }).usage(usage)
+/** La même liste de tâches, dite autrement à chaque fois. */
+const relister = (n: number) =>
+  reply()
+    .tool("todowrite", { todos: [{ content: `reprendre, ${n}`, status: "in_progress", priority: "high" }] })
+    .usage(COURTE)
 const resume = () => reply().text("RESUME").usage(COURTE).stop()
 
 /** Une seule demande, jusqu'à ce que le moteur rende la main. */
@@ -137,6 +142,26 @@ describe("kua longs travaux", () => {
                 relire(dir, PLEINE),
                 resume(),
               ]).flat(),
+              reply().text("FINI").usage(COURTE).stop(),
+            ])
+            expect(vu.resumes).toBe(DE_SUITE)
+            expect(vu.erreurs).toEqual(["ContextOverflowError"])
+          }),
+        { config },
+      ),
+    60000,
+  )
+
+  it.live(
+    "une liste reformulée et le même fichier relu ailleurs ne sont pas une avance non plus",
+    () =>
+      provideTmpdirServer(
+        ({ dir }) =>
+          Effect.gen(function* () {
+            const tours = Array.from({ length: DE_SUITE + 3 }, (_, n) => n)
+            writeFileSync(path.join(dir, "gros.txt"), tours.map((n) => `ligne ${n}`).join("\n"))
+            const vu = yield* jouer([
+              ...tours.flatMap((n) => [relister(n), relire(dir, COURTE, n + 1), relire(dir, PLEINE, n + 1), resume()]),
               reply().text("FINI").usage(COURTE).stop(),
             ])
             expect(vu.resumes).toBe(DE_SUITE)

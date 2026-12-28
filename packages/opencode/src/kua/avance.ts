@@ -3,11 +3,25 @@
 import { createHash } from "node:crypto"
 import type { MessageV2 } from "@/session/message-v2"
 
-/** Le modèle reformule la description d'une même commande : elle ne fait pas un geste nouveau. */
-const geste = (outil: string, { description: _, ...entree }: Record<string, unknown>) =>
-  createHash("sha256")
-    .update(JSON.stringify([outil, entree]))
+/** Ce qui fait un geste nouveau, pour les outils qu'un modèle rappelle en changeant les mots. Vide : jamais une avance, tenir
+ * une liste ou chercher ne compte que par ce qui suit. Un outil absent d'ici compte par toute son entrée. */
+const CIBLES: ReadonlyMap<string, readonly string[]> = new Map([
+  ["read", ["filePath"]],
+  ["bash", ["command"]],
+  ["webfetch", ["url"]],
+  ["todowrite", []],
+  ["grep", []],
+  ["glob", []],
+  ["websearch", []],
+])
+
+function geste(outil: string, entree: Record<string, unknown>) {
+  const cibles = CIBLES.get(outil)
+  if (cibles?.length === 0) return
+  return createHash("sha256")
+    .update(JSON.stringify([outil, cibles ? cibles.map((nom) => entree[nom]) : entree]))
     .digest("hex")
+}
 
 export function suivreLAvance() {
   const faits = new Set<string>()
@@ -15,8 +29,11 @@ export function suivreLAvance() {
     /** Vrai si cette réponse a réussi au moins un geste nouveau. Tous sont retenus. */
     noter(parts: readonly MessageV2.Part[]) {
       const avant = faits.size
-      for (const part of parts)
-        if (part.type === "tool" && part.state.status === "completed") faits.add(geste(part.tool, part.state.input))
+      for (const part of parts) {
+        if (part.type !== "tool" || part.state.status !== "completed") continue
+        const fait = geste(part.tool, part.state.input)
+        if (fait) faits.add(fait)
+      }
       return faits.size > avant
     },
   }
