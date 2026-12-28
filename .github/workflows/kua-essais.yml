@@ -316,7 +316,7 @@ jobs:
         kua projet : outils >=2
         kua lance par le projet >=55
         kua verificateurs >=3
-        kua erreurs de code >=45
+        kua erreurs de code >=47
         kua schema >=7
         kua reglages : fichier casse >=77
         kua reglages : ecriture >=21
