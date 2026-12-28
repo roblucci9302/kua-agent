@@ -163,6 +163,7 @@ test("deux workflows de Kua reçoivent un secret, et aucun autre", () => {
 
 test("le départ d'« evolution », réponse complète à « application », n'est lisible que si on la joue", () => {
   const lire = (nom) => readFileSync(join(DOSSIER, "..", "..", "kua", "vrai-modele", nom), "utf8");
+  assert.match(lire("installer.sh"), /^rm -rf "\$\{PUBLIC:\?\}\/kua\/qualite" "\$\{DEPOT_GIT:\?\}\/kua\/qualite"$/m);
   assert.match(lire("installer.sh"), /^rm -rf .*"\$\{DEPOT_GIT:\?\}\/kua\/vrai-modele\/projets\/evolution" "\$\{DEPOT_GIT:\?\}\/kua\/vrai-modele\/projets\/evolution-autre"$/m);
   const [avant, apres] = lire("seance.sh").split('"${PUBLIC}/kua/vrai-modele/jouer.mjs"');
   assert.match(avant, /^\[\[ ",\$\{TACHES\}," == \*,evolution,\* \]\] \|\| rm -rf "\$\{PUBLIC:\?\}\/kua\/vrai-modele\/projets\/evolution" "\$\{PUBLIC:\?\}\/kua\/vrai-modele\/projets\/evolution-autre"$/m);

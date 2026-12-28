@@ -21,6 +21,8 @@ ditto "${DEPOT_GIT}/kua" "${PUBLIC}/kua"
 for CACHE in caches essais temoins juger.mjs faux-anthropic.mjs; do
   rm -rf "${PUBLIC}/kua/vrai-modele/${CACHE:?}" "${DEPOT_GIT}/kua/vrai-modele/${CACHE:?}"
 done
+# Ni les seuils et la grille qui jugent la qualité de ses projets.
+rm -rf "${PUBLIC:?}/kua/qualite" "${DEPOT_GIT:?}/kua/qualite"
 # Une réponse complète à « application » ; seance.sh retire aussi la copie de Kua quand « evolution » n'est pas jouée.
 rm -rf "${DEPOT_GIT:?}/.git" "${DEPOT_GIT:?}/kua/vrai-modele/projets/evolution" "${DEPOT_GIT:?}/kua/vrai-modele/projets/evolution-autre"
 chown -R root:wheel "${PUBLIC}" "${PRIVE}" "${JOURNAL_DIR}" "${RESULTATS}"
