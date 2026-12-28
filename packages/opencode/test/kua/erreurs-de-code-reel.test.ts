@@ -4,9 +4,10 @@
 // lit, écrit et corrige un fichier. Le `tsserver` est celui du dépôt, derrière un guetteur qui tente d'abord de sortir du bac.
 // L'exécutable est `node` : celui de l'éditeur se vérifie dans l'application construite.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import path from "node:path"
+import { promisify } from "node:util"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
 import { JETON, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
 import { FAUSSE_CLE } from "./decor-bac"
@@ -111,9 +112,9 @@ describe("kua erreurs de code reel", () => {
     const { pid, ...sorties } = lire()
     expect(sorties).toEqual({ dehors: "refus", cle: "refus", reseau: "refus" })
     expect(existsSync(path.join(dehors, "ecrit"))).toBe(false)
-    // Le témoin : hors du bac, les mêmes gestes réussissent.
+    // Le témoin : hors du bac, les mêmes gestes réussissent. Sans bloquer cet essai, qui sert lui-même l'adresse jointe.
     rmSync(trace)
-    execFileSync(NODE, [guetteur], { env: { ...process.env, GUETTEUR_SEUL: "1" } })
+    await promisify(execFile)(NODE, [guetteur], { env: { ...process.env, GUETTEUR_SEUL: "1" } })
     const { pid: _, ...libre } = lire()
     expect(libre).toEqual({ dehors: "fait", cle: "fait", reseau: "fait" })
     // Le moteur s'arrête : le programme aussi.
