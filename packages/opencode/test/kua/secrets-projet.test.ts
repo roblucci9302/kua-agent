@@ -16,6 +16,8 @@ import { BackgroundJob } from "@/background/job"
 import { Config } from "@/config/config"
 import { AppRuntime } from "@/effect/app-runtime"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
+import { SessionResume } from "@/kilocode/session-resume"
+import { SessionResumeImport } from "@/kilocode/session-resume/import"
 import { attester, marquer } from "@/kua/sans-carte"
 import { Permission } from "@/permission"
 import { Server } from "@/server/server"
@@ -638,6 +640,71 @@ describe("kua secrets projet", () => {
         { config: config() },
       )
     },
+    DUREE_MAX,
+  )
+
+  it.live(
+    "une conversation importée d'un autre outil : la valeur n'arrive pas au modèle, le reste oui",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            poser(dir, { ".env": ENV })
+            const ligne = (role: "user" | "assistant", content: object[]) =>
+              JSON.stringify({ type: role, version: "2.42.0", isSidechain: false, message: { role, content } })
+            const transcript = SessionResume.parseLines(
+              [
+                ligne("user", [{ type: "text", text: "Lis mes réglages" }]),
+                ligne("assistant", [{ type: "tool_use", id: "un", name: "bash", input: { command: `echo ${CLE}` } }]),
+                ligne("user", [{ type: "tool_result", tool_use_id: "un", content: ENV }]),
+                ligne("assistant", [{ type: "text", text: `La clé est ${CLE}.` }]),
+              ].join("\n"),
+            )
+            const id = yield* ouvrir()
+            yield* SessionResumeImport.write({
+              sessionID: id,
+              transcript,
+              agent: "code",
+              providerID: "test",
+              modelID: "test-model",
+              directory: dir,
+              worktree: dir,
+            })
+            yield* llm.text("fini")
+            yield* awaitWithTimeout(
+              (yield* SessionPrompt.Service).prompt({ sessionID: id, parts: [{ type: "text", text: "Continue" }] }),
+              "le tour n'a pas fini",
+              DELAI,
+            )
+            const demandes = JSON.stringify(yield* llm.inputs)
+            sansValeur(demandes)
+            for (const reste of ["Lis mes réglages", "PORT=3000", "La clé est "]) expect(demandes).toContain(reste)
+          }),
+        { config: config() },
+      ),
+    DUREE_MAX,
+  )
+
+  it.live(
+    "le projet rechargé : une valeur déjà vue reste masquée",
+    () =>
+      provideTmpdirServer(
+        ({ dir, llm }) =>
+          Effect.gen(function* () {
+            poser(dir, { ".env": ENV })
+            yield* ecrire(dir, "message", { parts: [{ type: "text", text: "Bonjour" }] })
+            renameSync(path.join(dir, ".env"), path.join(dir, "x"))
+            const recharge = yield* Effect.promise(async () =>
+              Server.Default().app.request("/instance/dispose", { method: "POST", headers: { "x-kilo-directory": dir } }),
+            )
+            expect(recharge.status).toBe(200)
+            yield* llm.tool("read", { filePath: path.join(dir, "x") })
+            const demandes = yield* ecrire(dir, "message", { parts: [{ type: "text", text: "Relis" }] })
+            sansValeur(demandes)
+            expect(demandes).toContain("PORT=3000")
+          }),
+        { config: config() },
+      ),
     DUREE_MAX,
   )
 
