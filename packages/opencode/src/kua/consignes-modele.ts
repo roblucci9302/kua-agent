@@ -25,14 +25,11 @@ const TACHES =
 const JAMAIS_DE_FICHIER =
   "NEVER create files unless they're absolutely necessary for achieving your goal. ALWAYS prefer editing an existing file to creating a new one. This includes markdown files."
 const FICHIERS_NEUFS =
-  "Create the source and test files a clear design needs, and no others: no notes, reports or markdown files the user did not ask for. When the code belongs in an existing file, edit it."
+  "Create the files a clear design needs, nothing else: no notes or markdown files the user did not ask for. Edit the existing file when the code belongs there."
 const CODE_DE_KILO =
   "Ensure that your changes are compatible with the existing codebase and that they follow the project's coding standards and best practices."
 /** Pour toutes les IA : ce qui rend un projet facile à reprendre. Mesuré par `kua/qualite`. */
-const BIEN_RANGE = `${CODE_DE_KILO}
-- In an existing project, keep its structure. When you build something new, give it one: one responsibility per file, named after its domain, split before a file passes about 300 lines or a function about 50. If the user names the file that exports the API, keep that file thin and put the rules in others.
-- Write a rule, a type or a constant once and import it. Do not bypass the type checker (\`any\`, \`!\`, \`@ts-ignore\`) and never hide a failure.
-- Tests must fail when the rule they cover is broken: check exact values, both sides of every limit, and each refusal.`
+const BIEN_RANGE = `Follow the project's structure and conventions. In new code: one responsibility per file, named after its domain, files under 300 lines, functions under 50; if the user names the file that exports the API, keep it thin. Write each rule, type and constant once. Never bypass the type checker (\`any\`, \`!\`) or hide a failure. Tests check exact values, both sides of each limit and each refusal.`
 
 // Une retouche par ligne : [passage exact de Kilo, ce qui le remplace].
 type Passage = readonly [de: string, par: string]
