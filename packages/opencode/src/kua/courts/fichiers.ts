@@ -12,11 +12,11 @@ const MODIFIER = `Replace an exact string in a file.
 - Read the file with \`Read\` first, or the edit fails.
 - \`oldString\` must match exactly, indentation included. Never put the \`<line>: \` prefix of Read output in \`oldString\` or \`newString\`.
 - Fails if \`oldString\` is not found, or found several times: add surrounding lines, or set \`replaceAll\` to change every instance (e.g. a rename).
-- For code that belongs in a new file, use Write. No emojis unless the user asks.`
+- No emojis unless the user asks.`
 
 const ECRIRE = `Write a file, overwriting any existing one.
 - Read an existing file with Read first, or the call fails.
-- Create the source and test files a clear design needs; never documentation files (*.md, README) unless asked. No emojis unless the user asks.`
+- No documentation files (*.md, README) unless asked. No emojis unless the user asks.`
 
 const WEB = `Fetch a URL and return its content as markdown (default), text or html, to retrieve and analyze web content. Read-only. Prefer a more targeted or less restricted tool if one is present. The URL must be fully formed; use HTTPS when the site has it. Very large content may be summarized. The user is asked once per new site; result URLs of \`websearch\` are often already allowed.`
 
