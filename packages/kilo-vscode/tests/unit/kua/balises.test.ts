@@ -76,6 +76,13 @@ describe("kua balises", () => {
     expect(await autre('Ajoute <p role="alert">ici</p>')).toContain('<p role="alert">')
   })
 
+  it("le résultat d'un sous-agent est aussi écrit par une IA", async () => {
+    const source = await Bun.file(new URL("../../../webview-ui/src/components/chat/TaskToolExpanded.tsx", import.meta.url)).text()
+    const emplois = source.match(/<Markdown [^>]*>/g) ?? []
+    expect(emplois.length).toBeGreaterThan(0)
+    expect(emplois.filter((emploi) => !emploi.includes("balisesEnTexte"))).toEqual([])
+  })
+
   it("à l'écran : texte et réflexion de l'agent montrent les balises, un commentaire les interprète", async () => {
     await fixture("kua/balises")
   }, 30_000)

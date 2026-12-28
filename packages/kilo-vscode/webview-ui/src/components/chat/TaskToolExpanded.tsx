@@ -323,7 +323,7 @@ const TaskToolRenderer: Component<ToolProps> = (props) => {
                 <span data-slot="task-tool-title">{language.t("session.messages.taskStarting")}</span>
               </div>
             </Show>
-            <Show when={result()}>{(text) => <Markdown text={text()} />}</Show>
+            <Show when={result()}>{(text) => <Markdown text={text()} balisesEnTexte /* kua_change: écrit par une IA */ />}</Show>
             <Index each={childToolParts()}>
               {(item) => {
                 // kua_change: start - les outils du tableau partagé dans la langue de Kua

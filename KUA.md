@@ -1935,7 +1935,7 @@ limitent le débit ; une recherche par notre serveur viendra plus tard. Au pire,
 
 Une balise HTML écrite par l'agent dans son texte ou sa réflexion, hors code, se voit comme du texte ; `br`, `details`,
 `summary`, `kbd`, `sub` et `sup` restent des éléments. Commentaires, descriptions et documents sont rendus comme chez
-Kilo. Réglage : `balisesEnTexte` sur `Markdown`, posé par `kilo-ui/.../message-part.tsx` (texte et réflexion) ; règles
+Kilo. Réglage : `balisesEnTexte` sur `Markdown`, posé par `kilo-ui/.../message-part.tsx` (texte et réflexion) et `TaskToolExpanded.tsx` (résultat d'un sous-agent) ; règles
 dans `ui/src/kua/balises.ts`. Écarts chez Kilo : `ui/src/context/marked.tsx` (extension, nom des liens),
 `ui/src/components/markdown.tsx` (réglage, cache), `ui/src/components/markdown-stream.ts` (une balise à moitié
 arrivée n'est plus retirée). Sans effet sur l'analyseur natif (`nativeParser`), que le panneau n'utilise pas. Essais :
