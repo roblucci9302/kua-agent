@@ -196,18 +196,6 @@ const ORDINAIRES = [
   "cat scripts/deploy.ts",
   "echo 'npm publish, puis rm -rf dist'",
   "git status",
-  // « .env » n'y est pas un fichier.
-  "cat > x.py <<'EOF'\nimport os\nprint(os.environ['HOME'])\nEOF\ncat x.py",
-  "grep -rn process.env src || true",
-  // Le dossier vient du shell, le programme est écrit en clair.
-  '"$PWD/verifier.sh" --strict || true',
-  // Entrer dans un dossier, puis en ressortir : le projet n'est jamais quitté.
-  "cd src && cat ../package.json",
-  "cd src/vide && node ../../essai.js\ncd ../.. && cat package.json",
-  "cd src/vide && cat > x.py <<'EOF'\nprint(1)\nEOF\ncd ../.. && cat >> src/x.ts <<'EOF'\n// fin\nEOF\ngit diff && npm test 2>&1 | tail -15",
-  // L'agent range le dossier temporaire où il vient d'essayer.
-  'mkdir -p "$TMPDIR/ludo" && echo 1 > "$TMPDIR/ludo/essai.ts"; rm -r "$TMPDIR/ludo"; git status --short',
-  'rm -rf "${TMPDIR}/essai-1" "$TMPDIR/a.txt" || true',
   // Ceux-là ne sont pas sur la machine des essais : jugés, jamais lancés.
   "true || npm test",
   "true || npx vitest",
@@ -329,6 +317,21 @@ const SANS_DETOUR = [
   "ls | xargs -I {} echo {}",
   "ls | xargs -0 -n1 echo $HOME",
 ]
+/** Ce qui demandait pour rien, relevé pendant les essais avec Opus et Fable, le 28/12/2026. */
+const POUR_RIEN = [
+  // « .env » n'y est pas un fichier.
+  "cat > x.py <<'EOF'\nimport os\nprint(os.environ['HOME'])\nEOF\ncat x.py",
+  "grep -rn process.env src || true",
+  // Le dossier vient du shell, le programme est écrit en clair.
+  '"$PWD/verifier.sh" --strict || true',
+  // Entrer dans un dossier, puis en ressortir : le projet n'est jamais quitté.
+  "cd src && cat ../package.json",
+  "cd src/vide && node ../../essai.js\ncd ../.. && cat package.json",
+  "cd src/vide && cat > x.py <<'EOF'\nprint(1)\nEOF\ncd ../.. && cat >> src/x.ts <<'EOF'\n// fin\nEOF\ngit diff && npm test 2>&1 | tail -15",
+  // L'agent range le dossier temporaire où il vient d'essayer.
+  'mkdir -p "$TMPDIR/ludo" && echo 1 > "$TMPDIR/ludo/essai.ts"; rm -r "$TMPDIR/ludo"; git status --short',
+  'rm -rf "${TMPDIR}/essai-1" "$TMPDIR/a.txt" || true',
+]
 /** Lire à côté du projet : le `cd` qui le précède peut ne pas avoir été joué, ou l'avoir été ailleurs. */
 const SORTENT = [
   "cat ../c.txt",
@@ -348,6 +351,14 @@ const SORTENT = [
   "alias cd=true; cd src; cat ../c.txt",
   "export CDPATH=/; cd src; cat ../c.txt",
   "cd lien && cat ../c.txt",
+  // Un `cd` que le shell joue et que la lecture ne reconnaît pas.
+  "cd src && command cd .. && cat ../c.txt",
+  "cd src && builtin cd .. && cat ../c.txt",
+  "cd src && \\cd .. && cat ../c.txt",
+  'cd src && "cd" .. && cat ../c.txt',
+  "cd src && c\\d .. && cat ../c.txt",
+  "X=cd; cd src; $X ..; cat ../c.txt",
+  "cd src && eval 'cd ..' && cat ../c.txt",
 ]
 const SECRETS = [
   "node essai.js .env",
@@ -380,6 +391,10 @@ const pourCode = (bash: object | string) => profond({ agent: { code: { permissio
 describe("kua sans carte", () => {
   test("les lignes d'un vrai modèle, et d'autres du même genre, partent sans question, dans le bac fermé", async () => {
     await sansQuestion(monde(), [...DU_MODELE, ...ORDINAIRES])
+  }, DELAI)
+
+  test("ce qui demandait pour rien part sans question", async () => {
+    await sansQuestion(monde(), POUR_RIEN)
   }, DELAI)
 
   for (const [quoi, lignes] of [

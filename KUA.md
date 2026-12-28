@@ -1384,7 +1384,8 @@ Marqués `kua_change` :
   Sur Mac, le raccourci qui approuve tout (Cmd+Alt+A), son entrée de palette et son réglage ne font plus rien et ne se
   voient plus : le raccourci et l'entrée par `when`, le réglage à la construction (`kua/filtrer-manifeste.ts`).
   Les chemins d'une ligne se lisent depuis le dossier où ses `cd` l'ont menée (`opencode/src/kua/dossiers-suivis.ts`, appelé par
-  `tool/shell.ts`) ; un `cd` qui peut ne pas être joué laisse les deux dossiers possibles, et sortir du projet depuis l'un demande.
+  `tool/shell.ts`) ; une ligne ne se suit que si chaque `cd` y est écrit en clair ; celui qui peut ne pas
+  être joué laisse les deux dossiers possibles, et sortir du projet depuis l'un demande.
   À nous : `opencode/src/kua/sans-carte.ts` (la règle), `kilo-vscode/src/kua/approbation.ts` ; essais
   `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
   `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.

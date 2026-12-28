@@ -14,12 +14,24 @@ const TRANSPARENTS = new Set(["list", "redirected_statement"])
 /** Un tour de boucle ou un appel de fonction rejoue un `cd` déjà lu : l'ordre du texte n'est plus celui des gestes. */
 const REJOUENT = ["for_statement", "c_style_for_statement", "while_statement", "function_definition"]
 /** Ce qui change le sens de `cd`, ou joue un texte que l'analyseur ne lit pas. */
-const CHANGENT_CD = /(?<![\w./-])(?:CDPATH|alias|builtin|eval|source|trap|\.\s)/
+const CACHENT_CD = /(?<![\w./-])(?:CDPATH|alias|eval|source|trap|\.\s)/
+const CHANGENT_DE_DOSSIER = /\b(?:cd|pushd|popd|chdir)\b/g
+/** `\cd`, `"cd"`, `$X` : un nom que le shell doit d'abord transformer. Avec une barre, c'est un fichier : il ne nous déplace pas. */
+const NOM_A_TRANSFORMER = /^[^/]*[\\"'`$][^/]*$/
+
+/** On ne suit une ligne que si chaque changement de dossier y est écrit en clair, une fois, comme une commande. */
+function seSuit(ligne: Node): boolean {
+  if (ligne.descendantsOfType(REJOUENT).length > 0 || CACHENT_CD.test(ligne.text)) return false
+  const noms = ligne.descendantsOfType("command_name").map((nom) => nom?.text ?? "")
+  const enClair = noms.filter((nom) => nom.replace(CHANGENT_DE_DOSSIER, "") === "" && nom !== "").length
+  const cites = ligne.text.match(CHANGENT_DE_DOSSIER)?.length ?? 0
+  return cites === enClair && !noms.some((nom) => NOM_A_TRANSFORMER.test(nom))
+}
 
 export function suivreLesDossiers(depart: string, ligne: Node) {
   const vus = new Set([depart])
   let possibles: readonly string[] = [depart]
-  let suivie = ligne.descendantsOfType(REJOUENT).length === 0 && !CHANGENT_CD.test(ligne.text)
+  let suivie = seSuit(ligne)
   return {
     possibles: () => possibles,
     avancer(cibles: readonly string[], sur: boolean) {
