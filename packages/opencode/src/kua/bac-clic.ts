@@ -3,6 +3,7 @@
 // Une commande que personne n'a acceptée d'un clic tourne dans le bac fermé (`fermerLaMaison`) : le dossier personnel ne
 // s'y lit pas, sauf le projet, son dépôt et les outils, et elle n'a que les variables ordinaires. Un clic sur n'importe
 // quelle carte de cet appel vaut pour la commande entière, cette fois seulement : elle tourne alors dans le bac d'avant.
+// Son réseau est filtré : la machine et une liste d'adresses (M12c-2).
 // Une règle, un « toujours » enregistré, un préréglage ou une réponse automatique ne sont pas un clic.
 // Limites connues : KUA.md, « M12c ».
 import { existsSync } from "node:fs"
@@ -10,9 +11,10 @@ import path from "node:path"
 import { Effect } from "effect"
 import { Global } from "@opencode-ai/core/global"
 import { reel } from "@opencode-ai/core/kua/racine"
-import { current, run, type Profile, type SealedProfile } from "@kilocode/sandbox"
+import { current, currentProxy, reseauFiltre, run, type Profile, type SealedProfile } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome } from "@/permission"
+import { ADRESSES, aideAdresses, aideSansRelais, sansRelais } from "./adresses"
 import { contient, fermerLaMaison, LieuxCourants, strictementSous, type Lieux } from "./bac"
 import { suivreSansDetour } from "./bac-racines"
 import { attester, motifsDe, toujours, type Ligne } from "./sans-carte"
@@ -142,6 +144,20 @@ function ouverts(appel: Appel, lieux: Lieux): string[] {
   return [...permis, ...nommes]
 }
 
+/**
+ * Le réseau d'un bac fermé (M12c-2) : la machine et notre liste. Coupé ou limité par l'utilisateur, il reste comme il l'a
+ * choisi. Les serveurs d'outils d'un projet et les lignes « ! » ne passent pas par ici.
+ */
+function filtrerLeReseau(bac: SealedProfile): SealedProfile {
+  const { kua } = bac.filesystem
+  if (!kua || bac.network.mode !== "allow") return bac
+  return {
+    ...bac,
+    filesystem: { ...bac.filesystem, kua: { ...kua, reseauFiltre: true } },
+    network: { mode: "proxy", allowedHosts: ADRESSES },
+  }
+}
+
 const fermer = Effect.fn("KuaBac.fermer")(function* (bac: Profile, appel: Appel) {
   const lieux = yield* LieuxCourants
   const { directory } = yield* InstanceState.context
@@ -149,7 +165,8 @@ const fermer = Effect.fn("KuaBac.fermer")(function* (bac: Profile, appel: Appel)
     try: (): SealedProfile => {
       const { denyRead } = bac.filesystem
       if (!denyRead) throw new Error("the sandbox does not say which files are closed")
-      return fermerLaMaison({ ...bac, filesystem: { ...bac.filesystem, denyRead } }, directory, ouverts(appel, lieux))
+      const ferme = fermerLaMaison({ ...bac, filesystem: { ...bac.filesystem, denyRead } }, directory, ouverts(appel, lieux))
+      return filtrerLeReseau(ferme)
     },
     catch: (cause) => cause,
   })
@@ -196,14 +213,27 @@ export const AIDE_DE_FOND =
 
 /** Un serveur parle longtemps : une seule ligne suffit, et une panne du réseau sur une autre ne la cache pas. */
 export const aButeSurLaFermeture = (journal: string) =>
-  journal.split("\n").some((ligne) => FERMETURE.test(ligne) && !RESEAU.test(ligne))
+  journal.split("\n").some((ligne) => FERMETURE.test(ligne) && !RESEAU.test(ligne) && !sansRelais(ligne))
 
-/** Ce que rend une commande fermée, avec, si la fermeture a pu la faire échouer, comment demander. */
+/**
+ * Ce que rend une commande fermée, avec, si la fermeture a pu la faire échouer, comment demander. Une adresse refusée se dit
+ * d'abord, et même quand la commande réussit : le relais l'a vue, ce n'est pas une supposition.
+ */
 export const avecAide = Effect.fn("KuaBac.avecAide")(function* <
   T extends { readonly output: string; readonly metadata: { readonly exit: number | null } },
 >(rendu: T) {
-  if (rendu.metadata.exit === 0 || !FERMETURE.test(rendu.output) || RESEAU.test(rendu.output)) return rendu
+  const avec = (aide: string) => ({ ...rendu, output: `${rendu.output}\n\n${aide}` })
+  const bac = yield* current
+  const filtre = bac !== undefined && reseauFiltre(bac)
+  const refusees = filtre ? ((yield* currentProxy)?.refused?.() ?? []) : []
+  if (refusees.length > 0) return avec(aideAdresses(refusees))
+  if (rendu.metadata.exit === 0) return rendu
+  if (filtre && sansRelais(rendu.output)) {
+    const aide = aideSansRelais()
+    return aide ? avec(aide) : rendu
+  }
+  if (!FERMETURE.test(rendu.output) || RESEAU.test(rendu.output)) return rendu
   const { directory } = yield* InstanceState.context
   const maisons = (yield* LieuxCourants).maisons.map(reel)
-  return { ...rendu, output: `${rendu.output}\n\n${contient(reel(directory), maisons) ? AIDE_MAISON : AIDE}` }
+  return avec(contient(reel(directory), maisons) ? AIDE_MAISON : AIDE)
 })

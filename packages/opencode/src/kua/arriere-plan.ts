@@ -2,18 +2,20 @@
 // relance se juge seul : fermé sans un clic pour lui, dans le bac que donnent les réglages d'aujourd'hui.
 // Le lancement lui-même : `bac-arriere-plan.ts`. Limites connues : KUA.md, « M12c ».
 import { Effect, Option } from "effect"
-import { current, run } from "@kilocode/sandbox"
+import { current, CurrentProxyFactory, currentProxy, run } from "@kilocode/sandbox"
 import { Config } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
 import { BackgroundProcess } from "@/kilocode/background-process"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy"
 import type * as Tool from "@/tool/tool"
+import { AIDE_SURVIVANT, aideReseauDeFond } from "./adresses"
 import { LieuxCourants } from "./bac"
 import { bacDuProcessus, REFUS_DE_RELANCE, type Place } from "./bac-arriere-plan"
 import { aButeSurLaFermeture, accordsDe, AIDE_DE_FOND, pasPrepare, selonLeClic } from "./bac-clic"
 import { concerne } from "./bac-defaut"
 import { fichiersDemandes, questionDesFichiers } from "./bac-sortie"
 import { ordinaires } from "./projet-mcp"
+import { partager } from "./relais-fond"
 
 type Contexte = Pick<Tool.Context, "ask" | "extra">
 
@@ -24,13 +26,18 @@ interface Programme {
 
 /** Lance ou relance, à la place que mérite cet appel : `partir` la reçoit ; `undefined`, hors de tout bac de Kua. */
 export function lancer<A>(ctx: Contexte, programme: Programme, partir: (place: Place | undefined) => Promise<A>) {
-  return selonLeClic({ accords: accordsDe(ctx.extra), ...programme }, (ferme) =>
+  const depart = selonLeClic({ accords: accordsDe(ctx.extra), ...programme }, (ferme) =>
     Effect.gen(function* () {
       const bac = yield* bacDuProcessus
       if (ferme && !bac) return yield* Effect.die(pasPrepare("no sandbox holds this process"))
-      return yield* Effect.promise(() => partir(bac && { bac, ...(ferme ? { variables: ordinaires() } : {}) }))
+      const relais = yield* currentProxy
+      return yield* Effect.promise(() => partir(bac && { bac, relais, ...(ferme ? { variables: ordinaires() } : {}) }))
     }),
   )
+  // Le relais du bac fermé doit survivre à cet outil : tous les programmes partagent le même (M12c-2).
+  return Effect.gen(function* () {
+    return yield* depart.pipe(Effect.provideService(CurrentProxyFactory, partager(yield* CurrentProxyFactory)))
+  })
 }
 
 /** Pose la question de `personal_files`, si cet appel le demande ; vrai si elle a tenu lieu de celle de la commande. */
@@ -64,7 +71,9 @@ export function dansUnBac<A, E, R>(ne: boolean, effet: Effect.Effect<A, E, R>) {
   })
 }
 
-/** Ce que rend l'outil, avec comment demander si ce programme, mort ou vivant, a buté sur la fermeture. */
+const EN_VIE: readonly BackgroundProcess.Info["status"][] = ["starting", "running", "ready"]
+
+/** Ce que rend l'outil, avec comment demander si ce programme, mort ou vivant, a buté sur la fermeture ou sur le réseau. */
 export const avecAideDeFond = Effect.fn("KuaArrierePlan.avecAideDeFond")(function* <T extends { readonly output: string }>(
   id: BackgroundProcess.ID,
   rendu: T,
@@ -73,7 +82,13 @@ export const avecAideDeFond = Effect.fn("KuaArrierePlan.avecAideDeFond")(functio
   const protection = yield* Effect.promise(() => BackgroundProcess.protection(id))
   if (!info || !protection || protection === "ouverte" || info.exitCode === 0) return rendu
   // En tête : d'une longue sortie, l'agent ne reçoit que le début.
-  return aButeSurLaFermeture(info.output) ? { ...rendu, output: `${AIDE_DE_FOND}\n\n${rendu.output}` } : rendu
+  const aides = aButeSurLaFermeture(info.output) ? [AIDE_DE_FOND] : []
+  // Un réseau coupé ou limité par l'utilisateur est son choix : ces phrases seraient fausses.
+  const ouvert = ((yield* current)?.network.mode ?? "allow") === "allow"
+  const reseau = ouvert ? aideReseauDeFond(info.output) : undefined
+  if (ouvert && protection === "inconnue" && EN_VIE.includes(info.status)) aides.push(AIDE_SURVIVANT)
+  if (reseau) aides.push(reseau)
+  return aides.length > 0 ? { ...rendu, output: [...aides, rendu.output].join("\n\n") } : rendu
 })
 
 /** L'écran ne sait pas demander un clic pour un lancement : la raison de refuser sa relance, s'il y en a une. */

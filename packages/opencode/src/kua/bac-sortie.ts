@@ -29,7 +29,7 @@ const Champ = {
   }),
   personal_files: Schema.optional(Schema.String).annotate({
     description:
-      "Leave empty in almost all cases. Only when this exact command failed because it needs a file of the user's home folder outside the project (`~/.npmrc`, a shell profile...) or one of the user's own environment variables: one sentence, in the user's language, saying what it needs. It stays in the sandbox. The user is asked every time and may refuse.",
+      "Leave empty in almost all cases. Only when this exact command failed because it needs a file of the user's home folder outside the project (`~/.npmrc`, a shell profile...), one of the user's own environment variables or a refused site: one sentence, in the user's language, saying what it needs. It stays in the sandbox. The user is asked every time and may refuse.",
   }),
 }
 const lireChamp = Schema.decodeUnknownOption(Schema.Struct(Champ))

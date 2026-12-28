@@ -3,7 +3,7 @@
 // module, `background_process` serait refusé (Kilo) ou tournerait dehors. Qui choisit la place : `arriere-plan.ts`.
 import { existsSync } from "node:fs"
 import { Effect } from "effect"
-import { confine, current, type Profile } from "@kilocode/sandbox"
+import { confine, current, CurrentProxy, reseauFiltre, type Profile, type ProxyRuntime } from "@kilocode/sandbox"
 import { pasPrepare } from "./bac-clic"
 
 export interface Lancement {
@@ -16,12 +16,13 @@ export interface Lancement {
 /** Le bac où lancer un processus depuis cet outil ; `undefined` si ce n'est pas un bac de Kua qui sait le tenir. */
 export const bacDuProcessus = Effect.gen(function* () {
   const bac = yield* current
-  // Le relais d'un réseau filtré ne vit que le temps d'un outil : un serveur lui survivrait, sans filtre.
-  return bac?.filesystem.kua && bac.network.mode !== "proxy" ? bac : undefined
+  // Le relais d'un réseau limité par l'utilisateur ne vit que le temps d'un outil : un serveur lui survivrait, sans filtre.
+  // Le nôtre dure autant que le moteur (`relais-fond.ts`).
+  return bac?.filesystem.kua && (bac.network.mode !== "proxy" || reseauFiltre(bac)) ? bac : undefined
 })
 
 /** La même commande, sous le bac. Un refus du bac fait échouer le lancement : jamais de repli dehors. */
-export function confiner(bac: Profile, lancement: Lancement): Promise<Lancement> {
+export function confiner(bac: Profile, lancement: Lancement, relais?: ProxyRuntime): Promise<Lancement> {
   return Effect.runPromise(
     Effect.scoped(
       Effect.map(
@@ -38,7 +39,7 @@ export function confiner(bac: Profile, lancement: Lancement): Promise<Lancement>
           env: { ...confine.environment },
         }),
       ),
-    ),
+    ).pipe(Effect.provideService(CurrentProxy, relais)),
   )
 }
 
@@ -46,6 +47,8 @@ export function confiner(bac: Profile, lancement: Lancement): Promise<Lancement>
 export interface Place {
   readonly bac: Profile
   readonly variables?: Readonly<Record<string, string | undefined>>
+  /** Par où sort un réseau filtré (M12c-2) ; sans lui, un bac filtré refuse de lancer quoi que ce soit. */
+  readonly relais?: ProxyRuntime | undefined
 }
 
 /** Ce qu'on sait du bac d'un processus ; `inconnue` : il y est né, dans un moteur arrêté depuis. */
@@ -66,7 +69,8 @@ export async function preparer(place: Place | undefined, nu: Lancement, commande
   if (!existsSync(nu.cwd))
     throw new Error(`This command was not run: the folder "${nu.cwd}" it runs in no longer exists. Tell the user.`)
   const env = { ...place.variables, ...Object.fromEntries(PROPRES.map((nom) => [nom, nu.env[nom]])) }
-  return confiner(place.bac, place.variables ? { ...nu, args: ["-c", commande], env } : nu).catch((cause: unknown) => {
+  const lancement = place.variables ? { ...nu, args: ["-c", commande], env } : nu
+  return confiner(place.bac, lancement, place.relais).catch((cause: unknown) => {
     throw pasPrepare(cause)
   })
 }
