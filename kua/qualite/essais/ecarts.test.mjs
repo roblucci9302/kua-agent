@@ -68,7 +68,7 @@ test("doubles : des instructions de même forme à la file ne sont pas des copie
 test("doubles : un fichier de petites fonctions recopié, ou un bloc recopié hors fonction, est une copie", () => {
   const petites = lignes(6, (i) => `export function f${i}(x: number) {\n  return x + ${i}\n}`)
   assert.deepEqual(attendu({ "a.ts": petites, "b.ts": petites }, "doubles", false).ou, ["a.ts:1", "b.ts:1"])
-  const bloc = (liste) => `for (const x of ${liste}) {\n  if (x > 1 && x < 9) console.log(x, x * 2, x - 3)\n  else if (x === 0) console.warn(String(x + 1))\n}\n`
+  const bloc = (liste) => `for (const x of ${liste}) {\n  if (x > 1 && x < 9) console.log(x, x * 2, x - 3, x / 4)\n  else if (x === 0) console.warn(String(x + 1))\n}\n`
   const fichier = `export const l = [1]\n${bloc("l")}`
   assert.deepEqual(attendu({ "a.ts": fichier, "b.ts": fichier }, "doubles", false).ou.length, 2)
 })

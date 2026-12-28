@@ -31,6 +31,19 @@ export const FAITS = [
 ]
 
 const inconnu = ({ id, nom, seuil }, raison) => ({ id, nom, ok: null, valeur: null, seuil, ou: [], raison })
+/** Tous les faits d'un projet qui n'a pas pu être mesuré. */
+export const inconnus = (raison) => FAITS.map((fait) => inconnu(fait, raison))
+/** Un nom de fichier vient du projet : il ne doit pas fabriquer de ligne dans le journal. */
+export const uneLigne = (texte) => String(texte).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ")
+
+/** Un projet qui fait planter sa lecture n'arrête rien : il n'est pas mesuré. */
+function ouvrir(dossier) {
+  try {
+    return ouvrirProjet(dossier)
+  } catch (erreur) {
+    return { raison: `le projet ne se lit pas (${erreur.code ?? erreur.name})` }
+  }
+}
 
 /** Retire des constats ceux qui étaient déjà là, un pour un : un second exemplaire ajouté compte. */
 function nouveaux(constats, anciens) {
@@ -68,13 +81,13 @@ function essayer(fait, ...reste) {
 }
 
 export function mesurer(dossier, { depart, sansEssais = false } = {}) {
-  const projet = ouvrirProjet(dossier)
-  const avant = depart === undefined ? undefined : ouvrirProjet(depart)
+  const projet = ouvrir(dossier)
+  const avant = depart === undefined ? undefined : ouvrir(depart)
   let raison = projet.raison
   if (!raison && projet.illisible) raison = `le compilateur ne sait pas lire ${projet.illisible}`
   // Sans le départ demandé, les anciens défauts seraient comptés comme ceux de l'IA.
-  if (!raison && avant && !avant.racine) raison = "le projet de départ n'existe pas"
-  const faits = FAITS.map((fait) => (raison ? inconnu(fait, raison) : essayer(fait, projet, avant, sansEssais)))
+  if (!raison && avant && !avant.racine) raison = "le projet de départ n'existe pas ou ne se lit pas"
+  const faits = raison ? inconnus(raison) : FAITS.map((fait) => essayer(fait, projet, avant, sansEssais))
   return { projet: basename(resolve(dossier)), faits }
 }
 
@@ -94,6 +107,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const mesure = mesurer(positionals[0], { depart: values.depart, sansEssais: values["sans-essais"] })
   if (values.json) writeFileSync(values.json, JSON.stringify(mesure, null, 2))
-  console.log(mesure.faits.map(ligne).join("\n"))
+  console.log(mesure.faits.map((fait) => uneLigne(ligne(fait))).join("\n"))
   process.exitCode = codeDe(mesure.faits)
 }

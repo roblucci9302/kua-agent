@@ -9,8 +9,8 @@ import { dirname, join } from "node:path"
 
 import { projetDeTache } from "../vrai-modele/juger.mjs"
 import { TACHES } from "../vrai-modele/taches.mjs"
-import { mesurer } from "./mesurer.mjs"
-import { muter } from "./muter.mjs"
+import { inconnus, mesurer, uneLigne } from "./mesurer.mjs"
+import { inconnu, muter } from "./muter.mjs"
 import { rapport } from "./rapport.mjs"
 
 // Les tâches où l'IA écrit du code. Les autres demandent une réponse, un refus ou une page sans TypeScript.
@@ -31,6 +31,20 @@ function poserDepart(tache, base) {
   return dossier
 }
 
+const pasPu = (erreur) => `la mesure a échoué (${erreur.code ?? erreur.name})`
+
+/** Les faits d'un projet rendu. Ce qui plante ne concerne que lui : les autres sont mesurés. */
+async function mesurerUn(projet, tache, base, avecFautes) {
+  let faits
+  try {
+    faits = mesurer(projet, { depart: poserDepart(tache, base), sansEssais: SANS_ESSAIS.includes(tache.id) }).faits
+  } catch (erreur) {
+    faits = inconnus(pasPu(erreur))
+  }
+  if (avecFautes && DE_RIEN.includes(tache.id)) faits.push(await muter(projet).catch((erreur) => inconnu(pasPu(erreur))))
+  return faits
+}
+
 const [dossier, sortie, option] = process.argv.slice(2)
 if (!dossier || !sortie || (option && option !== "--fautes")) {
   console.error("Usage : node mesurer-seance.mjs <dossier> <sortie> [--fautes]")
@@ -45,8 +59,7 @@ try {
       const projet = join(dossier, modele, "taches", id, "projet")
       if (!existsSync(projet)) continue
       const tache = TACHES.find((candidate) => candidate.id === id)
-      const mesure = { projet: `${modele} ${id}`, faits: mesurer(projet, { depart: poserDepart(tache, base), sansEssais: SANS_ESSAIS.includes(id) }).faits }
-      if (option && DE_RIEN.includes(id)) mesure.faits.push(await muter(projet))
+      const mesure = { projet: `${modele} ${id}`, faits: await mesurerUn(projet, tache, base, Boolean(option)) }
       writeFileSync(join(sortie, `${modele}-${id}.json`), JSON.stringify(mesure, null, 2))
       mesures.push(mesure)
     }
@@ -60,5 +73,5 @@ if (mesures.length === 0) {
 }
 writeFileSync(join(sortie, "resume.md"), rapport(mesures))
 for (const { projet, faits } of mesures) {
-  for (const { id, ok, valeur, ou, raison } of faits) if (ok !== true) console.log(`${projet} | ${id} | ${ok === null ? `pas pu : ${raison}` : valeur} | ${ou.join(", ")}`)
+  for (const { id, ok, valeur, ou, raison } of faits) if (ok !== true) console.log(uneLigne(`${projet} | ${id} | ${ok === null ? `pas pu : ${raison}` : valeur} | ${ou.join(", ")}`))
 }
