@@ -1,6 +1,7 @@
 // kua_change: module de Kua (M12c-2, « réseau filtré ») : ce que joint une commande ou un programme que personne n'a accepté
 // d'un clic, en plus de la machine elle-même, et ce que l'agent en apprend. La liste est la même pour tous : ni un projet, ni
 // un réglage n'y ajoute rien. Une adresse d'ici peut aussi recevoir des envois : KUA.md, « M12c-2 ».
+import os from "node:os"
 import { interfaceActive } from "./sonde-reseau"
 
 const GROUPES = {
@@ -46,9 +47,32 @@ export const sansRelais = (texte: string) => SANS_RELAIS.test(texte)
 
 const DEMANDER = "and your reason: the user sees it and decides. If not, ignore this note."
 
+const PARTOUT: readonly string[] = ["0.0.0.0", "::"]
+/** `NO_PROXY` la nomme déjà : un programme qui la confie quand même au relais lui confierait aussi `localhost`. */
+const BOUCLE = "127.0.0.1"
+
+/** Ce que le relais a refusé (« site:port »), selon que c'est la machine elle-même, sous un autre nom que `localhost`, ou non. */
+function trier(refusees: readonly string[]) {
+  const siennes = Object.values(os.networkInterfaces()).flatMap((infos) => (infos ?? []).map(({ address }) => address))
+  const machine = new Set([...PARTOUT, ...siennes].filter((une) => une !== BOUCLE))
+  const estIci = (refusee: string) => machine.has(refusee.slice(0, refusee.lastIndexOf(":")).replace(/^\[|\]$/g, ""))
+  return { ici: refusees.filter(estIci), ailleurs: refusees.filter((refusee) => !estIci(refusee)) }
+}
+
+/** Quoi faire de chaque adresse refusée : `localhost` ne demande aucun accord, le reste demande un clic. */
+function conseils(refusees: readonly string[], qui: string, refaire: string) {
+  const { ici, ailleurs } = trier(refusees)
+  return [
+    ...(ici.length > 0 ? [`${ici.join(", ")} is this computer itself: try again with \`localhost\` instead.`] : []),
+    ...(ailleurs.length > 0
+      ? [`If ${qui} needs ${ici.length > 0 ? ailleurs.join(", ") : "them"}, ${refaire} with \`personal_files\` ${DEMANDER}`]
+      : []),
+  ].join(" ")
+}
+
 /** Le relais a refusé ces adresses à la commande. */
 export const aideAdresses = (refusees: readonly string[]) =>
-  `Nobody clicked to accept this command, so it only reaches this computer and a short list of sites (package registries, GitHub). Kua refused: ${refusees.join(", ")}. If the command needs them, run this one command again with \`personal_files\` ${DEMANDER}`
+  `Nobody clicked to accept this command, so it only reaches this computer and a short list of sites (package registries, GitHub). Kua refused: ${refusees.join(", ")}. ${conseils(refusees, "the command", "run this one command again")}`
 
 /** Rien n'est sûr ici : le site peut aussi être en panne ou mal écrit. Donc aucun conseil. */
 const AIDE_SANS_RELAIS =
@@ -67,8 +91,13 @@ const RESEAU_DE_FOND =
 export const AIDE_SURVIVANT =
   "Kua was restarted since this process started. If the user did not click to accept it then, it now only reaches this computer, no site at all: `restart` gives it the short list of sites back."
 
-/** Ce que l'agent doit savoir du réseau d'un programme fermé ; `journal` : ce que ce programme a écrit. */
-export function aideReseauDeFond(journal: string): string | undefined {
+/**
+ * Ce que l'agent doit savoir du réseau d'un programme fermé ; `journal` : ce que ce programme a écrit ; `refusees` : ce que le
+ * relais commun a refusé, à lui ou à un autre.
+ */
+export function aideReseauDeFond(journal: string, refusees: readonly string[]): string | undefined {
+  if (REFUS_DU_RELAIS.test(journal) && refusees.length > 0)
+    return `${RESEAU_DE_FOND} Kua refused, to all background processes together and maybe not to this one: ${refusees.join(", ")}. ${conseils(refusees, "this process", "use `start` or `restart` again")}`
   if (REFUS_DU_RELAIS.test(journal))
     return `${RESEAU_DE_FOND} Kua refused another one. If this process needs it, use \`start\` or \`restart\` again with \`personal_files\` ${DEMANDER}`
   if (!sansRelais(journal) || !interfaceActive()) return undefined

@@ -24,8 +24,8 @@ const SORTIE = `- Always try in the sandbox first. If the sandbox refused the co
 
 const SANS_CARTE = `- Most commands (reading, searching, tests, builds, installs) run without asking the user, unless their own rules say otherwise. A command that deletes, publishes, deploys, hides another one (\`sh -c\`) or names a \`.env\` file may ask first. To delete, write a plain \`rm\`, never hidden in a script.`
 
-/** Le réseau filtré (M12c-2). Court : la première demande a un plafond de taille. */
-const SITES = " It reaches no site but package registries and GitHub (localhost works)."
+/** Le réseau filtré (M12c-2), si l'utilisateur ne l'a ni coupé ni limité. Court : la première demande a un plafond de taille. */
+const SITES = " With the default network setting, it only reaches localhost, package registries and GitHub."
 
 const FICHIERS = `- Unless the user accepted a command on screen, it cannot read the user's home folder outside the project (\`~/.npmrc\`, shell profiles, documents...), and it gets no environment variable of the user (tokens...), only \`PATH\`, \`HOME\` and the like.${SITES} If a command really needs one of these, run that one command again with \`personal_files\` and your reason, not \`outside_sandbox\`: it stays in the sandbox, and the user decides each time.`
 

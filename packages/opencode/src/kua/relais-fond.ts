@@ -16,6 +16,13 @@ async function ouvrir(fabrique: ProxyFactory, adresses: readonly string[]): Prom
   return relais
 }
 
+/** Ce que le relais commun a refusé, tous programmes confondus ; rien s'il n'y en a pas : le demander n'en ouvre pas un. */
+export async function refuseesEnFond(): Promise<readonly string[]> {
+  // Un relais qui n'a pas démarré n'a rien refusé ; le lancement qui l'attendait dit sa panne.
+  const relais = await commun?.catch(() => undefined)
+  return relais?.refused?.() ?? []
+}
+
 /**
  * La même fabrique, qui prête le relais commun au lieu d'en ouvrir un : le rendre ne le ferme pas. Un relais qui n'a pas
  * démarré ne se garde pas, le lancement suivant réessaie. Une autre liste que la sienne serait refusée au départ du programme
