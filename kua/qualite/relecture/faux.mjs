@@ -7,9 +7,10 @@ const ARRETS_CHAT = { fin: "stop", coupee: "length", refus: "content_filter" }
 const JETONS_LUS = 1_000
 const CREDIT = { data: { limit: 5, limit_remaining: 5, limit_reset: null } }
 
-/** Les fichiers montrés : [{ projet: "A" ou "B", fichier, lignes }]. */
+/** Les fichiers montrés : [{ projet: "A" ou "B", fichier }]. */
 const fichiersMontres = (message) =>
-  [...message.matchAll(/^\[[0-9a-f]{32} projet ([AB]), fichier (.+), (\d+) lignes\]$/gm)].map(([, projet, fichier, lignes]) => ({ projet, fichier, lignes: Number(lignes) }))
+  message.split(/^\[[0-9a-f]{32} début du projet (?=[AB]\]$)/m).slice(1).flatMap((montre) =>
+    [...montre.matchAll(/^\[[0-9a-f]{32} fichier \d+\]\nchemin\| (.+)$/gm)].map(([, fichier]) => ({ projet: montre[0], fichier })))
 
 /** Une réponse à toute la grille ; `choisir(question)` rend { choix, projet, fichier, ligne, raison }. */
 export const repondreATout = (choisir) => JSON.stringify({ reponses: QUESTIONS.map(({ id }) => ({ question: id, ...choisir(id) })) })
