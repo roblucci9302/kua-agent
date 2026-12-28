@@ -11,8 +11,9 @@ const lire = (chemin) => readFileSync(join(RACINE, chemin), "utf8");
 const sansCommentaires = (texte) => texte.split("\n").filter((ligne) => !ligne.trim().startsWith("#")).join("\n");
 const SUITE = sansCommentaires([".github/workflows/kua-essais.yml", "kua/essais-mac.sh"].map(lire).join("\n"));
 
+/** `solutions/` porte des projets d'exemple : leurs essais sont joués par ceux des juges. */
 const essaisDe = (dossier) =>
-  readdirSync(join(RACINE, dossier), { recursive: true }).filter((nom) => /\.test\.(ts|tsx|mjs)$/.test(nom));
+  readdirSync(join(RACINE, dossier), { recursive: true }).filter((nom) => /\.test\.(ts|tsx|mjs)$/.test(nom) && !nom.startsWith("solutions/"));
 /** Le chemin entier, suivi d'une fin de mot : « limite.test.ts » ne vaut pas pour « sans-limite.test.ts ». */
 const oublies = (noms, prefixe, suite = SUITE) => {
   const joues = new Set(suite.split(/[\s"'()=]+/));
