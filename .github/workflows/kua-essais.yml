@@ -294,7 +294,7 @@ jobs:
         kua liste au moteur >=13
         kua reprise moteur >=18
         kua refus arrete >=13
-        kua refus famille >=13
+        kua refus famille >=16
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=21
