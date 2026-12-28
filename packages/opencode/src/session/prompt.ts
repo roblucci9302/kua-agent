@@ -101,6 +101,7 @@ import { KiloSessionSteering } from "@/kilocode/session/steering" // kilocode_ch
 import { Goal } from "@/kilocode/session/goal/runner" // kilocode_change
 import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
+import { suivreLAvance } from "@/kua/avance" // kua_change
 import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
@@ -1566,6 +1567,7 @@ export const layer = Layer.effect(
       const board = BoardContext.cache() // kilocode_change
       closeReasons.delete(sessionID) // kilocode_change
       let compactionAttempts = 0 // kilocode_change - cap compaction attempts per turn to avoid infinite loops
+      const avance = suivreLAvance() // kua_change: tells a long task from one that repeats itself
       const coupures = suivreLesCoupures() // kua_change: a reply cut by its maximum length is continued
       const ctx = yield* InstanceState.context
       let structured: unknown
@@ -1960,8 +1962,12 @@ export const layer = Layer.effect(
           }
           // kilocode_change end
           coupures.noter(handle.message, isLastStep) // kua_change
-          // kua_change: Kilo's cap counts summaries that free nothing, one after the other, not those of a long task
-          if (result === "continue" && handle.message.finish && !handle.message.error) compactionAttempts = 0
+          // kua_change: start - Kilo's cap counts summaries without progress, one after the other, not those of a long task
+          const nouveau = avance.noter(
+            yield* MessageV2.parts(handle.message.id).pipe(Effect.provideService(Database.Service, database)),
+          )
+          if (nouveau && result === "continue" && handle.message.finish && !handle.message.error) compactionAttempts = 0
+          // kua_change: end
           if (result === "compact") {
             // kilocode_change start
             const parts = yield* MessageV2.parts(handle.message.id).pipe(

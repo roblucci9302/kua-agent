@@ -553,8 +553,9 @@ Ajouté :
   (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
   sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
 - Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
-  `session/prompt.ts`, un pas fini remet ce compte à zéro : seuls trois résumés de suite qui ne libèrent rien arrêtent le
-  tour (essais `test/kua/longs-travaux.test.ts`).
+  `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
+  zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits) arrêtent le tour (essais
+  `test/kua/longs-travaux.test.ts`).
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses
