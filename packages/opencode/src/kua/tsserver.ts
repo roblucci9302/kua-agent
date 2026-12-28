@@ -53,6 +53,9 @@ const OPTIONS_SANS_TSCONFIG = {
   allowJs: true,
   strict: false,
   skipLibCheck: true,
+  // Node lance un fichier `.ts` et y exige l'extension. Interdite ici, l'agent ajoutait un `tsconfig` pour faire taire l'erreur.
+  allowImportingTsExtensions: true,
+  noEmit: true,
 }
 
 const reponse = z.object({
