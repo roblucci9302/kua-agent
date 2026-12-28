@@ -418,7 +418,7 @@ describe("kua reseau filtre", () => {
     }
   }, DELAI)
 
-  test("le relais retient les adresses refusées : une fois chacune, vingt au plus, jamais un chemin ni un appel sans accès", async () => {
+  test("le relais retient les adresses refusées : une fois chacune, les vingt dernières, jamais un chemin ni un appel sans accès", async () => {
     const present = await relais(["registry.npmjs.org"])
     try {
       expect(await demander(present, "CONNECT sans-acces.example:443", "autre")).toBe(407)
@@ -436,7 +436,11 @@ describe("kua reseau filtre", () => {
       expect(present.refused?.()).toEqual(premieres)
       for (let n = 0; n < 30; n++) await demander(present, `CONNECT n${n}.example:443`)
       expect(present.refused?.()).toHaveLength(20)
-      expect(present.refused?.().slice(0, 4)).toEqual(premieres)
+      // Un relais commun vit longtemps : il garde les plus récentes, et une adresse refusée de nouveau redevient récente.
+      expect(present.refused?.().at(-1)).toBe("n29.example:443")
+      expect(present.refused?.()).not.toContain("un.example:443")
+      await demander(present, "CONNECT n12.example:443")
+      expect(present.refused?.().at(-1)).toBe("n12.example:443")
     } finally {
       await present.close()
     }

@@ -18,13 +18,18 @@ function adresse(demande: string) {
   }
 }
 
-/** Le carnet d'un relais. `noter` reçoit chaque demande, permise ou non ; `lire` rend les refusées, dans l'ordre. */
+/** Le carnet d'un relais. `noter` reçoit chaque demande, permise ou non ; `lire` rend les dernières refusées, dans l'ordre. */
 export function carnetDesRefus(permises: ReadonlySet<string>) {
   const refusees = new Set<string>()
   return {
     noter(demande: string | undefined) {
       const vue = adresse(demande ?? "")
-      if (vue && !permises.has(vue) && refusees.size < MAX_REFUSEES) refusees.add(vue)
+      if (!vue || permises.has(vue)) return
+      // La plus récente à la fin : un relais qui dure autant que le moteur dit ce qu'il vient de refuser.
+      refusees.delete(vue)
+      refusees.add(vue)
+      const [ancienne] = refusees
+      if (refusees.size > MAX_REFUSEES && ancienne !== undefined) refusees.delete(ancienne)
     },
     lire: (): ReadonlyArray<string> => [...refusees],
   }

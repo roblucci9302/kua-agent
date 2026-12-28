@@ -1182,7 +1182,7 @@ Marqués `kua_change` :
   avertissement à chaque programme sous Node 22.
   Une commande a son relais, le temps de tourner ; les programmes en arrière-plan en partagent un, ouvert au premier besoin et
   fermé avec le moteur (`relais-fond.ts`). Un relais qui ne démarre pas : rien ne part, et c'est dit.
-  Le relais retient les adresses refusées (vingt au plus, sans chemin ; `kilo-sandbox/src/kua-refus.ts`) : l'agent les apprend
+  Le relais retient les adresses refusées (les vingt dernières, sans chemin ; `kilo-sandbox/src/kua-refus.ts`) : l'agent les apprend
   avec la sortie de sa commande, même réussie, et peut redemander avec `personal_files`, dont la carte dit qu'elle ouvre aussi
   internet. Un programme qui n'a pas trouvé un site sans passer par le relais : une phrase prudente, et rien si le Mac est hors
   ligne. En arrière-plan, le relais étant commun, c'est la sortie du programme qui montre le refus ; l'agent reçoit alors les
@@ -1203,7 +1203,7 @@ Marqués `kua_change` :
   liste. Un programme qui le suit ne joint la machine que par `localhost`, `127.0.0.1` et `::1` : son adresse sur le réseau
   local, `0.0.0.0`, `[::]` ou un nom de `/etc/hosts` vont au relais, qui les refuse ; pour un tel nom, l'aide ne parle pas de
   `localhost`. En arrière-plan, une adresse par son numéro se refuse sans le code 403 que l'aide cherche dans la sortie :
-  seule, elle ne la fait pas paraître. Passé vingt adresses, le relais commun n'en retient plus de nouvelle.
+  seule, elle ne la fait pas paraître.
   Derrière un relais d'entreprise, le nôtre sort en direct : là où seul celui de l'entreprise sort, rien ne se joint
   sans clic. L'entrée depuis une autre machine vers un serveur lancé sans clic n'a pas été essayée. Restent non filtrés : les
   serveurs d'outils d'un projet et les lignes « ! » ; `webfetch` a sa propre règle, ci-dessous. Java (Maven, Gradle) n'est pas dans la liste. Un
