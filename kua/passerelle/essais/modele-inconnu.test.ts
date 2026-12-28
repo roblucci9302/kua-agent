@@ -76,7 +76,7 @@ describe("passerelle modele inconnu", () => {
     )
     for (const modele of modeles) {
       expect(modele.nom).toBe("Zorglub 9")
-      expect(modele.contexte).toBe(300_000)
+      expect(modele.contexte).toBe(200_000 + SORTIE) // la plus longue entrée annoncée, plus sa sortie
       expect(modele.sortieMax).toBe(SORTIE)
       expect(modele.reflexion).toEqual({ niveaux: ["doux", "fort"], interrupteur: true })
       expect(modele.champReflexion).toBe("pensees")

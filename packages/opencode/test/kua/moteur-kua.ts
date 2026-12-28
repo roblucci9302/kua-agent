@@ -18,7 +18,8 @@ export const INVENTES = ["anthropic", "openai", "qwen"] as const
 export type Invente = (typeof INVENTES)[number]
 export const idInvente = (nom: Invente) => `zorglub-9-${nom}`
 export const cleInvente = (nom: Invente) => `${nom}/${idInvente(nom)}`
-export const CONTEXTE = 300_000
+/** Annoncé tel quel : la passerelle borne l'entrée à 200 000 jetons, sortie en plus. */
+export const CONTEXTE = 240_000
 /** Au-delà des 20 000 jetons que le moteur garde libres : `limit.input` doit en tenir compte. */
 export const SORTIE_MAX = 40_000
 
