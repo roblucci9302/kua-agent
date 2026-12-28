@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (retour) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : sans instantanés, le retour ne remet rien",
+      "attendu": "ROUGE sur « au retour : le fichier modifié retrouve son contenu »",
+      "mode": "agent-retour-temoin",
+      "langue": "fr"
+    }
+  ]
+}

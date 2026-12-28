@@ -1,0 +1,30 @@
+{
+  "titre": "Trois gestes quotidiens avec l'agent",
+  "etapes": [
+    {
+      "nom": "Je relis les différences, je garde un fichier et je refuse l'autre",
+      "attendu": "Lignes ôtées et ajoutées sous le bon fichier ; le fichier refusé retrouve son contenu, l'autre reste modifié",
+      "mode": "agent-differences",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je reviens au point d'avant ma demande, puis je rétablis",
+      "attendu": "Le fichier modifié retrouve son contenu, le fichier créé disparaît, mon fichier changé à la main reste ; puis tout revient",
+      "mode": "agent-retour",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je joins un fichier par @ et une image",
+      "attendu": "La demande reçue porte le contenu du fichier et l'image ; le fil les montre",
+      "mode": "agent-joindre",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
