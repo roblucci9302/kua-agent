@@ -107,6 +107,15 @@ describe("kua reprise reglages", () => {
       "kua.essai",
       "kilo-code.new.model",
       "workbench.enterprise.name",
+      "http.noProxy",
+      "chat.disableAIFeatures",
+      "chat.tools.autoApprove",
+      "mcp.servers",
+      "workbench.enableExperiments",
+      "workbench.settings.enableNaturalLanguageSearch",
+      "task.allowAutomaticTasks",
+      "terminal.integrated.env.osx",
+      "terminal.integrated.automationProfile.linux",
     ]
     ecrire(s.chez("settings.json"), {
       ...Object.fromEntries(interdites.map((cle) => [cle, "x"])),
@@ -120,11 +129,93 @@ describe("kua reprise reglages", () => {
     expect(new Set(laisses.map((l) => l.raison))).toEqual(new Set(["interdit"]))
   })
 
+  it("une clé interdite écrite en objets imbriqués est laissée aussi", () => {
+    const s = scene()
+    ecrire(s.chez("settings.json"), {
+      security: { workspace: { trust: { enabled: false } } },
+      mcp: { servers: { outil: { command: "un-programme" } } },
+      "terminal.integrated": { env: { osx: { PATH: "/ailleurs" } } },
+      "git.path": "/usr/bin/git",
+    })
+    const { laisses } = s.reprendre()
+    expect(json(s.kua("settings.json"))).toEqual({ "git.path": "/usr/bin/git" })
+    expect(raisons(laisses)).toEqual(["mcp interdit", "security interdit", "terminal.integrated interdit"])
+  })
+
+  it("un mot de passe simple, un en-tête, une adresse à jeton et une clé intérieure sont des secrets", () => {
+    const s = scene()
+    ecrire(s.chez("settings.json"), {
+      "base.connexions": [{ nom: "locale", password: "postgres" }],
+      "client.entetes": { Authorization: `Bearer ${FACTICE}` },
+      "client.autres": [{ name: "Authorization", value: `Basic ${FACTICE}` }],
+      "alerte.adresse": `https://exemple.test/services/${FACTICE}/envoi`,
+      "base.adresse": "postgres://moi:postgres@localhost:5432/essai",
+      "hotes.connus": { [`https://moi:${FACTICE}@exemple.test`]: true },
+    })
+    const { laisses } = s.reprendre()
+    expect(fs.existsSync(s.kua("settings.json"))).toBe(false)
+    expect(new Set(laisses.map((l) => l.raison))).toEqual(new Set(["secret"]))
+    expect(laisses).toHaveLength(6)
+    expect(JSON.stringify(laisses)).not.toContain(FACTICE)
+  })
+
+  it("des réglages ordinaires ne sont pas pris pour des secrets", () => {
+    const s = scene()
+    const ordinaires = {
+      "json.schemas": [{ fileMatch: ["*.a.json"], url: "https://json.schemastore.org/draft-07/package.json" }],
+      "workbench.colorCustomizations": { "symbolIcon.keyForeground": "#a1b2c3d4", "editor.background": "#101010" },
+      "editor.tokenColorCustomizations": { comments: "#6a9955" },
+      "outil.serveur": "http://localhost:8080/chemin@2",
+      "outil.motDePasse.password": "${env:MOT_DE_PASSE}",
+      "outil.askForPassword": true,
+      "files.associations": { "*.env.exemple": "dotenv" },
+    }
+    ecrire(s.chez("settings.json"), ordinaires)
+    const { laisses } = s.reprendre()
+    expect(laisses).toEqual([])
+    expect(json(s.kua("settings.json"))).toEqual(ordinaires)
+  })
+
+  it("un raccourci posé dans Kua garde son effet : autre condition, autre ordre, début d'une suite, retrait", () => {
+    const s = scene()
+    const aMoi = [
+      { key: "cmd+j", command: "a.moi", when: "editorFocus" },
+      { key: "cmd+shift+k", command: "b.moi" },
+      { key: "ctrl+k ctrl+s", command: "c.moi" },
+      { key: "cmd+u", command: "-d.retire" },
+    ]
+    ecrire(s.chez("keybindings.json"), [
+      { key: "cmd+j", command: "autre.condition", when: "editorTextFocus" },
+      { key: "cmd+j", command: "-a.moi" },
+      { key: "Shift+Meta+K", command: "autre.ordre" },
+      { key: "ctrl+k", command: "autre.debut" },
+      { key: "cmd+u", command: "d.retire" },
+      { key: "cmd+j cmd+l", command: "autre.suite" },
+      { key: "cmd+shift+j", command: "e.libre" },
+      { key: "ctrl+k ctrl+t", command: "f.libre" },
+    ])
+    ecrire(s.kua("keybindings.json"), aMoi)
+    const { laisses } = s.reprendre()
+    expect(json(s.kua("keybindings.json"))).toEqual([
+      ...aMoi,
+      { key: "cmd+shift+j", command: "e.libre" },
+      { key: "ctrl+k ctrl+t", command: "f.libre" },
+    ])
+    expect(raisons(laisses)).toEqual([
+      "-a.moi touche",
+      "autre.condition touche",
+      "autre.debut touche",
+      "autre.ordre touche",
+      "autre.suite touche",
+      "d.retire touche",
+    ])
+  })
+
   it("un secret factice est laissé et jamais nommé par sa valeur", () => {
     const s = scene()
     ecrire(s.chez("settings.json"), {
       "monOutil.apiKey": FACTICE,
-      "terminal.integrated.env.osx": { MON_JETON_TOKEN: FACTICE },
+      "monOutil.environnement": { MON_JETON_TOKEN: FACTICE },
       "monOutil.adresse": `https://moi:${FACTICE}@exemple.test/depot`,
       "editor.fontFamily": "Menlo, Monaco",
     })
@@ -133,7 +224,7 @@ describe("kua reprise reglages", () => {
     expect(raisons(laisses)).toEqual([
       "monOutil.adresse secret",
       "monOutil.apiKey secret",
-      "terminal.integrated.env.osx secret",
+      "monOutil.environnement secret",
     ])
     expect(JSON.stringify(laisses)).not.toContain(FACTICE)
   })
