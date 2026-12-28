@@ -28,6 +28,14 @@ const partsDe = (choix) => DONNEES.fournisseursAvecCle.map((nom) => `contains(fr
 const expressionDe = (choix) => `\${{ ${partsDe(choix).join(" || ")} || '' }}`;
 const EXPRESSION_CLE = expressionDe(CHOIX);
 
+/** La relecture ne prend que des runs finis de kua-vrai-modele.yml, lancés à la main dans ce dépôt ; sinon elle s'arrête. */
+const CONTROLE_DE_L_ORIGINE = `
+            if [[ "\${INFO}" != "completed .github/workflows/kua-vrai-modele.yml workflow_dispatch \${GITHUB_REPOSITORY}" ]]; then
+              echo "::error::Le run \${RUN} doit etre un run fini de kua-vrai-modele.yml dans ce depot"
+              exit 1
+            fi
+`;
+
 const sansCommentaires = (texte) => texte.split("\n").filter((l) => !/^\s*(#|$)/.test(l)).join("\n");
 const etapesDe = (texte) => sansCommentaires(texte).split(/^ {6}- /m).slice(1);
 const nomDe = (etape) => /name: (.*)/.exec(etape)?.[1] ?? "";
@@ -83,6 +91,11 @@ function manquementsRelecture(texte) {
   const appel = rang(/secrets/);
   const etapeAppel = etapes[appel] ?? "";
   exiger(controle > 0 && controle < recuperation && recuperation < appel, "les entrées contrôlées avant tout, la clé en dernier");
+  // Un run d'un autre workflow, d'un autre dépôt ou encore en cours n'est pas une séance du banc.
+  const etapeRecuperation = runDe(etapes[recuperation] ?? "");
+  const origine = etapeRecuperation.indexOf(CONTROLE_DE_L_ORIGINE);
+  exiger(origine >= 0 && /--jq '\[\.status, \.path, \.event, \.head_repository\.full_name\] \| join\(" "\)'/.test(etapeRecuperation.slice(0, origine)) && origine < etapeRecuperation.indexOf("/artifacts"), "l'origine des runs contrôlée avant de les télécharger");
+  exiger(/^ +unzip -q -o "\$\{RUNNER_TEMP\}\/seance\.zip" 'taches\/\*\/projet\/\*' 'taches\/\*\/mesures\.json' -d "\$\{DOSSIER\}"/m.test(etapeRecuperation), "les projets et leurs mesures, rien d'autre");
   const recus = ["plafond", "taches", "mode"].map((nom) => `${nom.toUpperCase()}: \${{ steps.controle.outputs.${nom} }}`);
   exiger(recus.every((ligne) => etapeAppel.includes(ligne)), "plafond, tâches et mode viennent du contrôle");
   exiger((net.match(/github\.token/g) ?? []).length === 1 && !/github\.token/.test(etapeAppel), "la clé et le jeton de GitHub dans deux étapes");
@@ -143,6 +156,11 @@ for (const [regle, de, vers] of [
   ["le faux par défaut", "default: faux", "default: gemini"],
   ["les entrées contrôlées avant tout, la clé en dernier", "node kua/qualite/relecture/lancement.mjs", "node kua/qualite/relecture/autre.mjs"],
   ["plafond, tâches et mode viennent du contrôle", "PLAFOND: ${{ steps.controle.outputs.plafond }}", "PLAFOND: ${{ inputs.plafond }}"],
+  ["l'origine des runs contrôlée avant de les télécharger", '!= "completed .github', '== "completed .github'],
+  ["l'origine des runs contrôlée avant de les télécharger", "kua-vrai-modele.yml workflow_dispatch", "kua-essais.yml workflow_dispatch"],
+  ["l'origine des runs contrôlée avant de les télécharger", " .head_repository.full_name]", " .repository.full_name]"],
+  ["l'origine des runs contrôlée avant de les télécharger", "dans ce depot\"\n              exit 1\n", "dans ce depot\"\n"],
+  ["les projets et leurs mesures, rien d'autre", " 'taches/*/mesures.json'", ""],
   ["la clé et le jeton de GitHub dans deux étapes", "          PLAFOND: ${{ steps", "          GH_TOKEN: ${{ github.token }}\n          PLAFOND: ${{ steps"],
   ["la clé par l'entrée standard seulement", "env -u CLE node", "node"],
   ["seuls nos programmes sont lancés", "          set +x\n", "          set +x\n          npm test\n"],
