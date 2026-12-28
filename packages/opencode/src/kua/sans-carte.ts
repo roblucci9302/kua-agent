@@ -235,6 +235,16 @@ export function ordinaire({ mots }: Commande) {
   return !efface(lus, noms) && !publie(mots, lus) && !cache(lus, noms)
 }
 
+/** `rm -r "$TMPDIR/essai"` : le bac donne à la commande un dossier temporaire à Kua, et l'agent y range ses propres essais. */
+const DU_TEMPORAIRE = /^"\$(?:TMPDIR|\{TMPDIR\})\/\w[\w@+-]*(?:\.[\w@+-]+)*"$/
+/** Une ligne qui nomme `TMPDIR` autrement que pour le lire a pu le changer. */
+const TEMPORAIRE_CHANGE = /(?<!\$\{?)TMPDIR/
+const menage = ({ mots }: Commande, ligne: string) =>
+  mots[0] === "rm" &&
+  mots.length > 1 &&
+  mots.slice(1).every((mot) => /^-[rfRv]+$/.test(mot) || DU_TEMPORAIRE.test(mot)) &&
+  !TEMPORAIRE_CHANGE.test(ligne)
+
 /** Un fichier de secrets nommé dans la ligne ; `process.env.X` n'en est pas un, ni un modèle à remplir. */
 const SECRETS = /(?<!\b(?:process|meta))\.env(?:rc)?(?![a-z0-9]|\.(?:example|sample|template)(?![\w.-]))/i
 export const nommeUnSecret = (ligne: string) => SECRETS.test(nu(ligne))
@@ -267,7 +277,8 @@ export const motifsDe = ({ commandes, perdus }: Ligne) => [...commandes.flatMap(
 /** Les motifs qui partent sans carte : ceux dont toutes les commandes sont ordinaires, si la ligne ne nomme aucun secret. */
 function motifsOrdinaires({ texte, commandes, perdus }: Ligne): string[] {
   if (nommeUnSecret(texte)) return []
-  const reserves = new Set([...perdus, ...commandes.filter((une) => !ordinaire(une)).flatMap(({ motifs }) => motifs)])
+  const reservees = commandes.filter((une) => !ordinaire(une) && !menage(une, texte))
+  const reserves = new Set([...perdus, ...reservees.flatMap(({ motifs }) => motifs)])
   return commandes.flatMap(({ motifs }) => motifs).filter((motif) => !reserves.has(motif))
 }
 

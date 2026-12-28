@@ -1344,7 +1344,8 @@ Marqués `kua_change` :
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
   (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
   nous échappe, quand seul le shell saura nommer le programme (`$OUTIL x`, `env $OUTIL x`, et après
-  un lanceur, une option dont on ne sait pas si elle prend le mot suivant ; pas `"$TMPDIR/outils/tsc"`, dont le nom est écrit), et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  un lanceur, une option dont on ne sait pas si elle prend le mot suivant ; pas `"$TMPDIR/outils/tsc"`, dont le nom est écrit ; ni
+  `rm -r "$TMPDIR/essai"`, le dossier temporaire que le bac donne à la commande, si la ligne ne change pas `TMPDIR`), et pour tout appel où l'utilisateur a déjà cliqué (il ne
   partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
   `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
@@ -1382,6 +1383,8 @@ Marqués `kua_change` :
   Kua, qui a toujours demandé. Un `allow` écrit par une version d'avant ne se distingue pas d'un choix : il reste.
   Sur Mac, le raccourci qui approuve tout (Cmd+Alt+A), son entrée de palette et son réglage ne font plus rien et ne se
   voient plus : le raccourci et l'entrée par `when`, le réglage à la construction (`kua/filtrer-manifeste.ts`).
+  Les chemins d'une ligne se lisent depuis le dossier où ses `cd` l'ont menée (`opencode/src/kua/dossiers-suivis.ts`, appelé par
+  `tool/shell.ts`) ; un `cd` qui peut ne pas être joué laisse les deux dossiers possibles, et sortir du projet depuis l'un demande.
   À nous : `opencode/src/kua/sans-carte.ts` (la règle), `kilo-vscode/src/kua/approbation.ts` ; essais
   `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
   `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.

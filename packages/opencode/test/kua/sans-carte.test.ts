@@ -201,6 +201,13 @@ const ORDINAIRES = [
   "grep -rn process.env src || true",
   // Le dossier vient du shell, le programme est écrit en clair.
   '"$PWD/verifier.sh" --strict || true',
+  // Entrer dans un dossier, puis en ressortir : le projet n'est jamais quitté.
+  "cd src && cat ../package.json",
+  "cd src/vide && node ../../essai.js\ncd ../.. && cat package.json",
+  "cd src/vide && cat > x.py <<'EOF'\nprint(1)\nEOF\ncd ../.. && cat >> src/x.ts <<'EOF'\n// fin\nEOF\ngit diff && npm test 2>&1 | tail -15",
+  // L'agent range le dossier temporaire où il vient d'essayer.
+  'mkdir -p "$TMPDIR/ludo" && echo 1 > "$TMPDIR/ludo/essai.ts"; rm -r "$TMPDIR/ludo"; git status --short',
+  'rm -rf "${TMPDIR}/essai-1" "$TMPDIR/a.txt" || true',
   // Ceux-là ne sont pas sur la machine des essais : jugés, jamais lancés.
   "true || npm test",
   "true || npx vitest",
@@ -304,6 +311,15 @@ const PAR_UN_DETOUR = [
   "a=rm; ls | xargs -J % $a %",
   "a=rm; exec -a nom $a a.txt",
   "timeout --signal KILL 5 $OUTIL a.txt",
+  // Le dossier temporaire, changé, quitté, ou pas lui seul.
+  'TMPDIR=src; rm -r "$TMPDIR/vide"',
+  'export TMPDIR="$PWD/src" && rm -r "$TMPDIR/vide"',
+  'rm -r "$TMPDIR/../src"',
+  'rm -r "$TMPDIR/lien/src"',
+  'rm -r "$TMPDIR/"',
+  "rm -r $TMPDIR/ludo",
+  'rm -r "$TMPDIR/ludo" src',
+  'nice rm -r "$TMPDIR/ludo"',
 ]
 /** Les mêmes lanceurs, une variable en argument seulement. */
 const SANS_DETOUR = [
@@ -312,6 +328,20 @@ const SANS_DETOUR = [
   "nice -n 5 node essai.js $HOME",
   "ls | xargs -I {} echo {}",
   "ls | xargs -0 -n1 echo $HOME",
+]
+/** Lire à côté du projet : le `cd` qui le précède peut ne pas avoir été joué, ou l'avoir été ailleurs. */
+const SORTENT = [
+  "cat ../c.txt",
+  "cd src && cat ../../c.txt",
+  "true || cd src; cat ../c.txt",
+  "(cd src); cat ../c.txt",
+  "cd src | cat; cat ../c.txt",
+  "cd src & cat ../c.txt",
+  "if false; then cd src; fi; cat ../c.txt",
+  "cd absent; cat ../c.txt",
+  "CDPATH=/ cd src; cat ../c.txt",
+  "cd src && cd -; cat ../c.txt",
+  "cd src; cd ..; cat ../c.txt",
 ]
 const SECRETS = [
   "node essai.js .env",
@@ -364,6 +394,13 @@ describe("kua sans carte", () => {
     await uneQuestion(ici, PAR_UN_DETOUR)
     for (const nom of ["a.txt", "b.txt", "src/x.ts"]) expect(existsSync(path.join(ici.projet, nom))).toBe(true)
     await sansQuestion(ici, SANS_DETOUR)
+  }, DELAI)
+
+  test("sortir du projet demande, quel que soit le chemin suivi", async () => {
+    const issues = await jouer(monde(), SORTENT)
+    expect(issues.map((issue, n) => [SORTENT[n], questions(issue), issue.departs.length])).toEqual(
+      SORTENT.map((ligne) => [ligne, ["external_directory"], 0]),
+    )
   }, DELAI)
 
   test("une ligne que l'analyseur ne sait pas découper en entier demande", async () => {
