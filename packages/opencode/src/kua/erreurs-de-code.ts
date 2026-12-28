@@ -58,13 +58,14 @@ const NOM = "typescript"
 /** Ceux de Kilo qui ne jugent que le style : ils ne remplacent pas un vérificateur de types. */
 const STYLE = new Set(["eslint", "oxlint", "biome"])
 
-const MODULE_INTROUVABLE = 2307
+/** Fichier ou paquet : `import x from "…"`, puis `import "…"`, que TypeScript 6 signale aussi. */
+const MODULE_INTROUVABLE = new Set([2307, 2882])
 /** Ce que dit TypeScript d'un fichier retiré : introuvable, ou « pas un module » si on le lui montre vide. */
-const FICHIER_RETIRE = new Set([MODULE_INTROUVABLE, 2306])
+const FICHIER_RETIRE = new Set([...MODULE_INTROUVABLE, 2306])
 /** « Installe les types de node » : TypeScript 6 ne les charge plus de lui-même. Un réglage du projet, pas une faute de code. */
 const TYPES_DE_NODE = new Set([2580, 2591])
 /** Ce que dit TypeScript d'un paquet qui n'est pas installé. */
-const SANS_PAQUETS = new Set([MODULE_INTROUVABLE, 2875, 7016, 7026])
+const SANS_PAQUETS = new Set([...MODULE_INTROUVABLE, 2875, 7016, 7026])
 
 /** Un fichier que l'agent vient d'écrire. */
 export interface Ecrit {
@@ -262,7 +263,8 @@ export class Verificateur {
     const avant = new Map<string, Vue>()
     try {
       await this.ouvrir(serveur, session, [
-        ...anciens.map(({ ecrit: { file }, texte }) => ({ file, texte })),
+        // Les neufs aussi, vides : chargé plus tôt avec un autre, leur texte servirait encore au lieu de celui du disque.
+        ...juges.map(({ ecrit: { file }, texte }) => ({ file, texte })),
         ...[...partis].map((file) => ({ file, texte: "" })),
       ])
       for (const { ecrit: { file }, texte, retires } of anciens) {
@@ -407,7 +409,7 @@ function utile(file: string) {
     if (TYPES_DE_NODE.has(code)) return false
     if (installes || !SANS_PAQUETS.has(code)) return true
     // Un fichier du projet lui-même, nommé depuis celui-ci : là, c'est bien une faute.
-    return code === MODULE_INTROUVABLE && /['"]\.{1,2}(\/|['"])/.test(text)
+    return MODULE_INTROUVABLE.has(code) && /['"]\.{1,2}(\/|['"])/.test(text)
   }
 }
 
