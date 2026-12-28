@@ -203,6 +203,17 @@ describe("kua recherche", () => {
     )
 
   test(
+    "rien trouvé, même si l'autre service est en panne : l'agent apprend qu'il n'y a rien, pas une panne",
+    async () => {
+      const vide = PANNES["une liste de résultats vide"]
+      const { rendu, partis } = await chercher({ parallel: vide, exa: PANNES["un statut HTTP"] })
+      expect(partis).toEqual(["parallel", "exa"])
+      expect(rendu).toMatchObject({ output: "No search results found. Please try a different query." })
+    },
+    DELAI,
+  )
+
+  test(
     "un service fixé par l'utilisateur : aucune bascule",
     async () => {
       const { rendu, partis } = await chercher({ exa: PANNES["un refus annoncé dans la réponse"] }, { fixe: "exa" })

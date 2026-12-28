@@ -195,6 +195,7 @@ describe("kua premiere demande", () => {
       vide = { brut, corps }
       ecrireLigne("parties", rapport)
       ecrireLigne("doublons", doublons(corps))
+      expect(doublons(corps)).toEqual([])
       if (process.platform !== "darwin") ecrireLigne("ajout_du_bac_sur_mac", ajoutDuBac(corps))
 
       // Le début de la demande (outils et texte système) sert au cache du fournisseur : il ne doit pas bouger.

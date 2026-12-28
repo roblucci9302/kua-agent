@@ -44,7 +44,6 @@ export function envois(choisi: Envoi, fixe: string | undefined, cleExa: string |
 
 /** Parallel répond un JSON : sans aucun résultat dedans, il n'a rien trouvé. */
 function sansResultat(texte: string): boolean {
-  if (!texte.trim()) return true
   try {
     const lu: unknown = JSON.parse(texte)
     return typeof lu === "object" && lu !== null && "results" in lu && Array.isArray(lu.results) && !lu.results.length
@@ -53,14 +52,21 @@ function sansResultat(texte: string): boolean {
   }
 }
 
-/** Le premier envoi qui rend quelque chose, avec ce qu'il rend ; rien si aucun. Une panne, même un délai, passe au suivant. */
+/** Un service a bien répondu, et n'a rien trouvé : ce n'est pas une panne. */
+export const RIEN_TROUVE = "No search results found. Please try a different query."
+
+/**
+ * Le premier envoi qui rend quelque chose, avec ce qu'il rend ; sinon ce qu'il faut dire. Une panne, même un délai, ou une
+ * réponse sans résultat passe au suivant.
+ */
 export const chercher = Effect.fn("KuaRecherche.chercher")(function* <E, R>(
   liste: readonly Envoi[],
   envoyer: (envoi: Envoi) => Effect.Effect<string | undefined, E, R>,
   arret: AbortSignal,
 ) {
+  let phrase = RECHERCHE_EN_PANNE
   for (const envoi of liste) {
-    if (envoi !== liste[0] && arret.aborted) return undefined
+    if (envoi !== liste[0] && arret.aborted) break
     const resultat = yield* envoyer(envoi).pipe(
       Effect.catchCause((cause) => {
         if (arret.aborted || Cause.hasInterruptsOnly(cause) || Cause.pretty(cause).includes(REFUS_DU_BAC))
@@ -68,7 +74,8 @@ export const chercher = Effect.fn("KuaRecherche.chercher")(function* <E, R>(
         return Effect.as(Effect.logWarning("kua web search failed", { provider: envoi.provider }), undefined)
       }),
     )
-    if (resultat && !sansResultat(resultat)) return { ...envoi, resultat }
+    if (resultat && !sansResultat(resultat)) return { envoi, resultat, phrase }
+    if (resultat) phrase = RIEN_TROUVE
   }
-  return undefined
+  return { envoi: undefined, resultat: undefined, phrase }
 })

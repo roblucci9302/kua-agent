@@ -10,7 +10,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Auth } from "@/auth" // kilocode_change - source Kilo bearer for Kilo-REST transport
 import { Env } from "@/env" // kilocode_change - config via Env.Service instead of process.env reads
 import { conversationDe, retenirLaRecherche } from "@/kua/pages" // kua_change: M12c-2
-import { RECHERCHE_EN_PANNE, chercher, envois, serviceDeKua } from "@/kua/recherche" // kua_change: the other free service answers
+import { chercher, envois, serviceDeKua } from "@/kua/recherche" // kua_change: the other free service answers
 
 const MAX_RESULTS = 10 // kilocode_change - cap numResults across all transports
 
@@ -208,12 +208,12 @@ export const WebSearchTool = Tool.define(
             // kilocode_change end
             ctx.abort,
           )
-          retenirLaRecherche(trouve?.resultat, conversationDe(ctx)) // kua_change: M12c-2, `webfetch` may read these exact addresses
+          retenirLaRecherche(trouve.resultat, conversationDe(ctx)) // kua_change: M12c-2, `webfetch` may read these exact addresses
 
           return {
-            output: trouve?.resultat ?? RECHERCHE_EN_PANNE,
-            title: `${webSearchProviderLabel(trouve?.provider)}: ${params.query}`,
-            metadata: { provider: trouve?.provider ?? provider, transport: trouve?.transport ?? transport },
+            output: trouve.resultat ?? trouve.phrase,
+            title: `${webSearchProviderLabel(trouve.envoi?.provider)}: ${params.query}`,
+            metadata: trouve.envoi ?? { provider, transport },
           }
           // kua_change: end
         }).pipe(Effect.orDie),

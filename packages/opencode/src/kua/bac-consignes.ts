@@ -32,6 +32,9 @@ const FICHIERS = `- Unless the user accepted a command on screen, it cannot read
 const GIT = `- Git commands that change the local repository (\`git add\`, \`git commit\`...) ask the user once each time, then can write to \`.git\` (never to its config or hooks) and stay in the sandbox: do not use \`outside_sandbox\` for them before they fail.
 - Git commands that contact a server (\`git push\`, \`git pull\`, \`git fetch\`, \`git clone\`, \`git submodule\`...) and \`gh\` need the user's credentials. The sandbox never gives them the user's credentials, so Kua itself asks the user to run the whole line outside the sandbox: write them plainly, in a command of their own, without anything else on the line.`
 
+/** Les mêmes règles que `bash`, dites une seule fois : la première demande les portait en double. */
+const COMME_BASH = "- The sandbox rules written in `bash` apply here too: what can be written and read, scratch files in `$TMPDIR`, `.vscode`, file watchers and their remedies. If the sandbox refuses something, do not insist: tell the user."
+
 const ARRIERE_PLAN = `- A background process never leaves the sandbox. If a server cannot run in it, tell the user. If it cannot see files change and no option above helps, the last resort is the command to start in their own terminal.
 - Each \`start\`, \`monitor\` and \`restart\` is judged on its own. Unless the user accepted it on screen, the process cannot read the user's home folder outside the project (\`~/.npmrc\`, shell profiles, documents...), and it gets no environment variable of the user (tokens, \`PORT\`, \`NODE_ENV\`...), only \`PATH\`, \`HOME\` and the like: write the ordinary ones in the command itself.${SITES} If it really needs one of the others, run that one action again with \`personal_files\` and your reason: it stays in the sandbox, and the user decides each time.`
 
@@ -46,5 +49,5 @@ export function consignesDeLArrierePlan(
   description: string,
   ici: Pick<Contexte, "plateforme" | "client"> = contexte(),
 ) {
-  return concerne(ici) ? `${description}\n\nSandbox:\n${BAC}\n${ARRIERE_PLAN}` : description
+  return concerne(ici) ? `${description}\n\nSandbox:\n${COMME_BASH}\n${ARRIERE_PLAN}` : description
 }

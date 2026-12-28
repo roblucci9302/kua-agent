@@ -63,9 +63,11 @@ describe("kua bac : defaut", () => {
     expect(herite).toContain("run unsandboxed only for that command")
     for (const texte of [consignesDuShell(herite, MAC), consignesDeLArrierePlan("Run a process.", MAC)]) {
       expect(texte).not.toContain("unsandboxed")
-      expect(texte).toContain("they cannot read the user's keys")
       expect(texte).toContain("do not insist")
     }
+    // Dit une fois, dans `bash` ; un programme en arrière-plan y renvoie.
+    expect(consignesDuShell(herite, MAC)).toContain("they cannot read the user's keys")
+    expect(consignesDeLArrierePlan("Run a process.", MAC)).toContain("rules written in `bash` apply here too")
     expect(consignesDuShell(herite, AILLEURS[0])).toBe(herite)
     expect(consignesDeLArrierePlan("Run a process.", AILLEURS[1])).toBe("Run a process.")
   })

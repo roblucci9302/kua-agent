@@ -756,9 +756,9 @@ describe("kua sans carte", () => {
     const mac = { plateforme: "darwin", client: "vscode" } as const
     for (const dit of [consignesDuShell("Outil.", mac), consignesDeLArrierePlan("Outil.", mac)]) {
       expect(dit).toContain("scratch files in `$TMPDIR`")
-      expect(dit).toContain("never in `/tmp`")
       expect(dit).not.toContain("project, `/tmp`")
     }
+    expect(consignesDuShell("Outil.", mac)).toContain("never in `/tmp`")
   })
 })
 

@@ -1788,7 +1788,7 @@ d'environnement). `web_search: false` le retire ; `websearch: deny` le refuse. D
 `search.parallel.ai` et `mcp.exa.ai`. La recherche part par Parallel, qui rend chaque adresse dans un champ à part ; avec la
 clé Exa de l'utilisateur (`EXA_API_KEY`), par Exa. Refus annoncé dans la réponse, statut HTTP, délai, réponse illisible ou
 vide : la même recherche part une fois à l'autre service. Les deux en panne : l'outil dit que la recherche ne répond pas, sans
-le texte des services. Pas de bascule quand `KILO_WEBSEARCH_PROVIDER` fixe un service, quand l'agent est arrêté ou quand le
+le texte des services ; si l'un des deux a répondu sans rien trouver, il dit qu'il n'y a rien. Pas de bascule quand `KILO_WEBSEARCH_PROVIDER` fixe un service, quand l'agent est arrêté ou quand le
 bac refuse le réseau.
 À nous : `opencode/src/kua/recherche.ts` ; essais `recherche.test.ts`. Modifié : `opencode/src/tool/` `websearch.ts`,
 `mcp-websearch.ts` (`isError`), `registry.ts` ; textes courts dans `src/kua/courts/fichiers.ts`.
