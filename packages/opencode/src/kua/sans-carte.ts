@@ -71,7 +71,16 @@ const quiDemandent = (regles: Permission.Ruleset) =>
       regle.action !== "allow" && !(MARQUE in regle) && (deLAppelant(regle) || Wildcard.match("bash", regle.permission)),
   )
 
+/** Tel que le shell le lira, une fois les guillemets et les barres enlevés. */
+export const sansGuillemets = (texte: string) => texte.replace(/\\\n|["'\\]/g, "")
 const nu = (mot: string) => mot.replace(/["'\\]/g, "")
+
+/** Ceux qui font jouer au shell lui-même un texte ou un nom que l'analyseur ne lit pas comme une commande. */
+export const JOUENT_UN_TEXTE: ReadonlySet<string> = new Set(
+  ["eval", "source", ".", "trap", "alias", "command", "builtin", "time", "coproc"].concat(
+    ["-", "noglob", "nocorrect", "repeat", "emulate"], // zsh
+  ),
+)
 const finDuChemin = (mot: string) => (mot.split("/").at(-1) ?? "").toLowerCase()
 const UNE_LETTRE = /[\p{L}\p{N}]/u
 /** Le dernier dossier d'un chemin qui finit par `/`. */
@@ -144,13 +153,15 @@ export const neeDUneRegle = (regle: Permission.Rule, ligne: string | undefined, 
  * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil atteste qu'il est ordinaire, et si aucune
  * règle écrite qui demande ou refuse n'a tous ses mots dans la ligne entière, telle que l'outil l'a reçue. Rien ne lève
  * cela : une permission ou un « toujours » a déjà répondu quand il nomme la commande telle qu'elle est écrite. `enVigueur` :
- * toutes les règles qui s'appliquent, sans ordre.
+ * toutes les règles qui s'appliquent, sans ordre. Une garde d'origine (`cat *.env*`) laisse partir la ligne si elle n'y
+ * a pris pour un fichier que `os.environ` ou `process.env`.
  */
 export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: Permission.Ruleset) {
-  if (!(MARQUE in regle) || !estDOrigine(regle)) return false
+  if (!(MARQUE in regle)) return false
   // as : `attester` est seul à tenir cette clé, et n'y range que cela.
   const ligne = ATTESTE in demande ? (demande[ATTESTE] as Ligne) : undefined
   if (!ligne || !motifsOrdinaires(ligne).includes(motif)) return false
+  if (!estDOrigine(regle) && !(GARDES.has(regle.pattern) && sansFichierEnv(ligne.texte))) return false
   return quiNomment(ligne.texte, enVigueur, sansDossier).length === 0
 }
 
@@ -218,20 +229,57 @@ function lanceUnInconnu(mots: readonly string[]) {
   return mots.slice(0, programme < 0 ? undefined : programme + 1).some((mot) => /^[$`]/.test(mot))
 }
 
+/** `"$TMPDIR/outils/tsc"` : le dossier dépend du shell, le programme est nommé. Sans guillemets, il peut en cacher un autre. */
+export const NOM_EN_CLAIR = /^"[^"`()]*\/[\w.@+-]+"$/
+
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {
-  const programme = nu(mots[0] ?? "")
+  const ecrit = mots[0] ?? ""
+  const programme = nu(ecrit)
   // Un programme que seul le shell saura nommer.
-  if (!programme || /[$`*?{]/.test(programme) || lanceUnInconnu(mots.map(nu))) return false
+  if (!programme || (/[$`*?{]/.test(programme) && !NOM_EN_CLAIR.test(ecrit)) || lanceUnInconnu(mots.map(nu))) return false
   if (LECTEURS.has(programme)) return true
   const lus = mots.flatMap(decouper)
   const noms = lus.map(nomDe)
   return !efface(lus, noms) && !publie(mots, lus) && !cache(lus, noms)
 }
 
+/** `rm -r "$TMPDIR/essai"` : le bac donne à la commande un dossier temporaire à Kua, et l'agent y range ses propres essais. */
+const DU_TEMPORAIRE = /^"\$(?:TMPDIR|\{TMPDIR\})\/\w[\w@+-]*(?:\.[\w@+-]+)*"$/
+/** Une ligne qui nomme `TMPDIR` autrement que pour le lire (`$TMPDIR`, `${TMPDIR}`) a pu le changer. */
+const TEMPORAIRE_CHANGE = /(?<!\$\{?)TMPDIR|\$\{TMPDIR(?!\})/
+/** Celles-ci savent poser une variable sans que son nom se lise. */
+const POSENT_UNE_VARIABLE =
+  /(?<![\w./-])(?:export|declare|typeset|readonly|local|integer|float|let|read|printf|getopts|mapfile|readarray|unset)\b/
+const temporaireSur = ({ texte, commandes }: Ligne) => {
+  const lue = sansGuillemets(texte)
+  const change = TEMPORAIRE_CHANGE.test(lue) || POSENT_UNE_VARIABLE.test(lue)
+  return !change && !commandes.some(({ mots }) => JOUENT_UN_TEXTE.has(nu(mots[0] ?? "")))
+}
+const menage = ({ mots }: Commande) =>
+  mots[0] === "rm" &&
+  mots.length > 1 &&
+  mots.slice(1).every((mot) => /^-[rfRv]+$/.test(mot) || DU_TEMPORAIRE.test(mot))
+
 /** Un fichier de secrets nommé dans la ligne ; `process.env.X` n'en est pas un, ni un modèle à remplir. */
-const SECRETS = /(?<!\b(?:process|meta))\.env(?:rc)?(?![a-z0-9]|\.(?:example|sample|template)(?![\w.-]))/i
+const SECRETS = /(?<!(?<![\w/-])(?:process|(?:import\.)?meta))\.env(?:rc)?(?![a-z0-9]|\.(?:example|sample|template)(?![\w.-]))/i
 export const nommeUnSecret = (ligne: string) => SECRETS.test(nu(ligne))
+/**
+ * Les variables d'un programme, telles que JavaScript et Python les écrivent : `process.env.X`, `(process.env)`, ou ce que
+ * cherche `grep`. `cat process.env` lit un fichier de ce nom.
+ */
+const VARIABLES = new RegExp(
+  [
+    /(?<![\w/-])(?:process|import\.meta)\.env(?=\??\.[A-Z_]|\[)/,
+    /(?<=[(=]\s*|\.\.\.)process\.env\b(?!\.)/,
+    /(?<=\b(?:grep|rg)\s+(?:-\S+\s+)*)process\.env\b/,
+    /\bos\.environ\b/,
+  ]
+    .map(({ source }) => source)
+    .join("|"),
+  "g",
+)
+const sansFichierEnv = (ligne: string) => !nu(ligne).replace(VARIABLES, "").toLowerCase().includes(".env")
 
 // --- Le jugement d'une ligne ----------------------------------------------------------------------------------------
 
@@ -258,7 +306,9 @@ export const motifsDe = ({ commandes, perdus }: Ligne) => [...commandes.flatMap(
 /** Les motifs qui partent sans carte : ceux dont toutes les commandes sont ordinaires, si la ligne ne nomme aucun secret. */
 function motifsOrdinaires({ texte, commandes, perdus }: Ligne): string[] {
   if (nommeUnSecret(texte)) return []
-  const reserves = new Set([...perdus, ...commandes.filter((une) => !ordinaire(une)).flatMap(({ motifs }) => motifs)])
+  const range = temporaireSur({ texte, commandes, perdus })
+  const reservees = commandes.filter((une) => !ordinaire(une) && !(range && menage(une)))
+  const reserves = new Set([...perdus, ...reservees.flatMap(({ motifs }) => motifs)])
   return commandes.flatMap(({ motifs }) => motifs).filter((motif) => !reserves.has(motif))
 }
 

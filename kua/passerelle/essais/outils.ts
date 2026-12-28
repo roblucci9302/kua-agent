@@ -10,7 +10,7 @@ import type { Modele } from "../prix.ts"
 import type { EntreeJournal, NomFournisseur, Objet, Plafonds, Usage } from "../types.ts"
 
 /** Ceux du service ; celui du banc a ses propres essais (intermediaire.test.ts). */
-export const FOURNISSEURS: NomFournisseur[] = ["anthropic", "openai", "google", "deepseek", "qwen"]
+export const FOURNISSEURS = ["anthropic", "openai", "google", "deepseek", "qwen"] satisfies NomFournisseur[]
 /** Un fournisseur par format. */
 export const FORMATS: NomFournisseur[] = ["anthropic", "openai", "google", "deepseek"]
 export const JETON = "jeton-de-demonstration-un"

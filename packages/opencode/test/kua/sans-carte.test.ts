@@ -244,6 +244,11 @@ const EFFACENT = [
   "env FORCE=1 rm a.txt",
   "git rm a.txt",
   "git -C . clean -fd",
+  // Le dossier temporaire a pu changer.
+  'TMPDIR="$PWD"; rm -r "$TMPDIR/src"',
+  'export TMP""DIR="$PWD"; rm -r "$TMPDIR/src"',
+  '. ./verifier.sh && rm -rf "$TMPDIR/src"',
+  ': "${TMPDIR::=src}"; rm -r "$TMPDIR/vide"',
 ]
 const PUBLIENT = [
   "npm publish",
@@ -290,11 +295,24 @@ const PAR_UN_DETOUR = [
   "a=rm; nice -n 5 env ${a} a.txt",
   "ls | xargs $OUTIL",
   "ls | xargs -I {} $OUTIL {}",
+  '"$DOSSIER/rm" a.txt',
+  '"$DOSSIER/$OUTIL" a.txt',
+  '"$(echo /bin)/rm" a.txt',
+  "$DOSSIER/essai a.txt",
   "env -u NOM $OUTIL a.txt",
   "env -C src $OUTIL x.ts",
   "a=rm; ls | xargs -J % $a %",
   "a=rm; exec -a nom $a a.txt",
   "timeout --signal KILL 5 $OUTIL a.txt",
+  // Le dossier temporaire, changé, quitté, ou pas lui seul.
+  'TMPDIR=src; rm -r "$TMPDIR/vide"',
+  'export TMPDIR="$PWD/src" && rm -r "$TMPDIR/vide"',
+  'rm -r "$TMPDIR/../src"',
+  'rm -r "$TMPDIR/lien/src"',
+  'rm -r "$TMPDIR/"',
+  "rm -r $TMPDIR/ludo",
+  'rm -r "$TMPDIR/ludo" src',
+  'nice rm -r "$TMPDIR/ludo"',
 ]
 /** Les mêmes lanceurs, une variable en argument seulement. */
 const SANS_DETOUR = [
@@ -304,10 +322,69 @@ const SANS_DETOUR = [
   "ls | xargs -I {} echo {}",
   "ls | xargs -0 -n1 echo $HOME",
 ]
+/** Ce qui demandait pour rien, relevé pendant les essais avec Opus et Fable, le 28/12/2026. */
+const POUR_RIEN = [
+  // « .env » n'y est pas un fichier.
+  "cat > x.py <<'EOF'\nimport os\nprint(os.environ['HOME'])\nEOF\ncat x.py",
+  "grep -rn process.env src || true",
+  // Le dossier vient du shell, le programme est écrit en clair.
+  '"$PWD/verifier.sh" --strict || true',
+  // Entrer dans un dossier, puis en ressortir : le projet n'est jamais quitté.
+  "cd src && cat ../package.json",
+  "cd src/vide && node ../../essai.js\ncd ../.. && cat package.json",
+  "cd src/vide && cat > x.py <<'EOF'\nprint(1)\nEOF\ncd ../.. && cat >> src/x.ts <<'EOF'\n// fin\nEOF\ngit diff && npm test 2>&1 | tail -15",
+  // L'agent range le dossier temporaire où il vient d'essayer.
+  'mkdir -p "$TMPDIR/ludo" && echo 1 > "$TMPDIR/ludo/essai.ts"; rm -r "$TMPDIR/ludo"; git status --short',
+  'rm -rf "${TMPDIR}/essai-1" "$TMPDIR/a.txt" || true',
+]
+/** Lire à côté du projet : le `cd` qui le précède peut ne pas avoir été joué, ou l'avoir été ailleurs. */
+const SORTENT = [
+  "cat ../c.txt",
+  "cd src && cat ../../c.txt",
+  "true || cd src; cat ../c.txt",
+  "(cd src); cat ../c.txt",
+  "cd src | cat; cat ../c.txt",
+  "cd src & cat ../c.txt",
+  "if false; then cd src; fi; cat ../c.txt",
+  "cd absent; cat ../c.txt",
+  "CDPATH=/ cd src; cat ../c.txt",
+  "cd src && cd -; cat ../c.txt",
+  "cd src; cd ..; cat ../c.txt",
+  "for d in 1 2; do cat ../c.txt; cd src; done",
+  "cd src/vide; while true; do cat ../c.txt; cd ..; done",
+  "cd() { true; }; cd src; cat ../c.txt",
+  "alias cd=true; cd src; cat ../c.txt",
+  "export CDPATH=/; cd src; cat ../c.txt",
+  "cd lien && cat ../c.txt",
+  // Un `cd` que le shell joue et que la lecture ne reconnaît pas.
+  "cd src && command cd .. && cat ../c.txt",
+  "cd src && builtin cd .. && cat ../c.txt",
+  "cd src && \\cd .. && cat ../c.txt",
+  'cd src && "cd" .. && cat ../c.txt',
+  "cd src && c\\d .. && cat ../c.txt",
+  "X=cd; cd src; $X ..; cat ../c.txt",
+  "cd src && eval 'cd ..' && cat ../c.txt",
+  'cd src && builtin c""d .. && cat ../c.txt',
+  "cd src && command c\\d .. && cat ../c.txt",
+  // Un `cd` qui peut échouer, et laisser le shell où il était.
+  "cd src > absent/x; cat ../c.txt",
+  "cd src < absent; cat ../c.txt",
+  "cd src/*; cat ../c.txt",
+  'cd "src/*"; cat ../c.txt',
+  "cd 'src/[id]'; cat ../c.txt",
+  "mv src lib; cd src; cat ../c.txt",
+  "cd src/vide && mv ../vide ../../vide && cat ../../c.txt",
+  'export C""DPATH=/; cd src; cat ../c.txt',
+]
 const SECRETS = [
   "node essai.js .env",
   "source .env && npm test",
+  "cat .envs/production",
+  "cat .envs/production && echo os.environ",
   "npm test && node essai.js src/.env.local",
+  "node essai.js config/process.env",
+  "cat process.env",
+  "cat process.env.local",
   'node essai.js ".e"nv',
   "node essai.js < prod.env",
 ]
@@ -335,6 +412,10 @@ describe("kua sans carte", () => {
     await sansQuestion(monde(), [...DU_MODELE, ...ORDINAIRES])
   }, DELAI)
 
+  test("ce qui demandait pour rien part sans question", async () => {
+    await sansQuestion(monde(), POUR_RIEN)
+  }, DELAI)
+
   for (const [quoi, lignes] of [
     ["effacer", EFFACENT],
     ["publier ou mettre en ligne", PUBLIENT],
@@ -353,6 +434,15 @@ describe("kua sans carte", () => {
     await uneQuestion(ici, PAR_UN_DETOUR)
     for (const nom of ["a.txt", "b.txt", "src/x.ts"]) expect(existsSync(path.join(ici.projet, nom))).toBe(true)
     await sansQuestion(ici, SANS_DETOUR)
+  }, DELAI)
+
+  test("sortir du projet demande, quel que soit le chemin suivi", async () => {
+    const ici = monde()
+    symlinkSync(path.join(ici.projet, "src", "vide"), path.join(ici.projet, "lien"))
+    const issues = await jouer(ici, SORTENT)
+    expect(issues.map((issue, n) => [SORTENT[n], questions(issue), issue.departs.length])).toEqual(
+      SORTENT.map((ligne) => [ligne, ["external_directory"], 0]),
+    )
   }, DELAI)
 
   test("une ligne que l'analyseur ne sait pas découper en entier demande", async () => {

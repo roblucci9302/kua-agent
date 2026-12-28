@@ -45,6 +45,7 @@ import {
 } from "@/kua/bac-sortie"
 import { accordsDe, avecAide, questionDeLaCommande } from "@/kua/bac-clic" // kua_change: M12c-a, M12c-c
 import { lireCommande, type Lue } from "@/kua/sans-carte" // kua_change: M12c-c
+import { suivreLesDossiers } from "@/kua/dossiers-suivis" // kua_change
 import { ordinaires } from "@/kua/projet-mcp" // kua_change: M12c-a
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
@@ -435,6 +436,7 @@ export const ShellPermission = Effect.gen(function* () {
       perdus: [], // kua_change: M12c-c
     }
     const kind = ShellID.toKind(Shell.name(shell))
+    const lieux = suivreLesDossiers(cwd, root) // kua_change: paths are read from where the line's `cd` lead
 
     const nodes = commands(root)
     if (root.descendantsOfType("file_redirect").length > 0) scan.access = "unknown"
@@ -449,14 +451,23 @@ export const ShellPermission = Effect.gen(function* () {
 
       if (cmd && (FILES.has(cmd) || (kind === "cmd" && CMD_FILES.has(cmd)))) {
         const accessKind = access(cmd, node)
-        for (const arg of pathArgs(command, ps, kind === "cmd")) {
-          const resolved = yield* argpath(arg, cwd, ps, shell)
+        // kua_change start
+        const args = pathArgs(command, ps, kind === "cmd")
+        const lus = lieux.possibles().flatMap((depuis) => args.map((arg) => ({ arg, depuis })))
+        const cibles: string[] = []
+        for (const { arg, depuis } of lus) {
+          const resolved = yield* argpath(arg, depuis, ps, shell)
+          if (resolved) cibles.push(resolved)
+          // kua_change end
           yield* Effect.logInfo("resolved path", { arg, resolved })
           if (!resolved || containsPath(resolved, instance)) continue
           const dir = (yield* fs.isDir(resolved)) ? resolved : path.dirname(resolved)
           scan.dirs.add(dir)
           if (accessKind !== "read") scan.access = "unknown"
         }
+        // kua_change start
+        if (kind === "bash" && CWD.has(cmd)) lieux.avancer(node, cibles)
+        // kua_change end
       }
 
       if (tokens.length && (!cmd || !CWD.has(cmd))) {

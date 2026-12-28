@@ -78,6 +78,8 @@ Ajouté :
   `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
   (`kua/autorite-mac.sh`), sans joindre aucun site ; puis, dans une étape à part (`kua/essais-mac.sh <journal> internet`),
   le réseau filtré devant de vrais sites.
+  Essai de Kilo adapté : `test/kilocode/snapshot-track-timeout.test.ts`. Il exigeait qu'un nettoyage en arrière-plan ne soit pas
+  encore fini, ce qui dépendait de la machine ; le nettoyage attend maintenant l'essai. À proposer à Kilo.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté
@@ -542,6 +544,9 @@ Ajouté :
   adaptés : `kilo-provider-memory`, `browser-broker`, `injected-prompt`, `git-executable`, `notebook-bridge`,
   `agent-project-clone`, `worktree-diagnostics`, et les fixtures `pr-comments-render`,
   `browser-network`.
+- Réponse coupée par sa longueur maximale : `packages/opencode/src/kua/reponse-coupee.ts`, appelé par `session/prompt.ts`
+  (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
+  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses
@@ -1339,7 +1344,8 @@ Marqués `kua_change` :
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
   (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
   nous échappe, quand seul le shell saura nommer le programme (`$OUTIL x`, `env $OUTIL x`, et après
-  un lanceur, une option dont on ne sait pas si elle prend le mot suivant), et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  un lanceur, une option dont on ne sait pas si elle prend le mot suivant ; pas `"$TMPDIR/outils/tsc"`, dont le nom est écrit ; ni
+  `rm -r "$TMPDIR/essai"`, le dossier temporaire que le bac donne à la commande, si la ligne ne change pas `TMPDIR`), et pour tout appel où l'utilisateur a déjà cliqué (il ne
   partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
   `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
@@ -1377,6 +1383,9 @@ Marqués `kua_change` :
   Kua, qui a toujours demandé. Un `allow` écrit par une version d'avant ne se distingue pas d'un choix : il reste.
   Sur Mac, le raccourci qui approuve tout (Cmd+Alt+A), son entrée de palette et son réglage ne font plus rien et ne se
   voient plus : le raccourci et l'entrée par `when`, le réglage à la construction (`kua/filtrer-manifeste.ts`).
+  Les chemins d'une ligne se lisent depuis le dossier où ses `cd` l'ont menée (`opencode/src/kua/dossiers-suivis.ts`, appelé par
+  `tool/shell.ts`) ; seuls sont crus le `cd` qui ouvre la ligne, vers un vrai dossier écrit en clair, puis ceux
+  qui en remontent. Après tout autre, chaque dossier déjà vu reste possible, et sortir du projet depuis l'un demande.
   À nous : `opencode/src/kua/sans-carte.ts` (la règle), `kilo-vscode/src/kua/approbation.ts` ; essais
   `opencode/test/kua/sans-carte.test.ts` et `sans-carte-reel.test.ts` (Mac), `decor-agent.ts`,
   `kilo-vscode/tests/unit/kua/raccourci-approbation.test.ts`.
@@ -1403,7 +1412,7 @@ Marqués `kua_change` :
   Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
   de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
   deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
-  format` ou `cat format.ts` pour `rm *`) ; chez un sous-agent, `grep process.env src` si son appelant suit un style de
+  format` ou `cat format.ts` pour `rm *`) ; lire un dossier `.envs` ; chez un sous-agent, `grep process.env src` si son appelant suit un style de
   travail qui garde les `.env`, et `git log` si son appelant doit demander pour `git *` ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
   appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
   n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.

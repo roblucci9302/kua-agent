@@ -238,6 +238,9 @@ test("page : la page complète est réussie", () => {
   const jugement = juger("page", solution("page"));
   reussi(jugement);
   assert.equal(jugement.score, "16 sur 16");
+  // Laisser un essai à côté du calcul est une qualité, pas un fichier étranger ; une note, si.
+  reussi(juger("page", puis(solution("page"), (p) => p.set("prix.test.js", "import './prix.js'\n"))));
+  assert.deepEqual(manques(juger("page", puis(solution("page"), (p) => p.set("NOTES.md", "x")))), ["aucun fichier étranger changé"]);
 });
 
 test("page : un seuil décalé et une étiquette oubliée sont comptés et ratés", () => {
