@@ -183,6 +183,9 @@ Ajouté :
   modèle demande une page à son propre serveur par `0.0.0.0`, site inconnu pour la règle ; la carte nomme le site et
   montre l'adresse entière, rien n'est parti ; refusée, rien ne part ; redemandée et acceptée, la page est lue une fois,
   puis une autre adresse du même site sans carte. Parcours
+  `agent-sites` (M12c-2, scénario `sites.json`, témoin `temoin-sites.json`, qui doit sortir rouge) : malgré `bash: "allow"`,
+  une commande qui demande un site nommé montre sa carte ; le banc en lit les textes et le site, refuse, et vérifie que le
+  fichier que la commande écrit n'existe pas. Accepter n'y est pas joué. Parcours
   `agent-erreurs-de-code` (M12b-3c, scénario `erreurs-de-code.json`, témoin `temoin-erreurs-de-code.json`, qui doit sortir
   rouge) : le faux modèle écrit une faute de type dans un fichier neuf, jamais ouvert, et la réécrit tant que l'erreur ne
   lui revient pas (vingt fois au plus : à froid, la première réponse peut manquer) ; reçue avec sa ligne et son fichier, il
@@ -1246,13 +1249,13 @@ Marqués `kua_change` :
   rien ne change. Réseau coupé ou limité par l'utilisateur : son choix, sans notre liste. Un projet n'y ajoute rien.
   Une marque du profil (`reseauFiltre`, `ReglesKua`), posée par le seul `fermer` (`bac-clic.ts`), ouvre la machine
   (`localhost`, entrée et sortie, prises du projet) et ferme le service de noms de macOS. `NO_PROXY` nomme la machine. Sans la
-  marque, le texte du bac et les variables sont ceux d'avant. `NODE_USE_ENV_PROXY` n'est pas posée : elle fait écrire un
-  avertissement à chaque programme sous Node 22.
+  marque, le texte du bac et les variables sont ceux d'avant. `NODE_USE_ENV_PROXY` n'est posée que pour des sites accordés
+  (plus bas) : elle fait écrire un avertissement à chaque programme sous Node 22.
   Une commande a son relais, le temps de tourner ; les programmes en arrière-plan en partagent un, ouvert au premier besoin et
   fermé avec le moteur (`relais-fond.ts`). Un relais qui ne démarre pas : rien ne part, et c'est dit.
   Le relais retient les adresses refusées (les vingt dernières, sans chemin ; `kilo-sandbox/src/kua-refus.ts`) : l'agent les apprend
-  avec la sortie de sa commande, même réussie, et peut redemander avec `personal_files`, dont la carte dit qu'elle ouvre aussi
-  internet. Un programme qui n'a pas trouvé un site sans passer par le relais : une phrase prudente, et rien si le Mac est hors
+  avec la sortie de sa commande, même réussie, et comment les demander : par leur nom (plus bas), ou, pour un programme en
+  arrière-plan et pour ce qui ne se nomme pas, avec `personal_files`, dont la carte dit qu'elle ouvre aussi internet. Un programme qui n'a pas trouvé un site sans passer par le relais : une phrase prudente, et rien si le Mac est hors
   ligne. En arrière-plan, le relais étant commun, c'est la sortie du programme qui montre le refus ; l'agent reçoit alors les
   adresses que ce relais a refusées, dites comme venant de tous ces programmes, ou aucune s'il n'en retient pas (relais fermé).
   Refusés aussi, `0.0.0.0`, `[::]` et l'adresse du Mac sur le réseau local, qui passent par le relais : le conseil est alors
@@ -1277,6 +1280,28 @@ Marqués `kua_change` :
   serveurs d'outils d'un projet et les lignes « ! » ; `webfetch` a sa propre règle, ci-dessous. Java (Maven, Gradle) n'est pas dans la liste. Un
   programme qui survit à un redémarrage de Kua garde la machine et perd la liste ; l'état et le journal le disent à l'agent,
   au conditionnel, car Kua ne sait plus si un clic l'avait accepté ; la liste des programmes ne le dit pas.
+- **Une commande demande des sites nommés (M12c-2, `network_hosts`)**. Un paramètre facultatif de `bash`, jamais d'un
+  programme en arrière-plan : cinq noms au plus, séparés par des virgules ou des blancs. La question de `bash` est alors posée
+  quoi que disent les réglages, sans « toujours », et seul un clic y répond. Il ouvre ces sites, en plus de la liste
+  habituelle, à cette commande seule ; elle reste dans le bac fermé : ni dossier personnel, ni variable de l'utilisateur, ni
+  `.git`. La carte montre chaque nom tel que le relais l'ouvrira (`xn--…`, port 80 écrit), la commande entière, pour
+  laquelle l'accord vaut, et la description de l'agent, dite comme la sienne. Elle ne dit rien des secrets : la valeur d'un
+  `.env` que la commande lit reste masquée au modèle.
+  Un nom public complet, port 443, ou 80 s'il est écrit. Une adresse par numéro, un nom privé (`localhost`, `.local`, `.lan`,
+  `.internal`, `.arpa`), un autre port, un nom mal écrit ou plus de cinq noms : la commande ne part pas, sans carte, et
+  l'agent apprend lequel. De même si l'utilisateur a coupé ou limité le réseau. Le champ ne sert pas quand il ne nomme que la
+  liste habituelle, ou quand une carte plus large répond : sortie du bac, `personal_files`, commande git, clic déjà donné sur
+  un dossier extérieur. Plus de bac au lancement, ou un relais qui ne démarre pas : rien ne part.
+  À nous : `bac-sortie.ts` (le champ, la question), `adresses.ts` (le tri des noms, l'aide), `bac-clic.ts` (l'accord, le bac),
+  `bac-consignes.ts`, `secrets-projet.ts` ; `kilo-ui/src/kua/refus.ts` ; `webview-ui/src/kua/` `sortie-lecture.ts`,
+  `sortie.tsx`, `textes.ts`. Essais : `sites-demandes.test.ts`, `sites-demandes-reel.test.ts` et
+  `sites-demandes-internet.test.ts` (Mac), `sortie.test.ts`.
+  Modifié : `opencode/src/tool/shell.ts`, `opencode/src/acp/permission.ts` (un titre) ;
+  `kilo-vscode/webview-ui/src/components/chat/PermissionDock.tsx`.
+  Limites connues. Un site accordé reçoit ce que la commande lui envoie, donc ce qu'elle lit dans le projet. Un nom public qui
+  mène à une adresse privée s'accorde mais ne se joint pas : le relais le refuse à ce moment-là. Un programme qui ignore le
+  relais échoue même après l'accord. `NODE_USE_ENV_PROXY`, posée pour ces commandes, fait suivre le relais au `fetch` de Node
+  (22.21, 24 et après) et écrire un avertissement à Node 22. Un programme en arrière-plan garde sa carte large.
 - **Un site inconnu se demande une fois par conversation (M12c-2, partie c)**. `webfetch` part du moteur, hors du bac. Un site :
   protocole, nom exact et port. Partent sans carte : une liste fixe de documentations officielles ; la machine, si c'est
   l'adresse de départ ; une adresse exacte rendue par `websearch` dans cette conversation, quand elle a son propre champ
