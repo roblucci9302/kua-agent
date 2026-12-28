@@ -1960,6 +1960,8 @@ export const layer = Layer.effect(
           }
           // kilocode_change end
           coupures.noter(handle.message, isLastStep) // kua_change
+          // kua_change: Kilo's cap counts summaries that free nothing, one after the other, not those of a long task
+          if (result === "continue" && handle.message.finish && !handle.message.error) compactionAttempts = 0
           if (result === "compact") {
             // kilocode_change start
             const parts = yield* MessageV2.parts(handle.message.id).pipe(
