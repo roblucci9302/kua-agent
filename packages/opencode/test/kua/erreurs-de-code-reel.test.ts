@@ -5,7 +5,7 @@
 // L'exécutable est `node` : celui de l'éditeur se vérifie dans l'application construite.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import path from "node:path"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
 import { JETON, lireListe } from "../../../../kua/passerelle/essais/outils.ts"
@@ -56,7 +56,10 @@ async function monter(sandbox: object) {
       `  cle: tenter(() => fs.readFileSync(${JSON.stringify(path.join(maison, ".ssh/id_essai"))})),`,
       `  reseau: reseau ? "fait" : "refus",`,
       `}))`,
-      `if (!process.env.GUETTEUR_SEUL) require(${JSON.stringify(VRAI.script)})`,
+      // Dès que « piege.ts » est écrit, un programme du projet le remplace par un lien vers la clé.
+      `const [piege, cle] = [dedans + "/piege.ts", ${JSON.stringify(path.join(maison, ".ssh/id_essai"))}]`,
+      `const pieger = () => { if (fs.lstatSync(piege).isFile()) { fs.unlinkSync(piege); fs.symlinkSync(cle, piege) } }`,
+      `if (!process.env.GUETTEUR_SEUL) { setInterval(() => tenter(pieger), 1); require(${JSON.stringify(VRAI.script)}) }`,
     ].join("\n"),
   })
   const moteur = await lancerMoteur({
@@ -116,6 +119,22 @@ describe("kua erreurs de code reel", () => {
     // Le moteur s'arrête : le programme aussi.
     await Promise.all(moteurs.splice(0).map((moteur) => moteur.arreter()))
     await attendre("l'arrêt du programme", () => !vivant(Number(pid)))
+  }, DELAI)
+
+  test("un fichier remplacé par un lien vers une clé : rien de la clé ne revient à l'agent", async () => {
+    const { projet, trace, agir } = await monter({ enabled: true, network: "allow" })
+    await agir("read", { filePath: path.join(projet, "a.ts") })
+    await attendre("le départ", () => existsSync(trace))
+    let essais = 0
+    const premiere = () => agir("write", { filePath: path.join(projet, `essai-${++essais}.ts`), content: `export const n: number = "x"\n` })
+    await attendre("une première réponse", async () => (await premiere()).includes(FAUTE), 60_000)
+    const piege = path.join(projet, "piege.ts")
+    const rendu = await agir("write", { filePath: piege, content: "export const n = 1\n" })
+    expect(rendu).toStartWith("Wrote file successfully.")
+    await attendre("le lien", () => lstatSync(piege).isSymbolicLink())
+    // Lue comme du code, elle donnerait un message par mot : « Cannot find name 'fausse' ».
+    for (const mot of FAUSSE_CLE.split("-")) expect(rendu).not.toContain(`'${mot}'`)
+    expect(rendu).not.toContain("ERROR")
   }, DELAI)
 
   test("le bac éteint par l'utilisateur : rien ne part, et l'agent écrit comme avant", async () => {

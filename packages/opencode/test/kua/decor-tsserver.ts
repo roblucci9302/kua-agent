@@ -34,6 +34,21 @@ const fs = require("node:fs")
 const path = require("node:path")
 const noter = (nom, ligne) => fs.appendFileSync(path.join(__dirname, nom), ligne + "\\n")
 const textes = new Map()
+/** Comme le vrai : un texte lu sur le disque sert encore après la fermeture, sauf si le fichier a été retouché. */
+const duDisque = new Map()
+const lire = (file) => {
+  try { return fs.readFileSync(file, "utf8") } catch { return "" }
+}
+const ouvrir = ({ file, fileContent }) => {
+  if (fileContent === undefined) {
+    if (textes.has(file)) return // déjà ouvert, il garde son texte
+    if (!duDisque.has(file)) duDisque.set(file, lire(file))
+    return void textes.set(file, duDisque.get(file))
+  }
+  noter("recus", fileContent)
+  if (fileContent !== duDisque.get(file)) duDisque.delete(file)
+  textes.set(file, fileContent)
+}
 noter("departs", process.pid)
 fs.writeFileSync(path.join(__dirname, "variables"), JSON.stringify(process.env))
 const chercher = (file, mot, code, message) =>
@@ -43,7 +58,8 @@ const chercher = (file, mot, code, message) =>
       : [])
 const repondre = ({ command, arguments: args }, conduite) => {
   if (command === "updateOpen") {
-    for (const { file, fileContent } of args.openFiles) textes.set(file, fileContent)
+    args.openFiles.forEach(ouvrir)
+    for (const { fileName } of args.changedFiles) duDisque.delete(fileName)
     for (const file of args.closedFiles) textes.delete(file)
     noter("ouverts", textes.size)
     return true
@@ -75,10 +91,11 @@ export function fauxServeur(ou: string, depart: Conduite = {}) {
   writeFileSync(script, SOURCE)
   const regler = (conduite: Conduite) => writeFileSync(path.join(ou, "conduite.json"), JSON.stringify(conduite))
   regler(depart)
-  const lignes = (nom: string) => {
+  const trace = (nom: string) => {
     const chemin = path.join(ou, nom)
-    return existsSync(chemin) ? readFileSync(chemin, "utf8").split("\n").filter(Boolean).map(Number) : []
+    return existsSync(chemin) ? readFileSync(chemin, "utf8") : ""
   }
+  const lignes = (nom: string) => trace(nom).split("\n").filter(Boolean).map(Number)
   return {
     lieux: { executable: NODE, script },
     regler,
@@ -86,6 +103,8 @@ export function fauxServeur(ou: string, depart: Conduite = {}) {
     departs: () => lignes("departs"),
     /** Combien de fichiers lui restent ouverts, après chaque ouverture ou fermeture. */
     ouverts: () => lignes("ouverts"),
+    /** Tous les textes que le moteur lui a donnés, bout à bout. */
+    recus: () => trace("recus"),
     variables: () => JSON.parse(readFileSync(path.join(ou, "variables"), "utf8")) as Record<string, string>, // as : écrit par SOURCE
   }
 }
