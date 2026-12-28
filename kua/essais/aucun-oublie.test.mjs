@@ -8,8 +8,14 @@ import { fileURLToPath } from "node:url";
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const lire = (chemin) => readFileSync(join(RACINE, chemin), "utf8");
-const sansCommentaires = (texte) => texte.split("\n").filter((ligne) => !ligne.trim().startsWith("#")).join("\n");
+/** Un commentaire, en début ou en fin de ligne, ne joue rien. */
+const sansCommentaires = (texte) => texte.split("\n").map((ligne) => ligne.replace(/(^|\s)#.*$/, "")).join("\n");
 const SUITE = sansCommentaires([".github/workflows/kua-essais.yml", "kua/essais-mac.sh"].map(lire).join("\n"));
+
+// Le cœur et le moteur citent leurs essais de la même façon (« ./test/kua/… ») : chacun ne compte que dans ses listes.
+const LISTE_DU_COEUR = /^ *ESSAIS_COEUR: >-\n(?: +\.\/\S.*\n)+/m;
+const COEUR = LISTE_DU_COEUR.exec(SUITE)?.[0] ?? "";
+const HORS_COEUR = SUITE.replace(LISTE_DU_COEUR, "");
 
 /** `solutions/` porte des projets d'exemple : leurs essais sont joués par ceux des juges. */
 const essaisDe = (dossier) =>
@@ -21,13 +27,17 @@ const oublies = (noms, prefixe, suite = SUITE) => {
 };
 
 test("la garde voit un fichier absent de la suite, ou seulement cité en commentaire", () => {
-  const suite = sansCommentaires("  ./test/kua/a.test.ts\n  # ./test/kua/b.test.ts\n  ./test/kua/sans-c.test.ts");
+  const suite = sansCommentaires("  ./test/kua/a.test.ts # ./test/kua/c.test.ts\n  # ./test/kua/b.test.ts\n  ./test/kua/sans-c.test.ts");
   assert.deepEqual(oublies(["a.test.ts", "b.test.ts", "c.test.ts"], "./test/kua", suite), ["b.test.ts", "c.test.ts"]);
 });
 
-for (const [dossier, prefixe] of [["packages/opencode/test/kua", "./test/kua"], ["kua/vrai-modele/essais", "kua/vrai-modele/essais"]])
+for (const [dossier, prefixe, suite] of [
+  ["packages/opencode/test/kua", "./test/kua", HORS_COEUR],
+  ["packages/core/test/kua", "./test/kua", COEUR],
+  ["kua/vrai-modele/essais", "kua/vrai-modele/essais", SUITE],
+])
   test(`tout fichier d'essais de ${dossier} est joué par la suite`, () => {
     const noms = essaisDe(dossier);
     assert.ok(noms.length > 0, `aucun essai trouvé dans ${dossier}`);
-    assert.deepEqual(oublies(noms, prefixe), []);
+    assert.deepEqual(oublies(noms, prefixe, suite), []);
   });
