@@ -169,6 +169,7 @@ jobs:
         ./test/kua/jeton.test.ts
         ./test/kua/liste.test.ts
         ./test/kua/reprise.test.ts
+        ./test/kua/refus-arrete-tout.test.ts
         ./test/kua/limite.test.ts
         ./test/kua/bac-defaut.test.ts
         ./test/kua/bac-profil.test.ts
@@ -280,7 +281,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "142"
+      FICHIERS_MOTEUR_ATTENDUS: "143"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -293,6 +294,7 @@ jobs:
         kua liste au moteur >=13
         kua reprise moteur >=18
         kua refus arrete >=13
+        kua refus famille >=13
         kua limite moteur >=2
         kua bac : defaut >=6
         kua bac : profil >=21
