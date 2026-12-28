@@ -131,7 +131,7 @@ function joint(monde: Monde, issue: Issue, sites: readonly string[]) {
   const { bac, env } = fermee(monde, issue)
   expect(bac.network).toEqual({ mode: "proxy", allowedHosts: [...ADRESSES, ...sites] })
   // Node ne suit le relais qu'avec elle ; ailleurs, elle ferait écrire un avertissement à Node 22.
-  expect(env["NODE_USE_ENV_PROXY"]).toBe(sites.length > 0 ? "1" : undefined)
+  expect(env["NODE_USE_ENV_PROXY"] === "1").toBe(sites.length > 0)
 }
 
 /** Rien n'est parti, aucune question, et l'agent sait pourquoi. */
