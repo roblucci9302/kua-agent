@@ -227,10 +227,10 @@ export function jugerTache(id, { avant, apres, etapes, mesures, dossier, options
   // Sans projet à lire, rien à juger : ce n'est ni le travail de l'agent réussi, ni raté.
   if (id in CAPACITES && apres.size === 0) return { verdict: PAS_VERIFIE, raison: "le projet laissé par l'agent est absent ou illisible", faits: [] };
   const juge = JUGES[id]({ avant, apres, etapes, mesures, dossier, options });
-  const { faits: propres, score } = Array.isArray(juge) ? { faits: juge } : juge;
+  const { faits: propres, score, mesure } = Array.isArray(juge) ? { faits: juge } : juge;
   const faits = [fait("le travail arrive à son terme", mesures.fin === "repos", arrets[mesures.fin] ?? mesures.fin), ...propres];
   const verdict = faits.some(({ ok }) => ok === false) ? RATE : faits.some(({ ok }) => ok === null) ? PAS_VERIFIE : REUSSI;
-  return { verdict, faits, ...(score === undefined ? {} : { score }) };
+  return { verdict, faits, ...(score === undefined ? {} : { score }), ...(mesure === undefined ? {} : { mesure }) };
 }
 
 export const codeDe = (verdicts) => (verdicts.includes(RATE) ? 1 : verdicts.length > 0 && verdicts.every((v) => v === REUSSI) ? 0 : 3);

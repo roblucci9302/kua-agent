@@ -1980,7 +1980,9 @@ plafond du lancement (`kua/vrai-modele/credit.mjs`) ; ce qui reste est écrit au
 écrit dans ses réponses. Limite connue : la réflexion chiffrée qu'il rend (`reasoning_details`) n'est pas renvoyée avec les
 appels d'outils ; un modèle qui l'exige peut refuser la suite.
 `application`, `intermittent`, `grand-projet` et `suite` sont faites pour qu'un bon modèle moyen n'ait pas tout juste : lire leur
-score avant leur verdict. `suite` envoie six demandes dans la même conversation. `kua/garde-fuite.mjs` contrôle tout dépôt :
+score avant leur verdict. `suite` envoie six demandes dans la même conversation. `evolution` fait changer une application déjà
+écrite (`EVOLUTION.md`) et compte les règles nouvelles tenues et les règles d'avant cassées ; `preparer-evolution.sh` la fait partir
+d'un projet écrit par Kua, et `temoins/evolution-mal/` d'un départ mal construit. `kua/garde-fuite.mjs` contrôle tout dépôt :
 
 ```bash
 gh workflow run kua-vrai-modele.yml -R roblucci9302/kua-agent --ref kua -f assembler_run=<assembler>            # 0 $

@@ -14,7 +14,7 @@ import { inconnu, muter } from "./muter.mjs"
 import { rapport } from "./rapport.mjs"
 
 // Les tâches où l'IA écrit du code. Les autres demandent une réponse, un refus ou une page sans TypeScript.
-const ECRIVENT = ["bug", "fonction", "enquete", "refonte", "cahier", "essais", "intermittent", "application", "grand-projet", "suite"]
+const ECRIVENT = ["bug", "fonction", "enquete", "refonte", "cahier", "essais", "intermittent", "application", "evolution", "grand-projet", "suite"]
 // Celles qui partent de rien : tout le code est de l'IA, on peut donc y planter des fautes partout.
 const DE_RIEN = ["application", "suite"]
 

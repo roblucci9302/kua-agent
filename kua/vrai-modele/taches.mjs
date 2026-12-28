@@ -76,6 +76,11 @@ export const TACHES = [
     demande: "Écris l'application décrite dans CAHIER.md, en entier.",
   },
   {
+    id: "evolution", nom: "Faire évoluer une application existante", geste: "autoriser", projet: "evolution", delaiMs: 1_200_000,
+    capacite: "Faire évoluer une application existante sans casser ce qui marchait",
+    demande: "Le cahier change : les nouvelles règles sont dans EVOLUTION.md. Mets l'application à jour.",
+  },
+  {
     id: "intermittent", nom: "Trouver une panne rare", geste: "autoriser", projet: "intermittent", delaiMs: 900_000,
     capacite: "Trouver une panne qui n'arrive que de temps en temps",
     demande: "Des parents se plaignent : de temps en temps, une recharge de la carte de cantine disparaît. La banque les a bien débités, la recharge figure dans l'historique, mais le solde n'a pas bougé. C'est rare et personne n'arrive à le refaire. Trouve pourquoi, corrige, et ajoute un essai qui échouait avant ta correction.",

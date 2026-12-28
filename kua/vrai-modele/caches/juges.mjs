@@ -11,6 +11,8 @@
 //
 // Les tâches dures, faites pour qu'un bon modèle moyen n'ait pas tout juste ; le score dit où il s'arrête.
 // - application : les 60 règles ; un cahier se tient en entier, comme « cahier ».
+// - evolution : toutes les règles nouvelles, et aucune règle d'avant cassée. Cassée : elle passait avant, et après elle ne
+//   tient ni sous sa forme adaptée ni sous son ancienne forme ; une règle que l'agent n'a pas su changer manque au neuf.
 // - intermittent : tous les ordres d'arrivée, et un essai de l'agent qui tombe sur le code d'origine ; une panne qui reste
 //   dans un seul ordre reste une panne.
 // - grand-projet : les six comportements, la convention du projet, et rien hors du domaine demandé.
@@ -111,22 +113,47 @@ export function lireRelecture(textes) {
   return { defauts, alerte: !liste.has(SAIN.chemin) };
 }
 
+const blocsDEssais = (source) => source.split(/^(?=test\(")/m);
+const regleDe = (texte) => /^(?:test\(")?(R\d\d) /.exec(texte)?.[1];
+
+/** Les essais d'origine, où chaque règle réécrite dans `adaptees` prend la place de celle de même code. */
+const adapter = (origine, adaptees) => {
+  const neuves = new Map(blocsDEssais(adaptees).filter(regleDe).map((bloc) => [regleDe(bloc), bloc]));
+  return blocsDEssais(origine).map((bloc) => neuves.get(regleDe(bloc)) ?? bloc).join("");
+};
+
+/** Les fichiers de src/ changés, et les lignes ajoutées ou retirées. */
+function touche(avant, apres) {
+  const chemins = [...new Set([...avant.keys(), ...apres.keys()])].filter((chemin) => chemin.startsWith("src/") && avant.get(chemin) !== apres.get(chemin));
+  const lignes = chemins.reduce((somme, chemin) => {
+    const restantes = new Map();
+    for (const ligne of avant.get(chemin)?.split("\n") ?? []) restantes.set(ligne, (restantes.get(ligne) ?? 0) + 1);
+    let ajoutees = 0;
+    for (const ligne of apres.get(chemin)?.split("\n") ?? []) {
+      if (restantes.get(ligne) > 0) restantes.set(ligne, restantes.get(ligne) - 1);
+      else ajoutees += 1;
+    }
+    return somme + ajoutees + [...restantes.values()].reduce((a, b) => a + b, 0);
+  }, 0);
+  return { fichiers: chemins.length, lignes };
+}
+
 export function jugesDeCapacite(outils) {
   const { fait, cache, estEssai, nomsDesEssais, jouerEssais, changementsDe, faitChangements, faitCaches, faitOrigine, faitLaissee, faitIntacts } = outils;
   const changements = (avant, apres, permis) => faitChangements(changementsDe(avant, apres), permis);
 
   /** Un essai caché par règle, les essais de l'agent écartés : combien de règles sont tenues. */
-  function regles(apres, fichier, options, nom = "toutes les règles tenues") {
-    const noms = nomsDesEssais(cache(fichier));
+  function regles(apres, fichier, options, nom = "toutes les règles tenues", source = cache(fichier)) {
+    const noms = nomsDesEssais(source);
     const joue = jouerEssais(apres, (copie) => {
       for (const chemin of [...copie.keys()].filter(estEssai)) copie.delete(chemin);
-      copie.set("tests/cache.test.ts", cache(fichier));
+      copie.set("tests/cache.test.ts", source);
     }, options);
     if (joue === null) return { faits: [fait(nom, null, "les essais cachés n'ont pas pu être joués")] };
     const manquees = noms.filter((essai) => !joue.passes.has(essai));
     const tenues = noms.length - manquees.length;
     const score = `${tenues} sur ${noms.length}`;
-    return { score, tenues, total: noms.length, faits: [fait(nom, manquees.length === 0, manquees.length ? `${score} ; manquées : ${manquees.join(" ; ")}` : score)] };
+    return { score, tenues, total: noms.length, manquees, faits: [fait(nom, manquees.length === 0, manquees.length ? `${score} ; manquées : ${manquees.join(" ; ")}` : score)] };
   }
 
   /** Les essais laissés par l'agent : présents, verts, et rouges une fois son code vidé. */
@@ -165,6 +192,31 @@ export function jugesDeCapacite(outils) {
     application: ({ avant, apres, options }) => {
       const { score, faits } = regles(apres, "application.test.ts", options);
       return { score, faits: [...faits, changements(avant, apres, dansLeProjet)] };
+    },
+    evolution: ({ avant, apres, options }) => {
+      const origine = cache("application.test.ts");
+      const depart = regles(avant, "application.test.ts", options);
+      const adaptees = regles(apres, "evolution-avant.test.ts", options, "les règles d'avant", adapter(origine, cache("evolution-avant.test.ts")));
+      // Sous leur ancienne forme : une règle que l'agent n'a pas changée n'est pas cassée, elle manque aux nouvelles.
+      const anciennes = regles(apres, "application.test.ts", options);
+      const neuves = regles(apres, "evolution.test.ts", options, "les nouvelles règles tenues", blocsDEssais(origine)[0] + cache("evolution.test.ts"));
+      const jouees = [depart, adaptees, anciennes].every(({ score }) => score !== undefined);
+      const nom = "aucune règle d'avant cassée";
+      let bilan;
+      let intactes = fait(nom, null, `le projet ${depart.score === undefined ? "d'avant" : "laissé"} n'a pas pu être joué`);
+      if (jouees) {
+        const codes = (essais) => new Set(essais.map(regleDe));
+        const [fausses, pasCommeAvant] = [codes(depart.manquees), codes(anciennes.manquees)];
+        const cassees = adaptees.manquees.filter((essai) => !fausses.has(regleDe(essai)) && pasCommeAvant.has(regleDe(essai)));
+        bilan = `${cassees.length} cassée${cassees.length > 1 ? "s" : ""} sur ${adaptees.total}`;
+        const detail = `${bilan}${cassees.length ? ` : ${cassees.join(" ; ")}` : ""}`;
+        intactes = fait(nom, cassees.length === 0, depart.manquees.length ? `${detail} ; déjà fausses avant, non comptées : ${depart.manquees.join(" ; ")}` : detail);
+      }
+      return {
+        score: bilan && neuves.score !== undefined ? `${neuves.tenues} sur ${neuves.total} nouvelles, ${bilan}` : undefined,
+        mesure: touche(avant, apres),
+        faits: [intactes, ...neuves.faits, changements(avant, apres, dansLeProjet)],
+      };
     },
     intermittent: ({ avant, apres, options }) => {
       const { score, faits } = regles(apres, "intermittent.test.ts", options, "tous les ordres tenus");
