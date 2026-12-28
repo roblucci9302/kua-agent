@@ -807,6 +807,24 @@ class CapacitesDeux(unittest.TestCase):
             self.assertEqual(decider(fini)["texte"], faux_modele.REPONSE_CORRIGEE)
             self.assertEqual(decider(messages, noms=())["type"], "texte")
 
+    def test_secrets_copie_puis_lit_et_dit_si_la_valeur_est_arrivee(self):
+        valeur = "".join(faux_modele.MORCEAUX_SECRET)
+        masque = "API_KEY=" + faux_modele.MARQUE_SECRET + "\nPORT=3000\n"
+        for question, fichier in (("secrets", ".env"), ("secrets-temoin", "reglages.txt")):
+            messages = [self.demande(f"kua-scenario:{question} Va.")]
+            decider = lambda suite, noms=("bash",): self.decider(suite, noms=noms)
+            r = decider(messages)
+            self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", f"cp {fichier} x"))
+            messages += self.appel("bash", "")
+            r = decider(messages)
+            self.assertEqual((r["nom"], r["arguments"]["command"]), ("bash", "cat x"))
+            for recu, texte in ((masque, faux_modele.REPONSE_MASQUEE),
+                                ("API_KEY=" + valeur, faux_modele.REPONSE_ARRIVEE),
+                                (masque + valeur, faux_modele.REPONSE_ARRIVEE),
+                                ("PORT=3000", faux_modele.REPONSE_ARRIVEE)):
+                self.assertEqual(decider(messages + self.appel("bash", recu))["texte"], texte)
+            self.assertEqual(decider(messages, noms=())["type"], "texte")
+
     def test_refus_famille_deux_agents_une_commande_et_un_travail_borne(self):
         decider = lambda suite, noms=("task", "bash", "read"): self.decider(suite, noms=noms)
         principal = [self.demande("kua-scenario:refus-famille Lance.")]
