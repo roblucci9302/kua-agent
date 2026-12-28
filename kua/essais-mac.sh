@@ -15,6 +15,7 @@ FICHIERS=(
   ./test/kua/sans-accord-reel.test.ts
   ./test/kua/sans-carte-reel.test.ts
   ./test/kua/arriere-plan-ferme-reel.test.ts
+  ./test/kua/reseau-filtre-reel.test.ts
   ./test/kua/outils-maison-reel.test.ts
   ./test/kua/projet-reel.test.ts
   ./test/kua/projet-commandes-reel.test.ts
@@ -33,6 +34,7 @@ GROUPES=(
   "kua sans accord reel=11"
   "kua sans carte reel=3"
   "kua arriere-plan ferme reel=3"
+  "kua reseau filtre reel=5"
   "kua outils de la maison reel=4"
   "kua projet reel=10"
   "kua lance par le projet=9"

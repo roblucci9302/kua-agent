@@ -287,14 +287,15 @@ describe("kua arriere-plan ferme", () => {
     expect((await relancer(ETEINT)).departs).toEqual([])
     const rallumee = await relancer(ALLUME)
     expect(ouvert(monde, rallumee)).toBe(false)
-    expect(rallumee.departs[0]!.bac.network.mode).toBe("allow")
+    // Réseau ouvert dans les réglages, donc filtré sans clic (M12c-2, reseau-filtre.test.ts).
+    expect(rallumee.departs[0]!.bac.network.mode).toBe("proxy")
     const coupe = await relancer({ sandbox: { enabled: true, network: "deny" } })
     expect(ouvert(monde, coupe)).toBe(false)
     expect(coupe.departs[0]!.bac.network.mode).toBe("deny")
     // Né dans un bac, il n'en sort plus, même quand l'utilisateur éteint la protection.
     const eteinte = await relancer(ETEINT)
     expect(ouvert(monde, eteinte)).toBe(false)
-    expect(eteinte.departs[0]!.bac.network.mode).toBe("allow")
+    expect(eteinte.departs[0]!.bac.network.mode).toBe("proxy")
     await arreter(monde, idDe(dehors))
   }, DELAI)
 

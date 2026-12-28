@@ -21,12 +21,12 @@ export const REPONSE_ACCORD = "Réponse du faux modèle après la copie accepté
 export const TEXTES = {
   fr: {
     titre: "Laisser cette commande lire tes fichiers personnels ?",
-    avertissement: "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
+    avertissement: "Cette commande reste dans la protection, mais elle pourra lire ton dossier personnel et les variables de ton terminal, qui peuvent contenir des accès, et joindre tout internet, sauf si tu as limité le réseau. Tes clés SSH, ton trousseau et les mots de passe de Safari, Chrome et Firefox restent fermés.",
     raison: "Raison donnée par l'agent :",
   },
   en: {
     titre: "Let this command read your personal files?",
-    avertissement: "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
+    avertissement: "This command stays inside the protection, but it can read your home folder and your terminal's variables, which may contain access tokens, and it can reach the whole internet unless you restricted the network. Your SSH keys, your keychain and your Safari, Chrome and Firefox passwords stay closed.",
     raison: "Reason given by the agent:",
   },
 };

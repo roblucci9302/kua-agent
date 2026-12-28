@@ -157,6 +157,21 @@ describe("kua sans accord : ecran", () => {
     for (const langue of ["fr", "en"]) expect(texteKua(langue, "kua.arriere.aide")).toBeString()
   })
 
+  it("le réseau d'un programme en arrière-plan : la carte retire les phrases du moteur et les dit dans sa langue", async () => {
+    const moteur = await Bun.file(new URL("../../../../opencode/src/kua/adresses.ts", import.meta.url)).text()
+    const [reseau, survivant] = ["RESEAU_DE_FOND", "AIDE_SURVIVANT"].map(
+      (nom) => new RegExp(`${nom} =\\s+"([^"]+)"`).exec(moteur)?.[1],
+    )
+    if (!reseau || !survivant) throw new Error("pas pu vérifier : les phrases du moteur ont changé de place")
+    const fiche = "id: bgp_1\n\nstatus: ready"
+    expect(separerLAide(`${reseau} Suite.\n\n${fiche}`)).toEqual({ aide: false, reseau: true, reste: fiche })
+    expect(separerLAide(`${survivant}\n\n${reseau}\n\n${fiche}`)).toEqual({ aide: false, survivant: true, reseau: true, reste: fiche })
+    // Le programme peut écrire la même phrase plus loin : elle est à lui.
+    expect(separerLAide(`${fiche}\n\n${reseau}`)).toEqual({ aide: false, reste: `${fiche}\n\n${reseau}` })
+    for (const cle of ["reseau", "survivant"])
+      for (const langue of ["fr", "en"]) expect(texteKua(langue, `kua.arriere.${cle}`)).toBeString()
+  })
+
   it("le dossier d'un programme n'existe plus : la carte le nomme, en français et en anglais", async () => {
     const { traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
     const t = (langue: string) => (cle: string, valeurs?: Record<string, string | number | boolean>) =>

@@ -4,6 +4,7 @@
 import { Cause, Effect, Exit, Fiber, Layer } from "effect"
 import type { Tool as AITool } from "ai"
 import type { ChildProcessSpawner } from "effect/unstable/process/ChildProcessSpawner"
+import { CurrentProxyFactory, startProxy, type ProxyFactory } from "@kilocode/sandbox"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { ProjectV2 } from "@opencode-ai/core/project"
 import { Agent } from "@/agent/agent"
@@ -48,6 +49,8 @@ export interface Options {
   readonly dossier?: string
   /** Celui qui lance vraiment les commandes ; sans lui, celui du moteur. */
   readonly lanceur?: Layer.Layer<ChildProcessSpawner>
+  /** Celui qui ouvre les relais du réseau filtré (M12c-2) ; sans lui, celui du moteur. */
+  readonly relais?: ProxyFactory
 }
 
 function agentDe({ agent, permission = { "*": "allow", sandbox_escalation: "allow" } }: Options): Agent.Info {
@@ -214,6 +217,10 @@ export function scene<A, E>(
   return Effect.runPromise(
     provideInstance(dossier)(
       Effect.flatMap(outilsDuMoteur(session, agent, options), ({ bash, write, fond, tous }) => corps(bash, write, fond, tous)),
-    ).pipe(Effect.provide(moteur(session, agent, options)), Effect.provideService(LieuxCourants, monde.lieux)),
+    ).pipe(
+      Effect.provide(moteur(session, agent, options)),
+      Effect.provideService(LieuxCourants, monde.lieux),
+      Effect.provideService(CurrentProxyFactory, options.relais ?? startProxy),
+    ),
   )
 }
