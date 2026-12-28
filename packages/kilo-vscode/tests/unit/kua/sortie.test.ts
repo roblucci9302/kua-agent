@@ -156,6 +156,14 @@ describe("kua sans accord : ecran", () => {
       // Écrite par le moteur, que cet essai ne charge pas.
       expect(await Bun.file(new URL(`../../../../opencode/src/${fichier}`, import.meta.url)).text()).toContain(`"${phrase}"`)
     }
+    // Un agent secondaire refusé : le moteur ajoute à son erreur de quoi le reprendre, pour le modèle seul.
+    const { resumeHint } = await import("../../../../opencode/src/kilocode/task-resume")
+    const refus = "The user rejected permission to use this specific tool call"
+    for (const erreur of [`${refus}.`, `${refus} with the following feedback: pas ce fichier`, "Task cancelled by the user"]) {
+      const seule = traduireRefus(erreur, t("fr"))
+      expect(seule).toBeString()
+      expect(traduireRefus(`${erreur}\n${resumeHint("ses_1")}`, t("fr"))).toBe(seule!)
+    }
   })
 
   it("un serveur qui survit à Kua : la carte dit qu'il garde cet accès", async () => {
