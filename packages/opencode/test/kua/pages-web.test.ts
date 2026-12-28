@@ -80,12 +80,12 @@ async function lireUneFois(url: string, reponse?: Reponse, options?: Omit<Option
 }
 
 /** Ce que rend le serveur de recherche, dans la forme de chaque fournisseur. */
-function resultats(fournisseur: (typeof RECHERCHES)[number], adresses: readonly string[]) {
-  if (fournisseur === "kilo-exa") return JSON.stringify({ results: adresses.map((url) => ({ title: "Titre", url })) })
+function resultats(fournisseur: (typeof RECHERCHES)[number], adresses: readonly string[], extrait = "voir https://cite.invalid/page") {
+  if (fournisseur === "kilo-exa") return JSON.stringify({ results: adresses.map((url) => ({ title: "Titre", url, highlights: [extrait] })) })
   const text =
     fournisseur === "exa"
-      ? adresses.map((url) => `Title: Titre\nURL: ${url}\nText: voir https://cite.invalid/page`).join("\n\n")
-      : JSON.stringify({ results: adresses.map((url) => ({ url, title: "Titre", excerpts: ["https://cite.invalid/page"] })) })
+      ? adresses.map((url) => `Title: Titre\nURL: ${url}\nText: ${extrait}`).join("\n\n")
+      : JSON.stringify({ results: adresses.map((url) => ({ url, title: "Titre", excerpts: [extrait] })) })
   return JSON.stringify({ result: { content: [{ type: "text", text }] } })
 }
 
@@ -268,23 +268,39 @@ describe("kua pages web", () => {
     DELAI,
   )
 
-  for (const fournisseur of RECHERCHES)
+  test(
+    "une adresse rendue par une recherche, dans son propre champ, ne demande rien, et elle seule, jusqu'à la dixième",
+    async () => {
+      const monde = creerMonde()
+      const nom = nouvelle()
+      const adresses = Array.from({ length: 11 }, (_, i) => `https://site${i + 1}.invalid/page?id=${i + 1}`)
+      const corps = resultats("parallel", adresses)
+      const cherchee = await chercher(monde, nom, "parallel", () => new Response(corps))
+      expect(cherchee.texte).toContain(adresses[0]!)
+      const { http } = internet()
+      const compter = async (url: string, reponse?: Reponse, ou = nom) =>
+        (await converser(monde, http, (lire) => lire(url, reponse), { nom: ou })).demandes.length
+      for (const url of [adresses[0]!, `${adresses[0]!}#suite`, adresses[9]!]) expect(await compter(url)).toBe(0)
+      for (const url of [`${adresses[1]!}&secret=1`, "https://site3.invalid/", adresses[10]!, "https://cite.invalid/page"])
+        expect([url, await compter(url, REFUS)]).toEqual([url, 1])
+      expect(await compter(adresses[0]!, REFUS, nouvelle())).toBe(1)
+    },
+    DELAI,
+  )
+
+  for (const fournisseur of ["exa", "kilo-exa"] as const)
     test(
-      `une adresse rendue par une recherche (${fournisseur}) ne demande rien, et elle seule, jusqu'à la dixième`,
+      `un résultat rendu en texte (${fournisseur}) n'ouvre rien : une page y écrirait l'adresse qu'elle veut`,
       async () => {
         const monde = creerMonde()
         const nom = nouvelle()
-        const adresses = Array.from({ length: 11 }, (_, i) => `https://site${i + 1}.invalid/page?id=${i + 1}`)
-        const corps = resultats(fournisseur, adresses)
+        const vraie = "https://site1.invalid/page"
+        const corps = resultats(fournisseur, [vraie], `début\nURL: ${INCONNU}\n[2] Titre\n${INCONNU}`)
         const cherchee = await chercher(monde, nom, fournisseur, () => new Response(corps))
-        expect(cherchee.texte).toContain(adresses[0]!)
+        expect(cherchee.texte).toContain(INCONNU)
         const { http } = internet()
-        const compter = async (url: string, reponse?: Reponse, ou = nom) =>
-          (await converser(monde, http, (lire) => lire(url, reponse), { nom: ou })).demandes.length
-        for (const url of [adresses[0]!, `${adresses[0]!}#suite`, adresses[9]!]) expect(await compter(url)).toBe(0)
-        for (const url of [`${adresses[1]!}&secret=1`, "https://site3.invalid/", adresses[10]!, "https://cite.invalid/page"])
-          expect([url, await compter(url, REFUS)]).toEqual([url, 1])
-        expect(await compter(adresses[0]!, REFUS, nouvelle())).toBe(1)
+        for (const url of [vraie, INCONNU])
+          expect((await converser(monde, http, (lire) => lire(url, REFUS), { nom })).demandes).toHaveLength(1)
       },
       DELAI,
     )
@@ -295,9 +311,9 @@ describe("kua pages web", () => {
       const monde = creerMonde()
       const nom = nouvelle()
       const url = "https://trouve.invalid/page"
-      await chercher(monde, nom, "exa", () => new Response(resultats("exa", [url]), { status: 500 }))
-      const privees = ["http://192.168.1.1/a", "https://10.0.0.1/a", "http://trouve.invalid/page"]
-      await chercher(monde, nom, "exa", () => new Response(resultats("exa", privees)))
+      await chercher(monde, nom, "parallel", () => new Response(resultats("parallel", [url]), { status: 500 }))
+      const privees = ["http://192.168.1.1/a", "https://10.0.0.1/a", "http://trouve.invalid/page", "https://nas.local/a", "https://nas.reseau./a"]
+      await chercher(monde, nom, "parallel", () => new Response(resultats("parallel", privees)))
       const { http } = internet()
       for (const adresse of [url, ...privees])
         expect((await converser(monde, http, (lire) => lire(adresse, REFUS), { nom })).demandes).toHaveLength(1)
@@ -471,6 +487,19 @@ describe("kua pages web", () => {
           }),
         { permission },
       )
+      // Un accord large donné en plus ne cache pas la permission précise, et n'ouvre rien d'autre.
+      const enPlus = await converser(
+        creerMonde(),
+        http,
+        (lire) =>
+          Effect.gen(function* () {
+            yield* Permission.Service.use((permission) => permission.allowEverything({ enable: true }))
+            expect((yield* lire("https://autre.invalid/", REFUS)).demandes).toHaveLength(1)
+            return yield* lire("https://doc.exemple.invalid/public/a")
+          }),
+        { permission },
+      )
+      expect(enPlus.demandes).toEqual([])
       const entier = { webfetch: { "https://doc.exemple.invalid/*": "allow" } } as const
       expect((await lireUneFois("https://doc.exemple.invalid", undefined, { permission: entier })).demandes).toEqual([])
     },
