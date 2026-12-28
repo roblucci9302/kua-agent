@@ -1,0 +1,57 @@
+// Les erreurs passées sous silence : on les attrape, et personne ne saura que quelque chose a échoué.
+import ts from "typescript"
+
+import { endroit, texteDeLigne, visiter } from "../projet.mjs"
+
+/** Ces valeurs rendues disent « ça n'a pas marché » ; une liste vide, zéro ou « vrai » le déguisent en succès. */
+function ditEchec(valeur) {
+  if (!valeur) return false
+  if (valeur.kind === ts.SyntaxKind.NullKeyword || valeur.kind === ts.SyntaxKind.FalseKeyword) return true
+  if (ts.isStringLiteralLike(valeur)) return valeur.text !== ""
+  if (ts.isNumericLiteral(valeur)) return false
+  if (ts.isArrayLiteralExpression(valeur)) return valeur.elements.length > 0
+  if (ts.isObjectLiteralExpression(valeur)) return valeur.properties.length > 0
+  return !(ts.isIdentifier(valeur) && valeur.text === "undefined") && valeur.kind !== ts.SyntaxKind.TrueKeyword
+}
+
+const SIGNALE = /^(console\.(error|warn)|process\.exit|reject)$/
+
+function signale(noeud) {
+  if (ts.isThrowStatement(noeud)) return true
+  if (ts.isReturnStatement(noeud)) return ditEchec(noeud.expression)
+  if (ts.isCallExpression(noeud)) return SIGNALE.test(noeud.expression.getText())
+  return ts.isBinaryExpression(noeud) && noeud.operatorToken.kind === ts.SyntaxKind.EqualsToken && ditEchec(noeud.right)
+}
+
+/** Le traitement fait-il quelque chose de l'échec ? `nom` : la variable de l'erreur, s'il y en a une. */
+function traite(corps, nom) {
+  let oui = false
+  visiter(corps, (noeud) => {
+    if (signale(noeud) || (nom && ts.isIdentifier(noeud) && noeud.text === nom)) oui = true
+  })
+  return oui
+}
+
+const nomDe = (declaration) => declaration?.name.getText()
+
+function avalee(noeud) {
+  if (ts.isCatchClause(noeud)) return !traite(noeud.block, nomDe(noeud.variableDeclaration))
+  if (!ts.isCallExpression(noeud) || !ts.isPropertyAccessExpression(noeud.expression) || noeud.expression.name.text !== "catch") return false
+  const [suite] = noeud.arguments
+  if (!suite || !(ts.isArrowFunction(suite) || ts.isFunctionExpression(suite))) return false
+  if (!ts.isBlock(suite.body) && ditEchec(suite.body)) return false
+  return !traite(suite.body, nomDe(suite.parameters[0]))
+}
+
+export function erreursAvalees({ fichiers }) {
+  const constats = []
+  for (const { chemin, source, essai } of fichiers) {
+    if (essai) continue
+    visiter(source, (noeud) => {
+      if (!avalee(noeud)) return
+      const debut = ts.isCatchClause(noeud) ? noeud : noeud.expression.name
+      constats.push({ ou: [endroit(chemin, source, debut)], cle: `${chemin}|${texteDeLigne(source, debut.getStart(source))}` })
+    })
+  }
+  return { constats }
+}
