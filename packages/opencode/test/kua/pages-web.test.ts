@@ -447,7 +447,7 @@ describe("kua pages web", () => {
     "une permission large ne suffit pas : tout, l'outil entier, « Tout permettre », un joker dans le nom",
     async () => {
       const tout: Permission.Ruleset = [{ permission: "*", pattern: "*", action: "allow" }]
-      for (const options of [
+      const larges: Omit<Options, "web">[] = [
         { permission: { "*": "allow" } },
         { permission: { webfetch: "allow" } },
         { conversation: tout },
@@ -455,7 +455,8 @@ describe("kua pages web", () => {
         { permission: { webfetch: { "https://*.invalid/*": "allow" } } },
         { permission: { webfetch: { "https://exemple.invalid*": "allow" } } },
         { permission: { webfetch: { "https://exemple?invalid/*": "allow" } } },
-      ] satisfies Omit<Options, "web">[]) {
+      ]
+      for (const options of larges) {
         const { demandes, partis } = await lireUneFois(INCONNU, REFUS, options)
         expect([JSON.stringify(options), demandes.length, partis]).toEqual([JSON.stringify(options), 1, []])
       }
