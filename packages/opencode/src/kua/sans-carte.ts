@@ -202,10 +202,17 @@ const decouper = (mot: string) => nu(mot).match(/[^\s;&|()<>`$={},:!]+|[;&|()<>`
 const LANCEURS = new Set(["env", "command", "exec", "builtin", "nohup", "nice", "time", "timeout", "sudo", "xargs"])
 /** Une option, une variable posée ou un nombre (`-n 5`, `A=1`) : pas encore le programme lancé. */
 const AVANT_LE_PROGRAMME = /^-|^\w+=|^\d/
+/** `xargs -I {}`, `env -u NOM`, `sudo -u root`, `timeout -s KILL` : le mot suivant est la valeur de l'option. */
+const PREND_LE_SUIVANT = /^-[Iusg]$/
 /** `env A=1 $OUTIL` : le programme lancé est le mot qui suit, et seul le shell saura le nommer. */
 const lanceUnInconnu = (mots: readonly string[]) =>
   LANCEURS.has(nomDe(mots[0] ?? "")) &&
-  /^[$`]/.test(mots.find((mot) => !AVANT_LE_PROGRAMME.test(mot) && !LANCEURS.has(nomDe(mot))) ?? "")
+  /^[$`]/.test(
+    mots.find(
+      (mot, n) =>
+        !AVANT_LE_PROGRAMME.test(mot) && !PREND_LE_SUIVANT.test(mots[n - 1] ?? "") && !LANCEURS.has(nomDe(mot)),
+    ) ?? "",
+  )
 
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {

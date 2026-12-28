@@ -285,6 +285,8 @@ const CACHEES = [
   'a=rm; env -i FORCE=1 "$a" a.txt',
   "a=rm; nice -n 5 env ${a} a.txt",
   "ls | xargs $OUTIL",
+  "ls | xargs -I {} $OUTIL {}",
+  "env -u NOM $OUTIL a.txt",
   "$(echo rm) a.txt",
   "npx concurrently \"sh -c 'ls'\" vite",
   'npx concurrently "echo ls | bash" "npm start"',
