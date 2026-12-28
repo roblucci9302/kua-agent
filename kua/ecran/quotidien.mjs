@@ -306,7 +306,9 @@ export function installerQuotidien(banc) {
     await banc.imageDe(etat, contexte.options, "avant-envoi");
     if (modeAgent.temoin) {
       await banc.pointer(client, `d.querySelector('.image-attachment-remove')`);
-      await attendreCondition(client, `!(${EXPR_VIGNETTE})`, DELAI_FAIT_MS);
+      if (!await attendreCondition(client, `!(${EXPR_VIGNETTE})`, DELAI_FAIT_MS)) throw imprevu("l'image jointe ne se retire pas");
+      // Le clic a pris le curseur : sans le rendre à la zone de saisie, Entrée n'enverrait rien et le témoin ne prouverait rien.
+      await client.evaluer(`(() => { ${COMPOSEUR}.focus(); return true; })()`);
     }
 
     await banc.toucher(client, "Enter", "Enter", 13);
