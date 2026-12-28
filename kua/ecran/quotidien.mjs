@@ -1,4 +1,5 @@
-// Gestes quotidiens, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) : agent-differences. Chaque mode
+// Gestes quotidiens, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) : agent-differences,
+// agent-retour. Chaque mode
 // agit par l'interface, juge sur le disque et sur ce qu'a reçu le faux modèle, et a son témoin « -temoin », le même parcours
 // avec la chose vérifiée cassée, qui DOIT sortir rouge. Les scénarios du faux modèle : kua/observer/faux_modele.py.
 
@@ -13,11 +14,16 @@ const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : disque, liste
 // Les lignes qu'un témoin DOIT mettre en écart, toutes : sinon il sort vert, c'est-à-dire qu'il ne prouve rien.
 export const LIGNES_TEMOIN = {
   "agent-differences": ["fichier refusé : son contenu d'avant est revenu sur le disque"],
+  "agent-retour": ["au retour : le fichier modifié retrouve son contenu"],
 };
 
 // Les contenus posés avant le lancement, et ceux que le faux modèle écrit (faux_modele.py, mêmes textes).
 export const GARDE = { nom: "garde.py", avant: "def remise(prix):\n    return prix\n", apres: "def remise(prix):\n    return prix * 0.9  # GARDE-BANC\n" };
 export const REFUSE = { nom: "refuse.py", avant: "def frais(prix):\n    return prix\n", apres: "def frais(prix):\n    return prix + 5  # REFUSE-BANC\n" };
+
+export const TOTAL = { nom: "total.py", avant: "def total(prix):\n    return prix\n", apres: "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOUR-BANC\n" };
+export const NEUF = { nom: "neuf.py", contenu: "TAUX = 0.2  # NEUF-BANC\n" };
+export const NOTES = { nom: "notes.txt", avant: "Mes notes.\n", apres: "Mes notes.\nAjout fait à la main.\n" };
 
 const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { stdio: "ignore" });
 const lire = (chemin) => (existsSync(chemin) ? readFileSync(chemin, "utf8") : null);
@@ -119,10 +125,56 @@ export function installerQuotidien(banc) {
     return resultats;
   }
 
+  // --- Revenir au point d'avant la demande --------------------------------------------------------------------------
+  const BOUTON_RETOUR = `d.querySelector('.vscode-session-turn-user [data-component="icon-button"][data-icon="arrow-left"]')`;
+  const BOUTON_RETABLIR = `d.querySelector('.revert-banner-actions button')`;
+
+  async function mesurerRetour(_workbench, contexte) {
+    const { etat, espace } = contexte;
+    const { pret, resultats } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const juger = juge(resultats);
+    const client = etat.clientAgent;
+    if (!await envoyer(contexte, juger, "kua-scenario:quotidien-retour Ajoute la taxe.", "RETOUR-BANC")) return resultats;
+    const chemin = (f) => join(espace.dossier, f.nom);
+    const disque = () => JSON.stringify({ total: lire(chemin(TOTAL)), neuf: lire(chemin(NEUF)), notes: lire(chemin(NOTES)) });
+    const agentFait = () => lire(chemin(TOTAL)) === TOTAL.apres && lire(chemin(NEUF)) === NEUF.contenu;
+    if (!juger("l'agent a modifié un fichier et créé l'autre", "les deux sur le disque", disque(), agentFait())) return resultats;
+    // L'utilisateur change lui-même un autre fichier, après la réponse.
+    writeFileSync(chemin(NOTES), NOTES.apres);
+
+    await banc.pointer(client, `d.querySelector('[data-component="user-message"]')`, { geste: "survol" });
+    const clic = await banc.pointer(client, BOUTON_RETOUR);
+    if (!juger("clic sur le retour, sous ma demande", "cliqué", clic ? "cliqué" : "bouton introuvable", clic)) return resultats;
+    const bandeau = await attendreCondition(client, `!!${DOC_AGENT}?.querySelector('.revert-banner')`, DELAI_FAIT_MS);
+    if (!juger("le bandeau du retour paraît", "visible", bandeau ? "visible" : "absent", bandeau)) return resultats;
+    await surDisque(() => lire(chemin(TOTAL)) === TOTAL.avant && !existsSync(chemin(NEUF)));
+    juger(LIGNES_TEMOIN["agent-retour"][0], JSON.stringify(TOTAL.avant), JSON.stringify(lire(chemin(TOTAL))), lire(chemin(TOTAL)) === TOTAL.avant);
+    juger("au retour : le fichier créé par l'agent a disparu", "absent", existsSync(chemin(NEUF)) ? "encore là" : "absent", !existsSync(chemin(NEUF)));
+    juger("au retour : mon fichier changé à la main n'est pas touché", JSON.stringify(NOTES.apres), JSON.stringify(lire(chemin(NOTES))), lire(chemin(NOTES)) === NOTES.apres);
+    await banc.releverTextes(client, "bandeau du retour", ".revert-banner");
+    await banc.imageDe(etat, contexte.options, "retour");
+
+    const retabli = await banc.pointer(client, BOUTON_RETABLIR);
+    if (!juger("clic sur « Rétablir », dans le bandeau", "cliqué", retabli ? "cliqué" : "bouton introuvable", retabli)) return resultats;
+    await surDisque(agentFait);
+    juger("retour annulé : le travail de l'agent est revenu sur le disque", "fichier modifié et fichier créé", disque(), agentFait());
+    juger("retour annulé : mon fichier changé à la main n'est pas touché", JSON.stringify(NOTES.apres), JSON.stringify(lire(chemin(NOTES))), lire(chemin(NOTES)) === NOTES.apres);
+    const parti = await attendreCondition(client, `!${DOC_AGENT}?.querySelector('.revert-banner')`, DELAI_FAIT_MS);
+    juger("retour annulé : le bandeau disparaît", "disparu", parti ? "disparu" : "encore là", parti);
+    await banc.imageDe(etat, contexte.options, "retabli");
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
       "agent-differences": { mesure: mesurerDifferences, preparer: (espace) => poserProjet(espace, { [GARDE.nom]: GARDE.avant, [REFUSE.nom]: REFUSE.avant }) },
+      // Témoin : les instantanés coupés par la configuration, il n'y a plus rien à remettre.
+      "agent-retour": {
+        mesure: mesurerRetour, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant, [NOTES.nom]: NOTES.avant }),
+        moteur: temoin ? { ...SANS_ACCORD, reglages: { snapshot: false } } : SANS_ACCORD,
+      },
     };
     for (const [nom, { mesure, preparer, moteur = SANS_ACCORD }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

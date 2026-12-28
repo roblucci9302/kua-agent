@@ -38,7 +38,8 @@ Scénario « reglages » (M12b-3b, kua/ecran/reglages-editeur.mjs, MOT_SCENARIO_
 `.vscode/settings.json` (chemin absolu) dans le dossier ouvert, puis TEXTE_APRES_REFUS_REGLAGES ; « reglages-encore »
 redemande le même changement, puis TEXTE_APRES_ACCORD_REGLAGES ; « reglages-commande » lance par `bash`
 COMMANDE_REGLAGES (une écriture dans `.vscode`, une ordinaire), puis TEXTE_APRES_COMMANDE_REGLAGES.
-Gestes quotidiens (kua/ecran/quotidien.mjs) : « quotidien-differences » (deux fichiers modifiés).
+Gestes quotidiens (kua/ecran/quotidien.mjs) : « quotidien-differences » (deux fichiers modifiés),
+« quotidien-retour » (un fichier modifié, un créé).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -237,15 +238,24 @@ GARDE_APRES = "def remise(prix):\n    return prix * 0.9  # GARDE-BANC\n"
 REFUSE_AVANT = "def frais(prix):\n    return prix\n"
 REFUSE_APRES = "def frais(prix):\n    return prix + 5  # REFUSE-BANC\n"
 
+TOTAL_AVANT = "def total(prix):\n    return prix\n"
+TOTAL_APRES = "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOUR-BANC\n"
+NEUF_CONTENU = "TAUX = 0.2  # NEUF-BANC\n"
+
 
 def _decider_quotidien(corps, dossier, question):
-    """Scénario « quotidien-differences » : lire puis modifier deux fichiers, un geste par requête."""
+    """Scénarios « quotidien-differences » (lire puis modifier deux fichiers) et « quotidien-retour » (en modifier un, en
+    créer un), un geste par requête."""
     chemin = lambda nom: os.path.join(dossier, nom)
     modifier = lambda nom, avant, apres: ("edit", {"filePath": chemin(nom), "oldString": avant, "newString": apres})
     lire = lambda nom: ("read", {"filePath": chemin(nom)})
     gestes = [lire("garde.py"), lire("refuse.py"), modifier("garde.py", GARDE_AVANT, GARDE_APRES),
               modifier("refuse.py", REFUSE_AVANT, REFUSE_APRES)]
     fin = "DIFF-BANC Les deux fichiers sont modifiés."
+    if MOT_QUOTIDIEN + "retour" in question:
+        gestes = [lire("total.py"), modifier("total.py", TOTAL_AVANT, TOTAL_APRES),
+                  ("write", {"filePath": chemin("neuf.py"), "content": NEUF_CONTENU})]
+        fin = "RETOUR-BANC La taxe est ajoutée."
     fait = _resultats_depuis_la_demande(corps)
     outils = _outils_proposes(corps)
     if not outils or fait >= len(gestes):
