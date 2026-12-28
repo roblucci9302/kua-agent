@@ -87,8 +87,7 @@ function callProvider(
       {
         objective: params.query,
         search_queries: [params.query],
-        session_id: ctx.sessionID,
-        model_name: webSearchModelName(ctx.extra),
+        // kua_change: ni session_id ni model_name, le service ne reçoit que la question
       },
       "25 seconds",
       parallelAuthHeaders(keys.parallel), // kilocode_change
