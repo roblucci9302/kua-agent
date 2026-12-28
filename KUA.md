@@ -996,6 +996,7 @@ Marqués `kua_change` :
   `bac-arriere-plan.ts`, `arriere-plan.ts`, `bac-consignes.ts`, `bac-racines.ts` ; `kilo-sandbox/src/kua.ts` (les règles, pour le moteur et
   pour le système) ; `kilo-vscode/src/kua/bac-defaut.ts`, `src/shared/bac.ts` ; essais `opencode/test/kua/bac-*.test.ts`,
   `kilo-vscode/tests/unit/kua/bac.test.ts` et `sortie.test.ts`, `kua/essais-mac.sh`.
+  L'agent est guidé vers `$TMPDIR` pour ses fichiers provisoires : `/tmp`, que le bac laisse écrire, pose une carte.
   Écriture : projet, `/tmp`, dossier temporaire, nos caches, dossiers ajoutés par l'utilisateur (et, hors de git,
   les plans du moteur, dossier commun à tous ces projets : fermé aux lignes des commandes « / » et aux serveurs d'un projet,
   ouvert aux commandes de l'agent, `npm test` compris). Jamais : `.git`, les réglages de l'agent (`.kilo`, `kilo.json`…,
@@ -1672,6 +1673,11 @@ Marqués `kua_change` :
   minuterie au lieu de `setImmediate`, qui passait entre deux demandes dont les minuteries étaient déjà posées (l'essai
   `coalesces requests delivered by separate source-controller timers` de Kilo échouait par moments). Essai :
   `tests/unit/kua/lot-detail.test.ts`. À proposer à Kilo.
+- **Aucune image venue d'internet dans le panneau** : `kilo-vscode/src/webview-html-utils.ts`, `img-src` sans `https:`. Une image
+  écrite par l'agent dans sa réponse partait la chercher sans rien demander, avec tout ce que porte son adresse. Les images
+  jointes (`data:`) et celles de l'application s'affichent ; pour les autres, le texte de l'image à la place. Limite :
+  l'aperçu d'un fichier Markdown ouvert dans l'éditeur garde les règles de VS Code. Essais :
+  `tests/unit/kua/page-allegee.test.ts` ; essai de Kilo adapté : `tests/unit/webview-html.test.ts`.
 
 Retiré, pour qu'aucune automatisation de Kilo ne tourne ici :
 

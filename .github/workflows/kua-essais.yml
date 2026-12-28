@@ -297,7 +297,7 @@ jobs:
         kua bac : lecture >=4
         kua bac : https >=2
         kua sans accord >=18
-        kua sans carte >=33
+        kua sans carte >=34
         kua regle ecrite >=17
         kua arriere-plan ferme >=15
         kua reseau filtre >=14
