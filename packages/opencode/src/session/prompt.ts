@@ -1574,14 +1574,6 @@ export const layer = Layer.effect(
 
       while (true) {
         if (yield* control.paused(sessionID)) break // kua_change: stopped by a refusal in the family, no further model call
-        // kua_change start - the cut reply is being continued: its warning no longer holds
-        const coupee = coupures.aReprendre()
-        if (coupee) {
-          const ecrites = yield* MessageV2.parts(coupee).pipe(Effect.provideService(Database.Service, database))
-          for (const { id } of avertissementsDeCoupure(ecrites))
-            yield* sessions.removePart({ sessionID, messageID: coupee, partID: id })
-        }
-        // kua_change end
         yield* status.set(sessionID, { type: "busy" })
         yield* Effect.logInfo("loop", { "session.id": sessionID, step })
 
@@ -1885,6 +1877,14 @@ export const layer = Layer.effect(
           ]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
+          // kua_change start - the cut reply is being continued: its warning no longer holds
+          const coupee = coupures.aReprendre()
+          if (coupee) {
+            const ecrites = yield* MessageV2.parts(coupee).pipe(Effect.provideService(Database.Service, database))
+            for (const { id } of avertissementsDeCoupure(ecrites))
+              yield* sessions.removePart({ sessionID, messageID: coupee, partID: id })
+          }
+          // kua_change end
           const result = yield* handle.process({
             // kilocode_change start - keep Ask/Plan tool filtering hardened against session allows
             user: lastUser,

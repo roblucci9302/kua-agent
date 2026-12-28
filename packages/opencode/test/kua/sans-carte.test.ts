@@ -248,6 +248,7 @@ const EFFACENT = [
   'TMPDIR="$PWD"; rm -r "$TMPDIR/src"',
   'export TMP""DIR="$PWD"; rm -r "$TMPDIR/src"',
   '. ./verifier.sh && rm -rf "$TMPDIR/src"',
+  ': "${TMPDIR::=src}"; rm -r "$TMPDIR/vide"',
 ]
 const PUBLIENT = [
   "npm publish",
@@ -369,7 +370,10 @@ const SORTENT = [
   "cd src > absent/x; cat ../c.txt",
   "cd src < absent; cat ../c.txt",
   "cd src/*; cat ../c.txt",
+  'cd "src/*"; cat ../c.txt',
+  "cd 'src/[id]'; cat ../c.txt",
   "mv src lib; cd src; cat ../c.txt",
+  "cd src/vide && mv ../vide ../../vide && cat ../../c.txt",
   'export C""DPATH=/; cd src; cat ../c.txt',
 ]
 const SECRETS = [
@@ -379,6 +383,8 @@ const SECRETS = [
   "cat .envs/production && echo os.environ",
   "npm test && node essai.js src/.env.local",
   "node essai.js config/process.env",
+  "cat process.env",
+  "cat process.env.local",
   'node essai.js ".e"nv',
   "node essai.js < prod.env",
 ]

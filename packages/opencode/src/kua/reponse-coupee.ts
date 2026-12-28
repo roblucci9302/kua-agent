@@ -1,6 +1,6 @@
 // kua : une réponse arrêtée par sa longueur maximale n'est pas une fin. Le moteur redemande la suite tout seul, avec n'importe
 // quel modèle, sans rien écrire au nom de l'utilisateur. Chaque reprise est une demande payée comme une autre : après
-// `REPRISES_MAX` réponses coupées de suite, le tour s'arrête et l'avertissement de Kilo reste.
+// `REPRISES_MAX` réponses coupées de suite, il ne la redemande plus et l'avertissement de Kilo reste.
 import type { ModelMessage } from "ai"
 import { KiloSessionProcessor } from "@/kilocode/session/processor"
 import type { MessageV2 } from "@/session/message-v2"

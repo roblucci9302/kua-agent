@@ -246,8 +246,9 @@ export function ordinaire({ mots }: Commande) {
 
 /** `rm -r "$TMPDIR/essai"` : le bac donne à la commande un dossier temporaire à Kua, et l'agent y range ses propres essais. */
 const DU_TEMPORAIRE = /^"\$(?:TMPDIR|\{TMPDIR\})\/\w[\w@+-]*(?:\.[\w@+-]+)*"$/
-/** Une ligne qui nomme `TMPDIR` autrement que pour le lire a pu le changer ; celles-ci savent poser une variable sans la nommer. */
-const TEMPORAIRE_CHANGE = /(?<!\$\{?)TMPDIR/
+/** Une ligne qui nomme `TMPDIR` autrement que pour le lire (`$TMPDIR`, `${TMPDIR}`) a pu le changer. */
+const TEMPORAIRE_CHANGE = /(?<!\$\{?)TMPDIR|\$\{TMPDIR(?!\})/
+/** Celles-ci savent poser une variable sans que son nom se lise. */
 const POSENT_UNE_VARIABLE =
   /(?<![\w./-])(?:export|declare|typeset|readonly|local|integer|float|let|read|printf|getopts|mapfile|readarray|unset)\b/
 const temporaireSur = ({ texte, commandes }: Ligne) => {
@@ -263,8 +264,21 @@ const menage = ({ mots }: Commande) =>
 /** Un fichier de secrets nommé dans la ligne ; `process.env.X` n'en est pas un, ni un modèle à remplir. */
 const SECRETS = /(?<!(?<![\w/-])(?:process|(?:import\.)?meta))\.env(?:rc)?(?![a-z0-9]|\.(?:example|sample|template)(?![\w.-]))/i
 export const nommeUnSecret = (ligne: string) => SECRETS.test(nu(ligne))
-/** Les variables d'un programme, telles que JavaScript et Python les écrivent. */
-const VARIABLES = /(?<![\w/-])(?:(?:process|import\.meta)\.env|os\.environ)\b/g
+/**
+ * Les variables d'un programme, telles que JavaScript et Python les écrivent : `process.env.X`, `(process.env)`, ou ce que
+ * cherche `grep`. `cat process.env` lit un fichier de ce nom.
+ */
+const VARIABLES = new RegExp(
+  [
+    /(?<![\w/-])(?:process|import\.meta)\.env(?=\??\.[A-Z_]|\[)/,
+    /(?<=[(=]\s*|\.\.\.)process\.env\b(?!\.)/,
+    /(?<=\b(?:grep|rg)\s+(?:-\S+\s+)*)process\.env\b/,
+    /\bos\.environ\b/,
+  ]
+    .map(({ source }) => source)
+    .join("|"),
+  "g",
+)
 const sansFichierEnv = (ligne: string) => !nu(ligne).replace(VARIABLES, "").toLowerCase().includes(".env")
 
 // --- Le jugement d'une ligne ----------------------------------------------------------------------------------------

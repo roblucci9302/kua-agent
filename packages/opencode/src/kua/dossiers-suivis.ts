@@ -2,9 +2,8 @@
 // `cd src/a && …` puis `cd ../.. && …`, la ligne semblait sortir du projet, et demandait un accord pour rien.
 //
 // Deux `cd` sont crus, et eux seuls : celui qui ouvre la ligne, vers un vrai dossier écrit en clair (rien n'a pu le déplacer
-// avant lui), puis ceux qui remontent de là. Raté, celui qui remonte laisse le shell plus bas : un chemin qui reste dans le
-// projet depuis le haut y reste aussi depuis le bas. Après tout autre `cd`, chaque dossier déjà vu reste possible, et un
-// chemin qui sort du projet depuis l'un d'eux demande, comme chez Kilo.
+// avant lui), puis ceux qui remontent de là, puisque ces dossiers existent. Après tout autre `cd`, chaque dossier déjà vu
+// reste possible, et un chemin qui sort du projet depuis l'un d'eux demande, comme chez Kilo.
 import { accessSync, constants, realpathSync, statSync } from "node:fs"
 import path from "node:path"
 import type { Node } from "web-tree-sitter"
@@ -18,14 +17,17 @@ const CHANGENT_DE_DOSSIER = /\b(?:cd|pushd|popd|chdir)\b/g
 const EXPANSIONS = /\$\{\w*\}|\$\w+/g
 /** Un mot que le shell doit d'abord transformer. */
 const A_TRANSFORMER = /[\\"'`$*?{~]/
-/** Un dossier que le shell prend tel quel : ni option, ni joker, ni variable. */
-const LITTERAL = /^(?:[\w./@][\w./@+-]*|"[^"$`\\!~+-][^"$`\\!]*"|'[^'~+-][^']*')$/
+/** Un dossier que le shell prend tel quel : ni option, ni variable, ni joker, même entre guillemets, car la lecture s'y arrête. */
+const LITTERAL = /^(?:[\w./@][\w./@+-]*|"[^"$`\\!~+*?[-][^"$`\\!*?[]*"|'[^'~+*?[-][^'*?[]*')$/
+/** Un dossier déplacé sous le shell : `..` n'y mène plus là où son nom le disait. */
+const DEPLACE = /(?:^|\/)mv$/
 
 /** On ne suit une ligne que si chaque changement de dossier y est écrit en clair, une fois, comme une commande. */
 function seSuit(ligne: Node): boolean {
   if (ligne.descendantsOfType(REJOUENT).length > 0) return false
   const noms = ligne.descendantsOfType("command_name").map((nom) => nom?.text ?? "")
   if (noms.some((nom) => JOUENT_UN_TEXTE.has(nom) || (A_TRANSFORMER.test(nom) && !NOM_EN_CLAIR.test(nom)))) return false
+  if (noms.some((nom) => DEPLACE.test(nom))) return false
   const enClair = noms.filter((nom) => nom !== "" && nom.replace(CHANGENT_DE_DOSSIER, "") === "").length
   const cites = sansGuillemets(ligne.text).replace(EXPANSIONS, "").match(CHANGENT_DE_DOSSIER)?.length ?? 0
   return cites === enClair
