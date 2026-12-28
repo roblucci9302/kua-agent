@@ -387,8 +387,8 @@ export function gardeDesMarques(avant: string, propose: string) {
   if (compter(propose) > compter(avant)) throw new Error(REFUS)
 }
 
-/** Les outils qui lancent une commande, ou appellent eux-mêmes un outil MCP. Les autres peuvent citer la marque. */
-const LANCEURS = new Set(["bash", "background_process", "execute"])
+/** Les outils qui lancent, écrivent un carnet, ou appellent eux-mêmes un outil MCP. Les autres peuvent citer la marque. */
+const LANCEURS = new Set(["bash", "background_process", "execute", "notebook_edit", "notebook_execute"])
 
 /** Une commande, ou un outil MCP (sans nom ici) : Kua ne voit pas ce qu'ils écrivent, et refuse donc l'appel avant toute carte. */
 export function gardeDeLAppel(args: unknown, outil?: string) {

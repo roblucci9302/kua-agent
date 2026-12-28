@@ -41,7 +41,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "Kua ne vérifie plus le TypeScript et le JavaScript que l'agent écrit dans ce projet : le vérificateur s'est arrêté, ou le projet est trop gros pour lui. L'agent continue sans ses remarques.",
     "kua.projet.secrets":
       "Kua n'a pas pu tout vérifier pour masquer les secrets de ce projet : {{noms}}. Un dossier qu'il ne peut pas lister, un fichier qu'il ne peut pas lire en entier ou hors du projet ne sont pas vérifiés : ce qu'ils contiennent n'est pas masqué au modèle.",
-    "kua.projet.secretsBornes": "le reste du projet, qui a trop de dossiers ou de fichiers de secrets, ou des dossiers trop profonds",
+    "kua.projet.secretsBornes": "le reste du projet, qui a trop de dossiers ou de fichiers de secrets",
     "kua.projet.nomDeFichier": "un fichier au nom inhabituel",
     "kua.projet.nomDeProgramme": "un programme au nom inhabituel",
     "kua.projet.nomDeVerificateur": "un vérificateur au nom inhabituel",
@@ -149,7 +149,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "Kua no longer checks the TypeScript and JavaScript that the agent writes in this project: the checker stopped, or the project is too large for it. The agent keeps working without its remarks.",
     "kua.projet.secrets":
       "Kua could not check everything to hide this project's secrets: {{noms}}. A folder it cannot list, or a file it cannot read whole or outside the project, is not checked: what it holds is not hidden from the model.",
-    "kua.projet.secretsBornes": "the rest of the project, which has too many folders or files of secrets, or folders too deep",
+    "kua.projet.secretsBornes": "the rest of the project, which has too many folders or files of secrets",
     "kua.projet.nomDeFichier": "a file with an unusual name",
     "kua.projet.nomDeProgramme": "a program with an unusual name",
     "kua.projet.nomDeVerificateur": "a checker with an unusual name",

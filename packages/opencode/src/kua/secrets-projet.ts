@@ -21,7 +21,6 @@ import { avertir } from "./projet-textes"
 import { estFichierDeSecrets, lire, Masque, type Valeur } from "./secrets"
 import { fichiersAcceptes } from "./secrets-accord"
 
-const PROFONDEUR = 4
 const FICHIERS_MAX = 50
 const TAILLE_MAX = 256 * 1024
 /** Au-delà, l'agent attendrait le parcours : les dossiers et fichiers rencontrés, et des millisecondes. */
@@ -30,7 +29,7 @@ const PARCOURS_MAX = { entrees: 50_000, duree: 2_000 }
 const LOT = 64
 const EXCLUS = new Set(["node_modules", ".git"])
 const ABSENT = ["ENOENT", "ENOTDIR"]
-/** Ce que le projet a de trop, ou de trop profond, dit sans nommer un fichier. */
+/** Ce que le projet a de trop, dit sans nommer un fichier. */
 const BORNES = Symbol()
 type Souci = string | typeof BORNES
 
@@ -130,7 +129,7 @@ export class SecretsDuProjet {
     const maison = reel(os.homedir())
     const trouves: string[] = []
     const vus = new Set(this.dossiers)
-    const file = this.dossiers.map((chemin) => ({ chemin, profondeur: 0 }))
+    const file = [...this.dossiers]
     let entrees = 0
     let complet = false
     const marcher = async () => {
@@ -138,8 +137,8 @@ export class SecretsDuProjet {
         if (entrees > this.bornes.entrees || performance.now() >= fin) return
         const lot = file.slice(rang, rang + LOT)
         rang += lot.length
-        const listes = await Promise.all(lot.map(({ chemin }) => this.lister(chemin)))
-        for (const [ici, { chemin: dossier, profondeur }] of lot.entries())
+        const listes = await Promise.all(lot.map((chemin) => this.lister(chemin)))
+        for (const [ici, dossier] of lot.entries())
           for (const entree of listes[ici] ?? []) {
             entrees++
             const chemin = path.join(dossier, entree.name)
@@ -150,8 +149,8 @@ export class SecretsDuProjet {
             if (EXCLUS.has(entree.name) || vus.has(chemin)) continue
             vus.add(chemin)
             // Ouvert sur le dossier personnel, Kua ferait demander par macOS l'accès à chacun de ses dossiers.
-            if (profondeur === PROFONDEUR || contient(dossier, maison)) this.soucis.add(BORNES)
-            else file.push({ chemin, profondeur: profondeur + 1 })
+            if (contient(dossier, maison)) this.soucis.add(BORNES)
+            else file.push(chemin)
           }
       }
       complet = true

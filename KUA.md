@@ -749,8 +749,9 @@ Modifié :
     collé ou joint (`session/prompt.ts`) : fichier nommé par un agent dans la consigne d'un autre, lignes « ! » et fichiers
     d'une commande « / » ou d'une compétence. La provenance « utilisateur » est donnée par les routes de l'application ; sans
     elle, on masque. Un fichier ajouté à une commande « / » confiée à un agent secondaire perd cette provenance : il est masqué.
+    Une valeur tapée dans l'objectif de `/goal` est masquée quand le moteur répète cet objectif.
   - Les valeurs viennent de `.env*` (sauf les modèles à remplir), `credentials.json`, `service-account*.json`, `*.pem`, `*.key`
-    et `.npmrc`, sous la racine du projet et le dossier de la conversation : quatre dossiers de profondeur, 50 fichiers,
+    et `.npmrc`, sous la racine du projet et le dossier de la conversation, à toute profondeur : 50 fichiers,
     256 Ko chacun, 50 000 entrées et deux secondes par parcours. Ce qui dépasse, un dossier qui ne se liste pas et un fichier
     qui ne se lit pas ou n'est pas un texte (sauf `*.key`) se disent une fois à l'agent et à l'utilisateur ; ce qui est déjà
     connu reste masqué. Les dossiers sont parcourus avant chaque demande au modèle et après un outil qui a pu écrire ou lancer
@@ -761,8 +762,8 @@ Modifié :
   - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
     qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux
     fichiers, ne laisse rien passer.
-  - `edit`, `write` et `apply_patch` refusent d'ajouter la marque ; une commande ou un outil MCP dont l'appel la contient est
-    refusé, sans carte. Une commande qui écrit autrement que par la marque n'est pas couverte.
+  - `edit`, `write` et `apply_patch` refusent d'ajouter la marque ; une commande, un carnet ou un outil MCP dont l'appel la
+    contient est refusé, sans carte. Une commande qui écrit autrement que par la marque n'est pas couverte.
   - Modifié (`kua_change`) : `session/{processor,prompt,tools}.ts`, `kilocode/session/prompt.ts` et `permission/index.ts`
     (l'accord, la provenance), `server/routes/instance/httpapi/handlers/session.ts` et `kilo-sessions/remote-sender.ts` (la
     provenance), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
