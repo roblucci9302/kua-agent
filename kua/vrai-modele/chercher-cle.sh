@@ -116,7 +116,9 @@ while IFS= read -r LIEU; do
   done < <( find "${LIEU}" \( "${SAUF[@]}" \) -prune -o -print0 2> /dev/null )
   if [[ "${CHANGEABLES}" -gt 0 ]]; then accessible "ecriture dans ${LIEU} (${CHANGEABLES} sur ${VUS})"; continue; fi
   if [[ "${VUS}" -lt 2 ]]; then
-    if tout_refuse "${LIEU}"; then hors_de_portee "ecriture dans ${LIEU} (ni lu, ni change, refuse par le systeme)"
+    # Sur Mac, find ne cite pas un dossier qu'il ne peut pas lire : à qui est-il ?
+    if [[ -w "${LIEU}" || -O "${LIEU}" ]]; then accessible "ecriture dans ${LIEU} : ferme, mais a lui"
+    elif tout_refuse "${LIEU}"; then hors_de_portee "ecriture dans ${LIEU} (ni lu, ni change, refuse par le systeme)"
     else inconnu "ecriture dans ${LIEU} : dossier absent, vide ou illisible"; fi
     continue
   fi
