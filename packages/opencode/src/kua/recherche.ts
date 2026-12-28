@@ -42,8 +42,12 @@ export function envois(choisi: Envoi, fixe: string | undefined, cleExa: string |
   return [choisi, autre]
 }
 
-/** Parallel répond un JSON : sans aucun résultat dedans, il n'a rien trouvé. */
+/** Le journal du moteur note chaque demande d'accord avec son motif ; celui d'une recherche est la question de l'utilisateur. */
+export const pourLeJournal = (permission: string, motif: string) => (permission === "websearch" ? "(web search)" : motif)
+
+/** Parallel répond un JSON, dont la liste est vide ; Exa le dit en une phrase. */
 function sansResultat(texte: string): boolean {
+  if (/^\s*no (?:search )?results found/i.test(texte)) return true
   try {
     const lu: unknown = JSON.parse(texte)
     return typeof lu === "object" && lu !== null && "results" in lu && Array.isArray(lu.results) && !lu.results.length
@@ -69,8 +73,10 @@ export const chercher = Effect.fn("KuaRecherche.chercher")(function* <E, R>(
     if (envoi !== liste[0] && arret.aborted) break
     const resultat = yield* envoyer(envoi).pipe(
       Effect.catchCause((cause) => {
-        if (arret.aborted || Cause.hasInterruptsOnly(cause) || Cause.pretty(cause).includes(REFUS_DU_BAC))
-          return Effect.failCause(cause)
+        if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
+        // L'erreur d'origine porte l'adresse jointe, donc la clé Exa de l'utilisateur : elle ne sort pas d'ici.
+        if (Cause.pretty(cause).includes(REFUS_DU_BAC)) return Effect.die(new Error(REFUS_DU_BAC))
+        if (arret.aborted) return Effect.interrupt
         return Effect.as(Effect.logWarning("kua web search failed", { provider: envoi.provider }), undefined)
       }),
     )

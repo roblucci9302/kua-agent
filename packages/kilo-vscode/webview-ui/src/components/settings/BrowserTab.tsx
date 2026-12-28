@@ -89,7 +89,8 @@ const BrowserTab: Component = () => {
             tag={() => t("settings.config.scope.global")}
             last={!overridden()}
           >
-            <Switch checked={globalConfig().web_search ?? false} onChange={updateWebsearch} hideLabel>
+            {/* kua_change: offered to every model in Kua unless turned off */}
+            <Switch checked={globalConfig().web_search ?? true} onChange={updateWebsearch} hideLabel>
               {t("settings.webTools.webSearch.title")}
             </Switch>
           </SettingsRow>

@@ -1795,10 +1795,11 @@ vide : la même recherche part une fois à l'autre service. Les deux en panne : 
 le texte des services ; si l'un des deux a répondu sans rien trouver, il dit qu'il n'y a rien. Pas de bascule quand `KILO_WEBSEARCH_PROVIDER` fixe un service, quand l'agent est arrêté ou quand le
 bac refuse le réseau.
 À nous : `opencode/src/kua/recherche.ts` ; essais `recherche.test.ts`. Modifié : `opencode/src/tool/` `websearch.ts`,
-`mcp-websearch.ts` (`isError`), `registry.ts` ; textes courts dans `src/kua/courts/fichiers.ts`.
+`mcp-websearch.ts` (`isError`), `registry.ts` ; `permission/index.ts` (le journal tait la question) ; `BrowserTab.tsx`
+(l'interrupteur, allumé d'origine) ; textes courts dans `src/kua/courts/fichiers.ts`.
 Limites connues. La question est envoyée à ces services, et aux deux quand le premier est en panne. Ils sont gratuits et
-limitent le débit ; une recherche par notre serveur viendra plus tard. Au pire, deux délais de 25 secondes. L'interrupteur
-« websearch » des Réglages, hérité de Kilo, se montre éteint tant que rien n'est écrit, alors que l'outil est offert.
+limitent le débit ; une recherche par notre serveur viendra plus tard. Au pire, deux délais de 25 secondes. Un réglage
+« tout permettre » rangé sur une conversation cache encore une permission qui nomme un site : une question de trop.
 
 ## Construire puis assembler
 

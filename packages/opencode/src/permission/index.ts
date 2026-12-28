@@ -23,6 +23,7 @@ import { ExternalDirectoryPermission } from "@/kilocode/permission/external-dire
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
 import { suffit } from "@/kua/pages" // kua_change: M12c-2
+import { pourLeJournal } from "@/kua/recherche" // kua_change: a search is not written to the log
 import { ceder, neeDUneRegle, permisSansCarte, sansMarque } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
 
@@ -308,7 +309,8 @@ const layer = Layer.effect(
       const forceAsk = request.metadata?.["skillShell"] === true || request.metadata?.["sandboxEscalation"] === true // kilocode_change
       for (const pattern of request.patterns) {
         const rule = decider(request.permission, pattern, { ruleset, projet, ligne }, approved, local) // kilocode_change — include session-scoped rules // kua_change: M12b-2
-        yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
+        // kua_change: a search is not written to the log
+        yield* Effect.logInfo("evaluated", { permission: request.permission, pattern: pourLeJournal(request.permission, pattern), action: rule })
         // kilocode_change start — saved/session approvals cannot override hard Ask/Plan denials
         if (veto(request.permission, pattern, hardRuleset)) {
           return yield* new DeniedError({ ruleset: subset(request.permission, hardRuleset ?? []) })
@@ -378,7 +380,8 @@ const layer = Layer.effect(
         always: skill ? [skill] : gardable ? request.always : [], // kilocode_change - persist only the exact global skill subtree // kua_change: M12c-c, `gardable`
         tool: request.tool,
       }
-      yield* Effect.logInfo("asking", { id, permission: info.permission, patterns: info.patterns })
+      // kua_change: a search is not written to the log
+      yield* Effect.logInfo("asking", { id, permission: info.permission, patterns: info.patterns.map((un) => pourLeJournal(info.permission, un)) })
 
       const deferred = yield* Deferred.make<void, RejectedError | CorrectedError>()
       const attente: PendingEntry = { info, ruleset, hardRuleset, projet, ligne, deferred } // kua_change: M12c-a, read back below
