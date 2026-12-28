@@ -44,7 +44,7 @@ export type OutilsRefus = { git: Git; hote?: HoteRefus; log?: (...args: unknown[
 
 type Changement = { patch?: string; status?: "added" | "deleted" | "modified" }
 type Demande = OutilsRefus & { dossier: string; fichier: string }
-type Cible = Demande & { depot: boolean; racine: string; chemin: string; relatif: string; index: boolean }
+type Cible = Demande & { depot: boolean; neuf: boolean; racine: string; chemin: string; relatif: string; index: boolean }
 /** `octets` absents : pas de fichier. `index` : ce que git a de préparé pour lui, comme `ls-files --stage -z` le dit. */
 type Etat = { octets?: Buffer; mode: number; index: string }
 
@@ -59,6 +59,8 @@ const ABSENT: Etat = { mode: 0, index: "" }
 const enCours = new Set<string>()
 const non = (cas: Cas): Refus => ({ ok: false, cas })
 
+const existe = (chemin: string) => lstatSync(chemin, { throwIfNoEntry: false }) !== undefined
+
 /** Le fichier, dans le projet et sans lien en chemin. Git nomme depuis la racine du dépôt, qui peut être au-dessus. */
 function viser(d: Demande, index: boolean): Cible | Cas {
   const segments = d.fichier.split(/[\\/]/)
@@ -66,16 +68,17 @@ function viser(d: Demande, index: boolean): Cible | Cas {
   const projet = reel(d.dossier)
   const depot = racineGit(projet)
   const racine = depot ?? projet
-  const places = [...new Set([racine, projet])].map((base) => path.join(base, d.fichier))
-  const [chemin, autre] = places.filter((c) => c !== projet && contient(projet, c))
-  if (!chemin) return "interdit"
-  // Un fichier neuf est nommé depuis le dossier ouvert : « app/x.py » peut alors en désigner deux, et Kua ne devine pas.
-  if (autre && lstatSync(autre, { throwIfNoEntry: false })) return "illisible"
+  // Un fichier neuf est nommé depuis le dossier ouvert : « x.py » peut alors en désigner deux, et Kua ne devine pas.
+  const [auSommet, dedans] = [path.join(racine, d.fichier), path.join(projet, d.fichier)]
+  const neuf = dedans !== auSommet && existe(dedans)
+  if (neuf && existe(auSommet)) return "illisible"
+  const chemin = neuf ? dedans : auSommet
+  if (chemin === projet || !contient(projet, chemin)) return "interdit"
   // Par la nature de chaque dossier, pas par son nom : le disque peut écrire un accent autrement que git.
   for (let ici = path.dirname(chemin); ici !== projet && ici !== path.dirname(ici); ici = path.dirname(ici))
     if (lstatSync(ici, { throwIfNoEntry: false })?.isSymbolicLink()) return "interdit"
   const relatif = path.relative(racine, chemin).split(path.sep).join("/")
-  return { ...d, git: d.hote?.git ?? d.git, depot: !!depot, racine, chemin, relatif, index }
+  return { ...d, git: d.hote?.git ?? d.git, depot: !!depot, neuf, racine, chemin, relatif, index }
 }
 
 // Les noms passent tels quels : sur Mac, git recompose sinon les accents de ses arguments, et ne trouve plus le fichier.
@@ -250,8 +253,8 @@ const droits = (mode: number, executable: boolean) => (executable ? mode | 0o111
 type Entree = { executable: boolean; objet: string; index: string }
 
 /** Ce que ce commit a pour ce fichier ; `index` : comme `ls-files --stage -z` le dirait. */
-async function dansLeCommit(c: Cible, commit: string): Promise<Entree | undefined> {
-  const lu = await git(c, ["ls-tree", "-z", commit, "--", c.relatif])
+async function dansLeCommit(c: Cible, commit: string, nom = c.relatif): Promise<Entree | undefined> {
+  const lu = await git(c, ["ls-tree", "-z", commit, "--", nom])
   if (!lu) return undefined
   const [, mode, sorte, objet] = /^(\d{6}) (\w+) ([0-9a-f]+)\t/.exec(lu) ?? []
   if (sorte !== "blob" || !objet || !mode?.startsWith("100")) throw new Arret("interdit") // un lien, un dossier ou un autre dépôt
@@ -264,6 +267,8 @@ export async function retablir(d: Demande & { base: string }): Promise<Refus> {
   if (typeof c === "string") return non(c)
   return avecRetour(c, async (avant) => {
     const depart = (await git(c, ["merge-base", "HEAD", d.base])).trim()
+    // Ce nom est aussi celui d'un fichier supprimé, au sommet du dépôt.
+    if (c.neuf && (await dansLeCommit(c, depart, d.fichier))) return "illisible"
     const entree = await dansLeCommit(c, depart)
     if (!entree) return memes(avant, ABSENT) ? "deja" : ABSENT
     const { executable, objet } = entree

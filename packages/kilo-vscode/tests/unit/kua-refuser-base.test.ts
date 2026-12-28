@@ -247,6 +247,19 @@ describe("kua refuser base", () => {
     expect([lire(dossier, "app/x.txt"), lire(dossier, "app/app/x.txt")]).toEqual(["à moi\n", "neuf\n"])
   })
 
+  it("dossier ouvert sous celui du dépôt : un fichier neuf y est retiré, sauf si son nom est aussi celui d'un disparu", async () => {
+    const dossier = depot({ "x.txt": "départ\n", "app/b.txt": "b\n" })
+    const { fichier, annonces } = outils()
+    ecrire(dossier, "app/neuf.txt", "agent\n")
+    expect((await fichier(path.join(dossier, "app"), "neuf.txt")).ok).toBe(true)
+    expect(lire(dossier, "app/neuf.txt")).toBeUndefined()
+    rmSync(path.join(dossier, "x.txt"))
+    ecrire(dossier, "app/x.txt", "à moi\n")
+    expect((await fichier(path.join(dossier, "app"), "x.txt")).ok).toBe(false)
+    expect(annonces[1]?.refus.cas).toBe("illisible")
+    expect(lire(dossier, "app/x.txt")).toBe("à moi\n")
+  })
+
   it("un nom accentué rangé en deux signes est rétabli, pas supprimé", async () => {
     const nom = "été.txt".normalize("NFD")
     const dossier = depot({ "b.txt": "b\n" })
@@ -274,6 +287,9 @@ describe("kua refuser base", () => {
 
   it("le fichier rétabli a les fins de ligne que git lui donne", async () => {
     const dossier = depot({ ".gitattributes": "*.txt text eol=crlf\n", "a.txt": "a\nb\n" })
+    // Le fichier que git a posé lui-même, comme dans un vrai projet : il en a noté la taille.
+    rmSync(path.join(dossier, "a.txt"))
+    lancer(dossier, "checkout", "--", "a.txt")
     ecrire(dossier, "a.txt", "agent\r\n")
     expect((await outils().fichier(dossier, "a.txt")).ok).toBe(true)
     expect(lire(dossier, "a.txt")).toBe("a\r\nb\r\n")

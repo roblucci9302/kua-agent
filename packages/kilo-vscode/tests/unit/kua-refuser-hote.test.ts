@@ -66,7 +66,7 @@ describe("kua refuser hote", () => {
       montrer(chemin, false)
       expect([page, (await source.revert?.("a.txt"))?.ok]).toEqual([page, true])
       expect(lire(dossier, "a.txt")).toBe("départ\n")
-      source.dispose()
+      source.dispose?.()
       catalogue.dispose()
     }
   })
