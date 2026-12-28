@@ -9,14 +9,15 @@ import { WorktreeDiffReverter } from "../../src/diff/shared/reverter"
 import type { HoteRefus } from "../../src/kua/refuser"
 import { depot, dossierNeuf, ecrire, gitAbsent, hote, lancer, lire, morceauxDe, ranger, restes, vraiGit } from "./kua/decor-refuser"
 
-/** Un git pendant lequel il se passe autre chose : `geste` a lieu une fois, quand Kua cherche le départ de la branche. */
-function gitPendant(geste: () => void): GitOps {
+/** Un git pendant lequel il se passe autre chose : `geste` a lieu une fois, juste après cette commande de Kua. */
+function gitPendant(geste: () => void, commande = "merge-base"): GitOps {
   const git = vraiGit()
   const vrai = git.execGit.bind(git)
   const reste = [geste]
   git.execGit = async (args, cwd, options) => {
-    if (args.includes("merge-base")) reste.pop()?.()
-    return vrai(args, cwd, options)
+    const fait = await vrai(args, cwd, options)
+    if (args.includes(commande)) reste.pop()?.()
+    return fait
   }
   return git
 }
@@ -202,6 +203,75 @@ describe("kua refuser base", () => {
     expect([lire(dossier, "a.txt"), lancer(dossier, "show", ":a.txt")]).toEqual(["à moi\n", "à moi\n"])
   })
 
+  it("ce que l'utilisateur prépare pendant que Kua écrit dans l'index reste préparé", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    ecrire(dossier, "a.txt", "ancien\n")
+    lancer(dossier, "add", "a.txt")
+    const geste = () => {
+      ecrire(dossier, "a.txt", "nouveau\n")
+      lancer(dossier, "add", "a.txt")
+    }
+    const { fichier, annonces } = outils({ git: gitPendant(geste, "--index-info") })
+    expect((await fichier(dossier, "a.txt")).ok).toBe(false)
+    expect(annonces[0]?.refus.cas).toBe("change")
+    expect([lire(dossier, "a.txt"), lancer(dossier, "show", ":a.txt")]).toEqual(["nouveau\n", "nouveau\n"])
+  })
+
+  it("ce qui n'existait que préparé dans git est mis de côté aussi", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    ecrire(dossier, "a.txt", "préparé seulement\n")
+    lancer(dossier, "add", "a.txt")
+    rmSync(path.join(dossier, "a.txt"))
+    const { fichier, annonces } = outils({ hote: { coffre: dossierNeuf() } })
+    expect((await fichier(dossier, "a.txt")).ok).toBe(true)
+    expect(lire(annonces[0]?.refus.copie ?? "", "git-a.txt")).toBe("préparé seulement\n")
+  })
+
+  it("supprimé dans un commit de la branche, puis recréé : rétabli, il quitte la page", async () => {
+    const dossier = depot({ "a.txt": "départ\n" })
+    lancer(dossier, "rm", "-q", "a.txt")
+    lancer(dossier, "commit", "-q", "-m", "sans a")
+    ecrire(dossier, "a.txt", "autre\n")
+    expect((await outils().fichier(dossier, "a.txt")).ok).toBe(true)
+    expect(lire(dossier, "a.txt")).toBe("départ\n")
+    expect(lancer(dossier, "diff", "--name-only", "base")).toBe("")
+  })
+
+  it("un nom qui peut désigner deux fichiers : Kua ne devine pas", async () => {
+    const dossier = depot({ "app/x.txt": "départ\n" })
+    ecrire(dossier, "app/x.txt", "à moi\n")
+    ecrire(dossier, "app/app/x.txt", "neuf\n")
+    const { fichier, annonces } = outils()
+    expect((await fichier(path.join(dossier, "app"), "app/x.txt")).ok).toBe(false)
+    expect(annonces[0]?.refus.cas).toBe("illisible")
+    expect([lire(dossier, "app/x.txt"), lire(dossier, "app/app/x.txt")]).toEqual(["à moi\n", "neuf\n"])
+  })
+
+  it("un nom accentué rangé en deux signes est rétabli, pas supprimé", async () => {
+    const nom = "été.txt".normalize("NFD")
+    const dossier = depot({ "b.txt": "b\n" })
+    ecrire(dossier, nom, "départ\n")
+    lancer(dossier, "-c", "core.precomposeunicode=false", "add", "-A")
+    lancer(dossier, "commit", "-q", "-m", "accent")
+    lancer(dossier, "branch", "-f", "base")
+    lancer(dossier, "config", "core.precomposeunicode", "true")
+    ecrire(dossier, nom, "agent\n")
+    expect((await outils().fichier(dossier, nom)).ok).toBe(true)
+    expect(lire(dossier, nom)).toBe("départ\n")
+  })
+
+  it("un fichier renommé par la seule casse n'est pas remplacé sous son ancien nom", async () => {
+    const dossier = depot({ "Lire.md": "départ\n" })
+    lancer(dossier, "mv", "-f", "Lire.md", "LIRE.md")
+    ecrire(dossier, "LIRE.md", "à moi\n")
+    // Seul un disque qui ignore la casse, celui d'un Mac, confond les deux noms : ailleurs, l'ancien revient à côté.
+    const confond = lire(dossier, "Lire.md") !== undefined
+    const { fichier, annonces } = outils()
+    await fichier(dossier, "Lire.md")
+    expect(annonces[0]?.refus.cas).toBe(confond ? "present" : "fait")
+    expect(lire(dossier, "LIRE.md")).toBe("à moi\n")
+  })
+
   it("le fichier rétabli a les fins de ligne que git lui donne", async () => {
     const dossier = depot({ ".gitattributes": "*.txt text eol=crlf\n", "a.txt": "a\nb\n" })
     ecrire(dossier, "a.txt", "agent\r\n")
@@ -216,8 +286,9 @@ describe("kua refuser base", () => {
     ecrire(dossier, "a.txt", "à moi\n")
     const { fichier, annonces } = outils({ hote: { coffre } })
     await fichier(dossier, "a.txt")
-    expect(readFileSync(annonces[0]?.refus.copie ?? "", "utf8")).toBe("à moi\n")
-    expect(statSync(annonces[0]?.refus.copie ?? "").mode & 0o777).toBe(0o600)
+    const copie = path.join(annonces[0]?.refus.copie ?? "", "a.txt")
+    expect(readFileSync(copie, "utf8")).toBe("à moi\n")
+    expect(statSync(copie).mode & 0o777).toBe(0o600)
     await annonces[0]?.refus.annuler?.()
     expect(readdirSync(coffre)).toEqual([])
   })

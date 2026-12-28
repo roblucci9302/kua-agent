@@ -249,6 +249,12 @@ describe("kua refuser morceau", () => {
     }
   })
 
+  it("fichier supprimé que git range autrement que sur le disque : recréé tel qu'il était sur le disque", async () => {
+    const dossier = depot({ ".gitattributes": "*.txt text working-tree-encoding=UTF-16LE\n" })
+    expect((await demander(dossier, changement("a.txt", "é\n", undefined))).cas).toBe("fait")
+    expect(readFileSync(path.join(dossier, "a.txt"))).toEqual(Buffer.from("é\n", "utf16le"))
+  })
+
   it("un fichier créé par l'agent, enregistré par l'utilisateur pendant la lecture : gardé", async () => {
     const dossier = depot({})
     const vu = changement("neuf.txt", undefined, "de l'agent\n")

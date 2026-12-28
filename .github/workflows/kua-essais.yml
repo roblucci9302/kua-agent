@@ -88,9 +88,9 @@ jobs:
         kua après un refus >=8
         kua refus arrete >=8
         kua balises >=11
-        kua refuser morceau >=23
+        kua refuser morceau >=24
         kua refuser demande >=4
-        kua refuser base >=20
+        kua refuser base >=26
         kua refuser ecran >=6
         kua refuser hote >=4
     steps:
@@ -550,6 +550,12 @@ jobs:
         env:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
         run: kua/essais-mac.sh "${RUNNER_TEMP}/essais-mac.txt"
+
+      # Sur un Mac aussi : son disque ignore la casse, et ecrit les accents autrement que git.
+      - name: Refuser un changement sans rien perdre
+        if: ${{ !cancelled() }}
+        working-directory: packages/kilo-vscode
+        run: bun test tests/unit/kua-refuser-base.test.ts tests/unit/kua-refuser-morceau.test.ts tests/unit/kua-refuser-hote.test.ts
 
       # Les seuls essais du moteur qui joignent internet, a part : un registre en panne s'y lit « pas pu verifier ».
       - name: Reseau filtre, devant de vrais sites
