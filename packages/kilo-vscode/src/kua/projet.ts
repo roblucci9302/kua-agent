@@ -47,6 +47,8 @@ function phrase(avis: Record<string, unknown>, t: Traduire): string | undefined 
     const nom = nommer([avis.nom], t("kua.projet.nomDeValeur"))
     return t("kua.projet.reference", { nom, reglages: String(avis.reglages) })
   }
+  // Celui que Kua lance de lui-même (erreurs-de-code.ts) avait démarré : il s'est arrêté, ou le projet est trop gros.
+  if (avis.sorte === "verificateur" && avis.arrete === true) return t("kua.projet.verificateurArrete")
   if (avis.sorte === "verificateur")
     return t("kua.projet.verificateur", { nom: nommer([avis.nom], t("kua.projet.nomDeVerificateur")) })
   if (avis.sorte !== "programmes") return undefined

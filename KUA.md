@@ -1650,7 +1650,8 @@ Marqués `kua_change` :
   plus ancien oublié d'abord ; un fichier de plus d'un million de caractères n'est pas vérifié ; au-delà de 4 000 fichiers, de trois retards de suite ou d'un second
   arrêt, il est coupé pour ce projet et l'utilisateur l'apprend. Un message cite le projet : il tient sur une ligne de 400
   caractères, et ses chevrons deviennent `‹ ›`, pour ne fermer aucune balise.
-  À nous : `opencode/src/kua/erreurs-de-code.ts` (les règles), `tsserver.ts` (le programme), une phrase de `projet-textes.ts`.
+  À nous : `opencode/src/kua/erreurs-de-code.ts` (les règles), `tsserver.ts` (le programme), une phrase de `projet-textes.ts` ;
+  `kilo-vscode/src/kua/erreurs-de-code.ts` (les deux chemins), posés par `services/cli-backend/server-manager.ts`.
   Modifié, sous `opencode/src/` : `lsp/lsp.ts`, `tool/write.ts`, `tool/edit.ts`, `tool/apply_patch.ts`, `kilocode/process/env.ts`.
   Essais : `opencode/test/kua/erreurs-de-code.test.ts` (faux programme, puis le vrai du dépôt), `erreurs-de-code-reel.test.ts` (vrai bac).
   Limites. TypeScript et JavaScript seulement, hors projets Deno ; les erreurs causées dans un fichier que l'agent n'a pas écrit

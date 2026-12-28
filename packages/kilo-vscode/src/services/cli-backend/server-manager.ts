@@ -11,6 +11,7 @@ import { creerAcces, type PriseSurMoteur } from "../../kua/acces" // kua_change
 import { ensureServerCwd, scanServerPort } from "./server-utils"
 import { DELAI_DERNIER_RECOURS_MS, surveillerDemarrage } from "../../kua/demarrage" // kua_change
 import { appliquerCoupures } from "../../kua/coupures" // kua_change
+import { programmeDeVerification } from "../../kua/erreurs-de-code" // kua_change
 import { binaireMoteur } from "../../kua/noms" // kua_change
 
 export interface ServerInstance {
@@ -180,6 +181,8 @@ export class ServerManager {
           ...extraEnv,
           KILO_TELEMETRY_HOST_DISABLED: vscode.env.isTelemetryEnabled ? "0" : "1",
           KILO_EXPERIMENTAL_CLAUDE_MIGRATION: claudeMigration,
+          // M12b-3c : après l'environnement de l'utilisateur, pour qu'il ne choisisse pas le programme lancé
+          ...programmeDeVerification({ appRoot: vscode.env.appRoot, executable: process.execPath, plateforme: process.platform }),
         }, acces),
         // kua_change end
         stdio: ["ignore", "pipe", "pipe"],
