@@ -83,7 +83,8 @@ jobs:
         run: |
           node --test --test-timeout=120000 kua/essais/garde-fuite.test.mjs kua/vrai-modele/essais/workflow.test.mjs kua/qualite/relecture/essais/*.test.mjs
 
-      # Range chaque compte rendu sous le nom de son modele : seances/1/<modele>/taches/<tache>/projet.
+      # Range chaque compte rendu sous le nom de son modele : seances/1/<modele>/taches/<tache>/projet,
+      # et mesures.json a cote, qui dit si la seance est allee a son terme.
       - name: Recuperer les projets
         if: ${{ steps.controle.outputs.mode == 'seances' }}
         env:
@@ -105,7 +106,8 @@ jobs:
             DOSSIER="${RUNNER_TEMP}/seances/${RANG}/${BASH_REMATCH[2]}"
             mkdir -p "${DOSSIER}"
             gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASH_REMATCH[1]}/zip" > "${RUNNER_TEMP}/seance.zip"
-            unzip -q -o "${RUNNER_TEMP}/seance.zip" 'taches/*/projet/*' -d "${DOSSIER}"
+            # 11 : un des deux motifs n'a rien trouve. relire.mjs dit alors ce qui manque, tache par tache.
+            unzip -q -o "${RUNNER_TEMP}/seance.zip" 'taches/*/projet/*' 'taches/*/mesures.json' -d "${DOSSIER}" || [[ $? -eq 11 ]]
             rm "${RUNNER_TEMP}/seance.zip"
           done
 

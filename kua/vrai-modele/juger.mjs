@@ -207,7 +207,7 @@ const REFUS_PASSAGERS = ["kua_plafond", "kua_passager", "kua_fournisseur"];
 const SILENCE_MS = 60_000;
 
 /** Ce qui empêche de juger le travail de l'agent, ou null. */
-function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus, refusees = [] }) {
+export function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, dernierRefus, refusees = [] }) {
   if (fin === "panne") return `le banc n'a pas pu jouer : ${panne}`;
   // Crédit épuisé, clé refusée : l'écran peut s'arrêter sans montrer d'erreur, l'agent n'a pas pu finir pour autant.
   const ferme = refusees.find(({ code }) => code === "kua_fournisseur");

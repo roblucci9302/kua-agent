@@ -2016,10 +2016,13 @@ node kua/qualite/mesurer-seance.mjs <dossier de séances> <sortie> --fautes
 Faire relire à l'aveugle deux projets écrits d'après la même demande (`kua/qualite/relecture/`, `kua-relecture.yml`) : une IA
 répond à cinq questions fixes (organisation, noms, fonctions, essais, facilité d'ajouter une règle), avec un fichier et une ligne
 à l'appui, sans savoir qui a écrit quoi. Chaque paire est jouée deux fois, dans les deux ordres : un avis qui change vaut « égal »
-et se compte comme instable, une preuve inventée annule sa question, une panne se dit « pas pu juger ». La relectrice n'est jamais
+et se compte comme instable, une preuve inventée annule sa question, une panne se dit « pas pu juger ». Une séance qui n'est pas
+allée à son terme (`mesures.json`) n'est pas jugée non plus : son projet est inachevé. La relectrice n'est jamais
 de la famille d'un des auteurs. Elle passe par la passerelle, sous 1 $ au plus par lancement ; c'est, avec `kua-vrai-modele.yml`,
 le seul workflow qui reçoit une clé. Seules `application` et `suite` se relisent : l'IA y écrit tout le code. Sans numéro de run,
-elle compare les deux projets témoins, et le lancement est rouge si le bien construit ne gagne pas dans les deux ordres.
+elle compare les deux projets témoins, et le lancement est rouge si, dans l'un des deux ordres, le bien construit gagne moins de
+trois questions sur cinq ou en perd une. Un projet dont un chemin porte autre chose que lettres sans accent, chiffres, `.`, `_`,
+`-` et `/`, ou plus de cent signes, n'est pas relu.
 Limite : une date écrite dans le code reste, c'est une donnée du métier ; seules celles des commentaires sont retirées.
 
 ```bash

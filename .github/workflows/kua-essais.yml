@@ -486,7 +486,7 @@ jobs:
         run: |
           node --test --test-reporter=tap kua/qualite/relecture/essais/aveugle.test.mjs kua/qualite/relecture/essais/jugement.test.mjs kua/qualite/relecture/essais/lancement.test.mjs kua/qualite/relecture/essais/relire.test.mjs | tee "${RUNNER_TEMP}/essais-relecture.txt"
           VERTS="$( sed -n 's/^# pass //p' "${RUNNER_TEMP}/essais-relecture.txt" )"
-          [[ "${VERTS:-0}" -ge 27 ]] || { echo "::error::Essais de la relecture : ${VERTS:-0} verts, 27 au moins attendus"; exit 1; }
+          [[ "${VERTS:-0}" -ge 39 ]] || { echo "::error::Essais de la relecture : ${VERTS:-0} verts, 39 au moins attendus"; exit 1; }
 
       - name: Essais de la passerelle
         if: ${{ !cancelled() }}
