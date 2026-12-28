@@ -1220,7 +1220,7 @@ Marqués `kua_change` :
   public ; un site déjà accepté d'un clic dans cette conversation, sous-agents compris. La mémoire
   est celle du moteur : un redémarrage redemande. Les renvois se suivent un par un (dix au plus), chaque site nouveau jugé
   comme une adresse neuve ; la question ne compte pas dans le délai de la lecture. Des lectures faites à la fois sur un même
-  site ne posent qu'une carte.
+  site ne posent qu'une carte. Son bouton dit « Autoriser ce site », pas « une fois » : l'accord vaut pour la conversation.
   Un refus écrit gagne. Une permission large (`*`), un préréglage ou « Tout permettre » ne lève pas la carte ; une permission qui
   nomme le site (`https://doc.exemple.com/*`) suffit, pour ce qu'elle couvre. Les réglages acceptent maintenant une adresse sous
   `webfetch`, comme sous `bash` (`core/src/v1/config/permission.ts`), et changer le niveau à l'écran la garde

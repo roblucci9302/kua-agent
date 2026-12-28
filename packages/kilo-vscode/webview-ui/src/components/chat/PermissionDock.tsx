@@ -39,7 +39,7 @@ import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Att
 import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie } from "../../kua/sortie" // kua_change: M12a
 import { lireSortie, texteSortie } from "../../kua/sortie-lecture" // kua_change: M12a
 import { PourquoiLEditeur } from "../../kua/editeur" // kua_change: M12b-3b
-import { AdresseDeLaPage, lirePageWeb, titrePageWeb } from "../../kua/page-web" // kua_change: M12c-2
+import { accepterPageWeb, AdresseDeLaPage, lirePageWeb, titrePageWeb } from "../../kua/page-web" // kua_change: M12c-2
 
 let rulesExpandedPreference = false
 
@@ -498,7 +498,7 @@ export const PermissionDock: Component<{
         {/* kua_change: start — refus en un clic : plus de champ de raison ni de bouton Reject de confirmation */}
         <div data-slot="permission-actions">
           <Button variant="primary" size="small" onClick={() => submit("once")} disabled={props.responding}>
-            {language.t("ui.permission.allowOnce")}
+            {page() ? accepterPageWeb(language.locale()) : language.t("ui.permission.allowOnce")}
           </Button>
           <Button variant="ghost" size="small" onClick={() => submit("reject")} disabled={props.responding}>
             {language.t("ui.permission.deny")}
