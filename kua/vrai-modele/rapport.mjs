@@ -46,6 +46,7 @@ const remarques = (t) => [
   ...parDemande(t),
   ...(t.raison ? [`Pas jugée : ${t.raison}`] : []),
   ...(t.coutsAnormaux ? [`Coût anormal : ${t.coutsAnormaux} demande(s) facturée(s) plus cher que notre table`] : []),
+  ...(t.sortiesDepassees ? [`Limite de sortie dépassée : ${t.sortiesDepassees} réponse(s) plus longue(s) que demandé, réflexion comprise`] : []),
   ...(t.arretsRares ?? []).map((arret) => `Réponse arrêtée par le fournisseur : ${arret}`),
   ...(t.erreursDuFournisseur ?? []).map((e) => `Refus du fournisseur : ${e.statut}, ${e.erreur}`),
   ...(t.refusees ?? []).map((e) => `Refus de la passerelle : ${e.statut} ${e.code} ${e.cause ?? ""}`),

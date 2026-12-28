@@ -102,6 +102,8 @@ export function depenseDe(journal, maintenant = Date.now()) {
     dollars: somme((e) => e.coutFournisseurNanodollars ?? e.coutNanodollars) / 1e9,
     // Il a compté plus que la table : un prix y est faux.
     coutsAnormaux: fins.filter((e) => e.coutAnormal).length,
+    // Il a écrit, réflexion comprise, plus que demandé : la réservation ne couvrait pas la dépense.
+    sortiesDepassees: journal.filter((e) => e.sortieDepassee).length,
     // Sans usage final, la passerelle compte le montant réservé : ce n'est plus un coût réel.
     estimees: fins.filter((e) => e.interrompue).length,
     refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),

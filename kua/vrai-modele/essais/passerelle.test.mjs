@@ -98,6 +98,17 @@ test("suivi : un refus du fournisseur est noté avec sa raison et rendu tel quel
   assert.deepEqual(lignes.map((l) => [l.evenement, l.statut, l.erreur ?? l.panne]), [["depart", undefined, undefined], ["arrivee", 400, "invalid_request_error : champ refusé"], ["depart", undefined, undefined], ["arrivee", undefined, "TypeError"]]);
 });
 
+test("suivi : une erreur qui cite une clé, entière ou coupée par la limite, n'en laisse rien au journal", async () => {
+  const cle = `sk-or-${"v1"}-${"a1".repeat(32)}`;
+  for (const [message, raw] of [[`clé ${cle} refusée`, undefined], ["x", `Bearer ${cle}`], ["y".repeat(380), cle], [`sk-${"ant"}-essai-0123456789abcdef`, undefined]]) {
+    const lignes = [];
+    const refus = JSON.stringify({ error: { code: 401, message, metadata: { raw } } });
+    await suivre(async () => new Response(refus, { status: 401 }), (l) => lignes.push(l))("a", { body: '{"messages":[]}' });
+    assert.match(lignes.at(-1).erreur, /^401 : .*\[cl/);
+    assert.doesNotMatch(JSON.stringify(lignes), /sk-|a1a1/);
+  }
+});
+
 const enFlux = (...evenements) => [...evenements.map((un) => `data: ${JSON.stringify(un)}\n\n`), "data: [DONE]\n\n"].join("");
 const choixChat = (delta, fin = null) => ({ choices: [{ index: 0, delta, finish_reason: fin }] });
 const APPEL_OUTIL = [
@@ -108,14 +119,17 @@ const APPEL_OUTIL = [
 ];
 
 test("suivi : au format chat aussi, le premier texte, les outils, l'arrêt, et une erreur arrivée au milieu", async () => {
-  const lire = async (...evenements) => {
+  const lire = async (...recus) => {
+    const sortieMax = typeof recus.at(-1) === "number" ? recus.pop() : undefined;
     const lignes = [];
-    const texte = enFlux(...evenements);
-    const reponse = await suivre(async () => new Response(texte), (l) => lignes.push(l), () => 5)("a", { body: '{"messages":[]}' });
+    const texte = enFlux(...recus);
+    const reponse = await suivre(async () => new Response(texte), (l) => lignes.push(l), () => 5)("a", { body: JSON.stringify({ messages: [], max_tokens: sortieMax }) });
     assert.equal(await reponse.text(), texte);
     return lignes.at(-1);
   };
   const bon = await lire(...APPEL_OUTIL);
+  const longue = async (jetons) => (await lire({ ...choixChat({ content: "" }, "stop"), usage: { completion_tokens: jetons } }, 100)).sortieDepassee;
+  assert.deepEqual([await longue(100), await longue(101)], [undefined, true]);
   assert.deepEqual([bon.premierTexteMs, bon.outils, bon.arret, bon.erreur], [0, ["bash"], "tool_calls", undefined]);
   const rate = await lire(choixChat({ content: "" }), { ...choixChat({ content: "" }, "error"), error: { code: 502, message: "coupé", metadata: { raw: "hébergeur en panne" } } });
   assert.deepEqual([rate.premierTexteMs, rate.arret, rate.erreur], [null, "error", "502 : coupé ; hébergeur en panne"]);

@@ -77,10 +77,13 @@ export function formeDe(corps) {
   };
 }
 
-/** Une erreur du fournisseur, pour le journal. Un intermédiaire range dans `metadata.raw` ce que l'hébergeur a répondu. */
+/** Tout ce qui a l'air d'une clé, coupé ou entier : une erreur peut citer la nôtre, et le journal est lu par l'agent. */
+const CLES = /sk-[\w-]*/g;
+
+/** Une erreur du fournisseur, pour le journal, sans clé. Un intermédiaire range dans `metadata.raw` ce que l'hébergeur a répondu. */
 function direErreur({ type, code, message, metadata } = {}) {
   const textes = [message, metadata?.raw].filter((texte) => typeof texte === "string");
-  return `${type ?? code ?? "sans type"} : ${textes.join(" ; ").slice(0, LONGUEUR_ERREUR)}`;
+  return `${type ?? code ?? "sans type"} : ${textes.join(" ; ")}`.replace(CLES, "[clé]").slice(0, LONGUEUR_ERREUR);
 }
 
 /** `fetch`, suivi : ce que le fournisseur a répondu, quand, et pourquoi il a refusé. */
@@ -107,7 +110,7 @@ export function suivre(appeler, noter, horloge = () => performance.now()) {
       clore({ statut: reponse.status, erreur: direErreur(dit) });
       return new Response(texte, { status: reponse.status, headers: reponse.headers });
     }
-    return new Response(ReadableStream.from(observer(reponse.body, ecoule, (vu) => clore({ statut: reponse.status, ...vu }))), { status: reponse.status, headers: reponse.headers });
+    return new Response(ReadableStream.from(observer(reponse.body, ecoule, (vu) => clore({ statut: reponse.status, ...vu, ...(vu.sortie > forme.sortieMax ? { sortieDepassee: true } : {}) }))), { status: reponse.status, headers: reponse.headers });
   };
 }
 
@@ -130,6 +133,7 @@ async function* observer(corps, ecoule, clore) {
         if (evenement.content_block?.type === "tool_use") vu.outils.push(evenement.content_block.name);
         for (const appel of choix?.delta?.tool_calls ?? []) if (appel.function?.name) vu.outils.push(appel.function.name);
         vu.arret = evenement.delta?.stop_reason ?? choix?.finish_reason ?? vu.arret;
+        vu.sortie = evenement.usage?.completion_tokens ?? evenement.usage?.output_tokens ?? vu.sortie;
         if (evenement.error) vu.erreur = direErreur(evenement.error);
       }
       yield morceau;

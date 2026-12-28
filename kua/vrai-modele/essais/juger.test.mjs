@@ -227,6 +227,8 @@ test("dépense : le coût écrit par le fournisseur est celui qu'on montre ; plu
   const lue = depenseDe([{ ...fin, coutNanodollars: 5_000, coutFournisseurNanodollars: 1_000 }, { ...fin, coutNanodollars: 9_000, coutFournisseurNanodollars: 9_000, coutAnormal: true }, { ...fin, coutNanodollars: 2_000 }]);
   assert.deepEqual([lue.dollars, lue.coutsAnormaux], [0.000012, 1]);
   assert.match(rendreResume({ mode: "faux", taches: [{ id: "bug", verdict: "reussi", faits: [], ...lue }] }), /Coût anormal : 1 demande/);
+  const longue = depenseDe([{ evenement: "arrivee", statut: 200, sortieDepassee: true }]);
+  assert.match(rendreResume({ mode: "faux", taches: [{ id: "bug", verdict: "reussi", faits: [], ...longue }] }), /Limite de sortie dépassée : 1 réponse/);
 });
 
 test("panne : demande sans réponse, dernier refus passager, passerelle tombée", async () => {
