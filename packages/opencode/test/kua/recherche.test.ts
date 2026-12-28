@@ -73,18 +73,20 @@ const PANNES: Record<string, Reponse> = {
   "une liste de résultats vide": rend(enveloppe(JSON.stringify({ search_id: "s1", results: [] }))),
 }
 
-/** Un faux internet ; `partis` : les services vraiment joints, dans l'ordre. */
+/** Un faux internet ; `partis` : les services vraiment joints, dans l'ordre ; `corps` : ce que chacun a reçu. */
 function internet(reponses: Partial<Record<Service, Reponse>>) {
   const partis: string[] = []
+  const corps: string[] = []
   const http = HttpClient.make((demande, url) =>
     Effect.suspend(() => {
       const service = HOTES[url.hostname]
+      corps.push(demande.body._tag === "Uint8Array" ? new TextDecoder().decode(demande.body.body) : demande.body._tag)
       partis.push(service ?? url.href)
       const reponse = service ? (reponses[service] ?? BONNE[service]) : rend("contenu de la page")
       return Effect.map(reponse(), (brute) => HttpClientResponse.fromWeb(demande, brute))
     }),
   )
-  return { http, partis }
+  return { http, partis, corps }
 }
 
 let rang = 0
@@ -106,7 +108,7 @@ const premier = (service: Service): Reglage => (service === "exa" ? { cle: CLE }
 
 /** Une recherche par le modèle. */
 function chercher(reponses: Partial<Record<Service, Reponse>>, { fixe, cle, arret = new AbortController() }: Reglage = {}) {
-  const { http, partis } = internet(reponses)
+  const { http, partis, corps } = internet(reponses)
   return scene(
     creerMonde(),
     conversationDExa(),
@@ -115,7 +117,7 @@ function chercher(reponses: Partial<Record<Service, Reponse>>, { fixe, cle, arre
         tous.websearch!.execute?.({ query: "essai" }, { toolCallId: "appel", messages: [], abortSignal: arret.signal }),
       ).pipe(
         Effect.exit,
-        Effect.map((issue) => ({ issue, partis, rendu: Exit.isSuccess(issue) ? issue.value : undefined })),
+        Effect.map((issue) => ({ issue, partis, corps, rendu: Exit.isSuccess(issue) ? issue.value : undefined })),
       ),
     { web: { http, recherche: fixe, cleExa: cle } },
   )
@@ -177,6 +179,17 @@ describe("kua recherche", () => {
       DELAI,
     )
   }
+
+  test(
+    "le service ne reçoit que la question : ni la conversation, ni le nom du modèle",
+    async () => {
+      const { corps } = await chercher({})
+      expect(corps.map((recu) => JSON.parse(recu).params.arguments)).toEqual([
+        { objective: "essai", search_queries: ["essai"] },
+      ])
+    },
+    DELAI,
+  )
 
   for (const [nom, panne] of Object.entries(PANNES))
     test(
