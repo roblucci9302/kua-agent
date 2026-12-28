@@ -58,7 +58,8 @@ jobs:
         kua raccourci d'approbation >=5
         kua editeur : ecran >=2
         kua projet : avertissement >=6
-        kua projet : verificateurs >=2
+        kua projet : verificateurs >=3
+        kua erreurs de code : extension >=3
         kua projet : messages >=3
         kua projet : reglages de l'utilisateur >=30
         kua projet : reglages de l'utilisateur, hote >=3

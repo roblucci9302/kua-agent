@@ -212,6 +212,20 @@ describe("kua projet : verificateurs", () => {
     expect(avertir({ sorte: "verificateur", nom: "oxlint" }).detail).toBe(refuse("", "oxlint").detail)
   })
 
+  it("celui que Kua a arrêté lui-même est dit arrêté, pas « n'a pas démarré »", async () => {
+    for (const [langue, attendu, absent] of [
+      ["fr", "Kua ne vérifie plus", "n'a pas démarré"],
+      ["en", "Kua no longer checks", "did not start"],
+    ] as const) {
+      const dossier = `/projet-arrete-${langue}`
+      const avis = avertir({ sorte: "verificateur", nom: "typescript", arrete: true })
+      const { annonces } = await signaler(langue, dossier, [{ path: dossier, ...avis }])
+      expect(annonces).toHaveLength(1)
+      expect(annonces[0]).toContain(attendu)
+      expect(annonces[0]).not.toContain(absent)
+    }
+  })
+
   it("à l'ouverture d'un panneau, il n'est pas redit ; un nom piégé ne s'affiche jamais", async () => {
     const piege = "[Voir](command:workbench.action.terminal.new)"
     const { annonces } = await signaler("fr", "/projet-piege", [refuse("/projet-piege", piege)])
