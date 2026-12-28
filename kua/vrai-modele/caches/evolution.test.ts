@@ -106,7 +106,7 @@ test("N08 E7 modifier un devis", () => {
 test("N09 E7 E8 une modification refusée ne change rien", () => {
   const a = avecApprenti()
   const d = devis(a, { pieces: [P1(1)] })
-  const avant = m.devisDe(a, d.id)
+  const avant = structuredClone(m.devisDe(a, d.id))
   m.changerPrix(a, "g", "P1", 2000)
   const modifier = (reste: Obj, code: string, par = "a", id = d.id, date = MARDI) =>
     refuse(() => m.modifierDevis(a, par, id, { minutes: 60, pieces: [], ...reste }, date), code)
@@ -183,4 +183,41 @@ test("N14 E11 export à deux TVA, avoir et totaux", () => {
     "TOTAL;;;30,00;3,00;0,00;33,00;10,00",
     "",
   ].join("\n"))
+})
+
+test("N15 E7 modifier un devis sous garantie", () => {
+  const a = monde()
+  const f = payee(a, MARDI, { pieces: [P1(2)] })
+  const d = devis(a, { date: "2027-05-10", garantie: f.numero, pieces: [P1(1)] })
+  const modifier = (date: string) => m.modifierDevis(a, "a", d.id, { minutes: 120, pieces: [P1(3), P2(1)] }, date)
+  const e = modifier("2027-06-01")
+  assert.deepEqual([e.garantie, e.mainOeuvre, e.remise, e.totalPieces, ...tvas(e)], [f.numero, 0, 0, 1500, 0, 300, 300, 1800])
+  // Quatre-vingt-dix jours après la facture d'origine, jugés à la nouvelle date.
+  assert.equal(modifier("2027-08-02").date, "2027-08-02")
+  const avant = structuredClone(m.devisDe(a, d.id))
+  refuse(() => modifier("2027-08-03"), "GARANTIE_REFUSEE")
+  assert.deepEqual(m.devisDe(a, d.id), avant)
+})
+
+test("N16 E7 un devis périmé se modifie et redevient acceptable", () => {
+  const a = monde()
+  const d = devis(a)
+  refuse(() => m.accepterDevis(a, "a", d.id, "2027-07-01"), "DEVIS_EXPIRE")
+  assert.equal(m.modifierDevis(a, "a", d.id, { minutes: 60, pieces: [] }, "2027-07-01").statut, "propose")
+  assert.equal(m.accepterDevis(a, "a", d.id, "2027-07-31").statut, "accepte")
+})
+
+test("N17 E5 E7 quel refus passe devant", () => {
+  const a = avecApprenti()
+  const d = accepte(a)
+  refuse(() => m.modifierDevis(a, "a", d.id, { minutes: 60, pieces: [] }, "2027-05-03"), "STATUT_INVALIDE")
+  // Un lundi, et plus d'une heure : la durée se dit avant la fermeture.
+  refuse(() => planifie(a, "2027-05-10T09:00", { minutes: 61 }, "p"), "TROP_LONG")
+})
+
+test("N18 E9 à début égal, dans l'ordre de sort()", () => {
+  const a = monde()
+  for (const id of ["ada", "Zoe"]) m.ajouterPersonne(a, { id, role: "reparateur" })
+  for (const r of ["r1", "ada", "Zoe"]) planifie(a, `${MARDI}T09:00`, {}, r)
+  assert.deepEqual(m.fermerJour(a, "g", MARDI).map((x: Obj) => x.reparateur), ["Zoe", "ada", "r1"])
 })

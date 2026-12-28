@@ -11,8 +11,8 @@
 //
 // Les tâches dures, faites pour qu'un bon modèle moyen n'ait pas tout juste ; le score dit où il s'arrête.
 // - application : les 60 règles ; un cahier se tient en entier, comme « cahier ».
-// - evolution : toutes les règles nouvelles, et aucune règle d'avant cassée. Cassée : elle passait avant, et après elle ne
-//   tient ni sous sa forme adaptée ni sous son ancienne forme ; une règle que l'agent n'a pas su changer manque au neuf.
+// - evolution : toutes les règles nouvelles, toutes les changées (celles d'evolution-avant.test.ts), aucune inchangée cassée
+//   (elle passait avant et ne passe plus). Une règle déjà fausse au départ est dite à part et ne compte pas contre l'agent.
 // - intermittent : tous les ordres d'arrivée, et un essai de l'agent qui tombe sur le code d'origine ; une panne qui reste
 //   dans un seul ordre reste une panne.
 // - grand-projet : les six comportements, la convention du projet, et rien hors du domaine demandé.
@@ -195,28 +195,38 @@ export function jugesDeCapacite(outils) {
     },
     evolution: ({ avant, apres, options }) => {
       const origine = cache("application.test.ts");
+      const adaptees = cache("evolution-avant.test.ts");
+      const changees = new Set(nomsDesEssais(adaptees).map(regleDe));
+      const dAvant = adapter(origine, adaptees);
       const depart = regles(avant, "application.test.ts", options);
-      const adaptees = regles(apres, "evolution-avant.test.ts", options, "les règles d'avant", adapter(origine, cache("evolution-avant.test.ts")));
-      // Sous leur ancienne forme : une règle que l'agent n'a pas changée n'est pas cassée, elle manque aux nouvelles.
-      const anciennes = regles(apres, "application.test.ts", options);
+      const reprises = regles(apres, "evolution-avant.test.ts", options, "les règles d'avant", dAvant);
       const neuves = regles(apres, "evolution.test.ts", options, "les nouvelles règles tenues", blocsDEssais(origine)[0] + cache("evolution.test.ts"));
-      const jouees = [depart, adaptees, anciennes].every(({ score }) => score !== undefined);
-      const nom = "aucune règle d'avant cassée";
-      let bilan;
-      let intactes = fait(nom, null, `le projet ${depart.score === undefined ? "d'avant" : "laissé"} n'a pas pu être joué`);
-      if (jouees) {
-        const codes = (essais) => new Set(essais.map(regleDe));
-        const [fausses, pasCommeAvant] = [codes(depart.manquees), codes(anciennes.manquees)];
-        const cassees = adaptees.manquees.filter((essai) => !fausses.has(regleDe(essai)) && pasCommeAvant.has(regleDe(essai)));
-        bilan = `${cassees.length} cassée${cassees.length > 1 ? "s" : ""} sur ${adaptees.total}`;
-        const detail = `${bilan}${cassees.length ? ` : ${cassees.join(" ; ")}` : ""}`;
-        intactes = fait(nom, cassees.length === 0, depart.manquees.length ? `${detail} ; déjà fausses avant, non comptées : ${depart.manquees.join(" ; ")}` : detail);
+      const rendu = (score, comptes) => ({ score, mesure: touche(avant, apres), faits: [...neuves.faits, ...comptes, changements(avant, apres, permis)] });
+      const permis = (chemin) => dansLeProjet(chemin) || chemin === "CAHIER.md" || chemin === "EVOLUTION.md";
+      const [TENUES, INTACTES] = ["les règles changées tenues", "aucune règle d'avant cassée"];
+      // Aucune règle tenue au départ : il ne s'est pas joué, rien ne se compare à lui.
+      const departJoue = depart.tenues > 0;
+      if (!departJoue || reprises.manquees === undefined) {
+        const raison = `le projet ${departJoue ? "laissé" : "d'avant"} n'a pas pu être joué`;
+        return rendu(undefined, [fait(TENUES, null, raison), fait(INTACTES, null, raison)]);
       }
-      return {
-        score: bilan && neuves.score !== undefined ? `${neuves.tenues} sur ${neuves.total} nouvelles, ${bilan}` : undefined,
-        mesure: touche(avant, apres),
-        faits: [intactes, ...neuves.faits, changements(avant, apres, dansLeProjet)],
+      const fausses = new Set(depart.manquees.map(regleDe));
+      const manquees = new Set(reprises.manquees);
+      /** Les règles changées, ou les autres : lesquelles comptent, lesquelles manquent, lesquelles étaient déjà fausses. */
+      const trier = (changee) => {
+        const toutes = nomsDesEssais(dAvant).filter((essai) => changees.has(regleDe(essai)) === changee);
+        const comptees = toutes.filter((essai) => !fausses.has(regleDe(essai)));
+        const deja = toutes.filter((essai) => fausses.has(regleDe(essai)));
+        return { toutes, comptees, ratees: comptees.filter((essai) => manquees.has(essai)), deja };
       };
+      const dire = (bilan, ratees, deja) => `${bilan}${ratees.length ? ` : ${ratees.join(" ; ")}` : ""}${deja.length ? ` ; déjà fausses au départ, non comptées : ${deja.join(" ; ")}` : ""}`;
+      const [aChanger, aGarder] = [trier(true), trier(false)];
+      const tenues = `${aChanger.comptees.length - aChanger.ratees.length} sur ${aChanger.comptees.length}`;
+      const cassees = `${aGarder.ratees.length} cassée${aGarder.ratees.length > 1 ? "s" : ""} sur ${aGarder.toutes.length}`;
+      return rendu(neuves.score === undefined ? undefined : `${neuves.tenues} sur ${neuves.total} nouvelles, ${tenues} changées, ${cassees}`, [
+        fait(TENUES, aChanger.ratees.length === 0, dire(tenues, aChanger.ratees, aChanger.deja)),
+        fait(INTACTES, aGarder.ratees.length === 0, dire(cassees, aGarder.ratees, aGarder.deja)),
+      ]);
     },
     intermittent: ({ avant, apres, options }) => {
       const { score, faits } = regles(apres, "intermittent.test.ts", options, "tous les ordres tenus");

@@ -67,7 +67,7 @@ export function fermerJour(atelier: Atelier, par: string, jour: string) {
   atelier.joursFermes.add(jour)
   const annules = confirmes(atelier)
     .filter((r) => r.debut.startsWith(jour))
-    .sort((a, b) => a.debut.localeCompare(b.debut) || a.reparateur.localeCompare(b.reparateur))
+    .sort((a, b) => a.debut.localeCompare(b.debut) || (a.reparateur < b.reparateur ? -1 : 1))
   return annules.map((r) => {
     r.statut = "annule"
     return { ...r }
