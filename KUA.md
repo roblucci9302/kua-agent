@@ -1201,8 +1201,9 @@ Marqués `kua_change` :
   au conditionnel, car Kua ne sait plus si un clic l'avait accepté ; la liste des programmes ne le dit pas.
 - **Un site inconnu se demande une fois par conversation (M12c-2, partie c)**. `webfetch` part du moteur, hors du bac. Un site :
   protocole, nom exact et port. Partent sans carte : une liste fixe de documentations officielles ; la machine, si c'est
-  l'adresse de départ ; une adresse exacte rendue par `websearch` dans cette conversation (les dix premières de chaque
-  recherche, en https, nom public) ; un site déjà accepté d'un clic dans cette conversation, sous-agents compris. La mémoire
+  l'adresse de départ ; une adresse exacte rendue par `websearch` dans cette conversation, quand elle a son propre champ
+  (Parallel ; un résultat en texte, comme celui d'Exa, n'ouvre rien), les dix premières de chaque recherche, en https, nom
+  public ; un site déjà accepté d'un clic dans cette conversation, sous-agents compris. La mémoire
   est celle du moteur : un redémarrage redemande. Les renvois se suivent un par un (dix au plus), chaque site nouveau jugé
   comme une adresse neuve ; la question ne compte pas dans le délai de la lecture. Des lectures faites à la fois sur un même
   site ne posent qu'une carte.

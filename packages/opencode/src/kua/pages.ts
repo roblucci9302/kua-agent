@@ -112,16 +112,21 @@ export function accepter(adresse: URL, conversation: string) {
   memoireDe(conversation).sites.add(siteDe(adresse))
 }
 
+/** Un nom que seul le réseau de l'utilisateur connaît, ou qui finit par un point. */
+const PRIVE = /\.(?:local|localhost|lan|internal|arpa)?$/
 /** Une page réglée par n'importe qui peut figurer dans une recherche : ni la machine, ni un réseau privé, ni http. */
 function retenable(texte: string): string[] {
   if (!URL.canParse(texte)) return []
   const { protocol, port, hostname, username, password } = new URL(texte)
-  const publique = hostname.includes(".") && !hostname.startsWith("[") && isIP(hostname) === 0
+  const publique = hostname.includes(".") && !hostname.startsWith("[") && isIP(hostname) === 0 && !PRIVE.test(hostname)
   if (protocol !== "https:" || port || username || password || !publique) return []
   return [lireAdresse(texte).href]
 }
 
-/** Les adresses des résultats, dans l'ordre : le JSON de Parallel, ou les lignes que chaque autre fournisseur écrit. */
+/**
+ * Les adresses des résultats, dans l'ordre, d'une réponse en JSON où chacune a son champ (Parallel). Un résultat rendu en texte
+ * (Exa) mêle les adresses et les extraits des pages : une page y écrirait ce qu'elle veut. Il n'ouvre rien.
+ */
 function adressesDe(resultat: string): string[] {
   try {
     const lu: unknown = JSON.parse(resultat)
@@ -130,8 +135,8 @@ function adressesDe(resultat: string): string[] {
       typeof un === "object" && un !== null && "url" in un && typeof un.url === "string" ? [un.url] : [],
     )
   } catch {
-    // Pas du JSON : du texte, une ligne par adresse.
-    return [...resultat.matchAll(/^(?:URL: |\[\d+\] .*\n)(https:\/\/\S+)/gm)].flatMap(([, adresse]) => adresse ?? [])
+    // Pas du JSON : rien à retenir, chaque site se demandera.
+    return []
   }
 }
 

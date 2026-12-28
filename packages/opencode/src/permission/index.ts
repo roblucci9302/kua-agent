@@ -321,7 +321,10 @@ const layer = Layer.effect(
         // kilocode_change start - skill shell forces a prompt instead of honoring an allow/auto-approve rule
         if (forceAsk) {
           // kua_change: M12c-2, a rule that names the very site answers for it; a broad one does not
-          if (suffit(request, pattern, rule)) approvedRule = rule
+          // The rule written, without "always" nor "allow everything": a broad approval does not hide it.
+          const ecrite = rule.action === "allow" ? decider(request.permission, pattern, { ruleset, projet, ligne }) : rule
+          const precise = [rule, ecrite].find((une) => suffit(request, pattern, une))
+          if (precise) approvedRule = precise
           else needsAsk = true
           continue
         }
