@@ -1,0 +1,18 @@
+{
+  "titre": "Avant de lire une page d'un site inconnu, l'agent me demande",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je lui demande de lire une page d'un site qu'il ne connaît pas",
+      "attendu": "Il me montre le site et l'adresse entière, et rien ne part avant ma réponse : je refuse, la page n'est pas demandée ; il redemande, j'accepte, il la lit ; une autre page du même site se lit ensuite sans nouvelle demande",
+      "mode": "agent-page-web",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
