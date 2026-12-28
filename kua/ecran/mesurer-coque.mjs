@@ -186,6 +186,7 @@ import { fileURLToPath } from "node:url";
 
 import { attendreSansRestes } from "./calme.mjs";
 import { installerCapacites2 } from "./capacites-2.mjs";
+import { installerQuotidien } from "./quotidien.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5326,6 +5327,12 @@ installerCapacites2({
   ligne, attendre, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes,
   lireJournalFaux, reglerProfil, toucher, attendreStable,
   get immobile() { return EXPR_IMMOBILE; }, // déclarée plus bas : lue au moment du parcours
+});
+
+// --- Gestes quotidiens (quotidien.mjs) -------------------------------------------------------------------------------
+installerQuotidien({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE, ID_AGENT,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, connecter,
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------

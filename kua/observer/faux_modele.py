@@ -38,6 +38,7 @@ Scénario « reglages » (M12b-3b, kua/ecran/reglages-editeur.mjs, MOT_SCENARIO_
 `.vscode/settings.json` (chemin absolu) dans le dossier ouvert, puis TEXTE_APRES_REFUS_REGLAGES ; « reglages-encore »
 redemande le même changement, puis TEXTE_APRES_ACCORD_REGLAGES ; « reglages-commande » lance par `bash`
 COMMANDE_REGLAGES (une écriture dans `.vscode`, une ordinaire), puis TEXTE_APRES_COMMANDE_REGLAGES.
+Gestes quotidiens (kua/ecran/quotidien.mjs) : « quotidien-differences » (deux fichiers modifiés).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -225,6 +226,31 @@ def _decider_modif(corps, dossier):
         return {"type": "outil", "nom": "read", "arguments": {"filePath": chemin}}
     return {"type": "outil", "nom": "edit", "arguments": {
         "filePath": chemin, "oldString": AVANT_MODIF, "newString": APRES_MODIF}}
+
+
+# --- Gestes quotidiens (kua/ecran/quotidien.mjs) ---------------------------------------------------------------------
+
+MOT_QUOTIDIEN = "kua-scenario:quotidien-"
+# Fichiers posés par le banc ; les contenus sont les mêmes que dans quotidien.mjs.
+GARDE_AVANT = "def remise(prix):\n    return prix\n"
+GARDE_APRES = "def remise(prix):\n    return prix * 0.9  # GARDE-BANC\n"
+REFUSE_AVANT = "def frais(prix):\n    return prix\n"
+REFUSE_APRES = "def frais(prix):\n    return prix + 5  # REFUSE-BANC\n"
+
+
+def _decider_quotidien(corps, dossier, question):
+    """Scénario « quotidien-differences » : lire puis modifier deux fichiers, un geste par requête."""
+    chemin = lambda nom: os.path.join(dossier, nom)
+    modifier = lambda nom, avant, apres: ("edit", {"filePath": chemin(nom), "oldString": avant, "newString": apres})
+    lire = lambda nom: ("read", {"filePath": chemin(nom)})
+    gestes = [lire("garde.py"), lire("refuse.py"), modifier("garde.py", GARDE_AVANT, GARDE_APRES),
+              modifier("refuse.py", REFUSE_AVANT, REFUSE_APRES)]
+    fin = "DIFF-BANC Les deux fichiers sont modifiés."
+    fait = _resultats_depuis_la_demande(corps)
+    outils = _outils_proposes(corps)
+    if not outils or fait >= len(gestes):
+        return _texte_simple(fin)
+    return _outil(*gestes[fait], outils)
 
 
 # --- Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) --------------------------------------------
@@ -610,6 +636,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         suite = question.split(MOT_DIAGRAMME, 1)[1]
         texte = next((t for s, t in textes.items() if suite.startswith(s)), TEXTE_DIAGRAMME)
         return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
+    if MOT_QUOTIDIEN in question:
+        return _decider_quotidien(corps, dossier, question)
     if MOT_CONTEXTE in question:
         return _decider_contexte(corps, question)
     if MOT_SANS_CLIC in question:
