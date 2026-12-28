@@ -317,7 +317,7 @@ const SECRETS = [
   "node essai.js .env",
   "source .env && npm test",
   "cat .envs/production",
-  "grep process.env .envs/production",
+  "cat .envs/production && echo os.environ",
   "npm test && node essai.js src/.env.local",
   'node essai.js ".e"nv',
   "node essai.js < prod.env",
