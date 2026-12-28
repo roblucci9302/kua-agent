@@ -360,7 +360,7 @@ jobs:
         ./test/seatbelt-network.test.ts
       FICHIERS_BAC_ATTENDUS: "6"
       # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
-      FICHIERS_PASSERELLE_ATTENDUS: "15"
+      FICHIERS_PASSERELLE_ATTENDUS: "17"
       ESSAIS_PASSERELLE_ATTENDUS: |
         passerelle acces >=10
         passerelle bout en bout >=4
@@ -373,10 +373,12 @@ jobs:
         passerelle fuites >=5
         passerelle intermediaire >=7
         passerelle liste >=9
+        passerelle memoire >=9
         passerelle modele inconnu >=5
         passerelle plafond >=15
         passerelle sans fabricant >=2
         passerelle simultane >=10
+        passerelle total garanti >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
