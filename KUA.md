@@ -1846,7 +1846,8 @@ Marqués `kua_change` :
   `diff-source-catalog.test.ts` (une demande se refuse) ; à l'écran : `agent-refuser-morceau`.
   Limites : la vue « Session » et le Gestionnaire d'agents n'ont pas le refus par morceau ; ce qui est refusé dans une demande
   y reparaît après un redémarrage, et un second refus y répond « déjà refusé » ; une copie mise de côté reste dans le dossier
-  temporaire tant qu'« Annuler » n'a pas servi ; entre la dernière lecture et l'écriture, il reste quelques millisecondes.
+  temporaire tant qu'« Annuler » n'a pas servi ; entre la dernière lecture et l'écriture, il reste quelques millisecondes. Un
+  fichier recréé repasse par git (`hash-object -w`), qui garde un objet sans nom jusqu'à son ménage.
 - **Citer un passage** : sélectionner du texte d'une demande ou d'une réponse fait paraître « Citer » près de la sélection ;
   le clic ajoute le passage en lignes « > » au brouillon, sans rien envoyer. Pas de bouton sur une carte d'outil (réponse d'un
   sous-agent comprise), la réflexion, une sélection à cheval sur deux messages, ni un panneau en lecture seule ; il disparaît

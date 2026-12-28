@@ -25,7 +25,7 @@ export type Cas =
   | "illisible"
   | "interdit"
   | "echec"
-/** `copie` : le fichier d'avant, mis de côté ; il y reste tant qu'« Annuler » n'a pas réussi. */
+/** `copie` : le dossier où l'état d'avant est mis de côté ; il y reste tant qu'« Annuler » n'a pas réussi. */
 export type Refus = { ok: boolean; cas: Cas; copie?: string; annuler?: () => Promise<Refus> }
 
 type Git = Pick<GitOps, "execGit" | "execGitBuffer">
@@ -44,33 +44,45 @@ export type OutilsRefus = { git: Git; hote?: HoteRefus; log?: (...args: unknown[
 
 type Changement = { patch?: string; status?: "added" | "deleted" | "modified" }
 type Demande = OutilsRefus & { dossier: string; fichier: string }
-type Cible = Demande & { racine: string; chemin: string; relatif: string; index: boolean }
+type Cible = Demande & { depot: boolean; racine: string; chemin: string; relatif: string; index: boolean }
 /** `octets` absents : pas de fichier. `index` : ce que git a de préparé pour lui, comme `ls-files --stage -z` le dit. */
 type Etat = { octets?: Buffer; mode: number; index: string }
 
-class Interdit extends Error {}
+/** Il n'y a pas à écrire, et voici pourquoi. */
+class Arret extends Error {
+  constructor(readonly cas: Cas) {
+    super(cas)
+  }
+}
 const PREFIXE = "kua-refus-"
 const ABSENT: Etat = { mode: 0, index: "" }
 const enCours = new Set<string>()
 const non = (cas: Cas): Refus => ({ ok: false, cas })
 
 /** Le fichier, dans le projet et sans lien en chemin. Git nomme depuis la racine du dépôt, qui peut être au-dessus. */
-function viser(d: Demande, index: boolean): Cible | undefined {
+function viser(d: Demande, index: boolean): Cible | Cas {
   const segments = d.fichier.split(/[\\/]/)
-  if (!d.fichier || path.isAbsolute(d.fichier) || segments.includes("..") || segments.includes(".git")) return undefined
+  if (!d.fichier || path.isAbsolute(d.fichier) || segments.includes("..") || segments.includes(".git")) return "interdit"
   const projet = reel(d.dossier)
-  const racine = racineGit(projet) ?? projet
-  const chemin = [racine, projet].map((base) => path.join(base, d.fichier)).find((c) => c !== projet && contient(projet, c))
-  if (!chemin) return undefined
+  const depot = racineGit(projet)
+  const racine = depot ?? projet
+  const places = [...new Set([racine, projet])].map((base) => path.join(base, d.fichier))
+  const [chemin, autre] = places.filter((c) => c !== projet && contient(projet, c))
+  if (!chemin) return "interdit"
+  // Un fichier neuf est nommé depuis le dossier ouvert : « app/x.py » peut alors en désigner deux, et Kua ne devine pas.
+  if (autre && lstatSync(autre, { throwIfNoEntry: false })) return "illisible"
   // Par la nature de chaque dossier, pas par son nom : le disque peut écrire un accent autrement que git.
   for (let ici = path.dirname(chemin); ici !== projet && ici !== path.dirname(ici); ici = path.dirname(ici))
-    if (lstatSync(ici, { throwIfNoEntry: false })?.isSymbolicLink()) return undefined
-  const git = d.hote?.git ?? d.git
-  return { ...d, git, racine, chemin, relatif: path.relative(racine, chemin).split(path.sep).join("/"), index }
+    if (lstatSync(ici, { throwIfNoEntry: false })?.isSymbolicLink()) return "interdit"
+  const relatif = path.relative(racine, chemin).split(path.sep).join("/")
+  return { ...d, git: d.hote?.git ?? d.git, depot: !!depot, racine, chemin, relatif, index }
 }
 
+// Les noms passent tels quels : sur Mac, git recompose sinon les accents de ses arguments, et ne trouve plus le fichier.
+const NOMS_TELS_QUELS = ["-c", "core.precomposeunicode=false", "--literal-pathspecs"]
+
 async function git(c: Cible, args: string[], stdin?: string): Promise<string> {
-  const { code, stdout, stderr } = await c.git.execGit(["--literal-pathspecs", ...args], c.racine, { stdin })
+  const { code, stdout, stderr } = await c.git.execGit([...NOMS_TELS_QUELS, ...args], c.racine, { stdin })
   if (code !== 0) throw new Error(stderr)
   return stdout
 }
@@ -78,13 +90,17 @@ async function git(c: Cible, args: string[], stdin?: string): Promise<string> {
 const absent = (cause: unknown) =>
   cause instanceof Error && "code" in cause && (cause.code === "ENOENT" || cause.code === "ENOTDIR")
 
+const lireIndex = async (c: Cible) => (c.index ? git(c, ["ls-files", "--stage", "-z", "--", c.relatif]) : "")
+
 async function lireEtat(c: Cible): Promise<Etat> {
   const vu = await fs.lstat(c.chemin).catch((cause: unknown) => {
     if (absent(cause)) return undefined
     throw cause
   })
-  if (vu && !vu.isFile()) throw new Interdit()
-  const index = c.index ? await git(c, ["ls-files", "--stage", "-z", "--", c.relatif]) : ""
+  if (vu && !vu.isFile()) throw new Arret("interdit")
+  // Un disque qui ignore la casse rend « LIRE.md » pour « Lire.md » : c'est un autre fichier.
+  if (vu && reel(c.chemin).normalize("NFC") !== c.chemin.normalize("NFC")) throw new Arret("present")
+  const index = await lireIndex(c)
   return vu ? { octets: await fs.readFile(c.chemin), mode: vu.mode & 0o7777, index } : { ...ABSENT, index }
 }
 
@@ -149,7 +165,10 @@ async function poser(c: Cible, vu: Etat, vers: Etat): Promise<Cas> {
 async function remplacer(c: Cible, de: Etat, vers: Etat): Promise<Cas> {
   if (!memes(await lireEtat(c), de)) return "change"
   await changerIndex(c, de.index, vers.index)
-  const rendreIndex = () => changerIndex(c, vers.index, de.index)
+  // Sauf si l'utilisateur vient d'y préparer autre chose.
+  const rendreIndex = async () => {
+    if ((await lireIndex(c)) === vers.index) await changerIndex(c, vers.index, de.index)
+  }
   const cas = await poser(c, { ...de, index: vers.index }, vers).catch(async (cause: unknown) => {
     await rendreIndex()
     throw cause
@@ -158,15 +177,32 @@ async function remplacer(c: Cible, de: Etat, vers: Etat): Promise<Cas> {
   return cas
 }
 
-async function garder(c: Cible, { octets }: Etat): Promise<string | undefined> {
-  if (!octets) return undefined
-  const copie = path.join(await fs.mkdtemp(path.join(c.hote?.coffre ?? os.tmpdir(), PREFIXE)), path.basename(c.chemin))
-  await fs.writeFile(copie, octets, { mode: 0o600 })
-  return copie
+/** Le fichier, et ce que git en avait de préparé quand cela va changer : cela peut n'exister nulle part ailleurs. */
+async function garder(c: Cible, avant: Etat, neuf: Etat): Promise<string | undefined> {
+  const prepare = avant.index === neuf.index ? undefined : /^\d{6} ([0-9a-f]+) 0\t/.exec(avant.index)?.[1]
+  if (!avant.octets && !prepare) return undefined
+  const copie = await fs.mkdtemp(path.join(c.hote?.coffre ?? os.tmpdir(), PREFIXE))
+  const nom = path.basename(c.chemin)
+  try {
+    if (avant.octets) await fs.writeFile(path.join(copie, nom), avant.octets, { mode: 0o600 })
+    if (prepare) await fs.writeFile(path.join(copie, `git-${nom}`), await contenuPose(c, prepare), { mode: 0o600 })
+    return copie
+  } catch (cause) {
+    await jeter(copie)
+    throw cause
+  }
 }
 
 const jeter = async (copie: string | undefined) => {
-  if (copie) await fs.rm(path.dirname(copie), { recursive: true, force: true }).catch(() => undefined) // une copie de trop ne gêne pas
+  if (copie) await fs.rm(copie, { recursive: true, force: true }).catch(() => undefined) // une copie de trop ne gêne pas
+}
+
+/** Cet objet de git, tel que git le poserait à la place du fichier : fins de ligne, encodage et filtres du projet compris. */
+async function contenuPose(c: Cible, objet: string): Promise<Buffer> {
+  const args = [...NOMS_TELS_QUELS, "cat-file", "--filters", `--path=${c.relatif}`, objet]
+  const { code, stdout, stderr } = await c.git.execGitBuffer(args, c.racine)
+  if (code !== 0) throw new Error(stderr)
+  return stdout
 }
 
 /** Un seul geste à la fois sur un fichier, et jamais par-dessus ce qui n'est pas enregistré dans l'éditeur. */
@@ -177,7 +213,7 @@ async function seul(c: Cible, geste: () => Promise<Refus>): Promise<Refus> {
     return c.hote?.ouvert(c.chemin) ? non("ouvert") : await geste()
   } catch (cause) {
     c.log?.("Refus arrêté avant d'écrire :", cause)
-    return non(cause instanceof Interdit ? "interdit" : "echec")
+    return non(cause instanceof Arret ? cause.cas : "echec")
   } finally {
     enCours.delete(c.chemin)
   }
@@ -189,7 +225,7 @@ const avecRetour = (c: Cible, calculer: (avant: Etat) => Promise<Cas | Etat>) =>
     const avant = await lireEtat(c)
     const neuf = await calculer(avant)
     if (typeof neuf === "string") return non(neuf)
-    const copie = await garder(c, avant)
+    const copie = await garder(c, avant, neuf)
     const cas = await remplacer(c, avant, neuf).catch(async (cause: unknown) => {
       await jeter(copie)
       throw cause
@@ -211,32 +247,31 @@ const annuler = (c: Cible, avant: Etat, neuf: Etat, copie: string | undefined) =
 const droitsNeufs = (executable: boolean) => (executable ? 0o777 : 0o666) & ~process.umask()
 const droits = (mode: number, executable: boolean) => (executable ? mode | 0o111 : mode & ~0o111)
 
-/** Ce que ce commit a pour ce fichier, comme `ls-files --stage -z` le dirait ; vide s'il n'y est pas. */
-async function dansLeCommit(c: Cible, commit: string): Promise<string> {
+type Entree = { executable: boolean; objet: string; index: string }
+
+/** Ce que ce commit a pour ce fichier ; `index` : comme `ls-files --stage -z` le dirait. */
+async function dansLeCommit(c: Cible, commit: string): Promise<Entree | undefined> {
   const lu = await git(c, ["ls-tree", "-z", commit, "--", c.relatif])
-  if (!lu) return ""
-  const [, mode, sorte, empreinte] = /^(\d{6}) (\w+) ([0-9a-f]+)\t/.exec(lu) ?? []
-  if (sorte !== "blob" || !mode?.startsWith("100")) throw new Interdit() // un lien, un dossier ou un autre dépôt
-  return `${mode} ${empreinte} 0\t${c.relatif}\0`
+  if (!lu) return undefined
+  const [, mode, sorte, objet] = /^(\d{6}) (\w+) ([0-9a-f]+)\t/.exec(lu) ?? []
+  if (sorte !== "blob" || !objet || !mode?.startsWith("100")) throw new Arret("interdit") // un lien, un dossier ou un autre dépôt
+  return { executable: mode === "100755", objet, index: `${mode} ${objet} 0\t${c.relatif}\0` }
 }
 
 /** « Rétablir le fichier » : tel qu'il était au départ de la branche, ou absent s'il n'y était pas. Seul le commit le dit. */
 export async function retablir(d: Demande & { base: string }): Promise<Refus> {
   const c = viser(d, true)
-  if (!c) return non("interdit")
+  if (typeof c === "string") return non(c)
   return avecRetour(c, async (avant) => {
     const depart = (await git(c, ["merge-base", "HEAD", d.base])).trim()
     const entree = await dansLeCommit(c, depart)
     if (!entree) return memes(avant, ABSENT) ? "deja" : ABSENT
-    // Tel que git le poserait : fins de ligne et filtres du projet compris.
-    const { code, stdout, stderr } = await c.git.execGitBuffer(["cat-file", "--filters", `${depart}:${c.relatif}`], c.racine)
-    if (code !== 0) throw new Error(stderr)
-    const executable = entree.startsWith("100755")
+    const { executable, objet } = entree
     const neuf = {
-      octets: stdout,
+      octets: await contenuPose(c, objet),
       mode: avant.octets ? droits(avant.mode, executable) : droitsNeufs(executable),
-      // Un fichier supprimé qui ne reviendrait pas dans l'index paraîtrait nouveau.
-      index: avant.octets ? await dansLeCommit(c, "HEAD") : entree,
+      // Un fichier absent de l'index paraîtrait encore supprimé, ou nouveau.
+      index: ((await dansLeCommit(c, "HEAD")) ?? entree).index,
     }
     return memes(neuf, avant) ? "deja" : neuf
   })
@@ -260,7 +295,7 @@ export async function refuser(
   },
 ): Promise<Refus> {
   const c = viser(d, false)
-  if (!c) return non("interdit")
+  if (typeof c === "string") return non(c)
   return avecRetour(c, async (avant) => {
     const { patch = "", status } = (await d.lire(c.racine, c.relatif)) ?? {}
     const vu = lireCorrectif(enOctets(patch))
@@ -271,7 +306,7 @@ export async function refuser(
     const texte = avant.octets?.toString("latin1")
     const correctif = lireCorrectif(auxFinsDuFichier(enOctets(patch), texte ?? "")) ?? vu
     if (status === "added") return retirer(texte, correctif)
-    if (status === "deleted") return recreer(texte, correctif)
+    if (status === "deleted") return recreer(c, texte, correctif)
     if (status !== "modified") return "illisible"
     const rang = d.morceau === undefined ? undefined : vu.morceaux.findIndex((m) => m.texte === enOctets(d.morceau ?? ""))
     return reprendre(c, avant, correctif, rang)
@@ -283,11 +318,14 @@ function retirer(texte: string | undefined, { morceaux }: Correctif): Cas | Etat
   return texte === morceaux.flatMap((m) => m.apres.lignes).join("") ? ABSENT : "change"
 }
 
-function recreer(texte: string | undefined, { entete, morceaux }: Correctif): Cas | Etat {
-  const contenu = morceaux.flatMap((m) => m.avant.lignes).join("")
-  if (texte !== undefined) return texte === contenu ? "deja" : "present"
-  const mode = droitsNeufs(/^deleted file mode 100755$/m.test(entete))
-  return { octets: Buffer.from(contenu, "latin1"), mode, index: "" }
+/** Le correctif porte le contenu que git range : dans un dépôt, il repasse par git pour redevenir celui du disque. */
+async function recreer(c: Cible, texte: string | undefined, { entete, morceaux }: Correctif): Promise<Cas | Etat> {
+  const range = Buffer.from(morceaux.flatMap((m) => m.avant.lignes).join(""), "latin1")
+  const octets = c.depot
+    ? await contenuPose(c, (await git(c, ["hash-object", "-w", "--stdin"], range.toString("utf8"))).trim())
+    : range
+  if (texte !== undefined) return texte === octets.toString("latin1") ? "deja" : "present"
+  return { octets, mode: droitsNeufs(/^deleted file mode 100755$/m.test(entete)), index: "" }
 }
 
 async function reprendre(c: Cible, avant: Etat, correctif: Correctif, rang: number | undefined): Promise<Cas | Etat> {
