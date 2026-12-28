@@ -32,7 +32,11 @@ import { type ReviewViewProps } from "./review-controller"
 import { focusDiff, pageDiff } from "./review-scroll"
 import { createReviewSurface } from "./review-surface"
 import { SendAllButton } from "./SendAllButton"
+import { isMarkdownFile } from "./MarkdownDiffView" // kua_change
+import { useLanguage } from "../src/context/language" // kua_change
+import { annotationsMorceaux, boutonMorceau } from "../src/kua/refuser-morceau" // kua_change
 import type { PRDiffSnapshot, PRTarget } from "../../src/shared/pr-comment-actions"
+import type { WorktreeFileDiff } from "../src/types/messages" // kua_change
 
 type DiffStyle = "unified" | "split"
 
@@ -46,6 +50,8 @@ interface FullScreenDiffViewProps extends ReviewViewProps {
   onMarkdownRenderChange?: (render: boolean) => void
   initialFile?: string
   onRevertFile?: (file: string) => void
+  /** kua_change: refuser un seul morceau, désigné par son texte ; absent, aucun bouton. */
+  onRevertHunk?: (file: string, morceau: string) => void
   revertingFiles?: Set<string>
   /** Defaults to true. Hides the per-file Revert action when false. */
   canRevert?: boolean
@@ -60,6 +66,13 @@ interface FullScreenDiffViewProps extends ReviewViewProps {
 
 export const FullScreenDiffView: Component<FullScreenDiffViewProps> = (props) => {
   let rootRef: HTMLDivElement | undefined
+  // kua_change: start - « Refuser ce morceau », sauf quand le Markdown est montré mis en forme
+  const { locale } = useLanguage()
+  const morceaux = (diff: WorktreeFileDiff) => {
+    if (!props.onRevertHunk || props.canRevert === false || (props.markdownRender && isMarkdownFile(diff.file))) return []
+    return annotationsMorceaux(diff, props.revertingFiles?.has(diff.file) ?? false)
+  }
+  // kua_change: end
   const {
     t,
     noticeText,
@@ -332,8 +345,13 @@ export const FullScreenDiffView: Component<FullScreenDiffViewProps> = (props) =>
                           markdownRender={() => props.markdownRender ?? false}
                           handle={(handle) => register(diff.file, handle)}
                           scrollTo={(offset) => virtualizer()?.scrollTo(offset)}
-                          annotations={() => [...review.annotationsForFile(diff.file), ...annotations()]}
-                          renderAnnotation={render}
+                          annotations={() => [...review.annotationsForFile(diff.file), ...annotations(), ...morceaux(diff)]} // kua_change
+                          // kua_change: le bouton d'un morceau est à Kua, les commentaires à Kilo
+                          renderAnnotation={(annotation) =>
+                            annotation.metadata?.type === "morceau"
+                              ? boutonMorceau(annotation.metadata, locale(), (file, morceau) => props.onRevertHunk?.(file, morceau))
+                              : render(annotation)
+                          }
                           onGutterUtilityClick={(result) => handleGutterClick(diff.file, result)}
                           onOpenFile={props.onOpenFile}
                           onRevertFile={props.canRevert !== false ? props.onRevertFile : undefined}

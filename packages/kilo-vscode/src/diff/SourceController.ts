@@ -144,7 +144,8 @@ export class SourceController {
     await this.activate(id)
   }
 
-  async revertFile(file: string): Promise<void> {
+  // kua_change: `morceau`, un seul morceau du fichier
+  async revertFile(file: string, morceau?: string): Promise<void> {
     const source = this.active
     if (!source?.revert) {
       this.send(this.messages.unsupportedRevert(source, file))
@@ -152,7 +153,7 @@ export class SourceController {
     }
 
     const epoch = this.epoch
-    const result = await source.revert(file).catch((err) => {
+    const result = await source.revert(file, morceau).catch((err) => {
       const message = err instanceof Error ? err.message : String(err)
       return { ok: false, message }
     })

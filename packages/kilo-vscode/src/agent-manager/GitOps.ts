@@ -493,12 +493,13 @@ export class GitOps {
       }
       await fs.rm(full, { force: true })
       // Also remove from git index in case it was staged
-      await this.raw(["rm", "--cached", "--force", "--ignore-unmatch", "--", file], cwd).catch(() => "")
+      await this.raw(["--literal-pathspecs", "rm", "--cached", "--force", "--ignore-unmatch", "--", file], cwd).catch(() => "")
       return { ok: true, message: "Removed added file" }
     }
 
     // Modified or deleted file — restore from merge-base
-    const result = await this.exec(["checkout", base, "--", file], cwd)
+    // kua_change: `--literal-pathspecs`, ici, au-dessus et au-dessous : « [id].ts » rétablissait aussi « i.ts » et « d.ts »
+    const result = await this.exec(["--literal-pathspecs", "checkout", base, "--", file], cwd)
     if (result.code !== 0) {
       return { ok: false, message: result.stderr.trim() || "Failed to revert file" }
     }
@@ -506,7 +507,7 @@ export class GitOps {
     // restored the file into the index correctly — resetting to HEAD would drop
     // it from the index and make it appear as a new untracked file.
     if (status === "modified") {
-      await this.raw(["reset", "HEAD", "--", file], cwd).catch(() => "")
+      await this.raw(["--literal-pathspecs", "reset", "HEAD", "--", file], cwd).catch(() => "")
     }
     return { ok: true, message: "Reverted file to base" }
   }

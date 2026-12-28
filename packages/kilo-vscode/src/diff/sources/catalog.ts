@@ -20,6 +20,7 @@ import { TURN_PREFIX, createTurnDiffSource, type TurnDiffFetch } from "./turn"
 import { STAGED_DESCRIPTOR, STAGED_SOURCE_ID, createStagedDiffSource } from "./staged"
 import { UNSTAGED_DESCRIPTOR, UNSTAGED_SOURCE_ID, createUnstagedDiffSource } from "./unstaged"
 import type { WorktreeDiffEntry } from "../../agent-manager/types"
+import { hoteRefus } from "../../kua/refuser-hote" // kua_change
 
 export interface LocalDiffSource {
   summary: (dir: string, base: string) => Promise<WorktreeDiffEntry[]>
@@ -114,6 +115,7 @@ export class DiffSourceCatalog implements vscode.Disposable {
         baseBranch: ctx.baseBranch,
         summary: this.local?.summary,
         file: this.local?.file,
+        hote: this.hote(ctx), // kua_change
       })
     }
 
@@ -125,7 +127,9 @@ export class DiffSourceCatalog implements vscode.Disposable {
       if (!sessionId || !messageId) {
         throw new Error(`DiffSourceCatalog.build: malformed turn id "${id}" (expected turn:<sessionId>:<messageId>)`)
       }
-      return createTurnDiffSource(sessionId, messageId, this.turnFetch, dir, generated)
+      // kua_change: refuser un fichier ou un morceau de la demande
+      const outils = { git: ctx.git ?? this.ensureAttributeGit(), hote: this.hote(ctx), log: ctx.log }
+      return createTurnDiffSource(sessionId, messageId, this.turnFetch, dir, generated, outils)
     }
 
     if (id.startsWith(SESSION_PREFIX)) {
@@ -135,6 +139,11 @@ export class DiffSourceCatalog implements vscode.Disposable {
     }
 
     throw new Error(`DiffSourceCatalog.build: unknown source id "${id}"`)
+  }
+
+  /** kua_change: le Gestionnaire d'agents (`strictDir`) montre déjà les échecs lui-même. */
+  hote({ strictDir, apresAnnuler }: Pick<PanelContext, "strictDir" | "apresAnnuler">) {
+    return hoteRefus({ echecs: !strictDir, apresAnnuler })
   }
 
   async listWorkspaceBranches(

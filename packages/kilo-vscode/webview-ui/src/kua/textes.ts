@@ -630,6 +630,21 @@ const PROTECTION: Record<Langue, Record<string, string>> = {
 }
 
 // Typographie française : « ? », « ! », « : » et « ; » ne passent jamais seuls à la ligne (espace insécable avant).
+// Refuser un morceau, dans la page des différences (kua/refuser-morceau.ts), et la phrase du bandeau de retour, que le
+// dictionnaire français de Kilo laisse en anglais.
+const REFUSER: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.refuser.morceau": "Refuser ce morceau",
+    "kua.refuser.morceau.nom": "Refuser ce morceau, lignes {{debut}} à {{fin}} de {{nom}}",
+    "revert.banner.hint": "Tu peux rétablir ces modifications jusqu'à ton prochain message",
+  },
+  en: {
+    "kua.refuser.morceau": "Reject this change",
+    "kua.refuser.morceau.nom": "Reject this change, lines {{debut}} to {{fin}} of {{nom}}",
+    "revert.banner.hint": "You can redo these changes until you send a new message",
+  },
+}
+
 const insecables = (textes: Record<string, string>) =>
   Object.fromEntries(Object.entries(textes).map(([cle, texte]) => [cle, texte.replace(/ (?=[?!:;])/g, "\u00a0")]))
 
@@ -714,6 +729,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COPIE.fr,
     ...PROTECTION.fr,
     ...REGLES.fr,
+    ...REFUSER.fr,
     ...insecables(REGLAGES.fr),
   },
   en: {
@@ -739,6 +755,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COPIE.en,
     ...PROTECTION.en,
     ...REGLES.en,
+    ...REFUSER.en,
     ...REGLAGES.en,
   },
 }

@@ -23,6 +23,7 @@ import { useLanguage } from "../src/context/language"
 import { sendReviewComments } from "./review-annotations"
 import type { AnnotationMeta } from "./review-annotations"
 import type { WorktreeFileDiff } from "../src/types/messages"
+import type { MorceauMeta } from "../src/kua/refuser-morceau" // kua_change
 import { mapRemoteComments, remoteLocation, type RemoteCommentMap } from "./remote-comments"
 
 export interface RemoteAnnotationMeta {
@@ -33,7 +34,7 @@ export interface RemoteAnnotationMeta {
   comments: PRComment[]
 }
 
-export type DiffAnnotationMeta = AnnotationMeta | RemoteAnnotationMeta
+export type DiffAnnotationMeta = AnnotationMeta | RemoteAnnotationMeta | MorceauMeta // kua_change: « Refuser ce morceau »
 
 type Entry = {
   comment: () => PRComment

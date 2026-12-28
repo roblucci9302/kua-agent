@@ -383,7 +383,12 @@ export class WorktreeDiffController {
         const diff = await this.ctx.localDiffFile(current.directory, current.baseBranch, item)
         return diff?.status
       }
-      const diff = new WorktreeDiffReverter(this.ctx.git, status, (...args) => this.ctx.log(...args))
+      const diff = new WorktreeDiffReverter(
+        this.ctx.git,
+        status,
+        (...args) => this.ctx.log(...args),
+        this.ctx.catalog.hote({ strictDir: true }), // kua_change: « Annuler », et rien par-dessus un fichier non enregistré
+      )
       return await diff.revertFile(target, file)
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)

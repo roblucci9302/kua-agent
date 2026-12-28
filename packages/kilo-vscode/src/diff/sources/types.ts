@@ -59,7 +59,8 @@ export interface DiffSource {
    */
   fetchFile?(file: string): Promise<DiffFile | null>
 
-  revert?(file: string): Promise<{ ok: boolean; message: string }>
+  // kua_change: `morceau`, le texte exact d'un seul morceau à refuser ; absent, tout le fichier
+  revert?(file: string, morceau?: string): Promise<{ ok: boolean; message: string }>
 
   dispose?(): void
 }

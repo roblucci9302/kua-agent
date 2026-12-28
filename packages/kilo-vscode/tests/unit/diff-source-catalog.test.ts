@@ -94,7 +94,7 @@ describe("DiffSourceCatalog.build", () => {
     const src = makeCatalog().build("turn:sess:msg", { workspaceRoot: "/repo" })
     expect(src.descriptor.id).toBe("turn:sess:msg")
     expect(src.descriptor.type).toBe("turn")
-    expect(src.revert).toBeUndefined()
+    expect(src.revert).toBeDefined() // kua_change: une demande se refuse, en entier ou par morceau
     src.dispose?.()
   })
 

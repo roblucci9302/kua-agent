@@ -184,7 +184,9 @@ export class DiffViewerProvider implements vscode.Disposable {
       this.baseBranchOverride = undefined
     this.target = target
     this.focusPending = !!ctx.comment
-    this.ctx = { ...ctx, baseBranchOverride: this.baseBranchOverride }
+    // kua_change: `apresAnnuler`, la page se relit après l'annulation d'un refus
+    const apresAnnuler = () => void this.controller?.refresh()
+    this.ctx = { ...ctx, baseBranchOverride: this.baseBranchOverride, apresAnnuler }
 
     if (this.panel && this.controller) {
       this.reveal()
@@ -368,6 +370,11 @@ export class DiffViewerProvider implements vscode.Disposable {
     },
     "diffViewer.revertFile": (msg) => {
       if (typeof msg.file === "string") void this.controller?.revertFile(msg.file)
+    },
+    // kua_change: refuser un seul morceau
+    "kua.refuserMorceau": (msg) => {
+      if (typeof msg.file !== "string" || typeof msg.morceau !== "string") return
+      void this.controller?.revertFile(msg.file, msg.morceau)
     },
     "diffViewer.requestFile": (msg) => {
       if (typeof msg.file === "string") void this.controller?.requestFile(msg.file)

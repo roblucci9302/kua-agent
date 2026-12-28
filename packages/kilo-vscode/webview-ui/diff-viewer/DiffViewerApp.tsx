@@ -449,6 +449,11 @@ const DiffViewerContent: Component = () => {
           markReverting(file, true)
           post({ type: "diffViewer.revertFile", file })
         }}
+        // kua_change: un seul morceau ; le fichier reste occupé jusqu'à la réponse
+        onRevertHunk={(file, morceau) => {
+          markReverting(file, true)
+          post({ type: "kua.refuserMorceau", file, morceau })
+        }}
         revertingFiles={reverting()}
         canRevert={!prMode() && (capabilities()?.revert ?? true)}
         canComment={capabilities()?.comments ?? true}

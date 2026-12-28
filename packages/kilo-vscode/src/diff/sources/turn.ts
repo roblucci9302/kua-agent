@@ -2,6 +2,8 @@ import type { SnapshotFileDiff } from "@kilocode/sdk/v2/client"
 import type { DiffSource, DiffSourceDescriptor, DiffSourceFetch } from "./types"
 import type { GeneratedFiles } from "../shared/git-attributes"
 import { toSessionDiffFile } from "./session"
+import { normalize } from "@kilocode/kilo-ui/session-diff" // kua_change
+import { encoreLa, refuserDansLaDemande, type OutilsRefus } from "../../kua/refuser" // kua_change: refuser ce que la demande a fait
 
 export const TURN_PREFIX = "turn:"
 
@@ -43,12 +45,36 @@ export function createTurnDiffSource(
   fetch: TurnDiffFetch,
   workspaceRoot?: string,
   generated?: GeneratedFiles,
+  outils?: OutilsRefus, // kua_change
 ): DiffSource {
+  // kua_change: start - refuser un fichier ou un morceau de cette demande ; ce qui est refusé quitte la page
+  const descriptor = turnDescriptor(sessionId, messageId)
+  const lire = () => fetch({ sessionID: sessionId, messageID: messageId, directory: workspaceRoot })
+  const refus: Partial<DiffSource> =
+    outils && workspaceRoot
+      ? {
+          descriptor: { ...descriptor, capabilities: { ...descriptor.capabilities, revert: true } },
+          revert: (fichier, morceau) =>
+            refuserDansLaDemande(descriptor.id, {
+              ...outils,
+              dossier: workspaceRoot,
+              fichier,
+              morceau,
+              lire: async () => {
+                const vu = (await lire()).find((file) => file.file === fichier)
+                // Une demande ancienne garde les deux textes, sans correctif.
+                return vu && { status: vu.status, patch: vu.patch ?? normalize(vu).patch }
+              },
+            }),
+        }
+      : {}
+  // kua_change: end
   return {
-    descriptor: turnDescriptor(sessionId, messageId),
+    descriptor,
+    ...refus, // kua_change
 
     async fetch(): Promise<DiffSourceFetch> {
-      const raw = await fetch({ sessionID: sessionId, messageID: messageId, directory: workspaceRoot })
+      const raw = encoreLa(descriptor.id, await lire()) // kua_change
       const configured = generated ? await generated(raw.map((file) => file.file ?? "")) : undefined
       return { diffs: raw.map((file) => toSessionDiffFile(file, configured)), stopPolling: true }
     },

@@ -1364,6 +1364,13 @@ export interface DiffViewerRevertFileRequest {
   file: string
 }
 
+// kua_change: refuser un seul morceau, désigné par son texte exact
+export interface KuaRefuserMorceauRequest {
+  type: "kua.refuserMorceau"
+  file: string
+  morceau: string
+}
+
 export interface DiffViewerRequestFileRequest {
   type: "diffViewer.requestFile"
   file: string
@@ -2002,6 +2009,7 @@ export type WebviewMessage =
   | DiffViewerSetDiffStyleRequest
   | DiffViewerSetMarkdownRenderRequest
   | DiffViewerRevertFileRequest
+  | KuaRefuserMorceauRequest // kua_change
   | DiffViewerRequestFileRequest
   | DiffViewerCloseRequest
   | DiffViewerRequestBranchesRequest

@@ -34,6 +34,8 @@ export interface PanelContext {
    * Agent Manager passes the worktree's recorded parent ref.
    */
   baseBranch?: string
+  /** kua_change: la page se relit après l'annulation d'un refus. */
+  apresAnnuler?: () => void
   /** Shared GitOps / log injected by Agent Manager to avoid per-source channels. */
   git?: import("../agent-manager/GitOps").GitOps
   log?: (...args: unknown[]) => void

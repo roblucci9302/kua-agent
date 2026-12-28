@@ -6,6 +6,7 @@ import { WorktreeDiffReverter, type DiffTarget, type StatusResolver } from "../s
 import { resolveLocalDiffTarget } from "../shared/target"
 import { appendOutput, getWorkspaceRoot } from "../../review-utils"
 import type { DiffFile } from "../types"
+import type { HoteRefus } from "../../kua/refuser" // kua_change
 import type { DiffSource, DiffSourceDescriptor, DiffSourceFetch } from "./types"
 
 export const WORKSPACE_SOURCE_ID = "workspace"
@@ -45,6 +46,8 @@ export interface WorktreeDiffSourceOptions {
   /** Shared GitOps / log so sources don't each spawn their own channel. */
   git?: GitOps
   log?: (...args: unknown[]) => void
+  /** kua_change: ce que l'éditeur sait et montre lors d'un refus. */
+  hote?: HoteRefus
   summary?: (dir: string, base: string) => Promise<WorktreeDiffEntry[]>
   file?: (dir: string, base: string, file: string, signal?: AbortSignal) => Promise<WorktreeDiffEntry | null>
 }
@@ -153,13 +156,19 @@ export function createWorktreeDiffSource(opts: WorktreeDiffSourceOptions = {}): 
       }
     },
 
-    async revert(file: string): Promise<{ ok: boolean; message: string }> {
+    // kua_change: `morceau`, un seul morceau du fichier
+    async revert(file: string, morceau?: string): Promise<{ ok: boolean; message: string }> {
       const current = await resolveTarget()
       if (!current) return { ok: false, message: "Could not resolve diff target" }
 
       try {
-        const diff = new WorktreeDiffReverter(git, status, log)
-        return await diff.revertFile(current, file)
+        // kua_change: start
+        const diff = new WorktreeDiffReverter(git, status, log, opts.hote)
+        if (morceau === undefined) return await diff.revertFile(current, file)
+        const detail = (dir: string, item: string) =>
+          opts.file ? opts.file(dir, current.baseBranch, item) : diffFile(git, dir, current.baseBranch, item, log)
+        return await diff.revertHunk(current, file, morceau, detail)
+        // kua_change: end
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         log("Failed to revert file:", message)
