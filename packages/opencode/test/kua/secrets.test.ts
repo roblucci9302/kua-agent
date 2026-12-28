@@ -135,6 +135,7 @@ describe("kua secrets regles", () => {
       [`cle : ${CLE.slice(0, 12)}`, `cle : ${dit}`],
       [`cle : ${CLE.slice(0, 12)}\n`, `cle : ${dit}\n`],
       [`${CLE.slice(9)} suite`, `${dit} suite`],
+      [`+a\n@@ -1,4 +1,5 @@ cle ${CLE.slice(0, 12)}\n b`, `+a\n@@ -1,4 +1,5 @@ cle ${dit}\n b`],
       [`...\n\n${CLE.slice(9)} suite`, `...\n\n${dit} suite`],
       [`cle : ${CLE.slice(0, 12)}\n\n...42 bytes truncated...\n\nfin`, `cle : ${dit}\n\n...42 bytes truncated...\n\nfin`],
       [`1: ${CLE.slice(0, 12)}... (line truncated to 2000 chars)\n2: b`, `1: ${dit}... (line truncated to 2000 chars)\n2: b`],
@@ -145,7 +146,7 @@ describe("kua secrets regles", () => {
     ])
       expect(masque.masquer(coupe!)).toBe(attendu!)
     // Loin d'un bord, ou trop court, ce n'est pas la valeur.
-    for (const libre of [`a ${CLE.slice(0, 12)} b`, `a ${CLE.slice(0, 7)}`]) expect(masque.masquer(libre)).toBe(libre)
+    for (const libre of [`a ${CLE.slice(0, 12)} b`, `a ${CLE.slice(0, 12)}\nb`, `a ${CLE.slice(0, 7)}`]) expect(masque.masquer(libre)).toBe(libre)
     // Un mot ordinaire par lequel commence une valeur reste un mot.
     expect(masqueDe("DB_PASSWORD=postgres-Prod-2026x\n").masquer("postgres")).toBe("postgres")
   })

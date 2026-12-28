@@ -59,7 +59,7 @@ import * as KuaProjet from "@/kua/projet" // kua_change: M12b-1
 import { cumuler, type Autorisations } from "@/kua/autorisations-reglages" // kua_change: M12b-2
 import { suivre } from "@/kua/commandes" // kua_change: M12b-3a
 import { avisDe } from "@/kua/verificateurs-postes" // kua_change: M12b-3b
-import { avisDesSecrets } from "@/kua/secrets-projet" // kua_change
+import { avisDesSecrets, dossierCharge } from "@/kua/secrets-projet" // kua_change
 import * as KuaReglages from "@/kua/reglages-illisibles" // kua_change
 import { aCompleter, ecrire, exigerSain, sain } from "@/kua/reglages-ecriture" // kua_change
 import * as ReservedCommand from "@/kilocode/command/reserved" // kilocode_change
@@ -668,6 +668,7 @@ const layer = Layer.effect(
         })
         // M12b-3a: who wrote the template of each command
         const commandes = suivre(ctx.directory)
+        dossierCharge(ctx.directory)
         if (legacy.workflows) commandes.workflows(legacy.workflows.commands, legacy.workflows.fichiers)
         // kua_change: end
 

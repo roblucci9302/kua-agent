@@ -279,9 +279,14 @@ const MOT_SEUL = /^\p{Ll}{1,11}$/u
 const DEBUT_COMMUN = /^(?:[a-z]{2,11}[-_]){1,2}$|^eyJ(?:hbGci|0eXAi)[A-Za-z0-9_-]{0,40}$/
 const ditPeu = (debut: string) => MOT_SEUL.test(debut) || DEBUT_COMMUN.test(debut)
 
+/** Dans un diff, git rappelle après `@@ … @@` une ligne du fichier, et la coupe sans le dire. */
+const RAPPEL_DE_GIT = /(?:^|\n)@@+ -[^\n]*$/
+const RAPPEL_MAX = 300
+
 function finCoupee(texte: string, fin: number) {
   APRES_COUPURE.lastIndex = fin
-  return APRES_COUPURE.test(texte)
+  if (APRES_COUPURE.test(texte)) return true
+  return /[\r\n]/.test(texte.charAt(fin)) && RAPPEL_DE_GIT.test(texte.slice(Math.max(0, fin - RAPPEL_MAX), fin))
 }
 const debutCoupe = (texte: string, debut: number) => {
   // `^` ne vaut le début du texte que si le regard y va.

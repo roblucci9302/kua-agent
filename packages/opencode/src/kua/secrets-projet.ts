@@ -373,6 +373,17 @@ export const porteDesMessages = (() => {
   }
 })()
 
+/** Masque les textes d'une valeur à toute profondeur. */
+const enProfondeur = (masquer: (texte: string) => string) => {
+  const parcourir = (valeur: unknown): unknown => {
+    if (typeof valeur === "string") return masquer(valeur)
+    if (Array.isArray(valeur)) return valeur.map(parcourir)
+    if (typeof valeur !== "object" || valeur === null) return valeur
+    return Object.fromEntries(Object.entries(valeur).map(([cle, une]) => [cle, parcourir(une)]))
+  }
+  return <P extends object>(partie: P) => parcourir(partie) as P // as : mêmes clés, seuls des textes changent
+}
+
 /**
  * Une conversation importée d'un autre outil : l'utilisateur n'a rien tapé ici, tout son texte est masqué. Rend de quoi
  * masquer une partie de message, à toute profondeur.
@@ -381,23 +392,24 @@ export const porteDeLImport = (dossier: string) =>
   Effect.promise(async () => {
     const projet = projetOuvert(dossier)
     await projet.regarder()
-    const masquer = (valeur: unknown): unknown => {
-      if (typeof valeur === "string") return projet.masquer(valeur)
-      if (Array.isArray(valeur)) return valeur.map(masquer)
-      if (typeof valeur !== "object" || valeur === null) return valeur
-      return Object.fromEntries(Object.entries(valeur).map(([cle, une]) => [cle, masquer(une)]))
-    }
-    return <P extends object>(partie: P) => masquer(partie) as P // as : mêmes clés, seuls des textes changent
+    return enProfondeur((texte) => projet.masquer(texte))
   })
 
+/** Les dossiers ouverts dans Kua, conversation ou non. */
+const charges = new Set<string>()
+export const dossierCharge = (dossier: string) => void charges.add(dossier)
+
 /**
- * Les changements envoyés pour rédiger un message de commit. D'un fichier de secrets, seul le nom part : ses lignes retirées
- * portent d'anciennes valeurs, que Kua ne connaît pas. Du reste, les valeurs connues sont masquées.
+ * Les changements envoyés pour rédiger un message de commit. Le dépôt peut n'être qu'une partie du dossier ouvert, qui a les
+ * siens : ses secrets sont lus aussi, et tout ce que Kua connaît déjà est masqué. D'un fichier de secrets, seul le nom part :
+ * ses lignes retirées portent d'anciennes valeurs, que Kua ne connaît pas.
  */
-export async function porteDuCommit(dossier: string, changements: GitContext) {
-  const masquer = await Effect.runPromise(porteDeLImport(dossier))
+export async function porteDuCommit(depot: string, changements: GitContext) {
+  const autour = [...charges].filter((dossier) => contient(reel(dossier), reel(depot)))
+  await Promise.all([depot, ...autour].map((dossier) => projetOuvert(dossier).regarder()))
+  const masquer = (texte: string) => [...ouverts.values()].reduce((reste, projet) => projet.masquer(reste), texte)
   // Git met entre guillemets un chemin qui porte des accents.
   const secret = (chemin: string) => estFichierDeSecrets(path.basename(chemin.replace(/"$/, "")))
   const files = changements.files.map((un) => (secret(un.path) ? { ...un, diff: "[content not shown: secrets file]" } : un))
-  return masquer({ ...changements, files })
+  return enProfondeur(masquer)({ ...changements, files })
 }

@@ -825,31 +825,61 @@ describe("kua secrets projet", () => {
     }),
   )
 
+  /** Ce que reçoit le modèle quand l'utilisateur demande un message de commit. */
+  const rediger = async (depot: string) => {
+    const envois: string[] = []
+    const modele = spyOn(CommitMessageRuntime, "model").mockResolvedValue({ providerID: "test", id: "petit" } as never)
+    const envoi = spyOn(CommitMessageRuntime, "generate").mockImplementation(async (demande) => {
+      envois.push(JSON.stringify(demande.messages))
+      return "chore: essai"
+    })
+    try {
+      await generateCommitMessage({ path: depot })
+    } finally {
+      modele.mockRestore()
+      envoi.mockRestore()
+    }
+    expect(envois).toHaveLength(1)
+    return envois[0]!
+  }
+  const enregistrer = (depot: string, fichiers: Record<string, string>) => {
+    poser(depot, fichiers)
+    for (const args of [["add", "-A"], ["commit", "-q", "-m", "depart"]])
+      execFileSync(
+        "git",
+        ["-c", "user.name=Essai", "-c", "user.email=essai@example.invalid", "-c", "commit.gpgsign=false", ...args],
+        { cwd: depot },
+      )
+  }
+
   it.live("le message de commit : ni la clé copiée dans un fichier suivi, ni l'ancienne clé du .env ; le reste oui", () =>
     Effect.promise(async () => {
       await using depot = await tmpdir({ git: true })
-      const git = (...args: string[]) =>
-        execFileSync("git", ["-c", "user.name=Essai", "-c", "user.email=essai@example.invalid", ...args], { cwd: depot.path })
-      poser(depot.path, { "sous/.env": `API_KEY=${AUTRE}\n`, "notes.txt": "un\n" })
-      git("add", "-A")
-      git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "depart")
+      enregistrer(depot.path, { "sous/.env": `API_KEY=${AUTRE}\n`, "notes.txt": "un\n" })
       poser(depot.path, { "sous/.env": ENV, "notes.txt": `un\nligne ordinaire\ncle ${CLE}\n` })
-      const envois: string[] = []
-      const modele = spyOn(CommitMessageRuntime, "model").mockResolvedValue({ providerID: "test", id: "petit" } as never)
-      const envoi = spyOn(CommitMessageRuntime, "generate").mockImplementation(async (demande) => {
-        envois.push(JSON.stringify(demande.messages))
-        return "chore: essai"
-      })
-      try {
-        await generateCommitMessage({ path: depot.path })
-      } finally {
-        modele.mockRestore()
-        envoi.mockRestore()
-      }
-      expect(envois).toHaveLength(1)
-      for (const valeur of [...MORCEAUX, AUTRE]) expect(envois[0]).not.toContain(valeur)
-      for (const attendu of ["sous/.env", "ligne ordinaire", DITE]) expect(envois[0]).toContain(attendu)
+      const envoi = await rediger(depot.path)
+      for (const valeur of [...MORCEAUX, AUTRE]) expect(envoi).not.toContain(valeur)
+      for (const attendu of ["sous/.env", "ligne ordinaire", DITE]) expect(envoi).toContain(attendu)
     }),
+  )
+
+  it.live("le message de commit d'un dépôt rangé dans le dossier ouvert : la clé du dossier ouvert n'y part pas", () =>
+    provideTmpdirServer(
+      ({ dir }) =>
+        Effect.gen(function* () {
+          // Le dossier est ouvert ; aucune conversation n'y a commencé.
+          yield* Config.Service.use((reglages) => reglages.get())
+          const depot = path.join(dir, "app")
+          mkdirSync(depot)
+          execFileSync("git", ["init", "-q"], { cwd: depot })
+          enregistrer(depot, { "notes.txt": "un\n" })
+          poser(dir, { ".env": ENV, "app/notes.txt": `un\nligne ordinaire\ncle ${CLE}\n` })
+          const envoi = yield* Effect.promise(() => rediger(depot))
+          for (const morceau of MORCEAUX) expect(envoi).not.toContain(morceau)
+          for (const attendu of ["ligne ordinaire", DITE]) expect(envoi).toContain(attendu)
+        }),
+      { config: config() },
+    ),
   )
 
   it.live("trop d'entrées, ou un parcours trop long : dit une fois, et ce qui est connu reste masqué", () =>
