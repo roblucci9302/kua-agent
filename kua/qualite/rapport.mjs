@@ -8,27 +8,35 @@ import { fileURLToPath } from "node:url"
 const texte = (valeur) => String(valeur).replace(/[|\r\n<>[\]`]/g, " ")
 
 function case_(fait) {
-  if (!fait || fait.ok === null) return "❔ pas pu mesurer"
-  if (fait.id === "fautes-attrapees") return `${fait.ok ? "✅" : "❌"} ${fait.valeur} % (${fait.attrapees} sur ${fait.jouees})`
+  if (!fait || fait.ok === null) {
+    return fait?.prevues ? `❔ pas pu mesurer (${fait.jouees} jouées sur ${fait.prevues} prévues)` : "❔ pas pu mesurer"
+  }
+  if (fait.id === "fautes-attrapees") {
+    return `${fait.ok ? "✅" : "❌"} ${fait.valeur} % (${fait.attrapees} sur ${fait.jouees} jouées, ${fait.prevues} prévues)`
+  }
   if (fait.ok) return "✅"
   if (fait.id === "essais") return "❌ aucun essai qui vérifie"
   if (fait.id === "doubles") return `❌ ${fait.valeur} % recopié`
   return `❌ ${fait.valeur}`
 }
 
-export function rapport(mesures) {
-  const projets = new Map()
-  const colonnes = new Map()
+/** Deux mesures d'un même nom se rejoignent si elles parlent de faits différents ; sinon ce sont deux projets. */
+function rejoindre(mesures) {
+  const lignes = []
   for (const { projet, faits } of mesures) {
-    if (!projets.has(projet)) projets.set(projet, new Map())
-    for (const fait of faits) {
-      projets.get(projet).set(fait.id, fait)
-      colonnes.set(fait.id, fait.nom)
-    }
+    let ligne = lignes.find((l) => l.projet === projet && faits.every(({ id }) => !l.faits.has(id)))
+    if (!ligne) lignes.push((ligne = { projet, faits: new Map() }))
+    for (const fait of faits) ligne.faits.set(fait.id, fait)
   }
+  return lignes.map(({ projet, faits }) => [projet, faits])
+}
+
+export function rapport(mesures) {
+  const projets = rejoindre(mesures)
+  const colonnes = new Map(mesures.flatMap(({ faits }) => faits.map(({ id, nom }) => [id, nom])))
   const rang = (cellules) => `| ${cellules.join(" | ")} |`
-  const lignes = [...projets].map(([projet, faits]) => rang([texte(projet), ...[...colonnes.keys()].map((id) => case_(faits.get(id)))]))
-  const raisons = [...projets].flatMap(([projet, faits]) =>
+  const lignes = projets.map(([projet, faits]) => rang([texte(projet), ...[...colonnes.keys()].map((id) => case_(faits.get(id)))]))
+  const raisons = projets.flatMap(([projet, faits]) =>
     [...faits.values()].filter(({ ok }) => ok === null).map(({ nom, raison }) => `- ${texte(projet)}, « ${nom} » : ${texte(raison)}`))
   return [
     rang(["Projet", ...colonnes.values()]),

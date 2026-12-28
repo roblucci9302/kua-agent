@@ -16,6 +16,8 @@ export const LONGUEUR_SECRET = 8
 /** Part des fautes plantées que les essais du projet doivent remarquer. */
 export const PART_ATTRAPEE_MIN = 0.8
 export const FAUTES_MAX = 40
+/** En deçà (ou sous la moitié des prévues quand il y en a peu), le budget a été trop court pour juger. */
+export const FAUTES_JOUEES_MIN = 10
 export const DELAI_ESSAIS_MS = 20_000
 export const BUDGET_MS = 180_000
 export const EN_PARALLELE = 4

@@ -2,7 +2,7 @@
 import ts from "typescript"
 
 import { FAUTES_MAX, GRAINE } from "./seuils.mjs"
-import { estCode, estEssai, ligneDe, lire, lister, visiter } from "./projet.mjs"
+import { estCode, estEssai, ligneDe, lire, lister, ouvrirProjet, visiter } from "./projet.mjs"
 
 const K = ts.SyntaxKind
 const OPERATEURS = new Map([
@@ -65,15 +65,39 @@ function melanger(liste, tirer) {
   return liste
 }
 
+/** Une faute qui ajoute une erreur de type se verrait sans aucun essai : le compilateur le dit avant le tirage. */
+function casseLeTypage(racine) {
+  const { programme } = ouvrirProjet(racine)
+  if (!programme) return () => false
+  const options = programme.getCompilerOptions()
+  const hote = ts.createCompilerHost(options, true)
+  const erreurs = (juge) => juge.getSemanticDiagnostics().length
+  const avant = erreurs(programme)
+  return ({ chemin, debut, fin, texte }) => {
+    const fichier = programme.getSourceFile(`${racine}/${chemin}`)
+    if (!fichier) return false
+    const abime = fichier.text.slice(0, debut) + texte + fichier.text.slice(fin)
+    const getSourceFile = (nom, cible) => {
+      if (nom === fichier.fileName) return ts.createSourceFile(nom, abime, cible, true)
+      return programme.getSourceFile(nom) ?? ts.createSourceFile(nom, ts.sys.readFile(nom) ?? "", cible, true)
+    }
+    const essai = ts.createProgram(programme.getRootFileNames(), options, { ...hote, getSourceFile }, programme)
+    return erreurs(essai) > avant
+  }
+}
+
 /** Au plus FAUTES_MAX, une par fichier à tour de rôle : un gros fichier ne prend pas toute la place. */
 export function choisirFautes(racine) {
   const tirer = hasard(GRAINE)
   const paquets = lister(racine)
     .filter((chemin) => estCode(chemin) && !estEssai(chemin) && !/\.d\.[cm]?ts$/.test(chemin))
     .map((chemin) => melanger(fautesDe(racine, chemin), tirer))
+  const exclue = casseLeTypage(racine)
   const choisies = []
   for (let rang = 0; choisies.length < FAUTES_MAX && paquets.some((paquet) => rang < paquet.length); rang++) {
-    for (const paquet of paquets) if (rang < paquet.length && choisies.length < FAUTES_MAX) choisies.push(paquet[rang])
+    for (const paquet of paquets) {
+      if (rang < paquet.length && choisies.length < FAUTES_MAX && !exclue(paquet[rang])) choisies.push(paquet[rang])
+    }
   }
   return choisies
 }
