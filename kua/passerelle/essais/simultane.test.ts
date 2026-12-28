@@ -1,6 +1,7 @@
 // Couture : dix requêtes lancées ensemble contre la passerelle ; l'amont est retenu jusqu'à ce que toutes soient jugées.
 import { describe, expect, test } from "bun:test"
 import {
+  COMPTE,
   DOLLAR,
   JOUR,
   USAGE_ATTENDU,
@@ -9,6 +10,7 @@ import {
   coutDe,
   creerBanc,
   demande,
+  estimationReservee,
   fluxOctets,
   montantReserve,
   reponseFlux,
@@ -25,11 +27,12 @@ const PERMISES = 3
 const GRAND = 1000 * DOLLAR
 const CORPS = corpsCourt("openai")
 
-async function montant(): Promise<number> {
+async function mesurer(calculer: typeof montantReserve): Promise<number> {
   const { passerelle, appels } = await creerBanc(amontNormal("openai"))
   await (await passerelle(demande("openai", { corps: CORPS }))).text()
-  return montantReserve(recu(appels))
+  return calculer(recu(appels))
 }
+const montant = () => mesurer(montantReserve)
 
 /** Magasin qui rend la main avant chaque opération, comme une base distante. */
 const lent = (magasin: Magasin): Magasin => ({
@@ -50,21 +53,23 @@ async function lancer(amont: Amont, options: OptionsBanc, jetons: (string | unde
   const envois = jetons.map((jeton) => banc.passerelle(demande("openai", { corps: CORPS, ...(jeton ? { jeton } : {}) })))
   await new Promise((resoudre) => setTimeout(resoudre, 30))
   const engage = await banc.magasin.depense(JOUR)
+  const engageCompte = await banc.magasin.depense(JOUR, COMPTE)
   const appelsRetenus = banc.appels.length
   ouvrir()
   const reponses = await Promise.all(envois)
   const textes = await Promise.all(reponses.map((reponse) => reponse.text()))
   const statuts = reponses.map((reponse) => reponse.status)
-  return { ...banc, reponses, textes, engage, appelsRetenus, compter: (statut: number) => statuts.filter((lu) => lu === statut).length }
+  return { ...banc, reponses, textes, engage, engageCompte, appelsRetenus, compter: (statut: number) => statuts.filter((lu) => lu === statut).length }
 }
 
 describe("passerelle simultane", () => {
   test("dix demandes ensemble au bord du plafond du compte : trois passent, sept sont refusées", async () => {
-    const compte = PERMISES * (await montant())
+    const compte = PERMISES * (await mesurer(estimationReservee))
     const jetons = Array<undefined>(NOMBRE).fill(undefined)
     const resultat = await lancer(amontNormal("openai"), { plafonds: { global: GRAND, compte } }, jetons)
     expect(resultat.appelsRetenus).toBe(PERMISES)
-    expect(resultat.engage).toBe(compte)
+    expect(resultat.engageCompte).toBe(compte)
+    expect(resultat.engage).toBe(PERMISES * (await montant()))
     expect(resultat.compter(200)).toBe(PERMISES)
     expect(resultat.compter(402)).toBe(NOMBRE - PERMISES)
     expect(await resultat.magasin.depense(JOUR)).toBe(PERMISES * coutDe(USAGE_ATTENDU.openai))
@@ -111,7 +116,7 @@ describe("passerelle simultane", () => {
     const { magasin } = await creerBanc(amontNormal("openai"))
     const plafonds = { global: GRAND, compte: GRAND }
     const place = { simultanees: 1, instant: 0, echeance: 1 }
-    const base = { compte: "c", jour: JOUR, fournisseur: "openai" as const, modele: "m", montant: 500, plafonds, ...place }
+    const base = { compte: "c", jour: JOUR, fournisseur: "openai" as const, modele: "m", montant: 500, estimation: 300, plafonds, ...place }
     const reservation = await magasin.reserver(base)
     if (!reservation.accordee) throw new Error("réservation refusée")
     const reglement = { usage: USAGE_ATTENDU.openai, cout: 200, interrompue: false }
@@ -225,14 +230,25 @@ describe("passerelle simultane", () => {
     const table = TABLE.map((modele) => ({ ...modele, sortieMax: 1 }))
     for (const modele of table) {
       const { fournisseur } = modele
-      // Au premier palier, 30 000 jetons d'entrée : deux ou trois petites demandes par compte, dix en tout.
+      // Au premier palier, 30 000 jetons d'entrée par compte et 90 000 en tout : une dizaine de petites demandes.
       const compte = 30_000 * modele.paliers[0]!.cacheEcritureLongue * 1000
       const plafonds = { global: 3 * compte, compte }
       const amont: Amont = async (appel) => {
         await new Promise((resoudre) => setTimeout(resoudre, 1))
         return reponseFacturee(fournisseur, appel, 1)
       }
-      const { passerelle, magasin, appels } = await creerBanc(amont, { table, plafonds, comptes, magasin: lent })
+      const avant: number[] = []
+      // `depense` puis `reserver` s'exécutent sans attente entre eux : c'est ce que le compte portait quand il a été jugé.
+      const observer = (base: Magasin): Magasin =>
+        lent({
+          ...base,
+          reserver: async (reservation) => {
+            const [porte, accord] = await Promise.all([base.depense(JOUR, reservation.compte), base.reserver(reservation)])
+            if (accord.accordee) avant.push(porte)
+            return accord
+          },
+        })
+      const { passerelle, magasin, appels } = await creerBanc(amont, { table, plafonds, comptes, magasin: observer })
       const envois = Array.from({ length: 30 }, () =>
         demande(fournisseur, { ...tirerDemande(hasard, modele, 1, true), jeton: `jeton-numero-${hasard(5)}` }),
       )
@@ -241,7 +257,9 @@ describe("passerelle simultane", () => {
       expect(appels.length).toBeGreaterThan(3)
       expect(appels.length).toBeLessThan(30)
       expect(await magasin.depense(JOUR)).toBeLessThanOrEqual(plafonds.global)
-      for (const nom of Object.values(comptes)) expect(await magasin.depense(JOUR, nom)).toBeLessThanOrEqual(compte)
+      // Un compte peut finir au-dessus de sa limite, mais aucune demande n'est partie une fois qu'elle était atteinte.
+      expect(avant.length).toBe(appels.length)
+      expect(Math.max(...avant)).toBeLessThan(compte)
     }
   })
 })

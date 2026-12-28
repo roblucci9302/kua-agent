@@ -9,7 +9,7 @@ import { RefusKua } from "./erreurs.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
 import type { Appel } from "./fournisseurs.ts"
 import { allongementNfc, lireAuPlus, peser } from "./octets.ts"
-import { coutMajore, entreePayable, plafondParDemande, trouverModele } from "./prix.ts"
+import { coutMajore, entreePayable, trouverModele } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { NomFormat, NomFournisseur, Objet, Plafonds } from "./types.ts"
 
@@ -20,6 +20,10 @@ const JETONS_FIXES = 2_000
 const JETONS_DE_STRUCTURE = 10_000
 /** Le code en fait plutôt trois ou quatre : l'agent résume donc avant d'être refusé. À mesurer. */
 const OCTETS_PAR_JETON = 5
+/** Le moins qu'un jeton de texte ait couvert en vrai : 2,1 octets, sur 2 245 demandes de dix modèles. */
+const OCTETS_PAR_JETON_AU_MOINS = 2
+/** La plus longue entrée annoncée, quel que soit le modèle. */
+const ENTREE_ANNONCEE_MAX = 200_000
 
 const REGLES: Record<NomFormat, Regle> = {
   anthropic: corpsAnthropic,
@@ -50,24 +54,35 @@ async function lireTexte(requete: Request): Promise<string> {
   return new TextDecoder("utf-8", { fatal: true }).decode(octets)
 }
 
-export type DemandePrete = { modele: Modele; corps: string; sortie: number; montant: number; champsRetires: number; champsAdaptes: number; cacheLong: boolean }
+/** `montant` : le plus que la demande puisse coûter. `estimation` : le plus d'après nos mesures ; jamais au-dessus de `montant`. */
+type Chiffrage = { montant: number; estimation: number }
+export type DemandePrete = Chiffrage & {
+  modele: Modele
+  corps: string
+  sortie: number
+  champsRetires: number
+  champsAdaptes: number
+  cacheLong: boolean
+}
 
-/** Le plus que la demande puisse coûter. Un jeton de texte couvre au moins un octet. */
-function majorer(modele: Modele, corps: Objet, texte: string, sortie: number, contexte: Contexte): number {
+/** Le même calcul deux fois, palier compris : seuls changent les octets de texte que couvre un jeton. Un au moins, c'est sûr. */
+function chiffrer(modele: Modele, corps: Objet, texte: string, sortie: number, contexte: Contexte): Chiffrage {
   const octets = peser(texte) - contexte.octetsImages + allongementNfc(corps)
-  const images = contexte.images * modele.jetonsParImage
-  const entree = octets + images + contexte.jetonsAjoutes + JETONS_FIXES
-  return coutMajore(modele, { entree, sortie, cacheLong: contexte.cacheLong })
+  const reste = contexte.images * modele.jetonsParImage + contexte.jetonsAjoutes + JETONS_FIXES
+  const chiffre = (texteEnJetons: number) =>
+    coutMajore(modele, { entree: texteEnJetons + reste, sortie, cacheLong: contexte.cacheLong })
+  return { montant: chiffre(octets), estimation: chiffre(Math.ceil(octets / OCTETS_PAR_JETON_AU_MOINS)) }
 }
 
 /**
- * Le contexte, sortie comprise, qu'un compte neuf peut vraiment employer : la réservation compte un jeton par octet,
- * elle refuse donc bien avant la fenêtre du fabricant. Cache de cinq minutes, le seul que l'agent demande.
+ * Le contexte annoncé, sortie comprise : ce que le plafond de l'ensemble laisse envoyer d'un coup, à un jeton par octet, sans
+ * dépasser ce que le fabricant accepte. La limite d'un compte n'y change rien. Cache de cinq minutes, le seul que l'agent demande.
  */
-export function contexteAccepte(modele: Modele, plafonds: Plafonds): number {
-  const payable = entreePayable(modele, modele.sortieMax, plafondParDemande(plafonds), CORPS_MAX_OCTETS)
+export function contexteAccepte(modele: Modele, { global }: Plafonds): number {
+  const payable = entreePayable(modele, modele.sortieMax, global, CORPS_MAX_OCTETS)
   const octets = Math.max(0, payable - JETONS_FIXES - JETONS_DE_STRUCTURE)
-  return modele.sortieMax + Math.floor(octets / OCTETS_PAR_JETON)
+  const duFabricant = modele.entreeMax ?? modele.contexte - modele.sortieMax
+  return modele.sortieMax + Math.min(Math.floor(octets / OCTETS_PAR_JETON), duFabricant, ENTREE_ANNONCEE_MAX)
 }
 
 export async function preparer(
@@ -84,9 +99,9 @@ export async function preparer(
     if (!modele) throw new RefusKua(400, "kua_route", { motif: "modele" })
     const { corps, sortie, adaptes = 0 } = finaliser(fournisseur, propre, modele)
     const texte = JSON.stringify(corps)
-    const montant = majorer(modele, corps, texte, sortie, contexte)
+    const chiffrage = chiffrer(modele, corps, texte, sortie, contexte)
     const { champsRetires, cacheLong } = contexte
-    return { modele, corps: texte, sortie, montant, champsRetires, champsAdaptes: adaptes, cacheLong }
+    return { modele, corps: texte, sortie, ...chiffrage, champsRetires, champsAdaptes: adaptes, cacheLong }
   } catch (erreur) {
     if (erreur instanceof RefusKua) throw erreur
     // JSON ou UTF-8 illisible, imbrication trop profonde, client parti pendant l'envoi : même réponse.

@@ -98,9 +98,6 @@ export function coutMajore(modele: Modele, { entree, sortie, cacheLong }: Demand
   return Math.ceil((entree * prixEntree + sortie * palier.sortie) * NANODOLLARS_PAR_JETON)
 }
 
-/** Le plus qu'une demande puisse réserver, même pour un compte neuf. */
-export const plafondParDemande = ({ compte, global }: Plafonds): number => Math.min(compte, global)
-
 /** Ce qu'une sortie pleine coûte au plus pour être servie à tout le monde, petits comptes compris. */
 const SORTIE_PLEINE_MAX = 0.25 * NANODOLLARS
 /** Au-delà, le plafond doit en payer quatre : une seule réponse ne peut pas l'emporter, et il reste de quoi envoyer du texte. */
@@ -112,7 +109,8 @@ export function plafondNecessaire({ sortieMax, paliers }: Modele): number {
   return pleine <= SORTIE_PLEINE_MAX ? 0 : pleine * SORTIES_PLEINES_PAR_PLAFOND
 }
 
-export const estAbordable = (modele: Modele, plafonds: Plafonds): boolean => plafondParDemande(plafonds) >= plafondNecessaire(modele)
+export const estAbordable = (modele: Modele, { compte, global }: Plafonds): boolean =>
+  Math.min(compte, global) >= plafondNecessaire(modele)
 
 /** La plus longue entrée, `max` au plus, que ce montant paie avec cette sortie. Le coût ne baisse jamais quand elle grandit. */
 export function entreePayable(modele: Modele, sortie: number, montant: number, max: number): number {

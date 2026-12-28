@@ -75,7 +75,7 @@ test("réglages : la clé d'un autre fournisseur ne part pas chez celui-ci, et l
 
 test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours", async () => {
   const magasin = magasinDuLancement([]);
-  const demande = (jour, compte = "a") => ({ compte, jour, fournisseur: "anthropic", modele: MODELE, montant: 300, plafonds: { compte: 500, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
+  const demande = (jour, compte = "a") => ({ compte, jour, fournisseur: "anthropic", modele: MODELE, montant: 300, estimation: 200, plafonds: { compte: 200, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
   assert.equal((await magasin.reserver(demande("2027-05-04"))).accordee, true);
   assert.deepEqual(await magasin.reserver(demande("2027-05-05")), { accordee: false, motif: "compte" });
   assert.deepEqual(await magasin.reserver(demande("2027-05-05", "b")), { accordee: false, motif: "global" });

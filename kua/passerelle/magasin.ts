@@ -9,7 +9,10 @@ export type DemandeReservation = {
   jour: string
   fournisseur: NomFournisseur
   modele: string
+  /** Le plus que la demande puisse coûter : engagé sur l'ensemble, qui ne dépasse donc jamais son plafond. */
   montant: number
+  /** Le plus d'après nos mesures, jamais au-dessus de `montant` : engagé sur le compte, tant qu'elle est en route. */
+  estimation: number
   plafonds: Plafonds
   /** Demandes en cours au plus pour ce compte. */
   simultanees: number
@@ -34,13 +37,17 @@ export type Ligne = {
 export interface Magasin {
   /** `empreinte` : SHA-256 du jeton, en hexadécimal. */
   compteDuJeton(empreinte: string): Promise<Compte | undefined>
-  /** Une seule opération atomique : vérifie les places et les deux plafonds, prend une place et engage le montant. */
+  /**
+   * Une seule opération atomique : porte au maximum les places échues, vérifie qu'il reste une place, que le compte n'a pas
+   * atteint sa limite et que le montant tient dans l'ensemble, puis prend une place et engage les deux montants. La demande
+   * elle-même ne compte pas dans la limite du compte : la dernière peut la dépasser.
+   */
   reserver(demande: DemandeReservation): Promise<Reservation>
-  /** Rend la place et remplace le montant réservé par le coût, au jour de la réservation. Sans effet la seconde fois. */
+  /** Rend la place et remplace les deux montants par le coût, au jour de la réservation. Sans effet la seconde fois. */
   regler(id: string, reglement: Reglement): Promise<void>
-  /** Rend la place et tout le montant réservé. */
+  /** Rend la place et les deux montants. */
   rendre(id: string): Promise<void>
-  /** Rend la place seule : le montant reste engagé, faute d'avoir pu être réglé. */
+  /** Rend la place seule. Faute de règlement, le coût reste inconnu : le compte porte le maximum, comme l'ensemble. */
   liberer(id: string): Promise<void>
   /** Dépense du jour, réservations en cours comprises, en nanodollars. */
   depense(jour: string, compte?: string): Promise<number>
@@ -74,9 +81,9 @@ export function creerMagasinMemoire(jetons: Iterable<[empreinte: string, compte:
 
   const cle = (jour: string, compte?: string) => JSON.stringify(compte === undefined ? [jour] : [jour, compte])
   const lire = (jour: string, compte?: string) => depenses.get(cle(jour, compte)) ?? 0
-  const engager = (jour: string, compte: string, montant: number) => {
-    depenses.set(cle(jour), lire(jour) + montant)
-    depenses.set(cle(jour, compte), lire(jour, compte) + montant)
+  const engager = ({ jour, compte }: DemandeReservation, surEnsemble: number, surCompte: number) => {
+    depenses.set(cle(jour), lire(jour) + surEnsemble)
+    depenses.set(cle(jour, compte), lire(jour, compte) + surCompte)
   }
 
   /** Une place est une réservation ouverte, pas un compteur : close, libérée ou échue, elle ne compte plus. */
@@ -88,20 +95,28 @@ export function creerMagasinMemoire(jetons: Iterable<[empreinte: string, compte:
     const reservation = reservations.get(id)
     if (!reservation) return undefined
     reservations.delete(id)
-    engager(reservation.jour, reservation.compte, cout - reservation.montant)
+    engager(reservation, cout - reservation.montant, cout - reservation.estimation)
     return reservation
+  }
+
+  /** Personne n'a dit le coût : le compte passe de l'estimation au maximum, et la place se rouvre. Sans effet la seconde fois. */
+  const porterAuMaximum = (id: string, reservation: DemandeReservation) => {
+    const { montant, estimation } = reservation
+    reservations.set(id, { ...reservation, estimation: montant, echeance: 0 })
+    engager(reservation, 0, montant - estimation)
   }
 
   return {
     compteDuJeton: async (empreinte) => comptes.get(empreinte),
     reserver: async (demande) => {
-      const { compte, jour, montant, plafonds, simultanees, instant } = demande
+      const { compte, jour, montant, estimation, plafonds, simultanees, instant } = demande
+      for (const [id, prise] of reservations) if (prise.echeance <= instant) porterAuMaximum(id, prise)
       if (placesPrises(compte, instant) >= simultanees) return { accordee: false, motif: "simultanees" }
-      if (lire(jour, compte) + montant > plafonds.compte) return { accordee: false, motif: "compte" }
+      if (lire(jour, compte) >= plafonds.compte) return { accordee: false, motif: "compte" }
       if (lire(jour) + montant > plafonds.global) return { accordee: false, motif: "global" }
       const id = crypto.randomUUID()
       reservations.set(id, demande)
-      engager(jour, compte, montant)
+      engager(demande, montant, estimation)
       return { accordee: true, id }
     },
     regler: async (id, reglement) => {
@@ -118,7 +133,7 @@ export function creerMagasinMemoire(jetons: Iterable<[empreinte: string, compte:
     },
     liberer: async (id) => {
       const reservation = reservations.get(id)
-      if (reservation) reservations.set(id, { ...reservation, echeance: 0 })
+      if (reservation) porterAuMaximum(id, reservation)
     },
     depense: async (jour, compte) => lire(jour, compte),
     releve: async () => structuredClone([...lignes.values()]),

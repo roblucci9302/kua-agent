@@ -9,7 +9,7 @@ import { RELECTRICES, TACHES_RELUES, choisirRelectrice, controlerFamilles, lireE
 
 test("plafond : un dollar au plus par lancement, et une relectrice trop chère pour lui est refusée", () => {
   assert.deepEqual(RELECTRICES, ["haiku", "sonnet", "luna", "gemini", "deepseek", "qwen", "glm"])
-  assert.deepEqual(["haiku", "sonnet", "gemini", "faux"].map((nom) => choisirRelectrice(nom, "").plafond), [0.5, 1, 1, 0.5])
+  assert.deepEqual(["haiku", "sonnet", "gemini", "faux"].map((nom) => choisirRelectrice(nom, "").plafond), [1, 1, 1, 1])
   assert.equal(choisirRelectrice("gemini", "0.25").plafond, 0.25)
   for (const plafond of ["1.01", "2", "0", "-1", "x"]) assert.throws(() => choisirRelectrice("gemini", plafond), /plafond refusé/, plafond)
   for (const nom of ["opus", "fable", "grok"]) assert.throws(() => choisirRelectrice(nom, ""), /trop cher/, nom)

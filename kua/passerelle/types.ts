@@ -67,6 +67,9 @@ export type EntreeJournal = {
   /** Champs connus, traduits ou retirés parce que le modèle les refuserait. */
   champsAdaptes?: number
   usage?: Usage
+  /** Engagés avant l'appel, sur l'ensemble puis sur le compte : comparés à l'usage, ils donnent les octets par jeton. */
+  maximumNanodollars?: number
+  estimationNanodollars?: number
   /** Ce qui compte dans le plafond : le prix de la table, ou celui du fournisseur s'il est plus haut. */
   coutNanodollars?: number
   /** Le coût que le fournisseur a lui-même écrit dans sa réponse, s'il l'écrit. */

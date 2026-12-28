@@ -123,7 +123,7 @@ describe("passerelle modele inconnu", () => {
       const juste = jetonsReserves(recu(large.appels)) * 4000 + SORTIE * 20_000
       expect(await large.magasin.depense(JOUR)).toBe(juste)
 
-      const court = await bancInvente(muet, { plafonds: { global: GRAND, compte: juste - 1 } })
+      const court = await bancInvente(muet, { plafonds: { global: juste - 1, compte: GRAND } })
       expect((await court.passerelle(demande(fournisseur, envoi))).status).toBe(413)
       expect(court.appels.length).toBe(0)
 
