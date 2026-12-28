@@ -52,6 +52,7 @@ Scénario « travail » (M12c-c, kua/ecran/sans-carte.mjs) : COMMANDES_TRAVAIL, 
 « efface » : COMMANDE_AVANT_EFFACER, puis COMMANDE_EFFACER ; « efface-encore » : la seconde seulement ; puis TEXTE_EFFACE.
 « page-web » : webfetch sur ce serveur par 0.0.0.0, puis REPONSE_PAGE ; « -autre » : une seconde adresse du même site ;
 « -temoin » : par 127.0.0.1. Ces pages sont servies en GET, et chaque demande est journalisée (champ « page »).
+« sites » (kua/ecran/sites.mjs) : COMMANDE_SITES, qui demande SITE_SITES ; « -temoin » : la même, sans rien demander.
 « erreurs-de-code » (kua/ecran/erreurs-de-code.mjs) : lire exemple.ts, écrire un fichier neuf avec une faute de type, le
 réécrire encore fautif (après ATTENTE_ERREUR_S) tant que le retour de l'outil ne porte pas MESSAGE_ERREUR, au plus
 TENTATIVES_MAX écritures, puis le corriger ; « -temoin » : le même texte dans un .txt.
@@ -297,6 +298,12 @@ CHEMIN_AUTRE = "/autre-page-du-banc?essai=2"
 PAGES = {CHEMIN_PAGE: "Page du banc de Kua, repere 4827.", CHEMIN_AUTRE: "Autre page du banc de Kua, repere 5938."}
 REPONSE_PAGE = "Réponse du faux modèle après la page lue."
 REPONSE_AUTRE = "Réponse du faux modèle après l'autre page."
+# Une commande qui demande un site nommé (kua/ecran/sites.mjs, qui compare ces textes). Ce site n'existe pas.
+MOT_SITES = "kua-scenario:sites"
+SITE_SITES = "banc-inconnu.example"
+COMMANDE_SITES = "curl -sS -m 10 https://banc-inconnu.example/; echo fini > kua-banc-sites.txt"
+DESCRIPTION_SITES = "Lire la page du site du banc"
+TEXTE_SITES = "Réponse du faux modèle après la commande du site."
 # L'erreur de code vue puis corrigée (kua/ecran/erreurs-de-code.mjs, qui compare ces textes).
 MOT_ERREURS = "kua-scenario:erreurs-de-code"
 MESSAGE_ERREUR = "Type 'string' is not assignable to type 'number'."
@@ -512,6 +519,17 @@ def _decider_page(corps, question, port):
     return _outil("webfetch", {"url": url, "format": "text"}, outils)
 
 
+def _decider_sites(corps, question):
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    _, resultats = _depuis_la_demande(corps)
+    if resultats:
+        return _texte_simple(TEXTE_SITES)
+    demande = {} if MOT_SITES + "-temoin" in question else {"network_hosts": SITE_SITES}
+    return _outil("bash", {"command": COMMANDE_SITES, "description": DESCRIPTION_SITES, **demande}, outils)
+
+
 def _decider_famille(corps, dossier, question):
     """Le refus qui arrête la famille (kua/ecran/refus-famille.mjs) : l'agent « a » demande une commande, l'agent « b »
     lit sans fin, et toute demande qui viendrait après le refus a sa réponse."""
@@ -603,6 +621,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
     if MOT_EFFACE in question:
         avant = [] if MOT_EFFACE + "-encore" in question else [COMMANDE_AVANT_EFFACER]
         return _decider_suite(corps, [*avant, COMMANDE_EFFACER], TEXTE_EFFACE)
+    if MOT_SITES in question:
+        return _decider_sites(corps, question)
     if MOT_PAGE in question:
         return _decider_page(corps, question, port)
     if MOT_SECRETS in question:

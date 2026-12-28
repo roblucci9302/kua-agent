@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -134,6 +134,8 @@
 // agent-page-web (M12c-2, page-web.mjs) : la carte d'une page d'un site inconnu (le faux serveur, joint par 0.0.0.0).
 // Refusée, aucune demande de la page ne part ; acceptée, elle est lue une fois, puis une autre adresse du même site sans
 // carte. agent-page-web-temoin : par 127.0.0.1, aucune carte, doit sortir rouge.
+// agent-sites (M12c-2, sites.mjs) : la carte d'une commande qui demande un site nommé, malgré `bash: "allow"` ; refusée, son
+// fichier témoin n'existe pas. agent-sites-temoin : la même sans demande, aucune carte, doit sortir rouge.
 // agent-erreurs-de-code (M12b-3c, erreurs-de-code.mjs) : une faute de type écrite dans un fichier jamais ouvert. L'agent la
 // reçoit avec sa ligne, la corrige, et n'en entend plus parler. agent-erreurs-de-code-temoin : dans un .txt, doit sortir rouge.
 // agent-secrets (secrets.mjs) : un fichier de secrets copié puis relu ; le modèle reçoit la marque de Kua, jamais la valeur.
@@ -187,6 +189,7 @@ import { installerCapacites2 } from "./capacites-2.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
+import { installerSites } from "./sites.mjs";
 import { installerErreursDeCode } from "./erreurs-de-code.mjs";
 import { installerSecrets } from "./secrets.mjs";
 import { installerRefusFamille } from "./refus-famille.mjs";
@@ -5455,6 +5458,13 @@ export const {
   panne: (message) => new EchecDemarrage(message),
   ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreSansCarte, cliquerBoutonCarte, exprFilApresReprise,
   imageDe, lireJournalFaux, textesDe,
+});
+
+// --- Une commande qui demande un site nommé (sites.mjs) : agent-sites -------------------------------------------------
+export const { jugerCarte: jugerCarteSites, jugerRefus: jugerRefusSites } = installerSites({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, BOUTONS: BOUTONS_ACCORD, DOC_AGENT, SELECTEUR_CARTE,
+  OUTILS_PAGE, EXPR_CARTE_LA, EXPR_BOUTON_ENVOI, ICONES_ENVOI,
+  ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, imageDe,
 });
 
 // --- L'erreur de code vue puis corrigée (erreurs-de-code.mjs) : agent-erreurs-de-code ---------------------------------

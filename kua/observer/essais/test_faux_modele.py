@@ -778,6 +778,14 @@ class CapacitesDeux(unittest.TestCase):
             corps["messages"] = messages + self.appel("webfetch", "")
             self.assertEqual(faux_modele.decider(corps, DOSSIER, port=4321)["texte"], texte)
 
+    def test_une_commande_demande_un_site_nomme(self):
+        for question, demande in (("sites", {"network_hosts": faux_modele.SITE_SITES}), ("sites-temoin", {})):
+            messages = [self.demande(f"kua-scenario:{question} Lis.")]
+            r = self.decider(messages)
+            attendus = {"command": faux_modele.COMMANDE_SITES, "description": faux_modele.DESCRIPTION_SITES, **demande}
+            self.assertEqual((r["nom"], r["arguments"]), ("bash", attendus))
+            self.assertEqual(self.decider(messages + self.appel("bash", ""))["texte"], faux_modele.TEXTE_SITES)
+
     def test_erreurs_de_code_reecrit_jusqu_a_recevoir_l_erreur_puis_corrige(self):
         for question, nom in (("erreurs-de-code", "erreurs-du-banc.ts"), ("erreurs-de-code-temoin", "erreurs-du-banc.txt")):
             messages = [self.demande(f"kua-scenario:{question} Va.")]
