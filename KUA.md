@@ -78,6 +78,8 @@ Ajouté :
   `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
   (`kua/autorite-mac.sh`), sans joindre aucun site ; puis, dans une étape à part (`kua/essais-mac.sh <journal> internet`),
   le réseau filtré devant de vrais sites.
+  Essai de Kilo adapté : `test/kilocode/snapshot-track-timeout.test.ts`. Il exigeait qu'un nettoyage en arrière-plan ne soit pas
+  encore fini, ce qui dépendait de la machine ; le nettoyage attend maintenant l'essai. À proposer à Kilo.
 - `packages/kilo-vscode/src/kua/demarrage.ts` : décide combien de temps l'extension attend que le
   moteur annonce son port (horloge injectable). Kilo abandonnait à 30 s ; ici on attend tant que
   le processus vit, on n'attend pas un processus sorti, et un moteur vivant mais muet est arrêté

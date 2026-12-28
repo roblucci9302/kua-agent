@@ -81,12 +81,20 @@ describe("KiloSnapshotTrack.protect", () => {
       const started = yield* Deferred.make<void>()
       const fallback = { hash: "base", files: [] as string[] }
       let finalized = false
+      // kua_change: the cleanup waits for the test, so a fast machine cannot finish it before the check below
+      const release = yield* Deferred.make<void>()
       const inner = Deferred.succeed(started, undefined).pipe(
         Effect.andThen(Effect.never),
         Effect.ensuring(
-          Effect.sync(() => {
-            finalized = true
-          }),
+          // kua_change: start
+          Deferred.await(release).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                finalized = true
+              }),
+            ),
+          ),
+          // kua_change: end
         ),
       )
       const fiber = yield* KiloSnapshotTrack.protect({
@@ -103,6 +111,7 @@ describe("KiloSnapshotTrack.protect", () => {
       expect(yield* Fiber.join(fiber)).toEqual(fallback)
       expect(finalized).toBe(false)
       expect(state.disabledForSession).toBe(true)
+      yield* Deferred.succeed(release, undefined) // kua_change
     }),
   )
 
