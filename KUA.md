@@ -186,7 +186,11 @@ Ajouté :
   `agent-erreurs-de-code` (M12b-3c, scénario `erreurs-de-code.json`, témoin `temoin-erreurs-de-code.json`, qui doit sortir
   rouge) : le faux modèle écrit une faute de type dans un fichier neuf, jamais ouvert, et la réécrit tant que l'erreur ne
   lui revient pas (vingt fois au plus : à froid, la première réponse peut manquer) ; reçue avec sa ligne et son fichier, il
-  la corrige et le retour n'en dit plus rien ; aucune carte, aucun onglet. Le témoin fait de même dans un `.txt`. Repères de
+  la corrige et le retour n'en dit plus rien ; aucune carte, aucun onglet. Le témoin fait de même dans un `.txt`. Parcours
+  `agent-refus-famille` (décision 33, scénario `refus-famille.json`, témoin `temoin-refus-famille.json`, qui doit sortir
+  rouge) : de deux agents secondaires, l'un demande une commande, l'autre lit sans fin ; refusée d'un clic, la commande
+  n'est pas lancée, tout est au repos, et jusqu'à la réponse au message suivant le faux serveur ne reçoit plus rien de
+  l'ancien travail. Le témoin pose `experimental.continue_loop_on_deny`. Repères de
   l'écran, seule liste :
   « CONTRAT DE L'ÉCRAN DE CONNEXION » dans `mesurer-coque.mjs`. Kua joint la passerelle par un relais du banc : le
   fermer simule la coupure sans perdre les comptes, qui sont en mémoire. Une étape de la connexion manquée écrit aussi les

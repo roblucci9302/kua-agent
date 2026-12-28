@@ -307,6 +307,16 @@ ATTENTE_ERREUR_S = 3
 REPONSE_CORRIGEE = "Réponse du faux modèle après la faute corrigée."
 REPONSE_JAMAIS = "Réponse du faux modèle : erreur jamais reçue."
 
+# Le refus qui arrête la famille d'agents (kua/ecran/refus-famille.mjs).
+MOT_FAMILLE = "kua-scenario:refus-famille"
+FICHIER_FAMILLE = "commande-refusee-famille.txt"
+COMMANDE_FAMILLE = "echo kua > " + FICHIER_FAMILLE
+REPONSE_SUITE = "Réponse du faux modèle au message suivant."
+GESTES_MAX = 60
+DELAI_GESTE_S = 0.5
+# Plusieurs gestes : un agent encore en vie redemande avant que cette réponse parte.
+DELAI_SUITE_S = 3
+
 
 def _texte_simple(texte, **reste):
     return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
@@ -491,6 +501,36 @@ def _decider_page(corps, question, port):
     return _outil("webfetch", {"url": url, "format": "text"}, outils)
 
 
+def _decider_famille(corps, dossier, question):
+    """Le refus qui arrête la famille (kua/ecran/refus-famille.mjs) : l'agent « a » demande une commande, l'agent « b »
+    lit sans fin, et toute demande qui viendrait après le refus a sa réponse."""
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Titre du banc")
+    _, resultats = _depuis_la_demande(corps)
+    if MOT_FAMILLE + "-suite" in question:
+        return _texte_simple(REPONSE_SUITE, delai=DELAI_SUITE_S)
+    if MOT_FAMILLE + "-a" in question:
+        if resultats:
+            return _texte_simple("A-FINI, refus reçu.")
+        return _outil("bash", {"command": COMMANDE_FAMILLE, "workdir": dossier, "description": "Une commande à accorder"}, outils)
+    if MOT_FAMILLE + "-b" in question:
+        if len(resultats) >= GESTES_MAX:
+            return _texte_simple("B-FINI, au bout de ses gestes.")
+        # Une longueur différente à chaque fois : trois appels identiques de suite demanderaient un accord (doom_loop).
+        appel = _outil("read", {"filePath": os.path.join(dossier, "exemple.ts"), "limit": len(resultats) + 1}, outils)
+        return {**appel, "delai": DELAI_GESTE_S} if resultats else appel
+    if resultats:
+        return _texte_simple("FAMILLE-FINIE, les deux agents ont rendu la main.")
+    if "task" not in outils:
+        return _outil("task", {}, outils)
+    consigne = lambda role, dire: {"description": "Agent " + role.upper() + " du banc", "subagent_type": "general",
+                                   "prompt": MOT_FAMILLE + "-" + role + " " + dire}
+    return {"type": "outils", "appels": [
+        ("task", consigne("a", "Lance la commande.")),
+        ("task", consigne("b", "Lis le fichier, encore et encore."))]}
+
+
 def _decider_erreurs(corps, dossier, question):
     outils = _outils_proposes(corps)
     if not outils:
@@ -549,6 +589,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         return _decider_arriere(corps, dossier, question)
     if MOT_EQUIPE in question:
         return _decider_equipe(corps, question)
+    if MOT_FAMILLE in question:
+        return _decider_famille(corps, dossier, question)
     temoin = bool(temoin_panne) and os.path.exists(temoin_panne)
     if MOT_SCENARIO_UNE_PANNE in question:
         if temoin and _outils_proposes(corps):

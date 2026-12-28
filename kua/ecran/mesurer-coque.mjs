@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -136,6 +136,9 @@
 // carte. agent-page-web-temoin : par 127.0.0.1, aucune carte, doit sortir rouge.
 // agent-erreurs-de-code (M12b-3c, erreurs-de-code.mjs) : une faute de type écrite dans un fichier jamais ouvert. L'agent la
 // reçoit avec sa ligne, la corrige, et n'en entend plus parler. agent-erreurs-de-code-temoin : dans un .txt, doit sortir rouge.
+// agent-refus-famille (refus-famille.mjs) : la commande d'un agent secondaire refusée d'un clic, tout s'arrête ; plus
+// aucune demande de l'ancien travail jusqu'à la réponse au message suivant. agent-refus-famille-temoin : réglé pour
+// continuer malgré un refus, doit sortir rouge.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
 // agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
@@ -183,6 +186,7 @@ import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
 import { installerErreursDeCode } from "./erreurs-de-code.mjs";
+import { installerRefusFamille } from "./refus-famille.mjs";
 import { installerReglagesPerdus } from "./reglages-perdus.mjs";
 import { installerRegistreAbime } from "./registre-abime.mjs";
 import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
@@ -5455,6 +5459,14 @@ export const { jugerErreurs: jugerErreursDeCode } = installerErreursDeCode({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, EXPR_CARTE_LA,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendre, ouvrirVueAgent, envoyerQuestion, exprFilApresReprise, imageDe, lireJournalFaux, textesDe,
+});
+
+// --- Le refus qui arrête toute la famille d'agents (refus-famille.mjs) : agent-refus-famille -------------------------
+export const { jugerFamille: jugerRefusFamille } = installerRefusFamille({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, EXPR_CARTE_LA, EXPR_ACTIVITE_VISIBLE,
+  EXPR_ENVOYER: `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, BOUTONS: BOUTONS_ACCORD,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendre, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, exprFilApresReprise, imageDe, lireJournalFaux, textesDe,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

@@ -1,0 +1,25 @@
+{
+  "titre": "Je refuse la commande d'un agent secondaire, et tout s'arrête",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d'accord disparaît et la commande n'est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Deux agents travaillent pour moi et je refuse la commande de l'un d'eux",
+      "attendu": "La commande n'est pas lancée, tout le monde s'arrête, et mon message suivant reçoit sa réponse sans que l'ancien travail reprenne",
+      "mode": "agent-refus-famille",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
