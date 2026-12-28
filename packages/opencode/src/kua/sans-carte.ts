@@ -144,13 +144,15 @@ export const neeDUneRegle = (regle: Permission.Rule, ligne: string | undefined, 
  * Cette règle qui demande laisse-t-elle partir ce motif sans carte ? Oui si l'outil atteste qu'il est ordinaire, et si aucune
  * règle écrite qui demande ou refuse n'a tous ses mots dans la ligne entière, telle que l'outil l'a reçue. Rien ne lève
  * cela : une permission ou un « toujours » a déjà répondu quand il nomme la commande telle qu'elle est écrite. `enVigueur` :
- * toutes les règles qui s'appliquent, sans ordre.
+ * toutes les règles qui s'appliquent, sans ordre. Une garde d'origine (`cat *.env*`) laisse partir la ligne si elle n'y
+ * a pris pour un fichier que `os.environ` ou `process.env`.
  */
 export function permisSansCarte(regle: Permission.Rule, demande: object, motif: string, enVigueur: Permission.Ruleset) {
-  if (!(MARQUE in regle) || !estDOrigine(regle)) return false
+  if (!(MARQUE in regle)) return false
   // as : `attester` est seul à tenir cette clé, et n'y range que cela.
   const ligne = ATTESTE in demande ? (demande[ATTESTE] as Ligne) : undefined
   if (!ligne || !motifsOrdinaires(ligne).includes(motif)) return false
+  if (!estDOrigine(regle) && !(GARDES.has(regle.pattern) && sansFichierEnv(ligne.texte))) return false
   return quiNomment(ligne.texte, enVigueur, sansDossier).length === 0
 }
 
@@ -218,11 +220,15 @@ function lanceUnInconnu(mots: readonly string[]) {
   return mots.slice(0, programme < 0 ? undefined : programme + 1).some((mot) => /^[$`]/.test(mot))
 }
 
+/** `"$TMPDIR/outils/tsc"` : le dossier dépend du shell, le programme est nommé. Sans guillemets, il peut en cacher un autre. */
+const NOM_EN_CLAIR = /^"[^"`()]*\/[\w.@+-]+"$/
+
 /** Ni effacer, ni publier, ni cacher une autre ligne. */
 export function ordinaire({ mots }: Commande) {
-  const programme = nu(mots[0] ?? "")
+  const ecrit = mots[0] ?? ""
+  const programme = nu(ecrit)
   // Un programme que seul le shell saura nommer.
-  if (!programme || /[$`*?{]/.test(programme) || lanceUnInconnu(mots.map(nu))) return false
+  if (!programme || (/[$`*?{]/.test(programme) && !NOM_EN_CLAIR.test(ecrit)) || lanceUnInconnu(mots.map(nu))) return false
   if (LECTEURS.has(programme)) return true
   const lus = mots.flatMap(decouper)
   const noms = lus.map(nomDe)
@@ -232,6 +238,9 @@ export function ordinaire({ mots }: Commande) {
 /** Un fichier de secrets nommé dans la ligne ; `process.env.X` n'en est pas un, ni un modèle à remplir. */
 const SECRETS = /(?<!\b(?:process|meta))\.env(?:rc)?(?![a-z0-9]|\.(?:example|sample|template)(?![\w.-]))/i
 export const nommeUnSecret = (ligne: string) => SECRETS.test(nu(ligne))
+/** Les variables d'un programme, telles que JavaScript et Python les écrivent. */
+const VARIABLES = /\b(?:(?:process|import\.meta)\.env|os\.environ)\b/g
+const sansFichierEnv = (ligne: string) => !nu(ligne).replace(VARIABLES, "").toLowerCase().includes(".env")
 
 // --- Le jugement d'une ligne ----------------------------------------------------------------------------------------
 

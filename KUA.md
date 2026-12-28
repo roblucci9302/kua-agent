@@ -1339,7 +1339,7 @@ Marqués `kua_change` :
   pas : ils savent lancer ou écrire. Échappent aussi un fichier d'essai (`.test.`, `.spec.`) et un mode de construction
   (`Release`, `--release`). La règle d'origine demande aussi quand la ligne nomme un `.env`, quand l'analyseur ou le shell
   nous échappe, quand seul le shell saura nommer le programme (`$OUTIL x`, `env $OUTIL x`, et après
-  un lanceur, une option dont on ne sait pas si elle prend le mot suivant), et pour tout appel où l'utilisateur a déjà cliqué (il ne
+  un lanceur, une option dont on ne sait pas si elle prend le mot suivant ; pas `"$TMPDIR/outils/tsc"`, dont le nom est écrit), et pour tout appel où l'utilisateur a déjà cliqué (il ne
   partirait plus fermé). Un doute donne la carte. Sur une ligne qui n'est pas ordinaire, « toujours » ne garde que `rm`,
   `rmdir` et `unlink`.
   Seconde serrure : une commande partie sans carte et qui ne trouve plus son bac au lancement ne part pas (`selonLeClic`).
@@ -1403,7 +1403,7 @@ Marqués `kua_change` :
   Cartes de trop, acceptées : `find . -name 'deploy*'`, `sed` ou `awk` sur `release.ts`, `eslint src/deploy.ts`, un message
   de commit ou un texte passé à `node -e` qui contient `rm`, `bash -eo pipefail x.sh`, `timeout 5 bash x.sh`, `kubectl get
   deployments`. Quand une règle est écrite : tout texte qui contient ses mots (`npm install curl` pour `curl *`, `npm run
-  format` ou `cat format.ts` pour `rm *`) ; chez un sous-agent, `grep process.env src` si son appelant suit un style de
+  format` ou `cat format.ts` pour `rm *`) ; lire un dossier `.envs` ; chez un sous-agent, `grep process.env src` si son appelant suit un style de
   travail qui garde les `.env`, et `git log` si son appelant doit demander pour `git *` ; `timeout 5 npm test` malgré `npm test` permis, si `npm *` demande ; chez un sous-agent, ce que son
   appelant avait permis au milieu d'une règle qui demande. Le mode Plan, et le mode retiré « orchestrator » s'il est réglé,
   n'ont droit qu'à lire : leurs sous-agents demandent pour chaque commande que ce mode refuse, donc pour presque toutes.

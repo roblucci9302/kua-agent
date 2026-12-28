@@ -196,6 +196,11 @@ const ORDINAIRES = [
   "cat scripts/deploy.ts",
   "echo 'npm publish, puis rm -rf dist'",
   "git status",
+  // « .env » n'y est pas un fichier.
+  "cat > x.py <<'EOF'\nimport os\nprint(os.environ['HOME'])\nEOF\ncat x.py",
+  "grep -rn process.env src || true",
+  // Le dossier vient du shell, le programme est écrit en clair.
+  '"$PWD/verifier.sh" --strict || true',
   // Ceux-là ne sont pas sur la machine des essais : jugés, jamais lancés.
   "true || npm test",
   "true || npx vitest",
@@ -290,6 +295,10 @@ const PAR_UN_DETOUR = [
   "a=rm; nice -n 5 env ${a} a.txt",
   "ls | xargs $OUTIL",
   "ls | xargs -I {} $OUTIL {}",
+  '"$DOSSIER/rm" a.txt',
+  '"$DOSSIER/$OUTIL" a.txt',
+  '"$(echo /bin)/rm" a.txt',
+  "$DOSSIER/essai a.txt",
   "env -u NOM $OUTIL a.txt",
   "env -C src $OUTIL x.ts",
   "a=rm; ls | xargs -J % $a %",
@@ -307,6 +316,8 @@ const SANS_DETOUR = [
 const SECRETS = [
   "node essai.js .env",
   "source .env && npm test",
+  "cat .envs/production",
+  "grep process.env .envs/production",
   "npm test && node essai.js src/.env.local",
   'node essai.js ".e"nv',
   "node essai.js < prod.env",
