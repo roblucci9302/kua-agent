@@ -282,7 +282,7 @@ describe("passerelle compteur", () => {
     for (const fournisseur of FOURNISSEURS) expect(TABLE.some((modele) => modele.fournisseur === fournisseur)).toBe(true)
     expect(new Set(TABLE.map(({ fournisseur, id }) => `${fournisseur}/${id}`)).size).toBe(TABLE.length)
     for (const modele of TABLE) {
-      expect(FOURNISSEURS).toContain(modele.fournisseur)
+      expect<NomFournisseur[]>(FOURNISSEURS).toContain(modele.fournisseur)
       expect(["economique", "fort"]).toContain(modele.role)
       expect(modele.nom).toBeString()
       expect(modele.nom.trim().length).toBeGreaterThan(0)
