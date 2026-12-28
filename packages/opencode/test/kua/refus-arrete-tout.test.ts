@@ -287,7 +287,8 @@ describe("kua refus famille", () => {
       provideTmpdirServer(
         ({ dir, llm }) =>
           Effect.gen(function* () {
-            yield* llm.push(ensemble(envoyer("TACHE_C")))
+            // Deux agents partent ensemble, dans un ordre inconnu : chaque réponse nomme le sien.
+            yield* llm.pushMatch(de(RACINE, []), ensemble(envoyer("TACHE_C")))
             yield* llm.pushMatch(de("TACHE_C"), reply().hang())
             yield* llm.pushMatch(de("TACHE_A"), ensemble(envoyer("SOUS_TACHE")))
             yield* llm.pushMatch(de("SOUS_TACHE", [RACINE, "TACHE_A"]), ensemble(toucher("petit.txt")))
