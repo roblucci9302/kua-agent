@@ -44,6 +44,8 @@ const DUREE_MAX_MS = 30 * 60 * 1000
 const LONGUEUR_JOUR = "AAAA-MM-JJ".length
 /** Assez pour reconnaître une erreur ; le reste n'est pas lu. */
 const ERREUR_LUE_OCTETS = 64 * 1024
+/** Un millionième de dollar : en deçà, le fournisseur et la table ont seulement arrondi autrement. */
+const ECART_D_ARRONDI = 1_000
 
 /** Le jeton d'un compte sur invitation d'abord, puis un jeton fixe. */
 async function trouverCompte({ connexion, magasin, horloge }: Outils, jeton: string): Promise<Compte | undefined> {
@@ -96,7 +98,20 @@ function coutInterrompu({ modele, montant, sortie }: DemandePrete, annonce: Entr
   return annonce ? Math.max(montant, coutReel(modele, { ...annonce, sortie })) : montant
 }
 
-/** Règle au coût réel si l'usage final est connu. */
+/**
+ * Le montant qui compte. Un coût écrit par le fournisseur ne peut que l'augmenter : plus bas, il est noté sans relâcher le
+ * plafond ; plus haut, il compte et se dit.
+ */
+function retenir(calcule: number, duFournisseur: number | undefined): Partial<EntreeJournal> & { coutNanodollars: number } {
+  if (duFournisseur === undefined) return { coutNanodollars: calcule }
+  return {
+    coutNanodollars: Math.max(calcule, duFournisseur),
+    coutFournisseurNanodollars: duFournisseur,
+    ...(duFournisseur - calcule > ECART_D_ARRONDI ? { coutAnormal: true } : {}),
+  }
+}
+
+/** Règle au prix de la table si l'usage final est connu. */
 async function regler(
   outils: Outils,
   { id, prete }: Engagement,
@@ -107,10 +122,11 @@ async function regler(
   const usageFinal = compteur?.final()
   const interrompue = usageFinal === undefined
   const usage = usageFinal ?? { ...USAGE_NUL }
-  const cout = usageFinal ? coutReel(prete.modele, usageFinal) : coutInterrompu(prete, compteur?.annonce())
-  const entree: EntreeJournal = { ...connu, evenement: "fin", usage, coutNanodollars: cout, interrompue, ...fin }
+  const calcule = usageFinal ? coutReel(prete.modele, usageFinal) : coutInterrompu(prete, compteur?.annonce())
+  const couts = retenir(calcule, compteur?.coutFournisseur())
+  const entree: EntreeJournal = { ...connu, evenement: "fin", usage, ...couts, interrompue, ...fin }
   try {
-    await outils.magasin.regler(id, { usage, cout, interrompue })
+    await outils.magasin.regler(id, { usage, cout: couts.coutNanodollars, interrompue })
     noter(entree)
   } catch (erreur) {
     // Le montant reste engagé : la dépense est majorée, jamais oubliée.

@@ -109,7 +109,7 @@ export function lireConfiguration(environnement: Environnement): Configuration {
     port: lirePort(environnement),
     jetons: sansJetons ? [] : lireJetons(environnement),
     reglages: {
-      fournisseurs: fournisseurs as Reglages["fournisseurs"], // construit sur les cinq noms ci-dessus
+      fournisseurs: fournisseurs as Reglages["fournisseurs"], // construit sur tous les noms, ci-dessus
       plafonds: {
         global: lirePlafond(environnement, "KUA_PLAFOND_JOUR_DOLLARS", PLAFOND_JOUR_DOLLARS),
         compte: lirePlafond(environnement, "KUA_PLAFOND_COMPTE_DOLLARS", PLAFOND_COMPTE_DOLLARS),

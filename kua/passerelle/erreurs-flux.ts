@@ -4,7 +4,7 @@ import { MESSAGES, RefusKua, SIGNES_CONTEXTE, refusDeLAmont } from "./erreurs.ts
 import { FOURNISSEURS } from "./fournisseurs.ts"
 import { estObjet } from "./types.ts"
 import type { CodeErreur, NomFormat, NomFournisseur, Objet } from "./types.ts"
-import { objetOuVide } from "./usage.ts"
+import { listeOuVide, objetOuVide } from "./usage.ts"
 
 /** Définitif : réessayer sans comprendre garderait une réservation à chaque fois. */
 export const REFUS_ILLISIBLE = new RefusKua(424, "kua_fournisseur", { motif: "illisible" })
@@ -20,11 +20,21 @@ function estReponse(format: NomFormat, evenement: Objet): boolean {
 
 const present = (valeur: unknown) => valeur !== undefined && valeur !== null && valeur !== ""
 
+/** Au format `chat`, l'erreur peut n'être posée que sur la réponse qu'elle interrompt, parfois sans détail. */
+function erreurDUnChoix(evenement: Objet): unknown {
+  const rate = listeOuVide(evenement.choices)
+    .map(objetOuVide)
+    .find((choix) => present(choix.error) || choix.finish_reason === "error")
+  return rate && (present(rate.error) ? rate.error : {})
+}
+
 /** Rend l'erreur que porte l'événement, dans la forme de son fournisseur. */
 function trouverErreur(format: NomFormat, evenement: Objet): unknown {
   // `response.incomplete` n'est pas une erreur : la réponse s'arrête à sa borne ou à un filtre.
   if (evenement.type === "response.failed") return objetOuVide(evenement.response).error ?? {}
   if (present(evenement.error)) return evenement.error
+  const duChoix = format === "chat" ? erreurDUnChoix(evenement) : undefined
+  if (duChoix !== undefined) return duChoix
   // Le code et le message peuvent aussi être posés à la racine (Alibaba), sous n'importe quel type.
   const posee = present(evenement.message) && (present(evenement.code) || present(evenement.status))
   return posee || evenement.type === "error" || !estReponse(format, evenement) ? evenement : undefined

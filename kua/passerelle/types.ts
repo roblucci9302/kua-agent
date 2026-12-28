@@ -1,6 +1,7 @@
 // Vocabulaire commun de la passerelle.
 
-export type NomFournisseur = "anthropic" | "openai" | "google" | "deepseek" | "qwen"
+/** Les cinq du service, et `openrouter`, au banc d'essai seulement. */
+export type NomFournisseur = "anthropic" | "openai" | "google" | "deepseek" | "qwen" | "openrouter"
 export type NomFormat = "anthropic" | "openai" | "google" | "chat"
 export type Objet = Record<string, unknown>
 export const estObjet = (valeur: unknown): valeur is Objet =>
@@ -66,7 +67,12 @@ export type EntreeJournal = {
   /** Champs connus, traduits ou retirés parce que le modèle les refuserait. */
   champsAdaptes?: number
   usage?: Usage
+  /** Ce qui compte dans le plafond : le prix de la table, ou celui du fournisseur s'il est plus haut. */
   coutNanodollars?: number
+  /** Le coût que le fournisseur a lui-même écrit dans sa réponse, s'il l'écrit. */
+  coutFournisseurNanodollars?: number
+  /** Il a compté plus que notre table : un prix y est faux, ou l'hébergeur choisi est plus cher que permis. */
+  coutAnormal?: boolean
   interrompue?: boolean
   dureeMs?: number
   cause?: string

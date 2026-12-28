@@ -72,6 +72,7 @@ describe("passerelle acces", () => {
       google: "https://amont-google.invalid/base/models/fort-google:streamGenerateContent?alt=sse",
       deepseek: "https://amont-deepseek.invalid/base/chat/completions",
       qwen: "https://amont-qwen.invalid/base/chat/completions",
+      openrouter: "https://amont-openrouter.invalid/base/chat/completions",
     }
     for (const fournisseur of FOURNISSEURS) {
       const { passerelle, appels } = await creerBanc(amontNormal(fournisseur))

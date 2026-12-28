@@ -111,6 +111,19 @@ Par modèle servi : `fournisseur`, `format`, `modele`, `nom`, `role`, `sortieMax
 
 Les cinq octets par jeton et l'usage type sont des estimations, à remplacer par des mesures.
 
+## OpenRouter, au banc d'essai seulement
+
+Ce sixième fournisseur sert à jouer les tâches de `kua/vrai-modele/` avec d'autres modèles. Le service ne l'annonce ni ne le
+sert, même avec une clé : il est fermé dans `fournisseurs.ts`, et ses modèles sont dans `kua/vrai-modele/modeles-openrouter.json`,
+que seul le banc lit (`essais/intermediaire.test.ts`).
+
+- C'est un intermédiaire : il choisit l'hébergeur. Chaque demande part avec le prix de la table pour plafond (premier palier),
+  le refus de garder les données, et l'obligation d'appliquer chaque réglage envoyé. Si aucun hébergeur ne convient, il refuse
+  (`404`, rendu en `kua_fournisseur`).
+- Il écrit son coût dans la réponse. Le journal le note (`coutFournisseurNanodollars`) ; le plafond garde le plus haut des deux,
+  et `coutAnormal` signale un coût au-dessus de la table.
+- La réflexion chiffrée qu'il rend (`reasoning_details`) n'est ni gardée par l'agent, ni permise au retour.
+
 ## Ajouter un modèle
 
 Chez un fournisseur déjà branché, une entrée dans `modeles.json` suffit. Avant de l'écrire :

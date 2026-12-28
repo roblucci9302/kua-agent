@@ -184,6 +184,7 @@ describe("passerelle demande", () => {
       google: (corps) => (corps.generationConfig as Objet).maxOutputTokens,
       deepseek: (corps) => corps.max_tokens,
       qwen: (corps) => corps.max_completion_tokens,
+      openrouter: (corps) => corps.max_tokens,
     }
     const toutes = (valeur: number) => ({
       max_tokens: valeur,

@@ -1,6 +1,6 @@
 // Du corps reçu au corps envoyé : lu, vérifié, reconstruit, borné, et son coût majoré.
 import { corpsAnthropic, finaliserAnthropic } from "./demande/anthropic.ts"
-import { corpsChat, finaliserChat } from "./demande/chat.ts"
+import { bornerIntermediaire, corpsChat, finaliserChat } from "./demande/chat.ts"
 import { corpsGoogle, finaliserGoogle } from "./demande/google.ts"
 import { corpsOpenai, finaliserOpenai } from "./demande/openai.ts"
 import { RefusDemande, contexteNeuf, enregistrement } from "./demande/regles.ts"
@@ -31,7 +31,10 @@ const REGLES: Record<NomFormat, Regle> = {
 function finaliser(fournisseur: NomFournisseur, corps: Objet, modele: Modele): { corps: Objet; sortie: number; adaptes?: number } {
   const { sortieMax } = modele
   const reglages = FOURNISSEURS[fournisseur]
-  if (reglages.format === "chat") return finaliserChat(corps, sortieMax, reglages.champSortie)
+  if (reglages.format === "chat") {
+    const pret = finaliserChat(corps, sortieMax, reglages.champSortie)
+    return reglages.intermediaire ? { ...pret, ...bornerIntermediaire(pret.corps, modele) } : pret
+  }
   if (reglages.format === "anthropic") return finaliserAnthropic(corps, modele)
   if (reglages.format === "openai") return finaliserOpenai(corps, sortieMax)
   return finaliserGoogle(corps, sortieMax)

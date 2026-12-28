@@ -1,5 +1,6 @@
 // chat/completions (DeepSeek, Qwen), tel que l'écrivent @ai-sdk/openai-compatible et @ai-sdk/alibaba.
 import type { ChampSortie } from "../fournisseurs.ts"
+import type { Modele } from "../prix.ts"
 import type { Objet } from "../types.ts"
 import {
   booleen,
@@ -102,4 +103,29 @@ export function finaliserChat(
   // DeepSeek refuse `stream_options` hors d'un flux.
   const usage = corps.stream === true ? { stream_options: { include_usage: true } } : {}
   return { corps: { ...reste, [champSortie]: sortie, ...usage }, sortie }
+}
+
+/**
+ * Chez un intermédiaire, la réflexion se règle par un seul champ, et l'hébergeur qu'il choisit ne peut être ni plus cher
+ * que la table, ni garder la demande, ni ignorer un réglage en silence. L'appelant ne choisit rien de cela : ces champs ne
+ * sont pas dans la liste permise.
+ */
+export function bornerIntermediaire(corps: Objet, { paliers }: Modele): { corps: Objet; adaptes: number } {
+  const { reasoning_effort: effort, enable_thinking: active, thinking, thinking_budget: budget, ...reste } = corps
+  const reflexion = active === false ? { enabled: false } : effort === undefined ? undefined : { effort }
+  // Le premier palier : c'est le prix affiché d'un hébergeur, et le plus bas que la réservation compte.
+  const [palier] = paliers
+  if (!palier) throw new Error("modèle sans prix")
+  return {
+    corps: {
+      ...reste,
+      ...(reflexion ? { reasoning: reflexion } : {}),
+      provider: {
+        max_price: { prompt: palier.entree, completion: palier.sortie },
+        data_collection: "deny",
+        require_parameters: true,
+      },
+    },
+    adaptes: [effort, active, thinking, budget].filter((champ) => champ !== undefined).length,
+  }
 }

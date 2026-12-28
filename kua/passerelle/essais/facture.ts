@@ -282,6 +282,7 @@ const IMAGE_MAX: Record<NomFournisseur, number> = {
   google: 1_120, // media_resolution non précisée, Gemini 3 et 4
   deepseek: 1_024,
   qwen: 16_384 + 2, // « high » : 16 777 216 pixels, puis vision_bos et vision_eos
+  openrouter: 16_384 + 2, // le plus haut des autres : il en relaie
 }
 /** OpenAI sans « high » ni « low » : jusqu'à 30 000 carreaux × 1,2. */
 const IMAGE_OPENAI_SANS_BORNE = 36_000

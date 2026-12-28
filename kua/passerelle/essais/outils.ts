@@ -9,6 +9,7 @@ import { NANODOLLARS } from "../prix.ts"
 import type { Modele } from "../prix.ts"
 import type { EntreeJournal, NomFournisseur, Objet, Plafonds, Usage } from "../types.ts"
 
+/** Ceux du service ; celui du banc a ses propres essais (intermediaire.test.ts). */
 export const FOURNISSEURS: NomFournisseur[] = ["anthropic", "openai", "google", "deepseek", "qwen"]
 /** Un fournisseur par format. */
 export const FORMATS: NomFournisseur[] = ["anthropic", "openai", "google", "deepseek"]
@@ -185,11 +186,11 @@ export const CORPS_AGENT: Record<NomFormatEssai, () => Objet> = {
 
 export type NomFormatEssai = "anthropic" | "openai" | "google" | "chat"
 export const formatDe = (fournisseur: NomFournisseur): NomFormatEssai =>
-  fournisseur === "deepseek" || fournisseur === "qwen" ? "chat" : fournisseur
+  fournisseur === "deepseek" || fournisseur === "qwen" || fournisseur === "openrouter" ? "chat" : fournisseur
 
 export function corpsAgent(fournisseur: NomFournisseur): Objet {
   const corps = CORPS_AGENT[formatDe(fournisseur)]()
-  if (fournisseur === "qwen") corps.model = modeleFort("qwen")
+  if (formatDe(fournisseur) === "chat") corps.model = modeleFort(fournisseur)
   return corps
 }
 
@@ -227,6 +228,7 @@ export const CHEMINS: Record<NomFournisseur, string> = {
   google: `/v1/google/models/${modeleFort("google")}:streamGenerateContent?alt=sse`,
   deepseek: "/v1/deepseek/chat/completions",
   qwen: "/v1/qwen/chat/completions",
+  openrouter: "/v1/openrouter/chat/completions",
 }
 
 export function enteteJeton(fournisseur: NomFournisseur, jeton: string): Record<string, string> {
@@ -399,6 +401,8 @@ export type OptionsBanc = {
   /** Demandes à la fois par compte ; sans effet si absent. */
   simultanees?: number
   dureeMaxMs?: number
+  /** Fournisseurs ouverts ; par défaut, ceux du service. */
+  ouverts?: NomFournisseur[]
   /** Garde fermés les fournisseurs et les modèles que le code ferme ; sinon le banc les ouvre tous. */
   fermeturesDuCode?: boolean
   magasin?: (magasin: Magasin) => Magasin
@@ -431,11 +435,12 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
         google: reglage("google"),
         deepseek: reglage("deepseek"),
         qwen: reglage("qwen"),
+        openrouter: reglage("openrouter"),
       },
       plafonds: options.plafonds ?? { global: 1000 * DOLLAR, compte: 1000 * DOLLAR },
       simultanees: options.simultanees ?? 1000,
     },
-    ...(options.fermeturesDuCode ? {} : { ouverts: FOURNISSEURS }),
+    ...(options.fermeturesDuCode ? {} : { ouverts: options.ouverts ?? FOURNISSEURS }),
     ...(options.dureeMaxMs === undefined ? {} : { dureeMaxMs: options.dureeMaxMs }),
     ...(options.connexion ? { connexion: options.connexion } : {}),
     magasin,

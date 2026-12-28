@@ -8,7 +8,7 @@ import { TABLE } from "../prix.ts"
 
 const RACINE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const PERMIS = ["fournisseurs.ts", "types.ts"]
-const NOMS = ["qwen", "deepseek", "alibaba", "claude", "gpt", "gemini", ...TABLE.map(({ id }) => id.toLowerCase())]
+const NOMS = ["openrouter", "qwen", "deepseek", "alibaba", "claude", "gpt", "gemini", ...TABLE.map(({ id }) => id.toLowerCase())]
 
 /** Un texte entre guillemets est reconnu d'abord : ses `//` n'ouvrent pas un commentaire. */
 const TEXTE_OU_COMMENTAIRE =

@@ -1,0 +1,135 @@
+{
+  "releve": "2026-12-28",
+  "unite": "dollars par million de jetons",
+  "sources": {
+    "prix et réglages acceptés": "https://openrouter.ai/api/v1/models/<id>/endpoints",
+    "réflexion": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens"
+  },
+  "regle": "Banc d'essai seulement : jamais annoncés ni servis par le service de Kua (kua/passerelle/modeles.json). Mêmes champs que cette table-là. Le premier palier borne le prix de l'hébergeur qu'OpenRouter choisit : plus haut que le moins cher, il en laisse plusieurs ; l'argent dépensé est celui qu'OpenRouter écrit dans sa réponse.",
+  "capacites": "temperature : false partout, car des hébergeurs ne l'acceptent pas et chaque demande exige que tous ses réglages soient appliqués. jetonsParImage : comme dans la table du service. cacheEcritureLongue : jamais demandé.",
+  "modeles": [
+    {
+      "fournisseur": "openrouter",
+      "id": "openai/gpt-6-luna",
+      "nom": "GPT-6 Luna (OpenRouter)",
+      "role": "economique",
+      "contexte": 1050000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["none", "low", "medium", "high", "xhigh", "max"], "interrupteur": false },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Écrit, lu le 28/12/2026 : chez la plupart des hébergeurs, la limite de sortie vaut pour la réflexion et la réponse ensemble. Pas dit pour chacun : le coût écrit dans la réponse compte s'il est plus haut.",
+      "paliers": [
+        { "jusqua": 272000, "entree": 0.1, "cacheLecture": 0.01, "cacheEcriture": 0.125, "cacheEcritureLongue": 0.125, "sortie": 0.5 },
+        { "jusqua": null, "entree": 0.2, "cacheLecture": 0.02, "cacheEcriture": 0.25, "cacheEcritureLongue": 0.25, "sortie": 0.75 }
+      ]
+    },
+    {
+      "fournisseur": "openrouter",
+      "id": "google/gemini-3.8-flash",
+      "nom": "Gemini 3.8 Flash (OpenRouter)",
+      "role": "economique",
+      "contexte": 1048576,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high"], "interrupteur": false },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "note": "Prix affiché 0,75 $ et 3,75 $ ; compté 10 % de plus.",
+      "paliers": [
+        { "jusqua": null, "entree": 0.825, "cacheLecture": 0.0825, "cacheEcriture": 0.825, "cacheEcritureLongue": 0.825, "sortie": 4.125 }
+      ]
+    },
+    {
+      "fournisseur": "openrouter",
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "nom": "DeepSeek V4.1 Flash (OpenRouter)",
+      "role": "economique",
+      "contexte": 1048576,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": true,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["none", "low", "high", "max"], "interrupteur": false },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "note": "Hébergeurs de 0,02 $ à 0,90 $ l'entrée ; ce prix en laisse une soixantaine. Cache lu compté au prix de l'entrée : certains le facturent presque autant.",
+      "paliers": [
+        { "jusqua": null, "entree": 0.3, "cacheLecture": 0.3, "cacheEcriture": 0.3, "cacheEcritureLongue": 0.3, "sortie": 1.2 }
+      ]
+    },
+    {
+      "fournisseur": "openrouter",
+      "id": "qwen/qwen4-max",
+      "nom": "Qwen4 Max (OpenRouter)",
+      "role": "fort",
+      "contexte": 1000000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["none", "low", "high", "xhigh"], "interrupteur": false },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "note": "Prix sans la remise de 5 % affichée ce jour-là.",
+      "paliers": [
+        { "jusqua": null, "entree": 1.5, "cacheLecture": 0.3, "cacheEcriture": 1.875, "cacheEcritureLongue": 1.875, "sortie": 4.5 }
+      ]
+    },
+    {
+      "fournisseur": "openrouter",
+      "id": "z-ai/glm-5.3",
+      "nom": "GLM 5.3 (OpenRouter)",
+      "role": "fort",
+      "contexte": 1048576,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": false,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": true,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": ["low", "high", "max"], "interrupteur": false },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "note": "Prix du fabricant ; d'autres hébergeurs sont moins chers. Cache lu compté au prix de l'entrée.",
+      "paliers": [
+        { "jusqua": null, "entree": 1.4, "cacheLecture": 1.4, "cacheEcriture": 1.4, "cacheEcritureLongue": 1.4, "sortie": 4.4 }
+      ]
+    },
+    {
+      "fournisseur": "openrouter",
+      "id": "x-ai/grok-4.7",
+      "nom": "Grok 4.7 (OpenRouter)",
+      "role": "fort",
+      "contexte": 500000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "reflexion": { "niveaux": ["low", "medium", "high", "xhigh"], "interrupteur": false },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "paliers": [
+        { "jusqua": 200000, "entree": 2, "cacheLecture": 0.5, "cacheEcriture": 2, "cacheEcritureLongue": 2, "sortie": 6 },
+        { "jusqua": null, "entree": 4, "cacheLecture": 1, "cacheEcriture": 4, "cacheEcritureLongue": 4, "sortie": 12 }
+      ]
+    }
+  ]
+}

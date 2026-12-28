@@ -1,4 +1,4 @@
-// Les cinq fournisseurs : format de leur API, en-tête de clé, et les seuls chemins relayés.
+// Les cinq fournisseurs du service, et celui du banc d'essai : format de leur API, en-tête de clé, et les seuls chemins relayés.
 import type { NomFormat, NomFournisseur } from "./types.ts"
 
 /** Le champ qui borne toute la sortie facturée, réflexion comprise. */
@@ -12,7 +12,11 @@ type Fournisseur = {
   /** Présent : aucune demande ne part, et voici pourquoi. Se lève ici, par un changement relu. */
   ferme?: string
   // Plusieurs fournisseurs partagent `chat` sans borner la sortie par le même champ : chacun doit dire le sien.
-} & ({ format: "chat"; champSortie: ChampSortie } | { format: Exclude<NomFormat, "chat"> })
+  // `intermediaire` : il choisit lui-même un hébergeur, à son prix ; chaque demande borne ce choix (demande/chat.ts).
+} & (
+  | { format: "chat"; champSortie: ChampSortie; intermediaire?: true }
+  | { format: Exclude<NomFormat, "chat"> }
+)
 
 /** Sans cette borne, une demande peut coûter plus que sa réservation. */
 const REFLEXION_SANS_BORNE =
@@ -41,6 +45,15 @@ export const FOURNISSEURS: Record<NomFournisseur, Fournisseur> = {
     // `max_tokens` n'y borne pas la réflexion, pourtant facturée.
     champSortie: "max_completion_tokens",
     quotaEpuiseEstPassager: true,
+  },
+  // Ses modèles ne sont pas dans `modeles.json` : ils vivent dans kua/vrai-modele/, seul à l'ouvrir.
+  openrouter: {
+    format: "chat",
+    enteteCle: "authorization",
+    adresse: "https://openrouter.ai/api/v1",
+    champSortie: "max_tokens",
+    intermediaire: true,
+    ferme: "banc d'essai seulement, jamais dans le service",
   },
 }
 
