@@ -578,7 +578,7 @@ describe("kua secrets projet", () => {
               DELAI,
             )
             expect(issue.sansCarte).toBe(true)
-            const porte = yield* (yield* ouvrirLaPorte)("message-essai")
+            const porte = yield* ouvrirLaPorte("message-essai")
             noterLAccord({ messageID: "message-essai", callID: "nomme" }, demande, issue, regles, { command })
             expect(yield* porte.finir("bash", "nomme", CLE)).toBe(CLE)
             expect(yield* porte.finir("bash", "autre", CLE)).toBe(DITE)

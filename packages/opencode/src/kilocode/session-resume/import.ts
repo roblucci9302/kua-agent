@@ -27,6 +27,7 @@ import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { NamedError } from "@opencode-ai/core/util/error"
 import { SessionResume } from "./index"
+import { porteDeLImport } from "@/kua/secrets-projet" // kua_change
 
 export namespace SessionResumeImport {
   export type WriteInput = {
@@ -79,6 +80,7 @@ export namespace SessionResumeImport {
 
     // Write messages and parts in transcript order with ascending IDs, remapping
     // the placeholder IDs from mapTranscript to real ascending IDs.
+    const masquer = yield* porteDeLImport(input.directory) // kua_change: hides the project's secrets read by the other tool
     const idMap = new Map<string, string>()
     for (const item of mapped) {
       const newID = MessageID.ascending()
@@ -100,7 +102,7 @@ export namespace SessionResumeImport {
 
       for (const part of item.parts) {
         const p = {
-          ...part,
+          ...masquer(part), // kua_change
           id: PartID.ascending(),
           messageID: newID,
           sessionID: input.sessionID,

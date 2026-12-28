@@ -130,7 +130,6 @@ const layer = Layer.effect(
     const events = yield* EventV2Bridge.Service
     const database = yield* Database.Service
     const flags = yield* RuntimeFlags.Service // kilocode_change
-    const porte = yield* ouvrirLaPorte // kua_change: hides the values of the project's secrets from the model
 
     const create = Effect.fn("SessionProcessor.create")(function* (input: Input) {
       // Pre-capture snapshot before the LLM stream starts. The AI SDK
@@ -165,7 +164,7 @@ const layer = Layer.effect(
       }
       let aborted = false
       let refuse = false // kua_change: the user clicked "reject" on a tool of this step
-      const secrets = yield* porte(input.assistantMessage.id) // kua_change
+      const secrets = yield* ouvrirLaPorte(input.assistantMessage.id) // kua_change
       const ac = new AbortController() // kilocode_change — abort controller for offline handler
       let attempt = KiloSessionProcessor.attempt() // kilocode_change
 

@@ -50,7 +50,7 @@ const avis = new Map<string, Avertissement[]>()
 /** Ce que l'utilisateur doit savoir de ce projet ; lu par `config/config.ts`. */
 export const avisDesSecrets = (dossier: string): readonly Avertissement[] => avis.get(dossier) ?? []
 
-/** Un projet ouvert. Toute valeur vue y reste masquée jusqu'à sa fermeture, même si son fichier change de nom. */
+/** Un projet ouvert. Toute valeur vue y reste masquée jusqu'à la fermeture de Kua, même si son fichier change de nom. */
 export class SecretsDuProjet {
   /** Combien de fichiers ont été lus : un fichier inchangé ne l'est qu'une fois. */
   lectures = 0
@@ -108,10 +108,6 @@ export class SecretsDuProjet {
     // L'extension relit alors les avertissements, comme pour un vérificateur de code (`verificateurs-postes.ts`).
     GlobalBus.emit("event", { directory: this.dossier, payload: { type: "lsp.updated", properties: {} } })
     return dit.message
-  }
-
-  fermer() {
-    avis.delete(this.dossier)
   }
 
   private async relire(complet: boolean) {
@@ -226,25 +222,14 @@ export class SecretsDuProjet {
   }
 }
 
-/** Un seul par dossier ouvert : ce qu'une porte a appris, l'autre le sait. */
-const ouverts = new Map<string, { readonly projet: SecretsDuProjet; usages: number }>()
+/** Un seul par dossier, gardé tant que Kua tourne : ce qu'une porte a appris, l'autre le sait, et recharger le projet n'oublie rien. */
+const ouverts = new Map<string, SecretsDuProjet>()
 
-const partager = (dossier: string) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const ouvert = ouverts.get(dossier) ?? { projet: new SecretsDuProjet(dossier), usages: 0 }
-      ouvert.usages++
-      ouverts.set(dossier, ouvert)
-      return ouvert
-    }),
-    (ouvert) =>
-      Effect.sync(() => {
-        ouvert.usages--
-        if (ouvert.usages > 0) return
-        ouverts.delete(dossier)
-        ouvert.projet.fermer()
-      }),
-  ).pipe(Effect.map(({ projet }) => projet))
+function projetOuvert(dossier: string) {
+  const ouvert = ouverts.get(dossier) ?? new SecretsDuProjet(dossier)
+  ouverts.set(dossier, ouvert)
+  return ouvert
+}
 
 // --- L'accord -------------------------------------------------------------------------------------------------------
 
@@ -305,39 +290,36 @@ interface Metadonnees {
 }
 
 /** La porte d'un message de l'agent : tout ce que ses outils rendent y passe avant de s'enregistrer. */
-export const ouvrirLaPorte = Effect.gen(function* () {
-  const etat = yield* InstanceState.make((ctx) => partager(ctx.directory))
-  return Effect.fn("KuaSecrets.ouvrirLaPorte")(function* (messageID: string) {
-    const projet = yield* InstanceState.get(etat)
-    const { directory, worktree } = yield* InstanceState.context
-    const regarder = (complet: boolean) => Effect.promise(() => projet.regarder(complet))
-    // Avant tout outil : le premier peut renommer le fichier.
-    yield* regarder(true)
-    messages.set(messageID, { directory, worktree, acceptes: new Map() })
-    const masquer = (callID: string, texte: string) => {
-      const acceptes = messages.get(messageID)?.acceptes.get(callID)
-      return projet.masquer(texte, ({ fichiers }) => [...fichiers].some((fichier) => acceptes?.has(fichier)))
-    }
-    /** Seul `output` est relu par le modèle, quand une commande est interrompue. */
-    const metadonnees = <T extends Record<string, unknown>>(callID: string, recues: T): T =>
-      typeof recues.output === "string" ? { ...recues, output: masquer(callID, recues.output) } : recues
-    return {
-      /** Pendant l'appel, à chaque morceau affiché : avec les valeurs déjà connues, sans toucher au disque. */
-      pendant: <T extends Metadonnees>(callID: string, recu: T): T =>
-        recu.metadata ? { ...recu, metadata: metadonnees(callID, recu.metadata) } : recu,
-      /** L'appel est fini : son texte, ou son erreur. */
-      finir: Effect.fnUntraced(function* (outil: string, callID: string, texte: string) {
-        yield* regarder(!SANS_EFFET.has(outil))
-        const dit = projet.aDire()
-        return masquer(callID, texte) + (dit ? `\n\n[${dit}]` : "")
-      }),
-      /** L'appel est interrompu : ce qu'il avait affiché, avec les valeurs apparues depuis. */
-      interrompre: <T extends Record<string, unknown>>(callID: string, recues: T) =>
-        Effect.map(regarder(true), () => metadonnees(callID, recues)),
-      /** Le message est fini : ses accords ne valent plus. */
-      fermer: () => void messages.delete(messageID),
-    }
-  })
+export const ouvrirLaPorte = Effect.fn("KuaSecrets.ouvrirLaPorte")(function* (messageID: string) {
+  const { directory, worktree } = yield* InstanceState.context
+  const projet = projetOuvert(directory)
+  const regarder = (complet: boolean) => Effect.promise(() => projet.regarder(complet))
+  // Avant tout outil : le premier peut renommer le fichier.
+  yield* regarder(true)
+  messages.set(messageID, { directory, worktree, acceptes: new Map() })
+  const masquer = (callID: string, texte: string) => {
+    const acceptes = messages.get(messageID)?.acceptes.get(callID)
+    return projet.masquer(texte, ({ fichiers }) => [...fichiers].some((fichier) => acceptes?.has(fichier)))
+  }
+  /** Seul `output` est relu par le modèle, quand une commande est interrompue. */
+  const metadonnees = <T extends Record<string, unknown>>(callID: string, recues: T): T =>
+    typeof recues.output === "string" ? { ...recues, output: masquer(callID, recues.output) } : recues
+  return {
+    /** Pendant l'appel, à chaque morceau affiché : avec les valeurs déjà connues, sans toucher au disque. */
+    pendant: <T extends Metadonnees>(callID: string, recu: T): T =>
+      recu.metadata ? { ...recu, metadata: metadonnees(callID, recu.metadata) } : recu,
+    /** L'appel est fini : son texte, ou son erreur. */
+    finir: Effect.fnUntraced(function* (outil: string, callID: string, texte: string) {
+      yield* regarder(!SANS_EFFET.has(outil))
+      const dit = projet.aDire()
+      return masquer(callID, texte) + (dit ? `\n\n[${dit}]` : "")
+    }),
+    /** L'appel est interrompu : ce qu'il avait affiché, avec les valeurs apparues depuis. */
+    interrompre: <T extends Record<string, unknown>>(callID: string, recues: T) =>
+      Effect.map(regarder(true), () => metadonnees(callID, recues)),
+    /** Le message est fini : ses accords ne valent plus. */
+    fermer: () => void messages.delete(messageID),
+  }
 })
 
 // --- La porte des messages ------------------------------------------------------------------------------------------
@@ -361,10 +343,9 @@ export function deLaCommande(tape: string, joints: readonly Partie[], lues: read
 }
 
 /** Ce qu'un message apporte à l'agent : sans provenance de l'utilisateur, c'est masqué comme le résultat d'un outil. */
-export const ouvrirLaPorteDesMessages = Effect.gen(function* () {
-  const etat = yield* InstanceState.make((ctx) => partager(ctx.directory))
+export const porteDesMessages = (() => {
   const regarder = Effect.gen(function* () {
-    const projet = yield* InstanceState.get(etat)
+    const projet = projetOuvert((yield* InstanceState.context).directory)
     yield* Effect.promise(() => projet.regarder())
     return projet
   })
@@ -389,4 +370,21 @@ export const ouvrirLaPorteDesMessages = Effect.gen(function* () {
     commande: (texte: string, tape: string) =>
       Effect.map(regarder, (projet) => projet.masquer(texte, (valeur) => tape.includes(valeur.texte))),
   }
-})
+})()
+
+/**
+ * Une conversation importée d'un autre outil : l'utilisateur n'a rien tapé ici, tout son texte est masqué. Rend de quoi
+ * masquer une partie de message, à toute profondeur.
+ */
+export const porteDeLImport = (dossier: string) =>
+  Effect.promise(async () => {
+    const projet = projetOuvert(dossier)
+    await projet.regarder()
+    const masquer = (valeur: unknown): unknown => {
+      if (typeof valeur === "string") return projet.masquer(valeur)
+      if (Array.isArray(valeur)) return valeur.map(masquer)
+      if (typeof valeur !== "object" || valeur === null) return valeur
+      return Object.fromEntries(Object.entries(valeur).map(([cle, une]) => [cle, masquer(une)]))
+    }
+    return <P extends object>(partie: P) => masquer(partie) as P // as : mêmes clés, seuls des textes changent
+  })

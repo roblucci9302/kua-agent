@@ -749,6 +749,7 @@ Modifié :
     collé ou joint (`session/prompt.ts`) : fichier nommé par un agent dans la consigne d'un autre, lignes « ! » et fichiers
     d'une commande « / » ou d'une compétence. La provenance « utilisateur » est donnée par les routes de l'application ; sans
     elle, on masque. Un fichier ajouté à une commande « / » confiée à un agent secondaire perd cette provenance : il est masqué.
+    Une conversation importée d'un autre outil (`/resume-claude`, `/resume-codex`) est masquée en entier.
     Une valeur tapée dans l'objectif de `/goal` est masquée quand le moteur répète cet objectif.
   - Les valeurs viennent de `.env*` (sauf les modèles à remplir), `credentials.json`, `service-account*.json`, `*.pem`, `*.key`
     et `.npmrc`, sous la racine du projet et le dossier de la conversation, à toute profondeur : 50 fichiers,
@@ -758,13 +759,13 @@ Modifié :
     un programme ; après les autres, seuls les fichiers connus sont regardés.
   - Un secret se reconnaît à son air : douze caractères qui mêlent lettres et chiffres (huit si le nom le dit, et si son dernier
     mot n'est pas une machine, un modèle, une version ou semblable), ni mots, ni version, ni adresse, ni chemin. Une valeur vue
-    reste masquée jusqu'à la fermeture du projet.
+    reste masquée jusqu'à la fermeture de Kua.
   - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
     qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux
     fichiers, ne laisse rien passer.
   - `edit`, `write` et `apply_patch` refusent d'ajouter la marque ; une commande, un carnet ou un outil MCP dont l'appel la
     contient est refusé, sans carte. Une commande qui écrit autrement que par la marque n'est pas couverte.
-  - Modifié (`kua_change`) : `session/{processor,prompt,tools}.ts`, `kilocode/session/prompt.ts` et `permission/index.ts`
+  - Modifié (`kua_change`) : `session/{processor,prompt,tools}.ts`, `kilocode/session/prompt.ts`, `kilocode/session-resume/import.ts` et `permission/index.ts`
     (l'accord, la provenance), `server/routes/instance/httpapi/handlers/session.ts` et `kilo-sessions/remote-sender.ts` (la
     provenance), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
   - Ce que cela ne promet pas : une valeur transformée (base64, lettre par lettre), une image, un PDF, une ancienne valeur dans

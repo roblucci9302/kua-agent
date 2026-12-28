@@ -105,7 +105,7 @@ import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
-import { deLaCommande, ouvrirLaPorteDesMessages, type Provenance } from "@/kua/secrets-projet" // kua_change
+import { deLaCommande, porteDesMessages, type Provenance } from "@/kua/secrets-projet" // kua_change
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -197,7 +197,6 @@ export const layer = Layer.effect(
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
     const database = yield* Database.Service
-    const entree = yield* ouvrirLaPorteDesMessages // kua_change: hides the project's secrets that the user did not give
     const cache = Option.getOrUndefined(yield* Effect.serviceOption(RepositoryCache.Service)) // kilocode_change
     const { db } = database
     // kilocode_change start
@@ -1397,7 +1396,7 @@ export const layer = Layer.effect(
       // kilocode_change end
 
       // kilocode_change start - asText relabels SVG as source text; it is not an image mime any provider accepts
-      const resolvedParts = yield* Effect.forEach(submittedParts.map(KiloAttachment.asText), entree.parties(provenance, resolvePart), { // kua_change
+      const resolvedParts = yield* Effect.forEach(submittedParts.map(KiloAttachment.asText), porteDesMessages.parties(provenance, resolvePart), { // kua_change
         concurrency: "unbounded",
       }).pipe(Effect.map((x) => x.flat().map(assign)))
       // kilocode_change end
@@ -2429,7 +2428,7 @@ export const layer = Layer.effect(
         let index = 0
         template = template.replace(bashRegex, () => results[index++])
       }
-      template = yield* entree.commande(template.trim(), input.arguments) // kua_change: what its lines printed
+      template = yield* porteDesMessages.commande(template.trim(), input.arguments) // kua_change: what its lines printed
 
       const taskModel = yield* Effect.gen(function* () {
         if (cmd.model) return Provider.parseModel(cmd.model)
