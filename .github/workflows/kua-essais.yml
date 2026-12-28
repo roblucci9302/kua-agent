@@ -297,7 +297,7 @@ jobs:
         kua reprise moteur >=18
         kua refus arrete >=13
         kua refus famille >=16
-        kua secrets regles >=13
+        kua secrets regles >=14
         kua secrets projet >=33
         kua limite moteur >=2
         kua bac : defaut >=6

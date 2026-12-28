@@ -54,6 +54,10 @@ describe("kua secrets regles", () => {
       "API_KEY=${CLE_DU_SYSTEME_2}",
       "TOKENIZER=cl100k_base",
       "AUTH_USER=admin2026",
+      "IMAGE_E2E=mon-agent-de-test:e2e",
+      "CLUSTER=mon-appli-k8s-prod",
+      "HOOK_SECRET=v1,whsec_<base64_secret>",
+      "CAPTCHA_SECRET_KEY=0x0000000000000000000000000000000000000000",
     ]
     for (const ligne of ordinaires) expect([ligne, textes(".env", ligne)]).toEqual([ligne, []])
   })
@@ -144,6 +148,17 @@ describe("kua secrets regles", () => {
     for (const libre of [`a ${CLE.slice(0, 12)} b`, `a ${CLE.slice(0, 7)}`]) expect(masque.masquer(libre)).toBe(libre)
     // Un mot ordinaire par lequel commence une valeur reste un mot.
     expect(masqueDe("DB_PASSWORD=postgres-Prod-2026x\n").masquer("postgres")).toBe("postgres")
+  })
+
+  test("un début que toutes les clés de cette sorte partagent n'est pas la valeur ; un caractère de plus, si", () => {
+    const publiable = `sb_publishable_${CLE}`
+    const jeton = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${CLE}.${AUTRE}`
+    const masque = masqueDe(`A_KEY=${publiable}\nB_KEY=${jeton}\n`)
+    for (const libre of ["'sb_publishable_...'", 'let jeton = "eyJhbGci..."', `en-tête ${jeton.split(".")[0]}...`])
+      expect(masque.masquer(libre)).toBe(libre)
+    expect(masque.masquer(`${publiable.slice(0, 16)}...`)).toBe(`${marque("A_KEY")}...`)
+    expect(masque.masquer(`${jeton.slice(0, 40)}...`)).toBe(`${marque("B_KEY")}...`)
+    expect(masque.masquer(`${publiable} ${jeton}`)).toBe(`${marque("A_KEY")} ${marque("B_KEY")}`)
   })
 
   test("un corpus ordinaire face à un .env rempli : rien n'est masqué à tort", () => {
