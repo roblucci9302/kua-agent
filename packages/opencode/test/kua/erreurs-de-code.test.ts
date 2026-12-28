@@ -370,6 +370,17 @@ describe("kua erreurs de code", () => {
       })
     }, DELAI)
 
+    test("sans `tsconfig`, un import en « .ts », que Node exige, n'est pas une faute ; un `tsconfig` qui l'interdit reste écouté", async () => {
+      const texte = `import { b } from "./b.ts"\nexport const a: number = b\n`
+      const autres = { "b.ts": "export const b = 1\n" }
+      const sans = await projetVrai(autres)
+      rmSync(path.join(sans.projet, "tsconfig.json"))
+      expect(await sans.ecrire({ "a.ts": texte })).toEqual({ "a.ts": [] })
+      expect(await sans.ecrire({ "a.ts": texte.replace("= b", `= "x"`) })).toEqual({ "a.ts": [`2 ${NOMBRE}`] })
+      const avec = await projetVrai(autres)
+      expect(await avec.ecrire({ "a.ts": texte })).toEqual({ "a.ts": [expect.stringContaining("allowImportingTsExtensions")] })
+    }, DELAI)
+
     test("un module `plugins` du `tsconfig` ne s'exécute pas ; le témoin prouve qu'il le pourrait", async () => {
       const { ecrire, projet } = await projetVrai({
         "tsconfig.json": { compilerOptions: { ...TSCONFIG.compilerOptions, plugins: [{ name: "essai" }, { name: "./node_modules/essai" }] } },
