@@ -525,6 +525,24 @@ describe("kua pages web", () => {
   )
 
   test(
+    "un site nommé dans le fichier de réglages : permis ou interdit, le reste se demande",
+    async () => {
+      const monde = creerMonde()
+      try {
+        const webfetch = { "*": "allow", "https://exemple.invalid/*": "allow", "https://nodejs.org/*": "deny" }
+        reglerLUtilisateur(monde, { permission: { webfetch } })
+        const agent = await agentDuMoteur(monde)
+        expect(await lireUneFois(INCONNU, undefined, { agent })).toMatchObject({ demandes: [], partis: [INCONNU] })
+        expect(await lireUneFois(DE_LA_LISTE, undefined, { agent })).toMatchObject({ demandes: [], partis: [] })
+        expect((await lireUneFois("https://autre.invalid/", REFUS, { agent })).demandes).toHaveLength(1)
+      } finally {
+        rendreLaMachine()
+      }
+    },
+    DELAI,
+  )
+
+  test(
     "une carte qui attend plus longtemps que le délai de la lecture : la page arrive quand même",
     async () => {
       const { http } = internet()
