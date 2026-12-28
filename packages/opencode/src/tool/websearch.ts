@@ -9,6 +9,7 @@ import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Auth } from "@/auth" // kilocode_change - source Kilo bearer for Kilo-REST transport
 import { Env } from "@/env" // kilocode_change - config via Env.Service instead of process.env reads
+import { conversationDe, retenirLaRecherche } from "@/kua/pages" // kua_change: M12c-2
 
 const MAX_RESULTS = 10 // kilocode_change - cap numResults across all transports
 
@@ -200,6 +201,7 @@ export const WebSearchTool = Tool.define(
               : Effect.die(new Error("KILO_WEBSEARCH_PROVIDER=kilo-exa requires Kilo auth; run `kilo auth login`"))
             : callProvider(http, provider, params, ctx, { exa: exaKey, parallel: parallelKey }) // kilocode_change
           // kilocode_change end
+          retenirLaRecherche(result, conversationDe(ctx)) // kua_change: M12c-2, `webfetch` may read these exact addresses
 
           return {
             output: result ?? "No search results found. Please try a different query.",

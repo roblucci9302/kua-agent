@@ -133,7 +133,7 @@ const PASSAGES: Record<string, readonly Passage[]> = {
     ["4. Research the problem on the internet", "4. When the problem needs it, research it on the internet"],
     [
       "## 4. Internet Research\n- Use the `webfetch` tool to search google by fetching the URL `https://www.google.com/search?q=your+search+query`.\n- After fetching, review the content returned by the fetch tool.\n- You MUST fetch the contents of the most relevant links to gather information. Do not rely on the summary that you find in the search results.\n- As you fetch each link, read the content thoroughly and fetch any additional links that you find within the content that are relevant to the problem.\n- Recursively gather all relevant information by fetching links until you have all the information you need.",
-      "## 4. Internet Research\n- When needed, use the `webfetch` tool to search google by fetching the URL `https://www.google.com/search?q=your+search+query`.",
+      "## 4. Internet Research\n- When needed, use the `websearch` tool, then read a result with `webfetch`.",
     ],
     // Un fichier `.env` créé d'office dans le projet de l'utilisateur.
     [

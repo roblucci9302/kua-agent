@@ -37,6 +37,7 @@ import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 import { isRecord } from "@/util/record"
 import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { Accords } from "@/kua/bac-clic" // kua_change: M12c-a
+import { racine } from "@/kua/pages" // kua_change: M12c-2
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
 const MCP_RESOURCE_TOOLS = {
@@ -100,6 +101,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // kilocode_change end
   const restricted = yield* SandboxPolicy.networkRestricted(input.session.id) // kilocode_change
   const sandboxed = (yield* SandboxPolicy.status(input.session.id)).enabled // kilocode_change
+  const conversation = yield* racine(sessions, input.session) // kua_change: M12c-2, sub-agents share the sites accepted there
   const context = (args: Record<string, unknown>, options: ToolExecutionOptions): Tool.Context => {
     const extra = {
       model: input.model,
@@ -108,6 +110,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       goalOps: input.goalOps, // kilocode_change
       sandboxed, // kilocode_change
       sandboxEscalation: false,
+      conversation, // kua_change: M12c-2
       accords: new Accords(), // kua_change: M12c-a, what the user clicked on for this very call
     }
     // kua_change: M12b-3b, a click on the editor settings opens the sandbox to those files only

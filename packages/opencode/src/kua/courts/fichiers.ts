@@ -18,7 +18,7 @@ const ECRIRE = `Write a file, overwriting any existing one.
 - Read an existing file with Read first, or the call fails.
 - Prefer editing existing files; never create new files unless required, nor documentation files (*.md, README) unless asked. No emojis unless the user asks.`
 
-const WEB = `Fetch a URL and return its content as markdown (default), text or html, to retrieve and analyze web content. Read-only. Prefer a more targeted or less restricted tool if one is present. The URL must be fully formed; HTTP is upgraded to HTTPS. Very large content may be summarized.`
+const WEB = `Fetch a URL and return its content as markdown (default), text or html, to retrieve and analyze web content. Read-only. Prefer a more targeted or less restricted tool if one is present. The URL must be fully formed; HTTP is upgraded to HTTPS. Very large content may be summarized. The user is asked once per new site; exact \`websearch\` results are not asked.`
 
 export const FICHIERS: Courts = {
   read: { entier: ["98ee843341c2", LIRE] },

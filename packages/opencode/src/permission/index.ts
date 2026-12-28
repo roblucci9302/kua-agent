@@ -22,6 +22,7 @@ import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // 
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
+import { suffit } from "@/kua/pages" // kua_change: M12c-2
 import { ceder, neeDUneRegle, permisSansCarte, sansMarque } from "@/kua/sans-carte" // kua_change: M12c-c
 // kilocode_change end
 
@@ -319,7 +320,9 @@ const layer = Layer.effect(
         }
         // kilocode_change start - skill shell forces a prompt instead of honoring an allow/auto-approve rule
         if (forceAsk) {
-          needsAsk = true
+          // kua_change: M12c-2, a rule that names the very site answers for it; a broad one does not
+          if (suffit(request, pattern, rule)) approvedRule = rule
+          else needsAsk = true
           continue
         }
         // kilocode_change end

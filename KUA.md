@@ -1196,9 +1196,28 @@ Marqués `kua_change` :
   Un programme qui ignore `HTTPS_PROXY` (le `fetch` de Node, beaucoup d'outils) ne joint aucun site sans clic, même de la
   liste. Derrière un relais d'entreprise, le nôtre sort en direct : là où seul celui de l'entreprise sort, rien ne se joint
   sans clic. L'entrée depuis une autre machine vers un serveur lancé sans clic n'a pas été essayée. Restent non filtrés : les
-  serveurs d'outils d'un projet, les lignes « ! » et l'outil `webfetch`. Java (Maven, Gradle) n'est pas dans la liste. Un
+  serveurs d'outils d'un projet et les lignes « ! » ; `webfetch` a sa propre règle, ci-dessous. Java (Maven, Gradle) n'est pas dans la liste. Un
   programme qui survit à un redémarrage de Kua garde la machine et perd la liste ; l'état et le journal le disent à l'agent,
   au conditionnel, car Kua ne sait plus si un clic l'avait accepté ; la liste des programmes ne le dit pas.
+- **Un site inconnu se demande une fois par conversation (M12c-2, partie c)**. `webfetch` part du moteur, hors du bac. Un site :
+  protocole, nom exact et port. Partent sans carte : une liste fixe de documentations officielles ; la machine, si c'est
+  l'adresse de départ ; une adresse exacte rendue par `websearch` dans cette conversation (les dix premières de chaque
+  recherche, en https, nom public) ; un site déjà accepté d'un clic dans cette conversation, sous-agents compris. La mémoire
+  est celle du moteur : un redémarrage redemande. Les renvois se suivent un par un (dix au plus), chaque site nouveau jugé
+  comme une adresse neuve ; la question ne compte pas dans le délai de la lecture. Des lectures faites à la fois sur un même
+  site ne posent qu'une carte.
+  Un refus écrit gagne. Une permission large (`*`), un préréglage ou « Tout permettre » ne lève pas la carte ; une permission qui
+  nomme le site (`https://doc.exemple.com/*`) suffit, pour ce qu'elle couvre. Une adresse avec identifiants est refusée.
+  À nous : `opencode/src/kua/pages.ts` (la règle, la mémoire) et `pages-lecture.ts` (la question, les renvois) ;
+  `kilo-vscode/webview-ui/src/kua/page-web.tsx` ; essais `pages-web.test.ts` (moteur et panneau).
+  Modifié : `opencode/src/` `tool/webfetch.ts`, `tool/websearch.ts`, `permission/index.ts`, `session/tools.ts` (la conversation
+  racine), `acp/permission.ts` (un titre) ; `kilo-sandbox/src/network.ts` (les renvois comme l'appelant le veut) ;
+  `PermissionDock.tsx`. La consigne qui envoyait une famille de modèles chercher sur Google par `webfetch` nomme `websearch`.
+  Limites connues. Choisir parmi dix résultats dit très peu, mais dit quelque chose ; `websearch` envoie la question à son
+  fournisseur. Un site accepté reçoit ensuite tout ce que l'agent met dans une adresse, jusqu'à la fin de la conversation.
+  `http` et `https` sont deux sites : un renvoi de l'un à l'autre se demande. Une adresse écrite par l'utilisateur se demande
+  aussi : le moteur ne distingue pas ses messages de ceux d'un modèle. Hors de l'application, en ligne de commande sans
+  écran, un site inconnu est refusé. Les serveurs d'outils gardent leur propre réseau.
 - **Une commande ordinaire ne demande plus d'accord (M12c-c)**. Mac, application, protection allumée : dans le bac fermé, une
   commande `bash` ou un programme en arrière-plan part sans carte. La règle que le moteur écrit d'origine (`bash`, `*`,
   « demander ») change de sens : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut écrire, et

@@ -6,6 +6,7 @@ import TurndownService from "turndown"
 import DESCRIPTION from "./webfetch.txt"
 import { isIconMimeType, isImageAttachment } from "@/util/media" // kilocode_change
 import { normalizeUrls } from "@/kilocode/util/url" // kilocode_change
+import { lirePage } from "@/kua/pages-lecture" // kua_change: M12c-2, an unknown site is asked once per conversation
 
 const MAX_RESPONSE_SIZE = 5 * 1024 * 1024 // 5MB
 const DEFAULT_TIMEOUT = 30 * 1000 // 30 seconds
@@ -26,7 +27,7 @@ export const WebFetchTool = Tool.define(
   "webfetch",
   Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient
-    const httpOk = HttpClient.filterStatusOk(http)
+    const httpOk = HttpClient.filterStatus(http, (status) => status >= 200 && status < 400) // kua_change: M12c-2, `lirePage` judges a 3xx
 
     return {
       description: DESCRIPTION,
@@ -37,19 +38,7 @@ export const WebFetchTool = Tool.define(
             throw new Error("URL must start with http:// or https://")
           }
 
-          const url = normalizeUrls(params.url) // kilocode_change
-
-          yield* ctx.ask({
-            permission: "webfetch",
-            patterns: [url], // kilocode_change
-            always: ["*"],
-            metadata: {
-              url, // kilocode_change
-              format: params.format,
-              timeout: params.timeout,
-            },
-          })
-
+          // kua_change: M12c-2, `lirePage` asks, for the first address and for each redirect
           const timeout = Math.min((params.timeout ?? DEFAULT_TIMEOUT / 1000) * 1000, MAX_TIMEOUT)
 
           // Build Accept header based on requested format with q parameters for fallbacks
@@ -76,25 +65,28 @@ export const WebFetchTool = Tool.define(
             "Accept-Language": "en-US,en;q=0.9",
           }
 
-          const request = HttpClientRequest.get(url).pipe(HttpClientRequest.setHeaders(headers)) // kilocode_change
-
           // Retry with honest UA if blocked by Cloudflare bot detection (TLS fingerprint mismatch)
-          const response = yield* httpOk.execute(request).pipe(
-            Effect.catchIf(
-              (err) =>
-                err.reason._tag === "StatusCodeError" &&
-                err.reason.response.status === 403 &&
-                err.reason.response.headers["cf-mitigated"] === "challenge",
-              () =>
-                httpOk.execute(
-                  HttpClientRequest.get(url).pipe(
-                    // kilocode_change
-                    HttpClientRequest.setHeaders({ ...headers, "User-Agent": "kilo" }), // kilocode_change
+          // kua_change: start - M12c-2, one address at a time: redirects are followed, and the timeout held, by `lirePage`
+          const envoyer = (url: string) =>
+            httpOk.execute(HttpClientRequest.get(url).pipe(HttpClientRequest.setHeaders(headers))).pipe(
+              Effect.catchIf(
+                (err) =>
+                  err.reason._tag === "StatusCodeError" &&
+                  err.reason.response.status === 403 &&
+                  err.reason.response.headers["cf-mitigated"] === "challenge",
+                () =>
+                  httpOk.execute(
+                    HttpClientRequest.get(url).pipe(
+                      HttpClientRequest.setHeaders({ ...headers, "User-Agent": "kilo" }), // kilocode_change
+                    ),
                   ),
-                ),
-            ),
-            Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.die(new Error("Request timed out")) }),
-          )
+              ),
+            )
+          const details = { format: params.format, timeout: params.timeout }
+          const page = yield* lirePage(ctx, { url: params.url, delai: timeout, details, envoyer })
+          const response = page.reponse
+          const url = normalizeUrls(page.url) // kilocode_change
+          // kua_change: end
 
           // Check content length
           const contentLength = response.headers["content-length"]
