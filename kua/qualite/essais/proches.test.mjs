@@ -65,7 +65,10 @@ test("erreurs-avalees : une valeur parlante, une erreur relancée ou utilisée n
     "export function trois(t: string) { try { return JSON.parse(t) } catch (erreur) { return String(erreur) } }",
     'export function quatre(t: string) { try { JSON.parse(t) } catch { console.error("illisible") } }',
     "export const cinq = (p: Promise<number>) => p.catch(() => null)",
+    // Une file d'attente : la suite ne s'arrête pas, et celui qui a demandé reçoit bien l'erreur.
+    "export function six(p: Promise<number>) { const fini = p.catch(() => {}); void fini; return p }",
   ].join("\n") }, "erreurs-avalees")
+  mauvais({ "a.ts": "export function f(p: Promise<number>) { const fini = p.catch(() => {}); return fini }\n" }, "erreurs-avalees", ["a.ts:1"])
   mauvais({ "a.ts": "export function f(t: string) { try { return JSON.parse(t) } catch { return [] } }\n" }, "erreurs-avalees", ["a.ts:1"])
 })
 

@@ -34,12 +34,25 @@ function traite(corps, nom) {
 
 const nomDe = (declaration) => declaration?.name.getText()
 
+/** La promesse d'origine est aussi rendue à l'appelant : c'est lui qui recevra l'erreur, seule la copie est muette. */
+function renduePar(promesse) {
+  if (!ts.isIdentifier(promesse)) return false
+  let fonction = promesse.parent
+  while (fonction && !ts.isFunctionLike(fonction)) fonction = fonction.parent
+  let oui = false
+  if (fonction) visiter(fonction, (noeud) => {
+    if (ts.isReturnStatement(noeud) && noeud.expression && ts.isIdentifier(noeud.expression) && noeud.expression.text === promesse.text) oui = true
+  })
+  return oui
+}
+
 function avalee(noeud) {
   if (ts.isCatchClause(noeud)) return !traite(noeud.block, nomDe(noeud.variableDeclaration))
   if (!ts.isCallExpression(noeud) || !ts.isPropertyAccessExpression(noeud.expression) || noeud.expression.name.text !== "catch") return false
   const [suite] = noeud.arguments
   if (!suite || !(ts.isArrowFunction(suite) || ts.isFunctionExpression(suite))) return false
   if (!ts.isBlock(suite.body) && ditEchec(suite.body)) return false
+  if (renduePar(noeud.expression.expression)) return false
   return !traite(suite.body, nomDe(suite.parameters[0]))
 }
 
