@@ -127,6 +127,23 @@ describe("kua erreurs de code", () => {
       expect(await ecrire({ "a.ts": "juste\n" })).toEqual({ "a.ts": [] })
     }, DELAI)
 
+    // 2882 : `import "…"`, sans nom, tel que le dit le TypeScript 6 livré avec Kua ; celui du dépôt, plus ancien, l'ignore.
+    for (const { code, introuvable } of [
+      { code: 2307, introuvable: (quoi: string) => `Cannot find module '${quoi}' or its corresponding type declarations.` },
+      { code: 2882, introuvable: (quoi: string) => `Cannot find module or type declarations for side-effect import of '${quoi}'.` },
+    ]) {
+      test(`introuvable (${code}) : un paquet absent se tait, un fichier du projet absent ou retiré est dit et redit`, async () => {
+        const { ecrire, faux, projet } = await scene({ code, message: introuvable("dotenv/config") })
+        expect(await ecrire({ "a.ts": "faute\n" })).toEqual({ "a.ts": [] })
+        faux.regler({ code, message: introuvable("./absent") })
+        expect(await ecrire({ "b.ts": "faute\n" })).toEqual({ "b.ts": [`1 ${introuvable("./absent")}`] })
+        faux.regler({ code, message: introuvable("./d") })
+        poser(projet, { "c.ts": "faute\n", "d.ts": "juste\n" })
+        expect(await ecrire({ "c.ts": "juste\nfaute\n" }, ["d.ts"])).toEqual({ "c.ts": [`2 ${introuvable("./d")}`] })
+        expect(await ecrire({ "c.ts": "juste\njuste\nfaute\n" })).toEqual({ "c.ts": [`3 ${introuvable("./d")}`] })
+      }, DELAI)
+    }
+
     test("une faute que le premier chargement a empêché de dire est dite à l'écriture suivante", async () => {
       const { ecrire, faux } = await scene({ attente: 600 }, { budget: 200 })
       expect(await ecrire({ "a.ts": "faute une\n" })).toEqual({ "a.ts": MANQUE })
@@ -331,15 +348,6 @@ describe("kua erreurs de code", () => {
       expect(await ecrire({ "a.ts": `export const n: number = "x"\n` })).toEqual({ "a.ts": [`1 ${NOMBRE}`] })
       expect(await ecrire({ "b.ts": "export const b = 1\n" })).toEqual({ "b.ts": [] })
       expect(await ecrire({ "a.ts": "export const n: number = 1\n" })).toEqual({ "a.ts": [] })
-    }, DELAI)
-
-    test("un import sans nom suit la même règle : paquet absent tu, fichier du projet absent ou retiré dit et redit", async () => {
-      const { ecrire } = await projetVrai({ "b.ts": "export {}\n", "c.ts": `import "./b"\nexport const c = 1\n` })
-      const absent = expect.stringMatching(/^2 .*'\.\/absent'/)
-      expect(await ecrire({ "a.ts": `import "dotenv/config"\nimport "./absent"\nexport const a = 1\n` })).toEqual({ "a.ts": [absent] })
-      const retire = { "c.ts": [expect.stringMatching(/^2 .*'\.\/b'/)] }
-      expect(await ecrire({ "c.ts": `// un\nimport "./b"\nexport const c = 1\n` }, ["b.ts"])).toEqual(retire)
-      expect(await ecrire({ "c.ts": `// deux\nimport "./b"\nexport const c = 1\n` })).toEqual(retire)
     }, DELAI)
 
     test("dix fichiers à chaud tiennent dans le vrai budget, chacun avec son erreur", async () => {
