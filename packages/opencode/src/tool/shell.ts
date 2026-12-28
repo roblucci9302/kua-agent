@@ -45,7 +45,7 @@ import {
 } from "@/kua/bac-sortie"
 import { accordsDe, avecAide, questionDeLaCommande } from "@/kua/bac-clic" // kua_change: M12c-a, M12c-c
 import { lireCommande, type Lue } from "@/kua/sans-carte" // kua_change: M12c-c
-import { joueASurement, suivreLesDossiers } from "@/kua/dossiers-suivis" // kua_change
+import { suivreLesDossiers } from "@/kua/dossiers-suivis" // kua_change
 import { ordinaires } from "@/kua/projet-mcp" // kua_change: M12c-a
 import { consignesDuShell } from "@/kua/bac-consignes" // kua_change: M12a
 
@@ -466,10 +466,7 @@ export const ShellPermission = Effect.gen(function* () {
           if (accessKind !== "read") scan.access = "unknown"
         }
         // kua_change start
-        if (kind === "bash" && CWD.has(cmd)) {
-          const sur = cmd === "cd" && joueASurement(node) && cibles.length === lus.length
-          lieux.avancer(cibles, sur && cibles.length > 0)
-        }
+        if (kind === "bash" && CWD.has(cmd)) lieux.avancer(node, cibles)
         // kua_change end
       }
 

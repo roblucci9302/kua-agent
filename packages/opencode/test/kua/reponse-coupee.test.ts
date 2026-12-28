@@ -4,7 +4,7 @@
 import { describe, expect } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
@@ -13,13 +13,14 @@ import { MemoryService } from "@kilocode/kilo-memory/effect/service"
 import { BackgroundJob } from "@/background/job"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { KiloSessionProcessor } from "@/kilocode/session/processor"
+import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
 import { Permission } from "@/permission"
 import { SessionCompaction } from "@/session/compaction"
 import { SessionPrompt } from "@/session/prompt"
 import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { provideTmpdirServer } from "../fixture/fixture"
-import { testEffect } from "../lib/effect"
+import { pollWithTimeout, testEffect } from "../lib/effect"
 import { reply, TestLLMServer } from "../lib/llm-server"
 
 const REPRISES_MAX = 3
@@ -203,6 +204,45 @@ describe("kua reponse coupee", () => {
             expect(vu.avertis).toBe(1)
           }),
         { config: unSeulPas },
+      ),
+    30000,
+  )
+
+  it.live(
+    "une nouvelle demande prend la main sur une réponse coupée : aucune suite, donc l'avertissement reste",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const llm = yield* TestLLMServer
+            const sessions = yield* Session.Service
+            const moteur = yield* SessionPrompt.Service
+            const session = yield* sessions.create({ title: "Coupée" })
+            const demander = (text: string) =>
+              moteur.prompt({ sessionID: session.id, parts: [{ type: "text", text }] }).pipe(Effect.forkChild)
+            const porte = Promise.withResolvers<void>()
+            yield* llm.push(reply().wait(porte.promise).text("DEBUT").finish("length"), reply().text("AUTRE").stop())
+
+            const premiere = yield* demander("PREMIERE")
+            yield* llm.wait(1)
+            const seconde = yield* demander("SECONDE")
+            yield* pollWithTimeout(
+              Effect.sync(() => KiloSessionPromptQueue.hasFollowup(session.id) || undefined),
+              "la seconde demande n'attend pas son tour",
+            )
+            porte.resolve()
+            yield* Fiber.join(premiere)
+            yield* Fiber.join(seconde)
+
+            const messages = yield* sessions.messages({ sessionID: session.id })
+            const avertis = messages.flatMap(({ parts }) =>
+              parts.filter((part) => part.type === "text" && AVERTISSEMENTS.includes(part.text)),
+            )
+            expect(avertis).toHaveLength(1)
+            expect(yield* llm.calls).toBe(2)
+            expect(JSON.stringify((yield* llm.inputs)[1])).not.toContain(MARQUE)
+          }),
+        { config },
       ),
     30000,
   )

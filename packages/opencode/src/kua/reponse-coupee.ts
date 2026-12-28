@@ -20,15 +20,15 @@ const AVERTISSEMENTS: readonly string[] = [
 /** Le compte d'un tour : combien de réponses coupées de suite, et celle dont la suite est demandée. */
 export function suivreLesCoupures() {
   let deSuite = 0
-  let coupee: string | undefined
+  let coupee: MessageV2.Assistant["id"] | undefined
   return {
-    /** Une réponse vient de finir. Vrai si le moteur doit en demander la suite. */
+    /** Une réponse vient de finir : le moteur doit-il en demander la suite ? */
     noter(message: Pick<MessageV2.Assistant, "id" | "finish" | "error">, dernierPas: boolean) {
       deSuite = message.finish === "length" ? deSuite + 1 : 0
       const reprendre = deSuite > 0 && deSuite <= REPRISES_MAX && !message.error && !dernierPas
       coupee = reprendre ? message.id : undefined
-      return reprendre
     },
+    aReprendre: () => coupee,
     attendUneSuite: (id: string | undefined) => id !== undefined && id === coupee,
     contexte: (id: string | undefined): ModelMessage[] =>
       id !== undefined && id === coupee ? [{ role: "user", content: SUITE }] : [],

@@ -244,6 +244,10 @@ const EFFACENT = [
   "env FORCE=1 rm a.txt",
   "git rm a.txt",
   "git -C . clean -fd",
+  // Le dossier temporaire a pu changer.
+  'TMPDIR="$PWD"; rm -r "$TMPDIR/src"',
+  'export TMP""DIR="$PWD"; rm -r "$TMPDIR/src"',
+  '. ./verifier.sh && rm -rf "$TMPDIR/src"',
 ]
 const PUBLIENT = [
   "npm publish",
@@ -359,6 +363,14 @@ const SORTENT = [
   "cd src && c\\d .. && cat ../c.txt",
   "X=cd; cd src; $X ..; cat ../c.txt",
   "cd src && eval 'cd ..' && cat ../c.txt",
+  'cd src && builtin c""d .. && cat ../c.txt',
+  "cd src && command c\\d .. && cat ../c.txt",
+  // Un `cd` qui peut échouer, et laisser le shell où il était.
+  "cd src > absent/x; cat ../c.txt",
+  "cd src < absent; cat ../c.txt",
+  "cd src/*; cat ../c.txt",
+  "mv src lib; cd src; cat ../c.txt",
+  'export C""DPATH=/; cd src; cat ../c.txt',
 ]
 const SECRETS = [
   "node essai.js .env",
@@ -366,6 +378,7 @@ const SECRETS = [
   "cat .envs/production",
   "cat .envs/production && echo os.environ",
   "npm test && node essai.js src/.env.local",
+  "node essai.js config/process.env",
   'node essai.js ".e"nv',
   "node essai.js < prod.env",
 ]
