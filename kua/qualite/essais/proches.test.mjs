@@ -49,6 +49,16 @@ test("doubles : deux fonctions qui se ressemblent, et des imports identiques, ne
     "a.ts": `${importe}export const somme = (l: number[]) => l.reduce((s, x) => s + x, n0)\n`,
     "b.ts": `${importe}export function plusGrand(l: number[]) {\n  let m = n1\n  for (const x of l) if (x > m) m = x\n  return m\n}\n`,
   }, "doubles")
+  // De petites fonctions propres qui appellent les mêmes aides, l'une après l'autre.
+  const petite = (nom, champ) => `export function ${nom}(a: A, par: string, ref: string, v: number): void {\n  autoriser(a, par, "gerant")\n`
+    + `  const p = trouver(a, ref)\n  exiger(v, 1, "${champ}")\n  p.${champ} = v\n}\n`
+  bon({
+    "aides.ts": 'export type P = { prix: number; seuil: number; stock: number }\nexport type A = { p: Map<string, P> }\n'
+      + "export function autoriser(a: A, par: string, role: string): void { if (!a.p.has(par + role)) throw new Error(par) }\n"
+      + "export function trouver(a: A, ref: string): P { const p = a.p.get(ref); if (!p) throw new Error(ref); return p }\n"
+      + "export function exiger(v: number, min: number, nom: string): void { if (v < min) throw new Error(nom) }\n",
+    "a.ts": `import { type A, autoriser, exiger, trouver } from "./aides.ts"\n${petite("un", "prix")}${petite("deux", "seuil")}${petite("trois", "stock")}`,
+  }, "doubles")
 })
 
 test("cercles : un rond fait seulement de types ne compte pas", () => {

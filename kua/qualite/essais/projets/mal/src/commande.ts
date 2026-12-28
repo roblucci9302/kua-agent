@@ -5,6 +5,7 @@ import type { Seance } from "./tarifs.ts"
 export const BILLETS_MAX = 20
 
 export function recetteDuMatin(billets: { heure: number; prix: number }[]): number {
+  if (billets.length === 0) return 0
   let recette = 0
   for (const billet of billets) {
     if (billet.heure < 12 && billet.prix > 0) recette = recette + billet.prix

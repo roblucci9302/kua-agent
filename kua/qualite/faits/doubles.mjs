@@ -1,5 +1,7 @@
-// Le code recopié : des suites de jetons identiques une fois les noms et les valeurs effacés, pour qu'un renommage ne
-// cache pas une copie. Les imports, les données (tables, constantes écrites) et les essais ne comptent pas.
+// Le code recopié : des suites de jetons identiques une fois les noms de variables et les valeurs effacés, pour qu'un
+// renommage ne cache pas une copie. Ce qu'on appelle et les champs qu'on lit gardent leur nom : deux petites fonctions
+// qui appellent les mêmes aides ne sont pas une copie. Une copie tient dans le corps d'une seule fonction : des fonctions
+// courtes qui se suivent se ressemblent sans que rien n'ait été recopié. Imports, données et essais ne comptent pas.
 import ts from "typescript"
 
 import { JETONS_DOUBLE } from "../seuils.mjs"
@@ -11,20 +13,35 @@ const estImport = (noeud) => ts.isImportDeclaration(noeud) || (ts.isExportDeclar
 const estDonnee = (noeud) =>
   ts.isVariableStatement(noeud) && noeud.declarationList.declarations.every((d) => d.initializer !== undefined && estValeur(d.initializer))
 
+function garde(nom) {
+  const { parent } = nom
+  if (ts.isPropertyAccessExpression(parent)) return parent.name === nom
+  if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) return parent.expression === nom
+  return ts.isPropertyAssignment(parent) && parent.name === nom
+}
+
 function forme(jeton) {
-  if (ts.isIdentifier(jeton) || ts.isPrivateIdentifier(jeton)) return "n"
+  if (ts.isIdentifier(jeton) || ts.isPrivateIdentifier(jeton)) return garde(jeton) ? `=${jeton.text}` : "n"
   return jeton.kind >= ts.SyntaxKind.FirstLiteralToken && jeton.kind <= ts.SyntaxKind.LastTemplateToken ? "v" : String(jeton.kind)
+}
+
+/** Le corps de la fonction la plus extérieure où se trouve ce jeton ; hors de toute fonction, rien. */
+function corpsDe(jeton) {
+  let corps
+  for (let noeud = jeton; noeud.parent; noeud = noeud.parent) if (ts.isFunctionLike(noeud.parent) && noeud.parent.body === noeud) corps = noeud
+  return corps
 }
 
 function preparer({ chemin, source }) {
   const liste = jetons(source, source, (noeud) => estImport(noeud) || estDonnee(noeud) || estTable(noeud))
-  return { chemin, source, formes: liste.map(forme), positions: liste.map((j) => j.getStart(source)), pris: new Set() }
+  return { chemin, source, formes: liste.map(forme), corps: liste.map(corpsDe), positions: liste.map((j) => j.getStart(source)), pris: new Set() }
 }
 
 /** Jusqu'où les deux suites restent les mêmes, sans que la seconde morde sur la première. */
 function prolonger(premier, i, second, j) {
   let n = 0
-  while (j + n < second.formes.length && premier.formes[i + n] === second.formes[j + n]) {
+  while (j + n < second.formes.length && premier.formes[i + n] === second.formes[j + n]
+    && premier.corps[i + n] === premier.corps[i] && second.corps[j + n] === second.corps[j]) {
     if (premier === second && i + n >= j) break
     n++
   }
@@ -37,6 +54,7 @@ export function doubles({ fichiers }) {
   const constats = []
   for (const fichier of lus) {
     for (let j = 0; j + JETONS_DOUBLE <= fichier.formes.length; j++) {
+      if (!fichier.corps[j] || fichier.corps[j + JETONS_DOUBLE - 1] !== fichier.corps[j]) continue
       const fenetre = fichier.formes.slice(j, j + JETONS_DOUBLE).join(" ")
       const premier = vus.get(fenetre)
       if (!premier) vus.set(fenetre, { fichier, i: j })
@@ -57,5 +75,5 @@ export function doubles({ fichiers }) {
 
 function constat(un, deux, fenetre) {
   const ou = [un, deux].map(({ fichier, i }) => `${fichier.chemin}:${ligneDe(fichier.source, fichier.positions[i])}`)
-  return { ou, cle: `${un.fichier.chemin}|${deux.fichier.chemin}|${fenetre}` }
+  return { ou, cle: fenetre }
 }

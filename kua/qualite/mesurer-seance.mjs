@@ -18,6 +18,9 @@ const ECRIVENT = ["bug", "fonction", "enquete", "refonte", "cahier", "essais", "
 // Celles qui partent de rien : tout le code est de l'IA, on peut donc y planter des fautes partout.
 const DE_RIEN = ["application", "suite"]
 
+// Un essai qui échoue déjà montre le bug : la demande n'en veut pas d'autre.
+const SANS_ESSAIS = ["bug"]
+
 function poserDepart(tache, base) {
   const dossier = join(base, tache.id)
   if (existsSync(dossier)) return dossier
@@ -42,7 +45,7 @@ try {
       const projet = join(dossier, modele, "taches", id, "projet")
       if (!existsSync(projet)) continue
       const tache = TACHES.find((candidate) => candidate.id === id)
-      const mesure = { projet: `${modele} ${id}`, faits: mesurer(projet, { depart: poserDepart(tache, base) }).faits }
+      const mesure = { projet: `${modele} ${id}`, faits: mesurer(projet, { depart: poserDepart(tache, base), sansEssais: SANS_ESSAIS.includes(id) }).faits }
       if (option && DE_RIEN.includes(id)) mesure.faits.push(await muter(projet))
       writeFileSync(join(sortie, `${modele}-${id}.json`), JSON.stringify(mesure, null, 2))
       mesures.push(mesure)
