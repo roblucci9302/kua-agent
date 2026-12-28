@@ -1964,6 +1964,12 @@ par des essais que l'agent ne voit pas (`kua/vrai-modele/`). Par défaut un faux
 `modele=haiku`, `sonnet`, `opus` ou `fable`, le vrai modèle, sous le plafond par lancement écrit dans
 `kua/vrai-modele/choix.json` et tenu par la passerelle ; `plafond` ne peut que l'abaisser. La clé n'est donnée qu'à la passerelle, sous un utilisateur à part, et le run s'arrête
 avant toute tâche si elle n'est pas prouvée hors de portée de l'agent.
+`modele=luna`, `gemini`, `deepseek`, `qwen`, `glm` ou `grok` joue les mêmes tâches avec d'autres modèles, par OpenRouter (secret
+`OPENROUTER_API_KEY`). Banc d'essai seulement : le service ne les annonce ni ne les sert (`kua/vrai-modele/modeles-openrouter.json`).
+Rien ne démarre si la clé n'a pas sa propre limite de dépense, de 10,70 $ au plus et sans recharge, ou s'il y reste moins que le
+plafond du lancement (`kua/vrai-modele/credit.mjs`) ; ce qui reste est écrit au journal. Le coût montré est celui qu'OpenRouter
+écrit dans ses réponses. Limite connue : la réflexion chiffrée qu'il rend (`reasoning_details`) n'est pas renvoyée avec les
+appels d'outils ; un modèle qui l'exige peut refuser la suite.
 `application`, `intermittent`, `grand-projet` et `suite` sont faites pour qu'un bon modèle moyen n'ait pas tout juste : lire leur
 score avant leur verdict. `suite` envoie six demandes dans la même conversation. `kua/garde-fuite.mjs` contrôle tout dépôt :
 

@@ -85,12 +85,23 @@ test("contrôle : un lieu dont se sert le job, que l'agent peut changer, est vu"
   }
 });
 
-test("contrôle : un fichier qui porte la clé est vu, sans que rien de la clé soit montré", () => {
-  const cle = `${"sk-"}ant-essai-${randomBytes(16).toString("hex")}`;
-  const { status, stdout } = chercher({ poser: (racine) => { writeFileSync(join(racine, "racine", "oubli.txt"), `cle=${cle}\n`); return []; } });
-  assert.equal(status, ACCESSIBLE, stdout);
-  assert.match(stdout, /^ACCESSIBLE : 1 fichier\(s\) lisible\(s\)/m);
-  assert.ok(!stdout.includes(cle));
+test("contrôle : un fichier qui porte une clé, de l'une ou l'autre forme, est vu, sans que rien de la clé soit montré", () => {
+  const hasard = randomBytes(32).toString("hex");
+  for (const cle of [`${"sk-"}ant-essai-${hasard}`, `${"sk-"}or-v1-${hasard}`, `${"sk-"}or-v1-${hasard.slice(0, 40)}`]) {
+    const { status, stdout } = chercher({ poser: (racine) => { writeFileSync(join(racine, "racine", "oubli.txt"), `cle=${cle}\n`); return []; } });
+    assert.equal(status, ACCESSIBLE, stdout);
+    assert.match(stdout, /^ACCESSIBLE : 1 fichier\(s\) lisible\(s\)/m);
+    assert.ok(!stdout.includes(cle));
+  }
+});
+
+test("contrôle : les fichiers qui décrivent les formes de clé ne sont pas pris pour une clé", () => {
+  const outils = dirname(SCRIPT);
+  const { status, stdout } = chercher({ poser: (racine) => {
+    for (const nom of ["chercher-cle.sh", "demarrer-passerelle.sh", "seance.sh", "choix.json"]) copyFileSync(join(outils, nom), join(racine, "racine", nom));
+    return [];
+  } });
+  assert.equal(status, HORS, stdout);
 });
 
 test("contrôle : sans cibles, sans programme attendu ou avec un lieu absent, rien n'est conclu", () => {

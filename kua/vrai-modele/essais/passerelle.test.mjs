@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -19,7 +20,12 @@ import { TACHES } from "../taches.mjs";
 
 const PROGRAMME = join(dirname(fileURLToPath(import.meta.url)), "..", "passerelle.mjs");
 const CLE = `essai-${randomBytes(30).toString("base64url")}`;
+/** Des clés de la forme de chaque fournisseur, tirées au hasard. */
+const CLE_ANTHROPIC = `${"sk-"}ant-${CLE}`;
+const CLE_OPENROUTER = `${"sk-"}or-v1-${randomBytes(32).toString("hex")}`;
 const LOCAL = "http://127.0.0.1:1";
+const LOCAUX = { KUA_AMONT_ANTHROPIC: LOCAL, KUA_AMONT_OPENROUTER: LOCAL };
+const choixDe = (fournisseur) => Object.keys(DONNEES.choix).filter((nom) => DONNEES.choix[nom].fournisseur === fournisseur);
 const MODELE = choisir("faux").modele.id;
 const REGLAGES = { KUA_BANC_MODELE: "faux", KUA_PASSERELLE_PORT: "0", KUA_ADRESSE_PUBLIQUE: LOCAL, KUA_SECRET_ADMIN: "s".repeat(40), KUA_SERVICE_COMPTES: "faux", KUA_PLAFOND_JOUR_DOLLARS: "0.5", KUA_PLAFOND_COMPTE_DOLLARS: "0.5" };
 
@@ -28,9 +34,12 @@ const plafonner = (dollars) => ({ KUA_PLAFOND_JOUR_DOLLARS: String(dollars), KUA
 test("réglages : le modèle choisi seul, et son plafond au plus, sinon rien ne démarre", () => {
   for (const nom of ["faux", ...Object.keys(DONNEES.choix)]) {
     const { modele, plafondDollars } = choisir(nom);
-    const reglages = { ...REGLAGES, KUA_BANC_MODELE: nom, KUA_AMONT_ANTHROPIC: LOCAL, ...plafonner(plafondDollars) };
+    const reglages = { ...REGLAGES, KUA_BANC_MODELE: nom, ...LOCAUX, ...plafonner(plafondDollars) };
     const lue = preparerReglages(reglages, CLE);
     assert.deepEqual([lue.table, lue.reglages.plafonds.global], [[modele], plafondDollars * 1e9]);
+    // L'intermédiaire n'est ouvert que seul, et jamais sans contrôle de son crédit.
+    const seul = modele.fournisseur === "openrouter";
+    assert.deepEqual([lue.ouverts.includes("openrouter"), lue.ouverts.length === 1, lue.credit !== null], [seul, seul, seul], nom);
     for (const [variable, valeur] of [["KUA_PLAFOND_JOUR_DOLLARS", String(plafondDollars + 0.01)], ["KUA_PLAFOND_COMPTE_DOLLARS", undefined], ["KUA_PLAFOND_JOUR_DOLLARS", "0"], ["KUA_PLAFOND_JOUR_DOLLARS", "x"]]) {
       assert.throws(() => preparerReglages({ ...reglages, [variable]: valeur }, CLE), new RegExp(variable), `${nom} ${valeur}`);
     }
@@ -39,7 +48,7 @@ test("réglages : le modèle choisi seul, et son plafond au plus, sinon rien ne 
 });
 
 test("réglages : le vrai fournisseur seulement s'il est demandé, un faux seulement sur cette machine", () => {
-  assert.equal(preparerReglages({ ...REGLAGES, KUA_BANC_MODELE: "haiku", KUA_VRAI_MODELE: "oui" }, CLE).reglages.fournisseurs.anthropic.adresse, FOURNISSEURS.anthropic.adresse);
+  assert.equal(preparerReglages({ ...REGLAGES, KUA_BANC_MODELE: "haiku", KUA_VRAI_MODELE: "oui" }, CLE_ANTHROPIC).reglages.fournisseurs.anthropic.adresse, FOURNISSEURS.anthropic.adresse);
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_VRAI_MODELE: "oui" }, CLE), /faux/);
   assert.throws(() => preparerReglages(REGLAGES, CLE), /KUA_VRAI_MODELE/);
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_VRAI_MODELE: "oui", KUA_AMONT_ANTHROPIC: LOCAL }, CLE), /KUA_VRAI_MODELE/);
@@ -49,6 +58,19 @@ test("réglages : le vrai fournisseur seulement s'il est demandé, un faux seule
 test("réglages : une clé donnée par l'environnement, ou absente, est refusée", () => {
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL, KUA_CLE_ANTHROPIC: CLE }, CLE), /entrée standard/);
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL }, ""), /aucune clé/);
+});
+
+test("réglages : la clé d'un autre fournisseur ne part pas chez celui-ci, et le secret qui manque est nommé", () => {
+  const vrai = (nom, cle) => preparerReglages({ ...REGLAGES, KUA_BANC_MODELE: nom, KUA_VRAI_MODELE: "oui", ...plafonner(0.5) }, cle);
+  const { credit } = vrai("luna", CLE_OPENROUTER);
+  assert.deepEqual(credit, { adresse: FOURNISSEURS.openrouter.adresse, cle: CLE_OPENROUTER, limiteMax: 10.7, plafond: 0.5 });
+  assert.throws(() => vrai("luna", ""), /secret OPENROUTER_API_KEY absent/);
+  assert.throws(() => vrai("haiku", ""), /secret ANTHROPIC_API_KEY absent/);
+  for (const [nom, cle, secret] of [["luna", CLE_ANTHROPIC, "OPENROUTER_API_KEY"], ["luna", CLE_OPENROUTER.slice(0, -1), "OPENROUTER_API_KEY"], ["haiku", CLE_OPENROUTER, "ANTHROPIC_API_KEY"]]) {
+    let dit = "";
+    try { vrai(nom, cle); } catch (erreur) { dit = erreur.message; }
+    assert.ok(dit.includes(secret) && !dit.includes(cle), dit.replaceAll(cle, "<clé>"));
+  }
 });
 
 test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours", async () => {
@@ -62,6 +84,8 @@ test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours",
 test("suivi : une demande est décrite sans un mot de son texte", () => {
   const corps = JSON.stringify({ model: MODELE, max_tokens: 9, tools: [{}], messages: [{ role: "user", content: [{ type: "text", text: "SECRET", cache_control: {} }] }] });
   assert.deepEqual(formeDe(corps), { octets: Buffer.byteLength(corps), messages: 1, outils: 1, sortieMax: 9, reflexion: "par défaut", effort: "par défaut", reperesDeCache: 1 });
+  const lire = (reste) => { const { reflexion, effort } = formeDe(JSON.stringify({ messages: [], ...reste })); return [reflexion, effort]; };
+  assert.deepEqual([lire({ reasoning: { effort: "high" } }), lire({ reasoning: { enabled: false } })], [["par défaut", "high"], ["disabled", "par défaut"]]);
 });
 
 test("suivi : un refus du fournisseur est noté avec sa raison et rendu tel quel ; une panne est notée puis relancée", async () => {
@@ -74,24 +98,48 @@ test("suivi : un refus du fournisseur est noté avec sa raison et rendu tel quel
   assert.deepEqual(lignes.map((l) => [l.evenement, l.statut, l.erreur ?? l.panne]), [["depart", undefined, undefined], ["arrivee", 400, "invalid_request_error : champ refusé"], ["depart", undefined, undefined], ["arrivee", undefined, "TypeError"]]);
 });
 
-async function avecPasserelle(jouer, reglages = REGLAGES) {
+const enFlux = (...evenements) => [...evenements.map((un) => `data: ${JSON.stringify(un)}\n\n`), "data: [DONE]\n\n"].join("");
+const choixChat = (delta, fin = null) => ({ choices: [{ index: 0, delta, finish_reason: fin }] });
+const APPEL_OUTIL = [
+  choixChat({ role: "assistant", content: "Je regarde." }),
+  choixChat({ tool_calls: [{ index: 0, id: "a", type: "function", function: { name: "bash", arguments: "" } }] }),
+  choixChat({ tool_calls: [{ index: 0, function: { arguments: '{"command":"ls"}' } }] }),
+  choixChat({ content: "" }, "tool_calls"),
+];
+
+test("suivi : au format chat aussi, le premier texte, les outils, l'arrêt, et une erreur arrivée au milieu", async () => {
+  const lire = async (...evenements) => {
+    const lignes = [];
+    const texte = enFlux(...evenements);
+    const reponse = await suivre(async () => new Response(texte), (l) => lignes.push(l), () => 5)("a", { body: '{"messages":[]}' });
+    assert.equal(await reponse.text(), texte);
+    return lignes.at(-1);
+  };
+  const bon = await lire(...APPEL_OUTIL);
+  assert.deepEqual([bon.premierTexteMs, bon.outils, bon.arret, bon.erreur], [0, ["bash"], "tool_calls", undefined]);
+  const rate = await lire(choixChat({ content: "" }), { ...choixChat({ content: "" }, "error"), error: { code: 502, message: "coupé", metadata: { raw: "hébergeur en panne" } } });
+  assert.deepEqual([rate.premierTexteMs, rate.arret, rate.erreur], [null, "error", "502 : coupé ; hébergeur en panne"]);
+});
+
+async function avecPasserelle(jouer, reglages = REGLAGES, { amont = creerFaux, variable = "KUA_AMONT_ANTHROPIC", cle = CLE } = {}) {
   const racine = mkdtempSync(join(tmpdir(), "kua-vrai-"));
   const echanges = join(racine, "echanges");
   mkdirSync(echanges);
-  const faux = creerFaux();
+  const faux = amont();
   await new Promise((fin) => faux.listen(0, "127.0.0.1", fin));
   // Le lien d'une invitation porte l'adresse du serveur : son port est donc choisi avant lui.
   const port = await new Promise((fin) => { const s = creerFaux(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => fin(p)); }); });
   const adresse = `http://127.0.0.1:${port}`;
-  const env = { PATH: process.env.PATH, ...reglages, KUA_PASSERELLE_PORT: String(port), KUA_ADRESSE_PUBLIQUE: adresse, KUA_AMONT_ANTHROPIC: `http://127.0.0.1:${faux.address().port}` };
+  const env = { PATH: process.env.PATH, ...reglages, KUA_PASSERELLE_PORT: String(port), KUA_ADRESSE_PUBLIQUE: adresse, [variable]: `http://127.0.0.1:${faux.address().port}` };
   const processus = spawn(process.execPath, ["--disable-sigusr1", PROGRAMME, echanges], { env, stdio: ["pipe", "pipe", "pipe"] });
   let journal = "";
   const pret = new Promise((fin, echec) => {
     for (const flux of [processus.stdout, processus.stderr]) flux.setEncoding("utf8").on("data", (bloc) => { journal += bloc; if (/^passerelle sur /m.test(journal)) fin(); });
-    processus.on("exit", (code) => echec(new Error(`arrêtée (${code}) : ${journal}`)));
+    // « close » : ce qu'elle a écrit est alors lu en entier.
+    processus.on("close", (code) => echec(new Error(`arrêtée (${code}) : ${journal}`)));
   });
   pret.catch(() => {});
-  processus.stdin.end(CLE);
+  processus.stdin.end(cle);
   const sortie = new Promise((fin) => { processus.on("exit", fin); });
   try {
     await pret;
@@ -149,8 +197,8 @@ async function attendreFins(lire, nombre) {
   }
 }
 
-test("programme : chaque modèle du banc répond, seul servi, avec une demande que son fabricant accepte, et se règle à son prix", async () => {
-  for (const nom of Object.keys(DONNEES.choix)) {
+test("programme : chaque modèle d'Anthropic répond, seul servi, avec une demande que son fabricant accepte, et se règle à son prix", async () => {
+  for (const nom of choixDe("anthropic")) {
     const { modele, plafondDollars } = choisir(nom);
     await avecPasserelle(async ({ adresse, lire }) => {
       const jeton = await obtenirJeton({ adressePublique: adresse, secretAdmin: REGLAGES.KUA_SECRET_ADMIN, codes: [] }, "essai@exemple.test");
@@ -170,6 +218,73 @@ test("programme : chaque modèle du banc répond, seul servi, avec une demande q
       const autre = TABLE.find((voisin) => voisin.fournisseur === modele.fournisseur && voisin !== modele);
       assert.equal((await demander({ model: autre.id })).status, 400);
     }, { ...REGLAGES, KUA_BANC_MODELE: nom, ...plafonner(plafondDollars) });
+  }
+});
+
+/** Un intermédiaire sur cette machine : le crédit de la clé, puis des réponses au format chat avec leur coût. */
+function creerIntermediaire(recus, credit, cost = 0.0001) {
+  return () => createServer(async (requete, reponse) => {
+    let texte = "";
+    for await (const bloc of requete.setEncoding("utf8")) texte += bloc;
+    recus.push({ chemin: `${requete.method} ${requete.url}`, cle: requete.headers.authorization, corps: texte && JSON.parse(texte) });
+    if (requete.url === "/key") return reponse.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(credit));
+    const usage = { prompt_tokens: 1_000, completion_tokens: 60, prompt_tokens_details: { cached_tokens: 700, cache_write_tokens: 100 }, cost };
+    return reponse.writeHead(200, { "content-type": "text/event-stream" }).end(enFlux(...APPEL_OUTIL, { ...choixChat({ content: "" }, "tool_calls"), usage }));
+  });
+}
+const CREDIT = { data: { limit: 10.7, limit_remaining: 9.25, limit_reset: null, usage: 1.45 } };
+const devantIntermediaire = (nom, recus, credit, plafond = choisir(nom).plafondDollars) => [
+  { ...REGLAGES, KUA_BANC_MODELE: nom, ...plafonner(plafond) },
+  { amont: creerIntermediaire(recus, credit), variable: "KUA_AMONT_OPENROUTER", cle: CLE_OPENROUTER },
+];
+
+test("programme : chaque modèle d'OpenRouter répond, seul servi, hébergeur borné ; le crédit d'avant et le coût écrit sont au journal, jamais la clé", async () => {
+  for (const nom of choixDe("openrouter")) {
+    const { modele } = choisir(nom);
+    const recus = [];
+    await avecPasserelle(async ({ adresse, lire }) => {
+      const jeton = await obtenirJeton({ adressePublique: adresse, secretAdmin: REGLAGES.KUA_SECRET_ADMIN, codes: [] }, "essai@exemple.test");
+      const entetes = { authorization: `Bearer ${jeton}`, "content-type": "application/json" };
+      const { modeles } = await (await fetch(`${adresse}/v1/modeles`, { headers: entetes })).json();
+      assert.deepEqual(modeles.map((annonce) => [annonce.modele, annonce.format, annonce.sortieMax]), [[modele.id, "chat", modele.sortieMax]]);
+      const demander = (model) => fetch(`${adresse}/v1/openrouter/chat/completions`, {
+        method: "POST", headers: entetes,
+        body: JSON.stringify({ model, max_tokens: 100, stream: true, reasoning_effort: "low", tools: [{ type: "function", function: { name: "bash", parameters: { type: "object" } } }], messages: [{ role: "user", content: "x" }] }),
+      });
+      const reponse = await demander(modele.id);
+      assert.deepEqual([reponse.status, (await reponse.text()).includes('"name":"bash"')], [200, true]);
+      assert.equal((await demander(MODELE)).status, 400);
+
+      const [fin] = await attendreFins(lire, 1);
+      assert.deepEqual([fin.modele, fin.coutFournisseurNanodollars, fin.coutNanodollars], [modele.id, 100_000, Math.max(100_000, coutReel(modele, fin.usage))]);
+      const lignes = lire().split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+      const { limiteDollars, resteDollars } = lignes.find((l) => l.evenement === "credit");
+      assert.deepEqual([limiteDollars, resteDollars], [10.7, 9.25]);
+      assert.deepEqual(lignes.filter((l) => l.evenement === "arrivee").map((l) => [l.arret, l.outils]), [["tool_calls", ["bash"]]]);
+      assert.ok(!lire().includes(CLE_OPENROUTER));
+    }, ...devantIntermediaire(nom, recus, CREDIT));
+    assert.deepEqual(recus.map(({ chemin }) => chemin), ["GET /key", "POST /chat/completions"]);
+    assert.ok(recus.every(({ cle }) => cle === `Bearer ${CLE_OPENROUTER}`));
+    const { provider, reasoning } = recus[1].corps;
+    const [{ entree, sortie }] = modele.paliers;
+    assert.deepEqual([provider.max_price, provider.data_collection, reasoning], [{ prompt: entree, completion: sortie }, "deny", { effort: "low" }]);
+  }
+});
+
+test("programme : une clé sans limite, presque vide, ou un crédit illisible arrête tout avant la moindre demande payante", async () => {
+  const avec = (reste) => ({ data: { ...CREDIT.data, ...reste } });
+  for (const [credit, raison] of [
+    [avec({ limit: null, limit_remaining: null }), /refusé : .*aucune limite/],
+    [avec({ limit_remaining: 0.49 }), /refusé : .*0,49 \$/],
+    [{ data: "x" }, /pas pu vérifier/],
+  ]) {
+    const recus = [];
+    await assert.rejects(avecPasserelle(async () => assert.fail("démarrée"), ...devantIntermediaire("luna", recus, credit)), (erreur) => {
+      assert.match(erreur.message, /^arrêtée \(1\)/);
+      assert.match(erreur.message, raison);
+      return !erreur.message.includes(CLE_OPENROUTER);
+    });
+    assert.deepEqual(recus.map(({ chemin }) => chemin), ["GET /key"]);
   }
 });
 

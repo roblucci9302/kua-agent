@@ -14,7 +14,10 @@ const lire = (nom) => readFileSync(join(DOSSIER, nom), "utf8");
 const TEXTE = lire("kua-vrai-modele.yml");
 const ETAPE_CLE = "Lancer la passerelle";
 const CHOIX = Object.keys(DONNEES.choix);
-const EXPRESSION_CLE = `\${{ contains(fromJSON('${JSON.stringify(CHOIX)}'), inputs.modele) && secrets.ANTHROPIC_API_KEY || '' }}`;
+/** Chaque clé seulement pour les modèles de son fournisseur : jamais les deux, jamais celle d'un autre. */
+const listeDe = (fournisseur) => JSON.stringify(CHOIX.filter((nom) => DONNEES.choix[nom].fournisseur === fournisseur));
+const PARTS_CLE = DONNEES.fournisseursAvecCle.map((nom) => `contains(fromJSON('${listeDe(nom)}'), inputs.modele) && secrets.${DONNEES.cles[nom].secret}`);
+const EXPRESSION_CLE = `\${{ ${PARTS_CLE.join(" || ")} || '' }}`;
 
 const sansCommentaires = (texte) => texte.split("\n").filter((l) => !/^\s*(#|$)/.test(l)).join("\n");
 const etapesDe = (texte) => sansCommentaires(texte).split(/^ {6}- /m).slice(1);
@@ -32,7 +35,7 @@ function manquements(texte) {
   exiger((net.match(/^permissions:\n {2}contents: read\n {2}actions: read\n/m) ?? []).length === 1 && (net.match(/permissions:/g) ?? []).length === 1, "droits en lecture");
   exiger(/^defaults:\n {2}run:\n {4}shell: bash$/m.test(net), "un code de sortie ne se perd pas dans un tuyau");
   const secrets = etapes.filter((e) => /secrets/.test(e));
-  exiger((net.match(/secrets/g) ?? []).length === 1 && secrets.length === 1 && nomDe(secrets[0]) === ETAPE_CLE && secrets[0].includes(`CLE: ${EXPRESSION_CLE}`), "la clé dans une seule étape, en mode réel seulement");
+  exiger((net.match(/secrets/g) ?? []).length === PARTS_CLE.length && secrets.length === 1 && nomDe(secrets[0]) === ETAPE_CLE && secrets[0].includes(`CLE: ${EXPRESSION_CLE}`), "la clé dans une seule étape, en mode réel seulement");
   const rang = (motif) => etapes.findIndex((e) => motif.test(e));
   exiger(rang(/installer\.sh/) >= 0 && rang(/installer\.sh/) < rang(/demarrer-passerelle\.sh/) && rang(/demarrer-passerelle\.sh/) < rang(/seance\.sh/), "la séparation d'abord, Kua en dernier");
   exiger(etapes.filter((e) => /demarrer-passerelle\.sh|seance\.sh/.test(e)).every((e) => /sudo \/Users\/Shared\/kua\/kua\/vrai-modele\//.test(e)), "les scripts de la copie protégée");
@@ -60,6 +63,8 @@ for (const [regle, de, vers] of [
   ["droits en lecture", "contents: read", "contents: write"],
   ["un code de sortie ne se perd pas dans un tuyau", "    shell: bash\n", "    shell: sh\n"],
   ["la clé dans une seule étape, en mode réel seulement", EXPRESSION_CLE, "${{ secrets.ANTHROPIC_API_KEY }}"],
+  ["la clé dans une seule étape, en mode réel seulement", "'[\"luna\",", "'[\"haiku\",\"luna\","],
+  ["la clé dans une seule étape, en mode réel seulement", "secrets.OPENROUTER_API_KEY", "secrets.ANTHROPIC_API_KEY"],
   ["la clé dans une seule étape, en mode réel seulement", "      TACHES: ${{ inputs.taches }}\n", "      TACHES: ${{ inputs.taches }}\n      CLE: ${{ secrets.ANTHROPIC_API_KEY }}\n"],
   ["la séparation d'abord, Kua en dernier", "installer.sh", "autre.sh"],
   ["les scripts de la copie protégée", "sudo /Users/Shared/kua/kua/vrai-modele/seance.sh", "sudo kua/vrai-modele/seance.sh"],

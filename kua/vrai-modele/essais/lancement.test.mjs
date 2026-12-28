@@ -8,9 +8,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { TABLE } from "../../passerelle/prix.ts";
+import { NANODOLLARS, TABLE, aPrixComplet, plafondNecessaire } from "../../passerelle/prix.ts";
 import { evenementsDe, refusDe } from "../faux-anthropic.mjs";
-import { DONNEES, FAUX, MINUTES_JOB_MAX, choisir, delaiDe, lireTaches, minutesDe, plafondDe } from "../lancement.mjs";
+import { DONNEES, FAUX, MINUTES_JOB_MAX, TABLE_DU_BANC, choisir, delaiDe, lireTaches, minutesDe, plafondDe } from "../lancement.mjs";
 import { TACHES } from "../taches.mjs";
 
 const OUTILS = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -18,9 +18,44 @@ const idDe = (nom) => TABLE.find((modele) => modele.nom === nom).id;
 
 test("modèle : chaque choix vient de la table, avec son plafond ; le faux ne joint jamais un vrai fournisseur", () => {
   const lus = Object.keys(DONNEES.choix).map((nom) => { const { modele, plafondDollars, reel } = choisir(nom); return [nom, modele.nom, plafondDollars, reel]; });
-  assert.deepEqual(lus, [["haiku", "Claude Haiku 5.5", 0.5, true], ["sonnet", "Claude Sonnet 5.6", 3, true], ["opus", "Claude Opus 5.6", 5, true], ["fable", "Claude Fable 5.2", 8, true]]);
+  assert.deepEqual(lus, [
+    ["haiku", "Claude Haiku 5.5", 0.5, true], ["sonnet", "Claude Sonnet 5.6", 3, true], ["opus", "Claude Opus 5.6", 5, true], ["fable", "Claude Fable 5.2", 8, true],
+    ["luna", "GPT-6 Luna (OpenRouter)", 0.5, true], ["gemini", "Gemini 3.8 Flash (OpenRouter)", 2, true], ["deepseek", "DeepSeek V4.1 Flash (OpenRouter)", 0.5, true],
+    ["qwen", "Qwen4 Max (OpenRouter)", 2, true], ["glm", "GLM 5.3 (OpenRouter)", 2, true], ["grok", "Grok 4.7 (OpenRouter)", 2.5, true],
+  ]);
   assert.deepEqual([choisir(FAUX).reel, choisir(FAUX).modele.nom], [false, "Claude Haiku 5.5"]);
   for (const nom of ["reel", "", "constructor", undefined, idDe("Claude Opus 5.6")]) assert.throws(() => choisir(nom), /modèle inconnu.*faux, haiku, sonnet, opus, fable/);
+});
+
+test("table du banc : prix complets, qui ne baissent jamais d'un palier à l'autre, et plafonds qui suffisent sans dépasser le crédit", () => {
+  const propres = TABLE_DU_BANC.filter((modele) => !TABLE.includes(modele));
+  assert.deepEqual(propres.map(({ id }) => id), Object.values(DONNEES.choix).filter(({ fournisseur }) => fournisseur === "openrouter").map(({ modele }) => modele));
+  for (const modele of propres) {
+    assert.ok(aPrixComplet(modele), modele.id);
+    for (const palier of modele.paliers) assert.ok(palier.cacheEcriture >= palier.entree && palier.cacheLecture <= palier.entree, modele.id);
+    for (const [rang, palier] of modele.paliers.slice(1).entries()) {
+      for (const prix of ["entree", "cacheLecture", "cacheEcriture", "cacheEcritureLongue", "sortie"]) assert.ok(palier[prix] >= modele.paliers[rang][prix], `${modele.id} ${prix}`);
+    }
+    // Une demande exige que chacun de ses réglages soit appliqué : la température écarterait des hébergeurs.
+    assert.equal(modele.temperature, false, modele.id);
+  }
+  for (const nom of Object.keys(DONNEES.choix)) {
+    const { modele, plafondDollars } = choisir(nom);
+    assert.ok(plafondDollars * NANODOLLARS >= plafondNecessaire(modele), nom);
+    if (propres.includes(modele)) assert.ok(plafondDollars <= DONNEES.creditMaxDollars, nom);
+  }
+  assert.equal(DONNEES.creditMaxDollars, 10.7);
+});
+
+test("clés : une forme par fournisseur, que le lanceur reconnaît aussi ; toute autre est refusée", () => {
+  assert.deepEqual(Object.keys(DONNEES.cles), DONNEES.fournisseursAvecCle);
+  const duLanceur = /grep -qE '([^']+)'/.exec(readFileSync(join(OUTILS, "demarrer-passerelle.sh"), "utf8").split('CLE="$( cat )"')[1])[1];
+  const acceptee = (cle) => spawnSync("grep", ["-qE", duLanceur], { input: `${cle}\n` }).status === 0;
+  const formes = (cle) => DONNEES.fournisseursAvecCle.filter((nom) => new RegExp(DONNEES.cles[nom].forme).test(cle));
+  const [A, O] = ["ant-", "or-v1-"].map((suite) => `sk-${suite}`);
+  const bonnes = [[`${A}essai-${"a1".repeat(12)}`, "anthropic"], [O + "0f".repeat(32), "openrouter"]];
+  for (const [cle, fournisseur] of bonnes) assert.deepEqual([acceptee(cle), formes(cle)], [true, [fournisseur]]);
+  for (const cle of ["", "x".repeat(80), `${A}court`, O + "0f".repeat(31), O + "0f".repeat(33), O + "0G".repeat(32), ` ${O}${"0f".repeat(32)}`]) assert.deepEqual([acceptee(cle), formes(cle)], [false, []], cle.length);
 });
 
 test("modèle : un fabricant sans clé au banc, un modèle hors de la table ou sans prix, est refusé avec sa raison", () => {
@@ -75,11 +110,11 @@ test("programme : il écrit ce que le workflow lit, ou refuse en disant pourquoi
 });
 
 test("aucun outil du banc n'écrit le nom d'un modèle : ils le lisent dans les données", () => {
-  const noms = [...Object.keys(DONNEES.choix), ...TABLE.flatMap(({ id, nom }) => [id, nom])];
+  const noms = [...Object.keys(DONNEES.choix), ...TABLE_DU_BANC.flatMap(({ id, nom }) => [id, nom])];
   const code = (fichier) => readFileSync(join(OUTILS, fichier), "utf8").replace(/^\s*(\/\/|#).*$/gm, "");
   const nommes = (texte) => noms.filter((nom) => new RegExp(`\\b${nom}\\b`, "i").test(texte));
   assert.deepEqual(nommes("const x = 'Claude Haiku 5.5'"), ["haiku", "Claude Haiku 5.5"]);
-  for (const fichier of ["lancement.mjs", "passerelle.mjs", "jouer.mjs", "juger.mjs", "rapport.mjs", "faux-anthropic.mjs", "taches.mjs", "commun.sh", "demarrer-passerelle.sh", "seance.sh"]) {
+  for (const fichier of ["lancement.mjs", "passerelle.mjs", "credit.mjs", "jouer.mjs", "juger.mjs", "rapport.mjs", "faux-anthropic.mjs", "taches.mjs", "commun.sh", "demarrer-passerelle.sh", "seance.sh"]) {
     assert.deepEqual(nommes(code(fichier)), [], fichier);
   }
 });

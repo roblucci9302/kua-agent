@@ -4,7 +4,8 @@
 // Ce processus est le SEUL à recevoir la clé : ni argument, ni environnement, ni fichier. Il tourne sous son propre
 // utilisateur système (kua/vrai-modele/installer.sh).
 // Ne sert que le modèle nommé par KUA_BANC_MODELE (choix.json), et refuse de démarrer si le plafond du lancement manque ou
-// dépasse celui de ce modèle.
+// dépasse celui de ce modèle. Devant un intermédiaire, la clé doit porter elle-même une limite de dépense, et de quoi payer ce
+// lancement (credit.mjs).
 // Variables : celles de kua/passerelle/config.ts, sans aucune clé, KUA_BANC_MODELE, et KUA_VRAI_MODELE=oui pour joindre le
 // vrai fournisseur ; sans elle, l'amont doit être sur cette machine.
 // Il cherche aussi la clé dans les résultats avant leur dépôt : la redonner à une autre étape l'exposerait de nouveau.
@@ -18,11 +19,12 @@ import { chercherFuite } from "../garde-fuite.mjs";
 import { creerComptesMemoire } from "../passerelle/comptes.ts";
 import { lireConfiguration } from "../passerelle/config.ts";
 import { creerFauxService } from "../passerelle/faux-service.ts";
-import { FOURNISSEURS } from "../passerelle/fournisseurs.ts";
+import { FOURNISSEURS, OUVERTS } from "../passerelle/fournisseurs.ts";
 import { creerMagasinMemoire } from "../passerelle/magasin.ts";
 import { creerPasserelle } from "../passerelle/passerelle.ts";
 import { creerServeur } from "../passerelle/serveur.ts";
-import { choisir } from "./lancement.mjs";
+import { lireCredit } from "./credit.mjs";
+import { DONNEES, choisir } from "./lancement.mjs";
 
 const PLAFONDS = ["KUA_PLAFOND_JOUR_DOLLARS", "KUA_PLAFOND_COMPTE_DOLLARS"];
 const HOTE = "127.0.0.1";
@@ -33,12 +35,13 @@ const ERREUR_LUE_OCTETS = 16_384;
 /** La configuration de la passerelle et sa table, réduite au modèle choisi ; ou une erreur qui nomme la variable fautive. */
 export function preparerReglages(environnement, cle) {
   if (Object.keys(environnement).some((nom) => nom.startsWith("KUA_CLE_"))) throw new Error("une clé est dans l'environnement : elle se donne par l'entrée standard");
-  if (!cle) throw new Error("aucune clé sur l'entrée standard");
   const { modele, plafondDollars, reel } = choisir(environnement.KUA_BANC_MODELE);
+  const { fournisseur } = modele;
+  const { secret, forme } = DONNEES.cles[fournisseur];
+  if (!cle) throw new Error(`aucune clé sur l'entrée standard : secret ${secret} absent`);
   for (const nom of PLAFONDS) {
     if (!(Number(environnement[nom]) > 0 && Number(environnement[nom]) <= plafondDollars)) throw new Error(`${nom} : un montant de ${plafondDollars} $ au plus est obligatoire`);
   }
-  const { fournisseur } = modele;
   const configuration = lireConfiguration({ ...environnement, [`KUA_CLE_${fournisseur.toUpperCase()}`]: cle });
   const { adresse } = configuration.reglages.fournisseurs[fournisseur];
   const demande = environnement.KUA_VRAI_MODELE === "oui";
@@ -46,7 +49,14 @@ export function preparerReglages(environnement, cle) {
   const vrai = adresse === FOURNISSEURS[fournisseur].adresse;
   if (vrai !== demande) throw new Error("KUA_VRAI_MODELE : « oui » avec le vrai fournisseur, absent avec un faux sur cette machine");
   if (!vrai && new URL(adresse).hostname !== HOTE) throw new Error("adresse du fournisseur : le faux fournisseur doit être sur cette machine");
-  return { ...configuration, table: [modele] };
+  // Une clé d'un autre fournisseur ne doit pas partir chez celui-ci.
+  if (vrai && !new RegExp(forme).test(cle)) throw new Error(`le secret ${secret} n'a pas la forme d'une clé de ${fournisseur}`);
+  const { intermediaire } = FOURNISSEURS[fournisseur];
+  return {
+    ...configuration, table: [modele],
+    ouverts: intermediaire ? [fournisseur] : OUVERTS,
+    credit: intermediaire ? { adresse, cle, limiteMax: DONNEES.creditMaxDollars, plafond: Number(environnement.KUA_PLAFOND_JOUR_DOLLARS) } : null,
+  };
 }
 
 /** Celui du service, où le plafond repart chaque jour ; ici un lancement entier compte pour un seul jour, même à cheval sur deux. */
@@ -60,9 +70,17 @@ export function formeDe(corps) {
   const demande = JSON.parse(corps);
   return {
     octets: Buffer.byteLength(corps), messages: demande.messages?.length ?? 0, outils: demande.tools?.length ?? 0,
-    sortieMax: demande.max_tokens, reflexion: demande.thinking?.type ?? "par défaut", effort: demande.output_config?.effort ?? "par défaut",
+    sortieMax: demande.max_tokens,
+    reflexion: demande.thinking?.type ?? (demande.reasoning?.enabled === false ? "disabled" : "par défaut"),
+    effort: demande.output_config?.effort ?? demande.reasoning?.effort ?? "par défaut",
     reperesDeCache: corps.split('"cache_control"').length - 1,
   };
+}
+
+/** Une erreur du fournisseur, pour le journal. Un intermédiaire range dans `metadata.raw` ce que l'hébergeur a répondu. */
+function direErreur({ type, code, message, metadata } = {}) {
+  const textes = [message, metadata?.raw].filter((texte) => typeof texte === "string");
+  return `${type ?? code ?? "sans type"} : ${textes.join(" ; ").slice(0, LONGUEUR_ERREUR)}`;
 }
 
 /** `fetch`, suivi : ce que le fournisseur a répondu, quand, et pourquoi il a refusé. */
@@ -86,13 +104,14 @@ export function suivre(appeler, noter, horloge = () => performance.now()) {
       const texte = await reponse.text();
       let dit = {};
       try { dit = JSON.parse(texte.slice(0, ERREUR_LUE_OCTETS)).error ?? {}; } catch { /* pas du JSON : le statut suffit */ }
-      clore({ statut: reponse.status, erreur: `${dit.type ?? "sans type"} : ${String(dit.message ?? "").slice(0, LONGUEUR_ERREUR)}` });
+      clore({ statut: reponse.status, erreur: direErreur(dit) });
       return new Response(texte, { status: reponse.status, headers: reponse.headers });
     }
     return new Response(ReadableStream.from(observer(reponse.body, ecoule, (vu) => clore({ statut: reponse.status, ...vu }))), { status: reponse.status, headers: reponse.headers });
   };
 }
 
+/** Lit au passage les deux formats du banc : celui d'Anthropic, et `chat` (`choices`). */
 async function* observer(corps, ecoule, clore) {
   const decodeur = new TextDecoder();
   const vu = { premierOctetMs: null, premierTexteMs: null, arret: null, outils: [] };
@@ -106,9 +125,12 @@ async function* observer(corps, ecoule, clore) {
         if (!ligne.startsWith("data:")) continue;
         let evenement;
         try { evenement = JSON.parse(ligne.slice(5)); } catch { continue; }
-        if (evenement.delta?.type === "text_delta") vu.premierTexteMs ??= ecoule();
+        const choix = evenement.choices?.[0];
+        if (evenement.delta?.type === "text_delta" || choix?.delta?.content) vu.premierTexteMs ??= ecoule();
         if (evenement.content_block?.type === "tool_use") vu.outils.push(evenement.content_block.name);
-        vu.arret = evenement.delta?.stop_reason ?? vu.arret;
+        for (const appel of choix?.delta?.tool_calls ?? []) if (appel.function?.name) vu.outils.push(appel.function.name);
+        vu.arret = evenement.delta?.stop_reason ?? choix?.finish_reason ?? vu.arret;
+        if (evenement.error) vu.erreur = direErreur(evenement.error);
       }
       yield morceau;
     }
@@ -130,13 +152,18 @@ function attendreControle(dossier, cle, arreter) {
   }, PAS_ECHANGE_MS);
 }
 
-function demarrer(dossier, cle) {
-  const { port, jetons, reglages, comptes, table } = preparerReglages(process.env, cle);
+async function demarrer(dossier, cle) {
+  const { port, jetons, reglages, comptes, table, ouverts, credit } = preparerReglages(process.env, cle);
   if (!comptes || process.env.KUA_SERVICE_COMPTES !== "faux") throw new Error("comptes sur invitation d'essai obligatoires");
   const journal = (entree) => process.stdout.write(`${JSON.stringify({ date: new Date().toISOString(), ...entree })}\n`);
+  if (credit) {
+    const { verdict, raison, limiteDollars, resteDollars } = await lireCredit(credit);
+    if (verdict !== "bon") throw new Error(`crédit de la clé, ${verdict === "refuse" ? "refusé" : "pas pu vérifier"} : ${raison}`);
+    journal({ evenement: "credit", limiteDollars, resteDollars });
+  }
   const connexion = { ...comptes, comptes: creerComptesMemoire(), service: creerFauxService(), apresReponse: () => undefined };
   const appeler = suivre((adresse, options) => fetch(adresse, options), journal);
-  const serveur = creerServeur(creerPasserelle({ reglages, magasin: magasinDuLancement(jetons), journal, connexion, appeler, table }));
+  const serveur = creerServeur(creerPasserelle({ reglages, magasin: magasinDuLancement(jetons), journal, connexion, appeler, table, ouverts }));
   serveur.on("error", (erreur) => {
     process.stderr.write(`passerelle arrêtée : ${erreur.code ?? erreur.name}\n`);
     process.exit(1);
@@ -149,7 +176,7 @@ function demarrer(dossier, cle) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    demarrer(process.argv[2] ?? "", readFileSync(0, "utf8").trim());
+    await demarrer(process.argv[2] ?? "", readFileSync(0, "utf8").trim());
   } catch (erreur) {
     process.stderr.write(`passerelle refusée : ${erreur.message}\n`);
     process.exitCode = 1;

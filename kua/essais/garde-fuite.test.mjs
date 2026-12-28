@@ -36,6 +36,14 @@ const ecrire = (contenu, nom = "sous/fichier.bin") => (dossier) => {
   writeFileSync(join(dossier, nom), contenu);
 };
 
+test("garde-fou de fuite : une clé de la forme d'OpenRouter est trouvée telle quelle, coupée ou en base64", () => {
+  const cle = `${"sk-"}or-v1-${randomBytes(32).toString("hex")}`;
+  for (const contenu of [`x${cle}y`, `${cle.slice(0, 30)}\n${cle.slice(30)}`, Buffer.from(`Bearer ${cle}`).toString("base64")]) {
+    assert.equal(controler(ecrire(contenu), { cle }), TROUVEE);
+  }
+  assert.equal(controler(ecrire(cle.slice(0, -1)), { cle }), ABSENTE);
+});
+
 test("garde-fou de fuite : des résultats sans la clé passent", () => {
   assert.equal(controler(() => {}), ABSENTE);
   assert.equal(controler(ecrire(`autre-${randomBytes(30).toString("base64url")}`)), ABSENTE);

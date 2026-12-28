@@ -30,8 +30,8 @@ const DELAI_PASSERELLE_MS = 5_000;
 const PAS_MS = 150;
 /** Lectures de suite qui montrent l'agent au repos : entre deux demandes, le bouton « Arrêter » reste affiché. */
 const LECTURES_DE_REPOS = 6;
-/** Les fins ordinaires d'une réponse ; les autres (refus, réponse coupée) sont dites dans le compte rendu. */
-const ARRETS_ORDINAIRES = ["end_turn", "tool_use"];
+/** Les fins ordinaires d'une réponse, au format d'Anthropic puis au format `chat` ; les autres sont dites dans le compte rendu. */
+const ARRETS_ORDINAIRES = ["end_turn", "tool_use", "stop", "tool_calls"];
 
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
 
@@ -74,7 +74,8 @@ function dernierRefusDe(journal) {
   const e = journal.findLast((ligne) => ligne.evenement === "arrivee" || (["fin", "refus", "panne"].includes(ligne.evenement) && ligne.modele));
   if (!e) return null;
   if (e.evenement === "arrivee") return e.panne || e.statut === 429 || e.statut >= 500 ? { code: "kua_passager", statut: e.statut, cause: e.panne ?? e.erreur } : null;
-  if (e.evenement === "fin") return e.interrompue ? { code: "kua_passager", cause: "réponse coupée" } : null;
+  // Un code : une erreur est arrivée au milieu d'une réponse déjà commencée.
+  if (e.evenement === "fin") return e.interrompue || e.code ? { code: e.code ?? "kua_passager", cause: e.cause ?? "réponse coupée" } : null;
   // Une connexion cassée laisse deux lignes, « arrivee » puis « panne » ; la seconde n'a pas toujours de code.
   return { code: e.code ?? (e.evenement === "panne" ? "kua_passager" : undefined), statut: e.statut, cause: e.cause };
 }
@@ -97,7 +98,10 @@ export function depenseDe(journal, maintenant = Date.now()) {
       entree: somme((e) => e.usage?.entree), cacheLecture: somme((e) => e.usage?.cacheLecture),
       cacheEcriture: somme((e) => (e.usage?.cacheEcriture ?? 0) + (e.usage?.cacheEcritureLongue ?? 0)), sortie: somme((e) => e.usage?.sortie),
     },
-    dollars: somme((e) => e.coutNanodollars) / 1e9,
+    // Le coût écrit par le fournisseur, quand il l'écrit ; sinon, l'usage au prix de la table.
+    dollars: somme((e) => e.coutFournisseurNanodollars ?? e.coutNanodollars) / 1e9,
+    // Il a compté plus que la table : un prix y est faux.
+    coutsAnormaux: fins.filter((e) => e.coutAnormal).length,
     // Sans usage final, la passerelle compte le montant réservé : ce n'est plus un coût réel.
     estimees: fins.filter((e) => e.interrompue).length,
     refusees: journal.filter((e) => e.evenement === "refus" && e.modele).map((e) => ({ statut: e.statut, code: e.code, cause: e.cause })),

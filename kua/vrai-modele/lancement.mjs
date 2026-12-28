@@ -9,7 +9,10 @@ import { fileURLToPath } from "node:url";
 import { NANODOLLARS, TABLE, estOuvert, plafondNecessaire, trouverModele } from "../passerelle/prix.ts";
 import { TACHES, TACHE_CONTROLE } from "./taches.mjs";
 
-export const DONNEES = JSON.parse(readFileSync(new URL("choix.json", import.meta.url), "utf8"));
+const lireDonnees = (nom) => JSON.parse(readFileSync(new URL(nom, import.meta.url), "utf8"));
+export const DONNEES = lireDonnees("choix.json");
+/** La table du service, puis les modèles que seul le banc connaît. */
+export const TABLE_DU_BANC = [...TABLE, ...lireDonnees("modeles-openrouter.json").modeles];
 export const FAUX = "faux";
 const DELAI_TACHE_MS = 300_000;
 const MINUTE_MS = 60_000;
@@ -22,10 +25,10 @@ const MINUTES_AUTOUR = 20;
 /** chercher-cle.sh ne lit que les fichiers des 240 dernières minutes : un job plus long lui en cacherait. */
 export const MINUTES_JOB_MAX = 230;
 
-const enDollars = (montant) => `${String(montant).replace(".", ",")} $`;
+export const enDollars = (montant) => `${String(montant).replace(".", ",")} $`;
 
 /** Le modèle demandé, son plafond, et s'il est joué chez son fabricant. Le faux imite un modèle de la table, à son plafond. */
-export function choisir(nom, donnees = DONNEES, table = TABLE) {
+export function choisir(nom, donnees = DONNEES, table = TABLE_DU_BANC) {
   const { choix, fournisseursAvecCle, imiteParLeFaux } = donnees;
   const reel = nom !== FAUX;
   const cherche = reel ? nom : imiteParLeFaux;

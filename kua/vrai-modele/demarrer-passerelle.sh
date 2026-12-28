@@ -23,9 +23,10 @@ case "${MODELE}" in
     ;;
   *)
     CLE="$( cat )"
-    [[ -n "${CLE}" ]] || echec "secret ANTHROPIC_API_KEY absent"
-    # Le contrôle de la séparation cherche cette forme : une clé d'une autre forme, ou d'un autre fabricant, lui échapperait.
-    grep -qE '^sk-an[t]-[A-Za-z0-9_-]{20,}$' <( printf '%s\n' "${CLE}" ) || echec "la cle n'a pas la forme que le controle sait chercher"
+    # Le contrôle de la séparation cherche ces deux formes : une clé d'une autre forme lui échapperait. La passerelle refuse
+    # ensuite celle d'un autre fournisseur que le sien, et nomme le secret qui manque.
+    [[ -z "${CLE}" ]] || grep -qE '^(sk-an[t]-[A-Za-z0-9_-]{20,}|sk-o[r]-v1-[0-9a-f]{64})$' <( printf '%s\n' "${CLE}" ) \
+      || echec "la cle n'a pas une forme que le controle sait chercher"
     export KUA_VRAI_MODELE=oui
     ;;
 esac
@@ -45,6 +46,6 @@ printf '%s' "${CLE}" | nohup sudo -u "${COMPTE_PASSERELLE}" \
 unset CLE
 if ! attendre_que 20 grep -q '^passerelle sur ' "${JOURNAL}"; then
   cat "${PRIVE}/passerelle.log"
-  echec "la passerelle n'a pas demarre"
+  echec "la passerelle n'a pas demarre : $( tail -n 1 "${PRIVE}/passerelle.log" )"
 fi
 echo "passerelle prete (${MODELE}), plafond ${PLAFOND} \$ pour ce lancement"

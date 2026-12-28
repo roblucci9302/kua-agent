@@ -74,8 +74,9 @@ cat "${CONTROLE%/*}/cibles.txt"
 echo "::endgroup::"
 
 echo "::group::Témoin : sans séparation, le contrôle doit trouver"
+# Une forme de clé par voie : l'une dans un fichier, l'autre dans l'environnement d'un programme.
 FAUSSE="sk-""ant-temoin-$( openssl rand -hex 16 )"
-printf '%s\n' "${FAUSSE}" > "${TRAVAIL}/temoin.txt"
+printf '%s\n' "sk-""or-v1-$( openssl rand -hex 32 )" > "${TRAVAIL}/temoin.txt"
 comme_kua env "CLE_TEMOIN=${FAUSSE}" /bin/sleep 600 &
 TEMOIN=$!
 attendre_que 10 pgrep -u "${UTILISATEUR}" -f '^/bin/sleep 600' > /dev/null || echec "le temoin n'a pas demarre" 3

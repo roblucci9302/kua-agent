@@ -218,8 +218,15 @@ test("dépense : somme de l'usage réel, demandes coupées comptées à part", (
   assert.deepEqual([lue.demandes, lue.jetons, lue.dollars, lue.estimees], [2, { entree: 20, cacheLecture: 40, cacheEcriture: 14, sortie: 10 }, 0.000003, 1]);
   assert.deepEqual([lue.refusees.length, lue.erreursDuFournisseur.length], [1, 1]);
   assert.deepEqual(lue.modeles, ["m"]);
-  const arrets = ["end_turn", "tool_use", "refusal", "max_tokens", null].map((arret) => ({ evenement: "arrivee", statut: 200, arret }));
-  assert.deepEqual(depenseDe(arrets).arretsRares, ["refusal", "max_tokens"]);
+  const arrets = ["end_turn", "tool_use", "stop", "tool_calls", "refusal", "max_tokens", "length", null].map((arret) => ({ evenement: "arrivee", statut: 200, arret }));
+  assert.deepEqual(depenseDe(arrets).arretsRares, ["refusal", "max_tokens", "length"]);
+});
+
+test("dépense : le coût écrit par le fournisseur est celui qu'on montre ; plus haut que la table, il se dit", () => {
+  const fin = { evenement: "fin", modele: "m", usage: {} };
+  const lue = depenseDe([{ ...fin, coutNanodollars: 5_000, coutFournisseurNanodollars: 1_000 }, { ...fin, coutNanodollars: 9_000, coutFournisseurNanodollars: 9_000, coutAnormal: true }, { ...fin, coutNanodollars: 2_000 }]);
+  assert.deepEqual([lue.dollars, lue.coutsAnormaux], [0.000012, 1]);
+  assert.match(rendreResume({ mode: "faux", taches: [{ id: "bug", verdict: "reussi", faits: [], ...lue }] }), /Coût anormal : 1 demande/);
 });
 
 test("panne : demande sans réponse, dernier refus passager, passerelle tombée", async () => {
@@ -239,6 +246,8 @@ test("panne : demande sans réponse, dernier refus passager, passerelle tombée"
   const fin = { evenement: "fin", modele: "m", usage: {}, coutNanodollars: 1 };
   assert.deepEqual(lire(refus, fin), [0, null]);
   assert.deepEqual(lire({ ...fin, interrompue: true }), [0, "kua_passager"]);
+  // Une erreur au milieu d'une réponse commencée garde son code, même si l'usage est arrivé.
+  assert.deepEqual(lire({ ...fin, code: "kua_fournisseur", cause: "amont_402" }), [0, "kua_fournisseur"]);
 
   const serveur = createServer((_, reponse) => reponse.writeHead(404).end());
   await new Promise((fin) => serveur.listen(0, "127.0.0.1", fin));

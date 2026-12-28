@@ -1,6 +1,5 @@
 // Compte rendu des tâches jouées avec un vrai modèle : une page HTML autonome, et un résumé en Markdown.
-import { TABLE } from "../passerelle/prix.ts";
-import { FAUX, choisir } from "./lancement.mjs";
+import { FAUX, TABLE_DU_BANC, choisir } from "./lancement.mjs";
 
 const LIBELLES = { reussi: "Réussi", rate: "Raté", "pas-verifie": "Pas pu vérifier" };
 /** Un nom inconnu ne fait pas perdre un compte rendu déjà payé : il est écrit tel quel. */
@@ -8,7 +7,7 @@ function modeDe(mode) {
   if (mode === FAUX) return "Faux fournisseur local : ces mesures ne disent rien d'un vrai modèle.";
   try { return `Vrai modèle : ${choisir(mode).modele.nom}.`; } catch { return `Modèle inconnu : ${mode}.`; }
 }
-const nomsDe = (ids = []) => ids.map((id) => TABLE.find((modele) => modele.id === id)?.nom ?? id).join(", ") || "—";
+const nomsDe = (ids = []) => ids.map((id) => TABLE_DU_BANC.find((modele) => modele.id === id)?.nom ?? id).join(", ") || "—";
 const STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:.4rem .6rem;text-align:left}
 img{max-width:100%;border:1px solid #ccc;border-radius:8px;margin:.3rem 0}blockquote{margin:.5rem 0;padding:.5rem 1rem;background:#f5f5f7;white-space:pre-wrap}
@@ -46,6 +45,7 @@ const parDemande = (t) => (t.etapes ?? []).map((e, rang) => `Demande ${rang + 1}
 const remarques = (t) => [
   ...parDemande(t),
   ...(t.raison ? [`Pas jugée : ${t.raison}`] : []),
+  ...(t.coutsAnormaux ? [`Coût anormal : ${t.coutsAnormaux} demande(s) facturée(s) plus cher que notre table`] : []),
   ...(t.arretsRares ?? []).map((arret) => `Réponse arrêtée par le fournisseur : ${arret}`),
   ...(t.erreursDuFournisseur ?? []).map((e) => `Refus du fournisseur : ${e.statut}, ${e.erreur}`),
   ...(t.refusees ?? []).map((e) => `Refus de la passerelle : ${e.statut} ${e.code} ${e.cause ?? ""}`),
