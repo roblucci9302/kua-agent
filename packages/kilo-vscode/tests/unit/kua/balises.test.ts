@@ -67,7 +67,7 @@ describe("kua balises", () => {
   it("une balise à moitié arrivée reste dans le texte", async () => {
     for (const texte of ['Voici <p role="al', "Voici\n\n<div", "Voici <scr"]) {
       const blocs = project(undefined, texte, true, true).blocks
-      const html = (await Promise.all(blocs.map((bloc) => agent(bloc.src)))).join("")
+      const html = (await Promise.all(blocs.map((bloc) => agent(bloc.src)))).join("").replaceAll("&quot;", '"') // même affichage
       expect(html, texte).toContain(`&lt;${texte.split("<")[1]}`)
     }
   })
