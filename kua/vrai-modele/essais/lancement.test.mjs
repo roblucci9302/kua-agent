@@ -21,7 +21,7 @@ test("modèle : chaque choix vient de la table, avec son plafond ; le faux ne jo
   assert.deepEqual(lus, [
     ["haiku", "Claude Haiku 5.5", 0.5, true], ["sonnet", "Claude Sonnet 5.6", 3, true], ["opus", "Claude Opus 5.6", 5, true], ["fable", "Claude Fable 5.2", 8, true],
     ["luna", "GPT-6 Luna (OpenRouter)", 0.5, true], ["gemini", "Gemini 3.8 Flash (OpenRouter)", 2, true], ["deepseek", "DeepSeek V4.1 Flash (OpenRouter)", 0.5, true],
-    ["qwen", "Qwen4 Max (OpenRouter)", 2, true], ["glm", "GLM 5.3 (OpenRouter)", 2, true], ["grok", "Grok 4.7 (OpenRouter)", 2.5, true],
+    ["qwen", "Qwen4 Max (OpenRouter)", 2, true], ["glm", "GLM 5.3 (OpenRouter)", 6, true], ["grok", "Grok 4.7 (OpenRouter)", 2.5, true],
   ]);
   assert.deepEqual([choisir(FAUX).reel, choisir(FAUX).modele.nom], [false, "Claude Haiku 5.5"]);
   for (const nom of ["reel", "", "constructor", undefined, idDe("Claude Opus 5.6")]) assert.throws(() => choisir(nom), /modèle inconnu.*faux, haiku, sonnet, opus, fable/);
