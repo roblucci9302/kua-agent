@@ -1005,7 +1005,8 @@ Marqués `kua_change` :
   accès du moteur, fichiers de mots de passe (`~/.netrc`, `~/.pypirc`, `~/.pgpass`, ceux de Cargo), et les fichiers vers
   lesquels mène un lien posé dans `~/.ssh`, `~/.aws`… Les outils qui lisent dans le
   moteur (`read`, `edit`, `write`, `apply_patch`, `send_file`, `generate_image`) refusent les mêmes. Prises locales
-  fermées, sauf celles du projet. Réseau ouvert, sauf choix contraire de l'utilisateur.
+  fermées, sauf celles du projet. Réseau ouvert après un clic, sauf choix contraire
+  de l'utilisateur ; filtré sans clic (M12c-2, plus bas).
   Les dossiers ouverts sont créés s'ils manquent (temporaire, caches) et résolus une fois par le moteur, puis figés : ni
   eux ni leurs parents ouverts ne se renomment ou ne se suppriment, et si l'un ne mène plus au même endroit, plus aucune
   commande ne tourne (`verifierRacines`) ; le refus nomme le dossier et le remède. L'endroit où chacun menait la première
@@ -1076,8 +1077,8 @@ Marqués `kua_change` :
   Ce repérage (`bac-git.ts`) ne sert qu'à poser la question : une forme qu'il manque
   (`sh -c 'git push'`) tourne dans le bac, sans clé, et échoue.
   Serveurs en arrière-plan (`kilocode/background-process/index.ts`, `kilocode/tool/background-process.ts`,
-  `kilocode/sandbox/network.ts`) : lancés et relancés dans un bac, fermé sans clic (M12c-b1, plus bas). Un réseau filtré par
-  adresse les refuse encore.
+  `kilocode/sandbox/network.ts`) : lancés et relancés dans un bac, fermé sans clic (M12c-b1, plus bas). Un réseau limité par
+  l'utilisateur à des adresses choisies les refuse encore.
   Leur journal n'a qu'une source, le fichier écrit par leur relais (`opencode/src/kua/journal-serveur.ts`, appelé par
   `output` dans `background-process/index.ts`, à la place de `offset` et `file`) ; la sortie du relais dit seulement que le
   fichier a grandi. Lus tous les deux, une ligne paraissait deux fois, ou manquait jusqu'à la lecture suivante.
@@ -1142,8 +1143,8 @@ Marqués `kua_change` :
   langue de l'utilisateur (`kilo-ui/src/kua/refus.ts`). Jamais de repli ouvert.
   Limites connues. Pas encore concernés : les fichiers `.env*` du projet, les lignes `!` d'une compétence et des commandes
   « / » de l'utilisateur. Le bac fermé ferme le dossier personnel, pas un
-  autre dossier ordinaire (`/tmp`, `/private/var/folders`, un disque externe), ni le réseau, ni les secrets rangés dans
-  le projet. Un outil qui
+  autre dossier ordinaire (`/tmp`, `/private/var/folders`, un disque externe), ni les secrets rangés dans le projet ; le
+  réseau, lui, est filtré (M12c-2, plus bas). Un outil qui
   a besoin de ses réglages personnels (`~/.npmrc` d'un registre privé, `~/.m2`, `~/.cargo/config.toml`) ou d'une variable
   (`JAVA_HOME`, `NODE_ENV`, un mandataire réseau) échoue ou change de réglage sans clic. Un projet Rust qui suit encore
   l'ancien index git de crates.io demande un clic : seul le registre d'aujourd'hui (`~/.cargo/registry`) se lit.
@@ -1165,10 +1166,38 @@ Marqués `kua_change` :
   Modifié : `opencode/src/kilocode/` `background-process/index.ts`, `tool/background-process.ts`, `sandbox/policy.ts`
   (`profilDeReprise`), `server/httpapi/handlers/background-process.ts` ; `kilo-vscode/webview-ui/src/`
   `components/chat/VscodeToolOverrides.tsx`, `styles/tool-overrides.css`.
-  Limites connues. Un réseau limité à des adresses choisies refuse toujours ces programmes. `PORT`, `NODE_ENV` ou un
+  Limites connues. Un réseau limité par l'utilisateur à des adresses choisies refuse toujours ces programmes. `PORT`, `NODE_ENV` ou un
   mandataire réseau, posés dans le terminal de l'utilisateur, ne passent pas sans clic : l'agent les écrit dans la commande.
   Un dossier extérieur nommé dans la commande ne s'ouvre pas, seul `workdir` est demandé. Un programme qui survit à Kua et
   que Kua retrouve après un redémarrage est traité comme fermé : l'aide peut paraître à tort s'il avait été accepté.
+- **Sans clic, un réseau filtré (M12c-2)**. Mac, application, protection allumée : une commande `bash` ou un programme en
+  arrière-plan parti sans clic ne joint que la machine elle-même et une liste fixe d'adresses (`opencode/src/kua/adresses.ts` :
+  registres de paquets, GitHub, Node, Prisma, Playwright, polices de Google), par le relais filtré de Kilo. Après un clic,
+  rien ne change. Réseau coupé ou limité par l'utilisateur : son choix, sans notre liste. Un projet n'y ajoute rien.
+  Une marque du profil (`reseauFiltre`, `ReglesKua`), posée par le seul `fermer` (`bac-clic.ts`), ouvre la machine
+  (`localhost`, entrée et sortie, prises du projet) et ferme le service de noms de macOS. `NO_PROXY` nomme la machine. Sans la
+  marque, le texte du bac et les variables sont ceux d'avant. `NODE_USE_ENV_PROXY` n'est pas posée : elle fait écrire un
+  avertissement à chaque programme sous Node 22.
+  Une commande a son relais, le temps de tourner ; les programmes en arrière-plan en partagent un, ouvert au premier besoin et
+  fermé avec le moteur (`relais-fond.ts`). Un relais qui ne démarre pas : rien ne part, et c'est dit.
+  Le relais retient les adresses refusées (vingt au plus, sans chemin ; `kilo-sandbox/src/kua-refus.ts`) : l'agent les apprend
+  avec la sortie de sa commande, même réussie, et peut redemander avec `personal_files`, dont la carte dit qu'elle ouvre aussi
+  internet. Un programme qui n'a pas trouvé un site sans passer par le relais : une phrase prudente, et rien si le Mac est hors
+  ligne. En arrière-plan, le relais étant commun, c'est la sortie du programme qui montre le refus.
+  À nous : les fichiers ci-dessus, `bac-arriere-plan.ts`, `arriere-plan.ts`, `bac-consignes.ts`, `webview-ui/src/kua/arriere.ts` ;
+  essais `opencode/test/kua/reseau-filtre.test.ts` et `reseau-filtre-reel.test.ts` (Mac), `sortie.test.ts`.
+  Modifié : `kilo-sandbox/src/` `proxy.ts` (noter une adresse refusée), `network.ts` (`NO_PROXY`), `index.ts` ;
+  `kilo-vscode/webview-ui/src/components/chat/VscodeToolOverrides.tsx`.
+  Limites connues. Le filtre réduit les fuites, il ne les empêche pas : une adresse permise reçoit aussi des envois (GitHub,
+  un registre), et le relais voit l'adresse, pas le contenu. Tout service qui écoute sur la machine se joint, une base de
+  données ou un tunnel compris ; ce qu'il peut faire, il le fait hors du filtre. Le jugement des certificats reste ouvert
+  (`com.apple.TrustEvaluationAgent`, plus haut), et le système peut joindre pour lui une adresse que le relais ne voit pas.
+  Un programme qui ignore `HTTPS_PROXY` (le `fetch` de Node, beaucoup d'outils) ne joint aucun site sans clic, même de la
+  liste. Derrière un relais d'entreprise, le nôtre sort en direct : là où seul celui de l'entreprise sort, rien ne se joint
+  sans clic. L'entrée depuis une autre machine vers un serveur lancé sans clic n'a pas été essayée. Restent non filtrés : les
+  serveurs d'outils d'un projet, les lignes « ! » et l'outil `webfetch`. Java (Maven, Gradle) n'est pas dans la liste. Un
+  programme qui survit à un redémarrage de Kua garde la machine et perd la liste ; l'état et le journal le disent à l'agent,
+  au conditionnel, car Kua ne sait plus si un clic l'avait accepté ; la liste des programmes ne le dit pas.
 - **Une commande ordinaire ne demande plus d'accord (M12c-c)**. Mac, application, protection allumée : dans le bac fermé, une
   commande `bash` ou un programme en arrière-plan part sans carte. La règle que le moteur écrit d'origine (`bash`, `*`,
   « demander ») change de sens : elle porte une marque que ni un réglage, ni un message, ni un outil ajouté ne peut écrire, et
@@ -1230,8 +1259,8 @@ Marqués `kua_change` :
   `kilo-ui/src/components/tool-approval.tsx` ; `kilo-vscode/` `package.json`, `src/commands/toggle-auto-approve.ts`.
   Limites connues. C'est un garde-fou contre l'accident, pas une barrière : la liste reconnaît des mots, pas des intentions.
   Un script du projet, `node -e` ou `python -c` peuvent encore effacer ou changer des fichiers **dans le projet**, sans
-  carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau reste ouvert
-  jusqu'à M12c-2 : une commande ordinaire peut envoyer ce qu'elle lit dans le projet. Une publication qui ne se nomme pas
+  carte. Hors du projet, c'est le bac qui refuse d'écrire, sauf dans les dossiers temporaires. Le réseau est
+  filtré (M12c-2), ce qui réduit où une commande ordinaire peut envoyer ce qu'elle lit dans le projet, sans l'empêcher. Une publication qui ne se nomme pas
   ainsi n'est pas reconnue ; le bac fermé garde les clés de l'utilisateur hors de sa portée.
   Sans règle écrite, ce que le moteur permet d'origine (`cp`, `mv`, `cat`, `ls`, `tar`…) part comme avant M12c-c, chez un
   sous-agent aussi : `cp .env .env.bak` part par `cp *`. Une règle voit ce que la ligne écrit, pas ce que le shell en fera :

@@ -93,6 +93,11 @@ export interface ReglesKua {
   /** Absent après un accord git : `git switch` doit pouvoir changer un `.vscode` suivi. */
   readonly editeur?: Editeur | undefined
   readonly lecture?: Lecture | undefined
+  /**
+   * Personne n'a cliqué : la machine se joint en direct, le reste par le relais et sa liste (M12c-2). Posé par le seul
+   * `fermer` (`opencode/src/kua/bac-clic.ts`) ; un réseau limité par l'utilisateur ne porte pas cette marque.
+   */
+  readonly reseauFiltre?: true | undefined
 }
 
 /** Un profil de Kua dit toujours ce qui ne se lit pas : l'oublier ne passe pas le typage. */
@@ -139,8 +144,18 @@ const PARTIES = [
 const PARTIE = `(${PARTIES.join("|")})$`
 /** Les gestes du moteur qui n'écrivent pas de fichier : un dossier peut s'appeler `head`. */
 const SANS_FICHIER = new Set(["makeDirectory", "remove"])
+/** Il répond pour tous les noms de domaine : ouvert à un réseau filtré, il laisserait sortir ce qu'on écrit dans un nom. */
+const SERVICE_DE_NOMS = "/private/var/run/mDNSResponder"
 /** Prises du système dont un programme ordinaire a besoin : noms de domaine et journal. */
-const PRISES_DU_SYSTEME = ["/private/var/run/mDNSResponder", "/private/var/run/syslog"]
+const PRISES_DU_SYSTEME = [SERVICE_DE_NOMS, "/private/var/run/syslog"]
+/** Le réseau filtré, en plus du relais : la machine elle-même. À écrire après les refus généraux du bac. */
+const RESEAU_DE_LA_MACHINE = [
+  "; Kua : sans clic, la machine elle-meme ; le reste passe par le relais",
+  '(allow network-outbound (remote ip "localhost:*"))',
+  '(allow network-inbound (local ip "localhost:*"))',
+]
+/** Ce que les programmes joignent sans passer par le relais, qui refuserait la machine. */
+const NOMS_DE_LA_MACHINE = "localhost,127.0.0.1,::1"
 /** Le disque d'un Mac confond ces signes avec `k` et `s` (signe Kelvin, s long). */
 const SIGNES_CONFONDUS: Readonly<Record<string, string>> = { k: "\u212a", s: "\u017f" }
 
@@ -435,6 +450,7 @@ export function normaliserKua(
         ...(regles.git ? { git: { communs: yield* Effect.forEach(regles.git.communs, suivreCommun) } } : {}),
         ...(regles.editeur ? { editeur: regles.editeur } : {}),
         ...(regles.lecture ? { lecture: regles.lecture } : {}),
+        ...(regles.reseauFiltre ? { reseauFiltre: true as const } : {}),
       },
     }
   })
@@ -610,25 +626,37 @@ export function reglesFichiers(profil: Profile): { value: string[]; params: Read
   return { value, params: texte.params }
 }
 
-/** Prises locales, quand le réseau est ouvert ; un réseau fermé l'est déjà pour elles. */
+/** Vrai pour le réseau d'une commande que personne n'a acceptée d'un clic. */
+export const reseauFiltre = (profil: Profile) =>
+  profil.network.mode === "proxy" && profil.filesystem.kua?.reseauFiltre === true
+
+/** Ce que valent `NO_PROXY` et `no_proxy` dans ce bac ; vide sans la marque, comme chez Kilo. */
+export const horsRelais = (profil: Profile) => (reseauFiltre(profil) ? NOMS_DE_LA_MACHINE : "")
+
+/** Prises locales, quand le réseau est ouvert ou filtré par nous ; un réseau fermé l'est déjà pour elles. */
 export function reglesPrises(profil: Profile): { value: string[]; params: ReadonlyArray<Param> } {
   const regles = profil.filesystem.kua
-  if (!regles || profil.network.mode !== "allow") return { value: [], params: [] }
+  const filtre = reseauFiltre(profil)
+  if (!regles || (profil.network.mode !== "allow" && !filtre)) return { value: [], params: [] }
   const params: Param[] = []
   const filtres = regles.prises.map((regle, rang) => {
     const key = `KUA_PRISE_${rang}`
     params.push({ key, value: regle.path })
     return `(${regle.kind === "literal" ? "path-literal" : "subpath"} (param "${key}"))`
   })
-  const systeme = PRISES_DU_SYSTEME.map((prise) => `(path-literal "${prise}")`)
+  const ouvertes = filtre ? PRISES_DU_SYSTEME.filter((prise) => prise !== SERVICE_DE_NOMS) : PRISES_DU_SYSTEME
+  const systeme = ouvertes.map((prise) => `(path-literal "${prise}")`)
   return {
     value: [
+      ...(filtre ? RESEAU_DE_LA_MACHINE : []),
       "; Kua : aucune prise locale, sauf celles du projet et du systeme",
       '(deny network-outbound (remote unix-socket (path-regex #"^/")))',
-      ...[...systeme, ...filtres].map((filtre) => `(allow network-outbound (remote unix-socket ${filtre}))`),
+      ...[...systeme, ...filtres].map((place) => `(allow network-outbound (remote unix-socket ${place}))`),
       // Un serveur lancé par l'agent écoute sur une adresse de la machine, ou sur une prise du projet.
       '(allow network-bind (local ip "*:*"))',
-      ...filtres.map((filtre) => `(allow network-bind (local unix-socket ${filtre}))`),
+      ...filtres.map((place) => `(allow network-bind (local unix-socket ${place}))`),
+      // Le réseau filtré refuse toute entrée : une prise du projet doit pouvoir répondre, comme avant.
+      ...(filtre ? filtres.map((place) => `(allow network-inbound (local unix-socket ${place}))`) : []),
     ],
     params,
   }

@@ -1,6 +1,7 @@
 import { Effect, Layer, PlatformError, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse, type HttpClientRequest } from "effect/unstable/http"
 import { current } from "./context"
+import { horsRelais } from "./kua" // kua_change: M12c-2
 import type { Profile } from "./profile"
 import { currentProxy, type ProxyRuntime } from "./proxy"
 import { normalizeDestinations } from "./destination"
@@ -67,8 +68,8 @@ export function networkEnvironment(profile: Profile, environment: Record<string,
     HTTPS_PROXY: url,
     http_proxy: url,
     https_proxy: url,
-    NO_PROXY: "",
-    no_proxy: "",
+    NO_PROXY: horsRelais(profile), // kua_change: M12c-2, empty for a Kilo profile
+    no_proxy: horsRelais(profile), // kua_change: M12c-2
   }
 }
 

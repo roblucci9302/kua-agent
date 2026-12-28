@@ -7,6 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import { Context, Effect, PlatformError } from "effect"
 import { normalizeDestinations, parseDestination, resolveDestination } from "./destination"
+import { carnetDesRefus } from "./kua-refus" // kua_change: M12c-2
 import type { Profile } from "./profile"
 import { TlsClientHello } from "./tls-client-hello"
 
@@ -16,6 +17,7 @@ export interface ProxyRuntime {
   readonly allowedHosts: ReadonlyArray<string>
   readonly port?: number | undefined
   readonly socket?: string | undefined
+  readonly refused?: () => ReadonlyArray<string> // kua_change: M12c-2, the destinations it turned down
 }
 
 export const CurrentProxy = Context.Reference<ProxyRuntime | undefined>("@kilocode/sandbox/CurrentProxy", {
@@ -92,6 +94,7 @@ export async function startProxy(
 ): Promise<ProxyRuntime & { readonly close: () => Promise<void> }> {
   const allowed = new Set(normalizeDestinations(input))
   const allowedHosts = [...allowed]
+  const refus = carnetDesRefus(allowed) // kua_change: M12c-2
   const token = randomBytes(24).toString("base64url")
   const sockets = new Set<Socket>()
   const server = createServer({ maxHeaderSize: 16 * 1024, requestTimeout: 30_000 })
@@ -105,6 +108,7 @@ export async function startProxy(
       client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="kilo"\r\n\r\n')
       return
     }
+    refus.noter(request.url) // kua_change: M12c-2
     try {
       const dest = parseDestination(request.url ?? "")
       if (!allowed.has(dest.authority)) {
@@ -186,6 +190,7 @@ export async function startProxy(
       response.end()
       return
     }
+    refus.noter(request.url) // kua_change: M12c-2
     try {
       const url = new URL(request.url ?? "")
       if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) throw new Error()
@@ -273,6 +278,7 @@ export async function startProxy(
     allowedHosts,
     port,
     socket,
+    refused: refus.lire, // kua_change: M12c-2
     close: async () => {
       if (bridge) await shutdown(bridge, bridgeSockets)
       await shutdown(server, sockets)
