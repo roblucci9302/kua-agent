@@ -20,8 +20,26 @@ export function estFichierDeSecrets(nom: string) {
   return FICHIERS.test(petit) && !MODELE_A_REMPLIR.test(petit)
 }
 
-/** Ébauche, le temps d'écrire les essais. */
-export const estCheminDeSecrets = (_relatif: string) => false
+const FICHIERS_EN_PLUS = /^\.netrc$|\.(?:p8|p12)$|^secrets\.(?:ya?ml|json)$/
+const DOSSIERS = new Set(["secrets", ".ssh"])
+const IMPROPRE = /^[a-z][\w+.-]*:|[\0-\x1f\x7f]/
+
+/**
+ * Pour la complétion : rien de ce fichier ne doit partir. `relatif` : son chemin dans le projet, tel que l'éditeur l'envoie.
+ * Plus large que la liste ci-dessus, où l'agent lit quels fichiers masquer. Un chemin vide, absolu, ou qui sort du projet
+ * est refusé de même : on ne sait pas ce qu'il désigne.
+ */
+export function estCheminDeSecrets(relatif: string) {
+  const chemin = relatif.normalize("NFKC").toLowerCase()
+  if (IMPROPRE.test(chemin)) return true
+  const ecrits = chemin.split(/[\\/]/)
+  if (ecrits.includes("..")) return true
+  // Windows ignore les points et les blancs en fin de nom.
+  const noms = ecrits.filter((nom) => nom !== ".").map((nom) => nom.replace(/[. ]+$/, ""))
+  if (noms.length === 0 || noms.includes("")) return true
+  const nom = noms.at(-1) ?? ""
+  return estFichierDeSecrets(nom) || FICHIERS_EN_PLUS.test(nom) || noms.some((un) => DOSSIERS.has(un))
+}
 
 const JOKERS = /^(\**)([^*?]*)(\**)$/
 /** Sous un joker, un motif ne nomme un fichier de secrets que s'il en dit la sorte : `*.env` oui, `*.json` non. */

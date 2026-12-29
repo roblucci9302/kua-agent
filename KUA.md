@@ -398,6 +398,10 @@ Ajouté :
   409 si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
+- `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
+  avec un modèle de Kua dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
+  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; aucun écran ne l'appelle encore. **Limite connue** : une clé écrite
+  dans un fichier ordinaire part avec lui. Essais : `completion.test.ts`, `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
   système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
@@ -973,6 +977,7 @@ Modifié :
 
 - `packages/opencode/src/server/routes/instance/httpapi/server.ts` (M4b-1) : l'import de `jetonRoutes` et sa place
   dans `createRoutes` et `createListenerRoutes`, pour `PUT /kua/jeton`, `DELETE /kua/jeton` (M6b) et `PUT /kua/modeles` (M4b-2). API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
+  De même pour `completionRoutes`, `POST /kua/completion`.
 
 - `packages/opencode/src/kilocode/wakeup/resume.ts` (M6b) : en tête de `resume`, aucun tour programmé ne part quand Kua a un
   serveur mais plus le jeton (`KuaJeton.manque`). Limite : un réveil unique échu pendant ce temps est perdu ; une tâche

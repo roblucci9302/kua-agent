@@ -28,13 +28,13 @@ describe("kua completion moteur : suite", () => {
   test("un long fichier est coupé au plus près du curseur, sans demi-caractère", () => {
     const demande = preparer({
       ...FICHIER,
-      debut: `LOINTAIN${"😀".repeat(DEBUT_MAX)}x = `,
-      fin: `;y${"😀".repeat(FIN_MAX)}LOINTAIN`,
+      debut: `LOINTAIN${"😀".repeat(DEBUT_MAX)}xy = `,
+      fin: `;yz${"😀".repeat(FIN_MAX)}LOINTAIN`,
     })
     expect(demande.debut).toHaveLength(DEBUT_MAX)
     expect(demande.fin).toHaveLength(FIN_MAX)
-    expect(demande.debut).toEndWith("x = ")
-    expect(demande.fin).toStartWith(";y")
+    expect(demande.debut).toEndWith("xy = ")
+    expect(demande.fin).toStartWith(";yz")
     expect(demande.message).not.toContain("LOINTAIN")
     expect(demande.message.isWellFormed()).toBe(true)
   })
@@ -165,7 +165,7 @@ describe("kua completion moteur : nettoyage", () => {
     expect(net('jour"', { debut: 'a("bon', fin: '")' })).toBe("jour")
     expect(net('"a"', { debut: "f(", fin: '"' })).toBe('"a"')
     expect(net("<b>a</b></div>", { debut: "<div>", fin: "</div>" })).toBe("<b>a</b>")
-    expect(net("<div>a</div>", { debut: "<div>", fin: "</div>" })).toBe("<div>a</div>")
+    expect(net("<div>a</div>", { debut: "<p>", fin: "</div>" })).toBe("<div>a</div>")
   })
 
   test("la balise du curseur recopiée s'en va, même coupée", () => {
