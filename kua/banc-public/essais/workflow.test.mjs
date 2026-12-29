@@ -61,7 +61,7 @@ function manquements(texte) {
 test("kua-banc-public.yml tient toutes les règles", () => assert.deepEqual(manquements(TEXTE), []));
 
 for (const [regle, de, vers] of [
-  ["lancement à la main seulement", "on:\n", "on:\n  push:\n"],
+  ["lancement à la main seulement", "\non:\n", "\non:\n  push:\n"],
   ["droits en lecture", "      actions: read\n", "      actions: write\n"],
   ["actions épinglées", /actions\/checkout@[0-9a-f]{40}/, "actions/checkout@v6"],
   ["checkout sans jeton", "persist-credentials: false", "persist-credentials: true"],

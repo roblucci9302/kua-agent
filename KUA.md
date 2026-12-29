@@ -1983,6 +1983,8 @@ arrivée n'est plus retirée). Sans effet sur l'analyseur natif (`nativeParser`)
 À nous : `kua/banc-public/` (mode d'emploi dans son `LISEZMOI.md`) : l'agent `OpenCode` de Harbor 0.32.0 avec le moteur de
 Kua, une fausse IA, un exercice à nous et un juge à trois issues (juste, fausse, pas pu vérifier) ; essais `essais/juger.test.ts`,
 joués par `kua-essais.yml`. Aucun fichier de Kilo modifié. Aucune vraie tâche du banc n'y est recopiée.
+Vrais exercices (mode `vrais` de `kua-banc-public.yml`) : le moteur passe par la passerelle, seule à avoir la clé d'OpenRouter ; la clé est
+prouvée hors de portée avant toute demande, 1 $ au plus par exercice et 3 $ en tout, et seul un compte rendu sans contenu est montré.
 
 ## Construire puis assembler
 
