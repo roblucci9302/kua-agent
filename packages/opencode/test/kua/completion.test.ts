@@ -95,6 +95,10 @@ describe("kua completion moteur : secrets", () => {
       "prod.env.bak",
       "cle.pem.old",
       "id_rsa~",
+      "serviceAccountKey.json",
+      "config/service_account.json",
+      "client_secret_123.apps.json",
+      "projet-firebase-adminsdk-ab1.json",
     ]
     expect(secrets.filter((chemin) => !estCheminDeSecrets(chemin))).toEqual([])
   })
@@ -120,6 +124,7 @@ describe("kua completion moteur : secrets", () => {
       "src/auth.ts",
       "src/token.ts",
       "config.json",
+      "src/client.json",
       "src/panier.ts.bak",
       "app/[id]/page (copie).tsx",
       "src/déjà vu.py",
