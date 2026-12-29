@@ -402,9 +402,12 @@ describe("kua secrets fichiers", () => {
   })
 
   test("des blancs ou des « # » à perte de vue, puis un retour chariot : la ligne suivante est lue, sans attendre", () => {
+    // Mesuré : 46 s quand l'expression se rejoue depuis chaque blanc, 1 ms sinon. La limite est loin des deux.
+    const depart = performance.now()
     const suite = `\rz\nAPI_KEY=${CLE}\n`
     for (const debut of [`a: ${" ".repeat(128 * 1024)}`, `a=x${" #".repeat(64 * 1024)}`, `a: ${" ".repeat(128 * 1024)}\u2028`])
       expect(textes("secrets.yml", debut + suite)).toEqual([CLE])
+    expect(performance.now() - depart).toBeLessThan(5_000)
   })
 
   test("une clé privée rangée dans un JSON ne cache pas ses voisines", () => {
