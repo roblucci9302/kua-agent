@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|agent-reprise-reglages|agent-reprise-reglages-annuler|agent-reprise-reglages-temoin|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -194,6 +194,7 @@ import { installerSites } from "./sites.mjs";
 import { installerErreursDeCode } from "./erreurs-de-code.mjs";
 import { installerSecrets } from "./secrets.mjs";
 import { installerRefusFamille } from "./refus-famille.mjs";
+import { installerRepriseReglages } from "./reprise-reglages.mjs";
 import { installerReglagesPerdus } from "./reglages-perdus.mjs";
 import { installerRegistreAbime } from "./registre-abime.mjs";
 import { installerReglagesServeurs } from "./reglages-serveurs.mjs";
@@ -5496,6 +5497,13 @@ export const { jugerFamille: jugerRefusFamille } = installerRefusFamille({
   EXPR_ENVOYER: `${JSON.stringify(ICONES_ENVOI)}.includes(${EXPR_BOUTON_ENVOI})`, BOUTONS: BOUTONS_ACCORD,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendre, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, exprFilApresReprise, imageDe, lireJournalFaux, textesDe,
+});
+
+// --- Reprendre les réglages d'un autre éditeur (reprise-reglages.mjs) : agent-reprise-reglages -----------------------
+installerRepriseReglages({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, OUTILS_PAGE, langueDuSysteme,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendreCondition, imageDe,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

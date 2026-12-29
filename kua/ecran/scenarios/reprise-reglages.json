@@ -1,0 +1,18 @@
+{
+  "titre": "Reprendre mes réglages d'un autre éditeur, puis pouvoir annuler",
+  "etapes": [
+    {
+      "nom": "Je reprends mes réglages",
+      "attendu": "Mes réglages arrivent, ceux que j'avais ici restent, le mot de passe n'est pas recopié et le fichier abîmé est signalé",
+      "mode": "agent-reprise-reglages",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je reprends puis j'annule",
+      "attendu": "Après l'annulation, mes réglages sont exactement comme avant",
+      "mode": "agent-reprise-reglages-annuler",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

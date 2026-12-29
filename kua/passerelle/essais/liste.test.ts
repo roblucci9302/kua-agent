@@ -23,6 +23,7 @@ import {
 const CHAMPS_ANNONCES = [
   "champReflexion",
   "contexte",
+  "entreeConseillee",
   "format",
   "fournisseur",
   "images",
@@ -36,7 +37,7 @@ const CHAMPS_ANNONCES = [
   "temperature",
   "vitesse",
 ]
-const FACULTATIFS = ["champReflexion", "reflexion"]
+const FACULTATIFS = ["champReflexion", "entreeConseillee", "reflexion"]
 
 const prix = (entree: number, cacheLecture: number, cacheEcriture: number, sortie: number, jusqua: number | null = null) => ({
   jusqua,
@@ -221,6 +222,26 @@ describe("passerelle liste", () => {
     expect(await lister({ sansCle: "anthropic" })).toEqual([
       ["servi", 1],
       ["servi-aussi", 1],
+    ])
+  })
+
+  test("un prix qui monte avec la longueur : la liste conseille de rester dessous, si la conversation peut y arriver", async () => {
+    const monte = (jusqua: number) => [prix(0.1, 0.01, 0.1, 0.5, jusqua), prix(0.5, 0.05, 0.5, 2.5)]
+    const table = [
+      modele("openai", "monte", { paliers: monte(100_000) }),
+      modele("openai", "trop-loin", { paliers: monte(900_000) }),
+      modele("openai", "baisse", { paliers: [prix(0.5, 0.05, 0.5, 2.5, 100_000), prix(0.1, 0.01, 0.1, 0.5)] }),
+      // Seule la relecture monte : c'est elle qui fait le prix d'une longue conversation.
+      modele("openai", "relecture-seule", { paliers: [prix(0.1, 0.01, 0.1, 0.5, 100_000), prix(0.1, 0.05, 0.1, 0.5)] }),
+      modele("openai", "plat", {}),
+    ]
+    const { passerelle } = await creerBanc(amontNormal("openai"), { table, plafonds: { global: 100 * DOLLAR, compte: DOLLAR } })
+    expect((await lireListe(passerelle)).map(({ modele: id, entreeConseillee }) => [id, entreeConseillee])).toEqual([
+      ["monte", 100_000],
+      ["trop-loin", undefined],
+      ["baisse", undefined],
+      ["relecture-seule", 100_000],
+      ["plat", undefined],
     ])
   })
 

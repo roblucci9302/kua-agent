@@ -65,6 +65,16 @@ export function trouverModele(
   return modeles.find((modele) => modele.fournisseur === fournisseur && modele.id === id && aPrixComplet(modele))
 }
 
+/** Dernière entrée avant que le prix monte ; rien si elle n'y arrive jamais, ou si le prix ne monte pas. */
+export function entreeAvantHausse({ paliers }: Modele, entreeMax: number): number | undefined {
+  const rang = paliers.findIndex((palier, i) => {
+    const suivant = paliers[i + 1]
+    return suivant !== undefined && PRIX.some((prix) => suivant[prix] > palier[prix])
+  })
+  const jusqua = paliers[rang]?.jusqua
+  return typeof jusqua === "number" && jusqua < entreeMax ? jusqua : undefined
+}
+
 function palierPour(modele: Modele, entree: number): Palier {
   const palier = modele.paliers.find(({ jusqua }) => jusqua === null || entree <= jusqua)
   if (!palier) throw new Error("modèle sans prix")

@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import * as banc from "../mesurer-coque.mjs";
+import { lireReglages } from "../reprise-reglages.mjs";
 import { principal } from "../verifier-ecran.mjs";
 
 const ECRAN = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,7 +58,9 @@ test("thème sans effet : les parcours qui imposent leur thème le refusent", as
     const espace = banc.preparerEspace("Kua sombre", null);
     try {
       preparer(espace);
-      const reglages = JSON.parse(readFileSync(join(espace.profil, "User", "settings.json"), "utf8"));
+      // Un parcours peut poser des commentaires dans ses réglages, comme un vrai utilisateur.
+      const reglages = lireReglages(readFileSync(join(espace.profil, "User", "settings.json"), "utf8"));
+      assert.ok(reglages, `${mode} : réglages illisibles`);
       if (reglages["workbench.colorTheme"] !== "Kua sombre") imposes.push(mode);
     } finally {
       rmSync(espace.racine, { recursive: true, force: true });
