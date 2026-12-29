@@ -1,7 +1,34 @@
-// kua_change: module de Kua (« la complétion pendant la frappe »). Ébauche : la règle vient avec le code.
-export function estFichierDeSecrets(_nom: string) {
-  return false
+// kua_change: module de Kua (« la complétion pendant la frappe ») : de quels fichiers rien ne part. Pur.
+//
+// La règle du moteur, recopiée mot pour mot de packages/opencode/src/kua/secrets.ts : l'extension n'importe pas le moteur, et
+// refuse avant de demander. Une règle changée là-bas se recopie ici ; l'essai « kua completion editeur : secrets » compare
+// les deux textes.
+
+const MODELE_A_REMPLIR = /\.(?:example|sample|template)$/
+const FICHIERS = /^\.env|^credentials\.json$|^service-account.*\.json$|\.(?:pem|key)$|^\.npmrc$/
+
+export function estFichierDeSecrets(nom: string) {
+  const petit = nom.toLowerCase()
+  return FICHIERS.test(petit) && !MODELE_A_REMPLIR.test(petit)
 }
-export function estCheminDeSecrets(_relatif: string) {
-  return false
+
+const FICHIERS_EN_PLUS = /^\.netrc$|\.(?:p8|p12)$|^secrets\.(?:ya?ml|json)$/
+const DOSSIERS = new Set(["secrets", ".ssh"])
+const IMPROPRE = /^[a-z][\w+.-]*:|[\0-\x1f\x7f]/
+
+/**
+ * Pour la complétion : rien de ce fichier ne doit partir. `relatif` : son chemin dans le projet, tel que l'éditeur l'envoie.
+ * Plus large que la liste ci-dessus, où l'agent lit quels fichiers masquer. Un chemin vide, absolu, ou qui sort du projet
+ * est refusé de même : on ne sait pas ce qu'il désigne.
+ */
+export function estCheminDeSecrets(relatif: string) {
+  const chemin = relatif.normalize("NFKC").toLowerCase()
+  if (IMPROPRE.test(chemin)) return true
+  const ecrits = chemin.split(/[\\/]/)
+  if (ecrits.includes("..")) return true
+  // Windows ignore les points et les blancs en fin de nom.
+  const noms = ecrits.filter((nom) => nom !== ".").map((nom) => nom.replace(/[. ]+$/, ""))
+  if (noms.length === 0 || noms.includes("")) return true
+  const nom = noms.at(-1) ?? ""
+  return estFichierDeSecrets(nom) || FICHIERS_EN_PLUS.test(nom) || noms.some((un) => DOSSIERS.has(un))
 }

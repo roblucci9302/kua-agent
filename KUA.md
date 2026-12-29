@@ -400,7 +400,7 @@ Ajouté :
   Essais : `packages/opencode/test/kua/liste.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
-  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; aucun écran ne l'appelle encore. **Limite connue** : une clé écrite
+  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension). **Limite connue** : une clé écrite
   dans un fichier ordinaire part avec lui. Essais : `completion.test.ts`, `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
@@ -956,6 +956,17 @@ Modifié :
     les commandes, raccourcis, menus et réglages `kilo-code.new.autocomplete.*` (`--verifier` échoue s'il en reste),
     le `package.json` de Kilo restant intact. Le préchauffage du moteur (`ensure-backend.ts`) ne dépend plus d'un
     réglage d'autocomplétion (`kua_change`). Les fichiers de Kilo restent en place.
+  - Texte grisé de Kua (voie stricte), éteint sauf au banc d'écran : `KUA_COMPLETION=banc`, lue par l'hôte d'extensions seul ;
+    `AUTOCOMPLETION` reste à `false`. `src/kua/completion.ts` hérite d'`AutocompleteInlineCompletionProvider` (délai de frappe,
+    dernières réponses, demande en route, recul) et remplace ce qui part : le fichier en cours seulement, vers
+    `POST /kua/completion`. Ni barre d'état, ni commande manuelle, ni mesure d'audience, ni crédits, ni presse-papiers, ni extrait
+    d'un autre fichier. Rien ne part d'un fichier de secrets, même par un lien, d'un dossier non approuvé, d'un fichier hors du
+    projet, jamais enregistré, ou écarté par `.kilocodeignore` ou `.gitignore` ; jugé à la frappe, puis juste avant l'envoi.
+    La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
+    Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et coupe
+    sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `services/autocomplete/index.ts` ;
+    trois champs et `hasBalance` passent de `private` à `protected` dans `AutocompleteInlineCompletionProvider.ts`. Limites :
+    premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion
