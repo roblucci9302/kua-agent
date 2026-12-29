@@ -26,7 +26,10 @@ from harbor.environments.base import BaseEnvironment
 # Le moteur part sans l'extension, qui pose d'ordinaire ces coupures : les mêmes, tenues égales à src/kua/coupures.ts par
 # l'essai coupures.test.ts de l'extension.
 _COUPURES = json.loads(Path(__file__).with_name("coupures.json").read_text(encoding="utf-8"))
-_ENVIRONNEMENT = {"KILO_FAKE_VCS": "git", **_COUPURES["environnement"]}
+# KILO_CLIENT : comme l'extension. Sans lui, le moteur garde les consignes de Kilo et ce n'est pas Kua qui passe l'examen.
+_ENVIRONNEMENT = {"KILO_FAKE_VCS": "git", "KILO_CLIENT": "vscode", **_COUPURES["environnement"]}
+# Les outils qui demandent la fenêtre de l'éditeur : personne n'y répondrait ici.
+_SANS_FENETRE = {"browser_open": "deny", "agent_manager": "deny", "open_plan": "deny"}
 _MODELE = "deepseek"
 _DEPOT = "/tmp/kua-moteur.tar.gz"
 _DOSSIER_OPENCODE = "~/.config/opencode"
@@ -59,6 +62,7 @@ def _configuration(jeton: str | None) -> dict:
         **copy.deepcopy(_COUPURES["configuration"]),
         **modeles,
         "enabled_providers": ["banc"],
+        "permission": _SANS_FENETRE,
         "provider": {"banc": fournisseur},
     }
 
