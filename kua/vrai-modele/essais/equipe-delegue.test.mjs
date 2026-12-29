@@ -128,9 +128,10 @@ test("compte rendu : qui dirige, qui exécute, et ce que chacun a fait et coût�
   const resume = rapport.rendreResume({ mode: EQUIPE, taches: [tache(travail(2, { edit: 1 }))] });
   assert.match(resume, /Claude Sonnet 5\.6 dirige, Claude Haiku 5\.5 exécute/);
   assert.match(resume, /Claude Haiku 5\.5 : 2 demande\(s\), dont 2 avec outils, 0,01000 \$, effort high × 2, 0 refus faute de place/);
-  assert.doesNotMatch(resume, /que de la recherche/);
-  // N'avoir confié que de la recherche compte, et se dit.
-  assert.match(rapport.rendreResume({ mode: EQUIPE, taches: [tache(travail(2, { read: 1, grep: 1 }))] }), /que de la recherche/);
+  assert.doesNotMatch(resume, /aucun outil d'écriture/);
+  // Un petit qui cherche, lance une commande ou répond sans écrire de fichier compte, et se dit.
+  for (const outils of [{ read: 1, grep: 1 }, { grep: 1, bash: 1 }, {}])
+    assert.match(rapport.rendreResume({ mode: EQUIPE, taches: [tache(travail(2, outils))] }), /aucun outil d'écriture/);
   assert.match(rapport.rendreResume({ mode: EQUIPE, taches: [tache()] }), /Claude Haiku 5\.5 : 0 demande\(s\)/);
   assert.match(rapport.rendreHtml({ mode: FAUSSE, date: "d", taches: [tache()] }), /Faux fournisseur[\s\S]*Claude Haiku 5\.5 : 0 demande/);
   assert.doesNotMatch(rapport.rendreResume({ mode: "sonnet", taches: [tache()] }), /demande\(s\), dont/);
