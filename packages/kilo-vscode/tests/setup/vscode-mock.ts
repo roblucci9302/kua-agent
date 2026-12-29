@@ -25,7 +25,10 @@ const mockUri = {
 
 const mockVscode = {
   Uri: mockUri,
+  // kua_change: lu par « reprendre mes réglages » (kua reprise reglages hote)
+  ProgressLocation: { Notification: 15 },
   extensions: {
+    all: [] as Array<{ packageJSON: unknown }>,
     getExtension: (id: string) => {
       if (id === "vscode.git") return undefined
       return {

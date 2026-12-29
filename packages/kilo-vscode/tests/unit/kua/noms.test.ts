@@ -527,6 +527,13 @@ function marquesDansLesSources(): { fichiers: number; textes: string[] } {
 }
 
 const MARQUES_ECRITES: Record<string, { raison: string; textes: string[] }> = {
+  "kilo-vscode/src/kua/reprise-reglages/sources.ts": {
+    raison: "nom de l'éditeur d'où l'on vient, proposé par « reprendre mes réglages »",
+    textes: [
+      "VS Code",
+      "VSCodium",
+    ],
+  },
   "kilo-ui/src/components/message-part.tsx": {
     raison: "nom du thème de coloration, jamais affiché",
     textes: [

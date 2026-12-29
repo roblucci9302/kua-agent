@@ -111,6 +111,11 @@
     },
     "commands": [
       {
+        "command": "kilo-code.new.reprendreReglages",
+        "title": "Import My Settings from Another Editor",
+        "category": "Kilo Code"
+      },
+      {
         "command": "kilo-code.new.plusButtonClicked",
         "title": "New Task",
         "category": "Kilo Code",
