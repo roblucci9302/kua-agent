@@ -6,6 +6,12 @@
 #   KUA_MOTEUR_SOMME    somme SHA-256 attendue de l'archive
 #   KUA_BANC_ADRESSE    adresse d'un fournisseur au format d'Anthropic, /v1 compris, vue depuis l'exercice
 # Le modèle se nomme « banc/<modèle> ». La clé est factice : aucune clé de l'hôte n'entre dans l'exercice.
+# Vrais exercices, en plus (vrai.sh) :
+#   KUA_BANC_JETON      jeton de la passerelle, qui ne vaut que pour ce lancement ; KUA_BANC_ADRESSE est alors la sienne, au format
+#                       chat, et le modèle « banc/deepseek » a les réglages de modele.json, ceux de l'application
+#   KUA_BANC_CONTROLE   cle.mjs : sans la preuve que la clé est hors de portée, l'essai s'arrête avant la première demande
+#   KUA_BANC_JOURNAUX   dossier de l'hôte où Harbor range ses essais, le seul que l'exercice puisse avoir de monté
+import asyncio
 import copy
 import hashlib
 import json
@@ -21,6 +27,7 @@ from harbor.environments.base import BaseEnvironment
 # l'essai coupures.test.ts de l'extension.
 _COUPURES = json.loads(Path(__file__).with_name("coupures.json").read_text(encoding="utf-8"))
 _ENVIRONNEMENT = {"KILO_FAKE_VCS": "git", **_COUPURES["environnement"]}
+_MODELE = "deepseek"
 _DEPOT = "/tmp/kua-moteur.tar.gz"
 _DOSSIER_OPENCODE = "~/.config/opencode"
 _DOSSIER_KUA = '"${XDG_CONFIG_HOME:-$HOME/.config}"/kua'
@@ -33,25 +40,43 @@ def _variable(nom: str) -> str:
     return valeur
 
 
+def _configuration(jeton: str | None) -> dict:
+    """Nos réglages du moteur : les coupures, et un seul fournisseur."""
+    fournisseur = {
+        "npm": "@ai-sdk/anthropic",
+        "options": {"baseURL": _variable("KUA_BANC_ADRESSE"), "apiKey": "cle-factice-du-banc"},
+    }
+    modeles = {}
+    if jeton:
+        entree = json.loads(Path(__file__).with_name("modele.json").read_text(encoding="utf-8"))
+        fournisseur = {
+            "npm": "@ai-sdk/openai-compatible",
+            "options": {"baseURL": _variable("KUA_BANC_ADRESSE"), "apiKey": jeton},
+            "models": {_MODELE: entree},
+        }
+        modeles = {"model": f"banc/{_MODELE}", "small_model": f"banc/{_MODELE}"}
+    return {
+        **copy.deepcopy(_COUPURES["configuration"]),
+        **modeles,
+        "enabled_providers": ["banc"],
+        "provider": {"banc": fournisseur},
+    }
+
+
 class AgentKua(OpenCode):
     # Harbor ne cherche alors ni clé ni adresse dans l'environnement de l'hôte.
     MODEL_CONNECTION = None
 
     def __init__(self, *args, extra_env: dict[str, str] | None = None, **kwargs):
-        super().__init__(*args, extra_env={**(extra_env or {}), **_ENVIRONNEMENT}, **kwargs)
-        fournisseur = {
-            "npm": "@ai-sdk/anthropic",
-            "options": {"baseURL": _variable("KUA_BANC_ADRESSE"), "apiKey": "cle-factice-du-banc"},
-        }
+        jeton = os.environ.get("KUA_BANC_JETON")
+        # Un vrai exercice sans contrôle de la clé ne se crée pas.
+        self._controle = (_variable("KUA_BANC_CONTROLE"), _variable("KUA_BANC_JOURNAUX")) if jeton else None
+        notres = _configuration(jeton)
+        # Comme dans l'application : lue après la configuration livrée avec un exercice, elle l'emporte.
+        imposee = {"KILO_CONFIG_CONTENT": json.dumps(notres)} if jeton else {}
+        super().__init__(*args, extra_env={**(extra_env or {}), **_ENVIRONNEMENT, **imposee}, **kwargs)
         # Les nôtres en dernier : une option de la ligne de commande ne rouvre ni un service ni un autre fournisseur.
-        self._opencode_config = self._deep_merge(
-            copy.deepcopy(self._opencode_config),
-            {
-                **copy.deepcopy(_COUPURES["configuration"]),
-                "enabled_providers": ["banc"],
-                "provider": {"banc": fournisseur},
-            },
-        )
+        self._opencode_config = self._deep_merge(copy.deepcopy(self._opencode_config), notres)
 
     @staticmethod
     @override
@@ -87,6 +112,19 @@ class AgentKua(OpenCode):
             ),
         )
         await self.exec_as_agent(environment, command="kua --version")
+        if self._controle:
+            await self._controler_la_cle(*self._controle)
+
+    async def _controler_la_cle(self, controle: str, journaux: str) -> None:
+        """Joué par l'hôte, sur cette machine d'exercice ; run() ne vient qu'après."""
+        processus = await asyncio.create_subprocess_exec(
+            "node", controle, "controler", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+        )
+        releve, _ = await processus.communicate()
+        # À côté des essais, jamais dans un dossier que l'exercice peut changer.
+        (Path(journaux) / "controle-cle.txt").write_bytes(releve)
+        if processus.returncode != 0:
+            raise RuntimeError(f"La clé n'est pas prouvée hors de portée de l'exercice (sortie {processus.returncode})")
 
     @override
     def _build_register_config_command(self) -> str | None:

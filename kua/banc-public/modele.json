@@ -1,0 +1,17 @@
+{
+  "id": "deepseek/deepseek-v4.1-flash-1214",
+  "name": "DeepSeek V4.1 Flash (OpenRouter)",
+  "tool_call": true,
+  "temperature": false,
+  "reasoning": true,
+  "attachment": true,
+  "modalities": { "input": ["text", "image"], "output": ["text"] },
+  "interleaved": "reasoning_content",
+  "limit": { "context": 232000, "input": 220000, "output": 32000 },
+  "variants": {
+    "none": { "reasoningEffort": "none" },
+    "low": { "reasoningEffort": "low" },
+    "high": { "reasoningEffort": "high" },
+    "max": { "reasoningEffort": "max" }
+  }
+}
