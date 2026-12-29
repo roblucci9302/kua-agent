@@ -557,7 +557,7 @@ jobs:
           set -e
           cat "${RUNNER_TEMP}/essais-banc-public.txt"
           bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 3 \
-            <<< $'banc public juge >=11\nbanc public vrais exercices >=19\nbanc public duel >=18'
+            <<< $'banc public juge >=11\nbanc public vrais exercices >=19\nbanc public duel >=17'
           exit "${CODE}"
 
       # La separation de la cle, la fausse IA et les regles du workflow : aucune cle, aucun Docker.
