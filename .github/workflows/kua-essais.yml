@@ -552,19 +552,19 @@ jobs:
         working-directory: ./kua/banc-public
         run: |
           set +e
-          bun test ./essais/juger.test.ts ./essais/juger-vrai.test.ts > "${RUNNER_TEMP}/essais-banc-public.txt" 2>&1
+          bun test ./essais/juger.test.ts ./essais/juger-vrai.test.ts ./essais/comparer-duel.test.ts > "${RUNNER_TEMP}/essais-banc-public.txt" 2>&1
           CODE=$?
           set -e
           cat "${RUNNER_TEMP}/essais-banc-public.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 2 \
-            <<< $'banc public juge >=11\nbanc public vrais exercices >=14'
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 3 \
+            <<< $'banc public juge >=11\nbanc public vrais exercices >=17\nbanc public duel >=13'
           exit "${CODE}"
 
       # La separation de la cle, la fausse IA et les regles du workflow : aucune cle, aucun Docker.
       - name: Essais de la protection du banc public
         if: ${{ !cancelled() }}
         working-directory: ./kua/banc-public
-        run: node --test ./essais/cle.test.mjs ./essais/fausse-ia.test.mjs ./essais/workflow.test.mjs
+        run: node --test ./essais/cle.test.mjs ./essais/fausse-ia.test.mjs ./essais/machine.test.mjs ./essais/workflow.test.mjs
 
       # Le faux modele sert de fournisseur a l'essai de bout en bout.
       - name: Essais du faux modele

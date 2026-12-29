@@ -82,11 +82,13 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
     expect(banc.configuration).toEqual({ disabled_providers, share, autoupdate, experimental })
   })
 
-  it("le banc public donne au moteur son modèle avec les réglages de l'application, à 1 $ de plafond", () => {
-    const lire = (nom: string) => JSON.parse(readFileSync(path.join(import.meta.dir, "../../../../../kua", nom), "utf8"))
+  it("le banc public donne au moteur son modèle avec les réglages de l'application, au plafond d'un passage", () => {
+    const texte = (nom: string) => readFileSync(path.join(import.meta.dir, "../../../../../kua", nom), "utf8")
+    const lire = (nom: string) => JSON.parse(texte(nom))
+    const plafond = Math.round(Number(/^PLAFOND=([\d.]+)$/m.exec(texte("banc-public/machine.sh"))![1]) * 1_000_000_000)
     const banc = lire("banc-public/modele.json") as { id: string }
     const table = (lire("vrai-modele/modeles-openrouter.json").modeles as Modele[]).filter(({ id }) => id === banc.id)
-    const annonces = annoncerModeles(table, ["openrouter"], { global: 1_000_000_000, compte: 1_000_000_000 })
+    const annonces = annoncerModeles(table, ["openrouter"], { global: plafond, compte: plafond })
     const { provider } = configurerModeles("http://127.0.0.1:1", { modeles: annonces })
     const { provider: paquet, ...attendu } = provider.kua.models[`openrouter/${banc.id}`]!
     expect(banc).toEqual(attendu)
