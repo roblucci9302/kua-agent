@@ -515,6 +515,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./node_modules/.bin/tsc --noEmit -p kua/passerelle/tsconfig.json
 
+      # Juge a trois issues du banc public (kua/banc-public/). Lance depuis son dossier : le bunfig de la racine
+      # refuse les essais.
+      - name: Essais du juge du banc public
+        if: ${{ !cancelled() }}
+        working-directory: ./kua/banc-public
+        run: |
+          set +e
+          bun test ./essais/juger.test.ts > "${RUNNER_TEMP}/essais-banc-public.txt" 2>&1
+          CODE=$?
+          set -e
+          cat "${RUNNER_TEMP}/essais-banc-public.txt"
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 1 \
+            <<< "banc public juge >=10"
+          exit "${CODE}"
+
       # Le faux modele sert de fournisseur a l'essai de bout en bout.
       - name: Essais du faux modele
         if: ${{ !cancelled() }}

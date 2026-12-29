@@ -1971,6 +1971,12 @@ dans `ui/src/kua/balises.ts`. Écarts chez Kilo : `ui/src/context/marked.tsx` (e
 arrivée n'est plus retirée). Sans effet sur l'analyseur natif (`nativeParser`), que le panneau n'utilise pas. Essais :
 `kilo-vscode/tests/unit/kua/balises.test.ts`.
 
+## Le banc public (Terminal-Bench)
+
+À nous : `kua/banc-public/` (mode d'emploi dans son `LISEZMOI.md`) : l'agent `OpenCode` de Harbor 0.32.0 avec le moteur de
+Kua, une fausse IA, un exercice à nous et un juge à trois issues (juste, fausse, pas pu vérifier) ; essais `essais/juger.test.ts`,
+joués par `kua-essais.yml`. Aucun fichier de Kilo modifié. Aucune vraie tâche du banc n'y est recopiée.
+
 ## Construire puis assembler
 
 Les workflows `kua-*.yml` ne se lancent qu'à la main, depuis la branche par défaut `kua`.
