@@ -17,16 +17,16 @@ const PARLANTS =
   /^(?:secrets?|tokens?|pass(?:word|wd|phrase|code)?s?|\w*passw(?:or)?d|pwd|pw|keys?|credentials?|auth|salt|jwt|(?:auth|access|refresh)token|api(?:key|secret|token)|(?:access|secret|private|master)key)$/
 /** `AUTH_USER`, `TOKEN_MODEL` : le dernier mot dit que ce n'est pas le secret lui-même. */
 const NEUTRES =
-  /^(?:id|ur[il]|(?:sub)?domains?|host(?:name)?|port|server|endpoint|region|zone|path|file|dir|name|label|email|user(?:name)?|provider|issuer|audience|realm|scopes?|driver|method|mode|model|type|version|env|alg(?:orithm)?|expiry|ttl|expires|length|size|count|limit|max|timeout|header|prefix)$/
+  /^(?:id(?:entifier)?|ur[il]|(?:sub)?domains?|host(?:name)?|port|server|endpoint|region|zone|path|file|dir|(?:db)?name|label|email|user(?:name)?|provider|issuer|audience|realm|scopes?|driver|method|mode|model|type|version|env|alg(?:orithm)?|expiry|ttl|expires|length|size|count|limit|max|timeout|header|prefix)$/
 
-function estParlant(nom: string) {
-  const mots = nom
+const motsDuNom = (nom: string) =>
+  nom
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
-  return mots.some((mot) => PARLANTS.test(mot)) && !NEUTRES.test(mots.at(-1) ?? "")
-}
+const estNeutre = (nom: string) => NEUTRES.test(motsDuNom(nom).at(-1) ?? "")
+const estParlant = (nom: string) => motsDuNom(nom).some((mot) => PARLANTS.test(mot)) && !estNeutre(nom)
 
 const DEBUTS_CONNUS =
   /^(?:sk[-_]|rk_|gh[a-z]_|github_pat_|glpat-|AKIA|ASIA|xox[a-z]-|npm_|AIza|ya29\.|eyJ|SG\.|whsec_|hf_|shpat_)[\w./+=-]{12,}$/
@@ -200,7 +200,8 @@ const estObjet = (valeur: unknown): valeur is Readonly<Record<string, unknown>> 
 
 /**
  * Sans récursion : un fichier peut imbriquer autant de listes qu'il veut. Une liste porte le nom de ce qui la contient. Un JSON
- * rangé dans la chaîne d'un autre y ajoute le sien, s'il est parlant : dans `secret_string`, tout est secret.
+ * rangé dans la chaîne d'un autre y ajoute le sien, s'il est parlant : dans `secret_string`, tout est secret sauf ce qu'un nom
+ * neutre désigne (`host`, `username`).
  */
 function desFeuilles(racine: string, contenu: unknown, juge: Juge, niveaux: number): Trouvee[] {
   const legue = niveaux === 0 && estParlant(racine)
@@ -209,7 +210,7 @@ function desFeuilles(racine: string, contenu: unknown, juge: Juge, niveaux: numb
   for (let un = reste.pop(); un !== undefined; un = reste.pop()) {
     const [nom, valeur] = un
     if (typeof valeur === "string")
-      trouvees.push(...deLaValeur(legue && !estParlant(nom) ? racine : nom, valeur, juge, niveaux))
+      trouvees.push(...deLaValeur(legue && !estParlant(nom) && !estNeutre(nom) ? racine : nom, valeur, juge, niveaux))
     if (!estObjet(valeur)) continue
     const dedans = Array.isArray(valeur) ? valeur.map((une): [string, unknown] => [nom, une]) : Object.entries(valeur)
     for (const suivant of dedans.reverse()) reste.push(suivant)
