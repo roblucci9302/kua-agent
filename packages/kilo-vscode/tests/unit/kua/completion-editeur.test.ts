@@ -397,17 +397,18 @@ async function ouvrirRetenue() {
     fetchAndCacheSuggestion: (...args: unknown[]) => Promise<void>
   }
   const envoyer = fournisseur.fetchAndCacheSuggestion.bind(fournisseur)
-  let envois = 0
+  const envois: unknown[] = []
   let prevenir = () => {}
   fournisseur.fetchAndCacheSuggestion = (...args) => {
     const parti = envoyer(...args)
-    envois++
+    envois.push(args[2])
     prevenir()
     return parti
   }
-  const jusquaLEnvoi = (nombre: number) =>
+  /** Fini quand la frappe qui commence ainsi a atteint l'envoi. */
+  const jusquaLEnvoi = (debut: string) =>
     new Promise<void>((finir) => {
-      prevenir = () => void (envois >= nombre && finir())
+      prevenir = () => void (envois.includes(debut) && finir())
       prevenir()
     })
   /** Tape, et rend la main une fois les contrôles passés : les frappes arrivent alors dans l'ordre. */
@@ -429,15 +430,15 @@ describe("kua completion editeur : cadence", () => {
     const frappes = [await frapper("const a1 = |")]
     await moteur.recues(1)
     for (let rang = 2; rang <= 20; rang++) frappes.push(await frapper(`const a${rang} = |`))
-    await jusquaLEnvoi(2)
+    await jusquaLEnvoi("const a20 = ")
     // La première a 2 s : la suivante peut partir.
     ecouler()
     await moteur.recues(2)
     // Deux places prises : ces deux-là attendent, et la seconde remplace la première.
     frappes.push(await frapper("const b = |"))
-    await jusquaLEnvoi(3)
+    await jusquaLEnvoi("const b = ")
     frappes.push(await frapper("const c = |"))
-    await jusquaLEnvoi(4)
+    await jusquaLEnvoi("const c = ")
     moteur.rendre[1]!(suite("20"))
     await moteur.recues(3)
     moteur.rendre[2]!(suite("3"))
@@ -474,9 +475,9 @@ describe("kua completion editeur : cadence", () => {
     ecouler()
     expect(await seconde.proposition).toEqual([])
     const troisieme = await frapper("const c = |")
-    await jusquaLEnvoi(3)
+    await jusquaLEnvoi("const c = ")
     await frapper("const d = |")
-    await jusquaLEnvoi(4)
+    await jusquaLEnvoi("const d = ")
     expect(await troisieme.proposition).toEqual([])
     expect(moteur.demandes).toHaveLength(2)
     expect(vus.messages).toEqual([])
@@ -553,6 +554,10 @@ describe("kua completion editeur : silences", () => {
     moteur.rendre[0]!(panne(402))
     expect(await ancienne.proposition).toEqual([])
     expect(etat()).toBeUndefined()
+    const suivante = await frapper("const b = |")
+    await moteur.recues(2)
+    moteur.rendre[1]!(suite("2"))
+    expect(await suivante.proposition).toEqual(["2"])
   })
 })
 
