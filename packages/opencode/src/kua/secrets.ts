@@ -26,6 +26,7 @@ const FICHIERS_EN_PLUS = [
   /\.(?:p8|p12|pfx|ppk|jks|keystore)$/,
   /\.(?:tfvars|tfstate)(?:\.|$)/,
   /^(?:\.git-)?credentials(?:\.(?:ya?ml|toml|ini))?$|^auth\.json$/,
+  /^service[-_]?account.*\.json$|^client_secret.*\.json$|firebase-adminsdk.*\.json$/,
   /^[._]netrc$|^\.(?:pgpass|pypirc|htpasswd)$/,
   /^secrets?\.(?:ya?ml|json|toml)$|\.(?:secrets?|token)$/,
 ]
