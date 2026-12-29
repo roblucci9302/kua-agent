@@ -8,7 +8,7 @@ import { creerFausseIA } from "../fausse-ia.mjs";
 
 const CONSIGNE = readFileSync(new URL("../exercice/instruction.md", import.meta.url), "utf8").trim();
 const OUTILS = [{ type: "function", function: { name: "write", parameters: { type: "object" } } }];
-const DEMANDE = [{ role: "system", content: "s" }, { role: "user", content: [{ type: "text", text: `Consigne : ${CONSIGNE}` }] }];
+const DEMANDE = [{ role: "system", content: "You are Kua, a coding agent." }, { role: "user", content: [{ type: "text", text: `Consigne : ${CONSIGNE}` }] }];
 const SUITE = [...DEMANDE, { role: "assistant", content: null, tool_calls: [{ id: "a" }] }, { role: "tool", tool_call_id: "a", content: "ok" }];
 
 async function avec(mode, jouer) {
@@ -53,6 +53,8 @@ test("chat : le titre, sans outil, reçoit un texte ; une demande inconnue, ou u
   await avec("bon", async ({ adresse, demander }) => {
     assert.equal((await demander(DEMANDE)).texte, "Fichier de bonjour");
     assert.equal((await demander([{ role: "user", content: "autre chose" }], OUTILS)).statut, 400);
+    // Un moteur privé des consignes de Kua ne serait pas Kua : l'exercice d'exemple échoue.
+    assert.match((await demander([{ role: "system", content: "You are Kilo." }, ...DEMANDE.slice(1)], OUTILS)).erreur, /consignes de Kua/);
     assert.equal((await demander(DEMANDE, [{ type: "function", function: { name: "bash" } }])).statut, 400);
     assert.equal((await fetch(`${adresse}/ailleurs`)).status, 400);
   });
