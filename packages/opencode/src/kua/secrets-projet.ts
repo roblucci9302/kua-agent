@@ -3,7 +3,8 @@
 // qu'un message lui apporte sans que l'utilisateur l'ait tapé, collé ou joint (`session/prompt.ts`).
 //
 // Le but, exactement : la valeur ne part pas chez le fabricant du modèle. Elle est masquée quand le résultat s'enregistre, pas
-// à l'envoi : une valeur apprise plus tard changerait l'histoire déjà envoyée. Ce qui est un secret : `secrets.ts`.
+// à l'envoi : une valeur apprise plus tard changerait l'histoire déjà envoyée. Quels fichiers : `secrets.ts` ; quelles valeurs :
+// `secrets-formats.ts`.
 //
 // Le moteur n'est pas dans le bac : il n'ouvre ici que des fichiers ordinaires, rangés dans le projet au moment de
 // l'ouverture, et n'en lit qu'une taille bornée. Aucune valeur ne va dans un journal, une erreur ou un avertissement.
@@ -19,10 +20,21 @@ import { ConfigMarkdown } from "@/config/markdown"
 import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome, Permission } from "@/permission"
 import { avertir } from "./projet-textes"
-import { estFichierDeSecrets, lire, Masque, type Valeur } from "./secrets"
+import { estFichierDeSecrets, lire, Masque, sansCopie, type Valeur } from "./secrets"
 import { fichiersAcceptes } from "./secrets-accord"
 
 const FICHIERS_MAX = 50
+/** Les sortes courantes. Dans un projet qui a plus de fichiers que la borne, les autres ne prennent la place d'aucune. */
+const DABORD = /^\.env|^credentials\.json$|^service-account.*\.json$|\.(?:pem|key)$|^\.npmrc$/i
+/** Souvent la traduction d'une page de connexion, une par langue : en dernier. */
+const EN_DERNIER = "auth.json"
+
+function rang(chemin: string) {
+  const nom = path.basename(chemin)
+  if (DABORD.test(nom)) return 0
+  return sansCopie(nom) === EN_DERNIER ? 2 : 1
+}
+
 const TAILLE_MAX = 256 * 1024
 /** Au-delà, l'agent attendrait le parcours : les dossiers et fichiers rencontrés, et des millisecondes. */
 const PARCOURS_MAX = { entrees: 50_000, duree: 2_000 }
@@ -117,8 +129,8 @@ export class SecretsDuProjet {
   }
 
   /**
-   * Les fichiers de secrets, du plus proche au plus profond. Un dossier atteint par un lien n'est pas parcouru. Un disque qui
-   * ne répond pas n'arrête pas l'agent : passé le délai, ce qui est déjà trouvé sert, et le reste est dit.
+   * Les fichiers de secrets, par rang, puis du plus proche au plus profond. Un dossier atteint par un lien n'est pas parcouru.
+   * Un disque qui ne répond pas n'arrête pas l'agent : passé le délai, ce qui est déjà trouvé sert, et le reste est dit.
    */
   private async parcourir() {
     this.parcours++
@@ -158,7 +170,7 @@ export class SecretsDuProjet {
     })
     await Promise.race([marcher(), delai]).finally(() => clearTimeout(minuteur))
     if (!complet || trouves.length > FICHIERS_MAX) this.soucis.add(BORNES)
-    return trouves.slice(0, FICHIERS_MAX)
+    return trouves.sort((un, autre) => rang(un) - rang(autre)).slice(0, FICHIERS_MAX)
   }
 
   /** Un dossier peut se traverser sans se lister : une commande y lirait un fichier dont elle connaît le nom. */
@@ -214,7 +226,7 @@ export class SecretsDuProjet {
       }
       const texte = decoder(octets.subarray(0, Math.min(lus, TAILLE_MAX)))
       // Trop gros : son début sert quand même. Une présentation Keynote (`.key`) n'est pas un texte, et ne se dit pas.
-      const manque = texte === undefined ? !/\.key$/i.test(chemin) : lus > TAILLE_MAX
+      const manque = texte === undefined ? !sansCopie(chemin).endsWith(".key") : lus > TAILLE_MAX
       if (manque) this.soucis.add(this.nommer(chemin))
       return { vrai, texte }
     } finally {

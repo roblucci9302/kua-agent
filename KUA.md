@@ -93,7 +93,7 @@ Ajouté :
   raccourcis, extraits, thème et extensions d'un autre éditeur, ajoutés sans rien écraser, avec copie d'avant et
   « Annuler la reprise » (les extensions installées restent). Écarts (`kua_change`) : deux lignes dans `extension.ts`,
   la commande dans `package.json` (titre français posé par `kua/barre-agent.ts`), le double de l'éditeur des essais.
-  Le détecteur de secrets est recopié en partie de `packages/opencode/src/kua/secrets.ts`. Non couvert : les profils
+  Le détecteur de secrets est recopié en partie de `packages/opencode/src/kua/secrets-formats.ts`. Non couvert : les profils
   autres que celui par défaut, les installations portables, un dossier déplacé par `XDG_CONFIG_HOME` ou `APPDATA`.
   Essais : « kua reprise reglages » et « kua reprise reglages hote ».
 - `packages/kilo-vscode/src/kua/coupures-hote.ts` : premier module chargé par `extension.ts` ;
@@ -778,8 +778,8 @@ Modifié :
 - **Secrets masqués** (voie stricte) : dans ce que l'agent reçoit, la valeur d'un secret du projet devient
   `[valeur de API_KEY masquée par Kua]`. Le but, exactement : la valeur ne part pas chez le fabricant du modèle ; le fil et la
   base, sur l'ordinateur de l'utilisateur, ne sont pas masqués pour eux-mêmes. Modules : `packages/opencode/src/kua/secrets.ts`
-  (ce qui est un secret, le masque, pur), `secrets-projet.ts` (lecture des fichiers, portes) et `secrets-accord.ts` (ce que
-  l'utilisateur accepte de laisser voir).
+  (quels fichiers, le masque, pur), `secrets-formats.ts` (ce qui est un secret, format par format, pur), `secrets-projet.ts`
+  (lecture des fichiers, portes) et `secrets-accord.ts` (ce que l'utilisateur accepte de laisser voir).
   - Deux portes : ce qu'un outil rend (`session/processor.ts`), et ce qu'un message apporte sans que l'utilisateur l'ait tapé,
     collé ou joint (`session/prompt.ts`) : fichier nommé par un agent dans la consigne d'un autre, lignes « ! » et fichiers
     d'une commande « / » ou d'une compétence. La provenance « utilisateur » est donnée par les routes de l'application ; sans
@@ -788,8 +788,13 @@ Modifié :
     Le bouton « message de commit » (`kilocode/commit-message/generate.ts`) passe par le même masque, avec les
     secrets du dossier ouvert quand le dépôt n'en est qu'une partie ; d'un fichier de secrets modifié, il n'envoie que le nom.
     Une valeur tapée dans l'objectif de `/goal` est masquée quand le moteur répète cet objectif.
-  - Les valeurs viennent de `.env*` (sauf les modèles à remplir), `credentials.json`, `service-account*.json`, `*.pem`, `*.key`
-    et `.npmrc`, sous la racine du projet et le dossier de la conversation, à toute profondeur : 50 fichiers,
+  - Les valeurs viennent des fichiers que nomme `TEXTES` (`secrets.ts`), leurs copies (`.bak`, `.old`, `~`…) comprises et les
+    modèles à remplir exceptés : `.env*`, `*.env`, clés (`*.pem`, `*.key`, `*.p8`, `*.ppk`, `id_rsa`…), Terraform (`.tfvars`,
+    `.tfstate`), `credentials*`, comptes de service et Firebase, `auth.json`, `secret(s).{yml,json,toml}`, `*.secret`, `*.token`,
+    `.npmrc`, `.netrc`, `.pgpass`, `.pypirc`, `.htpasswd`, `.git-credentials`. La complétion refuse les mêmes, plus les fichiers
+    illisibles comme du texte (`*.p12`, `*.pfx`, `*.jks`, `*.keystore`) et des dossiers entiers. Chaque format a sa lecture :
+    le contenu d'abord (JSON, clé en bloc), puis le nom. Ils sont cherchés sous la racine du projet et le dossier de la
+    conversation, à toute profondeur : 50 fichiers (les sortes courantes d'abord, `auth.json` en dernier),
     256 Ko chacun, 50 000 entrées et deux secondes par parcours. Ce qui dépasse, un dossier qui ne se liste pas et un fichier
     qui ne se lit pas ou n'est pas un texte (sauf `*.key`) se disent une fois à l'agent et à l'utilisateur ; ce qui est déjà
     connu reste masqué. Les dossiers sont parcourus avant chaque demande au modèle et après un outil qui a pu écrire ou lancer
@@ -798,7 +803,9 @@ Modifié :
     mot n'est pas une machine, un modèle, une version ou semblable), ni mots, ni version, ni adresse, ni chemin. Une valeur vue
     reste masquée jusqu'à la fermeture de Kua. Coupée en fin de texte, ou par git dans l'en-tête
     d'un bloc de diff, elle l'est aussi, sauf si seul paraît le début que toutes
-    les clés de cette sorte partagent (`sb_publishable_`).
+    les clés de cette sorte partagent (`sb_publishable_`). Dans Terraform, il faut un nom parlant, un début connu, une clé, le mot
+    de passe d'une adresse ou une sortie `sensitive` : `ami-…`, `vpc-…` et `arn:…` restent lisibles. Dans `auth.json`, souvent
+    une traduction, une valeur qui porte une espace ou des lettres hors ASCII n'est jamais un secret.
   - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
     qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux
     fichiers, ne laisse rien passer.
@@ -808,10 +815,11 @@ Modifié :
     (l'accord, la provenance), `server/routes/instance/httpapi/handlers/session.ts` et `kilo-sessions/remote-sender.ts` (la
     provenance), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
   - Ce que cela ne promet pas : une valeur transformée (base64, lettre par lettre), une image, un PDF, une ancienne valeur dans
-    l'historique git. Ce que l'utilisateur donne lui-même reste en clair : ligne « ! » tapée dans la conversation, fichier joint
+    l'historique git, un fichier dont le nom n'est pas dans la liste, un mot de passe sans chiffre ou de moins de huit
+    caractères, la suite d'un fichier trop gros. Ce que l'utilisateur donne lui-même reste en clair : ligne « ! » tapée dans la conversation, fichier joint
     par `@`, texte collé. C'est une protection contre l'accident ; contre un programme hostile, la barrière est le bac et le
     réseau filtré.
-  - Essais : `kua secrets regles`, `kua secrets projet`, `kua projet : verificateurs`.
+  - Essais : `kua secrets regles`, `kua secrets fichiers`, `kua secrets projet`, `kua projet : verificateurs`.
 
 - Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent
   refusé, celui qui l'a envoyé et ses frères, à toute profondeur. Module : `packages/opencode/src/kua/refus-famille.ts`. La

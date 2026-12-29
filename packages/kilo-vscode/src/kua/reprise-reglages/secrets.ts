@@ -1,5 +1,5 @@
 // kua_change: fichier propre à Kua (« reprendre mes réglages »). Ce qui ressemble à un secret n'est pas repris. Le strict
-// nécessaire, recopié de packages/opencode/src/kua/secrets.ts : l'extension n'importe pas le moteur. Une règle changée
+// nécessaire, recopié de packages/opencode/src/kua/secrets-formats.ts : l'extension n'importe pas le moteur. Une règle changée
 // là-bas est à reporter ici. Plus sévère que là-bas : un réglage laissé à tort est nommé et se recopie à la main.
 
 const MINIMUM = 8

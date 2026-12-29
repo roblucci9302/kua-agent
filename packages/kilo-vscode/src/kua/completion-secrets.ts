@@ -5,32 +5,35 @@
 // les deux textes.
 
 const MODELE_A_REMPLIR = /\.(?:example|sample|template)$/
-const FICHIERS = /^\.env|^credentials\.json$|^service-account.*\.json$|\.(?:pem|key)$|^\.npmrc$/
-
-export function estFichierDeSecrets(nom: string) {
-  const petit = nom.toLowerCase()
-  return FICHIERS.test(petit) && !MODELE_A_REMPLIR.test(petit)
-}
-
-const FICHIERS_EN_PLUS = [
-  /\.env(?:\.|$)|^\.dev\.vars/,
-  /^id_(?:rsa|dsa|ecdsa|ed25519)(?!.*\.pub$)/,
-  /\.(?:p8|p12|pfx|ppk|jks|keystore)$/,
-  /\.(?:tfvars|tfstate)(?:\.|$)/,
-  /^(?:\.git-)?credentials(?:\.(?:ya?ml|toml|ini))?$|^auth\.json$/,
-  /^service[-_]?account.*\.json$|^client_secret.*\.json$|firebase-adminsdk.*\.json$/,
-  /^[._]netrc$|^\.(?:pgpass|pypirc|htpasswd)$/,
-  /^secrets?\.(?:ya?ml|json|toml)$|\.(?:secrets?|token)$/,
-]
-const DOSSIERS = new Set(["secrets", ".ssh", ".aws", ".kube", ".gnupg"])
 /** La copie d'un fichier de secrets en est un : `cle.pem.old`, `id_rsa~`. */
 const COPIE = /(?:\.(?:bak|backup|old|orig)|~)+$/
+export const sansCopie = (nom: string) => nom.toLowerCase().replace(COPIE, "")
+
+const TEXTES = [
+  /^\.env|\.env(?:\.|$)|^\.dev\.vars/,
+  /^id_(?:rsa|dsa|ecdsa|ed25519)(?!.*\.pub$)|\.(?:pem|key|p8|ppk)$/,
+  /\.(?:tfvars|tfstate)(?:\.|$)/,
+  /^(?:\.git-)?credentials(?:\.(?:json|ya?ml|toml|ini))?$|^auth\.json$/,
+  /^service[-_]?account.*\.json$|^client_secret.*\.json$|firebase-adminsdk.*\.json$/,
+  /^[._]netrc$|^\.(?:npmrc|pgpass|pypirc|htpasswd)$/,
+  /^secrets?\.(?:ya?ml|json|toml)$|\.(?:secrets?|token)$/,
+]
+
+/** Un texte dont l'agent apprend les valeurs, pour les masquer. Seul son nom est jugé. */
+export function estFichierDeSecrets(nom: string) {
+  const vrai = sansCopie(nom)
+  return !MODELE_A_REMPLIR.test(vrai) && TEXTES.some((sorte) => sorte.test(vrai))
+}
+
+/** Illisibles comme du texte : l'agent n'y apprendrait rien, et un `debug.keystore` ne mérite aucun avertissement. */
+const ILLISIBLES = /\.(?:p12|pfx|jks|keystore)$/
+const DOSSIERS = new Set(["secrets", ".ssh", ".aws", ".kube", ".gnupg"])
 const IMPROPRE = /^[a-z][\w+.-]*:|[\0-\x1f\x7f]/
 
 /**
  * Pour la complétion : rien de ce fichier ne doit partir. `relatif` : son chemin dans le projet, tel que l'éditeur l'envoie.
- * Plus large que la liste ci-dessus, où l'agent lit quels fichiers masquer. Un chemin vide, absolu, ou qui sort du projet
- * est refusé de même : on ne sait pas ce qu'il désigne.
+ * Aux fichiers que l'agent masque s'ajoutent les illisibles et des dossiers entiers. Un chemin vide, absolu, ou qui sort du
+ * projet est refusé de même : on ne sait pas ce qu'il désigne.
  */
 export function estCheminDeSecrets(relatif: string) {
   const chemin = relatif.normalize("NFKC").toLowerCase()
@@ -41,7 +44,6 @@ export function estCheminDeSecrets(relatif: string) {
   const noms = ecrits.filter((nom) => nom !== ".").map((nom) => nom.replace(/[. ]+$/, ""))
   if (noms.length === 0 || noms.includes("")) return true
   if (noms.some((un) => DOSSIERS.has(un))) return true
-  const nom = (noms.at(-1) ?? "").replace(COPIE, "")
-  if (MODELE_A_REMPLIR.test(nom)) return false
-  return estFichierDeSecrets(nom) || FICHIERS_EN_PLUS.some((sorte) => sorte.test(nom))
+  const nom = noms.at(-1) ?? ""
+  return estFichierDeSecrets(nom) || ILLISIBLES.test(sansCopie(nom))
 }
