@@ -161,8 +161,6 @@ class Completion extends AutocompleteInlineCompletionProvider {
   ): Promise<void> {
     if (silences.lire()) return
     const voulue = { scope, prompt, prefix, suffix, langue }
-    const deja = this.envoi
-    if (deja && !deja.place.estPerimee() && memePosition(deja.frappe, voulue)) return deja.fini
     const place = await this.places.prendre()
     if (!place) return
     // Après une attente, c'est la dernière position tapée qui part, si rien ne l'en empêche et si sa suite n'est pas déjà là.
