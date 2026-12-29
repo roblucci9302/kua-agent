@@ -148,25 +148,34 @@ function jugeDe(nom: string) {
   return nom === "auth.json" ? deTraduction : ordinaire
 }
 
-function deLaValeur(nom: string, brute: string, juge: Juge): Trouvee[] {
+/**
+ * Combien de JSON rangés l'un dans l'autre se lisent encore : celui qu'est une valeur, puis celui que contient une de ses
+ * chaînes. Sans borne, un fichier ferait relire son texte autant de fois qu'il le veut.
+ */
+const NIVEAUX = 2
+
+function deLaValeur(nom: string, brute: string, juge: Juge, niveaux = NIVEAUX): Trouvee[] {
   const valeur = brute.trim()
   if (valeur.length < MINIMUM) return []
   if (TETE.test(valeur)) return lignesDeCle(valeur).map((texte) => ({ nom, texte }))
-  const json = /^[{[]/.test(valeur) ? duJson(nom, valeur, juge) : undefined
-  if (json) return json
-  if (valeur.includes("\n")) return valeur.split("\n").flatMap((ligne) => deLaValeur(nom, ligne, juge))
-  const textes = ADRESSE.test(valeur) ? deLAdresse(valeur) : juge(nom, valeur) ? [valeur] : []
-  return textes.map((texte) => ({ nom, texte }))
+  if (niveaux > 0 && /^[{[]/.test(valeur)) {
+    const lu = analyser(valeur)
+    if (lu) return desFeuilles(nom, lu.valeur, juge, niveaux - 1)
+    const paires = desPaires(valeur, juge, niveaux - 1)
+    // Sinon ce n'est pas un JSON : un mot de passe peut commencer ainsi.
+    if (paires.length > 0) return paires
+  }
+  if (valeur.includes("\n")) return valeur.split("\n").flatMap((ligne) => deLaValeur(nom, ligne, juge, niveaux))
+  return textesDe(nom, valeur, juge).map((texte) => ({ nom, texte }))
+}
+
+/** D'une adresse, le mot de passe seul ; l'adresse entière aussi, si Terraform la dit confidentielle. */
+function textesDe(nom: string, valeur: string, juge: Juge) {
+  if (!ADRESSE.test(valeur)) return juge(nom, valeur) ? [valeur] : []
+  return [...(juge === confidentielle ? [valeur] : []), ...deLAdresse(valeur)]
 }
 
 // JSON
-
-/** Bornée : sans cela, un fichier fait de guillemets se relirait en entier à chacun d'eux. */
-const PAIRE_JSON = /"((?:[^"\\]|\\.){1,100})"\s{0,20}:\s{0,20}"((?:[^"\\]|\\.){0,8000})"/g
-
-/** Un JSON abîmé, ou coupé parce que trop gros, se lit paire par paire. */
-const desPaires = (texte: string, juge: Juge) =>
-  [...texte.matchAll(PAIRE_JSON)].flatMap(([, nom = "", valeur = ""]) => feuille(nom, valeur, juge))
 
 function analyser(texte: string): { readonly valeur: unknown } | undefined {
   try {
@@ -176,15 +185,31 @@ function analyser(texte: string): { readonly valeur: unknown } | undefined {
   }
 }
 
+/** Bornée : sans cela, un fichier fait de guillemets se relirait en entier à chacun d'eux. */
+const PAIRE_JSON = /"((?:[^"\\]|\\.){1,100})"\s{0,20}:\s{0,20}"((?:[^"\\]|\\.){0,8000})"/g
+
+/** Un JSON abîmé, ou coupé parce que trop gros, se lit paire par paire : telle qu'écrite, et telle que le programme la lit. */
+const desPaires = (texte: string, juge: Juge, niveaux: number) =>
+  [...texte.matchAll(PAIRE_JSON)].flatMap(([, nom = "", ecrite = ""]) => {
+    const lue = analyser(`"${ecrite}"`)?.valeur
+    const valeurs = new Set([typeof lue === "string" ? lue : ecrite, ecrite])
+    return [...valeurs].flatMap((valeur) => deLaValeur(nom, valeur, juge, niveaux))
+  })
+
 const estObjet = (valeur: unknown): valeur is Readonly<Record<string, unknown>> => typeof valeur === "object" && valeur !== null
 
-/** Sans récursion : un fichier peut imbriquer autant de listes qu'il veut. Une liste porte le nom de ce qui la contient. */
-function desFeuilles(racine: string, contenu: unknown, juge: Juge): Trouvee[] {
+/**
+ * Sans récursion : un fichier peut imbriquer autant de listes qu'il veut. Une liste porte le nom de ce qui la contient. Un JSON
+ * rangé dans la chaîne d'un autre y ajoute le sien, s'il est parlant : dans `secret_string`, tout est secret.
+ */
+function desFeuilles(racine: string, contenu: unknown, juge: Juge, niveaux: number): Trouvee[] {
+  const legue = niveaux === 0 && estParlant(racine)
   const trouvees: Trouvee[] = []
   const reste: [string, unknown][] = [[racine, contenu]]
   for (let un = reste.pop(); un !== undefined; un = reste.pop()) {
     const [nom, valeur] = un
-    if (typeof valeur === "string") trouvees.push(...feuille(nom, valeur, juge))
+    if (typeof valeur === "string")
+      trouvees.push(...deLaValeur(legue && !estParlant(nom) ? racine : nom, valeur, juge, niveaux))
     if (!estObjet(valeur)) continue
     const dedans = Array.isArray(valeur) ? valeur.map((une): [string, unknown] => [nom, une]) : Object.entries(valeur)
     for (const suivant of dedans.reverse()) reste.push(suivant)
@@ -192,22 +217,23 @@ function desFeuilles(racine: string, contenu: unknown, juge: Juge): Trouvee[] {
   return trouvees
 }
 
-/** `undefined` : ce n'est pas du JSON, même abîmé. */
-function duJson(nom: string, texte: string, juge: Juge): Trouvee[] | undefined {
-  const lu = analyser(texte)
-  if (lu) return desFeuilles(nom, lu.valeur, juge)
-  return texte.match(PAIRE_JSON) ? desPaires(texte, juge) : undefined
-}
+const liste = (valeur: unknown): readonly unknown[] => (Array.isArray(valeur) ? valeur : [])
+/** Le mot de passe que Terraform tire au sort, sous le nom `result` : la façon la plus courante d'en créer un. */
+const TIRE_AU_SORT = "random_password"
 
-/** Une chaîne d'un fichier JSON ; un texte JSON dans une chaîne n'est pas relu, faute de quoi rien ne bornerait la lecture. */
-const feuille = (nom: string, valeur: string, juge: Juge) => (/^\s*[{[]/.test(valeur) ? [] : deLaValeur(nom, valeur, juge))
-
-/** Les sorties d'un état Terraform : la valeur y porte le nom de la sortie, pas `value`. */
-function desSorties(etat: unknown) {
-  const sorties = estObjet(etat) && estObjet(etat.outputs) ? Object.entries(etat.outputs) : []
-  return sorties.flatMap(([nom, sortie]) =>
-    estObjet(sortie) ? desFeuilles(nom, sortie.value, sortie.sensitive === true ? confidentielle : deTerraform) : [],
+/**
+ * Ce qu'un état Terraform dit lui-même secret : ses sorties confidentielles, dont la valeur porte le nom de la sortie et pas
+ * `value`, et ses mots de passe tirés au sort.
+ */
+function deLEtat(etat: unknown): Trouvee[] {
+  if (!estObjet(etat)) return []
+  const sorties = (estObjet(etat.outputs) ? Object.entries(etat.outputs) : []).flatMap(([nom, sortie]) =>
+    estObjet(sortie) ? desFeuilles(nom, sortie.value, sortie.sensitive === true ? confidentielle : deTerraform, 1) : [],
   )
+  const tires = liste(etat.resources)
+    .flatMap((une) => (estObjet(une) && une.type === TIRE_AU_SORT ? liste(une.instances) : []))
+    .flatMap((une) => (estObjet(une) && estObjet(une.attributes) ? [une.attributes.result] : []))
+  return [...sorties, ...desFeuilles(TIRE_AU_SORT, tires, confidentielle, 1)]
 }
 
 // Ligne à ligne
@@ -278,12 +304,16 @@ const duToml: Lecteur = (fichier, texte, juge) => [
   ),
 ]
 
+/** Au-delà, un fichier fait pour cela retiendrait le moteur : il se lit seulement ligne à ligne. */
+const ARBRE_MAX = 32 * 1024
+
 /** L'arbre du fichier, sans déplier ses alias : ils pourraient ne jamais finir. */
 function duArbreYaml(texte: string, juge: Juge) {
   const trouvees: Trouvee[] = []
+  if (texte.length > ARBRE_MAX) return trouvees
   try {
-    // `uniqueKeys` comparerait chaque clé à toutes les autres.
-    for (const document of parseAllDocuments(texte, { uniqueKeys: false }))
+    // `uniqueKeys` comparerait chaque clé à toutes les autres ; `prettyErrors` recopierait le texte à chaque erreur.
+    for (const document of parseAllDocuments(texte, { uniqueKeys: false, prettyErrors: false }))
       visit(document, {
         Scalar(place, { value, source = "" }, chemin) {
           if (place === "key") return
@@ -298,8 +328,11 @@ function duArbreYaml(texte: string, juge: Juge) {
   }
   return trouvees
 }
-/** Ligne à ligne aussi : pour un fichier abîmé, et pour les lignes en commentaire. */
-const duYaml: Lecteur = (fichier, texte, juge) => [...duArbreYaml(texte, juge), ...duEnv(fichier, texte, juge)]
+/** Ligne à ligne aussi, sans le tiret d'une liste : pour un fichier gros ou abîmé, et pour les lignes en commentaire. */
+const duYaml: Lecteur = (fichier, texte, juge) => [
+  ...duArbreYaml(texte, juge),
+  ...duEnv(fichier, texte.replace(/^[ \t]*(?:- +)+/gm, ""), juge),
+]
 
 const motsDePasse = (passes: readonly string[], juge: Juge) => passes.flatMap((passe) => deLaValeur("password", passe, juge))
 
@@ -338,7 +371,7 @@ const duPpk: Lecteur = (fichier, texte) => {
 
 /** Le premier qui convient ; sinon, comme un `.env`, qui lit aussi les fichiers INI. */
 const LECTEURS: readonly (readonly [RegExp, Lecteur])[] = [
-  [/\.json$|\.tfstate(?:\.|$)/, (_, texte, juge) => desPaires(texte, juge)],
+  [/\.json$|\.tfstate(?:\.|$)/, (_, texte, juge) => desPaires(texte, juge, 1)],
   [/\.(?:pem|key|p8)$|^id_/, duFichierDeCle],
   [/\.ppk$/, duPpk],
   [/\.(?:secrets?|token)$/, duJeton],
@@ -364,7 +397,7 @@ export function lireLeFormat(nom: string, fichier: string, texte: string): Trouv
   const json = nom.endsWith(".json") || /^\s*[{[]/.test(texte) ? analyser(texte) : undefined
   const lire = LECTEURS.find(([forme]) => forme.test(nom))?.[1] ?? duEnv
   const toutes = json
-    ? [...(TERRAFORM.test(nom) ? desSorties(json.valeur) : []), ...desFeuilles("", json.valeur, juge)]
+    ? [...(TERRAFORM.test(nom) ? deLEtat(json.valeur) : []), ...desFeuilles("", json.valeur, juge, 1)]
     : [...lire(fichier, texte, juge), ...desBlocs(fichier, texte, juge)]
   const vues = new Set<string>()
   return toutes.filter(({ texte }) => texte.length >= MINIMUM && !vues.has(texte) && vues.add(texte))

@@ -124,6 +124,24 @@ function ranger(index: Map<string, Valeur[]>, cle: string, valeur: Valeur) {
   else index.set(cle, [valeur])
 }
 
+const code = (enMajuscules: boolean) => (signe: string) => {
+  const nombre = signe.charCodeAt(0).toString(16)
+  return `\\u00${enMajuscules ? nombre.toUpperCase() : nombre}`
+}
+
+/** Les façons dont un JSON écrit ce texte : Go et .NET y codent `&`, `<` et `>`, PHP y protège `/`. Un texte sans signe n'en a qu'une. */
+function enJson(texte: string) {
+  const ecrit = JSON.stringify(texte).slice(1, -1)
+  const formes = [ecrit, ecrit.replace(/[&<>]/g, code(false)), ecrit.replace(/[&<>]/g, code(true))]
+  return new Set([...formes, ...formes.map((une) => une.replaceAll("/", "\\/"))])
+}
+
+/** Telle quelle, dans un JSON, et dans un JSON rangé lui-même dans une chaîne. */
+function formesDe(texte: string) {
+  const ecrites = enJson(texte)
+  return new Set([texte, ...ecrites, ...[...ecrites].flatMap((une) => [...enJson(une)])])
+}
+
 /** Les valeurs connues, et le texte sans elles. Le coût suit la longueur du texte, pas le nombre de valeurs. */
 export class Masque {
   private readonly valeurs = new Map<string, Valeur>()
@@ -133,8 +151,7 @@ export class Masque {
 
   ajouter(fichier: string, trouvees: readonly Trouvee[]) {
     for (const { nom, texte } of trouvees)
-      // Dans une sortie JSON, un guillemet ou une barre s'écrit en deux caractères.
-      for (const forme of new Set([texte, JSON.stringify(texte).slice(1, -1)])) {
+      for (const forme of formesDe(texte)) {
         const connue = this.valeurs.get(forme)
         if (connue) {
           connue.fichiers.add(fichier)

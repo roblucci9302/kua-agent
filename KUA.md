@@ -804,7 +804,9 @@ Modifié :
     reste masquée jusqu'à la fermeture de Kua. Coupée en fin de texte, ou par git dans l'en-tête
     d'un bloc de diff, elle l'est aussi, sauf si seul paraît le début que toutes
     les clés de cette sorte partagent (`sb_publishable_`). Dans Terraform, il faut un nom parlant, un début connu, une clé, le mot
-    de passe d'une adresse ou une sortie `sensitive` : `ami-…`, `vpc-…` et `arn:…` restent lisibles. Dans `auth.json`, souvent
+    de passe d'une adresse, une sortie `sensitive` (son adresse entière comprise) ou le mot de passe d'un `random_password` :
+    `ami-…`, `vpc-…` et `arn:…` restent lisibles. Un JSON rangé dans une chaîne JSON se lit sur un niveau, et une valeur est
+    cherchée sous toutes les écritures courantes du JSON (`\u0026`, `\u003c`, `\/`). Dans `auth.json`, souvent
     une traduction, une valeur qui porte une espace ou des lettres hors ASCII n'est jamais un secret.
   - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
     qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux
@@ -816,8 +818,13 @@ Modifié :
     provenance), `tool/{edit,write,apply_patch}.ts`, `config/config.ts` (l'avis), côté extension `src/kua/projet.ts`.
   - Ce que cela ne promet pas : une valeur transformée (base64, lettre par lettre), une image, un PDF, une ancienne valeur dans
     l'historique git, un fichier dont le nom n'est pas dans la liste, un mot de passe sans chiffre ou de moins de huit
-    caractères, la suite d'un fichier trop gros. Ce que l'utilisateur donne lui-même reste en clair : ligne « ! » tapée dans la conversation, fichier joint
-    par `@`, texte collé. C'est une protection contre l'accident ; contre un programme hostile, la barrière est le bac et le
+    caractères, la suite d'un fichier au-delà de 256 Ko. Un `.tfstate` de plus de 256 Ko est signalé, mais presque tout y passe
+    en clair : la suite entière, et dans le début lu, toutes les sorties (`sensitive` comprises, sauf une clé au début connu et le
+    mot de passe d'une adresse), les mots de passe de `random_password` et les listes ; seules y sont masquées les valeurs
+    écrites derrière un nom parlant. Formes non lues : une liste ou un texte `"""` TOML sur plusieurs lignes, un texte YAML replié
+    par `>-` ou dont une apostrophe est doublée, une valeur seule dans une liste d'un YAML de plus de 32 Ko (lu ligne à ligne),
+    une chaîne de connexion `…;Password=…`.
+    Ce que l'utilisateur donne lui-même reste en clair : ligne « ! » tapée dans la conversation, fichier joint par `@`, texte collé. C'est une protection contre l'accident ; contre un programme hostile, la barrière est le bac et le
     réseau filtré.
   - Essais : `kua secrets regles`, `kua secrets fichiers`, `kua secrets projet`, `kua projet : verificateurs`.
 
