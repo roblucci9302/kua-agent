@@ -1,7 +1,7 @@
 #!/bin/bash
 # Lance la passerelle sous son propre utilisateur, devant le vrai fournisseur ou devant le faux.
-# Usage : sudo demarrer-passerelle.sh <modèle de choix.json, ou faux> <plafond en dollars>   (pour un vrai, la clé sur
-# l'entrée standard). Le modèle et le plafond ont été contrôlés par lancement.mjs ; la passerelle les contrôle encore.
+# Usage : sudo demarrer-passerelle.sh <modèle ou équipe de choix.json, faux ou faux-equipe> <plafond en dollars>   (pour un
+# vrai, la clé sur l'entrée standard). Le modèle et le plafond ont été contrôlés par lancement.mjs ; la passerelle les contrôle encore.
 # La clé ne passe que d'une entrée standard à l'autre. En faux, une clé factice reconnaissable est tirée ici : le reste du
 # parcours est le même, contrôles compris.
 set -euo pipefail
@@ -15,10 +15,10 @@ exiger_mac_de_github
 [[ "${MODELE}" =~ ^[a-z0-9.-]+$ ]] || echec "modele mal forme" 2
 
 case "${MODELE}" in
-  faux)
+  faux | faux-equipe)
     CLE="sk-""ant-factice-$( openssl rand -hex 24 )"
     export KUA_AMONT_ANTHROPIC="http://127.0.0.1:${PORT_FAUX}"
-    nohup "${NODE}" "${PRIVE}/kua/vrai-modele/faux-anthropic.mjs" "${PORT_FAUX}" "${PRIVE}/faux-fournisseur.jsonl" > "${PRIVE}/faux.log" 2>&1 < /dev/null &
+    nohup "${NODE}" "${PRIVE}/kua/vrai-modele/faux-anthropic.mjs" "${PORT_FAUX}" "${PRIVE}/faux-fournisseur.jsonl" "${MODELE}" > "${PRIVE}/faux.log" 2>&1 < /dev/null &
     attendre_que 15 grep -q "pret\|prêt" "${PRIVE}/faux.log" || echec "le faux fournisseur n'a pas demarre"
     ;;
   *)
