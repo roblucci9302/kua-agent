@@ -77,6 +77,8 @@ export type EntreeJournal = {
   /** Il a compté plus que notre table : un prix y est faux, ou l'hébergeur choisi est plus cher que permis. */
   coutAnormal?: boolean
   interrompue?: boolean
+  /** Le client avait coupé sa connexion : la coupure ne vient ni du fournisseur ni de nous. */
+  clientParti?: boolean
   dureeMs?: number
   cause?: string
 }

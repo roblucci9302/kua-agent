@@ -28,7 +28,10 @@ VSCE_VERSION="4.1.1"
 RG_VERSION="15.1.0"
 # sha256 de ripgrep-15.1.0-x86_64-apple-darwin.tar.gz, egal au .sha256 publie avec la version.
 RG_SHA256="64811cb24e77cac3057d6c40b63ac9becf9082eedd54ca411b475b755d334882"
+# sha256 de ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz, egal au .sha256 publie avec la version.
+RG_LINUX_SHA256="1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599"
 VSIX_NOM="kilo-vscode-darwin-x64.vsix"
+MOTEUR_LINUX_NOM="kua-moteur-linux-x64.tar.gz"
 
 LIVRABLE="${1:?dossier livrable attendu}"
 LIVRABLE="$( realpath -m "${LIVRABLE}" )"
@@ -112,6 +115,23 @@ echo "kua --version : ${VERSION}"
 grep -Fq "${KILO_VERSION_KUA}" <<< "${VERSION}" || erreur "Version du moteur inattendue : ${VERSION}"
 du -sh packages/opencode/dist
 df -h /
+
+# Le moteur pour Linux, seul, pour le banc public (kua/banc-public/) : le contenu de bin/ a la racine, rg avec lui
+# pour que le moteur ne telecharge rien.
+echo "== Garder le moteur pour Linux"
+RG_LINUX="ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl"
+mkdir -p "${TRAVAIL}/moteur-linux" "${TRAVAIL}/rg-linux" "${LIVRABLE}"
+curl --fail --location --retry 3 \
+  "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/${RG_LINUX}.tar.gz" \
+  --output "${TRAVAIL}/rg-linux/rg.tar.gz"
+echo "${RG_LINUX_SHA256}  ${TRAVAIL}/rg-linux/rg.tar.gz" | sha256sum --check --strict
+tar -xzf "${TRAVAIL}/rg-linux/rg.tar.gz" -C "${TRAVAIL}/rg-linux"
+cp -R packages/opencode/dist/@kilocode/cli-linux-x64/bin/. "${TRAVAIL}/moteur-linux/"
+[[ ! -e "${TRAVAIL}/moteur-linux/rg" ]] || erreur "Le moteur pour Linux contient deja rg : rien a ajouter, revoir ce pas"
+install -m 755 "${TRAVAIL}/rg-linux/${RG_LINUX}/rg" "${TRAVAIL}/moteur-linux/rg"
+install -m 644 "${TRAVAIL}/rg-linux/${RG_LINUX}/LICENSE-MIT" "${TRAVAIL}/moteur-linux/ripgrep-LICENSE-MIT"
+tar -C "${TRAVAIL}/moteur-linux" -czf "${LIVRABLE}/${MOTEUR_LINUX_NOM}" .
+( cd "${LIVRABLE}" && sha256sum "${MOTEUR_LINUX_NOM}" > "${MOTEUR_LINUX_NOM}.sha256" && ls -l )
 
 echo "== @vscode/vsce ${VSCE_VERSION}"
 bun install -g "@vscode/vsce@${VSCE_VERSION}"

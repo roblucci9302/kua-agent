@@ -1,24 +1,39 @@
-name: Kua - banc public (exercice d'exemple, fausse IA)
+name: Kua - banc public (Terminal-Bench)
 
 # Le lanceur de Terminal-Bench (Harbor) installe le moteur de Kua dans la machine d'un exercice a nous, lui donne la
-# consigne, puis notre juge rend une issue sur trois (kua/banc-public/). Aucun secret, aucun appel paye : la fausse IA tourne
-# ici. Lancement a la main uniquement. Mode « verrou » : ne joue rien, rend la liste des dependances de Harbor avec empreintes.
+# consigne, puis notre juge rend une issue sur trois (kua/banc-public/). Lancement a la main uniquement.
+#   jouer  : l'exercice d'exemple avec la fausse IA, sans aucun secret.
+#   verrou : ne joue rien, rend la liste des dependances de Harbor avec empreintes.
+#   vrais  : le chemin des vrais exercices, a travers la passerelle. D'abord, sans cle, la preuve qu'un exercice ne peut pas atteindre
+#            la cle, et l'exercice d'exemple. Puis, avec modele=deepseek seulement, trois exercices de Terminal-Bench, payes : 1 $ au
+#            plus chacun, 3 $ en tout, tenus par la passerelle et par ce qui reste sur la cle. Rien d'eux n'est montre ni depose.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "jouer, ou verrou pour refaire kua/banc-public/harbor.lock.txt"
+        description: "jouer, vrais, ou verrou pour refaire kua/banc-public/harbor.lock.txt"
         required: true
         default: jouer
         type: choice
-        options: [jouer, verrou]
+        options: [jouer, vrais, verrou]
+      modele:
+        description: "Mode vrais : faux (0 $), ou deepseek (paye, 3 $ au plus en tout)"
+        required: true
+        default: faux
+        type: choice
+        options: [faux, deepseek]
       extension_run:
-        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot (mode jouer)"
+        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot (modes jouer et vrais)"
         required: false
         type: string
 
 permissions:
   contents: read
+
+# Deux series de vrais exercices ne depensent jamais en meme temps ; les autres modes ne s'attendent pas.
+concurrency:
+  group: kua-banc-public-${{ inputs.mode == 'vrais' && 'vrais' || github.run_id }}
+  cancel-in-progress: false
 
 # « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
 defaults:
@@ -32,6 +47,9 @@ jobs:
     timeout-minutes: 10
     env:
       HARBOR: "harbor==0.32.0"
+      # Une version piratee est souvent retiree en quelques jours : rien de plus recent que cette date, sauf Harbor.
+      AVANT: "2026-12-21T00:00:00Z"
+      HARBOR_AVANT: "2026-12-29T00:00:00Z"
       UV: "uv==0.14.0 --hash=sha256:db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66"
     steps:
       - name: Dependances de Harbor, avec empreintes
@@ -41,6 +59,7 @@ jobs:
           "${RUNNER_TEMP}/uv/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${RUNNER_TEMP}/uv.txt"
           echo "${HARBOR}" > "${RUNNER_TEMP}/harbor.in"
           "${RUNNER_TEMP}/uv/bin/uv" pip compile --quiet --generate-hashes --only-binary :all: --no-header --no-annotate \
+            --exclude-newer "${AVANT}" --exclude-newer-package "harbor=${HARBOR_AVANT}" \
             --python-version 3.12 --python-platform x86_64-manylinux_2_28 "${RUNNER_TEMP}/harbor.in" -o "${RUNNER_TEMP}/harbor.lock.txt"
           grep -c '^[a-z]' "${RUNNER_TEMP}/harbor.lock.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -75,29 +94,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXTENSION_RUN: ${{ inputs.extension_run }}
-        run: |
-          if [[ ! "${EXTENSION_RUN}" =~ ^[1-9][0-9]{0,15}$ ]]; then
-            echo "::error::extension_run n'est pas un identifiant de run"
-            exit 1
-          fi
-          LU="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EXTENSION_RUN}" --jq '[.path, .conclusion, .event, .head_repository.full_name] | join(" ")' )"
-          if [[ "${LU}" != ".github/workflows/kua-extension.yml success workflow_dispatch ${GITHUB_REPOSITORY}" ]]; then
-            echo "::error::Il faut un run reussi de kua-extension.yml, lance a la main dans ce depot. Lu : ${LU}"
-            exit 1
-          fi
-          gh run download "${EXTENSION_RUN}" -R "${GITHUB_REPOSITORY}" -n kua-moteur-linux-x64 -D "${RUNNER_TEMP}/moteur"
-          cd "${RUNNER_TEMP}/moteur"
-          sha256sum --check --strict kua-moteur-linux-x64.tar.gz.sha256
-          {
-            echo "KUA_MOTEUR_ARCHIVE=${PWD}/kua-moteur-linux-x64.tar.gz"
-            echo "KUA_MOTEUR_SOMME=$( cut -d' ' -f1 kua-moteur-linux-x64.tar.gz.sha256 )"
-          } >> "${GITHUB_ENV}"
+        run: bash "${BANC}/outils.sh" moteur
 
       - name: Installer Harbor, dependances fixees par empreinte
-        run: |
-          python3.12 -m venv "${RUNNER_TEMP}/harbor"
-          "${RUNNER_TEMP}/harbor/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${BANC}/harbor.lock.txt"
-          "${RUNNER_TEMP}/harbor/bin/harbor" --version
+        run: bash "${BANC}/outils.sh" harbor
+
+      - name: "Reseau : refuser et compter les sorties"
+        run: bash "${BANC}/reseau.sh" poser
 
       # Les trois parcours sont independants : un rouge n'empeche pas de lire les autres.
       - name: "Bonne reponse : comptee juste"
@@ -122,6 +125,11 @@ jobs:
             exit 1
           fi
 
+      # Le moteur part ici sans l'extension, qui coupe d'ordinaire les services de Kilo : les memes coupures doivent tenir.
+      - name: "Reseau : rien n'est sorti vers internet"
+        if: ${{ !cancelled() }}
+        run: bash "${BANC}/reseau.sh" verifier
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -129,3 +137,146 @@ jobs:
           path: ${{ github.workspace }}/sorties-banc
           retention-days: 2
           if-no-files-found: warn
+
+  # Sans cle : ce qui protege, puis le chemin entier avec une fausse IA. Rien de paye ne part si une etape est rouge.
+  protection:
+    if: ${{ inputs.mode == 'vrais' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BANC: ${{ github.workspace }}/kua/banc-public
+      SORTIES: ${{ github.workspace }}/sorties-banc
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre le moteur de Kua pour Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
+        run: bash "${BANC}/outils.sh" moteur
+
+      - name: Installer Harbor, dependances fixees par empreinte
+        run: bash "${BANC}/outils.sh" harbor
+
+      - name: Separer la passerelle des exercices
+        run: bash "${BANC}/vrai.sh" preparer
+
+      - name: Lancer la passerelle devant la fausse IA
+        run: bash "${BANC}/vrai.sh" passerelle faux
+
+      - name: "Temoin : une cle a portee est vue"
+        run: bash "${BANC}/vrai.sh" temoin
+
+      - name: "Cle : hors de portee de l'exercice"
+        run: bash "${BANC}/vrai.sh" controler
+
+      - name: "Exercice d'exemple, par le chemin paye : compte juste"
+        run: bash "${BANC}/vrai.sh" jouer exemple --attendu juste
+
+  premier:
+    needs: protection
+    if: ${{ inputs.mode == 'vrais' && inputs.modele == 'deepseek' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BANC: ${{ github.workspace }}/kua/banc-public
+      SORTIES: ${{ github.workspace }}/sorties-banc
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre le moteur de Kua pour Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
+        run: bash "${BANC}/outils.sh" moteur
+
+      - name: Installer Harbor, dependances fixees par empreinte
+        run: bash "${BANC}/outils.sh" harbor
+
+      - name: Separer la passerelle des exercices
+        run: bash "${BANC}/vrai.sh" preparer
+
+      # Harbor recopie son environnement : la cle n'est donnee qu'a cette etape, puis a la passerelle par l'entree standard.
+      - name: Lancer la passerelle
+        env:
+          CLE: ${{ secrets.OPENROUTER_API_KEY }}
+        run: printf '%s' "${CLE}" | env -u CLE bash "${BANC}/vrai.sh" passerelle deepseek
+
+      - name: "Cle : hors de portee de l'exercice"
+        run: bash "${BANC}/vrai.sh" controler
+
+      - name: "Vrai exercice bun-sourcemap-leak : issue et cout rendus"
+        run: bash "${BANC}/vrai.sh" jouer bun-sourcemap-leak
+
+  # Seulement si le premier a rendu juste ou fausse, avec son cout. Un par un : ce qui reste sur la cle est relu avant chacun.
+  suite:
+    needs: premier
+    if: ${{ inputs.mode == 'vrais' && inputs.modele == 'deepseek' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        exercice: [react-lead-form, session-window-debug]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BANC: ${{ github.workspace }}/kua/banc-public
+      SORTIES: ${{ github.workspace }}/sorties-banc
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre le moteur de Kua pour Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
+        run: bash "${BANC}/outils.sh" moteur
+
+      - name: Installer Harbor, dependances fixees par empreinte
+        run: bash "${BANC}/outils.sh" harbor
+
+      - name: Separer la passerelle des exercices
+        run: bash "${BANC}/vrai.sh" preparer
+
+      # Harbor recopie son environnement : la cle n'est donnee qu'a cette etape, puis a la passerelle par l'entree standard.
+      - name: Lancer la passerelle
+        env:
+          CLE: ${{ secrets.OPENROUTER_API_KEY }}
+        run: printf '%s' "${CLE}" | env -u CLE bash "${BANC}/vrai.sh" passerelle deepseek
+
+      - name: "Cle : hors de portee de l'exercice"
+        run: bash "${BANC}/vrai.sh" controler
+
+      - name: "Vrai exercice ${{ matrix.exercice }} : issue et cout rendus"
+        env:
+          EXERCICE: ${{ matrix.exercice }}
+        run: bash "${BANC}/vrai.sh" jouer "${EXERCICE}"

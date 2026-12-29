@@ -1,9 +1,12 @@
 // kua_change: essais de Kua (chantier 1.4) : le moteur part avec les services de Kilo coupés,
 // posés après l'environnement de l'utilisateur, et trouve le `rg` embarqué.
 import { describe, it, expect } from "bun:test"
+import { readFileSync } from "node:fs"
 import * as path from "path"
 import { appliquerCoupures, ADRESSE_COUPEE } from "../../../src/kua/coupures"
 import { configurerModeles } from "../../../src/kua/modeles"
+import { annoncerModeles } from "../../../../../kua/passerelle/liste"
+import type { Modele } from "../../../../../kua/passerelle/prix"
 
 const BIN = path.join(path.sep, "Applications", "Kua.app", "extensions", "kilocode.kilo-code", "bin")
 const D = path.delimiter
@@ -68,6 +71,26 @@ describe("kua/coupures : services de Kilo coupés au lancement du moteur", () =>
     expect(env.EVENT_SERVICE_URL).toBe("ws://127.0.0.1:9")
     expect(env.KILO_TELEMETRY_LEVEL).toBe("off")
     expect(env.KILO_DISABLE_SHARE).toBe("1")
+  })
+
+  it("le banc public, qui lance le moteur sans l'extension, pose les mêmes coupures", () => {
+    const fichier = path.join(import.meta.dir, "../../../../../kua/banc-public/coupures.json")
+    const banc = JSON.parse(readFileSync(fichier, "utf8")) as { environnement: object; configuration: object }
+    const { KILO_CONFIG_CONTENT, PATH, ...environnement } = appliquerCoupures(BIN, {})
+    expect(banc.environnement).toEqual(environnement)
+    const { disabled_providers, share, autoupdate, experimental } = configuration({ KILO_CONFIG_CONTENT })
+    expect(banc.configuration).toEqual({ disabled_providers, share, autoupdate, experimental })
+  })
+
+  it("le banc public donne au moteur son modèle avec les réglages de l'application, à 1 $ de plafond", () => {
+    const lire = (nom: string) => JSON.parse(readFileSync(path.join(import.meta.dir, "../../../../../kua", nom), "utf8"))
+    const banc = lire("banc-public/modele.json") as { id: string }
+    const table = (lire("vrai-modele/modeles-openrouter.json").modeles as Modele[]).filter(({ id }) => id === banc.id)
+    const annonces = annoncerModeles(table, ["openrouter"], { global: 1_000_000_000, compte: 1_000_000_000 })
+    const { provider } = configurerModeles("http://127.0.0.1:1", { modeles: annonces })
+    const { provider: paquet, ...attendu } = provider.kua.models[`openrouter/${banc.id}`]!
+    expect(banc).toEqual(attendu)
+    expect(paquet.npm).toBe("@ai-sdk/openai-compatible")
   })
 
   it("garde le reste de l'environnement", () => {

@@ -407,6 +407,8 @@ export type OptionsBanc = {
   fermeturesDuCode?: boolean
   magasin?: (magasin: Magasin) => Magasin
   connexion?: Connexion
+  /** Banc public : le coût écrit par le fournisseur règle la demande. */
+  coutEcritFaitFoi?: boolean
 }
 
 export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
@@ -443,6 +445,7 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
     ...(options.fermeturesDuCode ? {} : { ouverts: options.ouverts ?? FOURNISSEURS }),
     ...(options.dureeMaxMs === undefined ? {} : { dureeMaxMs: options.dureeMaxMs }),
     ...(options.connexion ? { connexion: options.connexion } : {}),
+    ...(options.coutEcritFaitFoi ? { coutEcritFaitFoi: true } : {}),
     magasin,
     journal: (entree) => journal.push(entree),
     table: options.fermeturesDuCode ? table : table.map((modele) => ({ sortieBornee: "ouvert par le banc", ...modele })),
