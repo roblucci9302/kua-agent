@@ -99,13 +99,15 @@ Limites connues :
 ## La liste des modèles
 
 Par modèle servi : `fournisseur`, `format`, `modele`, `nom`, `role`, `sortieMax`, `contexte`, `outils`, `images`, `pdf`,
-`temperature`, `vitesse` et, s'ils existent, `reflexion` et `champReflexion`. Ni prix, ni note, ni fermeture.
+`temperature`, `vitesse` et, s'ils existent, `reflexion`, `champReflexion` et `entreeConseillee`. Ni prix, ni note, ni fermeture.
 
 - `contexte` n'est pas la fenêtre du fabricant : le plafond de l'ensemble refuserait une conversation bien avant elle, et
   l'agent ne la résumerait jamais. C'est la sortie permise, plus l'entrée que ce plafond laisse envoyer d'un coup, à cinq
   octets par jeton, sans dépasser celle du fabricant ni 200 000 jetons. La limite d'un compte n'y change rien. À 3,50 $ :
   200 000 jetons d'entrée pour tous les modèles servis, sauf `gpt-6.2-sol`, 128 000. Le code fait plutôt trois ou quatre
   octets par jeton : l'agent résume avant d'être refusé.
+- `entreeConseillee` : le prix de certains modèles monte quand la demande dépasse une longueur. L'agent résume un dixième
+  avant ; rien n'est refusé au-delà. Absente si le prix ne monte pas, ou si `contexte` arrête la conversation plus tôt.
 - `vitesse` dit combien de fois plus vite que le modèle servi le moins cher un modèle consomme la limite, sur trois demandes
   types au coût réel (`USAGE_TYPE`, dans `liste.ts`). C'est une indication : la limite se décompte au coût réel.
 - `images`, `temperature` et `reflexion` sont des annonces : la passerelle ne refuse rien à cause d'elles. Au format

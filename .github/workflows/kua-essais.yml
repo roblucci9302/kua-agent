@@ -36,7 +36,7 @@ jobs:
         kua textes titres de session >=5
         kua textes après relecture >=5
         kua textes manifeste livré >=8
-        kua modeles du serveur >=15
+        kua modeles du serveur >=17
         kua acces du moteur >=14
         kua choix du modele >=4
         kua vitesse du modele >=8
@@ -381,7 +381,7 @@ jobs:
         passerelle erreurs >=17
         passerelle fuites >=5
         passerelle intermediaire >=7
-        passerelle liste >=9
+        passerelle liste >=10
         passerelle memoire >=9
         passerelle modele inconnu >=5
         passerelle plafond >=15

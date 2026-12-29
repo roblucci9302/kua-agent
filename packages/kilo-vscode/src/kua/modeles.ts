@@ -33,6 +33,8 @@ export function lireAdresse(valeur: string | undefined): string | undefined {
 }
 
 const jetons = z.number().int().positive()
+/** Les outils et les consignes prennent déjà près de 20 000 jetons. */
+const ENTREE_CONSEILLEE_MIN = 50_000
 const niveau = z.string().regex(/^[a-zA-Z0-9][\w-]{0,31}$/)
 
 const modeleAnnonce = z
@@ -52,6 +54,8 @@ const modeleAnnonce = z
       .regex(/^[a-zA-Z][\w-]{0,63}$/)
       .optional(),
     reflexion: z.object({ niveaux: z.array(niveau).max(20), interrupteur: z.boolean() }).optional(),
+    // Un simple conseil : illisible, ou si court que l'agent passerait son temps à résumer, il est ignoré.
+    entreeConseillee: jetons.min(ENTREE_CONSEILLEE_MIN).optional().catch(undefined),
     vitesse: z.number().positive(),
   })
   // Sans place pour une question, le moteur résumerait sans fin.
@@ -125,6 +129,9 @@ function variantes({ format, reflexion }: ModeleAnnonce): Record<string, Variant
 /** Ce que le moteur garde libre sous `limit.input` (packages/opencode/src/session/overflow.ts, COMPACTION_BUFFER). */
 const RESERVE_DU_MOTEUR = 20_000
 
+/** Le moteur ne regarde la longueur qu'après une réponse : un dixième reste pour ce que ses outils ajoutent ensuite. */
+const PART_DE_L_ENTREE_CONSEILLEE = 0.9
+
 export type ModeleMoteur = {
   id: string
   name: string
@@ -140,7 +147,8 @@ export type ModeleMoteur = {
 }
 
 function traduire(adresse: string, modele: ModeleAnnonce): ModeleMoteur {
-  const { contexte, sortieMax } = modele
+  const { contexte, sortieMax, entreeConseillee = Infinity } = modele
+  const resumerA = Math.min(contexte - sortieMax, Math.floor(entreeConseillee * PART_DE_L_ENTREE_CONSEILLEE))
   return {
     id: modele.modele,
     name: modele.nom,
@@ -153,8 +161,8 @@ function traduire(adresse: string, modele: ModeleAnnonce): ModeleMoteur {
     interleaved: modele.champReflexion ?? false,
     limit: {
       context: contexte,
-      // Le moteur en retire la même réserve : il résume donc à `contexte - sortieMax`, avant que le serveur refuse.
-      input: contexte - sortieMax + Math.min(RESERVE_DU_MOTEUR, sortieMax),
+      // Le moteur en retire la même réserve : il résume donc avant que le serveur refuse, ou que le prix monte.
+      input: resumerA + Math.min(RESERVE_DU_MOTEUR, sortieMax),
       output: sortieMax,
     },
     provider: { npm: PAQUETS[modele.format], api: `${adresse}/v1/${modele.fournisseur}` },

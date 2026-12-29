@@ -107,6 +107,18 @@ describe("kua modeles du serveur", () => {
     expect(seul({ sortieMax: 128_000 })?.limit).toEqual({ context: 300_000, input: 192_000, output: 128_000 })
   })
 
+  it("fait résumer un dixième avant l'entrée conseillée par le serveur, jamais plus tard que sans elle", () => {
+    // Le moteur retire sa réserve de `input` : il résume à 90 000, puis à 260 000 (300 000 moins la sortie).
+    expect(seul({ entreeConseillee: 100_000 })?.limit).toEqual({ context: 300_000, input: 110_000, output: 40_000 })
+    expect(seul({ entreeConseillee: 100_000, sortieMax: 700 })?.limit).toEqual({ context: 300_000, input: 90_700, output: 700 })
+    expect(seul({ entreeConseillee: 900_000 })?.limit).toEqual({ context: 300_000, input: 280_000, output: 40_000 })
+  })
+
+  it("ignore une entrée conseillée illisible ou trop courte, sans perdre le modèle ni résumer sans fin", () => {
+    for (const entreeConseillee of [0, -1, 1.5, "100000", 49_999])
+      expect(seul({ entreeConseillee })?.limit).toEqual({ context: 300_000, input: 280_000, output: 40_000 })
+  })
+
   it("écrit chaque niveau annoncé dans la langue de sa forme", () => {
     const reflexion = { niveaux: ["high"], interrupteur: false }
     expect(variantes("openai", reflexion)).toEqual({

@@ -1,0 +1,131 @@
+name: Kua - banc public (exercice d'exemple, fausse IA)
+
+# Le lanceur de Terminal-Bench (Harbor) installe le moteur de Kua dans la machine d'un exercice a nous, lui donne la
+# consigne, puis notre juge rend une issue sur trois (kua/banc-public/). Aucun secret, aucun appel paye : la fausse IA tourne
+# ici. Lancement a la main uniquement. Mode « verrou » : ne joue rien, rend la liste des dependances de Harbor avec empreintes.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "jouer, ou verrou pour refaire kua/banc-public/harbor.lock.txt"
+        required: true
+        default: jouer
+        type: choice
+        options: [jouer, verrou]
+      extension_run:
+        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot (mode jouer)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verrou:
+    if: ${{ inputs.mode == 'verrou' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HARBOR: "harbor==0.32.0"
+      UV: "uv==0.14.0 --hash=sha256:db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66"
+    steps:
+      - name: Dependances de Harbor, avec empreintes
+        run: |
+          python3.12 -m venv "${RUNNER_TEMP}/uv"
+          echo "${UV}" > "${RUNNER_TEMP}/uv.txt"
+          "${RUNNER_TEMP}/uv/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${RUNNER_TEMP}/uv.txt"
+          echo "${HARBOR}" > "${RUNNER_TEMP}/harbor.in"
+          "${RUNNER_TEMP}/uv/bin/uv" pip compile --quiet --generate-hashes --only-binary :all: --no-header --no-annotate \
+            --python-version 3.12 --python-platform x86_64-manylinux_2_28 "${RUNNER_TEMP}/harbor.in" -o "${RUNNER_TEMP}/harbor.lock.txt"
+          grep -c '^[a-z]' "${RUNNER_TEMP}/harbor.lock.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harbor.lock
+          path: ${{ runner.temp }}/harbor.lock.txt
+          retention-days: 2
+          if-no-files-found: error
+
+  jouer:
+    if: ${{ inputs.mode == 'jouer' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BANC: ${{ github.workspace }}/kua/banc-public
+      SORTIES: ${{ github.workspace }}/sorties-banc
+      PORT: "8787"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre le moteur de Kua pour Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
+        run: |
+          if [[ ! "${EXTENSION_RUN}" =~ ^[1-9][0-9]{0,15}$ ]]; then
+            echo "::error::extension_run n'est pas un identifiant de run"
+            exit 1
+          fi
+          LU="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EXTENSION_RUN}" --jq '[.path, .conclusion, .event, .head_repository.full_name] | join(" ")' )"
+          if [[ "${LU}" != ".github/workflows/kua-extension.yml success workflow_dispatch ${GITHUB_REPOSITORY}" ]]; then
+            echo "::error::Il faut un run reussi de kua-extension.yml, lance a la main dans ce depot. Lu : ${LU}"
+            exit 1
+          fi
+          gh run download "${EXTENSION_RUN}" -R "${GITHUB_REPOSITORY}" -n kua-moteur-linux-x64 -D "${RUNNER_TEMP}/moteur"
+          cd "${RUNNER_TEMP}/moteur"
+          sha256sum --check --strict kua-moteur-linux-x64.tar.gz.sha256
+          {
+            echo "KUA_MOTEUR_ARCHIVE=${PWD}/kua-moteur-linux-x64.tar.gz"
+            echo "KUA_MOTEUR_SOMME=$( cut -d' ' -f1 kua-moteur-linux-x64.tar.gz.sha256 )"
+          } >> "${GITHUB_ENV}"
+
+      - name: Installer Harbor, dependances fixees par empreinte
+        run: |
+          python3.12 -m venv "${RUNNER_TEMP}/harbor"
+          "${RUNNER_TEMP}/harbor/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${BANC}/harbor.lock.txt"
+          "${RUNNER_TEMP}/harbor/bin/harbor" --version
+
+      # Les trois parcours sont independants : un rouge n'empeche pas de lire les autres.
+      - name: "Bonne reponse : comptee juste"
+        run: bash "${BANC}/parcours.sh" bon juste
+
+      - name: "Mauvaise reponse : comptee fausse"
+        if: ${{ !cancelled() }}
+        run: bash "${BANC}/parcours.sh" mauvais fausse
+
+      - name: "Panne : pas pu verifier"
+        if: ${{ !cancelled() }}
+        run: bash "${BANC}/parcours.sh" panne pas-pu-verifier
+
+      # La fausse IA donne une mauvaise reponse, on attend « juste » : le parcours doit sortir 1, ni 0 ni une panne.
+      - name: "Temoin : le parcours sait sortir rouge"
+        if: ${{ !cancelled() }}
+        run: |
+          CODE=0
+          bash "${BANC}/parcours.sh" mauvais juste temoin || CODE=$?
+          if [[ "${CODE}" != 1 ]]; then
+            echo "::error::Le temoin sort ${CODE}, attendu 1"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: banc-public
+          path: ${{ github.workspace }}/sorties-banc
+          retention-days: 2
+          if-no-files-found: warn
