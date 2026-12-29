@@ -360,6 +360,9 @@ describe("kua secrets fichiers", () => {
     const dedans = JSON.stringify({ password: COURT, valeur: AUTRE.slice(0, 9), port: 5432 })
     expect(textes("terraform.tfstate", etat({ secret_string: dedans }))).toEqual([COURT, AUTRE.slice(0, 9)])
     expect(lire("terraform.tfstate", etat({ secret_string: dedans })).map(({ nom }) => nom)).toEqual(["password", "secret_string"])
+    // Une machine ou un utilisateur y restent lisibles : l'agent en a besoin, et leur nom dit qu'ils ne sont pas le secret.
+    const lisibles = { host: "db-prod-1.example.com", username: "equipe2026", dbname: "appli2026" }
+    expect(textes("terraform.tfstate", etat({ secret_string: JSON.stringify({ ...lisibles, password: COURT }) }))).toEqual([COURT])
     // Sous un nom qui ne dit rien, il faut toujours un nom parlant dedans.
     expect(textes("terraform.tfstate", etat({ contenu: dedans }))).toEqual([COURT])
     for (const debut of ["[", "{"]) expect(textes("secrets.json", JSON.stringify({ password: debut + COURT }))).toEqual([debut + COURT])
