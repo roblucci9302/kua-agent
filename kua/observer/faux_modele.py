@@ -60,6 +60,8 @@ réécrire encore fautif (après ATTENTE_ERREUR_S) tant que le retour de l'outil
 TENTATIVES_MAX écritures, puis le corriger ; « -temoin » : le même texte dans un .txt.
 « secrets » (kua/ecran/secrets.mjs) : copier le fichier de secrets, lire la copie, puis dire si la valeur est arrivée ;
 « -temoin » : la même chose sur un fichier ordinaire.
+« completion » (kua/ecran/completion.mjs) : la suite du code demandée pendant la frappe, sans outil ; le mot est en commentaire
+dans le fichier tapé, et la suite dépend de la ligne du curseur (SUITES_COMPLETION). Sa ligne de journal porte « completion ».
 Chaque requête est journalisée (JSON par ligne, corps compris, statut HTTP rendu, empreinte SHA-256 de
 l'en-tête Authorization reçu, jamais sa valeur) ; GET /etat rend les compteurs.
 Avec --usage-sur-demande (essais de la passerelle, M3), un flux ne porte l'usage que si la requête le
@@ -379,6 +381,19 @@ DELAI_GESTE_S = 0.5
 DELAI_SUITE_S = 3
 
 
+# La complétion pendant la frappe (kua/ecran/completion.mjs, qui compare ces textes). Le curseur est marqué par le moteur
+# (opencode/src/kua/completion.ts).
+MOT_COMPLETION = "kua-scenario:completion"
+BALISE_CURSEUR = "<<curseur-"
+SUITES_COMPLETION = {"const total = ": "prix * quantite", "const taxe = ": "total * 0.2", "const net = ": "total - taxe"}
+SUITE_PAR_DEFAUT = "prix * quantite"
+
+
+def _decider_completion(question):
+    ligne = question.split(BALISE_CURSEUR, 1)[0].rsplit("\n", 1)[-1]
+    return _texte_simple(SUITES_COMPLETION.get(ligne, SUITE_PAR_DEFAUT), completion=True)
+
+
 def _texte_simple(texte, **reste):
     return {"type": "texte", "texte": texte, "fin": False, "absent": [], **reste}
 
@@ -643,6 +658,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
     if _est_un_resume(corps):
         return _decider_resume(corps)
     question = _texte_du_scenario(corps)
+    if MOT_COMPLETION in question:
+        return _decider_completion(question)
     if MOT_SCENARIO_TEMOIN_RESEAU in question:
         if "bash" not in _outils_proposes(corps) or _resultats_depuis_la_demande(corps):
             return _texte_simple("Témoin lancé.")
@@ -896,6 +913,8 @@ def _gestionnaire(etat):
                 # Corps entier : le banc d'essai y cherche ce qui ne doit pas parvenir au modèle.
                 "corps": corps,
             })
+            if decision.get("completion"):
+                entree["completion"] = True
             ident = "faux-" + str(etat.noter(entree))
             usage = _usage_demande(corps) or not etat.usage_sur_demande
             if decision["type"] == "refus":
