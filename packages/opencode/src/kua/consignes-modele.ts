@@ -30,6 +30,9 @@ const CODE_DE_KILO =
   "Ensure that your changes are compatible with the existing codebase and that they follow the project's coding standards and best practices."
 /** Pour toutes les IA : ce qui rend un projet facile à reprendre. Mesuré par `kua/qualite`. */
 const BIEN_RANGE = `Follow the project's structure and conventions. In new code: one responsibility per file, named after its domain, files under 300 lines, functions under 50; if the user names the file that exports the API, keep it thin. Write each rule, type and constant once. Never bypass the type checker (\`any\`, \`!\`) or hide a failure. Tests check exact values, both sides of each limit and each refusal.`
+/** Pour toutes les IA : elles disaient « fini » en n'ayant contrôlé que le cas sous leurs yeux (notes du banc public). */
+const VERIFIER =
+  "After changing code and before saying you are done, reread the request and check each requirement by running it, also on valid inputs you were not given, limits and refusals. Fix what fails; say what you could not check."
 
 // Une retouche par ligne : [passage exact de Kilo, ce qui le remplace].
 type Passage = readonly [de: string, par: string]
@@ -68,7 +71,12 @@ const PASSAGES: Record<string, readonly Passage[]> = {
       "You are Kilo, a highly skilled software engineer with extensive knowledge in many programming languages, frameworks, design patterns, and best practices.",
       `${IDENTITE}\n\n${CAPACITES}`,
     ],
-    [CODE_DE_KILO, BIEN_RANGE],
+    [CODE_DE_KILO, `${BIEN_RANGE}\n- ${VERIFIER}`],
+    // Même règle en plus court : la place va au contrôle avant « fini ».
+    [
+      "You are STRICTLY FORBIDDEN from starting your messages with \"Great\", \"Certainly\", \"Okay\", \"Sure\". You should NOT be conversational in your responses, but rather direct and to the point. For example you should NOT say \"Great, I've updated the CSS\" but instead something like \"I've updated the CSS\". It is important you be clear and technical in your messages.",
+      "Be direct, clear and technical, not conversational: never start a message with \"Great\", \"Certainly\", \"Okay\" or \"Sure\".",
+    ],
   ],
   "anthropic.txt": [
     ...ANTHROPIC_ET_CODEX,
