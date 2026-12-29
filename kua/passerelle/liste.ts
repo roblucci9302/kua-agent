@@ -2,7 +2,7 @@
 // Chaque champ est nommé ici : ni prix, ni note, ni réserve sur un modèle ne peuvent sortir de la table par recopie.
 import { contexteAccepte } from "./demande.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
-import { aPrixComplet, coutReel, entreeAvantHausse, estAbordable, estOuvert } from "./prix.ts"
+import { aPrixComplet, coutReel, estAbordable, estOuvert } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { NomFormat, NomFournisseur, Plafonds, Usage } from "./types.ts"
 
@@ -12,8 +12,6 @@ export type ModeleAnnonce = Pick<
 > & {
   format: NomFormat
   modele: string
-  /** Au-delà, la même demande consomme la limite plus vite : l'agent a intérêt à résumer avant. */
-  entreeConseillee?: number
   /** Combien de fois plus vite que le moins cher des modèles servis. Une indication : la limite se décompte au coût réel. */
   vitesse: number
 }
@@ -45,8 +43,6 @@ export function annoncerModeles(
   const reference = Math.min(...servis.map(coutType))
   return servis.map((modele) => {
     const { champReflexion, reflexion } = modele
-    const contexte = contexteAccepte(modele, plafonds)
-    const entreeConseillee = entreeAvantHausse(modele, contexte - modele.sortieMax)
     return {
       fournisseur: modele.fournisseur,
       format: FOURNISSEURS[modele.fournisseur].format,
@@ -54,8 +50,7 @@ export function annoncerModeles(
       nom: modele.nom,
       role: modele.role,
       sortieMax: modele.sortieMax,
-      contexte,
-      ...(entreeConseillee === undefined ? {} : { entreeConseillee }),
+      contexte: contexteAccepte(modele, plafonds),
       outils: modele.outils,
       images: modele.images,
       pdf: modele.pdf,
