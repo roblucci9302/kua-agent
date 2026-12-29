@@ -562,7 +562,8 @@ Ajouté :
   `browser-network`.
 - Réponse coupée par sa longueur maximale : `packages/opencode/src/kua/reponse-coupee.ts`, appelé par `session/prompt.ts`
   (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
-  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
+  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste si tout échoue, traduit à l'affichage
+  (`kilo-ui/src/kua/coupure.ts`).
 - Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
   zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits, une liste reformulée, le même fichier relu ailleurs) arrêtent le tour (essais
@@ -2150,3 +2151,9 @@ revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Ki
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
 `core/src/ripgrep/binary.ts` est celle de `RG_VERSION` de `kua/construire-extension.sh` (sinon changer version et empreinte), puis
 reconstruire et réassembler.
+
+- Textes restés en anglais ou mal accordés (essais `tests/unit/kua/textes-restants.test.ts`), écarts `kua_change` :
+  `context/language.tsx` passe le compte à `modeleKua` (« 1 fichier modifié », clés `kua.un.<clé>`) ; `ChatView.tsx`
+  (info-bulle des modifications) ; `diff/DiffViewerProvider.ts` (titre de la vue) ; `kilo-ui/src/components/diff.tsx`
+  (lignes repliées, écrites en dur par `@pierre/diffs` : remplacées à l'affichage par `kua/separateurs.ts`) ;
+  `kilo-ui/src/components/message-part.tsx` (réponse coupée, `kua/coupure.ts`).

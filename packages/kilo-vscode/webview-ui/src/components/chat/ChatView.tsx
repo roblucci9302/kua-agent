@@ -253,11 +253,11 @@ export const ChatView: Component<ChatViewProps> = (props) => {
     if (!stats?.files) return language.t("sidebar.session.showChanges.tooltip.empty")
     return (
       <span class="session-changes-tooltip">
-        <span>{stats.files === 1 ? "1 file changed" : `${stats.files} files changed`}</span>
+        <span>{language.t("session.review.filesChanged", { count: stats.files }) /* kua_change */}</span>
         <span class="session-changes-tooltip-separator">·</span>
         <span class="session-diff-add">+{stats.additions}</span>
         <span class="session-diff-del">-{stats.deletions}</span>
-        <span>Open the changes view.</span>
+        <span>{language.t("kua.modifs.ouvrir") /* kua_change */}</span>
       </span>
     )
   }

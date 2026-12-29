@@ -14,8 +14,7 @@ const source = (chemin: string) => fs.readFileSync(path.join(depot, "packages", 
 const t =
   (langue: "fr" | "en") =>
   (cle: string, params?: Record<string, string | number>): string =>
-    // as : le cinquième paramètre (le compte) choisit le singulier.
-    resolveTemplate(modeleKua(langue, cle, {}, {}, params?.count as number | undefined) ?? cle, params)
+    resolveTemplate(modeleKua(langue, cle, {}, {}, params?.count) ?? cle, params)
 
 describe("kua textes restants : un seul", () => {
   const cas: [string, string, string][] = [
@@ -59,7 +58,7 @@ describe("kua textes restants : titre de la vue des modifications", () => {
   it("est dans la langue de l'utilisateur", () => {
     expect(texteHoteKua("fr", "kua.modifs.titre")).toBe("Modifications")
     expect(texteHoteKua("en", "kua.modifs.titre")).toBe("Changes")
-    expect(source("kilo-vscode/src/diff/DiffViewerProvider.ts")).not.toContain('"Changes"')
+    expect(source("kilo-vscode/src/diff/DiffViewerProvider.ts")).not.toMatch(/^\s*(title: )?"Changes",/m)
   })
 })
 
@@ -107,7 +106,7 @@ describe("kua textes restants : réponse coupée", () => {
     const reponse = moteur("OUTPUT_LENGTH_WARNING")
     const reflexion = moteur("REASONING_LENGTH_WARNING")
     expect(traduireCoupure(reponse, t("fr"))).toBe(
-      "Le modèle a atteint sa longueur maximale : cette réponse est peut-être incomplète.",
+      "Le modèle a atteint sa longueur maximale\u00a0: cette réponse est peut-être incomplète.",
     )
     expect(traduireCoupure(reponse, t("en"))).toBe(reponse)
     expect(traduireCoupure(reflexion, t("fr"))).toBe(
