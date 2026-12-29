@@ -499,6 +499,7 @@ describe("kua completion editeur : cadence", () => {
     expect(moteur.demandes).toHaveLength(2)
     expect(vus.messages).toEqual([])
   })
+
   /** Une demande en route, puis des frappes qui la prolongent : elles l'attendent. */
   async function prolonger(...suites: string[]) {
     const fenetre = await ouvrirRetenue()
@@ -561,16 +562,18 @@ describe("kua completion editeur : cadence", () => {
     await moteur.recues(1)
     await frapper("const b = |")
     await jusquaLEnvoi("const b = ")
-    // La place se libère avant le délai de frappe de la troisième : c'est elle qui part, à la place de la deuxième.
-    const troisieme = await frapper("const c = |")
+    await frapper("const c = |")
+    await jusquaLEnvoi("const c = ")
+    // La place se libère avant le délai de frappe de la dernière : c'est elle qui part, à la place de celle qui attendait.
+    const derniere = await frapper("const d = |")
     moteur.rendre[0]!(suite("1"))
     await moteur.recues(2)
-    await jusquaLEnvoi("const c = ")
+    await jusquaLEnvoi("const d = ")
     ecouler()
-    expect(await troisieme.proposition).toEqual([])
-    await frapper("const d = |")
+    expect(await derniere.proposition).toEqual([])
+    await frapper("const e = |")
     await moteur.recues(3)
-    expect(debuts()).toEqual(["const a = ", "const c = ", "const d = "])
+    expect(debuts()).toEqual(["const a = ", "const d = ", "const e = "])
   })
 
   it("une réponse trop tardive ou un refus ne retiennent pas la position : elle repart", async () => {
