@@ -961,8 +961,10 @@ Modifié :
     dernières réponses, demande en route, recul) et remplace ce qui part : le fichier en cours seulement, vers
     `POST /kua/completion`. Ni barre d'état, ni commande manuelle, ni mesure d'audience, ni crédits, ni presse-papiers, ni extrait
     d'un autre fichier. Rien ne part d'un fichier de secrets, même par un lien, d'un dossier non approuvé, d'un fichier hors du
-    projet ou jamais enregistré : jugé à la frappe, puis juste avant l'envoi. Ni d'un fichier écarté par `.kilocodeignore` ou
-    `.gitignore` : jugé à la frappe seulement.
+    projet ou jamais enregistré : jugé à la frappe, puis juste avant l'envoi. Les noms de fichiers de secrets sont une liste : un nom
+    inconnu d'elle passe. Un fichier écarté par `.kilocodeignore` ne part pas non plus, ni par `.gitignore` quand le projet n'a pas de
+    `.kilocodeignore` (sinon Kilo ne lit plus `.gitignore`) : jugé à la frappe seulement, sur les règles lues à l'ouverture.
+    **À faire avant de l'allumer** : borner le nombre de demandes en route, reculer aussi sur un 424.
     La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
     Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et coupe
     sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `services/autocomplete/index.ts` ;

@@ -12,8 +12,18 @@ export function estFichierDeSecrets(nom: string) {
   return FICHIERS.test(petit) && !MODELE_A_REMPLIR.test(petit)
 }
 
-const FICHIERS_EN_PLUS = /^\.netrc$|\.(?:p8|p12)$|^secrets\.(?:ya?ml|json)$/
-const DOSSIERS = new Set(["secrets", ".ssh"])
+const FICHIERS_EN_PLUS = [
+  /\.env(?:\.|$)|^\.dev\.vars/,
+  /^id_(?:rsa|dsa|ecdsa|ed25519)(?!.*\.pub$)/,
+  /\.(?:p8|p12|pfx|ppk|jks|keystore)$/,
+  /\.(?:tfvars|tfstate)(?:\.|$)/,
+  /^(?:\.git-)?credentials(?:\.(?:ya?ml|toml|ini))?$|^auth\.json$/,
+  /^[._]netrc$|^\.(?:pgpass|pypirc|htpasswd)$/,
+  /^secrets?\.(?:ya?ml|json|toml)$|\.(?:secrets?|token)$/,
+]
+const DOSSIERS = new Set(["secrets", ".ssh", ".aws", ".kube", ".gnupg"])
+/** La copie d'un fichier de secrets en est un : `cle.pem.old`, `id_rsa~`. */
+const COPIE = /(?:\.(?:bak|backup|old|orig)|~)+$/
 const IMPROPRE = /^[a-z][\w+.-]*:|[\0-\x1f\x7f]/
 
 /**
@@ -29,6 +39,8 @@ export function estCheminDeSecrets(relatif: string) {
   // Windows ignore les points et les blancs en fin de nom.
   const noms = ecrits.filter((nom) => nom !== ".").map((nom) => nom.replace(/[. ]+$/, ""))
   if (noms.length === 0 || noms.includes("")) return true
-  const nom = noms.at(-1) ?? ""
-  return estFichierDeSecrets(nom) || FICHIERS_EN_PLUS.test(nom) || noms.some((un) => DOSSIERS.has(un))
+  if (noms.some((un) => DOSSIERS.has(un))) return true
+  const nom = (noms.at(-1) ?? "").replace(COPIE, "")
+  if (MODELE_A_REMPLIR.test(nom)) return false
+  return estFichierDeSecrets(nom) || FICHIERS_EN_PLUS.some((sorte) => sorte.test(nom))
 }
