@@ -94,10 +94,13 @@ const NOM_SUR = /^[\w.-]{1,60}$/
 const marque = (nom: string) => `[valeur de ${NOM_SUR.test(nom) ? nom : "un secret"} masquée par Kua]`
 const MARQUES = /\[valeur de [^\]\n]{1,60} masquée par Kua\]/g
 
-/** Ce qui suit une coupure : la fin du texte, ou ce que nos outils écrivent là où ils coupent. */
-const APRES_COUPURE = /\s*(?:$|\.{3}|…|<shell_metadata>)/y
+/**
+ * Ce qui suit une coupure : la fin du texte, ou ce que nos outils écrivent là où ils coupent. Elle a pu tomber dans un signe
+ * protégé (`\u0026`), dont il reste un bout.
+ */
+const APRES_COUPURE = /\\*(?:u[\da-fA-F]{0,3})?\s*(?:$|\.{3}|…|<shell_metadata>)/y
 /** Et ce qui la précède ; après « saved to: … », la suite d'une longue sortie reprend n'importe où. */
-const AVANT_COUPURE = /(?:^|\.{3}|…|(?:saved to: [^\n]*|view specific sections\.|to save context\.))\s*$/
+const AVANT_COUPURE = /(?:^|\.{3}|…|(?:saved to: [^\n]*|view specific sections\.|to save context\.))\s*u?[\da-fA-F]{0,4}$/
 const REGARD_MAX = 1_000
 /** Un mot ordinaire par lequel commence une valeur. */
 const MOT_SEUL = /^\p{Ll}{1,11}$/u
@@ -132,7 +135,8 @@ const SIGNES: Readonly<Record<string, string>> = { b: "\b", f: "\f", n: "\n", r:
 
 /**
  * Ce texte tel qu'un programme le lirait, et la place d'où vient chacun de ses caractères. Go et .NET codent `&`, `<` et `>`, PHP
- * protège `/`, Python code les accents : une seule lecture les défait tous, sans garder une valeur sous chaque écriture.
+ * protège `/`, Python code les accents : une seule lecture les défait tous, sans garder une valeur sous chaque écriture. Une barre
+ * seule disparaît : `\\\u0026` est une barre puis `&`, et rien ne dit où l'une finit.
  */
 function deplier(texte: string) {
   const places = new Uint32Array(texte.length + 1)
@@ -143,10 +147,13 @@ function deplier(texte: string) {
     morceaux.push(texte.slice(ici, fin))
     for (; ici < fin; ici++) places[long++] = ici
   }
-  for (const { 0: ecrit, 1: nombre, 2: signe = "\\", index } of texte.matchAll(PROTEGE)) {
+  for (const { 0: ecrit, 1: nombre, 2: signe, index } of texte.matchAll(PROTEGE)) {
     copier(index)
-    places[long++] = index
-    morceaux.push(nombre ? String.fromCharCode(Number.parseInt(nombre, 16)) : (SIGNES[signe] ?? signe))
+    const lu = nombre ? String.fromCharCode(Number.parseInt(nombre, 16)) : signe && (SIGNES[signe] ?? signe)
+    if (lu) {
+      places[long++] = index
+      morceaux.push(lu)
+    }
     ici = index + ecrit.length
   }
   copier(texte.length)
