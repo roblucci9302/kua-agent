@@ -558,6 +558,7 @@ const layer = Layer.effect(
             outputTokenMax: flags.outputTokenMax,
             messages: selected.head,
             prompt: render,
+            stepsKept: suite !== undefined, // kua_change
             target: processor.message,
             updateMessage: session.updateMessage,
             updatePart: session.updatePart,

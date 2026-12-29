@@ -92,6 +92,7 @@ export namespace KiloCompactionChunks {
     cfg: Config.Info
     messages: MessageV2.WithParts[]
     prompt: (context: string[]) => string
+    stepsKept?: boolean // kua_change
     target: MessageV2.Assistant
     outputTokenMax?: number
     updateMessage: UpdateMessage
@@ -436,7 +437,8 @@ export namespace KiloCompactionChunks {
       }
 
       const final =
-        chunks.length === 1 && (yield* large({ messages: chunks[0].messages, model: input.model, size }))
+        // kua_change: this shortcut never sends `prompt`, so it would lose the steps kept after the summary
+        !input.stepsKept && chunks.length === 1 && (yield* large({ messages: chunks[0].messages, model: input.model, size }))
           ? partial[0]
           : yield* reduce({ ...input, summaries: partial.map((item) => item.output!), depth: 0 })
       if (!final || final.result !== "continue" || !final.output) {

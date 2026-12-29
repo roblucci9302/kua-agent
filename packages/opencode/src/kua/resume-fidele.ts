@@ -10,6 +10,10 @@ const SUITE = "…"
 /** Où un appel dit sur quoi il porte, du plus parlant au moins parlant. Jamais un champ qui porte un contenu. */
 const CIBLES = ["filePath", "path", "command", "pattern", "url", "query", "description"] as const
 const CHEMINS: readonly string[] = ["filePath", "path"]
+/** Tout ce qu'un modèle peut lire comme un retour à la ligne. */
+const FIN_DE_LIGNE = /[\r\n\u2028\u2029]/
+/** Un nom de fichier ou une adresse, écrits par d'autres, ne doivent ni fermer ni rouvrir la section. */
+const BALISE = /<(?=\s*\/?\s*kept-steps)/gi
 const FICHIER_DE_PATCH = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
 
 /** La marque d'une sortie coupée pour le résumé. Elle reste vraie si la sortie était déjà tronquée par l'outil. */
@@ -18,7 +22,7 @@ export const marqueDeCoupure = (omis: number) =>
 
 /** Une ligne bornée : d'un chemin on garde la fin (le nom du fichier), du reste le début. */
 function borner(texte: string, chemin: boolean) {
-  const ligne = texte.trim().split("\n")[0]!.trim()
+  const ligne = texte.trim().split(FIN_DE_LIGNE)[0]!.trim().replace(BALISE, "")
   if (ligne.length <= MAX_CIBLE) return ligne
   if (chemin) return SUITE + ligne.slice(-MAX_CIBLE)
   return TextStream.safeSlice(ligne, MAX_CIBLE) + SUITE
