@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (reprendre mes réglages) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : le réglage que j'avais ici manque au départ",
+      "attendu": "ROUGE sur « réglage déjà posé dans Kua : inchangé »",
+      "mode": "agent-reprise-reglages-temoin",
+      "langue": "fr"
+    }
+  ]
+}
