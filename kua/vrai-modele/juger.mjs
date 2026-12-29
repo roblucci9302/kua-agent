@@ -2,7 +2,7 @@
 // Juge les tâches jouées par jouer.mjs, sur des faits : les fichiers laissés, et des essais que l'agent n'a jamais pu lire,
 // posés dans une copie du projet une fois son travail fini. Ce que dit le modèle n'est lu que pour la question, où la
 // réponse est le travail demandé ; le montant attendu est recalculé par le code du projet d'origine.
-// Usage : node juger.mjs <résultats> <modèle de choix.json, ou faux> <tâches> [<uid> <gid>]   (uid, gid : sous qui jouer le code de l'agent)
+// Usage : node juger.mjs <résultats> <modèle ou équipe de choix.json, faux ou faux-equipe> <tâches> [<uid> <gid>]   (uid, gid : sous qui jouer le code de l'agent)
 // Trois verdicts par tâche : reussi, rate, pas-verifie. Sortie : 0 tout réussi, 1 une ratée, 3 aucune ratée mais une pas vérifiée.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -11,8 +11,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { jugesDeCapacite } from "./caches/juges.mjs";
-import { rendreHtml, rendreResume } from "./rapport.mjs";
-import { TACHES, departDuBanc, supprime } from "./taches.mjs";
+import { equipeDe, rendreHtml, rendreResume } from "./rapport.mjs";
+import { TACHES, TACHE_CONTROLE, departDuBanc, supprime } from "./taches.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DELAI_ESSAIS_MS = 60_000;
@@ -219,10 +219,15 @@ export function empechement({ fin, panne, passerelleTombee, sansReponseMs = 0, d
   return null;
 }
 
+/** L'équipe n'a servi à rien : ce que le grand a fait seul ne dit rien d'elle. Le contrôle de la clé, lui, ne délègue rien. */
+const rienDelegue = (id, { parModele }, petit) => id !== TACHE_CONTROLE.id && !(parModele?.[petit]?.avecOutils > 0);
+
+// petit : l'identifiant du petit modèle quand une équipe a joué ; absent sinon.
 // etapes : pour une tâche à plusieurs demandes, le projet à la fin de chacune, dans l'ordre ; absent si elle n'a pas été jouée.
-export function jugerTache(id, { avant, apres, etapes, mesures, dossier, options }) {
+export function jugerTache(id, { avant, apres, etapes, mesures, dossier, options, petit }) {
   const raison = mesures ? empechement(mesures) : "la tâche n'a laissé aucune mesure";
   if (raison) return { verdict: PAS_VERIFIE, raison, faits: [] };
+  if (petit && rienDelegue(id, mesures, petit)) return { verdict: PAS_VERIFIE, raison: "l'équipe n'a rien confié au petit modèle", faits: [] };
   const arrets = { repos: "l'agent a fini", question: "il attend une réponse de l'utilisateur", erreur: `Kua montre une erreur : ${mesures.erreur}`, delai: "pas fini à temps" };
   // Sans projet à lire, rien à juger : ce n'est ni le travail de l'agent réussi, ni raté.
   if (id in CAPACITES && apres.size === 0) return { verdict: PAS_VERIFIE, raison: "le projet laissé par l'agent est absent ou illisible", faits: [] };
@@ -242,6 +247,7 @@ function lireMesures(dossier) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [, , resultats, mode, liste, uid, gid] = process.argv;
   const options = uid === undefined ? {} : { uid: Number(uid), gid: Number(gid) };
+  const petit = equipeDe(mode)?.petit.id;
   const taches = liste.split(",").map((id) => {
     const dossier = join(resultats, "taches", id);
     const mesures = lireMesures(dossier);
@@ -252,7 +258,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     // Le compte rendu dit d'où l'agent est parti quand plusieurs départs sont possibles.
     const depart = id === "evolution" ? { depart: posee.projet } : {};
     const etapes = tache?.demandes?.map((_, rang) => lireSiLa(join(dossier, "etapes", String(rang + 1))));
-    return { id, capacite: tache?.capacite, ...depart, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(posee), apres, etapes, mesures, dossier, options }) };
+    return { id, capacite: tache?.capacite, ...depart, ...mesures, lectures: compterLectures(mesures?.cartes), ...jugerTache(id, { avant: projetDeTache(posee), apres, etapes, mesures, dossier, options, petit }) };
   });
   const rapport = { mode, date: new Date().toISOString(), taches };
   writeFileSync(join(resultats, "rapport.json"), JSON.stringify(rapport, null, 2));
