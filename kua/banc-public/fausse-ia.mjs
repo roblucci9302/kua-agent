@@ -12,6 +12,8 @@ import { evenementsDe } from "../vrai-modele/faux-anthropic.mjs";
 
 const CONSIGNE = readFileSync(new URL("./exercice/instruction.md", import.meta.url), "utf8").trim();
 const FICHIER = "/app/bonjour.txt";
+/** Début de l'identité donnée au modèle par src/kua/consignes-modele.ts : sans elle, ce n'est pas Kua qui passe l'examen. */
+const IDENTITE = "You are Kua";
 const CONTENUS = { bon: "bonjour de kua\n", mauvais: "au revoir\n" };
 const MODES = [...Object.keys(CONTENUS), "panne"];
 /** Lu par kua/vrai-modele/credit.mjs, comme chez OpenRouter. */
@@ -31,6 +33,8 @@ export function decider(corps, mode) {
   // La demande annexe du titre porte la consigne, sans outil.
   if (!corps.tools?.length) return { texte: "Fichier de bonjour" };
   if (!corps.tools.some((outil) => nomDe(outil) === "write")) return { refus: "demande inconnue : pas d'outil d'ecriture" };
+  const consignes = [...blocs(corps.system), ...messages.filter(({ role }) => role === "system").flatMap(({ content }) => blocs(content))];
+  if (!consignes.some(({ text }) => text?.includes(IDENTITE))) return { refus: "le moteur tourne sans les consignes de Kua" };
   const fait = messages.slice(rang + 1).some(rendUnOutil);
   return fait ? { texte: "Fini." } : { outil: { name: "write", input: { filePath: FICHIER, content: CONTENUS[mode] } } };
 }
