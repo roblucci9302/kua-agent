@@ -8,6 +8,7 @@
   "modalities": { "input": ["text", "image"], "output": ["text"] },
   "interleaved": "reasoning_content",
   "limit": { "context": 232000, "input": 220000, "output": 32000 },
+  "options": { "reasoningEffort": "max" },
   "variants": {
     "none": { "reasoningEffort": "none" },
     "low": { "reasoningEffort": "low" },
