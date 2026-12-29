@@ -34,6 +34,8 @@ export type Dependances = {
   dureeMaxMs?: number
   /** Comptes sur invitation. Absent : seuls les jetons du magasin ouvrent, et les routes de compte n'existent pas. */
   connexion?: Connexion
+  /** Banc public seulement : le coût écrit par le fournisseur règle la demande, même plus bas que la table. Faux par défaut. */
+  coutEcritFaitFoi?: boolean
 }
 
 type Outils = Required<Omit<Dependances, "connexion">> & Pick<Dependances, "connexion">
@@ -101,12 +103,12 @@ function coutInterrompu({ modele, montant, sortie }: DemandePrete, annonce: Entr
 
 /**
  * Le montant qui compte. Un coût écrit par le fournisseur ne peut que l'augmenter : plus bas, il est noté sans relâcher le
- * plafond ; plus haut, il compte et se dit.
+ * plafond ; plus haut, il compte et se dit. `faitFoi` : il compte même plus bas, sauf nul, qui viderait le plafond de son sens.
  */
-function retenir(calcule: number, duFournisseur: number | undefined): Partial<EntreeJournal> & { coutNanodollars: number } {
+function retenir(calcule: number, duFournisseur: number | undefined, faitFoi: boolean): Partial<EntreeJournal> & { coutNanodollars: number } {
   if (duFournisseur === undefined) return { coutNanodollars: calcule }
   return {
-    coutNanodollars: Math.max(calcule, duFournisseur),
+    coutNanodollars: faitFoi && duFournisseur > 0 ? duFournisseur : Math.max(calcule, duFournisseur),
     coutFournisseurNanodollars: duFournisseur,
     ...(duFournisseur - calcule > ECART_D_ARRONDI ? { coutAnormal: true } : {}),
   }
@@ -124,7 +126,7 @@ async function regler(
   const interrompue = usageFinal === undefined
   const usage = usageFinal ?? { ...USAGE_NUL }
   const calcule = usageFinal ? coutReel(prete.modele, usageFinal) : coutInterrompu(prete, compteur?.annonce())
-  const couts = retenir(calcule, compteur?.coutFournisseur())
+  const couts = retenir(calcule, compteur?.coutFournisseur(), outils.coutEcritFaitFoi && !interrompue)
   const entree: EntreeJournal = { ...connu, evenement: "fin", usage, ...couts, interrompue, ...fin }
   try {
     await outils.magasin.regler(id, { usage, cout: couts.coutNanodollars, interrompue })
@@ -305,6 +307,7 @@ export function creerPasserelle(dependances: Dependances): (requete: Request) =>
     horloge: () => new Date(),
     ouverts: OUVERTS,
     dureeMaxMs: DUREE_MAX_MS,
+    coutEcritFaitFoi: false,
     ...dependances,
   }
   const { connexion, horloge, journal } = outils

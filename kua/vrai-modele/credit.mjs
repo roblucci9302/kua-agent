@@ -11,8 +11,8 @@ const refuser = (raison) => ({ verdict: "refuse", raison });
 const inconnu = (raison) => ({ verdict: "pas-verifie", raison });
 const estMontant = (valeur) => typeof valeur === "number" && Number.isFinite(valeur);
 
-/** `limiteMax` : la plus haute limite permise sur la clé ; `plafond` : ce que ce lancement peut dépenser. En dollars. */
-export async function lireCredit({ adresse, cle, limiteMax, plafond, appeler = fetch, delaiMs = DELAI_MS }) {
+/** `limiteMax` : la plus haute limite permise sur la clé ; `plafond` : ce que ce lancement peut dépenser ; `plancher` : ce qui doit rester après lui. En dollars. */
+export async function lireCredit({ adresse, cle, limiteMax, plafond, plancher = 0, appeler = fetch, delaiMs = DELAI_MS }) {
   let statut;
   let texte;
   try {
@@ -37,5 +37,6 @@ export async function lireCredit({ adresse, cle, limiteMax, plafond, appeler = f
   if (recharge !== null) return refuser("la limite de la clé se recharge : elle ne borne pas le total");
   if (!(limite <= limiteMax)) return refuser(`la limite de la clé est de ${enDollars(limite)}, ${enDollars(limiteMax)} au plus sont permis`);
   if (!(reste >= plafond)) return refuser(`il reste ${enDollars(reste)} sur la clé, moins que le plafond de ce lancement (${enDollars(plafond)}) ; l'abaisser`);
+  if (!(reste >= plafond + plancher)) return refuser(`il reste ${enDollars(reste)} sur la clé : ce lancement (${enDollars(plafond)}) entamerait la réserve de ${enDollars(plancher)}`);
   return { verdict: "bon", limiteDollars: limite, resteDollars: reste };
 }
