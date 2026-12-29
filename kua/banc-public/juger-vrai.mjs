@@ -82,10 +82,12 @@ const FAUTES_DU_MOTEUR = ["kua_contexte", "kua_demande", "kua_route"];
 const enPanne = ({ evenement, code, interrompue, clientParti }) =>
   clientParti !== true && !FAUTES_DU_MOTEUR.includes(code) && (evenement !== "fin" || code !== undefined || interrompue === true);
 
-/** Les vérifications de l'exercice, au format CTRF quand il en écrit un : des nombres, jamais leurs noms. */
+/** Les vérifications de l'exercice, au format CTRF quand il en écrit un : des nombres et des rangs, jamais leurs noms. */
 function lireVerifications(dossier) {
-  const { passed: passees, failed: ratees } = enJson(lireSur(join(dossier, "verifier", "ctrf.json")) ?? "")?.results?.summary ?? {};
-  return Number.isSafeInteger(passees) && Number.isSafeInteger(ratees) ? { passees, ratees } : null;
+  const { summary, tests } = enJson(lireSur(join(dossier, "verifier", "ctrf.json")) ?? "")?.results ?? {};
+  const { passed: passees, failed: ratees } = summary ?? {};
+  if (!Number.isSafeInteger(passees) || !Number.isSafeInteger(ratees)) return null;
+  return { passees, ratees, rangs: (Array.isArray(tests) ? tests : []).flatMap((un, rang) => (un?.status === "failed" ? [rang + 1] : [])) };
 }
 
 /** « bash+ » réussi, « bash- » raté, « bash? » ni l'un ni l'autre ; `null` : trace pas lue. */
@@ -137,7 +139,7 @@ function rediger(nom, lu) {
     `coût : ${enTexte(lu.coutDollars, (cout) => `${cout.toFixed(2).replace(".", ",")} $`)}${lu.sansCoutEcrit > 0 ? `, dont ${lu.sansCoutEcrit} demande(s) au prix de notre table` : ""}`,
     `durée de l'agent : ${enTexte(lu.dureeSecondes, (secondes) => `${Math.round(secondes / 60)} min`)}`,
     `demandes : ${lu.demandes}, dont ${lu.resumes} résumé(s) de la conversation, ${lu.pannes} en panne chez le fournisseur ou la passerelle ; effort : ${lu.efforts.join(", ") || "pas lu"}`,
-    `vérifications de l'exercice : ${enTexte(lu.verifications, ({ passees, ratees }) => `${passees} passée(s), ${ratees} ratée(s)`)}`,
+    `vérifications de l'exercice : ${enTexte(lu.verifications, ({ passees, ratees, rangs }) => `${passees} passée(s), ${ratees} ratée(s)${rangs.length > 0 ? `, n° ${rangs.join(", ")}` : ""}`)}`,
     "sorties vers les services de Kilo : pas vérifié ici, l'exercice a internet",
     `outils : ${enTexte(lu.outils, (outils) => (outils.length > 0 ? `${outils.length} : ${outils.join(" ")}` : "aucun"))}`,
   ];
