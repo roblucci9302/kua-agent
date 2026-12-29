@@ -419,7 +419,8 @@ describe("kua completion editeur : secrets", () => {
     }
     expect(extraire("../../../src/kua/completion-secrets.ts")).toBe(extraire("../../../../opencode/src/kua/secrets.ts"))
     const chemins = [".env", "src/.ENV.local", "cle.pem", "a.key", ".npmrc", ".netrc", "a/secrets/b.ts", ".ssh/config", "", "../a.ts"]
-    const ordinaires = ["src/a.ts", ".env.example", "secret.ts", "docs/secrets.md"]
+    chemins.push("prod.env", "id_rsa", "infra/prod.tfvars", "cle.pem.old", ".aws/credentials")
+    const ordinaires = ["id_rsa.pub", "prod.env.example", "src/a.ts", ".env.example", "secret.ts", "docs/secrets.md"]
     for (const chemin of [...chemins, ...ordinaires]) {
       expect([chemin, deLEditeur.estCheminDeSecrets(chemin)]).toEqual([chemin, duMoteur.estCheminDeSecrets(chemin)])
       expect([chemin, deLEditeur.estCheminDeSecrets(chemin)]).toEqual([chemin, chemins.includes(chemin)])
