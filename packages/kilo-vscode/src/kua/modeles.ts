@@ -127,13 +127,14 @@ function variantes({ format, reflexion }: ModeleAnnonce): Record<string, Variant
 }
 
 /**
- * Les modèles que la complétion pendant la frappe peut prendre, dans l'ordre de la liste : économiques, et dont la réflexion
- * se coupe. Le moteur refuse les autres (packages/opencode/src/kua/completion-route.ts).
+ * Les modèles que la complétion pendant la frappe peut prendre, dans l'ordre de la liste : économiques, et qui ne réfléchissent
+ * pas ou dont la réflexion se coupe. Le moteur refuse les autres (packages/opencode/src/kua/completion-route.ts).
  */
 export function modelesPourCompletion(reponse: unknown): string[] {
   return [...lireListe(reponse)].flatMap(([cle, modele]) => {
     const coupee = variantes(modele)[COUPEE]
-    return modele.role === "economique" && coupee && !coupee.disabled ? [`${FOURNISSEUR_KUA}/${cle}`] : []
+    const sansReflexion = modele.reflexion === undefined || (coupee !== undefined && !coupee.disabled)
+    return modele.role === "economique" && sansReflexion ? [`${FOURNISSEUR_KUA}/${cle}`] : []
   })
 }
 

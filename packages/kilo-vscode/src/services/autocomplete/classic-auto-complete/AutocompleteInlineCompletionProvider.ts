@@ -668,8 +668,7 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
    * Returns true if the user has a positive balance, false otherwise.
    * Returns false on any error (not connected, fetch failed, etc.).
    */
-  // kua_change: `protected`, src/kua/completion.ts ne demande aucun solde
-  protected async hasBalance(): Promise<boolean> {
+  private async hasBalance(): Promise<boolean> {
     try {
       const client = await this.connectionService.getClientAsync()
       const result = await client.kilo.profile().catch(() => null)

@@ -2,7 +2,8 @@
 // à notre route du moteur (`POST /kua/completion`, contrat dans packages/opencode/src/kua/completion-route.ts).
 //
 // Du fournisseur de texte grisé de Kilo, on garde le délai de frappe, les dernières réponses, l'attente d'une demande déjà en
-// route, le saut en milieu de mot et le recul après une panne. On remplace ce qui part, et vers où : le seul fichier en cours,
+// route, le saut en milieu de mot et le recul après une panne. On remplace ce qui part, quand (deux demandes en route au plus,
+// completion-cadence.ts, qui dit aussi quand on se tait), et vers où : le seul fichier en cours,
 // jamais un extrait d'un autre ni le presse-papiers, et rien vers le service de Kilo. Son gestionnaire (barre d'état, commande
 // manuelle, mesure d'audience, crédits) n'est pas créé.
 //
@@ -13,13 +14,20 @@ import { realpath } from "node:fs/promises"
 import * as path from "node:path"
 import * as vscode from "vscode"
 import { z } from "zod"
-import { AutocompleteInlineCompletionProvider } from "../services/autocomplete/classic-auto-complete/AutocompleteInlineCompletionProvider"
+import {
+  AutocompleteInlineCompletionProvider,
+  findMatchingSuggestion,
+} from "../services/autocomplete/classic-auto-complete/AutocompleteInlineCompletionProvider"
+import { extractStatus } from "../services/autocomplete/classic-auto-complete/ErrorBackoff"
+import { autocompleteScope } from "../services/autocomplete/continuedev/core/autocomplete/notebook"
 import {
   contextToAutocompleteInput,
   extractPrefixSuffix,
   type AutocompletePrompt,
 } from "../services/autocomplete/types"
 import type { KiloConnectionService } from "../services/cli-backend"
+import { Places, Silences } from "./completion-cadence"
+import type { Place, Silence } from "./completion-cadence"
 import { estCheminDeSecrets } from "./completion-secrets"
 import { FOURNISSEUR_KUA } from "./modeles"
 
@@ -74,7 +82,21 @@ function lireEchec(statut: number, corps: unknown) {
 /** De chaque côté du curseur. Le moteur coupe bien plus court : ceci épargne seulement l'envoi d'un fichier énorme. */
 const AUTOUR_MAX = 50_000
 
+/** Ce qu'il faut pour demander la suite à cette position. */
+type Frappe = { scope: string; prompt: AutocompletePrompt; prefix: string; suffix: string; langue: string }
+
+const silences = new Silences()
+
+/** Pourquoi le texte grisé se tait, et jusqu'à quand ; `undefined` : il ne se tait pas. */
+export function silenceDeLaCompletion(): Silence | undefined {
+  return silences.lire()
+}
+
 class Completion extends AutocompleteInlineCompletionProvider {
+  private readonly places = new Places()
+  /** La dernière position pour laquelle une suite a été voulue. */
+  private derniere: Frappe | undefined
+
   constructor(
     contexte: vscode.ExtensionContext,
     private readonly connexion: KiloConnectionService,
@@ -112,10 +134,11 @@ class Completion extends AutocompleteInlineCompletionProvider {
       formattedPrefix: prefix.slice(-AUTOUR_MAX),
       prunedSuffix: suffix.slice(0, AUTOUR_MAX),
     }
+    this.derniere = { scope: autocompleteScope(document), prompt, prefix, suffix, langue: document.languageId }
     return { prompt, prefix, suffix }
   }
 
-  /** Une demande partie n'est pas coupée : le moteur la mène au bout de toute façon, et sa réponse peut encore servir. */
+  /** Rend la main quand la réponse est là, ou quand elle ne doit plus paraître. */
   override async fetchAndCacheSuggestion(
     scope: string,
     prompt: AutocompletePrompt,
@@ -123,17 +146,36 @@ class Completion extends AutocompleteInlineCompletionProvider {
     suffix: string,
     langue: string,
   ): Promise<void> {
+    if (silences.lire()) return
+    const place = await this.places.prendre()
+    if (!place) return
+    // Après une attente, c'est la dernière position tapée qui part, si rien ne l'en empêche et si sa suite n'est pas déjà là.
+    const frappe = (place.attendue && this.derniere) || { scope, prompt, prefix, suffix, langue }
+    if (place.attendue && (silences.lire() || this.backoff.blocked() || this.dejaLa(frappe))) return place.rendre()
+    await Promise.race([this.envoyer(frappe, place), place.perimee])
+  }
+
+  private dejaLa({ scope, prefix, suffix }: Frappe) {
+    return findMatchingSuggestion(scope, prefix, suffix, this.suggestionsHistory) !== null
+  }
+
+  /** Une demande partie n'est pas coupée : le moteur la mène au bout de toute façon. Ne lève pas. */
+  private async envoyer({ scope, prompt, prefix, suffix, langue }: Frappe, place: Place): Promise<void> {
     const depart = performance.now()
+    const tour = silences.tour
     try {
       const text = await this.demander(prompt, langue)
       if (text === undefined) return
       this.recordLatency(performance.now() - depart)
-      this.backoff.success()
-      this.updateSuggestions({ text, scope, prefix, suffix })
+      if (tour === silences.tour) this.backoff.success()
+      if (!place.estPerimee()) this.updateSuggestions({ text, scope, prefix, suffix })
     } catch (erreur) {
       // Rien à l'écran : l'utilisateur tape, et la suite reviendra d'elle-même.
-      this.backoff.failure(erreur)
       console.warn("[Kua] complétion :", String(erreur))
+      // D'avant une reconnexion : ne dit rien du compte d'aujourd'hui.
+      if (tour === silences.tour && !silences.noter(extractStatus(erreur))) this.backoff.failure(erreur)
+    } finally {
+      place.rendre()
     }
   }
 
@@ -174,9 +216,9 @@ class Completion extends AutocompleteInlineCompletionProvider {
     return choisir(data?.small_model, possibles)
   }
 
-  /** Limite atteinte (402) : pas de solde à demander, un nouvel essai part toutes les cinq minutes, que notre serveur juge. */
-  protected override async hasBalance() {
-    return true
+  override dispose(): void {
+    this.places.fermer()
+    super.dispose()
   }
 }
 
@@ -186,12 +228,19 @@ export function enregistrerCompletion(contexte: vscode.ExtensionContext, connexi
   const racine = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!racine) return
   const fournisseur = new Completion(contexte, connexion, racine)
-  const reprendre = () => fournisseur.resetBackoff()
+  const reprendre = () => {
+    silences.lever()
+    fournisseur.resetBackoff()
+  }
+  // Le silence d'une fenêtre d'avant.
+  silences.lever()
   contexte.subscriptions.push(
     fournisseur,
     vscode.languages.registerInlineCompletionItemProvider({ scheme: "file" }, fournisseur),
     // Le moteur repart, ou relit ses modèles après une connexion : une panne d'avant ne compte plus.
     { dispose: connexion.onStateChange(reprendre) },
     { dispose: connexion.onEventFiltered((evenement) => evenement.type === "global.disposed", reprendre) },
+    // Un autre compte, ou le même reconnecté.
+    { dispose: connexion.kuaAcces.surPanne(reprendre) },
   )
 }

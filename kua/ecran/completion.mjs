@@ -106,8 +106,8 @@ export function installerCompletion(banc) {
   const surDisque = async (espace, nom, texte) =>
     !!(await banc.attendreValeur(() => lireFichier(join(espace.dossier, nom)).includes(texte), DELAI_GESTE_MS));
 
-  /** Ouvre ce fichier du projet par son nom (Cmd+P), le curseur à la fin. */
-  async function ouvrir(client, nom) {
+  /** Ouvre ce fichier du projet par son nom (Cmd+P), le curseur à la fin de `texte`, son contenu dans l'éditeur. */
+  async function ouvrir(client, nom, texte) {
     const exiger = async (condition, quoi) => {
       if (!(await banc.attendreCondition(client, condition, DELAI_GESTE_MS))) throw banc.panne(`pas pu vérifier : ${nom} ne s'ouvre pas (${quoi})`);
     };
@@ -121,6 +121,12 @@ export function installerCompletion(banc) {
     await exiger(`document.querySelector('.part.editor .tab.active .label-name')?.textContent === ${JSON.stringify(nom)}
       && !!document.activeElement?.closest('.part.editor .monaco-editor')`, "l'éditeur n'a pas le clavier");
     await raccourci(client, "ArrowDown", "ArrowDown", 40);
+    // La barre d'état dit la ligne puis la colonne ; rien n'est tapé avant qu'elle dise la fin du fichier.
+    const lignes = texte.split("\n");
+    const fin = JSON.stringify([lignes.length, lignes.at(-1).length + 1]);
+    await exiger(`(() => { const voulu = ${fin};
+      const lu = (document.getElementById('status.editor.selection')?.textContent ?? '').match(/\\d+/g);
+      return Number(lu?.[0]) === voulu[0] && Number(lu?.[1]) === voulu[1]; })()`, "le curseur n'est pas à la fin du fichier");
   }
 
   // Le texte fantôme de l'éditeur : ses morceaux, blancs retirés (ils y sont insécables).
@@ -138,7 +144,7 @@ export function installerCompletion(banc) {
   /** La première ligne : texte gris, image, Tab, puis le document enregistré. */
   async function premiere({ etat, espace, options }) {
     const client = etat.client;
-    await ouvrir(client, FICHIERS.ordinaire);
+    await ouvrir(client, FICHIERS.ordinaire, CONTENUS.ordinaire);
     await taper(client, LIGNES[0]);
     const gris = await attendreGris(client, LIGNES[0]);
     await banc.imageDe(etat, options, "texte-gris");
@@ -162,7 +168,7 @@ export function installerCompletion(banc) {
     vus.push(await attendreGris(client, LIGNES[1]));
     if (!vus[1]) return juger();
 
-    await ouvrir(client, FICHIERS.secrets);
+    await ouvrir(client, FICHIERS.secrets, CONTENUS.secrets);
     await taper(client, LIGNES[0]);
     await enregistrer(client);
     const envEcrit = await surDisque(espace, FICHIERS.secrets, LIGNES[0]);
@@ -170,7 +176,8 @@ export function installerCompletion(banc) {
     const envGris = !!(await client.evaluer(EXPR_GRIS));
     await banc.imageDe(etat, options, "dans-le-env");
 
-    await ouvrir(client, FICHIERS.ordinaire);
+    // La première ligne acceptée, la deuxième tapée sans l'accepter.
+    await ouvrir(client, FICHIERS.ordinaire, `${CONTENUS.ordinaire}${LIGNES[0]}${SUITES[LIGNES[0]]}\n${LIGNES[1]}`);
     await taper(client, `\n${LIGNES[2]}`);
     vus.push(await attendreGris(client, LIGNES[2]));
     return juger({ envEcrit, envGris });

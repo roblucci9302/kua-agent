@@ -69,15 +69,13 @@ function lireCorps(texte: string) {
 
 const COUPEE = "none"
 
-/** Les réglages de ce modèle, réflexion coupée ; `undefined` si Kua ne le sert pas ou si elle ne se coupe pas. */
+/** Les réglages de ce modèle, sans réflexion ; `undefined` si Kua ne le sert pas ou si elle ne se coupe pas. */
 function reglagesDe(modele: Provider.Model) {
   const coupee = modele.variants?.[COUPEE]
-  if (modele.providerID !== FOURNISSEUR || !coupee) return undefined
-  // Cette seule variante : `smallOptions` prend la première, et un projet peut en ajouter devant.
-  return ProviderTransform.providerOptions(
-    modele,
-    ProviderTransform.smallOptions({ ...modele, variants: { [COUPEE]: coupee } }),
-  )
+  if (modele.providerID !== FOURNISSEUR || (modele.capabilities.reasoning && !coupee)) return undefined
+  // Cette seule variante, ou aucune : `smallOptions` prend la première, et un projet peut en ajouter devant.
+  const variants: NonNullable<Provider.Model["variants"]> = coupee ? { [COUPEE]: coupee } : {}
+  return ProviderTransform.providerOptions(modele, ProviderTransform.smallOptions({ ...modele, variants }))
 }
 
 type Echec = { erreur: "acces" } | { erreur: "fournisseur"; statut: number | null }
