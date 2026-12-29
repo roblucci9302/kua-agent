@@ -16,8 +16,9 @@ const JUSTE = "Exemple : juste avec ${{ matrix.nom }}";
 const HORS_DE_PORTEE = "Cle : hors de portee avec ${{ matrix.nom }}";
 const TABLEAU = "Duel : tableau des douze exercices";
 const PASSAGE = "Passage : ligne rendue, cle hors de portee";
-const SI_LIGNE = "if: ${{ !cancelled() && (steps.jouer.outputs.ligne == 'oui' || steps.sans-passage.outputs.ligne == 'oui') }}";
-const SI_MOTIF = "if: ${{ !cancelled() && steps.passerelle.outputs.motif != '' }}";
+const SI_LIGNE = "if: ${{ always() && (steps.jouer.outputs.ligne == 'oui' || steps.sans-passage.outputs.ligne == 'oui') }}";
+/** Même interrompu : un passage perdu rend sa ligne. Pas si la relecture l'a refusé : il en a déjà une, ou plus rien ne part. */
+const SI_PERDU = "if: ${{ always() && steps.relire.outcome != 'failure' && steps.jouer.outputs.ligne != 'oui' }}";
 const DU_DUEL = ["plan", "protection", "passage", "tableau"];
 
 const sansCommentaires = (texte) => texte.split("\n").filter((ligne) => !/^\s*(#|$)/.test(ligne)).join("\n");
@@ -67,13 +68,20 @@ function manquements(texte) {
     const [passerelle, controle, exercice] = [/vrai\.sh" passerelle/, /vrai\.sh" controler/, /vrai\.sh" jouer/].map((motif) => rang(travail, motif));
     return passerelle > 0 && passerelle < controle && controle < exercice && etapesDe(travail).filter((etape) => /vrai\.sh" passerelle/.test(etape)).length === lancements;
   }), "la preuve entre la passerelle et l'exercice");
-  exiger(rang(plan, /comparer-duel\.mjs" .* --reprise/) > rang(plan, /outils\.sh" lignes/) && rang(plan, /outils\.sh" lignes/) > 0, "une reprise se mérite avant la clé");
+  // La même relecture deux fois : les passages déjà joués ne partent pas ; et juste avant la clé, les lignes du run en cours comprises.
+  const relire = etapesDe(passage).findIndex((etape) => /^ {8}id: relire$/m.test(etape));
+  const relue = etapesDe(passage)[relire] ?? "";
+  exiger(relire > rang(passage, /vrai\.sh" preparer/) && relire < rang(passage, /vrai\.sh" passerelle/) && !/^ {8}if:/m.test(relue)
+    && /outils\.sh" lignes\n.*comparer-duel\.mjs" "\$\{RUNNER_TEMP\}\/lignes" "\$\{GITHUB_SHA\}" --partir "\$\{SERIE\}" "\$\{OUTIL\}" "\$\{EXERCICE\}" "\$\{MODELE\}"$/m.test(relue)
+    && rang(plan, /outils\.sh" lignes[^]*comparer-duel\.mjs" .* --passages /) > 0, "chaque passage relit toutes les lignes avant la clé");
+  exiger(rang(tableau, /outils\.sh" lignes/) > 0 && !/RUNS/.test(net) && !/^ {6}runs:/m.test(net), "aucune liste de runs tapée à la main");
+  exiger(etapesDe(passage).filter((etape) => /vrai\.sh" sans-passage/.test(etape) && etape.includes(SI_PERDU)).length === 1, "un passage perdu rend une ligne");
 
   // Ce qui sort : la ligne du duel, une fois la clé cherchée, même d'un passage rouge ; rien d'autre ne passe outre un échec.
   const depots = DU_DUEL.flatMap((nom) => etapesDe(travaux[nom])).filter((etape) => /upload-artifact/.test(etape));
   exiger(depots.length === 1 && depots[0] === etapesDe(passage).at(-1) && depots[0].includes(SI_LIGNE)
     && /^ {10}path: \$\{\{ runner\.temp \}\}\/depot-duel\/ligne-duel\.json$/m.test(depots[0]) && /^ {10}retention-days: 30$/m.test(depots[0]) && /^ {10}if-no-files-found: error$/m.test(depots[0]), "seule la ligne du duel est déposée");
-  exiger(DU_DUEL.every((nom) => travaux[nom] && !/(always|failure|cancelled|success)\(/.test(travaux[nom].replace(SI_LIGNE, "").replace(SI_MOTIF, ""))), "rien ne passe outre un échec");
+  exiger(DU_DUEL.every((nom) => travaux[nom] && !/(always|failure|cancelled|success)\(/.test(travaux[nom].replace(SI_LIGNE, "").replace(SI_PERDU, ""))), "rien ne passe outre un échec");
   return refus;
 }
 
@@ -104,7 +112,11 @@ for (const [regle, de, vers] of [
   ["les étapes lues par la fiche, sous leur nom exact", TABLEAU, "Tableau"],
   ["aucune étape de la protection ne peut être sautée", `      - name: "${JUSTE}"\n`, `      - name: "${JUSTE}"\n        if: \${{ matrix.outil == 'kua' }}\n`],
   ["la preuve entre la passerelle et l'exercice", 'vrai.sh" controler', 'vrai.sh" autre'],
-  ["une reprise se mérite avant la clé", '--reprise "${OUTIL}"', '"${OUTIL}"'],
+  ["chaque passage relit toutes les lignes avant la clé", '--partir "${SERIE}"', '"${SERIE}"'],
+  ["chaque passage relit toutes les lignes avant la clé", "        id: relire\n", "        id: relire\n        if: ${{ inputs.serie == 'reprise' }}\n"],
+  ["chaque passage relit toutes les lignes avant la clé", '--passages "${SERIE}"', '"${SERIE}"'],
+  ["aucune liste de runs tapée à la main", "          GH_TOKEN: ${{ github.token }}\n", "          GH_TOKEN: ${{ github.token }}\n          RUNS: ${{ inputs.runs }}\n"],
+  ["un passage perdu rend une ligne", "steps.relire.outcome != 'failure' && ", ""],
   ["seule la ligne du duel est déposée", "/depot-duel/ligne-duel.json", "/depot-duel"],
   ["seule la ligne du duel est déposée", "steps.jouer.outputs.ligne == 'oui' || ", ""],
   ["rien ne passe outre un échec", "    if: ${{ inputs.mode == 'duel' && inputs.serie != 'tableau'", "    if: ${{ always() && inputs.mode == 'duel' && inputs.serie != 'tableau'"],
@@ -142,7 +154,7 @@ test("la même limite de temps pour les deux outils : une seule, sans condition 
 
 test("l'archive d'OpenCode est prise à une version fixée, contrôlée par empreinte avant usage", () => {
   const outils = lire("kua/banc-public/outils.sh");
-  assert.match(outils, /^OPENCODE_VERSION=v1\.19\.6$/m);
-  assert.match(outils, /^OPENCODE_SOMME=47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057$/m);
+  assert.match(outils, /^OPENCODE_VERSION=v2\.6\.7$/m);
+  assert.match(outils, /^OPENCODE_SOMME=528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217$/m);
   assert.match(outils, /releases\/download\/\$\{OPENCODE_VERSION\}\/opencode-linux-x64\.tar\.gz"\n +echo "\$\{OPENCODE_SOMME\} .*\| sha256sum --check --strict$/m);
 });

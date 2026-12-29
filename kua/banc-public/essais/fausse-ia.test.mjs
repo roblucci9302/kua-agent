@@ -79,6 +79,14 @@ test("chat : chaque outil a ses consignes et pas celles de l'autre : deux moteur
   assert.throws(() => creerFausseIA("bon"), /outil inconnu/);
 });
 
+test("chat : la recherche web par un service est fermée pour les deux outils : offerte, l'exemple échoue", async () => {
+  for (const [outil, demande] of [["kua", DEMANDE], ["opencode", D_OPENCODE]])
+    await avec("bon", async ({ demander }) => {
+      assert.match((await demander(demande, [...OUTILS, { type: "function", function: { name: "websearch" } }])).erreur, /websearch/);
+      assert.equal((await demander(demande, [...OUTILS, { type: "function", function: { name: "webfetch" } }])).statut, 200);
+    }, outil);
+});
+
 test("chat : l'effort des demandes avec outils est celui de modele.json, pour les deux outils", async () => {
   for (const [outil, demande] of [["kua", DEMANDE], ["opencode", D_OPENCODE]])
     await avec("bon", async ({ demander }) => {

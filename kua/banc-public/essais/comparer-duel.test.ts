@@ -1,11 +1,11 @@
 // kua_change: fichier propre à Kua (banc public). La comparaison du duel Kua contre OpenCode, sur des lignes fabriquées. Coutures :
-// validerLigne et passagesDe de duel.mjs, comparer, reprisePermise et principal de comparer-duel.mjs. Aucun réseau, aucun exercice.
+// validerLigne, passagesDe et sansPassage de duel.mjs, comparer, departPermis et principal de comparer-duel.mjs. Aucun réseau, aucun exercice.
 import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { comparer, hasard, principal, reprisePermise } from "../comparer-duel.mjs"
-import { EXERCICES, MODELE, passagesDe, validerLigne } from "../duel.mjs"
+import { comparer, departPermis, hasard, principal } from "../comparer-duel.mjs"
+import { EXERCICES, MODELE, passagesDe, sansPassage, validerLigne } from "../duel.mjs"
 
 const RACINE = mkdtempSync(path.join(tmpdir(), "kua-duel-"))
 afterAll(() => rmSync(RACINE, { recursive: true, force: true }))
@@ -18,7 +18,7 @@ const MOTIF: Record<string, string> = { juste: "note-1", fausse: "note-0", limit
 
 const ligne = (outil: Outil, exercice: string, issue = "juste", reste: Ligne = {}): Ligne => ({
   outil, exercice, serie: exercice === EXERCICES[0] ? "premier" : "suite", modele: MODELE, commit: COMMIT, empreinte: EMPREINTES[outil],
-  controle: issue === "non-parti" ? "sans-objet" : "hors-de-portee", issue, motif: MOTIF[issue], coutDollars: 0.02, dureeSecondes: 240, demandes: 12,
+  controle: issue === "non-parti" ? "absent" : "bon", issue, motif: MOTIF[issue], coutDollars: 0.02, dureeSecondes: 240, demandes: issue === "non-parti" ? 0 : 12,
   efforts: ["par défaut"], passees: 3, ratees: 0, ...reste,
 })
 /** Les 24 lignes ; `kua` et `opencode` donnent les issues des premiers exercices, « juste » partout ailleurs. */
@@ -88,30 +88,50 @@ describe("banc public duel", () => {
     const [nom] = EXERCICES as [string]
     const reprise = ligne("kua", nom, "juste", { serie: "reprise" })
     for (const lignes of [
-      [...duel(), reprise], [...duel(["limite"]), reprise], [...duel(["fausse"]), reprise], [...duel(["non-parti"]), reprise], [...duel(["panne"]), ligne("kua", nom)],
+      [...duel(), reprise], [...duel(["limite"]), reprise], [...duel(["fausse"]), reprise], [...duel(["panne"]), ligne("kua", nom)],
       [...duel(["panne"]), reprise, reprise], duel().map((une) => (une.exercice === nom && une.outil === "kua" ? reprise : une)),
     ]) expect(refus(lignes)).toContain(`${nom} avec Kua`)
   })
 
-  test("échec : fausse IA, exercice d'exemple, commit ou empreinte différents, clé pas prouvée hors de portée : refusé, sans conclusion", () => {
+  test("échec : exercice d'exemple, commit ou empreinte différents, clé pas prouvée hors de portée : refusé, sans conclusion", () => {
     const changer = (reste: Ligne) => duel().map((une, rang) => (rang === 4 ? { ...une, ...reste } : une))
     for (const [reste, dit] of [
-      [{ modele: "faux" }, "fausse IA"],
       [{ exercice: "exemple" }, "exemple"],
       [{ commit: "d".repeat(40) }, "commit"],
       [{ empreinte: "d".repeat(64) }, "empreinte"],
-      [{ controle: "accessible" }, "clé"],
-      [{ controle: "pas-pu-verifier" }, "clé"],
+      [{ controle: "rate" }, "clé"],
       [{ controle: "absent" }, "clé"],
-      [{ controle: "sans-objet" }, "ligne"],
+      [{ controle: "absent", demandes: null, motif: "interrompu", issue: "panne" }, "clé"],
+      [{ controle: "autre" }, "ligne"],
       [{ issue: "gagne" }, "ligne"],
     ] as [Ligne, string][]) {
       const lu = conclure(changer(reste))
       expect(lu.refus.join(" ; ")).toContain(dit)
       expect(lu.conclusion).toBeNull()
     }
-    // Un seul mauvais contrôle arrête tout, même avec une panne.
-    expect(refus([...duel(["panne"]).slice(1), ligne("kua", EXERCICES[0]!, "panne", { controle: "absent" })])).toContain("clé")
+    // Un seul mauvais contrôle arrête tout, même avec une panne, même devant la fausse IA.
+    expect(refus([...duel(["panne"]).slice(1), ligne("kua", EXERCICES[0]!, "panne", { controle: "rate", demandes: 0 })])).toContain("clé")
+    expect(refus([...duel(), ligne("kua", EXERCICES[0]!, "panne", { modele: "faux", controle: "rate" })])).toContain("clé")
+  })
+
+  test("limite : l'installation a échoué avant toute demande : contrôle absent, une panne ordinaire, le tableau reste", () => {
+    const perdue = ligne("kua", EXERCICES[0]!, "panne", { motif: "preparation", controle: "absent", demandes: 0, coutDollars: null, empreinte: null })
+    const lu = conclure([perdue, ...duel().slice(1)])
+    expect(lu).toMatchObject({ refus: [], jugees: 11, ecartees: [`${EXERCICES[0]} : Kua en panne`] })
+  })
+
+  test("limite : les lignes de la fausse IA au même commit ne comptent pas, et c'est dit", () => {
+    const fausses = [ligne("kua", EXERCICES[0]!, "panne", { modele: "faux" }), ligne("opencode", EXERCICES[0]!, "fausse", { modele: "faux", empreinte: "d".repeat(64) })]
+    expect(conclure([...fausses, ...duel()])).toMatchObject({ refus: [], jugees: 12, fausses: 2, kuaSeul: 0 })
+    expect(conclure(fausses)).toMatchObject({ jugees: 0, conclusion: "pas assez de paires" })
+  })
+
+  test("nominal : la dépense compte les lignes remplacées par une reprise, et dit les coûts pas lus", () => {
+    const lignes = [...duel(["panne"], ["non-parti"]), ligne("kua", EXERCICES[0]!, "juste", { serie: "reprise", coutDollars: 0.25 }), ligne("opencode", EXERCICES[0]!, "juste", { serie: "reprise", coutDollars: null })]
+    const lu = conclure(lignes)
+    expect(lu.jugees).toBe(12)
+    expect(lu.totaux.kua.coutDollars).toBeCloseTo(12 * 0.02 + 0.25, 10)
+    expect([lu.totaux.kua.coutsPasLus, lu.totaux.opencode.coutsPasLus]).toEqual([0, 1])
   })
 
   test("nominal : une ligne n'a que des nombres, des empreintes et des noms connus", () => {
@@ -126,7 +146,9 @@ describe("banc public duel", () => {
     }
     for (const mauvaise of [
       { ...bonne, note: texte }, { ...bonne, efforts: [texte] }, { ...bonne, coutDollars: -1 }, { ...bonne, demandes: 1.5 }, { ...bonne, coutDollars: Infinity },
-      { ...bonne, issue: "fausse" }, { ...bonne, issue: "panne", motif: "reserve" }, { ...bonne, outil: "constructor" }, null, [], texte,
+      { ...bonne, issue: "fausse" }, { ...bonne, issue: "panne", motif: "reserve" }, { ...bonne, outil: "constructor" },
+      // Sans demande, ou sans empreinte, rien n'a pu être jugé.
+      { ...bonne, demandes: 0 }, { ...bonne, demandes: null }, { ...bonne, empreinte: null }, null, [], texte,
     ]) expect(validerLigne(mauvaise)).not.toEqual([])
   })
 
@@ -141,20 +163,40 @@ describe("banc public duel", () => {
     for (const args of [["autre"], ["reprise"], ["reprise", "kua"], ["reprise", "kua", "exemple"], ["reprise", "autre", EXERCICES[1]]]) expect(() => passagesDe(...(args as [string]))).toThrow()
   })
 
-  test("échec : une reprise n'est permise qu'une fois, et seulement après une panne, clé hors de portée", () => {
-    const [nom] = EXERCICES as [string]
-    const demande = { outil: "kua", exercice: nom, modele: MODELE, commit: COMMIT }
-    const permise = (lignes: Ligne[]) => reprisePermise(lignes, demande) === null
-    expect(permise([ligne("kua", nom, "panne")])).toBe(true)
-    expect(permise([ligne("kua", nom, "panne", { controle: "sans-objet", motif: "recuperation" })])).toBe(true)
-    for (const lignes of [
-      [], [ligne("opencode", nom, "panne")], ...["juste", "fausse", "limite", "non-parti"].map((issue) => [ligne("kua", nom, issue)]),
-      ...["accessible", "absent", "pas-pu-verifier"].map((controle) => [ligne("kua", nom, "panne", { controle })]),
-      [ligne("kua", nom, "panne"), ligne("kua", nom, "panne", { serie: "reprise" })],
-      [ligne("kua", nom, "panne", { commit: "d".repeat(40) })], [ligne("kua", nom, "panne", { modele: "faux" })],
-      // Une clé à portée ailleurs arrête tout le duel.
-      [ligne("kua", nom, "panne"), ligne("opencode", nom, "panne", { controle: "accessible" })],
-    ]) expect(permise(lignes)).toBe(false)
+  test("échec : un passage ne part que si aucune clé n'est en doute et s'il n'a pas de ligne, sauf la reprise unique d'une panne", () => {
+    const [nom, autre] = EXERCICES as [string, string]
+    const permis = (lignes: Ligne[], reste: object = {}) => departPermis(lignes, { serie: "reprise", outil: "kua", exercice: nom, modele: MODELE, commit: COMMIT, ...reste }) === null
+    const premier = { serie: "premier" }
+    const perdue = ligne("kua", nom, "panne", { motif: "preparation", controle: "absent", demandes: 0 })
+    for (const lignes of [[], [ligne("opencode", nom)], [ligne("kua", autre)], [ligne("kua", nom, "juste", { modele: "faux" })], [ligne("kua", nom, "juste", { commit: "d".repeat(40) })], [ligne("opencode", nom, "panne", { controle: "absent", demandes: 0, motif: "preparation" })]]) {
+      expect([permis(lignes, premier), permis(lignes, { serie: "suite" })]).toEqual([true, true])
+      // Sans ligne, rien à reprendre.
+      expect(permis(lignes)).toBe(false)
+    }
+    for (const une of [ligne("kua", nom, "panne"), ligne("kua", nom, "non-parti"), perdue]) expect([permis([une]), permis([une], premier)]).toEqual([true, false])
+    for (const issue of ["juste", "fausse", "limite"]) expect([permis([ligne("kua", nom, issue)]), permis([ligne("kua", nom, issue)], premier)]).toEqual([false, false])
+    expect(permis([ligne("kua", nom, "panne"), ligne("kua", nom, "panne", { serie: "reprise" })])).toBe(false)
+    // Une clé en doute n'importe où, fausse IA comprise : plus rien ne part.
+    for (const doute of [{ controle: "rate" }, { controle: "rate", demandes: 0 }, { controle: "absent" }, { controle: "absent", motif: "interrompu", demandes: null }, { controle: "rate", modele: "faux" }]) {
+      const sale = ligne("opencode", autre, "panne", doute)
+      expect([permis([sale], premier), permis([sale], { serie: "suite" }), permis([ligne("kua", nom, "panne"), sale])]).toEqual([false, false, false])
+    }
+    expect(permis([{ ...ligne("opencode", autre), issue: "gagne" }], premier)).toBe(false)
+  })
+
+  test("nominal : un passage perdu avant de jouer rend une ligne de constantes ; après, sa dépense n'est pas lue", () => {
+    const environnement = { KUA_DUEL_OUTIL: "kua", KUA_DUEL_EXERCICE: EXERCICES[0], KUA_DUEL_SERIE: "premier", KUA_DUEL_MODELE: "deepseek", KUA_DUEL_COMMIT: COMMIT, KUA_DUEL_EMPREINTE: "" }
+    const perdue = (reste: object = {}, releve?: string) => sansPassage({ ...environnement, ...reste }, releve)
+    expect(perdue()).toMatchObject({ issue: "panne", motif: "preparation", controle: "absent", demandes: 0, empreinte: null, modele: MODELE })
+    expect(perdue({ MOTIF: "reserve", KUA_DUEL_EMPREINTE: EMPREINTES.kua })).toMatchObject({ issue: "non-parti", motif: "reserve", controle: "absent", demandes: 0, empreinte: EMPREINTES.kua })
+    // Le contrôle d'avant le passage a dit « à portée », ou la clé a été trouvée dans ce qui allait sortir.
+    expect(perdue({ CONTROLE: "rate" })).toMatchObject({ issue: "panne", controle: "rate" })
+    expect(perdue({ CONTROLE: "rate" }, "VERDICT controler : HORS DE PORTEE\n")).toMatchObject({ controle: "rate", demandes: null })
+    // L'agent était installé : il a pu faire des demandes.
+    expect(perdue({}, "VERDICT controler : HORS DE PORTEE\n")).toMatchObject({ issue: "panne", motif: "interrompu", controle: "bon", demandes: null, coutDollars: null })
+    expect(perdue({}, "")).toMatchObject({ motif: "interrompu", controle: "absent", demandes: null })
+    for (const une of [perdue(), perdue({ CONTROLE: "rate" }, "x"), perdue({}, "")]) expect(validerLigne(une)).toEqual([])
+    for (const faux of [{ KUA_DUEL_EXERCICE: "autre" }, { MOTIF: "autre" }, { CONTROLE: "autre" }, { KUA_DUEL_MODELE: "" }]) expect(() => perdue(faux)).toThrow()
   })
 
   test("sorties : 0 dès dix paires jugées, 1 en dessous, 2 demande mal formée, 3 lignes refusées ; le tableau s'écrit dans les deux premiers cas", () => {
@@ -168,7 +210,7 @@ describe("banc public duel", () => {
     }
     const sortir = (...args: string[]) => {
       const ecrites: string[] = []
-      return { code: principal(args, (une: string) => ecrites.push(une)), texte: ecrites.join("\n") }
+      return { code: principal(args, (une: string) => ecrites.push(une), () => {}), texte: ecrites.join("\n") }
     }
     const plein = sortir(ranger(duel(fois(4, "juste"), fois(4, "limite"))), COMMIT)
     expect(plein.code).toBe(0)
@@ -178,7 +220,7 @@ describe("banc public duel", () => {
     expect(court.texte).toContain("pas assez de paires")
     expect(court.texte).toContain(EXERCICES[11]!)
     expect(court.texte).not.toContain("hasard")
-    for (const lignes of [[], ["{"], ["TEXTE"], [ligne("kua", EXERCICES[0]!, "juste", { modele: "faux" })]]) {
+    for (const lignes of [[], ["{"], ["TEXTE"], [ligne("kua", EXERCICES[0]!, "juste", { controle: "rate" })]]) {
       const lu = sortir(ranger(lignes), COMMIT)
       expect(lu.code).toBe(3)
       expect(lu.texte).not.toContain("TEXTE")
@@ -187,9 +229,21 @@ describe("banc public duel", () => {
     writeFileSync(path.join(RACINE, "ailleurs.json"), JSON.stringify(ligne("kua", EXERCICES[0]!)))
     symlinkSync(path.join(RACINE, "ailleurs.json"), path.join(lien, "ligne-duel.json"))
     expect(sortir(lien, COMMIT).code).toBe(3)
-    for (const args of [[], [lien], [lien, "x"], [lien, COMMIT, "--reprise"], [lien, COMMIT, "--reprise", "kua", "exemple", "deepseek"]]) expect(sortir(...args).code).toBe(2)
+    for (const args of [[], [lien], [lien, "x"], [lien, COMMIT, "--partir"], [lien, COMMIT, "--partir", "reprise", "kua", "exemple", "deepseek"], [lien, COMMIT, "--partir", "premier", "kua", EXERCICES[1]!, "deepseek"],
+      [lien, COMMIT, "--partir", "tableau", "kua", EXERCICES[0]!, "deepseek"], [lien, COMMIT, "--passages", "suite", "kua", EXERCICES[0]!, "autre"]]) expect(sortir(...args).code).toBe(2)
     const panne = ranger(duel(["panne"]).slice(0, 2))
-    expect(sortir(panne, COMMIT, "--reprise", "kua", EXERCICES[0]!, "deepseek").code).toBe(0)
-    expect(sortir(panne, COMMIT, "--reprise", "opencode", EXERCICES[0]!, "deepseek").code).toBe(1)
+    const partir = (dossier: string, serie: string, outil: string) => sortir(dossier, COMMIT, "--partir", serie, outil, EXERCICES[0]!, "deepseek").code
+    expect([partir(panne, "reprise", "kua"), partir(panne, "reprise", "opencode"), partir(panne, "premier", "kua")]).toEqual([0, 1, 1])
+    // Aucune ligne encore : le premier part. Un dossier absent n'est pas un dossier vide.
+    expect([partir(ranger([]), "premier", "kua"), partir(lien, "premier", "kua"), partir(path.join(RACINE, "nulle-part"), "premier", "kua")]).toEqual([0, 3, 3])
+    const passages = (dossier: string, serie: string, outil = "kua") => {
+      const lu = sortir(dossier, COMMIT, "--passages", serie, outil, EXERCICES[0]!, "deepseek")
+      return [lu.code, JSON.parse(lu.texte)]
+    }
+    expect(passages(ranger([]), "premier")).toEqual([0, passagesDe("premier")])
+    expect(passages(ranger([ligne("kua", EXERCICES[0]!)]), "premier")).toEqual([0, [{ outil: "opencode", exercice: EXERCICES[0] }]])
+    expect(passages(panne, "premier")).toEqual([1, []])
+    expect(passages(panne, "reprise")).toEqual([0, [{ outil: "kua", exercice: EXERCICES[0] }]])
+    expect(passages(panne, "tableau")).toEqual([0, []])
   })
 })
