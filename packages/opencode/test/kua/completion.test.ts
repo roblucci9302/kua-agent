@@ -138,9 +138,11 @@ describe("kua completion moteur : secrets", () => {
     expect(refuses.filter((chemin) => !estCheminDeSecrets(chemin))).toEqual([])
   })
 
-  test("la liste de l'agent n'a pas changé", () => {
-    expect([".env", "a.pem", ".npmrc"].filter((nom) => !estFichierDeSecrets(nom))).toEqual([])
-    expect([".netrc", "a.p8", "a.p12", "secrets.yml", "secrets.json"].filter(estFichierDeSecrets)).toEqual([])
+  test("l'agent a la même liste, sauf les fichiers illisibles comme du texte et les dossiers", () => {
+    const communs = [".env", "a.pem", ".npmrc", ".netrc", "a.p8", "secrets.yml", "secrets.json"]
+    expect(communs.filter((nom) => !estFichierDeSecrets(nom) || !estCheminDeSecrets(nom))).toEqual([])
+    const propres = ["a.p12", "a.jks", "a.pfx", "debug.keystore", "a.p12.bak", ".ssh/config", "secrets/notes.txt"]
+    expect(propres.filter((chemin) => estFichierDeSecrets(chemin.split("/").at(-1) ?? "") || !estCheminDeSecrets(chemin))).toEqual([])
   })
 })
 
