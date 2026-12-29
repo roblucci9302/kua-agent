@@ -1,5 +1,4 @@
 import { Effect } from "effect"
-import { marqueDeCoupure } from "@/kua/resume-fidele" // kua_change
 import type { Agent } from "@/agent/agent"
 import type { Config } from "@/config/config"
 import type { Provider } from "@/provider/provider"
@@ -216,13 +215,7 @@ export namespace KiloCompactionChunks {
   function clip(input: { text: string; chars: number; label: string }) {
     if (input.text.length <= input.chars) return input.text
     const cut = input.text.length - input.chars
-    // kua_change start: what a tool returned was received whole by the agent, the summarizer must know it
-    const mark =
-      input.label === "Tool output" || input.label === "Tool error"
-        ? marqueDeCoupure(cut)
-        : `[${input.label} truncated for compaction: omitted ${cut} chars]`
-    return `${input.text.slice(0, input.chars)}\n${mark}`
-    // kua_change end
+    return `${input.text.slice(0, input.chars)}\n[${input.label} truncated for compaction: omitted ${cut} chars]`
   }
 
   function part(part: MessageV2.Part) {
