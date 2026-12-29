@@ -48,8 +48,8 @@ const CHAMPS = {
   serie: parmi(SERIES),
   modele: parmi([MODELE, FAUX]),
   commit: hexa(40),
-  // Pas encore connue quand le téléchargement échoue.
-  empreinte: (valeur, { demandes }) => hexa(64)(valeur) || (valeur === null && demandes === 0),
+  // Peut manquer à un passage perdu, jamais à un passage jugé : une ligne qui met la clé en doute ne se refuse pas pour si peu.
+  empreinte: (valeur, { demandes }) => hexa(64)(valeur) || (valeur === null && !demandes),
   controle: parmi([BON, RATE, ABSENT]),
   issue: parmi(ISSUES),
   motif: (valeur, { issue }) => ISSUES.includes(issue) && MOTIFS[issue].includes(valeur),
