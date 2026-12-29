@@ -33,7 +33,7 @@ test("publier : un verdict d'avant ne laisse rien sortir ; le compte rendu et la
     assert.doesNotMatch(vieux.stdout + vieux.stderr, /COMPTE-RENDU|DUEL/);
     assert.notEqual(root("test", "-e", "/var/lib/kua-banc/depot").status, 0);
 
-    for (const [statut, code] of [["absente", 0], ["trouvee", 3]]) {
+    for (const [statut, code] of [["absente", 0], ["trouvee", 6]]) {
       enBash(`rm -f ${ECHANGES}/controler`);
       // Une passerelle réduite à sa réponse : elle attend la demande, y lit le dossier, et exige les deux fichiers.
       const reponse = `until [[ -s ${ECHANGES}/controler ]]; do sleep 0.1; done; D="$( cat ${ECHANGES}/controler )"; [[ -s "$D/compte-rendu.txt" && -s "$D/ligne-duel.json" ]]; echo '{"statut":"${statut}"}' > ${ECHANGES}/v.tmp; mv ${ECHANGES}/v.tmp ${ECHANGES}/verdict.json`;

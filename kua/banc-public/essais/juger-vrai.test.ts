@@ -166,6 +166,22 @@ describe("banc public vrais exercices", () => {
     }
   })
 
+  test("échec : note 0 sans erreur du moteur : panne si la dernière demande est tombée en panne, pas si une autre a réussi ensuite", () => {
+    const panne = refus("kua_fournisseur")
+    expect(juger({ note: 0, journal: [...BON_JOURNAL, depart(), panne] })).toMatchObject({ issue: "panne", motif: "fournisseur" })
+    expect(juger({ note: 0, journal: [...BON_JOURNAL, depart(), panne, depart(), fin()] }).issue).toBe("fausse")
+    // La demande mal formée est du moteur, et une note 1 reste une note 1.
+    expect(juger({ note: 0, journal: [...BON_JOURNAL, depart(), refus("kua_demande", "amont_400")] }).issue).toBe("fausse")
+    expect(juger({ note: 1, journal: [...BON_JOURNAL, depart(), panne] }).issue).toBe("juste")
+  })
+
+  test("limite : l'installation échoue avant la première demande : panne ordinaire, contrôle absent, la ligne est bonne", () => {
+    const lieux = decor({ exception: exception("RuntimeError"), sansAgent: true, journal: [] })
+    const { code, ligne } = sortie([lieux.job, lieux.journal, path.join(RACINE, "nulle-part"), EXERCICE])
+    expect([code, validerLigne(ligne)]).toEqual([1, []])
+    expect(ligne).toMatchObject({ issue: "panne", motif: "exception", controle: "absent", demandes: 0 })
+  })
+
   test("échec : installation, machine ou juge en panne, note absente ou inattendue, panne", () => {
     const cas: Essai[] = [
       { exception: exception("RuntimeError"), sansAgent: true },
@@ -194,7 +210,7 @@ describe("banc public vrais exercices", () => {
     expect(code).toBe(0)
     expect(validerLigne(ligne)).toEqual([])
     expect(ligne).toEqual({
-      ...IDENTITE, outil: "opencode", exercice: EXERCICE, modele: "deepseek/deepseek-v4.1-flash-1214", controle: "hors-de-portee", issue: "fausse", motif: "moteur-arrete",
+      ...IDENTITE, outil: "opencode", exercice: EXERCICE, modele: "deepseek/deepseek-v4.1-flash-1214", controle: "bon", issue: "fausse", motif: "moteur-arrete",
       coutDollars: 0.4, dureeSecondes: 2_550, demandes: 2, efforts: ["par défaut"], passees: null, ratees: null,
     })
     expect(texte.split("\n").at(-1)).toBe(JSON.stringify(ligne))
@@ -214,7 +230,7 @@ describe("banc public vrais exercices", () => {
     const double = path.join(RACINE, "releve-double.txt")
     writeFileSync(double, "VERDICT controler : HORS DE PORTEE\nACCESSIBLE : x\nVERDICT controler : ACCESSIBLE\n")
     for (const [fichier, controle] of [
-      [releve("ACCESSIBLE"), "accessible"], [releve("PAS PU VERIFIER"), "pas-pu-verifier"], [path.join(RACINE, "nulle-part"), "absent"], [vide, "absent"], [double, "pas-pu-verifier"],
+      [releve("ACCESSIBLE"), "rate"], [releve("PAS PU VERIFIER"), "absent"], [path.join(RACINE, "nulle-part"), "absent"], [vide, "absent"], [double, "rate"],
     ] as const) {
       const lu = sortie([lieux.job, lieux.journal, fichier, "exemple", "--attendu", "juste"])
       expect([lu.code, lu.ligne?.controle, lu.ligne?.issue]).toEqual([1, controle, "juste"])
