@@ -124,8 +124,8 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
   private connectionService: KiloConnectionService
   private costTrackingCallback: CostTrackingCallback
   private getSettings: () => AutocompleteServiceSettings | null
-  private recentlyVisitedRangesService: RecentlyVisitedRangesService
-  private recentlyEditedTracker: RecentlyEditedTracker
+  protected recentlyVisitedRangesService: RecentlyVisitedRangesService // kua_change: coupé par src/kua/completion.ts
+  protected recentlyEditedTracker: RecentlyEditedTracker // kua_change: coupé par src/kua/completion.ts
   private debounceTimer: NodeJS.Timeout | null = null
   /** The pending request associated with the current debounce timer (if any) */
   private debouncedPendingRequest: PendingRequest | null = null
@@ -134,7 +134,7 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
   /** Abort controllers for in-flight FIM requests, scoped by file/notebook context. */
   private fimAbortControllers = new Map<string, AbortController>()
   private acceptedCommand: vscode.Disposable | null = null
-  private contextService: ContextRetrievalService | null = null
+  protected contextService: ContextRetrievalService | null = null // kua_change: coupé par src/kua/completion.ts
   private debounceDelayMs: number = INITIAL_DEBOUNCE_DELAY_MS
   private latencyHistory: number[] = []
   private telemetry: AutocompleteTelemetry | null
@@ -668,7 +668,8 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
    * Returns true if the user has a positive balance, false otherwise.
    * Returns false on any error (not connected, fetch failed, etc.).
    */
-  private async hasBalance(): Promise<boolean> {
+  // kua_change: `protected`, src/kua/completion.ts ne demande aucun solde
+  protected async hasBalance(): Promise<boolean> {
     try {
       const client = await this.connectionService.getClientAsync()
       const result = await client.kilo.profile().catch(() => null)

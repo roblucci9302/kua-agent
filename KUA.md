@@ -398,6 +398,10 @@ Ajouté :
   409 si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
+- `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
+  avec un modèle de Kua dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
+  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension). **Limite connue** : une clé écrite
+  dans un fichier ordinaire part avec lui. Essais : `completion.test.ts`, `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
   système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
@@ -952,6 +956,20 @@ Modifié :
     les commandes, raccourcis, menus et réglages `kilo-code.new.autocomplete.*` (`--verifier` échoue s'il en reste),
     le `package.json` de Kilo restant intact. Le préchauffage du moteur (`ensure-backend.ts`) ne dépend plus d'un
     réglage d'autocomplétion (`kua_change`). Les fichiers de Kilo restent en place.
+  - Texte grisé de Kua (voie stricte), éteint sauf au banc d'écran : `KUA_COMPLETION=banc`, lue par l'hôte d'extensions seul ;
+    `AUTOCOMPLETION` reste à `false`. `src/kua/completion.ts` hérite d'`AutocompleteInlineCompletionProvider` (délai de frappe,
+    dernières réponses, demande en route, recul) et remplace ce qui part : le fichier en cours seulement, vers
+    `POST /kua/completion`. Ni barre d'état, ni commande manuelle, ni mesure d'audience, ni crédits, ni presse-papiers, ni extrait
+    d'un autre fichier. Rien ne part d'un fichier de secrets, même par un lien, d'un dossier non approuvé, d'un fichier hors du
+    projet ou jamais enregistré : jugé à la frappe, puis juste avant l'envoi. Les noms de fichiers de secrets sont une liste : un nom
+    inconnu d'elle passe. Un fichier écarté par `.kilocodeignore` ne part pas non plus, ni par `.gitignore` quand le projet n'a pas de
+    `.kilocodeignore` (sinon Kilo ne lit plus `.gitignore`) : jugé à la frappe seulement, sur les règles lues à l'ouverture.
+    **À faire avant de l'allumer** : borner le nombre de demandes en route, reculer aussi sur un 424.
+    La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
+    Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et coupe
+    sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `services/autocomplete/index.ts` ;
+    trois champs et `hasBalance` passent de `private` à `protected` dans `AutocompleteInlineCompletionProvider.ts`. Limites :
+    premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion
@@ -973,6 +991,7 @@ Modifié :
 
 - `packages/opencode/src/server/routes/instance/httpapi/server.ts` (M4b-1) : l'import de `jetonRoutes` et sa place
   dans `createRoutes` et `createListenerRoutes`, pour `PUT /kua/jeton`, `DELETE /kua/jeton` (M6b) et `PUT /kua/modeles` (M4b-2). API à part : elle n'entre ni dans `RootHttpApi` ni dans le SDK généré.
+  De même pour `completionRoutes`, `POST /kua/completion`.
 
 - `packages/opencode/src/kilocode/wakeup/resume.ts` (M6b) : en tête de `resume`, aucun tour programmé ne part quand Kua a un
   serveur mais plus le jeton (`KuaJeton.manque`). Limite : un réveil unique échu pendant ce temps est perdu ; une tâche

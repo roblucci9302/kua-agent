@@ -126,6 +126,17 @@ function variantes({ format, reflexion }: ModeleAnnonce): Record<string, Variant
   return Object.fromEntries(NIVEAUX_DU_MOTEUR.map((nom) => [nom, { disabled: true }]))
 }
 
+/**
+ * Les modèles que la complétion pendant la frappe peut prendre, dans l'ordre de la liste : économiques, et dont la réflexion
+ * se coupe. Le moteur refuse les autres (packages/opencode/src/kua/completion-route.ts).
+ */
+export function modelesPourCompletion(reponse: unknown): string[] {
+  return [...lireListe(reponse)].flatMap(([cle, modele]) => {
+    const coupee = variantes(modele)[COUPEE]
+    return modele.role === "economique" && coupee && !coupee.disabled ? [`${FOURNISSEUR_KUA}/${cle}`] : []
+  })
+}
+
 /** Ce que le moteur garde libre sous `limit.input` (packages/opencode/src/session/overflow.ts, COMPACTION_BUFFER). */
 const RESERVE_DU_MOTEUR = 20_000
 

@@ -14,7 +14,14 @@
 // qui n'oublie pas est arrêté, puis relancé au jeton suivant. `verifierSession` demande à notre serveur si elle est fermée.
 import { creerCompte } from "./compte"
 import type { Secrets } from "./compte-coffre"
-import { configurerModeles, FOURNISSEUR_KUA, lireAdresse, vitessesDe, type ConfigurationModeles } from "./modeles"
+import {
+  configurerModeles,
+  FOURNISSEUR_KUA,
+  lireAdresse,
+  modelesPourCompletion,
+  vitessesDe,
+  type ConfigurationModeles,
+} from "./modeles"
 import { appelerServeur } from "./reseau"
 
 /** Vide jusqu'à la mise en ligne de notre serveur (M13) : sans `KUA_PASSERELLE_URL`, aucun modèle. */
@@ -100,6 +107,7 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
   let relecture: Promise<void> | undefined
   let verification: Promise<void> | undefined
   let etat: EtatAcces = { vitesses: {} }
+  let pourCompletion: string[] = []
   const abonnes = new Set<() => void>()
   compte.surJeton(() => void suivreJeton())
 
@@ -107,6 +115,7 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
   async function consulter() {
     const pris = await compte.jetonLu()
     const lecture = await lireAvec(pris)
+    pourCompletion = modelesPourCompletion(lecture.reponse)
     return {
       pris,
       modeles: configurerModeles(adresse, lecture.reponse),
@@ -241,6 +250,8 @@ export function creerAcces(secrets: () => Secrets, env: NodeJS.ProcessEnv = proc
     preparer,
     relire,
     etat: () => etat,
+    /** Les modèles que la complétion pendant la frappe peut prendre (src/kua/completion.ts) ; les panneaux n'en savent rien. */
+    pourCompletion: (): readonly string[] => pourCompletion,
     pleine: () => courant?.pleine === true,
     compte,
     verifierSession,

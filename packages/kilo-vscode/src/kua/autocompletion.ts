@@ -4,6 +4,8 @@
 //
 // Coupée parce qu'elle n'a plus aucun service : Kua n'a ni passerelle de Kilo ni clé de fournisseur, et un élément de la
 // barre d'état, des réglages et des raccourcis qui ne font rien trompent. Les fichiers de Kilo restent en place.
+// Le texte grisé de l'éditeur a de nouveau un service, le nôtre (completion.ts), que seul le banc d'écran allume : cette
+// constante n'y change rien.
 //
 // Pour la rebrancher : faire répondre à notre serveur les demandes de complétion (services/autocomplete/fim.ts et
 // chat-autocomplete/), choisir le modèle côté serveur (pas de choix de fournisseur à l'écran : la ligne « modèle
