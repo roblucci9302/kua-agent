@@ -16,6 +16,9 @@ const REGLAGES = JSON.parse(readFileSync(new URL("./modele.json", import.meta.ur
 const FICHIER = "/app/bonjour.txt";
 /** Début de l'identité donnée au modèle : src/kua/consignes-modele.ts, et session/runner/prompt/system.txt d'OpenCode 2.6.7. */
 const IDENTITES = { kua: "You are Kua", opencode: "You are an AI agent running in OpenCode" };
+const NOMS = { kua: "Kua", opencode: "OpenCode" };
+/** La recherche web par un service : fermée des deux côtés (agent_kua.py, agent_opencode.py). */
+const FERME = "websearch";
 /** Le nom que chacun donne au chemin, dans son outil d'écriture. */
 const CHEMIN = { kua: "filePath", opencode: "path" };
 const PAR_DEFAUT = "par défaut";
@@ -43,7 +46,8 @@ export function decider(corps, mode, outil) {
   if (!corps.tools.some((un) => nomDe(un) === "write")) return { refus: "demande inconnue : pas d'outil d'ecriture" };
   const consignes = [...blocs(corps.system), ...messages.filter(({ role }) => role === "system").flatMap(({ content }) => blocs(content))];
   const presents = Object.keys(IDENTITES).filter((un) => consignes.some(({ text }) => text?.includes(IDENTITES[un])));
-  if (presents.join() !== outil) return { refus: `consignes attendues : celles de ${outil} seulement ; lues : ${presents.join(" et ") || "aucune"}` };
+  if (presents.join() !== outil) return { refus: `consignes de ${NOMS[outil]} attendues, et elles seules ; lues : ${presents.join(" et ") || "aucune"}` };
+  if (corps.tools.some((un) => nomDe(un) === FERME)) return { refus: `${FERME} est offert au modele : la recherche web doit etre fermee` };
   const [effort, attendu] = [effortDe(corps), REGLAGES.options?.reasoningEffort ?? PAR_DEFAUT];
   if (effort !== attendu) return { refus: `effort attendu : ${attendu}, celui de modele.json ; un autre est demande` };
   const fait = messages.slice(rang + 1).some(rendUnOutil);

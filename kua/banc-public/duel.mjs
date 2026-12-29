@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // kua_change: fichier propre à Kua (banc public). Le duel Kua contre OpenCode : ses listes fermées, les passages de chaque série et la
 // seule ligne qu'un passage laisse sortir. Un nombre, une empreinte ou un nom d'ici : rien d'un exercice ne peut y entrer.
-// Usage : node duel.mjs passages <premier|suite|reprise|tableau> [outil] [exercice]     les passages à jouer, en JSON
-//         node duel.mjs sans-passage <motif> <fichier>                                  la ligne d'un passage qui n'a joué aucun exercice
-// « sans-passage » lit, comme juger-vrai.mjs, KUA_DUEL_{OUTIL,EXERCICE,SERIE,MODELE,COMMIT,EMPREINTE}. Sortie : 0, ou 2 demande mal formée.
-import { realpathSync, writeFileSync } from "node:fs";
+// Usage : node duel.mjs sans-passage <relevé du contrôle de la clé> <fichier>      la ligne d'un passage perdu : rien que des constantes
+// Lit, comme juger-vrai.mjs, KUA_DUEL_{OUTIL,EXERCICE,SERIE,MODELE,COMMIT,EMPREINTE}, et MOTIF (vide ou « reserve ») et CONTROLE (vide ou
+// « rate »), dits par les étapes d'avant. Sortie : 0, ou 2 demande mal formée.
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** Tirés au sort avant tout passage, dans cet ordre (notes/duel-opencode.md). Le même ordre dans vrai.sh et dans le workflow. */
@@ -27,15 +27,16 @@ export const MOTIFS = {
   juste: ["note-1"],
   fausse: ["note-0", "moteur-arrete"],
   limite: ["temps", "plafond"],
-  panne: ["fournisseur", "exception", "note-absente", "resultat", "aucune-demande", "harbor", "recuperation", "passerelle"],
+  panne: ["fournisseur", "exception", "note-absente", "resultat", "aucune-demande", "harbor", "preparation", "interrompu"],
   "non-parti": ["reserve"],
 };
 export const ISSUES = Object.keys(MOTIFS);
-export const HORS_DE_PORTEE = "hors-de-portee";
-/** Aucune machine d'exercice n'a tourné : il n'y avait pas de clé à contrôler. */
-const SANS_MACHINE = ["reserve", "recuperation", "passerelle"];
-export const SANS_OBJET = "sans-objet";
-const CONTROLES = [HORS_DE_PORTEE, "accessible", "pas-pu-verifier", "absent", SANS_OBJET];
+/** « bon » : hors de portée, prouvé. « rate » : à portée. « absent » : pas atteint, ou sans conclusion ; l'outil ne part alors pas. */
+export const BON = "bon";
+const RATE = "rate";
+const ABSENT = "absent";
+/** Une clé à portée, ou un outil qui a pu faire une demande sans preuve : plus rien ne part, et il n'y a pas de tableau. */
+export const cleEnDoute = ({ controle, demandes }) => controle === RATE || (controle === ABSENT && demandes !== 0);
 
 const hexa = (longueur) => (valeur) => typeof valeur === "string" && new RegExp(`^[0-9a-f]{${longueur}}$`).test(valeur);
 const parmi = (liste) => (valeur) => liste.includes(valeur);
@@ -47,13 +48,15 @@ const CHAMPS = {
   serie: parmi(SERIES),
   modele: parmi([MODELE, FAUX]),
   commit: hexa(40),
-  empreinte: hexa(64),
-  controle: parmi(CONTROLES),
+  // Pas encore connue quand le téléchargement échoue.
+  empreinte: (valeur, { demandes }) => hexa(64)(valeur) || (valeur === null && demandes === 0),
+  controle: parmi([BON, RATE, ABSENT]),
   issue: parmi(ISSUES),
   motif: (valeur, { issue }) => ISSUES.includes(issue) && MOTIFS[issue].includes(valeur),
   coutDollars: ouNul((valeur) => Number.isFinite(valeur) && valeur >= 0),
   dureeSecondes: ouNul(compte),
-  demandes: compte,
+  // Aucune demande : rien n'a pu être jugé. Pas lue : le passage s'est perdu en route.
+  demandes: (valeur, { issue, motif }) => (valeur === null ? motif === "interrompu" : compte(valeur) && (valeur > 0 || ["panne", "non-parti"].includes(issue))),
   efforts: (valeur) => Array.isArray(valeur) && valeur.every(parmi(EFFORTS)) && new Set(valeur).size === valeur.length,
   passees: ouNul(compte),
   ratees: ouNul(compte),
@@ -64,7 +67,6 @@ export function validerLigne(ligne) {
   if (!ligne || typeof ligne !== "object" || Array.isArray(ligne)) return ["la ligne entière"];
   const fautes = Object.keys(CHAMPS).filter((nom) => !Object.hasOwn(ligne, nom) || !CHAMPS[nom](ligne[nom], ligne));
   if (Object.keys(ligne).some((nom) => !Object.hasOwn(CHAMPS, nom))) fautes.push("un champ inconnu");
-  if ((ligne.controle === SANS_OBJET) !== SANS_MACHINE.includes(ligne.motif) && !fautes.includes("motif")) fautes.push("controle");
   return fautes;
 }
 
@@ -87,10 +89,21 @@ export const identiteDe = (environnement) => ({
   empreinte: environnement.KUA_DUEL_EMPREINTE,
 });
 
-function sansPassage(motif, environnement) {
+/** cle.mjs finit son relevé par un verdict, seul de sa sorte : deux, quelqu'un d'autre a écrit. */
+export function controleLu(releve = "") {
+  const verdicts = releve.split("\n").filter((ligne) => ligne.startsWith("VERDICT"));
+  if (verdicts.length > 1 || verdicts[0] === "VERDICT controler : ACCESSIBLE") return RATE;
+  return verdicts[0] === "VERDICT controler : HORS DE PORTEE" ? BON : ABSENT;
+}
+
+/** Le relevé est pris quand l'outil est installé, juste avant qu'il parte : sans lui, aucune demande n'a pu être faite. */
+export function sansPassage(environnement, releve) {
+  const { MOTIF: motif, CONTROLE: controle, KUA_DUEL_MODELE: modele, KUA_DUEL_EMPREINTE: empreinte, KUA_DUEL_EXERCICE: exercice } = environnement;
+  const installe = releve !== undefined;
   const ligne = {
-    ...identiteDe(environnement), exercice: environnement.KUA_DUEL_EXERCICE, modele: environnement.KUA_DUEL_MODELE === "deepseek" ? MODELE : FAUX, controle: SANS_OBJET,
-    issue: ISSUES.find((issue) => MOTIFS[issue].includes(motif)), motif, coutDollars: null, dureeSecondes: null, demandes: 0, efforts: [], passees: null, ratees: null,
+    ...identiteDe(environnement), exercice, modele: { deepseek: MODELE, faux: FAUX }[modele], empreinte: empreinte || null, controle: controle || controleLu(releve),
+    issue: motif === "reserve" ? "non-parti" : "panne", motif: motif || (installe ? "interrompu" : "preparation"),
+    coutDollars: null, dureeSecondes: null, demandes: installe ? null : 0, efforts: [], passees: null, ratees: null,
   };
   const fautes = validerLigne(ligne);
   if (fautes.length > 0) throw new Error(`ligne refusée : ${fautes.join(", ")}`);
@@ -98,14 +111,12 @@ function sansPassage(motif, environnement) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [geste, ...args] = process.argv.slice(2);
+  const [geste, releve, fichier, ...reste] = process.argv.slice(2);
   try {
-    if (geste === "passages") console.log(JSON.stringify(passagesDe(...args)));
-    else if (geste === "sans-passage" && args.length === 2) {
-      const ligne = JSON.stringify(sansPassage(args[0], process.env));
-      writeFileSync(args[1], `${ligne}\n`);
-      console.log(ligne);
-    } else throw new Error("usage : duel.mjs passages <série> [outil] [exercice] | sans-passage <motif> <fichier>");
+    if (geste !== "sans-passage" || !fichier || reste.length > 0) throw new Error("usage : duel.mjs sans-passage <relevé du contrôle de la clé> <fichier>");
+    const ligne = JSON.stringify(sansPassage(process.env, existsSync(releve) ? readFileSync(releve, "utf8") : undefined));
+    writeFileSync(fichier, `${ligne}\n`);
+    console.log(ligne);
   } catch (erreur) {
     console.error(`::error::${erreur.message}`);
     process.exitCode = 2;

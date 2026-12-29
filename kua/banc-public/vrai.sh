@@ -2,10 +2,10 @@
 # kua_change: fichier propre à Kua (banc public). Un vrai exercice de Terminal-Bench, ou celui d'exemple par le même chemin, à travers la
 # passerelle. Usage, sur un Linux de GitHub, dans cet ordre :
 #   vrai.sh preparer                       la séparation (machine.sh), sans clé
-#   vrai.sh passerelle <faux|deepseek>     pour deepseek, la clé sur l'entrée standard ; un refus écrit « motif » pour les étapes d'après
-#   vrai.sh temoin | controler             cle.mjs : une clé à portée est vue ; celle-ci est hors de portée
+#   vrai.sh passerelle <faux|deepseek>     pour deepseek, la clé sur l'entrée standard ; faute de réserve, « motif=reserve » pour la suite
+#   vrai.sh temoin | controler             cle.mjs : une clé à portée est vue ; celle-ci est hors de portée ; à portée, « controle=rate »
 #   vrai.sh jouer <kua|opencode> <exercice> [--attendu <issue>]
-#   vrai.sh sans-passage <motif>           la ligne d'un passage dont la passerelle n'est pas partie : aucun exercice, aucune clé
+#   vrai.sh sans-passage                   la ligne d'un passage perdu, avant ou pendant : des constantes, avec MOTIF et CONTROLE
 # Attend SORTIES, RUNNER_TEMP et OUTIL ; pour « jouer », ce qu'écrit outils.sh, et Harbor. Pour la ligne du duel, SERIE et MODELE.
 # Rien d'un exercice n'entre dans le journal du run, qui est public : la sortie de Harbor va dans un fichier. Sont montrés son code de
 # sortie, le relevé de cle.mjs, pris avant que l'agent parte, et le compte rendu de juger-vrai.mjs, une fois la clé cherchée dedans.
@@ -54,8 +54,9 @@ recuperer() {
 identite() { # outil, exercice
   export KUA_DUEL_OUTIL="$1" KUA_DUEL_EXERCICE="$2" KUA_DUEL_SERIE="${SERIE:-premier}" KUA_DUEL_MODELE="${MODELE:-faux}" KUA_DUEL_COMMIT="${GITHUB_SHA}"
   case "$1" in
-    kua) KUA_DUEL_EMPREINTE="${KUA_MOTEUR_SOMME:?}" ;;
-    opencode) KUA_DUEL_EMPREINTE="${KUA_OPENCODE_SOMME:?}" ;;
+    # Vide si le téléchargement a échoué : juger-vrai.mjs la refuse, une ligne perdue la dit absente.
+    kua) KUA_DUEL_EMPREINTE="${KUA_MOTEUR_SOMME:-}" ;;
+    opencode) KUA_DUEL_EMPREINTE="${KUA_OPENCODE_SOMME:-}" ;;
     *) echo "::error::Outil inconnu"; exit 2 ;;
   esac
   export KUA_DUEL_EMPREINTE
@@ -64,27 +65,34 @@ identite() { # outil, exercice
 passerelle() {
   local modele="${1:?modele manquant}" code=0
   sudo "${PROTEGES}/machine.sh" passerelle "${modele}" "${OUTIL:?}" || code=$?
-  case "${code}" in
-    0) return 0 ;;
-    5) echo "motif=reserve" >> "${GITHUB_OUTPUT}" ;;
-    *) echo "motif=passerelle" >> "${GITHUB_OUTPUT}" ;;
-  esac
+  [[ "${code}" != 5 ]] || echo "motif=reserve" >> "${GITHUB_OUTPUT}"
   exit "${code}"
 }
 
-# Rien qu'une constante de duel.mjs et notre identité : aucun exercice n'a tourné, et aucune passerelle ne pourrait y chercher sa clé.
+controler() {
+  local code=0
+  acces
+  node "${PROTEGES}/cle.mjs" essai || code=$?
+  [[ "${code}" != 1 ]] || echo "controle=rate" >> "${GITHUB_OUTPUT}"
+  exit "${code}"
+}
+
+# Rien que des constantes de duel.mjs et notre identité : personne n'a à y chercher la clé, et la passerelle ne le peut peut-être plus.
 sans_passage() {
   identite "${OUTIL:?}" "${EXERCICE:?}"
   mkdir -p "${DEPOSABLE}"
-  node "${ICI}/duel.mjs" sans-passage "${1:?motif manquant}" "${DEPOSABLE}/ligne-duel.json" | tee -a "${GITHUB_STEP_SUMMARY}"
+  node "${ICI}/duel.mjs" sans-passage "${SORTIES}/controle-cle.txt" "${DEPOSABLE}/ligne-duel.json" | tee -a "${GITHUB_STEP_SUMMARY}"
   echo "ligne=oui" >> "${GITHUB_OUTPUT}"
 }
 
 # Le compte rendu et la ligne du duel, cherchés ensemble par la passerelle, qui s'arrête après.
 publier() { # compte rendu, ligne
+  local code=0
   local -a pieces=( "$1" )
   [[ ! -s "$2" ]] || pieces+=( "$2" )
-  sudo "${PROTEGES}/machine.sh" publier "${pieces[@]}" | tee -a "${GITHUB_STEP_SUMMARY}"
+  sudo "${PROTEGES}/machine.sh" publier "${pieces[@]}" | tee -a "${GITHUB_STEP_SUMMARY}" || code=$?
+  [[ "${code}" != 6 ]] || echo "controle=rate" >> "${GITHUB_OUTPUT}"
+  [[ "${code}" == 0 ]] || exit "${code}"
   [[ -s "$2" ]] || return 0
   mkdir -p "${DEPOSABLE}"
   cp "${PUBLIC}/depot/ligne-duel.json" "${DEPOSABLE}/ligne-duel.json"
@@ -100,12 +108,7 @@ jouer() {
   if [[ "${nom}" == exemple ]]; then
     dossier="${ICI}/exercice"
   elif [[ " ${EXERCICES} " == *" ${nom} "* ]]; then
-    if ! dossier="$( recuperer "${nom}" )"; then
-      echo "::error::Exercice non recupere au commit fixe"
-      node "${ICI}/duel.mjs" sans-passage recuperation "${KUA_DUEL_LIGNE}" > "${rendu}"
-      publier "${rendu}" "${KUA_DUEL_LIGNE}"
-      exit 4
-    fi
+    dossier="$( recuperer "${nom}" )" || { echo "::error::Exercice non recupere au commit fixe"; exit 4; }
   else
     echo "::error::Exercice inconnu"; exit 2
   fi
@@ -130,8 +133,8 @@ case "${GESTE}" in
   preparer) sudo bash "${ICI}/machine.sh" preparer "$( cd "${ICI}/../.." && pwd )" "$( dirname "$( dirname "$( realpath "$( command -v node )" )" )" )" ;;
   passerelle) passerelle "$@" ;;
   temoin) acces; node "${PROTEGES}/cle.mjs" temoin ;;
-  controler) acces; node "${PROTEGES}/cle.mjs" essai ;;
+  controler) controler ;;
   jouer) jouer "$@" ;;
-  sans-passage) sans_passage "$@" ;;
+  sans-passage) sans_passage ;;
   *) echo "Usage : vrai.sh preparer | passerelle | temoin | controler | jouer | sans-passage"; exit 2 ;;
 esac

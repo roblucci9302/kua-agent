@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { NANODOLLARS } from "../passerelle/prix.ts";
-import { EFFORTS, EXEMPLE, EXERCICES, FAUX, HORS_DE_PORTEE, ISSUES, MODELE, NOMS, identiteDe, validerLigne } from "./duel.mjs";
+import { BON, EFFORTS, EXEMPLE, EXERCICES, FAUX, ISSUES, MODELE, NOMS, controleLu, identiteDe, validerLigne } from "./duel.mjs";
 
 const TAILLE_MAX = 128 * 1024 * 1024;
 /** Le moteur s'est arrêté en erreur. Harbor choisit entre ces noms d'après des mots lus dans sa sortie : ils ne disent pas à qui la faute. */
@@ -123,7 +123,8 @@ function decider(resultat, demandes, aucuneDemande) {
   // Une demande trop grosse peut être refusée puis le travail continuer : seul compte le plafond qui a arrêté l'outil.
   if (dernieres.some(auPlafond)) return { issue: "limite", motif: "plafond", raison: "notre plafond de dépense est atteint" };
   if (note === 1) return { issue: "juste", motif: "note-1", raison: "note 1" };
-  if (type && dernieres.some(enPanne)) return panne("fournisseur", `panne de la passerelle ou du fournisseur (${type})`);
+  // Sans erreur du moteur, seule la toute dernière compte : une panne suivie d'une réponse n'a rien arrêté.
+  if (type ? dernieres.some(enPanne) : demandes.length > 0 && enPanne(demandes.at(-1))) return panne("fournisseur", `panne de la passerelle ou du fournisseur (${type ?? "dernière demande"})`);
   return type ? { issue: "fausse", motif: "moteur-arrete", raison: `note 0, moteur arrêté en erreur (${type})` } : { issue: "fausse", motif: "note-0", raison: "note 0" };
 }
 
@@ -139,14 +140,6 @@ export function jugerVrai(dossier, journal) {
 }
 
 const enTexte = (valeur, dire) => (valeur === null ? "pas lu" : dire(valeur));
-
-/** cle.mjs finit son relevé par un verdict, seul de sa sorte. Pas de verdict : contrôle absent ; plus d'un : pas pu vérifier. */
-function lireControle(chemin) {
-  const verdicts = (lireSur(chemin) ?? "").split("\n").filter((ligne) => ligne.startsWith("VERDICT"));
-  if (verdicts.length === 0) return "absent";
-  if (verdicts.length > 1) return "pas-pu-verifier";
-  return { "VERDICT controler : HORS DE PORTEE": HORS_DE_PORTEE, "VERDICT controler : ACCESSIBLE": "accessible" }[verdicts[0]] ?? "pas-pu-verifier";
-}
 
 /** `undefined` si un autre modèle que le nôtre a servi, ou si un champ sort du schéma. */
 function ligneDe(lu, exercice, controle, { outil, serie, modele, commit, empreinte }) {
@@ -193,7 +186,7 @@ export function principal(args, { identite = identiteDe(process.env), ecrire = c
   // Même sans essai rangé, ce que le journal dit de la dépense est rendu.
   const juge = jugerVrai(join(dossier, seul ? essais[0].name : ".aucun"), journal);
   const lu = seul ? juge : { ...juge, issue: "panne", motif: "harbor", raison: `${essais.length} essai(s) rangé(s) par Harbor, un seul attendu` };
-  const controle = lireControle(releve);
+  const controle = controleLu(lireSur(releve));
   for (const une of rediger(nom, identite.outil, lu, controle)) ecrire(une);
   const ligne = ligneDe(lu, nom, controle, identite);
   if (!ligne) {
@@ -202,7 +195,7 @@ export function principal(args, { identite = identiteDe(process.env), ecrire = c
   }
   deposer(ligne);
   ecrire(JSON.stringify(ligne));
-  return controle === HORS_DE_PORTEE && (option === undefined || lu.issue === attendu) ? 0 : 1;
+  return controle === BON && (option === undefined || lu.issue === attendu) ? 0 : 1;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = principal(process.argv.slice(2));

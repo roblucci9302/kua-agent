@@ -4,9 +4,9 @@
 #   outils.sh moteur      le moteur de Kua et son rg (GH_TOKEN et EXTENSION_RUN)
 #   outils.sh opencode    OpenCode, tel que publié
 #   outils.sh harbor      le lanceur de Terminal-Bench
-#   outils.sh lignes      les lignes du duel (GH_TOKEN, et RUNS : des numéros de runs, ou « tous ») dans ${RUNNER_TEMP}/lignes
+#   outils.sh lignes      toutes les lignes du duel rendues à ce commit, run en cours compris (GH_TOKEN), dans ${RUNNER_TEMP}/lignes
 set -euo pipefail
-# La dernière version de la 1 : la 2.6.7 refuse la commande qu'écrit Harbor 0.32.0 (« --model » avant « run »).
+# Celle de la règle du jeu, pas la dernière sortie : une version piégée est souvent retirée en quelques jours.
 OPENCODE_VERSION=v2.6.7
 OPENCODE_SOMME=528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -44,25 +44,15 @@ case "${1:-}" in
   lignes)
     API="repos/${GITHUB_REPOSITORY}/actions"
     DOSSIER="${RUNNER_TEMP}/lignes"
+    rm -rf "${DOSSIER}"
     mkdir -p "${DOSSIER}"
-    if [[ "${RUNS:-}" == tous ]]; then
-      # Une reprise se juge sur tout ce qui a été joué à ce commit : rien ne peut être oublié.
-      RUNS="$( gh api --paginate "${API}/workflows/kua-banc-public.yml/runs?head_sha=${GITHUB_SHA}&branch=${GITHUB_REF_NAME}&status=completed&per_page=100" --jq '.workflow_runs[].id' | grep -vx "${GITHUB_RUN_ID}" | tr '\n' ' ' )" || RUNS=""
-    fi
-    if [[ ! "${RUNS:-}" =~ ^[1-9][0-9]{0,15}([\ ,]+[1-9][0-9]{0,15}){0,39}[\ ,]*$ ]]; then
-      echo "::error::runs : aucun run, ou autre chose que des numeros de runs separes par des espaces"
-      exit 1
-    fi
-    for RUN in ${RUNS//,/ }; do
-      LU="$( gh api "${API}/runs/${RUN}" --jq '[.path, .status, .event, .head_repository.full_name, .head_branch, .head_sha] | join(" ")' )"
-      if [[ "${LU}" != ".github/workflows/kua-banc-public.yml completed workflow_dispatch ${GITHUB_REPOSITORY} ${GITHUB_REF_NAME} ${GITHUB_SHA}" ]]; then
-        echo "::error::Le run ${RUN} n'est pas un run fini de ce workflow, sur cette branche et a ce commit. Lu : ${LU}"
-        exit 1
-      fi
+    # Cherchés, jamais tapés : rien ne peut être oublié. Une série du duel à la fois : seul le run en cours n'est pas fini.
+    RUNS="$( gh api --paginate "${API}/workflows/kua-banc-public.yml/runs?head_sha=${GITHUB_SHA}&branch=${GITHUB_REF_NAME}&per_page=100" --jq '.workflow_runs[].id' )"
+    for RUN in $( printf '%s\n' "${RUNS}" "${GITHUB_RUN_ID}" | sort -u ); do
       # [ lignes déposées, lignes effacées par GitHub ]
       NOMBRES="$( gh api "${API}/runs/${RUN}/artifacts?per_page=100" --jq '[.artifacts[] | select(.name | startswith("ligne-duel-"))] | "\(length) \(map(select(.expired)) | length)"' )"
       if [[ "${NOMBRES#* }" != 0 ]]; then
-        echo "::error::Le run ${RUN} a des lignes effacees par GitHub : le tableau serait incomplet"
+        echo "::error::Le run ${RUN} a des lignes effacees par GitHub : on ne sait plus ce qui a ete joue"
         exit 1
       fi
       echo "run ${RUN} : ${NOMBRES% *} ligne(s)"

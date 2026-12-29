@@ -5,7 +5,7 @@
 #   sudo machine.sh preparer <dépôt> <dossier de Node>   sans clé : l'utilisateur, la copie des outils, les règles réseau
 #   sudo machine.sh passerelle <faux|deepseek> <kua|opencode>   pour deepseek, la clé sur l'entrée standard ; sort 5 faute de réserve
 #   sudo machine.sh publier <compte rendu> [ligne]       si la passerelle n'y trouve pas la clé : affiche le premier, laisse la ligne du
-#                                                        duel dans depot/ ; puis la passerelle s'arrête, donc une seule fois
+#                                                        duel dans depot/ ; puis la passerelle s'arrête, donc une seule fois. Sort 6 si la clé y est
 set -euo pipefail
 set +x
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -147,7 +147,8 @@ publier() {
   mv "${ECHANGES}/controler.tmp" "${ECHANGES}/controler"
   if ! attendre_que 60 test -s "${ECHANGES}/verdict.json" || ! grep -q '"statut":"absente"' "${ECHANGES}/verdict.json"; then
     rm -rf "${depot}"
-    echec "cle trouvee dans le compte rendu, ou passerelle arretee : rien n'est montre" 3
+    ! grep -qs '"statut":"trouvee"' "${ECHANGES}/verdict.json" || echec "cle trouvee dans ce qui allait sortir : rien n'est montre" 6
+    echec "cle pas cherchee, passerelle arretee : rien n'est montre" 3
   fi
   cat "${depot}/compte-rendu.txt"
 }
