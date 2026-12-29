@@ -193,7 +193,8 @@ export async function jouerDemandes({ demandes, envoyer, suivre, journal, images
   };
 }
 
-const copierProjet = (de, vers) => cpSync(de, vers, { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(de, ".git") });
+/** Le projet tel que le juge le lira, sans `.git` : Git y range et retire des fichiers à lui, même entre deux commandes. */
+export const copierProjet = (de, vers) => cpSync(de, vers, { recursive: true, verbatimSymlinks: true, filter: (chemin) => chemin !== join(de, ".git") });
 
 export function poserProjet(tache, dossier) {
   rmSync(dossier, { recursive: true, force: true });
