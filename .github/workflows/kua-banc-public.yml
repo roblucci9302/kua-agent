@@ -32,6 +32,9 @@ jobs:
     timeout-minutes: 10
     env:
       HARBOR: "harbor==0.32.0"
+      # Une version piratee est souvent retiree en quelques jours : rien de plus recent que cette date, sauf Harbor.
+      AVANT: "2026-12-21T00:00:00Z"
+      HARBOR_AVANT: "2026-12-29T00:00:00Z"
       UV: "uv==0.14.0 --hash=sha256:db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66"
     steps:
       - name: Dependances de Harbor, avec empreintes
@@ -41,6 +44,7 @@ jobs:
           "${RUNNER_TEMP}/uv/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${RUNNER_TEMP}/uv.txt"
           echo "${HARBOR}" > "${RUNNER_TEMP}/harbor.in"
           "${RUNNER_TEMP}/uv/bin/uv" pip compile --quiet --generate-hashes --only-binary :all: --no-header --no-annotate \
+            --exclude-newer "${AVANT}" --exclude-newer-package "harbor=${HARBOR_AVANT}" \
             --python-version 3.12 --python-platform x86_64-manylinux_2_28 "${RUNNER_TEMP}/harbor.in" -o "${RUNNER_TEMP}/harbor.lock.txt"
           grep -c '^[a-z]' "${RUNNER_TEMP}/harbor.lock.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,6 +103,9 @@ jobs:
           "${RUNNER_TEMP}/harbor/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${BANC}/harbor.lock.txt"
           "${RUNNER_TEMP}/harbor/bin/harbor" --version
 
+      - name: "Reseau : refuser et compter les sorties"
+        run: bash "${BANC}/reseau.sh" poser
+
       # Les trois parcours sont independants : un rouge n'empeche pas de lire les autres.
       - name: "Bonne reponse : comptee juste"
         run: bash "${BANC}/parcours.sh" bon juste
@@ -121,6 +128,11 @@ jobs:
             echo "::error::Le temoin sort ${CODE}, attendu 1"
             exit 1
           fi
+
+      # Le moteur part ici sans l'extension, qui coupe d'ordinaire les services de Kilo : les memes coupures doivent tenir.
+      - name: "Reseau : rien n'est sorti vers internet"
+        if: ${{ !cancelled() }}
+        run: bash "${BANC}/reseau.sh" verifier
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

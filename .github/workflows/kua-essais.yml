@@ -27,7 +27,7 @@ jobs:
       # Nombre d'essais de chaque groupe de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
-        kua/coupures : services de Kilo coupés au lancement du moteur >=20
+        kua/coupures : services de Kilo coupés au lancement du moteur >=21
         kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
         kua/avatar : aucun téléchargement >=3
         kua noms extension >=6
@@ -516,6 +516,21 @@ jobs:
       - name: Typage de la passerelle
         if: ${{ !cancelled() }}
         run: ./node_modules/.bin/tsc --noEmit -p kua/passerelle/tsconfig.json
+
+      # Juge a trois issues du banc public (kua/banc-public/). Lance depuis son dossier : le bunfig de la racine
+      # refuse les essais.
+      - name: Essais du juge du banc public
+        if: ${{ !cancelled() }}
+        working-directory: ./kua/banc-public
+        run: |
+          set +e
+          bun test ./essais/juger.test.ts > "${RUNNER_TEMP}/essais-banc-public.txt" 2>&1
+          CODE=$?
+          set -e
+          cat "${RUNNER_TEMP}/essais-banc-public.txt"
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 1 \
+            <<< "banc public juge >=11"
+          exit "${CODE}"
 
       # Le faux modele sert de fournisseur a l'essai de bout en bout.
       - name: Essais du faux modele
