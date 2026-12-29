@@ -22,7 +22,7 @@ export const marqueDeCoupure = (omis: number) =>
 
 /** Une ligne bornée : d'un chemin on garde la fin (le nom du fichier), du reste le début. */
 function borner(texte: string, chemin: boolean) {
-  const ligne = texte.trim().split(FIN_DE_LIGNE)[0]!.trim().replace(BALISE, "")
+  const ligne = texte.trim().split(FIN_DE_LIGNE)[0]!.trim().replace(BALISE, "‹") // remplacé, pas retiré : « <</ » se reformerait
   if (ligne.length <= MAX_CIBLE) return ligne
   if (chemin) return SUITE + ligne.slice(-MAX_CIBLE)
   return TextStream.safeSlice(ligne, MAX_CIBLE) + SUITE
