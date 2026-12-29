@@ -73,6 +73,31 @@ test("réglages : la clé d'un autre fournisseur ne part pas chez celui-ci, et l
   }
 });
 
+/** Le banc public : un jeton fixe, tiré pour le lancement, et aucun compte sur invitation. */
+const JETON = randomBytes(32).toString("hex");
+const BANC_PUBLIC = {
+  KUA_BANC_MODELE: "deepseek", KUA_PASSERELLE_PORT: "0", KUA_BANC_COUT_ECRIT: "oui", ...plafonner(1),
+  KUA_PASSERELLE_JETONS: JSON.stringify([{ empreinte: createHash("sha256").update(JETON).digest("hex"), compte: "exercice" }]),
+};
+
+test("banc public : l'adresse d'écoute est celle de cette machine, ou d'un pont de Docker, et rien d'autre", () => {
+  const lire = (hote, reste = {}) => preparerReglages({ ...BANC_PUBLIC, ...LOCAUX, ...(hote === undefined ? {} : { KUA_BANC_HOTE: hote }), ...reste }, CLE_OPENROUTER).hote;
+  assert.deepEqual([lire(undefined), lire("127.0.0.1"), lire("172.16.0.1"), lire("172.17.0.1"), lire("172.31.255.254")], ["127.0.0.1", "127.0.0.1", "172.16.0.1", "172.17.0.1", "172.31.255.254"]);
+  for (const refusee of ["", "0.0.0.0", "::", "localhost", "10.0.0.1", "172.15.0.1", "172.32.0.1", "172.17.0.256", "172.17.0", "172.17.0.1:80", "172.17.0.1.exemple.test", " 172.17.0.1"]) assert.throws(() => lire(refusee), /KUA_BANC_HOTE/, refusee);
+  // L'adresse d'écoute n'élargit pas celle du faux fournisseur.
+  assert.throws(() => lire("172.17.0.1", { KUA_AMONT_OPENROUTER: "https://172.17.0.1:1" }), /cette machine/);
+  // Les comptes d'essai restent sur cette machine.
+  assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL, KUA_BANC_HOTE: "172.17.0.1" }, CLE), /KUA_BANC_HOTE/);
+});
+
+test("banc public : sans comptes, un jeton fixe est obligatoire ; devant le vrai fournisseur, une réserve aussi", () => {
+  const { KUA_PASSERELLE_JETONS: _, ...sansJeton } = BANC_PUBLIC;
+  assert.throws(() => preparerReglages({ ...sansJeton, ...LOCAUX }, CLE_OPENROUTER), /KUA_PASSERELLE_JETONS/);
+  const vrai = (plancher) => preparerReglages({ ...BANC_PUBLIC, KUA_VRAI_MODELE: "oui", ...(plancher === undefined ? {} : { KUA_BANC_PLANCHER_DOLLARS: plancher }) }, CLE_OPENROUTER).credit;
+  assert.deepEqual([vrai("3.79").plancher, vrai("3.79").plafond], [3.79, 1]);
+  for (const refuse of [undefined, "", "0", "x", "-1", "1e9"]) assert.throws(() => vrai(refuse), /KUA_BANC_PLANCHER_DOLLARS/, String(refuse));
+});
+
 test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours", async () => {
   const magasin = magasinDuLancement([]);
   const demande = (jour, compte = "a") => ({ compte, jour, fournisseur: "anthropic", modele: MODELE, montant: 300, estimation: 200, plafonds: { compte: 200, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
@@ -144,7 +169,7 @@ async function avecPasserelle(jouer, reglages = REGLAGES, { amont = creerFaux, v
   // Le lien d'une invitation porte l'adresse du serveur : son port est donc choisi avant lui.
   const port = await new Promise((fin) => { const s = creerFaux(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => fin(p)); }); });
   const adresse = `http://127.0.0.1:${port}`;
-  const env = { PATH: process.env.PATH, ...reglages, KUA_PASSERELLE_PORT: String(port), KUA_ADRESSE_PUBLIQUE: adresse, [variable]: `http://127.0.0.1:${faux.address().port}` };
+  const env = { PATH: process.env.PATH, ...reglages, KUA_PASSERELLE_PORT: String(port), ...(reglages.KUA_SECRET_ADMIN ? { KUA_ADRESSE_PUBLIQUE: adresse } : {}), [variable]: `http://127.0.0.1:${faux.address().port}` };
   const processus = spawn(process.execPath, ["--disable-sigusr1", PROGRAMME, echanges], { env, stdio: ["pipe", "pipe", "pipe"] });
   let journal = "";
   const pret = new Promise((fin, echec) => {
@@ -300,6 +325,34 @@ test("programme : une clé sans limite, presque vide, ou un crédit illisible ar
     });
     assert.deepEqual(recus.map(({ chemin }) => chemin), ["GET /key"]);
   }
+});
+
+test("programme, banc public : le jeton fixe seul ouvre, et la demande se règle au coût qu'OpenRouter écrit, plus bas que la table", async () => {
+  const recus = [];
+  const { modele } = choisir("deepseek");
+  await avecPasserelle(async ({ adresse, lire }) => {
+    const demander = (jeton) => fetch(`${adresse}/v1/openrouter/chat/completions`, {
+      method: "POST", headers: { authorization: `Bearer ${jeton}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: modele.id, max_tokens: 100, stream: true, messages: [{ role: "user", content: "x" }] }),
+    });
+    const refusee = await demander(randomBytes(32).toString("hex"));
+    assert.deepEqual([refusee.status, refusee.headers.get("x-kua-erreur")], [401, "kua_session"]);
+    const reponse = await demander(JETON);
+    await reponse.text();
+    assert.equal(reponse.status, 200);
+    const [fin] = await attendreFins(lire, 1);
+    assert.ok(coutReel(modele, fin.usage) > 100_000);
+    assert.deepEqual([fin.coutFournisseurNanodollars, fin.coutNanodollars], [100_000, 100_000]);
+    assert.ok(!lire().includes(JETON) && !lire().includes(CLE_OPENROUTER));
+  }, BANC_PUBLIC, { amont: creerIntermediaire(recus, CREDIT), variable: "KUA_AMONT_OPENROUTER", cle: CLE_OPENROUTER });
+  assert.deepEqual(recus.map(({ chemin }) => chemin), ["GET /key", "POST /chat/completions"]);
+});
+
+test("programme, banc public : une clé dont la réserve serait entamée arrête tout avant la moindre demande payante", async () => {
+  const recus = [];
+  const reglages = { ...BANC_PUBLIC, KUA_BANC_PLANCHER_DOLLARS: "8.5" };
+  await assert.rejects(avecPasserelle(async () => assert.fail("démarrée"), reglages, { amont: creerIntermediaire(recus, CREDIT), variable: "KUA_AMONT_OPENROUTER", cle: CLE_OPENROUTER }), /refusé : .*8,5 \$/);
+  assert.deepEqual(recus.map(({ chemin }) => chemin), ["GET /key"]);
 });
 
 test("programme : sans plafond, il ne démarre pas", async () => {

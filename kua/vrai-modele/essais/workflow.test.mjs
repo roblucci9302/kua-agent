@@ -1,5 +1,6 @@
 // Règles de sécurité des deux workflows qui reçoivent une clé, kua-vrai-modele.yml et kua-relecture.yml, lus comme des textes.
-// Chaque règle est aussi essayée sur un texte fautif. Aucun autre workflow de Kua ne reçoit un secret.
+// Chaque règle est aussi essayée sur un texte fautif. Un seul autre workflow de Kua reçoit un secret, kua-banc-public.yml : ses
+// règles sont dans kua/banc-public/essais/workflow.test.mjs.
 // Usage : node --test kua/vrai-modele/essais/workflow.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -176,7 +177,7 @@ for (const [regle, de, vers] of [
 
 test("deux workflows de Kua reçoivent un secret, et aucun autre", () => {
   const recoivent = readdirSync(DOSSIER).filter((nom) => /^kua-.*\.ya?ml$/.test(nom) && /\$\{\{[^}]*secrets|secrets: *inherit/.test(sansCommentaires(lire(nom))));
-  assert.deepEqual(recoivent.sort(), Object.keys(AVEC_CLE));
+  assert.deepEqual(recoivent.sort(), ["kua-banc-public.yml", ...Object.keys(AVEC_CLE)]);
 });
 
 test("le départ d'« evolution », réponse complète à « application », n'est lisible que si on la joue", () => {

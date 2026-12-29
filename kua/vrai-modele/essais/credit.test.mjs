@@ -37,6 +37,16 @@ test("crédit : sans limite, limite trop haute ou qui se recharge, reste trop co
   assert.equal((await lire(repondre(BON), { limiteMax: undefined })).verdict, "refuse");
 });
 
+test("crédit : une réserve à garder sur la clé compte en plus du plafond du lancement", async () => {
+  const reste = (dollars) => lire(repondre({ ...BON, limit_remaining: dollars }), { plafond: 1, plancher: 3.79 });
+  assert.equal((await reste(4.79)).verdict, "bon");
+  const refus = await reste(4.78);
+  assert.equal(refus.verdict, "refuse");
+  assert.match(refus.raison, /reste 4,78 \$.*3,79 \$/);
+  // Une réserve illisible ferme aussi.
+  assert.equal((await lire(repondre(BON), { plafond: 1, plancher: Number.NaN })).verdict, "refuse");
+});
+
 test("crédit : réponse illisible, incomplète ou absurde, panne, redirection, réseau coupé : pas pu vérifier, et la clé n'est pas dite", async () => {
   const texte = (corps, options) => async () => new Response(corps, options);
   const sans = (champ) => { const { [champ]: _, ...reste } = BON; return repondre(reste); };

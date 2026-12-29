@@ -139,6 +139,20 @@ describe("passerelle intermediaire", () => {
     expect([fin?.interrompue, depense, fin?.coutAnormal]).toEqual([true, 2_000_000_000, true])
   })
 
+  test("quand le coût écrit fait foi (banc public), il règle la demande ; absent, nul ou sans usage final, rien n'est relâché", async () => {
+    const regler = async (usage: unknown) => {
+      const options = { table: TABLE_INTERMEDIAIRE, ouverts: [NOM] as const, coutEcritFaitFoi: true }
+      const banc = await creerBanc(flux(morceau("a"), { ...morceau("", "stop"), usage }), { ...options, ouverts: [...options.ouverts] })
+      await (await banc.passerelle(demande(NOM, { corps: corpsCourt(NOM) }))).text()
+      return { compte: banc.journal.at(-1)?.coutNanodollars, depense: await banc.magasin.depense(JOUR), reserve: montantReserve(recu(banc.appels)) }
+    }
+    for (const [cost, compte] of [[0.0001, 100_000], [0.01, 10_000_000], [undefined, COUT_TABLE], [0, COUT_TABLE], [-1, COUT_TABLE], ["0.5", COUT_TABLE]] as const) {
+      expect(await regler({ ...USAGE, cost })).toMatchObject({ compte, depense: compte })
+    }
+    const sansUsage = await regler({ cost: 0.0001 })
+    expect(sansUsage.depense).toBe(sansUsage.reserve)
+  })
+
   test("erreur au milieu d'un flux 200, crédit épuisé, trop de demandes : jamais un succès silencieux, jamais son texte", async () => {
     const AMONT = "TEXTE-DE-L-AMONT"
     const coupe = (error: unknown) => ({ ...morceau("", "error"), error })

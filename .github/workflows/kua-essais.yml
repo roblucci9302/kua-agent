@@ -27,7 +27,7 @@ jobs:
       # Nombre d'essais de chaque groupe de Kua : "<motif du describe>=<nombre>", un par ligne.
       ESSAIS_KUA_ATTENDUS: |
         kua/demarrage : attente du port du moteur >=5
-        kua/coupures : services de Kilo coupés au lancement du moteur >=21
+        kua/coupures : services de Kilo coupés au lancement du moteur >=22
         kua/coupures-hote : adresses coupées dans l'hôte d'extensions >=2
         kua/avatar : aucun téléchargement >=3
         kua noms extension >=6
@@ -380,7 +380,7 @@ jobs:
         passerelle demande >=24
         passerelle erreurs >=17
         passerelle fuites >=5
-        passerelle intermediaire >=7
+        passerelle intermediaire >=8
         passerelle liste >=9
         passerelle memoire >=9
         passerelle modele inconnu >=5
@@ -517,20 +517,26 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./node_modules/.bin/tsc --noEmit -p kua/passerelle/tsconfig.json
 
-      # Juge a trois issues du banc public (kua/banc-public/). Lance depuis son dossier : le bunfig de la racine
+      # Les juges a trois issues du banc public (kua/banc-public/). Lances depuis leur dossier : le bunfig de la racine
       # refuse les essais.
-      - name: Essais du juge du banc public
+      - name: Essais des juges du banc public
         if: ${{ !cancelled() }}
         working-directory: ./kua/banc-public
         run: |
           set +e
-          bun test ./essais/juger.test.ts > "${RUNNER_TEMP}/essais-banc-public.txt" 2>&1
+          bun test ./essais/juger.test.ts ./essais/juger-vrai.test.ts > "${RUNNER_TEMP}/essais-banc-public.txt" 2>&1
           CODE=$?
           set -e
           cat "${RUNNER_TEMP}/essais-banc-public.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 1 \
-            <<< "banc public juge >=11"
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 2 \
+            <<< $'banc public juge >=11\nbanc public vrais exercices >=11'
           exit "${CODE}"
+
+      # La separation de la cle, la fausse IA et les regles du workflow : aucune cle, aucun Docker.
+      - name: Essais de la protection du banc public
+        if: ${{ !cancelled() }}
+        working-directory: ./kua/banc-public
+        run: node --test ./essais/cle.test.mjs ./essais/fausse-ia.test.mjs ./essais/workflow.test.mjs
 
       # Le faux modele sert de fournisseur a l'essai de bout en bout.
       - name: Essais du faux modele
