@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { SCENARIOS, decider } from "../faux-anthropic.mjs";
-import { jouerDemandes, poserProjet } from "../jouer.mjs";
+import { copierProjet, jouerDemandes, poserProjet } from "../jouer.mjs";
 import { essayer, jugerTache, lireProjet, projetDeTache } from "../juger.mjs";
 import { demandesDe, minutesDe } from "../lancement.mjs";
 import { rendreHtml, rendreResume } from "../rapport.mjs";
@@ -150,8 +150,9 @@ test("grand-projet : environ quatre cents fichiers, les mêmes à chaque fois, s
   const dossier = mkdtempSync(join(tmpdir(), "kua-pose-"));
   try {
     poserProjet(tacheDe("grand-projet"), join(dossier, "projet"));
-    const pose = [...lireProjet(join(dossier, "projet"))].filter(([chemin]) => !chemin.startsWith(".git/"));
-    assert.deepEqual(new Map(pose), un);
+    // Lu par le même chemin que la mesure : lire `.git` faisait échouer l'essai quand Git y retirait un verrou au même moment.
+    copierProjet(join(dossier, "projet"), join(dossier, "copie"));
+    assert.deepEqual(lireProjet(join(dossier, "copie")), un);
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
