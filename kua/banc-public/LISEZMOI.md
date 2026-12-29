@@ -22,7 +22,7 @@ Aucune vraie tâche du banc n'est recopiée ici : elles ne servent pas à entra�
 | `modele.json` | Les réglages du modèle dans l'application, égaux par un essai |
 | `juger-vrai.mjs` | Juge un vrai exercice, rédige le compte rendu et rend la ligne du duel |
 | `duel.mjs` | Les listes fermées du duel, les passages de chaque série, le schéma de la ligne |
-| `comparer-duel.mjs` | Le tableau et la conclusion, ou la permission d'une reprise |
+| `comparer-duel.mjs` | Le tableau et la conclusion, et la permission de partir, avant chaque passage |
 
 ## Les trois issues
 
@@ -34,13 +34,18 @@ Sortie : 0 issue attendue partout, 1 sinon, 2 demande mal formée, 3 dossier vid
 ## Vrais exercices : le duel Kua contre OpenCode
 
 Douze exercices, un passage par outil, même IA, mêmes réglages, 3 h et 0,30 $ au plus. Issues : *juste* (note 1), *fausse* (note 0, même si
-l'outil s'arrête en erreur), *limite* (temps ou plafond : non réussi), *panne* (installation, passerelle, fournisseur, note absente : une
-seule reprise), *non-parti* (pas assez sur la clé). Un passage est vert s'il rend sa ligne et que la clé était hors de portée.
+l'outil s'arrête en erreur), *limite* (temps ou plafond : non réussi), *panne* (installation, passerelle, fournisseur, note absente),
+*non-parti* (pas assez sur la clé) ; ces deux-là se reprennent une fois. Un passage est vert s'il rend sa ligne et que la clé était hors de portée.
+
+La clé, dans chaque ligne : *bon*, *rate* (à portée), *absent* (contrôle pas atteint ou sans conclusion). Raté, ou absent alors que l'outil a pu
+faire une demande : plus rien ne part à ce commit, et il n'y a pas de tableau. Avant chaque passage et pour le tableau, toutes les lignes rendues
+à ce commit sont relues ; un passage qui a déjà la sienne ne repart pas. Un passage perdu en route rend une ligne de constantes.
+Seul trou : si la copie du dépôt échoue sur sa machine, il ne rend rien, et sa série se relance.
 
     gh workflow run kua-banc-public.yml -f mode=duel -f extension_run=<run de kua-extension.yml>                                    # 0 $, premier exercice
     gh workflow run kua-banc-public.yml -f mode=duel -f modele=deepseek -f serie=<premier|suite> -f extension_run=<run>             # payé
     gh workflow run kua-banc-public.yml -f mode=duel -f modele=deepseek -f serie=reprise -f outil=<outil> -f exercice=<nom> -f extension_run=<run>
-    gh workflow run kua-banc-public.yml -f mode=duel -f serie=tableau -f runs="<runs>" -f extension_run=<run>                       # 0 $, en dernier
+    gh workflow run kua-banc-public.yml -f mode=duel -f serie=tableau -f extension_run=<run>                                        # 0 $, en dernier
 
 Tous les runs d'un duel partent du même commit et du même `extension_run` : le tableau refuse tout mélange. La réserve à garder sur la clé
 (`PLANCHER` dans `machine.sh`) vaut pour ce duel : un autre demande de la changer.

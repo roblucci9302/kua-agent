@@ -45,10 +45,6 @@ on:
         default: gsea-proteomics
         type: choice
         options: [gsea-proteomics, ks-solver-cpp, freecad-spring-clip, sound-change-cascade, production-planning, photonic-waveguide-routing, roy-polymorph-cn, mvcc-lsm-compaction, mp-checkpoint-consolidation, cad-model, atrx-vep-crispr, telecom-entity-resolution]
-      runs:
-        description: "Serie tableau : les numeros des runs du duel, separes par des espaces"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -161,7 +157,7 @@ jobs:
           retention-days: 2
           if-no-files-found: warn
 
-  # Les passages de la serie. Une reprise se merite avant que la cle serve : une panne, jamais reprise, a ce commit.
+  # Les passages de la serie, d'apres toutes les lignes deja rendues a ce commit.
   plan:
     if: ${{ inputs.mode == 'duel' }}
     runs-on: ubuntu-24.04
@@ -187,21 +183,14 @@ jobs:
           node-version: "22.21.1"
           package-manager-cache: false
 
-      - name: Lire les lignes deja rendues a ce commit
-        if: ${{ inputs.serie == 'reprise' }}
+      # Un passage deja rendu ne repart pas, et n'ecrit donc pas de seconde ligne.
+      - name: Passages de la serie qui peuvent partir
+        id: passages
         env:
           GH_TOKEN: ${{ github.token }}
-          RUNS: tous
-        run: bash "${BANC}/outils.sh" lignes
-
-      - name: "Reprise : une seule, et seulement apres une panne"
-        if: ${{ inputs.serie == 'reprise' }}
-        run: node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --reprise "${OUTIL}" "${EXERCICE}" "${MODELE}"
-
-      - name: Passages de la serie
-        id: passages
         run: |
-          PASSAGES="$( node "${BANC}/duel.mjs" passages "${SERIE}" "${OUTIL}" "${EXERCICE}" )"
+          bash "${BANC}/outils.sh" lignes
+          PASSAGES="$( node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --passages "${SERIE}" "${OUTIL}" "${EXERCICE}" "${MODELE}" )"
           echo "passages=${PASSAGES}" | tee -a "${GITHUB_OUTPUT}"
 
   # Sans cle : ce qui protege, puis le chemin entier avec une fausse IA, une machine par outil. Rien de paye ne part si une etape est rouge.
@@ -308,6 +297,15 @@ jobs:
       - name: Separer la passerelle des exercices
         run: bash "${BANC}/vrai.sh" preparer
 
+      # Encore une fois, juste avant la cle, avec les lignes du run en cours : une cle en doute arrete tout.
+      - name: Relire toutes les lignes rendues a ce commit
+        id: relire
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash "${BANC}/outils.sh" lignes
+          node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --partir "${SERIE}" "${OUTIL}" "${EXERCICE}" "${MODELE}"
+
       - name: Lancer la passerelle devant la fausse IA
         if: ${{ inputs.modele == 'faux' }}
         run: bash "${BANC}/vrai.sh" passerelle faux
@@ -321,22 +319,24 @@ jobs:
         run: printf '%s' "${CLE}" | env -u CLE bash "${BANC}/vrai.sh" passerelle deepseek
 
       - name: "Cle : hors de portee, avant le passage"
+        id: controler
         run: bash "${BANC}/vrai.sh" controler
 
       - name: "Passage : ligne rendue, cle hors de portee"
         id: jouer
         run: bash "${BANC}/vrai.sh" jouer "${OUTIL}" "${EXERCICE}"
 
-      # La passerelle n'est pas partie : le passage reste rouge, et sa ligne dit pourquoi.
-      - name: Dire pourquoi rien n'est parti
+      # Perdu avant ou pendant : le passage reste rouge, et une ligne de constantes le dit. Refuse par la relecture : aucune ligne.
+      - name: Rendre la ligne d'un passage perdu
         id: sans-passage
-        if: ${{ !cancelled() && steps.passerelle.outputs.motif != '' }}
+        if: ${{ always() && steps.relire.outcome != 'failure' && steps.jouer.outputs.ligne != 'oui' }}
         env:
           MOTIF: ${{ steps.passerelle.outputs.motif }}
-        run: bash "${BANC}/vrai.sh" sans-passage "${MOTIF}"
+          CONTROLE: ${{ steps.controler.outputs.controle || steps.jouer.outputs.controle }}
+        run: bash "${BANC}/vrai.sh" sans-passage
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && (steps.jouer.outputs.ligne == 'oui' || steps.sans-passage.outputs.ligne == 'oui') }}
+        if: ${{ always() && (steps.jouer.outputs.ligne == 'oui' || steps.sans-passage.outputs.ligne == 'oui') }}
         with:
           name: ligne-duel-${{ matrix.passage.outil }}-${{ matrix.passage.exercice }}
           path: ${{ runner.temp }}/depot-duel/ligne-duel.json
@@ -364,10 +364,9 @@ jobs:
           node-version: "22.21.1"
           package-manager-cache: false
 
-      - name: Lire les lignes des runs donnes
+      - name: Lire toutes les lignes rendues a ce commit
         env:
           GH_TOKEN: ${{ github.token }}
-          RUNS: ${{ inputs.runs }}
         run: bash "${BANC}/outils.sh" lignes
 
       - name: "Duel : tableau des douze exercices"
