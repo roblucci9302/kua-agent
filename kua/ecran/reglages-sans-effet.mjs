@@ -7,7 +7,8 @@
 const regardeLAgent = (mode) => mode === "agent" || mode === "police-agent" || (mode.startsWith("agent-") && mode !== "agent-extension");
 
 // Le mode « langue » ouvre ses profils sans ce réglage ; les autres imposent leur thème en préparant leur profil.
-const THEME_SANS_EFFET = ["langue", "agent-diagrammes", "agent-diagrammes-temoin", "agent-citer", "agent-citer-temoin"];
+const THEME_SANS_EFFET = ["langue", "agent-diagrammes", "agent-diagrammes-temoin", "agent-citer", "agent-citer-temoin",
+  "agent-reprise-reglages", "agent-reprise-reglages-annuler", "agent-reprise-reglages-temoin"];
 
 /** La phrase du refus, ou null si chaque réglage donné agit sur ce parcours. */
 export function reglageSansEffet({ mode, theme, langue }) {
