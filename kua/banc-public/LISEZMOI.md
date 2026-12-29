@@ -40,7 +40,8 @@ l'outil s'arrête en erreur), *limite* (temps ou plafond : non réussi), *panne*
 La clé, dans chaque ligne : *bon*, *rate* (à portée), *absent* (contrôle pas atteint ou sans conclusion). Raté, ou absent alors que l'outil a pu
 faire une demande : plus rien ne part à ce commit, et il n'y a pas de tableau. Avant chaque passage et pour le tableau, toutes les lignes rendues
 à ce commit sont relues ; un passage qui a déjà la sienne ne repart pas. Un passage perdu en route rend une ligne de constantes.
-Seul trou : si la copie du dépôt échoue sur sa machine, il ne rend rien, et sa série se relance.
+Sauf si la copie du dépôt échoue, si GitHub perd la machine ou si les lignes n'ont pas pu être relues : il ne rend alors rien, et le tableau le
+dit « sans ligne ». Sa série se relance ; la dépense d'une machine perdue n'est vue que sur la clé.
 
     gh workflow run kua-banc-public.yml -f mode=duel -f extension_run=<run de kua-extension.yml>                                    # 0 $, premier exercice
     gh workflow run kua-banc-public.yml -f mode=duel -f modele=deepseek -f serie=<premier|suite> -f extension_run=<run>             # payé
