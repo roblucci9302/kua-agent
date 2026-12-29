@@ -135,13 +135,15 @@ async function ouvrirFenetre(
   {
     variable = ALLUMEE,
     acces = { pourCompletion: () => [MODELE] },
-  }: { variable?: string | null; acces?: { pourCompletion?: () => string[] } } = {},
+    adresse = true,
+  }: { variable?: string | null; acces?: { pourCompletion?: () => string[] }; adresse?: boolean } = {},
 ) {
   const moteur = fauxMoteur()
-  const scene: { petit?: string; surCommande?: () => void } = {}
+  /** `scene.figee` : la lecture de la configuration ne répond pas ; seul l'abandon de la demande la finit. */
+  const scene: { petit?: string; surCommande?: () => void; figee?: boolean } = {}
   const enregistres: { selecteur: unknown; fournisseur: Fournisseur }[] = []
   const commandes = new Map<string, () => unknown>()
-  const vus = { barres: 0, mesures: 0, kilo: 0, pressePapiers: 0, corrections: 0, abonnements: 0, messages: [] as unknown[] }
+  const vus = { barres: 0, mesures: 0, kilo: 0, pressePapiers: 0, corrections: 0, abonnements: 0, clients: 0, messages: [] as unknown[] }
   /** Les suivis de l'éditeur encore en place. */
   const suivis = { vivants: 0 }
 
@@ -197,7 +199,13 @@ async function ouvrirFenetre(
   }
   const compte: (() => void)[] = []
   const client = {
-    config: { get: async () => ({ data: { small_model: scene.petit } }) },
+    config: {
+      get: async (_: unknown, options?: { signal?: AbortSignal }) => {
+        if (scene.figee)
+          await new Promise((_, rejeter) => options?.signal?.addEventListener("abort", () => rejeter(new Error("abandon"))))
+        return { data: { small_model: scene.petit } }
+      },
+    },
     get kilo() {
       vus.kilo++
       return { profile: async () => ({ data: { balance: { balance: 5 } } }) }
@@ -212,8 +220,11 @@ async function ouvrirFenetre(
       ...acces,
     },
     getConnectionState: () => "connected",
-    getServerConfig: () => ({ baseUrl: moteur.adresse, password: MOT_DE_PASSE }),
-    getClientAsync: async () => client,
+    getServerConfig: () => (adresse ? { baseUrl: moteur.adresse, password: MOT_DE_PASSE } : null),
+    getClientAsync: async () => {
+      vus.clients++
+      return client
+    },
     onStateChange: abonner,
     onEventFiltered: abonner,
   }
@@ -357,6 +368,12 @@ describe("kua completion editeur : demande", () => {
     expect(vus.messages).toEqual([])
   })
 
+  it("moteur sans adresse : la complétion ne demande pas de client, qui le relancerait", async () => {
+    const { moteur, vus, proposer } = await ouvrirFenetre(creerProjet(), { adresse: false })
+    expect(await proposer("a.ts", "const a = |")).toEqual([])
+    expect([vus.clients, moteur.demandes.length]).toEqual([0, 0])
+  })
+
   it("un fichier que le moteur refuse ne fait pas taire les autres", async () => {
     const { moteur, proposer } = await ouvrirFenetre(creerProjet({ "b.ts": "" }))
     moteur.scene.repondre = refus(403, { erreur: "secrets" })
@@ -482,28 +499,172 @@ describe("kua completion editeur : cadence", () => {
     expect(moteur.demandes).toHaveLength(2)
     expect(vus.messages).toEqual([])
   })
+  /** Une demande en route, puis des frappes qui la prolongent : elles l'attendent. */
+  async function prolonger(...suites: string[]) {
+    const fenetre = await ouvrirRetenue()
+    const premiere = await fenetre.frapper("const a = |")
+    await fenetre.moteur.recues(1)
+    const prolongees: Awaited<ReturnType<typeof fenetre.frapper>>[] = []
+    for (const une of suites) prolongees.push(await fenetre.frapper(`const a = ${une}|`))
+    return { ...fenetre, premiere, prolongees, derniere: prolongees.at(-1)!.proposition }
+  }
+
+  it("rafale qui se prolonge, réponse qui ne convient pas : la dernière position repart, une fois, et s'affiche", async () => {
+    const { moteur, prolongees, derniere, debuts } = await prolonger("prix ", "prix * ")
+    moteur.rendre[0]!(suite("0"))
+    await Promise.race([moteur.recues(2), derniere])
+    expect(debuts()).toEqual(["const a = ", "const a = prix * "])
+    moteur.rendre[1]!(suite("quantite"))
+    expect(await derniere).toEqual(["quantite"])
+    expect(await prolongees[0]!.proposition).toEqual([])
+    expect(moteur.demandes).toHaveLength(2)
+  })
+
+  it("la même, réponse passée au-delà de 2 s : la dernière position repart", async () => {
+    const { moteur, ecouler, derniere, debuts } = await prolonger("prix * ")
+    ecouler()
+    await Promise.race([moteur.recues(2), derniere])
+    expect(debuts()).toEqual(["const a = ", "const a = prix * "])
+    moteur.rendre[1]!(suite("quantite"))
+    expect(await derniere).toEqual(["quantite"])
+  })
+
+  it("rafale qui se prolonge : rien ne repart si la réponse convient, ni si elle fait taire", async () => {
+    const convient = await prolonger("prix * ")
+    convient.moteur.rendre[0]!(suite("prix * 2"))
+    expect(await convient.derniere).toEqual(["2"])
+    expect(convient.moteur.demandes).toHaveLength(1)
+    const muette = await prolonger("prix * ")
+    muette.moteur.rendre[0]!(refus(502, { erreur: "fournisseur", statut: 424 }))
+    expect(await muette.derniere).toEqual([])
+    expect(muette.moteur.demandes).toHaveLength(1)
+  })
+
+  it("le curseur est parti ailleurs, sur une suite déjà reçue : la rafale laissée ne repart pas", async () => {
+    const { moteur, frapper } = await ouvrirRetenue()
+    const connue = await frapper("const b = |")
+    await moteur.recues(1)
+    moteur.rendre[0]!(suite("2"))
+    expect(await connue.proposition).toEqual(["2"])
+    await frapper("const a = |")
+    await moteur.recues(2)
+    const prolongee = await frapper("const a = prix * |")
+    expect(await (await frapper("const b = |")).proposition).toEqual(["2"])
+    moteur.rendre[1]!(suite("0"))
+    expect(await prolongee.proposition).toEqual([])
+    expect(moteur.demandes).toHaveLength(2)
+  })
+
+  it("la position partie après une attente ne repart pas quand sa propre demande arrive", async () => {
+    const { moteur, ecouler, jusquaLEnvoi, frapper, debuts } = await ouvrirRetenue()
+    await frapper("const a = |")
+    await moteur.recues(1)
+    await frapper("const b = |")
+    await jusquaLEnvoi("const b = ")
+    // La place se libère avant le délai de frappe de la troisième : c'est elle qui part, à la place de la deuxième.
+    const troisieme = await frapper("const c = |")
+    moteur.rendre[0]!(suite("1"))
+    await moteur.recues(2)
+    await jusquaLEnvoi("const c = ")
+    ecouler()
+    expect(await troisieme.proposition).toEqual([])
+    await frapper("const d = |")
+    await moteur.recues(3)
+    expect(debuts()).toEqual(["const a = ", "const c = ", "const d = "])
+  })
+
+  it("une réponse trop tardive ou un refus ne retiennent pas la position : elle repart", async () => {
+    const { moteur, ecouler, frapper, debuts } = await ouvrirRetenue()
+    const tardive = await frapper("const a = |")
+    await moteur.recues(1)
+    ecouler()
+    expect(await tardive.proposition).toEqual([])
+    const reprise = await frapper("const a = |")
+    await Promise.race([moteur.recues(2), reprise.proposition])
+    moteur.rendre[1]!(refus(403, { erreur: "secrets" }))
+    expect(await reprise.proposition).toEqual([])
+    setSystemTime(new Date(Date.now() + 3 * SECONDE))
+    const encore = await frapper("const a = |")
+    await Promise.race([moteur.recues(3), encore.proposition])
+    expect(debuts()).toEqual(Array(3).fill("const a = "))
+  })
+
+  /** La borne d'une demande, tenue par l'essai : elle ne tombe que sur ordre. */
+  function tenirLaBorne() {
+    const delais: number[] = []
+    const bornes: AbortController[] = []
+    poser(AbortSignal, "timeout", (delai: number) => {
+      delais.push(delai)
+      const borne = new AbortController()
+      bornes.push(borne)
+      return borne.signal
+    })
+    return { delais, tomber: () => bornes[0]!.abort() }
+  }
+
+  it("moteur figé sur la demande : abandonnée à 15 s, et la place est rendue", async () => {
+    const { delais, tomber } = tenirLaBorne()
+    const { moteur, frapper, debuts } = await ouvrirRetenue()
+    const figee = await frapper("const a = |")
+    await moteur.recues(1)
+    expect(delais).toEqual([15 * SECONDE])
+    tomber()
+    expect(await figee.proposition).toEqual([])
+    setSystemTime(new Date(Date.now() + 3 * SECONDE))
+    await frapper("const b = |")
+    await moteur.recues(2)
+    expect(debuts()).toEqual(["const a = ", "const b = "])
+  })
+
+  it("moteur figé sur la configuration : la même borne, et la place est rendue", async () => {
+    const { delais, tomber } = tenirLaBorne()
+    const { moteur, scene, frapper, debuts } = await ouvrirRetenue()
+    scene.figee = true
+    const figee = await frapper("const a = |")
+    expect(delais).toEqual([15 * SECONDE])
+    tomber()
+    expect(await figee.proposition).toEqual([])
+    scene.figee = false
+    setSystemTime(new Date(Date.now() + 3 * SECONDE))
+    await frapper("const b = |")
+    await moteur.recues(1)
+    expect(debuts()).toEqual(["const b = "])
+  })
 })
 
 describe("kua completion editeur : silences", () => {
   const panne = (statut: number) => refus(502, { erreur: "fournisseur", statut })
   const etat = () => completion.silenceDeLaCompletion?.()
 
-  it("limite atteinte (402) : silence jusqu'à minuit UTC, sans rien demander au service de Kilo", async () => {
-    setSystemTime(new Date("2026-12-29T23:00:00Z"))
+  it("limite atteinte (402) : silence dix minutes, sans rien demander au service de Kilo", async () => {
+    const depart = Date.parse("2026-12-29T23:00:00Z")
+    setSystemTime(new Date(depart))
     const { moteur, vus, proposer } = await ouvrirFenetre(creerProjet())
     expect(etat()).toBeUndefined()
     moteur.scene.repondre = panne(402)
     expect(await proposer("a.ts", "const a = |")).toEqual([])
-    expect(etat()).toEqual({ motif: "limite", jusqua: Date.parse("2026-12-30T00:00:00Z") })
+    expect(etat()).toEqual({ motif: "limite", jusqua: depart + 10 * MINUTE })
     moteur.scene.repondre = suite("1")
-    setSystemTime(new Date("2026-12-29T23:59:59Z"))
+    setSystemTime(new Date(depart + 10 * MINUTE - SECONDE))
     expect(await proposer("a.ts", "const b = |")).toEqual([])
     expect(moteur.demandes).toHaveLength(1)
-    setSystemTime(new Date("2026-12-30T00:00:00Z"))
+    setSystemTime(new Date(depart + 10 * MINUTE))
     expect(await proposer("a.ts", "const c = |")).toEqual(["1"])
     expect(moteur.demandes).toHaveLength(2)
     expect(etat()).toBeUndefined()
     expect(vus).toMatchObject({ kilo: 0, messages: [] })
+  })
+
+  it("horloge avancée d'un jour puis corrigée : le silence ne dure pas un jour", async () => {
+    const depart = Date.parse("2026-12-29T12:00:00Z")
+    const { moteur, proposer } = await ouvrirFenetre(creerProjet())
+    setSystemTime(new Date(depart + 24 * 60 * MINUTE))
+    moteur.scene.repondre = panne(402)
+    expect(await proposer("a.ts", "const a = |")).toEqual([])
+    setSystemTime(new Date(depart))
+    moteur.scene.repondre = suite("1")
+    expect(await proposer("a.ts", "const b = |")).toEqual(["1"])
+    expect(etat()).toBeUndefined()
   })
 
   it("fournisseur fermé (424) : silence dix minutes", async () => {
