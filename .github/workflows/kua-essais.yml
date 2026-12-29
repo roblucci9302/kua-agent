@@ -35,7 +35,10 @@ jobs:
         kua textes >=19
         kua textes titres de session >=5
         kua textes après relecture >=5
-        kua textes restants >=17
+        kua textes restants : un seul >=9
+        kua textes restants : titre de la vue des modifications >=1
+        kua textes restants : lignes repliées d'une différence >=4
+        kua textes restants : réponse coupée >=3
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
         kua acces du moteur >=14

@@ -36,6 +36,7 @@ import { pollBackgroundJobs } from "./background-jobs"
 import { showTabStrip } from "../../utils/local-tabs"
 import { forcesExternalBrowser } from "../../utils/link-modifier"
 import type { WorktreeReference } from "../../hooks/file-mention-utils"
+import { texteKua } from "../../kua/textes" // kua_change
 
 interface ChatViewProps {
   projectId?: string
@@ -257,7 +258,7 @@ export const ChatView: Component<ChatViewProps> = (props) => {
         <span class="session-changes-tooltip-separator">·</span>
         <span class="session-diff-add">+{stats.additions}</span>
         <span class="session-diff-del">-{stats.deletions}</span>
-        <span>{language.t("kua.modifs.ouvrir") /* kua_change */}</span>
+        <span>{texteKua(language.locale(), "kua.modifs.ouvrir") /* kua_change */}</span>
       </span>
     )
   }

@@ -21,7 +21,7 @@ describe("kua textes restants : un seul", () => {
     ["session.review.filesChanged", "1 fichier modifié", "1 File Changed"],
     ["agentManager.review.fileCount", "1 fichier", "1 file"],
     ["session.outcome.incomplete", "Tour terminé avec 1 tâche restante", "Turn ended with 1 to-do remaining."],
-    ["context.usage.olderSessions", "1 session précédente", "1 older session"],
+    ["context.usage.olderSessions", "1 conversation précédente", "1 older session"],
     ["task.todos.allDone", "1 tâche terminée", "1 to-do done"],
     ["agentManager.documents.comments", "1 commentaire", "1 comment"],
   ]
