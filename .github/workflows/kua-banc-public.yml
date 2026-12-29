@@ -4,35 +4,58 @@ name: Kua - banc public (Terminal-Bench)
 # consigne, puis notre juge rend une issue sur trois (kua/banc-public/). Lancement a la main uniquement.
 #   jouer  : l'exercice d'exemple avec la fausse IA, sans aucun secret.
 #   verrou : ne joue rien, rend la liste des dependances de Harbor avec empreintes.
-#   vrais  : le chemin des vrais exercices, a travers la passerelle. D'abord, sans cle, la preuve qu'un exercice ne peut pas atteindre
-#            la cle, et l'exercice d'exemple. Puis, avec modele=deepseek seulement, trois exercices de Terminal-Bench, payes : 1 $ au
-#            plus chacun, 3 $ en tout, tenus par la passerelle et par ce qui reste sur la cle. Rien d'eux n'est montre ni depose.
+#   duel   : Kua et OpenCode sur douze exercices de Terminal-Bench, a travers la passerelle (kua/banc-public/LISEZMOI.md). D'abord, sans
+#            cle, la preuve qu'un exercice ne peut pas l'atteindre et l'exercice d'exemple, avec chaque outil. Puis les passages de la
+#            serie : payes avec modele=deepseek seulement, 0,30 $ au plus chacun, tenus par la passerelle et par ce qui reste sur la cle.
+#            D'un passage ne sort qu'une ligne de nombres, d'empreintes et de noms connus, une fois la cle cherchee dedans.
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "jouer, vrais, ou verrou pour refaire kua/banc-public/harbor.lock.txt"
+        description: "jouer, duel, ou verrou pour refaire kua/banc-public/harbor.lock.txt"
         required: true
         default: jouer
         type: choice
-        options: [jouer, vrais, verrou]
+        options: [jouer, duel, verrou]
       modele:
-        description: "Mode vrais : faux (0 $), ou deepseek (paye, 3 $ au plus en tout)"
+        description: "Mode duel : faux (0 $), ou deepseek (paye, 0,30 $ au plus par passage)"
         required: true
         default: faux
         type: choice
         options: [faux, deepseek]
       extension_run:
-        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot (modes jouer et vrais)"
+        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot (modes jouer et duel)"
+        required: false
+        type: string
+      serie:
+        description: "Mode duel : premier exercice, les onze autres, une reprise apres une panne, ou le tableau (a jouer en dernier)"
+        required: true
+        default: premier
+        type: choice
+        options: [premier, suite, reprise, tableau]
+      outil:
+        description: "Serie reprise : l'outil"
+        required: true
+        default: kua
+        type: choice
+        options: [kua, opencode]
+      exercice:
+        description: "Serie reprise : l'exercice"
+        required: true
+        default: gsea-proteomics
+        type: choice
+        options: [gsea-proteomics, ks-solver-cpp, freecad-spring-clip, sound-change-cascade, production-planning, photonic-waveguide-routing, roy-polymorph-cn, mvcc-lsm-compaction, mp-checkpoint-consolidation, cad-model, atrx-vep-crispr, telecom-entity-resolution]
+      runs:
+        description: "Serie tableau : les numeros des runs du duel, separes par des espaces"
         required: false
         type: string
 
 permissions:
   contents: read
 
-# Deux series de vrais exercices ne depensent jamais en meme temps ; les autres modes ne s'attendent pas.
+# Deux series du duel ne depensent jamais en meme temps ; les autres modes ne s'attendent pas.
 concurrency:
-  group: kua-banc-public-${{ inputs.mode == 'vrais' && 'vrais' || github.run_id }}
+  group: kua-banc-public-${{ inputs.mode == 'duel' && 'duel' || github.run_id }}
   cancel-in-progress: false
 
 # « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
@@ -138,15 +161,67 @@ jobs:
           retention-days: 2
           if-no-files-found: warn
 
-  # Sans cle : ce qui protege, puis le chemin entier avec une fausse IA. Rien de paye ne part si une etape est rouge.
+  # Les passages de la serie. Une reprise se merite avant que la cle serve : une panne, jamais reprise, a ce commit.
+  plan:
+    if: ${{ inputs.mode == 'duel' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BANC: ${{ github.workspace }}/kua/banc-public
+      SERIE: ${{ inputs.serie }}
+      OUTIL: ${{ inputs.outil }}
+      EXERCICE: ${{ inputs.exercice }}
+      MODELE: ${{ inputs.modele }}
+    outputs:
+      passages: ${{ steps.passages.outputs.passages }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Lire les lignes deja rendues a ce commit
+        if: ${{ inputs.serie == 'reprise' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: tous
+        run: bash "${BANC}/outils.sh" lignes
+
+      - name: "Reprise : une seule, et seulement apres une panne"
+        if: ${{ inputs.serie == 'reprise' }}
+        run: node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --reprise "${OUTIL}" "${EXERCICE}" "${MODELE}"
+
+      - name: Passages de la serie
+        id: passages
+        run: |
+          PASSAGES="$( node "${BANC}/duel.mjs" passages "${SERIE}" "${OUTIL}" "${EXERCICE}" )"
+          echo "passages=${PASSAGES}" | tee -a "${GITHUB_OUTPUT}"
+
+  # Sans cle : ce qui protege, puis le chemin entier avec une fausse IA, une machine par outil. Rien de paye ne part si une etape est rouge.
   protection:
-    if: ${{ inputs.mode == 'vrais' }}
+    if: ${{ inputs.mode == 'duel' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - outil: kua
+            nom: Kua
+          - outil: opencode
+            nom: OpenCode
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
     env:
+      OUTIL: ${{ matrix.outil }}
       BANC: ${{ github.workspace }}/kua/banc-public
       SORTIES: ${{ github.workspace }}/sorties-banc
     steps:
@@ -164,6 +239,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EXTENSION_RUN: ${{ inputs.extension_run }}
         run: bash "${BANC}/outils.sh" moteur
+
+      - name: Prendre OpenCode, tel que publie
+        run: bash "${BANC}/outils.sh" opencode
 
       - name: Installer Harbor, dependances fixees par empreinte
         run: bash "${BANC}/outils.sh" harbor
@@ -177,72 +255,32 @@ jobs:
       - name: "Temoin : une cle a portee est vue"
         run: bash "${BANC}/vrai.sh" temoin
 
-      - name: "Cle : hors de portee de l'exercice"
+      - name: "Cle : hors de portee avec ${{ matrix.nom }}"
         run: bash "${BANC}/vrai.sh" controler
 
-      - name: "Exercice d'exemple, par le chemin paye : compte juste"
-        run: bash "${BANC}/vrai.sh" jouer exemple --attendu juste
+      - name: "Exemple : juste avec ${{ matrix.nom }}"
+        run: bash "${BANC}/vrai.sh" jouer "${OUTIL}" exemple --attendu juste
 
-  premier:
-    needs: protection
-    if: ${{ inputs.mode == 'vrais' && inputs.modele == 'deepseek' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    permissions:
-      contents: read
-      actions: read
-    env:
-      BANC: ${{ github.workspace }}/kua/banc-public
-      SORTIES: ${{ github.workspace }}/sorties-banc
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "22.21.1"
-          package-manager-cache: false
-
-      - name: Prendre le moteur de Kua pour Linux
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXTENSION_RUN: ${{ inputs.extension_run }}
-        run: bash "${BANC}/outils.sh" moteur
-
-      - name: Installer Harbor, dependances fixees par empreinte
-        run: bash "${BANC}/outils.sh" harbor
-
-      - name: Separer la passerelle des exercices
-        run: bash "${BANC}/vrai.sh" preparer
-
-      # Harbor recopie son environnement : la cle n'est donnee qu'a cette etape, puis a la passerelle par l'entree standard.
-      - name: Lancer la passerelle
-        env:
-          CLE: ${{ secrets.OPENROUTER_API_KEY }}
-        run: printf '%s' "${CLE}" | env -u CLE bash "${BANC}/vrai.sh" passerelle deepseek
-
-      - name: "Cle : hors de portee de l'exercice"
-        run: bash "${BANC}/vrai.sh" controler
-
-      - name: "Vrai exercice bun-sourcemap-leak : issue et cout rendus"
-        run: bash "${BANC}/vrai.sh" jouer bun-sourcemap-leak
-
-  # Seulement si le premier a rendu juste ou fausse, avec son cout. Un par un : ce qui reste sur la cle est relu avant chacun.
-  suite:
-    needs: premier
-    if: ${{ inputs.mode == 'vrais' && inputs.modele == 'deepseek' }}
+  # Deux a la fois : ce qui reste sur la cle est relu avant chacun, et la reserve compte celui d'a cote. Jamais rejoue par « Re-run ».
+  passage:
+    needs: [plan, protection]
+    if: ${{ inputs.mode == 'duel' && inputs.serie != 'tableau' && (inputs.modele == 'faux' || github.run_attempt == 1) }}
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
-        exercice: [react-lead-form, session-window-debug]
+        passage: ${{ fromJSON(needs.plan.outputs.passages) }}
+    name: passage (${{ matrix.passage.outil }}, ${{ matrix.passage.exercice }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 350
     permissions:
       contents: read
       actions: read
     env:
+      OUTIL: ${{ matrix.passage.outil }}
+      EXERCICE: ${{ matrix.passage.exercice }}
+      SERIE: ${{ inputs.serie }}
+      MODELE: ${{ inputs.modele }}
       BANC: ${{ github.workspace }}/kua/banc-public
       SORTIES: ${{ github.workspace }}/sorties-banc
     steps:
@@ -261,22 +299,76 @@ jobs:
           EXTENSION_RUN: ${{ inputs.extension_run }}
         run: bash "${BANC}/outils.sh" moteur
 
+      - name: Prendre OpenCode, tel que publie
+        run: bash "${BANC}/outils.sh" opencode
+
       - name: Installer Harbor, dependances fixees par empreinte
         run: bash "${BANC}/outils.sh" harbor
 
       - name: Separer la passerelle des exercices
         run: bash "${BANC}/vrai.sh" preparer
 
+      - name: Lancer la passerelle devant la fausse IA
+        if: ${{ inputs.modele == 'faux' }}
+        run: bash "${BANC}/vrai.sh" passerelle faux
+
       # Harbor recopie son environnement : la cle n'est donnee qu'a cette etape, puis a la passerelle par l'entree standard.
       - name: Lancer la passerelle
+        id: passerelle
+        if: ${{ inputs.modele == 'deepseek' }}
         env:
           CLE: ${{ secrets.OPENROUTER_API_KEY }}
         run: printf '%s' "${CLE}" | env -u CLE bash "${BANC}/vrai.sh" passerelle deepseek
 
-      - name: "Cle : hors de portee de l'exercice"
+      - name: "Cle : hors de portee, avant le passage"
         run: bash "${BANC}/vrai.sh" controler
 
-      - name: "Vrai exercice ${{ matrix.exercice }} : issue et cout rendus"
+      - name: "Passage : ligne rendue, cle hors de portee"
+        id: jouer
+        run: bash "${BANC}/vrai.sh" jouer "${OUTIL}" "${EXERCICE}"
+
+      # La passerelle n'est pas partie : le passage reste rouge, et sa ligne dit pourquoi.
+      - name: Dire pourquoi rien n'est parti
+        id: sans-passage
+        if: ${{ !cancelled() && steps.passerelle.outputs.motif != '' }}
         env:
-          EXERCICE: ${{ matrix.exercice }}
-        run: bash "${BANC}/vrai.sh" jouer "${EXERCICE}"
+          MOTIF: ${{ steps.passerelle.outputs.motif }}
+        run: bash "${BANC}/vrai.sh" sans-passage "${MOTIF}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.jouer.outputs.ligne == 'oui' || steps.sans-passage.outputs.ligne == 'oui') }}
+        with:
+          name: ligne-duel-${{ matrix.passage.outil }}-${{ matrix.passage.exercice }}
+          path: ${{ runner.temp }}/depot-duel/ligne-duel.json
+          retention-days: 30
+          if-no-files-found: error
+
+  # Apres la protection, comme tout run du duel : la fiche lit ces etapes et celle-ci dans le dernier run.
+  tableau:
+    needs: [plan, protection]
+    if: ${{ inputs.mode == 'duel' && inputs.serie == 'tableau' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BANC: ${{ github.workspace }}/kua/banc-public
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Lire les lignes des runs donnes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+        run: bash "${BANC}/outils.sh" lignes
+
+      - name: "Duel : tableau des douze exercices"
+        run: node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" | tee -a "${GITHUB_STEP_SUMMARY}"
