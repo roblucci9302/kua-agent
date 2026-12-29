@@ -5,8 +5,8 @@
 const EN_ROUTE_MAX = 2
 /** Passé ce temps, la réponse ne s'affiche plus et la demande suivante peut partir. La demande, elle, n'est pas coupée. */
 const PEREMPTION_MS = 2_000
-/** Fournisseur fermé chez notre serveur (424). */
-const FERME_MS = 10 * 60_000
+/** Limite atteinte (402) ou fournisseur fermé (424) chez notre serveur. */
+const SILENCE_MS = 10 * 60_000
 
 export type Place = {
   /** La demande a attendu qu'une place se libère. */
@@ -86,27 +86,23 @@ export class Places {
 
 export type Silence = { motif: "limite" | "ferme"; jusqua: number }
 
-/** La limite du jour repart à minuit UTC. */
-function minuitSuivant(maintenant: number) {
-  const jour = new Date(maintenant)
-  return Date.UTC(jour.getUTCFullYear(), jour.getUTCMonth(), jour.getUTCDate() + 1)
-}
-
 export class Silences {
   private courant: Silence | undefined
   /** Change à chaque reprise : la réponse d'une demande partie avant ne compte plus. */
   tour = 0
 
   lire(): Silence | undefined {
-    if (this.courant && Date.now() >= this.courant.jusqua) this.courant = undefined
+    // L'horloge de l'ordinateur peut reculer : il ne reste jamais plus que la durée d'un silence.
+    const reste = this.courant ? this.courant.jusqua - Date.now() : 0
+    if (reste <= 0 || reste > SILENCE_MS) this.courant = undefined
     return this.courant
   }
 
   /** `true` : ce statut fait taire. Les autres (429, 5xx…) restent au recul de Kilo. */
   noter(statut: number | null): boolean {
-    if (statut === 402) this.courant = { motif: "limite", jusqua: minuitSuivant(Date.now()) }
-    else if (statut === 424) this.courant = { motif: "ferme", jusqua: Date.now() + FERME_MS }
-    else return false
+    // Un 402 peut être passager : notre serveur compte les demandes encore en route. Redemander ne coûte rien.
+    if (statut !== 402 && statut !== 424) return false
+    this.courant = { motif: statut === 402 ? "limite" : "ferme", jusqua: Date.now() + SILENCE_MS }
     return true
   }
 

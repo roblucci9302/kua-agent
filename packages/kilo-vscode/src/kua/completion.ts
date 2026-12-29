@@ -24,6 +24,7 @@ import {
   contextToAutocompleteInput,
   extractPrefixSuffix,
   type AutocompletePrompt,
+  type PendingRequest,
 } from "../services/autocomplete/types"
 import type { KiloConnectionService } from "../services/cli-backend"
 import { Places, Silences } from "./completion-cadence"
@@ -32,6 +33,8 @@ import { estCheminDeSecrets } from "./completion-secrets"
 import { FOURNISSEUR_KUA } from "./modeles"
 
 const ALLUMEE = "banc"
+/** Un moteur figé ne retient pas une place au-delà ; lui abandonne déjà sa demande à 10 s. */
+const BORNE_MS = 15_000
 
 // --- Ce qui peut partir ---------------------------------------------------------------------------------------------
 
@@ -82,8 +85,12 @@ function lireEchec(statut: number, corps: unknown) {
 /** De chaque côté du curseur. Le moteur coupe bien plus court : ceci épargne seulement l'envoi d'un fichier énorme. */
 const AUTOUR_MAX = 50_000
 
+/** Où l'on est dans le texte. */
+type Position = { scope: string; prefix: string; suffix: string }
 /** Ce qu'il faut pour demander la suite à cette position. */
-type Frappe = { scope: string; prompt: AutocompletePrompt; prefix: string; suffix: string; langue: string }
+type Frappe = Position & { prompt: AutocompletePrompt; langue: string }
+
+const memePosition = (a: Position, b: Position) => a.scope === b.scope && a.prefix === b.prefix && a.suffix === b.suffix
 
 const silences = new Silences()
 
@@ -96,6 +103,10 @@ class Completion extends AutocompleteInlineCompletionProvider {
   private readonly places = new Places()
   /** La dernière position pour laquelle une suite a été voulue. */
   private derniere: Frappe | undefined
+  /** Celle du curseur à la dernière frappe, même servie sans rien demander. */
+  private curseur: Position | undefined
+  /** L'envoi le plus récent : la même position n'est pas demandée deux fois. */
+  private envoi: { frappe: Frappe; place: Place; fini: Promise<void> } | undefined
 
   constructor(
     contexte: vscode.ExtensionContext,
@@ -122,6 +133,8 @@ class Completion extends AutocompleteInlineCompletionProvider {
   ) {
     // Un document jamais enregistré, une cellule ou une version de git ne désignent pas un fichier du projet.
     if (document.isUntitled || document.uri.scheme !== "file") return []
+    // Noté avant toute attente : les frappes se suivent dans l'ordre.
+    this.curseur = { scope: autocompleteScope(document), ...extractPrefixSuffix(document, position) }
     if ((await this.permettre(document.uri.fsPath)) === undefined) return []
     return super.provideInlineCompletionItems(document, position, contexte, jeton)
   }
@@ -147,15 +160,45 @@ class Completion extends AutocompleteInlineCompletionProvider {
     langue: string,
   ): Promise<void> {
     if (silences.lire()) return
+    const voulue = { scope, prompt, prefix, suffix, langue }
+    const deja = this.envoi
+    if (deja && !deja.place.estPerimee() && memePosition(deja.frappe, voulue)) return deja.fini
     const place = await this.places.prendre()
     if (!place) return
     // Après une attente, c'est la dernière position tapée qui part, si rien ne l'en empêche et si sa suite n'est pas déjà là.
-    const frappe = (place.attendue && this.derniere) || { scope, prompt, prefix, suffix, langue }
-    if (place.attendue && (silences.lire() || this.backoff.blocked() || this.dejaLa(frappe))) return place.rendre()
-    await Promise.race([this.envoyer(frappe, place), place.perimee])
+    const frappe = (place.attendue && this.derniere) || voulue
+    if (place.attendue && this.inutile(frappe)) return place.rendre()
+    const fini = Promise.race([this.envoyer(frappe, place), place.perimee])
+    this.envoi = { frappe, place, fini }
+    await fini
   }
 
-  private dejaLa({ scope, prefix, suffix }: Frappe) {
+  /** Une frappe qui prolonge une demande en route l'attend ; si elle est la dernière et reste sans suite, elle demande. */
+  protected override async attendreDemandeEnRoute(
+    enRoute: PendingRequest,
+    scope: string,
+    prompt: AutocompletePrompt,
+    prefix: string,
+    suffix: string,
+    langue: string,
+  ): Promise<void> {
+    await enRoute.promise
+    const ici = { scope, prefix, suffix }
+    const laissee = [this.derniere, this.curseur].some((autre) => !autre || !memePosition(autre, ici))
+    if (laissee || this.inutile(ici)) return
+    await this.fetchAndCacheSuggestion(scope, prompt, prefix, suffix, langue)
+  }
+
+  /** Après une attente : on se tait, on recule, ou la suite est déjà là. */
+  private inutile(position: Position) {
+    return silences.lire() !== undefined || this.backoff.blocked() || this.dejaLa(position)
+  }
+
+  oublierLEnvoi() {
+    this.envoi = undefined
+  }
+
+  private dejaLa({ scope, prefix, suffix }: Position) {
     return findMatchingSuggestion(scope, prefix, suffix, this.suggestionsHistory) !== null
   }
 
@@ -163,13 +206,18 @@ class Completion extends AutocompleteInlineCompletionProvider {
   private async envoyer({ scope, prompt, prefix, suffix, langue }: Frappe, place: Place): Promise<void> {
     const depart = performance.now()
     const tour = silences.tour
+    // Sans suite gardée, la position pourra être redemandée.
+    const oublier = () => {
+      if (this.envoi?.place === place) this.envoi = undefined
+    }
     try {
       const text = await this.demander(prompt, langue)
-      if (text === undefined) return
+      if (text === undefined) return oublier()
       this.recordLatency(performance.now() - depart)
       if (tour === silences.tour) this.backoff.success()
       if (!place.estPerimee()) this.updateSuggestions({ text, scope, prefix, suffix })
     } catch (erreur) {
+      oublier()
       // Rien à l'écran : l'utilisateur tape, et la suite reviendra d'elle-même.
       console.warn("[Kua] complétion :", String(erreur))
       // D'avant une reconnexion : ne dit rien du compte d'aujourd'hui.
@@ -181,9 +229,12 @@ class Completion extends AutocompleteInlineCompletionProvider {
 
   /** `undefined` : rien n'est parti. */
   private async demander(prompt: AutocompletePrompt, langue: string): Promise<string | undefined> {
-    const modele = await this.modele()
+    // Lu d'abord : sans moteur, demander un client le relancerait.
     const serveur = this.connexion.getServerConfig()
-    if (!modele || !serveur) return undefined
+    if (!serveur) return undefined
+    const signal = AbortSignal.timeout(BORNE_MS)
+    const modele = await this.modele(signal)
+    if (!modele) return undefined
     // Jugé de nouveau, au dernier moment : le fichier a pu changer pendant le délai de frappe.
     const chemin = await this.permettre(prompt.autocompleteInput.filepath)
     if (chemin === undefined) return undefined
@@ -202,17 +253,18 @@ class Completion extends AutocompleteInlineCompletionProvider {
         fin: prompt.prunedSuffix,
       }),
       redirect: "error",
+      signal,
     })
     const corps: unknown = await reponse.json().catch(() => undefined)
     if (!reponse.ok) throw lireEchec(reponse.status, corps)
     return reponseSuite.parse(corps).texte
   }
 
-  private async modele(): Promise<string | undefined> {
+  private async modele(signal: AbortSignal): Promise<string | undefined> {
     const possibles = this.connexion.kuaAcces.pourCompletion()
     if (possibles.length === 0) return undefined
     const client = await this.connexion.getClientAsync()
-    const { data } = await client.config.get({ directory: this.racine }, { throwOnError: true })
+    const { data } = await client.config.get({ directory: this.racine }, { throwOnError: true, signal })
     return choisir(data?.small_model, possibles)
   }
 
@@ -222,8 +274,10 @@ class Completion extends AutocompleteInlineCompletionProvider {
   }
 }
 
-/** Le texte grisé de Kua, si le banc d'écran l'allume et qu'un dossier est ouvert ; sinon rien n'est créé. */
-/** Asynchrone pour qu'une erreur ici n'arrête pas le démarrage de l'extension. */
+/**
+ * Le texte grisé de Kua, si le banc d'écran l'allume et qu'un dossier est ouvert ; sinon rien n'est créé. Asynchrone pour
+ * qu'une erreur ici n'arrête pas le démarrage de l'extension.
+ */
 export async function enregistrerCompletion(
   contexte: vscode.ExtensionContext,
   connexion: KiloConnectionService,
@@ -234,6 +288,7 @@ export async function enregistrerCompletion(
   const fournisseur = new Completion(contexte, connexion, racine)
   const reprendre = () => {
     silences.lever()
+    fournisseur.oublierLEnvoi()
     fournisseur.resetBackoff()
   }
   // Le silence d'une fenêtre d'avant.

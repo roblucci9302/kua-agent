@@ -279,7 +279,6 @@ describe("kua completion moteur : suite", () => {
     expect(await fichiersContenant(maison, TEMOIN)).toEqual([])
   })
 
-  // Le dernier : le serveur ne revient pas.
   test("une demande restée sans réponse est abandonnée, et se dit sans statut", async () => {
     await avec({ retenue: () => {} }, async () => {
       expect(await lire(await completer())).toEqual(refus(502, { erreur: "fournisseur", statut: null }))
@@ -287,6 +286,7 @@ describe("kua completion moteur : suite", () => {
     expect(await lire(await completer())).toEqual(REUSSITE)
   }, 30_000)
 
+  // Le dernier : le serveur ne revient pas.
   test("une connexion coupée en route, puis un serveur absent, se disent sans statut", async () => {
     const coupure = refus(502, { erreur: "fournisseur", statut: null })
     const recue = Promise.withResolvers<void>()

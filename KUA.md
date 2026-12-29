@@ -981,15 +981,18 @@ Modifié :
     inconnu d'elle passe. Un fichier écarté par `.kilocodeignore` ne part pas non plus, ni par `.gitignore` quand le projet n'a pas de
     `.kilocodeignore` (sinon Kilo ne lit plus `.gitignore`) : jugé à la frappe seulement, sur les règles lues à l'ouverture.
     Deux demandes en route au plus par fenêtre (`src/kua/completion-cadence.ts`) : une partie n'est pas coupée, après 2 s sa
-    réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Silence sur
-    402 jusqu'à minuit UTC et sur 424 dix minutes, levé à la reconnexion ; il se lit par `silenceDeLaCompletion` (rien à
+    réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Une frappe qui
+    prolonge une demande en route l'attend ; la dernière repart si la réponse ne lui donne rien. La même position n'est pas
+    demandée deux fois. Silence de dix minutes sur 402 comme sur 424, levé à la reconnexion (et si l'horloge recule) ; il se lit
+    par `silenceDeLaCompletion` (rien à
     l'écran encore). 429 et 5xx : le recul de Kilo. Une demande restée dix secondes sans réponse est abandonnée par
-    le moteur, qui rend sa place.
+    le moteur ; l'éditeur abandonne la sienne à quinze (moteur figé) et rend la place. Sans moteur, rien n'est demandé.
     **À faire avant de l'allumer** : masquer les clés écrites dans un fichier, lire `.gitignore` avec `.kilocodeignore`.
     La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
     Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et ne
     réfléchit pas ou coupe sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `src/extension.ts` ;
-    trois champs passent de `private` à `protected` dans `AutocompleteInlineCompletionProvider.ts`. Limites :
+    dans `AutocompleteInlineCompletionProvider.ts`, trois champs passent de `private` à `protected`, et la frappe couverte par une
+    demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement). Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
