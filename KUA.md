@@ -821,9 +821,10 @@ Modifié :
     caractères, la suite d'un fichier au-delà de 256 Ko. Un `.tfstate` de plus de 256 Ko est signalé, mais presque tout y passe
     en clair : la suite entière, et dans le début lu, toutes les sorties (`sensitive` comprises, sauf une clé au début connu et le
     mot de passe d'une adresse), les mots de passe de `random_password` et les listes ; seules y sont masquées les valeurs
-    écrites derrière un nom parlant. Formes non lues : une liste ou un texte `"""` TOML sur plusieurs lignes, un texte YAML replié
-    par `>-` ou dont une apostrophe est doublée, une valeur seule dans une liste d'un YAML de plus de 32 Ko (lu ligne à ligne),
-    une chaîne de connexion `…;Password=…`.
+    écrites derrière un nom parlant. Formes non lues : une liste TOML ou `.tfvars` sur plusieurs lignes, un texte `"""` TOML,
+    `{ password : "…" }` écrit avec deux-points dans un `.tfvars`, un texte YAML replié par `>-` ou dont une apostrophe est
+    doublée, une valeur seule dans une liste ou entre accolades d'un YAML de plus de 32 Ko (lu ligne à ligne), une chaîne de
+    connexion `…;Password=…`.
     Ce que l'utilisateur donne lui-même reste en clair : ligne « ! » tapée dans la conversation, fichier joint par `@`, texte collé. C'est une protection contre l'accident ; contre un programme hostile, la barrière est le bac et le
     réseau filtré.
   - Essais : `kua secrets regles`, `kua secrets fichiers`, `kua secrets projet`, `kua projet : verificateurs`.
