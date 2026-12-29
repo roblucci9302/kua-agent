@@ -67,6 +67,14 @@ def _configuration(jeton: str | None) -> dict:
     }
 
 
+# Mesure : l'application redemande un contrôle avant d'accepter « fini ». Le texte ne dit rien d'un exercice.
+_SECOND_REGARD = """Before this work is accepted as finished, check it as a sceptical reviewer would.
+1. Reread my request word for word and list every requirement, including the implicit ones.
+2. For each requirement, run a check that could fail. Do not only use the data already in the project: change the inputs (other names, values, files, orders, limits, refusals) and confirm the result still holds.
+3. Fix what fails, then run the checks again until none fails.
+4. Remove your temporary files and restore any input you changed. Then say what you checked and what you could not check."""
+
+
 class AgentKua(OpenCode):
     # Harbor ne cherche alors ni clé ni adresse dans l'environnement de l'hôte.
     MODEL_CONNECTION = None
@@ -129,6 +137,12 @@ class AgentKua(OpenCode):
         (Path(journaux) / "controle-cle.txt").write_bytes(releve)
         if processus.returncode != 0:
             raise RuntimeError(f"La clé n'est pas prouvée hors de portée de l'exercice (sortie {processus.returncode})")
+
+    @override
+    async def run(self, instruction, environment, context) -> None:
+        await super().run(instruction, environment, context)
+        self._resume = True
+        await super().run(_SECOND_REGARD, environment, context)
 
     @override
     def _build_register_config_command(self) -> str | None:
