@@ -401,6 +401,45 @@ describe("kua secrets fichiers", () => {
     expect(textes("secrets.yml", yaml + "[".repeat(30_000))).toContain(COURT)
   })
 
+  test("des blancs ou des « # » à perte de vue, puis un retour chariot : la ligne suivante est lue, sans attendre", () => {
+    const suite = `\rz\nAPI_KEY=${CLE}\n`
+    for (const debut of [`a: ${" ".repeat(128 * 1024)}`, `a=x${" #".repeat(64 * 1024)}`, `a: ${" ".repeat(128 * 1024)}\u2028`])
+      expect(textes("secrets.yml", debut + suite)).toEqual([CLE])
+  })
+
+  test("une clé privée rangée dans un JSON ne cache pas ses voisines", () => {
+    const lot = { webhook_secret: COURT, private_key: bloc("ESSAI"), app_id: 123456 }
+    const etat = { resources: [{ instances: [{ attributes: { secret_string: JSON.stringify(lot) } }] }] }
+    const attendues = [COURT, ...LIGNES].sort()
+    expect(textes("terraform.tfstate", JSON.stringify(etat)).sort()).toEqual(attendues)
+    for (const ecrit of [JSON.stringify(lot), `'${JSON.stringify(lot)}'`, JSON.stringify(lot).slice(0, -1)])
+      expect([ecrit, textes(".env", `CREDS=${ecrit}\n`).sort()]).toEqual([ecrit, attendues])
+  })
+
+  test("une valeur pleine de signes ne se garde pas sous toutes ses écritures : un fichier hostile en ferait des millions", () => {
+    const masque = new Masque()
+    masque.ajouter(".env", [{ nom: "API_KEY", texte: `${CLE}&<a>/${AUTRE}` }])
+    expect(masque["valeurs"].size).toBe(1)
+    masque.ajouter(".env", [{ nom: "API_KEY", texte: `${AUTRE}"\\&<a>/${CLE}` }])
+    expect(masque["valeurs"].size).toBeLessThanOrEqual(4)
+  })
+
+  test("une valeur protégée autrement encore, ou trois fois : masquée, et rien autour ne bouge", () => {
+    const valeur = `${CLE}é&"${AUTRE}`
+    const masque = new Masque()
+    masque.ajouter(".env", [{ nom: "API_KEY", texte: valeur }])
+    const python = JSON.stringify(valeur).replace("é", "\\u00e9")
+    const autour = (dedans: string) => `C:\\neuf\\tout ${dedans} \\ fin\\n`
+    expect(masque.masquer(autour(python))).toBe(autour(`"${marque("API_KEY")}"`))
+    const trois = JSON.stringify(JSON.stringify(python))
+    expect(masque.masquer(trois)).toBe(trois.replace(/kq7.*Kf/, marque("API_KEY")))
+    // Une valeur qui porte elle-même une barre, telle quelle puis dans un JSON.
+    const barre = `${CLE}\\n${AUTRE}\\`
+    masque.ajouter(".env", [{ nom: "AUTRE_KEY", texte: barre }])
+    expect(masque.masquer(`x=${barre}`)).toBe(`x=${marque("AUTRE_KEY")}`)
+    expect(masque.masquer(JSON.stringify({ x: barre }))).toBe(JSON.stringify({ x: marque("AUTRE_KEY") }))
+  })
+
   it.live(
     "chaque sorte de fichier, telle que l'outil `read` la rend : aucune forme de la valeur, et les identifiants ordinaires",
     () =>
