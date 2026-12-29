@@ -2,6 +2,7 @@
 // projet ouvert (`SecretsDuProjet`), puis le vrai service de conversation et un faux modèle, dont les demandes sont regardées
 // en entier. Les fausses clés sont fabriquées par morceaux, pour qu'aucune n'ait dans ce fichier la forme d'une vraie.
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 import path from "node:path"
 import { Effect } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
@@ -15,7 +16,7 @@ import { AppRuntime } from "@/effect/app-runtime"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { estFichierDeSecrets, lire, Masque, nomme } from "@/kua/secrets"
 import { fichiersAcceptes } from "@/kua/secrets-accord"
-import { SecretsDuProjet } from "@/kua/secrets-projet"
+import { ouvrirLaPorte, SecretsDuProjet } from "@/kua/secrets-projet"
 import { Permission } from "@/permission"
 import { SessionPrompt } from "@/session/prompt"
 import { Session } from "@/session/session"
@@ -40,6 +41,18 @@ const textes = (fichier: string, texte: string) => lire(fichier, texte).map((une
 const AMI = "ami-0abc1234def567890"
 const VPC = "vpc-0a1b2c3d4e5f67890"
 const ARN = "arn:aws:iam::123456789012:role/Equipe2026"
+
+/** Comme Go, donc Terraform et kubectl, écrit un JSON. */
+const enGo = (contenu: object, indent = 2) =>
+  JSON.stringify(contenu, null, indent).replace(/[&<>]/g, (signe) => `\\u00${signe.charCodeAt(0).toString(16)}`)
+/** Les chiffres hexadécimaux en majuscules, comme .NET. */
+const enMajuscules = (json: string) => json.replace(/\\u00(3[ce])/g, (_, code: string) => `\\u00${code.toUpperCase()}`)
+/** Comme PHP. */
+const enPhp = (contenu: object) => JSON.stringify(contenu).replaceAll("/", "\\/")
+
+/** Le milieu d'une fausse valeur, propre à chaque endroit où elle est posée : ce qu'une fuite montrerait, quelle qu'en soit l'écriture. */
+const coeur = (place: string) => createHash("sha256").update(place).digest("hex").slice(0, 24)
+const SIGNES = "&<a>9"
 
 const it = testEffect(
   LayerNode.compile(
@@ -328,6 +341,137 @@ describe("kua secrets fichiers", () => {
     await using deux = await tmpdir()
     expect((await regarder(deux.path, { id_rsa: "K\0\n" })).aDire()).toContain("id_rsa")
   })
+
+  test("un JSON écrit `&`, `<`, `>` et `/` de plusieurs façons : la valeur y est masquée sous chacune", () => {
+    const valeur = `${CLE}&<a>/${AUTRE}`
+    const contenu = { client_secret: valeur }
+    const masque = new Masque()
+    masque.ajouter("credentials.json", lire("credentials.json", enGo(contenu)))
+    const dit = JSON.stringify({ client_secret: marque("client_secret") })
+    for (const ecrit of [enGo(contenu, 0), enMajuscules(enGo(contenu, 0)), enPhp(contenu), enGo(contenu, 0).replaceAll("/", "\\/")])
+      expect(masque.masquer(ecrit)).toBe(dit)
+    expect(masque.masquer(valeur)).toBe(marque("client_secret"))
+    // Un JSON rangé dans une chaîne d'un autre : ses signes y sont protégés deux fois.
+    expect(masque.masquer(enGo({ a: enGo(contenu, 0) }, 0))).toBe(JSON.stringify({ a: dit }))
+  })
+
+  test("un JSON rangé dans une chaîne se lit, sur un seul niveau ; ce qui n'en est pas est jugé comme une valeur", () => {
+    const etat = (attributes: object) => JSON.stringify({ resources: [{ instances: [{ attributes }] }] })
+    const dedans = JSON.stringify({ password: COURT, valeur: AUTRE.slice(0, 9), port: 5432 })
+    expect(textes("terraform.tfstate", etat({ secret_string: dedans }))).toEqual([COURT, AUTRE.slice(0, 9)])
+    expect(lire("terraform.tfstate", etat({ secret_string: dedans })).map(({ nom }) => nom)).toEqual(["password", "secret_string"])
+    // Sous un nom qui ne dit rien, il faut toujours un nom parlant dedans.
+    expect(textes("terraform.tfstate", etat({ contenu: dedans }))).toEqual([COURT])
+    for (const debut of ["[", "{"]) expect(textes("secrets.json", JSON.stringify({ password: debut + COURT }))).toEqual([debut + COURT])
+    // Au-delà d'un niveau, le texte n'est plus ouvert : il est jugé d'un bloc.
+    const profond = JSON.stringify({ password: JSON.stringify({ a: COURT }) })
+    expect(textes("secrets.json", JSON.stringify({ a: profond }))).toEqual([JSON.stringify({ a: COURT })])
+  })
+
+  test("une sortie Terraform confidentielle : l'adresse entière, ou ce que range jsonencode", () => {
+    const adresse = "https://crochets.example.com/services/equipe"
+    const base = `postgres://appli:${COURT}@db1.example.com:5432/appli`
+    const outputs = {
+      crochet: { value: adresse, sensitive: true },
+      base: { value: base, sensitive: true },
+      reglages: { value: JSON.stringify({ rechange: CLE }), sensitive: true },
+      site: { value: "https://www.example.com/equipe" },
+    }
+    expect(textes("terraform.tfstate", JSON.stringify({ outputs }))).toEqual([adresse, base, COURT, CLE])
+  })
+
+  test("le mot de passe tiré par Terraform est masqué ; le `result` d'une autre ressource, non", () => {
+    const ressource = (type: string, result: string) => ({ mode: "managed", type, instances: [{ attributes: { length: 16, result } }] })
+    const etat = { resources: [ressource("random_password", `{${COURT}&<`), ressource("random_pet", "equipe-2026-marmotte7x9y")] }
+    expect(textes("terraform.tfstate", enGo(etat))).toEqual([`{${COURT}&<`])
+  })
+
+  test("un gros YAML, ou un YAML hostile de la taille maximale : lu ligne à ligne, sans lever", () => {
+    const yaml = `liste:\n  - "${CLE}"\ncomptes:\n  - password: ${COURT}\n`
+    expect(textes("secrets.yml", yaml).sort()).toEqual([CLE, COURT].sort())
+    // Une valeur seule dans une liste n'est vue que par la lecture de l'arbre : son absence dit laquelle a servi.
+    expect(textes("secrets.yml", `${yaml}${"# suite\n".repeat(5_000)}`)).toEqual([COURT])
+    const taille = 256 * 1024 - yaml.length
+    for (const motif of ["[", "{", "- ", "? ", "a: [\n", "\"\\\"", "&a [*a, ", "!<", "a: 'b\n", ": "])
+      expect([motif, textes("secrets.yml", yaml + motif.repeat(taille / motif.length))]).toEqual([motif, [COURT]])
+    // Assez petit pour l'arbre, trop imbriqué pour lui : la lecture ligne à ligne reste.
+    expect(textes("secrets.yml", yaml + "[".repeat(30_000))).toContain(COURT)
+  })
+
+  it.live(
+    "chaque sorte de fichier, telle que l'outil `read` la rend : aucune forme de la valeur, et les identifiants ordinaires",
+    () =>
+      provideTmpdirServer(
+        ({ dir }) =>
+          Effect.gen(function* () {
+            const coeurs: string[] = []
+            const nue = (place: string) => {
+              coeurs.push(coeur(place))
+              return `Kx${coeur(place)}`
+            }
+            const signee = (place: string) => nue(place) + SIGNES
+            const cle = (place: string) => bloc("ESSAI", [nue(`${place} 1`), nue(`${place} 2`)])
+            const etat = {
+              version: 4,
+              outputs: {
+                acces: { value: signee("sortie"), type: "string", sensitive: true },
+                adresse: { value: `https://a.example.com/${signee("adresse")}`, sensitive: true },
+                reglages: { value: enGo({ rechange: signee("jsonencode") }, 0), sensitive: true },
+                image: { value: AMI, type: "string" },
+              },
+              resources: [
+                { type: "random_password", instances: [{ attributes: { result: signee("tire") } }] },
+                {
+                  type: "aws_secretsmanager_secret_version",
+                  instances: [{ index_key: "eu-west-1a", attributes: { arn: ARN, secret_string: enGo({ password: signee("coffre") }, 0) } }],
+                },
+                { type: "aws_db_instance", instances: [{ attributes: { vpc_id: VPC, password: signee("base") } }] },
+              ],
+            }
+            const compte = (place: string) => ({ project_id: "mon-projet-2026", private_key: cle(place), client_secret: signee(place) })
+            // Une ligne par sorte : le fichier, son texte brut, ce qui doit y rester lisible.
+            const lignes: readonly (readonly [string, string, ...string[]])[] = [
+              [".env", `API_KEY=${signee(".env")}\nPORT=3000\n`, "PORT=3000"],
+              ["prod.env", `API_KEY="${signee("prod.env")}"\nPORT=3000\n`, "PORT=3000"],
+              [".dev.vars", `API_KEY=${signee(".dev.vars")}\nMODE=dev\n`, "MODE=dev"],
+              ["serveur.pem", cle("pem"), "BEGIN ESSAI"],
+              ["serveur.key.old", `${nue("key")}\n`],
+              ["AuthKey_2X.p8", cle("p8"), "BEGIN ESSAI"],
+              ["id_ed25519", cle("ssh"), "BEGIN ESSAI"],
+              ["poste.ppk", `Comment: poste-2026\nPrivate-Lines: 1\n${nue("ppk")}\nPrivate-MAC: 00\n`, "poste-2026"],
+              [".npmrc", `registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=${signee("npm")}\n`, "registry="],
+              [".netrc", `machine api.example.com login equipe2026 password ${signee("netrc")}\n`, "equipe2026"],
+              [".pgpass", `db1.example.com:5432:appli:equipe2026:${signee("pgpass")}\n`, "db1.example.com:5432:appli:equipe2026"],
+              [".git-credentials", `https://equipe:${nue("git")}%26@git.example.com\n`, "@git.example.com"],
+              [".htpasswd", `equipe2026:$apr1$${nue("htpasswd")}\n`, "equipe2026:"],
+              ["service.token", `${signee("token")}\n`],
+              ["app.secret", `APP_SECRET=${signee("secret")}\n`, "APP_SECRET="],
+              ["credentials", `[default]\naws_secret_access_key = ${nue("aws")}/${SIGNES}\nregion = eu-west-3\n`, "eu-west-3"],
+              [".pypirc", `[pypi]\nusername = __token__\npassword = ${signee("pypi")}\n`, "__token__"],
+              ["secrets.toml", `titre = "Appli 2026"\nbase = { password = "${signee("toml")}" }\ncles = ["${signee("toml liste")}"]\n`, "Appli 2026"],
+              ["secret.yaml", `metadata:\n  name: appli-web-2026\ndata:\n  mot: ${signee("yaml")}\n  liste:\n    - ${enGo([signee("yaml cite")], 0).slice(1, -1)}\n`, "appli-web-2026"],
+              ["prod.tfvars", `ami = "${AMI}"\nrole = "${ARN}"\ndb_password = "${signee("tfvars")}"\ncle = <<EOT\n${cle("tfvars cle")}\nEOT\n`, AMI, ARN],
+              ["terraform.tfstate", enGo(etat), AMI, VPC, ARN, "eu-west-1a"],
+              ["majuscules/terraform.tfstate.backup", enMajuscules(enGo({ outputs: { acces: { value: signee("majuscules"), sensitive: true } } })), "outputs"],
+              ["serviceAccountKey.json", enGo(compte("compte")), "mon-projet-2026"],
+              ["client_secret_1.json", enMajuscules(enGo(compte("client"))), "mon-projet-2026"],
+              ["credentials.json", enPhp({ project_id: "mon-projet-2026", api_key: `${nue("php")}/a/${SIGNES}` }), "mon-projet-2026"],
+              ["auth.json", enGo({ aide: "Il faut 8 caractères", accessToken: signee("auth"), username: "equipe2026" }), "8 caractères", "equipe2026"],
+            ]
+            for (const [fichier, texte] of lignes) poser(dir, { [fichier]: texte })
+            const porte = yield* ouvrirLaPorte("message-de-la-table")
+            for (const [fichier, texte, ...gardes] of lignes) {
+              const rendu = yield* porte.finir("read", fichier, texte)
+              expect([fichier, coeurs.filter((un) => rendu.includes(un))]).toEqual([fichier, []])
+              expect([fichier, gardes.filter((un) => !rendu.includes(un))]).toEqual([fichier, []])
+              expect([fichier, rendu.includes("masquée par Kua]")]).toEqual([fichier, true])
+            }
+            porte.fermer()
+          }),
+        { config },
+      ),
+    60_000,
+  )
 
   it.live(
     "l'agent lit un environnement, une clé SSH, un compte de service et un secret YAML : aucune valeur n'arrive au modèle",

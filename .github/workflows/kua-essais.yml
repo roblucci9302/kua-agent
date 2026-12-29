@@ -330,7 +330,7 @@ jobs:
         kua refus arrete >=13
         kua refus famille >=16
         kua secrets regles >=14
-        kua secrets fichiers >=17
+        kua secrets fichiers >=23
         kua secrets projet >=35
         kua limite moteur >=2
         kua bac : defaut >=6
