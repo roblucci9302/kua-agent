@@ -95,10 +95,16 @@ describe("banc public vrais exercices", () => {
       writeFileSync(path.join(lieux.essai, "verifier", "ctrf.json"), contenu)
       return { ...jugerVrai(lieux.essai, lieux.journal), texte: sortie([lieux.job, lieux.journal, "exemple"]).texte }
     }
-    const lu = ecrire(JSON.stringify({ results: { summary: { tests: 12, passed: 9, failed: 3 }, tests: [{ name: SECRET }] } }))
-    expect(lu.verifications).toEqual({ passees: 9, ratees: 3 })
-    expect(lu.texte).toContain("vérifications de l'exercice : 9 passée(s), 3 ratée(s)")
+    const lu = ecrire(JSON.stringify({ results: { summary: { tests: 3, passed: 1, failed: 2 }, tests: [{ name: SECRET, status: "failed" }, { name: SECRET, status: "passed" }, { name: SECRET, status: "failed" }] } }))
+    expect(lu.verifications).toEqual({ passees: 1, ratees: 2, rangs: [1, 3] })
+    expect(lu.texte).toContain("vérifications de l'exercice : 1 passée(s), 2 ratée(s), n° 1, 3")
     expect(lu.texte).not.toContain(SECRET)
+    // Un détail absent ou illisible n'efface pas les nombres.
+    for (const tests of [undefined, SECRET, [null, SECRET, { status: SECRET }]]) {
+      const sans = ecrire(JSON.stringify({ results: { summary: { passed: 1, failed: 2 }, tests } }))
+      expect(sans.verifications).toEqual({ passees: 1, ratees: 2, rangs: [] })
+      expect(sans.texte).toContain("1 passée(s), 2 ratée(s)\n")
+    }
     for (const contenu of ["{", "{}", JSON.stringify({ results: { summary: { passed: SECRET, failed: 3 } } })]) expect(ecrire(contenu)).toMatchObject({ issue: "fausse", verifications: null })
   })
 
