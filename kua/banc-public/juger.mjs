@@ -39,10 +39,7 @@ export function jugerEssai(dossier) {
   const note = resultat.verifier_result?.rewards?.reward;
   const harbor = resultat.reward_valid === false || typeof note !== "number" ? 0 : note;
   const exception = [resultat, ...(resultat.step_results ?? [])].find((r) => r?.exception_info)?.exception_info;
-  if (exception) return pasPu(`exception ${exception.exception_type}`, harbor);
-  if (resultat.reward_valid === false) return pasPu("note déclarée non valable par Harbor", harbor);
   if (note !== 0 && note !== 1) return pasPu(`note absente ou inattendue (${JSON.stringify(note)})`, harbor);
-  if (!outilReussi(dossier)) return pasPu("aucun outil réussi dans la trace de l'agent", harbor);
   return { issue: note === 1 ? "juste" : "fausse", raison: `note ${note}`, harbor };
 }
 

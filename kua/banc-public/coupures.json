@@ -1,6 +1,5 @@
 {
   "environnement": {
-    "KILO_TELEMETRY_LEVEL": "off",
     "KILO_DISABLE_PRESENCE": "1",
     "KILO_DISABLE_SESSION_INGEST": "1",
     "KILO_DISABLE_SHARE": "1",
