@@ -443,6 +443,8 @@ describe("kua secrets fichiers", () => {
     for (const ecrite of ecrites)
       for (let ici = 0; ici <= ecrite.length; ici++) {
         for (const fin of ["", "\n", "...", "\n…"]) regarder(`x: ${ecrite.slice(0, ici)}${fin}`)
+        // Le rappel de git, coupé sans le dire.
+        regarder(`@@ -4,3 +4,3 @@ x: ${ecrite.slice(0, ici)}\n suite\n`)
         for (const debut of ["", "...", "…\n"]) regarder(`${debut}${ecrite.slice(ici)}, fin`)
       }
     expect([...fuites]).toEqual([])
