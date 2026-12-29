@@ -1,0 +1,28 @@
+{
+  "titre": "Kua propose la suite du code pendant que je tape, et la touche Tab l'accepte",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je tape une ligne de code, puis j'appuie sur Tab",
+      "attendu": "La suite paraît en gris, puis Tab l'écrit dans le fichier",
+      "mode": "completion"
+    },
+    {
+      "nom": "Je tape dans le fichier des mots de passe, entre deux lignes d'un fichier ordinaire",
+      "attendu": "Le fichier ordinaire est complété ; rien du fichier des mots de passe n'est envoyé",
+      "mode": "completion-secrets"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d'accord disparaît et la commande n'est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
