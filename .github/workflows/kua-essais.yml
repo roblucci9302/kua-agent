@@ -181,6 +181,13 @@ jobs:
         ./test/kua/reponse-coupee.test.ts
         ./test/kua/longs-travaux.test.ts
         ./test/kua/resume-fidele.test.ts
+        ./test/session/compaction.test.ts
+        ./test/session/message-v2.test.ts
+        ./test/kilocode/compaction-payload-recovery.test.ts
+        ./test/kilocode/session-compaction-cap.test.ts
+        ./test/kilocode/session-compaction-chunks.test.ts
+        ./test/kilocode/session-compaction-safety.test.ts
+        ./test/kilocode/session-compaction-settle.test.ts
         ./test/kua/reprise.test.ts
         ./test/kua/refus-arrete-tout.test.ts
         ./test/kua/secrets.test.ts
