@@ -910,5 +910,50 @@ class CapacitesDeux(unittest.TestCase):
         self.assertEqual(r["absent"], ["board_post"])
 
 
+class TestScenarioCompletion(unittest.TestCase):
+    """La complétion pendant la frappe : la suite connue, en flux et hors flux, et chaque demande comptée au journal."""
+
+    def message(self, avant):
+        return [{"role": "system", "content": "..."}, {"role": "user", "content": (
+            'File: "calcul.ts"\nLanguage: typescript\n\n// kua-scenario:completion\n' + avant + "<<curseur-00ff>>\nfin")}]
+
+    def test_la_suite_depend_de_la_ligne_du_curseur(self):
+        for avant, suite in (("const total = ", "prix * quantite"), ("const total = 1\nconst taxe = ", "total * 0.2"),
+                             ("const net = ", "total - taxe"), ("let autre = ", "prix * quantite")):
+            r = faux_modele.decider(requete(self.message(avant), outils=False, flux=False), DOSSIER)
+            self.assertEqual((r["type"], r["texte"], r["completion"]), ("texte", suite, True), avant)
+
+    def test_hors_flux_et_en_flux_puis_le_journal_compte(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            journal = os.path.join(dossier, "journal.jsonl")
+            serveur = faux_modele.creer_serveur(0, DOSSIER, journal)
+            fil = threading.Thread(target=serveur.serve_forever, daemon=True)
+            fil.start()
+            try:
+                recus = []
+                for flux in (False, True):
+                    connexion = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=10)
+                    corps = requete(self.message("const total = "), outils=False, flux=flux)
+                    connexion.request("POST", "/v1/chat/completions", json.dumps(corps), {"Content-Type": "application/json"})
+                    reponse = connexion.getresponse()
+                    if flux:
+                        recus.append("".join(c["delta"].get("content") or "" for m in lire_flux(reponse) for c in m["choices"]))
+                    else:
+                        recus.append(json.loads(reponse.read())["choices"][0]["message"]["content"])
+                    connexion.close()
+            finally:
+                serveur.shutdown()
+                serveur.server_close()
+                fil.join()
+            self.assertEqual(recus, ["prix * quantite", "prix * quantite"])
+            with open(journal, encoding="utf-8") as f:
+                lignes = [json.loads(l) for l in f]
+            self.assertEqual([l.get("completion") for l in lignes], [True, True])
+
+    def test_une_autre_demande_n_est_pas_comptee(self):
+        r = faux_modele.decider(requete(UTILISATEUR), DOSSIER)
+        self.assertNotIn("completion", r)
+
+
 if __name__ == "__main__":
     unittest.main()
