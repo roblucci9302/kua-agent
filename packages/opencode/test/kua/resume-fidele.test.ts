@@ -1,0 +1,260 @@
+// kua : ce que l'IA qui résume reçoit doit être vrai. Vu avec un vrai modèle : elle disait un fichier tronqué alors que
+// l'agent l'avait lu en entier, et « aucun fichier modifié » alors que les étapes gardées après le résumé en modifiaient.
+// Couture : le vrai service de résumé (SessionCompaction.process) face au faux fournisseur de test ; on lit ce qu'il reçoit.
+import { describe, expect } from "bun:test"
+import { Effect } from "effect"
+import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
+import { Database } from "@opencode-ai/core/database/database"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { ModelV2 } from "@opencode-ai/core/model"
+import { ProviderV2 } from "@opencode-ai/core/provider"
+import { SessionProjector } from "@opencode-ai/core/session/projector"
+import { MemoryService } from "@kilocode/kilo-memory/effect/service"
+import { BackgroundJob } from "@/background/job"
+import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
+import { Permission } from "@/permission"
+import { SessionCompaction } from "@/session/compaction"
+import { SessionPrompt } from "@/session/prompt"
+import { MessageID, PartID, type SessionID } from "@/session/schema"
+import { Session } from "@/session/session"
+import { SessionStatus } from "@/session/status"
+import { provideTmpdirServer } from "../fixture/fixture"
+import { testEffect } from "../lib/effect"
+import { reply, TestLLMServer } from "../lib/llm-server"
+
+const it = testEffect(
+  LayerNode.compile(
+    LayerNode.group([
+      SessionPrompt.node,
+      SessionCompaction.node,
+      SessionProjector.node,
+      Session.node,
+      SessionStatus.node,
+      Permission.node,
+      BackgroundJob.node,
+      Database.node,
+      CrossSpawnSpawner.node,
+      LayerNode.make({ service: TestLLMServer, layer: TestLLMServer.layer, deps: [] }),
+      LayerNode.make({ service: MemoryService.Service, layer: MemoryService.layer, deps: [] }),
+    ]),
+    [[KiloSessions.node, KiloSessions.testLayer]],
+  ),
+)
+
+const ref = { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") }
+
+const config =
+  (limit = { context: 100_000, output: 10_000 }, gardes = 1) =>
+  (url: string) => ({
+    model: "test/test-model",
+    enabled_providers: ["test"],
+    snapshot: false,
+    compaction: { tail_turns: gardes },
+    provider: {
+      test: {
+        npm: "@ai-sdk/openai-compatible",
+        models: { "test-model": { name: "Test", limit } },
+        options: { apiKey: "test-key", baseURL: url },
+      },
+    },
+  })
+
+type Geste = { outil: string; entree: Record<string, unknown>; sortie?: string; erreur?: string }
+
+const lecture = (sortie: string): Geste => ({ outil: "read", entree: { filePath: "/projet/EVOLUTION.md" }, sortie })
+
+/** Une demande de l'utilisateur, puis un pas de l'agent par geste. */
+const tour = Effect.fn(function* (sessionID: SessionID, demande: string, gestes: readonly Geste[]) {
+  const sessions = yield* Session.Service
+  const user = yield* sessions.updateMessage({
+    id: MessageID.ascending(),
+    role: "user",
+    sessionID,
+    agent: "build",
+    model: ref,
+    time: { created: Date.now() },
+  })
+  yield* sessions.updatePart({ id: PartID.ascending(), messageID: user.id, sessionID, type: "text", text: demande })
+  for (const geste of gestes) {
+    const pas = yield* sessions.updateMessage({
+      id: MessageID.ascending(),
+      role: "assistant",
+      sessionID,
+      parentID: user.id,
+      mode: "build",
+      agent: "build",
+      path: { cwd: "/projet", root: "/projet" },
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      modelID: ref.modelID,
+      providerID: ref.providerID,
+      time: { created: Date.now() },
+      finish: "tool-calls",
+    })
+    const time = { start: Date.now(), end: Date.now() }
+    yield* sessions.updatePart({
+      id: PartID.ascending(),
+      messageID: pas.id,
+      sessionID,
+      type: "tool",
+      callID: crypto.randomUUID(),
+      tool: geste.outil,
+      state: geste.erreur
+        ? { status: "error", input: geste.entree, error: geste.erreur, time }
+        : {
+            status: "completed",
+            input: geste.entree,
+            output: geste.sortie ?? "ok",
+            title: geste.outil,
+            metadata: {},
+            time,
+          },
+    })
+  }
+})
+
+/** Tous les textes des messages d'une demande au modèle, à toute profondeur. */
+const textes = (valeur: unknown): string[] => {
+  if (typeof valeur === "string") return [valeur]
+  if (Array.isArray(valeur)) return valeur.flatMap(textes)
+  if (valeur && typeof valeur === "object") return Object.values(valeur).flatMap(textes)
+  return []
+}
+
+/** Résume une conversation de deux demandes ; rend le verdict et ce que chaque demande de résumé contenait. */
+const resumer = Effect.fn(function* (anciens: readonly Geste[], recents: readonly Geste[], reponses = 1) {
+  const llm = yield* TestLLMServer
+  const sessions = yield* Session.Service
+  const compaction = yield* SessionCompaction.Service
+  const session = yield* sessions.create({ title: "Longue" })
+  yield* tour(session.id, "PREMIERE DEMANDE", anciens)
+  yield* tour(session.id, "SECONDE DEMANDE", recents)
+  yield* compaction.create({ sessionID: session.id, agent: "build", model: ref, auto: false })
+  const messages = yield* sessions.messages({ sessionID: session.id })
+  for (let n = 0; n < reponses; n++) yield* llm.push(reply().text("RESUME").stop())
+  const fin = yield* compaction.process({
+    parentID: messages.at(-1)!.info.id,
+    messages,
+    sessionID: session.id,
+    auto: false,
+  })
+  const demandes = (yield* llm.inputs).map((corps) => textes(corps.messages).join("\n"))
+  return { fin, demandes }
+})
+
+describe("kua resume fidele", () => {
+  it.live(
+    "une sortie coupée pour le résumé le dit exactement, et les étapes gardées sont annoncées avec leurs fichiers",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const vu = yield* resumer(
+              [lecture("x".repeat(5_000))],
+              [{ outil: "edit", entree: { filePath: "/projet/src/regles.ts", newString: "CONTENU-ECRIT" } }],
+            )
+            const [demande] = vu.demandes
+            expect(vu.fin).toBe("continue")
+            expect(demande).toContain("Shortened for this summary only: 3000 more characters are not shown.")
+            expect(demande).toContain("The agent received more than is shown here.")
+            expect(demande).not.toContain("[truncated]")
+            expect(demande).toContain("<kept-steps>")
+            expect(demande).toContain("- edit: /projet/src/regles.ts")
+            expect(demande).not.toContain("CONTENU-ECRIT")
+          }),
+        { config: config() },
+      ),
+    60000,
+  )
+
+  it.live(
+    "une sortie courte et aucune étape gardée : ni marque de coupure, ni section",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const vu = yield* resumer([lecture("court")], [{ outil: "bash", entree: { command: "bun test" } }])
+            const [demande] = vu.demandes
+            expect(vu.fin).toBe("continue")
+            expect(demande).toContain("bun test")
+            expect(demande).not.toContain("Shortened for this summary only")
+            expect(demande).not.toContain("<kept-steps>")
+          }),
+        { config: config(undefined, 0) },
+      ),
+    60000,
+  )
+
+  it.live(
+    "de très nombreuses étapes gardées : la liste et chaque ligne sont bornées",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const recents = Array.from({ length: 40 }, (_, n) => ({
+              outil: "bash",
+              entree: { command: `echo pas-${n}. ${"a".repeat(n === 39 ? 500 : 1)}` },
+            }))
+            const vu = yield* resumer([lecture("court")], recents)
+            const section = vu.demandes[0]!.split("<kept-steps>")[1]?.split("</kept-steps>")[0] ?? ""
+            const lignes = section.split("\n").filter((ligne) => ligne.startsWith("- "))
+            expect(vu.fin).toBe("continue")
+            expect(section).toContain("The last 40 steps")
+            expect(lignes).toHaveLength(30)
+            expect(section).toContain("10 earlier calls not listed")
+            expect(section).not.toContain("echo pas-9.")
+            expect(section).toContain("echo pas-10.")
+            expect(Math.max(...lignes.map((ligne) => ligne.length))).toBeLessThanOrEqual(200)
+          }),
+        { config: config() },
+      ),
+    60000,
+  )
+
+  it.live(
+    "un outil en erreur, un appel sans fichier, un patch : le résumé se fait et aucun contenu ne part",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const vu = yield* resumer(
+              [lecture("court")],
+              [
+                { outil: "edit", entree: { filePath: "/projet/absent.ts" }, erreur: "introuvable" },
+                { outil: "todowrite", entree: { todos: [{ content: "TACHE" }] } },
+                { outil: "apply_patch", entree: { patchText: "*** Update File: src/a.ts\n+LIGNE-DU-PATCH" } },
+                { outil: "bash", entree: { command: "cat > notes.txt <<EOF\nCORPS-ECRIT\nEOF" } },
+              ],
+            )
+            const [demande] = vu.demandes
+            expect(vu.fin).toBe("continue")
+            expect(demande).toContain("- edit: /projet/absent.ts (failed)")
+            expect(demande).toContain("- todowrite\n")
+            expect(demande).toContain("- apply_patch: src/a.ts")
+            expect(demande).toContain("- bash: cat > notes.txt <<EOF")
+            expect(demande).not.toContain("LIGNE-DU-PATCH")
+            expect(demande).not.toContain("CORPS-ECRIT")
+          }),
+        { config: config() },
+      ),
+    60000,
+  )
+
+  it.live(
+    "une conversation résumée par morceaux porte la même marque et la même section",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const anciens = Array.from({ length: 40 }, () => lecture("y".repeat(5_000)))
+            const vu = yield* resumer(anciens, [{ outil: "write", entree: { filePath: "/projet/neuf.ts" } }], 20)
+            expect(vu.fin).toBe("continue")
+            expect(vu.demandes.length).toBeGreaterThan(1)
+            expect(vu.demandes[0]).toContain("Shortened for this summary only: 3000 more characters are not shown.")
+            expect(vu.demandes.at(-1)).toContain("- write: /projet/neuf.ts")
+          }),
+        { config: config({ context: 20_000, output: 2_000 }) },
+      ),
+    60000,
+  )
+})
