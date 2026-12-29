@@ -186,6 +186,7 @@ import { fileURLToPath } from "node:url";
 
 import { attendreSansRestes } from "./calme.mjs";
 import { installerCapacites2 } from "./capacites-2.mjs";
+import { installerCompletion } from "./completion.mjs";
 import { installerQuotidien } from "./quotidien.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
@@ -643,6 +644,8 @@ export async function preparerMoteur(espace, etat, profil) {
     KILO_TEST_HOME: home,
     XDG_CONFIG_HOME: xdg.config, XDG_DATA_HOME: xdg.data, XDG_CACHE_HOME: xdg.cache, XDG_STATE_HOME: xdg.state,
     KUA_PASSERELLE_URL: espace.adressePublique,
+    // La complétion pendant la frappe est éteinte, sauf dans ses deux modes (completion.mjs).
+    ...(profil.completion ? { KUA_COMPLETION: "banc" } : {}),
     ...(profil.fuseau ? { TZ: profil.fuseau } : {}),
     // Comme observer.sh : VS Code ne relit pas l'environnement du shell de connexion, qui rendrait ce qu'on a retiré.
     VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1",
@@ -5519,6 +5522,13 @@ export const { juger: jugerArriereSansClic, parcours: parcoursArriereSansClic, d
   panne: (message) => new EchecDemarrage(message),
   ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, attendreCarte, cliquerBoutonCarte, imageDe, lireJournalFaux, textesDe,
   attendreSansCarte, verifierPersonnel, jugerCarte: jugerCarteSansClic,
+});
+
+// --- La complétion pendant la frappe (completion.mjs) : completion, completion-secrets -------------------------------
+installerCompletion({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, OUTILS_PAGE,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendreCondition, attendreValeur, toucher, ouvrirVueAgent, imageDe, lireJournalFaux,
 });
 
 async function capturer(client, fichier) {
