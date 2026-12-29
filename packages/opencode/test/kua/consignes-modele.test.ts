@@ -268,6 +268,8 @@ describe("kua consignes du modele", () => {
       expect(outils.flatMap(nomsDeKilo)).toEqual([])
       // Un projet neuf est rangé en plusieurs fichiers, avec toutes les IA ; rien ne dit le contraire ailleurs.
       expect(fois(systeme, "one responsibility per file")).toBe(1)
+      // « Fini » se dit après avoir contrôlé chaque exigence, pas seulement le cas fourni ; avec toutes les IA.
+      expect(fois(systeme, "check each requirement by running it")).toBe(1)
       expect([systeme, ...outils].filter((texte) => /never (create|write)( new)? files/i.test(texte))).toEqual([])
     },
     DELAI,
