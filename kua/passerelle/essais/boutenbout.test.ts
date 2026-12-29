@@ -164,6 +164,7 @@ describe("passerelle bout en bout", () => {
       await envoyer(port, JETON, "kua-scenario:lent", { quitterApres: 2 })
       await attendre(() => sortie.texte.includes('"interrompue":true'))
       expect(sortie.texte).toContain('"interrompue":true')
+      expect(sortie.texte).toContain('"clientParti":true')
       expect((await envoyer(port, JETON, "kua-scenario:texte")).statut).toBe(200)
     },
     DELAI_ESSAI_MS,

@@ -54,7 +54,7 @@ describe("banc public vrais exercices", () => {
   test("nominal : note 1, juste ; coût, durée, demandes, résumés et outils sont rendus", () => {
     const resume = [depart(0, 400_000), fin()]
     expect(juger({ note: 1, journal: [...BON_JOURNAL, ...resume] })).toEqual({
-      issue: "juste", raison: "note 1", coutDollars: 0.6, demandes: 3, sansCoutEcrit: 0, resumes: 1, dureeSecondes: 2_550,
+      issue: "juste", raison: "note 1", coutDollars: 0.6, demandes: 3, pannes: 0, sansCoutEcrit: 0, resumes: 1, dureeSecondes: 2_550, verifications: null,
       efforts: ["par défaut"], outils: ["bash+", "edit-", "bash+"],
     })
   })
@@ -70,6 +70,36 @@ describe("banc public vrais exercices", () => {
     expect(juger({ note: 0, exception: PLANTE, journal: [depart(), refus("kua_passager"), ...[1, 2, 3].flatMap(() => [depart(), fin()])] }).issue).toBe("fausse")
     // Une conversation devenue trop longue est l'affaire du moteur.
     expect(juger({ note: 0, exception: PLANTE, journal: [...BON_JOURNAL, refus("kua_contexte", "amont_413")] }).issue).toBe("fausse")
+  })
+
+  test("échec : le moteur part pendant sa demande, ou en envoie une mal formée : c'est lui, fausse", () => {
+    const parties = [
+      fin({ interrompue: true, clientParti: true, coutFournisseurNanodollars: undefined }),
+      { ...refus("kua_passager", "AbortError"), evenement: "panne", clientParti: true },
+      refus("kua_demande", "amont_400"),
+      refus("kua_route", "chemin"),
+    ]
+    for (const derniere of parties) expect(juger({ note: 0, exception: PLANTE, journal: [...BON_JOURNAL, depart(), derniere] }).issue).toBe("fausse")
+  })
+
+  test("limite : note 0 sans arrêt du moteur, mais des demandes en panne : fausse, et le compte rendu le dit", () => {
+    const lieux = decor({ note: 0, journal: [depart(), refus("kua_passager"), ...BON_JOURNAL] })
+    expect(jugerVrai(lieux.essai, lieux.journal)).toMatchObject({ issue: "fausse", pannes: 1 })
+    expect(sortie([lieux.job, lieux.journal, "exemple"]).texte).toContain("1 en panne chez le fournisseur ou la passerelle")
+  })
+
+  test("limite : les vérifications de l'exercice sont comptées, sans leurs noms ; illisibles, c'est dit", () => {
+    const ecrire = (contenu: string) => {
+      const lieux = decor({ note: 0 })
+      mkdirSync(path.join(lieux.essai, "verifier"))
+      writeFileSync(path.join(lieux.essai, "verifier", "ctrf.json"), contenu)
+      return { ...jugerVrai(lieux.essai, lieux.journal), texte: sortie([lieux.job, lieux.journal, "exemple"]).texte }
+    }
+    const lu = ecrire(JSON.stringify({ results: { summary: { tests: 12, passed: 9, failed: 3 }, tests: [{ name: SECRET }] } }))
+    expect(lu.verifications).toEqual({ passees: 9, ratees: 3 })
+    expect(lu.texte).toContain("vérifications de l'exercice : 9 passée(s), 3 ratée(s)")
+    expect(lu.texte).not.toContain(SECRET)
+    for (const contenu of ["{", "{}", JSON.stringify({ results: { summary: { passed: SECRET, failed: 3 } } })]) expect(ecrire(contenu)).toMatchObject({ issue: "fausse", verifications: null })
   })
 
   test("nominal : le compte rendu ne porte rien du contenu de l'exercice", () => {
@@ -109,7 +139,7 @@ describe("banc public vrais exercices", () => {
 
   test("échec : panne de la passerelle ou du fournisseur au moment où le moteur s'arrête, pas pu vérifier", () => {
     const coupee = fin({ interrompue: true, coutFournisseurNanodollars: undefined })
-    for (const derniere of [refus("kua_passager"), refus("kua_fournisseur"), refus("kua_session"), refus("kua_demande"), fin({ code: "kua_passager" }), coupee, { ...refus("kua_passager"), evenement: "panne" }]) {
+    for (const derniere of [refus("kua_passager"), refus("kua_fournisseur"), refus("kua_session"), fin({ code: "kua_passager" }), coupee, { ...refus("kua_passager"), evenement: "panne" }]) {
       const lu = juger({ note: 0, exception: PLANTE, journal: [...BON_JOURNAL, depart(), derniere] })
       expect([lu.issue, lu.raison]).toEqual(["pas-pu-verifier", "panne de la passerelle ou du fournisseur (NonZeroAgentExitCodeError)"])
     }
