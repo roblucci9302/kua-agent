@@ -76,6 +76,8 @@ export const lire = (fichier: string, texte: string): Trouvee[] => lireLeFormat(
 // --- Masquer --------------------------------------------------------------------------------------------------------
 
 export interface Valeur extends Trouvee {
+  /** Telle que lue dans son fichier ; `texte` est l'écriture cherchée. */
+  readonly vraie: string
   /** À leur vraie place. */
   readonly fichiers: Set<string>
 }
@@ -124,23 +126,36 @@ function ranger(index: Map<string, Valeur[]>, cle: string, valeur: Valeur) {
   else index.set(cle, [valeur])
 }
 
-const code = (enMajuscules: boolean) => (signe: string) => {
-  const nombre = signe.charCodeAt(0).toString(16)
-  return `\\u00${enMajuscules ? nombre.toUpperCase() : nombre}`
+/** Un signe protégé, une fois ou plusieurs : un JSON se range dans la chaîne d'un autre. */
+const PROTEGE = /\\+(?:u([\da-fA-F]{4})|(["'/bfnrt]))?/g
+const SIGNES: Readonly<Record<string, string>> = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" }
+
+/**
+ * Ce texte tel qu'un programme le lirait, et la place d'où vient chacun de ses caractères. Go et .NET codent `&`, `<` et `>`, PHP
+ * protège `/`, Python code les accents : une seule lecture les défait tous, sans garder une valeur sous chaque écriture.
+ */
+function deplier(texte: string) {
+  const places = new Uint32Array(texte.length + 1)
+  const morceaux: string[] = []
+  let long = 0
+  let ici = 0
+  const copier = (fin: number) => {
+    morceaux.push(texte.slice(ici, fin))
+    for (; ici < fin; ici++) places[long++] = ici
+  }
+  for (const { 0: ecrit, 1: nombre, 2: signe = "\\", index } of texte.matchAll(PROTEGE)) {
+    copier(index)
+    places[long++] = index
+    morceaux.push(nombre ? String.fromCharCode(Number.parseInt(nombre, 16)) : (SIGNES[signe] ?? signe))
+    ici = index + ecrit.length
+  }
+  copier(texte.length)
+  places[long] = texte.length
+  return { lu: morceaux.join(""), places }
 }
 
-/** Les façons dont un JSON écrit ce texte : Go et .NET y codent `&`, `<` et `>`, PHP y protège `/`. Un texte sans signe n'en a qu'une. */
-function enJson(texte: string) {
-  const ecrit = JSON.stringify(texte).slice(1, -1)
-  const formes = [ecrit, ecrit.replace(/[&<>]/g, code(false)), ecrit.replace(/[&<>]/g, code(true))]
-  return new Set([...formes, ...formes.map((une) => une.replaceAll("/", "\\/"))])
-}
-
-/** Telle quelle, dans un JSON, et dans un JSON rangé lui-même dans une chaîne. */
-function formesDe(texte: string) {
-  const ecrites = enJson(texte)
-  return new Set([texte, ...ecrites, ...[...ecrites].flatMap((une) => [...enJson(une)])])
-}
+/** Telle quelle, dans un JSON, et telle que `deplier` la rend. Sans guillemet ni barre, elles n'en font qu'une. */
+const formesDe = (texte: string) => new Set([texte, JSON.stringify(texte).slice(1, -1), deplier(texte).lu])
 
 /** Les valeurs connues, et le texte sans elles. Le coût suit la longueur du texte, pas le nombre de valeurs. */
 export class Masque {
@@ -157,7 +172,7 @@ export class Masque {
           connue.fichiers.add(fichier)
           continue
         }
-        const valeur = { nom, texte: forme, fichiers: new Set([fichier]) }
+        const valeur = { nom, vraie: texte, texte: forme, fichiers: new Set([fichier]) }
         this.valeurs.set(forme, valeur)
         ranger(this.debuts, forme.slice(0, MINIMUM), valeur)
         ranger(this.fins, forme.slice(-MINIMUM), valeur)
@@ -167,6 +182,15 @@ export class Masque {
   /** `passe` : les valeurs que l'utilisateur a accepté de laisser voir cette fois, ou données lui-même. */
   masquer(texte: string, passe: (valeur: Valeur) => boolean = () => false) {
     if (this.valeurs.size === 0) return texte
+    const zones = this.chercher(texte, passe)
+    if (texte.includes("\\")) {
+      const { lu, places } = deplier(texte)
+      for (const zone of this.chercher(lu, passe)) zones.push({ ...zone, de: places[zone.de] ?? 0, a: places[zone.a] ?? texte.length })
+    }
+    return remplacer(texte, zones)
+  }
+
+  private chercher(texte: string, passe: (valeur: Valeur) => boolean) {
     const zones: Zone[] = []
     const noter = (de: number, a: number, valeur: Valeur) => {
       if (!passe(valeur)) zones.push({ de, a, valeur, entiere: a - de === valeur.texte.length })
@@ -190,7 +214,7 @@ export class Masque {
         if (commun < long && debutCoupe(texte, debut) && !MOT_SEUL.test(texte.slice(debut, fin))) noter(debut, fin, valeur)
       }
     }
-    return remplacer(texte, zones)
+    return zones
   }
 }
 

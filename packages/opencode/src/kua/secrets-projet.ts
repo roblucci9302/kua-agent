@@ -386,7 +386,7 @@ export const porteDesMessages = (() => {
       },
     /** Le texte d'une commande « / », ses lignes jouées : seule passe une valeur que l'utilisateur a tapée avec elle. */
     commande: (texte: string, tape: string) =>
-      Effect.map(regarder, (projet) => projet.masquer(texte, (valeur) => tape.includes(valeur.texte))),
+      Effect.map(regarder, (projet) => projet.masquer(texte, ({ vraie, texte: ecrite }) => tape.includes(vraie) || tape.includes(ecrite))),
   }
 })()
 

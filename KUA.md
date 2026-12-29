@@ -806,7 +806,7 @@ Modifié :
     les clés de cette sorte partagent (`sb_publishable_`). Dans Terraform, il faut un nom parlant, un début connu, une clé, le mot
     de passe d'une adresse, une sortie `sensitive` (son adresse entière comprise) ou le mot de passe d'un `random_password` :
     `ami-…`, `vpc-…` et `arn:…` restent lisibles. Un JSON rangé dans une chaîne JSON se lit sur un niveau, et une valeur est
-    cherchée sous toutes les écritures courantes du JSON (`\u0026`, `\u003c`, `\/`). Dans `auth.json`, souvent
+    cherchée telle quelle, puis dans le texte lu comme le lirait un programme (`\u0026`, `\u003c`, `\/`). Dans `auth.json`, souvent
     une traduction, une valeur qui porte une espace ou des lettres hors ASCII n'est jamais un secret.
   - Elle passe, pour un seul appel, après un clic sur la carte `read` ou `bash` qui nomme son fichier, ou par une règle écrite
     qui le nomme. L'accord vaut pour ce fichier, à sa vraie place : un chemin qui ne se résout pas, ou qui peut désigner deux

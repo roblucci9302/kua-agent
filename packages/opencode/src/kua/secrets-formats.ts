@@ -157,14 +157,15 @@ const NIVEAUX = 2
 function deLaValeur(nom: string, brute: string, juge: Juge, niveaux = NIVEAUX): Trouvee[] {
   const valeur = brute.trim()
   if (valeur.length < MINIMUM) return []
-  if (TETE.test(valeur)) return lignesDeCle(valeur).map((texte) => ({ nom, texte }))
+  const cles = TETE.test(valeur) ? lignesDeCle(valeur).map((texte) => ({ nom, texte })) : []
   if (niveaux > 0 && /^[{[]/.test(valeur)) {
     const lu = analyser(valeur)
     if (lu) return desFeuilles(nom, lu.valeur, juge, niveaux - 1)
     const paires = desPaires(valeur, juge, niveaux - 1)
     // Sinon ce n'est pas un JSON : un mot de passe peut commencer ainsi.
-    if (paires.length > 0) return paires
+    if (paires.length > 0) return [...paires, ...cles]
   }
+  if (TETE.test(valeur)) return cles
   if (valeur.includes("\n")) return valeur.split("\n").flatMap((ligne) => deLaValeur(nom, ligne, juge, niveaux))
   return textesDe(nom, valeur, juge).map((texte) => ({ nom, texte }))
 }
@@ -242,7 +243,8 @@ function deLEtat(etat: unknown): Trouvee[] {
 /** `fichier` : son nom tel qu'il est écrit, pour le dire dans la marque. */
 type Lecteur = (fichier: string, texte: string, juge: Juge) => Trouvee[]
 
-const LIGNE_ENV = /^[ \t]*(?:#[ \t]*)?(?:export[ \t]+)?([^\s=]+?)(?:[ \t]*=|:[ \t])[ \t]*(.*)$/
+/** `[^]` et non `.`, qui s'arrête à un retour chariot : l'expression se rejouerait alors depuis chaque blanc. */
+const LIGNE_ENV = /^[ \t]*(?:#[ \t]*)?(?:export[ \t]+)?([^\s=]+?)(?:[ \t]*=|:[ \t])[ \t]*([^]*)/
 
 function fermeture(texte: string, debut: number, guillemet: string) {
   let fin = texte.indexOf(guillemet, debut)
@@ -276,7 +278,7 @@ function duEnv(_: string, texte: string, juge: Juge): Trouvee[] {
       }
       sansFin.add(guillemet)
     }
-    for (const une of [valeur, valeur.replace(/\s#.*$/, ""), valeur.replace(/#.*$/, "")])
+    for (const une of [valeur, valeur.replace(/\s#[^]*/, ""), valeur.replace(/#[^]*/, "")])
       trouvees.push(...deLaValeur(nom, une, juge))
   }
   return trouvees
