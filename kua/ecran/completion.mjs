@@ -33,6 +33,8 @@ const CURSEUR = "<<curseur-";
 export function poserFichiers(espace) {
   writeFileSync(join(espace.dossier, FICHIERS.ordinaire), CONTENUS.ordinaire);
   writeFileSync(join(espace.dossier, FICHIERS.secrets), CONTENUS.secrets);
+  // Non vide, il fait oublier `.env` au filtre de Kilo : sans lui, le parcours resterait vert même sans le refus de Kua.
+  writeFileSync(join(espace.dossier, ".kilocodeignore"), "sorties/\n");
   // Le fichier que Kua ouvre au lancement.
   espace.fichier = join(espace.dossier, FICHIERS.ordinaire);
 }
