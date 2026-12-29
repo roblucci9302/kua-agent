@@ -427,6 +427,27 @@ describe("kua secrets fichiers", () => {
     expect(masque["valeurs"].size).toBeLessThanOrEqual(4)
   })
 
+  test("coupée n'importe où, sous n'importe quelle écriture : aucun morceau d'au moins huit caractères ne reste", () => {
+    const valeur = `${CLE}&${AUTRE}\\<é${TROISIEME}>\\`
+    const masque = new Masque()
+    masque.ajouter(".env", [{ nom: "API_KEY", texte: valeur }])
+    const morceaux = [CLE, AUTRE, TROISIEME].flatMap((un) => Array.from({ length: un.length - 7 }, (_, ici) => un.slice(ici, ici + 8)))
+    const codeLesAccents = (json: string) => json.replaceAll("é", "\\u00e9")
+    const simples = [JSON.stringify(valeur), enGo([valeur], 0), enMajuscules(enGo([valeur], 0)), enPhp([valeur])]
+    const ecrites = [valeur, ...simples, ...simples.map(codeLesAccents), ...simples.map((une) => JSON.stringify(une)), enGo([enGo([valeur], 0)], 0)]
+    const fuites = new Set<string>()
+    const regarder = (texte: string) => {
+      const reste = masque.masquer(texte)
+      if (morceaux.some((un) => reste.includes(un))) fuites.add(`${texte} -> ${reste}`)
+    }
+    for (const ecrite of ecrites)
+      for (let ici = 0; ici <= ecrite.length; ici++) {
+        for (const fin of ["", "\n", "...", "\n…"]) regarder(`x: ${ecrite.slice(0, ici)}${fin}`)
+        for (const debut of ["", "...", "…\n"]) regarder(`${debut}${ecrite.slice(ici)}, fin`)
+      }
+    expect([...fuites]).toEqual([])
+  })
+
   test("une valeur protégée autrement encore, ou trois fois : masquée, et rien autour ne bouge", () => {
     const valeur = `${CLE}é&"${AUTRE}`
     const masque = new Masque()
