@@ -20,10 +20,10 @@ const ARRETS_DU_MOTEUR = [
   "UnknownApiError", "NetworkConnectionError", "ApiConnectionError", "ApiUsageLimitError", "UnsupportedModelParametersError", "AgentAuthenticationError", "ModelNotFoundError",
   "ApiProviderResourceNotFoundError", "ContextWindowExceededError", "OutputTokenExceededError", "ContextLengthExceededError", "OutputLengthExceededError", "AgentSafetyRefusalError",
 ];
-/** Ceux de Kua et ceux d'OpenCode 1.19.6. */
+/** Ceux de Kua et ceux d'OpenCode 2.6.7. */
 const OUTILS = [
-  "apply_patch", "bash", "compact", "edit", "execute", "get_context_info", "glob", "grep", "invalid", "kilo_local_recall", "kilo_memory_recall", "kilo_memory_save", "list", "lsp", "open_plan",
-  "plan_exit", "question", "read", "semantic_search", "skill", "task", "todoread", "todowrite", "webfetch", "websearch", "write",
+  "apply_patch", "bash", "cancel", "cd", "compact", "edit", "execute", "get_context_info", "glob", "grep", "invalid", "kilo_local_recall", "kilo_memory_recall", "kilo_memory_save", "list", "lsp", "open_plan",
+  "patch", "plan_exit", "question", "read", "semantic_search", "shell", "skill", "subagent", "task", "todoread", "todowrite", "webfetch", "websearch", "write",
 ];
 const FINS_D_OUTIL = { completed: "+", error: "-" };
 /** Le moteur réessaie, et un sous-agent peut finir après le refus qui l'arrête : la panne est cherchée dans les dernières demandes. */

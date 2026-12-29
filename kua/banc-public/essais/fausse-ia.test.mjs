@@ -9,7 +9,7 @@ import { creerFausseIA } from "../fausse-ia.mjs";
 const CONSIGNE = readFileSync(new URL("../exercice/instruction.md", import.meta.url), "utf8").trim();
 const OUTILS = [{ type: "function", function: { name: "write", parameters: { type: "object" } } }];
 const DEMANDE = [{ role: "system", content: "You are Kua, a coding agent." }, { role: "user", content: [{ type: "text", text: `Consigne : ${CONSIGNE}` }] }];
-const D_OPENCODE = [{ role: "system", content: "You are opencode, an interactive CLI tool that helps users." }, ...DEMANDE.slice(1)];
+const D_OPENCODE = [{ role: "system", content: "You are an AI agent running in OpenCode, a coding agent harness." }, ...DEMANDE.slice(1)];
 const SUITE = [...DEMANDE, { role: "assistant", content: null, tool_calls: [{ id: "a" }] }, { role: "tool", tool_call_id: "a", content: "ok" }];
 
 async function avec(mode, jouer, outil = "kua") {
@@ -64,7 +64,8 @@ test("chat : le titre, sans outil, reçoit un texte ; une demande inconnue, ou u
 
 test("chat : chaque outil a ses consignes et pas celles de l'autre : deux moteurs échangés, l'exemple échoue", async () => {
   await avec("bon", async ({ demander }) => {
-    assert.equal((await demander(D_OPENCODE, OUTILS)).appel.name, "write");
+    const { name, arguments: donnes } = (await demander(D_OPENCODE, OUTILS)).appel;
+    assert.deepEqual([name, JSON.parse(donnes)], ["write", { path: "/app/bonjour.txt", content: "bonjour de kua\n" }]);
     assert.match((await demander(DEMANDE, OUTILS)).erreur, /consignes/);
     // Les consignes des deux à la fois, ou d'aucun : ni l'un ni l'autre.
     assert.match((await demander([DEMANDE[0], ...D_OPENCODE], OUTILS)).erreur, /consignes/);

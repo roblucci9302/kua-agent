@@ -57,6 +57,7 @@ class AgentDuBanc(OpenCode):
     ARCHIVE: tuple[str, str]  # les variables qui donnent l'archive et sa somme
     ENVIRONNEMENT: dict[str, str]
     CONFIGURATION: dict
+    LANCEUR = ""  # commande jouée après la pose, si l'outil n'accepte pas telle quelle la ligne qu'écrit Harbor
     CONFIGURATION_IMPOSEE: str  # lue par l'outil après la configuration livrée avec un exercice, elle l'emporte
 
     def __init__(self, *args, extra_env: dict[str, str] | None = None, **kwargs):
@@ -97,7 +98,7 @@ class AgentDuBanc(OpenCode):
                 f"rm -rf {dossier}; mkdir -p {dossier}; tar -xzf {depot} -C {dossier}; rm -f {depot}; "
                 f"chown -R root:root {dossier}; chmod -R u=rwX,go=rX {dossier}; test -x {dossier}/{self.COMMANDE}; "
                 # « opencode » : le nom que run() d'OpenCode appelle, dans la machine de l'exercice seulement.
-                f"for nom in {self.COMMANDE} opencode; do ln -sfn {dossier}/{self.COMMANDE} /usr/local/bin/$nom; done; "
+                f"for nom in {self.COMMANDE} opencode; do ln -sfn {dossier}/{self.COMMANDE} /usr/local/bin/$nom; done; {self.LANCEUR}"
                 # Celui de l'exercice garde la priorité ; sans aucun rg, l'outil en téléchargerait un.
                 f"command -v rg > /dev/null || install -m 755 {rg} /usr/local/bin/rg; rm -f {rg}"
             ),

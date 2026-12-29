@@ -7,7 +7,7 @@ Aucune vraie tâche du banc n'est recopiée ici : elles ne servent pas à entra�
 |---|---|
 | `commun_agent.py` | Ce que les deux agents partagent : pose d'une archive contrôlée, fournisseur, preuve de la clé avant la première demande |
 | `agent_kua.py` | L'agent `OpenCode` de Harbor, avec le moteur de Kua installé depuis une archive locale |
-| `agent_opencode.py` | OpenCode 1.19.6 tel que publié, pour le duel |
+| `agent_opencode.py` | OpenCode 2.6.7 tel que publié, pour le duel |
 | `fausse-ia.mjs` | Fausse IA à 0 $ : `<adresse> <port> <bon\|mauvais\|panne> <kua\|opencode>`, au format d'Anthropic ou d'OpenRouter |
 | `coupures.json` | Les coupures de l'extension (`src/kua/coupures.ts`), égales par un essai : le moteur part ici sans elle |
 | `reseau.sh` | Refuse et compte ce que l'exercice d'exemple tente d'envoyer vers internet |
@@ -52,7 +52,7 @@ manquent, la recherche web par un service fermée. `webfetch` reste ouvert. Ce q
 - chacun a ses consignes, ses outils et sa façon de résumer une longue conversation ;
 - OpenCode peut télécharger des serveurs de langage, charger ses greffons d'origine et prendre un paquet npm ; Kua les coupe, comme dans l'application ;
 - pour OpenCode ne sont coupés que le partage, les mises à jour et la liste de modèles prise sur ses serveurs ;
-- OpenCode est en 1.19.6 : sa version 2.6.7 refuse la commande qu'écrit Harbor 0.32.0.
+- OpenCode est en 2.6.7 : un lanceur de trois lignes met le modèle après « run », seul écart avec la commande qu'écrit Harbor 0.32.0.
 
 ## Lancer l'exercice d'exemple
 

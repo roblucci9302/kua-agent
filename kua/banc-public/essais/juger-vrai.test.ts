@@ -236,8 +236,8 @@ describe("banc public vrais exercices", () => {
     expect(sortie([faux.job, faux.journal, BON_RELEVE, "exemple"]).ligne).toMatchObject({ issue: "panne", motif: "harbor" })
   })
 
-  test("nominal : les outils d'OpenCode 1.19.6 ont leur nom dans le compte rendu", () => {
-    const noms = ["apply_patch", "bash", "edit", "execute", "glob", "grep", "invalid", "lsp", "plan_exit", "question", "read", "skill", "task", "todowrite", "webfetch", "websearch", "write"]
+  test("nominal : les outils d'OpenCode 2.6.7 ont leur nom dans le compte rendu", () => {
+    const noms = ["cancel", "cd", "edit", "execute", "glob", "grep", "patch", "question", "read", "shell", "skill", "subagent", "todowrite", "webfetch", "websearch", "write"]
     expect(juger({ note: 1, trace: noms.map((nom) => outil(nom)) }).outils).toEqual(noms.map((nom) => `${nom}+`))
   })
 })

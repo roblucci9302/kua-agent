@@ -7,8 +7,8 @@
 #   outils.sh lignes      les lignes du duel (GH_TOKEN, et RUNS : des numéros de runs, ou « tous ») dans ${RUNNER_TEMP}/lignes
 set -euo pipefail
 # La dernière version de la 1 : la 2.6.7 refuse la commande qu'écrit Harbor 0.32.0 (« --model » avant « run »).
-OPENCODE_VERSION=v1.19.6
-OPENCODE_SOMME=47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057
+OPENCODE_VERSION=v2.6.7
+OPENCODE_SOMME=528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 case "${1:-}" in
   moteur)

@@ -2022,7 +2022,7 @@ arrivée n'est plus retirée). Sans effet sur l'analyseur natif (`nativeParser`)
 À nous : `kua/banc-public/` (mode d'emploi dans son `LISEZMOI.md`) : l'agent `OpenCode` de Harbor 0.32.0 avec le moteur de
 Kua, une fausse IA, un exercice à nous et un juge à trois issues (juste, fausse, pas pu vérifier) ; essais `essais/juger.test.ts`,
 joués par `kua-essais.yml`. Aucun fichier de Kilo modifié. Aucune vraie tâche du banc n'y est recopiée.
-Vrais exercices (mode `duel` de `kua-banc-public.yml`) : Kua et OpenCode 1.19.6 jouent les mêmes douze exercices à travers la passerelle,
+Vrais exercices (mode `duel` de `kua-banc-public.yml`) : Kua et OpenCode 2.6.7 jouent les mêmes douze exercices à travers la passerelle,
 seule à avoir la clé d'OpenRouter ; la clé est prouvée hors de portée avant toute demande, 0,30 $ au plus par passage, et seuls sortent un
 compte rendu sans contenu et une ligne de nombres, dont `comparer-duel.mjs` tire le tableau.
 

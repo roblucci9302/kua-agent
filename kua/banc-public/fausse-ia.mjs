@@ -14,8 +14,10 @@ import { evenementsDe } from "../vrai-modele/faux-anthropic.mjs";
 const CONSIGNE = readFileSync(new URL("./exercice/instruction.md", import.meta.url), "utf8").trim();
 const REGLAGES = JSON.parse(readFileSync(new URL("./modele.json", import.meta.url), "utf8"));
 const FICHIER = "/app/bonjour.txt";
-/** Début de l'identité donnée au modèle : src/kua/consignes-modele.ts, et session/prompt/default.txt d'OpenCode 1.19.6. */
-const IDENTITES = { kua: "You are Kua", opencode: "You are opencode" };
+/** Début de l'identité donnée au modèle : src/kua/consignes-modele.ts, et session/runner/prompt/system.txt d'OpenCode 2.6.7. */
+const IDENTITES = { kua: "You are Kua", opencode: "You are an AI agent running in OpenCode" };
+/** Le nom que chacun donne au chemin, dans son outil d'écriture. */
+const CHEMIN = { kua: "filePath", opencode: "path" };
 const PAR_DEFAUT = "par défaut";
 const CONTENUS = { bon: "bonjour de kua\n", mauvais: "au revoir\n" };
 const MODES = [...Object.keys(CONTENUS), "panne"];
@@ -45,7 +47,7 @@ export function decider(corps, mode, outil) {
   const [effort, attendu] = [effortDe(corps), REGLAGES.options?.reasoningEffort ?? PAR_DEFAUT];
   if (effort !== attendu) return { refus: `effort attendu : ${attendu}, celui de modele.json ; un autre est demande` };
   const fait = messages.slice(rang + 1).some(rendUnOutil);
-  return fait ? { texte: "Fini." } : { outil: { name: "write", input: { filePath: FICHIER, content: CONTENUS[mode] } } };
+  return fait ? { texte: "Fini." } : { outil: { name: "write", input: { [CHEMIN[outil]]: FICHIER, content: CONTENUS[mode] } } };
 }
 
 /** Les morceaux d'une réponse au format chat ; l'usage et le coût dans le dernier. */
