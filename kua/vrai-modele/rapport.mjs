@@ -54,8 +54,8 @@ const totaux = (taches) => [
 const signe = (ok) => (ok === null ? "?" : ok ? "oui" : "NON");
 // Une tâche à plusieurs demandes : les mesures de chacune.
 const parDemande = (t) => (t.etapes ?? []).map((e, rang) => `Demande ${rang + 1} : ${e.fin}, ${secondes(e.dureeMs)}, ${e.cartes?.length ?? 0} carte(s), ${dollars(e.dollars)}`);
-/** Les outils qui ne changent rien au projet et n'y lancent rien. */
-const RECHERCHE = ["read", "glob", "grep", "list", "webfetch", "websearch"];
+/** Les outils qui écrivent un fichier du projet. Une commande peut aussi en écrire : on dit seulement qu'aucun de ceux-ci n'a servi. */
+const ECRITURE = ["edit", "write", "multiedit", "apply_patch"];
 const direComptes = (comptes) => Object.entries(comptes).map(([nom, fois]) => `${nom} × ${fois}`).join(", ") || "aucun";
 const RIEN_FAIT = { demandes: 0, avecOutils: 0, dollars: 0, efforts: {}, outils: {}, refus429: 0 };
 /** Ce que chaque membre de l'équipe a fait dans cette tâche, même rien. */
@@ -65,8 +65,8 @@ function parMembre({ parModele = {} }, { grand, petit }) {
     return `${nom} : ${demandes} demande(s), dont ${avecOutils} avec outils, ${dollars(cout)}, effort ${direComptes(efforts)}, ${refus429} refus faute de place (429), outils : ${direComptes(outils)}`;
   });
   const { avecOutils, outils } = parModele[petit.id] ?? RIEN_FAIT;
-  const cherche = avecOutils > 0 && Object.keys(outils).every((nom) => RECHERCHE.includes(nom));
-  return [...lignes, ...(cherche ? ["Le petit modèle n'a reçu que de la recherche : il n'a rien écrit ni lancé"] : [])];
+  const sansEcrire = avecOutils > 0 && !Object.keys(outils).some((nom) => ECRITURE.includes(nom));
+  return [...lignes, ...(sansEcrire ? ["Le petit modèle n'a utilisé aucun outil d'écriture : recherche ou commandes seulement"] : [])];
 }
 const coutParMembre = (taches, { grand, petit }) => [grand, petit].map(({ id, nom }) => `${nom}, ${dollars(total(taches, (t) => t.parModele?.[id]?.dollars))}`).join(" ; ");
 const direTotal = (taches, equipe) => `Coût total, d'après l'usage rendu par le fournisseur : ${dollars(total(taches, (t) => t.dollars))}.${equipe ? ` Par modèle : ${coutParMembre(taches, equipe)}.` : ""}`;
