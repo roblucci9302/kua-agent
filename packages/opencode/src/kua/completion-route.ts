@@ -11,6 +11,7 @@
 // - API à part, corps lu à la main et mot de passe exigé ici : pour les raisons dites dans jeton-route.ts.
 // - L'erreur d'un SDK porte la demande entière, donc le code de l'utilisateur : `lireEchec` n'en garde que le statut.
 // - Une demande partie va au bout, même si l'éditeur n'attend plus : coupée, elle serait comptée au prix fort.
+//   Sans réponse après `ATTENTE_MAX_MS`, elle est abandonnée quand même : elle tiendrait sinon sa place chez l'éditeur.
 import { APICallError, generateText } from "ai"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
 import { Effect, Layer, Schema } from "effect"
@@ -68,6 +69,8 @@ function lireCorps(texte: string) {
 }
 
 const COUPEE = "none"
+/** L'éditeur ne montre plus rien après 2 s : au-delà, la demande ne sert plus qu'à finir. */
+const ATTENTE_MAX_MS = 10_000
 
 /** Les réglages de ce modèle, sans réflexion ; `undefined` si Kua ne le sert pas ou si elle ne se coupe pas. */
 function reglagesDe(modele: Provider.Model) {
@@ -104,6 +107,7 @@ async function demander(
       temperature: modele.capabilities.temperature ? 0 : undefined,
       maxOutputTokens: JETONS_MAX,
       maxRetries: 0,
+      abortSignal: AbortSignal.timeout(ATTENTE_MAX_MS),
       providerOptions: reglages,
     })
     return { texte: nettoyer(text, { ...demande, coupee: finishReason === "length" }) }

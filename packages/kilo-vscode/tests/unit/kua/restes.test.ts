@@ -7,7 +7,7 @@ import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"
 import * as vscode from "vscode"
-import { registerAutocompleteProvider } from "../../../src/services/autocomplete"
+import { enregistrerCompletion } from "../../../src/kua/completion"
 import { ensureBackendForAutocomplete } from "../../../src/services/autocomplete/ensure-backend"
 import { buildAutocompleteSettingsMessage } from "../../../src/services/autocomplete/settings"
 import { fauxPanneau, fermerTout } from "./decor-acces"
@@ -99,17 +99,16 @@ describe("kua restes de kilo", () => {
       update: async () => {},
     }
     const contexte = { subscriptions: [] as unknown[], globalState: memoire }
-    const erreur = await registerAutocompleteProvider(contexte as never, {} as never).then(
-      () => undefined,
-      (cause: unknown) => String(cause),
-    )
-    expect({ lus, commandes, barres: barres.length, inscrits: contexte.subscriptions.length, erreur }).toEqual({
+    await enregistrerCompletion(contexte as never, {} as never)
+    expect({ lus, commandes, barres: barres.length, inscrits: contexte.subscriptions.length }).toEqual({
       lus: [],
       commandes: [],
       barres: 0,
       inscrits: 0,
-      erreur: undefined,
     })
+    // Et l'extension ne le nomme plus : ce qu'elle importe, elle l'embarque.
+    const source = fs.readFileSync(path.join(depot, "packages/kilo-vscode/src/extension.ts"), "utf8")
+    expect(source).not.toMatch(/AutocompleteServiceManager|registerAutocompleteProvider/)
   })
 
   it("la saisie assistée du composeur est annoncée coupée, même si un ancien réglage la demande", () => {

@@ -1,5 +1,5 @@
 // kua_change: essais de Kua (« la complétion pendant la frappe »), côté éditeur : ce qui part, ce qui ne part jamais, et ce qui
-// paraît au curseur. Couture : `registerAutocompleteProvider`, puis le fournisseur de texte grisé qu'il donne à l'éditeur, sur
+// paraît au curseur. Couture : `enregistrerCompletion`, puis le fournisseur de texte grisé qu'il donne à l'éditeur, sur
 // un vrai dossier, face à un faux moteur qui écoute sur cette machine. Un refus se lit au journal de ce moteur : vide.
 // Chaque refus a son témoin, dans la même fenêtre : un fichier ordinaire dont la demande part.
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test"
@@ -10,7 +10,7 @@ import * as vscode from "vscode"
 import * as completion from "../../../src/kua/completion"
 import * as duMoteur from "../../../../opencode/src/kua/secrets"
 import * as deLEditeur from "../../../src/kua/completion-secrets"
-import { registerAutocompleteProvider } from "../../../src/services/autocomplete"
+import { enregistrerCompletion } from "../../../src/kua/completion"
 import { buildAutocompleteSettingsMessage } from "../../../src/services/autocomplete/settings"
 import { TelemetryProxy } from "../../../src/services/telemetry"
 import { annonce, fauxServeur, fermerTout, liste, preparerAcces } from "./decor-acces"
@@ -221,7 +221,7 @@ async function ouvrirFenetre(
   fermer(() => {
     for (const inscrit of contexte.subscriptions) inscrit.dispose()
   })
-  await registerAutocompleteProvider(contexte as never, connexion as never)
+  await enregistrerCompletion(contexte as never, connexion as never)
 
   /** Ce que l'éditeur montrerait en gris ; un chemin se lit depuis le projet. */
   async function demander(fichier: string, marque: string, options?: { langue?: string; scheme?: string }) {

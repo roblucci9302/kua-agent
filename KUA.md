@@ -966,7 +966,7 @@ Modifié :
     Sans aucun modèle, le menu dit « Aucun modèle »/« No model » (`textes.ts`, à la place de « aucun fournisseur »).
   - Autocomplétion, coupée par un seul interrupteur, `src/kua/autocompletion.ts` (`AUTOCOMPLETION`, la raison et ce
     qu'il faut remettre y sont écrits) : ni service, ni commandes, ni élément de la barre d'état
-    (`services/autocomplete/index.ts`), demande de saisie assistée prise sans effet et annoncée coupée
+    (`src/extension.ts` ne l'appelle ni ne l'embarque), demande de saisie assistée prise sans effet et annoncée coupée
     (`services/autocomplete/settings.ts`), ni onglet de Réglages ni ligne « modèle d'autocomplétion »
     (`Settings.tsx`, `ModelsTab.tsx`, `settings-search.ts`), et `kua/filtrer-manifeste.ts` retire à la construction
     les commandes, raccourcis, menus et réglages `kilo-code.new.autocomplete.*` (`--verifier` échoue s'il en reste),
@@ -983,11 +983,12 @@ Modifié :
     Deux demandes en route au plus par fenêtre (`src/kua/completion-cadence.ts`) : une partie n'est pas coupée, après 2 s sa
     réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Silence sur
     402 jusqu'à minuit UTC et sur 424 dix minutes, levé à la reconnexion ; il se lit par `silenceDeLaCompletion` (rien à
-    l'écran encore). 429 et 5xx : le recul de Kilo. Une demande à laquelle rien ne répond garde sa place.
+    l'écran encore). 429 et 5xx : le recul de Kilo. Une demande restée dix secondes sans réponse est abandonnée par
+    le moteur, qui rend sa place.
     **À faire avant de l'allumer** : masquer les clés écrites dans un fichier, lire `.gitignore` avec `.kilocodeignore`.
     La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
     Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et ne
-    réfléchit pas ou coupe sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `services/autocomplete/index.ts` ;
+    réfléchit pas ou coupe sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `src/extension.ts` ;
     trois champs passent de `private` à `protected` dans `AutocompleteInlineCompletionProvider.ts`. Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
 

@@ -223,7 +223,11 @@ class Completion extends AutocompleteInlineCompletionProvider {
 }
 
 /** Le texte grisé de Kua, si le banc d'écran l'allume et qu'un dossier est ouvert ; sinon rien n'est créé. */
-export function enregistrerCompletion(contexte: vscode.ExtensionContext, connexion: KiloConnectionService): void {
+/** Asynchrone pour qu'une erreur ici n'arrête pas le démarrage de l'extension. */
+export async function enregistrerCompletion(
+  contexte: vscode.ExtensionContext,
+  connexion: KiloConnectionService,
+): Promise<void> {
   if (process.env.KUA_COMPLETION !== ALLUMEE) return
   const racine = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!racine) return
