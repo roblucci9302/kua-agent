@@ -71,9 +71,10 @@ export function preparerReglages(environnement, cle) {
   // Une clé d'un autre fournisseur ne doit pas partir chez celui-ci.
   if (vrai && !new RegExp(forme).test(cle)) throw new Error(`le secret ${secret} n'a pas la forme d'une clé de ${fournisseur}`);
   const { intermediaire } = FOURNISSEURS[fournisseur];
-  // Sans comptes, config.ts a déjà exigé un jeton fixe : c'est le banc public.
+  // Sans comptes, config.ts a déjà exigé un jeton fixe : banc public, ou relecture à l'aveugle.
   const hote = lireHote(environnement.KUA_BANC_HOTE, configuration.comptes);
-  const plancher = lirePlancher(environnement.KUA_BANC_PLANCHER_DOLLARS, vrai && !configuration.comptes);
+  // Écouter sur un pont, c'est servir les machines d'exercice du banc public : là, une réserve est obligatoire.
+  const plancher = lirePlancher(environnement.KUA_BANC_PLANCHER_DOLLARS, vrai && hote !== LOCAL);
   return {
     ...configuration, table: [modele], hote,
     coutEcritFaitFoi: environnement.KUA_BANC_COUT_ECRIT === "oui",

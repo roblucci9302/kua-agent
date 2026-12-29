@@ -90,12 +90,14 @@ test("banc public : l'adresse d'écoute est celle de cette machine, ou d'un pont
   assert.throws(() => preparerReglages({ ...REGLAGES, KUA_AMONT_ANTHROPIC: LOCAL, KUA_BANC_HOTE: "172.17.0.1" }, CLE), /KUA_BANC_HOTE/);
 });
 
-test("banc public : sans comptes, un jeton fixe est obligatoire ; devant le vrai fournisseur, une réserve aussi", () => {
+test("banc public : sans comptes, un jeton fixe est obligatoire ; sur un pont, devant le vrai fournisseur, une réserve aussi", () => {
   const { KUA_PASSERELLE_JETONS: _, ...sansJeton } = BANC_PUBLIC;
   assert.throws(() => preparerReglages({ ...sansJeton, ...LOCAUX }, CLE_OPENROUTER), /KUA_PASSERELLE_JETONS/);
-  const vrai = (plancher) => preparerReglages({ ...BANC_PUBLIC, KUA_VRAI_MODELE: "oui", ...(plancher === undefined ? {} : { KUA_BANC_PLANCHER_DOLLARS: plancher }) }, CLE_OPENROUTER).credit;
+  const vrai = (plancher, hote = "172.17.0.1") => preparerReglages({ ...BANC_PUBLIC, KUA_VRAI_MODELE: "oui", KUA_BANC_HOTE: hote, ...(plancher === undefined ? {} : { KUA_BANC_PLANCHER_DOLLARS: plancher }) }, CLE_OPENROUTER).credit;
   assert.deepEqual([vrai("3.79").plancher, vrai("3.79").plafond], [3.79, 1]);
   for (const refuse of [undefined, "", "0", "x", "-1", "1e9"]) assert.throws(() => vrai(refuse), /KUA_BANC_PLANCHER_DOLLARS/, String(refuse));
+  // La relecture à l'aveugle reste sur cette machine : aucun exercice ne l'atteint.
+  assert.equal(vrai(undefined, "127.0.0.1").plancher, undefined);
 });
 
 test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours", async () => {
