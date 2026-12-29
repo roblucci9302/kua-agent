@@ -7,6 +7,10 @@ Aucune vraie tâche du banc n'est recopiée ici : elles ne servent pas à entra�
 |---|---|
 | `agent_kua.py` | L'agent `OpenCode` de Harbor, avec le moteur de Kua installé depuis une archive locale |
 | `fausse-ia.mjs` | Fausse IA à 0 $ : `<adresse> <port> <bon\|mauvais\|panne>` |
+| `coupures.json` | Les coupures de l'extension (`src/kua/coupures.ts`), égales par un essai : le moteur part ici sans elle |
+| `reseau.sh` | Refuse et compte ce que l'exercice d'exemple tente d'envoyer vers internet |
+| `parcours.sh` | Un parcours : fausse IA, Harbor, juge |
+| `harbor.lock.txt` | Dépendances de Harbor avec empreintes, refaites par le mode « verrou » du workflow |
 | `exercice/` | Un exercice à nous : créer un fichier au contenu exact |
 | `juger.mjs` | `<dossier du job> [--attendu juste\|fausse\|pas-pu-verifier]` |
 

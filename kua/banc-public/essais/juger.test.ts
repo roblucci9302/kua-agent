@@ -19,7 +19,7 @@ const PANNE = {
   policy: { should_retry: true, should_grade: true, has_valid_reward: true },
 }
 
-type Essai = { recompense?: number; exception?: object; trace?: object[]; brut?: string; sansResultat?: boolean; etape?: object }
+type Essai = { recompense?: number; exception?: object; trace?: object[]; brut?: string; sansResultat?: boolean; etape?: object; nonValable?: boolean }
 
 /** Un dossier de job de Harbor : un sous-dossier par essai, et ses propres fichiers à côté. */
 function job(essais: Essai[]) {
@@ -37,7 +37,7 @@ function job(essais: Essai[]) {
       trial_name: nom,
       exception_info: essai.exception ?? null,
       verifier_result: essai.recompense === undefined ? null : { rewards: { reward: essai.recompense } },
-      reward_valid: essai.recompense !== undefined,
+      reward_valid: essai.recompense !== undefined && !essai.nonValable,
       step_results: essai.etape ? [essai.etape] : null,
     }
     writeFileSync(path.join(dossier, nom, "result.json"), essai.brut ?? JSON.stringify(resultat))
@@ -86,6 +86,10 @@ describe("banc public juge", () => {
 
   test("aucune récompense, ou une note entre 0 et 1 : pas pu vérifier", () => {
     expect(issues([{}, { recompense: 0.5 }])).toEqual(["pas-pu-verifier", "pas-pu-verifier"])
+  })
+
+  test("note 1 que Harbor déclare non valable : pas pu vérifier", () => {
+    expect(issues([{ recompense: 1, nonValable: true }])).toEqual(["pas-pu-verifier"])
   })
 
   test("result.json absent ou abîmé : pas pu vérifier", () => {

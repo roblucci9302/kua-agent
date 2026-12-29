@@ -529,7 +529,7 @@ jobs:
           set -e
           cat "${RUNNER_TEMP}/essais-banc-public.txt"
           bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-banc-public.txt" 1 \
-            <<< "banc public juge >=10"
+            <<< "banc public juge >=11"
           exit "${CODE}"
 
       # Le faux modele sert de fournisseur a l'essai de bout en bout.

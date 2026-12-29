@@ -6,7 +6,9 @@
 #   KUA_MOTEUR_SOMME    somme SHA-256 attendue de l'archive
 #   KUA_BANC_ADRESSE    adresse d'un fournisseur au format d'Anthropic, /v1 compris, vue depuis l'exercice
 # Le modèle se nomme « banc/<modèle> ». La clé est factice : aucune clé de l'hôte n'entre dans l'exercice.
+import copy
 import hashlib
+import json
 import os
 import shlex
 from pathlib import Path
@@ -15,7 +17,10 @@ from typing import override
 from harbor.agents.installed.opencode import OpenCode
 from harbor.environments.base import BaseEnvironment
 
-_ENVIRONNEMENT = {"KILO_FAKE_VCS": "git", "KUA_SONDE_LOCALE": "1", "KUA_SANS_NPM": "1"}
+# Le moteur part sans l'extension, qui pose d'ordinaire ces coupures : les mêmes, tenues égales à src/kua/coupures.ts par
+# l'essai coupures.test.ts de l'extension.
+_COUPURES = json.loads(Path(__file__).with_name("coupures.json").read_text(encoding="utf-8"))
+_ENVIRONNEMENT = {"KILO_FAKE_VCS": "git", **_COUPURES["environnement"]}
 _DEPOT = "/tmp/kua-moteur.tar.gz"
 _DOSSIER_OPENCODE = "~/.config/opencode"
 _DOSSIER_KUA = '"${XDG_CONFIG_HOME:-$HOME/.config}"/kua'
@@ -38,7 +43,15 @@ class AgentKua(OpenCode):
             "npm": "@ai-sdk/anthropic",
             "options": {"baseURL": _variable("KUA_BANC_ADRESSE"), "apiKey": "cle-factice-du-banc"},
         }
-        self._opencode_config = self._deep_merge({"provider": {"banc": fournisseur}}, self._opencode_config)
+        # Les nôtres en dernier : une option de la ligne de commande ne rouvre ni un service ni un autre fournisseur.
+        self._opencode_config = self._deep_merge(
+            copy.deepcopy(self._opencode_config),
+            {
+                **copy.deepcopy(_COUPURES["configuration"]),
+                "enabled_providers": ["banc"],
+                "provider": {"banc": fournisseur},
+            },
+        )
 
     @staticmethod
     @override
@@ -68,7 +81,9 @@ class AgentKua(OpenCode):
                 f"rm -rf /opt/kua; mkdir -p /opt/kua; tar -xzf {_DEPOT} -C /opt/kua; rm -f {_DEPOT}; "
                 "chown -R root:root /opt/kua; chmod -R u=rwX,go=rX /opt/kua; test -x /opt/kua/kua; "
                 # « opencode » : le nom que run() d'OpenCode appelle, dans la machine de l'exercice seulement.
-                "ln -sfn /opt/kua/kua /usr/local/bin/kua; ln -sfn /opt/kua/kua /usr/local/bin/opencode"
+                "ln -sfn /opt/kua/kua /usr/local/bin/kua; ln -sfn /opt/kua/kua /usr/local/bin/opencode; "
+                # Celui de l'exercice garde la priorité ; sans aucun rg, le moteur en téléchargerait un.
+                "command -v rg > /dev/null || ln -s /opt/kua/rg /usr/local/bin/rg"
             ),
         )
         await self.exec_as_agent(environment, command="kua --version")
