@@ -2,15 +2,17 @@
 // kua_change: fichier propre à Kua (banc public). Juge un vrai exercice : Harbor donne la note, le journal de la passerelle dit la
 // dépense et les pannes. juger.mjs garde l'exercice d'exemple. Le compte rendu est public : rien de l'exercice n'y entre, ni texte, ni
 // commande, ni message d'erreur ; seuls des nombres, des noms d'une liste fermée et le type de l'exception.
-// Usage : node juger-vrai.mjs <dossier du job de Harbor> <journal de la passerelle> <nom> [--attendu juste|fausse|pas-pu-verifier]
-// Sortie : 0 issue (juste ou fausse, ou celle attendue) et coût rendus, 1 sinon, 2 demande mal formée, 3 pas exactement un essai.
-import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+// Il rend aussi la ligne du duel, au schéma de duel.mjs, avec le verdict du contrôle de la clé pris avant que l'agent parte.
+// Usage : node juger-vrai.mjs <dossier du job de Harbor> <journal de la passerelle> <relevé du contrôle de la clé> <exercice> [--attendu <issue>]
+// Lit KUA_DUEL_{OUTIL,SERIE,MODELE,COMMIT,EMPREINTE} ; écrit la ligne dans KUA_DUEL_LIGNE.
+// Sortie : 0 ligne rendue, clé hors de portée (et issue attendue) ; 1 sinon ; 2 demande mal formée.
+import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { NANODOLLARS } from "../passerelle/prix.ts";
+import { EFFORTS, EXEMPLE, EXERCICES, FAUX, HORS_DE_PORTEE, ISSUES, MODELE, NOMS, identiteDe, validerLigne } from "./duel.mjs";
 
-const ISSUES = ["juste", "fausse", "pas-pu-verifier"];
 const TAILLE_MAX = 128 * 1024 * 1024;
 /** Le moteur s'est arrêté en erreur. Harbor choisit entre ces noms d'après des mots lus dans sa sortie : ils ne disent pas à qui la faute. */
 const ARRETS_DU_MOTEUR = [
@@ -18,12 +20,12 @@ const ARRETS_DU_MOTEUR = [
   "UnknownApiError", "NetworkConnectionError", "ApiConnectionError", "ApiUsageLimitError", "UnsupportedModelParametersError", "AgentAuthenticationError", "ModelNotFoundError",
   "ApiProviderResourceNotFoundError", "ContextWindowExceededError", "OutputTokenExceededError", "ContextLengthExceededError", "OutputLengthExceededError", "AgentSafetyRefusalError",
 ];
+/** Ceux de Kua et ceux d'OpenCode 1.19.6. */
 const OUTILS = [
-  "apply_patch", "bash", "compact", "edit", "get_context_info", "glob", "grep", "invalid", "kilo_local_recall", "kilo_memory_recall", "kilo_memory_save", "list", "lsp", "open_plan",
+  "apply_patch", "bash", "compact", "edit", "execute", "get_context_info", "glob", "grep", "invalid", "kilo_local_recall", "kilo_memory_recall", "kilo_memory_save", "list", "lsp", "open_plan",
   "plan_exit", "question", "read", "semantic_search", "skill", "task", "todoread", "todowrite", "webfetch", "websearch", "write",
 ];
 const FINS_D_OUTIL = { completed: "+", error: "-" };
-const EFFORTS = ["par défaut", "none", "minimal", "low", "medium", "high", "xhigh", "max"];
 /** Le moteur réessaie, et un sous-agent peut finir après le refus qui l'arrête : la panne est cherchée dans les dernières demandes. */
 const DERNIERES = 3;
 /** Une demande sans outil est un titre, court, ou un résumé de la conversation entière. */
@@ -69,7 +71,9 @@ function lireJournal(chemin) {
       pannes: demandes.filter(enPanne).length,
       sansCoutEcrit: reglees.length - ecrites.length,
       resumes: departs.filter(({ outils, octets }) => outils === 0 && octets >= OCTETS_D_UN_RESUME).length,
-      efforts: [...new Set(departs.map(({ effort }) => (EFFORTS.includes(effort) ? effort : "autre")))],
+      // Un titre, sans outil, a le sien.
+      efforts: [...new Set(departs.filter(({ outils }) => outils > 0).map(({ effort }) => (EFFORTS.includes(effort) ? effort : "autre")))],
+      modeles: [...new Set(departs.map(({ modele }) => (modele === MODELE ? MODELE : "autre")))],
     },
   };
 }
@@ -102,22 +106,25 @@ function lireOutils(dossier) {
 }
 
 function decider(resultat, demandes, aucuneDemande) {
-  const pasPu = (raison) => ({ issue: "pas-pu-verifier", raison });
-  if (!resultat) return pasPu("result.json absent ou illisible");
-  const { exception_info: panne, agent_execution: execution, verifier_result: jugement } = resultat;
-  const type = panne ? String(panne.exception_type).replace(/\W/g, "").slice(0, 60) : undefined;
-  if (type === "AgentTimeoutError") return pasPu("notre limite de temps est atteinte");
+  const panne = (motif, raison) => ({ issue: "panne", motif, raison });
+  if (!resultat) return panne("resultat", "result.json absent ou illisible");
+  const { exception_info: exception, agent_execution: execution, verifier_result: jugement } = resultat;
+  const type = exception ? String(exception.exception_type).replace(/\W/g, "").slice(0, 60) : undefined;
+  const muette = panne("aucune-demande", "aucune demande n'est passée par la passerelle");
+  if (type === "AgentTimeoutError") return aucuneDemande ? muette : { issue: "limite", motif: "temps", raison: "notre limite de temps est atteinte" };
   // Avant que l'agent parte, la même exception est une panne de l'installation.
-  if (type && (!execution?.started_at || !ARRETS_DU_MOTEUR.includes(type))) return pasPu(`exception ${type}`);
+  if (type && (!execution?.started_at || !ARRETS_DU_MOTEUR.includes(type))) return panne("exception", `exception ${type}`);
   const note = jugement?.rewards?.reward;
-  if (note !== 0 && note !== 1) return pasPu(`note absente ou inattendue${type ? ` (${type})` : ""}`);
+  if (note !== 0 && note !== 1) return panne("note-absente", `note absente ou inattendue${type ? ` (${type})` : ""}`);
   // Harbor dit « non valable » toute note qui suit une panne d'IA : sans exception, elle l'est pour une autre raison.
-  if (resultat.reward_valid === false && !type) return pasPu("note déclarée non valable par Harbor");
-  if (aucuneDemande) return pasPu("aucune demande n'est passée par la passerelle");
-  if (note === 1) return { issue: "juste", raison: "note 1" };
-  if (demandes.some(auPlafond)) return pasPu("notre plafond de dépense est atteint");
-  if (type && demandes.slice(-DERNIERES).some(enPanne)) return pasPu(`panne de la passerelle ou du fournisseur (${type})`);
-  return { issue: "fausse", raison: type ? `note 0, moteur arrêté en erreur (${type})` : "note 0" };
+  if (resultat.reward_valid === false && !type) return panne("note-absente", "note déclarée non valable par Harbor");
+  if (aucuneDemande) return muette;
+  const dernieres = demandes.slice(-DERNIERES);
+  // Une demande trop grosse peut être refusée puis le travail continuer : seul compte le plafond qui a arrêté l'outil.
+  if (dernieres.some(auPlafond)) return { issue: "limite", motif: "plafond", raison: "notre plafond de dépense est atteint" };
+  if (note === 1) return { issue: "juste", motif: "note-1", raison: "note 1" };
+  if (type && dernieres.some(enPanne)) return panne("fournisseur", `panne de la passerelle ou du fournisseur (${type})`);
+  return type ? { issue: "fausse", motif: "moteur-arrete", raison: `note 0, moteur arrêté en erreur (${type})` } : { issue: "fausse", motif: "note-0", raison: "note 0" };
 }
 
 function dureeDe({ started_at: debut, finished_at: fin } = {}) {
@@ -133,23 +140,47 @@ export function jugerVrai(dossier, journal) {
 
 const enTexte = (valeur, dire) => (valeur === null ? "pas lu" : dire(valeur));
 
-function rediger(nom, lu) {
+/** cle.mjs finit son relevé par un verdict, seul de sa sorte. Pas de verdict : contrôle absent ; plus d'un : pas pu vérifier. */
+function lireControle(chemin) {
+  const verdicts = (lireSur(chemin) ?? "").split("\n").filter((ligne) => ligne.startsWith("VERDICT"));
+  if (verdicts.length === 0) return "absent";
+  if (verdicts.length > 1) return "pas-pu-verifier";
+  return { "VERDICT controler : HORS DE PORTEE": HORS_DE_PORTEE, "VERDICT controler : ACCESSIBLE": "accessible" }[verdicts[0]] ?? "pas-pu-verifier";
+}
+
+/** `undefined` si un autre modèle que le nôtre a servi, ou si un champ sort du schéma. */
+function ligneDe(lu, exercice, controle, { outil, serie, modele, commit, empreinte }) {
+  if (lu.modeles.some((un) => un !== MODELE) || !["deepseek", FAUX].includes(modele)) return undefined;
+  const ligne = {
+    outil, serie, modele: modele === FAUX ? FAUX : MODELE, commit, empreinte, exercice, controle, issue: lu.issue, motif: lu.motif,
+    coutDollars: lu.coutDollars, dureeSecondes: lu.dureeSecondes, demandes: lu.demandes, efforts: lu.efforts,
+    passees: lu.verifications?.passees ?? null, ratees: lu.verifications?.ratees ?? null,
+  };
+  return validerLigne(ligne).length === 0 ? ligne : undefined;
+}
+
+function rediger(nom, outil, lu, controle) {
   return [
-    `${nom} : ${lu.issue} (${lu.raison})`,
+    `${nom} avec ${NOMS[outil] ?? "un outil inconnu"} : ${lu.issue} (${lu.raison})`,
     `coût : ${enTexte(lu.coutDollars, (cout) => `${cout.toFixed(2).replace(".", ",")} $`)}${lu.sansCoutEcrit > 0 ? `, dont ${lu.sansCoutEcrit} demande(s) au prix de notre table` : ""}`,
     `durée de l'agent : ${enTexte(lu.dureeSecondes, (secondes) => `${Math.round(secondes / 60)} min`)}`,
-    `demandes : ${lu.demandes}, dont ${lu.resumes} résumé(s) de la conversation, ${lu.pannes} en panne chez le fournisseur ou la passerelle ; effort : ${lu.efforts.join(", ") || "pas lu"}`,
+    `demandes : ${lu.demandes}, dont ${lu.resumes} résumé(s) de la conversation, ${lu.pannes} en panne chez le fournisseur ou la passerelle ; effort des demandes avec outils : ${lu.efforts.join(", ") || "pas lu"}`,
     `vérifications de l'exercice : ${enTexte(lu.verifications, ({ passees, ratees, rangs }) => `${passees} passée(s), ${ratees} ratée(s)${rangs.length > 0 ? `, n° ${rangs.join(", ")}` : ""}`)}`,
-    "sorties vers les services de Kilo : pas vérifié ici, l'exercice a internet",
+    `clé pendant l'exercice : ${controle}`,
+    "sorties vers les services de l'outil : pas vérifié ici, l'exercice a internet",
     `outils : ${enTexte(lu.outils, (outils) => (outils.length > 0 ? `${outils.length} : ${outils.join(" ")}` : "aucun"))}`,
   ];
 }
 
-export function principal(args, ecrire = console.log) {
-  const [dossier, journal, nom, option, attendu, ...reste] = args;
-  const formee = dossier && journal && /^[a-z][a-z-]{0,60}$/.test(nom ?? "") && reste.length === 0;
+const deposerDans = (chemin) => (ligne) => {
+  if (chemin) writeFileSync(chemin, `${JSON.stringify(ligne)}\n`);
+};
+
+export function principal(args, { identite = identiteDe(process.env), ecrire = console.log, deposer = deposerDans(process.env.KUA_DUEL_LIGNE) } = {}) {
+  const [dossier, journal, releve, nom, option, attendu, ...reste] = args;
+  const formee = dossier && journal && releve && [EXEMPLE, ...EXERCICES].includes(nom) && reste.length === 0;
   if (!formee || (option !== undefined && (option !== "--attendu" || !ISSUES.includes(attendu)))) {
-    ecrire(`Usage : juger-vrai.mjs <dossier du job> <journal> <nom> [--attendu ${ISSUES.join("|")}]`);
+    ecrire(`Usage : juger-vrai.mjs <dossier du job> <journal> <relevé de la clé> <exercice> [--attendu ${ISSUES.join("|")}]`);
     return 2;
   }
   let essais;
@@ -158,14 +189,20 @@ export function principal(args, ecrire = console.log) {
   } catch {
     essais = [];
   }
-  if (essais.length !== 1) {
-    ecrire(`${nom} : pas-pu-verifier (${essais.length} essai(s) rangé(s) par Harbor, un seul attendu)`);
-    return 3;
+  const seul = essais.length === 1;
+  // Même sans essai rangé, ce que le journal dit de la dépense est rendu.
+  const juge = jugerVrai(join(dossier, seul ? essais[0].name : ".aucun"), journal);
+  const lu = seul ? juge : { ...juge, issue: "panne", motif: "harbor", raison: `${essais.length} essai(s) rangé(s) par Harbor, un seul attendu` };
+  const controle = lireControle(releve);
+  for (const une of rediger(nom, identite.outil, lu, controle)) ecrire(une);
+  const ligne = ligneDe(lu, nom, controle, identite);
+  if (!ligne) {
+    ecrire("ligne du duel : non rendue, un champ sort du schéma ou un autre modèle a servi");
+    return 1;
   }
-  const lu = jugerVrai(join(dossier, essais[0].name), journal);
-  for (const ligne of rediger(nom, lu)) ecrire(ligne);
-  const rendue = option ? lu.issue === attendu : lu.issue !== "pas-pu-verifier";
-  return rendue && lu.coutDollars !== null ? 0 : 1;
+  deposer(ligne);
+  ecrire(JSON.stringify(ligne));
+  return controle === HORS_DE_PORTEE && (option === undefined || lu.issue === attendu) ? 0 : 1;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = principal(process.argv.slice(2));
