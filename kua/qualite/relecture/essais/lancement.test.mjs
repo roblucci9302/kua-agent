@@ -14,6 +14,7 @@ test("plafond : un dollar au plus par lancement, et une relectrice trop chère p
   for (const plafond of ["1.01", "2", "0", "-1", "x"]) assert.throws(() => choisirRelectrice("gemini", plafond), /plafond refusé/, plafond)
   for (const nom of ["opus", "fable", "grok"]) assert.throws(() => choisirRelectrice(nom, ""), /trop cher/, nom)
   assert.throws(() => choisirRelectrice("autre", ""), /modèle inconnu/)
+  for (const equipe of ["sonnet-haiku", "faux-equipe"]) assert.throws(() => choisirRelectrice(equipe, ""), /une équipe ne relit pas/, equipe)
 })
 
 test("famille : la relectrice n'est jamais de celle qui a écrit l'un des deux projets", () => {

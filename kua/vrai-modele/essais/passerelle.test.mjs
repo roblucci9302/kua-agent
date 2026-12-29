@@ -3,40 +3,34 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { obtenirJeton } from "../../ecran/mesurer-coque.mjs";
 import { FOURNISSEURS } from "../../passerelle/fournisseurs.ts";
 import { TABLE, coutReel } from "../../passerelle/prix.ts";
-import { creerFaux } from "../faux-anthropic.mjs";
 import { DONNEES, choisir } from "../lancement.mjs";
 import { formeDe, magasinDuLancement, preparerReglages, suivre } from "../passerelle.mjs";
 import { TACHES } from "../taches.mjs";
+import { CLE, LOCAL, PROGRAMME, REGLAGES, attendreFins, avecPasserelle, plafonner } from "./banc-passerelle.mjs";
 
-const PROGRAMME = join(dirname(fileURLToPath(import.meta.url)), "..", "passerelle.mjs");
-const CLE = `essai-${randomBytes(30).toString("base64url")}`;
 /** Des clés de la forme de chaque fournisseur, tirées au hasard. */
 const CLE_ANTHROPIC = `${"sk-"}ant-${CLE}`;
 const CLE_OPENROUTER = `${"sk-"}or-v1-${randomBytes(32).toString("hex")}`;
-const LOCAL = "http://127.0.0.1:1";
 const LOCAUX = { KUA_AMONT_ANTHROPIC: LOCAL, KUA_AMONT_OPENROUTER: LOCAL };
-const choixDe = (fournisseur) => Object.keys(DONNEES.choix).filter((nom) => DONNEES.choix[nom].fournisseur === fournisseur);
+/** Les modèles seuls ; les équipes ont leurs essais (equipe.test.mjs, equipe-delegue.test.mjs). */
+const choixDe = (fournisseur) => Object.keys(DONNEES.choix).filter((nom) => DONNEES.choix[nom].fournisseur === fournisseur && !DONNEES.choix[nom].petit);
 const MODELE = choisir("faux").modele.id;
-const REGLAGES = { KUA_BANC_MODELE: "faux", KUA_PASSERELLE_PORT: "0", KUA_ADRESSE_PUBLIQUE: LOCAL, KUA_SECRET_ADMIN: "s".repeat(40), KUA_SERVICE_COMPTES: "faux", KUA_PLAFOND_JOUR_DOLLARS: "0.5", KUA_PLAFOND_COMPTE_DOLLARS: "0.5" };
 
-const plafonner = (dollars) => ({ KUA_PLAFOND_JOUR_DOLLARS: String(dollars), KUA_PLAFOND_COMPTE_DOLLARS: String(dollars) });
-
-test("réglages : le modèle choisi seul, et son plafond au plus, sinon rien ne démarre", () => {
-  for (const nom of ["faux", ...Object.keys(DONNEES.choix)]) {
-    const { modele, plafondDollars } = choisir(nom);
+test("réglages : le modèle choisi seul, ou l'équipe choisie, et son plafond au plus, sinon rien ne démarre", () => {
+  for (const nom of ["faux", "faux-equipe", ...Object.keys(DONNEES.choix)]) {
+    const { modele, petit, plafondDollars } = choisir(nom);
     const reglages = { ...REGLAGES, KUA_BANC_MODELE: nom, ...LOCAUX, ...plafonner(plafondDollars) };
     const lue = preparerReglages(reglages, CLE);
-    assert.deepEqual([lue.table, lue.reglages.plafonds.global], [[modele], plafondDollars * 1e9]);
+    assert.deepEqual([lue.table, lue.reglages.plafonds.global], [petit ? [modele, petit] : [modele], plafondDollars * 1e9]);
     // L'intermédiaire n'est ouvert que seul, et jamais sans contrôle de son crédit.
     const seul = modele.fournisseur === "openrouter";
     assert.deepEqual([lue.ouverts.includes("openrouter"), lue.ouverts.length === 1, lue.credit !== null], [seul, seul, seul], nom);
@@ -110,7 +104,7 @@ test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours",
 
 test("suivi : une demande est décrite sans un mot de son texte", () => {
   const corps = JSON.stringify({ model: MODELE, max_tokens: 9, tools: [{}], messages: [{ role: "user", content: [{ type: "text", text: "SECRET", cache_control: {} }] }] });
-  assert.deepEqual(formeDe(corps), { octets: Buffer.byteLength(corps), messages: 1, outils: 1, sortieMax: 9, reflexion: "par défaut", effort: "par défaut", reperesDeCache: 1 });
+  assert.deepEqual(formeDe(corps), { modele: MODELE, octets: Buffer.byteLength(corps), messages: 1, outils: 1, sortieMax: 9, reflexion: "par défaut", effort: "par défaut", reperesDeCache: 1 });
   const lire = (reste) => { const { reflexion, effort } = formeDe(JSON.stringify({ messages: [], ...reste })); return [reflexion, effort]; };
   assert.deepEqual([lire({ reasoning: { effort: "high" } }), lire({ reasoning: { enabled: false } })], [["par défaut", "high"], ["disabled", "par défaut"]]);
 });
@@ -162,37 +156,6 @@ test("suivi : au format chat aussi, le premier texte, les outils, l'arrêt, et u
   assert.deepEqual([rate.premierTexteMs, rate.arret, rate.erreur], [null, "error", "502 : coupé ; hébergeur en panne"]);
 });
 
-async function avecPasserelle(jouer, reglages = REGLAGES, { amont = creerFaux, variable = "KUA_AMONT_ANTHROPIC", cle = CLE } = {}) {
-  const racine = mkdtempSync(join(tmpdir(), "kua-vrai-"));
-  const echanges = join(racine, "echanges");
-  mkdirSync(echanges);
-  const faux = amont();
-  await new Promise((fin) => faux.listen(0, "127.0.0.1", fin));
-  // Le lien d'une invitation porte l'adresse du serveur : son port est donc choisi avant lui.
-  const port = await new Promise((fin) => { const s = creerFaux(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => fin(p)); }); });
-  const adresse = `http://127.0.0.1:${port}`;
-  const env = { PATH: process.env.PATH, ...reglages, KUA_PASSERELLE_PORT: String(port), ...(reglages.KUA_SECRET_ADMIN ? { KUA_ADRESSE_PUBLIQUE: adresse } : {}), [variable]: `http://127.0.0.1:${faux.address().port}` };
-  const processus = spawn(process.execPath, ["--disable-sigusr1", PROGRAMME, echanges], { env, stdio: ["pipe", "pipe", "pipe"] });
-  let journal = "";
-  const pret = new Promise((fin, echec) => {
-    for (const flux of [processus.stdout, processus.stderr]) flux.setEncoding("utf8").on("data", (bloc) => { journal += bloc; if (/^passerelle sur /m.test(journal)) fin(); });
-    // « close » : ce qu'elle a écrit est alors lu en entier.
-    processus.on("close", (code) => echec(new Error(`arrêtée (${code}) : ${journal}`)));
-  });
-  pret.catch(() => {});
-  processus.stdin.end(cle);
-  const sortie = new Promise((fin) => { processus.on("exit", fin); });
-  try {
-    await pret;
-    await jouer({ adresse, racine, echanges, processus, sortie, lire: () => journal });
-  } finally {
-    processus.kill("SIGKILL");
-    faux.closeAllConnections();
-    faux.close();
-    rmSync(racine, { recursive: true, force: true });
-  }
-}
-
 test("programme : Haiku répond par la passerelle, la dépense vient de l'usage du fournisseur, la clé n'est nulle part", async () => {
   await avecPasserelle(async ({ adresse, racine, echanges, processus, sortie, lire }) => {
     const jeton = await obtenirJeton({ adressePublique: adresse, secretAdmin: REGLAGES.KUA_SECRET_ADMIN, codes: [] }, "essai@exemple.test");
@@ -227,16 +190,6 @@ test("programme : Haiku répond par la passerelle, la dépense vient de l'usage 
     assert.equal(JSON.parse(readFileSync(join(echanges, "verdict.json"), "utf8")).statut, "trouvee");
   });
 });
-
-/** Le coût est noté juste après le dernier octet rendu : attendre ces lignes. Elles manquent toujours à la limite : l'essai les compte. */
-async function attendreFins(lire, nombre) {
-  const limite = Date.now() + 10_000;
-  for (;;) {
-    const fins = lire().split("\n").slice(0, -1).filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).filter((l) => l.evenement === "fin" && l.modele);
-    if (fins.length >= nombre || Date.now() > limite) return fins;
-    await new Promise((fin) => setTimeout(fin, 20));
-  }
-}
 
 test("programme : chaque modèle d'Anthropic répond, seul servi, avec une demande que son fabricant accepte, et se règle à son prix", async () => {
   for (const nom of choixDe("anthropic")) {

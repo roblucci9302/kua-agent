@@ -1,7 +1,7 @@
 name: Kua - vrai modele (macOS x64)
 
-# Joue des taches (kua/vrai-modele/taches.mjs) dans l'application assemblee, avec un modele de kua/vrai-modele/choix.json ou
-# avec un faux fournisseur (par defaut, 0 $).
+# Joue des taches (kua/vrai-modele/taches.mjs) dans l'application assemblee, avec un modele ou une equipe de deux modeles de
+# kua/vrai-modele/choix.json, ou avec un faux fournisseur (par defaut, 0 $ ; « faux-equipe » imite l'equipe).
 # Lancement a la main uniquement. TOUT EST PUBLIC : demandes, images, journaux.
 # La cle du fournisseur choisi, et elle seule (ANTHROPIC_API_KEY ou OPENROUTER_API_KEY), n'est donnee qu'a l'etape qui lance la
 # passerelle, avant que Kua s'ouvre, et seulement pour un vrai modele ; elle y passe d'une entree standard a l'autre. Une cle
@@ -21,11 +21,11 @@ on:
         required: true
         type: string
       modele:
-        description: "faux (local, sans cle, 0 $), ou un vrai modele, payant (plafonds : kua/vrai-modele/choix.json)"
+        description: "faux ou faux-equipe (local, sans cle, 0 $), ou un vrai modele ou une equipe, payant (plafonds : kua/vrai-modele/choix.json)"
         required: true
         type: choice
         default: faux
-        options: [faux, haiku, sonnet, opus, fable, luna, gemini, deepseek, qwen, glm, grok]
+        options: [faux, faux-equipe, haiku, sonnet, opus, fable, luna, gemini, deepseek, qwen, glm, grok, sonnet-haiku]
       plafond:
         description: "Facultatif : plafond plus bas pour ce lancement, en dollars (exemple : 0.25)"
         required: false
@@ -136,7 +136,7 @@ jobs:
       # La seule etape qui recoit la cle ; elle est finie quand Kua s'ouvre.
       - name: Lancer la passerelle
         env:
-          CLE: ${{ contains(fromJSON('["haiku","sonnet","opus","fable"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","glm","grok"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
+          CLE: ${{ contains(fromJSON('["haiku","sonnet","opus","fable","sonnet-haiku"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","glm","grok"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
         run: |
           set +x
           printf '%s' "${CLE}" | sudo /Users/Shared/kua/kua/vrai-modele/demarrer-passerelle.sh "${MODELE}" "${PLAFOND}"
@@ -146,6 +146,11 @@ jobs:
         timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes) }}
         run: |
           sudo /Users/Shared/kua/kua/vrai-modele/seance.sh "${MODELE}" /Users/Shared/kua/app/Kua.app "${TACHES}"
+
+      # Lue par la fiche des equipes. Meme si une tache a rate : c'est une autre question. Sans rapport, elle est rouge aussi.
+      - name: "Equipe : les deux modeles ont travaille"
+        if: ${{ !cancelled() && inputs.modele == 'faux-equipe' }}
+        run: /Users/Shared/kua/node/bin/node /Users/Shared/kua/kua/vrai-modele/verifier-equipe.mjs /private/var/kua-depot/rapport.json
 
       # Ce dossier n'existe que si le garde-fou de fuite a conclu « absente ».
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

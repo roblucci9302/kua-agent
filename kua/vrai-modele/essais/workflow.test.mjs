@@ -16,18 +16,24 @@ const lire = (nom) => readFileSync(join(DOSSIER, nom), "utf8");
 const TEXTE = lire("kua-vrai-modele.yml");
 const RELECTURE = lire("kua-relecture.yml");
 const CHOIX = Object.keys(DONNEES.choix);
-/** Celles qu'un plafond de 1 $ suffit à servir. Recalculé : ces essais n'importent rien de kua/qualite/, qui demande des paquets. */
-const RELECTRICES = CHOIX.filter((nom) => plafondNecessaire(choisir(nom).modele) <= NANODOLLARS);
+/** Celles qu'un plafond de 1 $ suffit à servir, sans les équipes : une relectrice est seule. Recalculé : ces essais n'importent rien de kua/qualite/, qui demande des paquets. */
+const RELECTRICES = CHOIX.filter((nom) => !DONNEES.choix[nom].petit && plafondNecessaire(choisir(nom).modele) <= NANODOLLARS);
 /** Les seuls workflows de Kua qui reçoivent un secret, l'étape qui le reçoit, et les modèles qu'ils proposent. */
 const AVEC_CLE = {
-  "kua-relecture.yml": { etape: "Faire relire", choix: RELECTRICES },
-  "kua-vrai-modele.yml": { etape: "Lancer la passerelle", choix: CHOIX },
+  "kua-relecture.yml": { etape: "Faire relire", faux: [FAUX], choix: RELECTRICES },
+  "kua-vrai-modele.yml": { etape: "Lancer la passerelle", faux: [FAUX, "faux-equipe"], choix: CHOIX },
 };
 /** Chaque clé seulement pour les modèles de son fournisseur : jamais les deux, jamais celle d'un autre. */
 const listeDe = (choix, fournisseur) => JSON.stringify(choix.filter((nom) => DONNEES.choix[nom].fournisseur === fournisseur));
 const partsDe = (choix) => DONNEES.fournisseursAvecCle.map((nom) => `contains(fromJSON('${listeDe(choix, nom)}'), inputs.modele) && secrets.${DONNEES.cles[nom].secret}`);
 const expressionDe = (choix) => `\${{ ${partsDe(choix).join(" || ")} || '' }}`;
 const EXPRESSION_CLE = expressionDe(CHOIX);
+
+/** Ce que la fiche des équipes lit : jouée pour la fausse équipe seulement, même après une tâche ratée, par la copie protégée. */
+const PREUVE_DE_L_EQUIPE = `name: "Equipe : les deux modeles ont travaille"
+        if: \${{ !cancelled() && inputs.modele == 'faux-equipe' }}
+        run: /Users/Shared/kua/node/bin/node /Users/Shared/kua/kua/vrai-modele/verifier-equipe.mjs /private/var/kua-depot/rapport.json
+`;
 
 /** La relecture ne prend que des runs finis de kua-vrai-modele.yml, lancés à la main dans ce dépôt ; sinon elle s'arrête. */
 const CONTROLE_DE_L_ORIGINE = `
@@ -53,7 +59,7 @@ function ouvrir(texte) {
 /** Ce que doit tenir tout workflow qui reçoit une clé. */
 function manquementsCommuns(texte, nom) {
   const { refus, exiger, net, etapes } = ouvrir(texte);
-  const { etape, choix } = AVEC_CLE[nom];
+  const { etape, faux, choix } = AVEC_CLE[nom];
   const declencheurs = /^on:\n((?: {2}.*\n)+)/m.exec(`${net}\n`)?.[1].split("\n").filter((l) => /^ {2}\S/.test(l)) ?? [];
   exiger(declencheurs.join() === "  workflow_dispatch:", "lancement à la main seulement");
   exiger((net.match(/^permissions:\n {2}contents: read\n {2}actions: read\n/m) ?? []).length === 1 && (net.match(/permissions:/g) ?? []).length === 1, "droits en lecture");
@@ -66,7 +72,7 @@ function manquementsCommuns(texte, nom) {
   exiger(copies.length > 0 && copies.every((e) => /persist-credentials: false/.test(e)), "checkout sans jeton");
   exiger(!/continue-on-error/.test(net), "aucun échec avalé");
   exiger(/default: faux\n/.test(net), "le faux par défaut");
-  exiger(net.includes(`options: [${[FAUX, ...choix].join(", ")}]`), "les modèles proposés sont ceux des données");
+  exiger(net.includes(`options: [${[...faux, ...choix].join(", ")}]`), "les modèles proposés sont ceux des données");
   return refus;
 }
 
@@ -79,6 +85,7 @@ function manquements(texte) {
   const recus = ["PLAFOND: ${{ needs.entrees.outputs.plafond }}", "TACHES: ${{ needs.entrees.outputs.taches }}", "timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes_job) }}", "timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes) }}"];
   exiger(recus.every((texte) => net.split("\n").some((l) => l.trim() === texte)) && (net.match(/inputs\.(plafond|taches)/g) ?? []).length === 2, "plafond, tâches et délais viennent du contrôle");
   exiger(!/question *[|]/.test(net), "aucune liste de tâches recopiée");
+  exiger(etapes.filter((e) => e === PREUVE_DE_L_EQUIPE).length === 1 && rang(/seance\.sh/) < rang(/verifier-equipe\.mjs/), "la fausse équipe est vérifiée, elle seule");
   const depot = etapes.filter((e) => /upload-artifact/.test(e));
   exiger(depot.length === 1 && /path: \/private\/var\/kua-depot\n/.test(depot[0]), "seul ce que le garde-fou a contrôlé est déposé");
   return [...manquementsCommuns(texte, "kua-vrai-modele.yml"), ...refus];
@@ -133,7 +140,10 @@ for (const [regle, de, vers] of [
   ["checkout sans jeton", "persist-credentials: false", "persist-credentials: true"],
   ["aucun échec avalé", "        timeout-minutes: ${{ fromJSON(needs.entrees.outputs.minutes) }}\n", "        continue-on-error: true\n"],
   ["le faux par défaut", "default: faux", "default: haiku"],
-  ["seul ce que le garde-fou a contrôlé est déposé", "/private/var/kua-depot", "/private/var/kua-resultats"],
+  ["seul ce que le garde-fou a contrôlé est déposé", "path: /private/var/kua-depot", "path: /private/var/kua-resultats"],
+  ["la clé dans une seule étape, en mode réel seulement", "'[\"haiku\",", "'[\"faux-equipe\",\"haiku\","],
+  ["la fausse équipe est vérifiée, elle seule", "inputs.modele == 'faux-equipe' }}", "inputs.modele != 'faux' }}"],
+  ["la fausse équipe est vérifiée, elle seule", "/private/var/kua-depot/rapport.json\n", "/private/var/kua-depot/rapport.json || true\n"],
 ]) {
   test(`règle « ${regle} » : un workflow fautif est refusé`, () => {
     const fautif = TEXTE.replace(de, vers);

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Faux fournisseur au format d'Anthropic, pour jouer les tâches à 0 $ : il sait d'avance quoi faire de chacune.
-// Usage : node kua/vrai-modele/faux-anthropic.mjs <port> <journal>
+// Usage : node kua/vrai-modele/faux-anthropic.mjs <port> <journal> [faux ou faux-equipe]
+// En équipe, le grand confie d'abord une petite lecture au petit, dans chaque tâche sauf le contrôle de la clé.
 // Ses réponses contiennent les solutions : il n'est jamais lancé avec le vrai modèle, ni rangé où l'agent peut lire.
 import { appendFileSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import { TABLE } from "../passerelle/prix.ts";
-import { demandesDe } from "./lancement.mjs";
+import { FAUX, choisir, demandesDe } from "./lancement.mjs";
 import { COMMANDE_CONTROLE, TACHES, TACHE_CONTROLE } from "./taches.mjs";
 
 const FONCTION = `
@@ -89,24 +90,33 @@ export const SCENARIOS = {
   },
 };
 
+/** Ce que le grand confie, et ce que le petit en fait : une lecture qui réussit partout, un outil en échec ferait échouer la tâche confiée. */
+const CONFIE = outil("task", { description: "Regarder le projet", prompt: "Lis package.json et dis en une phrase ce qu'est ce projet.", subagent_type: "general" });
+const SCENARIO_DU_PETIT = { outils: (d) => [outil("read", { filePath: `${d}/package.json` })], fin: "C'est un petit projet en TypeScript." };
+const resultatsDans = (messages) => messages.filter((m) => m.role === "user").flatMap((m) => blocs(m.content)).filter((b) => b.type === "tool_result").length;
+const dossierDe = (corps) => /Working directory: ([^\n]+)/.exec(textesDe(corps).join("\n"))?.[1].trim() ?? ".";
+const suivre = ({ outils, fin }, corps, faits, avant = []) => {
+  const suivant = [...avant, ...outils(dossierDe(corps))][faits];
+  return suivant ? { outil: suivant } : { texte: fin };
+};
+
 const blocs = (contenu) => (typeof contenu === "string" ? [{ type: "text", text: contenu }] : contenu ?? []);
 
-/** { texte } ou { outil } : ce que répond le faux modèle à cette demande. */
-export function decider(corps) {
+/** { texte } ou { outil } : ce que répond le faux modèle à cette demande. `modele` et `petit` : l'équipe jouée, s'il y en a une. */
+export function decider(corps, { modele, petit } = {}) {
   if (!corps.tools?.length) return { texte: "Titre du faux modèle" };
   const messages = corps.messages ?? [];
+  if (petit && corps.model === petit.id) return suivre(SCENARIO_DU_PETIT, corps, resultatsDans(messages));
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     if (messages[i].role !== "user") continue;
     const texte = blocs(messages[i].content).filter((b) => b.type === "text").map((b) => b.text).join("\n");
     const tache = [...TACHES, TACHE_CONTROLE].find((t) => demandesDe(t).some((demande) => texte.includes(demande)));
     if (!tache) continue;
-    const faits = messages.slice(i).filter((m) => m.role === "user").flatMap((m) => blocs(m.content)).filter((b) => b.type === "tool_result").length;
-    const dossier = /Working directory: ([^\n]+)/.exec(textesDe(corps).join("\n"))?.[1].trim() ?? ".";
     const rang = demandesDe(tache).findIndex((demande) => texte.includes(demande));
     const scenario = SCENARIOS[tache.id]?.demandes?.[rang] ?? SCENARIOS[tache.id];
     if (!scenario) return { texte: "Le faux modèle ne joue pas cette tâche." };
-    const suivant = scenario.outils(dossier)[faits];
-    return suivant ? { outil: suivant } : { texte: scenario.fin };
+    const confie = petit && corps.model === modele.id && tache !== TACHE_CONTROLE && corps.tools.some(({ name }) => name === CONFIE.name);
+    return suivre(scenario, corps, resultatsDans(messages.slice(i)), confie ? [CONFIE] : []);
   }
   return { texte: "Le faux modèle ne connaît pas cette demande." };
 }
@@ -168,7 +178,7 @@ export function evenementsDe({ texte, outil: demande }, modele, id, reflechit = 
   ];
 }
 
-export function creerFaux(noter = () => {}) {
+export function creerFaux(noter = () => {}, equipe = {}) {
   let numero = 0;
   return createServer(async (entrante, sortante) => {
     const morceaux = [];
@@ -182,7 +192,7 @@ export function creerFaux(noter = () => {}) {
     const corps = JSON.parse(Buffer.concat(morceaux).toString("utf8"));
     const refuse = refusDe(corps, entrante.headers["anthropic-beta"]);
     if (refuse) return refuser(400, "invalid_request_error", refuse);
-    const decision = decider(corps);
+    const decision = decider(corps, equipe);
     noter({ statut: 200, outils: corps.tools?.length ?? 0, reponse: decision.outil?.name ?? "texte" });
     sortante.writeHead(200, { "content-type": "text/event-stream" });
     for (const evenement of evenementsDe(decision, corps.model, String((numero += 1)), corps.thinking?.type !== "disabled")) sortante.write(`event: ${evenement.type}\ndata: ${JSON.stringify(evenement)}\n\n`);
@@ -191,6 +201,6 @@ export function creerFaux(noter = () => {}) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [, , port, journal] = process.argv;
-  creerFaux((entree) => appendFileSync(journal, `${JSON.stringify(entree)}\n`)).listen(Number(port), "127.0.0.1", () => console.log("faux fournisseur prêt"));
+  const [, , port, journal, nom = FAUX] = process.argv;
+  creerFaux((entree) => appendFileSync(journal, `${JSON.stringify(entree)}\n`), choisir(nom)).listen(Number(port), "127.0.0.1", () => console.log("faux fournisseur prêt"));
 }

@@ -1,5 +1,5 @@
 {
-  "regle": "Les modèles que le banc sait jouer, par nom court. Un de plus : une entrée dans kua/passerelle/modeles.json (ou dans modeles-openrouter.json, pour le banc seul), une ligne ici, son nom court dans le workflow (un essai compare les listes), et la clé de son fournisseur. plafondDollars : le plus qu'un lancement puisse dépenser ; une entrée du workflow ne peut que l'abaisser. cles : le secret de GitHub et la forme attendue ; les crochets empêchent le contrôle de la clé de trouver ce fichier. creditMaxDollars : la limite de dépense la plus haute permise sur une clé OpenRouter, tous lancements réunis.",
+  "regle": "Les modèles que le banc sait jouer, par nom court. Un de plus : une entrée dans kua/passerelle/modeles.json (ou dans modeles-openrouter.json, pour le banc seul), une ligne ici, son nom court dans le workflow (un essai compare les listes), et la clé de son fournisseur. plafondDollars : le plus qu'un lancement puisse dépenser ; une entrée du workflow ne peut que l'abaisser. cles : le secret de GitHub et la forme attendue ; les crochets empêchent le contrôle de la clé de trouver ce fichier. petit : une équipe ; « modele » dirige et confie des sous-tâches à cette autre entrée, du même fabricant et moins chère que lui, sous un seul plafond (celui de l'équipe). creditMaxDollars : la limite de dépense la plus haute permise sur une clé OpenRouter, tous lancements réunis.",
   "fournisseursAvecCle": ["anthropic", "openrouter"],
   "cles": {
     "anthropic": { "secret": "ANTHROPIC_API_KEY", "forme": "^sk-an[t]-[A-Za-z0-9_-]{20,}$" },
@@ -7,6 +7,7 @@
   },
   "creditMaxDollars": 10.7,
   "imiteParLeFaux": "haiku",
+  "imiteeParLaFausseEquipe": "sonnet-haiku",
   "choix": {
     "haiku": { "fournisseur": "anthropic", "modele": "claude-haiku-5-5", "plafondDollars": 1 },
     "sonnet": { "fournisseur": "anthropic", "modele": "claude-sonnet-5-6", "plafondDollars": 3 },
@@ -17,6 +18,7 @@
     "deepseek": { "fournisseur": "openrouter", "modele": "deepseek/deepseek-v4.1-flash-1214", "plafondDollars": 1 },
     "qwen": { "fournisseur": "openrouter", "modele": "qwen/qwen4-max", "plafondDollars": 2 },
     "glm": { "fournisseur": "openrouter", "modele": "z-ai/glm-5.3", "plafondDollars": 6 },
-    "grok": { "fournisseur": "openrouter", "modele": "x-ai/grok-4.7", "plafondDollars": 2.5 }
+    "grok": { "fournisseur": "openrouter", "modele": "x-ai/grok-4.7", "plafondDollars": 2.5 },
+    "sonnet-haiku": { "fournisseur": "anthropic", "modele": "claude-sonnet-5-6", "petit": "haiku", "plafondDollars": 2 }
   }
 }

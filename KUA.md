@@ -2039,6 +2039,10 @@ Rien ne démarre si la clé n'a pas sa propre limite de dépense, de 10,70 $ au 
 plafond du lancement (`kua/vrai-modele/credit.mjs`) ; ce qui reste est écrit au journal. Le coût montré est celui qu'OpenRouter
 écrit dans ses réponses. Limite connue : la réflexion chiffrée qu'il rend (`reasoning_details`) n'est pas renvoyée avec les
 appels d'outils ; un modèle qui l'exige peut refuser la suite.
+`modele=sonnet-haiku` joue une équipe : le grand modèle dirige et confie des sous-tâches au petit, du même fabricant et moins cher,
+sous un seul plafond. Le compte rendu donne, pour chacun, la dépense, les demandes, l'effort envoyé et les refus faute de place ; une
+tâche où le petit n'a rien fait est « pas pu vérifier », jamais réussie ni ratée. `modele=faux-equipe` prouve le montage à 0 $.
+Une équipe n'est pas relectrice (`kua-relecture.yml`), et ses projets n'y sont pas relus.
 `application`, `intermittent`, `grand-projet` et `suite` sont faites pour qu'un bon modèle moyen n'ait pas tout juste : lire leur
 score avant leur verdict. `suite` envoie six demandes dans la même conversation. `evolution` fait changer une application déjà
 écrite (`EVOLUTION.md`) et compte les règles nouvelles tenues et les règles d'avant cassées ; `preparer-evolution.sh` écrit

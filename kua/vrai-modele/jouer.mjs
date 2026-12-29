@@ -23,6 +23,8 @@ const ICI = dirname(fileURLToPath(import.meta.url));
 const PROJET = join(ICI, "projet");
 const VARIANTES = join(ICI, "variantes");
 const PROJETS = join(ICI, "projets");
+/** Ajoutée aux instructions du moteur quand une équipe joue ; les deux modèles la reçoivent. */
+const CONSIGNE_EQUIPE = join(ICI, "consigne-equipe.md");
 const LANGUE = "fr";
 const DELAI_MODELE_MS = 30_000;
 const DELAI_CARTE_PARTIE_MS = 10_000;
@@ -91,6 +93,39 @@ function sansReponseDe(journal, maintenant) {
 
 const estRare = (arret) => !ARRETS_ORDINAIRES.includes(arret);
 
+/** Le coût écrit par le fournisseur, quand il l'écrit ; sinon, l'usage au prix de la table. */
+const coutDe = (fins) => fins.reduce((total, e) => total + (e.coutFournisseurNanodollars ?? e.coutNanodollars ?? 0), 0) / 1e9;
+
+function compter(noms) {
+  const comptes = new Map();
+  for (const nom of noms) comptes.set(nom, (comptes.get(nom) ?? 0) + 1);
+  return Object.fromEntries(comptes);
+}
+
+/**
+ * Ce qu'un modèle a fait. `avecOutils` : ses demandes qui portaient des outils et ont reçu une réponse entière ; un titre n'en
+ * porte pas, et une demande refusée ou coupée n'est pas du travail fait. `efforts` : ceux de ses demandes parties avec des outils.
+ */
+function bilanDuModele(journal, modele) {
+  const fins = journal.filter((e) => e.evenement === "fin" && e.modele === modele);
+  const siennes = (evenement) => journal.filter((e) => e.evenement === evenement && e.forme?.modele === modele);
+  const servies = siennes("arrivee").filter((e) => e.statut === 200);
+  return {
+    demandes: fins.length,
+    avecOutils: servies.filter((e) => e.forme.outils > 0 && e.arret).length,
+    dollars: coutDe(fins),
+    efforts: compter(siennes("depart").filter((e) => e.forme.outils > 0).map((e) => e.forme.effort)),
+    outils: compter(servies.flatMap((e) => e.outils ?? [])),
+    // Le refus d'un fournisseur est répété par la passerelle : ses lignes à elle suffisent.
+    refus429: journal.filter((e) => e.evenement === "refus" && e.modele === modele && e.statut === 429).length,
+  };
+}
+
+function parModeleDe(journal) {
+  const modeles = new Set(journal.map((e) => e.forme?.modele ?? e.modele).filter(Boolean));
+  return Object.fromEntries([...modeles].map((modele) => [modele, bilanDuModele(journal, modele)]));
+}
+
 /** Demandes, jetons et coût d'une tâche, d'après l'usage que le fournisseur a rendu à la passerelle. */
 export function depenseDe(journal, maintenant = Date.now()) {
   const fins = journal.filter((e) => e.evenement === "fin" && e.modele);
@@ -103,8 +138,8 @@ export function depenseDe(journal, maintenant = Date.now()) {
       entree: somme((e) => e.usage?.entree), cacheLecture: somme((e) => e.usage?.cacheLecture),
       cacheEcriture: somme((e) => (e.usage?.cacheEcriture ?? 0) + (e.usage?.cacheEcritureLongue ?? 0)), sortie: somme((e) => e.usage?.sortie),
     },
-    // Le coût écrit par le fournisseur, quand il l'écrit ; sinon, l'usage au prix de la table.
-    dollars: somme((e) => e.coutFournisseurNanodollars ?? e.coutNanodollars) / 1e9,
+    dollars: coutDe(fins),
+    parModele: parModeleDe(journal),
     // Il a compté plus que la table : un prix y est faux.
     coutsAnormaux: fins.filter((e) => e.coutAnormal).length,
     // Il a écrit, réflexion comprise, plus que demandé : la réservation ne couvrait pas la dépense.
@@ -175,14 +210,30 @@ export function poserProjet(tache, dossier) {
   git("commit", "--quiet", "--message=Départ");
 }
 
-// Kua sur un profil neuf, avec ses réglages de départ : aucune permission écrite, donc les défauts d'un utilisateur.
-function environnementDe(espace) {
+/**
+ * Ce que Kua doit savoir d'une équipe : qui reçoit les tâches confiées, et la consigne. Les titres restent au grand, comme quand il
+ * est seul. Un modèle introuvable serait ignoré sans erreur : c'est la dépense par modèle qui dit s'il a servi.
+ */
+function reglagesDeLEquipe({ modele, petit }) {
+  if (!existsSync(CONSIGNE_EQUIPE)) throw new Error("la consigne de l'équipe est absente");
+  const nommer = ({ fournisseur, id }) => `kua/${fournisseur}/${id}`;
+  return { subagent_model: nommer(petit), small_model: nommer(modele), instructions: [CONSIGNE_EQUIPE] };
+}
+
+// Kua sur un profil neuf, avec ses réglages de départ : aucune permission écrite, donc les défauts d'un utilisateur. Seule une
+// équipe ajoute un fichier de réglages.
+export function environnementDe(espace, choix = {}) {
   const home = join(espace.racine, "home");
   const env = Object.fromEntries(Object.entries(process.env).filter(([nom]) => !VARIABLES_RETIREES.test(nom)));
   mkdirSync(home);
   for (const nom of ["config", "data", "cache", "state"]) {
     env[`XDG_${nom.toUpperCase()}_HOME`] = join(espace.racine, "xdg", nom);
     mkdirSync(env[`XDG_${nom.toUpperCase()}_HOME`], { recursive: true });
+  }
+  if (choix.petit) {
+    const dossier = join(env.XDG_CONFIG_HOME, "kua");
+    mkdirSync(dossier);
+    writeFileSync(join(dossier, "kilo.jsonc"), JSON.stringify(reglagesDeLEquipe(choix), null, 2));
   }
   return { ...env, KILO_TEST_HOME: home, KUA_PASSERELLE_URL: espace.adressePublique, VSCODE_CLI: "1", ELECTRON_NO_ATTACH_CONSOLE: "1" };
 }
@@ -247,8 +298,9 @@ async function jouer(tache, rang, app, sortie, acces) {
   let depense = depenseDe([]);
   try {
     poserProjet(departDuBanc(tache, PROJETS), espace.dossier);
+    const choix = choisir(acces.modele);
     const port = await portLibre();
-    etat.processus = lancerKua(app, espace, port, false, environnementDe(espace), false);
+    etat.processus = lancerKua(app, espace, port, false, environnementDe(espace, choix), false);
     etat.processus.on("error", () => {});
     etat.client = await connecter(await trouverPageWorkbench(port));
     await attendreRendu(etat.client);
@@ -257,7 +309,7 @@ async function jouer(tache, rang, app, sortie, acces) {
     if (version !== "connexion") throw new Error(introuvable ? "vue de l'agent introuvable" : `écran de connexion attendu, obtenu ${version ?? "rien"}`);
     // Une adresse par tâche : une invitée n'a droit qu'à trois liens par quart d'heure.
     if (!(await tenter(() => seConnecter(contexte, `essai-${rang}@exemple.test`)))) throw new Error("connexion impossible");
-    await attendreModele(etat.clientAgent, choisir(acces.modele).modele.nom);
+    await attendreModele(etat.clientAgent, choix.modele.nom);
     await image("avant");
     const client = etat.clientAgent;
     const cliquer = async (index) => {

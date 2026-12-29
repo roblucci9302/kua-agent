@@ -5,7 +5,7 @@ import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 import { NANODOLLARS, plafondNecessaire } from "../../passerelle/prix.ts"
-import { DONNEES, FAUX, choisir, enDollars, plafondDe } from "../../vrai-modele/lancement.mjs"
+import { DONNEES, FAUX, choisir, enDollars, fabricantDe, plafondDe } from "../../vrai-modele/lancement.mjs"
 
 /** Le plus qu'un lancement puisse dépenser, quel que soit le modèle. */
 export const PLAFOND_MAX_DOLLARS = 1
@@ -17,30 +17,30 @@ const FAMILLE_DU_DEPOT = "anthropic"
 const RUN = /^[1-9][0-9]{0,15}$/
 
 const estAbordable = (modele) => plafondNecessaire(modele) <= PLAFOND_MAX_DOLLARS * NANODOLLARS
-export const RELECTRICES = Object.keys(DONNEES.choix).filter((nom) => estAbordable(choisir(nom).modele))
+/** Une équipe n'est jamais relectrice : la passerelle de la relecture ne sert qu'un modèle, et un avis a un seul auteur. */
+const estSeule = ({ petit }) => petit === undefined
+export const RELECTRICES = Object.keys(DONNEES.choix).filter((nom) => estSeule(choisir(nom)) && estAbordable(choisir(nom).modele))
 
 /** La relectrice et ce qu'elle peut dépenser, en dollars. */
 export function choisirRelectrice(nom, demande) {
   const choix = choisir(nom)
+  if (!estSeule(choix)) throw new Error(`relectrice refusée : une équipe ne relit pas (${nom})`)
   if (!estAbordable(choix.modele)) throw new Error(`${choix.modele.nom} est trop cher pour relire : ${enDollars(PLAFOND_MAX_DOLLARS)} au plus par lancement`)
   const plafond = plafondDe({ ...choix, plafondDollars: Math.min(choix.plafondDollars, PLAFOND_MAX_DOLLARS) }, demande)
   return { ...choix, plafond }
 }
 
-/** Chez un intermédiaire, le fabricant est au début du nom : « openai/gpt-6-luna ». */
-const familleDe = ({ fournisseur, id }) => (fournisseur === "openrouter" ? id.split("/")[0] : fournisseur)
-
 function familleAuteur(nom) {
   if (nom === TEMOINS || nom === FAUX) return FAMILLE_DU_DEPOT
   if (!Object.hasOwn(DONNEES.choix, nom)) throw new Error("auteur inconnu : le compte rendu ne vient pas d'un modèle du banc")
-  return familleDe(choisir(nom).modele)
+  return fabricantDe(choisir(nom).modele)
 }
 
 /** Une IA est tentée de préférer ce qui lui ressemble : jamais de la famille d'un auteur. La fausse n'en a pas. */
 export function controlerFamilles(relectrice, auteurs) {
   const familles = auteurs.map(familleAuteur)
   const { reel, modele } = choisir(relectrice)
-  if (reel && familles.includes(familleDe(modele))) throw new Error(`relectrice refusée : ${modele.nom} est de la même famille que l'auteur d'un des deux projets`)
+  if (reel && familles.includes(fabricantDe(modele))) throw new Error(`relectrice refusée : ${modele.nom} est de la même famille que l'auteur d'un des deux projets`)
 }
 
 export function lireTachesRelues(liste) {

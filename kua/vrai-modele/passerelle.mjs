@@ -3,9 +3,9 @@
 // Usage : node --disable-sigusr1 kua/vrai-modele/passerelle.mjs <dossier d'échanges>   (la clé sur l'entrée standard)
 // Ce processus est le SEUL à recevoir la clé : ni argument, ni environnement, ni fichier. Il tourne sous son propre
 // utilisateur système (kua/vrai-modele/installer.sh).
-// Ne sert que le modèle nommé par KUA_BANC_MODELE (choix.json), et refuse de démarrer si le plafond du lancement manque ou
-// dépasse celui de ce modèle. Devant un intermédiaire, la clé doit porter elle-même une limite de dépense, et de quoi payer ce
-// lancement (credit.mjs).
+// Ne sert que le modèle nommé par KUA_BANC_MODELE (choix.json), ou les deux d'une équipe sous le même plafond, et refuse de
+// démarrer si le plafond du lancement manque ou dépasse le sien. Devant un intermédiaire, la clé doit porter elle-même une limite
+// de dépense, et de quoi payer ce lancement (credit.mjs).
 // Variables : celles de kua/passerelle/config.ts, sans aucune clé, KUA_BANC_MODELE, et KUA_VRAI_MODELE=oui pour joindre le
 // vrai fournisseur ; sans elle, l'amont doit être sur cette machine.
 // Pour le banc public (kua/banc-public/machine.sh), en plus : KUA_BANC_HOTE, l'adresse d'écoute, qui n'est que cette machine ou un pont
@@ -51,10 +51,10 @@ function lirePlancher(valeur, obligatoire) {
   return { plancher: Number(valeur) };
 }
 
-/** La configuration de la passerelle et sa table, réduite au modèle choisi ; ou une erreur qui nomme la variable fautive. */
+/** La configuration de la passerelle et sa table, réduite au modèle ou à l'équipe choisis ; ou une erreur qui nomme la variable fautive. */
 export function preparerReglages(environnement, cle) {
   if (Object.keys(environnement).some((nom) => nom.startsWith("KUA_CLE_"))) throw new Error("une clé est dans l'environnement : elle se donne par l'entrée standard");
-  const { modele, plafondDollars, reel } = choisir(environnement.KUA_BANC_MODELE);
+  const { modele, petit, plafondDollars, reel } = choisir(environnement.KUA_BANC_MODELE);
   const { fournisseur } = modele;
   const { secret, forme } = DONNEES.cles[fournisseur];
   if (!cle) throw new Error(`aucune clé sur l'entrée standard : secret ${secret} absent`);
@@ -76,7 +76,7 @@ export function preparerReglages(environnement, cle) {
   // Écouter sur un pont, c'est servir les machines d'exercice du banc public : là, une réserve est obligatoire.
   const plancher = lirePlancher(environnement.KUA_BANC_PLANCHER_DOLLARS, vrai && hote !== LOCAL);
   return {
-    ...configuration, table: [modele], hote,
+    ...configuration, table: petit ? [modele, petit] : [modele], hote,
     coutEcritFaitFoi: environnement.KUA_BANC_COUT_ECRIT === "oui",
     ouverts: intermediaire ? [fournisseur] : OUVERTS,
     credit: intermediaire ? { adresse, cle, limiteMax: DONNEES.creditMaxDollars, plafond: Number(environnement.KUA_PLAFOND_JOUR_DOLLARS), ...plancher } : null,
@@ -93,7 +93,7 @@ export function magasinDuLancement(jetons) {
 export function formeDe(corps) {
   const demande = JSON.parse(corps);
   return {
-    octets: Buffer.byteLength(corps), messages: demande.messages?.length ?? 0, outils: demande.tools?.length ?? 0,
+    modele: demande.model, octets: Buffer.byteLength(corps), messages: demande.messages?.length ?? 0, outils: demande.tools?.length ?? 0,
     sortieMax: demande.max_tokens,
     reflexion: demande.thinking?.type ?? (demande.reasoning?.enabled === false ? "disabled" : "par défaut"),
     effort: demande.output_config?.effort ?? demande.reasoning?.effort ?? "par défaut",
