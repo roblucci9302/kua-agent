@@ -27,6 +27,8 @@ const DEMANDE = {
   fin: "\nexport {}\n",
 }
 const SUITE = " calculer(1)"
+/** Un modèle qui ne réfléchit pas : il n'y a rien à couper. */
+const SIMPLE = { ...TABLE_INVENTEE[2]!, id: "zorglub-9-simple", nom: "Zorglub 9 simple", reflexion: undefined }
 
 /** Ce que le faux fournisseur répond ; `retenue` : il a reçu la demande et n'y répondra pas. */
 const scene: { texte: string; coupee: boolean; statut: number; plafond: boolean; retenue?: () => void } = {
@@ -86,7 +88,7 @@ const autres: Moteur[] = []
 
 beforeAll(async () => {
   banc = await creerBanc(amont, {
-    table: TABLE_INVENTEE,
+    table: [...TABLE_INVENTEE, SIMPLE],
     fermeturesDuCode: true,
     magasin: (memoire) => ({
       ...memoire,
@@ -148,6 +150,14 @@ describe("kua completion moteur : suite", () => {
       expect(Object.keys(appel?.corps ?? {})).not.toContain("temperature")
       for (const texte of [TEMOIN, "src/panier.ts", "typescript", "export {}"]) expect(appel?.brut).toContain(texte)
     }
+  })
+
+  test("un modèle sans aucune réflexion est accepté, et rien n'est demandé sur sa réflexion", async () => {
+    const avant = banc.appels.length
+    expect(await lire(await completer({ modele: `kua/qwen/${SIMPLE.id}` }))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    const corps = Object.keys(banc.appels.at(-1)?.corps ?? {})
+    for (const champ of ["enable_thinking", "thinking", "reasoning_effort"]) expect(corps).not.toContain(champ)
   })
 
   test("la réponse est nettoyée, et sa dernière ligne retirée si la limite l'a coupée", async () => {

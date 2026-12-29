@@ -7,6 +7,7 @@ import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"
 import * as vscode from "vscode"
+import * as completion from "../../../src/kua/completion"
 import * as duMoteur from "../../../../opencode/src/kua/secrets"
 import * as deLEditeur from "../../../src/kua/completion-secrets"
 import { registerAutocompleteProvider } from "../../../src/services/autocomplete"
@@ -70,7 +71,13 @@ const refus = (statut: number, corps: object) => () => Response.json(corps, { st
 /** `scene.retenue` : ce que ses réponses attendent ; `scene.arrivee` : appelée à chaque demande reçue. */
 function fauxMoteur() {
   const demandes: Demande[] = []
-  const scene: { repondre: () => Response; retenue?: Promise<void>; arrivee?: () => void } = { repondre: suite("1") }
+  const scene: { repondre: () => Response; retenue?: Promise<void>; arrivee?: () => void; aPart?: boolean } = {
+    repondre: suite("1"),
+  }
+  /** `scene.aPart` : chaque demande attend sa propre réponse, rendue par ces gestes, dans l'ordre d'arrivée. */
+  const rendre: ((reponse?: () => Response) => void)[] = []
+  const attentes: { nombre: number; finir: () => void }[] = []
+  const enRoute = { maintenant: 0, max: 0 }
   const serveur = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -83,13 +90,23 @@ function fauxMoteur() {
         corps: await demande.json(),
       })
       scene.arrivee?.()
+      for (const { nombre, finir } of attentes) if (demandes.length >= nombre) finir()
+      enRoute.max = Math.max(enRoute.max, ++enRoute.maintenant)
+      const aPart = Promise.withResolvers<(() => Response) | undefined>()
+      if (scene.aPart) rendre.push(aPart.resolve)
+      else aPart.resolve(undefined)
+      const choisie = await aPart.promise
       await scene.retenue
-      return scene.repondre()
+      enRoute.maintenant--
+      return (choisie ?? scene.repondre)()
     },
   })
   const couper = () => void serveur.stop(true)
   fermer(couper)
-  return { demandes, scene, couper, adresse: `http://127.0.0.1:${serveur.port}` }
+  /** Fini quand le moteur a reçu ce nombre de demandes. */
+  const recues = (nombre: number) =>
+    new Promise<void>((finir) => (demandes.length >= nombre ? finir() : attentes.push({ nombre, finir })))
+  return { demandes, scene, rendre, recues, enRoute, couper, adresse: `http://127.0.0.1:${serveur.port}` }
 }
 
 /** Le fichier ouvert dans l'éditeur ; `|` marque le curseur. */
@@ -171,10 +188,14 @@ async function ouvrirFenetre(
   poser(vscode.window, "onDidChangeTextEditorSelection", suivre)
   poser(vscode.workspace, "onDidChangeTextDocument", suivre)
 
-  const abonner = () => {
+  /** Ce que le fournisseur écoute : l'état du moteur, ses événements, et les changements de compte. */
+  const ecoutes: ((recu?: unknown) => void)[] = []
+  const abonner = (ecoute: unknown, geste?: unknown) => {
     vus.abonnements++
+    ecoutes.push((typeof geste === "function" ? geste : ecoute) as (recu?: unknown) => void)
     return () => {}
   }
+  const compte: (() => void)[] = []
   const client = {
     config: { get: async () => ({ data: { small_model: scene.petit } }) },
     get kilo() {
@@ -183,7 +204,13 @@ async function ouvrirFenetre(
     },
   }
   const connexion = {
-    kuaAcces: acces,
+    kuaAcces: {
+      surPanne: (prevenir: () => void) => {
+        compte.push(prevenir)
+        return () => {}
+      },
+      ...acces,
+    },
     getConnectionState: () => "connected",
     getServerConfig: () => ({ baseUrl: moteur.adresse, password: MOT_DE_PASSE }),
     getClientAsync: async () => client,
@@ -207,7 +234,13 @@ async function ouvrirFenetre(
   }
   const proposer = async (...args: Parameters<typeof demander>) => (await demander(...args)).rendu.map((une) => une.insertText)
   const completes = () => moteur.demandes.map(({ corps }) => corps.chemin)
-  return { moteur, scene, vus, suivis, enregistres, commandes, contexte, demander, proposer, completes }
+  /** Les trois façons d'apprendre qu'on est reconnecté. */
+  const reprises = {
+    "le moteur repart": () => ecoutes[0]?.("connected"),
+    "le moteur relit ses modèles": () => ecoutes[1]?.({ type: "global.disposed" }),
+    "le compte change": () => compte.forEach((prevenir) => prevenir()),
+  }
+  return { moteur, scene, vus, suivis, enregistres, commandes, contexte, demander, proposer, completes, reprises }
 }
 
 describe("kua completion editeur : demande", () => {
@@ -280,7 +313,7 @@ describe("kua completion editeur : demande", () => {
   })
 
   it("un petit modèle fort, bavard, inconnu ou absent laisse la place au premier de la liste qui convient", async () => {
-    const acces = await lire(FORT, BAVARD, SANS_REFLEXION, eco("eco-1"), eco("eco-2"))
+    const acces = await lire(FORT, BAVARD, eco("eco-1"), eco("eco-2"))
     const { moteur, scene, proposer } = await ouvrirFenetre(creerProjet(), { acces })
     for (const [rang, petit] of ["kua/qwen/fort-1", "kua/qwen/eco-bavard", "ailleurs/x", undefined].entries()) {
       scene.petit = petit
@@ -290,26 +323,20 @@ describe("kua completion editeur : demande", () => {
   })
 
   it("sans aucun modèle qui convienne, rien ne part", async () => {
-    const acces = await lire(FORT, BAVARD, SANS_REFLEXION)
+    const acces = await lire(FORT, BAVARD)
     const { moteur, scene, proposer } = await ouvrirFenetre(creerProjet(), { acces })
-    for (const petit of ["kua/qwen/fort-1", "kua/qwen/eco-bavard", "kua/qwen/eco-simple"]) {
+    for (const petit of ["kua/qwen/fort-1", "kua/qwen/eco-bavard"]) {
       scene.petit = petit
       expect(await proposer("a.ts", "const a = |")).toEqual([])
     }
     expect(moteur.demandes).toEqual([])
   })
 
-  it("limite atteinte : silence, puis un nouvel essai après cinq minutes, sans rien demander au service de Kilo", async () => {
-    const { moteur, vus, proposer } = await ouvrirFenetre(creerProjet())
-    moteur.scene.repondre = refus(502, { erreur: "fournisseur", statut: 402 })
-    expect(await proposer("a.ts", "const a = |")).toEqual([])
-    moteur.scene.repondre = suite("1")
-    expect(await proposer("a.ts", "const b = |")).toEqual([])
-    expect(moteur.demandes).toHaveLength(1)
-    setSystemTime(new Date(Date.now() + 5 * MINUTE + SECONDE))
-    expect(await proposer("a.ts", "const c = |")).toEqual(["1"])
-    expect(moteur.demandes).toHaveLength(2)
-    expect(vus).toMatchObject({ kilo: 0, messages: [] })
+  it("un modèle économique sans aucune réflexion convient", async () => {
+    const acces = await lire(FORT, BAVARD, SANS_REFLEXION)
+    const { moteur, proposer } = await ouvrirFenetre(creerProjet(), { acces })
+    expect(await proposer("a.ts", "const a = |")).toEqual(["1"])
+    expect(moteur.demandes.map(({ corps }) => corps.modele)).toEqual(["kua/qwen/eco-simple"])
   })
 
   it("panne du fournisseur, réponse illisible ou moteur mort : pas de proposition, aucun message, et la suite revient", async () => {
@@ -347,6 +374,185 @@ describe("kua completion editeur : demande", () => {
     expect([...commandes.keys()]).toEqual([ACCEPTEE])
     expect(vus).toMatchObject({ barres: 0, mesures: 0, kilo: 0, pressePapiers: 0, corrections: 0, messages: [] })
     expect(suivis.vivants).toBe(0)
+  })
+})
+
+/** La minuterie de 2 s, tenue par l'essai : elle ne s'écoule que sur ordre. Les autres minuteries restent vraies. */
+function tenirLHorloge() {
+  const vraie = globalThis.setTimeout
+  const enAttente: (() => void)[] = []
+  poser(globalThis, "setTimeout", (geste: () => void, delai?: number) =>
+    delai === 2 * SECONDE ? void enAttente.push(geste) : vraie(geste, delai),
+  )
+  return () => enAttente.splice(0).forEach((geste) => geste())
+}
+
+/** Une fenêtre dont le moteur retient chaque réponse, et qui sait dire qu'une frappe est arrivée jusqu'à l'envoi. */
+async function ouvrirRetenue() {
+  const ecouler = tenirLHorloge()
+  const fenetre = await ouvrirFenetre(creerProjet())
+  fenetre.moteur.scene.aPart = true
+  fermer(() => fenetre.moteur.rendre.forEach((rendre) => rendre()))
+  const fournisseur = fenetre.enregistres[0]!.fournisseur as unknown as {
+    fetchAndCacheSuggestion: (...args: unknown[]) => Promise<void>
+  }
+  const envoyer = fournisseur.fetchAndCacheSuggestion.bind(fournisseur)
+  let envois = 0
+  let prevenir = () => {}
+  fournisseur.fetchAndCacheSuggestion = (...args) => {
+    const parti = envoyer(...args)
+    envois++
+    prevenir()
+    return parti
+  }
+  const jusquaLEnvoi = (nombre: number) =>
+    new Promise<void>((finir) => {
+      prevenir = () => void (envois >= nombre && finir())
+      prevenir()
+    })
+  /** Tape, et rend la main une fois les contrôles passés : les frappes arrivent alors dans l'ordre. */
+  async function frapper(marque: string) {
+    const controlee = Promise.withResolvers<void>()
+    fenetre.scene.surCommande = controlee.resolve
+    const proposition = fenetre.proposer("a.ts", marque)
+    await Promise.race([controlee.promise, proposition])
+    await new Promise((finir) => setImmediate(finir))
+    return { proposition }
+  }
+  const debuts = () => fenetre.moteur.demandes.map(({ corps }) => corps.debut)
+  return { ...fenetre, ecouler, jusquaLEnvoi, frapper, debuts }
+}
+
+describe("kua completion editeur : cadence", () => {
+  it("vingt frappes en rafale : deux demandes en route au plus, et la dernière position tapée est servie", async () => {
+    const { moteur, ecouler, jusquaLEnvoi, frapper, debuts } = await ouvrirRetenue()
+    const frappes = [await frapper("const a1 = |")]
+    await moteur.recues(1)
+    for (let rang = 2; rang <= 20; rang++) frappes.push(await frapper(`const a${rang} = |`))
+    await jusquaLEnvoi(2)
+    // La première a 2 s : la suivante peut partir.
+    ecouler()
+    await moteur.recues(2)
+    // Deux places prises : ces deux-là attendent, et la seconde remplace la première.
+    frappes.push(await frapper("const b = |"))
+    await jusquaLEnvoi(3)
+    frappes.push(await frapper("const c = |"))
+    await jusquaLEnvoi(4)
+    moteur.rendre[1]!(suite("20"))
+    await moteur.recues(3)
+    moteur.rendre[2]!(suite("3"))
+    expect(await frappes.at(-1)!.proposition).toEqual(["3"])
+    expect(debuts()).toEqual(["const a1 = ", "const a20 = ", "const c = "])
+    expect(moteur.enRoute.max).toBe(2)
+  })
+
+  it("une réponse arrivée après 2 s ne s'affiche jamais, ni tout de suite ni plus tard", async () => {
+    const { moteur, ecouler, frapper } = await ouvrirRetenue()
+    const lente = await frapper("const a = |")
+    await moteur.recues(1)
+    ecouler()
+    moteur.rendre[0]!(suite("tard"))
+    expect(await lente.proposition).toEqual([])
+    const autre = await frapper("const b = |")
+    await moteur.recues(2)
+    moteur.rendre[1]!(suite("2"))
+    expect(await autre.proposition).toEqual(["2"])
+    const reprise = await frapper("const a = |")
+    await moteur.recues(3)
+    moteur.rendre[2]!(suite("frais"))
+    expect(await reprise.proposition).toEqual(["frais"])
+  })
+
+  it("passerelle muette : l'éditeur continue, sans attente à l'écran ni message", async () => {
+    const { moteur, vus, ecouler, jusquaLEnvoi, frapper } = await ouvrirRetenue()
+    const premiere = await frapper("const a = |")
+    await moteur.recues(1)
+    ecouler()
+    expect(await premiere.proposition).toEqual([])
+    const seconde = await frapper("const b = |")
+    await moteur.recues(2)
+    ecouler()
+    expect(await seconde.proposition).toEqual([])
+    const troisieme = await frapper("const c = |")
+    await jusquaLEnvoi(3)
+    await frapper("const d = |")
+    await jusquaLEnvoi(4)
+    expect(await troisieme.proposition).toEqual([])
+    expect(moteur.demandes).toHaveLength(2)
+    expect(vus.messages).toEqual([])
+  })
+})
+
+describe("kua completion editeur : silences", () => {
+  const panne = (statut: number) => refus(502, { erreur: "fournisseur", statut })
+  const etat = () => completion.silenceDeLaCompletion?.()
+
+  it("limite atteinte (402) : silence jusqu'à minuit UTC, sans rien demander au service de Kilo", async () => {
+    setSystemTime(new Date("2026-12-29T23:00:00Z"))
+    const { moteur, vus, proposer } = await ouvrirFenetre(creerProjet())
+    expect(etat()).toBeUndefined()
+    moteur.scene.repondre = panne(402)
+    expect(await proposer("a.ts", "const a = |")).toEqual([])
+    expect(etat()).toEqual({ motif: "limite", jusqua: Date.parse("2026-12-30T00:00:00Z") })
+    moteur.scene.repondre = suite("1")
+    setSystemTime(new Date("2026-12-29T23:59:59Z"))
+    expect(await proposer("a.ts", "const b = |")).toEqual([])
+    expect(moteur.demandes).toHaveLength(1)
+    setSystemTime(new Date("2026-12-30T00:00:00Z"))
+    expect(await proposer("a.ts", "const c = |")).toEqual(["1"])
+    expect(moteur.demandes).toHaveLength(2)
+    expect(etat()).toBeUndefined()
+    expect(vus).toMatchObject({ kilo: 0, messages: [] })
+  })
+
+  it("fournisseur fermé (424) : silence dix minutes", async () => {
+    const depart = Date.parse("2026-12-29T12:00:00Z")
+    setSystemTime(new Date(depart))
+    const { moteur, proposer } = await ouvrirFenetre(creerProjet())
+    moteur.scene.repondre = panne(424)
+    expect(await proposer("a.ts", "const a = |")).toEqual([])
+    expect(etat()).toEqual({ motif: "ferme", jusqua: depart + 10 * MINUTE })
+    moteur.scene.repondre = suite("1")
+    setSystemTime(new Date(depart + 10 * MINUTE - SECONDE))
+    expect(await proposer("a.ts", "const b = |")).toEqual([])
+    expect(moteur.demandes).toHaveLength(1)
+    setSystemTime(new Date(depart + 10 * MINUTE))
+    expect(await proposer("a.ts", "const c = |")).toEqual(["1"])
+    expect(etat()).toBeUndefined()
+  })
+
+  it("trop de demandes (429) : le recul court de Kilo, sans silence", async () => {
+    const { moteur, proposer } = await ouvrirFenetre(creerProjet())
+    moteur.scene.repondre = panne(429)
+    expect(await proposer("a.ts", "const a = |")).toEqual([])
+    expect(etat()).toBeUndefined()
+    moteur.scene.repondre = suite("1")
+    expect(await proposer("a.ts", "const b = |")).toEqual([])
+    expect(moteur.demandes).toHaveLength(1)
+    setSystemTime(new Date(Date.now() + 3 * SECONDE))
+    expect(await proposer("a.ts", "const c = |")).toEqual(["1"])
+  })
+
+  it("reconnexion ou nouveau compte : la suite revient tout de suite", async () => {
+    const { moteur, proposer, reprises } = await ouvrirFenetre(creerProjet())
+    for (const [rang, [nom, reprendre]] of Object.entries(reprises).entries()) {
+      moteur.scene.repondre = panne(402)
+      expect(await proposer("a.ts", `const a${rang} = |`)).toEqual([])
+      reprendre()
+      expect([nom, etat()]).toEqual([nom, undefined])
+      moteur.scene.repondre = suite("1")
+      expect([nom, await proposer("a.ts", `const b${rang} = |`)]).toEqual([nom, ["1"]])
+    }
+  })
+
+  it("un refus d'avant la reconnexion, arrivé après elle, ne fait pas taire", async () => {
+    const { moteur, frapper, reprises } = await ouvrirRetenue()
+    const ancienne = await frapper("const a = |")
+    await moteur.recues(1)
+    reprises["le compte change"]()
+    moteur.rendre[0]!(panne(402))
+    expect(await ancienne.proposition).toEqual([])
+    expect(etat()).toBeUndefined()
   })
 })
 

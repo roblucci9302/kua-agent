@@ -67,7 +67,9 @@ for (const [nom, defaut] of Object.entries({
  * Un faux Kua : `tape` écrit dans le fichier actif, envoie la demande si `part(fichier)`, et le texte gris paraît si
  * `parait(fichier)`. Tab l'ajoute au fichier, Cmd+S le pose sur le « disque ».
  */
-function fauxKua({ part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== FICHIERS.secrets, fauxRepond = true } = {}) {
+function fauxKua({
+  part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== FICHIERS.secrets, fauxRepond = true, descend = true,
+} = {}) {
   const journal = [];
   const tapes = [];
   const texte = { [FICHIERS.ordinaire]: CONTENUS.ordinaire, [FICHIERS.secrets]: CONTENUS.secrets };
@@ -75,6 +77,12 @@ function fauxKua({ part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== F
   let actif = null;
   let saisie = null;
   let gris = "";
+  // Le curseur d'un fichier ouvert est en tête tant que Cmd+Bas ne l'a pas mené à la fin.
+  let enTete = true;
+  const place = () => {
+    const lignes = texte[actif].split("\n");
+    return enTete ? [1, 1] : [lignes.length, lignes.at(-1).length + 1];
+  };
   const client = {
     envoyer: async (methode, params) => {
       if (methode === "Input.insertText") {
@@ -92,7 +100,8 @@ function fauxKua({ part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== F
       if (params.type === "keyUp") return;
       if (params.key === "p") saisie = "";
       if (params.key === "s") disque[actif] = texte[actif];
-      if (params.key === "Enter") [actif, saisie, gris] = [saisie, null, ""];
+      if (params.key === "Enter") [actif, saisie, gris, enTete] = [saisie, null, "", true];
+      if (params.key === "ArrowDown" && descend) enTete = false;
       if (params.key === "Tab") [texte[actif], gris] = [texte[actif] + gris, ""];
     },
     evaluer: async (expression) => (expression.includes("ghost-text") ? gris : true),
@@ -101,6 +110,8 @@ function fauxKua({ part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== F
     MODES: [], MODES_AGENT: {}, MESURES: {}, OUTILS_PAGE: "",
     ligne: (_nom, _attendu, _obtenu, ok) => ok,
     attendreCondition: async (_client, expression) => {
+      if (expression.includes("status.editor.selection"))
+        return JSON.stringify(place()) === /voulu = (\[\d+,\d+\])/.exec(expression)?.[1];
       const voulu = /includes\((".*?")\)/.exec(expression);
       return !expression.includes("ghost-text") || (!!voulu && gris.replace(/\s/g, "") === JSON.parse(voulu[1]));
     },
@@ -135,6 +146,12 @@ test("le parcours completion-secrets : rouge si le .env part, et rouge sans tém
   const muet = fauxKua({ parait: () => false });
   assert.ok(!await vert(() => muet.jouer(true)));
   assert.ok(muet.tapes.every(([f]) => f === FICHIERS.ordinaire));
+});
+
+test("le curseur pas à la fin du fichier : rien n'est tapé, le banc ne conclut pas", async () => {
+  const kua = fauxKua({ descend: false });
+  await assert.rejects(enSilence(() => kua.jouer(false)), /pas pu vérifier.*curseur/);
+  assert.deepEqual(kua.tapes, []);
 });
 
 test("sans réponse de la fausse IA, le banc ne conclut pas", async () => {

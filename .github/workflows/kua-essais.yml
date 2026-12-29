@@ -99,6 +99,8 @@ jobs:
         kua completion editeur : secrets >=6
         kua completion editeur : dossier non approuve >=1
         kua completion editeur : eteinte >=3
+        kua completion editeur : cadence >=3
+        kua completion editeur : silences >=5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -368,7 +370,7 @@ jobs:
         kua premiere demande >=4
         kua demande legere >=7
         kua consignes du modele >=34
-        kua completion moteur : suite >=14
+        kua completion moteur : suite >=15
         kua completion moteur : secrets >=5
         kua completion moteur : nettoyage >=11
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
