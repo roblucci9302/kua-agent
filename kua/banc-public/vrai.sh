@@ -6,8 +6,8 @@
 #   vrai.sh temoin | controler             cle.mjs : une clé à portée est vue ; celle-ci est hors de portée
 #   vrai.sh jouer <exercice> [--attendu <issue>]
 # Attend SORTIES et RUNNER_TEMP ; pour « jouer », KUA_MOTEUR_ARCHIVE, KUA_MOTEUR_SOMME et Harbor (outils.sh).
-# Rien d'un exercice n'entre dans le journal du run, qui est public : la sortie de Harbor va dans un fichier, et seul le compte rendu de
-# juger-vrai.mjs est montré, une fois la clé cherchée dedans.
+# Rien d'un exercice n'entre dans le journal du run, qui est public : la sortie de Harbor va dans un fichier. Sont montrés son code de
+# sortie, le relevé de cle.mjs, pris avant que l'agent parte, et le compte rendu de juger-vrai.mjs, une fois la clé cherchée dedans.
 # Sortie de « jouer » : 0 issue et coût rendus, 1 sinon, 3 pas pu vérifier, 4 exercice non récupéré.
 set -euo pipefail
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"

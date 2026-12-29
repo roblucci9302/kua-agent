@@ -18,7 +18,7 @@ Aucune vraie tâche du banc n'est recopiée ici : elles ne servent pas à entra�
 | `machine.sh` | Vrais exercices : les gestes de root (utilisateur de la passerelle, règles réseau, clé, recherche de fuite) |
 | `cle.mjs`, `cle-dedans.sh` | La clé est-elle hors de portée d'une machine d'exercice ? 0 oui, 1 non, 3 pas pu vérifier |
 | `modele.json` | Les réglages du modèle dans l'application, égaux par un essai |
-| `juger-vrai.mjs` | Juge un vrai exercice et rédige le compte rendu, seul texte montré |
+| `juger-vrai.mjs` | Juge un vrai exercice et rédige le compte rendu, montré avec le relevé de la clé et le code de sortie de Harbor |
 
 ## Les trois issues
 

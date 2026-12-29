@@ -66,6 +66,7 @@ function lireJournal(chemin) {
     mesures: {
       coutDollars: ecrites.length > 0 ? reglees.reduce((somme, { coutNanodollars }) => somme + coutNanodollars, 0) / NANODOLLARS : null,
       demandes: departs.length,
+      pannes: demandes.filter(enPanne).length,
       sansCoutEcrit: reglees.length - ecrites.length,
       resumes: departs.filter(({ outils, octets }) => outils === 0 && octets >= OCTETS_D_UN_RESUME).length,
       efforts: [...new Set(departs.map(({ effort }) => (EFFORTS.includes(effort) ? effort : "autre")))],
@@ -75,8 +76,17 @@ function lireJournal(chemin) {
 
 /** Notre plafond, atteint, ou trop bas pour une seule demande. */
 const auPlafond = ({ code, cause }) => code === "kua_plafond" || (code === "kua_contexte" && cause === "plafond");
-/** Une réponse coupée compte : on ne sait pas qui l'a coupée. Une conversation trop longue est l'affaire du moteur. */
-const enPanne = ({ evenement, code, interrompue }) => code !== "kua_contexte" && (evenement !== "fin" || code !== undefined || interrompue === true);
+/** L'affaire du moteur : une conversation trop longue, une demande mal formée ou à une mauvaise adresse. */
+const FAUTES_DU_MOTEUR = ["kua_contexte", "kua_demande", "kua_route"];
+/** Une réponse coupée compte, sauf si le moteur est parti sans l'attendre. */
+const enPanne = ({ evenement, code, interrompue, clientParti }) =>
+  clientParti !== true && !FAUTES_DU_MOTEUR.includes(code) && (evenement !== "fin" || code !== undefined || interrompue === true);
+
+/** Les vérifications de l'exercice, au format CTRF quand il en écrit un : des nombres, jamais leurs noms. */
+function lireVerifications(dossier) {
+  const { passed: passees, failed: ratees } = enJson(lireSur(join(dossier, "verifier", "ctrf.json")) ?? "")?.results?.summary ?? {};
+  return Number.isSafeInteger(passees) && Number.isSafeInteger(ratees) ? { passees, ratees } : null;
+}
 
 /** « bash+ » réussi, « bash- » raté, « bash? » ni l'un ni l'autre ; `null` : trace pas lue. */
 function lireOutils(dossier) {
@@ -116,7 +126,7 @@ function dureeDe({ started_at: debut, finished_at: fin } = {}) {
 export function jugerVrai(dossier, journal) {
   const resultat = enJson(lireSur(join(dossier, "result.json")) ?? "");
   const { demandes, mesures } = lireJournal(journal);
-  return { ...decider(resultat, demandes, mesures.demandes === 0), ...mesures, dureeSecondes: dureeDe(resultat?.agent_execution ?? undefined), outils: lireOutils(dossier) };
+  return { ...decider(resultat, demandes, mesures.demandes === 0), ...mesures, dureeSecondes: dureeDe(resultat?.agent_execution ?? undefined), verifications: lireVerifications(dossier), outils: lireOutils(dossier) };
 }
 
 const enTexte = (valeur, dire) => (valeur === null ? "pas lu" : dire(valeur));
@@ -126,7 +136,9 @@ function rediger(nom, lu) {
     `${nom} : ${lu.issue} (${lu.raison})`,
     `coût : ${enTexte(lu.coutDollars, (cout) => `${cout.toFixed(2).replace(".", ",")} $`)}${lu.sansCoutEcrit > 0 ? `, dont ${lu.sansCoutEcrit} demande(s) au prix de notre table` : ""}`,
     `durée de l'agent : ${enTexte(lu.dureeSecondes, (secondes) => `${Math.round(secondes / 60)} min`)}`,
-    `demandes : ${lu.demandes}, dont ${lu.resumes} résumé(s) de la conversation ; effort : ${lu.efforts.join(", ") || "pas lu"}`,
+    `demandes : ${lu.demandes}, dont ${lu.resumes} résumé(s) de la conversation, ${lu.pannes} en panne chez le fournisseur ou la passerelle ; effort : ${lu.efforts.join(", ") || "pas lu"}`,
+    `vérifications de l'exercice : ${enTexte(lu.verifications, ({ passees, ratees }) => `${passees} passée(s), ${ratees} ratée(s)`)}`,
+    "sorties vers les services de Kilo : pas vérifié ici, l'exercice a internet",
     `outils : ${enTexte(lu.outils, (outils) => (outils.length > 0 ? `${outils.length} : ${outils.join(" ")}` : "aucun"))}`,
   ];
 }

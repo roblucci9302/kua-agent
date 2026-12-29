@@ -270,7 +270,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   }
 }
 
-function ouvrirSuivi(journal: Journal): Suivi {
+function ouvrirSuivi(journal: Journal, client: AbortSignal): Suivi {
   const debut = performance.now()
   let note = false
   return {
@@ -278,7 +278,7 @@ function ouvrirSuivi(journal: Journal): Suivi {
     noter: (fin) => {
       if (note) return
       note = true
-      journal({ ...fin, dureeMs: Math.round(performance.now() - debut) })
+      journal({ ...fin, ...(client.aborted ? { clientParti: true } : {}), dureeMs: Math.round(performance.now() - debut) })
     },
   }
 }
@@ -313,7 +313,7 @@ export function creerPasserelle(dependances: Dependances): (requete: Request) =>
   const { connexion, horloge, journal } = outils
   const trouverRoute: TrouverRoute = connexion ? creerConnexion(connexion, horloge, journal) : async () => undefined
   return async (requete) => {
-    const suivi = ouvrirSuivi(journal)
+    const suivi = ouvrirSuivi(journal, requete.signal)
     let route: Awaited<ReturnType<TrouverRoute>>
     try {
       route = await trouverRoute(requete)
