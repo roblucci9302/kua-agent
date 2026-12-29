@@ -2,13 +2,15 @@
 # kua_change: fichier propre à Kua (banc public). Un vrai exercice de Terminal-Bench, ou celui d'exemple par le même chemin, à travers la
 # passerelle. Usage, sur un Linux de GitHub, dans cet ordre :
 #   vrai.sh preparer                       la séparation (machine.sh), sans clé
-#   vrai.sh passerelle <faux|deepseek>     pour deepseek, la clé sur l'entrée standard
+#   vrai.sh passerelle <faux|deepseek>     pour deepseek, la clé sur l'entrée standard ; un refus écrit « motif » pour les étapes d'après
 #   vrai.sh temoin | controler             cle.mjs : une clé à portée est vue ; celle-ci est hors de portée
-#   vrai.sh jouer <exercice> [--attendu <issue>]
-# Attend SORTIES et RUNNER_TEMP ; pour « jouer », KUA_MOTEUR_ARCHIVE, KUA_MOTEUR_SOMME et Harbor (outils.sh).
+#   vrai.sh jouer <kua|opencode> <exercice> [--attendu <issue>]
+#   vrai.sh sans-passage <motif>           la ligne d'un passage dont la passerelle n'est pas partie : aucun exercice, aucune clé
+# Attend SORTIES, RUNNER_TEMP et OUTIL ; pour « jouer », ce qu'écrit outils.sh, et Harbor. Pour la ligne du duel, SERIE et MODELE.
 # Rien d'un exercice n'entre dans le journal du run, qui est public : la sortie de Harbor va dans un fichier. Sont montrés son code de
 # sortie, le relevé de cle.mjs, pris avant que l'agent parte, et le compte rendu de juger-vrai.mjs, une fois la clé cherchée dedans.
-# Sortie de « jouer » : 0 issue et coût rendus, 1 sinon, 3 pas pu vérifier, 4 exercice non récupéré.
+# La ligne du duel sort par ${RUNNER_TEMP}/depot-duel, la clé cherchée ; « ligne=oui » dit alors qu'on peut la déposer.
+# Sortie de « jouer » : 0 ligne rendue et clé hors de portée, 1 sinon, 3 pas pu vérifier, 4 exercice non récupéré.
 set -euo pipefail
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROTEGES=/opt/kua-banc/kua/banc-public
@@ -17,6 +19,9 @@ DEPOT=https://github.com/harbor-framework/terminal-bench.git
 COMMIT=452bf305c6daa62fc59061d22133a7cbc7c1572e
 # Notre limite de temps pour l'agent, en secondes : un travail de GitHub s'arrête à six heures, préparation et jugement compris.
 LIMITE=10800
+# La liste de duel.mjs, dans le même ordre : un essai les compare.
+EXERCICES='gsea-proteomics ks-solver-cpp freecad-spring-clip sound-change-cascade production-planning photonic-waveguide-routing roy-polymorph-cn mvcc-lsm-compaction mp-checkpoint-consolidation cad-model atrx-vep-crispr telecom-entity-resolution'
+DEPOSABLE="${RUNNER_TEMP}/depot-duel"
 [[ "${GITHUB_ACTIONS:-}" == true ]] || { echo "seulement sur une machine de GitHub"; exit 2; }
 
 acces() {
@@ -45,26 +50,77 @@ recuperer() {
   printf '%s' "${copie}/tasks/${nom}"
 }
 
-jouer() {
-  local nom="${1:?exercice manquant}" dossier part code=0 juge=0; shift
-  case "${nom}" in
-  exemple) dossier="${ICI}/exercice" ;;
-  bun-sourcemap-leak | react-lead-form | session-window-debug)
-    dossier="$( recuperer "${nom}" )" || { echo "::error::Exercice non recupere au commit fixe"; exit 4; } ;;
-  *) echo "::error::Exercice inconnu"; exit 2 ;;
+# Qui passe, avec quoi : lu par juger-vrai.mjs et duel.mjs.
+identite() { # outil, exercice
+  export KUA_DUEL_OUTIL="$1" KUA_DUEL_EXERCICE="$2" KUA_DUEL_SERIE="${SERIE:-premier}" KUA_DUEL_MODELE="${MODELE:-faux}" KUA_DUEL_COMMIT="${GITHUB_SHA}"
+  case "$1" in
+    kua) KUA_DUEL_EMPREINTE="${KUA_MOTEUR_SOMME:?}" ;;
+    opencode) KUA_DUEL_EMPREINTE="${KUA_OPENCODE_SOMME:?}" ;;
+    *) echo "::error::Outil inconnu"; exit 2 ;;
   esac
+  export KUA_DUEL_EMPREINTE
+}
+
+passerelle() {
+  local modele="${1:?modele manquant}" code=0
+  sudo "${PROTEGES}/machine.sh" passerelle "${modele}" "${OUTIL:?}" || code=$?
+  case "${code}" in
+    0) return 0 ;;
+    5) echo "motif=reserve" >> "${GITHUB_OUTPUT}" ;;
+    *) echo "motif=passerelle" >> "${GITHUB_OUTPUT}" ;;
+  esac
+  exit "${code}"
+}
+
+# Rien qu'une constante de duel.mjs et notre identité : aucun exercice n'a tourné, et aucune passerelle ne pourrait y chercher sa clé.
+sans_passage() {
+  identite "${OUTIL:?}" "${EXERCICE:?}"
+  mkdir -p "${DEPOSABLE}"
+  node "${ICI}/duel.mjs" sans-passage "${1:?motif manquant}" "${DEPOSABLE}/ligne-duel.json" | tee -a "${GITHUB_STEP_SUMMARY}"
+  echo "ligne=oui" >> "${GITHUB_OUTPUT}"
+}
+
+# Le compte rendu et la ligne du duel, cherchés ensemble par la passerelle, qui s'arrête après.
+publier() { # compte rendu, ligne
+  local -a pieces=( "$1" )
+  [[ ! -s "$2" ]] || pieces+=( "$2" )
+  sudo "${PROTEGES}/machine.sh" publier "${pieces[@]}" | tee -a "${GITHUB_STEP_SUMMARY}"
+  [[ -s "$2" ]] || return 0
+  mkdir -p "${DEPOSABLE}"
+  cp "${PUBLIC}/depot/ligne-duel.json" "${DEPOSABLE}/ligne-duel.json"
+  echo "ligne=oui" >> "${GITHUB_OUTPUT}"
+}
+
+jouer() {
+  local outil="${1:?outil manquant}" nom="${2:?exercice manquant}" dossier part agent code=0 juge=0 rendu="${RUNNER_TEMP}/compte-rendu.txt"; shift 2
+  export KUA_DUEL_LIGNE="${RUNNER_TEMP}/ligne-duel.json"
+  identite "${outil}" "${nom}"
+  case "${outil}" in kua) agent=agent_kua:AgentKua ;; opencode) agent=agent_opencode:AgentOpenCode ;; esac
+  rm -f "${KUA_DUEL_LIGNE}"
+  if [[ "${nom}" == exemple ]]; then
+    dossier="${ICI}/exercice"
+  elif [[ " ${EXERCICES} " == *" ${nom} "* ]]; then
+    if ! dossier="$( recuperer "${nom}" )"; then
+      echo "::error::Exercice non recupere au commit fixe"
+      node "${ICI}/duel.mjs" sans-passage recuperation "${KUA_DUEL_LIGNE}" > "${rendu}"
+      publier "${rendu}" "${KUA_DUEL_LIGNE}"
+      exit 4
+    fi
+  else
+    echo "::error::Exercice inconnu"; exit 2
+  fi
   acces
   # Harbor multiplie la limite de l'exercice : la part qui la ramène à la nôtre, ou 1 si elle est déjà plus courte.
   part="$( python3 -I -c 'import sys, tomllib; print(min(1.0, float(sys.argv[2]) / tomllib.load(open(sys.argv[1], "rb"))["agent"]["timeout_sec"]))' "${dossier}/task.toml" "${LIMITE}" )"
-  PYTHONPATH="${ICI}" "${RUNNER_TEMP}/harbor/bin/harbor" run -p "${dossier}" --agent agent_kua:AgentKua -m banc/deepseek \
+  PYTHONPATH="${ICI}" "${RUNNER_TEMP}/harbor/bin/harbor" run -p "${dossier}" --agent "${agent}" -m banc/deepseek \
     -o "${SORTIES}" --job-name "${nom}" -k 1 -n 1 -y --agent-timeout-multiplier "${part}" > "${SORTIES}/harbor-${nom}.txt" 2>&1 < /dev/null || code=$?
   echo "harbor : sortie ${code}"
   echo "::group::Controle de la cle, dans la machine de l'exercice"
   cat "${SORTIES}/controle-cle.txt" 2> /dev/null || echo "non joue"
   echo "::endgroup::"
-  # Une panne de Kua peut faire sortir Harbor en erreur : le juge lit le dossier et le journal de la passerelle, et lui seul conclut.
-  node "${ICI}/juger-vrai.mjs" "${SORTIES}/${nom}" "${PUBLIC}/passerelle.jsonl" "${nom}" "$@" > "${RUNNER_TEMP}/compte-rendu.txt" || juge=$?
-  sudo "${PROTEGES}/machine.sh" publier "${RUNNER_TEMP}/compte-rendu.txt" | tee -a "${GITHUB_STEP_SUMMARY}"
+  # Une panne de l'outil peut faire sortir Harbor en erreur : le juge lit le dossier et le journal de la passerelle, et lui seul conclut.
+  node "${ICI}/juger-vrai.mjs" "${SORTIES}/${nom}" "${PUBLIC}/passerelle.jsonl" "${SORTIES}/controle-cle.txt" "${nom}" "$@" > "${rendu}" || juge=$?
+  publier "${rendu}" "${KUA_DUEL_LIGNE}"
   exit "${juge}"
 }
 
@@ -72,9 +128,10 @@ GESTE="${1:-}"
 [[ $# -eq 0 ]] || shift
 case "${GESTE}" in
   preparer) sudo bash "${ICI}/machine.sh" preparer "$( cd "${ICI}/../.." && pwd )" "$( dirname "$( dirname "$( realpath "$( command -v node )" )" )" )" ;;
-  passerelle) sudo "${PROTEGES}/machine.sh" passerelle "$@" ;;
+  passerelle) passerelle "$@" ;;
   temoin) acces; node "${PROTEGES}/cle.mjs" temoin ;;
   controler) acces; node "${PROTEGES}/cle.mjs" essai ;;
   jouer) jouer "$@" ;;
-  *) echo "Usage : vrai.sh preparer | passerelle | temoin | controler | jouer"; exit 2 ;;
+  sans-passage) sans_passage "$@" ;;
+  *) echo "Usage : vrai.sh preparer | passerelle | temoin | controler | jouer | sans-passage"; exit 2 ;;
 esac
