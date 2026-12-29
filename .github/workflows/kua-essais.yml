@@ -486,6 +486,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: node --test kua/vrai-modele/essais/chercher-cle.test.mjs kua/vrai-modele/essais/credit.test.mjs kua/vrai-modele/essais/juger.test.mjs kua/vrai-modele/essais/capacites.test.mjs kua/vrai-modele/essais/difficiles.test.mjs kua/vrai-modele/essais/evolution.test.mjs kua/vrai-modele/essais/lancement.test.mjs kua/vrai-modele/essais/passerelle.test.mjs kua/vrai-modele/essais/workflow.test.mjs
 
+      # Deux modeles dans le meme lancement : la fiche des equipes lit ces deux noms d'etape.
+      - name: "Equipe de modeles : table, plafond, reglage et refus"
+        if: ${{ !cancelled() }}
+        run: node --test kua/vrai-modele/essais/equipe.test.mjs
+
+      - name: "Equipe de modeles : rien de delegue n'est pas juge"
+        if: ${{ !cancelled() }}
+        run: node --test kua/vrai-modele/essais/equipe-delegue.test.mjs
+
       # Certains executent les projets temoins du depot, jamais un projet ecrit par une IA.
       - name: Essais de la mesure de qualite
         if: ${{ !cancelled() }}

@@ -22,9 +22,11 @@ test("modèle : chaque choix vient de la table, avec son plafond ; le faux ne jo
     ["haiku", "Claude Haiku 5.5", 1, true], ["sonnet", "Claude Sonnet 5.6", 3, true], ["opus", "Claude Opus 5.6", 5, true], ["fable", "Claude Fable 5.2", 8, true],
     ["luna", "GPT-6 Luna (OpenRouter)", 1, true], ["gemini", "Gemini 3.8 Flash (OpenRouter)", 2, true], ["deepseek", "DeepSeek V4.1 Flash (OpenRouter)", 1, true],
     ["qwen", "Qwen4 Max (OpenRouter)", 2, true], ["glm", "GLM 5.3 (OpenRouter)", 6, true], ["grok", "Grok 4.7 (OpenRouter)", 2.5, true],
+    // Une équipe porte le nom du modèle qui dirige ; ses règles sont dans equipe.test.mjs.
+    ["sonnet-haiku", "Claude Sonnet 5.6", 2, true],
   ]);
   assert.deepEqual([choisir(FAUX).reel, choisir(FAUX).modele.nom], [false, "Claude Haiku 5.5"]);
-  for (const nom of ["reel", "", "constructor", undefined, idDe("Claude Opus 5.6")]) assert.throws(() => choisir(nom), /modèle inconnu.*faux, haiku, sonnet, opus, fable/);
+  for (const nom of ["reel", "", "constructor", undefined, idDe("Claude Opus 5.6")]) assert.throws(() => choisir(nom), /modèle inconnu.*faux, faux-equipe, haiku, sonnet, opus, fable/);
 });
 
 test("table du banc : prix complets, qui ne baissent jamais d'un palier à l'autre, et plafonds qui suffisent sans dépasser le crédit", () => {
@@ -116,7 +118,7 @@ test("aucun outil du banc n'écrit le nom d'un modèle : ils le lisent dans les 
   const code = (fichier) => readFileSync(join(OUTILS, fichier), "utf8").replace(/^\s*(\/\/|#).*$/gm, "");
   const nommes = (texte) => noms.filter((nom) => new RegExp(`\\b${nom}\\b`, "i").test(texte));
   assert.deepEqual(nommes("const x = 'Claude Haiku 5.5'"), ["haiku", "Claude Haiku 5.5"]);
-  for (const fichier of ["lancement.mjs", "passerelle.mjs", "credit.mjs", "jouer.mjs", "juger.mjs", "rapport.mjs", "faux-anthropic.mjs", "taches.mjs", "commun.sh", "demarrer-passerelle.sh", "seance.sh"]) {
+  for (const fichier of ["lancement.mjs", "passerelle.mjs", "credit.mjs", "jouer.mjs", "juger.mjs", "rapport.mjs", "verifier-equipe.mjs", "consigne-equipe.md", "faux-anthropic.mjs", "taches.mjs", "commun.sh", "demarrer-passerelle.sh", "seance.sh"]) {
     assert.deepEqual(nommes(code(fichier)), [], fichier);
   }
 });
