@@ -20,6 +20,9 @@ export function estFichierDeSecrets(nom: string) {
   return FICHIERS.test(petit) && !MODELE_A_REMPLIR.test(petit)
 }
 
+/** Ébauche, le temps d'écrire les essais. */
+export const estCheminDeSecrets = (_relatif: string) => false
+
 const JOKERS = /^(\**)([^*?]*)(\**)$/
 /** Sous un joker, un motif ne nomme un fichier de secrets que s'il en dit la sorte : `*.env` oui, `*.json` non. */
 const SORTES = /^(?:\.env|\.pem|\.key|\.npmrc|credentials|service-account)/
