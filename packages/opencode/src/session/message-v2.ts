@@ -41,6 +41,7 @@ import { CodexAuthExpiredError } from "@/kilocode/provider/codex-refresh" // kil
 import { KiloSessionMessageOrder } from "@/kilocode/session/message-order" // kilocode_change
 import { KiloPartLifecycle } from "@/kilocode/session/part-lifecycle" // kilocode_change
 import * as TextStream from "@/kilocode/text-stream" // kilocode_change
+import { marqueDeCoupure } from "@/kua/resume-fidele" // kua_change
 import { BoardNotice } from "@/kilocode/board/notice" // kilocode_change
 import { Effect, Schema } from "effect"
 
@@ -84,7 +85,7 @@ function truncateToolOutput(text: string, maxChars?: number) {
   // kilocode_change start - avoid persisting malformed Unicode in compacted tool output
   const sliced = TextStream.safeSlice(text, maxChars)
   const omitted = text.length - sliced.length
-  return `${sliced}\n[Tool output truncated for compaction: omitted ${omitted} chars]`
+  return `${sliced}\n${marqueDeCoupure(omitted)}` // kua_change: says the cut is for the summary only
   // kilocode_change end
 }
 

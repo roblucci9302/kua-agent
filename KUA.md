@@ -563,6 +563,10 @@ Ajouté :
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
   zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits, une liste reformulée, le même fichier relu ailleurs) arrêtent le tour (essais
   `test/kua/longs-travaux.test.ts`).
+- Résumé fidèle : une sortie coupée pour le résumé le dit exactement, et l'IA qui résume apprend quelles étapes sont gardées
+  après lui, avec leurs appels (`src/kua/resume-fidele.ts`, appelé par `session/compaction.ts`, `session/message-v2.ts` et
+  `kilocode/session/compaction-chunks.ts`). Essai de Kilo adapté : `session/message-v2.test.ts` (texte de la coupure).
+  Essais : `test/kua/resume-fidele.test.ts`.
 - Réessayer (N5a) : `packages/kilo-vscode/webview-ui/src/kua/reprise.ts` et
   `packages/opencode/src/kua/reprise.ts`, la même règle des deux côtés : un tour fini sur une erreur
   `APIError` marquée réessayable ou de statut 5xx (ce que `session/retry.ts` réessaie), ses

@@ -25,6 +25,7 @@ import { KiloCompactionChunks } from "@/kilocode/session/compaction-chunks"
 import { SessionExport } from "@/kilocode/session-export"
 import { KiloSession } from "@/kilocode/session"
 // kilocode_change end
+import { etapesGardees, marqueDeCoupure } from "@/kua/resume-fidele" // kua_change
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { SessionEvent } from "@opencode-ai/core/session/event" // kilocode_change
@@ -61,7 +62,9 @@ type CompletedCompaction = {
 }
 
 const truncate = (value: string) =>
-  value.length <= TOOL_OUTPUT_MAX_CHARS ? value : `${value.slice(0, TOOL_OUTPUT_MAX_CHARS)}\n[truncated]`
+  value.length <= TOOL_OUTPUT_MAX_CHARS
+    ? value
+    : `${value.slice(0, TOOL_OUTPUT_MAX_CHARS)}\n${marqueDeCoupure(value.length - TOOL_OUTPUT_MAX_CHARS)}` // kua_change: the summarizer read "[truncated]" as a truncated file
 
 const serialize = (message: SessionV1.WithParts) => {
   if (message.info.role === "user") {
@@ -448,16 +451,23 @@ const layer = Layer.effect(
       const msgs = structuredClone(selected.head)
       yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
       const conversation = msgs.map(serialize).filter(Boolean).join("\n\n")
+      // kua_change start: the steps kept after the summary are unknown to the summarizer, which then reports nothing was done.
+      // Same plugin transform as the history, so that nothing it hides leaves through this list.
+      const gardes = structuredClone(available.slice(selected.head.length))
+      if (gardes.length) yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: gardes })
+      const suite = etapesGardees(gardes)
+      // kua_change end
       // kilocode_change start - rerender upstream prompt after payload stripping or chunk reduction
       const render = (context: string[]) => {
         if (compacting.prompt)
           return [
             compacting.prompt,
             ...(context.length ? ["The following is the conversation history:", ...context] : []),
+            suite, // kua_change
           ]
             .filter(Boolean)
             .join("\n\n")
-        return [buildPrompt({ previousSummary, context }), ...compacting.context].filter(Boolean).join("\n\n")
+        return [buildPrompt({ previousSummary, context }), ...compacting.context, suite].filter(Boolean).join("\n\n") // kua_change: suite
       }
       const nextPrompt = render(conversation ? [conversation] : [])
       // kilocode_change end

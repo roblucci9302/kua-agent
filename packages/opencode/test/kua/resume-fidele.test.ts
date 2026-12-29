@@ -155,7 +155,7 @@ describe("kua resume fidele", () => {
             )
             const [demande] = vu.demandes
             expect(vu.fin).toBe("continue")
-            expect(demande).toContain("Shortened for this summary only: 3000 more characters are not shown.")
+            expect(demande).toContain("Shortened for this summary only: omitted 3000 chars.")
             expect(demande).toContain("The agent received more than is shown here.")
             expect(demande).not.toContain("[truncated]")
             expect(demande).toContain("<kept-steps>")
@@ -250,7 +250,7 @@ describe("kua resume fidele", () => {
             const vu = yield* resumer(anciens, [{ outil: "write", entree: { filePath: "/projet/neuf.ts" } }], 20)
             expect(vu.fin).toBe("continue")
             expect(vu.demandes.length).toBeGreaterThan(1)
-            expect(vu.demandes[0]).toContain("Shortened for this summary only: 3000 more characters are not shown.")
+            expect(vu.demandes[0]).toContain("Shortened for this summary only: omitted 3000 chars.")
             expect(vu.demandes.at(-1)).toContain("- write: /projet/neuf.ts")
           }),
         { config: config({ context: 20_000, output: 2_000 }) },
