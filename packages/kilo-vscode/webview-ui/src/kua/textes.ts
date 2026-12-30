@@ -195,6 +195,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.seul": "Tu as refusé cette action.",
     "kua.refus.arrete.agent": "Cet agent a été arrêté.",
     "kua.refus.arrete.outil": "Arrêté avant la fin.",
+    "kua.refus.outil": "L'agent n'a pas l'outil « {{outil}} » dans ce mode. Rien n'a été fait.",
     // Sous le refus qui a arrêté l'agent (kua/autre-solution.tsx). « demande » part comme un message de l'utilisateur.
     "kua.apresRefus.commande": "Cette commande n'a pas été lancée. Dis-moi quoi faire à la place, ou demande une autre solution.",
     "kua.apresRefus.outil": "L'agent s'est arrêté là. Dis-moi quoi faire à la place, ou demande une autre solution.",
@@ -227,6 +228,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.seul": "You denied this action.",
     "kua.refus.arrete.agent": "This agent was stopped.",
     "kua.refus.arrete.outil": "Stopped before the end.",
+    "kua.refus.outil": "The agent does not have the “{{outil}}” tool in this mode. Nothing was done.",
     "kua.apresRefus.commande": "This command was not run. Tell me what to do instead, or ask for another solution.",
     "kua.apresRefus.outil": "The agent stopped there. Tell me what to do instead, or ask for another solution.",
     "kua.apresRefus.bouton": "Another solution",

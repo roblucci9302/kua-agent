@@ -791,6 +791,8 @@ Modifié :
   (`core/src/v1/permission.ts`, non modifié) : `packages/kilo-ui/src/kua/refus.ts`, textes `kua.refus.*` de
   `webview-ui/src/kua/textes.ts`, appel dans `kilo-ui/src/components/message-part.tsx` (`kua_change`).
   `kilo-ui/src/styles/kua/kua-carte-erreur.css` : le message d'une carte sans titre se replie au lieu d'être coupé.
+  Un outil que l'agent n'a pas dans ce mode (« edit » en mode Ask) se dit aussi dans la langue de l'utilisateur, au lieu de la phrase
+  de la bibliothèque ; le modèle, lui, lit toujours celle-ci, avec la liste de ses outils.
 - Le composeur (N3) : `packages/kilo-vscode/webview-ui/src/context/language.tsx`, l'import de
   `../kua/textes`, lu en premier par `t` (`modeleKua`, `kua_change`).
   `webview-ui/src/components/shared/ModeSwitcher.tsx` : `formatAgentLabel` et le repli « Code » du

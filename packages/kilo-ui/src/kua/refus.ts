@@ -33,6 +33,9 @@ const RESEAU_REGLE = "This command was not run: the user turned off or limited t
 /** Le dossier d'un programme en arrière-plan n'existe plus (`preparer`, opencode/src/kua/bac-arriere-plan.ts). */
 const DISPARU = /This command was not run: the folder "(.*)" it runs in no longer exists\./
 
+/** L'agent demande un outil qu'il n'a pas : le mode le lui retire, ou il n'existe pas (`NoSuchToolError`, paquet `ai`). */
+const OUTIL_ABSENT = /^Model tried to call unavailable tool '([^']+)'\. /
+
 /** Arrêtés avec les autres, par Stop ou par un refus (opencode/src/tool/task.ts et session/processor.ts). */
 const ARRETES: Readonly<Record<string, string>> = {
   "Task cancelled by the user": "arrete.agent",
@@ -59,6 +62,8 @@ function lire(erreur: string): Lu | undefined {
   if (erreur.includes(RESEAU_REGLE)) return ["reseau"]
   const dossier = DISPARU.exec(erreur)?.[1]
   if (dossier !== undefined) return ["disparu", { dossier }]
+  const outil = OUTIL_ABSENT.exec(erreur)?.[1]
+  if (outil !== undefined) return ["outil", { outil }]
   const arrete = ARRETES[erreur]
   if (arrete !== undefined) return [arrete]
   const refus = REFUS.exec(erreur)
