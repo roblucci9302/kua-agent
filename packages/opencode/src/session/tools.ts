@@ -138,6 +138,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             ...req,
             sessionID: input.session.id,
             tool: { messageID: input.processor.message.id, callID: options.toolCallId },
+            signal: options.abortSignal, // kua_change: Stop closes the request
           },
           // kua_change: start - M12c-a, then the files of secrets that the user let this very call show
           noter: (issue, regles) => {

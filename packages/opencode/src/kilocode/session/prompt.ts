@@ -373,7 +373,7 @@ export namespace KiloSessionPrompt {
     origins?: PermissionProvenance.Origins
     agent: Agent.Info
     session: Session.Info
-    request: Omit<Permission.AskInput, "ruleset" | "hardRuleset" | "projet"> // kua_change: M12b-2, `projet`
+    request: Omit<Permission.AskInput, "ruleset" | "hardRuleset" | "projet"> // kua_change: M12b-2, `projet`; `signal` comes with it
     noter?: (issue: Permission.AskOutcome, regles: readonly Permission.Rule[]) => void // kua_change: M12c-a, what the approval below does not say
   }) {
     const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent

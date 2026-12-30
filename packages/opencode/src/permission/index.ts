@@ -20,6 +20,7 @@ import { drainCovered } from "@/kilocode/permission/drain"
 import { ReadPermission } from "@/kilocode/permission/read"
 import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // kilocode_change
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
+import { KuaAccord } from "@/kua/accord-coupe" // kua_change: a stopped turn leaves no open request
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { refus } from "@/kua/reglages-illisibles" // kua_change
 import { suffit } from "@/kua/pages" // kua_change: M12c-2
@@ -58,6 +59,7 @@ export type AskInput = PermissionV1.AskInput & {
   projet?: ReadonlyArray<PermissionV1.Ruleset> // kua_change: M12b-2, lists that can only ask or deny on top (`Droits`)
   ligne?: string // kua_change: M12c-c, the whole line a command comes from
   regles?: Rule[] // kua_change: filled with each rule that let a pattern through, whatever answers for the others
+  signal?: AbortSignal // kua_change: the work that asks; once stopped, it asks nothing and no answer counts
 }
 // kilocode_change end
 
@@ -275,7 +277,8 @@ const layer = Layer.effect(
     const ask = Effect.fn("Permission.ask")(function* (input: AskInput) {
       const { approved, pending } = yield* InstanceState.get(state)
       // kilocode_change start
-      const { ruleset, hardRuleset, projet, ligne, regles = [], ...request } = input // kua_change: M12b-2, `projet`; M12c-a, `regles`; M12c-c, `ligne`
+      const { ruleset, hardRuleset, projet, ligne, regles = [], signal, ...request } = input // kua_change: M12b-2, `projet`; M12c-a, `regles`; M12c-c, `ligne`
+      yield* KuaAccord.siArrete(signal) // kua_change
       const s = yield* InstanceState.get(state)
       const local = s.session[request.sessionID] ?? []
       // kilocode_change end
@@ -390,7 +393,17 @@ const layer = Layer.effect(
       yield* events.publish(Event.Asked, info) // kilocode_change - was bus.publish
       // kilocode_change start - was `return yield* Effect.ensuring(...)`; report the manual decision to callers
       yield* Effect.ensuring(
-        Deferred.await(deferred),
+        // kua_change: start - a stopped turn closes its request, and the screen is told; an answer already did both
+        KuaAccord.attendre(
+          Deferred.await(deferred),
+          Effect.suspend(() =>
+            pending.delete(id)
+              ? events.publish(Event.Replied, { sessionID: info.sessionID, requestID: id, reply: "reject" }).pipe(Effect.asVoid)
+              : Effect.void,
+          ),
+          signal,
+        ),
+        // kua_change: end
         Effect.sync(() => {
           pending.delete(id)
         }),

@@ -906,6 +906,12 @@ Modifié :
     réseau filtré.
   - Essais : `kua secrets regles`, `kua secrets fichiers`, `kua secrets projet`, `kua projet : verificateurs`.
 
+- Une demande d'accord ne survit pas au travail qui l'a posée (voie stricte) : quand un travail est arrêté, ses cartes se
+  ferment, celles des agents qu'il a envoyés aussi, et plus aucune réponse ne le fait repartir ; il ne peut plus en poser de
+  nouvelle. Les autres conversations gardent les leurs. Module : `packages/opencode/src/kua/accord-coupe.ts`. Modifié
+  (`kua_change`) : `permission/index.ts` (`signal`), `session/tools.ts` (le signal du tour). Essais :
+  `test/kua/accord-coupe.test.ts` (`kua accord d'un travail arrêté`).
+
 - Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent
   refusé, celui qui l'a envoyé et ses frères, à toute profondeur. Module : `packages/opencode/src/kua/refus-famille.ts`. La
   pause est posée sur la famille avant que l'agent n'apprenne le refus : un message ou une commande « / » envoyés juste après
