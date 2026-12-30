@@ -220,6 +220,9 @@ export function installerConversation(banc) {
     if (!juger("clic sur l'historique", "cliqué", bouton ? "cliqué" : "bouton introuvable", bouton)) return resultats;
     const deux = await attendreCondition(client, `(() => { const t = ${TITRES_LUS}; return ${JSON.stringify(TITRES)}.every((x) => t.includes(x)); })()`, DELAI_FAIT_MS);
     if (!juger("l'historique montre les deux conversations", TITRES.join(", "), (await client.evaluer(TITRES_LUS)).join(", ") || "aucune", deux)) return resultats;
+    // Le service de sessions en ligne de l'amont est coupé : rien n'y mène.
+    const enLigne = await client.evaluer(`(${DOC_AGENT}?.querySelector('.history-view')?.textContent ?? '').match(/cloud/i)?.[0] ?? null`);
+    juger("aucun bouton vers un service en ligne", "aucun", enLigne ? `« ${enLigne} »` : "aucun", !enLigne);
     await banc.imageDe(etat, contexte.options, "historique");
 
     // Témoin : rien n'est tapé dans la recherche.

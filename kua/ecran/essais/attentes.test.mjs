@@ -53,6 +53,14 @@ test("capture : une vue qui ne se dessine pas est dite", async () => {
 test("capture : un écran qui bouge encore au bout du délai est dit", async () => {
   assert.match(await seance({ immobile: false }).attendre(700), /bouge/);
 });
+test("capture : ce qui bouge est nommé, dix au plus, sans ce qui tourne sans fin", () => {
+  const animation = (nom, classe, iterations = 1) => ({ animationName: nom, playState: "running",
+    effect: { target: { tagName: "DIV", className: classe }, getComputedTiming: () => ({ iterations }) } });
+  const nommer = (status, animations) => evaluer(banc.EXPR_CE_QUI_BOUGE, { fonts: { status }, getAnimations: () => animations });
+  assert.equal(nommer("loaded", [animation("paraitre", "carte neuve"), animation("tourne", "rond", Infinity)]), "paraitre sur div.carte.neuve");
+  assert.equal(nommer("loading", []), "polices");
+  assert.equal(nommer("loaded", Array.from({ length: 30 }, (_, i) => animation(`a${i}`, "x"))).split(", ").length, 10);
+});
 test("capture : « immobile » attend les polices et les animations qui finissent, pas celles qui tournent sans fin", () => {
   const animation = (iterations) => ({ playState: "running", effect: { getComputedTiming: () => ({ iterations }) } });
   const juger = (status, animations) => evaluer(banc.EXPR_IMMOBILE, { fonts: { status }, getAnimations: () => animations });
