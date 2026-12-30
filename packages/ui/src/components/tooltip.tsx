@@ -1,5 +1,5 @@
 import { Tooltip as KobalteTooltip } from "@kobalte/core/tooltip"
-import { children, createEffect, Match, onCleanup, Show, splitProps, Switch, type JSX } from "solid-js" // kilocode_change
+import { createEffect, Match, onCleanup, Show, splitProps, Switch, type JSX } from "solid-js" // kilocode_change
 import type { ComponentProps } from "solid-js"
 import { createStore } from "solid-js/store"
 
@@ -49,10 +49,6 @@ export function Tooltip(props: TooltipProps) {
     "ignoreSafeArea",
     "value",
   ])
-
-  // kua_change: gardé d'une branche à l'autre du Switch. Reconstruit, un menu ouvert dedans se refermait dès que l'infobulle
-  // devenait active (au démarrage, les raccourcis arrivent après l'écran).
-  const contenu = children(() => local.children)
 
   const close = () => setState("open", false)
 
@@ -107,7 +103,7 @@ export function Tooltip(props: TooltipProps) {
 
   return (
     <Switch>
-      <Match when={local.inactive || !local.value}>{/* kilocode_change */}{contenu() /* kua_change */}</Match>
+      <Match when={local.inactive || !local.value}>{/* kilocode_change */}{local.children}</Match>
       <Match when={true}>
         <KobalteTooltip
           gutter={4}
@@ -140,7 +136,7 @@ export function Tooltip(props: TooltipProps) {
             onPointerLeave={leave}
             onFocusOut={() => requestAnimationFrame(() => drop())}
           >
-            {contenu() /* kua_change */}
+            {local.children}
           </KobalteTooltip.Trigger>
           {/* kilocode_change start - only mount portal and content when open or forced open to avoid style computation when hidden */}
           <Show when={local.forceOpen || state.open}>

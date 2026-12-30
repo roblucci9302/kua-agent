@@ -1,6 +1,6 @@
 // kua_change: « une phrase donne une commande posée dans le terminal » (src/kua/commande-terminal.ts), face à un éditeur
 // imité et à un faux moteur sur cette machine. Ce qui se juge : ce qui part vers un terminal, et rien d'autre.
-import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import * as vscode from "vscode"
 import { commandeSure, SIGNES_MAX } from "../../../src/kua/commande-sure"
 import { enregistrerCommandeTerminal } from "../../../src/kua/commande-terminal"
@@ -11,6 +11,17 @@ type Corps = { phrase: string; systeme: string; shell: string }
 type Recue = { entetes: Headers; corps: Corps; signal: AbortSignal }
 const serveurs: { stop: (force?: boolean) => void }[] = []
 afterEach(() => serveurs.splice(0).forEach((serveur) => serveur.stop(true)))
+
+// La langue de l'éditeur imité, partagé par toute la suite : un autre fichier d'essais peut y laisser ses réglages.
+const avant = { lire: vscode.workspace.getConfiguration, langue: vscode.env.language }
+beforeEach(() => {
+  Object.assign(vscode.workspace, { getConfiguration: () => ({ get: (_nom: string, defaut?: unknown) => defaut }) })
+  Object.assign(vscode.env, { language: "en" })
+})
+afterEach(() => {
+  Object.assign(vscode.workspace, { getConfiguration: avant.lire })
+  Object.assign(vscode.env, { language: avant.langue })
+})
 
 function moteur(repondre: (recue: Recue) => Response | Promise<Response>) {
   const recues: Recue[] = []
@@ -425,7 +436,7 @@ describe("kua commande de terminal, pose", () => {
     const generer = () => Promise.reject({ message: "No changes found to generate a commit message for" })
     // as : l'éditeur imité de la suite, dont l'essai pose ce qui manque.
     const fenetre = vscode.window as unknown as Record<string, unknown>
-    const avant = { avancer: fenetre.withProgress, langue: vscode.env.language }
+    const avancer = fenetre.withProgress
     const espions = [
       spyOn(vscode.window, "showErrorMessage").mockImplementation((async (texte: string) => void dits.push(texte)) as never),
       spyOn(vscode.commands, "registerCommand").mockImplementation((_nom, geste) => {
@@ -444,8 +455,7 @@ describe("kua commande de terminal, pose", () => {
       expect(dits).toEqual([translate("fr", "kua.commit.rien")])
     } finally {
       espions.forEach((espion) => espion.mockRestore())
-      fenetre.withProgress = avant.avancer
-      Object.assign(vscode.env, { language: avant.langue })
+      fenetre.withProgress = avancer
     }
   })
 })
