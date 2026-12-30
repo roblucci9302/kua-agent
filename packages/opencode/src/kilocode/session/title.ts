@@ -19,7 +19,7 @@ const TOOL_CHARS = 500
 /** Max tool result excerpts included in the title context. */
 const TOOL_LIMIT = 2
 /** A single first user message at or above this length is enough to attempt a title. */
-const MIN_CHARS = 200
+const MIN_CHARS = 20 // kua_change: 200 laissait « Nouvelle conversation » partout ; un salut attend encore
 /** Cap on tracked sessions. Oldest entries are dropped first. */
 const MAX_TRACKED = 2_048
 
