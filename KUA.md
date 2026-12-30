@@ -433,6 +433,10 @@ Ajouté :
   Kilo, il part en entier et `test/kua/demande-legere.test.ts` rougit en nommant l'outil (pour une description
   entière, le message donne l'empreinte reçue ; pour un champ, l'ancienne seulement). Une famille d'outils par fichier de `courts/` : en retirer une, c'est annuler son commit.
   Les consignes du tableau partagé partent aussi en court (`kua_change`, `session/prompt.ts`).
+- `packages/opencode/src/kua/texte-commun.ts` : pour la bibliothèque d'Anthropic (dont notre passerelle vers Claude), le
+  texte système part en deux blocs, le commun à tous les projets (âme, consignes de l'agent ou du modèle) puis le reste,
+  pour que la mémoire du fournisseur relise le premier d'un projet à l'autre ; les autres IA gardent un seul bloc. Un appel
+  (`kua_change`, `session/llm/request.ts`). Essai : `test/kua/texte-commun.test.ts`.
 - `packages/opencode/src/kua/consignes-modele.ts` : ce que le moteur envoie au modèle, dans l'application seulement
   (`KILO_CLIENT=vscode`). Kua s'y présente une fois, ni Kilo ni ses adresses n'y paraissent, la liste des tâches n'est
   demandée qu'à plusieurs étapes et l'outil `suggest` n'est pas proposé. Les fichiers de Kilo ne sont pas réécrits (ils
