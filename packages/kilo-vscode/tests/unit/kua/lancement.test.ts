@@ -12,7 +12,7 @@ import { accueil } from "../../../webview-ui/src/kua/accueil"
 const RACINE = path.resolve(import.meta.dir, "../../..")
 /** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
 const LIMITE_PAGE = 7_150_000
-const LIMITE_EXTENSION = 5_300_000
+const LIMITE_EXTENSION = 5_097_000
 
 let construit: boolean | undefined
 /** Le paquet livré, construit une fois pour tout le fichier. */
