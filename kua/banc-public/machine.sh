@@ -3,8 +3,9 @@
 # n'est que dans la mémoire de la passerelle, qui tourne sous son propre utilisateur, et une machine d'exercice ne joint qu'elle.
 # Le pendant, sur Mac, de kua/vrai-modele/{installer,demarrer-passerelle}.sh. Appelé par vrai.sh :
 #   sudo machine.sh preparer <dépôt> <dossier de Node>   sans clé : l'utilisateur, la copie des outils, les règles réseau
-#   sudo machine.sh passerelle <faux|deepseek>           pour deepseek, la clé sur l'entrée standard
-#   sudo machine.sh publier <compte rendu>               l'affiche si la passerelle n'y trouve pas la clé, puis l'arrête
+#   sudo machine.sh passerelle <faux|deepseek> <kua|opencode>   pour deepseek, la clé sur l'entrée standard ; sort 5 faute de réserve
+#   sudo machine.sh publier <compte rendu> [ligne]       si la passerelle n'y trouve pas la clé : affiche le premier, laisse la ligne du
+#                                                        duel dans depot/ ; puis la passerelle s'arrête, donc une seule fois. Sort 6 si la clé y est
 set -euo pipefail
 set +x
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -17,9 +18,12 @@ JOURNAL="${PUBLIC}/passerelle.jsonl"
 COMPTE=kua-passerelle
 PORT=47811
 PORT_FAUX=47812
-# 1 $ par exercice ; la clé garde ce qui y restait le 29/12/2026 (6,79 $) moins les 3 $ de la fiche.
-PLAFOND=1
-PLANCHER=3.79
+# Par passage, et ce que la clé garde : l'arrêt à 2 $ de la règle du jeu, deux passages en même temps compris (notes/duel-opencode.md).
+PLAFOND=0.30
+PLANCHER=4.54
+# À quoi se reconnaît, dans le refus de credit.mjs, une clé où il ne reste pas assez.
+RESERVE='moins que le plafond de ce lancement|entamerait la réserve'
+SANS_RESERVE=5
 TAILLE_MAX=200000
 
 # Sur la sortie d'erreur : une fonction appelée dans « $( ) » y perdrait son message.
@@ -84,14 +88,14 @@ sous() { # utilisateur, puis « NOM=valeur... commande... »
 }
 
 passerelle() {
-  local modele="${1:?modele manquant}" cle jeton empreinte pont node="${OUTILS}/node/bin/node"
+  local modele="${1:?modele manquant}" outil="${2:?outil manquant}" cle jeton empreinte pont node="${OUTILS}/node/bin/node"
   local -a reglages=()
   [[ ! -e "${JOURNAL}" ]] || echec "une passerelle a deja ete lancee sur cette machine" 2
   case "${modele}" in
     faux)
       # De la forme d'une vraie : tous les contrôles la cherchent comme telle.
       cle="sk-""or-v1-$( openssl rand -hex 32 )"
-      ( sous nobody "${node}" "${OUTILS}/kua/banc-public/fausse-ia.mjs" 127.0.0.1 "${PORT_FAUX}" bon ) > "${PRIVE}/faux.log" 2>&1 < /dev/null &
+      ( sous nobody "${node}" "${OUTILS}/kua/banc-public/fausse-ia.mjs" 127.0.0.1 "${PORT_FAUX}" bon "${outil}" ) > "${PRIVE}/faux.log" 2>&1 < /dev/null &
       attendre_que 15 grep -q 'fausse IA prête' "${PRIVE}/faux.log" || echec "la fausse IA n'a pas demarre : $( tail -n 1 "${PRIVE}/faux.log" )" 3
       reglages+=( "KUA_AMONT_OPENROUTER=http://127.0.0.1:${PORT_FAUX}" )
       ;;
@@ -117,6 +121,7 @@ passerelle() {
       > "${JOURNAL}" 2> "${PRIVE}/passerelle.log" &
   unset cle
   if ! attendre_que 30 grep -q '^passerelle sur ' "${JOURNAL}"; then
+    ! tail -n 1 "${PRIVE}/passerelle.log" | grep -qE "${RESERVE}" || echec "pas assez sur la cle : $( tail -n 1 "${PRIVE}/passerelle.log" )" "${SANS_RESERVE}"
     echec "la passerelle n'a pas demarre : $( tail -n 1 "${PRIVE}/passerelle.log" )"
   fi
   install -m 600 -o "${SUDO_USER}" /dev/null "${PUBLIC}/acces"
@@ -126,19 +131,24 @@ passerelle() {
 }
 
 publier() {
-  local recu="${1:?compte rendu manquant}" depot="${PUBLIC}/depot"
-  [[ -f "${recu}" && ! -L "${recu}" && "$( stat -c %s "${recu}" )" -le "${TAILLE_MAX}" ]] || echec "compte rendu absent ou demesure" 3
-  rm -rf "${depot}"
+  local rendu="${1:?compte rendu manquant}" ligne="${2:-}" depot="${PUBLIC}/depot" recu
+  # Le verdict d'une demande d'avant ne dit rien de celle-ci.
+  rm -rf "${depot}" "${ECHANGES}/verdict.json"
+  for recu in "${rendu}" ${ligne:+"${ligne}"}; do
+    [[ -f "${recu}" && ! -L "${recu}" && "$( stat -c %s "${recu}" )" -le "${TAILLE_MAX}" ]] || echec "compte rendu ou ligne absent ou demesure" 3
+  done
   mkdir "${depot}"
-  cp -P "${recu}" "${depot}/compte-rendu.txt"
-  chmod 644 "${depot}/compte-rendu.txt"
+  cp -P "${rendu}" "${depot}/compte-rendu.txt"
+  [[ -z "${ligne}" ]] || cp -P "${ligne}" "${depot}/ligne-duel.json"
+  chmod 644 "${depot}"/*
   # Écrit à côté puis renommé : la passerelle ne le lit jamais à moitié.
   printf '%s' "${depot}" > "${ECHANGES}/controler.tmp"
   chown "${COMPTE}" "${ECHANGES}/controler.tmp"
   mv "${ECHANGES}/controler.tmp" "${ECHANGES}/controler"
   if ! attendre_que 60 test -s "${ECHANGES}/verdict.json" || ! grep -q '"statut":"absente"' "${ECHANGES}/verdict.json"; then
     rm -rf "${depot}"
-    echec "cle trouvee dans le compte rendu, ou passerelle arretee : rien n'est montre" 3
+    ! grep -qs '"statut":"trouvee"' "${ECHANGES}/verdict.json" || echec "cle trouvee dans ce qui allait sortir : rien n'est montre" 6
+    echec "cle pas cherchee, passerelle arretee : rien n'est montre" 3
   fi
   cat "${depot}/compte-rendu.txt"
 }
