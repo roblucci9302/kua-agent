@@ -1177,7 +1177,7 @@ describe("kua completion reglages", () => {
     const vraie = globalThis.setTimeout
     const delai = Promise.withResolvers<() => void>()
     poser(globalThis, "setTimeout", (geste: () => void, duree?: number) =>
-      duree === 300 ? void delai.resolve(geste) : vraie(geste, duree),
+      duree === 100 ? void delai.resolve(geste) : vraie(geste, duree),
     )
     const controlee = Promise.withResolvers<void>()
     scene.surCommande = controlee.resolve

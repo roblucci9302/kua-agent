@@ -41,6 +41,11 @@ import { FOURNISSEUR_KUA } from "./modeles"
 const ALLUMEE = "banc"
 /** Un moteur figé ne retient pas une place au-delà ; lui abandonne déjà sa demande à 10 s. */
 const BORNE_MS = 15_000
+/**
+ * La pause de frappe avant de demander. Celle de Kilo suit le temps de réponse (jusqu'à 1 s) : l'utilisateur attendait deux fois.
+ * Choisie par la mesure (tests/unit/kua/completion-attente/) : pas plus de demandes, et les arrêts les plus lents servis plus tôt.
+ */
+const PAUSE_MS = 100
 
 // --- Ce qui peut partir ---------------------------------------------------------------------------------------------
 
@@ -124,7 +129,7 @@ class Completion extends AutocompleteInlineCompletionProvider {
     private readonly connexion: KiloConnectionService,
     private readonly racine: string,
     private readonly reglages: ReglagesCompletion,
-    private readonly pause: number | undefined,
+    private readonly pause: number,
   ) {
     const toujours = () => ({ enableAutoTrigger: true })
     super(contexte, FOURNISSEUR_KUA, connexion, () => {}, toujours, cheminReel(racine))
@@ -162,7 +167,7 @@ class Completion extends AutocompleteInlineCompletionProvider {
   }
 
   protected override pauseAvantDemande(): number {
-    return this.pause ?? super.pauseAvantDemande()
+    return this.pause
   }
 
   /** Le fichier en cours, et rien d'autre. */
@@ -230,7 +235,6 @@ class Completion extends AutocompleteInlineCompletionProvider {
 
   /** Une demande partie n'est pas coupée : le moteur la mène au bout de toute façon. Ne lève pas. */
   private async envoyer({ scope, prompt, prefix, suffix, langue }: Frappe, place: Place): Promise<void> {
-    const depart = performance.now()
     const tour = silences.tour
     // Sans suite gardée, la position pourra être redemandée.
     const oublier = () => {
@@ -239,7 +243,6 @@ class Completion extends AutocompleteInlineCompletionProvider {
     try {
       const text = await this.demander(prompt, langue)
       if (text === undefined) return oublier()
-      this.recordLatency(performance.now() - depart)
       if (tour === silences.tour) this.backoff.success()
       if (!this.choisie(prompt.autocompleteInput.filepath)) return oublier()
       if (!place.estPerimee()) this.updateSuggestions({ text, scope, prefix, suffix })
@@ -311,7 +314,7 @@ class Completion extends AutocompleteInlineCompletionProvider {
 export async function enregistrerCompletion(
   contexte: vscode.ExtensionContext,
   connexion: KiloConnectionService,
-  pause?: number,
+  pause = PAUSE_MS,
 ): Promise<void> {
   if (process.env.KUA_COMPLETION !== ALLUMEE) return
   const racine = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
