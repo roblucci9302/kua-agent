@@ -1,6 +1,7 @@
 // Couture : la passerelle et son magasin ; faux flux de chaque format, usage et coût lus dans le relevé.
 import { describe, expect, test } from "bun:test"
 import { NANODOLLARS, TABLE, coutReel } from "../prix.ts"
+import type { Ligne } from "../magasin.ts"
 import type { NomFournisseur, Usage } from "../types.ts"
 import {
   COMPTE,
@@ -53,7 +54,7 @@ describe("passerelle compteur", () => {
     for (const fournisseur of FOURNISSEURS) {
       const { magasin, passerelle } = await passer(fournisseur, amontNormal(fournisseur))
       const usage = USAGE_ATTENDU[formatDe(fournisseur)]
-      const ligne = {
+      const ligne: Ligne = {
         compte: COMPTE,
         emploi: "agent",
         mois: "2026-12",
