@@ -55,6 +55,7 @@ const FORMES_ORDINAIRES = [
   /^localhost:\d+$/,
   /^[\w.+-]+@[\w.-]+\.[a-z]{2,12}$/i, // adresse électronique
 ]
+export const estOrdinaire = (valeur: string) => FORMES_ORDINAIRES.some((forme) => forme.test(valeur))
 const MOT = /^(?:[a-z]{1,15}|[A-Z]{1,15}|[A-Z][a-z]{1,14}|\d+)$/
 /** `s3`, `db1`, `4o`, `v20`, `k8s`, `e2e`. */
 const MOT_ET_CHIFFRES = /^(?:[a-z]\d{1,2}[a-z]|[a-z]{1,12}\d{1,4}|[A-Z]{1,8}\d{1,4}|v?\d{1,4}[a-z]{1,3})$/
@@ -72,7 +73,7 @@ export function aLAir(valeur: string, parlant: boolean) {
   if (!/\d/.test(valeur) || !/\p{L}/u.test(valeur)) return false
   if (PAS_UNE_VALEUR.test(valeur) || estChemin(valeur, parlant)) return false
   if (parlant) return true
-  return !/\s/.test(valeur) && !estDeMots(valeur) && !FORMES_ORDINAIRES.some((forme) => forme.test(valeur))
+  return !/\s/.test(valeur) && !estDeMots(valeur) && !estOrdinaire(valeur)
 }
 
 export const ADRESSE = /^[a-z][\w+.:-]*:\/\//i

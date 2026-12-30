@@ -6,7 +6,7 @@
 // l'autre ordre, une coupe laisserait un morceau de clé que plus rien ne reconnaît. Du code n'est pas un fichier de secrets :
 // une chaîne mêlée n'y est masquée que si son début, son nom ou sa place la trahit ; une empreinte ou un uuid passe.
 import { DEBUT_MAX, FIN_MAX } from "./completion"
-import { ADRESSE, aLAir, DEBUT_CONNU, deLAdresse, estDeMots, estParlant, motsDuNom } from "./secrets-formats"
+import { ADRESSE, aLAir, DEBUT_CONNU, deLAdresse, estDeMots, estOrdinaire, estParlant, motsDuNom } from "./secrets-formats"
 import { marque, unir, type Zone } from "./secrets"
 
 const place = (texte: string, nom: string, de: number, a: number): Zone => {
@@ -20,8 +20,10 @@ const SANS_NOM = ""
 
 /** Rien qui fasse de ce début la suite d'un mot (`task-…`) ; un signe protégé (`\n`, `%20`) n'en est pas un. */
 const A_GAUCHE = String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|%[\dA-Fa-f]{2}))`
-const CLE_CONNUE = new RegExp(String.raw`${A_GAUCHE}${DEBUT_CONNU}([\w./+=-]{12,})`, "g")
-const COLLE_A_UN_DEBUT = new RegExp(String.raw`${A_GAUCHE}${DEBUT_CONNU}[\w./+=-]*$`)
+/** Ceux de l'agent, et d'autres que la frappe seule reconnaît. */
+const DEBUT = `(?:${DEBUT_CONNU}|GOCSPX-|gsk_|xai-|xapp-|sb_secret_|dop_v1_)`
+const CLE_CONNUE = new RegExp(String.raw`${A_GAUCHE}${DEBUT}([\w./+=-]{12,})`, "g")
+const COLLE_A_UN_DEBUT = new RegExp(String.raw`${A_GAUCHE}${DEBUT}[\w./+=-]*$`)
 /** Le bout de ligne qui suffit à dire que le curseur touche un début. */
 const REGARD = 200
 
@@ -34,31 +36,32 @@ const desDebuts = (texte: string) =>
   )
 
 // --- Un nom parlant -------------------------------------------------------------------------------------------------
+//
+// Une règle de voisinage, la même dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne. Entre
+// guillemets, l'air d'un secret suffit ; sans guillemets, il en faut plus, car le code est plein de noms.
 
-/** Un nom, ce qui le sépare de sa valeur dans les langages courants, et le guillemet qui ouvre celle-ci. */
-const OUVERTURE = new RegExp(
-  [
-    String.raw`(?<![\w$-])([\w$-]{1,100})(?:\\{0,3}["'${"`"}])?\]?\??\s{0,10}`,
-    String.raw`(?::\s{0,5}[A-Za-z][\w.<>|[\]? ]{0,40}=|:=|=>|\?\?=?|\|\|=?|[!=]==?|[:=])\s{0,40}`,
-    String.raw`[A-Za-z@$]{0,2}(\\{0,3})(["'${"`"}])`,
-  ].join(""),
-  "g",
-)
-const VALEUR_MAX = 8_000
+/** Ce que portent tous les noms parlants : sans l'un d'eux, une ligne ne se lit pas plus loin. */
+const PEUT_PARLER = /pass|pwd?|secret|token|key|credential|auth|salt|jwt|bearer|curl/i
 /** `Authorization` ne nomme pas une clé dans un fichier de secrets, mais bien dans du code. */
 const PARLANTS_EN_CODE = new Set(["authorization", "bearer"])
 /** Choisi par quelqu'un, un mot de passe peut n'être fait que de mots ; un jeton, fabriqué par un programme, jamais. */
 const CHOISI = /pass|pwd|^pw$|^secrets?$/
+/** Il reçoit nom et mot de passe sans les nommer. */
+const COMMANDE = "curl"
 const CLE_SEULE = /^keys?$/
-const CLE_DE_SERVICE = /\b(?:api|access|private|master|encryption|signing|service|admin|license) keys?\b/
+const SERVICES = "api|access|private|master|encryption|signing|service|admin|license"
+const CLE_DE_SERVICE = new RegExp(String.raw`\b(?:${SERVICES}) keys?\b`)
+/** `API key` en est un aussi ; suivi de `.busy` ou `.v1`, un mot n'est pas le dernier de ce qu'il nomme. */
+const UN_NOM = new RegExp(String.raw`(?<![\w$-])[\w$-]{1,100}(?:(?<=\b(?:${SERVICES}))\skeys?)?(?![\w$-]|\.\w)`, "gi")
 
 /**
  * Ce que le nom dit de la valeur. `douteux` : une clé qui peut être de cache ou de tri, la valeur doit le confirmer. `key` seul
  * ne dit rien : c'est l'attribut `key` de React.
  */
-type Nom = "choisi" | "fabriqué" | "douteux"
+type Dit = "choisi" | "fabriqué" | "douteux"
 
-function ceQueDitLeNom(nom: string): Nom | undefined {
+function ceQueDitLeNom(nom: string): Dit | undefined {
+  if (nom === COMMANDE) return "choisi"
   const mots = motsDuNom(nom)
   if (mots.some((mot) => PARLANTS_EN_CODE.has(mot))) return "fabriqué"
   if (!estParlant(nom) || mots.every((mot) => CLE_SEULE.test(mot))) return undefined
@@ -67,18 +70,57 @@ function ceQueDitLeNom(nom: string): Nom | undefined {
   return parlants.length > 0 || CLE_DE_SERVICE.test(mots.join(" ")) ? "fabriqué" : "douteux"
 }
 
+interface Nom {
+  readonly nom: string
+  readonly dit: Dit
+  readonly a: number
+}
+
+const nomsDeLaLigne = (ligne: string): Nom[] =>
+  PEUT_PARLER.test(ligne)
+    ? [...ligne.matchAll(UN_NOM)].flatMap(({ 0: nom, index }) => {
+        const dit = ceQueDitLeNom(nom)
+        return dit ? [{ nom, dit, a: index + nom.length }] : []
+      })
+    : []
+
 const MOTS_D_UN_LIBELLE = 3
 /** `K1-SESSION-OPEN`, `panel-generation-1` : un libellé, pas un jeton. */
 const estUnLibelle = (valeur: string) =>
   estDeMots(valeur) && valeur.split(/[-_.:/]+/).filter(Boolean).length >= MOTS_D_UN_LIBELLE
 
-/** Où finit la valeur ouverte ici : son guillemet, la fin de la ligne s'il manque encore, ou la borne. */
-function finDeValeur(texte: string, debut: number, barres: number, guillemet: string) {
-  const borne = Math.min(texte.length, debut + VALEUR_MAX)
+/** Ce qu'un programme remplit lui-même n'est pas écrit là. */
+const GABARIT = /\$\{[^{}]{0,200}\}/g
+const sansGabarits = (valeur: string) => valeur.replace(GABARIT, "")
+const VOILE = "\uFFFC"
+
+const COULEUR = /^#[\da-f]{3,8}$/i
+
+// Entre guillemets.
+
+const VALEUR_MAX = 8_000
+/** Un guillemet qui ouvre ; l'apostrophe d'un mot (`don't`) n'ouvre rien. */
+const GUILLEMET = /(\\{0,3})(["`]|(?<!\w{3})')/g
+/** `password = ` puis un accent grave : le seul texte entre guillemets qui continue sur les lignes suivantes. */
+const AVANT_UN_TEXTE = /[=:(]\s{0,3}$/
+const OPERATEUR = String.raw`(?:[:=>]|\?\?|\|\|)`
+/** Entre un nom et sa valeur : un blanc, `(`, une virgule, un type, un opérateur ; jamais un appel, qui rendrait autre chose. */
+const DONNE_A = new RegExp(
+  [
+    String.raw`^[\\"'${"`"}\])]{0,8}\s{0,3}(?:(?:[(,>]\s{0,3})?["']`,
+    String.raw`,\s{0,3}\W?(?:value|default)\W{1,5}["']`,
+    String.raw`[^(),;.}]{0,60}${OPERATEUR}\s{0,40}[[({]?[A-Za-z@$]{0,2}\\{0,3}["'${"`"}])$`,
+  ].join("|"),
+)
+/** Une chaîne dans une chaîne dans une chaîne : au-delà, plus personne n'écrit une clé. */
+const PROFONDEUR = 3
+
+/** Où finit la valeur ouverte ici : son guillemet, `bord` s'il manque encore, ou la borne. */
+function finDeValeur(texte: string, debut: number, bord: number, barres: number, guillemet: string) {
+  const borne = Math.min(bord, debut + VALEUR_MAX)
   let suite = 0
   for (let ici = debut; ici < borne; ici++) {
     const signe = texte[ici]
-    if (signe === "\n" && guillemet !== "`") return ici
     // Un guillemet moins protégé que l'ouvrant ferme la chaîne qui contient tout.
     if (signe === guillemet && (barres === 0 ? suite % 2 === 0 : suite <= barres)) return ici - (barres === 0 ? 0 : suite)
     suite = signe === "\\" ? suite + 1 : 0
@@ -86,46 +128,181 @@ function finDeValeur(texte: string, debut: number, barres: number, guillemet: st
   return borne
 }
 
-/** Ce qu'un programme remplit lui-même n'est pas écrit là. */
-const sansGabarits = (valeur: string) => valeur.replace(/\$\{[^{}]{0,200}\}/g, "")
+interface Morceau {
+  readonly de: number
+  readonly a: number
+}
+
+/** Les chaînes de cette ligne et celles qu'elles contiennent, dans l'ordre ; leurs places se comptent depuis `origine`. */
+function chaines(texte: string, de: number, a: number, origine = de, profondeur = PROFONDEUR): Morceau[] {
+  const trouvees: Morceau[] = []
+  let ici = de
+  for (const { 0: ecrit, 1: barres = "", 2: guillemet = "", index } of texte.slice(de, a).matchAll(GUILLEMET)) {
+    if (de + index < ici) continue
+    const debut = de + index + ecrit.length
+    const poursuit = guillemet === "`" && AVANT_UN_TEXTE.test(texte.slice(Math.max(de, debut - 5), debut - ecrit.length))
+    const fin = finDeValeur(texte, debut, poursuit ? texte.length : a, barres.length, guillemet)
+    trouvees.push({ de: debut - origine, a: fin - origine })
+    if (profondeur > 1) trouvees.push(...chaines(texte, debut, Math.min(fin, a), origine, profondeur - 1))
+    ici = fin + ecrit.length
+  }
+  return trouvees
+}
 
 /** Une phrase n'est pas un secret ; un de ses mots peut l'être (`Bearer …`). Une adresse a sa propre règle. */
-function secretsDeLaValeur(valeur: string, dit: Nom): { readonly rang: number; readonly long: number }[] {
+function dansUneChaine(valeur: string, dit: Dit): Morceau[] {
   if (ADRESSE.test(valeur)) return []
   const phrase = /\s/.test(valeur)
-  return [...valeur.matchAll(/\S+/g)].flatMap(({ 0: mot, index }) => {
-    const ecrit = sansGabarits(mot)
-    if (!aLAir(ecrit, dit !== "douteux" && !phrase) || (dit !== "choisi" && estUnLibelle(ecrit))) return []
-    return [{ rang: index, long: mot.length }]
+  // Voilé sans changer de longueur : un blanc dans `${a ?? b}` ne coupe pas la valeur.
+  const voilee = valeur.replace(GABARIT, (gabarit) => VOILE.repeat(gabarit.length))
+  return [...voilee.matchAll(/\S+/g)].flatMap(({ 0: mot, index }) => {
+    const ecrit = mot.replaceAll(VOILE, "")
+    if (COULEUR.test(ecrit) || !aLAir(ecrit, dit !== "douteux" && !phrase) || (dit !== "choisi" && estUnLibelle(ecrit))) return []
+    return [{ de: index, a: index + mot.length }]
   })
 }
 
-const desNoms = (texte: string) =>
-  [...texte.matchAll(OUVERTURE)].flatMap(({ 0: tete, 1: nom = "", 2: barres = "", 3: guillemet = "", index }) => {
-    const dit = ceQueDitLeNom(nom)
-    if (!dit) return []
-    const debut = index + tete.length
-    const valeur = texte.slice(debut, finDeValeur(texte, debut, barres.length, guillemet))
-    return secretsDeLaValeur(valeur, dit).map(({ rang, long }) =>
-      place(texte, nom, debut + rang, debut + rang + long),
-    )
+// Sans guillemets.
+
+/** D'un blanc à l'autre ; `;Database=…`, `&page=…` commencent une autre valeur. */
+const SUITE = /(?:(?![;&,][\w .-]{1,30}=)[^\s"'`<>])+/g
+/** `password: `, `password=`, `"password" => ` : rien d'autre entre le nom et sa valeur. */
+const COLLEE = /^[\\"'`\])]{0,4}[\s:=>]{0,40}$/
+/** `admin:…`, `NOM=…` : ce qui précède la valeur, collé à elle. */
+const AVANT_LA_VALEUR = /^[A-Za-z_][\w.-]{0,40}[:=]+(?=[^=])/
+const AUTOUR_D_UNE_VALEUR = /^[([{,]{1,20}|[\])},;:.]{1,20}$/g
+/** Du code, une expression régulière, un signe protégé. */
+const DU_CODE = /^\^|[(){}[\]|\\]/
+const NOMBRE = /^[-+]?(?:0x[\da-f_]+|[\d_.,]+(?:e[-+]?\d+)?(?:n|ms|s|px|%)?)$/i
+const UN_MOT_ET_UN_NOMBRE = /^[A-Za-z][a-z]+\d+$/
+/** `DB_PASSWORD` : une variable de configuration, dont la valeur est du texte et non du code. */
+const VARIABLE = /^[A-Z][A-Z\d_]*$/
+
+/** `i18n`, `l10n`, `a11y` : des mots. */
+const ABREGES = /[il]1[08]n|a11y/gi
+const IMPRONONCABLE = /[bcdfghjklmnpqrstvwxz]{5}/i
+/** `sha256Hash`, `base64_decode2` : des mots collés ; une clé tirée au hasard n'a que des bouts d'une ou deux lettres. */
+function estUnIdentifiant(valeur: string) {
+  if (!/^[A-Za-z_$][\w$]*$/.test(valeur)) return false
+  const ecrit = valeur.replace(ABREGES, "")
+  const mots = ecrit.match(/[A-Z]?[a-z]+|[A-Z]+/g) ?? []
+  const nombres = ecrit.match(/\d+/g)?.length ?? 0
+  if (nombres > (/[A-Z_]/.test(ecrit) ? 2 : 1) || mots.some((mot) => IMPRONONCABLE.test(mot))) return false
+  return mots.join("").length >= 3 * mots.length
+}
+/** `token.v1.value` : la propriété d'un objet. */
+const estDuCode = (valeur: string) => {
+  const tete = /^[!.\-*&]*([\w$]+)\??\.(?=[A-Za-z_$])/.exec(valeur)?.[1]
+  return tete !== undefined && (!/\d/.test(tete) || estUnIdentifiant(tete))
+}
+
+/** Où est la valeur : `DB_PASSWORD=…`, `password: …`, ou plus loin sur la ligne. */
+type Place = "variable" | "collée" | "plus loin"
+
+function airSansGuillemets(ecrite: string, dit: Dit, ou: Place) {
+  const valeur = sansGabarits(ecrite)
+  if (!aLAir(valeur, true) || estOrdinaire(valeur) || estDuCode(valeur)) return false
+  if ([NOMBRE, COULEUR, DU_CODE].some((forme) => forme.test(valeur))) return false
+  const choisie = dit === "choisi" && ou !== "plus loin"
+  if (choisie && (ou === "variable" || UN_MOT_ET_UN_NOMBRE.test(valeur))) return true
+  if (estUnIdentifiant(valeur) || estDeMots(valeur.toLowerCase())) return false
+  return choisie || aLAir(valeur, false)
+}
+
+/** Le secret que porte cette suite de signes, sans le nom ni la ponctuation qui l'entourent. */
+function valeurNue(ligne: string, { de, a }: Morceau, nom: Nom) {
+  const dedans = nom.a > de
+  const debut = dedans ? nom.a : de
+  const suite = ligne.slice(debut, a)
+  if (suite.includes("://")) return undefined
+  const seule = COLLEE.test(ligne.slice(nom.a, Math.min(debut, nom.a + 50)))
+  const tete = (dedans ? /^[:=]+/ : seule ? /^=+/ : AVANT_LA_VALEUR).exec(suite)?.[0].length ?? 0
+  const reste = suite.slice(tete)
+  const nue = reste.replace(AUTOUR_D_UNE_VALEUR, "")
+  const ici = debut + tete + reste.indexOf(nue)
+  const ou = seule || dedans ? (VARIABLE.test(nom.nom) ? "variable" : "collée") : tete > 0 ? "collée" : "plus loin"
+  return airSansGuillemets(nue, nom.dit, ou) ? { de: ici, a: ici + nue.length } : undefined
+}
+
+// Les deux.
+
+/** `value: …`, `default = …` : la valeur de ce que nomme une ligne juste au-dessus. */
+const VALEUR_D_AU_DESSUS = /^\W{0,40}(?:value|default)(?=\W)/
+const PLUS_HAUT = 3
+
+/** Le dernier nom parlant avant chaque morceau, ou celui qu'il porte (`NOM=…`) ; tout est dans l'ordre du texte. */
+function* avecLeurNom(ligne: string, morceaux: readonly Morceau[], noms: readonly Nom[]) {
+  let rang = 0
+  for (const morceau of morceaux) {
+    while ((noms[rang]?.a ?? Infinity) <= morceau.de) rang++
+    const dedans = noms[rang]
+    const nom = dedans && dedans.a < morceau.a && /[:=]/.test(ligne[dedans.a] ?? "") ? dedans : noms[rang - 1]
+    if (nom) yield { morceau, nom }
+  }
+}
+
+const citees = (texte: string, debut: number, ligne: string, noms: readonly Nom[]) =>
+  [...avecLeurNom(ligne, chaines(texte, debut, debut + ligne.length), noms)].flatMap(({ morceau: { de, a }, nom }) =>
+    nom.a <= de && DONNE_A.test(ligne.slice(nom.a, Math.min(de, nom.a + 120)))
+      ? dansUneChaine(texte.slice(debut + de, debut + a), nom.dit).map((un) =>
+          place(texte, nom.nom, debut + de + un.de, debut + de + un.a),
+        )
+      : [],
+  )
+
+const nues = (texte: string, debut: number, ligne: string, noms: readonly Nom[]) => {
+  const suites = [...ligne.matchAll(SUITE)].map(({ 0: suite, index }) => ({ de: index, a: index + suite.length }))
+  return [...avecLeurNom(ligne, suites, noms)].flatMap(({ morceau, nom }) => {
+    const nue = valeurNue(ligne, morceau, nom)
+    return nue ? [place(texte, nom.nom, debut + nue.de, debut + nue.a)] : []
   })
+}
+
+function desNoms(texte: string) {
+  const zones: Zone[][] = []
+  let dessus: { readonly nom: Nom; readonly rang: number } | undefined
+  let debut = 0
+  for (const [rang, ligne] of texte.split("\n").entries()) {
+    const ici = nomsDeLaLigne(ligne)
+    const neutre = VALEUR_D_AU_DESSUS.exec(ligne)?.[0].length
+    const noms = dessus && neutre && rang - dessus.rang <= PLUS_HAUT ? [{ ...dessus.nom, a: neutre }, ...ici] : ici
+    if (noms.length > 0) zones.push(citees(texte, debut, ligne, noms), nues(texte, debut, ligne, noms))
+    const dernier = ici.at(-1)
+    if (dernier) dessus = { nom: dernier, rang }
+    debut += ligne.length + 1
+  }
+  return zones.flat()
+}
 
 // --- Le mot de passe d'une adresse ----------------------------------------------------------------------------------
 
 const UNE_ADRESSE = /[a-z][\w+.-]{0,30}:\/\/[^\s"'`<>\\]{1,2000}/gi
+/** `postgres://moi:…`, sans la suite : l'arobase n'est pas encore là. */
+const SANS_AROBASE = /^[a-z][\w+.-]*:\/\/[^\s:/?#@[\]]*:([^\s/?#@]+)$/i
+const SEULEMENT_UN_PORT = /^\d*$/
+const COLLE_A_UN_MOT_DE_PASSE = /[a-z][\w+.-]{0,30}:\/\/[^\s:/?#@[\]"'`<>]{0,100}:([^\s/?#@"'`<>]+)$/i
+
+/** Ce qui s'écrit après `moi:` dans une adresse ; un port ou une variable n'est pas un mot de passe. */
+const passeEnCours = (adresse: string, forme: RegExp) => {
+  const passe = forme.exec(adresse)?.[1] ?? ""
+  return SEULEMENT_UN_PORT.test(sansGabarits(passe)) ? undefined : passe
+}
+
+function* placesDe(cherche: string, texte: string) {
+  for (let ici = texte.indexOf(cherche); ici !== -1; ici = texte.indexOf(cherche, ici + cherche.length)) yield ici
+}
 
 const desAdresses = (texte: string) =>
-  [...texte.matchAll(UNE_ADRESSE)].flatMap(({ 0: adresse, index }) =>
-    deLAdresse(adresse)
+  [...texte.matchAll(UNE_ADRESSE)].flatMap(({ 0: adresse, index }) => {
+    const enCours = passeEnCours(adresse, SANS_AROBASE)
+    // Le même mot de passe, écrit cent fois, ne se cherche qu'une.
+    const passes = new Set([...deLAdresse(adresse), ...(enCours ? [enCours] : [])])
+    return [...passes]
       .filter((passe) => aLAir(sansGabarits(passe), true))
-      .flatMap((passe) => {
-        const zones: Zone[] = []
-        for (let ici = adresse.indexOf(passe); ici !== -1; ici = adresse.indexOf(passe, ici + passe.length))
-          zones.push(place(texte, SANS_NOM, index + ici, index + ici + passe.length))
-        return zones
-      }),
-  )
+      .flatMap((passe) =>
+        [...placesDe(passe, adresse)].map((ici) => place(texte, SANS_NOM, index + ici, index + ici + passe.length)),
+      )
+  })
 
 // --- Un bloc de clé privée ------------------------------------------------------------------------------------------
 
@@ -258,7 +435,7 @@ export function sansLesCles(
   const texte = debut + fin
   const curseur = debut.length
   const bout = debut.slice(-REGARD)
-  if (COLLE_A_UN_DEBUT.test(bout)) return undefined
+  if (COLLE_A_UN_DEBUT.test(bout) || passeEnCours(bout, COLLE_A_UN_MOT_DE_PASSE)) return undefined
   // Une valeur connue dont l'écriture commence : le texte s'arrête au curseur comme à une coupure.
   if (connues(bout).some(({ a }) => a === bout.length)) return undefined
   const zones = unir([...zonesParLaForme(texte), ...connues(texte)])
