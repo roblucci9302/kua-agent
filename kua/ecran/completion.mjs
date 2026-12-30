@@ -30,6 +30,7 @@ export const SUITES = { "const total = ": "prix * quantite", "const taxe = ": "t
 export const SUITE_DEFAUT = "prix * quantite";
 const DELAI_GRIS_MS = 30_000;
 const DELAI_GESTE_MS = 10_000;
+const TOUCHES_MAX = 5;
 const DELAI_FAUX_MS = 5_000;
 const MODIFICATEUR_CMD = 4;
 const CURSEUR = "<<curseur-";
@@ -124,13 +125,19 @@ export function installerCompletion(banc) {
     await banc.toucher(client, "Enter", "Enter", 13);
     await exiger(`document.querySelector('.part.editor .tab.active .label-name')?.textContent === ${JSON.stringify(nom)}
       && !!document.activeElement?.closest('.part.editor .monaco-editor')`, "l'éditeur n'a pas le clavier");
-    await raccourci(client, "ArrowDown", "ArrowDown", 40);
-    // La barre d'état dit la ligne puis la colonne ; rien n'est tapé avant qu'elle dise la fin du fichier.
+    // La barre d'état dit la ligne puis la colonne ; rien n'est tapé avant qu'elle dise la fin du fichier. Un fichier déjà
+    // ouvert se rouvre après que l'onglet et le clavier sont là : une touche partie trop tôt est perdue, et se refait.
     const lignes = texte.split("\n");
     const fin = JSON.stringify([lignes.length, lignes.at(-1).length + 1]);
-    await exiger(`(() => { const voulu = ${fin};
-      const lu = (document.getElementById('status.editor.selection')?.textContent ?? '').match(/\\d+/g);
-      return Number(lu?.[0]) === voulu[0] && Number(lu?.[1]) === voulu[1]; })()`, "le curseur n'est pas à la fin du fichier");
+    const place = "document.getElementById('status.editor.selection')?.textContent ?? ''";
+    const auBout = `(() => { const voulu = ${fin}; const lu = (${place}).match(/\\d+/g);
+      return Number(lu?.[0]) === voulu[0] && Number(lu?.[1]) === voulu[1]; })()`;
+    for (let fois = 0; fois < TOUCHES_MAX; fois++) {
+      await raccourci(client, "ArrowDown", "ArrowDown", 40);
+      if (await banc.attendreCondition(client, auBout, DELAI_GESTE_MS / TOUCHES_MAX)) return;
+    }
+    const lu = await client.evaluer(place);
+    throw banc.panne(`pas pu vérifier : ${nom} ne s'ouvre pas (le curseur n'est pas à la fin du fichier, ${fin} attendu ; lu : ${lu || "rien"})`);
   }
 
   // Le texte fantôme de l'éditeur : ses morceaux, blancs retirés (ils y sont insécables).
