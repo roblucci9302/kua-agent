@@ -12,6 +12,8 @@ import { SecretsDuProjet } from "@/kua/secrets-projet"
 
 const HASARD = ["kq7Zt2Xw", "9LmP4sVb", "R3nY"].join("")
 const CLE = "sk" + "-" + HASARD
+/** Choisi par quelqu'un : un mot et un chiffre. */
+const PASSE = ["motdepasse", "9"].join("")
 const TIRETS = "-".repeat(5)
 const ENTETE = `${TIRETS}BEGIN PRIV${"ATE KEY"}${TIRETS}`
 const PIED = `${TIRETS}END PRIV${"ATE KEY"}${TIRETS}`
@@ -54,6 +56,103 @@ describe("kua completion cles", () => {
     expect(vues(`password = "ab\\"${passe}"`)).toEqual([`ab\\"${passe}`])
   })
 
+  /** `§` tient la place de la valeur : masquée, et tout le reste intact. */
+  const masquee = (modele: string, valeur: string) => {
+    const parti = partir(`${modele.replaceAll("§", valeur)}\n|`)
+    return parti?.replace(/\[valeur de [^\]]+ masquée par Kua\]/g, "§")
+  }
+  const toutMasque = (modeles: readonly string[], valeurs: readonly string[]) => {
+    for (const modele of modeles)
+      for (const valeur of valeurs) expect(masquee(modele, valeur)).toBe(`${modele}\n|`)
+  }
+
+  test("un mot suivi de « : » avant le nom ne cache rien : la ligne du dessus, une condition, un autre nom", () => {
+    const formes = [
+      'class Config:\n    password = "§"',
+      "else:\n    password = '§'",
+      'try:\n  password = "§"',
+      'if debug: password = "§"',
+      'case PROD: password = "§"',
+      'const { key: password = "§" } = options',
+    ]
+    toutMasque(formes, [HASARD, PASSE])
+    toutMasque(['class Config:\n    api_key = "§"', 'const { key: apiKey = "§" } = options'], [HASARD])
+  })
+
+  test("sans guillemets : docker-compose, INI, Dockerfile, shell, commentaire", () => {
+    const formes = [
+      "    environment:\n      POSTGRES_PASSWORD: §\n      POSTGRES_USER: moi",
+      "      - POSTGRES_PASSWORD=§\n      - TZ=UTC",
+      "[base]\npassword = §\nport = 5432",
+      "spring.datasource.password=§\nspring.datasource.driver=pg",
+      "ENV DB_PASSWORD §",
+      "ENV DB_PASSWORD=§ PORT=3000",
+      "export DB_PASSWORD=§;",
+      "outil --password=§ --port=3000",
+      "outil --password § --port 3000",
+      "curl -u admin:§ http://hote.example.com/a",
+      "# password: § à changer",
+      "{ password: §, port: 3000 }",
+      "password: §\r\nport: 3000",
+    ]
+    toutMasque(formes, [HASARD, PASSE])
+    toutMasque(["API_KEY: § # à changer", "// api key: §", "export API_TOKEN=§", "ENV API_KEY §"], [HASARD, `${HASARD}==`])
+    // La valeur d'une variable de configuration est du texte, même faite de mots.
+    toutMasque(["DB_PASSWORD=§", "DB_PASSWORD: §"], [["Mon", "Chien", "2024"].join(""), ["ab:cd", "9ef;gh"].join("")])
+  })
+
+  test("entre guillemets sans être collée au nom : en-tête, chaîne de connexion, appel, balise, bloc", () => {
+    const formes = [
+      '"Server=hote;User Id=sa;Password=§;Database=base"',
+      "define('DB_PASSWORD', '§')",
+      'os.getenv("DB_PASSWORD", "§")',
+      'client.setPassword("§")',
+      "<password>§</password>",
+      '<add key="DbPassword" value="§"/>',
+      "- name: DB_PASSWORD\n  value: §",
+      '- name: DB_PASSWORD\n  value: "§"',
+      '{"name":"DB_PASSWORD","value":"§"}',
+      'variable "db_password" { default = "§" }',
+      'variable "db_password" {\n  type    = string\n  default = "§"\n}',
+      "CREATE USER moi WITH PASSWORD '§';",
+    ]
+    toutMasque(formes, [HASARD, PASSE])
+    const jetons = ['h = "Authorization: Bearer §"', "curl -H 'X-Api-Key: §' hote", 'os.getenv("API_KEY", "§")', '<add key="ApiKey" value="§"/>']
+    toutMasque(jetons, [HASARD])
+  })
+
+  test("le code qui suit un nom parlant reste entier : appels, propriétés, types, chemins, versions, nombres", () => {
+    const code = [
+      "token = sha256Hash(x)",
+      "password = base64Decode",
+      "password: string",
+      "token = secret2",
+      "const t = token.v1.value",
+      "password = await bcrypt2.hash(motDePasse1)",
+      "apiKey: process.env.API_KEY2,",
+      "password: ${DB_PASSWORD1}",
+      "API_KEY=$AUTRE_CLE1",
+      "key: Uint8Array",
+      "token = tokens[index1]",
+      "secret: ./certs/v2/cle1.txt",
+      "PASSWORD_FILE=/run/secrets/db1",
+      "token version: 1.24.3-beta1",
+      "max_tokens: 1048576000",
+      "secret = 0x1f2e3d4c5b",
+      "SECRET, expire: 2026-12-24T00:00:00.000Z",
+      "tokenColor: #a1b2c3ff",
+      `uses: actions/create-github-app-token@${"fee1f7d6".repeat(5)}`,
+      "prompt.auth.busy=Connexion v2encours",
+      'token = randomBytes(32).toString("base64url")',
+      "t: (key: UiI18nKey, params: UiI18nParams)",
+      "Set your API key, then use claude-sonnet-4-5-20250929",
+      "class Token2Reader extends Secret1Base {",
+      "import { token } from './v2/jeton1.ts'",
+      'const headers = { authorization: `Basic ${Buffer.from(`moi:${password}`).toString("base64")}` }',
+    ]
+    for (const texte of code) expect([texte, vues(texte)]).toEqual([texte, []])
+  })
+
   test("un nom ordinaire, une phrase, un libellé ou une variable ne sont pas des secrets", () => {
     const ordinaires = [
       `<li key="row-item-1">`,
@@ -70,12 +169,27 @@ describe("kua completion cles", () => {
   })
 
   test("d'une adresse, seul le mot de passe est retiré", () => {
-    const passe = ["motdepasse", "9"].join("")
-    expect(partir(`db = "postgres://moi:${passe}@hote:5432/base"\n|`)).toBe(
+    expect(partir(`db = "postgres://moi:${PASSE}@hote:5432/base"\n|`)).toBe(
       'db = "postgres://moi:[valeur de un secret masquée par Kua]@hote:5432/base"\n|',
     )
     for (const texte of ["http://localhost:3000/@vite/client", "https://${moi}:${passe1}@hote", "https://hote.example.com/a1b2"])
       expect([texte, vues(texte)]).toEqual([texte, []])
+  })
+
+  test("d'une adresse sans son arobase : le curseur au bout, rien ne part ; plus loin, le mot de passe est masqué", () => {
+    for (const texte of [`"postgres://moi:${PASSE}|"`, `redis://:${PASSE}|`, '"postgres://moi:motd|"', '"mysql://moi:${n}abc|"'])
+      expect([texte, partir(texte)]).toEqual([texte, undefined])
+    expect(partir(`"postgres://moi:${PASSE}"\n|`)).toBe('"postgres://moi:[valeur de un secret masquée par Kua]"\n|')
+    for (const texte of ['"http://localhost:3000|"', '"http://localhost:|"', "`http://${hote}:${port1234}|`", "http://[::1]:80|", "x ? a : b|"])
+      expect(partir(texte)).toBe(texte)
+  })
+
+  test("d'autres débuts connus, pour la frappe seule", () => {
+    for (const debut of ["GOCSPX-", "gsk_", "xai-", "xapp-", "sb_secret_", "dop_v1_"]) {
+      expect(vues(`f("${debut}${HASARD}")`)).toEqual([debut + HASARD])
+      expect([debut, partir(`a = "${debut}|"`)]).toEqual([debut, undefined])
+    }
+    expect(vues('model: "xai-grok-code-fast"')).toEqual([])
   })
 
   test("un bloc de clé privée : entier, écrit dans une chaîne, sans en-tête, sans fin", () => {
@@ -129,22 +243,44 @@ describe("kua completion cles", () => {
   })
 
   test("un très long texte, même fait pour cela, se lit en un temps qui suit sa longueur", () => {
+    const duree = (lire: (texte: string) => unknown, texte: string) =>
+      Math.min(
+        ...[1, 2].map(() => {
+          const depart = performance.now()
+          lire(texte)
+          return performance.now() - depart
+        }),
+      )
+    /** Combien de fois plus de temps pour le second texte ; sous 10 ms, la mesure ne dit rien. */
+    const croissance = (lire: (texte: string) => unknown, court: string, long: string) =>
+      duree(lire, long) / Math.max(10, duree(lire, court))
+    // Quatre fois plus long : quatre fois plus de temps ; seize, si la lecture se rejouait.
+    const PLAFOND = 8
+    const COURT = 15_000
     const motifs = ["a", 'a="', "password='a1", `password=\\"`, "sk-", "a://b:c@", "a://b:", ";a", `${ENTETE}\n`, `${PIED}\n`, " "]
     motifs.push(`${LIGNE}\n${PIED}`, `${ENTETE}\n${LIGNE}\n`, "a:a a ", "\\", "\n", "password=`${", "http://x?", "%20sk-")
-    const duree = (motif: string, long: number) => {
-      const texte = motif.repeat(Math.ceil(long / motif.length))
-      const essais = [1, 2, 3].map(() => {
-        const depart = performance.now()
-        zonesParLaForme(texte)
-        return performance.now() - depart
-      })
-      return Math.min(...essais)
+    motifs.push("password a1b2c3d4 ", "token ", "password=`a\n", `password "'\``, "x=1;", "password=a1b2c3d4&", "password;", "a.", ";")
+    motifs.push("password\n value: a1b2c3d4\n", "password (", "[({,", "api key ", "aA1", "a://a:a", `\\\\\\"'`, "&k=a1b2c3d4")
+    for (const motif of motifs)
+      for (const [avant, apres] of [["", ""], ["password=", "!"], ["a://b?", " "]]) {
+        const texte = (long: number) => avant + motif.repeat(Math.ceil(long / motif.length)) + apres
+        expect([avant + motif, croissance(zonesParLaForme, texte(COURT), texte(COURT * 4)) < PLAFOND]).toEqual([avant + motif, true])
+      }
+    // Une adresse est bornée : le même nombre de signes, en adresses courtes ou longues, doit coûter autant.
+    for (const parametre of [() => "&token=a1b2c3d4", (rang: number) => `&token=a1b2c3d4${1000 + rang}`]) {
+      const adresses = (combien: number) => {
+        const une = `a://b?${Array.from({ length: combien }, (_, rang) => parametre(rang)).join("")} `
+        return une.repeat(Math.ceil(100_000 / une.length))
+      }
+      expect(croissance(zonesParLaForme, adresses(10), adresses(100))).toBeLessThan(4)
     }
-    // Dix fois plus long : dix fois plus de temps, cent fois si la lecture se rejouait. Sous 20 ms, la mesure ne dit rien.
-    for (const motif of motifs) {
-      const plafond = Math.max(20, duree(motif, 10_000)) * 30
-      expect([motif, duree(motif, 100_000) < plafond]).toEqual([motif, true])
+    // La mesure sait dire non.
+    const auCarre = (texte: string) => {
+      let somme = 0
+      for (let ici = 0; ici < texte.length; ici += 10) for (let la = 0; la < texte.length; la++) somme += texte.charCodeAt(la)
+      return somme
     }
+    expect(croissance(auCarre, "a".repeat(COURT), "a".repeat(COURT * 4))).toBeGreaterThan(PLAFOND)
   }, 60_000)
 })
 
@@ -224,32 +360,49 @@ describe("kua completion cles", () => {
 
 describe("kua completion mesure", () => {
   const DEPOT = path.resolve(import.meta.dir, "../../../..")
-  /** De vraies clés écrites dans ce dépôt, ou des modèles de clé : les masquer est juste. Fichier, puis nom. */
+  /** Tout ce qui se tape dans un éditeur : code, réglages, textes, scripts, et les fichiers sans extension (`Dockerfile`). */
+  const TEXTE =
+    /\.(?:[cm]?[jt]sx?|jsonc?|ya?ml|toml|xml|properties|md|txt|html|css|sh|py|rs|nix|kts?|sql|scm|example)$|(?:^|\/)(?:Dockerfile[^/]*|[^/.]+)$/
+  const ECARTES = [
+    // Les essais et leurs données : ils portent de fausses clés exprès.
+    /(?:^|\/)(?:tests?|e2e|essais|__tests__|androidTest|fixtures?|__snapshots__)\/|\.(?:test|spec)\./,
+    // Écrits par un outil et jamais tapés : des empreintes par milliers.
+    /(?:^|\/)(?:bun\.lock|package-lock\.json|flake\.lock|Cargo\.lock)$/,
+  ]
+  /** De vraies clés publiques, ou de fausses clés écrites comme des vraies : les masquer est juste. Fichier, puis nom. */
   const JUSTES = [
-    // La clé publique de mesure d'audience de Kilo ; Kua ne l'utilise pas.
+    // Les clés publiques de Kilo, mesure d'audience et recherche dans sa documentation ; Kua ne s'en sert pas.
     ["packages/kilo-telemetry/src/client.ts", "POSTHOG_API_KEY"],
+    ["packages/kilo-docs/components/TopNav.tsx", "NEXT_PUBLIC_ALGOLIA_API_KEY"],
+    // De fausses clés, pour un contrôle, un banc ou une vitrine de composants.
+    [".github/docs-sync/selftest.mjs", "secret"],
+    ["kua/ecran/reprise-reglages.mjs", "SECRET"],
+    ["kua/observer/faux_modele.py", "MORCEAUX_SECRET"],
+    ["packages/kilo-ui/src/stories/text-field.stories.tsx", "Token"],
+    ["packages/kilo-vscode/webview-ui/src/stories/settings.stories.tsx", "API_KEY"],
   ]
   const estJuste = (fichier: string, nom: string) => JUSTES.some(([ici, un]) => ici === fichier && un === nom)
-  /** Fichier, ligne et nom ; jamais la valeur : ce journal est public. */
-  const masques = (fichier: string, texte: string) =>
-    zonesParLaForme(texte).map(({ de, valeur }) => ({
-      nom: valeur.nom,
-      ou: `${fichier}:${texte.slice(0, de).split("\n").length} [${valeur.nom}]`,
-    }))
+  /** Ce que git suit et qu'on peut lire comme du texte ; un lien n'est pas un fichier. */
+  const suivis = () =>
+    execFileSync("git", ["-C", DEPOT, "ls-files", "-s", "-z"], { encoding: "utf8", maxBuffer: 1e8 })
+      .split("\0")
+      .flatMap((ligne) => /^100\d+ \S+ \d\t(.+)$/s.exec(ligne)?.[1] ?? [])
+      .filter((fichier) => TEXTE.test(fichier) && !ECARTES.some((motif) => motif.test(fichier)))
 
-  test("sur le code de ce dépôt, au plus un masquage à tort pour mille fichiers", () => {
-    const motifs = ["ts", "tsx"].map((fin) => `:(glob)packages/*/src/**/*.${fin}`)
-    const sortie = execFileSync("git", ["-C", DEPOT, "ls-files", "-z", ...motifs], { encoding: "utf8", maxBuffer: 1e8 })
-    const fichiers = sortie.split("\0").filter(Boolean)
-    const trouves = fichiers.flatMap((fichier) =>
-      masques(fichier, readFileSync(path.join(DEPOT, fichier), "utf8")).map((un) => ({ ...un, juste: estJuste(fichier, un.nom) })),
+  test("sur tout le texte de ce dépôt, au plus un masquage à tort pour mille fichiers", () => {
+    const lus = suivis()
+      .map((fichier) => ({ fichier, texte: readFileSync(path.join(DEPOT, fichier), "utf8") }))
+      .filter(({ texte }) => !texte.includes("\0"))
+    const trouves = lus.flatMap(({ fichier, texte }) =>
+      zonesParLaForme(texte).map(({ valeur }) => ({ fichier, juste: estJuste(fichier, valeur.nom) })),
     )
-    const aTort = trouves.filter(({ juste }) => !juste).map(({ ou }) => ou)
-    console.log(`KUA_MESURE masquage : ${fichiers.length} fichiers, ${aTort.length} à tort, ${trouves.length - aTort.length} justes`)
-    expect(fichiers.length).toBeGreaterThan(1_000)
-    // La liste d'abord : un dépassement se lit alors dans le journal.
-    expect(aTort.length > fichiers.length / 1_000 ? aTort : []).toEqual([])
+    const aTort = trouves.filter(({ juste }) => !juste).map(({ fichier }) => fichier)
+    // Le nom du fichier seulement, jamais la valeur : ce journal est public.
+    console.log(`KUA_MESURE masquage : ${lus.length} fichiers, ${aTort.length} à tort, ${trouves.length - aTort.length} justes`)
+    for (const { fichier, juste } of trouves) console.log(`KUA_MESURE masquage ${juste ? "juste" : "à tort"} : ${fichier}`)
+    expect(lus.length).toBeGreaterThan(5_000)
+    expect(aTort.length > lus.length / 1_000 ? aTort : []).toEqual([])
     // La mesure sait dire non.
-    expect(masques("a.ts", `\nconst apiKey = "${HASARD}"\n`).map(({ ou }) => ou)).toEqual(["a.ts:2 [apiKey]"])
+    expect(zonesParLaForme(`\nconst apiKey = "${HASARD}"\n`).map(({ valeur }) => valeur.nom)).toEqual(["apiKey"])
   }, 120_000)
 })

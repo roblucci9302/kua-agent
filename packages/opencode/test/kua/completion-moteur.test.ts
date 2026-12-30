@@ -173,6 +173,19 @@ describe("kua completion cles", () => {
     }
   })
 
+  test("docker-compose sans guillemets, Python sous une classe : la clé ne part pas, le reste du fichier si", async () => {
+    const fichiers = [
+      ["services:\n  base:\n    environment:\n      POSTGRES_PASSWORD: §\n      - AUTRE_PASSWORD=§\n    ports: |\n", ["services:", "POSTGRES_PASSWORD: ", "- AUTRE_PASSWORD=", "ports: "]],
+      ['class Config:\n    api_key = "§"\n    password = "§"\n    port = |\n', ["class Config:", "api_key = ", "password = ", "port = "]],
+    ] as const
+    for (const [modele, voisins] of fichiers) {
+      const brut = await recu(modele.replaceAll("§", HASARD))
+      expect(brut).not.toContain(HASARD)
+      for (const voisin of voisins) expect(brut).toContain(voisin)
+      expect(brut.split("masquée par Kua]").length - 1).toBe(2)
+    }
+  })
+
   test("coupée par un bord de la fenêtre, une clé ne laisse aucun morceau", async () => {
     const moitie = Math.floor(HASARD.length / 2)
     const brut = await recu(
