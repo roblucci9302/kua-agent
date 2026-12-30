@@ -20,7 +20,7 @@ const REGLAGES: { nom: string; cadence: Cadence }[] = [undefined, 300, 150, 100]
 
 const ms = (valeur: number) => (Number.isFinite(valeur) ? `${valeur} ms` : "jamais")
 const cellule = (m: Mesure) =>
-  `${m.demandes} dem. ; méd. ${ms(m.mediane)} ; 9e déc. ${ms(m.neuvieme)} ; ${Math.round(m.rapides * 100)} % < 600 ms`
+  `${m.demandes} dem. ; méd. ${ms(m.mediane)} ; 9e déc. ${ms(m.neuvieme)} ; ${Math.round(m.rapides * 100)} % < 600 ms ; ${m.arrets} arrêts, ${m.muets} muets`
 
 describe("kua completion attente : la mesure sait dire non", () => {
   it(
@@ -105,7 +105,7 @@ describe("kua completion attente : mesure", () => {
         "",
         `Attente ressentie, complétion (frappeurs ${FRAPPEURS.join(", ")} ms ; demandes pour 1 000 frappes).`,
         "Réponses simulées : la vraie suite jusqu'à la fin de la ligne une fois sur deux, un texte sans rapport sinon.",
-        "Un arrêt d'au moins 1 s non servi avant la touche suivante compte « jamais ».",
+        "Un arrêt d'au moins 1 s non servi avant la touche suivante compte « jamais ». Les arrêts où Kua se tait exprès sont à part.",
         `| réglage | ${FRAPPEURS.map((f) => `${f} ms`).join(" | ")} |`,
         `|---|${FRAPPEURS.map(() => "---|").join("")}`,
         ...[...lignes].map(([nom, mesures]) => `| ${nom} | ${mesures.map(cellule).join(" | ")} |`),

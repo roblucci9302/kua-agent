@@ -7,6 +7,7 @@ import * as os from "node:os"
 import * as path from "node:path"
 import * as vscode from "vscode"
 import { enregistrerCompletion, type Cadence } from "../../../../src/kua/completion"
+import { shouldSkipAutocomplete } from "../../../../src/services/autocomplete/classic-auto-complete/contextualSkip"
 import { lireTrous } from "../../../../../../kua/completion/trous.mjs"
 
 /** Temps de réponse de Haiku, en millisecondes : cinquante mesures réelles. */
@@ -208,6 +209,8 @@ export type Mesure = {
   /** Part des arrêts servis en moins de 600 ms. */
   rapides: number
   arrets: number
+  /** Arrêts là où Kua se tait exprès (milieu de mot, fin d'instruction) : aucun réglage n'y peut rien, ils ne comptent pas. */
+  muets: number
   frappes: number
 }
 
@@ -237,6 +240,7 @@ export async function mesurer(cadence: Cadence, frappeur: number, frappes: numbe
   const { horloge, vues } = fenetre
   const attentes: number[] = []
   let tapees = 0
+  let muets = 0
   try {
     for (let tour = 0; tour < passes; tour++) {
       for (const trou of trous) {
@@ -259,7 +263,9 @@ export async function mesurer(cadence: Cadence, frappeur: number, frappes: numbe
           const ecart = pauses[tapees++]!
           await horloge.avancer(depart + ecart)
           courante = false
-          if (ecart >= ARRET_MS) attentes.push(prete)
+          if (ecart < ARRET_MS) continue
+          if (shouldSkipAutocomplete(debut, trou.fin, trou.langue)) muets++
+          else attentes.push(prete)
         }
       }
     }
@@ -273,6 +279,7 @@ export async function mesurer(cadence: Cadence, frappeur: number, frappes: numbe
     neuvieme: Math.round(quantile(tries, 0.9)),
     rapides: tries.filter((attente) => attente < RAPIDE_MS).length / tries.length,
     arrets: tries.length,
+    muets,
     frappes: tapees,
   }
 }
