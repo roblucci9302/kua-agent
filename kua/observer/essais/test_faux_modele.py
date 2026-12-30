@@ -535,6 +535,32 @@ class TestScenarioUnePanne(unittest.TestCase):
         self.assertEqual([e["reponse"] for e in entrees], ["texte", "panne", "texte"])
 
 
+class TestScenariosConversation(unittest.TestCase):
+    def decider(self, mot, resultats=(), outils=True):
+        messages = [{"role": "user", "content": "kua-scenario:conv-" + mot + " suite"}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        if outils:
+            corps["tools"] = [{"type": "function", "function": {"name": n}} for n in ("question", "read")]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_question_puis_le_choix_recu(self):
+        self.assertEqual(self.decider("question")["nom"], "question")
+        r = self.decider("question", ['User has answered: "Q ?"="Par montant". Continue.'])
+        self.assertEqual(r["texte"], "QUESTION-BANC Choix reçu : Par montant.")
+
+    def test_mode_tente_edit_meme_non_propose(self):
+        self.assertEqual(self.decider("mode")["nom"], "read")
+        self.assertEqual(self.decider("mode", ["ok"])["nom"], "edit")
+        self.assertEqual(self.decider("mode", ["ok", "refus"])["type"], "texte")
+
+    def test_titres_distincts_et_attente_retenue_hors_titre(self):
+        titres = {self.decider(m, outils=False)["texte"] for m in ("histoire-un", "histoire-deux")}
+        self.assertEqual(titres, {"Banc girafe", "Banc pingouin"})
+        self.assertNotIn("retenir", self.decider("attente-un", outils=False))
+        self.assertTrue(self.decider("attente-un")["retenir"].endswith("liberer-reponse"))
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 
