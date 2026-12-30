@@ -446,6 +446,8 @@ Ajouté :
   des descriptions d'outils (appels en parallèle, outils dédiés, exploration par `task`), pour peser moins.
   Deux consignes fausses dans Kua sont aussi retirées : `kimi.txt` disait au modèle qu'il n'est pas dans un bac ;
   `beast.txt` imposait des recherches web à chaque demande et la création d'un fichier `.env`.
+  Une IA que Kilo ne reconnaît pas (DeepSeek, Qwen, GLM, Grok) reçoit chez lui `default.txt`, un ancien texte pour terminal (quatre lignes au
+  plus, aucun commentaire) ; Kua lui donne les consignes de Claude, plus les deux règles sur les secrets qu'elles ne disent pas.
   Pour toutes les IA, l'âme dit comment ranger un projet neuf (une responsabilité par fichier) et ce que doit vérifier un
   essai ; le « jamais de fichier neuf » de Kilo (`anthropic.txt`, `meta.txt`, `ling.txt`, outils `edit` et `write`) est
   remplacé : une application entière finissait dans un seul fichier.
