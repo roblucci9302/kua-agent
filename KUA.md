@@ -1900,7 +1900,7 @@ Marqués `kua_change` :
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
   La construction de production écrit ce qui pèse dans `extension.js` (lignes `[kua-poids]`, calcul de
-  `script/kua-differe.js`). Modifié : `kilo-vscode/esbuild.js`.
+  `script/kua-differe.js`). `zod` y est réuni en une copie, comme dans les pages. Modifié : `kilo-vscode/esbuild.js`.
   La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
   jeton (la règle des scripts ne change pas) : les diagrammes, les grammaires et thèmes de coloration dans
   `dist/kua-suite.js`, demandé au repos une fois la saisie là ou dès qu'un module est réclamé ; les dictionnaires des

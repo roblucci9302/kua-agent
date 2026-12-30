@@ -15,13 +15,16 @@ const LIMITE_PAGE = 7_150_000
 const LIMITE_EXTENSION = 5_097_000
 
 let construit: boolean | undefined
+/** Le relevé de ce qui pèse dans extension.js, écrit par la construction. */
+let releveDesPoids: string[] = []
 /** Le paquet livré, construit une fois pour tout le fichier. */
 function paquet() {
   if (!construit) {
     const lu = Bun.spawnSync(["node", "esbuild.js", "--production"], { cwd: RACINE, stdout: "pipe", stderr: "pipe" })
     expect(lu.exitCode, lu.stdout.toString() + lu.stderr.toString()).toBe(0)
     // Le relevé de ce qui pèse dans extension.js reste lisible dans le journal des essais.
-    console.log(lu.stdout.toString().split("\n").filter((ligne) => ligne.startsWith("[kua-poids]")).join("\n"))
+    releveDesPoids = lu.stdout.toString().split("\n").filter((ligne) => ligne.startsWith("[kua-poids]"))
+    console.log(releveDesPoids.join("\n"))
     construit = true
   }
   return path.join(RACINE, "dist")
@@ -228,6 +231,12 @@ describe("kua lancement", () => {
     expect(accueil({ loading: false, pending: true, onboarding: true })).toBe("choix")
     expect(accueil({ loading: false, pending: true, onboarding: false })).toBe("accueil")
   })
+
+  it("extension.js n'embarque qu'un zod", () => {
+    paquet()
+    expect(releveDesPoids.some((ligne) => / paquet \d+ zod$/.test(ligne))).toBe(true)
+    expect(releveDesPoids.filter((ligne) => / double zod /.test(ligne))).toEqual([])
+  }, 300_000)
 
   it("webview.js ne grossit pas", () => {
     const octets = fs.statSync(path.join(paquet(), "webview.js")).size

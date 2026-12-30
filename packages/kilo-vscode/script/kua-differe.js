@@ -66,7 +66,7 @@ function sansAnimations(build) {
 }
 
 /**
- * La page embarquait zod deux fois (0,46 Mo chacun) : 4.6.6, l'épingle du dépôt, et 4.6.7, celui de l'extension, qui ne
+ * La page embarquait zod deux fois (0,46 Mo chacun), `extension.js` aussi (0,59 Mo chacun) : 4.6.6, l'épingle du dépôt, et 4.6.7, celui de l'extension, qui ne
  * diffèrent que par leur numéro. Tous les demandeurs d'une page reçoivent celui que résout `packages/kilo-vscode` ;
  * s'il est introuvable, la construction échoue. Ni `package.json` ni `bun.lock` ne changent.
  */
@@ -126,8 +126,8 @@ function poids({ metafile }) {
 }
 
 /**
- * Ce qui pèse dans `extension.js`, chargé à chaque ouverture : les 40 plus gros paquets et fichiers, les paquets
- * embarqués en double et qui les demande. Des lignes courtes, lues dans le journal de la construction.
+ * Ce qui pèse dans `extension.js`, chargé à chaque ouverture : les paquets embarqués en double, puis les dix plus gros
+ * paquets. Quinze lignes au plus, lues dans le journal de la construction.
  */
 function poidsExtension(metafile) {
   const inputs = Object.values(metafile.outputs).find((sortie) => sortie.entryPoint)?.inputs ?? {}
@@ -136,16 +136,13 @@ function poidsExtension(metafile) {
     const nom = fichier.match(/^.*node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1] ?? "(hors node_modules)"
     paquets[nom] = (paquets[nom] ?? 0) + bytesInOutput
   }
-  const tete = (liste) => liste.sort((a, b) => b[1] - a[1]).slice(0, 40)
-  const fichiers = Object.entries(inputs).map(([fichier, entree]) => [fichier, entree.bytesInOutput])
-  const doubles = copies(inputs)
+  const doubles = Object.entries(copies(inputs)).map(([nom, dossiers]) => [nom, Object.keys(dossiers).length])
   return [
-    ...tete(Object.entries(paquets)).map(([nom, octets]) => `paquet ${octets} ${nom}`),
-    ...tete(fichiers).map(([nom, octets]) => `fichier ${octets} ${nom}`),
-    ...Object.entries(doubles).flatMap(([nom, dossiers]) =>
-      Object.entries(dossiers).map(([dossier, octets]) => `double ${octets} ${nom} ${dossier}`),
-    ),
-    ...demandeurs(inputs, metafile, doubles).slice(0, 60).map((ligne) => `demandeur ${ligne}`),
+    ...doubles.slice(0, 5).map(([nom, nombre]) => `double ${nom} ${nombre} copies`),
+    ...Object.entries(paquets)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([nom, octets]) => `paquet ${octets} ${nom}`),
   ].map((ligne) => `[kua-poids] ${ligne}`)
 }
 
@@ -242,4 +239,4 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
   }
 }
 
-module.exports = { kuaDiffere, poidsExtension }
+module.exports = { kuaDiffere, poidsExtension, unSeulZod }
