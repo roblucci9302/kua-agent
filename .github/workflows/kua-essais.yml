@@ -75,7 +75,7 @@ jobs:
         kua copie oubliee >=9
         kua script de preparation >=40
         kua vocabulaire >=15
-        kua lancement >=11
+        kua lancement >=16
         kua page allegee >=18
         kua infobulles >=10
         kua langue a l'ouverture >=5

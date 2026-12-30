@@ -4,15 +4,19 @@ import { describe, expect, it } from "bun:test"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { build } from "esbuild"
+import { build, type Plugin } from "esbuild"
 import * as vscode from "vscode"
 import { handleWorkStyleMessage } from "../../../src/kilo-provider/work-style"
 import { accueil } from "../../../webview-ui/src/kua/accueil"
+import { llamaTokenizer } from "../../../src/services/autocomplete/continuedev/core/llm/llamaTokenizer.js"
+import cl100k from "js-tiktoken/ranks/cl100k_base"
+import { Tiktoken } from "js-tiktoken/lite"
+const { comptageAPart } = require("../../../script/kua-comptage")
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
 /** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
 const LIMITE_PAGE = 7_150_000
-const LIMITE_EXTENSION = 5_097_000
+const LIMITE_EXTENSION = 3_100_000
 
 let construit: boolean | undefined
 /** Le relevé de ce qui pèse dans extension.js, écrit par la construction. */
@@ -70,7 +74,7 @@ function jouer(suite: string, module: string): Record<string, number> {
   return JSON.parse(sortie.slice(sortie.lastIndexOf("RELEVE ") + 7))
 }
 
-async function isole<T>(source: string, essai: (module: string) => T): Promise<T> {
+async function isole<T>(source: string, essai: (module: string) => T, plugins: Plugin[] = []): Promise<T> {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "kua-lancement-"))
   const module = path.join(dossier, "module.js")
   try {
@@ -82,6 +86,7 @@ async function isole<T>(source: string, essai: (module: string) => T): Promise<T
       platform: "node",
       external: ["vscode", "playwright-core"],
       logLevel: "silent",
+      plugins,
     })
     return essai(module)
   } finally {
@@ -167,6 +172,56 @@ describe("kua lancement", () => {
     const releve = await isole(source, (module) => jouer(suite, module))
     expect(releve.tables).toBe(2)
   }, 60_000)
+
+  const TEXTE = "function addition(a: number, b: number) {\n  return a + b // été, 🦙\n}\n".repeat(3)
+  const COMPTAGE = "src/services/autocomplete/continuedev/core/llm/countTokens.ts"
+  const COMPTER = (texte: string) => `
+    const { countTokens, pruneStringFromBottom } = require(process.argv[1])
+    const texte = ${JSON.stringify(texte)}
+    releve.llama = countTokens(texte)
+    releve.gpt = countTokens(texte, "gpt-4")
+    releve.encore = countTokens(texte)
+    releve.coupeLlama = pruneStringFromBottom("llama2", 10, texte).length
+    releve.coupeGpt = texte.startsWith(pruneStringFromBottom("gpt-4", 10, texte)) ? 1 : 0`
+
+  it("les deux dictionnaires sont livrés à part, et non dans extension.js", () => {
+    const dist = paquet()
+    const lire = (nom: string) => fs.readFileSync(path.join(dist, nom), "utf8")
+    const marques = { "kua-cl100k.js": cl100k.bpe_ranks.slice(0, 60), "llamaTokenizer.js": "PHVuaz4KPHM+Cjwvcz4K" }
+    const extension = lire("extension.js")
+    for (const [nom, marque] of Object.entries(marques)) {
+      expect(lire(nom).includes(marque), nom).toBe(true)
+      expect(extension.includes(marque), `${nom} encore dans extension.js`).toBe(false)
+      expect(extension.includes(`require("./${nom}")`), `extension.js ne demande pas ${nom}`).toBe(true)
+    }
+  }, 300_000)
+
+  it("les fichiers à part comptent comme avant", async () => {
+    const releve = await isole(COMPTAGE, (module) => jouer(COMPTER(TEXTE), module), [comptageAPart])
+    const llama = llamaTokenizer.encode(TEXTE).length
+    const gpt = new Tiktoken(cl100k).encode(TEXTE, "all", []).length
+    expect([releve.llama, releve.gpt, releve.encore]).toEqual([llama, gpt, llama])
+    expect(releve.coupeGpt).toBe(1)
+  }, 120_000)
+
+  it.each([
+    ["absent", undefined],
+    ["coupé en route", "module.exports = ("],
+    ["vidé", "module.exports = {}"],
+  ])("un dictionnaire %s : les jetons sont estimés, rien ne casse", async (_cas, contenu) => {
+    const abimer = (module: string) => {
+      for (const nom of ["kua-cl100k.js", "llamaTokenizer.js"]) {
+        const fichier = path.join(path.dirname(module), nom)
+        fs.rmSync(fichier)
+        if (contenu !== undefined) fs.writeFileSync(fichier, contenu)
+      }
+      return jouer(`let dits = 0\nconsole.warn = () => { dits += 1 }${COMPTER(TEXTE)}\nreleve.dits = dits`, module)
+    }
+    const releve = await isole(COMPTAGE, abimer, [comptageAPart])
+    const estime = Math.ceil(TEXTE.length / 3)
+    expect([releve.llama, releve.gpt, releve.encore]).toEqual([estime, estime, estime])
+    expect([releve.coupeLlama, releve.coupeGpt, releve.dits]).toEqual([30, 1, 2])
+  }, 120_000)
 
   it("la page est prévenue sans attendre le moteur", async () => {
     const { remettre } = reglages()

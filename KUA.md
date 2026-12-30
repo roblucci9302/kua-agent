@@ -1899,6 +1899,10 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
+  Les deux dictionnaires de comptage (gpt-4 et llama) sont à part, `dist/kua-cl100k.js` et `dist/llamaTokenizer.js`,
+  lus au premier comptage ; illisibles, les jetons sont estimés. À nous : `script/kua-comptage.js` et, sous
+  `continuedev/core/llm/`, `kua-cl100k.js` et `.d.ts`. Modifié : `countTokens.ts`, `kilo-vscode/esbuild.js`,
+  `kua/construire-extension.sh`.
   La construction de production écrit ce qui pèse dans `extension.js` (lignes `[kua-poids]`, calcul de
   `script/kua-differe.js`). `zod` y est réuni en une copie, comme dans les pages. Modifié : `kilo-vscode/esbuild.js`.
   La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
