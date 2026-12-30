@@ -18,7 +18,9 @@ vi.mock("vscode", () => {
           uri: { fsPath: "/test/workspace" },
         },
       ],
+      getConfiguration: () => ({ get: () => undefined }), // kua_change: les messages traduits lisent la langue
     },
+    env: { language: "en" }, // kua_change
     extensions: {
       getExtension: vi.fn(),
     },
