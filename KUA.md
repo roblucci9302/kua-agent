@@ -418,6 +418,9 @@ Ajouté :
   `kua/barre-agent.ts`. Limites : une ligne déjà commencée par l'utilisateur se retrouve devant la commande posée ; un
   programme qu'un raccourci du shell ouvre sans commande n'est pas vu ; sans intégration du shell, la commande se copie.
   Essais : « kua commande de terminal, moteur » et « kua commande de terminal, pose » ; à l'écran, `agent-terminal-phrase`.
+- **Infobulle** (`packages/ui/src/components/tooltip.tsx`, `kua_change`) : ce qu'elle entoure est gardé quand elle devient
+  active ou inactive. Au démarrage, les raccourcis arrivent après l'écran : le bouton des modes était reconstruit et son menu,
+  ouvert, se refermait seul. Essai : `tests/unit/kua/infobulle.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
   (`estCheminDeSecrets`, `secrets.ts`). Elle se dit complétion à la passerelle (`x-kua-usage`), qui ne sert alors qu'un modèle économique. Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).

@@ -182,13 +182,27 @@ export function installerConversation(banc) {
 
   // Ce qui arrive au menu après le clic, dans l'ordre et en millisecondes : posé, retiré, et qui prend le curseur.
   const GUETTER_MENU = `(() => { const d = ${DOC_AGENT}; const depart = performance.now(); const faits = globalThis.__kuaMenu = [];
-    const noter = (fait) => { if (faits.length < 30) faits.push(Math.round(performance.now() - depart) + ' ' + fait); };
+    const noter = (fait) => { if (faits.length < 60) faits.push(Math.round(performance.now() - depart) + ' ' + fait); };
     let la = false;
     new MutationObserver(() => { const ici = !!d.querySelector('.mode-switcher-list'); if (ici !== la) { la = ici; noter(ici ? 'menu posé' : 'menu retiré'); } })
       .observe(d.documentElement, { childList: true, subtree: true });
     d.addEventListener('focusin', (e) => noter('curseur sur ' + e.target.tagName.toLowerCase() + '.' + String(e.target.className).split(' ')[0]), true);
     d.defaultView.addEventListener('focusPrompt', () => noter('focusPrompt'), true);
-    d.defaultView.addEventListener('blur', () => noter('fenêtre quittée')); return true; })()`;
+    const w = d.defaultView; w.addEventListener('blur', () => noter('fenêtre quittée'));
+    w.addEventListener('message', (e) => noter('message ' + String(e.data?.type ?? '?')), true);
+    for (const nom of ['pointerdown', 'keydown', 'focusout', 'resize']) w.addEventListener(nom, () => noter(nom), true);
+    // Qui retire le menu : la pile du retrait, avec le bout de code de chaque étage (le code livré est compacté).
+    globalThis.__kuaPile = null; w.Error.stackTraceLimit = 40;
+    const guetter = (objet, nom) => { const vrai = objet[nom]; objet[nom] = function (...args) {
+      const parti = nom === 'removeChild' ? args[0] : this;
+      if (!globalThis.__kuaPile && parti?.querySelector?.('.mode-switcher-list')) globalThis.__kuaPile = new w.Error().stack;
+      return vrai.apply(this, args); }; };
+    guetter(w.Node.prototype, 'removeChild'); guetter(w.Element.prototype, 'remove'); guetter(w.Element.prototype, 'replaceWith');
+    return true; })()`;
+  const PILE_DU_MENU = `(async () => { const lus = {}; const etages = [...(globalThis.__kuaPile ?? '').matchAll(/(\\S+?):(\\d+):(\\d+)\\)?$/gm)].slice(1, 26);
+    return (await Promise.all(etages.map(async ([, adresse, l, c]) => { const url = adresse.replace(/^\\(/, '');
+      try { const texte = (await (lus[url] ??= fetch(url).then((r) => r.text()))).split('\\n')[l - 1] ?? ''; return l + ':' + c + ' ' + texte.slice(Math.max(0, c - 90), Number(c) + 60).trim(); }
+      catch { return l + ':' + c + ' (code illisible)'; } }))).join('\\n     ') || globalThis.__kuaPile || 'aucune'; })()`;
 
   async function mesurerModeQuestion(_workbench, contexte) {
     const { etat, espace, modeAgent } = contexte;
@@ -201,6 +215,7 @@ export function installerConversation(banc) {
       if (!juger("clic sur le sélecteur de modes", "cliqué", ouvre ? "cliqué" : "bouton introuvable", ouvre)) return resultats;
       const choisi = await banc.pointer(client, MODE_ASK);
       console.log(`menu des modes : ${(await client.evaluer("globalThis.__kuaMenu")).join(" ; ") || "rien ne s'est passé"}`);
+      if (!choisi) console.log(`qui a retiré le menu : ${await client.evaluer(PILE_DU_MENU)}`);
       const pris = !!choisi && await attendreCondition(client, `${MODE_LU} === 'Ask'`, DELAI_FAIT_MS);
       if (!juger("je choisis le mode « Ask »", "Ask", String(await client.evaluer(MODE_LU)), pris)) return resultats;
     }
