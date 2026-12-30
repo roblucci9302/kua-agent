@@ -132,6 +132,20 @@ test("fausse IA : réflexion allumée, sortie sans borne, flux ou code inconnu, 
   }
 })
 
+test("fausse IA : une IA que la table dit sans réflexion n'en envoie aucune mention ; une IA qui réfléchit doit la couper", async () => {
+  const sans = "mistralai/codestral-2508"
+  const avec = "qwen/qwen3.8-flash"
+  const corps = CHEMINS["/chat/completions"](TROUS[0])
+  const statut = async (model, change) => (await demanderAuFaux("/chat/completions", { ...corps, model, ...change })).statut
+  assert.equal(await statut(sans, { reasoning: undefined }), 200)
+  for (const mention of [{ enabled: false }, { effort: "none" }, { effort: "high" }, null])
+    assert.equal(await statut(sans, { reasoning: mention }), 400, JSON.stringify(mention))
+  for (const mention of [{ reasoning_effort: "none" }, { thinking: { type: "disabled" } }, { enable_thinking: false }, { thinking_budget: 0 }, { include_reasoning: false }])
+    assert.equal(await statut(sans, { reasoning: undefined, ...mention }), 400, JSON.stringify(mention))
+  assert.equal(await statut(avec, {}), 200)
+  assert.equal(await statut(avec, { reasoning: undefined }), 400)
+})
+
 /** Le compte rendu exact du faux, comme le coureur et le juge le rendraient. */
 function rendre(nom) {
   const attendu = attenduDe(nom, TROUS)

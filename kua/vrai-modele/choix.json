@@ -20,6 +20,7 @@
     "qwen-flash": { "fournisseur": "openrouter", "modele": "qwen/qwen3.8-flash", "plafondDollars": 1 },
     "glm": { "fournisseur": "openrouter", "modele": "z-ai/glm-5.3", "plafondDollars": 6 },
     "grok": { "fournisseur": "openrouter", "modele": "x-ai/grok-4.7", "plafondDollars": 2.5 },
+    "codestral": { "fournisseur": "openrouter", "modele": "mistralai/codestral-2508", "plafondDollars": 1 },
     "sonnet-haiku": { "fournisseur": "anthropic", "modele": "claude-sonnet-5-6", "petit": "haiku", "plafondDollars": 2 }
   }
 }

@@ -13,8 +13,8 @@ import { resumer } from "./resumer.mjs"
 import { rassembler } from "./tableau.mjs"
 import { empreinteDesTrous, lireTrous } from "./trous.mjs"
 
-/** Les IA imitées, une par chemin : le format d'Anthropic, puis chat avec ses deux façons de couper la réflexion. */
-export const IMITEES = ["haiku", "luna", "qwen-flash"]
+/** Les IA imitées, une par chemin : le format d'Anthropic, puis chat avec ses deux façons de couper la réflexion, puis une IA sans réflexion. */
+export const IMITEES = ["haiku", "luna", "qwen-flash", "codestral"]
 const VERDICTS = { bonne: "juste", mauvaise: "faux", vide: "rien", panne: "pas-verifie" }
 const USAGE = { entree: JETONS.entree, cacheLecture: 0, cacheEcriture: 0, cacheEcritureLongue: 0, sortie: JETONS.sortie }
 

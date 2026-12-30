@@ -151,6 +151,25 @@
         { "jusqua": 200000, "entree": 2, "cacheLecture": 0.5, "cacheEcriture": 2, "cacheEcritureLongue": 2, "sortie": 6 },
         { "jusqua": null, "entree": 4, "cacheLecture": 1, "cacheEcriture": 4, "cacheEcritureLongue": 4, "sortie": 12 }
       ]
+    },
+    {
+      "fournisseur": "openrouter",
+      "id": "mistralai/codestral-2508",
+      "nom": "Codestral (OpenRouter)",
+      "role": "economique",
+      "contexte": 256000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": false,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "note": "Lu le 30/12/2026 sur https://openrouter.ai/api/v1/models/mistralai/codestral-2508/endpoints : un seul hébergeur, Mistral ; aucune réflexion. Aucune écriture de cache annoncée : comptée au prix de l'entrée.",
+      "paliers": [
+        { "jusqua": null, "entree": 0.3, "cacheLecture": 0.03, "cacheEcriture": 0.3, "cacheEcritureLongue": 0.3, "sortie": 0.9 }
+      ]
     }
   ]
 }

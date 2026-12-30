@@ -87,7 +87,7 @@ for (const [regle, de, vers] of [
   ["aucun échec avalé", `      - name: ${VERIFIE}\n`, `      - name: ${VERIFIE}\n        continue-on-error: true\n`],
   ["aucun échec avalé", "    if: ${{ inputs.modele != 'faux'", "    if: ${{ always() && inputs.modele != 'faux'"],
   ["le faux par défaut", "default: faux", "default: haiku"],
-  ["une liste fermée, et chaque IA d'abord imitée", "        imite: [haiku, luna, qwen-flash]", "        imite: [haiku, luna]"],
+  ["une liste fermée, et chaque IA d'abord imitée", "        imite: [haiku, luna, qwen-flash, codestral]", "        imite: [haiku, luna, qwen-flash]"],
   ["un seul lancement à la fois", "  group: kua-completion\n", "  group: kua-completion-${{ github.run_id }}\n"],
   ["la clé dans la seule étape de la passerelle", "secrets.OPENROUTER_API_KEY", "secrets.ANTHROPIC_API_KEY"],
   ["la clé dans la seule étape de la passerelle", "          IMITE: ${{ matrix.imite }}\n", "          IMITE: ${{ matrix.imite }}\n          CLE: ${{ secrets.OPENROUTER_API_KEY }}\n"],
