@@ -109,6 +109,8 @@ jobs:
         kua completion reglages >=22
         kua completion attente : la mesure sait dire non >=3
         kua completion attente : l'extension >=4
+        kua historique contenu : extension >=5
+        kua historique contenu : vue >=3
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -283,6 +285,7 @@ jobs:
         ./test/kua/completion-cles.test.ts
         ./test/kua/consignes-modele.test.ts
         ./test/kua/texte-commun.test.ts
+        ./test/kua/recherche-conversations.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -323,7 +326,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "163"
+      FICHIERS_MOTEUR_ATTENDUS: "164"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -391,6 +394,7 @@ jobs:
         kua completion cles >=30
         kua completion premiere >=5
         kua completion mesure >=1
+        kua historique contenu : moteur >=8
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
