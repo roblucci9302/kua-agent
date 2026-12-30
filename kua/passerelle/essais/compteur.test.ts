@@ -49,12 +49,13 @@ const usageDe = (ecart: Partial<Usage>): Usage => ({
 })
 
 describe("passerelle compteur", () => {
-  test("usage et coût comptés par compte, mois, jour, fournisseur et modèle, dans chaque format", async () => {
+  test("usage et coût comptés par compte, emploi, mois, jour, fournisseur et modèle, dans chaque format", async () => {
     for (const fournisseur of FOURNISSEURS) {
       const { magasin, passerelle } = await passer(fournisseur, amontNormal(fournisseur))
       const usage = USAGE_ATTENDU[formatDe(fournisseur)]
       const ligne = {
         compte: COMPTE,
+        emploi: "agent",
         mois: "2026-12",
         jour: JOUR,
         fournisseur,

@@ -91,7 +91,7 @@ test("passerelle : les deux modèles servis, un seul plafond, et la fausse équi
 test("passerelle : ce que dépense l'un ne reste pas à l'autre", async () => {
   const { modele, petit } = choisir(EQUIPE);
   const magasin = passerelle.magasinDuLancement([]);
-  const reserver = ({ id }, montant) => magasin.reserver({ compte: "a", jour: "2027-05-04", fournisseur: "anthropic", modele: id, montant, estimation: 1, plafonds: { compte: 500, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
+  const reserver = ({ id }, montant) => magasin.reserver({ compte: "a", emploi: "agent", jour: "2027-05-04", fournisseur: "anthropic", modele: id, montant, estimation: 1, plafonds: { compte: 500, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
   assert.equal((await reserver(modele, 300)).accordee, true);
   assert.deepEqual(await reserver(petit, 201), { accordee: false, motif: "global" });
   assert.equal((await reserver(petit, 200)).accordee, true);

@@ -96,10 +96,12 @@ test("banc public : sans comptes, un jeton fixe est obligatoire ; sur un pont, d
 
 test("plafond : il vaut pour tout le lancement, même à cheval sur deux jours", async () => {
   const magasin = magasinDuLancement([]);
-  const demande = (jour, compte = "a") => ({ compte, jour, fournisseur: "anthropic", modele: MODELE, montant: 300, estimation: 200, plafonds: { compte: 200, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
+  const demande = (jour, compte = "a") => ({ compte, emploi: "agent", jour, fournisseur: "anthropic", modele: MODELE, montant: 300, estimation: 200, plafonds: { compte: 200, global: 500 }, simultanees: 9, instant: 0, echeance: 1 });
   assert.equal((await magasin.reserver(demande("2027-05-04"))).accordee, true);
   assert.deepEqual(await magasin.reserver(demande("2027-05-05")), { accordee: false, motif: "compte" });
   assert.deepEqual(await magasin.reserver(demande("2027-05-05", "b")), { accordee: false, motif: "global" });
+  // L'enveloppe de la complétion n'ajoute rien au plafond du lancement.
+  assert.deepEqual(await magasin.reserver({ ...demande("2027-05-05"), emploi: "completion" }), { accordee: false, motif: "global" });
 });
 
 test("suivi : une demande est décrite sans un mot de son texte", () => {

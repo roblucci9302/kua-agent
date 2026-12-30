@@ -116,7 +116,7 @@ describe("passerelle simultane", () => {
     const { magasin } = await creerBanc(amontNormal("openai"))
     const plafonds = { global: GRAND, compte: GRAND }
     const place = { simultanees: 1, instant: 0, echeance: 1 }
-    const base = { compte: "c", jour: JOUR, fournisseur: "openai" as const, modele: "m", montant: 500, estimation: 300, plafonds, ...place }
+    const base = { compte: "c", emploi: "agent" as const, jour: JOUR, fournisseur: "openai" as const, modele: "m", montant: 500, estimation: 300, plafonds, ...place }
     const reservation = await magasin.reserver(base)
     if (!reservation.accordee) throw new Error("réservation refusée")
     const reglement = { usage: USAGE_ATTENDU.openai, cout: 200, interrompue: false }

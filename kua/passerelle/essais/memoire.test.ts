@@ -34,6 +34,7 @@ const envoi = () => demande("openai", { corps: corpsCourt("openai") })
 
 const RESERVATION = {
   compte: COMPTE,
+  emploi: "agent" as const,
   jour: JOUR,
   fournisseur: "openai" as const,
   modele: "m",

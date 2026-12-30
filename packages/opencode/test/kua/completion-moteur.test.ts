@@ -34,6 +34,12 @@ const CLE = "sk" + "-" + HASARD
 const DU_PROJET = ["Hd5vQ8rT", "2bNc6yKf"].join("")
 /** Un modèle qui ne réfléchit pas : il n'y a rien à couper. */
 const SIMPLE = { ...TABLE_INVENTEE[2]!, id: "zorglub-9-simple", nom: "Zorglub 9 simple", reflexion: undefined }
+/** Les économiques d'Anthropic et d'OpenAI dont la réflexion se coupe : notre serveur ne sert la complétion qu'avec eux. */
+const PETITS = [
+  { ...TABLE_INVENTEE[0]!, id: "zorglub-9-petit", nom: "Zorglub 9 petit", role: "economique" as const },
+  { ...TABLE_INVENTEE[1]!, id: "zorglub-9-bref", nom: "Zorglub 9 bref", reflexion: { niveaux: ["none", "low"], interrupteur: false } },
+]
+const MODELES = { qwen: `kua/${cleInvente("qwen")}`, anthropic: "kua/anthropic/zorglub-9-petit", openai: "kua/openai/zorglub-9-bref" }
 
 /** Ce que le faux fournisseur répond ; `retenue` : il a reçu la demande et n'y répondra pas. */
 const scene: { texte: string; coupee: boolean; statut: number; plafond: boolean; retenue?: () => void } = {
@@ -69,6 +75,25 @@ const amont: Amont = ({ adresse, brut }) => {
       stop_sequence: null,
       usage: { input_tokens: 10, output_tokens: 5 },
     })
+  if (adresse.includes("amont-openai."))
+    return reponseJson(200, {
+      id: "r",
+      object: "response",
+      created_at: 1,
+      model: "m",
+      status: scene.coupee ? "incomplete" : "completed",
+      incomplete_details: scene.coupee ? { reason: "max_output_tokens" } : null,
+      output: [
+        {
+          type: "message",
+          id: "msg",
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text: scene.texte, annotations: [] }],
+        },
+      ],
+      usage: { input_tokens: 10, output_tokens: 5 },
+    })
   return reponseJson(200, {
     id: "c",
     object: "chat.completion",
@@ -93,7 +118,7 @@ const autres: Moteur[] = []
 
 beforeAll(async () => {
   banc = await creerBanc(amont, {
-    table: [...TABLE_INVENTEE, SIMPLE],
+    table: [...TABLE_INVENTEE, SIMPLE, ...PETITS],
     fermeturesDuCode: true,
     magasin: (memoire) => ({
       ...memoire,
@@ -250,10 +275,11 @@ describe("kua completion moteur : suite", () => {
     const attendus = {
       qwen: { enable_thinking: false, max_completion_tokens: 128 },
       anthropic: { thinking: { type: "disabled" }, max_tokens: 128 },
+      openai: { max_output_tokens: 128 },
     }
-    for (const nom of ["qwen", "anthropic"] as const) {
+    for (const nom of ["qwen", "anthropic", "openai"] as const) {
       const avant = banc.appels.length
-      expect(await lire(await completer({ modele: `kua/${cleInvente(nom)}` }))).toEqual(REUSSITE)
+      expect([nom, await lire(await completer({ modele: MODELES[nom] }))]).toEqual([nom, REUSSITE])
       expect(banc.appels.length).toBe(avant + 1)
       const appel = banc.appels.at(-1)
       expect(appel?.adresse).toContain(`amont-${nom}.`)
@@ -278,11 +304,38 @@ describe("kua completion moteur : suite", () => {
     })
     await avec({ texte: "{\n  a: 1,\n  b: 2", coupee: true }, async () => {
       for (const nom of ["qwen", "anthropic"] as const)
-        expect(await lire(await completer({ modele: `kua/${cleInvente(nom)}` }))).toEqual([200, JSON.stringify({ texte: "{\n  a: 1," })])
+        expect(await lire(await completer({ modele: MODELES[nom] }))).toEqual([200, JSON.stringify({ texte: "{\n  a: 1," })])
     })
     await avec({ texte: "" }, async () => {
       expect(await lire(await completer())).toEqual(RIEN)
     })
+  })
+
+  test("la demande se dit « complétion » à notre serveur, et le fabricant n'en sait rien", async () => {
+    for (const modele of Object.values(MODELES)) {
+      expect(await lire(await completer({ modele }))).toEqual(REUSSITE)
+      expect([modele, banc.journal.at(-1)?.emploi]).toEqual([modele, "completion"])
+      const appel = banc.appels.at(-1)
+      expect([...(appel?.entetes.keys() ?? [])].filter((nom) => nom.startsWith("x-kua"))).toEqual([])
+      expect(appel?.brut).not.toContain("x-kua")
+    }
+  })
+
+  test("la plus longue demande de l'éditeur, écrite en signes de trois octets, passe chez notre serveur", async () => {
+    const ligne = `${"漢".repeat(60)}\n`
+    const debut = ligne.repeat(DEBUT_MAX / 60)
+    const chemin = `src/${"漢".repeat(1_000)}.ts`
+    for (const modele of Object.values(MODELES))
+      expect([modele, await lire(await completer({ modele, chemin, debut, fin: `\n${debut}` }))]).toEqual([modele, REUSSITE])
+    expect(banc.journal.at(-1)?.emploi).toBe("completion")
+  })
+
+  test("un modèle fort est refusé par notre serveur, et rien ne part chez le fabricant", async () => {
+    const avant = banc.appels.length
+    const modele = `kua/${cleInvente("anthropic")}`
+    expect(await lire(await completer({ modele }))).toEqual(refus(502, { erreur: "fournisseur", statut: 400 }))
+    expect(banc.appels.length).toBe(avant)
+    expect(banc.journal.at(-1)?.cause).toBe("completion_modele")
   })
 
   test("d'un très long fichier, seul ce qui entoure le curseur part", async () => {

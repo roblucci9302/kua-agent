@@ -7,7 +7,7 @@ import type { Magasin } from "../magasin.ts"
 import { creerPasserelle } from "../passerelle.ts"
 import { NANODOLLARS } from "../prix.ts"
 import type { Modele } from "../prix.ts"
-import type { EntreeJournal, NomFournisseur, Objet, Plafonds, Usage } from "../types.ts"
+import type { EntreeJournal, Enveloppe, NomFournisseur, Objet, Plafonds, Usage } from "../types.ts"
 
 /** Ceux du service ; celui du banc a ses propres essais (intermediaire.test.ts). */
 export const FOURNISSEURS = ["anthropic", "openai", "google", "deepseek", "qwen"] satisfies NomFournisseur[]
@@ -202,17 +202,19 @@ export function corpsCourt(fournisseur: NomFournisseur): Objet {
   return { model: modeleFort(fournisseur), messages, stream: true }
 }
 
+const ADRESSE_PIXEL = `data:image/png;base64,${PIXEL}`
+/** Une image, dans la forme de chaque format. */
+export const PIECE_IMAGE: Record<NomFormatEssai, Objet> = {
+  anthropic: { type: "image", source: { type: "base64", media_type: "image/png", data: PIXEL } },
+  openai: { type: "input_image", image_url: ADRESSE_PIXEL },
+  google: { inlineData: { mimeType: "image/png", data: PIXEL } },
+  chat: { type: "image_url", image_url: { url: ADRESSE_PIXEL } },
+}
+
 /** Un seul message, fait d'images ; chez Google, le modèle est dans le chemin. */
 export function demandeImagee(fournisseur: NomFournisseur, modele: string, images: number): OptionsDemande {
   const format = formatDe(fournisseur)
-  const adresse = `data:image/png;base64,${PIXEL}`
-  const piece = {
-    anthropic: { type: "image", source: { type: "base64", media_type: "image/png", data: PIXEL } },
-    openai: { type: "input_image", image_url: adresse },
-    google: { inlineData: { mimeType: "image/png", data: PIXEL } },
-    chat: { type: "image_url", image_url: { url: adresse } },
-  }[format]
-  const pieces = Array.from({ length: images }, () => piece)
+  const pieces = Array.from({ length: images }, () => PIECE_IMAGE[format])
   if (format === "google")
     return {
       corps: { contents: [{ role: "user", parts: pieces }] },
@@ -400,6 +402,8 @@ export type OptionsBanc = {
   sansCle?: NomFournisseur
   /** Demandes à la fois par compte ; sans effet si absent. */
   simultanees?: number
+  /** Limite et places de la complétion, à part de celles de l'agent ; sans effet si absent. */
+  completion?: Enveloppe
   dureeMaxMs?: number
   /** Fournisseurs ouverts ; par défaut, ceux du service. */
   ouverts?: NomFournisseur[]
@@ -441,6 +445,7 @@ export async function creerBanc(amont: Amont, options: OptionsBanc = {}) {
       },
       plafonds: options.plafonds ?? { global: 1000 * DOLLAR, compte: 1000 * DOLLAR },
       simultanees: options.simultanees ?? 1000,
+      completion: options.completion ?? { plafond: 1000 * DOLLAR, simultanees: 1000 },
     },
     ...(options.fermeturesDuCode ? {} : { ouverts: options.ouverts ?? FOURNISSEURS }),
     ...(options.dureeMaxMs === undefined ? {} : { dureeMaxMs: options.dureeMaxMs }),
@@ -490,6 +495,7 @@ export function estimationReservee(appel: Appel, sortie = SORTIE_MAX): number {
 export async function depenser(magasin: Magasin, cout: number, compte = COMPTE): Promise<void> {
   const reservation = {
     compte,
+    emploi: "agent" as const,
     jour: JOUR,
     fournisseur: "openai" as const,
     modele: "m",
