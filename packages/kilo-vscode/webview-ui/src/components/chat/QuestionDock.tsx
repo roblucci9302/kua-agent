@@ -396,7 +396,7 @@ export const QuestionDock: Component<{ request: QuestionRequest }> = (props) => 
             type="button"
             data-slot="question-collapse-toggle"
             onClick={toggleCollapse}
-            aria-label={store.collapsed ? "Expand" : "Collapse"}
+            aria-label={language.t(store.collapsed ? "kua.question.deplier" : "kua.question.replier") /* kua_change */}
           >
             <Icon name="chevron-down" size="small" />
           </button>
