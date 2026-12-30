@@ -18,7 +18,7 @@ JOURNAL="${PUBLIC}/passerelle.jsonl"
 COMPTE=kua-passerelle
 PORT=47811
 PORT_FAUX=47812
-# Par passage, et ce que la clé garde : l'arrêt à 2 $ de la règle du jeu, deux passages en même temps compris (règle de chaque duel).
+# Par passage, et ce que la clé garde. Contre Pi (30/12/2026) : 4,82 $ avant le départ, 1,70 $ avant le dernier, donc 2,30 $ au pire, deux à la fois.
 PLAFOND=0.30
 PLANCHER=2.82
 # À quoi se reconnaît, dans le refus de credit.mjs, une clé où il ne reste pas assez.
