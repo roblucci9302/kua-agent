@@ -234,7 +234,7 @@ Pour le maximum, une seule grandeur d'entrée fait le montant et le palier de pr
 
 | Compté | Jetons | Pourquoi c'est un maximum |
 |---|---|---|
-| Texte envoyé | 1 par octet, plus ce que la normalisation NFC de Qwen ajoute | Un jeton couvre au moins un octet |
+| Texte envoyé | 1 par octet, plus ce que les normalisations NFC (Qwen) et NFKC (dernier découpage publié par Anthropic) ajoutent | Un jeton couvre au moins un octet |
 | Image | `jetonsParImage` du modèle, 16 386 pour tous | Qwen 16 386, Anthropic 4 784, OpenAI 3 000, Google 1 120, DeepSeek 1 024 |
 | Demande | 2 000 | Consigne d'outils : 406 jetons chez Anthropic, moins de 1 500 octets chez Qwen et DeepSeek |
 | Message, pièce, outil, paramètre d'appel | 16 chacun | DeepSeek écrit 15 jetons de balises par paramètre |
@@ -267,7 +267,9 @@ dépasser que de 2,50 $. En contrepartie, un compte peut prendre presque tout l'
 **l'ensemble doit être réglé bien plus haut que la limite d'un compte.**
 
 La complétion dépasse bien moins la sienne : une demande de plus de 0,0175 $ au maximum est refusée, donc quatre ensemble la
-dépassent de 0,07 $ au plus. La plus longue demande de l'éditeur vaut au plus 0,009 $ chez les modèles qu'on y mesure.
+dépassent de 0,07 $ au plus. Aux modèles qu'on y mesure, la plus longue demande de l'éditeur vaut
+0,009 $ au plus, et 0,016 $ si chacun de ses signes s'écrit en six octets. Un texte fait de ligatures
+rares, que NFKC allonge jusqu'à onze fois, peut être refusé.
 
 **Garanti** pour Qwen, d'après sa documentation et son gabarit public : aucune demande ne coûte plus que son maximum.
 Pour Anthropic et OpenAI, la même chose est vraie sauf dans les cas suivants, **qui se multiplient entre eux** :

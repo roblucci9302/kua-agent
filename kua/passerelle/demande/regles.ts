@@ -1,5 +1,5 @@
 // Petites règles qui reconstruisent un corps de demande : ce qui n'est pas permis n'est pas recopié.
-import { allongementNfc } from "../octets.ts"
+import { allongement } from "../octets.ts"
 import { estObjet } from "../types.ts"
 import type { Objet } from "../types.ts"
 
@@ -101,7 +101,7 @@ export const parametresEcrits: Regle = (valeur, contexte) => {
   if (lus === undefined) return valeur
   parametres(lus, contexte)
   // Ces textes-là sont échappés une fois de plus : le parcours de la demande entière ne les voit pas décodés.
-  contexte.jetonsAjoutes += allongementNfc(lus)
+  contexte.jetonsAjoutes += allongement(lus)
   return valeur
 }
 

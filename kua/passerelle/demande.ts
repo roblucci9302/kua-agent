@@ -9,7 +9,7 @@ import type { Contexte, Regle } from "./demande/regles.ts"
 import { RefusKua } from "./erreurs.ts"
 import { FOURNISSEURS } from "./fournisseurs.ts"
 import type { Appel } from "./fournisseurs.ts"
-import { allongementNfc, lireAuPlus, peser } from "./octets.ts"
+import { allongement, lireAuPlus, peser } from "./octets.ts"
 import { coutMajore, entreePayable, trouverModele } from "./prix.ts"
 import type { Modele } from "./prix.ts"
 import type { Emploi, NomFormat, NomFournisseur, Objet, Plafonds } from "./types.ts"
@@ -68,7 +68,7 @@ export type DemandePrete = Chiffrage & {
 
 /** Le même calcul deux fois, palier compris : seuls changent les octets de texte que couvre un jeton. Un au moins, c'est sûr. */
 function chiffrer(modele: Modele, corps: Objet, texte: string, sortie: number, contexte: Contexte): Chiffrage {
-  const octets = peser(texte) - contexte.octetsImages + allongementNfc(corps)
+  const octets = peser(texte) - contexte.octetsImages + allongement(corps)
   const reste = contexte.images * modele.jetonsParImage + contexte.jetonsAjoutes + JETONS_FIXES
   const chiffre = (texteEnJetons: number) =>
     coutMajore(modele, { entree: texteEnJetons + reste, sortie, cacheLong: contexte.cacheLong })

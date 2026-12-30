@@ -32,11 +32,14 @@ export async function lireAuPlus(
 export const peser = (texte: string) => new TextEncoder().encode(texte).length
 
 /**
- * Les octets que la normalisation NFC, par laquelle commence le découpage de Qwen, peut ajouter aux textes d'une
- * valeur. Texte par texte, une fois décodés : dans le JSON, un accent se poserait sur la lettre d'un échappement.
+ * Les octets que la normalisation par laquelle commence le découpage d'un fabricant peut ajouter aux textes d'une valeur :
+ * NFC chez Qwen, NFKC dans le dernier découpage publié par Anthropic. La plus longue des deux, pour tous. Texte par texte,
+ * une fois décodés : dans le JSON, un accent se poserait sur la lettre d'un échappement.
  */
-export function allongementNfc(valeur: unknown): number {
-  if (typeof valeur === "string") return Math.max(0, peser(valeur.normalize("NFC")) - peser(valeur))
+export function allongement(valeur: unknown): number {
+  if (typeof valeur === "string") {
+    return Math.max(peser(valeur), peser(valeur.normalize("NFC")), peser(valeur.normalize("NFKC"))) - peser(valeur)
+  }
   if (typeof valeur !== "object" || valeur === null) return 0
-  return Object.entries(valeur).reduce((total, [cle, contenu]) => total + allongementNfc(cle) + allongementNfc(contenu), 0)
+  return Object.entries(valeur).reduce((total, [cle, contenu]) => total + allongement(cle) + allongement(contenu), 0)
 }
