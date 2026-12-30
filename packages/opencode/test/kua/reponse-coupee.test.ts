@@ -1,10 +1,11 @@
 // kua : une réponse coupée par sa longueur maximale. Vu avec un vrai modèle le 28/12/2026 : l'agent réfléchit longuement,
 // atteint la borne avant d'écrire un seul fichier, et le travail s'arrête là. Couture : la vraie boucle du moteur
 // (SessionPrompt.prompt) face au faux fournisseur de test, dont `finish("length")` coupe la réponse.
+// « kua reprise coupee » : même couture, mais la réponse est perdue en route (connexion, erreur dans le flux, fin absente).
 import { describe, expect } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Option } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
@@ -16,12 +17,15 @@ import { KiloSessionProcessor } from "@/kilocode/session/processor"
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
 import { Permission } from "@/permission"
 import { SessionCompaction } from "@/session/compaction"
+import type { MessageV2 } from "@/session/message-v2"
 import { SessionPrompt } from "@/session/prompt"
 import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { provideTmpdirServer } from "../fixture/fixture"
 import { pollWithTimeout, testEffect } from "../lib/effect"
-import { reply, TestLLMServer } from "../lib/llm-server"
+import { raw, reply, TestLLMServer, type Item, type Reply } from "../lib/llm-server"
+import { ecrireErreurDeFlux, lireErreurDeFlux } from "../../../../kua/passerelle/erreurs-flux.ts"
+import type { Objet } from "../../../../kua/passerelle/types.ts"
 
 const REPRISES_MAX = 3
 const MARQUE = "[RESPONSE CUT OFF]"
@@ -246,4 +250,196 @@ describe("kua reponse coupee", () => {
       ),
     30000,
   )
+})
+
+const MOITIE = "MOITIE"
+const SUITE = "SUITE"
+const TRACE = "trace.txt"
+const LANCER = `echo x >> ${TRACE}`
+/** Le temps que l'outil ou le texte arrive avant la coupure, puis celui du tour, attente du retour du réseau comprise. */
+const DELAI_PANNE = "15 seconds"
+const DELAI_TOUR = "35 seconds"
+const DUREE_MAX = 55000
+
+type Faux = TestLLMServer["Service"]
+type Parties = readonly MessageV2.Part[]
+
+interface Panne {
+  readonly cas: string
+  /** La deuxième réponse du tour. Une connexion n'est coupée qu'à l'ouverture de `porte`. */
+  readonly reponse: (porte: Promise<void>, dir: string) => Item | Reply
+  /** Le fait attendu avant de couper : le moteur a bien reçu, ou lancé, ce qui précède. */
+  readonly recu?: (parties: Parties, dir: string) => boolean
+  /** Ce que le modèle répond après la panne ; sans lui, `finir`. */
+  readonly ensuite?: (llm: Faux, dir: string) => Effect.Effect<void>
+  /** Les outils que garde le fil après `write`, celui du premier pas. */
+  readonly outils?: readonly string[]
+  readonly appels?: number
+}
+
+const cite = (texte: string) => (demande: { body: Objet }) => JSON.stringify(demande.body).includes(texte)
+
+/** Le modèle ne redit la moitié déjà affichée que si on ne la lui montre plus. */
+const finir = Effect.fn(function* (llm: Faux) {
+  yield* llm.pushMatch(cite(MOITIE), reply().text(SUITE).stop())
+  yield* llm.push(reply().text(`${MOITIE} ${SUITE}`).stop())
+})
+
+/** Le modèle ne redemande l'outil que si on ne lui montre pas qu'il a déjà été lancé. */
+const relancer = (command: string) =>
+  Effect.fn(function* (llm: Faux) {
+    yield* llm.pushMatch(cite(LANCER), reply().text(`${MOITIE} ${SUITE}`).stop())
+    yield* llm.push(reply().tool("bash", { command, description: "Laisse une trace" }))
+    yield* finir(llm)
+  })
+
+/** `debut` est envoyé en entier, puis la connexion tombe quand `porte` s'ouvre. */
+function couper(debut: Reply, porte: Promise<void>): Item {
+  const item = debut.item()
+  if (item.type !== "sse") throw new Error("une réponse en flux est attendue")
+  return raw({ head: [...item.head, ...item.tail], wait: porte, error: "connexion coupée" })
+}
+
+/** L'événement que la vraie passerelle écrit à la place de celui du fournisseur, après `debut`. */
+function erreurDeLaPasserelle(recu: Objet, debut: Reply = reply()): Item {
+  const item = debut.item()
+  const refus = lireErreurDeFlux("deepseek", recu)
+  if (item.type !== "sse" || !refus) throw new Error("la passerelle ne voit pas d'erreur ici")
+  const ecrit: unknown = JSON.parse(ecrireErreurDeFlux("chat", refus, false).slice("data: ".length))
+  return raw({ head: item.head, tail: [...item.tail, ecrit] })
+}
+
+const erreur = (code: number): Objet => ({ error: { code, message: "Provider returned error" } })
+const outilLance = (command: string) => (porte: Promise<void>) =>
+  couper(reply().tool("bash", { command, description: "Laisse une trace" }), porte)
+const LONGUE = `${LANCER} && sleep 20` // coupée bien avant sa fin
+
+const PANNES: readonly Panne[] = [
+  { cas: "connexion coupée avant tout texte", reponse: () => reply().streamError() },
+  {
+    cas: "connexion coupée pendant la réflexion",
+    reponse: (porte) => couper(reply().reason("REFLEXION"), porte),
+    recu: (parties) => parties.some((part) => part.type === "reasoning"),
+  },
+  {
+    cas: "connexion coupée après du texte",
+    reponse: (porte) => couper(reply().text(MOITIE), porte),
+    recu: (parties) => parties.some((part) => part.type === "text"),
+  },
+  {
+    cas: "connexion coupée au milieu d'un appel d'outil",
+    reponse: (porte, dir) =>
+      couper(reply().pendingTool("write", { content: "x".repeat(200), filePath: path.join(dir, "b.txt") }), porte),
+    recu: (parties) => parties.filter((part) => part.type === "tool").length === 2,
+    ensuite: Effect.fn(function* (llm: Faux, dir: string) {
+      yield* llm.push(reply().tool("write", { content: "entier", filePath: path.join(dir, "b.txt") }))
+      yield* finir(llm)
+    }),
+    outils: ["write"],
+    appels: 4,
+  },
+  {
+    cas: "connexion coupée, outil déjà lancé et fini",
+    reponse: outilLance(LANCER),
+    recu: (parties) => parties.some((part) => part.type === "tool" && part.tool === "bash" && part.state.status === "completed"),
+    ensuite: relancer(LANCER),
+    outils: ["bash"],
+  },
+  {
+    cas: "connexion coupée, outil lancé et pas fini",
+    reponse: outilLance(LONGUE),
+    recu: (_, dir) => existsSync(path.join(dir, TRACE)),
+    ensuite: relancer(LONGUE),
+    outils: ["bash"],
+  },
+  { cas: "fin error, sans rien", reponse: () => reply().finish("error") },
+  { cas: "fin error, après du texte", reponse: () => reply().text(MOITIE).finish("error") },
+  {
+    cas: "fin error vue par la passerelle, sans rien",
+    reponse: () => erreurDeLaPasserelle({ choices: [{ index: 0, delta: {}, finish_reason: "error" }] }),
+  },
+  {
+    // Le nom que DeepSeek donne à une réponse arrêtée faute de machines libres ; la passerelle le laisse passer.
+    cas: "fin insufficient_system_resource, après du texte",
+    reponse: () => reply().text(MOITIE).finish("insufficient_system_resource"),
+  },
+  { cas: "erreur 502 dans le flux, sans rien", reponse: () => erreurDeLaPasserelle(erreur(502)) },
+  { cas: "erreur 502 dans le flux, après du texte", reponse: () => erreurDeLaPasserelle(erreur(502), reply().text(MOITIE)) },
+  { cas: "erreur 429 dans le flux, après du texte", reponse: () => erreurDeLaPasserelle(erreur(429), reply().text(MOITIE)) },
+  { cas: "flux fini sans fin annoncée, sans rien", reponse: () => reply() },
+  { cas: "flux fini sans fin annoncée, après du texte", reponse: () => reply().text(MOITIE) },
+]
+
+const fois = (texte: string, mot: string) => texte.split(mot).length - 1
+
+/** Un premier pas réussi, la panne, puis un modèle qui répond bien : ce que le tour en fait. */
+const traverser = Effect.fn(function* ({ cas, reponse, recu, ensuite = finir }: Panne, dir: string) {
+  const llm = yield* TestLLMServer
+  const sessions = yield* Session.Service
+  const moteur = yield* SessionPrompt.Service
+  const session = yield* sessions.create({ title: "Panne" })
+  const reponses = sessions
+    .messages({ sessionID: session.id })
+    .pipe(Effect.map((messages) => messages.filter(({ info }) => info.role === "assistant")))
+  const porte = Promise.withResolvers<void>()
+  yield* llm.push(reply().tool("write", { filePath: path.join(dir, "a.txt"), content: "a" }), reponse(porte.promise, dir))
+  yield* ensuite(llm, dir)
+
+  const tour = yield* moteur
+    .prompt({ sessionID: session.id, parts: [{ type: "text", text: "DEMANDE" }] })
+    .pipe(Effect.forkChild)
+  if (recu)
+    yield* pollWithTimeout(
+      reponses.pipe(Effect.map((vues) => recu(vues.flatMap(({ parts }) => parts), dir) || undefined)),
+      `panne non provoquée, donc rien n'est jugé : ${cas}`,
+      DELAI_PANNE,
+    ).pipe(Effect.ensuring(Effect.sync(() => porte.resolve())))
+  const fini = yield* Fiber.join(tour).pipe(Effect.timeoutOption(DELAI_TOUR))
+  const etat = yield* (yield* SessionStatus.Service).get(session.id)
+
+  const vues = yield* reponses
+  const parties = vues.flatMap(({ parts }) => parts)
+  const texte = parties.flatMap((part) => (part.type === "text" && !part.ignored ? [part.text] : [])).join("\n")
+  const outils = parties.flatMap((part) => (part.type === "tool" ? [part] : []))
+  const trace = path.join(dir, TRACE)
+  return {
+    tour: Option.isSome(fini) ? "fini" : `jamais fini : ${etat.type}`,
+    fin: Option.isSome(fini) && fini.value.info.role === "assistant" ? fini.value.info.finish : undefined,
+    erreurs: vues.flatMap(({ info }) =>
+      info.role === "assistant" && info.error ? [`${info.error.name} ${JSON.stringify(info.error.data)}`] : [],
+    ),
+    moities: fois(texte, MOITIE),
+    suites: fois(texte, SUITE),
+    outils: outils.map((part) => part.tool),
+    enSuspens: outils.filter(({ state }) => state.status === "pending" || state.status === "running").length,
+    lancements: existsSync(trace) ? fois(readFileSync(trace, "utf8"), "x") : 0,
+    appels: yield* llm.calls,
+  }
+})
+
+describe("kua reprise coupee", () => {
+  for (const panne of PANNES)
+    it.live(
+      panne.cas,
+      () =>
+        provideTmpdirServer(
+          ({ dir }) =>
+            Effect.gen(function* () {
+              const { outils = [], appels = 3 } = panne
+              expect(yield* traverser(panne, dir)).toEqual({
+                tour: "fini",
+                fin: "stop",
+                erreurs: [],
+                moities: 1,
+                suites: 1,
+                outils: ["write", ...outils],
+                enSuspens: 0,
+                lancements: outils.includes("bash") ? 1 : 0,
+                appels,
+              })
+            }),
+          { config },
+        ),
+      DUREE_MAX,
+    )
 })
