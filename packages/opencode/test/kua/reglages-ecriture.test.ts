@@ -3,6 +3,7 @@
 // d'un projet garde ses droits ; s'il est un lien qui sort du projet, Kua n'écrit ni là où il mène, ni une copie dans le
 // projet.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
 import {
   chmodSync,
   closeSync,
@@ -179,6 +180,15 @@ describe("kua reglages : ecriture", () => {
       expect([readFileSync(copie, "utf8"), droits(copie)]).toEqual([AVEC_THEME, 0o600])
       for (const reste of [copie, path.join(Global.Path.config, "tui.json")]) rmSync(reste)
     }
+  })
+
+  test("le projet d'essai ne change pas tout seul : git n'y lance pas son ménage en arrière-plan", () => {
+    const { projet } = creerMonde()
+    const env = { ...process.env, GIT_TRACE: "1" }
+    const { status, stderr } = spawnSync("git", ["commit", "--allow-empty", "-m", "essai"], { cwd: projet, env, encoding: "utf8" })
+    expect(status).toBe(0)
+    expect(stderr).toContain("commit")
+    expect(stderr).not.toContain("maintenance")
   })
 
   for (const [geste, nom, contenu, faire] of [

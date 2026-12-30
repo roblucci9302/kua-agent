@@ -107,6 +107,8 @@ jobs:
         kua completion editeur : cadence >=11
         kua completion editeur : silences >=6
         kua completion reglages >=22
+        kua completion attente : la mesure sait dire non >=3
+        kua completion attente : l'extension >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -372,7 +374,7 @@ jobs:
         kua erreurs de code >=47
         kua schema >=7
         kua reglages : fichier casse >=77
-        kua reglages : ecriture >=21
+        kua reglages : ecriture >=22
         kua projet : autorisations >=85
         kua racine >=13
         kua racine : formes >=42
