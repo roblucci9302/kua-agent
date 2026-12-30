@@ -383,6 +383,21 @@ describe("kua completion editeur : demande", () => {
     expect(moteur.demandes).toHaveLength(2)
   })
 
+  it("projet pas encore lu par le moteur : la même position est redemandée, une fois par frappe ; un vrai « rien » est gardé", async () => {
+    const { moteur, vus, proposer } = await ouvrirFenetre(creerProjet())
+    moteur.scene.repondre = () => Response.json({ texte: "", pasLu: true })
+    for (let fois = 1; fois <= 3; fois++) {
+      expect(await proposer("a.ts", "const a = |")).toEqual([])
+      expect(moteur.demandes).toHaveLength(fois)
+    }
+    moteur.scene.repondre = suite("41 + 1")
+    expect(await proposer("a.ts", "const a = |")).toEqual(["41 + 1"])
+    moteur.scene.repondre = suite("")
+    for (let fois = 0; fois < 2; fois++) expect(await proposer("a.ts", "const b = |")).toEqual([])
+    expect(moteur.demandes).toHaveLength(5)
+    expect(vus.messages).toEqual([])
+  })
+
   it("ni barre d'état, ni commande manuelle, ni mesure d'audience, ni service de Kilo, ni presse-papiers, ni fichier suivi", async () => {
     const { vus, suivis, commandes, proposer } = await ouvrirFenetre(creerProjet())
     expect(await proposer("a.ts", "const a = |")).toEqual(["1"])
