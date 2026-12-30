@@ -156,7 +156,8 @@ const FAMILLES: { modele: string; fichier: string; securite: string[] }[] = [
   },
   { modele: "zz-ling-7", fichier: "ling.txt", securite: [ADRESSES, "Never expose or commit secrets and keys."] },
   { modele: "zz-muse-glimmer", fichier: "meta.txt", securite: [ADRESSES] },
-  { modele: "zz-inconnu", fichier: "default.txt", securite: [ADRESSES, "Never commit secrets or keys to the repository."] },
+  // Une IA que Kilo ne reconnaît pas (DeepSeek, Qwen, GLM, Grok) : le texte de Claude, pas l'ancien texte pour terminal.
+  { modele: "zz-inconnu", fichier: "anthropic.txt", securite: [ADRESSES, "Never commit secrets or keys to the repository."] },
 ]
 
 const INVENTES = FAMILLES.map(({ modele }) => modele).filter((modele) => modele.startsWith("zz-"))
