@@ -375,7 +375,7 @@ jobs:
         kua completion moteur : suite >=16
         kua completion moteur : secrets >=5
         kua completion moteur : nettoyage >=11
-        kua completion cles >=28
+        kua completion cles >=31
         kua completion mesure >=1
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-

@@ -58,12 +58,12 @@ describe("kua completion cles", () => {
 
   /** `§` tient la place de la valeur : masquée, et tout le reste intact. */
   const masquee = (modele: string, valeur: string) => {
-    const parti = partir(`${modele.replaceAll("§", valeur)}\n|`)
-    return parti?.replace(/\[valeur de [^\]]+ masquée par Kua\]/g, "§")
+    const parti = sansLesCles({ debut: `${modele.replaceAll("§", valeur)}\n`, fin: "" }, rien)
+    return parti?.debut.replace(/\[valeur de [^\]]+ masquée par Kua\]/g, "§")
   }
   const toutMasque = (modeles: readonly string[], valeurs: readonly string[]) => {
     for (const modele of modeles)
-      for (const valeur of valeurs) expect(masquee(modele, valeur)).toBe(`${modele}\n|`)
+      for (const valeur of valeurs) expect(masquee(modele, valeur)).toBe(`${modele}\n`)
   }
 
   test("un mot suivi de « : » avant le nom ne cache rien : la ligne du dessus, une condition, un autre nom", () => {
@@ -119,6 +119,63 @@ describe("kua completion cles", () => {
     toutMasque(formes, [HASARD, PASSE])
     const jetons = ['h = "Authorization: Bearer §"', "curl -H 'X-Api-Key: §' hote", 'os.getenv("API_KEY", "§")', '<add key="ApiKey" value="§"/>']
     toutMasque(jetons, [HASARD])
+  })
+
+  test("une ligne coupée par un formateur se poursuit : la valeur attendue est masquée sous son nom", () => {
+    const formes = [
+      'export const STRIPE_WEBHOOK_SECRET =\n  "§"',
+      'const options = {\n  clientSecret:\n    "§",\n}',
+      'const cle =\n  process.env.DB_PASSWORD ||\n  "§"',
+      'const cle = process.env.DB_PASSWORD\n  ?? "§"',
+      'private static final String DB_PASSWORD =\n        "§";',
+      'password:\r\n  "§"',
+      'password =\n\n  "§"',
+      'define(\n  "DB_PASSWORD",\n  "§",\n)',
+      'client.setPassword(\n  "§",\n)',
+      "password: >-\n  §\nport: 3000",
+      "password: |\n  §",
+      "outil --password \\\n  § \\\n  --port 3000",
+      "curl \\\n  -u admin:§ \\\n  hote",
+    ]
+    toutMasque(formes, [HASARD, PASSE])
+    const code = [
+      `const { password,\n  id = "550e8400-e29b-41d4-a716-446655440000" } = options`,
+      "lire(token,\n  rang1234suivant5,\n  versionDuFichier2)",
+      'token =\n  randomBytes(32).toString("base64url")',
+      "password:\n  minLength: 8\n  modele: soleil12345",
+    ]
+    for (const texte of code) expect([texte, vues(texte)]).toEqual([texte, []])
+  })
+
+  test("d'un gabarit, la valeur par défaut est une valeur ; le nom de la variable reste", () => {
+    const formes = [
+      "DB_PASSWORD=${DB_PASSWORD:-§}",
+      "spring.datasource.password=${DB_PASSWORD:§}",
+      "password: ${PGPASS:-§}",
+      'password: "${PGPASS:-§}"',
+      "export DB_PASSWORD=${DB_PASSWORD:=§}",
+      "url: ${DB_PASSWORD-§}/base",
+      '@Value("${db.password:§}")',
+    ]
+    toutMasque(formes, [HASARD, PASSE])
+    toutMasque(['@Value("${api.key:§}")', "API_KEY=${API_KEY:-§}"], [HASARD])
+    for (const texte of ["DB_PASSWORD=${DB_PASSWORD1:-${AUTRE_VARIABLE1}}", "PORT=${PORT:-localhost1234}", "password: `${total1-compte2}`"])
+      expect([texte, vues(texte)]).toEqual([texte, []])
+  })
+
+  test("la valeur d'un bloc se cherche jusqu'à sa fin, pas au-delà", () => {
+    const formes = [
+      'variable "db_password" {\n  description = "la base"\n  type        = string\n  sensitive   = true\n  nullable    = false\n  default     = "§"\n}',
+      'variable "db_password" {\n  type = string\n  validation {\n    condition = true\n  }\n\n  default = "§"\n}',
+      '- name: DB_PASSWORD\n  # à changer\n  # avant de livrer\n  # ou jamais\n  value: "§"',
+      '{\n  "name": "DB_PASSWORD",\n  "type": "string",\n  "value": "§"\n}',
+    ]
+    toutMasque(formes, [HASARD, PASSE])
+    const apres = [
+      `variable "db_password" {\n  type = string\n}\nvariable "image" {\n  default = "${HASARD}"\n}`,
+      `- name: DB_PASSWORD\n  valueFrom: ailleurs\n- name: IMAGE\n  value: "${HASARD}"`,
+    ]
+    for (const texte of apres) expect([texte, vues(texte)]).toEqual([texte, []])
   })
 
   test("le code qui suit un nom parlant reste entier : appels, propriétés, types, chemins, versions, nombres", () => {
@@ -182,6 +239,9 @@ describe("kua completion cles", () => {
     expect(partir(`"postgres://moi:${PASSE}"\n|`)).toBe('"postgres://moi:[valeur de un secret masquée par Kua]"\n|')
     for (const texte of ['"http://localhost:3000|"', '"http://localhost:|"', "`http://${hote}:${port1234}|`", "http://[::1]:80|", "x ? a : b|"])
       expect(partir(texte)).toBe(texte)
+    // La ponctuation de la phrase qui cite l'adresse, ou une variable, ne fait pas d'un port un mot de passe.
+    for (const suite of ["3000)", "3000,", "3000.", "3000).", "$PORT", "$port", "{port}"])
+      expect(partir(`(http://localhost:${suite}|`)).toBe(`(http://localhost:${suite}|`)
   })
 
   test("d'autres débuts connus, pour la frappe seule", () => {
@@ -259,7 +319,7 @@ describe("kua completion cles", () => {
     const COURT = 15_000
     const motifs = ["a", 'a="', "password='a1", `password=\\"`, "sk-", "a://b:c@", "a://b:", ";a", `${ENTETE}\n`, `${PIED}\n`, " "]
     motifs.push(`${LIGNE}\n${PIED}`, `${ENTETE}\n${LIGNE}\n`, "a:a a ", "\\", "\n", "password=`${", "http://x?", "%20sk-")
-    motifs.push("password a1b2c3d4 ", "token ", "password=`a\n", `password "'\``, "x=1;", "password=a1b2c3d4&", "password;", "a.", ";")
+    motifs.push("password a1b2c3d4 ", "token ", "password=`a\n", `password "'\``, "x=1;", "password=a1b2c3d4&", "password;", "a.", ";", "password =\n", "password,\n", "${a:-b}", " password\n")
     motifs.push("password\n value: a1b2c3d4\n", "password (", "[({,", "api key ", "aA1", "a://a:a", `\\\\\\"'`, "&k=a1b2c3d4")
     for (const motif of motifs)
       for (const [avant, apres] of [["", ""], ["password=", "!"], ["a://b?", " "]]) {
@@ -367,7 +427,7 @@ describe("kua completion mesure", () => {
     // Les essais et leurs données : ils portent de fausses clés exprès.
     /(?:^|\/)(?:tests?|e2e|essais|__tests__|androidTest|fixtures?|__snapshots__)\/|\.(?:test|spec)\./,
     // Écrits par un outil et jamais tapés : des empreintes par milliers.
-    /(?:^|\/)(?:bun\.lock|package-lock\.json|flake\.lock|Cargo\.lock)$/,
+    /(?:^|\/)(?:package-lock\.json|[^/]+\.lock(?:\.txt)?)$/,
   ]
   /** De vraies clés publiques, ou de fausses clés écrites comme des vraies : les masquer est juste. Fichier, puis nom. */
   const JUSTES = [
