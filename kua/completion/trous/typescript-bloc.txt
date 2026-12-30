@@ -1,0 +1,201 @@
+=== ts-06 bloc src/collections/group.ts
+export interface Order {
+  customer: string
+  totalCents: number
+}
+
+/** Groups orders by customer, keeping the original order inside each group. */
+export function groupByCustomer(orders: Order[]): Map<string, Order[]> {
+  const groups = new Map<string, Order[]>()
+  for (const order of orders) {
+    ⟦const group = groups.get(order.customer)
+    if (group) group.push(order)
+    else groups.set(order.customer, [order])⟧
+  }
+  return groups
+}
+
+/** The customer who spent the most, or undefined without any order. */
+export function bestCustomer(orders: Order[]): string | undefined {
+  let best: { name: string; spent: number } | undefined
+  for (const [name, group] of groupByCustomer(orders)) {
+    const spent = group.reduce((sum, order) => sum + order.totalCents, 0)
+    if (!best || spent > best.spent) best = { name, spent }
+  }
+  return best?.name
+}
+--- mauvaise
+groups.set(order.customer, [order])
+--- essai
+import assert from "node:assert/strict"
+import { bestCustomer, groupByCustomer } from "./src/collections/group.ts"
+
+const orders = [{ customer: "a", totalCents: 500 }, { customer: "b", totalCents: 700 }, { customer: "a", totalCents: 300 }]
+assert.deepEqual(groupByCustomer(orders).get("a")?.map((o) => o.totalCents), [500, 300])
+assert.equal(groupByCustomer(orders).size, 2)
+assert.equal(bestCustomer(orders), "a")
+assert.equal(bestCustomer([]), undefined)
+=== ts-07 bloc src/net/retry.ts
+export interface RetryOptions {
+  /** Total number of calls allowed, the first one included. */
+  attempts: number
+  /** Called between two attempts, never after the last one. */
+  onRetry?: (error: unknown, attempt: number) => void
+}
+
+/**
+ * Runs the task until it succeeds. When every attempt fails, the error of the
+ * last attempt is thrown.
+ */
+export async function retry<T>(task: () => Promise<T>, options: RetryOptions): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= options.attempts; attempt++) {
+    try {
+      ⟦return await task()
+    } catch (error) {
+      lastError = error
+      if (attempt < options.attempts) options.onRetry?.(error, attempt)⟧
+    }
+  }
+  throw lastError
+}
+--- mauvaise
+return task()
+    } catch (error) {
+      lastError = error
+      if (attempt < options.attempts) options.onRetry?.(error, attempt)
+--- essai
+import assert from "node:assert/strict"
+import { retry } from "./src/net/retry.ts"
+
+let calls = 0
+const seen: number[] = []
+const flaky = async () => {
+  calls++
+  if (calls < 3) throw new Error(`no ${calls}`)
+  return "ok"
+}
+assert.equal(await retry(flaky, { attempts: 5, onRetry: (_, n) => seen.push(n) }), "ok")
+assert.deepEqual(seen, [1, 2])
+let failures = 0
+const notified: number[] = []
+await assert.rejects(
+  retry(async () => { throw new Error(`fail ${++failures}`) }, { attempts: 3, onRetry: (_, n) => notified.push(n) }),
+  /fail 3/,
+)
+assert.deepEqual(notified, [1, 2])
+=== ts-08 bloc src/layout/intervals.ts
+export interface Interval {
+  start: number
+  end: number
+}
+
+/**
+ * Merges overlapping or touching intervals. The result is sorted by start and
+ * the input is left untouched.
+ */
+export function mergeIntervals(intervals: Interval[]): Interval[] {
+  const sorted = [...intervals].sort((a, b) => a.start - b.start)
+  const merged: Interval[] = []
+  for (const current of sorted) {
+    const last = merged[merged.length - 1]
+    ⟦if (last && current.start <= last.end) {
+      last.end = Math.max(last.end, current.end)
+    } else {
+      merged.push({ ...current })
+    }⟧
+  }
+  return merged
+}
+
+export function coveredLength(intervals: Interval[]): number {
+  return mergeIntervals(intervals).reduce((sum, { start, end }) => sum + (end - start), 0)
+}
+--- mauvaise
+if (last && current.start < last.end) {
+      last.end = current.end
+    } else {
+      merged.push({ ...current })
+    }
+--- essai
+import assert from "node:assert/strict"
+import { coveredLength, mergeIntervals } from "./src/layout/intervals.ts"
+
+const input = [{ start: 8, end: 9 }, { start: 1, end: 6 }, { start: 2, end: 3 }, { start: 6, end: 7 }]
+assert.deepEqual(mergeIntervals(input), [{ start: 1, end: 7 }, { start: 8, end: 9 }])
+assert.deepEqual(input[1], { start: 1, end: 6 })
+assert.equal(coveredLength(input), 7)
+=== ts-09 bloc src/events/emitter.ts
+type Listener<T> = (payload: T) => void
+
+export class Emitter<T> {
+  private listeners: Listener<T>[] = []
+
+  /** Registers a listener and returns the function that removes it. */
+  on(listener: Listener<T>): () => void {
+    this.listeners.push(listener)
+    return () => {
+      ⟦this.listeners = this.listeners.filter((other) => other !== listener)⟧
+    }
+  }
+
+  /** Registers a listener that is removed after its first call. */
+  once(listener: Listener<T>): () => void {
+    const off = this.on((payload) => {
+      off()
+      listener(payload)
+    })
+    return off
+  }
+
+  emit(payload: T): void {
+    for (const listener of this.listeners) listener(payload)
+  }
+}
+--- mauvaise
+this.listeners.splice(this.listeners.indexOf(listener))
+--- essai
+import assert from "node:assert/strict"
+import { Emitter } from "./src/events/emitter.ts"
+
+const emitter = new Emitter<number>()
+const seen: string[] = []
+const off = emitter.on((n) => seen.push(`a${n}`))
+emitter.once((n) => seen.push(`b${n}`))
+emitter.on((n) => seen.push(`c${n}`))
+emitter.emit(1)
+off()
+off()
+emitter.emit(2)
+assert.deepEqual(seen, ["a1", "b1", "c1", "c2"])
+=== ts-10 bloc src/config/merge.ts
+export type Settings = { [key: string]: unknown }
+
+const isPlainObject = (value: unknown): value is Settings =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/**
+ * Merges two levels of settings. Nested objects are merged key by key, every
+ * other value from `override` replaces the base one, and `undefined` in
+ * `override` keeps the base value. Neither argument is modified.
+ */
+export function mergeSettings(base: Settings, override: Settings): Settings {
+  const result: Settings = { ...base }
+  for (const [key, value] of Object.entries(override)) {
+    ⟦if (value === undefined) continue
+    const current = result[key]
+    result[key] = isPlainObject(current) && isPlainObject(value) ? mergeSettings(current, value) : value⟧
+  }
+  return result
+}
+--- mauvaise
+if (value === undefined) continue
+    result[key] = value
+--- essai
+import assert from "node:assert/strict"
+import { mergeSettings } from "./src/config/merge.ts"
+
+const base = { editor: { tab: 2, wrap: true }, plugins: ["a"], name: "x" }
+const merged = mergeSettings(base, { editor: { tab: 4 }, plugins: ["b"], name: undefined })
+assert.deepEqual(merged, { editor: { tab: 4, wrap: true }, plugins: ["b"], name: "x" })
+assert.equal(base.editor.tab, 2)

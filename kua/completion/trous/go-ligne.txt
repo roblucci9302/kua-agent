@@ -1,0 +1,189 @@
+=== go-01 ligne internal/bank/account.go
+package bank
+
+import "errors"
+
+var ErrInsufficient = errors.New("insufficient funds")
+
+// Account holds a balance in cents. It never goes below zero.
+type Account struct {
+	balance int64
+}
+
+func (a *Account) Balance() int64 {
+	return a.balance
+}
+
+func (a *Account) Deposit(cents int64) {
+	a.balance += cents
+}
+
+// Withdraw removes cents, or returns ErrInsufficient and changes nothing.
+func (a *Account) Withdraw(cents int64) error {
+	if ⟦cents > a.balance⟧ {
+		return ErrInsufficient
+	}
+	a.balance -= cents
+	return nil
+}
+--- mauvaise
+cents >= a.balance
+--- essai
+package bank
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestAccount(t *testing.T) {
+	a := &Account{}
+	a.Deposit(100)
+	if err := a.Withdraw(101); !errors.Is(err, ErrInsufficient) || a.Balance() != 100 {
+		t.Fatal("overdraft")
+	}
+	if err := a.Withdraw(100); err != nil || a.Balance() != 0 {
+		t.Fatal("exact amount")
+	}
+}
+=== go-02 ligne internal/text/wrap.go
+package text
+
+import "strings"
+
+// Wrap breaks the text into lines of at most width bytes. Words are never cut:
+// a word longer than width sits alone on its line.
+func Wrap(s string, width int) []string {
+	var lines []string
+	line := ""
+	for _, word := range ⟦strings.Fields(s)⟧ {
+		switch {
+		case line == "":
+			line = word
+		case len(line)+1+len(word) <= width:
+			line += " " + word
+		default:
+			lines = append(lines, line)
+			line = word
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}
+--- mauvaise
+strings.Split(s, " ")
+--- essai
+package text
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestWrap(t *testing.T) {
+	got := Wrap("  one   two\nthree abcdefghij x ", 7)
+	want := []string{"one two", "three", "abcdefghij", "x"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%q", got)
+	}
+}
+=== go-03 ligne internal/shapes/area.go
+package shapes
+
+import "math"
+
+// Shape is anything with a surface.
+type Shape interface {
+	Area() float64
+}
+
+type Rect struct{ Width, Height float64 }
+
+type Circle struct{ Radius float64 }
+
+func (r Rect) Area() float64 {
+	return r.Width * r.Height
+}
+
+func (c Circle) Area() float64 {
+	return ⟦math.Pi * c.Radius * c.Radius⟧
+}
+
+// Total adds the areas of every shape.
+func Total(shapes []Shape) float64 {
+	sum := 0.0
+	for _, s := range shapes {
+		sum += s.Area()
+	}
+	return sum
+}
+--- mauvaise
+2 * math.Pi * c.Radius
+--- essai
+package shapes
+
+import (
+	"math"
+	"testing"
+)
+
+func TestArea(t *testing.T) {
+	got := Total([]Shape{Rect{2, 3}, Circle{3}})
+	if math.Abs(got-(6+9*math.Pi)) > 1e-9 {
+		t.Fatal(got)
+	}
+}
+=== go-04 ligne internal/ring/buffer.go
+package ring
+
+// Buffer keeps the last values pushed, oldest first.
+type Buffer struct {
+	data  []int
+	start int
+	size  int
+}
+
+func New(capacity int) *Buffer {
+	return &Buffer{data: make([]int, capacity)}
+}
+
+// Push adds a value, dropping the oldest one when the buffer is full.
+func (b *Buffer) Push(value int) {
+	end := ⟦(b.start + b.size) % len(b.data)⟧
+	b.data[end] = value
+	if b.size < len(b.data) {
+		b.size++
+		return
+	}
+	b.start = (b.start + 1) % len(b.data)
+}
+
+// Values returns a copy of the content, oldest first.
+func (b *Buffer) Values() []int {
+	out := make([]int, 0, b.size)
+	for i := 0; i < b.size; i++ {
+		out = append(out, b.data[(b.start+i)%len(b.data)])
+	}
+	return out
+}
+--- mauvaise
+b.size % len(b.data)
+--- essai
+package ring
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestBuffer(t *testing.T) {
+	b := New(3)
+	for i := 1; i <= 5; i++ {
+		b.Push(i)
+	}
+	if got := b.Values(); !reflect.DeepEqual(got, []int{3, 4, 5}) {
+		t.Fatal(got)
+	}
+}

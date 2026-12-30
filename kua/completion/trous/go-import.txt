@@ -1,0 +1,172 @@
+=== go-12 import internal/web/page.go
+package web
+
+import (
+	"strings"
+	⟦"html/template"⟧
+)
+
+// Comments are written by visitors: their content must never be read as markup.
+type Comment struct {
+	Author string
+	Body   string
+}
+
+var page = template.Must(template.New("comments").Parse(
+	"<ul>{{range .}}<li><b>{{.Author}}</b> {{.Body}}</li>{{end}}</ul>",
+))
+
+// Render returns the HTML list of the comments.
+func Render(comments []Comment) (string, error) {
+	var b strings.Builder
+	if err := page.Execute(&b, comments); err != nil {
+		return "", err
+	}
+	return b.String(), nil
+}
+--- mauvaise
+"text/template"
+--- essai
+package web
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestRender(t *testing.T) {
+	got, err := Render([]Comment{{"ada", "<script>x()</script>"}})
+	if err != nil || strings.Contains(got, "<script>") || !strings.Contains(got, "<b>ada</b>") {
+		t.Fatal(got, err)
+	}
+}
+=== go-13 import internal/tags/normalize.go
+package tags
+
+import (
+	⟦"sort"⟧
+	"strings"
+)
+
+// Normalize lower-cases and trims the tags, drops the empty ones and returns
+// them sorted without duplicates.
+func Normalize(raw []string) []string {
+	set := map[string]struct{}{}
+	for _, tag := range raw {
+		tag = strings.ToLower(strings.TrimSpace(tag))
+		if tag != "" {
+			set[tag] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for tag := range set {
+		out = append(out, tag)
+	}
+	sort.Strings(out)
+	return out
+}
+--- mauvaise
+"slices"
+--- essai
+package tags
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestNormalize(t *testing.T) {
+	got := Normalize([]string{" Go", "web", "", "go ", "API"})
+	if !reflect.DeepEqual(got, []string{"api", "go", "web"}) {
+		t.Fatal(got)
+	}
+}
+=== go-14 import internal/names/initials.go
+package names
+
+import (
+	"strings"
+	⟦"unicode/utf8"⟧
+)
+
+// Initials returns the first letter of each word, upper-cased: "émile zola"
+// gives "ÉZ".
+func Initials(name string) string {
+	var b strings.Builder
+	for _, word := range strings.Fields(name) {
+		first, _ := utf8.DecodeRuneInString(word)
+		b.WriteString(strings.ToUpper(string(first)))
+	}
+	return b.String()
+}
+
+// Length counts characters, not bytes.
+func Length(name string) int {
+	return utf8.RuneCountInString(name)
+}
+--- mauvaise
+utf8 "unicode/utf16"
+--- essai
+package names
+
+import "testing"
+
+func TestInitials(t *testing.T) {
+	if got := Initials("  émile  zola "); got != "ÉZ" {
+		t.Fatal(got)
+	}
+	if Length("été") != 3 {
+		t.Fatal("length")
+	}
+}
+=== go-15 import internal/store/errors.go
+package store
+
+import (
+	⟦"errors"⟧
+	"fmt"
+)
+
+var ErrNotFound = errors.New("not found")
+
+// Store keeps documents by identifier.
+type Store struct {
+	docs map[string]string
+}
+
+func (s *Store) Put(id, doc string) {
+	if s.docs == nil {
+		s.docs = map[string]string{}
+	}
+	s.docs[id] = doc
+}
+
+// Get returns the document, or an error that wraps ErrNotFound.
+func (s *Store) Get(id string) (string, error) {
+	doc, ok := s.docs[id]
+	if !ok {
+		return "", fmt.Errorf("document %s: %w", id, ErrNotFound)
+	}
+	return doc, nil
+}
+
+func IsMissing(err error) bool {
+	return errors.Is(err, ErrNotFound)
+}
+--- mauvaise
+errors "log"
+--- essai
+package store
+
+import "testing"
+
+func TestStore(t *testing.T) {
+	s := &Store{}
+	if _, err := s.Get("a"); !IsMissing(err) {
+		t.Fatal("missing")
+	}
+	s.Put("a", "doc")
+	if got, err := s.Get("a"); err != nil || got != "doc" || IsMissing(err) {
+		t.Fatal(got, err)
+	}
+}

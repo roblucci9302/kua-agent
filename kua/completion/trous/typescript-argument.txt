@@ -1,0 +1,173 @@
+=== ts-11 argument src/catalog/sort.ts
+export interface Product {
+  name: string
+  priceCents: number
+  rating: number
+}
+
+/** Cheapest first; does not change the given array. */
+export function byPrice(products: Product[]): Product[] {
+  return [...products].sort((a, b) => a.priceCents - b.priceCents)
+}
+
+/** Best rated first; products with the same rating are sorted by name. */
+export function byRating(products: Product[]): Product[] {
+  return [...products].sort(⟦(a, b) => b.rating - a.rating || a.name.localeCompare(b.name)⟧)
+}
+
+export function topNames(products: Product[], count: number): string[] {
+  return byRating(products)
+    .slice(0, count)
+    .map((product) => product.name)
+}
+--- mauvaise
+(a, b) => a.rating - b.rating || a.name.localeCompare(b.name)
+--- essai
+import assert from "node:assert/strict"
+import { byRating, topNames } from "./src/catalog/sort.ts"
+
+const products = [
+  { name: "mug", priceCents: 900, rating: 4 },
+  { name: "cap", priceCents: 500, rating: 5 },
+  { name: "bag", priceCents: 700, rating: 4 },
+]
+assert.deepEqual(byRating(products).map((p) => p.name), ["cap", "bag", "mug"])
+assert.deepEqual(topNames(products, 2), ["cap", "bag"])
+assert.equal(products[0].name, "mug")
+=== ts-12 argument src/stats/scores.ts
+export interface Score {
+  player: string
+  points: number
+}
+
+/** Best points of each player. */
+export function bestByPlayer(scores: Score[]): Map<string, number> {
+  const best = new Map<string, number>()
+  for (const { player, points } of scores) {
+    best.set(player, Math.max(⟦best.get(player) ?? -Infinity⟧, points))
+  }
+  return best
+}
+
+/** Players ordered from the best score to the worst. Points may be negative. */
+export function ranking(scores: Score[]): string[] {
+  return [...bestByPlayer(scores)]
+    .sort(([, a], [, b]) => b - a)
+    .map(([player]) => player)
+}
+--- mauvaise
+best.get(player) || 0
+--- essai
+import assert from "node:assert/strict"
+import { bestByPlayer, ranking } from "./src/stats/scores.ts"
+
+const scores = [{ player: "a", points: -5 }, { player: "b", points: 3 }, { player: "a", points: -2 }, { player: "b", points: 1 }]
+assert.equal(bestByPlayer(scores).get("a"), -2)
+assert.equal(bestByPlayer(scores).get("b"), 3)
+assert.deepEqual(ranking(scores), ["b", "a"])
+=== ts-13 argument src/dates/range.ts
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/** Parses YYYY-MM-DD as midnight UTC. */
+export function parseDay(day: string): Date {
+  return new Date(`${day}T00:00:00Z`)
+}
+
+export function formatDay(date: Date): string {
+  return date.toISOString().slice(0, 10)
+}
+
+/** The day that comes `count` days after `day`. */
+export function addDays(day: string, count: number): string {
+  return formatDay(new Date(⟦parseDay(day).getTime() + count * MS_PER_DAY⟧))
+}
+
+/** Every day from start to end, both included. */
+export function daysBetween(start: string, end: string): string[] {
+  const days: string[] = []
+  for (let day = start; day <= end; day = addDays(day, 1)) {
+    days.push(day)
+  }
+  return days
+}
+--- mauvaise
+parseDay(day).getTime() + count
+--- essai
+import assert from "node:assert/strict"
+import { addDays } from "./src/dates/range.ts"
+
+assert.equal(addDays("2026-02-27", 2), "2026-03-01")
+assert.equal(addDays("2026-01-01", -1), "2025-12-31")
+=== ts-14 argument src/forms/validate.ts
+export interface Field {
+  name: string
+  value: string
+  required: boolean
+  maxLength: number
+}
+
+export type Errors = Record<string, string>
+
+function checkField(field: Field): string | undefined {
+  const value = field.value.trim()
+  if (field.required && value === "") return "required"
+  if (value.length > field.maxLength) return "too long"
+  return undefined
+}
+
+/** One entry per invalid field, keyed by field name. Valid fields are absent. */
+export function validate(fields: Field[]): Errors {
+  return Object.fromEntries(
+    fields.flatMap((field) => {
+      const error = checkField(field)
+      return error ? [⟦[field.name, error]⟧] : []
+    }),
+  )
+}
+--- mauvaise
+[error, field.name]
+--- essai
+import assert from "node:assert/strict"
+import { validate } from "./src/forms/validate.ts"
+
+const fields = [
+  { name: "title", value: "   ", required: true, maxLength: 5 },
+  { name: "note", value: "abcdefgh", required: false, maxLength: 5 },
+  { name: "ok", value: "  abc  ", required: true, maxLength: 3 },
+]
+assert.deepEqual(validate(fields), { title: "required", note: "too long" })
+=== ts-15 argument src/ui/pagination.ts
+export interface Page<T> {
+  items: T[]
+  page: number
+  pageCount: number
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
+
+/**
+ * Pages are numbered from 1. An out of range page number is brought back to the
+ * first or the last page. An empty list still has one page.
+ */
+export function paginate<T>(all: T[], page: number, size: number): Page<T> {
+  const pageCount = Math.max(1, Math.ceil(all.length / size))
+  const current = clamp(⟦page, 1, pageCount⟧)
+  const start = (current - 1) * size
+  return {
+    items: all.slice(start, start + size),
+    page: current,
+    pageCount,
+  }
+}
+--- mauvaise
+page, 0, pageCount - 1
+--- essai
+import assert from "node:assert/strict"
+import { paginate } from "./src/ui/pagination.ts"
+
+const all = [1, 2, 3, 4, 5]
+assert.deepEqual(paginate(all, 1, 2), { items: [1, 2], page: 1, pageCount: 3 })
+assert.deepEqual(paginate(all, 3, 2), { items: [5], page: 3, pageCount: 3 })
+assert.deepEqual(paginate(all, 9, 2).page, 3)
+assert.deepEqual(paginate(all, -4, 2).page, 1)
+assert.deepEqual(paginate([], 1, 2), { items: [], page: 1, pageCount: 1 })

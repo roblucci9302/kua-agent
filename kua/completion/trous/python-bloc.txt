@@ -1,0 +1,160 @@
+=== py-05 bloc tasks/scheduler.py
+import heapq
+from itertools import count
+
+
+class Scheduler:
+    """Runs the most urgent task first. A smaller number is more urgent."""
+
+    def __init__(self):
+        self._heap = []
+        self._order = count()
+
+    def push(self, priority, task):
+        # The counter keeps insertion order between equal priorities.
+        heapq.heappush(self._heap, (priority, next(self._order), task))
+
+    def pop(self):
+        """Returns the next task, or None when there is nothing left."""
+        if not self._heap:
+            ⟦return None
+        _, _, task = heapq.heappop(self._heap)
+        return task⟧
+
+    def __len__(self):
+        return len(self._heap)
+--- mauvaise
+return None
+        return self._heap.pop()[2]
+--- essai
+from tasks.scheduler import Scheduler
+
+scheduler = Scheduler()
+for priority, name in [(3, "c"), (1, "a"), (2, "b"), (1, "a2")]:
+    scheduler.push(priority, name)
+assert [scheduler.pop() for _ in range(4)] == ["a", "a2", "b", "c"]
+assert scheduler.pop() is None
+assert len(scheduler) == 0
+=== py-06 bloc net/limiter.py
+from collections import deque
+
+
+class RateLimiter:
+    """Allows at most `limit` calls in any window of `window` seconds."""
+
+    def __init__(self, limit, window, clock):
+        self.limit = limit
+        self.window = window
+        self.clock = clock
+        self._calls = deque()
+
+    def allow(self):
+        """True and records the call, or False when the limit is reached."""
+        now = self.clock()
+        while self._calls and now - self._calls[0] >= self.window:
+            self._calls.popleft()
+        ⟦if len(self._calls) >= self.limit:
+            return False
+        self._calls.append(now)
+        return True⟧
+--- mauvaise
+self._calls.append(now)
+        return len(self._calls) <= self.limit
+--- essai
+from net.limiter import RateLimiter
+
+now = [0.0]
+limiter = RateLimiter(2, 10, lambda: now[0])
+assert limiter.allow() and limiter.allow()
+now[0] = 5
+assert limiter.allow() is False
+assert limiter.allow() is False
+now[0] = 10
+assert limiter.allow() is True
+assert limiter.allow() is True
+assert limiter.allow() is False
+=== py-07 bloc config/inifile.py
+def parse(text):
+    """
+    Reads a tiny INI format into {section: {key: value}}.
+    Blank lines and lines starting with # or ; are ignored. Keys written before
+    the first section belong to the "" section. Spaces around names and values
+    are removed, and a value may itself contain "=".
+    """
+    result = {"": {}}
+    section = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            ⟦section = line[1:-1].strip()
+            result.setdefault(section, {})
+            continue
+        key, separator, value = line.partition("=")
+        if not separator:
+            raise ValueError(f"not a setting: {line}")
+        result[section][key.strip()] = value.strip()⟧
+    return result
+--- mauvaise
+section = line[1:-1].strip()
+            result[section] = {}
+            continue
+        key, value = line.split("=")[:2]
+        result[section][key.strip()] = value.strip()
+--- essai
+from config.inifile import parse
+
+text = "root = 1\n# c\n[a]\n x = b=c \n\n[b]\ny=2\n[a]\nz=3\n"
+assert parse(text) == {"": {"root": "1"}, "a": {"x": "b=c", "z": "3"}, "b": {"y": "2"}}
+try:
+    parse("oops")
+except ValueError:
+    pass
+else:
+    raise AssertionError("expected ValueError")
+=== py-08 bloc graph/order.py
+class CycleError(Exception):
+    pass
+
+
+def build_order(dependencies):
+    """
+    `dependencies` maps a target to the targets it needs. Returns every target
+    once, each one after everything it needs. Raises CycleError on a cycle.
+    """
+    order = []
+    done = set()
+    visiting = set()
+
+    def visit(target):
+        if target in done:
+            return
+        if target in visiting:
+            raise CycleError(target)
+        visiting.add(target)
+        ⟦for needed in dependencies.get(target, []):
+            visit(needed)
+        visiting.remove(target)
+        done.add(target)
+        order.append(target)⟧
+
+    for target in dependencies:
+        visit(target)
+    return order
+--- mauvaise
+order.append(target)
+        done.add(target)
+        for needed in dependencies.get(target, []):
+            visit(needed)
+--- essai
+from graph.order import CycleError, build_order
+
+order = build_order({"app": ["lib", "core"], "lib": ["core"]})
+assert order == ["core", "lib", "app"]
+try:
+    build_order({"a": ["b"], "b": ["a"]})
+except CycleError:
+    pass
+else:
+    raise AssertionError("expected CycleError")
