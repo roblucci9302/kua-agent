@@ -411,7 +411,7 @@ jobs:
         kua historique contenu : accents >=2
         kua commande de terminal, moteur >=11
         kua envoyer maintenant, moteur >=10
-        kua envoyer maintenant, mission >=1
+        kua envoyer maintenant, mission >=2
         kua accord d'un travail arrêté >=5
         kua recherche de l'agent dans les conversations >=3
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).

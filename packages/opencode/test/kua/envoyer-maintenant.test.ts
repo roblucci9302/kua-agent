@@ -334,17 +334,17 @@ describe("kua envoyer maintenant, moteur", () => {
   )
 
   it.live(
-    "la carte d'une autre conversation reste ouverte, et rien ne la dit refusée",
+    "une carte d'une autre conversation, acceptée au même moment, n'est annoncée qu'une fois, et acceptée",
     () =>
       provideTmpdirServer(
         () =>
           Effect.gen(function* () {
             const autre = yield* ouvrir()
             const permission = yield* Permission.Service
-            const refusees: unknown[] = []
+            const annonces: string[] = []
             const taire = yield* (yield* EventV2Bridge.Service).listen((event) =>
               Effect.sync(() => {
-                if (event.type === Permission.Event.Replied.type) refusees.push(event.data)
+                if (event.type === Permission.Event.Replied.type) annonces.push((event.data as { reply: string }).reply) // le type du signal est vérifié
               }),
             )
             yield* Effect.addFinalizer(() => taire)
@@ -355,17 +355,22 @@ describe("kua envoyer maintenant, moteur", () => {
               "aucune demande d'accord",
             )
             const { llm, session, demander, premiere } = yield* retenue()
-            yield* llm.push(reply().text("SUITE").stop())
+            yield* llm.push(reply().text("SUITE").stop(), reply().text("FIN").stop())
             const seconde = yield* demander("MAINTENANT")
             yield* enAttente(session.id, 1)
 
-            expect(yield* envoyerMaintenant(session.id, seconde.id)).toBe(true)
+            const [parti] = yield* Effect.all(
+              [
+                envoyerMaintenant(session.id, seconde.id),
+                permission.reply({ requestID: carte.id, reply: "once", interactive: true }),
+              ],
+              { concurrency: "unbounded" },
+            )
+            expect(parti).toBe(true)
             yield* Fiber.join(premiere.travail)
             yield* Fiber.join(seconde.travail)
-            expect((yield* permission.list()).map(({ id }) => id)).toEqual([carte.id])
-            expect(refusees).toEqual([])
-            yield* permission.reply({ requestID: carte.id, reply: "reject" })
             yield* Fiber.join(ailleurs.travail)
+            expect(annonces).toEqual(["once"])
           }),
         { config: avecAccord },
       ),
@@ -413,7 +418,7 @@ describe("kua envoyer maintenant, moteur", () => {
   )
 
   it.live(
-    "« Arrêter » juste après le clic l'emporte : le tour est interrompu, pas remplacé",
+    "« Arrêter » juste après le clic retire la marque : le tour ne passe plus pour remplacé",
     () =>
       provideTmpdirServer(
         () =>
