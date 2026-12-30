@@ -612,6 +612,37 @@ class TestScenariosQuotidienTrois(unittest.TestCase):
             self.assertIn(marque, self.decider(mot)["texte"])
 
 
+class TestScenariosQuotidienQuatre(unittest.TestCase):
+    def decider(self, mot, resultats=(), outils=("read", "grep", "bash", "banc_code_secret")):
+        messages = [{"role": "user", "content": "kua-scenario:conv-" + mot + " suite"}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in outils]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_envoi_un_travaille_en_trois_etapes_la_premiere_retenue(self):
+        etapes = [self.decider("envoi-un", ["x"] * n) for n in range(3)]
+        self.assertEqual([e.get("nom") for e in etapes], ["read", "read", None])
+        self.assertTrue(etapes[0]["retenir"].endswith("liberer-reponse"))
+        self.assertNotIn("retenir", etapes[1])
+        self.assertIn("ENVOI-UN-FIN", etapes[2]["texte"])
+        self.assertIn("ENVOI-DEUX-BANC", self.decider("envoi-deux")["texte"])
+
+    def test_chercher_puis_repond(self):
+        self.assertEqual(self.decider("chercher")["arguments"], {"pattern": "REMISEBANC"})
+        self.assertIn("CHERCHE-BANC", self.decider("chercher", ["x"])["texte"])
+
+    def test_mcp_appelle_l_outil_du_serveur_ou_dit_qu_il_manque(self):
+        self.assertEqual(self.decider("mcp")["nom"], "banc_code_secret")
+        self.assertIn("MCP-BANC", self.decider("mcp", ["x"])["texte"])
+        self.assertEqual(self.decider("mcp", outils=("read",))["absent"], ["banc_code_secret"])
+
+    def test_debug_lance_la_verification_puis_repond(self):
+        self.assertEqual(self.decider("debug")["arguments"]["command"], "sh verifie-banc.sh")
+        self.assertIn("DEBUG-BANC", self.decider("debug", ["x"])["texte"])
+        self.assertIn("PERSONNELLES-BANC", self.decider("personnelles")["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 

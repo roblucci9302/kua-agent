@@ -52,6 +52,9 @@ scénario, la demande d'un message de commit (CONSIGNE_COMMIT) reçoit MESSAGE_C
 (CONSIGNE_TERMINAL) COMMANDE_TERMINAL, ou deux lignes si la phrase porte PHRASE_PIEGE.
 Gestes quotidiens, troisième série (kua/ecran/quotidien-3.mjs) : « conv-mentions », « conv-perso » et « conv-onglet » (un texte),
 « conv-ignorer » (lit cache-banc.txt puis voisin-banc.txt), « conv-relire » (`git diff` par `bash`, puis un texte).
+Gestes quotidiens, quatrième série (kua/ecran/quotidien-4.mjs) : « conv-envoi-un » (deux lectures puis un texte, la première
+étape retenue jusqu'au feu vert) et « conv-envoi-deux », « conv-personnelles » (un texte), « conv-chercher » (`grep`),
+« conv-mcp » (l'outil du serveur du banc), « conv-debug » (une commande de vérification par `bash`).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -301,7 +304,12 @@ TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "his
                        "histoire-deux": "SECONDE-BANC C'est noté.",
                        # Gestes quotidiens, troisième série (kua/ecran/quotidien-3.mjs).
                        "mentions": "MENTIONS-BANC J'ai lu ce que vous citez.", "perso": "PERSO-BANC Consignes reçues.",
-                       "onglet": "ONGLET-BANC Bien reçu."}
+                       "onglet": "ONGLET-BANC Bien reçu.",
+                       # Gestes quotidiens, quatrième série (kua/ecran/quotidien-4.mjs).
+                       "envoi-deux": "ENVOI-DEUX-BANC Voici la suite.", "personnelles": "PERSONNELLES-BANC Règles reçues."}
+MOT_CHERCHE = "REMISEBANC"
+OUTIL_MCP = "banc_code_secret"  # serveur « banc », outil « code_secret »
+COMMANDE_DEBUG = "sh verifie-banc.sh"
 
 
 # Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : mêmes textes que le banc.
@@ -331,6 +339,26 @@ def _decider_conversation(corps, dossier, question):
         recu = _texte((corps.get("messages") or [{}])[-1])
         choix = recu.split('="', 1)[1].split('"', 1)[0] if '="' in recu else "aucun"
         return _texte_simple("QUESTION-BANC Choix reçu : " + choix + ".")
+    if nom == "envoi-un":
+        if fait >= 2:
+            return _texte_simple("ENVOI-UN-FIN J'ai fini.")
+        appel = _outil("read", {"filePath": os.path.join(dossier, "total.py")}, outils)
+        if not fait:
+            # La première étape est retenue avant sa fin : le banc écrit son second message pendant ce temps.
+            appel["retenir"] = os.path.join(os.path.dirname(dossier), "liberer-reponse")
+        return appel
+    if nom == "chercher":
+        if not fait:
+            return _outil("grep", {"pattern": MOT_CHERCHE}, outils)
+        return _texte_simple("CHERCHE-BANC J'ai cherché.")
+    if nom == "mcp":
+        if not fait:
+            return _outil(OUTIL_MCP, {"mot": "MOT-BANC"}, outils)
+        return _texte_simple("MCP-BANC Réponse reçue.")
+    if nom == "debug":
+        if not fait:
+            return _outil("bash", {"command": COMMANDE_DEBUG, "workdir": dossier, "description": "Vérifie le total"}, outils)
+        return _texte_simple("DEBUG-BANC Vérification faite.")
     if nom == "regles":
         if not fait:
             return _outil("read", {"filePath": os.path.join(dossier, "module", "donnees.py")}, outils)
