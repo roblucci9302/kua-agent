@@ -282,6 +282,7 @@ jobs:
         ./test/kua/completion.test.ts ./test/kua/completion-moteur.test.ts
         ./test/kua/completion-cles.test.ts
         ./test/kua/consignes-modele.test.ts
+        ./test/kua/texte-commun.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -322,7 +323,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "162"
+      FICHIERS_MOTEUR_ATTENDUS: "163"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -383,6 +384,7 @@ jobs:
         kua premiere demande >=4
         kua demande legere >=7
         kua consignes du modele >=34
+        kua texte commun >=9
         kua completion moteur : suite >=19
         kua completion moteur : secrets >=5
         kua completion moteur : nettoyage >=11
