@@ -1,4 +1,4 @@
-# kua_change: fichier propre à Kua (banc public). Ce que les agents Kua et OpenCode partagent dans Harbor 0.32.0 : la pose d'une archive
+# kua_change: fichier propre à Kua (banc public). Ce que les agents Kua, OpenCode et Pi partagent dans Harbor 0.32.0 : la pose d'une archive
 # contrôlée par empreinte à la place du paquet npm, le fournisseur unique vers la passerelle, et la preuve que la clé est hors de portée.
 #
 # Variables lues sur la machine qui lance Harbor :
@@ -16,6 +16,7 @@ import shlex
 from pathlib import Path
 from typing import override
 
+from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.agents.installed.opencode import OpenCode
 from harbor.environments.base import BaseEnvironment
 
@@ -46,8 +47,8 @@ def _un_seul_fournisseur(jeton: str | None) -> dict:
     return {**modeles, "enabled_providers": ["banc"], "provider": {"banc": fournisseur}}
 
 
-class AgentDuBanc(OpenCode):
-    """Un outil posé depuis son archive. Chaque agent donne ce qui lui est propre, et rien d'autre ne les sépare."""
+class PoseDuBanc(BaseInstalledAgent):
+    """Un outil posé depuis son archive, la clé prouvée hors de portée avant sa première demande. Commun à tous les agents du banc."""
 
     # Harbor ne cherche alors ni clé ni adresse dans l'environnement de l'hôte.
     MODEL_CONNECTION = None
@@ -56,19 +57,15 @@ class AgentDuBanc(OpenCode):
     COMMANDE: str
     ARCHIVE: tuple[str, str]  # les variables qui donnent l'archive et sa somme
     ENVIRONNEMENT: dict[str, str]
-    CONFIGURATION: dict
     LANCEUR = ""  # commande jouée après la pose, si l'outil n'accepte pas telle quelle la ligne qu'écrit Harbor
-    CONFIGURATION_IMPOSEE: str  # lue par l'outil après la configuration livrée avec un exercice, elle l'emporte
+    EXTRACTION = ""  # options de tar, si l'archive range l'outil dans un dossier
+    # « opencode » : le nom que run() d'OpenCode appelle, dans la machine de l'exercice seulement.
+    AUTRES_NOMS: tuple[str, ...] = ("opencode",)
 
     def __init__(self, *args, extra_env: dict[str, str] | None = None, **kwargs):
-        jeton = os.environ.get("KUA_BANC_JETON")
         # Un vrai exercice sans contrôle de la clé ne se crée pas.
-        self._controle = (variable("KUA_BANC_CONTROLE"), variable("KUA_BANC_JOURNAUX")) if jeton else None
-        notres = {**copy.deepcopy(self.CONFIGURATION), **_un_seul_fournisseur(jeton)}
-        imposee = {self.CONFIGURATION_IMPOSEE: json.dumps(notres)} if jeton else {}
-        super().__init__(*args, extra_env={**(extra_env or {}), **self.ENVIRONNEMENT, **imposee}, **kwargs)
-        # Les nôtres en dernier : une option de la ligne de commande ne rouvre ni un service ni un autre fournisseur.
-        self._opencode_config = self._deep_merge(copy.deepcopy(self._opencode_config), notres)
+        self._controle = (variable("KUA_BANC_CONTROLE"), variable("KUA_BANC_JOURNAUX")) if os.environ.get("KUA_BANC_JETON") else None
+        super().__init__(*args, extra_env={**(extra_env or {}), **self.ENVIRONNEMENT}, **kwargs)
 
     @override
     def get_version_command(self) -> str | None:
@@ -95,10 +92,9 @@ class AgentDuBanc(OpenCode):
             environment,
             command=(
                 f"set -eu; {controle}{controle_rg}"
-                f"rm -rf {dossier}; mkdir -p {dossier}; tar -xzf {depot} -C {dossier}; rm -f {depot}; "
+                f"rm -rf {dossier}; mkdir -p {dossier}; tar -xzf {depot} {self.EXTRACTION}-C {dossier}; rm -f {depot}; "
                 f"chown -R root:root {dossier}; chmod -R u=rwX,go=rX {dossier}; test -x {dossier}/{self.COMMANDE}; "
-                # « opencode » : le nom que run() d'OpenCode appelle, dans la machine de l'exercice seulement.
-                f"for nom in {self.COMMANDE} opencode; do ln -sfn {dossier}/{self.COMMANDE} /usr/local/bin/$nom; done; {self.LANCEUR}"
+                f"for nom in {' '.join((self.COMMANDE, *self.AUTRES_NOMS))}; do ln -sfn {dossier}/{self.COMMANDE} /usr/local/bin/$nom; done; {self.LANCEUR}"
                 # Celui de l'exercice garde la priorité ; sans aucun rg, l'outil en téléchargerait un.
                 f"command -v rg > /dev/null || install -m 755 {rg} /usr/local/bin/rg; rm -f {rg}"
             ),
@@ -117,3 +113,18 @@ class AgentDuBanc(OpenCode):
         (Path(journaux) / "controle-cle.txt").write_bytes(releve)
         if processus.returncode != 0:
             raise RuntimeError(f"La clé n'est pas prouvée hors de portée de l'exercice (sortie {processus.returncode})")
+
+
+class AgentDuBanc(PoseDuBanc, OpenCode):
+    """Un agent bâti sur celui d'OpenCode. Chacun donne ce qui lui est propre, et rien d'autre ne les sépare."""
+
+    CONFIGURATION: dict
+    CONFIGURATION_IMPOSEE: str  # lue par l'outil après la configuration livrée avec un exercice, elle l'emporte
+
+    def __init__(self, *args, extra_env: dict[str, str] | None = None, **kwargs):
+        jeton = os.environ.get("KUA_BANC_JETON")
+        notres = {**copy.deepcopy(self.CONFIGURATION), **_un_seul_fournisseur(jeton)}
+        imposee = {self.CONFIGURATION_IMPOSEE: json.dumps(notres)} if jeton else {}
+        super().__init__(*args, extra_env={**(extra_env or {}), **imposee}, **kwargs)
+        # Les nôtres en dernier : une option de la ligne de commande ne rouvre ni un service ni un autre fournisseur.
+        self._opencode_config = self._deep_merge(copy.deepcopy(self._opencode_config), notres)
