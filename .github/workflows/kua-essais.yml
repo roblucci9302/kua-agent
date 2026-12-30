@@ -339,6 +339,7 @@ jobs:
         kua reprise bornee >=19
         kua longs travaux >=4
         kua resume fidele >=7
+        kua resume coupe >=7
         kua refus arrete >=13
         kua refus famille >=16
         kua secrets regles >=14

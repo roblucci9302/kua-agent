@@ -13,6 +13,7 @@ import { MemoryService } from "@kilocode/kilo-memory/effect/service"
 import { BackgroundJob } from "@/background/job"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { Permission } from "@/permission"
+import { annonceSesFins } from "@/kua/reponse-coupee"
 import { SessionCompaction } from "@/session/compaction"
 import { SessionPrompt } from "@/session/prompt"
 import { MessageID, PartID, type SessionID } from "@/session/schema"
@@ -20,7 +21,8 @@ import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { provideTmpdirServer } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
-import { reply, TestLLMServer } from "../lib/llm-server"
+import { raw, reply, TestLLMServer, type Item, type Reply } from "../lib/llm-server"
+import { ecrireErreurDeFlux, lireErreurDeFlux } from "../../../../kua/passerelle/erreurs-flux.ts"
 
 const it = testEffect(
   LayerNode.compile(
@@ -44,16 +46,16 @@ const it = testEffect(
 const ref = { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") }
 
 const config =
-  (limit = { context: 100_000, output: 10_000 }, gardes = 1) =>
+  (limit = { context: 100_000, output: 10_000 }, gardes = 1, modele = "test-model") =>
   (url: string) => ({
-    model: "test/test-model",
+    model: `test/${modele}`,
     enabled_providers: ["test"],
     snapshot: false,
     compaction: { tail_turns: gardes },
     provider: {
       test: {
         npm: "@ai-sdk/openai-compatible",
-        models: { "test-model": { name: "Test", limit } },
+        models: { [modele]: { name: "Test", limit } },
         options: { apiKey: "test-key", baseURL: url },
       },
     },
@@ -64,14 +66,14 @@ type Geste = { outil: string; entree: Record<string, unknown>; sortie?: string; 
 const lecture = (sortie: string): Geste => ({ outil: "read", entree: { filePath: "/projet/EVOLUTION.md" }, sortie })
 
 /** Une demande de l'utilisateur, puis un pas de l'agent par geste. */
-const tour = Effect.fn(function* (sessionID: SessionID, demande: string, gestes: readonly Geste[]) {
+const tour = Effect.fn(function* (sessionID: SessionID, demande: string, gestes: readonly Geste[], modele = ref) {
   const sessions = yield* Session.Service
   const user = yield* sessions.updateMessage({
     id: MessageID.ascending(),
     role: "user",
     sessionID,
     agent: "build",
-    model: ref,
+    model: modele,
     time: { created: Date.now() },
   })
   yield* sessions.updatePart({ id: PartID.ascending(), messageID: user.id, sessionID, type: "text", text: demande })
@@ -86,8 +88,8 @@ const tour = Effect.fn(function* (sessionID: SessionID, demande: string, gestes:
       path: { cwd: "/projet", root: "/projet" },
       cost: 0,
       tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-      modelID: ref.modelID,
-      providerID: ref.providerID,
+      modelID: modele.modelID,
+      providerID: modele.providerID,
       time: { created: Date.now() },
       finish: "tool-calls",
     })
@@ -308,6 +310,138 @@ describe("kua resume fidele", () => {
             expect(demande).toContain("- bash: sort < a.txt > b.txt")
           }),
         { config: config() },
+      ),
+    60000,
+  )
+})
+
+const MOITIE = "MOITIE"
+/** L'erreur que la vraie passerelle écrit dans le flux, après un début de résumé. */
+function erreurEnRoute(code: number): Item {
+  const debut = reply().text(MOITIE).item()
+  const refus = lireErreurDeFlux("deepseek", { error: { code, message: "Provider returned error" } })
+  if (debut.type !== "sse" || !refus) throw new Error("la passerelle ne voit pas d'erreur ici")
+  const ecrit: unknown = JSON.parse(ecrireErreurDeFlux("chat", refus, false).slice("data: ".length))
+  return raw({ head: [...debut.head, ...debut.tail], tail: [ecrit] })
+}
+
+/** Résume une conversation avec ces réponses ; rend ce qui en est gardé. */
+const garder = Effect.fn(function* (reponses: readonly (Item | Reply)[], modele = ref, anciens = [lecture("court")]) {
+  const llm = yield* TestLLMServer
+  const sessions = yield* Session.Service
+  const compaction = yield* SessionCompaction.Service
+  const session = yield* sessions.create({ title: "Longue" })
+  yield* tour(session.id, "PREMIERE DEMANDE", anciens, modele)
+  yield* tour(session.id, "SECONDE DEMANDE", [lecture("court")], modele)
+  yield* compaction.create({ sessionID: session.id, agent: "build", model: modele, auto: false })
+  const messages = yield* sessions.messages({ sessionID: session.id })
+  yield* llm.push(...reponses)
+  const fin = yield* compaction.process({
+    parentID: messages.at(-1)!.info.id,
+    messages,
+    sessionID: session.id,
+    auto: false,
+  })
+  const resumes = (yield* sessions.messages({ sessionID: session.id })).filter(
+    ({ info }) => info.role === "assistant" && info.summary === true,
+  )
+  return {
+    fin,
+    textes: resumes.flatMap(({ parts }) => parts.flatMap((part) => (part.type === "text" ? [part.text] : []))),
+    erreurs: resumes.flatMap(({ info }) => (info.role === "assistant" && info.error ? [info.error.name] : [])),
+    demandes: (yield* llm.inputs).map((corps) => textes(corps.messages).join("\n")),
+  }
+})
+
+// Un résumé coupé en route était gardé comme s'il était entier : la suite du travail oubliait tout ce qu'il ne disait pas.
+describe("kua resume coupe", () => {
+  const entier = () => reply().text("RESUME").stop()
+  const perdus: readonly (readonly [string, () => Item | Reply])[] = [
+    ["flux fini sans fin annoncée", () => reply().text(MOITIE)],
+    ["fin error", () => reply().text(MOITIE).finish("error")],
+    ["erreur 502 dans le flux", () => erreurEnRoute(502)],
+  ]
+  for (const [cas, perdu] of perdus) {
+    it.live(
+      `${cas} : le résumé est refait en entier, et la moitié n'est pas gardée`,
+      () =>
+        provideTmpdirServer(
+          () =>
+            Effect.gen(function* () {
+              annonceSesFins(ref)
+              const { demandes, ...vu } = yield* garder([perdu(), entier()])
+              expect(vu).toEqual({ fin: "continue", textes: ["RESUME"], erreurs: [] })
+              expect(demandes).toHaveLength(2)
+              expect(demandes[1]).toBe(demandes[0]!)
+            }),
+          { config: config() },
+        ),
+      60000,
+    )
+  }
+
+  it.live(
+    "perdu trois fois de suite : une erreur visible, et la conversation n'est pas remplacée",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            annonceSesFins(ref)
+            const { demandes, ...vu } = yield* garder([...perdus.map(([, perdu]) => perdu()), entier()])
+            expect(vu).toEqual({ fin: "stop", textes: [], erreurs: ["APIError"] })
+            expect(demandes).toHaveLength(3)
+          }),
+        { config: config() },
+      ),
+    60000,
+  )
+
+  it.live(
+    "crédit épuisé en route : une seule demande, et une erreur",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const { demandes, fin, erreurs } = yield* garder([erreurEnRoute(402), entier()])
+            expect({ fin, erreurs }).toEqual({ fin: "stop", erreurs: ["APIError"] })
+            expect(demandes).toHaveLength(1)
+          }),
+        { config: config() },
+      ),
+    60000,
+  )
+
+  it.live(
+    "un modèle qui n'annonce jamais ses fins : une seule reprise pour s'en assurer, puis son résumé est gardé",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const muet = { ...ref, modelID: ModelV2.ID.make("muet-resume") }
+            const { demandes, ...vu } = yield* garder([reply().text("RESUME"), reply().text("RESUME"), entier()], muet)
+            expect(vu).toEqual({ fin: "continue", textes: ["RESUME"], erreurs: [] })
+            expect(demandes).toHaveLength(2)
+          }),
+        { config: config(undefined, 1, "muet-resume") },
+      ),
+    60000,
+  )
+
+  it.live(
+    "un morceau perdu d'un résumé fait par morceaux est refait, lui seul",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            annonceSesFins(ref)
+            const anciens = Array.from({ length: 40 }, (_, n) => lecture(`${n} ${"y".repeat(5_000)}`))
+            const vu = yield* garder([reply().text(MOITIE), ...Array.from({ length: 20 }, entier)], ref, anciens)
+            expect(vu.fin).toBe("continue")
+            expect(vu.demandes.length).toBeGreaterThan(2)
+            expect(vu.demandes.join("\n")).not.toContain(MOITIE)
+            expect(new Set(vu.demandes).size).toBe(vu.demandes.length - 1)
+          }),
+        { config: config({ context: 20_000, output: 2_000 }) },
       ),
     60000,
   )
