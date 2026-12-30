@@ -259,7 +259,9 @@ export const ModeSwitcher: Component<ModeSwitcherProps> = (props) => {
       keybind={props.hint?.keybind ?? ""}
       placement="top"
       openDelay={0}
-      inactive={!props.hint?.keybind}
+      // kua_change: `disabled` et non `inactive`, qui reconstruit le bouton. Au démarrage, le raccourci arrive après l'écran,
+      // et le menu déjà ouvert se refermait.
+      disabled={!props.hint?.keybind}
     >
       <ModeSwitcherBase
         agents={session.agents()}
