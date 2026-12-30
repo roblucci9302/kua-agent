@@ -91,7 +91,7 @@ export function translate(
   // kua_change: end
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
-      text = text.replaceAll(`{{${k}}}`, String(v))
+      text = text.replaceAll(`{{${k}}}`, () => String(v)) // kua_change: tel quel, un « $ » n'est pas un motif
     }
   }
   return text

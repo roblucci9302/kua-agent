@@ -184,8 +184,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.terminal.plafond": "Tu as atteint ta limite d'utilisation : Kua ne peut pas chercher de commande pour l'instant.",
     "kua.terminal.panne": "Kua n'a pas pu obtenir de commande, et n'a rien écrit dans le terminal. Réessaie.",
     "kua.terminal.illisible":
-      "Kua ne sait pas si ce terminal attend une commande, et n'y a rien écrit. Voici la commande : {{commande}}",
-    "kua.terminal.copier": "Copier",
+      "Kua ne sait pas si ce terminal attend une commande, et n'y a rien écrit. Relis la commande : Entrée la copie, sans la lancer.",
     "kua.commit.sansGit": "Git n'est pas disponible dans l'éditeur.",
     "kua.commit.sansDepot": "Ce dossier n'est pas un dépôt Git.",
     "kua.commit.moteur": "Kua n'a pas pu joindre son moteur. Réessaie.",
@@ -368,8 +367,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.terminal.plafond": "You have reached your usage limit: Kua cannot look for a command right now.",
     "kua.terminal.panne": "Kua could not get a command, and wrote nothing in the terminal. Try again.",
     "kua.terminal.illisible":
-      "Kua cannot tell whether this terminal is waiting for a command, and wrote nothing there. Here is the command: {{commande}}",
-    "kua.terminal.copier": "Copy",
+      "Kua cannot tell whether this terminal is waiting for a command, and wrote nothing there. Check the command: Enter copies it, without running it.",
     "kua.commit.sansGit": "Git extension not found",
     "kua.commit.sansDepot": "No Git repository found",
     "kua.commit.moteur": "Failed to connect to Kua backend. Please try again.",

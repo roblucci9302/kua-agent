@@ -163,9 +163,9 @@ class Geste {
     )
     if (abandon.signal.aborted || issue.cas === "rien") return
     if (issue.cas === "dire") return void window.showWarningMessage(issue.texte)
-    const copier = t("kua.terminal.copier")
-    const choix = await window.showWarningMessage(t("kua.terminal.illisible", { commande: issue.commande }), copier)
-    if (choix === copier) await env.clipboard.writeText(issue.commande)
+    // Dans une case, pas dans une notification, que l'éditeur coupe : ce qui se copie est exactement ce qui se lit.
+    const relue = await window.showInputBox({ prompt: t("kua.terminal.illisible"), value: issue.commande, ignoreFocusOut: true })
+    if (relue) await env.clipboard.writeText(relue)
   }
 
   private async chercher(phrase: string, actif: vscode.Terminal | undefined, signal: AbortSignal): Promise<Issue> {
