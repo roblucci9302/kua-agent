@@ -164,6 +164,7 @@ fournisseur et avec les codes ci-dessus :
 
 - une erreur du fournisseur, classée passagère, définitive ou contexte trop long : l'événement d'erreur documenté, ou à la
   racine un `error` non nul, ou un `message` avec un `code` ou un `status`, quel que soit le `type` ;
+- une réponse finie en erreur (`finish_reason: "error"`) sans dire laquelle : erreur passagère, que l'agent reprend ;
 - un objet qui n'a pas la forme d'une réponse (chez Google : ni `candidates`, ni `usageMetadata`, ni `promptFeedback`) :
   erreur définitive ;
 - un événement illisible (ni objet JSON, ni `[DONE]`, ni commentaire ou champ SSE seul), ou tronqué à la fermeture :

@@ -37,7 +37,9 @@ import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
+import { lireLaPerte } from "@/kua/fin-annoncee" // kua_change
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
+import { annonceSesFins, estPassagere, perteARattraper, type Perte } from "@/kua/reponse-coupee" // kua_change
 import { ouvrirLaPorte } from "@/kua/secrets-projet" // kua_change
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
@@ -68,6 +70,7 @@ export interface Handle {
   ) => Effect.Effect<void>
   readonly process: (streamInput: LLM.StreamInput) => Effect.Effect<Result>
   readonly compactError?: () => ReturnType<typeof MessageV2.ContextOverflowError.prototype.toObject> | undefined // kilocode_change
+  readonly perdue?: () => Perte | undefined // kua_change: the reply was lost on the way, not finished
 }
 
 type Input = {
@@ -78,6 +81,7 @@ type Input = {
   telemetry?: ReviewTelemetry
   snapshotInitialization?: "wait"
   // kilocode_change end
+  reprendre?: () => boolean // kua_change: may a reply lost on the way be continued? Absent: never
 }
 
 export interface Interface {
@@ -167,6 +171,12 @@ const layer = Layer.effect(
       const secrets = yield* ouvrirLaPorte(input.assistantMessage.id) // kua_change
       const ac = new AbortController() // kilocode_change — abort controller for offline handler
       let attempt = KiloSessionProcessor.attempt() // kilocode_change
+      // kua_change: start - the reply was lost on the way; a summary uses no tool, so it is asked again from scratch
+      let perte: Perte | undefined
+      const estUnResume = input.assistantMessage.summary === true
+      let resumePerdu = false
+      // kua_change: end
+      const illisibles = new Set<SessionV1.ToolPart["id"]>() // kua_change: calls whose input was cut, never run
 
       // kilocode_change start
       const parse = (e: unknown) =>
@@ -209,6 +219,21 @@ const layer = Layer.effect(
         }
         return { call, part }
       })
+
+      // kua_change: start - a call received by halves never ran: it leaves the thread with the reply that is asked again
+      const retirerLesMoities = Effect.fn("SessionProcessor.retirerLesMoities")(function* () {
+        for (const toolCallID of Object.keys(ctx.toolcalls)) {
+          const match = yield* readToolCall(toolCallID)
+          if (match?.part.state.status !== "pending") continue
+          illisibles.add(match.part.id)
+          delete ctx.toolcalls[toolCallID]
+          delete ctx.toolmeta[toolCallID]
+        }
+        for (const partID of illisibles)
+          yield* session.removePart({ sessionID: ctx.sessionID, messageID: ctx.assistantMessage.id, partID })
+        illisibles.clear()
+      })
+      // kua_change: end
 
       // kilocode_change start - tolerate deleted sessions during subagent cost reconciliation (#6321)
       const reconcile = Effect.fn("SessionProcessor.reconcileCost")(function* () {
@@ -496,7 +521,8 @@ const layer = Layer.effect(
               throw new Error(`Tool call not allowed while generating summary: ${value.name}`)
             }
             ctx.step.tool = true // kilocode_change
-            yield* ensureToolCall(value)
+            const recu = yield* ensureToolCall(value) // kua_change
+            if (!isRecord(value.input)) illisibles.add(recu.part.id) // kua_change: raw text, the SDK could not read it
             const input = isRecord(value.input) ? value.input : { value: value.input }
             // kilocode_change start - apply metadata buffered before the running transition
             const meta = ctx.toolmeta[value.id]
@@ -769,7 +795,13 @@ const layer = Layer.effect(
                 ignored: true,
               })
             }
-            const providerError = KiloSessionProcessor.providerFinishError(ctx.assistantMessage)
+            // kua_change: start - no error for a lost reply while its continuation can still be asked
+            const sorte = lireLaPerte(value.providerMetadata)
+            if (sorte) perte = { muette: sorte === "muette" }
+            else annonceSesFins(ctx.assistantMessage)
+            const providerError =
+              !(perte && (estUnResume || input.reprendre?.())) && KiloSessionProcessor.providerFinishError(ctx.assistantMessage)
+            // kua_change: end
             if (providerError) {
               yield* events.publish(Session.Event.Error, {
                 sessionID: ctx.assistantMessage.sessionID,
@@ -916,6 +948,8 @@ const layer = Layer.effect(
           { concurrency: "unbounded" },
         )
 
+        if (perte) yield* retirerLesMoities() // kua_change
+
         for (const toolCallID of Object.keys(ctx.toolcalls)) {
           const match = yield* readToolCall(toolCallID)
           if (!match) continue
@@ -983,6 +1017,13 @@ const layer = Layer.effect(
           // kilocode_change end
           return
         }
+        // kua_change: start - lost after it began: the loop asks for the rest, so nothing is shown as an error yet
+        const rattrapable = !aborted && !ctx.blocked && !ctx.assistantMessage.error && input.reprendre?.()
+        if (rattrapable && estPassagere(e, error, attempt)) {
+          perte = { error }
+          return
+        }
+        // kua_change: end
         ctx.assistantMessage.error = error
         yield* events.publish(Session.Event.Error, {
           sessionID: ctx.assistantMessage.sessionID,
@@ -994,6 +1035,7 @@ const layer = Layer.effect(
       // kilocode_change start
       const output = {
         compactError: () => ctx.compactionError,
+        perdue: () => perte, // kua_change
       }
       // kilocode_change end
 
@@ -1035,6 +1077,7 @@ const layer = Layer.effect(
             Effect.gen(function* () {
               ctx.currentText = undefined
               ctx.reasoningMap = {}
+              perte = undefined // kua_change
               yield* status.set(ctx.sessionID, { type: "busy" })
               ctx.step = { reasoning: false, text: false, tool: false }
               // kilocode_change start - fail the attempt when the provider stalls on a dead network
@@ -1096,7 +1139,7 @@ const layer = Layer.effect(
                   }),
                   set: (info) => {
                     if (info.attempt > 0) retries.provider += 1
-                    return setRetry(info)
+                    return retirerLesMoities().pipe(Effect.andThen(setRetry(info))) // kua_change
                   },
                 }),
               ),
@@ -1134,9 +1177,25 @@ const layer = Layer.effect(
                 ))
                   baseline.add(part.id)
                 attempt = KiloSessionProcessor.attempt()
-                yield* request()
+                // kua_change: start - half a summary would pass for the whole memory of the conversation
+                if (!estUnResume) return yield* request()
+                yield* request().pipe(
+                  Effect.catch((e) => {
+                    const error = parse(e)
+                    if (!estPassagere(e, error, attempt)) return Effect.fail(e)
+                    return Effect.sync(() => {
+                      perte = { error }
+                    })
+                  }),
+                )
+                const parts = yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
+                  Effect.provideService(Database.Service, database),
+                )
+                resumePerdu = perteARattraper(perte, ctx.assistantMessage, parts) !== undefined
+                // kua_change: end
               }),
               replayable: () =>
+                resumePerdu || // kua_change
                 KiloSessionProcessor.replayable({
                   finish: attempt.finish,
                   text: attempt.text,

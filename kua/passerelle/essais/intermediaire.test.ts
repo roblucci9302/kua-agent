@@ -162,7 +162,8 @@ describe("passerelle intermediaire", () => {
       [coupe({ code: 429, message: AMONT }), "kua_passager"],
       [coupe({ code: 402, message: AMONT }), "kua_fournisseur"],
       [{ choices: [{ index: 0, delta: {}, finish_reason: "error", error: { code: 503, message: AMONT } }] }, "kua_passager"],
-      [morceau("", "error"), "kua_fournisseur"],
+      // Finie en erreur sans dire laquelle : une panne, que l'agent reprend. La réservation reste comptée, comme pour les autres.
+      [morceau("", "error"), "kua_passager"],
     ]
     for (const [evenement, code] of cas) {
       const { fin, texte, depense, appels } = await jouer(flux(morceau("début"), evenement))
