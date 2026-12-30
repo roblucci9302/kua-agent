@@ -495,7 +495,7 @@ describe("passerelle completion", () => {
 
   test("chaque modèle du banc de complétion a le rôle économique, et le nôtre sert la plus longue demande de l'éditeur", async () => {
     const workflow = readFileSync(new URL("../../../.github/workflows/kua-completion.yml", import.meta.url), "utf8")
-    const noms = (/imite: \[([^\]]+)\]/.exec(workflow)?.[1] ?? "").split(",").map((nom) => nom.trim())
+    const noms = (/for IMITE in ([^;]+);/.exec(workflow)?.[1] ?? "").split(" ")
     expect(noms).toContain("codestral")
     // as : le JSON donne un type par nom, et ces noms viennent du workflow.
     const choix = choixDuBanc.choix as Record<string, { fournisseur: string; modele: string }>

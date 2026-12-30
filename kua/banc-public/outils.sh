@@ -24,7 +24,7 @@ case "${1:-}" in
       echo "::error::Il faut un run reussi de kua-extension.yml, lance a la main dans ce depot. Lu : ${LU}"
       exit 1
     fi
-    gh run download "${EXTENSION_RUN}" -R "${GITHUB_REPOSITORY}" -n kua-moteur-linux-x64 -D "${RUNNER_TEMP}/moteur"
+    bash "${ICI}/telecharger.sh" "${EXTENSION_RUN}" kua-moteur-linux-x64 "${RUNNER_TEMP}/moteur"
     cd "${RUNNER_TEMP}/moteur"
     sha256sum --check --strict kua-moteur-linux-x64.tar.gz.sha256
     # Le même rg pour les deux outils.

@@ -120,7 +120,7 @@ jobs:
           EXTENSION_RUN: ${{ inputs.extension_run }}
         run: |
           bash kua/banc-public/outils.sh moteur
-          gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-modeles -D "${RUNNER_TEMP}/modeles"
+          bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" completion-modeles "${RUNNER_TEMP}/modeles"
 
       - name: Separer la passerelle du moteur
         run: sudo bash kua/completion/machine.sh preparer "${PWD}" "$( dirname "$( dirname "$( realpath "$( command -v node )" )" )" )" "${KUA_MOTEUR_ARCHIVE}" "${RUNNER_TEMP}/modeles/modeles.mjs"
@@ -178,14 +178,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for IMITE in haiku luna qwen-flash codestral; do
-            gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-${IMITE}-cinquante-actuelle" -D "${RUNNER_TEMP}/mesures/${IMITE}"
+            bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" "completion-faux-${IMITE}-cinquante-actuelle" "${RUNNER_TEMP}/mesures/${IMITE}"
           done
           for FORME in rappel retournee; do
-            gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-haiku-cinquante-${FORME}" -D "${RUNNER_TEMP}/mesures/haiku-${FORME}"
+            bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" "completion-faux-haiku-cinquante-${FORME}" "${RUNNER_TEMP}/mesures/haiku-${FORME}"
           done
           for FORME in actuelle rappel retournee; do
             for TAILLE in 6000+2000 3000+1000 1500+500; do
-              gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-haiku-${TAILLE}-${FORME}" -D "${RUNNER_TEMP}/fenetres/${FORME}/${TAILLE}"
+              bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" "completion-faux-haiku-${TAILLE}-${FORME}" "${RUNNER_TEMP}/fenetres/${FORME}/${TAILLE}"
             done
           done
 
@@ -247,7 +247,7 @@ jobs:
           EXTENSION_RUN: ${{ inputs.extension_run }}
         run: |
           bash kua/banc-public/outils.sh moteur
-          gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-modeles -D "${RUNNER_TEMP}/modeles"
+          bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" completion-modeles "${RUNNER_TEMP}/modeles"
 
       - name: Separer la passerelle du moteur
         run: sudo bash kua/completion/machine.sh preparer "${PWD}" "$( dirname "$( dirname "$( realpath "$( command -v node )" )" )" )" "${KUA_MOTEUR_ARCHIVE}" "${RUNNER_TEMP}/modeles/modeles.mjs"
@@ -305,7 +305,7 @@ jobs:
       - name: Prendre les reponses de l'IA
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-reponses -D "${RUNNER_TEMP}/mesures/ia"
+        run: bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" completion-reponses "${RUNNER_TEMP}/mesures/ia"
 
       - name: "Juger, a part : ni reseau, ni sudo"
         run: sudo bash kua/completion/juger.sh "${PWD}" "$( command -v node )" "$( command -v bun )" "$( command -v go )" "${RUNNER_TEMP}/mesures"
@@ -339,7 +339,7 @@ jobs:
       - name: Prendre les reponses de l'IA
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-reponses -D "${RUNNER_TEMP}/fenetre"
+        run: bash kua/banc-public/telecharger.sh "${GITHUB_RUN_ID}" completion-reponses "${RUNNER_TEMP}/fenetre"
 
       - name: Comparer aux fins de ligne
         run: node kua/completion/fenetre/juger.mjs "${RUNNER_TEMP}/fenetre/reponses.json" "${RUNNER_TEMP}/fenetre/verdicts.json"

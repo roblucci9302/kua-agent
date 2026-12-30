@@ -638,7 +638,7 @@ jobs:
       - name: Essais de la protection du banc public
         if: ${{ !cancelled() }}
         working-directory: ./kua/banc-public
-        run: node --test ./essais/cle.test.mjs ./essais/fausse-ia.test.mjs ./essais/machine.test.mjs ./essais/pi.test.mjs ./essais/workflow.test.mjs
+        run: node --test ./essais/cle.test.mjs ./essais/fausse-ia.test.mjs ./essais/machine.test.mjs ./essais/pi.test.mjs ./essais/telecharger.test.mjs ./essais/workflow.test.mjs
 
       # Le faux modele sert de fournisseur a l'essai de bout en bout.
       - name: Essais du faux modele
