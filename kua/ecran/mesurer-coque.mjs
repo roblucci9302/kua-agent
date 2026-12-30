@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|agent-reprise-reglages|agent-reprise-reglages-annuler|agent-reprise-reglages-temoin|completion|completion-secrets|completion-reglages|completion-cles|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-coupure|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|agent-reprise-reglages|agent-reprise-reglages-annuler|agent-reprise-reglages-temoin|completion|completion-secrets|completion-reglages|completion-cles|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -43,6 +43,9 @@
 // Écran de connexion (M6a) : tout mode qui a besoin du chat se connecte d'abord comme une personne invitée (invitation
 // d'essai, saisie, lien, adresse kua://) ; un chat utilisable au lancement sans connexion est un écart. Repères de
 // l'écran : « CONTRAT DE L'ÉCRAN DE CONNEXION », plus bas.
+// agent-coupure : scénario « réponse coupée » du faux modèle (témoin comme agent-une-panne) : la réponse tombe en
+// pleine phrase ; son début reste dans le fil, la suite arrive seule, chacun une fois, sans carte d'erreur, et le
+// journal compte une réponse coupée puis une suite.
 // agent-connexion (N6) : passerelle coupée AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
 // panne A dans le fil (forme et textes de la maquette selon le thème et la langue), aucun texte brut dans le panneau
 // ni la ligne d'activité ; pendant COUPURE_MS, les attentes réseau du moteur comptées dans son journal (séance
@@ -386,6 +389,15 @@ export const MODES_AGENT = {
     scenario: { question: "kua-scenario:une-panne Explique ce code.", reponse: "Réponse du faux modèle après une seule panne." },
     moteur: { permission: { edit: "allow", bash: "allow" } },
   },
+  // Réponse coupée : le premier texte tombe en pleine phrase, le moteur demande la suite tout seul.
+  "agent-coupure": {
+    delaiMs: DELAI_GLOBAL_AGENT_MS,
+    scenario: {
+      question: "kua-scenario:reponse-coupee Explique ce code.",
+      debut: "Je commence par lire ce code, et je", reponse: "Suite du faux modèle après la coupure.",
+    },
+    moteur: { permission: { edit: "allow", bash: "allow" } },
+  },
   // Connexion perdue (N6) : passerelle coupée avant l'envoi, puis revenue au même port ; scénario « texte seul ».
   "agent-connexion": {
     delaiMs: DELAI_GLOBAL_CONNEXION_MS,
@@ -522,7 +534,7 @@ const SORTIE_OK = 0;
 const SORTIE_ECART = 1;
 const SORTIE_DEMARRAGE = 2;
 let ecartConstate = false; // vrai dès qu'une ligne « ÉCART » est dite
-export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-code", "agent-modif", "agent-dessin", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
+export const MODES = ["hauteurs", "onglets", "agent", "accueil", "police-interface", "police-code", "police-agent", "agent-fil", "agent-code", "agent-modif", "agent-dessin", "agent-conversation", "agent-composeur", "agent-accord", "agent-refus", "agent-erreur", "agent-carte-erreur", "agent-une-panne", "agent-coupure", "agent-connexion", "agent-connexion-reessayer", "agent-noms", "agent-extension", "agent-textes", "agent-passerelle", "agent-sans-serveur", "agent-compte", "agent-compte-refus", "agent-compte-retrait", "agent-plafond", "agent-dossier", "agent-bac", "langue"];
 const LANGUES = ["fr", "en"];
 const MODIFICATEUR_CTRL = 2;
 const MODIFICATEUR_CMD = 4;
@@ -2571,6 +2583,42 @@ async function mesurerAgentUnePanne(_workbench, { port, etat, espace, modeAgent,
   return resultats;
 }
 
+// Les textes visibles du fil, dans l'ordre : ce qui était écrit avant la coupure doit y rester, une seule fois.
+const EXPR_TEXTES_FIL = `(() => { ${OUTILS_PAGE} const fil = ${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_FIL)}); if (!fil) return null;
+  return [...fil.querySelectorAll('[data-component="text-part"]')].filter(visible).map((p) => p.textContent.trim()); })()`;
+
+/** Le fil après une réponse coupée : le début gardé une seule fois, puis la suite une seule fois. */
+export function lignesCoupure(textes, { debut, reponse }) {
+  const vus = textes ?? [];
+  const fois = (texte) => vus.filter((un) => un.includes(texte)).length;
+  const rang = (texte) => vus.findIndex((un) => un.includes(texte));
+  const montre = vus.map((un) => `« ${un} »`).join(", ") || "aucun texte";
+  return [
+    ligne("début de la réponse coupée", "gardé, une fois", `${fois(debut)} fois (${montre})`, fois(debut) === 1),
+    ligne("suite de la réponse", "une fois, après le début", `${fois(reponse)} fois (${montre})`, fois(reponse) === 1 && rang(reponse) >= rang(debut)),
+  ];
+}
+
+async function mesurerAgentCoupure(_workbench, { port, etat, espace, modeAgent }) {
+  const { scenario } = modeAgent;
+  const vue = await ouvrirVueAgent({ port, etat, espace });
+  const resultats = [vue.resultat];
+  if (!vue.pret) return resultats;
+  const client = etat.clientAgent;
+  writeFileSync(espace.temoinPanne, "");
+  const envoi = await envoyerQuestion(client, scenario.question);
+  resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
+  if (envoi !== ENVOYEE) return resultats;
+  await attendreCondition(client, `(${exprFilApresReprise(scenario.reponse)})?.reponse === true`, DELAI_APRES_REESSAYER_MS);
+  await attendre(REPOS_FIN_REPONSE_MS);
+  resultats.push(...lignesCoupure(await client.evaluer(EXPR_TEXTES_FIL), scenario));
+  const carte = await client.evaluer(EXPR_CARTE_ERREUR);
+  resultats.push(ligne("aucune carte d'erreur", "aucune", carte ? "carte visible" : "aucune", !carte));
+  const toutes = requetesAOutils(lireJournalFaux(espace)).map((r) => r.reponse);
+  resultats.push(ligne("journal du faux modèle", "une réponse coupée, puis une suite", toutes.join(", ") || "aucune",
+    toutes.length === 2 && toutes[0] === "coupure" && toutes[1] === "texte"));
+  return resultats;
+}
 
 // --- Connexion perdue (agent-connexion, agent-connexion-reessayer), N6 ----------------------------------------
 
@@ -4474,7 +4522,7 @@ const MESURES = {
   "police-interface": mesurerPoliceInterface, "police-code": mesurerPoliceCode, "police-agent": mesurerPoliceAgent,
   "agent-fil": mesurerAgentFil, "agent-code": mesurerAgentCode, "agent-modif": mesurerAgentModif, "agent-dessin": mesurerAgentDessin, "agent-conversation": mesurerAgentConversation, "agent-composeur": mesurerAgentComposeur,
   "agent-accord": mesurerAgentAccord, "agent-refus": mesurerAgentRefus, "agent-erreur": mesurerAgentErreur,
-  "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne,
+  "agent-carte-erreur": mesurerAgentCarteErreur, "agent-une-panne": mesurerAgentUnePanne, "agent-coupure": mesurerAgentCoupure,
   "agent-connexion": mesurerAgentConnexion, "agent-connexion-reessayer": mesurerAgentConnexionReessayer,
   "agent-noms": mesurerAgentNoms, "agent-extension": mesurerAgentExtension,
   "agent-textes": mesurerAgentTextes, "agent-passerelle": mesurerAgentPasserelle,
