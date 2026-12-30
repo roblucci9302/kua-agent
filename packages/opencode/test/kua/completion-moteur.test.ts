@@ -39,6 +39,8 @@ const PETITS = [
   { ...TABLE_INVENTEE[0]!, id: "zorglub-9-petit", nom: "Zorglub 9 petit", role: "economique" as const },
   { ...TABLE_INVENTEE[1]!, id: "zorglub-9-bref", nom: "Zorglub 9 bref", reflexion: { niveaux: ["none", "low"], interrupteur: false } },
 ]
+/** Les prix de Codestral, le plus cher que notre banc de complétion mesure : la plus longue demande doit y tenir. */
+const PRIX = { jusqua: null, entree: 0.3, cacheLecture: 0.03, cacheEcriture: 0.3, cacheEcritureLongue: 0.3, sortie: 0.9 }
 const MODELES = { qwen: `kua/${cleInvente("qwen")}`, anthropic: "kua/anthropic/zorglub-9-petit", openai: "kua/openai/zorglub-9-bref" }
 
 /** Ce que le faux fournisseur répond ; `retenue` : il a reçu la demande et n'y répondra pas. */
@@ -118,7 +120,7 @@ const autres: Moteur[] = []
 
 beforeAll(async () => {
   banc = await creerBanc(amont, {
-    table: [...TABLE_INVENTEE, SIMPLE, ...PETITS],
+    table: [...TABLE_INVENTEE, SIMPLE, ...PETITS].map((modele) => ({ ...modele, paliers: [PRIX] })),
     fermeturesDuCode: true,
     magasin: (memoire) => ({
       ...memoire,
