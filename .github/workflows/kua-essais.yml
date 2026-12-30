@@ -59,6 +59,7 @@ jobs:
         kua bac : defaut ecran >=4
         kua bac : sortie ecran >=5
         kua sans accord : ecran >=8
+        kua infobulle >=1
         kua sites demandes : ecran >=3
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5
