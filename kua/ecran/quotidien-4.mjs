@@ -1,5 +1,5 @@
 // Gestes quotidiens, quatrième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-envoi-immediat, agent-regles-personnelles, agent-recherche-code, agent-mcp, agent-mode-debug. Chaque mode agit par de
+// agent-envoi-immediat, agent-envoyer-maintenant, agent-regles-personnelles, agent-recherche-code, agent-mcp, agent-mode-debug. Chaque mode agit par de
 // vrais clics et de vraies touches, juge sur ce qu'a reçu le faux modèle, sur le disque et à l'écran, et a son témoin
 // « -temoin », le même parcours avec un geste changé ou un ingrédient ôté, qui DOIT sortir rouge sur sa ligne et elle seule.
 // Les scénarios : kua/observer/faux_modele.py.
@@ -16,6 +16,7 @@ const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : requête, car
 
 export const LIGNES_TEMOIN = {
   "agent-envoi-immediat": ["mon second message arrive avant la fin du travail en cours"],
+  "agent-envoyer-maintenant": ["mon message part avant la fin de la réponse retenue"],
   "agent-regles-personnelles": ["la demande reçue porte ma règle personnelle"],
   "agent-recherche-code": ["rien d'un dossier ignoré par git n'arrive au faux modèle"],
   "agent-mcp": ["la réponse du serveur revient au faux modèle"],
@@ -168,6 +169,44 @@ export function installerQuotidien4(banc) {
     return resultats;
   }
 
+  // --- « Envoyer maintenant » sur le message en attente ----------------------------------------------------------------
+  const BOUTON_MAINTENANT = `${DOC_AGENT}?.querySelector('[data-slot="user-message-send-now"]')`;
+  const AVIS_INTERROMPU = `(${DOC_AGENT}?.querySelectorAll('[data-component="user-message"][data-interrupted]').length ?? 0)`;
+
+  async function mesurerEnvoyerMaintenant(_workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const { pret, resultats, juger, client } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const premiere = `kua-scenario:conv-envoi-un ${UN} Lis le total deux fois.`;
+    const seconde = `kua-scenario:conv-envoi-deux ${DEUX} Plutôt ceci.`;
+    if (!await partir(client, juger, premiere, "première demande")) return resultats;
+    // Le faux modèle retient la première réponse jusqu'au feu vert, donné seulement après le jugement.
+    const commence = !!await attendreValeur(() => requetes(espace, UN).length, DELAI_FAIT_MS);
+    if (!juger("le premier travail commence", "une requête reçue", oui(commence), commence)) return resultats;
+    if (!await partir(client, juger, seconde, "second message")) return resultats;
+    const garde = await attendreCondition(client, `(() => { const e = ${EN_ATTENTE}; return e.bulles === 1 && e.attente; })()`, DELAI_FAIT_MS);
+    if (!juger("mon second message est gardé, visible et en attente", "1 bulle en attente", oui(!!garde), !!garde)) return resultats;
+    await banc.releverTextes(client, "message en attente", SELECTEUR_FIL);
+    await banc.imageDe(etat, contexte.options, "en-attente");
+    // Témoin : pas de clic.
+    if (!modeAgent.temoin) {
+      const clique = !!await banc.pointer(client, BOUTON_MAINTENANT);
+      if (!juger("clic sur « Envoyer maintenant »", "cliqué", clique ? "cliqué" : "bouton introuvable", clique)) return resultats;
+    }
+    const parti = !!await attendreValeur(() => requetes(espace, DEUX).length, DELAI_FAIT_MS);
+    juger(LIGNES_TEMOIN["agent-envoyer-maintenant"][0], "reçu, réponse encore retenue", parti ? "reçu" : "pas reçu", parti);
+    writeFileSync(join(espace.racine, FEU_VERT), "");
+    await reponseVue(client, juger, seconde, "ENVOI-DEUX-BANC");
+    const envois = requetes(espace, DEUX);
+    juger("le faux modèle le reçoit une seule fois", "1 envoi", `${envois.length} envoi(s)`, envois.length === 1);
+    const final = await client.evaluer(EN_ATTENTE);
+    juger("le fil le montre une fois, plus en attente", "1 bulle", `${final.bulles} bulle(s)${final.attente ? ", en attente" : ""}`, final.bulles === 1 && !final.attente);
+    const avis = await client.evaluer(AVIS_INTERROMPU);
+    juger("aucune demande n'est dite interrompue", "0", String(avis), avis === 0);
+    await banc.imageDe(etat, contexte.options, "envoye");
+    return resultats;
+  }
+
   // --- Mes règles personnelles, écrites hors du projet -----------------------------------------------------------------
   async function mesurerReglesPerso(_workbench, contexte) {
     const { etat, espace } = contexte;
@@ -280,6 +319,7 @@ export function installerQuotidien4(banc) {
   for (const temoin of [false, true]) {
     const modes = {
       "agent-envoi-immediat": { mesure: mesurerEnvoi, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
+      "agent-envoyer-maintenant": { mesure: mesurerEnvoyerMaintenant, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
       "agent-regles-personnelles": { mesure: mesurerReglesPerso, preparer: (espace) => poserReglesPersonnelles(espace, temoin) },
       "agent-recherche-code": { mesure: mesurerRecherche, preparer: (espace) => poserRecherche(espace, temoin) },
       "agent-mcp": { mesure: mesurerMcp, preparer: (espace) => poserMcp(espace, temoin) },

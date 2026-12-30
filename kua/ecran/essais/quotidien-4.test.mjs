@@ -11,6 +11,9 @@ import * as banc from "../mesurer-coque.mjs";
 import * as q4 from "../quotidien-4.mjs";
 
 const NOMS = ["agent-envoi-immediat", "agent-regles-personnelles", "agent-recherche-code", "agent-mcp", "agent-mode-debug"];
+// Le sixième mode a ses scénarios à part (quotidien-5).
+const MAINTENANT = "agent-envoyer-maintenant";
+const TOUS = [NOMS[0], MAINTENANT, ...NOMS.slice(1)];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 
@@ -23,10 +26,10 @@ function avecEspace(essai) {
   }
 }
 
-test("quotidien 4 : cinq modes, leurs témoins et la ligne que chacun doit mettre en écart", () => {
-  assert.deepEqual(Object.keys(q4.LIGNES_TEMOIN), NOMS);
+test("quotidien 4 : six modes, leurs témoins et la ligne que chacun doit mettre en écart", () => {
+  assert.deepEqual(Object.keys(q4.LIGNES_TEMOIN), TOUS);
   const source = lire(ICI, "..", "quotidien-4.mjs");
-  for (const nom of NOMS) {
+  for (const nom of TOUS) {
     for (const [mode, temoin] of [[nom, false], [`${nom}-temoin`, true]]) {
       assert.ok(banc.MODES.includes(mode), mode);
       assert.equal(banc.MODES_AGENT[mode].temoin, temoin, mode);
@@ -90,4 +93,10 @@ test("quotidien 4 : les scénarios jouent les cinq modes, et un témoin chacun",
   assert.deepEqual(modes("quotidien-4-suite"), [NOMS[2], NOMS[3], "agent-refus"]);
   assert.deepEqual(modes("quotidien-4-debug"), [NOMS[4], "agent-refus"]);
   for (const nom of NOMS) assert.deepEqual(modes(`temoin-quotidien-4-${nom.slice("agent-".length)}`), [`${nom}-temoin`, "agent-refus"]);
+});
+
+test("quotidien 5 : « Envoyer maintenant » a son scénario et son témoin", () => {
+  const modes = (nom) => JSON.parse(lire(ICI, "..", "scenarios", `${nom}.json`)).etapes.map((e) => e.mode);
+  assert.deepEqual(modes("quotidien-5"), [MAINTENANT, "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-5-envoyer"), [`${MAINTENANT}-temoin`, "agent-refus"]);
 });

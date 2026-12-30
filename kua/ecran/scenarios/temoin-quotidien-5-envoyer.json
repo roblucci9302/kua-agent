@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (envoyer-maintenant) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : je ne clique pas",
+      "attendu": "ROUGE sur « mon message part avant la fin de la réponse retenue »",
+      "mode": "agent-envoyer-maintenant-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -61,6 +61,7 @@ jobs:
         kua bac : sortie ecran >=5
         kua sans accord : ecran >=11
         kua menu des modes >=2
+        kua envoyer maintenant >=5
         kua sites demandes : ecran >=3
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5
@@ -293,6 +294,7 @@ jobs:
         ./test/kua/recherche-accents.test.ts
         ./test/kua/commande-terminal.test.ts
         ./test/kua/titre-premier-message.test.ts
+        ./test/kua/envoyer-maintenant.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -405,6 +407,7 @@ jobs:
         kua historique contenu : moteur >=10
         kua historique contenu : accents >=2
         kua commande de terminal, moteur >=11
+        kua envoyer maintenant, moteur >=6
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

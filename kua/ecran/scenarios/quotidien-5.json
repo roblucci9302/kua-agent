@@ -1,0 +1,18 @@
+{
+  "titre": "Envoyer maintenant un message en attente",
+  "etapes": [
+    {
+      "nom": "J'envoie tout de suite mon message en attente",
+      "attendu": "La réponse s'arrête et mon message part aussitôt, une seule fois",
+      "mode": "agent-envoyer-maintenant",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
