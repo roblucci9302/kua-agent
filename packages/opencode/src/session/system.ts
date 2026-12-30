@@ -31,7 +31,7 @@ import { isLing } from "../kilocode/model-match"
 import { Config } from "@/config/config"
 import * as KiloReference from "@/kilocode/reference"
 import { caches } from "@/kua/droits" // kua_change: M12b-2
-import { pourLeModele } from "@/kua/consignes-modele" // kua_change: les consignes de Kilo telles que Kua les envoie
+import { pourLeModele, pourUneIaInconnue } from "@/kua/consignes-modele" // kua_change: les consignes de Kilo telles que Kua les envoie
 // kilocode_change end
 
 // kilocode_change start
@@ -96,7 +96,7 @@ function deKilo(model: Provider.Model) {
   )
     return [PROMPT_KIMI]
   if (isLing(model.api.id)) return [PROMPT_LING] // kilocode_change
-  return [PROMPT_DEFAULT]
+  return [pourUneIaInconnue(PROMPT_DEFAULT, PROMPT_ANTHROPIC)] // kua_change
 }
 
 export interface Interface {

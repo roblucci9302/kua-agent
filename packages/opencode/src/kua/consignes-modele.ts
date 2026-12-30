@@ -297,6 +297,17 @@ export function pourLeModele(texte: string, client = Flag.KILO_CLIENT) {
   return RETOUCHES.reduce((reste, { de, par }) => reste.replaceAll(de, () => par), texte)
 }
 
+/** Deux règles de `default.txt` que le texte de Claude ne dit pas. */
+const SECRETS =
+  "Never introduce code that exposes or logs secrets and keys. Never commit secrets or keys to the repository."
+
+/**
+ * Une IA que Kilo ne reconnaît pas (DeepSeek, Qwen, GLM, Grok) reçoit chez lui un ancien texte pour terminal : quatre lignes au
+ * plus, un mot si possible, aucun commentaire. Kua lui donne le texte de Claude, déjà allégé ci-dessus.
+ */
+export const pourUneIaInconnue = (deKilo: string, deClaude: string, client = Flag.KILO_CLIENT) =>
+  client === CLIENT_DE_KUA ? `${deClaude}\n\n${SECRETS}\n` : deKilo
+
 const OUTILS_DE_MEMOIRE = new Set(["kilo_memory_recall", "kilo_memory_save"])
 // En tête seulement (avec, pour le catalogue, l'ouverture de son bloc) : plus loin viennent les souvenirs et la demande de
 // l'utilisateur, qui ne sont jamais retouchés.
