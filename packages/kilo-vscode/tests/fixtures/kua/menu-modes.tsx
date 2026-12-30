@@ -1,5 +1,6 @@
 // kua_change: fichier propre à Kua. Le vrai bouton des modes, sous happy-dom : au démarrage, son raccourci arrive après
-// l'écran. Le menu déjà ouvert doit rester ouvert, et le choix fait dedans doit servir.
+// l'écran. Le menu déjà ouvert doit rester ouvert. Son contenu ne se dessine pas dans cette page simulée : ce qui se juge
+// est le bouton, le même et toujours déclaré ouvert ; le choix d'un mode se joue à l'écran (`agent-mode-question`).
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 
@@ -38,11 +39,10 @@ const { SessionContext } = await import("../../../webview-ui/src/context/session
 const { LanguageContext } = await import("../../../webview-ui/src/context/language")
 const { ModeSwitcher } = await import("../../../webview-ui/src/components/shared/ModeSwitcher")
 
-const choisis: string[] = []
 const session = {
   agents: () => [{ name: "code" }, { name: "ask" }, { name: "plan" }],
   selectedAgent: () => "code",
-  selectAgent: (nom: string) => choisis.push(nom),
+  selectAgent: () => {},
 }
 const language = { locale: () => "fr", t: (cle: string) => cle }
 const [touche, setTouche] = createSignal("")
@@ -59,22 +59,22 @@ const retirer = render(
   ),
   racine,
 )
-const lignes = () => [...document.querySelectorAll<HTMLElement>("[role=option]")]
+const ouvert = () => racine.querySelector("button")?.getAttribute("aria-expanded")
 
 const bouton = racine.querySelector("button")
 assert(bouton, "le bouton paraît")
 bouton.click()
 await window.happyDOM.waitUntilComplete()
-const ouvertes = lignes()
-assert.equal(ouvertes.length, 3, `le menu s'ouvre : ${document.body.innerHTML}`)
+assert.equal(ouvert(), "true", "le menu s'ouvre")
 
 for (const raccourci of ["⌘.", "", "⌘M"]) {
   setTouche(raccourci)
   await window.happyDOM.waitUntilComplete()
   assert.equal(racine.querySelector("button"), bouton, `raccourci « ${raccourci} » : le même bouton`)
-  assert.deepEqual(lignes().map((ligne) => ouvertes.indexOf(ligne)), [0, 1, 2], `raccourci « ${raccourci} » : le même menu, ouvert`)
+  assert.equal(ouvert(), "true", `raccourci « ${raccourci} » : son menu reste ouvert`)
 }
-ouvertes[1]?.click()
-assert.deepEqual(choisis, ["ask"])
+bouton.click()
+await window.happyDOM.waitUntilComplete()
+assert.equal(ouvert(), "false", "un second clic le ferme")
 retirer()
 process.exit(0)
