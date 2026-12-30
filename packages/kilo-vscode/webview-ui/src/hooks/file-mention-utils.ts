@@ -2,6 +2,7 @@ import fuzzysort from "fuzzysort"
 import type { FileAttachment, FileSearchItem, SessionSearchItem } from "../types/messages"
 import { GIT_CHANGES_MENTION } from "./git-changes-context-utils"
 import { TERMINAL_MENTION } from "./terminal-context-utils"
+import { MOTS } from "../kua/mentions" // kua_change: la liste se cherche aussi en français
 import { escapeRegExp } from "../utils/escape-regexp"
 import { titreSession } from "../kua/titre" // kua_change: titre par défaut traduit
 
@@ -45,7 +46,7 @@ const model = {
     label: "Model",
     description: "Reference a model for subagents",
   },
-  aliases: ["models", "llm"],
+  aliases: ["models", "llm", ...MOTS.model], // kua_change
   gate: null,
 } as const
 
@@ -67,7 +68,7 @@ const changes = {
     label: "Git changes",
     description: "Current session/worktree changes",
   },
-  aliases: [],
+  aliases: [...MOTS.changes], // kua_change
   gate: "git",
 } as const
 
@@ -78,7 +79,7 @@ const chats = {
     label: "Past chats",
     description: "Search previous sessions",
   },
-  aliases: ["sessions", "history"],
+  aliases: ["sessions", "history", ...MOTS.chats], // kua_change
   gate: null,
 } as const
 
@@ -95,7 +96,7 @@ const picker = {
     label: "Browse files...",
     description: "Select a file outside the workspace",
   },
-  aliases: [],
+  aliases: [...MOTS.picker], // kua_change
   gate: null,
 } as const
 

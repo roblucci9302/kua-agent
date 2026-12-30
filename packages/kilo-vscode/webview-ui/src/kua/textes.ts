@@ -179,11 +179,13 @@ const DURS: Record<Langue, Record<string, string>> = {
     "kua.veille.commande": "Garder l'ordinateur éveillé pendant que les agents de Kua travaillent",
     "kua.message.autreSession": "Envoyé par Kua depuis une autre conversation",
     "kua.indexation.fournie": "Fournie par la passerelle",
+    "kua.mentions.gitIndisponible": "Impossible de joindre les changements git",
   },
   en: {
     "kua.veille.commande": "Keep the computer awake while Kua agents work",
     "kua.message.autreSession": "Sent by Kua from another session",
     "kua.indexation.fournie": "Provided by the gateway",
+    "kua.mentions.gitIndisponible": "Git changes unavailable",
   },
 }
 

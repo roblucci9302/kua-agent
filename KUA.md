@@ -418,6 +418,8 @@ Ajouté :
   `kua/barre-agent.ts`. Limites : une ligne déjà commencée par l'utilisateur se retrouve devant la commande posée ; un
   programme qu'un raccourci du shell ouvre sans commande n'est pas vu ; sans intégration du shell, la commande se copie.
   Essais : « kua commande de terminal, moteur » et « kua commande de terminal, pose » ; à l'écran, `agent-terminal-phrase`.
+- **Liste ouverte par « @ »** : noms et détails traduits, et trouvés par leurs mots français (`webview-ui/src/kua/mentions.ts`), appelés
+  dans `components/chat/PromptInput.tsx` et `hooks/file-mention-utils.ts` (`kua_change`). Essai : `tests/unit/kua/mentions.test.ts`.
 - **Infobulle** (`packages/ui/src/components/tooltip.tsx`, `kua_change`) : ce qu'elle entoure est gardé quand elle devient
   active ou inactive. Au démarrage, les raccourcis arrivent après l'écran : le bouton des modes était reconstruit et son menu,
   ouvert, se refermait seul. Essai : `tests/unit/kua/infobulle.test.ts`.
