@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (memoire) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : la mémoire éteinte avant ma question",
+      "attendu": "ROUGE sur « le fait arrive au faux modèle dans la seconde conversation, sans que je le redise »",
+      "mode": "agent-memoire-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

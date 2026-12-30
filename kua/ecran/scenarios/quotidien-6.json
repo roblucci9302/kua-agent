@@ -1,0 +1,24 @@
+{
+  "titre": "Objectif de longue durée et mémoire du projet",
+  "etapes": [
+    {
+      "nom": "Je fixe un objectif",
+      "attendu": "L’agent reprend seul un second tour puis le déclare atteint",
+      "mode": "agent-objectif",
+      "langue": "fr"
+    },
+    {
+      "nom": "L’agent retient un fait",
+      "attendu": "Une conversation neuve le reçoit sans que je le redise",
+      "mode": "agent-memoire",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
