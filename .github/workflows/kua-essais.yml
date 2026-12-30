@@ -403,26 +403,6 @@ jobs:
         ./test/network.test.ts
         ./test/seatbelt-network.test.ts
       FICHIERS_BAC_ATTENDUS: "6"
-      # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
-      FICHIERS_PASSERELLE_ATTENDUS: "17"
-      ESSAIS_PASSERELLE_ATTENDUS: |
-        passerelle acces >=10
-        passerelle bout en bout >=4
-        passerelle compte parcours >=10
-        passerelle compte refus >=21
-        passerelle compte vol >=14
-        passerelle compteur >=17
-        passerelle demande >=24
-        passerelle erreurs >=17
-        passerelle fuites >=5
-        passerelle intermediaire >=8
-        passerelle liste >=10
-        passerelle memoire >=9
-        passerelle modele inconnu >=5
-        passerelle plafond >=15
-        passerelle sans fabricant >=2
-        passerelle simultane >=10
-        passerelle total garanti >=4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -442,10 +422,15 @@ jobs:
           KILO_EXPERIMENTAL_DISABLE_FILEWATCHER: "true"
         run: |
           # Un processus par fichier et 60 s par essai, comme script/test-runner.ts de Kilo : ces
-          # essais changent des etats du processus (Global.Path, bases, doubles).
+          # essais changent des etats du processus (Global.Path, bases, doubles). Deux a la fois, chacun dans son dossier
+          # (test/preload.ts) et son journal ; les journaux sont reunis dans l'ordre de la liste.
           CODE=0
+          JOURNAUX="${RUNNER_TEMP}/essais-moteur"
+          mkdir "${JOURNAUX}"
+          printf '%s\n' ${ESSAIS_MOTEUR} | xargs -P 2 -I '{}' bash -c \
+            'bun test --timeout 60000 "$1" > "$2/${1//\//_}.txt" 2>&1' _ '{}' "${JOURNAUX}" || CODE=1
           for FICHIER in ${ESSAIS_MOTEUR}; do
-            bun test --timeout 60000 "${FICHIER}" >> "${RUNNER_TEMP}/essais-moteur.txt" 2>&1 || CODE=1
+            cat "${JOURNAUX}/${FICHIER//\//_}.txt" >> "${RUNNER_TEMP}/essais-moteur.txt" || CODE=1
           done
           cat "${RUNNER_TEMP}/essais-moteur.txt"
           bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-moteur.txt" "${FICHIERS_MOTEUR_ATTENDUS}" \
@@ -497,9 +482,44 @@ jobs:
         working-directory: ./packages/kilo-sandbox
         run: bun run typecheck
 
+  # Les outils de Kua a part du moteur : ensemble, ils approchaient la limite de trente minutes (52705162564).
+  essais-outils:
+    name: essais-outils
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Passerelle de modeles (M3) : un fichier par motif lu par la fiche.
+      FICHIERS_PASSERELLE_ATTENDUS: "17"
+      ESSAIS_PASSERELLE_ATTENDUS: |
+        passerelle acces >=10
+        passerelle bout en bout >=4
+        passerelle compte parcours >=10
+        passerelle compte refus >=21
+        passerelle compte vol >=14
+        passerelle compteur >=17
+        passerelle demande >=24
+        passerelle erreurs >=17
+        passerelle fuites >=5
+        passerelle intermediaire >=8
+        passerelle liste >=10
+        passerelle memoire >=9
+        passerelle modele inconnu >=5
+        passerelle plafond >=15
+        passerelle sans fabricant >=2
+        passerelle simultane >=10
+        passerelle total garanti >=4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Action locale de Kilo, inchangee ; installe les dependances du depot.
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+
       # Node 22 execute les fichiers .ts de la passerelle tels quels, comme chez l'hebergeur :
-      # l'essai de bout en bout lance son serveur avec lui. En dernier : le reste du job garde le
-      # Node de la machine.
+      # l'essai de bout en bout lance son serveur avec lui.
       - name: Node 22 (passerelle)
         if: ${{ !cancelled() }}
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
