@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mesure la coque de Kua (design-system § 3) dans l'application construite : lance Kua sur un
 // profil et un dossier d'essai jetables, puis mesure le DOM par le port de débogage local.
-// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|agent-reprise-reglages|agent-reprise-reglages-annuler|agent-reprise-reglages-temoin|langue>
+// Usage : node outils/mesurer-coque.mjs <Kua.app> <hauteurs|onglets|agent|accueil|police-interface|police-code|police-agent|agent-fil|agent-code|agent-modif|agent-dessin|agent-conversation|agent-composeur|agent-accord|agent-refus|agent-erreur|agent-carte-erreur|agent-une-panne|agent-connexion|agent-connexion-reessayer|agent-noms|agent-extension|agent-textes|agent-passerelle|agent-sans-serveur|agent-compte|agent-compte-refus|agent-compte-retrait|agent-plafond|agent-dossier|agent-bac|agent-script|agent-script-tache|agent-commande-projet|agent-copie-gestionnaire|agent-reglages-editeur|agent-verificateur-normal|agent-verificateur|agent-sans-clic|agent-arriere-sans-clic|agent-sans-carte|agent-efface-refus|agent-page-web|agent-page-web-temoin|agent-sites|agent-sites-temoin|agent-erreurs-de-code|agent-erreurs-de-code-temoin|agent-secrets|agent-secrets-temoin|agent-refus-famille|agent-refus-famille-temoin|agent-reglages-pages|agent-reglages-projet|agent-reglages-serveurs|agent-reglages-perdus|agent-reprise-reglages|agent-reprise-reglages-annuler|agent-reprise-reglages-temoin|completion|completion-secrets|completion-reglages|completion-cles|langue>
 //         [--capture <f.png>] [--theme "Kua sombre"] [--langue fr|en]
 // --langue écrit `kilo-code.new.language` dans les réglages du profil jetable (la langue de la vue de l'agent).
 // Un réglage sans effet sur le parcours demandé est refusé (sortie 2) : reglages-sans-effet.mjs.
@@ -143,6 +143,9 @@
 // agent-refus-famille (refus-famille.mjs) : la commande d'un agent secondaire refusée d'un clic, tout s'arrête ; plus
 // aucune demande de l'ancien travail jusqu'à la réponse au message suivant. agent-refus-famille-temoin : réglé pour
 // continuer malgré un refus, doit sortir rouge.
+// completion, completion-secrets (completion.mjs) : la suite proposée pendant la frappe, et rien d'un `.env`.
+// completion-reglages (completion-reglages.mjs) : éteinte, fichier écarté ou en pause, plus rien n'est demandé.
+// completion-cles (completion-cles.mjs) : les clés d'un fichier ordinaire partent masquées, le code voisin entier.
 // agent-reglages-pages et agent-reglages-projet (reglages-agent.mjs) : les pages de Réglages de l'agent, et ce qu'elles
 // enregistrent chez l'utilisateur quand le projet ouvert a sa propre configuration.
 // agent-reglages-serveurs (reglages-serveurs.mjs) : la page « Serveurs MCP ». Le serveur de l'utilisateur s'y modifie et
@@ -187,6 +190,8 @@ import { fileURLToPath } from "node:url";
 import { attendreSansRestes } from "./calme.mjs";
 import { installerCapacites2 } from "./capacites-2.mjs";
 import { installerCompletion } from "./completion.mjs";
+import { installerCompletionCles } from "./completion-cles.mjs";
+import { installerCompletionReglages } from "./completion-reglages.mjs";
 import { installerQuotidien } from "./quotidien.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
@@ -5524,12 +5529,18 @@ export const { juger: jugerArriereSansClic, parcours: parcoursArriereSansClic, d
   attendreSansCarte, verifierPersonnel, jugerCarte: jugerCarteSansClic,
 });
 
-// --- La complétion pendant la frappe (completion.mjs) : completion, completion-secrets -------------------------------
-installerCompletion({
+// --- La complétion pendant la frappe (completion*.mjs) : completion, -secrets, -reglages, -cles ------------------------
+const completion = installerCompletion({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, OUTILS_PAGE,
   panne: (message) => new EchecDemarrage(message),
   ligne, attendreCondition, attendreValeur, toucher, ouvrirVueAgent, imageDe, lireJournalFaux,
 });
+installerCompletionReglages({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, completion, pages: pagesDeReglages, DOC_AGENT,
+  panne: (message) => new EchecDemarrage(message),
+  ligne, attendreCondition, pointer, imageDe,
+});
+installerCompletionCles({ MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, completion, ligne, imageDe });
 
 async function capturer(client, fichier) {
   const { data } = await client.envoyer("Page.captureScreenshot", { format: "png" });

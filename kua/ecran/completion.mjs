@@ -5,6 +5,8 @@
 // completion-secrets : dans la même fenêtre, deux lignes ordinaires complétées, une ligne dans le `.env`, puis une dernière
 // ligne ordinaire complétée ; au journal, des demandes du seul fichier ordinaire et jamais le mot écrit dans le `.env`.
 //
+// completion-reglages (completion-reglages.mjs) et completion-cles (completion-cles.mjs) reprennent les gestes rendus ici.
+//
 // Sans pause, pour qu'une fuite ne puisse pas se cacher : le fournisseur de l'éditeur envoie aussitôt la première demande, puis
 // retarde les suivantes et abandonne celle qu'une frappe remplace ; le retard écoulé, la suivante part de nouveau aussitôt.
 // La deuxième ligne ordinaire fait écouler ce retard : une demande du `.env` partirait donc au moment de la frappe, et la
@@ -24,6 +26,8 @@ export const CONTENUS = {
 /** Les lignes tapées dans le fichier ordinaire, et la suite que la fausse IA rend à chacune. */
 export const LIGNES = ["const total = ", "const taxe = ", "const net = "];
 export const SUITES = { "const total = ": "prix * quantite", "const taxe = ": "total * 0.2", "const net = ": "total - taxe" };
+/** La suite que la fausse IA rend à toute autre ligne. */
+export const SUITE_DEFAUT = "prix * quantite";
 const DELAI_GRIS_MS = 30_000;
 const DELAI_GESTE_MS = 10_000;
 const DELAI_FAUX_MS = 5_000;
@@ -41,14 +45,14 @@ export function poserFichiers(espace) {
 
 // --- Les jugements, purs : des lignes [nom, attendu, obtenu, juste] --------------------------------------------------
 
-/** Le fichier et le texte d'avant le curseur d'une demande notée au journal. */
+/** Le fichier, le texte entier et le texte d'avant le curseur d'une demande notée au journal. */
 function lireDemande({ corps }) {
   const message = corps?.messages?.findLast((m) => m.role === "user")?.content;
   const texte = Array.isArray(message) ? message.map((p) => p.text ?? "").join("\n") : (message ?? "");
   const nom = /^File: (".*")$/m.exec(texte)?.[1];
-  return { fichier: nom ? JSON.parse(nom) : null, avant: texte.split(CURSEUR)[0] };
+  return { fichier: nom ? JSON.parse(nom) : null, texte, avant: texte.split(CURSEUR)[0] };
 }
-const demandesDe = (journal) => journal.filter((r) => r.completion).map(lireDemande);
+export const demandesDe = (journal) => journal.filter((r) => r.completion).map(lireDemande);
 const aLaLigne = (demandes, ligne) => demandes.some((d) => d.fichier === FICHIERS.ordinaire && d.avant.endsWith(ligne));
 
 export function jugerCompletion({ gris, ecrit, journal }) {
@@ -132,13 +136,25 @@ export function installerCompletion(banc) {
   // Le texte fantôme de l'éditeur : ses morceaux, blancs retirés (ils y sont insécables).
   const EXPR_GRIS = `[...document.querySelectorAll('.part.editor .monaco-editor [class*="ghost-text"]')]
     .map((e) => e.textContent).join('').replace(/\\s/g, '')`;
-  const attendreGris = (client, ligne) => banc.attendreCondition(client,
-    `${EXPR_GRIS}.includes(${JSON.stringify(SUITES[ligne].replace(/\s/g, ""))})`, DELAI_GRIS_MS);
+  const attendreSuite = (client, suite) => banc.attendreCondition(client,
+    `${EXPR_GRIS}.includes(${JSON.stringify(suite.replace(/\s/g, ""))})`, DELAI_GRIS_MS);
+  const attendreGris = (client, ligne) => attendreSuite(client, SUITES[ligne]);
 
   async function journalDe(espace) {
     if (!(await fauxRepond(espace))) throw banc.panne("pas pu vérifier : la fausse IA ne répond pas");
     return banc.lireJournalFaux(espace);
   }
+  /**
+   * Le témoin d'une ligne déjà tapée : sa demande au journal, puis le texte gris. La demande d'abord : toutes les autres
+   * lignes reçoivent la même suite, et un texte gris d'avant pourrait encore être à l'écran.
+   */
+  async function temoin(client, espace, fichier, ligne) {
+    const partie = await banc.attendreValeur(async () => demandesDe(await journalDe(espace))
+      .some((d) => d.fichier === fichier && d.avant.endsWith(ligne)), DELAI_GRIS_MS);
+    return !!partie && !!(await attendreSuite(client, SUITE_DEFAUT));
+  }
+  const gris = async (client) => !!(await client.evaluer(EXPR_GRIS));
+
   const dire = (lignes) => lignes.map((l) => banc.ligne(...l));
 
   /** La première ligne : texte gris, image, Tab, puis le document enregistré. */
@@ -183,16 +199,16 @@ export function installerCompletion(banc) {
     return juger({ envEcrit, envGris });
   }
 
-  const mesurer = (choix) => async (_fenetre, contexte) => {
+  const mesurer = (jouer) => async (_fenetre, contexte) => {
     // La vue de l'agent connecte le compte : sans lui, aucun modèle à qui demander.
     const vue = await banc.ouvrirVueAgent(contexte);
-    return vue.pret ? [vue.resultat, ...await parcours(contexte, choix)] : [vue.resultat];
+    return vue.pret ? [vue.resultat, ...await jouer(contexte)] : [vue.resultat];
   };
   const moteur = { permission: { edit: "allow" }, completion: true };
   for (const [mode, secrets] of [[MODE_COMPLETION, false], [MODE_SECRETS, true]]) {
     banc.MODES.push(mode);
     banc.MODES_AGENT[mode] = { delaiMs: banc.delaiMs, langue: "fr", moteur, preparer: poserFichiers };
-    banc.MESURES[mode] = mesurer({ secrets });
+    banc.MESURES[mode] = mesurer((contexte) => parcours(contexte, { secrets }));
   }
-  return { parcours };
+  return { parcours, ouvrir, taper, enregistrer, surDisque, temoin, gris, journalDe, mesurer, moteur };
 }

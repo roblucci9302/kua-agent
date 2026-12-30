@@ -421,6 +421,6 @@ export function installerReglagesAgent(banc) {
   banc.MODES_AGENT[MODE_PROJET] = { delaiMs: banc.delaiMs, langue: "fr", preparer: preparerProjet, moteur: { permission, reglages: UTILISATEUR } };
   banc.MESURES[MODE_PAGES] = mesure(parcoursPages);
   banc.MESURES[MODE_PROJET] = mesure(parcoursProjet);
-  // Repris par reglages-serveurs.mjs.
-  return { ouvrirReglages, allerA, lectureStable, CLIC_ENREGISTRER };
+  // Repris par reglages-serveurs.mjs et completion-reglages.mjs.
+  return { ouvrirReglages, allerA, lectureStable, photographier, CLIC_ENREGISTRER };
 }
