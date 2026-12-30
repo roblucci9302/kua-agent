@@ -2088,6 +2088,12 @@ Vrais exercices (mode `duel` de `kua-banc-public.yml`) : Kua et OpenCode 2.6.7 j
 seule à avoir la clé d'OpenRouter ; la clé est prouvée hors de portée avant toute demande, 0,30 $ au plus par passage, et seuls sortent un
 compte rendu sans contenu et une ligne de nombres, dont `comparer-duel.mjs` tire le tableau.
 
+## La mesure de la complétion
+
+À nous : `kua/completion/` : cinquante trous de code (`trous/`), leur juge `juger.mjs` (juste, faux, rien, pas pu vérifier ;
+il ne joue le code d'une IA que dans GitHub Actions) et le résumé `resumer.mjs` ; essais `essais/mesure.test.ts`, joués par
+`kua-essais.yml`. Aucun fichier de Kilo modifié.
+
 ## Construire puis assembler
 
 Les workflows `kua-*.yml` ne se lancent qu'à la main, depuis la branche par défaut `kua`.
