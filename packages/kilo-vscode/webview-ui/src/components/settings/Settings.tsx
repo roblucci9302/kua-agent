@@ -34,6 +34,7 @@ import { useSettingsSearch } from "./useSettingsSearch"
 import { ongletReglages, ongletRetire } from "../../kua/reglages" // kua_change: onglets que Kua n'a pas (M4b-3)
 import { CompletionTab, useCompletionKua } from "../../kua/CompletionTab" // kua_change: la complétion de Kua
 import { ongletCompletion } from "../../kua/completion-phrases" // kua_change
+import { textesCompletion } from "../../kua/completion-textes" // kua_change
 import { ProjectBranchDialog } from "../../../agent-manager/ProjectBranchDialog"
 
 const DisplayTab = lazy(() => import("./DisplayTab"))
@@ -473,9 +474,9 @@ const Settings: Component<SettingsProps> = (props) => {
           <Show when={vueCompletion() !== "absent"}>
             {/* Caché par ce qui l'entoure : le style d'un Trigger ne va qu'à son bouton, pas à son cadre. */}
             <div style={{ display: vueCompletion() === "cache" ? "none" : "contents" }}>
-              <Tabs.Trigger value="completion" aria-label={language.t("kua.completion.titre")}>
+              <Tabs.Trigger value="completion" aria-label={textesCompletion(language.locale())("kua.completion.titre")}>
                 <Icon name="code-lines" />
-                <span class="label">{language.t("kua.completion.titre")}</span>
+                <span class="label">{textesCompletion(language.locale())("kua.completion.titre")}</span>
               </Tabs.Trigger>
             </div>
           </Show>
@@ -570,7 +571,7 @@ const Settings: Component<SettingsProps> = (props) => {
         <Show when={vueCompletion() !== "absent"}>
           <Tabs.Content value="completion">
             <Show when={vueCompletion() === "montre"}>
-              <h3>{language.t("kua.completion.titre")}</h3>
+              <h3>{textesCompletion(language.locale())("kua.completion.titre")}</h3>
             </Show>
             <CompletionTab etat={completion()} />
           </Tabs.Content>
