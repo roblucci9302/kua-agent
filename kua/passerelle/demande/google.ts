@@ -3,6 +3,7 @@
 import type { Objet } from "../types.ts"
 import {
   booleen,
+  enNotant,
   enregistrement,
   entierPositif,
   imageBase64,
@@ -27,10 +28,10 @@ const champsPartie = objet(
   {
     text: texte,
     thought: booleen,
-    thoughtSignature: texte,
+    thoughtSignature: enNotant("reflexionChiffree", texte),
     inlineData: imageJointe,
-    functionCall: objet({ id: texte, name: texte, args: parametres }, { requis: ["name"] }),
-    functionResponse: objet({ id: texte, name: texte, response: libre, parts: liste(pieceResultat) }),
+    functionCall: enNotant("outils", objet({ id: texte, name: texte, args: parametres }, { requis: ["name"] })),
+    functionResponse: enNotant("outils", objet({ id: texte, name: texte, response: libre, parts: liste(pieceResultat) })),
   },
   { interdits: PAR_ADRESSE },
 )
@@ -52,8 +53,11 @@ export const corpsGoogle = objet(
   {
     contents: liste(objet({ role: parmi("user", "model"), parts: liste(partie) }, { requis: ["parts"] })),
     systemInstruction: objet({ role: texte, parts: liste(objet({ text: texte }, { requis: ["text"] })) }),
-    tools: liste(outil),
-    toolConfig: objet({ functionCallingConfig: objet({ mode: texte, allowedFunctionNames: liste(texte) }) }),
+    tools: enNotant("outils", liste(outil)),
+    toolConfig: enNotant(
+      "outils",
+      objet({ functionCallingConfig: objet({ mode: texte, allowedFunctionNames: liste(texte) }) }),
+    ),
     generationConfig: objet({
       maxOutputTokens: entierPositif,
       temperature: nombre,

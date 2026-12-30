@@ -1,6 +1,6 @@
 // Qui demande (jeton de Kua), et avec quels en-têtes la demande repart (clé du serveur).
 import { FOURNISSEURS } from "./fournisseurs.ts"
-import type { NomFournisseur } from "./types.ts"
+import type { Emploi, NomFournisseur } from "./types.ts"
 
 const PORTEUR = "Bearer "
 const LONGUEUR_JETON_MAX = 512
@@ -20,6 +20,16 @@ export function lireJeton(entetes: Headers, fournisseur?: NomFournisseur): strin
   if (nom === "authorization" && !valeur.startsWith(PORTEUR)) return undefined
   const jeton = nom === "authorization" ? valeur.slice(PORTEUR.length) : valeur
   return jeton.length > 0 && jeton.length <= LONGUEUR_JETON_MAX ? jeton : undefined
+}
+
+/** Posé par la route de complétion du moteur (packages/opencode/src/kua/completion-route.ts) ; jamais transmis au fabricant. */
+const ENTETE_EMPLOI = "x-kua-usage"
+
+/** L'emploi annoncé ; l'agent sans l'en-tête, `undefined` pour toute autre valeur. L'annonce se vérifie ensuite (demande/completion.ts). */
+export function lireEmploi(entetes: Headers): Emploi | undefined {
+  const valeur = entetes.get(ENTETE_EMPLOI)
+  if (valeur === null) return "agent"
+  return valeur === "completion" ? valeur : undefined
 }
 
 const condenser = async (texte: string) =>

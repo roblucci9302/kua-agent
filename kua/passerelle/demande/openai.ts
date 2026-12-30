@@ -2,6 +2,7 @@
 import type { Objet } from "../types.ts"
 import {
   booleen,
+  enNotant,
   enregistrement,
   entierPositif,
   imageEnLigne,
@@ -54,12 +55,15 @@ const element = selonType(
       { requis: ["role", "content"] },
     ),
     // Sans contenu chiffré, l'élément renverrait à une réflexion gardée chez le fournisseur.
-    reasoning: objet(
-      { type: texte, encrypted_content: texte, summary: liste(objet({ type: parmi("summary_text"), text: texte })) },
-      { requis: ["encrypted_content"] },
+    reasoning: enNotant(
+      "reflexionChiffree",
+      objet(
+        { type: texte, encrypted_content: texte, summary: liste(objet({ type: parmi("summary_text"), text: texte })) },
+        { requis: ["encrypted_content"] },
+      ),
     ),
-    function_call: objet({ type: texte, call_id: texte, name: texte, arguments: parametresEcrits }),
-    function_call_output: objet({ type: texte, call_id: texte, output: texteOu(parties) }),
+    function_call: enNotant("outils", objet({ type: texte, call_id: texte, name: texte, arguments: parametresEcrits })),
+    function_call_output: enNotant("outils", objet({ type: texte, call_id: texte, output: texteOu(parties) })),
   },
   "piece",
   TYPE_MESSAGE,
@@ -100,9 +104,10 @@ export const corpsOpenai = objet(
     prompt_cache_key: texte,
     parallel_tool_calls: booleen,
     truncation: parmi("auto", "disabled"),
-    tools: liste(selonType({ function: fonction }, "outil")),
-    tool_choice: (valeur, contexte) =>
+    tools: enNotant("outils", liste(selonType({ function: fonction }, "outil"))),
+    tool_choice: enNotant("outils", (valeur, contexte) =>
       typeof valeur === "string" ? parmi("auto", "none", "required")(valeur, contexte) : choixOutil(valeur, contexte),
+    ),
     store: booleen,
     stream: booleen,
   },

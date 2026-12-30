@@ -14,6 +14,8 @@
 // - L'erreur d'un SDK porte la demande entière, donc le code de l'utilisateur : `lireEchec` n'en garde que le statut.
 // - Une demande partie va au bout, même si l'éditeur n'attend plus : coupée, elle serait comptée au prix fort.
 //   Sans réponse après `ATTENTE_MAX_MS`, elle est abandonnée quand même : elle tiendrait sinon sa place chez l'éditeur.
+// - Elle dit à notre serveur qu'elle est une complétion (`ANNONCE`) : il lui tient une limite et des places à part de celles de
+//   l'agent. Seule cette route le dit ; le serveur vérifie la forme de la demande et ne transmet pas l'annonce au fabricant.
 // - Les clés écrites dans le fichier sont masquées avant `preparer` (completion-cles.ts), qui ne voit jamais le texte reçu.
 import { APICallError, generateText } from "ai"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
@@ -74,6 +76,8 @@ function lireCorps(texte: string) {
   }
 }
 
+/** Lue par la passerelle (kua/passerelle/acces.ts). */
+const ANNONCE = { "x-kua-usage": "completion" }
 const COUPEE = "none"
 /** L'éditeur ne montre plus rien après 2 s : au-delà, la demande ne sert plus qu'à finir. */
 const ATTENTE_MAX_MS = 10_000
@@ -116,6 +120,7 @@ async function demander(
       temperature: modele.capabilities.temperature ? 0 : undefined,
       maxOutputTokens: JETONS_MAX,
       maxRetries: 0,
+      headers: ANNONCE,
       abortSignal: AbortSignal.timeout(ATTENTE_MAX_MS),
       providerOptions: reglages,
     })

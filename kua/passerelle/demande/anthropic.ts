@@ -3,6 +3,7 @@ import type { Modele } from "../prix.ts"
 import type { Objet } from "../types.ts"
 import {
   booleen,
+  enNotant,
   enregistrement,
   entierPositif,
   imageBase64,
@@ -39,16 +40,19 @@ const blocs = liste(
     {
       text: blocTexte,
       image: blocImage,
-      thinking: objet({ type: texte, thinking: texte, signature: texte }),
-      redacted_thinking: objet({ type: texte, data: texte }),
-      tool_use: objet({ type: texte, id: texte, name: texte, input: parametres, cache_control: cache }),
-      tool_result: objet({
-        type: texte,
-        tool_use_id: texte,
-        content: texteOu(contenuResultat),
-        is_error: booleen,
-        cache_control: cache,
-      }),
+      thinking: enNotant("reflexionChiffree", objet({ type: texte, thinking: texte, signature: texte })),
+      redacted_thinking: enNotant("reflexionChiffree", objet({ type: texte, data: texte })),
+      tool_use: enNotant("outils", objet({ type: texte, id: texte, name: texte, input: parametres, cache_control: cache })),
+      tool_result: enNotant(
+        "outils",
+        objet({
+          type: texte,
+          tool_use_id: texte,
+          content: texteOu(contenuResultat),
+          is_error: booleen,
+          cache_control: cache,
+        }),
+      ),
     },
     "piece",
   ),
@@ -97,12 +101,15 @@ export const corpsAnthropic = objet(
     messages: liste(
       objet({ role: parmi("user", "assistant"), content: texteOu(blocs) }, { requis: ["role", "content"] }),
     ),
-    tools: liste(outil),
-    tool_choice: objet({
-      type: parmi("auto", "any", "tool", "none"),
-      name: texte,
-      disable_parallel_tool_use: booleen,
-    }),
+    tools: enNotant("outils", liste(outil)),
+    tool_choice: enNotant(
+      "outils",
+      objet({
+        type: parmi("auto", "any", "tool", "none"),
+        name: texte,
+        disable_parallel_tool_use: booleen,
+      }),
+    ),
     stream: booleen,
   },
   { requis: ["model", "messages"] },

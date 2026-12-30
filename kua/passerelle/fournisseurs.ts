@@ -67,8 +67,8 @@ const REQUETE_FLUX_GOOGLE = "?alt=sse"
 const RACINE = "/v1/"
 const CHEMIN_MODELES = "/v1/modeles"
 
-/** `modele` : seulement chez Google, qui le nomme dans le chemin et non dans le corps. */
-export type Appel = { suffixe: string; modele?: string }
+/** `modele` et `flux` : seulement chez Google, qui les dit dans le chemin et non dans le corps. */
+export type Appel = { suffixe: string; modele?: string; flux?: boolean }
 
 export const estNomFournisseur = (nom: string): nom is NomFournisseur => Object.hasOwn(FOURNISSEURS, nom)
 
@@ -90,6 +90,7 @@ export function trouverAppel(fournisseur: NomFournisseur, reste: string, requete
   const { format } = FOURNISSEURS[fournisseur]
   if (format !== "google") return reste === CHEMIN_UNIQUE[format] && requete === "" ? { suffixe: reste } : undefined
   const [, modele, action] = CHEMIN_GOOGLE.exec(reste) ?? []
-  const attendue = action === "streamGenerateContent" ? REQUETE_FLUX_GOOGLE : ""
-  return modele && requete === attendue ? { suffixe: `${reste}${attendue}`, modele } : undefined
+  const flux = action === "streamGenerateContent"
+  const attendue = flux ? REQUETE_FLUX_GOOGLE : ""
+  return modele && requete === attendue ? { suffixe: `${reste}${attendue}`, modele, flux } : undefined
 }

@@ -401,7 +401,7 @@ Ajouté :
   Essais : `packages/opencode/test/kua/liste.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
-  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).
+  (`estCheminDeSecrets`, `secrets.ts`). Elle se dit complétion à la passerelle (`x-kua-usage`), qui ne sert alors qu'un modèle économique. Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).
   Les clés écrites dans un fichier ordinaire sont masquées avant l'envoi (`completion-cles.ts`, pur) : à leur début connu, par
   voisinage, mot de passe d'une adresse (même sans son arobase), bloc de clé privée, et valeurs déjà lues dans les fichiers de
   secrets du projet (`porteDeLaFrappe`, `secrets-projet.ts`). Curseur dans une clé, ou réponse qui montre la marque : rien à
@@ -480,7 +480,9 @@ Ajouté :
   maximum réservé avant l'appel sur le plafond de l'ensemble, qui tient tant que ce maximum est vrai (exceptions
   dans son `README.md`) ; un compte s'arrête quand sa limite est
   atteinte, que ses dernières demandes peuvent dépasser. TypeScript sans dépendance, lancé
-  par Node 22 (`lancer.ts`). Mode d'emploi : son `README.md`. Essais : `kua/passerelle/essais/` et
+  par Node 22 (`lancer.ts`). L'agent et la complétion ont chacun leur limite et leurs places par compte, sous le même ensemble : la
+  complétion s'annonce par `x-kua-usage`, posé par sa seule route, et la passerelle en vérifie la forme (`demande/completion.ts`).
+  Mode d'emploi : son `README.md`. Essais : `kua/passerelle/essais/` et
   `packages/opencode/test/kua/passerelle.test.ts` (les vrais SDK et la vraie décision de réessai du moteur).
   Depuis M5, elle tient aussi les comptes sur invitation (`comptes.ts`, `connexion.ts`, `service.ts`, `admin.ts`) : lien de
   connexion en deux moitiés, jeton révocable ; en mémoire, avec un faux service d'e-mails (voir son README).

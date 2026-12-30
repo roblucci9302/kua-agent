@@ -18,7 +18,10 @@ type Environnement = Record<string, string | undefined>
 const PORT_MAX = 65_535
 const PLAFOND_JOUR_DOLLARS = "3.5"
 const PLAFOND_COMPTE_DOLLARS = "1"
+const PLAFOND_COMPLETION_DOLLARS = "0.25"
 const DEMANDES_SIMULTANEES = "4"
+/** L'éditeur en a deux en route par fenêtre, et deux fenêtres sont courantes. */
+const COMPLETIONS_SIMULTANEES = 4
 const EMPREINTE = /^[0-9a-f]{64}$/
 const NOM_COMPTE = /^[\w-]{1,64}$/
 const CLE = /^[\x21-\x7e]+$/
@@ -115,6 +118,10 @@ export function lireConfiguration(environnement: Environnement): Configuration {
         compte: lirePlafond(environnement, "KUA_PLAFOND_COMPTE_DOLLARS", PLAFOND_COMPTE_DOLLARS),
       },
       simultanees: lireSimultanees(environnement),
+      completion: {
+        plafond: lirePlafond(environnement, "KUA_PLAFOND_COMPLETION_DOLLARS", PLAFOND_COMPLETION_DOLLARS),
+        simultanees: COMPLETIONS_SIMULTANEES,
+      },
     },
   }
 }

@@ -24,6 +24,10 @@ export type Contexte = {
   jetonsAjoutes: number
   /** Un cache d'une heure est demandé (Anthropic) : son écriture coûte plus cher. */
   cacheLong: boolean
+  /** Un outil est proposé, choisi, ou déjà appelé dans la conversation. */
+  outils: boolean
+  /** Une réflexion chiffrée revient : elle est facturée à sa longueur d'origine, pas à celle de son texte. */
+  reflexionChiffree: boolean
 }
 export const contexteNeuf = (): Contexte => ({
   champsRetires: 0,
@@ -31,6 +35,8 @@ export const contexteNeuf = (): Contexte => ({
   octetsImages: 0,
   jetonsAjoutes: 0,
   cacheLong: false,
+  outils: false,
+  reflexionChiffree: false,
 })
 
 /**
@@ -103,6 +109,14 @@ function lireJson(ecrit: string): unknown {
     return undefined // appel mal écrit par le modèle : le fournisseur n'a rien à réécrire
   }
 }
+
+/** Note au passage ce que la demande porte ; la règle décide seule de ce qui part. */
+export const enNotant =
+  (quoi: "outils" | "reflexionChiffree", regle: Regle): Regle =>
+  (valeur, contexte) => {
+    contexte[quoi] = true
+    return regle(valeur, contexte)
+  }
 
 export const ouNul =
   (regle: Regle): Regle =>

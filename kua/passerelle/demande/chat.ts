@@ -4,6 +4,7 @@ import type { Modele } from "../prix.ts"
 import type { Objet } from "../types.ts"
 import {
   booleen,
+  enNotant,
   entierPositif,
   imageEnLigne,
   libre,
@@ -45,8 +46,8 @@ const message = objet(
     role: parmi("system", "user", "assistant", "tool"),
     content: ouNul(contenu),
     reasoning_content: texte,
-    tool_calls: liste(appelOutil),
-    tool_call_id: texte,
+    tool_calls: enNotant("outils", liste(appelOutil)),
+    tool_call_id: enNotant("outils", texte),
     cache_control: cache,
   },
   { requis: ["role"] },
@@ -84,9 +85,10 @@ export const corpsChat = objet(
     enable_thinking: booleen,
     thinking_budget: nombre,
     parallel_tool_calls: booleen,
-    tools: liste(outil),
-    tool_choice: (valeur, contexte) =>
+    tools: enNotant("outils", liste(outil)),
+    tool_choice: enNotant("outils", (valeur, contexte) =>
       typeof valeur === "string" ? parmi("auto", "none", "required")(valeur, contexte) : choixOutil(valeur, contexte),
+    ),
     stream: booleen,
     stream_options: objet({ include_usage: booleen }),
   },

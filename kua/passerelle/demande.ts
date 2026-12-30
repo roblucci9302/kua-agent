@@ -1,6 +1,7 @@
 // Du corps reçu au corps envoyé : lu, vérifié, reconstruit, borné, et son coût majoré.
 import { corpsAnthropic, finaliserAnthropic } from "./demande/anthropic.ts"
 import { bornerIntermediaire, corpsChat, finaliserChat } from "./demande/chat.ts"
+import { CORPS_COMPLETION_OCTETS, ecartDeCompletion } from "./demande/completion.ts"
 import { corpsGoogle, finaliserGoogle } from "./demande/google.ts"
 import { corpsOpenai, finaliserOpenai } from "./demande/openai.ts"
 import { RefusDemande, contexteNeuf, enregistrement } from "./demande/regles.ts"
@@ -11,7 +12,7 @@ import type { Appel } from "./fournisseurs.ts"
 import { allongementNfc, lireAuPlus, peser } from "./octets.ts"
 import { coutMajore, entreePayable, trouverModele } from "./prix.ts"
 import type { Modele } from "./prix.ts"
-import type { NomFormat, NomFournisseur, Objet, Plafonds } from "./types.ts"
+import type { Emploi, NomFormat, NomFournisseur, Objet, Plafonds } from "./types.ts"
 
 const CORPS_MAX_OCTETS = 10 * 1024 * 1024
 /** Consignes que le fournisseur ajoute une fois par demande, pour les outils ou un format imposé : 1 500 octets au plus. */
@@ -44,12 +45,12 @@ function finaliser(fournisseur: NomFournisseur, corps: Objet, modele: Modele): {
   return finaliserGoogle(corps, sortieMax)
 }
 
-async function lireTexte(requete: Request): Promise<string> {
+async function lireTexte(requete: Request, emploi: Emploi): Promise<string> {
+  const max = emploi === "completion" ? CORPS_COMPLETION_OCTETS : CORPS_MAX_OCTETS
   const annonce = Number(requete.headers.get("content-length") ?? 0)
   const { octets, entier } =
-    annonce > CORPS_MAX_OCTETS
-      ? { octets: undefined, entier: false }
-      : await lireAuPlus(requete.body, CORPS_MAX_OCTETS)
+    annonce > max ? { octets: undefined, entier: false } : await lireAuPlus(requete.body, max)
+  if (!entier && emploi === "completion") throw new RefusKua(400, "kua_demande", { motif: "completion_corps" })
   if (!entier) throw new RefusKua(413, "kua_contexte", { motif: "corps" })
   return new TextDecoder("utf-8", { fatal: true }).decode(octets)
 }
@@ -90,14 +91,20 @@ export async function preparer(
   fournisseur: NomFournisseur,
   appel: Appel,
   table: readonly Modele[],
+  emploi: Emploi,
 ): Promise<DemandePrete> {
   try {
-    const recu: unknown = JSON.parse(await lireTexte(requete))
+    const recu: unknown = JSON.parse(await lireTexte(requete, emploi))
     const contexte = contexteNeuf()
     const propre = enregistrement(REGLES[FOURNISSEURS[fournisseur].format](recu, contexte))
     const modele = trouverModele(table, fournisseur, appel.modele ?? String(propre.model))
     if (!modele) throw new RefusKua(400, "kua_route", { motif: "modele" })
     const { corps, sortie, adaptes = 0 } = finaliser(fournisseur, propre, modele)
+    if (emploi === "completion") {
+      const flux = appel.flux === true || propre.stream === true
+      const motif = ecartDeCompletion({ modele, sortie, contexte, flux })
+      if (motif) throw new RefusKua(400, "kua_demande", { motif })
+    }
     const texte = JSON.stringify(corps)
     const chiffrage = chiffrer(modele, corps, texte, sortie, contexte)
     const { champsRetires, cacheLong } = contexte

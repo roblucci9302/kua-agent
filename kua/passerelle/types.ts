@@ -29,13 +29,20 @@ export type CodeErreur =
   | "kua_fournisseur"
   | "kua_passager"
 
+/** À quoi sert une demande : le travail de l'agent, ou la complétion pendant la frappe. Chacun a sa limite et ses places. */
+export type Emploi = "agent" | "completion"
+/** Ce qu'un compte peut dépenser par jour, en nanodollars, et ses demandes en cours au plus, pour un emploi. */
+export type Enveloppe = { plafond: number; simultanees: number }
+
 export type Reglages = {
   /** Clé du serveur et adresse de chaque fournisseur ; une clé absente rend 424 à la demande. */
   fournisseurs: Record<NomFournisseur, { cle?: string; adresse: string }>
-  /** En nanodollars. */
+  /** En nanodollars ; `compte` est la limite de l'agent. */
   plafonds: Plafonds
-  /** Demandes en cours au plus, par compte. */
+  /** Demandes de l'agent en cours au plus, par compte. */
   simultanees: number
+  /** À part de l'agent, en plus de sa limite et de ses places ; l'ensemble compte les deux. */
+  completion: Enveloppe
 }
 
 export type Plafonds = { global: number; compte: number }
@@ -61,6 +68,7 @@ export type EntreeJournal = {
   fournisseur?: NomFournisseur
   modele?: string
   compte?: string
+  emploi?: Emploi
   statut?: number
   code?: CodeErreur
   champsRetires?: number

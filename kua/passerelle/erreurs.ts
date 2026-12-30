@@ -19,6 +19,9 @@ export const MESSAGES: Record<CodeErreur, string> = {
 const TROP_A_LA_FOIS = "Trop de demandes en même temps pour ce compte. La suivante partira dans un instant."
 const ATTENTE_PLACE_SECONDES = "2"
 
+const COMPLETION_A_SA_LIMITE =
+  "La complétion a atteint sa limite de dépense du jour. Elle reprend à minuit, heure UTC ; l'agent a la sienne, à part."
+
 export class RefusKua extends Error {
   readonly statut: number
   readonly code: CodeErreur
@@ -44,6 +47,10 @@ export class RefusKua extends Error {
 /** Toutes les places du compte sont prises : l'agent réessaie de lui-même. */
 export const refusSimultanees = () =>
   new RefusKua(429, "kua_passager", { motif: "simultanees", attente: ATTENTE_PLACE_SECONDES, phrase: TROP_A_LA_FOIS })
+
+/** La limite de la complétion seule : l'agent n'est pas arrêté. */
+export const refusPlafondCompletion = () =>
+  new RefusKua(402, "kua_plafond", { motif: "completion", phrase: COMPLETION_A_SA_LIMITE })
 
 function corpsErreur(format: NomFormat | undefined, { statut, code, phrase: message }: RefusKua): unknown {
   if (format === "anthropic") return { type: "error", error: { type: code, message } }

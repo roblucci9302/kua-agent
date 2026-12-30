@@ -1,11 +1,11 @@
 // Le chemin d'une demande : jeton, route, corps, réservation, appel, relais, règlement.
-import { empreinte, entetesAmont, lireJeton } from "./acces.ts"
+import { empreinte, entetesAmont, lireEmploi, lireJeton } from "./acces.ts"
 import { creerConnexion } from "./connexion.ts"
 import type { Connexion, TrouverRoute } from "./connexion.ts"
 import { preparer } from "./demande.ts"
 import type { DemandePrete } from "./demande.ts"
 import { REFUS_ILLISIBLE, ecrireErreurDeFlux, lireErreurDeFlux } from "./erreurs-flux.ts"
-import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, refusSimultanees, reponseErreur } from "./erreurs.ts"
+import { RefusKua, codeDe, jamaisPartie, refusDeLAmont, refusPlafondCompletion, refusSimultanees, reponseErreur } from "./erreurs.ts"
 import { FOURNISSEURS, OUVERTS, decouper, estListeModeles, trouverAppel } from "./fournisseurs.ts"
 import { annoncerModeles } from "./liste.ts"
 import type { Compte, Magasin } from "./magasin.ts"
@@ -16,7 +16,7 @@ import { relayer } from "./relais.ts"
 import { ILLISIBLE, creerFiltreJson, creerFiltreSse } from "./sse.ts"
 import type { SurEvenement } from "./sse.ts"
 import { USAGE_NUL } from "./types.ts"
-import type { EntreeJournal, Journal, NomFournisseur, Reglages, Suivi } from "./types.ts"
+import type { Emploi, EntreeJournal, Enveloppe, Journal, NomFournisseur, Reglages, Suivi } from "./types.ts"
 import { creerCompteur } from "./usage.ts"
 import type { Compteur } from "./usage.ts"
 
@@ -71,23 +71,31 @@ function verifierTaille({ reglages }: Outils, { modele, montant, sortie }: Deman
   throw new RefusKua(413, "kua_contexte", { motif: "plafond" })
 }
 
-async function engager(outils: Outils, compte: Compte, fournisseur: NomFournisseur, prete: DemandePrete) {
+const enveloppeDe = ({ plafonds, simultanees, completion }: Reglages, emploi: Emploi): Enveloppe =>
+  emploi === "completion" ? completion : { plafond: plafonds.compte, simultanees }
+
+type Demandeur = { compte: Compte; emploi: Emploi }
+
+async function engager(outils: Outils, { compte, emploi }: Demandeur, fournisseur: NomFournisseur, prete: DemandePrete) {
+  const { plafond, simultanees } = enveloppeDe(outils.reglages, emploi)
   const maintenant = outils.horloge()
   const instant = maintenant.getTime()
   const reservation = await outils.magasin.reserver({
     compte: compte.id,
+    emploi,
     jour: maintenant.toISOString().slice(0, LONGUEUR_JOUR),
     fournisseur,
     modele: prete.modele.id,
     montant: prete.montant,
     estimation: prete.estimation,
-    plafonds: outils.reglages.plafonds,
-    simultanees: outils.reglages.simultanees,
+    plafonds: { global: outils.reglages.plafonds.global, compte: plafond },
+    simultanees,
     instant,
     echeance: instant + outils.dureeMaxMs,
   })
   if (!reservation.accordee) {
     if (reservation.motif === "simultanees") throw refusSimultanees()
+    if (reservation.motif === "compte" && emploi === "completion") throw refusPlafondCompletion()
     throw new RefusKua(402, "kua_plafond", { motif: reservation.motif })
   }
   return { id: reservation.id, prete, fournisseur }
@@ -228,12 +236,16 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const appel = cible && trouverAppel(cible.fournisseur, cible.reste, adresse.search)
   if (!cible || !appel || requete.method !== "POST") throw new RefusKua(400, "kua_route", { motif: "chemin" })
 
+  const emploi = lireEmploi(requete.headers)
+  if (!emploi) throw new RefusKua(400, "kua_demande", { motif: "emploi" })
+  suivi.connu.emploi = emploi
+
   const { fournisseur } = cible
   const { cle, adresse: base } = outils.reglages.fournisseurs[fournisseur]
   suivi.connu.fournisseur = fournisseur
   if (!outils.ouverts.includes(fournisseur)) throw new RefusKua(424, "kua_fournisseur", { motif: "ferme" })
   if (!cle) throw new RefusKua(424, "kua_fournisseur", { motif: "cle_absente" })
-  const prete = await preparer(requete, fournisseur, appel, outils.table)
+  const prete = await preparer(requete, fournisseur, appel, outils.table, emploi)
   suivi.connu.modele = prete.modele.id
   suivi.connu.champsRetires = prete.champsRetires
   suivi.connu.champsAdaptes = prete.champsAdaptes
@@ -246,7 +258,7 @@ async function traiter(outils: Outils, requete: Request, suivi: Suivi): Promise<
   const coupure = lierCoupure(requete.signal)
   const partir = () => new RefusKua(400, "kua_demande", { motif: "client_parti" })
   if (coupure.signal.aborted) throw partir()
-  const engagement = await engager(outils, compte, fournisseur, prete)
+  const engagement = await engager(outils, { compte, emploi }, fournisseur, prete)
   const minuterie = setTimeout(() => coupure.abort(), outils.dureeMaxMs)
   if (typeof minuterie === "object") minuterie.unref() // chez Node : n'empêche pas l'arrêt du serveur
   try {

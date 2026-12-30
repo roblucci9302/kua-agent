@@ -18,7 +18,7 @@ aussi chez un hébergeur. `node:` n'est employé que par `serveur.ts` et `lancer
 | `service.ts`, `faux-service.ts` | Ce qu'on attend d'un service d'e-mails, et un faux qui n'écrit à personne |
 | `admin.ts` | Commande : inviter, couper, prendre le lien d'une invitation d'essai |
 | `fournisseurs.ts` | Chemins permis et tout ce qui est propre à un fournisseur ; ailleurs, un fabricant n'est nommé que dans la liste de `types.ts` |
-| `demande.ts`, `demande/` | Corps reconstruit par liste permise, un fichier par format |
+| `demande.ts`, `demande/` | Corps reconstruit par liste permise, un fichier par format ; `completion.ts` : ce qu'une complétion doit être |
 | `modeles.json` | La seule table des modèles : prix relevés, capacités, limites |
 | `prix.ts` | Lecture de la table, calcul en nanodollars |
 | `liste.ts` | Ce que `GET /v1/modeles` annonce : capacités, contexte, vitesse |
@@ -41,8 +41,9 @@ si une variable est fautive.
 | `KUA_SERVICE_COMPTES` | `faux`, obligatoire avec les comptes : aucun e-mail ne part. Lue par `lancer.ts` seulement |
 | `KUA_CLE_<FOURNISSEUR>` | Clé du fournisseur (`ANTHROPIC`, `OPENAI`, `GOOGLE`, `DEEPSEEK`, `QWEN`) ; sans elle, 424, et ses modèles manquent à la liste |
 | `KUA_AMONT_<FOURNISSEUR>` | Autre adresse : `https`, ou `http` vers cette machine |
-| `KUA_PLAFOND_JOUR_DOLLARS`, `KUA_PLAFOND_COMPTE_DOLLARS` | 3,5 pour l'ensemble et 1 par compte, par jour UTC. Régler l'ensemble bien plus haut que la limite d'un compte : voir « Ce qui borne la dépense » |
-| `KUA_DEMANDES_SIMULTANEES` | Demandes en cours au plus par compte ; 4 par défaut, de 1 à 99 |
+| `KUA_PLAFOND_JOUR_DOLLARS`, `KUA_PLAFOND_COMPTE_DOLLARS` | 3,5 pour l'ensemble et 1 par compte pour l'agent, par jour UTC. Régler l'ensemble bien plus haut que la limite d'un compte : voir « Ce qui borne la dépense » |
+| `KUA_PLAFOND_COMPLETION_DOLLARS` | 0,25 par compte et par jour UTC pour la complétion, en plus de la limite de l'agent et sous le même ensemble |
+| `KUA_DEMANDES_SIMULTANEES` | Demandes de l'agent en cours au plus par compte ; 4 par défaut, de 1 à 99. La complétion a quatre places à elle, fixes |
 
 Adresse de base à donner au SDK : `http://127.0.0.1:<port>/v1/<fournisseur>`, avec le jeton comme clé.
 `GET /v1/modeles` (jeton en `Authorization: Bearer`) rend les modèles servis (voir « La liste des modèles »).
@@ -129,6 +130,35 @@ que seul le banc lit (`essais/intermediaire.test.ts`).
   et `coutAnormal` signale un coût au-dessus de la table.
 - La réflexion chiffrée qu'il rend (`reasoning_details`) n'est ni gardée par l'agent, ni permise au retour.
 
+## L'agent et la complétion
+
+Une demande a un emploi : l'agent, ou la complétion pendant la frappe. Chacun a, par compte, sa limite du jour et ses places :
+une journée de frappe n'arrête pas l'agent, et l'agent à sa limite n'éteint pas la complétion. Un compte peut donc coûter 1,25 $
+par jour avec les réglages d'office. L'ensemble compte les deux.
+
+La route de complétion du moteur l'annonce par l'en-tête `x-kua-usage: completion`, lu sur les seuls appels de modèle. Sans lui, la
+demande est à l'agent ; toute autre valeur est refusée. Il n'est jamais transmis au fabricant.
+
+L'annonce vient du client : elle n'ouvre donc que ce qui ressemble à une complétion. Sinon 400 `kua_demande`, sans rien réserver
+ni envoyer, et le journal en dit la raison (`cause`) :
+
+| `cause` | Refusé |
+|---|---|
+| `emploi` | Une autre valeur de l'en-tête |
+| `completion_corps` | Plus de 64 Ko reçus ; la suite n'est pas lue |
+| `completion_modele` | Un modèle dont le `role` n'est pas `economique` |
+| `completion_sortie` | Plus de 128 jetons de sortie, ou aucune borne demandée |
+| `completion_outil` | Un outil proposé, choisi, ou déjà appelé dans la conversation |
+| `completion_image` | Une image ; un document est refusé à tous (`piece`) |
+| `completion_cache` | Un cache d'une heure |
+| `completion_reflexion` | Une réflexion chiffrée renvoyée, facturée à une autre longueur que son texte |
+| `completion_flux` | Un flux, demandé dans le corps ou, chez Google, dans le chemin |
+
+- À sa limite, la complétion reçoit 402 `kua_plafond` avec sa phrase, et `cause` vaut `completion` ; l'agent, `compte`.
+- Le journal et le relevé portent l'`emploi` ; une ligne du relevé ne mêle jamais les deux.
+- Un plafond ou un nombre de places absent refuse la demande.
+- La liste des modèles, et le choix de ceux qu'un compte peut payer, suivent la limite de l'agent.
+
 ## Ajouter un modèle
 
 Chez un fournisseur déjà branché, une entrée dans `modeles.json` suffit. Avant de l'écrire :
@@ -152,10 +182,10 @@ L'en-tête `x-kua-erreur` porte le code.
 | 401 | `kua_session` | Jeton absent, inconnu, échu, fermé ou révoqué : le seul code qui déconnecte |
 | 401 | `kua_connexion` | Échange refusé sur `/compte/jeton`, quelle qu'en soit la raison : il faut un autre lien |
 | 400 | `kua_demande`, `kua_route` | Demande, chemin ou modèle non permis |
-| 402 | `kua_plafond` | Limite du compte atteinte, ou plafond de l'ensemble que cette demande pourrait dépasser |
+| 402 | `kua_plafond` | Limite du compte atteinte pour cet emploi, ou plafond de l'ensemble que cette demande pourrait dépasser |
 | 413 | `kua_contexte` | Demande ou conversation trop longue, pour le modèle ou, à elle seule, pour le plafond de l'ensemble |
 | 424 | `kua_fournisseur` | Fournisseur fermé, clé absente ou refusée, solde vide : réessayer ne sert à rien |
-| 408, 429, 5xx | `kua_passager` | Panne passagère, ou trop de demandes à la fois pour le compte : l'agent réessaie |
+| 408, 429, 5xx | `kua_passager` | Panne passagère, ou trop de demandes à la fois pour le compte et cet emploi : l'agent réessaie |
 
 ## Flux
 
@@ -188,7 +218,7 @@ Avant l'appel, deux montants sont engagés d'un seul geste, avec une place :
 | Sur | Montant engagé | La demande passe si |
 |---|---|---|
 | L'ensemble | Le maximum : le plus qu'elle puisse coûter | dépensé + maximums en route + son maximum ≤ plafond de l'ensemble |
-| Le compte | L'estimation : le même calcul, le texte à deux octets par jeton | dépensé + estimations en route < limite du compte, sans la compter elle-même |
+| Le compte, pour cet emploi | L'estimation : le même calcul, le texte à deux octets par jeton | dépensé + estimations en route < sa limite, sans la compter elle-même |
 
 À la fin, le coût réel remplace les deux. Si l'usage final manque (coupure, départ du client, règlement refusé, place échue),
 le maximum est compté sur les deux, ou l'entrée annoncée au début par Anthropic si elle coûte plus : tant que le maximum est
@@ -218,7 +248,7 @@ Une image d'OpenAI part en détail « high » : en « auto », elle pourrait co�
 |---|---|
 | Maximum engagé avant l'envoi | La dépense du jour de l'ensemble, tant que les maximums ci-dessus sont vrais |
 | Limite du compte | Le moment où un compte s'arrête ; ses dernières demandes peuvent la dépasser |
-| 4 demandes à la fois par compte | Ce dépassement, et le nombre de demandes qui peuvent se tromper ensemble |
+| 4 demandes de l'agent à la fois par compte, et 4 complétions | Ce dépassement, et le nombre de demandes qui peuvent se tromper ensemble |
 | DeepSeek et Google fermés | La réflexion qui dépasserait la sortie demandée |
 | Limite de dépense réglée chez chaque fournisseur | Tout le reste ; elle se règle dans son compte, pas ici |
 
@@ -233,6 +263,9 @@ de demandes maximales que de demandes permises à la fois, quatre par défaut :
 Toute l'entrée y est neuve et la sortie pleine. L'ensemble arrête tout avant, tant que les maximums sont vrais : à 3,50 $, un compte limité à 1 $ ne peut le
 dépasser que de 2,50 $. En contrepartie, un compte peut prendre presque tout l'ensemble, et les autres reçoivent alors 402 :
 **l'ensemble doit être réglé bien plus haut que la limite d'un compte.**
+
+La complétion dépasse bien moins la sienne : quatre demandes de 64 Ko ensemble coûtent au plus 0,07 $ (`qwen3.8-flash`, le plus
+cher des modèles économiques servis).
 
 **Garanti** pour Qwen, d'après sa documentation et son gabarit public : aucune demande ne coûte plus que son maximum.
 Pour Anthropic et OpenAI, la même chose est vraie sauf dans les cas suivants, **qui se multiplient entre eux** :
