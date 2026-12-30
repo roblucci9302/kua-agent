@@ -401,7 +401,7 @@ export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experi
   const defaultsPatch = marquer(Permission.fromConfig({ // kua_change: M12c-c, the rules on commands are ours
     bash,
     ...board(enabled),
-    recall: "ask",
+    recall: { "*": "ask", search: "allow" }, // kua_change: free in this project, as before; asks to read another one
     ...(Flag.KILO_CLIENT === "vscode" && cfg.experimental?.native_notebook_tools === true
       ? { notebook_read: "ask" as const, notebook_edit: "ask" as const, notebook_execute: "ask" as const }
       : {}),

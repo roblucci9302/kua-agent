@@ -59,15 +59,19 @@ async function search(
     throw new Error("The 'query' parameter is required when mode is 'search'")
   }
 
-  await ctx.ask({
-    permission: "recall",
-    patterns: ["search"],
-    always: ["search"],
-    metadata: {
-      mode: "search",
-      query: params.query,
-    },
-  })
+  // kua_change: start - `ask` is an Effect, a plain `await` never played it
+  await bridge.promise(
+    ctx.ask({
+      permission: "recall",
+      patterns: ["search"],
+      always: ["search"],
+      metadata: {
+        mode: "search",
+        query: params.query,
+      },
+    }),
+  )
+  // kua_change: end
 
   const dirs = await bridge.promise(WorktreeFamily.list().pipe(Effect.provideService(Git.Service, git))) // kilocode_change
   const boundary = KiloSessionPromptQueue.active(ctx.sessionID) ?? RecallSearch.active(ctx.messages, ctx.messageID)
@@ -144,16 +148,20 @@ async function read(
 
   const cross = session.projectID !== Instance.project.id
   if (cross) {
-    await ctx.ask({
-      permission: "recall",
-      patterns: [session.directory],
-      always: [session.directory],
-      metadata: {
-        sessionID: session.id,
-        title: session.title,
-        directory: session.directory,
-      },
-    })
+    // kua_change: start - as above
+    await bridge.promise(
+      ctx.ask({
+        permission: "recall",
+        patterns: [session.directory],
+        always: [session.directory],
+        metadata: {
+          sessionID: session.id,
+          title: session.title,
+          directory: session.directory,
+        },
+      }),
+    )
+    // kua_change: end
   }
 
   const msgs = await bridge.promise(sessions.messages({ sessionID: session.id }))
