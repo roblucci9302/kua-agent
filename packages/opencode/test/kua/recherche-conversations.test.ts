@@ -1,6 +1,8 @@
 // kua_change: `POST /kua/recherche-conversations` (src/kua/recherche-conversations-route.ts) : le vrai moteur, des messages
 // écrits sans appel de modèle. Aucun réseau.
+import { Database } from "bun:sqlite"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { readdir } from "node:fs/promises"
 import path from "node:path"
 import { couper } from "@/kua/recherche-conversations-route"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
@@ -38,6 +40,44 @@ async function ouvrir(dans: string, titre: string, textes: string[], parent?: st
     if (!ecrit.ok) throw new Error(`Message refusé : ${ecrit.status} ${await ecrit.text()}`)
   }
   return id
+}
+
+type Rangee = Record<string, string | number | null>
+
+/** Recopie dans la base du moteur la conversation `modele` et son message ; rend celle qui porte le mot rare. */
+async function remplir(maison: string, modele: string) {
+  const fichiers = await readdir(maison, { recursive: true })
+  const fichier = fichiers.find((nom) => nom.endsWith(".db"))
+  if (!fichier) throw new Error("base du moteur introuvable")
+  const base = new Database(path.join(maison, fichier))
+  base.run("PRAGMA busy_timeout = 10000")
+  const lire = (table: string, colonne: string) =>
+    base.query(`SELECT * FROM ${table} WHERE ${colonne} = ?`).get(modele) as Rangee // as : une rangée de la table
+  const inserer = (table: string, rangee: Rangee) => {
+    const colonnes = Object.keys(rangee)
+    base
+      .query(`INSERT INTO ${table} (${colonnes.join(",")}) VALUES (${colonnes.map(() => "?").join(",")})`)
+      .run(...Object.values(rangee))
+  }
+  const session = lire("session", "id")
+  const message = lire("message", "session_id")
+  const part = lire("part", "session_id")
+  const phrase = "La préparation du déploiement a été vérifiée près de la fenêtre, à côté du théâtre. ".repeat(3)
+  base.transaction(() => {
+    for (let rang = 0; rang < 1_500; rang++) {
+      const id = `ses_vitesse${String(rang).padStart(5, "0")}`
+      inserer("session", { ...session, id })
+      for (let passage = 0; passage < 20; passage++) {
+        const suite = `vitesse${String(rang * 20 + passage).padStart(6, "0")}`
+        const texte = rang === 700 && passage === 10 ? `${phrase} ornithogale` : phrase
+        inserer("message", { ...message, id: `msg_${suite}`, session_id: id })
+        const data = JSON.stringify({ type: "text", text: texte })
+        inserer("part", { ...part, id: `prt_${suite}`, message_id: `msg_${suite}`, session_id: id, data })
+      }
+    }
+  })()
+  base.close()
+  return "ses_vitesse00700"
 }
 
 const demander = (corps: string, entetes?: Record<string, string>) =>
@@ -79,9 +119,12 @@ describe("kua historique contenu : moteur", () => {
     expect(rendu.partiel).toBeUndefined()
   })
 
-  test("majuscules et accents : la casse ne compte pas, les accents se tapent", async () => {
+  test("majuscules et accents ne comptent pas, dans un sens comme dans l'autre", async () => {
     const id = await ouvrir(projet, "Autre titre", ["Le DÉPLOIEMENT du Kangourou"])
+    const nu = await ouvrir(projet, "Sans accent", ["la verification du wombat"])
     expect(ids(await chercher("déploiement"))).toEqual([id])
+    expect(ids(await chercher("deploiement"))).toEqual([id])
+    expect(ids(await chercher("vérification"))).toEqual([nu])
     expect(ids(await chercher("KANGOUROU"))).toEqual([id])
   })
 
@@ -135,5 +178,25 @@ describe("kua historique contenu : moteur", () => {
     expect(extrait).not.toContain("\n")
     expect(extrait).not.toMatch(/\p{Surrogate}/u)
     expect(couper("  court \n texte ", "texte")).toBe("court texte")
+    // Des accents écrits en deux signes avant le mot : la coupe reste centrée sur lui dans le texte d'origine.
+    const decompose = `${"e\u0301".repeat(300)} CIBLE\u0301E ${"a".repeat(300)}`
+    expect(couper(decompose, "ciblee")).toContain("CIBLE\u0301E")
   })
+
+  test("une conversation trouvée par son seul titre est rendue, sans extrait", async () => {
+    const id = await ouvrir(projet, "La zibeline", [])
+    expect((await chercher("zibeline")).resultats).toEqual([{ id, titre: "La zibeline", extrait: "" }])
+  })
+
+  // En dernier : il remplit la base.
+  test("1 500 conversations de 20 passages : un mot rare en moins de 1 500 ms", async () => {
+    const modele = await ouvrir(projet, "Modèle", ["passage"])
+    const rare = await remplir(path.join(dossier.chemin, "maison"), modele)
+    const depart = performance.now()
+    const rendu = await chercher("ornithogale")
+    const duree = Math.round(performance.now() - depart)
+    console.log(`Recherche dans 30 000 passages : ${duree} ms`)
+    expect(ids(rendu)).toEqual([rare])
+    expect(duree).toBeLessThan(1_500)
+  }, 60_000)
 })

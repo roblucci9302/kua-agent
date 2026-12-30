@@ -1,7 +1,9 @@
 // kua_change: la recherche dans le contenu des conversations, côté extension (src/kua/recherche-conversations.ts) face à
 // un faux moteur sur cette machine, et côté vue (webview-ui/src/kua/recherche-contenu.ts). Aucun modèle.
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import { ligneGardee } from "../../../../ui/src/hooks/use-filtered-list"
 import { routerRecherche } from "../../../src/kua/recherche-conversations"
+import { canOpenRootSession } from "../../../webview-ui/agent-manager/navigate"
 import { ajouterContenu, creerRecherche } from "../../../webview-ui/src/kua/recherche-contenu"
 import type { Contenu } from "../../../webview-ui/src/kua/recherche-contenu"
 
@@ -32,7 +34,16 @@ function moteur(repondre: (recue: Recue) => Response | Promise<Response>) {
 /** Le panneau : ce que l'extension lui envoie. */
 function panneau(config: { baseUrl: string; password: string } | null, dossiers = ["/projet"]) {
   const envoyes: unknown[] = []
-  const hote = { cle: {}, serveur: () => config, dossiers: () => dossiers, repondre: (message: unknown) => envoyes.push(message) }
+  const hote = {
+    cle: {},
+    serveur: () => config,
+    dossiers: () => dossiers,
+    charger: async (id: string) => {
+      if (id === "partie") throw new Error("introuvable")
+      envoyes.push({ chargee: id })
+    },
+    repondre: (message: unknown) => envoyes.push(message),
+  }
   const router = (message: Record<string, unknown>) => routerRecherche(message, hote)
   return { envoyes, router }
 }
@@ -83,7 +94,23 @@ describe("kua historique contenu : extension", () => {
     ])
   })
 
-  test("moteur absent, en erreur ou illisible : rien à l'écran, une ligne au journal", async () => {
+  test("une conversation à ouvrir est chargée avant la réponse ; introuvable, la réponse le dit", async () => {
+    const journal = spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const { envoyes, router } = panneau(null)
+      await router({ type: "kuaCharger", id: "a" })
+      await router({ type: "kuaCharger", id: "partie" })
+      expect(envoyes).toEqual([
+        { chargee: "a" },
+        { type: "kuaConversationChargee", id: "a", ok: true },
+        { type: "kuaConversationChargee", id: "partie", ok: false },
+      ])
+    } finally {
+      journal.mockRestore()
+    }
+  })
+
+  test("moteur absent, en erreur ou illisible : une réponse vide, sans message, et une ligne au journal", async () => {
     const journal = spyOn(console, "warn").mockImplementation(() => {})
     try {
       const pannes = [
@@ -95,7 +122,7 @@ describe("kua historique contenu : extension", () => {
       for (const config of pannes) {
         const { envoyes, router } = panneau(config)
         expect(await router(demande("mot"))).toBe(true)
-        expect(envoyes).toEqual([])
+        expect(envoyes).toEqual([{ type: "kuaRechercheResultats", numero: 1, resultats: [], partiel: false }])
       }
       expect(journal).toHaveBeenCalledTimes(pannes.length)
     } finally {
@@ -113,17 +140,21 @@ describe("kua historique contenu : extension", () => {
 function vue() {
   const parties: { requete: string; numero: number }[] = []
   const montres: Contenu[] = []
+  const ouvertes: string[] = []
+  const chargements: string[] = []
   let suivante = Promise.withResolvers<void>()
   const recherche = creerRecherche(
     (message) => {
+      if (message.type === "kuaCharger") return void chargements.push(message.id)
       parties.push(message)
       suivante.resolve()
       suivante = Promise.withResolvers<void>()
     },
     (contenu) => montres.push(contenu),
+    (id) => ouvertes.push(id),
     1,
   )
-  return { parties, montres, recherche, partie: () => suivante.promise }
+  return { parties, montres, ouvertes, chargements, recherche, partie: () => suivante.promise }
 }
 
 const reponse = (numero: number, ...ids: string[]) => ({
@@ -149,13 +180,55 @@ describe("kua historique contenu : vue", () => {
     await partie()
     recherche.chercher("second")
     recherche.recevoir(reponse(parties[0]!.numero, "vieux"))
-    expect(montres).toEqual([])
+    expect(montres.flatMap((contenu) => contenu.resultats)).toEqual([])
     await partie()
     recherche.recevoir(reponse(parties[1]!.numero, "a", "b"))
     recherche.recevoir({ type: "sessionDeleted", sessionID: "a" })
     expect(montres.at(-1)?.resultats).toEqual([trouve("b")])
     recherche.chercher("")
     expect(montres.at(-1)?.resultats).toEqual([])
+  })
+
+  test("une conversation pas encore chargée n'est ouverte qu'une fois chargée, et le gestionnaire l'accepte", () => {
+    const { ouvertes, chargements, recherche } = vue()
+    expect(canOpenRootSession("a", [])).toBe(false)
+    recherche.ouvrir("a")
+    expect([chargements, ouvertes]).toEqual([["a"], []])
+    recherche.recevoir({ type: "kuaConversationChargee", id: "autre", ok: true })
+    recherche.recevoir({ type: "kuaConversationChargee", id: "a", ok: true })
+    recherche.recevoir({ type: "kuaConversationChargee", id: "a", ok: true })
+    expect(ouvertes).toEqual(["a"])
+    recherche.ouvrir("b")
+    recherche.recevoir({ type: "kuaConversationChargee", id: "b", ok: false })
+    expect(ouvertes).toEqual(["a"])
+  })
+
+  test("la réponse demandée par une vue fermée n'est pas montrée dans la suivante", async () => {
+    const avant = vue()
+    avant.recherche.chercher("ancien")
+    await avant.partie()
+    const apres = vue()
+    apres.recherche.chercher("neuf")
+    await apres.partie()
+    apres.recherche.recevoir(reponse(avant.parties[0]!.numero, "vieux"))
+    expect(apres.montres.flatMap((contenu) => contenu.resultats)).toEqual([])
+  })
+
+  test("tant que le contenu se cherche, la vue le sait", async () => {
+    const { parties, montres, recherche, partie } = vue()
+    recherche.chercher("mot")
+    expect(montres.at(-1)?.cherche).toBe(true)
+    await partie()
+    recherche.recevoir(reponse(parties[0]!.numero))
+    expect(montres.at(-1)?.cherche).toBeUndefined()
+    recherche.chercher("mo")
+    expect(montres.at(-1)?.cherche).toBeUndefined()
+  })
+
+  test("des résultats qui arrivent gardent la ligne choisie ; une autre saisie revient en tête", () => {
+    expect(ligneGardee("abc", "abc", "b", ["a", "b", "c"])).toBe(true)
+    expect(ligneGardee("ab", "abc", "b", ["a", "b"])).toBe(false)
+    expect(ligneGardee("abc", "abc", "b", ["a", "c"])).toBe(false)
   })
 
   test("le contenu s'ajoute sous les titres, sans doublon, dans la liste demandée", () => {
