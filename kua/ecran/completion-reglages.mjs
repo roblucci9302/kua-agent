@@ -24,7 +24,7 @@ export function jugerCompletionReglages({ temoins, muets, affiche, journal }) {
   const partie = (ligne) => demandes.filter((d) => d.avant.endsWith(ligne)).length;
   const complets = TEMOINS.map((ligne, rang) => temoins[rang] === true && partie(ligne) > 0);
   const resultats = [["réglages : témoins, les lignes complétées quand rien ne coupe", `${TEMOINS.length} textes gris et leurs demandes`,
-    `${complets.filter(Boolean).length} complétée(s)`, complets.every(Boolean)]];
+    `${complets.filter(Boolean).length} complétée(s), ${temoins.filter(Boolean).length} texte(s) gris, ${demandes.length} demande(s)`, complets.every(Boolean)]];
   for (const [coupure, ligne] of Object.entries(MUETTES)) {
     const nom = `réglages : ${NOMS[coupure]}`;
     const vu = muets[coupure];

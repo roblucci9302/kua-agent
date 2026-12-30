@@ -129,7 +129,7 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
                     </Button>
                   }
                 >
-                  <div style={{ display: "flex", "flex-wrap": "wrap", gap: "4px" }}>
+                  <div style={{ display: "flex", "flex-wrap": "wrap", "justify-content": "flex-end", gap: "4px" }}>
                     <For each={DUREES}>
                       {(valeur) => (
                         <Button
@@ -149,7 +149,7 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
               </div>
             </SettingsRow>
           </Card>
-          <h4>{dire("kua.completion.ecartes.titre")}</h4>
+          <h4 style={{ "margin-top": "16px", "margin-bottom": "8px" }}>{dire("kua.completion.ecartes.titre")}</h4>
           <Card>
             <SettingsRow
               title={dire("kua.completion.ecartes.ajouter")}
