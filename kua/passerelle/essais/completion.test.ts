@@ -41,11 +41,17 @@ const CORPS_MAX = 64 * 1024
 /** Ceux du service, et l'intermédiaire du banc : tous les formats, avec leurs variantes. */
 const TOUS: NomFournisseur[] = [...FOURNISSEURS, "openrouter"]
 const petit = (fournisseur: NomFournisseur) => `petit-${fournisseur}`
+/** Des prix de petit modèle, qui montent quand l'entrée est longue : ceux de Haiku. */
+const PALIERS = [
+  { jusqua: 100_000, entree: 0.1, cacheLecture: 0.01, cacheEcriture: 0.125, cacheEcritureLongue: 0.2, sortie: 0.5 },
+  { jusqua: null, entree: 0.5, cacheLecture: 0.05, cacheEcriture: 0.625, cacheEcritureLongue: 1, sortie: 2.5 },
+]
 const PETITS: Modele[] = TOUS.map((fournisseur) => ({
   ...TABLE_ESSAI[0]!,
   fournisseur,
   id: petit(fournisseur),
   role: "economique",
+  paliers: PALIERS,
 }))
 const FORTS: Modele[] = TOUS.map((fournisseur) => ({ ...TABLE_ESSAI[0]!, fournisseur, id: modeleFort(fournisseur) }))
 
@@ -419,6 +425,36 @@ describe("passerelle completion", () => {
     }
   })
 
+  test("un petit corps au prix gonflé est refusé : par le nombre de pièces, ou par des signes que le fabricant allonge", async () => {
+    for (const fournisseur of TOUS) {
+      const piece = texteSeul("a")[formatDe(fournisseur)]
+      const corps = corpsCompletion(fournisseur, Array.from({ length: 1_800 }, () => piece))
+      const signes = corpsCompletion(fournisseur, [texteSeul("\u{1D160}".repeat(15_000))[formatDe(fournisseur)]])
+      expect(octets(JSON.stringify(signes)).length).toBeLessThan(CORPS_MAX)
+      await refuser(fournisseur, { motif: "completion_prix", options: { corps: signes } })
+      // Les pièces, dans le format où elles suffisent à passer au prix fort sous 64 Ko.
+      if (fournisseur !== "google") continue
+      const nombreuses = corpsCompletion(fournisseur, Array.from({ length: 4_000 }, () => piece))
+      expect(octets(JSON.stringify(nombreuses)).length).toBeLessThan(CORPS_MAX)
+      await refuser(fournisseur, { motif: "completion_prix", options: { corps: nombreuses } })
+      expect((await envoyer(await ouvrir(normal(fournisseur)), completion(fournisseur, { corps }))).statut).toBe(200)
+    }
+  })
+
+  test("un schéma de réponse imposé est refusé : le fabricant peut le recopier", async () => {
+    const schema = { type: "object", properties: {} }
+    const cas: [NomFournisseur, Objet][] = [
+      ["anthropic", { output_config: { format: { type: "json_schema", schema } } }],
+      ["openai", { text: { format: { type: "json_schema", name: "a", schema } } }],
+      ["google", { generationConfig: { maxOutputTokens: 128, responseMimeType: "application/json", responseSchema: schema } }],
+      ["qwen", { response_format: { type: "json_schema", json_schema: { name: "a", schema } } }],
+    ]
+    for (const [fournisseur, ajout] of cas) {
+      const corps = { ...corpsCompletion(fournisseur), ...ajout }
+      await refuser(fournisseur, { motif: "completion_schema", options: { corps } })
+    }
+  })
+
   test("un corps trop long n'est pas lu jusqu'au bout", async () => {
     const MORCEAU = "a".repeat(1024)
     let lus = 0
@@ -436,7 +472,7 @@ describe("passerelle completion", () => {
     expect(lus).toBeLessThan(2 * 64)
   })
 
-  test("chaque modèle du banc de complétion a le rôle économique, et le nôtre le sert", async () => {
+  test("chaque modèle du banc de complétion a le rôle économique, et le nôtre sert la plus longue demande de l'éditeur", async () => {
     const workflow = readFileSync(new URL("../../../.github/workflows/kua-completion.yml", import.meta.url), "utf8")
     const noms = (/imite: \[([^\]]+)\]/.exec(workflow)?.[1] ?? "").split(",").map((nom) => nom.trim())
     expect(noms).toContain("codestral")
@@ -448,7 +484,8 @@ describe("passerelle completion", () => {
       expect([nom, modele?.role]).toEqual([nom, "economique"])
       const { fournisseur, id: model } = modele!
       const banc = await ouvrir(normal(fournisseur), { table })
-      const corps = { ...corpsCompletion(fournisseur), model }
+      const longue = texteSeul("語".repeat(8_000))[formatDe(fournisseur)]
+      const corps = { ...corpsCompletion(fournisseur, [longue]), model }
       expect([nom, (await envoyer(banc, completion(fournisseur, { corps }))).statut]).toEqual([nom, 200])
     }
   })
