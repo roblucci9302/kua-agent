@@ -27,6 +27,9 @@ Scénario « une panne » (fiche N5b, MOT_SCENARIO_UNE_PANNE) : si le témoin de
 puis réessaie) et le faux modèle retire aussitôt le témoin : la panne ne sert qu'une fois. L'état tient donc
 dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (titre) et les suivantes reçoivent
 TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
+Scénario « réponse coupée » (MOT_SCENARIO_COUPURE) : si le témoin de panne existe, la première requête à outils reçoit
+TEXTE_AVANT_COUPURE ; la connexion tombe en pleine phrase, sans fin annoncée, quand l'appelant retire le témoin, donc
+quand il a vu ce texte (ATTENTE_COUPURE_S au plus). Les requêtes sans outils et les suivantes reçoivent TEXTE_APRES_COUPURE.
 Scénario « printenv » (M4b-1, MOT_SCENARIO_ENVIRONNEMENT) : une commande qui écrit son environnement et celui de son
 parent, le moteur ; puis TEXTE_APRES_ENVIRONNEMENT. Le banc y cherche ce qui ne doit pas s'y trouver.
 Scénario « bac » (M12a, MOT_SCENARIO_BAC) : COMMANDE_BAC écrit dans le dossier, tente d'écrire à côté et de lire la
@@ -119,6 +122,10 @@ TEXTE_APRES_PANNE = "Réponse du faux modèle après la panne."
 ATTENTE_PANNE_S = "0.1"
 MOT_SCENARIO_UNE_PANNE = "kua-scenario:une-panne"
 TEXTE_APRES_UNE_PANNE = "Réponse du faux modèle après une seule panne."
+MOT_SCENARIO_COUPURE = "kua-scenario:reponse-coupee"
+TEXTE_AVANT_COUPURE = "Je commence par lire ce code, et je"
+ATTENTE_COUPURE_S = 30
+TEXTE_APRES_COUPURE = "Suite du faux modèle après la coupure."
 MOT_SCENARIO_ENVIRONNEMENT = "kua-scenario:printenv"
 COMMANDE_ENVIRONNEMENT = 'printenv; ps eww -o command= -p "$PPID"'
 TEXTE_APRES_ENVIRONNEMENT = "Réponse du faux modèle après la commande."
@@ -704,6 +711,10 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         if temoin and _outils_proposes(corps):
             return {"type": "panne", "attente": None, "lever": True, "fin": False, "absent": []}
         return {"type": "texte", "texte": TEXTE_APRES_UNE_PANNE, "fin": False, "absent": []}
+    if MOT_SCENARIO_COUPURE in question:
+        if temoin and _outils_proposes(corps):
+            return {"type": "coupure", "texte": TEXTE_AVANT_COUPURE, "lever": True, "fin": False, "absent": []}
+        return {"type": "texte", "texte": TEXTE_APRES_COUPURE, "fin": False, "absent": []}
     if MOT_SCENARIO_PANNE in question:
         if temoin:
             return {"type": "panne", "attente": ATTENTE_PANNE_S, "lever": False, "fin": False, "absent": []}
@@ -802,6 +813,11 @@ def flux_sse(decision, ident, usage=True):
     return "".join(texte for _, texte in evenements_sse(decision, ident, usage))
 
 
+def flux_coupe(decision, ident):
+    """Le début d'une réponse : tout son texte, ni raison de fin, ni « [DONE] »."""
+    return "".join(texte for _, texte in evenements_sse(decision, ident, usage=False)[:-2])
+
+
 def _empreinte(valeur):
     return hashlib.sha256(valeur.encode()).hexdigest() if valeur else None
 
@@ -855,6 +871,13 @@ def _gestionnaire(etat):
     class Gestionnaire(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
+
+        def _lever_le_temoin(self, decision):
+            if decision.get("lever") and etat.temoin_panne:
+                try:
+                    os.remove(etat.temoin_panne)
+                except FileNotFoundError:
+                    pass
 
         def _envoyer(self, code, corps, type_contenu="application/json"):
             donnees = corps.encode() if isinstance(corps, str) else corps
@@ -919,13 +942,24 @@ def _gestionnaire(etat):
             usage = _usage_demande(corps) or not etat.usage_sur_demande
             if decision["type"] == "refus":
                 self._envoyer(400, json.dumps({"error": {"message": "Résumé refusé par le faux modèle", "type": "invalid_request_error"}}))
+            elif decision["type"] == "coupure":
+                donnees = flux_coupe(decision, ident).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                # Plus d'octets annoncés qu'envoyés : le client voit une vraie coupure, pas une fin.
+                self.send_header("Content-Length", str(len(donnees) + 1000))
+                self.end_headers()
+                self.wfile.write(donnees)
+                self.wfile.flush()
+                limite = time.monotonic() + ATTENTE_COUPURE_S
+                while os.path.exists(etat.temoin_panne) and time.monotonic() < limite:
+                    time.sleep(0.05)
+                self._lever_le_temoin(decision)
+                self.close_connection = True
             elif decision["type"] == "panne":
                 # Une seule panne : le témoin part avant la 500. Après elle, un client rapide en recevrait une deuxième.
-                if decision.get("lever") and etat.temoin_panne:
-                    try:
-                        os.remove(etat.temoin_panne)
-                    except FileNotFoundError:
-                        pass
+                self._lever_le_temoin(decision)
                 donnees = json.dumps({"error": {"message": "Panne simulée du faux modèle", "type": "server_error"}}).encode()
                 self.send_response(500)
                 self.send_header("Content-Type", "application/json")

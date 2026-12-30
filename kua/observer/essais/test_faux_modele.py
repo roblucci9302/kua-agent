@@ -535,6 +535,50 @@ class TestScenarioUnePanne(unittest.TestCase):
         self.assertEqual([e["reponse"] for e in entrees], ["texte", "panne", "texte"])
 
 
+class TestScenarioCoupure(unittest.TestCase):
+    """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
+
+    def test_serveur_une_reponse_coupee_puis_la_suite(self):
+        dossier = tempfile.mkdtemp()
+        temoin = os.path.join(dossier, "panne")
+        with open(temoin, "w") as f:
+            f.write("")
+        journal = os.path.join(dossier, "journal.jsonl")
+        serveur = faux_modele.creer_serveur(0, DOSSIER, journal, temoin)
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+
+        def poster(outils):
+            messages = [{"role": "user", "content": faux_modele.MOT_SCENARIO_COUPURE + " Explique"}]
+            corps = json.dumps(requete(messages, outils=outils)).encode()
+            c = http.client.HTTPConnection("127.0.0.1", serveur.server_address[1], timeout=10)
+            c.request("POST", "/v1/chat/completions", body=corps, headers={"Content-Type": "application/json"})
+            return c.getresponse()
+
+        try:
+            poster(False).read()
+            self.assertTrue(os.path.exists(temoin), "le titre ne doit pas consommer la coupure")
+            r = poster(True)
+            recu = ""
+            while faux_modele.TEXTE_AVANT_COUPURE.split()[-1] + '"' not in recu:
+                recu += r.read1(65536).decode()
+            self.assertTrue(os.path.exists(temoin), "la coupure attend que l'appelant ait vu le début")
+            os.remove(temoin)
+            with self.assertRaises(http.client.IncompleteRead) as coupee:
+                r.read()
+            recu += coupee.exception.partial.decode()
+            morceaux = [json.loads(l[6:]) for l in recu.split("\n") if l.startswith("data: ")]
+            textes = [c["delta"].get("content") or "" for m in morceaux for c in m["choices"]]
+            self.assertEqual("".join(textes), faux_modele.TEXTE_AVANT_COUPURE)
+            self.assertEqual([c["finish_reason"] for m in morceaux for c in m["choices"] if c["finish_reason"]], [])
+            suite = [c["delta"].get("content") or "" for m in lire_flux(poster(True)) for c in m["choices"]]
+            self.assertEqual("".join(suite), faux_modele.TEXTE_APRES_COUPURE)
+        finally:
+            serveur.shutdown()
+            serveur.server_close()
+        with open(journal) as f:
+            self.assertEqual([json.loads(l)["reponse"] for l in f], ["texte", "coupure", "texte"])
+
+
 class PourLaPasserelle(unittest.TestCase):
     """Ce que la passerelle de Kua (M3) doit pouvoir vérifier."""
 
