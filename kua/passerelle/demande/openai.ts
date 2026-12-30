@@ -96,7 +96,7 @@ export const corpsOpenai = objet(
         name: texte,
         description: texte,
         strict: booleen,
-        schema: libre,
+        schema: enNotant("schemaImpose", libre),
       }),
     }),
     reasoning: objet({ effort: texte, summary: texte }),

@@ -100,13 +100,13 @@ export async function preparer(
     const modele = trouverModele(table, fournisseur, appel.modele ?? String(propre.model))
     if (!modele) throw new RefusKua(400, "kua_route", { motif: "modele" })
     const { corps, sortie, adaptes = 0 } = finaliser(fournisseur, propre, modele)
-    if (emploi === "completion") {
-      const flux = appel.flux === true || propre.stream === true
-      const motif = ecartDeCompletion({ modele, sortie, contexte, flux })
-      if (motif) throw new RefusKua(400, "kua_demande", { motif })
-    }
     const texte = JSON.stringify(corps)
     const chiffrage = chiffrer(modele, corps, texte, sortie, contexte)
+    if (emploi === "completion") {
+      const flux = appel.flux === true || propre.stream === true
+      const motif = ecartDeCompletion({ modele, sortie, contexte, flux, montant: chiffrage.montant })
+      if (motif) throw new RefusKua(400, "kua_demande", { motif })
+    }
     const { champsRetires, cacheLong } = contexte
     return { modele, corps: texte, sortie, ...chiffrage, champsRetires, champsAdaptes: adaptes, cacheLong }
   } catch (erreur) {

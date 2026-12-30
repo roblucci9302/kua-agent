@@ -78,7 +78,7 @@ export const corpsChat = objet(
     seed: nombre,
     response_format: objet({
       type: parmi("text", "json_object", "json_schema"),
-      json_schema: objet({ name: texte, description: texte, strict: booleen, schema: libre }),
+      json_schema: objet({ name: texte, description: texte, strict: booleen, schema: enNotant("schemaImpose", libre) }),
     }),
     reasoning_effort: texte,
     thinking: objet({ type: texte }),

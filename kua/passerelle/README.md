@@ -152,7 +152,9 @@ ni envoyer, et le journal en dit la raison (`cause`) :
 | `completion_image` | Une image ; un document est refusé à tous (`piece`) |
 | `completion_cache` | Un cache d'une heure |
 | `completion_reflexion` | Une réflexion chiffrée renvoyée, facturée à une autre longueur que son texte |
+| `completion_schema` | Un schéma de réponse imposé |
 | `completion_flux` | Un flux, demandé dans le corps ou, chez Google, dans le chemin |
+| `completion_prix` | Un prix maximum de plus de 0,0175 $, quoi que ce soit qui le gonfle |
 
 - À sa limite, la complétion reçoit 402 `kua_plafond` avec sa phrase, et `cause` vaut `completion` ; l'agent, `compte`.
 - Le journal et le relevé portent l'`emploi` ; une ligne du relevé ne mêle jamais les deux.
@@ -264,8 +266,8 @@ Toute l'entrée y est neuve et la sortie pleine. L'ensemble arrête tout avant, 
 dépasser que de 2,50 $. En contrepartie, un compte peut prendre presque tout l'ensemble, et les autres reçoivent alors 402 :
 **l'ensemble doit être réglé bien plus haut que la limite d'un compte.**
 
-La complétion dépasse bien moins la sienne : quatre demandes de 64 Ko ensemble coûtent au plus 0,07 $ (`qwen3.8-flash`, le plus
-cher des modèles économiques servis).
+La complétion dépasse bien moins la sienne : une demande de plus de 0,0175 $ au maximum est refusée, donc quatre ensemble la
+dépassent de 0,07 $ au plus. La plus longue demande de l'éditeur vaut au plus 0,009 $ chez les modèles qu'on y mesure.
 
 **Garanti** pour Qwen, d'après sa documentation et son gabarit public : aucune demande ne coûte plus que son maximum.
 Pour Anthropic et OpenAI, la même chose est vraie sauf dans les cas suivants, **qui se multiplient entre eux** :

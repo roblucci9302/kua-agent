@@ -28,6 +28,8 @@ export type Contexte = {
   outils: boolean
   /** Une réflexion chiffrée revient : elle est facturée à sa longueur d'origine, pas à celle de son texte. */
   reflexionChiffree: boolean
+  /** Un schéma de réponse est imposé : le fabricant peut le recopier, donc facturer plus que son texte. */
+  schemaImpose: boolean
 }
 export const contexteNeuf = (): Contexte => ({
   champsRetires: 0,
@@ -37,6 +39,7 @@ export const contexteNeuf = (): Contexte => ({
   cacheLong: false,
   outils: false,
   reflexionChiffree: false,
+  schemaImpose: false,
 })
 
 /**
@@ -112,7 +115,7 @@ function lireJson(ecrit: string): unknown {
 
 /** Note au passage ce que la demande porte ; la règle décide seule de ce qui part. */
 export const enNotant =
-  (quoi: "outils" | "reflexionChiffree", regle: Regle): Regle =>
+  (quoi: "outils" | "reflexionChiffree" | "schemaImpose", regle: Regle): Regle =>
   (valeur, contexte) => {
     contexte[quoi] = true
     return regle(valeur, contexte)

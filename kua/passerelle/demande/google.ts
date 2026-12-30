@@ -68,7 +68,7 @@ export const corpsGoogle = objet(
       stopSequences: liste(texte),
       seed: nombre,
       responseMimeType: texte,
-      responseSchema: libre,
+      responseSchema: enNotant("schemaImpose", libre),
       thinkingConfig: objet({ includeThoughts: booleen, thinkingLevel: texte, thinkingBudget: nombre }),
     }),
   },

@@ -95,7 +95,7 @@ export const corpsAnthropic = objet(
       },
       { requis: ["type"] },
     ),
-    output_config: objet({ effort: texte, format: objet({ type: parmi("json_schema"), schema: libre }) }),
+    output_config: objet({ effort: texte, format: objet({ type: parmi("json_schema"), schema: enNotant("schemaImpose", libre) }) }),
     cache_control: cache,
     system: texteOu(liste(blocTexte)),
     messages: liste(
