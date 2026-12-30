@@ -1,14 +1,18 @@
 // kua_change: fichier propre à Kua. « Envoyer maintenant » sur un message en attente : le bouton (vraie vue d'un message,
 // sous happy-dom), puis ce que l'extension demande au moteur (contrat dans packages/opencode/src/kua/envoyer-maintenant.ts).
-import { afterEach, describe, expect, it, spyOn } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, spyOn, type Mock } from "bun:test"
 import { routerEnvoi, type Hote } from "../../../src/kua/envoyer-maintenant"
 import { texteHoteKua } from "../../../src/kua/textes-hote"
 import { premierEnAttente } from "../../../webview-ui/src/kua/envoyer-maintenant"
 import { jouerCarte } from "./decor-carte"
 
 const demande = { type: "kuaEnvoyerMaintenant", sessionID: "ses_1", messageID: "msg_2" }
-const reseau = spyOn(globalThis, "fetch")
-afterEach(() => reseau.mockReset())
+// Rendu après chaque essai : toute la suite partage ce réseau.
+let reseau: Mock<typeof fetch>
+beforeEach(() => {
+  reseau = spyOn(globalThis, "fetch")
+})
+afterEach(() => reseau.mockRestore())
 
 function hote() {
   const dits: unknown[] = []
