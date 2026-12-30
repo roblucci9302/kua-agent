@@ -83,10 +83,12 @@ type Reglages = {
   /** Ce que fait un terminal neuf : il se laisse lire, se tait, ou se ferme. */
   neuf?: "pret" | "muet" | "ferme"
   bouton?: string
+  /** La commande montrée pour être copiée : Entrée, ou abandon. */
+  relecture?: "copier"
 }
 
 /** L'éditeur imité, et le geste tel que l'extension l'enregistre. */
-function banc({ config, phrase = "crée un fichier", actif, neuf = "pret", bouton }: Reglages) {
+function banc({ config, phrase = "crée un fichier", actif, neuf = "pret", bouton, relecture }: Reglages) {
   const debut = canal<{ terminal: Terminal; execution: object }>()
   const fin = canal<{ terminal: Terminal; execution: object }>()
   const lisible = canal<{ terminal: Terminal }>()
@@ -96,6 +98,7 @@ function banc({ config, phrase = "crée un fichier", actif, neuf = "pret", bouto
   const options: Record<string, unknown>[] = []
   const messages: string[] = []
   const copies: string[] = []
+  const relues: { value?: string }[] = []
   const gestes = new Map<string, () => Promise<void>>()
   const montrer = async (texte: string) => {
     messages.push(texte)
@@ -107,7 +110,11 @@ function banc({ config, phrase = "crée un fichier", actif, neuf = "pret", bouto
     onDidEndTerminalShellExecution: fin.ecouter,
     onDidChangeTerminalShellIntegration: lisible.ecouter,
     onDidCloseTerminal: ferme.ecouter,
-    showInputBox: async () => phrase,
+    showInputBox: async (options: { value?: string }) => {
+      if (options.value === undefined) return phrase
+      relues.push(options)
+      return relecture && options.value
+    },
     showWarningMessage: montrer,
     showErrorMessage: montrer,
     withProgress: (_options: unknown, tache: (progres: unknown, jeton: unknown) => Promise<unknown>) =>
@@ -152,6 +159,7 @@ function banc({ config, phrase = "crée un fichier", actif, neuf = "pret", bouto
     options,
     messages,
     copies,
+    relues,
     contexte,
     executer,
     fermer: (lequel: Terminal) => {
@@ -291,17 +299,27 @@ describe("kua commande de terminal, pose", () => {
   })
 
   test("un terminal neuf qui ne se laisse pas lire, ou se ferme, ne reçoit rien : la commande se copie", async () => {
-    for (const neuf of ["muet", "ferme"] as const) {
-      const { geste, neufs, messages, copies } = banc({
-        config: repond("touch a.txt").config,
-        neuf,
-        bouton: en("kua.terminal.copier"),
-      })
-      await geste()
-      expect([neuf, neufs.map((un) => un.envois)]).toEqual([neuf, [[]]])
-      expect(messages).toEqual([en("kua.terminal.illisible", { commande: "touch a.txt" })])
-      expect(copies).toEqual(["touch a.txt"])
-    }
+    // Ce qui se lit est ce qui se copie, en entier : ni les « $ », ni la longueur n'y changent rien.
+    const commandes = ["touch a.txt", "kill $$; echo $'a' $& $`", `echo ${"a".repeat(990)}`]
+    for (const neuf of ["muet", "ferme"] as const)
+      for (const commande of commandes) {
+        const { geste, neufs, messages, copies, relues } = banc({ config: repond(commande).config, neuf, relecture: "copier" })
+        await geste()
+        expect([neuf, neufs.map((un) => un.envois)]).toEqual([neuf, [[]]])
+        expect(messages).toEqual([])
+        expect(relues).toEqual([{ prompt: en("kua.terminal.illisible"), value: commande, ignoreFocusOut: true }])
+        expect(copies).toEqual([commande])
+      }
+  })
+
+  test("la relecture abandonnée ne copie rien", async () => {
+    const { geste, copies, relues } = banc({ config: repond("touch a.txt").config, neuf: "muet" })
+    await geste()
+    expect([relues.length, copies]).toEqual([1, []])
+  })
+
+  test("un texte de Kua montre tel quel ce qu'on y insère", () => {
+    expect(translate("fr", "kua.refuser.illisible", { nom: "a$$b$&c" })).toContain("« a$$b$&c »")
   })
 
   test("sans clic sur « Copier », le presse-papiers ne change pas", async () => {
@@ -385,7 +403,7 @@ describe("kua commande de terminal, pose", () => {
   })
 
   test("chaque texte existe en français et en anglais, sans nommer Kilo", () => {
-    const terminal = "invite exemple longue attente refus secrets connexion plafond panne illisible copier"
+    const terminal = "invite exemple longue attente refus secrets connexion plafond panne illisible"
     const commit = "sansGit sansDepot moteur attente delai rien echec"
     const cles = [
       ...terminal.split(" ").map((cle) => `kua.terminal.${cle}`),
