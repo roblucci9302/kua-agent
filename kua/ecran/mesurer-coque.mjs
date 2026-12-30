@@ -196,6 +196,7 @@ import { installerCompletion } from "./completion.mjs";
 import { installerCompletionCles } from "./completion-cles.mjs";
 import { installerCompletionReglages } from "./completion-reglages.mjs";
 import { installerQuotidien } from "./quotidien.mjs";
+import { installerConversation } from "./conversation.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5394,6 +5395,12 @@ installerCapacites2({
 installerQuotidien({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE, ID_AGENT,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, connecter, releverTextes, toucher, lireJournalFaux, EchecDemarrage,
+});
+
+// --- Gestes de conversation (conversation.mjs) -----------------------------------------------------------------------
+installerConversation({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
