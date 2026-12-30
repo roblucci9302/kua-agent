@@ -920,6 +920,9 @@ Modifié :
   nouvelle. Les autres conversations gardent les leurs. Module : `packages/opencode/src/kua/accord-coupe.ts`. Modifié
   (`kua_change`) : `permission/index.ts` (`signal`), `session/tools.ts` (le signal du tour). Essais :
   `test/kua/accord-coupe.test.ts` (`kua accord d'un travail arrêté`).
+- La recherche de l'agent dans les anciennes conversations suit les autorisations (voie stricte) : `tool/recall.ts` joue ses
+  demandes ; d'origine, libre dans ce projet, sur demande pour lire celle d'un autre (`kilocode/agent/index.ts`). Essais :
+  `test/kua/recall-accord.test.ts`.
 
 - Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent
   refusé, celui qui l'a envoyé et ses frères, à toute profondeur. Module : `packages/opencode/src/kua/refus-famille.ts`. La

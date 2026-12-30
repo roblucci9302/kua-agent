@@ -37,6 +37,7 @@ import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 import { isRecord } from "@/util/record"
 import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { Accords } from "@/kua/bac-clic" // kua_change: M12c-a
+import { KuaAccord } from "@/kua/accord-coupe" // kua_change
 import { gardeDeLAppel } from "@/kua/secrets" // kua_change
 import { noterLAccord } from "@/kua/secrets-projet" // kua_change
 import { racine } from "@/kua/pages" // kua_change: M12c-2
@@ -187,7 +188,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
               },
             }),
           ),
-          Effect.asVoid,
+          Effect.andThen(KuaAccord.siArrete(options.abortSignal)), // kua_change: stopped while the approval was written down
           Effect.orDie,
         ),
     }) // kua_change: M12b-3b
