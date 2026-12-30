@@ -29,6 +29,7 @@ import {
 import type { KiloConnectionService } from "../services/cli-backend"
 import { Places, Silences } from "./completion-cadence"
 import type { Place, Silence } from "./completion-cadence"
+import { estIgnore } from "./completion-ignores"
 import { estCheminDeSecrets } from "./completion-secrets"
 import { FOURNISSEUR_KUA } from "./modeles"
 
@@ -42,13 +43,17 @@ const relatif = (racine: string, fichier: string) => path.relative(racine, fichi
 
 /**
  * Le chemin de ce fichier dans le projet, tel que le moteur l'attend ; `undefined` : rien ne doit en partir. Jugé deux fois,
- * sur le nom écrit et sur le fichier que le disque ouvre vraiment. Un fichier introuvable est refusé.
+ * sur le nom écrit et sur le fichier que le disque ouvre vraiment. Un fichier introuvable est refusé, comme un fichier que le
+ * projet demande d'ignorer.
  */
 async function cheminPermis(racine: string, fichier: string): Promise<string | undefined> {
   const reels = await Promise.all([realpath(racine), realpath(fichier)]).catch(() => undefined)
+  if (!reels) return undefined
   const ecrit = relatif(racine, fichier)
-  if (!reels || estCheminDeSecrets(ecrit) || estCheminDeSecrets(relatif(...reels))) return undefined
-  return ecrit
+  const reel = relatif(...reels)
+  if (estCheminDeSecrets(ecrit) || estCheminDeSecrets(reel)) return undefined
+  const ignores = await Promise.all([estIgnore(racine, ecrit), estIgnore(reels[0], reel)])
+  return ignores.includes(true) ? undefined : ecrit
 }
 
 /** Le contrôle de Kilo (.gitignore, .kilocodeignore) suit les liens du fichier, pas ceux du projet : on les suit pour lui. */

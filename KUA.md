@@ -985,8 +985,11 @@ Modifié :
     `POST /kua/completion`. Ni barre d'état, ni commande manuelle, ni mesure d'audience, ni crédits, ni presse-papiers, ni extrait
     d'un autre fichier. Rien ne part d'un fichier de secrets, même par un lien, d'un dossier non approuvé, d'un fichier hors du
     projet ou jamais enregistré : jugé à la frappe, puis juste avant l'envoi. Les noms de fichiers de secrets sont une liste : un nom
-    inconnu d'elle passe. Un fichier écarté par `.kilocodeignore` ne part pas non plus, ni par `.gitignore` quand le projet n'a pas de
-    `.kilocodeignore` (sinon Kilo ne lit plus `.gitignore`) : jugé à la frappe seulement, sur les règles lues à l'ouverture.
+    inconnu d'elle passe. Ne part pas non plus un fichier écarté par `.gitignore` (sous-dossiers compris) ou par `.kilocodeignore`, jugés
+    chacun de son côté, aux deux mêmes moments, et relus quand ils changent (`src/kua/completion-ignores.ts`) ; une liste illisible
+    écarte tout. Le contrôle de Kilo (`FileIgnoreController`) est inchangé et s'ajoute. Limites : ni `.git/info/exclude`, ni la liste
+    globale de Git, ni un `.gitignore` au-dessus du dossier ouvert ; un dossier ignoré par la racine et rouvert par un
+    sous-dossier reste écarté.
     Deux demandes en route au plus par fenêtre (`src/kua/completion-cadence.ts`) : une partie n'est pas coupée, après 2 s sa
     réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Une frappe qui
     prolonge une demande en route l'attend ; la dernière repart si la réponse ne lui donne rien. La même position n'est pas
@@ -994,7 +997,6 @@ Modifié :
     par `silenceDeLaCompletion` (rien à
     l'écran encore). 429 et 5xx : le recul de Kilo. Une demande restée dix secondes sans réponse est abandonnée par
     le moteur ; l'éditeur abandonne la sienne à quinze (moteur figé) et rend la place. Sans moteur, rien n'est demandé.
-    **À faire avant de l'allumer** : masquer les clés écrites dans un fichier, lire `.gitignore` avec `.kilocodeignore`.
     La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
     Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et ne
     réfléchit pas ou coupe sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `src/extension.ts` ;
