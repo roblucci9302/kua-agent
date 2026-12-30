@@ -561,6 +561,27 @@ class TestScenariosConversation(unittest.TestCase):
         self.assertTrue(self.decider("attente-un")["retenir"].endswith("liberer-reponse"))
 
 
+class TestScenariosQuotidienDeux(unittest.TestCase):
+    def decider(self, mot, resultats=()):
+        messages = [{"role": "user", "content": "kua-scenario:conv-" + mot + " suite"}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        return faux_modele.decider(requete(messages), DOSSIER)
+
+    def test_plan_ecrit_tente_sort_puis_modifie(self):
+        noms = [self.decider("plan", ["ok"] * n).get("nom") for n in range(5)]
+        self.assertEqual(noms, ["write", "edit", "plan_exit", "edit", None])
+        self.assertIn(".kilo", self.decider("plan")["arguments"]["filePath"])
+
+    def test_savoir_faire_demande_puis_code_recu(self):
+        self.assertEqual(self.decider("savoir")["arguments"], {"name": "factures-banc"})
+        self.assertIn("SAVOIR-CODE-5ad1", self.decider("savoir", ["<x>SAVOIR-CODE-5ad1</x>"])["texte"])
+        self.assertIn("aucun", self.decider("savoir", ["introuvable"])["texte"])
+
+    def test_message_de_commit_sans_mot_de_scenario(self):
+        messages = [{"role": "user", "content": "Generate a commit message for the following changes:\n\nBranch: main"}]
+        self.assertEqual(faux_modele.decider(requete(messages, outils=False), DOSSIER)["texte"], faux_modele.MESSAGE_COMMIT)
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 
