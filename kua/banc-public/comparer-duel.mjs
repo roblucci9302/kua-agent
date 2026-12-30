@@ -152,7 +152,7 @@ function rediger(lu) {
     `Paires jugées : ${lu.jugees} sur ${EXERCICES.length}. Kua seul réussit : ${lu.kuaSeul}. OpenCode seul réussit : ${lu.opencodeSeul}.`,
     ...lu.ecartees.map((une) => `Écarté : ${une}.`),
     ...(lu.fausses > 0 ? [`Pas comptées : ${lu.fausses} ligne(s) d'essai, devant la fausse IA.`] : []),
-    ...lu.reprises.map((une) => `Repris une fois après une panne : ${une}.`),
+    ...lu.reprises.map((une) => `Repris une fois, après une panne ou un passage non parti : ${une}.`),
     "",
     `Conclusion : ${lu.conclusion}.`,
   ];
