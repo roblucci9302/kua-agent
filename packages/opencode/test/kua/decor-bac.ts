@@ -44,11 +44,13 @@ export function creerMonde(options: { projet?: string; base?: string } = {}): Mo
   writeFileSync(path.join(maison, ".git-credentials"), FAUSSE_CLE)
   writeFileSync(path.join(maison, ".npmrc"), "fund=false\n")
   git(projet, "init", "-q", "-b", "principale")
-  // Sans crochet ni signature, quels que soient les réglages de la machine.
+  // Sans crochet ni signature, quels que soient les réglages de la machine ; ni le ménage que git lance derrière un commit, dont le
+  // verrou paraît puis disparaît dans `.git` pendant l'essai.
   for (const [cle, valeur] of [
     ["user.name", "Essai"],
     ["user.email", "essai@example.invalid"],
     ["commit.gpgsign", "false"],
+    ["maintenance.auto", "false"],
   ])
     git(projet, "config", cle, valeur)
   writeFileSync(path.join(projet, "lisez.txt"), "bonjour\n")

@@ -16,7 +16,7 @@ export function poser(racine: string, fichiers: Readonly<Record<string, string |
 /** Un dépôt neuf avec un commit à lui, sans crochet ni signature, quels que soient les réglages de la machine. */
 export function creerDepot(racine: string) {
   poser(racine, { "lisez.txt": "bonjour\n", "sous/dedans.txt": "dedans\n" })
-  const reglages = ["user.name=Essai", "user.email=essai@example.invalid", "commit.gpgsign=false"].flatMap((un) => ["-c", un])
+  const reglages = ["user.name=Essai", "user.email=essai@example.invalid", "commit.gpgsign=false", "maintenance.auto=false"].flatMap((un) => ["-c", un])
   for (const args of [
     ["init", "-q", "-b", "principale"],
     ["add", "."],
