@@ -429,9 +429,12 @@ describe("passerelle completion", () => {
     for (const fournisseur of TOUS) {
       const piece = texteSeul("a")[formatDe(fournisseur)]
       const corps = corpsCompletion(fournisseur, Array.from({ length: 1_800 }, () => piece))
-      const signes = corpsCompletion(fournisseur, [texteSeul("\u{1D160}".repeat(15_000))[formatDe(fournisseur)]])
-      expect(octets(JSON.stringify(signes)).length).toBeLessThan(CORPS_MAX)
-      await refuser(fournisseur, { motif: "completion_prix", options: { corps: signes } })
+      // Une note que NFC allonge, une ligature arabe que NFKC allonge onze fois.
+      for (const long of ["\u{1D160}".repeat(15_000), "\uFDFA".repeat(15_000)]) {
+        const signes = corpsCompletion(fournisseur, [texteSeul(long)[formatDe(fournisseur)]])
+        expect(octets(JSON.stringify(signes)).length).toBeLessThan(CORPS_MAX)
+        await refuser(fournisseur, { motif: "completion_prix", options: { corps: signes } })
+      }
       // Les pièces, dans le format où elles suffisent à passer au prix fort sous 64 Ko.
       if (fournisseur !== "google") continue
       const nombreuses = corpsCompletion(fournisseur, Array.from({ length: 4_000 }, () => piece))
@@ -439,6 +442,24 @@ describe("passerelle completion", () => {
       await refuser(fournisseur, { motif: "completion_prix", options: { corps: nombreuses } })
       expect((await envoyer(await ouvrir(normal(fournisseur)), completion(fournisseur, { corps }))).statut).toBe(200)
     }
+  })
+
+  test("le prix maximum d'une complétion est de 0,0175 $ : à un jeton près", async () => {
+    const PRIX_JETON = 0.3 * 1_000
+    const palier = { jusqua: null, entree: 0.3, cacheLecture: 0.3, cacheEcriture: 0.3, cacheEcritureLongue: 0.3, sortie: 0.9 }
+    const table = PETITS.map((modele) => ({ ...modele, paliers: [palier] }))
+    const essayer = async (ajout: number) => {
+      const banc = await ouvrir(muet, { table })
+      const { statut } = await envoyer(banc, completion("qwen", { corps: corpsCompletion("qwen", [texteSeul("a".repeat(ajout)).chat]) }))
+      return { statut, montant: await banc.magasin.depense(JOUR), cause: banc.journal.at(-1)?.cause }
+    }
+    const reste = 0.0175 * DOLLAR - (await essayer(0)).montant
+    const juste = Math.floor(reste / PRIX_JETON)
+    const passe = await essayer(juste)
+    expect(passe.statut).toBe(200)
+    expect(0.0175 * DOLLAR - passe.montant).toBeLessThan(PRIX_JETON)
+    const refusee = await essayer(juste + 1)
+    expect([refusee.statut, refusee.montant, refusee.cause]).toEqual([400, 0, "completion_prix"])
   })
 
   test("un schéma de réponse imposé est refusé : le fabricant peut le recopier", async () => {
@@ -484,9 +505,12 @@ describe("passerelle completion", () => {
       expect([nom, modele?.role]).toEqual([nom, "economique"])
       const { fournisseur, id: model } = modele!
       const banc = await ouvrir(normal(fournisseur), { table })
-      const longue = texteSeul("語".repeat(8_000))[formatDe(fournisseur)]
-      const corps = { ...corpsCompletion(fournisseur, [longue]), model }
-      expect([nom, (await envoyer(banc, completion(fournisseur, { corps }))).statut]).toEqual([nom, 200])
+      // Trois octets par signe, et six une fois échappé.
+      for (const signe of ["語", "\u0001"]) {
+        const longue = texteSeul(signe.repeat(8_000))[formatDe(fournisseur)]
+        const corps = { ...corpsCompletion(fournisseur, [longue]), model }
+        expect([nom, signe, (await envoyer(banc, completion(fournisseur, { corps }))).statut]).toEqual([nom, signe, 200])
+      }
     }
   })
 

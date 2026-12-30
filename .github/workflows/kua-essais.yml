@@ -498,7 +498,7 @@ jobs:
         passerelle compte parcours >=10
         passerelle compte refus >=21
         passerelle compte vol >=14
-        passerelle completion >=25
+        passerelle completion >=26
         passerelle compteur >=17
         passerelle demande >=24
         passerelle erreurs >=17
