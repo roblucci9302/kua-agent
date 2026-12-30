@@ -15,14 +15,7 @@ export interface FilteredListProps<T> {
   skipFilter?: (item: T) => boolean
   onSelect?: (value: T | undefined, index: number) => void
   noInitialSelection?: boolean
-  keepActive?: boolean // kua_change: des éléments arrivés pour la même saisie ne déplacent pas la ligne choisie
 }
-
-// kua_change: start
-export function ligneGardee(vue: string, filtre: string, active: string | null, cles: string[]) {
-  return vue === filtre && active !== null && cles.includes(active)
-}
-// kua_change: end
 
 export function useFilteredList<T>(props: FilteredListProps<T>) {
   const [store, setStore] = createStore<{ filter: string }>({ filter: "" })
@@ -116,13 +109,8 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
     }
   }
 
-  let vue = "" // kua_change
   createEffect(
     on(grouped, () => {
-      // kua_change: start
-      if (props.keepActive && ligneGardee(vue, store.filter, list.active(), flat().map(props.key))) return
-      vue = store.filter
-      // kua_change: end
       reset()
     }),
   )

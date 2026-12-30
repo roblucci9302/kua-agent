@@ -2,10 +2,8 @@
 // `kuaRecherche`, on interroge notre route du moteur (contrat dans packages/opencode/src/kua/recherche-conversations-route.ts)
 // pour chaque dossier que l'historique liste, et on répond `kuaRechercheResultats`.
 //
-// Une réponse dépassée par une demande plus récente du même panneau est abandonnée. Moteur absent ou en erreur : la réponse
-// est vide, la recherche par titre de la vue continue seule, et l'échec va au journal.
-//
-// `kuaCharger` : la vue ne connaît pas encore la conversation choisie ; elle est chargée, puis `kuaConversationChargee` le dit.
+// Une réponse dépassée par une demande plus récente du même panneau est abandonnée. Moteur absent ou en erreur : rien n'est
+// envoyé à la vue, dont la recherche par titre continue seule ; l'échec va au journal.
 import { z } from "zod"
 
 /** Les bornes de la route : un texte collé est raccourci plutôt que refusé. */
@@ -14,10 +12,7 @@ const SIGNES_MAX = 256
 const RESULTATS_MAX = 50
 const ATTENTE_MAX_MS = 10_000
 
-const demande = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("kuaRecherche"), requete: z.string(), numero: z.number() }),
-  z.object({ type: z.literal("kuaCharger"), id: z.string() }),
-])
+const demande = z.object({ type: z.literal("kuaRecherche"), requete: z.string(), numero: z.number() })
 const rendu = z.object({
   resultats: z.array(z.object({ id: z.string(), titre: z.string(), extrait: z.string() })),
   partiel: z.boolean().optional(),
@@ -32,8 +27,6 @@ export type ReponseRecherche = {
   partiel: boolean
 }
 
-export type ReponseChargee = { type: "kuaConversationChargee"; id: string; ok: boolean }
-
 type Serveur = { baseUrl: string; password: string }
 export type Hote = {
   /** Le panneau : une demande plus récente du même abandonne la précédente. */
@@ -41,9 +34,7 @@ export type Hote = {
   serveur: () => Serveur | null | undefined
   /** Ceux que l'historique liste : le dossier ouvert et les copies de travail. */
   dossiers: () => Iterable<string>
-  /** Donne cette conversation à la vue ; lève si elle ne le peut pas. */
-  charger: (id: string) => Promise<void>
-  repondre: (message: ReponseRecherche | ReponseChargee) => void
+  repondre: (message: ReponseRecherche) => void
 }
 
 const enCours = new WeakMap<object, AbortController>()
@@ -73,22 +64,23 @@ function meler(listes: Rendu["resultats"][]): Rendu["resultats"] {
   return [...new Map(tous.map((trouve) => [trouve.id, trouve])).values()].slice(0, RESULTATS_MAX)
 }
 
-async function chercher({ requete, numero }: Extract<MessageRecherche, { type: "kuaRecherche" }>, hote: Hote): Promise<true> {
+async function chercher({ requete, numero }: MessageRecherche, hote: Hote): Promise<true> {
   enCours.get(hote.cle)?.abort()
   const abandon = new AbortController()
   enCours.set(hote.cle, abandon)
   const serveur = hote.serveur()
   const bornee = borner(requete)
   if (!serveur) console.warn("[Kua] recherche dans les conversations : moteur absent")
+  if (!serveur || !bornee) return true
   const signal = AbortSignal.any([abandon.signal, AbortSignal.timeout(ATTENTE_MAX_MS)])
-  const cibles = serveur && bornee ? [...new Set(hote.dossiers())].map((dossier) => ({ serveur, dossier })) : []
   const essais = await Promise.allSettled(
-    cibles.map((cible) => interroger(cible.serveur, cible.dossier, bornee, signal)),
+    [...new Set(hote.dossiers())].map((dossier) => interroger(serveur, dossier, bornee, signal)),
   )
   if (abandon.signal.aborted) return true
   const rendus = essais.flatMap((essai) => (essai.status === "fulfilled" ? [essai.value] : []))
   const [echec] = essais.flatMap((essai) => (essai.status === "rejected" ? [String(essai.reason)] : []))
   if (echec) console.warn("[Kua] recherche dans les conversations :", echec)
+  if (rendus.length === 0) return true
   hote.repondre({
     type: "kuaRechercheResultats",
     numero,
@@ -98,21 +90,8 @@ async function chercher({ requete, numero }: Extract<MessageRecherche, { type: "
   return true
 }
 
-async function charger(id: string, hote: Hote): Promise<true> {
-  const ok = await hote.charger(id).then(
-    () => true,
-    (erreur: unknown) => {
-      console.warn("[Kua] conversation à ouvrir non chargée :", String(erreur))
-      return false
-    },
-  )
-  hote.repondre({ type: "kuaConversationChargee", id, ok })
-  return true
-}
-
 /** `false` : ce message n'est pas pour nous. Sinon une promesse qui ne lève pas. */
 export function routerRecherche(message: unknown, hote: Hote): false | Promise<true> {
   const lu = demande.safeParse(message)
-  if (!lu.success) return false
-  return lu.data.type === "kuaCharger" ? charger(lu.data.id, hote) : chercher(lu.data, hote)
+  return lu.success && chercher(lu.data, hote)
 }
