@@ -20,12 +20,15 @@ function estReponse(format: NomFormat, evenement: Objet): boolean {
 
 const present = (valeur: unknown) => valeur !== undefined && valeur !== null && valeur !== ""
 
+/** Une réponse finie en erreur sans dire laquelle : une panne en route, que l'agent reprend. Un refus, lui, se nomme. */
+const SANS_DETAIL: Objet = { type: "server_error" }
+
 /** Au format `chat`, l'erreur peut n'être posée que sur la réponse qu'elle interrompt, parfois sans détail. */
 function erreurDUnChoix(evenement: Objet): unknown {
   const rate = listeOuVide(evenement.choices)
     .map(objetOuVide)
     .find((choix) => present(choix.error) || choix.finish_reason === "error")
-  return rate && (present(rate.error) ? rate.error : {})
+  return rate && (present(rate.error) ? rate.error : SANS_DETAIL)
 }
 
 /** Rend l'erreur que porte l'événement, dans la forme de son fournisseur. */

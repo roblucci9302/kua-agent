@@ -106,7 +106,7 @@ import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
-import { avertissementsDeCoupure, suivreLesCoupures } from "@/kua/reponse-coupee" // kua_change
+import { avertissementsDeCoupure, erreurDePerte, perteARattraper, suivreLesCoupures } from "@/kua/reponse-coupee" // kua_change
 import { deLaCommande, porteDesMessages, type Provenance } from "@/kua/secrets-projet" // kua_change
 
 // @ts-ignore
@@ -1778,6 +1778,7 @@ export const layer = Layer.effect(
             model,
             telemetry, // kilocode_change
             snapshotInitialization: input.snapshotInitialization, // kilocode_change
+            reprendre: () => coupures.peutReprendre(isLastStep), // kua_change
           })
           .pipe(Effect.onInterrupt(() => finalize))
 
@@ -1926,6 +1927,27 @@ export const layer = Layer.effect(
             return "break" as const
           }
 
+          // kua_change: start - a reply lost on the way is continued, or ends on a visible error, never in silence
+          const perdue = result === "stop" ? undefined : handle.perdue?.()
+          const perte =
+            perdue &&
+            perteARattraper(
+              perdue,
+              handle.message,
+              yield* MessageV2.parts(handle.message.id).pipe(Effect.provideService(Database.Service, database)),
+            )
+          if (perte && !coupures.peutReprendre(isLastStep)) {
+            handle.message.error = erreurDePerte(handle.message)
+            yield* sessions.updateMessage(handle.message)
+            yield* events.publish(Session.Event.Error, { sessionID, error: handle.message.error })
+            closeReasons.set(sessionID, "error")
+            return "break" as const
+          }
+          if (perte) {
+            handle.message.finish = undefined // unfinished, so it can also be resumed after a restart
+            yield* sessions.updateMessage(handle.message)
+          }
+          // kua_change: end
           const finished = handle.message.finish && !["tool-calls", "unknown"].includes(handle.message.finish)
           if (finished && !handle.message.error) {
             if (handle.message.finish === "content-filter") {
@@ -1961,7 +1983,7 @@ export const layer = Layer.effect(
             return "break" as const
           }
           // kilocode_change end
-          coupures.noter(handle.message, isLastStep) // kua_change
+          coupures.noter(handle.message, isLastStep, perte) // kua_change
           // kua_change: start - Kilo's cap counts summaries without progress, one after the other, not those of a long task
           const nouveau = avance.noter(
             yield* MessageV2.parts(handle.message.id).pipe(Effect.provideService(Database.Service, database)),
@@ -2026,11 +2048,26 @@ export const layer = Layer.effect(
           // for the compact path so guardCompactionAttempt can still fill in
           // "error" on exhaustion. Tool-call turns already get "tool-calls" from
           // the AI SDK; even without it, !hasToolCalls keeps the break gated.
-          if (result !== "compact" && !handle.message.finish) {
+          // kua_change: a lost reply stays unfinished
+          if (result !== "compact" && !handle.message.finish && !perte) {
             handle.message.finish = "unknown"
             yield* sessions.updateMessage(handle.message)
           }
           // kilocode_change end
+          // kua_change: start - the failure gets time to pass; "Stop" ends the wait and marks the reply as stopped
+          const attente = coupures.attente()
+          if (attente) {
+            yield* status.set(sessionID, attente.etat)
+            yield* Effect.sleep(`${attente.duree} millis`).pipe(
+              Effect.onInterrupt(() =>
+                Effect.suspend(() => {
+                  msg.time.completed = undefined
+                  return finalize
+                }),
+              ),
+            )
+          }
+          // kua_change: end
           return "continue" as const
         }).pipe(
           Effect.ensuring(instruction.clear(handle.message.id)),

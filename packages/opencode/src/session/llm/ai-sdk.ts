@@ -6,6 +6,7 @@ import { KiloRoutedModel } from "@/kilocode/session/routed-model" // kilocode_ch
 import { KiloResponseMetadata } from "@/kilocode/session/response-metadata" // kilocode_change
 import { KiloGeneratedFile } from "@/kilocode/session/generated-file" // kilocode_change
 import { ProviderError } from "@/provider/error"
+import { marquerLaPerte } from "@/kua/fin-annoncee" // kua_change
 
 type Result = Awaited<ReturnType<typeof streamText>>
 type AISDKEvent = Result["fullStream"] extends AsyncIterable<infer T> ? T : never
@@ -117,12 +118,16 @@ export function toLLMEvents(
             reason: finishReason(event.finishReason),
             usage: usage(event.usage),
             // kilocode_change start
-            providerMetadata: KiloGeneratedFile.write(
-              KiloResponseMetadata.write(
-                KiloRoutedModel.write(metadata, event.response?.modelId),
-                event.response?.headers,
+            // kua_change: the raw reason stops here; a reply lost on the way carries a mark to the processor
+            providerMetadata: marquerLaPerte(
+              KiloGeneratedFile.write(
+                KiloResponseMetadata.write(
+                  KiloRoutedModel.write(metadata, event.response?.modelId),
+                  event.response?.headers,
+                ),
+                files,
               ),
-              files,
+              event,
             ),
             // kilocode_change end
           }),

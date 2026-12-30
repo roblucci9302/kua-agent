@@ -580,6 +580,18 @@ Ajouté :
   (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
   sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste si tout échoue, traduit à l'affichage
   (`kilo-ui/src/kua/coupure.ts`).
+- Réponse perdue en route (connexion coupée, flux fini sans raison, fin « error » ou `insufficient_system_resource`, erreur
+  passagère après un début de réponse) : même module, même compteur de trois reprises. Kilo prenait cette fin pour une fin
+  normale, sans rien dire, ou affichait l'erreur. Kua garde ce qui est affiché, attend comme `session/retry.ts` (état
+  « retry », coupé par Stop) et demande la suite ; à la quatrième de suite, une erreur visible. Avant tout début de réponse,
+  les tentatives de Kilo restent seules : les deux ne se multiplient pas. Jamais repris : refus définitif, plafond, contexte
+  trop long, autre raison annoncée, dernier pas. Écarts (`kua_change`) : `session/llm/ai-sdk.ts` marque la fin d'après la
+  raison brute (`src/kua/fin-annoncee.ts`) ; `session/processor.ts` retient l'erreur au lieu de l'afficher si la boucle peut
+  reprendre (`reprendre`, `perdue`) et retire du fil un appel d'outil à moitié reçu ; `session/prompt.ts` décide et attend.
+  Un outil qui a rendu son résultat fait continuer la boucle comme chez Kilo, sans compter. Un fournisseur qui n'annonce
+  jamais ses fins fait donc payer trois demandes de plus par réponse sans outil. Essais : « kua reprise coupee » et
+  « kua reprise bornee ». Deux essais de Kilo, hors de notre suite, attendent encore l'arrêt muet après une connexion coupée :
+  `test/cli/run/run-process.test.ts`, « unknown stream finish ».
 - Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
   zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits, une liste reformulée, le même fichier relu ailleurs) arrêtent le tour (essais
