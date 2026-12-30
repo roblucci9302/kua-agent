@@ -72,7 +72,8 @@ function choisir(petit: string | undefined, possibles: readonly string[]) {
 
 // --- La réponse du moteur -------------------------------------------------------------------------------------------
 
-const reponseSuite = z.object({ texte: z.string() })
+/** `pasLu` : le moteur n'a pas encore pu lire les fichiers de secrets du projet, et n'a rien envoyé. */
+const reponseSuite = z.object({ texte: z.string(), pasLu: z.boolean().optional() })
 const reponseRefus = z.object({ erreur: z.string(), statut: z.number().nullish() })
 /** Le moteur refuse cette demande-ci : les suivantes peuvent partir. */
 const REFUS_DE_LA_DEMANDE = [400, 403, 422]
@@ -232,7 +233,7 @@ class Completion extends AutocompleteInlineCompletionProvider {
     }
   }
 
-  /** `undefined` : rien n'est parti. */
+  /** `undefined` : rien n'est parti ; à ne pas garder comme « rien à proposer », la position pourra être redemandée. */
   private async demander(prompt: AutocompletePrompt, langue: string): Promise<string | undefined> {
     // Lu d'abord : sans moteur, demander un client le relancerait.
     const serveur = this.connexion.getServerConfig()
@@ -262,7 +263,8 @@ class Completion extends AutocompleteInlineCompletionProvider {
     })
     const corps: unknown = await reponse.json().catch(() => undefined)
     if (!reponse.ok) throw lireEchec(reponse.status, corps)
-    return reponseSuite.parse(corps).texte
+    const { texte, pasLu } = reponseSuite.parse(corps)
+    return pasLu ? undefined : texte
   }
 
   private async modele(signal: AbortSignal): Promise<string | undefined> {
