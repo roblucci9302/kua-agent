@@ -37,8 +37,8 @@ const desDebuts = (texte: string) =>
 
 // --- Un nom parlant -------------------------------------------------------------------------------------------------
 //
-// Une règle de voisinage, la même dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne. Entre
-// guillemets, l'air d'un secret suffit ; sans guillemets, il en faut plus, car le code est plein de noms.
+// Une règle de voisinage, la même dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne,
+// même coupée. Entre guillemets, l'air d'un secret suffit ; sans guillemets, il en faut plus, car le code est plein de noms.
 
 /** Ce que portent tous les noms parlants : sans l'un d'eux, une ligne ne se lit pas plus loin. */
 const PEUT_PARLER = /pass|pwd?|secret|token|key|credential|auth|salt|jwt|bearer|curl/i
@@ -51,8 +51,14 @@ const COMMANDE = "curl"
 const CLE_SEULE = /^keys?$/
 const SERVICES = "api|access|private|master|encryption|signing|service|admin|license"
 const CLE_DE_SERVICE = new RegExp(String.raw`\b(?:${SERVICES}) keys?\b`)
+/** `${NOM:-…}`, `${mon.nom:…}`, `${NOM-…}` : le nom, et ce qui le sépare de sa valeur par défaut. */
+const NOM_DE_GABARIT = String.raw`(?:[\w.-]{1,80}(?=:)|[\w.]{1,80}(?=[-=]))`
+const PAR_DEFAUT = new RegExp(String.raw`(\$\{${NOM_DE_GABARIT}(?::[-=]?|[-=])["']?)([^\s{}"'${"`"}]{1,500})["']?\}`, "g")
 /** `API key` en est un aussi ; suivi de `.busy` ou `.v1`, un mot n'est pas le dernier de ce qu'il nomme. */
-const UN_NOM = new RegExp(String.raw`(?<![\w$-])[\w$-]{1,100}(?:(?<=\b(?:${SERVICES}))\skeys?)?(?![\w$-]|\.\w)`, "gi")
+const UN_NOM = new RegExp(
+  String.raw`(?<=\$\{)${NOM_DE_GABARIT}|(?<![\w$-])[\w$-]{1,100}(?:(?<=\b(?:${SERVICES}))\skeys?)?(?![\w$-]|\.\w)`,
+  "gi",
+)
 
 /**
  * Ce que le nom dit de la valeur. `douteux` : une clé qui peut être de cache ou de tri, la valeur doit le confirmer. `key` seul
@@ -91,8 +97,12 @@ const estUnLibelle = (valeur: string) =>
 
 /** Ce qu'un programme remplit lui-même n'est pas écrit là. */
 const GABARIT = /\$\{[^{}]{0,200}\}/g
-const sansGabarits = (valeur: string) => valeur.replace(GABARIT, "")
+/** Sa valeur par défaut, elle, est écrite là. */
+const sansGabarits = (valeur: string) => valeur.replace(PAR_DEFAUT, "$2").replace(GABARIT, "")
 const VOILE = "\uFFFC"
+/** Voilé sans changer de longueur : un blanc dans `${a ?? b}` ne coupe pas la valeur qui l'entoure. */
+const voiler = (texte: string) => texte.replace(GABARIT, (gabarit) => VOILE.repeat(gabarit.length))
+const sansVoile = (texte: string) => texte.replaceAll(VOILE, "")
 
 const COULEUR = /^#[\da-f]{3,8}$/i
 
@@ -107,20 +117,21 @@ const OPERATEUR = String.raw`(?:[:=>]|\?\?|\|\|)`
 /** Entre un nom et sa valeur : un blanc, `(`, une virgule, un type, un opérateur ; jamais un appel, qui rendrait autre chose. */
 const DONNE_A = new RegExp(
   [
-    String.raw`^[\\"'${"`"}\])]{0,8}\s{0,3}(?:(?:[(,>]\s{0,3})?["']`,
-    String.raw`,\s{0,3}\W?(?:value|default)\W{1,5}["']`,
-    String.raw`[^(),;.}]{0,60}${OPERATEUR}\s{0,40}[[({]?[A-Za-z@$]{0,2}\\{0,3}["'${"`"}])$`,
+    String.raw`^[\\"'${"`"}\])]{0,8}\s{0,100}(?:(?:[(,>]\s{0,100})?["']`,
+    String.raw`,\s{0,100}\W?(?:value|default)\W{1,5}["']`,
+    String.raw`[^(),;.}]{0,60}${OPERATEUR}\s{0,100}(?:[[({]\s{0,100})?[A-Za-z@$]{0,2}\\{0,3}["'${"`"}])$`,
   ].join("|"),
 )
 /** Une chaîne dans une chaîne dans une chaîne : au-delà, plus personne n'écrit une clé. */
 const PROFONDEUR = 3
 
-/** Où finit la valeur ouverte ici : son guillemet, `bord` s'il manque encore, ou la borne. */
-function finDeValeur(texte: string, debut: number, bord: number, barres: number, guillemet: string) {
-  const borne = Math.min(bord, debut + VALEUR_MAX)
+/** Où finit la valeur ouverte ici : son guillemet, la fin de la ligne s'il manque encore, ou la borne. */
+function finDeValeur(texte: string, debut: number, poursuit: boolean, barres: number, guillemet: string) {
+  const borne = Math.min(texte.length, debut + VALEUR_MAX)
   let suite = 0
   for (let ici = debut; ici < borne; ici++) {
     const signe = texte[ici]
+    if (signe === "\n" && !poursuit) return ici
     // Un guillemet moins protégé que l'ouvrant ferme la chaîne qui contient tout.
     if (signe === guillemet && (barres === 0 ? suite % 2 === 0 : suite <= barres)) return ici - (barres === 0 ? 0 : suite)
     suite = signe === "\\" ? suite + 1 : 0
@@ -141,7 +152,7 @@ function chaines(texte: string, de: number, a: number, origine = de, profondeur 
     if (de + index < ici) continue
     const debut = de + index + ecrit.length
     const poursuit = guillemet === "`" && AVANT_UN_TEXTE.test(texte.slice(Math.max(de, debut - 5), debut - ecrit.length))
-    const fin = finDeValeur(texte, debut, poursuit ? texte.length : a, barres.length, guillemet)
+    const fin = Math.min(finDeValeur(texte, debut, poursuit, barres.length, guillemet), poursuit ? Infinity : a)
     trouvees.push({ de: debut - origine, a: fin - origine })
     if (profondeur > 1) trouvees.push(...chaines(texte, debut, Math.min(fin, a), origine, profondeur - 1))
     ici = fin + ecrit.length
@@ -153,10 +164,8 @@ function chaines(texte: string, de: number, a: number, origine = de, profondeur 
 function dansUneChaine(valeur: string, dit: Dit): Morceau[] {
   if (ADRESSE.test(valeur)) return []
   const phrase = /\s/.test(valeur)
-  // Voilé sans changer de longueur : un blanc dans `${a ?? b}` ne coupe pas la valeur.
-  const voilee = valeur.replace(GABARIT, (gabarit) => VOILE.repeat(gabarit.length))
-  return [...voilee.matchAll(/\S+/g)].flatMap(({ 0: mot, index }) => {
-    const ecrit = mot.replaceAll(VOILE, "")
+  return [...voiler(valeur).matchAll(/\S+/g)].flatMap(({ 0: mot, index }) => {
+    const ecrit = sansVoile(mot)
     if (COULEUR.test(ecrit) || !aLAir(ecrit, dit !== "douteux" && !phrase) || (dit !== "choisi" && estUnLibelle(ecrit))) return []
     return [{ de: index, a: index + mot.length }]
   })
@@ -167,7 +176,7 @@ function dansUneChaine(valeur: string, dit: Dit): Morceau[] {
 /** D'un blanc à l'autre ; `;Database=…`, `&page=…` commencent une autre valeur. */
 const SUITE = /(?:(?![;&,][\w .-]{1,30}=)[^\s"'`<>])+/g
 /** `password: `, `password=`, `"password" => ` : rien d'autre entre le nom et sa valeur. */
-const COLLEE = /^[\\"'`\])]{0,4}[\s:=>]{0,40}$/
+const COLLEE = /^[\\"'`\])]{0,4}[\s:=>]{0,100}(?:(?:[>|][-+\d]{0,2}|\\)\s{1,100})?$/
 /** `admin:…`, `NOM=…` : ce qui précède la valeur, collé à elle. */
 const AVANT_LA_VALEUR = /^[A-Za-z_][\w.-]{0,40}[:=]+(?=[^=])/
 const AUTOUR_D_UNE_VALEUR = /^[([{,]{1,20}|[\])},;:.]{1,20}$/g
@@ -200,7 +209,7 @@ const estDuCode = (valeur: string) => {
 type Place = "variable" | "collée" | "plus loin"
 
 function airSansGuillemets(ecrite: string, dit: Dit, ou: Place) {
-  const valeur = sansGabarits(ecrite)
+  const valeur = sansVoile(ecrite)
   if (!aLAir(valeur, true) || estOrdinaire(valeur) || estDuCode(valeur)) return false
   if ([NOMBRE, COULEUR, DU_CODE].some((forme) => forme.test(valeur))) return false
   const choisie = dit === "choisi" && ou !== "plus loin"
@@ -210,12 +219,13 @@ function airSansGuillemets(ecrite: string, dit: Dit, ou: Place) {
 }
 
 /** Le secret que porte cette suite de signes, sans le nom ni la ponctuation qui l'entourent. */
-function valeurNue(ligne: string, { de, a }: Morceau, nom: Nom) {
+function valeurNue(ligne: string, { de, a }: Morceau, nom: Nom, coupee: boolean) {
   const dedans = nom.a > de
   const debut = dedans ? nom.a : de
   const suite = ligne.slice(debut, a)
   if (suite.includes("://")) return undefined
-  const seule = COLLEE.test(ligne.slice(nom.a, Math.min(debut, nom.a + 50)))
+  const seule = COLLEE.test(ligne.slice(nom.a, Math.min(debut, nom.a + 200)))
+  if (coupee && !seule) return undefined
   const tete = (dedans ? /^[:=]+/ : seule ? /^=+/ : AVANT_LA_VALEUR).exec(suite)?.[0].length ?? 0
   const reste = suite.slice(tete)
   const nue = reste.replace(AUTOUR_D_UNE_VALEUR, "")
@@ -226,24 +236,29 @@ function valeurNue(ligne: string, { de, a }: Morceau, nom: Nom) {
 
 // Les deux.
 
-/** `value: …`, `default = …` : la valeur de ce que nomme une ligne juste au-dessus. */
-const VALEUR_D_AU_DESSUS = /^\W{0,40}(?:value|default)(?=\W)/
-const PLUS_HAUT = 3
-
-/** Le dernier nom parlant avant chaque morceau, ou celui qu'il porte (`NOM=…`) ; tout est dans l'ordre du texte. */
-function* avecLeurNom(ligne: string, morceaux: readonly Morceau[], noms: readonly Nom[]) {
+/** Chaque morceau et le dernier nom parlant qui le précède ; les deux listes sont dans l'ordre du texte. */
+function* avecLeurNom(morceaux: readonly Morceau[], noms: readonly Nom[]) {
   let rang = 0
   for (const morceau of morceaux) {
     while ((noms[rang]?.a ?? Infinity) <= morceau.de) rang++
-    const dedans = noms[rang]
-    const nom = dedans && dedans.a < morceau.a && /[:=]/.test(ligne[dedans.a] ?? "") ? dedans : noms[rang - 1]
-    if (nom) yield { morceau, nom }
+    const avant = noms[rang - 1]
+    if (avant) yield { morceau, nom: avant }
+  }
+}
+
+/** Le premier nom que porte chaque suite elle-même (`NOM=…`). */
+function* avecLeNomDedans(ligne: string, suites: readonly Morceau[], noms: readonly Nom[]) {
+  let rang = 0
+  for (const morceau of suites) {
+    while ((noms[rang]?.a ?? Infinity) <= morceau.de) rang++
+    const nom = noms[rang]
+    if (nom && nom.a < morceau.a && /[:=]/.test(ligne[nom.a] ?? "")) yield { morceau, nom }
   }
 }
 
 const citees = (texte: string, debut: number, ligne: string, noms: readonly Nom[]) =>
-  [...avecLeurNom(ligne, chaines(texte, debut, debut + ligne.length), noms)].flatMap(({ morceau: { de, a }, nom }) =>
-    nom.a <= de && DONNE_A.test(ligne.slice(nom.a, Math.min(de, nom.a + 120)))
+  [...avecLeurNom(chaines(texte, debut, debut + ligne.length), noms)].flatMap(({ morceau: { de, a }, nom }) =>
+    DONNE_A.test(ligne.slice(nom.a, Math.min(de, nom.a + 300)))
       ? dansUneChaine(texte.slice(debut + de, debut + a), nom.dit).map((un) =>
           place(texte, nom.nom, debut + de + un.de, debut + de + un.a),
         )
@@ -251,24 +266,93 @@ const citees = (texte: string, debut: number, ligne: string, noms: readonly Nom[
   )
 
 const nues = (texte: string, debut: number, ligne: string, noms: readonly Nom[]) => {
-  const suites = [...ligne.matchAll(SUITE)].map(({ 0: suite, index }) => ({ de: index, a: index + suite.length }))
-  return [...avecLeurNom(ligne, suites, noms)].flatMap(({ morceau, nom }) => {
-    const nue = valeurNue(ligne, morceau, nom)
+  const voilee = voiler(ligne)
+  const suites = [...voilee.matchAll(SUITE)].map(({ 0: suite, index }) => ({ de: index, a: index + suite.length }))
+  // Une ligne coupée ne poursuit que la valeur attendue ; après `\`, c'est la même ligne.
+  const coupures = [...voilee.matchAll(/(?<!\\\r?)\n/g)].map(({ index }) => index)
+  return [...avecLeurNom(suites, noms), ...avecLeNomDedans(voilee, suites, noms)].flatMap(({ morceau, nom }) => {
+    const coupee = coupures.some((coupure) => nom.a <= coupure && coupure < morceau.de)
+    const nue = valeurNue(voilee, morceau, nom, coupee)
     return nue ? [place(texte, nom.nom, debut + nue.de, debut + nue.a)] : []
   })
 }
 
+const parDefaut = (texte: string, debut: number, ligne: string, noms: readonly Nom[]) => {
+  const valeurs = [...ligne.matchAll(PAR_DEFAUT)].map(({ 1: tete = "", 2: valeur = "", index }) => {
+    const de = index + tete.length
+    return { de, a: de + valeur.length }
+  })
+  return [...avecLeurNom(valeurs, noms)].flatMap(({ morceau: { de, a }, nom }) => {
+    const valeur = ligne.slice(de, a)
+    if (valeur.includes("://") || !airSansGuillemets(valeur, nom.dit, "variable")) return []
+    return [place(texte, nom.nom, debut + de, debut + a)]
+  })
+}
+
+/** Ce qui finit une ligne sans finir ce qu'elle dit, et ce qui en commence une pour la continuer. */
+const ATTEND = /(?:[=:(,[\\]|\|\||\?\?|=>|:\s{0,5}[>|][-+\d]{0,2})$/
+const CONTINUE = /^\s*(?:[=:]|\|\||\?\?)/
+const LIGNES_SUIVIES = 6
+
+/** Où finit ce que dit cette ligne : un formateur coupe une affectation, un appel ou une valeur repliée sur plusieurs. */
+function finDeLigneLogique(lignes: readonly string[], rang: number) {
+  let attend = false
+  for (let ici = rang; ici < rang + LIGNES_SUIVIES; ici++) {
+    const suivante = lignes[ici + 1]
+    if (suivante === undefined) return ici
+    const bout = lignes[ici]?.trimEnd() ?? ""
+    attend = bout === "" ? attend : ATTEND.test(bout)
+    if (!attend && !CONTINUE.test(suivante)) return ici
+  }
+  return rang + LIGNES_SUIVIES
+}
+
+/** `value: …`, `default = …` : la valeur de ce que nomme le haut du bloc. */
+const VALEUR_DU_BLOC = /^\W{0,100}(?:value|default)(?=\W)/
+const FERME = /^\s*[}\])]/
+const BLOC_MAX = 40
+const NOMS_OUVERTS = 8
+
+interface Ouvert {
+  readonly nom: Nom
+  readonly rang: number
+  readonly retrait: number
+  /** `name`, `variable` : le même mot, au même retrait, commence un autre bloc. */
+  readonly mot: string
+}
+
+const retraitDe = (ligne: string) => /^\s*/.exec(ligne)?.[0].length ?? 0
+const premierMot = (ligne: string) => /^\W{0,100}(\w{1,100})/.exec(ligne)?.[1] ?? ""
+
+/** Les blocs encore ouverts après cette ligne. */
+function encoreOuverts(ouverts: readonly Ouvert[], ligne: string, rang: number) {
+  if (ouverts.length === 0 || ligne.trim() === "") return ouverts
+  const [retrait, mot, ferme] = [retraitDe(ligne), premierMot(ligne), FERME.test(ligne)]
+  return ouverts.filter((un) => rang - un.rang <= BLOC_MAX && (retrait > un.retrait || (!ferme && mot !== un.mot)))
+}
+
 function desNoms(texte: string) {
   const zones: Zone[][] = []
-  let dessus: { readonly nom: Nom; readonly rang: number } | undefined
+  const lignes = texte.split("\n")
+  let ouverts: readonly Ouvert[] = []
   let debut = 0
-  for (const [rang, ligne] of texte.split("\n").entries()) {
+  for (const [rang, ligne] of lignes.entries()) {
     const ici = nomsDeLaLigne(ligne)
-    const neutre = VALEUR_D_AU_DESSUS.exec(ligne)?.[0].length
-    const noms = dessus && neutre && rang - dessus.rang <= PLUS_HAUT ? [{ ...dessus.nom, a: neutre }, ...ici] : ici
-    if (noms.length > 0) zones.push(citees(texte, debut, ligne, noms), nues(texte, debut, ligne, noms))
-    const dernier = ici.at(-1)
-    if (dernier) dessus = { nom: dernier, rang }
+    ouverts = encoreOuverts(ouverts, ligne, rang)
+    const bloc = ouverts.findLast(({ nom }) => nom.dit === "choisi") ?? ouverts.at(-1)
+    const neutre = bloc && VALEUR_DU_BLOC.exec(ligne)?.[0].length
+    const herites = bloc && neutre ? [{ ...bloc.nom, a: neutre }] : []
+    if (herites.length + ici.length > 0) {
+      const logique = lignes.slice(rang, finDeLigneLogique(lignes, rang) + 1).join("\n")
+      const noms = [...herites, ...(logique === ligne ? ici : nomsDeLaLigne(logique))]
+      for (const lire of [citees, nues, parDefaut]) zones.push(lire(texte, debut, logique, noms))
+    }
+    const nom = ici.at(-1)
+    if (nom) {
+      const retrait = retraitDe(ligne)
+      const dehors = ouverts.filter((un) => un.retrait < retrait).slice(1 - NOMS_OUVERTS)
+      ouverts = [...dehors, { nom, rang, retrait, mot: premierMot(ligne) }]
+    }
     debut += ligne.length + 1
   }
   return zones.flat()
@@ -279,7 +363,8 @@ function desNoms(texte: string) {
 const UNE_ADRESSE = /[a-z][\w+.-]{0,30}:\/\/[^\s"'`<>\\]{1,2000}/gi
 /** `postgres://moi:…`, sans la suite : l'arobase n'est pas encore là. */
 const SANS_AROBASE = /^[a-z][\w+.-]*:\/\/[^\s:/?#@[\]]*:([^\s/?#@]+)$/i
-const SEULEMENT_UN_PORT = /^\d*$/
+/** `3000`, `$PORT`, `{port}`, et la ponctuation de la phrase qui cite l'adresse. */
+const SEULEMENT_UN_PORT = /^(?:\d*|\$(?:[A-Z][A-Z\d_]*|\w*[Pp]ort)|\{[\w.]*\})\W{0,3}$/
 const COLLE_A_UN_MOT_DE_PASSE = /[a-z][\w+.-]{0,30}:\/\/[^\s:/?#@[\]"'`<>]{0,100}:([^\s/?#@"'`<>]+)$/i
 
 /** Ce qui s'écrit après `moi:` dans une adresse ; un port ou une variable n'est pas un mot de passe. */

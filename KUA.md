@@ -406,14 +406,15 @@ Ajouté :
   secrets du projet (`porteDeLaFrappe`, `secrets-projet.ts`). Curseur dans une clé, ou réponse qui montre la marque : rien à
   proposer. Rien ne part avant la fin du premier parcours du projet, ni après un parcours en panne ; la frappe suivante réessaie.
   Le parcours se refait au plus toutes les 30 s, un fichier connu se relit à chaque demande. L'agent garde son masquage à lui.
-  Le voisinage est la même règle dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne, et la ligne
-  `value` ou `default` qui vient juste après. Entre guillemets et donnée à ce nom, la valeur est masquée si elle a l'air d'un
-  secret ; sinon il en faut plus, pour laisser les identifiants, propriétés, chemins, versions et nombres du code.
+  Le voisinage est la même règle dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne, même coupée
+  par un formateur (six lignes au plus), et la ligne `value` ou `default` de son bloc (quarante au plus). La valeur par défaut
+  d'un gabarit (`${NOM:-…}`) se juge comme une valeur. Entre guillemets et donnée à ce nom, la valeur est masquée si elle a
+  l'air d'un secret ; sinon il en faut plus, pour laisser les identifiants, propriétés, chemins, versions et nombres du code.
   **Limites connues** : passent un mot de passe court ou sans chiffre ; un secret de forme inconnue, ou dont aucun nom parlant
-  n'est sur la ligne (nom dans une autre langue, valeur seule à la ligne) ; une clé à peine commencée ; sans guillemets, une
-  valeur qui se lit comme un identifiant ou du code, ou qui porte des parenthèses, crochets ou barres inverses ; un mot de passe
-  fait d'un mot, rendu par un appel. Les bornes du parcours sont celles de l'agent (« Secrets masqués »). À tort : 3 fichiers sur
-  6 737 au 30/12/2026, un libellé comparé à un jeton et un pseudonyme.
+  n'est sur la ligne (nom dans une autre langue) ; une clé à peine commencée ; sans guillemets, une valeur qui se lit comme un
+  identifiant ou du code, ou qui porte des parenthèses, crochets ou barres inverses ; un mot de passe fait d'un mot, donné à
+  travers un appel ou une condition ; dans un gabarit, une valeur par défaut faite d'une expression. Les bornes du parcours
+  sont celles de l'agent (« Secrets masqués »). À tort : 3 fichiers sur 6 736 au 30/12/2026, un libellé comparé à un jeton et un pseudonyme.
   Essais : `completion.test.ts`, `completion-cles.test.ts` (dont la mesure des masquages à tort sur ce dépôt), `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
