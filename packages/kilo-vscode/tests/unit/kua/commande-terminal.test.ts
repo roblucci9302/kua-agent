@@ -376,8 +376,9 @@ describe("kua commande de terminal, pose", () => {
     const { geste, actif } = libre({ config: faux.config, phrase: " crée un fichier " })
     actif.state = { shell: "fish" }
     await geste()
-    const systeme = { darwin: "macOS", win32: "Windows", linux: "Linux" }[process.platform as string]
-    expect(faux.recues.map((recue) => recue.corps)).toEqual([{ phrase: "crée un fichier", systeme: systeme!, shell: "fish" }])
+    const systemes: Record<string, string> = { darwin: "macOS", win32: "Windows", linux: "Linux" }
+    const systeme = systemes[process.platform] ?? "Unix"
+    expect(faux.recues.map((recue) => recue.corps)).toEqual([{ phrase: "crée un fichier", systeme, shell: "fish" }])
     const entetes = faux.recues[0]?.entetes
     expect(entetes?.get("authorization")).toBe(`Basic ${btoa("kilo:secret")}`)
     expect(decodeURIComponent(entetes?.get("x-kilo-directory") ?? "")).toBe("/projet")
@@ -402,14 +403,13 @@ describe("kua commande de terminal, pose", () => {
     let ecrire = async () => {}
     const depot = { inputBox: { value: "" }, rootUri: { fsPath: "/depot" } }
     const git = { isActive: true, exports: { getAPI: () => ({ repositories: [depot] }) } }
-    const generer = async () => {
-      throw { message: "No changes found to generate a commit message for" }
-    }
+    // Le corps du refus, tel que le client du moteur le lève : un objet, pas une erreur.
+    const generer = () => Promise.reject({ message: "No changes found to generate a commit message for" })
     // as : l'éditeur imité de la suite, dont l'essai pose ce qui manque.
     const fenetre = vscode.window as unknown as Record<string, unknown>
     const avant = { avancer: fenetre.withProgress, langue: vscode.env.language }
     const espions = [
-      spyOn(vscode.window, "showErrorMessage").mockImplementation(async (texte: string) => void dits.push(texte)),
+      spyOn(vscode.window, "showErrorMessage").mockImplementation((async (texte: string) => void dits.push(texte)) as never),
       spyOn(vscode.commands, "registerCommand").mockImplementation((_nom, geste) => {
         ecrire = geste as () => Promise<void>
         return { dispose: () => {} }
