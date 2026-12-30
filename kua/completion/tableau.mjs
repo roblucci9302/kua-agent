@@ -44,9 +44,9 @@ export function ligneDe({ modele, run }, resume) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [reponses, verdicts] = process.argv.slice(2, 4).map((chemin) => JSON.parse(readFileSync(chemin, "utf8")))
-    const { modele, run, taille } = reponses
+    const { modele, run, taille, forme } = reponses
     const resume = resumer(rassembler(reponses, verdicts), taille ? JUGES_MIN_FENETRES : JUGES_MIN)
-    console.log(`${ENTETE}\n${ligneDe({ modele: taille ? `${modele} ${taille}` : modele, run }, resume)}\n`)
+    console.log(`${ENTETE}\n${ligneDe({ modele: [modele, taille, forme !== "actuelle" && forme].filter(Boolean).join(" "), run }, resume)}\n`)
     const moteur = resumer(reponses.demandes.map(({ dureeMs }, rang) => ({ verdict: verdicts[rang].verdict, ms: dureeMs })))
     console.log(`Vu de la passerelle : médiane ${nombre(moteur.medianeMs)} ms, neuvième décile ${nombre(moteur.neuviemeDecileMs)} ms ; le reste est la part du moteur.`)
     if (resume.coutsConnus < resume.juges) console.log(`::warning::Coût connu pour ${resume.coutsConnus} trous jugés sur ${resume.juges} ; la moyenne ne porte que sur eux.`)

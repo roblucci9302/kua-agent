@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 // kua_change: fichier propre à Kua (mesure de la complétion). Avec la fausse IA, tout est connu d'avance : verdict, statut, jetons et
 // coût de chaque demande. Compare le compte rendu de chaque chemin à cet attendu, après avoir vu refuser des comptes rendus abîmés.
-// Usage : node verifier-faux.mjs <dossier>   avec <dossier>/<nom court>/{reponses,verdicts}.json     Sortie : 0 exact, 1 non.
+// Usage : node verifier-faux.mjs <dossier>   avec <dossier>/<chemin>/{reponses,verdicts}.json     Sortie : 0 exact, 1 non.
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { coutReel } from "../passerelle/prix.ts"
 import { choisir } from "../vrai-modele/lancement.mjs"
-import { COUT_ECRIT, JETONS, STATUT_PANNE, sorteDe } from "./fausse-ia.mjs"
+import { COUT_ECRIT, FORMES, JETONS, STATUT_PANNE, sorteDe } from "./fausse-ia.mjs"
 import { resumer } from "./resumer.mjs"
 import { rassembler } from "./tableau.mjs"
 import { empreinteDesTrous, lireTrous } from "./trous.mjs"
 
 /** Les IA imitées, une par chemin : le format d'Anthropic, puis chat avec ses deux façons de couper la réflexion, puis une IA sans réflexion. */
 export const IMITEES = ["haiku", "luna", "qwen-flash", "codestral"]
+/** Chacune dans la forme actuelle, puis haiku dans les autres. */
+export const CHEMINS = [
+  ...IMITEES.map((nom) => ({ dossier: nom, nom, forme: "actuelle" })),
+  ...FORMES.filter((forme) => forme !== "actuelle").map((forme) => ({ dossier: `haiku-${forme}`, nom: "haiku", forme })),
+]
 export const VERDICTS = { bonne: "juste", mauvaise: "faux", vide: "rien", panne: "pas-verifie" }
 const USAGE = { entree: JETONS.entree, cacheLecture: 0, cacheEcriture: 0, cacheEcritureLongue: 0, sortie: JETONS.sortie }
 
@@ -32,7 +37,7 @@ export function attenduDe(nom, trous, verdicts = VERDICTS) {
 const egaux = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Ce qui s'écarte de l'attendu, en noms de champs et de trous ; vide si le compte rendu est exact. Les fenêtres ont leurs verdicts et leur empreinte. */
-export function ecarts(nom, reponses, verdicts, trous, { attendu = attenduDe(nom, trous), empreinte = empreinteDesTrous(trous) } = {}) {
+export function ecarts(nom, reponses, verdicts, trous, { attendu = attenduDe(nom, trous), empreinte = empreinteDesTrous(trous), forme = "actuelle" } = {}) {
   let lignes
   try {
     lignes = rassembler(reponses, verdicts)
@@ -42,6 +47,7 @@ export function ecarts(nom, reponses, verdicts, trous, { attendu = attenduDe(nom
   if (lignes.length !== attendu.length) return [`${lignes.length} demandes au lieu de ${attendu.length}`]
   const vus = []
   if (reponses.modele !== nom || reponses.trous !== empreinte) vus.push("modèle ou trous d'un autre lancement")
+  if (reponses.forme !== forme) vus.push("forme d'un autre lancement")
   for (const [rang, { verdict, ...champs }] of attendu.entries()) {
     const recue = reponses.demandes[rang]
     if (verdicts[rang].verdict !== verdict) vus.push(`${champs.id} verdict`)
@@ -63,31 +69,33 @@ export const ABIMES = {
     verdicts[rang].verdict = "rien"
   },
   "une demande perdue": ({ reponses, verdicts }) => [reponses.demandes, verdicts].map((liste) => liste.pop()),
+  "une autre forme": ({ reponses }) => (reponses.forme = "autre"),
   "des comptes faux": ({ reponses }) => (reponses.comptesJustes = false),
 }
 
 export function verifier(lire, trous = lireTrous()) {
   const fautes = []
-  for (const nom of IMITEES) {
+  for (const { dossier, nom, forme } of CHEMINS) {
     for (const [quoi, abimer] of Object.entries(ABIMES)) {
-      const copie = structuredClone(lire(nom))
+      const copie = structuredClone(lire(dossier))
       abimer(copie)
-      if (ecarts(nom, copie.reponses, copie.verdicts, trous).length === 0) fautes.push(`${nom} : témoin non vu, ${quoi}`)
+      if (ecarts(nom, copie.reponses, copie.verdicts, trous, { forme }).length === 0) fautes.push(`${dossier} : témoin non vu, ${quoi}`)
     }
-    const { reponses, verdicts } = lire(nom)
-    fautes.push(...ecarts(nom, reponses, verdicts, trous).map((ecart) => `${nom} : ${ecart}`))
+    const { reponses, verdicts } = lire(dossier)
+    fautes.push(...ecarts(nom, reponses, verdicts, trous, { forme }).map((ecart) => `${dossier} : ${ecart}`))
   }
   return fautes
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const lireJson = (nom, fichier) => JSON.parse(readFileSync(join(process.argv[2], nom, fichier), "utf8"))
+  const lireJson = (dossier, fichier) => JSON.parse(readFileSync(join(process.argv[2], dossier, fichier), "utf8"))
   const trous = lireTrous()
-  const fautes = verifier((nom) => ({ reponses: lireJson(nom, "reponses.json"), verdicts: lireJson(nom, "verdicts.json") }), trous)
+  const fautes = verifier((dossier) => ({ reponses: lireJson(dossier, "reponses.json"), verdicts: lireJson(dossier, "verdicts.json") }), trous)
   for (const faute of fautes.slice(0, 20)) console.log(`::error::${faute}`)
   if (fautes.length > 0) process.exitCode = 1
   else {
     console.log(`témoins : ${Object.keys(ABIMES).length} comptes rendus abîmés, tous refusés`)
+    console.log(`formes : ${FORMES.join(", ")}, chacune reçue telle quelle par haiku imité`)
     console.log(`(pass) mesure completion : ${trous.length} demandes par chemin (${IMITEES.join(", ")}), compte rendu exact`)
   }
 }

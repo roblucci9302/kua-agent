@@ -124,7 +124,7 @@ for (const [regle, de, vers] of [
   ["la forme demandée est celle que le moteur reçoit", "FORME: ${{ matrix.forme }}\n        run: sudo bash \"${MACHINE}\" demander", "FORME: actuelle\n        run: sudo bash \"${MACHINE}\" demander"],
   ["les trois formes prouvées avant toute dépense", "for FORME in actuelle rappel retournee; do", "for FORME in actuelle rappel; do"],
   ["les trois formes prouvées avant toute dépense", "for FORME in rappel retournee; do", "for FORME in rappel; do"],
-  ["haiku seul pour les fenêtres", '"${MODELE}" == haiku ]]', '"${MODELE}" != codestral ]]'],
+  ["haiku seul pour les fenêtres", '"${TAILLE}" == cinquante || "${MODELE}" == faux || "${MODELE}" == haiku ]]', '"${TAILLE}" == cinquante || "${MODELE}" == faux || "${MODELE}" != codestral ]]'],
   ["les trois tailles prouvées avant toute dépense", "fenetre/verifier-faux.mjs", "fenetre/comparer.mjs"],
   ["les trois tailles prouvées avant toute dépense", `      - name: "${FENETRES}"\n`, `      - name: "${FENETRES}"\n        if: \${{ inputs.taille != 'cinquante' }}\n`],
   ["chaque jeu à son juge", "    if: ${{ inputs.taille != 'cinquante' }}\n", ""],

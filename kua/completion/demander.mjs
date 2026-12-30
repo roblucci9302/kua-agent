@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // kua_change: fichier propre à Kua (mesure de la complétion). Le coureur : lance le vrai moteur, lui demande chaque trou, une demande
 // à la fois, et dépose ce qui est revenu. Lancé par machine.sh, sous l'utilisateur du moteur, qui n'atteint pas la clé.
-// Usage : node demander.mjs <nom court du modèle> <run> <commit> <sortie.json> <cinquante | taille> <faux | vrai>
+// Usage : node demander.mjs <nom court du modèle> <run> <commit> <sortie.json> <cinquante | taille> <faux | vrai> <forme>
 //   Une taille (fenetre/jeu.mjs) : les 200 trous des fenêtres, raccourcis ici, avant le moteur. Le compte rendu dit alors aussi la
 //   taille, le genre de l'IA et l'empreinte du moteur : des passages différents ne se comparent pas.
+//   La forme de la demande (packages/opencode/src/kua/completion.ts) est donnée au moteur seul, et écrite dans tout compte rendu.
 //   Variables : KUA_MESURE_ADRESSE (la passerelle), _ACCES (fichier de son jeton), _JOURNAL (son journal), _MOTEUR (le programme),
 //   _MODELES (kilo-vscode/src/kua/modeles.ts empaqueté), et HOME, un dossier à lui.
 // Par trou : id, etat (« texte » ou « panne »), texte, motif, ms (vues d'ici), statut (de la route), fournisseur (statut rendu par
@@ -112,7 +113,7 @@ export async function demanderTout({ trous, envoyer, lireJournal, ligneMs = LIGN
   return { comptesJustes, depenseNanodollars: lignes.reduce((somme, { coutNanodollars = 0 }) => somme + coutNanodollars, 0), demandes }
 }
 
-async function lancerMoteur({ programme, maison, adresse, configuration, motDePasse }) {
+async function lancerMoteur({ programme, maison, adresse, configuration, motDePasse, forme }) {
   const coupures = JSON.parse(readFileSync(new URL("../banc-public/coupures.json", import.meta.url), "utf8"))
   const env = {
     ...coupures.environnement,
@@ -122,6 +123,7 @@ async function lancerMoteur({ programme, maison, adresse, configuration, motDePa
     KILO_CLIENT: "vscode",
     KILO_SERVER_PASSWORD: motDePasse,
     KUA_PASSERELLE_URL: adresse,
+    KUA_COMPLETION_FORME: forme,
     KILO_CONFIG_CONTENT: JSON.stringify({ ...coupures.configuration, ...configuration }),
   }
   const moteur = spawn(programme, ["serve", "--port", "0"], { cwd: maison, env, stdio: ["ignore", "pipe", "pipe"] })
@@ -143,7 +145,7 @@ async function lancerMoteur({ programme, maison, adresse, configuration, motDePa
   return { racine: `http://127.0.0.1:${port}`, arreter: () => moteur.kill("SIGKILL") }
 }
 
-async function principal([nom, run, commit, sortie, taille, genre]) {
+async function principal([nom, run, commit, sortie, taille, genre, forme]) {
   const { KUA_MESURE_ADRESSE: adresse, KUA_MESURE_ACCES, KUA_MESURE_JOURNAL, KUA_MESURE_MOTEUR: programme, KUA_MESURE_MODELES, HOME: maison } = process.env
   const { trous, empreinte, entete } = choisirTrous(taille)
   if (entete.taille) Object.assign(entete, { genre, moteur: createHash("sha256").update(readFileSync(programme)).digest("hex") })
@@ -159,7 +161,7 @@ async function principal([nom, run, commit, sortie, taille, genre]) {
   mkdirSync(projet)
 
   const motDePasse = randomBytes(24).toString("hex")
-  const { racine, arreter } = await lancerMoteur({ programme, maison, adresse, configuration, motDePasse })
+  const { racine, arreter } = await lancerMoteur({ programme, maison, adresse, configuration, motDePasse, forme })
   try {
     const appeler = async (methode, chemin, corps) => {
       const reponse = await fetch(`${racine}${chemin}`, {
@@ -186,7 +188,7 @@ async function principal([nom, run, commit, sortie, taille, genre]) {
     if (lireFins(lireJournal()).length !== avant) throw new Error("la demande à blanc est partie chez l'IA")
 
     const mesure = await demanderTout({ trous, envoyer, lireJournal })
-    writeFileSync(sortie, `${JSON.stringify({ run, commit, modele: nom, trous: empreinte, ...entete, ...mesure }, null, 2)}\n`)
+    writeFileSync(sortie, `${JSON.stringify({ run, commit, modele: nom, trous: empreinte, forme, ...entete, ...mesure }, null, 2)}\n`)
     const pannes = mesure.demandes.filter(({ etat }) => etat === "panne").length
     console.log(`${nom} : ${mesure.demandes.length} demandes, ${pannes} panne(s), ${mesure.demandes.filter(({ refaite }) => refaite).length} refaite(s), comptes ${mesure.comptesJustes ? "justes" : "FAUX"}, ${mesure.depenseNanodollars / 1e9} $ comptés au plafond`)
   } finally {

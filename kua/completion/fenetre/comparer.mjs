@@ -30,6 +30,7 @@ function ranger(passages) {
   exiger(ranges.every(({ genre }) => genre === "vrai"), "un passage ne vient pas d'une vraie IA")
   exiger(ranges.every(({ modele }) => modele === "haiku"), "un passage n'est pas de haiku")
   exiger(memes(ranges, "commit"), "passages de commits différents")
+  exiger(memes(ranges, "forme"), "passages de formes différentes, ou non dites")
   exiger(memes(ranges, "trous"), "passages sur des jeux de trous différents")
   exiger(memes(ranges, "moteur"), "passages de moteurs différents")
   exiger(new Set(ranges.map(({ run }) => run)).size === ORDRE.length, "deux passages du même lancement")
