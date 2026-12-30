@@ -37,10 +37,29 @@ const nomDe = ({ providerID, modelID }: Modele) => `${providerID}/${modelID}`
 
 /**
  * Ce que chaque modèle fait de ses fins, retenu tant que le moteur tourne. Un modèle qui les annonce et se tait a été coupé. Un
- * modèle jamais entendu qui se tait deux fois de suite est fait ainsi : sa réponse est finie, et rien n'est repayé ensuite.
+ * modèle jamais entendu qui répond deux fois sans rien annoncer est fait ainsi : sa réponse est finie, rien n'est repayé ensuite.
  */
-const habitudes = new Map<string, "annonce" | "muet">()
+const habitudes = new Map<string, "annonce" | "doute" | "muet">()
 export const annonceSesFins = (modele: Modele) => void habitudes.set(nomDe(modele), "annonce")
+
+const interrompu = ({ state }: MessageV2.ToolPart) => state.status === "error" && state.metadata?.interrupted === true
+/** Un outil dont la boucle a le résultat, bon ou mauvais : elle l'enverra d'elle-même. */
+const aRendu = (part: MessageV2.Part) =>
+  part.type === "tool" &&
+  !part.metadata?.providerExecuted &&
+  (part.state.status === "completed" || (part.state.status === "error" && !interrompu(part)))
+
+/** Une réponse muette mais complète est-elle la façon de faire de ce modèle ? Retient ce qu'elle en apprend. */
+function estSaFacon(perte: Perte, modele: Modele, parts: readonly MessageV2.Part[]) {
+  const connue = habitudes.get(nomDe(modele))
+  // Rien d'écrit ni de rendu, ou un outil interrompu : ce n'est la façon de personne, la réponse est perdue.
+  const entiere =
+    parts.some((part) => aRendu(part) || (part.type === "text" && part.text.trim() !== "")) &&
+    !parts.some((part) => part.type === "tool" && interrompu(part))
+  if (!perte.muette || connue === "annonce" || !entiere) return false
+  habitudes.set(nomDe(modele), connue ? "muet" : "doute")
+  return connue !== undefined
+}
 
 interface Suite {
   readonly id: MessageV2.Assistant["id"]
@@ -53,24 +72,10 @@ interface Suite {
 export function suivreLesCoupures() {
   let deSuite = 0
   let suite: Suite | undefined
-  /** Une fin muette qui n'est pas une coupure, mais la façon de faire de ce modèle. */
-  const estSaFacon = (perte: Perte, modele: Modele) => {
-    const connue = habitudes.get(nomDe(modele))
-    if (!perte.muette || connue === "annonce") return false
-    if (connue === undefined && !suite?.perte?.muette) return false
-    habitudes.set(nomDe(modele), "muet")
-    return true
-  }
   const peutReprendre = (dernierPas: boolean) => deSuite < REPRISES_MAX && !dernierPas
   const attendUneSuite = (id: string | undefined) => id !== undefined && id === suite?.id
   return {
     peutReprendre,
-    /** La perte à rattraper, s'il y en a une. */
-    aRattraper: (
-      perte: Perte | undefined,
-      message: Pick<MessageV2.Assistant, "finish"> & Modele,
-      parts: readonly MessageV2.Part[],
-    ) => (perte && !continueSeule(message.finish, perte, parts) && !estSaFacon(perte, message) ? perte : undefined),
     /** Une réponse vient de finir : le moteur doit-il en demander la suite ? */
     noter(message: Pick<MessageV2.Assistant, "id" | "finish" | "error">, dernierPas: boolean, perte?: Perte) {
       const coupee = perte !== undefined || message.finish === "length"
@@ -108,15 +113,17 @@ export function suivreLesCoupures() {
  * à redemander, donc rien à compter : un fournisseur qui n'annonce jamais ses fins peut travailler longtemps.
  */
 const continueSeule = (finish: string | undefined, { error }: Perte, parts: readonly MessageV2.Part[]) =>
-  !error &&
-  finish !== "error" &&
-  parts.some(
-    (part) =>
-      part.type === "tool" &&
-      !part.metadata?.providerExecuted &&
-      (part.state.status === "completed" ||
-        (part.state.status === "error" && part.state.metadata?.interrupted !== true)),
-  )
+  !error && finish !== "error" && parts.some(aRendu)
+
+/** La perte à rattraper, s'il y en a une. */
+export function perteARattraper(
+  perte: Perte | undefined,
+  message: Pick<MessageV2.Assistant, "finish"> & Modele,
+  parts: readonly MessageV2.Part[],
+) {
+  if (!perte || estSaFacon(perte, message, parts)) return undefined
+  return continueSeule(message.finish, perte, parts) ? undefined : perte
+}
 
 /** L'erreur d'une réponse perdue sans explication, quand plus rien ne la reprend : l'écran la montre comme une panne du modèle. */
 export const erreurDePerte = ({ providerID }: Pick<MessageV2.Assistant, "providerID">) =>

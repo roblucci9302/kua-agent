@@ -106,7 +106,7 @@ import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
-import { avertissementsDeCoupure, erreurDePerte, suivreLesCoupures } from "@/kua/reponse-coupee" // kua_change
+import { avertissementsDeCoupure, erreurDePerte, perteARattraper, suivreLesCoupures } from "@/kua/reponse-coupee" // kua_change
 import { deLaCommande, porteDesMessages, type Provenance } from "@/kua/secrets-projet" // kua_change
 
 // @ts-ignore
@@ -1931,7 +1931,7 @@ export const layer = Layer.effect(
           const perdue = result === "stop" ? undefined : handle.perdue?.()
           const perte =
             perdue &&
-            coupures.aRattraper(
+            perteARattraper(
               perdue,
               handle.message,
               yield* MessageV2.parts(handle.message.id).pipe(Effect.provideService(Database.Service, database)),
