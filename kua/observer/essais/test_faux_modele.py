@@ -643,6 +643,46 @@ class TestScenariosQuotidienQuatre(unittest.TestCase):
         self.assertIn("PERSONNELLES-BANC", self.decider("personnelles")["texte"])
 
 
+class TestScenariosQuotidienSix(unittest.TestCase):
+    OUTILS = ("read", "write", "goal_report", "kilo_memory_save", "schedule_wakeup")
+
+    def decider(self, mot, resultats=(), avant=(), modele="m"):
+        messages = list(avant) + [{"role": "user", "content": "kua-scenario:conv-" + mot + " suite"}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        corps["model"] = modele
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in self.OUTILS]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_objectif_deux_tours_puis_atteint(self):
+        self.assertEqual(self.decider("objectif")["nom"], "read")
+        self.assertIn("OBJECTIF-UN-BANC", self.decider("objectif", ["x"])["texte"])
+        premier = [{"role": "assistant", "content": "OBJECTIF-UN-BANC pas fini"}]
+        self.assertEqual(self.decider("objectif", avant=premier)["nom"], "write")
+        self.assertEqual(self.decider("objectif", ["x"], premier)["arguments"]["status"], "complete")
+        self.assertIn("OBJECTIF-FIN-BANC", self.decider("objectif", ["x", "y"], premier)["texte"])
+
+    def test_memoire_retient_le_fait_sans_le_redire(self):
+        self.assertEqual(self.decider("memoire-retenir")["arguments"], {"action": "remember", "text": faux_modele.FAIT_MEMOIRE})
+        self.assertNotIn("FAIT-BANC", self.decider("memoire-retenir", ["x"])["texte"])
+
+    def test_reveil_programme_dix_secondes_puis_ecrit(self):
+        appel = self.decider("reveil")["arguments"]
+        self.assertEqual(appel["delay"], "10s")
+        self.assertIn("conv-reveil-suite", appel["prompt"])
+        self.assertEqual(self.decider("reveil-suite")["nom"], "write")
+        self.assertIn("REVEIL-FAIT-BANC", self.decider("reveil-suite", ["x"])["texte"])
+
+    def test_deux_ia_chacune_ecrit_son_nom(self):
+        for modele in ("qwen4-max", "qwen3.8-flash"):
+            appel = self.decider("deux-ia", modele=modele)["arguments"]
+            self.assertEqual(appel, {"filePath": "deux-ia.txt", "content": "MODELE-BANC:" + modele + "\n"})
+
+    def test_crochet_lit_puis_repond(self):
+        self.assertEqual(self.decider("crochet")["nom"], "read")
+        self.assertIn("CROCHET-BANC", self.decider("crochet", ["x"])["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 
