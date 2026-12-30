@@ -9,14 +9,15 @@ import { creerFausseIA } from "../fausse-ia.mjs";
 const CONSIGNE = readFileSync(new URL("../exercice/instruction.md", import.meta.url), "utf8").trim();
 const OUTILS = [{ type: "function", function: { name: "write", parameters: { type: "object" } } }];
 const DEMANDE = [{ role: "system", content: "You are Kua, a coding agent." }, { role: "user", content: [{ type: "text", text: `Consigne : ${CONSIGNE}` }] }];
+const D_OPENCODE = [{ role: "system", content: "You are an AI agent running in OpenCode, a coding agent harness." }, ...DEMANDE.slice(1)];
 const SUITE = [...DEMANDE, { role: "assistant", content: null, tool_calls: [{ id: "a" }] }, { role: "tool", tool_call_id: "a", content: "ok" }];
 
-async function avec(mode, jouer) {
-  const serveur = creerFausseIA(mode);
+async function avec(mode, jouer, outil = "kua") {
+  const serveur = creerFausseIA(mode, outil);
   await new Promise((pret) => serveur.listen(0, "127.0.0.1", pret));
   const adresse = `http://127.0.0.1:${serveur.address().port}`;
-  const demander = async (messages, tools) => {
-    const reponse = await fetch(`${adresse}/chat/completions`, { method: "POST", body: JSON.stringify({ model: "m", stream: true, messages, tools }) });
+  const demander = async (messages, tools, reste = {}) => {
+    const reponse = await fetch(`${adresse}/chat/completions`, { method: "POST", body: JSON.stringify({ model: "m", stream: true, messages, tools, ...reste }) });
     const texte = await reponse.text();
     if (!reponse.ok) return { statut: reponse.status, erreur: JSON.parse(texte).error.message };
     const donnees = texte.split("\n").filter((ligne) => ligne.startsWith("data: ")).map((ligne) => ligne.slice(6));
@@ -59,6 +60,41 @@ test("chat : le titre, sans outil, reçoit un texte ; une demande inconnue, ou u
     assert.equal((await fetch(`${adresse}/ailleurs`)).status, 400);
   });
   await avec("panne", async ({ demander }) => assert.match((await demander(DEMANDE, OUTILS)).erreur, /panne voulue/));
+});
+
+test("chat : chaque outil a ses consignes et pas celles de l'autre : deux moteurs échangés, l'exemple échoue", async () => {
+  await avec("bon", async ({ demander }) => {
+    const { name, arguments: donnes } = (await demander(D_OPENCODE, OUTILS)).appel;
+    assert.deepEqual([name, JSON.parse(donnes)], ["write", { path: "/app/bonjour.txt", content: "bonjour de kua\n" }]);
+    assert.match((await demander(DEMANDE, OUTILS)).erreur, /consignes/);
+    // Les consignes des deux à la fois, ou d'aucun : ni l'un ni l'autre.
+    assert.match((await demander([DEMANDE[0], ...D_OPENCODE], OUTILS)).erreur, /consignes/);
+    assert.match((await demander(DEMANDE.slice(1), OUTILS)).erreur, /consignes/);
+  }, "opencode");
+  await avec("bon", async ({ demander }) => {
+    assert.match((await demander(D_OPENCODE, OUTILS)).erreur, /consignes/);
+    assert.match((await demander([D_OPENCODE[0], ...DEMANDE], OUTILS)).erreur, /consignes/);
+  });
+  assert.throws(() => creerFausseIA("bon", "autre"), /outil inconnu/);
+  assert.throws(() => creerFausseIA("bon"), /outil inconnu/);
+});
+
+test("chat : la recherche web par un service est fermée pour les deux outils : offerte, l'exemple échoue", async () => {
+  for (const [outil, demande] of [["kua", DEMANDE], ["opencode", D_OPENCODE]])
+    await avec("bon", async ({ demander }) => {
+      assert.match((await demander(demande, [...OUTILS, { type: "function", function: { name: "websearch" } }])).erreur, /websearch/);
+      assert.equal((await demander(demande, [...OUTILS, { type: "function", function: { name: "webfetch" } }])).statut, 200);
+    }, outil);
+});
+
+test("chat : l'effort des demandes avec outils est celui de modele.json, pour les deux outils", async () => {
+  for (const [outil, demande] of [["kua", DEMANDE], ["opencode", D_OPENCODE]])
+    await avec("bon", async ({ demander }) => {
+      for (const reasoning of [{ effort: "high" }, { effort: "none" }, { enabled: false }]) assert.match((await demander(demande, OUTILS, { reasoning })).erreur, /effort/, JSON.stringify(reasoning));
+      assert.equal((await demander(demande, OUTILS)).statut, 200);
+      // Le titre, sans outil, a le sien.
+      assert.equal((await demander(demande, undefined, { reasoning: { effort: "none" } })).statut, 200);
+    }, outil);
 });
 
 test("chat : le crédit de la clé se lit comme chez OpenRouter, avec sa limite", async () => {

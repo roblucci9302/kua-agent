@@ -645,7 +645,7 @@ const REFUSER: Record<Langue, Record<string, string>> = {
   },
 }
 
-const insecables = (textes: Record<string, string>) =>
+export const insecables = (textes: Record<string, string>) =>
   Object.fromEntries(Object.entries(textes).map(([cle, texte]) => [cle, texte.replace(/ (?=[?!:;])/g, "\u00a0")]))
 
 // La règle qui a permis une action, en une phrase simple (kua/regle.ts).

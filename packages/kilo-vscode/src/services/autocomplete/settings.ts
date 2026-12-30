@@ -1,6 +1,7 @@
 import * as vscode from "vscode"
 import { validAutocompleteModel, validAutocompleteProvider } from "../../shared/autocomplete-models"
 import { AUTOCOMPLETION } from "../../kua/autocompletion" // kua_change
+import { repondreCompletion } from "../../kua/completion-messages" // kua_change
 
 type Message = {
   type: string
@@ -13,6 +14,9 @@ export async function routeAutocompleteMessage(message: Message, post: Post): Pr
     post(buildAutocompleteSettingsMessage())
     return true
   }
+
+  // kua_change: l'onglet « Complétion » des Réglages, celle de Kua (src/kua/completion-messages.ts)
+  if (message.type === "kuaCompletion") return repondreCompletion(message, post)
 
   // kua_change: autocomplétion coupée (src/kua/autocompletion.ts) : la demande de saisie assistée est prise ici, avant
   // le grand aiguillage de KiloProvider, et reste sans effet

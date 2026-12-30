@@ -1,7 +1,7 @@
 #!/bin/bash
 # kua_change: fichier propre à Kua (banc public). Un parcours : la fausse IA dans un mode, un essai de l'exercice par Harbor,
 # puis notre juge. Usage : parcours.sh <bon|mauvais|panne> <juste|fausse|pas-pu-verifier> [nom du dossier, le mode par défaut]
-# Attend SORTIES, PORT, KUA_MOTEUR_ARCHIVE, KUA_MOTEUR_SOMME, et Harbor dans ${RUNNER_TEMP}/harbor.
+# Attend SORTIES, PORT, ce qu'écrit « outils.sh moteur », et Harbor dans ${RUNNER_TEMP}/harbor.
 # Sortie : celle de juger.mjs (0 issue attendue, 1 autre issue, 3 illisible) ; 4 si la fausse IA ou Harbor n'a pas marché.
 set -euo pipefail
 MODE="${1:?mode manquant}"
@@ -15,7 +15,7 @@ PONT="$( docker network inspect bridge --format '{{ (index .IPAM.Config 0).Gatew
 [[ "${PONT}" =~ ^172\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "adresse du pont Docker inattendue : ${PONT}"; exit 4; }
 
 JOURNAL="${SORTIES}/fausse-ia-${NOM}.txt"
-node "${ICI}/fausse-ia.mjs" "${PONT}" "${PORT}" "${MODE}" > "${JOURNAL}" 2>&1 &
+node "${ICI}/fausse-ia.mjs" "${PONT}" "${PORT}" "${MODE}" kua > "${JOURNAL}" 2>&1 &
 IA=$!
 trap 'kill "${IA}" 2> /dev/null || true; wait "${IA}" 2> /dev/null || true' EXIT
 for _ in $( seq 100 ); do

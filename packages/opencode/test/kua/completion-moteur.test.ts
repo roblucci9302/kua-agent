@@ -1,6 +1,7 @@
 // kua_change: `POST /kua/completion` (src/kua/completion-route.ts) : le vrai moteur face à la vraie passerelle, dont seul le
 // fournisseur est factice. Aucun réseau, aucun vrai modèle.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { rm, symlink } from "node:fs/promises"
 import path from "node:path"
 import { DEBUT_MAX, FIN_MAX } from "@/kua/completion"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
@@ -106,6 +107,7 @@ beforeAll(async () => {
     "projet/a.txt": "a",
     "projet/apps/.env": `SESSION=${DU_PROJET}\n`,
     "projet-neuf/.env": `SESSION=${DU_PROJET}\n`,
+    "projet-abime/a.txt": "a",
   })
   moteur = await lancerMoteur({
     maison,
@@ -113,7 +115,6 @@ beforeAll(async () => {
     env: { KUA_PASSERELLE_URL: adresse },
   })
   expect((await moteur.remettreJeton(JSON.stringify({ jeton: JETON }))).status).toBe(200)
-  await attendreLeProjet()
 }, 90_000)
 
 afterAll(async () => {
@@ -124,20 +125,13 @@ afterAll(async () => {
 
 const envoyer = (corps: string, entetes?: Record<string, string>, vers = moteur, ou = projet) =>
   vers.appeler("/kua/completion", { projet: ou, methode: "POST", corps, entetes })
-/** Rien ne part tant que les fichiers de secrets de ce projet ne sont pas lus : fini quand une suite revient. */
-async function attendreLeProjet(ou = projet) {
-  for (;;) {
-    const reponse = await envoyer(JSON.stringify(DEMANDE), undefined, moteur, ou)
-    const corps = await reponse.text()
-    if (reponse.status !== 200) throw new Error(`la complétion ne répond pas : ${reponse.status} ${corps}`)
-    if (corps !== RIEN[1]) return
-  }
-}
 const completer = (changes: Partial<typeof DEMANDE> = {}, entetes?: Record<string, string>) =>
   envoyer(JSON.stringify({ ...DEMANDE, ...changes }), entetes)
 const lire = async (reponse: Response) => [reponse.status, await reponse.text()]
 const refus = (statut: number, corps: Record<string, unknown>) => [statut, JSON.stringify(corps)]
 const RIEN = [200, JSON.stringify({ texte: "" })]
+/** Les fichiers de secrets du projet n'ont pas pu être lus. */
+const PAS_LU = [200, JSON.stringify({ texte: "", pasLu: true })]
 const REUSSITE = [200, JSON.stringify({ texte: SUITE })]
 
 describe("kua completion moteur : secrets", () => {
@@ -220,17 +214,34 @@ describe("kua completion cles", () => {
         expect(await lire(await completer())).toEqual(RIEN)
       })
   })
+})
 
-  test("dans un projet qui s'ouvre, rien ne part avant que ses fichiers de secrets soient lus", async () => {
+describe("kua completion premiere", () => {
+  const CORPS = JSON.stringify({ ...DEMANDE, debut: `const a = "${DU_PROJET}"\nconst total = ` })
+
+  test("dans un projet que rien n'a ouvert, la première demande rend une suite, et la valeur du .env part masquée", async () => {
     const neuf = path.join(dossier.chemin, "projet-neuf")
-    const corps = JSON.stringify({ ...DEMANDE, debut: `const a = "${DU_PROJET}"\nconst total = ` })
     const avant = banc.appels.length
-    expect(await lire(await envoyer(corps, undefined, moteur, neuf))).toEqual(RIEN)
+    expect(await lire(await envoyer(CORPS, undefined, moteur, neuf))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    const brut = banc.appels.at(-1)?.brut ?? ""
+    expect(brut).toContain("[valeur de SESSION masquée par Kua]")
+    expect(brut).toContain("const total = ")
+    expect(brut).not.toContain(DU_PROJET)
+  })
+
+  test("un fichier de secrets illisible : rien ne part, et la réponse le dit ; réparé, la suite revient masquée", async () => {
+    const abime = path.join(dossier.chemin, "projet-abime")
+    // Un lien vers lui-même : le système rend une erreur, à chaque lecture.
+    await symlink(".env", path.join(abime, ".env"))
+    const avant = banc.appels.length
+    for (let fois = 0; fois < 2; fois++) expect(await lire(await envoyer(CORPS, undefined, moteur, abime))).toEqual(PAS_LU)
     expect(banc.appels.length).toBe(avant)
-    await attendreLeProjet(neuf)
-    expect(await lire(await envoyer(corps, undefined, moteur, neuf))).toEqual(REUSSITE)
-    expect(banc.appels.at(-1)?.brut).toContain("const total = ")
-    expect(banc.appels.slice(avant).filter(({ brut }) => brut.includes(DU_PROJET))).toEqual([])
+    await rm(path.join(abime, ".env"))
+    await ecrire(dossier.chemin, { "projet-abime/.env": `SESSION=${DU_PROJET}\n` })
+    expect(await lire(await envoyer(CORPS, undefined, moteur, abime))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    expect(banc.appels.at(-1)?.brut).not.toContain(DU_PROJET)
   })
 })
 

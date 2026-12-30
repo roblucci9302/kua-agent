@@ -70,6 +70,15 @@ function decoder(octets: Buffer) {
   return octets.includes(0) ? undefined : octets.toString("utf8").replace(/^\uFEFF/, "")
 }
 
+/** Rend la main quand ce travail est fini, ou passé ce délai ; le travail, lui, continue. */
+async function auPlus(travail: Promise<void>, duree: number) {
+  let minuteur: ReturnType<typeof setTimeout> | undefined
+  const delai = new Promise<void>((passer) => {
+    minuteur = setTimeout(passer, duree)
+  })
+  await Promise.race([travail, delai]).finally(() => clearTimeout(minuteur))
+}
+
 type Avertissement = { readonly path: string } & ReturnType<typeof avertir>
 const avis = new Map<string, Avertissement[]>()
 /** Ce que l'utilisateur doit savoir de ce projet ; lu par `config/config.ts`. */
@@ -132,15 +141,18 @@ export class SecretsDuProjet {
   }
 
   /**
-   * Pour la complétion, qui n'attend jamais le disque : où ces valeurs se montrent dans un texte, avec ce qui est connu à cet
-   * instant ; une lecture part en fond pour la frappe suivante. `undefined` : le projet n'a pas encore été parcouru, ou l'a
-   * mal été, et rien ne doit partir. Ce que `aDire` dirait reste à dire : son avis est pour l'agent.
+   * Pour la complétion : où ces valeurs se montrent dans un texte. Projet déjà lu : tout de suite, avec ce qui est connu à cet
+   * instant, et une lecture part en fond pour la frappe suivante. Sinon la demande attend la lecture en cours, fichiers
+   * compris, mais pas plus que la durée d'un parcours. `undefined` : elle a échoué ou n'est pas finie, et rien ne doit partir.
+   * Ce que `aDire` dirait reste à dire : son avis est pour l'agent.
    */
-  pourLaFrappe(): ((texte: string) => Zone[]) | undefined {
+  async pourLaFrappe(): Promise<((texte: string) => Zone[]) | undefined> {
     const complet = !this.fiable || performance.now() - this.dernierParcours >= PARCOURS_TOUS_LES_MS
     this.relecture ??= this.regarder(complet).finally(() => {
       this.relecture = undefined
     })
+    if (!this.fiable) await auPlus(this.relecture, this.bornes.duree)
+    // Relu après l'attente : c'est elle qui a pu le changer.
     return this.fiable ? (texte) => this.masque.zones(texte) : undefined
   }
 

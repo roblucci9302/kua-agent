@@ -177,6 +177,8 @@ grep -q ' extension/bin/kua$' <<< "${LISTE}" || erreur "La VSIX n'a pas extensio
 # La page de l'agent est en deux fichiers (script/kua-differe.js) : sans le second, ni couleur ni dessin.
 grep -q ' extension/package.nls.fr.json$' <<< "${LISTE}" || erreur "La VSIX n'a pas les textes français de la barre"
 grep -q ' extension/dist/kua-suite.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-suite.js"
+grep -q ' extension/dist/kua-cl100k.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-cl100k.js"
+grep -q ' extension/dist/llamaTokenizer.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/llamaTokenizer.js"
 grep -q ' extension/dist/kua-langue-de.js$' <<< "${LISTE}" || erreur "La VSIX n'a pas extension/dist/kua-langue-de.js"
 # La piece du dossier non approuve (M6c) voyage dans la VSIX, donc du meme commit que l'agent.
 for FICHIER in package.json icons/kua-light.png icons/kua-dark.png; do

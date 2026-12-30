@@ -404,7 +404,9 @@ Ajouté :
   Les clés écrites dans un fichier ordinaire sont masquées avant l'envoi (`completion-cles.ts`, pur) : à leur début connu, par
   voisinage, mot de passe d'une adresse (même sans son arobase), bloc de clé privée, et valeurs déjà lues dans les fichiers de
   secrets du projet (`porteDeLaFrappe`, `secrets-projet.ts`). Curseur dans une clé, ou réponse qui montre la marque : rien à
-  proposer. Rien ne part avant la fin du premier parcours du projet, ni après un parcours en panne ; la frappe suivante réessaie.
+  proposer. La première demande d'un projet attend que ses fichiers de secrets soient lus, 2 s au plus, puis part masquée ; ensuite, la
+  relecture se fait en fond. Rien ne part avant la fin d'une première lecture réussie, ni après une lecture en panne ou trop
+  lente : la réponse le dit (`pasLu`), l'éditeur ne la garde pas, et la frappe suivante réessaie.
   Le parcours se refait au plus toutes les 30 s, un fichier connu se relit à chaque demande. L'agent garde son masquage à lui.
   Le voisinage est la même règle dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne, même coupée
   par un formateur (six lignes au plus), et la ligne `value` ou `default` qui suit dans son bloc ou un bloc voisin (quarante au plus). La valeur par défaut
@@ -1025,6 +1027,15 @@ Modifié :
     dans `AutocompleteInlineCompletionProvider.ts`, trois champs passent de `private` à `protected`, et la frappe couverte par une
     demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement). Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
+  - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`, `completion-textes.ts` : à part de `textes.ts`, que la fenêtre « Agents » charge),
+    montré seulement si la complétion est enregistrée : interrupteur (allumé d'office), pause (10 min, 1 h, ou jusqu'à la
+    fermeture de la fenêtre), extensions et noms de fichiers écartés (casse ignorée, nom écrit et nom réel), phrase d'état
+    (limite 402, fournisseur fermé 424, aucun modèle). Choix gardés dans `kua-completion.json`, dans `globalStorageUri` (pas
+    `globalState`, qu'une autre fenêtre peut écraser en bloc), jamais dans les réglages du projet ; absent : réglages d'office ;
+    illisible ou abîmé : éteint ; écriture d'un coup, ratée : l'onglet le dit. Coupée, rien n'est demandé, pas même le choix du modèle, et
+    rien n'est montré. État et jugement : `src/kua/completion-reglages.ts` ; messages : `completion-messages.ts`. Écarts chez
+    Kilo (`kua_change`) : un aiguillage dans `services/autocomplete/settings.ts`, l'onglet dans `Settings.tsx`, les deux
+    types de messages de la page. L'onglet n'est pas dans la recherche des Réglages. Essais : groupe « kua completion reglages ».
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion
@@ -1900,6 +1911,12 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
+  Les deux dictionnaires de comptage (gpt-4 et llama) sont à part, `dist/kua-cl100k.js` et `dist/llamaTokenizer.js`,
+  lus au premier comptage ; illisibles, les jetons sont estimés. À nous : `script/kua-comptage.js` et, sous
+  `continuedev/core/llm/`, `kua-cl100k.js` et `.d.ts`. Modifié : `countTokens.ts`, `kilo-vscode/esbuild.js`,
+  `kua/construire-extension.sh`.
+  La construction de production écrit ce qui pèse dans `extension.js` (lignes `[kua-poids]`, calcul de
+  `script/kua-differe.js`). `zod` y est réuni en une copie, comme dans les pages. Modifié : `kilo-vscode/esbuild.js`.
   La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
   jeton (la règle des scripts ne change pas) : les diagrammes, les grammaires et thèmes de coloration dans
   `dist/kua-suite.js`, demandé au repos une fois la saisie là ou dès qu'un module est réclamé ; les dictionnaires des
@@ -2061,8 +2078,9 @@ arrivée n'est plus retirée). Sans effet sur l'analyseur natif (`nativeParser`)
 À nous : `kua/banc-public/` (mode d'emploi dans son `LISEZMOI.md`) : l'agent `OpenCode` de Harbor 0.32.0 avec le moteur de
 Kua, une fausse IA, un exercice à nous et un juge à trois issues (juste, fausse, pas pu vérifier) ; essais `essais/juger.test.ts`,
 joués par `kua-essais.yml`. Aucun fichier de Kilo modifié. Aucune vraie tâche du banc n'y est recopiée.
-Vrais exercices (mode `vrais` de `kua-banc-public.yml`) : le moteur passe par la passerelle, seule à avoir la clé d'OpenRouter ; la clé est
-prouvée hors de portée avant toute demande, 1 $ au plus par exercice et 3 $ en tout, et seul un compte rendu sans contenu est montré.
+Vrais exercices (mode `duel` de `kua-banc-public.yml`) : Kua et OpenCode 2.6.7 jouent les mêmes douze exercices à travers la passerelle,
+seule à avoir la clé d'OpenRouter ; la clé est prouvée hors de portée avant toute demande, 0,30 $ au plus par passage, et seuls sortent un
+compte rendu sans contenu et une ligne de nombres, dont `comparer-duel.mjs` tire le tableau.
 
 ## Construire puis assembler
 

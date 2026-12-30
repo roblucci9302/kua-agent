@@ -1,8 +1,9 @@
 // kua_change: route propre à Kua (« la complétion pendant la frappe ») : `POST /kua/completion`, dans le projet nommé par
 // `x-kilo-directory` ou `?directory=`. Corps, rien d'autre : `modele` (`kua/<fournisseur>/<modèle>`), `chemin` (relatif au
 // projet), `langue`, `debut`, `fin`. Réponses, en JSON :
-// - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer. Rien n'est parti non plus si le curseur touche une clé, ou si
-//   les fichiers de secrets du projet ne sont pas encore lus ;
+// - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer. Rien n'est parti non plus si le curseur touche une clé ;
+// - 200 `{"texte":"","pasLu":true}` : les fichiers de secrets du projet n'ont pas pu être lus, ou pas à temps. Rien n'est parti,
+//   et la même demande peut revenir. Tant qu'aucune lecture n'a réussi, chaque demande l'attend, 2 s au plus ; ensuite, plus aucune ;
 // - 400 `{"erreur":"demande"}`, 403 `{"erreur":"secrets"}` (fichier de secrets, ou chemin hors du projet),
 //   422 `{"erreur":"modele"}` (hors de Kua, inconnu, ou réflexion qui ne se coupe pas), 503 `{"erreur":"acces"}` (pas de
 //   jeton) : rien n'est parti ;
@@ -45,7 +46,7 @@ const CompletionApi = HttpApi.make("kua-completion").add(
     .add(
       HttpApiEndpoint.post("completer", "/kua/completion", {
         query: WorkspaceRoutingQuery,
-        success: Schema.Struct({ texte: Schema.String }),
+        success: Schema.Struct({ texte: Schema.String, pasLu: Schema.optional(Schema.Boolean) }),
         error: HttpApiError.UnauthorizedNoContent,
       }),
     )
@@ -99,6 +100,7 @@ function lireEchec(erreur: unknown, rang = 0): Echec {
 }
 
 const RIEN = { texte: "" }
+const PAS_LU = { ...RIEN, pasLu: true }
 
 async function demander(
   modele: Provider.Model,
@@ -149,8 +151,10 @@ const handlers = HttpApiBuilder.group(CompletionApi, "kua-completion", (handlers
         const langage = yield* fournisseurs.getLanguage(modele).pipe(Effect.catch(() => Effect.succeed(undefined)))
         if (!langage) return refuser({ erreur: "modele" })
 
-        const connues = porteDeLaFrappe((yield* InstanceState.context).directory)
-        const montre = connues && sansLesCles(recu, connues)
+        const { directory } = yield* InstanceState.context
+        const connues = yield* Effect.promise(() => porteDeLaFrappe(directory))
+        if (!connues) return HttpServerResponse.jsonUnsafe(PAS_LU)
+        const montre = sansLesCles(recu, connues)
         if (!montre) return HttpServerResponse.jsonUnsafe(RIEN)
 
         const demande = preparer({ ...recu, ...montre })

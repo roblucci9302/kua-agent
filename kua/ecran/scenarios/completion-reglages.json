@@ -1,0 +1,28 @@
+{
+  "titre": "Les Réglages de la complétion la coupent vraiment, et mes clés ne partent pas en clair",
+  "etapes": [
+    {
+      "nom": "Je pose une question",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "J'éteins la complétion, j'écarte un type de fichier, puis je la mets en pause",
+      "attendu": "Plus aucune suite n'est proposée ni demandée ; la page dit l'heure de reprise",
+      "mode": "completion-reglages"
+    },
+    {
+      "nom": "Je tape dans un fichier qui contient des clés",
+      "attendu": "La suite paraît ; les clés sont masquées dans ce qui est envoyé",
+      "mode": "completion-cles"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d'accord disparaît et la commande n'est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

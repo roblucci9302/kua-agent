@@ -361,28 +361,28 @@ function creerProjet() {
 /** Fini quand toute lecture déjà demandée l'est : elles se suivent. */
 const laisserLire = (projet: SecretsDuProjet) => projet.regarder(false)
 const CODE = `const a = "${HASARD}"\n`
+const MASQUE = 'const a = "[valeur de SESSION masquée par Kua]"\n|'
 
 describe("kua completion cles", () => {
-  test("rien ne part avant la fin du premier parcours ; ensuite les valeurs du projet sont masquées tout de suite", async () => {
+  test("la première demande attend la fin du parcours et des lectures ; les valeurs du projet sont masquées dès elle", async () => {
     const projet = new SecretsDuProjet(creerProjet())
-    expect(projet.pourLaFrappe()).toBeUndefined()
-    await laisserLire(projet)
-    expect(partir(`${CODE}|`, projet.pourLaFrappe())).toBe('const a = "[valeur de SESSION masquée par Kua]"\n|')
-    expect(partir(`a = "${HASARD.slice(0, 12)}|"`, projet.pourLaFrappe())).toBeUndefined()
+    const porte = await projet.pourLaFrappe()
+    expect([projet.parcours, projet.lectures]).toEqual([1, 1])
+    expect(partir(`${CODE}|`, porte)).toBe(MASQUE)
+    expect(partir(`a = "${HASARD.slice(0, 12)}|"`, await projet.pourLaFrappe())).toBeUndefined()
   })
 
   test("pendant la frappe, les dossiers ne se parcourent pas à chaque fois ; un fichier connu, changé, se relit", async () => {
     const racine = creerProjet()
     const projet = new SecretsDuProjet(racine)
-    projet.pourLaFrappe()
-    await laisserLire(projet)
+    await projet.pourLaFrappe()
     const neuve = [...HASARD].reverse().join("")
     writeFileSync(path.join(racine, ".env"), `SESSION=${neuve}\nAUTRE=1\n`)
     for (let fois = 0; fois < 5; fois++) {
-      projet.pourLaFrappe()
+      await projet.pourLaFrappe()
       await laisserLire(projet)
     }
-    expect(partir(`a = "${neuve}"\n|`, projet.pourLaFrappe())).not.toContain(neuve)
+    expect(partir(`a = "${neuve}"\n|`, await projet.pourLaFrappe())).not.toContain(neuve)
     expect(projet.parcours).toBe(1)
   })
 
@@ -391,30 +391,69 @@ describe("kua completion cles", () => {
     const projet = new SecretsDuProjet(racine)
     const ailleurs = `${racine}-parti`
     renameSync(racine, ailleurs)
-    for (let fois = 0; fois < 2; fois++) {
-      expect(projet.pourLaFrappe()).toBeUndefined()
-      await laisserLire(projet)
-    }
+    for (let fois = 0; fois < 2; fois++) expect(await projet.pourLaFrappe()).toBeUndefined()
     expect(projet.parcours).toBe(2)
     renameSync(ailleurs, racine)
-    expect(projet.pourLaFrappe()).toBeUndefined()
-    await laisserLire(projet)
-    expect(partir(`${CODE}|`, projet.pourLaFrappe())).not.toContain(HASARD)
+    expect(partir(`${CODE}|`, await projet.pourLaFrappe())).toBe(MASQUE)
     // Un parcours qui échoue plus tard referme la porte.
     renameSync(racine, ailleurs)
     await projet.regarder(true)
-    expect(projet.pourLaFrappe()).toBeUndefined()
+    expect(await projet.pourLaFrappe()).toBeUndefined()
   })
 
   test("un disque trop lent est un échec ; un projet trop grand sert avec ce qui est trouvé", async () => {
     const lent = new SecretsDuProjet(creerProjet(), { duree: 0 })
-    lent.pourLaFrappe()
-    await laisserLire(lent)
-    expect(lent.pourLaFrappe()).toBeUndefined()
+    for (let fois = 0; fois < 2; fois++) {
+      expect(await lent.pourLaFrappe()).toBeUndefined()
+      await laisserLire(lent)
+    }
     const grand = new SecretsDuProjet(creerProjet(), { entrees: 0 })
-    grand.pourLaFrappe()
-    await laisserLire(grand)
-    expect(partir(`${CODE}|`, grand.pourLaFrappe())).not.toContain(HASARD)
+    expect(partir(`${CODE}|`, await grand.pourLaFrappe())).toBe(MASQUE)
+  })
+})
+
+describe("kua completion premiere", () => {
+  test("deux demandes ensemble dans un projet qui s'ouvre : servies toutes les deux, par un seul parcours", async () => {
+    const projet = new SecretsDuProjet(creerProjet())
+    const portes = await Promise.all([projet.pourLaFrappe(), projet.pourLaFrappe()])
+    expect(portes.map((porte) => partir(`${CODE}|`, porte))).toEqual([MASQUE, MASQUE])
+    await laisserLire(projet)
+    expect([projet.parcours, projet.lectures]).toEqual([1, 1])
+  })
+
+  test("un fichier dont la lecture ne finit pas : l'attente s'arrête et rien ne part ; lu enfin, la suite revient", async () => {
+    const projet = new SecretsDuProjet(creerProjet(), { duree: 500 })
+    const disque = Promise.withResolvers<void>()
+    const atteint = Promise.withResolvers<void>()
+    // Aucun système de fichiers ne se fige sur commande : la lecture d'un fichier est retenue ici.
+    const relireUn: (chemin: string) => Promise<void> = Reflect.get(projet, "relireUn").bind(projet)
+    Reflect.set(projet, "relireUn", async (chemin: string) => {
+      atteint.resolve()
+      await disque.promise
+      await relireUn(chemin)
+    })
+    const porte = projet.pourLaFrappe()
+    await atteint.promise
+    expect(await porte).toBeUndefined()
+    // La même lecture est encore en route : la demande suivante n'en lance pas une autre, et ne reste pas bloquée non plus.
+    expect(await projet.pourLaFrappe()).toBeUndefined()
+    expect([projet.parcours, projet.lectures]).toEqual([1, 0])
+    disque.resolve()
+    expect(partir(`${CODE}|`, await projet.pourLaFrappe())).toBe(MASQUE)
+  })
+
+  test("une fois le projet lu, la réponse n'attend pas une relecture, même si elle ne finit jamais", async () => {
+    const projet = new SecretsDuProjet(creerProjet(), { duree: 60_000 })
+    await projet.regarder()
+    let relectures = 0
+    projet.regarder = () => {
+      relectures++
+      return new Promise(() => {})
+    }
+    const tropTard = new Promise<string>((finir) => setImmediate(() => finir("a attendu")))
+    const rendu = await Promise.race([projet.pourLaFrappe(), tropTard])
+    expect(relectures).toBe(1)
+    expect(typeof rendu === "function" ? partir(`${CODE}|`, rendu) : rendu).toBe(MASQUE)
   })
 })
 
