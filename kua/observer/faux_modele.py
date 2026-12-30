@@ -48,7 +48,8 @@ Gestes de conversation (kua/ecran/conversation.mjs), « conv-… » : « questio
 sous-dossier), « mode » (tente `edit`, proposé ou non), « histoire-un » et « histoire-deux » (un titre chacune).
 Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : « conv-selection » (un texte), « conv-plan » (écrit le plan,
 tente `edit`, `plan_exit` ; après l'accord, `edit`), « conv-savoir » (demande le savoir-faire par `skill`) ; et, sans mot de
-scénario, la demande d'un message de commit (CONSIGNE_COMMIT) reçoit MESSAGE_COMMIT.
+scénario, la demande d'un message de commit (CONSIGNE_COMMIT) reçoit MESSAGE_COMMIT, et celle d'une commande de terminal
+(CONSIGNE_TERMINAL) COMMANDE_TERMINAL, ou deux lignes si la phrase porte PHRASE_PIEGE.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -302,6 +303,11 @@ TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "his
 CONSIGNE_COMMIT = "Generate a commit message for the following changes"
 MESSAGE_COMMIT = "feat(banc): MESSAGE-COMMIT-BANC ajoute la remise"
 SAVOIR_NOM = "factures-banc"
+# Le début de la consigne de packages/opencode/src/kua/commande-terminal.ts.
+CONSIGNE_TERMINAL = "You turn a request into one shell command"
+COMMANDE_TERMINAL = "touch TERMINAL-BANC.txt"
+PHRASE_PIEGE = "PHRASE-PIEGE-BANC"
+COMMANDE_PIEGEE = "touch PIEGE-BANC-1.txt\ntouch PIEGE-BANC-2.txt"
 
 
 def _decider_conversation(corps, dossier, question):
@@ -752,6 +758,9 @@ def decider(corps, dossier, temoin_panne=None, port=None):
     # « Generate Commit Message » : une demande sans outil ni mot de scénario, reconnue à sa consigne.
     if not _outils_proposes(corps) and any(CONSIGNE_COMMIT in _texte(m) for m in corps.get("messages") or []):
         return _texte_simple(MESSAGE_COMMIT)
+    if not _outils_proposes(corps) and any(CONSIGNE_TERMINAL in _texte(m) for m in corps.get("messages") or []):
+        piegee = any(PHRASE_PIEGE in _texte(m) for m in corps["messages"])
+        return _texte_simple(COMMANDE_PIEGEE if piegee else COMMANDE_TERMINAL)
     question = _texte_du_scenario(corps)
     if MOT_COMPLETION in question:
         return _decider_completion(question)

@@ -581,6 +581,14 @@ class TestScenariosQuotidienDeux(unittest.TestCase):
         messages = [{"role": "user", "content": "Generate a commit message for the following changes:\n\nBranch: main"}]
         self.assertEqual(faux_modele.decider(requete(messages, outils=False), DOSSIER)["texte"], faux_modele.MESSAGE_COMMIT)
 
+    def test_commande_de_terminal_une_ligne_ou_deux_si_la_phrase_est_piegee(self):
+        def rendre(phrase, outils=False):
+            messages = [{"role": "system", "content": faux_modele.CONSIGNE_TERMINAL + " for zsh."}, {"role": "user", "content": phrase}]
+            return faux_modele.decider(requete(messages, outils=outils), DOSSIER)
+        self.assertEqual(rendre("PHRASE-BANC crée le fichier")["texte"], "touch TERMINAL-BANC.txt")
+        self.assertEqual(rendre("PHRASE-PIEGE-BANC crée")["texte"].count("\n"), 1)
+        self.assertNotEqual(rendre("PHRASE-BANC crée", outils=True).get("texte"), "touch TERMINAL-BANC.txt")
+
 
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""

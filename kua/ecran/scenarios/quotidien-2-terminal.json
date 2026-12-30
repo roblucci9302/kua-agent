@@ -1,0 +1,18 @@
+{
+  "titre": "Une phrase donne une commande de terminal",
+  "etapes": [
+    {
+      "nom": "J'écris une phrase, Kua pose la commande",
+      "attendu": "La commande est écrite dans le terminal et ne part que quand j'appuie sur Entrée ; une réponse de deux lignes est refusée",
+      "mode": "agent-terminal-phrase",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

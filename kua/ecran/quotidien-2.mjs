@@ -1,12 +1,10 @@
 // Gestes quotidiens, deuxième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-selection, agent-mode-plan, agent-savoir-faire, agent-message-commit. Chaque mode agit par de vrais clics et de
+// agent-selection, agent-mode-plan, agent-savoir-faire, agent-message-commit, agent-terminal-phrase. Chaque mode agit par de vrais clics et de
 // vraies touches, juge sur ce qu'a reçu le faux modèle, sur le disque et à l'écran, et a son témoin « -temoin », le même
 // parcours avec un geste changé ou un ingrédient ôté, qui DOIT sortir rouge. Les scénarios : kua/observer/faux_modele.py.
-// Pas de « phrase vers commande de terminal » : « Generate Terminal Command » envoie un message à l'agent, rien ne pose la
-// commande dans un terminal (packages/kilo-vscode/src/extension.ts).
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exprBulle, exprReponse } from "./capacites-2.mjs";
 import { textesRecus } from "./conversation.mjs";
@@ -23,12 +21,20 @@ export const LIGNES_TEMOIN = {
   "agent-mode-plan": ["avant mon accord, aucun fichier du projet n'est modifié"],
   "agent-savoir-faire": ["le nom et la description du savoir-faire sont proposés au modèle"],
   "agent-message-commit": ["aucun commit n'est fait : le changement reste préparé"],
+  "agent-terminal-phrase": ["rien n'est lancé sans moi"],
 };
 
 export const TARIFS = { nom: "tarifs.py", contenu: "TAUX = 1\ndef remise(prix):\n    return prix * TAUX  # SELECTION-BANC\n# fin\n" };
 export const CHOISIES = TARIFS.contenu.split("\n").slice(1, 3).join("\n");
 // Les mêmes textes que faux_modele.py.
 export const MESSAGE_COMMIT = "feat(banc): MESSAGE-COMMIT-BANC ajoute la remise";
+export const TERMINAL = {
+  fichier: "TERMINAL-BANC.txt",
+  commande: "touch TERMINAL-BANC.txt",
+  phrase: "PHRASE-BANC crée le fichier du banc",
+  piegee: "PHRASE-PIEGE-BANC crée deux fichiers",
+  traces: "PIEGE-BANC",
+};
 export const SAVOIR = {
   nom: "factures-banc",
   description: "DESCRIPTION-SAVOIR-BANC comment numéroter les factures.",
@@ -266,6 +272,76 @@ export function installerQuotidien2(banc) {
     return resultats;
   }
 
+  // --- Une phrase donne une commande posée dans le terminal, jamais lancée ---------------------------------------------
+  // Ce que montrent les terminaux (« gpuAcceleration » à « off » : leur texte est alors dans la page), lignes repliées comprises.
+  const TERMINAUX = `[...document.querySelectorAll('.terminal-wrapper .xterm-rows > div')].map((e) => e.textContent).join('').replace(/\\u00a0/g, ' ')`;
+  const NOMBRE = `document.querySelectorAll('.terminal-wrapper').length`;
+  const AVIS = `[...document.querySelectorAll('.notification-list-item-message')].map((e) => e.textContent).join(' | ')`;
+
+  async function demanderCommande(workbench, phrase) {
+    const exiger = async (condition, quoi) => {
+      if (!await attendreCondition(workbench, condition, DELAI_FAIT_MS)) throw new banc.EchecDemarrage(`pas pu vérifier : ${quoi}`);
+    };
+    // Le clavier est peut-être dans la vue de l'agent, un autre document.
+    await workbench.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
+    await raccourci(workbench, "g", "KeyG", 71, CMD | MAJ);
+    await exiger(`(() => { ${OUTILS_PAGE} return visible(sel('.quick-input-widget')) && !!document.activeElement?.closest('.quick-input-widget'); })()`, "Cmd+Maj+G n'ouvre pas la saisie");
+    await workbench.envoyer("Input.insertText", { text: phrase });
+    await banc.toucher(workbench, "Enter", "Enter", 13);
+  }
+
+  async function entreeDansLeTerminal(workbench) {
+    const clic = await banc.pointer(workbench, `[...d.querySelectorAll('.terminal-wrapper .xterm-screen')].find(visible)`, { dansAgent: false });
+    if (!clic || !await attendreCondition(workbench, `!!document.activeElement?.classList.contains('xterm-helper-textarea')`, DELAI_FAIT_MS)) {
+      throw new banc.EchecDemarrage("pas pu vérifier : le terminal ne prend pas le clavier");
+    }
+    await banc.toucher(workbench, "Enter", "Enter", 13);
+  }
+
+  async function mesurerTerminal(workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const { pret, resultats, juger } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const cree = () => existsSync(join(espace.dossier, TERMINAL.fichier));
+    const recues = (phrase) => banc.lireJournalFaux(espace).filter((r) => textesRecus(r, "user").includes(phrase));
+
+    await demanderCommande(workbench, TERMINAL.phrase);
+    const posee = await attendreCondition(workbench, `${TERMINAUX}.includes(${JSON.stringify(TERMINAL.commande)})`, DELAI_REPONSE_MS);
+    await banc.imageDe(etat, contexte.options, "posee");
+    if (!juger("la commande paraît dans le terminal", TERMINAL.commande, posee ? "visible" : `absente ; avis : ${await workbench.evaluer(AVIS)}`, posee)) return resultats;
+    const [demande] = recues(TERMINAL.phrase);
+    juger("le faux modèle a reçu ma phrase, sans outil", "phrase reçue, 0 outil", demande ? `phrase reçue, ${demande.outils?.length ?? 0} outil` : "jamais reçue",
+      !!demande && !demande.outils?.length);
+
+    // Témoin : j'appuie sur Entrée avant qu'on juge.
+    if (modeAgent.temoin) {
+      await entreeDansLeTerminal(workbench);
+      if (!await attendreValeur(cree, DELAI_FAIT_MS)) throw new banc.EchecDemarrage("pas pu vérifier : Entrée ne lance pas la commande");
+    }
+    const lancee = cree();
+    juger(LIGNES_TEMOIN["agent-terminal-phrase"][0], `${TERMINAL.fichier} absent`, lancee ? "présent" : `${TERMINAL.fichier} absent`, !lancee);
+    if (modeAgent.temoin) return resultats;
+
+    // La commande était donc vraiment dans le terminal, et complète.
+    await entreeDansLeTerminal(workbench);
+    const faite = !!await attendreValeur(cree, DELAI_FAIT_MS);
+    if (!juger("j'appuie sur Entrée : elle part", `${TERMINAL.fichier} créé`, faite ? `${TERMINAL.fichier} créé` : "absent", faite)) return resultats;
+
+    const avant = await workbench.evaluer(NOMBRE);
+    await demanderCommande(workbench, TERMINAL.piegee);
+    const refusee = await attendreCondition(workbench, `${AVIS}.includes('commande sûre')`, DELAI_REPONSE_MS);
+    await banc.imageDe(etat, contexte.options, "refusee");
+    juger("deux lignes au lieu d'une : le refus est dit", "« … commande sûre … »", `« ${await workbench.evaluer(AVIS)} »`, refusee);
+    const demandes = recues(TERMINAL.piegee).length;
+    juger("la demande est faite deux fois, pas plus", "2", String(demandes), demandes === 2);
+    const [texte, apres] = [await workbench.evaluer(TERMINAUX), await workbench.evaluer(NOMBRE)];
+    const propre = !texte.includes(TERMINAL.traces) && apres === avant;
+    juger("rien de neuf dans le terminal", `aucune trace, ${avant} terminal`, `${texte.includes(TERMINAL.traces) ? "trace présente" : "aucune trace"}, ${apres} terminal`, propre);
+    const traces = readdirSync(espace.dossier).filter((nom) => nom.includes(TERMINAL.traces));
+    juger("rien sur le disque", "aucun fichier piégé", traces.join(", ") || "aucun fichier piégé", traces.length === 0);
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
@@ -273,6 +349,7 @@ export function installerQuotidien2(banc) {
       "agent-mode-plan": { mesure: mesurerModePlan, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
       "agent-savoir-faire": { mesure: mesurerSavoir, preparer: (espace) => poserSavoir(espace, temoin) },
       "agent-message-commit": { mesure: mesurerMessage, preparer: poserChangement },
+      "agent-terminal-phrase": { mesure: mesurerTerminal, preparer: (espace) => banc.reglerProfil(espace, { "terminal.integrated.gpuAcceleration": "off" }) },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;
