@@ -176,6 +176,15 @@ describe("kua mesure completion", () => {
     LONG,
   )
 
+  test("le juge lit aussi le fichier du coureur, où les réponses sont sous « demandes »", () => {
+    const reponses = path.join(RACINE, "coureur.json")
+    const sortie = path.join(RACINE, "verdicts-coureur.json")
+    writeFileSync(reponses, JSON.stringify({ modele: "faux", demandes: [texte("py-01", "")] }))
+    const fait = spawnSync(process.execPath, [path.join(import.meta.dir, "../juger.mjs"), reponses, sortie], { encoding: "utf8" })
+    expect(fait.status).toBe(0)
+    expect(JSON.parse(readFileSync(sortie, "utf8")).find((ligne: { id: string }) => ligne.id === "py-01").verdict).toBe("rien")
+  })
+
   test("le résumé compte, prend la médiane, le neuvième décile, les rapides et le coût moyen", () => {
     const resume = resumer([
       { verdict: "juste", ms: 300, nanodollars: 20 },
