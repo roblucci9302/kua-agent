@@ -97,6 +97,7 @@ jobs:
         kua reprise reglages hote >=6
         kua completion editeur : demande >=11
         kua completion editeur : secrets >=6
+        kua completion ignores >=8
         kua completion editeur : dossier non approuve >=1
         kua completion editeur : eteinte >=3
         kua completion editeur : cadence >=11
@@ -271,6 +272,7 @@ jobs:
         ./test/kua/premiere-demande.test.ts
         ./test/kua/demande-legere.test.ts
         ./test/kua/completion.test.ts ./test/kua/completion-moteur.test.ts
+        ./test/kua/completion-cles.test.ts
         ./test/kua/consignes-modele.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
@@ -312,7 +314,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "160"
+      FICHIERS_MOTEUR_ATTENDUS: "161"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -373,6 +375,8 @@ jobs:
         kua completion moteur : suite >=16
         kua completion moteur : secrets >=5
         kua completion moteur : nettoyage >=11
+        kua completion cles >=21
+        kua completion mesure >=1
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

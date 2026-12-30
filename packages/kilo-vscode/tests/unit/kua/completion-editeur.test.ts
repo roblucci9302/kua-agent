@@ -803,6 +803,108 @@ describe("kua completion editeur : secrets", () => {
   })
 })
 
+describe("kua completion ignores", () => {
+  /** Ouvre ces fichiers l'un après l'autre, chacun avec son propre texte, et rend ceux dont la demande est partie. */
+  async function partis(fenetre: Awaited<ReturnType<typeof ouvrirFenetre>>, ...fichiers: string[]) {
+    const avant = fenetre.completes().length
+    for (const [rang, fichier] of fichiers.entries()) await fenetre.proposer(fichier, `const a${avant}_${rang} = |`)
+    return fenetre.completes().slice(avant)
+  }
+  /** Avec une liste à lui, Kilo ne lit plus `.gitignore` : ce qui suit ne tient qu'à nous. */
+  const DE_KILO = { ".kilocodeignore": "dist/\n" }
+
+  it("les deux listes présentes : chacune écarte ses fichiers", async () => {
+    const racine = creerProjet({ ...DE_KILO, ".gitignore": "prive/\n*.local.ts\n", "dist/b.ts": "", "prive/b.ts": "", "src/b.local.ts": "" })
+    const fenetre = await ouvrirFenetre(racine)
+    expect(await partis(fenetre, "dist/b.ts", "prive/b.ts", "src/b.local.ts", "a.ts")).toEqual(["a.ts"])
+  })
+
+  it("une exception de l'une ne rouvre pas ce que l'autre ferme", async () => {
+    for (const [ferme, ouvre] of [[".gitignore", ".kilocodeignore"], [".kilocodeignore", ".gitignore"]] as const) {
+      const racine = creerProjet({ [ferme]: "b.ts\n", [ouvre]: "!b.ts\nc.ts\n", "b.ts": "", "c.ts": "" })
+      expect(await partis(await ouvrirFenetre(racine), "b.ts", "c.ts", "a.ts")).toEqual(["a.ts"])
+    }
+  })
+
+  it("la liste d'un sous-dossier compte, depuis lui ; elle ne rouvre pas un dossier ignoré plus haut", async () => {
+    const racine = creerProjet({
+      ...DE_KILO,
+      ".gitignore": "prive/\n*.gen.ts\n",
+      "app/.gitignore": "/b.ts\n!garde.gen.ts\n",
+      "app/b.ts": "",
+      "app/sous/b.ts": "",
+      "app/garde.gen.ts": "",
+      "app/autre.gen.ts": "",
+      "prive/.gitignore": "!b.ts\n!*\n",
+      "prive/b.ts": "",
+    })
+    const fenetre = await ouvrirFenetre(racine)
+    const fichiers = ["app/b.ts", "app/autre.gen.ts", "prive/b.ts", "app/sous/b.ts", "app/garde.gen.ts"]
+    expect(await partis(fenetre, ...fichiers)).toEqual(["app/sous/b.ts", "app/garde.gen.ts"])
+  })
+
+  it("une liste écrite, changée ou effacée après l'ouverture compte à la frappe suivante", async () => {
+    const racine = creerProjet({ ...DE_KILO, "b.ts": "" })
+    const fenetre = await ouvrirFenetre(racine)
+    const liste = path.join(racine, ".gitignore")
+    expect(await partis(fenetre, "b.ts")).toEqual(["b.ts"])
+    fs.writeFileSync(liste, "b.ts\n")
+    expect(await partis(fenetre, "b.ts", "a.ts")).toEqual(["a.ts"])
+    fs.writeFileSync(liste, "# plus rien ici\n")
+    expect(await partis(fenetre, "b.ts")).toEqual(["b.ts"])
+    fs.writeFileSync(liste, "/b.ts\n")
+    expect(await partis(fenetre, "b.ts")).toEqual([])
+    fs.rmSync(liste)
+    expect(await partis(fenetre, "b.ts")).toEqual(["b.ts"])
+  })
+
+  it("un fichier ignoré pendant le délai de frappe : rien ne part", async () => {
+    const racine = creerProjet({ ...DE_KILO, "b.ts": "" })
+    const { scene, completes, proposer } = await ouvrirFenetre(racine)
+    // La première demande part sans délai, les suivantes attendent une pause.
+    expect(await proposer("a.ts", "const a = |")).toEqual(["1"])
+    const controle = Promise.withResolvers<void>()
+    scene.surCommande = controle.resolve
+    const attente = proposer("b.ts", "const b = |")
+    await Promise.race([controle.promise, attente])
+    fs.writeFileSync(path.join(racine, ".gitignore"), "b.ts\n")
+    expect(await attente).toEqual([])
+    expect(completes()).toEqual(["a.ts"])
+  })
+
+  it("un lien vers un fichier ignoré est ignoré, comme un lien ignoré vers un fichier ordinaire", async () => {
+    const racine = creerProjet({ ...DE_KILO, ".gitignore": "prive/\nlien-ignore.ts\n", "prive/b.ts": "" })
+    fs.symlinkSync("prive/b.ts", path.join(racine, "lien.ts"))
+    fs.symlinkSync("a.ts", path.join(racine, "lien-ignore.ts"))
+    fs.symlinkSync("a.ts", path.join(racine, "lien-permis.ts"))
+    const fenetre = await ouvrirFenetre(racine)
+    expect(await partis(fenetre, "lien.ts", "lien-ignore.ts", "lien-permis.ts")).toEqual(["lien-permis.ts"])
+  })
+
+  it("une liste illisible : aucune demande, jusqu'à ce qu'elle se lise", async () => {
+    const racine = creerProjet({ ...DE_KILO, "app/b.ts": "" })
+    const liste = path.join(racine, "app/.gitignore")
+    // Un dossier de ce nom : il existe, et ne se lit pas.
+    fs.mkdirSync(liste)
+    const fenetre = await ouvrirFenetre(racine)
+    expect(await partis(fenetre, "app/b.ts", "a.ts")).toEqual(["a.ts"])
+    fs.rmdirSync(liste)
+    expect(await partis(fenetre, "app/b.ts")).toEqual(["app/b.ts"])
+  })
+
+  it("accents, majuscules et marque d'encodage ne font passer aucun fichier ignoré", async () => {
+    const racine = creerProjet({
+      ...DE_KILO,
+      ".gitignore": "\uFEFFb.ts\nprive\u0301e/\n*.cle.ts\n!C.cle.ts\n",
+      "b.ts": "",
+      "priv\u00e9e/b.ts": "",
+      "c.cle.ts": "",
+    })
+    const fenetre = await ouvrirFenetre(racine)
+    expect(await partis(fenetre, "b.ts", "priv\u00e9e/b.ts", "c.cle.ts", "a.ts")).toEqual(["a.ts"])
+  })
+})
+
 describe("kua completion editeur : dossier non approuve", () => {
   it("rien ne part d'un dossier non approuvé ; une fois approuvé, la suite vient", async () => {
     const { completes, proposer } = await ouvrirFenetre(creerProjet())
