@@ -14,6 +14,7 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { Permission } from "@/permission"
 import { SessionPrompt } from "@/session/prompt"
+import type { SessionID } from "@/session/schema"
 import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { provideTmpdirServer } from "../fixture/fixture"
@@ -184,6 +185,59 @@ describe("kua accord d'un travail arrêté", () => {
               { carte: premiere.id, reponse: "reject" },
               { carte: seconde.id, reponse: "once" },
             ])
+          }),
+        { config },
+      ),
+    30000,
+  )
+
+  const demande = (sessionID: SessionID, signal: AbortSignal) => ({
+    sessionID,
+    permission: "bash",
+    patterns: ["echo tard"],
+    metadata: {},
+    always: [],
+    ruleset: [{ permission: "bash", pattern: "*", action: "ask" as const }],
+    signal,
+  })
+
+  it.live(
+    "déjà arrêté, un travail ne pose plus de carte",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const permission = yield* Permission.Service
+            const { id } = yield* (yield* Session.Service).create({ title: "TARD" })
+            const issue = yield* permission.ask(demande(id, AbortSignal.abort())).pipe(Effect.exit)
+            expect(Exit.isFailure(issue)).toBe(true)
+            expect(yield* permission.list()).toEqual([])
+          }),
+        { config },
+      ),
+    30000,
+  )
+
+  it.live(
+    "un accord donné au même instant que l'arrêt ne vaut plus",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const permission = yield* Permission.Service
+            const { id } = yield* (yield* Session.Service).create({ title: "ENSEMBLE" })
+            const travail = new AbortController()
+            const attente = yield* permission.ask(demande(id, travail.signal)).pipe(Effect.forkScoped)
+            const carte = yield* laCarte("echo tard")
+            yield* Effect.all(
+              [
+                permission.reply({ requestID: carte.id, reply: "once", interactive: true }).pipe(Effect.ignore),
+                Effect.sync(() => travail.abort()),
+              ],
+              { concurrency: "unbounded" },
+            )
+            expect(Exit.isFailure(yield* Fiber.await(attente))).toBe(true)
+            expect(yield* permission.list()).toEqual([])
           }),
         { config },
       ),

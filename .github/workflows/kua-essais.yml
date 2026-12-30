@@ -293,6 +293,7 @@ jobs:
         ./test/kua/recherche-accents.test.ts
         ./test/kua/commande-terminal.test.ts
         ./test/kua/accord-coupe.test.ts
+        ./test/kua/recall-accord.test.ts
         ./test/kua/titre-premier-message.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
@@ -334,7 +335,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "168"
+      FICHIERS_MOTEUR_ATTENDUS: "169"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -406,7 +407,8 @@ jobs:
         kua historique contenu : moteur >=10
         kua historique contenu : accents >=2
         kua commande de terminal, moteur >=11
-        kua accord d'un travail arrêté >=3
+        kua accord d'un travail arrêté >=5
+        kua recherche de l'agent dans les conversations >=3
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts
