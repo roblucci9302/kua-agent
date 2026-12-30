@@ -17,7 +17,7 @@ export function remplacee(sessionID: SessionID) {
   )
 }
 
-/** Vrai si ce tour, fini, l'a été par un clic : ce qu'il laissait en plan n'est pas un obstacle pour la mission. */
+/** Vrai si ce tour, fini, l'a été par un clic : la mission n'a pas de résultat à y juger. */
 export function coupe(sessionID: SessionID, cible: MessageID) {
   return marques.get(sessionID)?.cible === cible
 }

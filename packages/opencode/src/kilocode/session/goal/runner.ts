@@ -25,7 +25,7 @@ import { SessionDrain } from "../drain"
 import { KiloSessionPrompt } from "../prompt"
 import { KiloSessionPromptQueue } from "../prompt-queue"
 import { isRecord } from "@/util/record"
-import { coupe } from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
+import { coupe, remplacee } from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
 
 export namespace Goal {
   export type Action = "start" | "resume"
@@ -132,6 +132,8 @@ export namespace Goal {
       if (!isRecord(data) || typeof data.sessionID !== "string") return
       const state = owned.get(SessionID.make(data.sessionID))
       if (!state) return
+      // kua_change: what « Envoyer maintenant » cuts short is neither a refusal nor a failure of this turn
+      if (remplacee(id)) return
       const base = KiloSessionPromptQueue.active(SessionID.make(data.sessionID))
       const active = base && state.bases.has(base)
       if (matches(event, Permission.Event.Replied)) {
@@ -477,8 +479,8 @@ export namespace Goal {
               // goal turn still wins, matching the documented pause rules.
               const preempted = KiloSessionPromptQueue.consumeSuperseded(input.id, messageID)
               yield* drain.wait(input.id).pipe(Effect.raceFirst(input.cancelled))
-              // kua_change: a turn cut short by « Envoyer maintenant » leaves a tool behind, which blocks nothing
-              if (preempted && coupe(input.id, messageID)) return { run: true }
+              // kua_change: a turn cut short by « Envoyer maintenant » has no result to judge; what came before the click counts
+              if (preempted && coupe(input.id, messageID) && !cycle.blocked() && !cycle.failed()) return { run: true }
               if (cycle.blocked()) {
                 yield* settle(
                   "blocked",
