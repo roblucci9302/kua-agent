@@ -50,6 +50,8 @@ Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : « conv-select
 tente `edit`, `plan_exit` ; après l'accord, `edit`), « conv-savoir » (demande le savoir-faire par `skill`) ; et, sans mot de
 scénario, la demande d'un message de commit (CONSIGNE_COMMIT) reçoit MESSAGE_COMMIT, et celle d'une commande de terminal
 (CONSIGNE_TERMINAL) COMMANDE_TERMINAL, ou deux lignes si la phrase porte PHRASE_PIEGE.
+Gestes quotidiens, troisième série (kua/ecran/quotidien-3.mjs) : « conv-mentions », « conv-perso » et « conv-onglet » (un texte),
+« conv-ignorer » (lit cache-banc.txt puis voisin-banc.txt), « conv-relire » (`git diff` par `bash`, puis un texte).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -296,7 +298,10 @@ MORCEAUX_RETENUS = ["ATTENTE-UN-BANC Je commence. ", "ATTENTE-FIN J'ai fini."]
 ATTENTE_RETENUE_S = 60
 TITRES_CONVERSATION = {"histoire-un": "Banc girafe", "histoire-deux": "Banc pingouin"}
 TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "histoire-un": "PREMIERE-BANC C'est noté.",
-                       "histoire-deux": "SECONDE-BANC C'est noté."}
+                       "histoire-deux": "SECONDE-BANC C'est noté.",
+                       # Gestes quotidiens, troisième série (kua/ecran/quotidien-3.mjs).
+                       "mentions": "MENTIONS-BANC J'ai lu ce que vous citez.", "perso": "PERSO-BANC Consignes reçues.",
+                       "onglet": "ONGLET-BANC Bien reçu."}
 
 
 # Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : mêmes textes que le banc.
@@ -330,6 +335,15 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("read", {"filePath": os.path.join(dossier, "module", "donnees.py")}, outils)
         return _texte_simple("REGLES-BANC J'ai lu le module.")
+    if nom == "ignorer":
+        lus = ("cache-banc.txt", "voisin-banc.txt")
+        if fait < len(lus):
+            return _outil("read", {"filePath": os.path.join(dossier, lus[fait])}, outils)
+        return _texte_simple("IGNORE-BANC J'ai fait mes deux lectures.")
+    if nom == "relire":
+        if not fait:
+            return _outil("bash", {"command": "git diff", "workdir": dossier, "description": "Voit le changement"}, outils)
+        return _texte_simple("RELECTURE-BANC La remise ajoutée n'a pas de borne.")
     if nom == "selection":
         return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
     if nom == "plan":

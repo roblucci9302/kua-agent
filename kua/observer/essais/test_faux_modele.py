@@ -590,6 +590,28 @@ class TestScenariosQuotidienDeux(unittest.TestCase):
         self.assertNotEqual(rendre("PHRASE-BANC crée", outils=True).get("texte"), "touch TERMINAL-BANC.txt")
 
 
+class TestScenariosQuotidienTrois(unittest.TestCase):
+    def decider(self, mot, resultats=()):
+        messages = [{"role": "user", "content": "kua-scenario:conv-" + mot + " suite"}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in ("bash", "read")]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_ignorer_lit_le_fichier_cache_puis_le_voisin(self):
+        lus = [os.path.basename(self.decider("ignorer", ["x"] * n)["arguments"]["filePath"]) for n in range(2)]
+        self.assertEqual(lus, ["cache-banc.txt", "voisin-banc.txt"])
+        self.assertIn("IGNORE-BANC", self.decider("ignorer", ["x", "y"])["texte"])
+
+    def test_relire_demande_les_differences_puis_repond(self):
+        self.assertEqual(self.decider("relire")["arguments"]["command"], "git diff")
+        self.assertIn("RELECTURE-BANC", self.decider("relire", ["diff"])["texte"])
+
+    def test_mentions_mode_et_onglets_rendent_leur_texte(self):
+        for mot, marque in (("mentions", "MENTIONS-BANC"), ("perso", "PERSO-BANC"), ("onglet", "ONGLET-BANC")):
+            self.assertIn(marque, self.decider(mot)["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 

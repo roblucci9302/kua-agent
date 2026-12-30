@@ -421,6 +421,8 @@ Ajouté :
 - **Menu des modes** (`webview-ui/src/components/shared/ModeSwitcher.tsx`, `kua_change`) : son infobulle se désactive au lieu de changer
   de forme. Au démarrage, les raccourcis arrivent après l'écran : le bouton était reconstruit et son menu, ouvert, se refermait seul.
   Essai : `tests/unit/kua/menu-modes.test.ts`.
+- **Liste ouverte par « @ »** : noms et détails traduits, et trouvés par leurs mots français (`webview-ui/src/kua/mentions.ts`), appelés
+  dans `components/chat/PromptInput.tsx` et `hooks/file-mention-utils.ts` (`kua_change`). Essai : `tests/unit/kua/mentions.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
   (`estCheminDeSecrets`, `secrets.ts`). Elle se dit complétion à la passerelle (`x-kua-usage`), qui ne sert alors qu'un modèle économique. Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).

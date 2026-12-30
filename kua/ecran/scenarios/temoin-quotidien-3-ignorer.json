@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (ignorer) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : sans .kilocodeignore",
+      "attendu": "ROUGE sur « le contenu du fichier exclu n'arrive jamais au faux modèle »",
+      "mode": "agent-ignorer-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

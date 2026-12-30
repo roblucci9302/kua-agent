@@ -41,6 +41,7 @@ import { SessionIssues } from "./SessionIssues"
 import { useLanguage } from "../../context/language"
 import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { texteKua } from "../../kua/textes" // kua_change: textes traduits
+import { texteMention } from "../../kua/mentions" // kua_change: noms traduits de la liste « @ »
 import { useVSCode } from "../../context/vscode"
 import { useConfig } from "../../context/config"
 import { recommend, type ManagerContext } from "../../utils/shortcut-hint"
@@ -206,12 +207,13 @@ const MENTION_MODEL_TRIGGER = "mention-model"
 function MentionItemContent(props: { item: MentionResult }) {
   const item = props.item
   const language = useLanguage()
+  const texte = () => texteMention(item.type, language.locale()) // kua_change: noms traduits de la liste « @ »
   if (item.type === "terminal")
     return (
       <>
         <Icon name="console" class="file-mention-icon" />
-        <span class="file-mention-name">{item.label}</span>
-        <span class="file-mention-dir">{item.description}</span>
+        <span class="file-mention-name">{texte()?.nom ?? item.label /* kua_change */}</span>
+        <span class="file-mention-dir">{texte()?.detail ?? item.description /* kua_change */}</span>
       </>
     )
   if (item.type === "git-changes" || item.type === "worktrees")
@@ -219,10 +221,10 @@ function MentionItemContent(props: { item: MentionResult }) {
       <>
         <Icon name="branch" class="file-mention-icon" />
         <span class="file-mention-name">
-          {item.type === "worktrees" ? language.t("prompt.worktrees.title") : item.label}
+          {item.type === "worktrees" ? language.t("prompt.worktrees.title") : (texte()?.nom ?? item.label) /* kua_change */}
         </span>
         <span class="file-mention-dir">
-          {item.type === "worktrees" ? language.t("prompt.worktrees.search") : item.description}
+          {item.type === "worktrees" ? language.t("prompt.worktrees.search") : (texte()?.detail ?? item.description) /* kua_change */}
         </span>
       </>
     )
@@ -230,16 +232,16 @@ function MentionItemContent(props: { item: MentionResult }) {
     return (
       <>
         <Icon name="history" class="file-mention-icon" />
-        <span class="file-mention-name">{item.label}</span>
-        <span class="file-mention-dir">{item.description}</span>
+        <span class="file-mention-name">{texte()?.nom ?? item.label /* kua_change */}</span>
+        <span class="file-mention-dir">{texte()?.detail ?? item.description /* kua_change */}</span>
       </>
     )
   if (item.type === "model")
     return (
       <>
         <Icon name="models" class="file-mention-icon" />
-        <span class="file-mention-name">{item.label}</span>
-        <span class="file-mention-dir">{item.description}</span>
+        <span class="file-mention-name">{texte()?.nom ?? item.label /* kua_change */}</span>
+        <span class="file-mention-dir">{texte()?.detail ?? item.description /* kua_change */}</span>
       </>
     )
   if (item.type === "session")
@@ -257,8 +259,8 @@ function MentionItemContent(props: { item: MentionResult }) {
     return (
       <>
         <Icon name="folder" class="file-mention-icon" />
-        <span class="file-mention-name">{item.label}</span>
-        <span class="file-mention-dir">{item.description}</span>
+        <span class="file-mention-name">{texte()?.nom ?? item.label /* kua_change */}</span>
+        <span class="file-mention-dir">{texte()?.detail ?? item.description /* kua_change */}</span>
       </>
     )
   return (
@@ -1978,7 +1980,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     }
 
     const gitFile = await git.resolveAttachment(message, id, context).catch((err: Error) => {
-      showToast({ variant: "error", title: "Git changes unavailable", description: err.message })
+      showToast({ variant: "error", title: texteKua(language.locale(), "kua.mentions.gitIndisponible") ?? "" /* kua_change */, description: err.message })
       return undefined
     })
     if (hasGit() && hasGitChangesMention(message) && !gitFile) {

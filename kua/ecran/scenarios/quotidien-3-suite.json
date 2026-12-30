@@ -1,0 +1,24 @@
+{
+  "titre": "Mode du projet et relecture",
+  "etapes": [
+    {
+      "nom": "Je choisis un mode du projet",
+      "attendu": "Ses consignes arrivent au modèle",
+      "mode": "agent-mode-personnalise",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je fais relire mon changement par /review",
+      "attendu": "La relecture paraît, aucun fichier modifié",
+      "mode": "agent-relire",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
