@@ -1021,8 +1021,8 @@ Modifié :
     écarte tout. Le contrôle de Kilo (`FileIgnoreController`) est inchangé et s'ajoute. Limites : ni `.git/info/exclude`, ni la liste
     globale de Git, ni un `.gitignore` au-dessus du dossier ouvert ; un dossier ignoré par la racine et rouvert par un
     sous-dossier reste écarté.
-    La pause et le nombre de réponses vivantes se règlent par le code seulement (`Cadence`, pour la mesure
-    `tests/unit/kua/completion-attente/`) ; sans réglage, rien ne change.
+    Pause de frappe fixe de 100 ms (`PAUSE_MS`) au lieu de celle de Kilo, égale au temps de réponse moyen ; choisie et gardée par
+    `tests/unit/kua/completion-attente/`.
     Deux demandes en route au plus par fenêtre (`src/kua/completion-cadence.ts`) : une partie n'est pas coupée, après 2 s sa
     réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Une frappe qui
     prolonge une demande en route l'attend ; la dernière repart si la réponse ne lui donne rien. La même position n'est pas

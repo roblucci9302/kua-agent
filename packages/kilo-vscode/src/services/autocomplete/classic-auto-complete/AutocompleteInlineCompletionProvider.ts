@@ -509,12 +509,12 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
   ): Promise<void> {
     return enRoute.promise
   }
-  // kua_change: end
 
-  /** La pause avant de demander. */
+  /** La pause avant de demander : src/kua/completion.ts a la sienne. */
   protected pauseAvantDemande(): number {
-    return this.debounceDelayMs // kua_change: réglable par src/kua/completion.ts
+    return this.debounceDelayMs
   }
+  // kua_change: end
 
   /**
    * Debounced fetch with leading edge execution and pending request reuse.

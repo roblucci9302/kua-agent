@@ -6,7 +6,7 @@ import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"
 import * as vscode from "vscode"
-import { enregistrerCompletion, type Cadence } from "../../../../src/kua/completion"
+import { enregistrerCompletion } from "../../../../src/kua/completion"
 import { shouldSkipAutocomplete } from "../../../../src/services/autocomplete/classic-auto-complete/contextualSkip"
 import { lireTrous } from "../../../../../../kua/completion/trous.mjs"
 
@@ -91,8 +91,8 @@ type Interne = {
   ignoreController: Promise<{ validateAccess: () => boolean }>
 }
 
-/** Une fenêtre avec ce réglage. `demonter` rend tout ce qui a été remplacé ; à appeler quoi qu'il arrive. */
-export async function monter(cadence: Cadence, repondre: Repondre) {
+/** Une fenêtre avec cette pause de frappe (`undefined` : celle de l'extension). `demonter` rend tout ce qui a été remplacé ; à appeler quoi qu'il arrive. */
+export async function monter(pause: number | undefined, repondre: Repondre) {
   const horloge = new Horloge()
   const defaire: (() => void)[] = []
   const poser = (objet: object, cle: string, valeur: unknown) => {
@@ -143,7 +143,7 @@ export async function monter(cadence: Cadence, repondre: Repondre) {
     globalStorageUri: { fsPath: dossier },
   }
   // `as never` : des doubles partiels, comme dans completion-editeur.test.ts.
-  await enregistrerCompletion(contexte as never, connexion as never, cadence)
+  await enregistrerCompletion(contexte as never, connexion as never, pause)
   const [fournisseur] = enregistres
   if (!fournisseur) {
     demonter()
@@ -222,7 +222,7 @@ const quantile = (tries: number[], q: number) => tries[Math.ceil(q * tries.lengt
  * `justes` : part des réponses qui sont la vraie suite. `muet` : le moteur ne répond pas.
  */
 export async function mesurer(
-  cadence: Cadence,
+  pause: number | undefined,
   frappeur: number,
   frappes: number,
   { muet = false, justes = 0.5 }: { muet?: boolean; justes?: number } = {},
@@ -242,7 +242,7 @@ export async function mesurer(
     const suite = /^\s*[^\n]*/.exec(trou.bonne.slice(rang))?.[0] ?? ""
     return { apres, texte: hasard() < justes ? suite : "§ sans rapport" }
   }
-  const fenetre = await monter(cadence, repondre)
+  const fenetre = await monter(pause, repondre)
   const { horloge, vues } = fenetre
   const attentes: number[] = []
   let tapees = 0
