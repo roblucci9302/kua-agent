@@ -79,15 +79,15 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
         <Show when={attribution()}>
           <Show
             when={props.onSelectSession && props.isSessionOpen?.(attribution() ?? "") !== false}
-            fallback={<span class="agent-manager-attribution-status">Session not open</span>}
+            fallback={<span class="agent-manager-attribution-status">{texteKua(language.locale(), "kua.message.fermee") /* kua_change */}</span>}
           >
-            <Tooltip value="Go to originating session" placement="top">
+            <Tooltip value={texteKua(language.locale(), "kua.message.origine") /* kua_change */} placement="top">
               <IconButton
                 icon="square-arrow-top-right"
                 size="small"
                 variant="ghost"
                 class="agent-manager-attribution-link"
-                aria-label="Go to originating session"
+                aria-label={texteKua(language.locale(), "kua.message.origine") /* kua_change */}
                 onClick={openSource}
               />
             </Tooltip>
@@ -100,7 +100,7 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
             aria-expanded={open()}
             onClick={() => setOpen((value) => !value)}
           >
-            {open() ? "Hide prompt" : "Show prompt"}
+            {texteKua(language.locale(), open() ? "kua.message.replier" : "kua.message.deplier") /* kua_change */}
           </button>
         </Show>
       </div>

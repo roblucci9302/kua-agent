@@ -420,6 +420,7 @@ Ajouté :
   Essais : « kua commande de terminal, moteur » et « kua commande de terminal, pose » ; à l'écran, `agent-terminal-phrase`.
 - **Menu des modes** (`webview-ui/src/components/shared/ModeSwitcher.tsx`, `kua_change`) : son infobulle se désactive au lieu de changer
   de forme. Au démarrage, les raccourcis arrivent après l'écran : le bouton était reconstruit et son menu, ouvert, se refermait seul.
+  Ses descriptions passent par `descriptionAgent` ; les boutons d'un message écrit par Kua (`chat/VscodeUserMessage.tsx`) sont traduits.
   Essai : `tests/unit/kua/menu-modes.test.ts`.
 - **Liste ouverte par « @ »** : noms et détails traduits, et trouvés par leurs mots français (`webview-ui/src/kua/mentions.ts`), appelés
   dans `components/chat/PromptInput.tsx` et `hooks/file-mention-utils.ts` (`kua_change`). Essai : `tests/unit/kua/mentions.test.ts`.

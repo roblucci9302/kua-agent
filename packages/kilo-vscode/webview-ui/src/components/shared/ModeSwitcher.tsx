@@ -17,6 +17,7 @@ import type { AgentInfo } from "../../types/messages"
 import { isEnterKeyCommitNotIme } from "../../utils/ime-enter"
 import { createTypeahead, isTypeaheadChar } from "../../utils/typeahead"
 import { libelleMode } from "../../kua/modes" // kua_change: noms des modes chez Kua
+import { descriptionAgent } from "../../kua/agents-fournis" // kua_change: descriptions traduites
 
 /** Format an agent for display. Uses displayName if available, otherwise title-cases the slug. */
 function formatAgentLabel(agent: AgentInfo): string {
@@ -226,7 +227,7 @@ export const ModeSwitcherBase: Component<ModeSwitcherBaseProps> = (props) => {
                     </Show>
                   </div>
                   <Show when={agent.description}>
-                    <span class="mode-switcher-item-desc">{agent.description}</span>
+                    <span class="mode-switcher-item-desc">{descriptionAgent(language.t, agent) /* kua_change */}</span>
                   </Show>
                 </div>
               )}
