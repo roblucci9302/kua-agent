@@ -400,8 +400,15 @@ Ajouté :
   Essais : `packages/opencode/test/kua/liste.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
-  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension). **Limite connue** : une clé écrite
-  dans un fichier ordinaire part avec lui. Essais : `completion.test.ts`, `completion-moteur.test.ts`.
+  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).
+  Les clés écrites dans un fichier ordinaire sont masquées avant l'envoi (`completion-cles.ts`, pur) : à leur début connu, entre
+  guillemets sous un nom parlant, mot de passe d'une adresse, bloc de clé privée, et valeurs déjà lues dans les fichiers de
+  secrets du projet (`porteDeLaFrappe`, `secrets-projet.ts`). Curseur dans une clé, ou réponse qui montre la marque : rien à
+  proposer. Rien ne part avant la fin du premier parcours du projet, ni après un parcours en panne ; la frappe suivante réessaie.
+  Le parcours se refait au plus toutes les 30 s, un fichier connu se relit à chaque demande. L'agent garde son masquage à lui.
+  **Limites connues** : passent un mot de passe court ou sans chiffre, une valeur sans guillemets sous un nom parlant, un secret
+  de forme inconnue, une clé à peine commencée ; les bornes du parcours sont celles de l'agent (« Secrets masqués »).
+  Essais : `completion.test.ts`, `completion-cles.test.ts` (dont la mesure des masquages à tort sur ce dépôt), `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
   système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les

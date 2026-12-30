@@ -1,6 +1,7 @@
 // kua_change: module de Kua (« les secrets d'un projet, masqués ») : les fichiers de secrets d'un projet, relus quand ils
 // changent, et les deux portes par où passe ce que l'agent reçoit : ce qu'un outil lui rend (`session/processor.ts`), et ce
-// qu'un message lui apporte sans que l'utilisateur l'ait tapé, collé ou joint (`session/prompt.ts`).
+// qu'un message lui apporte sans que l'utilisateur l'ait tapé, collé ou joint (`session/prompt.ts`). Une troisième sert la
+// complétion pendant la frappe (`completion-route.ts`).
 //
 // Le but, exactement : la valeur ne part pas chez le fabricant du modèle. Elle est masquée quand le résultat s'enregistre, pas
 // à l'envoi : une valeur apprise plus tard changerait l'histoire déjà envoyée. Quels fichiers : `secrets.ts` ; quelles valeurs :
@@ -20,7 +21,7 @@ import { ConfigMarkdown } from "@/config/markdown"
 import { InstanceState } from "@/effect/instance-state"
 import type { AskOutcome, Permission } from "@/permission"
 import { avertir } from "./projet-textes"
-import { estFichierDeSecrets, lire, Masque, sansCopie, type Valeur } from "./secrets"
+import { estFichierDeSecrets, lire, Masque, sansCopie, type Valeur, type Zone } from "./secrets"
 import { fichiersAcceptes } from "./secrets-accord"
 
 const FICHIERS_MAX = 50
@@ -38,6 +39,8 @@ function rang(chemin: string) {
 const TAILLE_MAX = 256 * 1024
 /** Au-delà, l'agent attendrait le parcours : les dossiers et fichiers rencontrés, et des millisecondes. */
 const PARCOURS_MAX = { entrees: 50_000, duree: 2_000 }
+/** Pendant la frappe, un fichier de secrets neuf se découvre à ce rythme ; un fichier connu se relit à chaque demande. */
+const PARCOURS_TOUS_LES_MS = 30_000
 /** Dossiers listés ensemble ; les bornes se vérifient entre deux lots. */
 const LOT = 64
 const EXCLUS = new Set(["node_modules", ".git"])
@@ -49,8 +52,17 @@ type Souci = string | typeof BORNES
 /** Sur Windows, ces deux options n'existent pas ; la vérification après l'ouverture reste. */
 const OUVRIR = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
 
-const absent = (cause: unknown) =>
-  cause instanceof Error && "code" in cause && typeof cause.code === "string" && ABSENT.includes(cause.code)
+/** Le système nous le refuse, comme aux autres programmes de l'utilisateur : la base d'un conteneur, souvent. */
+const INTERDIT = ["EACCES", "EPERM"]
+
+const codeDe = (cause: unknown) =>
+  cause instanceof Error && "code" in cause && typeof cause.code === "string" ? cause.code : undefined
+const absent = (cause: unknown) => ABSENT.includes(codeDe(cause) ?? "")
+/** Le disque n'a pas répondu, cette fois ; un refus du système, ou le nôtre (sans code), se répéterait. */
+const enPanne = (cause: unknown) => {
+  const code = codeDe(cause)
+  return code !== undefined && !ABSENT.includes(code) && !INTERDIT.includes(code)
+}
 
 /** PowerShell écrit un `.env` en UTF-16. Tout autre fichier qui porte un octet nul n'est pas un texte. */
 function decoder(octets: Buffer) {
@@ -79,6 +91,12 @@ export class SecretsDuProjet {
   private suivante: Promise<void> | undefined
   /** La lecture suivante parcourt-elle les dossiers ? */
   private suivanteComplete = false
+  /** Le dernier parcours est allé au bout, et rien n'est tombé en panne depuis. */
+  private fiable = false
+  /** Une panne pendant la lecture en cours. */
+  private panne = false
+  private dernierParcours = Number.NEGATIVE_INFINITY
+  private relecture: Promise<void> | undefined
   private readonly bornes: typeof PARCOURS_MAX
 
   constructor(
@@ -99,7 +117,10 @@ export class SecretsDuProjet {
       const parcourir = this.suivanteComplete
       this.suivante = undefined
       this.suivanteComplete = false
-      this.enCours = this.relire(parcourir).catch(() => void this.soucis.add(BORNES))
+      this.enCours = this.relire(parcourir).catch(() => {
+        this.fiable = false
+        this.soucis.add(BORNES)
+      })
       return this.enCours
     })
     return this.suivante
@@ -108,6 +129,19 @@ export class SecretsDuProjet {
   /** `passe` : les valeurs que l'utilisateur laisse voir cette fois. */
   masquer(texte: string, passe?: (valeur: Valeur) => boolean) {
     return this.masque.masquer(texte, passe)
+  }
+
+  /**
+   * Pour la complétion, qui n'attend jamais le disque : où ces valeurs se montrent dans un texte, avec ce qui est connu à cet
+   * instant ; une lecture part en fond pour la frappe suivante. `undefined` : le projet n'a pas encore été parcouru, ou l'a
+   * mal été, et rien ne doit partir. Ce que `aDire` dirait reste à dire : son avis est pour l'agent.
+   */
+  pourLaFrappe(): ((texte: string) => Zone[]) | undefined {
+    const complet = !this.fiable || performance.now() - this.dernierParcours >= PARCOURS_TOUS_LES_MS
+    this.relecture ??= this.regarder(complet).finally(() => {
+      this.relecture = undefined
+    })
+    return this.fiable ? (texte) => this.masque.zones(texte) : undefined
   }
 
   /** Ce qui n'a pas pu être vérifié et n'a pas encore été dit : une phrase pour l'agent, et un avis pour l'utilisateur. */
@@ -124,8 +158,11 @@ export class SecretsDuProjet {
   }
 
   private async relire(complet: boolean) {
+    this.panne = false
+    if (complet) this.dernierParcours = performance.now()
     for (const chemin of complet ? await this.parcourir() : []) if (!this.connus.has(chemin)) this.connus.set(chemin, "")
     for (const chemin of this.connus.keys()) await this.relireUn(chemin)
+    this.fiable = !this.panne && (complet || this.fiable)
   }
 
   /**
@@ -141,9 +178,12 @@ export class SecretsDuProjet {
     const file = [...this.dossiers]
     let entrees = 0
     let complet = false
+    let aTemps = true
     const marcher = async () => {
       for (let rang = 0; rang < file.length; ) {
-        if (entrees > this.bornes.entrees || performance.now() >= fin) return
+        // Trop de fichiers le resteront : ce qui est trouvé sert. Un disque lent peut répondre la fois suivante.
+        if (entrees > this.bornes.entrees) return
+        if (performance.now() >= fin) return void (aTemps = false)
         const lot = file.slice(rang, rang + LOT)
         rang += lot.length
         const listes = await Promise.all(lot.map((chemin) => this.lister(chemin)))
@@ -166,9 +206,13 @@ export class SecretsDuProjet {
     }
     let minuteur: ReturnType<typeof setTimeout> | undefined
     const delai = new Promise<void>((passer) => {
-      minuteur = setTimeout(passer, this.bornes.duree)
+      minuteur = setTimeout(() => {
+        aTemps = false
+        passer()
+      }, this.bornes.duree)
     })
     await Promise.race([marcher(), delai]).finally(() => clearTimeout(minuteur))
+    if (!aTemps && !complet) this.panne = true
     if (!complet || trouves.length > FICHIERS_MAX) this.soucis.add(BORNES)
     return trouves.sort((un, autre) => rang(un) - rang(autre)).slice(0, FICHIERS_MAX)
   }
@@ -178,6 +222,8 @@ export class SecretsDuProjet {
     try {
       return await readdir(dossier, { withFileTypes: true })
     } catch (cause) {
+      // Sans la racine du projet, rien n'a été parcouru.
+      if (enPanne(cause) || this.dossiers.includes(dossier)) this.panne = true
       if (!absent(cause)) this.soucis.add(this.nommer(dossier))
       return []
     }
@@ -193,6 +239,7 @@ export class SecretsDuProjet {
       this.connus.set(chemin, empreinte)
       if (lu?.texte !== undefined) this.masque.ajouter(lu.vrai, lire(path.basename(chemin), lu.texte))
     } catch (cause) {
+      if (enPanne(cause)) this.panne = true
       // Parti depuis : ses valeurs restent masquées. Sinon il sera relu, et n'est dit qu'une fois.
       if (!absent(cause)) this.soucis.add(this.nommer(chemin))
     }
@@ -243,6 +290,9 @@ function projetOuvert(dossier: string) {
   ouverts.set(dossier, ouvert)
   return ouvert
 }
+
+/** La porte de la complétion : voir `pourLaFrappe`. */
+export const porteDeLaFrappe = (dossier: string) => projetOuvert(dossier).pourLaFrappe()
 
 // --- L'accord -------------------------------------------------------------------------------------------------------
 

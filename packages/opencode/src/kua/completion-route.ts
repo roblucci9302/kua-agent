@@ -1,7 +1,8 @@
 // kua_change: route propre à Kua (« la complétion pendant la frappe ») : `POST /kua/completion`, dans le projet nommé par
 // `x-kilo-directory` ou `?directory=`. Corps, rien d'autre : `modele` (`kua/<fournisseur>/<modèle>`), `chemin` (relatif au
 // projet), `langue`, `debut`, `fin`. Réponses, en JSON :
-// - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer ;
+// - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer. Rien n'est parti non plus si le curseur touche une clé, ou si
+//   les fichiers de secrets du projet ne sont pas encore lus ;
 // - 400 `{"erreur":"demande"}`, 403 `{"erreur":"secrets"}` (fichier de secrets, ou chemin hors du projet),
 //   422 `{"erreur":"modele"}` (hors de Kua, inconnu, ou réflexion qui ne se coupe pas), 503 `{"erreur":"acces"}` (pas de
 //   jeton) : rien n'est parti ;
@@ -12,6 +13,7 @@
 // - L'erreur d'un SDK porte la demande entière, donc le code de l'utilisateur : `lireEchec` n'en garde que le statut.
 // - Une demande partie va au bout, même si l'éditeur n'attend plus : coupée, elle serait comptée au prix fort.
 //   Sans réponse après `ATTENTE_MAX_MS`, elle est abandonnée quand même : elle tiendrait sinon sa place chez l'éditeur.
+// - Les clés écrites dans le fichier sont masquées avant `preparer` (completion-cles.ts), qui ne voit jamais le texte reçu.
 import { APICallError, generateText } from "ai"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
 import { Effect, Layer, Schema } from "effect"
@@ -20,6 +22,7 @@ import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiError, HttpApiGroup } 
 import * as Socket from "effect/unstable/socket/Socket"
 import z from "zod"
 import { EffectBridge } from "@/effect/bridge"
+import { InstanceState } from "@/effect/instance-state"
 import { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
 import { ServerAuth } from "@/server/auth"
@@ -32,8 +35,10 @@ import {
 } from "@/server/routes/instance/httpapi/middleware/workspace-routing"
 import { JETONS_MAX, nettoyer, preparer } from "./completion"
 import type { Demande } from "./completion"
+import { montreLaMarque, sansLesCles } from "./completion-cles"
 import { FOURNISSEUR, RefusAcces } from "./jeton"
 import { estCheminDeSecrets } from "./secrets"
+import { porteDeLaFrappe } from "./secrets-projet"
 
 const CompletionApi = HttpApi.make("kua-completion").add(
   HttpApiGroup.make("kua-completion")
@@ -93,6 +98,8 @@ function lireEchec(erreur: unknown, rang = 0): Echec {
   return lireEchec(erreur.cause, rang + 1)
 }
 
+const RIEN = { texte: "" }
+
 async function demander(
   modele: Provider.Model,
   langage: LanguageModelV3,
@@ -110,6 +117,7 @@ async function demander(
       abortSignal: AbortSignal.timeout(ATTENTE_MAX_MS),
       providerOptions: reglages,
     })
+    if (montreLaMarque(text)) return RIEN
     return { texte: nettoyer(text, { ...demande, coupee: finishReason === "length" }) }
   } catch (erreur) {
     return lireEchec(erreur)
@@ -141,7 +149,12 @@ const handlers = HttpApiBuilder.group(CompletionApi, "kua-completion", (handlers
         const langage = yield* fournisseurs.getLanguage(modele).pipe(Effect.catch(() => Effect.succeed(undefined)))
         if (!langage) return refuser({ erreur: "modele" })
 
-        const rendu = yield* EffectBridge.fromPromise(() => demander(modele, langage, reglages, preparer(recu)))
+        const connues = porteDeLaFrappe((yield* InstanceState.context).directory)
+        const montre = connues && sansLesCles(recu, connues)
+        if (!montre) return HttpServerResponse.jsonUnsafe(RIEN)
+
+        const demande = preparer({ ...recu, ...montre })
+        const rendu = yield* EffectBridge.fromPromise(() => demander(modele, langage, reglages, demande))
         if ("texte" in rendu) return HttpServerResponse.jsonUnsafe(rendu)
         yield* Effect.logWarning("complétion sans réponse", rendu)
         return refuser(rendu)

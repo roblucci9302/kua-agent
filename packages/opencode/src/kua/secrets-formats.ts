@@ -19,17 +19,19 @@ const PARLANTS =
 const NEUTRES =
   /^(?:id(?:entifier)?|ur[il]|(?:sub)?domains?|host(?:name)?|port|server|endpoint|region|zone|path|file|dir|(?:db)?name|label|email|user(?:name)?|provider|issuer|audience|realm|scopes?|driver|method|mode|model|type|version|env|alg(?:orithm)?|expiry|ttl|expires|length|size|count|limit|max|timeout|header|prefix)$/
 
-const motsDuNom = (nom: string) =>
+export const motsDuNom = (nom: string) =>
   nom
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
 const estNeutre = (nom: string) => NEUTRES.test(motsDuNom(nom).at(-1) ?? "")
-const estParlant = (nom: string) => motsDuNom(nom).some((mot) => PARLANTS.test(mot)) && !estNeutre(nom)
+export const estParlant = (nom: string) => motsDuNom(nom).some((mot) => PARLANTS.test(mot)) && !estNeutre(nom)
 
-const DEBUTS_CONNUS =
-  /^(?:sk[-_]|rk_|gh[a-z]_|github_pat_|glpat-|AKIA|ASIA|xox[a-z]-|npm_|AIza|ya29\.|eyJ|SG\.|whsec_|hf_|shpat_)[\w./+=-]{12,}$/
+/** Le début d'une clé d'un service connu ; `completion-cles.ts` le cherche au milieu d'un texte. */
+export const DEBUT_CONNU =
+  /(?:sk[-_]|rk_|gh[a-z]_|github_pat_|glpat-|AKIA|ASIA|xox[a-z]-|npm_|AIza|ya29\.|eyJ|SG\.|whsec_|hf_|shpat_)/.source
+const DEBUTS_CONNUS = new RegExp(`^${DEBUT_CONNU}[\\w./+=-]{12,}$`)
 /** `$AUTRE`, `${AUTRE}` ; `<ta clé>`, `v1,<ta_clé>`, `your-key`, `xxxxxx`, `0x000000000`. */
 const PAS_UNE_VALEUR = /^\$\{?\w+\}?$|^<.*>$|<[a-z]\w{0,20}[-_ ][\w -]{0,40}>$|^your[-_ ]|^x{6,}|^(?:0x)?(.)\1{7,}$/i
 
@@ -59,12 +61,12 @@ const MOT_ET_CHIFFRES = /^(?:[a-z]\d{1,2}[a-z]|[a-z]{1,12}\d{1,4}|[A-Z]{1,8}\d{1
 const MOTS_CHIFFRES_MAX = 2
 
 /** `eu-central-1`, `claude-sonnet-4-5-20250929` : des mots et des nombres. */
-function estDeMots(valeur: string) {
+export function estDeMots(valeur: string) {
   const autres = valeur.split(/[-_.:/,@=+]+/).filter((mot) => mot && !MOT.test(mot))
   return autres.length <= MOTS_CHIFFRES_MAX && autres.every((mot) => MOT_ET_CHIFFRES.test(mot))
 }
 
-function aLAir(valeur: string, parlant: boolean) {
+export function aLAir(valeur: string, parlant: boolean) {
   if (DEBUTS_CONNUS.test(valeur)) return true
   if (valeur.length < (parlant ? MINIMUM : SANS_NOM_PARLANT)) return false
   if (!/\d/.test(valeur) || !/\p{L}/u.test(valeur)) return false
@@ -73,7 +75,7 @@ function aLAir(valeur: string, parlant: boolean) {
   return !/\s/.test(valeur) && !estDeMots(valeur) && !FORMES_ORDINAIRES.some((forme) => forme.test(valeur))
 }
 
-const ADRESSE = /^[a-z][\w+.:-]*:\/\//i
+export const ADRESSE = /^[a-z][\w+.:-]*:\/\//i
 const ACCES = /^([^:@/?#\s]*)(?::(\S+))?@[^@\s]*$/
 const PORT = /^\d+(?:\/|$)/
 const PARAMETRE = /[?&;]([\w.-]+)=([^&;#\s]+)/g
@@ -87,7 +89,7 @@ function decoder(texte: string) {
 }
 
 /** D'une adresse, le mot de passe seul, tel qu'écrit et tel que le programme le lit. */
-function deLAdresse(valeur: string) {
+export function deLAdresse(valeur: string) {
   const [, utilisateur = "", passe = ""] = ACCES.exec(valeur.replace(ADRESSE, "")) ?? []
   const parametres = [...valeur.matchAll(PARAMETRE)].flatMap(([, nom = "", donnee = ""]) => (estParlant(nom) ? [donnee] : []))
   return [...(PORT.test(passe) ? [] : [passe]), ...parametres]
