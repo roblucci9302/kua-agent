@@ -106,7 +106,7 @@ jobs:
         kua completion editeur : eteinte >=3
         kua completion editeur : cadence >=11
         kua completion editeur : silences >=6
-        kua completion reglages >=12
+        kua completion reglages >=22
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

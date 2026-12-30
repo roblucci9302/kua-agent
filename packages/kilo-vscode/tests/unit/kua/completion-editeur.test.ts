@@ -65,6 +65,13 @@ function creerProjet(fichiers: Record<string, string> = {}) {
   return racine
 }
 
+function creerDossier() {
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "kua-choix-"))
+  fermer(() => fs.rmSync(dossier, { recursive: true, force: true }))
+  return dossier
+}
+const FICHIER_DES_CHOIX = "kua-completion.json"
+
 type Demande = { methode: string; chemin: string; autorisation: string; dossier: string; corps: Record<string, unknown> }
 const suite = (texte: string) => () => Response.json({ texte })
 const refus = (statut: number, corps: object) => () => Response.json(corps, { status: statut })
@@ -137,13 +144,13 @@ async function ouvrirFenetre(
     variable = ALLUMEE,
     acces = { pourCompletion: () => [MODELE] },
     adresse = true,
-    memoire = new Map<string, unknown>(),
+    dossier = creerDossier(),
   }: {
     variable?: string | null
     acces?: { pourCompletion?: () => string[] }
     adresse?: boolean
-    /** Ce que l'extension garde d'une fenêtre à l'autre. */
-    memoire?: Map<string, unknown>
+    /** Le dossier à elle de l'extension, partagé d'une fenêtre à l'autre. */
+    dossier?: string
   } = {},
 ) {
   const moteur = fauxMoteur()
@@ -239,13 +246,8 @@ async function ouvrirFenetre(
   }
   const contexte = {
     subscriptions: [] as { dispose: () => void }[],
-    globalState: {
-      get: (cle: string) => memoire.get(cle),
-      update: async (cle: string, valeur: unknown) => {
-        if (valeur === undefined) memoire.delete(cle)
-        else memoire.set(cle, valeur)
-      },
-    },
+    globalState: { get: () => undefined, update: async () => {} },
+    globalStorageUri: { fsPath: dossier },
   }
   fermer(() => {
     for (const inscrit of contexte.subscriptions) inscrit.dispose()
@@ -269,7 +271,7 @@ async function ouvrirFenetre(
     "le moteur relit ses modèles": () => ecoutes[1]?.({ type: "global.disposed" }),
     "le compte change": () => compte.forEach((prevenir) => prevenir()),
   }
-  return { moteur, scene, vus, suivis, enregistres, commandes, contexte, memoire, demander, proposer, completes, reprises }
+  return { moteur, scene, vus, suivis, enregistres, commandes, contexte, dossier, demander, proposer, completes, reprises }
 }
 
 describe("kua completion editeur : demande", () => {
@@ -974,7 +976,9 @@ describe("kua completion reglages", () => {
     await routeAutocompleteMessage(message, (une) => void recus.push(une))
     return recus
   }
-  const repondu = (completion: object) => [{ type: "kuaCompletionEtat", completion }]
+  const repondu = (completion: object) => [expect.objectContaining({ type: "kuaCompletionEtat", completion })]
+  const choix = (dossier: string) => path.join(dossier, FICHIER_DES_CHOIX)
+  const Reglages = async () => (await import("../../../src/kua/completion-reglages")).ReglagesCompletion
   const DEFAUT = { presente: true, allumee: true, ecartes: [] as string[] }
 
   it("l'onglet n'est annoncé que quand la complétion est enregistrée", async () => {
@@ -1006,10 +1010,11 @@ describe("kua completion reglages", () => {
   })
 
   it("« Reprendre maintenant » lève la pause d'une heure comme celle de la fenêtre, qui n'est pas gardée", async () => {
-    const { moteur, memoire, proposer } = await ouvrirFenetre(creerProjet())
+    const { moteur, dossier, proposer } = await ouvrirFenetre(creerProjet())
     for (const [rang, duree] of ["1h", "fenetre"].entries()) {
       await envoyer("pause", duree)
-      expect(memoire.size).toBe(duree === "1h" ? 1 : 0)
+      const garde = fs.existsSync(choix(dossier)) ? fs.readFileSync(choix(dossier), "utf8") : ""
+      expect(garde.includes("jusqua")).toBe(duree === "1h")
       expect(await proposer("a.ts", `const x${rang} = |`)).toEqual([])
       expect(await envoyer("reprendre")).toEqual(repondu(DEFAUT))
       expect(await proposer("a.ts", `const y${rang} = |`)).toEqual(["1"])
@@ -1063,25 +1068,150 @@ describe("kua completion reglages", () => {
   })
 
   it("toutes les fenêtres suivent le même interrupteur, relu à la frappe", async () => {
-    const memoire = new Map<string, unknown>()
-    const une = await ouvrirFenetre(creerProjet(), { memoire })
-    const autre = await ouvrirFenetre(creerProjet(), { memoire })
+    const dossier = creerDossier()
+    const une = await ouvrirFenetre(creerProjet(), { dossier })
+    const autre = await ouvrirFenetre(creerProjet(), { dossier })
     await envoyer("allumer", false)
     expect(await une.proposer("a.ts", "const a = |")).toEqual([])
     expect(await autre.proposer("a.ts", "const a = |")).toEqual([])
   })
 
-  it("une valeur illisible vaut le réglage d'office, sauf l'interrupteur, qui vaut éteint", async () => {
-    const memoire = new Map<string, unknown>([
-      ["kua.completion.pause", "demain"],
-      ["kua.completion.ecartes", 42],
-    ])
-    const { proposer } = await ouvrirFenetre(creerProjet(), { memoire })
+  it("deux fenêtres qui écrivent en croisé ne perdent aucun choix, quoi qu'il s'écrive entre les deux", async () => {
+    const Choix = await Reglages()
+    const dossier = creerDossier()
+    const une = new Choix(dossier)
+    const autre = new Choix(dossier)
+    await une.allumer(false)
+    fs.writeFileSync(path.join(dossier, "autre-chose.json"), "{}")
+    await autre.suspendre("1h")
+    await une.ecarter(".md")
+    await autre.ecarter("Dockerfile")
+    for (const vue of [une, autre, new Choix(dossier)]) {
+      expect(vue.allumee()).toBe(false)
+      expect(vue.pause()?.jusqua).toBeGreaterThan(Date.now())
+      expect(vue.ecartes()).toEqual([".md", "Dockerfile"])
+    }
+    expect(fs.readdirSync(dossier).sort()).toEqual(["autre-chose.json", FICHIER_DES_CHOIX])
+  })
+
+  it("absent vaut le réglage d'office ; abîmé vaut éteint, se voit, et se rallume", async () => {
+    const { dossier, proposer } = await ouvrirFenetre(creerProjet())
     expect(await envoyer("lire")).toEqual(repondu(DEFAUT))
     expect(await proposer("a.ts", "const a = |")).toEqual(["1"])
-    memoire.set("kua.completion.allumee", "oui")
-    expect(await envoyer("lire")).toEqual(repondu({ ...DEFAUT, allumee: false }))
-    expect(await proposer("a.ts", "const b = |")).toEqual([])
+    for (const [rang, abime] of ["{", "[]", '{"allumee":"oui"}', '{"pause":"demain"}', '{"ecartes":42}'].entries()) {
+      fs.writeFileSync(choix(dossier), abime)
+      expect(await envoyer("lire")).toEqual(repondu({ ...DEFAUT, allumee: false }))
+      expect(await proposer("a.ts", `const b${rang} = |`)).toEqual([])
+    }
+    // Un autre choix n'y rallume rien.
+    expect(await envoyer("ecarter", ".md")).toEqual(repondu({ ...DEFAUT, allumee: false, ecartes: [".md"] }))
+    await envoyer("allumer", true)
+    expect(await proposer("a.ts", "const c = |")).toEqual(["1"])
+  })
+
+  it("une écriture qui échoue garde l'ancien état et le dit", async () => {
+    const { dossier } = await ouvrirFenetre(creerProjet())
+    fs.chmodSync(dossier, 0o500)
+    fermer(() => fs.chmodSync(dossier, 0o700))
+    for (const [geste, valeur] of [
+      ["allumer", false],
+      ["pause", "10min"],
+      ["ecarter", ".md"],
+    ] as const)
+      expect(await envoyer(geste, valeur)).toEqual(repondu({ ...DEFAUT, avis: "echec" }))
+  })
+
+  it("« md » sans point écarte le nom exact et l'extension", async () => {
+    const { completes, proposer } = await ouvrirFenetre(creerProjet({ "lisez.md": "", md: "", amd: "" }))
+    await envoyer("ecarter", "md")
+    for (const fichier of ["lisez.md", "md", "amd"]) await proposer(fichier, "const a = |")
+    expect(completes()).toEqual(["amd"])
+  })
+
+  it("à cent noms, la liste est dite pleine", async () => {
+    const { dossier } = await ouvrirFenetre(creerProjet())
+    const ecartes = Array.from({ length: 100 }, (_, rang) => `.e${rang}`)
+    fs.writeFileSync(choix(dossier), JSON.stringify({ ecartes }))
+    expect(await envoyer("ecarter", ".md")).toEqual(repondu({ ...DEFAUT, ecartes, avis: "pleine" }))
+  })
+
+  it("la page garde la saisie refusée et son explication jusqu'à la frappe suivante", async () => {
+    const { apresGeste } = await import("../../../webview-ui/src/kua/completion-phrases")
+    const { dossier } = await ouvrirFenetre(creerProjet())
+    const recu = async (geste: string, valeur?: unknown) => apresGeste((await envoyer(geste, valeur))[0] as never)
+    expect(await recu("ecarter", "a/b")).toEqual({ vider: false, avis: "refus" })
+    // Une relecture périodique ne dit rien : l'explication reste.
+    expect(await recu("lire")).toBeUndefined()
+    expect(await recu("ecarter", ".md")).toEqual({ vider: true, avis: undefined })
+    fs.chmodSync(dossier, 0o500)
+    fermer(() => fs.chmodSync(dossier, 0o700))
+    expect(await recu("ecarter", ".txt")).toEqual({ vider: false, avis: "echec" })
+  })
+
+  it("demandé à l'ouverture, l'onglet ne paraît pas tant que la complétion n'est pas annoncée", async () => {
+    const { ongletCompletion } = await import("../../../webview-ui/src/kua/completion-phrases")
+    expect(ongletCompletion(undefined, "completion")).toBe("cache")
+    expect(ongletCompletion(undefined, "models")).toBe("absent")
+    expect(ongletCompletion(false, "completion")).toBe("absent")
+    expect(ongletCompletion(true, "models")).toBe("montre")
+  })
+
+  it("coupée pendant le délai de frappe : rien ne part, pas même le choix du modèle", async () => {
+    const { moteur, scene, vus, proposer } = await ouvrirFenetre(creerProjet())
+    expect(await proposer("a.ts", "const a = |")).toEqual(["1"])
+    const vraie = globalThis.setTimeout
+    const delai = Promise.withResolvers<() => void>()
+    poser(globalThis, "setTimeout", (geste: () => void, duree?: number) =>
+      duree === 300 ? void delai.resolve(geste) : vraie(geste, duree),
+    )
+    const controlee = Promise.withResolvers<void>()
+    scene.surCommande = controlee.resolve
+    const proposition = proposer("a.ts", "const b = |")
+    const ecouler = await delai.promise
+    await controlee.promise
+    await envoyer("pause", "fenetre")
+    ecouler()
+    expect(await proposition).toEqual([])
+    expect([moteur.demandes.length, vus.clients]).toEqual([1, 1])
+  })
+
+  it("coupée pendant l'attente d'une place : rien ne part, pas même le choix du modèle", async () => {
+    const { moteur, vus, jusquaLEnvoi, frapper } = await ouvrirRetenue()
+    await frapper("const a = |")
+    await moteur.recues(1)
+    const attend = await frapper("const b = |")
+    await jusquaLEnvoi("const b = ")
+    await envoyer("pause", "fenetre")
+    moteur.rendre[0]!(suite("1"))
+    expect(await attend.proposition).toEqual([])
+    expect([moteur.demandes.length, vus.clients]).toEqual([1, 1])
+  })
+
+  it("une réponse arrivée pendant la pause n'est pas gardée : la position est redemandée ensuite", async () => {
+    const { moteur, proposer } = await ouvrirFenetre(creerProjet())
+    const retenue = Promise.withResolvers<void>()
+    Object.assign(moteur.scene, { retenue: retenue.promise })
+    const partie = proposer("a.ts", "const a = |")
+    await moteur.recues(1)
+    await envoyer("pause", "fenetre")
+    retenue.resolve()
+    await partie
+    await envoyer("reprendre")
+    expect(await proposer("a.ts", "const a = |")).toEqual(["1"])
+    expect(moteur.demandes).toHaveLength(2)
+  })
+
+  it("une pause posée après la réponse, avant l'affichage, ne montre rien", async () => {
+    const { enregistres, proposer } = await ouvrirFenetre(creerProjet())
+    const fournisseur = enregistres[0]!.fournisseur as unknown as {
+      fetchAndCacheSuggestion: (...args: unknown[]) => Promise<void>
+    }
+    const demander = fournisseur.fetchAndCacheSuggestion.bind(fournisseur)
+    fournisseur.fetchAndCacheSuggestion = async (...args) => {
+      await demander(...args)
+      await envoyer("pause", "fenetre")
+    }
+    expect(await proposer("a.ts", "const a = |")).toEqual([])
   })
 
   it("les trois états se disent en mots simples, et seulement quand il y a lieu", async () => {
@@ -1121,7 +1251,7 @@ describe("kua completion reglages", () => {
   })
 
   it("un message invalide venu de la page est refusé et ne change rien", async () => {
-    const { memoire } = await ouvrirFenetre(creerProjet())
+    const { dossier } = await ouvrirFenetre(creerProjet())
     for (const [geste, valeur] of [
       ["effacer", undefined],
       ["allumer", "non"],
@@ -1130,7 +1260,7 @@ describe("kua completion reglages", () => {
     ] as const)
       expect(await envoyer(geste, valeur)).toEqual([])
     for (const nom of ["", "  ", "..", "src/a.ts", "a\\b", "*.ts", "x".repeat(101)])
-      expect(await envoyer("ecarter", nom)).toEqual(repondu({ ...DEFAUT, refus: true }))
-    expect(memoire.size).toBe(0)
+      expect(await envoyer("ecarter", nom)).toEqual(repondu({ ...DEFAUT, avis: "refus" }))
+    expect(fs.readdirSync(dossier)).toEqual([])
   })
 })
