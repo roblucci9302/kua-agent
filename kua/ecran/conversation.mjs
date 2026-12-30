@@ -180,15 +180,27 @@ export function installerConversation(banc) {
   const MODE_LU = `${DOC_AGENT}?.querySelector('.mode-switcher-trigger-label')?.textContent.trim()`;
   const MODE_ASK = `[...d.querySelectorAll('.mode-switcher-item')].find((e) => e.querySelector('.mode-switcher-item-name')?.textContent.trim() === 'Ask')`;
 
+  // Ce qui arrive au menu après le clic, dans l'ordre et en millisecondes : posé, retiré, et qui prend le curseur.
+  const GUETTER_MENU = `(() => { const d = ${DOC_AGENT}; const depart = performance.now(); const faits = globalThis.__kuaMenu = [];
+    const noter = (fait) => { if (faits.length < 30) faits.push(Math.round(performance.now() - depart) + ' ' + fait); };
+    let la = false;
+    new MutationObserver(() => { const ici = !!d.querySelector('.mode-switcher-list'); if (ici !== la) { la = ici; noter(ici ? 'menu posé' : 'menu retiré'); } })
+      .observe(d.documentElement, { childList: true, subtree: true });
+    d.addEventListener('focusin', (e) => noter('curseur sur ' + e.target.tagName.toLowerCase() + '.' + String(e.target.className).split(' ')[0]), true);
+    d.defaultView.addEventListener('focusPrompt', () => noter('focusPrompt'), true);
+    d.defaultView.addEventListener('blur', () => noter('fenêtre quittée')); return true; })()`;
+
   async function mesurerModeQuestion(_workbench, contexte) {
     const { etat, espace, modeAgent } = contexte;
     const { pret, resultats, juger, client } = await ouvrir(contexte);
     if (!pret) return resultats;
     // Témoin : le mode « Ask » n'est pas choisi, l'agent reste dans le mode qui modifie.
     if (!modeAgent.temoin) {
+      await client.evaluer(GUETTER_MENU);
       const ouvre = await banc.pointer(client, `${PILULE_MODE}?.closest('button')`);
       if (!juger("clic sur le sélecteur de modes", "cliqué", ouvre ? "cliqué" : "bouton introuvable", ouvre)) return resultats;
       const choisi = await banc.pointer(client, MODE_ASK);
+      console.log(`menu des modes : ${(await client.evaluer("globalThis.__kuaMenu")).join(" ; ") || "rien ne s'est passé"}`);
       const pris = !!choisi && await attendreCondition(client, `${MODE_LU} === 'Ask'`, DELAI_FAIT_MS);
       if (!juger("je choisis le mode « Ask »", "Ask", String(await client.evaluer(MODE_LU)), pris)) return resultats;
     }
