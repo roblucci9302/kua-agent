@@ -410,6 +410,9 @@ Ajouté :
   `packages/ui/src/hooks/use-filtered-list.tsx`). Limite : une conversation créée avant le `git init` de son dossier peut
   être listée sans être trouvée par son contenu. Essais : `test/kua/recherche-accents.test.ts` : `test/kua/recherche-conversations.test.ts`
   (moteur), `tests/unit/kua/recherche-contenu.test.ts` (groupes « kua historique contenu »).
+- **Infobulle** (`packages/ui/src/components/tooltip.tsx`, `kua_change`) : ce qu'elle entoure est gardé quand elle devient
+  active ou inactive. Au démarrage, les raccourcis arrivent après l'écran : le bouton des modes était reconstruit et son menu,
+  ouvert, se refermait seul. Essai : `tests/unit/kua/infobulle.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
   (`estCheminDeSecrets`, `secrets.ts`). Elle se dit complétion à la passerelle (`x-kua-usage`), qui ne sert alors qu'un modèle économique. Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).
