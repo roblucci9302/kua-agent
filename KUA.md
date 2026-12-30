@@ -2063,7 +2063,7 @@ arrivée n'est plus retirée). Sans effet sur l'analyseur natif (`nativeParser`)
 
 ## Le banc public (Terminal-Bench)
 
-À nous : `kua/banc-public/` (mode d'emploi dans son `LISEZMOI.md`) : l'agent `OpenCode` de Harbor 0.32.0 avec le moteur de
+À nous : `kua/banc-public/` (mode d'emploi dans son `LISEZMOI.md`, adversaires OpenCode et Pi compris) : l'agent `OpenCode` de Harbor 0.32.0 avec le moteur de
 Kua, une fausse IA, un exercice à nous et un juge à trois issues (juste, fausse, pas pu vérifier) ; essais `essais/juger.test.ts`,
 joués par `kua-essais.yml`. Aucun fichier de Kilo modifié. Aucune vraie tâche du banc n'y est recopiée.
 Vrais exercices (mode `duel` de `kua-banc-public.yml`) : Kua et OpenCode 2.6.7 jouent les mêmes douze exercices à travers la passerelle,

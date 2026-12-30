@@ -8,14 +8,16 @@ Aucune vraie tâche du banc n'est recopiée ici : elles ne servent pas à entra�
 | `commun_agent.py` | Ce que les deux agents partagent : pose d'une archive contrôlée, fournisseur, preuve de la clé avant la première demande |
 | `agent_kua.py` | L'agent `OpenCode` de Harbor, avec le moteur de Kua installé depuis une archive locale |
 | `agent_opencode.py` | OpenCode 2.6.7 tel que publié, pour le duel |
-| `fausse-ia.mjs` | Fausse IA à 0 $ : `<adresse> <port> <bon\|mauvais\|panne> <kua\|opencode>`, au format d'Anthropic ou d'OpenRouter |
+| `agent_pi.py` | Pi 1.12.0 tel que publié, pour le duel |
+| `pi-reflexion.js` | Extension de Pi : sa réflexion rendue sous le nom que la passerelle laisse passer |
+| `fausse-ia.mjs` | Fausse IA à 0 $ : `<adresse> <port> <bon\|mauvais\|panne> <kua\|opencode\|pi>`, au format d'Anthropic ou d'OpenRouter |
 | `coupures.json` | Les coupures de l'extension (`src/kua/coupures.ts`), égales par un essai : le moteur part ici sans elle |
 | `reseau.sh` | Refuse et compte ce que l'exercice d'exemple tente d'envoyer vers internet |
 | `parcours.sh` | Un parcours : fausse IA, Harbor, juge |
 | `harbor.lock.txt` | Dépendances de Harbor avec empreintes, refaites par le mode « verrou » du workflow |
 | `exercice/` | Un exercice à nous : créer un fichier au contenu exact |
 | `juger.mjs` | `<dossier du job> [--attendu juste\|fausse\|pas-pu-verifier]` |
-| `outils.sh` | Prend le moteur, OpenCode et Harbor, contrôlés par empreinte ; relit les lignes du duel |
+| `outils.sh` | Prend le moteur, OpenCode, Pi et Harbor, contrôlés par empreinte ; relit les lignes du duel |
 | `vrai.sh` | Vrais exercices : `preparer`, `passerelle`, `temoin`, `controler`, `jouer`, `sans-passage` |
 | `machine.sh` | Vrais exercices : les gestes de root (utilisateur de la passerelle, règles réseau, clé, recherche de fuite) |
 | `cle.mjs`, `cle-dedans.sh` | La clé est-elle hors de portée d'une machine d'exercice ? 0 oui, 1 non, 3 pas pu vérifier |
@@ -31,7 +33,10 @@ Harbor note 0 une panne de l'agent. Le juge lit le `result.json` et la trace (`a
 *pas-pu-verifier* (tout le reste). Il affiche aussi le total de Harbor, celui qui se compare au classement public.
 Sortie : 0 issue attendue partout, 1 sinon, 2 demande mal formée, 3 dossier vide ou illisible.
 
-## Vrais exercices : le duel Kua contre OpenCode
+## Vrais exercices : le duel de Kua contre un adversaire
+
+Contre OpenCode (par défaut) ou Pi (`-f adversaire=pi`, à répéter sur chaque run du duel). Les lignes sont cherchées au commit du run :
+un duel contre Pi joué à un autre commit que le duel contre OpenCode rejoue Kua.
 
 Douze exercices, un passage par outil, même IA, mêmes réglages, 3 h et 0,30 $ au plus. Issues : *juste* (note 1), *fausse* (note 0, même si
 l'outil s'arrête en erreur), *limite* (temps ou plafond : non réussi), *panne* (installation, passerelle, fournisseur, note absente),
@@ -52,13 +57,17 @@ Tous les runs d'un duel partent du même commit et du même `extension_run` : le
 (`PLANCHER` dans `machine.sh`) vaut pour ce duel : un autre demande de la changer.
 Pas prouvé : Harbor et ses dépendances ont Docker, donc la machine entière ; elles sont fixées par empreinte et la clé a sa propre limite.
 
-Pareil pour les deux : `modele.json`, l'effort par défaut (la fausse IA le vérifie, la ligne le relève), `rg` et `coreutils` posés s'ils
+Pareil pour tous : `modele.json`, l'effort par défaut (la fausse IA le vérifie, la ligne le relève), `rg` et `coreutils` posés s'ils
 manquent, la recherche web par un service fermée. `webfetch` reste ouvert. Ce qui diffère, laissé tel quel :
 
 - chacun a ses consignes, ses outils et sa façon de résumer une longue conversation ;
 - OpenCode peut télécharger des serveurs de langage, charger ses greffons d'origine et prendre un paquet npm ; Kua les coupe, comme dans l'application ;
 - pour OpenCode ne sont coupés que le partage, les mises à jour et la liste de modèles prise sur ses serveurs ;
 - OpenCode est en 2.6.7 : un lanceur de trois lignes met le modèle après « run », seul écart avec la commande qu'écrit Harbor 0.32.0.
+
+Pi (1.12.0) : la commande de l'agent de Harbor, sans Node ni nvm (sortie filtrée par `grep`). `PI_OFFLINE=1` coupe ses demandes à ses
+services ; il n'a ni recherche web ni `webfetch`. Il résume à 16 384 jetons de la fin du contexte (204 000), selon ses propres règles.
+`pi-reflexion.js` renvoie sa réflexion en `reasoning_content`, comme Kua et OpenCode : la passerelle retire les autres noms.
 
 ## Lancer l'exercice d'exemple
 
