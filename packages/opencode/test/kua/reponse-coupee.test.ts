@@ -74,11 +74,11 @@ const config = (url: string) => ({
     },
   },
 })
-/** Un modèle que ce fichier n'emploie nulle part ailleurs : le moteur ne l'a jamais vu annoncer une fin. */
-const muet = (url: string) => {
+/** Un modèle au nom neuf à chaque essai : le moteur ne l'a jamais vu annoncer une fin. */
+const muet = (nom: string) => (url: string) => {
   const { model: _, provider, ...reste } = config(url)
   const limit = provider.test.models["test-model"].limit
-  return { ...reste, model: "test/muet", provider: { test: { ...provider.test, models: { muet: { name: "Muet", limit } } } } }
+  return { ...reste, model: `test/${nom}`, provider: { test: { ...provider.test, models: { [nom]: { name: "Muet", limit } } } } }
 }
 /** Un agent qui n'a droit qu'à un pas. */
 const unSeulPas = (url: string) => ({ ...config(url), agent: { code: { steps: 1 } } })
@@ -686,7 +686,43 @@ describe("kua reprise bornee", () => {
             expect(messages.flatMap(({ info }) => (info.role === "assistant" && info.error ? [info.error.name] : []))).toEqual([])
             expect(attentes).toEqual([1])
           }),
-        { config: muet },
+        { config: muet("muet-texte") },
+      ),
+    DUREE_MAX,
+  )
+
+  it.live(
+    "un modèle jamais entendu qui ne rend rien : trois reprises, puis une erreur, jamais un arrêt muet",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const vu = yield* borner(Array.from({ length: REPRISES_MAX + 3 }, () => reply()))
+            expect(vu).toMatchObject({
+              appels: REPRISES_MAX + 1,
+              erreurs: ["APIError"],
+              publiees: 1,
+              attentes: [1, 2, 3],
+              textes: ["DEMANDE"],
+            })
+          }),
+        { config: muet("muet-vide") },
+      ),
+    DUREE_MAX,
+  )
+
+  it.live(
+    "un modèle muet qui travaille avec des outils ne paie aucune reprise",
+    () =>
+      provideTmpdirServer(
+        ({ dir }) =>
+          Effect.gen(function* () {
+            const ecrire = (nom: string) => reply().tool("write", { filePath: path.join(dir, nom), content: "a" }).finish("")
+            const vu = yield* borner([ecrire("a.txt"), ecrire("b.txt"), reply().text("FINI"), reply().text("de trop")])
+            expect(vu).toMatchObject({ appels: 3, erreurs: [], publiees: 0, attentes: [], textes: ["DEMANDE", "FINI"] })
+            expect(existsSync(path.join(dir, "b.txt"))).toBe(true)
+          }),
+        { config: muet("muet-outils") },
       ),
     DUREE_MAX,
   )
