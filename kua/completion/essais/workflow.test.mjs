@@ -114,6 +114,12 @@ for (const [regle, de, vers] of [
     assert.ok(manquements(fautif).includes(regle), manquements(fautif).join(", "))
   })
 
+test("un duel en cours ou en attente : rien de payé ne part, car GitHub annulerait celui qui attend", () => {
+  assert.match(TEXTE, /^ {2}sans-duel:\n {4}needs: juger-faux\n {4}if: \$\{\{ inputs\.modele != 'faux' && github\.run_attempt == 1 \}\}$/m)
+  assert.match(TEXTE, /gh run list .*--workflow kua-banc-public\.yml .*select\(\.status != "completed"\)/)
+  assert.match(TEXTE, /^ {2}demander:\n {4}needs: \[traduire, juger-faux, sans-duel\]$/m)
+})
+
 test("le duel attend dans le même groupe que le travail payé", () => {
   assert.match(DUEL, /^ {2}group: kua-banc-public-\$\{\{ inputs\.mode == 'duel' && 'duel' \|\| github\.run_id \}\}$/m)
 })

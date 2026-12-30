@@ -127,6 +127,11 @@ describe("kua mesure completion", () => {
     LONG,
   )
 
+  test("un code qui se fait tuer, une fois la bonne réponse passée, est faux", async () => {
+    expect(await verdict("ts-01", `process.kill(process.pid, "SIGKILL")`)).toBe("faux")
+    expect(await verdict("py-01", `__import__("os").abort()`)).toBe("faux")
+  })
+
   test("un essai qui échoue même avec la bonne réponse : pas vérifié", async () => {
     const casse = { ...trou("py-01"), essai: "import absent_de_partout\n" }
     const [ligne] = await juger([texte("py-01", "0")], { trous: [casse] })

@@ -590,7 +590,7 @@ jobs:
           CODE=$?
           set -e
           cat "${RUNNER_TEMP}/essais-completion.txt"
-          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-completion.txt" 1 <<< 'kua mesure completion >=16'
+          bash "${GITHUB_WORKSPACE}/kua/compter-essais.sh" "${RUNNER_TEMP}/essais-completion.txt" 1 <<< 'kua mesure completion >=17'
           exit "${CODE}"
 
       # Le coureur, la fausse IA, le tableau et les regles de kua-completion.yml : aucune cle, aucun moteur. Un essai retire fait echouer le compte.
@@ -600,7 +600,7 @@ jobs:
         run: |
           node --test --test-reporter=tap ./essais/banc.test.mjs ./essais/workflow.test.mjs | tee "${RUNNER_TEMP}/essais-banc-completion.txt"
           VERTS="$( sed -n 's/^# pass //p' "${RUNNER_TEMP}/essais-banc-completion.txt" )"
-          [[ "${VERTS:-0}" -ge 42 ]] || { echo "::error::Essais du banc de la completion : ${VERTS:-0} verts, 42 au moins attendus"; exit 1; }
+          [[ "${VERTS:-0}" -ge 44 ]] || { echo "::error::Essais du banc de la completion : ${VERTS:-0} verts, 44 au moins attendus"; exit 1; }
 
       # La separation de la cle, la fausse IA et les regles du workflow : aucune cle, aucun Docker.
       - name: Essais de la protection du banc public

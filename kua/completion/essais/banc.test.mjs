@@ -44,6 +44,17 @@ test("coureur : texte, durées, jetons et coût viennent de la demande et de sa 
   assert.deepEqual([comptesJustes, depenseNanodollars], [true, 80])
 })
 
+test("coureur : un coût que le fournisseur n'a pas dit, ou dit nul, est inconnu ; jamais le maximum réservé", async () => {
+  const { demandes, comptesJustes } = await courir([
+    [{ reponse: json({ texte: "a" }), lignes: [{ ...FIN, interrompue: true, coutNanodollars: 9_000 }] }],
+    [{ reponse: json({ texte: "a" }), lignes: [{ ...FIN, interrompue: false, coutFournisseurNanodollars: 0 }] }],
+    [{ reponse: json({ texte: "a" }), lignes: [{ ...FIN, interrompue: false }] }],
+  ])
+  assert.deepEqual(demandes.map(({ nanodollars }) => nanodollars), [null, null, 40])
+  assert.equal(comptesJustes, true)
+  assert.equal(resumer(demandes.map((une) => ({ ...une, verdict: "juste" }))).coutsConnus, 1)
+})
+
 test("coureur : refus, réponse illisible, coupure, ou vide sans avoir interrogé l'IA : une panne, jamais une réponse vide", async () => {
   const { demandes, comptesJustes } = await courir([
     [{ reponse: json({ erreur: "fournisseur", statut: 500 }, 502), lignes: [{ evenement: "refus", statut: 500 }] }],
