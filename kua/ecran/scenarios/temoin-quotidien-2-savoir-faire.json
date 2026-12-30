@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (savoir-faire) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : le fichier n'est pas un SKILL.md",
+      "attendu": "ROUGE sur « le nom et la description du savoir-faire sont proposés au modèle »",
+      "mode": "agent-savoir-faire-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

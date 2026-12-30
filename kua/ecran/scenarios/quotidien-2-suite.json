@@ -1,0 +1,24 @@
+{
+  "titre": "Savoir-faire et message de commit",
+  "etapes": [
+    {
+      "nom": "Un savoir-faire de mon projet est utilisé",
+      "attendu": "Nom et description proposés ; le contenu n'arrive qu'une fois demandé",
+      "mode": "agent-savoir-faire",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je fais écrire le message de commit",
+      "attendu": "La case porte le message ; aucun commit n'est fait",
+      "mode": "agent-message-commit",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

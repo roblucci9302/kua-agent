@@ -1,0 +1,24 @@
+{
+  "titre": "Lignes choisies et mode Plan",
+  "etapes": [
+    {
+      "nom": "J'envoie des lignes choisies à l'agent",
+      "attendu": "Les lignes paraissent dans le composeur ; ma demande les porte, avec leur fichier",
+      "mode": "agent-selection",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je demande un plan, puis je l'accepte",
+      "attendu": "Aucun fichier changé avant mon accord ; après, le fichier est modifié",
+      "mode": "agent-mode-plan",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

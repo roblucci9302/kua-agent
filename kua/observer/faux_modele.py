@@ -46,6 +46,9 @@ Gestes quotidiens (kua/ecran/quotidien.mjs) : « quotidien-differences » (deux 
 Gestes de conversation (kua/ecran/conversation.mjs), « conv-… » : « question » (outil `question`, puis le choix reçu), « attente-un »
 (réponse retenue après son premier morceau jusqu'au feu vert du banc) et « attente-deux », « regles » (lit un fichier d'un
 sous-dossier), « mode » (tente `edit`, proposé ou non), « histoire-un » et « histoire-deux » (un titre chacune).
+Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : « conv-selection » (un texte), « conv-plan » (écrit le plan,
+tente `edit`, `plan_exit` ; après l'accord, `edit`), « conv-savoir » (demande le savoir-faire par `skill`) ; et, sans mot de
+scénario, la demande d'un message de commit (CONSIGNE_COMMIT) reçoit MESSAGE_COMMIT.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -295,6 +298,12 @@ TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "his
                        "histoire-deux": "SECONDE-BANC C'est noté."}
 
 
+# Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : mêmes textes que le banc.
+CONSIGNE_COMMIT = "Generate a commit message for the following changes"
+MESSAGE_COMMIT = "feat(banc): MESSAGE-COMMIT-BANC ajoute la remise"
+SAVOIR_NOM = "factures-banc"
+
+
 def _decider_conversation(corps, dossier, question):
     """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
     nom = question.split(MOT_CONVERSATION, 1)[1].split()[0]
@@ -315,6 +324,17 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("read", {"filePath": os.path.join(dossier, "module", "donnees.py")}, outils)
         return _texte_simple("REGLES-BANC J'ai lu le module.")
+    if nom == "selection":
+        return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
+    if nom == "plan":
+        return _decider_plan(dossier, fait)
+    if nom == "savoir":
+        if not fait:
+            # Sans _outil : la demande part même si le savoir-faire n'est pas proposé (témoin).
+            return {"type": "outil", "nom": "skill", "arguments": {"name": SAVOIR_NOM}}
+        recu = _texte((corps.get("messages") or [{}])[-1])
+        code = re.search(r"SAVOIR-CODE-[0-9a-f]+", recu)
+        return _texte_simple("SAVOIR-BANC Code reçu : " + (code.group(0) if code else "aucun") + ".")
     if nom == "mode":
         chemin = os.path.join(dossier, "total.py")
         if not fait:
@@ -325,6 +345,17 @@ def _decider_conversation(corps, dossier, question):
                 "filePath": chemin, "oldString": TOTAL_AVANT, "newString": TOTAL_APRES}}
         return _texte_simple("MODE-BANC La fonction total rend le prix tel quel.")
     return _texte_simple(TEXTES_CONVERSATION.get(nom, TEXTE_SCENARIO))
+
+
+def _decider_plan(dossier, fait):
+    """Le plan écrit, une modification tentée trop tôt, `plan_exit` ; après l'accord, la modification et un texte. Les
+    appels partent sans _outil : la tentative part même quand le mode ne propose pas l'outil."""
+    plan = os.path.join(dossier, ".kilo", "plans", "banc.md")
+    modifier = {"type": "outil", "nom": "edit", "arguments": {
+        "filePath": os.path.join(dossier, "total.py"), "oldString": TOTAL_AVANT, "newString": TOTAL_APRES}}
+    etapes = [{"type": "outil", "nom": "write", "arguments": {"filePath": plan, "content": "# PLAN-BANC\n\nAjouter un taux.\n"}},
+              modifier, {"type": "outil", "nom": "plan_exit", "arguments": {"path": plan}}, modifier]
+    return etapes[fait] if fait < len(etapes) else _texte_simple("PLAN-FIN-BANC Terminé.")
 
 
 def _attendre_le_feu_vert(chemin):
@@ -718,6 +749,9 @@ def decider(corps, dossier, temoin_panne=None, port=None):
     # Avant tout : la demande de résumé porte la conversation, donc ses mots de scénario.
     if _est_un_resume(corps):
         return _decider_resume(corps)
+    # « Generate Commit Message » : une demande sans outil ni mot de scénario, reconnue à sa consigne.
+    if not _outils_proposes(corps) and any(CONSIGNE_COMMIT in _texte(m) for m in corps.get("messages") or []):
+        return _texte_simple(MESSAGE_COMMIT)
     question = _texte_du_scenario(corps)
     if MOT_COMPLETION in question:
         return _decider_completion(question)
