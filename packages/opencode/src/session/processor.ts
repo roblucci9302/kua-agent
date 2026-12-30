@@ -2,6 +2,7 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Image } from "@/image/image"
 import * as KuaEnvoi from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
+import { FIN } from "@/kua/envoi-fin" // kua_change
 import { KiloAttachment } from "@/kilocode/session/attachment" // kilocode_change
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { Cause, Deferred, Effect, Exit, Layer, Context, Scope, Schema } from "effect"
@@ -1118,7 +1119,7 @@ const layer = Layer.effect(
                   ac.abort() // kilocode_change — also abort offline handler
                   // kua_change: « Envoyer maintenant » finit la réponse sans erreur ; un résumé à moitié garde la sienne
                   if (KuaEnvoi.remplacee(ctx.sessionID) && !ctx.assistantMessage.summary)
-                    ctx.assistantMessage.finish ??= "stop"
+                    ctx.assistantMessage.finish ??= FIN
                   else if (!ctx.assistantMessage.error) {
                     yield* halt(new DOMException("Aborted", "AbortError"))
                   }

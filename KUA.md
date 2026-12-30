@@ -401,8 +401,8 @@ Ajouté :
   Essais : `packages/opencode/test/kua/liste.test.ts`.
 - « Envoyer maintenant » sur le premier message en attente (voie stricte) : `POST /kua/envoyer-maintenant`
   (`packages/opencode/src/kua/envoyer-maintenant.ts`, contrat en tête) arrête la seule réponse en cours, la file reste.
-  `kua/envoi-marque.ts` la fait finir sans erreur ni avertissement (écarts : `session/prompt.ts`, `session/processor.ts`,
-  `httpapi/server.ts`). Extension : `src/kua/envoyer-maintenant.ts`, accroché à `KiloProvider.acknowledge`. Vue :
+  `kua/envoi-marque.ts` la fait finir sans erreur ni avertissement, avec sa propre fin (`kua/envoi-fin.ts`) : ni complète, ni
+  échouée (écarts : `session/prompt.ts`, `session/processor.ts`, `session/message-v2.ts`, `httpapi/server.ts`). Extension : `src/kua/envoyer-maintenant.ts`, accroché à `KiloProvider.acknowledge`. Vue :
   `webview-ui/src/kua/envoyer-maintenant.ts` (écarts : `VscodeUserMessage.tsx`, `TranscriptRow.tsx`, `MessageList.tsx`,
   `webview-messages.ts`, `kilo-ui/src/components/message-part.tsx`). Essais : « kua envoyer maintenant » (moteur et extension).
 - Recherche dans le contenu des conversations (voie stricte) : `POST /kua/recherche-conversations`

@@ -42,6 +42,7 @@ import { KiloSessionMessageOrder } from "@/kilocode/session/message-order" // ki
 import { KiloPartLifecycle } from "@/kilocode/session/part-lifecycle" // kilocode_change
 import * as TextStream from "@/kilocode/text-stream" // kilocode_change
 import { marqueDeCoupure } from "@/kua/resume-fidele" // kua_change
+import { sansRendu } from "@/kua/envoi-fin" // kua_change: « Envoyer maintenant »
 import { BoardNotice } from "@/kilocode/board/notice" // kilocode_change
 import { Effect, Schema } from "effect"
 
@@ -386,6 +387,7 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
       ) {
         continue
       }
+      if (sansRendu(msg.info, msg.parts)) continue // kua_change: « Envoyer maintenant »
       const assistantMessage: UIMessage = {
         id: msg.info.id,
         role: "assistant",

@@ -14,6 +14,7 @@ import { SKILL_SHELL_DISABLED, SKILL_SHELL_UNTRUSTED } from "@/kilocode/skills/d
 import { KiloSessionMessageOrder } from "@/kilocode/session/message-order" // kilocode_change
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue" // kilocode_change
 import * as KuaEnvoi from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
+import { FIN } from "@/kua/envoi-fin" // kua_change
 import { KiloSession } from "@/kilocode/session" // kilocode_change
 import { KiloSessionTitle } from "@/kilocode/session/title" // kilocode_change
 import { SessionTranscript } from "@/kilocode/session/transcript" // kilocode_change
@@ -1766,7 +1767,7 @@ export const layer = Layer.effect(
         const finalize = Effect.gen(function* () {
           if (msg.time.completed) return
           // kua_change: start - arrêtée pour envoyer le message en attente : finie, pas interrompue
-          if (KuaEnvoi.remplacee(sessionID)) msg.finish ??= "stop"
+          if (KuaEnvoi.remplacee(sessionID)) msg.finish ??= FIN
           else
             msg.error ??= MessageV2.fromError(new DOMException("Aborted", "AbortError"), {
               providerID: msg.providerID,
