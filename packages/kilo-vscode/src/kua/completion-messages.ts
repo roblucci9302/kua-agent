@@ -1,7 +1,7 @@
 // kua_change: module de Kua : ce que l'onglet « Complétion » des Réglages demande à l'extension, et sa réponse. La page ne
 // touche à rien elle-même ; un message qui n'a pas la forme attendue est sans effet.
 import { messageCompletion } from "./completion-reglages"
-import type { EtatCompletion, MessageCompletion, ReglagesCompletion, ReponseCompletion } from "./completion-reglages"
+import type { Avis, EtatCompletion, MessageCompletion, ReglagesCompletion, ReponseCompletion } from "./completion-reglages"
 import type { Silence } from "./completion-cadence"
 
 /** La complétion enregistrée dans cette fenêtre. */
@@ -23,16 +23,17 @@ export function annoncerCompletion(une: Enregistree) {
   }
 }
 
-async function agir(reglages: ReglagesCompletion, message: MessageCompletion): Promise<boolean> {
-  if (message.geste === "allumer") await reglages.allumer(message.valeur)
-  if (message.geste === "pause") await reglages.suspendre(message.valeur)
-  if (message.geste === "reprendre") await reglages.reprendre()
+function agir(reglages: ReglagesCompletion, message: MessageCompletion): Avis | undefined {
   if (message.geste === "ecarter") return reglages.ecarter(message.valeur)
-  if (message.geste === "retirer") await reglages.retirer(message.valeur)
-  return true
+  const rate =
+    (message.geste === "allumer" && !reglages.allumer(message.valeur)) ||
+    (message.geste === "pause" && !reglages.suspendre(message.valeur)) ||
+    (message.geste === "reprendre" && !reglages.reprendre()) ||
+    (message.geste === "retirer" && !reglages.retirer(message.valeur))
+  return rate ? "echec" : undefined
 }
 
-function lire({ reglages, silence, sansModele }: Enregistree, accepte: boolean): EtatCompletion {
+function lire({ reglages, silence, sansModele }: Enregistree, avis: Avis | undefined): EtatCompletion {
   const allumee = reglages.allumee()
   const pause = reglages.pause()
   // Éteinte ou en pause, rien n'est demandé : il n'y a rien à dire du service.
@@ -43,7 +44,7 @@ function lire({ reglages, silence, sansModele }: Enregistree, accepte: boolean):
     ...(pause && { pause }),
     ecartes: reglages.ecartes(),
     ...(etat && { etat }),
-    ...(!accepte && { refus: true }),
+    ...(avis && { avis }),
   }
 }
 
@@ -51,7 +52,7 @@ export async function repondreCompletion(message: unknown, post: (reponse: Repon
   const lu = messageCompletion.safeParse(message)
   if (!lu.success) return true
   const ici = enregistree
-  const completion: EtatCompletion = ici ? lire(ici, await agir(ici.reglages, lu.data)) : { presente: false }
-  post({ type: "kuaCompletionEtat", completion })
+  const completion: EtatCompletion = ici ? lire(ici, agir(ici.reglages, lu.data)) : { presente: false }
+  post({ type: "kuaCompletionEtat", geste: lu.data.geste, completion })
   return true
 }

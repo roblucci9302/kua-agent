@@ -1016,8 +1016,9 @@ Modifié :
   - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`),
     montré seulement si la complétion est enregistrée : interrupteur (allumé d'office), pause (10 min, 1 h, ou jusqu'à la
     fermeture de la fenêtre), extensions et noms de fichiers écartés (casse ignorée, nom écrit et nom réel), phrase d'état
-    (limite 402, fournisseur fermé 424, aucun modèle). Choix gardés dans `globalState`, jamais dans les réglages du projet ;
-    illisible : réglage d'office, sauf l'interrupteur (éteint). Coupée, rien n'est demandé, pas même le choix du modèle, et
+    (limite 402, fournisseur fermé 424, aucun modèle). Choix gardés dans `kua-completion.json`, dans `globalStorageUri` (pas
+    `globalState`, qu'une autre fenêtre peut écraser en bloc), jamais dans les réglages du projet ; absent : réglages d'office ;
+    illisible ou abîmé : éteint ; écriture d'un coup, ratée : l'onglet le dit. Coupée, rien n'est demandé, pas même le choix du modèle, et
     rien n'est montré. État et jugement : `src/kua/completion-reglages.ts` ; messages : `completion-messages.ts`. Écarts chez
     Kilo (`kua_change`) : un aiguillage dans `services/autocomplete/settings.ts`, l'onglet dans `Settings.tsx`, les deux
     types de messages de la page. L'onglet n'est pas dans la recherche des Réglages. Essais : groupe « kua completion reglages ».

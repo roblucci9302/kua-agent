@@ -308,7 +308,7 @@ export async function enregistrerCompletion(
   if (process.env.KUA_COMPLETION !== ALLUMEE) return
   const racine = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!racine) return
-  const reglages = new ReglagesCompletion(contexte.globalState)
+  const reglages = new ReglagesCompletion(contexte.globalStorageUri.fsPath)
   const fournisseur = new Completion(contexte, connexion, racine, reglages)
   const sansModele = () =>
     connexion.getConnectionState() === "connected" &&

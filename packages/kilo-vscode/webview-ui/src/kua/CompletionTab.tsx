@@ -6,11 +6,11 @@ import { Button } from "@kilocode/kilo-ui/button"
 import { Card } from "@kilocode/kilo-ui/card"
 import { Switch } from "@kilocode/kilo-ui/switch"
 import { TextField } from "@kilocode/kilo-ui/text-field"
-import type { EtatCompletion, MessageCompletion } from "../../../src/kua/completion-reglages"
+import type { Avis, EtatCompletion, MessageCompletion } from "../../../src/kua/completion-reglages"
 import SettingsRow from "../components/settings/SettingsRow"
 import { useLanguage } from "../context/language"
 import { useVSCode } from "../context/vscode"
-import { heure, phraseEtat } from "./completion-phrases"
+import { apresGeste, heure, phraseAvis, phraseEtat } from "./completion-phrases"
 
 /** Tant que l'onglet est à l'écran : une limite, une pause finie ou un choix fait dans une autre fenêtre s'y voient. */
 const RELECTURE_MS = 5_000
@@ -34,7 +34,32 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
   const vscode = useVSCode()
   const language = useLanguage()
   const [saisie, setSaisie] = createSignal("")
+  const [avis, setAvis] = createSignal<Avis>()
   const envoyer = (message: MessageCompletion) => vscode.postMessage(message)
+  let racine: HTMLDivElement | undefined
+  /** Le bouton cliqué disparaît avec la réponse : où reposer le focus. */
+  let aViser: string[] = []
+  const viser = (...reperes: string[]) => {
+    aViser = reperes
+  }
+  const poser = () => {
+    const cible = aViser
+      .map((repere) => racine?.querySelector<HTMLElement>(`[data-focus="${repere}"] :is(button, input)`))
+      .find((un) => un)
+    aViser = []
+    cible?.focus()
+  }
+  onCleanup(
+    vscode.onMessage((message) => {
+      if (message.type !== "kuaCompletionEtat") return
+      const suite = apresGeste(message)
+      if (!suite) return
+      if (suite.vider) setSaisie("")
+      setAvis(suite.avis)
+      // Après que la page a redessiné.
+      queueMicrotask(poser)
+    }),
+  )
   const lue = () => (props.etat?.presente ? props.etat : undefined)
 
   onMount(() => {
@@ -45,7 +70,6 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
   const ajouter = () => {
     if (!saisie().trim()) return
     envoyer({ type: "kuaCompletion", geste: "ecarter", valeur: saisie() })
-    setSaisie("")
   }
 
   const reprise = (jusqua: number | undefined) =>
@@ -56,14 +80,16 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
   return (
     <Show when={lue()}>
       {(completion) => (
-        <div data-component="kua-completion-settings">
-          <Show when={phraseEtat(language.t, language.locale(), completion().etat)}>
-            {(phrase) => (
-              <Card>
-                <span role="status">{phrase()}</span>
-              </Card>
-            )}
-          </Show>
+        <div data-component="kua-completion-settings" ref={racine}>
+          {/* Présentes avant leur texte, pour que son arrivée soit annoncée. */}
+          <div aria-live="polite">
+            <Show when={phraseEtat(language.t, language.locale(), completion().etat)}>
+              {(phrase) => <Card>{phrase()}</Card>}
+            </Show>
+          </div>
+          <div role="alert">
+            <Show when={phraseAvis(language.t, avis())}>{(phrase) => <Card>{phrase()}</Card>}</Show>
+          </div>
           <Card>
             <SettingsRow
               title={language.t("kua.completion.proposer.titre")}
@@ -84,32 +110,40 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
               }
               last
             >
-              <Show
-                when={!completion().pause}
-                fallback={
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    onClick={() => envoyer({ type: "kuaCompletion", geste: "reprendre" })}
-                  >
-                    {language.t("kua.completion.reprendre")}
-                  </Button>
-                }
-              >
-                <div style={{ display: "flex", "flex-wrap": "wrap", gap: "4px" }}>
-                  <For each={DUREES}>
-                    {(valeur) => (
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        onClick={() => envoyer({ type: "kuaCompletion", geste: "pause", valeur })}
-                      >
-                        {language.t(`kua.completion.pause.${valeur}`)}
-                      </Button>
-                    )}
-                  </For>
-                </div>
-              </Show>
+              <div data-focus="pause">
+                <Show
+                  when={!completion().pause}
+                  fallback={
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      onClick={() => {
+                        viser("pause")
+                        envoyer({ type: "kuaCompletion", geste: "reprendre" })
+                      }}
+                    >
+                      {language.t("kua.completion.reprendre")}
+                    </Button>
+                  }
+                >
+                  <div style={{ display: "flex", "flex-wrap": "wrap", gap: "4px" }}>
+                    <For each={DUREES}>
+                      {(valeur) => (
+                        <Button
+                          variant="secondary"
+                          size="small"
+                          onClick={() => {
+                            viser("pause")
+                            envoyer({ type: "kuaCompletion", geste: "pause", valeur })
+                          }}
+                        >
+                          {language.t(`kua.completion.pause.${valeur}`)}
+                        </Button>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </div>
             </SettingsRow>
           </Card>
           <h4>{language.t("kua.completion.ecartes.titre")}</h4>
@@ -117,15 +151,19 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
             <SettingsRow
               title={language.t("kua.completion.ecartes.ajouter")}
               description={language.t(
-                completion().refus ? "kua.completion.ecartes.refus" : "kua.completion.ecartes.aide",
+                completion().ecartes.length >= 100 ? "kua.completion.avis.pleine" : "kua.completion.ecartes.aide",
               )}
               last={completion().ecartes.length === 0}
             >
-              <div style={{ display: "flex", gap: "4px", "align-items": "center" }}>
+              <div data-focus="ajout" style={{ display: "flex", gap: "4px", "align-items": "center" }}>
                 <TextField
                   value={saisie()}
                   placeholder=".md"
-                  onChange={setSaisie}
+                  onChange={(valeur) => {
+                    // La frappe suivante efface l'explication.
+                    if (valeur !== saisie()) setAvis(undefined)
+                    setSaisie(valeur)
+                  }}
                   onKeyDown={(touche: KeyboardEvent) => touche.key === "Enter" && ajouter()}
                   hideLabel
                   label={language.t("kua.completion.ecartes.titre")}
@@ -138,14 +176,20 @@ export const CompletionTab: Component<{ etat: EtatCompletion | undefined }> = (p
             <For each={completion().ecartes}>
               {(nom, rang) => (
                 <SettingsRow title={nom} last={rang() === completion().ecartes.length - 1}>
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    aria-label={language.t("kua.completion.ecartes.retirerNom", { nom })}
-                    onClick={() => envoyer({ type: "kuaCompletion", geste: "retirer", valeur: nom })}
-                  >
-                    {language.t("kua.completion.ecartes.retirer")}
-                  </Button>
+                  <div data-focus={`retirer-${rang()}`}>
+                    <Button
+                      variant="ghost"
+                      size="small"
+                      aria-label={language.t("kua.completion.ecartes.retirerNom", { nom })}
+                      onClick={() => {
+                        // Le suivant, sinon le précédent, sinon le champ d'ajout.
+                        viser(`retirer-${rang()}`, `retirer-${rang() - 1}`, "ajout")
+                        envoyer({ type: "kuaCompletion", geste: "retirer", valeur: nom })
+                      }}
+                    >
+                      {language.t("kua.completion.ecartes.retirer")}
+                    </Button>
+                  </div>
                 </SettingsRow>
               )}
             </For>

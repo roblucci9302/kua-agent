@@ -1,14 +1,14 @@
 // kua_change: module de Kua : les Réglages de la complétion pendant la frappe. Leur état et leur jugement, sans éditeur.
-// Les choix sont gardés par l'extension (`globalState`), jamais dans les réglages du projet : un projet ouvert ne peut pas
-// rallumer la complétion. Une valeur illisible vaut le réglage d'office, sauf l'interrupteur : illisible vaut éteint.
+// Les choix vivent dans un fichier à nous, dans le dossier de l'extension (`globalStorageUri`), jamais dans les réglages du
+// projet : un projet ouvert ne peut pas rallumer la complétion. Pas dans `globalState`, que l'éditeur garde en un seul
+// bloc : une autre fenêtre qui y écrit autre chose au même moment efface le choix. Fichier absent : réglages d'office ;
+// illisible ou abîmé : éteint.
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import * as path from "node:path"
 import { z } from "zod"
 import type { Silence } from "./completion-cadence"
 
-const CLES = {
-  allumee: "kua.completion.allumee",
-  pause: "kua.completion.pause",
-  ecartes: "kua.completion.ecartes",
-} as const
+const FICHIER = "kua-completion.json"
 
 const DUREES = { "10min": 10 * 60_000, "1h": 60 * 60_000 } as const
 const NOM_MAX = 100
@@ -23,6 +23,13 @@ const nomDeFichier = z
   .max(NOM_MAX)
   .regex(/^[^\/\\*?\x00-\x1f]+$/)
   .refine((nom) => nom !== "." && nom !== "..")
+
+const choix = z.object({
+  allumee: z.boolean().optional(),
+  pause: pauseGardee.optional(),
+  ecartes: z.array(nomDeFichier).optional(),
+})
+type Choix = z.infer<typeof choix>
 
 export const messageCompletion = z.discriminatedUnion("geste", [
   z.object({ type: z.literal("kuaCompletion"), geste: z.literal("lire") }),
@@ -39,6 +46,8 @@ export type MessageCompletion = z.infer<typeof messageCompletion>
 export type Pause = { jusqua?: number }
 /** Ce qu'il y a à dire ; rien à dire : absent. */
 export type EtatDit = Silence | { motif: "modele" }
+/** Pourquoi le dernier geste n'a pas pris : nom refusé, liste pleine, ou écriture impossible. */
+export type Avis = "refus" | "pleine" | "echec"
 export type EtatCompletion =
   | { presente: false }
   | {
@@ -47,79 +56,110 @@ export type EtatCompletion =
       pause?: Pause
       ecartes: string[]
       etat?: EtatDit
-      /** Le nom saisi a été refusé. */
-      refus?: boolean
+      avis?: Avis
     }
-export type ReponseCompletion = { type: "kuaCompletionEtat"; completion: EtatCompletion }
-
-export type Memoire = {
-  get(cle: string): unknown
-  update(cle: string, valeur: unknown): PromiseLike<void>
+/** `geste` : celui auquel la réponse répond. */
+export type ReponseCompletion = {
+  type: "kuaCompletionEtat"
+  geste: MessageCompletion["geste"]
+  completion: EtatCompletion
 }
 
-/** Un par fenêtre. La mémoire est relue à chaque question : les autres fenêtres y écrivent aussi. */
+/** Un par fenêtre. Le fichier est relu à chaque question : les autres fenêtres y écrivent aussi. */
 export class ReglagesCompletion {
   /** La pause « jusqu'à la fermeture de cette fenêtre » ne vit qu'ici. */
   private fenetre = false
+  private readonly fichier: string
 
-  constructor(private readonly memoire: Memoire) {}
-
-  allumee(): boolean {
-    const garde = this.memoire.get(CLES.allumee)
-    return garde === undefined || garde === true
+  constructor(dossier: string) {
+    this.fichier = path.join(dossier, FICHIER)
   }
 
-  async allumer(valeur: boolean) {
-    await this.memoire.update(CLES.allumee, valeur)
+  private lire(): Choix {
+    try {
+      return choix.parse(JSON.parse(readFileSync(this.fichier, "utf8")))
+    } catch (erreur) {
+      if (erreur instanceof Error && "code" in erreur && erreur.code === "ENOENT") return {}
+      return { allumee: false }
+    }
+  }
+
+  /**
+   * Relit puis écrit d'un coup (fichier voisin, renommé), sans attente entre les deux. Abîmé, le fichier est remplacé, et
+   * reste éteint tant que le geste ne rallume pas. `false` : rien n'a été écrit. Ne lève pas.
+   */
+  private modifier(changer: (garde: Choix) => Choix): boolean {
+    const voisin = `${this.fichier}.${process.pid}.tmp`
+    try {
+      mkdirSync(path.dirname(this.fichier), { recursive: true })
+      writeFileSync(voisin, JSON.stringify(changer(this.lire())))
+      renameSync(voisin, this.fichier)
+      return true
+    } catch (erreur) {
+      console.warn("[Kua] complétion : réglage non écrit :", String(erreur))
+      try {
+        rmSync(voisin, { force: true })
+      } catch {
+        // Le dossier refuse aussi le ménage : le geste est déjà dit raté.
+      }
+      return false
+    }
+  }
+
+  allumee(): boolean {
+    return this.lire().allumee ?? true
+  }
+
+  allumer(valeur: boolean): boolean {
+    return this.modifier((garde) => ({ ...garde, allumee: valeur }))
   }
 
   pause(): Pause | undefined {
     if (this.fenetre) return {}
-    const lue = pauseGardee.safeParse(this.memoire.get(CLES.pause))
-    if (!lue.success) return undefined
-    const { jusqua, duree } = lue.data
+    const gardee = this.lire().pause
+    if (!gardee) return undefined
+    const { jusqua, duree } = gardee
     const reste = jusqua - Date.now()
     if (reste <= 0) return undefined
     if (reste <= duree) return { jusqua }
     // L'horloge de l'ordinateur a reculé : la pause reprend sa durée, à compter de maintenant, et pas davantage.
     const borne = Date.now() + duree
-    void this.memoire.update(CLES.pause, { jusqua: borne, duree })
+    this.modifier((garde) => ({ ...garde, pause: { jusqua: borne, duree } }))
     return { jusqua: borne }
   }
 
-  async suspendre(duree: keyof typeof DUREES | "fenetre") {
+  suspendre(duree: keyof typeof DUREES | "fenetre"): boolean {
     if (duree === "fenetre") {
       this.fenetre = true
-      return
+      return true
     }
-    await this.memoire.update(CLES.pause, { jusqua: Date.now() + DUREES[duree], duree: DUREES[duree] })
+    const pause = { jusqua: Date.now() + DUREES[duree], duree: DUREES[duree] }
+    return this.modifier((garde) => ({ ...garde, pause }))
   }
 
-  async reprendre() {
+  reprendre(): boolean {
     this.fenetre = false
-    await this.memoire.update(CLES.pause, undefined)
+    if (!this.lire().pause) return true
+    return this.modifier(({ pause: _, ...reste }) => reste)
   }
 
   ecartes(): string[] {
-    const lus = z.array(z.unknown()).safeParse(this.memoire.get(CLES.ecartes))
-    if (!lus.success) return []
-    return lus.data.flatMap((un) => nomDeFichier.safeParse(un).data ?? [])
+    return this.lire().ecartes ?? []
   }
 
-  /** `false` : nom refusé, ou liste pleine. */
-  async ecarter(saisie: string): Promise<boolean> {
+  /** `undefined` : le nom est dans la liste. */
+  ecarter(saisie: string): Avis | undefined {
     const nom = nomDeFichier.safeParse(saisie)
+    if (!nom.success) return "refus"
     const liste = this.ecartes()
-    if (!nom.success || liste.length >= ECARTES_MAX) return false
-    if (!liste.includes(nom.data)) await this.memoire.update(CLES.ecartes, [...liste, nom.data])
-    return true
+    if (liste.includes(nom.data)) return undefined
+    if (liste.length >= ECARTES_MAX) return "pleine"
+    const ecrit = this.modifier((garde) => ({ ...garde, ecartes: [...(garde.ecartes ?? []), nom.data] }))
+    return ecrit ? undefined : "echec"
   }
 
-  async retirer(nom: string) {
-    await this.memoire.update(
-      CLES.ecartes,
-      this.ecartes().filter((un) => un !== nom),
-    )
+  retirer(nom: string): boolean {
+    return this.modifier((garde) => ({ ...garde, ecartes: (garde.ecartes ?? []).filter((un) => un !== nom) }))
   }
 
   /** Peut-on demander ou montrer la suite d'un fichier ? `chemins` : ses noms, celui écrit et celui du disque. */
@@ -127,8 +167,10 @@ export class ReglagesCompletion {
     if (!this.allumee() || this.pause()) return false
     const noms = chemins.map((chemin) => chemin.split(/[\/\\]/).at(-1)?.toLowerCase() ?? "")
     return !this.ecartes().some((ecarte) => {
+      // « md » sans point : le fichier de ce nom, et l'extension du même nom.
       const cherche = ecarte.toLowerCase()
-      return noms.some((nom) => (cherche.startsWith(".") ? nom.endsWith(cherche) : nom === cherche))
+      const fin = cherche.startsWith(".") ? cherche : `.${cherche}`
+      return noms.some((nom) => nom === cherche || nom.endsWith(fin))
     })
   }
 }

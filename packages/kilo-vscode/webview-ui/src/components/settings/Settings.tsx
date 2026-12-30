@@ -33,6 +33,7 @@ import { SETTINGS_TABS, type SettingsTab } from "./settings-search"
 import { useSettingsSearch } from "./useSettingsSearch"
 import { ongletReglages, ongletRetire } from "../../kua/reglages" // kua_change: onglets que Kua n'a pas (M4b-3)
 import { CompletionTab, useCompletionKua } from "../../kua/CompletionTab" // kua_change: la complétion de Kua
+import { ongletCompletion } from "../../kua/completion-phrases" // kua_change
 import { ProjectBranchDialog } from "../../../agent-manager/ProjectBranchDialog"
 
 const DisplayTab = lazy(() => import("./DisplayTab"))
@@ -283,9 +284,12 @@ const Settings: Component<SettingsProps> = (props) => {
   const session = useSession()
   const [active, setActive] = createSignal(ongletReglages(props.tab ?? "models")) // kua_change: onglet retiré
   const [errorExpanded, setErrorExpanded] = createSignal(false)
-  // kua_change: start - l'onglet « Complétion », seulement si elle est enregistrée ; gardé le temps de la réponse
+  // kua_change: start - l'onglet « Complétion », montré seulement si elle est enregistrée ; caché le temps de la réponse
   const completion = useCompletionKua()
-  const avecCompletion = () => completion()?.presente ?? active() === "completion"
+  const vueCompletion = () => ongletCompletion(completion()?.presente, active())
+  createEffect(() => {
+    if (completion()?.presente === false && active() === "completion") onTabChange("models")
+  })
   // kua_change: end
   // Keep requested tabs registered while config loads so Tabs does not reset them to Models.
   const indexing = createMemo(
@@ -466,11 +470,14 @@ const Settings: Component<SettingsProps> = (props) => {
             </Tabs.Trigger>
           </Show>
           {/* kua_change: la complétion de Kua */}
-          <Show when={avecCompletion()}>
-            <Tabs.Trigger value="completion" aria-label={language.t("kua.completion.titre")}>
-              <Icon name="code-lines" />
-              <span class="label">{language.t("kua.completion.titre")}</span>
-            </Tabs.Trigger>
+          <Show when={vueCompletion() !== "absent"}>
+            {/* Caché par ce qui l'entoure : le style d'un Trigger ne va qu'à son bouton, pas à son cadre. */}
+            <div style={{ display: vueCompletion() === "cache" ? "none" : "contents" }}>
+              <Tabs.Trigger value="completion" aria-label={language.t("kua.completion.titre")}>
+                <Icon name="code-lines" />
+                <span class="label">{language.t("kua.completion.titre")}</span>
+              </Tabs.Trigger>
+            </div>
           </Show>
           <Tabs.Trigger value="notifications" aria-label={language.t("settings.notifications.title")}>
             <Icon name="circle-check" />
@@ -560,9 +567,11 @@ const Settings: Component<SettingsProps> = (props) => {
           </Tabs.Content>
         </Show>
         {/* kua_change: la complétion de Kua */}
-        <Show when={avecCompletion()}>
+        <Show when={vueCompletion() !== "absent"}>
           <Tabs.Content value="completion">
-            <h3>{language.t("kua.completion.titre")}</h3>
+            <Show when={vueCompletion() === "montre"}>
+              <h3>{language.t("kua.completion.titre")}</h3>
+            </Show>
             <CompletionTab etat={completion()} />
           </Tabs.Content>
         </Show>

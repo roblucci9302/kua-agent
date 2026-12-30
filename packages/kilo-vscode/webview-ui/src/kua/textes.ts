@@ -752,17 +752,21 @@ const COMPLETION: Record<Langue, Record<string, string>> = {
     "kua.completion.pause.fermeture": "En pause jusqu'à la fermeture de cette fenêtre.",
     "kua.completion.reprendre": "Reprendre maintenant",
     "kua.completion.ecartes.titre": "Pas dans ces fichiers",
-    "kua.completion.ecartes.aide": "Une extension (.md) ou un nom de fichier (Dockerfile).",
-    "kua.completion.ecartes.refus": "Écris une extension comme .md ou un nom de fichier, sans dossier ni étoile.",
+    "kua.completion.ecartes.aide":
+      "Une extension (.md ou md) ou un nom de fichier (Dockerfile).",
     "kua.completion.ecartes.ajouter": "Ajouter",
     "kua.completion.ecartes.retirer": "Retirer",
     "kua.completion.ecartes.retirerNom": "Retirer {{nom}}",
     "kua.completion.etat.limite":
-      "Tu as atteint ta limite : Kua ne propose rien pour l'instant. Il réessaie à ta première frappe après {{heure}}.",
+      "La limite d'IA du jour est atteinte : Kua ne propose rien pour l'instant. Il réessaie à ta première frappe après {{heure}}.",
     "kua.completion.etat.ferme":
       "Chez Kua, le service qui écrit la suite est fermé ou ne répond pas. Kua réessaie à ta première frappe après {{heure}}.",
     "kua.completion.etat.modele":
-      "Aucun modèle ne convient pour proposer la suite. Kua réessaie à ta prochaine frappe, et propose dès qu'un modèle convient.",
+      "Aucun modèle ne convient pour proposer la suite. La liste des modèles est lue au démarrage : ferme puis rouvre la fenêtre pour la relire.",
+    "kua.completion.avis.refus":
+      "Écris une extension comme .md ou un nom de fichier, sans dossier ni étoile.",
+    "kua.completion.avis.pleine": "La liste est pleine (100 noms) : retire-en un pour en ajouter.",
+    "kua.completion.avis.echec": "Ton choix n'a pas pu être enregistré : rien n'a changé. Réessaie.",
   },
   en: {
     "kua.completion.titre": "Completion",
@@ -778,17 +782,21 @@ const COMPLETION: Record<Langue, Record<string, string>> = {
     "kua.completion.pause.fermeture": "Paused until this window closes.",
     "kua.completion.reprendre": "Resume now",
     "kua.completion.ecartes.titre": "Not in these files",
-    "kua.completion.ecartes.aide": "An extension (.md) or a file name (Dockerfile).",
-    "kua.completion.ecartes.refus": "Type an extension such as .md or a file name, without folder or asterisk.",
+    "kua.completion.ecartes.aide":
+      "An extension (.md or md) or a file name (Dockerfile).",
     "kua.completion.ecartes.ajouter": "Add",
     "kua.completion.ecartes.retirer": "Remove",
     "kua.completion.ecartes.retirerNom": "Remove {{nom}}",
     "kua.completion.etat.limite":
-      "You've reached your limit, so Kua suggests nothing for now. It tries again on your first keystroke after {{heure}}.",
+      "Today's AI limit is reached, so Kua suggests nothing for now. It tries again on your first keystroke after {{heure}}.",
     "kua.completion.etat.ferme":
       "At Kua, the service that writes suggestions is closed or not answering. Kua tries again on your first keystroke after {{heure}}.",
     "kua.completion.etat.modele":
-      "No model is suited to suggestions. Kua tries again on your next keystroke, and suggests as soon as a model fits.",
+      "No model is suited to suggestions. The model list is read at startup: close and reopen the window to read it again.",
+    "kua.completion.avis.refus":
+      "Type an extension such as .md or a file name, without folder or asterisk.",
+    "kua.completion.avis.pleine": "The list is full (100 names): remove one to add another.",
+    "kua.completion.avis.echec": "Your choice could not be saved, so nothing changed. Try again.",
   },
 }
 
