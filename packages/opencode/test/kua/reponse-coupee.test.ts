@@ -71,6 +71,12 @@ const config = (url: string) => ({
     },
   },
 })
+/** Un modèle que ce fichier n'emploie nulle part ailleurs : le moteur ne l'a jamais vu annoncer une fin. */
+const muet = (url: string) => {
+  const { model: _, provider, ...reste } = config(url)
+  const limit = provider.test.models["test-model"].limit
+  return { ...reste, model: "test/muet", provider: { test: { ...provider.test, models: { muet: { name: "Muet", limit } } } } }
+}
 /** Un agent qui n'a droit qu'à un pas. */
 const unSeulPas = (url: string) => ({ ...config(url), agent: { code: { steps: 1 } } })
 
@@ -651,6 +657,34 @@ describe("kua reprise bornee", () => {
         ),
       DUREE_MAX,
     )
+
+  it.live(
+    "un modèle qui n'annonce jamais ses fins : une seule reprise pour s'en assurer, puis plus aucune, et pas d'erreur",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const attentes = yield* attendre(COURTE)
+            const llm = yield* TestLLMServer
+            const sessions = yield* Session.Service
+            const session = yield* sessions.create({ title: "Muette" })
+            yield* llm.push(...["A", "B", "C", "de trop"].map((texte) => reply().text(texte)))
+            const demander = (yield* SessionPrompt.Service).prompt({
+              sessionID: session.id,
+              parts: [{ type: "text", text: "DEMANDE" }],
+            })
+            yield* demander
+            expect(yield* llm.calls).toBe(2)
+            yield* demander
+            expect(yield* llm.calls).toBe(3)
+            const messages = yield* sessions.messages({ sessionID: session.id })
+            expect(messages.flatMap(({ info }) => (info.role === "assistant" && info.error ? [info.error.name] : []))).toEqual([])
+            expect(attentes).toEqual([1])
+          }),
+        { config: muet },
+      ),
+    DUREE_MAX,
+  )
 
   it.live(
     "un seul compteur pour les réponses trop longues et les réponses perdues ; seules les secondes attendent",

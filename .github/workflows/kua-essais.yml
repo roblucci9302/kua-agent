@@ -335,7 +335,7 @@ jobs:
         kua reprise moteur >=18
         kua reponse coupee >=7
         kua reprise coupee >=15
-        kua reprise bornee >=16
+        kua reprise bornee >=17
         kua longs travaux >=4
         kua resume fidele >=7
         kua refus arrete >=13
