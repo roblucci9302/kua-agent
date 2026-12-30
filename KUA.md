@@ -65,7 +65,7 @@ Ajouté :
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
 - Chaque workflow `kua-*.yml` règle `defaults: run: shell: bash` : GitHub ajoute alors `pipefail`, et un échec avant un
   tuyau rend l'étape rouge. Tenu par `kua/essais/workflows-bash.test.mjs`.
-- `.github/workflows/kua-essais.yml` : lancement à la main, trois travaux en parallèle.
+- `.github/workflows/kua-essais.yml` : lancement à la main, quatre travaux en parallèle.
   `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
   panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
   `essais` : dans le moteur, `test/kua/*.test.ts` et les essais de Kilo des fichiers que Kua
