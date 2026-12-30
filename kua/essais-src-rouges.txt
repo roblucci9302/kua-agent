@@ -6,7 +6,7 @@
 # - MockWorkspace.spec.ts : importe un module absent du depot (mocking/MockTextDocument).
 # - VisibleCodeTracker.spec.ts : ses doubles ecrits pour vitest ne remplacent pas ceux de bun.
 # - ImportDefinitionsService.test.ts, RootPathContextService.test.ts : aucun analyseur de syntaxe charge (AST absent).
-# - commit-message/index.spec.ts : ecrit pour vitest (`vi.mocked`). Un de ses essais passe depuis que Kua a complete le double de vscode.
+# - commit-message/index.spec.ts : ecrit pour vitest (`vi.mocked`). Trois de ses essais passent depuis que Kua a complete le double de vscode.
 # - test/extension.test.ts : essai du lanceur de VS Code (`suite`), pas de bun.
 # Les lignes "(bilan)" viennent du run 51457784362, sur la meme base ; 103 echecs en tout, dont des homonymes.
 src/agent-manager/__tests__/AgentManagerProvider.spec.ts > AgentManagerProvider worktree creation > disposes orphaned terminals when a freshly mounted webview requests state
@@ -95,10 +95,8 @@ src/services/autocomplete/continuedev/core/autocomplete/context/root-path-contex
 src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration with with generic params and generic return type
 src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration without arguments
 src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > RootPathContextService > should look for correct type definitions > TypeScript: method_declaration without return type
-src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > auto-connects backend and generates message when client not yet ready
 src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > calls commitMessage.generate on the SDK client with repository root path
 src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > falls back to first repository when SourceControl arg has no match
-src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > sets the generated message on the repository inputBox
 src/services/commit-message/__tests__/index.spec.ts > commit-message service > command execution > uses the matching repository when SourceControl arg is provided
 src/test/extension.test.ts > (ne se charge pas)
 src/agent-manager/__tests__/AgentManagerProvider.spec.ts > (bilan) sortie 1, 1 pass, 10 fail, Ran 11 tests
@@ -107,5 +105,5 @@ src/services/autocomplete/__tests__/MockWorkspace.spec.ts > (bilan) sortie 1, 0 
 src/services/autocomplete/context/__tests__/VisibleCodeTracker.spec.ts > (bilan) sortie 1, 4 pass, 2 fail, Ran 6 tests
 src/services/autocomplete/continuedev/core/autocomplete/context/ImportDefinitionsService.test.ts > (bilan) sortie 1, 3 pass, 32 fail, Ran 35 tests
 src/services/autocomplete/continuedev/core/autocomplete/context/root-path-context/RootPathContextService.test.ts > (bilan) sortie 1, 0 pass, 43 fail, Ran 43 tests
-src/services/commit-message/__tests__/index.spec.ts > (bilan) sortie 1, 7 pass, 5 fail, Ran 12 tests
+src/services/commit-message/__tests__/index.spec.ts > (bilan) sortie 1, 9 pass, 3 fail, Ran 12 tests
 src/test/extension.test.ts > (bilan) sortie 1, 0 pass, 1 fail, 1 error, Ran 1 test
