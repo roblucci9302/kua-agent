@@ -43,8 +43,8 @@
 // Écran de connexion (M6a) : tout mode qui a besoin du chat se connecte d'abord comme une personne invitée (invitation
 // d'essai, saisie, lien, adresse kua://) ; un chat utilisable au lancement sans connexion est un écart. Repères de
 // l'écran : « CONTRAT DE L'ÉCRAN DE CONNEXION », plus bas.
-// agent-coupure : scénario « réponse coupée » du faux modèle (témoin comme agent-une-panne) : la réponse tombe en
-// pleine phrase ; son début reste dans le fil, la suite arrive seule, chacun une fois, sans carte d'erreur, et le
+// agent-coupure : scénario « réponse coupée » du faux modèle : la réponse tombe en pleine phrase, une fois son début
+// vu à l'écran ; son début reste dans le fil, la suite arrive seule, chacun une fois, sans carte d'erreur, et le
 // journal compte une réponse coupée puis une suite.
 // agent-connexion (N6) : passerelle coupée AVANT l'envoi (port fermé), question au scénario « texte » ; carte de la
 // panne A dans le fil (forme et textes de la maquette selon le thème et la langue), aucun texte brut dans le panneau
@@ -2609,6 +2609,10 @@ async function mesurerAgentCoupure(_workbench, { port, etat, espace, modeAgent }
   const envoi = await envoyerQuestion(client, scenario.question);
   resultats.push(ligne("question", ENVOYEE, envoi, envoi === ENVOYEE));
   if (envoi !== ENVOYEE) return resultats;
+  const affiche = await attendreCondition(client, `(${exprFilApresReprise(scenario.debut)})?.reponse === true`, DELAI_APRES_REESSAYER_MS);
+  resultats.push(ligne("début de la réponse, avant la coupure", "affiché", affiche ? "affiché" : "jamais vu : rien n'a été coupé en route", affiche));
+  // Le faux modèle coupe la connexion quand le témoin part.
+  rmSync(espace.temoinPanne, { force: true });
   await attendreCondition(client, `(${exprFilApresReprise(scenario.reponse)})?.reponse === true`, DELAI_APRES_REESSAYER_MS);
   await attendre(REPOS_FIN_REPONSE_MS);
   resultats.push(...lignesCoupure(await client.evaluer(EXPR_TEXTES_FIL), scenario));

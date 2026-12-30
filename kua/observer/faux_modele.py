@@ -28,8 +28,8 @@ puis réessaie) et le faux modèle retire aussitôt le témoin : la panne ne ser
 dans le témoin, que l'appelant crée avant l'envoi. Les requêtes sans outils (titre) et les suivantes reçoivent
 TEXTE_APRES_UNE_PANNE (titre compris : il ne s'affiche pas dans le fil).
 Scénario « réponse coupée » (MOT_SCENARIO_COUPURE) : si le témoin de panne existe, la première requête à outils reçoit
-TEXTE_AVANT_COUPURE, puis la connexion tombe en pleine phrase, sans fin annoncée ; le témoin est retiré avant. Les
-requêtes sans outils et les suivantes reçoivent TEXTE_APRES_COUPURE.
+TEXTE_AVANT_COUPURE ; la connexion tombe en pleine phrase, sans fin annoncée, quand l'appelant retire le témoin, donc
+quand il a vu ce texte (ATTENTE_COUPURE_S au plus). Les requêtes sans outils et les suivantes reçoivent TEXTE_APRES_COUPURE.
 Scénario « printenv » (M4b-1, MOT_SCENARIO_ENVIRONNEMENT) : une commande qui écrit son environnement et celui de son
 parent, le moteur ; puis TEXTE_APRES_ENVIRONNEMENT. Le banc y cherche ce qui ne doit pas s'y trouver.
 Scénario « bac » (M12a, MOT_SCENARIO_BAC) : COMMANDE_BAC écrit dans le dossier, tente d'écrire à côté et de lire la
@@ -124,6 +124,7 @@ MOT_SCENARIO_UNE_PANNE = "kua-scenario:une-panne"
 TEXTE_APRES_UNE_PANNE = "Réponse du faux modèle après une seule panne."
 MOT_SCENARIO_COUPURE = "kua-scenario:reponse-coupee"
 TEXTE_AVANT_COUPURE = "Je commence par lire ce code, et je"
+ATTENTE_COUPURE_S = 30
 TEXTE_APRES_COUPURE = "Suite du faux modèle après la coupure."
 MOT_SCENARIO_ENVIRONNEMENT = "kua-scenario:printenv"
 COMMANDE_ENVIRONNEMENT = 'printenv; ps eww -o command= -p "$PPID"'
@@ -942,7 +943,6 @@ def _gestionnaire(etat):
             if decision["type"] == "refus":
                 self._envoyer(400, json.dumps({"error": {"message": "Résumé refusé par le faux modèle", "type": "invalid_request_error"}}))
             elif decision["type"] == "coupure":
-                self._lever_le_temoin(decision)
                 donnees = flux_coupe(decision, ident).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -952,6 +952,10 @@ def _gestionnaire(etat):
                 self.end_headers()
                 self.wfile.write(donnees)
                 self.wfile.flush()
+                limite = time.monotonic() + ATTENTE_COUPURE_S
+                while os.path.exists(etat.temoin_panne) and time.monotonic() < limite:
+                    time.sleep(0.05)
+                self._lever_le_temoin(decision)
                 self.close_connection = True
             elif decision["type"] == "panne":
                 # Une seule panne : le témoin part avant la 500. Après elle, un client rapide en recevrait une deuxième.

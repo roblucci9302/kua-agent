@@ -557,9 +557,15 @@ class TestScenarioCoupure(unittest.TestCase):
         try:
             poster(False).read()
             self.assertTrue(os.path.exists(temoin), "le titre ne doit pas consommer la coupure")
+            r = poster(True)
+            recu = ""
+            while faux_modele.TEXTE_AVANT_COUPURE.split()[-1] + '"' not in recu:
+                recu += r.read1(65536).decode()
+            self.assertTrue(os.path.exists(temoin), "la coupure attend que l'appelant ait vu le début")
+            os.remove(temoin)
             with self.assertRaises(http.client.IncompleteRead) as coupee:
-                poster(True).read()
-            recu = coupee.exception.partial.decode()
+                r.read()
+            recu += coupee.exception.partial.decode()
             morceaux = [json.loads(l[6:]) for l in recu.split("\n") if l.startswith("data: ")]
             textes = [c["delta"].get("content") or "" for m in morceaux for c in m["choices"]]
             self.assertEqual("".join(textes), faux_modele.TEXTE_AVANT_COUPURE)
