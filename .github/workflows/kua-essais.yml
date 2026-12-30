@@ -407,7 +407,7 @@ jobs:
         kua historique contenu : moteur >=10
         kua historique contenu : accents >=2
         kua commande de terminal, moteur >=11
-        kua envoyer maintenant, moteur >=6
+        kua envoyer maintenant, moteur >=7
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

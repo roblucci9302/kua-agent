@@ -154,6 +154,42 @@ describe("kua envoyer maintenant, moteur", () => {
   )
 
   it.live(
+    "coupée en pleine réflexion : la réponse n'est ni finie, ni en erreur, et ne repart pas vers le modèle",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const { llm, sessions, session, vu, demander } = yield* ouvrir()
+            yield* llm.push(reply().reason("REFLEXION").hang(), reply().text("SUITE").stop())
+            const premiere = yield* demander("PREMIERE")
+            yield* pollWithTimeout(
+              Effect.sync(() => vu.morceaux > 0 || undefined),
+              "la réflexion n'a pas commencé",
+            )
+            const seconde = yield* demander("MAINTENANT")
+            yield* enAttente(session.id, 1)
+
+            expect(yield* envoyerMaintenant(session.id, seconde.id)).toBe(true)
+            yield* Fiber.join(premiere.travail)
+            yield* Fiber.join(seconde.travail)
+
+            const requete = JSON.stringify((yield* llm.inputs)[1])
+            expect(requete).not.toContain("REFLEXION")
+            expect(requete).not.toContain('"role":"assistant"')
+            const reponses = (yield* sessions.messages({ sessionID: session.id })).flatMap(({ info }) =>
+              info.role === "assistant" ? [{ fin: info.finish, erreur: info.error }] : [],
+            )
+            expect(reponses).toEqual([
+              { fin: "superseded", erreur: undefined },
+              { fin: "stop", erreur: undefined },
+            ])
+          }),
+        { config },
+      ),
+    30000,
+  )
+
+  it.live(
     "seul le premier de la file part ; le second reste derrière lui",
     () =>
       provideTmpdirServer(
