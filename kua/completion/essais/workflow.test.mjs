@@ -43,7 +43,7 @@ function manquements(texte) {
   exiger(/^defaults:\n {2}run:\n {4}shell: bash$/m.test(net), "un code de sortie ne se perd pas dans un tuyau")
   exiger([...net.matchAll(/uses: (.*)/g)].every(([, action]) => action === "./.github/actions/setup-bun" || /^[\w./-]+@[0-9a-f]{40} # v\d/.test(action)), "actions épinglées")
   const copies = etapes.filter((etape) => /actions\/checkout@/.test(etape))
-  exiger(copies.length === Object.keys(travaux).length && copies.every((etape) => /persist-credentials: false/.test(etape)), "checkout sans jeton")
+  exiger(copies.length === Object.keys(travaux).filter((nom) => nom !== "sans-duel").length && copies.every((etape) => /persist-credentials: false/.test(etape)), "checkout sans jeton")
   exiger(etapes.every((etape) => !runDe(etape).includes("${{")), "aucune expression dans un run")
   exiger(!/continue-on-error|(always|failure|cancelled|success)\(/.test(net), "aucun échec avalé")
   exiger(/^ {8}default: faux$/m.test(net), "le faux par défaut")
@@ -55,7 +55,7 @@ function manquements(texte) {
   exiger((net.match(/secrets/g) ?? []).length === 2 && avecSecret.length === 1 && payante.includes(LIGNE_CLE), "la clé dans la seule étape de la passerelle")
   exiger(/^ {10}set \+x\n {10}printf '%s' "\$\{CLE\}" \| env -u CLE sudo bash "\$\{MACHINE\}" passerelle vrai "\$\{MODELE\}"$/m.test(runDe(payante)) && runDe(payante).trim().split("\n").length === 3, "la clé par l'entrée standard seulement")
 
-  exiger(/^ {4}needs: \[traduire, juger-faux\]\n {4}if: \$\{\{ inputs\.modele != 'faux' && github\.run_attempt == 1 \}\}$/m.test(demander), "rien de payé avant la partie gratuite, ni par une relance")
+  exiger(/^ {4}needs: \[traduire, juger-faux, sans-duel\]\n {4}if: \$\{\{ inputs\.modele != 'faux' && github\.run_attempt == 1 \}\}$/m.test(demander), "rien de payé avant la partie gratuite, ni par une relance")
   exiger(/^ {4}concurrency:\n {6}group: kua-banc-public-duel\n {6}cancel-in-progress: false$/m.test(demander), "jamais en même temps que le duel")
 
   // Les deux chemins font les mêmes gestes, dans l'ordre, et aucun ne se saute : le payé ne diffère que par la clé.
@@ -94,7 +94,7 @@ for (const [regle, de, vers] of [
   ["la clé par l'entrée standard seulement", "| env -u CLE sudo", "| sudo"],
   ["la clé par l'entrée standard seulement", "          set +x\n", ""],
   ["la clé par l'entrée standard seulement", "          set +x\n", '          set +x\n          echo "${CLE}"\n'],
-  ["rien de payé avant la partie gratuite, ni par une relance", "needs: [traduire, juger-faux]", "needs: [traduire, faux]"],
+  ["rien de payé avant la partie gratuite, ni par une relance", "needs: [traduire, juger-faux, sans-duel]", "needs: [traduire, faux, sans-duel]"],
   ["rien de payé avant la partie gratuite, ni par une relance", " && github.run_attempt == 1", ""],
   ["jamais en même temps que le duel", "group: kua-banc-public-duel", "group: kua-completion-paye"],
   ["séparer, prouver, demander, chercher la clé, dans cet ordre", '"${MACHINE}" controler', '"${MACHINE}" temoin'],

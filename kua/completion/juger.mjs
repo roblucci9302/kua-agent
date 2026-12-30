@@ -6,10 +6,10 @@
 //   Ou le fichier de demander.mjs, où ce tableau est sous « demandes ».
 // Sortie : un tableau, une ligne par trou connu, dans l'ordre des trous : { "id": "ts-01", "verdict": "..." }.
 //   « juste »        le fichier complété passe l'essai du trou.
-//   « faux »         essai rouge, code illisible, sortie avant la fin, ou délai dépassé.
+//   « faux »         essai rouge, code illisible, sortie avant la fin, programme tué (mémoire épuisée), ou délai dépassé.
 //   « rien »         texte vide ou blanc.
 //   « pas-verifie »  panne annoncée, réponse absente, double ou mal formée ; outil absent ou qui ne se lance pas ;
-//                    programme tué par un signal qui n'est pas le nôtre ; ou la bonne réponse du trou, jouée d'abord par
+//                    ou la bonne réponse du trou, jouée d'abord par
 //                    le même outil, ne passe pas.
 // Code de sortie : 0 si tous les trous ont leur ligne, 2 si le juge n'a pas pu travailler.
 //
@@ -30,7 +30,7 @@ const DELAI_MS = 10_000
 const DELAI_COMPILATION_MS = 180_000
 const SORTIE_GARDEE = 20_000
 
-/** « ok » (code 0), « echec », « delai » (tué par nous) ou « panne » (pas parti, ou tué par un autre). */
+/** « ok » (code 0), « echec », « delai » (tué par nous), « tue » (par un autre : mémoire épuisée, abandon) ou « panne » (pas parti). */
 function lancer(programme, arguments_, { cwd, env, delaiMs }) {
   return new Promise((rendre) => {
     let fils
@@ -67,7 +67,7 @@ function lancer(programme, arguments_, { cwd, env, delaiMs }) {
     fils.on("exit", arreter)
     fils.on("close", (code, signal) => {
       clearTimeout(minuterie)
-      rendre({ issue: depasse ? "delai" : signal ? "panne" : code === 0 ? "ok" : "echec", sortie })
+      rendre({ issue: depasse ? "delai" : signal ? "tue" : code === 0 ? "ok" : "echec", sortie })
     })
   })
 }
@@ -104,7 +104,7 @@ const LANGUES = {
   },
 }
 
-/** Vrai si le fichier complété par `texte` passe l'essai ; sinon l'issue : « echec », « delai » ou « panne ». */
+/** Vrai si le fichier complété par `texte` passe l'essai ; sinon l'issue : « echec », « delai », « tue » ou « panne ». */
 async function essayer(trou, texte, { racine, cacheGo, outils, delaiMs, delaiCompilationMs }) {
   const base = mkdtempSync(join(racine, "trou-"))
   try {
@@ -137,6 +137,19 @@ async function essayer(trou, texte, { racine, cacheGo, outils, delaiMs, delaiCom
   }
 }
 
+/**
+ * Un programme sorti de son groupe survit à son trou, et pourrait toucher aux suivants. Premier de sa propre liste de programmes
+ * (juger.sh), le juge les tue tous ; ailleurs, il ne connaît pas les autres et n'y touche pas.
+ */
+export function tuerLesRestes() {
+  if (process.pid !== 1) return
+  try {
+    process.kill(-1, "SIGKILL")
+  } catch (erreur) {
+    if (erreur.code !== "ESRCH") throw erreur
+  }
+}
+
 async function juger1(trou, reponses, contexte) {
   if (reponses.length !== 1) return "pas-verifie"
   const { etat, texte } = reponses[0]
@@ -163,6 +176,7 @@ export async function juger(reponses, options = {}) {
     for (const trou of options.trous ?? lireTrous()) {
       const siennes = reponses.filter((reponse) => reponse?.id === trou.id)
       lignes.push({ id: trou.id, verdict: await juger1(trou, siennes, contexte) })
+      tuerLesRestes()
     }
     return lignes
   } finally {

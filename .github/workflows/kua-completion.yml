@@ -152,10 +152,24 @@ jobs:
       - name: Compte rendu verifie
         run: /opt/kua-juge/bin/node kua/completion/verifier-faux.mjs "${RUNNER_TEMP}/mesures"
 
-  # Jamais rejoue par « Re-run » : une seconde depense se demande par un second lancement. Le meme groupe que le duel du banc public :
-  # les deux entament la reserve de la meme cle, l'un attend donc l'autre.
+  # Le duel du banc public entame la reserve de la meme cle. Il partage le groupe du travail suivant, mais GitHub n'y garde qu'un seul
+  # en attente et annule l'autre : on ne s'y presente donc que si aucun lancement du banc public n'est en cours ni en attente.
+  sans-duel:
+    needs: juger-faux
+    if: ${{ inputs.modele != 'faux' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Aucun duel en cours ni en attente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OUVERTS="$( gh run list -R "${GITHUB_REPOSITORY}" --workflow kua-banc-public.yml --limit 50 --json status --jq '[.[] | select(.status != "completed")] | length' )"
+          [[ "${OUVERTS}" == 0 ]] || { echo "::error::${OUVERTS} lancement(s) du banc public pas finis : la mesure attendra"; exit 1; }
+
+  # Jamais rejoue par « Re-run » : une seconde depense se demande par un second lancement.
   demander:
-    needs: [traduire, juger-faux]
+    needs: [traduire, juger-faux, sans-duel]
     if: ${{ inputs.modele != 'faux' && github.run_attempt == 1 }}
     concurrency:
       group: kua-banc-public-duel

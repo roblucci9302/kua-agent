@@ -41,6 +41,15 @@ timeout 10 bash -c "${JOINDRE}" 2> /dev/null || echec "internet ne repond pas : 
 if a_part timeout 10 bash -c "${JOINDRE}" 2> /dev/null; then echec "le code juge joindrait internet"; fi
 if a_part sudo -n true 2> /dev/null; then echec "le code juge aurait les droits d'administration"; fi
 echo "a part : connexion refusee, sudo refuse"
+# Ce qu'un code laisserait tourner derrière lui est tué avant le trou suivant.
+a_part node --input-type=module -e "
+  import { spawn } from 'node:child_process'
+  import { tuerLesRestes } from '${OUTILS}/kua/completion/juger.mjs'
+  const reste = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' })
+  const limite = setTimeout(() => process.exit(1), 10_000)
+  reste.on('spawn', tuerLesRestes)
+  reste.on('exit', (_, signal) => { clearTimeout(limite); process.exitCode = signal === 'SIGKILL' ? 0 : 1 })
+" || echec "un programme laisse derriere lui survit au trou"
 for OUTIL in "bun --version" "python3 --version" "go version"; do
   # shellcheck disable=SC2086
   a_part ${OUTIL} || echec "outil absent pour le juge : ${OUTIL}" 3

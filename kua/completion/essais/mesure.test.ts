@@ -204,6 +204,7 @@ describe("kua mesure completion", () => {
       rien: 1,
       pasVerifie: 1,
       juges: 4,
+      coutsConnus: 4,
       avis: "pas assez",
       medianeMs: 400,
       neuviemeDecileMs: 900,

@@ -5,7 +5,7 @@
 //   Variables : KUA_MESURE_ADRESSE (la passerelle), _ACCES (fichier de son jeton), _JOURNAL (son journal), _MOTEUR (le programme),
 //   _MODELES (kilo-vscode/src/kua/modeles.ts empaqueté), et HOME, un dossier à lui.
 // Par trou : id, etat (« texte » ou « panne »), texte, motif, ms (vues d'ici), statut (de la route), fournisseur (statut rendu par
-//   l'IA ou la passerelle), refaite, lignes (au journal), et ce que la dernière ligne en dit : dureeMs, usage, nanodollars.
+//   l'IA ou la passerelle), refaite, lignes (au journal), et ce que la dernière ligne en dit : dureeMs, usage, nanodollars (null si le fournisseur ne les a pas dits).
 // Le texte d'une IA n'est ni exécuté ni affiché : le journal du run est public.
 // Sortie : 0 déposé, 3 pas pu mesurer.
 import { spawn } from "node:child_process"
@@ -66,7 +66,9 @@ export async function demanderTout({ trous, envoyer, lireJournal, ligneMs = LIGN
     if (!rienNEstParti) await attendre(() => fins().length > vues, ligneMs)
     const neuves = fins().slice(vues)
     vues += neuves.length
-    const { dureeMs = null, usage = null, code, ...couts } = neuves.at(-1) ?? {}
+    const { dureeMs = null, usage = null, code, interrompue, ...couts } = neuves.at(-1) ?? {}
+    // Sans usage final, la passerelle compte le maximum réservé, qui protège le plafond mais ne mesure rien ; un coût nul non plus.
+    const cout = interrompue ? null : (couts.coutFournisseurNanodollars ?? couts.coutNanodollars)
     // Une réponse vide sans ligne : l'IA n'a jamais été interrogée, elle n'a donc pas « rien proposé ».
     const muette = lue.etat === "texte" && lue.texte === "" && neuves.length === 0
     return {
@@ -81,7 +83,7 @@ export async function demanderTout({ trous, envoyer, lireJournal, ligneMs = LIGN
       lignes: neuves.length,
       dureeMs,
       usage,
-      nanodollars: couts.coutFournisseurNanodollars || (couts.coutNanodollars ?? null),
+      nanodollars: cout || null,
       arret: PLUS_LA_PEINE.includes(lue.fournisseur) || code === "kua_plafond",
     }
   }

@@ -47,6 +47,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(`${ENTETE}\n${ligneDe(reponses, resume)}\n`)
     const moteur = resumer(reponses.demandes.map(({ dureeMs }, rang) => ({ verdict: verdicts[rang].verdict, ms: dureeMs })))
     console.log(`Vu de la passerelle : médiane ${nombre(moteur.medianeMs)} ms, neuvième décile ${nombre(moteur.neuviemeDecileMs)} ms ; le reste est la part du moteur.`)
+    if (resume.coutsConnus < resume.juges) console.log(`::warning::Coût connu pour ${resume.coutsConnus} trous jugés sur ${resume.juges} ; la moyenne ne porte que sur eux.`)
     console.log(`Trous jugés : ${resume.juges}${resume.avis === "assez" ? "" : ", pas assez : aucun verdict sur cette IA"}. Une journée de ${DEMANDES_PAR_JOUR} demandes est un calcul, pas une mesure.`)
   } catch (erreur) {
     // Une erreur de lecture recopierait un morceau de réponse.

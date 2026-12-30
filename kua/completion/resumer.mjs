@@ -22,6 +22,7 @@ export function resumer(lignes) {
     // Au rang le plus proche : la plus petite durée que neuf demandes sur dix ne dépassent pas.
     neuviemeDecileMs: durees.length === 0 ? null : durees[Math.ceil((durees.length * 9) / 10) - 1],
     sous500: durees.filter((ms) => ms < SEUIL_MS).length,
+    coutsConnus: couts.length,
     coutMoyenNanodollars: couts.length === 0 ? null : couts.reduce((somme, cout) => somme + cout, 0) / couts.length,
   }
 }
