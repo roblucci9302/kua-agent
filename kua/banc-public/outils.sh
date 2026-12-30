@@ -3,12 +3,15 @@
 # Usage, sur une machine de GitHub :
 #   outils.sh moteur      le moteur de Kua et son rg (GH_TOKEN et EXTENSION_RUN)
 #   outils.sh opencode    OpenCode, tel que publié
+#   outils.sh pi          Pi, tel que publié
 #   outils.sh harbor      le lanceur de Terminal-Bench
 #   outils.sh lignes      toutes les lignes du duel rendues à ce commit, run en cours compris (GH_TOKEN), dans ${RUNNER_TEMP}/lignes
 set -euo pipefail
 # Celle de la règle du jeu, pas la dernière sortie : une version piégée est souvent retirée en quelques jours.
 OPENCODE_VERSION=v2.6.7
 OPENCODE_SOMME=528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217
+PI_VERSION=v1.12.0
+PI_SOMME=993e539ef8b49a0b90e6ea2bf343521af1f340917e4bbeef66c30b71711a0966
 ICI="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 case "${1:-}" in
   moteur)
@@ -41,6 +44,14 @@ case "${1:-}" in
     echo "${OPENCODE_SOMME}  ${ARCHIVE}" | sha256sum --check --strict
     printf 'KUA_OPENCODE_ARCHIVE=%s\nKUA_OPENCODE_SOMME=%s\n' "${ARCHIVE}" "${OPENCODE_SOMME}" >> "${GITHUB_ENV}"
     ;;
+  pi)
+    mkdir -p "${RUNNER_TEMP}/pi"
+    ARCHIVE="${RUNNER_TEMP}/pi/pi-linux-x64.tar.gz"
+    curl --fail --silent --show-error --location --retry 3 --output "${ARCHIVE}" \
+      "https://github.com/earendil-works/pi/releases/download/${PI_VERSION}/pi-linux-x64.tar.gz"
+    echo "${PI_SOMME}  ${ARCHIVE}" | sha256sum --check --strict
+    printf 'KUA_PI_ARCHIVE=%s\nKUA_PI_SOMME=%s\n' "${ARCHIVE}" "${PI_SOMME}" >> "${GITHUB_ENV}"
+    ;;
   lignes)
     API="repos/${GITHUB_REPOSITORY}/actions"
     DOSSIER="${RUNNER_TEMP}/lignes"
@@ -64,5 +75,5 @@ case "${1:-}" in
     "${RUNNER_TEMP}/harbor/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "${ICI}/harbor.lock.txt"
     "${RUNNER_TEMP}/harbor/bin/harbor" --version
     ;;
-  *) echo "Usage : outils.sh moteur | opencode | harbor | lignes"; exit 2 ;;
+  *) echo "Usage : outils.sh moteur | opencode | pi | harbor | lignes"; exit 2 ;;
 esac

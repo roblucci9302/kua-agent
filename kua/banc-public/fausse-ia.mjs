@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // kua_change: fichier propre à Kua (banc public). Fausse IA pour notre exercice, à 0 $ : au format d'Anthropic sur /messages ; au format
 // d'OpenRouter sur /chat/completions, avec le crédit de la clé sur /key, pour le chemin des vrais exercices.
-// Usage : node fausse-ia.mjs <adresse> <port> <bon|mauvais|panne> <kua|opencode>
+// Usage : node fausse-ia.mjs <adresse> <port> <bon|mauvais|panne> <kua|opencode|pi>
 // L'outil est celui qui doit passer l'examen : reconnu à ses consignes, il est refusé si c'est l'autre, ou si son effort n'est pas le nôtre.
 // « bon » et « mauvais » demandent l'outil d'écriture avec le bon ou le mauvais contenu, puis finissent. « panne » refuse tout
 // par une erreur que le moteur ne réessaie pas (session/retry.ts). Toute demande inconnue est une erreur, jamais un texte poli.
+// Pour « pi », la réflexion part comme chez OpenRouter et doit revenir en « reasoning_content » (pi-reflexion.js).
 import { readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -14,13 +15,14 @@ import { evenementsDe } from "../vrai-modele/faux-anthropic.mjs";
 const CONSIGNE = readFileSync(new URL("./exercice/instruction.md", import.meta.url), "utf8").trim();
 const REGLAGES = JSON.parse(readFileSync(new URL("./modele.json", import.meta.url), "utf8"));
 const FICHIER = "/app/bonjour.txt";
-/** Début de l'identité donnée au modèle : src/kua/consignes-modele.ts, et session/runner/prompt/system.txt d'OpenCode 2.6.7. */
-const IDENTITES = { kua: "You are Kua", opencode: "You are an AI agent running in OpenCode" };
-const NOMS = { kua: "Kua", opencode: "OpenCode" };
-/** La recherche web par un service : fermée des deux côtés (agent_kua.py, agent_opencode.py). */
+/** Début de l'identité donnée au modèle : src/kua/consignes-modele.ts, session/runner/prompt/system.txt d'OpenCode 2.6.7,
+ * et core/system-prompt.ts de Pi 1.12.0. */
+const IDENTITES = { kua: "You are Kua", opencode: "You are an AI agent running in OpenCode", pi: "You are a coding assistant running inside pi" };
+const NOMS = { kua: "Kua", opencode: "OpenCode", pi: "Pi" };
+/** La recherche web par un service : fermée pour tous (agent_kua.py, agent_opencode.py ; Pi n'en a pas). */
 const FERME = "websearch";
 /** Le nom que chacun donne au chemin, dans son outil d'écriture. */
-const CHEMIN = { kua: "filePath", opencode: "path" };
+const CHEMIN = { kua: "filePath", opencode: "path", pi: "path" };
 const PAR_DEFAUT = "par défaut";
 const CONTENUS = { bon: "bonjour de kua\n", mauvais: "au revoir\n" };
 const MODES = [...Object.keys(CONTENUS), "panne"];
@@ -51,15 +53,18 @@ export function decider(corps, mode, outil) {
   const [effort, attendu] = [effortDe(corps), REGLAGES.options?.reasoningEffort ?? PAR_DEFAUT];
   if (effort !== attendu) return { refus: `effort attendu : ${attendu}, celui de modele.json ; un autre est demande` };
   const fait = messages.slice(rang + 1).some(rendUnOutil);
-  return fait ? { texte: "Fini." } : { outil: { name: "write", input: { [CHEMIN[outil]]: FICHIER, content: CONTENUS[mode] } } };
+  if (fait && outil === "pi" && !messages.some((m) => m.role === "assistant" && m.reasoning_content)) return { refus: "reflexion perdue : reasoning_content absent" };
+  const ecriture = { name: "write", input: { [CHEMIN[outil]]: FICHIER, content: CONTENUS[mode] } };
+  return fait ? { texte: "Fini." } : { outil: ecriture, ...(outil === "pi" ? { reflexion: "J'ecris le fichier." } : {}) };
 }
 
 /** Les morceaux d'une réponse au format chat ; l'usage et le coût dans le dernier. */
-function morceauxChat({ texte, outil }, model, id) {
+function morceauxChat({ texte, outil, reflexion }, model, id) {
   const morceau = (delta, finish_reason = null) => ({ id, object: "chat.completion.chunk", model, choices: [{ index: 0, delta, finish_reason }] });
   const appel = outil && { index: 0, id: `appel_${id}`, type: "function", function: { name: outil.name, arguments: JSON.stringify(outil.input) } };
   return [
     morceau({ role: "assistant", content: texte ?? "" }),
+    ...(reflexion ? [morceau({ reasoning: reflexion })] : []),
     ...(appel ? [morceau({ tool_calls: [appel] })] : []),
     morceau({}, appel ? "tool_calls" : "stop"),
     { id, object: "chat.completion.chunk", model, choices: [], usage: USAGE },

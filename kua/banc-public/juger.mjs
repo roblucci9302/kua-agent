@@ -8,17 +8,29 @@ import { fileURLToPath } from "node:url";
 
 const ISSUES = ["juste", "fausse", "pas-pu-verifier"];
 
-/** La trace d'agent est la sortie d'`opencode run --format=json`, que Harbor range dans agent/opencode.txt. */
+/** La sortie d'`opencode run --format=json`, ou de `pi --mode json`, dans le dossier agent/ de l'essai. */
+export const TRACES = ["opencode.txt", "pi.txt"];
+
+/** Un outil fini chez Pi, dit comme chez OpenCode ; tout le reste tel quel. */
+export const commeOpenCode = (evenement) =>
+  evenement?.type === "tool_execution_end"
+    ? { type: "tool_use", part: { tool: evenement.toolName, state: { status: evenement.isError === false ? "completed" : "error" } } }
+    : evenement;
+
 function outilReussi(dossier) {
   let trace;
-  try {
-    trace = readFileSync(join(dossier, "agent", "opencode.txt"), "utf8");
-  } catch {
-    return false;
+  for (const nom of TRACES) {
+    try {
+      trace = readFileSync(join(dossier, "agent", nom), "utf8");
+      break;
+    } catch {
+      // L'autre nom, ou pas de trace.
+    }
   }
+  if (trace === undefined) return false;
   return trace.split("\n").some((ligne) => {
     try {
-      const { type, part } = JSON.parse(ligne);
+      const { type, part } = commeOpenCode(JSON.parse(ligne));
       // « invalid » : l'outil où le moteur range un appel mal formé, toujours « réussi ».
       return type === "tool_use" && part.state.status === "completed" && part.tool !== "invalid";
     } catch {

@@ -4,7 +4,7 @@ name: Kua - banc public (Terminal-Bench)
 # consigne, puis notre juge rend une issue sur trois (kua/banc-public/). Lancement a la main uniquement.
 #   jouer  : l'exercice d'exemple avec la fausse IA, sans aucun secret.
 #   verrou : ne joue rien, rend la liste des dependances de Harbor avec empreintes.
-#   duel   : Kua et OpenCode sur douze exercices de Terminal-Bench, a travers la passerelle (kua/banc-public/LISEZMOI.md). D'abord, sans
+#   duel   : Kua contre un adversaire (OpenCode ou Pi) sur douze exercices de Terminal-Bench, a travers la passerelle (kua/banc-public/LISEZMOI.md). D'abord, sans
 #            cle, la preuve qu'un exercice ne peut pas l'atteindre et l'exercice d'exemple, avec chaque outil. Puis les passages de la
 #            serie : payes avec modele=deepseek seulement, 0,30 $ au plus chacun, tenus par la passerelle et par ce qui reste sur la cle.
 #            D'un passage ne sort qu'une ligne de nombres, d'empreintes et de noms connus, une fois la cle cherchee dedans.
@@ -33,12 +33,18 @@ on:
         default: premier
         type: choice
         options: [premier, suite, reprise, tableau]
+      adversaire:
+        description: "Mode duel : contre qui Kua joue ; le meme pour toutes les series d'un duel"
+        required: true
+        default: opencode
+        type: choice
+        options: [opencode, pi]
       outil:
-        description: "Serie reprise : l'outil"
+        description: "Serie reprise : l'outil (kua ou l'adversaire)"
         required: true
         default: kua
         type: choice
-        options: [kua, opencode]
+        options: [kua, opencode, pi]
       exercice:
         description: "Serie reprise : l'exercice"
         required: true
@@ -171,6 +177,7 @@ jobs:
       OUTIL: ${{ inputs.outil }}
       EXERCICE: ${{ inputs.exercice }}
       MODELE: ${{ inputs.modele }}
+      ADVERSAIRE: ${{ inputs.adversaire }}
     outputs:
       passages: ${{ steps.passages.outputs.passages }}
     steps:
@@ -190,7 +197,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash "${BANC}/outils.sh" lignes
-          PASSAGES="$( node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --passages "${SERIE}" "${OUTIL}" "${EXERCICE}" "${MODELE}" )"
+          PASSAGES="$( node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --adversaire "${ADVERSAIRE}" --passages "${SERIE}" "${OUTIL}" "${EXERCICE}" "${MODELE}" )"
           echo "passages=${PASSAGES}" | tee -a "${GITHUB_OUTPUT}"
 
   # Sans cle : ce qui protege, puis le chemin entier avec une fausse IA, une machine par outil. Rien de paye ne part si une etape est rouge.
@@ -204,6 +211,8 @@ jobs:
             nom: Kua
           - outil: opencode
             nom: OpenCode
+          - outil: pi
+            nom: Pi
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -231,6 +240,9 @@ jobs:
 
       - name: Prendre OpenCode, tel que publie
         run: bash "${BANC}/outils.sh" opencode
+
+      - name: Prendre Pi, tel que publie
+        run: bash "${BANC}/outils.sh" pi
 
       - name: Installer Harbor, dependances fixees par empreinte
         run: bash "${BANC}/outils.sh" harbor
@@ -270,6 +282,7 @@ jobs:
       EXERCICE: ${{ matrix.passage.exercice }}
       SERIE: ${{ inputs.serie }}
       MODELE: ${{ inputs.modele }}
+      ADVERSAIRE: ${{ inputs.adversaire }}
       BANC: ${{ github.workspace }}/kua/banc-public
       SORTIES: ${{ github.workspace }}/sorties-banc
     steps:
@@ -291,6 +304,9 @@ jobs:
       - name: Prendre OpenCode, tel que publie
         run: bash "${BANC}/outils.sh" opencode
 
+      - name: Prendre Pi, tel que publie
+        run: bash "${BANC}/outils.sh" pi
+
       - name: Installer Harbor, dependances fixees par empreinte
         run: bash "${BANC}/outils.sh" harbor
 
@@ -304,7 +320,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash "${BANC}/outils.sh" lignes
-          node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --partir "${SERIE}" "${OUTIL}" "${EXERCICE}" "${MODELE}"
+          node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --adversaire "${ADVERSAIRE}" --partir "${SERIE}" "${OUTIL}" "${EXERCICE}" "${MODELE}"
 
       - name: Lancer la passerelle devant la fausse IA
         if: ${{ inputs.modele == 'faux' }}
@@ -354,6 +370,7 @@ jobs:
       actions: read
     env:
       BANC: ${{ github.workspace }}/kua/banc-public
+      ADVERSAIRE: ${{ inputs.adversaire }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -370,4 +387,4 @@ jobs:
         run: bash "${BANC}/outils.sh" lignes
 
       - name: "Duel : tableau des douze exercices"
-        run: node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" | tee -a "${GITHUB_STEP_SUMMARY}"
+        run: node "${BANC}/comparer-duel.mjs" "${RUNNER_TEMP}/lignes" "${GITHUB_SHA}" --adversaire "${ADVERSAIRE}" | tee -a "${GITHUB_STEP_SUMMARY}"

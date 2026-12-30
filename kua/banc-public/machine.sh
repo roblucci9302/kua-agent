@@ -3,7 +3,7 @@
 # n'est que dans la mémoire de la passerelle, qui tourne sous son propre utilisateur, et une machine d'exercice ne joint qu'elle.
 # Le pendant, sur Mac, de kua/vrai-modele/{installer,demarrer-passerelle}.sh. Appelé par vrai.sh :
 #   sudo machine.sh preparer <dépôt> <dossier de Node>   sans clé : l'utilisateur, la copie des outils, les règles réseau
-#   sudo machine.sh passerelle <faux|deepseek> <kua|opencode>   pour deepseek, la clé sur l'entrée standard ; sort 5 faute de réserve
+#   sudo machine.sh passerelle <faux|deepseek> <kua|opencode|pi>   pour deepseek, la clé sur l'entrée standard ; sort 5 faute de réserve
 #   sudo machine.sh publier <compte rendu> [ligne]       si la passerelle n'y trouve pas la clé : affiche le premier, laisse la ligne du
 #                                                        duel dans depot/ ; puis la passerelle s'arrête, donc une seule fois. Sort 6 si la clé y est
 set -euo pipefail

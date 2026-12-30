@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { EXERCICES, OUTILS } from "../duel.mjs";
+import { ADVERSAIRES, EXERCICES, OUTILS } from "../duel.mjs";
 
 const lire = (chemin) => readFileSync(new URL(`../../../${chemin}`, import.meta.url), "utf8");
 const TEXTE = lire(".github/workflows/kua-banc-public.yml");
 const LIGNE_CLE = "          CLE: ${{ secrets.OPENROUTER_API_KEY }}\n";
 const TEMOIN = "Temoin : une cle a portee est vue";
-/** Les noms exacts lus par la fiche, un par outil : « Kua » et « OpenCode » viennent de la matrice. */
+/** Les noms exacts lus par la fiche, un par outil : « Kua », « OpenCode » et « Pi » viennent de la matrice. */
 const JUSTE = "Exemple : juste avec ${{ matrix.nom }}";
 const HORS_DE_PORTEE = "Cle : hors de portee avec ${{ matrix.nom }}";
 const TABLEAU = "Duel : tableau des douze exercices";
@@ -46,7 +46,7 @@ function manquements(texte) {
   exiger(/^ {6}modele:\n(?: {8}.*\n)*? {8}default: faux\n {8}type: choice\n {8}options: \[faux, deepseek\]$/m.test(net), "le faux par défaut");
   exiger(/^concurrency:\n {2}group: kua-banc-public-\$\{\{ inputs\.mode == 'duel' && 'duel' \|\| github\.run_id \}\}\n {2}cancel-in-progress: false$/m.test(net), "une seule série du duel à la fois");
   const choix = (nom) => new RegExp(`^ {6}${nom}:\\n(?: {8}.*\\n)*? {8}options: \\[(.*)\\]$`, "m").exec(net)?.[1];
-  exiger(choix("exercice") === EXERCICES.join(", ") && choix("outil") === OUTILS.join(", ") && choix("serie") === "premier, suite, reprise, tableau", "des listes fermées");
+  exiger(choix("exercice") === EXERCICES.join(", ") && choix("outil") === OUTILS.join(", ") && choix("adversaire") === ADVERSAIRES.join(", ") && choix("serie") === "premier, suite, reprise, tableau", "des listes fermées");
 
   // La clé : une étape, celle de la passerelle du travail payé, et nulle part ailleurs.
   const { plan = "", protection = "", passage = "", tableau = "" } = travaux;
@@ -60,7 +60,7 @@ function manquements(texte) {
   // L'ordre : la protection sans clé, un outil par machine, puis les passages deux par deux ; la preuve avant l'exercice.
   exiger(/^ {4}needs: \[plan, protection\]$/m.test(passage) && /^ {4}needs: \[plan, protection\]$/m.test(tableau), "la protection avant tout passage et avant le tableau");
   exiger(/^ {6}max-parallel: 2$/m.test(passage) && /^ {6}fail-fast: false$/m.test(passage) && /^ {8}passage: \$\{\{ fromJSON\(needs\.plan\.outputs\.passages\) \}\}$/m.test(passage), "deux passages à la fois, un échec n'arrête pas les autres");
-  exiger(/^ {10}- outil: kua\n {12}nom: Kua\n {10}- outil: opencode\n {12}nom: OpenCode$/m.test(protection), "une machine par outil");
+  exiger(/^ {10}- outil: kua\n {12}nom: Kua\n {10}- outil: opencode\n {12}nom: OpenCode\n {10}- outil: pi\n {12}nom: Pi$/m.test(protection), "une machine par outil");
   const noms = (travail) => etapesDe(travail).map(nomDe);
   exiger([TEMOIN, JUSTE, HORS_DE_PORTEE].every((nom) => noms(protection).filter((un) => un === nom).length === 1) && noms(tableau).at(-1) === TABLEAU, "les étapes lues par la fiche, sous leur nom exact");
   exiger(!/^ {8}if:/m.test(etapesDe(protection).filter((etape) => /vrai\.sh/.test(etape)).join("\n")), "aucune étape de la protection ne peut être sautée");
@@ -72,7 +72,7 @@ function manquements(texte) {
   const relire = etapesDe(passage).findIndex((etape) => /^ {8}id: relire$/m.test(etape));
   const relue = etapesDe(passage)[relire] ?? "";
   exiger(relire > rang(passage, /vrai\.sh" preparer/) && relire < rang(passage, /vrai\.sh" passerelle/) && !/^ {8}if:/m.test(relue)
-    && /outils\.sh" lignes\n.*comparer-duel\.mjs" "\$\{RUNNER_TEMP\}\/lignes" "\$\{GITHUB_SHA\}" --partir "\$\{SERIE\}" "\$\{OUTIL\}" "\$\{EXERCICE\}" "\$\{MODELE\}"$/m.test(relue)
+    && /outils\.sh" lignes\n.*comparer-duel\.mjs" "\$\{RUNNER_TEMP\}\/lignes" "\$\{GITHUB_SHA\}" --adversaire "\$\{ADVERSAIRE\}" --partir "\$\{SERIE\}" "\$\{OUTIL\}" "\$\{EXERCICE\}" "\$\{MODELE\}"$/m.test(relue)
     && rang(plan, /outils\.sh" lignes[^]*comparer-duel\.mjs" .* --passages /) > 0, "chaque passage relit toutes les lignes avant la clé");
   exiger(rang(tableau, /outils\.sh" lignes/) > 0 && !/RUNS/.test(net) && !/^ {6}runs:/m.test(net), "aucune liste de runs tapée à la main");
   exiger(etapesDe(passage).filter((etape) => /vrai\.sh" sans-passage/.test(etape) && etape.includes(SI_PERDU)).length === 1, "un passage perdu rend une ligne");

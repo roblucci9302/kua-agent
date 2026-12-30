@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// kua_change: fichier propre à Kua (banc public). Le tableau du duel Kua contre OpenCode et sa conclusion, selon la règle écrite avant tout
+// kua_change: fichier propre à Kua (banc public). Le tableau du duel de Kua contre un adversaire et sa conclusion, selon la règle écrite avant tout
 // passage : une issue par outil et par exercice, test des signes dans les deux sens, une chance sur huit au plus pour un indice, dix
 // paires au moins. Ne lit que des lignes au schéma de duel.mjs ; une ligne refusée arrête tout, une paire incomplète est nommée.
-// Usage : node comparer-duel.mjs <dossier des lignes> <commit>        le tableau
+// Usage : node comparer-duel.mjs <dossier des lignes> <commit> [--adversaire <opencode|pi>]        le tableau ; OpenCode par défaut
 //   … --passages <série> <outil> <exercice> <deepseek|faux>           ceux de la série qui peuvent partir, en JSON
 //   … --partir <série> <outil> <exercice> <deepseek|faux>             ce passage peut-il partir ?
 // Le dossier porte toutes les lignes rendues à ce commit (outils.sh lignes).
@@ -11,7 +11,7 @@ import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { EXEMPLE, EXERCICES, FAUX, MODELE, NOMS, OUTILS, cleEnDoute, passagesDe, validerLigne } from "./duel.mjs";
+import { ADVERSAIRES, EXEMPLE, EXERCICES, FAUX, MODELE, NOMS, OUTILS, cleEnDoute, passagesDe, validerLigne } from "./duel.mjs";
 
 const PAIRES_MIN = 10;
 const HASARD_MAX = 1 / 8;
@@ -68,38 +68,43 @@ function enPourcent(chance) {
   return `${String(Math.round(chance * 1000) / 10).replace(".", ",")} %`;
 }
 
-function conclusionDe(jugees, kuaSeul, opencodeSeul) {
+const de = (nom) => (/^[AEIOUY]/.test(nom) ? `d'${nom}` : `de ${nom}`);
+
+function conclusionDe(jugees, kuaSeul, adverseSeul, adversaire) {
   if (jugees < PAIRES_MIN) return "pas assez de paires";
-  const chance = hasard(kuaSeul, opencodeSeul);
+  const chance = hasard(kuaSeul, adverseSeul);
   const suite = `(chance que ce soit le hasard : ${enPourcent(chance)})`;
   if (chance > HASARD_MAX) return `pas de différence démontrée ${suite}`;
-  return `indice en faveur ${kuaSeul > opencodeSeul ? "de Kua" : "d'OpenCode"} ${suite}`;
+  return `indice en faveur ${de(NOMS[kuaSeul > adverseSeul ? "kua" : adversaire])} ${suite}`;
 }
 
-export function comparer(toutes, { commit }) {
+export function comparer(toutes, { commit, adversaire = ADVERSAIRES[0] }) {
   const refus = refusDe(toutes, commit);
   if (refus.length > 0) return { refus, conclusion: null };
-  const lignes = toutes.filter(({ modele }) => modele !== FAUX);
+  // Les lignes d'un autre adversaire, rendues au même commit, ne sont ni comptées ni additionnées.
+  const paire = ["kua", adversaire];
+  const siennesDuDuel = toutes.filter(({ outil }) => paire.includes(outil));
+  const lignes = siennesDuDuel.filter(({ modele }) => modele !== FAUX);
   // La reprise passe devant la panne qu'elle remplace, quel que soit l'ordre des fichiers.
   const retenue = (outil, exercice) => {
     const siennes = lignes.filter((ligne) => ligne.outil === outil && ligne.exercice === exercice);
     return siennes.find(({ serie }) => serie === "reprise") ?? siennes[0];
   };
   const paires = EXERCICES.map((exercice) => {
-    const [kua, opencode] = OUTILS.map((outil) => retenue(outil, exercice));
-    const raisons = [kua, opencode].flatMap((ligne, rang) => {
-      const nom = NOMS[OUTILS[rang]];
+    const [kua, adverse] = paire.map((outil) => retenue(outil, exercice));
+    const raisons = [kua, adverse].flatMap((ligne, rang) => {
+      const nom = NOMS[paire[rang]];
       if (!ligne) return [`${nom} sans ligne`];
       return Object.hasOwn(PAS_JUGEES, ligne.issue) ? [`${nom} ${PAS_JUGEES[ligne.issue]}`] : [];
     });
-    if (raisons.length === 0 && !memeEffort(kua, opencode)) raisons.push("effort différent");
-    return { exercice, kua, opencode, raisons };
+    if (raisons.length === 0 && !memeEffort(kua, adverse)) raisons.push("effort différent");
+    return { exercice, kua, adverse, raisons };
   });
   const jugees = paires.filter(({ raisons }) => raisons.length === 0);
   const seul = (un, autre) => jugees.filter((paire) => paire[un].issue === "juste" && paire[autre].issue !== "juste").length;
-  const [kuaSeul, opencodeSeul] = [seul("kua", "opencode"), seul("opencode", "kua")];
-  const totaux = Object.fromEntries(OUTILS.map((outil) => {
-    const siennes = jugees.map((paire) => paire[outil]);
+  const [kuaSeul, adverseSeul] = [seul("kua", "adverse"), seul("adverse", "kua")];
+  const totaux = Object.fromEntries(paire.map((outil) => {
+    const siennes = jugees.map((une) => une[outil === "kua" ? "kua" : "adverse"]);
     return [outil, {
       justes: siennes.filter(({ issue }) => issue === "juste").length,
       limites: siennes.filter(({ issue }) => issue === "limite").length,
@@ -109,11 +114,11 @@ export function comparer(toutes, { commit }) {
     }];
   }));
   return {
-    refus, paires, totaux, fausses: toutes.length - lignes.length, jugees: jugees.length, kuaSeul, opencodeSeul,
-    hasard: hasard(kuaSeul, opencodeSeul),
+    refus, adversaire, paires, totaux, fausses: siennesDuDuel.length - lignes.length, jugees: jugees.length, kuaSeul, adverseSeul,
+    hasard: hasard(kuaSeul, adverseSeul),
     ecartees: paires.filter(({ raisons }) => raisons.length > 0).map(({ exercice, raisons }) => `${exercice} : ${raisons.join(", ")}`),
     reprises: lignes.filter(({ serie }) => serie === "reprise").map(leCouple),
-    conclusion: conclusionDe(jugees.length, kuaSeul, opencodeSeul),
+    conclusion: conclusionDe(jugees.length, kuaSeul, adverseSeul, adversaire),
   };
 }
 
@@ -144,12 +149,12 @@ function rediger(lu) {
     return `${NOMS[outil]} : ${justes} réussi(s) sur ${lu.jugees}, ${limites} arrêté(s) à une limite (non réussis) ; dépensé en tout : ${argent(coutDollars)}${manque}.`;
   };
   return [
-    "| Exercice | Kua | prix | durée | demandes | OpenCode | prix | durée | demandes | |",
+    `| Exercice | Kua | prix | durée | demandes | ${NOMS[lu.adversaire]} | prix | durée | demandes | |`,
     "|---|---|---|---|---|---|---|---|---|---|",
-    ...lu.paires.map(({ exercice, kua, opencode, raisons }) => `| ${[exercice, ...cases(kua), ...cases(opencode), raisons.length > 0 ? "écarté" : ""].join(" | ")} |`),
+    ...lu.paires.map(({ exercice, kua, adverse, raisons }) => `| ${[exercice, ...cases(kua), ...cases(adverse), raisons.length > 0 ? "écarté" : ""].join(" | ")} |`),
     "",
-    ...OUTILS.map(bilan),
-    `Paires jugées : ${lu.jugees} sur ${EXERCICES.length}. Kua seul réussit : ${lu.kuaSeul}. OpenCode seul réussit : ${lu.opencodeSeul}.`,
+    ...["kua", lu.adversaire].map(bilan),
+    `Paires jugées : ${lu.jugees} sur ${EXERCICES.length}. Kua seul réussit : ${lu.kuaSeul}. ${NOMS[lu.adversaire]} seul réussit : ${lu.adverseSeul}.`,
     ...lu.ecartees.map((une) => `Écarté : ${une}.`),
     ...(lu.fausses > 0 ? [`Pas comptées : ${lu.fausses} ligne(s) d'essai, devant la fausse IA.`] : []),
     ...lu.reprises.map((une) => `Repris une fois, après une panne ou un passage non parti : ${une}.`),
@@ -175,10 +180,10 @@ function lireLignes(dossier) {
 }
 
 /** Les passages demandés, ou `undefined` si la demande sort des listes ou de la série. */
-function demandes(option, [serie, outil, exercice, modele, ...reste]) {
+function demandes(option, [serie, outil, exercice, modele, ...reste], adversaire) {
   if (!["--partir", "--passages"].includes(option) || !["deepseek", FAUX].includes(modele) || reste.length > 0) return undefined;
   try {
-    const passages = passagesDe(serie, outil, exercice);
+    const passages = passagesDe(serie, outil, exercice, adversaire);
     const vises = option === "--passages" ? passages : passages.filter((un) => un.outil === outil && un.exercice === exercice);
     return vises.length > 0 || (serie === "tableau" && option === "--passages") ? { serie, vises, modele: modele === FAUX ? FAUX : MODELE } : undefined;
   } catch {
@@ -188,10 +193,12 @@ function demandes(option, [serie, outil, exercice, modele, ...reste]) {
 
 /** `dire` : ce qui explique, à part de ce qu'une étape relit. */
 export function principal(args, ecrire = console.log, dire = console.error) {
-  const [dossier, commit, option, ...reste] = args;
-  const demande = option === undefined ? undefined : demandes(option, reste);
-  if (!dossier || !/^[0-9a-f]{40}$/.test(commit ?? "") || (option !== undefined && !demande)) {
-    ecrire("Usage : comparer-duel.mjs <dossier des lignes> <commit> [--partir|--passages <série> <outil> <exercice> <deepseek|faux>]");
+  const [dossier, commit, ...suite] = args;
+  const adversaire = suite[0] === "--adversaire" ? suite.splice(0, 2)[1] : ADVERSAIRES[0];
+  const [option, ...reste] = suite;
+  const demande = option === undefined ? undefined : demandes(option, reste, adversaire);
+  if (!dossier || !/^[0-9a-f]{40}$/.test(commit ?? "") || !ADVERSAIRES.includes(adversaire) || (option !== undefined && !demande)) {
+    ecrire("Usage : comparer-duel.mjs <dossier des lignes> <commit> [--adversaire <opencode|pi>] [--partir|--passages <série> <outil> <exercice> <deepseek|faux>]");
     return 2;
   }
   let lignes;
@@ -212,7 +219,7 @@ export function principal(args, ecrire = console.log, dire = console.error) {
     if (option === "--passages") ecrire(JSON.stringify(permis));
     return permis.length > 0 || vises.length === 0 ? 0 : 1;
   }
-  const lu = comparer(lignes, { commit });
+  const lu = comparer(lignes, { commit, adversaire });
   if (lu.refus.length > 0) {
     for (const une of lu.refus) ecrire(`Refusé : ${une}`);
     return 3;

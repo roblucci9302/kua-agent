@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { NANODOLLARS } from "../passerelle/prix.ts";
+import { TRACES, commeOpenCode } from "./juger.mjs";
 import { BON, EFFORTS, EXEMPLE, EXERCICES, FAUX, ISSUES, MODELE, NOMS, controleLu, identiteDe, validerLigne } from "./duel.mjs";
 
 const TAILLE_MAX = 128 * 1024 * 1024;
@@ -20,7 +21,7 @@ const ARRETS_DU_MOTEUR = [
   "UnknownApiError", "NetworkConnectionError", "ApiConnectionError", "ApiUsageLimitError", "UnsupportedModelParametersError", "AgentAuthenticationError", "ModelNotFoundError",
   "ApiProviderResourceNotFoundError", "ContextWindowExceededError", "OutputTokenExceededError", "ContextLengthExceededError", "OutputLengthExceededError", "AgentSafetyRefusalError",
 ];
-/** Ceux de Kua et ceux d'OpenCode 2.6.7. */
+/** Ceux de Kua et ceux d'OpenCode 2.6.7 ; ceux que Pi offre par défaut y sont. */
 const OUTILS = [
   "apply_patch", "bash", "cancel", "cd", "compact", "edit", "execute", "get_context_info", "glob", "grep", "invalid", "kilo_local_recall", "kilo_memory_recall", "kilo_memory_save", "list", "lsp", "open_plan",
   "patch", "plan_exit", "question", "read", "semantic_search", "shell", "skill", "subagent", "task", "todoread", "todowrite", "webfetch", "websearch", "write",
@@ -96,9 +97,9 @@ function lireVerifications(dossier) {
 
 /** « bash+ » réussi, « bash- » raté, « bash? » ni l'un ni l'autre ; `null` : trace pas lue. */
 function lireOutils(dossier) {
-  const trace = lireSur(join(dossier, "agent", "opencode.txt"));
+  const trace = TRACES.map((nom) => lireSur(join(dossier, "agent", nom))).find((lue) => lue !== undefined);
   if (trace === undefined) return null;
-  return lignesDe(trace).filter(({ type }) => type === "tool_use").map(({ part }) => {
+  return lignesDe(trace).map(commeOpenCode).filter(({ type }) => type === "tool_use").map(({ part }) => {
     const nom = OUTILS.includes(part?.tool) ? part.tool : "autre";
     const etat = part?.state?.status;
     return `${nom}${Object.hasOwn(FINS_D_OUTIL, etat ?? "") ? FINS_D_OUTIL[etat] : "?"}`;

@@ -4,7 +4,7 @@
 #   vrai.sh preparer                       la séparation (machine.sh), sans clé
 #   vrai.sh passerelle <faux|deepseek>     pour deepseek, la clé sur l'entrée standard ; faute de réserve, « motif=reserve » pour la suite
 #   vrai.sh temoin | controler             cle.mjs : une clé à portée est vue ; celle-ci est hors de portée ; à portée, « controle=rate »
-#   vrai.sh jouer <kua|opencode> <exercice> [--attendu <issue>]
+#   vrai.sh jouer <kua|opencode|pi> <exercice> [--attendu <issue>]
 #   vrai.sh sans-passage                   la ligne d'un passage perdu, avant ou pendant : des constantes, avec MOTIF et CONTROLE
 # Attend SORTIES, RUNNER_TEMP et OUTIL ; pour « jouer », ce qu'écrit outils.sh, et Harbor. Pour la ligne du duel, SERIE et MODELE.
 # Rien d'un exercice n'entre dans le journal du run, qui est public : la sortie de Harbor va dans un fichier. Sont montrés son code de
@@ -57,6 +57,7 @@ identite() { # outil, exercice
     # Vide si le téléchargement a échoué : juger-vrai.mjs la refuse, une ligne perdue la dit absente.
     kua) KUA_DUEL_EMPREINTE="${KUA_MOTEUR_SOMME:-}" ;;
     opencode) KUA_DUEL_EMPREINTE="${KUA_OPENCODE_SOMME:-}" ;;
+    pi) KUA_DUEL_EMPREINTE="${KUA_PI_SOMME:-}" ;;
     *) echo "::error::Outil inconnu"; exit 2 ;;
   esac
   export KUA_DUEL_EMPREINTE
@@ -103,7 +104,7 @@ jouer() {
   local outil="${1:?outil manquant}" nom="${2:?exercice manquant}" dossier part agent code=0 juge=0 rendu="${RUNNER_TEMP}/compte-rendu.txt"; shift 2
   export KUA_DUEL_LIGNE="${RUNNER_TEMP}/ligne-duel.json"
   identite "${outil}" "${nom}"
-  case "${outil}" in kua) agent=agent_kua:AgentKua ;; opencode) agent=agent_opencode:AgentOpenCode ;; esac
+  case "${outil}" in kua) agent=agent_kua:AgentKua ;; opencode) agent=agent_opencode:AgentOpenCode ;; pi) agent=agent_pi:AgentPi ;; esac
   rm -f "${KUA_DUEL_LIGNE}"
   if [[ "${nom}" == exemple ]]; then
     dossier="${ICI}/exercice"

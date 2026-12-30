@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// kua_change: fichier propre à Kua (banc public). Le duel Kua contre OpenCode : ses listes fermées, les passages de chaque série et la
+// kua_change: fichier propre à Kua (banc public). Le duel de Kua contre un adversaire : ses listes fermées, les passages de chaque série et la
 // seule ligne qu'un passage laisse sortir. Un nombre, une empreinte ou un nom d'ici : rien d'un exercice ne peut y entrer.
 // Usage : node duel.mjs sans-passage <relevé du contrôle de la clé> <fichier>      la ligne d'un passage perdu : rien que des constantes
 // Lit, comme juger-vrai.mjs, KUA_DUEL_{OUTIL,EXERCICE,SERIE,MODELE,COMMIT,EMPREINTE}, et MOTIF (vide ou « reserve ») et CONTROLE (vide ou
@@ -14,8 +14,10 @@ export const EXERCICES = [
 ];
 /** Notre exercice : il sert à la protection, jamais au tableau. */
 export const EXEMPLE = "exemple";
-export const NOMS = { kua: "Kua", opencode: "OpenCode" };
+export const NOMS = { kua: "Kua", opencode: "OpenCode", pi: "Pi" };
 export const OUTILS = Object.keys(NOMS);
+/** Un duel oppose Kua à un seul d'entre eux ; le premier par défaut, celui du duel déjà joué. */
+export const ADVERSAIRES = OUTILS.filter((un) => un !== "kua");
 export const MODELE = "deepseek/deepseek-v4.1-flash-1214";
 /** Le nom porté par une ligne de la fausse IA. */
 export const FAUX = "faux";
@@ -71,12 +73,14 @@ export function validerLigne(ligne) {
 }
 
 /** Les passages d'une série ; lève si la demande sort des listes. */
-export function passagesDe(serie, outil, exercice) {
-  const tous = (noms) => noms.flatMap((nom) => OUTILS.map((un) => ({ outil: un, exercice: nom })));
+export function passagesDe(serie, outil, exercice, adversaire = ADVERSAIRES[0]) {
+  if (!ADVERSAIRES.includes(adversaire)) throw new Error("adversaire hors de la liste");
+  const paire = ["kua", adversaire];
+  const tous = (noms) => noms.flatMap((nom) => paire.map((un) => ({ outil: un, exercice: nom })));
   if (serie === "premier") return tous(EXERCICES.slice(0, 1));
   if (serie === "suite") return tous(EXERCICES.slice(1));
   if (serie === "tableau") return [];
-  if (serie === "reprise" && OUTILS.includes(outil) && EXERCICES.includes(exercice)) return [{ outil, exercice }];
+  if (serie === "reprise" && paire.includes(outil) && EXERCICES.includes(exercice)) return [{ outil, exercice }];
   throw new Error("série, outil ou exercice hors des listes");
 }
 

@@ -31,7 +31,7 @@ const refus = (lignes: Ligne[]) => conclure(lignes).refus.join(" ; ")
 describe("banc public duel", () => {
   test("nominal : un petit écart ne démontre rien, et la chance est écrite", () => {
     const lu = conclure(duel(fois(2, "juste"), fois(2, "fausse")))
-    expect(lu).toMatchObject({ refus: [], jugees: 12, kuaSeul: 2, opencodeSeul: 0, hasard: 0.5 })
+    expect(lu).toMatchObject({ refus: [], jugees: 12, kuaSeul: 2, adverseSeul: 0, hasard: 0.5 })
     expect(lu.conclusion).toBe("pas de différence démontrée (chance que ce soit le hasard : 50 %)")
     expect(conclure(duel()).conclusion).toBe("pas de différence démontrée (chance que ce soit le hasard : 100 %)")
   })
@@ -40,7 +40,7 @@ describe("banc public duel", () => {
     const pour = conclure(duel(fois(4, "juste"), fois(4, "fausse")))
     expect(pour.conclusion).toBe("indice en faveur de Kua (chance que ce soit le hasard : 12,5 %)")
     const contre = conclure(duel(["juste", ...fois(6, "fausse")], ["fausse"]))
-    expect([contre.kuaSeul, contre.opencodeSeul]).toEqual([1, 6])
+    expect([contre.kuaSeul, contre.adverseSeul]).toEqual([1, 6])
     expect(contre.conclusion).toBe("indice en faveur d'OpenCode (chance que ce soit le hasard : 12,5 %)")
     for (const { conclusion } of [pour, contre]) expect(conclusion).not.toMatch(/prouvé|mieux|meilleur/)
   })
@@ -77,7 +77,7 @@ describe("banc public duel", () => {
     const reprise = ligne("kua", EXERCICES[0]!, "fausse", { serie: "reprise" })
     for (const lignes of [[...duel(["panne"]), reprise], [reprise, ...duel(["panne"])]]) {
       const lu = conclure(lignes)
-      expect(lu).toMatchObject({ refus: [], jugees: 12, opencodeSeul: 1 })
+      expect(lu).toMatchObject({ refus: [], jugees: 12, adverseSeul: 1 })
       expect(lu.reprises).toEqual([`${EXERCICES[0]} avec Kua`])
     }
     // Reprise encore en panne : la paire ne compte pas.
