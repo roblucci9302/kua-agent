@@ -198,6 +198,7 @@ import { installerCompletionReglages } from "./completion-reglages.mjs";
 import { installerQuotidien } from "./quotidien.mjs";
 import { installerConversation } from "./conversation.mjs";
 import { installerQuotidien2 } from "./quotidien-2.mjs";
+import { installerQuotidien3 } from "./quotidien-3.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5408,6 +5409,12 @@ installerConversation({
 installerQuotidien2({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, OUTILS_PAGE,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes, toucher, reglerProfil, lireJournalFaux, EchecDemarrage,
+});
+
+// --- Gestes quotidiens, troisième série (quotidien-3.mjs) ------------------------------------------------------------
+installerQuotidien3({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR,
+  ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes, toucher, lireJournalFaux,
 });
 
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------

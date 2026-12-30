@@ -40,6 +40,11 @@ export function poserRegles(espace, temoin) {
 export const textesRecus = (requete, role) => (requete?.corps?.messages ?? []).filter((m) => !role || m.role === role)
   .map((m) => (Array.isArray(m.content) ? m.content.map((p) => p.text ?? "").join("\n") : String(m.content ?? ""))).join("\n");
 
+// Le menu des modes : son bouton, le mode affiché (`doc` : l'expression du document), une entrée du menu.
+export const PILULE_MODE = `d.querySelector('.mode-switcher-trigger-label')`;
+export const modeLu = (doc) => `${doc}?.querySelector('.mode-switcher-trigger-label')?.textContent.trim()`;
+export const itemMode = (nom) => `[...d.querySelectorAll('.mode-switcher-item')].find((e) => e.querySelector('.mode-switcher-item-name')?.textContent.trim() === ${JSON.stringify(nom)})`;
+
 export function installerConversation(banc) {
   const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL } = banc;
   const rouges = new Set();
@@ -176,9 +181,8 @@ export function installerConversation(banc) {
   }
 
   // --- Le mode « Ask » : une réponse, aucun changement ---------------------------------------------------------------
-  const PILULE_MODE = `d.querySelector('.mode-switcher-trigger-label')`;
-  const MODE_LU = `${DOC_AGENT}?.querySelector('.mode-switcher-trigger-label')?.textContent.trim()`;
-  const MODE_ASK = `[...d.querySelectorAll('.mode-switcher-item')].find((e) => e.querySelector('.mode-switcher-item-name')?.textContent.trim() === 'Ask')`;
+  const MODE_LU = modeLu(DOC_AGENT);
+  const MODE_ASK = itemMode("Ask");
 
   // Ce qui arrive au menu après le clic, dans l'ordre et en millisecondes : posé, retiré, et qui prend le curseur.
   const GUETTER_MENU = `(() => { const d = ${DOC_AGENT}; const depart = performance.now(); const faits = globalThis.__kuaMenu = [];

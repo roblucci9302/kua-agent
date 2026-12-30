@@ -1,0 +1,24 @@
+{
+  "titre": "Mentions et fichier exclu",
+  "etapes": [
+    {
+      "nom": "Je cite un dossier et les différences git",
+      "attendu": "La demande reçue porte le contenu du dossier et le changement",
+      "mode": "agent-mentions",
+      "langue": "fr"
+    },
+    {
+      "nom": "Un fichier exclu par .kilocodeignore",
+      "attendu": "Son contenu n'arrive jamais au modèle ; le voisin arrive",
+      "mode": "agent-ignorer",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

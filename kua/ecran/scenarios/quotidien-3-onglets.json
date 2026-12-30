@@ -1,0 +1,18 @@
+{
+  "titre": "Deux conversations en onglets",
+  "etapes": [
+    {
+      "nom": "Je passe d'une conversation à l'autre",
+      "attendu": "Chacune garde ses messages ; ma phrase part dans la bonne",
+      "mode": "agent-onglets",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
