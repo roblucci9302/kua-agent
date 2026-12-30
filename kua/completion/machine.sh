@@ -4,7 +4,7 @@
 # Même montage que kua/banc-public/machine.sh, sans Docker. Usage, dans cet ordre :
 #   sudo machine.sh preparer <dépôt> <dossier de Node> <archive du moteur> <modeles.mjs>   sans clé
 #   sudo machine.sh temoin                          une fausse clé : vue sans la séparation, hors de portée avec elle
-#   sudo machine.sh passerelle <faux|vrai> <haiku|luna|qwen-flash>   vrai : la clé sur l'entrée standard
+#   sudo machine.sh passerelle <faux|vrai> <haiku|luna|qwen-flash|codestral>   vrai : la clé sur l'entrée standard
 #   sudo machine.sh controler                       la clé en place est hors de portée du moteur et du coureur
 #   sudo machine.sh demander <run> <commit>         les cinquante demandes
 #   sudo machine.sh publier                         la clé cherchée dans les réponses, puis celles-ci dans depot/ ; une seule fois
@@ -115,7 +115,7 @@ passerelle() {
   # Le contrôle et la recherche de fuite cherchent ces formes : une autre leur échapperait.
   case "${modele}" in
     haiku) fournisseur=ANTHROPIC; forme='^sk-ant-[A-Za-z0-9_-]{20,}$' ;;
-    luna | qwen-flash) fournisseur=OPENROUTER; forme='^sk-or-v1-[0-9a-f]{64}$' ;;
+    luna | qwen-flash | codestral) fournisseur=OPENROUTER; forme='^sk-or-v1-[0-9a-f]{64}$' ;;
     *) echec "modele inconnu" 2 ;;
   esac
   case "${genre}" in

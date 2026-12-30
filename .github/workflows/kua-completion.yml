@@ -1,7 +1,7 @@
 name: Kua - mesure de la completion
 
 # Cinquante trous dans du code (kua/completion/), remplis a travers le vrai moteur et la vraie passerelle, puis juges en lancant le code
-# complete. Lancement a la main uniquement. A chaque lancement, la partie gratuite d'abord : une fausse IA, trois chemins, et un compte
+# complete. Lancement a la main uniquement. A chaque lancement, la partie gratuite d'abord : une fausse IA, quatre chemins, et un compte
 # rendu connu d'avance. Puis, avec un vrai modele seulement, deux travaux separes :
 #   demander : la cle, donnee a la seule etape qui lance la passerelle, sous son propre utilisateur ; 0,10 $ au plus, tenu par elle.
 #              Il ne lance ni n'affiche jamais le texte d'une IA, et ne depose rien sans y avoir cherche la cle.
@@ -17,7 +17,7 @@ on:
         required: true
         default: faux
         type: choice
-        options: [faux, haiku, luna, qwen-flash]
+        options: [faux, haiku, luna, qwen-flash, codestral]
       extension_run:
         description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot : le moteur mesure"
         required: true
@@ -68,7 +68,7 @@ jobs:
     needs: traduire
     strategy:
       matrix:
-        imite: [haiku, luna, qwen-flash]
+        imite: [haiku, luna, qwen-flash, codestral]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -141,7 +141,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for IMITE in haiku luna qwen-flash; do
+          for IMITE in haiku luna qwen-flash codestral; do
             gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-${IMITE}" -D "${RUNNER_TEMP}/mesures/${IMITE}"
           done
 
@@ -204,7 +204,7 @@ jobs:
       - name: Lancer la passerelle
         env:
           MODELE: ${{ inputs.modele }}
-          CLE: ${{ inputs.modele == 'haiku' && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","qwen-flash"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
+          CLE: ${{ inputs.modele == 'haiku' && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","qwen-flash","codestral"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
         run: |
           set +x
           printf '%s' "${CLE}" | env -u CLE sudo bash "${MACHINE}" passerelle vrai "${MODELE}"

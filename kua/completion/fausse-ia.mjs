@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // kua_change: fichier propre à Kua (mesure de la complétion). Fausse IA, à 0 $, dans les deux formats des vraies : messages
 // d'Anthropic et chat/completions, en JSON. Elle reconnaît le trou au code reçu, et répond selon son rang : tout le compte rendu
-// est donc connu d'avance (verifier-faux.mjs). Elle refuse une demande qui ne coupe pas la réflexion ou ne borne pas la sortie.
+// est donc connu d'avance (verifier-faux.mjs). Elle refuse une demande qui ne borne pas la sortie, qui ne coupe pas la réflexion, ou,
+// pour une IA que la table dit sans réflexion, qui en parle.
 // Usage : node fausse-ia.mjs <port>   (127.0.0.1 seulement)
 import { createServer } from "node:http"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { TABLE_DU_BANC } from "../vrai-modele/lancement.mjs"
 import { lireTrous } from "./trous.mjs"
 
 const SORTES = ["bonne", "bonne", "mauvaise", "vide", "panne"]
@@ -22,8 +24,13 @@ const SORTIE_MAX = 128
 const CREDIT = { data: { limit: 10.7, limit_remaining: 9, limit_reset: null } }
 
 const texteDe = (contenu) => (typeof contenu === "string" ? contenu : (contenu ?? []).map((bloc) => bloc.text ?? "").join(""))
-const reflexionCoupee = (corps, chat) =>
-  chat ? corps.reasoning?.enabled === false || corps.reasoning?.effort === "none" : corps.thinking?.type === "disabled"
+const MENTIONS_DE_REFLEXION = ["reasoning", "reasoning_effort", "include_reasoning", "thinking", "thinking_budget", "enable_thinking"]
+/** Coupée ; ou, pour une IA sans réflexion, pas un mot d'elle. Un modèle que la table ne connaît pas doit la couper. */
+const reflexionAttendue = (corps, chat) => {
+  const modele = TABLE_DU_BANC.find(({ id }) => id === corps.model)
+  if (modele && !modele.reflexion) return !MENTIONS_DE_REFLEXION.some((champ) => champ in corps)
+  return chat ? corps.reasoning?.enabled === false || corps.reasoning?.effort === "none" : corps.thinking?.type === "disabled"
+}
 
 const enMessages = (texte) => ({
   id: "m",
@@ -55,7 +62,7 @@ export function creerFausseIA(trous = lireTrous()) {
       const chat = entrante.url === "/chat/completions"
       if (entrante.method !== "POST" || !(chat || entrante.url === "/messages")) return refuser(400, "chemin inconnu")
       const corps = JSON.parse(Buffer.concat(morceaux).toString("utf8"))
-      if (corps.stream || corps.max_tokens !== SORTIE_MAX || !reflexionCoupee(corps, chat)) return refuser(400, "réglages inattendus")
+      if (corps.stream || corps.max_tokens !== SORTIE_MAX || !reflexionAttendue(corps, chat)) return refuser(400, "réglages inattendus")
       const recu = texteDe(corps.messages.findLast(({ role }) => role === "user")?.content)
       const rang = trous.findIndex((t) => recu.includes(JSON.stringify(t.chemin)) && recu.includes(t.debut) && recu.endsWith(t.fin))
       if (rang < 0) return refuser(400, "trou inconnu")

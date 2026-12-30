@@ -2096,8 +2096,8 @@ compte rendu sans contenu et une ligne de nombres, dont `comparer-duel.mjs` tire
 
 À nous : `kua/completion/` : cinquante trous de code (`trous/`), leur juge `juger.mjs` (juste, faux, rien, pas pu vérifier ;
 il ne joue le code d'une IA que dans GitHub Actions) et le résumé `resumer.mjs`. `kua-completion.yml` pose ces trous au vrai moteur, à
-travers la vraie passerelle : d'abord une fausse IA dont le compte rendu est connu d'avance, puis, avec `modele=haiku`, `luna` ou
-`qwen-flash`, la vraie, sous 0,10 $ par lancement. La clé n'est que dans la passerelle, prouvée hors de portée du moteur avant toute
+travers la vraie passerelle : d'abord une fausse IA dont le compte rendu est connu d'avance, puis, avec `modele=haiku`, `luna`,
+`qwen-flash` ou `codestral`, la vraie, sous 0,10 $ par lancement. La clé n'est que dans la passerelle, prouvée hors de portée du moteur avant toute
 demande ; les réponses sont jugées sur une autre machine, sans secret, sans réseau ni sudo. Jamais en même temps que le duel. Les durées
 excluent le démarrage du moteur (une demande à blanc, qui n'envoie rien). Essais `essais/`, joués par `kua-essais.yml`. Aucun fichier de Kilo modifié.
 
