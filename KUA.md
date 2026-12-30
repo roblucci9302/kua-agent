@@ -65,14 +65,15 @@ Ajouté :
   Dépose le tableau `mesure-moteur.tsv` (artefact `mesure-moteur`, gardé 7 jours) ; aucun seuil.
 - Chaque workflow `kua-*.yml` règle `defaults: run: shell: bash` : GitHub ajoute alors `pipefail`, et un échec avant un
   tuyau rend l'étape rouge. Tenu par `kua/essais/workflows-bash.test.mjs`.
-- `.github/workflows/kua-essais.yml` : lancement à la main, trois travaux en parallèle.
+- `.github/workflows/kua-essais.yml` : lancement à la main, quatre travaux en parallèle.
   `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
   panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
   `essais` : dans le moteur, `test/kua/*.test.ts` et les essais de Kilo des fichiers que Kua
-  touche, un processus par fichier comme `script/test-runner.ts` de Kilo ; les essais touchés par
+  touche, un processus par fichier comme `script/test-runner.ts` de Kilo, deux à la fois ; les essais touchés par
   les noms du moteur (M1) dans le cœur (`packages/core`) et le bac à sable
-  (`packages/kilo-sandbox`) ; le typage de chacun ; puis, sous Node 22, les essais et le typage de
-  la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
+  (`packages/kilo-sandbox`) ; le typage de chacun.
+  `essais-outils` : sous Node 22, les essais et le typage de la passerelle (`kua/passerelle/`), et les essais des outils de
+  Kua (banc d'écran, vrai modèle, qualité, banc public, complétion, faux modèle, observation du réseau).
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus) ; `kua/essais/aucun-oublie.test.mjs` refuse un fichier d'essais que la suite ne joue pas.
   `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
@@ -2087,6 +2088,20 @@ joués par `kua-essais.yml`. Aucun fichier de Kilo modifié. Aucune vraie tâche
 Vrais exercices (mode `duel` de `kua-banc-public.yml`) : Kua et OpenCode 2.6.7 jouent les mêmes douze exercices à travers la passerelle,
 seule à avoir la clé d'OpenRouter ; la clé est prouvée hors de portée avant toute demande, 0,30 $ au plus par passage, et seuls sortent un
 compte rendu sans contenu et une ligne de nombres, dont `comparer-duel.mjs` tire le tableau.
+
+## La mesure de la complétion
+
+À nous : `kua/completion/` : cinquante trous de code (`trous/`), leur juge `juger.mjs` (juste, faux, rien, pas pu vérifier ;
+il ne joue le code d'une IA que dans GitHub Actions) et le résumé `resumer.mjs`. `kua-completion.yml` pose ces trous au vrai moteur, à
+travers la vraie passerelle : d'abord une fausse IA dont le compte rendu est connu d'avance, puis, avec `modele=haiku`, `luna` ou
+`qwen-flash`, la vraie, sous 0,10 $ par lancement. La clé n'est que dans la passerelle, prouvée hors de portée du moteur avant toute
+demande ; les réponses sont jugées sur une autre machine, sans secret, sans réseau ni sudo. Jamais en même temps que le duel. Les durées
+excluent le démarrage du moteur (une demande à blanc, qui n'envoie rien). Essais `essais/`, joués par `kua-essais.yml`. Aucun fichier de Kilo modifié.
+
+```bash
+gh workflow run kua-completion.yml -R roblucci9302/kua-agent --ref kua -f extension_run=<extension>                    # 0 $
+gh workflow run kua-completion.yml -R roblucci9302/kua-agent --ref kua -f extension_run=<extension> -f modele=haiku    # 0,10 $ au plus
+```
 
 ## Construire puis assembler
 

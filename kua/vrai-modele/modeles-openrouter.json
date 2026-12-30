@@ -92,6 +92,27 @@
     },
     {
       "fournisseur": "openrouter",
+      "id": "qwen/qwen3.8-flash",
+      "nom": "Qwen3.8 Flash (OpenRouter)",
+      "role": "economique",
+      "contexte": 1000000,
+      "sortieMax": 32000,
+      "outils": true,
+      "images": true,
+      "pdf": false,
+      "temperature": false,
+      "poidsOuverts": false,
+      "champReflexion": "reasoning_content",
+      "reflexion": { "niveaux": [], "interrupteur": true },
+      "jetonsParImage": 16386,
+      "sortieBornee": "Comme le premier modèle de cette table.",
+      "note": "Lu le 30/12/2026 sur https://openrouter.ai/api/v1/models : réflexion allumée d'office, pas obligatoire, sans niveaux annoncés ; elle se coupe.",
+      "paliers": [
+        { "jusqua": null, "entree": 0.15, "cacheLecture": 0.016, "cacheEcriture": 0.2, "cacheEcritureLongue": 0.2, "sortie": 0.47 }
+      ]
+    },
+    {
+      "fournisseur": "openrouter",
       "id": "z-ai/glm-5.3",
       "nom": "GLM 5.3 (OpenRouter)",
       "role": "fort",

@@ -17,6 +17,7 @@
     "gemini": { "fournisseur": "openrouter", "modele": "google/gemini-3.8-flash", "plafondDollars": 2 },
     "deepseek": { "fournisseur": "openrouter", "modele": "deepseek/deepseek-v4.1-flash-1214", "plafondDollars": 1 },
     "qwen": { "fournisseur": "openrouter", "modele": "qwen/qwen4-max", "plafondDollars": 2 },
+    "qwen-flash": { "fournisseur": "openrouter", "modele": "qwen/qwen3.8-flash", "plafondDollars": 1 },
     "glm": { "fournisseur": "openrouter", "modele": "z-ai/glm-5.3", "plafondDollars": 6 },
     "grok": { "fournisseur": "openrouter", "modele": "x-ai/grok-4.7", "plafondDollars": 2.5 },
     "sonnet-haiku": { "fournisseur": "anthropic", "modele": "claude-sonnet-5-6", "petit": "haiku", "plafondDollars": 2 }

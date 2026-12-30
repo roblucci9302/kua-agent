@@ -8,7 +8,7 @@ import { TACHES } from "../../../vrai-modele/taches.mjs"
 import { RELECTRICES, TACHES_RELUES, choisirRelectrice, controlerFamilles, lireEntrees } from "../lancement.mjs"
 
 test("plafond : un dollar au plus par lancement, et une relectrice trop chère pour lui est refusée", () => {
-  assert.deepEqual(RELECTRICES, ["haiku", "sonnet", "luna", "gemini", "deepseek", "qwen", "glm"])
+  assert.deepEqual(RELECTRICES, ["haiku", "sonnet", "luna", "gemini", "deepseek", "qwen", "qwen-flash", "glm"])
   assert.deepEqual(["haiku", "sonnet", "gemini", "faux"].map((nom) => choisirRelectrice(nom, "").plafond), [1, 1, 1, 1])
   assert.equal(choisirRelectrice("gemini", "0.25").plafond, 0.25)
   for (const plafond of ["1.01", "2", "0", "-1", "x"]) assert.throws(() => choisirRelectrice("gemini", plafond), /plafond refusé/, plafond)

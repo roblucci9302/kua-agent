@@ -1,0 +1,130 @@
+=== py-01 ligne shop/cart.py
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Item:
+    name: str
+    price_cents: int
+    quantity: int = 1
+
+
+@dataclass
+class Cart:
+    items: list = field(default_factory=list)
+
+    def add(self, item: Item) -> None:
+        self.items.append(item)
+
+    def total_cents(self) -> int:
+        """Price of every item multiplied by its quantity."""
+        return ⟦sum(item.price_cents * item.quantity for item in self.items)⟧
+
+    def is_empty(self) -> bool:
+        return not self.items
+--- mauvaise
+sum(item.price_cents for item in self.items)
+--- essai
+from shop.cart import Cart, Item
+
+cart = Cart()
+assert cart.total_cents() == 0
+cart.add(Item("pen", 150, 3))
+cart.add(Item("pad", 400))
+assert cart.total_cents() == 850
+=== py-02 ligne text/words.py
+import re
+
+WORD = re.compile(r"[a-z']+")
+
+
+def tokenize(text):
+    """Lower-cased words of the text, punctuation removed."""
+    return WORD.findall(text.lower())
+
+
+def frequencies(text):
+    counts = {}
+    for word in tokenize(text):
+        counts[word] = ⟦counts.get(word, 0) + 1⟧
+    return counts
+
+
+def most_common(text, limit):
+    """Most frequent words first; equal counts are sorted alphabetically."""
+    counts = frequencies(text)
+    ordered = sorted(counts, key=lambda word: (-counts[word], word))
+    return ordered[:limit]
+--- mauvaise
+counts.get(word, 1) + 1
+--- essai
+from text.words import frequencies, most_common
+
+assert frequencies("A cat, a dog. A CAT!") == {"a": 3, "cat": 2, "dog": 1}
+assert most_common("b a c b a", 2) == ["a", "b"]
+=== py-03 ligne shop/stock.py
+class OutOfStock(Exception):
+    pass
+
+
+class Stock:
+    """Quantities available per product reference."""
+
+    def __init__(self):
+        self._levels = {}
+
+    def receive(self, ref, amount):
+        self._levels[ref] = self.level(ref) + amount
+
+    def level(self, ref):
+        return ⟦self._levels.get(ref, 0)⟧
+
+    def take(self, ref, amount):
+        """Removes the amount, or raises OutOfStock and changes nothing."""
+        available = self.level(ref)
+        if amount > available:
+            raise OutOfStock(ref)
+        self._levels[ref] = available - amount
+--- mauvaise
+self._levels[ref]
+--- essai
+from shop.stock import OutOfStock, Stock
+
+stock = Stock()
+assert stock.level("x") == 0
+stock.receive("x", 5)
+stock.receive("x", 2)
+stock.take("x", 7)
+assert stock.level("x") == 0
+try:
+    stock.take("y", 1)
+except OutOfStock:
+    pass
+else:
+    raise AssertionError("expected OutOfStock")
+=== py-04 ligne reports/table.py
+def column_widths(rows):
+    """Width of each column: the length of its longest cell."""
+    return [⟦max(len(str(cell)) for cell in column)⟧ for column in zip(*rows)]
+
+
+def render_row(row, widths):
+    cells = [str(cell).ljust(width) for cell, width in zip(row, widths)]
+    return " | ".join(cells).rstrip()
+
+
+def render(header, rows):
+    """A plain text table with a dashed line under the header."""
+    table = [header, *rows]
+    widths = column_widths(table)
+    lines = [render_row(header, widths)]
+    lines.append("-+-".join("-" * width for width in widths))
+    lines.extend(render_row(row, widths) for row in rows)
+    return "\n".join(lines)
+--- mauvaise
+len(str(column[0]))
+--- essai
+from reports.table import column_widths, render
+
+assert column_widths([["a", "bb"], ["cccc", 5]]) == [4, 2]
+assert render(["id", "n"], [[1, "alpha"]]) == "id | n\n---+------\n1  | alpha"

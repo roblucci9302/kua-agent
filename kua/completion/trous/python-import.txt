@@ -1,0 +1,101 @@
+=== py-13 import metrics/latency.py
+from statistics import ⟦fmean, median⟧
+
+
+class Latencies:
+    """Response times in milliseconds."""
+
+    def __init__(self):
+        self._samples = []
+
+    def record(self, milliseconds):
+        self._samples.append(milliseconds)
+
+    def summary(self):
+        """None without samples; the median of an even count is the middle value's average."""
+        if not self._samples:
+            return None
+        return {
+            "count": len(self._samples),
+            "mean": fmean(self._samples),
+            "median": median(self._samples),
+            "worst": max(self._samples),
+        }
+--- mauvaise
+fmean, median_low as median
+--- essai
+from metrics.latency import Latencies
+
+latencies = Latencies()
+assert latencies.summary() is None
+for value in (10, 40, 20, 30):
+    latencies.record(value)
+assert latencies.summary() == {"count": 4, "mean": 25.0, "median": 25, "worst": 40}
+=== py-14 import index/inverted.py
+from collections import ⟦defaultdict⟧
+
+
+class Index:
+    """Which documents contain which word."""
+
+    def __init__(self):
+        self._postings = defaultdict(set)
+
+    def add(self, doc_id, text):
+        for word in text.lower().split():
+            self._postings[word].add(doc_id)
+
+    def search(self, *words):
+        """Documents containing every word, sorted."""
+        if not words:
+            return []
+        found = set(self._postings[words[0].lower()])
+        for word in words[1:]:
+            found &= self._postings[word.lower()]
+        return sorted(found)
+--- mauvaise
+OrderedDict as defaultdict
+--- essai
+from index.inverted import Index
+
+index = Index()
+index.add(2, "red green")
+index.add(1, "Green blue green")
+assert index.search("green") == [1, 2]
+assert index.search("RED", "green") == [2]
+assert index.search("pink") == []
+=== py-15 import cache/memo.py
+from functools import ⟦wraps⟧
+
+
+def memoize(function):
+    """
+    Remembers results by positional arguments. The wrapper keeps the name and
+    the docstring of the function, and `calls` counts the real executions.
+    """
+    results = {}
+
+    @wraps(function)
+    def wrapper(*args):
+        if args not in results:
+            results[args] = function(*args)
+            wrapper.calls += 1
+        return results[args]
+
+    wrapper.calls = 0
+    return wrapper
+
+
+@memoize
+def fibonacci(n):
+    """The n-th Fibonacci number."""
+    return n if n < 2 else fibonacci(n - 1) + fibonacci(n - 2)
+--- mauvaise
+lru_cache as wraps
+--- essai
+from cache.memo import fibonacci
+
+assert fibonacci(30) == 832040
+assert fibonacci.calls == 31
+assert fibonacci.__name__ == "fibonacci"
+assert fibonacci.__doc__ == "The n-th Fibonacci number."

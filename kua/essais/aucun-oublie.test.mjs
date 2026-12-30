@@ -37,6 +37,7 @@ for (const [dossier, prefixe, suite] of [
   ["kua/vrai-modele/essais", "kua/vrai-modele/essais", SUITE],
   ["kua/qualite/relecture/essais", "kua/qualite/relecture/essais", SUITE],
   ["kua/banc-public/essais", "./essais", SUITE],
+  ["kua/completion/essais", "./essais", SUITE],
 ])
   test(`tout fichier d'essais de ${dossier} est joué par la suite`, () => {
     const noms = essaisDe(dossier);

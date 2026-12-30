@@ -1,0 +1,263 @@
+name: Kua - mesure de la completion
+
+# Cinquante trous dans du code (kua/completion/), remplis a travers le vrai moteur et la vraie passerelle, puis juges en lancant le code
+# complete. Lancement a la main uniquement. A chaque lancement, la partie gratuite d'abord : une fausse IA, trois chemins, et un compte
+# rendu connu d'avance. Puis, avec un vrai modele seulement, deux travaux separes :
+#   demander : la cle, donnee a la seule etape qui lance la passerelle, sous son propre utilisateur ; 0,10 $ au plus, tenu par elle.
+#              Il ne lance ni n'affiche jamais le texte d'une IA, et ne depose rien sans y avoir cherche la cle.
+#   juger    : une autre machine, sans aucun secret ; le code d'une IA y tourne sous un utilisateur a part, sans reseau ni sudo.
+# Regles tenues par kua/completion/essais/workflow.test.mjs.
+run-name: Kua - mesure de la completion (${{ inputs.modele }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      modele:
+        description: "faux (0 $), ou une vraie IA, payante : 0,10 $ au plus"
+        required: true
+        default: faux
+        type: choice
+        options: [faux, haiku, luna, qwen-flash]
+      extension_run:
+        description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot : le moteur mesure"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kua-completion
+  cancel-in-progress: false
+
+# « shell: bash » ajoute pipefail : sans lui, un echec avant un « | » laisse l'etape verte.
+defaults:
+  run:
+    shell: bash
+
+env:
+  MACHINE: /opt/kua-completion/kua/completion/machine.sh
+
+jobs:
+  # La traduction de la liste des modeles en configuration du moteur, celle de l'extension : elle importe zod, donc un paquet installe.
+  # Ici, sans cle ; les autres travaux n'installent rien.
+  traduire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache: false
+
+      - name: Empaqueter la traduction des modeles
+        run: bun build packages/kilo-vscode/src/kua/modeles.ts --target=node --format=esm --outfile "${RUNNER_TEMP}/modeles/modeles.mjs"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: completion-modeles
+          path: ${{ runner.temp }}/modeles/modeles.mjs
+          retention-days: 2
+          if-no-files-found: error
+
+  faux:
+    needs: traduire
+    strategy:
+      matrix:
+        imite: [haiku, luna, qwen-flash]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # Seulement kua/ : la recherche de la cle lit tout ce que le travail a pose sur la machine.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: kua
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre le moteur et la traduction des modeles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
+        run: |
+          bash kua/banc-public/outils.sh moteur
+          gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-modeles -D "${RUNNER_TEMP}/modeles"
+
+      - name: Separer la passerelle du moteur
+        run: sudo bash kua/completion/machine.sh preparer "${PWD}" "$( dirname "$( dirname "$( realpath "$( command -v node )" )" )" )" "${KUA_MOTEUR_ARCHIVE}" "${RUNNER_TEMP}/modeles/modeles.mjs"
+
+      - name: "Temoin : une cle a portee est vue"
+        run: sudo bash "${MACHINE}" temoin
+
+      - name: Lancer la passerelle devant la fausse IA
+        env:
+          IMITE: ${{ matrix.imite }}
+        run: sudo bash "${MACHINE}" passerelle faux "${IMITE}"
+
+      - name: "Cle : hors de portee du moteur et du coureur"
+        run: sudo bash "${MACHINE}" controler
+
+      - name: Demander les cinquante trous
+        run: sudo bash "${MACHINE}" demander "${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+
+      - name: Chercher la cle dans les reponses
+        run: sudo bash "${MACHINE}" publier
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: completion-faux-${{ matrix.imite }}
+          path: /var/lib/kua-completion/depot/reponses.json
+          retention-days: 7
+          if-no-files-found: error
+
+  juger-faux:
+    needs: faux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          install: false
+          cache: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre les reponses de la fausse IA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for IMITE in haiku luna qwen-flash; do
+            gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-${IMITE}" -D "${RUNNER_TEMP}/mesures/${IMITE}"
+          done
+
+      - name: "Juger, a part : ni reseau, ni sudo"
+        run: sudo bash kua/completion/juger.sh "${PWD}" "$( command -v node )" "$( command -v bun )" "$( command -v go )" "${RUNNER_TEMP}/mesures"
+
+      # Ce nom et la ligne « (pass) » sont lus par la fiche. Des comptes rendus abimes doivent d'abord etre refuses.
+      - name: Compte rendu verifie
+        run: /opt/kua-juge/bin/node kua/completion/verifier-faux.mjs "${RUNNER_TEMP}/mesures"
+
+  # Le duel du banc public entame la reserve de la meme cle. Il partage le groupe du travail suivant, mais GitHub n'y garde qu'un seul
+  # en attente et annule l'autre : on ne s'y presente donc que si aucun lancement du banc public n'est en cours ni en attente.
+  sans-duel:
+    needs: juger-faux
+    if: ${{ inputs.modele != 'faux' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Aucun duel en cours ni en attente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OUVERTS="$( gh run list -R "${GITHUB_REPOSITORY}" --workflow kua-banc-public.yml --limit 50 --json status --jq '[.[] | select(.status != "completed")] | length' )"
+          [[ "${OUVERTS}" == 0 ]] || { echo "::error::${OUVERTS} lancement(s) du banc public pas finis : la mesure attendra"; exit 1; }
+
+  # Jamais rejoue par « Re-run » : une seconde depense se demande par un second lancement.
+  demander:
+    needs: [traduire, juger-faux, sans-duel]
+    if: ${{ inputs.modele != 'faux' && github.run_attempt == 1 }}
+    concurrency:
+      group: kua-banc-public-duel
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: kua
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre le moteur et la traduction des modeles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
+        run: |
+          bash kua/banc-public/outils.sh moteur
+          gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-modeles -D "${RUNNER_TEMP}/modeles"
+
+      - name: Separer la passerelle du moteur
+        run: sudo bash kua/completion/machine.sh preparer "${PWD}" "$( dirname "$( dirname "$( realpath "$( command -v node )" )" )" )" "${KUA_MOTEUR_ARCHIVE}" "${RUNNER_TEMP}/modeles/modeles.mjs"
+
+      - name: "Temoin : une cle a portee est vue"
+        run: sudo bash "${MACHINE}" temoin
+
+      - name: Lancer la passerelle
+        env:
+          MODELE: ${{ inputs.modele }}
+          CLE: ${{ inputs.modele == 'haiku' && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","qwen-flash"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
+        run: |
+          set +x
+          printf '%s' "${CLE}" | env -u CLE sudo bash "${MACHINE}" passerelle vrai "${MODELE}"
+
+      - name: "Cle : hors de portee du moteur et du coureur"
+        run: sudo bash "${MACHINE}" controler
+
+      - name: Demander les cinquante trous
+        run: sudo bash "${MACHINE}" demander "${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+
+      - name: Chercher la cle dans les reponses
+        run: sudo bash "${MACHINE}" publier
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: completion-reponses
+          path: /var/lib/kua-completion/depot/reponses.json
+          retention-days: 90
+          if-no-files-found: error
+
+  juger:
+    needs: demander
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          install: false
+          cache: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre les reponses de l'IA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-reponses -D "${RUNNER_TEMP}/mesures/ia"
+
+      - name: "Juger, a part : ni reseau, ni sudo"
+        run: sudo bash kua/completion/juger.sh "${PWD}" "$( command -v node )" "$( command -v bun )" "$( command -v go )" "${RUNNER_TEMP}/mesures"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: completion-verdicts
+          path: ${{ runner.temp }}/mesures/ia/verdicts.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Tableau de la mesure
+        run: /opt/kua-juge/bin/node kua/completion/tableau.mjs "${RUNNER_TEMP}/mesures/ia/reponses.json" "${RUNNER_TEMP}/mesures/ia/verdicts.json" | tee -a "${GITHUB_STEP_SUMMARY}"

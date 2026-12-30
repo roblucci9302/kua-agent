@@ -1,6 +1,6 @@
 // Règles de sécurité des deux workflows qui reçoivent une clé, kua-vrai-modele.yml et kua-relecture.yml, lus comme des textes.
-// Chaque règle est aussi essayée sur un texte fautif. Un seul autre workflow de Kua reçoit un secret, kua-banc-public.yml : ses
-// règles sont dans kua/banc-public/essais/workflow.test.mjs.
+// Chaque règle est aussi essayée sur un texte fautif. Deux autres workflows de Kua reçoivent un secret, kua-banc-public.yml et
+// kua-completion.yml : leurs règles sont dans kua/banc-public/essais/workflow.test.mjs et kua/completion/essais/workflow.test.mjs.
 // Usage : node --test kua/vrai-modele/essais/workflow.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -18,7 +18,7 @@ const RELECTURE = lire("kua-relecture.yml");
 const CHOIX = Object.keys(DONNEES.choix);
 /** Celles qu'un plafond de 1 $ suffit à servir, sans les équipes : une relectrice est seule. Recalculé : ces essais n'importent rien de kua/qualite/, qui demande des paquets. */
 const RELECTRICES = CHOIX.filter((nom) => !DONNEES.choix[nom].petit && plafondNecessaire(choisir(nom).modele) <= NANODOLLARS);
-/** Les seuls workflows de Kua qui reçoivent un secret, l'étape qui le reçoit, et les modèles qu'ils proposent. */
+/** Les workflows de Kua tenus ici, l'étape qui le reçoit, et les modèles qu'ils proposent. */
 const AVEC_CLE = {
   "kua-relecture.yml": { etape: "Faire relire", faux: [FAUX], choix: RELECTRICES },
   "kua-vrai-modele.yml": { etape: "Lancer la passerelle", faux: [FAUX, "faux-equipe"], choix: CHOIX },
@@ -185,9 +185,9 @@ for (const [regle, de, vers] of [
   });
 }
 
-test("deux workflows de Kua reçoivent un secret, et aucun autre", () => {
+test("quatre workflows de Kua reçoivent un secret, et aucun autre", () => {
   const recoivent = readdirSync(DOSSIER).filter((nom) => /^kua-.*\.ya?ml$/.test(nom) && /\$\{\{[^}]*secrets|secrets: *inherit/.test(sansCommentaires(lire(nom))));
-  assert.deepEqual(recoivent.sort(), ["kua-banc-public.yml", ...Object.keys(AVEC_CLE)]);
+  assert.deepEqual(recoivent.sort(), ["kua-banc-public.yml", "kua-completion.yml", ...Object.keys(AVEC_CLE)]);
 });
 
 test("le départ d'« evolution », réponse complète à « application », n'est lisible que si on la joue", () => {

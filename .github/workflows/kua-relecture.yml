@@ -16,7 +16,7 @@ on:
         required: true
         type: choice
         default: faux
-        options: [faux, haiku, sonnet, luna, gemini, deepseek, qwen, glm]
+        options: [faux, haiku, sonnet, luna, gemini, deepseek, qwen, qwen-flash, glm]
       run_1:
         description: "Identifiant d'un run de kua-vrai-modele.yml ; vide avec run_2 : les deux projets temoins"
         required: false
@@ -117,7 +117,7 @@ jobs:
           PLAFOND: ${{ steps.controle.outputs.plafond }}
           TACHES: ${{ steps.controle.outputs.taches }}
           MODE: ${{ steps.controle.outputs.mode }}
-          CLE: ${{ contains(fromJSON('["haiku","sonnet"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","glm"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
+          CLE: ${{ contains(fromJSON('["haiku","sonnet"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","qwen-flash","glm"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
         run: |
           set +x
           SEANCES=""

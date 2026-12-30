@@ -1,0 +1,117 @@
+=== py-09 argument people/directory.py
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Person:
+    first: str
+    last: str
+    age: int
+
+
+def adults(people):
+    return [person for person in people if person.age >= 18]
+
+
+def alphabetical(people):
+    """Sorted by last name then first name, ignoring case."""
+    return sorted(people, key=⟦lambda p: (p.last.lower(), p.first.lower())⟧)
+
+
+def labels(people):
+    return [f"{p.last.upper()}, {p.first}" for p in alphabetical(adults(people))]
+--- mauvaise
+lambda p: (p.first.lower(), p.last.lower())
+--- essai
+from people.directory import Person, labels
+
+people = [Person("Zoe", "adams", 30), Person("Amy", "Brown", 40), Person("Al", "Adams", 22), Person("Kid", "Aaron", 9)]
+assert labels(people) == ["ADAMS, Al", "ADAMS, Zoe", "BROWN, Amy"]
+=== py-10 argument money/split.py
+def split_evenly(total_cents, people):
+    """
+    Splits an amount between people. Shares differ by one cent at most, the
+    larger ones come first, and they always add up to the total.
+    """
+    if people <= 0:
+        raise ValueError("at least one person")
+    share, rest = divmod(⟦total_cents, people⟧)
+    return [share + 1 if index < rest else share for index in range(people)]
+
+
+def settle(bills, people):
+    """Total of all bills, split evenly."""
+    return split_evenly(sum(bills), people)
+
+
+def describe(shares):
+    return ", ".join(f"{share / 100:.2f}" for share in shares)
+--- mauvaise
+total_cents, people + 1
+--- essai
+from money.split import describe, settle, split_evenly
+
+assert split_evenly(100, 3) == [34, 33, 33]
+assert split_evenly(2, 4) == [1, 1, 0, 0]
+assert describe(settle([500, 501], 2)) == "5.01, 5.00"
+=== py-11 argument logs/summary.py
+from collections import Counter
+
+LEVELS = ("ERROR", "WARNING", "INFO")
+
+
+def parse_line(line):
+    """A line looks like: 2026-03-01 12:00:05 ERROR disk is full"""
+    date, time, level, message = line.split(⟦" ", 3⟧)
+    return {"date": date, "time": time, "level": level, "message": message}
+
+
+def count_levels(lines):
+    counts = Counter(parse_line(line)["level"] for line in lines if line)
+    return {level: counts[level] for level in LEVELS}
+
+
+def errors(lines):
+    """Messages of the error lines, in order."""
+    parsed = (parse_line(line) for line in lines if line)
+    return [entry["message"] for entry in parsed if entry["level"] == "ERROR"]
+--- mauvaise
+" ", 4
+--- essai
+from logs.summary import count_levels, errors
+
+lines = ["2026-03-01 12:00:05 ERROR disk is full", "", "2026-03-01 12:00:06 INFO ok", "2026-03-01 12:00:07 ERROR down"]
+assert errors(lines) == ["disk is full", "down"]
+assert count_levels(lines) == {"ERROR": 2, "WARNING": 0, "INFO": 1}
+=== py-12 argument grid/neighbours.py
+STEPS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+
+
+def neighbours(grid, row, col):
+    """Cells next to (row, col), up, down, left and right, inside the grid."""
+    for d_row, d_col in STEPS:
+        r, c = row + d_row, col + d_col
+        if 0 <= r < len(grid) and 0 <= c < len(⟦grid[r]⟧):
+            yield r, c
+
+
+def region_size(grid, row, col):
+    """Number of connected cells holding the same value as the start cell."""
+    value = grid[row][col]
+    seen = {(row, col)}
+    stack = [(row, col)]
+    while stack:
+        for r, c in neighbours(grid, *stack.pop()):
+            if (r, c) not in seen and grid[r][c] == value:
+                seen.add((r, c))
+                stack.append((r, c))
+    return len(seen)
+--- mauvaise
+grid
+--- essai
+from grid.neighbours import neighbours, region_size
+
+grid = ["aabbb", "abbbb"]
+assert sorted(neighbours(grid, 0, 2)) == [(0, 1), (0, 3), (1, 2)]
+assert region_size(grid, 0, 4) == 7
+assert region_size(grid, 0, 0) == 3

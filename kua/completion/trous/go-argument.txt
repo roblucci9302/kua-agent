@@ -1,0 +1,140 @@
+=== go-09 argument internal/rank/sort.go
+package rank
+
+import "sort"
+
+type Player struct {
+	Name  string
+	Score int
+}
+
+// Ranked returns a copy ordered by decreasing score; equal scores are ordered
+// by name.
+func Ranked(players []Player) []Player {
+	out := append([]Player(nil), players...)
+	sort.Slice(out, ⟦func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		return out[i].Name < out[j].Name
+	}⟧)
+	return out
+}
+
+// Winner is the name of the first ranked player, or "" without players.
+func Winner(players []Player) string {
+	if len(players) == 0 {
+		return ""
+	}
+	return Ranked(players)[0].Name
+}
+--- mauvaise
+func(i, j int) bool {
+		return out[i].Score < out[j].Score
+	}
+--- essai
+package rank
+
+import "testing"
+
+func TestRanked(t *testing.T) {
+	in := []Player{{"cy", 5}, {"bo", 9}, {"al", 5}}
+	got := Ranked(in)
+	if got[0].Name != "bo" || got[1].Name != "al" || got[2].Name != "cy" {
+		t.Fatal(got)
+	}
+	if in[0].Name != "cy" || Winner(in) != "bo" || Winner(nil) != "" {
+		t.Fatal("copy or winner")
+	}
+}
+=== go-10 argument internal/parse/amount.go
+package parse
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// Amounts reads a comma separated list of integers such as "10, -2, 3".
+// An empty string gives an empty list.
+func Amounts(s string) ([]int64, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	var out []int64
+	for _, field := range strings.Split(s, ",") {
+		n, err := strconv.ParseInt(⟦strings.TrimSpace(field), 10, 64⟧)
+		if err != nil {
+			return nil, fmt.Errorf("bad amount %q: %w", field, err)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+--- mauvaise
+field, 10, 64
+--- essai
+package parse
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestAmounts(t *testing.T) {
+	got, err := Amounts("10, -2 ,3000000000")
+	if err != nil || !reflect.DeepEqual(got, []int64{10, -2, 3000000000}) {
+		t.Fatal(got, err)
+	}
+	if got, err := Amounts("  "); err != nil || len(got) != 0 {
+		t.Fatal("empty")
+	}
+	if _, err := Amounts("1,x"); err == nil {
+		t.Fatal("expected error")
+	}
+}
+=== go-11 argument internal/report/lines.go
+package report
+
+import (
+	"fmt"
+	"strings"
+)
+
+type Entry struct {
+	Label string
+	Cents int
+}
+
+// Format writes one line per entry: the label, a colon, a space and the amount
+// with two decimals, for example "tea: 2.05". Amounts are never negative.
+func Format(entries []Entry) string {
+	var b strings.Builder
+	for _, e := range entries {
+		fmt.Fprintf(&b, "%s: %d.%02d\n", ⟦e.Label, e.Cents/100, e.Cents%100⟧)
+	}
+	return b.String()
+}
+
+// Total is the sum of all amounts.
+func Total(entries []Entry) int {
+	sum := 0
+	for _, e := range entries {
+		sum += e.Cents
+	}
+	return sum
+}
+--- mauvaise
+e.Label, e.Cents/100, e.Cents%10
+--- essai
+package report
+
+import "testing"
+
+func TestFormat(t *testing.T) {
+	got := Format([]Entry{{"tea", 205}, {"cake", 1250}, {"tip", 7}})
+	if got != "tea: 2.05\ncake: 12.50\ntip: 0.07\n" {
+		t.Fatalf("%q", got)
+	}
+}

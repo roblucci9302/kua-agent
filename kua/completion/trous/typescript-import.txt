@@ -1,0 +1,151 @@
+=== ts-16 import src/files/names.ts
+// Paths handled here always use forward slashes, on every operating system.
+import { ⟦posix⟧ as path } from "node:path"
+
+export interface Parts {
+  folder: string
+  stem: string
+  extension: string
+}
+
+export function split(file: string): Parts {
+  const extension = path.extname(file)
+  return {
+    folder: path.dirname(file),
+    stem: path.basename(file, extension),
+    extension,
+  }
+}
+
+/** Same file, with another extension (given with its dot). */
+export function withExtension(file: string, extension: string): string {
+  const parts = split(file)
+  return path.join(parts.folder, parts.stem + extension)
+}
+--- mauvaise
+win32
+--- essai
+import assert from "node:assert/strict"
+import { split, withExtension } from "./src/files/names.ts"
+
+assert.deepEqual(split("docs/guide/intro.md"), { folder: "docs/guide", stem: "intro", extension: ".md" })
+assert.equal(withExtension("docs/guide/intro.md", ".html"), "docs/guide/intro.html")
+=== ts-17 import src/files/tree.ts
+import { ⟦mkdirSync, readFileSync, writeFileSync⟧ } from "node:fs"
+import { dirname, join } from "node:path"
+
+/** Writes each entry under root, creating the missing folders. */
+export function writeTree(root: string, files: Record<string, string>): void {
+  for (const [name, content] of Object.entries(files)) {
+    const target = join(root, name)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, content, "utf8")
+  }
+}
+
+export function readTree(root: string, names: string[]): Record<string, string> {
+  const files: Record<string, string> = {}
+  for (const name of names) {
+    files[name] = readFileSync(join(root, name), "utf8")
+  }
+  return files
+}
+--- mauvaise
+mkdirSync, readFileSync, appendFileSync as writeFileSync
+--- essai
+import assert from "node:assert/strict"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { readTree, writeTree } from "./src/files/tree.ts"
+
+const root = mkdtempSync(join(tmpdir(), "tree-"))
+writeTree(root, { "a/b/c.txt": "first" })
+writeTree(root, { "a/b/c.txt": "second" })
+assert.deepEqual(readTree(root, ["a/b/c.txt"]), { "a/b/c.txt": "second" })
+=== ts-18 import src/assets/fingerprint.ts
+import { ⟦createHash⟧ } from "node:crypto"
+
+export interface Asset {
+  name: string
+  content: string
+}
+
+/** First 8 hexadecimal characters of the SHA-256 of the content. */
+export function fingerprint(content: string): string {
+  return createHash("sha256").update(content, "utf8").digest("hex").slice(0, 8)
+}
+
+/** "app.js" becomes "app.1a2b3c4d.js". */
+export function fingerprintedName(asset: Asset): string {
+  const dot = asset.name.lastIndexOf(".")
+  const stem = dot === -1 ? asset.name : asset.name.slice(0, dot)
+  const extension = dot === -1 ? "" : asset.name.slice(dot)
+  return `${stem}.${fingerprint(asset.content)}${extension}`
+}
+--- mauvaise
+createHmac as createHash
+--- essai
+import assert from "node:assert/strict"
+import { fingerprint, fingerprintedName } from "./src/assets/fingerprint.ts"
+
+assert.equal(fingerprint("abc"), "ba7816bf")
+assert.equal(fingerprintedName({ name: "app.js", content: "abc" }), "app.ba7816bf.js")
+=== ts-19 import src/tools/inspect.ts
+import { ⟦isDeepStrictEqual⟧ } from "node:util"
+
+export interface Change {
+  key: string
+  before: unknown
+  after: unknown
+}
+
+/**
+ * Keys whose value differs between two snapshots. Values are compared by
+ * content, so two equal arrays or objects are not a change.
+ */
+export function changes(before: Record<string, unknown>, after: Record<string, unknown>): Change[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+  return [...keys]
+    .sort()
+    .filter((key) => !isDeepStrictEqual(before[key], after[key]))
+    .map((key) => ({ key, before: before[key], after: after[key] }))
+}
+--- mauvaise
+isArray as isDeepStrictEqual
+--- essai
+import assert from "node:assert/strict"
+import { changes } from "./src/tools/inspect.ts"
+
+const result = changes({ a: [1, 2], b: 1, c: { d: 1 } }, { a: [1, 2], b: 2, c: { d: 1 }, e: true })
+assert.deepEqual(result.map((change) => change.key), ["b", "e"])
+=== ts-20 import src/server/links.ts
+import { ⟦fileURLToPath, pathToFileURL⟧ } from "node:url"
+
+export interface Location {
+  file: string
+  line: number
+}
+
+/** A clickable link such as file:///srv/app.ts#L12. Special characters are escaped. */
+export function toLink(location: Location): string {
+  const url = pathToFileURL(location.file)
+  url.hash = `L${location.line}`
+  return url.href
+}
+
+export function fromLink(link: string): Location {
+  const url = new URL(link)
+  const line = Number(url.hash.slice(2))
+  url.hash = ""
+  return { file: fileURLToPath(url), line }
+}
+--- mauvaise
+fileURLToPath, parse as pathToFileURL
+--- essai
+import assert from "node:assert/strict"
+import { fromLink, toLink } from "./src/server/links.ts"
+
+const link = toLink({ file: "/srv/my app/a#b.ts", line: 12 })
+assert.equal(link, "file:///srv/my%20app/a%23b.ts#L12")
+assert.deepEqual(fromLink(link), { file: "/srv/my app/a#b.ts", line: 12 })
