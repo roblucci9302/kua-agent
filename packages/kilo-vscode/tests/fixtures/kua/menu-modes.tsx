@@ -17,10 +17,16 @@ Object.assign(globalThis, {
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   SVGElement: window.SVGElement,
   MutationObserver: window.MutationObserver,
+  IntersectionObserver: window.IntersectionObserver,
   ResizeObserver: window.ResizeObserver,
   CustomEvent: window.CustomEvent,
   customElements: window.customElements,
   Event: window.Event,
+  FocusEvent: window.FocusEvent,
+  InputEvent: window.InputEvent,
+  KeyboardEvent: window.KeyboardEvent,
+  MouseEvent: window.MouseEvent,
+  PointerEvent: window.PointerEvent,
   requestAnimationFrame: window.requestAnimationFrame.bind(window),
   cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
   getComputedStyle: window.getComputedStyle.bind(window),
@@ -55,12 +61,12 @@ const retirer = render(
 )
 const lignes = () => [...document.querySelectorAll<HTMLElement>("[role=option]")]
 
-// Le même geste que la commande qui ouvre ce menu.
-window.dispatchEvent(new window.CustomEvent("openModePicker", { detail: {} }))
-await window.happyDOM.waitUntilComplete()
-const [bouton, ouvertes] = [racine.querySelector("button"), lignes()]
+const bouton = racine.querySelector("button")
 assert(bouton, "le bouton paraît")
-assert.equal(ouvertes.length, 3, "le menu s'ouvre")
+bouton.click()
+await window.happyDOM.waitUntilComplete()
+const ouvertes = lignes()
+assert.equal(ouvertes.length, 3, `le menu s'ouvre : ${document.body.innerHTML}`)
 
 for (const raccourci of ["⌘.", "", "⌘M"]) {
   setTouche(raccourci)
