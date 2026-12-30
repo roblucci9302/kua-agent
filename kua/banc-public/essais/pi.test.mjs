@@ -1,11 +1,13 @@
 // kua_change: fichier propre à Kua (banc public). Pi au banc : le tableau contre lui sans toucher au duel contre OpenCode, sa fausse IA,
 // sa trace, sa réflexion rendue au modèle. Ni réseau, ni Docker, ni Pi. Usage : node --test ./essais/pi.test.mjs, depuis kua/banc-public.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { comparer, principal } from "../comparer-duel.mjs";
 import { EXERCICES, MODELE, OUTILS, passagesDe } from "../duel.mjs";
@@ -127,6 +129,22 @@ test("juge : la trace de Pi compte ses outils réussis, pas ses outils en erreur
     return jugerEssai(dossier).issue;
   };
   assert.deepEqual([essai(false), essai(true)], ["juste", "pas-pu-verifier"]);
+});
+
+test("Pi arrêté par une erreur sort en erreur, comme les deux autres ; une erreur suivie d'une réponse n'arrête rien", () => {
+  const fin = (stopReason, role = "assistant") => JSON.stringify({ type: "message_end", message: { role, content: [], stopReason } });
+  const cite = JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: '"stopReason":"error"' }], stopReason: "stop" } });
+  const sortie = (...lignes) => {
+    const trace = join(mkdtempSync(join(RACINE, "arret-")), "pi.txt");
+    writeFileSync(trace, lignes.map((une) => `${une}\n`).join(""));
+    return spawnSync("sh", [fileURLToPath(new URL("../pi-arret.sh", import.meta.url)), trace]).status;
+  };
+  assert.deepEqual(
+    [sortie(fin("error")), sortie(fin("toolUse"), fin("error"), fin(undefined, "user")), sortie(fin("error"), fin("stop")), sortie(cite), sortie("texte"), sortie()],
+    [1, 1, 0, 0, 0, 0],
+  );
+  // Appelé après pi, et seulement si pi lui-même est sorti sans erreur.
+  assert.match(readFileSync(new URL("../agent_pi.py", import.meta.url), "utf8"), /&& sh \{arret\} \{trace\}"/);
 });
 
 test("l'archive de Pi est fixée et contrôlée ; ses services sont coupés, sans niveau de réflexion demandé", () => {

@@ -48,6 +48,7 @@ faire une demande : plus rien ne part à ce commit, et il n'y a pas de tableau. 
 Sauf si la copie du dépôt échoue, si GitHub perd la machine ou si les lignes n'ont pas pu être relues : il ne rend alors rien, et le tableau le
 dit « sans ligne ». Sa série se relance ; la dépense d'une machine perdue n'est vue que sur la clé.
 
+    # Ajouter -f adversaire=pi à chacune pour Pi ; sans rien, c'est OpenCode.
     gh workflow run kua-banc-public.yml -f mode=duel -f extension_run=<run de kua-extension.yml>                                    # 0 $, premier exercice
     gh workflow run kua-banc-public.yml -f mode=duel -f modele=deepseek -f serie=<premier|suite> -f extension_run=<run>             # payé
     gh workflow run kua-banc-public.yml -f mode=duel -f modele=deepseek -f serie=reprise -f outil=<outil> -f exercice=<nom> -f extension_run=<run>

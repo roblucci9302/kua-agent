@@ -129,10 +129,10 @@ for (const [regle, de, vers] of [
     assert.ok(manquements(fautif).includes(regle), manquements(fautif).join(", "));
   });
 
-test("2 $ en tout : 0,30 $ par passage, et la clé garde ce qui restait moins ce que deux passages de plus peuvent coûter", () => {
+test("2,30 $ en tout au pire : 0,30 $ par passage, et la clé garde ce qui restait (4,82 $) moins 1,70 $ et un dernier passage", () => {
   const machine = lire("kua/banc-public/machine.sh");
   assert.match(machine, /^PLAFOND=0\.30$/m);
-  assert.match(machine, /^PLANCHER=4\.54$/m);
+  assert.match(machine, /^PLANCHER=2\.82$/m);
   assert.match(machine, /KUA_PLAFOND_JOUR_DOLLARS="\$\{PLAFOND\}" KUA_PLAFOND_COMPTE_DOLLARS="\$\{PLAFOND\}" KUA_BANC_PLANCHER_DOLLARS="\$\{PLANCHER\}"/);
 });
 

@@ -18,9 +18,9 @@ JOURNAL="${PUBLIC}/passerelle.jsonl"
 COMPTE=kua-passerelle
 PORT=47811
 PORT_FAUX=47812
-# Par passage, et ce que la clé garde : l'arrêt à 2 $ de la règle du jeu, deux passages en même temps compris (notes/duel-opencode.md).
+# Par passage, et ce que la clé garde : l'arrêt à 2 $ de la règle du jeu, deux passages en même temps compris (règle de chaque duel).
 PLAFOND=0.30
-PLANCHER=4.54
+PLANCHER=2.82
 # À quoi se reconnaît, dans le refus de credit.mjs, une clé où il ne reste pas assez.
 RESERVE='moins que le plafond de ce lancement|entamerait la réserve'
 SANS_RESERVE=5

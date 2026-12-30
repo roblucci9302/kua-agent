@@ -21,6 +21,7 @@ from commun_agent import PoseDuBanc, variable
 _DOSSIER = PurePosixPath("/tmp/kua-banc-pi")
 _JETON = "KUA_BANC_PI_JETON"
 _EXTENSION = "pi-reflexion.js"
+_ARRET = "pi-arret.sh"
 # Les mêmes que ceux que l'agent de Harbor écarte : chaque morceau redit tout ce qui précède, la trace enflerait sans fin.
 _ECARTES = ("message_update", "tool_execution_update")
 
@@ -61,12 +62,13 @@ class AgentPi(PoseDuBanc, Pi):
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
         jeton = variable("KUA_BANC_JETON")
         reglages = _modeles()
-        extension = (_DOSSIER / _EXTENSION).as_posix()
-        source = Path(__file__).with_name(_EXTENSION).read_text(encoding="utf-8")
+        extension, arret = ((_DOSSIER / nom).as_posix() for nom in (_EXTENSION, _ARRET))
+        sources = [Path(__file__).with_name(nom).read_text(encoding="utf-8") for nom in (_EXTENSION, _ARRET)]
         ecrire = (
             f"set -eu; mkdir -p {_DOSSIER}; "
             f"printf %s {shlex.quote(json.dumps(reglages))} > {_DOSSIER}/models.json; "
-            f"printf %s {shlex.quote(source)} > {extension}"
+            f"printf %s {shlex.quote(sources[0])} > {extension}; "
+            f"printf %s {shlex.quote(sources[1])} > {arret}"
         )
         await self.exec_as_agent(environment, command=ecrire)
         competences = self._build_register_skills_command()
@@ -84,7 +86,9 @@ class AgentPi(PoseDuBanc, Pi):
                 f'set -o pipefail; mkdir -p {sessions}; consigne="$KUA_BANC_CONSIGNE"; unset KUA_BANC_CONSIGNE; '
                 f'printf %s "$consigne" | PI_CODING_AGENT_DIR={_DOSSIER} pi --print --mode json --session-dir {sessions} '
                 f"--provider banc --model {modele} --extension {extension} 2>&1 "
-                f'| {{ grep -a -v {ecartes} > {trace} || [ "$?" = 1 ]; }}'
+                f'| {{ grep -a -v {ecartes} > {trace} || [ "$?" = 1 ]; }} '
+                # pi sort 0 même arrêté par une erreur de l'IA ; Kua et OpenCode sortent 1.
+                f"&& sh {arret} {trace}"
             ),
             env={"KUA_BANC_CONSIGNE": instruction, _JETON: jeton},
         )
