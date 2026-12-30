@@ -149,6 +149,8 @@ describe("kua pages de Réglages", () => {
       const textes = (nom: string) => JSON.parse(fs.readFileSync(path.join(dossier, nom), "utf8")) as Record<string, string>
       expect(textes("package.nls.json")["kua.titre.settingsButtonClicked"]).toBe("Settings")
       expect(textes("package.nls.fr.json")["kua.titre.settingsButtonClicked"]).toBe("Réglages")
+      expect(textes("package.nls.fr.json")["kua.titre.generateTerminalCommand"]).toBe("Écrire une commande de terminal")
+      expect(textes("package.nls.fr.json")["kua.titre.generateCommitMessage"]).toBe("Écrire le message de commit")
       expect(Object.keys(textes("package.nls.fr.json"))).toEqual(Object.keys(textes("package.nls.json")))
     } finally {
       fs.rmSync(dossier, { recursive: true, force: true })
