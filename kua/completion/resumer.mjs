@@ -5,7 +5,7 @@
 export const JUGES_MIN = 45
 export const SEUIL_MS = 500
 
-export function resumer(lignes) {
+export function resumer(lignes, jugesMin = JUGES_MIN) {
   const compte = (verdict) => lignes.filter((ligne) => ligne.verdict === verdict).length
   const juges = lignes.filter((ligne) => ligne.verdict !== "pas-verifie")
   const durees = juges.map((ligne) => ligne.ms).filter(Number.isFinite).sort((a, b) => a - b)
@@ -17,7 +17,7 @@ export function resumer(lignes) {
     rien: compte("rien"),
     pasVerifie: compte("pas-verifie"),
     juges: juges.length,
-    avis: juges.length < JUGES_MIN ? "pas assez" : "assez",
+    avis: juges.length < jugesMin ? "pas assez" : "assez",
     medianeMs: durees.length === 0 ? null : durees.length % 2 ? durees[milieu] : (durees[milieu - 1] + durees[milieu]) / 2,
     // Au rang le plus proche : la plus petite durée que neuf demandes sur dix ne dépassent pas.
     neuviemeDecileMs: durees.length === 0 ? null : durees[Math.ceil((durees.length * 9) / 10) - 1],

@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { resumer } from "./resumer.mjs"
+import { JUGES_MIN as JUGES_MIN_FENETRES } from "./fenetre/jeu.mjs"
+import { JUGES_MIN, resumer } from "./resumer.mjs"
 
 const VERDICTS = ["juste", "faux", "rien", "pas-verifie"]
 export const DEMANDES_PAR_JOUR = 2_000
@@ -43,8 +44,9 @@ export function ligneDe({ modele, run }, resume) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [reponses, verdicts] = process.argv.slice(2, 4).map((chemin) => JSON.parse(readFileSync(chemin, "utf8")))
-    const resume = resumer(rassembler(reponses, verdicts))
-    console.log(`${ENTETE}\n${ligneDe(reponses, resume)}\n`)
+    const { modele, run, taille } = reponses
+    const resume = resumer(rassembler(reponses, verdicts), taille ? JUGES_MIN_FENETRES : JUGES_MIN)
+    console.log(`${ENTETE}\n${ligneDe({ modele: taille ? `${modele} ${taille}` : modele, run }, resume)}\n`)
     const moteur = resumer(reponses.demandes.map(({ dureeMs }, rang) => ({ verdict: verdicts[rang].verdict, ms: dureeMs })))
     console.log(`Vu de la passerelle : médiane ${nombre(moteur.medianeMs)} ms, neuvième décile ${nombre(moteur.neuviemeDecileMs)} ms ; le reste est la part du moteur.`)
     if (resume.coutsConnus < resume.juges) console.log(`::warning::Coût connu pour ${resume.coutsConnus} trous jugés sur ${resume.juges} ; la moyenne ne porte que sur eux.`)
