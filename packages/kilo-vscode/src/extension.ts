@@ -23,6 +23,7 @@ import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { titreSession } from "../webview-ui/src/kua/titre" // kua_change: titre par défaut traduit
 import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
+import { enregistrerCommandeTerminal } from "./kua/commande-terminal" // kua_change
 import { enregistrerCompletion } from "./kua/completion" // kua_change
 import { ensureBackendForAutocomplete } from "./services/autocomplete/ensure-backend"
 import { AttentionService, showOSNotification } from "./services/attention"
@@ -744,20 +745,6 @@ export async function activate(context: vscode.ExtensionContext) {
       }
       return toggle(next)
     }),
-    vscode.commands.registerCommand("kilo-code.new.generateTerminalCommand", async () => {
-      const input = await vscode.window.showInputBox({
-        prompt: "Describe the terminal command you want to generate",
-        placeHolder: "e.g., find all .ts files modified in the last 24 hours",
-      })
-      if (!input) return
-      await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
-      await provider.waitForReady()
-      provider.postMessage({
-        type: "triggerTask",
-        text: `Generate a terminal command: ${input}`,
-        injectedTitle: "Generate terminal command",
-      })
-    }),
     vscode.commands.registerCommand("kilo-code.new.toggleRemote", () => {
       remoteService.toggle().catch((err) => console.error("[Kilo New] toggleRemote command failed:", err))
     }),
@@ -888,6 +875,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // Register commit message generation
   registerCommitMessageService(context, connectionService)
+  enregistrerCommandeTerminal(context, connectionService) // kua_change - remplace l'envoi de la phrase à l'agent
 
   registerHeapSnapshot(context, connectionService)
 

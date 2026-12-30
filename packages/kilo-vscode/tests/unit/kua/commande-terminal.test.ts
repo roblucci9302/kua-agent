@@ -159,6 +159,7 @@ function banc({ config, phrase = "crée un fichier", actif, neuf = "pret", bouto
       window.activeTerminal = undefined
       ferme.dire(lequel)
     },
+    enEcoute: () => lisible.ecouteurs.size + ferme.ecouteurs.size,
     annuler: () => annulation.dire(),
     geste: () => gestes.get("kilo-code.new.generateTerminalCommand")!(),
   }
@@ -334,7 +335,7 @@ describe("kua commande de terminal, pose", () => {
     }
     await joue.geste()
     expect(joue.neufs.map((neuf) => neuf.envois)).toEqual([[]])
-    expect([joue.messages, joue.copies]).toEqual([[], []])
+    expect([joue.messages, joue.copies, joue.enEcoute()]).toEqual([[], [], 0])
   })
 
   test("chaque panne du moteur se dit, et rien n'est posé", async () => {

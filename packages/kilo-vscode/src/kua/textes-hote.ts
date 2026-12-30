@@ -172,6 +172,27 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.refuser.interdit": "« {{nom}} » est un lien, ou se trouve hors du projet : Kua n'y touche pas.",
     "kua.refuser.echec": "Kua n'a pas pu aller au bout pour « {{nom}} » : il n'a rien changé au fichier.",
     "kua.refuser.copie": "Une copie d'avant est ici : {{copie}}",
+    "kua.terminal.invite": "Décris la commande. Kua la pose dans le terminal, sans la lancer.",
+    "kua.terminal.exemple": "ex. : trouve les fichiers .ts modifiés depuis 24 heures",
+    "kua.terminal.longue": "C'est trop long pour une seule commande.",
+    "kua.terminal.attente": "Kua cherche la commande…",
+    "kua.terminal.refus":
+      "Kua n'a pas obtenu de commande sûre à poser, et n'a rien écrit dans le terminal. Reformule ta demande, sans clé ni mot de passe.",
+    "kua.terminal.secrets":
+      "Kua n'a pas pu lire les fichiers de secrets de ce projet pour masquer leurs valeurs : ta demande n'est pas partie. Réessaie.",
+    "kua.terminal.connexion": "Kua n'a pas accès à ses modèles. Vérifie que tu es connecté, puis réessaie.",
+    "kua.terminal.plafond": "Tu as atteint ta limite d'utilisation : Kua ne peut pas chercher de commande pour l'instant.",
+    "kua.terminal.panne": "Kua n'a pas pu obtenir de commande, et n'a rien écrit dans le terminal. Réessaie.",
+    "kua.terminal.illisible":
+      "Kua ne sait pas si ce terminal attend une commande, et n'y a rien écrit. Voici la commande : {{commande}}",
+    "kua.terminal.copier": "Copier",
+    "kua.commit.sansGit": "Git n'est pas disponible dans l'éditeur.",
+    "kua.commit.sansDepot": "Ce dossier n'est pas un dépôt Git.",
+    "kua.commit.moteur": "Kua n'a pas pu joindre son moteur. Réessaie.",
+    "kua.commit.attente": "Kua écrit le message de commit…",
+    "kua.commit.delai": "Le message de commit a pris trop de temps. Réessaie.",
+    "kua.commit.rien": "Il n'y a aucun changement à décrire : modifie d'abord un fichier, puis réessaie.",
+    "kua.commit.echec": "Kua n'a pas pu écrire le message de commit. Réessaie. Détail : {{detail}}",
   },
   en: {
     "kua.code.ajouter": "Add to Kua",
@@ -335,6 +356,27 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.refuser.interdit": "“{{nom}}” is a link, or is outside the project: Kua does not touch it.",
     "kua.refuser.echec": "Kua could not finish with “{{nom}}”: it changed nothing in the file.",
     "kua.refuser.copie": "A copy from before is here: {{copie}}",
+    "kua.terminal.invite": "Describe the command. Kua puts it in the terminal without running it.",
+    "kua.terminal.exemple": "e.g., find the .ts files changed in the last 24 hours",
+    "kua.terminal.longue": "This is too long for a single command.",
+    "kua.terminal.attente": "Kua is looking for the command…",
+    "kua.terminal.refus":
+      "Kua did not get a command it can safely put in the terminal, and wrote nothing there. Rephrase your request, without any key or password.",
+    "kua.terminal.secrets":
+      "Kua could not read this project's secret files to hide their values: your request was not sent. Try again.",
+    "kua.terminal.connexion": "Kua does not have access to its models. Check that you are signed in, then try again.",
+    "kua.terminal.plafond": "You have reached your usage limit: Kua cannot look for a command right now.",
+    "kua.terminal.panne": "Kua could not get a command, and wrote nothing in the terminal. Try again.",
+    "kua.terminal.illisible":
+      "Kua cannot tell whether this terminal is waiting for a command, and wrote nothing there. Here is the command: {{commande}}",
+    "kua.terminal.copier": "Copy",
+    "kua.commit.sansGit": "Git extension not found",
+    "kua.commit.sansDepot": "No Git repository found",
+    "kua.commit.moteur": "Failed to connect to Kua backend. Please try again.",
+    "kua.commit.attente": "Generating commit message...",
+    "kua.commit.delai": "Commit message generation timed out. Please try again.",
+    "kua.commit.rien": "There is no change to describe: change a file first, then try again.",
+    "kua.commit.echec": "Kua could not write the commit message. Try again. Details: {{detail}}",
   },
 }
 

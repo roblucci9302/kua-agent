@@ -2,7 +2,7 @@
 // La barre de boutons de l'agent, dans le manifeste construit (après kua/filtrer-manifeste.ts) :
 // - le catalogue (Marketplace) est coupé dans Kua : son bouton quitte la barre et ses commandes la palette ; elles
 //   restent déclarées, le code les enregistre ;
-// - la commande « reprendre mes réglages » a son titre français, comme les info-bulles ;
+// - trois commandes de la palette (`PALETTE`) ont leur titre français, comme les info-bulles ;
 // - les info-bulles passent par package.nls.json et package.nls.fr.json, écrits à côté du manifeste : elles parlent la
 //   langue de l'éditeur.
 //
@@ -21,6 +21,8 @@ const EN_FRANCAIS: Record<string, string> = {
 // Les commandes de la palette à traduire, hors de la barre.
 const PALETTE: Record<string, string> = {
   "kilo-code.new.reprendreReglages": "Reprendre mes réglages d'un autre éditeur",
+  "kilo-code.new.generateTerminalCommand": "Écrire une commande de terminal",
+  "kilo-code.new.generateCommitMessage": "Écrire le message de commit",
 }
 
 type Entree = { command?: string; title?: string; [cle: string]: unknown }

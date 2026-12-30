@@ -1,7 +1,11 @@
 import * as vscode from "vscode"
 import type { KiloConnectionService } from "../cli-backend/connection-service"
 import { getErrorMessage } from "../../kilo-provider-utils"
-import { getCommitMessageLanguage } from "../i18n"
+import { getCommitMessageLanguage, t } from "../i18n" // kua_change: textes traduits (`kua.commit.*`)
+import { nomsKua } from "../../kua/marque" // kua_change
+
+// kua_change: la phrase de `NoChangesError` (packages/opencode/src/kilocode/commit-message/generate.ts)
+const RIEN_A_VALIDER = "No changes found to generate a commit message for"
 
 let lastGeneratedMessage: string | undefined
 let lastWorkspacePath: string | undefined
@@ -38,7 +42,7 @@ export function registerCommitMessageService(
     async (arg?: vscode.SourceControl) => {
       const extension = vscode.extensions.getExtension<GitExtensionExports>("vscode.git")
       if (!extension) {
-        vscode.window.showErrorMessage("Git extension not found")
+        vscode.window.showErrorMessage(t("kua.commit.sansGit")) // kua_change
         return
       }
 
@@ -49,7 +53,7 @@ export function registerCommitMessageService(
       const git = extension.exports?.getAPI(1)
       const repository = findRepository(git?.repositories ?? [], arg)
       if (!repository) {
-        vscode.window.showErrorMessage("No Git repository found")
+        vscode.window.showErrorMessage(t("kua.commit.sansDepot")) // kua_change
         return
       }
 
@@ -60,7 +64,7 @@ export function registerCommitMessageService(
         client = await connectionService.getClientAsync(path)
       } catch (err) {
         console.error("[Kilo New] Failed to connect to Kilo backend:", err)
-        vscode.window.showErrorMessage("Failed to connect to Kua backend. Please try again.") // kua_change: nom affiché
+        vscode.window.showErrorMessage(t("kua.commit.moteur")) // kua_change
         return
       }
 
@@ -74,7 +78,7 @@ export function registerCommitMessageService(
         .withProgress(
           {
             location: vscode.ProgressLocation.SourceControl,
-            title: "Generating commit message...",
+            title: t("kua.commit.attente"), // kua_change
             cancellable: true,
           },
           async (_progress, token) => {
@@ -115,12 +119,14 @@ export function registerCommitMessageService(
           }
           if (timedOut) {
             console.log("[Kilo New] Commit message generation timed out")
-            vscode.window.showErrorMessage("Commit message generation timed out. Please try again.")
+            vscode.window.showErrorMessage(t("kua.commit.delai")) // kua_change
             return
           }
           const msg = getErrorMessage(error)
           console.error("[Kilo New] Failed to generate commit message:", msg)
-          vscode.window.showErrorMessage(msg || "Failed to generate commit message. Please try again.")
+          // kua_change: dit dans la langue affichée ; le détail du moteur reste, sous le nom de Kua
+          const rien = msg === RIEN_A_VALIDER
+          vscode.window.showErrorMessage(rien ? t("kua.commit.rien") : t("kua.commit.echec", { detail: nomsKua(msg) }))
         })
     },
   )
