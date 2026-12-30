@@ -38,6 +38,7 @@ jobs:
         kua textes après relecture >=5
         kua textes restants : un seul >=9
         kua textes restants : titre de la vue des modifications >=1
+        kua textes restants : mémoire du projet >=1
         kua mentions >=2
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
