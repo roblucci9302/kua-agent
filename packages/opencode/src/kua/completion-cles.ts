@@ -531,5 +531,9 @@ export function sansLesCles(
   }
 }
 
+/** Un texte que l'utilisateur a fini d'écrire (`commande-terminal-route.ts`) : toutes ses clés masquées, sans curseur à ménager. */
+export const texteSansLesCles = (texte: string, connues: (texte: string) => Zone[]): string =>
+  masquerEntre(texte, unir([...zonesParLaForme(texte), ...connues(texte)]), 0, texte.length)
+
 /** Le modèle recopie la marque, entière ou coupée : ce ne serait pas du code. */
 export const montreLaMarque = (reponse: string) => reponse.includes("[valeur de ") || reponse.includes("masquée par Kua")

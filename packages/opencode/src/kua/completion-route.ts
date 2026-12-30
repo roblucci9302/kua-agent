@@ -91,10 +91,11 @@ function reglagesDe(modele: Provider.Model) {
   return ProviderTransform.providerOptions(modele, ProviderTransform.smallOptions({ ...modele, variants }))
 }
 
-type Echec = { erreur: "acces" } | { erreur: "fournisseur"; statut: number | null }
+export type Echec = { erreur: "acces" } | { erreur: "fournisseur"; statut: number | null }
 const CAUSES_MAX = 5
 
-function lireEchec(erreur: unknown, rang = 0): Echec {
+/** Aussi pour `commande-terminal-route.ts`. */
+export function lireEchec(erreur: unknown, rang = 0): Echec {
   if (erreur instanceof RefusAcces) return { erreur: "acces" }
   if (!(erreur instanceof Error) || rang > CAUSES_MAX) return { erreur: "fournisseur", statut: null }
   // Sous 400, une réponse illisible : ce statut-là dirait que tout va bien.

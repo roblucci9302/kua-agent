@@ -128,6 +128,7 @@ import {
   provideListener as provideKiloListenerRoutes,
 } from "@/kilocode/server/httpapi/server"
 // kilocode_change end
+import { commandeTerminalRoutes } from "@/kua/commande-terminal-route" // kua_change - une phrase donne une commande
 import { completionRoutes } from "@/kua/completion-route" // kua_change - la complétion pendant la frappe
 import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise et retrait du jeton (M4b-1, M6b), remise de la liste (M4b-2)
 import { rechercheConversationsRoutes } from "@/kua/recherche-conversations-route" // kua_change - la recherche dans le contenu
@@ -310,6 +311,7 @@ export function createRoutes(
     rootApiRoutes,
     jetonRoutes, // kua_change - PUT et DELETE /kua/jeton, PUT /kua/modeles
     completionRoutes, // kua_change - POST /kua/completion
+    commandeTerminalRoutes, // kua_change - POST /kua/commande-terminal
     rechercheConversationsRoutes, // kua_change - POST /kua/recherche-conversations
     eventApiRoutes,
     ptyConnectApiRoutes,
@@ -364,6 +366,7 @@ export function createListenerRoutes(corsOptions?: CorsOptions) {
     rootApiRoutes,
     jetonRoutes, // kua_change - PUT et DELETE /kua/jeton, PUT /kua/modeles
     completionRoutes, // kua_change - POST /kua/completion
+    commandeTerminalRoutes, // kua_change - POST /kua/commande-terminal
     rechercheConversationsRoutes, // kua_change - POST /kua/recherche-conversations
     eventApiRoutes,
     ptyConnectApiRoutes,
