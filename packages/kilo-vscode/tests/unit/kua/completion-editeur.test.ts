@@ -12,7 +12,7 @@ import * as duMoteur from "../../../../opencode/src/kua/secrets"
 import * as deLEditeur from "../../../src/kua/completion-secrets"
 import { enregistrerCompletion } from "../../../src/kua/completion"
 import { buildAutocompleteSettingsMessage, routeAutocompleteMessage } from "../../../src/services/autocomplete/settings"
-import { modeleKua } from "../../../webview-ui/src/kua/textes"
+import { CLES_COMPLETION, textesCompletion } from "../../../webview-ui/src/kua/completion-textes"
 import { TelemetryProxy } from "../../../src/services/telemetry"
 import { annonce, fauxServeur, fermerTout, liste, preparerAcces } from "./decor-acces"
 
@@ -1236,8 +1236,8 @@ describe("kua completion reglages", () => {
 
     const { phraseEtat } = await import("../../../webview-ui/src/kua/completion-phrases")
     for (const langue of ["fr", "en"]) {
-      const t = (cle: string, valeurs: Record<string, string> = {}) =>
-        (modeleKua(langue, cle, {}, {}) ?? cle).replace(/{{(\w+)}}/g, (_, nom: string) => valeurs[nom] ?? "")
+      const t = textesCompletion(langue)
+      for (const cle of CLES_COMPLETION) expect(t(cle)).not.toMatch(/kua\.|Kilo|VS Code|autocompl|session|worktree/i)
       const phrases = [
         phraseEtat(t, langue, { motif: "limite", jusqua }),
         phraseEtat(t, langue, { motif: "ferme", jusqua }),

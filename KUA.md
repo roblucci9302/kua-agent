@@ -1013,7 +1013,7 @@ Modifié :
     dans `AutocompleteInlineCompletionProvider.ts`, trois champs passent de `private` à `protected`, et la frappe couverte par une
     demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement). Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
-  - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`),
+  - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`, `completion-textes.ts` : à part de `textes.ts`, que la fenêtre « Agents » charge),
     montré seulement si la complétion est enregistrée : interrupteur (allumé d'office), pause (10 min, 1 h, ou jusqu'à la
     fermeture de la fenêtre), extensions et noms de fichiers écartés (casse ignorée, nom écrit et nom réel), phrase d'état
     (limite 402, fournisseur fermé 424, aucun modèle). Choix gardés dans `kua-completion.json`, dans `globalStorageUri` (pas
