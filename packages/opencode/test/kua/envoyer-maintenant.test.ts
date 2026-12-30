@@ -4,7 +4,7 @@
 import { describe, expect } from "bun:test"
 import { existsSync } from "node:fs"
 import path from "node:path"
-import { Effect, Fiber } from "effect"
+import { Effect, Exit, Fiber } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
@@ -16,6 +16,7 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { KiloSession } from "@/kilocode/session"
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
+import { prendre, remplacee } from "@/kua/envoi-marque"
 import { envoyerMaintenant } from "@/kua/envoyer-maintenant"
 import { Permission } from "@/permission"
 import { SessionCompaction } from "@/session/compaction"
@@ -310,8 +311,8 @@ describe("kua envoyer maintenant, moteur", () => {
               reply().text("SUITE").stop(),
             )
             const premiere = yield* demander("PREMIERE")
-            yield* pollWithTimeout(
-              permission.list().pipe(Effect.map((liste) => liste.length > 0 || undefined)),
+            const carte = yield* pollWithTimeout(
+              permission.list().pipe(Effect.map((liste) => liste[0])),
               "aucune demande d'accord",
             )
             const seconde = yield* demander("MAINTENANT")
@@ -321,10 +322,110 @@ describe("kua envoyer maintenant, moteur", () => {
             yield* Fiber.join(premiere.travail)
             yield* Fiber.join(seconde.travail)
             expect(yield* permission.list()).toEqual([])
+            // Une réponse tardive à la carte refermée ne fait rien repartir.
+            const tardif = yield* Effect.exit(permission.reply({ requestID: carte.id, reply: "once", interactive: true }))
+            expect(Exit.isFailure(tardif)).toBe(true)
             expect(existsSync(marque)).toBe(false)
             expect(yield* llm.calls).toBe(2)
           }),
         { config: avecAccord },
+      ),
+    30000,
+  )
+
+  it.live(
+    "la carte d'une autre conversation reste ouverte, et rien ne la dit refusée",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const autre = yield* ouvrir()
+            const permission = yield* Permission.Service
+            const refusees: unknown[] = []
+            const taire = yield* (yield* EventV2Bridge.Service).listen((event) =>
+              Effect.sync(() => {
+                if (event.type === Permission.Event.Replied.type) refusees.push(event.data)
+              }),
+            )
+            yield* Effect.addFinalizer(() => taire)
+            yield* autre.llm.push(reply().tool("bash", { command: "echo ailleurs", description: "ailleurs" }))
+            const ailleurs = yield* autre.demander("AILLEURS")
+            const carte = yield* pollWithTimeout(
+              permission.list().pipe(Effect.map((liste) => liste[0])),
+              "aucune demande d'accord",
+            )
+            const { llm, session, demander, premiere } = yield* retenue()
+            yield* llm.push(reply().text("SUITE").stop())
+            const seconde = yield* demander("MAINTENANT")
+            yield* enAttente(session.id, 1)
+
+            expect(yield* envoyerMaintenant(session.id, seconde.id)).toBe(true)
+            yield* Fiber.join(premiere.travail)
+            yield* Fiber.join(seconde.travail)
+            expect((yield* permission.list()).map(({ id }) => id)).toEqual([carte.id])
+            expect(refusees).toEqual([])
+            yield* permission.reply({ requestID: carte.id, reply: "reject" })
+            yield* Fiber.join(ailleurs.travail)
+          }),
+        { config: avecAccord },
+      ),
+    30000,
+  )
+
+  /** Une file tenue à la main : le premier message a la main sans qu'aucune réponse ne tourne, le second attend. */
+  const fileSansReponse = Effect.fn(function* () {
+    const { session } = yield* ouvrir()
+    const porte = Promise.withResolvers<void>()
+    const [premier, second] = [MessageID.ascending(), MessageID.ascending()]
+    const poser = (id: MessageID) =>
+      KiloSessionPromptQueue.enqueue(session.id, id, Effect.promise(() => porte.promise), Effect.void).pipe(
+        Effect.forkChild({ startImmediately: true }),
+      )
+    const travaux = [yield* poser(premier)]
+    yield* pollWithTimeout(
+      Effect.sync(() => KiloSessionPromptQueue.active(session.id) === premier || undefined),
+      "le premier message n'a pas la main",
+    )
+    travaux.push(yield* poser(second))
+    yield* enAttente(session.id, 1)
+    const finir = Effect.gen(function* () {
+      porte.resolve()
+      yield* Effect.forEach(travaux, Fiber.join)
+    })
+    return { sessionID: session.id, second, finir }
+  })
+
+  it.live(
+    "aucune réponse ne tourne encore : non, et le clic suivant n'est pas perdu",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const { sessionID, second, finir } = yield* fileSansReponse()
+            expect(yield* envoyerMaintenant(sessionID, second)).toBe(false)
+            expect(remplacee(sessionID)).toBe(false)
+            expect(prendre(sessionID, second)).toBe(true)
+            yield* finir
+          }),
+        { config },
+      ),
+    30000,
+  )
+
+  it.live(
+    "« Arrêter » juste après le clic l'emporte : le tour est interrompu, pas remplacé",
+    () =>
+      provideTmpdirServer(
+        () =>
+          Effect.gen(function* () {
+            const { sessionID, second, finir } = yield* fileSansReponse()
+            expect(prendre(sessionID, second)).toBe(true)
+            expect(remplacee(sessionID)).toBe(true)
+            yield* KiloSessionPromptQueue.cancel(sessionID)
+            expect(remplacee(sessionID)).toBe(false)
+            yield* finir
+          }),
+        { config },
       ),
     30000,
   )

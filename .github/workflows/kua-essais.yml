@@ -61,7 +61,7 @@ jobs:
         kua bac : sortie ecran >=5
         kua sans accord : ecran >=11
         kua menu des modes >=2
-        kua envoyer maintenant >=5
+        kua envoyer maintenant >=6
         kua sites demandes : ecran >=3
         kua pages web : ecran >=2
         kua raccourci d'approbation >=5
@@ -296,6 +296,7 @@ jobs:
         ./test/kua/accord-coupe.test.ts
         ./test/kua/titre-premier-message.test.ts
         ./test/kua/envoyer-maintenant.test.ts
+        ./test/kua/envoyer-mission.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
@@ -336,7 +337,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "169"
+      FICHIERS_MOTEUR_ATTENDUS: "170"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -408,7 +409,8 @@ jobs:
         kua historique contenu : moteur >=10
         kua historique contenu : accents >=2
         kua commande de terminal, moteur >=11
-        kua envoyer maintenant, moteur >=7
+        kua envoyer maintenant, moteur >=10
+        kua envoyer maintenant, mission >=1
         kua accord d'un travail arrêté >=3
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-

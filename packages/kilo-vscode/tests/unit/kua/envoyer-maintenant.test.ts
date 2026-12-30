@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { routerEnvoi, type Hote } from "../../../src/kua/envoyer-maintenant"
 import { texteHoteKua } from "../../../src/kua/textes-hote"
+import { premierEnAttente } from "../../../webview-ui/src/kua/envoyer-maintenant"
 import { jouerCarte } from "./decor-carte"
 
 const demande = { type: "kuaEnvoyerMaintenant", sessionID: "ses_1", messageID: "msg_2" }
@@ -23,6 +24,13 @@ function hote() {
 describe("kua envoyer maintenant", () => {
   it("le bouton paraît sur le premier message en attente seulement", async () => {
     await jouerCarte("envoyer-maintenant", [])
+  })
+
+  it("pas de bouton pendant un résumé demandé à la main : il ne se coupe pas, et le message part juste après", () => {
+    const file = [{ turn: "msg_2" }, { turn: "msg_3" }]
+    expect(premierEnAttente(file, [{ type: "compaction", auto: false }])).toBeUndefined()
+    expect(premierEnAttente(file, [{ type: "compaction", auto: true }])).toBe("msg_2")
+    expect(premierEnAttente(file, [{ type: "text" }])).toBe("msg_2")
   })
 
   it("le clic envoie la demande du message cliqué", async () => {
