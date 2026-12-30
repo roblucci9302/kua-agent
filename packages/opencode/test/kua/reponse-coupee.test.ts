@@ -11,6 +11,8 @@ import { Effect, Fiber, Option, Schema } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { ModelV2 } from "@opencode-ai/core/model"
+import { ProviderV2 } from "@opencode-ai/core/provider"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { MemoryService } from "@kilocode/kilo-memory/effect/service"
 import { BackgroundJob } from "@/background/job"
@@ -18,6 +20,7 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { KiloSessionProcessor } from "@/kilocode/session/processor"
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
+import { annonceSesFins } from "@/kua/reponse-coupee"
 import { Permission } from "@/permission"
 import { SessionCompaction } from "@/session/compaction"
 import type { MessageV2 } from "@/session/message-v2"
@@ -498,6 +501,8 @@ const borner = Effect.fn(function* (reponses: readonly (Item | Reply)[]) {
     return Effect.void
   })
   yield* Effect.addFinalizer(() => cesser)
+  // Comme après une première réponse ordinaire : ce modèle annonce ses fins.
+  annonceSesFins({ providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") })
   yield* llm.push(...reponses)
   const fini = yield* (yield* SessionPrompt.Service)
     .prompt({ sessionID: session.id, parts: [{ type: "text", text: "DEMANDE" }] })

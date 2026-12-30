@@ -28,7 +28,19 @@ type Erreur = NonNullable<MessageV2.Assistant["error"]>
 /** Une réponse perdue en route ; `error` : ce que le fournisseur ou le réseau en a dit, s'il a dit quelque chose. */
 export interface Perte {
   readonly error?: Erreur
+  /** Rien n'a été annoncé, ni fin ni panne. */
+  readonly muette?: boolean
 }
+
+type Modele = Pick<MessageV2.Assistant, "providerID" | "modelID">
+const nomDe = ({ providerID, modelID }: Modele) => `${providerID}/${modelID}`
+
+/**
+ * Ce que chaque modèle fait de ses fins, retenu tant que le moteur tourne. Un modèle qui les annonce et se tait a été coupé. Un
+ * modèle jamais entendu qui se tait deux fois de suite est fait ainsi : sa réponse est finie, et rien n'est repayé ensuite.
+ */
+const habitudes = new Map<string, "annonce" | "muet">()
+export const annonceSesFins = (modele: Modele) => void habitudes.set(nomDe(modele), "annonce")
 
 interface Suite {
   readonly id: MessageV2.Assistant["id"]
@@ -41,10 +53,24 @@ interface Suite {
 export function suivreLesCoupures() {
   let deSuite = 0
   let suite: Suite | undefined
+  /** Une fin muette qui n'est pas une coupure, mais la façon de faire de ce modèle. */
+  const estSaFacon = (perte: Perte, modele: Modele) => {
+    const connue = habitudes.get(nomDe(modele))
+    if (!perte.muette || connue === "annonce") return false
+    if (connue === undefined && !suite?.perte?.muette) return false
+    habitudes.set(nomDe(modele), "muet")
+    return true
+  }
   const peutReprendre = (dernierPas: boolean) => deSuite < REPRISES_MAX && !dernierPas
   const attendUneSuite = (id: string | undefined) => id !== undefined && id === suite?.id
   return {
     peutReprendre,
+    /** La perte à rattraper, s'il y en a une. */
+    aRattraper: (
+      perte: Perte | undefined,
+      message: Pick<MessageV2.Assistant, "finish"> & Modele,
+      parts: readonly MessageV2.Part[],
+    ) => (perte && !continueSeule(message.finish, perte, parts) && !estSaFacon(perte, message) ? perte : undefined),
     /** Une réponse vient de finir : le moteur doit-il en demander la suite ? */
     noter(message: Pick<MessageV2.Assistant, "id" | "finish" | "error">, dernierPas: boolean, perte?: Perte) {
       const coupee = perte !== undefined || message.finish === "length"
@@ -91,13 +117,6 @@ const continueSeule = (finish: string | undefined, { error }: Perte, parts: read
       (part.state.status === "completed" ||
         (part.state.status === "error" && part.state.metadata?.interrupted !== true)),
   )
-
-/** La perte à rattraper, s'il y en a une. */
-export const perteARattraper = (
-  perte: Perte | undefined,
-  { finish }: Pick<MessageV2.Assistant, "finish">,
-  parts: readonly MessageV2.Part[],
-) => (perte && !continueSeule(finish, perte, parts) ? perte : undefined)
 
 /** L'erreur d'une réponse perdue sans explication, quand plus rien ne la reprend : l'écran la montre comme une panne du modèle. */
 export const erreurDePerte = ({ providerID }: Pick<MessageV2.Assistant, "providerID">) =>

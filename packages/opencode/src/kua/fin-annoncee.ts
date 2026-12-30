@@ -17,15 +17,22 @@ interface Fin {
   readonly rawFinishReason?: string | undefined
 }
 
-const perdue = ({ finishReason = "unknown", rawFinishReason }: Fin) =>
-  rawFinishReason ? RAISONS_DE_PANNE.has(rawFinishReason) : FINS_SANS_SENS.has(finishReason)
+/** « panne » : le fournisseur le dit. « muette » : il n'a rien annoncé, coupure ou habitude (voir reponse-coupee.ts). */
+type Sorte = "panne" | "muette"
+
+function sorteDePerte({ finishReason = "unknown", rawFinishReason }: Fin): Sorte | undefined {
+  if (rawFinishReason) return RAISONS_DE_PANNE.has(rawFinishReason) ? "panne" : undefined
+  return FINS_SANS_SENS.has(finishReason) ? "muette" : undefined
+}
 
 /** Marque la fin d'une réponse perdue ; rien ne change pour les autres. */
 export function marquerLaPerte(metadata: ProviderMetadata | undefined, fin: Fin): ProviderMetadata | undefined {
-  return perdue(fin) ? { ...metadata, kua: { ...metadata?.kua, perdue: true } } : metadata
+  const perdue = sorteDePerte(fin)
+  return perdue ? { ...metadata, kua: { ...metadata?.kua, perdue } } : metadata
 }
 
-export function estPerdue(metadata: ProviderMetadata | undefined) {
+export function lireLaPerte(metadata: ProviderMetadata | undefined): Sorte | undefined {
   const kua = metadata?.kua
-  return isRecord(kua) && kua.perdue === true
+  const perdue = isRecord(kua) ? kua.perdue : undefined
+  return perdue === "panne" || perdue === "muette" ? perdue : undefined
 }

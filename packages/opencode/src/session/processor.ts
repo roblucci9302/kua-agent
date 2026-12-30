@@ -37,9 +37,9 @@ import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
-import { estPerdue } from "@/kua/fin-annoncee" // kua_change
+import { lireLaPerte } from "@/kua/fin-annoncee" // kua_change
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
-import { estPassagere, type Perte } from "@/kua/reponse-coupee" // kua_change
+import { annonceSesFins, estPassagere, type Perte } from "@/kua/reponse-coupee" // kua_change
 import { ouvrirLaPorte } from "@/kua/secrets-projet" // kua_change
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
@@ -792,7 +792,9 @@ const layer = Layer.effect(
               })
             }
             // kua_change: start - no error for a lost reply while its continuation can still be asked
-            if (estPerdue(value.providerMetadata)) perte = {}
+            const sorte = lireLaPerte(value.providerMetadata)
+            if (sorte) perte = { muette: sorte === "muette" }
+            else annonceSesFins(ctx.assistantMessage)
             const providerError =
               !(perte && input.reprendre?.()) && KiloSessionProcessor.providerFinishError(ctx.assistantMessage)
             // kua_change: end
