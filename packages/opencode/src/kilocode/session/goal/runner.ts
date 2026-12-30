@@ -25,6 +25,7 @@ import { SessionDrain } from "../drain"
 import { KiloSessionPrompt } from "../prompt"
 import { KiloSessionPromptQueue } from "../prompt-queue"
 import { isRecord } from "@/util/record"
+import { coupe } from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
 
 export namespace Goal {
   export type Action = "start" | "resume"
@@ -476,6 +477,8 @@ export namespace Goal {
               // goal turn still wins, matching the documented pause rules.
               const preempted = KiloSessionPromptQueue.consumeSuperseded(input.id, messageID)
               yield* drain.wait(input.id).pipe(Effect.raceFirst(input.cancelled))
+              // kua_change: a turn cut short by « Envoyer maintenant » leaves a tool behind, which blocks nothing
+              if (preempted && coupe(input.id, messageID)) return { run: true }
               if (cycle.blocked()) {
                 yield* settle(
                   "blocked",

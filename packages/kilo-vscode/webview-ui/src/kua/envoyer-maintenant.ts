@@ -3,8 +3,15 @@
 import type { WebviewMessage } from "../types/messages"
 import { texteKua } from "./textes"
 
-/** Le tour du premier message en attente, seul à pouvoir partir tout de suite. */
-export function premierEnAttente(lignes: readonly { turn: string }[]) {
+/**
+ * Le tour du premier message en attente, seul à pouvoir partir tout de suite. Aucun pendant un résumé demandé à la main
+ * (`enCours` : ce que porte le message auquel l'agent répond) : il ne passe pas par la file, et le message part après lui.
+ */
+export function premierEnAttente(
+  lignes: readonly { turn: string }[],
+  enCours: readonly { type: string; auto?: boolean }[] = [],
+) {
+  if (enCours.some((part) => part.type === "compaction" && !part.auto)) return undefined
   return lignes[0]?.turn
 }
 

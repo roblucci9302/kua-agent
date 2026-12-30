@@ -985,7 +985,7 @@ export const MessageList: Component<MessageListProps> = (props) => {
                   isSessionOpen={props.isSessionOpen}
                   onEditMessage={props.onEditMessage}
                   queuedDisabled={props.queuedDisabled}
-                  envoyable={row.turn === premierEnAttente(partition().queued)} // kua_change
+                  envoyable={row.turn === premierEnAttente(partition().queued, session.getParts(activeUserID() ?? ""))} // kua_change
                   editDisabled={props.editDisabled}
                   activeSearch={activeKey() === row.key}
                   readonly={props.readonly}

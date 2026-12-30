@@ -404,7 +404,9 @@ Ajouté :
   `kua/envoi-marque.ts` la fait finir sans erreur ni avertissement, avec sa propre fin (`kua/envoi-fin.ts`) : ni complète, ni
   échouée (écarts : `session/prompt.ts`, `session/processor.ts`, `session/message-v2.ts`, `httpapi/server.ts`). Extension : `src/kua/envoyer-maintenant.ts`, accroché à `KiloProvider.acknowledge`. Vue :
   `webview-ui/src/kua/envoyer-maintenant.ts` (écarts : `VscodeUserMessage.tsx`, `TranscriptRow.tsx`, `MessageList.tsx`,
-  `webview-messages.ts`, `kilo-ui/src/components/message-part.tsx`). Essais : « kua envoyer maintenant » (moteur et extension).
+  `webview-messages.ts`, `kilo-ui/src/components/message-part.tsx`). Une mission (`/goal`) reprend après le message
+  (`kilocode/session/goal/runner.ts`). Pas de bouton pendant un résumé demandé à la main. Essais : « kua envoyer
+  maintenant » (moteur, mission et extension).
 - Recherche dans le contenu des conversations (voie stricte) : `POST /kua/recherche-conversations`
   (`packages/opencode/src/kua/recherche-conversations-route.ts`, contrat en tête), qui réutilise `RecallSearch` (un paramètre
   `sessions` ajouté sous `kua_change`) sur les seules conversations que l'historique liste pour le dossier : ce dossier
