@@ -6,8 +6,11 @@ name: Kua - mesure de la completion
 #   demander : la cle, donnee a la seule etape qui lance la passerelle, sous son propre utilisateur ; 0,10 $ au plus, tenu par elle.
 #              Il ne lance ni n'affiche jamais le texte d'une IA, et ne depose rien sans y avoir cherche la cle.
 #   juger    : une autre machine, sans aucun secret ; le code d'une IA y tourne sous un utilisateur a part, sans reseau ni sudo.
+# Entree « taille » : autre chose que « cinquante » pose les 200 trous des fenetres (kua/completion/fenetre/), avec ce texte-la autour du
+# curseur, une taille par lancement, haiku ou faux seulement. juger-fenetre y compare des textes et n'execute rien. Le verdict se lit sur
+# quatre lancements, un a la fois (GitHub n'en garde qu'un en attente) : node kua/completion/fenetre/comparer.mjs <quatre reponses.json>.
 # Regles tenues par kua/completion/essais/workflow.test.mjs.
-run-name: Kua - mesure de la completion (${{ inputs.modele }})
+run-name: Kua - mesure de la completion (${{ inputs.modele }}, ${{ inputs.taille }})
 
 on:
   workflow_dispatch:
@@ -18,6 +21,12 @@ on:
         default: faux
         type: choice
         options: [faux, haiku, luna, qwen-flash, codestral]
+      taille:
+        description: "Les cinquante trous, ou la taille du texte autour du curseur (avant + apres, 200 trous, haiku ou faux seulement)"
+        required: true
+        default: cinquante
+        type: choice
+        options: [cinquante, "6000+2000", "3000+1000", "1500+500"]
       extension_run:
         description: "Identifiant d'un run reussi de kua-extension.yml dans ce depot : le moteur mesure"
         required: true
@@ -46,6 +55,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: "Fenetres : haiku seulement"
+        env:
+          MODELE: ${{ inputs.modele }}
+          TAILLE: ${{ inputs.taille }}
+        run: |
+          [[ "${TAILLE}" == cinquante || "${MODELE}" == faux || "${MODELE}" == haiku ]] || { echo "::error::le jeu des fenetres ne se mesure qu'avec haiku, ou faux"; exit 1; }
+
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -69,6 +85,11 @@ jobs:
     strategy:
       matrix:
         imite: [haiku, luna, qwen-flash, codestral]
+        taille: [cinquante]
+        include:
+          - { imite: haiku, taille: "6000+2000" }
+          - { imite: haiku, taille: "3000+1000" }
+          - { imite: haiku, taille: "1500+500" }
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -100,20 +121,23 @@ jobs:
       - name: Lancer la passerelle devant la fausse IA
         env:
           IMITE: ${{ matrix.imite }}
-        run: sudo bash "${MACHINE}" passerelle faux "${IMITE}"
+          TAILLE: ${{ matrix.taille }}
+        run: sudo bash "${MACHINE}" passerelle faux "${IMITE}" "${TAILLE}"
 
       - name: "Cle : hors de portee du moteur et du coureur"
         run: sudo bash "${MACHINE}" controler
 
-      - name: Demander les cinquante trous
-        run: sudo bash "${MACHINE}" demander "${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+      - name: Demander les trous
+        env:
+          TAILLE: ${{ matrix.taille }}
+        run: sudo bash "${MACHINE}" demander "${GITHUB_RUN_ID}" "${GITHUB_SHA}" "${TAILLE}"
 
       - name: Chercher la cle dans les reponses
         run: sudo bash "${MACHINE}" publier
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: completion-faux-${{ matrix.imite }}
+          name: completion-faux-${{ matrix.imite }}-${{ matrix.taille }}
           path: /var/lib/kua-completion/depot/reponses.json
           retention-days: 7
           if-no-files-found: error
@@ -142,8 +166,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for IMITE in haiku luna qwen-flash codestral; do
-            gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-${IMITE}" -D "${RUNNER_TEMP}/mesures/${IMITE}"
+            gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-${IMITE}-cinquante" -D "${RUNNER_TEMP}/mesures/${IMITE}"
           done
+          for TAILLE in 6000+2000 3000+1000 1500+500; do
+            gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "completion-faux-haiku-${TAILLE}" -D "${RUNNER_TEMP}/fenetres/${TAILLE}"
+          done
+
+      # Des textes compares, rien d'execute. La fausse IA ne repond qu'a la fenetre qu'elle attend, au signe pres.
+      - name: "Fenetres : la taille demandee est celle qui arrive"
+        run: |
+          for TAILLE in 6000+2000 3000+1000 1500+500; do
+            node kua/completion/fenetre/juger.mjs "${RUNNER_TEMP}/fenetres/${TAILLE}/reponses.json" "${RUNNER_TEMP}/fenetres/${TAILLE}/verdicts.json"
+          done
+          node kua/completion/fenetre/verifier-faux.mjs "${RUNNER_TEMP}/fenetres"
 
       - name: "Juger, a part : ni reseau, ni sudo"
         run: sudo bash kua/completion/juger.sh "${PWD}" "$( command -v node )" "$( command -v bun )" "$( command -v go )" "${RUNNER_TEMP}/mesures"
@@ -212,8 +247,10 @@ jobs:
       - name: "Cle : hors de portee du moteur et du coureur"
         run: sudo bash "${MACHINE}" controler
 
-      - name: Demander les cinquante trous
-        run: sudo bash "${MACHINE}" demander "${GITHUB_RUN_ID}" "${GITHUB_SHA}"
+      - name: Demander les trous
+        env:
+          TAILLE: ${{ inputs.taille }}
+        run: sudo bash "${MACHINE}" demander "${GITHUB_RUN_ID}" "${GITHUB_SHA}" "${TAILLE}"
 
       - name: Chercher la cle dans les reponses
         run: sudo bash "${MACHINE}" publier
@@ -227,6 +264,7 @@ jobs:
 
   juger:
     needs: demander
+    if: ${{ inputs.taille == 'cinquante' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -261,3 +299,37 @@ jobs:
 
       - name: Tableau de la mesure
         run: /opt/kua-juge/bin/node kua/completion/tableau.mjs "${RUNNER_TEMP}/mesures/ia/reponses.json" "${RUNNER_TEMP}/mesures/ia/verdicts.json" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  # Une comparaison de textes, sans rien executer ; ailleurs quand meme que la ou passe la cle.
+  juger-fenetre:
+    needs: demander
+    if: ${{ inputs.taille != 'cinquante' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+
+      - name: Prendre les reponses de l'IA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" -n completion-reponses -D "${RUNNER_TEMP}/fenetre"
+
+      - name: Comparer aux fins de ligne
+        run: node kua/completion/fenetre/juger.mjs "${RUNNER_TEMP}/fenetre/reponses.json" "${RUNNER_TEMP}/fenetre/verdicts.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: completion-verdicts
+          path: ${{ runner.temp }}/fenetre/verdicts.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Tableau de la mesure
+        run: node kua/completion/tableau.mjs "${RUNNER_TEMP}/fenetre/reponses.json" "${RUNNER_TEMP}/fenetre/verdicts.json" | tee -a "${GITHUB_STEP_SUMMARY}"

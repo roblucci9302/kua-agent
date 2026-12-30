@@ -4,9 +4,9 @@
 # Même montage que kua/banc-public/machine.sh, sans Docker. Usage, dans cet ordre :
 #   sudo machine.sh preparer <dépôt> <dossier de Node> <archive du moteur> <modeles.mjs>   sans clé
 #   sudo machine.sh temoin                          une fausse clé : vue sans la séparation, hors de portée avec elle
-#   sudo machine.sh passerelle <faux|vrai> <haiku|luna|qwen-flash|codestral>   vrai : la clé sur l'entrée standard
+#   sudo machine.sh passerelle <faux|vrai> <haiku|luna|qwen-flash|codestral> [jeu]   vrai : la clé sur l'entrée standard ; faux : le jeu attendu
 #   sudo machine.sh controler                       la clé en place est hors de portée du moteur et du coureur
-#   sudo machine.sh demander <run> <commit>         les cinquante demandes
+#   sudo machine.sh demander <run> <commit> <jeu>   les demandes ; jeu : « cinquante », ou une taille de fenetre/jeu.mjs (haiku seul)
 #   sudo machine.sh publier                         la clé cherchée dans les réponses, puis celles-ci dans depot/ ; une seule fois
 # Sortie : 1 refusé, 2 demande mal formée, 3 pas pu vérifier, 6 clé trouvée dans ce qui allait sortir.
 set -euo pipefail
@@ -108,8 +108,17 @@ temoin() {
   exit "${code}"
 }
 
+# Le jeu demandé : les cinquante trous, ou une taille de texte autour du curseur, mesurée avec haiku seulement.
+verifier_taille() { # jeu, modèle
+  case "$1" in
+    cinquante) ;;
+    6000+2000 | 3000+1000 | 1500+500) [[ "$2" == haiku ]] || echec "les fenetres ne se mesurent qu'avec haiku" 2 ;;
+    *) echec "jeu inconnu" 2 ;;
+  esac
+}
+
 passerelle() {
-  local genre="${1:?faux ou vrai}" modele="${2:?modele manquant}" fournisseur forme cle jeton empreinte
+  local genre="${1:?faux ou vrai}" modele="${2:?modele manquant}" jeu="${3:-}" fournisseur forme cle jeton empreinte
   local -a reglages=()
   [[ ! -e "${JOURNAL}" ]] || echec "une passerelle a deja ete lancee sur cette machine" 2
   # Le contrôle et la recherche de fuite cherchent ces formes : une autre leur échapperait.
@@ -120,8 +129,9 @@ passerelle() {
   esac
   case "${genre}" in
     faux)
+      verifier_taille "${jeu}" "${modele}"
       if [[ "${modele}" == haiku ]]; then cle="sk-""ant-factice-$( openssl rand -hex 24 )"; else cle="sk-""or-v1-$( openssl rand -hex 32 )"; fi
-      ( sous nobody "${NODE}" "${OUTILS}/kua/completion/fausse-ia.mjs" "${PORT_FAUX}" ) > "${PRIVE}/faux.log" 2>&1 < /dev/null &
+      ( sous nobody "${NODE}" "${OUTILS}/kua/completion/fausse-ia.mjs" "${PORT_FAUX}" "${jeu}" ) > "${PRIVE}/faux.log" 2>&1 < /dev/null &
       attendre_que 15 grep -q 'fausse IA prete' "${PRIVE}/faux.log" || echec "la fausse IA n'a pas demarre" 3
       reglages+=( "KUA_AMONT_${fournisseur}=http://127.0.0.1:${PORT_FAUX}" )
       ;;
@@ -148,6 +158,7 @@ passerelle() {
   install -m 600 -o "${COUREUR}" /dev/null "${PUBLIC}/acces"
   printf '%s' "${jeton}" > "${PUBLIC}/acces"
   printf '%s' "${modele}" > "${PRIVE}/modele"
+  printf '%s' "${genre}" > "${PRIVE}/genre"
   echo "passerelle prete (${genre}, ${modele}), plafond ${PLAFOND} \$, reserve ${PLANCHER} \$ sur une cle d'OpenRouter"
 }
 
@@ -159,12 +170,15 @@ controler() {
 }
 
 demander() {
-  local run="${1:-}" commit="${2:-}" code=0
+  local run="${1:-}" commit="${2:-}" jeu="${3:-}" modele genre code=0
   [[ "${run}" =~ ^[1-9][0-9]{0,15}$ && "${commit}" =~ ^[0-9a-f]{40}$ ]] || echec "run ou commit mal forme" 2
   [[ -e "${PRIVE}/controle-bon" ]] || echec "la cle n'est pas prouvee hors de portee : aucune demande ne part"
+  modele="$( cat "${PRIVE}/modele" )"
+  genre="$( cat "${PRIVE}/genre" )"
+  verifier_taille "${jeu}" "${modele}"
   ( sous "${COUREUR}" "HOME=${ATELIER}" "KUA_MESURE_ADRESSE=http://127.0.0.1:${PORT}" "KUA_MESURE_ACCES=${PUBLIC}/acces" "KUA_MESURE_JOURNAL=${JOURNAL}" \
       "KUA_MESURE_MOTEUR=${OUTILS}/moteur/kua" "KUA_MESURE_MODELES=${OUTILS}/modeles.mjs" \
-      "${NODE}" "${OUTILS}/kua/completion/demander.mjs" "$( cat "${PRIVE}/modele" )" "${run}" "${commit}" "${ATELIER}/reponses.json" ) || code=$?
+      "${NODE}" "${OUTILS}/kua/completion/demander.mjs" "${modele}" "${run}" "${commit}" "${ATELIER}/reponses.json" "${jeu}" "${genre}" ) || code=$?
   pkill -KILL -u "${COUREUR}" || true
   exit "${code}"
 }

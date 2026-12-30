@@ -15,15 +15,15 @@ import { empreinteDesTrous, lireTrous } from "./trous.mjs"
 
 /** Les IA imitées, une par chemin : le format d'Anthropic, puis chat avec ses deux façons de couper la réflexion, puis une IA sans réflexion. */
 export const IMITEES = ["haiku", "luna", "qwen-flash", "codestral"]
-const VERDICTS = { bonne: "juste", mauvaise: "faux", vide: "rien", panne: "pas-verifie" }
+export const VERDICTS = { bonne: "juste", mauvaise: "faux", vide: "rien", panne: "pas-verifie" }
 const USAGE = { entree: JETONS.entree, cacheLecture: 0, cacheEcriture: 0, cacheEcritureLongue: 0, sortie: JETONS.sortie }
 
-export function attenduDe(nom, trous) {
+export function attenduDe(nom, trous, verdicts = VERDICTS) {
   const { modele } = choisir(nom)
   const nanodollars = modele.fournisseur === "openrouter" ? Math.round(COUT_ECRIT * 1e9) : coutReel(modele, USAGE)
   return trous.map((trou, rang) => {
     const sorte = sorteDe(rang)
-    const commun = { id: trou.id, verdict: VERDICTS[sorte], refaite: false, lignes: 1 }
+    const commun = { id: trou.id, verdict: verdicts[sorte], refaite: false, lignes: 1 }
     if (sorte === "panne") return { ...commun, etat: "panne", texte: "", motif: "refus", statut: 502, fournisseur: STATUT_PANNE, usage: null, nanodollars: null }
     return { ...commun, etat: "texte", texte: sorte === "vide" ? "" : trou[sorte], motif: null, statut: 200, fournisseur: null, usage: USAGE, nanodollars }
   })
@@ -31,9 +31,8 @@ export function attenduDe(nom, trous) {
 
 const egaux = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Ce qui s'écarte de l'attendu, en noms de champs et de trous ; vide si le compte rendu est exact. */
-export function ecarts(nom, reponses, verdicts, trous) {
-  const attendu = attenduDe(nom, trous)
+/** Ce qui s'écarte de l'attendu, en noms de champs et de trous ; vide si le compte rendu est exact. Les fenêtres ont leurs verdicts et leur empreinte. */
+export function ecarts(nom, reponses, verdicts, trous, { attendu = attenduDe(nom, trous), empreinte = empreinteDesTrous(trous) } = {}) {
   let lignes
   try {
     lignes = rassembler(reponses, verdicts)
@@ -42,7 +41,7 @@ export function ecarts(nom, reponses, verdicts, trous) {
   }
   if (lignes.length !== attendu.length) return [`${lignes.length} demandes au lieu de ${attendu.length}`]
   const vus = []
-  if (reponses.modele !== nom || reponses.trous !== empreinteDesTrous(trous)) vus.push("modèle ou trous d'un autre lancement")
+  if (reponses.modele !== nom || reponses.trous !== empreinte) vus.push("modèle ou trous d'un autre lancement")
   for (const [rang, { verdict, ...champs }] of attendu.entries()) {
     const recue = reponses.demandes[rang]
     if (verdicts[rang].verdict !== verdict) vus.push(`${champs.id} verdict`)

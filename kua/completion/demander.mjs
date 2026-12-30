@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // kua_change: fichier propre à Kua (mesure de la complétion). Le coureur : lance le vrai moteur, lui demande chaque trou, une demande
 // à la fois, et dépose ce qui est revenu. Lancé par machine.sh, sous l'utilisateur du moteur, qui n'atteint pas la clé.
-// Usage : node demander.mjs <nom court du modèle> <run> <commit> <sortie.json>
+// Usage : node demander.mjs <nom court du modèle> <run> <commit> <sortie.json> <cinquante | taille> <faux | vrai>
+//   Une taille (fenetre/jeu.mjs) : les 200 trous des fenêtres, raccourcis ici, avant le moteur. Le compte rendu dit alors aussi la
+//   taille, le genre de l'IA et l'empreinte du moteur : des passages différents ne se comparent pas.
 //   Variables : KUA_MESURE_ADRESSE (la passerelle), _ACCES (fichier de son jeton), _JOURNAL (son journal), _MOTEUR (le programme),
 //   _MODELES (kilo-vscode/src/kua/modeles.ts empaqueté), et HOME, un dossier à lui.
 // Par trou : id, etat (« texte » ou « panne »), texte, motif, ms (vues d'ici), statut (de la route), fournisseur (statut rendu par
@@ -9,13 +11,13 @@
 // Le texte d'une IA n'est ni exécuté ni affiché : le journal du run est public.
 // Sortie : 0 déposé, 3 pas pu mesurer.
 import { spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { choisir } from "../vrai-modele/lancement.mjs"
-import { empreinteDesTrous, lireTrous } from "./trous.mjs"
+import { choisirTrous } from "./fenetre/jeu.mjs"
 
 const DEMARRAGE_MS = 60_000
 const REPONSE_MS = 30_000
@@ -141,9 +143,10 @@ async function lancerMoteur({ programme, maison, adresse, configuration, motDePa
   return { racine: `http://127.0.0.1:${port}`, arreter: () => moteur.kill("SIGKILL") }
 }
 
-async function principal([nom, run, commit, sortie]) {
+async function principal([nom, run, commit, sortie, taille, genre]) {
   const { KUA_MESURE_ADRESSE: adresse, KUA_MESURE_ACCES, KUA_MESURE_JOURNAL, KUA_MESURE_MOTEUR: programme, KUA_MESURE_MODELES, HOME: maison } = process.env
-  const trous = lireTrous()
+  const { trous, empreinte, entete } = choisirTrous(taille)
+  if (entete.taille) Object.assign(entete, { genre, moteur: createHash("sha256").update(readFileSync(programme)).digest("hex") })
   const { modele: choisi } = choisir(nom)
   const modele = `kua/${choisi.fournisseur}/${choisi.id}`
   const jeton = readFileSync(KUA_MESURE_ACCES, "utf8").trim()
@@ -183,7 +186,7 @@ async function principal([nom, run, commit, sortie]) {
     if (lireFins(lireJournal()).length !== avant) throw new Error("la demande à blanc est partie chez l'IA")
 
     const mesure = await demanderTout({ trous, envoyer, lireJournal })
-    writeFileSync(sortie, `${JSON.stringify({ run, commit, modele: nom, trous: empreinteDesTrous(trous), ...mesure }, null, 2)}\n`)
+    writeFileSync(sortie, `${JSON.stringify({ run, commit, modele: nom, trous: empreinte, ...entete, ...mesure }, null, 2)}\n`)
     const pannes = mesure.demandes.filter(({ etat }) => etat === "panne").length
     console.log(`${nom} : ${mesure.demandes.length} demandes, ${pannes} panne(s), ${mesure.demandes.filter(({ refaite }) => refaite).length} refaite(s), comptes ${mesure.comptesJustes ? "justes" : "FAUX"}, ${mesure.depenseNanodollars / 1e9} $ comptés au plafond`)
   } finally {

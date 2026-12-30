@@ -2103,9 +2103,21 @@ travers la vraie passerelle : d'abord une fausse IA dont le compte rendu est con
 demande ; les réponses sont jugées sur une autre machine, sans secret, sans réseau ni sudo. Jamais en même temps que le duel. Les durées
 excluent le démarrage du moteur (une demande à blanc, qui n'envoie rien). Essais `essais/`, joués par `kua-essais.yml`. Aucun fichier de Kilo modifié.
 
+Combien de texte envoyer autour du curseur (`kua/completion/fenetre/`) : 200 trous figés (`jeu.jsonl`), tirés par `tirer.mjs` à une graine
+et à des commits fixes dans les longs fichiers écrits par Kua, à part des cinquante. L'entrée `taille` du même workflow en pose une taille
+par lancement, avec `haiku` seulement ; le banc raccourcit le texte avant le moteur, aucun réglage de Kua ne change. La fausse IA n'y
+répond qu'à la fenêtre qu'elle attend, au signe près, pour les trois tailles, avant toute dépense. `juger.mjs` compare la première ligne
+rendue à la fin de ligne du fichier et n'exécute rien ; `comparer.mjs` applique la règle à quatre passages (`6000+2000` deux fois, puis les
+deux autres) du même commit, du même moteur et du même jeu. `moteur.mjs` charge les vraies fonctions du moteur (filtre de clés, nettoyage)
+sans rien installer, pour le tirage et les essais.
+
 ```bash
 gh workflow run kua-completion.yml -R roblucci9302/kua-agent --ref kua -f extension_run=<extension>                    # 0 $
 gh workflow run kua-completion.yml -R roblucci9302/kua-agent --ref kua -f extension_run=<extension> -f modele=haiku    # 0,10 $ au plus
+# Les fenêtres, un lancement à la fois : 6000+2000 deux fois, 3000+1000, 1500+500 ; puis, sur les quatre completion-reponses :
+gh workflow run kua-completion.yml -R roblucci9302/kua-agent --ref kua -f extension_run=<extension> -f modele=haiku -f taille=6000+2000
+node kua/completion/fenetre/comparer.mjs <run 1>/reponses.json <run 2>/reponses.json <run 3>/reponses.json <run 4>/reponses.json
+node kua/completion/fenetre/tirer.mjs --verifier    # le tirage rejoué rend le même jeu
 ```
 
 ## Construire puis assembler

@@ -3,12 +3,14 @@
 // d'Anthropic et chat/completions, en JSON. Elle reconnaît le trou au code reçu, et répond selon son rang : tout le compte rendu
 // est donc connu d'avance (verifier-faux.mjs). Elle refuse une demande qui ne borne pas la sortie, qui ne coupe pas la réflexion, ou,
 // pour une IA que la table dit sans réflexion, qui en parle.
-// Usage : node fausse-ia.mjs <port>   (127.0.0.1 seulement)
+// Pour les fenêtres (fenetre/jeu.mjs), le texte reçu doit être celui de la taille attendue, au signe près : une autre taille est refusée.
+// Usage : node fausse-ia.mjs <port> <cinquante | taille>   (127.0.0.1 seulement)
 import { createServer } from "node:http"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { TABLE_DU_BANC } from "../vrai-modele/lancement.mjs"
+import { choisirTrous } from "./fenetre/jeu.mjs"
 import { lireTrous } from "./trous.mjs"
 
 const SORTES = ["bonne", "bonne", "mauvaise", "vide", "panne"]
@@ -51,7 +53,15 @@ const enChat = (texte) => ({
   usage: { prompt_tokens: JETONS.entree, completion_tokens: JETONS.sortie, cost: COUT_ECRIT },
 })
 
-export function creerFausseIA(trous = lireTrous()) {
+const reconnait = (recu) => (t) => recu.includes(JSON.stringify(t.chemin)) && recu.includes(t.debut) && recu.endsWith(t.fin)
+/** L'en-tête, une ligne vide, puis rien d'autre que la fenêtre attendue autour de la marque du curseur. */
+const reconnaitExactement = (recu) => {
+  const montre = recu.slice(recu.indexOf("\n\n") + 2)
+  return (t) =>
+    recu.startsWith(`File: ${JSON.stringify(t.chemin)}\n`) && montre.startsWith(t.debut) && montre.endsWith(t.fin) && /^<<curseur-[0-9a-f]+>>$/.test(montre.slice(t.debut.length, -t.fin.length))
+}
+
+export function creerFausseIA(trous = lireTrous(), { exacte = false } = {}) {
   return createServer(async (entrante, sortante) => {
     const rendre = (statut, corps) => sortante.writeHead(statut, { "content-type": "application/json" }).end(JSON.stringify(corps))
     const refuser = (statut, message) => rendre(statut, { type: "error", error: { type: "invalid_request_error", message } })
@@ -64,7 +74,7 @@ export function creerFausseIA(trous = lireTrous()) {
       const corps = JSON.parse(Buffer.concat(morceaux).toString("utf8"))
       if (corps.stream || corps.max_tokens !== SORTIE_MAX || !reflexionAttendue(corps, chat)) return refuser(400, "réglages inattendus")
       const recu = texteDe(corps.messages.findLast(({ role }) => role === "user")?.content)
-      const rang = trous.findIndex((t) => recu.includes(JSON.stringify(t.chemin)) && recu.includes(t.debut) && recu.endsWith(t.fin))
+      const rang = trous.findIndex((exacte ? reconnaitExactement : reconnait)(recu))
       if (rang < 0) return refuser(400, "trou inconnu")
       const sorte = sorteDe(rang)
       if (sorte === "panne") return refuser(STATUT_PANNE, "panne voulue")
@@ -76,4 +86,4 @@ export function creerFausseIA(trous = lireTrous()) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  creerFausseIA().listen(Number(process.argv[2]), "127.0.0.1", () => console.log("fausse IA prete"))
+  creerFausseIA(choisirTrous(process.argv[3]).trous, { exacte: process.argv[3] !== "cinquante" }).listen(Number(process.argv[2]), "127.0.0.1", () => console.log("fausse IA prete"))
