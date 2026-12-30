@@ -623,7 +623,7 @@ jobs:
         run: |
           node --test --test-reporter=tap ./essais/banc.test.mjs ./essais/workflow.test.mjs | tee "${RUNNER_TEMP}/essais-banc-completion.txt"
           VERTS="$( sed -n 's/^# pass //p' "${RUNNER_TEMP}/essais-banc-completion.txt" )"
-          [[ "${VERTS:-0}" == 53 ]] || { echo "::error::Essais du banc de la completion : ${VERTS:-0} verts, 53 attendus"; exit 1; }
+          [[ "${VERTS:-0}" == 62 ]] || { echo "::error::Essais du banc de la completion : ${VERTS:-0} verts, 62 attendus"; exit 1; }
 
       # Combien de texte envoyer autour du curseur (kua/completion/fenetre/) : le jeu fige, son tirage, le juge, la regle et la fausse IA.
       - name: Essais du jeu des fenetres
@@ -632,7 +632,7 @@ jobs:
         run: |
           node --test --test-reporter=tap ./essais/fenetre-jeu.test.mjs ./essais/fenetre.test.mjs | tee "${RUNNER_TEMP}/essais-fenetres.txt"
           VERTS="$( sed -n 's/^# pass //p' "${RUNNER_TEMP}/essais-fenetres.txt" )"
-          [[ "${VERTS:-0}" == 33 ]] || { echo "::error::Essais du jeu des fenetres : ${VERTS:-0} verts, 33 attendus"; exit 1; }
+          [[ "${VERTS:-0}" == 39 ]] || { echo "::error::Essais du jeu des fenetres : ${VERTS:-0} verts, 39 attendus"; exit 1; }
 
       # La separation de la cle, la fausse IA et les regles du workflow : aucune cle, aucun Docker.
       - name: Essais de la protection du banc public

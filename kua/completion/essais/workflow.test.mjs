@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import { DONNEES } from "../../vrai-modele/lancement.mjs"
+import { FORMES } from "../fausse-ia.mjs"
 import { TAILLES } from "../fenetre/jeu.mjs"
 import { IMITEES } from "../verifier-faux.mjs"
 
@@ -22,6 +23,9 @@ const VERIFIE = "Compte rendu verifie"
 const FENETRES = "Fenetres : la taille demandee est celle qui arrive"
 /** Les tailles de texte autour du curseur ; « cinquante » : les cinquante trous. */
 const LES_TAILLES = Object.keys(TAILLES)
+const TAILLES_ECRITES = `[cinquante, ${LES_TAILLES.map((taille) => `"${taille}"`).join(", ")}]`
+const FORMES_ECRITES = `[${FORMES.join(", ")}]`
+const AUTRES_IA = IMITEES.slice(1).map((nom) => `          - { imite: ${nom}, taille: cinquante, forme: actuelle }\n`).join("")
 
 const sansCommentaires = (texte) => texte.split("\n").filter((ligne) => !/^\s*(#|$)/.test(ligne)).join("\n")
 const travauxDe = (net) => Object.fromEntries(net.split(/^jobs:\n/m)[1].split(/^ {2}(?=[a-z-]+:$)/m).filter(Boolean).map((texte) => [/^[a-z-]+/.exec(texte)[0], texte]))
@@ -52,11 +56,14 @@ function manquements(texte) {
   exiger(etapes.every((etape) => !runDe(etape).includes("${{")), "aucune expression dans un run")
   exiger(!/continue-on-error|(always|failure|cancelled|success)\(/.test(net), "aucun échec avalé")
   exiger(/^ {8}default: faux$/m.test(net), "le faux par défaut")
-  exiger(net.includes(`        options: [faux, ${IMITEES.join(", ")}]\n`) && net.includes(`        imite: [${IMITEES.join(", ")}]\n`), "une liste fermée, et chaque IA d'abord imitée")
-  exiger(net.includes(`        default: cinquante\n        type: choice\n        options: [cinquante, ${LES_TAILLES.map((taille) => `"${taille}"`).join(", ")}]\n`), "une taille par lancement, dans une liste fermée")
-  exiger(net.includes(`        taille: [cinquante]\n        include:\n${LES_TAILLES.map((taille) => `          - { imite: haiku, taille: "${taille}" }\n`).join("")}    runs-on:`), "les trois tailles d'abord imitées")
+  exiger(net.includes(`        options: [faux, ${IMITEES.join(", ")}]\n`) && net.includes("        imite: [haiku]\n") && net.includes(`        include:\n${AUTRES_IA}    runs-on:`), "une liste fermée, et chaque IA d'abord imitée")
+  exiger(net.includes(`        default: cinquante\n        type: choice\n        options: ${TAILLES_ECRITES}\n`), "une taille par lancement, dans une liste fermée")
+  exiger(net.includes(`        taille: ${TAILLES_ECRITES}\n        forme: `), "les trois tailles d'abord imitées")
+  exiger(net.includes(`        default: actuelle\n        type: choice\n        options: ${FORMES_ECRITES}\n`), "une forme par lancement, dans une liste fermée")
+  exiger(net.includes(`        forme: ${FORMES_ECRITES}\n        include:\n`), "les trois formes d'abord imitées, à chaque taille")
   const refusIa = etapesDe(travaux.traduire).find((etape) => nomDe(etape) === "Fenetres : haiku seulement") ?? ""
   exiger(/\[\[ "\$\{TAILLE\}" == cinquante \|\| "\$\{MODELE\}" == faux \|\| "\$\{MODELE\}" == haiku \]\] \|\| \{ echo "::error::.*"; exit 1; \}/.test(runDe(refusIa)) && !/^ {8}if:/m.test(refusIa), "haiku seul pour les fenêtres")
+  exiger(/\[\[ "\$\{FORME\}" == actuelle \|\| "\$\{MODELE\}" == faux \|\| "\$\{MODELE\}" == haiku \]\] \|\| \{ echo "::error::.*"; exit 1; \}/.test(runDe(refusIa)), "haiku seul pour les formes")
   exiger(/^concurrency:\n {2}group: kua-completion\n {2}cancel-in-progress: false$/m.test(net), "un seul lancement à la fois")
 
   const avecSecret = etapes.filter((etape) => /secrets/.test(etape))
@@ -74,6 +81,9 @@ function manquements(texte) {
     exiger(gestes.join() === GESTES.join() && !/^ {8}if:/m.test(siennes.join("\n")), "séparer, prouver, demander, chercher la clé, dans cet ordre")
     exiger(/^ {10}path: \/var\/lib\/kua-completion\/depot\/reponses\.json$/m.test(siennes.at(-1)) && siennes.filter((etape) => /upload-artifact/.test(etape)).length === 1, "seul ce qui a été fouillé est déposé")
     exiger(/^ {10}sparse-checkout: kua$/m.test(travail) && !/\b(npm|npx|bun|bunx)\b/.test(travail), "aucun paquet installé là où passe la clé")
+    const poser = siennes.find((etape) => nomDe(etape) === "Demander les trous") ?? ""
+    const source = travail === faux ? "matrix" : "inputs"
+    exiger(poser.includes(`          TAILLE: \${{ ${source}.taille }}\n          FORME: \${{ ${source}.forme }}\n`) && runDe(poser).endsWith(' "${TAILLE}" "${FORME}"'), "la forme demandée est celle que le moteur reçoit")
   }
 
   exiger(/^ {4}needs: faux$/m.test(jugerFaux) && [juger, jugerFenetre].every((travail) => /^ {4}needs: demander$/m.test(travail)), "le jugement sur une autre machine, après")
@@ -81,6 +91,9 @@ function manquements(texte) {
   // Avant le contrôle des cinquante trous, dans le travail dont le payé attend le succès.
   const fenetres = etapesDe(jugerFaux).findIndex((etape) => nomDe(etape) === FENETRES)
   exiger(fenetres > 0 && LES_TAILLES.every((taille) => runDe(etapesDe(jugerFaux)[fenetres]).includes(taille)) && /fenetre\/verifier-faux\.mjs/.test(runDe(etapesDe(jugerFaux)[fenetres])) && !/^ {8}if:/m.test(etapesDe(jugerFaux)[fenetres]), "les trois tailles prouvées avant toute dépense")
+  const prises = runDe(etapesDe(jugerFaux).find((etape) => nomDe(etape) === "Prendre les reponses de la fausse IA"))
+  const [toutes, saufActuelle] = [FORMES, FORMES.slice(1)].map((formes) => `for FORME in ${formes.join(" ")}; do\n`)
+  exiger(runDe(etapesDe(jugerFaux)[fenetres]).includes(toutes) && prises.includes(toutes) && prises.includes(saufActuelle), "les trois formes prouvées avant toute dépense")
   exiger(/^ {4}needs: demander\n {4}if: \$\{\{ inputs\.taille == 'cinquante' \}\}$/m.test(juger) && /^ {4}needs: demander\n {4}if: \$\{\{ inputs\.taille != 'cinquante' \}\}$/m.test(jugerFenetre), "chaque jeu à son juge")
   exiger(/fenetre\/juger\.mjs/.test(jugerFenetre) && !/juger\.sh|setup-bun|completion\/juger\.mjs|sudo/.test(jugerFenetre), "les fenêtres jugées sans rien exécuter")
   exiger(etapes.filter((etape) => nomDe(etape) === VERIFIE).length === 1 && nomDe(etapesDe(jugerFaux).at(-1)) === VERIFIE && /verifier-faux\.mjs/.test(etapesDe(jugerFaux).at(-1)), "l'étape lue par la fiche, une fois, sous son nom exact")
@@ -101,9 +114,16 @@ for (const [regle, de, vers] of [
   ["aucun échec avalé", `      - name: ${VERIFIE}\n`, `      - name: ${VERIFIE}\n        continue-on-error: true\n`],
   ["aucun échec avalé", "    if: ${{ inputs.modele != 'faux'", "    if: ${{ always() && inputs.modele != 'faux'"],
   ["le faux par défaut", "default: faux", "default: haiku"],
-  ["une liste fermée, et chaque IA d'abord imitée", "        imite: [haiku, luna, qwen-flash, codestral]", "        imite: [haiku, luna, qwen-flash]"],
-  ["une taille par lancement, dans une liste fermée", '"3000+1000", "1500+500"]', '"3000+1000"]'],
-  ["les trois tailles d'abord imitées", '          - { imite: haiku, taille: "1500+500" }\n', ""],
+  ["une liste fermée, et chaque IA d'abord imitée", "          - { imite: codestral, taille: cinquante, forme: actuelle }\n", ""],
+  ["une taille par lancement, dans une liste fermée", '        options: [cinquante, "6000+2000", "3000+1000", "1500+500"]', '        options: [cinquante, "6000+2000", "3000+1000"]'],
+  ["les trois tailles d'abord imitées", '        taille: [cinquante, "6000+2000", "3000+1000", "1500+500"]', '        taille: [cinquante, "6000+2000", "3000+1000"]'],
+  ["une forme par lancement, dans une liste fermée", "        default: actuelle\n        type: choice\n", "        default: actuelle\n        type: string\n"],
+  ["les trois formes d'abord imitées, à chaque taille", "        forme: [actuelle, rappel, retournee]", "        forme: [actuelle, rappel]"],
+  ["haiku seul pour les formes", '"${FORME}" == actuelle ||', '"${FORME}" != retournee ||'],
+  ["la forme demandée est celle que le moteur reçoit", '"${TAILLE}" "${FORME}"', '"${TAILLE}" actuelle'],
+  ["la forme demandée est celle que le moteur reçoit", "FORME: ${{ matrix.forme }}\n        run: sudo bash \"${MACHINE}\" demander", "FORME: actuelle\n        run: sudo bash \"${MACHINE}\" demander"],
+  ["les trois formes prouvées avant toute dépense", "for FORME in actuelle rappel retournee; do", "for FORME in actuelle rappel; do"],
+  ["les trois formes prouvées avant toute dépense", "for FORME in rappel retournee; do", "for FORME in rappel; do"],
   ["haiku seul pour les fenêtres", '"${MODELE}" == haiku ]]', '"${MODELE}" != codestral ]]'],
   ["les trois tailles prouvées avant toute dépense", "fenetre/verifier-faux.mjs", "fenetre/comparer.mjs"],
   ["les trois tailles prouvées avant toute dépense", `      - name: "${FENETRES}"\n`, `      - name: "${FENETRES}"\n        if: \${{ inputs.taille != 'cinquante' }}\n`],
@@ -163,4 +183,18 @@ test("fenêtres : la machine n'accepte que les tailles du jeu, et haiku seul", (
   for (const geste of ["passerelle", "demander"]) assert.match(new RegExp(`^${geste}\\(\\) \\{\\n[^]*?^\\}`, "m").exec(machine)[0], /verifier_taille /, geste)
   // Le genre vient de la passerelle lancée, pas de l'étape : un compte rendu du faux ne passe pas pour une mesure.
   assert.match(machine, /printf '%s' "\$\{genre\}" > "\$\{PRIVE\}\/genre"/)
+})
+
+test("formes : la machine n'accepte que celles de la mesure, haiku seul hors de l'actuelle, et ne les donne pas à la passerelle", () => {
+  const machine = lire("kua/completion/machine.sh")
+  const corps = (geste) => new RegExp(`^${geste}\\(\\) \\{[^]*?^\\}`, "m").exec(machine)?.[0] ?? ""
+  const controle = corps("verifier_forme")
+  assert.match(controle, /^ {4}actuelle\) ;;$/m)
+  assert.ok(controle.includes(`    ${FORMES.slice(1).join(" | ")}) [[ "$2" == haiku ]] || echec `), "liste des formes")
+  assert.match(controle, /^ {4}\*\) echec /m)
+  for (const geste of ["passerelle", "demander"]) assert.match(corps(geste), /verifier_forme "\$\{forme_demandee\}" "\$\{modele\}"/, geste)
+  assert.match(corps("demander"), /demander\.mjs" .* "\$\{genre\}" "\$\{forme_demandee\}" \)/)
+  // La forme va au moteur par le coureur : ni les réglages de la passerelle, ni l'environnement du coureur ne la portent.
+  assert.doesNotMatch(machine, /KUA_COMPLETION_FORME/)
+  assert.equal(lire("kua/completion/demander.mjs").match(/KUA_COMPLETION_FORME/g)?.length, 1)
 })

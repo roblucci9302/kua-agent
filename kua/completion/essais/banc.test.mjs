@@ -9,7 +9,7 @@ import { COUT_ECRIT, JETONS, creerFausseIA, sorteDe } from "../fausse-ia.mjs"
 import { resumer } from "../resumer.mjs"
 import { ligneDe, rassembler } from "../tableau.mjs"
 import { empreinteDesTrous, lireTrous } from "../trous.mjs"
-import { ABIMES, IMITEES, attenduDe, ecarts, verifier } from "../verifier-faux.mjs"
+import { ABIMES, CHEMINS as MESURES, IMITEES, attenduDe, ecarts, verifier } from "../verifier-faux.mjs"
 
 const TROUS = lireTrous()
 const FIN = { evenement: "fin", statut: 200, dureeMs: 7, usage: { entree: 3 }, coutNanodollars: 40 }
@@ -147,10 +147,11 @@ test("fausse IA : une IA que la table dit sans réflexion n'en envoie aucune men
 })
 
 /** Le compte rendu exact du faux, comme le coureur et le juge le rendraient. */
-function rendre(nom) {
+function rendre(dossier) {
+  const { nom, forme } = MESURES.find((une) => une.dossier === dossier)
   const attendu = attenduDe(nom, TROUS)
   return {
-    reponses: { modele: nom, run: "12", commit: "c", trous: empreinteDesTrous(TROUS), comptesJustes: true, demandes: attendu.map(({ verdict: _, ...une }) => ({ ...une, ms: 20, dureeMs: 5 })) },
+    reponses: { modele: nom, run: "12", commit: "c", forme, trous: empreinteDesTrous(TROUS), comptesJustes: true, demandes: attendu.map(({ verdict: _, ...une }) => ({ ...une, ms: 20, dureeMs: 5 })) },
     verdicts: attendu.map(({ id, verdict }) => ({ id, verdict })),
   }
 }
@@ -165,6 +166,14 @@ test("compte rendu du faux : exact, il passe ; abîmé de chaque façon, il est 
     }
   const autre = rendre("haiku")
   assert.notDeepEqual(ecarts("luna", autre.reponses, autre.verdicts, TROUS), [])
+})
+
+test("compte rendu du faux : les cinquante trous dans chaque forme, et une forme prise pour une autre est refusée", () => {
+  assert.deepEqual(MESURES.map(({ dossier }) => dossier), [...IMITEES, "haiku-rappel", "haiku-retournee"])
+  for (const forme of ["rappel", "retournee"]) {
+    const fautes = verifier((dossier) => rendre(dossier === `haiku-${forme}` ? "haiku" : dossier), TROUS)
+    assert.ok(fautes.length > 0 && fautes.every((faute) => faute.startsWith(`haiku-${forme} : `)), forme)
+  }
 })
 
 test("compte rendu du faux : une vérification qui ne voit pas un compte rendu abîmé le dit", () => {
