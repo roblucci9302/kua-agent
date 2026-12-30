@@ -133,7 +133,7 @@ describe("kua historique contenu : moteur", () => {
     expect(extrait.length).toBeLessThanOrEqual(160)
     expect(extrait).toContain("CIBLE")
     expect(extrait).not.toContain("\n")
-    expect(extrait.isWellFormed()).toBe(true)
+    expect(extrait).not.toMatch(/\p{Surrogate}/u)
     expect(couper("  court \n texte ", "texte")).toBe("court texte")
   })
 })

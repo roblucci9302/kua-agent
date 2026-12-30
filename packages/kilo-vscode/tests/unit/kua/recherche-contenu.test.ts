@@ -32,7 +32,7 @@ function moteur(repondre: (recue: Recue) => Response | Promise<Response>) {
 /** Le panneau : ce que l'extension lui envoie. */
 function panneau(config: { baseUrl: string; password: string } | null, dossiers = ["/projet"]) {
   const envoyes: unknown[] = []
-  const hote = { serveur: () => config, dossiers: () => dossiers, repondre: (message: unknown) => envoyes.push(message) }
+  const hote = { cle: {}, serveur: () => config, dossiers: () => dossiers, repondre: (message: unknown) => envoyes.push(message) }
   const router = (message: Record<string, unknown>) => routerRecherche(message, hote)
   return { envoyes, router }
 }

@@ -5,7 +5,7 @@
  * Header/back button are owned by the parent HistoryView.
  */
 
-import { Component, Show, createMemo, createSignal, onMount, type Accessor, type JSX } from "solid-js"
+import { Component, Show, createMemo, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js"
 import { List } from "@kilocode/kilo-ui/list"
 import { ContextMenu } from "@kilocode/kilo-ui/context-menu"
 import { Dialog } from "@kilocode/kilo-ui/dialog"
@@ -14,8 +14,13 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { useDialog } from "@kilocode/kilo-ui/context/dialog"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language"
+import { useVSCode } from "../../context/vscode" // kua_change: la recherche dans le contenu
 import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 import { chercherParTitre } from "../../kua/recherche" // kua_change: recherche sur le titre affiché
+// kua_change: start - la recherche dans le contenu des conversations
+import { SANS_CONTENU, ajouterContenu, creerRecherche, type Ligne } from "../../kua/recherche-contenu"
+import { texteKua } from "../../kua/textes"
+// kua_change: end
 import { formatRelativeDate } from "../../utils/date"
 import type { SessionInfo } from "../../types/messages"
 import { SessionRenameEditor } from "../shared/SessionRenameEditor"
@@ -54,6 +59,17 @@ const SessionList: Component<SessionListProps> = (props) => {
   const [pendingRenameId, setPendingRenameId] = createSignal<string | null>(null)
   const [notice, setNotice] = createSignal("")
   let seq = 0
+
+  // kua_change: start - sous les titres, les conversations trouvées par leur contenu
+  const vscode = useVSCode()
+  const [contenu, setContenu] = createSignal(SANS_CONTENU)
+  const recherche = creerRecherche((message) => vscode.postMessage(message), setContenu)
+  onCleanup(vscode.onMessage(recherche.recevoir))
+  onCleanup(recherche.fermer)
+  const rubrique = () =>
+    texteKua(language.locale(), contenu().partiel ? "kua.recherche.contenu.partiel" : "kua.recherche.contenu") ?? ""
+  const chargee = (id: string) => session.sessions().some((item) => item.id === id)
+  // kua_change: end
 
   const items = createMemo(() => {
     const ids = props.sessionIds?.()
@@ -138,7 +154,9 @@ const SessionList: Component<SessionListProps> = (props) => {
     )
   }
 
-  function wrapItem(item: SessionInfo, node: JSX.Element): JSX.Element {
+  function wrapItem(item: Ligne, node: JSX.Element): JSX.Element {
+    // kua_change: une conversation pas encore chargée s'ouvre ; la renommer ou la supprimer attend qu'elle le soit
+    if (item.extrait !== undefined && !chargee(item.id)) return <div class="session-row">{node}</div>
     return (
       <ContextMenu>
         <ContextMenu.Trigger as="div" class="session-row">
@@ -200,9 +218,17 @@ const SessionList: Component<SessionListProps> = (props) => {
 
   return (
     <div class="session-list">
-      <List<SessionInfo>
-        // kua_change: la recherche porte sur le titre affiché, la liste filtre donc elle-même
-        items={(query) => chercherParTitre(items(), query, name)}
+      <List<Ligne>
+        // kua_change: la recherche porte sur le titre affiché, puis sur le contenu ; la liste filtre donc elle-même
+        items={(query) =>
+          ajouterContenu(
+            chercherParTitre(items(), query, name),
+            contenu().resultats,
+            session.sessions(),
+            props.sessionIds?.(),
+          )
+        }
+        onFilter={recherche.chercher} // kua_change
         skipFilter={() => true}
         key={(s) => s.id}
         current={currentSession()}
@@ -214,9 +240,11 @@ const SessionList: Component<SessionListProps> = (props) => {
         }}
         search={{ placeholder: language.t("session.search.placeholder"), autofocus: true }}
         emptyMessage={language.t("session.empty")}
-        groupBy={(s) => language.t(dateGroupKey(s.updatedAt))}
+        // kua_change: les conversations trouvées par leur contenu ont leur rubrique, la dernière
+        groupBy={(s) => (s.extrait === undefined ? language.t(dateGroupKey(s.updatedAt)) : rubrique())}
         sortGroupsBy={(a, b) => {
           const rank = Object.fromEntries(DATE_GROUP_KEYS.map((k, i) => [language.t(k), i]))
+          rank[rubrique()] = DATE_GROUP_KEYS.length // kua_change
           return (rank[a.category] ?? 99) - (rank[b.category] ?? 99)
         }}
         itemWrapper={wrapItem}
@@ -226,7 +254,15 @@ const SessionList: Component<SessionListProps> = (props) => {
             <span data-slot="list-item-title" dir="auto">
               {name(s)}
             </span>
-            <span data-slot="list-item-description">{formatRelativeDate(s.updatedAt)}</span>
+            {/* kua_change: l'extrait, rendu comme du texte, à la place de la date */}
+            <Show
+              when={s.extrait}
+              fallback={<span data-slot="list-item-description">{formatRelativeDate(s.updatedAt)}</span>}
+            >
+              <span data-slot="session-row-excerpt" dir="auto">
+                {s.extrait}
+              </span>
+            </Show>
             <Show when={session.currentSessionID() === s.id}>
               <span class="sr-only">{language.t("session.current")}</span>
             </Show>

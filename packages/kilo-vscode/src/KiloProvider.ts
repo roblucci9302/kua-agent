@@ -101,6 +101,7 @@ import {
   traduireAvertissements,
 } from "./kua/projet"
 // kua_change: end
+import { routerRecherche } from "./kua/recherche-conversations" // kua_change: la recherche dans le contenu
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -1308,6 +1309,19 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   }
 
   private acknowledge(message: Record<string, unknown>): boolean {
+    // kua_change: start - la recherche dans le contenu des conversations (src/kua/recherche-conversations.ts). Ici : le
+    // gestionnaire des messages est déjà à la complexité maximale du lint. Les dossiers sont ceux que l'historique liste.
+    const recherche = routerRecherche(message, {
+      cle: this,
+      serveur: () => this.connectionService.getServerConfig(),
+      dossiers: () => [
+        this.getWorkspaceDirectory(),
+        ...(this.opts.worktreeDirectories?.() ?? this.sessionDirectories.values()),
+      ],
+      repondre: (reponse) => this.postMessage(reponse),
+    })
+    if (recherche) return true
+    // kua_change: end
     if (message.type !== "acknowledgeSession") return false
     if (typeof message.sessionID === "string" && typeof message.eventID === "string") {
       this.connectionService.notifySessionAcknowledged(message.sessionID, message.eventID)

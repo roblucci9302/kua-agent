@@ -588,6 +588,18 @@ const CITER: Record<Langue, Record<string, string>> = {
   en: { "kua.citer.bouton": "Quote", "kua.citer.nom": "Quote this passage in your request" },
 }
 
+// Historique : la rubrique des conversations trouvées par ce qui s'y est dit (history/SessionList.tsx).
+const RECHERCHE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.recherche.contenu": "Dans les conversations",
+    "kua.recherche.contenu.partiel": "Dans les conversations (une partie des mots)",
+  },
+  en: {
+    "kua.recherche.contenu": "In conversations",
+    "kua.recherche.contenu.partiel": "In conversations (some of the words)",
+  },
+}
+
 // Copies d'une conversation : le même geste, sous un message ou pour le tout.
 const COPIE: Record<Langue, Record<string, string>> = {
   fr: { "ui.message.forkMessage": "Repartir d'ici dans une copie", "agentManager.tab.forkSession": "Dupliquer la conversation" },
@@ -743,6 +755,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...VOCABULAIRE,
     ...COMMANDE.fr,
     ...CITER.fr,
+    ...RECHERCHE.fr,
     ...SANS_MODELE.fr,
     "prompt.placeholder.default": INVITE.fr,
     "prompt.placeholder.hint": INVITE.fr,
@@ -770,6 +783,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
   en: {
     ...COMMANDE.en,
     ...CITER.en,
+    ...RECHERCHE.en,
     ...SANS_MODELE.en,
     "prompt.placeholder.default": INVITE.en,
     "prompt.placeholder.hint": INVITE.en,

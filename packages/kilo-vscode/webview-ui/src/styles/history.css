@@ -227,3 +227,22 @@ body.vscode-light
   opacity: 1;
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.1));
 }
+
+/* kua_change: start - une conversation trouvée par son contenu montre son extrait sous son titre */
+.session-list [data-slot="list-item"]:has([data-slot="session-row-excerpt"]) {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+}
+
+.session-list [data-slot="session-row-excerpt"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--kilo-font-size-12);
+  color: var(--text-weak, var(--vscode-descriptionForeground));
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+/* kua_change: end */

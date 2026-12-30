@@ -191,6 +191,7 @@ export namespace RecallSearch {
     signal?: AbortSignal
     excludeSessionID?: SessionID
     excludeFromMessageID?: MessageID
+    sessions?: ReadonlySet<SessionID> // kua_change: ne chercher que dans celles-ci (kua/recherche-conversations-route.ts)
   }) {
     const parsed = parse(input.query)
     const full = (1 << parsed.terms.length) - 1
@@ -228,7 +229,7 @@ export namespace RecallSearch {
           scoped.set(row.directory, value)
           return value
         })()
-      if (!inside) continue
+      if (!inside || input.sessions?.has(row.id) === false) continue // kua_change
 
       const title = row.id === input.excludeSessionID ? "" : fold(row.title)
       const titleMask = mask(title, parsed.terms)

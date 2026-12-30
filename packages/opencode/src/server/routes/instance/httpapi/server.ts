@@ -130,6 +130,7 @@ import {
 // kilocode_change end
 import { completionRoutes } from "@/kua/completion-route" // kua_change - la complétion pendant la frappe
 import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise et retrait du jeton (M4b-1, M6b), remise de la liste (M4b-2)
+import { rechercheConversationsRoutes } from "@/kua/recherche-conversations-route" // kua_change - la recherche dans le contenu
 import { instanceContextLayer } from "./middleware/instance-context"
 import { workspaceRoutingLayer } from "./middleware/workspace-routing"
 import { disposeMiddleware } from "./lifecycle"
@@ -309,6 +310,7 @@ export function createRoutes(
     rootApiRoutes,
     jetonRoutes, // kua_change - PUT et DELETE /kua/jeton, PUT /kua/modeles
     completionRoutes, // kua_change - POST /kua/completion
+    rechercheConversationsRoutes, // kua_change - POST /kua/recherche-conversations
     eventApiRoutes,
     ptyConnectApiRoutes,
     instanceRoutes,
@@ -362,6 +364,7 @@ export function createListenerRoutes(corsOptions?: CorsOptions) {
     rootApiRoutes,
     jetonRoutes, // kua_change - PUT et DELETE /kua/jeton, PUT /kua/modeles
     completionRoutes, // kua_change - POST /kua/completion
+    rechercheConversationsRoutes, // kua_change - POST /kua/recherche-conversations
     eventApiRoutes,
     ptyConnectApiRoutes,
     instanceRoutes,

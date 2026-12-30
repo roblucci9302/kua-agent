@@ -1,4 +1,5 @@
 import type { MessageConnexion } from "../../../../src/kua/compte-etat" // kua_change
+import type { MessageRecherche } from "../../../../src/kua/recherche-conversations" // kua_change
 import type { MessageCompletion } from "../../../../src/kua/completion-reglages" // kua_change
 import type { InstallMarketplaceItemOptions, MarketplaceItem } from "../marketplace"
 import type { FileAttachment } from "./parts"
@@ -2022,6 +2023,7 @@ export type WebviewMessage =
   | KuaRelireModelesRequest // kua_change
   | KuaConnexionRequest // kua_change
   | KuaArriereRequest // kua_change
+  | MessageRecherche // kua_change: la recherche dans le contenu des conversations
   | MessageCompletion // kua_change: les Réglages de la complétion
   | ReloadRequest
   | OpenSubAgentViewerRequest

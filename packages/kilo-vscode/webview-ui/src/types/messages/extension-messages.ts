@@ -20,6 +20,7 @@ import type { PermissionRequest } from "./permissions"
 import type { AnacondaDesktopExtensionMessage } from "../../../../src/shared/anaconda-desktop-messages"
 import type { MessageEtatConnexion } from "../../../../src/kua/compte-etat" // kua_change
 import type { ReponseArriere } from "../../../../src/kua/arriere" // kua_change
+import type { ReponseRecherche } from "../../../../src/kua/recherche-conversations" // kua_change
 import type { ReponseCompletion } from "../../../../src/kua/completion-reglages" // kua_change
 import type { BrowserFeedbackData, BrowserReference } from "../../../../src/shared/browser-feedback"
 import type { BrowserCursor, BrowserFrame } from "../../../../src/shared/browser-stream"
@@ -2128,3 +2129,4 @@ export type ExtensionMessage =
   | MessageEtatConnexion // kua_change: où en est la connexion (M6a)
   | ReponseArriere // kua_change: l'état d'une commande en arrière-plan
   | ReponseCompletion // kua_change: les Réglages de la complétion
+  | ReponseRecherche // kua_change: la recherche dans le contenu des conversations
