@@ -16,7 +16,7 @@ const LATENCES = [
   297, 435, 434, 316, 433, 523, 465, 380, 621, 438, 826, 637, 1127, 647, 554, 634, 603, 542, 477, 984, 446, 483, 634, 452,
   446, 404,
 ]
-const GRAINE = 20261230
+const GRAINE = 20261231
 /** À partir de cet écart sans frappe, l'utilisateur attend une proposition. */
 const ARRET_MS = 1_000
 const RAPIDE_MS = 600
@@ -219,8 +219,14 @@ const quantile = (tries: number[], q: number) => tries[Math.ceil(q * tries.lengt
 /**
  * Tape la bonne réponse des trous, touche par touche, jusqu'à `frappes` frappes au moins. L'attente d'un arrêt court de la
  * dernière touche jusqu'à la proposition affichable ; si la touche suivante vient avant, elle est « jamais ».
+ * `justes` : part des réponses qui sont la vraie suite. `muet` : le moteur ne répond pas.
  */
-export async function mesurer(cadence: Cadence, frappeur: number, frappes: number, muet = false): Promise<Mesure> {
+export async function mesurer(
+  cadence: Cadence,
+  frappeur: number,
+  frappes: number,
+  { muet = false, justes = 0.5 }: { muet?: boolean; justes?: number } = {},
+): Promise<Mesure> {
   const trous = lireTrous()
   const passe = trous.reduce((somme, trou) => somme + trou.bonne.length, 0)
   const passes = Math.ceil(frappes / passe)
@@ -234,7 +240,7 @@ export async function mesurer(cadence: Cadence, frappeur: number, frappes: numbe
     const hasard = tirageDe(`${chemin}:${rang}`)
     const apres = LATENCES[Math.floor(hasard() * LATENCES.length)]! // l'indice est dans la liste
     const suite = /^\s*[^\n]*/.exec(trou.bonne.slice(rang))?.[0] ?? ""
-    return { apres, texte: hasard() < 0.5 ? suite : "§ sans rapport" }
+    return { apres, texte: hasard() < justes ? suite : "§ sans rapport" }
   }
   const fenetre = await monter(cadence, repondre)
   const { horloge, vues } = fenetre
