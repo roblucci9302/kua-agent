@@ -20,6 +20,8 @@ function paquet() {
   if (!construit) {
     const lu = Bun.spawnSync(["node", "esbuild.js", "--production"], { cwd: RACINE, stdout: "pipe", stderr: "pipe" })
     expect(lu.exitCode, lu.stdout.toString() + lu.stderr.toString()).toBe(0)
+    // Le relevé de ce qui pèse dans extension.js reste lisible dans le journal des essais.
+    console.log(lu.stdout.toString().split("\n").filter((ligne) => ligne.startsWith("[kua-poids]")).join("\n"))
     construit = true
   }
   return path.join(RACINE, "dist")

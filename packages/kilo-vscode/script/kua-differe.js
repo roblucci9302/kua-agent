@@ -125,6 +125,30 @@ function poids({ metafile }) {
     })
 }
 
+/**
+ * Ce qui pèse dans `extension.js`, chargé à chaque ouverture : les 40 plus gros paquets et fichiers, les paquets
+ * embarqués en double et qui les demande. Des lignes courtes, lues dans le journal de la construction.
+ */
+function poidsExtension(metafile) {
+  const inputs = Object.values(metafile.outputs).find((sortie) => sortie.entryPoint)?.inputs ?? {}
+  const paquets = {}
+  for (const [fichier, { bytesInOutput }] of Object.entries(inputs)) {
+    const nom = fichier.match(/^.*node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1] ?? "(hors node_modules)"
+    paquets[nom] = (paquets[nom] ?? 0) + bytesInOutput
+  }
+  const tete = (liste) => liste.sort((a, b) => b[1] - a[1]).slice(0, 40)
+  const fichiers = Object.entries(inputs).map(([fichier, entree]) => [fichier, entree.bytesInOutput])
+  const doubles = copies(inputs)
+  return [
+    ...tete(Object.entries(paquets)).map(([nom, octets]) => `paquet ${octets} ${nom}`),
+    ...tete(fichiers).map(([nom, octets]) => `fichier ${octets} ${nom}`),
+    ...Object.entries(doubles).flatMap(([nom, dossiers]) =>
+      Object.entries(dossiers).map(([dossier, octets]) => `double ${octets} ${nom} ${dossier}`),
+    ),
+    ...demandeurs(inputs, metafile, doubles).slice(0, 60).map((ligne) => `demandeur ${ligne}`),
+  ].map((ligne) => `[kua-poids] ${ligne}`)
+}
+
 function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
   const retenus = new Map()
   const cle = (fichier) => path.relative(racine, fichier).split(path.sep).join("/")
@@ -218,4 +242,4 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
   }
 }
 
-module.exports = { kuaDiffere }
+module.exports = { kuaDiffere, poidsExtension }
