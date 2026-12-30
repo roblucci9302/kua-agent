@@ -69,10 +69,11 @@ Ajouté :
   `extension` : toute la suite de l'extension (`tests/unit/`), le typage de l'extension et du
   panneau, et les essais rangés sous `src/` (`kua/essais-src.sh`).
   `essais` : dans le moteur, `test/kua/*.test.ts` et les essais de Kilo des fichiers que Kua
-  touche, un processus par fichier comme `script/test-runner.ts` de Kilo ; les essais touchés par
+  touche, un processus par fichier comme `script/test-runner.ts` de Kilo, deux à la fois ; les essais touchés par
   les noms du moteur (M1) dans le cœur (`packages/core`) et le bac à sable
-  (`packages/kilo-sandbox`) ; le typage de chacun ; puis, sous Node 22, les essais et le typage de
-  la passerelle (`kua/passerelle/`), ceux du banc d'écran (`kua/ecran/essais/`) et ceux du faux modèle.
+  (`packages/kilo-sandbox`) ; le typage de chacun.
+  `essais-outils` : sous Node 22, les essais et le typage de la passerelle (`kua/passerelle/`), et les essais des outils de
+  Kua (banc d'écran, vrai modèle, qualité, banc public, complétion, faux modèle, observation du réseau).
   `kua/compter-essais.sh` vérifie que les essais de Kua ont tous tourné (nombre attendu par motif,
   nombre de fichiers lus) ; `kua/essais/aucun-oublie.test.mjs` refuse un fichier d'essais que la suite ne joue pas.
   `essais-mac` : le bac à sable tenu par un vrai macOS (`kua/essais-mac.sh`), dont https devant une autorité d'essai
