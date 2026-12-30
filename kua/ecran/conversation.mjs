@@ -95,6 +95,9 @@ export function installerConversation(banc) {
     const rang = modeAgent.temoin ? 0 : 1;
     const clic = await banc.pointer(client, `${OPTIONS}[${rang}]`);
     if (!juger("clic sur une réponse", "cliqué", clic ? "cliqué" : "bouton introuvable", clic)) return resultats;
+    await banc.imageDe(etat, contexte.options, "choisie");
+    const envoi = await banc.pointer(client, `[...d.querySelectorAll('${DOCK} [data-slot="question-footer-actions"] button')].filter((b) => !b.disabled).pop()`);
+    if (!juger("clic sur « Soumettre »", "cliqué", envoi ? "cliqué" : "bouton absent ou éteint", envoi)) return resultats;
     const suite = await attendreValeur(() => requetes(espace, "QUESTION-DEMANDE").find((r) => r.resultats_outils >= 1), DELAI_REPONSE_MS);
     const recu = textesRecus(suite, "tool");
     juger(LIGNES_TEMOIN["agent-question"][0], `="${CHOIX[1]}"`, recu.slice(0, 200) || "aucune demande suivante",
@@ -233,6 +236,17 @@ export function installerConversation(banc) {
     const filtree = await attendreCondition(client, `(() => { const t = ${TITRES_LUS}; return t.length === 1 && t[0] === ${JSON.stringify(TITRES[0])}; })()`, DELAI_FAIT_MS);
     juger(LIGNES_TEMOIN["agent-historique"][0], TITRES[0], (await client.evaluer(TITRES_LUS)).join(", ") || "aucune", filtree);
     await banc.imageDe(etat, contexte.options, "recherche");
+
+    // Un mot de la réponse, absent des titres, écrit autrement : la casse et les accents ne comptent pas.
+    if (!modeAgent.temoin) {
+      await client.evaluer(`(() => { const r = ${RECHERCHE}; r?.focus(); r?.select(); return true; })()`);
+      await client.envoyer("Input.insertText", { text: "première-banc" });
+      const EXTRAIT = `${DOC_AGENT}?.querySelector('.history-view [data-slot="session-row-excerpt"]')?.textContent ?? ''`;
+      const trouvee = await attendreCondition(client, `(() => { const t = ${TITRES_LUS}; return t.length === 1 && t[0] === ${JSON.stringify(TITRES[0])} && (${EXTRAIT}).includes('PREMIERE-BANC'); })()`, DELAI_FAIT_MS);
+      juger("un mot de son contenu la retrouve, avec un extrait", `${TITRES[0]} et « PREMIERE-BANC »`,
+        `${(await client.evaluer(TITRES_LUS)).join(", ") || "aucune"} et « ${await client.evaluer(EXTRAIT)} »`, trouvee);
+      await banc.imageDe(etat, contexte.options, "contenu");
+    }
 
     const ouverte = await banc.pointer(client, `[...d.querySelectorAll('.history-view .session-list [data-slot="list-item"]')]
       .find((e) => e.querySelector('[data-slot="list-item-title"]')?.textContent.trim() === ${JSON.stringify(TITRES[0])})`);
