@@ -11,7 +11,7 @@ Pass \`id\` only to status, logs, stop and restart; never invent one.
 
 Never use this tool for sleeps, timers, delays or polling loops. Outside a session goal, wait with a blocking shell command and a higher \`timeout\`; in a goal, use \`schedule_wakeup\` or \`cron_create\` (a blocking sleep makes the goal loop spin).
 
-Do not use the shell tool with \`&\`, \`nohup\`, \`disown\`, \`setsid\`, \`Start-Process\`, or similar backgrounding patterns. Processes started with this tool are tracked and shown in the CLI sidebar.
+Do not use the shell tool with \`&\`, \`nohup\`, \`disown\`, \`setsid\`, \`Start-Process\`, or similar backgrounding patterns.
 
 monitor: \`lines\` (default 200, 1..1000) and \`timeout\` in ms (default 120000, 5000..600000). It stops when the process exits; reaching a cap leaves the process running (session lifetime), follow up with its \`id\`.
 
