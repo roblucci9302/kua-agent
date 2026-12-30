@@ -6,6 +6,7 @@ import { partFeedback } from "../../../../src/shared/browser-feedback"
 import { injectedView } from "../../../../src/shared/injected-prompt"
 import { libelleInjecte } from "../../kua/commandes" // kua_change
 import { RepereCompactage } from "../../kua/compactage-repere" // kua_change
+import { boutonEnvoyer } from "../../kua/envoyer-maintenant" // kua_change
 import { imageMime } from "../../../../src/shared/image-data-url"
 import type { Message, Part, TextPart } from "../../types/messages"
 import { BrowserReferences } from "./BrowserReferences"
@@ -23,6 +24,8 @@ interface VscodeUserMessageProps {
   queuedDisabled?: boolean
   editDisabled?: boolean
   onDelete?: () => void
+  /** kua_change: premier message en attente, qui peut partir tout de suite. */
+  envoyable?: boolean
   onFork?: () => void
   onRevert?: () => void
   revertDisabled?: boolean
@@ -142,6 +145,12 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
       }
       queuedDisabled={props.queuedDisabled}
       onDelete={props.onDelete}
+      // kua_change: « Envoyer maintenant »
+      sendNow={
+        props.queued && props.envoyable
+          ? boutonEnvoyer(language.locale(), vscode.postMessage, props.message)
+          : undefined
+      }
       onFork={props.onFork}
       onRevert={props.onRevert}
       revertDisabled={props.revertDisabled}

@@ -399,6 +399,12 @@ Ajouté :
   409 si une session travaille dans n'importe quel projet (la relecture l'arrêterait). La limite ci-dessus vaut
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
+- « Envoyer maintenant » sur le premier message en attente (voie stricte) : `POST /kua/envoyer-maintenant`
+  (`packages/opencode/src/kua/envoyer-maintenant.ts`, contrat en tête) arrête la seule réponse en cours, la file reste.
+  `kua/envoi-marque.ts` la fait finir sans erreur ni avertissement (écarts : `session/prompt.ts`, `session/processor.ts`,
+  `httpapi/server.ts`). Extension : `src/kua/envoyer-maintenant.ts`, accroché à `KiloProvider.acknowledge`. Vue :
+  `webview-ui/src/kua/envoyer-maintenant.ts` (écarts : `VscodeUserMessage.tsx`, `TranscriptRow.tsx`, `MessageList.tsx`,
+  `webview-messages.ts`, `kilo-ui/src/components/message-part.tsx`). Essais : « kua envoyer maintenant » (moteur et extension).
 - Recherche dans le contenu des conversations (voie stricte) : `POST /kua/recherche-conversations`
   (`packages/opencode/src/kua/recherche-conversations-route.ts`, contrat en tête), qui réutilise `RecallSearch` (un paramètre
   `sessions` ajouté sous `kua_change`) sur les seules conversations que l'historique liste pour le dossier : ce dossier

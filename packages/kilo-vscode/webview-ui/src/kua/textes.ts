@@ -178,6 +178,7 @@ const DURS: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.veille.commande": "Garder l'ordinateur éveillé pendant que les agents de Kua travaillent",
     "kua.message.autreSession": "Envoyé par Kua depuis une autre conversation",
+    "kua.message.envoyerMaintenant": "Envoyer maintenant",
     "kua.message.fermee": "Conversation fermée",
     "kua.message.origine": "Ouvrir la conversation d'origine",
     "kua.message.deplier": "Voir la consigne",
@@ -188,6 +189,7 @@ const DURS: Record<Langue, Record<string, string>> = {
   en: {
     "kua.veille.commande": "Keep the computer awake while Kua agents work",
     "kua.message.autreSession": "Sent by Kua from another session",
+    "kua.message.envoyerMaintenant": "Send now",
     "kua.message.fermee": "Session not open",
     "kua.message.origine": "Go to originating session",
     "kua.message.deplier": "Show prompt",

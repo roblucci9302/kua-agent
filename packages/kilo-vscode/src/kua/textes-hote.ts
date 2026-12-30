@@ -10,6 +10,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
   fr: {
     // En premier : une phrase de Kua pour la même clé l'emporte.
     ...TUTOIEMENT_HOTE,
+    "kua.envoyer.injoignable": "Le moteur de Kua ne répond pas : ton message reste en attente.",
     "kua.code.ajouter": "Ajouter à Kua",
     "kua.code.corriger": "Corriger avec Kua",
     "kua.code.expliquer": "Expliquer avec Kua",
@@ -372,6 +373,7 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
     "kua.commit.sansDepot": "No Git repository found",
     "kua.commit.moteur": "Failed to connect to Kua backend. Please try again.",
     "kua.commit.attente": "Generating commit message...",
+    "kua.envoyer.injoignable": "Kua's engine is not answering: your message is still waiting.",
     "kua.commit.delai": "Commit message generation timed out. Please try again.",
     "kua.commit.rien": "There is no change to describe: change a file first, then try again.",
     "kua.commit.echec": "Kua could not write the commit message. Try again. Details: {{detail}}",

@@ -101,6 +101,7 @@ import {
   traduireAvertissements,
 } from "./kua/projet"
 // kua_change: end
+import { routerEnvoi } from "./kua/envoyer-maintenant" // kua_change: « Envoyer maintenant »
 import { routerRecherche } from "./kua/recherche-conversations" // kua_change: la recherche dans le contenu
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
@@ -1330,6 +1331,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       },
     })
     if (recherche) return true
+    // kua_change: end
+    // kua_change: start - « Envoyer maintenant » sur un message en attente (src/kua/envoyer-maintenant.ts)
+    const envoi = routerEnvoi(message, {
+      serveur: () => this.connectionService.getServerConfig(),
+      dossier: (sessionID) => this.getWorkspaceDirectory(sessionID),
+      dire: () => phrase("kua.envoyer.injoignable"),
+      repondre: (reponse) => this.postMessage(reponse),
+    })
+    if (envoi) return true
     // kua_change: end
     if (message.type !== "acknowledgeSession") return false
     if (typeof message.sessionID === "string" && typeof message.eventID === "string") {

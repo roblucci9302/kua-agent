@@ -26,6 +26,7 @@ import { useServer } from "../../context/server"
 import { useVSCode } from "../../context/vscode"
 import { useLanguage } from "../../context/language"
 import { WelcomeEmptyState } from "./WelcomeEmptyState"
+import { premierEnAttente } from "../../kua/envoyer-maintenant" // kua_change
 import { TranscriptRowView } from "./TranscriptRow"
 import { createRowHandoff } from "./transcript-row-handoff"
 import { RevertBanner } from "./RevertBanner"
@@ -984,6 +985,7 @@ export const MessageList: Component<MessageListProps> = (props) => {
                   isSessionOpen={props.isSessionOpen}
                   onEditMessage={props.onEditMessage}
                   queuedDisabled={props.queuedDisabled}
+                  envoyable={row.turn === premierEnAttente(partition().queued)} // kua_change
                   editDisabled={props.editDisabled}
                   activeSearch={activeKey() === row.key}
                   readonly={props.readonly}

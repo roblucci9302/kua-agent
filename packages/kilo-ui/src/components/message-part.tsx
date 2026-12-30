@@ -804,6 +804,8 @@ export function UserMessageDisplay(props: {
   edit?: { label: string; onClick: () => void; disabled?: boolean }
   queuedDisabled?: boolean
   onDelete?: () => void
+  /** kua_change: le message en attente part tout de suite. */
+  sendNow?: { label: string; onClick: () => void }
   onFork?: () => void
   onRevert?: () => void
   revertDisabled?: boolean
@@ -897,6 +899,30 @@ export function UserMessageDisplay(props: {
     </Show>
   )
 
+  // kua_change: start - « Envoyer maintenant »
+  const SendNow = () => (
+    <Show when={props.sendNow}>
+      {(send) => (
+        <Tooltip value={send().label} placement="right" gutter={4}>
+          <IconButton
+            data-slot="user-message-send-now"
+            icon="arrow-up"
+            size="small"
+            variant="ghost"
+            disabled={props.queuedDisabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              event.stopPropagation()
+              send().onClick()
+            }}
+            aria-label={send().label}
+          />
+        </Tooltip>
+      )}
+    </Show>
+  )
+  // kua_change: end
+
   const Edit = () => (
     <Show when={props.edit}>
       {(edit) => (
@@ -958,6 +984,7 @@ export function UserMessageDisplay(props: {
         <Show when={!text() && !props.header && !props.bubbleHeader && props.queued}>
           <div data-slot="user-message-queued-indicator">
             <TextShimmer text={i18n.t("ui.message.queued")} />
+            <SendNow />
             <Edit />
             <Delete />
           </div>
@@ -984,6 +1011,7 @@ export function UserMessageDisplay(props: {
               <Show when={props.queued}>
                 <div data-slot="user-message-queued-indicator">
                   <TextShimmer text={i18n.t("ui.message.queued")} />
+                  <SendNow />
                   <Edit />
                   <Delete />
                 </div>

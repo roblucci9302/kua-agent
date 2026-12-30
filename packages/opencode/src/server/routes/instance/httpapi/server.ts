@@ -130,6 +130,7 @@ import {
 // kilocode_change end
 import { commandeTerminalRoutes } from "@/kua/commande-terminal-route" // kua_change - une phrase donne une commande
 import { completionRoutes } from "@/kua/completion-route" // kua_change - la complétion pendant la frappe
+import { envoyerMaintenantRoutes } from "@/kua/envoyer-maintenant" // kua_change - « Envoyer maintenant »
 import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise et retrait du jeton (M4b-1, M6b), remise de la liste (M4b-2)
 import { rechercheConversationsRoutes } from "@/kua/recherche-conversations-route" // kua_change - la recherche dans le contenu
 import { instanceContextLayer } from "./middleware/instance-context"
@@ -310,6 +311,7 @@ export function createRoutes(
   return Layer.mergeAll(
     rootApiRoutes,
     jetonRoutes, // kua_change - PUT et DELETE /kua/jeton, PUT /kua/modeles
+    envoyerMaintenantRoutes, // kua_change - POST /kua/envoyer-maintenant
     completionRoutes, // kua_change - POST /kua/completion
     commandeTerminalRoutes, // kua_change - POST /kua/commande-terminal
     rechercheConversationsRoutes, // kua_change - POST /kua/recherche-conversations
@@ -365,6 +367,7 @@ export function createListenerRoutes(corsOptions?: CorsOptions) {
   return Layer.mergeAll(
     rootApiRoutes,
     jetonRoutes, // kua_change - PUT et DELETE /kua/jeton, PUT /kua/modeles
+    envoyerMaintenantRoutes, // kua_change - POST /kua/envoyer-maintenant
     completionRoutes, // kua_change - POST /kua/completion
     commandeTerminalRoutes, // kua_change - POST /kua/commande-terminal
     rechercheConversationsRoutes, // kua_change - POST /kua/recherche-conversations

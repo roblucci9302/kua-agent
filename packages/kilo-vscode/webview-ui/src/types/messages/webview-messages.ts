@@ -1799,6 +1799,7 @@ export interface DismissAgentMigrationBannerMessage {
 }
 
 export type WebviewMessage =
+  | { type: "kuaEnvoyerMaintenant"; sessionID: string; messageID: string } // kua_change: « Envoyer maintenant »
   | import("./agent-manager").BaseUpdateRequest
   | PRMergeRequest
   | { type: "sessionActivity"; state: Activity }

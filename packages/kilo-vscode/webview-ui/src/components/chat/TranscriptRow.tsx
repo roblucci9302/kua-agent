@@ -27,6 +27,8 @@ interface TranscriptRowViewProps {
   readonly?: boolean
   interactivePrompts?: boolean
   queuedDisabled?: boolean
+  /** kua_change: premier message en attente (« Envoyer maintenant »). */
+  envoyable?: boolean
   editDisabled?: boolean
 }
 
@@ -68,6 +70,7 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
               isSessionOpen={props.isSessionOpen}
               interrupted={row().interrupted}
               queued={row().queued}
+              envoyable={props.envoyable && !props.readonly} // kua_change
               onEdit={
                 row().queued && !props.readonly && props.onEditMessage
                   ? () => props.onEditMessage?.(row().message.sessionID, row().message.id)

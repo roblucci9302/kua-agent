@@ -13,6 +13,7 @@ import { consigneDuTableau } from "@/kua/demande-legere" // kua_change: consigne
 import { SKILL_SHELL_DISABLED, SKILL_SHELL_UNTRUSTED } from "@/kilocode/skills/display" // kilocode_change
 import { KiloSessionMessageOrder } from "@/kilocode/session/message-order" // kilocode_change
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue" // kilocode_change
+import * as KuaEnvoi from "@/kua/envoi-marque" // kua_change: « Envoyer maintenant »
 import { KiloSession } from "@/kilocode/session" // kilocode_change
 import { KiloSessionTitle } from "@/kilocode/session/title" // kilocode_change
 import { SessionTranscript } from "@/kilocode/session/transcript" // kilocode_change
@@ -1764,10 +1765,14 @@ export const layer = Layer.effect(
         yield* sessions.updateMessage(msg)
         const finalize = Effect.gen(function* () {
           if (msg.time.completed) return
-          msg.error ??= MessageV2.fromError(new DOMException("Aborted", "AbortError"), {
-            providerID: msg.providerID,
-            aborted: true,
-          })
+          // kua_change: start - arrêtée pour envoyer le message en attente : finie, pas interrompue
+          if (KuaEnvoi.remplacee(sessionID)) msg.finish ??= "stop"
+          else
+            msg.error ??= MessageV2.fromError(new DOMException("Aborted", "AbortError"), {
+              providerID: msg.providerID,
+              aborted: true,
+            })
+          // kua_change: end
           msg.time.completed = Date.now()
           yield* sessions.updateMessage(msg)
         })
@@ -2107,7 +2112,9 @@ export const layer = Layer.effect(
           lastAssistant(input.sessionID).pipe(
             Effect.tap(() =>
               Effect.sync(() => {
-                if (!closeReasons.has(input.sessionID)) closeReasons.set(input.sessionID, "interrupted")
+                // kua_change: « Envoyer maintenant » finit comme un passage de main, sans avertissement
+                if (!closeReasons.has(input.sessionID))
+                  closeReasons.set(input.sessionID, KuaEnvoi.remplacee(input.sessionID) ? "superseded" : "interrupted")
               }),
             ),
             Effect.orDie,
