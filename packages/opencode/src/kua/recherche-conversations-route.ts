@@ -3,6 +3,8 @@
 // Réponses, en JSON : 200 `{ resultats: [{ id, titre, extrait }], partiel? }`, 50 au plus, les meilleurs d'abord ; 400
 // `{"erreur":"demande"}` ; 401, sans corps : le mot de passe du moteur manque.
 //
+// La casse et les accents ne comptent pas. `extrait` est vide quand seul le titre répond.
+//
 // Périmètre, celui que l'historique liste pour ce dossier : les conversations dont le dossier est exactement celui-là,
 // archivées comprises, sans les sous-agents. La recherche elle-même est celle de l'outil de rappel (`RecallSearch`).
 // API à part, corps lu à la main et mot de passe exigé ici : comme completion-route.ts.
@@ -70,18 +72,31 @@ function lireCorps(texte: string) {
   }
 }
 
+/** La place, dans `texte`, de chaque mot trouvé sans égard à la casse ni aux accents. */
+function places(texte: string, requete: string): number[] {
+  let plie = ""
+  const origine: number[] = []
+  let place = 0
+  // Signe par signe : le pliage change les longueurs, on garde d'où vient chaque signe plié.
+  for (const signe of texte) {
+    const rendu = RecallSearch.sansAccents(signe)
+    for (let rang = 0; rang < rendu.length; rang++) origine.push(place)
+    plie += rendu
+    place += signe.length
+  }
+  return requete
+    .split(/\s+/)
+    .map((mot) => RecallSearch.sansAccents(mot))
+    .flatMap((mot) => (mot && plie.includes(mot) ? [origine[plie.indexOf(mot)] ?? 0] : []))
+}
+
 /** Sur une ligne, `EXTRAIT_MAX` signes au plus, le premier mot trouvé près du début. */
 export function couper(texte: string, requete: string): string {
   const plat = texte.replace(/\s+/g, " ").trim()
   if (plat.length <= EXTRAIT_MAX) return plat
-  const bas = plat.toLowerCase()
-  const places = requete
-    .toLowerCase()
-    .split(/\s+/)
-    .map((mot) => bas.indexOf(mot))
-    .filter((place) => place >= 0)
+  const trouvees = places(plat, requete)
   const taille = EXTRAIT_MAX - 2 * SUITE.length
-  const vise = places.length ? Math.min(...places) - AVANT_LE_MOT : 0
+  const vise = trouvees.length ? Math.min(...trouvees) - AVANT_LE_MOT : 0
   const debut = Math.max(0, Math.min(vise, plat.length - taille))
   // Une moitié de signe au bord de la coupe s'enlève.
   const morceau = plat.slice(debut, debut + taille).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "")
@@ -111,14 +126,14 @@ const handlers = HttpApiBuilder.group(RechercheApi, "kua-recherche-conversations
           directories: [directory],
           sessions: new Set(listees.map((ligne) => ligne.id)),
           limit: RESULTATS_MAX,
+          sansAccents: true,
         }).pipe(Effect.provideService(Database.Service, base), Effect.orDie)
 
-        // Trouvée par son seul titre : la recherche par titre de la vue s'en charge, et il n'y a rien à montrer.
-        const resultats = trouve.results.flatMap((session) => {
-          const [passage] = session.matches
-          if (!passage) return []
-          return [{ id: session.id, titre: session.title, extrait: couper(passage.text, recu.requete) }]
-        })
+        const resultats = trouve.results.map(({ id, title, matches: [passage] }) => ({
+          id,
+          titre: title,
+          extrait: passage ? couper(passage.text, recu.requete) : "",
+        }))
         return HttpServerResponse.jsonUnsafe({ resultats, ...(trouve.partial ? { partiel: true } : {}) })
       }),
     )

@@ -161,6 +161,7 @@ export namespace RecallSearch {
   type Query = {
     phrase: string
     terms: string[]
+    fold: (value: string) => string // kua_change: le pliage du texte, le même que celui de la requête
   }
 
   type Row = {
@@ -192,8 +193,9 @@ export namespace RecallSearch {
     excludeSessionID?: SessionID
     excludeFromMessageID?: MessageID
     sessions?: ReadonlySet<SessionID> // kua_change: ne chercher que dans celles-ci (kua/recherche-conversations-route.ts)
+    sansAccents?: boolean // kua_change: « deploiement » trouve « déploiement », et l'inverse
   }) {
-    const parsed = parse(input.query)
+    const parsed = parse(input.query, input.sansAccents ? sansAccents : fold) // kua_change
     const full = (1 << parsed.terms.length) - 1
     const limit = input.limit ?? 20
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
@@ -231,7 +233,7 @@ export namespace RecallSearch {
         })()
       if (!inside || input.sessions?.has(row.id) === false) continue // kua_change
 
-      const title = row.id === input.excludeSessionID ? "" : fold(row.title)
+      const title = row.id === input.excludeSessionID ? "" : parsed.fold(row.title) /* kua_change */
       const titleMask = mask(title, parsed.terms)
       const fuzzy = titleMask === full ? 0 : approximate(title, parsed.terms, titleMask)
       items.set(row.id, {
@@ -292,7 +294,7 @@ export namespace RecallSearch {
         const hits: Hit[] = []
         for (const row of found) {
           if (!row.text) continue
-          const normalized = fold(row.text)
+          const normalized = parsed.fold(row.text) // kua_change
           const matched = mask(normalized, parsed.terms)
           if (matched === 0) continue
           hits.push({
@@ -413,19 +415,25 @@ export namespace RecallSearch {
     return ids.length ? ids : [id]
   })
 
-  function parse(query: string) {
+  function parse(query: string, plier: Query["fold"]) { // kua_change
     const value = query.trim()
     if (!value) throw new Error("The 'query' parameter is required when mode is 'search'")
     if (value.length > MAX_QUERY) throw new Error(`Search queries cannot exceed ${MAX_QUERY} characters`)
-    const phrase = fold(value).replace(/\s+/g, " ")
+    const phrase = plier(value).replace(/\s+/g, " ")
     const terms = [...new Set(phrase.split(" ").filter(Boolean))]
     if (terms.length > MAX_TERMS) throw new Error(`Search queries cannot exceed ${MAX_TERMS} terms`)
-    return { phrase, terms } satisfies Query
+    return { phrase, terms, fold: plier } satisfies Query // kua_change
   }
 
   function fold(value: string) {
     return (ASCII.test(value) ? value : value.normalize("NFKC")).toLowerCase()
   }
+
+  // kua_change: start - le pliage sans accents
+  export function sansAccents(value: string) {
+    return fold(value).normalize("NFD").replace(/\p{M}/gu, "")
+  }
+  // kua_change: end
 
   function mask(value: string, terms: string[]) {
     return terms.reduce((result, term, index) => result | (value.includes(term) ? 1 << index : 0), 0)
@@ -586,11 +594,11 @@ export namespace RecallSearch {
   }
 
   function locate(text: string, query: Query) {
-    const normalized = fold(text)
+    const normalized = query.fold(text) // kua_change
     const target = anchor(normalized, query) ?? 0
     let offset = 0
     for (const item of segmenter.segment(text)) {
-      offset += fold(item.segment).length
+      offset += query.fold(item.segment).length // kua_change
       if (offset > target) return item.index
     }
     return 0

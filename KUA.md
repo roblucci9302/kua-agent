@@ -404,7 +404,11 @@ Ajouté :
   `sessions` ajouté sous `kua_change`) sur les seules conversations que l'historique liste pour le dossier : ce dossier
   exactement, archivées comprises, sans les sous-agents. Côté extension `src/kua/recherche-conversations.ts`, accroché à
   `KiloProvider.acknowledge` ; côté vue `webview-ui/src/kua/recherche-contenu.ts` et `history/SessionList.tsx` (à partir de
-  3 signes, sous les résultats par titre). La casse est ignorée, pas les accents. Essais : `test/kua/recherche-conversations.test.ts`
+  3 signes, sous les résultats par titre). La casse et les accents sont
+  ignorés (option `sansAccents` de `RecallSearch`, que l'outil de l'agent ne demande pas). Une conversation pas encore
+  chargée l'est avant de s'ouvrir (`kuaCharger`) ; la ligne choisie au clavier reste (`keepActive`,
+  `packages/ui/src/hooks/use-filtered-list.tsx`). Limite : une conversation créée avant le `git init` de son dossier peut
+  être listée sans être trouvée par son contenu. Essais : `test/kua/recherche-accents.test.ts` : `test/kua/recherche-conversations.test.ts`
   (moteur), `tests/unit/kua/recherche-contenu.test.ts` (groupes « kua historique contenu »).
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
   avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets

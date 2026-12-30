@@ -592,10 +592,12 @@ const CITER: Record<Langue, Record<string, string>> = {
 const RECHERCHE: Record<Langue, Record<string, string>> = {
   fr: {
     "kua.recherche.contenu": "Dans les conversations",
+    "kua.recherche.encours": "Recherche dans les conversations…",
     "kua.recherche.contenu.partiel": "Dans les conversations (une partie des mots)",
   },
   en: {
     "kua.recherche.contenu": "In conversations",
+    "kua.recherche.encours": "Searching conversations…",
     "kua.recherche.contenu.partiel": "In conversations (some of the words)",
   },
 }

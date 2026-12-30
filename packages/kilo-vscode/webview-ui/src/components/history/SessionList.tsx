@@ -63,7 +63,11 @@ const SessionList: Component<SessionListProps> = (props) => {
   // kua_change: start - sous les titres, les conversations trouvées par leur contenu
   const vscode = useVSCode()
   const [contenu, setContenu] = createSignal(SANS_CONTENU)
-  const recherche = creerRecherche((message) => vscode.postMessage(message), setContenu)
+  const recherche = creerRecherche(
+    (message) => vscode.postMessage(message),
+    setContenu,
+    (id) => props.onSelectSession(id),
+  )
   onCleanup(vscode.onMessage(recherche.recevoir))
   onCleanup(recherche.fermer)
   const rubrique = () =>
@@ -155,7 +159,7 @@ const SessionList: Component<SessionListProps> = (props) => {
   }
 
   function wrapItem(item: Ligne, node: JSX.Element): JSX.Element {
-    // kua_change: une conversation pas encore chargée s'ouvre ; la renommer ou la supprimer attend qu'elle le soit
+    // kua_change: une conversation pas encore chargée ne se renomme ni ne se supprime ; `onSelect` la charge pour l'ouvrir
     if (item.extrait !== undefined && !chargee(item.id)) return <div class="session-row">{node}</div>
     return (
       <ContextMenu>
@@ -235,11 +239,17 @@ const SessionList: Component<SessionListProps> = (props) => {
         onMove={announce}
         onSelect={(s) => {
           if (s && renamingId() !== s.id) {
+            // kua_change: le gestionnaire d'agents n'ouvre qu'une conversation chargée
+            if (s.extrait !== undefined && !chargee(s.id)) return recherche.ouvrir(s.id)
             props.onSelectSession(s.id)
           }
         }}
         search={{ placeholder: language.t("session.search.placeholder"), autofocus: true }}
-        emptyMessage={language.t("session.empty")}
+        keepActive // kua_change: les résultats qui arrivent ne déplacent pas la ligne choisie
+        // kua_change: « aucune conversation » attend la fin de la recherche dans le contenu
+        emptyMessage={
+          contenu().cherche ? texteKua(language.locale(), "kua.recherche.encours") : language.t("session.empty")
+        }
         // kua_change: les conversations trouvées par leur contenu ont leur rubrique, la dernière
         groupBy={(s) => (s.extrait === undefined ? language.t(dateGroupKey(s.updatedAt)) : rubrique())}
         sortGroupsBy={(a, b) => {
@@ -257,7 +267,11 @@ const SessionList: Component<SessionListProps> = (props) => {
             {/* kua_change: l'extrait, rendu comme du texte, à la place de la date */}
             <Show
               when={s.extrait}
-              fallback={<span data-slot="list-item-description">{formatRelativeDate(s.updatedAt)}</span>}
+              fallback={
+                <Show when={s.updatedAt}>
+                  <span data-slot="list-item-description">{formatRelativeDate(s.updatedAt)}</span>
+                </Show>
+              }
             >
               <span data-slot="session-row-excerpt" dir="auto">
                 {s.extrait}

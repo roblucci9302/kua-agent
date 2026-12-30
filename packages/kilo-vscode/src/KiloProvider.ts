@@ -1319,6 +1319,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         ...(this.opts.worktreeDirectories?.() ?? this.sessionDirectories.values()),
       ],
       repondre: (reponse) => this.postMessage(reponse),
+      charger: async (sessionID) => {
+        if (!this.client) throw new Error("moteur absent")
+        const directory = this.getWorkspaceDirectory(sessionID)
+        const { data } = await this.client.session.get({ sessionID, directory }, { throwOnError: true }).catch((e) => {
+          this.postMessage({ type: "error", message: getErrorMessage(e) || "Failed to load messages", sessionID })
+          throw e
+        })
+        this.postMessage({ type: "sessionUpdated", session: this.sessionToWebview(data) })
+      },
     })
     if (recherche) return true
     // kua_change: end
