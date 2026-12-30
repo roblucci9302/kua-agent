@@ -168,6 +168,24 @@ describe("kua sans accord : ecran", () => {
     }
   })
 
+  it("un outil que l'agent n'a pas dans ce mode : la carte le nomme, en français et en anglais, sans la liste des autres", async () => {
+    const { formeDuRefus, traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const t = (langue: string) => (cle: string, valeurs?: Record<string, string>) =>
+      texteKua(langue, cle)?.replace("{{outil}}", valeurs?.outil ?? "") ?? cle
+    // L'erreur vient de la bibliothèque du moteur : construite par elle, sa phrase ne peut pas changer sans que l'essai le dise.
+    const chemin = Bun.resolveSync("ai", new URL("../../../../opencode/src", import.meta.url).pathname)
+    // as : importé par son chemin, le paquet n'a pas de type ici.
+    const { NoSuchToolError } = (await import(chemin)) as {
+      NoSuchToolError: new (faits: { toolName: string; availableTools?: string[] }) => Error
+    }
+    for (const availableTools of [["bash", "grep"], undefined]) {
+      const erreur = new NoSuchToolError({ toolName: "edit", availableTools }).message
+      expect(traduireRefus(erreur, t("fr"))).toBe("L'agent n'a pas l'outil « edit » dans ce mode. Rien n'a été fait.")
+      expect(traduireRefus(erreur, t("en"))).toBe("The agent does not have the “edit” tool in this mode. Nothing was done.")
+      expect(formeDuRefus(erreur)).toBeUndefined()
+    }
+  })
+
   it("un serveur qui survit à Kua : la carte dit qu'il garde cet accès", async () => {
     await jouerCarte("carte-sortie", ["persistant"])
     for (const persistant of [false, "oui", undefined])
