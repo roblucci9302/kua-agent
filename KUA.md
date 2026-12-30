@@ -1021,6 +1021,8 @@ Modifié :
     écarte tout. Le contrôle de Kilo (`FileIgnoreController`) est inchangé et s'ajoute. Limites : ni `.git/info/exclude`, ni la liste
     globale de Git, ni un `.gitignore` au-dessus du dossier ouvert ; un dossier ignoré par la racine et rouvert par un
     sous-dossier reste écarté.
+    La pause et le nombre de réponses vivantes se règlent par le code seulement (`Cadence`, pour la mesure
+    `tests/unit/kua/completion-attente/`) ; sans réglage, rien ne change.
     Deux demandes en route au plus par fenêtre (`src/kua/completion-cadence.ts`) : une partie n'est pas coupée, après 2 s sa
     réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Une frappe qui
     prolonge une demande en route l'attend ; la dernière repart si la réponse ne lui donne rien. La même position n'est pas
@@ -1032,7 +1034,8 @@ Modifié :
     Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et ne
     réfléchit pas ou coupe sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `src/extension.ts` ;
     dans `AutocompleteInlineCompletionProvider.ts`, trois champs passent de `private` à `protected`, et la frappe couverte par une
-    demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement). Limites :
+    demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement), et la pause avant de
+    demander par `pauseAvantDemande` (`protected`, qui par défaut rend le délai de Kilo). Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
   - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`, `completion-textes.ts` : à part de `textes.ts`, que la fenêtre « Agents » charge),
     montré seulement si la complétion est enregistrée : interrupteur (allumé d'office), pause (10 min, 1 h, ou jusqu'à la

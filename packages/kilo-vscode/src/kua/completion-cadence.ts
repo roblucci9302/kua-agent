@@ -1,8 +1,8 @@
 // kua_change: module de Kua (« la complétion pendant la frappe ») : quand une demande peut partir, et quand on se tait.
 // Ne dépend ni de l'éditeur ni de Kilo ; éprouvé à travers completion.ts (tests/unit/kua/completion-editeur.test.ts).
 
-/** Demandes en route par fenêtre : la récente, et une qui a passé son temps. */
-const EN_ROUTE_MAX = 2
+/** Demandes en route au-delà de celles dont la réponse peut paraître : une qui a passé son temps. */
+const PERIMEES_MAX = 1
 /** Passé ce temps, la réponse ne s'affiche plus et la demande suivante peut partir. La demande, elle, n'est pas coupée. */
 const PEREMPTION_MS = 2_000
 /** Limite atteinte (402) ou fournisseur fermé (424) chez notre serveur. */
@@ -14,17 +14,25 @@ export type Place = {
   /** Tenue quand le temps est passé. */
   perimee: Promise<void>
   estPerimee: () => boolean
+  /** La réponse est là : `false` si son temps est passé, ou si une demande partie après elle a déjà paru. */
+  paraitre: () => boolean
   /** La demande est finie, ou rien n'est parti. */
   rendre: () => void
 }
 
 export class Places {
   private enRoute = 0
-  /** La demande en route dont la réponse peut encore paraître : une seule à la fois. */
-  private recente: Place | undefined
+  /** Les demandes en route dont la réponse peut encore paraître. */
+  private readonly recentes = new Set<Place>()
+  /** L'ordre de départ, et celui de la dernière réponse parue. */
+  private parties = 0
+  private parue = 0
   /** La seule qui attend : une frappe plus neuve la remplace. */
   private suivante: ((place: Place | undefined) => void) | undefined
   private readonly minuteries = new Set<ReturnType<typeof setTimeout>>()
+
+  /** `vivantes` : combien de réponses en route peuvent paraître. */
+  constructor(private readonly vivantes = 1) {}
 
   /** `undefined` : remplacée pendant l'attente, rien ne doit partir. */
   prendre(): Promise<Place | undefined> {
@@ -42,14 +50,16 @@ export class Places {
     this.suivante = undefined
   }
 
-  private libre() {
-    return this.recente === undefined && this.enRoute < EN_ROUTE_MAX
+  /** Une demande peut partir tout de suite. */
+  libre() {
+    return this.recentes.size < this.vivantes && this.enRoute < this.vivantes + PERIMEES_MAX
   }
 
   private occuper(attendue: boolean): Place {
     const temps = Promise.withResolvers<void>()
     let passee = false
     let rendue = false
+    const rang = ++this.parties
     this.enRoute++
     const minuterie = setTimeout(() => {
       this.minuteries.delete(minuterie)
@@ -62,6 +72,11 @@ export class Places {
       attendue,
       perimee: temps.promise,
       estPerimee: () => passee,
+      paraitre: () => {
+        if (passee || rang < this.parue) return false
+        this.parue = rang
+        return true
+      },
       rendre: () => {
         if (rendue) return
         rendue = true
@@ -71,12 +86,12 @@ export class Places {
         this.quitter(place)
       },
     }
-    this.recente = place
+    this.recentes.add(place)
     return place
   }
 
   private quitter(place: Place) {
-    if (this.recente === place) this.recente = undefined
+    this.recentes.delete(place)
     const servir = this.suivante
     if (!servir || !this.libre()) return
     this.suivante = undefined

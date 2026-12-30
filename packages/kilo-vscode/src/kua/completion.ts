@@ -42,6 +42,13 @@ const ALLUMEE = "banc"
 /** Un moteur figé ne retient pas une place au-delà ; lui abandonne déjà sa demande à 10 s. */
 const BORNE_MS = 15_000
 
+/**
+ * Quand demander : `pause` fixe en millisecondes (absente : celle de Kilo), et combien de réponses en route peuvent paraître
+ * (absent : une). Par le code seulement, et l'extension ne passe rien : c'est la mesure (tests/unit/kua/completion-attente/)
+ * qui décidera.
+ */
+export type Cadence = { pause?: number; vivantes?: number }
+
 // --- Ce qui peut partir ---------------------------------------------------------------------------------------------
 
 const relatif = (racine: string, fichier: string) => path.relative(racine, fichier).split(path.sep).join("/")
@@ -111,7 +118,7 @@ export function silenceDeLaCompletion(): Silence | undefined {
 }
 
 class Completion extends AutocompleteInlineCompletionProvider {
-  private readonly places = new Places()
+  private readonly places: Places
   /** La dernière position pour laquelle une suite a été voulue. */
   private derniere: Frappe | undefined
   /** Celle du curseur à la dernière frappe, même servie sans rien demander. */
@@ -124,9 +131,11 @@ class Completion extends AutocompleteInlineCompletionProvider {
     private readonly connexion: KiloConnectionService,
     private readonly racine: string,
     private readonly reglages: ReglagesCompletion,
+    private readonly cadence: Cadence,
   ) {
     const toujours = () => ({ enableAutoTrigger: true })
     super(contexte, FOURNISSEUR_KUA, connexion, () => {}, toujours, cheminReel(racine))
+    this.places = new Places(cadence.vivantes)
     // Ces trois-là relisent les fichiers visités et modifiés, pour des extraits que nous ne joignons pas.
     this.contextService?.dispose()
     this.recentlyVisitedRangesService.dispose()
@@ -158,6 +167,10 @@ class Completion extends AutocompleteInlineCompletionProvider {
     const rendu = await super.provideInlineCompletionItems(document, position, contexte, jeton)
     // Une réponse partie avant une coupure n'est pas montrée.
     return this.choisie(document.uri.fsPath) ? rendu : []
+  }
+
+  protected override pauseAvantDemande(): number {
+    return this.cadence.pause ?? super.pauseAvantDemande()
   }
 
   /** Le fichier en cours, et rien d'autre. */
@@ -203,11 +216,27 @@ class Completion extends AutocompleteInlineCompletionProvider {
     suffix: string,
     langue: string,
   ): Promise<void> {
-    await enRoute.promise
     const ici = { scope, prefix, suffix }
-    const laissee = [this.derniere, this.curseur].some((autre) => !autre || !memePosition(autre, ici))
-    if (laissee || this.inutile(ici)) return
+    if (!(await this.repartSansAttendre(enRoute.promise, ici))) {
+      await enRoute.promise
+      if (this.laissee(ici) || this.inutile(ici)) return
+    }
     await this.fetchAndCacheSuggestion(scope, prompt, prefix, suffix, langue)
+  }
+
+  /** Plusieurs réponses vivantes : la frappe s'arrête ici avant la réponse attendue, et une place est libre. */
+  private async repartSansAttendre(attendue: Promise<void>, ici: Position) {
+    if ((this.cadence.vivantes ?? 1) < 2) return false
+    const pause = Promise.withResolvers<boolean>()
+    const minuterie = setTimeout(() => pause.resolve(true), this.pauseAvantDemande())
+    const arretee = await Promise.race([pause.promise, attendue.then(() => false)])
+    clearTimeout(minuterie)
+    return arretee && this.places.libre() && !this.laissee(ici) && !this.inutile(ici)
+  }
+
+  /** Une frappe est venue depuis cette position. */
+  private laissee(ici: Position) {
+    return [this.derniere, this.curseur].some((autre) => !autre || !memePosition(autre, ici))
   }
 
   /** Après une attente : on se tait, on recule, ou la suite est déjà là. */
@@ -237,7 +266,8 @@ class Completion extends AutocompleteInlineCompletionProvider {
       this.recordLatency(performance.now() - depart)
       if (tour === silences.tour) this.backoff.success()
       if (!this.choisie(prompt.autocompleteInput.filepath)) return oublier()
-      if (!place.estPerimee()) this.updateSuggestions({ text, scope, prefix, suffix })
+      // Ni trop tard, ni par-dessus la réponse d'une demande plus récente.
+      if (place.paraitre()) this.updateSuggestions({ text, scope, prefix, suffix })
     } catch (erreur) {
       oublier()
       // Rien à l'écran : l'utilisateur tape, et la suite reviendra d'elle-même.
@@ -306,12 +336,13 @@ class Completion extends AutocompleteInlineCompletionProvider {
 export async function enregistrerCompletion(
   contexte: vscode.ExtensionContext,
   connexion: KiloConnectionService,
+  cadence: Cadence = {},
 ): Promise<void> {
   if (process.env.KUA_COMPLETION !== ALLUMEE) return
   const racine = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!racine) return
   const reglages = new ReglagesCompletion(contexte.globalStorageUri.fsPath)
-  const fournisseur = new Completion(contexte, connexion, racine, reglages)
+  const fournisseur = new Completion(contexte, connexion, racine, reglages, cadence)
   const sansModele = () =>
     connexion.getConnectionState() === "connected" &&
     connexion.kuaAcces.pourCompletion().length === 0 &&

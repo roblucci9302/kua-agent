@@ -511,6 +511,11 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
   }
   // kua_change: end
 
+  /** La pause avant de demander. */
+  protected pauseAvantDemande(): number {
+    return this.debounceDelayMs // kua_change: réglable par src/kua/completion.ts
+  }
+
   /**
    * Debounced fetch with leading edge execution and pending request reuse.
    * - First call executes immediately (leading edge)
@@ -572,7 +577,7 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
           this.removePendingRequest(pendingRequest)
           resolve()
         }
-      }, this.debounceDelayMs)
+      }, this.pauseAvantDemande()) // kua_change
     })
 
     // Complete the pending request object
