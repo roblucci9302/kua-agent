@@ -3,6 +3,7 @@
 //
 // Usage : node kua/completion/juger.mjs <reponses.json> <verdicts.json>
 // Entrée : un tableau, une réponse par trou : { "id": "ts-01", "etat": "texte" | "panne", "texte": "..." }.
+//   Ou le fichier de demander.mjs, où ce tableau est sous « demandes ».
 // Sortie : un tableau, une ligne par trou connu, dans l'ordre des trous : { "id": "ts-01", "verdict": "..." }.
 //   « juste »        le fichier complété passe l'essai du trou.
 //   « faux »         essai rouge, code illisible, sortie avant la fin, ou délai dépassé.
@@ -175,7 +176,8 @@ export async function juger(reponses, options = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [entree, sortie] = process.argv.slice(2)
   try {
-    const reponses = JSON.parse(readFileSync(entree, "utf8"))
+    const lu = JSON.parse(readFileSync(entree, "utf8"))
+    const reponses = Array.isArray(lu) ? lu : lu.demandes
     if (!Array.isArray(reponses)) throw new Error()
     const lignes = await juger(reponses)
     writeFileSync(sortie, `${JSON.stringify(lignes, null, 2)}\n`)

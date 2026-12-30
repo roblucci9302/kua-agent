@@ -6,6 +6,7 @@
 //   une réponse plausible mais fausse, mise à la place de la bonne
 //   --- essai
 //   l'essai, qui juge le comportement du fichier complété
+import { createHash } from "node:crypto"
 import { readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
@@ -28,3 +29,6 @@ export function lireTrous() {
         }),
     )
 }
+
+/** Ce qui dit que deux mesures ont posé les mêmes trous, à un signe près. */
+export const empreinteDesTrous = (trous = lireTrous()) => createHash("sha256").update(JSON.stringify(trous)).digest("hex")
