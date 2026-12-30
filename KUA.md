@@ -593,7 +593,8 @@ Ajouté :
   Un outil qui a rendu son résultat fait continuer la boucle comme chez Kilo, sans compter. Un modèle qui n'annonce jamais ses
   fins paie au plus une reprise, puis ses fins muettes sont acceptées tant que le moteur tourne ; une réponse vide ne l'est
   jamais. Reste : deux vraies coupures muettes de suite, dès les premières réponses d'un modèle, passent pour sa façon de
-  faire. Essais : « kua reprise coupee » et « kua reprise bornee ». Deux essais de Kilo, hors de notre suite, attendent encore l'arrêt muet après une connexion coupée :
+  faire. Essais : « kua reprise coupee » et « kua reprise bornee » ; `test/session/prompt.test.ts`, « loop continues when finish
+  is unknown », affirmait l'arrêt muet et attend maintenant la reprise. Deux essais de Kilo, hors de notre suite, attendent encore l'arrêt muet après une connexion coupée :
   `test/cli/run/run-process.test.ts`, « unknown stream finish ».
 - Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à

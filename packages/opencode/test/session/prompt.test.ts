@@ -1129,21 +1129,15 @@ it.instance("loop continues when finish is unknown", () =>
     yield* llm.text("second")
 
     const result = yield* prompt.loop({ sessionID: session.id })
-    // kilocode_change start - Kilo settles a finish-less response instead of
-    // continuing the prompt loop. Kilo preserves the AI SDK's unexpected
-    // provider finish reason as "other" (packages/llm/src/schema/ids.ts), which
-    // is a terminal finish for the loop-exit check in session/prompt.ts, and
-    // src/kilocode/session/processor.ts only retries genuinely incomplete
-    // responses through its bounded recover budget. The second queued reply is
-    // therefore never consumed and only one model call is made.
-    expect(yield* llm.calls).toBe(1)
-    expect(yield* llm.pending).toBe(1)
+    // kua_change: start - Kilo ended the turn here in silence, on an empty "other" reply; Kua asks again (src/kua/reponse-coupee.ts)
+    expect(yield* llm.calls).toBe(2)
+    expect(yield* llm.pending).toBe(0)
     expect(result.info.role).toBe("assistant")
     if (result.info.role === "assistant") {
-      expect(result.parts.some((part) => part.type === "text" && part.text === "second")).toBe(false)
-      expect(result.info.finish).toBe("other")
+      expect(result.parts.some((part) => part.type === "text" && part.text === "second")).toBe(true)
+      expect(result.info.finish).toBe("stop")
     }
-    // kilocode_change end
+    // kua_change: end
   }),
 )
 
