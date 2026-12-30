@@ -3,7 +3,7 @@
 // projet), `langue`, `debut`, `fin`. Réponses, en JSON :
 // - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer. Rien n'est parti non plus si le curseur touche une clé ;
 // - 200 `{"texte":"","pasLu":true}` : les fichiers de secrets du projet n'ont pas pu être lus, ou pas à temps. Rien n'est parti,
-//   et la même demande peut revenir. La première demande d'un projet attend cette lecture, 2 s au plus ; les suivantes, non ;
+//   et la même demande peut revenir. Tant qu'aucune lecture n'a réussi, chaque demande l'attend, 2 s au plus ; ensuite, plus aucune ;
 // - 400 `{"erreur":"demande"}`, 403 `{"erreur":"secrets"}` (fichier de secrets, ou chemin hors du projet),
 //   422 `{"erreur":"modele"}` (hors de Kua, inconnu, ou réflexion qui ne se coupe pas), 503 `{"erreur":"acces"}` (pas de
 //   jeton) : rien n'est parti ;
