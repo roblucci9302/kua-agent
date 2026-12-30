@@ -206,6 +206,8 @@ export function installerQuotidien3(banc) {
     juger(LIGNES_TEMOIN["agent-relire"][0], CHANGEMENT, recu ? "présent" : "absent", recu);
     const [apres, ensuite] = [readFileSync(fichier, "utf8"), changes(espace).join(" ; ")];
     juger("aucun fichier modifié", liste || "rien de changé", ensuite || "rien de changé", apres === avant && ensuite === liste);
+    const repli = await client.evaluer(`document.querySelector(".agent-manager-attribution-toggle")?.textContent ?? ""`);
+    juger("la consigne se déplie avec un bouton en français", "Voir la consigne", repli || "aucun bouton", repli === "Voir la consigne");
     await banc.releverTextes(client, "relecture dans le fil", SELECTEUR_FIL);
     await banc.imageDe(etat, contexte.options, "relecture");
     return resultats;

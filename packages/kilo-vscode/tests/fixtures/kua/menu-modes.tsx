@@ -37,7 +37,37 @@ const { createSignal } = await import("solid-js")
 const { render } = await import("solid-js/web")
 const { SessionContext } = await import("../../../webview-ui/src/context/session")
 const { LanguageContext } = await import("../../../webview-ui/src/context/language")
-const { ModeSwitcher } = await import("../../../webview-ui/src/components/shared/ModeSwitcher")
+const { ModeSwitcher, ModeSwitcherBase } = await import("../../../webview-ui/src/components/shared/ModeSwitcher")
+const { texteKua } = await import("../../../webview-ui/src/kua/textes")
+const { ORIGINES } = await import("../../../webview-ui/src/kua/agents-fournis")
+
+// Argument « textes » : ce que le menu dit de chaque mode, dessiné sur place (`portal={false}`).
+if (process.argv.includes("textes")) {
+  const agents = [
+    { name: "code", description: ORIGINES.code, native: true, mode: "primary" as const },
+    { name: "ask", description: ORIGINES.ask, native: true, mode: "primary" as const },
+    { name: "relecteur", description: "Reads my code.", mode: "primary" as const },
+  ]
+  const hote = document.createElement("div")
+  document.body.append(hote)
+  const francais = { locale: () => "fr", t: (cle: string) => texteKua("fr", cle) ?? cle }
+  render(
+    () => (
+      // as never : le menu ne lit que la traduction.
+      <LanguageContext.Provider value={francais as never}>
+        <ModeSwitcherBase agents={agents} value="code" onSelect={() => {}} portal={false} />
+      </LanguageContext.Provider>
+    ),
+    hote,
+  )
+  hote.querySelector("button")?.click()
+  await window.happyDOM.waitUntilComplete()
+  const dits = [...hote.querySelectorAll(".mode-switcher-item-desc")].map((ligne) => ligne.textContent)
+  const attendus = ["code", "ask"].map((nom) => texteKua("fr", `kua.agent.${nom}.description`))
+  assert(attendus.every((texte) => texte && !Object.values(ORIGINES).includes(texte)), "les textes français existent")
+  assert.deepEqual(dits, [...attendus, "Reads my code."], hote.innerHTML)
+  process.exit(0)
+}
 
 const session = {
   agents: () => [{ name: "code" }, { name: "ask" }, { name: "plan" }],
