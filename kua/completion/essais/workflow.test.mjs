@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import { DONNEES } from "../../vrai-modele/lancement.mjs"
+import { TAILLES } from "../fenetre/jeu.mjs"
 import { IMITEES } from "../verifier-faux.mjs"
 
 const lire = (chemin) => readFileSync(new URL(`../../../${chemin}`, import.meta.url), "utf8")
@@ -18,6 +19,9 @@ const deFournisseur = (fournisseur) => IMITEES.filter((nom) => DONNEES.choix[nom
 const LIGNE_CLE = `          CLE: \${{ inputs.modele == '${deFournisseur("anthropic").join()}' && secrets.ANTHROPIC_API_KEY || contains(fromJSON('${JSON.stringify(deFournisseur("openrouter"))}'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}\n`
 const GESTES = ["preparer", "temoin", "passerelle", "controler", "demander", "publier"]
 const VERIFIE = "Compte rendu verifie"
+const FENETRES = "Fenetres : la taille demandee est celle qui arrive"
+/** Les tailles de texte autour du curseur ; « cinquante » : les cinquante trous. */
+const LES_TAILLES = Object.keys(TAILLES)
 
 const sansCommentaires = (texte) => texte.split("\n").filter((ligne) => !/^\s*(#|$)/.test(ligne)).join("\n")
 const travauxDe = (net) => Object.fromEntries(net.split(/^jobs:\n/m)[1].split(/^ {2}(?=[a-z-]+:$)/m).filter(Boolean).map((texte) => [/^[a-z-]+/.exec(texte)[0], texte]))
@@ -34,6 +38,7 @@ function manquements(texte) {
   const travaux = travauxDe(net)
   const { faux = "", demander = "", juger = "" } = travaux
   const jugerFaux = travaux["juger-faux"] ?? ""
+  const jugerFenetre = travaux["juger-fenetre"] ?? ""
   const etapes = Object.values(travaux).flatMap(etapesDe)
 
   // Ce que tient tout workflow de Kua qui reçoit une clé (kua/vrai-modele/essais/workflow.test.mjs).
@@ -48,6 +53,10 @@ function manquements(texte) {
   exiger(!/continue-on-error|(always|failure|cancelled|success)\(/.test(net), "aucun échec avalé")
   exiger(/^ {8}default: faux$/m.test(net), "le faux par défaut")
   exiger(net.includes(`        options: [faux, ${IMITEES.join(", ")}]\n`) && net.includes(`        imite: [${IMITEES.join(", ")}]\n`), "une liste fermée, et chaque IA d'abord imitée")
+  exiger(net.includes(`        default: cinquante\n        type: choice\n        options: [cinquante, ${LES_TAILLES.map((taille) => `"${taille}"`).join(", ")}]\n`), "une taille par lancement, dans une liste fermée")
+  exiger(net.includes(`        taille: [cinquante]\n        include:\n${LES_TAILLES.map((taille) => `          - { imite: haiku, taille: "${taille}" }\n`).join("")}    runs-on:`), "les trois tailles d'abord imitées")
+  const refusIa = etapesDe(travaux.traduire).find((etape) => nomDe(etape) === "Fenetres : haiku seulement") ?? ""
+  exiger(/\[\[ "\$\{TAILLE\}" == cinquante \|\| "\$\{MODELE\}" == faux \|\| "\$\{MODELE\}" == haiku \]\] \|\| \{ echo "::error::.*"; exit 1; \}/.test(runDe(refusIa)) && !/^ {8}if:/m.test(refusIa), "haiku seul pour les fenêtres")
   exiger(/^concurrency:\n {2}group: kua-completion\n {2}cancel-in-progress: false$/m.test(net), "un seul lancement à la fois")
 
   const avecSecret = etapes.filter((etape) => /secrets/.test(etape))
@@ -67,8 +76,13 @@ function manquements(texte) {
     exiger(/^ {10}sparse-checkout: kua$/m.test(travail) && !/\b(npm|npx|bun|bunx)\b/.test(travail), "aucun paquet installé là où passe la clé")
   }
 
-  exiger(/^ {4}needs: faux$/m.test(jugerFaux) && /^ {4}needs: demander$/m.test(juger), "le jugement sur une autre machine, après")
+  exiger(/^ {4}needs: faux$/m.test(jugerFaux) && [juger, jugerFenetre].every((travail) => /^ {4}needs: demander$/m.test(travail)), "le jugement sur une autre machine, après")
   exiger([jugerFaux, juger].every((travail) => /run: sudo bash kua\/completion\/juger\.sh /.test(travail)) && !/juger\.(sh|mjs)/.test(faux + demander), "le code d'une IA jugé là seulement, et à part")
+  // Avant le contrôle des cinquante trous, dans le travail dont le payé attend le succès.
+  const fenetres = etapesDe(jugerFaux).findIndex((etape) => nomDe(etape) === FENETRES)
+  exiger(fenetres > 0 && LES_TAILLES.every((taille) => runDe(etapesDe(jugerFaux)[fenetres]).includes(taille)) && /fenetre\/verifier-faux\.mjs/.test(runDe(etapesDe(jugerFaux)[fenetres])) && !/^ {8}if:/m.test(etapesDe(jugerFaux)[fenetres]), "les trois tailles prouvées avant toute dépense")
+  exiger(/^ {4}needs: demander\n {4}if: \$\{\{ inputs\.taille == 'cinquante' \}\}$/m.test(juger) && /^ {4}needs: demander\n {4}if: \$\{\{ inputs\.taille != 'cinquante' \}\}$/m.test(jugerFenetre), "chaque jeu à son juge")
+  exiger(/fenetre\/juger\.mjs/.test(jugerFenetre) && !/juger\.sh|setup-bun|completion\/juger\.mjs|sudo/.test(jugerFenetre), "les fenêtres jugées sans rien exécuter")
   exiger(etapes.filter((etape) => nomDe(etape) === VERIFIE).length === 1 && nomDe(etapesDe(jugerFaux).at(-1)) === VERIFIE && /verifier-faux\.mjs/.test(etapesDe(jugerFaux).at(-1)), "l'étape lue par la fiche, une fois, sous son nom exact")
   exiger(!/\(pass\)/.test(net), "la ligne lue par la fiche ne vient que du contrôle")
   return refus
@@ -88,6 +102,13 @@ for (const [regle, de, vers] of [
   ["aucun échec avalé", "    if: ${{ inputs.modele != 'faux'", "    if: ${{ always() && inputs.modele != 'faux'"],
   ["le faux par défaut", "default: faux", "default: haiku"],
   ["une liste fermée, et chaque IA d'abord imitée", "        imite: [haiku, luna, qwen-flash, codestral]", "        imite: [haiku, luna, qwen-flash]"],
+  ["une taille par lancement, dans une liste fermée", '"3000+1000", "1500+500"]', '"3000+1000"]'],
+  ["les trois tailles d'abord imitées", '          - { imite: haiku, taille: "1500+500" }\n', ""],
+  ["haiku seul pour les fenêtres", '"${MODELE}" == haiku ]]', '"${MODELE}" != codestral ]]'],
+  ["les trois tailles prouvées avant toute dépense", "fenetre/verifier-faux.mjs", "fenetre/comparer.mjs"],
+  ["les trois tailles prouvées avant toute dépense", `      - name: "${FENETRES}"\n`, `      - name: "${FENETRES}"\n        if: \${{ inputs.taille != 'cinquante' }}\n`],
+  ["chaque jeu à son juge", "    if: ${{ inputs.taille != 'cinquante' }}\n", ""],
+  ["les fenêtres jugées sans rien exécuter", "node kua/completion/fenetre/juger.mjs", "sudo bash kua/completion/juger.sh"],
   ["un seul lancement à la fois", "  group: kua-completion\n", "  group: kua-completion-${{ github.run_id }}\n"],
   ["la clé dans la seule étape de la passerelle", "secrets.OPENROUTER_API_KEY", "secrets.ANTHROPIC_API_KEY"],
   ["la clé dans la seule étape de la passerelle", "          IMITE: ${{ matrix.imite }}\n", "          IMITE: ${{ matrix.imite }}\n          CLE: ${{ secrets.OPENROUTER_API_KEY }}\n"],
@@ -131,4 +152,15 @@ test("0,10 $ au plus, la réserve gardée sur la clé, et aucune demande sans la
   for (const reglage of ["KUA_PLAFOND_JOUR_DOLLARS=${PLAFOND}", "KUA_PLAFOND_COMPTE_DOLLARS=${PLAFOND}", "KUA_BANC_PLANCHER_DOLLARS=${PLANCHER}"]) assert.ok(machine.includes(`"${reglage}"`), reglage)
   const demander = /^demander\(\) \{\n[^]*?^\}/m.exec(machine)[0]
   assert.ok(demander.indexOf('[[ -e "${PRIVE}/controle-bon" ]] || echec') > 0 && demander.indexOf("controle-bon") < demander.indexOf("demander.mjs"))
+})
+
+test("fenêtres : la machine n'accepte que les tailles du jeu, et haiku seul", () => {
+  const machine = lire("kua/completion/machine.sh")
+  const controle = /^verifier_taille\(\) \{[^]*?^\}/m.exec(machine)?.[0] ?? ""
+  assert.ok(controle.includes(`    ${LES_TAILLES.join(" | ")}) [[ "$2" == haiku ]] || echec `), "liste des tailles")
+  assert.match(controle, /^ {4}cinquante\) ;;$/m)
+  assert.match(controle, /^ {4}\*\) echec /m)
+  for (const geste of ["passerelle", "demander"]) assert.match(new RegExp(`^${geste}\\(\\) \\{\\n[^]*?^\\}`, "m").exec(machine)[0], /verifier_taille /, geste)
+  // Le genre vient de la passerelle lancée, pas de l'étape : un compte rendu du faux ne passe pas pour une mesure.
+  assert.match(machine, /printf '%s' "\$\{genre\}" > "\$\{PRIVE\}\/genre"/)
 })
