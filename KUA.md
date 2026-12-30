@@ -600,6 +600,10 @@ Ajouté :
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
   zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits, une liste reformulée, le même fichier relu ailleurs) arrêtent le tour (essais
   `test/kua/longs-travaux.test.ts`).
+- Résumé coupé en route : une moitié de résumé était gardée comme mémoire entière de la conversation. Dans
+  `session/processor.ts` (`kua_change`), un résumé perdu (`src/kua/reponse-coupee.ts`) est refait depuis le début, par la reprise
+  des réponses vides de Kilo et dans ses deux essais ; ensuite une erreur se voit et la conversation reste entière. Essais :
+  « kua resume coupe ».
 - Résumé fidèle : une sortie coupée pour le résumé le dit exactement, et l'IA qui résume apprend quelles étapes sont gardées
   après lui, avec leurs appels (`src/kua/resume-fidele.ts`, appelé par `session/compaction.ts`, `session/message-v2.ts` et
   `kilocode/session/compaction-chunks.ts`). Essai de Kilo adapté : `session/message-v2.test.ts` (texte de la coupure).

@@ -39,7 +39,7 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
 import { lireLaPerte } from "@/kua/fin-annoncee" // kua_change
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
-import { annonceSesFins, estPassagere, type Perte } from "@/kua/reponse-coupee" // kua_change
+import { annonceSesFins, estPassagere, perteARattraper, type Perte } from "@/kua/reponse-coupee" // kua_change
 import { ouvrirLaPorte } from "@/kua/secrets-projet" // kua_change
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
@@ -171,7 +171,11 @@ const layer = Layer.effect(
       const secrets = yield* ouvrirLaPorte(input.assistantMessage.id) // kua_change
       const ac = new AbortController() // kilocode_change — abort controller for offline handler
       let attempt = KiloSessionProcessor.attempt() // kilocode_change
-      let perte: Perte | undefined // kua_change: the reply was lost on the way
+      // kua_change: start - the reply was lost on the way; a summary uses no tool, so it is asked again from scratch
+      let perte: Perte | undefined
+      const estUnResume = input.assistantMessage.summary === true
+      let resumePerdu = false
+      // kua_change: end
       const illisibles = new Set<SessionV1.ToolPart["id"]>() // kua_change: calls whose input was cut, never run
 
       // kilocode_change start
@@ -796,7 +800,7 @@ const layer = Layer.effect(
             if (sorte) perte = { muette: sorte === "muette" }
             else annonceSesFins(ctx.assistantMessage)
             const providerError =
-              !(perte && input.reprendre?.()) && KiloSessionProcessor.providerFinishError(ctx.assistantMessage)
+              !(perte && (estUnResume || input.reprendre?.())) && KiloSessionProcessor.providerFinishError(ctx.assistantMessage)
             // kua_change: end
             if (providerError) {
               yield* events.publish(Session.Event.Error, {
@@ -1173,9 +1177,25 @@ const layer = Layer.effect(
                 ))
                   baseline.add(part.id)
                 attempt = KiloSessionProcessor.attempt()
-                yield* request()
+                // kua_change: start - half a summary would pass for the whole memory of the conversation
+                if (!estUnResume) return yield* request()
+                yield* request().pipe(
+                  Effect.catch((e) => {
+                    const error = parse(e)
+                    if (!estPassagere(e, error, attempt)) return Effect.fail(e)
+                    return Effect.sync(() => {
+                      perte = { error }
+                    })
+                  }),
+                )
+                const parts = yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
+                  Effect.provideService(Database.Service, database),
+                )
+                resumePerdu = perteARattraper(perte, ctx.assistantMessage, parts) !== undefined
+                // kua_change: end
               }),
               replayable: () =>
+                resumePerdu || // kua_change
                 KiloSessionProcessor.replayable({
                   finish: attempt.finish,
                   text: attempt.text,
