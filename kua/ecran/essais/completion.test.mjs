@@ -74,7 +74,7 @@ for (const [nom, defaut] of Object.entries({
  * `parait(fichier)`. Tab l'ajoute au fichier, Cmd+S le pose sur le « disque ».
  */
 function fauxKua({
-  part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== FICHIERS.secrets, fauxRepond = true, descend = true,
+  part = (f) => f !== FICHIERS.secrets, parait = (f) => f !== FICHIERS.secrets, fauxRepond = true, descend = true, perdues = 0,
   masque = (envoi) => envoi, muet = () => false, affiche = "En pause. Reprise à 15:04.",
 } = {}) {
   const journal = [];
@@ -114,7 +114,7 @@ function fauxKua({
       if (params.key === "p") saisie = "";
       if (params.key === "s") disque[actif] = texte[actif];
       if (params.key === "Enter") [actif, saisie, gris, enTete] = [saisie, null, "", true];
-      if (params.key === "ArrowDown" && descend) enTete = false;
+      if (params.key === "ArrowDown" && descend && perdues-- <= 0) enTete = false;
       if (params.key === "Tab") [texte[actif], gris] = [texte[actif] + gris, ""];
     },
     evaluer: async (expression) => (expression.includes("ghost-text") ? gris : true),
@@ -185,8 +185,14 @@ test("le parcours completion-secrets : rouge si le .env part, et rouge sans tém
 
 test("le curseur pas à la fin du fichier : rien n'est tapé, le banc ne conclut pas", async () => {
   const kua = fauxKua({ descend: false });
-  await assert.rejects(enSilence(() => kua.jouer(false)), /pas pu vérifier.*curseur/);
+  await assert.rejects(enSilence(() => kua.jouer(false)), /pas pu vérifier.*curseur.*lu : /);
   assert.deepEqual(kua.tapes, []);
+});
+
+test("une touche perdue pendant que le fichier se rouvre : le geste est refait, et rien n'est tapé avant la fin du fichier", async () => {
+  const kua = fauxKua({ perdues: 2 });
+  assert.ok(await vert(() => kua.jouer(false)));
+  assert.deepEqual(kua.tapes, [[FICHIERS.ordinaire, LIGNES[0]]]);
 });
 
 test("sans réponse de la fausse IA, le banc ne conclut pas", async () => {
