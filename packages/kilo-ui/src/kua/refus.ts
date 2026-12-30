@@ -36,6 +36,9 @@ const DISPARU = /This command was not run: the folder "(.*)" it runs in no longe
 /** L'agent demande un outil qu'il n'a pas : le mode le lui retire, ou il n'existe pas (`NoSuchToolError`, paquet `ai`). */
 const OUTIL_ABSENT = /^Model tried to call unavailable tool '([^']+)'\. /
 
+/** Interdite par une règle : celle du mode (« Plan » ne modifie rien), du projet ou de l'utilisateur (`DeniedError`). */
+const INTERDITE = "The user has specified a rule which prevents you from using this specific tool call."
+
 /** Arrêtés avec les autres, par Stop ou par un refus (opencode/src/tool/task.ts et session/processor.ts). */
 const ARRETES: Readonly<Record<string, string>> = {
   "Task cancelled by the user": "arrete.agent",
@@ -64,6 +67,7 @@ function lire(erreur: string): Lu | undefined {
   if (dossier !== undefined) return ["disparu", { dossier }]
   const outil = OUTIL_ABSENT.exec(erreur)?.[1]
   if (outil !== undefined) return ["outil", { outil }]
+  if (erreur.startsWith(INTERDITE)) return ["regle"]
   const arrete = ARRETES[erreur]
   if (arrete !== undefined) return [arrete]
   const refus = REFUS.exec(erreur)
