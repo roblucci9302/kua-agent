@@ -186,6 +186,28 @@ describe("kua sans accord : ecran", () => {
     }
   })
 
+  it("une règle interdit l'action : la carte le dit en une phrase, sans montrer les règles", async () => {
+    const { formeDuRefus, traduireRefus } = await import("../../../../kilo-ui/src/kua/refus")
+    const { DeniedError } = await import("../../../../core/src/v1/permission")
+    const t = (langue: string) => (cle: string) => texteKua(langue, cle) ?? cle
+    const erreur = new DeniedError({ ruleset: [{ permission: "edit", pattern: "*", action: "deny" }] }).message
+    expect(traduireRefus(erreur, t("fr"))).toBe("Une règle interdit cette action ici. Rien n'a été fait.")
+    expect(traduireRefus(erreur, t("en"))).toBe("A rule forbids this action here. Nothing was done.")
+    expect(formeDuRefus(erreur)).toBeUndefined()
+  })
+
+  it("le compte des questions et la flèche qui les replie se disent dans la langue affichée", async () => {
+    expect(texteKua("fr", "question.summary")).toBe("Question {{n}} sur {{total}}")
+    expect(texteKua("en", "question.summary")).toBe("Question {{n}} of {{total}}")
+    const vue = await Bun.file(new URL("../../../webview-ui/src/components/chat/QuestionDock.tsx", import.meta.url)).text()
+    expect(vue).not.toMatch(/"(Expand|Collapse)"/)
+    for (const cle of ["kua.question.deplier", "kua.question.replier"]) {
+      expect(vue).toContain(`"${cle}"`)
+      expect(texteKua("fr", cle)).toBeString()
+      expect(texteKua("en", cle)).toBeString()
+    }
+  })
+
   it("un serveur qui survit à Kua : la carte dit qu'il garde cet accès", async () => {
     await jouerCarte("carte-sortie", ["persistant"])
     for (const persistant of [false, "oui", undefined])
