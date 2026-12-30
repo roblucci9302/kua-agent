@@ -1013,6 +1013,14 @@ Modifié :
     dans `AutocompleteInlineCompletionProvider.ts`, trois champs passent de `private` à `protected`, et la frappe couverte par une
     demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement). Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
+  - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`),
+    montré seulement si la complétion est enregistrée : interrupteur (allumé d'office), pause (10 min, 1 h, ou jusqu'à la
+    fermeture de la fenêtre), extensions et noms de fichiers écartés (casse ignorée, nom écrit et nom réel), phrase d'état
+    (limite 402, fournisseur fermé 424, aucun modèle). Choix gardés dans `globalState`, jamais dans les réglages du projet ;
+    illisible : réglage d'office, sauf l'interrupteur (éteint). Coupée, rien n'est demandé, pas même le choix du modèle, et
+    rien n'est montré. État et jugement : `src/kua/completion-reglages.ts` ; messages : `completion-messages.ts`. Écarts chez
+    Kilo (`kua_change`) : un aiguillage dans `services/autocomplete/settings.ts`, l'onglet dans `Settings.tsx`, les deux
+    types de messages de la page. L'onglet n'est pas dans la recherche des Réglages. Essais : groupe « kua completion reglages ».
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion

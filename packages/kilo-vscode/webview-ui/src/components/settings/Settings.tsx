@@ -32,6 +32,7 @@ import SettingsSearchResults from "./SettingsSearchResults"
 import { SETTINGS_TABS, type SettingsTab } from "./settings-search"
 import { useSettingsSearch } from "./useSettingsSearch"
 import { ongletReglages, ongletRetire } from "../../kua/reglages" // kua_change: onglets que Kua n'a pas (M4b-3)
+import { CompletionTab, useCompletionKua } from "../../kua/CompletionTab" // kua_change: la complétion de Kua
 import { ProjectBranchDialog } from "../../../agent-manager/ProjectBranchDialog"
 
 const DisplayTab = lazy(() => import("./DisplayTab"))
@@ -282,6 +283,10 @@ const Settings: Component<SettingsProps> = (props) => {
   const session = useSession()
   const [active, setActive] = createSignal(ongletReglages(props.tab ?? "models")) // kua_change: onglet retiré
   const [errorExpanded, setErrorExpanded] = createSignal(false)
+  // kua_change: start - l'onglet « Complétion », seulement si elle est enregistrée ; gardé le temps de la réponse
+  const completion = useCompletionKua()
+  const avecCompletion = () => completion()?.presente ?? active() === "completion"
+  // kua_change: end
   // Keep requested tabs registered while config loads so Tabs does not reset them to Models.
   const indexing = createMemo(
     () => features().indexing || (loading() && (active() === "indexing" || props.tab === "indexing")),
@@ -460,6 +465,13 @@ const Settings: Component<SettingsProps> = (props) => {
               <span class="label">{language.t("settings.autocomplete.title")}</span>
             </Tabs.Trigger>
           </Show>
+          {/* kua_change: la complétion de Kua */}
+          <Show when={avecCompletion()}>
+            <Tabs.Trigger value="completion" aria-label={language.t("kua.completion.titre")}>
+              <Icon name="code-lines" />
+              <span class="label">{language.t("kua.completion.titre")}</span>
+            </Tabs.Trigger>
+          </Show>
           <Tabs.Trigger value="notifications" aria-label={language.t("settings.notifications.title")}>
             <Icon name="circle-check" />
             <span class="label">{language.t("settings.notifications.title")}</span>
@@ -545,6 +557,13 @@ const Settings: Component<SettingsProps> = (props) => {
           <Tabs.Content value="autocomplete">
             <h3>{language.t("settings.autocomplete.title")}</h3>
             <AutocompleteTab onNavigateToModels={() => onTabChange("models")} />
+          </Tabs.Content>
+        </Show>
+        {/* kua_change: la complétion de Kua */}
+        <Show when={avecCompletion()}>
+          <Tabs.Content value="completion">
+            <h3>{language.t("kua.completion.titre")}</h3>
+            <CompletionTab etat={completion()} />
           </Tabs.Content>
         </Show>
         <Tabs.Content value="notifications">

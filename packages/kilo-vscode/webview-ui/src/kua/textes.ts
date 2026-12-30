@@ -736,6 +736,62 @@ const COMPTES: Record<Langue, Record<string, string>> = {
   },
 }
 
+// L'onglet « Complétion » des Réglages (kua/CompletionTab.tsx).
+const COMPLETION: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.completion.titre": "Complétion",
+    "kua.completion.proposer.titre": "Proposer la suite pendant la frappe",
+    "kua.completion.proposer.aide":
+      "Tab accepte la proposition, Échap la refuse. Pour n'en prendre qu'un mot : ⌘ + flèche droite sur Mac, Ctrl + flèche droite sur Windows et Linux.",
+    "kua.completion.pause.titre": "Pause",
+    "kua.completion.pause.aide": "Kua ne propose rien pendant ce temps.",
+    "kua.completion.pause.10min": "10 minutes",
+    "kua.completion.pause.1h": "1 heure",
+    "kua.completion.pause.fenetre": "Jusqu'à la fermeture de cette fenêtre",
+    "kua.completion.pause.jusqua": "En pause. Reprise à {{heure}}.",
+    "kua.completion.pause.fermeture": "En pause jusqu'à la fermeture de cette fenêtre.",
+    "kua.completion.reprendre": "Reprendre maintenant",
+    "kua.completion.ecartes.titre": "Pas dans ces fichiers",
+    "kua.completion.ecartes.aide": "Une extension (.md) ou un nom de fichier (Dockerfile).",
+    "kua.completion.ecartes.refus": "Écris une extension comme .md ou un nom de fichier, sans dossier ni étoile.",
+    "kua.completion.ecartes.ajouter": "Ajouter",
+    "kua.completion.ecartes.retirer": "Retirer",
+    "kua.completion.ecartes.retirerNom": "Retirer {{nom}}",
+    "kua.completion.etat.limite":
+      "Tu as atteint ta limite : Kua ne propose rien pour l'instant. Il réessaie à ta première frappe après {{heure}}.",
+    "kua.completion.etat.ferme":
+      "Chez Kua, le service qui écrit la suite est fermé ou ne répond pas. Kua réessaie à ta première frappe après {{heure}}.",
+    "kua.completion.etat.modele":
+      "Aucun modèle ne convient pour proposer la suite. Kua réessaie à ta prochaine frappe, et propose dès qu'un modèle convient.",
+  },
+  en: {
+    "kua.completion.titre": "Completion",
+    "kua.completion.proposer.titre": "Suggest what comes next as you type",
+    "kua.completion.proposer.aide":
+      "Tab accepts the suggestion, Escape dismisses it. To take a single word: ⌘ + Right arrow on Mac, Ctrl + Right arrow on Windows and Linux.",
+    "kua.completion.pause.titre": "Pause",
+    "kua.completion.pause.aide": "Kua suggests nothing during that time.",
+    "kua.completion.pause.10min": "10 minutes",
+    "kua.completion.pause.1h": "1 hour",
+    "kua.completion.pause.fenetre": "Until this window closes",
+    "kua.completion.pause.jusqua": "Paused. Resumes at {{heure}}.",
+    "kua.completion.pause.fermeture": "Paused until this window closes.",
+    "kua.completion.reprendre": "Resume now",
+    "kua.completion.ecartes.titre": "Not in these files",
+    "kua.completion.ecartes.aide": "An extension (.md) or a file name (Dockerfile).",
+    "kua.completion.ecartes.refus": "Type an extension such as .md or a file name, without folder or asterisk.",
+    "kua.completion.ecartes.ajouter": "Add",
+    "kua.completion.ecartes.retirer": "Remove",
+    "kua.completion.ecartes.retirerNom": "Remove {{nom}}",
+    "kua.completion.etat.limite":
+      "You've reached your limit, so Kua suggests nothing for now. It tries again on your first keystroke after {{heure}}.",
+    "kua.completion.etat.ferme":
+      "At Kua, the service that writes suggestions is closed or not answering. Kua tries again on your first keystroke after {{heure}}.",
+    "kua.completion.etat.modele":
+      "No model is suited to suggestions. Kua tries again on your next keystroke, and suggests as soon as a model fits.",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
@@ -766,6 +822,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUSER.fr,
     ...insecables(COMPTES.fr),
     ...insecables(REGLAGES.fr),
+    ...insecables(COMPLETION.fr),
   },
   en: {
     ...COMMANDE.en,
@@ -793,6 +850,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUSER.en,
     ...COMPTES.en,
     ...REGLAGES.en,
+    ...COMPLETION.en,
   },
 }
 

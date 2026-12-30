@@ -7,6 +7,9 @@
 // jamais un extrait d'un autre ni le presse-papiers, et rien vers le service de Kilo. Son gestionnaire (barre d'état, commande
 // manuelle, mesure d'audience, crédits) n'est pas créé.
 //
+// Les Réglages (completion-reglages.ts) la coupent : éteinte, en pause ou sur un fichier écarté, rien n'est demandé au
+// moteur et rien n'est montré.
+//
 // Éteinte : seul le banc d'écran l'allume, par `KUA_COMPLETION=banc` dans l'environnement de l'éditeur, qu'un projet ne peut
 // pas poser. La constante `AUTOCOMPLETION` (autocompletion.ts), que la vue lit aussi, reste à `false`.
 import { realpathSync } from "node:fs"
@@ -30,6 +33,8 @@ import type { KiloConnectionService } from "../services/cli-backend"
 import { Places, Silences } from "./completion-cadence"
 import type { Place, Silence } from "./completion-cadence"
 import { estIgnore } from "./completion-ignores"
+import { annoncerCompletion } from "./completion-messages"
+import { ReglagesCompletion } from "./completion-reglages"
 import { estCheminDeSecrets } from "./completion-secrets"
 import { FOURNISSEUR_KUA } from "./modeles"
 
@@ -57,11 +62,11 @@ async function cheminPermis(racine: string, fichier: string): Promise<string | u
 }
 
 /** Le contrôle de Kilo (.gitignore, .kilocodeignore) suit les liens du fichier, pas ceux du projet : on les suit pour lui. */
-function dossierReel(dossier: string) {
+function cheminReel(chemin: string) {
   try {
-    return realpathSync(dossier)
+    return realpathSync(chemin)
   } catch {
-    return dossier
+    return chemin
   }
 }
 
@@ -117,9 +122,10 @@ class Completion extends AutocompleteInlineCompletionProvider {
     contexte: vscode.ExtensionContext,
     private readonly connexion: KiloConnectionService,
     private readonly racine: string,
+    private readonly reglages: ReglagesCompletion,
   ) {
     const toujours = () => ({ enableAutoTrigger: true })
-    super(contexte, FOURNISSEUR_KUA, connexion, () => {}, toujours, dossierReel(racine))
+    super(contexte, FOURNISSEUR_KUA, connexion, () => {}, toujours, cheminReel(racine))
     // Ces trois-là relisent les fichiers visités et modifiés, pour des extraits que nous ne joignons pas.
     this.contextService?.dispose()
     this.recentlyVisitedRangesService.dispose()
@@ -127,7 +133,14 @@ class Completion extends AutocompleteInlineCompletionProvider {
   }
 
   private async permettre(fichier: string) {
-    return vscode.workspace.isTrusted ? cheminPermis(this.racine, fichier) : undefined
+    if (!vscode.workspace.isTrusted) return undefined
+    const chemin = await cheminPermis(this.racine, fichier)
+    return this.choisie(fichier) ? chemin : undefined
+  }
+
+  /** Les Réglages de l'utilisateur, relus à chaque fois. */
+  private choisie(fichier: string) {
+    return this.reglages.permet(fichier, cheminReel(fichier))
   }
 
   override async provideInlineCompletionItems(
@@ -141,7 +154,9 @@ class Completion extends AutocompleteInlineCompletionProvider {
     // Noté avant toute attente : les frappes se suivent dans l'ordre.
     this.curseur = { scope: autocompleteScope(document), ...extractPrefixSuffix(document, position) }
     if ((await this.permettre(document.uri.fsPath)) === undefined) return []
-    return super.provideInlineCompletionItems(document, position, contexte, jeton)
+    const rendu = await super.provideInlineCompletionItems(document, position, contexte, jeton)
+    // Une réponse partie avant une coupure n'est pas montrée.
+    return this.choisie(document.uri.fsPath) ? rendu : []
   }
 
   /** Le fichier en cours, et rien d'autre. */
@@ -220,6 +235,7 @@ class Completion extends AutocompleteInlineCompletionProvider {
       if (text === undefined) return oublier()
       this.recordLatency(performance.now() - depart)
       if (tour === silences.tour) this.backoff.success()
+      if (!this.choisie(prompt.autocompleteInput.filepath)) return oublier()
       if (!place.estPerimee()) this.updateSuggestions({ text, scope, prefix, suffix })
     } catch (erreur) {
       oublier()
@@ -237,6 +253,8 @@ class Completion extends AutocompleteInlineCompletionProvider {
     // Lu d'abord : sans moteur, demander un client le relancerait.
     const serveur = this.connexion.getServerConfig()
     if (!serveur) return undefined
+    // Coupée pendant le délai de frappe : pas même le choix du modèle.
+    if (!this.choisie(prompt.autocompleteInput.filepath)) return undefined
     const signal = AbortSignal.timeout(BORNE_MS)
     const modele = await this.modele(signal)
     if (!modele) return undefined
@@ -290,7 +308,12 @@ export async function enregistrerCompletion(
   if (process.env.KUA_COMPLETION !== ALLUMEE) return
   const racine = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!racine) return
-  const fournisseur = new Completion(contexte, connexion, racine)
+  const reglages = new ReglagesCompletion(contexte.globalState)
+  const fournisseur = new Completion(contexte, connexion, racine, reglages)
+  const sansModele = () =>
+    connexion.getConnectionState() === "connected" &&
+    connexion.kuaAcces.pourCompletion().length === 0 &&
+    connexion.kuaAcces.etat().kuaPanne === undefined
   const reprendre = () => {
     silences.lever()
     fournisseur.oublierLEnvoi()
@@ -300,6 +323,7 @@ export async function enregistrerCompletion(
   silences.lever()
   contexte.subscriptions.push(
     fournisseur,
+    annoncerCompletion({ reglages, silence: silenceDeLaCompletion, sansModele }),
     vscode.languages.registerInlineCompletionItemProvider({ scheme: "file" }, fournisseur),
     // Le moteur repart, ou relit ses modèles après une connexion : une panne d'avant ne compte plus.
     { dispose: connexion.onStateChange(reprendre) },
