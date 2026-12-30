@@ -404,7 +404,9 @@ Ajouté :
   Les clés écrites dans un fichier ordinaire sont masquées avant l'envoi (`completion-cles.ts`, pur) : à leur début connu, par
   voisinage, mot de passe d'une adresse (même sans son arobase), bloc de clé privée, et valeurs déjà lues dans les fichiers de
   secrets du projet (`porteDeLaFrappe`, `secrets-projet.ts`). Curseur dans une clé, ou réponse qui montre la marque : rien à
-  proposer. Rien ne part avant la fin du premier parcours du projet, ni après un parcours en panne ; la frappe suivante réessaie.
+  proposer. La première demande d'un projet attend que ses fichiers de secrets soient lus, 2 s au plus, puis part masquée ; ensuite, la
+  relecture se fait en fond. Rien ne part avant la fin d'une première lecture réussie, ni après une lecture en panne ou trop
+  lente : la réponse le dit (`pasLu`), l'éditeur ne la garde pas, et la frappe suivante réessaie.
   Le parcours se refait au plus toutes les 30 s, un fichier connu se relit à chaque demande. L'agent garde son masquage à lui.
   Le voisinage est la même règle dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne, même coupée
   par un formateur (six lignes au plus), et la ligne `value` ou `default` qui suit dans son bloc ou un bloc voisin (quarante au plus). La valeur par défaut
