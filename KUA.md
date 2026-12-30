@@ -407,13 +407,15 @@ Ajouté :
   proposer. Rien ne part avant la fin du premier parcours du projet, ni après un parcours en panne ; la frappe suivante réessaie.
   Le parcours se refait au plus toutes les 30 s, un fichier connu se relit à chaque demande. L'agent garde son masquage à lui.
   Le voisinage est la même règle dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne, même coupée
-  par un formateur (six lignes au plus), et la ligne `value` ou `default` de son bloc (quarante au plus). La valeur par défaut
+  par un formateur (six lignes au plus), et la ligne `value` ou `default` qui suit dans son bloc ou un bloc voisin (quarante au plus). La valeur par défaut
   d'un gabarit (`${NOM:-…}`) se juge comme une valeur. Entre guillemets et donnée à ce nom, la valeur est masquée si elle a
   l'air d'un secret ; sinon il en faut plus, pour laisser les identifiants, propriétés, chemins, versions et nombres du code.
   **Limites connues** : passent un mot de passe court ou sans chiffre ; un secret de forme inconnue, ou dont aucun nom parlant
   n'est sur la ligne (nom dans une autre langue) ; une clé à peine commencée ; sans guillemets, une valeur qui se lit comme un
   identifiant ou du code, ou qui porte des parenthèses, crochets ou barres inverses ; un mot de passe fait d'un mot, donné à
-  travers un appel ou une condition ; dans un gabarit, une valeur par défaut faite d'une expression. Les bornes du parcours
+  travers un appel ou une condition ; dans un gabarit, une valeur par défaut faite d'une expression ;
+  les éléments d'une liste écrite sur plusieurs lignes, après le premier ; une condition coupée avant son signe ; un commentaire
+  entre le nom et sa valeur ; une valeur écrite avant son nom. Les bornes du parcours
   sont celles de l'agent (« Secrets masqués »). À tort : 3 fichiers sur 6 736 au 30/12/2026, un libellé comparé à un jeton et un pseudonyme.
   Essais : `completion.test.ts`, `completion-cles.test.ts` (dont la mesure des masquages à tort sur ce dépôt), `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
@@ -576,7 +578,8 @@ Ajouté :
   `browser-network`.
 - Réponse coupée par sa longueur maximale : `packages/opencode/src/kua/reponse-coupee.ts`, appelé par `session/prompt.ts`
   (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
-  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
+  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste si tout échoue, traduit à l'affichage
+  (`kilo-ui/src/kua/coupure.ts`).
 - Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
   zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits, une liste reformulée, le même fichier relu ailleurs) arrêtent le tour (essais
@@ -2166,3 +2169,9 @@ revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Ki
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
 `core/src/ripgrep/binary.ts` est celle de `RG_VERSION` de `kua/construire-extension.sh` (sinon changer version et empreinte), puis
 reconstruire et réassembler.
+
+- Textes restés en anglais ou mal accordés (essais `tests/unit/kua/textes-restants.test.ts`), écarts `kua_change` :
+  `context/language.tsx` passe le compte à `modeleKua` (« 1 fichier modifié », clés `kua.un.<clé>`) ; `ChatView.tsx`
+  (info-bulle des modifications) ; `diff/DiffViewerProvider.ts` (titre de la vue) ; `kilo-ui/src/components/diff.tsx`
+  (lignes repliées, écrites en dur par `@pierre/diffs` : remplacées à l'affichage par `kua/separateurs.ts`) ;
+  `kilo-ui/src/components/message-part.tsx` (réponse coupée, `kua/coupure.ts`).

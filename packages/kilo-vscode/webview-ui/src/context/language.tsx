@@ -139,7 +139,7 @@ export const LanguageProvider: ParentComponent<LanguageProviderProps> = (props) 
     // kua_change: start - textes de Kua d'abord, noms filtrés sur le modèle, avant l'insertion des paramètres
     // La règle d'un accord a sa phrase selon l'action et le motif (kua/regle.ts)
     const cle = key === "ui.approval.rule" && params ? cleRegle(params) : key
-    const text = modeleKua(locale(), cle, dict(), english)
+    const text = modeleKua(locale(), cle, dict(), english, params?.count)
     return text === undefined ? String(key) : resolveTemplate(text, params)
     // kua_change: end
   }

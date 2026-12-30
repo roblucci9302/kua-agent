@@ -10,6 +10,8 @@ import {
 import { createMediaQuery } from "@solid-primitives/media"
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup, splitProps, untrack } from "solid-js"
 import { createDefaultOptions, type DiffHandle, type DiffProps, styleVariables } from "../pierre"
+import { useI18n } from "../context/i18n" // kua_change
+import { suivreSeparateurs } from "../kua/separateurs" // kua_change
 import { capture } from "../pierre/scroll"
 import { acquireVirtualizer, virtualMetrics } from "@opencode-ai/ui/pierre/virtualizer"
 import { getWorkerPool } from "@opencode-ai/ui/pierre/worker"
@@ -360,9 +362,15 @@ export function Diff<T>(props: DiffProps<T>) {
 
   // Patch Pierre shadow styles for Kilo-specific layout and contrast tweaks.
   let separatorPatchSheet: CSSStyleSheet | null = null
+  // kua_change: « N unmodified lines » dans la langue de l'utilisateur.
+  const i18n = useI18n()
+  const separateurs = suivreSeparateurs(() => i18n.t)
+  onCleanup(separateurs.arreter)
+
   const patchSeparatorLayout = () => {
     const root = getRoot()
     if (!root) return
+    separateurs.suivre(root) // kua_change
     if (!separatorPatchSheet) {
       separatorPatchSheet = new CSSStyleSheet()
       separatorPatchSheet.replaceSync(

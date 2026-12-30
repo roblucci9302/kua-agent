@@ -36,6 +36,7 @@ import { pollBackgroundJobs } from "./background-jobs"
 import { showTabStrip } from "../../utils/local-tabs"
 import { forcesExternalBrowser } from "../../utils/link-modifier"
 import type { WorktreeReference } from "../../hooks/file-mention-utils"
+import { texteKua } from "../../kua/textes" // kua_change
 
 interface ChatViewProps {
   projectId?: string
@@ -253,11 +254,11 @@ export const ChatView: Component<ChatViewProps> = (props) => {
     if (!stats?.files) return language.t("sidebar.session.showChanges.tooltip.empty")
     return (
       <span class="session-changes-tooltip">
-        <span>{stats.files === 1 ? "1 file changed" : `${stats.files} files changed`}</span>
+        <span>{language.t("session.review.filesChanged", { count: stats.files }) /* kua_change */}</span>
         <span class="session-changes-tooltip-separator">·</span>
         <span class="session-diff-add">+{stats.additions}</span>
         <span class="session-diff-del">-{stats.deletions}</span>
-        <span>Open the changes view.</span>
+        <span>{texteKua(language.locale(), "kua.modifs.ouvrir") /* kua_change */}</span>
       </span>
     )
   }
