@@ -1,4 +1,5 @@
 import type { MessageConnexion } from "../../../../src/kua/compte-etat" // kua_change
+import type { MessageCompletion } from "../../../../src/kua/completion-reglages" // kua_change
 import type { InstallMarketplaceItemOptions, MarketplaceItem } from "../marketplace"
 import type { FileAttachment } from "./parts"
 import type { MessageLoadMode } from "./sessions"
@@ -2021,6 +2022,7 @@ export type WebviewMessage =
   | KuaRelireModelesRequest // kua_change
   | KuaConnexionRequest // kua_change
   | KuaArriereRequest // kua_change
+  | MessageCompletion // kua_change: les Réglages de la complétion
   | ReloadRequest
   | OpenSubAgentViewerRequest
   | PreviewImageRequest

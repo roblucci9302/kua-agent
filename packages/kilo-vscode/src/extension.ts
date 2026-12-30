@@ -23,9 +23,8 @@ import { t as phrase } from "./services/i18n" // kua_change: textes traduits
 import { titreSession } from "../webview-ui/src/kua/titre" // kua_change: titre par défaut traduit
 import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
-import { registerAutocompleteProvider } from "./services/autocomplete"
+import { enregistrerCompletion } from "./kua/completion" // kua_change
 import { ensureBackendForAutocomplete } from "./services/autocomplete/ensure-backend"
-import { AutocompleteServiceManager } from "./services/autocomplete/AutocompleteServiceManager"
 import { AttentionService, showOSNotification } from "./services/attention"
 import { CaffeinationService } from "./services/caffeination"
 import { confirmCaffeination } from "./services/caffeination/confirm"
@@ -144,7 +143,7 @@ export async function activate(context: vscode.ExtensionContext) {
       } catch {
         remoteService.setClient(null)
       }
-      AutocompleteServiceManager.getInstance()?.load()
+      // kua_change: le service de complétion de Kilo n'est ni créé ni embarqué (src/kua/autocompletion.ts)
     } else {
       remoteService.clearState()
       remoteService.setClient(null)
@@ -884,8 +883,8 @@ export async function activate(context: vscode.ExtensionContext) {
   )
   // kua_change: end
 
-  // Register autocomplete provider
-  void registerAutocompleteProvider(context, connectionService)
+  // kua_change: le texte grisé de Kua, à la place du service de Kilo ; éteint sauf au banc d'écran
+  void enregistrerCompletion(context, connectionService)
 
   // Register commit message generation
   registerCommitMessageService(context, connectionService)

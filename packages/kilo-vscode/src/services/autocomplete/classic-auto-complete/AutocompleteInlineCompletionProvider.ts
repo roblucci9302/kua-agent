@@ -497,6 +497,20 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
     this.debouncedPendingRequest = null
   }
 
+  // kua_change: start
+  /** Ce que fait une frappe qu'une demande en route couvre : l'attendre. */
+  protected attendreDemandeEnRoute(
+    enRoute: PendingRequest,
+    _scope: string,
+    _prompt: AutocompletePrompt,
+    _prefix: string,
+    _suffix: string,
+    _languageId: string,
+  ): Promise<void> {
+    return enRoute.promise
+  }
+  // kua_change: end
+
   /**
    * Debounced fetch with leading edge execution and pending request reuse.
    * - First call executes immediately (leading edge)
@@ -514,7 +528,8 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
     const coveringRequest = findCoveringPendingRequest(scope, prefix, suffix, this.pendingRequests)
     if (coveringRequest) {
       // Wait for the existing request to complete - no need to start a new one
-      return coveringRequest.promise
+      // kua_change: src/kua/completion.ts repart si la réponse attendue ne convient pas
+      return this.attendreDemandeEnRoute(coveringRequest, scope, prompt, prefix, suffix, languageId)
     }
 
     // If this is the first call (no pending debounce), execute immediately
@@ -668,8 +683,7 @@ export class AutocompleteInlineCompletionProvider implements vscode.InlineComple
    * Returns true if the user has a positive balance, false otherwise.
    * Returns false on any error (not connected, fetch failed, etc.).
    */
-  // kua_change: `protected`, src/kua/completion.ts ne demande aucun solde
-  protected async hasBalance(): Promise<boolean> {
+  private async hasBalance(): Promise<boolean> {
     try {
       const client = await this.connectionService.getClientAsync()
       const result = await client.kilo.profile().catch(() => null)

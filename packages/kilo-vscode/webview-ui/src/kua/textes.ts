@@ -645,7 +645,7 @@ const REFUSER: Record<Langue, Record<string, string>> = {
   },
 }
 
-const insecables = (textes: Record<string, string>) =>
+export const insecables = (textes: Record<string, string>) =>
   Object.fromEntries(Object.entries(textes).map(([cle, texte]) => [cle, texte.replace(/ (?=[?!:;])/g, "\u00a0")]))
 
 // La règle qui a permis une action, en une phrase simple (kua/regle.ts).
@@ -702,6 +702,40 @@ const REGLES: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Textes restés en anglais ou mal accordés. « kua.un.<clé> » : la forme de <clé> quand elle compte un seul.
+const COMPTES: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.un.session.review.filesChanged": "1 fichier modifié",
+    "kua.un.agentManager.review.fileCount": "1 fichier",
+    "kua.un.session.outcome.incomplete": "Tour terminé avec 1 tâche restante",
+    "kua.un.context.usage.olderSessions": "1 conversation précédente",
+    "kua.un.task.todos.allDone": "1 tâche terminée",
+    "kua.un.agentManager.documents.comments": "1 commentaire",
+    "kua.modifs.ouvrir": "Ouvre la vue des modifications.",
+    "kua.diff.lignes": "{{count}} lignes inchangées",
+    "kua.un.kua.diff.lignes": "1 ligne inchangée",
+    "kua.diff.toutVoir": "Tout afficher",
+    "kua.coupee.reponse": "Le modèle a atteint sa longueur maximale : cette réponse est peut-être incomplète.",
+    "kua.coupee.reflexion":
+      "Le modèle a atteint sa longueur maximale pendant sa réflexion, sans rien produire d'utilisable. Désactive la réflexion ou augmente la longueur maximale de réponse.",
+  },
+  en: {
+    "kua.un.session.review.filesChanged": "1 File Changed",
+    "kua.un.agentManager.review.fileCount": "1 file",
+    "kua.un.session.outcome.incomplete": "Turn ended with 1 to-do remaining.",
+    "kua.un.context.usage.olderSessions": "1 older session",
+    "kua.un.task.todos.allDone": "1 to-do done",
+    "kua.un.agentManager.documents.comments": "1 comment",
+    "kua.modifs.ouvrir": "Open the changes view.",
+    "kua.diff.lignes": "{{count}} unmodified lines",
+    "kua.un.kua.diff.lignes": "1 unmodified line",
+    "kua.diff.toutVoir": "Expand all",
+    "kua.coupee.reponse": "The model hit its output limit, so this response may be incomplete.",
+    "kua.coupee.reflexion":
+      "The model hit its output limit while reasoning and produced no actionable output. Try disabling reasoning or increasing the output limit.",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
@@ -730,6 +764,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...PROTECTION.fr,
     ...REGLES.fr,
     ...REFUSER.fr,
+    ...insecables(COMPTES.fr),
     ...insecables(REGLAGES.fr),
   },
   en: {
@@ -756,6 +791,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...PROTECTION.en,
     ...REGLES.en,
     ...REFUSER.en,
+    ...COMPTES.en,
     ...REGLAGES.en,
   },
 }
@@ -859,8 +895,10 @@ export function modeleKua(
   cle: string,
   dictionnaire: Record<string, string>,
   anglais: Record<string, string>,
+  compte?: number | string | boolean,
 ): string | undefined {
-  const brut = texteKua(langue, cle) ?? lire(dictionnaire, cle) ?? lire(anglais, cle)
+  const seul = String(compte) === "1" ? texteKua(langue, `kua.un.${cle}`) : undefined
+  const brut = seul ?? texteKua(langue, cle) ?? lire(dictionnaire, cle) ?? lire(anglais, cle)
   if (brut === undefined) return undefined
   const texte = nomAgents(nomsKua(brut))
   return langue === "fr" ? motReglages(texte) : texte

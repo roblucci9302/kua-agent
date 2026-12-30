@@ -1,7 +1,9 @@
 // kua_change: route propre à Kua (« la complétion pendant la frappe ») : `POST /kua/completion`, dans le projet nommé par
 // `x-kilo-directory` ou `?directory=`. Corps, rien d'autre : `modele` (`kua/<fournisseur>/<modèle>`), `chemin` (relatif au
 // projet), `langue`, `debut`, `fin`. Réponses, en JSON :
-// - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer ;
+// - 200 `{"texte"}` : à insérer au curseur ; vide, rien à proposer. Rien n'est parti non plus si le curseur touche une clé ;
+// - 200 `{"texte":"","pasLu":true}` : les fichiers de secrets du projet n'ont pas pu être lus, ou pas à temps. Rien n'est parti,
+//   et la même demande peut revenir. Tant qu'aucune lecture n'a réussi, chaque demande l'attend, 2 s au plus ; ensuite, plus aucune ;
 // - 400 `{"erreur":"demande"}`, 403 `{"erreur":"secrets"}` (fichier de secrets, ou chemin hors du projet),
 //   422 `{"erreur":"modele"}` (hors de Kua, inconnu, ou réflexion qui ne se coupe pas), 503 `{"erreur":"acces"}` (pas de
 //   jeton) : rien n'est parti ;
@@ -11,6 +13,8 @@
 // - API à part, corps lu à la main et mot de passe exigé ici : pour les raisons dites dans jeton-route.ts.
 // - L'erreur d'un SDK porte la demande entière, donc le code de l'utilisateur : `lireEchec` n'en garde que le statut.
 // - Une demande partie va au bout, même si l'éditeur n'attend plus : coupée, elle serait comptée au prix fort.
+//   Sans réponse après `ATTENTE_MAX_MS`, elle est abandonnée quand même : elle tiendrait sinon sa place chez l'éditeur.
+// - Les clés écrites dans le fichier sont masquées avant `preparer` (completion-cles.ts), qui ne voit jamais le texte reçu.
 import { APICallError, generateText } from "ai"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
 import { Effect, Layer, Schema } from "effect"
@@ -19,6 +23,7 @@ import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiError, HttpApiGroup } 
 import * as Socket from "effect/unstable/socket/Socket"
 import z from "zod"
 import { EffectBridge } from "@/effect/bridge"
+import { InstanceState } from "@/effect/instance-state"
 import { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
 import { ServerAuth } from "@/server/auth"
@@ -31,15 +36,17 @@ import {
 } from "@/server/routes/instance/httpapi/middleware/workspace-routing"
 import { JETONS_MAX, nettoyer, preparer } from "./completion"
 import type { Demande } from "./completion"
+import { montreLaMarque, sansLesCles } from "./completion-cles"
 import { FOURNISSEUR, RefusAcces } from "./jeton"
 import { estCheminDeSecrets } from "./secrets"
+import { porteDeLaFrappe } from "./secrets-projet"
 
 const CompletionApi = HttpApi.make("kua-completion").add(
   HttpApiGroup.make("kua-completion")
     .add(
       HttpApiEndpoint.post("completer", "/kua/completion", {
         query: WorkspaceRoutingQuery,
-        success: Schema.Struct({ texte: Schema.String }),
+        success: Schema.Struct({ texte: Schema.String, pasLu: Schema.optional(Schema.Boolean) }),
         error: HttpApiError.UnauthorizedNoContent,
       }),
     )
@@ -68,16 +75,16 @@ function lireCorps(texte: string) {
 }
 
 const COUPEE = "none"
+/** L'éditeur ne montre plus rien après 2 s : au-delà, la demande ne sert plus qu'à finir. */
+const ATTENTE_MAX_MS = 10_000
 
-/** Les réglages de ce modèle, réflexion coupée ; `undefined` si Kua ne le sert pas ou si elle ne se coupe pas. */
+/** Les réglages de ce modèle, sans réflexion ; `undefined` si Kua ne le sert pas ou si elle ne se coupe pas. */
 function reglagesDe(modele: Provider.Model) {
   const coupee = modele.variants?.[COUPEE]
-  if (modele.providerID !== FOURNISSEUR || !coupee) return undefined
-  // Cette seule variante : `smallOptions` prend la première, et un projet peut en ajouter devant.
-  return ProviderTransform.providerOptions(
-    modele,
-    ProviderTransform.smallOptions({ ...modele, variants: { [COUPEE]: coupee } }),
-  )
+  if (modele.providerID !== FOURNISSEUR || (modele.capabilities.reasoning && !coupee)) return undefined
+  // Cette seule variante, ou aucune : `smallOptions` prend la première, et un projet peut en ajouter devant.
+  const variants: NonNullable<Provider.Model["variants"]> = coupee ? { [COUPEE]: coupee } : {}
+  return ProviderTransform.providerOptions(modele, ProviderTransform.smallOptions({ ...modele, variants }))
 }
 
 type Echec = { erreur: "acces" } | { erreur: "fournisseur"; statut: number | null }
@@ -91,6 +98,9 @@ function lireEchec(erreur: unknown, rang = 0): Echec {
     return { erreur: "fournisseur", statut: erreur.statusCode }
   return lireEchec(erreur.cause, rang + 1)
 }
+
+const RIEN = { texte: "" }
+const PAS_LU = { ...RIEN, pasLu: true }
 
 async function demander(
   modele: Provider.Model,
@@ -106,8 +116,10 @@ async function demander(
       temperature: modele.capabilities.temperature ? 0 : undefined,
       maxOutputTokens: JETONS_MAX,
       maxRetries: 0,
+      abortSignal: AbortSignal.timeout(ATTENTE_MAX_MS),
       providerOptions: reglages,
     })
+    if (montreLaMarque(text)) return RIEN
     return { texte: nettoyer(text, { ...demande, coupee: finishReason === "length" }) }
   } catch (erreur) {
     return lireEchec(erreur)
@@ -139,7 +151,14 @@ const handlers = HttpApiBuilder.group(CompletionApi, "kua-completion", (handlers
         const langage = yield* fournisseurs.getLanguage(modele).pipe(Effect.catch(() => Effect.succeed(undefined)))
         if (!langage) return refuser({ erreur: "modele" })
 
-        const rendu = yield* EffectBridge.fromPromise(() => demander(modele, langage, reglages, preparer(recu)))
+        const { directory } = yield* InstanceState.context
+        const connues = yield* Effect.promise(() => porteDeLaFrappe(directory))
+        if (!connues) return HttpServerResponse.jsonUnsafe(PAS_LU)
+        const montre = sansLesCles(recu, connues)
+        if (!montre) return HttpServerResponse.jsonUnsafe(RIEN)
+
+        const demande = preparer({ ...recu, ...montre })
+        const rendu = yield* EffectBridge.fromPromise(() => demander(modele, langage, reglages, demande))
         if ("texte" in rendu) return HttpServerResponse.jsonUnsafe(rendu)
         yield* Effect.logWarning("complétion sans réponse", rendu)
         return refuser(rendu)

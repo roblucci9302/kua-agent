@@ -1,4 +1,5 @@
 import * as vscode from "vscode"
+import { t } from "../services/i18n" // kua_change
 import { randomUUID } from "node:crypto"
 import { isHttpsUrl, type PRReviewCommentData } from "../shared/review-comments"
 import { thread } from "../shared/pr-review"
@@ -245,7 +246,7 @@ export class DiffViewerProvider implements vscode.Disposable {
   private createPanel(): void {
     const panel = vscode.window.createWebviewPanel(
       DiffViewerProvider.viewType,
-      "Changes",
+      t("kua.modifs.titre"), // kua_change: titre dans la langue de l'utilisateur
       this.ctx?.beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.One,
       {
         enableScripts: true,
@@ -586,7 +587,7 @@ export class DiffViewerProvider implements vscode.Disposable {
       styleUri: webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "diff-viewer.css")),
       iconsBaseUri: webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "assets", "icons")),
       workerUri: webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", "shiki-worker.js")),
-      title: "Changes",
+      title: t("kua.modifs.titre"), // kua_change
       port: this.connection.getServerInfo()?.port,
       extraStyles: "#root { display: flex; flex-direction: column; }",
     })

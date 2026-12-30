@@ -399,9 +399,27 @@ Ajouté :
   aussi pour elle, mais une fois seulement, et l'adresse de chaque modèle reste jugée à chaque demande par `jeton.ts`.
   Essais : `packages/opencode/test/kua/liste.test.ts`.
 - `packages/opencode/src/kua/completion.ts` et `completion-route.ts` (voie stricte) : la suite du code au curseur, `POST /kua/completion`,
-  avec un modèle de Kua dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
-  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension). **Limite connue** : une clé écrite
-  dans un fichier ordinaire part avec lui. Essais : `completion.test.ts`, `completion-moteur.test.ts`.
+  avec un modèle de Kua qui ne réfléchit pas ou dont la réflexion se coupe, 128 jetons et une seule tentative ; rien ne part d'un fichier de secrets
+  (`estCheminDeSecrets`, `secrets.ts`). Contrat en tête de la route ; appelée par `src/kua/completion.ts` (extension).
+  Les clés écrites dans un fichier ordinaire sont masquées avant l'envoi (`completion-cles.ts`, pur) : à leur début connu, par
+  voisinage, mot de passe d'une adresse (même sans son arobase), bloc de clé privée, et valeurs déjà lues dans les fichiers de
+  secrets du projet (`porteDeLaFrappe`, `secrets-projet.ts`). Curseur dans une clé, ou réponse qui montre la marque : rien à
+  proposer. La première demande d'un projet attend que ses fichiers de secrets soient lus, 2 s au plus, puis part masquée ; ensuite, la
+  relecture se fait en fond. Rien ne part avant la fin d'une première lecture réussie, ni après une lecture en panne ou trop
+  lente : la réponse le dit (`pasLu`), l'éditeur ne la garde pas, et la frappe suivante réessaie.
+  Le parcours se refait au plus toutes les 30 s, un fichier connu se relit à chaque demande. L'agent garde son masquage à lui.
+  Le voisinage est la même règle dans tous les langages : un nom parlant rend suspect ce qui le suit sur sa ligne, même coupée
+  par un formateur (six lignes au plus), et la ligne `value` ou `default` qui suit dans son bloc ou un bloc voisin (quarante au plus). La valeur par défaut
+  d'un gabarit (`${NOM:-…}`) se juge comme une valeur. Entre guillemets et donnée à ce nom, la valeur est masquée si elle a
+  l'air d'un secret ; sinon il en faut plus, pour laisser les identifiants, propriétés, chemins, versions et nombres du code.
+  **Limites connues** : passent un mot de passe court ou sans chiffre ; un secret de forme inconnue, ou dont aucun nom parlant
+  n'est sur la ligne (nom dans une autre langue) ; une clé à peine commencée ; sans guillemets, une valeur qui se lit comme un
+  identifiant ou du code, ou qui porte des parenthèses, crochets ou barres inverses ; un mot de passe fait d'un mot, donné à
+  travers un appel ou une condition ; dans un gabarit, une valeur par défaut faite d'une expression ;
+  les éléments d'une liste écrite sur plusieurs lignes, après le premier ; une condition coupée avant son signe ; un commentaire
+  entre le nom et sa valeur ; une valeur écrite avant son nom. Les bornes du parcours
+  sont celles de l'agent (« Secrets masqués »). À tort : 3 fichiers sur 6 736 au 30/12/2026, un libellé comparé à un jeton et un pseudonyme.
+  Essais : `completion.test.ts`, `completion-cles.test.ts` (dont la mesure des masquages à tort sur ce dépôt), `completion-moteur.test.ts`.
 - `packages/opencode/test/kua/premiere-demande.test.ts` : pèse, partie par partie, la première demande d'une conversation
   (vrai moteur, environnement de l'extension, Claude Haiku de la table, faux fournisseur) et la tient sous un plafond par
   système, à baisser, jamais à relever sans raison. Ses lignes `KUA_MESURE` du journal donnent le détail. Joué par les
@@ -562,7 +580,8 @@ Ajouté :
   `browser-network`.
 - Réponse coupée par sa longueur maximale : `packages/opencode/src/kua/reponse-coupee.ts`, appelé par `session/prompt.ts`
   (essais `test/kua/reponse-coupee.test.ts`). Kilo arrêtait le tour ; Kua redemande la suite, trois fois de suite au plus,
-  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste, en anglais, si tout échoue.
+  sans message au nom de l'utilisateur, et retire l'avertissement de Kilo. Il reste si tout échoue, traduit à l'affichage
+  (`kilo-ui/src/kua/coupure.ts`).
 - Longs travaux : Kilo arrêtait un tour au quatrième résumé de mémoire, même quand le travail avançait. Dans
   `session/prompt.ts`, un pas fini qui a réussi un geste jamais fait dans ce tour (`src/kua/avance.ts`) remet ce compte à
   zéro : seuls trois résumés de suite sans avance (rien de libéré, ou les mêmes gestes refaits, une liste reformulée, le même fichier relu ailleurs) arrêtent le tour (essais
@@ -966,7 +985,7 @@ Modifié :
     Sans aucun modèle, le menu dit « Aucun modèle »/« No model » (`textes.ts`, à la place de « aucun fournisseur »).
   - Autocomplétion, coupée par un seul interrupteur, `src/kua/autocompletion.ts` (`AUTOCOMPLETION`, la raison et ce
     qu'il faut remettre y sont écrits) : ni service, ni commandes, ni élément de la barre d'état
-    (`services/autocomplete/index.ts`), demande de saisie assistée prise sans effet et annoncée coupée
+    (`src/extension.ts` ne l'appelle ni ne l'embarque), demande de saisie assistée prise sans effet et annoncée coupée
     (`services/autocomplete/settings.ts`), ni onglet de Réglages ni ligne « modèle d'autocomplétion »
     (`Settings.tsx`, `ModelsTab.tsx`, `settings-search.ts`), et `kua/filtrer-manifeste.ts` retire à la construction
     les commandes, raccourcis, menus et réglages `kilo-code.new.autocomplete.*` (`--verifier` échoue s'il en reste),
@@ -978,14 +997,33 @@ Modifié :
     `POST /kua/completion`. Ni barre d'état, ni commande manuelle, ni mesure d'audience, ni crédits, ni presse-papiers, ni extrait
     d'un autre fichier. Rien ne part d'un fichier de secrets, même par un lien, d'un dossier non approuvé, d'un fichier hors du
     projet ou jamais enregistré : jugé à la frappe, puis juste avant l'envoi. Les noms de fichiers de secrets sont une liste : un nom
-    inconnu d'elle passe. Un fichier écarté par `.kilocodeignore` ne part pas non plus, ni par `.gitignore` quand le projet n'a pas de
-    `.kilocodeignore` (sinon Kilo ne lit plus `.gitignore`) : jugé à la frappe seulement, sur les règles lues à l'ouverture.
-    **À faire avant de l'allumer** : borner le nombre de demandes en route, reculer aussi sur un 424.
+    inconnu d'elle passe. Ne part pas non plus un fichier écarté par `.gitignore` (sous-dossiers compris) ou par `.kilocodeignore`, jugés
+    chacun de son côté, aux deux mêmes moments, et relus quand ils changent (`src/kua/completion-ignores.ts`) ; une liste illisible
+    écarte tout. Le contrôle de Kilo (`FileIgnoreController`) est inchangé et s'ajoute. Limites : ni `.git/info/exclude`, ni la liste
+    globale de Git, ni un `.gitignore` au-dessus du dossier ouvert ; un dossier ignoré par la racine et rouvert par un
+    sous-dossier reste écarté.
+    Deux demandes en route au plus par fenêtre (`src/kua/completion-cadence.ts`) : une partie n'est pas coupée, après 2 s sa
+    réponse ne s'affiche plus et la suivante peut partir ; la dernière position tapée part quand une place se libère. Une frappe qui
+    prolonge une demande en route l'attend ; la dernière repart si la réponse ne lui donne rien. La même position n'est pas
+    demandée deux fois. Silence de dix minutes sur 402 comme sur 424, levé à la reconnexion (et si l'horloge recule) ; il se lit
+    par `silenceDeLaCompletion` (rien à
+    l'écran encore). 429 et 5xx : le recul de Kilo. Une demande restée dix secondes sans réponse est abandonnée par
+    le moteur ; l'éditeur abandonne la sienne à quinze (moteur figé) et rend la place. Sans moteur, rien n'est demandé.
     La règle des secrets est celle du moteur, recopiée dans `src/kua/completion-secrets.ts` ; un essai compare les deux textes.
-    Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et coupe
-    sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `services/autocomplete/index.ts` ;
-    trois champs et `hasBalance` passent de `private` à `protected` dans `AutocompleteInlineCompletionProvider.ts`. Limites :
+    Modèle : `modelesPourCompletion` (`modeles.ts`), par `acces.ts` ; le petit modèle de l'utilisateur s'il est économique et ne
+    réfléchit pas ou coupe sa réflexion, sinon le premier de la liste. Écarts chez Kilo (`kua_change`) : un appel dans `src/extension.ts` ;
+    dans `AutocompleteInlineCompletionProvider.ts`, trois champs passent de `private` à `protected`, et la frappe couverte par une
+    demande en route passe par `attendreDemandeEnRoute` (`protected`, qui par défaut l'attend seulement). Limites :
     premier dossier de la fenêtre seulement, pas de carnets. Essais : `tests/unit/kua/completion-editeur.test.ts`.
+  - Réglages de la complétion : onglet « Complétion » (`webview-ui/src/kua/CompletionTab.tsx`, `completion-phrases.ts`, `completion-textes.ts` : à part de `textes.ts`, que la fenêtre « Agents » charge),
+    montré seulement si la complétion est enregistrée : interrupteur (allumé d'office), pause (10 min, 1 h, ou jusqu'à la
+    fermeture de la fenêtre), extensions et noms de fichiers écartés (casse ignorée, nom écrit et nom réel), phrase d'état
+    (limite 402, fournisseur fermé 424, aucun modèle). Choix gardés dans `kua-completion.json`, dans `globalStorageUri` (pas
+    `globalState`, qu'une autre fenêtre peut écraser en bloc), jamais dans les réglages du projet ; absent : réglages d'office ;
+    illisible ou abîmé : éteint ; écriture d'un coup, ratée : l'onglet le dit. Coupée, rien n'est demandé, pas même le choix du modèle, et
+    rien n'est montré. État et jugement : `src/kua/completion-reglages.ts` ; messages : `completion-messages.ts`. Écarts chez
+    Kilo (`kua_change`) : un aiguillage dans `services/autocomplete/settings.ts`, l'onglet dans `Settings.tsx`, les deux
+    types de messages de la page. L'onglet n'est pas dans la recherche des Réglages. Essais : groupe « kua completion reglages ».
 
 - `packages/kilo-vscode/src/extension.ts` : un import en tête, `./kua/coupures-hote`
   (`kua_change`), avant tout module de Kilo. M6a : `registerUriHandler` n'écoute plus que le lien de connexion
@@ -1861,6 +1899,12 @@ Marqués `kua_change` :
   `types/messages/extension-messages.ts`.
   `extension.js` n'embarque plus que la table `cl100k_base` de `js-tiktoken` (celle de gpt-4, seule demandée).
   Modifié : `kilo-vscode/src/services/autocomplete/continuedev/core/llm/countTokens.ts`.
+  Les deux dictionnaires de comptage (gpt-4 et llama) sont à part, `dist/kua-cl100k.js` et `dist/llamaTokenizer.js`,
+  lus au premier comptage ; illisibles, les jetons sont estimés. À nous : `script/kua-comptage.js` et, sous
+  `continuedev/core/llm/`, `kua-cl100k.js` et `.d.ts`. Modifié : `countTokens.ts`, `kilo-vscode/esbuild.js`,
+  `kua/construire-extension.sh`.
+  La construction de production écrit ce qui pèse dans `extension.js` (lignes `[kua-poids]`, calcul de
+  `script/kua-differe.js`). `zod` y est réuni en une copie, comme dans les pages. Modifié : `kilo-vscode/esbuild.js`.
   La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
   jeton (la règle des scripts ne change pas) : les diagrammes, les grammaires et thèmes de coloration dans
   `dist/kua-suite.js`, demandé au repos une fois la saisie là ou dès qu'un module est réclamé ; les dictionnaires des
@@ -2143,3 +2187,9 @@ revient), comparer les jobs `build-cli` et `build-vscode` du `publish.yml` de Ki
 `kua/integrer_agent.sh` et dans `kua-mesure-moteur.yml`, vérifier que la version de ripgrep de
 `core/src/ripgrep/binary.ts` est celle de `RG_VERSION` de `kua/construire-extension.sh` (sinon changer version et empreinte), puis
 reconstruire et réassembler.
+
+- Textes restés en anglais ou mal accordés (essais `tests/unit/kua/textes-restants.test.ts`), écarts `kua_change` :
+  `context/language.tsx` passe le compte à `modeleKua` (« 1 fichier modifié », clés `kua.un.<clé>`) ; `ChatView.tsx`
+  (info-bulle des modifications) ; `diff/DiffViewerProvider.ts` (titre de la vue) ; `kilo-ui/src/components/diff.tsx`
+  (lignes repliées, écrites en dur par `@pierre/diffs` : remplacées à l'affichage par `kua/separateurs.ts`) ;
+  `kilo-ui/src/components/message-part.tsx` (réponse coupée, `kua/coupure.ts`).

@@ -1,6 +1,7 @@
 // kua_change: `POST /kua/completion` (src/kua/completion-route.ts) : le vrai moteur face à la vraie passerelle, dont seul le
 // fournisseur est factice. Aucun réseau, aucun vrai modèle.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { rm, symlink } from "node:fs/promises"
 import path from "node:path"
 import { DEBUT_MAX, FIN_MAX } from "@/kua/completion"
 import { configurerModeles } from "../../../kilo-vscode/src/kua/modeles"
@@ -27,6 +28,12 @@ const DEMANDE = {
   fin: "\nexport {}\n",
 }
 const SUITE = " calculer(1)"
+/** Fausses clés, fabriquées par morceaux. La seconde n'est connue que par le fichier de secrets du projet. */
+const HASARD = ["kq7Zt2Xw", "9LmP4sVb", "R3nY"].join("")
+const CLE = "sk" + "-" + HASARD
+const DU_PROJET = ["Hd5vQ8rT", "2bNc6yKf"].join("")
+/** Un modèle qui ne réfléchit pas : il n'y a rien à couper. */
+const SIMPLE = { ...TABLE_INVENTEE[2]!, id: "zorglub-9-simple", nom: "Zorglub 9 simple", reflexion: undefined }
 
 /** Ce que le faux fournisseur répond ; `retenue` : il a reçu la demande et n'y répondra pas. */
 const scene: { texte: string; coupee: boolean; statut: number; plafond: boolean; retenue?: () => void } = {
@@ -86,7 +93,7 @@ const autres: Moteur[] = []
 
 beforeAll(async () => {
   banc = await creerBanc(amont, {
-    table: TABLE_INVENTEE,
+    table: [...TABLE_INVENTEE, SIMPLE],
     fermeturesDuCode: true,
     magasin: (memoire) => ({
       ...memoire,
@@ -96,7 +103,12 @@ beforeAll(async () => {
   const serveur = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 0, fetch: (requete) => banc.passerelle(requete) })
   adresse = `http://127.0.0.1:${serveur.port}`
   couperPasserelle = () => void serveur.stop(true)
-  await ecrire(dossier.chemin, { "projet/a.txt": "a" })
+  await ecrire(dossier.chemin, {
+    "projet/a.txt": "a",
+    "projet/apps/.env": `SESSION=${DU_PROJET}\n`,
+    "projet-neuf/.env": `SESSION=${DU_PROJET}\n`,
+    "projet-abime/a.txt": "a",
+  })
   moteur = await lancerMoteur({
     maison,
     configuration: configurerModeles(adresse, { modeles: await lireListe(banc.passerelle) }),
@@ -111,12 +123,15 @@ afterAll(async () => {
   await dossier.supprimer()
 }, 30_000)
 
-const envoyer = (corps: string, entetes?: Record<string, string>, vers = moteur) =>
-  vers.appeler("/kua/completion", { projet, methode: "POST", corps, entetes })
+const envoyer = (corps: string, entetes?: Record<string, string>, vers = moteur, ou = projet) =>
+  vers.appeler("/kua/completion", { projet: ou, methode: "POST", corps, entetes })
 const completer = (changes: Partial<typeof DEMANDE> = {}, entetes?: Record<string, string>) =>
   envoyer(JSON.stringify({ ...DEMANDE, ...changes }), entetes)
 const lire = async (reponse: Response) => [reponse.status, await reponse.text()]
 const refus = (statut: number, corps: Record<string, unknown>) => [statut, JSON.stringify(corps)]
+const RIEN = [200, JSON.stringify({ texte: "" })]
+/** Les fichiers de secrets du projet n'ont pas pu être lus. */
+const PAS_LU = [200, JSON.stringify({ texte: "", pasLu: true })]
 const REUSSITE = [200, JSON.stringify({ texte: SUITE })]
 
 describe("kua completion moteur : secrets", () => {
@@ -128,6 +143,105 @@ describe("kua completion moteur : secrets", () => {
     for (const chemin of [...chemins, "", "/src/a.ts", "../a.ts"])
       expect([chemin, await lire(await completer({ chemin }))]).toEqual([chemin, refus(403, { erreur: "secrets" })])
     expect(banc.appels.length).toBe(avant + 1)
+  })
+})
+
+describe("kua completion cles", () => {
+  /** Ce que la fausse IA a reçu pour ce texte ; `|` marque le curseur. */
+  async function recu(marque: string) {
+    const avant = banc.appels.length
+    const rang = marque.indexOf("|")
+    expect(await lire(await completer({ debut: marque.slice(0, rang), fin: marque.slice(rang + 1) }))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    return banc.appels.at(-1)?.brut ?? ""
+  }
+
+  test("une clé écrite dans le fichier n'arrive jamais à la fausse IA ; le code voisin, si", async () => {
+    const formes = [`"${CLE}"`, `{ apiKey: "${HASARD}" }`, `"https://moi:${HASARD}@hote.example.com/base"`, `"${DU_PROJET}"`]
+    for (const forme of formes) {
+      const brut = await recu(`const avant = 1\nconst a = ${forme}\nconst total = |\nconst b = ${forme}\nconst apres = 2\n`)
+      for (const cle of [HASARD, DU_PROJET]) expect(brut).not.toContain(cle)
+      for (const voisin of ["const avant = 1", "const a = ", "const total = ", "const b = ", "const apres = 2"])
+        expect(brut).toContain(voisin)
+      expect(brut.split("masquée par Kua]").length - 1).toBe(2)
+    }
+  })
+
+  test("docker-compose sans guillemets, Python sous une classe : la clé ne part pas, le reste du fichier si", async () => {
+    const fichiers = [
+      ["services:\n  base:\n    environment:\n      POSTGRES_PASSWORD: §\n      - AUTRE_PASSWORD=§\n    ports: |\n", ["services:", "POSTGRES_PASSWORD: ", "- AUTRE_PASSWORD=", "ports: "]],
+      ['class Config:\n    api_key = "§"\n    password = "§"\n    port = |\n', ["class Config:", "api_key = ", "password = ", "port = "]],
+    ] as const
+    for (const [modele, voisins] of fichiers) {
+      const brut = await recu(modele.replaceAll("§", HASARD))
+      expect(brut).not.toContain(HASARD)
+      for (const voisin of voisins) expect(brut).toContain(voisin)
+      expect(brut.split("masquée par Kua]").length - 1).toBe(2)
+    }
+  })
+
+  test("coupée par un bord de la fenêtre, une clé ne laisse aucun morceau", async () => {
+    const moitie = Math.floor(HASARD.length / 2)
+    const brut = await recu(
+      `x = "${CLE}"\n${"a".repeat(DEBUT_MAX - moitie - 2)}|${"b".repeat(FIN_MAX - moitie - 7)}\ny = "${CLE}"`,
+    )
+    for (const morceau of [HASARD.slice(-moitie), HASARD.slice(0, moitie - 3)]) expect(brut).not.toContain(morceau)
+    expect(brut).toContain("aaa")
+    expect(brut).toContain("bbb")
+  })
+
+  test("un bloc de clé privée dont l'en-tête est loin du curseur ne part pas", async () => {
+    const tirets = "-".repeat(5)
+    const ligne = ["MIIEvQIBADANBgkq", "hkiG9w0BAQEFAASC"].join("").repeat(2)
+    const lignes = `${ligne}\n`.repeat(Math.ceil((DEBUT_MAX * 1.5) / ligne.length))
+    const bloc = `${tirets}BEGIN PRIV${"ATE KEY"}${tirets}\n${lignes}ab12\n${tirets}END PRIV${"ATE KEY"}${tirets}`
+    const brut = await recu(`k = \`${bloc}\`\nconst total = |`)
+    for (const morceau of [ligne, ligne.slice(-12), "ab12", "PRIVATE"]) expect(brut).not.toContain(morceau)
+    expect(brut).toContain("const total = ")
+  })
+
+  test("curseur dans une clé, ou juste après : une réponse vide, et rien ne part ; juste avant, elle est masquée", async () => {
+    const avant = banc.appels.length
+    for (const [debut, fin] of [[`a = "${CLE.slice(0, 9)}`, `${CLE.slice(9)}"`], [`a = "${CLE}`, '"'], [`a = "${DU_PROJET}`, '"'], ['a = "sk' + "-", '"']])
+      expect(await lire(await completer({ debut, fin }))).toEqual(RIEN)
+    expect(banc.appels.length).toBe(avant)
+    expect(await recu(`a = "|${CLE}"`)).not.toContain(HASARD)
+  })
+
+  test("une réponse qui montre la marque, même coupée, ne propose rien", async () => {
+    for (const texte of ["[valeur de apiKey masquée par Kua]", "[valeur de api", "Key masquée par Kua]"])
+      await avec({ texte, coupee: !texte.endsWith("]") }, async () => {
+        expect(await lire(await completer())).toEqual(RIEN)
+      })
+  })
+})
+
+describe("kua completion premiere", () => {
+  const CORPS = JSON.stringify({ ...DEMANDE, debut: `const a = "${DU_PROJET}"\nconst total = ` })
+
+  test("dans un projet que rien n'a ouvert, la première demande rend une suite, et la valeur du .env part masquée", async () => {
+    const neuf = path.join(dossier.chemin, "projet-neuf")
+    const avant = banc.appels.length
+    expect(await lire(await envoyer(CORPS, undefined, moteur, neuf))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    const brut = banc.appels.at(-1)?.brut ?? ""
+    expect(brut).toContain("[valeur de SESSION masquée par Kua]")
+    expect(brut).toContain("const total = ")
+    expect(brut).not.toContain(DU_PROJET)
+  })
+
+  test("un fichier de secrets illisible : rien ne part, et la réponse le dit ; réparé, la suite revient masquée", async () => {
+    const abime = path.join(dossier.chemin, "projet-abime")
+    // Un lien vers lui-même : le système rend une erreur, à chaque lecture.
+    await symlink(".env", path.join(abime, ".env"))
+    const avant = banc.appels.length
+    for (let fois = 0; fois < 2; fois++) expect(await lire(await envoyer(CORPS, undefined, moteur, abime))).toEqual(PAS_LU)
+    expect(banc.appels.length).toBe(avant)
+    await rm(path.join(abime, ".env"))
+    await ecrire(dossier.chemin, { "projet-abime/.env": `SESSION=${DU_PROJET}\n` })
+    expect(await lire(await envoyer(CORPS, undefined, moteur, abime))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    expect(banc.appels.at(-1)?.brut).not.toContain(DU_PROJET)
   })
 })
 
@@ -150,6 +264,14 @@ describe("kua completion moteur : suite", () => {
     }
   })
 
+  test("un modèle sans aucune réflexion est accepté, et rien n'est demandé sur sa réflexion", async () => {
+    const avant = banc.appels.length
+    expect(await lire(await completer({ modele: `kua/qwen/${SIMPLE.id}` }))).toEqual(REUSSITE)
+    expect(banc.appels.length).toBe(avant + 1)
+    const corps = Object.keys(banc.appels.at(-1)?.corps ?? {})
+    for (const champ of ["enable_thinking", "thinking", "reasoning_effort"]) expect(corps).not.toContain(champ)
+  })
+
   test("la réponse est nettoyée, et sa dernière ligne retirée si la limite l'a coupée", async () => {
     await avec({ texte: `Voici la suite :\n\`\`\`ts\nconst ${TEMOIN} = 1\n\`\`\`` }, async () => {
       expect(await lire(await completer())).toEqual([200, JSON.stringify({ texte: "1" })])
@@ -159,7 +281,7 @@ describe("kua completion moteur : suite", () => {
         expect(await lire(await completer({ modele: `kua/${cleInvente(nom)}` }))).toEqual([200, JSON.stringify({ texte: "{\n  a: 1," })])
     })
     await avec({ texte: "" }, async () => {
-      expect(await lire(await completer())).toEqual([200, JSON.stringify({ texte: "" })])
+      expect(await lire(await completer())).toEqual(RIEN)
     })
   })
 
@@ -268,6 +390,13 @@ describe("kua completion moteur : suite", () => {
     expect(moteur.sortie()).not.toContain(TEMOIN)
     expect(await fichiersContenant(maison, TEMOIN)).toEqual([])
   })
+
+  test("une demande restée sans réponse est abandonnée, et se dit sans statut", async () => {
+    await avec({ retenue: () => {} }, async () => {
+      expect(await lire(await completer())).toEqual(refus(502, { erreur: "fournisseur", statut: null }))
+    })
+    expect(await lire(await completer())).toEqual(REUSSITE)
+  }, 30_000)
 
   // Le dernier : le serveur ne revient pas.
   test("une connexion coupée en route, puis un serveur absent, se disent sans statut", async () => {

@@ -81,7 +81,8 @@ export interface Valeur extends Trouvee {
   /** À leur vraie place. */
   readonly fichiers: Set<string>
 }
-interface Zone {
+/** Ce qu'un texte montre d'une valeur, de `de` à `a` exclu. */
+export interface Zone {
   readonly de: number
   readonly a: number
   readonly valeur: Valeur
@@ -91,7 +92,7 @@ interface Zone {
 
 /** Un nom vient d'un fichier : il ne s'affiche que court et sans rien qui fasse une phrase. */
 const NOM_SUR = /^[\w.-]{1,60}$/
-const marque = (nom: string) => `[valeur de ${NOM_SUR.test(nom) ? nom : "un secret"} masquée par Kua]`
+export const marque = (nom: string) => `[valeur de ${NOM_SUR.test(nom) ? nom : "un secret"} masquée par Kua]`
 const MARQUES = /\[valeur de [^\]\n]{1,60} masquée par Kua\]/g
 
 /**
@@ -190,13 +191,18 @@ export class Masque {
 
   /** `passe` : les valeurs que l'utilisateur a accepté de laisser voir cette fois, ou données lui-même. */
   masquer(texte: string, passe: (valeur: Valeur) => boolean = () => false) {
-    if (this.valeurs.size === 0) return texte
+    return remplacer(texte, this.zones(texte, passe))
+  }
+
+  /** Où ces valeurs se montrent dans ce texte, sans ordre ; elles peuvent se chevaucher. */
+  zones(texte: string, passe: (valeur: Valeur) => boolean = () => false): Zone[] {
+    if (this.valeurs.size === 0) return []
     const zones = this.chercher(texte, passe)
     if (texte.includes("\\")) {
       const { lu, places } = deplier(texte)
       for (const zone of this.chercher(lu, passe)) zones.push({ ...zone, de: places[zone.de] ?? 0, a: places[zone.a] ?? texte.length })
     }
-    return remplacer(texte, zones)
+    return zones
   }
 
   private chercher(texte: string, passe: (valeur: Valeur) => boolean) {
@@ -231,9 +237,8 @@ export class Masque {
 const plusSure = (une: Zone, autre: Zone) =>
   une.entiere === autre.entiere ? une.valeur.texte.length > autre.valeur.texte.length : une.entiere
 
-/** Des zones qui se chevauchent n'en font qu'une, au nom de la plus sûre : aucun reste ne dépasse. */
-function remplacer(texte: string, zones: Zone[]) {
-  if (zones.length === 0) return texte
+/** Des zones qui se chevauchent n'en font qu'une, au nom de la plus sûre : aucun reste ne dépasse. Dans l'ordre du texte. */
+export function unir(zones: Zone[]): Zone[] {
   zones.sort((une, autre) => une.de - autre.de || autre.a - une.a)
   const unies: Zone[] = []
   for (const zone of zones) {
@@ -245,9 +250,14 @@ function remplacer(texte: string, zones: Zone[]) {
     const { valeur, entiere } = plusSure(zone, avant) ? zone : avant
     unies[unies.length - 1] = { de: avant.de, a: Math.max(avant.a, zone.a), valeur, entiere }
   }
+  return unies
+}
+
+function remplacer(texte: string, zones: Zone[]) {
+  if (zones.length === 0) return texte
   const morceaux: string[] = []
   let ici = 0
-  for (const { de, a, valeur } of unies) {
+  for (const { de, a, valeur } of unir(zones)) {
     morceaux.push(texte.slice(ici, de), marque(valeur.nom))
     ici = a
   }
