@@ -11,6 +11,8 @@ const JOUR = 24 * HEURE
 const ilYA = (ms: number) => new Date(Date.now() - ms).toISOString()
 
 const page = Object.getOwnPropertyDescriptor(globalThis, "document")
+/** Le français met une espace insécable entre le nombre et l'unité. */
+const dire = (ms: number) => formatRelativeDate(ilYA(ms)).replace(/[\u00a0\u202f]/g, " ")
 const afficherEn = (lang: string) =>
   Object.defineProperty(globalThis, "document", { value: { documentElement: { lang } }, configurable: true })
 
@@ -22,11 +24,11 @@ afterEach(() => {
 describe("kua historique propre", () => {
   it("dit les dates en français quand Kua est en français", () => {
     afficherEn("fr")
-    expect(formatRelativeDate(ilYA(0))).toBe("maintenant")
-    expect(formatRelativeDate(ilYA(5 * MINUTE))).toBe("il y a 5 min")
-    expect(formatRelativeDate(ilYA(3 * HEURE))).toBe("il y a 3 h")
-    expect(formatRelativeDate(ilYA(2 * JOUR))).toBe("il y a 2 j")
-    expect(formatRelativeDate(ilYA(60 * JOUR))).toBe("il y a 2 mois")
+    expect(dire(0)).toBe("maintenant")
+    expect(dire(5 * MINUTE)).toBe("il y a 5 min")
+    expect(dire(3 * HEURE)).toBe("il y a 3 h")
+    expect(dire(2 * JOUR)).toBe("il y a 2 j")
+    expect(dire(60 * JOUR)).toBe("il y a 2 mois")
   })
 
   it("garde les dates anglaises, même sous une langue illisible", () => {

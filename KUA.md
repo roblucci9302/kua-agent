@@ -586,7 +586,8 @@ Ajouté :
 - L'historique (`history/HistoryView.tsx`, `utils/date.ts`, `kilocode/session/title.ts`) : l'onglet et l'import du service de
   sessions en ligne de l'amont sont retirés (leurs deux composants restent dans l'arbre, plus rien ne les appelle) ; les dates
   relatives suivent la langue affichée, l'anglais inchangé ; une conversation reçoit son titre dès une première demande de
-  vingt signes, au lieu de deux cents. `tests/history-accessibility.spec.ts` (hors de notre suite) cherche encore l'onglet retiré.
+  vingt signes, au lieu de deux cents. `tests/history-accessibility.spec.ts` (hors de notre suite) cherche encore l'onglet retiré ;
+  `tests/unit/i18n-unused-keys.test.ts` laisse leurs deux textes sans écran.
   Essais : `tests/unit/kua/historique-propre.test.ts`, `packages/opencode/test/kua/titre-premier-message.test.ts`, écran `agent-historique`.
 - Titre de session par défaut (`webview-ui/src/kua/titre.ts`) : « New session - <date> » et « Child session - <date> »
   s'affichent « Nouvelle session » (clé `command.session.new`, `kua.session.nouvelle` côté hôte) ; le moteur et la

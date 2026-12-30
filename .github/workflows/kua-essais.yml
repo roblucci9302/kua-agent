@@ -288,6 +288,7 @@ jobs:
         ./test/kua/texte-commun.test.ts
         ./test/kua/recherche-conversations.test.ts
         ./test/kua/recherche-accents.test.ts
+        ./test/kua/titre-premier-message.test.ts
         ./test/agent/agent.test.ts
         ./test/agent/plan-mode-subagent-bypass.test.ts
         ./test/permission/next.test.ts
