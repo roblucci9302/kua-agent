@@ -25,7 +25,7 @@ on:
         required: true
         type: choice
         default: faux
-        options: [faux, faux-equipe, haiku, sonnet, opus, fable, luna, gemini, deepseek, qwen, glm, grok, sonnet-haiku]
+        options: [faux, faux-equipe, haiku, sonnet, opus, fable, luna, gemini, deepseek, qwen, qwen-flash, glm, grok, sonnet-haiku]
       plafond:
         description: "Facultatif : plafond plus bas pour ce lancement, en dollars (exemple : 0.25)"
         required: false
@@ -136,7 +136,7 @@ jobs:
       # La seule etape qui recoit la cle ; elle est finie quand Kua s'ouvre.
       - name: Lancer la passerelle
         env:
-          CLE: ${{ contains(fromJSON('["haiku","sonnet","opus","fable","sonnet-haiku"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","glm","grok"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
+          CLE: ${{ contains(fromJSON('["haiku","sonnet","opus","fable","sonnet-haiku"]'), inputs.modele) && secrets.ANTHROPIC_API_KEY || contains(fromJSON('["luna","gemini","deepseek","qwen","qwen-flash","glm","grok"]'), inputs.modele) && secrets.OPENROUTER_API_KEY || '' }}
         run: |
           set +x
           printf '%s' "${CLE}" | sudo /Users/Shared/kua/kua/vrai-modele/demarrer-passerelle.sh "${MODELE}" "${PLAFOND}"
