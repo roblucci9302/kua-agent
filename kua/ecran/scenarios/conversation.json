@@ -1,0 +1,36 @@
+{
+  "titre": "Quatre gestes de conversation avec l'agent",
+  "etapes": [
+    {
+      "nom": "L'agent me pose une question à choix, je réponds",
+      "attendu": "La question et ses réponses s'affichent ; la demande suivante porte mon choix ; la réponse finale paraît",
+      "mode": "agent-question",
+      "langue": "fr"
+    },
+    {
+      "nom": "J'écris pendant qu'une réponse arrive",
+      "attendu": "Mon second message attend, visible, puis part seul, une fois, après la première réponse",
+      "mode": "agent-attente",
+      "langue": "fr"
+    },
+    {
+      "nom": "Les règles de mon projet sont suivies",
+      "attendu": "La première demande porte AGENTS.md ; celui d'un sous-dossier arrive quand l'agent y lit un fichier",
+      "mode": "agent-regles",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je pose une question en mode Ask",
+      "attendu": "Le fichier est intact malgré la tentative, et ma question reçoit sa réponse",
+      "mode": "agent-mode-question",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

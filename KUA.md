@@ -583,6 +583,11 @@ Ajouté :
   `tests/fixtures/kua/carte-accord.tsx` (vraie carte sous happy-dom). Leurs essais : `packages/kilo-vscode/tests/unit/kua/composeur.test.ts` et sa
   fixture `tests/fixtures/kua/composeur.tsx` (vrai composeur et vrai `LanguageProvider` sous
   happy-dom, en français, en anglais et en allemand).
+- L'historique (`history/HistoryView.tsx`, `utils/date.ts`, `kilocode/session/title.ts`) : l'onglet et l'import du service de
+  sessions en ligne de l'amont sont retirés (leurs deux composants restent dans l'arbre, plus rien ne les appelle) ; les dates
+  relatives suivent la langue affichée, l'anglais inchangé ; une conversation reçoit son titre dès une première demande de
+  vingt signes, au lieu de deux cents. `tests/history-accessibility.spec.ts` (hors de notre suite) cherche encore l'onglet retiré.
+  Essais : `tests/unit/kua/historique-propre.test.ts`, `packages/opencode/test/kua/titre-premier-message.test.ts`, écran `agent-historique`.
 - Titre de session par défaut (`webview-ui/src/kua/titre.ts`) : « New session - <date> » et « Child session - <date> »
   s'affichent « Nouvelle session » (clé `command.session.new`, `kua.session.nouvelle` côté hôte) ; le moteur et la
   donnée ne changent pas. Appelé, sous `kua_change`, par l'en-tête, l'historique, l'accueil, les onglets, l'éditeur

@@ -34,6 +34,7 @@ jobs:
         kua identifiant agent >=6
         kua textes >=19
         kua textes titres de session >=5
+        kua historique propre >=3
         kua textes après relecture >=5
         kua textes restants : un seul >=9
         kua textes restants : titre de la vue des modifications >=1
@@ -327,7 +328,7 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "165"
+      FICHIERS_MOTEUR_ATTENDUS: "166"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
@@ -335,6 +336,7 @@ jobs:
         kua connexion isolement >=1
         kua surveillance d'une commande >=3
         kua noms moteur >=11
+        kua titre premier message >=2
         passerelle moteur >=5
         kua fournisseur unique >=14
         kua jeton >=16

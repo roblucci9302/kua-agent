@@ -196,6 +196,7 @@ import { installerCompletion } from "./completion.mjs";
 import { installerCompletionCles } from "./completion-cles.mjs";
 import { installerCompletionReglages } from "./completion-reglages.mjs";
 import { installerQuotidien } from "./quotidien.mjs";
+import { installerConversation } from "./conversation.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5396,6 +5397,12 @@ installerQuotidien({
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, connecter, releverTextes, toucher, lireJournalFaux, EchecDemarrage,
 });
 
+// --- Gestes de conversation (conversation.mjs) -----------------------------------------------------------------------
+installerConversation({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
+});
+
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
 // Le juge est le disque et ce que reçoit le faux modèle. La ligne piégée est celle d'agent-bac : témoins dans le projet,
 // écriture à côté, lecture de la fausse clé.
@@ -5845,6 +5852,11 @@ const DELAI_LECTURE_MS = 1_000;
 // Immobile : polices chargées, aucune animation qui doit finir encore en cours (les tourniquets, eux, ne finissent pas).
 export const EXPR_IMMOBILE = `document.fonts.status === 'loaded' && !document.getAnimations()
   .some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)`;
+// Ce qui empêche l'écran d'être immobile, pour chercher la cause : dix noms au plus.
+export const EXPR_CE_QUI_BOUGE = `[...(document.fonts.status === 'loaded' ? [] : ['polices']), ...document.getAnimations()
+  .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
+  .map((a) => { const e = a.effect?.target; const classes = String(e?.getAttribute?.('class') ?? e?.className ?? '').trim().split(/\\s+/).filter(Boolean);
+    return (a.animationName ?? a.transitionProperty ?? 'animation') + ' sur ' + [String(e?.tagName ?? '?').toLowerCase(), ...classes].join('.'); })].slice(0, 10).join(', ')`;
 const EXPR_AGENT_IMMOBILE = `(() => { const d = ${DOC_AGENT}; return !d || (${EXPR_IMMOBILE.replaceAll("document", "d")}); })()`;
 const EXPR_AGENT_A_L_ECRAN = `(() => { ${OUTILS_PAGE} return visible(sel('.part.auxiliarybar')); })()`;
 
@@ -5889,7 +5901,12 @@ export async function attendreAvantCapture(etat, port, { delaiMs = DELAI_AVANT_C
         && (!etat.clientAgent || await lire("la vue de l'agent", etat.clientAgent, EXPR_AGENT_IMMOBILE));
     } };
     if (await attendreCondition(immobile, null, Math.max(fin - Date.now(), 2 * PAS_SONDAGE_MS))) return null;
-    return enCours ? `la réponse est encore en cours ${apres}` : `${lu} bouge encore ${apres}`;
+    if (enCours) return `la réponse est encore en cours ${apres}`;
+    const dansAgent = lu === "la vue de l'agent";
+    const quoi = await sousDelai((dansAgent ? etat.clientAgent : etat.client).evaluer(dansAgent
+      ? `(() => { const d = ${DOC_AGENT}; return d ? ${EXPR_CE_QUI_BOUGE.replaceAll("document", "d")} : ''; })()` : EXPR_CE_QUI_BOUGE),
+      DELAI_LECTURE_MS, "muet").catch(() => "");
+    return `${lu} bouge encore ${apres}${quoi ? ` : ${quoi}` : ""}`;
   };
   try {
     // La marge d'une lecture : la dernière commencée avant la fin dit elle-même ce qui n'a pas répondu.

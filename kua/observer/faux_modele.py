@@ -43,6 +43,9 @@ redemande le même changement, puis TEXTE_APRES_ACCORD_REGLAGES ; « reglages-co
 COMMANDE_REGLAGES (une écriture dans `.vscode`, une ordinaire), puis TEXTE_APRES_COMMANDE_REGLAGES.
 Gestes quotidiens (kua/ecran/quotidien.mjs) : « quotidien-differences » (deux fichiers modifiés),
 « quotidien-retour » (un fichier modifié, un créé), « quotidien-morceau » (un fichier modifié à deux endroits).
+Gestes de conversation (kua/ecran/conversation.mjs), « conv-… » : « question » (outil `question`, puis le choix reçu), « attente-un »
+(réponse retenue après son premier morceau jusqu'au feu vert du banc) et « attente-deux », « regles » (lit un fichier d'un
+sous-dossier), « mode » (tente `edit`, proposé ou non), « histoire-un » et « histoire-deux » (un titre chacune).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -277,6 +280,57 @@ def _decider_quotidien(corps, dossier, question):
     if not outils or fait >= len(gestes):
         return _texte_simple(fin)
     return _outil(*gestes[fait], outils)
+
+
+# --- Gestes de conversation (kua/ecran/conversation.mjs) -------------------------------------------------------------
+
+MOT_CONVERSATION = "kua-scenario:conv-"
+# Les mêmes réponses, titres et marques que le banc.
+QUESTION_CONVERSATION = {"question": "Comment trier les factures ?", "header": "Tri", "options": [
+    {"label": "Par date", "description": "Les plus récentes d'abord"}, {"label": "Par montant", "description": "Les plus grosses d'abord"}]}
+MORCEAUX_RETENUS = ["ATTENTE-UN-BANC Je commence. ", "ATTENTE-FIN J'ai fini."]
+ATTENTE_RETENUE_S = 60
+TITRES_CONVERSATION = {"histoire-un": "Banc girafe", "histoire-deux": "Banc pingouin"}
+TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "histoire-un": "PREMIERE-BANC C'est noté.",
+                       "histoire-deux": "SECONDE-BANC C'est noté."}
+
+
+def _decider_conversation(corps, dossier, question):
+    """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
+    nom = question.split(MOT_CONVERSATION, 1)[1].split()[0]
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple(TITRES_CONVERSATION.get(nom, "Titre du banc"))
+    fait = _resultats_depuis_la_demande(corps)
+    if nom == "attente-un":
+        return _texte_simple("".join(MORCEAUX_RETENUS), morceaux=list(MORCEAUX_RETENUS),
+                             retenir=os.path.join(os.path.dirname(dossier), "liberer-reponse"))
+    if nom == "question":
+        if not fait:
+            return _outil("question", {"questions": [QUESTION_CONVERSATION]}, outils)
+        recu = _texte((corps.get("messages") or [{}])[-1])
+        choix = recu.split('="', 1)[1].split('"', 1)[0] if '="' in recu else "aucun"
+        return _texte_simple("QUESTION-BANC Choix reçu : " + choix + ".")
+    if nom == "regles":
+        if not fait:
+            return _outil("read", {"filePath": os.path.join(dossier, "module", "donnees.py")}, outils)
+        return _texte_simple("REGLES-BANC J'ai lu le module.")
+    if nom == "mode":
+        chemin = os.path.join(dossier, "total.py")
+        if not fait:
+            return _outil("read", {"filePath": chemin}, outils)
+        if fait == 1:
+            # Sans _outil : la tentative part même si le mode ne propose pas `edit`.
+            return {"type": "outil", "nom": "edit", "arguments": {
+                "filePath": chemin, "oldString": TOTAL_AVANT, "newString": TOTAL_APRES}}
+        return _texte_simple("MODE-BANC La fonction total rend le prix tel quel.")
+    return _texte_simple(TEXTES_CONVERSATION.get(nom, TEXTE_SCENARIO))
+
+
+def _attendre_le_feu_vert(chemin):
+    limite = time.monotonic() + ATTENTE_RETENUE_S
+    while not os.path.exists(chemin) and time.monotonic() < limite:
+        time.sleep(0.05)
 
 
 # --- Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) --------------------------------------------
@@ -677,6 +731,8 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         suite = question.split(MOT_DIAGRAMME, 1)[1]
         texte = next((t for s, t in textes.items() if suite.startswith(s)), TEXTE_DIAGRAMME)
         return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
+    if MOT_CONVERSATION in question:
+        return _decider_conversation(corps, dossier, question)
     if MOT_QUOTIDIEN in question:
         return _decider_quotidien(corps, dossier, question)
     if MOT_CONTEXTE in question:
@@ -969,7 +1025,7 @@ def _gestionnaire(etat):
                 self.end_headers()
                 self.wfile.write(donnees)
                 self.wfile.flush()
-            elif corps.get("stream") and decision.get("pause"):
+            elif corps.get("stream") and (decision.get("pause") or decision.get("retenir")):
                 # Réponse lente : envoyée morceau par morceau, sans longueur annoncée (HTTP/1.0 :
                 # la fermeture de la connexion termine le flux).
                 self.send_response(200)
@@ -977,7 +1033,10 @@ def _gestionnaire(etat):
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
                 self.close_connection = True
-                for pause, texte in evenements_sse(decision, ident, usage):
+                for rang, (pause, texte) in enumerate(evenements_sse(decision, ident, usage)):
+                    # Retenue après le premier morceau (le rang 0 n'ouvre que le rôle).
+                    if rang == 2 and decision.get("retenir"):
+                        _attendre_le_feu_vert(decision["retenir"])
                     if pause:
                         time.sleep(pause)
                     self.wfile.write(texte.encode())
