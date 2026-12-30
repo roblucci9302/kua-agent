@@ -1,0 +1,24 @@
+{
+  "titre": "Envoi pendant un travail et règles personnelles",
+  "etapes": [
+    {
+      "nom": "J'écris pendant un travail en cours",
+      "attendu": "Mon message part à la fin de l'étape, une seule fois",
+      "mode": "agent-envoi-immediat",
+      "langue": "fr"
+    },
+    {
+      "nom": "Mes règles écrites hors du projet",
+      "attendu": "Elles arrivent au modèle avec celles du projet",
+      "mode": "agent-regles-personnelles",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

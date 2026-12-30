@@ -1,0 +1,24 @@
+{
+  "titre": "Recherche dans le code et serveur MCP",
+  "etapes": [
+    {
+      "nom": "L'agent cherche un mot dans le projet",
+      "attendu": "Le bon fichier, la bonne ligne, rien d'ignoré",
+      "mode": "agent-recherche-code",
+      "langue": "fr"
+    },
+    {
+      "nom": "L'agent appelle l'outil d'un serveur MCP",
+      "attendu": "La réponse du serveur revient au modèle",
+      "mode": "agent-mcp",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (recherche-code) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : sans .gitignore",
+      "attendu": "ROUGE sur « rien d'un dossier ignoré par git n'arrive au faux modèle »",
+      "mode": "agent-recherche-code-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

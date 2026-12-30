@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (mcp) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : le serveur répond un autre texte",
+      "attendu": "ROUGE sur « la réponse du serveur revient au faux modèle »",
+      "mode": "agent-mcp-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

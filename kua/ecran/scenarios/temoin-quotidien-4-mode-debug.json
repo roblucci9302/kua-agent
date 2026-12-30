@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (mode-debug) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : je ne choisis pas le mode",
+      "attendu": "ROUGE sur « les consignes du mode Debug arrivent au faux modèle »",
+      "mode": "agent-mode-debug-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
