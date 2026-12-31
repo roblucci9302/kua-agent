@@ -2,6 +2,7 @@
 import { describe, expect, it } from "bun:test"
 import { describePatterns } from "../../../webview-ui/src/components/chat/permission-dock-utils"
 import { resolveTemplate } from "../../../webview-ui/src/context/language-utils"
+import { detailDeLAccord } from "../../../webview-ui/src/kua/accord-libelles"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 
 const dire = (langue: "fr" | "en") => (cle: string, valeurs?: Record<string, string>) =>
@@ -56,5 +57,28 @@ describe("kua accord, libellés", () => {
       kind: "single",
       text: "Lire une conversation d'un autre dossier /projet/copie",
     })
+  })
+
+  it("la mémoire : ce que l'agent veut faire, et le texte qu'il veut retenir", () => {
+    const phrases = [
+      ["remember", "Retenir dans la mémoire du projet"],
+      ["correct", "Corriger la mémoire du projet"],
+      ["forget", "Effacer de la mémoire du projet"],
+    ]
+    for (const [action, text] of phrases)
+      expect(describePatterns("kilo_memory_save", [action], dire("fr"))).toEqual({ kind: "single", text })
+    expect(describePatterns("kilo_memory_save", ["remember"], dire("en"))).toEqual({
+      kind: "single",
+      text: "Save to the project memory",
+    })
+    expect(detailDeLAccord("kilo_memory_save", { text: "Les prix sont hors taxe." })).toBe("Les prix sont hors taxe.")
+    expect(detailDeLAccord("kilo_memory_save", { query: "prix" })).toBe("prix")
+  })
+
+  it("le détail d'un autre outil reste sa description, et rien quand il n'en donne pas", () => {
+    expect(detailDeLAccord("cron_create", { description: "Relis les essais" })).toBe("Relis les essais")
+    expect(detailDeLAccord("edit", { text: "contenu" })).toBeUndefined()
+    expect(detailDeLAccord("kilo_memory_save", { text: 3 })).toBeUndefined()
+    expect(detailDeLAccord("bash", undefined)).toBeUndefined()
   })
 })

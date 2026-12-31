@@ -90,7 +90,7 @@ jobs:
         kua arret : page >=10
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
-        kua accord, libellés >=4
+        kua accord, libellés >=6
         kua titres du résumé >=4
         kua règle d'un accord >=5
         kua citer >=17
