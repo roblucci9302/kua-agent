@@ -16,6 +16,7 @@ import { ActivityIcon } from "../src/components/shared/ActivityIcon"
 import { description, label, running, strongest, type Activity } from "../src/utils/session-activity"
 import { colorCss } from "./section-colors"
 import { useLanguage } from "../src/context/language"
+import { etatDemande, peutCreerDemande, revueDemande } from "../src/kua/demande-fusion" // kua_change
 import { formatRelativeDate } from "../src/utils/date"
 
 import { parseBindingTokens } from "../src/utils/keybind-tokens"
@@ -194,6 +195,7 @@ interface WorktreeItemProps {
   onCopyPath: () => void
   onOpen: () => void
   onUpdateBase?: () => void
+  onCreatePR?: () => void // kua_change
   /** Copy this worktree's sessions into a new hosted workspace in Cloud. */
   onContinueInCloud?: () => void
 }
@@ -230,19 +232,6 @@ export function prBadgeIndicator(pr: PRStatus): PRBadgeIndicator {
   if (pr.review === "changes_requested") return "changes"
   if (pr.review === "approved") return "approved"
   return "none"
-}
-
-function prStateLabel(state: PRStatus["state"]): string {
-  if (state === "draft") return "Draft"
-  if (state === "merged") return "Merged"
-  if (state === "closed") return "Closed"
-  return "Open"
-}
-
-function reviewLabel(review: string): string {
-  if (review === "approved") return "Approved"
-  if (review === "changes_requested") return "Changes Requested"
-  return "Pending"
 }
 
 function runAccent(status: RunStatus | undefined): "running" | "stopping" | "success" | "error" | undefined {
@@ -786,24 +775,25 @@ export const WorktreeItem: Component<WorktreeItemProps> = (props) => {
                 <>
                   <div class="am-hover-card-divider" />
                   <div class="am-hover-card-row">
-                    <span class="am-hover-card-row-label">PR #{pr().number}</span>
+                    {/* kua_change: textes traduits */}
+                    <span class="am-hover-card-row-label">{t("kua.fusion.numero", { numero: pr().number })}</span>
                     <span class="am-hover-card-row-value">
                       <span class="am-pr-link" onClick={handleOpenPR}>
                         <Icon name="link" size="small" />
                       </span>
-                      {prStateLabel(pr().state)}
+                      {t(etatDemande(pr().state))}
                     </span>
                   </div>
                   <Show when={pr().review}>
                     <div class="am-hover-card-row">
-                      <span class="am-hover-card-row-label">Review</span>
-                      <span class="am-hover-card-row-value">{reviewLabel(pr().review!)}</span>
+                      <span class="am-hover-card-row-label">{t("kua.fusion.revue")}</span>
+                      <span class="am-hover-card-row-value">{t(revueDemande(pr().review!))}</span>
                     </div>
                   </Show>
                   <div class="am-hover-card-row">
-                    <span class="am-hover-card-row-label">Checks</span>
+                    <span class="am-hover-card-row-label">{t("kua.fusion.verifications")}</span>
                     <span class="am-hover-card-row-value">
-                      {pr().checks.passed}/{pr().checks.total} passed
+                      {t("kua.fusion.verifications.reussies", { passed: pr().checks.passed, total: pr().checks.total })}
                     </span>
                   </div>
                 </>
@@ -864,6 +854,13 @@ export const WorktreeItem: Component<WorktreeItemProps> = (props) => {
               <ContextMenu.Item onSelect={() => props.onUpdateBase?.()}>
                 <Icon name="branch" size="small" />
                 <ContextMenu.ItemLabel>{t("agentManager.updateBase.title")}</ContextMenu.ItemLabel>
+              </ContextMenu.Item>
+            </Show>
+            {/* kua_change: créer la demande de fusion */}
+            <Show when={peutCreerDemande(props)}>
+              <ContextMenu.Item onSelect={() => props.onCreatePR?.()}>
+                <Icon name="pull-request" size="small" />
+                <ContextMenu.ItemLabel>{t("kua.fusion.creer")}</ContextMenu.ItemLabel>
               </ContextMenu.Item>
             </Show>
             <ContextMenu.Item onSelect={() => props.onCopyPath()}>

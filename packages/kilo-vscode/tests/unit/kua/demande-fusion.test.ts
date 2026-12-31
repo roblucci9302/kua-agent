@@ -234,7 +234,8 @@ describe("kua demande de fusion : les textes", () => {
     expect(DE_FUSION.length).toBeGreaterThan(150)
     const fautifs = DE_FUSION.filter((cle) => {
       const texte = fr(cle)!
-      if (/pull request|\bPRs?\b|Kilo/i.test(texte)) return true
+      // Pas `\b` : il verrait « PR » dans « prête » ou « prévisualiser ».
+      if (/pull request|(?<!\p{L})PRs?(?!\p{L})|Kilo/iu.test(texte)) return true
       return !PAREILS.has(cle) && texte === en(cle)
     })
     expect(fautifs).toEqual([])

@@ -2332,5 +2332,10 @@ reconstruire et réassembler.
 - Mise à jour d’une copie de travail (même fichier d’essais) : refus, pannes et titre de la consigne dits dans la
   langue (`src/kua/mise-a-jour.ts`, `textes-hote.ts`) ; la consigne envoyée à l’IA reste en anglais. Écart
   `kua_change` : `agent-manager/base-update.ts`.
+- Créer une demande de fusion (essai `tests/unit/kua/demande-fusion.test.ts`) : le menu d'une copie de travail confie à
+  son agent la consigne de `src/kua/demande-fusion.ts`, par la route de la mise à jour depuis la base ; textes de la
+  demande de fusion en français (`webview-ui/src/kua/`). Écarts `kua_change` : `base-update.ts`,
+  `AgentManagerProvider.ts`, `state-gate.ts`, `types.ts`, les types des messages, `update-from-base.ts`,
+  `ProjectSidebarBody.tsx`, `WorktreeItem.tsx` et les écrans de `agent-manager/pr/`.
 - `tests/unit/i18n-keys.test.ts` (`kua_change`) connaît aussi les textes de Kua, exigés en français et en anglais.
 - Bulles d'information : leur titre passe à la ligne au lieu d'être coupé. Écart `kua_change` : `kilo-ui/src/components/toast.css`.
