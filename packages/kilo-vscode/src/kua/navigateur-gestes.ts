@@ -134,10 +134,10 @@ export async function traiter(
   const lisible = await relireSecrets(onglet.page)
   if (geste.action === "read") return rendre(onglet, geste, lisible)
   // Lu avant le geste : le relevé d'après remplace les noms, et l'élément a pu disparaître.
-  const element = geste.ref ? suiviDe(onglet.page).noms.get(geste.ref) : undefined
-  await jouer(onglet, geste, arret)
+  const nom = geste.ref ? suiviDe(onglet.page).noms.get(geste.ref) : undefined
+  const saisie = await jouer(onglet, geste, arret)
   const rendu = await rendre(onglet, geste, lisible)
-  return element ? { ...rendu, element } : rendu
+  return nom && !saisie ? { ...rendu, element: nom } : rendu
 }
 
 /** Où est vraiment la page : l'adresse que tient Chrome, pas celle qu'on lui a demandée. */
@@ -179,16 +179,19 @@ function verifier(onglet: Onglet, geste: Geste, arret: AbortSignal): void {
   if (ici.browserId !== geste.browserId || ici.navigation !== geste.navigation) throw new Refus(RECHARGEE)
 }
 
-async function jouer(onglet: Onglet, geste: Geste, arret: AbortSignal): Promise<void> {
+/** Joue le geste. Rend vrai si le nom de l'élément visé contient ce qui est écrit dans un champ. */
+async function jouer(onglet: Onglet, geste: Geste, arret: AbortSignal): Promise<boolean> {
   try {
     const cible = geste.ref ? await viser(onglet, geste.ref) : undefined
     if (cible) await juger(cible, onglet.page, geste)
+    const saisie = cible ? await cible.evaluate(nommeParUneSaisie) : false
     if (geste.action === "press" || geste.action === "fill") {
       await cible?.focus()
       await jugerLeFocus(onglet.page, geste)
     }
     verifier(onglet, geste, arret)
     await agir(onglet.page, geste, cible)
+    return saisie
   } catch (panne) {
     throw panne instanceof Refus ? panne : new Refus(expliquer(panne, onglet.noter))
   }
@@ -282,6 +285,21 @@ function estFichier(noeud: Node): boolean {
   const element = noeud as Element // as : un repère et le focus désignent toujours un élément
   const cibles = [element, element.closest("label")?.control ?? element]
   return cibles.some((cible) => cible.matches('input[type="file"]'))
+}
+
+/** Jouée dans la page : le nom de l'élément vient-il d'un texte modifiable, le sien ou celui d'un champ qu'il contient ? */
+function nommeParUneSaisie(noeud: Node): boolean {
+  const element = noeud as HTMLInputElement // as : un repère désigne un élément ; seuls les champs ont des étiquettes
+  const modifiable = '[contenteditable]:not([contenteditable="false"])'
+  if (element.closest(modifiable) && !element.hasAttribute("aria-label")) return true
+  const designees = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => id && document.getElementById(id))
+  return [element, ...(element.labels ?? []), ...designees].some(
+    (zone) =>
+      zone &&
+      [zone, ...zone.querySelectorAll(`input:not([type="hidden"]), textarea, select, ${modifiable}`)].some(
+        (champ) => champ !== element && champ.matches(`input, textarea, select, ${modifiable}`),
+      ),
+  )
 }
 
 /** Jouée dans la page. */
@@ -419,7 +437,9 @@ function censeur(valeurs: string[]): (texte: string) => string {
     const adresse = encodeURIComponent(valeur.replace(/\p{Surrogate}/gu, ""))
     return [valeur, nette, JSON.stringify(nette).slice(1, -1), adresse, adresse.replace(/%20/g, "+")]
   })
-  const cachees = [...new Set(formes)].filter(({ length }) => length >= MIN_VALEUR).sort((a, b) => b.length - a.length)
+  // Une ligne du relevé écrite entre apostrophes double les siennes.
+  const doublees = formes.map((forme) => forme.replaceAll("'", "''"))
+  const cachees = [...new Set([...formes, ...doublees])].filter(({ length }) => length >= MIN_VALEUR).sort((a, b) => b.length - a.length)
   return (texte) => cachees.reduce((reste, forme) => reste.replaceAll(forme, CACHE), texte)
 }
 

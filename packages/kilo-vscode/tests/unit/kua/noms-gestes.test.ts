@@ -94,6 +94,9 @@ describe("kua noms des gestes : à l'écran", () => {
     for (const action of ["drag", "constructor", undefined])
       expect(nomGeste("browser_act", { action }, {}, t("fr"))?.title).toBe("Page du navigateur intégré")
     expect(nomGeste("bash", { action: "click" }, {}, t("fr"))).toBeUndefined()
+    // Un nom de page ne retourne pas la ligne et ne cache rien.
+    const piege = nomGeste("browser_act", { action: "click" }, { element: "\u202eEnvoyer\u200b\nmaintenant" }, t("fr"))
+    expect(piege?.subtitle).toBe("Envoyer maintenant")
   })
 
   it("garde le nom d'un outil inconnu ou venu d'un MCP", () => {

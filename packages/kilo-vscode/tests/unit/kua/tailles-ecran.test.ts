@@ -68,6 +68,11 @@ describe("kua tailles d'écran", () => {
     await jouerCarte("tailles-ecran", ["bouton"])
   })
 
+  it("le menu parle la langue de Kua dans le Gestionnaire et dans l'onglet du navigateur", async () => {
+    for (const vue of ["agent-manager/BrowserPanel.tsx", "browser-tab/BrowserTabApp.tsx"])
+      expect(await Bun.file(new URL(`../../../webview-ui/${vue}`, import.meta.url)).text()).toContain("langue={language.locale}")
+  })
+
   it("Chrome reçoit la taille choisie, puis de nouveau celle du volet", async () => {
     await jouerCarte("tailles-ecran", ["flux"])
   })

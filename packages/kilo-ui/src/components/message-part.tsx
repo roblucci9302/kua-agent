@@ -1347,7 +1347,7 @@ function McpTool(props: ToolProps) {
 
   const formatted = createMemo(() => {
     if (!props.input || Object.keys(props.input).length === 0) return ""
-    if (props.tool === "browser_act") return "" // kua_change: ni repère ni texte écrit, même déplié
+    if (props.tool === "browser_act") return "" // kua_change: la demande brute porte le texte écrit ; déplié, il reste le résultat
     return "```json\n" + JSON.stringify(props.input, null, 2) + "\n```"
   })
 
