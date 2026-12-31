@@ -758,7 +758,7 @@ Modifié :
   fusionnée : elle est relue par son adresse. `kua_change` dans `src/agent-manager/PRStatusPoller.ts` et
   `pr-status-bridge.ts`. Essai : `tests/unit/kua/demande-suivie.test.ts`.
 - Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
-  Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
+  Kilo) et « demande de fusion » pour « pull request », réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
   `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle
   « Agents » dans toutes les langues : `nomAgents` (`src/kua/marque.ts`) remplace « Agent Manager » aux mêmes points de
   lecture que le filtre des noms et dans `kua/filtrer-manifeste.ts`. Fichiers de Kilo (`kua_change`) dans

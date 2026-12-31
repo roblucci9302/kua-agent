@@ -433,19 +433,15 @@ export class PRStatusPoller {
     }
   }
 
-  // kua_change: start - trouvée par son commit quand sa branche a un autre nom, une demande ne l'est plus une fois fusionnée
-  private async relire(id: string, cwd: string): Promise<PRResult | null> {
-    const adresse = this.options.connue?.(id)
-    return adresse ? this.ghPRView(cwd, adresse) : null
-  }
-  // kua_change: end
-
   /** Drop a merged or closed PR that a recreated branch name inherited from its old branch. */
   private async claimed(found: PRResult | null, { id, path: cwd }: Worktree): Promise<PRResult | null> {
-    const pr = found ?? (await this.relire(id, cwd)) // kua_change
-    if (!pr) return null
     const git = (args: string[]) => this.shell("git", args, { cwd, timeout: 5_000 }).then((r) => r.stdout)
-    return (await related(pr, git)) ? pr : null
+    // kua_change: start - la demande que cette copie montre déjà reste la sienne : son dernier commit peut n'exister que chez
+    // GitHub (branche mise à jour là-bas), et fusionnée sous un autre nom de branche, seule son adresse la retrouve encore.
+    const connue = this.options.connue?.(id)
+    if (found && (found.url === connue || (await related(found, git)))) return found
+    return connue && found?.url !== connue ? this.ghPRView(cwd, connue) : null
+    // kua_change: end
   }
 
   private extras(pr: PRResult, cwd: string) {

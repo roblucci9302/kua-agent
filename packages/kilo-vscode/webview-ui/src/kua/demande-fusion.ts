@@ -2,9 +2,10 @@
 // textes.ts nomme son état et sa revue.
 import type { PRStatus } from "../types/messages"
 
-/** Une copie qui n'a pas encore de demande, et qui est toujours là. */
+/** Une copie toujours là, sans demande en cours : fusionnée ou fermée, la sienne n'empêche pas d'en créer une autre. */
 export function peutCreerDemande(ligne: { onCreatePR?: () => void; pr?: PRStatus; stale?: boolean }): boolean {
-  return ligne.onCreatePR !== undefined && !ligne.pr && !ligne.stale
+  const enCours = ligne.pr?.state === "open" || ligne.pr?.state === "draft"
+  return ligne.onCreatePR !== undefined && !enCours && !ligne.stale
 }
 
 export const etatDemande = (etat: PRStatus["state"]) => `kua.fusion.etat.${etat}`
