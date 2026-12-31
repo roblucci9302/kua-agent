@@ -28,6 +28,8 @@ export const CELLULE = "total = 12\nprint(total)";
 export const SORTIES = ["SORTIE-NOYAU-BANC", "SUITE-NOYAU-BANC"];
 export const SORTIE = SORTIES.join(" ");
 export const NOYAU = "Noyau du banc";
+// Ce que je lis, moi, quand Jupyter manque : pas la consigne anglaise écrite pour l'agent.
+export const SANS_JUPYTER = "Rien n'a été exécuté : Jupyter n'est pas installé.";
 const AUTRE = "autre.ipynb";
 const PIEGE = "piege = 1  # AUTRE-CARNET";
 const AUTRE_CARNET = DEPART.replace('"total = 12\\n"', `"${PIEGE}\\n"`).replace("Analyse du banc", "Autre carnet");
@@ -137,6 +139,8 @@ export function installerQuotidien18(banc) {
       const dit = recus()[1] ?? "";
       const clair = /kernel/i.test(dit) && /Jupyter/.test(dit);
       juger("l'agent apprend ce qui manque", "un noyau et l'extension Jupyter", clair ? "un noyau et l'extension Jupyter" : dit.slice(0, 300) || "rien", clair);
+      const enClair = !!await client.evaluer(filPorte(SANS_JUPYTER)) && !await client.evaluer(filPorte("kernel"));
+      juger("je lis ce qui manque, dans ma langue", `« ${SANS_JUPYTER} », sans anglais`, enClair ? `« ${SANS_JUPYTER} », sans anglais` : "absent, ou en anglais", enClair);
       await banc.releverTextes(client, "sans noyau", SELECTEUR_FIL);
       return resultats;
     }
