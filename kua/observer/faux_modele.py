@@ -56,7 +56,8 @@ Gestes quotidiens, quatrième série (kua/ecran/quotidien-4.mjs) : « conv-envoi
 étape retenue jusqu'au feu vert) et « conv-envoi-deux », « conv-personnelles » (un texte), « conv-chercher » (`grep`),
 « conv-mcp » (l'outil du serveur du banc), « conv-debug » (une commande de vérification par `bash`).
 Sixième série (kua/ecran/quotidien-6.mjs) : « conv-objectif » (deux tours d'un objectif), « conv-memoire-retenir », « conv-reveil »
-et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle), « conv-crochet » (une lecture).
+et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle), « conv-crochet » (une lecture),
+« conv-tache-poser » (`cron_create`, chaque jour à 4 h 30) et « conv-tache-liste » (`cron_list`).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -315,6 +316,10 @@ COMMANDE_DEBUG = "sh verifie-banc.sh"
 # Sixième série (kua/ecran/quotidien-6.mjs) : mêmes textes que le banc.
 FAIT_MEMOIRE = "FAIT-BANC-3c7e : les factures du banc se numerotent a rebours."
 SUITE_REVEIL = "kua-scenario:conv-reveil-suite REVEIL-BANC reprends le travail."
+# Chaque jour : le moteur refuse un horaire dont le premier départ dépasse sept jours (kilocode/wakeup/index.ts).
+HORAIRE_TACHE = "30 4 * * *"
+# Plus de 80 signes : un texte coupé sur la carte se verrait.
+TEXTE_TACHE = "TACHE-BANC-9d1f relever les factures du banc, les trier par date puis noter le total. FIN-TACHE-9d1f"
 # La fin du premier tour d'un objectif : présente dans l'histoire, le tour suivant est le second.
 FIN_PREMIER_TOUR = "OBJECTIF-UN-BANC"
 
@@ -380,6 +385,14 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("write", {"filePath": os.path.join(dossier, "reveil-banc.txt"), "content": "REVEIL-ECRIT-BANC\n"}, outils)
         return _texte_simple("REVEIL-FAIT-BANC J'ai repris.")
+    if nom == "tache-poser":
+        if not fait:
+            return _outil("cron_create", {"cron": HORAIRE_TACHE, "prompt": TEXTE_TACHE}, outils)
+        return _texte_simple("TACHE-POSEE-BANC La tâche est programmée.")
+    if nom == "tache-liste":
+        if not fait:
+            return _outil("cron_list", {}, outils)
+        return _texte_simple("TACHE-LUE-BANC J'ai regardé les tâches.")
     if nom == "deux-ia":
         if not fait:
             # Chemin relatif : chaque copie de travail écrit chez elle, avec le nom de son modèle.

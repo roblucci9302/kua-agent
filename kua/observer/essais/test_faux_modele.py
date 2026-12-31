@@ -644,7 +644,7 @@ class TestScenariosQuotidienQuatre(unittest.TestCase):
 
 
 class TestScenariosQuotidienSix(unittest.TestCase):
-    OUTILS = ("read", "write", "goal_report", "kilo_memory_save", "schedule_wakeup")
+    OUTILS = ("read", "write", "goal_report", "kilo_memory_save", "schedule_wakeup", "cron_create", "cron_list")
 
     def decider(self, mot, resultats=(), avant=(), modele="m"):
         messages = list(avant) + [{"role": "user", "content": "kua-scenario:conv-" + mot + " suite"}]
@@ -672,6 +672,15 @@ class TestScenariosQuotidienSix(unittest.TestCase):
         self.assertIn("conv-reveil-suite", appel["prompt"])
         self.assertEqual(self.decider("reveil-suite")["nom"], "write")
         self.assertIn("REVEIL-FAIT-BANC", self.decider("reveil-suite", ["x"])["texte"])
+
+    def test_tache_repetee_programmee_puis_listee(self):
+        appel = self.decider("tache-poser")
+        self.assertEqual((appel["nom"], appel["arguments"]), ("cron_create", {"cron": "30 4 * * *", "prompt": faux_modele.TEXTE_TACHE}))
+        self.assertIn("TACHE-POSEE-BANC", self.decider("tache-poser", ["x"])["texte"])
+        # Le refus resté dans l'histoire ne compte pas pour la demande suivante.
+        avant = [{"role": "user", "content": "kua-scenario:conv-tache-poser"}, {"role": "tool", "tool_call_id": "y", "content": "refus"}]
+        self.assertEqual(self.decider("tache-liste", avant=avant)["nom"], "cron_list")
+        self.assertIn("TACHE-LUE-BANC", self.decider("tache-liste", ["x"])["texte"])
 
     def test_deux_ia_chacune_ecrit_son_nom(self):
         for modele in ("qwen4-max", "qwen3.8-flash"):

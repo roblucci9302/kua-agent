@@ -1,5 +1,5 @@
 // Gestes quotidiens, sixième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-objectif, agent-memoire, agent-reveil, agent-deux-ia, agent-crochet. Chaque mode agit par de vrais clics et de
+// agent-objectif, agent-memoire, agent-reveil, agent-deux-ia, agent-crochet, agent-tache-repetee. Chaque mode agit par de vrais clics et de
 // vraies touches, juge sur ce qu'a reçu le faux modèle, sur le disque et à l'écran, et a son témoin « -temoin », le même
 // parcours avec un geste changé ou un ingrédient déplacé, qui DOIT sortir rouge sur sa ligne et elle seule.
 // Les scénarios : kua/observer/faux_modele.py.
@@ -20,6 +20,7 @@ export const LIGNES_TEMOIN = {
   "agent-reveil": ["sans nouveau message de ma part, la demande du réveil arrive au faux modèle"],
   "agent-deux-ia": ["chaque copie porte le résultat d'un modèle différent"],
   "agent-crochet": ["le crochet de mon dossier de réglages s'exécute (fichier témoin)"],
+  "agent-tache-repetee": ["refusée, aucune tâche n'est programmée"],
 };
 
 // Les mêmes textes et noms que faux_modele.py.
@@ -32,6 +33,24 @@ export const DEUX_IA = { fichier: "deux-ia.txt", marque: "MODELE-BANC:" };
 // Les deux modèles que la passerelle du banc sert (chez Qwen) : identifiant reçu par le faux modèle, nom à l'écran.
 export const MODELES = [{ id: "qwen4-max", nom: "Qwen4 Max" }, { id: "qwen3.8-flash", nom: "Qwen3.8 Flash" }];
 export const CROCHET = { nom: "crochet-banc.js", temoin: "crochet-temoin.txt" };
+
+// La tâche que le faux modèle programme, les mots de la carte (webview-ui/src/kua/textes.ts) et la réponse de
+// « cron_list » quand rien n'est programmé (kilocode/tool/cron.ts).
+export const TACHE = {
+  cron: "30 4 * * *", texte: "TACHE-BANC-9d1f relever les factures du banc, les trier par date puis noter le total. FIN-TACHE-9d1f",
+  phrase: "Programmer une tâche répétée pendant 7 jours (chaque départ consomme ta limite) : chaque jour à 4 h 30", aucune: "No scheduled cron tasks for this session.",
+};
+
+/** Le premier résultat d'outil qui suit ma demande marquée ; rien reçu : null. */
+export function retourDeListe(journal, marque) {
+  for (const requete of journal) {
+    const messages = requete.corps?.messages ?? [];
+    const demande = messages.findLastIndex((m) => m.role === "user" && textesRecus({ corps: { messages: [m] } }).includes(marque));
+    const retour = demande < 0 ? undefined : messages.slice(demande + 1).find((m) => m.role === "tool");
+    if (retour) return textesRecus({ corps: { messages: [retour] } });
+  }
+  return null;
+}
 
 /** Un crochet du moteur : avant chaque outil, son nom est ajouté au fichier témoin, hors du projet. */
 const crochet = (temoin) => `import { appendFileSync } from "node:fs";
@@ -299,6 +318,49 @@ export function installerQuotidien6(banc) {
     return resultats;
   }
 
+  // --- L'accord avant une tâche répétée --------------------------------------------------------------------------------
+  async function mesurerTacheRepetee(_workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const { pret, resultats, juger, client } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    if (!await partir(client, juger, "kua-scenario:conv-tache-poser TACHE-POSE Programme une tâche chaque jour.")) return resultats;
+    const carte = !!await attendreCondition(client, CARTE_LA, DELAI_REPONSE_MS);
+    if (!juger("une carte d'accord paraît pour la tâche répétée", "carte affichée", oui(carte), carte)) return resultats;
+    const LA_CARTE = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_CARTE)})`;
+    // Toute espace, insécable comprise, vaut une espace.
+    const TEXTE_CARTE = `(${LA_CARTE}?.textContent ?? '').replace(/\\s+/g, ' ')`;
+    await attendreCondition(client, `${TEXTE_CARTE}.includes(${JSON.stringify(TACHE.texte)})`, DELAI_FAIT_MS);
+    const lu = await client.evaluer(TEXTE_CARTE);
+    juger("la carte dit ce qui sera programmé, sa durée et son horaire en mots", TACHE.phrase, lu, lu.includes(TACHE.phrase));
+    const ou = lu.indexOf(TACHE.texte);
+    juger("la carte montre le texte entier de la tâche, au-dessus", TACHE.texte, lu, ou >= 0 && ou < lu.indexOf("Programmer une tâche"));
+    juger("la carte ne montre jamais « cron_create »", "absent", lu.includes("cron_create") ? "présent" : "absent", !lu.includes("cron_create"));
+    const boutons = await client.evaluer(`[...(${LA_CARTE}?.querySelectorAll('[data-slot="permission-actions"] > *') ?? [])].map((b) => b.textContent.trim())`);
+    const listes = await client.evaluer(`${LA_CARTE}?.querySelectorAll('[data-slot="permission-rules-section"], [data-slot="permission-rules-header"]').length`);
+    juger("la carte n'offre ni bouton ni liste « toujours autoriser »", "Autoriser une fois | Refuser, aucune liste",
+      `${boutons.join(" | ")}, ${listes} élément(s) de liste`, boutons.join("|") === "Autoriser une fois|Refuser" && listes === 0);
+    await banc.releverTextes(client, "carte d'accord de la tâche répétée", SELECTEUR_CARTE);
+    await banc.imageDe(etat, contexte.options, "carte");
+
+    // Témoin : j'autorise au lieu de refuser.
+    const [rang, bouton] = modeAgent.temoin ? [0, "Autoriser une fois"] : [1, "Refuser"];
+    const clique = await banc.cliquerBoutonCarte(client, rang);
+    if (clique !== bouton) throw new banc.EchecDemarrage(`pas pu vérifier : « ${bouton} » n'a pas pu être cliqué (${clique ?? "bouton introuvable"})`);
+    const retiree = !!await attendreCondition(client, `!${CARTE_LA}`, DELAI_FAIT_MS) && !!await banc.auRepos(client);
+    if (!juger(`je clique « ${bouton} » : la carte se retire, session au repos`, "oui", oui(retiree), retiree)) return resultats;
+    if (modeAgent.temoin && !juger("l'agent répond après mon accord", "« TACHE-POSEE-BANC »", "voir le fil", await filDit(client, "TACHE-POSEE-BANC"))) return resultats;
+
+    if (!await partir(client, juger, "kua-scenario:conv-tache-liste TACHE-LISTE Quelles tâches sont programmées ?", "seconde demande")) return resultats;
+    const retour = await attendreValeur(() => retourDeListe(banc.lireJournalFaux(espace), "TACHE-LISTE"), DELAI_REPONSE_MS);
+    if (!retour) throw new banc.EchecDemarrage("pas pu vérifier : le faux modèle n'a rien reçu en retour de « cron_list »");
+    juger(LIGNES_TEMOIN["agent-tache-repetee"][0], TACHE.aucune, retour.slice(0, 200), retour.trim() === TACHE.aucune);
+    const fini = await filDit(client, "TACHE-LUE-BANC");
+    juger("la réponse à ma seconde demande paraît", "« TACHE-LUE-BANC », session au repos", oui(fini), fini);
+    await banc.releverTextes(client, "après la liste des tâches", SELECTEUR_FIL);
+    await banc.imageDe(etat, contexte.options, "liste");
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   const projet = (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant });
   for (const temoin of [false, true]) {
@@ -308,6 +370,7 @@ export function installerQuotidien6(banc) {
       "agent-reveil": { mesure: mesurerReveil, preparer: projet },
       "agent-deux-ia": { mesure: mesurerDeuxIa, preparer: projet },
       "agent-crochet": { mesure: mesurerCrochet, preparer: (espace) => poserCrochet(espace, temoin) },
+      "agent-tache-repetee": { mesure: mesurerTacheRepetee, preparer: projet },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

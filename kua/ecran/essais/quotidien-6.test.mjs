@@ -11,6 +11,7 @@ import * as banc from "../mesurer-coque.mjs";
 import * as q6 from "../quotidien-6.mjs";
 
 const NOMS = ["agent-objectif", "agent-memoire", "agent-reveil", "agent-deux-ia", "agent-crochet"];
+const TOUS = [...NOMS, "agent-tache-repetee"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 
@@ -23,10 +24,10 @@ async function avecEspace(essai) {
   }
 }
 
-test("quotidien 6 : cinq modes, leurs témoins et la ligne que chacun doit mettre en écart", () => {
-  assert.deepEqual(Object.keys(q6.LIGNES_TEMOIN), NOMS);
+test("quotidien 6 : six modes, leurs témoins et la ligne que chacun doit mettre en écart", () => {
+  assert.deepEqual(Object.keys(q6.LIGNES_TEMOIN), TOUS);
   const source = lire(ICI, "..", "quotidien-6.mjs");
-  for (const nom of NOMS) {
+  for (const nom of TOUS) {
     for (const [mode, temoin] of [[nom, false], [`${nom}-temoin`, true]]) {
       assert.ok(banc.MODES.includes(mode), mode);
       assert.equal(banc.MODES_AGENT[mode].temoin, temoin, mode);
@@ -61,8 +62,8 @@ test("quotidien 6 : la mémoire se lit sur le disque, absente comme présente", 
 
 test("quotidien 6 : le faux modèle et le banc disent les mêmes mots", () => {
   const faux = lire(ICI, "..", "..", "observer", "faux_modele.py");
-  for (const mot of [q6.FAIT_MEMOIRE, q6.OBJECTIF.fichier, q6.OBJECTIF.contenu, q6.REVEIL.fichier, q6.REVEIL.contenu, q6.DEUX_IA.fichier, q6.DEUX_IA.marque])
-    assert.ok(faux.includes(mot), mot);
+  for (const mot of [q6.FAIT_MEMOIRE, q6.OBJECTIF.fichier, q6.OBJECTIF.contenu, q6.REVEIL.fichier, q6.REVEIL.contenu, q6.DEUX_IA.fichier, q6.DEUX_IA.marque, q6.TACHE?.cron, q6.TACHE?.texte])
+    assert.ok(mot && faux.includes(mot), String(mot));
 });
 
 test("quotidien 6 : les deux modèles comparés sont ceux de Qwen dans la passerelle", () => {
@@ -80,6 +81,8 @@ test("quotidien 6 : les scénarios jouent les cinq modes, et un témoin chacun",
   assert.deepEqual(modes("quotidien-6-suite"), [NOMS[2], NOMS[4], "agent-refus"]);
   assert.deepEqual(modes("quotidien-6-gestionnaire"), [NOMS[3], "agent-refus"]);
   for (const nom of NOMS) assert.deepEqual(modes(`temoin-quotidien-6-${nom.slice("agent-".length)}`), [`${nom}-temoin`, "agent-refus"]);
+  assert.deepEqual(modes("tache-repetee"), ["agent-fil", "agent-tache-repetee", "agent-refus"]);
+  assert.deepEqual(modes("temoin-tache-repetee"), ["agent-tache-repetee-temoin", "agent-refus"]);
 });
 
 // Une fausse saisie avec son menu « / » : la première Entrée pose la commande proposée, la suivante envoie.
@@ -113,3 +116,87 @@ test("quotidien 6 : « /memory on » passe par le menu « / », pose puis envoi"
     ["« /memory on » allume la mémoire du projet (disque)", false],
   ]);
 }));
+
+// Un faux écran et un faux journal : la carte, ses deux boutons, et ce que « cron_list » rend selon le clic.
+// L'espace insécable avant « h » : la carte se juge sur ses mots, pas sur ses espaces.
+const PHRASE = "Programmer une tâche répétée pendant 7 jours (chaque départ consomme ta limite) : chaque jour à 4\u00a0h 30";
+class Echec extends Error {}
+async function jouerTache({ temoin = false, carte, bouton, sansListe = false, toujours = false, liste = 0 } = {}) {
+  const ecran = { carte: null, fil: "" };
+  const boutons = ["Autoriser une fois", "Refuser", ...(toujours ? ["Toujours autoriser"] : [])].map((textContent) => ({ textContent }));
+  const laCarte = () => ecran.carte && { textContent: ecran.carte,
+    querySelectorAll: (s) => (s.includes("permission-actions") ? boutons : Array(liste).fill({})) };
+  const d = { querySelector: (s) => (s === "carte" ? laCarte() : { textContent: ecran.fil }) };
+  const lire = (expr) => new Function("d", `return ${expr}`)(d);
+  const journal = [];
+  let programmee = false;
+  const faux = {
+    MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, ENVOYEE: "envoyée", DOC_AGENT: "d", SELECTEUR_FIL: "fil",
+    SELECTEUR_CARTE: "carte", SELECTEUR_COMPOSEUR: "saisie",
+    EchecDemarrage: Echec,
+    ligne: (nom, attendu, obtenu, ok) => ({ nom, ok }),
+    ouvrirVueAgent: async () => ({ pret: true, resultat: { nom: "vue", ok: true } }),
+    attendreCondition: async (_client, expr) => !!lire(expr),
+    attendreValeur: async (valeur) => valeur(),
+    auRepos: async () => true,
+    releverTextes: async () => {},
+    imageDe: async () => {},
+    lireJournalFaux: () => journal,
+    envoyerQuestion: async (_client, question) => {
+      if (question.includes("conv-tache-poser")) {
+        ecran.carte = carte ?? `Attend ton accord ${q6.TACHE.texte} ${PHRASE} Autoriser une fois Refuser`;
+      } else {
+        ecran.fil = "TACHE-LUE-BANC";
+        const retour = programmee ? `wku1  ${q6.TACHE.cron}  next …  ${q6.TACHE.texte}` : "No scheduled cron tasks for this session.";
+        const messages = [{ role: "tool", content: "No scheduled cron tasks for this session." }, { role: "user", content: question }];
+        if (!sansListe) messages.push({ role: "tool", content: retour });
+        journal.push({ outils: ["cron_list"], corps: { messages } });
+      }
+      return "envoyée";
+    },
+    cliquerBoutonCarte: async (_client, rang) => {
+      const texte = bouton === undefined ? ["Autoriser une fois", "Refuser"][rang] : bouton;
+      programmee = rang === 0;
+      ecran.carte = null;
+      ecran.fil = programmee ? "TACHE-POSEE-BANC" : "";
+      return texte;
+    },
+  };
+  q6.installerQuotidien6(faux);
+  const mode = temoin ? "agent-tache-repetee-temoin" : "agent-tache-repetee";
+  const lignes = await faux.MESURES[mode](null, { etat: { clientAgent: { evaluer: async (e) => lire(e) } }, espace: {}, modeAgent: { temoin }, options: {} });
+  return { lignes, rouges: lignes.filter((l) => !l.ok).map((l) => l.nom) };
+}
+const NOMMEE = "refusée, aucune tâche n'est programmée";
+const DIT = "la carte dit ce qui sera programmé, sa durée et son horaire en mots";
+const ENTIER = "la carte montre le texte entier de la tâche, au-dessus";
+
+test("tâche répétée : refusée d'un clic, tout est vert et la ligne nommée est jugée", async () => {
+  const { lignes, rouges } = await jouerTache();
+  assert.deepEqual(rouges, []);
+  assert.ok(lignes.some((l) => l.nom === NOMMEE));
+});
+
+test("tâche répétée : le témoin autorise, la ligne nommée et elle seule sort rouge", async () => {
+  assert.deepEqual((await jouerTache({ temoin: true })).rouges, [NOMMEE]);
+});
+
+test("tâche répétée : une carte qui montre le nom technique est en écart", async () => {
+  const { rouges } = await jouerTache({ carte: `cron_create ${q6.TACHE.cron}` });
+  assert.deepEqual(rouges, [DIT, ENTIER, "la carte ne montre jamais « cron_create »"]);
+});
+
+test("tâche répétée : texte coupé à 80 signes, ou placé sous la phrase, en écart", async () => {
+  for (const carte of [`${q6.TACHE.texte.slice(0, 79)}… ${PHRASE}`, `${PHRASE} ${q6.TACHE.texte}`])
+    assert.deepEqual((await jouerTache({ carte })).rouges, [ENTIER]);
+});
+
+test("tâche répétée : un bouton ou une liste « toujours autoriser », en écart", async () => {
+  for (const offre of [{ toujours: true }, { liste: 1 }])
+    assert.deepEqual((await jouerTache(offre)).rouges, ["la carte n'offre ni bouton ni liste « toujours autoriser »"]);
+});
+
+test("tâche répétée : bouton introuvable ou liste jamais reçue, « pas pu vérifier »", async () => {
+  for (const temoin of [false, true]) await assert.rejects(jouerTache({ temoin, bouton: null }), /pas pu vérifier/);
+  await assert.rejects(jouerTache({ sansListe: true }), /pas pu vérifier/);
+});

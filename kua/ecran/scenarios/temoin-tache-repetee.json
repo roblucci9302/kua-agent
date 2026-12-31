@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (tâche répétée) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : j’autorise la tâche au lieu de la refuser",
+      "attendu": "ROUGE sur « refusée, aucune tâche n'est programmée »",
+      "mode": "agent-tache-repetee-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
