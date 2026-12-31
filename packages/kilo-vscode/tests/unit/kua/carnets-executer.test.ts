@@ -443,6 +443,17 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     }
   })
 
+  it("une cellule de l'utilisateur abandonnée par le noyau ne bloque plus le carnet dès qu'une autre a fini", async () => {
+    const monte = banc({ cellules: [cellule("abandonnée = 1"), cellule(SOURCE)] })
+    monte.enAttente(0)
+    monte.vide(0)
+    // Partie ou abandonnée : rien ne le dit encore.
+    for (const index of [0, 1]) await expect(monte.preparer(index)).rejects.toMatchObject({ code: "unsupported" })
+    monte.demarrer(1)
+    monte.finir(true, 1)
+    for (const index of [0, 1]) expect(await monte.preparer(index)).toMatchObject({ kernel: "ready" })
+  })
+
   it("le noyau choisi change ou disparaît, ou la confiance est retirée, pendant la carte : rien n'est envoyé", async () => {
     const change = banc()
     const autre = ({ etat }: Banc) => {
