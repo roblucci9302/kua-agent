@@ -265,17 +265,19 @@ export const PRPanel: Component<PRPanelProps> = (props) => {
           <Tooltip value={t("agentManager.pr.copyLink")} placement="bottom">
             <CopyButton text={props.pr.url} label={t("agentManager.pr.copyLink")} />
           </Tooltip>
-          <Tooltip value="Open in browser" placement="bottom">
+          {/* kua_change: textes traduits */}
+          <Tooltip value={t("kua.fusion.navigateur")} placement="bottom">
             <IconButton
               icon="square-arrow-top-right"
               size="small"
               variant="ghost"
-              label="Open in browser"
+              label={t("kua.fusion.navigateur")} // kua_change
               onClick={props.onOpenExternal}
             />
           </Tooltip>
-          <Tooltip value="Close" placement="bottom">
-            <IconButton icon="close" size="small" variant="ghost" label="Close PR panel" onClick={props.onClose} />
+          {/* kua_change: textes traduits */}
+          <Tooltip value={t("kua.fusion.fermer")} placement="bottom">
+            <IconButton icon="close" size="small" variant="ghost" label={t("kua.fusion.fermer")} onClick={props.onClose} />
           </Tooltip>
         </div>
       </div>

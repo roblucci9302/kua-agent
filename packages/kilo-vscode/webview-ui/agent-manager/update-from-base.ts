@@ -3,7 +3,10 @@ import { useVSCode } from "../src/context/vscode"
 import { useLanguage } from "../src/context/language"
 import type { useSession } from "../src/context/session"
 
-export function useBaseUpdate(session?: Pick<ReturnType<typeof useSession>, "currentSessionID" | "submission">) {
+export function useBaseUpdate(
+  session?: Pick<ReturnType<typeof useSession>, "currentSessionID" | "submission">,
+  type: "agentManager.updateFromBase" | "agentManager.createPR" = "agentManager.updateFromBase", // kua_change
+) {
   const vscode = useVSCode()
   const { t } = useLanguage()
   return (worktreeId: string | null, projectId?: string, sessionId?: string) => {
@@ -14,7 +17,7 @@ export function useBaseUpdate(session?: Pick<ReturnType<typeof useSession>, "cur
     // Only the active composer opts in. Worktree menus must not borrow its selection.
     const selection = sessionId && sessionId === session?.currentSessionID() ? session : undefined
     vscode.postMessage({
-      type: "agentManager.updateFromBase",
+      type, // kua_change
       worktreeId,
       projectId,
       sessionId,

@@ -694,6 +694,8 @@ const FRISE: Record<Langue, Record<string, string>> = {
 // La raison d'un objectif (objectif.ts) : le moteur la fait précéder d'une phrase en anglais.
 const OBJECTIF: Record<Langue, Record<string, string>> = {
   fr: {
+    "kua.objectif.lance":
+      "Objectif lancé. L'IA continue seule jusqu'à annoncer qu'il est atteint ou bloqué ; cette annonce n'est pas vérifiée. Si elle n'avance plus ou si une panne survient, l'objectif se met en pause. Tu peux aussi l'arrêter avec Stop.",
     "kua.objectif.annonce": "Annoncé par l'IA, pas encore vérifié : {{raison}}",
     "kua.objectif.echec": "Le travail a échoué. Relis la conversation avant de reprendre.",
     "kua.objectif.panne": "Une panne a interrompu le travail. Relis la conversation avant de reprendre.",
@@ -701,6 +703,8 @@ const OBJECTIF: Record<Langue, Record<string, string>> = {
     "kua.objectif.bloque": "Une demande a été refusée ou le travail est bloqué. Règle ce blocage avant de reprendre.",
   },
   en: {
+    "kua.objectif.lance":
+      "Goal started. The AI keeps working on its own until it reports the goal as reached or blocked; that report is not verified. If it stops making progress or a failure occurs, the goal pauses. You can also press Stop.",
     "kua.objectif.annonce": "Reported by the AI, not yet verified: {{raison}}",
     "kua.objectif.echec": "The work failed. Review the conversation before resuming.",
     "kua.objectif.panne": "A failure interrupted the work. Review the conversation before resuming.",
@@ -893,6 +897,90 @@ const COMPTES: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La demande de fusion du panneau Agents : ce que Kilo laissait en anglais ou écrivait en dur.
+const FUSION: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.fusion.creer": "Créer une demande de fusion",
+    "kua.fusion.numero": "Demande de fusion #{{numero}}",
+    "kua.fusion.etat.open": "Ouverte",
+    "kua.fusion.etat.draft": "Brouillon",
+    "kua.fusion.etat.merged": "Fusionnée",
+    "kua.fusion.etat.closed": "Fermée",
+    "kua.fusion.revue": "Revue",
+    "kua.fusion.revue.approved": "Approuvée",
+    "kua.fusion.revue.changes_requested": "Modifications demandées",
+    "kua.fusion.revue.commented": "Commentée",
+    "kua.fusion.revue.pending": "En attente",
+    "kua.fusion.revue.attendue": "Attendue",
+    "kua.fusion.verifications": "Vérifications",
+    "kua.fusion.verifications.reussies": "{{passed}}/{{total}} réussies",
+    "kua.fusion.branche": "Branche",
+    "kua.fusion.situation": "État",
+    "kua.fusion.relecteurs": "Relecteurs",
+    "kua.fusion.navigateur": "Ouvrir dans le navigateur",
+    "kua.fusion.fermer": "Fermer le volet de la demande de fusion",
+    "kua.fusion.copier": "Copier",
+    "agentManager.pr.timeline.opened": "a ouvert cette demande de fusion",
+    "agentManager.pr.timeline.commits": "{{author}} a ajouté {{count}} commits",
+    "kua.un.agentManager.pr.timeline.commits": "{{author}} a ajouté 1 commit",
+    "agentManager.pr.timeline.merged": "{{actor}} a fusionné dans {{branch}}",
+    "agentManager.pr.timeline.closed": "{{actor}} a fermé cette demande de fusion",
+    "agentManager.pr.timeline.reopened": "{{actor}} a rouvert cette demande de fusion",
+    "agentManager.pr.timeline.forcePushed": "{{actor}} a forcé l'envoi de {{detail}}",
+    "agentManager.pr.timeline.approved": "{{author}} a approuvé ces changements",
+    "agentManager.pr.timeline.changesRequested": "{{author}} a demandé des modifications",
+    "agentManager.pr.timeline.commented": "{{author}} a relu",
+    "agentManager.pr.timeline.earlier": "Voir l'activité plus ancienne",
+    "agentManager.pr.summary.checksPassing": "Toutes les vérifications sont réussies",
+    "agentManager.pr.summary.checksPassed": "{{passed}}/{{total}} vérifications réussies",
+    "agentManager.pr.summary.approved": "Approuvée",
+    "agentManager.pr.summary.changesRequested": "Modifications demandées",
+    "agentManager.pr.summary.reviewPending": "Revue en attente",
+    "agentManager.pr.summary.unresolved.one": "{{count}} commentaire non résolu",
+    "agentManager.pr.summary.unresolved.other": "{{count}} commentaires non résolus",
+    "agentManager.pr.summary.comments.one": "{{count}} commentaire",
+    "agentManager.pr.summary.comments.other": "{{count}} commentaires",
+    "agentManager.pr.summary.jump.checks": "Aller aux vérifications",
+    "agentManager.pr.summary.jump.comments": "Aller aux commentaires",
+    "agentManager.pr.summary.jump.conversation": "Aller à la conversation",
+    "agentManager.pr.merge.draft": "Demande de fusion en brouillon",
+    "agentManager.pr.merge.autoButton": "Activer la fusion automatique",
+    "agentManager.pr.merge.disableAuto": "Désactiver la fusion automatique",
+    "agentManager.pr.merge.unavailableNote": "La fusion n’est pas encore disponible pour cette demande de fusion.",
+    "agentManager.pr.merge.confirmTitle": "Fusionner la demande de fusion",
+    "agentManager.pr.merge.confirmDescription":
+      "Fusionner cette demande de fusion avec {{method}} ? GitHub effectuera la fusion à distance.",
+    "agentManager.pr.merge.confirm": "Fusionner la demande de fusion",
+    "agentManager.pr.review.closed": "La revue n'est possible que sur une demande de fusion ouverte.",
+    "agentManager.shortcuts.openPR": "Ouvrir la demande de fusion",
+    "agentManager.import.pullRequest": "Demande de fusion",
+    "agentManager.intro.graph.pr": "Demande de fusion",
+  },
+  en: {
+    "kua.fusion.creer": "Create pull request",
+    "kua.fusion.numero": "PR #{{numero}}",
+    "kua.fusion.etat.open": "Open",
+    "kua.fusion.etat.draft": "Draft",
+    "kua.fusion.etat.merged": "Merged",
+    "kua.fusion.etat.closed": "Closed",
+    "kua.fusion.revue": "Review",
+    "kua.fusion.revue.approved": "Approved",
+    "kua.fusion.revue.changes_requested": "Changes requested",
+    "kua.fusion.revue.commented": "Commented",
+    "kua.fusion.revue.pending": "Pending",
+    "kua.fusion.revue.attendue": "Awaiting",
+    "kua.fusion.verifications": "Checks",
+    "kua.fusion.verifications.reussies": "{{passed}}/{{total}} passed",
+    "kua.fusion.branche": "Branch",
+    "kua.fusion.situation": "Status",
+    "kua.fusion.relecteurs": "Reviewers",
+    "kua.fusion.navigateur": "Open in browser",
+    "kua.fusion.fermer": "Close PR panel",
+    "kua.fusion.copier": "Copy",
+    "kua.un.agentManager.pr.timeline.commits": "{{author}} added 1 commit",
+  },
+}
+
 const TEXTES: Record<Langue, Record<string, string>> = {
   fr: {
     // En premier : un texte de Kua pour la même clé l'emporte sur un texte de Kilo réécrit (tutoiement, mots de Kua).
@@ -930,6 +1018,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...insecables(COMPTES.fr),
     ...insecables(REGLAGES.fr),
     ...GESTES.fr,
+    ...FUSION.fr,
   },
   en: {
     ...COMMANDE.en,
@@ -964,6 +1053,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTES.en,
     ...REGLAGES.en,
     ...GESTES.en,
+    ...FUSION.en,
   },
 }
 

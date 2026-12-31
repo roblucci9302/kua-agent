@@ -6,6 +6,7 @@ import { IconButton } from "@kilocode/kilo-ui/icon-button"
 import { PRCommentBody } from "./PRCommentBody"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useLanguage } from "../../src/context/language"
+import { revueDemande } from "../../src/kua/demande-fusion" // kua_change
 import { useVSCode } from "../../src/context/vscode"
 import { CopyButton } from "./CopyButton"
 import { PRCommentTime } from "./PRCommentTime"
@@ -33,13 +34,6 @@ const REVIEWER_ICON: Record<ReviewerState, string> = {
   changes_requested: "refresh",
   commented: "edit",
   pending: "dash",
-}
-
-const REVIEWER_LABEL: Record<ReviewerState, string> = {
-  approved: "Approved",
-  changes_requested: "Changes requested",
-  commented: "Commented",
-  pending: "Pending",
 }
 
 const EVENT_ICON: Record<PREventKind, string> = {
@@ -108,7 +102,8 @@ function PRConversationCard(props: CardProps) {
                   "am-pr-comment-tag-changes": state() === "changes_requested",
                 }}
               >
-                {REVIEWER_LABEL[state()]}
+                {/* kua_change: textes traduits */}
+                {t(revueDemande(state()))}
               </span>
             )}
           </Show>

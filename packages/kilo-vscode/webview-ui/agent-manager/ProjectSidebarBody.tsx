@@ -76,6 +76,7 @@ export const ProjectSidebarBody: Component<Props> = (props) => {
   const vscode = useVSCode()
   const dialog = useDialog()
   const updateBase = useBaseUpdate()
+  const creerDemande = useBaseUpdate(undefined, "agentManager.createPR") // kua_change
   const store = props.store
   const [renaming, setRenaming] = createSignal<string>()
   const [dragging, setDragging] = createSignal<string>()
@@ -258,6 +259,9 @@ export const ProjectSidebarBody: Component<Props> = (props) => {
     const values = () => row(worktree.id)
     const sortable = createSortable(scope("worktree", worktree.id))
     void sortable
+    // kua_change: la conversation affichée de cette copie, pour les gestes confiés à l'agent
+    const visee = () =>
+      state()?.sessions.find((item) => item.worktreeId === worktree.id && item.id === props.currentSessionID?.())?.id
     return (
       <div use:sortable class={`am-wt-sortable ${sortable.isActiveDraggable ? "am-wt-dragging" : ""}`}>
         <WorktreeItem
@@ -330,15 +334,8 @@ export const ProjectSidebarBody: Component<Props> = (props) => {
             props.deletion.select(props.project.id, worktree.id)
           }}
           onRestore={() => post({ type: "agentManager.restoreWorktree", worktreeId: worktree.id })}
-          onUpdateBase={() =>
-            updateBase(
-              worktree.id,
-              props.project.id,
-              state()?.sessions.find(
-                (item) => item.worktreeId === worktree.id && item.id === props.currentSessionID?.(),
-              )?.id,
-            )
-          }
+          onUpdateBase={() => updateBase(worktree.id, props.project.id, visee())} // kua_change
+          onCreatePR={() => creerDemande(worktree.id, props.project.id, visee())} // kua_change
           onCopyPath={() => navigator.clipboard.writeText(worktree.path)}
           // kua_change: « Continue in Cloud » retiré, le service en ligne de l'amont est coupé
           onOpen={() => post({ type: "agentManager.openWorktree", worktreeId: worktree.id })}

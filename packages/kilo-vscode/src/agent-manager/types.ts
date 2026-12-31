@@ -1303,6 +1303,7 @@ interface BrowserRequestIn {
 export type AgentManagerInMessage =
   | import("../shared/pr-comment-actions").PRCommentRequest
   | import("../../webview-ui/src/types/messages/agent-manager").BaseUpdateRequest
+  | import("../../webview-ui/src/types/messages/agent-manager").CreatePRRequest // kua_change
   | CreateWorktreeIn
   | RequestProjectsIn
   | AddProjectIn

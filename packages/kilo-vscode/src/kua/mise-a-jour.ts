@@ -15,9 +15,9 @@ export class RefusMiseAJour extends Error {
   }
 }
 
-export function messageMiseAJour(err: unknown): string {
+export function messageMiseAJour(err: unknown, echec = "kua.miseAJour.echec"): string {
   if (err instanceof RefusMiseAJour) return err.message
   const detail = getErrorMessage(err)
   if (detail.includes(ACCORD_ATTENDU)) return t("kua.miseAJour.accord")
-  return t("kua.miseAJour.echec", { detail })
+  return t(echec, { detail })
 }

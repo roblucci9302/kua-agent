@@ -1,6 +1,7 @@
 // kua_change: fichier propre à Kua (« les mots de la fenêtre »).
 // En français, Kua dit « copie de travail » (le « worktree » de git), « conversation » (la « session » de Kilo), « panneau
-// Agents » et écrit « pull request » en entier. Les phrases sont réécrites une par une, en tutoyant, et lues avant celles
+// Agents ». Il dit « demande de fusion » (la « pull request » de GitHub). Les phrases sont
+// réécrites une par une, en tutoyant, et lues avant celles
 // de Kilo et de tutoiement.ts (textes.ts). Aucun dictionnaire de Kilo n'est modifié. Après une reprise de Kilo,
 // tests/unit/kua/vocabulaire.test.ts nomme chaque texte à ajouter ici.
 export const VOCABULAIRE: Record<string, string> = {
@@ -146,19 +147,19 @@ export const VOCABULAIRE: Record<string, string> = {
   "agentManager.pr.review.apply": "Appliquer à la copie de travail",
   "agentManager.pr.review.noPush": "Appliquer uniquement à cette copie de travail. Aucun commit ni push.",
   "agentManager.pr.review.applied": "Suggestion appliquée à la copie de travail. La discussion reste inchangée.",
-  "agentManager.pr.review.load": "Charger les fichiers de la pull request",
-  "agentManager.pr.review.reload": "Charger les derniers fichiers de la pull request",
-  "agentManager.pr.copyLink": "Copier le lien de la pull request",
-  "agentManager.pr.summary.title": "Résumé de la pull request",
-  "agentManager.pr.summary.conversation.one": "{{count}} commentaire sur la pull request",
-  "agentManager.pr.summary.conversation.other": "{{count}} commentaires sur la pull request",
-  "agentManager.review.prCount": "Commentaires de la pull request ({{count}})",
+  "agentManager.pr.review.load": "Charger les fichiers de la demande de fusion",
+  "agentManager.pr.review.reload": "Charger les derniers fichiers de la demande de fusion",
+  "agentManager.pr.copyLink": "Copier le lien de la demande de fusion",
+  "agentManager.pr.summary.title": "Résumé de la demande de fusion",
+  "agentManager.pr.summary.conversation.one": "{{count}} commentaire sur la demande de fusion",
+  "agentManager.pr.summary.conversation.other": "{{count}} commentaires sur la demande de fusion",
+  "agentManager.review.prCount": "Commentaires de la demande de fusion ({{count}})",
   "agentManager.pr.error.gh_auth.description":
-    "Exécute 'gh auth login' dans ton terminal pour retrouver l'état de la pull request.",
-  "agentManager.pr.error.gh_missing.description": "Installe GitHub CLI pour suivre l'état de la pull request.",
-  "agentManager.import.pastePrUrl": "Coller l'adresse d'une pull request...",
+    "Exécute 'gh auth login' dans ton terminal pour retrouver l'état de la demande de fusion.",
+  "agentManager.pr.error.gh_missing.description": "Installe GitHub CLI pour suivre l'état de la demande de fusion.",
+  "agentManager.import.pastePrUrl": "Coller l'adresse d'une demande de fusion...",
   "agentManager.import.noBranchesHint":
-    "Colle ci-dessus l'adresse d'une pull request, ou crée une nouvelle copie de travail.",
+    "Colle ci-dessus l'adresse d'une demande de fusion, ou crée une nouvelle copie de travail.",
 
   // Panneau Agents : copies de travail et conversations
   "agentManager.section.sessions": "CONVERSATIONS",
@@ -228,11 +229,11 @@ export const VOCABULAIRE: Record<string, string> = {
     "Les deux copies de travail appartiennent à ce dépôt. Pour un autre dépôt, choisis un autre projet.",
   "agentManager.intro.stage3.title": "Copie de travail",
   "agentManager.intro.stage4.text":
-    "Demande à l'agent de chaque copie de travail d'ouvrir une pull request. Ou utilise Apply dans le panneau de diff pour copier les modifications vers Local.",
+    "Demande à l'agent de chaque copie de travail d'ouvrir une demande de fusion. Ou utilise Apply dans le panneau de diff pour copier les modifications vers Local.",
   "agentManager.intro.updateText":
-    "Avant d'appliquer des modifications à Local ou de fusionner une pull request, exécute /update-from-base dans la conversation de cette copie de travail. Kua y fusionne les dernières modifications de la branche de base et résout d'abord les conflits.",
+    "Avant d'appliquer des modifications à Local ou de fusionner une demande de fusion, exécute /update-from-base dans la conversation de cette copie de travail. Kua y fusionne les dernières modifications de la branche de base et résout d'abord les conflits.",
   "agentManager.intro.prDetection":
-    "L'état de la pull request de chaque copie de travail se met à jour tout seul (connexion à GitHub CLI requise).",
+    "L'état de la demande de fusion de chaque copie de travail se met à jour tout seul (connexion à GitHub CLI requise).",
   "agentManager.intro.create": "Créer une copie de travail",
   "agentManager.intro.reopen": "Comment fonctionne le panneau Agents",
   "agentManager.splash.preview.label": "Aperçu de la barre latérale du panneau Agents",
@@ -243,7 +244,7 @@ export const VOCABULAIRE: Record<string, string> = {
   "agentManager.splash.subtitle":
     "Traite plusieurs tâches en parallèle dans des copies de travail, délègue le travail, suis la progression de chaque agent et fais avancer plusieurs travaux depuis un seul endroit.",
   "agentManager.splash.examples.crossStack.feature2.name": "État des conversations en direct",
-  "agentManager.splash.examples.crossStack.feature3.name": "État des pull requests et compteurs de diff",
+  "agentManager.splash.examples.crossStack.feature3.name": "État des demandes de fusion et compteurs de diff",
   "agentManager.splash.examples.delegate.title": "Confie une grande tâche à une conversation",
   "agentManager.splash.examples.delegate.pitch":
     "Demande à une conversation de répartir une grande tâche en conversations parallèles, puis rejoins celle de ton choix.",

@@ -17,6 +17,9 @@ export interface BaseUpdateRequest {
   agent?: string
 }
 
+// kua_change: créer une demande de fusion, mêmes champs que la mise à jour
+export type CreatePRRequest = Omit<BaseUpdateRequest, "type"> & { type: "agentManager.createPR" }
+
 export interface TerminalFont {
   fontFamily: string
   fontSize: number

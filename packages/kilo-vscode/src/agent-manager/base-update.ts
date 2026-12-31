@@ -14,6 +14,27 @@ import type { BaseUpdateRequest } from "../../webview-ui/src/types/messages/agen
 type Host = Pick<LifecycleHost, "client" | "metadata" | "register" | "sessions" | "push" | "notify" | "log">
 const pending = new WeakSet<Worktree>()
 
+// kua_change: start - la même route confie d'autres gestes à l'agent de la copie (kua/demande-fusion.ts)
+export interface Demande {
+  consigne: (worktree: Worktree, push: boolean) => string
+  metadata: (worktree: Worktree) => Record<string, unknown>
+  journal: string
+  /** Clés des refus qui nomment le geste (kua/textes-hote.ts). */
+  indisponible: string
+  ajoutee: string
+  echec: string
+}
+
+const MISE_A_JOUR: Demande = {
+  consigne: baseUpdatePrompt,
+  metadata: (worktree) => injectedMetadata(titreMiseAJour(worktree.parentBranch)),
+  journal: "Update from base failed:",
+  indisponible: "kua.miseAJour.copieIndisponible",
+  ajoutee: "kua.miseAJour.ajoutee",
+  echec: "kua.miseAJour.echec",
+}
+// kua_change: end
+
 export function baseUpdatePrompt(worktree: Worktree, push = false): string {
   return [
     `Update the current branch in worktree ${JSON.stringify(worktree.path)} from its saved base branch ${JSON.stringify(worktree.parentBranch)}. Do not use today's project default or the worktree's own upstream.`,
@@ -36,15 +57,16 @@ export function baseUpdatePrompt(worktree: Worktree, push = false): string {
 }
 
 export async function handleBaseUpdate(
-  msg: BaseUpdateRequest,
+  msg: Omit<BaseUpdateRequest, "type">, // kua_change
   ctx: ProjectContext,
   host: Host,
   push = false,
+  demande = MISE_A_JOUR, // kua_change
 ): Promise<null> {
   const state = ctx.peekState()
   const worktree = state?.getWorktree(msg.worktreeId)
   if (!state || !worktree || (msg.projectId && msg.projectId !== ctx.id)) {
-    host.notify(t("kua.miseAJour.copieIndisponible")) // kua_change
+    host.notify(t(demande.indisponible)) // kua_change
     return null
   }
   if (pending.has(worktree)) return null
@@ -81,7 +103,7 @@ export async function handleBaseUpdate(
           () => {
             current()
             if (state.getSessions(worktree.id).length)
-              throw new RefusMiseAJour("kua.miseAJour.ajoutee") // kua_change
+              throw new RefusMiseAJour(demande.ajoutee) // kua_change
             return client.session.create(
               { directory: worktree.path, platform: PLATFORM, metadata },
               { throwOnError: true },
@@ -104,16 +126,16 @@ export async function handleBaseUpdate(
       root: ctx.root,
       state,
       sessionID: id,
-      text: baseUpdatePrompt(worktree, push),
-      metadata: injectedMetadata(titreMiseAJour(worktree.parentBranch)), // kua_change
+      text: demande.consigne(worktree, push), // kua_change
+      metadata: demande.metadata(worktree), // kua_change
       questions: "dismiss",
       model: msg.model,
       variant: msg.variant,
       agent: msg.agent,
     })
   } catch (err) {
-    host.log("Update from base failed:", err)
-    host.notify(messageMiseAJour(err)) // kua_change
+    host.log(demande.journal, err) // kua_change
+    host.notify(messageMiseAJour(err, demande.echec)) // kua_change
   } finally {
     pending.delete(worktree)
   }

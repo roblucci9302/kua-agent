@@ -24,6 +24,7 @@ import {
 } from "./provider-lifecycle"
 import { Timing } from "./creation-timing"
 import { handleBaseUpdate } from "./base-update"
+import { DEMANDE_FUSION } from "../kua/demande-fusion" // kua_change
 import { pushFixes } from "../kilo-provider/push-fixes-settings"
 import { GitStatsPoller, type LocalStats, type WorktreePresenceResult, type WorktreeStats } from "./GitStatsPoller"
 import { createPollers, type ProjectPollers } from "./project/pollers"
@@ -589,6 +590,8 @@ export class AgentManagerProvider implements Disposable {
     }
     this.onBranchPrompt(m)
     if (m.type === "agentManager.updateFromBase") return handleBaseUpdate(m, ctx, this.lifecycleHost, pushFixes())
+    // kua_change: créer une demande de fusion passe par le même chemin
+    if (m.type === "agentManager.createPR") return handleBaseUpdate(m, ctx, this.lifecycleHost, false, DEMANDE_FUSION)
 
     const worktree = await this.onWorktreeMessage(m)
     if (worktree !== undefined) return worktree

@@ -41,6 +41,7 @@ import { type UiI18n, useI18n } from "../context/i18n"
 import { traduireRefus } from "../kua/refus" // kua_change
 import { traduireSortieVide } from "../kua/sortie-vide" // kua_change
 import { traduireCoupure } from "../kua/coupure" // kua_change
+import { traduireObjectif } from "../kua/objectif" // kua_change
 import { nomOutil } from "../kua/noms-outils" // kua_change
 import { BasicTool, useToolApprovalLine } from "./basic-tool"
 import { BoardMessage, BoardParticipantStack, BoardRoute } from "./board-message"
@@ -1601,9 +1602,9 @@ PART_MAPPING["text"] = function TextPartDisplay(props) {
   const clipboard = useClipboard()
   const part = () => props.part as TextPart
 
-  // kua_change: l'avertissement d'une réponse coupée dans la langue de l'utilisateur.
+  // kua_change: l'avertissement d'une réponse coupée et le départ d'un objectif dans la langue de l'utilisateur.
   const brut = () => (part().text ?? "").trim()
-  const displayText = () => (part().ignored ? traduireCoupure(brut(), i18n.t) : brut())
+  const displayText = () => (part().ignored ? traduireCoupure(brut(), i18n.t) : traduireObjectif(brut(), i18n.t))
 
   // Assistant message is still in-flight when `time.completed` hasn't been set.
   // Used as a render guard for synthetic status parts so stale ones don't

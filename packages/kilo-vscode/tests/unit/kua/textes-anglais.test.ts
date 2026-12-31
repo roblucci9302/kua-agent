@@ -5,6 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { dict as anglais } from "../../../../ui/src/i18n/en"
 import { dict as francais } from "../../../../ui/src/i18n/fr"
+import { traduireObjectif } from "../../../../kilo-ui/src/kua/objectif"
 import { handleBaseUpdate } from "../../../src/agent-manager/base-update"
 import { messageMiseAJour, titreMiseAJour } from "../../../src/kua/mise-a-jour"
 import { nomBarre } from "../../../webview-ui/src/kua/frise"
@@ -101,6 +102,15 @@ describe("kua textes anglais : objectif", () => {
   it("laisse les autres raisons et l'absence de raison", () => {
     expect(raisonObjectif("Autre raison", t("fr"))).toBe("Autre raison")
     expect(raisonObjectif(undefined, t("fr"))).toBeUndefined()
+  })
+
+  it("annonce son départ dans la langue de l'utilisateur, avec la phrase exacte du moteur", () => {
+    const depart = source("opencode/src/kilocode/session/goal/runner.ts").match(/"(Goal active\. [^"]+)"/)?.[1] ?? ""
+    expect(traduireObjectif(depart, t("fr"))).toStartWith("Objectif lancé. L'IA continue seule")
+    expect(traduireObjectif(depart, t("en"))).toStartWith("Goal started. The AI keeps working")
+    expect(traduireObjectif(`${depart} Et la suite.`, t("fr"))).toBe(`${depart} Et la suite.`)
+    expect(traduireObjectif(depart, (cle) => cle)).toBe(depart)
+    expect(source("kilo-ui/src/components/message-part.tsx")).toContain(": traduireObjectif(brut(), i18n.t))")
   })
 
   it("suit la phrase du moteur et sert les deux affichages", () => {
