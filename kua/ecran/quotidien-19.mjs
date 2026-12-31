@@ -43,6 +43,10 @@ export function installerQuotidien19(banc) {
 
     await banc.rouvrirKua(contexte, () => {});
     const rouvert = etat.client;
+    // Le banc rouvre Kua avec son fichier d'essai, qui passe devant : le carnet est l'onglet d'à côté.
+    const onglet = `[...document.querySelectorAll('.part.editor .tab')].find((t) => t.textContent.includes(${JSON.stringify(NOM)}))`;
+    exiger(await attendreCondition(rouvert, `!!${onglet}`, DELAI_FAIT_MS), "l'onglet du carnet n'est pas rouvert");
+    exiger(await banc.pointer(rouvert, onglet, { dansAgent: false }), "l'onglet du carnet ne se clique pas");
     exiger(await attendreCondition(rouvert, affiche(modeAgent.temoin ? "total = 12" : MIENNE.trim()), DELAI_FAIT_MS), "le carnet n'est pas rouvert tel que je l'ai laissé");
     if (!modeAgent.temoin) exiger(await attendreCondition(rouvert, `!!document.querySelector('${ONGLET}.dirty')`, DELAI_FAIT_MS), "le carnet rouvert n'est pas marqué modifié");
     await banc.imageDe(etat, options, "rouvert");
