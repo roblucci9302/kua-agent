@@ -4,6 +4,14 @@ import { NonNegativeInt } from "@opencode-ai/core/schema"
 import * as Tool from "@/tool/tool"
 import { Effect, Schema } from "effect"
 import { runner } from "./host"
+// kua_change: start
+import { assertWrite } from "@kilocode/sandbox"
+import { InstanceState } from "@/effect/instance-state"
+import { assertMutablePath } from "@/kilocode/agent-manager/protection"
+import { refuserLecture } from "@/kua/bac"
+import { phraseDEnregistrement, situer } from "@/kua/carnets"
+import { gardeDeLAppel } from "@/kua/secrets"
+// kua_change: end
 
 const Source = Schema.String.check(Schema.isMaxLength(200_000))
 const Revision = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
@@ -47,21 +55,27 @@ export const NotebookReadTool = Tool.define<
     const notebook = yield* Notebook.Service
     return {
       description:
-        "Read a live, possibly unsaved VS Code notebook using a request-directory-relative path or a safe absolute path inside that directory. Returns an opaque content revision for edits; outputs are omitted unless include_outputs is true. Use notebook_edit to create a notebook or change its cells, and notebook_execute to run a cell and generate its outputs.",
+        // kua_change: running a cell is not offered
+        "Read a live, possibly unsaved VS Code notebook using a request-directory-relative path or a safe absolute path inside that directory. Returns an opaque content revision for edits; outputs are omitted unless include_outputs is true. Use notebook_edit to create a notebook or change its cells.",
       parameters: ReadParams,
       execute: (params, ctx) =>
         Effect.gen(function* () {
+          // kua_change: start - the rules of `read`, on the file that is really read
+          const lieu = situer(yield* InstanceState.context, params.path, false)
+          yield* refuserLecture(lieu.cible)
           yield* ctx.ask({
-            permission: "notebook_read",
-            patterns: [params.path],
-            always: [params.path],
-            metadata: { path: params.path, includeOutputs: params.include_outputs === true },
+            permission: "read",
+            patterns: lieu.motifs,
+            always: ["*"],
+            metadata: { carnet: { outil: "notebook_read", path: params.path } },
           })
+          // kua_change: end
           const result = yield* run(
             notebook.request({
               operation: "read",
               sessionID: ctx.sessionID,
               path: params.path,
+              target: lieu.cible, // kua_change
               includeOutputs: params.include_outputs === true,
             }),
             ctx.abort,
@@ -73,7 +87,7 @@ export const NotebookReadTool = Tool.define<
             output: render(result),
             metadata: { path: result.path, revision: result.revision },
           }
-        }),
+        }).pipe(Effect.orDie), // kua_change: a refusal is said like the ones of the other file tools
     }
   }),
 )
@@ -141,28 +155,43 @@ export const NotebookEditTool = Tool.define<
     const notebook = yield* Notebook.Service
     return {
       description:
-        "Insert, replace, delete, or create cells in a live VS Code notebook. To build a notebook from scratch, do not hand-write a .ipynb file: call this tool with action create, then insert cells one at a time, then run them with notebook_execute. Cell outputs are produced only by notebook_execute; never author outputs yourself. insert/replace/delete operate on one cell and require expected_revision and index. create makes a new empty .ipynb at path (the parent directory must exist) and returns its initial revision so you can then insert cells. Paths may be request-directory-relative or safe absolute paths. Pass the latest opaque revision from notebook_read or the previous successful edit unchanged. A stale_revision error requires a fresh read; never blindly retry an index-based edit. Leaves the document dirty.",
+        // kua_change: running a cell is not offered; the result says whether the file was saved
+        "Insert, replace, delete, or create cells in a live VS Code notebook. To build a notebook from scratch, do not hand-write a .ipynb file: call this tool with action create, then insert cells one at a time. Use this tool, not the text editing tools, to change an existing .ipynb file: it keeps the outputs of the other cells. Cell outputs appear only when the user runs the cells; never author outputs yourself, and never claim a cell was run. insert/replace/delete operate on one cell and require expected_revision and index. create makes a new empty .ipynb at path (the parent directory must exist) and returns its initial revision so you can then insert cells. Paths may be request-directory-relative or safe absolute paths. Pass the latest opaque revision from notebook_read or the previous successful edit unchanged. A stale_revision error requires a fresh read; never blindly retry an index-based edit. The result says whether the notebook was saved on disk.",
       parameters: EditParams,
       execute: (params, ctx) =>
         Effect.gen(function* () {
           const edit = yield* cellEdit(params)
           const index = params.action === "create" ? 0 : params.index!
+          // kua_change: start - the rules of `edit`, on the file that is really written, whole text on the card
+          gardeDeLAppel(params, "notebook_edit")
+          const lieu = situer(yield* InstanceState.context, params.path, params.action === "create")
+          assertMutablePath(lieu.cible)
+          yield* refuserLecture(lieu.cible)
           yield* ctx.ask({
-            permission: "notebook_edit",
-            patterns: [params.path],
-            always: [params.path],
+            permission: "edit",
+            patterns: lieu.motifs,
+            always: ["*"],
             metadata: {
-              path: params.path,
-              action: params.action,
-              index,
-              expectedRevision: params.expected_revision,
+              filepath: lieu.demande,
+              carnet: {
+                outil: "notebook_edit",
+                path: params.path,
+                target: lieu.motifs[1],
+                action: params.action,
+                cell: edit.action === "create" ? undefined : index + 1,
+                ...("kind" in edit ? { kind: edit.kind, language: edit.language, source: edit.source } : {}),
+              },
             },
           })
+          // The editor writes outside the sandbox: its rules are asked here, after the click that can open `.vscode`.
+          yield* assertWrite(lieu.cible)
+          // kua_change: end
           const result = yield* run(
             notebook.request({
               operation: "edit",
               sessionID: ctx.sessionID,
               path: params.path,
+              target: lieu.cible, // kua_change
               ...(params.expected_revision !== undefined ? { expectedRevision: params.expected_revision } : {}),
               index,
               edit,
@@ -176,10 +205,10 @@ export const NotebookEditTool = Tool.define<
               result.action === "create"
                 ? `created notebook ${result.path}`
                 : `${result.action} notebook cell ${result.index}`,
-            output: render(result),
+            output: [render(result), phraseDEnregistrement(result.save)].filter(Boolean).join("\n\n"), // kua_change
             metadata: { path: result.path, revision: result.revision, index: result.index },
           }
-        }),
+        }).pipe(Effect.orDie), // kua_change
     }
   }),
 )

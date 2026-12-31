@@ -38,6 +38,7 @@ import { isRecord } from "@/util/record"
 import { accorderLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { Accords } from "@/kua/bac-clic" // kua_change: M12c-a
 import { KuaAccord } from "@/kua/accord-coupe" // kua_change
+import { offrir } from "@/kua/carnets" // kua_change
 import { gardeDeLAppel } from "@/kua/secrets" // kua_change
 import { noterLAccord } from "@/kua/secrets-projet" // kua_change
 import { racine } from "@/kua/pages" // kua_change: M12c-2
@@ -195,14 +196,16 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   }
   // kilocode_change end
 
-  for (const item of yield* registry.tools({
+  const connus = yield* registry.tools({ // kua_change: named, to be filtered below
     modelID: ModelV2.ID.make(input.model.api.id),
     providerID: input.model.providerID,
     family: input.model.family, // kilocode_change
     agent: input.agent,
     permission: input.session.permission,
     networkRestricted: restricted, // kilocode_change - let the registry suppress code-mode in restricted sessions
-  })) {
+  })
+  // kua_change: the notebook tools, only where there is a notebook to work on
+  for (const item of yield* offrir(connus, { conversation, messages: input.messages })) {
     const base = ToolJsonSchema.fromTool(item)
     const schema = ProviderTransform.schema(input.model, base)
     tools[item.id] = tool({
