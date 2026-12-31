@@ -665,6 +665,32 @@ const COMMANDE: Record<Langue, Record<string, string>> = {
   en: { "kua.commande.vide": "(no output)" },
 }
 
+// La frise de l'activité (frise.ts) : le nom de chaque barre et ce qu'un lecteur d'écran en annonce.
+const FRISE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.frise.texte": "Texte",
+    "kua.frise.reflexion": "Réflexion",
+    "kua.frise.debutEtape": "Début d'une étape",
+    "kua.frise.finEtape": "Fin d'une étape",
+    "kua.frise.image": "Image",
+    "kua.frise.autre": "Autre étape",
+    "kua.frise.graphique": "Graphique",
+    "kua.frise.barre": "Barre {{rang}} sur {{total}} : {{nom}}",
+    "kua.frise.vide": "Aucune activité",
+  },
+  en: {
+    "kua.frise.texte": "Text",
+    "kua.frise.reflexion": "Reasoning",
+    "kua.frise.debutEtape": "Step start",
+    "kua.frise.finEtape": "Step finish",
+    "kua.frise.image": "Image",
+    "kua.frise.autre": "Other step",
+    "kua.frise.graphique": "Chart",
+    "kua.frise.barre": "Bar {{rang}} of {{total}}: {{nom}}",
+    "kua.frise.vide": "No activity",
+  },
+}
+
 // Menu « / » (PromptInput.tsx), lu par texteKua.
 const MENU: Record<Langue, Record<string, string>> = {
   fr: {
@@ -855,6 +881,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...TUTOIEMENT,
     ...VOCABULAIRE,
     ...COMMANDE.fr,
+    ...FRISE.fr,
     ...CITER.fr,
     ...RECHERCHE.fr,
     ...SANS_MODELE.fr,
@@ -887,6 +914,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
   },
   en: {
     ...COMMANDE.en,
+    ...FRISE.en,
     ...CITER.en,
     ...RECHERCHE.en,
     ...SANS_MODELE.en,

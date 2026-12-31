@@ -11,7 +11,8 @@ import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language" // kua_change
 import { texteKua } from "../../kua/textes" // kua_change
 import { visibleParts } from "../../context/session-queue"
-import { color, label } from "../../utils/timeline/colors"
+import { color } from "../../utils/timeline/colors"
+import { nomBarre } from "../../kua/frise" // kua_change: barres nommées dans la langue
 import { geometry, hit, navigate } from "../../utils/timeline/geometry"
 import { dispatchTimelineHighlight, same, type TimelineHighlight } from "../../utils/timeline/highlight"
 import { sizes, pinned, MAX_HEIGHT } from "../../utils/timeline/sizes"
@@ -28,7 +29,8 @@ export interface TimelineBar {
   partId: string
 }
 
-function collect(messages: Message[], parts: Record<string, Part[]>): TimelineBar[] {
+// kua_change: `t` nomme les barres dans la langue
+function collect(messages: Message[], parts: Record<string, Part[]>, t: Parameters<typeof nomBarre>[2]): TimelineBar[] {
   const result: { msg: Message; part: Part }[] = []
 
   for (const msg of messages) {
@@ -44,7 +46,7 @@ function collect(messages: Message[], parts: Record<string, Part[]>): TimelineBa
   const sz = sizes(result.map((item) => item.part))
   return result.map((item, i) => ({
     bg: color(item.part),
-    tip: label(item.part, item.msg),
+    tip: nomBarre(item.part, item.msg, t), // kua_change
     width: sz[i]!.width,
     height: sz[i]!.height,
     idx: i,
@@ -85,7 +87,7 @@ export const TaskTimeline: Component = () => {
     return result
   }
 
-  const bars = createMemo(() => collect(messages(), allParts()))
+  const bars = createMemo(() => collect(messages(), allParts(), language.t)) // kua_change
   const layout = createMemo(() => geometry(bars(), MAX_HEIGHT))
   const busy = () => session.status() === "busy"
   const selected = () => {
@@ -96,8 +98,8 @@ export const TaskTimeline: Component = () => {
   const aria = () => {
     const idx = selected()
     const bar = bars()[idx]
-    if (!bar) return "No activity"
-    return `Bar ${idx + 1} of ${bars().length}: ${bar.tip}`
+    if (!bar) return language.t("kua.frise.vide") // kua_change
+    return language.t("kua.frise.barre", { rang: idx + 1, total: bars().length, nom: bar.tip }) // kua_change
   }
   const value = () => Math.max(0, selected() + 1)
 

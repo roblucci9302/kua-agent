@@ -2323,3 +2323,6 @@ reconstruire et réassembler.
   Find, List), `SessionMentionPicker.tsx`, `PromptInput.tsx` (terminal, liste « @ » vide), `TaskTimeline.tsx`.
 - Mémoire discrète (essais en fin de `tests/unit/kilo-provider-memory-events.test.ts`) : un résumé d'arrière-plan raté ne pose plus de
   bulle sur la saisie ; quand la mémoire n'a rien retenu, une seule bulle le dit, en clair (`src/kua/memoire-discrete.ts`). Écart `kua_change` : `KiloProvider.ts`.
+- Frise de l’activité (essais `tests/unit/kua/textes-anglais.test.ts`) : chaque barre est nommée dans la langue
+  (`webview-ui/src/kua/frise.ts`, un outil comme sa carte, un outil inconnu ou d’un MCP garde son nom), et ce qu’un
+  lecteur d’écran en annonce. Écart `kua_change` : `TaskTimeline.tsx`.
