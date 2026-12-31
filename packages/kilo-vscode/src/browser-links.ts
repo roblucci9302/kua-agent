@@ -20,7 +20,7 @@ export function isWebLink(url: string): boolean {
  */
 export function shouldOpenLinkInIntegratedBrowser(url: string): boolean {
   if (!vscode.workspace.isTrusted) return false
-  if (vscode.workspace.getConfiguration(BROWSER_AUTOMATION).get<boolean>("browserAutomation", false) !== true)
+  if (vscode.workspace.getConfiguration(BROWSER_AUTOMATION).get<boolean>("browserAutomation", true) !== true) // kua_change: allumé d'office
     return false
   if (integratedBrowserLinkDestination() !== "integrated") return false
   return isWebLink(url)

@@ -23,8 +23,8 @@ export function integratedBrowserFallback(remote = vscode.env.remoteName): boole
 
 /** Keep the settings payload and effective link destination in sync. */
 export function integratedBrowserLinkDestination() {
-  const value = vscode.workspace.getConfiguration(INTEGRATED_BROWSER).get<string>("openLinksIn", "integrated")
-  return value === "external" ? "external" : "integrated"
+  const value = vscode.workspace.getConfiguration(INTEGRATED_BROWSER).get<string>("openLinksIn", "external") // kua_change
+  return value === "integrated" ? "integrated" : "external" // kua_change: les liens s'ouvrent dehors d'origine
 }
 
 /**

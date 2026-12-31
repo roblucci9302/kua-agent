@@ -266,13 +266,13 @@ const ExperimentalTab: Component = () => {
             <Select
               options={LINK_OPTIONS}
               current={LINK_OPTIONS.find(
-                (o) => o.value === (settings().agentManagerBrowserOpenLinksIn ?? "integrated"),
+                (o) => o.value === (settings().agentManagerBrowserOpenLinksIn ?? /* kua_change */ "external"),
               )}
               value={(o) => o.value}
               label={(o) => language.t(o.labelKey)}
               onSelect={(o) => {
                 if (!o) return
-                if (o.value === (settings().agentManagerBrowserOpenLinksIn ?? "integrated")) return
+                if (o.value === (settings().agentManagerBrowserOpenLinksIn ?? /* kua_change */ "external")) return
                 applySetting(
                   "agentManagerBrowserOpenLinksIn",
                   o.value,

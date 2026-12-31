@@ -4659,7 +4659,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       .get<boolean>("conversationPromptHistory", false)
   }
   private browserAutomationSetting(): boolean {
-    return vscode.workspace.getConfiguration("kilo-code.new.experimental").get<boolean>("browserAutomation", false)
+    return vscode.workspace.getConfiguration("kilo-code.new.experimental").get<boolean>("browserAutomation", true) // kua_change: allumé d'office
   }
 
   private async sendIndexingSettings(projectId?: string) {

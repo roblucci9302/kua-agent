@@ -430,7 +430,7 @@ export class VscodeHost implements Host {
   }
 
   browserAutomation(): boolean {
-    return vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", false)
+    return vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", true) // kua_change: allumé d'office
   }
 
   async approveBrowserNavigation(origin: string): Promise<boolean> {

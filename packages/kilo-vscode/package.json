@@ -1082,7 +1082,7 @@
         },
         "kilo-code.new.experimental.browserAutomation": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "application",
           "description": "Enable the experimental Integrated Browser panel and browser_open tool in Agent Manager."
         },
@@ -1184,7 +1184,7 @@
             "Open web links in your default browser.",
             "Open web links in a browser tab from the sidebar, or in the browser panel from Agent Manager."
           ],
-          "default": "integrated",
+          "default": "external",
           "scope": "application",
           "description": "Choose where web links open from Kilo chats. Requires the experimental Integrated Browser."
         },

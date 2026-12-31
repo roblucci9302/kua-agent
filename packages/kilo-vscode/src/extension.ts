@@ -86,7 +86,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   const browserBroker = new BrowserBroker({
     log: (...args) => console.warn("[Kilo New] BrowserBroker:", ...args),
-    enabled: () => vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", false),
+    enabled: () => vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", true) /* kua_change */,
     trusted: () => vscode.workspace.isTrusted,
     useSystemChrome: () => integratedBrowserUseSystemChrome(),
     fallback: () => process.platform === "linux" && integratedBrowserFallback(),
@@ -223,11 +223,11 @@ export async function activate(context: vscode.ExtensionContext) {
     context.extensionUri,
     { browser: browserBroker, connectionPort: () => connectionService.getServerInfo()?.port },
     {
-      enabled: () => vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", false),
+      enabled: () => vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", true) /* kua_change */,
       trusted: () => vscode.workspace.isTrusted,
       resolve: (route) => {
         if (!vscode.workspace.isTrusted) return
-        if (!vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", false)) return
+        if (!vscode.workspace.getConfiguration("kilo-code.new.experimental").get("browserAutomation", true) /* kua_change */) return
         // The Agent Manager owns project-scoped browser entries and keeps them
         // alive across session switches. Defer while it holds one for this
         // session so a shared root session does not get two browser entries.

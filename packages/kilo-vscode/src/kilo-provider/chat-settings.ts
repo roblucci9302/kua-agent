@@ -14,7 +14,7 @@ export function buildChatSettingsMessage() {
         true,
       browserAutomation: vscode.workspace
         .getConfiguration("kilo-code.new.experimental")
-        .get("browserAutomation", false),
+        .get("browserAutomation", true), // kua_change: allumé d'office
       agentManagerBrowserOpenLinksIn: integratedBrowserLinkDestination(),
       workspaceTrusted: vscode.workspace.isTrusted,
     },

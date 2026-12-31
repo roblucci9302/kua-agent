@@ -1991,9 +1991,28 @@ Marqués `kua_change` :
   dessus ; et, quand git est imposé, un dépôt qui appartient à un autre compte, même permis par `safe.directory`. Un dépôt
   dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas par cet ailleurs. Un dossier
   modifié entre la lecture de Kua et celle de git n'est pas couvert.
+- **L'agent se sert du navigateur intégré** : l'outil `browser_act` lit la page ouverte par `browser_open`, clique, remplit,
+  choisit, appuie sur une touche. Essais : `opencode/test/kua/navigateur-agir.test.ts` et, sous `kilo-vscode/tests/unit/kua/`,
+  `navigateur-gestes.test.ts`, `navigateur-office.test.ts`.
+  Accord : libre sur une application locale (`act:local`), un accord par site ailleurs (`act:<origine>`), lecture comprise,
+  jugé sur l'adresse réelle de la page et revérifié par l'extension juste avant le geste. Refuser `browser_open` refuse aussi
+  `browser_act`. Refusés par l'extension : fichiers, cadres d'un autre site et, sur un site public, mots de passe et
+  paiements. La valeur de ces champs est cachée du relevé, du titre, de l'adresse, des erreurs et de l'image.
+  Le navigateur est allumé d'office ; les liens du chat s'ouvrent dehors. Chrome n'ouvre plus de port de pilotage au
+  lancement : les outils de développement le relancent avec, et rouvrent la page ; les autres pages demandent « Actualiser ».
+  Ajouté : `opencode/src/kua/navigateur-agir.ts` et son `.txt`, `kilo-vscode/src/kua/navigateur-gestes.ts`. Modifié, sous
+  `opencode/src/` : `kilocode/tool/registry.ts`, `kilocode/tool/browser-open.txt` (sans marqueur, il irait à l'agent),
+  `kilocode/sandbox/network.ts`, `kilocode/agent/index.ts`, `permission/index.ts` ; sous `kilo-vscode/` : `package.json`
+  (deux défauts), `src/services/browser-automation/browser-broker.ts` et `chrome-setting.ts`, `src/extension.ts`,
+  `src/KiloProvider.ts`, `src/browser-links.ts`, `src/agent-manager/vscode-host.ts`, `src/kilo-provider/chat-settings.ts` et,
+  sous `webview-ui/src/components/`, `chat/permission-dock-utils.ts`, `settings/permission-utils.ts`,
+  `settings/PermissionEditor.tsx`, `settings/ExperimentalTab.tsx`.
+  Limites. Un champ de paiement que le site ne déclare pas (`autocomplete`) n'est pas reconnu ; une valeur dans un composant
+  web fermé, ou recopiée ailleurs sous une autre forme, n'est pas cachée. Le port reste ouvert tant que tourne le Chrome
+  relancé, même outils fermés ; ce relancement perd les formulaires et la connexion de toutes les pages ouvertes.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
-  `playwright-core` ne se lit plus à l'activation (navigateur intégré éteint par défaut) mais à son premier lancement.
+  `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.
   Modifié : `kilo-vscode/src/services/browser-automation/browser-broker.ts`.
   Les tables du tokeniseur se décodent au premier comptage, une fois. Modifié, sous
   `kilo-vscode/src/services/autocomplete/continuedev/core/llm/` : `llamaTokenizer.js` et son `.d.ts`.
