@@ -52,9 +52,11 @@ type Decor = {
   modifie?: boolean
   /** Le carnet demandé ne s'affiche pas : un autre reste devant. */
   cache?: boolean
-  /** Ce que fait le noyau quand il reçoit la cellule. */
-  noyau?: (monte: Banc) => void
-  /** Ce que fait l'utilisateur devant le choix du noyau. */
+  /** L'éditeur met en forme une cellule au moment de l'exécuter : un réglage de l'utilisateur. */
+  formate?: boolean
+  /** Ce que fait le noyau quand il reçoit la cellule ; la commande de l'éditeur ne finit que quand il rend la main. */
+  noyau?: (monte: Banc) => unknown
+  /** Ce que fait l'utilisateur devant la liste des noyaux. */
   choisir?: (monte: Banc) => unknown
   pendantLAffichage?: (monte: Banc) => void
   timeout?: number
@@ -86,7 +88,7 @@ function banc(decor: Decor = {}) {
     change: new Set<(event: vscode.NotebookDocumentChangeEvent) => void>(),
     close: new Set<(ferme: vscode.NotebookDocument) => void>(),
   }
-  const etat = { visible: false, noyaux: decor.noyaux ?? ["kua.faux/python"] }
+  const etat = { visible: false, noyaux: decor.noyaux ?? ["kua.faux/python"], choisi: "", listes: 0 }
   /** Un changement d'une cellule, comme l'éditeur l'annonce : d'abord au suivi posé à l'activation, puis au geste en cours. */
   const annoncer = (rang: number, change: { executionSummary?: Resume; outputs?: unknown[]; source?: string }) => {
     const { etat: vue, valeur } = items[rang]!
@@ -95,14 +97,19 @@ function banc(decor: Decor = {}) {
     if (change.source !== undefined) vue.source = change.source
     document.version++
     document.isDirty = true
-    const event = { notebook: carnet, contentChanges: [], cellChanges: [{ ...change, cell: valeur }] }
+    const texte = change.source === undefined ? {} : { document: valeur.document }
+    const event = { notebook: carnet, contentChanges: [], cellChanges: [{ ...change, ...texte, cell: valeur }] }
     noterLesCellules(event as never) // as : relu par nous seuls
     for (const ecouter of ecoutes.change) ecouter(event as never) // as : idem
   }
-  const enAttente = (rang = 0) => annoncer(rang, { executionSummary: {} })
+  /** Le même résumé vide dit la mise en attente, puis le départ, l'abandon ou une fin sans verdict. */
+  const vide = (rang = 0) => annoncer(rang, { executionSummary: {} })
+  const enAttente = vide
+  /** Comme Jupyter : en attente, partie, puis numérotée. */
   const demarrer = (rang = 0) => {
     enAttente(rang)
-    annoncer(rang, { executionSummary: {} })
+    vide(rang)
+    annoncer(rang, { executionSummary: { executionOrder: 1 } })
   }
   const finir = (success: boolean | undefined, rang = 0) =>
     annoncer(rang, { executionSummary: { success, executionOrder: 1, timing: { startTime: 1, endTime: 2 } } })
@@ -111,9 +118,22 @@ function banc(decor: Decor = {}) {
     for (const ecouter of ecoutes.close) ecouter(carnet)
   }
 
-  const commandes: Record<string, () => unknown> = {
+  /** Comme l'éditeur 1.143.1 : dit oui si ce noyau est choisi, choisit celui qu'on nomme, sinon ouvre sa liste. */
+  const choisir = (options: { id?: string; extension?: string; skipIfAlreadySelected?: boolean }) => {
+    const choisi = etat.noyaux.includes(etat.choisi) ? etat.choisi : undefined
+    if (choisi && (options.skipIfAlreadySelected || options.id === choisi)) return true
+    if (options.id !== undefined) {
+      const voulu = `${options.extension}/${options.id}`
+      if (!etat.noyaux.includes(voulu)) return false
+      etat.choisi = voulu
+      return true
+    }
+    etat.listes++
+    return decor.choisir?.(monte) ?? false
+  }
+  const commandes: Record<string, (args: never) => unknown> = {
     [LISTER]: () => etat.noyaux.map((id) => ({ id, label: id })),
-    [CHOISIR]: () => (decor.choisir ? decor.choisir(monte) : true),
+    [CHOISIR]: choisir,
     [LANCER]: () => {
       if (decor.noyau) return decor.noyau(monte)
       demarrer()
@@ -132,13 +152,14 @@ function banc(decor: Decor = {}) {
       return { notebook: carnet } as unknown as vscode.NotebookEditor // as : idem
     },
     extensions: () => decor.extensions ?? [],
+    formate: () => decor.formate ?? false,
   }
   // as : exécuter n'utilise que ces dépendances-là ; une autre, appelée par erreur, ferait échouer l'essai.
   const deps = {
     documents: () => [carnet],
     execute: async (commande: string, args: unknown) => {
       appels.push({ commande, args })
-      return commandes[commande]?.()
+      return commandes[commande]?.(args as never) // as : chaque commande sait ce qu'elle reçoit
     },
     change: (ecouter: (event: vscode.NotebookDocumentChangeEvent) => void) => {
       ecoutes.change.add(ecouter)
@@ -175,13 +196,15 @@ function banc(decor: Decor = {}) {
     })
   }
   const envoyes = (commande: string) => appels.filter((un) => un.commande === commande).map(({ args }) => args)
-  const outils = { annoncer, enAttente, demarrer, finir, fermer, preparer, jouer, envoyes }
+  const outils = { annoncer, vide, enAttente, demarrer, finir, fermer, preparer, jouer, envoyes }
   const monte = { items, document, etat, compte, ecoutes, adaptateur, vise, ...outils }
   return monte
 }
 type Banc = ReturnType<typeof banc>
 
 const vise = (rang: number) => ({ ranges: [{ start: rang, end: rang + 1 }], document: expect.anything() })
+/** Un noyau qui garde la main : la commande de l'éditeur ne finit pas. */
+const sansFin = () => new Promise<never>(() => {})
 /** Une promesse, et de quoi la tenir : attendre un fait, pas une durée. */
 function fait() {
   const tenu = { venu: () => {} }
@@ -262,8 +285,15 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     const prete = await monte.preparer()
     expect(prete).toMatchObject({ operation: "prepare", index: 0, language: "python", source: SOURCE, kernel: "ready" })
     expect(prete.revision).toStartWith("content:")
-    expect(monte.envoyes(CHOISIR)).toEqual([])
+    expect(monte.etat).toMatchObject({ choisi: "kua.faux/python", listes: 0 })
     expect(monte.envoyes(LANCER)).toEqual([])
+  })
+
+  it("un second noyau apparaît pendant la carte : celui d'avant reste choisi, et la cellule part sans autre question", async () => {
+    const monte = banc()
+    const pendant = ({ etat }: Banc) => void etat.noyaux.unshift("b/autre")
+    expect(await monte.jouer({ pendant })).toMatchObject({ status: "success" })
+    expect(monte.etat).toMatchObject({ choisi: "kua.faux/python", listes: 0 })
   })
 
   it("une cellule de texte, vide ou absente, un carnet changé ou un dossier sans confiance ne se préparent pas", async () => {
@@ -286,7 +316,7 @@ describe("kua carnets : exécuter, l'éditeur", () => {
       extensions: [autre, jupyter(async () => void monte.etat.noyaux.push("ms-toolsai.jupyter/python3"))],
     })
     expect(await monte.preparer()).toMatchObject({ kernel: "ready" })
-    expect(monte.envoyes(CHOISIR)).toEqual([])
+    expect(monte.etat.listes).toBe(0)
   })
 
   it("aucun noyau : refusé, en disant quoi installer et de ne pas réessayer", async () => {
@@ -298,12 +328,17 @@ describe("kua carnets : exécuter, l'éditeur", () => {
   })
 
   it("plusieurs noyaux, ou Jupyter sans noyau : le choix se fait avant la carte, sur le carnet affiché", async () => {
-    const plusieurs = banc({ noyaux: ["a/un", "a/deux"] })
+    const prendre = (monte: Banc) => {
+      monte.etat.choisi = "a/deux"
+      return true
+    }
+    const plusieurs = banc({ noyaux: ["a/un", "a/deux"], choisir: prendre })
     expect(await plusieurs.preparer()).toMatchObject({ kernel: "ready" })
-    expect(plusieurs.envoyes(CHOISIR)[0]).toMatchObject({ skipIfAlreadySelected: true, notebookEditor: {} })
-    expect(plusieurs.compte.montrer).toBe(1)
-    const choisir = (monte: Banc) => {
-      monte.etat.noyaux = ["ms-toolsai.jupyter/python3"]
+    expect(await plusieurs.preparer()).toMatchObject({ kernel: "ready" })
+    expect(plusieurs.etat.listes).toBe(1)
+    const choisir = ({ etat }: Banc) => {
+      etat.choisi = "ms-toolsai.jupyter/python3"
+      etat.noyaux = [etat.choisi]
       return true
     }
     expect(await banc({ noyaux: [], extensions: [jupyter()], choisir }).preparer()).toMatchObject({ kernel: "ready" })
@@ -314,6 +349,8 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     const refermes: Decor[] = [
       { noyaux: plusieurs, choisir: () => false },
       { noyaux: plusieurs, choisir: () => undefined },
+      // Une extension installée depuis la liste : l'éditeur dit oui, sans noyau choisi.
+      { noyaux: plusieurs, choisir: () => true },
       { noyaux: plusieurs, choisir: () => Promise.reject(new Error("command not found")) },
       { noyaux: [], extensions: [jupyter()], choisir: () => true },
     ]
@@ -334,7 +371,7 @@ describe("kua carnets : exécuter, l'éditeur", () => {
       save: "saved",
     })
     expect(monte.envoyes(LANCER)).toEqual([vise(0)])
-    expect(monte.compte).toEqual({ montrer: 1, enregistrer: 1 })
+    expect(monte.compte.enregistrer).toBe(1)
     expect([monte.ecoutes.change.size, monte.ecoutes.close.size]).toEqual([0, 0])
   })
 
@@ -392,11 +429,33 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     expect(await videe.preparer()).toMatchObject({ kernel: "ready" })
   })
 
-  it("le noyau préparé a disparu, ou la confiance est retirée, pendant la carte : rien n'est envoyé", async () => {
+  it("une autre cellule du carnet tourne ou attend : la nôtre n'est ni préparée, ni lancée derrière elle", async () => {
+    const deux = () => [cellule("long = 1"), cellule(SOURCE)]
+    for (const lancer of [(monte: Banc) => monte.enAttente(), (monte: Banc) => monte.demarrer()]) {
+      const avant = banc({ cellules: deux() })
+      lancer(avant)
+      await expect(avant.preparer(1)).rejects.toMatchObject({ code: "unsupported" })
+      avant.finir(true)
+      expect(await avant.preparer(1)).toMatchObject({ kernel: "ready" })
+      const pendant = banc({ cellules: deux() })
+      await expect(pendant.jouer({ index: 1, pendant: lancer })).rejects.toMatchObject({ code: "unsupported" })
+      expect(pendant.envoyes(LANCER)).toEqual([])
+    }
+  })
+
+  it("le noyau choisi change ou disparaît, ou la confiance est retirée, pendant la carte : rien n'est envoyé", async () => {
+    const change = banc()
+    const autre = ({ etat }: Banc) => {
+      etat.choisi = "b/autre"
+      etat.noyaux.push(etat.choisi)
+    }
+    await expect(change.jouer({ pendant: autre })).rejects.toMatchObject({ code: "no_kernel" })
+    expect(change.envoyes(LANCER)).toEqual([])
     const monte = banc()
     await expect(monte.jouer({ pendant: ({ etat }) => void (etat.noyaux = ["b/autre"]) })).rejects.toMatchObject({
       code: "no_kernel",
     })
+    expect(monte.etat.listes).toBe(0)
     const decor: Decor = {}
     const sansConfiance = banc(decor)
     await expect(sansConfiance.jouer({ pendant: () => void (decor.confiance = false) })).rejects.toMatchObject({
@@ -425,6 +484,7 @@ describe("kua carnets : exécuter, l'éditeur", () => {
         noyau: (lui) => {
           lui.demarrer()
           parti.venu()
+          return sansFin()
         },
       })
       const issue = monte.jouer({ signal: arret.signal }).catch((cause) => cause)
@@ -441,6 +501,29 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     for (const raison of ["timeout", "disposed"]) expect(await jouer(raison, () => {})).toEqual([])
   })
 
+  it("arrêtée en attente derrière une cellule de l'utilisateur : rien n'est interrompu, son calcul continue", async () => {
+    for (const partie of [false, true]) {
+      const envoye = fait()
+      const arret = new AbortController()
+      const monte = banc({
+        cellules: [cellule("long = 1"), cellule(SOURCE)],
+        noyau: (lui) => {
+          if (partie) lui.demarrer(1)
+          else lui.enAttente(1)
+          // Lancée par l'utilisateur entre nos vérifications et l'envoi.
+          lui.demarrer(0)
+          envoye.venu()
+          return sansFin()
+        },
+      })
+      const issue = monte.jouer({ index: 1, signal: arret.signal }).catch((cause) => cause)
+      await envoye.attendu
+      arret.abort("cancelled")
+      expect(await issue).toMatchObject({ code: "cancelled" })
+      expect(monte.envoyes(INTERROMPRE)).toEqual(partie ? [vise(1)] : [])
+    }
+  })
+
   it("en erreur, ou finie sans verdict, elle n'est jamais dite réussie, ni confondue avec la fois d'avant", async () => {
     const finir = (success?: boolean) => (monte: Banc) => {
       monte.demarrer()
@@ -448,21 +531,94 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     }
     expect(await banc({ noyau: finir(false) }).jouer()).toMatchObject({ status: "error", save: "saved" })
     expect(await banc({ noyau: finir() }).jouer()).toMatchObject({ status: "unknown", reason: "no_verdict" })
-    const redite = banc({ timeout: 5, noyau: (monte) => monte.finir(true) })
+    const redite = banc({ noyau: (monte) => monte.finir(true) })
     redite.demarrer()
     redite.finir(true)
-    expect(await redite.jouer()).toMatchObject({ status: "unknown", reason: "not_started" })
+    expect(await redite.jouer()).toMatchObject({ status: "unknown", reason: "abandoned" })
   })
 
-  it("un noyau muet, en panne ou trop long : issue inconnue, et la cellule n'est pas interrompue", async () => {
-    const panne = () => {
-      throw new Error("noyau arrêté")
+  it("abandonnée par le noyau, ou finie sans verdict ni heure : dit tout de suite, et la cellule reste exécutable", async () => {
+    const abandon = (monte: Banc) => {
+      monte.enAttente()
+      monte.vide()
+    }
+    const sansNumero = (monte: Banc) => {
+      abandon(monte)
+      monte.vide()
+      return sansFin()
+    }
+    const numerotee = (monte: Banc) => {
+      monte.demarrer()
+      monte.annoncer(0, { executionSummary: { executionOrder: 1 } })
+      return sansFin()
     }
     for (const [noyau, reason] of [
-      [() => {}, "not_started"],
-      [panne, "not_started"],
-      [(monte: Banc) => monte.enAttente(), "not_started"],
-      [(monte: Banc) => monte.demarrer(), "still_running"],
+      [abandon, "abandoned"],
+      [() => {}, "abandoned"],
+      [() => Promise.reject(new Error("noyau arrêté")), "abandoned"],
+      [sansNumero, "no_verdict"],
+      [numerotee, "no_verdict"],
+    ] as const) {
+      const monte = banc({ noyau })
+      const rendu = await monte.jouer()
+      expect(rendu).toMatchObject({ status: "unknown", reason })
+      expect(await monte.preparer()).toMatchObject({ kernel: "ready" })
+    }
+  })
+
+  it("un noyau qui rend la main avant la fin, mais a numéroté la cellule : son verdict est attendu", async () => {
+    const rendue = fait()
+    const monte = banc({
+      noyau: (lui) => {
+        lui.demarrer()
+        rendue.venu()
+      },
+    })
+    const issue = monte.jouer()
+    await rendue.attendu
+    monte.finir(true)
+    expect(await issue).toMatchObject({ status: "success" })
+  })
+
+  it("mise en forme au départ par un réglage de l'utilisateur : dit, et enregistré ; sans ce réglage, c'est un changement", async () => {
+    const noyau = (monte: Banc) => {
+      monte.enAttente()
+      monte.annoncer(0, { source: "total = 12\n\nprint(total)" })
+      monte.vide()
+      monte.finir(true)
+    }
+    expect(await banc({ formate: true, noyau }).jouer()).toMatchObject({
+      status: "success",
+      formatted: true,
+      save: "saved",
+    })
+    expect(await banc({ noyau }).jouer()).toMatchObject({ status: "unknown", reason: "changed" })
+    const apres = (monte: Banc) => {
+      monte.demarrer()
+      monte.annoncer(0, { source: "x = 0" })
+    }
+    expect(await banc({ formate: true, noyau: apres }).jouer()).toMatchObject({ status: "unknown", reason: "changed" })
+  })
+
+  it("un noyau muet ou trop long : issue inconnue, et la cellule n'est pas interrompue", async () => {
+    const partieSansNumero = (monte: Banc) => {
+      monte.enAttente()
+      monte.vide()
+      return sansFin()
+    }
+    const longue = (monte: Banc) => {
+      monte.demarrer()
+      return sansFin()
+    }
+    const enFile = (monte: Banc) => {
+      monte.enAttente()
+      return sansFin()
+    }
+    for (const [noyau, reason] of [
+      [sansFin, "not_started"],
+      [enFile, "not_started"],
+      [partieSansNumero, "still_running"],
+      [longue, "still_running"],
     ] as const) {
       const monte = banc({ noyau, timeout: 5 })
       const rendu = await monte.jouer()
@@ -502,12 +658,47 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     const sien = banc({ modifie: true })
     expect(await sien.jouer()).toMatchObject({ status: "success", save: "kept_unsaved" })
     expect(sien.compte.enregistrer).toBe(0)
-    const choisir = ({ document }: Banc) => {
+    const choisir = ({ document, etat }: Banc) => {
+      etat.choisi = "a/un"
       document.isDirty = true
       document.version++
       return true
     }
     expect(await banc({ noyaux: ["a/un", "a/deux"], choisir }).jouer()).toMatchObject({ save: "saved" })
+  })
+
+  it("arrêtée ou d'issue inconnue, sa sortie tardive reste à l'agent : son geste suivant enregistre le carnet", async () => {
+    for (const arretee of [false, true])
+      for (const ecrit of [false, true]) {
+        const parti = fait()
+        const arret = new AbortController()
+        const lancees = { nombre: 0 }
+        const monte: Banc = banc({
+          cellules: [cellule(SOURCE), cellule("autre = 1")],
+          noyau: (lui) => {
+            lancees.nombre++
+            lui.demarrer(lancees.nombre - 1)
+            if (lancees.nombre === 2) return lui.finir(true, 1)
+            if (!arretee) lui.annoncer(0, { executionSummary: { executionOrder: 1 } }) // finie, sans verdict
+            parti.venu()
+            return sansFin()
+          },
+        })
+        const premiere = monte.jouer({ signal: arret.signal }).catch((cause) => cause)
+        await parti.attendu
+        if (arretee) arret.abort("cancelled")
+        const rendu = await premiere
+        expect(rendu).toMatchObject(arretee ? { code: "cancelled" } : { status: "unknown" })
+        expect(rendu.save).toBeUndefined()
+        monte.annoncer(0, { outputs: [sortie("tard")] })
+        monte.finir(true)
+        expect(monte.document.isDirty).toBe(true)
+        if (ecrit) monte.annoncer(1, { source: "à moi = 1" })
+        expect(await monte.jouer({ index: 1 })).toMatchObject({
+          status: "success",
+          save: ecrit ? "kept_unsaved" : "saved",
+        })
+      }
   })
 })
 

@@ -14,7 +14,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { HostError, Notebook } from "@/kilocode/notebook/service"
 import * as Network from "@/kilocode/sandbox/network"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
-import { NotebookExecuteTool } from "@/kilocode/tool/notebook-host"
+import { NotebookExecuteTool, NotebookReadTool } from "@/kilocode/tool/notebook-host"
 import { LieuxCourants, type Lieux } from "@/kua/bac"
 import { Accords } from "@/kua/bac-clic"
 import { caches } from "@/kua/droits"
@@ -42,7 +42,14 @@ afterAll(() => {
 const REVISION = "content:lue"
 const SOURCE = "total = 12\nprint(total)"
 /** Ce que l'éditeur dit d'une exécution. */
-type Issue = { status: "success" | "error" | "unknown"; reason?: string; save?: string; truncated?: boolean; texte?: string }
+type Issue = {
+  status: "success" | "error" | "unknown"
+  reason?: string
+  save?: string
+  truncated?: boolean
+  formatted?: boolean
+  texte?: string
+}
 const hote: { recus: Notebook.Input[]; source: string; panne?: HostError; panneAuDepart?: HostError; issue: Issue } = {
   recus: [],
   source: SOURCE,
@@ -66,7 +73,11 @@ const carnets = Layer.mock(Notebook.Service, {
       const cellule = { language: "python", source: hote.source, kernel: "ready" as const }
       return Effect.succeed({ ...commun, operation: "prepare" as const, index, ...cellule })
     }
-    if (demande.operation !== "execute") return Effect.die(new Error("ni lecture, ni modification ici"))
+    if (demande.operation === "read") {
+      const cells = [{ index: 0, kind: "code" as const, language: "python", source: hote.source }]
+      return Effect.succeed({ ...commun, operation: "read" as const, cells })
+    }
+    if (demande.operation !== "execute") return Effect.die(new Error("aucune modification ici"))
     if (hote.panneAuDepart) return Effect.fail(hote.panneAuDepart)
     const { texte = "", ...issue } = hote.issue
     const outputs = [{ mime: "text/plain", text: texte }]
@@ -513,26 +524,55 @@ describe("kua carnets : exécuter", () => {
         [{ status: "unknown", reason: "closed" }, "closed"],
         [{ status: "unknown", reason: "changed" }, "changed"],
         [{ status: "unknown", reason: "no_verdict" }, "did not say"],
+        [{ status: "unknown", reason: "abandoned" }, "probably did not run"],
         [{ status: "unknown" }, "not known"],
       ] as const) {
         hote.issue = issue
-        const { output } = yield* accepte()
+        const { output, title } = yield* accepte()
         expect(output).toContain(dit)
         const inconnue = issue.status === "unknown"
+        expect([issue, title.startsWith("Executed")]).toEqual([issue, !inconnue])
+        expect([issue, output.includes("not saved on disk yet")]).toEqual([issue, inconnue])
         expect([issue, output.includes(reussie)]).toEqual([issue, issue.status === "success"])
         expect([issue, output.includes("Do not run it again on your own")]).toEqual([issue, inconnue])
       }
     }),
   )
 
-  essai("une sortie coupée, ou un carnet non enregistré, se dit", () =>
+  essai("une sortie coupée, un code mis en forme au départ ou un carnet non enregistré se disent", () =>
     Effect.gen(function* () {
       yield* poser()
-      expect((yield* accepte()).output).not.toContain("were cut")
-      hote.issue = { status: "success", save: "kept_unsaved", truncated: true }
+      const simple = (yield* accepte()).output
+      for (const dit of ["were cut", "formats a cell"]) expect(simple).not.toContain(dit)
+      hote.issue = { status: "success", save: "kept_unsaved", truncated: true, formatted: true }
       const { output } = yield* accepte()
-      expect(output).toContain("were cut")
-      expect(output).toContain("was not saved")
+      for (const dit of ["were cut", "formats a cell", "was not saved"]) expect(output).toContain(dit)
+    }),
+  )
+
+  essai("un secret à cheval sur la coupe d'un long texte ne laisse pas passer son début, à la lecture comme à l'exécution", () =>
+    Effect.gen(function* () {
+      const cle = ["kq7Zt2Xw", "9LmP4sVb"].join("")
+      yield* poser({ "analyse.ipynb": VIDE, ".env": `API_KEY=${cle}\n` })
+      const lire = yield* NotebookReadTool.pipe(Effect.flatMap(Tool.init))
+      const porte = yield* ouvrirLaPorte("msg_carnets_executer")
+      // La clé se répète tous les 17 signes : de ces trois départs, un au moins met plus de six signes d'elle avant la coupe.
+      for (const decalage of [0, 6, 12]) {
+        const long = "-".repeat(decalage) + `${cle} `.repeat(2_000)
+        hote.source = long
+        const lu = yield* lire.execute({ path: "analyse.ipynb" }, yield* contexte({}))
+        hote.source = SOURCE
+        hote.issue = { status: "success", texte: long }
+        const execute = yield* accepte()
+        for (const [outil, { output }] of [
+          ["notebook_read", lu],
+          ["notebook_execute", execute],
+        ] as const) {
+          expect(output).toContain('"omittedCharacters"')
+          expect(yield* porte.finir(outil, "appel", output)).not.toContain(cle.slice(0, 6))
+        }
+      }
+      porte.fermer()
     }),
   )
 
