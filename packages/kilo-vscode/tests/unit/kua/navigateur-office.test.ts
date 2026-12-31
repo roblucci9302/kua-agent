@@ -126,6 +126,23 @@ describe("kua navigateur : d'office", () => {
     expect(porte(montage.lancements[2]!.options)).toEqual([])
   })
 
+  it("la page ne peut plus rouvrir : la demande échoue, et le lancement ordinaire suivant reste sans porte", async () => {
+    const allume = { oui: true }
+    const montage = await nouveau({ enabled: () => allume.oui })
+    await montage.ouvrir("ses_a", page())
+    // Le navigateur est éteint par l'utilisateur pendant que Chrome se ferme : rien ne se relance.
+    const fermer = montage.lancements[0]!.tomber
+    montage.lancements[0]!.tomber = () => {
+      allume.oui = false
+      fermer()
+    }
+    await expect(montage.courtier.devtools("ses_a")).rejects.toThrow("disabled")
+    allume.oui = true
+    await montage.ouvrir("ses_a", page())
+    expect(montage.lancements).toHaveLength(2)
+    expect(porte(montage.lancements[1]!.options)).toEqual([])
+  })
+
   it("Chrome ne redémarre pas : l'échec est dit, et rouvrir la page marche ensuite, sans porte", async () => {
     const vus: Options[] = []
     const enPanne = { oui: false }

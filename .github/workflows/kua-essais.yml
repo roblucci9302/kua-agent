@@ -55,7 +55,7 @@ jobs:
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
         kua navigateur : les gestes >=24
-        kua navigateur : d'office >=9
+        kua navigateur : d'office >=10
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
         kua acces du moteur >=14
