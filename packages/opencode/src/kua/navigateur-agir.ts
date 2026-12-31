@@ -44,6 +44,8 @@ const Lieu = Schema.Struct({
   option: Schema.optional(court(200)),
   /** Où le geste envoie : l'adresse d'un lien, ou d'un formulaire. */
   destination: Schema.optional(court(300)),
+  /** À rendre avec le geste une fois cette carte acceptée : il n'accorde que ce qu'elle a montré. */
+  billet: Schema.optional(court(40)),
 })
 type Lieu = Schema.Schema.Type<typeof Lieu>
 
@@ -97,11 +99,11 @@ function motif(origine: string, action: Parametres["action"]): string | undefine
 const accorderLeGeste = Effect.fn("BrowserAct.accorderLeGeste")(function* (
   ctx: Tool.Context,
   { action, ref, text }: Parametres,
-  { origin, element, role, option, destination }: Lieu,
+  { origin, element, role, option, destination, billet }: Lieu,
   accord: string,
 ) {
   if (!ref) return SANS_REPERE
-  if (!element?.trim() || !role) return SANS_NOM
+  if (!element?.trim() || !role || !billet) return SANS_NOM
   if (action === "select" && !option) return SANS_OPTION
   const texte = { click: undefined, read: undefined, fill: text, press: text, select: option }[action]
   const accords = accordsDe(ctx.extra)
@@ -208,8 +210,8 @@ export const BrowserActTool = Tool.define<typeof Parameters, Meta, HttpClient.Ht
             })
           }
 
-          const { browserId, origin, navigation, element, role } = lieu
-          const geste = { ...vise, browserId, origin, navigation, ...(parCarte ? { accord: { element, role } } : {}) }
+          const { browserId, origin, navigation, billet } = lieu
+          const geste = { ...vise, browserId, origin, navigation, ...(parCarte ? { accord: billet } : {}) }
           const rendu = yield* demander("/browser/act", geste, ctx.abort).pipe(
             Effect.flatMap(Schema.decodeUnknownEffect(Rendu)),
             Effect.catch((panne) => Effect.succeed(dire(panne))),

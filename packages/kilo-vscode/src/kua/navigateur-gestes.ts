@@ -11,6 +11,7 @@
 // Un geste vise un élément tenu par une poignée, liée à son document : si la page part ailleurs entre la vérification et le
 // geste, la poignée est morte et rien n'arrive sur la page neuve. Les fonctions passées à `evaluate` sont jouées dans la
 // page depuis leur texte : elles ne se servent de rien d'autre dans ce fichier.
+import { randomUUID } from "node:crypto"
 import type { ElementHandle, Frame, Locator, Page, Request } from "playwright-core"
 
 const ACTIONS = ["read", "click", "fill", "press", "select"] as const
@@ -52,21 +53,32 @@ const CACHE = "[hidden]"
 const ETRANGER = "- iframe: [content of another site, not shown]"
 
 /** Mots de passe, codes à usage unique et cartes de paiement : ce que le site déclare, puis ce que le nom du champ dit. */
-const SECRETS = [
+const SECRETS_DECLARES = [
   'input[type="password"]',
   '[autocomplete~="current-password" i]',
   '[autocomplete~="new-password" i]',
   '[autocomplete~="one-time-code" i]',
   '[autocomplete*="cc-" i]',
-  ...["input", "textarea", "[contenteditable]"].flatMap((champ) =>
-    ["name", "id", "autocomplete"].flatMap((attribut) =>
-      [
-        ...["pass", "pwd", "secret", "mdp", "motdepasse", "otp"],
-        ...["cvc", "cvv", "cardnum", "card-number", "card_number", "security-code", "security_code", "securitycode", "iban"],
-      ].map((mot) => `${champ}[${attribut}*="${mot}" i]`),
-    ),
-  ),
+]
+const parLeNom = (tests: string[]) =>
+  ["input", "textarea", "[contenteditable]"].flatMap((champ) =>
+    ["name", "id", "autocomplete"].flatMap((attribut) => tests.map((test) => `${champ}[${attribut}${test} i]`)),
+  )
+const SECRETS = [
+  ...SECRETS_DECLARES,
+  ...parLeNom(["pass", "pwd", "secret", "cvc", "cvv", "cardnumber", "card-number"].map((mot) => `*="${mot}"`)),
 ].join(", ")
+/** Sur un site public, où l'agent agirait pour l'utilisateur, d'autres noms suffisent à écarter un champ. */
+const SECRETS_EN_LIGNE = [
+  SECRETS,
+  ...parLeNom([
+    ...["mdp", "motdepasse", "cardnum", "card_number"].map((mot) => `*="${mot}"`),
+    ...["security-code", "security_code", "securitycode"].map((mot) => `*="${mot}"`),
+    // Courts : au début ou à la fin seulement, sinon « footprint » en serait un.
+    ...["otp", "iban"].flatMap((mot) => [`^="${mot}"`, `$="${mot}"`]),
+  ]),
+].join(", ")
+const secretsDe = (page: Page) => (estLocale(URL.parse(page.url())) ? SECRETS : SECRETS_EN_LIGNE)
 /** Leur nom peut parler d'un secret, ils n'en contiennent pas. */
 const SANS_SAISIE = ["submit", "button", "reset", "image", "checkbox", "radio", "file"]
 
@@ -112,10 +124,16 @@ export type Onglet = {
 }
 
 type Lieu = { browserId: string; origin: string; local: boolean; navigation: number }
-type Accord = { element: string; role: string }
-type Geste = Omit<Lieu, "local"> & { action: Action; ref?: string; text?: string; accord?: Accord }
+type Geste = Omit<Lieu, "local"> & { action: Action; ref?: string; text?: string; accord?: string }
 /** Ce que la carte dit du geste : coupé, valeurs secrètes cachées. */
-type Annonce = Accord & { option?: string; destination?: string }
+type Annonce = {
+  element: string
+  role: string
+  option?: string
+  destination?: string
+  /** Rendu avec le geste, une fois la carte acceptée : c'est cette carte-là, et ce qu'elle montrait, qui est accordée. */
+  billet: string
+}
 type Rendu = {
   url: string
   title?: string
@@ -135,8 +153,8 @@ type Poignee = ElementHandle<Node>
 /** Un élément tel que la page le dit, en entier : ni coupé ni caché, il ne sort jamais d'ici. */
 type Portrait = { nom: string; role: string; option?: string; destination?: string }
 const TRAITS = ["nom", "role", "option", "destination"] as const
-/** Un geste annoncé à l'utilisateur : ce que la carte montre, et de quoi vérifier que rien n'a changé depuis. */
-type Promesse = { cible: Poignee; portrait: Portrait; montre: Accord }
+/** Un geste annoncé à l'utilisateur : lequel, et de quoi vérifier que rien n'a changé depuis sa carte. */
+type Promesse = { geste: string; cible: Poignee; portrait: Portrait }
 
 /**
  * Ce que Kua retient d'une page : les repères que l'agent a vus en dernier, les messages déjà rendus, les secrets lus, et les
@@ -215,10 +233,8 @@ async function promettre(onglet: Onglet, geste: Geste, ref: string): Promise<Ann
   await relireSecrets(page)
   const { secrets, promesses } = suiviDe(page)
   const cacher = censeur([...secrets])
-  const montre = { element: couperNet(cacher(portrait.nom), MAX_ELEMENT), role: portrait.role }
-  const cle = cleDe(geste)
-  promesses.delete(cle)
-  promesses.set(cle, { cible, portrait, montre })
+  const billet = randomUUID()
+  promesses.set(billet, { geste: cleDe(geste), cible, portrait })
   for (const ancienne of promesses.keys()) {
     if (promesses.size <= MAX_PROMESSES) break
     promesses.delete(ancienne)
@@ -226,20 +242,21 @@ async function promettre(onglet: Onglet, geste: Geste, ref: string): Promise<Ann
   const { option, destination } = portrait
   const vers = destination === undefined ? undefined : montrerAdresse(destination, cacher)
   return {
-    ...montre,
+    element: couperNet(cacher(portrait.nom), MAX_ELEMENT),
+    role: portrait.role,
+    billet,
     ...(option === undefined ? {} : { option: couperNet(cacher(option), MAX_MONTRE) }),
     ...(vers === undefined ? {} : { destination: vers }),
   }
 }
 
-/** La promesse faite pour ce geste précis, retirée aussitôt. Sans elle, ou pour un autre élément, personne n'a rien accordé. */
+/** La promesse de la carte acceptée, retirée aussitôt. Sans elle, ou pour un autre geste, personne n'a rien accordé. */
 function tenue(page: Page, geste: Geste): Promesse {
   const { promesses } = suiviDe(page)
-  const promesse = promesses.get(cleDe(geste))
-  promesses.delete(cleDe(geste))
-  const { accord } = geste
-  if (!promesse || !accord || accord.element !== promesse.montre.element || accord.role !== promesse.montre.role)
-    throw new Refus(SANS_ACCORD)
+  const { accord = "" } = geste
+  const promesse = promesses.get(accord)
+  promesses.delete(accord)
+  if (promesse?.geste !== cleDe(geste)) throw new Refus(SANS_ACCORD)
   return promesse
 }
 
@@ -253,7 +270,7 @@ function montrerAdresse(adresse: string, cacher: (texte: string) => string): str
   const url = URL.parse(adresse)
   if (!url || !["http:", "https:"].includes(url.protocol)) return undefined
   const place = Math.max(MAX_MONTRE - url.origin.length, 2)
-  return url.origin + couperNet(cacher(url.pathname), place)
+  return url.origin + couperNet(cacher(url.pathname) + (url.search ? "?…" : ""), place)
 }
 
 /** Où est vraiment la page : l'adresse que tient Chrome, pas celle qu'on lui a demandée. */
@@ -261,9 +278,11 @@ function situer({ page, browserId, etat, tombee }: Onglet): Lieu {
   if (tombee) throw new Refus(TOMBEE)
   const url = URL.parse(page.url())
   if (!url || !["http:", "https:"].includes(url.protocol)) throw new Refus(PAS_CHARGEE)
-  const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
-  return { browserId, origin: url.origin, local, navigation: etat.navigation }
+  return { browserId, origin: url.origin, local: estLocale(url), navigation: etat.navigation }
 }
+
+/** L'application que l'utilisateur fait tourner sur son ordinateur. */
+const estLocale = (url: URL | null) => url?.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
 
 function lire(corps: unknown): Geste {
   const recu = corps as Record<string, unknown> // as : le courtier a vérifié que c'est un objet ; chaque champ est jugé ici
@@ -276,13 +295,7 @@ function lire(corps: unknown): Geste {
   if (text !== undefined && (typeof text !== "string" || text.length > MAX_TEXTE))
     throw new Refus(`The text must be a string of at most ${MAX_TEXTE} characters.`)
   exiger(action, ref, text)
-  return { action, origin, browserId, navigation, ref, text, accord: lireAccord(recu.accord) }
-}
-
-function lireAccord(recu: unknown): Accord | undefined {
-  if (typeof recu !== "object" || recu === null || !("element" in recu) || !("role" in recu)) return undefined
-  const { element, role } = recu
-  return typeof element === "string" && typeof role === "string" ? { element, role } : undefined
+  return { action, origin, browserId, navigation, ref, text, accord: typeof recu.accord === "string" ? recu.accord : undefined }
 }
 
 function exiger(action: Action, ref?: string, text?: string): void {
@@ -354,7 +367,7 @@ async function comparer(page: Page, geste: Geste, cible: Poignee | undefined, pr
 async function peindre(page: Page, geste: Geste, cible: Poignee, ref: string): Promise<Portrait> {
   const { action, text = "" } = geste
   await juger(cible, page, geste)
-  if (await cible.evaluate(estUnChampSecret, { secrets: SECRETS, sansSaisie: SANS_SAISIE })) throw new Refus(SECRET)
+  if (await cible.evaluate(estUnChampSecret, { secrets: secretsDe(page), sansSaisie: SANS_SAISIE })) throw new Refus(SECRET)
   if (action === "click" && (await cible.evaluate(porteDAutres))) throw new Refus(PLUSIEURS)
   if (await cible.evaluate(nommeParUneSaisie)) throw new Refus(SANS_NOM)
   // Un relevé à part : passé par `rendre`, il changerait les repères que l'agent connaît.
@@ -610,7 +623,7 @@ function valeursSecretes({ secrets, sansSaisie }: { secrets: string; sansSaisie:
 
 /** Garde avec la page les secrets qu'elle montre maintenant. Rend faux si un cadre n'a pas pu être lu. */
 async function relireSecrets(page: Page): Promise<boolean> {
-  const quoi = { secrets: SECRETS, sansSaisie: SANS_SAISIE }
+  const quoi = { secrets: secretsDe(page), sansSaisie: SANS_SAISIE }
   const lus = await Promise.all(page.frames().map((cadre) => cadre.evaluate(valeursSecretes, quoi).catch(() => undefined)))
   const { secrets } = suiviDe(page)
   for (const valeur of lus.flatMap((valeurs) => valeurs ?? [])) {
@@ -705,7 +718,7 @@ async function imager({ page, photographier }: Onglet, origine: string, etranger
     const element = await cadre.frameElement()
     if (!(await element.evaluate(seMasque))) return undefined
   }
-  const selecteur = [...(rienACacher ? [] : [SECRETS]), ...(etrangers.size > 0 ? [CADRES] : [])].join(", ")
+  const selecteur = [...(rienACacher ? [] : [secretsDe(page)]), ...(etrangers.size > 0 ? [CADRES] : [])].join(", ")
   const image = await photographier(selecteur ? page.frames().map((cadre) => cadre.locator(selecteur)) : [])
   const arrive = cadresEtrangers(page, origine).some((cadre) => !etrangers.has(cadre))
   return arrive ? undefined : image
@@ -803,7 +816,7 @@ async function estSecret(page: Page, attributs: string): Promise<boolean> {
   if (!ref) return true
   return page
     .getByRef(ref)
-    .evaluate((element, secrets) => element.matches(secrets), SECRETS, { timeout: DELAI_VISEE })
+    .evaluate((element, secrets) => element.matches(secrets), secretsDe(page), { timeout: DELAI_VISEE })
     .catch(() => true)
 }
 
