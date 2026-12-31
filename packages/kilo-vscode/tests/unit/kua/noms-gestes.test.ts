@@ -97,6 +97,7 @@ describe("kua noms des gestes : à l'écran", () => {
     // Un nom de page ne retourne pas la ligne et ne cache rien.
     const piege = nomGeste("browser_act", { action: "click" }, { element: "\u202eEnvoyer\u200b\nmaintenant" }, t("fr"))
     expect(piege?.subtitle).toBe("Envoyer maintenant")
+    expect(nomGeste("browser_act", { action: "click" }, { element: "\u3164\u2800" }, t("fr"))?.subtitle).toBeUndefined()
   })
 
   it("garde le nom d'un outil inconnu ou venu d'un MCP", () => {

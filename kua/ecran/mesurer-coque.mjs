@@ -5118,6 +5118,13 @@ function preparerProjetAScript(espace, tache) {
 }
 
 // Le gestionnaire d'agents, ouvert par son raccourci : un panneau de l'éditeur, une autre page que la barre latérale.
+// Prêt quand on peut y créer une copie ET y écrire : la zone de saisie attend le moteur après le bouton, et une demande
+// écrite pendant « Connexion au serveur… » ne part pas.
+export async function attendreGestionnaire(client, attendreQue = attendreCondition) {
+  if (!await attendreQue(client, `${DOC_AGENT}?.querySelector('.am-split-arrow')?.disabled === false`, DELAI_CAPACITE_MS)) return "bouton absent ou désactivé";
+  return await attendreQue(client, EXPR_CHAT, DELAI_CAPACITE_MS) ? "ouvert" : "zone de saisie jamais prête";
+}
+
 async function ouvrirGestionnaire({ etat, port, options }) {
   const wb = etat.client;
   fermerVueAgent(etat);
@@ -5127,10 +5134,10 @@ async function ouvrirGestionnaire({ etat, port, options }) {
   const url = await attendreValeur(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
     .find((c) => c.type === "iframe" && c.url.includes(`extensionId=${ID_AGENT}`) && !c.url.includes("purpose=webviewView"))?.webSocketDebuggerUrl);
   if (url) etat.clientAgent = await connecter(url);
-  const pret = !!url && await attendreCondition(etat.clientAgent, `${DOC_AGENT}?.querySelector('.am-split-arrow')?.disabled === false`, DELAI_CAPACITE_MS);
+  const obtenu = url ? await attendreGestionnaire(etat.clientAgent) : "panneau introuvable";
   if (etat.clientAgent) await releverTextes(etat.clientAgent, "gestionnaire d'agents", "body");
   await imageDe(etat, options, "gestionnaire");
-  return ligne("gestionnaire d'agents (Cmd+Maj+M)", "ouvert, « nouvelle copie de travail » possible", !url ? "panneau introuvable" : pret ? "ouvert" : "bouton absent ou désactivé", pret);
+  return ligne("gestionnaire d'agents (Cmd+Maj+M)", "ouvert, « nouvelle copie de travail » possible", obtenu, obtenu === "ouvert");
 }
 
 // Un clic sur un élément du panneau, envoyé à la FENÊTRE comme celui d'une personne : envoyé à la page du panneau, il ne
