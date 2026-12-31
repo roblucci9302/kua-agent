@@ -1,0 +1,18 @@
+{
+  "titre": "Corriger un défaut trouvé à la relecture",
+  "etapes": [
+    {
+      "nom": "Je fais relire puis corriger",
+      "attendu": "Le défaut trouvé est corrigé dans le fichier",
+      "mode": "agent-corriger-relecture",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

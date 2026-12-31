@@ -726,6 +726,29 @@ class TestScenariosQuotidienSept(unittest.TestCase):
         self.assertIn("MENTIONS-BANC", r["texte"])
 
 
+class TestScenariosQuotidienHuit(unittest.TestCase):
+    def decider(self, texte, *resultats):
+        messages = [{"role": "user", "content": texte}]
+        messages += [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+        corps = requete(messages, outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": n}} for n in ("bash", "question", "read", "edit", "write")]
+        return faux_modele.decider(corps, DOSSIER)
+
+    def test_relecture_puis_le_defaut_corrige_si_je_le_choisis(self):
+        texte = "kua-scenario:conv-corriger suite"
+        self.assertEqual(self.decider(texte)["arguments"]["command"], "git diff")
+        question = self.decider(texte, "diff")["arguments"]["questions"][0]
+        self.assertEqual([o["label"] for o in question["options"]], ["Tout corriger", "Ne rien corriger"])
+        self.assertEqual(question["options"][0]["mode"], "code")
+        oui = 'User has answered your questions: "Q"="Tout corriger". Suite.'
+        self.assertEqual(self.decider(texte, "diff", oui)["nom"], "read")
+        appel = self.decider(texte, "diff", oui, "lu")["arguments"]
+        self.assertEqual((appel["oldString"], appel["newString"]), (faux_modele.REMISE_DEFAUT, faux_modele.REMISE_CORRIGEE))
+        self.assertIn("CORRIGER-FIN-BANC", self.decider(texte, "diff", oui, "lu", "ok")["texte"])
+        non = 'User has answered your questions: "Q"="Ne rien corriger". Suite.'
+        self.assertIn("CORRIGER-FIN-BANC", self.decider(texte, "diff", non)["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 

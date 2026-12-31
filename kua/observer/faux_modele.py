@@ -61,6 +61,8 @@ et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle)
 Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit puis modifie total.py) et « conv-commentaire »
 (le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un » ;
 « conv-plan-long » (écrit un plan long puis `plan_exit`, rien d'autre).
+Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, une question à choix, la correction si elle
+est choisie).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -270,6 +272,13 @@ TOTAL_APRES = "def total(prix, taux=0.2):\n    return prix * (1 + taux)  # RETOU
 NEUF_CONTENU = "TAUX = 0.2  # NEUF-BANC\n"
 # Septième série (kua/ecran/quotidien-7.mjs) : ce que mon commentaire sur les différences obtient.
 TOTAL_COMMENTE = "def total(prix, taux=0.2):\n    return round(prix * (1 + taux), 2)  # COMMENTE-BANC\n"
+# Huitième série (kua/ecran/quotidien-8.mjs) : le défaut à trouver par « /review », sa correction, le choix offert.
+REMISE_DEFAUT = "def remise(prix, taux):\n    return prix * (1 + taux)  # DEFAUT-BANC\n"
+REMISE_CORRIGEE = "def remise(prix, taux):\n    return prix * (1 - taux)  # CORRIGE-BANC\n"
+QUESTION_RELECTURE = {"question": "La remise de remise.py s'ajoute au prix au lieu d'en être retirée. Que faire ?",
+                      "header": "Suite", "options": [
+    {"label": "Tout corriger", "description": "Corrige le défaut trouvé", "mode": "code"},
+    {"label": "Ne rien corriger", "description": "Laisse le fichier tel quel"}]}
 REMISES_AVANT = ("TAUX = 1\n\ndef remise(prix):\n    return prix * TAUX\n\ndef frais(prix):\n    return prix + TAUX  # A-MOI\n\n"
                  "def total(prix):\n    return prix\n\n# fin\n")
 REMISES_APRES = (REMISES_AVANT.replace("TAUX = 1\n", "TAUX = 2  # MORCEAU-UN\n")
@@ -437,6 +446,19 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("bash", {"command": "git diff", "workdir": dossier, "description": "Voit le changement"}, outils)
         return _texte_simple("RELECTURE-BANC La remise ajoutée n'a pas de borne.")
+    if nom == "corriger":
+        chemin = os.path.join(dossier, "remise.py")
+        if not fait:
+            return _outil("bash", {"command": "git diff", "workdir": dossier, "description": "Voit le changement"}, outils)
+        if fait == 1:
+            return _outil("question", {"questions": [QUESTION_RELECTURE]}, outils)
+        resultats = [_texte(m) for m in corps.get("messages") or [] if m.get("role") == "tool"]
+        if any('="Tout corriger"' in r for r in resultats):
+            if fait == 2:
+                return _outil("read", {"filePath": chemin}, outils)
+            if fait == 3:
+                return _outil("edit", {"filePath": chemin, "oldString": REMISE_DEFAUT, "newString": REMISE_CORRIGEE}, outils)
+        return _texte_simple("CORRIGER-FIN-BANC Relecture terminée.")
     if nom == "selection":
         return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
     if nom == "plan":
