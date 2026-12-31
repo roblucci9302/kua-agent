@@ -43,6 +43,7 @@ import { dict as appUk } from "../../webview-ui/src/i18n/uk"
 import { dict as appIt } from "../../webview-ui/src/i18n/it"
 import { dict as appFa } from "../../webview-ui/src/i18n/fa"
 import { REVERT_ERROR_CODE } from "../../src/shared/revert-error"
+import { texteKua } from "../../webview-ui/src/kua/textes" // kua_change
 
 // Layer 2: upstream UI (@opencode-ai/ui re-exported via @kilocode/kilo-ui)
 import { dict as uiEn } from "../../../ui/src/i18n/en"
@@ -264,6 +265,7 @@ const hostLocales: Record<string, Record<string, string>> = {
 
 // Merge webview dictionaries in the same priority order as language.tsx
 const webviewKeys = new Set(Object.keys({ ...appEn, ...uiEn, ...kiloEn, ...amEn }))
+const dansKua = (key: string) => ["fr", "en"].every((langue) => texteKua(langue, key) !== undefined) // kua_change: nos textes, dans les deux langues
 const cliKeys = new Set(Object.keys(cliEn))
 const hostKeys = new Set(Object.keys(hostEn))
 
@@ -331,7 +333,7 @@ async function findWebviewMissing(): Promise<Missing[]> {
   for (const file of filtered) {
     const content = await Bun.file(file).text()
     for (const { line, key } of extractKeys(content)) {
-      if (!webviewKeys.has(key)) {
+      if (!webviewKeys.has(key) && !dansKua(key)) { // kua_change
         missing.push({ file: path.relative(ROOT, file), line, key })
       }
     }

@@ -2331,3 +2331,4 @@ reconstruire et réassembler.
 - Mise à jour d’une copie de travail (même fichier d’essais) : refus, pannes et titre de la consigne dits dans la
   langue (`src/kua/mise-a-jour.ts`, `textes-hote.ts`) ; la consigne envoyée à l’IA reste en anglais. Écart
   `kua_change` : `agent-manager/base-update.ts`.
+- `tests/unit/i18n-keys.test.ts` (`kua_change`) connaît aussi les textes de Kua, exigés en français et en anglais.
