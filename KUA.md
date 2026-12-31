@@ -2333,3 +2333,5 @@ reconstruire et réassembler.
   `kua_change` : `agent-manager/base-update.ts`.
 - `tests/unit/i18n-keys.test.ts` (`kua_change`) connaît aussi les textes de Kua, exigés en français et en anglais.
 - Bulles d'information : leur titre passe à la ligne au lieu d'être coupé. Écart `kua_change` : `kilo-ui/src/components/toast.css`.
+- Gestionnaire d'agents : « Continue in Cloud » n'est ni proposé ni écouté (essais `tests/unit/kua/sans-nuage-amont.test.ts`). Écarts `kua_change` :
+  `webview-ui/agent-manager/ProjectSidebarBody.tsx`, `src/agent-manager/AgentManagerProvider.ts`.

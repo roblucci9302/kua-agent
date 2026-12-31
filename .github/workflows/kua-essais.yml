@@ -35,6 +35,7 @@ jobs:
         kua textes >=19
         kua textes titres de session >=5
         kua historique propre >=3
+        kua sans le nuage de l'amont >=2
         kua textes après relecture >=5
         kua textes restants : un seul >=9
         kua textes restants : titre de la vue des modifications >=1
