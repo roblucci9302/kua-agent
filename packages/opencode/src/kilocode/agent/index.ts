@@ -402,6 +402,7 @@ export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experi
     bash,
     ...board(enabled),
     recall: { "*": "ask", search: "allow" }, // kua_change: free in this project, as before; asks to read another one
+    cron_create: "ask", // kua_change: a repeating task spends unattended
     ...(Flag.KILO_CLIENT === "vscode" && cfg.experimental?.native_notebook_tools === true
       ? { notebook_read: "ask" as const, notebook_edit: "ask" as const, notebook_execute: "ask" as const }
       : {}),

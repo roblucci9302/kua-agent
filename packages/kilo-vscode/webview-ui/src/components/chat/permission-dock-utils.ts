@@ -1,3 +1,4 @@
+import { LIBELLES_ACCORD } from "../../kua/accord-libelles" // kua_change
 import type { PermissionRule } from "../../types/messages"
 
 export type RuleDecision = "approved" | "denied" | "pending"
@@ -218,7 +219,7 @@ export type PatternDescription = { kind: "single"; text: string } | { kind: "mul
  * label key, so its own name is shown, and that name comes from the request itself.
  */
 export function resolveLabel(tool: string, t: (key: string) => string): string {
-  const key = TOOL_LABEL_KEYS[tool]
+  const key = TOOL_LABEL_KEYS[tool] ?? LIBELLES_ACCORD[tool] // kua_change
   return key ? t(key) : displayText(tool)
 }
 

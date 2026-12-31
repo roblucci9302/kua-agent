@@ -187,6 +187,18 @@ const MEMOIRE: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La carte d'accord des outils que Kilo n'y nommait pas (accord-libelles.ts).
+const ACCORDS: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.accord.tacheRepetee": "Programmer une tâche répétée (chaque départ consomme ta limite)",
+    "kua.accord.conversation": "Lire une conversation d'un autre dossier",
+  },
+  en: {
+    "kua.accord.tacheRepetee": "Schedule a repeating task (each run uses your limit)",
+    "kua.accord.conversation": "Read a conversation from another folder",
+  },
+}
+
 // Textes que Kilo écrivait en dur en anglais (chantier 1.6), lus par texteKua.
 const DURS: Record<Langue, Record<string, string>> = {
   fr: {
@@ -803,6 +815,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTE.fr,
     ...VITESSE.fr,
     ...MEMOIRE.fr,
+    ...ACCORDS.fr,
     ...DURS.fr,
     ...CONTEXTE.fr, ...COMPACTAGE.fr,
     ...REFUS.fr,
@@ -832,6 +845,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...COMPTE.en,
     ...VITESSE.en,
     ...MEMOIRE.en,
+    ...ACCORDS.en,
     ...DURS.en,
     ...CONTEXTE.en, ...COMPACTAGE.en,
     ...REFUS.en,

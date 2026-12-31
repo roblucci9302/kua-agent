@@ -105,6 +105,15 @@ export const CronCreateTool = Tool.define<typeof CronCreateParams, CronCreateMet
       execute: (params, ctx) =>
         Effect.gen(function* () {
           const inst = yield* InstanceState.context
+          // kua_change: start - each run spends, for days and unattended: the user agrees first
+          if (params.cron)
+            yield* ctx.ask({
+              permission: "cron_create",
+              patterns: [params.cron],
+              always: [params.cron],
+              metadata: { cron: params.cron, description: excerpt(params.prompt) },
+            })
+          // kua_change: end
           return yield* wake
             .cronCreate({
               sessionID: ctx.sessionID,

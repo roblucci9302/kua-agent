@@ -923,6 +923,9 @@ Modifié :
 - La recherche de l'agent dans les anciennes conversations suit les autorisations (voie stricte) : `tool/recall.ts` joue ses
   demandes ; d'origine, libre dans ce projet, sur demande pour lire celle d'un autre (`kilocode/agent/index.ts`). Essais :
   `test/kua/recall-accord.test.ts`.
+- Une tâche répétée (`cron_create` avec un calendrier) demande l'accord (voie stricte) : chacun de ses départs dépense, des
+  jours durant. Un départ unique reste libre. `kilocode/tool/cron.ts`, règle d'origine dans `kilocode/agent/index.ts`,
+  libellés de la carte dans `webview-ui/src/kua/accord-libelles.ts`.
 
 - Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent
   refusé, celui qui l'a envoyé et ses frères, à toute profondeur. Module : `packages/opencode/src/kua/refus-famille.ts`. La
