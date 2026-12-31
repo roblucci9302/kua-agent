@@ -2063,21 +2063,27 @@ Marqués `kua_change` :
   Accord : un vrai clic à chaque exécution ; ni règle « autoriser », ni mode automatique ne le remplacent ;
   `notebook_execute: "deny"` refuse. Mêmes gardes que lire et modifier, règle `read` comprise ; la garde des secrets lit aussi
   le texte de la cellule. La carte montre le code entier et son nombre de lignes. Refusé avant elle : pas du code, vide, plus
-  de 100 lignes ou 6 000 signes, signes invisibles, une cellule du carnet déjà en cours ou en attente (celle-ci ou une autre),
-  carnet changé, dossier sans la confiance de l'utilisateur, aucun noyau.
+  de 100 lignes ou 6 000 signes, signes invisibles, carnet changé, dossier sans la confiance de l'utilisateur, aucun noyau.
   Une opération neuve, `prepare`, passe avant la carte : elle réveille les extensions de noyaux, choisit le noyau s'il est
   seul, le fait choisir sinon, et rend le code. `execute` reçoit ce code en retour, dans `approved`. L'éditeur affiche le
   carnet, vérifie que ce noyau est toujours le choisi, relit la révision, le code et l'arrêt, puis envoie la commande sans rien
   attendre entre les deux. Une opération inconnue n'exécute rien : avant, tout ce qui n'était ni lire, ni modifier exécutait.
   Issue : réussie, en erreur, ou inconnue (`unknown`, avec la raison) sans verdict du noyau : ni numéro ni sortie après une
-  minute, encore en cours après neuf, carnet refermé, cellule changée, ou noyau qui rend la main sans verdict, avec un numéro ou
-  une sortie (`no_verdict`) ou sans rien (`abandoned`). Aucun autre résumé de l'éditeur ne conclut : il en envoie un à chaque
-  sortie affichée. Seul « Arrêter » interrompt, si le carnet est affiché, et jamais quand la cellule
-  attend derrière une autre : le noyau entier s'interromprait. Le carnet est enregistré s'il était propre ; après un arrêt ou
+  minute (elle attend peut-être derrière une autre), encore en cours après neuf, carnet refermé, cellule
+  changée, ou noyau qui rend la main sans verdict, avec un numéro ou une sortie (`no_verdict`) ou sans rien (`abandoned`). Aucun autre résumé de l'éditeur ne conclut : il en envoie un à chaque
+  sortie affichée. Un verdict ne compte que si le noyau dit un départ postérieur à l'envoi : l'éditeur saute une cellule que
+  l'utilisateur a déjà lancée, et ce verdict-là est le sien. Seul « Arrêter » interrompt, si le carnet est affiché, et
+  seulement quand cette cellule tourne avec certitude (un numéro ou une sortie de plus depuis l'envoi) : le noyau entier
+  s'interrompt, et elle attend peut-être derrière un calcul de l'utilisateur. Avant cela, l'agent reçoit l'arrêt tout de suite,
+  et la cellule est interrompue dès qu'elle démarre. Ce guet se retire à l'interruption, au verdict, quand la commande de
+  l'éditeur finit, ou si la cellule ou le carnet disparaît. Le carnet est enregistré s'il était propre ; après un arrêt ou
   une issue inconnue, il l'est au geste suivant de l'agent, si l'utilisateur n'y a rien changé. Les métadonnées du carnet, que
   son noyau écrit, ne comptent pas pour un changement de l'utilisateur ; ceci vaut aussi pour `notebook_edit`.
   Le réglage `notebook.formatOnCellExecution` de l'utilisateur met la cellule en forme entre l'envoi et le départ : le texte
   exécuté n'est plus signe pour signe celui de la carte, et l'agent l'apprend (`formatted`).
+  Un refus reste en anglais pour le modèle, et se traduit à l'affichage (`kilo-ui/src/kua/refus.ts`, textes
+  `kua.refus.carnet.*`) : noyau absent, non choisi, changé ou pas vérifié, carnet changé, dossier sans confiance, cellule qui
+  n'est pas du code, vide, trop longue ou aux signes invisibles. Les autres échecs s'affichent encore en anglais.
   Un long résultat est masqué avant d'être coupé (`masquerAvantDeCouper`, dans `secrets-projet.ts`), pour les trois outils.
   Ajouté : `opencode/src/kua/carnets-executer.ts` et `kilo-vscode/src/kua/carnets-executer.ts`. Modifié, sous `opencode/src/` :
   `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts` et `service.ts`,
@@ -2088,10 +2094,9 @@ Marqués `kua_change` :
   dans le nôtre.
   Limites. L'éditeur désigne la cellule par son rang, relu dans un autre processus : une cellule ajoutée ou retirée au-dessus
   dans cet instant décale la cible, et l'agent reçoit alors une issue inconnue ou celle de la cellule suivie. L'éditeur ne dit
-  pas si une cellule tourne : Kua la croit en cours dès que son résumé se vide, jusqu'à un verdict. Une cellule finie sans
-  verdict, ou lancée par l'utilisateur puis abandonnée, fait donc refuser le carnet jusqu'à ce qu'une cellule lancée après elle
-  finisse, ou qu'il soit rouvert. Un noyau qui rend la main avant la fin, sans numéro ni sortie, est dit à tort avoir
-  abandonné ; un noyau qui ne numérote pas et n'affiche rien pendant une minute est dit sans signe de départ. Le choix du noyau
+  pas si une cellule tourne : Kua ne le devine pas, et la cellule de l'agent peut attendre derrière celles de l'utilisateur. Un
+  noyau qui ne donne pas l'heure du départ n'a jamais de verdict connu. Un noyau qui rend la main avant la
+  fin, sans numéro ni sortie, est dit à tort avoir abandonné ; un noyau qui ne numérote pas et n'affiche rien pendant une minute est dit sans signe de départ. Le choix du noyau
   se lit par une comparaison interne de `notebook.selectKernel` (éditeur 1.143.1) : si elle change, tout est refusé, rien ne
   part ; un noyau retiré dans l'instant entre cette vérification et l'envoi peut encore faire ouvrir la liste. L'éditeur ne dit
   pas qu'un carnet restauré à l'ouverture porte déjà des modifications : tant qu'il ne change pas, il passe pour propre. L'extension

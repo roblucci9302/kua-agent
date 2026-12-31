@@ -365,6 +365,18 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Rien n'a été lancé : Kua n'a pas pu noter où mène le dossier {{dossier}}, car il n'arrive pas à écrire dans ses propres données. Libère de la place sur le disque, puis réessaie.",
     "kua.refus.reglages":
       "Rien n'a été fait : le fichier de réglages {{fichier}} est abîmé et Kua n'en a aucune version correcte. Il ne sait donc plus ce que tu avais interdit, et l'agent ne peut que lire. Corrige ce fichier, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.refus.carnet.jupyter":
+      "Rien n'a été exécuté : Jupyter n'est pas installé. Ajoute les extensions Jupyter et Python dans Kua, et Python sur ton ordinateur, puis ouvre le carnet et choisis un noyau.",
+    "kua.refus.carnet.noyau": "Rien n'a été exécuté : aucun noyau n'est choisi. Ouvre le carnet et choisis-en un.",
+    "kua.refus.carnet.noyauChange":
+      "Rien n'a été exécuté : le noyau du carnet a changé ou n'est plus là. Ouvre le carnet et choisis-en un.",
+    "kua.refus.carnet.verifier": "Rien n'a été exécuté : Kua n'a pas pu vérifier le noyau de ce carnet.",
+    "kua.refus.carnet.change": "Rien n'a été exécuté : le carnet a changé entre-temps.",
+    "kua.refus.carnet.confiance": "Rien n'a été exécuté : tu n'as pas accordé ta confiance à ce dossier.",
+    "kua.refus.carnet.texte": "Rien n'a été exécuté : cette cellule n'est pas du code.",
+    "kua.refus.carnet.vide": "Rien n'a été exécuté : cette cellule est vide.",
+    "kua.refus.carnet.longue": "Rien n'a été exécuté : cette cellule est trop longue pour être relue avant de partir.",
+    "kua.refus.carnet.invisible": "Rien n'a été exécuté : cette cellule contient des caractères invisibles.",
   },
   en: {
     "ui.approval.source.protection": "because Kua's protection surrounds it",
@@ -400,6 +412,18 @@ const REFUS: Record<Langue, Record<string, string>> = {
       "Nothing was run: Kua could not note where the folder {{dossier}} leads, because it cannot write in its own data. Free some disk space, then try again.",
     "kua.refus.reglages":
       "Nothing was done: the settings file {{fichier}} is damaged and Kua has no correct version of it. It no longer knows what you had denied, so the agent can only read. Fix this file, then click “Reload” at the top of Settings.",
+    "kua.refus.carnet.jupyter":
+      "Nothing was run: Jupyter is not installed. Add the Jupyter and Python extensions in Kua, and Python on your computer, then open the notebook and choose a kernel.",
+    "kua.refus.carnet.noyau": "Nothing was run: no kernel is chosen. Open the notebook and choose one.",
+    "kua.refus.carnet.noyauChange":
+      "Nothing was run: the kernel of the notebook changed or is gone. Open the notebook and choose one.",
+    "kua.refus.carnet.verifier": "Nothing was run: Kua could not check the kernel of this notebook.",
+    "kua.refus.carnet.change": "Nothing was run: the notebook changed in the meantime.",
+    "kua.refus.carnet.confiance": "Nothing was run: you have not trusted this folder.",
+    "kua.refus.carnet.texte": "Nothing was run: this cell is not code.",
+    "kua.refus.carnet.vide": "Nothing was run: this cell is empty.",
+    "kua.refus.carnet.longue": "Nothing was run: this cell is too long to be checked before it runs.",
+    "kua.refus.carnet.invisible": "Nothing was run: this cell holds invisible characters.",
   },
 }
 
