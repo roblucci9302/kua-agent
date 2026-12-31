@@ -190,7 +190,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { attendreSansRestes } from "./calme.mjs";
+import { attendreSansRestes, quitter } from "./calme.mjs";
 import { installerCapacites2 } from "./capacites-2.mjs";
 import { installerCompletion } from "./completion.mjs";
 import { installerCompletionCles } from "./completion-cles.mjs";
@@ -328,6 +328,8 @@ const REPOS_APRES_AGENT_MS = 3_000;
 const REPOS_ACCUEIL_MS = 5_000;
 const DELAI_PANNEAU_MS = 5_000;
 const DELAI_ARRET_MS = 8_000;
+// Quitter vraiment : les fenêtres gardent leur état avant de se fermer.
+const DELAI_FERMETURE_MS = 30_000;
 const PAS_SONDAGE_MS = 300;
 
 // Modes de l'agent. Pour chacun : le délai global ; s'il converse, le scénario (question envoyée et réponse
@@ -6135,7 +6137,7 @@ async function rouvrirKua(contexte, entre) {
   etat.client?.fermer();
   etat.client = null;
   fermerVueAgent(etat);
-  await arreterKua(etat.processus);
+  await quitter({ processus: etat.processus, attendre, delaiMs: DELAI_FERMETURE_MS });
   await attendreSansRestes({ restes: () => { const table = lireProcessus(); return moteurs.filter((pid) => table.has(pid)); }, attendre, delaiMs: DELAI_ARRET_MS });
   await entre();
   contexte.port = etat.port = await portLibre();

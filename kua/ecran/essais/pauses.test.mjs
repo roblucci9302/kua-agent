@@ -60,6 +60,27 @@ test("arrêt : un processus qui reste est « pas pu vérifier »", async () => {
   await assert.rejects(arret([11]).attendre(), /pas pu vérifier.*1 processus.*3 s/);
 });
 
+// --- Quitter Kua comme l'utilisateur ---------------------------------------------------------------------------------
+
+function kuaOuvert(finApres) {
+  let horloge = 0;
+  const signaux = [];
+  const processus = { exitCode: null, signalCode: null, kill: (signal) => signaux.push(signal) };
+  const attendre = async (ms) => { horloge += ms; if (horloge >= finApres) processus.exitCode = 0; };
+  return { signaux, quitter: () => calme.quitter({ processus, attendre, delaiMs: 3_000, maintenant: () => horloge }) };
+}
+
+test("quitter : l'application seule reçoit la demande, une fois, et sa fin est attendue", async () => {
+  const k = kuaOuvert(600);
+  await k.quitter();
+  assert.deepEqual(k.signaux, ["SIGTERM"]);
+});
+test("quitter : une application qui ne se ferme pas est « pas pu vérifier », jamais tuée ici", async () => {
+  const k = kuaOuvert(Infinity);
+  await assert.rejects(k.quitter(), /pas pu vérifier.*3 s/);
+  assert.deepEqual(k.signaux, ["SIGTERM"]);
+});
+
 // --- Les pauses fixes ----------------------------------------------------------------------------------------------
 
 // Attrape le retour d'une durée espérée à la place d'un fait. « PAS_MS » seul est le pas d'une boucle qui guette un fait.

@@ -12,6 +12,16 @@ export async function attendreSansRestes({ restes, attendre, delaiMs, maintenant
   if (la.length) throw new Error(`pas pu vérifier : ${la.length} processus de l'application encore là après ${delaiMs / 1000} s`);
 }
 
+// Quitte l'application comme l'utilisateur : la demande va à elle seule. Envoyée à tout son groupe, elle tuerait aussi les
+// fenêtres, avant qu'elles aient gardé les onglets ouverts et ce qui n'est pas enregistré.
+export async function quitter({ processus, attendre, delaiMs, maintenant = Date.now }) {
+  const la = () => processus.exitCode === null && processus.signalCode === null;
+  if (la()) processus.kill("SIGTERM");
+  const fin = maintenant() + delaiMs;
+  while (la() && maintenant() < fin) await attendre(200);
+  if (la()) throw new Error(`pas pu vérifier : l'application ne s'est pas fermée en ${delaiMs / 1000} s`);
+}
+
 export async function calmer({ preparation, occupation, couper, attendre, noter, dire, maintenant = Date.now }) {
   // « indexation » mesure avec Spotlight en marche : attendre son repos effacerait ce qu'on mesure, et son processeur ne
   // dit pas quand la décompression est finie. Une pause, pour elle seule, la laisse retomber.
