@@ -5450,13 +5450,6 @@ installerQuotidien8({
   ouvrirGestionnaire, cliquerDansLePanneau, etatDuGestionnaire,
 });
 
-// --- Gestes quotidiens, neuvième série (quotidien-9.mjs) -------------------------------------------------------------
-installerQuotidien9({
-  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ID_AGENT,
-  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, imageDe, toucher, lireJournalFaux, EchecDemarrage, ouvrirTerminal, reglerProfil, pointer,
-  OUTILS_PAGE, chercherExtensions,
-});
-
 // --- Commande « / » d'un projet qui n'est pas de confiance : agent-commande-projet (M12b-3a) --------------------------
 // Le juge est le disque et ce que reçoit le faux modèle. La ligne piégée est celle d'agent-bac : témoins dans le projet,
 // écriture à côté, lecture de la fausse clé.
@@ -5544,6 +5537,13 @@ const pagesDeReglages = installerReglagesAgent({
 installerReglagesServeurs({
   MODES, MODES_AGENT, MESURES, MODELES_ANNONCES, DOC_AGENT, OUTILS_PAGE, pages: pagesDeReglages, ligne, attendre, ouvrirVueAgent, pointer, imageDe,
   configuration,
+});
+
+// --- Gestes quotidiens, neuvième série (quotidien-9.mjs) -------------------------------------------------------------
+installerQuotidien9({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ID_AGENT,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, imageDe, toucher, lireJournalFaux, EchecDemarrage, ouvrirTerminal, reglerProfil, pointer,
+  OUTILS_PAGE, chercherExtensions, pages: pagesDeReglages, DOC_AGENT, envoyerQuestion, auRepos, ENVOYEE, SELECTEUR_FIL,
 });
 
 export const { juger: jugerReglagesPerdus } = installerReglagesPerdus({
@@ -6010,7 +6010,7 @@ async function ouvrirSeance(options, etat, modeAgent) {
   const espace = preparerEspace(options.theme, langue);
   etat.espace = espace;
   etat.cheminApp = resolve(options.cheminApp);
-  modeAgent?.preparer?.(espace); // capacités : fichiers du projet et réglages du profil, avant le lancement
+  await modeAgent?.preparer?.(espace); // capacités : fichiers du projet et réglages du profil, avant le lancement
   const port = etat.port = await portLibre();
   const env = modeAgent?.moteur ? await preparerMoteur(espace, etat, modeAgent.moteur) : undefined;
   etat.env = env;

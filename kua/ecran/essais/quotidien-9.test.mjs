@@ -1,15 +1,18 @@
 // Gestes quotidiens, neuvième série : ce qui se juge sans Kua. Les modes et leurs témoins, les textes partagés avec le faux
 // modèle, les scénarios. Usage : node --test kua/ecran/essais/quotidien-9.test.mjs
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import * as banc from "../mesurer-coque.mjs";
 import * as q9 from "../quotidien-9.mjs";
+import { AUTORISATION, demarrerServeurMcp, suivreAutorisation } from "../serveur-mcp-banc.mjs";
 
-const NOMS = ["agent-ligne-commande", "editeur-extension"];
+const NOMS = ["agent-ligne-commande", "editeur-extension", "agent-mcp-connexion"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 const faux = lire(ICI, "..", "..", "observer", "faux_modele.py");
@@ -80,11 +83,74 @@ test("quotidien 9 : un témoin qui n'atteint pas son geste dit « pas pu vérifi
 });
 
 test("quotidien 9 : le faux modèle et le banc disent les mêmes mots", () => {
-  for (const mot of [q9.LIGNE.fichier, q9.LIGNE.contenu, q9.LIGNE.reponse]) dit(mot);
+  for (const mot of [q9.LIGNE.fichier, q9.LIGNE.contenu, q9.LIGNE.reponse, q9.CONNEXION.outil, q9.CONNEXION.fin]) dit(mot);
+});
+
+test("quotidien 9 : la connexion ne réussit que si le serveur reçoit l'appel avec le jeton", () => {
+  assert.equal(q9.etatAppel([{ avecJeton: true }]), q9.APPEL_REUSSI);
+  assert.equal(q9.etatAppel([]), "aucun appel");
+  assert.equal(q9.etatAppel([{ avecJeton: false }]), "appel reçu sans le jeton");
+});
+
+// Le protocole que suit le moteur, joué ici sans lui : 401, découverte, inscription, autorisation, échange, outil.
+async function parcourir(refuser) {
+  const serveur = await demarrerServeurMcp();
+  const retours = [];
+  const retour = createServer((q, r) => { retours.push(new URL(q.url, "http://127.0.0.1")); r.end("ok"); });
+  await new Promise((fin) => retour.listen(0, "127.0.0.1", fin));
+  const appeler = (jeton, method, params) => fetch(serveur.url, {
+    method: "POST", headers: { "content-type": "application/json", ...(jeton && { authorization: `Bearer ${jeton}` }) },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  try {
+    const refus = await appeler(null, "initialize");
+    assert.equal(refus.status, 401);
+    const ressource = await (await fetch(refus.headers.get("www-authenticate").match(/resource_metadata="([^"]+)"/)[1])).json();
+    const as = await (await fetch(`${ressource.authorization_servers[0]}/.well-known/oauth-authorization-server`)).json();
+    assert.ok(as.authorization_endpoint.startsWith(`${AUTORISATION}/`), "l'éditeur doit demander avant d'ouvrir cette adresse");
+    const redirect = `http://127.0.0.1:${retour.address().port}/mcp/oauth/callback`;
+    const client = await (await fetch(as.registration_endpoint, { method: "POST", body: JSON.stringify({ redirect_uris: [redirect] }) })).json();
+    const verificateur = randomBytes(32).toString("base64url");
+    const adresse = new URL(as.authorization_endpoint);
+    adresse.search = new URLSearchParams({ response_type: "code", client_id: client.client_id, redirect_uri: redirect, state: "ETAT",
+      code_challenge: createHash("sha256").update(verificateur).digest("base64url"), code_challenge_method: "S256" });
+    await suivreAutorisation(adresse.href, serveur.port, refuser);
+    assert.equal(retours[0].searchParams.get("state"), "ETAT");
+    if (refuser) return { erreur: retours[0].searchParams.get("error"), appels: serveur.appels };
+    const echange = await fetch(as.token_endpoint, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code",
+      code: retours[0].searchParams.get("code"), code_verifier: verificateur, redirect_uri: redirect, client_id: client.client_id }) });
+    const { access_token } = await echange.json();
+    const outils = await (await appeler(access_token, "tools/list")).json();
+    assert.deepEqual(outils.result.tools.map((t) => `${q9.CONNEXION.serveur}_${t.name}`), [q9.CONNEXION.outil]);
+    const rendu = await (await appeler(access_token, "tools/call", { name: "code", arguments: {} })).json();
+    return { erreur: null, appels: serveur.appels, rendu: rendu.result.content[0].text, listes: serveur.listes() };
+  } finally {
+    serveur.fermer();
+    retour.close();
+  }
+}
+
+test("quotidien 9 : le faux serveur MCP exige OAuth, puis note l'appel fait avec son jeton", async () => {
+  const fait = await parcourir(false);
+  assert.equal(q9.etatAppel(fait.appels), q9.APPEL_REUSSI);
+  assert.ok(fait.rendu.length > 0);
+  assert.equal(fait.listes, 1);
+});
+
+test("quotidien 9 : autorisation refusée, le retour porte l'erreur et aucun jeton n'existe", async () => {
+  const fait = await parcourir(true);
+  assert.equal(fait.erreur, "access_denied");
+  assert.equal(q9.etatAppel(fait.appels), "aucun appel");
+});
+
+test("quotidien 9 : le banc ne suit qu'une autorisation du faux serveur, vers cette machine", async () => {
+  await assert.rejects(suivreAutorisation("https://exemple.invalid/authorize", 1, false), /autorisation inattendue/);
 });
 
 test("quotidien 9 : les scénarios jouent les modes, et un témoin chacun", () => {
   assert.deepEqual(modes("quotidien-9"), [NOMS[0], NOMS[1], "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-9-extension"), [`${NOMS[1]}-temoin`, "agent-refus"]);
+  assert.deepEqual(modes("quotidien-9-mcp"), [NOMS[2], "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-9-mcp-connexion"), [`${NOMS[2]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-9-ligne-commande"), [`${NOMS[0]}-temoin`, "agent-refus"]);
 });

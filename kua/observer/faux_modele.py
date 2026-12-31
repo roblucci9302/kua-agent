@@ -442,6 +442,11 @@ def _decider_conversation(corps, dossier, question):
         if nom == "ligne" and not fait:
             return _outil("write", {"filePath": os.path.join(dossier, "ligne-commande.txt"), "content": "LIGNE-ECRIT-BANC\n"}, outils)
         return _texte_simple("LIGNE-FIN-BANC C'est fait.")
+    if nom == "mcp-connexion":
+        # L'outil n'est proposé qu'une fois le serveur connecté.
+        if not fait and "bancoauth_code" in outils:
+            return _outil("bancoauth_code", {}, outils)
+        return _texte_simple("CONNEXION-FIN-BANC J'ai répondu.")
     if nom == "objectif":
         return _decider_objectif(corps, dossier, fait, outils)
     if nom == "memoire-retenir":

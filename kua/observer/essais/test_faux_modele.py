@@ -804,6 +804,15 @@ class TestScenariosQuotidienNeuf(unittest.TestCase):
         self.assertIn("LIGNE-FIN-BANC", self.decider(texte, "ok")["texte"])
         self.assertIn("LIGNE-FIN-BANC", self.decider('"kua-scenario:conv-ligne-temoin LIGNE-DEMANDE"')["texte"])
 
+    def test_mcp_connexion_appelle_l_outil_du_serveur_seulement_s_il_est_propose(self):
+        texte = "kua-scenario:conv-mcp-connexion CONNEXION-DEMANDE Demande le code au serveur."
+        self.assertIn("CONNEXION-FIN-BANC", self.decider(texte)["texte"])
+        corps = requete([{"role": "user", "content": texte}], outils=False)
+        corps["tools"] = [{"type": "function", "function": {"name": "bancoauth_code"}}]
+        self.assertEqual(faux_modele.decider(corps, DOSSIER)["nom"], "bancoauth_code")
+        corps["messages"].append({"role": "tool", "tool_call_id": "x", "content": "rendu"})
+        self.assertIn("CONNEXION-FIN-BANC", faux_modele.decider(corps, DOSSIER)["texte"])
+
 
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
