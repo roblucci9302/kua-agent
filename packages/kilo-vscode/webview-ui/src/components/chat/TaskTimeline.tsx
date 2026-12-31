@@ -9,6 +9,7 @@ import { Portal } from "solid-js/web"
 import type { AssistantMessage as SDKAssistantMessage, Part as SDKPart } from "@kilocode/sdk/v2"
 import { useSession } from "../../context/session"
 import { useLanguage } from "../../context/language" // kua_change
+import { texteKua } from "../../kua/textes" // kua_change
 import { visibleParts } from "../../context/session-queue"
 import { color, label } from "../../utils/timeline/colors"
 import { geometry, hit, navigate } from "../../utils/timeline/geometry"
@@ -279,7 +280,7 @@ export const TaskTimeline: Component = () => {
           data-timeline-count={bars().length}
           role="slider"
           tabIndex={0}
-          aria-label={language.t("kua.frise.nom") /* kua_change */}
+          aria-label={texteKua(language.locale(), "kua.frise.nom") /* kua_change */}
           aria-keyshortcuts="ArrowLeft ArrowRight Home End Enter Space"
           aria-valuemin={bars().length > 0 ? 1 : 0}
           aria-valuemax={bars().length}

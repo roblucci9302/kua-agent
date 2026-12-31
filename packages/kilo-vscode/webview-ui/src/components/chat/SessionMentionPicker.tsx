@@ -7,6 +7,7 @@ import { filterSessions } from "../../hooks/file-mention-utils"
 import type { SessionSearchItem } from "../../types/messages"
 import { formatRelativeDate } from "../../utils/date"
 import { useLanguage } from "../../context/language" // kua_change
+import { texteKua } from "../../kua/textes" // kua_change
 import { titreSession } from "../../kua/titre" // kua_change: titre par défaut traduit
 
 interface Props {
@@ -47,7 +48,7 @@ export function SessionMentionPicker(props: Props) {
         items={(query) => filterSessions(props.sessions, query, language.t("command.session.new"))} // kua_change
         key={(item) => item.id}
         skipFilter={() => true}
-        search={{ placeholder: language.t("kua.mentions.chercherConversation"), autofocus: true }} // kua_change
+        search={{ placeholder: texteKua(language.locale(), "kua.mentions.chercherConversation"), autofocus: true }} // kua_change
         onSelect={(item) => {
           if (item) props.onSelect(item)
         }}
