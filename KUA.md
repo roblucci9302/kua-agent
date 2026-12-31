@@ -2014,9 +2014,9 @@ Marqués `kua_change` :
   `settings/PermissionEditor.tsx`, `settings/ExperimentalTab.tsx`.
   Limites. Une page locale qui ment sur elle-même n'est pas démasquée. Un secret dans un champ sans aucun indice n'est pas
   reconnu ; dans un composant web fermé, apparu puis effacé entre deux lectures, ou recopié sous une autre forme, il n'est
-  pas caché. Les erreurs de console arrivent sans dire quel cadre les a écrites : celles d'un cadre d'un autre site passent
-  donc. Une touche envoyée quand le focus est dans un cadre rangé dans un composant web fermé n'est pas refusée. Le port reste ouvert tant que tourne le Chrome
-  relancé, même outils fermés ; ce relancement perd les formulaires et la connexion de toutes les pages ouvertes.
+  pas caché. Les erreurs de console ne disent pas quel cadre les a écrites : aucune ne sort d'un site public ; sur une
+  application locale, celles d'un cadre d'un autre site passent. Une touche envoyée quand le focus est dans un cadre rangé
+  dans un composant web fermé n'est pas refusée. Le port reste ouvert tant que tourne le Chrome relancé, même outils fermés ; ce relancement perd les formulaires et la connexion de toutes les pages ouvertes.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.

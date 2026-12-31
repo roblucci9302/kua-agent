@@ -344,7 +344,8 @@ async function relever(onglet: Onglet, geste: Geste, lisible: boolean): Promise<
   const rienACacher = complet && secrets.size === 0
   const cacher = censeur([...secrets])
   const { texte, coupe } = couper(cacher(await elaguer(brut, jugeDeLigne(page, geste.origin, etrangers, rienACacher))))
-  const erreurs = nouvelles(journal, etat.logs ?? []).filter(estUneErreur)
+  // Elles servent à mettre au point son application. Sur un site public, elles pourraient venir d'un autre site.
+  const erreurs = situer(onglet).local ? nouvelles(journal, etat.logs ?? []).filter(estUneErreur) : []
   const rendu: Rendu = {
     url: cacher(page.url()).slice(0, MAX_ADRESSE),
     title: cacher(titre).slice(0, MAX_TITRE),

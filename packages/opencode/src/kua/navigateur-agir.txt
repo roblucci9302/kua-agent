@@ -1,7 +1,7 @@
 Read and use the page open in the Integrated Browser, the same page the user sees. Open it first with browser_open.
 
 Actions:
-- read: returns the address, title, a text snapshot with refs like [ref=e2], new console errors, and an image.
+- read: returns the address, title, a text snapshot with refs like [ref=e2], new console errors (local application only), and an image.
 - click: needs ref.
 - fill: needs ref and text; replaces the content of a field.
 - select: needs ref and text (the value or label of an option).
