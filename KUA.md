@@ -1991,14 +1991,21 @@ Marqués `kua_change` :
   dessus ; et, quand git est imposé, un dépôt qui appartient à un autre compte, même permis par `safe.directory`. Un dépôt
   dont l'utilisateur a rangé exprès le dossier de travail ailleurs s'ouvre par son `.git`, pas par cet ailleurs. Un dossier
   modifié entre la lecture de Kua et celle de git n'est pas couvert.
-- **L'agent se sert du navigateur intégré** : l'outil `browser_act` lit la page ouverte par `browser_open` et, sur une
-  application locale (http, `localhost` ou `127.0.0.1`), clique, remplit, choisit, appuie sur une touche. Essais :
-  `opencode/test/kua/navigateur-agir.test.ts` et, sous `kilo-vscode/tests/unit/kua/`, `navigateur-gestes.test.ts`,
-  `navigateur-office.test.ts`.
-  Un site public se lit seulement : tout geste y est refusé par le moteur, sans carte, et par l'extension, juste avant
-  d'agir, sur l'adresse que tient Chrome. Accord : libre en local (`act:local`), un accord de lecture par site ailleurs
-  (`read:<origine>`), qui n'autorise jamais un geste. Refuser `browser_open` refuse aussi `browser_act`. Refusés partout : les
-  champs de fichier, les cadres d'un autre site, et un clic sur ce qui contient un cadre.
+- **L'agent se sert du navigateur intégré** : l'outil `browser_act` lit la page ouverte par `browser_open`, clique, remplit,
+  choisit, appuie sur une touche. Essais : `opencode/test/kua/navigateur-agir.test.ts` et, sous
+  `kilo-vscode/tests/unit/kua/`, `navigateur-gestes.test.ts`, `navigateur-office.test.ts`, `accord-libelles.test.ts`.
+  Accord : libre sur une application locale (`act:local` : http, `localhost` ou `127.0.0.1`) ; sur un site public, un accord de
+  lecture par site (`read:<origine>`), qui n'autorise jamais un geste, et une carte à chaque geste (`act:<origine>`). Seul un
+  clic répond à cette carte : ni une règle « autoriser », ni « toujours », ni l'approbation automatique (marque
+  `gesteEnLigne` de la demande) ; une règle « refuser » refuse sans carte. Le moteur n'envoie le geste qu'après ce clic, et
+  l'extension ne le joue que si elle l'a annoncé, une seule fois.
+  La carte dit le geste, l'élément tel que l'extension le lit dans la page, le texte entier, le site, et l'adresse du lien ou du
+  formulaire. Juste avant d'agir, l'extension relit l'élément : s'il a été remplacé, renommé, ou s'il mène ailleurs, rien
+  n'est fait. Refusés avant la carte, et à nouveau au moment d'agir : un champ secret, un élément sans nom sûr, un élément
+  qui contient d'autres liens ou boutons, une touche sans élément désigné. Un geste qui demande à passer sur un autre site le
+  dit à l'agent ; l'utilisateur répond dans la fenêtre de l'éditeur, dans sa langue.
+  Refuser `browser_open` refuse aussi `browser_act`. Refusés partout : les champs de fichier, les cadres d'un autre site, et un
+  clic sur ce qui contient un cadre.
   Ce qui ne sort pas : le contenu d'un cadre d'un autre site, ni par le relevé ni par l'image (pas d'image si un tel cadre ne
   peut pas être masqué) ; la valeur d'un champ secret (mot de passe, code, carte : d'après son type, `autocomplete`, `name`
   ou `id`), cachée du relevé, du titre, de l'adresse, des erreurs et de l'image, et gardée cachée ensuite même si le champ
@@ -2008,14 +2015,17 @@ Marqués `kua_change` :
   Dans le fil, chaque geste a son nom, avec l'élément visé (80 caractères au plus) ou la touche, jamais le repère ni le texte
   écrit (`kilo-ui/src/kua/noms-outils.ts`, appelé par `message-part.tsx`). Dans le Gestionnaire d'agents, un panneau latéral
   laisse 320 points à la conversation (`webview-ui/src/kua/largeurs-gestionnaire.ts`, appelé par `AgentManagerApp.tsx`).
-  Ajouté : `opencode/src/kua/navigateur-agir.ts` et son `.txt`, `kilo-vscode/src/kua/navigateur-gestes.ts`. Modifié, sous
+  Ajouté : `opencode/src/kua/navigateur-agir.ts` et son `.txt`, `opencode/src/kua/geste-en-ligne.ts`,
+  `kilo-vscode/src/kua/navigateur-gestes.ts`. Modifié, sous
   `opencode/src/` : `kilocode/tool/registry.ts`, `kilocode/tool/browser-open.txt` (sans marqueur, il irait à l'agent),
-  `kilocode/sandbox/network.ts`, `kilocode/agent/index.ts`, `permission/index.ts` ; sous `kilo-vscode/` : `package.json`
-  (deux défauts), `src/services/browser-automation/browser-broker.ts` et `chrome-setting.ts`, `src/extension.ts`,
-  `src/KiloProvider.ts`, `src/browser-links.ts`, `src/agent-manager/vscode-host.ts`, `src/kilo-provider/chat-settings.ts` et,
-  sous `webview-ui/src/components/`, `chat/permission-dock-utils.ts`, `settings/permission-utils.ts`,
+  `kilocode/sandbox/network.ts`, `kilocode/agent/index.ts`, `permission/index.ts`, `kilocode/permission/drain.ts` ; sous
+  `kilo-vscode/` : `package.json` (deux défauts), `src/services/browser-automation/browser-broker.ts` et `chrome-setting.ts`,
+  `src/extension.ts`, `src/KiloProvider.ts`, `src/browser-links.ts`, `src/commands/toggle-auto-approve.ts`,
+  `src/agent-manager/vscode-host.ts`, `src/kilo-provider/chat-settings.ts` et, sous `webview-ui/src/components/`,
+  `chat/PermissionDock.tsx`, `chat/permission-dock-utils.ts`, `settings/permission-utils.ts`,
   `settings/PermissionEditor.tsx`, `settings/ExperimentalTab.tsx`.
-  Limites. Une page locale qui ment sur elle-même n'est pas démasquée. Un secret dans un champ sans aucun indice n'est pas
+  Limites. Une page qui ment sur elle-même n'est pas démasquée : la carte dit ce que la page annonce, pas ce que son code
+  fera. Un secret dans un champ sans aucun indice n'est pas
   reconnu ; dans un composant web fermé, apparu puis effacé entre deux lectures, ou recopié sous une autre forme, il n'est
   pas caché. Les erreurs de console ne disent pas quel cadre les a écrites : aucune ne sort d'un site public ; sur une
   application locale, celles d'un cadre d'un autre site passent. Une touche envoyée quand le focus est dans un cadre rangé

@@ -44,9 +44,9 @@ export const REGLAGES: Record<Langue, Record<string, string>> = {
       doom_loop: "Actions répétées",
     }),
     "settings.autoApprove.tool.browser_act":
-      "Lire la page d'un site public. Cliquer et remplir des champs n'est possible que sur tes applications locales, libres d'origine ; si tu changes ce niveau, il vaut pour elles aussi. Un site public se lit seulement.",
+      "Lire la page d'un site public. Pour y cliquer ou y remplir un champ, Kua te le demande à chaque geste, même avec « Autoriser ». Tes applications locales sont libres d'origine ; si tu changes ce niveau, il vaut pour elles aussi.",
     "settings.permissions.tool.browser_act.description":
-      "Lire la page ouverte dans le navigateur intégré. Cliquer et remplir des champs : sur une application locale seulement.",
+      "Lire la page ouverte dans le navigateur intégré et s'en servir. Sur un site public, Kua te demande à chaque geste.",
     "settings.autoApprove.description":
       "Définis comment les outils sont autorisés à s'exécuter. La plupart des outils sont sur « Autoriser » par défaut. « Actions répétées » et « Dossiers hors du projet » sont sur « Demander » par défaut.",
     "settings.aboutKiloCode.cliServer": "Moteur de Kua",
@@ -124,9 +124,9 @@ export const REGLAGES: Record<Langue, Record<string, string>> = {
       doom_loop: "Doom Loop",
     }),
     "settings.autoApprove.tool.browser_act":
-      "Read the page of a public site. Clicking and filling in fields only works on your local applications, which are free by default; if you change this level, it applies to them too.",
+      "Read the page of a public site. To click or fill in a field there, Kua asks you each time, even with Allow. Your local applications are free by default; if you change this level, it applies to them too.",
     "settings.permissions.tool.browser_act.description":
-      "Read the page open in the Integrated Browser. Clicking and filling in fields: on a local application only.",
+      "Read and use the page open in the Integrated Browser. On a public site, Kua asks you each time it acts.",
     "settings.autoApprove.description":
       "Set how tools are allowed to run. Most tools default to Allow. Doom Loop and External Directory default to Ask.",
     "settings.aboutKiloCode.cliServer": "Kua engine",
