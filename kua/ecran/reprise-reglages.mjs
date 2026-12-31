@@ -271,5 +271,5 @@ export function installerRepriseReglages(banc) {
     banc.MODES_AGENT[nom] = modeAgent;
     banc.MESURES[nom] = (_client, contexte) => parcours(contexte, variante);
   }
-  return { parcours, poser, preparer, lancer, EXPR_MESSAGES };
+  return { parcours, poser, lancer, EXPR_MESSAGES };
 }

@@ -172,7 +172,7 @@ test("quotidien 10 : un témoin qui n'atteint pas son geste dit « pas pu vérif
     MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, EchecDemarrage: class extends Error {},
     ligne: (nom, attendu, obtenu, ok) => ok,
     ouvrirVueAgent: async () => ({ pret: false, resultat: false }),
-    reprise: { poser: () => ({}), preparer: () => () => {}, lancer: async () => null, attendreLecture: async () => 1 },
+    reprise: { poser: () => ({}), lancer: async () => null, attendreLecture: async () => 1 },
   };
   q10.installerQuotidien10(sans);
   for (const nom of NOMS) await assert.rejects(sans.MESURES[`${nom}-temoin`](null, { etat: { client: { evaluer: async () => false, envoyer: async () => {} } }, modeAgent: { temoin: true } }), sans.EchecDemarrage, nom);
@@ -183,4 +183,18 @@ test("quotidien 10 : les scénarios jouent les modes, et un témoin chacun", () 
   assert.deepEqual(modes("quotidien-10-fusion"), [NOMS[1], "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-10-reprise"), [`${NOMS[0]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-10-fusion"), [`${NOMS[1]}-temoin`, "agent-refus"]);
+});
+
+// Sur Mac, une question de l'éditeur est une fenêtre du système, hors de la page, sauf avec ce réglage.
+test("quotidien 10 : la question sur l'auteur de l'extension est dessinée dans la page", () => {
+  const profil = mkdtempSync(join(tmpdir(), "q10-"));
+  try {
+    const outils = { MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, reprise: {}, EchecDemarrage: class extends Error {} };
+    q10.installerQuotidien10(outils);
+    outils.MODES_AGENT["agent-reprise-raccourcis-extensions"].preparer({ profil });
+    const reglages = JSON.parse(readFileSync(join(profil, "User", "settings.json"), "utf8"));
+    assert.deepEqual(reglages, { "kilo-code.new.language": "fr", "window.dialogStyle": "custom" });
+  } finally {
+    rmSync(profil, { recursive: true, force: true });
+  }
 });

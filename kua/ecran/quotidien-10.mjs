@@ -228,7 +228,11 @@ export function installerQuotidien10(banc) {
           profil.moteur = { ...SANS_ACCORD, environnement: gh.environnement };
         };
       } else {
-        profil.preparer = reprise.preparer(true);
+        // Sur Mac, une question de l'éditeur est sinon une fenêtre du système, que le banc ne voit pas.
+        profil.preparer = (espace) => {
+          mkdirSync(join(espace.profil, "User"), { recursive: true });
+          writeFileSync(join(espace.profil, "User", "settings.json"), JSON.stringify({ "kilo-code.new.language": "fr", "window.dialogStyle": "custom" }));
+        };
         // Témoin : l'autre éditeur n'a pas l'extension.
         profil.poser = () => reprise.poser({ sources: SOURCES, installees: temoin ? {} : { [DOSSIER_EXTENSION]: MANIFESTE } });
       }
