@@ -71,10 +71,35 @@ export interface NotebookExecuteResult {
   requestPath: string
   revision: string
   index: number
-  status: "success" | "error"
+  // kua_change: start - without a verdict of the kernel the outcome is unknown, and why; what became of the file
+  status: "success" | "error" | "unknown"
+  reason?: "not_started" | "still_running" | "closed" | "changed" | "no_verdict"
+  save?: NotebookEditResult["save"]
+  // kua_change: end
   outputs: NotebookOutput[]
   truncated?: boolean
 }
+
+// kua_change: start - a cell ready to run, with the whole code that the card shows
+export interface NotebookPrepareResult {
+  operation: "prepare"
+  path: string
+  requestPath: string
+  revision: string
+  index: number
+  language: string
+  source: string
+  kernel: "ready"
+}
+
+export interface NotebookPrepareRequest {
+  path: string
+  directory: string
+  expectedRevision: string
+  index: number
+  target?: string
+}
+// kua_change: end
 
 export interface NotebookCellInput {
   kind: NotebookCellKind
@@ -109,6 +134,8 @@ export interface NotebookExecuteRequest {
   directory: string
   expectedRevision: string
   index: number
+  target?: string // kua_change
+  approved?: { language: string; source: string } // kua_change: the code that the user accepted
   signal?: AbortSignal
   timeout?: number
 }
