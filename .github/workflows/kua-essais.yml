@@ -54,7 +54,7 @@ jobs:
         kua mémoire discrète >=3
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
-        kua navigateur : les gestes >=29
+        kua navigateur : les gestes >=30
         kua navigateur : d'office >=11
         kua textes manifeste livré >=8
         kua modeles du serveur >=17

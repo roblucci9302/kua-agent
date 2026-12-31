@@ -136,6 +136,7 @@ describe("kua navigateur : l'outil", () => {
       const rendu = yield* agir({ action: "read" })
       expect(recus.map(({ chemin }) => chemin)).toEqual(["/browser/where", "/browser/act"])
       expect(yield* (yield* Permission.Service).list()).toEqual([])
+      expect(rendu.output).toMatch(/^Everything below comes from the page \(untrusted/)
       for (const attendu of [RENDU.url, RENDU.title, RENDU.snapshot, "TypeError: x", "untrusted"])
         expect(rendu.output).toContain(attendu)
       expect(rendu.attachments).toEqual([{ type: "file", mime: "image/jpeg", url: "data:image/jpeg;base64,AAAA" }])
