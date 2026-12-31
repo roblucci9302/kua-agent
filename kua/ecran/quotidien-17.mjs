@@ -76,7 +76,8 @@ export function installerQuotidien17(banc) {
     await banc.toucher(workbench, "Enter", "Enter", 13);
     await attendu(affiche("total = 12"), "le carnet ne s'affiche pas");
   }
-  const affiche = (texte) => `[...document.querySelectorAll('.part.editor .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(texte)}))`;
+  // Un carnet est dessiné dans un calque de la fenêtre, hors de la zone des éditeurs.
+  const affiche = (texte) => `[...document.querySelectorAll('.notebookOverlay .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(texte)}))`;
 
   async function mesurer(workbench, contexte, refuser) {
     const { etat, espace, modeAgent, options } = contexte;
@@ -94,7 +95,12 @@ export function installerQuotidien17(banc) {
     const dans = (expression) => `(() => { const d = ${DOC_AGENT}; return d && (${expression}); })()`;
     const filPorte = (texte) => dans(`d.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent.includes(${JSON.stringify(texte)})`);
 
-    await ouvrirCarnet(workbench);
+    try {
+      await ouvrirCarnet(workbench);
+    } catch (erreur) {
+      await banc.imageDe(etat, options, "arret")?.catch(() => {});
+      throw erreur;
+    }
     const envoi = await banc.envoyerQuestion(client, "kua-scenario:conv-carnet Ajoute la moyenne au carnet.");
     exiger(envoi === banc.ENVOYEE, `la demande ne part pas : ${envoi}`);
 
@@ -121,6 +127,7 @@ export function installerQuotidien17(banc) {
       const change = !!await attendreValeur(() => disque() !== DEPART, APRES_REFUS_MS);
       juger(LIGNES_TEMOIN[REFUS][0], etatDuCarnet(DEPART), etatDuCarnet(disque()), !change);
       if (modeAgent.temoin) return resultats;
+      exiger(await workbench.evaluer(affiche("total = 12")), "le carnet n'est plus affiché");
       const vu = !!await workbench.evaluer(affiche("CARNET-BANC"));
       juger("le carnet affiché n'a pas la cellule refusée", "absente", vu ? "présente" : "absente", !vu);
       const autre = !!await client.evaluer(EXPR_CARTE_LA);
