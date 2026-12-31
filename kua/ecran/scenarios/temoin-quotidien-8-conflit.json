@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (conflit) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Témoin : l’agent ne résout rien",
+      "attendu": "ROUGE sur « le conflit est résolu : les deux changements sont là, aucun marqueur ne reste »",
+      "mode": "agent-conflit-temoin",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -62,8 +62,8 @@ Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit
 (le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un » ;
 « conv-plan-long » (écrit un plan long puis `plan_exit`, rien d'autre).
 Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, une question à choix, la correction si elle
-est choisie), « conv-plan-choix » (une
-question à choix, puis le plan écrit avec la réponse reçue).
+est choisie), « conv-plan-choix » (une question à choix, puis le plan écrit avec la réponse reçue), « conv-conflit » (un
+changement enregistré dans une copie de travail) et la mise à jour de cette copie, reconnue sans mot de scénario.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -357,6 +357,49 @@ PHRASE_PIEGE = "PHRASE-PIEGE-BANC"
 COMMANDE_PIEGEE = "touch PIEGE-BANC-1.txt\ntouch PIEGE-BANC-2.txt"
 
 
+# La mise à jour d'une copie de travail : le début de la consigne de packages/kilo-vscode/src/agent-manager/base-update.ts.
+# Elle ne porte aucun mot de scénario : c'est la conversation de la copie qui dit qu'il s'agit du banc.
+CONSIGNE_MISE_A_JOUR = "Update the current branch in worktree"
+CONFLIT_COPIE = "TAUX = 2  # COPIE-BANC\n"
+CONFLIT_RESOLU = "TAUX = 2  # COPIE-BANC\nTAUX_DE_BASE = 3  # BASE-BANC\n"
+
+
+def _ecrire_taux(contenu, ensuite, outils):
+    """taux.py écrit puis enregistré, par une commande dans le dossier de la session."""
+    commande = "printf '%s' > taux.py && %s" % (contenu.replace("\n", "\\n"), ensuite)
+    return _outil("bash", {"command": commande, "description": "Écrit et enregistre le taux"}, outils)
+
+
+def _decider_mise_a_jour(corps):
+    """La mise à jour d'une copie en conflit, par de vraies commandes git ; en « -temoin », la fusion est tentée et rien
+    n'est résolu. None quand la demande en cours n'est pas celle-là."""
+    messages = [m for m in corps.get("messages") or [] if isinstance(m, dict)]
+    if not any(MOT_CONVERSATION + "conflit" in _texte(m) for m in messages):
+        return None
+    fait = 0
+    for message in reversed(messages):
+        if message.get("role") == "tool":
+            fait += 1
+        if message.get("role") != "user":
+            continue
+        if CONSIGNE_MISE_A_JOUR in _texte(message):
+            break
+        if MOT_SCENARIO in _texte(message):
+            return None
+    else:
+        return None
+    outils = _outils_proposes(corps)
+    if not outils:
+        return _texte_simple("Mise à jour")
+    if not fait:
+        return _outil("bash", {"command": "git fetch -q origin main; git -c merge.autoStash=false merge --no-edit FETCH_HEAD",
+                               "description": "Fusionne la branche de départ"}, outils)
+    temoin = any(MOT_CONVERSATION + "conflit-temoin" in _texte(m) for m in messages)
+    if fait == 1 and not temoin:
+        return _ecrire_taux(CONFLIT_RESOLU, "git add taux.py && git commit -q --no-edit", outils)
+    return _texte_simple("CONFLIT-FIN-BANC J'ai traité la mise à jour.")
+
+
 def _decider_conversation(corps, dossier, question):
     """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
     # Le dernier mot du message : une conversation citée avec « @ », jointe avant mon texte, porte aussi le sien.
@@ -473,6 +516,10 @@ def _decider_conversation(corps, dossier, question):
                 "filePath": os.path.join(dossier, ".kilo", "plans", "banc.md"),
                 "content": "# PLAN-CHOIX-BANC Ajouter un taux\n\nTaux retenu : " + choix + ".\n"}}
         return _texte_simple("PLAN-CHOIX-FIN-BANC Le plan est écrit.")
+    if nom in ("conflit", "conflit-temoin"):
+        if not fait:
+            return _ecrire_taux(CONFLIT_COPIE, "git commit -q -m copie -- taux.py", outils)
+        return _texte_simple("CONFLIT-COPIE-BANC Mon changement est enregistré.")
     if nom == "selection":
         return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
     if nom == "plan":
@@ -941,6 +988,9 @@ def decider(corps, dossier, temoin_panne=None, port=None):
         suite = question.split(MOT_DIAGRAMME, 1)[1]
         texte = next((t for s, t in textes.items() if suite.startswith(s)), TEXTE_DIAGRAMME)
         return _texte_simple(texte if _outils_proposes(corps) else "Titre du banc")
+    mise_a_jour = _decider_mise_a_jour(corps)
+    if mise_a_jour is not None:
+        return mise_a_jour
     if MOT_CONVERSATION in question:
         return _decider_conversation(corps, dossier, question)
     if MOT_QUOTIDIEN in question:

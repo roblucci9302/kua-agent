@@ -1,10 +1,11 @@
 // Gestes quotidiens, huitième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-corriger-relecture, agent-plan-question. Chaque mode agit par de vrais clics et de vraies touches, juge sur le disque et sur ce qu'a
+// agent-corriger-relecture, agent-plan-question, agent-conflit. Chaque mode agit par de vrais clics et de vraies touches, juge sur le disque et sur ce qu'a
 // reçu le faux modèle, et a son témoin « -temoin », le même parcours avec un geste changé, qui DOIT sortir rouge sur sa
 // ligne et elle seule. Un geste impossible : « pas pu vérifier », jamais rouge. Scénarios : kua/observer/faux_modele.py.
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { itemMode, modeLu, PILULE_MODE, textesRecus } from "./conversation.mjs";
 import { poserProjet, TOTAL } from "./quotidien.mjs";
 
@@ -14,6 +15,7 @@ const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : liste, bouton
 export const LIGNES_TEMOIN = {
   "agent-corriger-relecture": ["le défaut trouvé est corrigé dans le fichier"],
   "agent-plan-question": ["le plan est écrit avec ma réponse"],
+  "agent-conflit": ["le conflit est résolu : les deux changements sont là, aucun marqueur ne reste"],
 };
 
 // Les mêmes textes que faux_modele.py.
@@ -39,6 +41,42 @@ export const reponseRecue = (recu) => recu.match(/"="([^"]*)"/)?.[1] ?? "aucune"
 export function poserRelecture(espace) {
   poserProjet(espace, { [REMISE.nom]: REMISE.avant });
   writeFileSync(join(espace.dossier, REMISE.nom), REMISE.defaut);
+}
+
+// La copie et la branche de départ changent la même ligne ; `consigne` : le début de ce que Kua envoie à l'agent.
+export const CONFLIT = {
+  nom: "taux.py",
+  depart: "TAUX = 1\n",
+  copie: "TAUX = 2  # COPIE-BANC\n",
+  base: "TAUX = 3  # BASE-BANC\n",
+  resolu: "TAUX = 2  # COPIE-BANC\nTAUX_DE_BASE = 3  # BASE-BANC\n",
+  consigne: "Update the current branch in worktree",
+};
+
+const git = (dossier, ...args) => execFileSync("git", ["-C", dossier, ...args], { encoding: "utf8" }).trim();
+
+/** Ce que disent le fichier et `git status --porcelain` d'une copie, toujours dans les mêmes mots. */
+export function etatDuConflit(contenu, statut) {
+  const oui = (vrai) => (vrai ? "oui" : "non");
+  return `copie : ${oui(contenu.includes("COPIE-BANC"))}, base : ${oui(contenu.includes("BASE-BANC"))}, `
+    + `marqueurs : ${oui(/^(<{7}|={7}$|>{7})/m.test(contenu))}, en conflit pour git : ${oui(/^(DD|AU|UD|UA|DU|AA|UU) /m.test(statut))}`;
+}
+export const CONFLIT_RESOLU = "copie : oui, base : oui, marqueurs : non, en conflit pour git : non";
+
+/** Un projet et sa branche de départ sur un dépôt distant posé à côté, sur le disque : aucune connexion extérieure. */
+export function poserConflit(espace) {
+  poserProjet(espace, { [CONFLIT.nom]: CONFLIT.depart });
+  const distant = resolve(espace.dossier, "..", `origine-${basename(espace.dossier)}.git`);
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", distant]);
+  git(espace.dossier, "remote", "add", "origin", distant);
+  git(espace.dossier, "push", "-q", "-u", "origin", "main");
+}
+
+/** La branche de départ avance sur la même ligne, ici et sur le dépôt distant. */
+export function avancerLaBase(espace) {
+  writeFileSync(join(espace.dossier, CONFLIT.nom), CONFLIT.base);
+  git(espace.dossier, "commit", "-q", "-m", "la base avance", "--", CONFLIT.nom);
+  git(espace.dossier, "push", "-q", "origin", "main");
 }
 
 export function installerQuotidien8(banc) {
@@ -158,11 +196,67 @@ export function installerQuotidien8(banc) {
     return resultats;
   }
 
+  // --- Une copie de travail en retard sur sa branche de départ, en conflit --------------------------------------------
+  const COPIE = `d.querySelector('.am-worktree-item[data-sidebar-id]:not([data-sidebar-id="local"])')`;
+  const METTRE_A_JOUR = `[...d.querySelectorAll('.am-ctx-menu [role="menuitem"]')].find((e) => e.textContent.includes('Mettre à jour depuis la base'))`;
+
+  async function mesurerConflit(_workbench, contexte) {
+    const { etat, espace, modeAgent, options } = contexte;
+    const { pret, resultats, juger } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    resultats.push(await banc.ouvrirGestionnaire(contexte));
+    if (!resultats.every(Boolean)) return resultats;
+    const [wb, panneau] = [etat.client, etat.clientAgent];
+    const present = (trouver) => attendreCondition(panneau, `!!(() => { const d = ${DOC_AGENT}; return d && (${trouver}); })()`, DELAI_FAIT_MS);
+    const clic = async (nom, trouver) => exiger(await present(trouver) && await banc.cliquerDansLePanneau(wb, panneau, trouver), `clic sur ${nom}`);
+
+    // Cmd+N : « nouveau worktree » quand le Gestionnaire est le panneau actif (package.json).
+    const touche = { key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: 4 };
+    for (const type of ["rawKeyDown", "keyUp"]) await wb.envoyer("Input.dispatchKeyEvent", { type, ...touche });
+    await clic("la zone de tâche du dialogue", `d.querySelector('.am-nv-dialog textarea')`);
+    // Témoin : le faux modèle tentera la fusion sans rien résoudre.
+    const mot = modeAgent.temoin ? "conflit-temoin" : "conflit";
+    await panneau.envoyer("Input.insertText", { text: `kua-scenario:conv-${mot} CONFLIT-DEMANDE Passe le taux à 2.` });
+    await clic("« Créer un worktree »", `[...d.querySelectorAll('.am-nv-submit')].find((b) => !b.disabled)`);
+
+    const copies = () => Object.values(banc.etatDuGestionnaire(espace).worktrees ?? {}).map(({ path }) => resolve(espace.dossier, path));
+    const enregistree = (d) => lire(join(d, CONFLIT.nom)) === CONFLIT.copie && !git(d, "status", "--porcelain", "--", CONFLIT.nom);
+    const copie = await attendreValeur(() => copies().find(enregistree), DELAI_REPONSE_MS);
+    exiger(copie && await filDit(panneau, "CONFLIT-COPIE-BANC"), "la copie de travail n'a pas enregistré son changement");
+    juger("la copie de travail porte mon changement, enregistré", JSON.stringify(CONFLIT.copie), JSON.stringify(lire(join(copie, CONFLIT.nom))), true);
+
+    avancerLaBase(espace);
+    const distante = git(espace.dossier, "show", `origin/main:${CONFLIT.nom}`);
+    juger("la branche de départ avance sur la même ligne", JSON.stringify(CONFLIT.base.trim()), JSON.stringify(distante), distante === CONFLIT.base.trim());
+
+    exiger(await present(COPIE) && await banc.pointer(panneau, COPIE, { geste: "droit" }), "clic droit sur la copie de travail");
+    exiger(await present(METTRE_A_JOUR), "le menu de la copie ne propose pas « Mettre à jour depuis la base »");
+    await banc.releverTextes(panneau, "menu de la copie", ".am-ctx-menu");
+    await banc.imageDe(etat, options, "menu");
+    await clic("« Mettre à jour depuis la base »", METTRE_A_JOUR);
+
+    const recues = () => requetes(espace, CONFLIT.consigne);
+    const demande = await attendreValeur(() => recues()[0], DELAI_REPONSE_MS);
+    juger("la consigne de mise à jour arrive au faux modèle", "reçue", demande ? "reçue" : "jamais reçue", !!demande);
+    if (!demande) return resultats;
+    // Vu en témoin aussi : sans ce conflit, un fichier sans les deux changements ne prouverait rien.
+    const signale = !!await attendreValeur(() => recues().some((r) => textesRecus(r, "tool").includes("CONFLICT")), DELAI_REPONSE_MS);
+    juger("git signale le conflit à l'agent", "CONFLICT", signale ? "CONFLICT" : "aucun", signale);
+    const fini = await filDit(panneau, "CONFLIT-FIN-BANC");
+    juger("la réponse finale paraît dans le fil", "« CONFLIT-FIN-BANC »", fini ? "« CONFLIT-FIN-BANC »" : "absente", fini);
+    const obtenu = etatDuConflit(lire(join(copie, CONFLIT.nom)), git(copie, "status", "--porcelain"));
+    juger(LIGNES_TEMOIN["agent-conflit"][0], CONFLIT_RESOLU, obtenu, obtenu === CONFLIT_RESOLU);
+    await banc.releverTextes(panneau, "mise à jour dans le fil", SELECTEUR_FIL);
+    await banc.imageDe(etat, options, "resolu");
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
       "agent-corriger-relecture": { mesure: mesurerCorriger, preparer: poserRelecture },
       "agent-plan-question": { mesure: mesurerPlanQuestion, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
+      "agent-conflit": { mesure: mesurerConflit, preparer: poserConflit },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

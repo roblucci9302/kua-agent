@@ -1,0 +1,18 @@
+{
+  "titre": "Mettre à jour une copie de travail en conflit",
+  "etapes": [
+    {
+      "nom": "Je mets ma copie à jour depuis sa base",
+      "attendu": "Le conflit est résolu : les deux changements sont là",
+      "mode": "agent-conflit",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

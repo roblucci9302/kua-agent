@@ -761,6 +761,32 @@ class TestScenariosQuotidienHuit(unittest.TestCase):
         self.assertIn("PLAN-CHOIX-FIN-BANC", self.decider(texte, "rep", "ok")["texte"])
 
 
+    def test_conflit_la_copie_enregistre_puis_la_mise_a_jour_resout_par_git(self):
+        for mot in ("conflit", "conflit-temoin"):
+            tache = {"role": "user", "content": "kua-scenario:conv-%s suite" % mot}
+            appel = self.decider(tache["content"])
+            self.assertIn("git commit", appel["arguments"]["command"])
+            self.assertIn("CONFLIT-COPIE-BANC", self.decider(tache["content"], "ok")["texte"])
+            suite = [tache, {"role": "assistant", "content": "CONFLIT-COPIE-BANC"},
+                     {"role": "user", "content": faux_modele.CONSIGNE_MISE_A_JOUR + ' "/copie" from its saved base branch "main".'}]
+
+            def apres(*resultats):
+                messages = suite + [{"role": "tool", "tool_call_id": "x", "content": c} for c in resultats]
+                corps = requete(messages, outils=False)
+                corps["tools"] = [{"type": "function", "function": {"name": "bash"}}]
+                return faux_modele.decider(corps, DOSSIER)
+
+            fusion = apres()["arguments"]["command"]
+            self.assertIn("git fetch", fusion)
+            self.assertIn("merge", fusion)
+            if mot == "conflit":
+                resolution = apres("CONFLICT")["arguments"]["command"]
+                self.assertIn("git commit", resolution)
+                self.assertIn("CONFLIT-FIN-BANC", apres("CONFLICT", "ok")["texte"])
+            else:
+                self.assertIn("CONFLIT-FIN-BANC", apres("CONFLICT")["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 

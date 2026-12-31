@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import * as banc from "../mesurer-coque.mjs";
 import * as q8 from "../quotidien-8.mjs";
 
-const NOMS = ["agent-corriger-relecture", "agent-plan-question"];
+const NOMS = ["agent-corriger-relecture", "agent-plan-question", "agent-conflit"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 const faux = lire(ICI, "..", "..", "observer", "faux_modele.py");
@@ -51,6 +51,30 @@ test("quotidien 8 : la ligne du plan qui dit le taux retenu", () => {
   assert.equal(q8.ligneRetenue(""), "aucune");
 });
 
+test("quotidien 8 : la consigne attendue est bien celle que Kua envoie", () => {
+  const source = lire(ICI, "..", "..", "..", "packages", "kilo-vscode", "src", "agent-manager", "base-update.ts");
+  assert.ok(source.includes(q8.CONFLIT.consigne));
+});
+
+test("quotidien 8 : un projet avec sa branche de départ, sur un dépôt distant qui reste sur le disque", () => avecEspace((espace) => {
+  q8.poserConflit(espace);
+  assert.equal(git(espace.dossier, "rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main");
+  assert.ok(!git(espace.dossier, "remote", "get-url", "origin").includes("://"), "aucune connexion extérieure");
+  q8.avancerLaBase(espace);
+  assert.equal(lire(espace.dossier, q8.CONFLIT.nom), q8.CONFLIT.base);
+  assert.equal(git(espace.dossier, "rev-parse", "origin/main"), git(espace.dossier, "rev-parse", "main"));
+  assert.equal(git(espace.dossier, "status", "--porcelain"), "");
+}));
+
+test("quotidien 8 : le conflit n'est résolu qu'avec les deux changements, sans marqueur ni fichier en conflit", () => {
+  assert.equal(q8.etatDuConflit(q8.CONFLIT.resolu, ""), q8.CONFLIT_RESOLU);
+  const marques = `<<<<<<< HEAD\n${q8.CONFLIT.copie}=======\n${q8.CONFLIT.base}>>>>>>> abc\n`;
+  assert.equal(q8.etatDuConflit(marques, `UU ${q8.CONFLIT.nom}`), "copie : oui, base : oui, marqueurs : oui, en conflit pour git : oui");
+  assert.equal(q8.etatDuConflit(q8.CONFLIT.copie, ""), "copie : oui, base : non, marqueurs : non, en conflit pour git : non");
+  assert.equal(q8.etatDuConflit(q8.CONFLIT.base, ""), "copie : non, base : oui, marqueurs : non, en conflit pour git : non");
+  assert.notEqual(q8.etatDuConflit(q8.CONFLIT.resolu, `AA ${q8.CONFLIT.nom}`), q8.CONFLIT_RESOLU);
+});
+
 test("quotidien 8 : la réponse reçue par le faux modèle se lit dans le résultat de la question", () => {
   assert.equal(q8.reponseRecue('User has answered your questions: "Que faire ?"="Tout corriger". You can'), "Tout corriger");
   assert.equal(q8.reponseRecue("aucune question ici"), "aucune");
@@ -68,11 +92,13 @@ test("quotidien 8 : un témoin qui n'atteint pas son geste dit « pas pu vérifi
 });
 
 test("quotidien 8 : le faux modèle et le banc disent les mêmes mots", () => {
-  for (const mot of [q8.REMISE.defaut, q8.REMISE.corrige, q8.CHOIX_RELECTURE.corriger, q8.CHOIX_RELECTURE.rien, "CORRIGER-FIN-BANC", ...q8.CHOIX_TAUX, "PLAN-CHOIX-FIN-BANC", q8.RETENU]) dit(mot);
+  for (const mot of [q8.REMISE.defaut, q8.REMISE.corrige, q8.CHOIX_RELECTURE.corriger, q8.CHOIX_RELECTURE.rien, "CORRIGER-FIN-BANC", ...q8.CHOIX_TAUX, "PLAN-CHOIX-FIN-BANC", q8.RETENU, q8.CONFLIT.copie, q8.CONFLIT.resolu, q8.CONFLIT.consigne, "CONFLIT-COPIE-BANC", "CONFLIT-FIN-BANC"]) dit(mot);
 });
 
 test("quotidien 8 : les scénarios jouent les modes, et un témoin chacun", () => {
   assert.deepEqual(modes("quotidien-8"), [NOMS[0], NOMS[1], "agent-refus"]);
+  assert.deepEqual(modes("quotidien-8-gestionnaire"), [NOMS[2], "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-8-conflit"), [`${NOMS[2]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-8-plan-question"), [`${NOMS[1]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-8-corriger-relecture"), [`${NOMS[0]}-temoin`, "agent-refus"]);
 });
