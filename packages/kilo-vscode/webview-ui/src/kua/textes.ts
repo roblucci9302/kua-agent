@@ -205,6 +205,9 @@ const ACCORDS: Record<Langue, Record<string, string>> = {
     "kua.accord.vendredi": "vendredi",
     "kua.accord.samedi": "samedi",
     "kua.accord.dimanche": "dimanche",
+    "kua.accord.retenir": "Retenir dans la mémoire du projet",
+    "kua.accord.corriger": "Corriger la mémoire du projet",
+    "kua.accord.oublier": "Effacer de la mémoire du projet",
     "kua.accord.conversation": "Lire une conversation d'un autre dossier",
   },
   en: {
@@ -223,6 +226,9 @@ const ACCORDS: Record<Langue, Record<string, string>> = {
     "kua.accord.vendredi": "Friday",
     "kua.accord.samedi": "Saturday",
     "kua.accord.dimanche": "Sunday",
+    "kua.accord.retenir": "Save to the project memory",
+    "kua.accord.corriger": "Correct the project memory",
+    "kua.accord.oublier": "Remove from the project memory",
     "kua.accord.conversation": "Read a conversation from another folder",
   },
 }

@@ -1,4 +1,4 @@
-import { horaireEnMots, LIBELLES_ACCORD } from "../../kua/accord-libelles" // kua_change
+import { LIBELLES_ACCORD, phraseDeLAccord } from "../../kua/accord-libelles" // kua_change
 import type { PermissionRule } from "../../types/messages"
 
 export type RuleDecision = "approved" | "denied" | "pending"
@@ -266,9 +266,11 @@ export function describePatterns(
     }
   }
 
+  // kua_change: a schedule or a memory action reads in words, not as the engine writes it
+  const phrase = phraseDeLAccord(tool, filtered[0], t)
+  if (phrase) return { kind: "single", text: displayText(phrase) }
+
   const label = resolveLabel(tool, t)
-  // kua_change: a schedule reads in words, not as a cron expression
-  if (tool === "cron_create") return { kind: "single", text: `${label} ${displayText(horaireEnMots(filtered[0], t))}` }
   if (filtered.length === 1)
     return { kind: "single", text: `${label} ${displayText(displayPattern(tool, filtered[0]))}` }
   return {

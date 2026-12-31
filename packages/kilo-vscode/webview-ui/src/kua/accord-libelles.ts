@@ -5,6 +5,12 @@ export const LIBELLES_ACCORD: Record<string, string> = {
   recall: "kua.accord.conversation",
 }
 
+const MEMOIRE: Record<string, string> = {
+  remember: "kua.accord.retenir",
+  correct: "kua.accord.corriger",
+  forget: "kua.accord.oublier",
+}
+
 const JOURS = [
   "kua.accord.dimanche",
   "kua.accord.lundi",
@@ -17,12 +23,25 @@ const JOURS = [
 
 type Dire = (cle: string, valeurs?: Record<string, string>) => string
 
+/** La demande en une phrase, quand le motif du moteur n'est pas lisible ; sinon rien, et la carte garde le libellé et le motif. */
+export function phraseDeLAccord(outil: string, motif: string, dire: Dire): string | undefined {
+  if (outil === "cron_create") return `${dire(LIBELLES_ACCORD.cron_create)} ${horaireEnMots(motif, dire)}`
+  if (outil === "kilo_memory_save" && Object.hasOwn(MEMOIRE, motif)) return dire(MEMOIRE[motif])
+  return undefined
+}
+
+/** Ce que l'agent veut faire exactement : sa description, ou pour la mémoire le texte à retenir, à corriger ou à effacer. */
+export function detailDeLAccord(outil: string, details: Record<string, unknown> | undefined): string | undefined {
+  const texte = outil === "kilo_memory_save" ? (details?.text ?? details?.query) : details?.description
+  return typeof texte === "string" && texte.length > 0 ? texte : undefined
+}
+
 /** Un nombre écrit seul et dans ses bornes, sinon rien. */
 const nombre = (champ: string, maximum: number) =>
   /^\d{1,2}$/.test(champ) && Number(champ) <= maximum ? Number(champ) : undefined
 
 /** Les horaires courants en mots. Tout autre est montré tel quel : mieux vaut un code qu'une phrase fausse. */
-export function horaireEnMots(horaire: string, dire: Dire): string {
+function horaireEnMots(horaire: string, dire: Dire): string {
   const brut = dire("kua.accord.horaire", { horaire })
   const [minutes = "", heures = "", jour, mois, semaine = "", ...reste] = horaire.trim().split(/\s+/)
   if (jour !== "*" || mois !== "*" || reste.length > 0) return brut

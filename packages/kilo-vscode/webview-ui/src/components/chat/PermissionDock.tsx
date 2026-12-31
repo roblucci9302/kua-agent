@@ -35,6 +35,7 @@ import { PermissionDiff } from "./PermissionDiff"
 import { permissionDiffs } from "./permission-diff-utils"
 import { normalizeUrls } from "../../../../../opencode/src/kilocode/util/url"
 import type { PermissionRequest } from "../../types/messages"
+import { detailDeLAccord } from "../../kua/accord-libelles" // kua_change
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
 import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie, SitesDemandes } from "../../kua/sortie" // kua_change: M12a
 import { lireSortie, texteDeLaCarte } from "../../kua/sortie-lecture" // kua_change: M12a
@@ -86,8 +87,8 @@ export const PermissionDock: Component<{
   const page = createMemo(() => lirePageWeb(props.request)) // kua_change: M12c-2, une page d'un site inconnu
   const cmdDescription = () => {
     if (sortie()) return undefined // kua_change: M12a, un texte de l'agent n'y paraît que comme sa raison
-    const val = props.request.args?.description
-    return typeof val === "string" && val.length > 0 ? displayText(val) : undefined
+    const val = detailDeLAccord(props.request.toolName, props.request.args) // kua_change: the memory card shows its text
+    return val ? displayText(val) : undefined
   }
   const description = createMemo(() =>
     command() || page() ? null : describePatterns(props.request.toolName, props.request.patterns, language.t),
