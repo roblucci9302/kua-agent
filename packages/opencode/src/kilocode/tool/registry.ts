@@ -377,12 +377,13 @@ export namespace KiloToolRegistry {
       ...(Flag.KILO_CLIENT === "vscode" ? [tools.manager] : []),
       ...(Flag.KILO_CLIENT === "vscode" && tools.browser ? [tools.browser] : []),
       ...(Flag.KILO_CLIENT === "vscode" && tools.browser && tools.agir ? [tools.agir] : []), // kua_change
-      // kua_change: start - read and edit only, unless turned off; `offrir` keeps them for whoever works on a notebook
+      // kua_change: start - offered unless turned off; `offrir` keeps them for whoever works on a notebook
       ...(Flag.KILO_CLIENT === "vscode" &&
       cfg.experimental?.native_notebook_tools !== false &&
       tools.notebookRead &&
-      tools.notebookEdit
-        ? [tools.notebookRead, tools.notebookEdit]
+      tools.notebookEdit &&
+      tools.notebookExecute
+        ? [tools.notebookRead, tools.notebookEdit, tools.notebookExecute]
         : []),
       // kua_change: end
       tools.notify,

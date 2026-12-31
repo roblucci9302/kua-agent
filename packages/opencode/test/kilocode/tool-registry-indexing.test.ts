@@ -433,8 +433,9 @@ describe("kilocode tool registry indexing", () => {
         "agent_manager_models",
         "agent_manager",
         "browser_open",
-        "notebook_read", // kua_change: read and edit, unless the user turned them off; running a cell is never offered
+        "notebook_read", // kua_change: the three notebook tools, unless the user turned them off
         "notebook_edit", // kua_change
+        "notebook_execute", // kua_change
         "notify_user",
         "send_file",
       ])

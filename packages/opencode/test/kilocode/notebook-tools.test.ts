@@ -14,6 +14,7 @@ import { testEffect } from "../lib/effect"
 import { realpathSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { InstanceState } from "@/effect/instance-state"
+import { Accords } from "@/kua/bac-clic"
 // kua_change: end
 
 const calls: Notebook.Input[] = []
@@ -37,6 +38,19 @@ const notebook = Layer.mock(Notebook.Service, {
         index: input.index,
         action: input.edit.action,
       })
+    // kua_change: start - a cell is prepared before the card
+    if (input.operation === "prepare")
+      return Effect.succeed({
+        operation: "prepare" as const,
+        path: input.path,
+        requestPath: input.path,
+        revision: input.expectedRevision,
+        index: input.index,
+        language: "python",
+        source: "print(42)",
+        kernel: "ready" as const,
+      })
+    // kua_change: end
     return Effect.succeed({
       operation: "execute" as const,
       path: input.path,
@@ -88,20 +102,27 @@ describe("native notebook tools", () => {
           },
           ctx,
         )
+        // kua_change: start - running a cell reads the notebook, prepares it, then wants a click that the conversation noted
+        const accords = new Accords()
         const executeResult = yield* execute.execute(
-          { path: "/workspace/analysis.ipynb", expected_revision: "content:edit", index: 0 },
-          ctx,
+          { path: "analysis.ipynb", expected_revision: "content:edit", index: 0 },
+          {
+            ...ctx,
+            extra: { accords },
+            ask: (input) =>
+              Effect.sync(() => {
+                asks.push(input)
+                accords.clic = true
+              }),
+          },
         )
 
-        expect(asks.map((item) => item.permission)).toEqual(["read", "edit", "notebook_execute"]) // kua_change
-        expect(asks.map((item) => item.patterns[0])).toEqual([
-          "analysis.ipynb",
-          "analysis.ipynb",
-          "/workspace/analysis.ipynb",
-        ])
-        expect(calls.map((item) => item.operation)).toEqual(["read", "edit", "execute"])
+        expect(asks.map((item) => item.permission)).toEqual(["read", "edit", "read", "notebook_execute"])
+        expect(asks.map((item) => item.patterns)).toEqual(Array.from({ length: 4 }, () => ["analysis.ipynb"]))
+        expect(calls.map((item) => item.operation)).toEqual(["read", "edit", "prepare", "execute"])
         expect(calls[1]).toMatchObject({ expectedRevision: "content:read" })
-        expect(calls[2]).toMatchObject({ expectedRevision: "content:edit" })
+        expect(calls[3]).toMatchObject({ expectedRevision: "content:edit" })
+        // kua_change: end
         expect(readResult.output.length).toBeLessThanOrEqual(20_000)
         const rendered = JSON.parse(readResult.output)
         expect(rendered).toMatchObject({ truncated: true, omittedCharacters: expect.any(Number) })

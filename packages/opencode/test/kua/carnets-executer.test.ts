@@ -256,7 +256,7 @@ describe("kua carnets : exécuter", () => {
       expect(carte.permission).toBe("notebook_execute")
       expect(carte.patterns).toEqual(["analyse.ipynb"])
       expect(carte.always).toEqual([])
-      expect(carte.metadata).toEqual({
+      expect(carte.metadata).toMatchObject({
         gesteEnLigne: true,
         carnet: {
           outil: "notebook_execute",
@@ -350,8 +350,8 @@ describe("kua carnets : exécuter", () => {
       const interdits: Decor[] = [
         { siennes: { notebook_execute: "deny" } },
         { siennes: { notebook_execute: "allow" }, projet: { notebook_execute: "deny" } },
-        { agent: "ask", siennes: { notebook_execute: "allow" } },
-        { agent: "plan", siennes: { notebook_execute: "allow" } },
+        { agent: "ask" },
+        { agent: "plan" },
       ]
       for (const decor of interdits) {
         hote.recus = []

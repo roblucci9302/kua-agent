@@ -10,6 +10,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { assertMutablePath } from "@/kilocode/agent-manager/protection"
 import { refuserLecture } from "@/kua/bac"
 import { phraseDEnregistrement, situer, SORTIES_GARDEES } from "@/kua/carnets"
+import { executerLaCellule, raconterLExecution } from "@/kua/carnets-executer"
 import { gardeDeLAppel } from "@/kua/secrets"
 // kua_change: end
 
@@ -55,8 +56,8 @@ export const NotebookReadTool = Tool.define<
     const notebook = yield* Notebook.Service
     return {
       description:
-        // kua_change: running a cell is not offered
-        "Read a live, possibly unsaved VS Code notebook using a request-directory-relative path or a safe absolute path inside that directory. Returns an opaque content revision for edits; outputs are omitted unless include_outputs is true. Use notebook_edit to create a notebook or change its cells.",
+        // kua_change: names the two other tools
+        "Read a live, possibly unsaved VS Code notebook using a request-directory-relative path or a safe absolute path inside that directory. Returns an opaque content revision for edits; outputs are omitted unless include_outputs is true. Use notebook_edit to create a notebook or change its cells, and notebook_execute to run one.",
       parameters: ReadParams,
       execute: (params, ctx) =>
         Effect.gen(function* () {
@@ -155,8 +156,8 @@ export const NotebookEditTool = Tool.define<
     const notebook = yield* Notebook.Service
     return {
       description:
-        // kua_change: running a cell is not offered; the result says whether the file was saved
-        "Insert, replace, delete, or create cells in a live VS Code notebook. To build a notebook from scratch, do not hand-write a .ipynb file: call this tool with action create, then insert cells one at a time. Use this tool, not the text editing tools, to change an existing .ipynb file: it keeps the outputs of the other cells. Cell outputs appear only when the user runs the cells; never author outputs yourself, and never claim a cell was run. insert/replace/delete operate on one cell and require expected_revision and index. create makes a new empty .ipynb at path (the parent directory must exist) and returns its initial revision so you can then insert cells. Paths may be request-directory-relative or safe absolute paths. Pass the latest opaque revision from notebook_read or the previous successful edit unchanged. A stale_revision error requires a fresh read; never blindly retry an index-based edit. The result says whether the notebook was saved on disk.",
+        // kua_change: outputs come only from a real run; the result says whether the file was saved
+        "Insert, replace, delete, or create cells in a live VS Code notebook. To build a notebook from scratch, do not hand-write a .ipynb file: call this tool with action create, then insert cells one at a time. Use this tool, not the text editing tools, to change an existing .ipynb file: it keeps the outputs of the other cells. Cell outputs appear only when a cell is run, by the user or with notebook_execute; never author outputs yourself, and never claim that a cell was run when it was not. insert/replace/delete operate on one cell and require expected_revision and index. create makes a new empty .ipynb at path (the parent directory must exist) and returns its initial revision so you can then insert cells. Paths may be request-directory-relative or safe absolute paths. Pass the latest opaque revision from notebook_read or the previous successful edit unchanged. A stale_revision error requires a fresh read; never blindly retry an index-based edit. The result says whether the notebook was saved on disk.",
       parameters: EditParams,
       execute: (params, ctx) =>
         Effect.gen(function* () {
@@ -230,34 +231,20 @@ export const NotebookExecuteTool = Tool.define<
     const notebook = yield* Notebook.Service
     return {
       description:
-        "Execute one explicit code cell in a live VS Code notebook using a request-directory-relative or safe absolute path. Pass the latest opaque content revision unchanged. Execution requires a kernel already selected by the user; the tool never reveals the notebook or opens a kernel picker.",
+        // kua_change: what the user sees, what can be run, and an outcome that may be unknown
+        "Run one code cell of a notebook in the editor, on the user's computer. The user sees the whole code of the cell and approves each run with a click. Pass the zero-based index and the latest opaque revision from notebook_read or notebook_edit unchanged: any change to the notebook since then is refused, and requires a fresh read. A cell over 100 lines or 6000 characters is refused: split it. If no kernel is available, tell the user what to install and do not try again on your own. The result says whether the cell finished, stopped on an error, or has an unknown outcome; never report an unknown outcome as a success, and never run that cell again on your own.",
       parameters: ExecuteParams,
       execute: (params, ctx) =>
         Effect.gen(function* () {
-          yield* ctx.ask({
-            permission: "notebook_execute",
-            patterns: [params.path],
-            always: [params.path],
-            metadata: { path: params.path, index: params.index, expectedRevision: params.expected_revision },
-          })
-          const result = yield* run(
-            notebook.request({
-              operation: "execute",
-              sessionID: ctx.sessionID,
-              path: params.path,
-              expectedRevision: params.expected_revision,
-              index: params.index,
-            }),
-            ctx.abort,
-          )
-          if (result.operation !== "execute")
-            return yield* Effect.die(new Error("Notebook host returned the wrong result type"))
+          // kua_change: start - judged, prepared, shown, clicked, then run: src/kua/carnets-executer.ts
+          const result = yield* executerLaCellule(notebook, params, ctx)
           return {
             title: `Executed notebook cell ${result.index}`,
-            output: render(result),
+            output: [render(result), ...raconterLExecution(result)].join("\n\n"),
             metadata: { path: result.path, revision: result.revision, index: result.index },
           }
-        }),
+        }).pipe(Effect.orDie),
+      // kua_change: end
     }
   }),
 )
