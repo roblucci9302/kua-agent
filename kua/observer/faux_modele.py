@@ -55,6 +55,8 @@ Gestes quotidiens, troisième série (kua/ecran/quotidien-3.mjs) : « conv-menti
 Gestes quotidiens, quatrième série (kua/ecran/quotidien-4.mjs) : « conv-envoi-un » (deux lectures puis un texte, la première
 étape retenue jusqu'au feu vert) et « conv-envoi-deux », « conv-personnelles » (un texte), « conv-chercher » (`grep`),
 « conv-mcp » (l'outil du serveur du banc), « conv-debug » (une commande de vérification par `bash`).
+Sixième série (kua/ecran/quotidien-6.mjs) : « conv-objectif » (deux tours d'un objectif), « conv-memoire-retenir », « conv-reveil »
+et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle), « conv-crochet » (une lecture).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -310,6 +312,11 @@ TEXTES_CONVERSATION = {"attente-deux": "ATTENTE-DEUX-BANC Voici la suite.", "his
 MOT_CHERCHE = "REMISEBANC"
 OUTIL_MCP = "banc_code_secret"  # serveur « banc », outil « code_secret »
 COMMANDE_DEBUG = "sh verifie-banc.sh"
+# Sixième série (kua/ecran/quotidien-6.mjs) : mêmes textes que le banc.
+FAIT_MEMOIRE = "FAIT-BANC-3c7e : les factures du banc se numerotent a rebours."
+SUITE_REVEIL = "kua-scenario:conv-reveil-suite REVEIL-BANC reprends le travail."
+# La fin du premier tour d'un objectif : présente dans l'histoire, le tour suivant est le second.
+FIN_PREMIER_TOUR = "OBJECTIF-UN-BANC"
 
 
 # Gestes quotidiens, deuxième série (kua/ecran/quotidien-2.mjs) : mêmes textes que le banc.
@@ -359,6 +366,29 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("bash", {"command": COMMANDE_DEBUG, "workdir": dossier, "description": "Vérifie le total"}, outils)
         return _texte_simple("DEBUG-BANC Vérification faite.")
+    if nom == "objectif":
+        return _decider_objectif(corps, dossier, fait, outils)
+    if nom == "memoire-retenir":
+        if not fait:
+            return _outil("kilo_memory_save", {"action": "remember", "text": FAIT_MEMOIRE}, outils)
+        return _texte_simple("MEMOIRE-RETENUE-BANC C'est noté.")
+    if nom == "reveil":
+        if not fait:
+            return _outil("schedule_wakeup", {"prompt": SUITE_REVEIL, "delay": "10s"}, outils)
+        return _texte_simple("REVEIL-POSE-BANC Je reprendrai plus tard.")
+    if nom == "reveil-suite":
+        if not fait:
+            return _outil("write", {"filePath": os.path.join(dossier, "reveil-banc.txt"), "content": "REVEIL-ECRIT-BANC\n"}, outils)
+        return _texte_simple("REVEIL-FAIT-BANC J'ai repris.")
+    if nom == "deux-ia":
+        if not fait:
+            # Chemin relatif : chaque copie de travail écrit chez elle, avec le nom de son modèle.
+            return _outil("write", {"filePath": "deux-ia.txt", "content": "MODELE-BANC:" + str(corps.get("model")) + "\n"}, outils)
+        return _texte_simple("DEUX-IA-BANC Fichier écrit.")
+    if nom == "crochet":
+        if not fait:
+            return _outil("read", {"filePath": os.path.join(dossier, "total.py")}, outils)
+        return _texte_simple("CROCHET-BANC J'ai lu le total.")
     if nom == "regles":
         if not fait:
             return _outil("read", {"filePath": os.path.join(dossier, "module", "donnees.py")}, outils)
@@ -393,6 +423,20 @@ def _decider_conversation(corps, dossier, question):
                 "filePath": chemin, "oldString": TOTAL_AVANT, "newString": TOTAL_APRES}}
         return _texte_simple("MODE-BANC La fonction total rend le prix tel quel.")
     return _texte_simple(TEXTES_CONVERSATION.get(nom, TEXTE_SCENARIO))
+
+
+def _decider_objectif(corps, dossier, fait, outils):
+    """Un premier tour qui lit et n'a pas fini ; au second, le fichier, puis `goal_report`, puis un texte."""
+    second = any(m.get("role") == "assistant" and FIN_PREMIER_TOUR in _texte(m) for m in corps.get("messages") or [])
+    if not second:
+        if not fait:
+            return _outil("read", {"filePath": os.path.join(dossier, "total.py")}, outils)
+        return _texte_simple(FIN_PREMIER_TOUR + " J'ai commencé, ce n'est pas fini.")
+    if not fait:
+        return _outil("write", {"filePath": os.path.join(dossier, "objectif-banc.txt"), "content": "OBJECTIF-ECRIT-BANC\n"}, outils)
+    if fait == 1:
+        return _outil("goal_report", {"status": "complete", "reason": "OBJECTIF-RAISON-BANC le fichier est écrit."}, outils)
+    return _texte_simple("OBJECTIF-FIN-BANC L'objectif est atteint.")
 
 
 def _decider_plan(dossier, fait):

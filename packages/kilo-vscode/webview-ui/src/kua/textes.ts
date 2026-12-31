@@ -173,6 +173,20 @@ const VITESSE: Record<Langue, Record<string, string>> = {
   },
 }
 
+// Mémoire du projet : phrases restées en anglais dans fr.ts, dont une nomme Kilo dans les deux langues.
+const MEMOIRE: Record<Langue, Record<string, string>> = {
+  fr: {
+    "chat.memory.project.empty": "Kua n'a encore rien retenu sur ce projet. Ce qu'il retient paraîtra ici.",
+    "chat.memory.updated": "Mémoire mise à jour",
+    "chat.memory.rebuild": "Index de la mémoire reconstruit",
+  },
+  en: {
+    "chat.memory.project.empty": "Kua hasn't remembered anything about this project yet. What it remembers will show here.",
+    "chat.memory.updated": "Memory updated",
+    "chat.memory.rebuild": "Memory index rebuilt",
+  },
+}
+
 // Textes que Kilo écrivait en dur en anglais (chantier 1.6), lus par texteKua.
 const DURS: Record<Langue, Record<string, string>> = {
   fr: {
@@ -788,6 +802,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...CONNEXION.fr,
     ...COMPTE.fr,
     ...VITESSE.fr,
+    ...MEMOIRE.fr,
     ...DURS.fr,
     ...CONTEXTE.fr, ...COMPACTAGE.fr,
     ...REFUS.fr,
@@ -816,6 +831,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...CONNEXION.en,
     ...COMPTE.en,
     ...VITESSE.en,
+    ...MEMOIRE.en,
     ...DURS.en,
     ...CONTEXTE.en, ...COMPACTAGE.en,
     ...REFUS.en,

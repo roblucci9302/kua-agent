@@ -1,0 +1,24 @@
+{
+  "titre": "Réveil programmé et crochet personnel",
+  "etapes": [
+    {
+      "nom": "L’agent programme son réveil",
+      "attendu": "Il reprend seul au bout du délai",
+      "mode": "agent-reveil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Mon crochet local",
+      "attendu": "Il s’exécute quand l’agent lance un outil",
+      "mode": "agent-crochet",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

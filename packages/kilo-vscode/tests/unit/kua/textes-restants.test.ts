@@ -54,6 +54,17 @@ describe("kua textes restants : un seul", () => {
   })
 })
 
+describe("kua textes restants : mémoire du projet", () => {
+  it("parle français, et ne nomme que Kua", () => {
+    expect(t("fr")("chat.memory.updated")).toBe("Mémoire mise à jour")
+    expect(t("fr")("chat.memory.rebuild")).toBe("Index de la mémoire reconstruit")
+    for (const langue of ["fr", "en"] as const) {
+      expect(t(langue)("chat.memory.project.empty")).toContain("Kua")
+      expect(t(langue)("chat.memory.project.empty")).not.toContain("Kilo")
+    }
+  })
+})
+
 describe("kua textes restants : titre de la vue des modifications", () => {
   it("est dans la langue de l'utilisateur", () => {
     expect(texteHoteKua("fr", "kua.modifs.titre")).toBe("Modifications")
