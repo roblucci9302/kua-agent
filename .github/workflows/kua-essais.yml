@@ -694,6 +694,8 @@ jobs:
           python3 -I kua/observer/essais/test_analyser.py
           python3 -I kua/observer/essais/test_echantillonneur.py
           python3 -I kua/observer/essais/test_temoin_detache.py
+          python3 -I kua/observer/essais/test_verifier.py
+          node --test kua/observer/essais/moteur-a-la-main.test.mjs
 
   essais-mac:
     name: essais-mac

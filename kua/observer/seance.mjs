@@ -1,6 +1,7 @@
 // La séance observée de Kua (kua-observer-reseau.yml), comme un utilisateur, avec les outils du banc d'écran : profil
 // jetable, passerelle locale de kua/passerelle/ avec le faux modèle derrière elle, connexion d'une personne invitée par
-// l'écran de connexion, une demande, puis fermeture. Kua n'a aucun réglage propre à cet outil.
+// l'écran de connexion, une demande, puis fermeture ; enfin le moteur, lancé à la main (moteur-a-la-main.mjs). Kua n'a
+// aucun réglage propre à cet outil.
 // Usage : node kua/observer/seance.mjs <Kua.app> <dossier des résultats> [--temoin-inattendu | --temoin-detache]
 // Écrit verifications.tsv (nom, ok|echec, détail) ; la capture et le verdict sont l'affaire de observer.sh.
 import { execFile, execFileSync } from "node:child_process";
@@ -13,6 +14,7 @@ import {
   demandesRelayees, envoyerQuestion, lancerKua, lireJournalFaux, lireJournalPasserelle, masquer, ouvrirVue, portLibre, preparerEspace,
   preparerMoteur, tenter, trouverPageWorkbench,
 } from "../ecran/mesurer-coque.mjs";
+import { jugerALaMain, lancerALaMain } from "./moteur-a-la-main.mjs";
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const DEMANDE = "Écris le fichier de bonjour, puis lance la commande de preuve.";
@@ -24,6 +26,7 @@ const DUREE_SEANCE_MS = 300_000;
 const ATTENTE_AGENT_MS = 120_000;
 const ATTENTE_SORTIE_MS = 60_000;
 const ATTENTE_OSASCRIPT_MS = 20_000;
+const ATTENTE_RELEVE_MS = 10_000;
 const PAS_MS = 500;
 
 const attendre = (ms) => new Promise((fin) => setTimeout(fin, ms));
@@ -61,6 +64,20 @@ async function quitter(processus) {
     (erreur, _sortie, erreurs) => fin(erreur ? erreurs.trim() || erreur.message : "")));
   const parti = await attendreFait(() => processus.exitCode !== null || processus.signalCode !== null, ATTENTE_SORTIE_MS);
   verif("kua_quitte", !demande && parti, demande || (parti ? "fermé à la demande" : `encore là après ${ATTENTE_SORTIE_MS / 1000} s`));
+}
+
+/** Après la fermeture de l'application : le même moteur, lancé hors d'elle, répond par le faux modèle encore ouvert. */
+async function moteurALaMain(cheminApp, espace) {
+  const dossier = join(espace.racine, "main");
+  const recues = () => lireJournalFaux(espace).filter((r) => r.outils?.length > 0).length;
+  const avant = recues();
+  const rendu = await lancerALaMain({ app: cheminApp, dossier, port: espace.portFaux });
+  const programmes = () => readFileSync(join(resultats, "processus-kua.tsv"), "utf8").split("\n").map((ligne) => ligne.split("\t")[0]);
+  const releve = await attendreFait(() => programmes().includes(String(rendu.pid)), ATTENTE_RELEVE_MS);
+  const { ok, detail } = jugerALaMain(rendu, { recues: recues() - avant, releve });
+  verif("moteur_a_la_main", ok, detail);
+  writeFileSync(join(journaux, "moteur-a-la-main.txt"), masquer(`${rendu.sortie}\n--- erreurs ---\n${rendu.erreurs}`));
+  copierJournaux(join(dossier, "data", "kua", "log"), "moteur-a-la-main");
 }
 
 async function seance() {
@@ -115,6 +132,7 @@ async function seance() {
 
     await attendre(Math.max(0, DUREE_SEANCE_MS - (Date.now() - debut)));
     await quitter(etat.processus);
+    await moteurALaMain(etat.cheminApp, espace);
   } finally {
     etat.client?.fermer();
     etat.clientAgent?.fermer();

@@ -2,9 +2,10 @@
 # Séance observée de Kua sur un Mac de GitHub (kua-observer-reseau.yml), par phases :
 #   preparer  dossier des résultats, version observée
 #   seance    capture par programme, relevé des programmes, sentinelle de début, la séance (seance.mjs : passerelle
-#             locale, faux modèle, connexion, demande, fermeture), sentinelle de fin, arrêt
+#             locale, faux modèle, connexion, demande, fermeture, puis le moteur lancé à la main), sentinelle de fin, arrêt
 #   analyser  analyser.py : qui a joint quoi, et le verdict
-#   verifier  sort 0 (rien d'autre joint), 1 (site inattendu) ou 2 (pas pu vérifier)
+#   verifier  sort 0 (rien d'autre joint), 1 (site inattendu) ou 2 (pas pu vérifier) ; une ligne (pass) ou (fail) pour le
+#             moteur lancé à la main, que lisent les preuves
 #
 # Entrées (environnement) : OBS (dossier de travail vide), APP (Kua.app vérifiée), ASSEMBLAGE (facultatif :
 # assemblage.json, recopié dans les résultats), TEMOIN_INATTENDU (« true » : séance témoin, qui doit sortir rouge),
@@ -37,7 +38,7 @@ JOURNAL_CAPTURE="${RES}/tcpdump.log"
 SEANCE_TXT="${RES}/seance.txt"
 VERIFS="${RES}/verifications.tsv"
 EXECUTABLE="${APP}/Contents/MacOS/Kua"
-VERIFS_REQUISES="kua_lance connexion demande_envoyee bonjour_marqueur commande_lancee passerelle_demandes faux_modele_requetes kua_quitte"
+VERIFS_REQUISES="kua_lance connexion demande_envoyee bonjour_marqueur commande_lancee passerelle_demandes faux_modele_requetes kua_quitte moteur_a_la_main"
 
 noter() {
   mkdir -p "${RES}"
@@ -192,11 +193,26 @@ analyser() {
   printf '%s\n' "${code}" > "${RES}/code-verdict.txt"
 }
 
+# Une ligne, lue dans le journal du run : « pass » si le moteur lancé à la main a répondu et si rien d'inattendu n'est joint.
+dire_moteur_a_la_main() { # code du verdict
+  local groupe="kua moteur lancé à la main >"
+  if ! awk -F '\t' '$1 == "moteur_a_la_main" { vu = 1; if ($2 != "ok") mal = 1 } END { exit !(vu && !mal) }' "${VERIFS}" 2>/dev/null; then
+    echo "(fail) ${groupe} il n'a pas répondu, ou n'a pas été lancé"
+  elif [[ "${1}" == 0 ]]; then
+    echo "(pass) ${groupe} il répond, et rien d'inattendu n'est joint"
+  elif [[ "${1}" == 1 ]]; then
+    echo "(fail) ${groupe} il répond, mais un site inattendu est joint"
+  else
+    echo "(fail) ${groupe} il répond, mais pas pu vérifier ce qui est joint"
+  fi
+}
+
 verifier() {
   local code
   code="$( cat "${RES}/code-verdict.txt" 2>/dev/null || true )"
   if [[ ! -s "${RES}/verdict.txt" || ! "${code}" =~ ^[012]$ ]]; then
     echo "::error::PAS PU VERIFIER : l'analyse n'a pas rendu de verdict"
+    dire_moteur_a_la_main 2
     exit 2
   fi
   cat "${RES}/verdict.txt"
@@ -206,6 +222,7 @@ verifier() {
     1) echo "::error::SITE INATTENDU : voir le verdict ci-dessus" ;;
     2) echo "::error::PAS PU VERIFIER : voir le verdict ci-dessus" ;;
   esac
+  dire_moteur_a_la_main "${code}"
   exit "${code}"
 }
 
