@@ -62,7 +62,7 @@ jobs:
         kua navigateur : d'office >=11
         kua carnets : l'éditeur >=19
         kua carnets : la carte et le fil >=6
-        kua carnets : exécuter, l'éditeur >=20
+        kua carnets : exécuter, l'éditeur >=28
         kua carnets : exécuter, la carte et le fil >=4
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
@@ -378,7 +378,7 @@ jobs:
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua carnets : les règles des fichiers >=19
         kua carnets : offerts seulement >=6
-        kua carnets : exécuter >=21
+        kua carnets : exécuter >=22
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
         kua coupures du moteur >=12

@@ -2063,15 +2063,20 @@ Marqués `kua_change` :
   Accord : un vrai clic à chaque exécution ; ni règle « autoriser », ni mode automatique ne le remplacent ;
   `notebook_execute: "deny"` refuse. Mêmes gardes que lire et modifier, règle `read` comprise ; la garde des secrets lit aussi
   le texte de la cellule. La carte montre le code entier et son nombre de lignes. Refusé avant elle : pas du code, vide, plus
-  de 100 lignes ou 6 000 signes, signes invisibles, déjà en cours ou en attente, carnet changé, dossier sans la confiance de
-  l'utilisateur, aucun noyau.
-  Une opération neuve, `prepare`, passe avant la carte : elle réveille les extensions de noyaux, fait choisir le noyau s'il y
-  en a plusieurs, et rend le code. `execute` reçoit ce code en retour, dans `approved`. L'éditeur affiche le carnet, relit la
-  révision, le code et l'arrêt, puis envoie la commande sans rien attendre entre les deux. Une opération inconnue n'exécute
-  rien : avant, tout ce qui n'était ni lire, ni modifier exécutait.
+  de 100 lignes ou 6 000 signes, signes invisibles, une cellule du carnet déjà en cours ou en attente (celle-ci ou une autre),
+  carnet changé, dossier sans la confiance de l'utilisateur, aucun noyau.
+  Une opération neuve, `prepare`, passe avant la carte : elle réveille les extensions de noyaux, choisit le noyau s'il est
+  seul, le fait choisir sinon, et rend le code. `execute` reçoit ce code en retour, dans `approved`. L'éditeur affiche le
+  carnet, vérifie que ce noyau est toujours le choisi, relit la révision, le code et l'arrêt, puis envoie la commande sans rien
+  attendre entre les deux. Une opération inconnue n'exécute rien : avant, tout ce qui n'était ni lire, ni modifier exécutait.
   Issue : réussie, en erreur, ou inconnue (`unknown`, avec la raison) sans verdict du noyau : pas partie après une minute,
-  encore en cours après neuf, carnet refermé, cellule changée. Seul « Arrêter » interrompt, si le carnet est affiché. Le carnet
-  est enregistré s'il était propre.
+  abandonnée (`abandoned` : le noyau rend la main sans avoir numéroté la cellule ni rien affiché), encore en cours après neuf
+  minutes, carnet refermé, cellule changée. Seul « Arrêter » interrompt, si le carnet est affiché, et jamais quand la cellule
+  attend derrière une autre : le noyau entier s'interromprait. Le carnet est enregistré s'il était propre ; après un arrêt ou
+  une issue inconnue, il l'est au geste suivant de l'agent, si l'utilisateur n'y a rien changé.
+  Le réglage `notebook.formatOnCellExecution` de l'utilisateur met la cellule en forme entre l'envoi et le départ : le texte
+  exécuté n'est plus signe pour signe celui de la carte, et l'agent l'apprend (`formatted`).
+  Un long résultat est masqué avant d'être coupé (`masquerAvantDeCouper`, dans `secrets-projet.ts`), pour les trois outils.
   Ajouté : `opencode/src/kua/carnets-executer.ts` et `kilo-vscode/src/kua/carnets-executer.ts`. Modifié, sous `opencode/src/` :
   `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts` et `service.ts`,
   `kilocode/sandbox/network.ts` (exception pour ce seul outil, sous le profil de Kua) ; sous `kilo-vscode/` :
@@ -2081,9 +2086,12 @@ Marqués `kua_change` :
   dans le nôtre.
   Limites. L'éditeur désigne la cellule par son rang, relu dans un autre processus : une cellule ajoutée ou retirée au-dessus
   dans cet instant décale la cible, et l'agent reçoit alors une issue inconnue ou celle de la cellule suivie. L'éditeur ne dit
-  pas si une cellule tourne : Kua le déduit de ce qu'il observe, et une exécution finie sans verdict garde sa cellule refusée
-  jusqu'à une nouvelle exécution à la main ou la réouverture du carnet. Le SDK généré ne connaît ni `prepare`, ni `approved`,
-  ni `unknown`.
+  pas si une cellule tourne : Kua compte les résumés qu'il envoie. Lancée par l'utilisateur, une cellule que le noyau abandonne
+  ressemble à une cellule partie : le carnet est refusé jusqu'à ce qu'une autre cellule finisse, ou qu'il soit rouvert. Un
+  noyau qui rend la main avant la fin, sans numéro ni sortie, est dit à tort avoir abandonné. Le choix du noyau se lit par une
+  comparaison interne de `notebook.selectKernel` (éditeur 1.143.1) : si elle change, tout est refusé, rien ne part. L'extension
+  coupe une sortie à 16 Kio et une cellule à 64 Kio avant le masquage du moteur. Le SDK généré ne connaît ni `prepare`, ni
+  `approved`, ni `unknown`.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.
