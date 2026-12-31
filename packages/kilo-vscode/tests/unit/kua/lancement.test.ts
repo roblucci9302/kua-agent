@@ -15,7 +15,7 @@ const { comptageAPart } = require("../../../script/kua-comptage")
 
 const RACINE = path.resolve(import.meta.dir, "../../..")
 /** Tailles en production, au niveau atteint : à baisser avec elles, jamais à relever sans raison. */
-const LIMITE_PAGE = 7_150_000
+const LIMITE_PAGE = 5_966_000
 const LIMITE_EXTENSION = 3_000_000
 
 let construit: boolean | undefined
