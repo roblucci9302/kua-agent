@@ -60,6 +60,8 @@ jobs:
         kua navigateur : la carte >=7
         kua tailles d'écran >=8
         kua navigateur : d'office >=11
+        kua carnets : l'éditeur >=19
+        kua carnets : la carte et le fil >=6
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
         kua acces du moteur >=14
@@ -366,8 +368,13 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "176"
+        ./test/kua/carnets.test.ts
+        ./test/kilocode/notebook-tools.test.ts
+        ./test/kilocode/tool-registry-indexing.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "179"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
+        kua carnets : les règles des fichiers >=19
+        kua carnets : offerts seulement >=6
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
         kua coupures du moteur >=12

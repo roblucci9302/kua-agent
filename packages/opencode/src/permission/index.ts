@@ -21,6 +21,7 @@ import { ReadPermission } from "@/kilocode/permission/read"
 import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // kilocode_change
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { KuaAccord } from "@/kua/accord-coupe" // kua_change: a stopped turn leaves no open request
+import { interditParSonNom, PERMISSION_DES_CARNETS } from "@/kua/carnets-regles" // kua_change: Jupyter notebooks
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
 import { estEnLigne } from "@/kua/geste-en-ligne" // kua_change: an action on a public site
 import { refus } from "@/kua/reglages-illisibles" // kua_change
@@ -699,6 +700,7 @@ const ALIASES = new Map<string, string>([
   ["list_mcp_resources", "read"],
   ["list_mcp_resource_templates", "read"],
   ["read_mcp_resource", "read"],
+  ...PERMISSION_DES_CARNETS, // kua_change: a notebook follows the rules of the files
 ])
 
 export function permissionFor(tool: string): string {
@@ -711,6 +713,7 @@ export function disabled(tools: string[], ruleset: PermissionV1.Ruleset): Set<st
     tools.filter((tool) => {
       // kua_change: whoever forbids the browser (a migrated mode, a config) forbids acting in it too
       if (tool === "browser_act" && disabled(["browser_open"], ruleset).size > 0) return true
+      if (interditParSonNom(tool, ruleset)) return true // kua_change: a rule on the notebook tool itself still hides it
       const permission = permissionFor(tool) // kilocode_change - shared tool-to-permission map
       const rule = ruleset.findLast((rule) => Wildcard.match(permission, rule.permission))
       return rule?.pattern === "*" && rule.action === "deny"

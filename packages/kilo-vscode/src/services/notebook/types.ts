@@ -59,6 +59,10 @@ export interface NotebookEditResult {
   index: number
   action: "insert" | "replace" | "delete" | "create"
   cell?: NotebookCell
+  // kua_change: start - what happened to the file, and whether the replaced cell kept its former outputs
+  save?: "saved" | "kept_unsaved" | "earlier_unsaved" | "failed" | "closed" | "moved"
+  keptOutputs?: boolean
+  // kua_change: end
 }
 
 export interface NotebookExecuteResult {
@@ -88,9 +92,11 @@ export interface NotebookReadRequest {
   path: string
   directory: string
   includeOutputs: boolean
+  target?: string // kua_change: the real file that the engine judged
 }
 
 export interface NotebookEditRequest {
+  target?: string // kua_change
   path: string
   directory: string
   expectedRevision?: string

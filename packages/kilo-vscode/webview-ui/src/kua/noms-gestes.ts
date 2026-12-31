@@ -86,9 +86,43 @@ const TEXTES = {
 const outils = (rang: 0 | 1) =>
   Object.fromEntries(Object.entries(NOMS_OUTILS).map(([nom, phrases]) => [`kua.outil.${nom}`, phrases[rang]]))
 
+/** Un carnet Jupyter : dans le fil (`geste`, lu par kilo-ui), puis sur la carte d'accord (carnet-lecture.ts, carnet.tsx). */
+const CARNET = {
+  fr: {
+    "kua.carnet.geste.insert": "Ajouter une cellule",
+    "kua.carnet.geste.replace": "Remplacer une cellule",
+    "kua.carnet.geste.delete": "Supprimer une cellule",
+    "kua.carnet.geste.create": "Créer un carnet",
+    "kua.carnet.carte.insert": "Ajouter une {{sorte}} à la place {{cellule}} du carnet {{chemin}}",
+    "kua.carnet.carte.replace": "Remplacer la cellule {{cellule}} du carnet {{chemin}} par une {{sorte}}",
+    "kua.carnet.carte.delete": "Supprimer la cellule {{cellule}} du carnet {{chemin}}",
+    "kua.carnet.carte.create": "Créer le carnet vide {{chemin}}",
+    "kua.carnet.sorte.code": "cellule de code",
+    "kua.carnet.sorte.markdown": "cellule de texte",
+    "kua.carnet.vrai": "Ce chemin mène au fichier {{vrai}}",
+    "kua.carnet.texte": "Contenu de la cellule",
+    "kua.carnet.vide": "La cellule sera vide",
+  },
+  en: {
+    "kua.carnet.geste.insert": "Add a cell",
+    "kua.carnet.geste.replace": "Replace a cell",
+    "kua.carnet.geste.delete": "Delete a cell",
+    "kua.carnet.geste.create": "Create a notebook",
+    "kua.carnet.carte.insert": "Add a {{sorte}} at position {{cellule}} of the notebook {{chemin}}",
+    "kua.carnet.carte.replace": "Replace cell {{cellule}} of the notebook {{chemin}} with a {{sorte}}",
+    "kua.carnet.carte.delete": "Delete cell {{cellule}} of the notebook {{chemin}}",
+    "kua.carnet.carte.create": "Create the empty notebook {{chemin}}",
+    "kua.carnet.sorte.code": "code cell",
+    "kua.carnet.sorte.markdown": "text cell",
+    "kua.carnet.vrai": "This path leads to the file {{vrai}}",
+    "kua.carnet.texte": "Cell content",
+    "kua.carnet.vide": "The cell will be empty",
+  },
+}
+
 export const GESTES: Record<"fr" | "en", Record<string, string>> = {
-  fr: { ...TEXTES.fr, ...outils(0) },
-  en: { ...TEXTES.en, ...outils(1) },
+  fr: { ...TEXTES.fr, ...CARNET.fr, ...outils(0) },
+  en: { ...TEXTES.en, ...CARNET.en, ...outils(1) },
 }
 
 // Les pannes que hooks/useTerminalContext.ts écrit en anglais.

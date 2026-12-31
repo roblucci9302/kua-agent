@@ -32,6 +32,7 @@ import { MemoryMarker } from "@/kilocode/memory/marker"
 import { KilocodeSystemPrompt } from "@/kilocode/system-prompt"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
 import { consumeAutoTitle, markAutoTitle } from "@/kilo-sessions/rename-adoptions"
+import { reglesDuCarnet } from "@/kua/carnets-regles" // kua_change: Jupyter notebooks
 import { droits, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { estDuMoteur } from "@/kua/sans-carte" // kua_change: M12c-c, a rule the user wrote is no copy of ours
 
@@ -388,7 +389,9 @@ export namespace KiloSessionPrompt {
     })
     // kua_change: start - M12b-2: the project's own rules go apart, they can only ask or refuse on top
     const [lues = [], ...autres] = droits(agent).projet
-    const projet = [lues.map((rule) => ({ ...rule, source: "project" as const })), ...autres]
+    const listes = [lues.map((rule) => ({ ...rule, source: "project" as const })), ...autres]
+    // the rules written for a notebook tool, wherever they come from, are added the same way
+    const projet = [...listes, ...reglesDuCarnet(input.request, [ruleset, ...listes])]
     // kua_change: end
     const regles: Permission.Rule[] = [] // kua_change: M12c-a
     const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset, projet, regles }) // kua_change: M12b-2

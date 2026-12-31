@@ -56,9 +56,12 @@ export const Cell = Schema.Struct({
 export type Cell = Schema.Schema.Type<typeof Cell>
 
 const Base = { id: RequestID, sessionID: SessionID, path: Path }
+// kua_change: the real file that was judged; the host compares it before it reads or writes
+const Target = { target: Schema.optional(Path) }
 
 export const ReadRequest = Schema.Struct({
   ...Base,
+  ...Target, // kua_change
   operation: Schema.Literal("read"),
   includeOutputs: Schema.Boolean,
 }).annotate({ identifier: "NotebookReadRequest" })
@@ -71,6 +74,7 @@ const CellEdit = {
 
 export const EditRequest = Schema.Struct({
   ...Base,
+  ...Target, // kua_change
   operation: Schema.Literal("edit"),
   expectedRevision: Schema.optional(Revision).annotate({
     description: "Required for insert, replace, and delete; omitted for create, which has no prior revision",
@@ -119,6 +123,10 @@ export const EditResult = Schema.Struct({
   index: Index,
   action: Schema.Literals(["insert", "replace", "delete", "create"]),
   cell: Schema.optional(Cell),
+  // kua_change: start - what happened to the file, and whether the replaced cell kept its former outputs
+  save: Schema.optional(Schema.Literals(["saved", "kept_unsaved", "earlier_unsaved", "failed", "closed", "moved"])),
+  keptOutputs: Schema.optional(Schema.Boolean),
+  // kua_change: end
 }).annotate({ identifier: "NotebookEditResult" })
 
 export const ExecuteResult = Schema.Struct({

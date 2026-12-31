@@ -107,6 +107,7 @@ const EXCLUDED_KEYS = new Set([
   // kua_change: la ligne « modèle d'autocomplétion » de ModelsTab n'est pas rendue tant qu'elle est coupée
   ...(AUTOCOMPLETION ? [] : ["settings.autocomplete.model.title"]),
   "settings.experimental.remote.title", // kua_change: contrôle à distance ôté de la page
+  "settings.experimental.nativeNotebookTools.title", // kua_change: les outils des carnets viennent d'eux-mêmes
   "settings.aboutKiloCode.telemetry.title", // kua_change: carte de télémétrie ôtée de la page
   "settings.permissions.toast.updateFailed.title",
   "settings.autoCleanup.defaultRetention.title",

@@ -371,10 +371,11 @@ describe("kua consignes du modele", () => {
     async () => {
       const essais = await monter({
         // `repo_clone` est refusé par défaut à l'agent « code » : sans cet accord, il ne part pas.
-        reglages: { experimental: { native_notebook_tools: true }, permission: { repo_clone: "allow" } },
+        reglages: { permission: { repo_clone: "allow" } },
         environnement: { KILO_EXPERIMENTAL_SCOUT: "true" },
       })
-      const dossier = essais.projet("carnets")
+      // Les outils des carnets ne viennent que dans un projet qui en contient un.
+      const dossier = essais.projet("carnets", { "analyse.ipynb": "{}" })
       const texte = partie(await essais.envoyer(dossier, await essais.session(dossier)), [
         "never blindly retry an index-based edit",
       ])

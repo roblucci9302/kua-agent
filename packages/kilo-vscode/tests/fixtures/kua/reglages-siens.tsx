@@ -249,14 +249,14 @@ if (cas === "experimental") {
   )
   assert.equal(page.ligne("settings.experimental.codeMode.title").checked, true, "ce que le projet allume se voit")
   assert(!page.racine.textContent!.includes("au/projet"), "la liste modifiée est celle de l'utilisateur")
-  page.ligne("settings.experimental.nativeNotebookTools.title").click()
+  page.ligne("settings.experimental.imageGeneration.title").click()
   await settle()
   const motif = [...page.racine.querySelectorAll("span")].find((un) => un.textContent === "a/moi")
   motif?.parentElement?.querySelector("button")?.click()
   await settle()
   assert(!page.racine.textContent!.includes("a/moi"), "le retrait se voit avant d'enregistrer")
   assert.deepEqual((await page.enregistrer()).ecrit, {
-    experimental: { native_notebook_tools: true, glob_include_ignored: ["b/moi"] },
+    experimental: { image_generation: true, glob_include_ignored: ["b/moi"] },
   })
 } else if (cas === "dictee") {
   const page = await ouvrir(ModelsTab, {}, { experimental: { code_mode: true, continue_loop_on_deny: true } })

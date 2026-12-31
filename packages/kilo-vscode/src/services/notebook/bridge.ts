@@ -10,11 +10,13 @@ import type {
 import { FileIgnoreController } from "../autocomplete/shims/FileIgnoreController"
 import type { ConnectionState, KiloConnectionService } from "../cli-backend/connection-service"
 import type { SSEPayload } from "../cli-backend/sdk-sse-adapter"
+import { cibleJugee } from "../../kua/carnets" // kua_change
 import { NotebookAdapter } from "./adapter"
 import { NotebookError } from "./path"
 
 const RETAINED_REQUESTS = 1_000
 const CODES = new Set<NotebookFailure["code"]>([
+  "already_exists", // kua_change: said as it is
   "cancelled",
   "closed",
   "disconnected",
@@ -258,10 +260,16 @@ export class NotebookBridge {
     signal: AbortSignal,
   ): Promise<NotebookResult> {
     if (request.operation === "read") {
-      return adapter.read({ path: request.path, directory, includeOutputs: request.includeOutputs })
+      return adapter.read({
+        path: request.path,
+        directory,
+        includeOutputs: request.includeOutputs,
+        ...cibleJugee(request), // kua_change
+      })
     }
     if (request.operation === "edit") {
       return adapter.edit({
+        ...cibleJugee(request), // kua_change
         path: request.path,
         directory,
         ...(request.expectedRevision !== undefined ? { expectedRevision: request.expectedRevision } : {}),

@@ -54,6 +54,9 @@ function notebook(cells: vscode.NotebookCell[], file = "/repo/book.ipynb"): vsco
     uri: uri(file),
     version: 1,
     isClosed: false,
+    // kua_change: a notebook that was clean is saved after the edit
+    isDirty: false,
+    save: async () => true,
     get cellCount() {
       return cells.length
     },

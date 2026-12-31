@@ -2030,6 +2030,33 @@ Marqués `kua_change` :
   pas caché. Les erreurs de console ne disent pas quel cadre les a écrites : aucune ne sort d'un site public ; sur une
   application locale, celles d'un cadre d'un autre site passent. Une touche envoyée quand le focus est dans un cadre rangé
   dans un composant web fermé n'est pas refusée. Le port reste ouvert tant que tourne le Chrome relancé, même outils fermés ; ce relancement perd les formulaires et la connexion de toutes les pages ouvertes.
+- **Carnets Jupyter, lire et modifier** : `notebook_read` et `notebook_edit` suivent les règles des autres fichiers. Essais :
+  `opencode/test/kua/carnets.test.ts` et `kilo-vscode/tests/unit/kua/carnets.test.ts`.
+  Offerts sans réglage dans un projet qui contient un carnet, ou dans une conversation qui cite Jupyter ou `.ipynb` ; une fois
+  offerts, ils le restent dans cette conversation. `experimental.native_notebook_tools: false` les éteint. Exécuter une
+  cellule n'est pas offert.
+  Lire demande `read`, modifier demande `edit`, une seule fois. Une règle écrite pour `notebook_read` ou `notebook_edit`
+  s'ajoute : elle peut demander ou refuser, jamais lever celle des fichiers. Refusés avant la carte, avec la raison : un
+  carnet hors du projet, ignoré (`.kilocodeignore`, sinon les `.gitignore`), absent, déjà là quand on le crée, ou un fichier
+  qui n'est pas un carnet. Le bac est consulté avant de demander à l'éditeur d'écrire.
+  Le moteur transmet le vrai fichier qu'il a jugé ; l'éditeur le compare au chemin demandé et à l'adresse du carnet ouvert
+  avant de lire, d'écrire et d'enregistrer. Un carnet propre est enregistré après la modification ; si l'utilisateur y avait
+  des changements, rien n'est enregistré à sa place. L'agent sait si le carnet est enregistré, sinon la vraie raison. Créer ne
+  remplace jamais un fichier. Une cellule remplacée par la même sorte garde ses sorties et ses métadonnées, et l'agent sait
+  que ces sorties datent d'avant. Sans langue donnée, une cellule de code prend celle de ses voisines, sinon python.
+  La carte dit le geste, la cellule et le carnet, puis le texte entier, signes cachés visibles, ou que la cellule sera vide ;
+  le fil nomme le geste, jamais le texte.
+  Ajouté : `opencode/src/kua/carnets.ts` et `carnets-regles.ts`, `kilo-vscode/src/kua/carnets.ts` et, sous
+  `kilo-vscode/webview-ui/src/kua/`, `carnet-lecture.ts` et `carnet.tsx`. Modifié, sous `opencode/src/` :
+  `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts`, `kilocode/agent/index.ts`,
+  `kilocode/session/prompt.ts`, `permission/index.ts`, `session/tools.ts` ; sous `kilo-vscode/` :
+  `src/services/notebook/adapter.ts`, `bridge.ts` et `types.ts`, `webview-ui/src/components/chat/PermissionDock.tsx`,
+  `webview-ui/src/components/settings/ExperimentalTab.tsx` (interrupteur retiré). Essais de l'amont adaptés :
+  `opencode/test/kilocode/notebook-tools.test.ts` et `tool-registry-indexing.test.ts`,
+  `kilo-vscode/tests/unit/notebook-core.test.ts` et `i18n-unused-keys.test.ts`.
+  Limites. Un chemin changé entre la dernière comparaison et l'écriture par l'éditeur n'est pas couvert. La recherche d'un
+  carnet s'arrête à 50 000 entrées ou 2 secondes : au-delà, les outils ne viennent que si la conversation cite un carnet. Le
+  SDK généré ne connaît ni `target`, ni `save`, ni `keptOutputs`.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.

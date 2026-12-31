@@ -433,6 +433,8 @@ describe("kilocode tool registry indexing", () => {
         "agent_manager_models",
         "agent_manager",
         "browser_open",
+        "notebook_read", // kua_change: read and edit, unless the user turned them off; running a cell is never offered
+        "notebook_edit", // kua_change
         "notify_user",
         "send_file",
       ])
@@ -440,7 +442,7 @@ describe("kilocode tool registry indexing", () => {
         KiloToolRegistry.extra(
           tools,
           {
-            experimental: { native_notebook_tools: true },
+            experimental: { native_notebook_tools: false }, // kua_change
           },
           flags,
         ).map((tool) => tool.id),
@@ -454,13 +456,12 @@ describe("kilocode tool registry indexing", () => {
         "agent_manager_models",
         "agent_manager",
         "browser_open",
-        "notebook_read",
-        "notebook_edit",
-        "notebook_execute",
         "notify_user",
         "send_file",
       ])
-      expect(KiloToolRegistry.extra({ ...tools, semantic: undefined }, {}, flags).map((tool) => tool.id)).toEqual([
+      // kua_change: the notebook tools have their own cases above
+      const off = { experimental: { native_notebook_tools: false } }
+      expect(KiloToolRegistry.extra({ ...tools, semantic: undefined }, off, flags).map((tool) => tool.id)).toEqual([
         "kilo_memory_recall",
         "kilo_memory_save",
         "recall",
