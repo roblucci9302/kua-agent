@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "bun:test"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { fermerPlans, guetteursDePlans, routerPlan, type ReponsePlan } from "../../../src/kua/plan-affiche"
+import { enregistrerPlans, fermerPlans, guetteursDePlans, routerPlan, type ReponsePlan } from "../../../src/kua/plan-affiche"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 import { jouerCarte } from "./decor-carte"
 
@@ -130,6 +130,44 @@ describe("kua plan affiché", () => {
     expect(guetteursDePlans(page.hote.cle)).toBe(1)
     fermerPlans(page.hote.cle)
     expect(guetteursDePlans(page.hote.cle)).toBe(0)
+  })
+
+  it("sans git, lit le plan rangé dans le dossier des plans de Kua, et rien à côté", async () => {
+    const donnees = await temporaire()
+    const plan = await ecrire(donnees, "kua/plans/1-plan.md", "# Sans git")
+    const voisin = await ecrire(donnees, "kua/notes.md", "privé")
+    const avant = process.env.XDG_DATA_HOME
+    process.env.XDG_DATA_HOME = donnees
+    try {
+      const page = panneau(await temporaire())
+      expect(await page.lire(plan)).toBe("# Sans git")
+      expect(await page.lire(voisin)).toBeNull()
+    } finally {
+      if (avant === undefined) delete process.env.XDG_DATA_HOME
+      else process.env.XDG_DATA_HOME = avant
+    }
+  })
+
+  it("avant ma réponse, enregistre le plan resté modifié dans l'éditeur, et aucun autre fichier", async () => {
+    const conversation = await temporaire()
+    const plan = await ecrire(conversation, "plan.md", "ancien")
+    const autre = await ecrire(conversation, "autre.md", "ancien")
+    const page = panneau(conversation)
+    await page.lire("plan.md")
+    const document = (fsPath: string, isDirty: boolean) => ({
+      uri: { fsPath },
+      isDirty,
+      save: async () => {
+        await fs.writeFile(fsPath, "modifié")
+        return true
+      },
+    })
+    await enregistrerPlans(page.hote.cle, [document(plan, true), document(autre, true)])
+    expect(await fs.readFile(plan, "utf8")).toBe("modifié")
+    expect(await fs.readFile(autre, "utf8")).toBe("ancien")
+    await fs.writeFile(plan, "propre")
+    await enregistrerPlans(page.hote.cle, [document(plan, false)])
+    expect(await fs.readFile(plan, "utf8")).toBe("propre")
   })
 
   it("laisse passer les autres messages, et ignore une demande mal formée", () => {
