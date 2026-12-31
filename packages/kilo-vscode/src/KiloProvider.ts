@@ -103,8 +103,8 @@ import {
 // kua_change: end
 import { routerEnvoi } from "./kua/envoyer-maintenant" // kua_change: « Envoyer maintenant »
 import { routerRecherche } from "./kua/recherche-conversations" // kua_change: la recherche dans le contenu
-import { enregistrerPlan, fermerPlans, routerPlan } from "./kua/plan-affiche" // kua_change: le plan dans la conversation
-import { panneDiscrete } from "./kua/memoire-discrete" // kua_change
+import { enregistrerPlan, fermerPlans, lisibleSurPlace, routerPlan } from "./kua/plan-affiche" // kua_change: le plan dans la conversation
+import { reponseMalFormee } from "./kua/memoire-discrete" // kua_change
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -2094,11 +2094,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       openLink: this.openLinkHandler ? (url) => this.openLinkHandler!(url, this.currentSession?.id) : undefined,
       openMarkdown: (file, sessionID) => {
         if (!this.documentViewerProvider) return false
-        this.documentViewerProvider.openFromCommand({
-          sessionId: sessionID,
-          directory: this.getWorkspaceDirectory(sessionID ?? this.currentSession?.id),
-          file,
-        })
+        const directory = this.getWorkspaceDirectory(sessionID ?? this.currentSession?.id)
+        if (!lisibleSurPlace(directory, file)) return false // kua_change: ouvert dans l'éditeur
+        this.documentViewerProvider.openFromCommand({ sessionId: sessionID, directory, file })
         return true
       },
       storage: this.extensionContext?.globalStorageUri,
@@ -5831,11 +5829,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       for (const sid of trackedByDir) targets.add(sid)
       if (local && active) targets.add(active)
       if (targets.size === 0 && local) targets.add(undefined)
-      // kua_change: un résumé d'arrière-plan raté ne pose pas de bulle (kua/memoire-discrete.ts)
-      const transient =
-        event.type === "memory.error" && (props.reason === MEMORY_TRANSIENT || panneDiscrete(props.reason))
-      const detail = transient
-        ? undefined
+      // kua_change: une réponse mal formée de l'IA à la mémoire (kua/memoire-discrete.ts)
+      const malFormee = reponseMalFormee(this, event.type, props.reason, targets.has(active))
+      const transient = event.type === "memory.error" && props.reason === MEMORY_TRANSIENT
+      const detail = transient || malFormee
+        ? malFormee?.detail
         : props.detail && typeof props.detail === "object"
           ? props.detail
           : event.type === "memory.error" && typeof props.reason === "string"

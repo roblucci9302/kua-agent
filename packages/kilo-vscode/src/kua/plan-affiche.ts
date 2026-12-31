@@ -119,9 +119,16 @@ function relire(hote: Hote, guet: Guet) {
     .catch((erreur) => console.error("[Kua] plan : la relecture a échoué :", erreur))
 }
 
-/** Le dossier des plans du dépôt qui contient ce dossier : le moteur y range les siens, même ouvert plus bas. */
+/**
+ * Le dossier des plans du dépôt qui contient ce dossier : le moteur y range les siens, même ouvert plus bas. Un dépôt
+ * cloné peut en faire un lien vers un autre dossier de l'ordinateur : refusé.
+ */
 async function plansDuDepot(dossier: string): Promise<string | undefined> {
-  if (await fs.stat(path.join(dossier, ".git")).catch(() => undefined)) return path.join(dossier, ".kilo", "plans")
+  if (await fs.stat(path.join(dossier, ".git")).catch(() => undefined)) {
+    const attendu = path.join(await fs.realpath(dossier), ".kilo", "plans")
+    const vrai = await fs.realpath(attendu).catch(() => undefined)
+    return vrai === attendu ? vrai : undefined
+  }
   const parent = path.dirname(dossier)
   return parent === dossier ? undefined : plansDuDepot(parent)
 }
@@ -185,7 +192,7 @@ export async function modifierPlan(hote: Hote, demandeur: Demandeur) {
 }
 
 /** La page de lecture sait montrer ce document. Sinon, il s'ouvre dans l'éditeur. */
-export const lisibleSurPlace = (_dossier: string, _fichier: string) => true || !readDocument
+export const lisibleSurPlace = (dossier: string, fichier: string) => !("error" in readDocument(dossier, fichier))
 
 /** Rend vrai si le message est celui de la carte du plan. */
 export function routerPlan(message: Record<string, unknown>, hote: Hote) {

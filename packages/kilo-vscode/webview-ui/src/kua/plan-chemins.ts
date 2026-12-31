@@ -5,5 +5,6 @@
 export function cheminsDuPlan(meta: Record<string, unknown>): { plan: string; affiche: string } | undefined {
   const plan = typeof meta.plan === "string" ? meta.plan : undefined
   if (!plan) return undefined
-  return { plan, affiche: plan }
+  // Le chemin court ne mène à rien quand le projet est ouvert dans un sous-dossier du dépôt.
+  return { plan: typeof meta.fichier === "string" ? meta.fichier : plan, affiche: plan }
 }
