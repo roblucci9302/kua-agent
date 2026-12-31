@@ -7,10 +7,10 @@
 const path = require("path")
 
 /** Une planche qui porte du texte garde ses blancs : entre deux mots, ils se voient. */
-const serrer = (svg) => svg
+const serrer = (svg) => (/<text\b/.test(svg) ? svg : svg.replace(/>\s+</g, "><"))
 
 function planche(fichier, svg) {
-  const repere = "kilo-sprite"
+  const repere = `kua-planche-${path.basename(path.dirname(fichier))}`
   return `
     const svg = ${JSON.stringify(serrer(svg))};
     const inject = () => {
