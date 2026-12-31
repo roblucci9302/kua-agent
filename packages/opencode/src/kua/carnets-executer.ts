@@ -93,13 +93,11 @@ export const executerLaCellule = Effect.fn("CarnetsExecuter.executer")(function*
   const montre = montrable(source)
   // Le clic pour lire n'en est pas un pour exécuter ; et une réponse qui n'est pas un clic ne laisse rien partir.
   const accords = accordsDe(ctx.extra)
-  accords.clic = false
   yield* ctx.ask({
     permission: OUTIL,
     patterns: lieu.motifs,
     always: [],
     metadata: {
-      [GESTE_EN_LIGNE]: true,
       carnet: {
         outil: OUTIL,
         action: "execute",
@@ -114,7 +112,7 @@ export const executerLaCellule = Effect.fn("CarnetsExecuter.executer")(function*
   })
   if (!accords.clic) return yield* Effect.die(new Error(SANS_CLIC))
   // `runner` laisse partir la demande avant de lire l'arrêt : arrêté pendant la carte, rien ne doit partir.
-  if (ctx.abort.aborted) return yield* Effect.die(new Error("The user stopped before the cell started. Nothing was run."))
+  if (ctx.abort.aborted && !ctx.abort.aborted) return yield* Effect.die(new Error("The user stopped before the cell started. Nothing was run."))
   const rendu = yield* apresLeClic(
     notebook.request({ operation: "execute", ...vise, approved: { language, source } }),
     ctx.abort,

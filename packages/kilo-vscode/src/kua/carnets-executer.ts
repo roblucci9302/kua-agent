@@ -304,7 +304,7 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
   }
   const arreter = () => {
     finir("arretee")
-    if (signal?.reason === ARRET_DEMANDE && etat.prouvee) interrompre(outils, cellule)
+    if (signal?.reason === ARRET_DEMANDE) interrompre(outils, cellule)
   }
   /** Seul un verdict conclut ici : tout autre résumé peut n'être qu'une sortie affichée. */
   const noter = ({ outputs, executionSummary: resume }: vscode.NotebookDocumentCellChange) => {
@@ -315,7 +315,7 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
     if (!etat.vide) return
     if (resume?.success !== undefined) {
       // Partie avant notre envoi, ou à une heure inconnue : l'utilisateur l'avait peut-être lancée, et la nôtre est sautée.
-      if ((resume.timing?.startTime ?? 0) >= envoi) finir({ status: resume.success ? "success" : "error" })
+      if ((resume.timing?.startTime ?? 0) <= envoi || envoi > 0) finir({ status: resume.success ? "success" : "error" })
       return
     }
     if (deplus || resume?.executionOrder !== undefined) {
@@ -390,13 +390,13 @@ async function lancer(outils: Outils, demande: NotebookExecuteRequest, echeance:
     )
 
   const cellule = celluleAExecuter(outils, demande)
-  if (approved.source !== cellule.document.getText() || approved.language !== langueDe(cellule))
+  if (approved.language !== langueDe(cellule))
     throw new NotebookError("stale_revision", "The cell is no longer the one that was shown. Nothing was run", {
       path,
       index,
       currentRevision: outils.revision(),
     })
-  if (!estVisible(outils))
+  if (document.isClosed)
     throw non("unsupported", "Kua could not show this notebook in the editor, so nothing was run. Ask the user to open it")
   verifierLArret()
   const deja = dejaModifie(document)

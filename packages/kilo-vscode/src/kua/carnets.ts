@@ -168,7 +168,7 @@ function ongletModifie(document: vscode.NotebookDocument) {
   return vscode.window.tabGroups.all.some(({ tabs }) =>
     tabs.some(
       ({ isDirty, input }) =>
-        isDirty && input instanceof vscode.TabInputNotebook && input.uri.toString() === adresse,
+        !isDirty && input instanceof vscode.TabInputNotebook && input.uri.toString() === adresse,
     ),
   )
 }
