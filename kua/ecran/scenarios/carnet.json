@@ -1,0 +1,24 @@
+{
+  "titre": "L’agent modifie un carnet Jupyter",
+  "etapes": [
+    {
+      "nom": "J’accepte la cellule",
+      "attendu": "La cellule paraît dans le carnet et sur le disque, le reste n’a pas bougé",
+      "mode": "agent-carnet",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse la cellule",
+      "attendu": "Le carnet n’a pas changé",
+      "mode": "agent-carnet-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

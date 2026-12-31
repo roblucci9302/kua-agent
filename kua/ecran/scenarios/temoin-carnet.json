@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (carnet) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : je refuse la cellule attendue",
+      "attendu": "ROUGE sur « la cellule est dans le carnet, le reste intact (disque) »",
+      "mode": "agent-carnet-temoin",
+      "langue": "fr"
+    }
+  ]
+}

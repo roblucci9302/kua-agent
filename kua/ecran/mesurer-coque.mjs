@@ -211,6 +211,7 @@ import { installerQuotidien13 } from "./quotidien-13.mjs";
 import { installerQuotidien14 } from "./quotidien-14.mjs";
 import { installerQuotidien15 } from "./quotidien-15.mjs";
 import { installerQuotidien16 } from "./quotidien-16.mjs";
+import { installerQuotidien17 } from "./quotidien-17.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5690,6 +5691,12 @@ installerQuotidien15({
 installerQuotidien16({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, copies: copiesDeTravail,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, ouvrirGestionnaire, imageDe, releverTextes, EchecDemarrage, DOC_AGENT,
+});
+
+// --- L'agent modifie un carnet Jupyter (quotidien-17.mjs) --------------------------------------------------------------
+installerQuotidien17({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA, OUTILS_PAGE,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, toucher, EchecDemarrage,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------

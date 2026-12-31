@@ -68,6 +68,7 @@ Douzième série (kua/ecran/quotidien-12.mjs) : « conv-recherche » (`websearch
 Treizième série (kua/ecran/quotidien-13.mjs) : « conv-navigateur » (`browser_open`, puis `browser_act` avec les repères lus
 dans les relevés) ; et l'application à essayer (PAGES_HTML, « /salut-du-banc »).
 Quinzième série (kua/ecran/quotidien-15.mjs) : « conv-public » et « conv-public-refus », les mêmes gestes sur un site public.
+Dix-septième série (kua/ecran/quotidien-17.mjs) : « conv-carnet » (`notebook_read`, puis `notebook_edit` avec la révision lue).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -495,6 +496,24 @@ def _decider_public(corps, gestes, fait, outils):
     return _outil("browser_act", arguments, outils)
 
 
+# L'agent ajoute une cellule à un carnet Jupyter (kua/ecran/quotidien-17.mjs).
+CARNET = "analyse.ipynb"
+CELLULE_CARNET = "moyenne = total / 2  # CARNET-BANC"
+
+
+def _decider_carnet(corps, fait, outils):
+    if not fait:
+        return _outil("notebook_read", {"path": CARNET}, outils)
+    if fait > 1:
+        return _texte_simple("CARNET-FIN-BANC La cellule est ajoutée.")
+    lu = next((_texte(m) for m in reversed(corps.get("messages") or []) if m.get("role") == "tool"), "")
+    revision = re.search(r'"revision":\s*"([^"]+)"', lu)
+    if not revision:
+        return _texte_simple("CARNET-ILLISIBLE Le carnet ne se lit pas.")
+    return _outil("notebook_edit", {"path": CARNET, "action": "insert", "index": 2, "kind": "code",
+                                    "source": CELLULE_CARNET, "expected_revision": revision.group(1)}, outils)
+
+
 def _decider_conversation(corps, dossier, question):
     """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
     # Le dernier mot du message : une conversation citée avec « @ », jointe avant mon texte, porte aussi le sien.
@@ -524,6 +543,8 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("grep", {"pattern": MOT_CHERCHE}, outils)
         return _texte_simple("CHERCHE-BANC J'ai cherché.")
+    if nom == "carnet":
+        return _decider_carnet(corps, fait, outils)
     if nom == "navigateur":
         return _decider_navigateur(corps, question, fait, outils)
     if nom in ("public", "public-refus"):
