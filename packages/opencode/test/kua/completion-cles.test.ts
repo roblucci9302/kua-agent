@@ -303,17 +303,25 @@ describe("kua completion cles", () => {
   })
 
   test("un très long texte, même fait pour cela, se lit en un temps qui suit sa longueur", () => {
-    const duree = (lire: (texte: string) => unknown, texte: string) =>
-      Math.min(
-        ...[1, 2].map(() => {
-          const depart = performance.now()
-          lire(texte)
-          return performance.now() - depart
-        }),
-      )
-    /** Combien de fois plus de temps pour le second texte ; sous 10 ms, la mesure ne dit rien. */
-    const croissance = (lire: (texte: string) => unknown, court: string, long: string) =>
-      duree(lire, long) / Math.max(10, duree(lire, court))
+    const duree = (lire: (texte: string) => unknown, texte: string) => {
+      const depart = performance.now()
+      lire(texte)
+      return performance.now() - depart
+    }
+    /**
+     * Combien de fois plus de temps pour le second texte ; sous 10 ms, la mesure ne dit rien. Le passage le plus court est le
+     * vrai coût : une pause de la machine n'en ajoute qu'aux autres. Deux passages, et jusqu'à huit tant que le plafond
+     * est atteint : une lecture qui se rejoue l'atteint à tous les passages.
+     */
+    const croissance = (lire: (texte: string) => unknown, court: string, long: string, plafond: number) => {
+      let [petit, grand] = [Infinity, Infinity]
+      const rapport = () => grand / Math.max(10, petit)
+      for (let passage = 0; passage < 8 && (passage < 2 || rapport() >= plafond); passage++) {
+        petit = Math.min(petit, duree(lire, court))
+        grand = Math.min(grand, duree(lire, long))
+      }
+      return rapport()
+    }
     // Quatre fois plus long : quatre fois plus de temps ; seize, si la lecture se rejouait.
     const PLAFOND = 8
     const COURT = 15_000
@@ -324,7 +332,7 @@ describe("kua completion cles", () => {
     for (const motif of motifs)
       for (const [avant, apres] of [["", ""], ["password=", "!"], ["a://b?", " "]]) {
         const texte = (long: number) => avant + motif.repeat(Math.ceil(long / motif.length)) + apres
-        expect([avant + motif, croissance(zonesParLaForme, texte(COURT), texte(COURT * 4)) < PLAFOND]).toEqual([avant + motif, true])
+        expect([avant + motif, croissance(zonesParLaForme, texte(COURT), texte(COURT * 4), PLAFOND) < PLAFOND]).toEqual([avant + motif, true])
       }
     // Une adresse est bornée : le même nombre de signes, en adresses courtes ou longues, doit coûter autant.
     for (const parametre of [() => "&token=a1b2c3d4", (rang: number) => `&token=a1b2c3d4${1000 + rang}`]) {
@@ -332,7 +340,7 @@ describe("kua completion cles", () => {
         const une = `a://b?${Array.from({ length: combien }, (_, rang) => parametre(rang)).join("")} `
         return une.repeat(Math.ceil(100_000 / une.length))
       }
-      expect(croissance(zonesParLaForme, adresses(10), adresses(100))).toBeLessThan(4)
+      expect(croissance(zonesParLaForme, adresses(10), adresses(100), 4)).toBeLessThan(4)
     }
     // La mesure sait dire non.
     const auCarre = (texte: string) => {
@@ -340,7 +348,7 @@ describe("kua completion cles", () => {
       for (let ici = 0; ici < texte.length; ici += 10) for (let la = 0; la < texte.length; la++) somme += texte.charCodeAt(la)
       return somme
     }
-    expect(croissance(auCarre, "a".repeat(COURT), "a".repeat(COURT * 4))).toBeGreaterThan(PLAFOND)
+    expect(croissance(auCarre, "a".repeat(COURT), "a".repeat(COURT * 4), PLAFOND)).toBeGreaterThan(PLAFOND)
   }, 60_000)
 })
 

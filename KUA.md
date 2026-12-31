@@ -112,10 +112,25 @@ Ajouté :
   `BUN_CONFIG_VERBOSE_FETCH` sont retirées, et un serveur sur cette machine est joint sans proxy (`NO_PROXY`). Raison de
   chaque coupure : en-tête du fichier. Ses essais :
   `packages/kilo-vscode/tests/unit/kua/coupures.test.ts`.
+- `packages/opencode/src/kua/coupures-moteur.ts` (voie stricte) : le moteur pose lui-même les mêmes interrupteurs et les
+  mêmes adresses coupées, une variable contraire écrasée, même lancé à la main (`…/bin/kua run`). Premier import
+  (`kua_change`) de ses quatre programmes construits : `src/index.ts`, `src/cli/tui/worker.ts`,
+  `src/kilocode/session-export/worker.ts`, `src/kilocode/indexing-worker.ts`. Ni `KILO_CONFIG_CONTENT` ni fournisseur
+  n'est touché : à la main, ceux de l'utilisateur restent, par les SDK livrés seulement. Trois listes tenues égales : ce
+  module, `coupures.ts`, `kua/banc-public/coupures.json`. Essais : « kua coupures du moteur ».
+  Ce que ces variables ne couvrent pas est retiré : `src/kua/commandes-absentes.ts` remplace `upgrade`, `cloud` et `github`
+  (`src/index.ts`, `src/kilocode/cli/setup.ts`, `src/kilocode/commands.ts`), qui répondent « is not part of Kua » ;
+  `models --refresh` et `auth login` ne rechargent plus models.dev (`src/cli/cmd/models.ts`, `providers.ts`) ; `rg` est pris
+  à côté du moteur avant tout téléchargement (`packages/core/src/ripgrep/binary.ts`).
+  Ne marchent plus, par choix : les outils de Kilo qui visent un serveur local de Kilo par ces variables
+  (`script/dev-local.ts`, `packages/kilo-e2e`, essais « RealCli » de `packages/kilo-jetbrains`), que Kua n'utilise pas.
 - `.github/workflows/kua-observer-reseau.yml` et `kua/observer/` : sur un Mac de GitHub, qui joint quoi pendant une
   séance type de Kua (application d'un run de `kua-assembler.yml`). `seance.mjs` la joue avec les outils du banc
   `kua/ecran/mesurer-coque.mjs` : profil jetable, passerelle locale de `kua/passerelle/`, faux modèle `faux_modele.py`
   derrière elle, connexion d'une personne invitée, une demande, fermeture ; Kua n'a aucun réglage propre à l'outil.
+  Puis, capture ouverte, `moteur-a-la-main.mjs` lance le moteur de l'application par son chemin complet, sans aucune
+  coupure dans son environnement : il doit répondre et avoir été relevé comme programme de Kua (`moteur_a_la_main`).
+  L'étape « Verdict » écrit alors `(pass) kua moteur lancé à la main > …`, et `(fail) …` dans tout autre cas.
   `observer.sh` capture sur `pktap` (chaque paquet porte son programme), entre deux sentinelles (un `curl` vers
   `example.org`, qui doit paraître dans la capture avec son pid) ; `echantillonneur.py` relève les programmes et dit
   lesquels sont à Kua : l'arbre de processus, la variable jetable de la séance dans l'environnement (un orphelin passé
@@ -139,7 +154,7 @@ Ajouté :
   Aucune clé : un vrai modèle se joue par `kua-vrai-modele.yml` (plus bas).
   `faux_modele.py` note l'empreinte de l'autorisation reçue ; `--usage-sur-demande` (essais de la
   passerelle) ne rend l'usage d'un flux que s'il est demandé.
-  Essais sans réseau : `kua/observer/essais/test_*.py` (aussi dans `kua-essais.yml`).
+  Essais sans réseau : `kua/observer/essais/` (aussi dans `kua-essais.yml`).
 - `.github/workflows/kua-ecran.yml` et `kua/ecran/` : ouvre l'application d'un run de
   `kua-assembler.yml` sur un Mac de GitHub, joue un scénario de deux à cinq parcours du banc
   `mesurer-coque.mjs` (passerelle locale de `kua/passerelle/`, faux modèle de `kua/observer/` à la place du
@@ -1219,7 +1234,8 @@ Marqués `kua_change` :
   `test/server/httpapi-exercise/environment.ts`, `test/kilocode/sandbox/state.test.ts`,
   `permission/config-paths.test.ts`, `tool-shell-prompt.test.ts`, `cli/install-artifact.test.ts`,
   `test/cli/mcp-add.test.ts`, `test/cli/help/help-snapshots.test.ts` (et ses instantanés, fichier
-  sans marqueur), `test/project/project.test.ts`, `test/server/experimental-session-list.test.ts`,
+  sans marqueur ; `upgrade` et `github` n'y sont plus : commandes absentes de Kua), `test/kilocode/ts-check.test.ts` (son
+  faux vérificateur se dit prêt une fois l'arrêt écouté : dit avant, l'essai échouait de temps en temps), `test/project/project.test.ts`, `test/server/experimental-session-list.test.ts`,
   `project-init-git.test.ts`, `test/tool/recall.test.ts`, `skill.test.ts` ;
   `core/test/global.test.ts`, `project.test.ts` ; `kilo-sandbox/test/proxy.test.ts` ;
   `kilo-vscode/tests/unit/document-reader.test.ts`, `worktree-pool-home.test.ts`,
@@ -2338,3 +2354,5 @@ reconstruire et réassembler.
 - Bulles d'information : leur titre passe à la ligne au lieu d'être coupé. Écart `kua_change` : `kilo-ui/src/components/toast.css`.
 - Essais qui se gênaient selon l'ordre des fichiers : `tests/unit/auto-approve.test.ts` et `tests/unit/legacy-migration/path.test.ts`,
   de Kilo, rendent maintenant ce qu'ils remplacent (`kua_change`). Ordre imposé par `tests/unit/kua/essais-entre-eux.test.ts`.
+- Gestionnaire d'agents : « Continue in Cloud » n'est ni proposé ni écouté (essais `tests/unit/kua/sans-nuage-amont.test.ts`). Écarts `kua_change` :
+  `webview-ui/agent-manager/ProjectSidebarBody.tsx`, `src/agent-manager/AgentManagerProvider.ts`.

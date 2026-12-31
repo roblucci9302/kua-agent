@@ -77,6 +77,14 @@ class Rattachement(unittest.TestCase):
         _, kua = self.suivre({**self.AVANT, 100: (60, 50, EXE + " --open-url y"), 400: (60, 50, "node seance.mjs")})
         self.assertEqual(kua, {100})
 
+    def test_le_moteur_lance_a_la_main_par_l_outil_est_a_kua_avec_ses_programmes(self):
+        # Vu d'abord sous le nom de l'outil qui le lance, puis comme le moteur ; sans la marque, son chemin suffit.
+        outil = {400: (60, 50, "node seance.mjs")}
+        moteur = APP + "/Contents/Resources/app/extensions/kua.agent/bin/kua run --model banc/banc-modele x"
+        _, kua = self.suivre({**self.AVANT, **outil, 401: (400, 50, "node seance.mjs")},
+                             {**self.AVANT, **outil, 401: (400, 50, moteur), 402: (401, 50, "/usr/bin/git status")})
+        self.assertEqual(kua, {401, 402})
+
     def test_orphelin_sans_rien_qui_le_rattache(self):
         categories, kua = self.suivre({**self.AVANT, 500: (1, 500, "/usr/bin/curl https://exemple.test")})
         self.assertNotIn(500, kua)

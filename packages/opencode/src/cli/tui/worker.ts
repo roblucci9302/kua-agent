@@ -1,3 +1,4 @@
+import "@/kua/coupures-moteur" // kua_change: en premier, avant qu'un module ne fige ses adresses
 import { Server } from "@/server/server"
 import { InstanceRuntime } from "@/project/instance-runtime"
 import { Rpc } from "@/util/rpc"

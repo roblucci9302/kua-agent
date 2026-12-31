@@ -1,3 +1,4 @@
+import "@/kua/coupures-moteur" // kua_change: en premier, avant qu'un module ne fige ses adresses
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
 // kilocode_change - upstream account console intentionally omitted; KiloCli registers `kilo console` for local settings
@@ -21,7 +22,6 @@ import {
   DebugCommand,
   ExportCommand,
   GenerateCommand,
-  GithubCommand,
   ImportCommand,
   McpCommand,
   ModelsCommand,
@@ -33,9 +33,9 @@ import {
   SessionCommand,
   StatsCommand,
   UninstallCommand,
-  UpgradeCommand,
   waitForLazyCommands,
 } from "@/kilocode/cli/lazy-commands"
+import { GithubCommand, UpgradeCommand } from "@/kua/commandes-absentes" // kua_change: services de l'amont
 // kilocode_change end
 
 const args = hideBin(process.argv)

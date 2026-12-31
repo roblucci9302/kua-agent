@@ -3,7 +3,8 @@ name: Kua - observer le reseau (macOS x64)
 # Seance type de Kua sur un Mac de GitHub : qui joint quoi, programme par programme (tcpdump sur
 # pktap). Kua (application assemblee par kua-assembler.yml) parle a la passerelle locale de
 # kua/passerelle/, derriere laquelle un faux modele lui fait ecrire un fichier et lancer une
-# commande ; la connexion est celle d'une personne invitee. Trois verdicts : rien d'autre joint
+# commande ; la connexion est celle d'une personne invitee. L'application fermee, son moteur est
+# lance a la main, sans aucune coupure dans son environnement, et doit repondre. Trois verdicts : rien d'autre joint
 # (vert), un site inattendu, ou pas pu verifier (rouges, message distinct). Code : kua/observer/.
 # Aucune cle : un vrai modele se joue par kua-vrai-modele.yml.
 # Lancement a la main uniquement.
@@ -68,6 +69,7 @@ jobs:
         run: |
           bash -n kua/observer/observer.sh
           node --check kua/observer/seance.mjs
+          node --test kua/observer/essais/moteur-a-la-main.test.mjs
           for f in kua/observer/*.py kua/observer/essais/*.py; do
             python3 -I -m py_compile "${f}"
           done

@@ -660,7 +660,7 @@ export class AgentManagerProvider implements Disposable {
     if (m.type === "agentManager.promoteSession") return this.onPromoteSession(m.sessionId)
     if (m.type === "agentManager.addSessionToWorktree") return this.onAddSessionToWorktree(m.worktreeId, m.sessionId)
     if (m.type === "agentManager.forkSession") return this.onForkSession(m.sessionId, m.worktreeId, m.messageId)
-    if (m.type === "agentManager.continueInCloud") return this.onContinueInCloud(m)
+    // kua_change: « agentManager.continueInCloud » n'est pas écouté, le service en ligne de l'amont est coupé
     if (m.type === "agentManager.closeSession") return this.onCloseSession(m.sessionId)
   }
 

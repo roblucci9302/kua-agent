@@ -1,6 +1,7 @@
 import { EOL } from "os"
 import { Effect } from "effect"
 import { ModelsDev } from "@opencode-ai/core/models-dev"
+import { Flag } from "@opencode-ai/core/flag/flag" // kua_change
 import { effectCmd, fail } from "../effect-cmd"
 import { UI } from "../ui"
 import { ProviderV2 } from "@opencode-ai/core/provider"
@@ -25,7 +26,11 @@ export const ModelsCommand = effectCmd({
       }),
   handler: Effect.fn("Cli.models")(function* (args) {
     const { Provider } = yield* Effect.promise(() => import("@/provider/provider"))
-    if (args.refresh) {
+    // kua_change start: la liste est livrée avec Kua, models.dev n'est pas joint
+    if (args.refresh && Flag.KILO_DISABLE_MODELS_FETCH) {
+      UI.println("The model list ships with Kua and is not refreshed online.")
+    } else if (args.refresh) {
+      // kua_change end
       yield* ModelsDev.Service.use((s) => s.refresh(true))
       UI.println(UI.Style.TEXT_SUCCESS_BOLD + "Models cache refreshed" + UI.Style.TEXT_NORMAL)
     }

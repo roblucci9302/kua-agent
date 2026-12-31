@@ -265,6 +265,7 @@ COMMANDES_KUA = {
     501: APP + "/Contents/Frameworks/Kua Helper.app/Contents/MacOS/Kua Helper --type=utility",
     502: APP + "/Contents/Resources/app/extensions/kua.agent/bin/kua serve --port 0",
     503: "/bin/bash -c curl",
+    504: APP + "/Contents/Resources/app/extensions/kua.agent/bin/kua run --model banc/banc-modele x",
 }
 CATEGORIES = {0: "hors", 1: "macos", 300: "macos", 310: "macos", 502: "marque"}
 AUCUNE_PERTE = "tcpdump: listening on pktap,en0\n10 packets captured\n10 packets received by filter\n0 packets dropped by kernel\n"
@@ -311,6 +312,13 @@ class Verdict(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("INATTENDU : api.kilo.ai, par kua", lire("verdict.txt"))
         self.assertEqual(lire("domaines-kua.txt"), "api.kilo.ai\n")
+
+    def test_le_moteur_lance_a_la_main_par_l_outil_est_juge_comme_kua(self):
+        # Né de l'outil, il a pu être vu « hors » avant de devenir le moteur : sa place parmi ceux de Kua l'emporte.
+        code, lire = self.jouer(sentinelles() + joint((504, "kua"), "203.0.113.20", "us.i.posthog.com"),
+                                kua=(501, 502, 503, 504), categories={**CATEGORIES, 504: "hors"})
+        self.assertEqual(code, 1)
+        self.assertIn("INATTENDU : us.i.posthog.com, par kua", lire("verdict.txt"))
 
     def test_un_site_de_kua_aussi_joint_par_macos_n_est_pas_excuse(self):
         code, lire = self.jouer(sentinelles() + joint(BOUTIQUE, "203.0.113.9", "github.com", port=52001)

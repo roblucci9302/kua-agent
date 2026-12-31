@@ -1,3 +1,4 @@
+import "@/kua/coupures-moteur" // kua_change: en premier, avant qu'un module ne fige ses adresses
 import { Config } from "./config"
 import { Chunker } from "./worker/chunks"
 import { handleEvent } from "./worker/handlers"
