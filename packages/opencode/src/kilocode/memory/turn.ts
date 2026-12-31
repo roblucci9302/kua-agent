@@ -14,7 +14,6 @@ import type { SessionID } from "@/session/schema"
 import type { SessionSummary } from "@/session/summary"
 import { KiloSession } from "@/kilocode/session"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
-import { estAnnexe } from "@/kua/annexe" // kua_change
 import { MemoryModel, MemorySession } from "./ports"
 
 const log = Log.create({ service: "memory.lifecycle" })
@@ -82,12 +81,6 @@ export namespace MemoryLifecycle {
           const ctx = yield* InstanceState.context
           const enabled = yield* KiloSessionPrompt.memoryToolEnabled({ ctx })
           if (!enabled) return
-          // kua_change: start - a side conversation does not feed the memory of the project
-          const session = yield* input.sessions
-            .get(evt.properties.sessionID)
-            .pipe(Effect.orElseSucceed(() => undefined))
-          if (estAnnexe(session?.permission)) return
-          // kua_change: end
           yield* MemoryTurn.close({
             sessionID: evt.properties.sessionID,
             // A superseded turn handed off to a queued follow-up after draining

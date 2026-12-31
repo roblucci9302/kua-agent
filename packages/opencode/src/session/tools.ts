@@ -42,8 +42,6 @@ import { offrir } from "@/kua/carnets" // kua_change
 import { gardeDeLAppel } from "@/kua/secrets" // kua_change
 import { noterLAccord } from "@/kua/secrets-projet" // kua_change
 import { racine } from "@/kua/pages" // kua_change: M12c-2
-import { estAnnexe, Lecteur } from "@/kua/annexe" // kua_change
-import { isBuiltin } from "@/kilocode/sandbox/network" // kua_change
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
 const MCP_RESOURCE_TOOLS = {
@@ -108,14 +106,6 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   const restricted = yield* SandboxPolicy.networkRestricted(input.session.id) // kilocode_change
   const sandboxed = (yield* SandboxPolicy.status(input.session.id)).enabled // kilocode_change
   const conversation = yield* racine(sessions, input.session) // kua_change: M12c-2, sub-agents share the sites accepted there
-  // kua_change: start - which files the search of a side conversation may show
-  const annexe = estAnnexe(input.session.permission)
-  const lecteur = annexe
-    ? new Lecteur(
-        KiloSessionPrompt.lisibles({ agents, sessions, origins: permissionOrigins, agent: input.agent, session: input.session }),
-      )
-    : undefined
-  // kua_change: end
   const context = (args: Record<string, unknown>, options: ToolExecutionOptions): Tool.Context => {
     const extra = {
       model: input.model,
@@ -126,7 +116,6 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       sandboxEscalation: false,
       conversation, // kua_change: M12c-2
       accords: new Accords(), // kua_change: M12c-a, what the user clicked on for this very call
-      lecteur, // kua_change
     }
     // kua_change: M12b-3b, a click on the editor settings opens the sandbox to those files only
     return accorderLEditeur({
@@ -217,7 +206,6 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   })
   // kua_change: the notebook tools, only where there is a notebook to work on
   for (const item of yield* offrir(connus, { conversation, messages: input.messages })) {
-    if (annexe && !isBuiltin(item)) continue // kua_change: a tool added under the name `read` is not ours to trust there
     const base = ToolJsonSchema.fromTool(item)
     const schema = ProviderTransform.schema(input.model, base)
     tools[item.id] = tool({

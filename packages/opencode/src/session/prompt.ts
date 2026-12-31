@@ -104,8 +104,7 @@ import { Goal } from "@/kilocode/session/goal/runner" // kilocode_change
 import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
 import { suivreLAvance } from "@/kua/avance" // kua_change
-import { avecListes, refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
-import { consignes, estAnnexe, gesteDe, messageDeRefus, sansAccords, type Geste } from "@/kua/annexe" // kua_change
+import { refuse, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { KuaAutorisations } from "@/kua/autorisations" // kua_change: M12b-2
 import * as KuaLignes from "@/kua/lignes" // kua_change: M12b-3a
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
@@ -204,19 +203,6 @@ export const layer = Layer.effect(
     const database = yield* Database.Service
     const cache = Option.getOrUndefined(yield* Effect.serviceOption(RepositoryCache.Service)) // kilocode_change
     const { db } = database
-    // kua_change: start - a side conversation only reads: what does not go through its tools is refused before anything is written
-    const refuserSiAnnexe = Effect.fn("SessionPrompt.refuserSiAnnexe")(function* (sessionID: SessionID, geste: Geste) {
-      const session = yield* sessions.get(sessionID).pipe(Effect.orElseSucceed(() => undefined))
-      if (!estAnnexe(session?.permission)) return
-      const error = new NamedError.Unknown({ message: messageDeRefus(geste) })
-      yield* events.publish(
-        Session.Event.Error,
-        { sessionID, error: error.toObject() },
-        { metadata: { phase: "admission" } },
-      )
-      throw error
-    })
-    // kua_change: end
     // kilocode_change start
     const ops = Effect.fn("SessionPrompt.ops")(function* (sessionID: SessionID) {
       return {
@@ -416,22 +402,6 @@ export const layer = Layer.effect(
       msgs: SessionV1.WithParts[]
     }) {
       const { task, model, lastUser, sessionID, session, msgs } = input
-      // kua_change: start - written over a message already there, a sub-task gets here without `prompt`; it becomes plain text
-      if (estAnnexe(session.permission)) {
-        const text = messageDeRefus("sousTache")
-        const error = new NamedError.Unknown({ message: text })
-        yield* events.publish(Session.Event.Error, { sessionID, error: error.toObject() })
-        yield* sessions.updatePart({
-          id: task.id,
-          messageID: task.messageID,
-          sessionID,
-          type: "text",
-          text,
-          synthetic: true,
-        } satisfies SessionV1.TextPart)
-        return
-      }
-      // kua_change: end
       const ctx = yield* InstanceState.context
       const promptOps = yield* ops(sessionID) // kilocode_change
       const { task: taskTool } = yield* registry.named()
@@ -1495,10 +1465,6 @@ export const layer = Layer.effect(
       provenance?: Provenance, // kua_change
     ) => Effect.Effect<SessionV1.WithParts, Image.Error> = Effect.fn("SessionPrompt.prompt")(
       function* (input: PromptInput, prior?: KiloSessionControl.Ticket, provenance?: Provenance) { // kua_change
-        // kua_change: start
-        const geste = gesteDe(input.parts)
-        if (geste) yield* refuserSiAnnexe(input.sessionID, geste)
-        // kua_change: end
         const background = KiloSessionControl.background(input.parts)
         // kilocode_change - a real user message takes priority over an active goal
         // for its turn but must not pause the goal; the goal loop resumes after it.
@@ -1526,7 +1492,7 @@ export const layer = Layer.effect(
         for (const [t, enabled] of Object.entries(input.tools ?? {})) {
           permissions.push({ permission: t, action: enabled ? "allow" : "deny", pattern: "*" })
         }
-        if (permissions.length > 0 && !estAnnexe(session.permission)) { // kua_change: `tools` opens nothing in a side conversation
+        if (permissions.length > 0) {
           // kilocode_change start - preserve inherited task restrictions while refreshing prompt tool toggles
           const merged = KiloSessionPrompt.mergeToolPermissions({
             existing: session.permission ?? [],
@@ -1608,7 +1574,7 @@ export const layer = Layer.effect(
       const ctx = yield* InstanceState.context
       let structured: unknown
       let step = 0
-      const session = sansAccords(yield* sessions.get(sessionID).pipe(Effect.orDie)) // kua_change: `sansAccords`
+      const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
 
       while (true) {
         if (yield* control.paused(sessionID)) break // kua_change: stopped by a refusal in the family, no further model call
@@ -1766,18 +1732,14 @@ export const layer = Layer.effect(
           continue
         }
 
-        const trouve = yield* agents.get(lastUser.agent) // kua_change: named, `agent` comes below
-        if (!trouve) { // kua_change
+        const agent = yield* agents.get(lastUser.agent)
+        if (!agent) {
           const available = (yield* agents.list()).filter((a) => !a.hidden).map((a) => a.name)
           const hint = available.length ? ` Available agents: ${available.join(", ")}` : ""
           const error = new NamedError.Unknown({ message: `Agent not found: "${lastUser.agent}".${hint}` })
           yield* events.publish(Session.Event.Error, { sessionID, error: error.toObject() })
           throw error
         }
-        // kua_change: start - what the main conversation refuses is hidden from its side conversation too
-        const refusEnPlus = yield* KiloSessionPrompt.deLaPrincipale({ agents, sessions, agent: trouve, session })
-        const agent = avecListes(trouve, refusEnPlus)
-        // kua_change: end
         const maxSteps = agent.steps ?? Infinity
         const isLastStep = step >= maxSteps
         msgs = yield* SessionReminders.apply({ messages: msgs, agent, session }).pipe(
@@ -1892,7 +1854,7 @@ export const layer = Layer.effect(
 
           // kilocode_change start - persistently prune stale tool outputs when payload is already large
           const [skills, env, mem, instructions, mcpInstructions] = yield* Effect.all([
-            estAnnexe(session.permission) ? Effect.succeed(undefined) : sys.skills(agent), // kua_change: no skill there
+            sys.skills(agent),
             sys.environment(model, lastUser.editorContext), // kilocode_change
             KiloSessionPrompt.memoryInject({ ctx, sessionID, record: step === 1, cache: memoryCache }), // kilocode_change
             instruction.system().pipe(Effect.orDie),
@@ -1921,7 +1883,6 @@ export const layer = Layer.effect(
             ...instructions,
             ...(mcpInstructions ? [mcpInstructions] : []),
             ...(skills ? [skills] : []),
-            ...consignes(session.permission, refusEnPlus), // kua_change: what a side conversation can do
           ]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
@@ -2180,7 +2141,6 @@ export const layer = Layer.effect(
     const shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError> = Effect.fn(
       "SessionPrompt.shell",
     )(function* (input: ShellInput) {
-      yield* refuserSiAnnexe(input.sessionID, "commande") // kua_change
       const ready = yield* Latch.make()
       return yield* state.startShell(
         input.sessionID,
@@ -2452,7 +2412,6 @@ export const layer = Layer.effect(
     // kilocode_change end
 
     const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInput) {
-      yield* refuserSiAnnexe(input.sessionID, "commande") // kua_change: all of them, `/goal` included
       if (input.command === "goal") return yield* goals.command(input) // kilocode_change
       const ticket = yield* control.begin(input.sessionID, false) // kilocode_change
       yield* Effect.logInfo("command", {

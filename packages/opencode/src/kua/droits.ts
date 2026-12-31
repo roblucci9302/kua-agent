@@ -4,7 +4,6 @@
 // et à ajouter des refus aux sous-agents (`KiloTask.inherited`). Tout ce qui décide passe par ici. Les deux listes ne se
 // mettent jamais à la suite l'une de l'autre : la dernière règle gagne, un `allow` du projet effacerait un refus. Un essai
 // lit les sources et refuse un nouveau lecteur direct (`projet-lecteurs.test.ts`).
-import { fermesALAnnexe } from "@/kua/annexe"
 import { Permission } from "@/permission"
 
 export interface Droits {
@@ -34,21 +33,12 @@ export function pourDemander(agent: Porteur) {
   return { ruleset: regles, projet }
 }
 
-/** L'agent, avec des listes de plus, qui ne peuvent que demander ou refuser. La première place reste celle du projet. */
-export function avecListes<A extends Porteur>(agent: A, listes: readonly Permission.Ruleset[]): A {
-  if (!listes.length) return agent
-  const { regles, projet } = droits(agent)
-  const [duProjet = [], ...autres] = projet
-  return { ...agent, droits: { regles, projet: [duProjet, ...autres, ...listes] } }
-}
-
-/** Les outils à cacher au modèle : ceux que l'utilisateur ferme, ceux que le projet ferme, et ceux d'une annexe. */
+/** Les outils à cacher au modèle : ceux que l'utilisateur ferme, et ceux que le projet ferme. */
 export function caches(outils: string[], agent: Porteur, session: Permission.Ruleset = []) {
   const { regles, projet } = droits(agent)
   return new Set([
     ...Permission.disabled(outils, Permission.merge(regles, session)),
     ...projet.flatMap((liste) => [...Permission.disabled(outils, liste)]),
-    ...fermesALAnnexe(outils, session),
   ])
 }
 
