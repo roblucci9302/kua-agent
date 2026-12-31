@@ -64,7 +64,7 @@ Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit
 Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, une question à choix, la correction si elle
 est choisie), « conv-plan-choix » (une question à choix, puis le plan écrit avec la réponse reçue), « conv-conflit » (un
 changement enregistré dans une copie de travail) et la mise à jour de cette copie, reconnue sans mot de scénario.
-Douzième série (kua/ecran/quotidien-12.mjs) : « conv-recherche » (`websearch`, puis un texte).
+Douzième série (kua/ecran/quotidien-12.mjs) : « conv-recherche » (`websearch`, puis un texte) ; et les pages à désigner (PAGES_HTML).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -1237,6 +1237,20 @@ class Etat:
             return {"requetes": self.requetes, "requetes_outils": self.requetes_outils, "fin": self.fin}
 
 
+# L'élément à désigner dans le navigateur de Kua (kua/ecran/quotidien-12.mjs) : il couvre la page, un clic au milieu le
+# prend quelle que soit la taille du panneau. Témoin : un paragraphe à la place du bouton.
+def _page_a_designer(element):
+    return ('<!doctype html><meta charset="utf-8"><title>Page du banc</title>'
+            '<style>body{margin:0}button,p{position:fixed;inset:0;width:100%;height:100%;margin:0;font-size:32px}</style>'
+            + element)
+
+
+PAGES_HTML = {
+    "/page-element-du-banc": _page_a_designer('<button id="kua-bouton-banc" type="button">Bouton du banc</button>'),
+    "/page-element-du-banc-temoin": _page_a_designer('<p id="kua-texte-banc">Texte du banc</p>'),
+}
+
+
 def _gestionnaire(etat):
     class Gestionnaire(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -1262,6 +1276,9 @@ def _gestionnaire(etat):
                 # Notée avant d'être servie : qui a reçu la page la trouve au journal.
                 etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
                 self._envoyer(200, PAGES[self.path], "text/plain; charset=utf-8")
+            elif self.path in PAGES_HTML:
+                etat.noter({"horodatage": time.time(), "chemin": self.path, "page": self.path})
+                self._envoyer(200, PAGES_HTML[self.path], "text/html; charset=utf-8")
             elif self.path == "/etat":
                 self._envoyer(200, json.dumps(etat.vue()))
             elif self.path.rstrip("/").endswith("/models"):

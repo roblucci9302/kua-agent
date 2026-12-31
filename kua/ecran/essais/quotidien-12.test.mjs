@@ -68,3 +68,42 @@ test("recherche : les scénarios jouent le mode, et un témoin chacun", () => {
   assert.deepEqual(modes("quotidien-12-recherche"), [RECHERCHE, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-12-recherche"), [`${RECHERCHE}-temoin`, "agent-refus"]);
 });
+
+const ELEMENT = "agent-designer-element";
+
+test("élément : le mode, son témoin qui ne change que la page, et la ligne en écart", () => {
+  for (const [mode, temoin] of [[ELEMENT, false], [`${ELEMENT}-temoin`, true]]) {
+    assert.ok(banc.MODES.includes(mode), mode);
+    assert.equal(banc.MODES_AGENT[mode].temoin, temoin, mode);
+  }
+  assert.deepEqual(q12.LIGNES_TEMOIN[ELEMENT], ["l'élément que je désigne est joint à ma demande"]);
+  assert.ok(lire("..", "quotidien-12.mjs").includes("juger(LIGNES_TEMOIN[ELEMENT][0]"));
+  assert.notEqual(q12.pageDuBanc(false), q12.pageDuBanc(true));
+  const fauxModele = lire("..", "..", "observer", "faux_modele.py");
+  for (const texte of [q12.pageDuBanc(false), q12.pageDuBanc(true), q12.BOUTON_BANC, q12.TEXTE_BANC]) assert.ok(fauxModele.includes(texte), texte);
+});
+
+test("élément : le banc emploie le réglage, les libellés et les classes de Kua", () => {
+  assert.ok(source("kilo-vscode", "src", "extension.ts").includes('getConfiguration("kilo-code.new.experimental").get("browserAutomation"'));
+  const fr = source("kilo-vscode", "webview-ui", "agent-manager", "i18n", "fr.ts");
+  for (const [cle, texte] of Object.entries(q12.LIBELLES)) assert.ok(fr.includes(`"agentManager.browser.${cle}": ${JSON.stringify(texte)}`), cle);
+  const vue = source("kilo-vscode", "webview-ui", "browser", "BrowserPanel.tsx");
+  for (const classe of ["am-browser-url", "am-browser-inspect", "am-browser-toolbar"]) assert.ok(vue.includes(classe), classe);
+  assert.ok(source("kilo-vscode", "webview-ui", "browser", "StreamViewport.tsx").includes('class="am-browser-stream" data-ready="false"'));
+});
+
+test("élément : ce qui est joint se lit à son repère, ce que l'agent reçoit doit le porter avec mon mot", () => {
+  assert.equal(q12.elementJoint(["Navigateur intégré (1) button#kua-bouton-banc"]), "kua-bouton-banc");
+  assert.equal(q12.elementJoint(["Navigateur intégré (1) #kua-texte-banc"]), "kua-texte-banc");
+  assert.equal(q12.elementJoint([]), "aucun");
+  const recu = `## Browser Feedback\n\n- #kua-bouton-banc\n\n${q12.MOT}`;
+  assert.equal(q12.etatRecu(recu, q12.BOUTON_BANC), q12.RECU_ENTIER);
+  assert.equal(q12.etatRecu(q12.MOT, q12.BOUTON_BANC), "référence : non, élément joint : non, mon mot : oui");
+  assert.equal(q12.etatRecu(recu, "aucun"), "référence : oui, élément joint : non, mon mot : oui");
+});
+
+test("élément : les scénarios jouent le mode, et un témoin chacun", () => {
+  const modes = (nom) => JSON.parse(lire("..", "scenarios", `${nom}.json`)).etapes.map((e) => e.mode);
+  assert.deepEqual(modes("quotidien-12-element"), [ELEMENT, "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-12-element"), [`${ELEMENT}-temoin`, "agent-refus"]);
+});

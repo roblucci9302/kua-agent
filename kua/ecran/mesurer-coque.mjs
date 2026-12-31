@@ -5646,10 +5646,11 @@ installerQuotidien11({
   EchecDemarrage, DOC_AGENT, SELECTEUR_FIL,
 });
 
-// --- Recherche sur le web (quotidien-12.mjs) -------------------------------------------------------------------------
+// --- Recherche sur le web et élément désigné (quotidien-12.mjs) -------------------------------------------------------------------------
 installerQuotidien12({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
-  ligne, attendreCondition, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
+  ouvrirGestionnaire, cliquerDansLePanneau, reglerProfil,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
