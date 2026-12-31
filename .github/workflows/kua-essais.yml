@@ -183,6 +183,7 @@ jobs:
       ESSAIS_MOTEUR: >-
         ./test/kua/sans-npm.test.ts
         ./test/kua/sonde-reseau.test.ts
+        ./test/kua/coupures-moteur.test.ts
         ./test/kua/connexion.test.ts
         ./test/kua/arriere-surveillance.test.ts
         ./test/provider/provider.test.ts
@@ -351,10 +352,11 @@ jobs:
         ./test/kilocode/skills/inject.test.ts
         ./test/kilocode/ts-check.test.ts
         ./test/kilocode/workflows-migrator.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "173"
+      FICHIERS_MOTEUR_ATTENDUS: "174"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
         kua/sans-npm : installation refusée sans accès réseau >=9
         kua/sonde-reseau : présence d'une interface active >=8
+        kua coupures du moteur >=5
         kua connexion moteur >=7
         kua connexion isolement >=1
         kua surveillance d'une commande >=3
