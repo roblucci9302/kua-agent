@@ -2030,6 +2030,18 @@ Marqués `kua_change` :
   pas caché. Les erreurs de console ne disent pas quel cadre les a écrites : aucune ne sort d'un site public ; sur une
   application locale, celles d'un cadre d'un autre site passent. Une touche envoyée quand le focus est dans un cadre rangé
   dans un composant web fermé n'est pas refusée. Le port reste ouvert tant que tourne le Chrome relancé, même outils fermés ; ce relancement perd les formulaires et la connexion de toutes les pages ouvertes.
+- **Conversation annexe, côté moteur** : une question posée à côté d'une conversation principale. Elle garde trois outils,
+  `read`, `grep` et `glob`, et n'a jamais plus de droits que sa principale, relus à chaque demande. Essais :
+  `opencode/test/kua/annexe.test.ts`.
+  Une règle de droits la marque et nomme sa principale ; le moteur la conserve, copie comprise. Ses propres règles peuvent
+  refuser ou demander, pas permettre. Les commandes, les objectifs, les ressources des serveurs MCP et les sous-tâches y sont
+  refusés, et l'écran l'apprend. Sa recherche ne montre que les fichiers qu'elle peut lire sans accord, et dit combien elle
+  en écarte. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne relève pas les changements du projet, ne
+  nourrit pas sa mémoire et ne reçoit pas la liste des skills. Une conversation ordinaire ne change pas.
+  Ajouté : `opencode/src/kua/annexe.ts`. Modifié (`kua_change`), sous `opencode/src/` : `kilocode/session/prompt.ts`,
+  `kilocode/memory/turn.ts`, `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/tools.ts`,
+  `tool/grep.ts` ; et `kua/droits.ts`.
+  Pas encore : le contexte de la principale, et l'écran.
 - **Carnets Jupyter, lire et modifier** : `notebook_read` et `notebook_edit` suivent les règles des autres fichiers. Essais :
   `opencode/test/kua/carnets.test.ts` et `kilo-vscode/tests/unit/kua/carnets.test.ts`.
   Offerts sans réglage dans un projet qui contient un carnet, ou dans une conversation qui cite Jupyter ou `.ipynb` ; une fois

@@ -38,6 +38,7 @@ import { Suggestion } from "@/kilocode/suggestion"
 import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
+import { estAnnexe } from "@/kua/annexe" // kua_change
 import { pourDemander } from "@/kua/droits" // kua_change: M12b-2
 import { lireLaPerte } from "@/kua/fin-annoncee" // kua_change
 import { KuaRefus } from "@/kua/refus-famille" // kua_change
@@ -141,8 +142,14 @@ const layer = Layer.effect(
       // Pre-capture snapshot before the LLM stream starts. The AI SDK
       // may execute tools internally before emitting start-step events,
       // so capturing inside the event handler can be too late.
+      // kua_change: start - a side conversation writes nothing: what changes meanwhile is the work of the main one, not its own
+      const conversation = yield* session.get(input.sessionID).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+      const track: typeof snapshot.track = estAnnexe(conversation?.permission)
+        ? () => Effect.succeed(undefined)
+        : snapshot.track
+      // kua_change: end
       // kilocode_change start - pass turn context for slow-snapshot UI/policy handling
-      const initialSnapshot = yield* snapshot.track({
+      const initialSnapshot = yield* track({ // kua_change
         sessionID: input.sessionID,
         messageID: input.assistantMessage.id,
         snapshotInitialization: input.snapshotInitialization,
@@ -644,7 +651,7 @@ const layer = Layer.effect(
             ctx.stepStartDate = Date.now()
             ctx.step = { reasoning: false, text: false, tool: false }
             if (!ctx.snapshot)
-              ctx.snapshot = yield* snapshot.track({
+              ctx.snapshot = yield* track({ // kua_change
                 sessionID: ctx.sessionID,
                 messageID: ctx.assistantMessage.id,
                 snapshotInitialization: input.snapshotInitialization,
@@ -676,7 +683,7 @@ const layer = Layer.effect(
               )
             // kilocode_change end
             // kilocode_change start - pass turn context for slow-snapshot UI/policy handling
-            const completedSnapshot = yield* snapshot.track({
+            const completedSnapshot = yield* track({ // kua_change
               sessionID: ctx.sessionID,
               messageID: ctx.assistantMessage.id,
               snapshotInitialization: input.snapshotInitialization,

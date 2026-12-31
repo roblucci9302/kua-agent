@@ -4,6 +4,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import * as KiloGrep from "@/kilocode/tool/grep-signal-controls" // kilocode_change
+import { trier } from "@/kua/annexe" // kua_change
 import { assertExternalDirectoryEffect } from "./external-directory"
 import DESCRIPTION from "./grep.txt"
 import * as Tool from "./tool"
@@ -92,10 +93,12 @@ export const GrepTool = Tool.define(
           }))
 
           const truncated = result.truncated // kilocode_change
-          const final = rows
-          if (final.length === 0) return empty
+          // kua_change: start - a side conversation sees no line of a file it may not read; an ordinary search is unchanged
+          const { lignes: final, note } = yield* trier(ctx.extra?.["lecteur"], rows, ins.worktree)
+          if (final.length === 0) return { ...empty, output: [empty.output, ...note].join("\n") }
 
-          const total = rows.filter((row) => !row.context).length // kilocode_change
+          const total = final.filter((row) => !row.context).length // kilocode_change
+          // kua_change: end
           const hasMore = truncated // kilocode_change
           const output = [`Found ${total} matches${hasMore ? " (more matches available)" : ""}`]
 
@@ -113,7 +116,7 @@ export const GrepTool = Tool.define(
             output.push("")
             output.push(KiloGrep.limitNotice(limit)) // kilocode_change
           }
-          output.push(...KiloGrep.notices(rows)) // kilocode_change
+          output.push(...KiloGrep.notices(final), ...note) // kilocode_change // kua_change: `final`, `note`
           if (result.partial) output.push("", "(Some paths were inaccessible.)") // kilocode_change
 
           return {

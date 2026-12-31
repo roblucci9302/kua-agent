@@ -45,6 +45,7 @@ import { SessionExport } from "@/kilocode/session-export"
 import * as SandboxPolicy from "@/kilocode/sandbox/policy"
 import { carryForkDiff } from "@/kilocode/session-portability/cumulative-diff" // kilocode_change
 // kilocode_change end
+import { garderLaMarque, reglesDeLaCopie } from "@/kua/annexe" // kua_change
 import { Effect, Layer, Option, Context, Schema, Types } from "effect"
 import { NonNegativeInt, optionalOmitUndefined } from "@opencode-ai/core/schema"
 import { AbsolutePath } from "@opencode-ai/core/schema" // kilocode_change
@@ -869,6 +870,7 @@ export const layer: Layer.Layer<
         workspaceID: original.workspaceID,
         title,
         metadata: structuredClone(original.metadata),
+        permission: reglesDeLaCopie(original.permission), // kua_change: the copy of a side conversation stays one
         model, // kilocode_change - preserve the model + variant active at the fork point
         sourceID: input.sessionID, // kilocode_change - forks preserve initialized confinement
         sandboxFallback, // kilocode_change - seed confinement from the source session's original directory
@@ -934,7 +936,11 @@ export const layer: Layer.Layer<
           share: info.share === null ? undefined : info.share ? { ...current.share, ...info.share } : current.share,
           summary: info.summary === null ? undefined : (info.summary ?? current.summary),
           revert: info.revert === null ? undefined : (info.revert ?? current.revert),
-          permission: info.permission === null ? undefined : (info.permission ?? current.permission),
+          // kua_change: a side conversation stays one, of the same main conversation, whatever is written over its rules
+          permission: garderLaMarque(
+            current.permission,
+            info.permission === null ? undefined : (info.permission ?? current.permission),
+          ),
         } as Info
         next.metadata = GoalState.project(sessionID, next.metadata) // kilocode_change
         yield* events.publish(SessionV1.Event.Updated, { sessionID, info: next })

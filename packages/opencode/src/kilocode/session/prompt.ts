@@ -33,6 +33,7 @@ import { KilocodeSystemPrompt } from "@/kilocode/system-prompt"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
 import { consumeAutoTitle, markAutoTitle } from "@/kilo-sessions/rename-adoptions"
 import { reglesDuCarnet } from "@/kua/carnets-regles" // kua_change: Jupyter notebooks
+import { refusDeLaPrincipale, sansAccords } from "@/kua/annexe" // kua_change: side conversations
 import { droits, sansProjet } from "@/kua/droits" // kua_change: M12b-2
 import { estDuMoteur } from "@/kua/sans-carte" // kua_change: M12c-c, a rule the user wrote is no copy of ours
 
@@ -367,6 +368,41 @@ export namespace KiloSessionPrompt {
     return { ruleset, hardRuleset: hardRuleset ? dedupeRuleset(hardRuleset) : undefined }
   }
 
+  // kua_change: start - a side conversation never has more rights than its main one, whose rules are read again each time
+  type Demandeur = {
+    agents: Pick<Agent.Interface, "get">
+    sessions: Pick<Session.Interface, "get">
+    origins?: PermissionProvenance.Origins
+    agent: Agent.Info
+    session: Session.Info
+  }
+
+  /** What the main conversation refuses or asks, its mode included, as lists that cannot allow. None for an ordinary one. */
+  export const deLaPrincipale = Effect.fn("KiloSessionPrompt.deLaPrincipale")(function* (input: Demandeur) {
+    return yield* refusDeLaPrincipale(input.session, input.sessions, (session) =>
+      Effect.gen(function* () {
+        // no mode yet: nothing was ever asked there, the one used here stands for it
+        const agent = session.agent ? yield* input.agents.get(session.agent) : input.agent
+        if (!agent) return undefined
+        const { ruleset } = buildAskRuleset({ agent: sansProjet(agent), session, origins: input.origins })
+        return [ruleset, ...droits(agent).projet]
+      }),
+    )
+  })
+
+  /** Which files a side conversation may read without a card: a search shows no line of the others. */
+  export const lisibles = Effect.fn("KiloSessionPrompt.lisibles")(function* (input: Demandeur) {
+    const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent
+    const session = sansAccords(
+      yield* input.sessions.get(input.session.id).pipe(Effect.catchCause(() => Effect.succeed(input.session))),
+    )
+    const { ruleset } = buildAskRuleset({ agent: sansProjet(agent), session, origins: input.origins })
+    const projet = [...droits(agent).projet, ...(yield* deLaPrincipale({ ...input, session }))]
+    return (motifs: readonly string[]) =>
+      motifs.every((motif) => Permission.decider("read", motif, { ruleset, projet }).action === "allow")
+  })
+  // kua_change: end
+
   export const askPermission = Effect.fn("KiloSessionPrompt.askPermission")(function* (input: {
     permission: Pick<Permission.Interface, "ask">
     agents: Pick<Agent.Interface, "get">
@@ -378,9 +414,11 @@ export namespace KiloSessionPrompt {
     noter?: (issue: Permission.AskOutcome, regles: readonly Permission.Rule[]) => void // kua_change: M12c-a, what the approval below does not say
   }) {
     const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent
-    const session = yield* input.sessions
-      .get(input.session.id)
-      .pipe(Effect.catchCause(() => Effect.succeed(input.session)))
+    // kua_change: start - a side conversation gets no right from its own rules
+    const session = sansAccords(
+      yield* input.sessions.get(input.session.id).pipe(Effect.catchCause(() => Effect.succeed(input.session))),
+    )
+    // kua_change: end
 
     const { ruleset, hardRuleset } = buildAskRuleset({
       agent: sansProjet(agent), // kua_change: M12b-2
@@ -389,7 +427,12 @@ export namespace KiloSessionPrompt {
     })
     // kua_change: start - M12b-2: the project's own rules go apart, they can only ask or refuse on top
     const [lues = [], ...autres] = droits(agent).projet
-    const listes = [lues.map((rule) => ({ ...rule, source: "project" as const })), ...autres]
+    // what the main conversation refuses right now goes last: the first list is the one marked as the project's
+    const listes = [
+      lues.map((rule) => ({ ...rule, source: "project" as const })),
+      ...autres,
+      ...(yield* deLaPrincipale({ ...input, session })),
+    ]
     // the rules written for a notebook tool, wherever they come from, are added the same way
     const projet = [...listes, ...reglesDuCarnet(input.request, [ruleset, ...listes])]
     // kua_change: end
