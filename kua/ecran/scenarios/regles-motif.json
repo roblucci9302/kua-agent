@@ -1,0 +1,24 @@
+{
+  "titre": "Les règles du projet s’activent selon le fichier lu",
+  "etapes": [
+    {
+      "nom": "L’agent lit un fichier du module",
+      "attendu": "La règle écrite pour ce genre de fichier lui arrive à ce moment-là, et pas les autres",
+      "mode": "agent-regles-motif",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "Rien n’est lancé",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

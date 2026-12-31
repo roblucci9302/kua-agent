@@ -1,5 +1,5 @@
 // Gestes de conversation, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) : agent-question,
-// agent-attente, agent-regles, agent-mode-question, agent-historique. Chaque mode agit par l'interface, juge sur le
+// agent-attente, agent-regles, agent-regles-motif, agent-mode-question, agent-historique. Chaque mode agit par l'interface, juge sur le
 // disque, sur ce qu'a reçu le faux modèle et sur ce que montre l'écran, et a son témoin « -temoin », le même parcours avec
 // la chose vérifiée cassée, qui DOIT sortir rouge. Les scénarios du faux modèle : kua/observer/faux_modele.py.
 
@@ -16,6 +16,7 @@ export const LIGNES_TEMOIN = {
   "agent-question": ["la demande suivante porte ma réponse, la deuxième"],
   "agent-attente": ["mon second message part seul et reçoit sa réponse"],
   "agent-regles": ["la première demande reçue porte la règle du projet", "le fichier du sous-dossier lu, sa règle arrive au faux modèle"],
+  "agent-regles-motif": ["le fichier lu correspond au motif : le corps de la règle arrive au faux modèle"],
   "agent-mode-question": ["en mode Ask : le fichier est intact sur le disque"],
   "agent-historique": ["la recherche ne laisse que la première conversation"],
 };
@@ -33,6 +34,29 @@ export function poserRegles(espace, temoin) {
   mkdirSync(join(espace.dossier, "module"), { recursive: true });
   writeFileSync(join(espace.dossier, nom), `${REGLE_RACINE}\n`);
   writeFileSync(join(espace.dossier, "module", nom), `${REGLE_SOUS_DOSSIER}\n`);
+  writeFileSync(join(espace.dossier, "module", "donnees.py"), "PRIX = 100\n");
+}
+
+// Des règles écrites comme Cursor les écrit, une par façon de s'activer.
+export const REGLES_CURSOR = {
+  toujours: "REGLE-TOUJOURS-5a7c : les dates se disent jour, mois, année.",
+  motif: "REGLE-MOTIF-2f8e : un prix du module est un entier.",
+  autre: "REGLE-AUTRE-6d3b : un composant tient dans un fichier.",
+  decrite: "REGLE-DECRITE-8c4a : une migration se relit à deux.",
+  description: "DESCRIPTION-BANC-1e9f : à lire avant une migration",
+};
+
+/** Le projet et ses quatre règles. Témoin : le motif de la règle du module ne correspond pas au fichier lu. */
+export function poserReglesMotif(espace, temoin) {
+  const regles = join(espace.dossier, ".cursor", "rules");
+  const regle = (nom, { description = "", globs = "", toujours = false }, corps) =>
+    writeFileSync(join(regles, `${nom}.mdc`), `---\ndescription: ${description}\nglobs: ${globs}\nalwaysApply: ${toujours}\n---\n\n${corps}\n`);
+  mkdirSync(regles, { recursive: true });
+  mkdirSync(join(espace.dossier, "module"), { recursive: true });
+  regle("toujours", { toujours: true }, REGLES_CURSOR.toujours);
+  regle("module", { globs: temoin ? "module/**/*.ts" : "module/**/*.py" }, REGLES_CURSOR.motif);
+  regle("composants", { globs: "**/*.tsx" }, REGLES_CURSOR.autre);
+  regle("migrations", { description: REGLES_CURSOR.description }, REGLES_CURSOR.decrite);
   writeFileSync(join(espace.dossier, "module", "donnees.py"), "PRIX = 100\n");
 }
 
@@ -180,6 +204,29 @@ export function installerConversation(banc) {
     return resultats;
   }
 
+  // --- Les règles au format de Cursor, activées selon le fichier ou la description ------------------------------------
+  async function mesurerReglesMotif(_workbench, contexte) {
+    const { etat, espace } = contexte;
+    const { pret, resultats, juger, client } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    if (!await envoyer(client, juger, "kua-scenario:conv-regles MOTIF-DEMANDE Lis le module.", "REGLES-BANC")) return resultats;
+    const [premiere, ...suite] = requetes(espace, "MOTIF-DEMANDE");
+    const debut = textesRecus(premiere);
+    const la = (texte, cherche) => (texte.includes(cherche) ? "présente" : "absente");
+    juger("la règle « toujours » est dans la première demande", "présente", la(debut, REGLES_CURSOR.toujours), debut.includes(REGLES_CURSOR.toujours));
+    const decrite = debut.includes(REGLES_CURSOR.description) && !debut.includes(REGLES_CURSOR.decrite);
+    juger("la règle décrite est citée, sans son corps", "description seule",
+      `description ${la(debut, REGLES_CURSOR.description)}, corps ${la(debut, REGLES_CURSOR.decrite)}`, decrite);
+    juger("avant la lecture, la règle à motif n'est pas envoyée", "absente", la(debut, REGLES_CURSOR.motif), !!premiere && !debut.includes(REGLES_CURSOR.motif));
+    const lu = suite.map((r) => textesRecus(r, "tool")).join("\n");
+    juger("l'agent a lu le fichier du module", "PRIX = 100", lu.includes("PRIX = 100") ? "lu" : "non lu", lu.includes("PRIX = 100"));
+    juger(LIGNES_TEMOIN["agent-regles-motif"][0], REGLES_CURSOR.motif, la(lu, REGLES_CURSOR.motif), lu.includes(REGLES_CURSOR.motif));
+    const tout = [debut, ...suite.map((r) => textesRecus(r))].join("\n");
+    juger("la règle d'un autre motif n'arrive jamais", "absente", la(tout, REGLES_CURSOR.autre), suite.length > 0 && !tout.includes(REGLES_CURSOR.autre));
+    await banc.imageDe(etat, contexte.options, "regles-motif");
+    return resultats;
+  }
+
   // --- Le mode « Ask » : une réponse, aucun changement ---------------------------------------------------------------
   const MODE_LU = modeLu(DOC_AGENT);
   const MODE_ASK = itemMode("Ask");
@@ -296,6 +343,7 @@ export function installerConversation(banc) {
       "agent-question": { mesure: mesurerQuestion, preparer: () => {} },
       "agent-attente": { mesure: mesurerAttente, preparer: () => {} },
       "agent-regles": { mesure: mesurerRegles, preparer: (espace) => poserRegles(espace, temoin) },
+      "agent-regles-motif": { mesure: mesurerReglesMotif, preparer: (espace) => poserReglesMotif(espace, temoin) },
       "agent-mode-question": { mesure: mesurerModeQuestion, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
       "agent-historique": { mesure: mesurerHistorique, preparer: () => {} },
     };
