@@ -2326,3 +2326,5 @@ reconstruire et réassembler.
 - Frise de l’activité (essais `tests/unit/kua/textes-anglais.test.ts`) : chaque barre est nommée dans la langue
   (`webview-ui/src/kua/frise.ts`, un outil comme sa carte, un outil inconnu ou d’un MCP garde son nom), et ce qu’un
   lecteur d’écran en annonce. Écart `kua_change` : `TaskTimeline.tsx`.
+- Objectif de longue durée (même fichier d’essais) : la phrase anglaise du moteur devant la raison est traduite à
+  l’affichage (`webview-ui/src/kua/objectif.ts`), le moteur n’est pas touché. Écart `kua_change` : `useGoalDock.tsx`.

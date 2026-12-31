@@ -8,6 +8,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { useSession } from "../../../context/session"
 import { useLanguage } from "../../../context/language"
 import { useServer } from "../../../context/server"
+import { raisonObjectif } from "../../../kua/objectif" // kua_change
 
 interface GoalDockProps {
   actions: Accessor<boolean>
@@ -22,6 +23,7 @@ export function useGoalDock(props: GoalDockProps) {
   const language = useLanguage()
   const server = useServer()
   const goal = () => session.currentSession()?.goal
+  const raison = () => raisonObjectif(goal()?.reason, language.t) // kua_change: phrase du moteur traduite
   const working = props.working
   const actions = props.actions
   const status = () => goal()?.status ?? (goal()?.active ? "active" : "paused")
@@ -82,8 +84,8 @@ export function useGoalDock(props: GoalDockProps) {
     <div class="session-goal-tooltip">
       <span>{label()}</span>
       <span>{goal()?.text}</span>
-      <Show when={goal()?.reason}>
-        <span>{goal()?.reason}</span>
+      <Show when={raison()}>{/* kua_change */}
+        <span>{raison()}</span>{/* kua_change */}
       </Show>
     </div>
   )
@@ -118,8 +120,8 @@ export function useGoalDock(props: GoalDockProps) {
                   {language.t(`session.goal.${status()}`)}
                 </DropdownMenu.GroupLabel>
                 <div class="session-goal-menu-title">{goal().text}</div>
-                <Show when={goal().reason}>
-                  <div class="session-goal-menu-title">{goal().reason}</div>
+                <Show when={raison()}>{/* kua_change */}
+                  <div class="session-goal-menu-title">{raison()}</div>{/* kua_change */}
                 </Show>
                 <DropdownMenu.Separator />
                 <DropdownMenu.Item

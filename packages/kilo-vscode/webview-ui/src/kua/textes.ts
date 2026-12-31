@@ -691,6 +691,12 @@ const FRISE: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La raison d'un objectif (objectif.ts) : le moteur la fait précéder d'une phrase en anglais.
+const OBJECTIF: Record<Langue, Record<string, string>> = {
+  fr: { "kua.objectif.annonce": "Annoncé par l'IA, pas encore vérifié : {{raison}}" },
+  en: { "kua.objectif.annonce": "Reported by the AI, not yet verified: {{raison}}" },
+}
+
 // Menu « / » (PromptInput.tsx), lu par texteKua.
 const MENU: Record<Langue, Record<string, string>> = {
   fr: {
@@ -882,6 +888,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...VOCABULAIRE,
     ...COMMANDE.fr,
     ...FRISE.fr,
+    ...OBJECTIF.fr,
     ...CITER.fr,
     ...RECHERCHE.fr,
     ...SANS_MODELE.fr,
@@ -915,6 +922,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
   en: {
     ...COMMANDE.en,
     ...FRISE.en,
+    ...OBJECTIF.en,
     ...CITER.en,
     ...RECHERCHE.en,
     ...SANS_MODELE.en,

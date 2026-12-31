@@ -91,7 +91,7 @@ describe("kua textes anglais : objectif", () => {
   it("suit la phrase du moteur et sert les deux affichages", () => {
     expect(source("opencode/src/kilocode/session/goal/runner.ts")).toContain(`\`${moteur}\${report.reason}\``)
     const volet = source("kilo-vscode/webview-ui/src/components/chat/goal/useGoalDock.tsx")
-    expect(volet.match(/\{raison\(\)\}/g)?.length).toBe(2)
+    expect(volet.match(/>\{raison\(\)\}</g)?.length).toBe(2)
   })
 })
 
