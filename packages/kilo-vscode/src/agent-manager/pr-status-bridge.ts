@@ -365,6 +365,14 @@ function bridgePollerOpts(bridge: PRStatusBridge, host: PRBridgeHost) {
       accept(bridge, host, id, pr)
     },
     log: (...args: unknown[]) => host.log(...args),
+    // kua_change: start - la demande que `accept` garderait si GitHub ne trouvait rien
+    connue: (id: string) => {
+      const cached = bridge["cache"].get(id)
+      const prev = cached?.type === "agentManager.prStatus" ? (cached.pr ?? undefined) : undefined
+      const branch = host.getWorktrees().find((w: Worktree) => w.id === id)?.branch
+      return retainPRStatus(prev, bridge["branches"].get(id), branch, null) ? prev?.url : undefined
+    },
+    // kua_change: end
     getPRMergeMethod: host.getPRMergeMethod,
     isUnhealthy: host.isUnhealthy,
   }

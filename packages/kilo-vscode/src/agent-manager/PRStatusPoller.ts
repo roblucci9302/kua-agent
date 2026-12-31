@@ -39,6 +39,7 @@ interface PRStatusPollerOptions {
   /** Shared concurrency gate for child process spawning. */
   semaphore?: Semaphore
   getBranch?: (worktree: Worktree) => Promise<string | undefined>
+  connue?: (worktreeId: string) => string | undefined // kua_change: adresse de la demande déjà montrée sur cette branche
   getPRMergeMethod?: (repo: string) => PRMergeMethod | undefined
   /** True for worktrees the health reconcile says cannot answer (absent, unregistered, unavailable). */
   isUnhealthy?: (worktreeId: string) => boolean
@@ -385,7 +386,7 @@ export class PRStatusPoller {
       if (this.stale(generation)) return
       const found = seeded === undefined ? await this.cachedFetchPR(branch ?? wt.branch, wt.path) : seeded
       if (this.stale(generation)) return
-      const pr = await this.claimed(found, wt.path)
+      const pr = await this.claimed(found, wt) // kua_change
       if (this.stale(generation)) return
       if (!pr) return this.empty(worktreeId, branch ?? wt.branch, branch)
 
@@ -432,8 +433,16 @@ export class PRStatusPoller {
     }
   }
 
+  // kua_change: start - trouvée par son commit quand sa branche a un autre nom, une demande ne l'est plus une fois fusionnée
+  private async relire(id: string, cwd: string): Promise<PRResult | null> {
+    const adresse = this.options.connue?.(id)
+    return adresse ? this.ghPRView(cwd, adresse) : null
+  }
+  // kua_change: end
+
   /** Drop a merged or closed PR that a recreated branch name inherited from its old branch. */
-  private async claimed(pr: PRResult | null, cwd: string): Promise<PRResult | null> {
+  private async claimed(found: PRResult | null, { id, path: cwd }: Worktree): Promise<PRResult | null> {
+    const pr = found ?? (await this.relire(id, cwd)) // kua_change
     if (!pr) return null
     const git = (args: string[]) => this.shell("git", args, { cwd, timeout: 5_000 }).then((r) => r.stdout)
     return (await related(pr, git)) ? pr : null

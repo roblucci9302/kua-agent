@@ -739,6 +739,9 @@ Modifié :
 - La langue dès l'ouverture : `buildWebviewHtml` (`src/utils.ts`) écrit la langue dans la page (`KUA_LANGUE`), et
   `webview-ui/src/context/server.tsx` en part (`webview-ui/src/kua/langue.ts`). Sans elle, chaque vue paraissait en
   anglais jusqu'à la réponse du moteur. `tests/unit/kua/langue-ouverture.test.ts` (`kua langue a l'ouverture`).
+- Une demande de fusion trouvée par son commit (sa branche a un autre nom que celle de la copie) restait « ouverte » une fois
+  fusionnée : elle est relue par son adresse. `kua_change` dans `src/agent-manager/PRStatusPoller.ts` et
+  `pr-status-bridge.ts`. Essai : `tests/unit/kua/demande-suivie.test.ts`.
 - Les mots de la fenêtre : en français, « copie de travail » (le worktree de git), « conversation » (la session de
   Kilo) et « pull request » en entier, réécrits un par un dans `webview-ui/src/kua/vocabulaire.ts`, lu avant ceux de Kilo et après les textes de Kua par
   `textes.ts` ; `src/kua/textes-hote.ts` fait de même pour l'extension. La fenêtre à plusieurs agents s'appelle

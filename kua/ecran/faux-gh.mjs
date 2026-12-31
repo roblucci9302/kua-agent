@@ -30,8 +30,10 @@ const vue = (d) => ({
 const brancheCourante = () => execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim();
 
 function voir(nom) {
-  const branche = nom && !nom.startsWith("-") ? nom : brancheCourante();
   const d = demande();
+  // Le vrai `gh` prend aussi l'adresse de la demande, quel que soit le nom de la branche.
+  if (d && nom === DEMANDE.url) return rendre(vue(d));
+  const branche = nom && !nom.startsWith("-") ? nom : brancheCourante();
   return d?.branche === branche ? rendre(vue(d)) : echec(`no pull requests found for branch "${branche}"`);
 }
 

@@ -135,6 +135,14 @@ test("faux gh : le témoin accepte la fusion et garde la demande ouverte", (t) =
   assert.equal(q10.relueApresFusion(faux.journal()), true);
 });
 
+test("faux gh : la demande se lit par son adresse, même sous un autre nom de branche", (t) => {
+  const { faux, gh, tete } = monter(t);
+  assert.equal(gh("pr", "view", q10.DEMANDE.url, "--json", "state").status, 1);
+  faux.declarer({ branche: "ancien-nom", tete, base: tete });
+  assert.equal(gh("pr", "view", "copie", "--json", "state").status, 1);
+  assert.equal(JSON.parse(gh("pr", "view", q10.DEMANDE.url, "--json", "state").stdout).state, "OPEN");
+});
+
 test("faux gh : la relecture après la fusion ne compte que si elle la suit", () => {
   const vue = { args: ["pr", "view", "copie"], code: 0 };
   const fusionnee = { args: fusion("a"), code: 0 };
