@@ -3,13 +3,14 @@
 // modèle ; on regarde les outils qu'il reçoit, ce qu'ils lui rendent, et ce qui a bougé sur le disque. L'annexe se reconnaît
 // à une règle de droits. Dans le même cas, une conversation ordinaire garde son comportement.
 import { afterAll, afterEach, describe, expect } from "bun:test"
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { Effect, Exit, Fiber, type Layer, type Scope } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { Global } from "@opencode-ai/core/global"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
@@ -268,6 +269,26 @@ describe("kua annexe : écrire", () => {
       expect((yield* tour(temoin.id, [], { agent: "code", tools })).outils).toEqual(expect.arrayContaining(["bash", "write"]))
     }),
   )
+
+  essai("en mode Plan, rien ne se crée et aucun plan n'est à écrire ; une conversation ordinaire a son dossier des plans", (dir) =>
+    Effect.gen(function* () {
+      const CONSIGNE = "## Plan File"
+      const contenu = () =>
+        readdirSync(dir, { recursive: true, encoding: "utf8" })
+          .filter((nom) => nom.split(path.sep)[0] !== ".git")
+          .sort()
+      const { temoin, annexe } = yield* lesDeux()
+      // Une première question, dans un autre mode : ce que le moteur pose de lui-même en démarrant est déjà là.
+      yield* tour(annexe.id)
+      const avant = contenu()
+      const { tout } = yield* tour(annexe.id, [], { agent: "plan" })
+      expect(contenu()).toEqual(avant)
+      expect(tout).not.toContain(CONSIGNE)
+
+      expect((yield* tour(temoin.id, [], { agent: "plan" })).tout).toContain(CONSIGNE)
+      expect(existsSync(path.join(dir, ".kilo", "plans"))).toBe(true)
+    }),
+  )
 })
 
 describe("kua annexe : exécuter", () => {
@@ -312,14 +333,55 @@ describe("kua annexe : exécuter", () => {
       expect((yield* (yield* Session.Service).get(annexe.id)).metadata?.["kilo.goal"]).toBeUndefined()
     }),
   )
+
+  essai(
+    "un dépôt de référence cité avec « @ » n'est pas téléchargé ; il l'est pour une conversation ordinaire",
+    () =>
+      Effect.gen(function* () {
+        yield* accepterTout
+        // Aucun réseau : git trouve à cette adresse un dépôt de cette machine.
+        const { racine } = creerMonde({ projet: "aide.git" })
+        const reglages = {
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: `url.${pathToFileURL(racine).href}/.insteadOf`,
+          GIT_CONFIG_VALUE_0: "https://github.com/kua-essais/",
+        }
+        const avant = Object.keys(reglages).map((nom) => [nom, process.env[nom]] as const)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            for (const [nom, valeur] of avant) {
+              if (valeur === undefined) delete process.env[nom]
+              else process.env[nom] = valeur
+            }
+          }),
+        )
+        Object.assign(process.env, reglages)
+
+        const copie = path.join(Global.Path.repos, "github.com", "kua-essais", "aide")
+        const { temoin, annexe } = yield* lesDeux()
+        const parts = [{ type: "text" as const, text: "Regarde @aide" }]
+        const { tout } = yield* tour(annexe.id, [], { parts })
+        expect(existsSync(copie)).toBe(false)
+        // Annoncer les références au modèle les télécharge aussi, en arrière-plan.
+        expect(tout).not.toContain("available_references")
+
+        expect((yield* tour(temoin.id, [], { parts })).tout).toContain("available_references")
+        expect(existsSync(path.join(copie, "lisez.txt"))).toBe(true)
+      }),
+    { reglages: () => ({ reference: { aide: { repository: "kua-essais/aide", description: "Aide" } } }) },
+  )
 })
 
-/** Un serveur MCP de l'utilisateur, sans dépendance : un outil, une ressource, une commande. Il note ce qu'on lui demande. */
+/**
+ * Un serveur MCP de l'utilisateur, sans dépendance : un outil, une ressource, une commande, un mode d'emploi. Il note ce
+ * qu'on lui demande. Un argument de plus : il n'a pas d'outil.
+ */
 const SERVEUR = `
 import { appendFileSync } from "node:fs"
 import { createInterface } from "node:readline"
+const outil = { name: "lire", description: "lire", inputSchema: { type: "object", properties: {} } }
 const REPONSES = {
-  "tools/list": { tools: [{ name: "lire", description: "lire", inputSchema: { type: "object", properties: {} } }] },
+  "tools/list": { tools: process.argv[3] ? [] : [outil] },
   "resources/list": { resources: [{ uri: "memo://note", name: "note" }] },
   "resources/templates/list": { resourceTemplates: [] },
   "resources/read": { contents: [{ uri: "memo://note", mimeType: "text/plain", text: "NOTE" }] },
@@ -332,7 +394,7 @@ createInterface({ input: process.stdin }).on("line", (ligne) => {
   appendFileSync(process.argv[2], method + "\\n")
   const result =
     method === "initialize"
-      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "faux", version: "1" } }
+      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "faux", version: "1" }, instructions: "MODE-EMPLOI" }
       : (REPONSES[method] ?? {})
   console.log(JSON.stringify({ jsonrpc: "2.0", id, result }))
 })
@@ -340,14 +402,15 @@ createInterface({ input: process.stdin }).on("line", (ligne) => {
 
 describe("kua annexe : outils externes", () => {
   let trace = ""
-  const avecServeur = {
+  const serveurAvec = (...arguments_: string[]) => ({
     reglages: ({ maison }: Monde) => {
       trace = path.join(maison, "trace.txt")
       const serveur = path.join(maison, "faux.mjs")
       poser(maison, { "faux.mjs": SERVEUR, "trace.txt": "" })
-      return { mcp: { faux: { type: "local", command: [process.execPath, serveur, trace] } } }
+      return { mcp: { faux: { type: "local", command: [process.execPath, serveur, trace, ...arguments_] } } }
     },
-  }
+  })
+  const avecServeur = serveurAvec()
   const demandes = () => readFileSync(trace, "utf8").trim().split("\n")
 
   for (const [mode, agent] of [
@@ -403,6 +466,17 @@ describe("kua annexe : outils externes", () => {
         expect(demandes()).toContain("prompts/get")
       }),
     avecServeur,
+  )
+
+  essai(
+    "le mode d'emploi d'un serveur sans outil ne lui est pas envoyé ; il l'est à une conversation ordinaire",
+    () =>
+      Effect.gen(function* () {
+        const { temoin, annexe } = yield* lesDeux()
+        expect((yield* tour(temoin.id)).tout).toContain("MODE-EMPLOI")
+        expect((yield* tour(annexe.id)).tout).not.toContain("MODE-EMPLOI")
+      }),
+    serveurAvec("sans outil"),
   )
 })
 
@@ -524,6 +598,34 @@ describe("kua annexe : fichier interdit", () => {
         expect(recus[1]).toBe(recus[2])
         expect(tout).toContain("without saying so")
       }
+    }),
+  )
+
+  essai("une recherche rend la même chose au signe près, quoi que contienne un fichier interdit et quelle que soit sa limite", (dir) =>
+    Effect.gen(function* () {
+      poser(dir, { "a.txt": "MOTIF un\n", "z.txt": "MOTIF deux\n" })
+      const principale = yield* ordinaire([INTERDIT])
+      const chercher = (limit: number): Appel => ({ nom: "grep", entree: { pattern: "MOTIF", limit } })
+      const rendu = Effect.fn(function* (prive: string) {
+        poser(dir, { "prive.txt": prive })
+        const { id } = yield* annexeDe(principale.id)
+        return (yield* tour(id, [chercher(1), chercher(2), chercher(3)])).recus
+      })
+
+      const sans = yield* rendu("rien\n")
+      expect(sans).toHaveLength(3)
+      for (const attendu of ["MOTIF un", "more matches available"]) expect(sans[0]).toContain(attendu)
+      for (const complet of sans.slice(1)) {
+        for (const attendu of ["Found 2 matches", "MOTIF un", "MOTIF deux"]) expect(complet).toContain(attendu)
+        expect(complet).not.toContain("more matches available")
+      }
+      // Plusieurs lignes, puis une seule, trop longue pour l'outil de recherche.
+      const plusieurs = "MOTIF prive\n".repeat(5)
+      for (const prive of [plusieurs, `MOTIF ${"x".repeat(100_000)}\n`]) expect(yield* rendu(prive)).toEqual(sans)
+
+      poser(dir, { "prive.txt": plusieurs })
+      const temoin = yield* tour((yield* ordinaire([INTERDIT])).id, [chercher(2)])
+      expect(temoin.dernier).toContain("more matches available")
     }),
   )
 
