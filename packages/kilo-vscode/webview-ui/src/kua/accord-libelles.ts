@@ -3,6 +3,7 @@
 export const LIBELLES_ACCORD: Record<string, string> = {
   cron_create: "kua.accord.tacheRepetee",
   recall: "kua.accord.conversation",
+  browser_act: "kua.accord.agirPage",
 }
 
 const MEMOIRE: Record<string, string> = {
@@ -27,7 +28,13 @@ type Dire = (cle: string, valeurs?: Record<string, string>) => string
 export function phraseDeLAccord(outil: string, motif: string, dire: Dire): string | undefined {
   if (outil === "cron_create") return `${dire(LIBELLES_ACCORD.cron_create)} ${horaireEnMots(motif, dire)}`
   if (outil === "kilo_memory_save" && Object.hasOwn(MEMOIRE, motif)) return dire(MEMOIRE[motif])
-  return undefined
+  return outil === "browser_act" ? regleDuNavigateur(motif, dire) : undefined
+}
+
+/** Le site d'un accord du navigateur intégré, sans le préfixe `act:` du moteur : sur la carte et dans la règle retenue. */
+export function regleDuNavigateur(motif: string, dire: Dire): string {
+  if (motif === "act:local") return dire("kua.accord.agirLocal")
+  return `${dire(LIBELLES_ACCORD.browser_act)} ${motif.replace(/^act:/, "")}`
 }
 
 /** Ce que l'agent veut faire exactement : sa description, ou pour la mémoire le texte à retenir, à corriger ou à effacer. */

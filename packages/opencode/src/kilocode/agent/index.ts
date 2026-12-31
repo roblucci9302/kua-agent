@@ -407,6 +407,8 @@ export function prepare(cfg: Config.Info, flags: Pick<RuntimeFlags.Info, "experi
       ? { notebook_read: "ask" as const, notebook_edit: "ask" as const, notebook_execute: "ask" as const }
       : {}),
     ...(Flag.KILO_CLIENT === "vscode" ? { browser_open: "ask" as const } : {}),
+    // kua_change: free on a local application, one approval per public site
+    ...(Flag.KILO_CLIENT === "vscode" ? { browser_act: { "*": "ask" as const, "act:local": "allow" as const } } : {}),
     // JetBrains surfaces a dedicated edit-approval card, so edits ask by default there.
     // This lives in the defaults layer (below user config) so global, project, per-agent,
     // and the plugin's Auto-Approve page all override it.

@@ -10,6 +10,9 @@ export const DEFAULT_RULES: PermissionRuleItem[] = [
   { permission: "external_directory", pattern: "*", action: "ask" },
   { permission: "bash", pattern: "*", action: "ask" },
   { permission: "browser_open", pattern: "*", action: "ask" },
+  // kua_change: le niveau montré est celui des sites publics ; l'application locale est libre d'origine
+  { permission: "browser_act", pattern: "*", action: "ask" },
+  { permission: "browser_act", pattern: "act:local", action: "allow" }, // kua_change
   { permission: "doom_loop", pattern: "*", action: "ask" },
 ]
 

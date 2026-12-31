@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Socket } from "node:net"
 import { URL } from "node:url"
 import { stripVTControlCharacters } from "node:util"
-import type { BrowserContext, BrowserContextOptions, CDPSession, LaunchOptions, Page } from "playwright-core" // kua_change: types seuls, playwright-core se charge au premier lancement du navigateur
+import type { BrowserContext, BrowserContextOptions, CDPSession, LaunchOptions, Locator, Page } from "playwright-core" // kua_change: types seuls, playwright-core se charge au premier lancement du navigateur
+import { traiter } from "../../kua/navigateur-gestes" // kua_change
 import { BrowserDevtools } from "./browser-devtools"
 import { capture as element, locate } from "./browser-element"
 import { options } from "./browser-runtime"
@@ -1165,12 +1166,44 @@ export class BrowserBroker {
     return true
   }
 
-  private async operation(path: string, body: RequestBody & { sessionID: string; directory: string }) {
+  // kua_change start: la page de cette conversation, et elle seule, trouvée comme `open` la range
+  private gesture(path: "/browser/where" | "/browser/act", route: BrowserRoute, body: unknown, stop: AbortSignal) {
+    const scope = this.resolve(route)?.scope
+    if (!scope) return traiter(path, undefined, body, stop)
+    const key = this.key(scope.sessionId, scope.projectId)
+    return this.serial(key, async () => {
+      this.available()
+      const entry = this.entries.get(key)
+      if (!entry || entry.route.directory !== scope.directory || !this.revalid(entry.route, entry.owner))
+        return traiter(path, undefined, body, stop)
+      const page = {
+        page: entry.page,
+        browserId: entry.browserId,
+        etat: entry.state,
+        get tombee() {
+          return entry.dead === true
+        },
+        photographier: (mask: Locator[]) =>
+          this.cast(entry).exclusive(() => entry.page.screenshot({ type: "jpeg", quality: 70, mask })),
+      }
+      return traiter(path, page, body, stop)
+    })
+  }
+  // kua_change end
+
+  private async operation(
+    path: string,
+    body: RequestBody & { sessionID: string; directory: string },
+    stop: AbortSignal, // kua_change
+  ) {
     const project = typeof body.projectID === "string" ? body.projectID : undefined
     if (path === "/browser/open") {
       if (typeof body.url !== "string") throw new Error("A local application URL is required")
       return this.open({ projectId: project, sessionId: body.sessionID, directory: body.directory }, body.url)
     }
+    // kua_change: l'agent lit la page et y agit ; tout est dans src/kua/navigateur-gestes.ts
+    if (path === "/browser/where" || path === "/browser/act")
+      return this.gesture(path, { projectId: project, sessionId: body.sessionID, directory: body.directory }, body, stop)
     if (!["/browser/refresh", "/browser/close"].includes(path)) return undefined
     const entry = this.require(body.sessionID, body.directory, project)
     if (path === "/browser/refresh") return this.refresh(entry.route.sessionId, entry.route.projectId)
@@ -1180,6 +1213,12 @@ export class BrowserBroker {
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const route = new URL(req.url ?? "/", "http://127.0.0.1")
+    // kua_change start: le moteur coupe sa demande quand l'utilisateur arrête l'agent
+    const stop = new AbortController()
+    res.once("close", () => {
+      if (!res.writableFinished) stop.abort()
+    })
+    // kua_change end
     if (this.tools && (await this.tools.handle(req, res, route))) return
     if (!this.authorized(req)) {
       json(res, 401, { error: "Unauthorized" })
@@ -1208,7 +1247,7 @@ export class BrowserBroker {
         ...body,
         sessionID: body.sessionID,
         directory: body.directory,
-      })
+      }, stop.signal) // kua_change: `stop`
       if (!result) {
         json(res, 404, { error: "Unknown browser operation" })
         return

@@ -5,6 +5,7 @@ import { AgentManagerTool } from "./agent-manager"
 import { BackgroundProcessTool } from "./background-process"
 import { BoardReadTool, BoardPostTool } from "./board"
 import { BrowserOpenTool } from "./browser-open"
+import { BrowserActTool } from "@/kua/navigateur-agir" // kua_change
 import { CancelWakeupTool } from "./cancel-wakeup"
 import { ChartTool } from "./chart"
 import { CronCreateTool, CronDeleteTool, CronListTool } from "./cron"
@@ -103,6 +104,7 @@ export namespace KiloToolRegistry {
       const manager = yield* AgentManagerTool.pipe(Effect.provideService(AgentManager.Service, host ?? unavailable))
       const process = yield* BackgroundProcessTool
       const browser = Flag.KILO_CLIENT === "vscode" ? yield* BrowserOpenTool : undefined
+      const agir = Flag.KILO_CLIENT === "vscode" ? yield* BrowserActTool : undefined // kua_change
       const chart = yield* ChartTool
       const image = yield* GenerateImageTool
       // The notify_user tool depends on KiloSessions.Service, which the tool-registry layer provides
@@ -134,6 +136,7 @@ export namespace KiloToolRegistry {
           manager,
           process,
           browser,
+          agir, // kua_change
           chart,
           image,
           notify,
@@ -160,6 +163,7 @@ export namespace KiloToolRegistry {
         manager,
         process,
         browser,
+        agir, // kua_change
         chart,
         image,
         notify,
@@ -188,6 +192,7 @@ export namespace KiloToolRegistry {
       manager: Tool.Info
       process: Tool.Info
       browser?: Tool.Info
+      agir?: Tool.Info // kua_change
       chart: Tool.Info
       image: Tool.Info
       notify: Tool.Info
@@ -237,6 +242,7 @@ export namespace KiloToolRegistry {
           ? yield* Effect.all({ boardRead: Tool.init(tools.boardRead), boardPost: Tool.init(tools.boardPost) })
           : {}
       const browser = tools.browser ? yield* Tool.init(tools.browser) : undefined
+      const agir = tools.agir ? yield* Tool.init(tools.agir) : undefined // kua_change
       const notebooks =
         tools.notebookRead && tools.notebookEdit && tools.notebookExecute
           ? yield* Effect.all({
@@ -252,6 +258,7 @@ export namespace KiloToolRegistry {
         ...report,
         ...goal,
         browser,
+        agir, // kua_change
         ...notebooks,
         semantic,
         openPlan,
@@ -320,6 +327,7 @@ export namespace KiloToolRegistry {
       manager: Tool.Def
       process: Tool.Def
       browser?: Tool.Def
+      agir?: Tool.Def // kua_change
       chart: Tool.Def
       image: Tool.Def
       notify: Tool.Def
@@ -368,6 +376,7 @@ export namespace KiloToolRegistry {
       tools.managerModels,
       ...(Flag.KILO_CLIENT === "vscode" ? [tools.manager] : []),
       ...(Flag.KILO_CLIENT === "vscode" && tools.browser ? [tools.browser] : []),
+      ...(Flag.KILO_CLIENT === "vscode" && tools.browser && tools.agir ? [tools.agir] : []), // kua_change
       ...(Flag.KILO_CLIENT === "vscode" &&
       cfg.experimental?.native_notebook_tools === true &&
       tools.notebookRead &&
@@ -438,7 +447,7 @@ export namespace KiloToolRegistry {
         : true
     return tools.flatMap((tool) => {
       if (tool.id.startsWith("kilo_memory_")) return memoryEnabled ? [tool] : []
-      if (tool.id === "browser_open") return browser ? [tool] : []
+      if (tool.id === "browser_open" || tool.id === "browser_act") return browser ? [tool] : [] // kua_change: `browser_act`
       if (semantic) return [tool]
       if (tool.id === "semantic_search") return []
       if (tool.id !== "glob" && tool.id !== "grep") return [tool]

@@ -39,12 +39,13 @@ export function broker(
   http: HttpClient.HttpClient,
   endpoint: URL,
   token: string,
-  input: { sessionID: string; directory: string; url: string },
+  input: { sessionID: string; directory: string; url?: string }, // kua_change: only `/browser/open` has a url
   signal: AbortSignal,
+  path: "/browser/open" | "/browser/where" | "/browser/act" = "/browser/open", // kua_change: src/kua/navigateur-agir.ts
 ) {
   return Effect.gen(function* () {
     if (!local(endpoint)) return yield* Effect.fail(new Error("Invalid browser broker endpoint"))
-    const request = yield* HttpClientRequest.post(new URL("/browser/open", endpoint).href).pipe(
+    const request = yield* HttpClientRequest.post(new URL(path, endpoint).href).pipe( // kua_change: `path`
       HttpClientRequest.bearerToken(token),
       HttpClientRequest.acceptJson,
       HttpClientRequest.bodyJson(input),

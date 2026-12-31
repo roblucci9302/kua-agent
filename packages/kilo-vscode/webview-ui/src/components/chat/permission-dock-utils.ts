@@ -1,4 +1,4 @@
-import { LIBELLES_ACCORD, phraseDeLAccord } from "../../kua/accord-libelles" // kua_change
+import { LIBELLES_ACCORD, phraseDeLAccord, regleDuNavigateur } from "../../kua/accord-libelles" // kua_change
 import type { PermissionRule } from "../../types/messages"
 
 export type RuleDecision = "approved" | "denied" | "pending"
@@ -232,6 +232,7 @@ export function describeRule(
     // The repeated tool name is model-supplied; resolveLabel escapes an unknown one.
     return t("ui.permission.doomLoop.rule", { tool: resolveLabel(rule, t) })
   }
+  if (tool === "browser_act" && rule !== "*") return displayText(regleDuNavigateur(rule, t)) // kua_change
   const label = resolveLabel(tool, t)
   return rule === "*" ? label : `${label} ${displayText(displayPattern(tool, rule))}`
 }

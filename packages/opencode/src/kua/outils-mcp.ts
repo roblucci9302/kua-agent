@@ -12,6 +12,7 @@ const RESERVES = new Set([
   "background_process",
   "board_post",
   "board_read",
+  "browser_act",
   "browser_open",
   "cancel_wakeup",
   "cron_create",

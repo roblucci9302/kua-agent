@@ -703,6 +703,8 @@ export function permissionFor(tool: string): string {
 export function disabled(tools: string[], ruleset: PermissionV1.Ruleset): Set<string> {
   return new Set(
     tools.filter((tool) => {
+      // kua_change: whoever forbids the browser (a migrated mode, a config) forbids acting in it too
+      if (tool === "browser_act" && disabled(["browser_open"], ruleset).size > 0) return true
       const permission = permissionFor(tool) // kilocode_change - shared tool-to-permission map
       const rule = ruleset.findLast((rule) => Wildcard.match(permission, rule.permission))
       return rule?.pattern === "*" && rule.action === "deny"
