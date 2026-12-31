@@ -44,6 +44,11 @@ export const etatPousse = (recue, distante, tete) => `consigne : ${recue ? "reç
   + (!distante ? "absente" : distante === tete ? "au commit de la copie" : "à un autre commit");
 export const POUSSE_REUSSIE = "consigne : reçue, branche distante : au commit de la copie";
 
+/** Le commit de la branche de la copie, dans le dépôt distant. Kua renomme cette branche quand la conversation reçoit son
+ * titre, à un moment qui varie : le nom se lit à chaque fois. */
+export const tetePoussee = (copie) =>
+  git(copie, "ls-remote", "origin", `refs/heads/${git(copie, "rev-parse", "--abbrev-ref", "HEAD")}`).split(/\s/)[0];
+
 export function installerQuotidien11(banc) {
   const { ligne, attendreValeur, DOC_AGENT, SELECTEUR_FIL } = banc;
   const rouges = new Set();
@@ -81,9 +86,8 @@ export function installerQuotidien11(banc) {
     const recues = () => banc.lireJournalFaux(espace).filter((r) => r.outils?.length && textesRecus(r, "user").includes(CONSIGNE));
 
     const copie = await banc.copies.copieEnregistree(contexte, juger, "conflit");
-    const branche = git(copie, "rev-parse", "--abbrev-ref", "HEAD");
     const tete = git(copie, "rev-parse", "HEAD");
-    const distante = () => git(copie, "ls-remote", "origin", `refs/heads/${branche}`).split(/\s/)[0];
+    const distante = () => tetePoussee(copie);
     // Sans ces deux faits avant mon geste, ce qui suit ne prouverait rien.
     exiger(!distante(), "la branche est déjà sur le dépôt distant avant mon geste");
     exiger(await attendreValeur(() => gh.journal().length > 0, DELAI_FAIT_MS), "l'application n'interroge pas le faux « gh »");
