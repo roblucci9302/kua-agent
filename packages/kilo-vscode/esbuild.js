@@ -515,6 +515,8 @@ async function main() {
   const chatConfig = {
     ...webviewsConfig,
     entryPoints: { webview, "agent-manager": manager },
+    // Une lettre accentuée s'écrit telle quelle, en deux octets et non quatre : la page se déclare en UTF-8 (src/utils.ts).
+    charset: "utf8",
     plugins: [kuaDiffere(), ...webviewsConfig.plugins],
   }
   // kua_change: end
