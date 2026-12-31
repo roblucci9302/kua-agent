@@ -161,6 +161,7 @@ const MAX_BODY = 32 * 1024
 const MAX_SCREENSHOT = 2 * 1024 * 1024
 const TIMEOUT = /ERR_CONNECTION_TIMED_OUT|ETIMEDOUT|Timeout \d+ms exceeded/i
 const CRASHED = "The browser stopped unexpectedly. Refresh to start it again."
+const RESTARTED = "The browser restarted to open developer tools. Refresh to load this page again." // kua_change
 const MISSING = /Chrom(?:e|ium) distribution ("|')chrom(?:e|ium)(\1) is not found\b|Executable doesn't exist at\b/i
 
 function unreachable(url?: string): string {
@@ -253,6 +254,8 @@ export class BrowserBroker {
   private readonly sockets = new Set<Socket>()
   private port: number | undefined
   private debugging: number | undefined
+  private debuggingWanted = false // kua_change
+  private restarting: Promise<void> | undefined // kua_change
   private tools: BrowserDevtools | undefined
   private browser: BrowserContextFactory | undefined
   private browserStarting: Promise<BrowserContextFactory> | undefined
@@ -655,8 +658,8 @@ export class BrowserBroker {
   devtools(sessionId: string, projectId?: string, theme: "dark" | "light" = "dark"): Promise<BrowserDevtoolsInfo> {
     return this.serial(this.key(sessionId, projectId), async () => {
       this.available()
-      const entry = this.require(sessionId, undefined, projectId)
       await this.start()
+      const entry = await this.debuggable(this.require(sessionId, undefined, projectId)) // kua_change
       const port = this.debugging ?? this.browser?.debugging
       if (!port || !this.tools || typeof entry.context.newCDPSession !== "function") {
         throw new Error("Browser developer tools are unavailable for this browser session")
@@ -673,6 +676,42 @@ export class BrowserBroker {
       }
     })
   }
+
+  // kua_change start: Chrome n'ouvre pas de port de pilotage au lancement ordinaire. Les outils de développement en ont
+  // besoin : il est relancé avec, et la page de cette conversation rouvre à la même adresse. Les autres pages passent par
+  // l'état d'un Chrome tombé, que « Actualiser » répare déjà.
+  private async debuggable(entry: Entry): Promise<Entry> {
+    if (!this.debugging && !this.browser?.debugging) {
+      this.restarting ??= this.restart().finally(() => {
+        this.restarting = undefined
+      })
+      await this.restarting
+    }
+    if (!entry.dead) return entry
+    const scope = this.revalid(entry.route, entry.owner)
+    if (!scope) throw new Error("Browser session does not belong to the requested project or directory")
+    const key = this.key(scope.sessionId, scope.projectId)
+    const url = this.validate(entry.state.url ?? entry.origin)
+    await this.create(scope, url.href, false, entry.owner).catch((error: unknown) => {
+      // Une page qui répond par une erreur reste ouverte : c'est là que ces outils servent.
+      const opened = this.entries.get(key)
+      if (!opened || opened.dead || opened === entry) throw error
+    })
+    return this.require(scope.sessionId, undefined, scope.projectId)
+  }
+
+  private async restart(): Promise<void> {
+    while (this.browserStarting) await this.browserStarting.catch(() => undefined)
+    if (this.debugging) return
+    this.debuggingWanted = true
+    const browser = this.browser
+    this.browser = undefined
+    const released = this.release()
+    for (const entry of this.entries.values()) this.kill(entry, RESTARTED)
+    await browser?.close().catch((error: unknown) => this.opts.log("Browser close failed", error))
+    await released
+  }
+  // kua_change end
 
   inspect(
     sessionId: string,
@@ -837,7 +876,11 @@ export class BrowserBroker {
     if (this.browserStarting) return this.browserStarting
     let system = this.opts.useSystemChrome?.() !== false
     const starting = (async () => {
-      const port = this.opts.launch ? undefined : await reserve()
+      // kua_change start: un port de pilotage pour ce lancement seulement, et seulement si l'utilisateur l'a demandé
+      const wanted = this.debuggingWanted
+      this.debuggingWanted = false
+      const port = wanted ? await reserve() : undefined
+      // kua_change end
       const base = options(system, port)
       const gateway = await BrowserProxy.start("deny")
       this.proxies.add(gateway)
@@ -856,7 +899,7 @@ export class BrowserBroker {
           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         ],
       }
-      // kua_change start: playwright-core n'est lu qu'ici, pas à l'activation (le navigateur est éteint par défaut). Par
+      // kua_change start: playwright-core n'est lu qu'ici, pas à l'activation (Chrome attend la première page). Par
       // `require`, comme avant : dans le paquet, un `import()` passerait par le chargeur ESM, que l'éditeur n'encadre pas.
       const launch = async (config: LaunchOptions): Promise<BrowserContextFactory> => {
         if (this.opts.launch) return this.opts.launch(config)
