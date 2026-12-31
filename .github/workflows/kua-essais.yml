@@ -60,7 +60,7 @@ jobs:
         kua navigateur : la carte >=7
         kua tailles d'écran >=8
         kua navigateur : d'office >=11
-        kua carnets : l'éditeur >=19
+        kua carnets : l'éditeur >=20
         kua carnets : la carte et le fil >=6
         kua carnets : exécuter, l'éditeur >=31
         kua carnets : exécuter, la carte et le fil >=5
