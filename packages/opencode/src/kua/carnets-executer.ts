@@ -53,7 +53,7 @@ const apresLeClic = runner(
   () =>
     new HostError({
       code: "cancelled",
-      detail: `The user stopped this run. If the cell had already started, it may still be running; if it was waiting behind another cell, it may still start. ${PAS_ENREGISTRE}`,
+      detail: `The user stopped this run. The cell may still be waiting behind another cell of the notebook, or still be running: the user can stop it in the notebook. ${PAS_ENREGISTRE}`,
     }),
 )
 const SANS_CLIC = "The user did not click to approve this run. Nothing was run."
@@ -124,9 +124,10 @@ export const executerLaCellule = Effect.fn("CarnetsExecuter.executer")(function*
 })
 
 const INCONNUES: Record<NonNullable<Resultat["reason"]>, string> = {
-  not_started: "The kernel gave no sign of starting this cell; it may still start.",
+  not_started:
+    "The kernel gave no sign of starting this cell: it may be waiting behind another cell of the notebook, and may still start.",
   abandoned:
-    "The kernel gave this cell back without any sign of running it: it probably did not run, for instance because this kernel does not handle its language, or was not ready.",
+    "The cell came back without any sign of running: it probably did not run, for instance because the user had already started it, or because this kernel does not handle its language or was not ready.",
   still_running: "The cell is still running after several minutes; Kua did not stop it.",
   closed: "The notebook was closed while the cell was running.",
   changed: "The cell was changed or removed while it was running.",

@@ -148,6 +148,17 @@ export function suivreLeLaisse({ notebook, cellChanges, contentChanges }: vscode
   if (sien || contentChanges.length > 0) laisses.delete(notebook)
 }
 
+/** Dès l'activation : un carnet propre se note propre, et ce qui le change ensuite est suivi. */
+export function suivreLesCarnets() {
+  const { workspace } = vscode
+  workspace.notebookDocuments.forEach(noterPropre)
+  return vscode.Disposable.from(
+    workspace.onDidOpenNotebookDocument(noterPropre),
+    workspace.onDidSaveNotebookDocument(noterPropre),
+    workspace.onDidChangeNotebookDocument(suivreLeLaisse),
+  )
+}
+
 /**
  * Pourquoi ce carnet ne sera pas enregistré après le geste de l'agent ; `undefined` : il le sera, l'utilisateur n'y a rien
  * changé. À lire juste avant le geste.

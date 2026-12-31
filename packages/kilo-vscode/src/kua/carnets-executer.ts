@@ -14,7 +14,7 @@ import type {
   NotebookPrepareRequest,
   NotebookPrepareResult,
 } from "../services/notebook/types"
-import { cibleJugee, dejaModifie, enregistrer, laisser, noterPropre, suivreLeLaisse } from "./carnets"
+import { cibleJugee, dejaModifie, enregistrer, laisser } from "./carnets"
 
 const LANCER = "notebook.cell.execute"
 const INTERROMPRE = "notebook.cell.cancelExecution"
@@ -59,55 +59,6 @@ export async function autreOperation(
 /** as : le SDK généré, non modifié, ne connaît ni « prepare » ni l'issue inconnue ; le moteur relit la réponse par son schéma. */
 export const pourLeMoteur = (rendu: Promise<NotebookPrepareResult | NotebookExecuteResult>) =>
   rendu as unknown as Promise<NotebookResult>
-
-// --- Les cellules en cours --------------------------------------------------------------------------------------------
-
-type Changement = vscode.NotebookDocumentCellChange
-
-/**
- * Les cellules en attente ou en cours, avec leur rang d'arrivée : l'éditeur ne donne pas cet état. Il vide le résumé d'une
- * cellule quand il la met en attente ; ensuite, il en renvoie un à chaque sortie affichée, qui ne dit rien. Seul un verdict
- * dit la fin ; dans le doute, la cellule reste ici.
- */
-const enCours = new WeakMap<vscode.NotebookCell, number>()
-const file = { rang: 0 }
-/** Leurs sorties viennent d'être vidées : le résumé vide qui suit est ce nettoyage, pas une mise en attente. */
-const videes = new WeakSet<vscode.NotebookCell>()
-
-const finie = ({ success, timing }: vscode.NotebookCellExecutionSummary) => success !== undefined || timing !== undefined
-const vide = (resume: vscode.NotebookCellExecutionSummary) => !finie(resume) && resume.executionOrder === undefined
-
-/** Rend le rang de la cellule si elle vient de finir. */
-function noterLaCellule({ cell, outputs, executionSummary: resume }: Changement): number | undefined {
-  const nettoyee = videes.delete(cell) || outputs?.length === 0
-  if (resume === undefined) {
-    if (outputs?.length === 0) videes.add(cell)
-    return undefined
-  }
-  const rang = enCours.get(cell)
-  if (rang === undefined && vide(resume) && !nettoyee) enCours.set(cell, ++file.rang)
-  if (rang === undefined || !finie(resume)) return undefined
-  enCours.delete(cell)
-  return rang
-}
-
-export function noterLesCellules(event: vscode.NotebookDocumentChangeEvent) {
-  suivreLeLaisse(event)
-  const fini = Math.max(...event.cellChanges.map((change) => noterLaCellule(change) ?? 0))
-  // Le noyau prend les cellules dans l'ordre : celles d'avant ont fini aussi, ou ont été abandonnées.
-  for (const cellule of event.notebook.getCells()) if ((enCours.get(cellule) ?? fini) < fini) enCours.delete(cellule)
-}
-
-/** Dès l'activation : une cellule déjà lancée par l'utilisateur ne se relance pas, et un carnet propre se sait propre. */
-export function suivreLesCellules() {
-  const { workspace } = vscode
-  workspace.notebookDocuments.forEach(noterPropre)
-  return vscode.Disposable.from(
-    workspace.onDidOpenNotebookDocument(noterPropre),
-    workspace.onDidSaveNotebookDocument(noterPropre),
-    workspace.onDidChangeNotebookDocument(noterLesCellules),
-  )
-}
 
 // --- L'éditeur --------------------------------------------------------------------------------------------------------
 
@@ -193,13 +144,6 @@ function celluleAExecuter(outils: Outils, demande: Demande): vscode.NotebookCell
   if (cellule.kind !== vscode.NotebookCellKind.Code) throw non("invalid_cell", `Cell ${index} is not a code cell`)
   if (source.trim() === "") throw non("invalid_cell", `Cell ${index} is empty: there is nothing to run`)
   if (source.length > SOURCE_MAX) throw non("invalid_cell", `Cell ${index} is too long to be shown to the user`)
-  // Derrière une autre, la nôtre attendrait, et l'arrêter arrêterait aussi le calcul de l'utilisateur.
-  const occupee = document.getCells().findIndex((une) => enCours.has(une))
-  if (occupee >= 0)
-    throw non(
-      "unsupported",
-      `Cell ${occupee} of this notebook may be running or waiting to run, so nothing was run. Ask the user to look at the notebook, or try again once it has finished. If nothing is running there, running that cell to its end by hand, or closing and reopening the notebook, clears this`,
-    )
   if (!editeur.confiance())
     throw non("unsupported", "The user has not trusted this folder in the editor, so no cell can run. Ask the user")
   return cellule
@@ -319,49 +263,78 @@ function promesse<T>() {
 }
 
 /**
- * Interrompt la cellule là où elle est maintenant ; rien si son carnet n'est pas affiché : un autre serait interrompu. Le
- * noyau entier s'interrompt : `suivre` ne l'appelle pas quand la nôtre attend derrière celle de l'utilisateur.
+ * Interrompt la cellule là où elle est maintenant ; faux, sans rien envoyer, si son carnet n'est pas affiché : un autre serait
+ * interrompu. Le noyau s'interrompt en entier : à n'appeler que si c'est cette cellule qu'il exécute.
  */
-function interrompre(outils: Outils, cellule: vscode.NotebookCell) {
+function interrompre(outils: Outils, cellule: vscode.NotebookCell): boolean {
   const { document, deps } = outils
   const rang = document.getCells().indexOf(cellule)
-  if (document.isClosed || rang < 0 || !estVisible(outils)) return
+  if (document.isClosed || rang < 0 || !estVisible(outils)) return false
   void deps.execute(INTERROMPRE, plage(document, rang)).catch(() => undefined) // l'arrêt est déjà rendu à l'agent
+  return true
 }
 
-/** Suit cette cellule jusqu'à son verdict, ou jusqu'à ce qu'il ne puisse plus être connu. À poser juste avant de lancer. */
+/** Ni numéro, ni verdict, ni heure : l'éditeur vide ainsi le résumé d'une cellule quand il la met en attente. */
+const vide = ({ success, timing, executionOrder }: vscode.NotebookCellExecutionSummary) =>
+  success === undefined && timing === undefined && executionOrder === undefined
+
+/**
+ * Suit cette cellule jusqu'à son verdict, ou jusqu'à ce qu'il ne puisse plus être connu. À poser juste avant de lancer. Arrêtée
+ * par l'utilisateur, la réponse part tout de suite ; mais la cellule attend peut-être derrière un calcul à lui, alors elle
+ * n'est interrompue que quand elle tourne avec certitude, et ses écoutes restent jusque-là.
+ */
 function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSignal | undefined, reste: number) {
   const { document, deps, editeur } = outils
   /** Le texte de chaque cellule, tel que l'exécution doit le laisser. */
   const attendu = notebookState(document).cells
   const rang = document.getCells().indexOf(cellule)
-  /** `vide` : son résumé d'avant est effacé, la suite est la sienne ; `prouvee` : le noyau l'a numérotée, ou elle a affiché. */
-  const etat = { vide: false, prouvee: false, formatee: false, fini: false }
+  const envoi = Date.now()
+  /** `vide` : son résumé d'avant est effacé ; `prouvee` : depuis, le noyau l'a numérotée, ou elle a une sortie de plus. */
+  const etat = { vide: false, prouvee: false, formatee: false, arretee: false, fini: false, sorties: cellule.outputs.length }
   const depart = promesse<void>()
   const fin = promesse<Issue | "arretee">()
 
-  const finir = (issue: Issue | "arretee") => {
-    if (etat.fini) return
-    etat.fini = true
+  /** Seule la première réponse compte. */
+  const repondre = (issue: Issue | "arretee") => {
     for (const minuteur of minuteurs) clearTimeout(minuteur)
-    for (const ecoute of ecoutes) ecoute.dispose()
     signal?.removeEventListener("abort", arreter)
     depart.tenir()
     fin.tenir(issue)
   }
+  const fermer = () => {
+    etat.fini = true
+    for (const ecoute of ecoutes) ecoute.dispose()
+  }
+  const finir = (issue: Issue) => {
+    repondre(issue)
+    fermer()
+  }
+  const couper = () => {
+    if (etat.arretee && etat.prouvee && interrompre(outils, cellule)) fermer()
+  }
   const arreter = () => {
-    const uneAutre = document.getCells().some((une) => une !== cellule && enCours.has(une))
-    if (signal?.reason === ARRET_DEMANDE && (etat.prouvee || !uneAutre)) interrompre(outils, cellule)
-    finir("arretee")
+    etat.arretee = true
+    repondre("arretee")
+    if (signal?.reason === ARRET_DEMANDE) couper()
+    else fermer()
   }
   /** Seul un verdict conclut ici : tout autre résumé peut n'être qu'une sortie affichée. */
-  const noter = ({ outputs, executionSummary: resume }: Changement) => {
+  const noter = ({ outputs, executionSummary: resume }: vscode.NotebookDocumentCellChange) => {
+    // Une sortie remplacée peut l'être par une autre cellule, qui tourne à sa place.
+    const deplus = outputs !== undefined && outputs.length > etat.sorties
+    etat.sorties = outputs?.length ?? etat.sorties
     if (resume && vide(resume)) etat.vide = true
     if (!etat.vide) return
-    if (resume?.success !== undefined) return finir({ status: resume.success ? "success" : "error" })
-    if (!outputs?.length && resume?.executionOrder === undefined) return
-    etat.prouvee = true
-    depart.tenir()
+    if (resume?.success !== undefined) {
+      // Partie avant notre envoi, ou à une heure inconnue : l'utilisateur l'avait peut-être lancée, et la nôtre est sautée.
+      if ((resume.timing?.startTime ?? 0) >= envoi) finir({ status: resume.success ? "success" : "error" })
+      return
+    }
+    if (deplus || resume?.executionOrder !== undefined) {
+      etat.prouvee = true
+      depart.tenir()
+    }
+    couper()
   }
   /** La cellule est encore là, avec son texte, ou avec celui qu'un réglage de l'utilisateur vient de mettre en forme. */
   const intacte = () => {
@@ -376,9 +349,10 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
 
   const ecoutes = [
     deps.change(({ notebook, cellChanges }) => {
-      if (notebook !== document || etat.fini) return
-      if (!intacte()) return finir(inconnue("changed"))
-      for (const change of cellChanges) if (change.cell === cellule) noter(change)
+      if (notebook !== document) return
+      // Arrêtée, son texte ne compte plus : seulement qu'elle soit encore là.
+      if (!(etat.arretee ? document.getCells().includes(cellule) : intacte())) return finir(inconnue("changed"))
+      for (const change of cellChanges) if (change.cell === cellule && !etat.fini) noter(change)
     }),
     deps.close((ferme) => {
       if (ferme === document) finir(inconnue("closed"))
@@ -393,14 +367,10 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
     depart: depart.attendue,
     fin: fin.attendue,
     /**
-     * La commande de l'éditeur est finie, ou refusée : le noyau a rendu la main. Sans preuve qu'il ait exécuté la cellule, il
-     * l'a abandonnée et elle n'est plus en cours ; sinon elle peut tourner encore.
+     * La commande de l'éditeur est finie, ou refusée. Sans preuve que le noyau ait exécuté la cellule, il l'a abandonnée, ou
+     * l'éditeur l'a sautée parce qu'elle était déjà lancée ; sinon elle peut tourner encore.
      */
-    rendue: () => {
-      // Numérotée après l'arrêt, quand plus rien n'est noté ici : elle peut tourner.
-      if (!etat.prouvee && vide(cellule.executionSummary ?? {})) enCours.delete(cellule)
-      finir(inconnue(etat.prouvee ? "no_verdict" : "abandoned"))
-    },
+    rendue: () => finir(inconnue(etat.prouvee ? "no_verdict" : "abandoned")),
     formatee: () => etat.formatee,
     /** Le texte du carnet est celui que l'exécution devait laisser : l'utilisateur n'y a rien écrit. */
     inchange: () => {
@@ -464,7 +434,7 @@ export async function executer(outils: Outils, demande: NotebookExecuteRequest):
   if (issue === "arretee")
     throw refuser(
       "cancelled",
-      "The user stopped this run. The cell may still be running, or may still start if it was waiting. The notebook is not saved on disk yet",
+      "The user stopped this run. The cell may still be waiting behind another one: the user can stop it in the notebook. The notebook is not saved on disk yet",
       outils,
       demande,
     )

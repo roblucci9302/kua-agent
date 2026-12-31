@@ -594,7 +594,11 @@ describe("kua carnets : exécuter, l'éditeur", () => {
 
   it("le guet d'une cellule arrêtée en attente se retire toujours, sans rien interrompre", async () => {
     const finie = ({ finir }: Banc) => finir(true, 1)
-    for (const retirer of [finie, ({ fermer }: Banc) => fermer()]) {
+    const supprimee = ({ items, vide }: Banc) => {
+      items.pop()
+      vide(0)
+    }
+    for (const retirer of [finie, supprimee, ({ fermer }: Banc) => fermer()]) {
       const { monte, guets } = await arreteeEnAttente()
       expect(guets()).toBeGreaterThan(0)
       retirer(monte)

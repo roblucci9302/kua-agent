@@ -10,8 +10,8 @@ import type {
 import { FileIgnoreController } from "../autocomplete/shims/FileIgnoreController"
 import type { ConnectionState, KiloConnectionService } from "../cli-backend/connection-service"
 import type { SSEPayload } from "../cli-backend/sdk-sse-adapter"
-import { cibleJugee } from "../../kua/carnets" // kua_change
-import { autreOperation, codeAccepte, pourLeMoteur, suivreLesCellules } from "../../kua/carnets-executer" // kua_change
+import { cibleJugee, suivreLesCarnets } from "../../kua/carnets" // kua_change
+import { autreOperation, codeAccepte, pourLeMoteur } from "../../kua/carnets-executer" // kua_change
 import { NotebookAdapter } from "./adapter"
 import { NotebookError } from "./path"
 
@@ -382,5 +382,5 @@ export class NotebookBridge {
 }
 
 export function createNotebookBridge(connection: KiloConnectionService): NotebookBridge {
-  return new NotebookBridge(connection, { suivi: suivreLesCellules() }) // kua_change
+  return new NotebookBridge(connection, { suivi: suivreLesCarnets() }) // kua_change
 }
