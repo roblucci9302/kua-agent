@@ -377,6 +377,17 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.carnet.vide": "Rien n'a été exécuté : cette cellule est vide.",
     "kua.refus.carnet.longue": "Rien n'a été exécuté : cette cellule est trop longue pour être relue avant de partir.",
     "kua.refus.carnet.invisible": "Rien n'a été exécuté : cette cellule contient des caractères invisibles.",
+    "kua.refus.carnet.ferme": "Rien n'a été exécuté : le carnet a été fermé.",
+    "kua.refus.carnet.absente": "Rien n'a été exécuté : cette cellule n'existe pas.",
+    "kua.refus.carnet.afficher": "Rien n'a été exécuté : Kua n'a pas pu afficher ce carnet. Ouvre-le, puis redemande.",
+    "kua.refus.carnet.clic": "Rien n'a été exécuté : il fallait ton clic.",
+    "kua.refus.carnet.avant": "Rien n'a été exécuté : tu as arrêté avant le départ.",
+    "kua.refus.carnet.arretee":
+      "Arrêté à ta demande. Si la cellule attend derrière une autre, Kua l'interrompra dès qu'elle démarre ; tu peux aussi l'arrêter dans le carnet.",
+    "kua.refus.carnet.dehors": "Rien n'a été fait : ce carnet est hors du projet.",
+    "kua.refus.carnet.ignore": "Rien n'a été fait : ce carnet est ignoré par le projet.",
+    "kua.refus.carnet.inexistant": "Rien n'a été fait : ce carnet n'existe pas.",
+    "kua.refus.carnet.autre": "Rien n'a été fait : ce fichier n'est pas un carnet.",
   },
   en: {
     "ui.approval.source.protection": "because Kua's protection surrounds it",
@@ -424,6 +435,17 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.carnet.vide": "Nothing was run: this cell is empty.",
     "kua.refus.carnet.longue": "Nothing was run: this cell is too long to be checked before it runs.",
     "kua.refus.carnet.invisible": "Nothing was run: this cell holds invisible characters.",
+    "kua.refus.carnet.ferme": "Nothing was run: the notebook was closed.",
+    "kua.refus.carnet.absente": "Nothing was run: this cell does not exist.",
+    "kua.refus.carnet.afficher": "Nothing was run: Kua could not show this notebook. Open it, then ask again.",
+    "kua.refus.carnet.clic": "Nothing was run: it needed your click.",
+    "kua.refus.carnet.avant": "Nothing was run: you stopped before it started.",
+    "kua.refus.carnet.arretee":
+      "Stopped as you asked. If the cell is waiting behind another one, Kua will interrupt it as soon as it starts; you can also stop it in the notebook.",
+    "kua.refus.carnet.dehors": "Nothing was done: this notebook is outside the project.",
+    "kua.refus.carnet.ignore": "Nothing was done: this notebook is ignored by the project.",
+    "kua.refus.carnet.inexistant": "Nothing was done: this notebook does not exist.",
+    "kua.refus.carnet.autre": "Nothing was done: this file is not a notebook.",
   },
 }
 

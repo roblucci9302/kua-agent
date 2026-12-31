@@ -864,9 +864,9 @@ describe("kua carnets : exécuter, la carte et le fil", () => {
   }, 60_000)
 
   it("refusée, l'utilisateur lit pourquoi dans sa langue : chaque phrase vient du code qui l'écrit", () => {
-    const lire = (paquet: string) =>
-      readFileSync(new URL(`../../../../${paquet}/src/kua/carnets-executer.ts`, import.meta.url), "utf8")
-    const [editeur, moteur] = [lire("kilo-vscode"), lire("opencode")]
+    const lire = (paquet: string, fichier = "carnets-executer") =>
+      readFileSync(new URL(`../../../../${paquet}/src/kua/${fichier}.ts`, import.meta.url), "utf8")
+    const [editeur, moteur, chemins] = [lire("kilo-vscode"), lire("opencode"), lire("opencode", "carnets")]
     const sansJupyter =
       "Rien n'a été exécuté : Jupyter n'est pas installé. Ajoute les extensions Jupyter et Python dans Kua, et Python sur ton ordinateur, puis ouvre le carnet et choisis un noyau."
     for (const [source, extrait, dit] of [
@@ -884,6 +884,20 @@ describe("kua carnets : exécuter, la carte et le fil", () => {
       [moteur, "This cell is empty", "vide"],
       [moteur, "This cell is too long", "trop longue"],
       [moteur, "This cell holds invisible", "invisibles"],
+      [editeur, "was not prepared and shown", "le carnet a changé"],
+      [editeur, "The notebook was closed", "fermé"],
+      [editeur, "is out of range", "n'existe pas"],
+      [editeur, "could not show this notebook", "pas pu afficher"],
+      [editeur, "stopped before the cell started", "avant le départ"],
+      [moteur, "stopped before the cell started", "avant le départ"],
+      [moteur, "The user did not click", "ton clic"],
+      [editeur, "The user stopped this run", "Arrêté à ta demande"],
+      [moteur, "The user stopped this run", "Arrêté à ta demande"],
+      [chemins, "is outside the project", "hors du projet"],
+      [chemins, "is ignored by the project", "ignoré"],
+      [chemins, "This notebook does not exist", "n'existe pas"],
+      [chemins, "The folder of this notebook does not exist", "n'existe pas"],
+      [chemins, "This file is not a notebook", "pas un carnet"],
     ] as const) {
       // La phrase entière, entre ses guillemets, ses valeurs remplies.
       const ici = source.indexOf(extrait)
@@ -891,10 +905,10 @@ describe("kua carnets : exécuter, la carte et le fil", () => {
       const debut = Math.max(source.lastIndexOf('"', ici), source.lastIndexOf("`", ici))
       const phrase = source.slice(debut + 1, source.indexOf(source[debut]!, ici)).replace(/\$\{[^}]*\}/g, "3")
       const francais = traduireRefus(phrase, t("fr")) ?? ""
-      expect(francais).toStartWith("Rien n'a été exécuté : ")
+      expect(francais).toMatch(/^(?:Rien n'a été (?:exécuté|fait) : |Arrêté à ta demande\. )/)
       expect(francais).toContain(dit)
       expect(francais).not.toMatch(/\b(?:the|kernel|notebook|cell|run|user)\b/i)
-      expect(traduireRefus(phrase, t("en"))).toStartWith("Nothing was run: ")
+      expect(traduireRefus(phrase, t("en"))).toMatch(/^(?:Nothing was (?:run|done): |Stopped as you asked\. )/)
     }
     // Modifier un carnet qui a changé n'est pas l'exécuter.
     expect(traduireRefus("The notebook changed since you read it", t("fr"))).toBeUndefined()

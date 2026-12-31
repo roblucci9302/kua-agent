@@ -52,6 +52,18 @@ const CARNETS: readonly (readonly [phrase: RegExp, cle: string])[] = [
   [/(?:Cell \d+|This cell) is empty: there is nothing to run/, "vide"],
   [/Cell \d+ is too long to be shown to the user|This cell is too long for the user to check before running it/, "longue"],
   [/This cell holds invisible characters, so the user could not see what really runs\./, "invisible"],
+  [/This cell was not prepared and shown to the user, so nothing was run\./, "change"],
+  [/The notebook was closed\. Nothing was run/, "ferme"],
+  [/Cell index \d+ is out of range/, "absente"],
+  [/Kua could not show this notebook in the editor, so nothing was run\./, "afficher"],
+  [/The user did not click to approve this run\. Nothing was run\./, "clic"],
+  [/The user stopped before the cell started\. Nothing was run/, "avant"],
+  [/The user stopped this run\. The cell may still be waiting behind another/, "arretee"],
+  // Lire et modifier aussi (opencode/src/kua/carnets.ts).
+  [/This notebook is outside the project: /, "dehors"],
+  [/This notebook is ignored by the project /, "ignore"],
+  [/(?:This notebook|The folder of this notebook) does not exist: /, "inexistant"],
+  [/This file is not a notebook: /, "autre"],
 ]
 
 /** Arrêtés avec les autres, par Stop ou par un refus (opencode/src/tool/task.ts et session/processor.ts). */
