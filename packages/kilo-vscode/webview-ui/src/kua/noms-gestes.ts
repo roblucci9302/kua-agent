@@ -102,6 +102,11 @@ const CARNET = {
     "kua.carnet.vrai": "Ce chemin mène au fichier {{vrai}}",
     "kua.carnet.texte": "Contenu de la cellule",
     "kua.carnet.vide": "La cellule sera vide",
+    "kua.carnet.geste.execute": "Exécuter une cellule",
+    "kua.carnet.carte.execute": "Exécuter la cellule {{cellule}} du carnet {{chemin}}{{langue}}",
+    "kua.carnet.avertissement": "S'exécute sur ton ordinateur, hors de la protection de Kua.",
+    "kua.carnet.ligne": "Code à exécuter : 1 ligne",
+    "kua.carnet.lignes": "Code à exécuter : {{lignes}} lignes",
   },
   en: {
     "kua.carnet.geste.insert": "Add a cell",
@@ -117,6 +122,11 @@ const CARNET = {
     "kua.carnet.vrai": "This path leads to the file {{vrai}}",
     "kua.carnet.texte": "Cell content",
     "kua.carnet.vide": "The cell will be empty",
+    "kua.carnet.geste.execute": "Run a cell",
+    "kua.carnet.carte.execute": "Run cell {{cellule}} of the notebook {{chemin}}{{langue}}",
+    "kua.carnet.avertissement": "Runs on your computer, outside Kua's protection.",
+    "kua.carnet.ligne": "Code to run: 1 line",
+    "kua.carnet.lignes": "Code to run: {{lignes}} lines",
   },
 }
 

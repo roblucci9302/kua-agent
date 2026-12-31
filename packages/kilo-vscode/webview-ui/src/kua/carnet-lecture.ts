@@ -1,5 +1,5 @@
-// kua_change: fichier propre à Kua (carnets Jupyter). Ce que la carte d'une modification d'un carnet lit dans la demande du
-// moteur (`opencode/src/kilocode/tool/notebook-host.ts`), et la phrase qui dit le geste. Les textes : `noms-gestes.ts`.
+// kua_change: fichier propre à Kua (carnets Jupyter). Ce que la carte d'un carnet, modifié ou exécuté, lit dans la demande du
+// moteur (`opencode/src/kua/carnets-executer.ts` et`opencode/src/kilocode/tool/notebook-host.ts`), et la phrase qui dit le geste. Les textes : `noms-gestes.ts`.
 import { displayLines, displayText } from "../components/chat/permission-dock-utils"
 import { resolveTemplate } from "../context/language-utils"
 import type { PermissionRequest } from "../types/messages"
@@ -9,7 +9,7 @@ const ACTIONS = ["insert", "replace", "delete", "create"] as const
 const SORTES = ["code", "markdown"] as const
 
 export interface Carnet {
-  readonly action: (typeof ACTIONS)[number]
+  readonly action: (typeof ACTIONS)[number] | "execute"
   readonly chemin: string
   /** Le vrai fichier, quand le chemin demandé passe par un lien. */
   readonly vrai?: string
@@ -23,14 +23,21 @@ export interface Carnet {
 
 const estTexte = (valeur: unknown) => (typeof valeur === "string" ? valeur : undefined)
 
+/** Le geste, si c'est bien celui de cet outil : une exécution ne se lit jamais comme une modification, ni l'inverse. */
+function actionDe(outil: string, lu: Record<string, unknown>): Carnet["action"] | undefined {
+  if (outil === "edit" && lu.outil === "notebook_edit") return ACTIONS.find((connue) => connue === lu.action)
+  const executer = outil === "notebook_execute" && lu.outil === outil && lu.action === "execute"
+  return executer ? "execute" : undefined
+}
+
 /** Le geste que cette carte demande ; `undefined` pour toute autre, ou mal formée : la carte ordinaire la montre. */
 export function lireCarnet({ toolName, args }: Pick<PermissionRequest, "toolName" | "args">): Carnet | undefined {
   const brut: unknown = args?.carnet
-  if (toolName !== "edit" || typeof brut !== "object" || brut === null) return undefined
+  if (typeof brut !== "object" || brut === null) return undefined
   const lu: Record<string, unknown> = { ...brut }
-  const action = ACTIONS.find((connue) => connue === lu.action)
+  const action = actionDe(toolName, lu)
   const chemin = estTexte(lu.path)
-  if (lu.outil !== "notebook_edit" || !action || !chemin) return undefined
+  if (!action || !chemin) return undefined
   const vrai = estTexte(lu.target)
   const lieu = { action, chemin: displayText(chemin), ...(vrai ? { vrai: displayText(vrai) } : {}) }
   if (action === "create") return lieu
@@ -41,7 +48,7 @@ export function lireCarnet({ toolName, args }: Pick<PermissionRequest, "toolName
 
   const sorte = SORTES.find((connue) => connue === lu.kind)
   const texte = estTexte(lu.source)
-  if (!sorte || texte === undefined) return undefined
+  if (!sorte || texte === undefined || (action === "execute" && sorte !== "code")) return undefined
   const langue = sorte === "code" ? estTexte(lu.language)?.trim() : undefined
   return { ...lieu, cellule, sorte, texte: displayLines(texte), ...(langue ? { langue: displayText(langue) } : {}) }
 }
@@ -58,5 +65,13 @@ export function titreDuCarnet(langue: string, carnet: Carnet) {
     chemin,
     cellule,
     sorte: carnet.langue ? `${nom} (${carnet.langue})` : nom,
+    langue: carnet.langue ? ` (${carnet.langue})` : "",
   })
+}
+
+/** Le titre du texte de la cellule. Avant d'exécuter, il compte les lignes : la boîte défile, et ne les montre pas toutes. */
+export function titreDuTexte(langue: string, { action, texte = "" }: Carnet) {
+  if (action !== "execute") return texteCarnet(langue, "texte")
+  const lignes = texte.split("\n").length
+  return texteCarnet(langue, lignes === 1 ? "ligne" : "lignes", { lignes })
 }

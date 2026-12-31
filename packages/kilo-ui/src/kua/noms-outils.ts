@@ -14,11 +14,17 @@ const GESTES_NAVIGATEUR = ["read", "click", "fill", "select", "press"]
 const TOUCHE =
   /^(?:Enter|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Backspace|Delete|Home|End|PageUp|PageDown|Space)$/
 
-const GESTES_CARNET = ["insert", "replace", "delete", "create"]
+/** Les gestes de chaque outil des carnets ; lire n'en a pas : son nom suffit. */
+const GESTES_CARNET = new Map([
+  ["notebook_read", []],
+  ["notebook_edit", ["insert", "replace", "delete", "create"]],
+  ["notebook_execute", ["execute"]],
+])
 
 /** La ligne d'un carnet Jupyter : le geste, puis le carnet. Jamais le texte de la cellule. */
 function gesteDuCarnet(outil: string, input: Record<string, unknown> | undefined, t: UiI18n["t"]) {
-  const action = outil === "notebook_edit" ? GESTES_CARNET.find((connue) => connue === input?.action) : undefined
+  const demandee = outil === "notebook_execute" ? "execute" : input?.action
+  const action = GESTES_CARNET.get(outil)?.find((connue) => connue === demandee)
   // as : la clé « kua. » n'est pas dans le dictionnaire typé de l'amont.
   const title = action ? t(`kua.carnet.geste.${action}` as UiI18nKey) : nomOutil(outil, t)
   const chemin = typeof input?.path === "string" ? input.path : ""
@@ -36,7 +42,7 @@ export function nomGeste(
   metadata: Record<string, unknown> | undefined,
   t: UiI18n["t"],
 ): { title: string; subtitle: string | undefined; args: string[] } | undefined {
-  if (outil === "notebook_read" || outil === "notebook_edit") return gesteDuCarnet(outil, input, t)
+  if (GESTES_CARNET.has(outil)) return gesteDuCarnet(outil, input, t)
   if (outil !== "browser_act") return undefined
   const action = GESTES_NAVIGATEUR.find((connue) => connue === input?.action)
   // as : la clé « kua. » n'est pas dans le dictionnaire typé de l'amont.
