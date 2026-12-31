@@ -81,3 +81,35 @@ test("quotidien 6 : les scénarios jouent les cinq modes, et un témoin chacun",
   assert.deepEqual(modes("quotidien-6-gestionnaire"), [NOMS[3], "agent-refus"]);
   for (const nom of NOMS) assert.deepEqual(modes(`temoin-quotidien-6-${nom.slice("agent-".length)}`), [`${nom}-temoin`, "agent-refus"]);
 });
+
+// Une fausse saisie avec son menu « / » : la première Entrée pose la commande proposée, la suivante envoie.
+test("quotidien 6 : « /memory on » passe par le menu « / », pose puis envoi", () => avecEspace(async (espace) => {
+  const saisie = { value: "", menu: null, focus() {}, select() {} };
+  const d = { querySelector: (s) => (s === "saisie" ? saisie : s.startsWith(".slash-command-item--active") && saisie.menu ? { textContent: saisie.menu } : null) };
+  const lire = (expr) => new Function("d", `return ${expr}`)(d);
+  const entree = () => {
+    saisie.value = saisie.menu ? `${saisie.menu} ` : "";
+    saisie.menu = null;
+  };
+  const client = { evaluer: async (expr) => lire(expr), envoyer: async (_methode, { text }) => Object.assign(saisie, { value: text, menu: text }) };
+  const faux = {
+    MODES: [], MODES_AGENT: {}, MESURES: {}, delaiMs: 0, ENVOYEE: "envoyée", DOC_AGENT: "d", SELECTEUR_FIL: "fil",
+    SELECTEUR_CARTE: "carte", SELECTEUR_COMPOSEUR: "saisie",
+    ligne: (nom, attendu, obtenu, ok) => ({ nom, ok }),
+    ouvrirVueAgent: async () => ({ pret: true, resultat: { nom: "vue", ok: true } }),
+    attendreCondition: async (_client, expr) => !!lire(expr),
+    attendreValeur: async (valeur) => valeur(),
+    toucher: async () => entree(),
+    releverTextes: async () => {},
+  };
+  q6.installerQuotidien6(faux);
+  const lignes = await faux.MESURES["agent-memoire"](null, { etat: { clientAgent: client }, espace, modeAgent: {}, options: {} });
+  // Rien n'écrit sur ce faux disque : seule la ligne du disque est en écart, les trois gestes passent avant elle.
+  assert.deepEqual(lignes.map((l) => [l.nom, l.ok]), [
+    ["vue", true],
+    ["le menu « / » propose « /memory on »", true],
+    ["Entrée pose « /memory on » dans la saisie", true],
+    ["Entrée envoie « /memory on »", true],
+    ["« /memory on » allume la mémoire du projet (disque)", false],
+  ]);
+}));

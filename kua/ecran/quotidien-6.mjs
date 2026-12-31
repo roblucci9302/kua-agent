@@ -59,7 +59,7 @@ export function fichiersMemoire(espace) {
 const contenu = (fichier) => (existsSync(fichier) ? readFileSync(fichier, "utf8").trim() : "");
 
 export function installerQuotidien6(banc) {
-  const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE } = banc;
+  const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, SELECTEUR_COMPOSEUR } = banc;
   const rouges = new Set();
   const juge = (resultats) => (nom, attendu, obtenu, ok) => {
     if (!ok) rouges.add(nom);
@@ -92,6 +92,25 @@ export function installerQuotidien6(banc) {
 
   const filDit = async (client, marque) => !!await attendreCondition(client, `!!${FIL}?.textContent.includes(${JSON.stringify(marque)})`, DELAI_REPONSE_MS)
     && !!await banc.auRepos(client);
+
+  // « /memory on » tapé ouvre le menu « / » : la première Entrée pose la commande, la seconde l'envoie, comme « /review ».
+  const COMPOSEUR = `${DOC_AGENT}?.querySelector(${JSON.stringify(SELECTEUR_COMPOSEUR)})`;
+  const SAISI = `${COMPOSEUR}?.value`;
+  const OFFERTE = `${DOC_AGENT}?.querySelector('.slash-command-item--active .slash-command-name')?.textContent.trim()`;
+  async function commander(client, juger, commande) {
+    const entree = () => banc.toucher(client, "Enter", "Enter", 13);
+    const attendu = async (valeur, expr) => !!await attendreCondition(client, `${expr} === ${JSON.stringify(valeur)}`, DELAI_FAIT_MS);
+    await client.evaluer(`(() => { const t = ${COMPOSEUR}; t.focus(); t.select(); return true; })()`);
+    await client.envoyer("Input.insertText", { text: commande });
+    const offerte = await attendu(commande, OFFERTE);
+    if (!juger(`le menu « / » propose « ${commande} »`, commande, String(await client.evaluer(OFFERTE)), offerte)) return false;
+    await entree();
+    const posee = await attendu(`${commande} `, SAISI);
+    if (!juger(`Entrée pose « ${commande} » dans la saisie`, `« ${commande}  »`, `« ${await client.evaluer(SAISI)} »`, posee)) return false;
+    await entree();
+    const partie = await attendu("", SAISI);
+    return juger(`Entrée envoie « ${commande} »`, ENVOYEE, partie ? ENVOYEE : `composeur : « ${await client.evaluer(SAISI)} »`, partie);
+  }
 
   // --- Un objectif de longue durée ------------------------------------------------------------------------------------
   async function mesurerObjectif(_workbench, contexte) {
@@ -147,7 +166,7 @@ export function installerQuotidien6(banc) {
     if (!pret) return resultats;
     // La mémoire est éteinte d'origine (packages/kilo-memory/src/schema.ts) : je l'allume dans la zone de saisie.
     const allumee = () => fichiersMemoire(espace).some(([chemin, texte]) => chemin.endsWith("state.json") && /"enabled":\s*true/.test(texte));
-    if (!await partir(client, juger, "/memory on", "« /memory on »")) return resultats;
+    if (!await commander(client, juger, "/memory on")) return resultats;
     const on = !!await attendreValeur(allumee, DELAI_FAIT_MS);
     await banc.releverTextes(client, "mémoire allumée", "body");
     if (!juger("« /memory on » allume la mémoire du projet (disque)", "enabled: true", oui(on), on)) return resultats;
@@ -164,7 +183,7 @@ export function installerQuotidien6(banc) {
     if (!juger("une seconde conversation s'ouvre, neuve", "fil vide", oui(vide), vide)) return resultats;
     // Témoin : j'éteins la mémoire avant de poser ma question.
     if (modeAgent.temoin) {
-      if (!await partir(client, juger, "/memory off", "« /memory off »")) return resultats;
+      if (!await commander(client, juger, "/memory off")) return resultats;
       if (!await attendreValeur(() => !allumee(), DELAI_FAIT_MS)) throw new banc.EchecDemarrage("pas pu vérifier : la mémoire ne s'éteint pas");
     }
     const lire = "kua-scenario:conv-memoire-lire MEMOIRE-DEUX Que sais-tu de ce projet ?";

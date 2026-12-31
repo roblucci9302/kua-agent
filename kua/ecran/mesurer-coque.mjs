@@ -5429,6 +5429,7 @@ installerQuotidien4({
 installerQuotidien6({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, auRepos, pointer, imageDe, releverTextes, lireJournalFaux, cliquerBoutonCarte, EchecDemarrage,
+  toucher, SELECTEUR_COMPOSEUR,
   ouvrirGestionnaire, cliquerDansLePanneau, etatDuGestionnaire,
 });
 
