@@ -244,10 +244,12 @@ export function installerQuotidien9(banc) {
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   // Le texte du terminal ne se lit dans la page qu'avec le rendu DOM.
   const terminalLisible = (espace) => banc.reglerProfil(espace, { "terminal.integrated.gpuAcceleration": "off" });
+  // Sur Mac, une question de l'éditeur est sinon une fenêtre du système, que le banc ne voit pas.
+  const questionLisible = (espace) => banc.reglerProfil(espace, { "window.dialogStyle": "custom" });
   for (const temoin of [false, true]) {
     const modes = {
       "agent-ligne-commande": { mesure: mesurerLigne, preparer: terminalLisible },
-      "editeur-extension": { mesure: mesurerExtension },
+      "editeur-extension": { mesure: mesurerExtension, preparer: questionLisible },
       "agent-mcp-connexion": { mesure: mesurerConnexion },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
@@ -257,6 +259,7 @@ export function installerQuotidien9(banc) {
       // Le serveur est déclaré dans mes réglages, avant le lancement : son port n'est connu qu'une fois démarré.
       if (nom === "agent-mcp-connexion") {
         profil.preparer = async (espace) => {
+          questionLisible(espace);
           const serveur = await demarrerServeurMcp();
           serveurs.set(espace, serveur);
           profil.moteur = { permission: { ...SANS_ACCORD.permission, [`${CONNEXION.serveur}_*`]: "allow" },
