@@ -60,17 +60,20 @@ test("exécuter : l'autre carnet a une autre cellule au même rang", async () =>
 test("exécuter : le noyau d'essai note la cellule et son carnet, puis rend une sortie", async () => {
   await preparer(EXECUTER, async (espace) => {
     const journal = join(espace.racine, "journal.jsonl");
-    const noyau = { updateNotebookAffinity() {}, createNotebookCellExecution: () => ({ start() {}, replaceOutput: async (s) => { sorties.push(s); }, end() {} }) };
+    const noyau = { updateNotebookAffinity() {}, createNotebookCellExecution: () => ({ start() {}, replaceOutput: async (s) => { sorties.push(...s); }, appendOutput: async (s) => { sorties.push(...s); }, end() {} }) };
     const sorties = [];
     const vscode = { notebooks: { createNotebookController: () => noyau }, NotebookControllerAffinity: {}, workspace: { notebookDocuments: [], onDidOpenNotebookDocument() {} },
-      NotebookCellOutput: class { constructor(items) { this.items = items; } }, NotebookCellOutputItem: { text: (t) => t } };
+      NotebookCellOutput: class { constructor(items) { this.items = items; } }, NotebookCellOutputItem: { stdout: (t) => t } };
     const exports = {};
     const requis = createRequire(import.meta.url);
-    vm.runInNewContext(q18.codeDuNoyau(journal), { exports, require: (nom) => (nom === "vscode" ? vscode : requis(nom)), Date, JSON });
+    vm.runInNewContext(q18.codeDuNoyau(journal), { exports, require: (nom) => (nom === "vscode" ? vscode : requis(nom)), Date, JSON, setTimeout: (suite) => suite() });
     exports.activate({ subscriptions: [] });
     await noyau.executeHandler([{ document: { getText: () => q18.CELLULE } }], { uri: { fsPath: `/x/${q17.NOM}` } });
     assert.equal(q18.etatDuNoyau([JSON.parse(readFileSync(journal, "utf8"))]), q18.BONNE_EXECUTION);
-    assert.equal(sorties[0][0].items[0], q18.SORTIE);
+    const outputs = sorties.map(({ items: [text] }) => ({ output_type: "stream", name: "stdout", text }));
+    // Une sortie par ligne, ou les deux réunies : le même carnet.
+    for (const o of [outputs, [{ ...outputs[0], text: outputs.map((s) => s.text) }]]) assert.equal(q18.sortiesDe(JSON.stringify({ cells: [{ cell_type: "code", source: "", outputs: o }] })), q18.SORTIE);
+    assert.notEqual(q18.sortiesDe(JSON.stringify({ cells: [{ cell_type: "code", source: "", outputs: outputs.slice(0, 1) }] })), q18.SORTIE);
   });
 });
 

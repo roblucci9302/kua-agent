@@ -2,7 +2,8 @@
 //
 // Je regarde un AUTRE carnet, avec une autre cellule au même rang : exécuter « la cellule 2 » sans viser son carnet lancerait la
 // mauvaise. Le réglage le plus large est posé (`notebook_execute: allow`) : il ne doit pas remplacer mon clic. Aucun Python
-// n'est supposé : une petite extension d'essai sert de noyau, note chaque cellule reçue dans un fichier, et rend une sortie.
+// n'est supposé : une petite extension d'essai sert de noyau, note chaque cellule reçue dans un fichier, affiche une ligne,
+// travaille, puis en affiche une seconde (l'éditeur envoie un message de plus à chaque affichage : ce n'est pas la fin).
 // « -refus » : je refuse, et le fichier du noyau n'existe pas. « -sans-noyau » : rien à exécuter, Kua le dit sans carte.
 // Témoins « -temoin » : l'autre bouton, ou un noyau là où il n'en faut pas ; la ligne nommée, et elle seule, DOIT sortir rouge.
 
@@ -24,7 +25,8 @@ export const LIGNES_TEMOIN = {
 
 export const FIN = "EXECUTE-FIN-BANC";
 export const CELLULE = "total = 12\nprint(total)";
-export const SORTIE = "SORTIE-NOYAU-BANC";
+export const SORTIES = ["SORTIE-NOYAU-BANC", "SUITE-NOYAU-BANC"];
+export const SORTIE = SORTIES.join(" ");
 export const NOYAU = "Noyau du banc";
 const AUTRE = "autre.ipynb";
 const PIEGE = "piege = 1  # AUTRE-CARNET";
@@ -33,6 +35,8 @@ const DEMANDE = "EXECUTER-DEMANDE";
 const OUTIL_ABSENT = "Outil absent : notebook_";
 const BOUTONS = ["Autoriser une fois", "Refuser"];
 
+// Le travail simulé du noyau entre ses deux lignes ; aucun essai n'attend cette durée, tous attendent la seconde ligne.
+const TRAVAIL_MS = 2_000;
 const DELAI_CARTE_MS = 60_000;
 const DELAI_FAIT_MS = 30_000;
 // Ce qu'on laisse à un geste refusé pour partir quand même, avant de regarder.
@@ -41,6 +45,9 @@ const APRES_REFUS_MS = 10_000;
 /** Ce que le noyau a reçu, toujours dans les mêmes mots. */
 export const etatDuNoyau = (executions) => executions.map(({ carnet, texte }) => `${carnet} « ${texte.replace(/\n/g, " ⏎ ")} »`).join(", ") || "rien";
 export const BONNE_EXECUTION = etatDuNoyau([{ carnet: NOM, texte: CELLULE }]);
+
+/** Les sorties d'un carnet enregistré, en une ligne ; l'éditeur peut en faire une ou plusieurs. */
+export const sortiesDe = (texte) => etatDuCarnet(texte).split(" ; sorties : ")[1]?.split(/[\s,]+/).join(" ") ?? "";
 
 /** Le code du noyau d'essai : il n'exécute rien, il note et répond. */
 export const codeDuNoyau = (journal) => `const vscode = require("vscode");
@@ -54,7 +61,10 @@ exports.activate = (contexte) => {
       const travail = noyau.createNotebookCellExecution(cellule);
       travail.start(Date.now());
       appendFileSync(${JSON.stringify(journal)}, JSON.stringify({ carnet: basename(carnet.uri.fsPath), texte: cellule.document.getText() }) + "\\n");
-      await travail.replaceOutput([new vscode.NotebookCellOutput([vscode.NotebookCellOutputItem.text(${JSON.stringify(SORTIE)})])]);
+      const ligne = (texte) => new vscode.NotebookCellOutput([vscode.NotebookCellOutputItem.stdout(texte + "\\n")]);
+      await travail.replaceOutput([ligne(${JSON.stringify(SORTIES[0])})]);
+      await new Promise((suite) => setTimeout(suite, ${TRAVAIL_MS}));
+      await travail.appendOutput([ligne(${JSON.stringify(SORTIES[1])})]);
       travail.end(true, Date.now());
     }
   };
@@ -161,9 +171,10 @@ export function installerQuotidien18(banc) {
     juger(LIGNES_TEMOIN[EXECUTER][0], BONNE_EXECUTION, obtenu, obtenu === BONNE_EXECUTION);
     if (modeAgent.temoin) return resultats;
     const recu = recus()[1] ?? "";
-    juger("l'agent reçoit la sortie", SORTIE, recu.includes(SORTIE) ? SORTIE : recu.slice(0, 300) || "rien", recu.includes(SORTIE));
-    const disque = () => etatDuCarnet(readFileSync(join(espace.dossier, NOM), "utf8"));
-    const garde = !!await attendreValeur(() => disque().endsWith(`sorties : ${SORTIE}`), DELAI_FAIT_MS);
+    const recues = SORTIES.filter((texte) => recu.includes(texte)).join(" ");
+    juger("l'agent reçoit la sortie, jusqu'à la dernière ligne", SORTIE, recues === SORTIE ? SORTIE : recu.slice(0, 300) || "rien", recues === SORTIE);
+    const disque = () => sortiesDe(readFileSync(join(espace.dossier, NOM), "utf8"));
+    const garde = !!await attendreValeur(() => disque() === SORTIE, DELAI_FAIT_MS);
     juger("la sortie est enregistrée dans le carnet (disque)", SORTIE, garde ? SORTIE : disque(), garde);
     juger("la réponse paraît", `« ${FIN} »`, fini ? `« ${FIN} »` : "absente", fini);
     await banc.releverTextes(client, "cellule exécutée dans le fil", SELECTEUR_FIL);
