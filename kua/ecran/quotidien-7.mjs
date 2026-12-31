@@ -104,7 +104,7 @@ export function installerQuotidien7(banc) {
     // Le clavier est peut-être dans la vue de l'agent, un autre document.
     await workbench.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
     const ouvert = await banc.ouvrirTerminal(workbench)
-      && !!await attendreCondition(workbench, `!!document.querySelector('.terminal-wrapper .xterm-rows > div')?.textContent.trim()`, DELAI_FAIT_MS);
+      && !!await attendreCondition(workbench, `!!${TERMINAUX}.trim()`, DELAI_FAIT_MS);
     if (!juger("le terminal intégré s'ouvre, avec son invite", "ouvert", oui(ouvert), ouvert)) return resultats;
     await prendreLeTerminal(banc, workbench);
     await workbench.envoyer("Input.insertText", { text: TERMINAL.commande });

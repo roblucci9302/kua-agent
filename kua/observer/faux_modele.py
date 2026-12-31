@@ -377,6 +377,8 @@ def _decider_conversation(corps, dossier, question):
         if not fait:
             return _outil("kilo_memory_save", {"action": "remember", "text": FAIT_MEMOIRE}, outils)
         return _texte_simple("MEMOIRE-RETENUE-BANC C'est noté.")
+    if nom == "memoire-lire":
+        return _texte_simple("MEMOIRE-LUE-BANC Voilà ce que je sais.")
     if nom == "reveil":
         if not fait:
             return _outil("schedule_wakeup", {"prompt": SUITE_REVEIL, "delay": "10s"}, outils)

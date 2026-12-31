@@ -665,6 +665,7 @@ class TestScenariosQuotidienSix(unittest.TestCase):
     def test_memoire_retient_le_fait_sans_le_redire(self):
         self.assertEqual(self.decider("memoire-retenir")["arguments"], {"action": "remember", "text": faux_modele.FAIT_MEMOIRE})
         self.assertNotIn("FAIT-BANC", self.decider("memoire-retenir", ["x"])["texte"])
+        self.assertIn("MEMOIRE-LUE-BANC", self.decider("memoire-lire")["texte"])
 
     def test_reveil_programme_dix_secondes_puis_ecrit(self):
         appel = self.decider("reveil")["arguments"]
