@@ -56,6 +56,7 @@ export const BrowserTabApp: Component = () => {
           transport={transport}
           labels={labels()}
           theme={theme}
+          langue={language.locale} // kua_change: textes du menu des tailles
           download={() =>
             vscode.postMessage({ type: "browserTab.openExternal", url: "https://www.google.com/chrome/" })
           }

@@ -30,17 +30,25 @@ export function partager({ fenetre, liste, voulue, ouvert, repliee, rouverte }: 
   return { replier, panneau, min, max }
 }
 
+/** La largeur enregistrée, telle qu'elle a été choisie : `partager` la réduit à l'écran, sans que la choisie se perde. */
+export function largeurEnregistree(valeur: unknown, fenetre: number): number {
+  return typeof valeur === "number" && Number.isFinite(valeur) && valeur > 0 ? valeur : clampPanelWidth(undefined, fenetre)
+}
+
 type Liste = { collapsed: () => boolean; expand: () => void; toggle: () => void }
 
-/** La liste telle qu'elle est montrée. La rouvrir pendant que Kua la replie est un geste de l'utilisateur, à respecter. */
-export function gestesDeListe(liste: Liste, replier: () => boolean, ouvert: () => boolean, rouvrir: () => void): Liste {
+/**
+ * La liste telle qu'elle est montrée. `rouvrir` est un geste de l'utilisateur, à respecter même quand Kua la replie ;
+ * `expand`, appelé d'office (nouvelle conversation…), ne change que le réglage.
+ */
+export function gestesDeListe(liste: Liste, replier: () => boolean, ouvert: () => boolean, noter: () => void) {
   const collapsed = () => liste.collapsed() || replier()
-  const expand = () => {
-    if (collapsed() && ouvert()) rouvrir()
+  const rouvrir = () => {
+    if (collapsed() && ouvert()) noter()
     liste.expand()
   }
-  const toggle = () => (collapsed() ? expand() : liste.toggle())
-  return { collapsed, expand, toggle }
+  const toggle = () => (collapsed() ? rouvrir() : liste.toggle())
+  return { collapsed, expand: liste.expand, rouvrir, toggle }
 }
 
 /** Le branchement du Gestionnaire d'agents : suit la fenêtre et oublie la réouverture quand le panneau se ferme. */

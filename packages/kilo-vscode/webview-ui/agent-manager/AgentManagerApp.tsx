@@ -191,8 +191,8 @@ import { createDiffReviewScope } from "./diff-review-scope"
 import { dispatchInitialPrompt, seedInitialVariant } from "./initial-message"
 import { SidebarToggleButton } from "./SidebarToggleButton"
 import { setTabWidths } from "./tab-widths"
-import { clampPanelWidth, createPanelResize, SidePanel } from "./side-panel-layout" // kua_change
-import { creerPlaceGestionnaire } from "../src/kua/largeurs-gestionnaire" // kua_change
+import { createPanelResize, SidePanel } from "./side-panel-layout" // kua_change
+import { creerPlaceGestionnaire, largeurEnregistree } from "../src/kua/largeurs-gestionnaire" // kua_change
 import { createSidePanel, sideHostNeeded } from "./side-panel-state"
 import { SubagentPanel } from "./SubagentPanel"
 import { DocumentPanelHost } from "./documents/DocumentPanelHost"
@@ -361,7 +361,7 @@ const AgentManagerContent: Component = () => {
   const setDiffLoading = diffs.setDiffLoading
   const diffNotices = diffs.diffNotices
   // kua_change: la largeur choisie, gardée telle quelle ; celle qu'on montre est `panelWidth`, plus bas.
-  const [largeurChoisie, setPanelWidth] = createSignal(clampPanelWidth(persisted?.sidePanelWidth, window.innerWidth))
+  const [largeurChoisie, setPanelWidth] = createSignal(largeurEnregistree(persisted?.sidePanelWidth, window.innerWidth))
   const resizeSide = createPanelResize(setPanelWidth, () => window.innerWidth)
   // kua_change: start - la conversation reste lisible quand un panneau s'ouvre (src/kua/largeurs-gestionnaire.ts)
   const place = creerPlaceGestionnaire(sidebar, {
@@ -370,6 +370,7 @@ const AgentManagerContent: Component = () => {
     ouvert: () => sidePanel() !== null,
   })
   const { collapsed: sidebarCollapsed, expand: expandSidebar, toggle: toggleSidebar, panneau: panelWidth } = place
+  const rouvrirListe = place.rouvrir
   // kua_change: end
   const showSideTerminal = () => {
     closeHistory()
@@ -1169,7 +1170,7 @@ const AgentManagerContent: Component = () => {
       else if (msg.action === "search") {
         if (!sidebarCollapsed()) sidebarSearchMenu?.open()
         else {
-          expandSidebar()
+          rouvrirListe() // kua_change: la recherche se fait dans la liste
           requestAnimationFrame(() => sidebarSearchMenu?.open())
         }
       } else if (msg.action === "showTerminal") {
@@ -2046,7 +2047,7 @@ const AgentManagerContent: Component = () => {
     const sel = selection()
     const project = activeProjectId()
     if (!project || project !== currentProjectId() || !sel || sel === LOCAL) return
-    expandSidebar()
+    rouvrirListe() // kua_change: la confirmation se montre dans la liste
     worktreeDelete?.[intent](project, sel)
   }
 
