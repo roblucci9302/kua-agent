@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : j’accepte au lieu de refuser",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "J’accepte l’envoi au lieu de le refuser",
+      "attendu": "La ligne sur la page qui ne bouge pas est en écart",
+      "mode": "agent-navigateur-public-refus-temoin",
+      "langue": "fr"
+    }
+  ]
+}

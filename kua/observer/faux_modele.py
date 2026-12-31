@@ -67,6 +67,7 @@ changement enregistré dans une copie de travail) et la mise à jour de cette co
 Douzième série (kua/ecran/quotidien-12.mjs) : « conv-recherche » (`websearch`, puis un texte) ; et les pages à désigner (PAGES_HTML).
 Treizième série (kua/ecran/quotidien-13.mjs) : « conv-navigateur » (`browser_open`, puis `browser_act` avec les repères lus
 dans les relevés) ; et l'application à essayer (PAGES_HTML, « /salut-du-banc »).
+Quinzième série (kua/ecran/quotidien-15.mjs) : « conv-public » et « conv-public-refus », les mêmes gestes sur un site public.
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -469,6 +470,31 @@ def _decider_navigateur(corps, question, fait, outils):
     return _outil("browser_act", arguments, outils)
 
 
+# L'agent agit sur un site public (kua/ecran/quotidien-15.mjs) : la page d'essai que publie Selenium. Le mot de passe est
+# refusé par Kua ; le geste suivant se sert donc du dernier relevé où son élément paraît, pas du dernier retour.
+PAGE_PUBLIQUE = "https://www.selenium.dev/selenium/web/web-form.html"
+GESTES_PUBLICS = (("read", None, None), ("fill", ("textbox", "Password"), "essai"),
+                  ("fill", ("textbox", "Text input"), "Awa"), ("click", ("button", "Submit"), None))
+GESTES_PUBLICS_REFUS = (GESTES_PUBLICS[0], GESTES_PUBLICS[-1])
+
+
+def _decider_public(corps, gestes, fait, outils):
+    if not fait:
+        return _outil("browser_open", {"url": PAGE_PUBLIQUE}, outils)
+    if fait > len(gestes):
+        return _texte_simple("PUBLIC-FIN-BANC Le formulaire est parti.")
+    action, element, texte = gestes[fait - 1]
+    arguments = {"action": action}
+    if element:
+        releves = [_texte(m) for m in reversed(corps.get("messages") or []) if m.get("role") == "tool"]
+        arguments["ref"] = next((r for r in (repere_du_releve(releve, *element) for releve in releves) if r), None)
+        if not arguments["ref"]:
+            return _texte_simple("PUBLIC-SANS-REPERE Je ne trouve pas « " + element[1] + " » dans la page.")
+    if texte:
+        arguments["text"] = texte
+    return _outil("browser_act", arguments, outils)
+
+
 def _decider_conversation(corps, dossier, question):
     """Scénarios « conv-… » : un geste par requête ; sans outil proposé, c'est le titre."""
     # Le dernier mot du message : une conversation citée avec « @ », jointe avant mon texte, porte aussi le sien.
@@ -500,6 +526,8 @@ def _decider_conversation(corps, dossier, question):
         return _texte_simple("CHERCHE-BANC J'ai cherché.")
     if nom == "navigateur":
         return _decider_navigateur(corps, question, fait, outils)
+    if nom in ("public", "public-refus"):
+        return _decider_public(corps, GESTES_PUBLICS if nom == "public" else GESTES_PUBLICS_REFUS, fait, outils)
     if nom == "taille":  # quatorzième série : ouvrir la page, et rien d'autre
         if fait:
             return _texte_simple("TAILLE-FIN-BANC La page est ouverte.")

@@ -1,0 +1,24 @@
+{
+  "titre": "L’agent agit sur un site public, avec mon clic à chaque geste",
+  "etapes": [
+    {
+      "nom": "J’accepte chaque geste",
+      "attendu": "Une carte par geste, le formulaire part avec ma saisie, le mot de passe est refusé",
+      "mode": "agent-navigateur-public",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît dans la conversation",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse l’envoi",
+      "attendu": "Le formulaire ne part pas et la page ne bouge pas",
+      "mode": "agent-navigateur-public-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}
