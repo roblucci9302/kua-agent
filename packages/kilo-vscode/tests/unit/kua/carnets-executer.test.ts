@@ -2,8 +2,10 @@
 // seule fois, et sans jamais dire « réussi » sans verdict. Coutures : le vrai `NotebookBridge` devant un faux moteur, le vrai
 // `NotebookAdapter` devant un faux carnet et un faux noyau ; puis la carte d'accord et la ligne du fil.
 import { describe, expect, it } from "bun:test"
+import { readFileSync } from "node:fs"
 import * as vscode from "vscode"
 import { nomGeste } from "../../../../kilo-ui/src/kua/noms-outils"
+import { traduireRefus } from "../../../../kilo-ui/src/kua/refus"
 import { suivreLeLaisse } from "../../../src/kua/carnets"
 import { NotebookAdapter } from "../../../src/services/notebook/adapter"
 import { NotebookBridge } from "../../../src/services/notebook/bridge"
@@ -826,7 +828,7 @@ describe("kua carnets : exécuter, l'éditeur", () => {
   })
 })
 
-const t = (langue: "fr" | "en") => (cle: string, valeurs?: Record<string, string>) =>
+const t = (langue: "fr" | "en") => (cle: string, valeurs?: Record<string, string | number | boolean>) =>
   resolveTemplate(GESTES[langue][cle] ?? texteKua(langue, cle) ?? cle, valeurs)
 const demande = (carnet: Record<string, unknown>) => ({
   toolName: "notebook_execute",
@@ -860,6 +862,43 @@ describe("kua carnets : exécuter, la carte et le fil", () => {
   it("à l'écran : le code entier, son nombre de lignes, l'avertissement et deux boutons, sans nom technique", async () => {
     await jouerCarte("carte-page-web", ["executer"])
   }, 60_000)
+
+  it("refusée, l'utilisateur lit pourquoi dans sa langue : chaque phrase vient du code qui l'écrit", () => {
+    const lire = (paquet: string) =>
+      readFileSync(new URL(`../../../../${paquet}/src/kua/carnets-executer.ts`, import.meta.url), "utf8")
+    const [editeur, moteur] = [lire("kilo-vscode"), lire("opencode")]
+    const sansJupyter =
+      "Rien n'a été exécuté : Jupyter n'est pas installé. Ajoute les extensions Jupyter et Python dans Kua, et Python sur ton ordinateur, puis ouvre le carnet et choisis un noyau."
+    for (const [source, extrait, dit] of [
+      [editeur, "No Jupyter kernel can run", sansJupyter],
+      [editeur, "No kernel was chosen", "aucun noyau n'est choisi"],
+      [editeur, "The Jupyter kernel of this notebook changed", "le noyau du carnet a changé"],
+      [editeur, "could not check the kernels", "pas pu vérifier"],
+      [editeur, "could not check the kernel of", "pas pu vérifier"],
+      [editeur, "changed since you read it", "le carnet a changé"],
+      [editeur, "no longer the one that was shown", "le carnet a changé"],
+      [editeur, "has not trusted this folder", "confiance"],
+      [editeur, "is not a code cell", "pas du code"],
+      [editeur, "is empty: there is nothing", "vide"],
+      [editeur, "is too long to be shown", "trop longue"],
+      [moteur, "This cell is empty", "vide"],
+      [moteur, "This cell is too long", "trop longue"],
+      [moteur, "This cell holds invisible", "invisibles"],
+    ] as const) {
+      // La phrase entière, entre ses guillemets, ses valeurs remplies.
+      const ici = source.indexOf(extrait)
+      expect([extrait, ici >= 0]).toEqual([extrait, true])
+      const debut = Math.max(source.lastIndexOf('"', ici), source.lastIndexOf("`", ici))
+      const phrase = source.slice(debut + 1, source.indexOf(source[debut]!, ici)).replace(/\$\{[^}]*\}/g, "3")
+      const francais = traduireRefus(phrase, t("fr")) ?? ""
+      expect(francais).toStartWith("Rien n'a été exécuté : ")
+      expect(francais).toContain(dit)
+      expect(francais).not.toMatch(/\b(?:the|kernel|notebook|cell|run|user)\b/i)
+      expect(traduireRefus(phrase, t("en"))).toStartWith("Nothing was run: ")
+    }
+    // Modifier un carnet qui a changé n'est pas l'exécuter.
+    expect(traduireRefus("The notebook changed since you read it", t("fr"))).toBeUndefined()
+  })
 
   it("dans le fil, le geste a son nom et son carnet", () => {
     const input = { path: "etude/analyse.ipynb", index: 0, expected_revision: "content:1" }
