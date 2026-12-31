@@ -47,7 +47,7 @@ jobs:
         kua textes anglais : frise >=4
         kua textes anglais : objectif >=5
         kua textes anglais : copie de travail >=5
-        kua demande de fusion >=13
+        kua demande de fusion >=16
         kua mémoire discrète >=3
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
@@ -87,7 +87,7 @@ jobs:
         kua finitions >=26
         kua copies >=18
         kua copie oubliee >=9
-        kua demande suivie >=3
+        kua demande suivie >=6
         kua essais entre eux >=1
         kua script de preparation >=40
         kua vocabulaire >=15

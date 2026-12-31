@@ -24,7 +24,7 @@ function monter() {
   const copie = { id: "copie", branch: "nouveau-nom", path: process.cwd() } as Worktree // as : seuls champs lus par le suivi
   const recus: (PRStatus | null)[] = []
   const demandees: string[] = []
-  const github = { etat: "OPEN", parAdresse: true }
+  const github = { etat: "OPEN", parAdresse: true, parBranche: false, teteIci: true }
   const pont = PRStatusBridge.create({
     getWorktrees: () => [copie],
     getWorkspaceRoot: () => process.cwd(),
@@ -38,14 +38,17 @@ function monter() {
   })
   ponts.push(pont)
   const interne = pont.poller as unknown as Interne // as : le suivi garde ses commandes privées
-  interne.shell = async (_commande, args) => ({ stdout: args[0] === "rev-parse" ? TETE : "", stderr: "" })
+  interne.shell = async (_commande, args) => {
+    if (args[0] === "merge-base" && !github.teteIci) throw new Error("commit inconnu")
+    return { stdout: args[0] === "rev-parse" ? TETE : "", stderr: "" }
+  }
   interne.gh = async ([groupe, action, cible]) => {
     const demande = { number: 7, title: "Essai", url: URL, state: github.etat, headRefName: "ancien-nom", headRefOid: TETE, reviews: [], reviewRequests: [], statusCheckRollup: [] }
     if (groupe === "repo") return rendre({ owner: { login: "exemple" }, name: "projet" })
     if (groupe !== "pr") throw new Error("sans réponse")
     if (action === "list") return rendre(github.etat === "OPEN" ? [demande] : [])
     if (cible) demandees.push(cible)
-    if (cible === URL && github.parAdresse) return rendre(demande)
+    if ((cible === URL && github.parAdresse) || github.parBranche) return rendre(demande)
     throw new Error("no pull requests found for branch")
   }
   const suivre = async () => {
@@ -63,6 +66,22 @@ describe("kua demande suivie", () => {
     github.etat = "MERGED"
     await suivre()
     expect(recus.map((pr) => pr?.state)).toEqual(["open", "merged"])
+  })
+
+  it.each([false, true])("fusionnée avec un commit que ce Mac n'a pas, elle passe à « fusionnée » (trouvée par sa branche : %s)", async (parBranche) => {
+    const { recus, github, suivre } = monter()
+    await suivre()
+    // Branche mise à jour chez GitHub, ou commit poussé d'un autre ordinateur, juste avant la fusion.
+    Object.assign(github, { etat: "MERGED", teteIci: false, parBranche })
+    await suivre()
+    expect(recus.map((pr) => pr?.state)).toEqual(["open", "merged"])
+  })
+
+  it("une demande jamais vue ici, et qui n'est pas de cette branche, ne paraît pas", async () => {
+    const { recus, github, suivre } = monter()
+    Object.assign(github, { etat: "MERGED", teteIci: false, parBranche: true })
+    await suivre()
+    expect(recus).toEqual([null])
   })
 
   it("introuvable même par son adresse, elle garde le dernier état connu", async () => {

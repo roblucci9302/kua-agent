@@ -9,7 +9,7 @@ import { createKiloClient } from "@kilocode/sdk/v2/client"
 import { handleBaseUpdate } from "../../../src/agent-manager/base-update"
 import { ProjectContext } from "../../../src/agent-manager/project/context"
 import { STATE_GATED } from "../../../src/agent-manager/project/state-gate"
-import { consigneDemande, DEMANDE_FUSION } from "../../../src/kua/demande-fusion"
+import { consigneDemande, DEMANDE_FUSION, titreDemandeFusion } from "../../../src/kua/demande-fusion"
 import { dict as appEn } from "../../../webview-ui/src/i18n/en"
 import { dict as gestionnaireEn } from "../../../webview-ui/agent-manager/i18n/en"
 import { dict as gestionnaireFr } from "../../../webview-ui/agent-manager/i18n/fr"
@@ -33,6 +33,18 @@ describe("kua demande de fusion : la consigne", () => {
     expect(texte).not.toContain('a"\nmerge')
     expect(texte).toContain('recorded remote "amont"')
     expect(consigneDemande(copie)).toContain("Do not guess")
+  })
+
+  it("ouverte depuis une branche existante, elle ne vise pas sa propre branche", () => {
+    const texte = consigneDemande({ ...copie, parentBranch: copie.branch, remote: "origin" })
+    expect(texte).not.toContain(`--base set to exactly ${JSON.stringify(copie.branch)}`)
+    expect(texte).toContain("default branch of the repository that receives the pull request")
+    expect(titreDemandeFusion({ ...copie, parentBranch: copie.branch })).not.toContain(copie.branch)
+  })
+
+  it("depuis la copie d'un projet tiers, pousse chez soi et propose au projet d'origine", () => {
+    const texte = consigneDemande({ ...copie, remote: "origin" })
+    for (const regle of ["fork", "--repo", "--head", "<fork owner>:<branch>", "ask me which repository"]) expect(texte).toContain(regle)
   })
 
   it("ne force jamais, ne crée rien en double, ne touche à aucun jeton, ne fusionne pas", () => {
@@ -167,15 +179,19 @@ describe("kua demande de fusion : l'envoi", () => {
 
 describe("kua demande de fusion : le menu", () => {
   const demander = () => undefined
-  // as : seule la présence d'une demande est lue.
-  const demande = { number: 1 } as unknown as NonNullable<Parameters<typeof peutCreerDemande>[0]["pr"]>
+  // as : seul l'état de la demande est lu.
+  const demande = (state: string) => ({ state }) as unknown as NonNullable<Parameters<typeof peutCreerDemande>[0]["pr"]>
 
   it("propose de créer la demande à une copie qui n'en a pas", () => {
     expect(peutCreerDemande({ onCreatePR: demander })).toBe(true)
   })
 
-  it("ne la propose ni à une copie qui en a une, ni à une copie disparue", () => {
-    expect(peutCreerDemande({ onCreatePR: demander, pr: demande })).toBe(false)
+  it("la propose à nouveau quand la demande est fusionnée ou fermée : le travail peut continuer", () => {
+    for (const etat of ["merged", "closed"]) expect(peutCreerDemande({ onCreatePR: demander, pr: demande(etat) }), etat).toBe(true)
+  })
+
+  it("ne la propose ni à une copie qui en a une ouverte, ni à une copie disparue", () => {
+    for (const etat of ["open", "draft"]) expect(peutCreerDemande({ onCreatePR: demander, pr: demande(etat) }), etat).toBe(false)
     expect(peutCreerDemande({ onCreatePR: demander, stale: true })).toBe(false)
     expect(peutCreerDemande({})).toBe(false)
   })
@@ -259,7 +275,7 @@ describe("kua demande de fusion : les textes", () => {
 
   it("n'écrit plus d'anglais en dur dans les écrans de la demande", () => {
     const ecrans = {
-      "WorktreeItem.tsx": [">Review<", ">Checks<", " passed", '"Draft"', '"Approved"', '"Changes Requested"'],
+      "WorktreeItem.tsx": [">Review<", ">Checks<", "} passed", '"Draft"', '"Approved"', '"Changes Requested"'],
       "pr/PROverview.tsx": [">Branch<", ">Status<", '"Draft"', '"Merged"'],
       "pr/PRReviewers.tsx": ['"Approved"', '"Awaiting"', 'title="Reviewers"'],
       "pr/PRConversation.tsx": ['"Approved"', '"Commented"'],
