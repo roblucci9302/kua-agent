@@ -694,6 +694,8 @@ const FRISE: Record<Langue, Record<string, string>> = {
 // La raison d'un objectif (objectif.ts) : le moteur la fait précéder d'une phrase en anglais.
 const OBJECTIF: Record<Langue, Record<string, string>> = {
   fr: {
+    "kua.objectif.lance":
+      "Objectif lancé. L'IA continue seule jusqu'à annoncer qu'il est atteint ou bloqué ; cette annonce n'est pas vérifiée. Si elle n'avance plus ou si une panne survient, l'objectif se met en pause. Tu peux aussi l'arrêter avec Stop.",
     "kua.objectif.annonce": "Annoncé par l'IA, pas encore vérifié : {{raison}}",
     "kua.objectif.echec": "Le travail a échoué. Relis la conversation avant de reprendre.",
     "kua.objectif.panne": "Une panne a interrompu le travail. Relis la conversation avant de reprendre.",
@@ -701,6 +703,8 @@ const OBJECTIF: Record<Langue, Record<string, string>> = {
     "kua.objectif.bloque": "Une demande a été refusée ou le travail est bloqué. Règle ce blocage avant de reprendre.",
   },
   en: {
+    "kua.objectif.lance":
+      "Goal started. The AI keeps working on its own until it reports the goal as reached or blocked; that report is not verified. If it stops making progress or a failure occurs, the goal pauses. You can also press Stop.",
     "kua.objectif.annonce": "Reported by the AI, not yet verified: {{raison}}",
     "kua.objectif.echec": "The work failed. Review the conversation before resuming.",
     "kua.objectif.panne": "A failure interrupted the work. Review the conversation before resuming.",

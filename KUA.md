@@ -2328,6 +2328,7 @@ reconstruire et réassembler.
   lecteur d’écran en annonce. Écart `kua_change` : `TaskTimeline.tsx`.
 - Objectif de longue durée (même fichier d’essais) : la phrase anglaise du moteur devant la raison, et ses quatre raisons d’arrêt, sont traduites à
   l’affichage (`webview-ui/src/kua/objectif.ts`), le moteur n’est pas touché. Écart `kua_change` : `useGoalDock.tsx`.
+  L’annonce de son départ, dans le fil, l’est aussi (`kilo-ui/src/kua/objectif.ts`, `kua_change` dans `message-part.tsx`).
 - Mise à jour d’une copie de travail (même fichier d’essais) : refus, pannes et titre de la consigne dits dans la
   langue (`src/kua/mise-a-jour.ts`, `textes-hote.ts`) ; la consigne envoyée à l’IA reste en anglais. Écart
   `kua_change` : `agent-manager/base-update.ts`.
