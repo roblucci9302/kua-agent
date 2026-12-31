@@ -924,7 +924,7 @@ Modifié :
   demandes ; d'origine, libre dans ce projet, sur demande pour lire celle d'un autre (`kilocode/agent/index.ts`). Essais :
   `test/kua/recall-accord.test.ts`.
 - Une tâche répétée (`cron_create` avec un calendrier) demande l'accord (voie stricte) : chacun de ses départs dépense, des
-  jours durant. Un départ unique reste libre. `kilocode/tool/cron.ts`, règle d'origine dans `kilocode/agent/index.ts`,
+  jours durant. L'accord ne vaut que pour elle, jamais « toujours ». Un départ unique reste libre. `kilocode/tool/cron.ts`, règle d'origine dans `kilocode/agent/index.ts`,
   libellés de la carte dans `webview-ui/src/kua/accord-libelles.ts`.
 
 - Un refus arrête tout (voie stricte) : refuser une carte d'un clic, sans message, vaut Stop pour toute la famille, l'agent

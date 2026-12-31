@@ -110,8 +110,9 @@ export const CronCreateTool = Tool.define<typeof CronCreateParams, CronCreateMet
             yield* ctx.ask({
               permission: "cron_create",
               patterns: [params.cron],
-              always: [params.cron],
-              metadata: { cron: params.cron, description: excerpt(params.prompt) },
+              // Never "always": in a rule, the `*` of a schedule would cover almost any other one, and any task.
+              always: [],
+              metadata: { cron: params.cron, description: params.prompt },
             })
           // kua_change: end
           return yield* wake
