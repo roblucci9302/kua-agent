@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test"
+import { realpath as real } from "node:fs/promises" // kua_change: rendu aux essais suivants
 import * as path from "path"
 
+const actual = real // kua_change: avant le remplacement, qui change aussi l'import
 const realpath = mock(async (input: string) => input)
 
 mock.module("fs/promises", () => ({
@@ -13,6 +15,11 @@ describe("legacy migration path", () => {
   beforeEach(() => {
     realpath.mockReset()
     realpath.mockImplementation(async (input: string) => input)
+  })
+
+  // kua_change: le remplacement vaut pour tout le lancement ; hors d'ici, il lit les vrais liens
+  afterEach(() => {
+    realpath.mockImplementation((input: string) => actual(input))
   })
 
   it("returns an empty string for empty legacy paths", async () => {

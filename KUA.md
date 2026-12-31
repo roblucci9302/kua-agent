@@ -2336,3 +2336,5 @@ reconstruire et réassembler.
   `kua_change` : `agent-manager/base-update.ts`.
 - `tests/unit/i18n-keys.test.ts` (`kua_change`) connaît aussi les textes de Kua, exigés en français et en anglais.
 - Bulles d'information : leur titre passe à la ligne au lieu d'être coupé. Écart `kua_change` : `kilo-ui/src/components/toast.css`.
+- Essais qui se gênaient selon l'ordre des fichiers : `tests/unit/auto-approve.test.ts` et `tests/unit/legacy-migration/path.test.ts`,
+  de Kilo, rendent maintenant ce qu'ils remplacent (`kua_change`). Ordre imposé par `tests/unit/kua/essais-entre-eux.test.ts`.

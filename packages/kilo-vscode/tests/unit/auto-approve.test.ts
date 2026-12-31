@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test"
+import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import * as vscode from "vscode"
@@ -11,6 +11,19 @@ const ROOT = join(import.meta.dir, "..", "..")
 const PACKAGE = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
   contributes: { configuration: { properties: Record<string, { type: string; default?: unknown; scope?: string }> } }
 }
+
+// kua_change: start: ce que `config()` remplace est rendu, sinon son faux réglage répond pour tous les essais suivants
+const real = {
+  workspace: { ...vscode.workspace },
+  window: { ...vscode.window },
+  commands: { ...vscode.commands },
+}
+afterEach(() => {
+  Object.assign(vscode.workspace, real.workspace)
+  Object.assign(vscode.window, real.window)
+  Object.assign(vscode.commands, real.commands)
+})
+// kua_change: end
 
 type ConfigEvent = { affectsConfiguration(key: string): boolean }
 type Permission = { id: string }
