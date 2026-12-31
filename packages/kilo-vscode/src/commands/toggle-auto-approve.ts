@@ -125,6 +125,7 @@ export function registerToggleAutoApprove(
         for (const req of pending) {
           if (generation !== snapshot) break
           if (req.metadata?.["sandboxEscalation"] === true) continue
+          if (req.metadata?.["gesteEnLigne"] === true) continue // kua_change: an action on a public site needs a click
           await replyOnce(client, req.id, dir, () => generation === snapshot)
         }
       } catch (err) {
@@ -155,6 +156,7 @@ export function registerToggleAutoApprove(
     const client = tryGetClient(connectionService)
     if (!client) return false
     if (event.properties.metadata?.["sandboxEscalation"] === true) return false
+    if (event.properties.metadata?.["gesteEnLigne"] === true) return false // kua_change
     // Answer only where the request is known to live: the event's own directory, the
     // recorded route, or a session this extension holds a directory for. Without one,
     // the request stays with the attention path.

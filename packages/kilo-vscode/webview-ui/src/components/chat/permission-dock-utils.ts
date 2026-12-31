@@ -1,4 +1,4 @@
-import { LIBELLES_ACCORD, phraseDeLAccord, regleDuNavigateur } from "../../kua/accord-libelles" // kua_change
+import { gesteSurLeSite, LIBELLES_ACCORD, phraseDeLAccord, regleDuNavigateur } from "../../kua/accord-libelles" // kua_change
 import type { PermissionRule } from "../../types/messages"
 
 export type RuleDecision = "approved" | "denied" | "pending"
@@ -255,6 +255,7 @@ export function describePatterns(
   tool: string,
   patterns: string[],
   t: (key: string, params?: Record<string, string>) => string,
+  details?: Record<string, unknown>, // kua_change: what the request says beyond its pattern
 ): PatternDescription | null {
   const filtered = patterns.filter((p) => p !== "*")
   if (filtered.length === 0) return null
@@ -266,6 +267,10 @@ export function describePatterns(
       text: t("ui.permission.doomLoop.prompt", { tool: resolveLabel(filtered[0], t) }),
     }
   }
+
+  // kua_change: an action on a public site says what it does, where, and where it sends
+  const geste = gesteSurLeSite(tool, details, t, displayText)
+  if (geste) return { kind: "multi", ...geste }
 
   // kua_change: a schedule or a memory action reads in words, not as the engine writes it
   const phrase = phraseDeLAccord(tool, filtered[0], t)

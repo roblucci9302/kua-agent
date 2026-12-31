@@ -3,6 +3,7 @@
 // Kua : le site dans le titre, l'adresse entière dessous, lisible jusqu'au bout. Acceptée, puis refusée.
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
+import { resolveTemplate } from "../../../webview-ui/src/context/language-utils"
 import type { PermissionRequest } from "../../../webview-ui/src/types/messages"
 
 const window = new Window()
@@ -54,7 +55,10 @@ function monter(
     always: [],
     args: { url, ...marque },
   }
-  const language = { locale: () => langue, t: (cle: string) => texteKua(langue, cle) ?? cle }
+  const language = {
+    locale: () => langue,
+    t: (cle: string, valeurs?: Record<string, string>) => resolveTemplate(texteKua(langue, cle) ?? cle, valeurs),
+  }
   const dispose = render(
     () => (
       // as never : la carte ne lit que ces quelques valeurs de chaque contexte.

@@ -435,12 +435,13 @@ export class VscodeHost implements Host {
 
   async approveBrowserNavigation(origin: string): Promise<boolean> {
     const answer = await vscode.window.showWarningMessage(
-      // kua_change: nom affiché
-      `Allow the Agents browser to navigate to ${origin}?`,
+      // kua_change start: texte de Kua, dans la langue de l'utilisateur
+      t("kua.navigateur.autreSite", { site: origin }),
       { modal: true },
-      "Allow",
+      t("kua.navigateur.autoriser"),
     )
-    return answer === "Allow"
+    return answer === t("kua.navigateur.autoriser")
+    // kua_change end
   }
 
   worktreePool(): boolean {

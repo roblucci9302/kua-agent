@@ -86,6 +86,8 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "Cette règle n'a pas pu être enregistrée : ton fichier de réglages est abîmé. Retire la règle et choisis « Autoriser une fois », ou corrige le fichier.",
     "kua.reglages.refuse":
       "le fichier {{fichier}} contient une valeur que Kua ne comprend pas : Kua l'ignore pour l'instant. Ouvre-le, corrige-le, puis clique sur « Recharger » en haut des Réglages.",
+    "kua.navigateur.autreSite": "Laisser le navigateur intégré aller sur {{site}} ?",
+    "kua.navigateur.autoriser": "Autoriser",
     "kua.script.question": "Lancer le script de préparation de ce projet ?",
     "kua.script.risque":
       "Ce projet fournit un script qui prépare chaque nouvelle copie de travail. Il part avec tes droits, hors de la protection : il peut lire et modifier tes fichiers, et utiliser le réseau. Lance-le seulement si tu fais confiance à ce projet.",
@@ -283,6 +285,8 @@ const TEXTES: Record<"fr" | "en", Record<string, string>> = {
       "This rule could not be saved: your settings file is damaged. Remove the rule and choose “Allow once”, or fix the file.",
     "kua.reglages.refuse":
       "the file {{fichier}} holds a value Kua does not understand: Kua ignores it for now. Open it, fix it, then click “Reload” at the top of Settings.",
+    "kua.navigateur.autreSite": "Let the Integrated Browser go to {{site}}?",
+    "kua.navigateur.autoriser": "Allow",
     "kua.script.question": "Run this project's setup script?",
     "kua.script.risque":
       "This project comes with a script that prepares every new working copy. It runs with your rights, outside the protection: it can read and change your files, and use the network. Run it only if you trust this project.",

@@ -31,10 +31,67 @@ export function phraseDeLAccord(outil: string, motif: string, dire: Dire): strin
   return outil === "browser_act" ? regleDuNavigateur(motif, dire) : undefined
 }
 
-/** Un accord du navigateur intégré en mots, sur la carte et dans la règle retenue. Un site public (`read:`) se lit seulement. */
+/** Un accord du navigateur intégré en mots, sur la carte et dans la règle retenue : lire un site public, ou y agir. */
 export function regleDuNavigateur(motif: string, dire: Dire): string {
   if (motif === "act:local") return dire("kua.accord.agirLocal")
+  if (motif.startsWith("act:")) return `${dire("kua.accord.agirSite")} ${motif.slice("act:".length)}`
   return `${dire(LIBELLES_ACCORD.browser_act)} ${motif.replace(/^read:/, "")}`
+}
+
+const GESTES = new Map([
+  ["click", "kua.accord.cliquer"],
+  ["fill", "kua.accord.ecrire"],
+  ["select", "kua.accord.choisir"],
+  ["press", "kua.accord.appuyer"],
+])
+/** Un texte plus long ne tient pas dans la phrase : elle en montre les deux bouts, et le texte entier suit. */
+const SIGNES_COURTS = 240
+const SIGNES_DE_DEBUT = 80
+const SIGNES_DE_FIN = 160
+/** Des blancs d'affilée servent à pousser une suite hors de la vue. */
+const BLANCS = /[^\S\n]{4,}/g
+
+const texteDe = (valeur: unknown) => (typeof valeur === "string" ? valeur : undefined)
+
+/**
+ * La carte d'un geste sur un site public : une phrase, puis le site, l'adresse où il envoie, et le texte entier s'il est long.
+ * L'élément est nommé par la page, le texte est écrit par l'agent : `montrer` rend visible chaque signe caché. Rien si la
+ * demande n'en est pas une, ou s'il y manque quelque chose : la carte dit alors seulement qu'il s'agit d'agir sur ce site.
+ */
+export function gesteSurLeSite(
+  outil: string,
+  details: Record<string, unknown> | undefined,
+  dire: Dire,
+  montrer: (texte: string) => string,
+): { title: string; paths: string[] } | undefined {
+  if (outil !== "browser_act" || details?.gesteEnLigne !== true) return undefined
+  const cle = GESTES.get(texteDe(details.operation) ?? "")
+  const [element, site, texte] = [texteDe(details.element), texteDe(details.url), texteDe(details.texte)]
+  if (!cle || !element || !site || (texte === undefined && details.operation !== "click")) return undefined
+  const dit = montrer((texte ?? "").replace(BLANCS, (blancs) => ` [${blancs.length} × ␣] `))
+  const signes = [...dit]
+  const long = signes.length > SIGNES_COURTS
+  const bouts = `${signes.slice(0, SIGNES_DE_DEBUT).join("")} […] ${signes.slice(-SIGNES_DE_FIN).join("")}`
+  const touche = details.operation === "press" ? dire(`kua.accord.touche.${dit}`) : ""
+  // Une touche sans nom rend sa clé.
+  if (touche.startsWith("kua.")) return undefined
+  const nombre = String([...(texte ?? "")].length)
+  const valeurs = { element: montrer(element), texte: long ? bouts : dit, nombre, touche }
+  const destination = texteDe(details.destination)
+  return {
+    title: dire(phraseDuGeste(cle, texte, long), valeurs),
+    paths: [
+      montrer(site),
+      ...(destination ? [dire("kua.accord.vers", { adresse: montrer(destination) })] : []),
+      ...(long ? [dire("kua.accord.texteEntier", { texte: dit })] : []),
+    ],
+  }
+}
+
+function phraseDuGeste(cle: string, texte: string | undefined, long: boolean): string {
+  if (cle !== "kua.accord.ecrire") return cle
+  if (texte === "") return "kua.accord.vider"
+  return long ? "kua.accord.ecrireLong" : cle
 }
 
 /** Ce que l'agent veut faire exactement : sa description, ou pour la mémoire le texte à retenir, à corriger ou à effacer. */

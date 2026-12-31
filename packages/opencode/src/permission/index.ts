@@ -22,6 +22,7 @@ import { AgentManagerPermission } from "@/kilocode/permission/agent-manager" // 
 import { ExternalDirectoryPermission } from "@/kilocode/permission/external-directory"
 import { KuaAccord } from "@/kua/accord-coupe" // kua_change: a stopped turn leaves no open request
 import { REGLAGES_DE_L_EDITEUR, regleLEditeur } from "@/kua/editeur" // kua_change: M12b-3b
+import { estEnLigne } from "@/kua/geste-en-ligne" // kua_change: an action on a public site
 import { refus } from "@/kua/reglages-illisibles" // kua_change
 import { suffit } from "@/kua/pages" // kua_change: M12c-2
 import { KuaRefus } from "@/kua/refus-famille" // kua_change: a click on "reject" stops the whole family
@@ -237,6 +238,7 @@ function covered(entry: PendingEntry, approved: Ruleset, local: Ruleset) {
   if (ConfigProtection.isRequest(entry.info)) return false
   if (entry.info.metadata?.["skillShell"] === true) return false // kilocode_change - skill batch needs an explicit reply
   if (entry.info.metadata?.["sandboxEscalation"] === true) return false // kilocode_change - host access needs an explicit reply
+  if (estEnLigne(entry.info)) return false // kua_change: only a click answers for an action on a public site
   return entry.info.patterns.every((pattern) => {
     if (veto(entry.info.permission, pattern, entry.hardRuleset)) return false
     return decider(entry.info.permission, pattern, entry, approved, local).action === "allow" // kua_change: M12b-2
@@ -310,7 +312,10 @@ const layer = Layer.effect(
         : false
       // kilocode_change end
 
-      const forceAsk = request.metadata?.["skillShell"] === true || request.metadata?.["sandboxEscalation"] === true // kilocode_change
+      const forceAsk =
+        request.metadata?.["skillShell"] === true ||
+        request.metadata?.["sandboxEscalation"] === true || // kilocode_change
+        estEnLigne(request) // kua_change: an action on a public site asks every time
       for (const pattern of request.patterns) {
         const rule = decider(request.permission, pattern, { ruleset, projet, ligne }, approved, local) // kilocode_change — include session-scoped rules // kua_change: M12b-2
         // kua_change: a search is not written to the log
@@ -424,6 +429,7 @@ const layer = Layer.effect(
       if (
         (existing.info.metadata?.["skillShell"] === true ||
           existing.info.metadata?.["sandboxEscalation"] === true ||
+          estEnLigne(existing.info) || // kua_change
           existing.info.metadata?.[REGLAGES_DE_L_EDITEUR] === true) && // kua_change: M12b-3b, only a click answers
         input.reply !== "reject" &&
         input.interactive !== true

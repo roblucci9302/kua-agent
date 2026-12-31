@@ -248,11 +248,13 @@ export async function activate(context: vscode.ExtensionContext) {
       approve: async (_route, origin) => {
         if (!vscode.workspace.isTrusted) return false
         const answer = await vscode.window.showWarningMessage(
-          `Allow the Integrated Browser to navigate to ${origin}?`,
+          // kua_change start: texte de Kua, dans la langue de l'utilisateur
+          phrase("kua.navigateur.autreSite", { site: origin }),
           { modal: true },
-          "Allow",
+          phrase("kua.navigateur.autoriser"),
         )
-        return answer === "Allow"
+        return answer === phrase("kua.navigateur.autoriser")
+        // kua_change end
       },
       reference: (sessionId, value) => {
         const target =

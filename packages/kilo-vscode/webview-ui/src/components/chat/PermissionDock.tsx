@@ -91,7 +91,9 @@ export const PermissionDock: Component<{
     return val ? displayText(val) : undefined
   }
   const description = createMemo(() =>
-    command() || page() ? null : describePatterns(props.request.toolName, props.request.patterns, language.t),
+    command() || page()
+      ? null
+      : describePatterns(props.request.toolName, props.request.patterns, language.t, props.request.args), // kua_change: `args`
   )
 
   // Dynamic MCP tools send their resolved input as metadata.mcpInput so the full
