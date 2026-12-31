@@ -2039,9 +2039,9 @@ Marqués `kua_change` :
   refusés, et l'écran l'apprend. Sa recherche ne lit que les fichiers qu'elle peut lire sans accord : elle rend la même chose
   que si les autres n'existaient pas. Le contenu d'un fichier interdit ne se voit jamais ; son nom, si, avec `glob` ou en
   lisant un dossier. Ses consignes le disent d'avance. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne
-  relève pas les changements du projet, ne nourrit pas sa mémoire, n'a pas de dossier des plans, ne télécharge pas les dépôts
-  de référence et ne reçoit ni la liste des skills, ni le mode d'emploi des serveurs MCP. Une conversation ordinaire ne
-  change pas.
+  relève pas les changements du projet, ne nourrit pas sa mémoire, n'a pas de dossier des plans et ne reçoit ni
+  la liste des skills, ni le mode d'emploi des serveurs MCP. Une question n'y télécharge aucun dépôt de référence ; ceux des
+  réglages se rafraîchissent à l'ouverture du projet, comme avant. Une conversation ordinaire ne change pas.
   Chaque question part avec la principale telle qu'elle est à cet instant, tour en cours compris, présentée comme une donnée :
   lue une fois par question, la même à toutes ses étapes, jamais enregistrée dans l'annexe. De chaque résultat d'outil, 500
   signes au plus ; en tout, 100 000 signes et un quart de la fenêtre du modèle au plus, le début et la fin gardés. Les

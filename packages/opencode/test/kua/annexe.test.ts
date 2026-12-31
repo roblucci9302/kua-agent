@@ -6,13 +6,13 @@ import { afterAll, afterEach, describe, expect } from "bun:test"
 import { existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { Effect, Exit, Fiber, type Layer, type Scope } from "effect"
+import { Effect, Exit, Fiber, Layer, type Scope } from "effect"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
-import { Global } from "@opencode-ai/core/global"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
+import { RepositoryCache } from "@opencode-ai/core/repository-cache"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { KiloMemory } from "@kilocode/kilo-memory/effect"
 import { MemoryService } from "@kilocode/kilo-memory/effect/service"
@@ -45,6 +45,16 @@ import { reglerLUtilisateur, rendreLaMachine } from "./decor-agent"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
 import { poser } from "./decor-projet"
 
+/** Les dépôts de référence que les questions font télécharger. */
+const telecharges: string[] = []
+const depots = Layer.mock(RepositoryCache.Service, {
+  ensure: ({ reference: { remote } }) =>
+    Effect.sync(() => {
+      telecharges.push(remote)
+      return { repository: remote, host: "", remote, localPath: "", status: "refreshed" as const }
+    }),
+})
+
 const couche = LayerNode.compile(
   LayerNode.group([
     SessionPrompt.node,
@@ -62,7 +72,10 @@ const couche = LayerNode.compile(
     LayerNode.make({ service: TestLLMServer, layer: TestLLMServer.layer, deps: [] }),
     LayerNode.make({ service: MemoryService.Service, layer: MemoryService.layer, deps: [] }),
   ]),
-  [[KiloSessions.node, KiloSessions.testLayer]],
+  [
+    [KiloSessions.node, KiloSessions.testLayer],
+    [RepositoryCache.node, depots],
+  ],
 )
 const it = testEffect(couche)
 
@@ -339,7 +352,7 @@ describe("kua annexe : exécuter", () => {
     () =>
       Effect.gen(function* () {
         yield* accepterTout
-        // Aucun réseau : git trouve à cette adresse un dépôt de cette machine.
+        // Aucun réseau, même pour ce que Kua rafraîchit à l'ouverture du projet : git trouve cette adresse sur la machine.
         const { racine } = creerMonde({ projet: "aide.git" })
         const reglages = {
           GIT_CONFIG_COUNT: "1",
@@ -357,16 +370,17 @@ describe("kua annexe : exécuter", () => {
         )
         Object.assign(process.env, reglages)
 
-        const copie = path.join(Global.Path.repos, "github.com", "kua-essais", "aide")
         const { temoin, annexe } = yield* lesDeux()
+        // Une première question ouvre le projet : ce que cela rafraîchit ne dépend d'aucune conversation.
+        yield* tour(temoin.id)
+        const ouvert = telecharges.length
         const parts = [{ type: "text" as const, text: "Regarde @aide" }]
         const { tout } = yield* tour(annexe.id, [], { parts })
-        expect(existsSync(copie)).toBe(false)
-        // Annoncer les références au modèle les télécharge aussi, en arrière-plan.
+        expect(telecharges).toHaveLength(ouvert)
         expect(tout).not.toContain("available_references")
 
         expect((yield* tour(temoin.id, [], { parts })).tout).toContain("available_references")
-        expect(existsSync(path.join(copie, "lisez.txt"))).toBe(true)
+        expect(telecharges.length).toBeGreaterThan(ouvert)
       }),
     { reglages: () => ({ reference: { aide: { repository: "kua-essais/aide", description: "Aide" } } }) },
   )

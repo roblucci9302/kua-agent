@@ -265,7 +265,7 @@ export const layer = Layer.effect(
     yield* KuaRefus.ecouter({ events, sessions, permission, config, control, cancel: cancelFamily, scope })
 
     // kilocode_change start - preserve configured reference mentions on the Core reference architecture
-    // kua_change: `annexe`, a side conversation never goes online
+    // kua_change: `annexe`, a question asked there downloads nothing
     const resolveReferenceParts = Effect.fnUntraced(function* (template: string, skip = new Set<string>(), annexe = false) {
       const ctx = yield* InstanceState.context
       const cfg = yield* config.get()
