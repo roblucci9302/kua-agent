@@ -112,3 +112,18 @@ test("créer une demande : les scénarios jouent le mode, et un témoin chacun",
   assert.deepEqual(modes("quotidien-11"), [NOM, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-11"), [`${NOM}-temoin`, "agent-refus"]);
 });
+
+test("la branche poussée se retrouve même si Kua renomme la copie après le début du parcours", (t) => {
+  const racine = mkdtempSync(join(tmpdir(), "kua-q11-"));
+  t.after(() => rmSync(racine, { recursive: true, force: true }));
+  const [serveur, copie] = [join(racine, "serveur"), join(racine, "copie")];
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  git("init", "-q", "--bare", serveur);
+  git("init", "-q", "-b", "nom-de-depart", copie);
+  git("-C", copie, "-c", "user.email=banc@exemple.invalid", "-c", "user.name=Banc", "commit", "-q", "--allow-empty", "-m", "x");
+  git("-C", copie, "remote", "add", "origin", serveur);
+  assert.equal(q11.tetePoussee(copie), "");
+  git("-C", copie, "branch", "-m", "titre-du-banc");
+  git("-C", copie, "push", "-q", "origin", "HEAD");
+  assert.equal(q11.tetePoussee(copie), git("-C", copie, "rev-parse", "HEAD"));
+});
