@@ -10,6 +10,11 @@ import { ToolJsonSchema } from "@/tool/json-schema"
 import { Truncate } from "@/tool/truncate"
 import { Effect, Layer } from "effect"
 import { testEffect } from "../lib/effect"
+// kua_change: start
+import { realpathSync, writeFileSync } from "node:fs"
+import path from "node:path"
+import { InstanceState } from "@/effect/instance-state"
+// kua_change: end
 
 const calls: Notebook.Input[] = []
 const notebook = Layer.mock(Notebook.Service, {
@@ -68,6 +73,7 @@ describe("native notebook tools", () => {
         const edit = yield* NotebookEditTool.pipe(Effect.flatMap(Tool.init))
         const execute = yield* NotebookExecuteTool.pipe(Effect.flatMap(Tool.init))
         const ctx = context(asks)
+        writeFileSync(path.join(yield* InstanceState.directory, "analysis.ipynb"), "{}") // kua_change: it must exist
 
         const readResult = yield* read.execute({ path: "analysis.ipynb", include_outputs: true }, ctx)
         const editResult = yield* edit.execute(
@@ -87,7 +93,7 @@ describe("native notebook tools", () => {
           ctx,
         )
 
-        expect(asks.map((item) => item.permission)).toEqual(["notebook_read", "notebook_edit", "notebook_execute"])
+        expect(asks.map((item) => item.permission)).toEqual(["read", "edit", "notebook_execute"]) // kua_change
         expect(asks.map((item) => item.patterns[0])).toEqual([
           "analysis.ipynb",
           "analysis.ipynb",
@@ -147,10 +153,20 @@ describe("native notebook tools", () => {
         const ctx = context(asks)
         const result = yield* edit.execute({ path: "fresh.ipynb", action: "create" }, ctx)
 
-        expect(asks.map((item) => item.permission)).toEqual(["notebook_edit"])
+        // kua_change: start - the permission of the files, and the target that was judged
+        const target = path.join(realpathSync(yield* InstanceState.directory), "fresh.ipynb")
+        expect(asks.map((item) => item.permission)).toEqual(["edit"])
         expect(calls).toEqual([
-          { operation: "edit", sessionID: ctx.sessionID, path: "fresh.ipynb", index: 0, edit: { action: "create" } },
+          {
+            operation: "edit",
+            sessionID: ctx.sessionID,
+            path: "fresh.ipynb",
+            target,
+            index: 0,
+            edit: { action: "create" },
+          },
         ])
+        // kua_change: end
         expect(result.title).toContain("created notebook")
         expect(result.metadata).toMatchObject({ path: "fresh.ipynb", revision: "content:create", index: 0 })
       }),
@@ -158,20 +174,17 @@ describe("native notebook tools", () => {
   )
 })
 
-test("uses dedicated VS Code notebook permission defaults only when enabled", () => {
+// kua_change: reading and editing follow the rules of the files; only running a cell keeps a default of its own
+test("keeps a dedicated VS Code notebook permission default for execution only", () => {
   const prev = process.env.KILO_CLIENT
   try {
     process.env.KILO_CLIENT = "vscode"
-    const disabled = KiloAgent.prepare({}, { experimentalSharedAgentBoard: false }).defaultsPatch
-    expect(disabled.some((rule) => rule.permission.startsWith("notebook_"))).toBe(false)
-
-    const rules = KiloAgent.prepare(
-      { experimental: { native_notebook_tools: true } },
-      { experimentalSharedAgentBoard: false },
-    ).defaultsPatch
-    expect(rules.findLast((rule) => rule.permission === "notebook_read")?.action).toBe("ask")
-    expect(rules.findLast((rule) => rule.permission === "notebook_edit")?.action).toBe("ask")
-    expect(rules.findLast((rule) => rule.permission === "notebook_execute")?.action).toBe("ask")
+    // kua_change: start
+    const rules = KiloAgent.prepare({}, { experimentalSharedAgentBoard: false }).defaultsPatch
+    expect(rules.filter((rule) => rule.permission.startsWith("notebook_"))).toMatchObject([
+      { permission: "notebook_execute", pattern: "*", action: "ask" },
+    ])
+    // kua_change: end
   } finally {
     if (prev === undefined) delete process.env.KILO_CLIENT
     if (prev !== undefined) process.env.KILO_CLIENT = prev
