@@ -1,11 +1,12 @@
 // kua_change: fichier propre à Kua (« le plan dans la conversation »). La carte du plan demande `kuaPlanSuivre` avec un
 // chemin ; on répond `kuaPlan` avec le texte, puis de nouveau à chaque enregistrement. La page n'est pas crue : seul un
-// fichier `.md` d'au plus 256 Ko, situé (liens résolus) dans le dossier de la conversation ou de son projet, est lu. Tout
-// le reste reçoit `texte: null`, sans dire si le fichier existe.
+// fichier `.md` d'au plus 256 Ko, situé (liens résolus) dans le dossier de la conversation, de son projet, ou des plans de
+// Kua (là où vont ceux d'un dossier sans git), est lu. Tout le reste reçoit `texte: null`, sans dire si le fichier existe.
 import { constants, watch, type FSWatcher } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { z } from "zod"
+import { plansDir } from "../documents/document-reader"
 
 const TAILLE_MAX = 256 * 1024
 
@@ -100,7 +101,7 @@ function relire(hote: Hote, guet: Guet) {
 }
 
 const dossiersDe = (hote: Hote, sessionID: string) =>
-  hote.dossiers(sessionID).filter((dossier): dossier is string => !!dossier)
+  [...hote.dossiers(sessionID), plansDir()].filter((dossier): dossier is string => !!dossier)
 
 function arreter(guets: Map<string, Guet>, cible: string) {
   guets.get(cible)?.veille.close()
@@ -152,6 +153,22 @@ export function routerPlan(message: Record<string, unknown>, hote: Hote) {
     console.error("[Kua] plan : la lecture a échoué :", erreur),
   )
   return true
+}
+
+type Document = { uri: { fsPath: string }; isDirty: boolean; save: () => PromiseLike<boolean> }
+
+const reel = (chemin: string) => fs.realpath(chemin).catch(() => chemin)
+
+/** Avant une réponse : un plan modifié dans l'éditeur mais pas enregistré partirait sinon dans son ancienne version. */
+export async function enregistrerPlans(cle: object, documents: readonly Document[]) {
+  const modifies = documents.filter((document) => document.isDirty && estMarkdown(document.uri.fsPath))
+  if (modifies.length === 0) return
+  const suivis = new Set(await Promise.all([...(panneaux.get(cle)?.keys() ?? [])].map(reel)))
+  for (const document of modifies) {
+    if (!suivis.has(await reel(document.uri.fsPath))) continue
+    // Un échec est montré par l'éditeur lui-même ; la réponse part quand même.
+    if (!(await document.save())) console.error("[Kua] plan : l'enregistrement a échoué")
+  }
 }
 
 /** La page se ferme : plus aucun guetteur. */

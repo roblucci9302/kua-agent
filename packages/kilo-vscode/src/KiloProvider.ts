@@ -103,7 +103,7 @@ import {
 // kua_change: end
 import { routerEnvoi } from "./kua/envoyer-maintenant" // kua_change: « Envoyer maintenant »
 import { routerRecherche } from "./kua/recherche-conversations" // kua_change: la recherche dans le contenu
-import { fermerPlans, routerPlan } from "./kua/plan-affiche" // kua_change: le plan dans la conversation
+import { enregistrerPlans, fermerPlans, routerPlan } from "./kua/plan-affiche" // kua_change: le plan dans la conversation
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -1700,6 +1700,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           break
         case "questionReply":
           this.noteFollowup(message.answers, message.sessionID)
+          await enregistrerPlans(this, vscode.workspace.textDocuments) // kua_change: l'IA suit le plan tel qu'il est à l'écran
           if (!(await handleQuestionReply(this.questionCtx, message.requestID, message.answers, message.sessionID))) {
             this.pendingFollowup = null
           }
