@@ -355,7 +355,7 @@ export function getToolInfo(tool: string, input: any = {}): ToolInfo {
     default:
       return {
         icon: "mcp",
-        title: nomOutil(tool, i18n.t), // kua_change: une phrase au lieu du nom de code
+        title: tool,
       }
   }
 }

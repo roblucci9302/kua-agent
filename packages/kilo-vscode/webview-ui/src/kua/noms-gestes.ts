@@ -28,7 +28,6 @@ export const NOMS_OUTILS: Readonly<Record<string, readonly [string, string]>> = 
   schedule_wakeup: ["Se réveiller plus tard", "Wake up later"],
   cancel_wakeup: ["Annuler un réveil", "Cancel a wake-up"],
   cron_create: ["Programmer une tâche répétée", "Schedule a repeating task"],
-  cron_list: ["Voir les tâches programmées", "See scheduled tasks"],
   cron_delete: ["Supprimer une tâche programmée", "Delete a scheduled task"],
   board_read: ["Lire les messages entre agents", "Read messages between agents"],
   board_post: ["Écrire à un autre agent", "Message another agent"],
