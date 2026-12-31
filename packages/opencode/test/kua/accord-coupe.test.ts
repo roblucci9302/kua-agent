@@ -219,7 +219,7 @@ describe("kua accord d'un travail arrêté", () => {
   )
 
   it.live(
-    "un accord donné au même instant que l'arrêt ne vaut plus",
+    "un arrêt qui tombe pendant que l'accord s'enregistre l'emporte",
     () =>
       provideTmpdirServer(
         () =>
@@ -229,13 +229,14 @@ describe("kua accord d'un travail arrêté", () => {
             const travail = new AbortController()
             const attente = yield* permission.ask(demande(id, travail.signal)).pipe(Effect.forkScoped)
             const carte = yield* laCarte("echo tard")
-            yield* Effect.all(
-              [
-                permission.reply({ requestID: carte.id, reply: "once", interactive: true }).pipe(Effect.ignore),
-                Effect.sync(() => travail.abort()),
-              ],
-              { concurrency: "unbounded" },
+            // L'accord est annoncé avant que l'agent ne l'apprenne : l'arrêt tombe entre les deux.
+            const taire = yield* (yield* EventV2Bridge.Service).listen((event) =>
+              Effect.sync(() => {
+                if (event.type === Permission.Event.Replied.type) travail.abort()
+              }),
             )
+            yield* Effect.addFinalizer(() => taire)
+            yield* permission.reply({ requestID: carte.id, reply: "once", interactive: true })
             expect(Exit.isFailure(yield* Fiber.await(attente))).toBe(true)
             expect(yield* permission.list()).toEqual([])
           }),
