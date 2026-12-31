@@ -116,38 +116,50 @@ const restes = new WeakMap<vscode.NotebookDocument, number>()
 
 type Deja = "kept_unsaved" | "earlier_unsaved" | undefined
 /**
- * Les carnets laissés non enregistrés par une exécution arrêtée ou d'issue inconnue. Sa cellule peut encore changer, et la
- * version avec elle : ce qui compte est que rien d'autre ne bouge.
+ * Les carnets où l'utilisateur n'a rien changé depuis que Kua les a vus propres, ou laissés par une exécution sans verdict :
+ * `cellule` est alors la sienne, qui peut changer encore. Un tel carnet s'enregistre, même modifié.
  */
-const laisses = new WeakMap<vscode.NotebookDocument, { cellule: vscode.NotebookCell; textes: string; deja: Deja }>()
+type Laisse = { cellule: vscode.NotebookCell | undefined; textes: string; deja: Deja }
+const laisses = new WeakMap<vscode.NotebookDocument, Laisse>()
 
 /** À la fin d'une exécution sans verdict, si le texte du carnet est resté celui du départ ; `deja` : ce qu'il était avant. */
-export function laisser(document: vscode.NotebookDocument, cellule: vscode.NotebookCell, deja: Deja) {
+export function laisser(document: vscode.NotebookDocument, cellule: vscode.NotebookCell | undefined, deja: Deja) {
   if (deja === "kept_unsaved" || document.isClosed) return
   laisses.set(document, { cellule, textes: notebookState(document).revision, deja })
 }
 
-/** À chaque changement d'un carnet laissé : autre chose que la suite de cette exécution vient de l'utilisateur. */
+/** Un carnet propre : ce qui le modifie ensuite sans passer pour l'utilisateur se voit dans `suivreLeLaisse`. */
+export function noterPropre(document: vscode.NotebookDocument) {
+  if (!document.isDirty) laisser(document, undefined, undefined)
+}
+
+/**
+ * À chaque changement d'un carnet. Vient de l'utilisateur : un texte, une cellule ajoutée ou retirée, une sortie ou des
+ * métadonnées d'une autre cellule. Pas de lui : les métadonnées du carnet, que son noyau écrit, ni un simple résumé
+ * d'exécution, qui ne se voit pas dans le fichier.
+ */
 export function suivreLeLaisse({ notebook, cellChanges, contentChanges }: vscode.NotebookDocumentChangeEvent) {
   const laisse = laisses.get(notebook)
   if (!laisse) return
   const sien = cellChanges.some(
-    ({ cell, document, metadata }) => cell !== laisse.cellule || document !== undefined || metadata !== undefined,
+    ({ cell, document, metadata, outputs }) =>
+      document !== undefined || (cell !== laisse.cellule && (metadata !== undefined || outputs !== undefined)),
   )
   if (sien || contentChanges.length > 0) laisses.delete(notebook)
 }
 
 /**
- * Pourquoi ce carnet ne sera pas enregistré après le geste de l'agent ; `undefined` : il était propre, ou modifié par la
- * seule exécution d'avant, et il le sera. À lire juste avant le geste.
+ * Pourquoi ce carnet ne sera pas enregistré après le geste de l'agent ; `undefined` : il le sera, l'utilisateur n'y a rien
+ * changé. À lire juste avant le geste.
  */
 export function dejaModifie(document: vscode.NotebookDocument): Deja {
+  const laisse = laisses.get(document)
+  const connu = laisse?.textes === notebookState(document).revision
   if (!document.isDirty) {
-    laisses.delete(document)
+    if (!connu) noterPropre(document)
     return undefined
   }
-  const laisse = laisses.get(document)
-  if (laisse && laisse.textes === notebookState(document).revision) return laisse.deja
+  if (laisse && connu) return laisse.deja
   return restes.get(document) === document.version ? "earlier_unsaved" : "kept_unsaved"
 }
 
@@ -181,5 +193,6 @@ export async function enregistrer(document: vscode.NotebookDocument, geste: Gest
   const issue = await tenter(document, geste)
   const duSeulAgent = issue === "failed" || issue === "moved" || issue === "earlier_unsaved"
   if (duSeulAgent && geste.inchange()) restes.set(document, document.version)
+  if (issue === "saved") noterPropre(document)
   return issue
 }

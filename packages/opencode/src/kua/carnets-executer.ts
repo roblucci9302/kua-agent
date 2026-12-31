@@ -130,7 +130,7 @@ const INCONNUES: Record<NonNullable<Resultat["reason"]>, string> = {
   still_running: "The cell is still running after several minutes; Kua did not stop it.",
   closed: "The notebook was closed while the cell was running.",
   changed: "The cell was changed or removed while it was running.",
-  no_verdict: "The kernel did not say how the run ended.",
+  no_verdict: "The kernel did not say how the run ended; the cell may still be running.",
 }
 const NE_PAS_RELANCER =
   "Do not say that it worked. Do not run it again on your own: tell the user, and read the notebook again later to see its outputs."

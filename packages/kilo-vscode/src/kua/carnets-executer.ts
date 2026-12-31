@@ -14,7 +14,7 @@ import type {
   NotebookPrepareRequest,
   NotebookPrepareResult,
 } from "../services/notebook/types"
-import { cibleJugee, dejaModifie, enregistrer, laisser, suivreLeLaisse } from "./carnets"
+import { cibleJugee, dejaModifie, enregistrer, laisser, noterPropre, suivreLeLaisse } from "./carnets"
 
 const LANCER = "notebook.cell.execute"
 const INTERROMPRE = "notebook.cell.cancelExecution"
@@ -65,65 +65,49 @@ export const pourLeMoteur = (rendu: Promise<NotebookPrepareResult | NotebookExec
 type Changement = vscode.NotebookDocumentCellChange
 
 /**
- * Une exécution, telle que ses résumés sans verdict la montrent. L'éditeur en envoie un à la mise en attente, un au départ OU
- * à l'abandon, un à une fin sans verdict : ils se comptent. Seuls un numéro ou une sortie prouvent que le noyau l'a exécutée.
+ * Les cellules en attente ou en cours, avec leur rang d'arrivée : l'éditeur ne donne pas cet état. Il vide le résumé d'une
+ * cellule quand il la met en attente ; ensuite, il en renvoie un à chaque sortie affichée, qui ne dit rien. Seul un verdict
+ * dit la fin ; dans le doute, la cellule reste ici.
  */
-type Parcours = { etapes: number; numero?: number; prouve: boolean }
-const ETAPE_DEPART = 2
-const ETAPE_FIN = 3
-const parcoursNeuf = (): Parcours => ({ etapes: 0, prouve: false })
-
-const sansVerdict = ({ success, timing }: vscode.NotebookCellExecutionSummary) =>
-  success === undefined && timing?.endTime === undefined
-
-function avancer(parcours: Parcours, { executionOrder }: vscode.NotebookCellExecutionSummary) {
-  // Le numéro s'annonce à part, avant ou après le départ : ce n'est pas une étape.
-  if (executionOrder === undefined || executionOrder === parcours.numero) return void parcours.etapes++
-  parcours.numero = executionOrder
-  parcours.prouve = true
-}
-/** Partie, ou abandonnée si la commande de l'éditeur est finie. */
-const partie = ({ etapes, prouve }: Parcours) => prouve || etapes >= ETAPE_DEPART
-
-/** Les cellules en attente ou en cours, sans fin connue : l'éditeur ne donne pas cet état. */
-const enCours = new WeakMap<vscode.NotebookCell, Parcours>()
-/** Leurs sorties viennent d'être vidées : le résumé vide qui suit est ce nettoyage, pas une étape. */
+const enCours = new WeakMap<vscode.NotebookCell, number>()
+const file = { rang: 0 }
+/** Leurs sorties viennent d'être vidées : le résumé vide qui suit est ce nettoyage, pas une mise en attente. */
 const videes = new WeakSet<vscode.NotebookCell>()
 
-/** Vrai si la cellule vient de finir avec un verdict. */
-function noterLaCellule({ cell, outputs, executionSummary }: Changement): boolean {
-  const videe = videes.delete(cell) || outputs?.length === 0
-  const parcours = enCours.get(cell)
-  if (parcours && outputs?.length && partie(parcours)) parcours.prouve = true
-  if (executionSummary === undefined) {
+const finie = ({ success, timing }: vscode.NotebookCellExecutionSummary) => success !== undefined || timing !== undefined
+const vide = (resume: vscode.NotebookCellExecutionSummary) => !finie(resume) && resume.executionOrder === undefined
+
+/** Rend le rang de la cellule si elle vient de finir. */
+function noterLaCellule({ cell, outputs, executionSummary: resume }: Changement): number | undefined {
+  const nettoyee = videes.delete(cell) || outputs?.length === 0
+  if (resume === undefined) {
     if (outputs?.length === 0) videes.add(cell)
-    return false
+    return undefined
   }
-  if (!sansVerdict(executionSummary)) {
-    enCours.delete(cell)
-    return true
-  }
-  if (videe && executionSummary.executionOrder === undefined) return false
-  const suite = parcours ?? parcoursNeuf()
-  avancer(suite, executionSummary)
-  if (suite.etapes >= ETAPE_FIN) enCours.delete(cell)
-  else enCours.set(cell, suite)
-  return false
+  const rang = enCours.get(cell)
+  if (rang === undefined && vide(resume) && !nettoyee) enCours.set(cell, ++file.rang)
+  if (rang === undefined || !finie(resume)) return undefined
+  enCours.delete(cell)
+  return rang
 }
 
 export function noterLesCellules(event: vscode.NotebookDocumentChangeEvent) {
   suivreLeLaisse(event)
-  const finies = event.cellChanges.map(noterLaCellule)
-  if (!finies.includes(true)) return
-  // Un noyau n'exécute qu'une cellule à la fois : pendant que celle-ci finissait, une cellule sans preuve ne tournait pas.
-  for (const cellule of event.notebook.getCells()) {
-    const parcours = enCours.get(cellule)
-    if (parcours && !parcours.prouve && partie(parcours)) enCours.delete(cellule)
-  }
+  const fini = Math.max(...event.cellChanges.map((change) => noterLaCellule(change) ?? 0))
+  // Le noyau prend les cellules dans l'ordre : celles d'avant ont fini aussi, ou ont été abandonnées.
+  for (const cellule of event.notebook.getCells()) if ((enCours.get(cellule) ?? fini) < fini) enCours.delete(cellule)
 }
 
-/** Suit toutes les cellules dès l'activation : une cellule déjà lancée par l'utilisateur ne se relance pas. */
-export const suivreLesCellules = () => vscode.workspace.onDidChangeNotebookDocument(noterLesCellules)
+/** Dès l'activation : une cellule déjà lancée par l'utilisateur ne se relance pas, et un carnet propre se sait propre. */
+export function suivreLesCellules() {
+  const { workspace } = vscode
+  workspace.notebookDocuments.forEach(noterPropre)
+  return vscode.Disposable.from(
+    workspace.onDidOpenNotebookDocument(noterPropre),
+    workspace.onDidSaveNotebookDocument(noterPropre),
+    workspace.onDidChangeNotebookDocument(noterLesCellules),
+  )
+}
 
 // --- L'éditeur --------------------------------------------------------------------------------------------------------
 
@@ -189,9 +173,6 @@ type Demande = { index: number; expectedRevision: string }
 const refuser = (code: string, message: string, { path }: Outils, { index }: Demande) =>
   new NotebookError(code, message, { path, index })
 
-const uneAutreTourne = (document: vscode.NotebookDocument, cellule: vscode.NotebookCell) =>
-  document.getCells().some((une) => une !== cellule && enCours.has(une))
-
 /** La cellule visée, si elle peut s'exécuter là, maintenant ; n'attend rien. */
 function celluleAExecuter(outils: Outils, demande: Demande): vscode.NotebookCell {
   const { document, editeur, path } = outils
@@ -212,16 +193,12 @@ function celluleAExecuter(outils: Outils, demande: Demande): vscode.NotebookCell
   if (cellule.kind !== vscode.NotebookCellKind.Code) throw non("invalid_cell", `Cell ${index} is not a code cell`)
   if (source.trim() === "") throw non("invalid_cell", `Cell ${index} is empty: there is nothing to run`)
   if (source.length > SOURCE_MAX) throw non("invalid_cell", `Cell ${index} is too long to be shown to the user`)
-  if (enCours.has(cellule))
+  // Derrière une autre, la nôtre attendrait, et l'arrêter arrêterait aussi le calcul de l'utilisateur.
+  const occupee = document.getCells().findIndex((une) => enCours.has(une))
+  if (occupee >= 0)
     throw non(
       "unsupported",
-      `Cell ${index} may already be running or waiting to run, so it was not run again. Ask the user to look at the notebook, or read it again later. If nothing is running there, closing and reopening the notebook clears this`,
-    )
-  // Derrière elle, la nôtre attendrait, et l'arrêter arrêterait aussi le calcul de l'utilisateur.
-  if (uneAutreTourne(document, cellule))
-    throw non(
-      "unsupported",
-      "Another cell of this notebook may be running or waiting to run, so nothing was run. Ask the user, or try again once it has finished. If nothing is running there, closing and reopening the notebook clears this",
+      `Cell ${occupee} of this notebook may be running or waiting to run, so nothing was run. Ask the user to look at the notebook, or try again once it has finished. If nothing is running there, running that cell to its end by hand, or closing and reopening the notebook, clears this`,
     )
   if (!editeur.confiance())
     throw non("unsupported", "The user has not trusted this folder in the editor, so no cell can run. Ask the user")
@@ -230,19 +207,8 @@ function celluleAExecuter(outils: Outils, demande: Demande): vscode.NotebookCell
 
 // --- Préparer ---------------------------------------------------------------------------------------------------------
 
-type Preparation = {
-  /** Le noyau choisi pour ce carnet, `<extension>/<nom>`. */
-  noyau: string
-  /** À cette version, le carnet n'est modifié que par le choix du noyau : l'utilisateur n'y a rien écrit. */
-  propre?: number
-}
-const preparations = new WeakMap<vscode.NotebookDocument, Preparation>()
-
-/** Comme `dejaModifie`, sans compter le noyau que Kua a fait choisir. */
-function dejaEcrit(document: vscode.NotebookDocument) {
-  const deja = dejaModifie(document)
-  return deja && preparations.get(document)?.propre === document.version ? undefined : deja
-}
+/** Le noyau choisi pour chaque carnet préparé, `<extension>/<nom>`. */
+const prepares = new WeakMap<vscode.NotebookDocument, string>()
 
 const AIDE =
   "Tell the user to install the Jupyter and Python extensions in the editor, and Python on this computer, then to open the notebook and choose a kernel. Do not try again on your own"
@@ -324,10 +290,10 @@ async function reglerLeNoyau(outils: Outils, demande: Demande): Promise<string> 
 export async function preparer(outils: Outils, demande: NotebookPrepareRequest): Promise<NotebookPrepareResult> {
   const { document, path } = outils
   celluleAExecuter(outils, demande)
-  const deja = dejaEcrit(document)
+  dejaModifie(document) // propre, il se note ici : le noyau choisi écrira dans ses métadonnées
   const noyau = await reglerLeNoyau(outils, demande)
   const cellule = celluleAExecuter(outils, demande) // l'utilisateur a pu écrire pendant le choix du noyau
-  preparations.set(document, { noyau,...(deja === undefined && document.isDirty ? { propre: document.version } : {}) })
+  prepares.set(document, noyau)
   return {
     operation: "prepare",
     path,
@@ -345,20 +311,6 @@ export async function preparer(outils: Outils, demande: NotebookPrepareRequest):
 type Raison = NonNullable<NotebookExecuteResult["reason"]>
 type Issue = { status: "success" | "error" } | { status: "unknown"; reason: Raison }
 const inconnue = (reason: Raison): Issue => ({ status: "unknown", reason })
-
-function verdict({ success }: vscode.NotebookCellExecutionSummary): Issue {
-  if (success === undefined) return inconnue("no_verdict")
-  return { status: success ? "success" : "error" }
-}
-
-const memeResume = (
-  un: vscode.NotebookCellExecutionSummary | undefined,
-  autre: vscode.NotebookCellExecutionSummary,
-) =>
-  un?.success === autre.success &&
-  un?.executionOrder === autre.executionOrder &&
-  un?.timing?.startTime === autre.timing?.startTime &&
-  un?.timing?.endTime === autre.timing?.endTime
 
 function promesse<T>() {
   const tenu = { tenir: (_valeur: T) => {} }
@@ -383,8 +335,8 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
   /** Le texte de chaque cellule, tel que l'exécution doit le laisser. */
   const attendu = notebookState(document).cells
   const rang = document.getCells().indexOf(cellule)
-  const parcours = parcoursNeuf()
-  const etat = { resume: cellule.executionSummary, videe: false, formatee: false, fini: false }
+  /** `vide` : son résumé d'avant est effacé, la suite est la sienne ; `prouvee` : le noyau l'a numérotée, ou elle a affiché. */
+  const etat = { vide: false, prouvee: false, formatee: false, fini: false }
   const depart = promesse<void>()
   const fin = promesse<Issue | "arretee">()
 
@@ -398,32 +350,25 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
     fin.tenir(issue)
   }
   const arreter = () => {
-    const libre = partie(parcours) || !uneAutreTourne(document, cellule)
-    if (signal?.reason === ARRET_DEMANDE && libre) interrompre(outils, cellule)
+    const uneAutre = document.getCells().some((une) => une !== cellule && enCours.has(une))
+    if (signal?.reason === ARRET_DEMANDE && (etat.prouvee || !uneAutre)) interrompre(outils, cellule)
     finir("arretee")
   }
+  /** Seul un verdict conclut ici : tout autre résumé peut n'être qu'une sortie affichée. */
   const noter = ({ outputs, executionSummary: resume }: Changement) => {
-    const videe = etat.videe || outputs?.length === 0
-    etat.videe = resume === undefined && outputs?.length === 0
-    if (outputs?.length && partie(parcours)) parcours.prouve = true
-    // Un résumé vide juste après des sorties vidées : l'utilisateur les efface, comme dans `noterLaCellule`.
-    if (resume === undefined || (videe && sansVerdict(resume) && resume.executionOrder === undefined)) return
-    if (!sansVerdict(resume)) {
-      // Celui d'avant n'est pas le sien : un verdict neuf suit un résumé vidé, ou en diffère.
-      if (!memeResume(etat.resume, resume)) finir(verdict(resume))
-      return
-    }
-    etat.resume = resume
-    avancer(parcours, resume)
-    if (parcours.etapes >= ETAPE_FIN) finir(inconnue("no_verdict"))
-    else if (partie(parcours)) depart.tenir()
+    if (resume && vide(resume)) etat.vide = true
+    if (!etat.vide) return
+    if (resume?.success !== undefined) return finir({ status: resume.success ? "success" : "error" })
+    if (!outputs?.length && resume?.executionOrder === undefined) return
+    etat.prouvee = true
+    depart.tenir()
   }
   /** La cellule est encore là, avec son texte, ou avec celui qu'un réglage de l'utilisateur vient de mettre en forme. */
   const intacte = () => {
     if (!document.getCells().includes(cellule)) return false
     const texte = cellFingerprint(cellule)
     if (sameCell(attendu[rang], texte)) return true
-    if (partie(parcours) || !editeur.formate()) return false
+    if (etat.prouvee || !editeur.formate()) return false
     attendu[rang] = texte
     etat.formatee = true
     return true
@@ -440,8 +385,8 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
     }),
   ]
   const minuteurs = [
-    setTimeout(() => !partie(parcours) && finir(inconnue("not_started")), Math.min(reste, DEPART_MS)),
-    setTimeout(() => finir(inconnue(partie(parcours) ? "still_running" : "not_started")), reste),
+    setTimeout(() => !etat.prouvee && finir(inconnue("not_started")), Math.min(reste, DEPART_MS)),
+    setTimeout(() => finir(inconnue(etat.prouvee ? "still_running" : "not_started")), reste),
   ]
   signal?.addEventListener("abort", arreter, { once: true })
   return {
@@ -449,11 +394,12 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
     fin: fin.attendue,
     /**
      * La commande de l'éditeur est finie, ou refusée : le noyau a rendu la main. Sans preuve qu'il ait exécuté la cellule, il
-     * l'a abandonnée ; elle n'est alors plus en cours, même si l'agent n'attend plus.
+     * l'a abandonnée et elle n'est plus en cours ; sinon elle peut tourner encore.
      */
     rendue: () => {
-      if (!enCours.get(cellule)?.prouve) enCours.delete(cellule)
-      if (!parcours.prouve) finir(inconnue("abandoned"))
+      // Numérotée après l'arrêt, quand plus rien n'est noté ici : elle peut tourner.
+      if (!etat.prouvee && vide(cellule.executionSummary ?? {})) enCours.delete(cellule)
+      finir(inconnue(etat.prouvee ? "no_verdict" : "abandoned"))
     },
     formatee: () => etat.formatee,
     /** Le texte du carnet est celui que l'exécution devait laisser : l'utilisateur n'y a rien écrit. */
@@ -475,13 +421,13 @@ async function lancer(outils: Outils, demande: NotebookExecuteRequest, echeance:
     if (signal?.aborted) throw non("cancelled", "The user stopped before the cell started. Nothing was run")
   }
   celluleAExecuter(outils, demande)
-  const preparation = preparations.get(document)
-  if (!preparation || !approved)
+  const noyau = prepares.get(document)
+  if (noyau === undefined || !approved)
     throw non("unsupported", "This cell was not prepared and shown to the user, so nothing was run. Start again")
   verifierLArret()
   const affiche = await editeur.montrer(document)
   await outils.enPlace()
-  if (!(await estChoisi(outils, demande, affiche, preparation.noyau)))
+  if (!(await estChoisi(outils, demande, affiche, noyau)))
     throw non(
       "no_kernel",
       "The Jupyter kernel of this notebook changed or is gone since the user was asked, so nothing was run. Start again, or ask the user to choose a kernel",
@@ -497,7 +443,7 @@ async function lancer(outils: Outils, demande: NotebookExecuteRequest, echeance:
   if (!estVisible(outils))
     throw non("unsupported", "Kua could not show this notebook in the editor, so nothing was run. Ask the user to open it")
   verifierLArret()
-  const deja = dejaEcrit(document)
+  const deja = dejaModifie(document)
   const suivi = suivre(outils, cellule, signal, Math.max(0, echeance - performance.now()))
   void deps.execute(LANCER, plage(document, index)).then(suivi.rendue, suivi.rendue)
   await suivi.depart
@@ -513,8 +459,8 @@ export async function executer(outils: Outils, demande: NotebookExecuteRequest):
   const { inchange } = suivi
   const issue = await suivi.fin
   // La cellule peut tourner encore : rien n'est enregistré maintenant, le geste suivant de l'agent le fera.
-  const finie = issue !== "arretee" && issue.status !== "unknown"
-  if (!finie && inchange()) laisser(document, cellule, deja)
+  const jugee = issue !== "arretee" && issue.status !== "unknown"
+  if (!jugee && inchange()) laisser(document, cellule, deja)
   if (issue === "arretee")
     throw refuser(
       "cancelled",
@@ -523,7 +469,7 @@ export async function executer(outils: Outils, demande: NotebookExecuteRequest):
       demande,
     )
   const { outputs, truncated } = normalizeOutputs(cellule.outputs)
-  const save = finie ? await outils.verrou(() => enregistrer(document, { deja, enPlace, inchange })) : undefined
+  const save = jugee ? await outils.verrou(() => enregistrer(document, { deja, enPlace, inchange })) : undefined
   return {
     operation: "execute",
     path,
