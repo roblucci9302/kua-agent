@@ -2036,9 +2036,12 @@ Marqués `kua_change` :
   `opencode/test/kua/annexe.test.ts`.
   Une règle de droits la marque et nomme sa principale ; le moteur la conserve, copie comprise. Ses propres règles peuvent
   refuser ou demander, pas permettre. Les commandes, les objectifs, les ressources des serveurs MCP et les sous-tâches y sont
-  refusés, et l'écran l'apprend. Sa recherche ne montre que les fichiers qu'elle peut lire sans accord ; ses consignes le
-  disent d'avance. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne relève pas les changements du projet, ne
-  nourrit pas sa mémoire et ne reçoit pas la liste des skills. Une conversation ordinaire ne change pas.
+  refusés, et l'écran l'apprend. Sa recherche ne lit que les fichiers qu'elle peut lire sans accord : elle rend la même chose
+  que si les autres n'existaient pas. Le contenu d'un fichier interdit ne se voit jamais ; son nom, si, avec `glob` ou en
+  lisant un dossier. Ses consignes le disent d'avance. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne
+  relève pas les changements du projet, ne nourrit pas sa mémoire, n'a pas de dossier des plans, ne télécharge pas les dépôts
+  de référence et ne reçoit ni la liste des skills, ni le mode d'emploi des serveurs MCP. Une conversation ordinaire ne
+  change pas.
   Chaque question part avec la principale telle qu'elle est à cet instant, tour en cours compris, présentée comme une donnée :
   lue une fois par question, la même à toutes ses étapes, jamais enregistrée dans l'annexe. De chaque résultat d'outil, 500
   signes au plus ; en tout, 100 000 signes et un quart de la fenêtre du modèle au plus, le début et la fin gardés. Les
@@ -2046,8 +2049,15 @@ Marqués `kua_change` :
   illisible ou hors du projet : rien n'en part, l'annexe le dit et répond quand même.
   Ajouté, sous `opencode/src/kua/` : `annexe.ts`, `annexe-contexte.ts`, `conversation-masquee.ts`. Modifié (`kua_change`),
   sous `opencode/src/` : `kilocode/session/prompt.ts`, `kilocode/session/transcript.ts`, `kilocode/memory/turn.ts`,
-  `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/tools.ts`, `tool/grep.ts` ; et `kua/droits.ts`.
+  `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/system.ts`, `session/tools.ts`, `tool/grep.ts` ;
+  `kua/droits.ts` ; et `core/src/ripgrep.ts` (les noms des fichiers qui répondent ; chercher dans une liste de fichiers).
   Pas encore : l'écran.
+- **Second moteur fermé** : le serveur expose aussi `/api/session`, un second moteur de l'amont dont Kua ne se sert pas. Ses
+  conversations se lisent ; tout autre geste y est refusé (403), pour toutes les conversations. Le reste de `/api`
+  (terminaux, permissions) ne change pas. Ajouté : `opencode/src/kua/second-moteur.ts`. Modifié (`kua_change`) :
+  `opencode/src/server/routes/instance/httpapi/server.ts`. Essais : `opencode/test/kua/second-moteur.test.ts`. Des essais de
+  l'amont qui écrivent par ces routes, hors de notre liste, ne peuvent plus passer : `test/server/httpapi-session.test.ts` et
+  `test/server/httpapi-exercise/`.
 - **Carnets Jupyter, lire et modifier** : `notebook_read` et `notebook_edit` suivent les règles des autres fichiers. Essais :
   `opencode/test/kua/carnets.test.ts` et `kilo-vscode/tests/unit/kua/carnets.test.ts`.
   Offerts sans réglage dans un projet qui contient un carnet, ou dans une conversation qui cite Jupyter ou `.ipynb` ; une fois

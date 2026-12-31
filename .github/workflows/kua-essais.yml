@@ -376,12 +376,14 @@ jobs:
         ./test/kilocode/notebook-tools.test.ts
         ./test/kilocode/tool-registry-indexing.test.ts
         ./test/kua/annexe.test.ts
-      FICHIERS_MOTEUR_ATTENDUS: "182"
+        ./test/kua/second-moteur.test.ts
+      FICHIERS_MOTEUR_ATTENDUS: "183"
       ESSAIS_KUA_MOTEUR_ATTENDUS: |
-        kua annexe : écrire >=3
-        kua annexe : exécuter >=3
-        kua annexe : outils externes >=5
-        kua annexe : fichier interdit >=10
+        kua second moteur : fermé >=2
+        kua annexe : écrire >=4
+        kua annexe : exécuter >=4
+        kua annexe : outils externes >=6
+        kua annexe : fichier interdit >=11
         kua annexe : copie >=1
         kua annexe : sous-tâche >=2
         kua annexe : relevé >=3
