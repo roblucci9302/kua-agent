@@ -420,7 +420,7 @@ export async function executer(outils: Outils, demande: NotebookExecuteRequest):
   if (issue === "arretee")
     throw refuser(
       "cancelled",
-      "The user stopped this run. The cell may still be waiting behind another one: the user can stop it in the notebook. The notebook is not saved on disk yet",
+      "The user stopped this run. The cell may still be waiting behind another one, or still be running: the user can stop it in the notebook. The notebook is not saved on disk yet",
       outils,
       demande,
     )

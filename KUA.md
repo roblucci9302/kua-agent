@@ -2098,8 +2098,9 @@ Marqués `kua_change` :
   noyau qui ne donne pas l'heure du départ n'a jamais de verdict connu. Un noyau qui rend la main avant la
   fin, sans numéro ni sortie, est dit à tort avoir abandonné ; un noyau qui ne numérote pas et n'affiche rien pendant une minute est dit sans signe de départ. Le choix du noyau
   se lit par une comparaison interne de `notebook.selectKernel` (éditeur 1.143.1) : si elle change, tout est refusé, rien ne
-  part ; un noyau retiré dans l'instant entre cette vérification et l'envoi peut encore faire ouvrir la liste. L'éditeur ne dit
-  pas qu'un carnet restauré à l'ouverture porte déjà des modifications : tant qu'il ne change pas, il passe pour propre. L'extension
+  part ; un noyau retiré dans l'instant entre cette vérification et l'envoi peut encore faire ouvrir la liste. Un
+  carnet rouvert avec des modifications jamais enregistrées est dit propre par l'éditeur ; son onglet, lui, le montre, et Kua le lit
+  (`ongletModifie`, pour `notebook_edit` aussi) : il ne l'enregistre pas. L'extension
   coupe une sortie à 16 Kio et une cellule à 64 Kio avant le masquage du moteur : le dernier mot part avec la coupe
   (`src/kua/coupe.ts`), un secret qui contient un blanc peut encore laisser son début. Le SDK généré ne connaît ni `prepare`, ni
   `approved`, ni `unknown`.

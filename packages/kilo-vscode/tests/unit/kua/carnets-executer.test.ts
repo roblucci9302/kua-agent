@@ -852,8 +852,8 @@ describe("kua carnets : exécuter, la carte et le fil", () => {
       [editeur, "stopped before the cell started", "avant le départ"],
       [moteur, "stopped before the cell started", "avant le départ"],
       [moteur, "The user did not click", "ton clic"],
-      [editeur, "The user stopped this run", "Arrêté à ta demande"],
-      [moteur, "The user stopped this run", "Arrêté à ta demande"],
+      [editeur, "The user stopped this run", "peut encore tourner"],
+      [moteur, "The user stopped this run", "peut encore tourner"],
       [chemins, "is outside the project", "hors du projet"],
       [chemins, "is ignored by the project", "ignoré"],
       [chemins, "This notebook does not exist", "n'existe pas"],
@@ -866,10 +866,10 @@ describe("kua carnets : exécuter, la carte et le fil", () => {
       const debut = Math.max(source.lastIndexOf('"', ici), source.lastIndexOf("`", ici))
       const phrase = source.slice(debut + 1, source.indexOf(source[debut]!, ici)).replace(/\$\{[^}]*\}/g, "3")
       const francais = traduireRefus(phrase, t("fr")) ?? ""
-      expect(francais).toMatch(/^(?:Rien n'a été (?:exécuté|fait) : |Arrêté à ta demande\. )/)
+      expect(francais).toMatch(/^(?:Rien n'a été (?:exécuté|fait) : |Arrêt demandé\. )/)
       expect(francais).toContain(dit)
       expect(francais).not.toMatch(/\b(?:the|kernel|notebook|cell|run|user)\b/i)
-      expect(traduireRefus(phrase, t("en"))).toMatch(/^(?:Nothing was (?:run|done): |Stopped as you asked\. )/)
+      expect(traduireRefus(phrase, t("en"))).toMatch(/^(?:Nothing was (?:run|done): |Stop requested\. )/)
     }
     // Modifier un carnet qui a changé n'est pas l'exécuter.
     expect(traduireRefus("The notebook changed since you read it", t("fr"))).toBeUndefined()

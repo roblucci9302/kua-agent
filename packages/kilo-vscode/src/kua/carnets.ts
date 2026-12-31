@@ -160,6 +160,20 @@ export function suivreLesCarnets() {
 }
 
 /**
+ * L'onglet montre des changements non enregistrés. L'éditeur dit propre un carnet rouvert avec ceux de la dernière fois, jusqu'à
+ * son premier enregistrement, même si l'utilisateur y écrit (`notebookEditorModelResolverServiceImpl.ts`, 1.143.1).
+ */
+function ongletModifie(document: vscode.NotebookDocument) {
+  const adresse = document.uri.toString()
+  return vscode.window.tabGroups.all.some(({ tabs }) =>
+    tabs.some(
+      ({ isDirty, input }) =>
+        isDirty && input instanceof vscode.TabInputNotebook && input.uri.toString() === adresse,
+    ),
+  )
+}
+
+/**
  * Pourquoi ce carnet ne sera pas enregistré après le geste de l'agent ; `undefined` : il le sera, l'utilisateur n'y a rien
  * changé. À lire juste avant le geste.
  */
@@ -167,6 +181,7 @@ export function dejaModifie(document: vscode.NotebookDocument): Deja {
   const laisse = laisses.get(document)
   const connu = laisse?.textes === notebookState(document).revision
   if (!document.isDirty) {
+    if (ongletModifie(document)) return "kept_unsaved"
     if (!connu) noterPropre(document)
     return undefined
   }
