@@ -519,7 +519,7 @@ describe("kua carnets : exécuter", () => {
       for (const [issue, dit] of [
         [{ status: "success" }, reussie],
         [{ status: "error" }, "stopped on an error"],
-        [{ status: "unknown", reason: "not_started" }, "may still start"],
+        [{ status: "unknown", reason: "not_started" }, "waiting behind another cell of the notebook, and may still start"],
         [{ status: "unknown", reason: "still_running" }, "still running"],
         [{ status: "unknown", reason: "closed" }, "closed"],
         [{ status: "unknown", reason: "changed" }, "changed"],

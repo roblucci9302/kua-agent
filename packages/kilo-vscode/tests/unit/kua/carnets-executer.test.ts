@@ -4,7 +4,7 @@
 import { describe, expect, it } from "bun:test"
 import * as vscode from "vscode"
 import { nomGeste } from "../../../../kilo-ui/src/kua/noms-outils"
-import { noterLesCellules } from "../../../src/kua/carnets-executer"
+import { suivreLeLaisse } from "../../../src/kua/carnets"
 import { NotebookAdapter } from "../../../src/services/notebook/adapter"
 import { NotebookBridge } from "../../../src/services/notebook/bridge"
 import { normalizeOutputs, normalizeSource } from "../../../src/services/notebook/output"
@@ -95,7 +95,7 @@ function banc(decor: Decor = {}) {
     document.version++
     document.isDirty ||= modifie
     const event = { notebook: carnet, contentChanges: [], ...change }
-    noterLesCellules(event as never) // as : relu par nous seuls
+    suivreLeLaisse(event as never) // as : relu par nous seuls
     for (const ecouter of ecoutes.change) ecouter(event as never) // as : idem
   }
   type Change = { executionSummary?: Resume; outputs?: unknown[]; source?: string; metadata?: object }
@@ -126,8 +126,9 @@ function banc(decor: Decor = {}) {
     vide(rang)
     annoncer(rang, { executionSummary: { executionOrder: 1 } })
   }
-  const finir = (success: boolean | undefined, rang = 0) =>
-    annoncer(rang, { executionSummary: { success, executionOrder: 1, timing: { startTime: 1, endTime: 2 } } })
+  /** Le noyau dit l'heure du départ en même temps que le verdict. */
+  const finir = (success: boolean | undefined, rang = 0, startTime = Date.now()) =>
+    annoncer(rang, { executionSummary: { success, executionOrder: 1, timing: { startTime, endTime: startTime + 1 } } })
   const fermer = () => {
     document.isClosed = true
     for (const ecouter of ecoutes.close) ecouter(carnet)
@@ -441,90 +442,50 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     expect(monte.envoyes(LANCER)).toEqual([])
   })
 
-  it("une cellule déjà en cours ou en attente n'est pas relancée ; vider ses sorties ne la croit pas en cours", async () => {
-    for (const lancer of [(monte: Banc) => monte.enAttente(), (monte: Banc) => monte.demarrer()]) {
-      const avant = banc()
-      lancer(avant)
-      await expect(avant.preparer()).rejects.toMatchObject({ code: "unsupported" })
-      avant.finir(true)
-      expect(await avant.preparer()).toMatchObject({ kernel: "ready" })
-      const pendant = banc()
-      await expect(pendant.jouer({ pendant: lancer })).rejects.toMatchObject({ code: "unsupported" })
-      expect(pendant.envoyes(LANCER)).toEqual([])
-    }
-    const videe = banc()
-    videe.demarrer()
-    videe.finir(true)
-    videe.annoncer(0, { outputs: [] })
-    videe.annoncer(0, { executionSummary: {} })
-    expect(await videe.preparer()).toMatchObject({ kernel: "ready" })
-  })
-
-  it("une autre cellule du carnet tourne ou attend : la nôtre n'est ni préparée, ni lancée derrière elle", async () => {
-    const deux = () => [cellule("long = 1"), cellule(SOURCE)]
-    const bavarde = (monte: Banc) => {
-      monte.demarrer()
-      for (const texte of ["début", "suite"]) monte.annoncer(0, { outputs: [sortie(texte)] })
-    }
-    const sansNumero = (monte: Banc) => {
+  it("déjà lancée par l'utilisateur, l'éditeur saute la nôtre : jamais dite réussie, et rien n'est interrompu", async () => {
+    const partie = (monte: Banc) => {
       monte.enAttente()
       monte.vide()
-      for (const texte of ["début", "suite"]) monte.annoncer(0, { outputs: [sortie(texte)] })
     }
-    for (const lancer of [
-      (monte: Banc) => monte.enAttente(),
-      (monte: Banc) => monte.demarrer(),
-      bavarde,
-      sansNumero,
+    const sortieEtFin = (monte: Banc) => {
+      monte.afficher(0)
+      monte.finir(true, 0, 1) // partie bien avant notre envoi
+    }
+    for (const [pendant, noyau] of [
+      [(monte: Banc) => monte.enAttente(), () => {}],
+      [(monte: Banc) => monte.demarrer(), () => {}],
+      [(monte: Banc) => monte.demarrer(), sortieEtFin],
+      [partie, sortieEtFin],
     ]) {
-      const avant = banc({ cellules: deux() })
-      lancer(avant)
-      await expect(avant.preparer(1)).rejects.toMatchObject({ code: "unsupported" })
-      avant.finir(true)
-      expect(await avant.preparer(1)).toMatchObject({ kernel: "ready" })
-      const pendant = banc({ cellules: deux() })
-      await expect(pendant.jouer({ index: 1, pendant: lancer })).rejects.toMatchObject({ code: "unsupported" })
-      expect(pendant.envoyes(LANCER)).toEqual([])
+      const monte = banc({ noyau })
+      expect(await monte.jouer({ pendant })).toMatchObject({ status: "unknown", reason: "abandoned" })
+      expect(monte.envoyes(INTERROMPRE)).toEqual([])
     }
   })
 
-  it("dans la file du noyau, une cellule ne se libère ni par la fin de celle d'avant, ni par l'affichage d'une ancienne", async () => {
-    const monte = banc({ cellules: [cellule("a = 1"), cellule("b = 1"), cellule(SOURCE)] })
-    monte.demarrer(2)
-    monte.finir(true, 2)
+  it("une cellule vide jamais finie, puis toutes les sorties effacées : l'agent exécute quand même", async () => {
+    const monte = banc({
+      cellules: [cellule("a = 1"), cellule(""), cellule(SOURCE)],
+      noyau: (lui) => {
+        lui.demarrer(2)
+        lui.finir(true, 2)
+      },
+    })
     monte.demarrer(0)
-    monte.enAttente(1)
-    monte.afficher(2)
-    await expect(monte.preparer(2)).rejects.toMatchObject({ code: "unsupported" })
     monte.finir(true, 0)
-    await expect(monte.preparer(2)).rejects.toMatchObject({ code: "unsupported" })
-    monte.finir(true, 1)
-    expect(await monte.preparer(2)).toMatchObject({ kernel: "ready" })
+    for (const _ of [1, 2, 3]) monte.vide(1)
+    expect(await monte.jouer({ index: 2 })).toMatchObject({ status: "success" })
+    for (const rang of [0, 1, 2]) {
+      monte.annoncer(rang, { outputs: [] })
+      monte.vide(rang)
+    }
+    expect(await monte.jouer({ index: 2 })).toMatchObject({ status: "success" })
   })
 
-  it("un carnet simplement ouvert avec ses sorties, puis affiché : aucune cellule n'est crue en cours", async () => {
-    const monte = banc({ cellules: [cellule("a = 1"), cellule(SOURCE)] })
-    for (const { etat } of monte.items) {
-      etat.executionSummary = { executionOrder: 3 }
-      etat.outputs = [sortie("ancienne")]
-    }
-    for (const rang of [0, 0, 1]) monte.afficher(rang)
-    for (const index of [0, 1]) expect(await monte.preparer(index)).toMatchObject({ kernel: "ready" })
-    // L'ancien numéro et l'ancienne sortie ne prouvent rien de la nouvelle exécution.
+  it("l'ancien numéro d'une cellule, affiché de nouveau, ne prouve rien de la nouvelle exécution", async () => {
     const muette = banc({ noyau: (lui) => lui.afficher(0) })
     muette.items[0]!.etat.executionSummary = { executionOrder: 3 }
     expect(await muette.jouer()).toMatchObject({ status: "unknown", reason: "abandoned" })
-  })
-
-  it("une cellule de l'utilisateur abandonnée par le noyau ne bloque plus le carnet dès qu'une autre a fini", async () => {
-    const monte = banc({ cellules: [cellule("abandonnée = 1"), cellule(SOURCE)] })
-    monte.enAttente(0)
-    monte.vide(0)
-    // Partie ou abandonnée : rien ne le dit encore.
-    for (const index of [0, 1]) await expect(monte.preparer(index)).rejects.toMatchObject({ code: "unsupported" })
-    monte.demarrer(1)
-    monte.finir(true, 1)
-    for (const index of [0, 1]) expect(await monte.preparer(index)).toMatchObject({ kernel: "ready" })
   })
 
   it("le noyau choisi change ou disparaît, ou la confiance est retirée, pendant la carte : rien n'est envoyé", async () => {
@@ -585,27 +546,67 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     for (const raison of ["timeout", "disposed"]) expect(await jouer(raison, () => {})).toEqual([])
   })
 
-  it("arrêtée en attente derrière une cellule de l'utilisateur : rien n'est interrompu, son calcul continue", async () => {
-    for (const partie of [false, true]) {
-      const envoye = fait()
-      const arret = new AbortController()
-      const monte = banc({
-        cellules: [cellule("long = 1"), cellule(SOURCE)],
-        noyau: (lui) => {
-          if (partie) lui.demarrer(1)
-          else lui.enAttente(1)
-          // Lancée par l'utilisateur entre nos vérifications et l'envoi.
-          lui.demarrer(0)
-          envoye.venu()
-          return sansFin()
-        },
-      })
-      const issue = monte.jouer({ index: 1, signal: arret.signal }).catch((cause) => cause)
-      await envoye.attendu
-      arret.abort("cancelled")
-      expect(await issue).toMatchObject({ code: "cancelled" })
-      expect(monte.envoyes(INTERROMPRE)).toEqual(partie ? [vise(1)] : [])
+  /** L'utilisateur a un calcul en cours, la nôtre attend derrière, et il dit « Arrêter ». */
+  const arreteeEnAttente = async (raison = "cancelled") => {
+    const envoye = fait()
+    const main = fait()
+    const arret = new AbortController()
+    const monte = banc({
+      cellules: [cellule("long = 1"), cellule(SOURCE)],
+      noyau: (lui) => {
+        lui.enAttente(1)
+        lui.annoncer(0, { outputs: [sortie("encore là")] })
+        envoye.venu()
+        return main.attendu
+      },
+    })
+    const pendant = () => monte.demarrer(0)
+    const issue = monte.jouer({ index: 1, signal: arret.signal, pendant }).catch((cause) => cause)
+    await envoye.attendu
+    arret.abort(raison)
+    expect(await issue).toMatchObject({ code: "cancelled" })
+    monte.annoncer(0, { outputs: [sortie("encore là, et là")] })
+    expect(monte.envoyes(INTERROMPRE)).toEqual([])
+    const guets = () => monte.ecoutes.change.size + monte.ecoutes.close.size
+    return { monte, rendre: main.venu, guets }
+  }
+
+  it("arrêtée en attente : le calcul de l'utilisateur continue, puis la nôtre est interrompue dès qu'elle démarre", async () => {
+    const { monte, guets } = await arreteeEnAttente()
+    monte.finir(true, 0)
+    monte.items.unshift(cellule("neuve = 1"))
+    expect(monte.envoyes(INTERROMPRE)).toEqual([])
+    monte.demarrer(2)
+    monte.annoncer(2, { outputs: [sortie("trop tard")] })
+    expect(monte.envoyes(INTERROMPRE)).toEqual([vise(2)])
+    expect(guets()).toBe(0)
+  })
+
+  it("arrêtée en attente, partie pendant que son carnet est caché : interrompue quand il est de nouveau affiché", async () => {
+    const { monte } = await arreteeEnAttente()
+    monte.etat.visible = false
+    monte.demarrer(1)
+    expect(monte.envoyes(INTERROMPRE)).toEqual([])
+    monte.etat.visible = true
+    monte.annoncer(1, { outputs: [sortie("suite")] })
+    expect(monte.envoyes(INTERROMPRE)).toEqual([vise(1)])
+  })
+
+  it("le guet d'une cellule arrêtée en attente se retire toujours, sans rien interrompre", async () => {
+    const finie = ({ finir }: Banc) => finir(true, 1)
+    for (const retirer of [finie, ({ fermer }: Banc) => fermer()]) {
+      const { monte, guets } = await arreteeEnAttente()
+      expect(guets()).toBeGreaterThan(0)
+      retirer(monte)
+      expect([guets(), monte.envoyes(INTERROMPRE)]).toEqual([0, []])
     }
+    const rendue = await arreteeEnAttente()
+    rendue.rendre()
+    await new Promise((resolve) => setImmediate(resolve)) // la commande de l'éditeur a fini
+    rendue.monte.demarrer(1)
+    expect([rendue.guets(), rendue.monte.envoyes(INTERROMPRE)]).toEqual([0, []])
+    // Le moteur qui s'éteint ou se lasse n'a rien demandé d'arrêter : aucun guet.
+    for (const raison of ["timeout", "disposed"]) expect((await arreteeEnAttente(raison)).guets()).toBe(0)
   })
 
   it("en erreur, ou finie sans verdict, elle n'est jamais dite réussie, ni confondue avec la fois d'avant", async () => {
@@ -615,6 +616,12 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     }
     expect(await banc({ noyau: finir(false) }).jouer()).toMatchObject({ status: "error", save: "saved" })
     expect(await banc({ noyau: finir() }).jouer()).toMatchObject({ status: "unknown", reason: "no_verdict" })
+    // Sans heure de départ, rien ne dit que ce verdict est celui de notre exécution.
+    const sansHeure = (monte: Banc) => {
+      monte.demarrer()
+      monte.annoncer(0, { executionSummary: { success: true, executionOrder: 1 } })
+    }
+    expect(await banc({ noyau: sansHeure }).jouer()).toMatchObject({ status: "unknown", reason: "no_verdict" })
     const redite = banc({ noyau: (monte) => monte.finir(true) })
     redite.demarrer()
     redite.finir(true)
@@ -633,7 +640,7 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     }
   })
 
-  it("le noyau rend la main sans verdict, après un numéro ou une sortie : inconnue, et refusée tant qu'elle peut tourner", async () => {
+  it("le noyau rend la main sans verdict, après un numéro ou une sortie : inconnue, et la cellule reste exécutable", async () => {
     const sansNumero = (monte: Banc) => {
       monte.enAttente()
       monte.vide()
@@ -642,8 +649,6 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     for (const noyau of [sansNumero, (monte: Banc) => monte.demarrer()]) {
       const monte = banc({ noyau })
       expect(await monte.jouer()).toMatchObject({ status: "unknown", reason: "no_verdict" })
-      await expect(monte.preparer()).rejects.toMatchObject({ code: "unsupported" })
-      monte.finir(true)
       expect(await monte.preparer()).toMatchObject({ kernel: "ready" })
     }
   })
