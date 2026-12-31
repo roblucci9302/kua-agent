@@ -98,7 +98,7 @@ const essai = (nom: string, corps: Parameters<typeof it.instance>[1]) => it.inst
 /** Avec le vrai service des carnets, sans éditeur. */
 const service = testEffect(Notebook.layer("10 seconds").pipe(Layer.provideMerge(Bus.layer)))
 
-const operations = () => hote.recus.map(({ operation }) => operation)
+const operations = (): string[] => hote.recus.map(({ operation }) => operation)
 
 // --- La conversation --------------------------------------------------------------------------------------------------
 
