@@ -8,7 +8,7 @@ import path from "node:path"
 import type { NotebookRequest } from "@kilocode/sdk/v2/client"
 import * as vscode from "vscode"
 import { nomGeste, nomOutil } from "../../../../kilo-ui/src/kua/noms-outils"
-import { creerSeul } from "../../../src/kua/carnets"
+import { creerSeul, noterPropre } from "../../../src/kua/carnets"
 import { NotebookAdapter } from "../../../src/services/notebook/adapter"
 import { NotebookBridge } from "../../../src/services/notebook/bridge"
 import { NotebookError } from "../../../src/services/notebook/path"
@@ -214,6 +214,25 @@ describe("kua carnets : l'éditeur", () => {
     expect(await modifier(AJOUT)).toMatchObject({ save: "kept_unsaved" })
     expect(cellules).toHaveLength(2)
     expect(appels.enregistrer).toBe(0)
+  })
+
+  it("un carnet rouvert avec des changements jamais enregistrés ne l'est pas : seul son onglet le dit", async () => {
+    const { document, modifier, appels } = banc()
+    // as never : l'éditeur ne construit ces onglets que lui-même.
+    const onglets = vscode.window.tabGroups as unknown as { all: unknown[] }
+    const input = Object.assign(new (vscode.TabInputNotebook as never as new () => object)(), { uri: uri(CARNET) })
+    const groupe = (isDirty: boolean) => [{ tabs: [{ isDirty: true, input: {} }, { isDirty, input }] }]
+    const avant = onglets.all
+    try {
+      noterPropre(document as unknown as vscode.NotebookDocument) // à l'ouverture, il se dit propre ; as : idem
+      onglets.all = groupe(true)
+      expect(await modifier(AJOUT)).toMatchObject({ save: "kept_unsaved" })
+      expect(appels.enregistrer).toBe(0)
+      onglets.all = groupe(false)
+      expect(await banc().modifier(AJOUT)).toMatchObject({ save: "saved" })
+    } finally {
+      onglets.all = avant
+    }
   })
 
   it("si l'utilisateur écrit juste avant l'enregistrement, rien n'est enregistré à sa place", async () => {

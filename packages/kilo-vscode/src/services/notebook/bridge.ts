@@ -10,7 +10,8 @@ import type {
 import { FileIgnoreController } from "../autocomplete/shims/FileIgnoreController"
 import type { ConnectionState, KiloConnectionService } from "../cli-backend/connection-service"
 import type { SSEPayload } from "../cli-backend/sdk-sse-adapter"
-import { cibleJugee } from "../../kua/carnets" // kua_change
+import { cibleJugee, suivreLesCarnets } from "../../kua/carnets" // kua_change
+import { autreOperation, codeAccepte, pourLeMoteur } from "../../kua/carnets-executer" // kua_change
 import { NotebookAdapter } from "./adapter"
 import { NotebookError } from "./path"
 
@@ -30,7 +31,7 @@ const CODES = new Set<NotebookFailure["code"]>([
   "unsupported",
 ])
 
-type NotebookAdapterLike = Pick<NotebookAdapter, "read" | "edit" | "execute">
+type NotebookAdapterLike = Pick<NotebookAdapter, "read" | "edit" | "prepare" | "execute"> // kua_change: prepare
 
 export interface NotebookBridgeContext {
   adapter: NotebookAdapterLike
@@ -41,6 +42,7 @@ export interface NotebookBridgeContext {
 export interface NotebookBridgeOptions {
   create?: (directory: string) => Promise<NotebookBridgeContext>
   canonical?: (directory: string) => Promise<string>
+  suivi?: { dispose(): void } // kua_change: follows the cells that already run, as long as the bridge lives
 }
 
 interface NotebookConnection {
@@ -105,7 +107,7 @@ export class NotebookBridge {
 
   constructor(
     private readonly connection: NotebookConnection,
-    options: NotebookBridgeOptions = {},
+    private readonly options: NotebookBridgeOptions = {}, // kua_change: kept for `suivi`
   ) {
     this.create = options.create ?? createContext
     this.canonical = options.canonical ?? realpath
@@ -128,6 +130,7 @@ export class NotebookBridge {
     this.revision += 1
     this.unsubscribeEvent()
     this.unsubscribeState()
+    this.options.suivi?.dispose() // kua_change
     for (const request of this.active.values()) {
       request.cancelled = true
       request.controller.abort()
@@ -214,7 +217,7 @@ export class NotebookBridge {
     const active = this.active.get(id)
     if (!active) return
     active.cancelled = true
-    active.controller.abort()
+    active.controller.abort(event.properties.reason) // kua_change: only the user's "Stop" interrupts a running cell
   }
 
   private async run(request: NotebookRequest, origin: RequestOrigin, active: ActiveRequest): Promise<void> {
@@ -277,13 +280,20 @@ export class NotebookBridge {
         edit: request.edit,
       })
     }
-    return adapter.execute({
-      path: request.path,
-      directory,
-      expectedRevision: request.expectedRevision,
-      index: request.index,
-      signal,
-    })
+    // kua_change: start - only its own name runs a cell; any other operation is prepared there, or refused
+    if (request.operation !== "execute") return pourLeMoteur(autreOperation(adapter, request, directory))
+    return pourLeMoteur(
+      adapter.execute({
+        ...cibleJugee(request),
+        ...codeAccepte(request),
+        path: request.path,
+        directory,
+        expectedRevision: request.expectedRevision,
+        index: request.index,
+        signal,
+      }),
+    )
+    // kua_change: end
   }
 
   private async allowed(directory: string): Promise<string | undefined> {
@@ -372,5 +382,5 @@ export class NotebookBridge {
 }
 
 export function createNotebookBridge(connection: KiloConnectionService): NotebookBridge {
-  return new NotebookBridge(connection)
+  return new NotebookBridge(connection, { suivi: suivreLesCarnets() }) // kua_change
 }

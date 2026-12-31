@@ -53,6 +53,10 @@ function matches(request: Request, result: Result) {
   if (request.path !== result.requestPath) return false
   if (request.operation === "read") return result.operation === "read"
   if (request.operation === "execute") return result.operation === "execute" && request.index === result.index
+  // kua_change: start - each operation by its name; an unknown one accepts no reply
+  if (request.operation === "prepare") return result.operation === "prepare" && request.index === result.index
+  if (request.operation !== "edit") return false
+  // kua_change: end
   return result.operation === "edit" && request.index === result.index && request.edit.action === result.action
 }
 

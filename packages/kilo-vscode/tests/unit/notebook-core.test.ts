@@ -148,14 +148,6 @@ async function revision(core: NotebookAdapter, path = "book.ipynb") {
   return (await core.read({ directory: "/repo", path, includeOutputs: false })).revision
 }
 
-function event(document: vscode.NotebookDocument, cell: vscode.NotebookCell, change: object) {
-  return {
-    notebook: document,
-    contentChanges: [],
-    cellChanges: [{ cell, ...change }],
-  } as unknown as vscode.NotebookDocumentChangeEvent
-}
-
 describe("notebook path security", () => {
   it("accepts relative and contained absolute paths and normalizes results", async () => {
     await expect(resolveNotebookPath("/repo", "nested/book.ipynb", access, paths)).resolves.toEqual({
@@ -199,32 +191,34 @@ describe("notebook path security", () => {
 
 describe("notebook normalization", () => {
   it("bounds UTF-8 source and text outputs and omits rich bodies", () => {
-    expect(normalizeSource("abcdef", 3)).toEqual({ text: "abc", bytes: 6, truncated: true })
-    expect(normalizeSource("a€b", 3)).toEqual({ text: "a", bytes: 5, truncated: true })
+    // kua_change start: a cut text also loses its last word, so that no secret is cut in half
+    expect(normalizeSource("ab cdef", 5)).toEqual({ text: "ab ", bytes: 7, truncated: true })
+    expect(normalizeSource("a €b", 4)).toEqual({ text: "a ", bytes: 6, truncated: true })
+    // kua_change end
     const normalized = normalizeOutputs(
       [
         {
           items: [
-            { mime: "text/plain", data: new TextEncoder().encode("abcdef") },
+            { mime: "text/plain", data: new TextEncoder().encode("ab cdef") }, // kua_change
             { mime: "image/png", data: new Uint8Array(40) },
           ],
         } as vscode.NotebookCellOutput,
       ],
-      3,
+      4, // kua_change
     )
     expect(normalized).toEqual({
       outputs: [
-        { mime: "text/plain", text: "abc", truncated: true },
+        { mime: "text/plain", text: "ab ", truncated: true }, // kua_change
         { mime: "image/png", omitted: true },
       ],
       truncated: true,
-      bytes: 3,
+      bytes: 4, // kua_change
     })
   })
 
   it("extracts and bounds standard notebook errors", () => {
     const data = new TextEncoder().encode(
-      JSON.stringify({ name: "N".repeat(600), message: "M".repeat(11_000), stack: "trace" }),
+      JSON.stringify({ name: "N ".repeat(300), message: "M ".repeat(5_500), stack: "trace" }), // kua_change: words
     )
     const normalized = normalizeOutputs([
       { items: [{ mime: "application/vnd.code.notebook.error", data }] } as vscode.NotebookCellOutput,
@@ -375,34 +369,20 @@ describe("notebook adapter", () => {
     expect(ctx.cells[0]?.document.getText()).toBe("first")
   })
 
-  it("executes the same target when unrelated cell content or outputs change", async () => {
+  // kua_change: start - Kua refuses a notebook that changed, even in an unrelated cell. The rest of `execute` is covered by
+  // tests/unit/kua/carnets-executer.test.ts: success, silent kernel, cancellation, cell changed while it runs
+  it("refuses to run a cell once any cell of the notebook changed", async () => {
     const target = cell("target")
     const other = cell("other")
     const ctx = adapter([target, other])
     const expectedRevision = await revision(ctx.adapter)
     other.state.source = "changed elsewhere"
-    other.state.outputs = [{ items: [{ mime: "text/plain", data: new TextEncoder().encode("noise") }] } as never]
-    ctx.deps.execute = async (...args) => {
-      ctx.calls.command++
-      ctx.calls.commandArgs = args
-      target.state.outputs = [
-        { items: [{ mime: "text/plain", data: new TextEncoder().encode("done") }] } as vscode.NotebookCellOutput,
-      ]
-      target.state.execution = { success: true, executionOrder: 2, timing: { startTime: 10, endTime: 20 } }
-      for (const listener of ctx.changes)
-        listener(event(ctx.document, target.value, { executionSummary: target.state.execution }))
-    }
-    const result = await ctx.adapter.execute({
-      directory: "/repo",
-      path: "book.ipynb",
-      index: 0,
-      expectedRevision,
-    })
-    expect(result).toMatchObject({ operation: "execute", index: 0, status: "success", outputs: [{ text: "done" }] })
-    expect(result.revision).not.toBe(expectedRevision)
-    expect(ctx.changes.size).toBe(0)
-    expect(ctx.closes.size).toBe(0)
+    await expect(
+      ctx.adapter.execute({ directory: "/repo", path: "book.ipynb", index: 0, expectedRevision }),
+    ).rejects.toMatchObject({ code: "stale_revision", path: "book.ipynb", index: 0 })
+    expect(ctx.calls.command).toBe(0)
   })
+  // kua_change: end
 
   it("does not authorize another notebook with a cached revision", async () => {
     const first = adapter([cell("target"), cell("first")], "/repo/first.ipynb")
@@ -419,65 +399,14 @@ describe("notebook adapter", () => {
     expect(second.calls.command).toBe(0)
   })
 
-  it("reports an unobserved startup as execution_failed rather than no_kernel", async () => {
+  // kua_change: a cell that was not prepared, then shown on a card, is not run
+  it("refuses to run a cell that was not prepared and approved", async () => {
     const ctx = adapter([cell()])
     const expectedRevision = await revision(ctx.adapter)
-    await expect(
-      ctx.adapter.execute({
-        directory: "/repo",
-        path: "book.ipynb",
-        index: 0,
-        expectedRevision,
-        timeout: 5,
-      }),
-    ).rejects.toMatchObject({
-      code: "execution_failed",
-      path: "book.ipynb",
-      index: 0,
-      message: expect.stringContaining("command was dispatched"),
-    })
-    expect(ctx.calls.commandArgs).toEqual([
-      "notebook.cell.cancelExecution",
-      { ranges: [{ start: 0, end: 1 }], document: ctx.document.uri },
-    ])
-  })
-
-  it("cancels execution and disposes listeners", async () => {
-    const ctx = adapter([cell()])
-    const expectedRevision = await revision(ctx.adapter)
-    const controller = new AbortController()
-    const pending = ctx.adapter.execute({
-      directory: "/repo",
-      path: "book.ipynb",
-      index: 0,
-      expectedRevision,
-      signal: controller.signal,
-    })
-    controller.abort()
-    await expect(pending).rejects.toMatchObject({ code: "cancelled", path: "book.ipynb", index: 0 })
-    expect(ctx.changes.size).toBe(0)
-    expect(ctx.closes.size).toBe(0)
-  })
-
-  it("rejects execution if the targeted cell changes", async () => {
-    const target = cell("before")
-    const ctx = adapter([target])
-    const expectedRevision = await revision(ctx.adapter)
-    ctx.deps.execute = async (...args) => {
-      ctx.calls.command++
-      ctx.calls.commandArgs = args
-      if (args[0] !== "notebook.cell.execute") return
-      target.state.source = "after"
-      for (const listener of ctx.changes)
-        listener(event(ctx.document, target.value, { document: target.value.document }))
-    }
     await expect(
       ctx.adapter.execute({ directory: "/repo", path: "book.ipynb", index: 0, expectedRevision }),
-    ).rejects.toMatchObject({ code: "stale_revision" })
-    expect(ctx.calls.commandArgs).toEqual([
-      "notebook.cell.cancelExecution",
-      { ranges: [{ start: 0, end: 1 }], document: ctx.document.uri },
-    ])
+    ).rejects.toMatchObject({ code: "unsupported", path: "book.ipynb", index: 0 })
+    expect(ctx.calls.command).toBe(0)
   })
 })
 

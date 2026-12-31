@@ -39,6 +39,33 @@ const OUTIL_ABSENT = /^Model tried to call unavailable tool '([^']+)'\. /
 /** Interdite par une règle : celle du mode (« Plan » ne modifie rien), du projet ou de l'utilisateur (`DeniedError`). */
 const INTERDITE = "The user has specified a rule which prevents you from using this specific tool call."
 
+/** Une cellule de carnet qui n'a pas été exécutée (`carnets-executer.ts`, dans kilo-vscode/src/kua et opencode/src/kua). */
+const CARNETS: readonly (readonly [phrase: RegExp, cle: string])[] = [
+  [/No Jupyter kernel can run this notebook, so nothing was run\./, "jupyter"],
+  [/No kernel was chosen for this notebook, so nothing was run\./, "noyau"],
+  [/The Jupyter kernel of this notebook changed or is gone since the user was asked/, "noyauChange"],
+  [/Kua could not check the kernels? of this notebook, so nothing was run\./, "verifier"],
+  [/The notebook changed since you read it, so nothing was run\./, "change"],
+  [/The cell is no longer the one that was shown\. Nothing was run/, "change"],
+  [/The user has not trusted this folder in the editor, so no cell can run\./, "confiance"],
+  [/Cell \d+ is not a code cell/, "texte"],
+  [/(?:Cell \d+|This cell) is empty: there is nothing to run/, "vide"],
+  [/Cell \d+ is too long to be shown to the user|This cell is too long for the user to check before running it/, "longue"],
+  [/This cell holds invisible characters, so the user could not see what really runs\./, "invisible"],
+  [/This cell was not prepared and shown to the user, so nothing was run\./, "change"],
+  [/The notebook was closed\. Nothing was run/, "ferme"],
+  [/Cell index \d+ is out of range/, "absente"],
+  [/Kua could not show this notebook in the editor, so nothing was run\./, "afficher"],
+  [/The user did not click to approve this run\. Nothing was run\./, "clic"],
+  [/The user stopped before the cell started\. Nothing was run/, "avant"],
+  [/The user stopped this run\. The cell may still be waiting behind another/, "arretee"],
+  // Lire et modifier aussi (opencode/src/kua/carnets.ts).
+  [/This notebook is outside the project: /, "dehors"],
+  [/This notebook is ignored by the project /, "ignore"],
+  [/(?:This notebook|The folder of this notebook) does not exist: /, "inexistant"],
+  [/This file is not a notebook: /, "autre"],
+]
+
 /** Arrêtés avec les autres, par Stop ou par un refus (opencode/src/tool/task.ts et session/processor.ts). */
 const ARRETES: Readonly<Record<string, string>> = {
   "Task cancelled by the user": "arrete.agent",
@@ -71,7 +98,10 @@ function lire(erreur: string): Lu | undefined {
   const arrete = ARRETES[erreur]
   if (arrete !== undefined) return [arrete]
   const refus = REFUS.exec(erreur)
-  if (!refus) return undefined
+  if (!refus) {
+    const carnet = CARNETS.find(([phrase]) => phrase.test(erreur))
+    return carnet && [`carnet.${carnet[1]}`]
+  }
   return refus[1] === undefined ? ["seul"] : ["message", { message: refus[1] }]
 }
 

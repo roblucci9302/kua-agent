@@ -202,4 +202,53 @@ if (process.argv.includes("carnet")) {
   }
 }
 
+// Avec l'argument « executer » : l'agent exécute une cellule d'un carnet (tests/unit/kua/carnets-executer.test.ts).
+if (process.argv.includes("executer")) {
+  const code = { outil: "notebook_execute", path: "analyse.ipynb", action: "execute", cell: 2, kind: "code", language: "python" }
+  const long = `${"ligne = 1\n".repeat(99)}fin = "vue"`
+  for (const [langue, source, phrase, lignes, avertissement] of [
+    [
+      "fr",
+      long,
+      "Exécuter la cellule 2 du carnet analyse.ipynb (python)",
+      "Code à exécuter : 100 lignes",
+      "S'exécute sur ton ordinateur, hors de la protection de Kua.",
+    ],
+    [
+      "en",
+      long,
+      "Run cell 2 of the notebook analyse.ipynb (python)",
+      "Code to run: 100 lines",
+      "Runs on your computer, outside Kua's protection.",
+    ],
+    [
+      "fr",
+      "print(1)",
+      "Exécuter la cellule 2 du carnet analyse.ipynb (python)",
+      "Code à exécuter : 1 ligne",
+      "S'exécute sur ton ordinateur, hors de la protection de Kua.",
+    ],
+  ] as const) {
+    const args = { gesteEnLigne: true, carnet: { ...code, source } }
+    const carte = monter(langue, "", args, { toolName: "notebook_execute", patterns: ["analyse.ipynb"] })
+    try {
+      assert.equal(carte.lire('[data-kua="carnet-geste"]'), phrase)
+      assert.equal(carte.lire('[data-kua="carnet-avertissement"]'), avertissement)
+      assert.equal(carte.lire('[data-kua="carnet-lignes"]'), lignes)
+      assert.equal(carte.lire('[data-kua="carnet-texte"] code'), source, "le code entier")
+      assert.doesNotMatch(carte.racine.textContent ?? "", /Kilo|VS ?Code|VSCodium|notebook_/)
+      const boutons = carte.boutons()
+      if (langue === "fr")
+        assert.deepEqual(
+          boutons.map((bouton) => bouton.textContent?.trim()),
+          ["Autoriser une fois", "Refuser"],
+        )
+      for (const bouton of boutons) bouton.click()
+      assert.deepEqual(carte.reponses, ["once", "reject"])
+    } finally {
+      carte.fin()
+    }
+  }
+}
+
 await window.happyDOM.close()

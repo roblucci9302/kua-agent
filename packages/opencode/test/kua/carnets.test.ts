@@ -452,14 +452,14 @@ describe("kua carnets : les règles des fichiers", () => {
   )
 })
 
-// --- Quand les deux outils sont offerts -------------------------------------------------------------------------------
+// --- Quand les trois outils sont offerts ------------------------------------------------------------------------------
 
 const nomsDesCarnets = (brut: string) =>
   Corps.parse(JSON.parse(brut))
     .tools.map(({ name }) => name)
     .filter((nom) => nom.startsWith("notebook_"))
     .toSorted()
-const LES_DEUX = ["notebook_edit", "notebook_read"]
+const LES_TROIS = ["notebook_edit", "notebook_execute", "notebook_read"]
 
 describe("kua carnets : offerts seulement", () => {
   let tenu: Awaited<ReturnType<typeof monter>>
@@ -479,13 +479,13 @@ describe("kua carnets : offerts seulement", () => {
   )
 
   test(
-    "avec un carnet : lire et modifier, jamais exécuter ; offerts, ils le restent",
+    "avec un carnet : lire, modifier et exécuter ; offerts, ils le restent",
     async () => {
       const dossier = tenu.projet("avec", { "analyse.ipynb": VIDE })
       const session = await tenu.session(dossier)
-      expect(nomsDesCarnets(await tenu.envoyer(dossier, session))).toEqual(LES_DEUX)
+      expect(nomsDesCarnets(await tenu.envoyer(dossier, session))).toEqual(LES_TROIS)
       rmSync(path.join(dossier, "analyse.ipynb"))
-      expect(nomsDesCarnets(await tenu.envoyer(dossier, session, "Encore"))).toEqual(LES_DEUX)
+      expect(nomsDesCarnets(await tenu.envoyer(dossier, session, "Encore"))).toEqual(LES_TROIS)
     },
     DELAI,
   )
@@ -496,8 +496,8 @@ describe("kua carnets : offerts seulement", () => {
       const dossier = tenu.projet("cite")
       for (const texte of ["Crée un fichier ventes.ipynb", "Commence une analyse Jupyter"]) {
         const session = await tenu.session(dossier)
-        expect(nomsDesCarnets(await tenu.envoyer(dossier, session, texte))).toEqual(LES_DEUX)
-        expect(nomsDesCarnets(await tenu.envoyer(dossier, session, "Continue"))).toEqual(LES_DEUX)
+        expect(nomsDesCarnets(await tenu.envoyer(dossier, session, texte))).toEqual(LES_TROIS)
+        expect(nomsDesCarnets(await tenu.envoyer(dossier, session, "Continue"))).toEqual(LES_TROIS)
       }
       expect(nomsDesCarnets(await tenu.envoyer(dossier, await tenu.session(dossier)))).toEqual([])
     },

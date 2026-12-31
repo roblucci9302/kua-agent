@@ -2034,7 +2034,7 @@ Marqués `kua_change` :
   `opencode/test/kua/carnets.test.ts` et `kilo-vscode/tests/unit/kua/carnets.test.ts`.
   Offerts sans réglage dans un projet qui contient un carnet, ou dans une conversation qui cite Jupyter ou `.ipynb` ; une fois
   offerts, ils le restent dans cette conversation. `experimental.native_notebook_tools: false` les éteint. Exécuter une
-  cellule n'est pas offert.
+  cellule : l'entrée suivante.
   Lire demande `read`, modifier demande `edit`, une seule fois. Une règle écrite pour `notebook_read` ou `notebook_edit`
   s'ajoute : elle peut demander ou refuser, jamais lever celle des fichiers. Refusés avant la carte, avec la raison : un
   carnet hors du projet, ignoré (`.kilocodeignore`, sinon les `.gitignore`), absent, déjà là quand on le crée, ou un fichier
@@ -2057,6 +2057,53 @@ Marqués `kua_change` :
   Limites. Un chemin changé entre la dernière comparaison et l'écriture par l'éditeur n'est pas couvert. La recherche d'un
   carnet s'arrête à 50 000 entrées ou 2 secondes : au-delà, les outils ne viennent que si la conversation cite un carnet. Le
   SDK généré ne connaît ni `target`, ni `save`, ni `keptOutputs`.
+- **Carnets Jupyter, exécuter une cellule** : `notebook_execute`, offert avec les deux autres. La cellule tourne sur la machine
+  de l'utilisateur, hors du bac. Essais : `opencode/test/kua/carnets-executer.test.ts` et
+  `kilo-vscode/tests/unit/kua/carnets-executer.test.ts`.
+  Accord : un vrai clic à chaque exécution ; ni règle « autoriser », ni mode automatique ne le remplacent ;
+  `notebook_execute: "deny"` refuse. Mêmes gardes que lire et modifier, règle `read` comprise ; la garde des secrets lit aussi
+  le texte de la cellule. La carte montre le code entier et son nombre de lignes. Refusé avant elle : pas du code, vide, plus
+  de 100 lignes ou 6 000 signes, signes invisibles, carnet changé, dossier sans la confiance de l'utilisateur, aucun noyau.
+  Une opération neuve, `prepare`, passe avant la carte : elle réveille les extensions de noyaux, choisit le noyau s'il est
+  seul, le fait choisir sinon, et rend le code. `execute` reçoit ce code en retour, dans `approved`. L'éditeur affiche le
+  carnet, vérifie que ce noyau est toujours le choisi, relit la révision, le code et l'arrêt, puis envoie la commande sans rien
+  attendre entre les deux. Une opération inconnue n'exécute rien : avant, tout ce qui n'était ni lire, ni modifier exécutait.
+  Issue : réussie, en erreur, ou inconnue (`unknown`, avec la raison) sans verdict du noyau : ni numéro ni sortie après une
+  minute (elle attend peut-être derrière une autre), encore en cours après neuf, carnet refermé, cellule
+  changée, ou noyau qui rend la main sans verdict, avec un numéro ou une sortie (`no_verdict`) ou sans rien (`abandoned`). Aucun autre résumé de l'éditeur ne conclut : il en envoie un à chaque
+  sortie affichée. Un verdict ne compte que si le noyau dit un départ postérieur à l'envoi : l'éditeur saute une cellule que
+  l'utilisateur a déjà lancée, et ce verdict-là est le sien. Seul « Arrêter » interrompt, si le carnet est affiché, et
+  seulement quand cette cellule tourne avec certitude (un numéro ou une sortie de plus depuis l'envoi) : le noyau entier
+  s'interrompt, avec les cellules placées derrière, comme par le bouton du carnet, et elle attend peut-être derrière un calcul de
+  l'utilisateur. Avant cela, l'agent reçoit l'arrêt, rien n'est interrompu, ni alors ni plus tard, et l'utilisateur lit que la
+  cellule peut encore démarrer : l'interrompre plus tard couperait ce qu'il a lancé depuis. Le carnet est enregistré s'il était propre ; après un arrêt ou
+  une issue inconnue, il l'est au geste suivant de l'agent, si l'utilisateur n'y a rien changé. Les métadonnées du carnet, que
+  son noyau écrit, ne comptent pas pour un changement de l'utilisateur ; ceci vaut aussi pour `notebook_edit`.
+  Le réglage `notebook.formatOnCellExecution` de l'utilisateur met la cellule en forme entre l'envoi et le départ : le texte
+  exécuté n'est plus signe pour signe celui de la carte, et l'agent l'apprend (`formatted`).
+  Un refus reste en anglais pour le modèle, et se traduit à l'affichage (`kilo-ui/src/kua/refus.ts`, textes
+  `kua.refus.carnet.*`), chemins refusés de lire et modifier compris. Les échecs que nos fichiers n'écrivent pas (chemin mal
+  formé, panne de l'éditeur) s'affichent encore en anglais.
+  Un long résultat est masqué avant d'être coupé (`masquerAvantDeCouper`, dans `secrets-projet.ts`), pour les trois outils.
+  Ajouté : `opencode/src/kua/carnets-executer.ts` et `kilo-vscode/src/kua/carnets-executer.ts`. Modifié, sous `opencode/src/` :
+  `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts` et `service.ts`,
+  `kilocode/sandbox/network.ts` (exception pour ce seul outil, sous le profil de Kua) ; sous `kilo-vscode/` :
+  `src/services/notebook/adapter.ts` (`execute` et `wait` remplacés), `bridge.ts` et `types.ts`. Essais de l'amont adaptés :
+  `opencode/test/kilocode/notebook-tools.test.ts` et `tool-registry-indexing.test.ts` ;
+  `kilo-vscode/tests/unit/notebook-core.test.ts`, où quatre essais de `execute` deviennent deux refus, le reste étant repris
+  dans le nôtre.
+  Limites. L'éditeur désigne la cellule par son rang, relu dans un autre processus : une cellule ajoutée ou retirée au-dessus
+  dans cet instant décale la cible, et l'agent reçoit alors une issue inconnue ou celle de la cellule suivie. L'éditeur ne dit
+  pas si une cellule tourne : Kua ne le devine pas, et la cellule de l'agent peut attendre derrière celles de l'utilisateur. Un
+  noyau qui ne donne pas l'heure du départ n'a jamais de verdict connu. Un noyau qui rend la main avant la
+  fin, sans numéro ni sortie, est dit à tort avoir abandonné ; un noyau qui ne numérote pas et n'affiche rien pendant une minute est dit sans signe de départ. Le choix du noyau
+  se lit par une comparaison interne de `notebook.selectKernel` (éditeur 1.143.1) : si elle change, tout est refusé, rien ne
+  part ; un noyau retiré dans l'instant entre cette vérification et l'envoi peut encore faire ouvrir la liste. Un
+  carnet rouvert avec des modifications jamais enregistrées est dit propre par l'éditeur ; son onglet, lui, le montre, et Kua le lit
+  (`ongletModifie`, pour `notebook_edit` aussi) : il ne l'enregistre pas. L'extension
+  coupe une sortie à 16 Kio et une cellule à 64 Kio avant le masquage du moteur : le dernier mot part avec la coupe
+  (`src/kua/coupe.ts`), un secret qui contient un blanc peut encore laisser son début. Le SDK généré ne connaît ni `prepare`, ni
+  `approved`, ni `unknown`.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.
   `playwright-core` ne se lit plus à l'activation mais au premier lancement du navigateur intégré.
@@ -2091,7 +2138,8 @@ Marqués `kua_change` :
   `dotlottie-player.wasm` dans `dist/` (retirée d'`esbuild.js`). `zod` est résolu depuis `packages/kilo-vscode` pour toute
   la page, qui l'embarquait en deux versions identiques au numéro près (4.6.6 et 4.6.7). Un module à
   état partagé ne sort pas du premier fichier (essai `tests/unit/kua/page-allegee.test.ts`). Chaque planche d'icônes a son
-  repère et perd ses blancs (`script/kua-planches.js`) : avec un seul repère, la seconde n'était jamais posée.
+  repère et perd ses blancs (`script/kua-planches.js`) : avec un seul repère, la seconde n'était jamais posée. Les lettres
+  accentuées y sont écrites telles quelles (`charset: "utf8"`), sans codes plus longs.
   Ajouté, sous `kilo-vscode/` : `script/kua-planches.js`, `script/kua-differe.js`, `script/kua-partage.js`, `script/kua-depart.ts`,
   `webview-ui/src/kua/differe.ts`, `webview-ui/src/kua/lisible.ts`. Modifié : `kilo-vscode/esbuild.js`,
   `kilo-vscode/webview-ui/pierre-worker.ts`, `ui/src/kilocode/mermaid/markdown-mermaid.ts` (un chargement raté n'est

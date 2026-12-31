@@ -88,14 +88,29 @@ export const EditRequest = Schema.Struct({
   ]),
 }).annotate({ identifier: "NotebookEditRequest" })
 
+// kua_change: start - a cell is prepared (kernel ready, whole code read) before the card, then exactly that code is run
+const Code = { language: Schema.String.check(Schema.isMaxLength(200)), source: Source }
+
+export const PrepareRequest = Schema.Struct({
+  ...Base,
+  ...Target,
+  operation: Schema.Literal("prepare"),
+  expectedRevision: Revision,
+  index: Index,
+}).annotate({ identifier: "NotebookPrepareRequest" })
+// kua_change: end
+
 export const ExecuteRequest = Schema.Struct({
   ...Base,
+  ...Target, // kua_change
   operation: Schema.Literal("execute"),
   expectedRevision: Revision,
   index: Index,
+  approved: Schema.optional(Schema.Struct(Code)), // kua_change: the code shown on the card; the host runs nothing else
 }).annotate({ identifier: "NotebookExecuteRequest" })
 
-export const Request = Schema.Union([ReadRequest, EditRequest, ExecuteRequest]).annotate({
+// kua_change: PrepareRequest
+export const Request = Schema.Union([ReadRequest, EditRequest, PrepareRequest, ExecuteRequest]).annotate({
   identifier: "NotebookRequest",
 })
 export type Request = Schema.Schema.Type<typeof Request>
@@ -115,6 +130,8 @@ export const ReadResult = Schema.Struct({
   )
   .annotate({ identifier: "NotebookReadResult" })
 
+const Save = Schema.Literals(["saved", "kept_unsaved", "earlier_unsaved", "failed", "closed", "moved"]) // kua_change
+
 export const EditResult = Schema.Struct({
   operation: Schema.Literal("edit"),
   path: Path,
@@ -124,10 +141,22 @@ export const EditResult = Schema.Struct({
   action: Schema.Literals(["insert", "replace", "delete", "create"]),
   cell: Schema.optional(Cell),
   // kua_change: start - what happened to the file, and whether the replaced cell kept its former outputs
-  save: Schema.optional(Schema.Literals(["saved", "kept_unsaved", "earlier_unsaved", "failed", "closed", "moved"])),
+  save: Schema.optional(Save),
   keptOutputs: Schema.optional(Schema.Boolean),
   // kua_change: end
 }).annotate({ identifier: "NotebookEditResult" })
+
+// kua_change: start
+export const PrepareResult = Schema.Struct({
+  operation: Schema.Literal("prepare"),
+  path: Path,
+  requestPath: Path,
+  revision: Revision,
+  index: Index,
+  ...Code,
+  kernel: Schema.Literal("ready"),
+}).annotate({ identifier: "NotebookPrepareResult" })
+// kua_change: end
 
 export const ExecuteResult = Schema.Struct({
   operation: Schema.Literal("execute"),
@@ -135,7 +164,14 @@ export const ExecuteResult = Schema.Struct({
   requestPath: Path,
   revision: Revision,
   index: Index,
-  status: Schema.Literals(["success", "error"]),
+  // kua_change: start - without a verdict of the kernel the outcome is unknown, never a success; and what became of the file
+  status: Schema.Literals(["success", "error", "unknown"]),
+  reason: Schema.optional(
+    Schema.Literals(["not_started", "abandoned", "still_running", "closed", "changed", "no_verdict"]),
+  ),
+  save: Schema.optional(Save),
+  formatted: Schema.optional(Schema.Boolean), // a setting of the user formatted the cell right before it ran
+  // kua_change: end
   outputs: Schema.Array(Output).check(Schema.isMaxLength(100)),
   truncated: Schema.optional(Schema.Boolean),
 })
@@ -148,7 +184,10 @@ export const ExecuteResult = Schema.Struct({
   )
   .annotate({ identifier: "NotebookExecuteResult" })
 
-export const Result = Schema.Union([ReadResult, EditResult, ExecuteResult]).annotate({ identifier: "NotebookResult" })
+// kua_change: PrepareResult
+export const Result = Schema.Union([ReadResult, EditResult, PrepareResult, ExecuteResult]).annotate({
+  identifier: "NotebookResult",
+})
 export type Result = Schema.Schema.Type<typeof Result>
 
 export const ErrorCode = Schema.Literals([

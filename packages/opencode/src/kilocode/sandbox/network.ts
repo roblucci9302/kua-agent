@@ -6,7 +6,8 @@ import { host, opaque } from "./network-tools"
 
 const Builtin = Symbol("kilo.sandbox.builtinTool")
 const Remote = Symbol("kilo.sandbox.remoteMcp")
-const ARRIERE_PLAN = "background_process" // kua_change: M12a
+// kua_change: M12a, and running a notebook cell, which the user approves with a click on the code that runs
+const ADMIS_PAR_KUA = new Set(["background_process", "notebook_execute"])
 const indirect = new Set<string>(opaque.map((item) => item.id))
 const external = new Set<string>(host.map((item) => item.id))
 
@@ -96,8 +97,9 @@ export function tool<A, E, R>(value: { id: string }, effect: Effect.Effect<A, E,
   if (!(Builtin in value)) {
     return assertNetwork(`custom tool:${value.id}`, "executeTool").pipe(Effect.andThen(effect))
   }
-  // kua_change: start - M12a: Kua starts background processes inside the sandbox (the tool refuses what it cannot hold)
-  if (value.id === ARRIERE_PLAN)
+  // kua_change: start - M12a: Kua starts background processes inside the sandbox (the tool refuses what it cannot hold);
+  // a notebook cell runs outside it, in the user's own kernel, and only after a click (src/kua/carnets-executer.ts)
+  if (ADMIS_PAR_KUA.has(value.id))
     return Effect.flatMap(current, (profile) =>
       profile?.filesystem.kua
         ? effect

@@ -11,10 +11,11 @@ import {
   verifierCible,
   verifierOuvert,
 } from "../../kua/carnets"
+import { EDITEUR, executer, preparer, type Editeur, type Outils } from "../../kua/carnets-executer"
 // kua_change: end
 import { normalizeOutputs, normalizeSource } from "./output"
 import { NotebookError, resolveNotebookCreatePath, resolveNotebookPath, type NotebookPathDeps } from "./path"
-import { cellFingerprint, fingerprint, notebookState, sameCell, type NotebookState } from "./revision"
+import { fingerprint, notebookState, type NotebookState } from "./revision" // kua_change: running a cell left this file
 import {
   NOTEBOOK_LIMITS,
   type NotebookAccess,
@@ -25,6 +26,8 @@ import {
   type NotebookExecuteRequest,
   type NotebookExecuteResult,
   type NotebookExecution,
+  type NotebookPrepareRequest, // kua_change
+  type NotebookPrepareResult, // kua_change
   type NotebookReadRequest,
   type NotebookReadResult,
 } from "./types"
@@ -53,6 +56,7 @@ export interface NotebookAdapterOptions {
   deps?: NotebookAdapterDeps
   paths?: NotebookPathDeps
   timeout?: number
+  editeur?: Editeur // kua_change: what running a cell needs of the editor
 }
 
 function execution(summary: vscode.NotebookCellExecutionSummary | undefined): NotebookExecution | undefined {
@@ -65,19 +69,6 @@ function execution(summary: vscode.NotebookCellExecutionSummary | undefined): No
     started: summary.timing?.startTime,
     ended: summary.timing?.endTime,
   }
-}
-
-function changed(
-  base: vscode.NotebookCellExecutionSummary | undefined,
-  summary: vscode.NotebookCellExecutionSummary | undefined,
-): boolean {
-  if (!summary) return false
-  return (
-    summary.executionOrder !== base?.executionOrder ||
-    summary.success !== base?.success ||
-    summary.timing?.startTime !== base?.timing?.startTime ||
-    summary.timing?.endTime !== base?.timing?.endTime
-  )
 }
 
 function defaults(): NotebookAdapterDeps {
@@ -201,14 +192,7 @@ export class NotebookAdapter {
       return this.create(request)
     }
     const loaded = await this.document(request.directory, request.path, request.target) // kua_change
-    // kua_change: start - the path, then the address of the open document, where the editor writes, are followed again right
-    // before writing, then before saving
-    const enPlace = async () => {
-      const resolved = await resolveNotebookPath(request.directory, request.path, this.access, this.options.paths)
-      verifierCible(loaded.target, resolved)
-      await verifierOuvert(loaded.document, resolved, this.options.paths?.realpath ?? realpath)
-    }
-    // kua_change: end
+    const enPlace = () => this.enPlace(request, loaded) // kua_change: followed again before writing, then before saving
     return this.lock(loaded.target, async () => {
       const before = this.remember(loaded.document, loaded.target)
       const expectedRevision = request.expectedRevision
@@ -319,186 +303,40 @@ export class NotebookAdapter {
     })
   }
 
+  // kua_change: start - a cell is prepared, then exactly what was shown is run: src/kua/carnets-executer.ts, which replaces the
+  // former `execute` and `wait` (they accepted a changed notebook, could target the active one, and took silence for success)
+  async prepare(request: NotebookPrepareRequest): Promise<NotebookPrepareResult> {
+    return preparer(await this.outils(request), request)
+  }
+
   async execute(request: NotebookExecuteRequest): Promise<NotebookExecuteResult> {
-    const loaded = await this.document(request.directory, request.path)
-    const state = this.remember(loaded.document, loaded.target)
-    if (!Number.isInteger(request.index) || request.index < 0 || request.index >= loaded.document.cellCount) {
-      throw new NotebookError("invalid_cell", `Cell index ${request.index} is out of range`, {
-        path: loaded.path,
-        index: request.index,
-      })
-    }
-    const expected = revisions.get(revisionKey(loaded.target, request.expectedRevision))
-    if (
-      state.revision !== request.expectedRevision &&
-      !sameCell(expected?.cells[request.index], state.cells[request.index])
-    ) {
-      throw this.stale(loaded.path, request.index, state.revision, "The targeted notebook cell changed")
-    }
-    const cell = loaded.document.cellAt(request.index)
-    if (cell.kind !== vscode.NotebookCellKind.Code) {
-      throw new NotebookError("invalid_cell", `Cell ${request.index} is not a code cell`, {
-        path: loaded.path,
-        index: request.index,
-      })
-    }
-
-    const result = this.wait(loaded.document, cell, loaded.target, loaded.path, state.cells[request.index]!, request)
-    void this.deps
-      .execute("notebook.cell.execute", {
-        ranges: [{ start: request.index, end: request.index + 1 }],
-        document: loaded.document.uri,
-      })
-      .catch((error: unknown) => {
-        const detail = error instanceof Error ? error.message : String(error)
-        result.reject(
-          new NotebookError("execution_failed", `Notebook execution could not start: ${detail}`, {
-            path: loaded.path,
-            index: request.index,
-          }),
-        )
-      })
-    return result.promise
+    return executer(await this.outils(request), request)
   }
 
-  private wait(
-    document: vscode.NotebookDocument,
-    cell: vscode.NotebookCell,
-    target: string,
-    path: string,
-    fingerprint: NotebookState["cells"][number],
-    request: NotebookExecuteRequest,
-  ) {
-    const state: {
-      done: boolean
-      timer?: ReturnType<typeof setTimeout>
-      startup?: ReturnType<typeof setTimeout>
-    } = { done: false }
-    const base = cell.executionSummary
-    const disposables: vscode.Disposable[] = []
-    const cleanup = () => {
-      if (state.done) {
-        return false
-      }
-      state.done = true
-      if (state.timer) {
-        clearTimeout(state.timer)
-      }
-      if (state.startup) {
-        clearTimeout(state.startup)
-      }
-      for (const disposable of disposables) {
-        disposable.dispose()
-      }
-      request.signal?.removeEventListener("abort", abort)
-      return true
+  private async outils(request: NotebookPrepareRequest): Promise<Outils> {
+    const loaded = await this.document(request.directory, request.path, request.target)
+    return {
+      document: loaded.document,
+      path: loaded.path,
+      editeur: this.options.editeur ?? EDITEUR,
+      deps: this.deps,
+      timeout: this.timeout,
+      revision: () => this.remember(loaded.document, loaded.target).revision,
+      enPlace: () => this.enPlace(request, loaded),
+      verrou: (tache) => this.lock(loaded.target, tache),
     }
-    const holder: {
-      resolve?: (value: NotebookExecuteResult) => void
-      reject?: (error: Error) => void
-    } = {}
-    const promise = new Promise<NotebookExecuteResult>((resolve, reject) => {
-      holder.resolve = resolve
-      holder.reject = reject
-    })
-    const reject = (error: Error) => {
-      if (cleanup()) {
-        holder.reject?.(error)
-      }
-    }
-    const resolve = () => {
-      if (!cleanup()) {
-        return
-      }
-      const normalized = normalizeOutputs(cell.outputs)
-      holder.resolve?.({
-        operation: "execute",
-        path,
-        requestPath: request.path,
-        revision: this.remember(document, target).revision,
-        index: request.index,
-        status: cell.executionSummary?.success === false ? "error" : "success",
-        outputs: normalized.outputs,
-        ...(normalized.truncated ? { truncated: true } : {}),
-      })
-    }
-    const stop = () =>
-      void this.deps.execute("notebook.cell.cancelExecution", {
-        ranges: [{ start: request.index, end: request.index + 1 }],
-        document: document.uri,
-      })
-    const abort = () => {
-      stop()
-      reject(
-        new NotebookError("cancelled", "Notebook execution cancellation was requested", {
-          path,
-          index: request.index,
-        }),
-      )
-    }
-
-    disposables.push(
-      this.deps.change((event) => {
-        if (event.notebook !== document) {
-          return
-        }
-        const live = document.cellCount > request.index ? cellFingerprint(document.cellAt(request.index)) : undefined
-        if (
-          document.isClosed ||
-          document.cellCount <= request.index ||
-          document.cellAt(request.index) !== cell ||
-          !sameCell(fingerprint, live)
-        ) {
-          const current = this.remember(document, target)
-          reject(
-            this.stale(path, request.index, current.revision, "The targeted notebook cell changed during execution"),
-          )
-          stop()
-          return
-        }
-        const change = event.cellChanges.find((item) => item.cell === cell)
-        if (!change) {
-          return
-        }
-        if (state.startup && (change.outputs !== undefined || change.executionSummary !== undefined)) {
-          clearTimeout(state.startup)
-          state.startup = undefined
-        }
-        const summary = change.executionSummary
-        if (!summary || !changed(base, summary)) return
-        if (summary.success !== undefined || summary.timing?.endTime !== undefined) resolve()
-      }),
-      this.deps.close((closed) => {
-        if (closed === document) {
-          reject(new NotebookError("closed", "Notebook closed during execution", { path, index: request.index }))
-        }
-      }),
-    )
-    const timeout = request.timeout ?? this.timeout
-    state.startup = setTimeout(
-      () => {
-        stop()
-        reject(
-          new NotebookError(
-            "execution_failed",
-            "The execution command was dispatched, but Kua reported no execution activity before the startup timeout. Ensure a kernel is selected and try again", // kua_change: nom affiché
-            { path, index: request.index },
-          ),
-        )
-      },
-      Math.min(timeout, 60_000),
-    )
-    state.timer = setTimeout(() => {
-      stop()
-      reject(new NotebookError("timeout", "Notebook execution timed out", { path, index: request.index }))
-    }, timeout)
-    if (request.signal?.aborted) {
-      abort()
-    } else {
-      request.signal?.addEventListener("abort", abort, { once: true })
-    }
-    return { promise, reject }
   }
+
+  /** The path, then the address of the open document, where the editor writes, still lead to the judged file. */
+  private async enPlace(
+    request: Pick<NotebookEditRequest, "directory" | "path">,
+    loaded: { document: vscode.NotebookDocument; target: string },
+  ): Promise<void> {
+    const resolved = await resolveNotebookPath(request.directory, request.path, this.access, this.options.paths)
+    verifierCible(loaded.target, resolved)
+    await verifierOuvert(loaded.document, resolved, this.options.paths?.realpath ?? realpath)
+  }
+  // kua_change: end
 
   private cell(cell: vscode.NotebookCell, index: number): NotebookCell {
     return {
