@@ -2310,3 +2310,5 @@ reconstruire et réassembler.
   (`webview-ui/src/kua/noms-gestes.ts`, `kilo-ui/src/kua/noms-outils.ts`), lue par `getToolInfo`. Écarts `kua_change` :
   `kilo-ui/src/components/message-part.tsx` (carte d'un outil sans dessin), `context-tool-results.tsx` (Read, Search,
   Find, List), `SessionMentionPicker.tsx`, `PromptInput.tsx` (terminal, liste « @ » vide), `TaskTimeline.tsx`.
+- Mémoire discrète (essais `tests/unit/kua/memoire-discrete.test.ts`) : un résumé d'arrière-plan raté ne pose plus de
+  bulle sur la saisie (`src/kua/memoire-discrete.ts`). Écart `kua_change` : `KiloProvider.ts`.
