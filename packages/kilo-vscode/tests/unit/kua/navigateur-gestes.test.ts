@@ -522,6 +522,37 @@ describe("kua navigateur : les gestes", () => {
     expect((await agir({ action: "click", ref: "e3" })).corps.element).toBe("Prénom")
   })
 
+  it("un secret codé autrement dans une adresse reste caché, sans perdre le site ni les autres liens", async () => {
+    const html = '<input type="password" aria-label="Clé" data-ref="e1" value="So(l) + été!">'
+    const montage = await nouveau()
+    const page = await montage.ouvrir("ses_a", new FaussePage({ html }))
+    for (const code of ["So%28l%29+%2B+%C3%A9t%C3%A9%21", "So(l)%20+%20%c3%a9t%c3%a9!"]) {
+      page.principal.adresse = `http://localhost:3000/entrer?cle=${code}`
+      page.releve = () => `- /url: /suite?cle=${code}\n- /url: /prix%20bas`
+      const { corps } = await montage.agir("ses_a", { action: "read" })
+      expect(corps.url).toBe("http://localhost:3000/[hidden]")
+      expect(corps.snapshot).toBe("- /url: [hidden]\n- /url: /prix%20bas")
+    }
+  })
+
+  it("un nom pris dans un champ voisin, un texte modifiable ou un composant web ne se montre pas", async () => {
+    const html = `<div contenteditable="true"><h1 id="titre">Mon texte</h1></div>
+      <button aria-labelledby="titre" data-ref="e1"></button><button data-ref="e2"><i id="composant"></i></button>
+      <form data-ref="e3"><input name="closest"></form><p><input type="checkbox"> <b data-ref="e4">Accepter</b></p>
+      <label><input type="checkbox" data-ref="e5"> Accepter <input type="radio"></label>`
+    const { page, agir } = await lue({ html })
+    const document = page.principal.fenetre.document
+    document.getElementById("composant")!.attachShadow({ mode: "open" }).innerHTML = "<input>"
+    page.releve = () => ["e1", "e2", "e3", "e4", "e5"].map((ref) => `- button "Nom ${ref}" [ref=${ref}]`).join("\n")
+    await agir({ action: "read" })
+    const noms = []
+    for (const ref of ["e1", "e2", "e3", "e4", "e5"]) {
+      const { statut, corps } = await agir({ action: "click", ref })
+      noms.push([statut, corps.element])
+    }
+    expect(noms).toEqual([[200, undefined], [200, undefined], [200, undefined], [200, "Nom e4"], [200, "Nom e5"]])
+  })
+
   it("un nom d'élément trop long est coupé à 80 caractères", async () => {
     const { agir } = await lue({ html: `<button aria-label="${"x".repeat(200)}" data-ref="e1"></button>` })
     expect((await agir({ action: "click", ref: "e1" })).corps.element).toBe("x".repeat(80))
