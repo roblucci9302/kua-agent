@@ -693,8 +693,20 @@ const FRISE: Record<Langue, Record<string, string>> = {
 
 // La raison d'un objectif (objectif.ts) : le moteur la fait précéder d'une phrase en anglais.
 const OBJECTIF: Record<Langue, Record<string, string>> = {
-  fr: { "kua.objectif.annonce": "Annoncé par l'IA, pas encore vérifié : {{raison}}" },
-  en: { "kua.objectif.annonce": "Reported by the AI, not yet verified: {{raison}}" },
+  fr: {
+    "kua.objectif.annonce": "Annoncé par l'IA, pas encore vérifié : {{raison}}",
+    "kua.objectif.echec": "Le travail a échoué. Relis la conversation avant de reprendre.",
+    "kua.objectif.panne": "Une panne a interrompu le travail. Relis la conversation avant de reprendre.",
+    "kua.objectif.sansAction": "L'IA n'a rien réussi et n'a pas dit que c'était fini. Relis la conversation avant de reprendre.",
+    "kua.objectif.bloque": "Une demande a été refusée ou le travail est bloqué. Règle ce blocage avant de reprendre.",
+  },
+  en: {
+    "kua.objectif.annonce": "Reported by the AI, not yet verified: {{raison}}",
+    "kua.objectif.echec": "The work failed. Review the conversation before resuming.",
+    "kua.objectif.panne": "A failure interrupted the work. Review the conversation before resuming.",
+    "kua.objectif.sansAction": "The AI completed no action and did not say it was done. Review the conversation before resuming.",
+    "kua.objectif.bloque": "A request was rejected or the work is blocked. Resolve this before resuming.",
+  },
 }
 
 // Menu « / » (PromptInput.tsx), lu par texteKua.

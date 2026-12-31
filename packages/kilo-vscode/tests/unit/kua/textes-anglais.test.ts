@@ -83,6 +83,21 @@ describe("kua textes anglais : objectif", () => {
     expect(raisonObjectif(`${moteur}done`, t("en"))).toBe("Reported by the AI, not yet verified: done")
   })
 
+  it("dit en français pourquoi l'objectif s'est arrêté, avec les phrases exactes du moteur", () => {
+    const moteurSource = source("opencode/src/kilocode/session/goal/runner.ts")
+    const arrets = {
+      "Work failed. Review the conversation before resuming.": "Le travail a échoué.",
+      "Execution failed. Review the conversation before resuming.": "Une panne a interrompu le travail.",
+      "No successful action or explicit completion report. Review the conversation before resuming.": "L'IA n'a rien réussi",
+      "A request was rejected or execution was blocked. Resolve the blocker before resuming.": "Une demande a été refusée",
+    }
+    for (const [anglaise, debut] of Object.entries(arrets)) {
+      expect(moteurSource).toContain(`"${anglaise}"`)
+      expect(raisonObjectif(anglaise, t("fr"))).toStartWith(debut)
+    }
+    expect(raisonObjectif("constructor", t("fr"))).toBe("constructor")
+  })
+
   it("laisse les autres raisons et l'absence de raison", () => {
     expect(raisonObjectif("Autre raison", t("fr"))).toBe("Autre raison")
     expect(raisonObjectif(undefined, t("fr"))).toBeUndefined()
