@@ -18,6 +18,47 @@
   font-size: var(--kilo-font-size-13);
   line-height: var(--line-height-large);
 
+  /* kua_change: le plan sous son lien (kua/plan.tsx), sur sa propre ligne */
+  [data-kua="plan"] {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  [data-kua="plan-cadre"] {
+    overflow: hidden;
+  }
+
+  [data-kua="plan-absent"] {
+    margin: 0;
+    color: var(--text-base);
+  }
+
+  [data-kua="plan-actions"] {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+
+    button {
+      padding: 2px 6px;
+      border: 1px solid var(--border-interactive-base);
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-interactive-base);
+      font: inherit;
+      font-size: var(--kilo-font-size-12);
+      cursor: pointer;
+
+      &:hover {
+        background: var(--surface-interactive-weak);
+      }
+
+      &:focus-visible {
+        outline: 1px solid var(--focus-base);
+        outline-offset: 1px;
+      }
+    }
+  }
+
   [data-slot="plan-exit-label"] {
     color: var(--text-base);
     font-weight: var(--font-weight-medium);

@@ -44,6 +44,7 @@ import { QuestionDock } from "./QuestionDock"
 import { SuggestBar } from "./SuggestBar"
 import { toolDefaultOpen } from "./tool-default-open"
 import { partieAffichee } from "../../kua/resume" // kua_change
+import { PlanAffiche } from "../../kua/plan" // kua_change
 
 /** Extract plan path from a completed plan_exit tool part. */
 function planExitInfo(part: SDKPart): { plan: string } | undefined {
@@ -85,6 +86,8 @@ function PlanExitCard(props: { part: ToolPart; sessionID: string }) {
         <a data-slot="plan-exit-link" href="#" onClick={open}>
           {display()}
         </a>
+        {/* kua_change: le plan lui-même, sous son lien (kua/plan.tsx) */}
+        <PlanAffiche chemin={info()?.plan ?? ""} sessionID={props.sessionID} ouvrir={open} />
       </div>
     </Show>
   )

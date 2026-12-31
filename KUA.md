@@ -2290,6 +2290,15 @@ gh api repos/roblucci9302/kua-agent/actions/artifacts/$ID/zip > Kua-darwin-x64.z
 ditto -x -k Kua-darwin-x64.zip . && codesign --verify --deep Kua.app
 ```
 
+## Le plan dans la conversation
+
+- Sous le lien de fin de plan, le plan entier, replié s'il est long, tenu à jour à chaque enregistrement, avec
+  « Modifier » : `webview-ui/src/kua/plan.tsx`, `src/kua/plan-affiche.ts` (ne lit qu'un `.md` de 256 Ko au plus, dans le
+  dossier de la conversation ou de son projet, liens résolus). Un plan modifié pendant que la question attend part avec la
+  réponse : `packages/opencode/src/kua/plan-modifie.ts`. Écarts `kua_change` : `kilocode/plan-followup.ts`,
+  `KiloProvider.ts`, `AssistantMessage.tsx`, `types/messages/`, `styles/plan-exit.css`.
+  Essais : `test/kua/plan-modifie.test.ts`, `tests/unit/kua/plan.test.ts`.
+
 ## Reprendre une mise à jour de Kilo
 
 Mettre à jour `kilo-main` depuis `main` de Kilo, fusionner le tag retenu dans `kua`, retirer tout

@@ -233,6 +233,22 @@ const ACCORDS: Record<Langue, Record<string, string>> = {
   },
 }
 
+// La carte du plan sous son lien (plan.tsx).
+const PLAN: Record<Langue, Record<string, string>> = {
+  fr: {
+    "kua.plan.tout": "Tout afficher",
+    "kua.plan.replier": "Replier",
+    "kua.plan.modifier": "Modifier",
+    "kua.plan.absent": "Le plan ne peut pas s'afficher ici : ouvre-le avec le lien.",
+  },
+  en: {
+    "kua.plan.tout": "Show all",
+    "kua.plan.replier": "Collapse",
+    "kua.plan.modifier": "Edit",
+    "kua.plan.absent": "The plan can't be shown here: open it with the link.",
+  },
+}
+
 // Textes que Kilo écrivait en dur en anglais (chantier 1.6), lus par texteKua.
 const DURS: Record<Langue, Record<string, string>> = {
   fr: {
@@ -850,6 +866,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...VITESSE.fr,
     ...MEMOIRE.fr,
     ...ACCORDS.fr,
+    ...PLAN.fr,
     ...DURS.fr,
     ...CONTEXTE.fr, ...COMPACTAGE.fr,
     ...REFUS.fr,
@@ -880,6 +897,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...VITESSE.en,
     ...MEMOIRE.en,
     ...ACCORDS.en,
+    ...PLAN.en,
     ...DURS.en,
     ...CONTEXTE.en, ...COMPACTAGE.en,
     ...REFUS.en,

@@ -103,6 +103,7 @@ import {
 // kua_change: end
 import { routerEnvoi } from "./kua/envoyer-maintenant" // kua_change: « Envoyer maintenant »
 import { routerRecherche } from "./kua/recherche-conversations" // kua_change: la recherche dans le contenu
+import { fermerPlans, routerPlan } from "./kua/plan-affiche" // kua_change: le plan dans la conversation
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -1341,6 +1342,14 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     })
     if (envoi) return true
     // kua_change: end
+    // kua_change: start - le texte du plan sous son lien (src/kua/plan-affiche.ts)
+    const plan = routerPlan(message, {
+      cle: this,
+      dossiers: (sessionID) => [this.getWorkspaceDirectory(sessionID), this.getProjectDirectory(sessionID)],
+      repondre: (reponse) => this.postMessage(reponse),
+    })
+    if (plan) return true
+    // kua_change: end
     if (message.type !== "acknowledgeSession") return false
     if (typeof message.sessionID === "string" && typeof message.eventID === "string") {
       this.connectionService.notifySessionAcknowledged(message.sessionID, message.eventID)
@@ -1375,6 +1384,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.shortcutContextDisposable = watchShortcutContext(this.extensionContext, (msg) => this.postMessage(msg))
     // kua_change: start - l'écran de connexion (M6a)
     this.kuaConnexion?.dispose()
+    fermerPlans(this) // kua_change: une page neuve redemande ses plans
     const kuaConnexion = brancherConnexion(this.connectionService.kuaAcces, {
       tenue: this.kuaTenue,
       ecran: !this.opts.hideTopBar,
@@ -6714,6 +6724,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.workspaceFoldersDisposable?.dispose()
     this.shortcutContextDisposable?.dispose()
     this.kuaConnexion?.dispose() // kua_change: l'écran de connexion (M6a)
+    fermerPlans(this) // kua_change: les guetteurs du plan
     this.kuaReglages.dispose() // kua_change
     this.autoApproveBridge?.dispose()
     this.visibleTaskStreams.clear()

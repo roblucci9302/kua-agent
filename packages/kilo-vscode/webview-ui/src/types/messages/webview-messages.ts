@@ -20,6 +20,7 @@ import type { RequestSessionBoardMessage, ResetSessionBoardMessage } from "./boa
 import type { Activity } from "../../utils/session-activity"
 import type { PRReactionContent } from "../../../agent-manager/pr/pr-types"
 import type { PRMergeRequest } from "../../../../src/shared/pr-comment-actions"
+import type { MessagePlan } from "../../../../src/kua/plan-affiche" // kua_change
 
 // ============================================
 // Messages FROM webview TO extension
@@ -1428,6 +1429,9 @@ export interface KuaArriereRequest {
   processID: string
 }
 
+// kua_change: le texte du plan sous son lien, puis à chaque enregistrement (src/kua/plan-affiche.ts)
+export type KuaPlanRequest = MessagePlan
+
 // kua_change: l'écran de connexion : demander l'état, puis ses gestes (M6a)
 export type KuaConnexionRequest = MessageConnexion
 
@@ -2024,6 +2028,7 @@ export type WebviewMessage =
   | KuaRelireModelesRequest // kua_change
   | KuaConnexionRequest // kua_change
   | KuaArriereRequest // kua_change
+  | KuaPlanRequest // kua_change
   | MessageRecherche // kua_change: la recherche dans le contenu des conversations
   | MessageCompletion // kua_change: les Réglages de la complétion
   | ReloadRequest
