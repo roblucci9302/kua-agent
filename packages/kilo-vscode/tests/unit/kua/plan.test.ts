@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it } from "bun:test"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { enregistrerPlans, fermerPlans, guetteursDePlans, routerPlan, type ReponsePlan } from "../../../src/kua/plan-affiche"
+import {
+  enregistrerPlan,
+  fermerPlans,
+  guetteursDePlans,
+  modifierPlan,
+  routerPlan,
+  type ReponsePlan,
+} from "../../../src/kua/plan-affiche"
 import { texteKua } from "../../../webview-ui/src/kua/textes"
 import { jouerCarte } from "./decor-carte"
 
@@ -31,7 +38,13 @@ async function ecrire(dossier: string, nom: string, texte: string) {
 
 function panneau(...dossiers: string[]) {
   const recus: ReponsePlan[] = []
-  const hote = { cle: {}, dossiers: () => dossiers, repondre: (reponse: ReponsePlan) => void recus.push(reponse) }
+  const ouvertures: string[] = []
+  const hote = {
+    cle: {},
+    dossiers: () => dossiers,
+    repondre: (reponse: ReponsePlan) => void recus.push(reponse),
+    ouvrir: async (fichier: string) => void ouvertures.push(fichier),
+  }
   ouverts.push(hote.cle)
   const suivre = (chemin: string) => routerPlan({ type: "kuaPlanSuivre", chemin, sessionID: "s1" }, hote)
   /** Attend la première réponse qui convient ; la limite de temps de l'essai borne l'attente. */
@@ -47,7 +60,8 @@ function panneau(...dossiers: string[]) {
     expect(suivre(chemin)).toBe(true)
     return (await attendre((r) => r.chemin === chemin)).texte
   }
-  return { hote, recus, suivre, attendre, lire }
+  const modifier = (chemin: string) => modifierPlan(hote, { chemin, sessionID: "s1" })
+  return { hote, recus, suivre, attendre, lire, modifier, ouverts: ouvertures }
 }
 
 describe("kua plan affiché", () => {
@@ -148,32 +162,69 @@ describe("kua plan affiché", () => {
     }
   })
 
-  it("avant ma réponse, enregistre le plan resté modifié dans l'éditeur, et aucun autre fichier", async () => {
+  it("dans un sous-dossier d'un dépôt, lit le plan rangé à la racine du dépôt, et rien d'autre de la racine", async () => {
+    const depot = await temporaire()
+    await fs.mkdir(path.join(depot, ".git"))
+    const plan = await ecrire(depot, ".kilo/plans/1-plan.md", "# Racine")
+    const voisin = await ecrire(depot, "notes.md", "privé")
+    await fs.mkdir(path.join(depot, "app/web"), { recursive: true })
+    const page = panneau(path.join(depot, "app/web"))
+    expect(await page.lire(plan)).toBe("# Racine")
+    expect(await page.lire(voisin)).toBeNull()
+  })
+
+  it("« Modifier » ouvre le plan dans l'éditeur, jamais un fichier refusé", async () => {
+    const conversation = await temporaire()
+    const plan = await ecrire(conversation, "plan.md", "texte")
+    const secret = await ecrire(await temporaire(), "secret.md", "secret")
+    const page = panneau(conversation)
+    await page.modifier(secret)
+    expect(page.ouverts).toEqual([])
+    await page.modifier("plan.md")
+    expect(page.ouverts).toEqual([await fs.realpath(plan)])
+  })
+
+  it("avant ma réponse, n'enregistre que le plan ouvert par « Modifier » dans cette conversation", async () => {
     const conversation = await temporaire()
     const plan = await ecrire(conversation, "plan.md", "ancien")
     const autre = await ecrire(conversation, "autre.md", "ancien")
     const page = panneau(conversation)
-    await page.lire("plan.md")
+    await page.lire("autre.md")
+    const enregistres: string[] = []
     const document = (fsPath: string, isDirty: boolean) => ({
       uri: { fsPath },
       isDirty,
       save: async () => {
-        await fs.writeFile(fsPath, "modifié")
+        enregistres.push(path.basename(fsPath))
         return true
       },
     })
-    await enregistrerPlans(page.hote.cle, [document(plan, true), document(autre, true)])
-    expect(await fs.readFile(plan, "utf8")).toBe("modifié")
-    expect(await fs.readFile(autre, "utf8")).toBe("ancien")
-    await fs.writeFile(plan, "propre")
-    await enregistrerPlans(page.hote.cle, [document(plan, false)])
-    expect(await fs.readFile(plan, "utf8")).toBe("propre")
+    const documents = [document(plan, true), document(autre, true)]
+    await enregistrerPlan(page.hote.cle, "s1", documents)
+    expect(enregistres).toEqual([])
+    await page.modifier("plan.md")
+    await enregistrerPlan(page.hote.cle, "s2", documents)
+    await enregistrerPlan(page.hote.cle, undefined, documents)
+    await enregistrerPlan(page.hote.cle, "s1", [document(plan, false)])
+    expect(enregistres).toEqual([])
+    await enregistrerPlan(page.hote.cle, "s1", documents)
+    expect(enregistres).toEqual(["plan.md"])
+  })
+
+  it("un enregistrement qui échoue n'empêche pas ma réponse de partir", async () => {
+    const conversation = await temporaire()
+    const plan = await ecrire(conversation, "plan.md", "ancien")
+    const page = panneau(conversation)
+    await page.modifier("plan.md")
+    const save = () => Promise.reject(new Error("fermé"))
+    await enregistrerPlan(page.hote.cle, "s1", [{ uri: { fsPath: plan }, isDirty: true, save }])
   })
 
   it("laisse passer les autres messages, et ignore une demande mal formée", () => {
     const page = panneau()
     expect(routerPlan({ type: "openFile", filePath: "a.md" }, page.hote)).toBe(false)
     expect(routerPlan({ type: "kuaPlanSuivre", chemin: 3 }, page.hote)).toBe(false)
+    expect(routerPlan({ type: "kuaPlanModifier", chemin: "a.md", sessionID: "s1" }, page.hote)).toBe(true)
   })
 
   it("les textes de la carte, en français et en anglais, sans mot technique", () => {

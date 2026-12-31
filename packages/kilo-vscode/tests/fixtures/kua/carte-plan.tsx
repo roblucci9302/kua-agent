@@ -73,7 +73,6 @@ const { dire, envois } = await import("./doublure-vscode")
 
 const data = { session: [], session_status: {}, session_diff: {}, message: {}, part: {} }
 const chemin = ".kilo/plans/plan.md"
-let ouvertures = 0
 
 const root = document.createElement("div")
 document.body.append(root)
@@ -85,7 +84,7 @@ const dispose = render(
           <MarkedProvider>
             {/* as never : la carte ne lit que la langue. */}
             <LanguageContext.Provider value={{ locale: () => "fr", t: (cle: string) => cle } as never}>
-              <PlanAffiche chemin={chemin} sessionID="s1" ouvrir={() => void ouvertures++} />
+              <PlanAffiche chemin={chemin} sessionID="s1" />
             </LanguageContext.Provider>
           </MarkedProvider>
         </DialogProvider>
@@ -122,7 +121,7 @@ assert.equal(trouver("plan-cadre")?.getAttribute("data-replie"), "false")
 
 assert.equal(trouver("plan-modifier")?.textContent, "Modifier")
 trouver("plan-modifier")!.click()
-assert.equal(ouvertures, 1)
+assert.deepEqual(envois.at(-1), { type: "kuaPlanModifier", chemin, sessionID: "s1" })
 
 recevoir("Version d'un autre plan", "autre.md")
 recevoir("Version enregistrée")
