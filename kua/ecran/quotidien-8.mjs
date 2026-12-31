@@ -1,18 +1,19 @@
 // Gestes quotidiens, huitième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-corriger-relecture. Chaque mode agit par de vrais clics et de vraies touches, juge sur le disque et sur ce qu'a
+// agent-corriger-relecture, agent-plan-question. Chaque mode agit par de vrais clics et de vraies touches, juge sur le disque et sur ce qu'a
 // reçu le faux modèle, et a son témoin « -temoin », le même parcours avec un geste changé, qui DOIT sortir rouge sur sa
 // ligne et elle seule. Un geste impossible : « pas pu vérifier », jamais rouge. Scénarios : kua/observer/faux_modele.py.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { textesRecus } from "./conversation.mjs";
-import { poserProjet } from "./quotidien.mjs";
+import { itemMode, modeLu, PILULE_MODE, textesRecus } from "./conversation.mjs";
+import { poserProjet, TOTAL } from "./quotidien.mjs";
 
 const DELAI_REPONSE_MS = 90_000;
 const DELAI_FAIT_MS = 30_000; // un fait attendu après un geste : liste, bouton, texte
 
 export const LIGNES_TEMOIN = {
   "agent-corriger-relecture": ["le défaut trouvé est corrigé dans le fichier"],
+  "agent-plan-question": ["le plan est écrit avec ma réponse"],
 };
 
 // Les mêmes textes que faux_modele.py.
@@ -23,6 +24,13 @@ export const REMISE = {
   corrige: "def remise(prix, taux):\n    return prix * (1 - taux)  # CORRIGE-BANC\n",
 };
 export const CHOIX_RELECTURE = { corriger: "Tout corriger", rien: "Ne rien corriger" };
+
+// La première réponse est la mienne, la seconde celle du témoin.
+export const CHOIX_TAUX = ["Taux de 20 %", "Taux de 10 %"];
+export const RETENU = "Taux retenu : ";
+
+/** La ligne du plan qui dit le taux retenu. */
+export const ligneRetenue = (plan) => plan.split("\n").find((l) => l.startsWith(RETENU)) ?? "aucune";
 
 /** Le choix tel que le résultat de l'outil « question » le porte. */
 export const reponseRecue = (recu) => recu.match(/"="([^"]*)"/)?.[1] ?? "aucune";
@@ -122,10 +130,39 @@ export function installerQuotidien8(banc) {
     return resultats;
   }
 
+  // --- Mode Plan : une question à choix avant le plan ------------------------------------------------------------------
+  async function mesurerPlanQuestion(_workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const { pret, resultats, juger, client } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const plan = join(espace.dossier, ".kilo", "plans", "banc.md");
+    exiger(await banc.pointer(client, `${PILULE_MODE}?.closest('button')`), "clic sur le sélecteur de modes");
+    const choisi = await banc.pointer(client, itemMode("Plan"));
+    exiger(!!choisi && await attendreCondition(client, `${modeLu(DOC_AGENT)} === 'Plan'`, DELAI_FAIT_MS), "le mode « Plan » ne se choisit pas");
+    juger("je choisis le mode « Plan »", "Plan", "Plan", true);
+
+    const envoi = await banc.envoyerQuestion(client, "kua-scenario:conv-plan-choix PLAN-CHOIX-DEMANDE Ajoute un taux à total.");
+    exiger(envoi === ENVOYEE, `la demande ne part pas : ${envoi}`);
+    // Témoin : je clique l'autre réponse.
+    const libelle = CHOIX_TAUX[modeAgent.temoin ? 1 : 0];
+    await repondre(client, juger, libelle);
+    await banc.imageDe(etat, contexte.options, "choix");
+    await reponseArrivee(juger, espace, "PLAN-CHOIX-DEMANDE", libelle);
+    const fini = await filDit(client, "PLAN-CHOIX-FIN-BANC");
+    juger("la réponse finale paraît dans le fil", "« PLAN-CHOIX-FIN-BANC »", fini ? "« PLAN-CHOIX-FIN-BANC »" : "absente", fini);
+    const attendu = `${RETENU}${CHOIX_TAUX[0]}.`;
+    const obtenu = ligneRetenue(lire(plan));
+    juger(LIGNES_TEMOIN["agent-plan-question"][0], attendu, obtenu, obtenu === attendu);
+    await banc.releverTextes(client, "plan écrit avec ma réponse", SELECTEUR_FIL);
+    await banc.imageDe(etat, contexte.options, "ecrit");
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
       "agent-corriger-relecture": { mesure: mesurerCorriger, preparer: poserRelecture },
+      "agent-plan-question": { mesure: mesurerPlanQuestion, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

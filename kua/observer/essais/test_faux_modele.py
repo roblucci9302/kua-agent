@@ -749,6 +749,18 @@ class TestScenariosQuotidienHuit(unittest.TestCase):
         self.assertIn("CORRIGER-FIN-BANC", self.decider(texte, "diff", non)["texte"])
 
 
+    def test_plan_ecrit_avec_la_reponse_recue(self):
+        texte = "kua-scenario:conv-plan-choix suite"
+        options = self.decider(texte)["arguments"]["questions"][0]["options"]
+        self.assertEqual([o["label"] for o in options], ["Taux de 20 %", "Taux de 10 %"])
+        for choix in ("Taux de 20 %", "Taux de 10 %"):
+            ecrit = self.decider(texte, 'User has answered your questions: "Q"="%s". Suite.' % choix)
+            self.assertEqual(ecrit["nom"], "write")
+            self.assertTrue(ecrit["arguments"]["filePath"].endswith(os.path.join(".kilo", "plans", "banc.md")))
+            self.assertIn("Taux retenu : %s." % choix, ecrit["arguments"]["content"])
+        self.assertIn("PLAN-CHOIX-FIN-BANC", self.decider(texte, "rep", "ok")["texte"])
+
+
 class TestScenarioCoupure(unittest.TestCase):
     """La première réponse tombe en pleine phrase, sans fin annoncée ; la suivante va au bout."""
 

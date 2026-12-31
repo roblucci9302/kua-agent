@@ -1,10 +1,16 @@
 {
-  "titre": "Corriger un défaut trouvé à la relecture",
+  "titre": "Corriger après relecture, répondre avant un plan",
   "etapes": [
     {
       "nom": "Je fais relire puis corriger",
       "attendu": "Le défaut trouvé est corrigé dans le fichier",
       "mode": "agent-corriger-relecture",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je réponds avant que le plan s’écrive",
+      "attendu": "Le plan est écrit avec ma réponse",
+      "mode": "agent-plan-question",
       "langue": "fr"
     },
     {

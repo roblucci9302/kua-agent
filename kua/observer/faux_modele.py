@@ -62,7 +62,8 @@ Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit
 (le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un » ;
 « conv-plan-long » (écrit un plan long puis `plan_exit`, rien d'autre).
 Huitième série (kua/ecran/quotidien-8.mjs) : « conv-corriger » (`git diff`, une question à choix, la correction si elle
-est choisie).
+est choisie), « conv-plan-choix » (une
+question à choix, puis le plan écrit avec la réponse reçue).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -279,6 +280,8 @@ QUESTION_RELECTURE = {"question": "La remise de remise.py s'ajoute au prix au li
                       "header": "Suite", "options": [
     {"label": "Tout corriger", "description": "Corrige le défaut trouvé", "mode": "code"},
     {"label": "Ne rien corriger", "description": "Laisse le fichier tel quel"}]}
+QUESTION_TAUX = {"question": "Quel taux faut-il appliquer ?", "header": "Taux", "options": [
+    {"label": "Taux de 20 %", "description": "Le taux habituel"}, {"label": "Taux de 10 %", "description": "Le taux réduit"}]}
 REMISES_AVANT = ("TAUX = 1\n\ndef remise(prix):\n    return prix * TAUX\n\ndef frais(prix):\n    return prix + TAUX  # A-MOI\n\n"
                  "def total(prix):\n    return prix\n\n# fin\n")
 REMISES_APRES = (REMISES_AVANT.replace("TAUX = 1\n", "TAUX = 2  # MORCEAU-UN\n")
@@ -459,6 +462,17 @@ def _decider_conversation(corps, dossier, question):
             if fait == 3:
                 return _outil("edit", {"filePath": chemin, "oldString": REMISE_DEFAUT, "newString": REMISE_CORRIGEE}, outils)
         return _texte_simple("CORRIGER-FIN-BANC Relecture terminée.")
+    if nom == "plan-choix":
+        if not fait:
+            return _outil("question", {"questions": [QUESTION_TAUX]}, outils)
+        if fait == 1:
+            recu = _texte((corps.get("messages") or [{}])[-1])
+            choix = recu.split('="', 1)[1].split('"', 1)[0] if '="' in recu else "aucun"
+            # Sans _outil : le plan part même quand le mode ne propose pas l'écriture.
+            return {"type": "outil", "nom": "write", "arguments": {
+                "filePath": os.path.join(dossier, ".kilo", "plans", "banc.md"),
+                "content": "# PLAN-CHOIX-BANC Ajouter un taux\n\nTaux retenu : " + choix + ".\n"}}
+        return _texte_simple("PLAN-CHOIX-FIN-BANC Le plan est écrit.")
     if nom == "selection":
         return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
     if nom == "plan":

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import * as banc from "../mesurer-coque.mjs";
 import * as q8 from "../quotidien-8.mjs";
 
-const NOMS = ["agent-corriger-relecture"];
+const NOMS = ["agent-corriger-relecture", "agent-plan-question"];
 const ICI = dirname(fileURLToPath(import.meta.url));
 const lire = (...chemin) => readFileSync(join(...chemin), "utf8");
 const faux = lire(ICI, "..", "..", "observer", "faux_modele.py");
@@ -45,6 +45,12 @@ test("quotidien 8 : le changement à relire porte son défaut, non validé", () 
   assert.notEqual(q8.REMISE.defaut, q8.REMISE.corrige);
 }));
 
+test("quotidien 8 : la ligne du plan qui dit le taux retenu", () => {
+  assert.equal(q8.ligneRetenue(`# Plan\n\n${q8.RETENU}${q8.CHOIX_TAUX[0]}.\n`), `${q8.RETENU}${q8.CHOIX_TAUX[0]}.`);
+  assert.equal(q8.ligneRetenue("# Plan\n"), "aucune");
+  assert.equal(q8.ligneRetenue(""), "aucune");
+});
+
 test("quotidien 8 : la réponse reçue par le faux modèle se lit dans le résultat de la question", () => {
   assert.equal(q8.reponseRecue('User has answered your questions: "Que faire ?"="Tout corriger". You can'), "Tout corriger");
   assert.equal(q8.reponseRecue("aucune question ici"), "aucune");
@@ -62,10 +68,11 @@ test("quotidien 8 : un témoin qui n'atteint pas son geste dit « pas pu vérifi
 });
 
 test("quotidien 8 : le faux modèle et le banc disent les mêmes mots", () => {
-  for (const mot of [q8.REMISE.defaut, q8.REMISE.corrige, q8.CHOIX_RELECTURE.corriger, q8.CHOIX_RELECTURE.rien, "CORRIGER-FIN-BANC"])  dit(mot);
+  for (const mot of [q8.REMISE.defaut, q8.REMISE.corrige, q8.CHOIX_RELECTURE.corriger, q8.CHOIX_RELECTURE.rien, "CORRIGER-FIN-BANC", ...q8.CHOIX_TAUX, "PLAN-CHOIX-FIN-BANC", q8.RETENU]) dit(mot);
 });
 
 test("quotidien 8 : les scénarios jouent les modes, et un témoin chacun", () => {
-  assert.deepEqual(modes("quotidien-8"), [NOMS[0], "agent-refus"]);
+  assert.deepEqual(modes("quotidien-8"), [NOMS[0], NOMS[1], "agent-refus"]);
+  assert.deepEqual(modes("temoin-quotidien-8-plan-question"), [`${NOMS[1]}-temoin`, "agent-refus"]);
   assert.deepEqual(modes("temoin-quotidien-8-corriger-relecture"), [`${NOMS[0]}-temoin`, "agent-refus"]);
 });
