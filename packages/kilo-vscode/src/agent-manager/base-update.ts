@@ -6,6 +6,8 @@ import { startSession } from "./mcp-warmup"
 import { PLATFORM } from "./constants"
 import { injectedMetadata } from "../shared/injected-prompt"
 import { isRunningStatus } from "../session-status"
+import { messageMiseAJour, RefusMiseAJour, titreMiseAJour } from "../kua/mise-a-jour" // kua_change: textes traduits
+import { t } from "../services/i18n" // kua_change
 
 import type { BaseUpdateRequest } from "../../webview-ui/src/types/messages/agent-manager"
 
@@ -42,7 +44,7 @@ export async function handleBaseUpdate(
   const state = ctx.peekState()
   const worktree = state?.getWorktree(msg.worktreeId)
   if (!state || !worktree || (msg.projectId && msg.projectId !== ctx.id)) {
-    host.notify("Select an available managed worktree to update from base.")
+    host.notify(t("kua.miseAJour.copieIndisponible")) // kua_change
     return null
   }
   if (pending.has(worktree)) return null
@@ -55,18 +57,18 @@ export async function handleBaseUpdate(
       const sessions = state.getSessions(worktree.id)
       const selected = msg.sessionId ? state.getSession(msg.sessionId) : undefined
       if (msg.sessionId && selected?.worktreeId !== worktree.id)
-        throw new Error("The target session changed worktrees.")
+        throw new RefusMiseAJour("kua.miseAJour.copieChangee") // kua_change
       const busy = sessions
         .filter((session) => isRunningStatus(statuses.data[session.id]?.type))
         .map((session) => session.id)
       const id = selected?.id ?? sessions.find((session) => busy.includes(session.id))?.id ?? sessions.at(0)?.id
       if (busy.some((item) => item !== id))
-        throw new Error("Another session in this worktree is busy. Wait for it to finish.")
+        throw new RefusMiseAJour("kua.miseAJour.occupee") // kua_change
       return id
     })()
     const current = () => {
       if (!ctx.isCurrent(generation) || state.getWorktree(worktree.id) !== worktree)
-        throw new Error("The worktree is no longer available.")
+        throw new RefusMiseAJour("kua.miseAJour.disparue") // kua_change
     }
     current()
     const id =
@@ -79,7 +81,7 @@ export async function handleBaseUpdate(
           () => {
             current()
             if (state.getSessions(worktree.id).length)
-              throw new Error("A session was added. Try Update from base again.")
+              throw new RefusMiseAJour("kua.miseAJour.ajoutee") // kua_change
             return client.session.create(
               { directory: worktree.path, platform: PLATFORM, metadata },
               { throwOnError: true },
@@ -95,7 +97,7 @@ export async function handleBaseUpdate(
         return data.id
       })())
     current()
-    if (state.getSession(id)?.worktreeId !== worktree.id) throw new Error("The target session changed worktrees.")
+    if (state.getSession(id)?.worktreeId !== worktree.id) throw new RefusMiseAJour("kua.miseAJour.copieChangee") // kua_change
     host.sessions.registerSessionRoute?.({ projectId: ctx.id, sessionId: id }, worktree.path, generation)
     await prompt({
       client,
@@ -103,7 +105,7 @@ export async function handleBaseUpdate(
       state,
       sessionID: id,
       text: baseUpdatePrompt(worktree, push),
-      metadata: injectedMetadata(`Update from ${worktree.parentBranch}`),
+      metadata: injectedMetadata(titreMiseAJour(worktree.parentBranch)), // kua_change
       questions: "dismiss",
       model: msg.model,
       variant: msg.variant,
@@ -111,7 +113,7 @@ export async function handleBaseUpdate(
     })
   } catch (err) {
     host.log("Update from base failed:", err)
-    host.notify(err instanceof Error ? err.message : String(err))
+    host.notify(messageMiseAJour(err)) // kua_change
   } finally {
     pending.delete(worktree)
   }
