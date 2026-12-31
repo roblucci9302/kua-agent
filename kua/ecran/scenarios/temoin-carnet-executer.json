@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (exécuter) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : je refuse au lieu d’accepter",
+      "attendu": "ROUGE sur « la cellule montrée s’exécute une fois, dans le bon carnet »",
+      "mode": "agent-carnet-executer-temoin",
+      "langue": "fr"
+    }
+  ]
+}

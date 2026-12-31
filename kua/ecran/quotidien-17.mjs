@@ -54,30 +54,35 @@ export function etatDuCarnet(texte) {
 }
 export const AVEC_CELLULE = etatDuCarnet(JSON.stringify({ cells: [note("# Analyse du banc"), CODE, { cell_type: "code", source: CELLULE, outputs: [] }, note("Fin de l'analyse.")] }));
 
-export function installerQuotidien17(banc) {
-  const { ligne, attendreCondition, attendreValeur, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA } = banc;
-  const rouges = new Set();
-  const jugees = new Set();
+// Un carnet est dessiné dans un calque de la fenêtre, hors de la zone des éditeurs.
+export const affiche = (texte) => `[...document.querySelectorAll('.notebookOverlay .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(texte)}))`;
 
+/** Ouvrir un carnet par son nom (Cmd+P), comme je le ferais ; `exiger` dit « pas pu vérifier » d'un geste impossible. */
+export function gestesDuCarnet(banc) {
+  const { attendreCondition } = banc;
   // Un geste qui n'a pas pu se faire ne juge rien : ni rouge, ni vert.
   function exiger(fait, quoi) {
     if (!fait) throw new banc.EchecDemarrage(`pas pu vérifier : ${quoi}`);
   }
-
-  // Le carnet ouvert par son nom (Cmd+P), comme je le ferais.
-  async function ouvrirCarnet(workbench) {
+  async function ouvrirCarnet(workbench, nom, ligneVue) {
     const attendu = async (condition, quoi) => exiger(await attendreCondition(workbench, condition, DELAI_FAIT_MS), quoi);
     await workbench.evaluer("(() => { document.activeElement?.blur(); window.focus(); return true; })()");
     const touche = { key: "p", code: "KeyP", windowsVirtualKeyCode: 80, modifiers: CMD };
     for (const type of ["rawKeyDown", "keyUp"]) await workbench.envoyer("Input.dispatchKeyEvent", { type, ...touche });
     await attendu(`(() => { ${banc.OUTILS_PAGE} return visible(sel('.quick-input-widget')); })()`, "la recherche de fichier ne s'ouvre pas");
-    await workbench.envoyer("Input.insertText", { text: NOM });
-    await attendu(`[...document.querySelectorAll('.quick-input-list .monaco-list-row.focused .label-name')].some((e) => e.textContent === ${JSON.stringify(NOM)})`, "carnet introuvable");
+    await workbench.envoyer("Input.insertText", { text: nom });
+    await attendu(`[...document.querySelectorAll('.quick-input-list .monaco-list-row.focused .label-name')].some((e) => e.textContent === ${JSON.stringify(nom)})`, "carnet introuvable");
     await banc.toucher(workbench, "Enter", "Enter", 13);
-    await attendu(affiche("total = 12"), "le carnet ne s'affiche pas");
+    await attendu(affiche(ligneVue), "le carnet ne s'affiche pas");
   }
-  // Un carnet est dessiné dans un calque de la fenêtre, hors de la zone des éditeurs.
-  const affiche = (texte) => `[...document.querySelectorAll('.notebookOverlay .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ').includes(${JSON.stringify(texte)}))`;
+  return { exiger, ouvrirCarnet };
+}
+
+export function installerQuotidien17(banc) {
+  const { ligne, attendreCondition, attendreValeur, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA } = banc;
+  const { exiger, ouvrirCarnet } = gestesDuCarnet(banc);
+  const rouges = new Set();
+  const jugees = new Set();
 
   async function mesurer(workbench, contexte, refuser) {
     const { etat, espace, modeAgent, options } = contexte;
@@ -96,7 +101,7 @@ export function installerQuotidien17(banc) {
     const filPorte = (texte) => dans(`d.querySelector(${JSON.stringify(SELECTEUR_FIL)})?.textContent.includes(${JSON.stringify(texte)})`);
 
     try {
-      await ouvrirCarnet(workbench);
+      await ouvrirCarnet(workbench, NOM, "total = 12");
     } catch (erreur) {
       await banc.imageDe(etat, options, "arret")?.catch(() => {});
       throw erreur;

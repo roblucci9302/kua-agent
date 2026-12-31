@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin (exécution refusée) : doit sortir rouge",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Témoin : j’accepte au lieu de refuser",
+      "attendu": "ROUGE sur « refusé, rien ne s’exécute »",
+      "mode": "agent-carnet-executer-refus-temoin",
+      "langue": "fr"
+    }
+  ]
+}
