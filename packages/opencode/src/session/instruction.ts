@@ -17,6 +17,7 @@ import type { KilocodeMarkdown } from "@/kilocode/config/markdown" // kilocode_c
 import type { MessageV2 } from "./message-v2"
 import type { MessageID } from "./schema"
 import { estSecret } from "@/kua/bac" // kua_change: M12a
+import * as ReglesProjet from "@/kua/regles-projet" // kua_change: règles de .cursor/rules et .kua/rules
 
 function extract(messages: SessionV1.WithParts[]) {
   const paths = new Set<string>()
@@ -206,9 +207,12 @@ const layer: Layer.Layer<
       })
       // kilocode_change end
       const remote = yield* Effect.forEach(urls, fetch, { concurrency: 4 })
+      // kua_change: les règles « toujours » du projet, puis la liste des autres
+      const regles = yield* ReglesProjet.consignes(yield* InstanceState.context, new Set(paths), { fs, lire: read })
 
       return [
         ...paths.flatMap((item, i) => (files[i] ? [`Instructions from: ${item}\n${files[i]}`] : [])), // kilocode_change
+        ...regles, // kua_change
         ...urls.flatMap((item, i) => (remote[i] ? [`Instructions from: ${item}\n${remote[i]}`] : [])),
       ]
     })
@@ -261,6 +265,16 @@ const layer: Layer.Layer<
 
         current = path.dirname(current)
       }
+
+      // kua_change: start - les règles du projet à motifs, une seule fois par conversation, comme les AGENTS.md
+      const lieu = yield* InstanceState.context
+      for (const regle of yield* ReglesProjet.aLaLecture(lieu, target, sys, { fs, lire: read })) {
+        const set = s.claims.get(messageID) ?? new Set<string>()
+        if (already.has(regle.filepath) || set.has(regle.filepath)) continue
+        s.claims.set(messageID, set.add(regle.filepath))
+        results.push(regle)
+      }
+      // kua_change: end
 
       return results
     })
