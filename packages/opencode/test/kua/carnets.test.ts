@@ -13,7 +13,8 @@ import { InstanceState } from "@/effect/instance-state"
 import { HostError, Notebook } from "@/kilocode/notebook/service"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { NotebookEditTool, NotebookReadTool } from "@/kilocode/tool/notebook-host"
-import { chercherCarnet } from "@/kua/carnets"
+import { LieuxCourants, type Lieux } from "@/kua/bac"
+import { chercherCarnet, phraseDEnregistrement } from "@/kua/carnets"
 import { caches } from "@/kua/droits"
 import { accorderLEditeur } from "@/kua/editeur"
 import { marque } from "@/kua/secrets"
@@ -39,11 +40,13 @@ afterAll(async () => {
 
 // --- L'éditeur, en faux -----------------------------------------------------------------------------------------------
 
-const hote: { recus: Notebook.Input[]; panne?: HostError; save?: "saved" | "kept_unsaved" | "failed" } = { recus: [] }
+type Enregistrement = Parameters<typeof phraseDEnregistrement>[0]
+const hote: { recus: Notebook.Input[]; panne?: HostError; save?: Enregistrement; sortiesGardees?: boolean } = { recus: [] }
 beforeEach(() => {
   hote.recus = []
   hote.panne = undefined
   hote.save = "saved"
+  hote.sortiesGardees = undefined
 })
 
 const carnets = Layer.mock(Notebook.Service, {
@@ -59,6 +62,7 @@ const carnets = Layer.mock(Notebook.Service, {
       index: demande.index,
       action: demande.edit.action,
       save: hote.save,
+      keptOutputs: hote.sortiesGardees,
     })
   },
 })
@@ -228,35 +232,52 @@ describe("kua carnets : les règles des fichiers", () => {
   essai("une règle propre aux carnets s'ajoute, et ne lève jamais celle des fichiers", () =>
     Effect.gen(function* () {
       yield* poser()
-      for (const decor of [
+      const demandent: Decor[] = [
         { siennes: { notebook_edit: "ask" } },
         { projet: { notebook_edit: "ask" } },
         { siennes: { edit: "ask", notebook_edit: "allow" } },
-      ] satisfies Decor[])
-        expect((yield* carteRefusee(modifier({}, decor))).permission).toBe("edit")
-      for (const decor of [
+      ]
+      for (const decor of demandent) expect((yield* carteRefusee(modifier({}, decor))).permission).toBe("edit")
+      const refusent: Decor[] = [
         { siennes: { notebook_edit: "deny" } },
         { projet: { notebook_edit: { "*.ipynb": "deny" } } },
         { siennes: { edit: "deny", notebook_edit: "allow" } },
-      ] satisfies Decor[])
-        yield* refusNet(modifier({}, decor))
+      ]
+      for (const decor of refusent) yield* refusNet(modifier({}, decor))
     }),
   )
 
   essai("lire suit la règle de lecture, plus celle des carnets", () =>
     Effect.gen(function* () {
       yield* poser()
-      for (const decor of [
+      const demandent: Decor[] = [
         { siennes: { read: "ask", notebook_read: "allow" } },
         { siennes: { notebook_read: "ask" } },
-      ] satisfies Decor[])
+      ]
+      for (const decor of demandent)
         expect((yield* carteRefusee(lire("analyse.ipynb", decor))).permission).toBe("read")
-      for (const decor of [
+      const refusent: Decor[] = [
         { siennes: { read: "deny" } },
         { siennes: { notebook_read: "deny" } },
         { projet: { notebook_read: "deny" } },
-      ] satisfies Decor[])
-        yield* refusNet(lire("analyse.ipynb", decor))
+      ]
+      for (const decor of refusent) yield* refusNet(lire("analyse.ipynb", decor))
+    }),
+  )
+
+  essai("un carnet rangé avec les clés de l'utilisateur n'est ni lu, ni modifié, même si tout est permis", () =>
+    Effect.gen(function* () {
+      // Une fausse maison, qui contient le projet : son dossier de clés est alors dans le projet.
+      const maison = realpathSync(yield* poser({ ".ssh/notes.ipynb": VIDE }))
+      const lieux: Lieux = { plateforme: "darwin", client: "vscode", maisons: [maison], caches: path.join(maison, "caches") }
+      const decor: Decor = { siennes: { read: "allow", edit: "allow" } }
+      const chemin = ".ssh/notes.ipynb"
+      expect(yield* refusNet(lire(chemin, decor).pipe(Effect.provideService(LieuxCourants, lieux)))).toContain(
+        "never reads this location",
+      )
+      expect(
+        yield* refusNet(modifier({ path: chemin }, decor).pipe(Effect.provideService(LieuxCourants, lieux))),
+      ).toContain("never reads this location")
     }),
   )
 
@@ -400,17 +421,33 @@ describe("kua carnets : les règles des fichiers", () => {
     }),
   )
 
-  essai("l'agent sait si le carnet est enregistré", () =>
+  essai("l'agent sait si le carnet est enregistré, sinon la vraie raison", () =>
     Effect.gen(function* () {
       yield* poser()
+      const siens = "unsaved changes of their own"
       for (const [save, phrase] of [
         ["saved", "saved on disk"],
-        ["kept_unsaved", "unsaved changes of their own"],
+        ["kept_unsaved", siens],
         ["failed", "could not be saved"],
+        ["earlier_unsaved", "an earlier change of yours could not be saved"],
+        ["closed", "closed before the change was saved"],
+        ["moved", "still the file that was approved"],
       ] as const) {
         hote.save = save
-        expect((yield* modifier()).output).toContain(phrase)
+        const { output } = yield* modifier()
+        expect(output).toContain(phrase)
+        expect([save, output.includes(siens)]).toEqual([save, save === "kept_unsaved"])
       }
+    }),
+  )
+
+  essai("l'agent sait que les sorties gardées datent d'avant sa modification, seulement s'il y en a", () =>
+    Effect.gen(function* () {
+      yield* poser()
+      const phrase = "date from before the change"
+      expect((yield* modifier({ action: "replace" })).output).not.toContain(phrase)
+      hote.sortiesGardees = true
+      expect((yield* modifier({ action: "replace" })).output).toContain(phrase)
     }),
   )
 })

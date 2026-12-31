@@ -22,14 +22,29 @@ import { jouerCarte } from "./decor-carte"
 const DOSSIER = "/projet"
 const CARNET = "/projet/analyse.ipynb"
 
-type Cellule = { source: string; langue: string; kind?: vscode.NotebookCellKind }
+/** Ce qu'une cellule porte en plus de son texte. */
+type Acquis = {
+  outputs?: vscode.NotebookCellOutput[]
+  metadata?: Record<string, unknown>
+  executionSummary?: vscode.NotebookCellExecutionSummary
+}
+type Cellule = { source: string; langue: string; kind?: vscode.NotebookCellKind } & Acquis
 
-function cellule({ source, langue, kind = vscode.NotebookCellKind.Code }: Cellule) {
+function cellule({
+  source,
+  langue,
+  kind = vscode.NotebookCellKind.Code,
+  outputs = [],
+  metadata = {},
+  executionSummary,
+}: Cellule) {
   const etat = { source }
   // as : l'adaptateur ne lit d'une cellule que ces quelques valeurs.
   const valeur = {
     kind,
-    outputs: [],
+    outputs,
+    metadata,
+    executionSummary,
     document: {
       languageId: langue,
       getText: () => etat.source,
@@ -62,6 +77,8 @@ function banc(decor: Decor = {}) {
     uri: decor.ouvert ?? uri(CARNET),
     isClosed: decor.ferme ?? false,
     isDirty: decor.modifie ?? false,
+    /** Comme dans l'éditeur : monte à chaque changement, quel qu'il soit. */
+    version: 1,
     get cellCount() {
       return cellules.length
     },
@@ -74,7 +91,7 @@ function banc(decor: Decor = {}) {
       return fait
     },
   }
-  type Change = { type: string; rang: number; cellule?: NotebookCellInput }
+  type Change = { type: string; rang: number; cellule?: NotebookCellInput & Acquis }
   const changement = (type: string) => (rang: number, neuves?: unknown[]) =>
     ({ type, rang, cellule: neuves?.[0] }) as unknown as vscode.NotebookEdit // as : relu par `apply`, plus bas
   const deps: NotebookAdapterDeps = {
@@ -94,11 +111,15 @@ function banc(decor: Decor = {}) {
               source: neuve.source,
               langue: neuve.language ?? "plaintext",
               kind: neuve.kind === "code" ? vscode.NotebookCellKind.Code : vscode.NotebookCellKind.Markup,
+              outputs: neuve.outputs,
+              metadata: neuve.metadata,
+              executionSummary: neuve.executionSummary,
             }).valeur,
           ]
         : []
       cellules.splice(rang, type === "insert" ? 0 : 1, ...valeurs)
       document.isDirty = true
+      document.version++
       return true
     },
     execute: async () => {
@@ -136,6 +157,38 @@ type Banc = ReturnType<typeof banc>
 const AJOUT: NotebookEdit = { action: "insert", kind: "code", language: "python", source: "y = 2" }
 const textes = (cellules: vscode.NotebookCell[]) => cellules.map((une) => une.document.getText())
 const DEHORS = "/ailleurs/analyse.ipynb"
+const LIEN = "/projet/lien.ipynb"
+const AUTRE = "/projet/autre.ipynb"
+
+/** Prévient dès que le geste relit le carnet ouvert : il ne reste alors que les vérifications d'avant l'écriture. */
+function desQuIlEstRelu({ document }: Banc, prevenir: () => void) {
+  const cellules = document.getCells
+  document.getCells = () => {
+    prevenir()
+    return cellules()
+  }
+}
+
+/** Le carnet est ouvert par un lien ; une seule des deux adresses change de but, avant l'écriture ou après elle. */
+async function changerDeBut(adresse: typeof CARNET | typeof LIEN) {
+  for (const quand of ["avant", "apres"] as const) {
+    const etat = { relu: false }
+    const monte: Banc = banc({
+      ouvert: uri(LIEN),
+      realpath: async (chemin) => {
+        if (chemin === DOSSIER) return chemin
+        const change = quand === "avant" ? etat.relu : monte.appels.appliquer > 0
+        return chemin === adresse && change ? AUTRE : CARNET
+      },
+    })
+    const { revision } = await monte.lire()
+    desQuIlEstRelu(monte, () => (etat.relu = true))
+    const fait = monte.modifier(AJOUT, { revision })
+    if (quand === "avant") await expect(fait).rejects.toMatchObject({ code: "invalid_path" })
+    else expect(await fait).toMatchObject({ save: "moved" })
+    expect(monte.appels).toEqual({ ouvrir: 0, appliquer: quand === "avant" ? 0 : 1, enregistrer: 0 })
+  }
+}
 
 const jetables: string[] = []
 const dossierReel = () => {
@@ -187,25 +240,88 @@ describe("kua carnets : l'éditeur", () => {
   })
 
   it("un chemin qui change juste avant d'écrire arrête tout ; juste après, rien n'est enregistré", async () => {
-    for (const [quand, attendu] of [
-      ["avant", { appliquer: 0, enregistrer: 0 }],
-      ["apres", { appliquer: 1, enregistrer: 0 }],
+    await changerDeBut(CARNET)
+  })
+
+  it("l'adresse du carnet ouvert est suivie de même, quand il est ouvert par un lien", async () => {
+    await changerDeBut(LIEN)
+  })
+
+  it("un carnet qui mène ailleurs à peine ouvert n'est ni lu, ni modifié", async () => {
+    const { revision } = await banc().lire()
+    const monter = () => {
+      const monte: Banc = banc({
+        ouvert: null,
+        realpath: async (chemin) => (chemin === CARNET && monte.appels.ouvrir > 0 ? AUTRE : chemin),
+      })
+      return monte
+    }
+    await expect(monter().lire()).rejects.toMatchObject({ code: "invalid_path" })
+    const { modifier, appels } = monter()
+    await expect(modifier(AJOUT, { revision })).rejects.toMatchObject({ code: "invalid_path" })
+    expect(appels).toEqual({ ouvrir: 1, appliquer: 0, enregistrer: 0 })
+  })
+
+  it("après un enregistrement raté, la modification suivante ne met pas en cause l'utilisateur", async () => {
+    const monte = banc({ save: async () => false })
+    expect(await monte.modifier(AJOUT)).toMatchObject({ save: "failed" })
+    for (const _ of [1, 2]) expect(await monte.modifier(AJOUT)).toMatchObject({ save: "earlier_unsaved" })
+    expect(monte.appels.enregistrer).toBe(1)
+    monte.document.version++ // l'utilisateur change le carnet à son tour
+    for (const _ of [1, 2]) expect(await monte.modifier(AJOUT)).toMatchObject({ save: "kept_unsaved" })
+  })
+
+  it("un carnet fermé avant d'être enregistré, ou pendant, est dit fermé", async () => {
+    for (const [quand, enregistrer] of [
+      ["avant", 0],
+      ["pendant", 1],
     ] as const) {
-      const vues = { carnet: 0 }
       const monte: Banc = banc({
         realpath: async (chemin) => {
-          if (chemin !== CARNET) return chemin
-          vues.carnet++
-          const change = quand === "avant" ? vues.carnet > 2 : monte.appels.appliquer > 0
-          return change ? "/projet/autre.ipynb" : chemin
+          if (quand === "avant" && monte.appels.appliquer > 0) monte.document.isClosed = true
+          return chemin
+        },
+        save: async () => {
+          monte.document.isClosed = true
+          return false
+        },
+      })
+      expect(await monte.modifier(AJOUT)).toMatchObject({ save: "closed" })
+      expect(monte.appels.enregistrer).toBe(enregistrer)
+    }
+  })
+
+  it("remplacer par la même sorte garde les sorties, lues au dernier moment ; par une autre, elles partent", async () => {
+    // as : l'adaptateur transporte une sortie sans la lire.
+    const sortie = (texte: string) =>
+      ({ items: [{ mime: "text/plain", data: new TextEncoder().encode(texte) }] }) as vscode.NotebookCellOutput
+    const acquis = { metadata: { id: "a1", tags: ["utile"] }, executionSummary: { executionOrder: 4, success: true } }
+    const remplacer = async (edit: NotebookEdit) => {
+      const outputs = [sortie("avant")]
+      const etat = { relu: false }
+      const monte: Banc = banc({
+        cellules: [{ source: "x = 1", langue: "python", outputs, ...acquis }],
+        realpath: async (chemin) => {
+          if (etat.relu && outputs.length === 1) outputs.push(sortie("pendant"))
+          return chemin
         },
       })
       const { revision } = await monte.lire()
-      const fait = monte.modifier(AJOUT, { revision })
-      if (quand === "avant") await expect(fait).rejects.toMatchObject({ code: "invalid_path" })
-      else expect(await fait).toMatchObject({ save: "failed" })
-      expect(monte.appels).toMatchObject(attendu)
+      desQuIlEstRelu(monte, () => (etat.relu = true))
+      const { keptOutputs } = await monte.modifier(edit, { revision })
+      const { outputs: gardees, metadata, executionSummary } = monte.cellules[0]!
+      return { gardees, metadata, executionSummary, keptOutputs }
     }
+    const code = { action: "replace", kind: "code", source: "x = 2" } satisfies NotebookEdit
+    for (const edit of [code, { ...code, language: "r" }])
+      expect(await remplacer(edit)).toEqual({
+        gardees: [sortie("avant"), sortie("pendant")],
+        ...acquis,
+        keptOutputs: true,
+      })
+    const texte = await remplacer({ action: "replace", kind: "markdown", source: "# x" })
+    expect(texte).toEqual({ gardees: [], metadata: {}, executionSummary: undefined, keptOutputs: undefined })
+    expect((await banc().modifier(code)).keptOutputs).toBeUndefined()
   })
 
   it("fermé pendant la carte : rouvert tel qu'il est, et rien n'est écrit s'il a changé", async () => {
@@ -266,6 +382,33 @@ describe("kua carnets : l'éditeur", () => {
       await expect(creerSeul(chemin, contenu)).rejects.toMatchObject({ code: "already_exists" })
     expect(readFileSync(pris!, "utf8")).toBe("à moi")
     expect(lstatSync(casse!).isSymbolicLink()).toBe(true)
+    expect(existsSync(path.join(dossier, "cible.ipynb"))).toBe(false)
+  })
+
+  it("l'éditeur, tel qu'il est livré, ne crée ni à travers un lien cassé, ni sur un fichier apparu entre-temps", async () => {
+    const dossier = dossierReel()
+    const pris = path.join(dossier, "pris.ipynb")
+    symlinkSync(path.join(dossier, "cible.ipynb"), path.join(dossier, "casse.ipynb"))
+    const vues = { pris: 0 }
+    // Sans `deps` : ceux du produit. Le fichier de l'utilisateur paraît à la dernière vérification, avant l'écriture.
+    const adaptateur = new NotebookAdapter({
+      validateAccess: (chemin) => {
+        if (chemin === pris && ++vues.pris === 2) writeFileSync(pris, "à moi")
+        return true
+      },
+    })
+    for (const nom of ["casse.ipynb", "pris.ipynb"])
+      await expect(
+        adaptateur.edit({
+          directory: dossier,
+          path: nom,
+          target: path.join(dossier, nom),
+          index: 0,
+          edit: { action: "create" },
+        }),
+      ).rejects.toMatchObject({ code: "already_exists" })
+    expect(vues.pris).toBe(2)
+    expect(readFileSync(pris, "utf8")).toBe("à moi")
     expect(existsSync(path.join(dossier, "cible.ipynb"))).toBe(false)
   })
 

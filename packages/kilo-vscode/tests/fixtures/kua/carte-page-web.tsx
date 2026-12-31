@@ -176,11 +176,28 @@ if (process.argv.includes("carnet")) {
       assert.equal(carte.lire('[data-kua="carnet-geste"]'), phrase)
       const texte = carte.lire('[data-kua="carnet-texte"] code') ?? ""
       assert.equal(texte, source.replace("\u200b", "\\u200b"), "le texte entier, signes cachés visibles")
+      assert.equal(carte.lire('[data-kua="carnet-vide"]'), undefined)
       assert.doesNotMatch(carte.racine.textContent ?? "", /Kilo|VS ?Code|VSCodium|notebook_/)
       for (const bouton of carte.boutons()) bouton.click()
       assert.deepEqual(carte.reponses, ["once", "reject"])
     } finally {
       carte.fin()
+    }
+  }
+  // Une cellule vidée se dit : rien d'autre, sur la carte, ne montrerait que son texte part.
+  for (const [langue, phrase] of [
+    ["fr", "La cellule sera vide"],
+    ["en", "The cell will be empty"],
+  ] as const) {
+    for (const action of ["insert", "replace"]) {
+      const args = { filepath: "/projet/analyse.ipynb", carnet: { ...carnet, action, source: "" } }
+      const carte = monter(langue, "", args, { toolName: "edit", patterns: ["analyse.ipynb"] })
+      try {
+        assert.equal(carte.lire('[data-kua="carnet-vide"]'), phrase)
+        assert.equal(carte.lire('[data-kua="carnet-texte"]'), undefined)
+      } finally {
+        carte.fin()
+      }
     }
   }
 }
