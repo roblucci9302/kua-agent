@@ -184,7 +184,8 @@ async function jouer(onglet: Onglet, geste: Geste, arret: AbortSignal): Promise<
   try {
     const cible = geste.ref ? await viser(onglet, geste.ref) : undefined
     if (cible) await juger(cible, onglet.page, geste)
-    const saisie = cible ? await cible.evaluate(nommeParUneSaisie) : false
+    // La page peut gêner cette lecture : on y perd le nom montré, pas le geste.
+    const saisie = cible ? await cible.evaluate(nommeParUneSaisie).catch(() => true) : false
     if (geste.action === "press" || geste.action === "fill") {
       await cible?.focus()
       await jugerLeFocus(onglet.page, geste)
@@ -290,15 +291,26 @@ function estFichier(noeud: Node): boolean {
 /** Jouée dans la page : le nom de l'élément vient-il d'un texte modifiable, le sien ou celui d'un champ qu'il contient ? */
 function nommeParUneSaisie(noeud: Node): boolean {
   const element = noeud as HTMLInputElement // as : un repère désigne un élément ; seuls les champs ont des étiquettes
+  const ids = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)
+  if (ids.length === 0 && element.getAttribute("aria-label")?.trim()) return false
+  const sansTexte = ["hidden", "checkbox", "radio", "button", "submit", "reset", "image"]
   const modifiable = '[contenteditable]:not([contenteditable="false"])'
-  if (element.closest(modifiable) && !element.hasAttribute("aria-label")) return true
-  const designees = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => id && document.getElementById(id))
+  const champs = `input${sansTexte.map((type) => `:not([type="${type}"])`).join("")}, textarea, select, ${modifiable}`
+  const contient = (zone: ParentNode): boolean =>
+    [...zone.querySelectorAll("*")].some(
+      (dedans) =>
+        (dedans !== element && dedans.matches(champs)) || (!!dedans.shadowRoot && contient(dedans.shadowRoot)),
+    )
+  // as : la racine d'un élément est la page, un composant web, ou un élément détaché ; toutes savent chercher.
+  const racine = element.getRootNode() as unknown as ParentNode
+  const designees = ids.map((id) => racine.querySelector(`[id=${JSON.stringify(id)}]`))
   return [element, ...(element.labels ?? []), ...designees].some(
     (zone) =>
-      zone &&
-      [zone, ...zone.querySelectorAll(`input:not([type="hidden"]), textarea, select, ${modifiable}`)].some(
-        (champ) => champ !== element && champ.matches(`input, textarea, select, ${modifiable}`),
-      ),
+      !!zone &&
+      (!!zone.closest("[contenteditable]")?.matches(modifiable) ||
+        (zone !== element && zone.matches(champs)) ||
+        contient(zone) ||
+        (!!zone.shadowRoot && contient(zone.shadowRoot))),
   )
 }
 
@@ -440,7 +452,26 @@ function censeur(valeurs: string[]): (texte: string) => string {
   // Une ligne du relevé écrite entre apostrophes double les siennes.
   const doublees = formes.map((forme) => forme.replaceAll("'", "''"))
   const cachees = [...new Set([...formes, ...doublees])].filter(({ length }) => length >= MIN_VALEUR).sort((a, b) => b.length - a.length)
-  return (texte) => cachees.reduce((reste, forme) => reste.replaceAll(forme, CACHE), texte)
+  const effacer = (texte: string) => cachees.reduce((reste, forme) => reste.replaceAll(forme, CACHE), texte)
+  // Une adresse peut coder chaque signe à sa façon : on la juge décodée.
+  const porte = (mot: string) => [mot, mot.replaceAll("+", " ")].map(decoder).some((clair) => effacer(clair) !== clair)
+  return (texte) => effacer(texte).replace(/\S+/g, (mot) => (mot.includes("%") && porte(mot) ? leSite(mot) + CACHE : mot))
+}
+
+/** Le texte derrière les « %XX » d'une adresse ; ce qui ne se décode pas reste tel quel. */
+function decoder(mot: string): string {
+  return mot.replace(/(?:%[0-9a-f]{2})+/gi, (suite) => {
+    try {
+      return decodeURIComponent(suite)
+    } catch {
+      return suite
+    }
+  })
+}
+
+/** Le site d'une adresse, sans rien de ce qui le suit ; vide pour une adresse relative ou qui porte un compte. */
+function leSite(mot: string): string {
+  return /^https?:\/\/[^/?#@]+\//i.exec(mot)?.[0] ?? ""
 }
 
 /** Remplace les lignes que `juger` réécrit, et enlève tout ce qui est rangé dessous. */

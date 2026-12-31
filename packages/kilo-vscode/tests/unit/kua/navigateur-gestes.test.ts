@@ -538,7 +538,7 @@ describe("kua navigateur : les gestes", () => {
   it("un nom pris dans un champ voisin, un texte modifiable ou un composant web ne se montre pas", async () => {
     const html = `<div contenteditable="true"><h1 id="titre">Mon texte</h1></div>
       <button aria-labelledby="titre" data-ref="e1"></button><button data-ref="e2"><i id="composant"></i></button>
-      <form data-ref="e3"><input name="closest"></form><p><input type="checkbox"> <b data-ref="e4">Accepter</b></p>
+      <form data-ref="e3"><input name="labels"></form><p><input type="checkbox"> <b data-ref="e4">Accepter</b></p>
       <label><input type="checkbox" data-ref="e5"> Accepter <input type="radio"></label>`
     const { page, agir } = await lue({ html })
     const document = page.principal.fenetre.document

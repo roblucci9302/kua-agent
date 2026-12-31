@@ -32,5 +32,6 @@ export function nomGeste(
   // La touche vient du modèle : seule une touche permise se montre.
   const montrable = typeof vise === "string" && (action !== "press" || TOUCHE.test(vise))
   // Le nom vient d'une page : ni signe invisible, ni sens d'écriture retourné, ni saut de ligne.
-  return { title, subtitle: montrable ? vise.replace(/[\p{C}\p{Z}]+/gu, " ").trim() : undefined, args: [] }
+  const net = montrable ? vise.replace(/[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]+/gu, " ").trim() : ""
+  return { title, subtitle: net || undefined, args: [] }
 }
