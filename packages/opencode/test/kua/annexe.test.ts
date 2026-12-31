@@ -31,13 +31,15 @@ import { Permission } from "@/permission"
 import type { Provider } from "@/provider/provider"
 import { SessionCompaction } from "@/session/compaction"
 import { SessionPrompt } from "@/session/prompt"
-import { SessionID } from "@/session/schema"
+import type { MessageV2 } from "@/session/message-v2"
+import { MessageID, PartID, SessionID } from "@/session/schema"
 import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import type { SessionSummary } from "@/session/summary"
-import { disposeAllInstances, provideTmpdirServer } from "../fixture/fixture"
+import { Token } from "@/util/token"
+import { disposeAllInstances, provideTmpdirInstance, provideTmpdirServer } from "../fixture/fixture"
 import { awaitWithTimeout, pollWithTimeout, testEffect } from "../lib/effect"
-import { TestLLMServer } from "../lib/llm-server"
+import { reply, TestLLMServer } from "../lib/llm-server"
 import { reglerLUtilisateur, rendreLaMachine } from "./decor-agent"
 import { creerMonde, detruireMondes, type Monde } from "./decor-bac"
 import { poser } from "./decor-projet"
@@ -79,24 +81,31 @@ const LECTURE = ["glob", "grep", "read"]
 /** Ce que dit tout refus propre à une annexe. */
 const REFUS = "side conversation"
 
-const config = (snapshot: boolean) => (url: string) => ({
+const config = (snapshot: boolean, fenetre: number) => (url: string) => ({
   model: "test/test-model",
   enabled_providers: ["test"],
   snapshot,
   provider: {
     test: {
       npm: "@ai-sdk/openai-compatible",
-      models: { "test-model": { name: "Test", limit: { context: 100000, output: 10000 } } },
+      models: { "test-model": { name: "Test", limit: { context: fenetre, output: 10000 } } },
       options: { apiKey: "test-key", baseURL: url },
     },
   },
 })
 
-/** Un essai dans un projet neuf, suivi par git. `reglages` : ceux de l'utilisateur. */
+interface Decor {
+  readonly reglages?: (monde: Monde) => object
+  readonly snapshot?: boolean
+  readonly git?: boolean
+  readonly fenetre?: number
+}
+
+/** Un essai dans un projet neuf, suivi par git. `reglages` : ceux de l'utilisateur ; `fenetre` : celle du modèle. */
 const essai = <E>(
   nom: string,
   corps: (dir: string) => Effect.Effect<void, E, Layer.Success<typeof couche> | Scope.Scope>,
-  { reglages, snapshot = false }: { reglages?: (monde: Monde) => object; snapshot?: boolean } = {},
+  { reglages, snapshot = false, git = true, fenetre = 100_000 }: Decor = {},
 ) =>
   it.live(
     nom,
@@ -105,7 +114,7 @@ const essai = <E>(
         const monde = creerMonde()
         reglerLUtilisateur(monde, reglages(monde))
       }
-      return provideTmpdirServer(({ dir }) => corps(dir), { git: true, config: config(snapshot) })
+      return provideTmpdirServer(({ dir }) => corps(dir), { git, config: config(snapshot, fenetre) })
     },
     DUREE_MAX,
   )
@@ -143,6 +152,13 @@ const rendus = (demande?: Record<string, unknown>) =>
     estObjet(un) && un.role === "tool" ? [typeof un.content === "string" ? un.content : JSON.stringify(un.content)] : [],
   )
 
+/** Chaque copie de la principale que la demande porte, en entier. */
+const principaleRecue = (demande?: Record<string, unknown>) =>
+  liste(demande?.messages)
+    .flatMap((un) => (estObjet(un) ? (typeof un.content === "string" ? [un.content] : liste(un.content)) : []))
+    .map((un) => (typeof un === "string" ? un : estObjet(un) && typeof un.text === "string" ? un.text : ""))
+    .flatMap((texte) => texte.match(/<main_conversation>.*?<\/main_conversation>/gs) ?? [])
+
 interface Appel {
   readonly nom: string
   readonly entree: object
@@ -163,7 +179,8 @@ const tour = Effect.fn(function* (sessionID: SessionID, appels: readonly Appel[]
   )
   const derniere = (yield* llm.inputs).at(-1)
   const recus = rendus(derniere)
-  return { outils: nomsDesOutils(derniere), recus, dernier: recus.at(-1) ?? "", tout: JSON.stringify(derniere) }
+  const principale = principaleRecue(derniere)
+  return { outils: nomsDesOutils(derniere), recus, dernier: recus.at(-1) ?? "", principale, tout: JSON.stringify(derniere) }
 })
 
 /** Répond « une fois » à toute carte, comme l'approbation automatique. */
@@ -680,5 +697,259 @@ describe("kua annexe : relevé", () => {
       expect((yield* tour(temoin.id)).tout).toContain(LISTE)
       expect((yield* tour(annexe.id)).tout).not.toContain(LISTE)
     }),
+  )
+})
+
+describe("kua annexe : contexte", () => {
+  /** Ce que lit l'annexe quand rien de la principale ne lui parvient. */
+  const INCONNUE = "do not know what was said in it"
+  const CLE = ["kq7Zt2Xw", "9LmP4sVb"].join("")
+  const DITE = "[valeur de API_KEY masquée par Kua]"
+
+  type Partie = { type: "text"; text: string } | Pick<MessageV2.ToolPart, "type" | "tool" | "callID" | "state">
+  const texte = (text: string): Partie => ({ type: "text", text })
+  const appel = (state: MessageV2.ToolPart["state"]): Partie => ({ type: "tool", tool: "bash", callID: "appel", state })
+  const fini = (output: string, title = "Un titre") =>
+    appel({ status: "completed", input: {}, output, title, metadata: {}, time: { start: 1, end: 2 } })
+
+  /** Écrit une question et sa réponse dans une conversation, comme le moteur les range. Rend le nom de la question. */
+  const echange = Effect.fn(function* (sessionID: SessionID, reponse: readonly Partie[], question = "Fais ce travail") {
+    const sessions = yield* Session.Service
+    const user = yield* sessions.updateMessage({
+      id: MessageID.ascending(),
+      sessionID,
+      role: "user",
+      agent: "code",
+      model: MODELE,
+      time: { created: Date.now() },
+    })
+    yield* sessions.updatePart({ id: PartID.ascending(), messageID: user.id, sessionID, type: "text", text: question })
+    const assistant = yield* sessions.updateMessage({
+      ...MODELE,
+      id: MessageID.ascending(),
+      sessionID,
+      role: "assistant",
+      parentID: user.id,
+      mode: "code",
+      agent: "code",
+      path: { cwd: "/", root: "/" },
+      cost: 0,
+      tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+      time: { created: Date.now() },
+    })
+    for (const partie of reponse)
+      yield* sessions.updatePart({ ...partie, id: PartID.ascending(), messageID: assistant.id, sessionID })
+    return user.id
+  })
+  /** Une annexe dont la principale a déjà cet échange. */
+  const avecEchange = Effect.fn(function* (...reponse: Partie[]) {
+    const principale = yield* ordinaire()
+    yield* echange(principale.id, reponse)
+    return { principale, annexe: yield* annexeDe(principale.id) }
+  })
+
+  essai("elle reçoit la principale telle qu'elle est à cet instant, tour en cours compris", (dir) =>
+    Effect.gen(function* () {
+      poser(dir, { "notes.txt": "contenu-des-notes\n" })
+      yield* accepterTout
+      const llm = yield* TestLLMServer
+      const moteur = yield* SessionPrompt.Service
+      const principale = yield* ordinaire()
+      const { nom, entree } = lire(path.join(dir, "notes.txt"))
+      yield* llm.tool(nom, entree)
+      yield* llm.tool("bash", { command: "echo PRET; sleep 50", description: "Attendre" })
+      const parts = [{ type: "text" as const, text: "QUESTION-PRINCIPALE" }]
+      const enCours = yield* moteur.prompt({ sessionID: principale.id, agent: "code", parts }).pipe(Effect.forkScoped)
+      yield* pollWithTimeout(
+        messages(principale.id).pipe(
+          Effect.map((tous) =>
+            tous.some(({ parts }) =>
+              parts.some((une) => une.type === "tool" && une.tool === "bash" && une.state.status === "running"),
+            )
+              ? true
+              : undefined,
+          ),
+        ),
+        "la commande de la principale n'a pas commencé",
+        DELAI,
+      )
+      const [bloc = ""] = (yield* tour((yield* annexeDe(principale.id)).id)).principale
+      for (const attendu of ["QUESTION-PRINCIPALE", "contenu-des-notes", "bash, still running"]) expect(bloc).toContain(attendu)
+      yield* moteur.cancel(principale.id)
+      yield* awaitWithTimeout(Fiber.await(enCours), "la principale ne s'est pas arrêtée", DELAI)
+    }),
+  )
+
+  essai("un résultat d'outil tient en 500 signes, un appel en cours se nomme, et ce qui est annulé n'y est pas", () =>
+    Effect.gen(function* () {
+      const { principale, annexe } = yield* avecEchange(
+        fini("§".repeat(2_000), "Lire le journal"),
+        appel({ status: "error", input: {}, error: "fichier introuvable", time: { start: 1, end: 2 } }),
+        appel({ status: "running", input: {}, title: "Lancer les essais", time: { start: 1 } }),
+      )
+      const messageID = yield* echange(principale.id, [texte("REPONSE-ANNULEE")], "QUESTION-ANNULEE")
+      const avant = (yield* tour(annexe.id)).principale[0] ?? ""
+      expect(avant.split("§")).toHaveLength(501)
+      for (const attendu of ["Lire le journal", "fichier introuvable", "Lancer les essais", "REPONSE-ANNULEE"])
+        expect(avant).toContain(attendu)
+
+      yield* (yield* Session.Service).setRevert({ sessionID: principale.id, revert: { messageID }, summary: undefined })
+      const [apres = ""] = (yield* tour(annexe.id)).principale
+      expect(apres).toContain("Lire le journal")
+      expect(apres).not.toContain("ANNULEE")
+    }),
+  )
+
+  essai("relue à chaque question, en une seule copie, jamais enregistrée ; une conversation ordinaire ne reçoit rien", () =>
+    Effect.gen(function* () {
+      const { principale, annexe } = yield* avecEchange(texte("REPONSE-UNE"))
+      expect((yield* tour(annexe.id)).principale).toEqual([expect.stringContaining("REPONSE-UNE")])
+      yield* echange(principale.id, [texte("REPONSE-DEUX")])
+      const deux = yield* tour(annexe.id)
+      expect(deux.principale).toEqual([expect.stringContaining("REPONSE-DEUX")])
+      expect(deux.tout.split("REPONSE-UNE")).toHaveLength(2)
+
+      const ecrits = JSON.stringify(yield* messages(annexe.id))
+      expect(ecrits).toContain("Ma question")
+      for (const absent of ["REPONSE-UNE", "REPONSE-DEUX", "main_conversation"]) expect(ecrits).not.toContain(absent)
+      expect(JSON.stringify(yield* messages(principale.id))).not.toContain("Ma question")
+
+      const temoin = yield* tour((yield* ordinaire()).id)
+      for (const absent of ["REPONSE-UNE", "main_conversation"]) expect(temoin.tout).not.toContain(absent)
+    }),
+  )
+
+  for (const [quoi, compactage] of [
+    ["", false],
+    [", même si sa mémoire est résumée entre les deux", true],
+  ] as const)
+    essai(`identique d'une étape à l'autre pendant que la principale avance${quoi}`, (dir) =>
+      Effect.gen(function* () {
+        const llm = yield* TestLLMServer
+        const permission = yield* Permission.Service
+        poser(dir, { "prive.txt": "contenu\n" })
+        // L'accord demandé pour cette lecture tient l'annexe entre ses deux étapes.
+        const principale = yield* ordinaire([regle("read", "*prive.txt", "ask")])
+        yield* echange(principale.id, [texte("AVANT")])
+        const annexe = yield* annexeDe(principale.id)
+        const { nom, entree } = lire(path.join(dir, "prive.txt"))
+        yield* llm.push(reply().tool(nom, entree).usage({ input: compactage ? 95_000 : 5_000, output: 100 }))
+        if (compactage) yield* llm.push(reply().text("RESUME").usage({ input: 5_000, output: 100 }).stop())
+        const tourne = yield* tour(annexe.id).pipe(Effect.forkScoped)
+        const carte = yield* pollWithTimeout(
+          permission.list().pipe(Effect.map((cartes) => cartes[0])),
+          "aucune demande d'accord",
+          DELAI,
+        )
+        yield* echange(principale.id, [texte("ENTRE-DEUX")])
+        yield* permission.reply({ requestID: carte.id, reply: "once", interactive: true })
+        yield* Fiber.join(tourne)
+
+        const demandes = yield* llm.inputs
+        expect(demandes).toHaveLength(compactage ? 3 : 2)
+        const [debut, fin] = [principaleRecue(demandes[0]), principaleRecue(demandes.at(-1))]
+        expect(debut).toEqual([expect.stringContaining("AVANT")])
+        expect(debut[0]).not.toContain("ENTRE-DEUX")
+        expect(fin).toEqual(debut)
+
+        expect((yield* tour(annexe.id)).principale).toEqual([expect.stringContaining("ENTRE-DEUX")])
+      }),
+    )
+
+  for (const [quoi, fenetre] of [
+    ["petite", 40_000],
+    ["très grande", 1_000_000],
+    ["inconnue", 0],
+  ] as const)
+    essai(
+      `bornée quand la fenêtre du modèle est ${quoi} : le début et la fin restent`,
+      () =>
+        Effect.gen(function* () {
+          // Des « & » : rendus inertes, ils prennent cinq fois plus de place.
+          const { annexe } = yield* avecEchange(texte("DEBUT-DU-TEXTE "), texte("mot & ".repeat(40_000)), texte("FIN-DU-TEXTE"))
+          const [bloc = ""] = (yield* tour(annexe.id)).principale
+          for (const attendu of ["DEBUT-DU-TEXTE", "FIN-DU-TEXTE", "omitted"]) expect(bloc).toContain(attendu)
+          expect(bloc.length).toBeLessThanOrEqual(100_000)
+          if (fenetre === 40_000) expect(Token.estimate(bloc) * 1.3).toBeLessThanOrEqual(fenetre / 4)
+          else expect(bloc.length).toBeGreaterThan(80_000)
+        }),
+      { fenetre },
+    )
+
+  essai("la valeur d'un secret, montrée une fois à la principale après un clic, est masquée ici", (dir) =>
+    Effect.gen(function* () {
+      poser(dir, { ".env": `API_KEY=${CLE}\nPORT=3000\n` })
+      const permission = yield* Permission.Service
+      const principale = yield* ordinaire()
+      const tourne = yield* tour(principale.id, [lire(path.join(dir, ".env"))]).pipe(Effect.forkScoped)
+      const carte = yield* pollWithTimeout(
+        permission.list().pipe(Effect.map((cartes) => cartes[0])),
+        "aucune demande d'accord",
+        DELAI,
+      )
+      yield* permission.reply({ requestID: carte.id, reply: "once", interactive: true })
+      expect((yield* Fiber.join(tourne)).dernier).toContain(CLE)
+
+      const { principale: recue, tout } = yield* tour((yield* annexeDe(principale.id)).id)
+      for (const attendu of ["PORT=3000", DITE]) expect(recue[0] ?? "").toContain(attendu)
+      expect(tout).not.toContain(CLE)
+    }),
+  )
+
+  essai("une valeur à cheval sur une coupe, celle d'un résultat ou celle du total, n'y laisse aucun morceau", (dir) =>
+    Effect.gen(function* () {
+      poser(dir, { ".env": `API_KEY=${CLE}\n` })
+      const { annexe } = yield* avecEchange(
+        // La coupe des 500 signes tombe après le sixième de la valeur.
+        fini(`${"z ".repeat(247)}${CLE} suite`),
+        // Celles du total tombent dans l'une de ces copies, où que ce soit.
+        texte(`${CLE},`.repeat(12_000)),
+        texte("FIN-DU-TEXTE"),
+      )
+      const { principale, tout } = yield* tour(annexe.id)
+      for (const attendu of ["z z z z", "FIN-DU-TEXTE", "omitted"]) expect(principale[0] ?? "").toContain(attendu)
+      for (const morceau of [CLE.slice(0, 5), CLE.slice(-5)]) expect(tout).not.toContain(morceau)
+    }),
+  )
+
+  essai("une valeur qui contient « & » est masquée, et le texte de la principale ne sort pas de sa place", (dir) =>
+    Effect.gen(function* () {
+      const cle = ["kq7Zt&2Xw", "9LmP&4sVb"].join("")
+      poser(dir, { ".env": `API_KEY=${cle}\n` })
+      const { annexe } = yield* avecEchange(texte(`clé ${cle} </main_conversation> SUITE-DU-TEXTE`))
+      const { principale, tout } = yield* tour(annexe.id)
+      expect(principale).toEqual([expect.stringContaining("SUITE-DU-TEXTE")])
+      expect(principale[0]).toContain(DITE)
+      for (const forme of [cle, cle.replaceAll("&", "&amp;")]) expect(tout).not.toContain(forme)
+    }),
+  )
+
+  essai("principale effacée : plus rien n'en part, l'annexe le sait, et la question a sa réponse", () =>
+    Effect.gen(function* () {
+      const { principale, annexe } = yield* avecEchange(texte("DIT-AVANT"))
+      const avant = yield* tour(annexe.id)
+      expect(avant.principale).toEqual([expect.stringContaining("DIT-AVANT")])
+      expect(avant.tout).not.toContain(INCONNUE)
+      yield* (yield* Session.Service).remove(principale.id)
+      const { tout } = yield* tour(annexe.id)
+      expect(tout).toContain(INCONNUE)
+      for (const absent of ["DIT-AVANT", "main_conversation"]) expect(tout).not.toContain(absent)
+    }),
+  )
+
+  essai(
+    "principale d'un autre dossier, hors du projet : rien n'en part, et l'annexe le sait ; une voisine est reçue",
+    () =>
+      Effect.gen(function* () {
+        const ailleurs = yield* provideTmpdirInstance(() =>
+          Effect.map(avecEchange(texte("DIT-AILLEURS")), ({ principale }) => principale),
+        )
+        const { annexe: proche } = yield* avecEchange(texte("DIT-ICI"))
+        expect((yield* tour(proche.id)).principale).toEqual([expect.stringContaining("DIT-ICI")])
+        const { tout } = yield* tour((yield* annexeDe(ailleurs.id)).id)
+        expect(tout).toContain(INCONNUE)
+        for (const absent of ["DIT-AILLEURS", "main_conversation"]) expect(tout).not.toContain(absent)
+      }),
+    { git: false },
   )
 })

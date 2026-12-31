@@ -20,6 +20,7 @@ import { KiloSessions } from "@/kilo-sessions/kilo-sessions"
 import { CommitMessageRuntime, generateCommitMessage } from "@/kilocode/commit-message/generate"
 import { SessionResume } from "@/kilocode/session-resume"
 import { SessionResumeImport } from "@/kilocode/session-resume/import"
+import { SessionTranscript } from "@/kilocode/session/transcript"
 import { attester, marquer } from "@/kua/sans-carte"
 import { Permission } from "@/permission"
 import { Server } from "@/server/server"
@@ -188,6 +189,69 @@ createInterface({ input: process.stdin }).on("line", (ligne) => {
   rendre({ result: { content: [{ type: "text", text }] } })
 })
 `
+
+describe("kua secrets : conversation citée", () => {
+  /** Où tombe la première coupe d'un long texte : au tiers des 100 000 signes gardés. */
+  const COUPE = 33_333
+  const AVEC_ET = ["kq7Zt&2Xw", "9LmP&4sVb"].join("")
+
+  interface Cas {
+    readonly cle?: string
+    readonly titre?: string
+    /** `depart` : la place du premier signe de ce texte dans la conversation mise en forme. */
+    readonly texte: (depart: number) => string
+  }
+  const cas: readonly (readonly [string, Cas])[] = [
+    ["la valeur entière", { texte: () => `la clé est ${CLE}, voilà` }],
+    [
+      "la valeur à cheval sur la coupe d'un long texte",
+      { texte: (depart) => `${"a ".repeat(COUPE).slice(0, COUPE - depart - 5)}${CLE}${" b".repeat(50_000)}` },
+    ],
+    ["une valeur qui contient « & »", { cle: AVEC_ET, texte: () => `la clé est ${AVEC_ET}, voilà` }],
+    ["la valeur dans le titre", { titre: `Avec ${CLE}`, texte: () => "rien de secret" }],
+  ]
+  for (const [quoi, { cle = CLE, titre = "Ancienne", texte }] of cas)
+    it.live(
+      `${quoi} n'arrive pas au modèle, le reste oui`,
+      () =>
+        provideTmpdirServer(
+          ({ dir, llm }) =>
+            Effect.gen(function* () {
+              poser(dir, { ".env": `API_KEY=${cle}\n` })
+              const moteur = yield* SessionPrompt.Service
+              const sessions = yield* Session.Service
+              const citee = yield* sessions.create({ title: titre })
+              const parts = [{ type: "text" as const, text: "DEPART" }]
+              const ecrite = yield* moteur.prompt({ sessionID: citee.id, noReply: true, parts })
+              const partie = ecrite.parts[0]
+              if (partie?.type !== "text") return yield* Effect.die(new Error("le message n'a pas de texte"))
+              const depart = SessionTranscript.format(citee, [ecrite]).indexOf("DEPART")
+              yield* sessions.updatePart({ ...partie, text: `${texte(depart)} SUITE-DU-TEXTE` })
+
+              yield* llm.text("fini")
+              const { id } = yield* sessions.create({ title: "Secrets" })
+              const url = SessionTranscript.url(citee.id)
+              const question = [
+                { type: "text" as const, text: "Résume-la" },
+                { type: "file" as const, mime: "text/plain", filename: "ancienne.md", url },
+              ]
+              yield* awaitWithTimeout(
+                // Comme la route de l'application : c'est l'utilisateur qui cite.
+                moteur.prompt({ sessionID: id, parts: question }, "utilisateur"),
+                "le tour n'a pas fini",
+                DELAI,
+              )
+              const envoi = JSON.stringify(yield* llm.inputs)
+              expect(envoi).toContain("SUITE-DU-TEXTE")
+              for (const forme of [cle, cle.replaceAll("&", "&amp;"), cle.slice(0, 5)]) expect(envoi).not.toContain(forme)
+              // Le début seulement : la coupe peut tomber dans la marque.
+              expect(envoi).toContain(DITE.slice(0, 5))
+            }),
+          { config: config() },
+        ),
+      DUREE_MAX,
+    )
+})
 
 describe("kua secrets projet", () => {
   for (const [chemin, fichiers, appels] of [
