@@ -2005,6 +2005,9 @@ Marqués `kua_change` :
   disparaît (les 200 dernières valeurs de la page).
   Le navigateur est allumé d'office ; les liens du chat s'ouvrent dehors. Chrome n'ouvre plus de port de pilotage au
   lancement : les outils de développement le relancent avec, et rouvrent la page ; les autres pages demandent « Actualiser ».
+  Dans le fil, chaque geste a son nom, avec l'élément visé (80 caractères au plus) ou la touche, jamais le repère ni le texte
+  écrit (`kilo-ui/src/kua/noms-outils.ts`, appelé par `message-part.tsx`). Dans le Gestionnaire d'agents, un panneau latéral
+  laisse 320 points à la conversation (`webview-ui/src/kua/largeurs-gestionnaire.ts`, appelé par `AgentManagerApp.tsx`).
   Ajouté : `opencode/src/kua/navigateur-agir.ts` et son `.txt`, `kilo-vscode/src/kua/navigateur-gestes.ts`. Modifié, sous
   `opencode/src/` : `kilocode/tool/registry.ts`, `kilocode/tool/browser-open.txt` (sans marqueur, il irait à l'agent),
   `kilocode/sandbox/network.ts`, `kilocode/agent/index.ts`, `permission/index.ts` ; sous `kilo-vscode/` : `package.json`

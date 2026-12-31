@@ -46,10 +46,12 @@ const Rendu = Schema.Struct({
   moved: Schema.optional(court(300)),
   screenshot: Schema.optional(court(3 * 1024 * 1024)),
   mime: Schema.optional(Schema.Literal("image/jpeg")),
+  // Le nom de l'élément visé : montré à l'utilisateur, jamais rendu à l'agent ici.
+  element: Schema.optional(court(80)),
 })
 type Rendu = Schema.Schema.Type<typeof Rendu>
 
-type Meta = { status: "ready" | "error"; action?: string; url?: string; title?: string; errors: number }
+type Meta = { status: "ready" | "error"; action?: string; url?: string; title?: string; errors: number; element?: string }
 
 const echec = (output: string, action?: string) => ({
   title: "Browser action failed",
@@ -164,6 +166,7 @@ export const BrowserActTool = Tool.define<typeof Parameters, Meta, HttpClient.Ht
               url: rendu.url,
               title: rendu.title,
               errors: rendu.errors.length,
+              element: rendu.element,
             },
             attachments: rendu.screenshot
               ? [{ type: "file" as const, mime: rendu.mime ?? "image/jpeg", url: rendu.screenshot }]

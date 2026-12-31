@@ -55,6 +55,11 @@ const TEXTES = {
     "kua.terminal.delai": "La lecture du terminal a pris trop de temps.",
     "kua.terminal.annule": "La lecture du terminal a été annulée.",
     "kua.frise.nom": "Frise de l'activité de la conversation",
+    "kua.geste.read": "Lire la page",
+    "kua.geste.click": "Cliquer",
+    "kua.geste.fill": "Remplir un champ",
+    "kua.geste.select": "Choisir dans une liste",
+    "kua.geste.press": "Appuyer sur une touche",
   },
   en: {
     "kua.contexte.read": "Read",
@@ -70,6 +75,11 @@ const TEXTES = {
     "kua.terminal.delai": "Reading the terminal took too long.",
     "kua.terminal.annule": "Reading the terminal was cancelled.",
     "kua.frise.nom": "Conversation activity timeline",
+    "kua.geste.read": "Read the page",
+    "kua.geste.click": "Click",
+    "kua.geste.fill": "Fill a field",
+    "kua.geste.select": "Choose from a list",
+    "kua.geste.press": "Press a key",
   },
 }
 

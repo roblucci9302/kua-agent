@@ -42,7 +42,7 @@ import { traduireRefus } from "../kua/refus" // kua_change
 import { traduireSortieVide } from "../kua/sortie-vide" // kua_change
 import { traduireCoupure } from "../kua/coupure" // kua_change
 import { traduireObjectif } from "../kua/objectif" // kua_change
-import { nomOutil } from "../kua/noms-outils" // kua_change
+import { nomGeste, nomOutil } from "../kua/noms-outils" // kua_change
 import { BasicTool, useToolApprovalLine } from "./basic-tool"
 import { BoardMessage, BoardParticipantStack, BoardRoute } from "./board-message"
 import { preview } from "./board-route"
@@ -1317,7 +1317,12 @@ function McpTool(props: ToolProps) {
       const rows = messages()
       return { title: i18n.t("ui.messagePart.board.read"), subtitle: rows ? String(rows.length) : undefined }
     }
-    return { title: getToolInfo(props.tool).title, subtitle: subtitle(), args: inputArgs() } // kua_change
+    return {
+      title: getToolInfo(props.tool).title, // kua_change
+      subtitle: subtitle(),
+      args: inputArgs(),
+      ...nomGeste(props.tool, props.input, props.metadata, i18n.t), // kua_change: le geste du navigateur a son nom
+    }
   }
   const labelKeys = ["description", "query", "url", "filePath", "path", "pattern", "name"]
   const skipKeys = new Set(labelKeys)
@@ -1342,6 +1347,7 @@ function McpTool(props: ToolProps) {
 
   const formatted = createMemo(() => {
     if (!props.input || Object.keys(props.input).length === 0) return ""
+    if (props.tool === "browser_act") return "" // kua_change: ni repère ni texte écrit, même déplié
     return "```json\n" + JSON.stringify(props.input, null, 2) + "\n```"
   })
 

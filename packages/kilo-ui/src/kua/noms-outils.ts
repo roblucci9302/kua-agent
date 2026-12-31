@@ -9,3 +9,27 @@ export function nomOutil(outil: string, t: UiI18n["t"]): string {
   const texte = t(cle)
   return texte === cle ? outil : texte
 }
+
+const GESTES_NAVIGATEUR = ["read", "click", "fill", "select", "press"]
+const TOUCHE =
+  /^(?:Enter|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Backspace|Delete|Home|End|PageUp|PageDown|Space)$/
+
+/**
+ * La ligne d'un geste du navigateur : son nom, puis l'élément visé ou la touche. Aucun argument brut : ni le repère, ni le
+ * texte écrit dans un champ, qui peut être secret. Rien pour un autre outil.
+ */
+export function nomGeste(
+  outil: string,
+  input: Record<string, unknown> | undefined,
+  metadata: Record<string, unknown> | undefined,
+  t: UiI18n["t"],
+): { title: string; subtitle: string | undefined; args: string[] } | undefined {
+  if (outil !== "browser_act") return undefined
+  const action = GESTES_NAVIGATEUR.find((connue) => connue === input?.action)
+  // as : la clé « kua. » n'est pas dans le dictionnaire typé de l'amont.
+  const title = action ? t(`kua.geste.${action}` as UiI18nKey) : nomOutil(outil, t)
+  const vise = action === "press" ? input?.text : metadata?.element
+  // La touche vient du modèle : seule une touche permise se montre.
+  const montrable = typeof vise === "string" && (action !== "press" || TOUCHE.test(vise))
+  return { title, subtitle: montrable ? vise : undefined, args: [] }
+}

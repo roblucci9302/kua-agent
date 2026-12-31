@@ -36,6 +36,8 @@ const MIN_VALEUR = 3
 const DELAI_GESTE = 5_000
 const DELAI_VISEE = 1_000
 const DELAI_RELEVE = 10_000
+/** Le nom de l'élément visé, montré à l'utilisateur ; le moteur refuse plus long. */
+const MAX_ELEMENT = 80
 const CACHE = "[hidden]"
 const ETRANGER = "- iframe: [content of another site, not shown]"
 
@@ -96,17 +98,25 @@ type Rendu = {
   moved?: string
   screenshot?: string
   mime?: "image/jpeg"
+  /** Le nom de l'élément visé, pris au relevé montré. */
+  element?: string
 }
 type Poignee = ElementHandle<Node>
 
 /** Ce que Kua retient d'une page : les repères que l'agent a vus en dernier, les messages déjà rendus, les secrets lus. */
-type Suivi = { navigation: number; reperes: Set<string>; journal: string[]; secrets: Set<string> }
+type Suivi = {
+  navigation: number
+  reperes: Set<string>
+  noms: Map<string, string>
+  journal: string[]
+  secrets: Set<string>
+}
 const suivis = new WeakMap<Page, Suivi>()
 
 function suiviDe(page: Page): Suivi {
   const connu = suivis.get(page)
   if (connu) return connu
-  const neuf: Suivi = { navigation: -1, reperes: new Set(), journal: [], secrets: new Set() }
+  const neuf: Suivi = { navigation: -1, reperes: new Set(), noms: new Map(), journal: [], secrets: new Set() }
   suivis.set(page, neuf)
   return neuf
 }
@@ -122,8 +132,12 @@ export async function traiter(
   const geste = lire(corps)
   verifier(onglet, geste, arret)
   const lisible = await relireSecrets(onglet.page)
-  if (geste.action !== "read") await jouer(onglet, geste, arret)
-  return rendre(onglet, geste, lisible)
+  if (geste.action === "read") return rendre(onglet, geste, lisible)
+  // Lu avant le geste : le relevé d'après remplace les noms, et l'élément a pu disparaître.
+  const element = geste.ref ? suiviDe(onglet.page).noms.get(geste.ref) : undefined
+  await jouer(onglet, geste, arret)
+  const rendu = await rendre(onglet, geste, lisible)
+  return element ? { ...rendu, element } : rendu
 }
 
 /** Où est vraiment la page : l'adresse que tient Chrome, pas celle qu'on lui a demandée. */
@@ -321,10 +335,28 @@ async function rendre(onglet: Onglet, geste: Geste, lisible: boolean): Promise<R
     if (!rendu || apres.navigation !== lieu.navigation) continue
     const reperes = new Set([...rendu.snapshot.matchAll(/\[ref=([A-Za-z0-9]+)\]/g)].map(([, ref]) => ref))
     const journal = [...(onglet.etat.logs ?? [])]
-    Object.assign(suiviDe(onglet.page), { navigation: lieu.navigation, reperes, journal } satisfies Partial<Suivi>)
+    const noms = nomsDe(rendu.snapshot)
+    Object.assign(suiviDe(onglet.page), { navigation: lieu.navigation, reperes, noms, journal } satisfies Partial<Suivi>)
     return rendu
   }
   throw new Refus(geste.action === "read" ? ILLISIBLE : FAIT)
+}
+
+/** Une ligne nommée du relevé : guillemet de clé, rôle, nom, puis les attributs entre crochets. */
+const NOMMEE = /^\s*- ('?)[a-z]+ "((?:[^"\\]|\\.)*)"((?: \[[^\]]*\])*)/
+
+/** Le nom de chaque repère du relevé montré, donc déjà caché et élagué. Jamais ce qui suit les attributs : la valeur. */
+function nomsDe(releve: string): Map<string, string> {
+  const noms = new Map<string, string>()
+  for (const ligne of releve.split("\n")) {
+    const lue = NOMMEE.exec(ligne)
+    const ref = lue ? repere(lue[3]) : undefined
+    if (!lue || !ref) continue
+    // Une clé entre apostrophes double les siennes.
+    const nom = lue[1] ? lue[2].replaceAll("''", "'") : lue[2]
+    noms.set(ref, nom.replace(/\\(["\\])/g, "$1").slice(0, MAX_ELEMENT))
+  }
+  return noms
 }
 
 function partie({ page }: Onglet, origine: string): Rendu {
