@@ -1,0 +1,24 @@
+{
+  "titre": "Relire une demande de fusion dans Kua",
+  "etapes": [
+    {
+      "nom": "Je lis, je commente, j’approuve",
+      "attendu": "Le changement se lit dans Kua ; mon commentaire et mon accord arrivent chez GitHub",
+      "mode": "agent-relire-demande",
+      "langue": "fr"
+    },
+    {
+      "nom": "Une question simple",
+      "attendu": "La réponse paraît",
+      "mode": "agent-fil",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

@@ -51,6 +51,9 @@ export const REPRISE_REUSSIE = "raccourci : écrit, extension : présente";
 const FAUX_GH = fileURLToPath(new URL("./faux-gh.mjs", import.meta.url));
 const citer = (chemin) => `'${chemin.replaceAll("'", "'\\''")}'`;
 
+const lireLignes = (fichier) =>
+  existsSync(fichier) ? readFileSync(fichier, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+
 /** Le faux `gh` et tout ce qu'il lui faut, sous `racine` : rien n'est écrit ailleurs sur la machine. */
 export function poserFauxGh(racine) {
   const [bin, etat, zsh, config] = ["gh-bin", "gh-etat", "gh-zsh", "gh-config"].map((nom) => join(racine, nom));
@@ -66,10 +69,9 @@ export function poserFauxGh(racine) {
     declarer: (demande) => writeFileSync(join(etat, "demande.json"), JSON.stringify({ etat: "OPEN", ...demande })),
     // Témoin de la création (quotidien-11.mjs), posé avant toute demande : « pr create » est accepté, rien n'est noté.
     perdreLesCreations: () => writeFileSync(join(etat, "creation-perdue"), ""),
-    journal: () => {
-      const fichier = join(etat, "journal.jsonl");
-      return existsSync(fichier) ? readFileSync(fichier, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-    },
+    journal: () => lireLignes(join(etat, "journal.jsonl")),
+    // Les commentaires et les avis que le faux GitHub a enregistrés (quotidien-16.mjs).
+    relectures: () => lireLignes(join(etat, "relectures.jsonl")),
   };
 }
 

@@ -210,6 +210,7 @@ import { installerQuotidien12 } from "./quotidien-12.mjs";
 import { installerQuotidien13 } from "./quotidien-13.mjs";
 import { installerQuotidien14 } from "./quotidien-14.mjs";
 import { installerQuotidien15 } from "./quotidien-15.mjs";
+import { installerQuotidien16 } from "./quotidien-16.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5683,6 +5684,12 @@ installerQuotidien15({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire,
+});
+
+// --- Relire une demande de fusion : ses fichiers, un commentaire, mon avis (quotidien-16.mjs) --------------------------
+installerQuotidien16({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, copies: copiesDeTravail,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, ouvrirGestionnaire, imageDe, releverTextes, EchecDemarrage, DOC_AGENT,
 });
 
 // --- Le registre des dossiers ouverts abîmé (registre-abime.mjs) : agent-registre-abime -----------------------------
