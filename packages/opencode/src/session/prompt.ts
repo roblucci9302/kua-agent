@@ -265,7 +265,8 @@ export const layer = Layer.effect(
     yield* KuaRefus.ecouter({ events, sessions, permission, config, control, cancel: cancelFamily, scope })
 
     // kilocode_change start - preserve configured reference mentions on the Core reference architecture
-    const resolveReferenceParts = Effect.fnUntraced(function* (template: string, skip = new Set<string>()) {
+    // kua_change: `annexe`, a side conversation never goes online
+    const resolveReferenceParts = Effect.fnUntraced(function* (template: string, skip = new Set<string>(), annexe = false) {
       const ctx = yield* InstanceState.context
       const cfg = yield* config.get()
       const refs = KiloConfiguredReference.resolveAll({
@@ -285,6 +286,7 @@ export const layer = Layer.effect(
         seen.add(alias)
         const url = pathToFileURL(reference.path).href
         if (skip.has(url)) continue
+        if (reference.kind === "git" && annexe) continue // kua_change
         if (reference.kind === "git" && cache) yield* KiloConfiguredReference.ensure(cache, reference) // kilocode_change
         const start = match.index ?? 0
         parts.push({
@@ -1418,9 +1420,10 @@ export const layer = Layer.effect(
           part.type === "file" && part.mime === "application/x-directory" ? [part.url] : [],
         ),
       )
+      const annexe = estAnnexe((yield* sessions.get(input.sessionID).pipe(Effect.orDie)).permission) // kua_change
       for (const part of input.parts) {
         if (part.type !== "text" || part.synthetic) continue
-        for (const reference of yield* resolveReferenceParts(part.text, attached)) {
+        for (const reference of yield* resolveReferenceParts(part.text, attached, annexe)) { // kua_change: `annexe`
           if (reference.type === "file" && attached.has(reference.url)) continue
           if (reference.type === "file") {
             attached.add(reference.url)
@@ -1782,7 +1785,8 @@ export const layer = Layer.effect(
         // kua_change: end
         const maxSteps = agent.steps ?? Infinity
         const isLastStep = step >= maxSteps
-        msgs = yield* SessionReminders.apply({ messages: msgs, agent, session }).pipe(
+        // kua_change: no mode reminder in a side conversation, it writes no plan and `consignes` says what it can do
+        if (!estAnnexe(session.permission)) msgs = yield* SessionReminders.apply({ messages: msgs, agent, session }).pipe(
           Effect.provideService(RuntimeFlags.Service, flags),
           Effect.provideService(FSUtil.Service, fsys),
           Effect.provideService(Session.Service, sessions),
@@ -1899,10 +1903,10 @@ export const layer = Layer.effect(
           // kilocode_change start - persistently prune stale tool outputs when payload is already large
           const [skills, env, mem, instructions, mcpInstructions] = yield* Effect.all([
             estAnnexe(session.permission) ? Effect.succeed(undefined) : sys.skills(agent), // kua_change: no skill there
-            sys.environment(model, lastUser.editorContext), // kilocode_change
+            sys.environment(model, lastUser.editorContext, estAnnexe(session.permission)), // kilocode_change // kua_change: no reference there
             KiloSessionPrompt.memoryInject({ ctx, sessionID, record: step === 1, cache: memoryCache }), // kilocode_change
             instruction.system().pipe(Effect.orDie),
-            sys.mcp(agent, session.permission),
+            estAnnexe(session.permission) ? Effect.succeed(undefined) : sys.mcp(agent, session.permission), // kua_change: no server there
           ])
           let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
             Effect.provideService(Database.Service, database),

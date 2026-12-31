@@ -6,6 +6,8 @@
 import { realpath } from "node:fs/promises"
 import path from "node:path"
 import { Effect } from "effect"
+import type { GrepMatch } from "@opencode-ai/core/kilocode/ripgrep-grep"
+import type { Ripgrep } from "@opencode-ai/core/ripgrep"
 import type { Permission } from "@/permission"
 import { SessionID } from "@/session/schema"
 import type { Session } from "@/session/session"
@@ -79,7 +81,7 @@ export function consignes(regles: Permission.Ruleset | undefined, listes: Listes
   if (!estAnnexe(regles)) return []
   const outils = estFermee(listes)
     ? "This is a side conversation. Its main conversation can no longer be read (deleted, or its mode no longer exists), so you can no longer read or search files here. If the user asks for something that needs a file, say so."
-    : "This is a side conversation: you answer questions while the main one goes on. You can only read and search files here, not change them, run commands or go online: if the user asks for that, tell them to ask in the main conversation. A search leaves out, without saying so, the files that may not be read here."
+    : "This is a side conversation: you answer questions while the main one goes on. You can only read and search files here, not change them, run commands or go online: if the user asks for that, tell them to ask in the main conversation. Some files may not be read here: listing a folder can show their names, never their content, and a search leaves them out without saying so."
   if (recue) return [outils]
   return [outils, "The main conversation does not come with this question: you do not know what was said in it. If the question depends on it, say so."]
 }
@@ -91,24 +93,72 @@ export class Lecteur {
   constructor(readonly juge: Effect.Effect<(motifs: readonly string[]) => boolean>) {}
 }
 
+/** Les noms de fichiers d'une même commande, en signes : au-delà, un système peut la refuser. */
+const NOMS_MAX = 20_000
+
+function enLots(noms: readonly string[]) {
+  const lots: string[][] = []
+  let taille = 0
+  for (const nom of noms) {
+    const lot = lots.at(-1)
+    taille += nom.length + 1
+    if (lot && taille <= NOMS_MAX) {
+      lot.push(nom)
+      continue
+    }
+    lots.push([nom])
+    taille = nom.length + 1
+  }
+  return lots
+}
+
 /**
- * Les lignes trouvées, sans celles des fichiers que l'annexe ne peut pas lire, liens suivis. Le résultat ne dit pas qu'il en
- * manque : de recherche en recherche, ce serait laisser deviner leur contenu. Les consignes de l'annexe le disent d'avance.
+ * La recherche d'une annexe rend ce qu'elle rendrait si les fichiers qu'elle ne peut pas lire n'existaient pas : seuls les
+ * noms des fichiers qui répondent sont demandés d'abord, puis les lignes des seuls fichiers lisibles, dans un ordre fixe.
+ * Trier les lignes après coup laisserait la limite, ou une erreur, dépendre des autres. Une conversation ordinaire cherche
+ * comme avant. `racine` : celle des règles ; `demandee` : le fichier ou le dossier demandé, avant de suivre un lien.
  */
-export const trier = Effect.fn("KuaAnnexe.trier")(function* <L extends { path: string }>(
+export const chercher = Effect.fn("KuaAnnexe.chercher")(function* (
   lecteur: unknown,
-  lignes: L[],
-  racine: string,
+  ripgrep: Pick<Ripgrep.Interface, "find" | "grep">,
+  demande: Ripgrep.GrepInput,
+  { racine, demandee }: { readonly racine: string; readonly demandee: string },
 ) {
-  if (!(lecteur instanceof Lecteur)) return lignes
+  if (!(lecteur instanceof Lecteur)) return yield* ripgrep.grep(demande)
   const lisible = yield* lecteur.juge
-  const caches = new Set<string>()
-  for (const fichier of new Set(lignes.map((ligne) => ligne.path))) {
+  const seLit = Effect.fnUntraced(function* (fichier: string) {
     const vrai = yield* Effect.promise(() => realpath(fichier).catch(() => undefined))
     // Les motifs mêmes de l'outil de lecture.
-    if (!vrai || !lisible([fichier, vrai].map((un) => path.relative(racine, un)))) caches.add(fichier)
+    return vrai !== undefined && lisible([fichier, vrai].map((un) => path.relative(racine, un)))
+  })
+  const items: GrepMatch[] = []
+  if (demande.file !== undefined)
+    return (yield* seLit(demandee)) ? yield* ripgrep.grep(demande) : { items, truncated: false, partial: false }
+
+  const { cwd, include, limit, signal } = demande
+  const trouves = yield* ripgrep.find({
+    cwd,
+    pattern: include || "*",
+    hidden: true,
+    limit: Number.MAX_SAFE_INTEGER,
+    signal,
+    contient: demande,
+  })
+  const lus: string[] = []
+  for (const nom of trouves.map((un): string => un.path).sort()) {
+    // Chacun porte au moins une ligne : un de plus que la limite suffit à savoir qu'il en reste.
+    if (lus.length > limit) break
+    if (yield* seLit(path.resolve(demandee, nom))) lus.push(nom)
   }
-  return lignes.filter((ligne) => !caches.has(ligne.path))
+  let partial = false
+  for (const files of enLots(lus)) {
+    const reste = limit - items.filter((ligne) => !ligne.context).length
+    const suite = yield* ripgrep.grep({ ...demande, include: undefined, files, limit: reste })
+    items.push(...suite.items)
+    partial ||= suite.partial
+    if (suite.truncated) return { items, truncated: true, partial }
+  }
+  return { items, truncated: false, partial }
 })
 
 // --- Ce qui ne passe pas par les outils -------------------------------------------------------------------------------

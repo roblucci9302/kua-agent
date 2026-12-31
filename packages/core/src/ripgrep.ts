@@ -60,6 +60,7 @@ export interface FindInput {
   readonly follow?: boolean
   readonly signal?: AbortSignal
   readonly onEntry?: (entry: Entry) => Effect.Effect<void>
+  readonly contient?: KiloGrep.Options & { readonly pattern: string } // kua_change - only the files whose content matches
 }
 
 export interface GlobInput {
@@ -81,6 +82,7 @@ export interface GrepInput extends KiloGrep.Options {
   readonly cwd: string
   readonly pattern: string
   readonly file?: string
+  readonly files?: readonly string[] // kua_change - only these files, one after the other, in this order
   readonly include?: string
   readonly limit: number
   readonly signal?: AbortSignal
@@ -260,9 +262,14 @@ const layer = Layer.effect(
           cwd: input.cwd,
           limit: input.limit,
           signal: input.signal,
+          pattern: input.contient?.pattern, // kua_change - say that the pattern is invalid
           args: [
             "--no-config",
-            "--files",
+            // kua_change start - `contient`: the names of the files that match, not their lines
+            ...(input.contient
+              ? ["--files-with-matches", "--no-messages", ...KiloGrep.flags(input.contient), `--regexp=${input.contient.pattern}`]
+              : ["--files"]),
+            // kua_change end
             ...(input.hidden ? ["--hidden"] : []),
             ...(input.follow ? ["--follow"] : []),
             ...KiloGlob.find(input).args, // kilocode_change - apply the pattern after ignore rules
@@ -299,9 +306,10 @@ const layer = Layer.effect(
             ...KiloGrep.flags(input), // kilocode_change
             ...KiloGlob.grep(input).args, // kilocode_change - apply the include glob after ignore rules
             "--glob=!**/.git/**",
+            ...(input.files ? ["--threads=1"] : []), // kua_change - keep the order of `files`
             "--",
             input.pattern,
-            input.file ?? ".",
+            ...(input.files ?? [input.file ?? "."]), // kua_change - `files`
           ],
           parse: (line) =>
             (Buffer.byteLength(line, "utf8") > MAX_RECORD_BYTES

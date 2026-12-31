@@ -133,6 +133,7 @@ import { completionRoutes } from "@/kua/completion-route" // kua_change - la com
 import { envoyerMaintenantRoutes } from "@/kua/envoyer-maintenant" // kua_change - « Envoyer maintenant »
 import { jetonRoutes } from "@/kua/jeton-route" // kua_change - remise et retrait du jeton (M4b-1, M6b), remise de la liste (M4b-2)
 import { rechercheConversationsRoutes } from "@/kua/recherche-conversations-route" // kua_change - la recherche dans le contenu
+import { secondMoteurFerme } from "@/kua/second-moteur" // kua_change - rien ne se lance par `/api/session`
 import { instanceContextLayer } from "./middleware/instance-context"
 import { workspaceRoutingLayer } from "./middleware/workspace-routing"
 import { disposeMiddleware } from "./lifecycle"
@@ -163,7 +164,7 @@ const cors = (corsOptions?: CorsOptions) =>
 const authOnlyRouterLayer = authorizationRouterMiddleware.layer.pipe(Layer.provide(ServerAuth.Config.layer))
 const httpApiAuthLayer = authorizationLayer.pipe(Layer.provide(ServerAuth.Config.layer))
 const ptyConnectHttpApiAuthLayer = ptyConnectAuthorizationLayer.pipe(Layer.provide(ServerAuth.Config.layer))
-const serverHttpApiAuthLayer = serverAuthorizationLayer.pipe(Layer.provide(ServerAuth.Config.layer))
+const serverHttpApiAuthLayer = secondMoteurFerme.pipe(Layer.provide(serverAuthorizationLayer), Layer.provide(ServerAuth.Config.layer)) // kua_change: `secondMoteurFerme`
 const workspaceRoutingLive = workspaceRoutingLayer.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
 const rootApiRoutes = HttpApiBuilder.layer(RootHttpApi).pipe(
   Layer.provide([controlHandlers, controlPlaneHandlers, globalHandlers]),

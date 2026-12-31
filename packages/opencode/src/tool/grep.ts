@@ -4,7 +4,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import * as KiloGrep from "@/kilocode/tool/grep-signal-controls" // kilocode_change
-import { trier } from "@/kua/annexe" // kua_change
+import { chercher } from "@/kua/annexe" // kua_change
 import { assertExternalDirectoryEffect } from "./external-directory"
 import DESCRIPTION from "./grep.txt"
 import * as Tool from "./tool"
@@ -67,14 +67,18 @@ export const GrepTool = Tool.define(
           const info = yield* fs.stat(search).pipe(Effect.catch(() => Effect.succeed(undefined)))
           if (!info || (info.type !== "File" && info.type !== "Directory")) return empty // kilocode_change
           const cwd = info?.type === "Directory" ? search : path.dirname(search)
-          const result = yield* ripgrep.grep({
+          // kua_change: start - a side conversation searches as if the files it may not read did not exist; an ordinary one, as before
+          const demande = {
             cwd,
             file: info?.type === "File" ? path.basename(search) : undefined, // kilocode_change - constrain exact-file searches
             pattern: params.pattern,
             include: params.include,
             ...KiloGrep.options(params, limit, context), // kilocode_change
             signal: ctx.abort, // kilocode_change - stop ripgrep when the tool call is cancelled
-          })
+          }
+          const lieu = { racine: ins.worktree, demandee: requested }
+          const result = yield* chercher(ctx.extra?.["lecteur"], ripgrep, demande, lieu)
+          // kua_change: end
           // kilocode_change start
           const matches = result.items
           if (matches.length === 0) return empty
@@ -93,12 +97,9 @@ export const GrepTool = Tool.define(
           }))
 
           const truncated = result.truncated // kilocode_change
-          // kua_change: start - a side conversation sees no line of a file it may not read; an ordinary search is unchanged
-          const final = yield* trier(ctx.extra?.["lecteur"], rows, ins.worktree)
-          if (final.length === 0) return empty
+          const final = rows
 
           const total = final.filter((row) => !row.context).length // kilocode_change
-          // kua_change: end
           const hasMore = truncated // kilocode_change
           const output = [`Found ${total} matches${hasMore ? " (more matches available)" : ""}`]
 

@@ -100,7 +100,8 @@ function deKilo(model: Provider.Model) {
 }
 
 export interface Interface {
-  readonly environment: (model: Provider.Model, editorContext?: EditorContext) => Effect.Effect<string[]> // kilocode_change
+  // kua_change: `sansReferences`
+  readonly environment: (model: Provider.Model, editorContext?: EditorContext, sansReferences?: boolean) => Effect.Effect<string[]> // kilocode_change
   readonly skills: (agent: Agent.Info) => Effect.Effect<string | undefined>
   readonly mcp: (agent: Agent.Info, permission?: PermissionV1.Ruleset) => Effect.Effect<string | undefined>
 }
@@ -120,10 +121,12 @@ const layer = Layer.effect(
       environment: Effect.fn("SystemPrompt.environment")(function* (
         model: Provider.Model,
         editorContext?: EditorContext,
+        sansReferences = false, // kua_change
       ) {
         const ctx = yield* InstanceState.context
         const cfg = yield* config.get()
-        const references = yield* KiloReference.list(
+        // kua_change: `sansReferences`, listing them downloads their repositories
+        const references = sansReferences ? [] : yield* KiloReference.list(
           {
             references: cfg.references ?? cfg.reference ?? {},
             directory: ctx.directory,
