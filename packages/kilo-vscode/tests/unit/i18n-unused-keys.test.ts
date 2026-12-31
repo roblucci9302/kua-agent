@@ -62,12 +62,18 @@ const WEBVIEW_ROOTS = [
 
 const pools = [
   // kua_change: les deux textes « session.… » n'ont plus d'écran, l'historique ne mène plus au service en ligne de l'amont ; ils
-  // restent dans les vingt et une langues pour ne pas toucher à ces fichiers à chaque reprise.
+  // restent dans les vingt et une langues pour ne pas toucher à ces fichiers à chaque reprise. De même pour l'interrupteur des
+  // carnets Jupyter, retiré : leurs outils viennent d'eux-mêmes.
   {
     name: "app",
     dict: appEn,
     roots: WEBVIEW_ROOTS,
-    runtime: ["settings.providers.note.", "session.tab.cloud", "session.cloud.import"],
+    runtime: [
+      "settings.providers.note.",
+      "session.tab.cloud",
+      "session.cloud.import",
+      "settings.experimental.nativeNotebookTools.",
+    ],
   },
   // kilo-i18n also overrides upstream ui.* keys consumed by components in
   // packages/ui/src (and the TUI), so those count as usage too.

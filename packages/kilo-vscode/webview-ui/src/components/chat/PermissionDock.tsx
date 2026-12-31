@@ -39,6 +39,8 @@ import { detailDeLAccord } from "../../kua/accord-libelles" // kua_change
 import { IconeAttend } from "../../kua/attend" // kua_change: pictogramme « Attend » de Kua
 import { DescriptionDeLAgent, FinDeCommande, RaisonDeSortie, SitesDemandes } from "../../kua/sortie" // kua_change: M12a
 import { lireSortie, texteDeLaCarte } from "../../kua/sortie-lecture" // kua_change: M12a
+import { GesteDuCarnet } from "../../kua/carnet" // kua_change: Jupyter notebooks
+import { lireCarnet } from "../../kua/carnet-lecture" // kua_change
 import { PourquoiLEditeur } from "../../kua/editeur" // kua_change: M12b-3b
 import { accepterPageWeb, AdresseDeLaPage, lirePageWeb, titrePageWeb } from "../../kua/page-web" // kua_change: M12c-2
 
@@ -85,13 +87,14 @@ export const PermissionDock: Component<{
   const sandboxEscalation = () => props.request.toolName === "sandbox_escalation"
   const sortie = () => lireSortie(props.request) // kua_change: M12a, la commande demande à sortir du bac
   const page = createMemo(() => lirePageWeb(props.request)) // kua_change: M12c-2, une page d'un site inconnu
+  const carnet = createMemo(() => lireCarnet(props.request)) // kua_change: une cellule d'un carnet Jupyter
   const cmdDescription = () => {
     if (sortie()) return undefined // kua_change: M12a, un texte de l'agent n'y paraît que comme sa raison
     const val = detailDeLAccord(props.request.toolName, props.request.args) // kua_change: the memory card shows its text
     return val ? displayText(val) : undefined
   }
   const description = createMemo(() =>
-    command() || page()
+    command() || page() || carnet() // kua_change: `page`, `carnet`
       ? null
       : describePatterns(props.request.toolName, props.request.patterns, language.t, props.request.args), // kua_change: `args`
   )
@@ -448,11 +451,13 @@ export const PermissionDock: Component<{
                   <Show when={sortie()}>{(demande) => <RaisonDeSortie sortie={demande()} />}</Show>
                   {/* kua_change: M12c-2 */}
                   <Show when={page()}>{(web) => <AdresseDeLaPage page={web()} />}</Show>
+                  {/* kua_change: Jupyter notebooks */}
+                  <Show when={carnet()}>{(geste) => <GesteDuCarnet carnet={geste()} />}</Show>
 
                   {(() => {
                     const desc = description()
                     if (!desc)
-                      return !command() && !page() && toolDescription() ? ( // kua_change: M12c-2, `page`
+                      return !command() && !page() && !carnet() && toolDescription() ? ( // kua_change: M12c-2, `page` ; `carnet`
                         <div data-slot="permission-hint">{toolDescription()}</div>
                       ) : null
                     if (desc.kind === "single")
