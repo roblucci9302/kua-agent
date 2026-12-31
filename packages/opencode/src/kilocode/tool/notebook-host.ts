@@ -10,8 +10,9 @@ import { InstanceState } from "@/effect/instance-state"
 import { assertMutablePath } from "@/kilocode/agent-manager/protection"
 import { refuserLecture } from "@/kua/bac"
 import { phraseDEnregistrement, situer, SORTIES_GARDEES } from "@/kua/carnets"
-import { executerLaCellule, raconterLExecution } from "@/kua/carnets-executer"
+import { executerLaCellule, raconterLExecution, titreDeLExecution } from "@/kua/carnets-executer"
 import { gardeDeLAppel } from "@/kua/secrets"
+import { masquerAvantDeCouper } from "@/kua/secrets-projet"
 // kua_change: end
 
 const Source = Schema.String.check(Schema.isMaxLength(200_000))
@@ -21,9 +22,12 @@ const Revision = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2
 const Index = NonNegativeInt.annotate({ description: "Zero-based cell index" })
 const LIMIT = 20_000
 
-function render(value: unknown) {
-  const text = JSON.stringify(value, (key, item) => (key === "requestPath" ? undefined : item), 2)
-  if (text.length <= LIMIT) return text
+// kua_change: start - secrets are masked before the cut, which could otherwise leave the beginning of one
+const render = Effect.fnUntraced(function* (value: unknown) {
+  const whole = JSON.stringify(value, (key, item) => (key === "requestPath" ? undefined : item), 2)
+  if (whole.length <= LIMIT) return whole
+  const text = yield* masquerAvantDeCouper(whole)
+  // kua_change: end
   const preview = text.slice(0, 3_000)
   return JSON.stringify(
     {
@@ -34,7 +38,7 @@ function render(value: unknown) {
     null,
     2,
   )
-}
+}) // kua_change
 
 const run = runner(() => new HostError({ code: "cancelled", detail: "The notebook tool call was cancelled" }))
 
@@ -85,7 +89,7 @@ export const NotebookReadTool = Tool.define<
             return yield* Effect.die(new Error("Notebook host returned the wrong result type"))
           return {
             title: `Notebook: ${params.path}`,
-            output: render(result),
+            output: yield* render(result), // kua_change
             metadata: { path: result.path, revision: result.revision },
           }
         }).pipe(Effect.orDie), // kua_change: a refusal is said like the ones of the other file tools
@@ -207,7 +211,7 @@ export const NotebookEditTool = Tool.define<
                 ? `created notebook ${result.path}`
                 : `${result.action} notebook cell ${result.index}`,
             // kua_change: start
-            output: [render(result), result.keptOutputs && SORTIES_GARDEES, phraseDEnregistrement(result.save)]
+            output: [yield* render(result), result.keptOutputs && SORTIES_GARDEES, phraseDEnregistrement(result.save)]
               .filter(Boolean)
               .join("\n\n"),
             // kua_change: end
@@ -239,8 +243,8 @@ export const NotebookExecuteTool = Tool.define<
           // kua_change: start - judged, prepared, shown, clicked, then run: src/kua/carnets-executer.ts
           const result = yield* executerLaCellule(notebook, params, ctx)
           return {
-            title: `Executed notebook cell ${result.index}`,
-            output: [render(result), ...raconterLExecution(result)].join("\n\n"),
+            title: titreDeLExecution(result),
+            output: [yield* render(result), ...raconterLExecution(result)].join("\n\n"),
             metadata: { path: result.path, revision: result.revision, index: result.index },
           }
         }).pipe(Effect.orDie),

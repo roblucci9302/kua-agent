@@ -166,8 +166,11 @@ export const ExecuteResult = Schema.Struct({
   index: Index,
   // kua_change: start - without a verdict of the kernel the outcome is unknown, never a success; and what became of the file
   status: Schema.Literals(["success", "error", "unknown"]),
-  reason: Schema.optional(Schema.Literals(["not_started", "still_running", "closed", "changed", "no_verdict"])),
+  reason: Schema.optional(
+    Schema.Literals(["not_started", "abandoned", "still_running", "closed", "changed", "no_verdict"]),
+  ),
   save: Schema.optional(Save),
+  formatted: Schema.optional(Schema.Boolean), // a setting of the user formatted the cell right before it ran
   // kua_change: end
   outputs: Schema.Array(Output).check(Schema.isMaxLength(100)),
   truncated: Schema.optional(Schema.Boolean),

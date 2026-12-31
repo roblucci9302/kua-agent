@@ -402,6 +402,16 @@ export const ouvrirLaPorte = Effect.fn("KuaSecrets.ouvrirLaPorte")(function* (me
   }
 })
 
+/**
+ * Pour un outil qui coupe lui-même un long texte : à masquer avant, car la porte ne reconnaît plus un secret dont la coupe n'a
+ * laissé que le début.
+ */
+export const masquerAvantDeCouper = Effect.fn("KuaSecrets.masquerAvantDeCouper")(function* (texte: string) {
+  const projet = projetOuvert((yield* InstanceState.context).directory)
+  yield* Effect.promise(() => projet.regarder())
+  return projet.masquer(texte)
+})
+
 // --- La porte des messages ------------------------------------------------------------------------------------------
 
 interface Partie {

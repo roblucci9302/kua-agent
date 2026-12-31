@@ -42,6 +42,10 @@ function montrable(source: string): string {
   return texte
 }
 
+/** L'arrêt n'attend pas la réponse de l'éditeur : la phrase vaut que le carnet ait été propre ou non. */
+const PAS_ENREGISTRE =
+  "What this run changed in the notebook is in the editor, not saved on disk yet: your next edit or run there saves it, unless the user has unsaved changes of their own"
+
 const avantLeClic = runner(
   () => new HostError({ code: "cancelled", detail: "The notebook tool call was cancelled. Nothing was run" }),
 )
@@ -49,7 +53,7 @@ const apresLeClic = runner(
   () =>
     new HostError({
       code: "cancelled",
-      detail: "The user stopped this run. If the cell had already started, it may still be running",
+      detail: `The user stopped this run. If the cell had already started, it may still be running; if it was waiting behind another cell, it may still start. ${PAS_ENREGISTRE}`,
     }),
 )
 const SANS_CLIC = "The user did not click to approve this run. Nothing was run."
@@ -121,6 +125,8 @@ export const executerLaCellule = Effect.fn("CarnetsExecuter.executer")(function*
 
 const INCONNUES: Record<NonNullable<Resultat["reason"]>, string> = {
   not_started: "The kernel gave no sign of starting this cell; it may still start.",
+  abandoned:
+    "The kernel gave this cell back without any sign of running it: it probably did not run, for instance because this kernel does not handle its language, or was not ready.",
   still_running: "The cell is still running after several minutes; Kua did not stop it.",
   closed: "The notebook was closed while the cell was running.",
   changed: "The cell was changed or removed while it was running.",
@@ -132,14 +138,22 @@ const NE_PAS_RELANCER =
 function phraseDeLIssue({ status, reason }: Resultat) {
   if (status === "success") return "The cell finished without error."
   if (status === "error") return "The cell stopped on an error: see its outputs."
-  return `The outcome is not known. ${reason ? `${INCONNUES[reason]} ` : ""}${NE_PAS_RELANCER}`
+  return `The outcome is not known. ${reason ? `${INCONNUES[reason]} ` : ""}${NE_PAS_RELANCER} ${PAS_ENREGISTRE}.`
 }
+
+const MISE_EN_FORME =
+  "A setting of the user formats a cell when it runs: the code that ran is the formatted one, not character for character the one that was shown. Read the notebook again before changing it."
+
+/** Le nom du geste dans le fil : « exécutée » seulement quand le noyau l'a dit. */
+export const titreDeLExecution = ({ status, index }: Resultat) =>
+  status === "unknown" ? `Notebook cell ${index}: outcome unknown` : `Executed notebook cell ${index}`
 
 /** Ce que l'agent apprend de cette exécution, en plus du résultat brut. */
 export function raconterLExecution(rendu: Resultat): string[] {
   const coupee = rendu.truncated || rendu.outputs.some(({ truncated }) => truncated)
   return [
     phraseDeLIssue(rendu),
+    ...(rendu.formatted ? [MISE_EN_FORME] : []),
     ...(coupee ? ["Some outputs were cut because they are too long: the notebook holds them whole."] : []),
     phraseDEnregistrement(rendu.save) ?? "",
   ].filter(Boolean)
