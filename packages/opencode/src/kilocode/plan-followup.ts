@@ -22,6 +22,7 @@ import * as Log from "@opencode-ai/core/util/log"
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
 import { lazy } from "@/util/lazy"
 import { PlanFile } from "@/kilocode/plan-file"
+import { joindre, suivrePlan } from "@/kua/plan-modifie" // kua_change
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder" // kilocode_change
 
 const agents = lazy(() => makeRuntime(Agent.Service, AppNodeBuilder.build(Agent.node)))
@@ -233,6 +234,17 @@ export namespace PlanFollowup {
     return { target, file }
   }
 
+  // kua_change: start - le plan est suivi pendant que la question attend (src/kua/plan-modifie.ts)
+  async function suivre(sessionID: SessionID, messages: MessageV2.WithParts[]) {
+    const ctx = Instance.current
+    const found = await locatePlan(sessionID, messages).catch((err) => {
+      log.warn("failed to locate the plan file", { sessionID, err })
+      return undefined
+    })
+    return suivrePlan(found?.file, (file) => PlanFile.display(file, ctx))
+  }
+  // kua_change: end
+
   async function resolvePlan(input: {
     assistant?: MessageV2.WithParts
     messages: MessageV2.WithParts[]
@@ -373,6 +385,7 @@ export namespace PlanFollowup {
     messages: MessageV2.WithParts[]
     model: MessageV2.User["model"]
     abort?: AbortSignal
+    note?: string // kua_change: le plan modifié pendant que la question attendait
   }) {
     const session = await PlanFollowupRuntime.session((svc) => svc.get(input.sessionID))
     const { provide } = await import("@/kilocode/instance")
@@ -425,6 +438,7 @@ export namespace PlanFollowup {
             const sections = [
               `Plan file: ${file}\nRead this file first and treat it as the source of truth for implementation.`,
             ]
+            if (input.note) sections.push(input.note) // kua_change
             if (handover) sections.push(`## Handover from Planning Session\n\n${handover}`)
             if (todoList) sections.push(`## Todo List\n\n${todoList}`)
             return sections.join("\n\n")
@@ -533,6 +547,8 @@ export namespace PlanFollowup {
     const user = latest.find((msg) => msg.info.role === "user")?.info
     if (!user || user.role !== "user" || !user.model) return "break"
 
+    const relire = await suivre(input.sessionID, input.messages) // kua_change
+
     const answers = await prompt({ sessionID: input.sessionID, abort: input.abort, question: input.question })
     if (!answers) {
       Telemetry.trackPlanFollowup(input.sessionID, "dismissed")
@@ -545,6 +561,8 @@ export namespace PlanFollowup {
       return "break"
     }
 
+    const note = await relire() // kua_change: relu dès la réponse
+
     if (answer === ANSWER_NEW_SESSION) {
       Telemetry.trackPlanFollowup(input.sessionID, "new_session")
       const ctx = Instance.current
@@ -555,6 +573,7 @@ export namespace PlanFollowup {
         messages: input.messages,
         model: user.model,
         abort: input.abort,
+        note, // kua_change
       })
       return "break"
     }
@@ -568,7 +587,7 @@ export namespace PlanFollowup {
         sessionID: input.sessionID,
         agent: "code",
         model: code.model,
-        text: "Implement the plan above.",
+        text: joindre("Implement the plan above.", note), // kua_change
       })
       await PlanFollowupRuntime.session((svc) =>
         svc.setAgentModel({
@@ -592,7 +611,7 @@ export namespace PlanFollowup {
         sessionID: input.sessionID,
         agent: "plan",
         model: user.model,
-        text: "Continue refining the plan. Do not implement yet.",
+        text: joindre("Continue refining the plan. Do not implement yet.", note), // kua_change
       })
       KiloSessionPromptQueue.retarget(input.sessionID, msg.id)
       return "continue"
@@ -603,7 +622,7 @@ export namespace PlanFollowup {
       sessionID: input.sessionID,
       agent: "plan",
       model: user.model,
-      text: answer,
+      text: joindre(answer, note), // kua_change
     })
     KiloSessionPromptQueue.retarget(input.sessionID, msg.id)
     return "continue"
