@@ -209,6 +209,7 @@ import { installerQuotidien11 } from "./quotidien-11.mjs";
 import { installerQuotidien12 } from "./quotidien-12.mjs";
 import { installerQuotidien13 } from "./quotidien-13.mjs";
 import { installerQuotidien14 } from "./quotidien-14.mjs";
+import { installerQuotidien15 } from "./quotidien-15.mjs";
 import { reglageSansEffet } from "./reglages-sans-effet.mjs";
 import { installerReglagesAgent } from "./reglages-agent.mjs";
 import { installerPageWeb } from "./page-web.mjs";
@@ -5674,6 +5675,13 @@ installerQuotidien13({
 installerQuotidien14({
   MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
   ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, cliquerDansLePanneau, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
+  ouvrirGestionnaire,
+});
+
+// --- L'agent agit sur un site public, une carte par geste (quotidien-15.mjs) ------------------------------------------
+installerQuotidien15({
+  MODES, MODES_AGENT, MESURES, delaiMs: DELAI_GLOBAL_COMPTE_MS, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_CARTE, EXPR_CARTE_LA,
+  ligne, attendreCondition, attendreValeur, ouvrirVueAgent, envoyerQuestion, cliquerBoutonCarte, imageDe, releverTextes, lireJournalFaux, EchecDemarrage,
   ouvrirGestionnaire,
 });
 

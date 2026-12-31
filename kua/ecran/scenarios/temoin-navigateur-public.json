@@ -1,0 +1,18 @@
+{
+  "titre": "Témoin : je refuse le dernier geste",
+  "etapes": [
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    },
+    {
+      "nom": "Je refuse l’envoi au lieu de l’accepter",
+      "attendu": "La ligne sur ce que le site reçoit est en écart",
+      "mode": "agent-navigateur-public-temoin",
+      "langue": "fr"
+    }
+  ]
+}
