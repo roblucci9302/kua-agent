@@ -59,7 +59,10 @@ export interface NotebookEditResult {
   index: number
   action: "insert" | "replace" | "delete" | "create"
   cell?: NotebookCell
-  save?: "saved" | "kept_unsaved" | "failed" // kua_change: what happened to the file
+  // kua_change: start - what happened to the file, and whether the replaced cell kept its former outputs
+  save?: "saved" | "kept_unsaved" | "earlier_unsaved" | "failed" | "closed" | "moved"
+  keptOutputs?: boolean
+  // kua_change: end
 }
 
 export interface NotebookExecuteResult {

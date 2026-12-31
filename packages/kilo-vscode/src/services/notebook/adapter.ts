@@ -1,6 +1,17 @@
 import { realpath } from "node:fs/promises" // kua_change
 import * as vscode from "vscode"
-import { carnetOuvert, creerSeul, enregistrer, langueDe, verifierCible } from "../../kua/carnets" // kua_change
+// kua_change: start
+import {
+  carnetOuvert,
+  creerSeul,
+  dejaModifie,
+  enregistrer,
+  garderLesSorties,
+  langueDe,
+  verifierCible,
+  verifierOuvert,
+} from "../../kua/carnets"
+// kua_change: end
 import { normalizeOutputs, normalizeSource } from "./output"
 import { NotebookError, resolveNotebookCreatePath, resolveNotebookPath, type NotebookPathDeps } from "./path"
 import { cellFingerprint, fingerprint, notebookState, sameCell, type NotebookState } from "./revision"
@@ -116,9 +127,11 @@ export class NotebookAdapter {
     const resolved = await resolveNotebookPath(directory, input, this.access, this.options.paths)
     // kua_change: start - the judged file only, and its open document even through a link
     verifierCible(accepted, resolved)
-    const open = await carnetOuvert(this.deps.documents(), resolved.target, this.options.paths?.realpath ?? realpath)
+    const suivre = this.options.paths?.realpath ?? realpath
+    const open = await carnetOuvert(this.deps.documents(), resolved.target, suivre)
     // kua_change: end
     const document = open ?? (await this.deps.open(this.deps.uri(resolved.target)))
+    await verifierOuvert(document, resolved, suivre) // kua_change: what was opened is the judged file
     if (document.isClosed) {
       throw new NotebookError("closed", `Notebook ${JSON.stringify(resolved.relative)} is closed`, {
         path: resolved.relative,
@@ -188,12 +201,14 @@ export class NotebookAdapter {
       return this.create(request)
     }
     const loaded = await this.document(request.directory, request.path, request.target) // kua_change
-    // kua_change: the path is followed again right before writing, then before saving
-    const enPlace = async () =>
-      verifierCible(
-        loaded.target,
-        await resolveNotebookPath(request.directory, request.path, this.access, this.options.paths),
-      )
+    // kua_change: start - the path, then the address of the open document, where the editor writes, are followed again right
+    // before writing, then before saving
+    const enPlace = async () => {
+      const resolved = await resolveNotebookPath(request.directory, request.path, this.access, this.options.paths)
+      verifierCible(loaded.target, resolved)
+      await verifierOuvert(loaded.document, resolved, this.options.paths?.realpath ?? realpath)
+    }
+    // kua_change: end
     return this.lock(loaded.target, async () => {
       const before = this.remember(loaded.document, loaded.target)
       const expectedRevision = request.expectedRevision
@@ -213,6 +228,15 @@ export class NotebookAdapter {
         })
       }
 
+      // kua_change: start - nothing is awaited between these checks and the edit
+      await enPlace()
+      if (loaded.document.isClosed) {
+        throw new NotebookError("closed", `Notebook ${JSON.stringify(loaded.path)} is closed`, { path: loaded.path })
+      }
+      const deja = dejaModifie(loaded.document)
+      this.revision(this.remember(loaded.document, loaded.target), expectedRevision, loaded.path, request.index)
+      const garde = { sorties: false }
+      // kua_change: end
       const expected = [...before.cells]
       const edits = (() => {
         if (edit.action === "delete") {
@@ -230,16 +254,9 @@ export class NotebookAdapter {
           return [this.deps.insert(request.index, [cell])]
         }
         expected.splice(request.index, 1, value)
+        garde.sorties = garderLesSorties(cell, edit.kind, loaded.document.cellAt(request.index)) // kua_change
         return [this.deps.replace(request.index, [cell])]
       })()
-      // kua_change: start - nothing is awaited between these checks and the edit
-      await enPlace()
-      if (loaded.document.isClosed) {
-        throw new NotebookError("closed", `Notebook ${JSON.stringify(loaded.path)} is closed`, { path: loaded.path })
-      }
-      const propre = !loaded.document.isDirty
-      // kua_change: end
-      this.revision(this.remember(loaded.document, loaded.target), expectedRevision, loaded.path, request.index)
       if (!(await this.deps.apply(this.deps.edit(loaded.document.uri, edits)))) {
         throw new NotebookError("unsupported", "Kua rejected the notebook edit", { // kua_change: nom affiché
           path: loaded.path,
@@ -261,12 +278,14 @@ export class NotebookAdapter {
       if (edit.action !== "delete" && request.index < loaded.document.cellCount) {
         result.cell = this.cell(loaded.document.cellAt(request.index), request.index)
       }
-      // kua_change: the revision stays the one of the agent's own edit: whatever changes while saving is read again
+      // kua_change: start - the revision stays the one of the agent's own edit: whatever changes while saving is read again
+      if (garde.sorties) result.keptOutputs = true
       result.save = await enregistrer(loaded.document, {
-        propre,
+        deja,
         enPlace,
-        inchange: () => !loaded.document.isClosed && notebookState(loaded.document).revision === after.revision,
+        inchange: () => notebookState(loaded.document).revision === after.revision,
       })
+      // kua_change: end
       return result
     })
   }

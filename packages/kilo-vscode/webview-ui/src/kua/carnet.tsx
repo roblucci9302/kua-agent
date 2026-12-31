@@ -28,6 +28,11 @@ export function GesteDuCarnet(props: { carnet: Carnet }) {
           </div>
         )}
       </Show>
+      <Show when={props.carnet.texte === ""}>
+        <div data-slot="permission-hint" data-wrap data-kua="carnet-vide">
+          {texteCarnet(language.locale(), "vide")}
+        </div>
+      </Show>
     </>
   )
 }

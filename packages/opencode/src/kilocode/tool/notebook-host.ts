@@ -9,7 +9,7 @@ import { assertWrite } from "@kilocode/sandbox"
 import { InstanceState } from "@/effect/instance-state"
 import { assertMutablePath } from "@/kilocode/agent-manager/protection"
 import { refuserLecture } from "@/kua/bac"
-import { phraseDEnregistrement, situer } from "@/kua/carnets"
+import { phraseDEnregistrement, situer, SORTIES_GARDEES } from "@/kua/carnets"
 import { gardeDeLAppel } from "@/kua/secrets"
 // kua_change: end
 
@@ -205,7 +205,11 @@ export const NotebookEditTool = Tool.define<
               result.action === "create"
                 ? `created notebook ${result.path}`
                 : `${result.action} notebook cell ${result.index}`,
-            output: [render(result), phraseDEnregistrement(result.save)].filter(Boolean).join("\n\n"), // kua_change
+            // kua_change: start
+            output: [render(result), result.keptOutputs && SORTIES_GARDEES, phraseDEnregistrement(result.save)]
+              .filter(Boolean)
+              .join("\n\n"),
+            // kua_change: end
             metadata: { path: result.path, revision: result.revision, index: result.index },
           }
         }).pipe(Effect.orDie), // kua_change

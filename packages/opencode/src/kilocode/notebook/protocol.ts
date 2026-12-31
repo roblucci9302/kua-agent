@@ -123,7 +123,10 @@ export const EditResult = Schema.Struct({
   index: Index,
   action: Schema.Literals(["insert", "replace", "delete", "create"]),
   cell: Schema.optional(Cell),
-  save: Schema.optional(Schema.Literals(["saved", "kept_unsaved", "failed"])), // kua_change: what happened to the file
+  // kua_change: start - what happened to the file, and whether the replaced cell kept its former outputs
+  save: Schema.optional(Schema.Literals(["saved", "kept_unsaved", "earlier_unsaved", "failed", "closed", "moved"])),
+  keptOutputs: Schema.optional(Schema.Boolean),
+  // kua_change: end
 }).annotate({ identifier: "NotebookEditResult" })
 
 export const ExecuteResult = Schema.Struct({

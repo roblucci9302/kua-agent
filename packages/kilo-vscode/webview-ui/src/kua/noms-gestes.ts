@@ -101,6 +101,7 @@ const CARNET = {
     "kua.carnet.sorte.markdown": "cellule de texte",
     "kua.carnet.vrai": "Ce chemin mène au fichier {{vrai}}",
     "kua.carnet.texte": "Contenu de la cellule",
+    "kua.carnet.vide": "La cellule sera vide",
   },
   en: {
     "kua.carnet.geste.insert": "Add a cell",
@@ -115,6 +116,7 @@ const CARNET = {
     "kua.carnet.sorte.markdown": "text cell",
     "kua.carnet.vrai": "This path leads to the file {{vrai}}",
     "kua.carnet.texte": "Cell content",
+    "kua.carnet.vide": "The cell will be empty",
   },
 }
 

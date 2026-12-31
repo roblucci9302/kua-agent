@@ -26,6 +26,20 @@ export function verifierCible(jugee: string | undefined, { target, relative }: N
   })
 }
 
+/**
+ * Refuse un carnet ouvert dont l'adresse ne mène pas, ou plus, à ce fichier. L'éditeur écrit à l'adresse du carnet ouvert,
+ * qui peut être un lien et n'est pas toujours le chemin demandé : suivre l'un ne dit rien de l'autre.
+ */
+export async function verifierOuvert(
+  { uri }: vscode.NotebookDocument,
+  { target, relative }: NotebookPath,
+  realpath: (chemin: string) => Promise<string>,
+) {
+  // Une adresse qu'on ne peut pas suivre n'est pas celle du fichier jugé.
+  const vrai = await realpath(uri.fsPath).catch(() => "")
+  verifierCible(target, { target: vrai, relative })
+}
+
 /** Le carnet déjà ouvert sur ce fichier, même par un lien ; jamais une version affichée par git. */
 export async function carnetOuvert(
   documents: readonly vscode.NotebookDocument[],
@@ -78,24 +92,65 @@ export function langueDe(
   return voisines[0]?.langue ?? LANGUE_PAR_DEFAUT
 }
 
-/** Enregistre un carnet que l'agent vient de modifier, s'il n'y avait rien de l'utilisateur dedans. */
-export async function enregistrer(
-  document: vscode.NotebookDocument,
-  carnet: {
-    /** Tout était enregistré avant le geste de l'agent. */
-    propre: boolean
-    /** Échoue si le chemin ne mène plus au fichier jugé. */
-    enPlace: () => Promise<void>
-    /** Rien n'a changé depuis le geste de l'agent. */
-    inchange: () => boolean
-  },
-): Promise<NonNullable<NotebookEditResult["save"]>> {
-  if (!carnet.propre) return "kept_unsaved"
+/**
+ * Une cellule remplacée par une autre de même sorte garde ses sorties, ses métadonnées et son résumé d'exécution, comme quand
+ * l'utilisateur la retouche à la main. À appeler juste avant d'appliquer. Vrai si des sorties sont gardées.
+ */
+export function garderLesSorties(
+  neuve: vscode.NotebookCellData,
+  sorte: NotebookCellInput["kind"],
+  ancienne: vscode.NotebookCell,
+) {
+  if ((ancienne.kind === vscode.NotebookCellKind.Code) !== (sorte === "code")) return false
+  neuve.outputs = [...ancienne.outputs]
+  neuve.metadata = ancienne.metadata
+  neuve.executionSummary = ancienne.executionSummary
+  return ancienne.outputs.length > 0
+}
+
+type Enregistrement = NonNullable<NotebookEditResult["save"]>
+
+/** Les carnets restés non enregistrés du seul fait de l'agent, à cette version : l'utilisateur n'y a rien changé. */
+const restes = new WeakMap<vscode.NotebookDocument, number>()
+
+/**
+ * Pourquoi ce carnet ne sera pas enregistré après le geste de l'agent ; `undefined` : il était propre, il le sera. À lire
+ * juste avant le geste.
+ */
+export function dejaModifie(document: vscode.NotebookDocument): "kept_unsaved" | "earlier_unsaved" | undefined {
+  if (!document.isDirty) return undefined
+  return restes.get(document) === document.version ? "earlier_unsaved" : "kept_unsaved"
+}
+
+type Geste = {
+  /** Ce que rendait `dejaModifie` avant le geste de l'agent. */
+  deja: ReturnType<typeof dejaModifie>
+  /** Échoue si le chemin, ou l'adresse du carnet ouvert, ne mène plus au fichier jugé. */
+  enPlace: () => Promise<void>
+  /** Le texte des cellules est celui que l'agent a laissé. */
+  inchange: () => boolean
+}
+
+async function tenter(document: vscode.NotebookDocument, { deja, enPlace, inchange }: Geste): Promise<Enregistrement> {
+  const rate = (raison: Enregistrement) => (document.isClosed ? "closed" : raison)
+  if (deja) return rate(deja)
   try {
-    await carnet.enPlace()
-    if (!carnet.inchange()) return "kept_unsaved"
-    return (await document.save()) ? "saved" : "failed"
+    await enPlace()
   } catch {
-    return "failed" // dit à l'agent, qui le dit à l'utilisateur ; la modification reste dans l'éditeur
+    return rate("moved")
   }
+  if (document.isClosed || !inchange()) return rate("kept_unsaved")
+  try {
+    return (await document.save()) ? "saved" : rate("failed")
+  } catch {
+    return rate("failed") // dit à l'agent, qui le dit à l'utilisateur ; la modification reste dans l'éditeur
+  }
+}
+
+/** Enregistre un carnet que l'agent vient de modifier, s'il n'y avait rien de l'utilisateur dedans ; sinon, dit pourquoi. */
+export async function enregistrer(document: vscode.NotebookDocument, geste: Geste): Promise<Enregistrement> {
+  const issue = await tenter(document, geste)
+  const duSeulAgent = issue === "failed" || issue === "moved" || issue === "earlier_unsaved"
+  if (duSeulAgent && geste.inchange()) restes.set(document, document.version)
+  return issue
 }

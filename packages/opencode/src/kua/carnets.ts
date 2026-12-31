@@ -5,12 +5,13 @@ import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { readdir } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { Effect } from "effect"
+import { Effect, type Schema } from "effect"
 import ignore from "ignore"
 import { contient, reel } from "@opencode-ai/core/kua/racine"
 import * as Log from "@opencode-ai/core/util/log"
 import type { SessionV1 } from "@opencode-ai/core/v1/session"
 import { InstanceState } from "@/effect/instance-state"
+import type { EditResult } from "@/kilocode/notebook/protocol"
 
 const log = Log.create({ service: "kua-carnets" })
 const EXTENSION = ".ipynb"
@@ -119,15 +120,24 @@ function estIgnore(projet: string, racine: string, fichier: string) {
   return dossiers.slice(1).some((dossier) => refuse(dossier, "/")) || refuse(fichier, "")
 }
 
-/** Ce que le carnet est devenu sur le disque, dit à l'agent. */
-export function phraseDEnregistrement(save: "saved" | "kept_unsaved" | "failed" | undefined) {
-  if (save === "saved") return "The notebook was saved on disk."
-  if (save === "kept_unsaved")
-    return "The change is in the editor but was not saved: the user has unsaved changes of their own in this notebook. Tell them to save it."
-  if (save === "failed")
-    return "The change is in the editor but could not be saved on disk. Tell the user to check the notebook and save it."
-  return undefined
+/** Dit à l'agent, quand la cellule qu'il a remplacée garde ses sorties. */
+export const SORTIES_GARDEES = "The outputs kept in this cell date from before the change."
+
+type Enregistrement = NonNullable<Schema.Schema.Type<typeof EditResult>["save"]>
+const ENREGISTREMENT: Record<Enregistrement, string> = {
+  saved: "The notebook was saved on disk.",
+  kept_unsaved:
+    "The change is in the editor but was not saved: the user has unsaved changes of their own in this notebook. Tell them to save it.",
+  earlier_unsaved:
+    "The change is in the editor but was not saved: an earlier change of yours could not be saved, and this notebook has been waiting since. Tell the user to check the notebook and save it.",
+  failed: "The change is in the editor but could not be saved on disk. Tell the user to check the notebook and save it.",
+  closed: "The notebook was closed before the change was saved. Read it again to see whether the change is there.",
+  moved:
+    "The change is in the editor but was not saved: Kua could not confirm that the open notebook is still the file that was approved. Tell the user to check where this notebook leads before saving it.",
 }
+
+/** Ce que le carnet est devenu sur le disque, dit à l'agent. */
+export const phraseDEnregistrement = (save: Enregistrement | undefined) => save && ENREGISTREMENT[save]
 
 // --- Quand les outils sont offerts ------------------------------------------------------------------------------------
 
