@@ -90,20 +90,34 @@ function banc(decor: Decor = {}) {
     close: new Set<(ferme: vscode.NotebookDocument) => void>(),
   }
   const etat = { visible: false, noyaux: decor.noyaux ?? ["kua.faux/python"], choisi: "", listes: 0 }
-  /** Un changement d'une cellule, comme l'éditeur l'annonce : d'abord au suivi posé à l'activation, puis au geste en cours. */
-  const annoncer = (rang: number, change: { executionSummary?: Resume; outputs?: unknown[]; source?: string }) => {
+  /** D'abord au suivi posé à l'activation, puis au geste en cours. */
+  const diffuser = (change: { metadata?: object; cellChanges: object[] }, modifie: boolean) => {
+    document.version++
+    document.isDirty ||= modifie
+    const event = { notebook: carnet, contentChanges: [], ...change }
+    noterLesCellules(event as never) // as : relu par nous seuls
+    for (const ecouter of ecoutes.change) ecouter(event as never) // as : idem
+  }
+  type Change = { executionSummary?: Resume; outputs?: unknown[]; source?: string; metadata?: object }
+  /**
+   * Un changement d'une cellule, comme l'éditeur l'annonce : un résumé seul ne rend pas le carnet modifié ; et chaque sortie
+   * affichée d'une cellule exécutée depuis l'ouverture ajoute sa durée d'affichage, donc le même résumé une fois de plus.
+   */
+  const annoncer = (rang: number, change: Change) => {
     const { etat: vue, valeur } = items[rang]!
     if (change.executionSummary) vue.executionSummary = change.executionSummary
     if (change.outputs) vue.outputs = change.outputs
     if (change.source !== undefined) vue.source = change.source
-    document.version++
-    document.isDirty = true
     const texte = change.source === undefined ? {} : { document: valeur.document }
-    const event = { notebook: carnet, contentChanges: [], cellChanges: [{ ...change, ...texte, cell: valeur }] }
-    noterLesCellules(event as never) // as : relu par nous seuls
-    for (const ecouter of ecoutes.change) ecouter(event as never) // as : idem
+    const seul = Object.keys(change).every((cle) => cle === "executionSummary")
+    diffuser({ cellChanges: [{ ...change, ...texte, cell: valeur }] }, !seul)
+    if (change.outputs?.length && vue.executionSummary) afficher(rang)
   }
-  /** Le même résumé vide dit la mise en attente, puis le départ, l'abandon ou une fin sans verdict. */
+  /** La durée d'affichage d'une sortie : le résumé d'alors, inchangé. */
+  const afficher = (rang: number) => annoncer(rang, { executionSummary: { ...items[rang]!.etat.executionSummary } })
+  /** Le noyau écrit son nom et sa langue dans les métadonnées du carnet, pas d'une cellule. */
+  const metadonnees = () => diffuser({ metadata: { language_info: { name: "python" } }, cellChanges: [] }, true)
+  /** Le même résumé vide dit la mise en attente, puis le départ, l'abandon, une fin sans verdict ou une durée d'affichage. */
   const vide = (rang = 0) => annoncer(rang, { executionSummary: {} })
   const enAttente = vide
   /** Comme Jupyter : en attente, partie, puis numérotée. */
@@ -138,8 +152,9 @@ function banc(decor: Decor = {}) {
     [LANCER]: () => {
       if (decor.noyau) return decor.noyau(monte)
       demarrer()
-      annoncer(0, { outputs: [sortie("12")] })
+      for (const texte of ["1", "12"]) annoncer(0, { outputs: [sortie(texte)] })
       finir(true)
+      afficher(0)
     },
     [INTERROMPRE]: () => undefined,
   }
@@ -197,7 +212,7 @@ function banc(decor: Decor = {}) {
     })
   }
   const envoyes = (commande: string) => appels.filter((un) => un.commande === commande).map(({ args }) => args)
-  const outils = { annoncer, vide, enAttente, demarrer, finir, fermer, preparer, jouer, envoyes }
+  const outils = { annoncer, afficher, metadonnees, vide, enAttente, demarrer, finir, fermer, preparer, jouer, envoyes }
   const monte = { items, document, etat, compte, ecoutes, adaptateur, vise, ...outils }
   return monte
 }
@@ -447,7 +462,21 @@ describe("kua carnets : exécuter, l'éditeur", () => {
 
   it("une autre cellule du carnet tourne ou attend : la nôtre n'est ni préparée, ni lancée derrière elle", async () => {
     const deux = () => [cellule("long = 1"), cellule(SOURCE)]
-    for (const lancer of [(monte: Banc) => monte.enAttente(), (monte: Banc) => monte.demarrer()]) {
+    const bavarde = (monte: Banc) => {
+      monte.demarrer()
+      for (const texte of ["début", "suite"]) monte.annoncer(0, { outputs: [sortie(texte)] })
+    }
+    const sansNumero = (monte: Banc) => {
+      monte.enAttente()
+      monte.vide()
+      for (const texte of ["début", "suite"]) monte.annoncer(0, { outputs: [sortie(texte)] })
+    }
+    for (const lancer of [
+      (monte: Banc) => monte.enAttente(),
+      (monte: Banc) => monte.demarrer(),
+      bavarde,
+      sansNumero,
+    ]) {
       const avant = banc({ cellules: deux() })
       lancer(avant)
       await expect(avant.preparer(1)).rejects.toMatchObject({ code: "unsupported" })
@@ -457,6 +486,34 @@ describe("kua carnets : exécuter, l'éditeur", () => {
       await expect(pendant.jouer({ index: 1, pendant: lancer })).rejects.toMatchObject({ code: "unsupported" })
       expect(pendant.envoyes(LANCER)).toEqual([])
     }
+  })
+
+  it("dans la file du noyau, une cellule ne se libère ni par la fin de celle d'avant, ni par l'affichage d'une ancienne", async () => {
+    const monte = banc({ cellules: [cellule("a = 1"), cellule("b = 1"), cellule(SOURCE)] })
+    monte.demarrer(2)
+    monte.finir(true, 2)
+    monte.demarrer(0)
+    monte.enAttente(1)
+    monte.afficher(2)
+    await expect(monte.preparer(2)).rejects.toMatchObject({ code: "unsupported" })
+    monte.finir(true, 0)
+    await expect(monte.preparer(2)).rejects.toMatchObject({ code: "unsupported" })
+    monte.finir(true, 1)
+    expect(await monte.preparer(2)).toMatchObject({ kernel: "ready" })
+  })
+
+  it("un carnet simplement ouvert avec ses sorties, puis affiché : aucune cellule n'est crue en cours", async () => {
+    const monte = banc({ cellules: [cellule("a = 1"), cellule(SOURCE)] })
+    for (const { etat } of monte.items) {
+      etat.executionSummary = { executionOrder: 3 }
+      etat.outputs = [sortie("ancienne")]
+    }
+    for (const rang of [0, 0, 1]) monte.afficher(rang)
+    for (const index of [0, 1]) expect(await monte.preparer(index)).toMatchObject({ kernel: "ready" })
+    // L'ancien numéro et l'ancienne sortie ne prouvent rien de la nouvelle exécution.
+    const muette = banc({ noyau: (lui) => lui.afficher(0) })
+    muette.items[0]!.etat.executionSummary = { executionOrder: 3 }
+    expect(await muette.jouer()).toMatchObject({ status: "unknown", reason: "abandoned" })
   })
 
   it("une cellule de l'utilisateur abandonnée par le noyau ne bloque plus le carnet dès qu'une autre a fini", async () => {
@@ -564,47 +621,54 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     expect(await redite.jouer()).toMatchObject({ status: "unknown", reason: "abandoned" })
   })
 
-  it("abandonnée par le noyau, ou finie sans verdict ni heure : dit tout de suite, et la cellule reste exécutable", async () => {
+  it("abandonnée par le noyau : dit tout de suite, et la cellule reste exécutable", async () => {
     const abandon = (monte: Banc) => {
       monte.enAttente()
       monte.vide()
     }
-    const sansNumero = (monte: Banc) => {
-      abandon(monte)
-      monte.vide()
-      return sansFin()
-    }
-    const numerotee = (monte: Banc) => {
-      monte.demarrer()
-      monte.annoncer(0, { executionSummary: { executionOrder: 1 } })
-      return sansFin()
-    }
-    for (const [noyau, reason] of [
-      [abandon, "abandoned"],
-      [() => {}, "abandoned"],
-      [() => Promise.reject(new Error("noyau arrêté")), "abandoned"],
-      [sansNumero, "no_verdict"],
-      [numerotee, "no_verdict"],
-    ] as const) {
+    for (const noyau of [abandon, () => {}, () => Promise.reject(new Error("noyau arrêté"))]) {
       const monte = banc({ noyau })
-      const rendu = await monte.jouer()
-      expect(rendu).toMatchObject({ status: "unknown", reason })
+      expect(await monte.jouer()).toMatchObject({ status: "unknown", reason: "abandoned" })
       expect(await monte.preparer()).toMatchObject({ kernel: "ready" })
     }
   })
 
-  it("un noyau qui rend la main avant la fin, mais a numéroté la cellule : son verdict est attendu", async () => {
-    const rendue = fait()
-    const monte = banc({
-      noyau: (lui) => {
-        lui.demarrer()
-        rendue.venu()
-      },
-    })
-    const issue = monte.jouer()
-    await rendue.attendu
-    monte.finir(true)
-    expect(await issue).toMatchObject({ status: "success" })
+  it("le noyau rend la main sans verdict, après un numéro ou une sortie : inconnue, et refusée tant qu'elle peut tourner", async () => {
+    const sansNumero = (monte: Banc) => {
+      monte.enAttente()
+      monte.vide()
+      monte.annoncer(0, { outputs: [sortie("début")] })
+    }
+    for (const noyau of [sansNumero, (monte: Banc) => monte.demarrer()]) {
+      const monte = banc({ noyau })
+      expect(await monte.jouer()).toMatchObject({ status: "unknown", reason: "no_verdict" })
+      await expect(monte.preparer()).rejects.toMatchObject({ code: "unsupported" })
+      monte.finir(true)
+      expect(await monte.preparer()).toMatchObject({ kernel: "ready" })
+    }
+  })
+
+  it("une sortie, une pause, une autre sortie : rien n'est conclu avant le verdict, avec ou sans numéro", async () => {
+    for (const numero of [true, false]) {
+      const pause = fait()
+      const reprise = fait()
+      const monte = banc({
+        noyau: async (lui) => {
+          if (numero) lui.demarrer()
+          else for (const _ of [1, 2]) lui.vide()
+          lui.annoncer(0, { outputs: [sortie("début")] })
+          lui.afficher(0)
+          pause.venu()
+          await reprise.attendu
+          lui.annoncer(0, { outputs: [sortie("début fin")] })
+          lui.finir(true)
+        },
+      })
+      const issue = monte.jouer()
+      await pause.attendu
+      reprise.venu()
+      expect(await issue).toMatchObject({ status: "success", outputs: [{ text: "début fin" }], save: "saved" })
+    }
   })
 
   it("mise en forme au départ par un réglage de l'utilisateur : dit, et enregistré ; sans ce réglage, c'est un changement", async () => {
@@ -644,7 +708,7 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     for (const [noyau, reason] of [
       [sansFin, "not_started"],
       [enFile, "not_started"],
-      [partieSansNumero, "still_running"],
+      [partieSansNumero, "not_started"], // ni numéro, ni sortie : rien ne prouve qu'elle tourne
       [longue, "still_running"],
     ] as const) {
       const monte = banc({ noyau, timeout: 5 })
@@ -694,6 +758,29 @@ describe("kua carnets : exécuter, l'éditeur", () => {
     expect(await banc({ noyaux: ["a/un", "a/deux"], choisir }).jouer()).toMatchObject({ save: "saved" })
   })
 
+  it("les métadonnées que le noyau écrit dans le carnet, avant, pendant ou après, ne passent pas pour l'utilisateur", async () => {
+    const noyau = (monte: Banc) => {
+      monte.demarrer()
+      monte.metadonnees()
+      monte.finir(true)
+    }
+    const monte = banc({ cellules: [cellule(SOURCE), cellule("autre = 1")], noyau })
+    const pendant = () => monte.metadonnees()
+    expect(await monte.jouer({ pendant })).toMatchObject({ status: "success", save: "saved" })
+    monte.afficher(0)
+    monte.metadonnees()
+    expect(monte.document.isDirty).toBe(true)
+    expect(await monte.jouer()).toMatchObject({ save: "saved" })
+    // Une sortie effacée à la main, elle, est à l'utilisateur, même si des métadonnées suivent.
+    const effacer = () => {
+      monte.annoncer(1, { outputs: [] })
+      monte.metadonnees()
+    }
+    expect(await monte.jouer({ pendant: effacer })).toMatchObject({ save: "kept_unsaved" })
+    const sien = banc({ modifie: true, noyau })
+    expect(await sien.jouer({ pendant: () => sien.metadonnees() })).toMatchObject({ save: "kept_unsaved" })
+  })
+
   it("arrêtée ou d'issue inconnue, sa sortie tardive reste à l'agent : son geste suivant enregistre le carnet", async () => {
     for (const arretee of [false, true])
       for (const ecrit of [false, true]) {
@@ -706,9 +793,8 @@ describe("kua carnets : exécuter, l'éditeur", () => {
             lancees.nombre++
             lui.demarrer(lancees.nombre - 1)
             if (lancees.nombre === 2) return lui.finir(true, 1)
-            if (!arretee) lui.annoncer(0, { executionSummary: { executionOrder: 1 } }) // finie, sans verdict
             parti.venu()
-            return sansFin()
+            return arretee ? sansFin() : undefined // rendue sans verdict
           },
         })
         const premiere = monte.jouer({ signal: arret.signal }).catch((cause) => cause)
@@ -719,6 +805,8 @@ describe("kua carnets : exécuter, l'éditeur", () => {
         expect(rendu.save).toBeUndefined()
         monte.annoncer(0, { outputs: [sortie("tard")] })
         monte.finir(true)
+        monte.annoncer(0, { metadata: { execution_count: 1 } }) // l'éditeur recopie le numéro dans la cellule
+        monte.metadonnees()
         expect(monte.document.isDirty).toBe(true)
         if (ecrit) monte.annoncer(1, { source: "à moi = 1" })
         expect(await monte.jouer({ index: 1 })).toMatchObject({
