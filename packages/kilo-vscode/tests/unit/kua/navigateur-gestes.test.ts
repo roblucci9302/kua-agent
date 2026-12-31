@@ -403,7 +403,10 @@ describe("kua navigateur : les gestes", () => {
     const { statut, corps } = await agir({ action: "click", ref: "e2" })
     expect(statut).toBe(200)
     expect(corps).toMatchObject({ moved: "https://boutique.example", snapshot: "" })
-    expect(JSON.stringify(corps)).not.toMatch(/Compte privé|id=7|Valider/)
+    // Le nom du bouton vient de la page accordée, et ne va qu'à l'utilisateur ; du site d'arrivée, rien.
+    const { element, ...reste } = corps
+    expect(element).toBe("Valider")
+    expect(JSON.stringify(reste)).not.toMatch(/Compte privé|id=7|Valider/)
   })
 
   it("l'arrêt de l'utilisateur : un geste qui attend son tour n'est pas joué", async () => {
