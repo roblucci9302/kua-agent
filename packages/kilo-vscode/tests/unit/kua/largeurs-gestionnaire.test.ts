@@ -1,7 +1,7 @@
 // kua_change: essais de Kua. Dans le Gestionnaire d'agents, la conversation reste lisible quand un panneau latéral s'ouvre.
 // Coutures : le calcul pur `partager`, et `gestesDeListe` (le bouton qui montre la liste des projets).
 import { describe, expect, it } from "bun:test"
-import { gestesDeListe, partager } from "../../../webview-ui/src/kua/largeurs-gestionnaire"
+import { gestesDeListe, largeurEnregistree, partager } from "../../../webview-ui/src/kua/largeurs-gestionnaire"
 
 const OUVERT = { liste: 260, ouvert: true, repliee: false, rouverte: false }
 
@@ -72,5 +72,23 @@ describe("kua largeurs du gestionnaire", () => {
     expect(gestes.collapsed()).toBe(false)
     gestes.toggle()
     expect(faits).toEqual(["rouvrir", "expand", "toggle"])
+  })
+
+  it("la liste montrée d'office, sans geste de l'utilisateur, laisse sa place à la conversation", () => {
+    const faits: string[] = []
+    const liste = { collapsed: () => false, expand: () => void faits.push("expand"), toggle: () => undefined }
+    const replier = () => true
+    const gestes = gestesDeListe(liste, replier, replier, () => void faits.push("rouvrir"))
+    gestes.expand()
+    expect(faits).toEqual(["expand"])
+    gestes.rouvrir()
+    expect(faits).toEqual(["expand", "rouvrir", "expand"])
+  })
+
+  it("rouvrir dans une petite fenêtre ne réduit pas la largeur choisie", () => {
+    const voulue = largeurEnregistree(1000, 900)
+    expect(voulue).toBe(1000)
+    expect(partager({ ...OUVERT, fenetre: 1600, voulue }).panneau).toBe(1000)
+    for (const abimee of [undefined, "large", Number.NaN, -50, 0]) expect(largeurEnregistree(abimee, 1440)).toBe(720)
   })
 })

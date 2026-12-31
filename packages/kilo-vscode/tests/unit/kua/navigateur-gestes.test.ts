@@ -500,6 +500,28 @@ describe("kua navigateur : les gestes", () => {
     expect((await agir({ action: "fill", ref: "e3", text: "confidentiel" })).corps.element).toBe("Nom")
   })
 
+  it("un secret qui porte une apostrophe reste caché dans une ligne écrite entre apostrophes", async () => {
+    const html = `<input type="password" aria-label="Clé" data-ref="e1" value="l'été2027">
+      <button aria-label="Copier : l'été2027" data-ref="e2"></button>`
+    const { page, agir } = await lue({ html })
+    page.releve = () => "- 'button \"Copier : l''été2027\" [ref=e2]'"
+    const { corps } = await agir({ action: "read" })
+    expect(corps.snapshot).toBe("- 'button \"Copier : [hidden]\" [ref=e2]'")
+    expect((await agir({ action: "click", ref: "e2" })).corps.element).toBe("Copier : [hidden]")
+  })
+
+  it("un nom fait du contenu d'un champ ne se montre pas ; celui de l'étiquette d'un champ, oui", async () => {
+    const html = `<table><tbody><tr><td contenteditable="true" data-ref="e1">Salaire 3200</td></tr></tbody></table>
+      <label><input type="checkbox" data-ref="e2">Autre : <input value="Awa"></label>
+      <label>Prénom <input data-ref="e3"></label>`
+    const { page, agir } = await lue({ html })
+    page.releve = () => '- cell "Salaire 3200" [ref=e1]\n- checkbox "Autre : Awa" [ref=e2]\n- textbox "Prénom" [ref=e3]'
+    await agir({ action: "read" })
+    expect((await agir({ action: "click", ref: "e1" })).corps.element).toBeUndefined()
+    expect((await agir({ action: "click", ref: "e2" })).corps.element).toBeUndefined()
+    expect((await agir({ action: "click", ref: "e3" })).corps.element).toBe("Prénom")
+  })
+
   it("un nom d'élément trop long est coupé à 80 caractères", async () => {
     const { agir } = await lue({ html: `<button aria-label="${"x".repeat(200)}" data-ref="e1"></button>` })
     expect((await agir({ action: "click", ref: "e1" })).corps.element).toBe("x".repeat(80))
