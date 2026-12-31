@@ -2035,8 +2035,8 @@ Marqués `kua_change` :
   `opencode/test/kua/annexe.test.ts`.
   Une règle de droits la marque et nomme sa principale ; le moteur la conserve, copie comprise. Ses propres règles peuvent
   refuser ou demander, pas permettre. Les commandes, les objectifs, les ressources des serveurs MCP et les sous-tâches y sont
-  refusés, et l'écran l'apprend. Sa recherche ne montre que les fichiers qu'elle peut lire sans accord, et dit combien elle
-  en écarte. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne relève pas les changements du projet, ne
+  refusés, et l'écran l'apprend. Sa recherche ne montre que les fichiers qu'elle peut lire sans accord ; ses consignes le
+  disent d'avance. Principale illisible : plus aucun outil, et l'annexe le dit. Elle ne relève pas les changements du projet, ne
   nourrit pas sa mémoire et ne reçoit pas la liste des skills. Une conversation ordinaire ne change pas.
   Ajouté : `opencode/src/kua/annexe.ts`. Modifié (`kua_change`), sous `opencode/src/` : `kilocode/session/prompt.ts`,
   `kilocode/memory/turn.ts`, `session/prompt.ts`, `session/processor.ts`, `session/session.ts`, `session/tools.ts`,

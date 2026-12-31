@@ -70,13 +70,15 @@ export const refusDeLaPrincipale = Effect.fn("KuaAnnexe.refusDeLaPrincipale")(fu
   return (yield* regles(principale)) ?? FERMEE
 })
 
-/** Dit au modèle pourquoi il n'a plus d'outil, pour qu'il le dise à l'utilisateur. */
-export const consignes = (listes: Listes) =>
-  listes === FERMEE
-    ? [
-        "This is a side conversation. Its main conversation can no longer be read (deleted, or its mode no longer exists), so you can no longer read or search files here. If the user asks for something that needs a file, say so.",
-      ]
-    : []
+/** Dit au modèle d'une annexe ce qu'il peut faire, ou pourquoi il n'a plus d'outil, pour qu'il le dise à l'utilisateur. */
+export function consignes(regles: Permission.Ruleset | undefined, listes: Listes) {
+  if (!estAnnexe(regles)) return []
+  return [
+    listes === FERMEE
+      ? "This is a side conversation. Its main conversation can no longer be read (deleted, or its mode no longer exists), so you can no longer read or search files here. If the user asks for something that needs a file, say so."
+      : "This is a side conversation: you answer questions while the main one goes on. You can only read and search files here, not change them, run commands or go online: if the user asks for that, tell them to ask in the main conversation. A search leaves out, without saying so, the files that may not be read here.",
+  ]
+}
 
 // --- La recherche -----------------------------------------------------------------------------------------------------
 
@@ -85,13 +87,16 @@ export class Lecteur {
   constructor(readonly juge: Effect.Effect<(motifs: readonly string[]) => boolean>) {}
 }
 
-/** Les lignes trouvées, sans celles des fichiers que l'annexe ne peut pas lire, liens suivis ; `note` dit combien manquent. */
+/**
+ * Les lignes trouvées, sans celles des fichiers que l'annexe ne peut pas lire, liens suivis. Le résultat ne dit pas qu'il en
+ * manque : de recherche en recherche, ce serait laisser deviner leur contenu. Les consignes de l'annexe le disent d'avance.
+ */
 export const trier = Effect.fn("KuaAnnexe.trier")(function* <L extends { path: string }>(
   lecteur: unknown,
   lignes: L[],
   racine: string,
 ) {
-  if (!(lecteur instanceof Lecteur)) return { lignes, note: [] }
+  if (!(lecteur instanceof Lecteur)) return lignes
   const lisible = yield* lecteur.juge
   const caches = new Set<string>()
   for (const fichier of new Set(lignes.map((ligne) => ligne.path))) {
@@ -99,11 +104,7 @@ export const trier = Effect.fn("KuaAnnexe.trier")(function* <L extends { path: s
     // Les motifs mêmes de l'outil de lecture.
     if (!vrai || !lisible([fichier, vrai].map((un) => path.relative(racine, un)))) caches.add(fichier)
   }
-  const nombre = caches.size
-  return {
-    lignes: lignes.filter((ligne) => !caches.has(ligne.path)),
-    note: nombre ? ["", `(${nombre} ${nombre === 1 ? "file" : "files"} left out: this side conversation may not read them.)`] : [],
-  }
+  return lignes.filter((ligne) => !caches.has(ligne.path))
 })
 
 // --- Ce qui ne passe pas par les outils -------------------------------------------------------------------------------

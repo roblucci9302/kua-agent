@@ -1921,7 +1921,7 @@ export const layer = Layer.effect(
             ...instructions,
             ...(mcpInstructions ? [mcpInstructions] : []),
             ...(skills ? [skills] : []),
-            ...consignes(refusEnPlus), // kua_change: the main conversation can no longer be read
+            ...consignes(session.permission, refusEnPlus), // kua_change: what a side conversation can do
           ]
           const format = lastUser.format ?? { type: "text" as const }
           if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)

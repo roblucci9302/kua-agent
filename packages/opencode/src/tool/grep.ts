@@ -94,8 +94,8 @@ export const GrepTool = Tool.define(
 
           const truncated = result.truncated // kilocode_change
           // kua_change: start - a side conversation sees no line of a file it may not read; an ordinary search is unchanged
-          const { lignes: final, note } = yield* trier(ctx.extra?.["lecteur"], rows, ins.worktree)
-          if (final.length === 0) return { ...empty, output: [empty.output, ...note].join("\n") }
+          const final = yield* trier(ctx.extra?.["lecteur"], rows, ins.worktree)
+          if (final.length === 0) return empty
 
           const total = final.filter((row) => !row.context).length // kilocode_change
           // kua_change: end
@@ -116,7 +116,7 @@ export const GrepTool = Tool.define(
             output.push("")
             output.push(KiloGrep.limitNotice(limit)) // kilocode_change
           }
-          output.push(...KiloGrep.notices(final), ...note) // kilocode_change // kua_change: `final`, `note`
+          output.push(...KiloGrep.notices(final)) // kilocode_change // kua_change: `final`
           if (result.partial) output.push("", "(Some paths were inaccessible.)") // kilocode_change
 
           return {
