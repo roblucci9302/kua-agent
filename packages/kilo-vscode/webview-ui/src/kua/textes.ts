@@ -3,6 +3,7 @@
 // Kua parle français et anglais : le français pour la langue « fr », l'anglais pour toutes les autres.
 
 import { nomAgents, nomsKua } from "../../../src/kua/marque"
+import { GESTES } from "./noms-gestes"
 import { TUTOIEMENT } from "./tutoiement"
 import { motReglages, REGLAGES } from "./textes-reglages"
 import { VOCABULAIRE } from "./vocabulaire"
@@ -882,6 +883,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUSER.fr,
     ...insecables(COMPTES.fr),
     ...insecables(REGLAGES.fr),
+    ...GESTES.fr,
   },
   en: {
     ...COMMANDE.en,
@@ -913,6 +915,7 @@ const TEXTES: Record<Langue, Record<string, string>> = {
     ...REFUSER.en,
     ...COMPTES.en,
     ...REGLAGES.en,
+    ...GESTES.en,
   },
 }
 

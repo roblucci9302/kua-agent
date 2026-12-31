@@ -201,3 +201,34 @@ describe("KiloProvider memory events", () => {
     expect(posts).toContainEqual(expect.objectContaining({ type: "memoryLoaded", sessionID: "ses_active" }))
   })
 })
+
+// kua_change: start - le résumé que la mémoire fait en arrière-plan rate parfois (réponse mal formée de l'IA) : Kua se
+// débrouille sans lui, il n'y a rien à faire ; aucune bulle ne couvre la saisie. Une vraie panne se montre encore. Écrit ici,
+// où le panneau est déjà chargé : le charger plus tôt dans la suite donne son faux « vscode » aux essais suivants.
+async function recusPour(reason: string) {
+  const posts: { type?: string }[] = []
+  const client = { memory: { status: async () => ({ data: status("/projet") }) } }
+  const provider = new KiloProvider({} as never, { getClient: () => client } as never)
+  const item = provider as unknown as Internals
+  item.webview = { postMessage: async (message) => posts.push(message as { type?: string }) }
+  item.currentSession = { id: "ses_1" }
+  item.trackedSessionIds.add("ses_1")
+  provider.setSessionDirectory("ses_1", "/projet")
+  item.handleEvent({ type: "memory.error", properties: { sessionID: "ses_1", reason } }, "/projet")
+  await item.memory.idle()
+  return posts.map((post) => post.type)
+}
+
+describe("kua mémoire discrète", () => {
+  for (const reason of ["digest parse_error", "consolidate parse_error"])
+    it(`« ${reason} » : aucune bulle, l'état de la mémoire est relu`, async () => {
+      const types = await recusPour(reason)
+      expect(types).not.toContain("memoryEvent")
+      expect(types).toContain("memoryLoaded")
+    })
+
+  it("une autre panne se montre toujours", async () => {
+    expect(await recusPour("disk is full")).toContain("memoryEvent")
+  })
+})
+// kua_change: end

@@ -104,6 +104,7 @@ import {
 import { routerEnvoi } from "./kua/envoyer-maintenant" // kua_change: « Envoyer maintenant »
 import { routerRecherche } from "./kua/recherche-conversations" // kua_change: la recherche dans le contenu
 import { enregistrerPlan, fermerPlans, routerPlan } from "./kua/plan-affiche" // kua_change: le plan dans la conversation
+import { panneDiscrete } from "./kua/memoire-discrete" // kua_change
 import { ID_EXTENSION } from "./kua/noms" // kua_change: l'extension s'identifie kua.agent (M2)
 import { SessionAbort } from "./kilo-provider/abort"
 import {
@@ -5830,7 +5831,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       for (const sid of trackedByDir) targets.add(sid)
       if (local && active) targets.add(active)
       if (targets.size === 0 && local) targets.add(undefined)
-      const transient = event.type === "memory.error" && props.reason === MEMORY_TRANSIENT
+      // kua_change: un résumé d'arrière-plan raté ne pose pas de bulle (kua/memoire-discrete.ts)
+      const transient =
+        event.type === "memory.error" && (props.reason === MEMORY_TRANSIENT || panneDiscrete(props.reason))
       const detail = transient
         ? undefined
         : props.detail && typeof props.detail === "object"

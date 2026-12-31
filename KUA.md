@@ -2317,3 +2317,9 @@ reconstruire et réassembler.
   (info-bulle des modifications) ; `diff/DiffViewerProvider.ts` (titre de la vue) ; `kilo-ui/src/components/diff.tsx`
   (lignes repliées, écrites en dur par `@pierre/diffs` : remplacées à l'affichage par `kua/separateurs.ts`) ;
   `kilo-ui/src/components/message-part.tsx` (réponse coupée, `kua/coupure.ts`).
+- Noms des gestes (essais `tests/unit/kua/noms-gestes.test.ts`) : une phrase pour chaque outil sans dessin à lui
+  (`webview-ui/src/kua/noms-gestes.ts`, `kilo-ui/src/kua/noms-outils.ts`), lue par `getToolInfo`. Écarts `kua_change` :
+  `kilo-ui/src/components/message-part.tsx` (carte d'un outil sans dessin), `context-tool-results.tsx` (Read, Search,
+  Find, List), `SessionMentionPicker.tsx`, `PromptInput.tsx` (terminal, liste « @ » vide), `TaskTimeline.tsx`.
+- Mémoire discrète (essais en fin de `tests/unit/kilo-provider-memory-events.test.ts`) : un résumé d'arrière-plan raté ne pose plus de
+  bulle sur la saisie (`src/kua/memoire-discrete.ts`). Écart `kua_change` : `KiloProvider.ts`.
