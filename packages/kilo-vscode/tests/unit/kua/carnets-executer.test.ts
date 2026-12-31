@@ -7,6 +7,7 @@ import { nomGeste } from "../../../../kilo-ui/src/kua/noms-outils"
 import { noterLesCellules } from "../../../src/kua/carnets-executer"
 import { NotebookAdapter } from "../../../src/services/notebook/adapter"
 import { NotebookBridge } from "../../../src/services/notebook/bridge"
+import { normalizeOutputs, normalizeSource } from "../../../src/services/notebook/output"
 import type { NotebookAdapterDeps } from "../../../src/services/notebook/types"
 import { resolveTemplate } from "../../../webview-ui/src/context/language-utils"
 import { lireCarnet, titreDuCarnet } from "../../../webview-ui/src/kua/carnet-lecture"
@@ -260,6 +261,21 @@ function pont() {
 }
 
 describe("kua carnets : exécuter, l'éditeur", () => {
+  it("un texte coupé ne garde pas le début d'un secret à cheval sur la coupe", () => {
+    const cle = ["cle", "secrete", "du", "banc"].join("-")
+    const texte = `${"ligne\n".repeat(20)}${cle}${"\nfin".repeat(20)}`
+    const limite = texte.indexOf(cle) + 8
+    // as : seules les données d'une sortie sont lues.
+    const sortie = { items: [{ mime: "text/plain", data: new TextEncoder().encode(texte) }] } as vscode.NotebookCellOutput
+    const attendu = "ligne\n".repeat(20)
+    expect(normalizeOutputs([sortie], limite).outputs[0]).toMatchObject({ text: attendu, truncated: true })
+    expect(normalizeSource(texte, limite)).toMatchObject({ text: attendu, truncated: true })
+    expect(normalizeSource(cle, 8)).toMatchObject({ text: "", truncated: true })
+    const erreur = { name: "E", message: `${"m ".repeat(4_996)}${cle}`, stack: "" }
+    const rendue = { items: [{ mime: "application/vnd.code.notebook.error", data: new TextEncoder().encode(JSON.stringify(erreur)) }] }
+    expect(normalizeOutputs([rendue as vscode.NotebookCellOutput]).outputs[0]).toMatchObject({ message: "m ".repeat(4_996) })
+  })
+
   it("une opération que l'éditeur ne connaît pas n'exécute rien, et se refuse", async () => {
     for (const operation of ["inconnue", "constructor", ""]) {
       const { recus, reponses } = await pont()({ operation })

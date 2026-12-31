@@ -2090,7 +2090,8 @@ Marqués `kua_change` :
   ressemble à une cellule partie : le carnet est refusé jusqu'à ce qu'une autre cellule finisse, ou qu'il soit rouvert. Un
   noyau qui rend la main avant la fin, sans numéro ni sortie, est dit à tort avoir abandonné. Le choix du noyau se lit par une
   comparaison interne de `notebook.selectKernel` (éditeur 1.143.1) : si elle change, tout est refusé, rien ne part. L'extension
-  coupe une sortie à 16 Kio et une cellule à 64 Kio avant le masquage du moteur. Le SDK généré ne connaît ni `prepare`, ni
+  coupe une sortie à 16 Kio et une cellule à 64 Kio avant le masquage du moteur : le dernier mot part avec la coupe
+  (`src/kua/coupe.ts`), un secret qui contient un blanc peut encore laisser son début. Le SDK généré ne connaît ni `prepare`, ni
   `approved`, ni `unknown`.
 - **Lancement rapide** : ce qui retardait le premier envoi après l'ouverture de Kua. Essais :
   `kilo-vscode/tests/unit/kua/lancement.test.ts`, mesure `kua/ecran/mesurer-demarrage.mjs`.

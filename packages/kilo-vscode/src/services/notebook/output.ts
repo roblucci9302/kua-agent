@@ -1,4 +1,5 @@
 import type * as vscode from "vscode"
+import { sansMotEntame } from "../../kua/coupe" // kua_change
 import { NOTEBOOK_LIMITS, type NotebookOutput, type NotebookText } from "./types"
 
 const decoder = new TextDecoder()
@@ -20,7 +21,7 @@ function slice(data: Uint8Array, limit: number): NotebookText {
     while (index > 0 && (data[index] & 0xc0) === 0x80) index--
     return index
   })()
-  return { text: decoder.decode(data.subarray(0, end)), bytes, truncated: true }
+  return { text: sansMotEntame(decoder.decode(data.subarray(0, end))), bytes, truncated: true } // kua_change: no half-cut secret
 }
 
 export function normalizeSource(source: string, limit = NOTEBOOK_LIMITS.source): NotebookText {
@@ -29,7 +30,7 @@ export function normalizeSource(source: string, limit = NOTEBOOK_LIMITS.source):
 
 function field(value: unknown, limit: number): string | undefined {
   if (typeof value !== "string") return undefined
-  return value.slice(0, limit)
+  return value.length <= limit ? value : sansMotEntame(value.slice(0, limit)) // kua_change: no half-cut secret
 }
 
 function error(item: vscode.NotebookCellOutputItem, limit: number): NotebookOutput {

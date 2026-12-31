@@ -191,32 +191,34 @@ describe("notebook path security", () => {
 
 describe("notebook normalization", () => {
   it("bounds UTF-8 source and text outputs and omits rich bodies", () => {
-    expect(normalizeSource("abcdef", 3)).toEqual({ text: "abc", bytes: 6, truncated: true })
-    expect(normalizeSource("a€b", 3)).toEqual({ text: "a", bytes: 5, truncated: true })
+    // kua_change start: a cut text also loses its last word, so that no secret is cut in half
+    expect(normalizeSource("ab cdef", 5)).toEqual({ text: "ab ", bytes: 7, truncated: true })
+    expect(normalizeSource("a €b", 4)).toEqual({ text: "a ", bytes: 6, truncated: true })
+    // kua_change end
     const normalized = normalizeOutputs(
       [
         {
           items: [
-            { mime: "text/plain", data: new TextEncoder().encode("abcdef") },
+            { mime: "text/plain", data: new TextEncoder().encode("ab cdef") }, // kua_change
             { mime: "image/png", data: new Uint8Array(40) },
           ],
         } as vscode.NotebookCellOutput,
       ],
-      3,
+      4, // kua_change
     )
     expect(normalized).toEqual({
       outputs: [
-        { mime: "text/plain", text: "abc", truncated: true },
+        { mime: "text/plain", text: "ab ", truncated: true }, // kua_change
         { mime: "image/png", omitted: true },
       ],
       truncated: true,
-      bytes: 3,
+      bytes: 4, // kua_change
     })
   })
 
   it("extracts and bounds standard notebook errors", () => {
     const data = new TextEncoder().encode(
-      JSON.stringify({ name: "N".repeat(600), message: "M".repeat(11_000), stack: "trace" }),
+      JSON.stringify({ name: "N ".repeat(300), message: "M ".repeat(5_500), stack: "trace" }), // kua_change: words
     )
     const normalized = normalizeOutputs([
       { items: [{ mime: "application/vnd.code.notebook.error", data }] } as vscode.NotebookCellOutput,
