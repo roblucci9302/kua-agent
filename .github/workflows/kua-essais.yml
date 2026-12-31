@@ -56,6 +56,7 @@ jobs:
         kua textes restants : réponse coupée >=3
         kua largeurs du gestionnaire >=7
         kua navigateur : les gestes >=33
+        kua tailles d'écran >=7
         kua navigateur : d'office >=11
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
