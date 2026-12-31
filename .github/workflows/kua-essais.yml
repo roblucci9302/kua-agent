@@ -90,6 +90,7 @@ jobs:
         kua arret : page >=10
         kua arret : extension >=7
         kua carte d'un sous-agent >=3
+        kua accord, libellés >=2
         kua titres du résumé >=4
         kua règle d'un accord >=5
         kua citer >=17
@@ -416,6 +417,7 @@ jobs:
         kua envoyer maintenant, mission >=3
         kua accord d'un travail arrêté >=5
         kua recherche de l'agent dans les conversations >=3
+        kua tâche répétée de l'agent >=4
         kua réveil dans le bac >=3
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-

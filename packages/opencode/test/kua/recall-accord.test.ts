@@ -8,6 +8,8 @@ import { AppRuntime } from "@/effect/app-runtime"
 import { Permission } from "@/permission"
 import { MessageID, SessionID } from "@/session/schema"
 import { RecallTool } from "@/tool/recall"
+import { CronCreateTool } from "@/kilocode/tool/cron"
+import { Wakeup } from "@/kilocode/wakeup"
 import type { Tool } from "@/tool/tool"
 import { resetDatabase } from "../fixture/db"
 import { provideTestInstance, tmpdir } from "../fixture/fixture"
@@ -16,8 +18,12 @@ afterEach(async () => {
   await resetDatabase()
 })
 
-/** Une recherche de l'agent, et les demandes d'accord qu'elle a posées. */
-async function chercher(directory: string, repondre: Effect.Effect<void>) {
+/** Un outil appelé par l'agent, et les demandes d'accord qu'il a posées. */
+async function appeler(
+  directory: string,
+  lancer: (ctx: Tool.Context) => Promise<Exit.Exit<Tool.ExecuteResult, unknown>>,
+  repondre: Effect.Effect<void>,
+) {
   const demandes: { permission: string; patterns: readonly string[] }[] = []
   const ctx: Tool.Context = {
     sessionID: SessionID.make("ses_test"),
@@ -30,15 +36,44 @@ async function chercher(directory: string, repondre: Effect.Effect<void>) {
     ask: ({ permission, patterns }) =>
       Effect.sync(() => demandes.push({ permission, patterns })).pipe(Effect.andThen(repondre)),
   }
-  const issue = await provideTestInstance({
+  return { issue: await provideTestInstance({ directory, fn: () => lancer(ctx) }), demandes }
+}
+
+const chercher = (directory: string, repondre: Effect.Effect<void>) =>
+  appeler(
     directory,
-    fn: async () => {
+    async (ctx) => {
       const tool = await AppRuntime.runPromise(RecallTool.pipe(Effect.flatMap((info) => info.init())))
       return AppRuntime.runPromiseExit(tool.execute({ mode: "search", query: "girafe" }, ctx))
     },
+    repondre,
+  )
+
+const programmer = (directory: string, quand: { cron: string } | { delay: string }, repondre: Effect.Effect<void>) =>
+  appeler(
+    directory,
+    async (ctx) => {
+      const tool = await AppRuntime.runPromise(CronCreateTool.pipe(Effect.flatMap((info) => info.init())))
+      return AppRuntime.runPromiseExit(tool.execute({ prompt: "Relis les essais", ...quand }, ctx))
+    },
+    repondre,
+  )
+
+/** Les tâches programmées de la conversation d'essai, rendues puis effacées. */
+const vider = (directory: string) =>
+  provideTestInstance({
+    directory,
+    fn: () =>
+      AppRuntime.runPromise(
+        Wakeup.Service.use((reveils) =>
+          Effect.gen(function* () {
+            const taches = yield* reveils.cronList({ sessionID: SessionID.make("ses_test") })
+            yield* reveils.cancelSession(SessionID.make("ses_test"))
+            return taches.map(({ schedule }) => schedule)
+          }),
+        ),
+      ),
   })
-  return { issue, demandes }
-}
 
 describe("kua recherche de l'agent dans les conversations", () => {
   test("elle demande l'accord avant de chercher", async () => {
@@ -63,5 +98,39 @@ describe("kua recherche de l'agent dans les conversations", () => {
     if (!regles) throw new Error("agent « code » absent")
     expect(Permission.evaluate("recall", "search", regles).action).toBe("allow")
     expect(Permission.evaluate("recall", "/un/autre/projet", regles).action).toBe("ask")
+  })
+})
+
+describe("kua tâche répétée de l'agent", () => {
+  test("elle demande l'accord avant d'être programmée, en disant quand et quoi", async () => {
+    await using dossier = await tmpdir({ git: true })
+    const { demandes } = await programmer(dossier.path, { cron: "0 9 1 1 *" }, Effect.void)
+    expect(demandes).toEqual([{ permission: "cron_create", patterns: ["0 9 1 1 *"] }])
+    expect(await vider(dossier.path)).toEqual(["0 9 1 1 *"])
+  })
+
+  test("refusée, elle n'est pas programmée", async () => {
+    await using dossier = await tmpdir({ git: true })
+    const { issue } = await programmer(dossier.path, { cron: "0 9 1 1 *" }, Effect.die(new PermissionV1.RejectedError()))
+    expect(Exit.isFailure(issue)).toBe(true)
+    expect(await vider(dossier.path)).toEqual([])
+  })
+
+  test("un seul départ, plus tard, ne demande rien", async () => {
+    await using dossier = await tmpdir({ git: true })
+    const { issue, demandes } = await programmer(dossier.path, { delay: "2h" }, Effect.void)
+    expect(Exit.isSuccess(issue)).toBe(true)
+    expect(demandes).toEqual([])
+    expect((await vider(dossier.path)).length).toBe(1)
+  })
+
+  test("d'origine, la règle est de demander", async () => {
+    await using dossier = await tmpdir({ git: true })
+    const regles = await provideTestInstance({
+      directory: dossier.path,
+      fn: async () => (await AppRuntime.runPromise(Agent.Service.use((agents) => agents.get("code"))))?.permission,
+    })
+    if (!regles) throw new Error("agent « code » absent")
+    expect(Permission.evaluate("cron_create", "0 9 1 1 *", regles).action).toBe("ask")
   })
 })
