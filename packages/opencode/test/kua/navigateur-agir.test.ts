@@ -350,6 +350,18 @@ describe("kua navigateur : l'outil", () => {
     }),
   )
 
+  it.instance("le nom de l'élément visé va dans les métadonnées ; trop long, la réponse est refusée", () =>
+    Effect.gen(function* () {
+      const scene: Scene = { ou: LOCALE, rendu: { ...RENDU, element: "Saluer" } }
+      yield* courtier(scene)
+      expect((yield* agir({ action: "click", ref: "e2" })).metadata.element).toBe("Saluer")
+      scene.rendu = RENDU
+      expect((yield* agir({ action: "click", ref: "e2" })).metadata.element).toBeUndefined()
+      scene.rendu = { ...RENDU, element: "x".repeat(81) }
+      expect((yield* agir({ action: "click", ref: "e2" })).metadata.status).toBe("error")
+    }),
+  )
+
   it.instance("relevé coupé : c'est dit à l'agent", () =>
     Effect.gen(function* () {
       const scene: Scene = { ou: LOCALE, rendu: { ...RENDU, truncated: true } }

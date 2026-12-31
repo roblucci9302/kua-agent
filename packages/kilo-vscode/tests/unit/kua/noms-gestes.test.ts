@@ -5,7 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { modeleKua } from "../../../webview-ui/src/kua/textes"
 import { cleTerminal, NOMS_OUTILS } from "../../../webview-ui/src/kua/noms-gestes"
-import { nomOutil } from "../../../../kilo-ui/src/kua/noms-outils"
+import { nomGeste, nomOutil } from "../../../../kilo-ui/src/kua/noms-outils"
 
 const paquets = path.resolve(import.meta.dir, "../../../..")
 const source = (chemin: string) => fs.readFileSync(path.join(paquets, chemin), "utf8")
@@ -67,6 +67,33 @@ describe("kua noms des gestes : à l'écran", () => {
     expect(nomOutil("cron_create", t("fr"))).toBe("Programmer une tâche répétée")
     expect(nomOutil("cron_list", t("fr"))).toBe("Voir les tâches programmées")
     expect(nomOutil("schedule_wakeup", t("en"))).toBe("Wake up later")
+  })
+
+  it("nomme chaque geste du navigateur, dans les deux langues, avec l'élément ou la touche", () => {
+    const gestes = {
+      read: ["Lire la page", "Read the page"],
+      click: ["Cliquer", "Click"],
+      fill: ["Remplir un champ", "Fill a field"],
+      select: ["Choisir dans une liste", "Choose from a list"],
+      press: ["Appuyer sur une touche", "Press a key"],
+    }
+    for (const [action, [fr, en]] of Object.entries(gestes)) {
+      expect(nomGeste("browser_act", { action }, {}, t("fr"))?.title).toBe(fr!)
+      expect(nomGeste("browser_act", { action }, {}, t("en"))?.title).toBe(en!)
+    }
+    const clic = nomGeste("browser_act", { action: "click", ref: "e2" }, { element: "Saluer" }, t("fr"))
+    expect(clic).toEqual({ title: "Cliquer", subtitle: "Saluer", args: [] })
+    expect(nomGeste("browser_act", { action: "press", text: "Enter" }, {}, t("fr"))?.subtitle).toBe("Enter")
+  })
+
+  it("ne montre ni repère ni texte écrit ; une action inconnue garde la phrase générale", () => {
+    const input = { action: "fill", ref: "e2", text: "confidentiel" }
+    expect(JSON.stringify(nomGeste("browser_act", input, {}, t("fr")))).not.toMatch(/confidentiel|e2|action=/)
+    const touche = nomGeste("browser_act", { action: "press", text: "confidentiel" }, {}, t("fr"))
+    expect(touche?.subtitle).toBeUndefined()
+    for (const action of ["drag", "constructor", undefined])
+      expect(nomGeste("browser_act", { action }, {}, t("fr"))?.title).toBe("Page du navigateur intégré")
+    expect(nomGeste("bash", { action: "click" }, {}, t("fr"))).toBeUndefined()
   })
 
   it("garde le nom d'un outil inconnu ou venu d'un MCP", () => {

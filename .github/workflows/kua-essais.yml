@@ -42,7 +42,7 @@ jobs:
         kua textes restants : mémoire du projet >=1
         kua mentions >=2
         kua noms des gestes : la table suit le moteur >=3
-        kua noms des gestes : à l'écran >=3
+        kua noms des gestes : à l'écran >=5
         kua noms des gestes : textes restés en anglais >=4
         kua textes anglais : frise >=4
         kua textes anglais : objectif >=5
@@ -54,7 +54,8 @@ jobs:
         kua mémoire discrète >=3
         kua textes restants : lignes repliées d'une différence >=4
         kua textes restants : réponse coupée >=3
-        kua navigateur : les gestes >=30
+        kua largeurs du gestionnaire >=7
+        kua navigateur : les gestes >=33
         kua navigateur : d'office >=11
         kua textes manifeste livré >=8
         kua modeles du serveur >=17
@@ -441,7 +442,7 @@ jobs:
         kua tâche répétée de l'agent >=5
         kua réveil dans le bac >=3
         kua plan modifié >=14
-        kua navigateur : l'outil >=19
+        kua navigateur : l'outil >=20
       # Coeur et bac a sable : essais de Kilo adaptes aux noms du moteur (M1).
       ESSAIS_COEUR: >-
         ./test/global.test.ts

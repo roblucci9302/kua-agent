@@ -477,6 +477,31 @@ describe("kua navigateur : les gestes", () => {
     expect(journal.join("\n")).not.toContain("confidentiel")
   })
 
+  it("la réponse nomme l'élément visé, même quand le geste l'a fait disparaître", async () => {
+    const { page, agir } = await lue({ html: '<button aria-label="Saluer" data-ref="e1"></button><i data-ref="e2"></i>' })
+    page.surGeste = () => {
+      page.releve = () => "- text: Bonjour"
+    }
+    expect((await agir({ action: "click", ref: "e1" })).corps.element).toBe("Saluer")
+    expect((await agir({ action: "read" })).corps.element).toBeUndefined()
+  })
+
+  it("le nom de l'élément ne porte jamais une valeur secrète ni le texte écrit", async () => {
+    const secret = "valeur inventée"
+    const html = `<input type="password" aria-label="Mot de passe" data-ref="e1" value="${secret}">
+      <button aria-label="Copier ${secret}" data-ref="e2"></button><input aria-label="Nom" data-ref="e3">`
+    const { agir } = await lue({ html })
+    const copie = await agir({ action: "click", ref: "e2" })
+    expect(copie.corps.element).toBe("Copier [hidden]")
+    expect((await agir({ action: "fill", ref: "e1", text: "autre" })).corps.element).toBe("Mot de passe")
+    expect((await agir({ action: "fill", ref: "e3", text: "confidentiel" })).corps.element).toBe("Nom")
+  })
+
+  it("un nom d'élément trop long est coupé à 80 caractères", async () => {
+    const { agir } = await lue({ html: `<button aria-label="${"x".repeat(200)}" data-ref="e1"></button>` })
+    expect((await agir({ action: "click", ref: "e1" })).corps.element).toBe("x".repeat(80))
+  })
+
   it("sans le jeton du moteur, rien ne répond", async () => {
     const { montage, page } = await lue({ html: FORMULAIRE })
     for (const chemin of ["/browser/where", "/browser/act"]) {
