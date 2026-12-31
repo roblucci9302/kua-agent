@@ -709,6 +709,18 @@ class TestScenariosQuotidienSept(unittest.TestCase):
             self.assertEqual((appel["oldString"], appel["newString"]), (avant, apres))
             self.assertEqual(self.decider(texte, 2)["type"], "texte")
 
+    def test_plan_long_ecrit_puis_propose_sans_rien_modifier(self):
+        texte = "kua-scenario:conv-plan-long suite"
+        ecrit = self.decider(texte)
+        self.assertEqual(ecrit["nom"], "write")
+        lignes = ecrit["arguments"]["content"].splitlines()
+        self.assertGreaterEqual(len(lignes), 40)
+        self.assertIn("PLAN-DEBUT-BANC", lignes[0])
+        self.assertIn("PLAN-DERNIER-BANC", lignes[-1])
+        self.assertEqual(self.decider(texte, 1), {"type": "outil", "nom": "plan_exit",
+                                                  "arguments": {"path": ecrit["arguments"]["filePath"]}})
+        self.assertIn("PLAN-LONG-FIN-BANC", self.decider(texte, 2)["texte"])
+
     def test_une_conversation_citee_ne_prend_pas_la_place_de_ma_demande(self):
         r = self.decider("## User\nkua-scenario:conv-histoire-un HIST-UN\nkua-scenario:conv-mentions Reprends")
         self.assertIn("MENTIONS-BANC", r["texte"])

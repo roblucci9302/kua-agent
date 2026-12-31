@@ -1,0 +1,18 @@
+{
+  "titre": "Lire et modifier le plan",
+  "etapes": [
+    {
+      "nom": "Je lis le plan, je le modifie, puis je l’accepte",
+      "attendu": "L’agent reçoit le plan tel que je l’ai modifié",
+      "mode": "agent-plan-modifie",
+      "langue": "fr"
+    },
+    {
+      "nom": "Je refuse une commande",
+      "attendu": "La demande d’accord disparaît et la commande n’est pas lancée",
+      "mode": "agent-refus",
+      "langue": "fr",
+      "refus": true
+    }
+  ]
+}

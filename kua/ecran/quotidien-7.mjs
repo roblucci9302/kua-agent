@@ -1,12 +1,12 @@
 // Gestes quotidiens, septième série, joués par le banc (mesurer-coque.mjs, qui passe ses outils en `banc`) :
-// agent-mention-terminal, agent-mention-conversation, agent-commentaire. Chaque mode agit par de vrais clics et de vraies
-// touches, juge sur ce qu'a reçu le faux modèle, sur le disque et à l'écran, et a son témoin « -temoin », le même parcours
+// agent-mention-terminal, agent-mention-conversation, agent-commentaire, agent-plan-modifie. Chaque mode agit par de vrais
+// clics et de vraies touches, juge sur ce qu'a reçu le faux modèle, sur le disque et à l'écran, et a son témoin « -temoin », le même parcours
 // avec un geste changé, qui DOIT sortir rouge sur sa ligne et elle seule. Les scénarios : kua/observer/faux_modele.py.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { exprBulle, exprReponse } from "./capacites-2.mjs";
-import { textesRecus, TITRES } from "./conversation.mjs";
+import { itemMode, modeLu, PILULE_MODE, textesRecus, TITRES } from "./conversation.mjs";
 import { pageDesDifferences, poserProjet, TOTAL } from "./quotidien.mjs";
 import { prendreLeTerminal, TERMINAUX } from "./quotidien-2.mjs";
 
@@ -17,6 +17,7 @@ export const LIGNES_TEMOIN = {
   "agent-mention-terminal": ["la sortie de ma commande arrive au faux modèle"],
   "agent-mention-conversation": ["le contenu de la conversation passée arrive au faux modèle sans que je le redise"],
   "agent-commentaire": ["le faux modèle reçoit mon commentaire avec le fichier et la ligne"],
+  "agent-plan-modifie": ["l'IA reçoit le plan tel que je l'ai modifié"],
 };
 
 // La sortie diffère de la commande tapée (« $((6*7)) ») : la lire prouve que la commande a tourné.
@@ -31,6 +32,12 @@ export const COMMENTAIRE = {
 /** Le commentaire tel que le faux modèle doit le recevoir : le fichier, la ligne, puis mon texte. */
 export const commentaireRecu = (recu) => new RegExp(`\\*\\*${TOTAL.nom.replace(".", "\\.")}\\*\\* \\(line ${COMMENTAIRE.ligne}\\):`).test(recu)
   && recu.includes("COMMENTAIRE-BANC");
+
+// Le plan long de faux_modele.py, la ligne que j'y ajoute et la fin de la réponse.
+export const PLAN = { debut: "PLAN-DEBUT-BANC", dernier: "PLAN-DERNIER-BANC", ajout: "PLAN-MODIFIE-BANC", fin: "PLAN-LONG-FIN-BANC" };
+
+/** Ma ligne est entre les balises « updated_plan » de ce que le faux modèle a reçu. */
+export const planRecu = (recu) => [...recu.matchAll(/<updated_plan>([\s\S]*?)<\/updated_plan>/g)].some((m) => m[1].includes(PLAN.ajout));
 
 export function installerQuotidien7(banc) {
   const { ligne, attendreCondition, attendreValeur, ENVOYEE, DOC_AGENT, SELECTEUR_FIL, SELECTEUR_COMPOSEUR } = banc;
@@ -208,12 +215,101 @@ export function installerQuotidien7(banc) {
     return resultats;
   }
 
+  // --- Le plan lu dans la conversation, puis modifié avant mon accord --------------------------------------------------
+  const DOCK = `[data-component="question-dock"]`;
+  const CHOIX_ACCORD = `[...d.querySelectorAll('${DOCK} button[data-slot="question-option"]')]
+    .find((b) => b.querySelector('[data-slot="option-label"]')?.textContent.trim() === 'Continuer ici')`;
+  const CARTE = `[data-component="plan-exit-card"]`;
+  const PLIER = `d.querySelector('${CARTE} [data-kua="plan-plier"]')`;
+  // Les hauteurs réelles du cadre et du plan, et si le dernier mot tombe dans le cadre : `textContent` le porte même replié.
+  const CADRE_LU = `(() => {
+    const cadre = ${DOC_AGENT}?.querySelector('${CARTE} [data-kua="plan-cadre"]'); if (!cadre) return null;
+    const corps = cadre.querySelector('[data-kua="plan-corps"]');
+    const mot = [...corps.querySelectorAll('li, p')].find((e) => e.textContent.includes('${PLAN.dernier}'));
+    const c = cadre.getBoundingClientRect(); const m = mot?.getBoundingClientRect();
+    return { cadre: Math.round(c.height), plan: corps.offsetHeight, debut: corps.textContent.includes('${PLAN.debut}'),
+      dernier: !!m && m.height > 0 && m.top >= c.top - 1 && m.bottom <= c.bottom + 1 }; })()`;
+  const ONGLET = `[...document.querySelectorAll('.part.editor .tab.active')].find((t) => t.querySelector('.label-name')?.textContent === 'banc.md')`;
+  const LIGNE_DEBUT = `[...d.querySelectorAll('.part.editor .monaco-editor .view-line')].find((l) => l.textContent.includes('${PLAN.debut}'))`;
+  const DANS_EDITEUR = `!!document.activeElement?.closest('.part.editor .monaco-editor')`;
+  const EDITEUR_LU = `[...document.querySelectorAll('.part.editor .monaco-editor .view-line')].map((l) => l.textContent).join('\n')`;
+
+  async function mesurerPlanModifie(workbench, contexte) {
+    const { etat, espace, modeAgent } = contexte;
+    const { pret, resultats, juger, client } = await ouvrir(contexte);
+    if (!pret) return resultats;
+    const fichier = join(espace.dossier, ".kilo", "plans", "banc.md");
+    const ouvre = await banc.pointer(client, `${PILULE_MODE}?.closest('button')`);
+    if (!juger("clic sur le sélecteur de modes", "cliqué", ouvre ? "cliqué" : "bouton introuvable", ouvre)) return resultats;
+    const choisi = await banc.pointer(client, itemMode("Plan"));
+    const pris = !!choisi && await attendreCondition(client, `${modeLu(DOC_AGENT)} === 'Plan'`, DELAI_FAIT_MS);
+    if (!juger("je choisis le mode « Plan »", "Plan", String(await client.evaluer(modeLu(DOC_AGENT))), pris)) return resultats;
+
+    const envoi = await banc.envoyerQuestion(client, "kua-scenario:conv-plan-long PLAN-DEMANDE Ajoute un taux à total.");
+    if (envoi !== ENVOYEE) return juger("demande : envoi", ENVOYEE, envoi, false), resultats;
+    const offert = await attendreCondition(client, `!!(() => { const d = ${DOC_AGENT}; return d && ${CHOIX_ACCORD}; })()`, DELAI_REPONSE_MS);
+    if (!juger("le plan est proposé, avec de quoi l'accepter", "« Continuer ici »", oui(offert), offert)) return resultats;
+
+    const replie = !!await attendreCondition(client, `(() => { const l = ${CADRE_LU}; return !!l && l.debut && l.cadre < l.plan && !!${DOC_AGENT}.querySelector('${CARTE} [data-kua="plan-plier"]'); })()`, DELAI_FAIT_MS);
+    const avant = await client.evaluer(CADRE_LU);
+    const bouton = await client.evaluer(`${DOC_AGENT}?.querySelector('${CARTE} [data-kua="plan-plier"]')?.textContent.trim() ?? 'aucun'`);
+    juger("la carte montre le plan, replié, avec « Tout afficher »", "début lu, dernier mot caché, « Tout afficher »",
+      `${JSON.stringify(avant)}, bouton : ${bouton}`, replie && !avant.dernier && bouton === "Tout afficher");
+    await banc.releverTextes(client, "plan dans la carte", `${CARTE} [data-kua="plan-actions"]`);
+    await banc.imageDe(etat, contexte.options, "replie");
+    const clicPlier = await banc.pointer(client, PLIER);
+    const deplie = !!clicPlier && !!await attendreCondition(client, `(() => { const l = ${CADRE_LU}; return !!l && l.dernier && l.cadre >= l.plan - 1; })()`, DELAI_FAIT_MS);
+    juger("« Tout afficher » : le dernier mot du plan devient visible", "cadre aussi haut que le plan, dernier mot dedans",
+      JSON.stringify(await client.evaluer(CADRE_LU)), deplie);
+    await banc.imageDe(etat, contexte.options, "deplie");
+
+    const modifier = await banc.pointer(client, `d.querySelector('${CARTE} [data-kua="plan-modifier"]')`);
+    const ouvert = !!modifier && !!await attendreCondition(workbench, `!!(${ONGLET}) && !!(() => { const d = document; return ${LIGNE_DEBUT}; })()`, DELAI_FAIT_MS);
+    if (!juger("« Modifier » : le fichier du plan s'ouvre dans l'éditeur", "onglet « banc.md » avec le plan", oui(ouvert), ouvert)) return resultats;
+    // Le clavier est dans la vue de l'agent, un autre document : un clic dans le texte le ramène.
+    await workbench.evaluer("(() => { window.focus(); return true; })()");
+    const vise = await banc.pointer(workbench, LIGNE_DEBUT, { dansAgent: false });
+    if (!vise || !await attendreCondition(workbench, DANS_EDITEUR, DELAI_FAIT_MS)) throw new banc.EchecDemarrage("pas pu vérifier : le clavier n'arrive pas dans l'éditeur");
+    // Témoin : je n'écris rien.
+    if (!modeAgent.temoin) {
+      await banc.toucher(workbench, "End", "End", 35);
+      await banc.toucher(workbench, "Enter", "Enter", 13);
+      await workbench.envoyer("Input.insertText", { text: PLAN.ajout });
+      if (!await attendreCondition(workbench, `${EDITEUR_LU}.includes('${PLAN.ajout}')`, DELAI_FAIT_MS)) throw new banc.EchecDemarrage("pas pu vérifier : ma frappe n'arrive pas dans l'éditeur");
+      const nonEnregistre = !!await attendreCondition(workbench, `!!(${ONGLET})?.classList.contains('dirty')`, DELAI_FAIT_MS)
+        && !lire(fichier).includes(PLAN.ajout);
+      juger("ma ligne est dans l'éditeur, pas enregistrée", "onglet modifié, disque sans ma ligne", oui(nonEnregistre), nonEnregistre);
+    }
+    await banc.imageDe(etat, contexte.options, "modifie");
+
+    const clic = await banc.pointer(client, CHOIX_ACCORD);
+    if (!juger("clic sur « Continuer ici »", "cliqué", clic ? "cliqué" : "bouton introuvable", clic)) return resultats;
+    const soumis = await banc.pointer(client, `[...d.querySelectorAll('${DOCK} [data-slot="question-footer-actions"] button')].filter((b) => !b.disabled).pop()`);
+    if (!juger("clic sur « Soumettre »", "cliqué", soumis ? "cliqué" : "bouton absent ou éteint", soumis)) return resultats;
+    const demande = await attendreValeur(() => requetes(espace, "PLAN-DEMANDE").find((r) => textesRecus(r, "user").includes("Implement the plan above.")), DELAI_REPONSE_MS);
+    if (!juger("mon accord arrive au faux modèle", "« Implement the plan above. »", demande ? "reçu" : "jamais reçu", demande)) return resultats;
+    const recu = textesRecus(demande, "user");
+    juger(LIGNES_TEMOIN["agent-plan-modifie"][0], `<updated_plan> avec ${PLAN.ajout}`,
+      planRecu(recu) ? "présent" : recu.includes("<updated_plan>") ? "plan joint, sans ma ligne" : "aucun plan joint", planRecu(recu));
+    if (!modeAgent.temoin) {
+      const garde = !!await attendreValeur(() => lire(fichier).includes(PLAN.ajout), DELAI_FAIT_MS);
+      juger("le fichier du plan, sur le disque, porte ma ligne", PLAN.ajout, oui(garde), garde);
+      const montre = !!await attendreCondition(client, `!!${DOC_AGENT}?.querySelector('${CARTE} [data-kua="plan-corps"]')?.textContent.includes('${PLAN.ajout}')`, DELAI_FAIT_MS);
+      juger("la carte montre le plan avec ma ligne", PLAN.ajout, oui(montre), montre);
+    }
+    const fini = await filDit(client, PLAN.fin);
+    juger("la réponse finale paraît dans le fil", `« ${PLAN.fin} »`, oui(fini), fini);
+    await banc.imageDe(etat, contexte.options, "accepte");
+    return resultats;
+  }
+
   const SANS_ACCORD = { permission: { edit: "allow", bash: "allow" } };
   for (const temoin of [false, true]) {
     const modes = {
       "agent-mention-terminal": { mesure: mesurerTerminal, preparer: (espace) => banc.reglerProfil(espace, { "terminal.integrated.gpuAcceleration": "off" }) },
       "agent-mention-conversation": { mesure: mesurerConversation, preparer: () => {} },
       "agent-commentaire": { mesure: mesurerCommentaire, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
+      "agent-plan-modifie": { mesure: mesurerPlanModifie, preparer: (espace) => poserProjet(espace, { [TOTAL.nom]: TOTAL.avant }) },
     };
     for (const [nom, { mesure, preparer }] of Object.entries(modes)) {
       const mode = temoin ? `${nom}-temoin` : nom;

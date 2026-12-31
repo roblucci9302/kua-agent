@@ -59,7 +59,8 @@ Sixième série (kua/ecran/quotidien-6.mjs) : « conv-objectif » (deux tours d'
 et « conv-reveil-suite », « conv-deux-ia » (un fichier qui nomme le modèle), « conv-crochet » (une lecture),
 « conv-tache-poser » (`cron_create`, chaque jour à 4 h 30) et « conv-tache-liste » (`cron_list`).
 Septième série (kua/ecran/quotidien-7.mjs) : « conv-commentaire-avant » (lit puis modifie total.py) et « conv-commentaire »
-(le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un ».
+(le commentaire reçu : lit puis corrige) ; les mentions « @ » reprennent « conv-mentions » et « conv-histoire-un » ;
+« conv-plan-long » (écrit un plan long puis `plan_exit`, rien d'autre).
 Scénario « plafond » (M6b-2, MOT_SCENARIO_PLAFOND) : TEXTE_AVANT_LIMITE ; les seules requêtes qui portent des outils
 annoncent USAGE_PLAFOND, assez de jetons de sortie pour passer d'un coup le plafond d'un compte à la passerelle.
 Capacités face à Cursor, deuxième série (kua/ecran/capacites-2.mjs) ; `-temoin` casse la chose vérifiée :
@@ -275,6 +276,11 @@ REMISES_APRES = (REMISES_AVANT.replace("TAUX = 1\n", "TAUX = 2  # MORCEAU-UN\n")
                  .replace("    return prix\n", "    return prix * 3  # MORCEAU-DEUX\n"))
 
 
+# Le plan long : assez de lignes pour que la carte le replie, un mot à chaque bout.
+PLAN_LONG = "\n".join(["# PLAN-DEBUT-BANC Ajouter un taux", "", "## Contexte", ""]
+                      + ["- Étape %d : vérifier le calcul." % n for n in range(1, 37)] + ["- PLAN-DERNIER-BANC"])
+
+
 def _decider_quotidien(corps, dossier, question):
     """Scénarios « quotidien-differences » (lire puis modifier deux fichiers), « quotidien-retour » (en modifier un, en
     créer un) et « quotidien-morceau » (en modifier un à deux endroits), un geste par requête."""
@@ -435,6 +441,8 @@ def _decider_conversation(corps, dossier, question):
         return _texte_simple("SELECTION-BANC Ces lignes calculent la remise.")
     if nom == "plan":
         return _decider_plan(dossier, fait)
+    if nom == "plan-long":
+        return _decider_plan_long(dossier, fait)
     if nom == "savoir":
         if not fait:
             # Sans _outil : la demande part même si le savoir-faire n'est pas proposé (témoin).
@@ -477,6 +485,14 @@ def _decider_plan(dossier, fait):
     etapes = [{"type": "outil", "nom": "write", "arguments": {"filePath": plan, "content": "# PLAN-BANC\n\nAjouter un taux.\n"}},
               modifier, {"type": "outil", "nom": "plan_exit", "arguments": {"path": plan}}, modifier]
     return etapes[fait] if fait < len(etapes) else _texte_simple("PLAN-FIN-BANC Terminé.")
+
+
+def _decider_plan_long(dossier, fait):
+    """Le plan long écrit, `plan_exit` ; après l'accord, un texte."""
+    plan = os.path.join(dossier, ".kilo", "plans", "banc.md")
+    etapes = [{"type": "outil", "nom": "write", "arguments": {"filePath": plan, "content": PLAN_LONG}},
+              {"type": "outil", "nom": "plan_exit", "arguments": {"path": plan}}]
+    return etapes[fait] if fait < len(etapes) else _texte_simple("PLAN-LONG-FIN-BANC Terminé.")
 
 
 def _attendre_le_feu_vert(chemin):
