@@ -8,7 +8,7 @@ const solid = require("babel-preset-solid")
 const ts = require("@babel/preset-typescript")
 const playwright = require("./script/playwright-runtime")
 const { comptageAPart } = require("./script/kua-comptage") // kua_change
-const { kuaDiffere, poidsExtension, unSeulZod } = require("./script/kua-differe") // kua_change
+const { kuaDiffere, poidsExtension, sansTerminal, unSeulZod } = require("./script/kua-differe") // kua_change
 const { planche } = require("./script/kua-planches") // kua_change
 
 const production = process.argv.includes("--production")
@@ -417,7 +417,7 @@ function getExtensionConfig() {
     metafile: production, // kua_change: le relevé de ce qui pèse (script/kua-differe.js)
     external: ["vscode"],
     logLevel: "silent",
-    plugins: [playwright, unSeulZod, comptageAPart, ...(watch ? [esbuildProblemMatcherPlugin] : [])], // kua_change
+    plugins: [playwright, unSeulZod, sansTerminal, comptageAPart, ...(watch ? [esbuildProblemMatcherPlugin] : [])], // kua_change
   }
 }
 

@@ -2048,7 +2048,8 @@ Marqués `kua_change` :
   `continuedev/core/llm/`, `kua-cl100k.js` et `.d.ts`. Modifié : `countTokens.ts`, `kilo-vscode/esbuild.js`,
   `kua/construire-extension.sh`.
   La construction de production écrit ce qui pèse dans `extension.js` (lignes `[kua-poids]`, calcul de
-  `script/kua-differe.js`). `zod` y est réuni en une copie, comme dans les pages. Modifié : `kilo-vscode/esbuild.js`.
+  `script/kua-differe.js`). `zod` y est réuni en une copie, comme dans les pages, et les questions posées dans un
+  terminal (`@clack/prompts`, pour la connexion en ligne de commande) n'y sont plus. Modifié : `kilo-vscode/esbuild.js`.
   La page de l'agent et la fenêtre « Agents » ont un premier fichier classique, puis d'autres chargés avec le même
   jeton (la règle des scripts ne change pas) : les diagrammes, les grammaires et thèmes de coloration dans
   `dist/kua-suite.js`, demandé au repos une fois la saisie là ou dès qu'un module est réclamé ; les dictionnaires des

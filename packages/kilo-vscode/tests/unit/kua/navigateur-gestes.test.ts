@@ -255,7 +255,8 @@ describe("kua navigateur : les gestes", () => {
   })
 
   it("les noms qui ne trahissent un secret que sur un site public ne cachent rien d'une application locale", async () => {
-    for (const attribut of NOMS_SECRETS) {
+    // « motdepasse » contient « pass », secret partout.
+    for (const attribut of NOMS_SECRETS.filter((nom) => nom !== "name=motdepasse")) {
       const html = `<input ${attribut} aria-label="Champ" data-ref="e1" value="valeur inventée">`
       const lu = async (url?: string) => (await lue({ html }, url)).premier.corps.snapshot
       expect([attribut, await lu()]).toEqual([attribut, '- textbox "Champ" [ref=e1]: valeur inventée'])

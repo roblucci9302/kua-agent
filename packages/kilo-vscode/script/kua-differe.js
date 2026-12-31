@@ -80,6 +80,18 @@ const unSeulZod = {
   },
 }
 
+/**
+ * `@clack/prompts` pose des questions dans un terminal. Le paquet de la passerelle héritée l'importe pour la connexion en
+ * ligne de commande, que l'extension n'appelle jamais : un module vide prend sa place dans `extension.js`.
+ */
+const sansTerminal = {
+  name: "kua-sans-terminal",
+  setup(build) {
+    build.onResolve({ filter: /^@clack\/prompts$/ }, () => ({ path: "clack", namespace: "kua-sans-terminal" }))
+    build.onLoad({ filter: /.*/, namespace: "kua-sans-terminal" }, () => ({ contents: "module.exports = {}", loader: "js" }))
+  },
+}
+
 /** Le module que le premier fichier met à la place : `import()` attend son `then`, donc l'autre fichier. */
 function detour(cle) {
   return {
@@ -239,4 +251,4 @@ function kuaDiffere({ racine = path.join(__dirname, "..") } = {}) {
   }
 }
 
-module.exports = { kuaDiffere, poidsExtension, unSeulZod }
+module.exports = { kuaDiffere, poidsExtension, sansTerminal, unSeulZod }
