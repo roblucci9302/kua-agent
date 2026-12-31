@@ -140,6 +140,9 @@ test("faux gh : la relecture après la fusion ne compte que si elle la suit", ()
   const fusionnee = { args: fusion("a"), code: 0 };
   assert.equal(q10.relueApresFusion([vue, fusionnee]), false);
   assert.equal(q10.relueApresFusion([vue, fusionnee, vue]), true);
+  const daté = (l, le) => ({ ...l, le });
+  assert.deepEqual(q10.suiteDeLaFusion([daté(vue, 0), daté(fusionnee, 1000), daté(vue, 3000)]), ["+0 s pr merge (0)", "+2 s pr view (0)"]);
+  assert.deepEqual(q10.suiteDeLaFusion([vue]), []);
   assert.equal(q10.fusionRecue([{ args: fusion("a"), code: 1 }]), false);
 });
 

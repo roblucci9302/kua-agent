@@ -79,6 +79,21 @@ export const relueApresFusion = (journal) => {
   return rang >= 0 && journal.slice(rang + 1).some(({ args }) => args[0] === "pr" && args[1] === "view");
 };
 
+/** Ce que Kua a demandé après la fusion, et quand : sans cela, un écran resté « ouverte » ne dit pas pourquoi. */
+export const suiteDeLaFusion = (journal) => {
+  const rang = journal.findIndex(estFusion);
+  return journal.slice(rang < 0 ? journal.length : rang).map(({ args, code, le }) =>
+    `+${Math.round((le - journal[rang].le) / 1000)} s ${args.slice(0, 2).join(" ")} (${code})`);
+};
+
+/** Les lignes que l'agent écrit sur les demandes de fusion, dans les journaux du profil. */
+const journalDeKua = (profil) => {
+  const logs = join(profil, "logs");
+  if (!existsSync(logs)) return [];
+  return readdirSync(logs, { recursive: true }).filter((f) => f.endsWith(".log")).flatMap((f) =>
+    readFileSync(join(logs, f), "utf8").split("\n").filter((l) => /\bPR (status|fetch|lookup|polling)|pull request|merge/i.test(l)));
+};
+
 const etatEcran = (classes) => !classes ? "aucune demande" : classes.includes("am-pr-accent-merged") ? "fusionnée"
   : /am-pr-accent-(open|pending)/.test(classes) ? "ouverte" : "autre";
 
@@ -203,6 +218,10 @@ export function installerQuotidien10(banc) {
         : etatEcran((await pastille())?.classes) === "fusionnée"), DELAI_REPONSE_MS);
       const obtenu = etatFusion(fusionRecue(gh.journal()), (await pastille())?.classes ?? null);
       juger(LIGNES_TEMOIN["agent-demande-de-fusion"][0], FUSION_REUSSIE, obtenu, obtenu === FUSION_REUSSIE);
+      if (obtenu !== FUSION_REUSSIE) {
+        console.log(`après la fusion, demandé à GitHub : ${suiteDeLaFusion(gh.journal()).join(" ; ")}`);
+        console.log(`journal de Kua : ${journalDeKua(espace.profil).slice(-12).map((l) => l.slice(0, 220)).join(" | ") || "rien"}`);
+      }
       await banc.imageDe(etat, options, "fusionnee");
       return resultats;
     } finally {

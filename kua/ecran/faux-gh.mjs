@@ -75,7 +75,7 @@ function repondre([groupe, action, ...suite]) {
 
 if (drapeau === "--etat") {
   const { code = 0, sortie = "", erreur = "", refus = false } = repondre(args);
-  appendFileSync(join(dossier, "journal.jsonl"), `${JSON.stringify({ args, code, refus })}\n`);
+  appendFileSync(join(dossier, "journal.jsonl"), `${JSON.stringify({ args, code, refus, le: Date.now() })}\n`);
   process.stdout.write(sortie);
   process.stderr.write(erreur);
   process.exitCode = code;
