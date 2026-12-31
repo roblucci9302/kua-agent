@@ -263,15 +263,14 @@ function promesse<T>() {
 }
 
 /**
- * Interrompt la cellule là où elle est maintenant ; faux, sans rien envoyer, si son carnet n'est pas affiché : un autre serait
+ * Interrompt la cellule là où elle est maintenant ; rien n'est envoyé si son carnet n'est pas affiché : un autre serait
  * interrompu. Le noyau s'interrompt en entier : à n'appeler que si c'est cette cellule qu'il exécute.
  */
-function interrompre(outils: Outils, cellule: vscode.NotebookCell): boolean {
+function interrompre(outils: Outils, cellule: vscode.NotebookCell) {
   const { document, deps } = outils
   const rang = document.getCells().indexOf(cellule)
-  if (document.isClosed || rang < 0 || !estVisible(outils)) return false
+  if (document.isClosed || rang < 0 || !estVisible(outils)) return
   void deps.execute(INTERROMPRE, plage(document, rang)).catch(() => undefined) // l'arrêt est déjà rendu à l'agent
-  return true
 }
 
 /** Ni numéro, ni verdict, ni heure : l'éditeur vide ainsi le résumé d'une cellule quand il la met en attente. */
@@ -280,8 +279,8 @@ const vide = ({ success, timing, executionOrder }: vscode.NotebookCellExecutionS
 
 /**
  * Suit cette cellule jusqu'à son verdict, ou jusqu'à ce qu'il ne puisse plus être connu. À poser juste avant de lancer. Arrêtée
- * par l'utilisateur, la réponse part tout de suite ; mais la cellule attend peut-être derrière un calcul à lui, alors elle
- * n'est interrompue que quand elle tourne avec certitude, et ses écoutes restent jusque-là.
+ * par l'utilisateur, elle n'est interrompue que si elle tourne avec certitude à cet instant : elle attend peut-être derrière un
+ * calcul à lui. Jamais plus tard : ce qu'il lance après son clic s'arrêterait avec elle.
  */
 function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSignal | undefined, reste: number) {
   const { document, deps, editeur } = outils
@@ -290,33 +289,22 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
   const rang = document.getCells().indexOf(cellule)
   const envoi = Date.now()
   /** `vide` : son résumé d'avant est effacé ; `prouvee` : depuis, le noyau l'a numérotée, ou elle a une sortie de plus. */
-  const etat = { vide: false, prouvee: false, formatee: false, arretee: false, fini: false, sorties: cellule.outputs.length }
+  const etat = { vide: false, prouvee: false, formatee: false, fini: false, sorties: cellule.outputs.length }
   const depart = promesse<void>()
   const fin = promesse<Issue | "arretee">()
 
   /** Seule la première réponse compte. */
-  const repondre = (issue: Issue | "arretee") => {
+  const finir = (issue: Issue | "arretee") => {
+    etat.fini = true
     for (const minuteur of minuteurs) clearTimeout(minuteur)
+    for (const ecoute of ecoutes) ecoute.dispose()
     signal?.removeEventListener("abort", arreter)
     depart.tenir()
     fin.tenir(issue)
   }
-  const fermer = () => {
-    etat.fini = true
-    for (const ecoute of ecoutes) ecoute.dispose()
-  }
-  const finir = (issue: Issue) => {
-    repondre(issue)
-    fermer()
-  }
-  const couper = () => {
-    if (etat.arretee && etat.prouvee && interrompre(outils, cellule)) fermer()
-  }
   const arreter = () => {
-    etat.arretee = true
-    repondre("arretee")
-    if (signal?.reason === ARRET_DEMANDE) couper()
-    else fermer()
+    finir("arretee")
+    if (signal?.reason === ARRET_DEMANDE && etat.prouvee) interrompre(outils, cellule)
   }
   /** Seul un verdict conclut ici : tout autre résumé peut n'être qu'une sortie affichée. */
   const noter = ({ outputs, executionSummary: resume }: vscode.NotebookDocumentCellChange) => {
@@ -334,7 +322,6 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
       etat.prouvee = true
       depart.tenir()
     }
-    couper()
   }
   /** La cellule est encore là, avec son texte, ou avec celui qu'un réglage de l'utilisateur vient de mettre en forme. */
   const intacte = () => {
@@ -350,8 +337,7 @@ function suivre(outils: Outils, cellule: vscode.NotebookCell, signal: AbortSigna
   const ecoutes = [
     deps.change(({ notebook, cellChanges }) => {
       if (notebook !== document) return
-      // Arrêtée, son texte ne compte plus : seulement qu'elle soit encore là.
-      if (!(etat.arretee ? document.getCells().includes(cellule) : intacte())) return finir(inconnue("changed"))
+      if (!intacte()) return finir(inconnue("changed"))
       for (const change of cellChanges) if (change.cell === cellule && !etat.fini) noter(change)
     }),
     deps.close((ferme) => {

@@ -383,7 +383,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.carnet.clic": "Rien n'a été exécuté : il fallait ton clic.",
     "kua.refus.carnet.avant": "Rien n'a été exécuté : tu as arrêté avant le départ.",
     "kua.refus.carnet.arretee":
-      "Arrêté à ta demande. Si la cellule attend derrière une autre, Kua l'interrompra dès qu'elle démarre ; tu peux aussi l'arrêter dans le carnet.",
+      "Arrêté à ta demande. Si la cellule attend encore derrière une autre, elle peut démarrer : arrête-la dans le carnet.",
     "kua.refus.carnet.dehors": "Rien n'a été fait : ce carnet est hors du projet.",
     "kua.refus.carnet.ignore": "Rien n'a été fait : ce carnet est ignoré par le projet.",
     "kua.refus.carnet.inexistant": "Rien n'a été fait : ce carnet n'existe pas.",
@@ -441,7 +441,7 @@ const REFUS: Record<Langue, Record<string, string>> = {
     "kua.refus.carnet.clic": "Nothing was run: it needed your click.",
     "kua.refus.carnet.avant": "Nothing was run: you stopped before it started.",
     "kua.refus.carnet.arretee":
-      "Stopped as you asked. If the cell is waiting behind another one, Kua will interrupt it as soon as it starts; you can also stop it in the notebook.",
+      "Stopped as you asked. If the cell is still waiting behind another one, it may start: stop it in the notebook.",
     "kua.refus.carnet.dehors": "Nothing was done: this notebook is outside the project.",
     "kua.refus.carnet.ignore": "Nothing was done: this notebook is ignored by the project.",
     "kua.refus.carnet.inexistant": "Nothing was done: this notebook does not exist.",

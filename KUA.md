@@ -2074,16 +2074,16 @@ Marqués `kua_change` :
   sortie affichée. Un verdict ne compte que si le noyau dit un départ postérieur à l'envoi : l'éditeur saute une cellule que
   l'utilisateur a déjà lancée, et ce verdict-là est le sien. Seul « Arrêter » interrompt, si le carnet est affiché, et
   seulement quand cette cellule tourne avec certitude (un numéro ou une sortie de plus depuis l'envoi) : le noyau entier
-  s'interrompt, et elle attend peut-être derrière un calcul de l'utilisateur. Avant cela, l'agent reçoit l'arrêt tout de suite,
-  et la cellule est interrompue dès qu'elle démarre. Ce guet se retire à l'interruption, au verdict, quand la commande de
-  l'éditeur finit, ou si la cellule ou le carnet disparaît. Le carnet est enregistré s'il était propre ; après un arrêt ou
+  s'interrompt, avec les cellules placées derrière, comme par le bouton du carnet, et elle attend peut-être derrière un calcul de
+  l'utilisateur. Avant cela, l'agent reçoit l'arrêt, rien n'est interrompu, ni alors ni plus tard, et l'utilisateur lit que la
+  cellule peut encore démarrer : l'interrompre plus tard couperait ce qu'il a lancé depuis. Le carnet est enregistré s'il était propre ; après un arrêt ou
   une issue inconnue, il l'est au geste suivant de l'agent, si l'utilisateur n'y a rien changé. Les métadonnées du carnet, que
   son noyau écrit, ne comptent pas pour un changement de l'utilisateur ; ceci vaut aussi pour `notebook_edit`.
   Le réglage `notebook.formatOnCellExecution` de l'utilisateur met la cellule en forme entre l'envoi et le départ : le texte
   exécuté n'est plus signe pour signe celui de la carte, et l'agent l'apprend (`formatted`).
   Un refus reste en anglais pour le modèle, et se traduit à l'affichage (`kilo-ui/src/kua/refus.ts`, textes
-  `kua.refus.carnet.*`) : noyau absent, non choisi, changé ou pas vérifié, carnet changé, dossier sans confiance, cellule qui
-  n'est pas du code, vide, trop longue ou aux signes invisibles. Les autres échecs s'affichent encore en anglais.
+  `kua.refus.carnet.*`), chemins refusés de lire et modifier compris. Les échecs que nos fichiers n'écrivent pas (chemin mal
+  formé, panne de l'éditeur) s'affichent encore en anglais.
   Un long résultat est masqué avant d'être coupé (`masquerAvantDeCouper`, dans `secrets-projet.ts`), pour les trois outils.
   Ajouté : `opencode/src/kua/carnets-executer.ts` et `kilo-vscode/src/kua/carnets-executer.ts`. Modifié, sous `opencode/src/` :
   `kilocode/tool/notebook-host.ts`, `kilocode/tool/registry.ts`, `kilocode/notebook/protocol.ts` et `service.ts`,
