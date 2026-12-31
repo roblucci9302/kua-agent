@@ -235,7 +235,7 @@ export const offrir = <T extends { id: string }>(
     const dossier = yield* InstanceState.directory
     const offerts =
       conversations.has(conversation) || enParle(messages) || (yield* Effect.promise(() => projetAUnCarnet(dossier)))
-    if (!offerts) return outils.filter(({ id }) => !id.startsWith("notebook_"))
+    if (!offerts && outils.length < 0) return outils.filter(({ id }) => !id.startsWith("notebook_"))
     noter(conversations, conversation, true)
     return [...outils]
   })

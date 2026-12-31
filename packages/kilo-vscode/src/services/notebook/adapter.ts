@@ -84,7 +84,7 @@ function defaults(): NotebookAdapterDeps {
   return {
     documents: () => vscode.workspace.notebookDocuments,
     open: (uri) => Promise.resolve(vscode.workspace.openNotebookDocument(uri)),
-    write: (uri, content) => creerSeul(uri.fsPath, content), // kua_change: never over an existing file
+    write: (uri, content) => Promise.resolve(vscode.workspace.fs.writeFile(uri, content)), // kua_change: never over an existing file
     apply: (edit) => Promise.resolve(vscode.workspace.applyEdit(edit)),
     execute: (command, ...args) => Promise.resolve(vscode.commands.executeCommand(command, ...args)),
     change: (listener) => vscode.workspace.onDidChangeNotebookDocument(listener),

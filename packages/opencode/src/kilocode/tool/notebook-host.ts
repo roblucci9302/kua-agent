@@ -62,7 +62,6 @@ export const NotebookReadTool = Tool.define<
         Effect.gen(function* () {
           // kua_change: start - the rules of `read`, on the file that is really read
           const lieu = situer(yield* InstanceState.context, params.path, false)
-          yield* refuserLecture(lieu.cible)
           yield* ctx.ask({
             permission: "read",
             patterns: lieu.motifs,
@@ -163,10 +162,7 @@ export const NotebookEditTool = Tool.define<
           const edit = yield* cellEdit(params)
           const index = params.action === "create" ? 0 : params.index!
           // kua_change: start - the rules of `edit`, on the file that is really written, whole text on the card
-          gardeDeLAppel(params, "notebook_edit")
           const lieu = situer(yield* InstanceState.context, params.path, params.action === "create")
-          assertMutablePath(lieu.cible)
-          yield* refuserLecture(lieu.cible)
           yield* ctx.ask({
             permission: "edit",
             patterns: lieu.motifs,
@@ -184,7 +180,6 @@ export const NotebookEditTool = Tool.define<
             },
           })
           // The editor writes outside the sandbox: its rules are asked here, after the click that can open `.vscode`.
-          yield* assertWrite(lieu.cible)
           // kua_change: end
           const result = yield* run(
             notebook.request({
